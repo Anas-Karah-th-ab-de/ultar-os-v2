@@ -319,7 +319,7 @@ fn bind_writable(runtime: &Path) -> Result<(), ()> {
 /// Ultar kernel has no `full`) are left out.
 fn devices(root: &Path) -> Result<(), ()> {
     let dev = mount_point(root, "/dev")?;
-    sys_cell::mount_tmpfs(&dev, "size=65536,mode=0755").map_err(|_| ())?;
+    sys_cell::mount_tmpfs(&dev, &shared("65536")).map_err(|_| ())?;
     for node in sys_cell::DEV_NODES {
         let source = Path::new(sys_cell::DEV).join(node);
         if std::fs::symlink_metadata(&source).is_err() {
@@ -356,6 +356,15 @@ fn protect_proc(proc: &Path) -> Result<(), ()> {
     Ok(())
 }
 
+/// The options of a tmpfs of `size` bytes that belongs to the cell's root and in which the service, too,
+/// may make entries, through its group: until [`confine`] it is the service's own user that puts the
+/// nodes, the inbox and the old root there. On the Ultar kernel a tmpfs that names no owner is
+/// root's alone – no file of the person could be read or installed where the service runs as itself
+/// (a device; every test had it run as root).
+fn shared(size: &str) -> String {
+    format!("size={size},mode=0775,uid=0,gid={}", ultar_sys::gid())
+}
+
 /// Builds the view (stage 2, pid 1, own mount namespace) and switches into it.
 fn build_view(job: &CellJob) -> Result<(), SetupStep> {
     use SetupStep as S;
@@ -369,7 +378,7 @@ fn build_view(job: &CellJob) -> Result<(), SetupStep> {
     // archive), nothing of the kernel's
     if matches!(job.mode, Mode::Install | Mode::Inspect) {
         let run = mount_point(root, "/run").map_err(|()| S::Tmpfs)?;
-        sys_cell::mount_tmpfs(&run, "size=8388608,mode=0755").map_err(|_| S::Tmpfs)?;
+        sys_cell::mount_tmpfs(&run, &shared("8388608")).map_err(|_| S::Tmpfs)?;
         let tmp = mount_point(root, "/tmp").map_err(|()| S::Tmpfs)?;
         sys_cell::mount_tmpfs(&tmp, "size=268435456,mode=1777").map_err(|_| S::Tmpfs)?;
         let proc = mount_point(root, "/proc").map_err(|()| S::Proc)?;

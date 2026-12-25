@@ -9,6 +9,7 @@ pub mod activity;
 pub mod ask;
 mod events;
 mod film;
+mod fingers;
 pub mod handoff;
 mod input;
 pub mod library;

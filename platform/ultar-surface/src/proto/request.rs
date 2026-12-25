@@ -170,18 +170,26 @@ pub enum Request {
         last: bool,
     },
     /// Offers a selection whose content this client provides (needs
-    /// [`Rights::CLIPBOARD_BRIDGE`]; the mesh service copies from another
-    /// device into the local clipboard). The data follows on `SendRequest`.
+    /// [`Rights::CLIPBOARD_BRIDGE`]: the mesh service copies from another
+    /// device into the local clipboard; or [`Rights::CLIPBOARD_HISTORY`]: an earlier
+    /// copy of this device again). The data follows on `SendRequest`.
     BridgeSetSelection {
         /// Offered types.
         mimes: Vec<String>,
     },
-    /// Asks for the current selection's data as the clipboard bridge (needs
-    /// [`Rights::CLIPBOARD_BRIDGE`]; a confidential selection is never
-    /// offered and answers with `TransferCancelled`). Delivered like a paste.
+    /// Asks for the current selection's data as the clipboard bridge or its history (needs
+    /// [`Rights::CLIPBOARD_BRIDGE`] or [`Rights::CLIPBOARD_HISTORY`]; a confidential selection
+    /// is never offered and answers with `TransferCancelled`). Delivered like a paste.
     BridgeReadSelection {
         /// Wanted type.
         mime: String,
+    },
+    /// Puts what the clipboard's history just offered where the person types: the window
+    /// that has the keys gets Ctrl+V (needs [`Rights::CLIPBOARD_HISTORY`] and the serial of
+    /// the press or key that chose the entry).
+    ClipboardPaste {
+        /// Serial of that press or key.
+        serial: u32,
     },
     /// Starts dragging data from a pointer press.
     StartDrag {
@@ -340,6 +348,22 @@ pub enum Request {
         window: u32,
         /// Workspace, or `ALL_WORKSPACES`.
         index: u8,
+    },
+    /// Moves a window to another display; it keeps its place and its state there (needs
+    /// [`Rights::SHELL`]).
+    WindowToOutput {
+        /// Window id of `WindowsChanged`.
+        window: u32,
+        /// The display.
+        output: OutputId,
+    },
+    /// The sender's background or panel stands on this display instead of the main one, and only
+    /// there ([`placed`](super::placed); needs [`Rights::SHELL`]).
+    SurfaceOnOutput {
+        /// The surface.
+        surface: SurfaceId,
+        /// The display.
+        output: OutputId,
     },
     /// Phone mode on or off (needs [`Rights::SHELL`]): every window without a title bar
     /// over the whole work area, and the edge gestures (`Event::EdgeSwipe`) for the shell.
@@ -607,6 +631,8 @@ impl Request {
             Request::WindowThumbnail { .. } => 38,
             Request::SwitchWorkspace { .. } => 39,
             Request::MoveToWorkspace { .. } => 40,
+            Request::WindowToOutput { .. } => super::window_menu::WINDOW_TO_OUTPUT,
+            Request::SurfaceOnOutput { .. } => super::placed::SURFACE_ON_OUTPUT,
             Request::SetPhoneMode { .. } => 41,
             Request::ConfigureOutputs { .. } => 34,
             Request::ConfirmOutputs { .. } => 35,
@@ -616,6 +642,7 @@ impl Request {
             Request::SetKeyboardLayouts { .. } => 43,
             Request::BridgeSetSelection { .. } => 59,
             Request::BridgeReadSelection { .. } => 60,
+            Request::ClipboardPaste { .. } => super::CLIPBOARD_PASTE,
             Request::SetCursorShape { .. } => 61,
             other => other.settings_opcode(),
         }
@@ -803,7 +830,7 @@ impl Request {
             Request::Unlock { surface } => {
                 w.u32(surface.0);
             }
-            Request::RequestActivation { serial } => {
+            Request::RequestActivation { serial } | Request::ClipboardPaste { serial } => {
                 w.u32(*serial);
             }
             Request::Activate { surface, token } => {
@@ -829,6 +856,12 @@ impl Request {
             }
             Request::MoveToWorkspace { window, index } => {
                 w.u32(*window).u8(*index);
+            }
+            Request::WindowToOutput { window, output } => {
+                w.u32(*window).u32(output.0);
+            }
+            Request::SurfaceOnOutput { surface, output } => {
+                super::placed::encode(*surface, *output, w);
             }
             Request::SetPhoneMode { on } => {
                 w.bool(*on);

@@ -26,12 +26,14 @@ Bindestrich; Store-Apps tragen den Herausgeber davor (`<publisher>.<app>`).
 | `[form]` | Gerätearten und Modi |
 | `[needs]` | nötige und wahlweise Fähigkeiten des Geräts |
 | `[open]` | Adressen und Dateien, die die App öffnet |
-| `[permissions]` | `bus`, `files`, `network`, `background`; Vorgabe ist nichts |
+| `[permissions]` | `bus`, `files`, `network`, `local_network` (nur mit `network`), `background`; Vorgabe ist nichts |
 | `[limits]` | Speicher und Prozessoranteil |
 | `[agent]` | was der Helfer darf und was er bestätigen lassen muss |
 | `[service]` | Hintergrunddienst der App, nur auf Abruf |
 
 Jedes Recht bekommt einen Kommentar, wofür es da ist. Die Regel in `bus-policy.toml` muss zum Manifest passen.
+Netz, Heimnetz und Hintergrund bekommt eine Store-App erst, wenn sie beim ersten Gebrauch danach fragt (`launcher.ask_right`) und die
+Person im Systemdialog zustimmt; Netzrechte gelten ab dem nächsten Start.
 
 ## 4. Abhängigkeiten
 

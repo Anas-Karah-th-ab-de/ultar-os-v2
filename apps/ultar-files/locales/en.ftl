@@ -390,6 +390,7 @@ files.pack.tar.what = Fastest, for Linux and Ultar devices
 files.pack.password = Password (optional)
 files.pack.repeat = Repeat the password
 files.pack.differ = The two passwords are not the same.
+files.pack.letters = Some programs open a ZIP only with English letters and digits in its password; 7z takes any. “Compress” again makes the ZIP anyway.
 files.pack.lock.zip = Without the password the archive cannot be opened again. The names of the files stay readable; 7z hides them too.
 files.pack.lock.seven = Without the password the archive cannot be opened again. The names of the files are hidden too.
 files.pack.lock.none = This kind has no password. Choose ZIP or 7z for one.

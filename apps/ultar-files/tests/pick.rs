@@ -368,3 +368,38 @@ fn on_a_phone_the_bar_names_the_asking_app_and_stays_inside() {
         }
     }
 }
+
+/// The window the picker opens in, and a narrow one: the name field and both buttons stand in the
+/// bar beside the words, in all three languages (CI 25.12.2026, APPS-FUNKTION: "Save as" showed the
+/// words alone, and nothing could be saved).
+#[test]
+fn in_a_window_the_bar_has_its_field_and_its_buttons() {
+    use ultar_bus::messages::filepick::with_asker;
+    let root = root();
+    for (lang, width) in [Lang::Ar, Lang::De, Lang::En]
+        .into_iter()
+        .flat_map(|l| [640.0, 768.0, 1200.0].map(|w| (l, w)))
+    {
+        for (purpose, start) in [
+            (Purpose::Edit, "files://documents/"),
+            (Purpose::Save, "files://documents/Bericht.docx"),
+        ] {
+            let uri = with_asker(&request(start, purpose), "editor");
+            let (mut app, _) = app(&root, Mode::Window, lang, Some(&uri));
+            app.ui.set_size(ultar_ui::Size::new(width, 456.0)).unwrap();
+            app.rebuild().unwrap();
+            app.ui.layout();
+            let save = purpose == Purpose::Save;
+            let targets = [
+                (Target::PickOk, 40.0),
+                (Target::PickCancel, 40.0),
+                (Target::PickName, 120.0),
+            ];
+            for (t, least) in &targets[..if save { 3 } else { 2 }] {
+                let r = app.ui.rect(node(&app, t)).unwrap();
+                let inside = r.x >= 0.0 && r.x + r.w <= width && r.y + r.h <= 456.0;
+                assert!(inside && r.w >= *least, "{lang:?} {width} {t:?} {r:?}");
+            }
+        }
+    }
+}

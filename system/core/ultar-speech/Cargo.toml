@@ -1,0 +1,20 @@
+[package]
+name = "ultar-speech"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Speech output of Ultar OS: starts the program that speaks (eSpeak NG, a program of its own) for the screen reader and voice control, in a cell without files, network or other processes"
+
+[lib]
+name = "ultar_speech"
+path = "src/lib.rs"
+
+[dependencies]
+ultar-sys = { path = "../../hal/ultar-sys" }
+
+# the test starts its own program again as the cell, so it has a `main` of its own
+[[test]]
+name = "cell"
+path = "tests/cell.rs"
+harness = false

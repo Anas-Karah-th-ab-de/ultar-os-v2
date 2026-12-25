@@ -73,5 +73,6 @@ if grep -aq "^APPS: ALLES OK" "$LOG" && grep -aq "APPTEST: ALLES OK" "$LOG" && g
     && ! grep -aq "\[filter\].*verweigert" "$LOG"; then
   echo "ok    $(grep -a '^APPS: ALLES OK' "$LOG" | tr -d '\r')"
 else
-  echo "FAIL  APPS"; grep -aE "^APPS|APPTEST|appstest:|ultar-init|refused|exit " "$LOG" | tr -d '\r' | tail -60; exit 1
+  echo "FAIL  APPS"; grep -aE "^APPS|APPTEST|appstest:|ultar-init|refused|exit " "$LOG" | tr -d '\r' | tail -60
+  echo "--- the last lines of the machine:"; tail -n 25 "$LOG" | tr -d '\r' | cut -c1-300; exit 1
 fi

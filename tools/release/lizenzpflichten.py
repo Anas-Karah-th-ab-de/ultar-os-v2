@@ -77,6 +77,8 @@ def quelltext(c, namen):
     ort = {"ibisOffice": "office/ibis-office.tar.xz", "glibc": "office/glibc/"}.get(name) or f"android/{name}.tar.xz"
     if name.startswith("Hunspell"):
         ort = "woerterbuecher/"
+    if name.startswith("eSpeak NG"):
+        ort = "espeak-ng/"
     if name.startswith("BusyBox"):
         ort = "ubuntu/busybox_"
     if name.startswith("GNU C Library"):
@@ -89,7 +91,7 @@ def geliefert(c, art):
     ort = eigenschaft(c, "ultar:ort")
     if ort is None:
         return eigenschaft(c, "ultar:zweck") not in NUR_BAU
-    if c["name"].startswith(("BusyBox", "Hunspell")):
+    if c["name"].startswith(("BusyBox", "Hunspell", "eSpeak NG")):
         return art in ("os", "update")
     return ort == "abbild" and (c["name"] != "ibisOffice" or art != "components")
 

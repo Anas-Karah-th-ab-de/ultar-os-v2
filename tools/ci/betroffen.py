@@ -105,6 +105,8 @@ AREAS = (
     ("vm", ["tools/vm/"], QEMU | {"test", "sign_chain", "reproducible"}),
     # the spelling dictionaries: fetched by tools/vm/make-vmware.sh into the image (apps/ultar-office/src/spell.rs)
     ("spelling", ["tools/rechtschreibung/"], frozenset({"vmware", "reproducible"})),
+    # the speech output: built by tools/vm/make-vmware.sh and by the gate APPS-FUNKTION (tools/kern-test/apps-funktion.sh)
+    ("speech output", ["tools/sprachausgabe/"], QEMU | {"reproducible"}),
     # the delivery (24.12.2026: until then every file of it counted as unknown and started every job, OFFEN-PLAN 1.11). The
     # checks of a built kernel and loader run in every build; esp-park.py makes the disks of ab-test.sh and installer-e2e.sh;
     # apps.list and catalog/ are read by tests of ultar-desktop, ultar-store and ultar-installer-ui
@@ -545,6 +547,7 @@ CASES = (
     ("computer of the build jobs", ["tools/ci/bau-rechner.sh"], EVERY - QEMU),
     ("the fixed build path", ["scripts/baupfad.sh"], EVERY),
     ("spelling dictionaries", ["tools/rechtschreibung/hole-woerterbuecher.sh"], {"vmware", "reproducible"}),
+    ("speech output", ["tools/sprachausgabe/baue-espeak.sh"], QEMU | {"reproducible"}),
 )
 
 # (change, old text, new text of ci.yml, the outputs it starts); None: every job

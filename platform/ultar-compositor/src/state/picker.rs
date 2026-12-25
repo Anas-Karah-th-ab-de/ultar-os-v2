@@ -40,11 +40,12 @@ impl State {
         self.set_focus(Some(key));
     }
 
-    fn raise_window(&mut self, key: SurfaceKey) {
+    pub(super) fn raise_window(&mut self, key: SurfaceKey) {
         if let Some(i) = self.window_index(key) {
             let w = self.windows.remove(i);
             let area = w.painted_area();
-            self.windows.push(w);
+            let at = self.stack_end(w.place.on_top);
+            self.windows.insert(at, w);
             self.damage_logical(area);
         }
     }

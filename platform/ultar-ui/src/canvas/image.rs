@@ -8,6 +8,18 @@ impl Canvas {
     /// `target`, scaled by nearest neighbour and blended over what is there. A picture whose
     /// length does not match its size, or an empty one, draws nothing.
     pub fn draw_rgba(&mut self, rgba: &[u8], width: u32, height: u32, target: PixelRect) {
+        self.draw_rgba_faded(rgba, width, height, target, u8::MAX);
+    }
+
+    /// As [`Canvas::draw_rgba`], as strong as `alpha` says (0 nothing, 255 as it is).
+    pub fn draw_rgba_faded(
+        &mut self,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        target: PixelRect,
+        alpha: u8,
+    ) {
         let (w, h) = (width as usize, height as usize);
         if w == 0 || h == 0 || rgba.len() != w.saturating_mul(h).saturating_mul(BPP) {
             return;
@@ -31,7 +43,7 @@ impl Canvas {
                 } else {
                     [b, g, r, 255]
                 };
-                blend::blend_px(dst, px, u32::from(a));
+                blend::blend_px(dst, px, blend::div255(u32::from(a) * u32::from(alpha)));
             }
         }
         self.damage.add(area);
@@ -54,6 +66,11 @@ mod tests {
         assert_eq!(c.pixel(2, 2).unwrap().r, 255);
         assert_eq!(c.pixel(5, 3).unwrap().b, 255);
         assert_eq!(c.pixel(6, 3).unwrap().r, 0);
+        // half as strong
+        c.clear(Color::BLACK);
+        c.draw_rgba_faded(&rgba, 2, 1, PixelRect::new(0, 0, 2, 1), 128);
+        assert_eq!(c.pixel(0, 0).unwrap().r, 128);
+        c.clear(Color::BLACK);
         // wrong length: nothing
         c.draw_rgba(&rgba[..4], 2, 1, PixelRect::new(0, 0, 8, 8));
         assert_eq!(c.pixel(0, 0).unwrap().r, 0);

@@ -284,6 +284,11 @@ impl State {
             Request::MoveToWorkspace { window, index } => {
                 self.move_to_workspace(client, window, index)
             }
+            Request::WindowToOutput { window, output } => {
+                self.shell_only(client)?;
+                self.window_to_output(window, output);
+                Ok(())
+            }
             _ => Ok(()),
         }
     }

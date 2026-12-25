@@ -13,7 +13,9 @@ use super::clipboard_bridge::PASSWORD_PURPOSE;
 use super::input::PointerGrab;
 use super::{ClientId, State, SurfaceKey};
 use std::collections::{HashMap, VecDeque};
-use ultar_surface::proto::{ErrorCode, Event, Request, Rights, SurfaceId, TransferId, MAX_MIME};
+use ultar_surface::proto::{
+    ErrorCode, Event, Request, Rights, SurfaceId, TransferId, CONFIDENTIAL_MIME, MAX_MIME,
+};
 
 /// One transfer in flight. Flow control is per transfer: the source is
 /// asked for each next chunk (`SendRequest`) only when the reader has
@@ -97,6 +99,11 @@ impl Transfers {
     /// The current selection was offered on behalf of another device.
     pub(crate) fn selection_remote(&self) -> bool {
         self.selection.as_ref().is_some_and(|s| s.remote)
+    }
+
+    /// Something is on its way to `client`.
+    pub(crate) fn reads(&self, client: ClientId) -> bool {
+        self.active.values().any(|t| t.dest == client)
     }
 
     /// Who owns the current selection (provides its data).
@@ -241,7 +248,7 @@ impl Transfers {
 }
 
 impl State {
-    fn user_action(&self, client: ClientId, serial: u32) -> bool {
+    pub(super) fn user_action(&self, client: ClientId, serial: u32) -> bool {
         let max = self.config.limits.serial_ms;
         self.clients
             .get(&client)
@@ -269,7 +276,8 @@ impl State {
                 if !self.user_action(client, serial) || self.focused_client() != Some(client) {
                     return Err(ErrorCode::Permission);
                 }
-                let confidential = self.focused_field_purpose() == Some(PASSWORD_PURPOSE);
+                let confidential = self.focused_field_purpose() == Some(PASSWORD_PURPOSE)
+                    || mimes.iter().any(|m| m == CONFIDENTIAL_MIME);
                 let was_remote = self.transfers.selection_remote();
                 self.transfers
                     .set_selection(client, mimes.clone(), confidential, false);
@@ -285,7 +293,8 @@ impl State {
                         self.send(focus, Event::SelectionOrigin(None));
                     }
                 }
-                self.notify_bridge_selection(mimes, confidential);
+                self.notify_history(client, &mimes, confidential);
+                self.notify_bridge_selection(client, mimes, confidential);
                 Ok(())
             }
             Request::ReadSelection { serial, mime } => {
@@ -326,6 +335,7 @@ impl State {
             Request::BridgeSetSelection { mimes } => self.bridge_set_selection(client, mimes),
             Request::BridgeReadSelection { mime } => self.bridge_read_selection(client, mime),
             Request::BridgeSetOrigin(origin) => self.bridge_set_origin(client, origin),
+            Request::ClipboardPaste { serial } => self.clipboard_paste(client, serial),
             Request::SendData {
                 transfer,
                 data,
@@ -369,7 +379,7 @@ impl State {
         if mime.len() > MAX_MIME || !offered.iter().any(|m| m == mime) {
             return Err(ErrorCode::UnknownObject);
         }
-        if self.transfers.active.values().any(|t| t.dest == dest) {
+        if self.transfers.reads(dest) {
             return Err(ErrorCode::Limit);
         }
         Ok(())

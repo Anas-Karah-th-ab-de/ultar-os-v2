@@ -127,7 +127,7 @@ stapeltest: stapeltest.c
 # address-space layout randomisation: program, stack, mmap and heap differ at every start (tools/kern-test/ci.sh)
 aslrtest: aslrtest.c
 	gcc -O2 -Wall -Wextra -static-pie -fPIE -o $@ $<
-fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest-warten.c fdtest-unterwegs.c fdtest-gemacht.c fdtest.h
+fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest-bereich.c fdtest-warten.c fdtest-unterwegs.c fdtest-gemacht.c fdtest.h
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $(filter %.c,$^)
 
 # developer loop on a real machine: restart into the same boot entry (tools/kern-test/s3dev.sh)

@@ -89,8 +89,7 @@ impl State {
     pub fn layer_rect(&self, key: SurfaceKey) -> Option<Rect> {
         let s = self.surface(key)?;
         let (w, h) = s.logical_size()?;
-        let output = self.layout.primary()?;
-        let screen = output.logical_rect();
+        let screen = self.layer_output(key)?.logical_rect();
         let margin = Space::S16.points() as i32;
         let rect = match s.role {
             Role::Toplevel | Role::SystemDialog => return None,
@@ -271,7 +270,7 @@ impl State {
         let Some(role) = self.surface(key).map(|s| s.role) else {
             return;
         };
-        let Some(output) = self.layout.primary() else {
+        let Some(output) = self.layer_output(key) else {
             return;
         };
         let screen = output.logical_rect();

@@ -126,6 +126,42 @@ fn a_linux_package_installs_with_nothing_granted_until_the_person_chooses() {
     );
 }
 
+/// A window on a 1280 × 800 screen opens with 768 × 456 points: the sheet shows there, without
+/// scrolling, what the file is and the first thing the app may be allowed; the buttons stay in it.
+#[test]
+fn a_new_window_on_a_small_screen_shows_what_the_person_decides() {
+    for lang in [Lang::Ar, Lang::En, Lang::De] {
+        let (_r, mut app, _fake) = open_package(lang, "mousepad.deb", found(Source::Deb));
+        app.ui.set_size(ultar_ui::Size::new(768.0, 456.0)).unwrap();
+        app.rebuild().unwrap();
+        app.ui.layout();
+        shot(
+            &mut app,
+            &format!("files-foreign-small-{lang:?}").to_lowercase(),
+        );
+        let rect = |id| app.ui.rect(id).unwrap();
+        let list = rect(app.built().sheet.unwrap());
+        let internet = rect(node(&app, &Target::ForeignInternet));
+        assert!(
+            internet.y >= list.y && internet.y + internet.h <= list.y + list.h,
+            "{lang:?}: Internet {internet:?} is not in view {list:?}"
+        );
+        let dialog = rect(app.built().dialog.unwrap());
+        assert!(
+            dialog.y >= 24.0 && dialog.y + dialog.h <= 432.0,
+            "{lang:?}: {dialog:?}"
+        );
+        for button in [Target::DialogOk, Target::DialogCancel] {
+            let b = rect(node(&app, &button));
+            assert!(b.y > list.y + list.h, "{lang:?}: {button:?} over the list");
+            assert!(
+                b.y + b.h <= dialog.y + dialog.h,
+                "{lang:?}: {button:?} {b:?}"
+            );
+        }
+    }
+}
+
 /// Scrolls the sheet to `target` like a person would, then clicks it.
 fn tap(app: &mut App, target: &Target) {
     let id = node(app, target);

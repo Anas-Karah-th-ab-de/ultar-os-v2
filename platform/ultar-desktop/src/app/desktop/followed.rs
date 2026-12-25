@@ -3,7 +3,7 @@
 use ultar_look::keys;
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 54] = [
+pub const FOLLOWED: [&str; 56] = [
     "region.language",
     "region.first_weekday",
     "region.month_names",
@@ -23,6 +23,7 @@ pub const FOLLOWED: [&str; 54] = [
     "bar.show_trash",
     "bar.show_volumes",
     "bar.autohide",
+    "bar.displays",
     "dock.size",
     "power.show_battery_percent",
     "accessibility.high_contrast",
@@ -40,6 +41,7 @@ pub const FOLLOWED: [&str; 54] = [
     "search.source.commands",
     "search.source.characters",
     "search.history",
+    crate::model::clips::SETTING,
     "privacy.file_history",
     "search.arabic_variants",
     "notifications.do_not_disturb",

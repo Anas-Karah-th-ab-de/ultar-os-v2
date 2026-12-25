@@ -62,6 +62,7 @@ pub fn run(args: Args, lang: Lang) -> i32 {
         // An error here is the poll itself failing; the next round retries.
         let _ = display.dispatch_clients(&mut state);
         native_events(&mut state);
+        crate::xdg::settle(&mut state);
         crate::x11::pump(&mut state);
         transfers::pump(&mut state);
         let _ = display.flush_clients();

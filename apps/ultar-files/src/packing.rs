@@ -35,6 +35,9 @@ pub enum Field {
     Part,
 }
 
+/// A ZIP gets a password that not every program can open it with.
+const LETTERS: &str = "files.pack.letters";
+
 /// The question as it is filled in.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Packing {
@@ -102,8 +105,13 @@ impl Packing {
         if self.name.trim().is_empty() || check_name(&longest).is_err() {
             return Some((Field::Name, "files.error.bad_name"));
         }
-        let differs = self.format.locks() && self.password != self.repeat;
-        differs.then_some((Field::Repeat, "files.pack.differ"))
+        if self.format.locks() && self.password != self.repeat {
+            return Some((Field::Repeat, "files.pack.differ"));
+        }
+        // said once: other programs disagree about the letters of a ZIP's password
+        let odd = self.format == PackFormat::Zip && !self.password.is_ascii();
+        let said = self.wrong.is_some_and(|(_, why)| why == LETTERS);
+        (odd && !said).then_some((Field::Repeat, LETTERS))
     }
 
     /// How it is packed.
@@ -199,6 +207,27 @@ mod tests {
         assert_eq!((items.len(), name.as_str()), (1, "a.txt.zip"));
         assert_eq!(how.password.as_deref(), Some("geheim 1"));
         assert!(!format!("{effects:?}").contains("geheim") && s.dialog.is_none());
+    }
+
+    /// `unzip`, 7-Zip and Windows read other letters than English ones differently in a ZIP: said
+    /// once, then it is the person's choice. 7z has one rule for all.
+    #[test]
+    fn a_zip_with_a_password_of_other_letters_says_so_once() {
+        for (format, stops) in [(0, 1), (1, 0)] {
+            let mut s = asked();
+            let kind = Target::Pack(Field::Format);
+            click(&mut s, kind, ActionKind::Selected(format));
+            typed(&mut s, Field::Password, "كلمة 1");
+            typed(&mut s, Field::Repeat, "كلمة 1");
+            for _ in 0..stops {
+                assert!(click(&mut s, Target::DialogOk, ActionKind::Activated).is_empty());
+                assert!(format!("{:?}", s.dialog).contains(LETTERS));
+            }
+            assert_eq!(
+                click(&mut s, Target::DialogOk, ActionKind::Activated).len(),
+                1
+            );
+        }
     }
 
     #[test]

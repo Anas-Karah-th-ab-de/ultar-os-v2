@@ -205,27 +205,42 @@ pub fn ask(launcher: &Launcher, caller: &str, change: &Change) -> bool {
 }
 
 /// Gives the place back when the change is answered (or its thread never ran).
-struct Place;
+struct Place(&'static AtomicUsize);
 
 impl Drop for Place {
     fn drop(&mut self) {
-        WAITING.fetch_sub(1, Ordering::SeqCst);
+        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
-/// Answers the Store's `install` or `uninstall` and the App-Builder's `install_made` on a thread
-/// of its own, asking first where
-/// [`Change`] says so.
-pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
-    if WAITING.fetch_add(1, Ordering::SeqCst) >= MAX_WAITING {
-        WAITING.fetch_sub(1, Ordering::SeqCst);
+/// Runs `work` for `request` on a thread of its own – it waits for the person. `waiting` counts
+/// the requests of a kind that do; above `most` one is answered `Busy`.
+pub(crate) fn beside(
+    request: IncomingRequest,
+    (waiting, most): (&'static AtomicUsize, usize),
+    work: impl FnOnce(IncomingRequest) + Send + 'static,
+) {
+    if waiting.fetch_add(1, Ordering::SeqCst) >= most {
+        waiting.fetch_sub(1, Ordering::SeqCst);
         let _ = request.fail(crate::service::code(LaunchError::Busy));
         return;
     }
-    let place = Place;
-    let launcher = Arc::clone(launcher);
+    let place = Place(waiting);
     let work = move || {
         let _place = place;
+        work(request);
+    };
+    // no thread: the request and the place are dropped with the work (answer: no reply)
+    let _ = std::thread::Builder::new()
+        .name("ultar-launcher-confirm".into())
+        .spawn(work);
+}
+
+/// Answers the Store's `install` or `uninstall` and the App-Builder's `install_made` on a thread
+/// of its own, asking first where [`Change`] says so.
+pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
+    let launcher = Arc::clone(launcher);
+    beside(request, (&WAITING, MAX_WAITING), move |request| {
         let caller = request.caller().to_owned();
         let asking = |change: &Change| ask(&launcher, &caller, change);
         let _ = match request.method() {
@@ -236,11 +251,7 @@ pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
             "rollback" => crate::record::rollback(request, &launcher, Some(&asking)),
             _ => request.fail(ErrorCode::UnknownMethod),
         };
-    };
-    // no thread: the request and the place are dropped with the work (answer: no reply)
-    let _ = std::thread::Builder::new()
-        .name("ultar-launcher-confirm".into())
-        .spawn(work);
+    });
 }
 
 #[cfg(test)]

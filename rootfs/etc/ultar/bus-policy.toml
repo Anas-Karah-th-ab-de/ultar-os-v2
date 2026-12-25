@@ -72,7 +72,8 @@ register  = ["launcher"]
 publish   = ["launcher.progress", "launcher.locales", "launcher.opening", "launcher.file_used", "launcher.person_wanted"]
 # sysdialog.authenticate: before a change the Store asks for (a new app, an update with new
 # rights, a removal) the launcher asks an administrator in the system dialog (OFFEN-PLAN 2.11).
-call      = ["settings.get", "foreign.android_line", "sysdialog.authenticate"]
+# sysdialog.permission: whether an app gets a right its signed manifest declares (launcher.ask_right).
+call      = ["settings.get", "foreign.android_line", "sysdialog.authenticate", "sysdialog.permission"]
 # shell.windows, audio.streams: which apps show a window and which hold a sound stream – what
 # the light sleep of apps needs. Only the launcher takes them: no app learns what another does.
 # settings.person: whose values are in effect – autostart and clean-up wait for the person's own.
@@ -686,6 +687,14 @@ pass_fd  = ["launcher.save_begin", "launcher.file_discard"]
 [[rule]]
 identity = "app.local.*"
 call     = ["camera.prepare"]
+
+# Every app may ask for a right of its own it declares (the network, the devices nearby, running in the
+# background; OFFEN-PLAN 3.18, docs/referenz/APP-REGELN.md). The rule only lets the question through: the launcher takes it
+# from an app that shows a window and whose signed manifest declares the call, asks the person in the system
+# dialog, and an app that was told no is not asked for again while the same person is in front.
+[[rule]]
+identity = "app.*"
+call     = ["launcher.ask_right"]
 
 [[rule]]
 identity = "system.agentd"

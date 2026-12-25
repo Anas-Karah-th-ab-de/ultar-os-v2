@@ -58,7 +58,7 @@ impl Launcher {
 
     /// The app `caller`, when its manifest declares the bus call `call` (an app from another
     /// system needs no such line) and it has a window running.
-    fn asks_from_window(&self, caller: &str, call: &str) -> Option<crate::appid::AppId> {
+    pub(crate) fn asks_from_window(&self, caller: &str, call: &str) -> Option<crate::appid::AppId> {
         let (id, _) = self.app_of(caller)?;
         let id = crate::launcher::app_id(&id).ok()?;
         let core = lock(&self.core);

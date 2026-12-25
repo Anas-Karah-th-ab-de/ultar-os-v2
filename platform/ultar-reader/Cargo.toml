@@ -20,6 +20,7 @@ ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-hal-linux = { path = "../../system/hal/ultar-hal-linux" }
 ultar-service = { path = "../../system/core/ultar-service" }
+ultar-speech = { path = "../../system/core/ultar-speech" }
 ultar-svckit = { path = "../../system/core/ultar-svckit" }
 ultar-surface = { path = "../ultar-surface", default-features = false }
 # the spoken names of roles and states (ui.role.*, ui.state.*)

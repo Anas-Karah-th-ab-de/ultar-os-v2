@@ -142,6 +142,7 @@ pub fn build_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>,
             | Open::AppMenu
             | Open::SystemMenu
             | Open::DeskMenu(..)
+            | Open::WindowMenu(..)
             | Open::ItemMenu(..)
     ) {
         first_operable(&mut popup.view, preferred);
@@ -202,6 +203,10 @@ fn desktop_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, U
             let (v, p) = view::mesh_send::build(&s.d, look, screen, &s.tr)?;
             sheet(v, p)
         }
+        Open::Clips => {
+            let (v, p) = view::clips::build(&s.d, s.offset_s(), look, screen, &s.tr)?;
+            sheet(v, p)
+        }
         Open::Leave(how) => {
             let apps = super::open_apps(&s.d);
             let (v, p) = view::leave::build(how, &apps, (look, screen), &s.tr)?;
@@ -226,12 +231,30 @@ fn desktop_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, U
 fn other_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, UiError> {
     match s.d.open {
         Open::DeskMenu(..) | Open::ItemMenu(..) | Open::Rename(_) => desk_popup(s, look, screen),
+        Open::WindowMenu(_, x, y) => window_popup(s, look, (x, y)),
         Open::None => Ok(None),
         _ => {
             let anchor = super::shapes::menu_anchor(s, look, screen);
             menu_popup(s, look, screen, anchor)
         }
     }
+}
+
+/// The menu of a window, on the window's display: placed there as on the main one, then
+/// moved from the main display's bar to it.
+fn window_popup(s: &Shell, look: Look, at: (i32, i32)) -> Result<Option<Popup>, UiError> {
+    let at = ultar_ui::geom::Point::new(at.0 as f32, at.1 as f32);
+    let places = super::window_menu::display_at(&s.d.outputs, at);
+    let (Some((_, menu)), Some((here, main))) = (super::open_menu(s), places) else {
+        return Ok(None);
+    };
+    let at = ultar_ui::geom::Point::new(at.x - here.x, at.y - here.y);
+    let screen = Size::new(here.w, here.h);
+    let (v, p) = view::menu::build_at(menu, look, screen, at, &s.tr)?;
+    let mut popup = sheet(v, p);
+    popup.offset.0 += (here.x - main.x).round() as i32;
+    popup.offset.1 += (here.y + here.h - main.y - main.h).round() as i32;
+    Ok(Some(popup))
 }
 
 /// The popups of the desktop background: its menu or a shortcut's at the pointer, the

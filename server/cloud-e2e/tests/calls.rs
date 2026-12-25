@@ -224,6 +224,18 @@ fn both(s: &Stack) -> ((E2eCall, Room), (E2eCall, Room), String) {
     ((anna, anna_room), (ben, ben_room), number)
 }
 
+/// Waits until `done`, for a computer that is busy with other tests; `false` after ten seconds.
+fn soon(done: impl Fn() -> bool) -> bool {
+    let start = Instant::now();
+    while !done() {
+        if start.elapsed() > Duration::from_secs(10) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
 /// Ben answers a video call for his desk, which takes only the voice: not one picture of his
 /// phone leaves until he switches its camera on in the call, and none after he switched it off.
 #[test]
@@ -241,17 +253,18 @@ fn the_camera_is_off_until_it_is_switched_on_in_the_call() {
     let answered = |e: &CallEvent| matches!(e, CallEvent::Answered);
     assert!(until(&mut anna, answered, &mut ea), "{ea:?}");
     std::thread::sleep(Duration::from_secs(3));
-    assert!(seen(&ben_room) >= 10, "ben sees anna");
+    assert!(soon(|| seen(&ben_room) >= 10), "ben sees anna");
     assert_eq!(seen(&anna_room), 0);
     assert!(filmed(&anna_room) && !filmed(&ben_room));
     ben.camera(true);
-    std::thread::sleep(Duration::from_secs(1));
-    assert!(seen(&anna_room) >= 5 && filmed(&ben_room));
+    let shown = || seen(&anna_room) >= 5 && filmed(&ben_room);
+    assert!(soon(shown), "anna sees ben");
     ben.camera(false);
-    std::thread::sleep(Duration::from_millis(300));
+    assert!(soon(|| !filmed(&ben_room)), "the camera is let go");
+    // what was on its way arrives, and nothing after it
+    std::thread::sleep(Duration::from_secs(1));
     let last = seen(&anna_room);
-    assert!(!filmed(&ben_room), "the camera is let go");
-    std::thread::sleep(Duration::from_millis(700));
+    std::thread::sleep(Duration::from_secs(1));
     assert_eq!(seen(&anna_room), last);
     anna.hangup();
     let ended = |e: &CallEvent| matches!(e, CallEvent::Ended);
@@ -262,8 +275,8 @@ fn the_camera_is_off_until_it_is_switched_on_in_the_call() {
     assert!(until(&mut ben, rings, &mut eb), "{eb:?}");
     ben.answer();
     assert!(until(&mut anna, answered, &mut ea), "{ea:?}");
-    std::thread::sleep(Duration::from_secs(3));
-    assert!(filmed(&ben_room) && seen(&anna_room) > last);
+    let again = || filmed(&ben_room) && seen(&anna_room) > last;
+    assert!(soon(again), "ben is seen again");
     anna.hangup();
 }
 

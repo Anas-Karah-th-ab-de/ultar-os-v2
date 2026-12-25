@@ -7,6 +7,14 @@ use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder};
 /// Horizontal sub-pixel positions a glyph is rasterised at.
 pub(crate) const SUBPIXEL_STEPS: u8 = 4;
 
+/// A glyph with colours of its own (`colour.rs`): straight RGBA, drawn as large as its mask says.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Picture {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) rgba: Vec<u8>,
+}
+
 /// An 8-bit coverage image of one glyph and where to put it relative to the pen position.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct GlyphMask {
@@ -17,6 +25,16 @@ pub(crate) struct GlyphMask {
     /// Offset of the mask's top row from the baseline (negative = above).
     pub(crate) top: i32,
     pub(crate) data: Vec<u8>,
+    /// In place of `data` when the glyph brings its own colours.
+    pub(crate) picture: Option<Picture>,
+}
+
+impl GlyphMask {
+    /// Bytes it takes in the cache.
+    pub(crate) fn cost(&self) -> usize {
+        let picture = self.picture.as_ref().map_or(0, |p| p.rgba.len());
+        self.data.len() + picture + std::mem::size_of::<GlyphMask>()
+    }
 }
 
 /// Cache key of a rasterised glyph.
@@ -132,6 +150,9 @@ pub(crate) fn rasterise(fonts: &Fonts, key: GlyphKey) -> GlyphMask {
     let face = fonts.face(key.font);
     let size = f32::from_bits(key.size_bits);
     let scale = fonts.scale(key.font, size);
+    if let Some(picture) = super::colour::paint(face, GlyphId(key.id), scale) {
+        return picture;
+    }
     let Some(bbox) = face.glyph_bounding_box(GlyphId(key.id)) else {
         return GlyphMask::default();
     };
@@ -168,6 +189,7 @@ pub(crate) fn rasterise(fonts: &Fonts, key: GlyphKey) -> GlyphMask {
         left: left as i32,
         top: top as i32,
         data,
+        picture: None,
     }
 }
 
