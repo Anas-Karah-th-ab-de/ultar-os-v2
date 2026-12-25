@@ -146,6 +146,32 @@ static void emptied_beside(const char *dir) {
     else check(0, "%s: ein anderer leert die Datei, waehrend der Schreiber endet: Runde %d, danach %ld statt 10 Bytes", dir, bad_at + 1, size);
 }
 
+/* The same bytes once more, right after the mapping that wrote them went (a compiler makes the output of before again):
+ * they are there. The kernel compares what the mapping left with the file before it stores it; the file emptied since that
+ * look and written anew had to be stored all the same (seen once in some thousand rounds, 25.12.2026). */
+static void same_again(const char *dir) {
+    char name[256];
+    int r = 0, some = rounds * 4;
+    long bad = -1, size = 2 * PAGE;
+    snprintf(name, sizeof name, "%s/abbildtest-%d-gleich", dir, (int)getpid());
+    for (; r < some && bad == -1; r++) {
+        int fd = open(name, O_CREAT | O_TRUNC | O_RDWR, 0600);
+        if (fd < 0 || ftruncate(fd, size)) break;
+        unsigned char *p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (p == MAP_FAILED || close(fd)) break;
+        fill(p, size, r), fill(seen, size, r);
+        munmap(p, size);
+        /* (a little later in every round, without sleeping: this processor would do the looking then) */
+        for (volatile int k = 0; k < (r % 10) * 5000; k++) {}
+        fd = open(name, O_TRUNC | O_WRONLY);
+        if (fd < 0 || write(fd, seen, size) != size || close(fd)) break;
+        bad = wrong(name, size, r);
+    }
+    unlink(name);
+    if (bad == -1) check(r == some, "%s: nach dem Ende der Abbildung geleert und gleich noch einmal geschrieben: %d-mal ganz", dir, r);
+    else check(0, "%s: nach dem Ende der Abbildung geleert und gleich noch einmal geschrieben: Runde %d falsch (%ld)", dir, r, bad);
+}
+
 /* one writes with write, the other through a mapping, both parts are there at the end */
 static void both_ways(const char *dir) {
     char name[256];
@@ -247,6 +273,7 @@ int main(int argc, char **argv) {
         written_and_ended(dir[k], "nur lesend abgebildet, Schreiben mit mprotect erlaubt", LATER, BIG / 4, 1);
         both_ways(dir[k]);
         emptied_beside(dir[k]);
+        same_again(dir[k]);
         stays(dir[k]);
         run_at_once(dir[k]);
     }

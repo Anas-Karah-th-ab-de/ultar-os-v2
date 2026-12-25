@@ -43,17 +43,14 @@ fn advertises(kind: u8, a: Addr) -> Vec<u8> {
     event(0x3E, &[&head[..], &data, &[0xC4]].concat())
 }
 
-#[test]
-fn a_device_paired_under_a_private_address_is_known_under_the_next_ones() {
-    let mut desk = Desk::new(&[]);
-    let told = |desk: &Desk| desk.said(op::LE_SET_ADDRESS_RESOLUTION);
-    assert_eq!(told(&desk), 0, "nothing to resolve, nothing said");
+/// Pairs with the keyboard that has the address `on_air`.
+fn pair(desk: &mut Desk, on_air: Addr) {
     desk.host.command(Cmd::Scan(true)).unwrap();
     desk.later(1);
-    desk.host.packet(&advertises(1, SAMPLE));
-    desk.peer = Some(Peer::new(SAMPLE, desk.host.addr, IDENTITY, IRK));
-    desk.host.command(Cmd::Pair(SAMPLE)).unwrap();
-    desk.comes(SAMPLE);
+    desk.host.packet(&advertises(1, on_air));
+    desk.peer = Some(Peer::new(on_air, desk.host.addr, IDENTITY, IRK));
+    desk.host.command(Cmd::Pair(on_air)).unwrap();
+    desk.comes(on_air);
     let token = desk.ups.iter().find_map(|u| match u {
         Up::Ask { token, ask, .. } => (*ask == Ask::Consent).then_some(*token),
         _ => None,
@@ -61,6 +58,27 @@ fn a_device_paired_under_a_private_address_is_known_under_the_next_ones() {
     let (token, accept) = (token.expect("the person is asked"), true);
     desk.host.command(Cmd::Answer { token, accept }).unwrap();
     desk.later(0);
+}
+
+#[test]
+fn a_device_paired_under_its_own_address_is_known_when_it_changes_it_later() {
+    let mut desk = Desk::new(&[]);
+    pair(&mut desk, IDENTITY);
+    assert_eq!(desk.keys, [(IDENTITY, IRK)]);
+    desk.goes(IDENTITY);
+    for next in [private(&IRK, [1, 2, 3]), IDENTITY, private(&IRK, [4, 5, 6])] {
+        desk.comes(next);
+        assert!(desk.host.connected(&IDENTITY), "{next:?}");
+        desk.goes(next);
+    }
+}
+
+#[test]
+fn a_device_paired_under_a_private_address_is_known_under_the_next_ones() {
+    let mut desk = Desk::new(&[]);
+    let told = |desk: &Desk| desk.said(op::LE_SET_ADDRESS_RESOLUTION);
+    assert_eq!(told(&desk), 0, "nothing to resolve, nothing said");
+    pair(&mut desk, SAMPLE);
     let bond = desk.host.bonds.list.first().expect("paired").clone();
     assert_eq!((bond.addr, bond.irk), (IDENTITY, Some(IRK)));
     assert!(desk.host.connected(&IDENTITY));

@@ -145,6 +145,9 @@ const DEVS: [&str; 7] = ["null", "zero", "tty", "console", "urandom", "random", 
 /// Geräte für Oberflächenprogramme (nur mit Bildschirm)
 const UI_DEVS: [&str; 3] = ["fb0", "input/event0", "input/event1"];
 
+/// Most bytes [`Fat::overwrite`] writes with one request: what the drivers move with one command.
+const RUN: usize = 64 << 10;
+
 fn rd(disk: usize, lba: u64, n: usize) -> Option<Vec<u8>> {
     // up to 4 MiB at once: refused memory reads as a failed read
     let mut b = crate::mem::try_vec(n * 512)?;
@@ -618,35 +621,47 @@ impl Fat {
         }
         out
     }
-    /// vorhandene Datei an Ort und Stelle überschreiben (Größe und Cluster bleiben, Rest mit Leerzeichen)
+    /// An existing file overwritten where it lies (size and clusters stay, the rest becomes spaces). Clusters that lie side
+    /// by side go out in one request ([`RUN`]): the lock of all file systems is held meanwhile, and the start
+    /// partition may have clusters of 512 bytes. The log of the self test (256 KiB, every 10 s) went out in 512 requests; on
+    /// a busy computer every core that wanted a file stood still for seconds (KONSOLE-ZU, 25.12.2026).
     fn overwrite(&self, path: &str, data: &[u8]) -> bool {
         let Some((false, size, mut c)) = self.lookup(path) else { return false };
         let csize = (self.spc * self.bps) as usize;
+        let end = (size as usize).next_multiple_of(csize);
+        // (short of memory: cluster by cluster; for a moment only, so not the caller's memory)
+        let room = |n| crate::heap::kernel(|| crate::mem::try_vec(n));
+        let Some(mut buf) = [RUN.max(csize).min(end), csize].into_iter().find_map(room) else { return false };
         let mut off = 0usize;
-        while (2..0x0fff_fff7).contains(&c) && off < size as usize {
-            let mut blk = alloc::vec![b' '; csize];
-            let end = (off + csize).min(data.len());
-            if off < end {
-                blk[..end - off].copy_from_slice(&data[off..end]);
+        while (2..0x0fff_fff7).contains(&c) && off < end {
+            let (first, mut n) = (c, 0usize);
+            while c == first + n as u32 && (n + 1) * csize <= buf.len() && off + n * csize < end {
+                n += 1;
+                let Some(next) = self.next(c) else { return false };
+                c = next;
             }
-            let lba = self.data_start + (c as u64 - 2) * self.spc;
-            let ok = crate::driver::BLOCK
-                .lock()
-                .get_mut(self.disk)
-                .map(|d| {
-                    crate::ext4::disk_written(self.disk, lba, blk.len(), d.sector_size());
-                    d.write(lba, &blk).is_ok()
-                })
-                .unwrap_or(false);
-            if !ok {
+            let part = &mut buf[..n * csize];
+            part.fill(b' ');
+            let text = data.get(off..).unwrap_or(&[]);
+            let have = text.len().min(part.len());
+            part[..have].copy_from_slice(&text[..have]);
+            if !self.write_run(first, part) {
                 return false;
             }
-            off += csize;
-            let Some(n) = self.next(c) else { return false };
-            c = n;
+            off += part.len();
         }
         true
     }
+
+    /// Writes `part` into the clusters from `first` on, which lie side by side.
+    fn write_run(&self, first: u32, part: &[u8]) -> bool {
+        let lba = self.data_start + (first as u64 - 2) * self.spc;
+        let mut disks = BLOCK.lock();
+        let Some(d) = disks.get_mut(self.disk) else { return false };
+        crate::ext4::disk_written(self.disk, lba, part.len(), d.sector_size());
+        d.write(lba, part).is_ok()
+    }
+
     /// [`Fat::overwrite`] for `data` of exactly the file's length, then the device flushed – only on
     /// `ULTAR-INSTALL`. `None`: not allowed here, no such file or another length (the caller keeps
     /// the RAM layer's copy); `Some(false)`: a write failed.
