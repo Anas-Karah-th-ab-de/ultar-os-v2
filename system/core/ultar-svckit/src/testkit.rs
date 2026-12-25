@@ -147,8 +147,8 @@ impl World {
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
         let socket = dir.join("bus.sock");
         let mut auth = TokenIdentity::new();
-        // (whoever tells who is in front, [`World::person_in_front`])
-        for name in identities.iter().chain(&["system.sessiond"]) {
+        // (whoever tells who is in front, and whose account was removed)
+        for name in identities.iter().chain(&["system.sessiond", "system.accountd"]) {
             auth = auth.with_token(name, Identity::new(name).unwrap());
         }
         let mut broker = Broker::builder(Policy::from_toml_str(policy).unwrap())
@@ -201,6 +201,17 @@ impl World {
         let client = self.client("system.sessiond");
         client.publish(&state).unwrap();
         // (the topic is kept as long as its publisher is on the bus)
+        std::mem::forget(client);
+    }
+
+    /// The accounts `names` were removed (`account.removed`), told as the account service does.
+    /// The world's policy lets `system.accountd` publish the topic (the shipped one does).
+    pub fn accounts_removed(&self, names: &[&str]) {
+        let removed = ultar_bus::messages::account_local::RemovedAccounts {
+            names: names.iter().map(|n| (*n).to_owned()).collect(),
+        };
+        let client = self.client("system.accountd");
+        client.publish(&removed).unwrap();
         std::mem::forget(client);
     }
 

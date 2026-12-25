@@ -139,6 +139,11 @@ impl Link {
                 m.quick.set(t, on);
             }
         }
+        for key in crate::model::helper::KEYS {
+            if let Some(value) = self.get(key) {
+                m.status.helper.setting(key, &value);
+            }
+        }
         if let Some(settings::SettingValue::Text(zone)) = self.get(ZONE) {
             self.zone = zone;
         }

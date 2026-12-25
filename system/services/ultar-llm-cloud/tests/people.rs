@@ -6,6 +6,7 @@ mod common;
 use common::*;
 use std::time::Duration;
 use ultar_bus::messages::llm_cloud::{ClearKey, CloudState, Saved};
+use ultar_svckit::testkit::{wait_until, WAIT};
 
 /// OFFEN-PLAN 1.6: a key is paid by the person who entered it, and sends words to the provider
 /// they chose: for the next person in front there is none, and nobody has one at the sign-in
@@ -38,4 +39,21 @@ fn a_key_thinks_only_for_the_person_who_entered_it() {
     b.world.person_in_front(Some("amal"));
     state(&b.helper, |s| hers(s) && s.usage.month_requests == 1);
     assert!(call(&b.helper, &ask()).unwrap().ok);
+}
+
+/// Her account is removed: her key goes with it, also when the service hears of it only at its
+/// next start; what the others entered stays.
+#[test]
+fn the_key_of_a_removed_account_is_deleted() {
+    let b = bench("llmcloud-removed");
+    let folder = |name: &str| b.world.dir.join("state/people").join(name);
+    for name in ["amal", "omar"] {
+        b.world.person_in_front(Some(name));
+        state(&b.helper, |s| !s.configured);
+        assert_eq!(call(&b.settings, &set("sk-good")).unwrap(), Saved::default_ok());
+        assert!(folder(name).join("key").exists());
+    }
+    b.world.accounts_removed(&["amal", "../people/omar"]);
+    assert!(wait_until(WAIT, || !folder("amal").exists()));
+    assert!(folder("omar").join("key").exists());
 }

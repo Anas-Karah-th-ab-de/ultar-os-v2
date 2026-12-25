@@ -129,6 +129,7 @@ fn who_watches_is_said_once() {
             body: Body::Localized(ultar_bus::Text::key("desk.note.screend.body")),
             actions: Vec::new(),
         },
+        show: Default::default(),
     });
     assert!(d.notes.show_banner(77, 1));
     assert_eq!(d.banners(1).len(), before + 1, "no pill: the banner says it");

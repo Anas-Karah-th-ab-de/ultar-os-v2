@@ -1,6 +1,7 @@
 //! The services behind the app, as ports (traits) – the only place with bus calls is
 //! [`bus`]. Tests and the conformance suite drive the app through [`fake`].
 
+pub mod asking;
 pub mod bus;
 pub mod cloud;
 pub mod connect;
@@ -12,8 +13,8 @@ pub mod ident;
 pub mod memory;
 pub mod mesh;
 pub mod models;
-pub mod openings;
 pub mod picker;
+pub mod ssh;
 pub mod system;
 /// The updater's contract (`ultar_bus::messages::update`, before 1.4 a copy in this app).
 pub use ultar_bus::messages::update as update_contract;
@@ -90,6 +91,15 @@ pub trait SettingsPort {
     }
     /// `settings.undo`: sets the value from before change `id` again.
     fn undo(&mut self, _id: u64) -> PortResult<UndoOutcome> {
+        Err(PortError::Unavailable)
+    }
+    /// `settings.write_state`: changed values could not be written to the disk (they are in
+    /// effect and the service keeps trying).
+    fn unsaved(&mut self) -> bool {
+        false
+    }
+    /// `reader.state`: the screen reader and whether it has a voice.
+    fn reader(&mut self) -> PortResult<ultar_bus::messages::reader::ReaderState> {
         Err(PortError::Unavailable)
     }
     /// `security.state`: what the start of this boot proved.

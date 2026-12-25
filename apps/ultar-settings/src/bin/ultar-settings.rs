@@ -16,12 +16,12 @@ use std::time::Duration;
 use ultar_bus::messages::mesh::PairJoin;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
+use ultar_pick::Openings;
 use ultar_settings::areas::{area_of_uri, index_of, AREAS, HOME};
 use ultar_settings::service::bus::{
     BusAccount, BusDevices, BusDisplay, BusSettings, BusStatus, BusUpdate, ClipboardQueue,
     DocumentsFiles,
 };
-use ultar_settings::service::openings::Openings;
 use ultar_settings::service::Ports;
 use ultar_settings::{App, AppError};
 use ultar_surface::client::{Client, WindowConfig};
@@ -127,9 +127,9 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
 /// window comes to the front with the token of that action.
 fn asked(
     window: &mut UiWindow,
-    openings: &mut Openings,
+    openings: &mut Option<Openings>,
 ) -> Result<Option<String>, ultar_surface::client::ClientError> {
-    let Some(asked) = openings.take() else {
+    let Some(asked) = openings.as_mut().and_then(Openings::take) else {
         return Ok(None);
     };
     if let Some(token) = asked.activation_token.filter(|token| *token != 0) {

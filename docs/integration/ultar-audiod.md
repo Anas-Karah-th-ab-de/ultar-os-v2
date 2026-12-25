@@ -90,6 +90,8 @@ der Socket gibt dazu kostenlos Rückdruck, Lebenszeichen (EOF) und die Peer-Cred
 - `audio.inputs` / `audio.set_input`: Mikrofon getrennt vom Ausgang wählen (`src/inputs.rs`, `src/service.rs`), in den
   Einstellungen unter „Ton“. Die Wahl steht in der Zustandsdatei (`mixer.rs` `Saved::input`, seit 24.12.2026) und gilt nach
   einem Neustart weiter; eine leere Kennung überlässt sie wieder dem Dienst.
+- `audio.routes` / `audio.set_call_device {output, input}` / `audio.set_app_output {app, output}` (`messages/audio_routes.rs`,
+  nur `app.settings`): siehe „Mehrere Ausgaben“.
 
 Mikrofon über den Bus (für die Sprachsteuerung), wie `voice.rs` es festlegt:
 
@@ -104,6 +106,21 @@ Mikrofon über den Bus (für die Sprachsteuerung), wie `voice.rs` es festlegt:
 `audio.streams` (`AudioStreams {apps}`, gehalten, nur bei Änderung): die Starter-Kennungen der Programme mit
 offenem Strom (Wiedergabe oder Aufnahme) – ein fremdes Programm mit seiner eigenen Kennung, nicht als
 `app.foreign`; nur der Starter abonniert es (Leichtschlaf, `docs/integration/ultar-launcher.md` „Light sleep“).
+
+### Mehrere Ausgaben (OFFEN-PLAN 8.2c T2, seit 24.12.2026)
+
+* `src/engine/sides.rs`: neben der Standardausgabe bis zu 4 weitere (`Side`), jede mit eigener Karte, eigenem Mischer und
+  eigener Warteschlange (`engine/play.rs` `Queue`). Ein Strom spielt dort, wohin `Outs::wanted` ihn schickt: zuerst die Ausgabe
+  seiner App, sonst für Anruf und Klingeln die Ausgabe der Anrufe, sonst die Standardausgabe. Laufende Ströme ziehen um, ohne
+  dass das Programm etwas merkt; eine Karte, die verschwindet, gibt ihre Ströme an die Standardausgabe zurück.
+* Ein Anruf oder Klingeln senkt Medien auf **allen** Ausgaben (`duck_together`); die Echo-Unterdrückung kennt, was jeder
+  Lautsprecher spielt (`pass_sides`).
+* Mikrofon der Anrufe: das gewählte, sonst das der Ausgabe der Anrufe (ein Headset), sonst das Standardmikrofon. Was sich vor dem
+  Anruf in der Karte staute, wird verworfen.
+* `src/routes.rs`: die Wahl steht in `audio-routes` im Zustandsordner und bleibt auch, wenn das Gerät nicht steckt; gemeldet
+  und angewandt wird nur, was da ist. Lautstärke und Stumm je Karte gelten auch dort.
+* Tests: `engine_sides_tests` (7), `tests/routes_process.rs` (2, echter Prozess, zwei Dateien als Karten: Anruf auf B, Musik auf
+  A, Umzug im Lauf, Wahl nach Neustart), Einstellungen `--test sound_routes` (4).
 
 ### Clients
 
@@ -365,7 +382,7 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
 
 - siehe OFFEN-PLAN 4.1a – Mikrofon getrennt wählen: Lauf am Gerät.
 - siehe OFFEN-PLAN 1.2b – Ton-Ausgabe am Gerät prüfen; 4.7d – HDA mit Unterbrechung, Lauf mit Wiedergabe.
-- siehe OFFEN-PLAN 8.2c – Ton T2–T6 (Standard-/Kommunikationsgerät, Gerät je App).
+- siehe OFFEN-PLAN 8.2c – T2 mit zwei echten Tonkarten am Gerät (T3–T6 gestrichen).
 - siehe OFFEN-PLAN 4.2c und Abschnitt D – Ton über Bluetooth (zurückgestellt).
 - siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video (4.1b USB-Audio-Klasse 2.0: Erledigt, Gerätetest entfällt).
 - siehe OFFEN-PLAN 8.4 – Tonserver.

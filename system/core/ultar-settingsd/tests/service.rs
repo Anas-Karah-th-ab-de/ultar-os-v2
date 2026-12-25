@@ -420,13 +420,14 @@ fn capability(id: &str) -> devices::Capability {
 
 /// What a device without display and without other reported capabilities lists.
 // (a device that says nothing about input keeps a keyboard and a pointer)
-const HEADLESS_PANELS: [&str; 21] = [
+const HEADLESS_PANELS: [&str; 22] = [
     "notifications",
     "power",
     "region",
     "date_time",
     "privacy",
     "account",
+    "network",
     "search",
     "apps",
     "pointer",

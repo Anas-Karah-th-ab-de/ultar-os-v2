@@ -33,7 +33,7 @@ use ultar_service::log::{Level, Record};
 use ultar_svckit::args::CommonArgs;
 use ultar_svckit::msg::Msg;
 
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 18] = [
     "files",
     "compositor",
     "state",

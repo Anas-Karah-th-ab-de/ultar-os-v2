@@ -8,7 +8,9 @@ mod about;
 mod account;
 pub mod bluetooth;
 mod cloud;
+pub mod cloud_limits;
 mod crumbs;
+pub mod developer;
 mod dialog;
 mod display;
 mod display_rows;
@@ -21,8 +23,13 @@ pub mod mesh;
 pub mod mesh_cards;
 pub mod metrics;
 mod more;
+pub mod names;
 mod net_ipv4;
+pub mod net_ipv6;
 mod network;
+pub mod notify_app;
+mod pages;
+mod reader;
 pub mod results;
 pub use more::has_top;
 pub(crate) mod panel;
@@ -32,6 +39,7 @@ mod memory;
 mod models;
 mod shell;
 mod sound;
+pub mod sound_routes;
 mod state_line;
 pub mod status;
 mod summary;
@@ -51,7 +59,7 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{BarEdge, Card, Label, Text};
+use ultar_ui::widgets::{BarEdge, Card, InfoBar, Label, Text, Tone};
 
 pub use dialog::open as open_dialog;
 pub use display::{format_hz, inches};
@@ -146,6 +154,11 @@ pub fn rebuild_content(ui: &mut Ui, state: &State, view: &mut View) -> Result<()
         tr: &tr,
         state,
     };
+    if state.unsaved {
+        let bar = InfoBar::new(Tone::Danger, k("app.settings.unsaved"));
+        cx.ui
+            .add(content, bar.message(k("app.settings.unsaved.sub")))?;
+    }
     if state.results {
         return results::build(cx, content);
     }
@@ -168,8 +181,18 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         (PageKind::Account, _) => account::build(cx, content),
         (PageKind::Panel("assistant"), SubPage::HelperFlows) => flows::page(cx, content),
         (PageKind::Panel("assistant"), SubPage::HelperMemory) => memory::build(cx, content),
+        (PageKind::Panel("sharing"), SubPage::Developer) => developer::build(cx, content),
+        (PageKind::Panel(notify_app::PANEL), SubPage::NotifyApp(n)) => {
+            notify_app::page(cx, content, n)
+        }
         (PageKind::Panel(id), _) => {
             panel::generic(cx, content, id)?;
+            match id {
+                "sharing" => developer::entry(cx, content)?,
+                "accessibility" => reader::keys(cx, content)?,
+                notify_app::PANEL => notify_app::list(cx, content)?,
+                _ => {}
+            }
             if id == "assistant" {
                 helper::build(cx, content)?;
                 flows::entry(cx, content)?;
@@ -209,11 +232,8 @@ pub fn page_failed(ui: &mut Ui, view: &mut View) -> Result<(), UiError> {
     };
     let content = ui.add(main, Flex::column().padding(Padding::all(Space::S24)))?;
     view.content = Some(content);
-    let bar = ultar_ui::widgets::InfoBar::new(
-        ultar_ui::widgets::Tone::Danger,
-        k("app.settings.page.failed"),
-    )
-    .message(k("app.settings.page.failed.sub"));
+    let bar = InfoBar::new(Tone::Danger, k("app.settings.page.failed"))
+        .message(k("app.settings.page.failed.sub"));
     ui.add(content, bar)?;
     Ok(())
 }

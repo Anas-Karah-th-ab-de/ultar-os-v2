@@ -1,7 +1,7 @@
 //! The microphone side of the engine: who records, and one round of reading the card and
 //! handing the microphone (and the echo-cancelled copy) to every recorder.
 
-use super::{Engine, Event, CHUNK};
+use super::{sides, Engine, Event, CHUNK};
 use crate::capture::mono_of;
 use crate::conn::{Conn, Phase};
 use crate::resample::to_i16;
@@ -29,18 +29,20 @@ impl Engine {
         }
     }
 
-    pub(super) fn record(&mut self, far: Vec<f32>) {
+    pub(super) fn record(&mut self, far: Vec<f32>, now: Instant) {
         self.end_revoked();
         let any = self.recorders().next().is_some()
             || !self.echo.bus_users.is_empty()
             || self.level_watched();
         if !any {
             self.card.fresh = true;
+            self.outs.close_call_mic();
             return;
         }
         if self.echo.mic_off {
             // what the card hears meanwhile is thrown away when the switch is on again
             self.card.fresh = true;
+            self.outs.close_call_mic();
             self.feed_silence(far.len());
             return;
         }
@@ -59,10 +61,16 @@ impl Engine {
         if echo {
             self.echo.far16.process(&far, &mut f16);
         }
+        // a call may have a microphone of its own (a headset)
+        let call = self.call_sound(now);
         for c in &mut self.conns {
+            let own = call.as_ref().filter(|_| sides::is_call(c));
             if let Phase::Open(o) = &mut c.phase {
                 if let Some(rec) = o.rec.as_mut() {
-                    rec.feed(&mic48, &m16, &f16);
+                    match own {
+                        Some((heard, at16)) => rec.feed(heard, at16, &f16),
+                        None => rec.feed(&mic48, &m16, &f16),
+                    }
                 }
             }
         }

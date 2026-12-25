@@ -86,7 +86,11 @@ by default except `sperre [tcp|udp] <port>` and `sperre ziel <a.b.c.d>[/n]` (lif
 and `sendto` end with `EPERM`, the loopback is never blocked; the kernel's own traffic (DHCP client, kernel mesh, echo
 answers) does not pass these rules. Shipped is one block, the cloud metadata service `169.254.169.254`. Why not closed
 by default: DHCP, DNS, updates, mesh, relay, browser and cell networks would break, and what a cell may do is already
-its `network` right. A bad line of the rule file does not apply and is reported in the kernel log. QEMU:
+its `network` right. A bad line of the rule file does not apply and is reported in the kernel log; a line a program writes
+to `/proc/ultar/firewall` holds at once, a bad one is told to its writer (`EINVAL`, since 2026-12-25; before, a write without
+`O_TRUNC` mixed the line with the old text and nobody heard of it). Per card and per user (2026-12-25, `karten.rs`,
+`netz-ton-mehrfach.md` N5/N6): `karte <name> zu` lets nothing uninvited in over this card, also on an opened port;
+`nutzer <uid> nur <card>[,…]|aus` keeps what this user sends on these cards. QEMU:
 `angriff-test.sh` in `ci.sh` (`ANGRIFF: ALLES OK`, port only for uid 4242 stays invisible to a root service) and
 `nettest` (outgoing blocks on all four network cards).
 
@@ -105,7 +109,7 @@ What is allowed, exactly (read from the code 2026-12-22, `firewall.rs`, `socket.
 | out | cell without it | nothing (`ENETUNREACH`) |
 
 A socket needs no right of its own: `AF_INET` stream and datagram sockets are open to every process, also for ports
-below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` does not exist, IPv6 is off unless the firewall file says `ipv6 an` (`ipv6.md`). "No network" in the
+below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` exists only for the frames of a sign-in at a cable (EAPOL, right `NET_ADMIN`, `netz-anmeldung.md`), IPv6 is off unless the firewall file says `ipv6 an` (`ipv6.md`). "No network" in the
 comment of a service file (`docsignd`, `modeld`, `ocrd`, the driver processes) therefore describes what the program
 does, not a barrier the kernel enforces.
 

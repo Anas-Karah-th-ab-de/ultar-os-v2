@@ -2,7 +2,7 @@
 //! local users of the account service ([`super::users`]), the installed apps with their permissions, the
 //! storage and the mounted drives with how full they are, and the updater's state with "Check now" and "Update from a drive".
 
-use super::{k, section, Cx};
+use super::{k, names, section, Cx};
 use crate::action::Act;
 use crate::i18n::label;
 use ultar_bus::Text as BusText;
@@ -27,6 +27,7 @@ pub fn top(cx: &mut Cx<'_>, content: NodeId, panel: &str) -> Result<(), UiError>
         "updates" => updates(cx, content),
         "privacy" => super::security::build(cx, content),
         "assistant" => super::helper::allowed(cx, content),
+        "accessibility" => super::reader::voice(cx, content),
         _ => Ok(()),
     }
 }
@@ -80,7 +81,7 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     for (a, app) in more.apps.iter().enumerate() {
         if app.permissions.is_empty() {
             shown += 1;
-            let mut row = Row::new(Label::data(&app.id)).sublabel(Label::data(&app.version));
+            let mut row = Row::new(names::app(cx.tr, &app.id)).sublabel(Label::data(&app.version));
             if shown == rows {
                 row = row.last();
             }
@@ -90,15 +91,15 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         }
         for (p, (permission, granted)) in app.permissions.iter().enumerate() {
             shown += 1;
-            let mut row = Row::new(Label::data(&app.id)).sublabel(Label::data(permission));
+            let what = names::permission(cx.tr, permission);
+            let mut row = Row::new(names::app(cx.tr, &app.id)).sublabel(what);
             if shown == rows {
                 row = row.last();
             }
             let row = cx.ui.add(card, row)?;
-            let args = [
-                ("app", app.id.as_str()),
-                ("permission", permission.as_str()),
-            ];
+            let app_name = names::app_text(cx.tr, &app.id);
+            let what = names::permission_text(cx.tr, permission);
+            let args = [("app", app_name.as_str()), ("permission", what.as_str())];
             let name = Label::key_with("app.settings.apps.permission.name", &args);
             let switch = cx.act(row, Switch::new(name, *granted), Act::AppRevoke(a, p))?;
             if !*granted {

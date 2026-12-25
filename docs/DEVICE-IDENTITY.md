@@ -212,7 +212,9 @@ C = "ultar-device-mesh-channel-v1" ‖ 0x00
   ‖ handshake_hash                      32 bytes, the Noise XX handshake hash of this channel
 ```
 
-and sends it as `Frame::Fresh { proof }` inside that channel. The handshake hash is new for every
+and sends it as `Frame::Fresh { proof }` inside that channel (base64 in the standard alphabet, as every
+value of the mesh's frames; the account service answers in base64url, and a device before 2026-12-25 sent
+that text on: a receiver reads both). The handshake hash is new for every
 channel and depends on the ephemeral keys of both sides – it is the challenge; nothing extra goes
 over the wire. The receiver checks it against the device key the statement proved on that link
 (`ultar_mesh::binding::channel_holds`, `verify_strict`). Once a paired device has sent **one** valid

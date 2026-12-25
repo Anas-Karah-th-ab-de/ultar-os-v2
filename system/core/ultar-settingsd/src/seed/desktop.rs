@@ -83,7 +83,8 @@ pub(super) fn windows() -> Vec<SettingDef> {
         SettingDef::flag("windows.edge_snap", P, true),
         SettingDef::flag("windows.snap_suggest", P, true),
         SettingDef::choice("workspaces.mode", P, &["dynamic", "fixed"], "dynamic"),
-        SettingDef::int("workspaces.count", P, (1, 36, 1), 4),
+        // the compositor's limit (`MAX_WORKSPACES`)
+        SettingDef::int("workspaces.count", P, (1, 8, 1), 4),
         SettingDef::flag("workspaces.primary_display_only", P, true),
         SettingDef::flag("windows.switch_current_workspace_only", P, false),
         SettingDef::flag("windows.hot_corner", P, false),

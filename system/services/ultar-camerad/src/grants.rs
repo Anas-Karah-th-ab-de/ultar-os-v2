@@ -60,6 +60,11 @@ impl Grants {
         changed
     }
 
+    /// The folder in which everybody's own answers lie.
+    pub fn folder(&self) -> Option<&Path> {
+        self.device.as_deref()?.parent()
+    }
+
     /// Whose answers these are.
     pub fn person(&self) -> &InFront {
         &self.front

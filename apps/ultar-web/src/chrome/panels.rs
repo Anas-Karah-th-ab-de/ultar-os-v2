@@ -11,6 +11,7 @@ use crate::url::SearchEngine;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -44,6 +45,10 @@ pub const MENU_BOOKMARKS: u32 = 12;
 pub const MENU_HISTORY_CLEAR: u32 = 13;
 /// Menu item: keep the shown page, or stop keeping it.
 pub const MENU_BOOKMARK: u32 = 14;
+/// Menu item: the whole history in the library.
+pub const MENU_ALL_HISTORY: u32 = 15;
+/// Menu item: every bookmark in the library.
+pub const MENU_ALL_BOOKMARKS: u32 = 16;
 
 /// The submenus of the browser menu that list pages.
 pub struct Places {
@@ -141,9 +146,10 @@ pub struct ShieldPanel {
     pub close: NodeId,
 }
 
+/// A small line below something; a sentence takes as many lines as it needs.
 pub(super) fn small(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S13))
+        .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap))
         .color(ColorRole::TextMuted)
 }
 

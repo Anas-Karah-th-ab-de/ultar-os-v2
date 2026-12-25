@@ -22,6 +22,8 @@ const CALL: Duration = Duration::from_secs(30);
 const FAR: &str = "203.0.113.9:80";
 /// Known to both name servers, with another address each.
 const NAME: &str = "wo.example";
+/// Known to the name server of `eth0` alone.
+const ONLY_A: &str = "nur-a.example";
 /// Known to the name server of `eth1` alone.
 const INNER: &str = "wiki.firma.example";
 const APP: u32 = 20_003;
@@ -130,6 +132,14 @@ fn second() -> NetworkId {
     NetworkId::Wired("eth1".into())
 }
 
+/// The first cable with this role.
+fn first(role: NetworkRole) -> NetworkRule {
+    NetworkRule {
+        role,
+        ..NetworkRule::automatic(NetworkId::Wired("eth0".into()))
+    }
+}
+
 /// The kernel's file says `line` (or does not).
 fn kernel(line: &str, there: bool) -> Result<(), String> {
     let what = format!("the kernel's line \"{line}\": {there}");
@@ -164,10 +174,6 @@ fn networks(desk: &Desk<'_>) -> Result<(), String> {
     desk.sees("the main network", OTHER, ["tcp", FAR], "b")?;
     desk.rule(names)?;
     desk.sees("the first cable again", OTHER, ["tcp", FAR], "a")?;
-    let first = |role| NetworkRule {
-        role,
-        ..NetworkRule::automatic(NetworkId::Wired("eth0".into()))
-    };
     desk.rule(first(NetworkRole::LocalOnly))?;
     desk.sees("a network for its own devices only", OTHER, ["tcp", FAR], "b")?;
     desk.sees("its own devices", OTHER, ["tcp", "192.0.2.9:80"], "a")?;
@@ -182,6 +188,8 @@ fn networks(desk: &Desk<'_>) -> Result<(), String> {
 
 /// An app and its networks.
 fn apps(desk: &Desk<'_>) -> Result<(), String> {
+    // the internet over the first cable for certain (equals would share it)
+    desk.rule(first(NetworkRole::Internet))?;
     if desk.app("niemand", AppNetworks::Blocked)? != NetOutcome::NoDevice {
         return Err("a rule for an app that is not installed".into());
     }
@@ -202,8 +210,14 @@ fn apps(desk: &Desk<'_>) -> Result<(), String> {
     kernel(&format!("nutzer {APP} aus"), true)?;
     desk.sees("an app without a network", APP, ["tcp", FAR], "errno 101")?;
     desk.sees("not even a name", APP, ["name", NAME], "errno 101")?;
+    // its network carries the internet: everybody may ask both servers, it only its own
+    set(AppNetworks::Only(vec![second()]))?;
+    desk.rule(first(NetworkRole::Backup))?;
+    desk.sees("the other cable carries the internet", OTHER, ["tcp", FAR], "b")?;
+    desk.sees("the app's names stay in its network", APP, ["name", ONLY_A], "kein Name 3")?;
     set(AppNetworks::Any)?;
-    desk.sees("the app as before", APP, ["tcp", FAR], "a")
+    desk.rule(first(NetworkRole::Auto))?;
+    desk.sees("the app as before", APP, ["name", NAME], "198.51.100.77")
 }
 
 /// The checks.
