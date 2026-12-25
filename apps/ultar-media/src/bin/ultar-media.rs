@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 use ultar_i18n::Lang;
 use ultar_media::app::MediaApp;
-use ultar_surface::client::{Client, WindowConfig};
+use ultar_surface::client::{Client, ClientError, WindowConfig};
 use ultar_surface::proto::{Request, WindowState};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
@@ -59,6 +59,17 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
     Some(o)
 }
 
+/// Asks the compositor for the whole screen, or for the window again.
+fn show_full(window: &mut UiWindow, full: bool) -> Result<(), ClientError> {
+    let state = if full {
+        WindowState::Fullscreen
+    } else {
+        WindowState::Normal
+    };
+    let surface = window.window().surface();
+    window.client_mut().send(&Request::SetState { surface, state })
+}
+
 fn run(o: Options) -> Result<(), String> {
     let socket = o.compositor.ok_or("compositor")?;
     let theme = if o.light {
@@ -104,16 +115,7 @@ fn run(o: Options) -> Result<(), String> {
         // "Full screen" (board MediaVideo): the compositor decides
         if app.fullscreen() != full {
             full = app.fullscreen();
-            let state = if full {
-                WindowState::Fullscreen
-            } else {
-                WindowState::Normal
-            };
-            let surface = window.window().surface();
-            window
-                .client_mut()
-                .send(&Request::SetState { surface, state })
-                .map_err(|e| e.to_string())?;
+            show_full(&mut window, full).map_err(|e| e.to_string())?;
         }
         let film = app.moving();
         window.keep_awake(film).map_err(|e| e.to_string())?;

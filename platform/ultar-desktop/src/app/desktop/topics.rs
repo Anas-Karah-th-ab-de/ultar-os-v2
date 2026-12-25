@@ -37,7 +37,7 @@ struct MeshFlow {
 /// Subscriptions of the service topics (each `None` when the bus refused it).
 pub struct ServiceTopics {
     power: Option<TypedSubscription<PowerActions>>,
-    session: Option<TypedSubscription<SessionState>>,
+    people: PeopleTopics,
     audio: SoundTopics,
     net: NetTopics,
     bluetooth: Option<TypedSubscription<BluetoothState>>,
@@ -50,8 +50,13 @@ pub struct ServiceTopics {
     signs: SignTopics,
     agent: AgentTopics,
     phone: CallTopics,
-    accounts: Option<TypedSubscription<LocalUsers>>,
     standing: StandingTopics,
+}
+
+/// Who is in front, and how many people have an account.
+struct PeopleTopics {
+    session: Option<TypedSubscription<SessionState>>,
+    accounts: Option<TypedSubscription<LocalUsers>>,
 }
 
 /// What a notice of the shell says as long as it is so.
@@ -142,8 +147,10 @@ impl ServiceTopics {
     pub fn subscribe(client: &Client) -> ServiceTopics {
         ServiceTopics {
             power: client.subscribe().ok(),
-            session: client.subscribe().ok(),
-            accounts: client.subscribe().ok(),
+            people: PeopleTopics {
+                session: client.subscribe().ok(),
+                accounts: client.subscribe().ok(),
+            },
             audio: SoundTopics {
                 state: client.subscribe().ok(),
                 level: client.subscribe().ok(),
@@ -201,8 +208,8 @@ impl ServiceTopics {
     pub fn poll(&self, d: &mut Desktop, now: u64) -> (bool, bool) {
         let svc = &mut d.svc;
         let mut any = drain(&self.power, |m| svc.power.actions = Some(m));
-        any |= drain(&self.session, |m| svc.power.session = Some(m));
-        any |= drain(&self.accounts, |m| svc.power.accounts = m.users.len());
+        any |= drain(&self.people.session, |m| svc.power.session = Some(m));
+        any |= drain(&self.people.accounts, |m| svc.power.accounts = m.users.len());
         any |= drain(&self.audio.state, |m| svc.audio = Some(m));
         any |= drain(&self.audio.level, |m| {
             svc.more.mic_level = Some(m.percent.min(100));

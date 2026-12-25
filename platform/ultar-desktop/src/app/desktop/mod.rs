@@ -162,10 +162,8 @@ impl DesktopApp {
             d.values.dark = false;
         }
         d.outputs = host.client.outputs().to_vec();
-        let link = options
-            .bus
-            .as_deref()
-            .and_then(|p| Link::connect(p, APP_ID));
+        let bus = options.bus.as_deref();
+        let link = bus.and_then(|p| Link::connect(p, APP_ID));
         if let Some(link) = &link {
             read_services(link, &mut d);
         }

@@ -8,7 +8,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::calendar::{Add, CalendarOutcome, Date, Day};
 use ultar_bus::messages::init::{Wake, WakeOutcome, WakeReply};
-use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings;
 use ultar_svckit::testkit::{is_root, wait_until, World, WAIT};
 
@@ -75,17 +74,8 @@ fn settings(world: &World) {
     });
 }
 
-#[test]
-fn the_call_that_wakes_it_is_answered_for_the_person_in_front() {
-    let ids = [
-        "system.init",
-        "system.calendard",
-        "system.sessiond",
-        "system.settingsd",
-        "app.calendar",
-    ];
-    let world = Arc::new(World::new("cal-woken", POLICY, &ids));
-    settings(&world);
+/// A service manager that starts the calendar when the broker asks for it; the runs so far.
+fn manager(world: &Arc<World>) -> Arc<Mutex<Vec<Child>>> {
     let runs: Arc<Mutex<Vec<Child>>> = Arc::default();
     let (w, r) = (world.clone(), runs.clone());
     world.serve("system.init", "init", move |request| {
@@ -99,12 +89,22 @@ fn the_call_that_wakes_it_is_answered_for_the_person_in_front() {
             Ok(WakeReply { outcome })
         });
     });
+    runs
+}
+
+#[test]
+fn the_call_that_wakes_it_is_answered_for_the_person_in_front() {
+    let ids = [
+        "system.init",
+        "system.calendard",
+        "system.settingsd",
+        "app.calendar",
+    ];
+    let world = Arc::new(World::new("cal-woken", POLICY, &ids));
+    settings(&world);
+    let runs = manager(&world);
     // said before the service ever ran: it must know it when the first call arrives
-    let state = SessionState {
-        user: Some("mona".into()),
-        signed_in: vec!["mona".into()],
-    };
-    world.client("system.sessiond").publish(&state).unwrap();
+    world.person_in_front(Some("mona"));
     let app = world.client("app.calendar");
     for round in 1..=3usize {
         let add = Add {

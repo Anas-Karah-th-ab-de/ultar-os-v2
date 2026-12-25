@@ -404,7 +404,7 @@ fn another_person_is_asked_anew() {
         let _ = request.respond::<AskPermission>(|_| Ok(PermissionReply { decision }));
     });
     world.person_in_front(Some("anna"));
-    let mut service = spawn_with_grants(&world, &socket, &node, &world.dir.join("grants"));
+    let _service = spawn_with_grants(&world, &socket, &node, &world.dir.join("grants"));
     let app = world.client("app.camera");
     let questions = |expected: usize, whose: &str| {
         assert!(app.call(&Prepare {}, WAIT).unwrap().present);
@@ -436,8 +436,6 @@ fn another_person_is_asked_anew() {
     world.person_in_front(Some("anna"));
     std::thread::sleep(Duration::from_millis(300));
     questions(4, "anna, allowed before");
-    let _ = service.kill();
-    let _ = service.wait();
 }
 
 /// OFFEN-PLAN 7.10a: Settings lists the app and takes the camera back – the stream that runs

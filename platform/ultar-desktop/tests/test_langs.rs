@@ -269,6 +269,12 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 ..Default::default()
             }),
         ),
+    ]
+}
+
+/// The questions of the helper: what it is to forget, what it is about to do.
+fn helper_questions() -> Vec<(&'static str, Question)> {
+    vec![
         (
             "dialog-forget-one",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget {
@@ -300,6 +306,7 @@ fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
     let tr = ultar_desktop::i18n::translator(lang).expect("catalogs");
     let look = Look::new(lang, ThemeKind::Dark);
     let questions = system_questions().into_iter().chain(document_questions());
+    let questions = questions.chain(helper_questions());
     for (name, q) in questions {
         let mut d = Dialogs {
             admin: Some(user()),
