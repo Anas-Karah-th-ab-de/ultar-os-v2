@@ -81,6 +81,10 @@ Ein Bildschirm geht nur aus, wenn der Treiber ihn wieder einschalten kann. Nicht
 Ein Mikrofon läuft nur, solange jemand aufnimmt. Wiedergabe und Aufnahme einer Karte haben je einen Besitzer; AC'97 kann beides
 (QEMU, 25.12.2026).
 
+Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gespräche und einzelne Apps können andere bekommen (Einstellungen › Ton,
+`ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
+der Ton zurück. Beleg: QEMU/KVM mit dem Prüfgerät als Headset, 25.12.2026.
+
 ## WLAN (Intel BE200)
 
 Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,

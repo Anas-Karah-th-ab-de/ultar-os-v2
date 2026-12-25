@@ -73,7 +73,7 @@ foto laeuft
 root? ffd8ff :: for i in $(seq 20); do f=$(find /data/ultar/areas/media-pictures/Kamera -type f -newer /data/ultar/entwickler-heim/davor | head -1); [ -n "$f" ] && break; sleep 1; done; ls -la "$f"; head -c 3 "$f" | od -An -tx1 | tr -d ' '
 foto gespeichert
 klick Galerie
-warte Zurück zur Kamera :: 10
+warte Eine Aufnahme anklicken :: 10
 foto galerie
 lies
 == 4.1c Video mit Ton
@@ -86,7 +86,8 @@ pause 1
 taste enter
 pause 2
 foto frage
-wenn Video ohne Ton :: klick =Erlauben
+# („Erlauben“ steht rechts daneben; allein liest die Texterkennung den goldenen Knopf nicht immer)
+wenn Video ohne Ton :: klick Video ohne Ton @130,0
 warte Aufnahme 0 :: 10
 pause 6
 foto laeuft
