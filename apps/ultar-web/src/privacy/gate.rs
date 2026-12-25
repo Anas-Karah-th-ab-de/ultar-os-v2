@@ -32,7 +32,7 @@
 //! pages of that address alone ([`home`]).
 
 use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,6 +45,10 @@ pub mod pages;
 pub mod sites;
 #[path = "gate_socks.rs"]
 mod socks;
+#[path = "gate_tunnel.rs"]
+mod tunnel;
+#[path = "gate_turns.rs"]
+mod turns;
 use home::{Home, Net, System};
 use pages::Pages;
 use sites::Sites;
@@ -58,8 +62,6 @@ const MAX_HEAD: usize = 16 * 1024;
 const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long one address of a site may take to answer.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// Bytes copied at a time (fewer system calls on the slow CPU of the box).
-const CHUNK: usize = 64 * 1024;
 /// Stack of the threads of a connection: they only copy (the box is 32 bit, 1 GiB).
 const STACK: usize = 128 * 1024;
 
@@ -86,6 +88,15 @@ impl Reach {
             Reach::Internet(net) => reach(&**net, host, port),
             Reach::Tor(socks, net) => reach_via(socks, &**net, host, port),
             Reach::Home(home) => home.reach(host, port),
+        }
+    }
+
+    /// The place of a new tunnel to `port`, over `site`, among those to the same device: one in
+    /// the home network may serve only one at a time.
+    fn turn(&self, port: u16, site: &TcpStream) -> Option<turns::Turn> {
+        match self {
+            Reach::Home(home) => home.turn(port, site),
+            Reach::Internet(_) | Reach::Tor(..) => None,
         }
     }
 }
@@ -325,8 +336,12 @@ fn serve(mut client: TcpStream, way: &Way) -> io::Result<()> {
     client.set_read_timeout(None)?;
     let _ = client.set_nodelay(true);
     let _ = site.set_nodelay(true);
+    let mut turn = None;
     match ask {
-        Ask::Tunnel { .. } => client.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")?,
+        Ask::Tunnel { port, .. } => {
+            turn = way.reach.turn(port, &site);
+            client.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")?;
+        }
         Ask::Plain { head, .. } => site.write_all(&head)?,
     }
     site.write_all(&rest)?;
@@ -334,7 +349,7 @@ fn serve(mut client: TcpStream, way: &Way) -> io::Result<()> {
         let ms = started.elapsed().as_millis();
         let _ = writeln!(io::stderr(), "gate-trace: {target} open ms {ms}");
     }
-    let (up, down) = splice(client, site)?;
+    let (up, down) = tunnel::splice(client, site, turn)?;
     if tracing() {
         let ms = started.elapsed().as_millis();
         let _ = writeln!(
@@ -524,67 +539,6 @@ fn answer(client: &mut TcpStream, refusal: &Refusal, page: &str) -> io::Result<(
         }
     }
     Ok(())
-}
-
-/// Copies both ways. Either end closing ends the connection: the engine closing its side ends
-/// the tunnel at once (else a site keeping an idle HTTP/2 connection open held two threads and
-/// a place of [`MAX_CONNECTIONS`] for minutes, until new connections were refused).
-fn splice(client: TcpStream, site: TcpStream) -> io::Result<(Flow, Flow)> {
-    let (mut client_in, mut site_out) = (client.try_clone()?, site.try_clone()?);
-    let up = std::thread::Builder::new()
-        .name("gate-up".into())
-        .stack_size(STACK)
-        .spawn(move || {
-            let sent = pump(&mut client_in, &mut site_out);
-            let _ = site_out.shutdown(Shutdown::Both);
-            sent
-        })?;
-    let (mut site_in, mut client_out) = (site, client);
-    let down = pump(&mut site_in, &mut client_out);
-    let _ = client_out.shutdown(Shutdown::Both);
-    let _ = site_in.shutdown(Shutdown::Both);
-    let up = up.join().unwrap_or_default();
-    Ok((up, down))
-}
-
-/// What one direction carried: bytes, and (for the trace) the first reads with their time.
-#[derive(Default)]
-struct Flow {
-    bytes: u64,
-    first: Vec<(u128, usize)>,
-}
-
-impl std::fmt::Display for Flow {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.bytes)?;
-        for (ms, n) in &self.first {
-            write!(f, " {n}@{ms}")?;
-        }
-        Ok(())
-    }
-}
-
-/// Copies until the end or an error.
-fn pump(from: &mut TcpStream, to: &mut TcpStream) -> Flow {
-    let mut buf = vec![0u8; CHUNK];
-    let mut flow = Flow::default();
-    let start = std::time::Instant::now();
-    loop {
-        let n = match from.read(&mut buf) {
-            Ok(0) => return flow,
-            Ok(n) => n,
-            // a signal is no end of the connection
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(_) => return flow,
-        };
-        if tracing() && flow.first.len() < 6 {
-            flow.first.push((start.elapsed().as_millis(), n));
-        }
-        if to.write_all(&buf[..n]).is_err() {
-            return flow;
-        }
-        flow.bytes += n as u64;
-    }
 }
 
 #[cfg(test)]
