@@ -59,6 +59,11 @@ pub fn in_service(vector: u8) -> bool {
     rd(0x100 + 0x10 * (vector as u32 / 32)) & (1 << (vector % 32)) != 0
 }
 
+/// Whether an interrupt with `vector` waits in the local APIC until this core takes interrupts again (IRR bit set).
+pub fn requested(vector: u8) -> bool {
+    rd(0x200 + 0x10 * (vector as u32 / 32)) & (1 << (vector % 32)) != 0
+}
+
 /// Timer interrupts on all cores, fast or slow: a thread waiting for the GPU looks again after each.
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 /// Cores whose timer runs fast (one bit per core).

@@ -242,8 +242,18 @@ Beelink froze for this reason is therefore likely, not proven on the device.
 The second design (`gen_xhci/irq.rs`, 2026-12-21) takes no lock but `REGS`, and that only by trying; the reports are read by the
 timer. One place of the same kind remained and is closed: `msi::dispatch` takes the handler table's lock in the interrupt, so
 whoever takes it elsewhere now closes interrupts first (`msi.rs` `table`). Kernel feature `xhci-irq` switches the interrupt on
-for the run on the device (OFFEN-PLAN 4.7b); `/proc/ultar/geraet` `xhci-irq=<interrupts> <delivered> <missed>`. A few „missed“
-reports are normal: the timer read them just before their interrupt arrived.
+for the run on the device (OFFEN-PLAN 4.7b); `/proc/ultar/geraet`
+`xhci-irq=<interrupts> <delivered> <missed> <found shortly before theirs>`.
+
+First run on the device (G1, 2026-12-25, 40 minutes, 1.13 million interrupts, about 700 reports of a USB keyboard and mouse): no
+freeze. Of the reports the tick found, 78 had been announced and 110 counted as missed. Read from the code, not measured: a report can be found
+before its interrupt could come in two ways. The controller holds an interrupt back for up to 250 µs after the one before
+(moderation) – and the USB microphone, which ran all the time, raised one every millisecond; and an interrupt that arrives while a
+system call runs with interrupts off waits in the processor's APIC together with the timer, whose tick then runs first and
+finds the report. A third way was the count itself: a tick that met a controller in use elsewhere (sound) took the announcement
+and read nothing; the next one found the report unannounced. None of them loses anything: the reports are read at the tick, with an
+interrupt or without. The tick now looks at the moderation counter and the request bit of the vector, counts such reports apart, and leaves
+the announcement when it could not read. So the third number is what it says: a report nobody announced. The second run decides whether the switch goes on in the shipped kernel: the third number should stay at 0.
 
 ### Limits
 
