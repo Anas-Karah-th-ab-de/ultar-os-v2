@@ -3,7 +3,7 @@
 //! window, the card says that it waits for the person, the person chooses, and the mesh gets a
 //! ticket for exactly that file – the helper never names or holds the file. A stand-in mesh
 //! redeems the ticket at the launcher (`launcher.file_send`) and reads the file through the
-//! descriptor it gets.
+//! descriptor it gets; like the real one it knows devices by their id alone.
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -16,10 +16,11 @@ use ultar_agentd::tools::{Call, Limits, Toolbox};
 use ultar_bus::messages::agent::{Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::filepick::{split_request, Choice, Picked};
 use ultar_bus::messages::launcher::FileSend;
-use ultar_bus::messages::mesh::{DeviceKind, SendFile, SendOutcome, Stage, Target};
+use ultar_bus::messages::mesh::{DeviceKind, MeshState, Peer, SendFile, SendOutcome, Stage, Target};
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::Client;
 use ultar_launcher::handover::Handover;
-use ultar_svckit::testkit::World;
+use ultar_svckit::testkit::{dialog_answer, dialog_asked, World};
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -31,8 +32,8 @@ fn policy() -> String {
     std::fs::read_to_string(file).unwrap()
 }
 
-/// What the stand-in mesh got: the file's name and content.
-type Got = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
+/// What the stand-in mesh got: the device's id, the file's name and content.
+type Got = Arc<Mutex<Vec<(String, String, Vec<u8>)>>>;
 
 struct Scene {
     world: World,
@@ -71,16 +72,38 @@ fn launcher(world: &World, areas: &std::path::Path) -> Arc<Mutex<Vec<String>>> {
     started
 }
 
+fn peer(id: &str, name: &str, reachable: bool) -> Peer {
+    Peer {
+        id: id.into(),
+        name: name.into(),
+        kind: DeviceKind::Phone,
+        capabilities: Vec::new(),
+        paired: true,
+        reachable,
+        rights: Vec::new(),
+    }
+}
+
 /// The mesh: redeems the ticket at the launcher, reads the file, offers it to the device.
 fn mesh(world: &World) -> Got {
     let got = Got::default();
     let mesh = world.client("system.mesh");
+    let peers = vec![peer("phone-1", "Phone", true), peer("tab-1", "Tab", false)];
+    let state = MeshState {
+        enabled: true,
+        peers,
+        ..MeshState::default()
+    };
+    mesh.publish(&state).unwrap();
     let endpoint = mesh.register("mesh").unwrap();
     let (seen, redeemer) = (Arc::clone(&got), mesh.clone());
     std::thread::spawn(move || {
         let _keep = mesh;
         endpoint.run(|request| {
             let _ = request.respond::<SendFile>(|call| {
+                if call.device != "phone-1" {
+                    return Ok(SendOutcome::NoTarget);
+                }
                 let send = FileSend {
                     ticket: call.ticket,
                 };
@@ -90,7 +113,8 @@ fn mesh(world: &World) -> Got {
                 let mut content = Vec::new();
                 let mut file = std::fs::File::from(fds.remove(0));
                 file.read_to_end(&mut content).unwrap();
-                seen.lock().unwrap().push((reply.name, content));
+                let to = call.device.clone();
+                seen.lock().unwrap().push((to, reply.name, content));
                 let target = Target {
                     device: call.device,
                     name: "Phone".into(),
@@ -124,6 +148,7 @@ fn scene(tag: &str) -> Scene {
         "system.agentd",
         "system.mesh",
         "system.shell",
+        "system.sysdialog",
         "app.files",
     ];
     let world = World::new(tag, &policy(), &identities);
@@ -143,6 +168,25 @@ fn scene(tag: &str) -> Scene {
         progress,
         cards,
     }
+}
+
+/// The helper's tools use `call`.
+fn run(helper: &Client, stop: Arc<AtomicBool>, call: &Call) -> (StepOutcome, String) {
+    let tools = BusTools {
+        client: helper,
+        reach: String::new(),
+        lately: String::new(),
+        id: 7,
+        shown: "send the photo to my phone".into(),
+        limits: Limits::default(),
+        flows: None,
+        memory: None,
+        stop,
+        audit: Audit::missing(),
+        undo: None,
+        sofar: Default::default(),
+    };
+    tools.run(call)
 }
 
 impl Scene {
@@ -182,26 +226,16 @@ impl Scene {
     /// Files window: it gets the window's ticket and says what was chosen (`None`: cancelled).
     /// `stop` is set before the person chooses.
     fn send(&self, choose: Option<PathBuf>, stop: bool) -> (StepOutcome, String) {
+        self.send_to("phone-1", choose, stop)
+    }
+
+    /// The same for the device the model names.
+    fn send_to(&self, device: &str, choose: Option<PathBuf>, stop: bool) -> (StepOutcome, String) {
         let stopped = Arc::new(AtomicBool::new(false));
         let helper = self.helper.clone();
         let flag = Arc::clone(&stopped);
-        let running = std::thread::spawn(move || {
-            let tools = BusTools {
-                client: &helper,
-                reach: String::new(),
-                lately: String::new(),
-                id: 7,
-                shown: "send the photo to my phone".into(),
-                limits: Limits::default(),
-                flows: None,
-                memory: None,
-                stop: flag,
-                audit: Audit::missing(),
-                undo: None,
-                sofar: Default::default(),
-            };
-            tools.run(&Call::new("send_file", &[("device", "phone-1")]))
-        });
+        let call = Call::new("send_file", &[("device", device)]);
+        let running = std::thread::spawn(move || run(&helper, flag, &call));
         let uri = self.window_open();
         if stop {
             stopped.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -231,7 +265,57 @@ fn the_mesh_gets_the_one_file_the_person_chose_and_the_card_waits_meanwhile() {
     assert_eq!(outcome, StepOutcome::Done, "{said}");
     assert!(said.contains("offered to Phone"), "{said}");
     let got = s.got.lock().unwrap().clone();
-    assert_eq!(got, [("photo.jpg".to_owned(), b"picture".to_vec())]);
+    let photo = ("photo.jpg".to_owned(), b"picture".to_vec());
+    assert_eq!(got, [("phone-1".to_owned(), photo.0, photo.1)]);
+}
+
+/// The person says "my phone", the model passes the name on: the mesh gets the id. (Two devices
+/// in QEMU, 25.12.2026: the file was chosen, then nothing went, the mesh knew no "Wohnzimmer".)
+#[test]
+fn the_device_is_meant_by_its_name_too() {
+    let s = scene("send-file-name");
+    let photo = s.areas.join("documents/photo.jpg");
+    std::fs::write(&photo, b"picture").unwrap();
+    let (outcome, said) = s.send_to("phone", Some(photo), false);
+    assert_eq!(outcome, StepOutcome::Done, "{said}");
+    assert_eq!(s.got.lock().unwrap()[0].0, "phone-1");
+}
+
+/// A device nobody paired, or one that is not connected: no window opens, nobody chooses a file
+/// in vain.
+#[test]
+fn no_window_opens_for_a_device_that_cannot_get_the_file() {
+    let s = scene("send-file-nobody");
+    for device in ["Kitchen", "Tab", "tab-1"] {
+        let call = Call::new("send_file", &[("device", device)]);
+        let (outcome, said) = run(&s.helper, Arc::default(), &call);
+        assert_eq!(outcome, StepOutcome::Failed, "{device}: {said}");
+        assert!(s.started.lock().unwrap().is_empty(), "{device}");
+    }
+}
+
+/// After the request read words of others the person is asked first: the system dialog names
+/// the device, not its id.
+#[test]
+fn the_system_dialog_names_the_device() {
+    let s = scene("send-file-dialog");
+    let asked: Arc<Mutex<Vec<Vec<(String, String)>>>> = Arc::default();
+    let seen = Arc::clone(&asked);
+    s.world.serve("system.sysdialog", "sysdialog", move |request| {
+        let ask = dialog_asked(&request).unwrap();
+        let subject = ask.subject.clone().expect("what it is about");
+        seen.lock().unwrap().push(subject.args);
+        let _ = request.reply(&dialog_answer(&ask, AuthResult::Cancelled));
+    });
+    for device in ["phone-1", "PHONE"] {
+        let mut call = Call::new("send_file", &[("device", device)]);
+        call.tainted = true;
+        let (outcome, said) = run(&s.helper, Arc::default(), &call);
+        assert_eq!(outcome, StepOutcome::NotConfirmed, "{said}");
+    }
+    let name = vec![("device".to_owned(), "Phone".to_owned())];
+    assert_eq!(*asked.lock().unwrap(), [name.clone(), name]);
+    assert!(s.started.lock().unwrap().is_empty());
 }
 
 #[test]
