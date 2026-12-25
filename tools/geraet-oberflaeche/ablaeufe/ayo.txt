@@ -7,13 +7,22 @@ anmelden
 root! cd /data/ultar/entwickler-heim/geraet && ls helfer-dateien.sh geraet-helfer.sh geraet-modell.sh && ls -la /data/ultar/models
 root! for k in enabled=false act=false suggest=false see_screen=true glow=true figure=true incognito=false history_days=30; do usettings set assistant.${k%%=*} ${k##*=} || exit 1; done
 root! usettings set appearance.theme dark && usettings set bar.autohide false
+# (bis zum Paket nach dem 25.12.: der Starter kennt die Sprache nach einem langsamen Start erst, wenn sie sich ändert)
+root usettings set region.language en; usettings set region.language de
 foto schreibtisch
 == schalter Ein Schalter wirkt sofort: „Auf diesem Gerät handeln“ zeigt im selben Augenblick „An“ (Befund vom 24.12.)
 app settings settings://assistant
-warte Assistent darf handeln :: 25
-da Auf diesem Gerät handeln
-foto aus
-lies
+taste super+hoch
+warte Auf diesem Gerät handeln :: 25
+da =Aus
+rolle 0.6 0.6 8
+warte Assistent darf handeln
+klick Assistent darf handeln @1430,8
+rolle 0.6 0.6 -30
+warte Auf diesem Gerät handeln
+da =An
+foto an
+root? true :: usettings get assistant.act
 == 11.24a Erste Frage nach dem Einschalten: das Laden zählt nicht als Denkzeit
 root! usettings set assistant.enabled true && usettings set assistant.act true
 frage Was kannst du? :: 1500
