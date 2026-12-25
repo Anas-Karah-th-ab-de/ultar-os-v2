@@ -338,6 +338,22 @@ pub fn said_so_far(answer: &str) -> Option<String> {
     (!said.trim().is_empty()).then_some(said)
 }
 
+/// The sentence that tells the person why the model did not answer (5.1e).
+pub(crate) fn trouble_key(trouble: Trouble) -> &'static str {
+    match trouble {
+        Trouble::Missing => "agent.model.missing",
+        Trouble::Damaged => "agent.model.damaged",
+        Trouble::Memory => "agent.model.memory",
+        Trouble::Resting => "agent.model.resting",
+        Trouble::TooLong => "agent.model.too_long",
+        Trouble::Slow => "agent.model.slow",
+        Trouble::Gone => "agent.model.gone",
+        Trouble::Limit => "agent.model.limit",
+        // still loading after a start, busy, or not known more closely
+        Trouble::Other | Trouble::Stopped => "agent.model_silent",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -32,8 +32,9 @@ pub const NO_SUCH_APP: &str = "no app with this id could be opened; the installe
 pub struct SoFar {
     /// Steps in a row that failed although the person had agreed to them ([`tools::IN_VAIN`]).
     pub vain: std::sync::atomic::AtomicU8,
-    /// The person named a sheet that their workbook has not.
-    pub no_sheet: std::sync::atomic::AtomicBool,
+    /// The person named a sheet that their workbook has not: the sentence that says so, and how
+    /// often another one was tried all the same.
+    pub no_sheet: std::sync::Mutex<Option<(Text, u32)>>,
 }
 
 /// The tools on the bus.
@@ -317,6 +318,11 @@ impl Toolbox for BusTools<'_> {
 
     fn mend(&self, call: Call) -> Call {
         self.mended(call)
+    }
+
+    fn no_way(&self) -> Option<(Text, bool)> {
+        let (text, tries) = self.sofar.no_sheet.lock().ok()?.clone()?;
+        Some((text, tries > 1))
     }
 
     fn may_recall(&self, request: &str) -> bool {

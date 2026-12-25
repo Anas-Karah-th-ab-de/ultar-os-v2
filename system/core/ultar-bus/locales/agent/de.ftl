@@ -36,6 +36,7 @@ agent.tells.tasks = Deine Aufgaben:
     {arg0}
 agent.tells.tasks_none = Es gibt keine Aufgaben.
 agent.tells.apptest_asked = Das System fragt dich jetzt, ob geprüft werden darf. Was die Prüfung findet, steht danach in Einstellungen › Freigaben › Eigene Anwendung prüfen.
+agent.tells.no_sheet = In „{arg0}“ gibt es kein Blatt „{arg1}“. Vorhanden: {arg2}.
 agent.tells.update_none = Es läuft Version {arg0}. Eine neuere ist nicht bekannt; nachsehen kannst du in Einstellungen › Aktualisierungen.
 agent.tells.update_new = Es läuft Version {arg0}. Eine neuere ist da: Einstellungen › Aktualisierungen.
 agent.tells.update_restart = Es läuft Version {arg0}. Eine neuere ist installiert und gilt ab dem nächsten Neustart.

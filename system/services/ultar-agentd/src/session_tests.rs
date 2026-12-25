@@ -3,6 +3,7 @@
 use super::*;
 use std::cell::RefCell;
 use ultar_bus::messages::agent::Area;
+use ultar_bus::messages::llm::Trouble;
 
 /// A model that answers from a script; a toolbox that notes what it was asked.
 struct Script(RefCell<Vec<&'static str>>);
@@ -49,6 +50,21 @@ fn without_a_model_a_fixed_command_works_and_anything_else_gets_the_help_text() 
         (b.text.key.as_str(), b.steps.len()),
         ("agent.minimal.help", 0)
     );
+}
+
+/// Nothing is asked of a model, and nothing is opened instead.
+#[test]
+fn without_a_paired_device_nothing_is_sent_to_one() {
+    let notes = Notes::default();
+    let open_it = r#"{"tool":"file_open","args":{"place":"files://documents/brief.docx"}}"#;
+    let limits = Limits {
+        missing: vec!["send_file"],
+        ..open()
+    };
+    let request = "Schick brief.docx an mein Handy.";
+    let a = answer(request, Brain::Local, &script(&[open_it]), &notes, &limits);
+    assert_eq!(a.text.key, "agent.tells.no_devices");
+    assert!(notes.0.borrow().is_empty() && a.steps.is_empty());
 }
 
 #[test]

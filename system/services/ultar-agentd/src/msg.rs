@@ -97,6 +97,39 @@ pub const SCREENSHOT: [&str; 5] = [
 ];
 /// Words that lock the screen.
 pub const LOCK: [&str; 6] = ["اقفل", "أقفل", "قفل الشاشة", "lock", "sperre", "sperren"];
+/// Words that ask to send something.
+pub const SEND: [&str; 14] = [
+    "schick",
+    "schicke",
+    "schicken",
+    "sende",
+    "senden",
+    "übertrage",
+    "übertragen",
+    "send",
+    "transfer",
+    "أرسل",
+    "ارسل",
+    "ابعث",
+    "انقل",
+    "إرسال",
+];
+/// Another device of the person.
+pub const MY_DEVICE: [&str; 13] = [
+    "mein handy",
+    "meinem handy",
+    "mein telefon",
+    "mein smartphone",
+    "mein tablet",
+    "mein anderes gerät",
+    "my phone",
+    "my tablet",
+    "my other device",
+    "هاتفي",
+    "جوالي",
+    "جهازي اللوحي",
+    "جهازي الآخر",
+];
 /// Words a request begins with that tells the helper to remember what follows.
 pub const REMEMBER: [&str; 10] = [
     "تذكّر أن",

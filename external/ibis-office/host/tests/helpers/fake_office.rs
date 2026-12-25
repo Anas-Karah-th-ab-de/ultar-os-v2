@@ -27,7 +27,12 @@ const READS: [&str; 6] = [
     "docx_find_text",
     "xlsx_list_sheets",
 ];
-const CHANGES: [&str; 3] = ["docx_replace_text", "xlsx_set_cells", "app_save_document"];
+const CHANGES: [&str; 4] = [
+    "docx_replace_text",
+    "docx_insert_paragraph",
+    "xlsx_set_cells",
+    "app_save_document",
+];
 
 struct Fake {
     read_only: bool,
@@ -54,6 +59,14 @@ fn schema(tool: &str) -> Value {
             json!({ "find": text, "replace": text, "match_case": flag }),
             vec!["find", "replace"],
         ),
+        "docx_insert_paragraph" => {
+            let position = json!({ "enum": ["before", "after"] });
+            let number = json!({ "type": "integer", "minimum": 0 });
+            (
+                json!({ "paragraph": number, "position": position, "text": text }),
+                vec!["paragraph"],
+            )
+        }
         "xlsx_set_cells" => {
             let one = json!({ "type": ["string", "number", "boolean", "null"] });
             let rows = json!({ "type": "array", "items": { "type": "array" } });
@@ -125,9 +138,11 @@ impl Fake {
             }
             "docx_get_text" => Ok(json!({ "text": self.document(args)?.1 })),
             "app_get_document_info" => {
-                self.document(args)?;
-                Ok(json!({ "document_id": args["document_id"], "dirty": false }))
+                let paragraphs = self.document(args)?.1.lines().count();
+                let id = &args["document_id"];
+                Ok(json!({ "document_id": id, "dirty": false, "paragraphs": paragraphs }))
             }
+            "docx_insert_paragraph" => self.paragraph(args),
             "xlsx_list_sheets" | "xlsx_set_cells" => self.workbook(name, args),
             "docx_find_text" => {
                 let find = text(args, "query")?.to_owned();
@@ -148,6 +163,20 @@ impl Fake {
             }
             _ => self.save(args),
         }
+    }
+
+    /// A new line of the text file, next to the one with the number `paragraph`.
+    fn paragraph(&mut self, args: &Value) -> Outcome {
+        let words = text(args, "text").unwrap_or_default().to_owned();
+        let after = args.get("position") != Some(&json!("before"));
+        let next_to = args.get("paragraph").and_then(Value::as_u64);
+        let document = self.document(args)?;
+        let mut lines: Vec<&str> = document.1.lines().collect();
+        let at = next_to.map(|n| n as usize).filter(|n| *n < lines.len());
+        let at = at.ok_or(("out_of_range", format!("{} paragraphs", lines.len())))?;
+        lines.insert(at + usize::from(after), &words);
+        document.1 = lines.join("\n");
+        Ok(json!({ "paragraph": at + usize::from(after) }))
     }
 
     fn workbook(&mut self, name: &str, args: &Value) -> Outcome {

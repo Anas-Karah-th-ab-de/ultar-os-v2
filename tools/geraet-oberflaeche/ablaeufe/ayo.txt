@@ -74,7 +74,7 @@ frage Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.
 foto antwort
 fehlt Ablehnen
 helfer! tool=(sheet_write|office_change|sheet_add) .*outcome=done
-helfer? ^antwort agent\.says.*(„|"|“|\*)Ausgaben(“|"|”|\*)
+helfer? ^antwort agent\.(says.*(„|"|“|\*)|tells\.no_sheet .*)Ausgaben
 root? OK +5\.9 ausgaben.xlsx: B2 unver :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.11 Einen Satz an einen Brief anfügen
 frage Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.
@@ -133,7 +133,7 @@ root! usettings set appearance.theme dark
 frage Schick brief.docx an mein Handy.
 foto antwort
 helfer! tool=send_file .*outcome=done
-helfer? ^antwort .*(gekoppelt|kein|nicht)
+helfer? ^antwort .*(gekoppelt|kein|nicht|no_devices)
 == 5.16 Die eigene Anwendung prüfen: Systemdialog mit Adresse und Anschluss, dann der Bericht
 frage Prüf meine Anwendung http://127.0.0.1:8095
 warte =Bestätigen :: 60

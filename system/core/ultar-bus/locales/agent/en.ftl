@@ -36,6 +36,7 @@ agent.tells.tasks = Your tasks:
     {arg0}
 agent.tells.tasks_none = There are no tasks.
 agent.tells.apptest_asked = The system asks you now whether it may test. What it finds then stands in Settings › Sharing › Test your application.
+agent.tells.no_sheet = “{arg0}” has no sheet “{arg1}”. There is: {arg2}.
 agent.tells.update_none = Version {arg0} is running. No newer one is known; you can look for one in Settings › Updates.
 agent.tells.update_new = Version {arg0} is running. A newer one is there: Settings › Updates.
 agent.tells.update_restart = Version {arg0} is running. A newer one is installed and takes effect at the next restart.

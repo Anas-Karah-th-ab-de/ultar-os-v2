@@ -113,8 +113,10 @@ Kleine Modelle irren auf wenige, immer gleiche Weisen. Der Helfer fängt sie im 
 | fragt zweimal dasselbe | das Ergebnis ist die Antwort – außer nach einem gescheiterten Schritt (Nachsehen ist kein Tun) und nie bei einer Liste von Werkzeugen: dann sagt es, wie weit es kam | `planner.rs` |
 | will Erledigtes noch einmal tun | kein zweiter Systemdialog; es hört, dass es schon geschehen ist, und antwortet | `planner.rs` `done_before` |
 | gibt Werkzeugtext als Antwort aus | steht nie da; aus dem Handbuch bleibt die kurze Antwort | `plain.rs` |
-| nennt für ein Dokument ein Blatt oder einen Dateinamen, den es nicht gibt | gibt es nur ein Blatt, ist es gemeint; der Name gilt, wie die Person ihn schrieb. Nennt sie selbst ein Blatt, bleibt es dabei, und ein fehlendes ist ein Fehler | `toolbox_office_mend.rs` |
-| macht bei einem Werkzeug von Ultar Office falsche Angaben | die Prüfung nennt das einfachere Werkzeug (`sheet_write`, `doc_insert`, `doc_replace`) | `toolbox_office_check.rs` |
+| nennt für ein Dokument ein Blatt oder einen Dateinamen, den es nicht gibt | gibt es nur ein Blatt, ist es gemeint; der Name gilt, wie die Person ihn schrieb, und ein bloßer Name meint die eine Datei, die so heißt | `toolbox_office_mend.rs` |
+| schreibt anderswohin, weil das Blatt der Person fehlt | geht nicht: ihr Blatt bleibt es, und die Antwort nennt die vorhandenen | `toolbox_office_check.rs` `is_elsewhere`, `Toolbox::no_way` |
+| will Worte in einen Brief schreiben, ohne eine Stelle zu nennen | sie werden der letzte Absatz | `toolbox_office_mend.rs` `at_its_end` |
+| erfindet ein Werkzeug von Ultar Office oder macht falsche Angaben | es hört die nächsten Namen; am Handy auch das einfachere eigene Werkzeug (`sheet_write`, `doc_insert`, `doc_replace`) | `toolbox_office_check.rs` |
 | fragt nach etwas, das in einer Notiz steht | es hört, dass eine Notiz dazu passt, und schlägt nach | `memory.rs` `may_answer` |
 
 „Merk dir: …“ notiert der Helfer ohne das Modell, Wort für Wort; gleiche Worte sind dieselbe Notiz (`minimal.rs`, `memory.rs`). „Kein

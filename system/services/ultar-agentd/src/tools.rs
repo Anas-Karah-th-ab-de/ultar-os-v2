@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use ultar_bus::messages::agent::{
     Area, AreaReach, Progress, Reach, StepOutcome, ToolInfo, ToolRisk,
 };
+use ultar_bus::Text;
 
 /// How much a tool can change.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -428,6 +429,13 @@ pub trait Toolbox {
     /// Whether the person told the helper to keep something with a word of `request` in it.
     fn may_recall(&self, _request: &str) -> bool {
         false
+    }
+
+    /// The system's own sentence for why a step cannot be done as the person said it (none,
+    /// unless overridden). `true`: the model was told so and goes on against it, the sentence is
+    /// the answer; `false`: it is, when the model finds no words of its own.
+    fn no_way(&self) -> Option<(Text, bool)> {
+        None
     }
 
     /// Tells whoever watches that the request moved on (nobody, unless overridden).

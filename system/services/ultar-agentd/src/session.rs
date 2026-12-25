@@ -4,7 +4,7 @@
 use crate::audit::Entry;
 use crate::manual;
 use crate::minimal;
-use crate::model::{self, Move, Thinker};
+use crate::model::{self, trouble_key, Move, Thinker};
 use crate::planner::{self, Planner};
 use crate::sources::Sources;
 use crate::tongue::{self, Tongue};
@@ -12,7 +12,6 @@ use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
 use crate::untrusted;
 use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome, MAX_SAYING};
-use ultar_bus::messages::llm::Trouble;
 use ultar_bus::{Text, TextArg};
 
 /// Steps one request starts with; what works earns more ([`crate::planner`]).
@@ -178,22 +177,6 @@ pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Te
 /// what follows can no longer be read.
 pub const RETRY: &str = "Your last answer was not one valid JSON object. Answer again with exactly one JSON object; inside a text write a quotation mark as \\\" or use „ “ or « » instead.";
 
-/// The sentence that tells the person why the model did not answer (5.1e).
-fn trouble_key(trouble: Trouble) -> &'static str {
-    match trouble {
-        Trouble::Missing => "agent.model.missing",
-        Trouble::Damaged => "agent.model.damaged",
-        Trouble::Memory => "agent.model.memory",
-        Trouble::Resting => "agent.model.resting",
-        Trouble::TooLong => "agent.model.too_long",
-        Trouble::Slow => "agent.model.slow",
-        Trouble::Gone => "agent.model.gone",
-        Trouble::Limit => "agent.model.limit",
-        // still loading after a start, busy, or not known more closely
-        Trouble::Other | Trouble::Stopped => "agent.model_silent",
-    }
-}
-
 /// What the model asks for next; one more try (with [`RETRY`]) when its answer cannot be read.
 /// Nothing was done for an unreadable answer, so asking again changes nothing on the device.
 fn next_move(
@@ -289,7 +272,7 @@ pub(crate) fn with_model(
     work.add(planner::CLOSE);
     let text = match last_words(&mut work, thinker, toolbox, limits) {
         Some(words) => sourced(words, limits, &turn.sources),
-        None => (turn.as_told).unwrap_or_else(|| says(turn.planner.ended())),
+        None => turn.without_words(toolbox),
     };
     Some((text, turn.steps))
 }
@@ -395,6 +378,14 @@ impl Turn {
         (tongue == Tongue::Other).then(|| says(outcome_key(*outcome)))
     }
 
+    /// The answer when no steps are left and the model has no last words: what a tool told, why
+    /// it cannot be done as the person said, or that it did not work.
+    fn without_words(&mut self, toolbox: &dyn Toolbox) -> Text {
+        let no_way = toolbox.no_way().filter(|_| self.planner.astray());
+        let known = no_way.map(|(text, _)| text).or(self.as_told.take());
+        known.unwrap_or_else(|| says(self.planner.ended()))
+    }
+
     /// The answer when the model gives none any more; `said` is one the planner sent back.
     fn model_gone(
         self,
@@ -454,13 +445,12 @@ impl Turn {
             work.add(done);
             return None;
         }
-        let mut result = run(&call, toolbox, limits, &mut self.steps);
-        let outcome = result.0;
-        if outcome == StepOutcome::Done {
-            result.1 = self.sources.take(&call, result.1);
+        let result = self.step(&call, toolbox, limits);
+        // (it was told that this cannot be done as the person said, and goes on elsewhere)
+        if let Some((text, true)) = toolbox.no_way() {
+            return Some(text);
         }
-        let room = MOST_TOLD.saturating_sub(self.told.len());
-        self.told.extend(result.1.chars().take(room).chain(['\n']));
+        let outcome = result.0;
         // some results are the whole answer, in the person's language (a part of the system
         // that is not on this device): the model is not asked again – unless another tool here
         // reaches the same: then the work goes on with that (a document has three readers; the
@@ -480,6 +470,17 @@ impl Turn {
         }
         self.hand_back(call, result, limits, work);
         None
+    }
+
+    /// Uses the tool and notes what it told.
+    fn step(&mut self, call: &Call, toolbox: &dyn Toolbox, limits: &Limits) -> tools::Outcome {
+        let mut result = run(call, toolbox, limits, &mut self.steps);
+        if result.0 == StepOutcome::Done {
+            result.1 = self.sources.take(call, result.1);
+        }
+        let room = MOST_TOLD.saturating_sub(self.told.len());
+        self.told.extend(result.1.chars().take(room).chain(['\n']));
+        result
     }
 
     /// The answer to a request whose model wants the same thing again: the system's sentence for
@@ -546,6 +547,9 @@ pub fn answer(
         // (a small model looked "Merk dir: …" up in the handbook, four times – test device,
         // 25.12.2026)
         _ if minimal::outright(request) => Some(smallest(request, toolbox, limits)),
+        _ if minimal::nowhere_to_send(request, limits) => {
+            Some((says("agent.tells.no_devices"), Vec::new()))
+        }
         Brain::Local | Brain::Mesh(_) | Brain::Cloud => {
             with_model(request, thinker, toolbox, limits)
         }
