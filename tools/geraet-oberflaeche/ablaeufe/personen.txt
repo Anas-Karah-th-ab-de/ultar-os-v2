@@ -212,8 +212,8 @@ warte Kamera verwenden lassen :: 60
 foto kamerafrage
 klick Einmal erlauben
 pause 4
-wenn Halten Sie den Code ruhig :: esp QR 0040123
-wenn Halten Sie den Code ruhig :: warte Gespeichert. :: 40
+wenn den Code ruhig :: esp QR 0040123
+wenn den Code ruhig :: warte Gespeichert. :: 40
 merke scan (keine Kamera angeschlossen|Gespeichert)
 foto scannen
 # d) als Tabelle in die Dokumente legen
