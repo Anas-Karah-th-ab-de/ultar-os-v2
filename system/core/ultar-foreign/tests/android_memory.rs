@@ -16,6 +16,7 @@ const POLICY: &str = r#"
 identity = "system.foreign"
 register = ["foreign"]
 publish = ["foreign.progress", "foreign.changed"]
+subscribe = ["session.state"]
 call = ["notify.post", "notify.dismiss"]
 
 [[rule]]
@@ -61,7 +62,10 @@ fn device(tag: &str, room: &str) -> Scene {
         microphone: false,
         apk: ApkFacts::default(),
     };
-    let state = State { apps: vec![game] };
+    let state = State {
+        apps: vec![game],
+        ..State::default()
+    };
     state.save(&root.join("state.toml")).unwrap();
     let file = world.dir.join("room");
     std::fs::write(&file, room).unwrap();

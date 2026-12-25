@@ -3,7 +3,7 @@
 use crate::activity::Log;
 use crate::audit::{self, Audit};
 use crate::brain;
-use crate::flows::{self, Store};
+use crate::flows::Store;
 use crate::habits::Habits;
 use crate::memory::Book;
 use crate::tools::{self, Limits};
@@ -28,7 +28,7 @@ use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
 use ultar_bus::messages::volumes::VolumesState;
-use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest, RawEvent, Text, TextArg, Topic};
+use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest, RawEvent, Text, Topic};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
 
@@ -98,13 +98,13 @@ struct Front {
     dir: Option<PathBuf>,
     /// The person in front (`session.state`; `None`: nobody, or not told yet).
     person: Option<String>,
+    /// Set when they leave: what runs for them by itself (a flow, a proposed step) ends, and
+    /// the next person is told nothing of it.
+    gone: Arc<AtomicBool>,
     /// Counts the persons who came to the front: settings read for an earlier one are dropped.
     era: u64,
     /// The settings service told what this person allowed.
     settings_known: bool,
-    /// Set when they leave: what runs for them by itself (a flow, a proposed step) ends, and
-    /// the next person is told nothing of it.
-    gone: Arc<AtomicBool>,
 }
 
 /// The person's other devices.

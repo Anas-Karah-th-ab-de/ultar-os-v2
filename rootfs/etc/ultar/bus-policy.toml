@@ -277,7 +277,8 @@ call      = ["settings.set_displays", "settings.admin", "settings.list", "settin
 [[rule]]
 identity = "system.accountd"
 register = ["account"]
-publish  = ["account.users", "account.state", "account.features"]
+# account.removed: the names of removed accounts, whose things every service deletes (OFFEN-PLAN 1.6)
+publish  = ["account.users", "account.removed", "account.state", "account.features"]
 call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", "auth.remove_user", "auth.admin", "sysdialog.authenticate", "settings.get", "lock.lock", "notify.post", "launcher.person_remove", "launcher.people"]
 
 # The Settings app (identity app.settings: the launcher's app map names its user id). Exactly
@@ -600,6 +601,8 @@ call      = ["audio.capture"]
 identity  = "system.foreign"
 register  = ["foreign"]
 publish   = ["foreign.progress", "foreign.changed"]
+# session.state: whose answers about an Android app count (OFFEN-PLAN 1.6)
+subscribe = ["session.state"]
 # camera.prepare: an Android app the person allowed the camera is about to use it (starts the
 # camera service, which runs only while it is needed)
 call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare", "contacts.list"]

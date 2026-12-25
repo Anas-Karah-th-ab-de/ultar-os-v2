@@ -217,12 +217,7 @@ mod tests {
             tr.add_part(&ultar_bus::messages::agent::PART).unwrap();
             for tool in COUNTED {
                 for value in ["true", "false", "Work"] {
-                    let habit = Habit {
-                        tool: tool.to_owned(),
-                        value: value.to_owned(),
-                        ..Habit::default()
-                    };
-                    let text = words(&habit);
+                    let text = words(&Habit::of(tool, value));
                     assert!(tr.has(&text.key), "{lang} {}", text.key);
                     let names = !text.args.is_empty();
                     assert_eq!(names, tool != "mute", "{tool}");
