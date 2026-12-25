@@ -39,6 +39,15 @@ fn a1(w: &World) -> String {
     read.unwrap().book.sheets[0].get(0, 0).to_owned()
 }
 
+/// Waits until the file is written: under load that takes longer.
+fn written(there: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !there() {
+        assert!(Instant::now() < end, "nothing was saved");
+        std::thread::sleep(SLOW);
+    }
+}
+
 fn ended(a: &mut SheetApp) {
     let end = Instant::now() + Duration::from_secs(20);
     while a.saving() {
@@ -145,9 +154,13 @@ fn a_button_that_is_held_outlives_the_end_of_the_save() {
     a.ui.layout();
     let pos = a.ui.rect(undo).unwrap().center();
     a.ui.handle(ev_down(pos));
-    std::thread::sleep(SLOW * 4);
+    written(|| {
+        let bytes = std::fs::read(w.file()).unwrap();
+        let read = file::read_bytes(std::path::Path::new("doc.xlsx"), &bytes);
+        read.is_ok_and(|r| r.book.sheets[0].get(0, 0) == "1")
+    });
     a.poll_save().unwrap();
-    assert!(a1(&w) == "1" && a.saving(), "it ended, and that waits");
+    assert!(a.saving(), "it ended, and that waits");
     let actions = a.ui.handle(ev_up(pos)).actions;
     a.actions(actions).unwrap();
     assert_eq!(a.core.book.wb.sheets[0].get(0, 0), "");
