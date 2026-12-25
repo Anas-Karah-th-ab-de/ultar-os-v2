@@ -1,7 +1,7 @@
 //! When a core sleeps although threads are ready, and who wakes it.
 //!
-//! A ready thread whose address space's mark (`paging/mark.rs`) another core holds cannot run
-//! here yet. A core that found only such threads used to spin until the mark came back; with a
+//! A ready thread that needs its address space's mark (`paging/mark.rs`, `Proc::needs_turn`) while another core
+//! holds it cannot run here yet. A core that found only such threads used to spin until the mark came back; with a
 //! program of a hundred threads that are all woken together, every other core of the machine
 //! turned in the scheduler for ever, each taking the process lock ten thousand times a second.
 //! Now it looks a few more times – the holder is mostly done within microseconds – and then
@@ -138,9 +138,9 @@ pub fn device() {
 }
 
 /// Whether the ready thread `p` must wait because another core works in its address space
-/// inside the kernel. The address space then remembers that a core wanted it.
+/// inside the kernel, and `p` needs that turn. The address space then remembers that a core wanted it.
 pub(super) fn blocked(p: &Proc) -> bool {
-    let waits = p.g.space.as_ref().is_some_and(crate::paging::mark::wait_for);
+    let waits = p.needs_turn() && p.g.space.as_ref().is_some_and(crate::paging::mark::wait_for);
     if waits {
         SAW[cpu()].store(true, Ordering::Relaxed);
     }

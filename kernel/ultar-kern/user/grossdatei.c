@@ -17,30 +17,38 @@
 //   grossdatei neu <dir>      opens the existing file with O_TRUNC and writes a few bytes: it is not read before that
 //                             (refused with ENOMEM until 25.12.2026); ends with "GROSSDATEI: NEU OK"
 //   grossdatei warten <dir>   two threads on two processors: the one that is not on the first stores 48 MiB with one
-//                             fsync, the other one computes there, comes into the kernel at the next tick and waits
-//                             until the fsync is over (panik-test.sh, a slow disk): "GROSSDATEI: SPEICHERT" as it
-//                             begins, "GROSSDATEI: GEWARTET <seconds>" at the end, or FEHLER when the other one did not wait
-//   grossdatei sperre <dir>   the same with two programs and 24 MiB: the one on the first processor asks for the size of a file
-//                             all the time and waits there for the lock of the file systems (nebenher.sh), QUESTION_MS each time
-//                             at most; also "GROSSDATEI: PAUSE <ms>", the longest time in which nobody read the keyboard, the
-//                             pointer and the network
+//                             fsync, the other one raises an exception there and waits on its processor until the fsync is
+//                             over (panik-test.sh, a slow disk): "GROSSDATEI: SPEICHERT" as it begins, "GROSSDATEI:
+//                             GEWARTET <seconds>" at the end, or FEHLER when the other one did not wait
+//   grossdatei aufrufen <dir> the same, and the other one makes a system call: it waits, too, but its processor is free for
+//                             other programs meanwhile (nebenher.sh)
+//   grossdatei rechnen <dir>  the same with 12 MiB, and the other one only computes: it does not wait. "GROSSDATEI: GERECHNET
+//                             <percent>" of its speed before, or FEHLER below 50
+//   grossdatei sperre <dir>   the same with two programs and 24 MiB: the other one asks for the size of a file all the time and
+//                             waits there for the lock of the file systems (nebenher.sh), QUESTION_MS each time at most; also
+//                             "GROSSDATEI: PAUSE <ms>", the longest time in which nobody read the keyboard, the pointer and
+//                             the network
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
 //                             ended or slowed down for them (OFFEN-PLAN 7.7); a file that would fit in memory as a
 //                             whole is read by a group that has less than its size; ends with "GROSSDATEI: KNAPP OK"
 // Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
 // such a file work (refused before 23.12.2026: ESPIPE, EINVAL, ENOMEM).
+#define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/vfs.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <ucontext.h>
 #include <unistd.h>
 
 #define MB (1 << 20)
@@ -588,7 +596,8 @@ static int do_tight(const char *path, const char *dir) {
 }
 
 // two threads, or two programs that share this page, each on a processor of its own: the one that is not on the first stores,
-// the other one computes there, or asks for the size of another file
+// the other one does there what `other_does` says: w(arten) an exception, a(ufrufen) a system call, r(echnen) nothing but
+// compute, s(perre) ask for the size of the file `asked`
 static struct {
   volatile int at[2], taken;
   // rounds of each, ms the storing took (-1: not yet, -2: it failed), how far the other one got meanwhile (percent of its rounds
@@ -597,7 +606,7 @@ static struct {
 } *two;
 #define SETTLED_MS 3000 // the first pieces that go to a disk can be large: how slow it is shows then
 #define QUESTION_MS 300
-static int store_fd;
+static int store_fd, other_does;
 static char asked[600];
 // the processor this thread is on right now (its APIC id; the first one has 0)
 static int here(void) {
@@ -605,9 +614,16 @@ static int here(void) {
   __asm__ volatile("cpuid" : "+a"(a), "=b"(b), "+c"(c), "=d"(d));
   return b >> 24;
 }
+// behind the two bytes of the `ud2`
+static void go_on(int sig, siginfo_t *i, void *context) {
+  (void)sig, (void)i;
+  ((ucontext_t *)context)->uc_mcontext.gregs[REG_RIP] += 2;
+}
 static void one_round(int me) {
   two->at[me] = here(), two->rounds[me]++;
-  if (!asked[0]) return;
+  if (other_does == 'a') syscall(SYS_getppid);
+  if (other_does == 'w') __asm__ volatile("ud2");
+  if (other_does != 's') return;
   struct stat s;
   long from = ms_now();
   stat(asked, &s);
@@ -650,32 +666,36 @@ static void *one_of_two(void *which) {
     char each[200];
     long ms = ms_now() - from, pause = longest_pause(from, each, sizeof each);
     two->meanwhile = (two->rounds[other] - before) / rate * 100 / (ms + 1);
-    if (asked[0]) printf("GROSSDATEI: PAUSE %ld.%ld ms (us in je 10 s, die letzten zuerst:%s)\n", pause / 1000, pause / 100 % 10, each);
+    if (other_does == 's') printf("GROSSDATEI: PAUSE %ld.%ld ms (us in je 10 s, die letzten zuerst:%s)\n", pause / 1000, pause / 100 % 10, each);
     two->took = ok ? ms : -2;
   }
   return 0;
 }
-static int do_wait(const char *path, int programs) {
+static int do_wait(const char *path, int how) {
+  struct sigaction on = {.sa_sigaction = go_on, .sa_flags = SA_SIGINFO};
   pthread_t t;
   pid_t c = 1;
   two = mmap(0, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
-  int ok = two != MAP_FAILED && (store_fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644)) >= 0;
-  for (int i = 0; ok && i < (programs ? 24 : 48); i++) fill(i), ok = write(store_fd, buf, MB) == MB;
-  if (ok) two->at[0] = two->at[1] = -1, two->took = -1;
-  if (ok && programs) {
+  int ok = two != MAP_FAILED && (store_fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644)) >= 0 && sigaction(SIGILL, &on, 0) == 0;
+  for (int i = 0; ok && i < (how == 'r' ? 12 : how == 's' ? 24 : 48); i++) fill(i), ok = write(store_fd, buf, MB) == MB;
+  if (ok) two->at[0] = two->at[1] = -1, two->took = -1, other_does = how;
+  if (ok && how == 's') {
     snprintf(asked, sizeof asked, "%s.klein", path);
     ok = close(open(asked, O_CREAT | O_WRONLY, 0644)) == 0 && (c = fork()) >= 0;
     if (c == 0) one_of_two((void *)1), _exit(0);
   } else ok = ok && pthread_create(&t, 0, one_of_two, (void *)1) == 0;
   if (!ok) return printf("GROSSDATEI: FEHLER %s\n", strerror(errno)), 1;
   one_of_two(0);
-  programs ? waitpid(c, 0, 0) : pthread_join(t, 0);
+  how == 's' ? waitpid(c, 0, 0) : pthread_join(t, 0);
   // (between two pieces of the file the program that asks gets some answers)
-  int waited = programs ? two->waited >= two->took / 2 && two->longest <= QUESTION_MS : two->meanwhile <= 5;
-  if (two->took < 0 || !waited)
+  int waited = how == 's' ? two->waited >= two->took / 2 && two->longest <= QUESTION_MS : two->meanwhile <= 5;
+  if (two->took < 0 || (how == 'r' ? two->meanwhile < 50 : !waited))
     return printf("GROSSDATEI: FEHLER fsync %ld, the other one got on with %ld %% of its rounds, waited %ld ms on the first processor, "
                   "%ld ms at most\n", two->took, two->meanwhile, two->waited, two->longest), 1;
-  printf("GROSSDATEI: GEWARTET %ld s, zuletzt hoechstens %ld ms, %ld ms auf dem ersten Prozessor\n", two->took / 1000, two->longest, two->waited);
+  if (how == 'r') printf("GROSSDATEI: GERECHNET %ld %%\n", two->meanwhile);
+  else if (how == 's')
+    printf("GROSSDATEI: GEWARTET %ld s, zuletzt hoechstens %ld ms, %ld ms auf dem ersten Prozessor\n", two->took / 1000, two->longest, two->waited);
+  else printf("GROSSDATEI: GEWARTET %ld s\n", two->took / 1000);
   return 0;
 }
 
@@ -690,7 +710,7 @@ static int do_anew(const char *path) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|neu|warten|sperre <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|neu|warten|aufrufen|rechnen|sperre <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
   if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
@@ -702,7 +722,8 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
   if (strcmp(argv[1], "knapp") == 0) return do_tight(path, argv[2]);
   if (strcmp(argv[1], "neu") == 0) return do_anew(path);
-  if (strcmp(argv[1], "warten") == 0 || strcmp(argv[1], "sperre") == 0) return do_wait(path, argv[1][0] == 's');
+  if (!strcmp(argv[1], "warten") || !strcmp(argv[1], "aufrufen") || !strcmp(argv[1], "rechnen") || !strcmp(argv[1], "sperre"))
+    return do_wait(path, argv[1][0]);
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
   if (strcmp(argv[1], "sync") == 0) return do_sync(path);

@@ -147,6 +147,16 @@ rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a system call whose thread waited for its sibling is left out"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = """    if call {
+        f.rip -= 2;"""
+neu = """    if call {
+        f.rip -= 0;"""
+rot = 'FAIL  MARKTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "the ended children of a program that ignores SIGCHLD stay in the process list as long as it runs"
 datei = "kernel/ultar-kern/src/proc/grave.rs"
 alt = 'if !crate::signal::child_ended(ps, parent) {'
@@ -200,6 +210,30 @@ datei = "kernel/ultar-kern/src/proc/between.rs"
 alt = 'if me != 0 && !runs() || now'
 neu = 'if me != 0 || now'
 rot = 'FAIL  slow disk: (READ|POLL|NETZ|keys and the network)'
+
+[[probe]]
+tor = ["NEBENHER"]
+fehler = "a thread that waits for its sibling in the kernel keeps its processor"
+datei = "kernel/ultar-kern/src/paging/mark.rs"
+alt = 'pub const SPIN_NS: u64 = 300_000;'
+neu = 'pub const SPIN_NS: u64 = u64::MAX;'
+rot = 'FAIL  two threads: '
+
+[[probe]]
+tor = ["NEBENHER"]
+fehler = "a thread that only computes waits at every tick while its sibling is in the kernel"
+datei = "kernel/ultar-kern/src/trap.rs"
+alt = '        _ => enter(0).unwrap_or(false),'
+neu = '        _ => enter(u64::MAX).unwrap_or(false),'
+rot = 'FAIL  two threads: a thread that only computes'
+
+[[probe]]
+tor = ["NEBENHER"]
+fehler = "a thread that only computes gets no processor again while its sibling is in the kernel"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = '        self.aside || self.again ||'
+neu = '        true || self.aside || self.again ||'
+rot = 'FAIL  two threads: a thread that only computes'
 
 [[probe]]
 tor = ["NEBENHER"]
@@ -347,9 +381,9 @@ rot = 'FAIL  slow disk: the machine was not restarted for it'
 [[probe]]
 tor = ["PANIK-TEST"]
 fehler = "the first processor waits for another one that stores a large file, and nobody reads the keyboard and the network"
-datei = "kernel/ultar-kern/src/paging/mark.rs"
-alt = 'crate::proc::between::standing(&mut next);'
-neu = 'next += 1;'
+datei = "kernel/ultar-kern/src/proc/between.rs"
+alt = 'if me != 0 && !runs() || now'
+neu = 'if me != 0 || now'
 stuecke = ["kern-panik"]
 rot = 'FAIL  slow disk: keys and the network reach the other programs'
 

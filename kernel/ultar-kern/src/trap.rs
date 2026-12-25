@@ -519,17 +519,28 @@ fn kernel_fault(f: &TrapFrame, v: u64) -> ! {
 /// Entry from ring 3: the core and the accounting switch to the kernel, and the thread takes its
 /// address space's turn (one thread of an address space works in the kernel at a time,
 /// paging/mark.rs). Returns whether the thread was told to end meanwhile.
+///
+/// While a sibling is at work in the kernel, a system call and a missing page wait on the processor for a moment only: the
+/// thread then gives it up and comes back to the same instruction. An interrupt goes on without the address space. The
+/// other exceptions are not raised a second time by every instruction (a breakpoint, a single step): they wait here.
 #[inline(always)]
-fn enter_from_user() -> bool {
+fn enter_from_user(f: &mut TrapFrame) -> bool {
+    use crate::paging::mark::{enter, SPIN_NS};
+    const PAGE_FAULT: u64 = 14;
     crate::apic::enter_kernel();
     crate::acct::enter();
-    crate::paging::mark::enter()
+    let call = f.vector == VEC_SYSCALL || f.vector == 0x180 && !crate::apic::in_service(0x80);
+    match { f.vector } {
+        v if call || v == PAGE_FAULT => enter(SPIN_NS).unwrap_or_else(|| crate::proc::step_aside(f, call)),
+        0..32 => enter(u64::MAX).unwrap_or(false),
+        _ => enter(0).unwrap_or(false),
+    }
 }
 
 #[no_mangle]
 extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
     crate::panik::bei_nmi(f.vector); // the halt NMI of a kernel stop: park before touching any lock
-    let gone = f.from_user() && enter_from_user();
+    let gone = f.from_user() && enter_from_user(f);
     // a thread told to end (a sibling's `execve`) does so before it acts for its group; if an
     // interrupt brought it here, only after that interrupt was acknowledged (below)
     if gone && (f.vector < 32 || f.vector == VEC_SYSCALL) {

@@ -8,6 +8,9 @@
 #   1. the data partition on a slow disk; keyboard and network card as the start gate has them (PS/2, virtio)
 #   2. a slow stick; the keyboard and the network adapter hang at another USB controller. A command of a stick keeps nobody else from
 #      theirs, nor does a keyboard that is put in beside the stick and answers nothing: setting it up takes ten seconds (4.23)
+#   3. two processors, and the program that stores has a second thread. Its next system call waits until the file is stored, but not
+#      on its processor: that is the only one for the program that waits for the keys, which got none of them until 25.12.2026. And
+#      one that only computes does not wait at all (3.29)
 # Needs: mke2fs, mkfs.fat, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -36,5 +39,7 @@ lauf "slow stick" stick PAUSE="$PAUSE" STEHT="/bin/grossdatei sperre /media/usb1
 if sed '/GROSSDATEI: GEWARTET/,$d' "$W/stick.gast" | grep -aq "device attached (Tastatur"; then
   echo "ok    slow stick: a keyboard that answers nothing was set up while the file was being stored"
 else echo "FAIL  slow stick: a keyboard that answers nothing was set up while the file was being stored"; fail=1; fi
+lauf "two threads" faeden SMP=2 STEHT="/bin/grossdatei aufrufen /data" DANACH="/bin/grossdatei rechnen /data" \
+  QARGS="-drive file=$W/daten.img,if=none,id=c,format=raw,throttling.bps-write=1500000 -device virtio-blk-pci,drive=c -nic user,model=virtio-net-pci"
 [ $fail = 0 ] && echo "NEBENHER: ALLES OK" || echo "NEBENHER: FEHLER"
 exit $fail

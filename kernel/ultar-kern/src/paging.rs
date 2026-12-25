@@ -272,19 +272,21 @@ impl AddrSpace {
         } else if *e & OWN == 0 {
             let old = *e;
             let n = crate::mem::alloc_page()?;
-            if old & HUGE == 0 {
-                // geteilte Kern-Tabelle: Kopie (Kern-Einträge bleiben ohne U)
-                if let Some((top, va)) = pd {
-                    // a kernel table of 4-KiB pages (guard pages below kernel stacks) is not shared into
-                    // the copy: the kernel gives it back once its last guard is gone, the copy keeps the
-                    // same memory as one 2-MiB page instead (but the stack in use keeps its guard page)
-                    guard::copy_pd(tab(n), tab(old), top, va);
-                } else {
-                    tab(n).copy_from_slice(tab(old));
-                }
+            // geteilte Kern-Tabelle: Kopie (Kern-Einträge bleiben ohne U)
+            let copied = pd.filter(|_| old & HUGE == 0);
+            if copied.is_some() {
+                // a kernel table of 4-KiB pages (guard pages below kernel stacks) is not shared into
+                // the copy: the kernel gives it back once its last guard is gone, the copy keeps the
+                // same memory as one 2-MiB page instead (but the stack in use keeps its guard page)
+                guard::copy_pd(tab(n), tab(old));
+            } else if old & HUGE == 0 {
+                tab(n).copy_from_slice(tab(old));
             }
             // 2-MB-Kernseite im Benutzerfenster: entfällt im Prozess
             *e = n | P | W | U | OWN;
+            if let Some((top, va)) = copied {
+                guard::show_all(tab(n), tab(old), top, va);
+            }
         }
         if user {
             *e |= U;

@@ -7,9 +7,10 @@ takes the time from the key to the line of each thread. Checked: hardly a wake-u
 24.12.2026 each waiter looked every 8 ms), every key reaches both, the median within one timer tick (10 ms)
 plus what the serial line takes. Environment: SMP (2), MEM (1024), QARGS, EINGABE_LOG (the serial log), LAST=1: every core computes
 meanwhile; STEHT="command": the first core stands still meanwhile, behind this program that stores a large file (`grossdatei warten`,
-panik-test.sh, `grossdatei sperre`, nebenher.sh); then a byte also goes to the program over the network and back, and the machine has to
-run on. PAUSE=ms: the longest time in which nobody read keys and the network, as the program says, is at most this. TASTATUR=node: listen
-to this keyboard instead. NEBENBEI="command": goes to the QEMU monitor once the file is being stored.
+panik-test.sh, `sperre`, nebenher.sh; `aufrufen`: only a thread stands still); then a byte also goes to the program over the network
+and back, and the machine has to run on. PAUSE=ms: the longest time in which nobody read keys and the network, as the program says, is
+at most this. TASTATUR=node: listen to this keyboard instead. NEBENBEI="command": goes to the QEMU monitor once the file is being
+stored. DANACH="command": this program afterwards (`grossdatei rechnen`).
 Verdict: "EINGABE-WARTEN: ALLES OK"."""
 import os, random, re, select, shutil, socket, statistics, subprocess, sys, tempfile, time
 
@@ -139,6 +140,10 @@ try:
     if STANDS:
         m = until(rb"GROSSDATEI: (?:GEWARTET (\d+ s[^\r\n]*)|FEHLER[^\r\n]*)[\r\n]", 120)
         check(m and m[1] and p.poll() is None, f"it was stored, and the machine runs on ({m[1 if m[1] else 0].decode() if m else 'no end'})")
+    if "DANACH" in os.environ:
+        say(os.environ["DANACH"])
+        m = until(rb"GROSSDATEI: (?:GERECHNET (\d+) %|FEHLER)", 120)
+        check(m and m[1], f"a thread that only computes goes on beside one that stores a file, at {(m and m[1] or b'?').decode()} % of its speed")
 finally:
     p.kill()
     p.wait()

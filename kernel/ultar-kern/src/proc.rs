@@ -469,6 +469,8 @@ pub struct Proc {
     /// It stands before the system call it waited in and makes it again: first that look, then a signal
     /// that came meanwhile (`signal::came_meanwhile`)
     pub again: bool,
+    /// It stands before an entry into the kernel, for which it waits until its address space is its own ([`step_aside`])
+    pub aside: bool,
     /// When this thread became ready to run (time stamp ticks; 0: it is not waiting for a
     /// processor): the time until a processor takes it is booked as its delay (`acct`,
     /// `/proc/<pid>/schedstat` field 2)
@@ -525,6 +527,12 @@ impl Proc {
         // Deskriptoren sind `int`: obere Bits des Registers zählen nicht (glibc lässt sie stehen)
         self.g.fds.get_mut(n as u32 as usize)?.as_mut()
     }
+    /// Whether the thread needs its address space for itself when it goes on (`paging/mark.rs`): it ends, gets a signal, or
+    /// goes straight into the kernel. Else it was taken off its processor in user code and only goes on there.
+    pub fn needs_turn(&self) -> bool {
+        self.aside || self.again || self.quit || self.killed.is_some() || self.pending & !self.sigmask != 0
+    }
+
     /// The thread may run again: ready, waiting for a processor from now on (`ready_at`).
     pub fn make_ready(&mut self) {
         self.state = State::Ready;
@@ -1262,7 +1270,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         pids,
         io_done: 0,
         watch: Vec::new(),
-        blocked_at: 0, looks: (0, false), again: false,
+        blocked_at: 0, looks: (0, false), again: false, aside: false,
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
         sysfilter: None, sysfilter_args: false, zuteilfehler: false,
@@ -1363,7 +1371,16 @@ fn run_one() -> Option<bool> {
         // taking the address space's mark: from here on this core must give it back. Only threads
         // behind a mark that a sibling holds inside the kernel on another core: a few short looks
         // without the process lock (the sibling needs it to finish its call), then this core sleeps.
-        let take = |i: &usize| ps[*i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(true);
+        let take = |i: &usize| {
+            let Some(sp) = ps[*i].g.space.as_ref() else { return true };
+            // (a thread that only goes on in user code does not have to have it)
+            let with = crate::paging::mark::try_take(sp);
+            if !with && !ps[*i].needs_turn() {
+                crate::paging::mark::join(sp);
+                return true;
+            }
+            with
+        };
         let Some(i) = first.iter().flatten().copied().find(take) else {
             let raced = first.iter().any(|c| c.is_some());
             drop(ps);
@@ -1385,9 +1402,16 @@ fn run_one() -> Option<bool> {
         // offene Signale vor dem Fortsetzen zustellen
         let p = &mut ps[i];
         let mut fr = (*p.frame).clone();
+        let aside = core::mem::take(&mut p.aside);
         // (the pages its signal frame needs are its group's)
         match if p.again { Ok(false) } else { crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) } {
-            Ok(_) => *p.frame = fr,
+            Ok(handler) => {
+                *p.frame = fr;
+                // straight into the kernel again: nobody gets in between
+                if p.again || aside && !handler {
+                    crate::paging::mark::first();
+                }
+            }
             Err(sig) => {
                 let t = p.tgid;
                 end_group(&mut ps, t, sig);
@@ -2108,8 +2132,13 @@ static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { co
 pub fn on_timer(f: &mut TrapFrame) {
     let me = current();
     let (killed, held) = book_lap(me);
-    if let Some(st) = killed {
-        exit_thread(st, true);
+    // (a sibling works in the kernel: it has the address space, and nothing here needs it, `paging/mark.rs`)
+    let alone = !crate::paging::mark::held();
+    match killed {
+        // the scheduler ends it when the sibling is done
+        Some(_) if alone => switch_out(f, None),
+        Some(st) => exit_thread(st, true),
+        None => {}
     }
     // its group was put to sleep or used up its time (groups/freeze.rs, share.rs): off until it goes on
     if held {
@@ -2118,7 +2147,7 @@ pub fn on_timer(f: &mut TrapFrame) {
     let cpu = crate::percpu::id();
     if cpu == 0 {
         // keyboards, pointers and the network, also while a program runs on this core
-        between::tick();
+        between::tick(alone);
     } else {
         // every core is busy: the dock's pictures still go out, late (dl3/mirror.rs)
         crate::drivers::gen_xhci::dl3::mirror(false);
@@ -2160,6 +2189,20 @@ pub fn on_timer(f: &mut TrapFrame) {
     if others > 0 {
         switch_out(f, None);
     }
+}
+
+/// Entry into the kernel of a thread whose sibling has been at work there for a while (`paging/mark.rs`): it gives its
+/// processor up and stands before this entry again, until the scheduler has the address space for it. `call`: the entry
+/// is a system call, an instruction of two bytes; else it touched a page and touches it again.
+pub fn step_aside(f: &mut TrapFrame, call: bool) -> ! {
+    if call {
+        f.rip -= 2;
+    }
+    let me = current();
+    if let Some(p) = PROCS.lock().iter_mut().find(|p| p.pid == me) {
+        p.aside = true;
+    }
+    switch_out(f, None)
 }
 
 /// A parent took the end of its child `c` (`wait4`, `waitid`): the child's processor time and

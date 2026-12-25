@@ -8,10 +8,10 @@
 //!
 //! So it is noted when the work was last done ([`DONE`]), and who finds it late does it:
 //! - the long call itself, between two pieces, where it holds no lock that the work needs ([`pieces`]);
-//! - a core that stands still until a sibling is done in the kernel ([`standing`]);
-//! - every other core at its tick, or before it sleeps ([`instead`]). Core 0 may wait for the disk, or for the lock of
-//!   the file systems behind somebody who stores a file on a slow stick; what its caller holds then nobody knows, so
-//!   it cannot do the work there itself (until 25.12.2026 the pointer and the network stood still until it had the lock).
+//! - every other core at its tick, or before it sleeps ([`instead`]). Core 0 may wait for the disk, for a sibling of its
+//!   thread (`paging/mark.rs`), or for the lock of the file systems behind somebody who stores a file on a slow stick; what
+//!   its caller holds then nobody knows, so it cannot do the work there itself (until 25.12.2026 the pointer and the
+//!   network stood still until it had the lock).
 
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
@@ -96,19 +96,6 @@ fn mine() -> bool {
     first
 }
 
-/// This core stands still, its interrupts off, until a sibling of the thread that just came into the kernel here is
-/// done there (`paging/mark.rs`): it may be storing a large file for half a minute. Called in a loop; `next`: when to
-/// look again (ms since the start, 0 at first).
-///
-/// The work needs nothing of the address space that is waited for: core 0 does the same between two programs, where
-/// it has none (`run_all`). Devices are not set up here: that may wait for a disk, too.
-pub fn standing(next: &mut u64) {
-    let now = crate::arch::uptime_ms();
-    if now >= *next && core::mem::replace(next, now + 1) != 0 {
-        work(crate::socket::poll_running);
-    }
-}
-
 /// Between two pieces of a long system call. The caller holds no lock of a device, of the file systems or of the heap
 /// (the content or the name of a file is none of these: nothing here looks at files). While the table of processes
 /// is taken – perhaps by the caller – nothing is done.
@@ -116,10 +103,11 @@ pub fn pieces() {
     work(if crate::percpu::id() == 0 { crate::socket::poll } else { crate::socket::poll_running });
 }
 
-/// Core 0's tick, while a program runs on it.
-pub(super) fn tick() {
+/// Core 0's tick, while a program runs on it. `alone`: without the program's address space, which a sibling on another
+/// core has (`paging/mark.rs`): then no device is set up here, that may lend this core out (`proc/lend.rs`).
+pub(super) fn tick(alone: bool) {
     if mine() {
-        return turn(crate::socket::poll);
+        return turn(if alone { crate::socket::poll_running } else { crate::socket::poll });
     }
     // while the pointer moves the ticks come faster (`apic::fast_timer`): those between look at the input alone
     crate::drivers::gen_xhci::irq::timer_pump();
