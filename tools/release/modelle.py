@@ -37,14 +37,14 @@ QUELLEN = os.path.join(WURZEL, "tools/release/models")
 NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}\.modelpack\.toml$")
 TEIL = re.compile(r"^[0-9a-f]{64}$")
 GRUND = "fetches signed model packs from the store server"
-# Stufe: Kennung, Speicher in MB (wie das Geraet ihn meldet: "4 GB" sind rund 3800), Namen, Dateien (Rolle, Ablage beim Anbieter,
+# Stufe: Kennung, Speicher in MB (wie das Geraet ihn meldet: "8 GB" sind rund 7700), Namen, Dateien (Rolle, Ablage beim Anbieter,
 # Datei, Lizenz). Beide rechnen ohne Grafikeinheit und sind mit den Anfragen des Helfers gemessen (docs/technik/helfer.md,
 # "Welches Modell"); die Stufe gross hat ihr Manifest schon (tools/release/models).
 STUFEN = {
-    "klein": ("klein-qwen3-1.7b", 3500, ("المساعد المحلي: Qwen3 1.7B مع التعرف على الكلام", "Local assistant: Qwen3 1.7B with speech recognition",
+    "klein": ("klein-qwen3-1.7b", 4600, ("المساعد المحلي: Qwen3 1.7B مع التعرف على الكلام", "Local assistant: Qwen3 1.7B with speech recognition",
                                        "Lokaler Helfer: Qwen3 1.7B mit Spracherkennung"),
               [("chat", "unsloth/Qwen3-1.7B-GGUF", "Qwen3-1.7B-Q4_K_M.gguf", "Apache-2.0"), ("stt", "ggerganov/whisper.cpp", "ggml-base.bin", "MIT")]),
-    "standard": ("standard-ministral-3-3b", 7000, ("المساعد المحلي: Ministral 3 3B مع التعرف على الكلام", "Local assistant: Ministral 3 3B with speech recognition",
+    "standard": ("standard-ministral-3-3b", 7400, ("المساعد المحلي: Ministral 3 3B مع التعرف على الكلام", "Local assistant: Ministral 3 3B with speech recognition",
                                                   "Lokaler Helfer: Ministral 3 3B mit Spracherkennung"),
                  [("chat", "mistralai/Ministral-3-3B-Reasoning-2512-GGUF", "Ministral-3-3B-Reasoning-2512-Q4_K_M.gguf", "Apache-2.0"),
                   ("stt", "ggerganov/whisper.cpp", "ggml-small.bin", "MIT")]),

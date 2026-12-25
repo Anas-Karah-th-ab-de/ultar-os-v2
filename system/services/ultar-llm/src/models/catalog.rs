@@ -18,7 +18,8 @@ pub struct Entry {
     pub hf_mmproj: &'static str,
     /// Ollama-Bibliothek, z. B. "qwen3:1.7b" (leer = nicht dort)
     pub ollama: &'static str,
-    /// Größe der Modelldatei (ungefähr, MB) und benötigter Arbeitsspeicher insgesamt (MB)
+    /// Größe der Modelldatei (ungefähr, MB) und benötigter Arbeitsspeicher insgesamt (MB): bei den gemessenen
+    /// Modellen am laufenden Dienst mit 8192 Token Kontext abgelesen, sonst geschätzt
     pub size_mb: u64,
     pub ram_mb: u64,
     pub langs: &'static str,
@@ -58,10 +59,10 @@ pub const CATALOG: &[Entry] = &[
         hf_file: "Qwen3-1.7B-Q4_K_M.gguf",
         hf_mmproj: "",
         ollama: "qwen3:1.7b",
-        size_mb: 1100,
-        ram_mb: 1800,
+        size_mb: 1107,
+        ram_mb: 2900,
         langs: "ar en de +100",
-        note: "good tool use on phones",
+        note: "helper on the processor, 6 GB+",
         license: "Apache-2.0",
         sha256: "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
     },
@@ -364,14 +365,14 @@ mod tests {
     #[test]
     fn ohne_grafikeinheit_gibt_der_speicher_das_gemessene_modell() {
         let pc = |gb| chosen(gb, Kind::Desktop, "avx2 fma", false).0;
-        assert_eq!(pc(3.0), None);
-        assert_eq!(pc(4.0), Some("qwen3-1.7b"));
+        assert_eq!(pc(4.0), None);
+        assert_eq!(pc(5.6), Some("qwen3-1.7b"));
         assert_eq!(pc(8.2), Some("ministral-3-3b"));
         // auch mit viel Speicher: ein größeres rechnet auf dem Prozessor zu lange
         assert_eq!(pc(96.0), Some("ministral-3-3b"));
         let phone = |gb| chosen(gb, Kind::Mobile, "neon dotprod i8mm", false).0;
-        assert_eq!(phone(3.7), None);
-        assert_eq!(phone(5.6), Some("qwen3-1.7b"));
+        assert_eq!(phone(5.6), None);
+        assert_eq!(phone(7.6), Some("qwen3-1.7b"));
         assert_eq!(phone(12.0), Some("ministral-3-3b"));
     }
 
