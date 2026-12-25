@@ -150,6 +150,26 @@ fn a_page_is_read_however_it_lies() {
 }
 
 #[test]
+fn capitals_of_latin_lines_stay_capitals() {
+    let Some(dir) = std::env::var_os("ULTAR_OCR_MODELS") else {
+        eprintln!("ULTAR_OCR_MODELS not set: the models are not tested");
+        return;
+    };
+    let mut engine = Engine::load(std::path::Path::new(&dir)).unwrap();
+    let wanted = [
+        "Ultar OS 2.0 runs on your own hardware",
+        "SOS an alle Stationen",
+        "Die WHO und die UNO",
+        "Version V2, Cola Zero, Oslo",
+        "macOS, iOS und Ultar OS",
+    ];
+    // (cut out too close to its letters an "S" is read as an "s")
+    let picture = page(&wanted, ThemeKind::Light);
+    let wrong = wrong(&mut engine, &picture, &wanted, "capitals");
+    assert!(wrong.iter().all(|d| *d == 0), "{wrong:?}");
+}
+
+#[test]
 fn numbers_in_arabic_lines_are_read_as_they_stand() {
     let Some(dir) = std::env::var_os("ULTAR_OCR_MODELS") else {
         eprintln!("ULTAR_OCR_MODELS not set: the models are not tested");
@@ -169,6 +189,13 @@ fn numbers_in_arabic_lines_are_read_as_they_stand() {
             "الخصم ١٥٪ حتى الغد",
             "الوزن ٣٫٥ كيلو",
             "الصفحة ٤٢ من ٩٠",
+        ],
+        // (a line that runs from the right, with Latin words in it)
+        [
+            "\u{2067}منفذ USB 3.0 سريع\u{2069}",
+            "\u{2067}نظام Ultar OS 2.0 جاهز\u{2069}",
+            "\u{2067}ورق A4 أبيض\u{2069}",
+            "\u{2067}فيلم HDR 10 جديد\u{2069}",
         ],
     ]
     .iter()

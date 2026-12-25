@@ -78,6 +78,17 @@ impl Strip {
         }
     }
 
+    /// The strip between `top` and `ground` of its height (from its upper edge, in pixels).
+    pub fn rows(&self, top: f32, ground: f32) -> Strip {
+        let (x, y) = self.at(self.w / 2.0, (top + ground) / 2.0);
+        Strip {
+            x,
+            y,
+            h: (ground - top).max(1.0),
+            ..*self
+        }
+    }
+
     /// The upright rectangle around it, as far as it lies in a picture of `w` x `h` pixels.
     pub fn bounds(&self, w: f32, h: f32) -> Rect {
         let (sin, cos) = (self.turn.sin().abs(), self.turn.cos().abs());

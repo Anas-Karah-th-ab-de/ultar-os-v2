@@ -19,8 +19,12 @@
 
 #![forbid(unsafe_code)]
 
+mod cut;
+pub mod digits;
 pub mod file;
 pub mod find;
+pub mod gaps;
+pub mod ink;
 pub mod lay;
 pub mod npu;
 pub mod numbers;
@@ -94,10 +98,13 @@ impl Engine {
     pub fn load(dir: &Path) -> TractResult<Engine> {
         let npu = npu::open();
         let npu = npu.as_ref();
+        let reader = |(model, chars): (&str, &str), least| {
+            read::Reader::load((&dir.join(model), &dir.join(chars)), npu, least)
+        };
         Ok(Engine {
             finder: find::Finder::load(&dir.join(FIND_MODEL), npu)?,
-            reader: read::Reader::load(&dir.join(READ_MODEL.0), &dir.join(READ_MODEL.1), npu)?,
-            latin: read::Reader::load(&dir.join(LATIN_MODEL.0), &dir.join(LATIN_MODEL.1), npu).ok(),
+            reader: reader(READ_MODEL, read::CLOSE)?,
+            latin: reader(LATIN_MODEL, read::WHOLE).ok(),
         })
     }
 
@@ -106,7 +113,8 @@ impl Engine {
         self.finder.on_npu()
     }
 
-    /// The Arabic line `marks` in `strip` with its numbers as they are read cut out alone.
+    /// The Arabic line `marks` in `strip` with its numbers as they are read cut out alone, and the
+    /// words beside them as they are read without them.
     fn with_numbers(
         &mut self,
         picture: &Picture,
@@ -116,15 +124,21 @@ impl Engine {
         let Some(latin) = self.latin.as_mut() else {
             return Ok(marks);
         };
-        // from the right: what is put in does not move the marks of the places before it
-        for gap in numbers::gaps(&marks, picture, &strip).iter().rev() {
-            let part = strip.part(gap.cut.0, gap.cut.1);
-            let read = [latin.read(picture, part)?, self.reader.read(picture, part)?];
-            // between Arabic digits the ink says more than the model
-            let signs = |number| signs::told(number, picture, &strip, gap.ink());
-            marks = numbers::put(marks, gap, read, signs);
+        digits::no_letters_in_numbers(&mut marks);
+        let mut line = cut::Cut {
+            readers: [latin, &mut self.reader],
+            picture,
+            strip,
+            marks: &marks,
+        };
+        let mut parts = Vec::new();
+        for place in gaps::gaps(&marks, picture, &strip) {
+            parts.extend(line.place(&place)?);
         }
-        numbers::one_alphabet(&mut marks);
+        let words = line.words_beside(&mut parts)?;
+        parts.extend(words);
+        let mut marks = numbers::put(marks, parts);
+        digits::one_alphabet(&mut marks);
         Ok(marks)
     }
 
@@ -132,9 +146,9 @@ impl Engine {
     fn read(&mut self, picture: &Picture, strip: Strip) -> TractResult<Reading> {
         let marks = self.reader.read(picture, strip)?;
         let (seen, sure) = (read::seen(&marks), read::sure(&marks));
-        if seen.chars().any(read::arabic_letter) {
+        if seen.chars().any(read::arabic_letter) || gaps::bare(&marks) {
             let marks = self.with_numbers(picture, strip, marks)?;
-            return Ok(Reading::ordered(&marks, sure));
+            return Ok(Reading::ordered(&marks, sure.max(read::sure(&marks))));
         }
         let Some(latin) = self.latin.as_mut() else {
             return Ok(Reading::ordered(&marks, sure));
