@@ -33,8 +33,10 @@ signierten als `Place::Server`; liegt dasselbe Paket auf einem Laufwerk, gilt da
 sind dieselben wie vom Stick, der Systemdialog nennt den Server statt des Laufwerks. Ein abgerissener Teil wird mit
 `Range` fortgesetzt; nach fünf Versuchen ohne neues Byte endet der Auftrag mit Grund und setzt später dort fort.
 Umleitungen werden nicht verfolgt. `source = net` aus dem Installer wird eingelöst, sobald der Server das Paket hat. Zum
-Einschalten fehlen: das Portal liefert `models` aus ([delivery.md](delivery.md)), dann in `modeld.toml` `--server` und
-`netz = "an"` samt Eintrag in `NETWORK_FACING` – ein neues Recht des Dienstes, das der Inhaber mit dem Portal freigibt.
+Einschalten fehlt nur noch, dass das Portal `models` ausliefert ([delivery.md](delivery.md)). Dann ein Befehl:
+`tools/release/modelle.py an <https-adresse> --trusted rootfs/etc/ultar/trusted-keys` prüft den Server wie ein Gerät (Liste,
+Manifest, Unterschrift, jeder Teil mit `Range`, keine Umleitung) und trägt erst dann Adresse und `netz = "an"` in `modeld.toml` und
+den Grund in die Prüfung der Dienstdateien ein; `modelle.py aus` nimmt beides zurück. Einchecken bleibt beim Inhaber: ein neues Recht.
 
 Kein Neustart der Modell-Dienste nötig: `ultar-llm` wählt sein Modell beim Laden (`resolve`/`pick_model` in
 `src/service.rs`, `src/config.rs`; ein geladenes Modell bleibt bis zum Entladen im Leerlauf), `ultar-voiced` sieht in
