@@ -116,11 +116,12 @@ fn measure_leaf(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, avail: f
 }
 
 /// Where a widget that hosts one child puts it: (offset from its start, offset from its top).
-fn hosted_offset(widget: &Widget, size: Size, control: Size) -> Option<(f32, f32)> {
+/// `natural` is the height the widget needs; it may have been given more.
+fn hosted_offset(widget: &Widget, size: Size, natural: f32, control: Size) -> Option<(f32, f32)> {
     match widget {
         Widget::Row(r) => Some(r.control_offset(size, control)),
         Widget::InfoBar(_) => Some(InfoBar::control_offset(size, control)),
-        Widget::EmptyState(_) => Some(EmptyState::control_offset(size, control)),
+        Widget::EmptyState(_) => Some(EmptyState::control_offset(size, natural, control)),
         Widget::ListItem(_) => Some(ListItem::control_offset(size, control)),
         Widget::Checkbox(c) if c.wide => {
             Some(crate::widgets::Checkbox::control_offset(size, control))
@@ -246,7 +247,9 @@ fn arrange(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, frame: Logica
     } else if let Some(child) = nodes[id.index()].children.first().copied() {
         let control = measure(nodes, cx, child, frame.width);
         let size = Size::new(frame.width, frame.height);
-        if let Some((start, top)) = hosted_offset(&nodes[id.index()].widget, size, control) {
+        let natural = measure(nodes, cx, id, frame.width).h;
+        let widget = &nodes[id.index()].widget;
+        if let Some((start, top)) = hosted_offset(widget, size, natural, control) {
             let child_frame =
                 LogicalRect::new(frame.start + start, frame.top + top, control.w, control.h);
             arrange(nodes, cx, child, child_frame);
