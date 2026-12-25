@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Ultar OS additions to the Android Translation Layer (ATL).
+"""Ultar OS additions to the Android Translation Layer (ATL) and its runtime (ART).
 
-    apply.py ATL_SOURCE_DIR
+    apply.py ATL_SOURCE_DIR ART_SOURCE_DIR
 
 Adds android/atl/UltarSystem.java and UltarDevices.java and wires the permissions, the
 notifications and the name in the window's title in at seven places, each found by the line
-it follows. A place that is not found is an error: a new ATL version is then looked at by a
-person, nothing is patched half. Running it twice changes nothing.
+it follows; the programs of ATL and ART ask for room below 2 GiB first of all (ROOM). A place
+that is not found is an error: a new version is then looked at by a person, nothing is
+patched half. Running it twice changes nothing.
 
 The position (LocationManager.getLastKnownLocation), the contacts (ContentResolver.query)
 and the camera (android.hardware.Camera, which ATL has only as an empty class: ours takes
@@ -142,6 +143,19 @@ def bridges(api, here):
     return wired, left, extra
 
 
+# Where a program of ATL or ART begins, before its first thread. ART keeps its code and its heap
+# below 2 GiB. A machine with less than 4 GiB of memory has 252 MiB there open to every program, too
+# little for both; who insists on an address in the rest gets it in a view of its own (kernel,
+# vmplace.rs `own_view_first`). Everywhere else this changes nothing.
+def room(pointer):
+    return [
+        "\t// Ultar OS: room below 2 GiB (tools/foreign/android-ultar/apply.py, android.atl.UltarSystem)",
+        "\tvoid *ultar_room = mmap(%s, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | 0x100000 /* MAP_FIXED_NOREPLACE */, -1, 0);" % pointer,
+        "\tif (ultar_room != MAP_FAILED)",
+        "\t\tmunmap(ultar_room, 4096);",
+    ]
+
+
 def title(api):
     """A window that the app gave no title carries the app's name, not its package's (OFFEN-PLAN
     2.23): from the moment it appears (main.c), and when the activity starts (Window). ATL took
@@ -164,13 +178,18 @@ def title(api):
             "\t\t\tgtk_window_set_title(GTK_WINDOW(window), _CSTRING(app_name));",
             "\t}",
         ], False),
+        ("#include <dlfcn.h>", ["#include <sys/mman.h>"], False),
+        ("\tpregrow_stack();", room("(void *)0x10000000"), False),
     ])
 
 
 def main():
-    if len(sys.argv) != 2:
-        fail("usage: apply.py ATL_SOURCE_DIR")
+    if len(sys.argv) != 3:
+        fail("usage: apply.py ATL_SOURCE_DIR ART_SOURCE_DIR")
     api = pathlib.Path(sys.argv[1]) / "src" / "api-impl"
+    dalvikvm = pathlib.Path(sys.argv[2]) / "art" / "dalvikvm" / "dalvikvm.cc"
+    if not dalvikvm.is_file():
+        fail("no ART source tree at " + sys.argv[2])
     here = pathlib.Path(__file__).resolve().parent
     if not (api / "android" / "atl").is_dir():
         fail("no ATL source tree at " + sys.argv[1])
@@ -221,6 +240,10 @@ def main():
         ], False),
     ])
     title(api)
+    edit(dalvikvm, [
+        ("#include <signal.h>", ["#include <sys/mman.h>"], False),
+        ("int main(int argc, char** argv) {", room("reinterpret_cast<void*>(0x10000000)"), False),
+    ])
     print("android-ultar: applied; bridges wired: " + (", ".join(wired) or "none"))
     for name in left:
         print("android-ultar: NOT WIRED: " + name)

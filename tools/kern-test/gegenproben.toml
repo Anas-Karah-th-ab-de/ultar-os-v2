@@ -919,9 +919,33 @@ rot = 'MAP_FIXED_NOREPLACE: occupied -> EEXIST'
 tor = ["WINE-KERN"]
 fehler = "a program that insists on 0x140000000 gets no view of its own"
 datei = "kernel/ultar-kern/src/vmplace.rs"
-alt = 'if p.space().own_view() || p.space().is_multi() {'
-neu = 'if !p.space().own_view() || p.space().is_multi() {'
+alt = 'if !alone() {'
+neu = 'if alone() {'
 rot = 'FEHLER 0x140000000: 256 MiB'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "a program that started another one before (as Wine its server) gets no view of its own any more"
+datei = "kernel/ultar-kern/src/vmplace.rs"
+alt = '!ps.iter().any(|t| t.pid != me && there(t)'
+neu = '!sp.is_multi() && !ps.iter().any(|t| t.pid != me && there(t)'
+rot = 'FEHLER MAP_FIXED_NOREPLACE above 4 GiB, 0x140000000, after a posix_spawn'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "a program can map memory below 4 MiB in a view of its own, but not give it back"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = 'addr < crate::paging::USER_LOW && with(|p| addr < p.space().lowest()).unwrap_or(true)'
+neu = 'addr < crate::paging::USER_LOW'
+rot = 'FEHLER 0x10000: the lowest address of a Windows program'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "a small private mapping of a file is writable though the program asked for reading alone"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = 'let (w, x) = (prot & 2 != 0, prot & 4 != 0);'
+neu = 'let (w, x) = (prot & 2 != 0 || data.is_some(), prot & 4 != 0);'
+rot = 'FEHLER proc: /proc/self/maps: files, private and shared, with the rights asked for'
 
 [[probe]]
 tor = ["WINE-KERN"]
@@ -950,7 +974,7 @@ rot = 'einstellungen: FEHLER .*Administrator permission'
 [[probe]]
 tor = ["APPS-FUNKTION (fremd)"]
 fehler = "only root makes entries in the folders of the reading cell: the service, which is not root on a device, builds none"
-datei = "system/core/ultar-foreign/src/cellrun.rs"
+datei = "system/core/ultar-foreign/src/cellrun/view.rs"
 alt = 'format!("size={size},mode=0775,uid=0,gid={}", ultar_sys::gid())'
 neu = 'format!("size={size},mode=0755,uid=0,gid={}", ultar_sys::gid())'
 rot = 'dateien: FEHLER .*dpkg-deb code Some\(146\)'
@@ -1143,6 +1167,24 @@ alt = '    if !missing(&current) || !area_ok(&old) {'
 neu = '    if !missing(&current) || !area_ok(&old) || old.is_absolute() {'
 stuecke = ["programme"]
 rot = 'FAIL  AUSPACKEN: '
+
+[[probe]]
+tor = ["AUSPACKEN"]
+fehler = "the cell that empties an area needs a new directory on the disk: what an unpacking left on a full one stays"
+datei = "system/core/ultar-foreign/src/cellrun/view.rs"
+alt = 'let at = mount_point(root, AREA).map_err(|()| S::Area)?;'
+neu = 'let at = mount_point(root, AREA).map_err(|()| S::Area)?; mount_point(&job.runtime, OLD).map_err(|()| S::Root)?;'
+stuecke = ["programme"]
+rot = 'COMPONENT: FEHLER left behind: '
+
+[[probe]]
+tor = ["AUSPACKEN"]
+fehler = "a component the device could not write is called damaged"
+datei = "system/core/ultar-foreign/src/fault.rs"
+alt = 'Cause::Device(_) => Failure::NotWritten,'
+neu = 'Cause::Device(_) => Failure::Damaged,'
+stuecke = ["programme"]
+rot = 'COMPONENT: FEHLER a read-only disk: Err\(Damaged\)'
 
 [[probe]]
 tor = ["FREMD-PLATTEN"]

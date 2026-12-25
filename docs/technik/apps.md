@@ -286,6 +286,11 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | Rechte | Der Dienst läuft als eigener Benutzer, nicht als root, und richtet Geräteknoten und Rechte so ein, dass die App sie lesen darf, obwohl seine eigene Umaske streng ist |
 | Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
 
+**Einbau einer Laufzeit** (`ultar-foreign`, `component/place.rs`): Der neue Bereich entsteht neben dem alten und bekommt dessen Platz erst, wenn
+er ganz auf der Platte liegt. Geht das nicht, nennt der Store einen von drei Gründen (`fault.rs`): Die Komponente ist beschädigt (er löscht sie),
+es ist kein Platz, oder das Gerät konnte nicht schreiben (der Download bleibt). Die Fehlernummer des Kerns steht im Systemprotokoll. Was ein
+abgebrochener Einbau zurücklässt, geht sofort, sonst beim nächsten Start des Dienstes oder vor dem nächsten Einbau, auch von einer vollen Platte.
+
 ## Bekannte Lücken
 
 | Lücke | Nummer |

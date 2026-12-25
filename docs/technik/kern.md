@@ -57,8 +57,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 
 - `fork` teilt die Seiten; kopiert wird erst beim Schreiben (`paging/cow.rs`).
 - Speicher ohne Schreibrecht (`mmap` mit `PROT_NONE` oder `PROT_READ`) ist auch beim ersten Zugriff nicht beschreibbar. Die Schutzseite unter jedem
-  Fadenstapel hält einen Überlauf deshalb auf (seit 25.12.2026, N-150). `madvise` nimmt nur einen Rat an, den der Kern befolgt, sonst `EINVAL`.
-  Prüfung: `stapeltest`.
+  Fadenstapel hält einen Überlauf deshalb auf (seit 25.12.2026, N-150). Dasselbe gilt für private Abbildungen von Dateien: Kleine blieben bis
+  dahin auch ohne Schreibrecht beschreibbar, der Code einer kleinen Bibliothek war so schreibbar und ausführbar zugleich. `madvise` nimmt nur
+  einen Rat an, den der Kern befolgt, sonst `EINVAL`. Prüfung: `stapeltest`, `winetest`.
 - `cpu.weight` teilt die Rechenzeit unter Gruppen, die gleichzeitig rechnen wollen, `cpu.max` begrenzt sie. Untergruppen teilen auch
   unter einer gemeinsamen Höchstzeit nach Gewicht, nicht nach Zahl ihrer Prozesse (`groups/share.rs`).
 - `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
@@ -69,13 +70,14 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **Große Dateien** (`bigfile.rs`): Eine Datei unter 64 MiB liest der Kern beim Öffnen ganz, eine größere seitenweise. Reicht der Speicher
   für das Ganze nicht – eine kleine Gruppe, oder der freie Speicher liegt in Stücken –, geht es bei jeder Größe seitenweise (seit
   25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher.
-- **Feste Adressen ab 4 GiB** (`vmplace.rs`, `own_view_first`; `paging/sicht.rs`, seit 25.12.2026): Unter 16 TiB liegt in der Sicht, die alle
-  Programme teilen, der Speicher der Maschine. Besteht ein Programm dort auf einer Adresse (`MAP_FIXED`, `MAP_FIXED_NOREPLACE`, oder es ist
-  selbst dorthin gebunden), bekommt es in dem Augenblick eine eigene Benutzer-Sicht, wie sie KPTI jedem gibt, mit allem, was es schon
-  abgebildet hat. Das verlangen 64-Bit-Programme für Windows, meist `0x140000000`. Alle anderen behalten die gemeinsame Sicht und ihre
-  Zufallsadressen. Es geht nur, solange das Programm einen einzigen Faden hat; danach antwortet der Kern wie zuvor mit `ENOMEM`. Umgeschaltet
-  wird je Systemaufruf, mit PCID, wo der Prozessor es hat. `/proc/ultar/kpti` nennt die Zahl der eigenen Sichten. Prüfung: `vorlader`,
-  `winetest`.
+- **Feste Adressen** (`vmplace.rs`, `own_view_first`; `paging/sicht.rs`, seit 25.12.2026): In der Sicht, die alle Programme teilen, liegt unter
+  16 TiB der Speicher der Maschine. Frei sind dort nur Fenster unter 2 GiB, und auch die nicht immer: eines belegt manche Firmware, eines öffnet
+  erst ab 4 GiB Speicher. Besteht ein Programm auf einer Adresse, die es so nicht gibt (`MAP_FIXED`, `MAP_FIXED_NOREPLACE`, oder es ist selbst
+  dorthin gebunden), bekommt es in dem Augenblick eine eigene Benutzer-Sicht, wie sie KPTI jedem gibt, mit allem, was es schon abgebildet hat.
+  Das tun Wine (`0x10000`, `0x7ffe0000`, für die meisten 64-Bit-Programme `0x140000000`) und auf kleinen Maschinen die Android-Laufzeit. Alle
+  anderen behalten die gemeinsame Sicht und ihre Zufallsadressen. Es geht nur, solange sonst niemand in dem Adressraum arbeitet, also kein
+  zweiter Faden läuft; danach lehnt der Kern ab wie zuvor. Umgeschaltet wird je Systemaufruf, mit PCID, wo der Prozessor es hat.
+  `/proc/ultar/kpti` nennt die Zahl der eigenen Sichten. Prüfung: `vorlader`, `winetest`.
 - **Programmgrenze** (`brk`): Eine Abbildung, die ein Programm im noch freien Raum darüber verlangt, bekommt es, und die Grenze wächst nur bis
   dorthin (seit 25.12.2026; davor wuchs sie darüber hinweg). Prüfung: `winetest`.
 - **Private Abbildungen einer Datei** (`shm.rs`, `lend` und `copy`), mit denen sich jedes Programm und jede Bibliothek lädt: Wird nur gelesen,

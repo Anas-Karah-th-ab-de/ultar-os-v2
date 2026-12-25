@@ -47,9 +47,20 @@ public class ProbeDoor {
 	}
 }""",
     # the window's title: ATL's own answer is the package (Window), or resources only (Application)
-    "../main-executable/main.c": """	if (!d->apk_instrumentation_class)
+    "../main-executable/main.c": """#include <dlfcn.h>
+	if (!d->apk_instrumentation_class)
 		gtk_window_set_title(GTK_WINDOW(window), package_name);
 	gtk_window_set_default_size(GTK_WINDOW(window), d->window_width, d->window_height);
+static void pregrow_stack()
+	pregrow_stack();
+""",
+    # ART's own program, as it is there
+    "../../../art/art/dalvikvm/dalvikvm.cc": """#include <signal.h>
+#include <stdio.h>
+static int dalvikvm(int argc, char** argv) { return argc == 1 && argv[0] != nullptr ? 42 : 1; }
+int main(int argc, char** argv) {
+  return dalvikvm(argc, argv);
+}
 """,
     "android/content/Context.java": """package android.content;
 public class Context {
@@ -396,11 +407,11 @@ def camera_service(pipes, heard):
 
 def apply(here, api):
     """Applies apply.py twice; the tree must be the same after the second time."""
-    said = []
+    said, art = [], api.parent.parent.parent / "art"
     for _ in range(2):
-        run = subprocess.run([sys.executable, str(here / "apply.py"), str(api.parent.parent)], check=True, capture_output=True, text=True)
+        run = subprocess.run([sys.executable, str(here / "apply.py"), str(api.parent.parent), str(art)], check=True, capture_output=True, text=True)
         said.append(run.stdout.strip())
-        digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(api.parent.rglob("*")) if p.is_file())).hexdigest()
+        digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(api.parent.parent.parent.rglob("*")) if p.is_file() and "pristine" not in p.parts)).hexdigest()
         said.append(digest)
     wired = "android-ultar: applied; bridges wired: location, contacts, camera"
     if said[0] != wired or said[2] != wired or said[1] != said[3]:
@@ -408,6 +419,15 @@ def apply(here, api):
     main_c = (api.parent / "main-executable" / "main.c").read_text(encoding="utf-8")
     if main_c.count("J__Application__get_app_label(") != 1:
         sys.exit("android-ultar check: FAILED (the window's first title)\n" + main_c)
+    # the room below 2 GiB, asked for before anything else; ART's program still builds and runs with it
+    vm = art / "art" / "dalvikvm" / "dalvikvm.cc"
+    if main_c.count("ultar_room = mmap(") != 1 or main_c.count("#include <sys/mman.h>") != 1 or vm.read_text(encoding="utf-8").count("ultar_room = mmap(") != 1:
+        sys.exit("android-ultar check: FAILED (the room below 2 GiB)\n" + main_c)
+    if shutil.which("g++"):
+        subprocess.run(["g++", "-Wall", "-Werror", "-o", str(vm.with_suffix("")), str(vm)], check=True)
+        if subprocess.run([str(vm.with_suffix(""))]).returncode != 42:
+            sys.exit("android-ultar check: FAILED (dalvikvm with the room below 2 GiB)")
+        vm.with_suffix("").unlink()
     meson = (api / "meson.build").read_text(encoding="utf-8")
     for java in sorted(p.name for p in here.glob("Ultar*.java")):
         if meson.count("'android/atl/%s'," % java) != 1:
@@ -417,7 +437,7 @@ def apply(here, api):
     shutil.copytree(api.parent.parent.parent / "pristine", bare)
     (bare / "src/api-impl/android/hardware/Camera.java").write_text("package android.hardware; public class Camera { public class Parameters {} }")
     (bare / "src/api-impl/android/location/Location.java").write_text("package android.location; public class Location { public Location(String provider) {} }")
-    run = subprocess.run([sys.executable, str(here / "apply.py"), str(bare)], check=True, capture_output=True, text=True)
+    run = subprocess.run([sys.executable, str(here / "apply.py"), str(bare), str(art)], check=True, capture_output=True, text=True)
     left = [l.split(": ", 2)[2].split(" ")[0] for l in run.stdout.split("\n") if "NOT WIRED" in l]
     untouched = "Ultar" not in (bare / "src/api-impl/android/hardware/Camera.java").read_text() and "camera" not in (bare / "src/api-impl/android/content/pm/PackageManager.java").read_text()
     if left != ["location", "camera"] or not untouched or "UltarCamera" in (bare / "src/api-impl/meson.build").read_text():
