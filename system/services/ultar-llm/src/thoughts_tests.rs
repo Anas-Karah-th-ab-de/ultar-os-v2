@@ -60,7 +60,11 @@ fn a_model_answers_at_once_in_the_way_of_its_own_template() {
     ] {
         assert_eq!(off(prompt, "<think>", ""), format!("{prompt}{EMPTY}"));
     }
-    // eigene Marken
+}
+
+/// Ebenso bei Familien mit eigenen Marken für das Denken.
+#[test]
+fn a_model_with_marks_of_its_own_answers_at_once_too() {
     for (prompt, template, empty) in [
         ("<s>[INST]hi[/INST]", "[THINK]", "[THINK][/THINK]"),
         (

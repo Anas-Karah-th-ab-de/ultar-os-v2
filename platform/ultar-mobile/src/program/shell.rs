@@ -233,27 +233,29 @@ impl ShellProgram {
         before != (self.model.status.cpu, self.model.status.ram)
     }
 
+    /// A swipe over a surface: one that starts on the status bar comes from the top edge, one on
+    /// the navigation bar from the bottom edge. `true` when the model changed.
+    fn swiped(&mut self, id: SurfaceId, delta: Point) -> bool {
+        let from = if id == self.s.status {
+            Point::new(0.0, 0.0)
+        } else if id == self.s.nav {
+            Point::new(0.0, self.screen.h)
+        } else {
+            Point::new(0.0, self.screen.h / 2.0)
+        };
+        let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
+        let per = self.per_page();
+        let at = (from, self.screen.h);
+        let (changed, effects) = apply_swipe(&mut self.model, at, delta, rtl, per);
+        self.effects(&effects);
+        changed
+    }
+
     /// Handles one event; `true` when the model changed.
     fn event(&mut self, event: HostEvent) -> Result<bool, ProgramError> {
         Ok(match event {
             HostEvent::Action(id, action) => self.action(id, &action),
-            HostEvent::Swipe(id, delta) => {
-                // A swipe that starts on the status bar comes from the top edge, one on the
-                // navigation bar from the bottom edge.
-                let from = if id == self.s.status {
-                    Point::new(0.0, 0.0)
-                } else if id == self.s.nav {
-                    Point::new(0.0, self.screen.h)
-                } else {
-                    Point::new(0.0, self.screen.h / 2.0)
-                };
-                let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
-                let per = self.per_page();
-                let at = (from, self.screen.h);
-                let (changed, effects) = apply_swipe(&mut self.model, at, delta, rtl, per);
-                self.effects(&effects);
-                changed
-            }
+            HostEvent::Swipe(id, delta) => self.swiped(id, delta),
             HostEvent::Resized(..) => true,
             HostEvent::Compositor(Event::WindowsChanged { windows }) => {
                 self.link.iter_mut().for_each(|l| l.show(&windows));

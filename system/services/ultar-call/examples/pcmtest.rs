@@ -85,24 +85,29 @@ impl Places {
     }
 }
 
+/// How long (`--sekunden=`, else 2 s).
+fn seconds(args: &[String]) -> u64 {
+    args.iter()
+        .find_map(|a| a.strip_prefix("--sekunden="))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(2)
+}
+
+/// The node of the card: named, or the one the system would take.
+fn node(args: &[String]) -> String {
+    let named = args.iter().find(|a| !a.starts_with("--")).cloned();
+    named.unwrap_or_else(|| {
+        ultar_hal_system::seat_nodes::pcm_node(std::path::Path::new("/"))
+            .to_string_lossy()
+            .into_owned()
+    })
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let output_only = args.iter().any(|a| a == "--output-only");
     let mono = args.iter().any(|a| a == "--mono");
-    let seconds = args
-        .iter()
-        .find_map(|a| a.strip_prefix("--sekunden="))
-        .and_then(|n| n.parse().ok())
-        .unwrap_or(2);
-    let node = args
-        .iter()
-        .find(|a| !a.starts_with("--"))
-        .cloned()
-        .unwrap_or_else(|| {
-            ultar_hal_system::seat_nodes::pcm_node(std::path::Path::new("/"))
-                .to_string_lossy()
-                .into_owned()
-        });
+    let (seconds, node) = (seconds(&args), node(&args));
     if args.iter().any(|a| a == "--nur-aufnehmen") {
         std::process::exit(i32::from(!record_only(&node, seconds)));
     }

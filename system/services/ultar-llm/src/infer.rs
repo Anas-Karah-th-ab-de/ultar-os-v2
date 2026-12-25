@@ -278,8 +278,7 @@ impl Session for InferSession {
         };
         // beide Vorlagen dieses Rechenkerns (Qwen3, Qwen4) denken zwischen <think> und </think>
         let mut filter = StopFilter::of(p, "<think>", "", prompt);
-        let mut stopword = false;
-        let mut cancelled = false;
+        let (mut stopword, mut cancelled) = (false, false);
         let pieces = &self.pieces;
         let mut on_token = |t: Option<u32>| {
             let Some(t) = t else {
