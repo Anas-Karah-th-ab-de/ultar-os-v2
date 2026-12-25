@@ -1,14 +1,15 @@
 //! How well lines are read, counted on a series (OFFEN-PLAN 5.7): words and numbers of both
 //! scripts, drawn by the system's own text renderer, light and dark, every third page shrunk and
 //! grainy as on a poor photo. One line says little about a model; a series shows whether a change
-//! makes the reading better or worse. Needs the model files (`ULTAR_OCR_MODELS=<dir>`); without
+//! makes the reading better or worse. (What stays: a zero of Arabic alone between two words is a
+//! dot, and read as one.) Needs the model files (`ULTAR_OCR_MODELS=<dir>`); without
 //! them the test says so and passes. `ULTAR_OCR_SERIES=<pages>` for more than the usual twelve.
 #![allow(clippy::unwrap_used)]
 
 mod common;
 
 use common::{distance, page};
-use ultar_ocr::{Engine, Picture};
+use ultar_ocr::{Engine, Line, Picture};
 use ultar_ui::tokens::ThemeKind;
 
 const ARABIC: [&str; 24] = [
@@ -94,6 +95,20 @@ fn poor(picture: &Picture, part: f32, dice: &mut Dice) -> Picture {
     Picture::new(w, h, rgb).unwrap()
 }
 
+/// What was read in the `rows` rows of a page `high` pixels high ([`page`]): a line that was found
+/// in two pieces counts as they stand beside each other.
+fn in_rows(read: &[Line], high: usize, rows: usize) -> Vec<String> {
+    let mut text = vec![String::new(); rows];
+    for line in read {
+        // in points: the middle of the first row, and from one row to the next
+        let at = line.strip.y / high as f32 * (80.0 + 44.0 * rows as f32);
+        let row = ((at - 35.5) / 39.0).round().clamp(0.0, rows as f32 - 1.0);
+        let row = &mut text[row as usize];
+        *row = format!("{row} {}", line.text.trim()).trim().to_owned();
+    }
+    text
+}
+
 /// What of a series was read right.
 #[derive(Default, Debug)]
 struct Count {
@@ -113,7 +128,7 @@ impl Count {
         self.exact += usize::from(d == 0);
         self.near += usize::from(d <= 1);
         self.digits += usize::from(same);
-        if d > 1 || !same {
+        if d > 0 {
             eprintln!("  {d} wrong: {read}   <=   {wanted}");
         }
     }
@@ -139,14 +154,11 @@ fn most_lines_of_a_series_are_read_right() {
             picture = poor(&picture, part, &mut dice);
         }
         let read = engine.recognize(&picture).unwrap();
-        let found = read.len();
-        let said = |i: usize| match found == wanted.len() {
-            true => read[i].text.trim(),
-            false => "",
-        };
-        (0..wanted.len()).for_each(|i| count.add(said(i), &wanted[i]));
+        let read = in_rows(&read, picture.h, wanted.len());
+        let lines = read.iter().zip(&wanted);
+        lines.for_each(|(read, wanted)| count.add(read, wanted));
     }
     eprintln!("SERIES: {count:?}");
     let part = |n: usize| n * 100 / count.lines.max(1);
-    assert!(part(count.digits) >= 85 && part(count.near) >= 85, "{count:?}");
+    assert!(part(count.exact) >= 92 && part(count.digits) >= 92, "{count:?}");
 }

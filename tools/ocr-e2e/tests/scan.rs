@@ -1,7 +1,8 @@
 //! From paper to a document that can be searched (OFFEN-PLAN 5.2b and 5.7), with the real models: a
 //! sheet on a table as the camera sees it, straightened, read and saved as a PDF by the camera app;
 //! its words are found in both scripts, and what is blacked out is gone from the file: neither the
-//! search finds it nor the recognition in the picture. Needs the model files (`ULTAR_OCR_MODELS=<dir>`); without them the test says so and passes.
+//! search finds it nor the recognition in the picture. Needs the model files
+//! (`ULTAR_OCR_MODELS=<dir>`); without them the test says so and passes.
 #![allow(clippy::unwrap_used)]
 
 mod common;

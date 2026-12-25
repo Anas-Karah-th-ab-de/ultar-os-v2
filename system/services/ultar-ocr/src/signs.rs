@@ -30,6 +30,8 @@ const STROKE: f32 = 0.34;
 const FAR: f32 = 1.35;
 /// ... and so much of a digit is free between them.
 const FREE: f32 = 0.3;
+/// So much of a digit's height is cut out beside a digit that is read alone.
+const ROOM: f32 = 0.25;
 /// How sure a sign is that was told by its shape.
 const TOLD: f32 = 0.9;
 /// The signs of the percentage: as large as a digit.
@@ -93,6 +95,11 @@ fn shapes(pieces: &[Piece]) -> Option<(Vec<Shape>, f32)> {
     Some((shapes?, high))
 }
 
+/// Whether `m` is the zero of Arabic.
+pub fn zero(m: &Mark) -> bool {
+    one_of(m, "\u{660}\u{6f0}")
+}
+
 fn one_of(m: &Mark, chars: &str) -> bool {
     let mut own = m.text.chars();
     own.next().is_some_and(|c| chars.contains(c)) && own.next().is_none()
@@ -137,7 +144,6 @@ fn dealt(marks: &[Mark], shapes: &[Shape], at: impl Fn(usize) -> f32) -> Option<
 /// the others - whether one is, `high` says. `None`: there are more digits or fewer than pieces,
 /// or another digit than the zero stands on a dot.
 fn paired(marks: &[Mark], shapes: &[Shape], high: impl Fn(usize) -> bool) -> Option<Vec<Mark>> {
-    let zero = |m: &&Mark| one_of(m, "\u{660}\u{6f0}");
     let digits = |m: &&Mark| m.text.chars().all(|c| read::digit(c) || PERCENT.contains(c));
     let mut read = marks.iter().filter(digits);
     let mut paired = Vec::with_capacity(shapes.len());
@@ -145,12 +151,12 @@ fn paired(marks: &[Mark], shapes: &[Shape], high: impl Fn(usize) -> bool) -> Opt
         match shape {
             Shape::Digit => {
                 let mut mark = read.next()?.clone();
-                if zero(&&mark) && high(i) {
+                if zero(&mark) && high(i) {
                     mark.text = "\u{665}".to_owned();
                 }
                 paired.push(mark);
             }
-            Shape::Zero => drop(read.next().filter(zero)?),
+            Shape::Zero => drop(read.next().filter(|m| zero(m))?),
             _ => {}
         }
     }
@@ -198,7 +204,8 @@ pub fn told(
         out.push(match shape {
             Shape::Digit => {
                 let digit = digits.next()?;
-                mark(six(&digit, piece).unwrap_or(&digit.text), digit.sure)
+                let own = six(&digit, piece).or_else(|| look_alike(&digit.text));
+                mark(own.unwrap_or(&digit.text), digit.sure)
             }
             Shape::Zero => mark("\u{660}", TOLD),
             Shape::Dot => mark(".", TOLD),
@@ -210,31 +217,49 @@ pub fn told(
     Some(out)
 }
 
-/// The digits of the number in `gap` of the line in `strip` in the groups its signs part, as they
-/// are cut out (parts of the line's length); none: it has no signs, or shapes nobody knows.
-pub fn groups(picture: &Picture, strip: &Strip, gap: &Gap) -> Vec<(f32, f32)> {
+/// Where the digits of the number in `gap` of the line in `strip` stand that are no zeros, each cut
+/// out alone (parts of the line's length); none: its ink shows shapes nobody knows.
+pub fn digits(picture: &Picture, strip: &Strip, gap: &Gap) -> Vec<(f32, f32)> {
     let ink = Ink::of(picture, strip, gap.ink);
     let pieces = ink.pieces();
-    let Some((shapes, _)) = shapes(&pieces) else {
+    let Some((shapes, high)) = shapes(&pieces) else {
         return Vec::new();
     };
-    let (from, to) = gap.ink;
-    // the middle between two pieces
-    let between = |i: usize| {
-        let column = (pieces[i - 1].x.end + pieces[i].x.start) as f32 / 2.0;
-        from + (to - from) * column / ink.columns as f32
+    let on = |column: f32| {
+        gap.ink.0 + (gap.ink.1 - gap.ink.0) * column / ink.columns as f32
     };
-    let digit = |i: &usize| matches!(shapes[*i], Shape::Digit | Shape::Zero);
-    let all: Vec<usize> = (0..pieces.len()).collect();
-    let runs = all.chunk_by(|a, b| digit(a) == digit(b)).filter(|run| digit(&run[0]));
-    let cut = |run: &[usize]| {
-        let (first, behind) = (run[0], run[run.len() - 1] + 1);
-        let from = if first == 0 { gap.cut.0 } else { between(first) };
-        let to = if behind == pieces.len() { gap.cut.1 } else { between(behind) };
-        (from, to)
+    // at most half of the way to the piece beside it
+    let room = |from: usize, to: usize| ((to as f32 - from as f32) / 2.0).clamp(0.0, ROOM * high);
+    let place = |i: usize| {
+        let x = &pieces[i].x;
+        let left = i.checked_sub(1).map_or(ROOM * high, |l| room(pieces[l].x.end, x.start));
+        let right = pieces.get(i + 1).map_or(ROOM * high, |r| room(x.end, r.x.start));
+        let (from, to) = (on(x.start as f32 - left), on(x.end as f32 + right));
+        (from.max(0.0), to.min(1.0))
     };
-    let groups: Vec<(f32, f32)> = runs.map(cut).collect();
-    if groups.len() > 1 { groups } else { Vec::new() }
+    let digits = (0..pieces.len()).filter(|i| shapes[*i] == Shape::Digit);
+    digits.map(place).collect()
+}
+
+/// The digit of Arabic that `read` is, or looks like: alone the model takes most of them for signs
+/// and letters of Latin. (A seven is said to look like the six of Arabic; its own seven is a V.)
+pub fn look_alike(read: &str) -> Option<&'static str> {
+    const ALIKE: [(&str, &str); 10] = [
+        ("\u{661}\u{6f1}1Il|!()/\\\u{627}", "\u{661}"),
+        ("\u{662}\u{6f2}2", "\u{662}"),
+        ("\u{663}\u{6f3}3", "\u{663}"),
+        ("\u{664}\u{6f4}4", "\u{664}"),
+        ("\u{665}\u{6f5}\u{660}\u{6f0}0Oo\u{647}", "\u{665}"),
+        ("\u{666}\u{6f6}7", "\u{666}"),
+        ("\u{667}\u{6f7}Vv", "\u{667}"),
+        ("\u{668}\u{6f8}^\u{2206}\u{394}\u{39b}", "\u{668}"),
+        ("\u{669}\u{6f9}9q", "\u{669}"),
+        ("%\u{66a}", "\u{66a}"),
+    ];
+    let mut chars = read.chars();
+    let one = chars.next().filter(|_| chars.next().is_none())?;
+    let alike = ALIKE.iter().find(|(all, _)| all.contains(one))?;
+    Some(alike.1)
 }
 
 /// A six that was read as a seven (it looks like the one of Latin): the foot of the seven of
@@ -374,25 +399,27 @@ mod tests {
     }
 
     #[test]
-    fn a_number_is_parted_into_the_groups_between_its_signs() {
-        let line = "0d.dd.d0dd";
+    fn every_digit_of_a_number_can_be_cut_out_alone() {
+        let line = "0d.dd";
         let (picture, strip) = drawn(line, 245, 20);
-        let gap = |ink| Gap {
+        let gap = Gap {
             marks: 0..0,
-            ink,
+            ink: (0.0, 1.0),
             cut: (0.0, 1.0),
             blank: (None, None),
         };
-        let whole = groups(&picture, &strip, &gap((0.0, 1.0)));
+        // (12 wide, 20 apart; the zero and the dot are known by their shape)
         let w = (line.len() * 20 + 10) as f32;
-        let near = |a: f32, b: f32| (a * w - b).abs() < 6.0;
-        assert_eq!(whole.len(), 3, "{whole:?}");
-        assert!(near(whole[0].0, 0.0) && near(whole[0].1, 47.0), "{whole:?}");
-        assert!(near(whole[1].0, 63.0) && near(whole[1].1, 107.0), "{whole:?}");
-        assert!(near(whole[2].0, 123.0) && near(whole[2].1, w), "{whole:?}");
-        // a number without signs is no group of its own
-        let first = (0.0, 47.0 / w);
-        assert!(groups(&picture, &strip, &gap(first)).is_empty());
+        let found = digits(&picture, &strip, &gap);
+        assert_eq!(found.len(), 3, "{found:?}");
+        for (place, at) in found.iter().zip([30.0, 70.0, 90.0]) {
+            let (from, to) = (place.0 * w, place.1 * w);
+            assert!(from < at && from > at - 8.0 && to > at + 12.0 && to < at + 20.0, "{found:?}");
+        }
+        // what the model names them then
+        let alike = ["I", ")", "2", "O", "7", "V", "^", "q", "%"].map(look_alike);
+        assert_eq!(alike.map(Option::unwrap_or_default).concat(), "١١٢٥٦٧٨٩٪");
+        assert_eq!((look_alike("x"), look_alike("12")), (None, None));
     }
 
     #[test]

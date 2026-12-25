@@ -10,6 +10,7 @@
 
 use crate::gaps::{is, single, sure_letter, Gap, LETTER};
 use crate::read::{self, Mark};
+use crate::signs::look_alike;
 use std::ops::Range;
 
 /// The comma of Arabic, and the sign of the decimals between Arabic digits.
@@ -110,22 +111,27 @@ pub fn found(
     let [latin, arabic] = readings;
     let mine = &line[gap.marks.clone()];
     let best = surest([number(latin), number(arabic), number(mine)]);
-    let letters = |r: &[Mark]| weight(r.iter().filter(|m| sure_letter(m)));
-    if best.is_empty() || weight(best) <= letters(latin).max(letters(arabic)) {
-        return None;
-    }
     let part = |read, loose| Part {
         marks: gap.marks.clone(),
         cut: gap.cut,
         read,
         loose,
     };
+    if best.is_empty() && !line.iter().any(|m| is(m, |c| c.is_ascii_digit())) {
+        let mut read = [arabic, latin].into_iter().filter_map(|r| looks_like_a_number(r));
+        let told = read.find_map(|r| signs(&r))?;
+        return Some(part(set(told, mine, gap), false));
+    }
+    let letters = |r: &[Mark]| weight(r.iter().filter(|m| sure_letter(m)));
+    if best.is_empty() || weight(best) <= letters(latin).max(letters(arabic)) {
+        return None;
+    }
     let of_arabic = |r: &&[Mark]| script(r) > 0.0;
     if of_arabic(&best) {
         let mut read = [number(arabic), number(mine)].into_iter().filter(of_arabic);
         let told = read.find_map(signs);
         let loose = told.is_none();
-        let best = told.unwrap_or_else(|| best.to_vec());
+        let best = told.unwrap_or_else(|| best.iter().map(of_arabic_too).collect());
         return Some(part(set(best, mine, gap), loose));
     }
     let own = best == number(mine);
@@ -149,6 +155,18 @@ pub fn word(gap: &Gap, read: Vec<Mark>) -> Option<Part> {
     })
 }
 
+/// The blank `gap` is, where nothing was read in it and the line gave nothing either: the words
+/// beside it are not one.
+pub fn blank(gap: &Gap) -> Option<Part> {
+    let nothing = gap.marks.is_empty() && gap.blank == (Some(true), Some(true));
+    nothing.then(|| Part {
+        marks: gap.marks.clone(),
+        cut: gap.cut,
+        read: vec![space(gap.ink.0)],
+        loose: false,
+    })
+}
+
 /// A blank that stands `at` this place.
 fn space(at: f32) -> Mark {
     Mark {
@@ -157,6 +175,32 @@ fn space(at: f32) -> Mark {
         from: at,
         to: at,
     }
+}
+
+/// `m` beside digits of Arabic: a digit of ASCII there is the one of Arabic that looks like it.
+fn of_arabic_too(m: &Mark) -> Mark {
+    let ascii = is(m, |c| c.is_ascii_digit());
+    let text = look_alike(&m.text).filter(|_| ascii).unwrap_or(&m.text);
+    Mark {
+        text: text.to_owned(),
+        ..m.clone()
+    }
+}
+
+/// `read` as digits of Arabic, when the model took them all for signs and letters of Latin: "V%" is
+/// seven percent. Only with a seven or an eight in it: a stroke or a ring alone may be anything.
+fn looks_like_a_number(read: &[Mark]) -> Option<Vec<Mark>> {
+    let distinct = |c: char| "Vv^\u{2206}\u{394}\u{39b}".contains(c);
+    let sign = |c: char| SIGNS.contains(c) || " \u{2022}\u{b7}".contains(c);
+    let digit = |m: &Mark| match look_alike(&m.text) {
+        Some(digit) => Some(Mark {
+            text: digit.to_owned(),
+            ..m.clone()
+        }),
+        None => is(m, sign).then(|| m.clone()),
+    };
+    let digits: Option<Vec<Mark>> = read.iter().map(digit).collect();
+    digits.filter(|_| read.iter().any(|m| is(m, distinct)))
 }
 
 /// The number `best` as it is written into `gap`, where the line gave `mine`: with the stops
@@ -263,14 +307,28 @@ pub fn one_alphabet(marks: &mut [Mark]) {
     }
 }
 
-/// A reh between two digits of Arabic is the sign of their decimals: the same stroke, smaller.
+/// Between two digits of Arabic stand no letters: a reh is the sign of their decimals (the same
+/// stroke, smaller), a heh the round five, an alef the one.
 pub fn no_letters_in_numbers(marks: &mut [Mark]) {
-    let digit = |m: &Mark| is(m, |c| read::digit(c) && !c.is_ascii());
-    for i in 1..marks.len().saturating_sub(1) {
-        let inside = digit(&marks[i - 1]) && digit(&marks[i + 1]);
-        if inside && marks[i].text == "\u{631}" {
-            marks[i].text = DECIMALS.to_owned();
+    let digit = |m: Option<&Mark>| {
+        m.is_some_and(|m| is(m, |c| read::digit(c) && !c.is_ascii()))
+    };
+    let sign = |m: &Mark| match m.text.as_str() {
+        "\u{631}" => Some(DECIMALS),
+        "\u{647}" => Some("\u{665}"),
+        "\u{627}" => Some("\u{661}"),
+        _ => None,
+    };
+    let mut start = 0;
+    while start < marks.len() {
+        let run = marks[start..].iter().take_while(|m| sign(m).is_some()).count();
+        let end = start + run;
+        if start > 0 && digit(marks.get(start - 1)) && digit(marks.get(end)) {
+            for m in &mut marks[start..end] {
+                m.text = sign(m).unwrap_or_default().to_owned();
+            }
         }
+        start = end + 1;
     }
 }
 
@@ -427,7 +485,34 @@ mod tests {
         let number = found(&marks, &gap, &on(&gap, read), |_| None);
         let number = number.unwrap_or_else(|| unreachable!());
         assert!(number.loose, "nothing says that it fits its ink");
+        // (a seven of ASCII beside a digit of Arabic is its six)
+        let read = [Vec::new(), line(&[("7", 0.5, 0.1), ("٥", 0.9, 0.6)])];
+        let mixed = found(&marks, &gap, &on(&gap, read), |_| None);
+        assert_eq!(mixed.map(|n| read::seen(&n.read)).as_deref(), Some("٦٥ "));
         assert_eq!(text(&put(marks, vec![min, number])), "من ١٥");
+    }
+
+    #[test]
+    fn a_number_the_model_takes_for_latin_letters_is_one() {
+        let marks = line(&[("ن", 0.97, 0.24), ("ر", 0.99, 0.57)]);
+        let gap = &one(between(&marks, &INK, 1000));
+        let read = |latin: &[(&str, f32, f32)], line_: &[Mark]| {
+            let read = on(gap, [line(latin), Vec::new()]);
+            let number = found(line_, gap, &read, |m| Some(m.to_vec()))?;
+            Some(read::seen(&number.read))
+        };
+        let seven = [("%", 0.8, 0.1), ("V", 0.9, 0.5)];
+        assert_eq!(read(&seven, &marks).as_deref(), Some(" ٪٧ "));
+        // (what is in a gap nobody reads parts two words all the same)
+        let parted = |gap: &Gap| blank(gap).map(|part| read::seen(&part.read));
+        assert_eq!(parted(gap).as_deref(), Some(" "));
+        let one_side = Gap { blank: (None, Some(true)), ..gap.clone() };
+        assert_eq!(parted(&one_side), None);
+        // a stroke or a word is none, and beside digits of ASCII the letter is a letter
+        assert_eq!(read(&[("|", 0.9, 0.5)], &marks), None);
+        assert_eq!(read(&[("V", 0.9, 0.2), ("A", 0.9, 0.5)], &marks), None);
+        let ascii = [marks.clone(), line(&[("5", 0.9, 0.8)])].concat();
+        assert_eq!(read(&seven, &ascii), None);
     }
 
     #[test]
@@ -471,6 +556,10 @@ mod tests {
         let mut number = line(&number);
         no_letters_in_numbers(&mut number);
         assert_eq!(read::seen(&number), "٣٫٥ر");
+        let number = [("٩", 1.0, 0.1), ("ر", 0.8, 0.2), ("ه", 0.8, 0.3), ("٣", 1.0, 0.4)];
+        let mut number = [line(&number), line(&[("ه", 0.9, 0.5)])].concat();
+        no_letters_in_numbers(&mut number);
+        assert_eq!(read::seen(&number), "٩٫٥٣ه");
         let mut decimals = line(&[("٣", 1.0, 0.1), ("،", 1.0, 0.2), ("٥", 1.0, 0.3)]);
         decimal_signs(&mut decimals);
         assert_eq!(read::seen(&decimals), "٣٫٥");

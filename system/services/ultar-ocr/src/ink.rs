@@ -12,6 +12,12 @@ use std::ops::Range;
 pub const ROWS: usize = 48;
 /// A piece with less ink than this (fields) is a speck.
 const SPECK: usize = 4;
+/// A digit is about so wide (parts of its height) ...
+const WIDTH: f32 = 0.8;
+/// ... and what is wider than this is more than one, if it is no dash:
+const WIDE: f32 = 1.25;
+/// that is lower than this part of the line.
+const LOW: f32 = 0.17;
 /// So much of the height of the writing stays blank above it and below it.
 const AROUND: f32 = 0.2;
 
@@ -89,8 +95,36 @@ impl Ink {
                 None => pieces.push(part),
             }
         }
+        let mut pieces: Vec<Piece> = pieces.iter().flat_map(|p| self.parted(p)).collect();
         pieces.sort_by(|a, b| a.middle().total_cmp(&b.middle()));
         pieces
+    }
+
+    /// `piece` as the letters it consists of, when it is too wide for one: two that touch each
+    /// other do so in few places, so it is parted where it has the least ink near the border.
+    fn parted(&self, piece: &Piece) -> Vec<Piece> {
+        let (w, h) = (piece.x.len() as f32, piece.y.len() as f32);
+        let parts = (w / (WIDTH * h)).round() as usize;
+        if h < LOW * ROWS as f32 || w < WIDE * h || parts < 2 {
+            return vec![piece.clone()];
+        }
+        let ink = |x: &usize| self.column(*x).iter().filter(|on| **on).count();
+        let border = |n: usize| {
+            let middle = piece.x.start as f32 + w * n as f32 / parts as f32;
+            let near = w / parts as f32 / 4.0;
+            let around = (middle - near) as usize..(middle + near) as usize + 1;
+            let far = |x: &usize| (*x as f32 - middle).abs();
+            let least = around.min_by(|a, b| ink(a).cmp(&ink(b)).then(far(a).total_cmp(&far(b))));
+            least.unwrap_or(middle as usize)
+        };
+        let mut borders = vec![piece.x.start];
+        borders.extend((1..parts).map(border));
+        borders.push(piece.x.end);
+        let part = |pair: &[usize]| {
+            let places = (pair[0] * ROWS..pair[1] * ROWS).filter(|place| self.on[*place]);
+            Piece::of(&places.collect::<Vec<_>>())
+        };
+        borders.windows(2).map(part).filter(|p| !p.x.is_empty()).collect()
     }
 
     /// The rows the writing takes: those of the most ink and of its dots; what is cut off at the

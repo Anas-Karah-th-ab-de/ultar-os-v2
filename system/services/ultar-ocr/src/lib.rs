@@ -137,12 +137,12 @@ impl Engine {
             let signs = |number: &[read::Mark]| signs::told(number, picture, &strip, gap.ink);
             let mut number = numbers::found(&marks, &gap, &read, signs);
             if number.as_ref().is_some_and(|n| n.loose) {
-                // a group of digits is lost in a long number now and then, not when it stands alone
-                read[1] = in_groups(&mut self.reader, picture, &strip, &gap)?;
+                // a digit was lost, or a sign was taken for one: every digit alone
+                read[1] = digit_by_digit(&mut self.reader, picture, &strip, &gap, &read[1])?;
                 let again = numbers::found(&marks, &gap, &read, signs).filter(|n| !n.loose);
                 number = again.or(number);
             }
-            parts.extend(number);
+            parts.extend(number.or_else(|| numbers::blank(&gap)));
         }
         for words in numbers::beside(&marks, &mut parts) {
             let part = strip.part(words.cut.0, words.cut.1);
@@ -245,17 +245,33 @@ fn without_words<'a>(
     Ok(place)
 }
 
-/// The number in `gap` of the line in `strip`, each group of its digits read alone.
-fn in_groups(
+/// The digits of the number in `gap` of the line in `strip`, each read alone, or as the whole
+/// number was `read` before where that is surer; none: one of them looks like no digit of Arabic.
+fn digit_by_digit(
     reader: &mut read::Reader,
     picture: &Picture,
     strip: &Strip,
     gap: &gaps::Gap,
+    read: &[read::Mark],
 ) -> TractResult<Vec<read::Mark>> {
     let mut all = Vec::new();
-    for cut in signs::groups(picture, strip, gap) {
-        let part = ink::close(picture, strip.part(cut.0, cut.1), DIGITS, f32::INFINITY);
-        all.extend(numbers::placed(reader.read(picture, part)?, cut));
+    for (from, to) in signs::digits(picture, strip, gap) {
+        let part = ink::close(picture, strip.part(from, to), DIGITS, f32::INFINITY);
+        let alone = reader.read(picture, part)?;
+        let here = |m: &&read::Mark| (from..to).contains(&((m.from + m.to) / 2.0));
+        let before = read.iter().filter(here);
+        // (a zero is a dot: its ink has said that this is none)
+        let digits = alone.iter().chain(before.filter(|m| !signs::zero(m)));
+        let digits = digits.filter_map(|m| Some((signs::look_alike(&m.text)?, m.sure)));
+        let Some((digit, sure)) = digits.max_by(|a, b| a.1.total_cmp(&b.1)) else {
+            return Ok(Vec::new());
+        };
+        all.push(read::Mark {
+            text: digit.to_owned(),
+            sure,
+            from,
+            to,
+        });
     }
     Ok(all)
 }
