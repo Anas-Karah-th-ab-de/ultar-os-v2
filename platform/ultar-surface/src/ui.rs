@@ -270,7 +270,6 @@ impl UiWindow {
         actions.extend(self.ui.take_actions());
         self.clipboard()?;
         self.announce_text_field()?;
-        self.tell_tree()?;
         self.draw()?;
         Ok(actions)
     }
@@ -434,8 +433,10 @@ impl UiWindow {
         Ok(())
     }
 
-    /// Paints and presents if needed.
+    /// Paints and presents if needed; before that the screen reader is told what changed (once
+    /// it is painted nothing shows any more that it did).
     pub fn draw(&mut self) -> Result<(), ClientError> {
+        self.tell_tree()?;
         let Some(canvas) = self.canvas.as_mut() else {
             return Ok(());
         };

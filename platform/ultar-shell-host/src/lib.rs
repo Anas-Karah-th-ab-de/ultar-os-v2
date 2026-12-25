@@ -230,9 +230,6 @@ impl<T: Tree> Host<T> {
         }
         self.field_edits(&mut out)?;
         self.announce_text_fields()?;
-        for s in self.surfaces.values_mut() {
-            s.tell_tree(&mut self.client)?;
-        }
         self.draw()?;
         Ok(out)
     }
@@ -261,9 +258,11 @@ impl<T: Tree> Host<T> {
         Ok(())
     }
 
-    /// Paints every surface that changed.
+    /// Paints every surface that changed; before that the screen reader is told (once it is
+    /// painted nothing shows any more that it did).
     pub fn draw(&mut self) -> Result<(), ClientError> {
         for s in self.surfaces.values_mut() {
+            s.tell_tree(&mut self.client)?;
             s.draw(&mut self.client)?;
         }
         Ok(())
