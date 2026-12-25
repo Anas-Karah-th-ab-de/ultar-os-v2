@@ -96,7 +96,8 @@ läuft: Ein Programm mit Seiten unter 2 GiB hat ohne KPTI eigene Kopien der Seit
 fehlte sie dort: Ein Überlauf in einem Systemaufruf schrieb in den Speicher darunter und fiel erst am Ende des Aufrufs auf
 („kernel stack overflow in a system call“), wenn er so weit kam. Tabellen, deren Seiten verschiedene Rechte haben – am Rand des
 Kernabbilds, wo in denselben 2 MiB freier Speicher und damit auch Kernstapel liegen –, benutzt das Programm unverändert vom Kern
-mit; dort gilt die Schutzseite ohnehin, `show` und `hide` lassen sie stehen. Die erste Fassung (6fd4fabb9, nur in Zweigen vom
+mit; dort gilt die Schutzseite ohnehin. `hide` stellt deshalb genau den Eintrag wieder her, der vor `show` dort stand, und
+berechnet ihn nie aus der Tabelle. Die erste Fassung (6fd4fabb9, nur in Zweigen vom
 25.12.2026) machte daraus beim Verlassen eine 2-MiB-Seite ohne Ausführungsrecht: Der nächste Wechsel in den Prozess fand den
 Kerncode nicht mehr ausführbar, der Kern hielt mit Doppelfehler an oder der Rechner startete ohne Meldung neu (`weckziel` mit 48
 Fäden, 2 Prozessoren, KVM: 8 von 10 Starts; seit 49a20c5a0 0 von 10, mit 4 Prozessoren 0 von 10). `/proc/ultar/sicherheit` sagt
