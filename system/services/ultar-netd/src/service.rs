@@ -299,8 +299,11 @@ impl NetService {
         let wired_dns: Vec<String> = four.chain(six).collect();
         self.wifi.local_only = local.iter().any(|i| i.wireless);
         self.wifi.wired_dns(wired_dns, bus);
-        let names = self.follow_rules(&list);
+        let (names, refused) = self.follow_rules(&list);
         self.wifi.own_names(names, bus);
+        if refused {
+            bus.log(Record::new(Level::Warn, "netd.rule_refused"));
+        }
         if self.last.as_ref() != Some(&now) {
             bus.retain(&now);
             self.last = Some(now);

@@ -21,23 +21,21 @@ def right(ok, what, more=""):
 
 
 class Desk:
-    """Runs the test program in the machine."""
+    """The test program in the machine, one line after the other."""
 
     def __init__(self, machine):
         self.m = machine
+        machine.do("/bin/kartentest fragen", "KARTEN: bereit", 30)
 
     def __call__(self, line, answers=1):
-        text = self.m.do("/bin/kartentest " + line, "\0", 0.1)
+        text = self.m.do(line, "\0", 0.1)
         for _ in range(60):
             found = re.findall(r"KARTEN: ([^\r\n]*)\r?\n", text)
             if len(found) >= answers:
                 break
             self.m.until("\0", 0.2)
             text = self.m.text
-        else:
-            found = found or ["nichts"]
-        self.m.until("> ", 3)
-        return found[-1].strip()
+        return (found or ["nichts"])[-1].strip()
 
     def rule(self, line):
         said = self("regel " + line)
@@ -115,11 +113,12 @@ def main():
             users(at, a, b)
             cards(at, a, b)
             ways(at, a, b)
-            m.do("/bin/kartentest namen", "KARTENTEST-namen: ", 90)
-            m.until("\n", 2)
+            m.do("namen", "KARTENTEST-namen: ", 90)
+            m.until("\0", 1)
             print("\n".join(x for x in m.text.splitlines() if x.startswith(("ok ", "FEHLER"))))
             right("KARTENTEST-namen: ALLES OK" in m.text, "the name service of the device")
-            right("PANIK" not in m.all and "kernel panic" not in m.all, "no panic")
+            m.do("ende", "KARTEN: ende", 10)
+            right("KARTEN: ende" in m.text and "PANIK" not in m.all and "kernel panic" not in m.all, "no panic")
         finally:
             m.p.kill()
             with open(work + "/log", "w") as f:

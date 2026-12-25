@@ -233,7 +233,7 @@ static int sendto_err(const char *ip, int port) {
     return e;
 }
 
-// rules for /proc/ultar/firewall: written as a whole (O_TRUNC), applied line by line when the file is closed
+// rules for /proc/ultar/firewall: every line holds at once, one that is no rule is told (EINVAL)
 static int fw(const char *rules) {
     int fd = open("/proc/ultar/firewall", O_WRONLY | O_TRUNC);
     if (fd < 0) return -errno;
@@ -259,6 +259,10 @@ static void firewall_out(int port, const char *dns, const char *name) {
     CHECK(fw(rule) == 0 && connect_err("10.0.2.2", port) == EPERM, "firewall: the port block alone still holds");
     snprintf(rule, sizeof rule, "entsperre tcp %d\n", port);
     CHECK(fw(rule) == 0 && tcp_host(port, "ultar-frei"), "firewall: blocks lifted, TCP to the host again");
+    snprintf(rule, sizeof rule, "sperre tcp %d\nsperre alles\n", port);
+    CHECK(fw(rule) == -EINVAL && connect_err("10.0.2.2", port) == EPERM, "firewall: a line that is no rule is told, the other holds");
+    snprintf(rule, sizeof rule, "# lifted\nentsperre tcp %d # again\n", port);
+    CHECK(fw(rule) == 0 && connect_err("10.0.2.2", port) == 0, "firewall: comments are none");
 }
 
 // One ICMP echo through a ping socket (SOCK_DGRAM: the kernel sets the identifier, the answer comes without

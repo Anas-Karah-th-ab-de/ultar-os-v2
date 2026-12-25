@@ -224,10 +224,11 @@ pub(super) fn local_end(dst: Ip) -> Ip {
     }
 }
 
-/// The address an answer without a connection leaves from: over IPv6 the one that was asked (an
-/// interface has several), over IPv4 the one of the way (`0.0.0.0`: looked up).
+/// The address an answer without a connection leaves from: the one that was asked over IPv6 (an
+/// interface has several) and on the loopback (all of 127.0.0.0/8 is this device), else the one of
+/// the way (`0.0.0.0`: looked up).
 pub(super) fn answer_from(dst: Ip) -> Ip {
-    if dst.is_v6() {
+    if dst.is_v6() || dst.is_loopback() {
         dst
     } else {
         Ip::ANY4

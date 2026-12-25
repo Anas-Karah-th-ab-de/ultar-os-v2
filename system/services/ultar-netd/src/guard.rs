@@ -90,6 +90,8 @@ pub fn difference(text: &str, wanted: &[String]) -> Vec<String> {
 /// The kernel's rule file.
 pub struct Guard {
     file: PathBuf,
+    /// A line was refused (an older kernel, more than it has room for).
+    refused: bool,
 }
 
 impl Guard {
@@ -97,23 +99,25 @@ impl Guard {
     pub fn new(root: &std::path::Path) -> Guard {
         Guard {
             file: root.join(crate::firewall::FILE),
+            refused: false,
         }
     }
 
-    /// Whether this kernel has a barrier at all.
-    pub fn there(&self) -> bool {
-        self.file.exists()
+    /// Whether this kernel holds the lines it was given last: it has a barrier and refused none.
+    pub fn holds(&self) -> bool {
+        !self.refused && self.file.exists()
     }
 
-    /// The kernel gets the lines `wanted`; whether it has them all.
-    pub fn hold(&self, wanted: &[String]) -> bool {
-        let Ok(text) = std::fs::read_to_string(&self.file) else {
-            return wanted.is_empty();
-        };
+    /// The kernel gets the lines `wanted`; whether a refused one is news.
+    pub fn hold(&mut self, wanted: &[String]) -> bool {
+        let before = self.refused;
         let write = |l: &String| std::fs::write(&self.file, l).is_ok();
-        // (every line, also after one it refused)
-        let refused = difference(&text, wanted).iter().filter(|l| !write(l)).count();
-        refused == 0
+        self.refused = match std::fs::read_to_string(&self.file) {
+            // (every line, also after one it refused)
+            Ok(text) => difference(&text, wanted).iter().filter(|l| !write(l)).count() > 0,
+            Err(_) => !wanted.is_empty(),
+        };
+        self.refused && !before
     }
 }
 
@@ -174,6 +178,14 @@ mod tests {
             ["karte eth1 zu", "nutzer 7 nur eth0,wlan0", "karte wlan0 offen", "nutzer 8 frei"]
         );
         assert_eq!(difference("standard: alles zu\n", &[]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_kernel_without_the_barrier_holds_nothing_and_that_is_news_once() {
+        let mut g = Guard::new(std::path::Path::new("/nowhere/at/all"));
+        let rule = ["nutzer 7 aus".to_owned()];
+        assert!(!g.hold(&[]) && !g.holds());
+        assert!(g.hold(&rule) && !g.hold(&rule) && !g.holds());
     }
 
     #[test]

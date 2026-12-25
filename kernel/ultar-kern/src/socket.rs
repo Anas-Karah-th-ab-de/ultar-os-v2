@@ -1004,6 +1004,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
             t.lport = dp;
             t.rport = sp;
             t.rip = src;
+            t.lip = family::answer_from(dst);
             t.rcv_nxt = seq.wrapping_add(data.len() as u32 + (fl & SYN != 0) as u32);
             tcp_out(&mut t, if fl & ACK != 0 { ack } else { 0 }, RST | ACK, &[]);
         }

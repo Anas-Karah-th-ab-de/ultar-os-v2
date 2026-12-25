@@ -20,6 +20,9 @@ pub use ultar_firewall::Ziel;
 pub use ultar_firewall::{gebunden_fuer, gebunden_fuer6, ipv4, ICMP};
 use ultar_firewall::{Ip, Regeln};
 
+/// Die Regeldatei: lesen zeigt den Satz, jede geschriebene Zeile gilt sofort ([`schreiben`]).
+pub const FILE: &str = "/proc/ultar/firewall";
+
 static REGELN: Mutex<Regeln> = Mutex::new(Regeln::new());
 pub static PING: AtomicBool = AtomicBool::new(false);
 pub static VERWORFEN: AtomicU64 = AtomicU64::new(0);
@@ -111,7 +114,8 @@ pub fn befehl(z: &str) -> Result<String, String> {
         return Ok(text());
     }
     let mut r = REGELN.lock();
-    let antwort = r.befehl(z).map_err(|e| String::from(e.text()))?;
+    // (der Satz überlebt, wer ihn ändert: er gehört dem Kern)
+    let antwort = crate::heap::kernel(|| r.befehl(z)).map_err(|e| String::from(e.text()))?;
     PING.store(r.ping(), Ordering::Relaxed);
     let ipv6 = r.ipv6();
     drop(r);
@@ -119,6 +123,14 @@ pub fn befehl(z: &str) -> Result<String, String> {
     karten_neu();
     crate::kprintln!("[firewall] {antwort}");
     Ok(antwort)
+}
+
+/// Was ein Programm nach [`FILE`] schreibt: jede Zeile gilt für sich, `#` leitet einen Kommentar ein. `false`: eine war
+/// keine Regel oder hatte keinen Platz mehr (der Schreiber erfährt es, `EINVAL`); die übrigen gelten.
+pub fn schreiben(text: &str) -> bool {
+    let zeilen = text.lines().map(|z| z.split('#').next().unwrap_or("").trim());
+    // (jede Zeile, auch nach einer falschen)
+    zeilen.filter(|z| !z.is_empty()).fold(true, |gut, z| befehl(z).is_ok() && gut)
 }
 
 pub fn text() -> String {

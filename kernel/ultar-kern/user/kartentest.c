@@ -6,7 +6,8 @@
 //   kartentest tcp|udp <uid> <ip> <port>  as this user: "von <own address> <answer>", "errno <n>" or "still"
 //   kartentest innen <uid> <ip> <port>    the same (TCP) as another user inside a user namespace of <uid>
 //   kartentest halten <uid> <ip> <port> <line…>  a connection, then the rule: how it ends
-//   kartentest lauschen <port>            listens for ten seconds
+//   kartentest fragen                     such lines from the console, one after the other, until `ende`; besides
+//                                         them `lauschen <port>`: listens there from now on
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
@@ -100,7 +101,7 @@ static void talk(int s, const char *ip, int port) {
 // the caller becomes the root of a container of user `uid`, then somebody else in it
 static int inside(int uid) {
     char map[80];
-    if (prctl(PR_WINDOW_ROOT, 30000UL | 30010UL << 32, 0, 0, 0) || !become(uid) || unshare(CLONE_NEWUSER)) return 0;
+    if (prctl(PR_WINDOW_ROOT, (unsigned)uid | 30010UL << 32, 0, 0, 0) || !become(uid) || unshare(CLONE_NEWUSER)) return 0;
     snprintf(map, sizeof map, "0 %d 1\n1 30000 10\n", uid);
     return !put("/proc/self/uid_map", map) && !put("/proc/self/gid_map", map) && become(5);
 }
@@ -240,43 +241,69 @@ static int name_service(void) {
     return fails != 0;
 }
 
-int main(int argc, char **argv) {
-    const char *what = argc > 1 ? argv[1] : "namen";
+// a connection of user `uid`, then the rule: how it ends for the program
+static int hold(int uid, const char *ip, int port, int n, char **words) {
+    int back[2];
+    if (pipe(back)) return 1;
+    if (fork() == 0) { // the app
+        char b[80];
+        int s = socket(AF_INET, SOCK_STREAM, 0), e;
+        if (!become(uid)) _exit(1);
+        e = opened(s, ip, port);
+        printf("KARTEN: offen %d\n", e);
+        fflush(stdout);
+        if (write(back[1], "x", 1) != 1) _exit(1);
+        e = !hears(s, 4000) ? -1 : recv(s, b, sizeof b, 0) < 0 ? errno : 0;
+        printf("KARTEN: beendet %d\n", e);
+        fflush(stdout);
+        _exit(0);
+    }
+    char b;
+    if (read(back[0], &b, 1) != 1) return 1;
+    int r = rule(n, words);
+    if (r) printf("KARTEN: regel %d\n", r);
+    return wait(NULL) < 0;
+}
+
+static int one(int argc, char **argv) {
+    const char *what = argv[1];
     if (!strcmp(what, "namen")) return name_service();
     if (!strcmp(what, "regel") && argc > 2) return printf("KARTEN: regel %d\n", rule(argc - 2, argv + 2)), 0;
-    if (!strcmp(what, "lauschen") && argc > 2) {
-        struct sockaddr_in a = in4("0.0.0.0", atoi(argv[2]));
-        int l = socket(AF_INET, SOCK_STREAM, 0);
-        printf("KARTEN: lauscht %d\n", bind(l, (void *)&a, sizeof a) || listen(l, 8) ? errno : 0);
-        fflush(stdout);
-        if (fork() == 0) sleep(10), _exit(0);
-        return 0;
-    }
     if (argc < 5) return 2;
     int uid = atoi(argv[2]), port = atoi(argv[4]), udp = !strcmp(what, "udp");
-    if (!strcmp(what, "halten") && argc > 5) {
-        int back[2];
-        if (pipe(back)) return 1;
-        if (fork() == 0) { // the app
-            char b[80];
-            int s = socket(AF_INET, SOCK_STREAM, 0), e;
-            if (!become(uid)) _exit(1);
-            e = opened(s, argv[3], port);
-            printf("KARTEN: offen %d\n", e);
-            fflush(stdout);
-            if (write(back[1], "x", 1) != 1) _exit(1);
-            e = !hears(s, 4000) ? -1 : recv(s, b, sizeof b, 0) < 0 ? errno : 0;
-            printf("KARTEN: beendet %d\n", e);
-            fflush(stdout);
-            _exit(0);
-        }
-        char b;
-        if (read(back[0], &b, 1) != 1) return 1;
-        int r = rule(argc - 5, argv + 5);
-        if (r) printf("KARTEN: regel %d\n", r);
-        return wait(NULL) < 0;
-    }
+    if (!strcmp(what, "halten") && argc > 5) return hold(uid, argv[3], port, argc - 5, argv + 5);
     if (!strcmp(what, "innen") ? !inside(uid) : !become(uid)) return printf("KARTEN: user %s\n", strerror(errno)), 1;
     talk(socket(AF_INET, udp ? SOCK_DGRAM : SOCK_STREAM, 0), argv[3], port);
     return 0;
+}
+
+// (the console waits for a program and everything it started: what is to listen beside the other checks is here)
+static int console(void) {
+    char line[300];
+    printf("KARTEN: bereit\n");
+    fflush(stdout);
+    while (fgets(line, sizeof line, stdin)) {
+        char *w[40] = {"kartentest"};
+        int n = 1;
+        for (char *p = strtok(line, " \r\n"); p && n < 39; p = strtok(NULL, " \r\n")) w[n++] = p;
+        if (n == 1) continue;
+        if (!strcmp(w[1], "ende")) break;
+        if (!strcmp(w[1], "lauschen") && n > 2) {
+            struct sockaddr_in a = in4("0.0.0.0", atoi(w[2]));
+            int l = socket(AF_INET, SOCK_STREAM, 0);
+            printf("KARTEN: lauscht %d\n", bind(l, (void *)&a, sizeof a) || listen(l, 8) ? errno : 0);
+            fflush(stdout);
+            continue;
+        }
+        if (fork() == 0) exit(one(n, w));
+        wait(NULL);
+    }
+    printf("KARTEN: ende\n");
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    char *names[] = {argv[0], "namen", NULL};
+    if (argc > 1 && !strcmp(argv[1], "fragen")) return console();
+    return argc > 1 ? one(argc, argv) : one(2, names);
 }

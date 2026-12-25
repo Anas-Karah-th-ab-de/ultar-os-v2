@@ -1387,12 +1387,6 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
         crate::verbund::proc_schreiben(&data);
         return Ok(());
     }
-    if path == "/proc/ultar/firewall" {
-        for z in core::str::from_utf8(&data).unwrap_or("").lines() {
-            let _ = crate::firewall::befehl(z);
-        }
-        return Ok(());
-    }
     // control files are written directly (syscall::control_write); nothing is ever stored there
     if path.starts_with("/proc/") || crate::groups::files::is_tree(path) || crate::devices::sysfs::is_tree(path) {
         return Err(-ENOSPC);

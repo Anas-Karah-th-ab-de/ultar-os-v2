@@ -65,7 +65,7 @@ fn look(n: &mut NetService) -> (Option<String>, bool) {
     let list = n.interfaces.list();
     let candidates = n.candidates(&list);
     let chosen = n.choice.steer(&n.interfaces, &candidates);
-    (chosen, n.follow_rules(&list))
+    (chosen, n.follow_rules(&list).0)
 }
 
 fn upstream(net: u8) -> Upstream {

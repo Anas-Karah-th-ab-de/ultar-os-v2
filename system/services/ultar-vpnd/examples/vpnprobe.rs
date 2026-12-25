@@ -131,6 +131,18 @@ fn ipv6(on: bool) -> bool {
     std::fs::write("/proc/ultar/firewall", line).is_ok()
 }
 
+/// Whether `f` holds within three seconds (the numbers of the tunnel are read four times a second).
+fn soon(f: impl Fn() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(3);
+    while !f() {
+        if Instant::now() > end {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    true
+}
+
 fn client(ip: &str, port: &str) -> u32 {
     use base64::Engine;
     let text = |k: [u8; 32]| base64::engine::general_purpose::STANDARD.encode(k);
@@ -161,14 +173,9 @@ fn client(ip: &str, port: &str) -> u32 {
     c.check(s.state().dns == ["10.9.0.1"], "IPv6 is off: no name server with an IPv6 address");
     c.check(ipv6(true), "IPv6 on");
     c.check(answers(FAR6, wait), "and answers over IPv6 through the tunnel");
-    c.check(s.state().dns.len() == 2, "both name servers");
-    // (the numbers of the tunnel are read four times a second)
-    let end = Instant::now() + Duration::from_secs(3);
-    while s.state().status != VpnStatus::Up && Instant::now() < end {
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    c.check(soon(|| s.state().dns.len() == 2), "both name servers");
     c.check(
-        s.state().status == VpnStatus::Up,
+        soon(|| s.state().status == VpnStatus::Up),
         &format!("state {:?}", s.state().status),
     );
     // the service ends without switching off (crash): the lock stays, the next one restores the tunnel

@@ -140,7 +140,7 @@ impl NetService {
     pub(super) fn app_rules(&self) -> AppRulesReply {
         AppRulesReply {
             rules: self.policy.apps.all(),
-            enforced: self.policy.guard.there(),
+            enforced: self.policy.guard.holds(),
         }
     }
 
@@ -239,8 +239,8 @@ impl NetService {
     }
 
     /// After every look at the network: the kernel's lines, and where names are asked. Whether
-    /// programs ask this service now.
-    pub(super) fn follow_rules(&mut self, list: &[Interface]) -> bool {
+    /// programs ask this service now, and whether the kernel refused a rule for the first time.
+    pub(super) fn follow_rules(&mut self, list: &[Interface]) -> (bool, bool) {
         if let Some(known) = self.policy.ids.read() {
             let uid = |app: &str| known.iter().find(|(_, a)| a == app).map(|(u, _)| *u);
             if self.policy.apps.follow(uid) {
@@ -250,9 +250,9 @@ impl NetService {
         let cards = self.cards(list);
         let tunnel = self.interfaces.index(guard::TUNNEL).is_some();
         let lines = guard::lines(&cards, tunnel, self.policy.apps.users());
-        self.policy.guard.hold(&lines);
+        let refused = self.policy.guard.hold(&lines);
         let plan = self.plan(list, &cards, tunnel);
-        self.policy.names.set(plan)
+        (self.policy.names.set(plan), refused)
     }
 }
 
