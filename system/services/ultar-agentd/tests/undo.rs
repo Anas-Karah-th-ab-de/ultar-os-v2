@@ -114,8 +114,6 @@ fn evening() -> Flow {
 fn a_stored_flow_asks_the_person_before_each_change_and_ends_without_a_yes() {
     let b = bench_in("agent-flow", None, None, true);
     brain(&b, &Brain::Minimal);
-    // (an app that is not there would be nothing to agree to)
-    *b.seen.listed.lock().unwrap() = "browser".into();
     let store = Store::open(b.state.as_ref().unwrap());
     let flow = evening();
     // the person is at the device (a flow does not start while the session is locked)

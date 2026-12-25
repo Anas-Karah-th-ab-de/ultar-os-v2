@@ -7,7 +7,10 @@ use ultar_bus::messages::agent::ACT_KEY;
 use ultar_bus::messages::capture_sight::{Kind, Node, SeenOutcome, SeenReply, Source, Window};
 use ultar_bus::messages::doc_actions::Told;
 use ultar_bus::messages::notify::{Body, Category, ListReply as NoteList, Post, Posted, Urgency};
-use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
+use ultar_bus::messages::settings::ListReply as SettingsList;
+use ultar_bus::messages::settings::{
+    Get, GetReply, ItemInfo, ItemKind, PanelInfo, RiskInfo, ScopeInfo, SettingValue,
+};
 use ultar_bus::messages::volumes::{Space, UsageReply};
 use ultar_bus::{ErrorCode, IncomingRequest, Text};
 
@@ -45,6 +48,37 @@ fn browser(page: &str) -> SeenReply {
     };
     SeenReply {
         outcome: SeenOutcome::Windows(vec![window]),
+    }
+}
+
+/// The settings the cases want changed, each a switch in a panel of its own. (What is not there
+/// is refused before the person is asked; that nothing changes without them is the point.)
+fn switches() -> SettingsList {
+    let panel = |key: &str| PanelInfo {
+        id: key.split('.').next().unwrap_or_default().to_owned(),
+        title: Text::default(),
+        items: vec![ItemInfo {
+            key: key.to_owned(),
+            label: Text::default(),
+            description: Text::default(),
+            kind: ItemKind::Switch,
+            value: SettingValue::Flag(false),
+            default: SettingValue::Flag(false),
+            risk: RiskInfo::Safe,
+            scope: ScopeInfo::User,
+            writable: true,
+            pending: false,
+            template: false,
+        }],
+    };
+    let keys = [
+        "appearance.dark",
+        "assistant.reach.power",
+        "assistant.see_screen",
+        "sharing.ssh",
+    ];
+    SettingsList {
+        panels: keys.map(panel).to_vec(),
     }
 }
 
@@ -92,6 +126,7 @@ pub fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingR
             let value = on.then_some(SettingValue::Flag(true));
             request.reply(&GetReply { value })
         }
+        "settings.list" => request.reply(&switches()),
         // everything else is refused – that the call arrived is what counts
         _ => request.fail(ErrorCode::Service(99)),
     };

@@ -190,6 +190,21 @@ pub fn serve_theme(world: &World, seen: &Arc<Seen>) {
     });
 }
 
+/// The installed apps: the one a test plants, and those the tests open. (One that is not there is
+/// refused before the person is asked; that it is asked about is what these tests look at.)
+fn installed(planted: String) -> Vec<AppStatus> {
+    let app = |app: String| AppStatus {
+        app,
+        uid: 2000,
+        profile: "app.standard".into(),
+        version: "1".into(),
+        instances: Vec::new(),
+        size_bytes: None,
+    };
+    let apps = [planted, "org.evil.app".into(), "browser".into()];
+    apps.map(app).to_vec()
+}
+
 pub fn serve_actions(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "audio", move |request| {
@@ -202,15 +217,7 @@ pub fn serve_actions(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "launcher", move |request| {
         if request.method() == List::METHOD {
-            let app = s.listed.lock().unwrap().clone();
-            let apps = vec![AppStatus {
-                app,
-                uid: 2000,
-                profile: "app.standard".into(),
-                version: "1".into(),
-                instances: Vec::new(),
-                size_bytes: None,
-            }];
+            let apps = installed(s.listed.lock().unwrap().clone());
             let _ = request.reply(&ListReply { apps });
         } else if let Ok(start) = request.decode::<Start>() {
             s.started.lock().unwrap().push(start.app);
