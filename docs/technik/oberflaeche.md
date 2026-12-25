@@ -43,6 +43,10 @@ nachahmen, bedienen oder mitlesen.
 - Große Schrift, hoher Kontrast, weniger Bewegung und die Doppelklickzeit gelten in jedem Fenster, auch in offenen: `ultar-displayd` sagt
   sie dem Compositor, der jeder App (`AppLook`, `AppEase`; `ultar-compositor/tests/app_look.rs`). Hülle, Sperrbildschirm und Systemdialoge
   folgen ihnen selbst, am Handy mit höchstens einem Viertel größerer Schrift (`ultar-mobile/tests/render_sizes.rs`).
+- Eine installierte App ist so alt wie ihr Bau, das System darunter wird erneuert. Was der Compositor später dazulernt, bekommt nur ein
+  Programm, dessen Begrüßung sagt, dass es Unbekanntes überliest (`Request::Hello`, Fassung 2 seit 25.12.2026); jedes andere hört nur die
+  Ereignisse bis `Event::READ_BY_ALL` und läuft damit wie bisher. Vorher endete eine App aus dem Store von vor dem 24.12.2026 beim Start
+  (`ultar-compositor/tests/app_look.rs`, `drag_windows.rs`; Linux). Ein neues Ereignis bekommt immer eine eigene Nummer.
 - Ein Systemdialog ist so groß wie seine Frage, höchstens so groß wie der Bildschirm: jede Antwort ist zu sehen, ohne zu rollen
   (`ultar-compositor/tests/open_size.rs`, `ultar-desktop/tests/look_live.rs`).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
