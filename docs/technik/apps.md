@@ -80,7 +80,6 @@ bekommt stattdessen
 |---|---|
 | Eine Seite oder andere App nennt die Adresse | öffnet nie von selbst, auch nicht nach „immer“; der Knopf führt nur zur Startseite des Geräts, denn `…/reboot` in einem Link wäre sonst ein Befehl |
 | Ein erlaubter Name zeigt auf ein anderes Gerät | gilt als neue Adresse, der Browser fragt wieder |
-| Ein Gerät im eigenen Netz hat eine öffentliche IPv6-Adresse | gehört auch zum Heimnetz: Der Browser erkennt es daran, dass dieses Gerät dorthin von einer Adresse mit derselben ersten Hälfte schickt (`gate_home.rs`; N-140) |
 | Eine Seite im Heimnetz führt hinaus | ihr Weg endet am Gerät; die Adresse öffnet sich auf Wunsch in einem eigenen Tab |
 | Das Gerät hat ein selbst ausgestelltes Zertifikat | gilt nur, wo die IP-Adresse selbst steht, und bis der letzte Tab dieses Geräts schließt; das Blatt der Seite sagt, dass niemand dafür bürgt |
 | Der Browser geht über Tor | nur IP-Adressen, keine Namen: Die Frage nach dem Namen ginge an Tor vorbei |
