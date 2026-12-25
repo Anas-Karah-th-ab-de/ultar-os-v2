@@ -189,17 +189,14 @@ fn asks_in_every_way(area: &str, bits: &str, system: &str) {
     let mut h = windows(&name, area, &program, Some(files));
     let drive = h.home().join(".wine/drive_c");
     let log = drive.join("picktest.txt");
-    let ended = h.pump_until(Duration::from_secs(180), |_| {
-        text(&log).contains("\nend\n")
-    });
+    let ended = h.pump_until(Duration::from_secs(180), |_| text(&log).contains("\nend\n"));
     let said = text(&log);
     assert!(ended, "{bits}: {said}");
     let library = drive.join("windows").join(system).join("comdlg32.dll");
     let link = std::fs::read_link(library).unwrap();
     let own = format!("/usr/lib/ultar/wine/pick/{bits}/comdlg32.dll");
     assert_eq!(link, Path::new(&own));
-    let (short, rest): (Vec<&str>, Vec<&str>) =
-        said.lines().partition(|l| l.starts_with("open-a"));
+    let (short, rest): (Vec<&str>, Vec<&str>) = said.lines().partition(|l| l.starts_with("open-a"));
     assert_eq!(rest.join("\n"), EXPECTED.trim(), "{bits}");
     let short = short.concat();
     assert!(
@@ -207,10 +204,7 @@ fn asks_in_every_way(area: &str, bits: &str, system: &str) {
         "{bits}: {short}"
     );
     let names: Vec<String> = launcher.questions().into_iter().map(|q| q.1).collect();
-    assert_eq!(
-        names,
-        ["", "", "", "Rechnung.txt", "", "", "Bericht.txt"]
-    );
+    assert_eq!(names, ["", "", "", "Rechnung.txt", "", "", "Bericht.txt"]);
     assert_eq!(h.exit_code(Duration::from_secs(60)), Some(0), "{bits}");
     // what it saved is in the person's new files
     for new in ["Rechnung.txt", "Bericht.txt"] {

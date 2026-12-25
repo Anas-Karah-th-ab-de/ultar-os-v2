@@ -141,7 +141,9 @@ fn a_question_is_read_from_the_side_of_its_language() {
     let program = std::thread::spawn(move || {
         let mut app = DialogApp::start(&options, Arc::new(SystemClock::default())).unwrap();
         while !stop.load(Ordering::SeqCst) && app.turn().is_ok() {
-            let env = app.shown_view().map(|v| (v.ui.env().lang, v.ui.env().direction));
+            let env = app
+                .shown_view()
+                .map(|v| (v.ui.env().lang, v.ui.env().direction));
             *out.lock().unwrap() = env;
         }
     });
@@ -234,12 +236,18 @@ fn the_lock_screen_shows_the_theme_pack_in_use() {
         }
     });
     let now = shown.clone();
-    w.until("the system's own ground", move || *now.lock().unwrap() == Some(own));
+    w.until("the system's own ground", move || {
+        *now.lock().unwrap() == Some(own)
+    });
     w.change("appearance.theme_pack", "meer");
     let now = shown.clone();
-    w.until("the pack's ground", move || *now.lock().unwrap() != Some(own));
+    w.until("the pack's ground", move || {
+        *now.lock().unwrap() != Some(own)
+    });
     w.change("appearance.theme_pack", "ultar");
     let now = shown.clone();
-    w.until("the system's own again", move || *now.lock().unwrap() == Some(own));
+    w.until("the system's own again", move || {
+        *now.lock().unwrap() == Some(own)
+    });
     w.end(program);
 }

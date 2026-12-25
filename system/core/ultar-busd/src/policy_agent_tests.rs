@@ -34,7 +34,10 @@ fn only_the_lock_screen_says_whether_the_session_is_locked() {
         ("settings.person", "system.settingsd"),
     ] {
         let person = Pattern::parse(told).unwrap();
-        assert!(policy.may_subscribe(&id("system.agentd"), &person), "{told}");
+        assert!(
+            policy.may_subscribe(&id("system.agentd"), &person),
+            "{told}"
+        );
         assert!(policy.may_publish(&id(by), told), "{told}");
         for other in ["system.agentd", "system.voiced", "system.shell"] {
             assert!(!policy.may_publish(&id(other), told), "{other} {told}");
@@ -432,6 +435,19 @@ fn only_the_helper_asks_where_the_windows_stand() {
     }
 }
 
+/// The sign that brings a window to the front (`shell.sign`): asked for by the helper, by the
+/// remote control (it acts as the shell) and by the one app whose notification opens a window –
+/// which gets it only right after the press (`ultar_shell_host::sign`). Nobody else asks.
+#[test]
+fn only_who_acts_for_the_person_asks_for_the_sign() {
+    let policy = policy();
+    for who in crate::policy_launcher_tests::everyone() {
+        let may = policy.may_call(&who, "shell", "sign");
+        let acts = ["system.agentd", "system.shell", "app.store"].contains(&who.as_str());
+        assert_eq!(may, acts, "{who}");
+    }
+}
+
 /// What the helper proposes by itself (OFFEN-PLAN 5.3b): it alone proposes, and only the shell
 /// shows it and answers "Do it" – no app and no paired device can say yes for the person.
 #[test]
@@ -440,7 +456,10 @@ fn only_the_shell_shows_and_answers_what_the_helper_proposes() {
     let topic = "agent.suggestion";
     let pattern = Pattern::parse(topic).unwrap();
     for who in crate::policy_launcher_tests::everyone() {
-        let (helper, shell) = (who.as_str() == "system.agentd", who.as_str() == "system.shell");
+        let (helper, shell) = (
+            who.as_str() == "system.agentd",
+            who.as_str() == "system.shell",
+        );
         assert_eq!(policy.may_publish(&who, topic), helper, "{who}");
         assert_eq!(policy.may_subscribe(&who, &pattern), shell, "{who}");
         let answers = policy.may_call(&who, "agent", "suggestion_answer");

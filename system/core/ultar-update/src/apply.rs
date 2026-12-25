@@ -1,6 +1,6 @@
 //! Installing a staged bundle into the slot that is not running.
 //!
-//! Order of the steps and why it is safe at every point: `docs/SYSTEM-UPDATE.md` §6. The rule
+//! Order of the steps and why it is safe at every point: `docs/archiv/SYSTEM-UPDATE.md` §6. The rule
 //! that carries everything: the target slot is unbootable from before its first byte is
 //! written until after its last byte has been read back and compared.
 

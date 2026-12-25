@@ -105,7 +105,11 @@ fn info(question: &[u8], fault: Fault, now: u64) -> Vec<u8> {
     q.next(der::INTEGER).unwrap();
     let mut imprint = q.whole(der::SEQUENCE).unwrap().to_vec();
     let mut number = q.whole(der::INTEGER).unwrap().to_vec();
-    assert_eq!(q.next(der::BOOLEAN), Some(&[0xff][..]), "certificates wanted");
+    assert_eq!(
+        q.next(der::BOOLEAN),
+        Some(&[0xff][..]),
+        "certificates wanted"
+    );
     for (wrong, bytes) in [
         (Fault::OtherDigest, &mut imprint),
         (Fault::OtherNumber, &mut number),
@@ -138,7 +142,11 @@ pub fn answer(question: &[u8], fault: Fault, now: u64) -> Vec<u8> {
         Fault::OtherPurpose => CODE_SIGNING,
         _ => tsp::TIME_STAMPING,
     };
-    let to = if fault == Fault::OutOfDate { now - 1 } else { now + YEAR };
+    let to = if fault == Fault::OutOfDate {
+        now - 1
+    } else {
+        now + YEAR
+    };
     let meant = match fault {
         Fault::NoPurpose => extension(&BASIC_CONSTRAINTS, seq(&[])),
         _ => extension(&EXT_KEY_USAGE, seq(&[der::oid(&purpose)])),
@@ -165,7 +173,10 @@ fn token(info: Vec<u8>, certificate: &[u8], own: SigningKey, fault: Fault) -> Ve
     let ess = seq(&[seq(&[seq(&[tlv(der::OCTET_STRING, &named)])])]);
     let attributes = der::set_of(vec![
         attribute(&CONTENT_TYPE, der::oid(&tsp::TST_INFO)),
-        attribute(&MESSAGE_DIGEST, tlv(der::OCTET_STRING, &Sha256::digest(&info))),
+        attribute(
+            &MESSAGE_DIGEST,
+            tlv(der::OCTET_STRING, &Sha256::digest(&info)),
+        ),
         attribute(&SIGNING_CERTIFICATE_V2, ess),
     ]);
     let signer = if fault == Fault::Forged { key(6) } else { own };
@@ -175,7 +186,10 @@ fn token(info: Vec<u8>, certificate: &[u8], own: SigningKey, fault: Fault) -> Ve
     let sha256 = seq(&[der::oid(&SHA256)]);
     let signer = seq(&[
         der::unsigned(&[1]),
-        seq(&[cert::name("Prueffpartner Stelle"), der::unsigned(&[0x51, 7])]),
+        seq(&[
+            cert::name("Prueffpartner Stelle"),
+            der::unsigned(&[0x51, 7]),
+        ]),
         sha256.clone(),
         implicit,
         cert::ecdsa_sha256(),
@@ -184,7 +198,9 @@ fn token(info: Vec<u8>, certificate: &[u8], own: SigningKey, fault: Fault) -> Ve
     let mut shown = info;
     if fault == Fault::Changed {
         // another minute
-        let at = shown.windows(2).position(|w| w == [der::GENERALIZED_TIME, 15]);
+        let at = shown
+            .windows(2)
+            .position(|w| w == [der::GENERALIZED_TIME, 15]);
         shown[at.unwrap() + 2 + 11] ^= 1;
     }
     let content = tlv(0xa0, &tlv(der::OCTET_STRING, &shown));
@@ -241,8 +257,13 @@ fn body(mut stream: &TcpStream) -> Vec<u8> {
     }
     let head = String::from_utf8(head).unwrap().to_ascii_lowercase();
     assert!(head.starts_with("post /tsr http/1.1"), "{head}");
-    assert!(head.contains("content-type: application/timestamp-query"), "{head}");
-    let line = head.lines().find_map(|l| l.strip_prefix("content-length: "));
+    assert!(
+        head.contains("content-type: application/timestamp-query"),
+        "{head}"
+    );
+    let line = head
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length: "));
     let mut body = vec![0u8; line.unwrap().trim().parse().unwrap()];
     stream.read_exact(&mut body).unwrap();
     body

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The names of an app for its signed manifest (docs/APP-RULES.md §3): the `name` of a manifest is a text key of the
+"""The names of an app for its signed manifest (docs/archiv/APP-RULES.md §3): the `name` of a manifest is a text key of the
 app's own catalogues (locales/<language>.ftl), which nobody but the app reads. The launcher names an app in its
 questions (install, remove, back to the version before) with the words this tool puts beside the key.
 

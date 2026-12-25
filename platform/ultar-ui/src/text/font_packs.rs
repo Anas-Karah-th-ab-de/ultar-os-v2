@@ -1,5 +1,5 @@
 //! Font packs: fonts for a script that is not built in, read at run time
-//! (`docs/integration/sprachpakete.md`, "Schriftpakete").
+//! (`docs/archiv/integration/sprachpakete.md`, "Schriftpakete").
 //!
 //! The embedded fonts cover Arabic (Noto Naskh/Kufi/Sans Arabic) and – with Noto Sans and Noto Sans
 //! Mono – Latin, Greek and Cyrillic. Every other script comes as a pack: a folder

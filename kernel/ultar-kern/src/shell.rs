@@ -1,6 +1,6 @@
 //! Kern-Konsole der Testkerne (cargo-Feature `konsole`): Bedienung über serielle Schnittstelle und Tastatur für die
 //! Prüfungen in `tools/kern-test` (`qtest.py`). Der ausgelieferte Kern enthält diese Datei nicht (`konsole_aus.rs`,
-//! docs/architecture/kern-altlast-3.7.md, S7; `tools/release/check-kern-konsole.sh`).
+//! docs/archiv/architecture/kern-altlast-3.7.md, S7; `tools/release/check-kern-konsole.sh`).
 
 use crate::driver::{BLOCK, DEVICES, NET};
 use crate::start::{desktop_starten, dhcp, info, iommu_stopp, ip, leerlauf, partitions, INSTALLED};
@@ -368,7 +368,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         // tests only (OFFEN-PLAN P4.5): a program whose system calls see refused memory
         "zuteilfehler" => zuteilfehler(&args),
         "geraete" => {
-            for b in DEVICES.lock().iter() {
+            for b in DEVICES.lock().iter().filter(|b| !b.gone) {
                 let d = &b.dev;
                 let drv = b.driver.unwrap_or(if b.error.is_some() { "FEHLER" } else { "-" });
                 kprintln!("{}  {:<26} {}", d.id(), d.class_name(), drv);
@@ -503,6 +503,10 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
                 // fail-closed check: a buffer whose IOTLB invalidation counts as unconfirmed is held
                 kprintln!("{}", crate::iommu::check_quarantine());
             }
+            if args.first().copied() == Some("domaene") {
+                // the entry of virtio-rng names a foreign table: found and put right (OFFEN-PLAN 7.27)
+                kprintln!("{}", crate::iommu::check_domain());
+            }
             if args.first().copied() == Some("umleitung") {
                 // interrupt remapping: virtio-rng sends a message with its own / a foreign entry /
                 // the old format (one foreign or old per start: the host then drops the device)
@@ -559,7 +563,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         // test kernels only (ULTAR_TEST_FEHLER, testfehler.rs): faults on purpose
         "testfehler" if crate::testfehler::AN => {
             if !crate::testfehler::geraet(&args) && !crate::testfehler::ausloesen(args.first().copied().unwrap_or("")) {
-                kprintln!("testfehler panik|kstapel|kstapel-aufruf|wachhund|schleife|stand|geraet <vvvv:dddd> toetet|mitten|haengt|unsinn|dma-weg");
+                kprintln!("testfehler panik|kstapel|kstapel-aufruf|wachhund|schleife|stand|xhci|stumm <vvvv:dddd>|steckplatz <n>|geraet <vvvv:dddd> toetet|mitten|haengt|unsinn|dma-weg|domaene");
             }
         }
         "neustart" | "reboot" => {

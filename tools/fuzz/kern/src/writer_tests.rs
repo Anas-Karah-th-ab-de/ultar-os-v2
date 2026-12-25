@@ -153,7 +153,7 @@ fn indexed_folder_takes_entries(tag: &str, opts: &[&str], hash: &str, unsigned: 
                 .unwrap();
         }
         fs.mkdir("d/unterordner").unwrap();
-        fs.symlink("d/verweis", "../other").unwrap();
+        fs.symlink("d/verweis", "../other", (0, 0)).unwrap();
         fs.link(&format!("d/{}", old_name(4)), "d/zweiter-name")
             .unwrap();
         for i in (0..150).step_by(3) {

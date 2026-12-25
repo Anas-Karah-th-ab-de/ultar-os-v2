@@ -72,9 +72,7 @@ impl SheetApp {
                 Key::Char(c) if ctrl && c.eq_ignore_ascii_case(&'h') => {
                     return self.open_find(true)
                 }
-                Key::Char(c) if ctrl && c.eq_ignore_ascii_case(&'p') => {
-                    return self.open_print()
-                }
+                Key::Char(c) if ctrl && c.eq_ignore_ascii_case(&'p') => return self.open_print(),
                 _ => return Ok(()),
             }
         }

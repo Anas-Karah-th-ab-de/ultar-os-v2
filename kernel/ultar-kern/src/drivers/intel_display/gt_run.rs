@@ -1,6 +1,6 @@
 //! The GT in operation: the GuC stays loaded with all engines, the command buffers stay on,
 //! the golden context images are recorded – so that contexts of programs can be run (stage
-//! G4 of `docs/integration/intel-gt.md`). Until now the GuC only lived inside the self-test.
+//! G4 of `docs/archiv/integration/intel-gt.md`). Until now the GuC only lived inside the self-test.
 //!
 //! [`start`] is called by the GT self-test after everything passed. A normal boot does not call
 //! it yet: the kernel has never run this on bare metal, only under device passthrough.
@@ -90,12 +90,16 @@ impl Runtime {
         Ok(ran)
     }
 
-    /// Puts the GuC into reset and gives all memory back.
-    fn shut_down(mut self, dev: &mut Device) {
+    /// Resets the whole GT (GuC and engines) and gives all memory back. `true`: the hardware confirmed the reset.
+    fn shut_down(mut self, dev: &mut Device) -> bool {
         // the programs' memory out of the GPU's IOMMU domain while the GuC still invalidates
         super::gt_vm::free_all(dev, &mut self);
         if let Err(e) = guc::reset(&mut dev.mmio) {
             crate::kprintln!("[intel-gt] GuC reset: {e}");
+        }
+        let halted = ultar_intel_gt::halt::halt(&mut dev.mmio);
+        if let Err(e) = &halted {
+            crate::kprintln!("[intel-gt] reset of the GT: {e}");
         }
         for domain in [Domain::Render, Domain::Gt] {
             if let Err(e) = self.fwk.put(&mut dev.mmio, domain) {
@@ -103,6 +107,7 @@ impl Runtime {
             }
         }
         self.mem.release(dev);
+        halted.is_ok()
     }
 }
 
@@ -232,10 +237,11 @@ pub fn compute_probe(dev: &mut Device) -> Result<String, String> {
     rt.with_env(dev, |env| gt_job::compute_probe(env, id))
 }
 
-/// Takes the GT out of operation (GuC in reset, memory given back): after a start whose render
-/// node could not be published (`gt_start.rs`); shutdown and suspend do not call it yet.
-pub fn stop(dev: &mut Device) {
-    if let Some(rt) = RUNTIME.lock().take() {
-        rt.shut_down(dev);
-    }
+/// Takes the GT out of operation (everything reset, memory given back): when the driver leaves the device
+/// (`leave.rs`), and after a start whose render node could not be published (`gt_start.rs`). `true`: the hardware
+/// confirmed the reset, or the GT did not run.
+pub fn stop(dev: &mut Device) -> bool {
+    super::gt_irq::release(dev);
+    let rt = RUNTIME.lock().take();
+    rt.is_none_or(|rt| rt.shut_down(dev))
 }

@@ -29,6 +29,16 @@ GUT_AB=2 soll "a short outage" 0 2 "neuer Versuch" mit_wiederholung Probe "$AUS"
 CODE=5 soll "no address to ask" 75 3 "UMGEBUNG: " mit_wiederholung Probe - befehl
 CODE=75 soll "a command that knows it was the network" 75 3 "UMGEBUNG: " mit_wiederholung Probe "$AN" befehl
 
+# a measurement: quiet, busy and quiet again, busy without end ("beschaeftigt" is asked after each red and while waiting)
+export UMGEBUNG_RUHE=0
+beschaeftigt() { echo x >> "$W/fragen"; [ "$(wc -l < "$W/fragen")" -le "$BIS" ]; }
+: > "$W/fragen"; BIS=0 CODE=101 soll "too slow on a quiet computer: the code, at once" 101 1 "auf einem ruhigen Rechner" messen befehl
+: > "$W/fragen"; BIS=4 GUT_AB=2 soll "too slow beside other work, in time afterwards" 0 2 "rot neben anderer Arbeit" messen befehl
+: > "$W/fragen"; BIS=4 CODE=101 soll "too slow afterwards as well" 101 2 "auf einem ruhigen Rechner" messen befehl
+: > "$W/fragen"; BIS=999 soll "never quiet" 75 3 "UMGEBUNG: dreimal neben anderer Arbeit gemessen" messen befehl
+: > "$W/fragen"; BIS=999 GUT_AB=1 soll "in time beside other work: in time" 0 1 - messen befehl
+source tools/ci/umgebung.sh
+
 # what a protocol says: a failed download, and the same words about the system under test
 while IFS=$'\t' read -r erwartet zeile; do
   echo "$zeile" > "$W/zeile"; ist=nein; umgebungsfehler "$W/zeile" > /dev/null && ist=ja

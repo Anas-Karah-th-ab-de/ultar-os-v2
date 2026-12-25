@@ -224,7 +224,10 @@ fn an_app_of_the_store_gets_exactly_the_file_the_person_chose() {
         move || ask(&good, Purpose::Edit)
     });
     let uri = desk.files_address("pick=edit");
-    assert!(uri.starts_with("files://documents/?pick=edit&ticket="), "{uri}");
+    assert!(
+        uri.starts_with("files://documents/?pick=edit&ticket="),
+        "{uri}"
+    );
     assert!(uri.ends_with("&for=store.good"), "the app is named: {uri}");
     let ticket = uri.split("ticket=").nth(1).unwrap();
     let ticket = ticket.split('&').next().unwrap().to_owned();

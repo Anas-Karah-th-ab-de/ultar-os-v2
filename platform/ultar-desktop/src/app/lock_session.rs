@@ -1,4 +1,4 @@
-//! Whose session this is (`docs/architecture/adr-personen.md`): the lock screen follows
+//! Whose session this is (`docs/archiv/architecture/adr-personen.md`): the lock screen follows
 //! `session.state` and asks the session service before it lifts the lock. The service answers
 //! only when the person's files are in place – after a change of persons that is when the last
 //! app of the person before has ended –, so it is asked on a worker thread. Then the lock waits
@@ -84,7 +84,11 @@ impl LockApp {
             self.notes.clear();
             // (somebody may have chosen their card while the apps of the person before ended)
             let at_work = self.state.stage != Stage::Cover;
-            let chosen = self.state.user.take().filter(|u| at_work && u.name != before);
+            let chosen = self
+                .state
+                .user
+                .take()
+                .filter(|u| at_work && u.name != before);
             self.refresh_user();
             if chosen.is_some() {
                 self.state.user = chosen;

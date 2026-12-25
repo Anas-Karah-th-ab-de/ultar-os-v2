@@ -5,4 +5,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 IMG="${IMG:-out/ultar-kern-esp.img}"
-if timeout 600 unshare -Urn python3 tools/kern-test/tcp-verlust.py "$IMG"; then echo "ok    TCP-VERLUST"; else echo "FAIL  TCP-VERLUST"; exit 1; fi
+# (root needs no user namespace, and in one it could not even read a checkout in somebody else's home: CI, 25.12.2026)
+EIGEN=-Urn; [ "$(id -u)" != 0 ] || EIGEN=-n
+if timeout 600 unshare "$EIGEN" python3 tools/kern-test/tcp-verlust.py "$IMG"; then echo "ok    TCP-VERLUST"; else echo "FAIL  TCP-VERLUST"; exit 1; fi

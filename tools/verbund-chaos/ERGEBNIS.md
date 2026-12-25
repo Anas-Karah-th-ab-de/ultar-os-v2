@@ -3,7 +3,7 @@
 `tools/verbund-chaos/chaos.sh` prüft seit dem 24.12.2026 den heutigen Verbund: fünf Geräte in eigenen Netzräumen
 (vier im Heimnetz, eines in einem fremden Netz), jedes mit dem Programm `ultar-mesh` und einem Bus mit den Regeln
 des Abbilds, dazu der echte Kontoserver `ultraos-server` mit dem Relais (OFFEN-PLAN 11.16; Aufbau und Grenzen:
-`docs/integration/ultar-mesh.md`).
+`docs/archiv/integration/ultar-mesh.md`).
 
 ## 25.12.2026 · Linux 7.3, 16 Kerne, root · 17 von 17
 
@@ -32,7 +32,7 @@ VERBUND-CHAOS: ALLES OK
 Dazu 24 Neustarts von drei Geräten nacheinander: jedes Mal waren alle wieder verbunden und gekoppelt (68 bis
 1401 ms). Der Lauf davor fand einen Fehler, der jedes Paar mit Konto traf: Nach einem Neustart blieb ein gekoppeltes
 Gerät für immer „fremd“ (Runden 4 bis 8), weil die Unterschrift des Kanals im falschen Alphabet gelesen wurde und 14
-von 15 nicht galten (`docs/integration/ultar-mesh.md`, „Channel proof“; behoben am 25.12.2026).
+von 15 nicht galten (`docs/archiv/integration/ultar-mesh.md`, „Channel proof“; behoben am 25.12.2026).
 
 ## Frühere Fassung (alter Dienst `ultar-verbund`, v1; am 24.12.2026 entfernt)
 

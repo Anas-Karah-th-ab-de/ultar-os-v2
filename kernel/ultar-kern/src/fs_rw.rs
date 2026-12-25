@@ -70,8 +70,8 @@ pub struct Rw {
     start: u64,
 }
 
-/// Whether the disk `disk` is a removable one (a USB drive, a memory card): by the names the
-/// kernel's own drivers give them (`usb<n>`, `sd<n>`; as `ultar-hal-linux`
+/// Whether the disk `disk` is a removable one (a USB drive, a memory card, a drive put into a hot-plug slot or a
+/// dock): by the names the kernel gives them (`usb<n>`, `sd<n>`, `ext<n>`; as `ultar-hal-linux`
 /// `Medium::of_kernel_mount`), or a driver process's disk behind a USB or SD host controller.
 pub fn removable(disk: usize) -> bool {
     let (name, view) = BLOCK.lock().get(disk).map(|d| (d.name(), d.laufwerk())).unwrap_or_default();
@@ -80,7 +80,7 @@ pub fn removable(disk: usize) -> bool {
         return v.writable();
     }
     let numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    name.strip_prefix("usb").is_some_and(numeric) || name.strip_prefix("sd").is_some_and(numeric) || crate::svcdev::pci::block::removable(disk)
+    ["usb", "sd", "ext"].iter().any(|k| name.strip_prefix(k).is_some_and(numeric)) || crate::svcdev::pci::block::removable(disk)
 }
 
 /// Whether the file system at sector `start` of `disk` is written: on a removable disk, or in a partition this system

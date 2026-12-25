@@ -316,7 +316,9 @@ mod tests {
         ] {
             assert!(!in_order(wrong), "{wrong:?}");
         }
-        let many: Vec<_> = (1..=MAX_RANGES as u32 + 1).map(|n| (2 * n, 2 * n)).collect();
+        let many: Vec<_> = (1..=MAX_RANGES as u32 + 1)
+            .map(|n| (2 * n, 2 * n))
+            .collect();
         assert!(!in_order(&many));
     }
 }

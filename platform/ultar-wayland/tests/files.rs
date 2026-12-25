@@ -329,7 +329,9 @@ fn an_answer_waits_until_the_program_listens() {
     let scene = Scene::new("late").serve(Choice::Refuse, true);
     let mut qt = scene.program();
     let handle = qt.question("OpenFile", None, "modal");
-    until("the launcher's answer", || scene.asked.lock().unwrap().len() == 1);
+    until("the launcher's answer", || {
+        scene.asked.lock().unwrap().len() == 1
+    });
     let soon = Some(Duration::from_millis(500));
     qt.stream.set_read_timeout(soon).unwrap();
     let early = qt.stream.read(&mut [0; 64]);

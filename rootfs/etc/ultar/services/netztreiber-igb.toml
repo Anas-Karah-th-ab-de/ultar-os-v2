@@ -1,6 +1,6 @@
 # Intel LAN of the igb family (82576, I350; I210/I211 only where the owner's switch \ultar\treiberprozess
-# names them) driven by a process instead of by the kernel (ADR docs/architecture/adr-treiber-benutzermodus.md,
-# SECURITY-AUDIT V-07, docs/integration/pci-griff.md). The kernel hands such a card over only where it can
+# names them) driven by a process instead of by the kernel (ADR docs/archiv/architecture/adr-treiber-benutzermodus.md,
+# SECURITY-AUDIT V-07, docs/archiv/integration/pci-griff.md). The kernel hands such a card over only where it can
 # isolate it (drivers::USER_MODE_ISOLATED: the card's own VT-d domain and interrupt remapping); it has no
 # driver of its own for 82576/I350, so elsewhere the card stays unused and this process ends with success.
 # The e1000 register sequence of `--e1000` with the igb steps (queue 0 enabled, buffer size in SRRCTL), woken
@@ -18,7 +18,7 @@ geraete = ["8086:fffb"]
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-restart = "on-failure"
+restart = "driver"
 
 [cgroup]
 "memory.max" = "16M"

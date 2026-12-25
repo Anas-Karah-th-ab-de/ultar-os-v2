@@ -24,6 +24,8 @@
 //! * [`bus`] – capability sink publishing `devices.capabilities` / `devices.driver_state`,
 //! * [`daemon`] + [`service`] – start-up and the bus service `devices`
 //!   (list, switch, rollback, clear_quarantine, rescan, shutdown, identity – see [`ident`]),
+//! * [`external`] + [`asking`] – devices on a USB4 port that want PCIe: the question to the person, the
+//!   answers kept and passed to the kernel,
 //! * [`runner`] / [`cli`] – the binaries `ultar-devd` and `udevctl`, [`msg`] their texts.
 
 #![forbid(unsafe_code)]
@@ -32,6 +34,7 @@
 #![deny(missing_docs)]
 
 pub mod access;
+pub mod asking;
 pub mod builtin;
 pub mod bus;
 pub mod caps;
@@ -39,6 +42,7 @@ pub mod cli;
 pub mod daemon;
 pub mod depot;
 pub mod error;
+pub mod external;
 pub mod fsm;
 pub mod ident;
 pub mod kinds;

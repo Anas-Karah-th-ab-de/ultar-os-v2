@@ -2,4 +2,4 @@
 # Schluessels, 16 Hex-Ziffern), eine je Zeile; leere Zeilen und Zeilen mit # zaehlen nicht; hoechstens 32.
 # Der A/B-Lader lehnt ein Startabbild ab, dessen Unterschluessel oder Wurzel hier steht (revoked-key).
 # Die Liste ist in den Lader eingebaut: sie wirkt erst mit einem neuen Lader. Ohne neuen Lader wirkt der
-# Versionsbereich des Zertifikats zusammen mit dem Rollback-Floor (docs/integration/boot-ab.md).
+# Versionsbereich des Zertifikats zusammen mit dem Rollback-Floor (docs/archiv/integration/boot-ab.md).

@@ -17,7 +17,8 @@
 //! then. When the driver ends, the device is free, the one standing by binds it with calls on its
 //! handle alone - a waiting request runs it on its own processor until the disk is back
 //! (`svcdev/pci/block.rs`, `proc::lend`). The scheduler then starts the next one to stand by
-//! ([`watch`]), at most [`RESTARTS`] times a minute.
+//! ([`watch`]), at most [`RESTARTS`] times a minute. A driver that hangs - no answer within the time of a
+//! request - is ended for this ([`end_hung`]).
 //!
 //! A request asks which processes those are ([`own`], [`successors`], [`lost`]) from kernel paths
 //! that hold locks - while another core's scheduler may hold [`KEPT`] in [`watch`]. So the answers
@@ -134,6 +135,14 @@ fn end(pid: u64) {
     for _ in 0..4 {
         hintergrund_schritt();
     }
+}
+
+/// The driver `pid` of a kept disk let a request run out of time (`svcdev/pci/block.rs`): it ends, its handle gives
+/// the device back, and the process that stands by takes the disk over. (No background step here as in [`end`]:
+/// whoever waits for the disk holds locks of the file systems.)
+pub fn end_hung(pid: u64) {
+    crate::kprintln!("[startplatte] prozess {pid} antwortet nicht mehr: beendet, der ersatz uebernimmt");
+    kill_group(&mut PROCS.lock(), pid, 9);
 }
 
 fn alive(pid: u64) -> bool {

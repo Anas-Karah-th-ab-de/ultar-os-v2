@@ -195,7 +195,11 @@ pub fn pixels(frame: Frame, size: (u32, u32)) -> (u32, u32, u32, u32) {
 /// file's direction as the picture did: shown turned the same way it is what the frame showed.
 pub fn cut(picture: &Picture, turn: u8, frame: Frame) -> Option<Picture> {
     let size = (picture.width, picture.height);
-    let shown = if turn % 2 == 1 { (size.1, size.0) } else { size };
+    let shown = if turn % 2 == 1 {
+        (size.1, size.0)
+    } else {
+        size
+    };
     let (x, y, w, h) = pixels(frame, shown);
     let a = source(turn, size, x, y);
     let b = source(turn, size, x + w - 1, y + h - 1);
@@ -219,7 +223,8 @@ pub fn paint(data: &mut [u8], area: (u32, u32), frame: Frame, scale: f32, colour
                 return;
             };
             if x < f[0] || x >= f[2] || y < f[1] || y >= f[3] {
-                px.iter_mut().for_each(|c| *c = (u16::from(*c) * 2 / 5) as u8);
+                px.iter_mut()
+                    .for_each(|c| *c = (u16::from(*c) * 2 / 5) as u8);
                 continue;
             }
             // how far from the nearest edge
@@ -247,7 +252,10 @@ mod tests {
     #[test]
     fn the_first_frame_is_the_largest_in_its_proportion() {
         assert_eq!(whole(SIZE, None), [0.0, 0.0, 400.0, 200.0]);
-        assert_eq!(whole(SIZE, Ratio::Square.of(SIZE)), [100.0, 0.0, 300.0, 200.0]);
+        assert_eq!(
+            whole(SIZE, Ratio::Square.of(SIZE)),
+            [100.0, 0.0, 300.0, 200.0]
+        );
         // an upright picture gets the upright proportion
         let upright = (200, 400);
         assert_eq!(Ratio::Wide.of(upright), Some(9.0 / 16.0));
@@ -277,14 +285,29 @@ mod tests {
     fn pulling_stays_in_the_picture_and_above_the_least_size() {
         let f = [100.0, 50.0, 300.0, 150.0];
         let corner = Grip { x: 1, y: 1 };
-        assert_eq!(pulled(f, corner, (20.0, -30.0), SIZE, None), [100.0, 50.0, 320.0, 120.0]);
-        assert_eq!(pulled(f, corner, (999.0, 999.0), SIZE, None), [100.0, 50.0, 400.0, 200.0]);
-        assert_eq!(pulled(f, corner, (-999.0, -999.0), SIZE, None), [100.0, 50.0, 116.0, 66.0]);
+        assert_eq!(
+            pulled(f, corner, (20.0, -30.0), SIZE, None),
+            [100.0, 50.0, 320.0, 120.0]
+        );
+        assert_eq!(
+            pulled(f, corner, (999.0, 999.0), SIZE, None),
+            [100.0, 50.0, 400.0, 200.0]
+        );
+        assert_eq!(
+            pulled(f, corner, (-999.0, -999.0), SIZE, None),
+            [100.0, 50.0, 116.0, 66.0]
+        );
         let start = Grip { x: -1, y: 0 };
-        assert_eq!(pulled(f, start, (-999.0, 70.0), SIZE, None), [0.0, 50.0, 300.0, 150.0]);
+        assert_eq!(
+            pulled(f, start, (-999.0, 70.0), SIZE, None),
+            [0.0, 50.0, 300.0, 150.0]
+        );
         // moved whole: its size stays
         let body = Grip { x: 0, y: 0 };
-        assert_eq!(pulled(f, body, (999.0, -999.0), SIZE, None), [200.0, 0.0, 400.0, 100.0]);
+        assert_eq!(
+            pulled(f, body, (999.0, -999.0), SIZE, None),
+            [200.0, 0.0, 400.0, 100.0]
+        );
     }
 
     #[test]
@@ -316,20 +339,33 @@ mod tests {
         assert_eq!((part.width, part.height, reds(&part)), (2, 1, vec![2, 3]));
         // turned a quarter it is shown as 4 1 / 5 2 / 6 3; the frame holds the last two rows
         let part = cut(&p, 1, [0.0, 1.0, 2.0, 3.0]).unwrap();
-        assert_eq!((part.width, part.height, reds(&part)), (2, 2, vec![2, 3, 5, 6]));
+        assert_eq!(
+            (part.width, part.height, reds(&part)),
+            (2, 2, vec![2, 3, 5, 6])
+        );
         let shown = crate::change::turned(&part, 1);
         assert_eq!(reds(&shown), [5, 2, 6, 3]);
         // a cut of a cut; the frame before and after a turn holds the same part
         let one = cut(&part, 0, [1.0, 1.0, 2.0, 2.0]).unwrap();
         assert_eq!(reds(&one), [6]);
         assert_eq!(turned([1.0, 0.0, 3.0, 1.0], 2.0), [1.0, 1.0, 2.0, 3.0]);
-        assert_eq!(pixels([2.6, 0.2, 2.7, 0.3], (3, 2)), (2, 0, 1, 1), "never nothing");
+        assert_eq!(
+            pixels([2.6, 0.2, 2.7, 0.3], (3, 2)),
+            (2, 0, 1, 1),
+            "never nothing"
+        );
     }
 
     #[test]
     fn what_is_cut_away_is_painted_dark() {
         let mut data = vec![200u8; 40 * 40 * 4];
-        paint(&mut data, (40, 40), [10.0, 10.0, 30.0, 30.0], 1.0, [1, 2, 3]);
+        paint(
+            &mut data,
+            (40, 40),
+            [10.0, 10.0, 30.0, 30.0],
+            1.0,
+            [1, 2, 3],
+        );
         let at = |x: usize, y: usize| data[(y * 40 + x) * 4];
         assert_eq!(at(5, 5), 80);
         assert_eq!(at(10, 20), 3, "the frame (blue comes first)");

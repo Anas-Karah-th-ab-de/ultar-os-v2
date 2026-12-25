@@ -8,6 +8,7 @@ pub mod nvme;
 pub mod disk_irq;
 pub mod usb4;
 pub mod usb4_cmd;
+pub mod usb4_consent;
 pub mod ps2kbd;
 pub mod ps2maus;
 pub mod nvidia_display;
@@ -40,6 +41,7 @@ pub mod gen_ac97;
 // WERKSTATT-MODULE-ENDE
 
 use crate::driver::Driver;
+use ultar_ringe::prozess::{Geraet, Schalter, AB_WERK};
 
 /// Devices whose driver runs as a process (ADR `adr-treiber-benutzermodus`, SECURITY-AUDIT V-07):
 /// `(vendor, device)`. The kernel binds no driver to them; the driver process gets the device
@@ -72,43 +74,17 @@ pub const USER_MODE_ISOLATED: &[(u16, u16)] = &[
     (0x8086, 0x10c9), (0x8086, 0x10e6), (0x8086, 0x10e7), (0x8086, 0x10e8), (0x8086, 0x150a), (0x8086, 0x150d), (0x8086, 0x1518),
     (0x8086, 0x1526), (0x8086, 0x1521), (0x8086, 0x1522), (0x8086, 0x1523), (0x8086, 0x1524),
 ];
-/// The switch's word that keeps the kernel driver for every device of [`USER_MODE_ISOLATED`].
-pub const SWITCH_KEEP: &str = "kern";
-static KEEP: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-
-/// Whether the switch's text holds the word [`SWITCH_KEEP`].
-pub fn parse_keep(text: &[u8]) -> bool {
-    text.split(|b| b.is_ascii_whitespace() || *b == b',').any(|w| w == SWITCH_KEEP.as_bytes())
-}
-
-/// Path of the owner's switch on the boot partition: `vvvv:dddd` ids (hex, up to [`SWITCH_IDS`],
-/// separated by space, comma or line) whose kernel driver stays unused and whose device goes to its
-/// driver process. First use: virtio-rng without legacy interface (`1af4:1044`) for
-/// `ultar-zufallsquelle`; without the switch the kernel driver `virtio_rng` keeps it (the IOMMU
-/// checks use it as their test device). The switch only takes devices from the kernel; who may then
-/// bind one decides the service file (right `device_handle`, key `geraete`).
+/// Path of the owner's switch on the boot partition ([`Schalter`]): `vvvv:dddd` ids (hex, up to four) or words for
+/// whole classes (`netz wlan ton usb usb4 npu anzeige zufall`, `alle`), separated by space, comma or line. The kernel
+/// driver of what it names stays unused and the device goes to its driver process; `kern` keeps every device of
+/// [`USER_MODE_ISOLATED`] and of the classes with the kernel. The switch only takes devices from the kernel; who may
+/// then bind one decides the service file (right `device_handle`, key `geraete`). A device no process works with
+/// comes back to the kernel (`devices/rueckfall.rs`). Without the file [`AB_WERK`] holds.
 pub const SWITCH_PATH: &str = "\\ultar\\treiberprozess";
-/// Most ids the switch names.
-pub const SWITCH_IDS: usize = 4;
-static SWITCH: [core::sync::atomic::AtomicU32; SWITCH_IDS] = [const { core::sync::atomic::AtomicU32::new(0) }; SWITCH_IDS];
+static SWITCH: spin::Once<Schalter> = spin::Once::new();
 
-/// The ids of the switch's text (unknown words are skipped).
-pub fn parse_switch(text: &[u8]) -> [u32; SWITCH_IDS] {
-    let mut out = [0u32; SWITCH_IDS];
-    let words = text.split(|b| b.is_ascii_whitespace() || *b == b',').filter(|w| !w.is_empty());
-    let ids = words.filter_map(|w| {
-        let w = core::str::from_utf8(w).ok()?;
-        let (v, d) = w.split_once(':')?;
-        if v.len() != 4 || d.len() != 4 {
-            return None;
-        }
-        let id = u32::from_str_radix(v, 16).ok()? << 16 | u32::from_str_radix(d, 16).ok()?;
-        (id != 0).then_some(id)
-    });
-    for (slot, id) in out.iter_mut().zip(ids) {
-        *slot = id;
-    }
-    out
+fn switch() -> Schalter {
+    SWITCH.get().copied().unwrap_or_else(|| Schalter::gilt(None, AB_WERK))
 }
 
 /// Reads the switch while the firmware is still there.
@@ -120,28 +96,20 @@ pub unsafe fn firmware_phase(image: crate::efi::Handle, st: *mut crate::efi::Sys
     let mut buf = [0u8; 128];
     // SAFETY: firmware phase (caller), buffer valid for the call.
     if let Some(n) = unsafe { crate::efi::datei_lesen(image, st, SWITCH_PATH, &mut buf) } {
-        let text = &buf[..n.min(buf.len())];
-        for (slot, id) in SWITCH.iter().zip(parse_switch(text)) {
-            slot.store(id, core::sync::atomic::Ordering::Relaxed);
-        }
-        KEEP.store(parse_keep(text), core::sync::atomic::Ordering::Relaxed);
+        SWITCH.call_once(|| Schalter::gilt(Some(&buf[..n.min(buf.len())]), AB_WERK));
     }
 }
 
 /// What `Bound::driver` names for such a device (`/sys/kernel/ultar/devices`, `lspci -k`).
 pub const USER_MODE_NAME: &str = "benutzermodus";
 
-/// Whether the driver of `d` runs as a process. A USB host controller or an HDA sound controller the
-/// switch names goes to a process only where the kernel can isolate it: elsewhere the process could
-/// not bind it, and a computer would be left without input (a USB keyboard) or without sound.
+/// Whether the driver of `d` runs as a process. What the switch names goes to a process only where the kernel can
+/// isolate it: elsewhere the process could not bind it, and a computer would be left without input (a USB keyboard),
+/// without sound or without LAN. (virtio-rng is the test device of that very refusal.)
 pub fn user_mode(d: &crate::pci::PciDev) -> bool {
-    let id = (d.vendor as u32) << 16 | d.device as u32;
-    let named = SWITCH.iter().any(|s| s.load(core::sync::atomic::Ordering::Relaxed) == id);
-    // (a disk, a network card, a display and an accelerator (NPU, class 12) too: without isolation the
-    // kernel's driver keeps it, else it would be gone – a named card the process cannot bind left the
-    // machine without LAN)
+    let g = Geraet { id: (d.vendor, d.device), art: (d.class, d.subclass, d.prog_if) };
     let needs_isolation = matches!((d.class, d.subclass), (0x0c, 0x03) | (0x04, 0x01) | (0x04, 0x03) | (0x08, 0x05)) || matches!(d.class, 0x01 | 0x02 | 0x03 | 0x12);
-    USER_MODE.contains(&(d.vendor, d.device)) || named && (!needs_isolation || isolated(d)) || when_isolated(d)
+    USER_MODE.contains(&g.id) || switch().nennt(&g) && (!needs_isolation || isolated(d)) || when_isolated(d)
 }
 
 /// Isolated DMA and interrupts (both are settled before the drivers bind and do not change
@@ -152,7 +120,7 @@ fn isolated(d: &crate::pci::PciDev) -> bool {
 
 /// A device of [`USER_MODE_ISOLATED`] the kernel can hand to a process.
 fn when_isolated(d: &crate::pci::PciDev) -> bool {
-    d.class == 0x02 && USER_MODE_ISOLATED.contains(&(d.vendor, d.device)) && !KEEP.load(core::sync::atomic::Ordering::Relaxed) && isolated(d)
+    d.class == 0x02 && USER_MODE_ISOLATED.contains(&(d.vendor, d.device)) && !switch().kern && isolated(d)
 }
 
 pub static ALL: &[&dyn Driver] = &[

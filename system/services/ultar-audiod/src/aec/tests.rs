@@ -143,6 +143,34 @@ fn nothing_is_removed_when_the_far_end_is_silent_and_a_changed_room_is_learned_a
     assert!(aec.blocks() > 1000);
 }
 
+/// What is left of the echo behind the last word is less than the error of a filter that still
+/// learns: that is no reason to throw it away (the canceller before did, found 25.12.2026).
+#[test]
+fn a_pause_of_the_far_end_is_no_reason_to_forget_the_room() {
+    let mut far = far_end(16_000 * 5, 51);
+    // from the second on: 0.7 s of sound, 0.3 s of silence
+    for (i, v) in far.iter_mut().enumerate() {
+        if i > 16_000 && i % 16_000 < 4_800 {
+            *v = 0.0;
+        }
+    }
+    let echo = convolve(&far, &room(3));
+    let mut aec = Aec::new();
+    let mut out = Vec::new();
+    for (f, d) in far.chunks(160).zip(echo.chunks(160)) {
+        aec.process(f, d, &mut out);
+    }
+    for second in 1..4 {
+        let part = 16_000 * second + 6_000..16_000 * (second + 1);
+        let erle = erle_db(&echo[part.clone()], &out[part]);
+        println!("ERLE after pause {second}: {erle:.1} dB");
+        assert!(
+            erle > 8.0 + 6.0 * second as f32,
+            "pause {second}: {erle} dB"
+        );
+    }
+}
+
 /// A room of single reflections (delay in samples, gain): the first after 40 ms, a decaying
 /// tail of 60 ms behind it.
 fn reflections(seed: u64, gain: f32) -> Vec<(usize, f32)> {

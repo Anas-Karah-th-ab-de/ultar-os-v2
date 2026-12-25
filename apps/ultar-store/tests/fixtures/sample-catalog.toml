@@ -10,13 +10,13 @@
 # until a signed catalogue (stick or store server) carries them. This
 # catalogue has no directory, so nothing in it can be installed from it
 # ("Not available from this source yet"). The publisher is the brand fact
-# (docs/BRAND.md); the store's own package is installed through the package
+# (docs/referenz/MARKE.md); the store's own package is installed through the package
 # logic (launcher), not through itself.
 #
 # No runtime component is listed here: "Linux programs", "Windows programs"
 # and "Android apps" exist only as `[[component]]` tables of a signed
 # catalogue that really offers their two files
-# (docs/integration/ultar-foreign.md, "The components in the Ultar Store";
+# (docs/archiv/integration/ultar-foreign.md, "The components in the Ultar Store";
 # ids foreign.linux-programs, foreign.windows-programs, foreign.android-apps).
 # Firefox names the real one as its requirement.
 

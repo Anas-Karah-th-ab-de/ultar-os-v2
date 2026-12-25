@@ -158,9 +158,16 @@ impl Shown {
     /// table there holds the guard page.
     fn put(&self, e: &mut u64, k: u64) {
         let page = (self.guard.load(Ordering::Relaxed) >> 12) as usize & 511;
-        if *e & OWN == 0 && k & P != 0 && k & HUGE == 0 && tab(k)[page] & GUARD_PAGE != 0 {
+        let at = e as *mut u64 as u64;
+        // A process uses the kernel's own table where its pages have different rights ([`copy_pd`]): at the edges of
+        // the kernel image, whose first and last 2 MiB hold free memory, too, and so kernel stacks. There the guard
+        // page holds anyway, and [`hide`] must not make one page of it: that page had the rights of the free memory,
+        // the kernel's code in it could not run any more, and the next change into this process stopped the machine
+        // (25.12.2026, `weckziel` with 48 threads, about every second start).
+        let kernels_own = *e & (P | HUGE) == P && !SHOWN.iter().any(|o| o.entry.load(Ordering::Relaxed) == at);
+        if *e & OWN == 0 && !kernels_own && k & P != 0 && k & HUGE == 0 && tab(k)[page] & GUARD_PAGE != 0 {
             *e = k;
-            self.entry.store(e as *mut u64 as u64, Ordering::Relaxed);
+            self.entry.store(at, Ordering::Relaxed);
         }
     }
 }

@@ -86,12 +86,12 @@ erwartet() {
 
 # start-image signature (P3.2/P3.5/P3.7): the loader starts only signed kernels and a signed RESCUE.EFI, falls back to the
 # other slot and to the rescue image; the release loader refuses the development key
-tor STARTBILD 20 aus=STARTBILD frist=1200 braucht=kern,lader -- bash tools/kern-test/startbild-signatur.sh
+tor STARTBILD 8 aus=STARTBILD frist=1200 braucht=kern,lader -- bash tools/kern-test/startbild-signatur.sh
 # Secure Boot with own keys, the loader's rollback floor and its TPM measurement (P3.1/P3.3): db-signed loader starts,
 # unsigned/changed loader refused by the firmware, kernel needs Authenticode + start-image signature, older signed kernel
 # refused once a newer one was confirmed, PCR 9 of the started image, the floor anchored in TPM NV indices, fail-closed
 # measurement (B-09), the release loader and the installation medium as the release chain signs them (B-07)
-tor SECUREBOOT 400 aus=SECUREBOOT frist=2700 werkzeug=swtpm,openssl,sbsign,virt-fw-vars braucht=kern,lader,kern-verity \
+tor SECUREBOOT 500 aus=SECUREBOOT frist=2700 werkzeug=swtpm,openssl,sbsign,virt-fw-vars braucht=kern,lader,kern-verity \
   -- bash tools/kern-test/secureboot.sh
 # the data key sealed in the TPM (VS-1, V-05): enrolment, PIN (wrong refused, right opens /data), a foreign boot program first
 # → start chain changed, no PIN asked; tpm2-tools as another OS refused; Escape keeps /data locked. Then the same with a CRB
@@ -100,7 +100,7 @@ tor SEAL-E2E 57 aus=SEAL werkzeug=swtpm,cryptsetup braucht=kern,lader -- env KER
 tor "SEAL-E2E (tpm-crb)" 48 aus=SEAL werkzeug=swtpm,cryptsetup braucht=kern,lader \
   -- env SEAL_TPM_DEVICE=tpm-crb KERN="$V/kern/konsole.efi" bash tools/kern-test/seal-e2e.sh
 # the device identity under a key of the TPM, over the starts of one disk in two machines; the manufacturer's certificate (7.17)
-tor IDENT-TPM 110 werkzeug=swtpm,mke2fs,debugfs braucht=kern,programme -- bash tools/kern-test/ident-tpm.sh
+tor IDENT-TPM 60 werkzeug=swtpm,mke2fs,debugfs braucht=kern,programme -- bash tools/kern-test/ident-tpm.sh
 # A/B start chain (installer, loader, slot table, raw partitions, the real updater as its own user 841 under its filter,
 # fallback, power loss): its own installation and about 60 starts
 tor AB-TEST 560 aus=AB_TEST frist=3600 werkzeug=mke2fs,mkfs.vfat,mcopy braucht=kern-ab,lader,programme -- bash tools/kern-test/ab-test.sh
@@ -152,21 +152,22 @@ tor UI-REGRESS 60 lauf=test -- bash tools/kern-test/ui-regress.sh
 #   spawntest, fenstertest, bttest uinput, avxtest, schutztest, fdtest   what programs, a compositor and Bluetooth need
 #   filtertest            the system call filter per process narrows only; aslrtest: eight starts at eight places (V-01)
 #   eigentmp, weckziel    links only in an own tmpfs (3.13); an event wakes the threads waiting for exactly this object
+#   abbildtest            what a process writes into a file through a shared mapping is there when it has ended
 grundlauf() {
   local log=$TMPDIR/grundlauf.log
   QARGS="-netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" timeout 360 python3 tools/kern-test/qtest.py "$IMG" "geraete" "sicherheit" \
     "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" \
     "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/aslrtest" \
-    "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$log" 2>&1 || true
+    "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" "/bin/abbildtest -r 20" > "$log" 2>&1 || true
   erwartet "$log" "" "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" \
     "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" \
     "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" \
     "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "ASLRTEST: ALLES OK" \
-    "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"
+    "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK" "ABBILDTEST: ALLES OK"
   grep -ao "\[kern\] bereit nach [0-9]* ms" "$log" || true
   echo "GRUNDLAUF: ALLES OK"
 }
-tor GRUNDLAUF 60 allein braucht=kern -- grundlauf
+tor GRUNDLAUF 45 allein braucht=kern -- grundlauf
 # The same with KPTI forced (\ultar\kpti = an): W^X count over both views, the SMAP/SMEP probes and the KPTI self-check of
 # the user view (remediation plan 3.4)
 kpti() {
@@ -204,10 +205,10 @@ tor EINGABE-WARTEN 20 braucht=kern -- python3 tools/kern-test/eingabe-warten.py 
 tor AUSSCHALTEN 26 braucht=kern -- bash tools/kern-test/ausschalten.sh
 # The kernel console runs every command with the kernel's rights and without a login: an installed system offers it only with
 # developer access, and the shipped kernel does not contain it; a session that ends starts again
-tor KONSOLE-ZU 187 braucht=kern -- bash tools/kern-test/konsole-zu.sh
+tor KONSOLE-ZU 220 braucht=kern -- bash tools/kern-test/konsole-zu.sh
 # The start log on the screen on request (1.2a), a driver that crashes at every start under ultar-init (7.27)
 tor LAUTER-START 6 braucht=kern -- bash tools/kern-test/lauter-start.sh
-tor INIT-SCHLEIFE 166 braucht=kern,programme -- bash tools/kern-test/init-schleife.sh
+tor INIT-SCHLEIFE 115 braucht=kern,programme -- bash tools/kern-test/init-schleife.sh
 # The same image on VMware-like hardware without any virtio device (AHCI/NVMe, e1000/e1000e, xHCI or PS/2, VMware SVGA II)
 tor VMWARE-LIKE 125 aus=VMWARE_LIKE darf="VMWARE-LIKE (desktop|input)" braucht=kern -- env VMWARE_INPUT=0 DESKTOP=0 bash tools/kern-test/vmware-like.sh
 # … and the desktop session on it (KVM: hosted runners are too slow for it under TCG)
@@ -219,9 +220,9 @@ tor VIRTIO-GPU 19 aus=VIRTIO_GPU braucht=kern -- bash tools/kern-test/virtio-gpu
 tor OHNE-BILDSCHIRM 113 braucht=kern,programme -- env SITZUNG=1 bash tools/kern-test/ohne-bildschirm.sh
 # The kernel stop (K-08) and the stack/watchdog protections (K-09): a panic halts the other cores, keeps its record and
 # restarts; a series of stops stays down; stack overruns caught; a hanging kernel restarted by the TCO watchdog
-tor PANIK-TEST 185 aus=PANIK_TEST braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
+tor PANIK-TEST 260 aus=PANIK_TEST braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
 # the laboratory's remote test never needs a hand at the machine (ferntest.rs)
-tor FERNTEST-ENDE 210 aus=FERNTEST_ENDE braucht=kern,kern-ferntest -- bash tools/kern-test/ferntest-ende.sh
+tor FERNTEST-ENDE 310 aus=FERNTEST_ENDE braucht=kern,kern-ferntest -- bash tools/kern-test/ferntest-ende.sh
 
 # ---- drivers in user mode, IOMMU ----
 
@@ -249,17 +250,23 @@ tor "NETZ-TREIBER (igb)" 22 braucht=kern,programme -- netz_karte igb
 # the HDA sound card (sound both ways over the sound bridge, 440 Hz in what the card played); the virtio-gpu screen (the
 # console on the kernel's picture memory, a mode change); a disk (the block bridge and the processor on loan, with one
 # processor and with two; virtio-blk, NVMe, AHCI). Each with the counter-check without VT-d
-tor USB-TREIBER 190 braucht=kern,programme -- bash tools/kern-test/usb-treiber.sh
-tor TON-TREIBER 60 allein braucht=kern,programme -- bash tools/kern-test/ton-treiber.sh
+tor USB-TREIBER 130 braucht=kern,programme -- bash tools/kern-test/usb-treiber.sh
+tor TON-TREIBER 27 allein braucht=kern,programme -- bash tools/kern-test/ton-treiber.sh
 tor ANZEIGE-TREIBER 34 braucht=kern,programme -- bash tools/kern-test/anzeige-treiber.sh
-tor PLATTEN-TREIBER 175 braucht=kern,programme -- bash tools/kern-test/platten-treiber.sh
+tor PLATTEN-TREIBER 160 braucht=kern,programme -- bash tools/kern-test/platten-treiber.sh
 # Faults of every driver class that runs as a process, from one injector at the device handle of a test kernel: killed, hanging,
 # garbage in its DMA buffers, real DMA faults, a crash loop - the device works again after each, nothing leaks (7.27)
-tor TREIBER-RECOVERY 290 aus=TREIBER_RECOVERY braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-recovery.sh
+tor TREIBER-RECOVERY 220 aus=TREIBER_RECOVERY braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-recovery.sh
 # Drivers of the kernel taken off their devices and given back 40 times through sysfs (OFFEN-PLAN 3.20); the kernel's xHCI driver
 # with its interrupt and with a controller that gives up (4.7b, 7.18); NVMe and SATA drives that fail or do not answer (7.18)
-tor TREIBER-ABBAU 14 braucht=kern -- bash tools/kern-test/treiber-abbau.sh
-tor XHCI-KERN 150 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
+tor TREIBER-ABBAU 47 braucht=kern -- bash tools/kern-test/treiber-abbau.sh
+# PCI Express while the system runs: hot-plug slots, a port to the outside (nothing behind it before a yes, 4.10), errors of the
+# link (AER), devices that forget what they were told (3.20, 7.18). Driver processes class by class under the service manager:
+# one that is killed for good, one that dies at every start, one without a service; the kernel's driver as the way back (7.24)
+tor PCI-HOTPLUG 400 frist=1800 braucht=kern,kern-recovery,programme -- bash tools/kern-test/pci-hotplug.sh
+tor TREIBER-PROZESS 180 braucht=kern,programme -- bash tools/kern-test/treiber-prozess.sh
+tor HELLIGKEIT-VM 30 braucht=kern,kern-recovery,programme -- bash tools/kern-test/helligkeit.sh
+tor XHCI-KERN 190 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
 tor PLATTEN-FEHLER 25 darf="a drive that does not answer" braucht=kern -- bash tools/kern-test/platten-fehler.sh
 # The boot disk driven by a process: a kernel that carries the block driver starts from virtio-blk, NVMe and AHCI through the
 # block bridge, the driver is killed while a program writes; fallback to the kernel driver
@@ -292,13 +299,15 @@ tor TCP-VERLUST 150 root werkzeug=unshare,ip braucht=kern -- als_root env IMG="$
 # the person's rules for networks and apps with two played networks: the kernel's part, then through the network service (8.2b)
 tor KARTEN-E2E 45 braucht=kern -- bash tools/kern-test/karten-e2e.sh
 tor REGELN-E2E 60 braucht=kern,programme -- bash tools/kern-test/regeln-e2e.sh
+# this device's internet for the devices behind one of its cards: the kernel's part, then through the network service (8.1)
+tor HOTSPOT-E2E 90 braucht=kern,programme -- bash tools/kern-test/hotspot-e2e.sh
 # signing in at a cable (802.1X): the tests' own server against wpa_supplicant, then the system's services against it (8.5)
 tor EAP-PARTNER 60 root werkzeug=wpa_supplicant,unshare,openssl braucht=programme \
   -- als_root env GATE_BIN="${GATE_BIN:-}" bash tools/kern-test/eap-partner.sh
-tor EAP-E2E 150 braucht=kern,programme -- bash tools/kern-test/eap-e2e.sh
+tor EAP-E2E 200 braucht=kern,programme -- bash tools/kern-test/eap-e2e.sh
 # SSH into the Ultar kernel end to end: ultar-sshd with a fresh test key only – command + uname, exit code, scp 1 MiB up/down
 # (sha256 equal), sftp ls, a foreign key and password auth rejected, sequential and parallel sessions
-tor SSH 140 aus=SSH braucht=kern,programme -- bash tools/kern-test/ssh-e2e.sh
+tor SSH 100 aus=SSH braucht=kern,programme -- bash tools/kern-test/ssh-e2e.sh
 # Network isolation of cells: network namespaces with their own loopback, the "internet only" barrier (no host loopback, device
 # address, LAN, broadcast; DNS only to the leased server), PDEATHSIG; single files in a cell's view and chown inside a cell
 tor ZELL-NETZ 10 aus=ZELL_NETZ braucht=kern -- bash tools/kern-test/zell-netz-e2e.sh
@@ -309,7 +318,7 @@ tor ANGRIFF 263 aus=ANGRIFF root werkzeug=ip braucht=kern -- bash tools/kern-tes
 # Fuzzing of the whole system call entry (P4.7): a fixed and a new seed, unfiltered and under the filter, and the new seed as
 # root with rights (the seed of a failure is in the protocol); allocation failure injection (P4.5): refused memory is ENOMEM,
 # never a stop, a leak, wrong data or an inconsistent ext4
-tor SYSFUZZ 83 frist=900 braucht=kern -- bash tools/kern-test/sysfuzz.sh
+tor SYSFUZZ 40 frist=900 braucht=kern -- bash tools/kern-test/sysfuzz.sh
 # fork shares its pages and copies them at the first write, with and without KPTI: forktest, and the time of a fork of
 # 500 MiB (OFFEN-PLAN 3.16)
 tor FORK-KOPIE 60 braucht=kern -- bash tools/kern-test/fork-kopie.sh
@@ -334,7 +343,7 @@ tor FREMD-KERN 4 aus=FREMD_KERN braucht=kern -- bash tools/kern-test/fremd-kern.
 tor WINE-KERN 4 aus=WINE_KERN braucht=kern -- bash tools/kern-test/wine-kern.sh
 # A program from another system the way a person gets it: install through the service, start through the launcher in its cell
 # behind the bridge, screenshot, stop, removal
-tor FOREIGN-APP-KERN 90 aus=FOREIGN_APP root werkzeug=mmdebstrap braucht=kern,programme,fremdbereich -- bash tools/kern-test/foreign-app-kern.sh
+tor FOREIGN-APP-KERN 215 aus=FOREIGN_APP root werkzeug=mmdebstrap braucht=kern,programme,fremdbereich -- bash tools/kern-test/foreign-app-kern.sh
 # … and through the surfaces a person uses (2.19, 2.20): the package opened in Files, the system dialog, its window used, closed and
 # started from the grid, Settings and the removal there, read from the screen; the check for a device (geraet-fremd.sh)
 tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdbereich \
@@ -354,10 +363,10 @@ tor RECHTETEST-EXT4 63 werkzeug=mke2fs,debugfs braucht=kern -- bash tools/kern-t
 # memory limit goes to the disk piece by piece; a data file system grown by ultar-ext4grow
 tor "EXT4TEST (1 KiB)" 13 'urteil=^ok +EXT4TEST: ALLES OK' werkzeug=mke2fs,debugfs,e2fsck braucht=kern -- env EXT4_BLOCK=1024 bash tools/kern-test/ext4-durable.sh
 tor "EXT4TEST (4 KiB)" 13 'urteil=^ok +EXT4TEST: ALLES OK' werkzeug=mke2fs,debugfs,e2fsck braucht=kern -- env EXT4_BLOCK=4096 bash tools/kern-test/ext4-durable.sh
-tor GROSSDATEI 80 werkzeug=mke2fs,debugfs,e2fsck braucht=kern -- bash tools/kern-test/ext4-gross.sh
+tor GROSSDATEI 150 werkzeug=mke2fs,debugfs,e2fsck braucht=kern -- bash tools/kern-test/ext4-gross.sh
 tor GROWTEST 13 werkzeug=mke2fs,debugfs,e2fsck braucht=kern,programme -- bash tools/kern-test/ext4-grow.sh
 # threads of one program run on several cores at once (measures the gain)
-tor MEHRKERN 100 allein 'urteil=^ok +MEHRKERN' braucht=kern -- bash tools/kern-test/mehrkern.sh
+tor MEHRKERN 130 allein 'urteil=^ok +MEHRKERN' braucht=kern -- bash tools/kern-test/mehrkern.sh
 # encrypted data partition (LUKS2): the format against cryptsetup, kernel decryption against dm-crypt, the unlock at start on the
 # console and on the graphical screen, the checksums of its blocks; a power cut on /data (7.34 c)
 tor LUKS2-Interop 9 root 'urteil=^LUKS2-Interop: bestanden' werkzeug=cryptsetup,mke2fs braucht=programme -- sh tools/kern-test/luks-interop.sh
@@ -366,24 +375,29 @@ tor STROMAUSFALL 64 'urteil=^ok +STROMAUSFALL: every sector' werkzeug=mke2fs,deb
 # disks of other systems: NTFS and exFAT mounted read-only below /media (9.10e); sticks written by the kernel (9.10c, 9.9d):
 # FAT32, exFAT and ext4, fsck on the host, a hard stop in the middle of writing repaired at the next mount. Both make their
 # file systems through loop mounts (until 24.12.2026 they were skipped in every run of the CI)
-tor FREMD-PLATTEN 138 root werkzeug=mkntfs,ntfs-3g,mkfs.exfat braucht=kern -- als_root env SMP="$SMP" IMG="${IMG:-}" bash tools/kern-test/fremd-platten.sh
+tor FREMD-PLATTEN 85 root werkzeug=mkntfs,ntfs-3g,mkfs.exfat braucht=kern -- als_root env SMP="$SMP" IMG="${IMG:-}" bash tools/kern-test/fremd-platten.sh
 tor STICK-SCHREIBEN 53 root werkzeug=mkfs.fat,mkfs.exfat,fsck.exfat braucht=kern -- als_root env SMP="$SMP" IMG="${IMG:-}" bash tools/kern-test/stick-schreiben.sh
 # put in, ejected, pulled out (9.10d); a new file system (9.9d)
 tor STICK-WECHSEL 25 werkzeug=fsck.fat,debugfs braucht=kern -- bash tools/kern-test/stick-wechsel.sh
-tor STICK-FORMATIEREN 65 werkzeug=fsck.fat,debugfs braucht=kern,programme -- bash tools/kern-test/stick-formatieren.sh
+tor STICK-FORMATIEREN 42 werkzeug=fsck.fat,debugfs braucht=kern,programme -- bash tools/kern-test/stick-formatieren.sh
+# the scripts somebody runs on a device: files, disk and a stick of their own (geraet-platte.sh, geraet-stick.sh)
+tor GERAET-SKRIPTE 150 werkzeug=mke2fs,fsck.fat braucht=kern,programme -- bash tools/kern-test/geraet-skripte.sh
+# and those of the mesh (geraet-verbund.sh, geraet-gegenstelle.sh); it builds their test programs itself: full depth only
+[ "${KERN_TIEFE:-}" = voll ] || export GERAET_VERBUND="${GERAET_VERBUND:-0}"
+tor GERAET-VERBUND 420 aus=GERAET_VERBUND frist=2700 werkzeug=mke2fs,e2fsck,debugfs braucht=kern,programme -- bash tools/kern-test/geraet-verbund-vm.sh
 # whole disks and encrypted drives (9.9a-9.9c, 9.13): partitions made, enlarged, renamed and deleted with their files, the
 # system's own disk refused, a stick with a password over a restart, a disk that erases itself
-tor PLATTEN 120 werkzeug=sgdisk,cryptsetup,debugfs,e2fsck,fsck.exfat braucht=kern,programme -- bash tools/kern-test/platten.sh
+tor PLATTEN 35 werkzeug=sgdisk,cryptsetup,debugfs,e2fsck,fsck.exfat braucht=kern,programme -- bash tools/kern-test/platten.sh
 
 # ---- services, session, apps ----
 
 # The service manager starts the system services as their own users; the launcher runs apps in cells with their own users, groups
 # and permissions, a malicious app stays in its cell; the helper changes documents only after a yes
-tor INIT 25 braucht=kern,programme -- bash tools/kern-test/init-e2e.sh
-tor LAUNCHER 30 braucht=kern,programme -- bash tools/kern-test/launcher-e2e.sh
+tor INIT 10 braucht=kern,programme -- bash tools/kern-test/init-e2e.sh
+tor LAUNCHER 50 braucht=kern,programme -- bash tools/kern-test/launcher-e2e.sh
 # One person at a time: after a power cut in the middle of a change of persons exactly one person's things lie in place, whole
 tor PERSONEN 150 werkzeug=mke2fs,debugfs,e2fsck braucht=kern,programme -- bash tools/kern-test/personen.sh
-tor HELFER 200 braucht=kern,programme -- bash tools/kern-test/helfer-e2e.sh
+tor HELFER 130 braucht=kern,programme -- bash tools/kern-test/helfer-e2e.sh
 # The desktop session: compositor, authd, lock screen, system dialogs and the shell as their own users; locked with Super+L and
 # unlocked with the test password through the virtual keyboard
 tor DESKTOP 105 braucht=kern,programme -- bash tools/kern-test/desktop-e2e.sh
@@ -403,7 +417,7 @@ tor TELEFON 10 braucht=kern,programme -- bash tools/kern-test/telefon-e2e.sh
 tor PCM-E2E 44 allein braucht=kern,programme -- bash tools/kern-test/pcm-e2e.sh
 tor USB-TON-E2E 6 allein braucht=kern,programme -- bash tools/kern-test/usb-ton-e2e.sh
 tor KAMERA-E2E 45 braucht=kern,programme -- bash tools/kern-test/kamera-e2e.sh
-tor BT 15 braucht=kern,programme -- bash tools/kern-test/bt-e2e.sh
+tor BT 6 braucht=kern,programme -- bash tools/kern-test/bt-e2e.sh
 
 # ---- installation (job "installer") and the VMware disk (job "eingabe") ----
 

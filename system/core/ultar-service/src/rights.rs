@@ -48,11 +48,14 @@ pub enum Right {
     /// Drive one PCI device from user mode through `/dev/ultar/pci` – only the devices of the
     /// service's device window (driver processes; never `LoadDriver`).
     DeviceHandle,
+    /// Say which devices plugged into a USB4 port may have PCIe (`/sys/kernel/ultar/usb4`): names them,
+    /// opens none (device service; never `LoadDriver`).
+    DeviceConsent,
 }
 
 impl Right {
     /// Every right the kernel knows.
-    pub const ALL: [Right; 18] = [
+    pub const ALL: [Right; 19] = [
         Right::Mount,
         Right::NetAdmin,
         Right::LoadDriver,
@@ -71,6 +74,7 @@ impl Right {
         Right::Compute,
         Right::DeviceNodes,
         Right::DeviceHandle,
+        Right::DeviceConsent,
     ];
 
     /// The kernel's bit for this right.
@@ -94,6 +98,7 @@ impl Right {
             Self::Compute => 1 << 15,
             Self::DeviceNodes => 1 << 16,
             Self::DeviceHandle => 1 << 17,
+            Self::DeviceConsent => 1 << 18,
         }
     }
 }
@@ -106,7 +111,7 @@ impl RightSet {
     /// No right at all – what most services need.
     pub const NONE: RightSet = RightSet(0);
     /// Mask of all rights the kernel knows.
-    pub const ALL_BITS: u64 = 0x3ffff;
+    pub const ALL_BITS: u64 = 0x7ffff;
 
     /// The set of the given rights.
     pub fn of(rights: &[Right]) -> Self {
@@ -145,7 +150,7 @@ mod tests {
         assert_eq!(RightSet::NONE.drop_mask(), u64::MAX);
         let driver = RightSet::of(&[Right::LoadDriver, Right::RawDevice]);
         assert!(driver.has(Right::LoadDriver) && !driver.has(Right::Reboot));
-        assert_eq!(driver.drop_mask() & RightSet::ALL_BITS, 0x3ffff & !0x24);
+        assert_eq!(driver.drop_mask() & RightSet::ALL_BITS, 0x7ffff & !0x24);
         // Bits of rights a later kernel may add are dropped too.
         assert_ne!(driver.drop_mask() & (1 << 40), 0);
         assert_eq!(RightSet::default(), RightSet::NONE);

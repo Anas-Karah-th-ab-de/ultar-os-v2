@@ -35,6 +35,11 @@ app.settings.error.display.invalid = This change cannot be applied to the displa
 app.settings.error.display.settings_unavailable = The settings service did not answer.
 app.settings.error.display.not_pending = No change is waiting for confirmation.
 app.settings.error.display.no_compositor = The window manager is not connected to the display service.
+app.settings.error.display.no_profile = This is not a colour profile of a display, or the file is damaged.
+app.settings.error.display.profile_kind = This colour profile consists of tables only. Profiles with a matrix and curves are supported.
+app.settings.error.display.too_many_profiles = As many colour profiles as possible are stored already. Please remove one first.
+app.settings.error.display.unknown_profile = This colour profile no longer exists.
+app.settings.error.display.storage = The colour profile could not be stored or removed.
 app.settings.error.launcher.unknown_app = This app is not installed.
 app.settings.error.launcher.not_declared = The app does not ask for this permission.
 app.settings.error.launcher.not_grantable = This permission cannot be given to this app.
@@ -222,6 +227,7 @@ app.settings.display.hdr = HDR
 app.settings.display.hdr.unsupported = Not supported by this display
 app.settings.display.profile = Colour profile
 app.settings.display.profile.auto = Automatic (sRGB)
+app.settings.display.profile.own = From the display's own data
 app.settings.display.brightness = Brightness
 app.settings.display.brightness_builtin = Brightness of the built-in display
 app.settings.display.brightness_of = Brightness of {name}
@@ -481,7 +487,7 @@ app.settings.status.sound.output = Output
 app.settings.status.sound.volume = Volume
 app.settings.status.sound.muted = Muted
 
-## Settings › Mesh (docs/ui/mesh.md)
+## Settings › Mesh (docs/archiv/ui/mesh.md)
 app.settings.mesh.unavailable = The mesh is not available
 app.settings.mesh.toggle.sub = Your own devices find each other and hand work over. Nothing arrives without your yes.
 app.settings.mesh.off = Mesh is off: no port is open and no device sees this one. Paired devices stay paired.
@@ -590,7 +596,7 @@ app.settings.mesh.label.control = Control
 app.settings.mesh.label.compute = Computing power
 app.settings.mesh.label.model = Helper model
 
-## Settings › Assistant: the cloud model (docs/integration/ultar-llm-cloud.md)
+## Settings › Assistant: the cloud model (docs/archiv/integration/ultar-llm-cloud.md)
 app.settings.cloud.title = Cloud model, as the last way
 app.settings.cloud.sub = Used only while neither this device nor a paired one has a language model. With your own key, at your own cost.
 app.settings.cloud.leaves = Your request and the list of the helper's tools are sent to the provider
@@ -632,7 +638,7 @@ app.settings.cloud.order.cloud.sub = Only when both are missing and you entered 
 app.settings.cloud.order.fixed = 4 · Fixed commands and help topics
 app.settings.cloud.order.fixed.sub = Without any model
 
-## Settings › Assistant: what the helper did (docs/integration/ultar-agentd.md)
+## Settings › Assistant: what the helper did (docs/archiv/integration/ultar-agentd.md)
 app.settings.helper.did = What the assistant did
 app.settings.helper.did.sub = The last requests and what was touched for each. It is kept on this device only, for as many days as set above.
 app.settings.helper.none = Nothing yet
@@ -726,7 +732,7 @@ app.settings.voice.test.missed = Not heard
 app.settings.voice.test.button = Test
 app.settings.voice.privacy = What stays on the device
 app.settings.voice.privacy.sub = Nothing is recorded before the wake word. Speech is analysed on this device and not stored; only your trained words stay.
-## Settings › Apps from other systems (docs/FREMD-APPS.md)
+## Settings › Apps from other systems (docs/archiv/FREMD-APPS.md)
 app.settings.area.foreign = Apps from other systems
 app.settings.foreign.intro = Linux programs run here in isolated cells of their own. None of them is checked by KM Code Craft.
 app.settings.foreign.unavailable = The service for apps from other systems does not answer

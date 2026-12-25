@@ -120,7 +120,8 @@ impl Draft {
     /// nobody else's), for reading only.
     fn open(&self) -> Result<(File, FileSendReply), Refusal> {
         use std::os::fd::AsRawFd;
-        let again = format!("/proc/self/fd/{}", self.file.as_raw_fd());
+        let number = u32::try_from(self.file.as_raw_fd()).map_err(|_| Refusal::Storage)?;
+        let again = ultar_sys::own_descriptor_path(number);
         let flags = OFlags::RDONLY | OFlags::CLOEXEC;
         let fd = open(again, flags, Mode::empty()).map_err(|_| Refusal::Storage)?;
         let reply = FileSendReply {
@@ -176,8 +177,9 @@ impl Handover {
         let place = match (&call.draft, fd) {
             (Some(name), fd) => return Draft::new(fd?, name).ok().map(What::Draft),
             (None, None) => self.chosen_place(caller, named?),
-            (None, Some(fd)) => (self.chosen_by(caller, fd, false).ok())
-                .or_else(|| self.own_file(fd, named?, own)),
+            (None, Some(fd)) => {
+                (self.chosen_by(caller, fd, false).ok()).or_else(|| self.own_file(fd, named?, own))
+            }
         };
         place.map(What::Saved)
     }

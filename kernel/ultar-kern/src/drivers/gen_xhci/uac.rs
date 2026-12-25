@@ -27,6 +27,7 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
+use ultar_ringe::richtung::Dirs;
 use ultar_uac::conv::{self, Resampler};
 use ultar_uac::desc::{self, Choice, Layout};
 use ultar_uac::pace::{interval_us, Pacer};
@@ -45,6 +46,7 @@ pub const KEEP: usize = 64 * 1024;
 
 #[path = "uac_takt.rs"]
 mod takt;
+pub use takt::position;
 use takt::{clock_ranges, set_rate, Fb};
 
 /// One running direction of a card.
@@ -62,6 +64,10 @@ struct Dir {
     queue: VecDeque<u8>,
     /// Transfers completed, with an error, packets without sound to play (silence sent).
     seen: [u32; 3],
+    /// For the position: playing, frames of the card in all packets queued so far and in each one
+    /// that is on its way; recording, frames (48 kHz) kept so far.
+    moved: u64,
+    packet: [u32; TDS],
     /// The feedback endpoint of an asynchronous output.
     fb: Option<Fb>,
 }
@@ -98,7 +104,8 @@ struct Card {
     layout: Layout,
     play: Option<Dir>,
     record: Option<Dir>,
-    open: bool,
+    /// The directions programs hold.
+    open: Dirs,
 }
 
 static CARDS: Mutex<Vec<Card>> = Mutex::new(Vec::new());
@@ -131,14 +138,14 @@ pub(super) fn attach(
         layout,
         play: None,
         record: None,
-        open: false,
+        open: Dirs::NONE,
     });
     Some(what)
 }
 
 /// Whether a program has one of controller `hc` open.
 pub(super) fn held(hc: usize) -> bool {
-    CARDS.lock().iter().any(|c| c.hc == hc && c.open)
+    CARDS.lock().iter().any(|c| c.hc == hc && c.open.any())
 }
 
 /// The device in `slot` left: its card goes away (an open descriptor reads `ENODEV`).
@@ -153,7 +160,7 @@ pub(super) fn remove(hc: &mut Hc, slot: u32) {
         (c.play, c.record) = (None, None);
     }
     list.retain(|c| !(c.hc == hc.index && c.slot == slot));
-    RUNNING.store(list.iter().any(|c| c.open), Ordering::Relaxed);
+    RUNNING.store(list.iter().any(|c| c.open.any()), Ordering::Relaxed);
 }
 
 /// Fill transfer `i` of a playing direction with the next packet and queue it.
@@ -170,6 +177,8 @@ fn arm_out(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
     if have < len {
         d.seen[2] += 1;
     }
+    d.packet[i] = (len / frame) as u32;
+    d.moved += u64::from(d.packet[i]);
     let Some(ring) = hc.ring(slot, d.dci) else { return };
     // IOC, start as soon as possible
     d.trb[i] = ring.push(
@@ -202,6 +211,7 @@ fn keep(d: &mut Dir, i: usize, got: usize) {
     d.resampler.run(&frames, &mut system);
     let mut bytes = Vec::new();
     conv::bytes_of(&system, &mut bytes);
+    d.moved += (bytes.len() / SYSTEM_FRAME) as u64;
     // a reader that fell behind loses the oldest part, never the newest
     let over = (d.queue.len() + bytes.len()).saturating_sub(KEEP);
     d.queue.drain(..over.min(d.queue.len()));
@@ -215,7 +225,7 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         let mut list = CARDS.lock();
         let Some(c) = list
             .iter_mut()
-            .find(|c| c.hc == hc.index && c.slot == slot && c.open)
+            .find(|c| c.hc == hc.index && c.slot == slot && c.open.any())
         else {
             return false;
         };
@@ -298,6 +308,8 @@ fn dir(ch: &Choice, dci: u32, pages: Vec<u64>, high_speed: bool) -> Dir {
         trb: [0; TDS],
         queue: VecDeque::with_capacity(room + 4096),
         seen: [0; 3],
+        moved: 0,
+        packet: [0; TDS],
         fb: None,
     }
 }
@@ -384,8 +396,13 @@ fn stop_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: Dir, what: &str) {
     hc.control(slot, 0x01, 11, 0, u16::from(d.choice.alt.iface), 0, 0);
 }
 
-/// Opens card `index` and starts its streams: returns its serial number.
-pub fn open(index: usize) -> Result<u64, UacError> {
+/// One direction of the card, if the caller wants it and the card has it.
+fn start_wanted(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), ch: Option<&Choice>, wanted: bool) -> Option<Dir> {
+    ch.filter(|_| wanted).and_then(|ch| start_dir(hc, slot, ctx, ch))
+}
+
+/// Opens the directions `dirs` of card `index` and starts their streams: returns its serial number.
+pub fn open(index: usize, dirs: Dirs) -> Result<u64, UacError> {
     let mut g = super::HC.lock();
     let (id, hci, slot, ctx, layout) = {
         let mut list = CARDS.lock();
@@ -393,7 +410,7 @@ pub fn open(index: usize) -> Result<u64, UacError> {
             .iter_mut()
             .find(|c| c.index == index)
             .ok_or(UacError::Gone)?;
-        if c.open {
+        if c.open.shared(dirs).any() {
             return Err(UacError::Busy);
         }
         (c.id, c.hc, c.slot, c.ctx, c.layout.clone())
@@ -402,15 +419,11 @@ pub fn open(index: usize) -> Result<u64, UacError> {
         .iter_mut()
         .find(|h| h.index == hci)
         .ok_or(UacError::Gone)?;
-    let mut play = layout
-        .play
-        .as_ref()
-        .and_then(|ch| start_dir(hc, slot, ctx, ch));
-    let mut record = layout
-        .record
-        .as_ref()
-        .and_then(|ch| start_dir(hc, slot, ctx, ch));
-    if play.is_none() && record.is_none() {
+    let mut play = start_wanted(hc, slot, ctx, layout.play.as_ref(), dirs.plays());
+    let mut record = start_wanted(hc, slot, ctx, layout.record.as_ref(), dirs.records());
+    // (a direction the card does not have is none that failed: it plays nothing, or records nothing)
+    let has = dirs.plays() && layout.play.is_some() || dirs.records() && layout.record.is_some();
+    if has && play.is_none() && record.is_none() {
         return Err(UacError::Io);
     }
     for i in 0..TDS {
@@ -418,53 +431,54 @@ pub fn open(index: usize) -> Result<u64, UacError> {
         record.iter_mut().for_each(|d| arm_in(hc, slot, d, i));
     }
     play.iter_mut().filter_map(|d| d.fb.as_mut()).for_each(|f| f.arm_all(hc, slot));
-    let rates = (
-        play.as_ref().map_or(0, |d| d.choice.rate),
-        record.as_ref().map_or(0, |d| d.choice.rate),
-    );
     let mut dcis: Vec<u32> = play.iter().chain(record.iter()).map(|d| d.dci).collect();
     dcis.extend(play.iter().filter_map(|d| d.fb.as_ref()).map(|f| f.dci));
+    let started = [(play.as_ref(), "playing"), (record.as_ref(), "recording")];
+    for (d, what) in started.into_iter().filter_map(|(d, w)| d.map(|d| (d, w))) {
+        crate::kprintln!("[uac] usb{index} runs: {what} at {} Hz", d.choice.rate);
+    }
     let mut list = CARDS.lock();
     let Some(c) = list.iter_mut().find(|c| c.id == id) else {
         drop(list);
-        [(play, "playing"), (record, "recording")]
-            .into_iter()
-            .for_each(|(d, w)| d.into_iter().for_each(|d| stop_dir(hc, slot, ctx, d, w)));
+        stop_dirs(hc, slot, ctx, play, record);
         return Err(UacError::Gone);
     };
-    (c.play, c.record, c.open) = (play, record, true);
+    c.open.take(dirs);
+    if dirs.plays() {
+        c.play = play;
+    }
+    if dirs.records() {
+        c.record = record;
+    }
     drop(list);
     RUNNING.store(true, Ordering::Relaxed);
     dcis.into_iter()
         .for_each(|dci| w32(hc.db + slot as u64 * 4, dci));
-    crate::kprintln!(
-        "[uac] usb{index} runs: playing at {} Hz, recording at {} Hz (0: not there)",
-        rates.0,
-        rates.1
-    );
     Ok(id)
 }
 
-/// The descriptor of card `id` was closed: stop its streams.
-pub fn close(id: u64) {
+fn stop_dirs(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), play: Option<Dir>, record: Option<Dir>) {
+    play.into_iter().for_each(|d| stop_dir(hc, slot, ctx, d, "playing"));
+    record.into_iter().for_each(|d| stop_dir(hc, slot, ctx, d, "recording"));
+}
+
+/// A descriptor of card `id` was closed: the streams of its directions stop.
+pub fn close(id: u64, dirs: Dirs) {
     let mut g = super::HC.lock();
-    let stop = {
+    let (hci, slot, ctx, play, record) = {
         let mut list = CARDS.lock();
         let Some(c) = list.iter_mut().find(|c| c.id == id) else {
             return;
         };
-        c.open = false;
-        (c.hc, c.slot, c.ctx, c.play.take(), c.record.take())
+        c.open.give(dirs);
+        let play = if dirs.plays() { c.play.take() } else { None };
+        let record = if dirs.records() { c.record.take() } else { None };
+        (c.hc, c.slot, c.ctx, play, record)
     };
-    let (hci, slot, ctx, play, record) = stop;
     if let Some(hc) = g.iter_mut().find(|h| h.index == hci) {
-        play.into_iter()
-            .for_each(|d| stop_dir(hc, slot, ctx, d, "playing"));
-        record
-            .into_iter()
-            .for_each(|d| stop_dir(hc, slot, ctx, d, "recording"));
+        stop_dirs(hc, slot, ctx, play, record);
     }
-    RUNNING.store(CARDS.lock().iter().any(|c| c.open), Ordering::Relaxed);
+    RUNNING.store(CARDS.lock().iter().any(|c| c.open.any()), Ordering::Relaxed);
 }
 
 /// Pump the host controllers while a card runs (quick; from reads, writes and the tick).
@@ -478,7 +492,7 @@ pub fn poll() {
     let hcs: Vec<usize> = CARDS
         .lock()
         .iter()
-        .filter(|c| c.open)
+        .filter(|c| c.open.any())
         .map(|c| c.hc)
         .collect();
     for hc in g.iter_mut().filter(|h| hcs.contains(&h.index)) {

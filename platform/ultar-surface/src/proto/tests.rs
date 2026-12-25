@@ -114,7 +114,7 @@ fn sample_events() -> Vec<Event> {
         Event::ShellKey { code: 125, modifiers: Modifiers(Modifiers::SUPER), serial: 9 },
         Event::WindowsChanged { windows: vec![] },
         Event::WindowsChanged {
-            windows: vec![ShellWindow { id: 4, app_id: "org.ultar.files".into(), title: "الملفات".into(), state: WindowState::Minimized, focused: false, unresponsive: true, output: OutputId(1), workspace: ALL_WORKSPACES }],
+            windows: vec![ShellWindow { id: 4, app_id: "org.ultar.files".into(), title: "الملفات".into(), state: WindowState::Minimized, focused: false, unresponsive: true, output: OutputId(1), workspace: ALL_WORKSPACES, waiting: true }],
         },
         Event::KeyboardLayouts { names: vec![], active: 0 },
         Event::KeyboardLayouts { names: vec!["ar".into(), "en".into()], active: 1 },
@@ -124,7 +124,7 @@ fn sample_events() -> Vec<Event> {
         Event::Workspaces { current: 1, count: 2 },
         Event::EdgeSwipe { edge: SwipeEdge::Bottom, held: true },
         Event::EdgeSwipe { edge: SwipeEdge::Side, held: false },
-        Event::OutputDetails(Box::new(OutputDetails { id: OutputId(2), connector: "eDP-1".into(), identity: OutputIdentity { manufacturer: "BOE".into(), product: 0x0abc, serial: 0, name: String::new() }, internal: true, size_mm: (344, 194), preferred: OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }, current: OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }, modes: vec![OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }] })),
+        Event::OutputDetails(Box::new(OutputDetails { id: OutputId(2), connector: "eDP-1".into(), identity: OutputIdentity { manufacturer: "BOE".into(), product: 0x0abc, serial: 0, name: String::new() }, internal: true, size_mm: (344, 194), preferred: OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }, current: OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }, modes: vec![OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }], picture: PICTURE })),
         Event::OutputSetupDone { serial: 3, outcome: SetupOutcome::Refused(SetupRefusal::Busy) },
         Event::OutputSetupDone { serial: 4, outcome: SetupOutcome::RevertedTimeout },
         Event::OutputsDetected { count: 2 },
@@ -133,6 +133,37 @@ fn sample_events() -> Vec<Event> {
 
 fn split(frame: &[u8]) -> (u16, &[u8]) {
     (u16::from_le_bytes([frame[4], frame[5]]), &frame[HEADER..])
+}
+
+const PICTURE: OutputPicture = OutputPicture {
+    brightness: Some(300),
+    primaries: Some([(655, 338), (307, 614), (154, 61), (320, 337)]),
+    gamma_centi: 220,
+    hdr_display: true,
+    hdr_plane: false,
+};
+
+/// The brightness and the colours of an output.
+fn picture_requests() -> Vec<Request> {
+    let output = OutputId(1);
+    let mut map = ColourMap {
+        matrix: [65_536, -120, 0, 0, 65_536, 0, 7, 0, 60_000],
+        curves: [[0; CURVE_SAMPLES]; 3],
+    };
+    for (i, v) in map.curves[2].iter_mut().enumerate() {
+        *v = i as u16 * 257;
+    }
+    vec![
+        Request::ConfigureBrightness {
+            output,
+            permille: 1000,
+        },
+        Request::ConfigureColour { output, map: None },
+        Request::ConfigureColour {
+            output,
+            map: Some(Box::new(map)),
+        },
+    ]
 }
 
 fn input_requests() -> Vec<Request> {
@@ -183,7 +214,7 @@ fn every_request_round_trips_and_truncation_fails() {
             action: WindowAction::Back,
         },
     ];
-    let input = input_requests();
+    let input = input_requests().into_iter().chain(picture_requests());
     let bridge = [
         Request::BridgeSetSelection { mimes: mimes() },
         Request::BridgeReadSelection {
@@ -389,6 +420,7 @@ fn shell_messages_refuse_bad_values() {
     let many: Vec<ShellWindow> = (0..70)
         .map(|i| ShellWindow {
             workspace: 0,
+            waiting: false,
             id: i,
             app_id: String::new(),
             title: String::new(),
@@ -472,6 +504,7 @@ fn thumbnails_and_workspaces_out_of_bounds_are_refused() {
         unresponsive: false,
         output: OutputId(0),
         workspace: MAX_WORKSPACES as u8,
+        waiting: false,
     };
     let frame = Event::WindowsChanged { windows: vec![w] }.encode().unwrap();
     assert!(

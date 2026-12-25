@@ -125,15 +125,13 @@ fn run_steps() -> Vec<String> {
 /// The files below `folder` and their bytes.
 fn weigh(folder: &Path) -> (usize, u64) {
     let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
-    entries.fold((0, 0), |(files, bytes), entry| {
-        match entry.metadata() {
-            Ok(m) if m.is_dir() => {
-                let (f, b) = weigh(&entry.path());
-                (files + f, bytes + b)
-            }
-            Ok(m) => (files + 1, bytes + m.len()),
-            Err(_) => (files, bytes),
+    entries.fold((0, 0), |(files, bytes), entry| match entry.metadata() {
+        Ok(m) if m.is_dir() => {
+            let (f, b) = weigh(&entry.path());
+            (files + f, bytes + b)
         }
+        Ok(m) => (files + 1, bytes + m.len()),
+        Err(_) => (files, bytes),
     })
 }
 

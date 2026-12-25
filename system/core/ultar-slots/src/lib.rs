@@ -5,7 +5,7 @@
 //! kernel (`kernel/ultar-kern`) exchange about the two system slots:
 //!
 //! * [`table`] – the 64-byte slot table (two copies) and [`table::select`], the start decision
-//!   (format: `docs/SYSTEM-UPDATE.md` §2.5);
+//!   (format: `docs/archiv/SYSTEM-UPDATE.md` §2.5);
 //! * [`layout`] – partition names, where the table copies and slot records lie on the
 //!   `ULTAR-BOOTCTL` partition, the size rules, and the `ultar.slot=` load option;
 //! * [`meta`] – the per-slot record (verity root hash) written by the updater;

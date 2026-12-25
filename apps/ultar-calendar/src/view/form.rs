@@ -46,16 +46,37 @@ impl CalendarApp {
         };
         let body = Flex::column().gap(Space::S12).cross(CrossAlign::Stretch);
         let body = Scroll::new().flex(body.padding(beside));
-        let body = self.ui.add_sized(dialog, body, Sizing::AUTO.with_height(high))?;
-        let name = self.text(body, "calendar.field.title", &form.title, MAX_TITLE, Field::Title)?;
+        let body = self
+            .ui
+            .add_sized(dialog, body, Sizing::AUTO.with_height(high))?;
+        let name = self.text(
+            body,
+            "calendar.field.title",
+            &form.title,
+            MAX_TITLE,
+            Field::Title,
+        )?;
         if editing.fault == Some(Fault::Title) {
-            self.ui.set_error(name, Some(Label::key(Fault::Title.key())))?;
+            self.ui
+                .set_error(name, Some(Label::key(Fault::Title.key())))?;
         }
         self.when(body, editing)?;
         self.repeats_part(body, editing)?;
         self.remind_part(body, form)?;
-        self.text(body, "calendar.field.place", &form.place, MAX_PLACE, Field::Place)?;
-        self.text(body, "calendar.field.note", &form.note, MAX_NOTE, Field::Note)?;
+        self.text(
+            body,
+            "calendar.field.place",
+            &form.place,
+            MAX_PLACE,
+            Field::Place,
+        )?;
+        self.text(
+            body,
+            "calendar.field.note",
+            &form.note,
+            MAX_NOTE,
+            Field::Note,
+        )?;
         if let Some(fault) = editing.fault.filter(|f| *f != Fault::Title) {
             let bar = InfoBar::new(Tone::Danger, Label::key(fault.key()));
             self.ui.add(dialog, bar)?;
@@ -79,7 +100,10 @@ impl CalendarApp {
         field: Field,
     ) -> Result<NodeId, UiError> {
         // the service counts bytes, a letter of an Arabic word has two
-        let input = TextField::new(Label::key(key)).labelled().max_len(most / 2).text(text);
+        let input = TextField::new(Label::key(key))
+            .labelled()
+            .max_len(most / 2)
+            .text(text);
         let node = self.ui.add(parent, input)?;
         Ok(self.nodes.mark(node, Target::Form(field)))
     }
@@ -87,7 +111,9 @@ impl CalendarApp {
     /// Whole days, start and end.
     fn when(&mut self, body: NodeId, editing: &Editing) -> Result<(), UiError> {
         let form = &editing.form;
-        let row = self.ui.add(body, Row::new(Label::key("calendar.field.all_day")))?;
+        let row = self
+            .ui
+            .add(body, Row::new(Label::key("calendar.field.all_day")))?;
         let whole = Switch::new(Label::key("calendar.field.all_day"), form.all_day);
         let whole = self.ui.add(row, whole)?;
         self.nodes.mark(whole, Target::Form(Field::AllDay));
@@ -107,7 +133,8 @@ impl CalendarApp {
                 self.nodes.mark(input, Target::Form(Field::Time(first)));
                 let wrong = if first { Fault::Start } else { Fault::End };
                 if editing.fault == Some(wrong) {
-                    self.ui.set_error(input, Some(Label::key("calendar.fault.here")))?;
+                    self.ui
+                        .set_error(input, Some(Label::key("calendar.fault.here")))?;
                 }
             }
             self.small_month(body, editing, pick)?;
@@ -124,7 +151,9 @@ impl CalendarApp {
         let tr = self.ui.translator();
         let day = days::medium(editing.chosen(pick), tr);
         let name = Label::data(&days::long(editing.chosen(pick), tr));
-        let node = self.ui.add_sized(row, Button::new(Label::data(&day)), Sizing::grow(1))?;
+        let node = self
+            .ui
+            .add_sized(row, Button::new(Label::data(&day)), Sizing::grow(1))?;
         self.ui.set_accessible_name(node, Some(name))?;
         self.nodes.mark(node, Target::Form(Field::Day(pick)));
         Ok(())
@@ -137,7 +166,8 @@ impl CalendarApp {
         let row = Flex::row().gap(Space::S4).cross(CrossAlign::Center);
         let row = self.ui.add(body, row)?;
         let title = Label::data(&month.title(self.ui.translator()));
-        self.ui.add_sized(row, super::heading(title, TypeSize::S15), Sizing::grow(1))?;
+        self.ui
+            .add_sized(row, super::heading(title, TypeSize::S15), Sizing::grow(1))?;
         for (icon, key, later) in [
             (IconId::Back, "calendar.prev", false),
             (IconId::Forward, "calendar.next", true),
@@ -174,7 +204,10 @@ impl CalendarApp {
             return Ok(());
         }
         let known = if form.has_other_rule() { 7 } else { 6 };
-        let options = Repeat::KEYS[..known].iter().map(|k| Label::key(*k)).collect();
+        let options = Repeat::KEYS[..known]
+            .iter()
+            .map(|k| Label::key(*k))
+            .collect();
         let chosen = (form.repeat.index(), Field::Repeat);
         self.choice(body, "calendar.field.repeat", options, chosen)?;
         if let Repeat::Weekly { days, .. } = &form.repeat {
@@ -183,7 +216,9 @@ impl CalendarApp {
         if form.repeat == Repeat::Never {
             return Ok(());
         }
-        let ends = ["calendar.ends.never", "calendar.ends.day"].map(Label::key).to_vec();
+        let ends = ["calendar.ends.never", "calendar.ends.day"]
+            .map(Label::key)
+            .to_vec();
         let chosen = (usize::from(form.until.is_some()), Field::Ends);
         self.choice(body, "calendar.field.ends", ends, chosen)?;
         if form.until.is_some() {
@@ -211,7 +246,11 @@ impl CalendarApp {
     }
 
     fn remind_part(&mut self, body: NodeId, form: &Form) -> Result<(), UiError> {
-        let offered: &[Option<u32>] = if form.all_day { &DAY_REMINDERS } else { &REMINDERS };
+        let offered: &[Option<u32>] = if form.all_day {
+            &DAY_REMINDERS
+        } else {
+            &REMINDERS
+        };
         let tr = self.ui.translator();
         let mut words: Vec<Label> = offered
             .iter()
@@ -223,6 +262,11 @@ impl CalendarApp {
             words.push(Label::data(&reminder(form.reminder, form.all_day, tr)));
             words.len() - 1
         });
-        self.choice(body, "calendar.field.reminder", words, (chosen, Field::Reminder))
+        self.choice(
+            body,
+            "calendar.field.reminder",
+            words,
+            (chosen, Field::Reminder),
+        )
     }
 }

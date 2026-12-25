@@ -4,7 +4,7 @@
 //! Stages N0–N2: identification and power (N0), the NPU's MMU, firmware start and IPC (N1), jobs
 //! through a job queue with a doorbell (N2). The logic lives in `drivers/kernel/intel-npu` (pure,
 //! tested on the host); this module adds MMIO, kernel memory, the start guard and reports.
-//! Plan and state: `docs/integration/intel-npu.md`.
+//! Plan and state: `docs/archiv/integration/intel-npu.md`.
 //!
 //! Default: on, guarded (`guard`). The probe only binds and reads; the NPU is powered and its
 //! firmware started on first use ([`run::ensure_running`]) and powered down when idle.
@@ -50,6 +50,25 @@ impl Driver for Drv {
 
     fn matches(&self, d: &PciDev) -> bool {
         d.vendor == ident::VENDOR && ident::known(d.device)
+    }
+
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+
+    /// Programs hold job contexts: their buffers are mapped into the NPU.
+    fn in_use(&self, _d: &PciDev) -> bool {
+        DEVICE.lock().as_ref().and_then(|n| n.dev.as_ref()).is_some_and(|d| d.contexts() > 0)
+    }
+
+    /// Teardown: interrupt sources off, the firmware stopped, the IP reset, the clock off; its memory goes back
+    /// ([`run::stop`]), then its message. Programs that still have the node open get "no device".
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let taken = DEVICE.lock().take();
+        BOUND.store(false, core::sync::atomic::Ordering::Relaxed);
+        let done = taken.map_or(Ok(()), |mut npu| run::stop(&mut npu));
+        irq::release(d);
+        done
     }
 
     fn probe(&self, d: &PciDev) -> Result<()> {

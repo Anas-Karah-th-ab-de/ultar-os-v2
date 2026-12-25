@@ -9,7 +9,7 @@
 //! [`STORE_METHOD`]: the launcher asks the person first (system dialog, texts in [`PART`]).
 //!
 //! Every app runs as its own user in its own cell with exactly the granted
-//! permissions its signed manifest declares (`docs/integration/ultar-launcher.md`).
+//! permissions its signed manifest declares (`docs/archiv/integration/ultar-launcher.md`).
 
 use crate::message::{Call, Message};
 use serde::{Deserialize, Serialize};
@@ -304,7 +304,7 @@ pub const FOREIGN_METHOD: &str = "foreign";
 pub const MAX_FOREIGN_MANIFEST: usize = 16 * 1024;
 
 /// `launcher.install_foreign` – registers an app from another system
-/// (`docs/FREMD-APPS.md`): the service for such apps sends the manifest it made
+/// (`docs/archiv/FREMD-APPS.md`): the service for such apps sends the manifest it made
 /// (kind `compat-deb` …); the app gets the profile `app.foreign`, its own user and
 /// data directory. Only callers that hold `launcher.foreign`.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

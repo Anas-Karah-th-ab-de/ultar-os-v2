@@ -60,7 +60,6 @@ impl Memory {
             let _ = store::save(file, &kept);
         }
     }
-
 }
 
 impl VolumeService {
@@ -115,7 +114,10 @@ mod tests {
         // it crashes: the run after it knows nothing and looks for itself
         drop(next);
         let anew = run(&dir, &[("usb0-0", false)]).memory;
-        assert!(anew.removable, "a stick that is only read can be pulled too");
+        assert!(
+            anew.removable,
+            "a stick that is only read can be pulled too"
+        );
         assert!(!anew.present.plugged("kern:usb0-0"));
         std::fs::remove_dir_all(&dir).unwrap();
     }

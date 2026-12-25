@@ -200,7 +200,7 @@ fn publish_dir(
 /// * With it, in the system profile (KM Code Craft's own apps, e.g. the browser that must open a router's
 ///   page): the host's network as before.
 /// * With it, in any other profile: a namespace of its own with the barrier – the internet, but no host
-///   loopback, no address of the device, no LAN, broadcast or multicast (`docs/integration/zell-netz.md`);
+///   loopback, no address of the device, no LAN, broadcast or multicast (`docs/archiv/integration/zell-netz.md`);
 ///   with `network.local` as well the devices of the local network, by the wider form of the barrier.
 ///   A kernel without the barrier stops the start unless the operator accepted `net-guard`.
 fn network(
@@ -400,7 +400,9 @@ pub(crate) fn prepare(
     };
     // the service of an app starts beside its windows: they keep the room they have
     let windows = core.instances.get(&(id.clone(), Role::Ui));
-    let windows = windows.and_then(|i| i.more.as_ref()).map_or(1, |m| m.windows);
+    let windows = windows
+        .and_then(|i| i.more.as_ref())
+        .map_or(1, |m| m.windows);
     let group_dir = group(core, id, role, room.of(windows), limits.pids)?;
     let dev = dev_mode(cell, platform);
     let (keep, camera) = kept_rights(

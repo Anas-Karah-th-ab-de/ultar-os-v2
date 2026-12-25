@@ -50,9 +50,24 @@ fn methods() -> Vec<(u8, Method)> {
                 key: Zeroizing::new(c.device_key.clone()),
             },
         ),
-        (kind::PEAP, Method::Peap { password: password() }),
-        (kind::TTLS, Method::TtlsPap { password: password() }),
-        (kind::TTLS, Method::TtlsMschapV2 { password: password() }),
+        (
+            kind::PEAP,
+            Method::Peap {
+                password: password(),
+            },
+        ),
+        (
+            kind::TTLS,
+            Method::TtlsPap {
+                password: password(),
+            },
+        ),
+        (
+            kind::TTLS,
+            Method::TtlsMschapV2 {
+                password: password(),
+            },
+        ),
     ]
 }
 
@@ -72,7 +87,11 @@ fn talk(profile: &Profile, mut server: Server) -> Result<(Key, Server, usize), R
                 say = next;
             }
             Step::Done(key) => {
-                assert_eq!(server.key.as_deref(), Some(&key[..]), "both have the same key");
+                assert_eq!(
+                    server.key.as_deref(),
+                    Some(&key[..]),
+                    "both have the same key"
+                );
                 return Ok((key, server, n));
             }
             Step::Failed(r) => return Err(r),
@@ -135,11 +154,23 @@ fn a_server_without_the_right_certificate() {
     let old = Certificates::make(NAME, true);
     let (kind, method) = methods().remove(2); // the password itself would go into the tunnel
     for versions in [TLS12, TLS13] {
-        let wish = Wish { versions, ..Wish::new(kind) };
+        let wish = Wish {
+            versions,
+            ..Wish::new(kind)
+        };
         let p = profile(method.clone());
-        assert_eq!(refused(&p, Server::new(wish.clone(), &stranger)), Some(Reason::Untrusted));
-        let p = Profile { trust: trust(&old, None), ..p };
-        assert_eq!(refused(&p, Server::new(wish.clone(), &old)), Some(Reason::Expired));
+        assert_eq!(
+            refused(&p, Server::new(wish.clone(), &stranger)),
+            Some(Reason::Untrusted)
+        );
+        let p = Profile {
+            trust: trust(&old, None),
+            ..p
+        };
+        assert_eq!(
+            refused(&p, Server::new(wish.clone(), &old)),
+            Some(Reason::Expired)
+        );
         for (domain, fits) in [
             ("firma.example", true),
             (NAME, true),
@@ -153,13 +184,22 @@ fn a_server_without_the_right_certificate() {
                 ..profile(method.clone())
             };
             let want = if fits { None } else { Some(Reason::WrongName) };
-            assert_eq!(refused(&p, Server::new(wish.clone(), certificates())), want, "{domain}");
+            assert_eq!(
+                refused(&p, Server::new(wish.clone(), certificates())),
+                want,
+                "{domain}"
+            );
         }
         let p = Profile {
-            trust: Trust::Public { domain: NAME.into() },
+            trust: Trust::Public {
+                domain: NAME.into(),
+            },
             ..profile(method.clone())
         };
-        assert_eq!(refused(&p, Server::new(wish.clone(), certificates())), Some(Reason::Untrusted));
+        assert_eq!(
+            refused(&p, Server::new(wish.clone(), certificates())),
+            Some(Reason::Untrusted)
+        );
     }
 }
 
@@ -168,10 +208,16 @@ fn a_server_without_the_right_certificate() {
 fn the_servers_own_certificate_as_the_trusted_one() {
     let c = certificates();
     let p = |pem: &str| Profile {
-        trust: Trust::Certificate { pem: pem.into(), domain: None },
+        trust: Trust::Certificate {
+            pem: pem.into(),
+            domain: None,
+        },
         ..profile(methods().remove(1).1)
     };
-    assert_eq!(refused(&p(&c.server), Server::new(Wish::new(kind::PEAP), c)), None);
+    assert_eq!(
+        refused(&p(&c.server), Server::new(Wish::new(kind::PEAP), c)),
+        None
+    );
     let other = Certificates::make(NAME, false);
     let got = refused(&p(&other.server), Server::new(Wish::new(kind::PEAP), c));
     assert_eq!(got, Some(Reason::Untrusted));
@@ -181,7 +227,10 @@ fn the_servers_own_certificate_as_the_trusted_one() {
 fn a_server_that_does_not_know_the_password() {
     for i in [1, 3] {
         let (kind, method) = methods().remove(i);
-        let wish = Wish { impostor: true, ..Wish::new(kind) };
+        let wish = Wish {
+            impostor: true,
+            ..Wish::new(kind)
+        };
         let got = refused(&profile(method), Server::new(wish, certificates()));
         assert_eq!(got, Some(Reason::Impostor), "type {kind}");
     }
@@ -195,7 +244,10 @@ fn a_certificate_of_a_stranger_is_refused_by_the_server() {
         key: Zeroizing::new(other.device_key.clone()),
     };
     for versions in [TLS12, TLS13] {
-        let wish = Wish { versions, ..Wish::new(kind::TLS) };
+        let wish = Wish {
+            versions,
+            ..Wish::new(kind::TLS)
+        };
         let got = refused(&profile(method.clone()), Server::new(wish, certificates()));
         assert_eq!(got, Some(Reason::Refused));
     }
@@ -203,21 +255,44 @@ fn a_certificate_of_a_stranger_is_refused_by_the_server() {
 
 #[test]
 fn profiles_that_check_nothing_cannot_be_made() {
-    let p = |trust| Profile { trust, ..profile(methods().remove(1).1) };
+    let p = |trust| Profile {
+        trust,
+        ..profile(methods().remove(1).1)
+    };
     for t in [
-        Trust::Public { domain: String::new() },
-        Trust::Public { domain: " . ".into() },
-        Trust::Certificate { pem: String::new(), domain: None },
-        Trust::Certificate { pem: "-----BEGIN CERTIFICATE-----\nxx\n".into(), domain: None },
-        Trust::Certificate { pem: certificates().authority.clone(), domain: Some(".".into()) },
+        Trust::Public {
+            domain: String::new(),
+        },
+        Trust::Public {
+            domain: " . ".into(),
+        },
+        Trust::Certificate {
+            pem: String::new(),
+            domain: None,
+        },
+        Trust::Certificate {
+            pem: "-----BEGIN CERTIFICATE-----\nxx\n".into(),
+            domain: None,
+        },
+        Trust::Certificate {
+            pem: certificates().authority.clone(),
+            domain: Some(".".into()),
+        },
     ] {
-        assert_eq!(Peer::new(&p(t.clone()), random()).err(), Some(Reason::Profile), "{t:?}");
+        assert_eq!(
+            Peer::new(&p(t.clone()), random()).err(),
+            Some(Reason::Profile),
+            "{t:?}"
+        );
     }
     let no_key = Method::Tls {
         chain: certificates().device.clone(),
         key: Zeroizing::new("x".into()),
     };
-    assert_eq!(Peer::new(&profile(no_key), random()).err(), Some(Reason::Profile));
+    assert_eq!(
+        Peer::new(&profile(no_key), random()).err(),
+        Some(Reason::Profile)
+    );
 }
 
 /// Four bytes anybody can send: a success counts only once this side is satisfied.
@@ -230,7 +305,10 @@ fn a_success_too_early_is_none() {
     loop {
         if server.key.is_none() {
             for id in 0..=255 {
-                assert!(matches!(peer.receive(&end(SUCCESS, id)), Step::Nothing), "step {steps}");
+                assert!(
+                    matches!(peer.receive(&end(SUCCESS, id)), Step::Nothing),
+                    "step {steps}"
+                );
             }
         }
         match peer.receive(&say) {
@@ -251,7 +329,10 @@ fn a_repeated_request_gets_the_same_answer_and_another_method_a_no() {
         Step::Answer(a) => a,
         _ => vec![],
     };
-    assert_eq!(answer(&packet(1, 5, kind::TLS, &[0x20])), packet(2, 5, kind::NAK, &[kind::PEAP]));
+    assert_eq!(
+        answer(&packet(1, 5, kind::TLS, &[0x20])),
+        packet(2, 5, kind::NAK, &[kind::PEAP])
+    );
     let hello = packet(1, 6, kind::NOTIFICATION, b"hello");
     assert_eq!(answer(&hello), packet(2, 6, kind::NOTIFICATION, &[]));
     let start = {
@@ -261,5 +342,8 @@ fn a_repeated_request_gets_the_same_answer_and_another_method_a_no() {
     let hello = answer(&start);
     assert!(hello.len() > 100);
     assert_eq!(answer(&start), hello, "not a second conversation");
-    assert!(answer(&packet(1, 77, kind::TLS, &[0x20])).is_empty(), "once begun no other method");
+    assert!(
+        answer(&packet(1, 77, kind::TLS, &[0x20])).is_empty(),
+        "once begun no other method"
+    );
 }

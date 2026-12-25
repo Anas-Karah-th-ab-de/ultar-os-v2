@@ -1,4 +1,4 @@
-# Device identity (ultar-ident, docs/DEVICE-IDENTITY.md §12), once at every start: creates the
+# Device identity (ultar-ident, docs/archiv/DEVICE-IDENTITY.md §12), once at every start: creates the
 # installation secret at the first start (/data/ultar/ident, 0700 root, encrypted under the key of the
 # machine's TPM, /proc/ultar/ident_key), compares the hardware anchors
 # of the kernel (/proc/ultar/ident) with the stored ones and publishes the device code and the

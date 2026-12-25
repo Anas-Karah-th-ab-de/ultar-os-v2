@@ -30,11 +30,8 @@ impl State {
         if self.system_key(code, state, Modifiers(mods)) {
             return;
         }
-        if self.layout_keys(code, state) {
-            self.session.shell.super_tap_used();
-            return;
-        }
-        if state == KeyState::Pressed && self.shortcut(code, Modifiers(mods)) {
+        let pressing = state == KeyState::Pressed;
+        if self.layout_keys(code, state) || pressing && self.shortcut(code, Modifiers(mods)) {
             self.session.shell.super_tap_used();
             return;
         }

@@ -6,7 +6,7 @@
 //! „C+ mode“), IEEE 802.3 Klausel 22 (PHY über PHYAR); Ablauf nach dem Redox-Treiber `rtl8168d` (MIT,
 //! Hinweis in `drivers/kernel/THIRD-PARTY.md`), hier im Abfragebetrieb wie `gen-intel-eth`.
 //! Jeder Empfangsdeskriptor wird vor dem Lesen geprüft (`ultar_ringe::rtl8169`).
-//! Belegstufe: gebaut; QEMU hat kein Modell der Karte, Gerät offen (`docs/TREIBER-STAND.md`).
+//! Belegstufe: gebaut; QEMU hat kein Modell der Karte, Gerät offen (`docs/archiv/TREIBER-STAND.md`).
 
 use crate::driver::{Driver, NetDev, Result, NET};
 use crate::iommu::{dma_alloc, DmaDev};
@@ -16,6 +16,7 @@ use alloc::format;
 use alloc::string::String;
 use ultar_ringe::e1000::Empfang;
 use ultar_ringe::rtl8169::{einordnen, EOR, FS, LS, OWN};
+use ultar_ringe::wache::{fertige, Wache, NETZ_MS};
 
 pub struct Drv;
 pub static DRV: Drv = Drv;
@@ -84,6 +85,10 @@ struct Nic {
     tx_bufs: u64,
     rx_next: usize,
     tx_next: usize,
+    /// Rahmen übergeben und fertig, und die Wache darüber ([`NetDev::stuck`]).
+    sent: u64,
+    done: u64,
+    watch: Wache,
 }
 
 /// Register `o`: `b` ist der Speicher-BAR (vom PCI-Scan ungepuffert abgebildet, ≥ 256 Byte), `o` eine
@@ -196,7 +201,7 @@ impl Driver for Drv {
             }
             return Err("out of memory".into());
         };
-        let mut nic = Nic { name: String::new(), mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0 };
+        let mut nic = Nic { name: String::new(), mmio: m, mac, rx_ring, rx_bufs, tx_ring, tx_bufs, rx_next: 0, tx_next: 0, sent: 0, done: 0, watch: Wache::default() };
         let hoch = [rx_ring, rx_bufs, tx_ring, tx_bufs].iter().any(|a| a + (N * BUF) as u64 > 1 << 32);
         if hoch && d.vendor == 0x10ec && d.device == 0x8136 {
             // die Fast-Ethernet-Chips der 8101-Reihe kennen nur 32-Bit-Adressen
@@ -212,7 +217,7 @@ impl Driver for Drv {
         }
         let ps = r8(m, PHYSTATUS);
         let mut nl = NET.lock();
-        let name = format!("eth{}", nl.len());
+        let name = crate::driver::net_name(&nl);
         crate::kprintln!(
             "[rtl8168] {name}: {:04x}:{:04x} Chip {:#010x} MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x} Verbindung {}",
             d.vendor, d.device, tcr & 0x7cf0_0000, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
@@ -231,7 +236,7 @@ impl Driver for Drv {
         w16(m, IMR, 0);
         w8(m, CHIPCMD, 0);
         w8(m, CHIPCMD, CMD_RST);
-        if !wait(|| r8(m, CHIPCMD) & CMD_RST == 0, 1000) {
+        if !wait(|| r8(m, CHIPCMD) & CMD_RST == 0 || r8(m, CHIPCMD) == u8::MAX, 1000) {
             return Err(String::from("reset did not finish"));
         }
         Ok(())
@@ -342,7 +347,13 @@ impl NetDev for Nic {
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         w8(self.mmio, TPPOLL, NPQ);
         self.tx_next = (i + 1) % N;
+        self.sent += 1;
         Ok(())
+    }
+    fn stuck(&mut self, now: u64) -> bool {
+        let ps = r8(self.mmio, PHYSTATUS);
+        self.done = fertige(self.done, self.sent, N, |i| dr(self.tx_ring + i as u64 * 16) & OWN == 0);
+        ps == u8::MAX || self.watch.blick(now, ps & PS_LINK != 0 && self.done < self.sent, self.done, NETZ_MS)
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         let i = self.rx_next;

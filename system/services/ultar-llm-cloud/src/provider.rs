@@ -404,7 +404,7 @@ mod tests {
     }
 }
 
-/// The way to the bought helper key (`docs/PORTAL-KONTO.md`): the account server asks the large
+/// The way to the bought helper key (`docs/archiv/PORTAL-KONTO.md`): the account server asks the large
 /// model; this device sends only the request and a short-lived ticket, never a provider's key.
 pub trait HelperWay: Send + Sync {
     /// One answer through the account server `server` (`https://…`; plain HTTP only on this

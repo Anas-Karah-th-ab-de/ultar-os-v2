@@ -23,7 +23,11 @@ fn entered(tag: &str, partner: &Partner, authority: &[u8]) -> PathBuf {
     let ca = dir.join("stelle.der");
     std::fs::write(&ca, authority).unwrap();
     let file = dir.join("timestamp.toml");
-    let text = format!("url = \"{}\"\nauthority = \"{}\"\n", partner.url, ca.display());
+    let text = format!(
+        "url = \"{}\"\nauthority = \"{}\"\n",
+        partner.url,
+        ca.display()
+    );
     std::fs::write(&file, text).unwrap();
     file
 }
@@ -56,13 +60,20 @@ fn a_signature_gets_a_time_stamp_that_was_checked() {
     assert!(made.len() <= MAX_SIGNATURE);
     verified(made, &[0x42; 32]);
     let parts = signer(made);
-    assert_eq!((parts.len(), parts[6][0]), (7, 0xa1), "beside the signature");
+    assert_eq!(
+        (parts.len(), parts[6][0]),
+        (7, 0xa1),
+        "beside the signature"
+    );
     // the provider saw the digest of the signature and nothing else of it
     let asked = partner.asked.lock().unwrap().clone();
     let imprint = Sha256::digest(der::read(parts[5]).unwrap().1);
     assert_eq!(asked.len(), 1);
     assert!(asked[0].windows(32).any(|w| w == &imprint[..]));
-    assert!(!asked[0].windows(32).any(|w| w == [0x42; 32]), "not the document's");
+    assert!(
+        !asked[0].windows(32).any(|w| w == [0x42; 32]),
+        "not the document's"
+    );
     // the next one follows at once and asks with another number
     let again = sign_reply(&pdf, &[0x42; 32]);
     assert_eq!(again.time_stamp, TimeStamp::Made);
@@ -145,6 +156,9 @@ fn one_signature_follows_the_other_without_a_pause() {
     someone_in_front(&pdf);
     for i in 0..40 {
         let outcome = sign(&pdf, &[i; 32]);
-        assert!(matches!(outcome, SignOutcome::Signed(_)), "{i}: {outcome:?}");
+        assert!(
+            matches!(outcome, SignOutcome::Signed(_)),
+            "{i}: {outcome:?}"
+        );
     }
 }

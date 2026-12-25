@@ -36,7 +36,7 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Printers, 7),
             (Panel::Colour, 4),
             (Panel::Accessibility, 20),
-            (Panel::Sharing, 12),
+            (Panel::Sharing, 13),
             (Panel::Users, 7),
             (Panel::Storage, 6),
             (Panel::Updates, 8),
@@ -47,7 +47,7 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Emergency, 8),
         ]
     );
-    assert_eq!(registry.defs().len(), 292);
+    assert_eq!(registry.defs().len(), 293);
 }
 
 #[test]
@@ -205,6 +205,7 @@ fn scopes_and_admin_settings() {
             "network.ipv6",
             "sharing.ssh",
             "sharing.remote_control",
+            "developer.wifi_hotspot",
             "users.guest",
             "users.auto_login",
             "users.new_kind",

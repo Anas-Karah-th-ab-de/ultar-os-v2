@@ -1,5 +1,5 @@
-# Ultar OS design tokens v2 "Ultar Klar" – the ONE source of every visual value (docs/DESKTOP-SPEC.md §3,
-# UI-UMBAU-PLAN §3.2, docs/ui/STIL-ULTAR-KLAR.md).
+# Ultar OS design tokens v2 "Ultar Klar" – the ONE source of every visual value (docs/archiv/DESKTOP-SPEC.md §3,
+# UI-UMBAU-PLAN §3.2, docs/archiv/ui/STIL-ULTAR-KLAR.md).
 # The UI toolkit (platform/ultar-ui) and the design artboards are both generated from this file.
 # No colour, size or radius may be written anywhere else.
 
@@ -192,6 +192,7 @@ doc = ["office", "kind-text"]
 sheet = ["office", "kind-sheet"]
 pdf = ["office", "place-documents"]
 editor = ["office", "editor"]
+calendar = ["office", "calendar"]
 media = ["media", "media"]
 images = ["media", "kind-image"]
 camera = ["media", "video"]

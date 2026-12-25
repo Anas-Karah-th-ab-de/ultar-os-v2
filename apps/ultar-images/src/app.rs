@@ -70,6 +70,8 @@ pub(crate) struct Tools {
     pub show: Option<crate::app_show::Show>,
     /// The question about a cut that is not saved (`app_leave`).
     pub leave: crate::app_leave::Leave,
+    /// The desktop that takes a picture as its background (`app_wall`).
+    pub wall: crate::app_wall::Wall,
 }
 
 /// A window narrower than this cannot hold every command in one bar: it gets the phone's
@@ -266,9 +268,7 @@ impl ImagesApp {
                 self.view = View::of((picture.width, picture.height));
                 let first = film.as_ref().map(|f| f.frames[0].0.clone());
                 // "less motion": an animation stands still
-                self.playing = film
-                    .filter(|_| !self.ui.reduce_motion())
-                    .map(Playing::of);
+                self.playing = film.filter(|_| !self.ui.reduce_motion()).map(Playing::of);
                 Shown::Picture(first.unwrap_or_else(|| Arc::new(picture)))
             }
             Err(e) => Shown::Failed(e),
@@ -282,7 +282,7 @@ impl ImagesApp {
             return Ok(true);
         }
         let now = Instant::now();
-        if self.poll_print()? || self.poll_files()? || self.play_show(now)? {
+        if self.poll_print()? || self.poll_files()? || self.poll_wall()? || self.play_show(now)? {
             return Ok(true);
         }
         if self.play(now) {
@@ -326,6 +326,7 @@ impl ImagesApp {
             Command::Stop => self.load.is_some(),
             Command::Show => picture && at.is_some_and(|(_, count)| count > 1),
             Command::Undo => self.tools.changes.can_undo(),
+            Command::Background => picture && self.tools.wall.offered(),
             // turned or cut, it is another picture than the file's
             Command::Save => {
                 let changed = self.tools.changes.any() || self.view.turn != 0;
@@ -364,6 +365,10 @@ impl ImagesApp {
             Command::Show => self.start_show(),
             Command::Cut => self.start_cut(),
             Command::Undo => self.undo_cut(),
+            Command::Background => {
+                self.set_background();
+                Ok(())
+            }
             Command::Save => {
                 self.ask_save(Then::Stay);
                 Ok(())

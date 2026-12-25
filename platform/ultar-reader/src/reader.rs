@@ -148,7 +148,9 @@ impl Reader {
         let Some(now) = &self.tree else {
             return Vec::new();
         };
-        let same = before.as_ref().is_some_and(|b| same_surface(&b.window, &now.window));
+        let same = before
+            .as_ref()
+            .is_some_and(|b| same_surface(&b.window, &now.window));
         let focus = focused(&now.nodes).map(id);
         let out = match before.filter(|_| same) {
             Some(before) => self.changed(&before, focus),
@@ -186,9 +188,8 @@ impl Reader {
 
     /// The texts of a dialog from node `from` on, up to the focus.
     fn intro(&self, from: usize, focus: Option<Id>) -> Vec<Out> {
-        let texts = |n: &&TreeNode| {
-            matches!(n.role, TreeRole::Text | TreeRole::Alert | TreeRole::Status)
-        };
+        let texts =
+            |n: &&TreeNode| matches!(n.role, TreeRole::Text | TreeRole::Alert | TreeRole::Status);
         let nodes = self.nodes().iter().skip(from);
         let nodes = nodes.take_while(|n| Some(id(n)) != focus);
         let lines = nodes.filter(texts).map(|n| self.words.node(n));
@@ -224,7 +225,11 @@ impl Reader {
             let led = std::mem::take(&mut self.led);
             if let Some(n) = self.here().filter(|_| focus.is_some() && led != focus) {
                 let line = self.words.node(n);
-                out.push(if out.is_empty() { say(line) } else { then(line) });
+                out.push(if out.is_empty() {
+                    say(line)
+                } else {
+                    then(line)
+                });
             }
         } else if let (Some(was), Some(n)) = (was, self.index(focus).map(|i| &self.nodes()[i])) {
             out.extend(self.in_place(was, n));
@@ -357,16 +362,22 @@ impl Reader {
         let Some(n) = self.here() else {
             return Vec::new();
         };
-        let text = if n.value.is_empty() { &n.name } else { &n.value };
+        let text = if n.value.is_empty() {
+            &n.name
+        } else {
+            &n.value
+        };
         text.chars().collect()
     }
 
     /// The character at the right or left of the one it stands on, as the eye sees the line.
-    fn side(&mut self, right: bool) -> Vec<Out> { // physical
+    fn side(&mut self, right: bool) -> Vec<Out> {
+        // physical
         let letters = self.letters();
         let strong = letters.iter().find(|c| c.is_alphabetic());
         let rtl = strong.is_some_and(|c| ('\u{0590}'..='\u{08FF}').contains(c));
-        let next = if right != rtl { // physical
+        let next = if right != rtl {
+            // physical
             self.letter + 1
         } else {
             self.letter.saturating_sub(1)

@@ -54,7 +54,7 @@ cargo test                     # startet den echten Server auf einem freien Port
 | `ULTRAOS_DEVICE_COOLDOWN_SECS` | Wartezeit beim Ersatz eines verlorenen Geräts **und** Zeit, nach der ein nachträglich hinzugefügtes Gerät ohne Bestätigung andere Geräte verwalten darf (mindestens 3600) | `259200` (72 h) |
 | `ULTRAOS_PASSWORD_FAILURES` | Fehlversuche des Kennworts je Konto **und Client-Adresse** (IPv6: /64) in 15 Minuten (Anmeldung, Kennwort ändern, Geräte-Ersatz zusammen; 1–1000). Danach wird diese Adresse für dieses Konto bis zum Ende des Zeitfensters abgewiesen. Je Konto insgesamt (alle Adressen): 10 Fehlversuche frei, danach wartet jede Prüfung 1–8 s, ab 200 wird abgewiesen – nicht für Anfragen mit dem Token eines verwaltenden Geräts. | `20` |
 | `ULTRAOS_MAX_CONNECTIONS` | gleichzeitig offene Verbindungen des Prozesses (16–1000000). Ist die Grenze erreicht, wird für eine neue Verbindung die älteste **untätige** geschlossen (keine laufende Anfrage, keine laufende Antwort); sind alle tätig, wird die neue geschlossen. | `4096` |
-| `ULTRAOS_PORTAL_PUBKEY` | öffentlicher Schlüssel des Firmenportals (base64, `GET https://code-craft.tech/api/v1/public/ultar/account-key`). Gesetzt: Konten nur noch über das Portal, VPN und Anrufe nur mit gekaufter Funktion (`docs/PORTAL-KONTO.md`) | leer = wie bisher |
+| `ULTRAOS_PORTAL_PUBKEY` | öffentlicher Schlüssel des Firmenportals (base64, `GET https://code-craft.tech/api/v1/public/ultar/account-key`). Gesetzt: Konten nur noch über das Portal, VPN und Anrufe nur mit gekaufter Funktion (`docs/archiv/PORTAL-KONTO.md`) | leer = wie bisher |
 | `ULTRAOS_PORTAL_ENFORCE` | `1`: Konten ohne Portal-Verbindung sind abgeschaltet, bis sie verbunden sind · `0`: laufen weiter | `1` |
 | `ULTRAOS_HELPER_KEY_FILE` | Datei mit dem Schlüssel des Anbieters für den gekauften Helfer-Schlüssel (nie als Umgebungsvariable; Container: schreibgeschützt eingehängt). Fehlt sie: Funktion aus (`helper_not_configured`) | leer = aus |
 | `ULTRAOS_HELPER_API` / `ULTRAOS_HELPER_URL` / `ULTRAOS_HELPER_MODEL` | Schnittstelle `anthropic` oder `openai`, Adresse (nur `https://`), Modell | `anthropic` / `https://api.anthropic.com` / `claude-opus-5-5` |
@@ -262,7 +262,7 @@ Kontos weiter, begrenzt Puffer (512 Rahmen je Verbindung, 70 KB je Rahmen, 64 Ve
 
 **Beglaubigung Pflicht (seit Schema 4).** Ein Verbund-Schlüssel wird nur mit der Beglaubigung durch den
 Geräteschlüssel eines aktiven Geräts desselben Kontos eingetragen und am Relais angenommen (`API.md` §4,
-`docs/DEVICE-IDENTITY.md` §4.1) – eine erbeutete Relais-Marke allein trägt nichts mehr ein. Beim Ausrollen:
+`docs/archiv/DEVICE-IDENTITY.md` §4.1) – eine erbeutete Relais-Marke allein trägt nichts mehr ein. Beim Ausrollen:
 - **Erst die Geräte, dann der Server.** Ein neuer Verbund läuft auch am alten Server; ein alter Verbund
   wird vom neuen Server mit `binding_required` abgewiesen, bis er
   aktualisiert ist – er fragt dann höchstens alle 30 s erneut.

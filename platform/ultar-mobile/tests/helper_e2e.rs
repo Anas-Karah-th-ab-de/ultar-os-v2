@@ -41,6 +41,8 @@ struct Seen {
     field: String,
     said: Option<String>,
     proposal: Option<Point>,
+    /// "Send" on the helper's page: the field stands beside it.
+    send: Option<Point>,
 }
 
 struct World {
@@ -155,7 +157,9 @@ impl World {
             let mut app = ShellProgram::start(&options).unwrap();
             while !stop.load(Ordering::SeqCst) {
                 app.turn().unwrap();
-                let yes = app.locate(&Click::HelperProposal(true));
+                let mut at = |click: Click| app.locate(&click).map(|r| r.center());
+                let yes = at(Click::HelperProposal(true));
+                let send = at(Click::HelperSend);
                 let helper = &app.model.status.helper;
                 let last = helper.talk.last();
                 *seen.lock().unwrap() = Seen {
@@ -163,7 +167,8 @@ impl World {
                     field: helper.query.clone(),
                     said: last.and_then(|t| t.said.as_ref()).map(|t| format!("{t:?}")),
                     figure: app.locate_figure().map(|(_, at)| at),
-                    proposal: yes.map(|r| r.center()),
+                    proposal: yes,
+                    send,
                 };
             }
         }));
@@ -196,6 +201,18 @@ impl World {
         };
         let seen = self.until("the figure", |c, s| s.figure.is_some_and(|at| shown(c, at)));
         seen.figure.unwrap()
+    }
+
+    /// The next word the helper gets.
+    fn asked(&mut self) -> String {
+        let start = Instant::now();
+        while start.elapsed() < LIMIT {
+            if let Ok(asked) = self.asked.try_recv() {
+                return asked;
+            }
+            self.pump(20);
+        }
+        panic!("the helper heard nothing");
     }
 
     fn pump(&mut self, ms: u64) {
@@ -283,15 +300,17 @@ fn the_figure_leads_to_the_helper_and_the_screen_glows_while_it_works() {
     w.tap(at);
     let seen = w.until("the page", |_, s| s.screen == Some(Screen::Helper));
     assert_eq!(seen.figure, None, "the open page stands in its place");
-    // the field: under the title and the badge
-    w.tap(Point::new(120.0, 32.0 + 64.0 + 28.0 + 28.0));
+    // built and laid out: before that every node is at the edge
+    let laid = |_: &Compositor, s: &Seen| s.send.is_some_and(|at| at.x > 0.0);
+    let send = w.until("the field", laid).send.unwrap();
+    w.tap(Point::new(120.0, send.y));
     for code in &MUTE[..4] {
         w.key(*code);
     }
     w.until("typed", |_, s| s.field == "mute");
     w.key(MUTE[4]);
     w.until("the glow", |c, _| c.state.glow() == Some(ColorRole::Accent));
-    assert_eq!(w.asked.recv_timeout(LIMIT).unwrap(), "mute");
+    assert_eq!(w.asked(), "mute");
     let card = |state| Card {
         id: 5,
         state,
@@ -335,9 +354,10 @@ fn the_figure_stays_where_it_was_put_and_a_proposal_is_answered() {
     assert!(kept.trim().split(' ').count() == 2, "{kept}");
     let text = Text::key("agent.suggest.mute").with(TextArg::Verbatim("true".into()));
     w.helper.publish(&Suggestion { id: 9, text }).unwrap();
-    let at = w.until("the proposal", |_, s| s.proposal.is_some()).proposal;
+    let laid = |_: &Compositor, s: &Seen| s.proposal.is_some_and(|at| at.x > 0.0);
+    let at = w.until("the proposal", laid).proposal;
     w.picture("e2e-proposal.png");
     w.tap(at.unwrap());
-    assert_eq!(w.asked.recv_timeout(LIMIT).unwrap(), "9 true");
+    assert_eq!(w.asked(), "9 true");
     w.until("the proposal gone", |_, s| s.proposal.is_none());
 }

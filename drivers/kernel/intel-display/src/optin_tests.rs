@@ -138,3 +138,21 @@ fn only_buffers_nothing_shows_are_released() {
         [0u32; 0]
     );
 }
+
+#[test]
+fn unproven_functions_are_off_until_named() {
+    assert_eq!(More::read(b""), More::default());
+    let some = More::read(b"  grafik ton\r\n fliegen");
+    assert!(some.has(More::SOUND) && some.has(More::GROUND));
+    assert!(!some.has(More::LIGHT) && !some.has(More::SAVING));
+    let less = some.after("-ton").unwrap();
+    assert!(!less.has(More::SOUND) && less.has(More::GROUND));
+    assert_eq!(less.after("+ton"), Some(some));
+    for bad in ["ton", "+fliegen", "+", "", "*ton"] {
+        assert_eq!(some.after(bad), None, "{bad}");
+    }
+    assert_eq!(More::from_bits(some.bits() | 0xf0), some);
+    for (word, what) in More::WORDS {
+        assert_eq!(More::from_bits(what.bits()), what, "{word} survives the kernel's variable");
+    }
+}

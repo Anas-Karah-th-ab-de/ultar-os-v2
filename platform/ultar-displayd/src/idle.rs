@@ -120,7 +120,10 @@ mod tests {
     #[test]
     fn the_times_become_one_request_once_they_are_known() {
         let mut idle = IdleSettings::default();
-        assert!(idle.requests().is_empty(), "nothing before the service said");
+        assert!(
+            idle.requests().is_empty(),
+            "nothing before the service said"
+        );
         assert!(!idle.on_changed("power.mode", &Integer(5)));
         assert!(!idle.on_changed(SCREEN_OFF_AFTER, &Flag(true)));
         assert!(idle.on_changed(SCREEN_OFF_AFTER, &Integer(300)));

@@ -9,6 +9,7 @@ internet over, on the Ultar kernel. Two played cables (gespielt.py): `a` at eth0
                                        last line `HOTSPOT: ALLES OK` or `HOTSPOT: FEHLER …`"""
 import importlib.util
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -153,8 +154,10 @@ def dienst():
 
         def stage(word, seconds=120):
             m.until(f"HOTSPOT: {word}", seconds)
-            m.until("\n", 2)
-            said = [x for x in m.text.splitlines() if x.startswith(f"HOTSPOT: {word}")]
+            end, whole = time.time() + 5, re.compile(rf"^(HOTSPOT: {word}[^\r\n]*)[\r\n]", re.M)
+            # (the line comes in pieces)
+            while not (said := whole.findall(m.text)) and time.time() < end:
+                m.until("\0", 0.2)
             right(said, f"the service: {word}", "; ".join(x for x in m.text.splitlines() if "DIENSTE:" in x)[-400:])
             return (said or [""])[0]
 

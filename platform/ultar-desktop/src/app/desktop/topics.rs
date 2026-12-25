@@ -1,4 +1,4 @@
-//! The retained topics of the system services the shell follows (docs/integration/
+//! The retained topics of the system services the shell follows (docs/archiv/integration/
 //! system-services.md): each report goes into [`Services`](crate::model::services::Services);
 //! the presence flags of the quick settings follow from them.
 
@@ -18,10 +18,10 @@ use ultar_bus::messages::mesh_view::ViewState;
 use ultar_bus::messages::net::{NetState, WifiLink};
 use ultar_bus::messages::notify::Dismissed;
 use ultar_bus::messages::power::PowerActions;
+use ultar_bus::messages::reader::ReaderState;
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
 use ultar_bus::messages::session::SessionState;
-use ultar_bus::messages::reader::ReaderState;
 use ultar_bus::messages::settings::WriteState;
 use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::messages::vpn::VpnState;
@@ -209,7 +209,9 @@ impl ServiceTopics {
         let svc = &mut d.svc;
         let mut any = drain(&self.power, |m| svc.power.actions = Some(m));
         any |= drain(&self.people.session, |m| svc.power.session = Some(m));
-        any |= drain(&self.people.accounts, |m| svc.power.accounts = m.users.len());
+        any |= drain(&self.people.accounts, |m| {
+            svc.power.accounts = m.users.len()
+        });
         any |= drain(&self.audio.state, |m| svc.audio = Some(m));
         any |= drain(&self.audio.level, |m| {
             svc.more.mic_level = Some(m.percent.min(100));
@@ -285,7 +287,9 @@ impl ServiceTopics {
         for card in cards {
             crate::model::helper::show(d, card, now);
         }
-        any |= drain(&self.agent.proposed, |m| crate::model::suggest::show(d, m, now));
+        any |= drain(&self.agent.proposed, |m| {
+            crate::model::suggest::show(d, m, now)
+        });
         // (only the glow follows it: nothing of the shell is built again)
         let glow = &mut d.overview.helper.glow;
         drain(&self.agent.voice, |m| glow.set_voice(m.phase));

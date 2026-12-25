@@ -211,13 +211,19 @@ mod tests {
     #[test]
     fn labels_of_exfat_and_ntfs_are_read() {
         let name = "صور الرحلة";
-        assert_eq!(label(&exfat_image(name)), Some((FsKind::Exfat, name.into())));
+        assert_eq!(
+            label(&exfat_image(name)),
+            Some((FsKind::Exfat, name.into()))
+        );
         let long = "Daten ".repeat(40);
         let kept = label(&ntfs_image(&long)).unwrap();
         assert_eq!((kept.0, kept.1.chars().count()), (FsKind::Ntfs, MAX));
         assert_eq!(label(&ntfs_image("Windows")).unwrap().1, "Windows");
         // without a name there is none
-        assert_eq!(label(&exfat_image("")), Some((FsKind::Exfat, String::new())));
+        assert_eq!(
+            label(&exfat_image("")),
+            Some((FsKind::Exfat, String::new()))
+        );
         assert_eq!(label(&ntfs_image("")), Some((FsKind::Ntfs, String::new())));
     }
 
@@ -234,7 +240,8 @@ mod tests {
                 seed ^= seed >> 7;
                 seed ^= seed << 17;
                 let mut b = image.clone();
-                let at = [seed as usize % 128, 19_456 + seed as usize % 1100][(seed >> 40) as usize % 2];
+                let at =
+                    [seed as usize % 128, 19_456 + seed as usize % 1100][(seed >> 40) as usize % 2];
                 b[at] = (seed >> 32) as u8;
                 let _ = label(&b);
             }

@@ -1,5 +1,5 @@
 # Sign-in to a network that asks for one (802.1X: a company's or a university's Wi-Fi, a cable behind
-# such a switch; docs/integration/netz-anmeldung.md, OFFEN-PLAN 8.5). Speaks EAP and TLS with a server
+# such a switch; docs/archiv/integration/netz-anmeldung.md, OFFEN-PLAN 8.5). Speaks EAP and TLS with a server
 # that nobody has checked yet, with the person's password in its memory – so apart from the network
 # service: its own user without a kernel right, no internet socket, no file. The network service
 # (the only one that may call it) carries the packets. Sleeps until it is needed.

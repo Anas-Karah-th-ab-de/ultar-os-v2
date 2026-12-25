@@ -204,6 +204,14 @@ pub fn unmount(at: &str) -> Result<(), i64> {
     Ok(())
 }
 
+/// Takes every file system of `disk` below `/media` out of the tree, written out: the drive leaves. `Err`: the place
+/// that has to stay (a file is open there, or it belongs to the system).
+pub fn eject(disk: usize) -> Result<(), String> {
+    let mine = |(p, m): &&(String, Mnt)| disk_of(m) == Some(disk) && p != NOWHERE;
+    let places: Vec<String> = MOUNTS.lock().iter().filter(mine).map(|(p, _)| p.clone()).collect();
+    places.into_iter().try_for_each(|at| unmount(&at).map_err(|_| at))
+}
+
 /// The partition behind the place `/media/<name>` (`<disk>-<sector>`): disk, first sector, sectors (0: the
 /// whole disk). Only what the drive's own table names.
 pub fn place(name: &str) -> Option<(usize, u64, u64)> {

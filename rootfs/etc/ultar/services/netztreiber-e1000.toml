@@ -1,6 +1,6 @@
 # Intel LAN of the e1000e family (82571-82574, 82583, I217-I219) driven by a process instead of by the
-# kernel (ADR docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07,
-# docs/integration/pci-griff.md). The kernel hands such a card over only where it can isolate it
+# kernel (ADR docs/archiv/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07,
+# docs/archiv/integration/pci-griff.md). The kernel hands such a card over only where it can isolate it
 # (drivers::USER_MODE_ISOLATED: the card's own VT-d domain and interrupt remapping); elsewhere its own
 # driver gen-intel-eth keeps the card and this process ends with success. Register pages, DMA buffers
 # in the card's domain and the card's MSI come through /dev/ultar/pci. When the process ends the
@@ -18,7 +18,7 @@ geraete = ["8086:fffc"]
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-restart = "on-failure"
+restart = "driver"
 
 [cgroup]
 "memory.max" = "16M"

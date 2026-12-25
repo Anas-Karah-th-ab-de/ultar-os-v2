@@ -1,0 +1,84 @@
+# Ultar-Kern
+
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Kernentwickler, Sicherheitsprüfer
+
+## Zweck
+
+Der Ultar-Kern ist ein eigener Kern in Rust für x86-64. Er verwaltet Speicher, Prozesse, Dateisysteme, Netz und Geräte und bietet
+eine Linux-kompatible Schnittstelle, damit vorhandene Programme laufen. Er stammt nicht von Linux ab.
+
+## Aufbau
+
+| Thema | Ort in `kernel/ultar-kern/src` | Kernaussage |
+|---|---|---|
+| Systemaufrufe | `syscall.rs`, `sockopt.rs`, `fdcalls.rs` | Nummern wie Linux; Unbekanntes wird abgelehnt, nicht stillschweigend bestätigt |
+| Speicher | `mem.rs`, `buddy.rs`, `paging/`, `oom.rs` | Speichermangel beendet den Verursacher, nicht das System |
+| Prozesse | `proc.rs`, `signal.rs`, `waitkey.rs` | Warten je Objekt statt eines Zählers für alles |
+| Rechte und Zellen | `isolation/` | 18 Rechte-Bits, Namensräume, Systemaufruf-Filter |
+| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal; NTFS nur lesend |
+| Verschlüsselung | `crypt.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft |
+| Netz | `socket.rs`, `net.rs`, `ip6.rs`, `vpn.rs`, `firewall.rs`; Logik in `drivers/kernel/tcp`, `ip6`, `firewall` | IPv4; IPv6 gebaut, ab Werk aus; Tunnel über `/dev/net/tun` |
+| Geräte | `pci.rs`, `iommu/`, `svcdev/`, `drivers/` | [treiber.md](treiber.md) |
+| Fehlerfall | `panik.rs`, `wachhund.rs` | anhalten, protokollieren, neu starten |
+
+## Rechte
+
+Ein Prozess hat nur Rechte, die ihm gelassen wurden. Sie werden vererbt und können nur weniger werden. Benutzer 0 allein öffnet
+nichts: Der Vorrang beim Dateizugriff ist ein eigenes Recht (`file_admin`).
+
+| Recht | Erlaubt |
+|---|---|
+| `mount`, `set_id`, `manage_groups`, `cell_chown` | Zellen bauen |
+| `file_admin`, `raw_device` | fremde Dateien, ganze Datenträger |
+| `net_admin`, `set_time`, `reboot`, `kill_any` | Netz einstellen, Uhr, Neustart, fremde Prozesse beenden |
+| `sound`, `camera`, `bluetooth`, `compute`, `input_inject`, `device_nodes` | je eine Geräteklasse |
+| `device_handle` | ein zugewiesenes Gerät als Treiberprozess |
+| `load_driver` | Kerncode laden; bekommt auch der erste Prozess nicht |
+
+Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich auf einen Nummernbereich.
+
+## Schutz des Kerns
+
+- Kein Speicher ist zugleich schreibbar und ausführbar; die CI verlangt null solche Seiten.
+- Programme und Kern liegen bei jedem Start an anderen Adressen.
+- SMEP, SMAP, UMIP und NX sind Pflicht, KPTI läuft nur auf betroffenen Prozessoren.
+- Zufall kommt aus einem ChaCha20-Generator, der erst nach ausreichender Entropie ausgibt.
+
+## IPv6 und VPN
+
+- **IPv6 ist aus**, bis `/etc/ultar/firewall` die Zeile `ipv6 an` enthält. Bis dahin gibt es keinen Socket und keine Adresse. Brandmauer
+  und Netzsperre der Zellen gelten für beide Protokolle, weil alle Stellen denselben Adresstyp `Ip` verlangen.
+- **VPN:** `ultar-vpnd` spricht WireGuard. Bei einem vollen Tunnel lässt der Kern nur den Tunnel, den Server und das eigene Netz hinaus.
+  Die Sperre bleibt, wenn der Dienst abstürzt; nur „VPN aus“ oder das Löschen des Tunnels öffnet sie. Vor dem Start des Netzdienstes gilt sie nicht.
+
+## Verhalten bei einem Kernstopp
+
+Andere Kerne halten an, der Grund kommt in die UEFI-Variable `UltarAbsturz`, nach 10 Sekunden folgt der Neustart. Nach drei Stopps in
+Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
+
+## Grenzen
+
+Keine ladbaren Module, kein ARM64, kein Schlafzustand, bei IPv6 kein DHCPv6. Der ausgelieferte Kern enthält keine Konsole; die
+Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
+
+## Prüfen
+
+```bash
+tools/kern-test/ci.sh                 # alle Kernprüfungen
+tools/kern-test/angriff-test.sh       # Netzangriffe
+tools/kern-test/dauerlast.sh          # Dauerlast
+tools/kern-test/ipv6-e2e.sh           # IPv6
+tools/kern-test/vpn-sperre.sh         # Sperre am Tunnel vorbei
+bash tools/fuzz/run.sh                # Parser mit Zufallseingaben
+```
+
+Diagnose im laufenden System: `/proc/ultar/sicherheit`, `/proc/ultar/cpu-schutz`, `/proc/ultar/geraet`, `/proc/ultar/rechenzeit`.
+
+## Vertiefung im Archiv
+
+[Isolation](../archiv/integration/kernel-isolation.md) · [Kennungen](../archiv/integration/kernel-identities.md) ·
+[Speichergruppen](../archiv/integration/kernel-memory-groups.md) · [ASLR](../archiv/integration/kernel-aslr.md) ·
+[CPU-Schutz](../archiv/integration/kernel-cpu-schutz.md) · [ext4](../archiv/integration/kernel-ext4.md) ·
+[TCP](../archiv/integration/kernel-tcp.md) · [Kernstopp](../archiv/integration/kernel-stopp.md) ·
+[Netz der Zellen](../archiv/integration/zell-netz.md) · [IPv6](../archiv/integration/ipv6.md) ·
+[VPN-Sperre](../archiv/integration/vpn-sperre.md) · [Wine auf dem Kern](../archiv/integration/kern-wine.md)

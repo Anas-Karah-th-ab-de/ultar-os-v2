@@ -1,5 +1,5 @@
 //! Whose files and app data are in place (part of the launcher's contract, see
-//! [`super::launcher`]; `docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6).
+//! [`super::launcher`]; `docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6).
 //!
 //! One person at a time: the person's file areas and the data of their apps lie where every
 //! service looks for them; those of the others are put away where only the launcher reaches
@@ -8,16 +8,20 @@
 //! launcher answered [`PersonOutcome::Done`]. The account service has the files of a removed
 //! account deleted or handed on ([`PersonRemove`]).
 //!
-//! Besides the call itself the launcher asks for a pseudo method: [`SESSION_METHOD`] for the
-//! first two, [`PEOPLE_METHOD`] for the third – one policy line that names a call by mistake
-//! does not make its caller the one who says whose files are shown.
+//! Apps belong to somebody's session: while nobody is signed in none starts, whoever asks
+//! ([`ERROR_NOBODY`]) – except on a device without any account, where nobody could sign in
+//! ([`PersonNone`]).
+//!
+//! Besides the call itself the launcher asks for a pseudo method: [`SESSION_METHOD`] for what
+//! the session service says, [`PEOPLE_METHOD`] for [`PersonRemove`] – one policy line that names
+//! a call by mistake does not make its caller the one who says whose files are shown.
 
 use super::account_local::RemoveData;
 use super::launcher::SERVICE;
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};
 
-/// Pseudo method of the session service: `person_front`, `person_end`.
+/// Pseudo method of the session service: `person_front`, `person_end`, `person_none`.
 pub const SESSION_METHOD: &str = "session";
 /// Pseudo method of the account service: `person_remove`.
 pub const PEOPLE_METHOD: &str = "people";
@@ -81,6 +85,12 @@ pub struct PersonEnded {
     pub left: u32,
 }
 
+/// `launcher.person_none` – this device has no account at all (a phone set up without one):
+/// nobody can sign in, so apps start without. Refused ([`PersonOutcome::Unknown`]) once somebody
+/// signed in here; the first person who does gets what lies there ([`PersonFront::owner`]).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct PersonNone {}
+
 /// `launcher.person_remove` – an account was removed: its app data goes, its files are deleted
 /// or handed on to `heir`, below their documents in a folder named after the person.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
@@ -116,9 +126,10 @@ macro_rules! people {
     };
 }
 people!(
-    PersonFront, PersonReply, PersonEnd, PersonEnded, PersonRemove, PersonWanted;
+    PersonFront, PersonReply, PersonEnd, PersonEnded, PersonNone, PersonRemove, PersonWanted;
     PersonFront => "person_front", PersonReply;
     PersonEnd => "person_end", PersonEnded;
+    PersonNone => "person_none", PersonReply;
     PersonRemove => "person_remove", PersonReply
 );
 
@@ -153,9 +164,10 @@ mod tests {
             [
                 <PersonFront as Call>::METHOD,
                 <PersonEnd as Call>::METHOD,
+                <PersonNone as Call>::METHOD,
                 <PersonRemove as Call>::METHOD
             ],
-            ["person_front", "person_end", "person_remove"]
+            ["person_front", "person_end", "person_none", "person_remove"]
         );
     }
 

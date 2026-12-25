@@ -26,7 +26,7 @@
 //! In a cell (a confined view) without `FILE_ADMIN` no entry gets set-id bits (cleared silently), a
 //! change through a descriptor needs a writable mount of the view like the path calls, and the right
 //! `CELL_CHOWN` allows `chown` to any ids on the cell's own writable mounts only
-//! (`docs/integration/zell-chown.md`).
+//! (`docs/archiv/integration/zell-chown.md`).
 
 use crate::cred::Cred;
 use crate::fs;
@@ -84,7 +84,7 @@ use dev::{dev_gate, node_admin, node_change, raw_device};
 pub use dev::{dev_node, rdev};
 
 mod kept;
-pub use kept::{forget, forget_tree, in_memory, moved, moved_tree, number, store};
+pub use kept::{forget, forget_tree, in_memory, inherit, moved, moved_tree, number, store};
 
 /// Who asks: ids, whether every check passes (`FILE_ADMIN`; the kernel console counts as that), umask.
 fn subject() -> (Cred, bool, u32) {
@@ -254,7 +254,7 @@ pub fn standard_dirs() {
 /// A process created the entry at `path`: type `kind`, permission bits `mode & ~umask` (links:
 /// `0777`), owned by the creator's effective ids – below a folder with the set-group-id bit by that
 /// folder's group, and a new folder there carries the bit on (Linux; the person's file areas, whose
-/// files every app with the area reads and writes: `docs/integration/ultar-launcher.md`). The bit on a
+/// files every app with the area reads and writes: `docs/archiv/integration/ultar-launcher.md`). The bit on a
 /// folder gives nobody an identity, so a cell inherits it although it can set none itself.
 pub fn created(path: &str, kind: u32, mode: u32) {
     if exempt(path) {

@@ -1,4 +1,4 @@
-//! "Continue on another device" on the sending side (docs/ui/mesh.md §2.5): the entry of
+//! "Continue on another device" on the sending side (docs/archiv/ui/mesh.md §2.5): the entry of
 //! the active app's menu, the choice dialog when more than one device can take it (board
 //! MeshSend), the send call, and the buttons of the mesh notices (board MeshStates).
 

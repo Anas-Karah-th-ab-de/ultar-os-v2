@@ -1,5 +1,5 @@
-# First driver in user mode (ADR docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07,
-# docs/integration/pci-griff.md): the virtio random source of a virtual machine without its legacy
+# First driver in user mode (ADR docs/archiv/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07,
+# docs/archiv/integration/pci-griff.md): the virtio random source of a virtual machine without its legacy
 # interface (PCI 1af4:1044), driven by a process instead of by the kernel. Where the owner's switch
 # \ultar\treiberprozess names it, the kernel binds no driver to it and hands it over through /dev/ultar/pci: its register pages, DMA buffers that only
 # this device reaches (own IOMMU domain), its message interrupt. The bytes go to /dev/random (mixed
@@ -18,7 +18,7 @@ geraete = ["1af4:1044"]
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-restart = "on-failure"
+restart = "driver"
 
 [cgroup]
 "memory.max" = "8M"

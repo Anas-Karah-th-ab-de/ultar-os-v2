@@ -3,9 +3,11 @@
 
 use crate::changes::settings_for;
 use crate::core::{Core, Ports, KEEP_SECONDS};
+use crate::picture::Pictures;
 use crate::ports::PortError;
 use ultar_bus::messages::display_service::{
-    code, Apply, ApplyReply, Identify, IdentifyReply, Keep, ResolveReply, IDENTIFY_SECONDS,
+    code, AddProfile, AddProfileReply, Apply, ApplyReply, Identify, IdentifyReply, Keep,
+    RemoveProfile, RemoveProfileReply, ResolveReply, IDENTIFY_SECONDS,
 };
 use ultar_surface::proto::Request;
 
@@ -93,4 +95,27 @@ pub fn identify(core: &Core, ports: &Ports<'_>, call: &Identify) -> Result<Ident
         return Err(code::NO_COMPOSITOR);
     }
     Ok(IdentifyReply { shown })
+}
+
+/// `display.add_profile`: checks and keeps a colour profile; every display offers it from now on.
+pub fn add_profile(
+    core: &mut Core,
+    pictures: &mut Pictures,
+    call: &AddProfile,
+) -> Result<AddProfileReply, u32> {
+    let id = pictures.add_profile(&call.data).map_err(|e| e.code())?;
+    core.set_profiles(pictures.profiles());
+    Ok(AddProfileReply { id })
+}
+
+/// `display.remove_profile`.
+pub fn remove_profile(
+    core: &mut Core,
+    pictures: &mut Pictures,
+    ports: &Ports<'_>,
+    call: &RemoveProfile,
+) -> Result<RemoveProfileReply, u32> {
+    (pictures.remove_profile(&call.id, core, ports)).map_err(|e| e.code())?;
+    core.set_profiles(pictures.profiles());
+    Ok(RemoveProfileReply {})
 }

@@ -195,7 +195,9 @@ fn served(h: &mut Harness, peer: &mut Peer, pipes: &[OwnedFd]) -> Vec<String> {
         }
     }
     assert_eq!(open, 0, "every read ends");
-    got.into_iter().map(|b| String::from_utf8(b).unwrap()).collect()
+    got.into_iter()
+        .map(|b| String::from_utf8(b).unwrap())
+        .collect()
 }
 
 #[test]

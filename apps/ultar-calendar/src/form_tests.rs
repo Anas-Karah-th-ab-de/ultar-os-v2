@@ -38,7 +38,9 @@ fn typed_times_are_read_and_anything_else_is_refused() {
     for (text, minute) in read {
         assert_eq!(minute_of(text), Some(minute), "{text}");
     }
-    for text in ["", ":", "24:00", "12:60", "abc", "9:3o", "123456", "-1:00", "9:", "::"] {
+    for text in [
+        "", ":", "24:00", "12:60", "abc", "9:3o", "123456", "-1:00", "9:", "::",
+    ] {
         assert_eq!(minute_of(text), None, "{text}");
     }
     for minute in [0, 9, 60, 1439] {
@@ -51,7 +53,10 @@ fn typed_times_are_read_and_anything_else_is_refused() {
 #[test]
 fn the_end_keeps_its_distance_while_the_start_is_typed() {
     let mut f = form();
-    assert_eq!((f.from.time.as_str(), f.to.time.as_str()), ("09:00", "10:00"));
+    assert_eq!(
+        (f.from.time.as_str(), f.to.time.as_str()),
+        ("09:00", "10:00")
+    );
     for text in ["", "1", "14", "14:", "14:3", "14:30"] {
         f.starts_at(text);
     }
@@ -75,7 +80,10 @@ fn a_new_event_starts_at_the_next_hour_today_and_at_nine_on_another_day() {
     assert_eq!(at(None), "09:00");
     let entry = form().entry().unwrap();
     assert_eq!((entry.start_minute, entry.duration_minutes), (540, 60));
-    assert_eq!((entry.zone.as_str(), entry.reminder), ("Europe/Berlin", Some(10)));
+    assert_eq!(
+        (entry.zone.as_str(), entry.reminder),
+        ("Europe/Berlin", Some(10))
+    );
     assert!(entry.uid.is_empty() && entry.rule.is_empty());
 }
 
@@ -109,7 +117,11 @@ fn what_is_wrong_is_named() {
 fn whole_days_count_the_last_one_and_have_reminders_of_their_own() {
     let mut f = form();
     f.whole(true);
-    assert_eq!(f.reminder, Some(DAY), "ten minutes before midnight is no use");
+    assert_eq!(
+        f.reminder,
+        Some(DAY),
+        "ten minutes before midnight is no use"
+    );
     f.to.date = on(2027, 1, 7);
     let entry = f.entry().unwrap();
     assert_eq!((entry.start_minute, entry.duration_minutes), (0, 3 * DAY));
@@ -162,9 +174,16 @@ fn every_choice_of_repetition_is_a_rule_and_comes_back() {
     }
     // only on its first day: nothing has to name it
     assert_eq!(Repeat::at(2, TUESDAY, "").rule(TUESDAY), "FREQ=WEEKLY");
-    assert_eq!(Repeat::of("FREQ=WEEKLY;WKST=MO", TUESDAY), Repeat::at(2, TUESDAY, ""));
+    assert_eq!(
+        Repeat::of("FREQ=WEEKLY;WKST=MO", TUESDAY),
+        Repeat::at(2, TUESDAY, "")
+    );
     // what the form has no words for stays as it is
-    for rule in ["FREQ=MONTHLY;BYDAY=2TU", "FREQ=DAILY;INTERVAL=3", "FREQ=WEEKLY;BYSETPOS=1"] {
+    for rule in [
+        "FREQ=MONTHLY;BYDAY=2TU",
+        "FREQ=DAILY;INTERVAL=3",
+        "FREQ=WEEKLY;BYSETPOS=1",
+    ] {
         let other = Repeat::of(rule, TUESDAY);
         assert_eq!((other.index(), other.rule(TUESDAY).as_str()), (6, rule));
     }
@@ -180,7 +199,11 @@ fn another_first_day_moves_the_end_and_the_day_of_the_week() {
     f.to.date = on(2027, 1, 6);
     f.starts_on(on(2027, 1, 8));
     assert_eq!(f.to.date, on(2027, 1, 9));
-    assert_eq!(f.repeat.rule(f.from.date), "FREQ=WEEKLY", "Friday now, not Tuesday too");
+    assert_eq!(
+        f.repeat.rule(f.from.date),
+        "FREQ=WEEKLY",
+        "Friday now, not Tuesday too"
+    );
     assert_eq!(weekday(f.from.date), 5);
 }
 
@@ -203,7 +226,10 @@ fn imported() -> Entry {
 fn a_series_from_elsewhere_keeps_its_zone_its_id_and_its_note() {
     let f = Form::of(Some(9), imported(), berlin());
     assert_eq!(f.foreign_zone(berlin()), Some("America/New_York"));
-    assert_eq!((f.from.time.as_str(), f.note.as_str()), ("09:00", "Zeile 1 Zeile 2"));
+    assert_eq!(
+        (f.from.time.as_str(), f.note.as_str()),
+        ("09:00", "Zeile 1 Zeile 2")
+    );
     assert!(!f.has_other_rule());
     let mut changed = f.clone();
     changed.title = "Standup kurz".into();
@@ -257,7 +283,10 @@ fn one_occurrence_becomes_an_event_of_its_own() {
     assert_eq!((put.id, put.instead_of), (None, Some((9, one.own))));
     let e = put.event;
     assert!(e.rule.is_empty() && e.uid.is_empty() && e.skipped.is_empty());
-    assert_eq!((e.zone.as_str(), e.start_minute), ("Europe/Berlin", 16 * 60));
+    assert_eq!(
+        (e.zone.as_str(), e.start_minute),
+        ("Europe/Berlin", 16 * 60)
+    );
 }
 
 #[test]

@@ -61,7 +61,9 @@ impl Idle {
 
     /// When the next thing is due (`None`: nothing more happens without input).
     pub fn deadline(&self) -> Option<u64> {
-        let dim = self.at(self.times.dim_s).filter(|_| !self.dim && !self.dark);
+        let dim = self
+            .at(self.times.dim_s)
+            .filter(|_| !self.dim && !self.dark);
         let off = self.at(self.times.screen_off_s).filter(|_| !self.dark);
         let lock = self.at(self.times.lock_s).filter(|_| !self.locked);
         [dim, off, lock].into_iter().flatten().min()
@@ -154,13 +156,22 @@ mod tests {
     #[test]
     fn dark_after_the_limit_and_the_first_input_only_wakes() {
         let mut idle = Idle::default();
-        assert_eq!((idle.deadline(), idle.due(1_000_000, false)), (None, Due::default()));
+        assert_eq!(
+            (idle.deadline(), idle.due(1_000_000, false)),
+            (None, Due::default())
+        );
         idle.configure(times(300, 0, 0), 1000);
         assert_eq!(idle.deadline(), Some(301_000));
-        assert!(!idle.on_input(100_000), "input on lit screens goes to programs");
+        assert!(
+            !idle.on_input(100_000),
+            "input on lit screens goes to programs"
+        );
         assert_eq!(idle.due(399_999, false), Due::default());
         assert_eq!(idle.due(400_000, false), power(false));
-        assert_eq!((idle.deadline(), idle.due(900_000, false)), (None, Due::default()));
+        assert_eq!(
+            (idle.deadline(), idle.due(900_000, false)),
+            (None, Due::default())
+        );
         // the key that wakes the screens is swallowed, and so is what comes before they are lit
         assert!(idle.on_input(900_500) && idle.on_input(900_501));
         assert_eq!(idle.due(900_600, false), power(true));
@@ -168,7 +179,10 @@ mod tests {
         assert_eq!(idle.deadline(), Some(1_200_700));
         // 0 switches it off
         idle.configure(times(0, 0, 0), 901_000);
-        assert_eq!((idle.deadline(), idle.due(9_000_000, false)), (None, Due::default()));
+        assert_eq!(
+            (idle.deadline(), idle.due(9_000_000, false)),
+            (None, Due::default())
+        );
     }
 
     #[test]
@@ -194,7 +208,10 @@ mod tests {
         // woken: lit, no longer dim, and the lock is due again only after its time
         assert!(idle.on_input(500_000));
         let woken = idle.due(500_010, false);
-        assert_eq!((woken.power, woken.dim, woken.lock), (Some(true), Some(false), false));
+        assert_eq!(
+            (woken.power, woken.dim, woken.lock),
+            (Some(true), Some(false), false)
+        );
         assert_eq!(idle.deadline(), Some(620_010));
     }
 

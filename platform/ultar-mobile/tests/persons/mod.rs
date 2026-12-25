@@ -19,7 +19,7 @@ fn a_phone_without_accounts_opens_once_the_authentication_service_answers() {
     });
 }
 
-/// Two people (`docs/architecture/adr-personen.md`): the lock lifts only when the session service
+/// Two people (`docs/archiv/architecture/adr-personen.md`): the lock lifts only when the session service
 /// lets the person in; after a session ended the other one is offered at once.
 #[test]
 fn the_lock_lifts_for_the_next_person_once_their_files_are_in_place() {

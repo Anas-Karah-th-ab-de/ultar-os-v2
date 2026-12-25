@@ -257,7 +257,13 @@ mod tests {
             assert!(text(&[bad]).is_empty(), "{bad}");
         }
         // never without an IPv4 server when there is one
-        let many = ["2001:db8::1", "2001:db8::2", "2001:db8::3", "::4", "10.0.0.1"];
+        let many = [
+            "2001:db8::1",
+            "2001:db8::2",
+            "2001:db8::3",
+            "::4",
+            "10.0.0.1",
+        ];
         assert_eq!(text(&many), ["2001:db8::1", "2001:db8::2", "10.0.0.1"]);
     }
 }

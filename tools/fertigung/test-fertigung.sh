@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The production line of KM devices from the root to the buyer with throw-away keys (OFFEN-PLAN 7.17; docs/DEVICE-IDENTITY.md §12
+# The production line of KM devices from the root to the buyer with throw-away keys (OFFEN-PLAN 7.17; docs/archiv/DEVICE-IDENTITY.md §12
 # "Manufacturer certificate"), in a scratch tree: ceremony of the root (key-ceremony.sh geraete-wurzel, geraete-linie), the line's
 # key and book, two devices (ultar-ident with a TPM key of its own each, as the kernel hands it out), the serial number at every
 # start, "erase everything", the buyer's question; and what must be refused. With a real TPM: tools/kern-test/ident-tpm.sh.

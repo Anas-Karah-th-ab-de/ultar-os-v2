@@ -235,6 +235,7 @@ fn focus_a_then(comp: &mut Compositor) -> (Peer, Peer) {
     let mut a = Peer::hello(comp);
     a.window(comp, 1, 0xff0000);
     let mut b = Peer::hello(comp);
+    person_asks(comp);
     b.window(comp, 1, 0x0000ff);
     let ka = comp.state.windows[0].key;
     comp.state.focus_window(ka);

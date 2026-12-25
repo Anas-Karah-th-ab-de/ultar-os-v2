@@ -1,16 +1,18 @@
 //! The rate of a USB sound card (`uac.rs`): the ranges of its clocks at attach (RANGE), selector and
 //! rate when the node opens, and the feedback endpoint of an asynchronous output (Audio 2.0
 //! §5.12.4.2): [`FB_TDS`] transfers stay queued, each value moves the pace of the packets
-//! (`ultar_uac::pace`; a value more than 1/64 off the nominal rate is not believed).
+//! (`ultar_uac::pace`; a value more than 1/64 off the nominal rate is not believed). Also where the
+//! sound of an open card is ([`position`]), counted in its packets.
 
 use super::super::{w32, Hc};
 use super::super::free_dma_page;
-use super::{Dir, TRB_ISOCH};
+use super::{Dir, UacError, CARDS, TRB_ISOCH};
+use crate::drivers::gen_hda::Position;
 use crate::iommu::dma_alloc;
 use alloc::vec::Vec;
 use ultar_uac::desc::{self, Alt, Choice};
 use ultar_uac::pace::feedback_rate;
-use ultar_uac::v2;
+use ultar_uac::{v2, SYSTEM_FRAME, SYSTEM_RATE};
 
 /// "Set current value" and the sampling frequency control of an endpoint (Audio 1.0 §5.2.3.2.3.1).
 const SET_CUR: u8 = 0x01;
@@ -142,4 +144,23 @@ pub(super) fn set_rate(hc: &mut Hc, slot: u32, ch: &Choice) {
         buf,
     );
     free_dma_page(buf);
+}
+
+/// Where the open card `id` is: a packet counts as played when it is done, those queued (with sound
+/// or silence) and the sound waiting for a packet are still to come. In frames of the system.
+pub fn position(id: u64) -> Result<Position, UacError> {
+    let list = CARDS.lock();
+    let c = list.iter().find(|c| c.id == id).ok_or(UacError::Gone)?;
+    let mut p = Position::default();
+    if let Some(d) = &c.play {
+        let system = |frames: u64| frames * u64::from(SYSTEM_RATE) / u64::from(d.choice.rate.max(1));
+        let coming: u64 = d.packet.iter().map(|&n| u64::from(n)).sum();
+        p.played = system(d.moved.saturating_sub(coming));
+        p.written = system(d.moved + (d.queue.len() / d.choice.alt.frame().max(1)) as u64);
+    }
+    if let Some(d) = &c.record {
+        p.recorded = d.moved;
+        p.read = d.moved.saturating_sub((d.queue.len() / SYSTEM_FRAME) as u64);
+    }
+    Ok(p)
 }

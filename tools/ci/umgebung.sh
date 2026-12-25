@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# "The computer or the network is broken" told apart from "the code is broken" (OFFEN-PLAN 7.28; docs/integration/ci.md
+# "The computer or the network is broken" told apart from "the code is broken" (OFFEN-PLAN 7.28; docs/archiv/integration/ci.md
 # "Umgebung oder Code"); sourced by scripts that load something from outside, or called:   umgebung.sh <function> <argument…>
 #   mit_wiederholung <what> <url or -> <command…>
 #       runs the command; when it fails, looks whether <url> answers. It does: the failure is the command's own and its
@@ -10,6 +10,10 @@
 #       installs those that are not there yet (as root or with sudo -n), through mit_wiederholung
 #   werkzeugkette <Rust version> [component or target…]
 #       makes them there and the default, through mit_wiederholung; a computer that has them loads nothing
+#   messen <command…>
+#       a test that measures time: red beside other work says nothing about the code. While the computer is busy (load above
+#       half of its processors) it waits, UMGEBUNG_RUHE seconds (10) thirty times at most, and measures again, three times
+#       in all. Red on a quiet computer comes back at once, red on one that is never quiet ends with 75.
 #   umgebungsfehler <file>
 #       prints the first line of a protocol that names a failed download and returns 0; 1 when there is none.
 # 75 (EX_TEMPFAIL) is how tore.py and the workflows know it: red as well, but with the words "Umgebung, nicht der Code".
@@ -32,6 +36,23 @@ mit_wiederholung() {
     sleep "$pause"; pause=$((pause * 2))
   done
   echo "UMGEBUNG: $was nicht zu laden ($mal Versuche, zuletzt $rc) - Netz oder Gegenstelle, nicht der Code" >&2
+  return 75
+}
+
+beschaeftigt() { awk -v n="$(nproc)" '{exit !($1 > n / 2)}' /proc/loadavg; }
+
+messen() {
+  local versuch rc last
+  for versuch in 1 2 3; do
+    rc=0; "$@" || rc=$?
+    [ "$rc" != 0 ] || return 0
+    last="Last $(cut -d' ' -f1 /proc/loadavg) bei $(nproc) Prozessoren"
+    beschaeftigt || { echo "umgebung: rot mit $rc auf einem ruhigen Rechner ($last): der Code" >&2; return "$rc"; }
+    [ "$versuch" -lt 3 ] || break
+    echo "umgebung: rot neben anderer Arbeit ($last): wartet auf Ruhe und misst noch einmal" >&2
+    for _ in $(seq 30); do beschaeftigt || break; sleep "${UMGEBUNG_RUHE:-10}"; done
+  done
+  echo "UMGEBUNG: dreimal neben anderer Arbeit gemessen ($last) - kein Urteil über den Code" >&2
   return 75
 }
 
@@ -87,5 +108,5 @@ werkzeugkette() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   set -uo pipefail
-  case "${1:-}" in pakete_holen | werkzeugkette | mit_wiederholung | umgebungsfehler) "$@" ;; *) echo "umgebung.sh pakete_holen|werkzeugkette|mit_wiederholung|umgebungsfehler …"; exit 2 ;; esac
+  case "${1:-}" in pakete_holen | werkzeugkette | mit_wiederholung | messen | umgebungsfehler) "$@" ;; *) echo "umgebung.sh pakete_holen|werkzeugkette|mit_wiederholung|messen|umgebungsfehler …"; exit 2 ;; esac
 fi

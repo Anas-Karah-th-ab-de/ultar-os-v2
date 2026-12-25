@@ -125,7 +125,8 @@ impl Choice {
                 _ => {}
             }
         }
-        self.no_internet.retain(|(_, t)| t.elapsed() < NO_INTERNET_FOR);
+        self.no_internet
+            .retain(|(_, t)| t.elapsed() < NO_INTERNET_FOR);
     }
 
     /// Chooses among `list` and gives the kernel the metrics for it (on a kernel without them

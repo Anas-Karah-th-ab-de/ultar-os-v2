@@ -13,8 +13,8 @@
 use crate::cms::{CONTENT_TYPE, MESSAGE_DIGEST, SHA256, SIGNED_DATA, SIGNING_CERTIFICATE_V2};
 use crate::der::{self, seq, tlv, Fields};
 use rustls_graviola::default_provider;
-use sha2::{Digest, Sha256, Sha384, Sha512};
 use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm, UnixTime};
+use sha2::{Digest, Sha256, Sha384, Sha512};
 use webpki::{anchor_from_trusted_cert, EndEntityCert, KeyUsage};
 
 /// `id-ct-TSTInfo` (1.2.840.113549.1.9.16.1.4).

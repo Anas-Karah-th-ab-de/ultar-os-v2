@@ -53,7 +53,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "ident_key", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "gpu_bytes", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().filter(|n| **n != "gpu_bytes" || crate::svcdev::dri::present()).map(|n| DirEnt::new(*n, Kind::File)).collect())),
+            "" => Some(Node::Dir(["firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "ident_key", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "gpu_bytes", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pcie", "acpi", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().filter(|n| **n != "gpu_bytes" || crate::svcdev::dri::present()).map(|n| DirEnt::new(*n, Kind::File)).collect())),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
             "ident" => file(crate::ident::text()),
@@ -71,6 +71,9 @@ pub fn open(path: &str) -> Option<Node> {
             "ext4" => file(crate::ext4::cache_text()),
             // DMA protection: every device's domain and what it maps (OFFEN-PLAN 7.12)
             "iommu" => file(crate::iommu::text()),
+            "pcie" => file(crate::pcie::text()),
+            // the firmware's tables and the devices they describe
+            "acpi" => file(crate::devices::acpi::text()),
             // devices driven by driver processes (svcdev/pci.rs)
             "pci-griffe" => file(crate::svcdev::pci::text()),
             // ejected drives that are still put in (fs_late.rs)

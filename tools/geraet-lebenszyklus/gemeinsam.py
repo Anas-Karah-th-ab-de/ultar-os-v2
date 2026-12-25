@@ -1,5 +1,5 @@
 """Gemeinsames der Geräteprüfung „Lebenszyklus“ (vorbereiten.py, auswerten.py): Platten nach Seriennummer, der Wächter
-vor jedem Schreiben, Lesen des A/B-Aufbaus, TPM (nur lesen), Protokoll. Beschreibung: docs/integration/installer-boot.md,
+vor jedem Schreiben, Lesen des A/B-Aufbaus, TPM (nur lesen), Protokoll. Beschreibung: docs/archiv/integration/installer-boot.md,
 „Life cycle on a device“.
 
 Trockenlauf: GL_TROCKEN=<Ordner> nimmt Abbilddateien statt Platten (platten.json: {"<Seriennummer>": "<Datei>"}), schreibt
@@ -380,29 +380,11 @@ def eintrag_loeschen():
 
 # --- TPM (nur Lesebefehle, keiner davon kostet einen PIN-Versuch) --------------------------------------------------------
 
-class GeraeteTpm(tpmnv.Tpm):
-    """Dieselben Befehle wie am swtpm der Prüfskripte, an /dev/tpmrm0."""
-
-    def __init__(self):
-        self.fd = os.open("/dev/tpmrm0", os.O_RDWR)
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        os.close(self.fd)
-
-    def send(self, cmd):
-        os.write(self.fd, cmd)
-        r = os.read(self.fd, 4096)
-        return struct.unpack_from(">I", r, 6)[0], r
-
-
 def tpm_lesen():
     """{"untergrenze", "sperrzaehler", "sperre_ab"} – None, wo nichts zu lesen ist."""
     out = {"untergrenze": None, "sperrzaehler": None, "sperre_ab": None}
     try:
-        with tpmnv.Tpm(os.path.join(TROCKEN, "tpm")) if TROCKEN else GeraeteTpm() as t:
+        with tpmnv.Tpm(os.path.join(TROCKEN, "tpm")) if TROCKEN else tpmnv.Device() as t:
             f = t.floor()
             out["untergrenze"] = f and f["floor"]
             for name, eigenschaft in (("sperrzaehler", 0x20E), ("sperre_ab", 0x20F)):

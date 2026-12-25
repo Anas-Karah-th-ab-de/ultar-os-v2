@@ -128,7 +128,7 @@ impl Marks {
 fn connect(socket: &Path) -> (UnixStream, Status) {
     let mut stream = UnixStream::connect(socket).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
-    let status = proto::greet(&mut stream, Mode::Small).unwrap();
+    let status = proto::greet(&mut stream, Mode::Small).unwrap().status;
     (stream, status)
 }
 
@@ -405,7 +405,10 @@ fn another_person_is_asked_anew() {
     let world = World::new("camerad-people", NATIVE_POLICY, &ids);
     let (socket, node) = camera_files(&world);
     serve_launcher_and_foreign(&world);
-    let (asked, hold) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let (asked, hold) = (
+        Arc::new(AtomicUsize::new(0)),
+        Arc::new(AtomicBool::new(false)),
+    );
     let (count, held) = (asked.clone(), hold.clone());
     world.serve("system.sysdialog", "sysdialog", move |request| {
         count.fetch_add(1, Ordering::SeqCst);
@@ -425,7 +428,10 @@ fn another_person_is_asked_anew() {
     };
     let in_front = |user: Option<&str>| {
         world.person_in_front(user);
-        assert!(wait_until(WAIT, || connect(&socket).1 == Status::Denied), "{user:?}");
+        assert!(
+            wait_until(WAIT, || connect(&socket).1 == Status::Denied),
+            "{user:?}"
+        );
     };
     questions(1, "anna, asked");
     in_front(None);
@@ -588,5 +594,8 @@ fn a_failed_test_leaves_no_service_behind() {
     assert!(failed.is_err());
     let pid = pid.into_inner();
     assert_ne!(pid, 0, "the service ran");
-    assert!(!Path::new(&format!("/proc/{pid}")).exists(), "{pid} is left");
+    assert!(
+        !Path::new(&format!("/proc/{pid}")).exists(),
+        "{pid} is left"
+    );
 }

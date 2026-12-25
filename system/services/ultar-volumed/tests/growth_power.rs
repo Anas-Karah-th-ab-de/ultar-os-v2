@@ -86,8 +86,12 @@ impl Drop for Image {
     }
 }
 
+/// What `tool` says to the image; no success when it does not end (`e2fsck` 1.47.4 waits for one
+/// of its own threads for ever on some of the broken file systems).
 fn run(tool: &str, args: &[&str], path: &Path) -> std::process::Output {
-    Command::new(tool).args(args).arg(path).output().unwrap()
+    let mut timed = Command::new("timeout");
+    timed.args(["-k", "1", "10", tool]).args(args).arg(path);
+    timed.output().unwrap()
 }
 
 fn big() -> Vec<u8> {

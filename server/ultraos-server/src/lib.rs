@@ -8,7 +8,7 @@
 //!   end-to-end relay), password change.
 //! * **Device key:** registration with proof of possession and the unique Ultar number, device
 //!   tokens, device list / rename / remove / replace, call signalling (WebSocket) – see
-//!   `docs/DEVICE-IDENTITY.md`.
+//!   `docs/archiv/DEVICE-IDENTITY.md`.
 //!
 //! The server is never a trust anchor: packages and system images are signed by the publisher
 //! and verified on the device. The server only transports them and decides who may fetch what.

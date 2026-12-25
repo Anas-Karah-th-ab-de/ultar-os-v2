@@ -7,7 +7,7 @@
 # logd, bus, settingsd, devd, seat, authd, the app launcher and the shell's services -> ultar-compositor on the
 # frame buffer, Arabic, locked at start, with the desktop session on it: ultar-lock, ultar-sysdialog,
 # ultar-desktop (bar, sheets, overview), each as its own user; the system apps (Settings, Files, Store, Phone,
-# browser) as signed packages installed with the launcher (docs/integration/vmware.md, Behaviour and limits).
+# browser) as signed packages installed with the launcher (docs/archiv/integration/vmware.md, Behaviour and limits).
 # One account: VM_USER (ultar) with the password in VM_PASSWORD_FILE, or a random one written to
 # out/vmware/UltarOS-v2.password (mode 0600) - never a fixed password in a delivered image.
 # Steps:
@@ -21,7 +21,7 @@
 #   5. qemu-img convert -O vmdk, the .vmx, and the .vmdk is started again on NVMe and on AHCI (CHECK=0 skips)
 # INSTALLER_IMG=1 builds the public installation image instead (out/vmware/UltarOS-v2-installer.img, raw UEFI GPT
 # for a USB stick): the same system tree plus ultar-installer-ui and ultar-firstboot, the medium's marker asks for
-# the graphical installer session (session=init, docs/integration/installer-boot.md), NO account and no password
+# the graphical installer session (session=init, docs/archiv/integration/installer-boot.md), NO account and no password
 # in the image (the installer's account step creates it, ultar-firstboot writes it at the first start); its check
 # boots it in QEMU with an empty NVMe disk until the installer reports its first step (screenshot). It also
 # writes the VMware machine out/vmware/UltarOS-v2-installer.zip (medium as SATA disk, empty NVMe target of
@@ -42,20 +42,20 @@
 # KERN_LAB=<efi>, LOADER_LABOR=<efi>, UVERITY_MK=<program> (tools/kern-test/vorbau.sh): the laboratory kernel, loader and signing
 # program of the private VMware image already built. Never taken for an installation image.
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
-# LICENCE_TEXTS (1: a missing licence text of a part of others stops the build),
+# LICENCE_TEXTS (0: a missing licence text is only a warning, for an image nobody gets),
 # BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
 # WEB_BUNDLE (the browser's full engine, see step 2), OFFICE_STAGING (Ultar Office, see step 2), DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
 # SYSTEM_KEY_PUB (the system signing key, hex files; default: a key made for this build only); for the QEMU runs
 # SMP (4), MEM (1024), WAIT, ACCEL (tcg | kvm), see tools/vm/vmware-vm.py.
 # Needs: rustc/cargo 1.97 (+ rust-src), gcc, make, qemu-system-x86, qemu-utils (qemu-img), ovmf, mtools,
 # dosfstools, e2fsprogs, python3. Nothing is downloaded and nothing outside out/ is written.
-# VMware Workstation itself is not started here: QEMU is the test bed (docs/integration/vmware.md).
+# VMware Workstation itself is not started here: QEMU is the test bed (docs/archiv/integration/vmware.md).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PATH=$PATH:/usr/sbin:/sbin
 [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 export RUSTC_BOOTSTRAP=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_RELEASE_DEBUG=0
-# Reproducible images (P7.1, docs/integration/release.md "Reproducible builds"): every time stamp is the time of
+# Reproducible images (P7.1, docs/archiv/integration/release.md "Reproducible builds"): every time stamp is the time of
 # the last commit (SOURCE_DATE_EPOCH: mtools, mkfs.vfat --invariant, E2FSPROGS_FAKE_TIME, file times, update.conf),
 # file system ids and GPT GUIDs are derived from it, modes do not follow the umask, nothing of the build computer's
 # file system goes in (mke2fs configuration, extended attributes, allocated sizes), and the programs carry no
@@ -146,11 +146,11 @@ fi
 PROGRAMS="ultar-init uinit ultar-luks ultar-unlock ultar-busd ultar-logd ulog ultar-settingsd usettings ultar-devd ultar-devd-seat udevctl ultar-compositor ultar-authd $SESSION_PROGRAMS"
 # the services the shell talks to (wave 8) and the app launcher
 PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-contactsd ultar-docsignd ultar-stampd ultar-printd ultar-ocrd ultar-audiod ultar-mediad ultar-captured ultar-reader ultar-netd ultar-btd ultar-volumed ultar-mesh ultar-agentd ultar-voiced ultar-llm-bus ultar-modeld ultar-llm-cloud ultar-displayd ultar-accountd ultar-calld ultar-screend ultar-taskd ultar-folderwatch ultar-eapd ultar-apptestd ultar-apptest-cell"
-# apps from other systems (docs/FREMD-APPS.md): the service; its Wayland bridge goes to its own directory below
-# and the camera service for them (docs/integration/ultar-foreign.md, Camera): started only when an
+# apps from other systems (docs/archiv/FREMD-APPS.md): the service; its Wayland bridge goes to its own directory below
+# and the camera service for them (docs/archiv/integration/ultar-foreign.md, Camera): started only when an
 # Android app the person allowed is about to use the camera
 PROGRAMS="$PROGRAMS ultar-foreign ultar-camerad"
-# the model service of the helper (docs/legacy/LLM-DIENST.md): static, computes on the processor; started by
+# the model service of the helper (docs/archiv/legacy/LLM-DIENST.md): static, computes on the processor; started by
 # ultar-llm-bus when the person switches the helper on and a model lies in /data/ultar/models. With
 # LLM_GPU_DIR=<dir from scripts/build-ultar-llm-gpu.sh> the build for the graphics unit comes along too
 # NPU_DIR=<dir from scripts/build-npu-dienste.sh> the NPU builds of ultar-voiced and ultar-ocrd come along too
@@ -158,13 +158,13 @@ PROGRAMS="$PROGRAMS ultar-foreign ultar-camerad"
 # LLM_AVX2_DIR=<dir from scripts/build-ultar-llm-avx2.sh>: the static build for processors with AVX2
 # (/usr/lib/ultar/llm-avx2); the service hands over to it where processor and kernel can (OFFEN-PLAN 3.17).
 PROGRAMS="$PROGRAMS ultar-llm"
-# developer access (SSH, docs/integration/ssh.md): the kernel starts it at boot only when switched on
+# developer access (SSH, docs/archiv/integration/ssh.md): the kernel starts it at boot only when switched on
 # (/data/ultar/entwickler/an) and it opens the port only with an allowed key (the installer's account step)
 PROGRAMS="$PROGRAMS ultar-sshd"
-# the device identity (docs/DEVICE-IDENTITY.md §12): the boot step `ident` creates the installation secret
+# the device identity (docs/archiv/DEVICE-IDENTITY.md §12): the boot step `ident` creates the installation secret
 # and publishes the device code before the launcher starts (each app gets its per-app id from the launcher)
 PROGRAMS="$PROGRAMS ultar-ident"
-# first driver in user mode (docs/integration/pci-griff.md): ends at once where no virtio-rng 1af4:1044 is left to it
+# first driver in user mode (docs/archiv/integration/pci-griff.md): ends at once where no virtio-rng 1af4:1044 is left to it
 PROGRAMS="$PROGRAMS ultar-zufallsquelle ultar-netztreiber ultar-usbtreiber ultar-tontreiber ultar-anzeigetreiber ultar-usb4treiber ultar-wlantreiber ultar-npu-treiber"
 # the system apps (installed as signed packages through the launcher, step 2)
 PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks ultar-calendar ultar-manual"
@@ -173,7 +173,7 @@ PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web
 INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
 SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd stampd printd audiod mediad captured reader ocrd netd btd volumed displayd accountd call mesh screend taskd folderwatch eapd apptestd agentd voiced llmbus modeld llmcloud llm foreign camerad"
-# drivers as processes (docs/integration/pci-griff.md): the kernel hands every E610 port to ultar-netztreiber
+# drivers as processes (docs/archiv/integration/pci-griff.md): the kernel hands every E610 port to ultar-netztreiber
 # (drivers::USER_MODE) and binds no driver of its own – without these services a machine with an E610 has no wired
 # network (G1, 14.12.2026: no LAN address after installing an image built without them)
 SERVICES_UP="$SERVICES_UP netztreiber-e610 netztreiber-e610-b"
@@ -188,16 +188,16 @@ SERVICES_UP="$SERVICES_UP netztreiber-vmxnet3"
 # Intel LAN of the igb family (82576, I350): a process where the kernel isolates the card, else the service ends with
 # code 0 (the kernel has no driver of its own for these cards)
 SERVICES_UP="$SERVICES_UP netztreiber-igb netztreiber-rtl8168 netztreiber-ixgbe usb4treiber wlantreiber npu-treiber"
-# a USB host controller as a process (docs/integration/usb-treiber.md): only where the owner's switch
+# a USB host controller as a process (docs/archiv/integration/usb-treiber.md): only where the owner's switch
 # \ultar\treiberprozess names it and the kernel isolates it, else the service ends with code 0
 SERVICES_UP="$SERVICES_UP usbtreiber usbtreiber-b"
-# the HDA sound card as a process (docs/integration/ton-treiber.md): only where the switch names it and the kernel
+# the HDA sound card as a process (docs/archiv/integration/ton-treiber.md): only where the switch names it and the kernel
 # isolates it, else the service ends with code 0 and gen-hda keeps the card
 SERVICES_UP="$SERVICES_UP tontreiber anzeigetreiber"
 # the developer access's switch (ultar-sshd schalter): follows sharing.ssh, asks an administrator in the system dialog;
 # without it the switch in Settings does nothing (G1 14.12.2026)
 SERVICES_UP="$SERVICES_UP sshd"
-# The system updater (A/B slots of the Ultar kernel, docs/SYSTEM-UPDATE.md): not in a TREE_ONLY tree (the Galaxy A30
+# The system updater (A/B slots of the Ultar kernel, docs/archiv/SYSTEM-UPDATE.md): not in a TREE_ONLY tree (the Galaxy A30
 # on its Linux kernel has no A/B layout).
 if [ -z "$TREE_ONLY" ]; then
   PROGRAMS="$PROGRAMS ultar-updated uupdate"
@@ -262,7 +262,7 @@ if [ -n "${GPU_RUNTIME:-}" ]; then
   done
 fi
 # SPEECH_DIR=<shipped copy of the package espeak-ng> with SPEECH_LICENSES=<its licence texts, one folder per part>: the
-# voice of the screen reader and of voice control (docs/integration/ultar-reader.md), a GPL program of its own; it runs
+# voice of the screen reader and of voice control (docs/archiv/integration/ultar-reader.md), a GPL program of its own; it runs
 # with the loader and C library of GPU_RUNTIME. Without it both services say that there is no speech output.
 if [ -n "${SPEECH_DIR:-}" ]; then
   [ -n "${GPU_RUNTIME:-}" ] || fail "SPEECH_DIR needs GPU_RUNTIME (its loader and C library)"
@@ -276,7 +276,7 @@ if [ -n "${LLM_AVX2_DIR:-}" ]; then
   mkdir -p "$R/usr/lib/ultar/llm-avx2" && cp "$LLM_AVX2_DIR/ultar-llm" "$R/usr/lib/ultar/llm-avx2/"
 fi
 # WEB_BUNDLE=<ultar-web-bundle-x86_64.tar.zst> (tools/release/web-pc.sh): the browser's full engine, WPE WebKit, under
-# /usr/lib/ultar/web with the two links WebKit looks its processes up by (docs/integration/wpe-engine.md, "PC"); the
+# /usr/lib/ultar/web with the two links WebKit looks its processes up by (docs/archiv/integration/wpe-engine.md, "PC"); the
 # browser starts it as soon as libexec/ultar-web-engine is there, else it shows pages with its reader engine
 if [ -n "${WEB_BUNDLE:-}" ]; then
   [ -f "$WEB_BUNDLE" ] || fail "WEB_BUNDLE: no file $WEB_BUNDLE"
@@ -292,7 +292,7 @@ for p in $PROGRAMS; do [ "$p" = ultar-init ] || cp "$BIN/$p" "$R/usr/bin/"; done
 # The Wayland bridge of apps from other systems: alone in its directory, which the launcher binds read-only
 # into each foreign app's cell at /.ultar ([paths] foreign_bridge in launcher.toml). The Linux area itself is
 # not part of the image: the person installs the component "Linux programs" (Store or USB), ultar-foreign
-# checks its signature and unpacks it to /data/ultar/foreign/linux (docs/integration/ultar-foreign.md).
+# checks its signature and unpacks it to /data/ultar/foreign/linux (docs/archiv/integration/ultar-foreign.md).
 mkdir -p "$R/usr/lib/ultar/foreign"
 cp "$BIN/ultar-wayland" "$R/usr/lib/ultar/foreign/ultar-wayland"
 # the sound of these apps (the Linux area's ALSA device starts it in the cell)
@@ -304,7 +304,7 @@ for f in init.toml ids.toml bus-policy.toml compositor-rights.toml devd-seat.tom
 grep -qx 'sperre ziel 169.254.169.254' "$R/etc/ultar/firewall" || fail "etc/ultar/firewall: no block of the metadata address"
 cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
 # the models of the text recognition, the shipped theme packs and the handbook (de/en/ar; the
-# helper has it built in, docs/integration/ultar-agentd.md "Handbuch")
+# helper has it built in, docs/archiv/integration/ultar-agentd.md "Handbuch")
 mkdir -p "$R/usr/lib/ultar/ocr" "$R/usr/share/ultar"
 cp ocr/*.onnx ocr/*.txt "$R/usr/lib/ultar/ocr/"
 # the same models translated for the NPU (tools/npu/blobs.py, built where a NPU compiler is; not in git):
@@ -320,27 +320,11 @@ sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
 sh scripts/font-packs.sh "$R/usr/share/ultar/fonts" || fail "font packs"
 # names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)
 mkdir -p "$R/usr/share/misc"; cp rootfs/usr/share/misc/pci.ids rootfs/usr/share/misc/usb.ids "$R/usr/share/misc/"
-# the licence texts of the parts of others (crates, fonts, models …): their licences want them in every copy.
-# LICENCE_TEXTS=1 (release builds) makes a failure stop the build; by default it is said aloud.
-if ! python3 tools/ci/lieferkette.py --lizenztexte "$R/usr/share/ultar/lizenzen" >"$W/lizenztexte.log" 2>&1; then
-  tail -20 "$W/lizenztexte.log"
-  [ "${LICENCE_TEXTS:-auto}" != 1 ] || fail "licence texts (tools/ci/lieferkette.py --lizenztexte)"
-  echo "MAKE-VMWARE: WARNUNG: Lizenztexte der fremden Bestandteile fehlen im Abbild"
-fi
-# and the licence of Ultar OS itself
-mkdir -p "$R/usr/share/ultar/lizenzen"; cp LICENSE "$R/usr/share/ultar/lizenzen/ULTAR-OS.txt" || fail "LICENSE"
-# the programs link the build computer's C library statically (LGPL)
-host_licence() { # <name> <package> <common licence>: the package's copyright file and the licence it names
-  mkdir -p "$R/usr/share/ultar/lizenzen/$1"
-  cp -L "/usr/share/doc/$2/copyright" "$R/usr/share/ultar/lizenzen/$1/copyright" 2>/dev/null \
-    && cp -L "/usr/share/common-licenses/$3" "$R/usr/share/ultar/lizenzen/$1/$3" 2>/dev/null && return 0
-  [ "${LICENCE_TEXTS:-auto}" != 1 ] || fail "licence text of $1 (/usr/share/doc/$2, /usr/share/common-licenses/$3)"
-  echo "MAKE-VMWARE: WARNUNG: Lizenztext von $1 fehlt im Abbild"
-}
-host_licence glibc libc6 LGPL-2.1
+# the licence texts of the parts of others, of the C library and of Ultar OS; a missing one stops the build (LICENCE_TEXTS)
+bash tools/vm/lizenztexte.sh "$R/usr/share/ultar/lizenzen" || fail "licence texts"
 for s in $SERVICES_UP; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done
 # The launcher as shipped, but accepting a missing network namespace. The Ultar kernel has them now
-# (docs/integration/zell-netz.md) – the probe finds them and apps without `network` get their own
+# (docs/archiv/integration/zell-netz.md) – the probe finds them and apps without `network` get their own
 # loopback only; the acceptance only keeps an image bootable with an older kernel.
 sed 's/^accept_missing = \[\]$/accept_missing = ["net"]/' rootfs/etc/ultar/launcher.toml >"$R/etc/ultar/launcher.toml"
 grep -q '^accept_missing = \["net"\]$' "$R/etc/ultar/launcher.toml" || fail "launcher.toml: accept_missing"
@@ -479,7 +463,7 @@ if [ -z "$TREE_ONLY" ]; then
   cp -r rootfs/etc/ultar/update-keys "$R/etc/ultar/"
   mkdir -p "$R/media"
   cat >"$R/etc/ultar/update.conf" <<CONF
-# written by tools/vm/make-vmware.sh (docs/SYSTEM-UPDATE.md)
+# written by tools/vm/make-vmware.sh (docs/archiv/SYSTEM-UPDATE.md)
 device=pc-uefi
 arch=x86_64
 edition=$EDITION
@@ -533,7 +517,7 @@ fi
 BB=$(bash scripts/static-busybox.sh)
 if [ -n "$BB" ]; then
   cp "$BB" "$R/bin/busybox"; "$BB" --list >"$R/bin/.applets"
-  host_licence busybox busybox-static GPL-2
+  bash tools/vm/lizenztexte.sh "$R/usr/share/ultar/lizenzen" busybox busybox-static GPL-2 || fail "licence text of busybox"
 fi
 # Intel Bluetooth firmware (tools/vm/bt-firmware.sh): ultar-btd and the kernel's loader read
 # /lib/firmware/intel/ibt-<cnvi>-<cnvr>.sfi and .ddc uncompressed. Not in a TREE_ONLY tree (the Galaxy A30 has
@@ -677,7 +661,7 @@ debugfs -w -f "$auth_cmds" "$W/data.ext4" >/dev/null 2>&1; rm -f "$auth_cmds"
 # installation medium (GPT): installer, start partition with the loader, kernel, system, data
 truncate -s 16M "$W/install.fat"; mkfs.vfat --invariant -n ULTAR-INST "$W/install.fat" >/dev/null
 # the medium starts its kernel directly (no loader in front: nothing on the medium for the loader to choose or to
-# hold back, docs/integration/secure-boot.md); the release server gives it Authenticode (sign-verity.sh installer)
+# hold back, docs/archiv/integration/secure-boot.md); the release server gives it Authenticode (sign-verity.sh installer)
 mmd -i "$W/install.fat" ::/EFI ::/EFI/BOOT; mcopy -i "$W/install.fat" "$KERNEL" ::/EFI/BOOT/BOOTX64.EFI
 # the marker asks for the installer session (the kernel has no installer of its own); without INSTALLER_IMG the
 # medium is never started, it is only what step 3 installs from

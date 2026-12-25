@@ -1,4 +1,4 @@
-# Removable-drive service (docs/integration/system-services.md): mounts FAT,
+# Removable-drive service (docs/archiv/integration/system-services.md): mounts FAT,
 # exFAT and ext4 partitions of removable disks for the person in front below
 # /run/ultar/media/<name>/<label> (nosuid,nodev,noexec; FAT files belong to
 # that person only), ejects them for the shell's drive tile, detaches pulled
@@ -28,7 +28,7 @@ syscalls = "mount"
 netz = "aus"
 notify = true
 after = ["bus", "settingsd"]
-# Runs while a drive that can be pulled out is there (docs/architecture/dienste-bei-bedarf.md): it
+# Runs while a drive that can be pulled out is there (docs/archiv/architecture/dienste-bei-bedarf.md): it
 # starts with the system to look once. A call, a drive that is put in (Ultar: the kernel mounts it
 # below /media, Linux: a disk in sysfs), another person in front, and the clock (is the disk
 # running full?) wake it. An encrypted drive is not mounted before its password is known: the

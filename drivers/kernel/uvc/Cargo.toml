@@ -1,0 +1,16 @@
+[package]
+name = "ultar-uvc"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "USB Video Class as far as a camera for calls and photos needs it: descriptors, choice of format, size and setting, probe/commit, pictures put together from payloads (MJPEG, and uncompressed YUY2 and NV12) - pure, no_std, bounded"
+
+[lib]
+name = "ultar_uvc"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

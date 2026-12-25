@@ -200,7 +200,10 @@ impl BusTools<'_> {
         let Some(region) = region else {
             return match self.under_pointer() {
                 Some(under) => done(true, &format!("under the mouse pointer: {under}")),
-                None => done(false, "there is nothing under the mouse pointer that may be seen"),
+                None => done(
+                    false,
+                    "there is nothing under the mouse pointer that may be seen",
+                ),
             };
         };
         match self.windows_in(region) {
@@ -218,7 +221,9 @@ impl BusTools<'_> {
         match self.client.call(&ask, SEE_TIME).map(|r| r.outcome) {
             Ok(SeenOutcome::Windows(windows)) => Ok(windows),
             Ok(SeenOutcome::Nothing) => Ok(Vec::new()),
-            Ok(SeenOutcome::Hidden) => Err("what the screen shows now is not for the helper to see"),
+            Ok(SeenOutcome::Hidden) => {
+                Err("what the screen shows now is not for the helper to see")
+            }
             Ok(_) | Err(_) => Err("the screen could not be read"),
         }
     }
@@ -339,7 +344,11 @@ mod tests {
         assert!(!has_pictures(std::slice::from_ref(&texts)));
         let mut photo = node("image", "Foto");
         photo.place = (0, 0, 640, 480);
-        assert!(has_pictures(&[window(Kind::Window, "b", vec![photo.clone()])]));
+        assert!(has_pictures(&[window(
+            Kind::Window,
+            "b",
+            vec![photo.clone()]
+        )]));
         photo.place = (0, 0, 16, 16);
         assert!(!has_pictures(&[window(Kind::Window, "b", vec![photo])]));
         let foreign = Window {

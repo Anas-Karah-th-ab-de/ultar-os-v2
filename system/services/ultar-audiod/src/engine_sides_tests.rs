@@ -19,6 +19,18 @@ impl Device for Holds {
     fn read(&mut self, out: &mut [i16]) -> io::Result<usize> {
         self.0.read(out)
     }
+    fn listen(&mut self, who: crate::device::Listen) -> io::Result<()> {
+        self.0.listen(who)
+    }
+    fn rest(&mut self) {
+        self.0.rest();
+    }
+    fn resting(&self) -> bool {
+        self.0.resting()
+    }
+    fn there(&self) -> bool {
+        self.0.there()
+    }
 }
 
 impl Drop for Holds {
@@ -58,9 +70,8 @@ impl Many {
             Some(id) => hold(all.get(id).ok_or_else(missing)?),
         });
         let all = cards.clone();
-        r.eng.set_call_mic(Box::new(move |id| {
-            hold(all.get(id).ok_or_else(missing)?)
-        }));
+        r.eng
+            .set_call_mic(Box::new(move |id| hold(all.get(id).ok_or_else(missing)?)));
         r.step();
         assert!(r.eng.has_card());
         Many { r, cards }
@@ -281,4 +292,37 @@ fn an_output_that_becomes_the_default_one_is_opened_once_and_loses_no_stream() {
     assert!(m.r.eng.has_card(), "not refused as busy");
     assert_eq!(m.r.eng.streams(), 1);
     near(tail_level(&m.played("usb0"), 400), 0.2);
+}
+
+/// A call that records from the headset: that microphone runs, the one of the other card does not,
+/// and after the call none does.
+#[test]
+fn a_call_runs_the_microphone_it_uses_and_no_other() {
+    use crate::device::Listen;
+    let mut m = Many::new("side-mic-off", &TWO, &["usb0"]);
+    m.route(Routes {
+        call: Some("usb0".into()),
+        call_mic: Some("usb0".into()),
+        ..Routes::default()
+    });
+    let listens = |m: &Many| {
+        let main = m.r.card.lock().unwrap().listens;
+        (main, m.cards["usb0"].0.lock().unwrap().listens)
+    };
+    m.r.run(100);
+    assert_eq!(listens(&m), (Listen::default(), Listen::default()));
+    let hello = Hello::new(Class::Call, Direction::Duplex, 16_000, 1);
+    let mut call = m.r.connect("system.calld", hello).unwrap();
+    for _ in 0..100 {
+        call.push(&[0; 80]).unwrap();
+        m.r.step();
+    }
+    let own = Listen {
+        main: false,
+        own: true,
+    };
+    assert_eq!(listens(&m).1, own, "the headset's");
+    drop(call);
+    m.r.run(2_000);
+    assert_eq!(listens(&m), (Listen::default(), Listen::default()));
 }

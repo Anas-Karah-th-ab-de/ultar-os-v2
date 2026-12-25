@@ -3,7 +3,7 @@
 # schicken und sehen, ob über die USB-Netzkarte eine Adresse geholt wird. Nur usb-net (kein virtio-net),
 # damit die USB-Karte die aktive ist.
 # TRACE=1 sammelt zusätzlich QEMU-Ereignisspuren (usb_xhci*, usb_packet*) in $TRACE_LOG, um die
-# Full-Speed-Bulk-IN-Ursache des nicht bestätigten Empfangs zu finden (siehe docs/integration/usb-net.md).
+# Full-Speed-Bulk-IN-Ursache des nicht bestätigten Empfangs zu finden (siehe docs/archiv/integration/usb-net.md).
 set -u
 cd "$(dirname "$0")/../.."
 OUT=out/ultar-kern-esp.img

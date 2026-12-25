@@ -1,4 +1,4 @@
-//! Taking back what the kernel holds without need (OFFEN-PLAN 7.7, docs/integration/kernel-memory-groups.md,
+//! Taking back what the kernel holds without need (OFFEN-PLAN 7.7, docs/archiv/integration/kernel-memory-groups.md,
 //! Design 11), before a program is slowed down (`high.rs`), refused memory or ended (`oom.rs`):
 //!
 //! * pages of a large file that was opened for reading (`bigfile.rs`) and that no program has mapped: the disk

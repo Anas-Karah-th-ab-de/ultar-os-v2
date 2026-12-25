@@ -217,7 +217,9 @@ impl CalendarApp {
 
     /// An address the person opened: an event of the shell's sheet.
     pub fn open(&mut self, uri: &str) {
-        let id = uri.strip_prefix("calendar://event/").and_then(|id| id.parse().ok());
+        let id = uri
+            .strip_prefix("calendar://event/")
+            .and_then(|id| id.parse().ok());
         if let Some(id) = id {
             self.work.wanted = Some(id);
             self.ask(Ask::Event(id));
@@ -291,7 +293,9 @@ impl CalendarApp {
                 };
                 let text = write(&events, self.here, self.now.unix);
                 let name = self.ui.translator().t("app.calendar.name").into_owned();
-                self.work.effects.push(Effect::Save(file_name(&name, self.now.today), text));
+                self.work
+                    .effects
+                    .push(Effect::Save(file_name(&name, self.now.today), text));
                 return Ok(());
             }
             Answer::Changed => {
@@ -381,7 +385,11 @@ impl CalendarApp {
 
     fn imported(&mut self, reply: ImportReply, went: u16) -> Result<(), UiError> {
         if reply.unavailable {
-            return self.say(Tone::Danger, Label::key("calendar.error.unavailable"), false);
+            return self.say(
+                Tone::Danger,
+                Label::key("calendar.error.unavailable"),
+                false,
+            );
         }
         let count = i64::from(reply.added) + i64::from(reply.changed) + i64::from(went);
         let words = Label::key_count("calendar.imported", "count", count);

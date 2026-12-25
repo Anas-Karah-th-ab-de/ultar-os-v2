@@ -32,7 +32,8 @@
 //! ```
 //!
 //! `--konsole`: the host drives with commands (`appstest/konsole.rs`,
-//! `tools/kern-test/apps-funktion.sh`); the settings and the task service run too.
+//! `tools/kern-test/apps-funktion.sh`); the settings and the task service run too, and a stand-in for the
+//! shell that hands out the sign for the windows the driver opens for the person.
 //! `--wieder`: a second start over the same work directory (the machine was restarted): nothing
 //! is installed again.
 //!
@@ -106,6 +107,14 @@ const MORE_SERVICES: [(&str, &str); 2] = [
         include_str!("../../../../rootfs/etc/ultar/services/taskd.toml"),
     ),
 ];
+/// The shell of the function test (`--konsole`): the shipped service of the desktop shell with the
+/// stand-in `huelldoppel` (platform/ultar-shell-host) as its program. It shows nothing and hands out the
+/// sign of the person's own wish: the windows the driver opens come to the front, as in the
+/// ordinary system.
+const SHELL: (&str, &str) = (
+    "desktop",
+    include_str!("../../../../rootfs/etc/ultar/services/desktop.toml"),
+);
 /// The services the parts `--laden` and `--dienste` need besides: the launcher asks an administrator in the
 /// system dialog before it installs or removes for the Store.
 const ASKING: [(&str, &str); 3] = [
@@ -489,6 +498,7 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
         .map_err(|e| format!("bus {e}"))
         .and_then(|admin| {
             wait_running(&admin)?;
+            asking::sign_in(&admin)?;
             if run.console {
                 if !run.again {
                     install_all(run, &admin, &ids)?;

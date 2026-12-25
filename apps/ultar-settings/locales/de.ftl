@@ -35,6 +35,11 @@ app.settings.error.display.invalid = Diese Änderung lässt sich auf die Bildsch
 app.settings.error.display.settings_unavailable = Der Einstellungsdienst hat nicht geantwortet.
 app.settings.error.display.not_pending = Keine Änderung wartet auf Bestätigung.
 app.settings.error.display.no_compositor = Die Fensterverwaltung ist nicht mit dem Anzeigedienst verbunden.
+app.settings.error.display.no_profile = Das ist kein Farbprofil eines Bildschirms, oder die Datei ist beschädigt.
+app.settings.error.display.profile_kind = Dieses Farbprofil besteht nur aus Tabellen. Verwendet werden Profile mit Matrix und Kurven.
+app.settings.error.display.too_many_profiles = Es sind schon so viele Farbprofile gespeichert, wie möglich sind. Bitte zuerst eines entfernen.
+app.settings.error.display.unknown_profile = Dieses Farbprofil gibt es nicht mehr.
+app.settings.error.display.storage = Das Farbprofil konnte nicht gespeichert oder entfernt werden.
 app.settings.error.launcher.unknown_app = Diese App ist nicht installiert.
 app.settings.error.launcher.not_declared = Die App verlangt dieses Recht nicht.
 app.settings.error.launcher.not_grantable = Dieses Recht kann dieser App nicht gegeben werden.
@@ -222,6 +227,7 @@ app.settings.display.hdr = HDR
 app.settings.display.hdr.unsupported = Von diesem Bildschirm nicht unterstützt
 app.settings.display.profile = Farbprofil
 app.settings.display.profile.auto = Automatisch (sRGB)
+app.settings.display.profile.own = Nach den Daten des Bildschirms
 app.settings.display.brightness = Helligkeit
 app.settings.display.brightness_builtin = Helligkeit des eingebauten Bildschirms
 app.settings.display.brightness_of = Helligkeit von {name}
@@ -481,7 +487,7 @@ app.settings.status.sound.output = Ausgabe
 app.settings.status.sound.volume = Lautstärke
 app.settings.status.sound.muted = Stumm
 
-## Einstellungen › Verbund (docs/ui/mesh.md)
+## Einstellungen › Verbund (docs/archiv/ui/mesh.md)
 app.settings.mesh.unavailable = Der Verbund ist nicht verfügbar
 app.settings.mesh.toggle.sub = Deine eigenen Geräte finden sich und geben Arbeit weiter. Nichts kommt ohne dein Ja an.
 app.settings.mesh.off = Der Verbund ist aus: Kein Port ist offen und kein Gerät sieht dieses. Gekoppelte Geräte bleiben gekoppelt.
@@ -590,7 +596,7 @@ app.settings.mesh.label.control = Steuern
 app.settings.mesh.label.compute = Rechenleistung
 app.settings.mesh.label.model = Helfer-Modell
 
-## Einstellungen › Assistent: das Cloud-Modell (docs/integration/ultar-llm-cloud.md)
+## Einstellungen › Assistent: das Cloud-Modell (docs/archiv/integration/ultar-llm-cloud.md)
 app.settings.cloud.title = Cloud-Modell, als letzter Weg
 app.settings.cloud.sub = Nur solange weder dieses Gerät noch ein gekoppeltes ein Sprachmodell hat. Mit deinem eigenen Schlüssel, auf deine eigenen Kosten.
 app.settings.cloud.leaves = Deine Anfrage und die Liste der Werkzeuge des Helfers gehen an den Anbieter
@@ -726,7 +732,7 @@ app.settings.voice.test.missed = Nicht gehört
 app.settings.voice.test.button = Testen
 app.settings.voice.privacy = Was auf dem Gerät bleibt
 app.settings.voice.privacy.sub = Vor dem Weckwort wird nichts aufgenommen. Gesprochenes wird auf diesem Gerät ausgewertet und nicht gespeichert; nur deine trainierten Wörter bleiben.
-## Einstellungen › Apps aus anderen Systemen (docs/FREMD-APPS.md)
+## Einstellungen › Apps aus anderen Systemen (docs/archiv/FREMD-APPS.md)
 app.settings.area.foreign = Apps aus anderen Systemen
 app.settings.foreign.intro = Linux-Programme laufen hier jeweils in einer eigenen abgeschotteten Zelle. Keines davon ist von KM Code Craft geprüft.
 app.settings.foreign.unavailable = Der Dienst für Apps aus anderen Systemen antwortet nicht

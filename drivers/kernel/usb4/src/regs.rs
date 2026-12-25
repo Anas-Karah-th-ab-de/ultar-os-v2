@@ -20,6 +20,8 @@ pub mod router {
     pub const CS_5: u16 = 5;
     /// Router status: router ready, configuration ready.
     pub const CS_6: u16 = 6;
+    /// Unique id of the router (two dwords, the low one first).
+    pub const CS_7: u16 = 7;
     /// First data dword of a router operation (16 dwords).
     pub const CS_9: u16 = 9;
     /// Metadata of a router operation.
@@ -53,6 +55,8 @@ pub mod router {
     pub const OP_ALLOC_DP_RESOURCE: u16 = 0x11;
     /// Router operation: give the DP IN adapter back.
     pub const OP_DEALLOC_DP_RESOURCE: u16 = 0x12;
+    /// Router operation: read the DROM (metadata: dword 14:2, how many 18:15, 0 = 16; the data from [`CS_9`] on).
+    pub const OP_DROM_READ: u16 = 0x24;
 
     /// Upstream adapter from [`CS_1`].
     pub fn upstream(cs1: u32) -> u8 {

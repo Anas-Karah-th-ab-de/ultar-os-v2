@@ -11,6 +11,7 @@ const UPCI_SND_FETCH: u64 = 0x5550_430d;
 const UPCI_SND_DELIVER: u64 = 0x5550_430e;
 const UPCI_SND_STATE: u64 = 0x5550_430f;
 const UPCI_SND_DETACH: u64 = 0x5550_4316;
+const UPCI_SND_POSITION: u64 = 0x5550_432d;
 /// Bits 16–19 of a request: the process's own number of the card (kernel `svcdev/pci/ton.rs`).
 const CARD_SHIFT: u64 = 16;
 
@@ -24,6 +25,23 @@ fn card_req(req: u64, card: u8) -> io::Result<u64> {
 
 /// `snd_attach_usb` argument bit: the card has no output (only a microphone).
 const NO_OUTPUT: u64 = 2;
+
+/// The directions of a card that programs hold: the driver process runs those and no other – a
+/// microphone nobody listens to is off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    /// A program plays.
+    pub plays: bool,
+    /// A program records.
+    pub records: bool,
+}
+
+impl Held {
+    /// There is one at all.
+    pub fn any(self) -> bool {
+        self.plays || self.records
+    }
+}
 
 /// Bit of [`Device::wait`]'s mask: a program opened, closed or wrote sound.
 pub const SND_PENDING: u64 = 1 << 62;
@@ -61,15 +79,18 @@ impl Device {
         self.ioctl(card_req(UPCI_SND_DETACH, card)?, 0).map(|_| ())
     }
 
-    /// Whether a program holds the streams now.
-    pub fn snd_open(&self) -> io::Result<bool> {
-        self.snd_open_n(0)
+    /// The directions programs hold now.
+    pub fn snd_held(&self) -> io::Result<Held> {
+        self.snd_held_n(0)
     }
 
     /// The same for the process's card number `card`.
-    pub fn snd_open_n(&self, card: u8) -> io::Result<bool> {
-        self.ioctl(card_req(UPCI_SND_STATE, card)?, 0)
-            .map(|v| v & 1 != 0)
+    pub fn snd_held_n(&self, card: u8) -> io::Result<Held> {
+        let bits = self.ioctl(card_req(UPCI_SND_STATE, card)?, 0)?;
+        Ok(Held {
+            plays: bits & 1 != 0,
+            records: bits & 2 != 0,
+        })
     }
 
     /// Sound to play, copied into `buf` (whole frames); `None` while none waits.
@@ -108,6 +129,21 @@ impl Device {
             data.as_ptr() as u64 | (data.len() as u64) << 48,
         )
         .map(|_| ())
+    }
+}
+
+impl Device {
+    /// Says where the card is, in frames since the streams started: the place the next frame
+    /// written gets, played, recorded, handed over (or lost). The kernel answers `PCM_POSITION` of
+    /// the node with it (echo cancellation of a call).
+    pub fn snd_position(&self, place: [u64; 4]) -> io::Result<()> {
+        self.snd_position_n(0, place)
+    }
+
+    /// The same for the process's card number `card`.
+    pub fn snd_position_n(&self, card: u8, place: [u64; 4]) -> io::Result<()> {
+        self.ioctl(card_req(UPCI_SND_POSITION, card)?, place.as_ptr() as u64)
+            .map(|_| ())
     }
 }
 

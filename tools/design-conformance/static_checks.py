@@ -3,10 +3,10 @@
 
 Checks (each prints findings; exit 1 on any finding not listed in the known list):
   icons    every `data-icon` used on a board exists in ultar-ui (`src/icon/mod.rs`) with the same
-           SVG path data and the same "mirrors in RTL" flag as docs/ui/ICONS.md
+           SVG path data and the same "mirrors in RTL" flag as docs/referenz/ICONS.md
   tokens   design/tokens.toml and platform/ultar-ui/tokens.toml are identical; every colour on
            every board is a token colour of the board's theme
-  clicks   every `data-act` of every board is in docs/ui/CLICKS.md and the counts agree
+  clicks   every `data-act` of every board is in docs/referenz/CLICKS.md and the counts agree
   i18n     every key of ultar-ui's English catalogues exists in the Arabic one (no English left
            in Arabic, no placeholder keys), and the reverse
   coverage design/conformance/coverage.toml lists every action of CLICKS.md with a status
@@ -52,7 +52,7 @@ def norm(d):
 def check_icons(repo, findings):
     b = board_icons(repo)
     t = toolkit_icons(repo)
-    icons_md = (repo / "docs/ui/ICONS.md").read_text()
+    icons_md = (repo / "docs/referenz/ICONS.md").read_text()
     for name in sorted(b):
         if name not in t:
             findings.append(f"icons: board icon `{name}` is missing in ultar-ui")
@@ -96,7 +96,7 @@ def check_tokens(repo, inv, findings):
 def clicks_table(repo):
     """board -> list of (n, name, action) from CLICKS.md."""
     out, board = {}, None
-    for line in (repo / "docs/ui/CLICKS.md").read_text().splitlines():
+    for line in (repo / "docs/referenz/CLICKS.md").read_text().splitlines():
         m = re.match(r"^## (\w+) \((\d+)\)", line)
         if m:
             board = m.group(1)

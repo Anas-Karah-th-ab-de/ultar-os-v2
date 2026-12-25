@@ -2,11 +2,11 @@
 //! system gives them ([`crate::windows`]), or by what the file's own `VTIMEZONE` says about the
 //! clock there – then it is the zone of the world whose clock goes the same way.
 
+use crate::date_of;
 use crate::read::{param, Stamp};
 use crate::rule::Rule;
 use crate::windows;
 use crate::zone::Zone;
-use crate::date_of;
 use chrono::{Days, NaiveDate};
 use icalendar::parser::{Component, Property};
 
@@ -58,14 +58,22 @@ impl Change {
         };
         let rule = value("RRULE").and_then(|r| Rule::parse(&kept(r), date_of(first.day)?));
         let dates = |p: &&Property<'_>| p.name.as_str() == "RDATE" && param(p, "VALUE").is_none();
-        let more = c.properties.iter().filter(dates).flat_map(|p| p.val.as_str().split(','));
+        let more = c
+            .properties
+            .iter()
+            .filter(dates)
+            .flat_map(|p| p.val.as_str().split(','));
         Some(Change {
             first: first.day,
             minute: first.minute.unwrap_or(0),
             from: seconds(value("TZOFFSETFROM")?)?,
             to: seconds(value("TZOFFSETTO")?)?,
             rule,
-            more: more.take(200).filter_map(|d| Stamp::parse(d, None)).map(|s| s.day).collect(),
+            more: more
+                .take(200)
+                .filter_map(|d| Stamp::parse(d, None))
+                .map(|s| s.day)
+                .collect(),
         })
     }
 
@@ -77,15 +85,21 @@ impl Change {
         if let Some(rule) = &self.rule {
             days.extend(rule.days(day.checked_sub_days(Days::new(800))?, day));
         }
-        let at = days.iter().map(|d| Zone::UTC.unix(*d, self.minute) - self.from);
+        let at = days
+            .iter()
+            .map(|d| Zone::UTC.unix(*d, self.minute) - self.from);
         at.filter(|t| *t <= unix).max()
     }
 }
 
 /// Seconds east of UTC at `unix` by the changes of a file.
 fn offset(changes: &[Change], unix: i64) -> Option<i64> {
-    let last = changes.iter().filter_map(|c| Some((c.last(unix)?, c.to))).max();
-    last.map(|(_, to)| to).or_else(|| changes.first().map(|c| c.from))
+    let last = changes
+        .iter()
+        .filter_map(|c| Some((c.last(unix)?, c.to)))
+        .max();
+    last.map(|(_, to)| to)
+        .or_else(|| changes.first().map(|c| c.from))
 }
 
 /// The zone of the world whose clock went like `changes` say in 2026; `here` if it is one.
@@ -99,10 +113,16 @@ fn alike(changes: &[Change], here: Zone) -> Option<Zone> {
         1_791_100_000,
         1_792_800_000,
     ];
-    let wanted: Vec<_> = DAYS.iter().map(|t| offset(changes, *t)).collect::<Option<_>>()?;
+    let wanted: Vec<_> = DAYS
+        .iter()
+        .map(|t| offset(changes, *t))
+        .collect::<Option<_>>()?;
     let same = |z: &Zone| DAYS.iter().zip(&wanted).all(|(t, o)| z.offset(*t) == *o);
     let world = chrono_tz::TZ_VARIANTS.iter().map(|tz| Zone(*tz));
-    std::iter::once(here).chain(windows::all()).chain(world).find(same)
+    std::iter::once(here)
+        .chain(windows::all())
+        .chain(world)
+        .find(same)
 }
 
 impl Zones {

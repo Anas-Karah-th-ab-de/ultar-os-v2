@@ -6,7 +6,7 @@
 use crate::launcher::{lock, Launcher};
 use std::sync::Arc;
 use ultar_bus::messages::launcher::{
-    PersonEnd, PersonFront, PersonRemove, PersonReply, PersonWanted, ERROR_NOBODY,
+    PersonEnd, PersonFront, PersonNone, PersonRemove, PersonReply, PersonWanted, ERROR_NOBODY,
 };
 use ultar_bus::{Client, ErrorCode, IncomingRequest};
 
@@ -15,7 +15,10 @@ use ultar_bus::{Client, ErrorCode, IncomingRequest};
 pub(crate) fn personal(method: &str) -> bool {
     let parts = ["file_", "save_", "place_", "share_", "peer_", "cache_"];
     parts.iter().any(|part| method.starts_with(part))
-        || matches!(method, "pick" | "pick_place" | "pick_ticket" | "take_opening")
+        || matches!(
+            method,
+            "pick" | "pick_place" | "pick_ticket" | "take_opening"
+        )
 }
 
 impl Launcher {
@@ -37,7 +40,7 @@ pub(crate) fn ask_who(bus: &Client, launcher: &Launcher) {
     }
 }
 
-/// Answers `person_front`, `person_end` and `person_remove` (the caller's right was checked).
+/// Answers the calls about people (the caller's right was checked).
 pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
     let launcher = Arc::clone(launcher);
     let work = move || {
@@ -47,6 +50,7 @@ pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
                 request.respond::<PersonFront>(|call| reply(launcher.person_front(&call)))
             }
             "person_end" => request.respond::<PersonEnd>(|_| Ok(launcher.person_end())),
+            "person_none" => request.respond::<PersonNone>(|_| reply(launcher.person_none())),
             "person_remove" => {
                 request.respond::<PersonRemove>(|call| reply(launcher.person_remove(&call)))
             }
@@ -79,7 +83,14 @@ mod tests {
         ] {
             assert!(personal(method), "{method}");
         }
-        for method in ["list", "start", "stop", "install", "job_run", "person_front"] {
+        for method in [
+            "list",
+            "start",
+            "stop",
+            "install",
+            "job_run",
+            "person_front",
+        ] {
             assert!(!personal(method), "{method}");
         }
     }

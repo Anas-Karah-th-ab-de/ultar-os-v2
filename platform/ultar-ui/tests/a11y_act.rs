@@ -113,7 +113,10 @@ fn the_caret_is_told_in_characters_and_never_for_a_password() {
         .add(root, TextField::new(Label::data("name")).text("مرحبا abc"))
         .unwrap();
     let secret = ui
-        .add(root, TextField::password(Label::data("secret")).text("geheim"))
+        .add(
+            root,
+            TextField::password(Label::data("secret")).text("geheim"),
+        )
         .unwrap();
     click(&mut ui, name);
     ui.handle(ultar_ui::event::Event::Key {
@@ -130,9 +133,7 @@ fn the_caret_is_told_in_characters_and_never_for_a_password() {
 fn a_picture_says_its_lines() {
     let mut ui = common::ui(Lang::Ar, ThemeKind::Dark, SURFACE);
     let root = ui.root();
-    let area = ui
-        .add(root, PixelArea::new(Label::data("text")))
-        .unwrap();
+    let area = ui.add(root, PixelArea::new(Label::data("text"))).unwrap();
     assert_eq!(node(&mut ui, area, None).role, Role::Image);
     let mut text = PictureText::default();
     text.push("السطر الأول", Rect::new(8.0, 0.0, 300.0, 20.0));
@@ -153,7 +154,10 @@ fn a_picture_says_its_lines() {
     };
     let says = |n: &A11yNode| plain(n.name.as_ref().unwrap());
     assert_eq!(says(parts[1]), "السطر الأول");
-    assert_eq!((says(parts[2]).as_str(), parts[2].role), ("second line", Role::Text));
+    assert_eq!(
+        (says(parts[2]).as_str(), parts[2].role),
+        ("second line", Role::Text)
+    );
     assert_eq!(parts[2].rect.y, place.y + 20.0);
     assert_eq!(ui.a11y_caret(parts[2]), Some((2, 5)));
     assert_eq!(ui.a11y_caret(parts[1]), None);

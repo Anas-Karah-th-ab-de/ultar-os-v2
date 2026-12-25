@@ -103,7 +103,7 @@ fn content_in_the_inode_is_read() {
             assert_eq!(names(fs, "ordner"), want.map(String::from).into());
             assert!(names(fs, "ordner/tief").is_empty());
             assert_eq!(content(fs, "ordner/noch-einer"), b"noch-einer");
-            assert_eq!(fs.link_at("zeiger"), Some("x".repeat(80)));
+            assert_eq!(fs.link_at("zeiger"), Some(("x".repeat(80), 0, 0)));
         });
         let _ = std::fs::remove_dir_all(dir);
     }

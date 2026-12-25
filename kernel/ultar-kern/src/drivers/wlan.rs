@@ -7,7 +7,8 @@ use crate::svcdev::pci::wlan as bridge;
 use alloc::string::String;
 use alloc::vec::Vec;
 pub use ultar_iwl_pcie::dev::{Event, ETH_P_PAE};
-use ultar_iwl_pcie::dev as kern;
+use ultar_iwl_pcie::host::{Order, Seen};
+use ultar_iwl_pcie::{dev as kern, lauf};
 use ultar_iwl_pcie::wire::{Answer, Request};
 use ultar_iwl::frame::Bss;
 use ultar_iwl::Mac;
@@ -25,9 +26,9 @@ fn done(a: Result<Answer, String>) -> Result<(), String> {
 pub fn present() -> bool {
     in_kernel() || bridge::present()
 }
-/// Ereignisse warten auf nl80211, auch wenn der Treiberprozess gerade fehlt (sein Trennen).
+/// Ereignisse warten auf nl80211, auch wenn die Karte abgemeldet ist oder der Treiberprozess gerade fehlt (sein Trennen).
 pub fn events_waiting() -> bool {
-    !in_kernel() && bridge::events_waiting()
+    !in_kernel() && (lauf::left() || bridge::events_waiting())
 }
 pub fn mac() -> Option<Mac> {
     if in_kernel() {
@@ -109,6 +110,28 @@ pub fn authorize() -> Result<(), String> {
         done(bridge::call(Request::Authorize))
     }
 }
+/// Ein Auftrag an die Karte als Zugangspunkt.
+pub fn host(order: Order) -> Result<(), String> {
+    if in_kernel() {
+        ultar_iwl_pcie::host::order(order)
+    } else {
+        done(bridge::call(Request::Host(order)))
+    }
+}
+/// Die Gäste des Zugangspunkts.
+pub fn guests() -> Vec<Seen> {
+    if in_kernel() {
+        return ultar_iwl_pcie::host::guests();
+    }
+    match bridge::call(Request::Guests) {
+        Ok(Answer::Guests(v)) => v,
+        _ => Vec::new(),
+    }
+}
+/// Ob auf dem Kanal ein eigenes Netz erlaubt ist: überall auf der Welt sind es 1 bis 11.
+pub fn may_host(channel: u8) -> bool {
+    (1..=11).contains(&channel)
+}
 /// Verbunden: BSSID, Kanal, Signal.
 pub fn link() -> Option<(Mac, u8, i8)> {
     if in_kernel() {
@@ -124,7 +147,7 @@ pub fn try_next_event() -> Option<Event> {
     if in_kernel() {
         kern::try_next_event()
     } else {
-        bridge::next_event()
+        lauf::left_event().or_else(bridge::next_event)
     }
 }
 /// Zustand für `/proc/ultar/wlan`.

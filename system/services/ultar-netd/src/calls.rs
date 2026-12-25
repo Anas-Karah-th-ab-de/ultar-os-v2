@@ -6,15 +6,16 @@ use crate::dns;
 use crate::service::NetService;
 use crate::wifi::core::{Command, Reply, ScanAnswer, Seen};
 use crate::wifi::driver::{IpLayer, LinuxIp, UltarIp, WifiDriver};
+use crate::wifi::host::HostDriver;
 use crate::wifi::saved::Saved;
-use crate::wifi::{worker, Card, Cards, WifiCore};
+use crate::wifi::{worker, Card, Cards, Hosting, WifiCore};
 use crate::wifi_cards::Several;
 use serde::Serialize;
 use std::path::PathBuf;
 use ultar_bus::messages::net::{
-    Connect, Disconnect, Forget, Join, JoinOutcome, JoinReply, Known, KnownReply, Leave, NetOutcome,
-    NetReply, Network, NetworkInfo, Networks, NetworksReply, Scan, ScanReply, WifiLink, WifiPhase,
-    WifiSecurity,
+    Connect, Disconnect, Forget, Join, JoinOutcome, JoinReply, Known, KnownReply, Leave,
+    NetOutcome, NetReply, Network, NetworkInfo, Networks, NetworksReply, Scan, ScanReply, WifiLink,
+    WifiPhase, WifiSecurity,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_hal_netlink::nl80211::Nl80211;
@@ -100,12 +101,16 @@ impl WifiSide {
         let first = core(radio());
         let more = Box::new(move || radio().map(|r| core(Some(r))));
         let poster = bus.poster();
-        let changed = Box::new(move |cards: Vec<Card>| {
+        let changed = Box::new(move |cards: Vec<Card>, own: Option<Hosting>| {
             let _ = poster.post(Box::new(move |svc: &mut NetService, bus| {
-                svc.wifi_changed(cards, bus)
+                svc.wifi_changed(cards, own, bus)
             }));
         });
-        match worker::start(Cards::new(first, Some(more)), changed) {
+        let host = Box::new(move || {
+            let opened = kernel.then(|| Nl80211::open().ok()).flatten();
+            opened.map(|n| Box::new(n) as Box<dyn HostDriver>)
+        });
+        match worker::start(Cards::new(first, Some(more)).with_host(host), changed) {
             Ok(h) => self.handle = Some(h),
             Err(_) => bus.log(Record::new(Level::Warn, "netd.wifi_not_started")),
         }
@@ -118,6 +123,11 @@ impl WifiSide {
         }
         self.radio_on = Some(on);
         self.send(Command::Radio(on));
+    }
+
+    /// The radio switch as last seen.
+    pub(crate) fn radio_on(&self) -> Option<bool> {
+        self.radio_on
     }
 
     pub(crate) fn send(&self, command: Command) {
@@ -168,7 +178,13 @@ impl WifiSide {
 
 impl NetService {
     /// The worker reported a new state of the cards.
-    pub(crate) fn wifi_changed(&mut self, cards: Vec<Card>, bus: &Bus<'_, Self>) {
+    pub(crate) fn wifi_changed(
+        &mut self,
+        cards: Vec<Card>,
+        own: Option<Hosting>,
+        bus: &Bus<'_, Self>,
+    ) {
+        self.hotspot.heard(own);
         let phase = self.wifi.link.phase;
         self.wifi.several.cards = cards;
         self.wifi.show(bus);

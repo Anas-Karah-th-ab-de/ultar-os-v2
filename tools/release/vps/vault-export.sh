@@ -122,7 +122,7 @@ fi
 if [ -e "$SIGN_DIR/sb/db.key" ]; then
   seal_one secureboot-db "Secure Boot db (Authenticode, mit Kennwort verschlüsselt)" "$SIGN_DIR/sb/db.key" "$SIGN_DIR/sb/db.crt" active
 fi
-# Anmeldeschlüssel des Portals für Ultar-Konten (docs/PORTAL-KONTO.md)
+# Anmeldeschlüssel des Portals für Ultar-Konten (docs/archiv/PORTAL-KONTO.md)
 if [ -r "$PORTAL_ENV" ] && grep -q '^ULTAR_ACCOUNT_PRIVKEY=.' "$PORTAL_ENV"; then
   seal_one portal-account "Portal: Ultar-Kontoschlüssel (ULTAR_ACCOUNT_PRIVKEY)" "env:$PORTAL_ENV:ULTAR_ACCOUNT_PRIVKEY" auto active
 fi

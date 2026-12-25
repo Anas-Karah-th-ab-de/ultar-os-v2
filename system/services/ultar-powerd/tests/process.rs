@@ -4,13 +4,11 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::init::{
-    Energy, EnergyReply, Power as InitPower, PowerAction, PowerReply,
-};
+use ultar_bus::messages::init::{Energy, EnergyReply, Power as InitPower, PowerAction, PowerReply};
 use ultar_bus::messages::lock::{Lock, LockReply};
 use ultar_bus::messages::power::{
-    ActionOutcome, PowerActions, PowerOff, PowerProfile, PowerSource, PowerState, Restart,
-    Suspend, Vibrate, VibrateReply,
+    ActionOutcome, PowerActions, PowerOff, PowerProfile, PowerSource, PowerState, Restart, Suspend,
+    Vibrate, VibrateReply,
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
@@ -216,12 +214,15 @@ fn the_energy_mode_and_a_low_battery_reach_the_kernel() {
     let state = shell.subscribe::<PowerState>().unwrap();
     let becomes = |profile: PowerProfile| {
         wait_until(WAIT, || {
-            state.try_recv().ok().flatten().is_some_and(|st| st.profile == profile)
+            state
+                .try_recv()
+                .ok()
+                .flatten()
+                .is_some_and(|st| st.profile == profile)
         })
     };
-    let kernel = |profiles: &[PowerProfile]| {
-        wait_until(WAIT, || s.seen.lock().unwrap().energy == profiles)
-    };
+    let kernel =
+        |profiles: &[PowerProfile]| wait_until(WAIT, || s.seen.lock().unwrap().energy == profiles);
     assert!(becomes(PowerProfile::Performance));
     assert!(kernel(&[PowerProfile::Performance]));
     let said = |key: &str, value: SettingValue| {

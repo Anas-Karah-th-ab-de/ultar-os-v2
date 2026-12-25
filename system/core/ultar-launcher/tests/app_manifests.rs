@@ -74,7 +74,7 @@ fn the_office_suite_declares_its_service_for_the_helper() {
     assert_eq!(manifest.kernel_rights, 0);
 }
 
-/// What a bus entry of a manifest means in the policy (docs/APP-RULES.md §3).
+/// What a bus entry of a manifest means in the policy (docs/archiv/APP-RULES.md §3).
 fn meaning(entry: &str) -> Vec<(&'static str, String)> {
     let (kind, name) = entry.split_once(':').unwrap_or(("", entry));
     let keys: &[&'static str] = match kind {
@@ -127,7 +127,10 @@ fn an_app_may_do_on_the_bus_exactly_what_its_manifest_declares() {
         let manifest: toml::Value = toml::from_str(&text).unwrap();
         let identity = format!("app.{}", manifest["id"].as_str().unwrap());
         let entries = manifest["permissions"].get("bus");
-        let entries = entries.and_then(toml::Value::as_array).into_iter().flatten();
+        let entries = entries
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten();
         let entries = entries.map(|e| e.as_str().unwrap().to_owned()).collect();
         let entries = ultar_launcher::busnames::list(entries).unwrap();
         let declared: Rights = entries.iter().flat_map(|e| meaning(e)).collect();

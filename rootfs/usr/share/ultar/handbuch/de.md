@@ -57,6 +57,21 @@ Der Helfer kann sperren, in Bereitschaft schicken, neu starten oder ausschalten,
 
 Den Energiemodus (Sparen, Ausgewogen, Leistung) wählst du in den Schnelleinstellungen oder unter Einstellungen › Energie; dort stellst du auch ein, wann der Bildschirm ausgeht.
 
+## people · Mehrere Personen an einem Gerät
+<!-- such: benutzer, benutzerwechsel, person, personen, familie, zweites konto, anderes konto, gemeinsam nutzen, benutzer anlegen, benutzer hinzufügen, benutzer entfernen, kinder -->
+
+Es ist immer eine Person angemeldet, und jede hat ihr Eigenes: Dateien, App-Daten, Einstellungen, Benachrichtigungen, Kontakte, Termine und was sie Apps erlaubt hat. Die anderen sehen davon nichts, auch ein Verwalter nicht. Gemeinsam sind die installierten Apps, WLAN, Drucker und der Verbund.
+
+Anlegen: Einstellungen › Benutzer › „Benutzer hinzufügen“; das bestätigt ein Verwalter.
+
+Wechseln: Schnelleinstellungen › „Ein/Aus“ › „Benutzer wechseln“ oder „Abmelden“. Das System nennt die offenen Apps und beendet sie; eine App mit Ungespeichertem fragt vorher. Danach stehen am Anmeldebildschirm alle Konten. Am Handy steht „Abmelden“ unter „Ein/Aus“, sobald es ein zweites Konto gibt; speichere dort vorher.
+
+Sperren ist etwas anderes: Deine Apps bleiben offen, und nur du kannst entsperren. Andere melden sich an, nachdem du dich abgemeldet hast.
+
+Entfernen: Einstellungen › Benutzer › „Entfernen“. Du wählst, ob die Dateien bleiben – sie liegen dann beim Verwalter unter Dokumente › „Dateien von …“ – oder gelöscht werden. App-Daten, Einstellungen, Kontakte und Termine des Kontos gehen immer mit.
+
+Bekannte Grenze: Verschlüsselt ist das Gerät als Ganzes, nicht jede Person für sich.
+
 ## desktop · Der Desktop im Überblick
 <!-- such: desktop, oberfläche, leiste, taskleiste, startmenü, startfläche, dock, schreibtisch, symbole, alle apps, übersicht -->
 

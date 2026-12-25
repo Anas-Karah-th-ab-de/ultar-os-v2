@@ -1,4 +1,4 @@
-//! `memory.high` (OFFEN-PLAN 7.7, docs/integration/kernel-memory-groups.md, Design 11): the size at which a
+//! `memory.high` (OFFEN-PLAN 7.7, docs/archiv/integration/kernel-memory-groups.md, Design 11): the size at which a
 //! group is slowed down – never refused memory, never ended.
 //!
 //! A system call or page fault that leaves a group above its `memory.high` first takes back what can be taken

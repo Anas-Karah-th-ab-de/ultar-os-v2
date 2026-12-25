@@ -35,6 +35,11 @@ app.settings.error.display.invalid = لا يمكن تطبيق هذا التغي�
 app.settings.error.display.settings_unavailable = لم تستجب خدمة الإعدادات.
 app.settings.error.display.not_pending = لا يوجد تغيير ينتظر التأكيد.
 app.settings.error.display.no_compositor = مدير النوافذ غير متصل بخدمة الشاشات.
+app.settings.error.display.no_profile = هذا الملف ليس ملف ألوان لشاشة، أو أنه تالف.
+app.settings.error.display.profile_kind = ملف الألوان هذا مكوَّن من جداول فقط. المدعوم هو الملفات ذات المصفوفة والمنحنيات.
+app.settings.error.display.too_many_profiles = بلغ عدد ملفات الألوان المحفوظة الحدّ الأقصى. احذف أحدها أولاً.
+app.settings.error.display.unknown_profile = لم يعد ملف الألوان هذا موجوداً.
+app.settings.error.display.storage = تعذّر حفظ ملف الألوان أو حذفه.
 app.settings.error.launcher.unknown_app = هذا التطبيق غير مثبَّت.
 app.settings.error.launcher.not_declared = لا يطلب التطبيق هذا الإذن.
 app.settings.error.launcher.not_grantable = لا يمكن منح هذا الإذن لهذا التطبيق.
@@ -226,6 +231,7 @@ app.settings.display.hdr = HDR
 app.settings.display.hdr.unsupported = غير مدعوم على هذه الشاشة
 app.settings.display.profile = ملف الألوان
 app.settings.display.profile.auto = تلقائي (sRGB)
+app.settings.display.profile.own = بحسب بيانات الشاشة
 app.settings.display.brightness = السطوع
 app.settings.display.brightness_builtin = سطوع الشاشة المدمجة
 app.settings.display.brightness_of = سطوع {name}
@@ -485,7 +491,7 @@ app.settings.status.sound.output = المخرج
 app.settings.status.sound.volume = مستوى الصوت
 app.settings.status.sound.muted = كتم الصوت
 
-## الإعدادات › الترابط (docs/ui/mesh.md)
+## الإعدادات › الترابط (docs/archiv/ui/mesh.md)
 app.settings.mesh.unavailable = الترابط غير متاح
 app.settings.mesh.toggle.sub = أجهزتك تجد بعضها وتنقل العمل بينها. لا يصل شيء دون موافقتك.
 app.settings.mesh.off = الترابط متوقّف: لا منفذ مفتوح ولا يرى هذا الجهازَ أيُّ جهاز. الأجهزة المقترنة تبقى مقترنة.
@@ -597,7 +603,7 @@ app.settings.mesh.label.control = التحكّم
 app.settings.mesh.label.compute = قدرة الحساب
 app.settings.mesh.label.model = نموذج المساعد
 
-## الإعدادات › المساعد: النموذج السحابي (docs/integration/ultar-llm-cloud.md)
+## الإعدادات › المساعد: النموذج السحابي (docs/archiv/integration/ultar-llm-cloud.md)
 app.settings.cloud.title = النموذج السحابي، كخيار أخير
 app.settings.cloud.sub = يُستعمل فقط ما دام لا هذا الجهاز ولا جهاز مقترن يملك نموذجًا لغويًا. بمفتاحك الخاص وعلى حسابك.
 app.settings.cloud.leaves = يُرسَل طلبك وقائمة أدوات المساعد إلى المزوّد
@@ -733,7 +739,7 @@ app.settings.voice.test.missed = لم تُسمع
 app.settings.voice.test.button = اختبار
 app.settings.voice.privacy = ما يبقى على الجهاز
 app.settings.voice.privacy.sub = لا يُسجَّل شيء قبل كلمة التنبيه. يُحلَّل الكلام على هذا الجهاز ولا يُخزَّن؛ تبقى كلماتك المدرَّبة فقط.
-## الإعدادات › تطبيقات من أنظمة أخرى (docs/FREMD-APPS.md)
+## الإعدادات › تطبيقات من أنظمة أخرى (docs/archiv/FREMD-APPS.md)
 app.settings.area.foreign = تطبيقات من أنظمة أخرى
 app.settings.foreign.intro = تعمل برامج لينكس هنا، كلٌّ في خلية معزولة خاصة به. لم تفحص KM Code Craft أيّاً منها.
 app.settings.foreign.unavailable = خدمة التطبيقات من الأنظمة الأخرى لا تجيب

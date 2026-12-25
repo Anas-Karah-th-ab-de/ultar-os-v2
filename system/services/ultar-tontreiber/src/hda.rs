@@ -220,19 +220,21 @@ impl<'a> Controller<'a> {
         }
     }
 
-    /// Starts the output stream, and the input one when `input` (the codec has a way in).
-    pub fn start(&mut self, input: bool) {
-        self.out.start(&self.regs, TAG_OUT);
-        if let (true, Some(s)) = (input, self.inn.as_mut()) {
-            s.start(&self.regs, TAG_IN);
+    /// Starts or stops the output stream.
+    pub fn play(&mut self, on: bool) {
+        if on {
+            self.out.start(&self.regs, TAG_OUT);
+        } else {
+            self.out.stop(&self.regs);
         }
     }
 
-    /// Stops both streams.
-    pub fn stop(&mut self) {
-        self.out.stop(&self.regs);
-        if let Some(s) = self.inn.as_ref() {
-            s.stop(&self.regs);
+    /// Starts or stops the input stream, if the codec has a way in.
+    pub fn record(&mut self, on: bool) {
+        match self.inn.as_mut() {
+            Some(s) if on => s.start(&self.regs, TAG_IN),
+            Some(s) => s.stop(&self.regs),
+            None => {}
         }
     }
 

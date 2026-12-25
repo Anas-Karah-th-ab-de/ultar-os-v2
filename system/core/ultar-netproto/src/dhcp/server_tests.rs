@@ -210,7 +210,10 @@ fn a_client_that_renews_keeps_its_address_after_the_server_started_anew() {
     assert_eq!(server.leases(), vec![(mac(1), free, 600)]);
     // somebody else who believes to have it, and one who has an address from elsewhere: anew
     for other in [renews(2, free), renews(3, Ipv4Addr::new(10, 0, 0, 5))] {
-        assert_eq!(kind(&server.handle(&other, 1).unwrap()), Some(MessageType::Nak));
+        assert_eq!(
+            kind(&server.handle(&other, 1).unwrap()),
+            Some(MessageType::Nak)
+        );
     }
     assert_eq!(server.leases().len(), 1);
 }
@@ -221,15 +224,29 @@ fn clients_are_listed_with_the_names_they_gave_themselves() {
     let mut comes = |n: u8, name: &str| {
         let a = Ipv4Addr::new(192, 168, 50, 9 + n);
         let name = (opt::NAME, name.as_bytes().to_vec());
-        server.handle(&request(MessageType::Request, mac(n), a, &[name]), 0).unwrap();
-        server.guests().into_iter().find(|g| g.mac == mac(n)).unwrap().name
+        server
+            .handle(&request(MessageType::Request, mac(n), a, &[name]), 0)
+            .unwrap();
+        server
+            .guests()
+            .into_iter()
+            .find(|g| g.mac == mac(n))
+            .unwrap()
+            .name
     };
-    assert_eq!(comes(2, "Pixel-9 von Mona").as_deref(), Some("Pixel-9 von Mona"));
+    assert_eq!(
+        comes(2, "Pixel-9 von Mona").as_deref(),
+        Some("Pixel-9 von Mona")
+    );
     // nothing in a name steers a terminal or turns the writing
     assert_eq!(comes(1, " \u{202e}a\x1b[2Jb\n").as_deref(), Some("a2Jb"));
     assert_eq!(comes(3, "\n\u{202e}"), None);
     let listed: Vec<Mac> = server.guests().iter().map(|g| g.mac).collect();
-    assert_eq!(listed, [mac(1), mac(2), mac(3)], "in the order of their addresses");
+    assert_eq!(
+        listed,
+        [mac(1), mac(2), mac(3)],
+        "in the order of their addresses"
+    );
     server.expire(601);
     assert!(server.guests().is_empty() && server.names.is_empty());
 }

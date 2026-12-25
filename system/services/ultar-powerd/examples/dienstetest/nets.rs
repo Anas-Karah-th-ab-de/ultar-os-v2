@@ -144,7 +144,8 @@ fn first(role: NetworkRole) -> NetworkRule {
 fn kernel(line: &str, there: bool) -> Result<(), String> {
     let what = format!("the kernel's line \"{line}\": {there}");
     wait(&what, || {
-        let text = std::fs::read_to_string(std::path::Path::new("/").join("proc/ultar/firewall")).ok()?;
+        let text =
+            std::fs::read_to_string(std::path::Path::new("/").join("proc/ultar/firewall")).ok()?;
         (text.lines().any(|l| l.trim() == line) == there).then_some(())
     })?;
     println!("REGELN: ok {what}");
@@ -159,7 +160,12 @@ fn networks(desk: &Desk<'_>) -> Result<(), String> {
         ..automatic()
     };
     desk.rule(names.clone())?;
-    desk.sees("the company's name", OTHER, ["name", INNER], "198.51.100.30")?;
+    desk.sees(
+        "the company's name",
+        OTHER,
+        ["name", INNER],
+        "198.51.100.30",
+    )?;
     desk.sees("any other name", OTHER, ["name", NAME], "192.0.2.77")?;
     desk.rule(NetworkRule {
         trust: NetworkTrust::Public,
@@ -175,11 +181,19 @@ fn networks(desk: &Desk<'_>) -> Result<(), String> {
     desk.rule(names)?;
     desk.sees("the first cable again", OTHER, ["tcp", FAR], "a")?;
     desk.rule(first(NetworkRole::LocalOnly))?;
-    desk.sees("a network for its own devices only", OTHER, ["tcp", FAR], "b")?;
+    desk.sees(
+        "a network for its own devices only",
+        OTHER,
+        ["tcp", FAR],
+        "b",
+    )?;
     desk.sees("its own devices", OTHER, ["tcp", "192.0.2.9:80"], "a")?;
     desk.rule(first(NetworkRole::Auto))?;
     desk.sees("a way out again", OTHER, ["tcp", FAR], "a")?;
-    let kept = desk.settings.call(&Rules {}, CALL).map_err(|e| e.to_string())?;
+    let kept = desk
+        .settings
+        .call(&Rules {}, CALL)
+        .map_err(|e| e.to_string())?;
     match kept.rules.as_slice() {
         [r] if r.domains == ["firma.example"] => Ok(()),
         other => Err(format!("rules kept: {other:?}")),
@@ -202,7 +216,10 @@ fn apps(desk: &Desk<'_>) -> Result<(), String> {
     desk.sees("and its names there", APP, ["name", NAME], "198.51.100.77")?;
     desk.sees("another app as before", OTHER, ["tcp", FAR], "a")?;
     desk.sees("another app's names", OTHER, ["name", NAME], "192.0.2.77")?;
-    let list = desk.settings.call(&AppRules {}, CALL).map_err(|e| e.to_string())?;
+    let list = desk
+        .settings
+        .call(&AppRules {}, CALL)
+        .map_err(|e| e.to_string())?;
     if !list.enforced || list.rules.len() != 1 {
         return Err(format!("app rules: {list:?}"));
     }
@@ -213,8 +230,18 @@ fn apps(desk: &Desk<'_>) -> Result<(), String> {
     // its network carries the internet: everybody may ask both servers, it only its own
     set(AppNetworks::Only(vec![second()]))?;
     desk.rule(first(NetworkRole::Backup))?;
-    desk.sees("the other cable carries the internet", OTHER, ["tcp", FAR], "b")?;
-    desk.sees("the app's names stay in its network", APP, ["name", ONLY_A], "kein Name 3")?;
+    desk.sees(
+        "the other cable carries the internet",
+        OTHER,
+        ["tcp", FAR],
+        "b",
+    )?;
+    desk.sees(
+        "the app's names stay in its network",
+        APP,
+        ["name", ONLY_A],
+        "kein Name 3",
+    )?;
     // (said, not left to the choice: of two equal networks either may carry the internet)
     set(AppNetworks::Any)?;
     desk.rule(first(NetworkRole::Internet))?;

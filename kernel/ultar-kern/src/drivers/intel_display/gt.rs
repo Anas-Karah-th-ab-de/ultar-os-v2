@@ -1,7 +1,7 @@
 //! The GT of the Intel graphics device (render, copy and compute engines) – the same PCI device
 //! and BAR0 as the display engine, so it lives in this driver. The logic is in
 //! `drivers/kernel/intel-gt` (pure, tested on the host); this module adds memory, the GGTT and
-//! the self test. Plan and state: `docs/integration/intel-gt.md`.
+//! the self test. Plan and state: `docs/archiv/integration/intel-gt.md`.
 //!
 //! Stage G0: identification (graphics/media IP), forcewake, engines, GuC status – read at probe.
 //! Stage G1a/G1b: the self test (GTTEST) loads the GuC firmware from the boot medium, resets the

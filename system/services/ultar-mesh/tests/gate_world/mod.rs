@@ -227,7 +227,12 @@ impl Drop for Launcher {
 
 /// A phone and a desktop, paired, each with its launcher as the only way to files.
 pub fn meshed(tag: &str, phone: &Launcher, pc: &Launcher) -> World {
-    let mut w = World::new(tag, &[PHONE, PC]);
+    meshed_with(tag, (phone, pc), &[])
+}
+
+/// The same with the apps `there` on the computer.
+pub fn meshed_with(tag: &str, (phone, pc): (&Launcher, &Launcher), there: &[&str]) -> World {
+    let mut w = World::new(tag, &[PHONE, (PC.0, there)]);
     w.link(0, 1);
     w.pair(0, 1, None);
     w.take(0);

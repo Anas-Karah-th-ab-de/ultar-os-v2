@@ -1,6 +1,6 @@
 // KM Code Craft · Ultar OS – replaces the Android Translation Layer's empty
 // android/hardware/Camera.java (tools/foreign/android-ultar/apply.py,
-// docs/integration/ultar-foreign.md § Camera).
+// docs/archiv/integration/ultar-foreign.md § Camera).
 package android.hardware;
 
 import android.atl.UltarCamera;

@@ -163,7 +163,7 @@ impl MeshService {
         &mut self.runtime
     }
 
-    /// Ties the mesh key to the device identity (`docs/DEVICE-IDENTITY.md` §4.1): the
+    /// Ties the mesh key to the device identity (`docs/archiv/DEVICE-IDENTITY.md` §4.1): the
     /// public mesh key is written to `key_out` for the account service, whose signed
     /// binding is read from `binding` before every link. `false` when the key could not
     /// be written (the account service then has nothing to sign).
@@ -367,11 +367,7 @@ impl Service for MeshService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![
-            LlmState::TOPIC,
-            SessionState::TOPIC,
-            RemovedAccounts::TOPIC,
-        ]
+        vec![LlmState::TOPIC, SessionState::TOPIC, RemovedAccounts::TOPIC]
     }
 
     fn tick_every(&self) -> Option<Duration> {

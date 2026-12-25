@@ -71,8 +71,7 @@ mod tests {
     fn a_suggestion_and_its_answer_round_trip() {
         let card = Suggestion {
             id: 7,
-            text: Text::key("agent.suggest.start_usual")
-                .with(TextArg::Verbatim("العمل".into())),
+            text: Text::key("agent.suggest.start_usual").with(TextArg::Verbatim("العمل".into())),
         };
         assert_eq!(decode::<Suggestion>(&encode(&card).unwrap()).unwrap(), card);
         let answer = SuggestionAnswer { id: 7, yes: true };

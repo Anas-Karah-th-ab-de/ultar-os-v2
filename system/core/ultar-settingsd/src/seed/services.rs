@@ -29,6 +29,9 @@ pub(super) fn sharing() -> Vec<SettingDef> {
         // Developer option beside the developer access: the Settings app also lists the
         // settings nothing follows yet (greyed, "planned"); off, they are hidden (UI-UMBAU B4).
         SettingDef::flag("developer.show_planned_settings", P, false),
+        // Developer option: the Wi-Fi card may be an access point (`ultar-netd` `hotspot/air.rs`);
+        // off until that is proven with a real card.
+        SettingDef::flag("developer.wifi_hotspot", P, false).risk(Risk::AdminOnly),
     ])
 }
 

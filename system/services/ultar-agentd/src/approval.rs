@@ -132,7 +132,9 @@ mod tests {
     use crate::tools::{find, Risk, TOOLS};
 
     fn whose(tool: &str, args: &[(&str, &str)], panel: Option<&str>) -> By {
-        by(&ActionSubject::new(tool, args), |_| panel.map(str::to_owned))
+        by(&ActionSubject::new(tool, args), |_| {
+            panel.map(str::to_owned)
+        })
     }
 
     #[test]

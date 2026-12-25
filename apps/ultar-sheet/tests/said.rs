@@ -42,5 +42,9 @@ fn the_cells_are_read_with_their_address() {
     );
     plain(&mut app, Key::Enter);
     let told = cells(&mut app);
-    assert_eq!(told[2], cell("A3", "", true), "the active one also when empty");
+    assert_eq!(
+        told[2],
+        cell("A3", "", true),
+        "the active one also when empty"
+    );
 }

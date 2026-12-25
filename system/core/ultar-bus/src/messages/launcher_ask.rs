@@ -8,7 +8,7 @@ use crate::message::{Call, Message};
 use serde::{Deserialize, Serialize};
 
 /// `launcher.ask_right` – may the app have this right? An app asks for itself, from its window,
-/// when it needs the right for the first time (`docs/APP-RULES.md` §5). Who may take rights back
+/// when it needs the right for the first time (`docs/referenz/APP-REGELN.md`). Who may take rights back
 /// (`launcher.revoke`: Settings) may have the person asked for any app. The answer comes when the
 /// person decided: wait `sysdialog::CALL_TIMEOUT_MS`.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

@@ -121,7 +121,7 @@ const FOREIGN: Profile = Profile {
     name: ProfileName::Foreign,
     // ui.client-header: programs that draw their own title bar (GTK) appear without a
     // second one from the compositor; system dialogs carry the compositor's own mark,
-    // which an app's title bar cannot imitate (docs/integration/ultar-foreign.md)
+    // which an app's title bar cannot imitate (docs/archiv/integration/ultar-foreign.md)
     grantable: PermissionSet::EMPTY
         .with(Permission::Network)
         .with(Permission::UiClientHeader),

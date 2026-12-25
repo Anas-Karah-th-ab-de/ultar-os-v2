@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What programs of other systems (dpkg, apt, perl, GTK apps, terminals) need from the Ultar kernel
-# (docs/integration/ultar-foreign.md), with fremdtest (kernel/ultar-kern/user/fremdtest.c): execve resets
+# (docs/archiv/integration/ultar-foreign.md), with fremdtest (kernel/ultar-kern/user/fremdtest.c): execve resets
 # caught signal handlers and keeps ignored ones; rmdir of a file is ENOTDIR and unlink of a directory EISDIR
 # (dpkg tells files from directories that way); a directory named with a trailing slash lists its entries;
 # close_range, sync_file_range, msync, fchdir; pseudo-terminals: /dev/ptmx and /dev/pts/N with the line

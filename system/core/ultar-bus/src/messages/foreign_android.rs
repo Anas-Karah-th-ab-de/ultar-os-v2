@@ -1,7 +1,7 @@
 //! Android part of the contract of `ultar-foreign` (re-exported by [`super::foreign`]):
 //! which Android permissions an app from another system may ask the person for, which it
 //! never gets, and the line an app's runtime sends from its cell
-//! (`docs/integration/ultar-foreign.md`, "Android permissions").
+//! (`docs/archiv/integration/ultar-foreign.md`, "Android permissions").
 
 use super::foreign::{OutcomeReply, SERVICE};
 use crate::message::{Call, Message};

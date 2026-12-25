@@ -46,6 +46,9 @@ pub struct ShellWindow {
     pub output: OutputId,
     /// Its workspace, or [`ALL_WORKSPACES`].
     pub workspace: u8,
+    /// It came without the person's sign, opened behind the window in use, and nobody has
+    /// turned to it yet: the bar marks its app.
+    pub waiting: bool,
 }
 
 /// What the shell does to a window.
@@ -155,7 +158,7 @@ pub(crate) fn encode_windows(w: &mut Writer, list: &[ShellWindow]) {
             .str(&e.title, MAX_TITLE);
         e.state.encode(w);
         w.bool(e.focused).bool(e.unresponsive).u32(e.output.0);
-        w.u8(e.workspace);
+        w.u8(e.workspace).bool(e.waiting);
     }
 }
 
@@ -176,6 +179,7 @@ pub(crate) fn decode_windows(r: &mut Reader<'_>) -> Result<Vec<ShellWindow>, Wir
                 unresponsive: r.bool()?,
                 output: OutputId(r.u32()?),
                 workspace: workspace(r.u8()?)?,
+                waiting: r.bool()?,
             })
         })
         .collect()

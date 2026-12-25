@@ -4,7 +4,7 @@
 //! stamp counter, RDRAND on top where the processor has it. That is no cryptographic generator:
 //! without RDRAND the state is small and guessable, the load/store of the state was no atomic
 //! update on several cores, and nothing said whether enough entropy was in it (audit of
-//! 2026-12-05, docs/SECURITY-THREAT-MODEL.md). A second audit found that the first version of
+//! 2026-12-05, docs/archiv/SECURITY-THREAT-MODEL.md). A second audit found that the first version of
 //! this file counted timing jitter alone as 256 bits without any health test; that is fixed here.
 //!
 //! The logic lives in the host-tested crate `ultar-zufall` (`system/core/ultar-zufall`): SHA-256,

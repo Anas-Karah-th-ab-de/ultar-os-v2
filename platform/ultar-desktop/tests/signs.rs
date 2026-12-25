@@ -87,7 +87,10 @@ fn the_pill_says_who_watches_and_stops_it() {
     use ultar_desktop::view::watched;
     let small = Size::new(1024.0, 640.0);
     for lang in [Lang::Ar, Lang::En, Lang::De] {
-        for (one_window, what) in [(false, "desk.watched.screen"), (true, "desk.watched.window")] {
+        for (one_window, what) in [
+            (false, "desk.watched.screen"),
+            (true, "desk.watched.window"),
+        ] {
             let mut d = board_desktop(lang, ThemeKind::Dark);
             let look = ultar_desktop::view::Look::new(lang, ThemeKind::Dark);
             let tr = ultar_desktop::i18n::translator(lang).unwrap();
@@ -132,7 +135,11 @@ fn who_watches_is_said_once() {
         show: Default::default(),
     });
     assert!(d.notes.show_banner(77, 1));
-    assert_eq!(d.banners(1).len(), before + 1, "no pill: the banner says it");
+    assert_eq!(
+        d.banners(1).len(),
+        before + 1,
+        "no pill: the banner says it"
+    );
     d.svc.signs.view.watched_by = Some("KM One".into());
     assert_eq!(d.banners(1).len(), before);
     assert!(d.notes.banners(1).iter().any(|n| n.id == 77), "still there");

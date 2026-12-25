@@ -67,7 +67,8 @@ mod tests {
 
     #[test]
     fn a_drive_has_its_label_or_its_kind_and_size() {
-        let name = |lang, kind, label, bytes| drive_name(kind, label, bytes, &Translator::new(lang));
+        let name =
+            |lang, kind, label, bytes| drive_name(kind, label, bytes, &Translator::new(lang));
         assert_eq!(name(Lang::Ar, "usb", " STICK ", 1 << 30), "STICK");
         let stick = |lang| name(lang, "usb", "", 32 << 30);
         assert_eq!(stick(Lang::Ar), "ذاكرة USB بسعة 32.0 غيغابايت");

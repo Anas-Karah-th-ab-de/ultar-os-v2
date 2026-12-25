@@ -136,7 +136,10 @@ fn after_two_failures_the_person_is_not_asked_a_third_time() {
     ];
     let answer = ask_all(&b, &script);
     assert_eq!(answer.steps.len(), 3);
-    assert!(answer.steps.iter().all(|s| s.outcome == StepOutcome::Failed));
+    assert!(answer
+        .steps
+        .iter()
+        .all(|s| s.outcome == StepOutcome::Failed));
     assert_eq!(asked(&b), 2, "asked twice, not a third time");
     // the model had the program's own words before it answered, and no tool any more
     let last = told(&b);

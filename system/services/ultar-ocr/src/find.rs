@@ -1,8 +1,10 @@
 //! Finding the lines: the model paints, for every pixel, how likely it belongs to text; the
-//! connected likely areas are the lines. Each is given back as an upright rectangle, a little
-//! larger than the area (the model marks the core of a line, not its full height).
+//! connected likely areas are the lines. Each is given back as a strip that lies as the line does
+//! ([`crate::lay`]), a little larger than the area (the model marks the core of a line, not its
+//! full height).
 
-use crate::picture::{Picture, Rect};
+use crate::lay;
+use crate::picture::{Picture, Strip};
 use std::path::Path;
 use tract_onnx::prelude::*;
 
@@ -26,11 +28,8 @@ pub struct Finder {
     npu: Option<ultar_hal_npu::Net>,
 }
 
-/// Bounds of an area (x0, y0, x1, y1) and its pixels.
-type Area = ((usize, usize, usize, usize), Vec<usize>);
-
-/// The connected areas of `mask` (`w` wide).
-fn areas(mask: &[bool], w: usize) -> Vec<Area> {
+/// The connected areas of `mask` (`w` wide): the pixels of each.
+fn areas(mask: &[bool], w: usize) -> Vec<lay::Area> {
     let h = mask.len() / w.max(1);
     let mut seen = vec![false; mask.len()];
     let mut out = Vec::new();
@@ -40,18 +39,11 @@ fn areas(mask: &[bool], w: usize) -> Vec<Area> {
         }
         let mut area = vec![start];
         seen[start] = true;
-        let mut bounds = (usize::MAX, usize::MAX, 0, 0);
         let mut next = 0;
         while next < area.len() {
             let p = area[next];
             next += 1;
             let (x, y) = (p % w, p / w);
-            bounds = (
-                bounds.0.min(x),
-                bounds.1.min(y),
-                bounds.2.max(x),
-                bounds.3.max(y),
-            );
             let around = [
                 (x > 0).then(|| p - 1),
                 (x + 1 < w).then(|| p + 1),
@@ -65,39 +57,29 @@ fn areas(mask: &[bool], w: usize) -> Vec<Area> {
                 }
             }
         }
-        out.push((bounds, area));
+        out.push(area);
     }
     out
 }
 
-/// The lines of a likelihood map `map` (`w` wide), in the map's pixels, from the top down.
-pub fn lines(map: &[f32], w: usize) -> Vec<Rect> {
+/// The lines of a likelihood map `map` (`w` wide), in the map's pixels, from the top down as the
+/// page lies, and which way its text runs (radians, clockwise from level).
+pub fn lines(map: &[f32], w: usize) -> (Vec<Strip>, f32) {
     let mask: Vec<bool> = map.iter().map(|v| *v > TEXT).collect();
-    let mut out = Vec::new();
-    for ((x0, y0, x1, y1), pixels) in areas(&mask, w) {
-        let (bw, bh) = ((x1 - x0 + 1) as f32, (y1 - y0 + 1) as f32);
-        let mean = pixels.iter().map(|p| map[*p]).sum::<f32>() / pixels.len() as f32;
-        if bw < 4.0 || bh < 4.0 || mean < LINE {
-            continue;
-        }
-        let grow = bw * bh * GROW / (2.0 * (bw + bh));
-        out.push(Rect {
-            x: x0 as f32 - grow,
-            y: y0 as f32 - grow,
-            w: bw + 2.0 * grow,
-            h: bh + 2.0 * grow,
-        });
-    }
-    // from the top down; lines at about the same height from the start of the row
-    out.sort_by(|a, b| {
-        let same_row = (a.y - b.y).abs() < a.h.min(b.h) / 2.0;
-        if same_row {
-            a.x.total_cmp(&b.x)
-        } else {
-            a.y.total_cmp(&b.y)
+    let likely =
+        |area: &lay::Area| area.iter().map(|p| map[*p]).sum::<f32>() / area.len() as f32 >= LINE;
+    let found: Vec<lay::Area> = areas(&mask, w).into_iter().filter(likely).collect();
+    let (strips, page) = lay::strips(&found, w);
+    let grown = strips.into_iter().filter(|s| s.w >= 4.0 && s.h >= 4.0);
+    let grown = grown.map(|s| {
+        let grow = s.w * s.h * GROW / (2.0 * (s.w + s.h));
+        Strip {
+            w: s.w + 2.0 * grow,
+            h: s.h + 2.0 * grow,
+            ..s
         }
     });
-    out
+    (lay::in_order(grown.collect(), page, false, |s| *s), page)
 }
 
 impl Finder {
@@ -124,8 +106,9 @@ impl Finder {
         self.npu.is_some()
     }
 
-    /// Where the lines of text are in `picture`, from the top down.
-    pub fn find(&mut self, picture: &Picture) -> TractResult<Vec<Rect>> {
+    /// Where the lines of text are in `picture`, from the top down as the page lies, and which way
+    /// its text runs.
+    pub fn find(&mut self, picture: &Picture) -> TractResult<(Vec<Strip>, f32)> {
         let scale = (SIDE as f32 / picture.w as f32).min(SIDE as f32 / picture.h as f32);
         let (nw, nh) = (
             ((picture.w as f32 * scale) as usize).clamp(1, SIDE),
@@ -156,16 +139,23 @@ impl Finder {
             }
         };
         let (pw, ph) = (picture.w as f32, picture.h as f32);
-        let found = lines(&map, SIDE).into_iter().map(|r| {
-            let (x, y) = ((r.x / scale).max(0.0), (r.y / scale).max(0.0));
-            Rect {
-                x,
-                y,
-                w: (r.w / scale).min(pw - x),
-                h: (r.h / scale).min(ph - y),
+        let (found, page) = lines(&map, SIDE);
+        let found = found.into_iter().map(|s| {
+            let s = Strip {
+                x: s.x / scale,
+                y: s.y / scale,
+                w: s.w / scale,
+                h: s.h / scale,
+                ..s
+            };
+            // (a level line that touches the edge of the picture ends there)
+            match s.turn == 0.0 {
+                true => Strip::upright(s.bounds(pw, ph)),
+                false => s,
             }
         });
-        Ok(found.filter(|r| r.w >= 4.0 && r.h >= 4.0).collect())
+        let found = found.filter(|s| s.w >= 4.0 && s.h >= 4.0);
+        Ok((found.collect(), page))
     }
 }
 
@@ -189,11 +179,50 @@ mod tests {
         paint(4, 9, 28, 15, 0.9); // upper line, start
         paint(2, 44, 4, 46, 0.9); // a speck
         paint(40, 40, 60, 46, 0.4); // unsure
-        let found = lines(&map, w);
+        let (found, page) = lines(&map, w);
         assert_eq!(found.len(), 3);
+        assert_eq!(page, 0.0);
+        assert!(found.iter().all(|s| s.turn == 0.0));
         assert!(found[0].x < found[1].x && (found[0].y - found[1].y).abs() < 3.0);
         assert!(found[2].y > found[0].y);
         // grown beyond the marked core
-        assert!(found[2].x < 10.0 && found[2].h > 6.0);
+        assert!(found[2].bounds(64.0, 48.0).x < 10.0 && found[2].h > 6.0);
+    }
+
+    /// A map with `lines` bars of `len` x `high` pixels below each other, turned by `turn`.
+    fn slanted(turn: f32, (len, high): (f32, f32), lines: usize) -> Vec<f32> {
+        let (side, (sin, cos)) = (400usize, turn.sin_cos());
+        let mut map = vec![0.05f32; side * side];
+        for (i, v) in map.iter_mut().enumerate() {
+            let (x, y) = ((i % side) as f32 - 199.5, (i / side) as f32 - 199.5);
+            let (along, across) = (x * cos + y * sin, y * cos - x * sin);
+            let row = across / 30.0 + lines as f32 / 2.0;
+            let inside = row >= 0.0 && row < lines as f32 && along.abs() < len / 2.0;
+            if inside && (row.fract() - 0.5).abs() * 30.0 < high / 2.0 {
+                *v = 0.9;
+            }
+        }
+        map
+    }
+
+    #[test]
+    fn slanted_and_standing_lines_give_strips_that_lie_as_they_do() {
+        for degrees in [-40.0f32, -12.0, -3.0, 1.0, 2.0, 7.0, 25.0, 88.0] {
+            let turn = degrees.to_radians();
+            let (found, page) = lines(&slanted(turn, (220.0, 10.0), 4), 400);
+            assert_eq!(found.len(), 4, "{degrees}");
+            assert!((page - turn).abs() < 0.01, "{degrees}: {page}");
+            for (i, s) in found.iter().enumerate() {
+                assert!((s.turn - turn).abs() < 0.01, "{degrees}: line {i}");
+                assert!(
+                    s.w * s.h < 1.8 * 252.0 * 26.0,
+                    "{degrees}: as large as the line"
+                );
+                // the first one is the upper one as the page lies
+                let down = (s.y - 199.5) * turn.cos() - (s.x - 199.5) * turn.sin();
+                let row = (i as f32 - 1.5) * 30.0;
+                assert!((down - row).abs() < 3.0, "{degrees}: row {i} at {down}");
+            }
+        }
     }
 }

@@ -1,5 +1,5 @@
 //! `launcher.ask_right`: the person decides in the system dialog whether an app gets a right its
-//! signed manifest declares (OFFEN-PLAN 3.18, `docs/APP-RULES.md` §5).
+//! signed manifest declares (OFFEN-PLAN 3.18, `docs/referenz/APP-REGELN.md`).
 //!
 //! An app from the store starts with no right. It asks for itself when it needs one, only from a
 //! window, and once the person said no it is answered "no" without a dialog until somebody else is

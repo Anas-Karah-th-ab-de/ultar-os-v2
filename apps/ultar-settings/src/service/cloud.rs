@@ -197,9 +197,7 @@ impl CloudPort for FakeCloud {
     fn set_limits(&mut self, limits: Limits) -> PortResult<()> {
         let mut world = self.0.borrow_mut();
         let (day, month) = (limits.day_requests, limits.month_tokens);
-        world
-            .log
-            .push(format!("llmcloud.set_limits {day} {month}"));
+        world.log.push(format!("llmcloud.set_limits {day} {month}"));
         let cloud = world.system.cloud.as_mut().ok_or(PortError::Unavailable)?;
         cloud.limits = limits;
         Ok(())

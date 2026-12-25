@@ -1,5 +1,5 @@
-# Ultar browser – app manifest (docs/APP-RULES.md §3). The PC image carries the full engine (WPE WebKit,
-# /usr/lib/ultar/web, docs/integration/wpe-engine.md); without it the browser shows pages with its reader engine.
+# Ultar browser – app manifest (docs/referenz/APP-REGELN.md §3). The PC image carries the full engine (WPE WebKit,
+# /usr/lib/ultar/web, docs/archiv/integration/wpe-engine.md); without it the browser shows pages with its reader engine.
 id          = "browser"
 version     = "0.8.0"
 publisher   = "km-code-craft"

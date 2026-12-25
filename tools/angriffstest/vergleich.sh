@@ -1,5 +1,5 @@
 #!/bin/bash
-# Same attack, two systems (docs/integration/angriffstest.md, OFFEN-PLAN AT-1): one system at a time boots in QEMU
+# Same attack, two systems (docs/archiv/integration/angriffstest.md, OFFEN-PLAN AT-1): one system at a time boots in QEMU
 # on the same virtual network card (e1000, OVMF, 2 GiB, 2 processors, a throw-away overlay), gets its address
 # from the attacker's DHCP, and the attacker - a Linux network namespace on the same bridge, no route anywhere
 # else - runs the same list with the same counts against it:
@@ -46,7 +46,7 @@ UBUNTU_FILE=ubuntu-26.04-server-cloudimg-amd64.img
 fail() { echo "VERGLEICH $SYS: FEHLER ($*)"; exit 1; }
 ISO=${UBUNTU_DESKTOP_ISO:-$HOME/.cache/ultar-vergleich/ubuntu-26.04-desktop-amd64.iso}
 [ "$SYS" != ubuntu-desktop ] || [ -f "$ISO" ] \
-  || { echo "VERGLEICH $SYS: NICHT GEMESSEN (no $ISO on this computer; docs/integration/angriffstest.md)"; exit 0; }
+  || { echo "VERGLEICH $SYS: NICHT GEMESSEN (no $ISO on this computer; docs/archiv/integration/angriffstest.md)"; exit 0; }
 # the attacker: angriff.py for what the kernel's own attack test does, vergleich.py for the rest
 A() { $S ip netns exec vgk1 python3 -I "$R/tools/kern-test/angriff.py" "$@"; }
 V() { $S ip netns exec vgk1 python3 -I "$R/tools/angriffstest/vergleich.py" "$@"; }

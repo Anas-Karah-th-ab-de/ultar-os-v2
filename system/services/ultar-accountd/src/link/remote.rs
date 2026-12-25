@@ -1,5 +1,5 @@
 //! Commands from the company portal ("Meine Ultar-Geräte": ring, lock, message) and the ticket
-//! for the bought helper key (`docs/PORTAL-KONTO.md`). The link only asks the server and reports
+//! for the bought helper key (`docs/archiv/PORTAL-KONTO.md`). The link only asks the server and reports
 //! back; running a command (lock the session, show the alert) is the daemon's, through the bus.
 
 use super::*;

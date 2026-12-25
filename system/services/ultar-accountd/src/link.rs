@@ -40,7 +40,7 @@ pub use server::Server;
 /// The server the account uses unless the person chose another (§12.1).
 pub const DEFAULT_SERVER: &str = "ultar.code-craft.tech";
 
-/// The company portal that signs Ultar accounts in (`docs/PORTAL-KONTO.md`): the account is a
+/// The company portal that signs Ultar accounts in (`docs/archiv/PORTAL-KONTO.md`): the account is a
 /// customer account there, its e-mail is mandatory.
 pub const DEFAULT_PORTAL: &str = ultar_cloud::DEFAULT_PORTAL;
 

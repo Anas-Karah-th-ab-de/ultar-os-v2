@@ -214,7 +214,11 @@ impl World {
     pub fn started(&self, times: usize) -> u32 {
         let there = wait_until(WAIT, || self.lines("start").len() >= times);
         let starts = self.lines("start");
-        assert!(there && starts.len() == times, "{times}: {:#?}", self.journal());
+        assert!(
+            there && starts.len() == times,
+            "{times}: {:#?}",
+            self.journal()
+        );
         let pid = starts[times - 1].split("pid=").nth(1).unwrap();
         pid.split(' ').next().unwrap().parse().unwrap()
     }
@@ -224,7 +228,11 @@ impl World {
     pub fn rests(&self, times: usize) {
         let there = wait_until(WAIT, || self.lines("exit").len() >= times);
         let ends = self.lines("exit");
-        assert!(there && ends.len() == times, "{times}: {:#?}", self.journal());
+        assert!(
+            there && ends.len() == times,
+            "{times}: {:#?}",
+            self.journal()
+        );
         let last = &ends[times - 1];
         assert!(last.ends_with(" at rest"), "{last}");
         assert_eq!(self.lines("start").len(), times, "{:#?}", self.journal());

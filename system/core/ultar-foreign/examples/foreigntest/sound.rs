@@ -1,4 +1,4 @@
-//! Sound and microphone of the area under the kernel (`docs/integration/ultar-foreign.md`,
+//! Sound and microphone of the area under the kernel (`docs/archiv/integration/ultar-foreign.md`,
 //! "Sound" and "Microphone"): chrooted into the area as root, `aplay` plays through the area's
 //! default ALSA device (→ `ultar-sound` → the socket) and `arecord` records through `pcm_ultar`
 //! (← the socket). This check is the sound server on the other end of the socket: what the

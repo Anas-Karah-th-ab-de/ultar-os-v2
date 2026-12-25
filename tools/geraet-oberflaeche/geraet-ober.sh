@@ -1,6 +1,6 @@
 #!/bin/sh
 # Oberfläche am Gerät: legt eine Probeseite und Dateien bereit, sieht nebenher zu und sagt nachher, was geschah
-# (OFFEN-PLAN 1.9, 2.10b, 7.6a, 7.10a, 11.1, 11.8). Zu den Klicks dazwischen: docs/integration/ultar-web.md, „On the device“.
+# (OFFEN-PLAN 1.9, 2.10b, 7.6a, 7.10a, 11.1, 11.8). Zu den Klicks dazwischen: docs/archiv/integration/ultar-web.md, „On the device“.
 # Läuft in Ultar als root, nur busybox; die Person muss angemeldet sein (ihre Dateien liegen dann in /data/ultar/areas):
 #
 #   sh geraet-ober.sh vorher <konto>     Dateien, Probeseite http://127.0.0.1:8096/, Zuschauer

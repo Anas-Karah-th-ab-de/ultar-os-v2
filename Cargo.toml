@@ -1,4 +1,4 @@
-# Ultar OS v2 – one workspace, folders = areas (docs/PLAN.md §3.0)
+# Ultar OS v2 – one workspace, folders = areas (docs/archiv/PLAN.md §3.0)
 [workspace]
 resolver = "2"
 members = [
@@ -98,6 +98,7 @@ members = [
     "apps/ultar-phone",
     "apps/ultar-files",
     "platform/ultar-textview",
+    "platform/ultar-codes",
     "platform/ultar-tor",
     "apps/ultar-editor",
     "apps/ultar-sheet",
@@ -179,7 +180,7 @@ members = [
 # drivers/kernel/iwl, drivers/kernel/iwl-pcie: the Wi-Fi driver of the kernel (own workspaces), also
 # the code of ultar-wlantreiber; drivers/kernel/intel-npu: the NPU logic of the kernel (own workspace),
 # also the code of ultar-npu-treiber
-exclude = ["kernel", "server", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz"]
+exclude = ["kernel", "server", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz", "drivers/kernel/uvc"]
 
 [workspace.package]
 version = "0.9.10"

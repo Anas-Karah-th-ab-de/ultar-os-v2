@@ -166,7 +166,7 @@ fn permission(
     Ok(deny)
 }
 
-/// `sysdialog.bt_pair` (docs/integration/system-services.md §3): consent, the number to
+/// `sysdialog.bt_pair` (docs/archiv/integration/system-services.md §3): consent, the number to
 /// compare (six digits), or the number to type on the device; the device's name is data from
 /// the air, shown as plain text.
 fn bt_pair(view: &mut View, root: NodeId, p: &PairConfirm) -> Result<NodeId, UiError> {

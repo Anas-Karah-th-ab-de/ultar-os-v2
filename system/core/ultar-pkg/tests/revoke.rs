@@ -1,4 +1,4 @@
-//! Revoked keys (`revoked.list`, B-06 of docs/SECURITY-AUDIT.md): a package of a revoked key is
+//! Revoked keys (`revoked.list`, B-06 of docs/archiv/SECURITY-AUDIT.md): a package of a revoked key is
 //! refused; a signed list only replaces the list in force when it verifies and is newer.
 
 use ed25519_dalek::SigningKey;

@@ -37,7 +37,8 @@ impl Page {
 
     /// It is a web page.
     pub fn is_html(&self) -> bool {
-        self.header("content-type").is_some_and(|t| t.to_ascii_lowercase().contains("text/html"))
+        self.header("content-type")
+            .is_some_and(|t| t.to_ascii_lowercase().contains("text/html"))
     }
 
     /// Where it leads instead of being an answer.
@@ -53,7 +54,9 @@ impl Page {
 
     /// The body holds these words, in any case.
     pub fn holds(&self, words: &str) -> bool {
-        self.text().to_ascii_lowercase().contains(&words.to_ascii_lowercase())
+        self.text()
+            .to_ascii_lowercase()
+            .contains(&words.to_ascii_lowercase())
     }
 }
 
@@ -72,7 +75,9 @@ pub struct Request<'a> {
 
 impl Request<'_> {
     fn head(&self) -> String {
-        let extra = self.extra.map(|(name, value)| format!("{name}: {value}\r\n"));
+        let extra = self
+            .extra
+            .map(|(name, value)| format!("{name}: {value}\r\n"));
         format!(
             "{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Ultar-AppTest/1 (a test its owner asked \
              for)\r\nAccept: */*\r\n{}Connection: close\r\n\r\n",
@@ -129,14 +134,18 @@ fn unchunked(mut from: &[u8]) -> (Vec<u8>, bool) {
 fn answer_in(bytes: &[u8], ended: bool) -> Option<(Page, bool)> {
     let (mut page, at) = head_of(bytes)?;
     let body = &bytes[at..];
-    let chunked = page.header("transfer-encoding").is_some_and(|t| t.contains("chunked"));
+    let chunked = page
+        .header("transfer-encoding")
+        .is_some_and(|t| t.contains("chunked"));
     let whole = if chunked {
         let (body, whole) = unchunked(body);
         page.body = body;
         whole
     } else {
         page.body = body.to_vec();
-        let said = page.header("content-length").and_then(|l| l.trim().parse::<usize>().ok());
+        let said = page
+            .header("content-length")
+            .and_then(|l| l.trim().parse::<usize>().ok());
         said.is_some_and(|len| body.len() >= len) || matches!(page.status, 204 | 304)
     };
     let enough = whole || ended || page.body.len() >= MAX_BODY;
@@ -227,7 +236,10 @@ mod tests {
         assert_eq!((page.status, page.header("server")), (200, Some("x/1")));
         assert_eq!(page.all("set-cookie").collect::<Vec<_>>(), ["a=1", "b=2"]);
         assert!(page.holds("HELLO"));
-        assert!(sent.starts_with("GET /a?b HTTP/1.1\r\nHost: shop.test:81\r\n"), "{sent}");
+        assert!(
+            sent.starts_with("GET /a?b HTTP/1.1\r\nHost: shop.test:81\r\n"),
+            "{sent}"
+        );
         assert!(sent.contains("\r\nOrigin: https://x.invalid\r\nConnection: close\r\n\r\n"));
         // chunked, and one that ends in silence
         let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";

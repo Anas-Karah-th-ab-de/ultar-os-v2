@@ -13,7 +13,7 @@ use ultar_bus::messages::agent_suggest::{Suggestion, SuggestionAnswer, SUGGEST_K
 use ultar_bus::messages::launcher::{InstanceState, List, ListReply, Start, StartReply};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, Set, SetReply, SettingValue};
-use ultar_bus::{BusError, Call, Client, ErrorCode, TextArg, TypedSubscription};
+use ultar_bus::{Call, Client, ErrorCode, TextArg, TypedSubscription};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
 const SHIPPED: &str = include_str!("../../../../rootfs/etc/ultar/bus-policy.toml");
@@ -82,7 +82,12 @@ fn bench(tag: &str, on: bool, counters: Option<&str>) -> Bench {
         std::fs::write(home.join("habits.json"), counters).unwrap();
     }
     let log = log_sink::LogSink::new(&world.dir);
-    let args = ["--log-socket", &log.arg(), "--state", state.to_str().unwrap()];
+    let args = [
+        "--log-socket",
+        &log.arg(),
+        "--state",
+        state.to_str().unwrap(),
+    ];
     world.person_in_front(Some("amal"));
     let shell = world.client("system.shell");
     let ready = shell.subscribe::<AgentState>().unwrap();
@@ -131,12 +136,19 @@ impl Bench {
 #[test]
 fn do_it_opens_the_app_and_nothing_more_is_asked() {
     let b = bench("suggest-yes", true, Some(&habit("files")));
-    assert_eq!(b.card(), None, "the lock screen has not said that it is open");
+    assert_eq!(
+        b.card(),
+        None,
+        "the lock screen has not said that it is open"
+    );
     b.lock(false);
     let card = b.card().expect("a card");
     assert_eq!(card.text.key, "agent.suggest.open_app");
     assert_eq!(card.text.args, [TextArg::Verbatim("files".into())]);
-    assert!(b.started.lock().unwrap().is_empty(), "nothing without a yes");
+    assert!(
+        b.started.lock().unwrap().is_empty(),
+        "nothing without a yes"
+    );
     let answer = |id, yes| b.call(&SuggestionAnswer { id, yes }).taken;
     assert!(!answer(card.id + 1, true), "another number is no answer");
     assert!(answer(card.id, true) && !answer(card.id, true));
@@ -146,7 +158,9 @@ fn do_it_opens_the_app_and_nothing_more_is_asked() {
     let four = || {
         let kept = std::fs::read_to_string(&b.counters).unwrap_or_default();
         let kept: serde_json::Value = serde_json::from_str(&kept).unwrap_or_default();
-        kept[0]["times"].as_array().is_some_and(|times| times.len() == 4)
+        kept[0]["times"]
+            .as_array()
+            .is_some_and(|times| times.len() == 4)
     };
     assert!(wait_until(WAIT, four), "it was not counted");
     assert_eq!(b.card(), None);
@@ -159,7 +173,13 @@ fn a_card_is_taken_back_when_the_screen_is_locked_or_the_person_goes_incognito()
     let card = b.card().expect("a card");
     b.lock(true);
     assert_eq!(b.card().map(|c| c.id), Some(0));
-    assert!(!b.call(&SuggestionAnswer { id: card.id, yes: true }).taken);
+    assert!(
+        !b.call(&SuggestionAnswer {
+            id: card.id,
+            yes: true
+        })
+        .taken
+    );
     b.set(INCOGNITO_KEY, true);
     b.lock(false);
     assert_eq!(b.card(), None, "incognito: nothing is proposed");
@@ -172,14 +192,19 @@ fn it_is_off_until_the_person_wants_it_and_off_again_deletes_the_counters() {
     b.lock(false);
     let open = || b.call(&Ask::new("open files"));
     let done = |s: &ultar_bus::messages::agent::Answer| {
-        s.steps.first().is_some_and(|s| s.outcome == StepOutcome::Done)
+        s.steps
+            .first()
+            .is_some_and(|s| s.outcome == StepOutcome::Done)
     };
     assert!(wait_until(WAIT, || done(&open())), "the helper may act");
     assert!(!b.counters.exists(), "nothing is counted while it is off");
     b.set(SUGGEST_KEY, true);
     assert!(wait_until(WAIT, || done(&open()) && b.counters.exists()));
     let kept = std::fs::read_to_string(&b.counters).unwrap();
-    assert!(kept.contains("open_app") && kept.contains("files"), "{kept}");
+    assert!(
+        kept.contains("open_app") && kept.contains("files"),
+        "{kept}"
+    );
     b.set(SUGGEST_KEY, false);
     assert!(wait_until(WAIT, || !b.counters.exists()));
 }
@@ -193,11 +218,21 @@ fn a_habit_is_its_own_persons() {
     let card = b.card().expect("a card");
     b.world.person_in_front(Some("omar"));
     assert_eq!(b.card().map(|c| c.id), Some(0), "taken back");
-    assert!(!b.call(&SuggestionAnswer { id: card.id, yes: true }).taken);
+    assert!(
+        !b.call(&SuggestionAnswer {
+            id: card.id,
+            yes: true
+        })
+        .taken
+    );
     assert_eq!(b.card(), None, "omar never asked for it");
     assert!(b.started.lock().unwrap().is_empty());
     let kept = std::fs::read_to_string(&b.counters).unwrap();
     assert!(kept.contains("files"), "amal's counters are still hers");
-    let people = b.counters.parent().and_then(std::path::Path::parent).unwrap();
+    let people = b
+        .counters
+        .parent()
+        .and_then(std::path::Path::parent)
+        .unwrap();
     assert!(!people.join("omar/habits.json").exists());
 }
