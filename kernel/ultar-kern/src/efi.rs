@@ -7,6 +7,7 @@ use core::ffi::c_void;
 mod datei;
 pub mod floor;
 pub mod idkey;
+pub mod startweg;
 mod text;
 pub use text::print;
 pub use datei::{datei_lesen, datei_schreiben, load_options, sprache_lesen};

@@ -5,6 +5,9 @@ use crate::msg::Messages;
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
+use ultar_bus::messages::device_external::{
+    AllowExternal, External, ExternalDevices, ExternalState, ForbidExternal,
+};
 use ultar_bus::messages::device_service::{
     ClearQuarantine, DeviceInfo, DevicePhase, DriverInfo, List, ListReply, OperationReply, Outcome,
     Refusal, Rescan, RescanReply, Rollback, Shutdown, Switch,
@@ -50,6 +53,15 @@ pub enum Command {
     },
     /// Release quarantined drivers.
     ClearQuarantine(ClearQuarantine),
+    /// Show the devices on USB4 ports that want PCIe.
+    External,
+    /// Allow one of them (`true`) or take that back.
+    Consent {
+        /// Its id as `external` shows it.
+        id: String,
+        /// Yes or no.
+        yes: bool,
+    },
     /// Stop the daemon.
     Shutdown,
 }
@@ -96,6 +108,11 @@ fn command(words: &[&str]) -> Result<Command, UsageError> {
                 driver: Some((owned(driver), owned(version))),
             })
         }
+        ["external"] => Command::External,
+        [word @ ("allow" | "forbid"), id] => Command::Consent {
+            id: owned(id),
+            yes: *word == "allow",
+        },
         ["shutdown"] => Command::Shutdown,
         _ => return Err(UsageError),
     })
@@ -264,6 +281,31 @@ fn print_rescan(out: &mut dyn Write, messages: &Messages, reply: &RescanReply) -
     EXIT_OK
 }
 
+/// Prints the devices on USB4 ports.
+fn print_external(out: &mut dyn Write, messages: &Messages, reply: &ExternalDevices) {
+    if reply.devices.is_empty() {
+        line(out, &messages.t("devd.cli.no-external"));
+    }
+    for device in &reply.devices {
+        let state = messages.t(match device.state {
+            ExternalState::Waiting => "devd.external.state.waiting",
+            ExternalState::On => "devd.external.state.on",
+            ExternalState::Known => "devd.external.state.known",
+        });
+        let hardware = device.hardware.as_deref().unwrap_or("-");
+        line(out, &format!("{}  {hardware}  [{state}]  {}", device.id, device.name));
+    }
+}
+
+/// Allows a device on a USB4 port, or takes that back.
+fn consent(bus: &Client, id: String, yes: bool) -> Result<Option<Refusal>, BusError> {
+    Ok(if yes {
+        bus.call(&AllowExternal { id }, CALL_TIMEOUT)?.refused
+    } else {
+        bus.call(&ForbidExternal { id }, CALL_TIMEOUT)?.refused
+    })
+}
+
 /// Runs one command against a connected bus and prints the result.
 pub fn execute(
     bus: &Client,
@@ -308,12 +350,30 @@ pub fn execute(
             }
             Err(refusal) => refused(out, messages, &refusal),
         },
+        Command::External => {
+            print_external(out, messages, &bus.call(&External {}, CALL_TIMEOUT)?);
+            EXIT_OK
+        }
+        Command::Consent { id, yes } => {
+            print_consent(out, messages, consent(bus, id.clone(), *yes)?)
+        }
         Command::Shutdown => {
             bus.call(&Shutdown {}, CALL_TIMEOUT)?;
             line(out, &messages.t("devd.cli.shutdown"));
             EXIT_OK
         }
     })
+}
+
+/// The answer to a yes or no about a device on a port to the outside.
+fn print_consent(out: &mut dyn Write, messages: &Messages, refusal: Option<Refusal>) -> i32 {
+    match refusal {
+        Some(refusal) => refused(out, messages, &refusal),
+        None => {
+            line(out, &messages.t("devd.cli.done"));
+            EXIT_OK
+        }
+    }
 }
 
 /// The whole tool: parse, connect, execute. Returns the exit code.
@@ -383,6 +443,10 @@ mod tests {
             })
         );
         assert_eq!(command_of(&["shutdown"]), Command::Shutdown);
+        assert_eq!(command_of(&["external"]), Command::External);
+        let consent = |yes| Command::Consent { id: "00:07.0".into(), yes };
+        assert_eq!(command_of(&["allow", "00:07.0"]), consent(true));
+        assert_eq!(command_of(&["forbid", "00:07.0"]), consent(false));
     }
 
     #[test]

@@ -21,6 +21,8 @@ pub struct Headless {
     pub presented: u64,
     /// Damage of the last present.
     pub last_damage: Vec<Rect>,
+    /// Brightness set so far (output, permille).
+    pub brightness: Vec<(u32, u16)>,
 }
 
 impl Headless {
@@ -134,6 +136,15 @@ impl Backend for Headless {
 
     fn hotplug(&mut self) -> Vec<Hotplug> {
         std::mem::take(&mut self.hotplug)
+    }
+
+    /// Outputs that say they can do it (`describe`).
+    fn set_brightness(&mut self, hal: u32, permille: u16) -> Result<(), HalError> {
+        let o = self.outputs.iter_mut().find(|o| o.hal == hal);
+        let now = o.and_then(|o| o.picture.brightness.as_mut());
+        *now.ok_or(HalError::NotSupported)? = permille;
+        self.brightness.push((hal, permille));
+        Ok(())
     }
 
     fn set_mode(&mut self, hal: u32, mode: OutputMode) -> Result<(), HalError> {

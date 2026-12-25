@@ -25,6 +25,8 @@ Person getrennt sind – auch nach einem Absturz oder Stromausfall mitten im Wec
 3. **Reihenfolge.** `sessiond` nennt eine neue Person erst (`session.state`), wenn der Starter ihre Dateien
    bereitgestellt hat. Gelingt das nicht, bleibt der Sperrbildschirm mit dem Grund.
 4. **Der Bestand gehört dem ersten Verwalter** (kleinste Benutzer-ID mit Verwalterrecht).
+5. **Ohne angemeldete Person startet keine App,** wer immer fragt (auch root mit `ulaunch`); gesperrt mit angemeldeter
+   Person geht alles weiter wie bisher.
 
 ### Was wem gehört
 
@@ -68,8 +70,8 @@ dass wirklich nichts mehr da liegt; bleibt etwas übrig, nimmt er den Wechsel zu
 Zelle mehr läuft** (auf dem Ultar-Kern folgen Einhängungen dem Namen: eine App, die weiterliefe, sähe die Dateien der
 nächsten Person), und erst, wenn sich eine **andere** Person anmeldet – Abmelden allein räumt nur die Apps weg.
 
-Ist niemand vorn, startet keine App (`launcher`-Fehler 17) und der Starter gibt keine Datei heraus: was dann vorn liegt,
-gehört noch der letzten Person. Ist `state` beschädigt oder ein Tausch weder zu beenden noch zurückzunehmen, bleibt das
+Ist niemand vorn, startet keine App (`launcher`-Fehler 17, „Niemand ist angemeldet“) und der Starter gibt keine Datei
+heraus: was dann vorn liegt, gehört noch der letzten Person. Das gilt vom ersten Start einer neuen Installation an. Ist `state` beschädigt oder ein Tausch weder zu beenden noch zurückzunehmen, bleibt das
 Tor zu, bis es gelingt.
 
 ### Was ein Wechsel beendet
@@ -110,9 +112,23 @@ Ein Dienst, der etwas für eine Person ablegt, hält es in `people/<Kontoname>/`
 nennt seine Dienstdatei `topic:account.removed`. Das Tor `policy_people_tests` in `ultar-busd` hält das fest: wer `session.state`
 hört, hört auch `account.removed` oder steht mit Grund in der kurzen Liste derer, die nichts ablegen.
 
+### Was vor der Anmeldung läuft
+
+Apps gehören zur Sitzung einer Person. Starten lassen können Oberfläche (auch `oeffne` der Entwickler-SSH), `ulaunch`,
+Aufgabenverwaltung, Verbund, Helfer und einige Apps selbst; alle bekommen vor der Anmeldung dieselbe Absage. Ohne Person läuft
+nur, was keine App ist und nichts von jemandem sieht:
+
+- Systemdialoge, das Anrufband und der Notruf (Dienste, nicht Apps); Erinnerungen des Kalenders sind Mitteilungen;
+- Rechenaufträge eines gekoppelten Geräts (`launcher.job_run`): eigene Zelle ohne Bereich, ohne Daten, ohne Netz;
+- die Einrichtung vom Installationsmedium (ein Dienst, dort gibt es noch keinen Starter für Personen).
+
+Eine Ausnahme: ein Gerät **ganz ohne Konto** (ein Handy, das ohne Einrichtung aufgespielt wurde) hat niemanden, der sich anmelden
+könnte. Sagen Kontendienst und Anmeldedienst beide, dass es kein Konto gibt, meldet der Sitzungsdienst das dem Starter
+(`launcher.person_none`), und Apps starten; mit der ersten Anmeldung ist das vorbei.
+
 ### Wer es sagen darf
 
-`launcher.person_front` und `person_end` nur `system.sessiond` (Scheinmethode `launcher.session`),
+`launcher.person_front`, `person_end` und `person_none` nur `system.sessiond` (Scheinmethode `launcher.session`),
 `launcher.person_remove` nur `system.accountd` (`launcher.people`). Das Tor im Starter öffnet und schließt nur auf diese
 Aufrufe, nie auf ein veröffentlichtes Thema.
 

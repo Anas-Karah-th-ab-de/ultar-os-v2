@@ -3,19 +3,33 @@
 //! (`iommu::dma_alloc`, Geräteadresse = Kernadresse), Zeit und Protokoll des Kerns. Läuft der
 //! Treiber als Prozess (`ultar-wlantreiber`), stellt der Prozess dasselbe über das Geräte-Handle.
 
+use alloc::vec::Vec;
+use core::sync::atomic::{AtomicU64, Ordering};
+use spin::Mutex;
 use ultar_iwl_pcie::Platform;
 
-/// Die eine Karte im Betrieb.
+/// Die eine Karte im Betrieb: wo ihre Register liegen, ihre Domäne und was sie an Speicher bekommen hat.
 pub struct Kern {
-    pub bar: u64,
-    pub dma: crate::iommu::DmaDev,
+    bar: AtomicU64,
+    dma: Mutex<Option<crate::iommu::DmaDev>>,
+    bufs: Mutex<Vec<(u64, usize)>>,
 }
 
-static KERN: spin::Once<Kern> = spin::Once::new();
+static KERN: Kern = Kern { bar: AtomicU64::new(0), dma: Mutex::new(None), bufs: Mutex::new(Vec::new()) };
 
-/// Die Karte an `bar` als Plattform des Treibers einsetzen (nur der erste Aufruf zählt: eine Karte).
+/// Die Karte an `bar` als Plattform des Treibers einsetzen (eine Karte je Kern; eine, die neu gesteckt wurde, darf an
+/// anderer Stelle liegen).
 pub fn install(bar: u64, dma: crate::iommu::DmaDev) {
-    ultar_iwl_pcie::set_platform(KERN.call_once(|| Kern { bar, dma }));
+    KERN.bar.store(bar, Ordering::Release);
+    *KERN.dma.lock() = Some(dma);
+    ultar_iwl_pcie::set_platform(&KERN);
+}
+
+impl Kern {
+    /// Adresse des Registers; `None`, solange keine Karte eingesetzt ist.
+    fn at(&self, off: u64) -> Option<u64> {
+        Some(self.bar.load(Ordering::Relaxed)).filter(|b| *b != 0).map(|b| b + off)
+    }
 }
 
 impl Platform for Kern {
@@ -34,14 +48,23 @@ impl Platform for Kern {
     fn read32(&self, off: u64) -> u32 {
         // SAFETY: BAR0 is identity-mapped uncached by the PCI scan; every offset the driver uses
         // lies in the CSR/HBUS window or the MSI-X cause registers of the 16-KiB BAR.
-        unsafe { core::ptr::read_volatile((self.bar + off) as *const u32) }
+        self.at(off).map_or(u32::MAX, |a| unsafe { core::ptr::read_volatile(a as *const u32) })
     }
     fn write32(&self, off: u64, v: u32) {
-        // SAFETY: as in `read32`; writes go to documented CSR/HBUS registers only.
-        unsafe { core::ptr::write_volatile((self.bar + off) as *mut u32, v) }
+        if let Some(a) = self.at(off) {
+            // SAFETY: as in `read32`; writes go to documented CSR/HBUS registers only.
+            unsafe { core::ptr::write_volatile(a as *mut u32, v) }
+        }
     }
     fn dma(&self, pages: usize) -> Option<u64> {
-        crate::iommu::dma_alloc(self.dma, pages)
+        let dev = (*self.dma.lock())?;
+        let a = crate::iommu::dma_alloc(dev, pages)?;
+        crate::heap::kernel(|| self.bufs.lock().push((a, pages)));
+        Some(a)
+    }
+    fn dma_reset(&self) {
+        let bufs = core::mem::take(&mut *self.bufs.lock());
+        bufs.into_iter().for_each(|(a, pages)| crate::iommu::dma_free(a, pages));
     }
     fn dma_write(&self, addr: u64, bytes: &[u8]) {
         // SAFETY: `addr` lies in a buffer from `dma` (identity-mapped kernel pages) large enough for

@@ -29,6 +29,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | DEMO-1 | Demo-Gerät G1 (server3) für Kundenübergabe: neue OS-Lieferung aus `main`, alle Store-Apps, Bausteine Linux/Windows/Android, Gerätetest .deb/.exe/.apk | DEMO-1 19.12. (Claude-Sitzung, Auftrag des Inhabers) | – (Gerät/Lieferung) | 19.12.2026 |
 | HW-13 | Volle Geräteprüfung am Beelink G1 (Laborabbild aus `main`, Angriffstest, Treiber-Recovery, Secure Boot/TPM, Dauerlauf) über SSH, Kamera und ESP32; G1 vom Inhaber freigegeben (DEMO-1 unterbrochen) | HW-13 20.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/hw13-geraetepruefung`, `offen/hw13-geraet-teil2` (beide gemergt, Gerätearbeit läuft) | 20.12.2026 |
 | PROD-1 | Produktionsreife x86-64-Desktop (Auftrag des Inhabers 23.12.2026): Kern-Netz 7.33, Startkette/Daten 7.34, Treiberfehler 7.27/7.31, Installer/Update-Ablauf 7.29, Apps, Helfer 5.11, Lieferkette 7.28; Bau und Tests auf server3 unter Ubuntu, G1 unter Ultar nur nach Freigabe | PROD-1 23.12. (Claude-Sitzung mit Hilfs-Agenten) | `offen/prod-1`, `offen/prod-kern`, `offen/prod-kette`, `offen/prod-treiber`, `offen/prod-installer`, `offen/prod-apps`, `offen/prod-helfer`, `offen/prod-ci` | 23.12.2026 |
+| WEB-12 | Webseite: Texte aller Produktseiten neu in ar, en, de – Nutzen in Alltagssprache zuerst, Belege darunter | WEB-12 25.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/web12-texte` | 25.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 

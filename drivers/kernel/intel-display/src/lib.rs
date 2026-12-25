@@ -28,9 +28,11 @@
 
 extern crate alloc;
 
+pub mod audio;
 pub mod cdclk;
 pub mod clocks;
 pub mod crc;
+pub mod ddcci;
 pub mod dp;
 pub mod edid;
 pub mod error;
@@ -40,17 +42,20 @@ pub mod hotplug;
 pub mod hw;
 pub mod infoframe;
 pub mod init;
+pub mod leave;
 pub mod mode;
 pub mod modelist;
 pub mod modeset;
 pub mod modeset_hdmi;
 pub mod optin;
+pub mod panel;
 pub mod phy;
 pub mod plane;
 pub mod platform;
 pub mod power;
 pub mod readout;
 pub mod regs;
+pub mod rest;
 pub mod tc;
 pub mod vblank;
 pub mod vbt;

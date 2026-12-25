@@ -3268,6 +3268,19 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 8 | تسهيلات الاستخدام | `login.access` | Opens the accessibility menu (large text, high contrast, screen reader, on-screen keyboard); takes effect at once. | §5.3 |
 | 9 | خيارات الطاقة | `qs.power` | Opens the power menu: Suspend, Restart, Power off, Sign out, Switch user. | §5.1 |
 
+## LoginByName (8)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | اسم المستخدم | `login.name` | Who signs in, typed: only where the accounts are not listed (setting "Show users at sign-in"), several people have one and nobody is signed in. The name of the account or the one shown for it; Enter leads to the password. A name nobody has is answered like a wrong password. | Entwurf Welle 4 |
+| 2 | إظهار كلمة المرور | `login.show` | Shows or hides the typed password while pressed. | NEW |
+| 3 | كلمة المرور | `login.password` | Password of the selected user; Enter signs in. A wrong password shows the error text under the field and keeps the field. | §5.3 |
+| 4 | تسجيل الدخول | `login.submit` | Signs in. | §5.3 |
+| 5 | استخدام الرمز PIN | `login.method` | Switches the field to the other sign-in method the user has set up (PIN; fingerprint, face, voice only with the hardware). | §5.3, §12.3 |
+| 6 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | NEW |
+| 7 | تسهيلات الاستخدام | `login.access` | Opens the accessibility menu (large text, high contrast, screen reader, on-screen keyboard); takes effect at once. | §5.3 |
+| 8 | خيارات الطاقة | `qs.power` | Opens the power menu: Suspend, Restart, Power off, Sign out, Switch user. | §5.1 |
+
 ## CompactSignOut (13)
 
 | # | Element (accessible name) | Action | What it does | Ref |

@@ -9525,9 +9525,11 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-bus",
  "ultar-camstream",
+ "ultar-hal-linux",
  "ultar-hal-system",
  "ultar-mjpeg",
  "ultar-svckit",
+ "ultar-uvc",
  "x25519-dalek 2.0.1",
  "zune-jpeg",
 ]
@@ -9553,11 +9555,14 @@ dependencies = [
 name = "ultar-camerad"
 version = "0.9.10"
 dependencies = [
+ "jpeg-encoder",
  "ultar-bus",
  "ultar-camstream",
  "ultar-mjpeg",
  "ultar-service",
  "ultar-svckit",
+ "ultar-uvc",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -9753,6 +9758,7 @@ dependencies = [
  "ultar-bus",
  "ultar-compositor",
  "ultar-hal",
+ "ultar-i18n",
  "ultar-look",
  "ultar-profile",
  "ultar-service",
@@ -11091,7 +11097,12 @@ dependencies = [
  "ultar-hal-pci",
  "ultar-uac",
  "ultar-usbnetz",
+ "ultar-uvc",
 ]
+
+[[package]]
+name = "ultar-uvc"
+version = "0.9.8"
 
 [[package]]
 name = "ultar-verity"

@@ -26,11 +26,15 @@ publish   = ["settings.changed", "settings.pending", "settings.pending_resolved"
 subscribe = ["devices.capabilities", "session.state", "account.removed"]
 call      = ["sysdialog.authenticate"]
 
-# Device service: offers `devices` and publishes its two topics.
+# Device service: offers `devices` and publishes its topics. It asks the person whether a device on a USB4 port may
+# have PCIe (notify.post, its own pressed buttons, withdrawn when the device is pulled); a yes counts only
+# while somebody is signed in (session.state) and the screen is unlocked (lock.state).
 [[rule]]
-identity = "system.devd"
-register = ["devices"]
-publish  = ["devices.capabilities", "devices.driver_state"]
+identity  = "system.devd"
+register  = ["devices"]
+publish   = ["devices.capabilities", "devices.driver_state", "devices.external_state"]
+subscribe = ["session.state", "lock.state", "notify.invoked"]
+call      = ["notify.post", "notify.dismiss", "notify.take_invoked"]
 
 # Update service: offers `update` and is the only one that may publish the
 # progress topic (nobody else can fake "installing" or "restart needed").
@@ -273,14 +277,16 @@ call      = ["init.power", "init.energy", "init.shutdown", "lock.lock", "sysdial
 # their sessions end at its end, with a warning before (notify.post).
 # One person at a time (docs/architecture/adr-personen.md): before it names a new person it has
 # the launcher put their files and app data in place (launcher.person_front), and when somebody
-# leaves it has their apps ended (launcher.person_end). launcher.session is the right to say
-# whose files are shown (a pseudo method the launcher asks for): this service and nobody else.
+# leaves it has their apps ended (launcher.person_end). While nobody is signed in no app starts;
+# only of a device without any account it says so (launcher.person_none). launcher.session is the
+# right to say whose files are shown (a pseudo method the launcher asks for): this service and
+# nobody else.
 [[rule]]
 identity  = "system.sessiond"
 register  = ["session"]
 publish   = ["session.state"]
 subscribe = ["account.users", "settings.changed", "launcher.person_wanted"]
-call      = ["auth.users", "lock.lock", "account.session", "account.users_list", "settings.get", "notify.post", "launcher.person_front", "launcher.person_end", "launcher.session"]
+call      = ["auth.users", "lock.lock", "account.session", "account.users_list", "settings.get", "notify.post", "launcher.person_front", "launcher.person_end", "launcher.person_none", "launcher.session"]
 
 # Notification service (821): offers `notify` and publishes its topics.
 [[rule]]
@@ -960,21 +966,22 @@ call      = ["settings.history", "settings.undo", "settings.list", "settings.get
              "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback",
              "devices.rescan", "update.offline", "update.apply", "devices.identity", "modem.imei",
              "display.identify", "display.detect", "display.apply", "display.keep", "display.revert",
-             "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs",
-             "audio.set_input", "audio.app_streams", "audio.set_app_volume", "audio.watch_level",
-             "audio.mic_apps", "audio.routes", "audio.set_call_device", "audio.set_app_output",
-             "audio.forget_mic", "camera.apps", "camera.forget", "net.networks", "net.join", "net.disconnect",
-             "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "net.set_wifi",
-             "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices",
-             "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair",
-             "bluetooth.forget", "net.set_ipv4", "net.join_hidden", "net.saved", "net.set_auto_connect",
-             "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "net.rules", "net.set_rule", "net.app_rules",
-             "net.set_app_rule", "net.rates", "net.leave", "net.set_hotspot", "net.hotspot_password",
-             "net.set_ipv6", "net.join_sign_in", "net.set_wired_sign_in", "account.status", "account.sign_in",
-             "account.sign_out", "account.create", "account.set_server", "account.set_service",
-             "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove",
-             "account.users_list", "account.user_create", "account.user_rename", "account.user_picture",
-             "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove",
+             "display.add_profile", "display.remove_profile", "audio.set_volume", "audio.set_mute",
+             "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "audio.app_streams",
+             "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.routes",
+             "audio.set_call_device", "audio.set_app_output", "audio.forget_mic", "camera.apps",
+             "camera.forget", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known",
+             "vpn.import", "vpn.set", "vpn.remove", "net.set_wifi", "net.set_airplane", "net.scan",
+             "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect",
+             "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "net.join_hidden",
+             "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4",
+             "net.rules", "net.set_rule", "net.app_rules", "net.set_app_rule", "net.rates", "net.leave",
+             "net.set_hotspot", "net.hotspot_password", "net.set_ipv6", "net.join_sign_in",
+             "net.set_wired_sign_in", "account.status", "account.sign_in", "account.sign_out",
+             "account.create", "account.set_server", "account.set_service", "account.change_password",
+             "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list",
+             "account.user_create", "account.user_rename", "account.user_picture", "account.user_password",
+             "account.user_kind", "account.user_auto_login", "account.user_remove",
              "account.user_picture_get", "launcher.list", "launcher.permissions", "launcher.revoke",
              "launcher.candidates", "launcher.rests", "volumes.usage", "launcher.start",
              "launcher.take_opening", "launcher.pick_place", "foreign.list", "foreign.set_choices",

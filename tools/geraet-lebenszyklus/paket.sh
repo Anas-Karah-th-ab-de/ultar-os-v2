@@ -49,7 +49,7 @@ sb() { # <efi>: Authenticode, wenn verlangt
 if [ -n "${SB_DB:-}" ]; then
   openssl x509 -in "$SB_DB/db.crt" -noout -subject | grep -qi laborator || fail "SB_DB: nur ein Prüfschlüssel (Name mit „laboratory“)"
 fi
-make -s -C kernel/ultar-kern/user dauerlast weckziel eigentmp avxtest grossdatei || fail "dauerlast und Messprogramme"
+make -s -C kernel/ultar-kern/user dauerlast weckziel eigentmp avxtest grossdatei fdtest messtest || fail "dauerlast und Messprogramme"
 # Verbund und Starter des Abbilds gegeneinander (geraet-verbund.sh): die Prüfung selbst, ohne Programme daneben
 if [ -z "${VERBUND_PROBE:-}" ]; then
   VERBUND_PROBE=$(RUSTFLAGS="-C target-feature=+crt-static" cargo test --locked --no-run --release --target x86_64-unknown-linux-gnu \
@@ -159,7 +159,8 @@ for i in 0 1; do
   python3 tools/release/esp-park.py "$OUT/$NAME" hide >/dev/null || fail "$NAME parken"
 done
 cp "$T/kernel-0.efi" "$OUT/kern-n.efi"; cp "$BIN/lebenslauf" kernel/ultar-kern/user/dauerlast "$OUT/"
-mkdir -p "$OUT/proben"; (cd kernel/ultar-kern/user && cp weckziel eigentmp avxtest grossdatei "$OUT/proben/")
+mkdir -p "$OUT/proben"; (cd kernel/ultar-kern/user && cp weckziel eigentmp avxtest grossdatei fdtest messtest "$OUT/proben/")
+gcc -O2 -static -o "$OUT/proben/schreibtempo" tools/kern-test/schreibtempo.c || fail "schreibtempo"
 cp "$VERBUND_PROBE" "$OUT/proben/verbund-starter"; strip "$OUT/proben/verbund-starter" 2>/dev/null || true
 rm -r "${OUT:?}/teile"
 python3 - "$OUT" "$N" "$(git rev-parse HEAD 2>/dev/null || echo unbekannt)" <<'PY'

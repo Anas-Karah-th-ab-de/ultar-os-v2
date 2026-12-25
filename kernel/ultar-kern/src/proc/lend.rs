@@ -384,7 +384,7 @@ fn left(cpu: usize, pid: u64, ran: u64, in_kernel: u64) {
     let (mut ended, mut parent) = (None, None);
     if let Some(p) = ps.iter_mut().find(|p| p.pid == pid) {
         p.on_cpu = false;
-        parent = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && matches!(p.state, State::Zombie(_)));
+        parent = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && p.ended().is_some());
         p.booked(ran, in_kernel);
         if p.state == State::Running(cpu) {
             p.make_ready();

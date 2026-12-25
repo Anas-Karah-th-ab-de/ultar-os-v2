@@ -426,6 +426,6 @@ pub fn sys_lseek(fd: u64, off: i64, whence: u64) -> Option<i64> {
 pub fn sys_fsync(fd: u64) -> Option<i64> {
     let r = handle(fd)?;
     let mut bl = BLOCK.lock();
-    let ok = bl.get_mut(r.part.disk).is_some_and(|d| d.flush().is_ok());
+    let ok = bl.get_mut(r.part.disk).is_some_and(|d| crate::diskstat::flush(d.as_mut(), r.part.disk).is_ok());
     Some(if ok { 0 } else { -EIO })
 }

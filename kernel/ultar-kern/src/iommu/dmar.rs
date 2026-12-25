@@ -53,11 +53,17 @@ impl Rmrr {
     }
 }
 
-/// Whether the scope `s` names the device `bus:dev.func` or a bridge it lies behind.
+/// Whether the scope `s` names the device `bus:dev.func`, or a bridge it is or lies behind (8.3.1: "the specified bridge
+/// device and all its downstream devices"). Before 25.12.2026 the bridge itself was in no unit where the firmware names
+/// no unit for "all others" (QEMU 11): it stayed locked, and its slot never came to life.
 fn covers(s: &Scope, bus: u8, dev: u8, func: u8) -> bool {
     match *s {
         Scope::Device { bus: b, dev: d, func: f } => (b, d, f) == (bus, dev, func),
-        Scope::Bridge { first, last } => (first..=last).contains(&bus),
+        Scope::Bridge { bus: b, dev: d, func: f } => {
+            // secondary and subordinate bus; 0: none behind it yet
+            let (first, last) = (crate::pci::read8(b, d, f, 0x19), crate::pci::read8(b, d, f, 0x1a));
+            (b, d, f) == (bus, dev, func) || first != 0 && (first..=last.max(first)).contains(&bus)
+        }
     }
 }
 
@@ -151,22 +157,8 @@ fn scopes(from: u64, to: u64) -> alloc::vec::Vec<Scope> {
                 path = (d, f);
             }
             if pairs > 0 {
-                out.push(if typ == 1 {
-                    Scope::Device {
-                        bus,
-                        dev: path.0,
-                        func: path.1,
-                    }
-                } else {
-                    let (first, last) = (
-                        crate::pci::read8(bus, path.0, path.1, 0x19),
-                        crate::pci::read8(bus, path.0, path.1, 0x1a),
-                    );
-                    Scope::Bridge {
-                        first,
-                        last: last.max(first),
-                    }
-                });
+                let (dev, func) = path;
+                out.push(if typ == 1 { Scope::Device { bus, dev, func } } else { Scope::Bridge { bus, dev, func } });
             }
         }
         off += slen;

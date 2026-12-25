@@ -37,6 +37,10 @@ devd.error.nothing-to-roll-back = Für das Gerät {a} gibt es keinen früheren T
 devd.error.wrong-phase = Nicht möglich, solange das Gerät {a} in diesem Zustand ist: {b}.
 devd.error.unsupported = Das Gerät {a} lässt sich nicht auf den Treiber {b} umstellen: Der laufende Kern bietet keine Möglichkeit, seine eingebauten Treiber im Betrieb zu aktivieren oder abzuschalten.
 devd.error.transition = Interner Fehler im Gerätedienst.
+devd.error.external-unknown = Dieses Gerät ist nicht (mehr) angeschlossen.
+devd.error.external-in-use = Auf dem Gerät sind noch Dateien oder Programme offen. Erst schließen, dann die Erlaubnis entziehen.
+devd.error.external-too-many = Es sind schon zu viele Geräte erlaubt. Erst eines entfernen.
+devd.error.external-not-kept = Erledigt, aber die Antwort ließ sich nicht speichern: Nach dem nächsten Start wird wieder gefragt.
 devd.error.bad-request = Die Anfrage ist ungültig.
 
 devd.notice.keys-missing = Es gibt keine vertrauenswürdigen Schlüssel; kein Treiber kann geprüft werden.
@@ -67,7 +71,7 @@ devd.capability.no-driver = Die Hardware ist vorhanden, aber kein Treiber funkti
 devd.start.unknown-kernel = Der laufende Kern ließ sich nicht bestimmen. --kernel-abi verwenden.
 devd.start.hardware = Die Systembeschreibung war nicht lesbar: {a}
 
-devd.cli.usage = Aufruf: udevctl [--bus SOCKET] [--lang ar|en|de] list | switch <Adresse> <Treiber> <Version> | rollback <Adresse> | rescan [Adresse] | clear-quarantine [Adresse [Treiber Version]] | shutdown
+devd.cli.usage = Aufruf: udevctl [--bus SOCKET] [--lang ar|en|de] list | switch <Adresse> <Treiber> <Version> | rollback <Adresse> | rescan [Adresse] | clear-quarantine [Adresse [Treiber Version]] | external | allow <Kennung> | forbid <Kennung> | shutdown
 devd.cli.daemon-usage = Aufruf: ultar-devd --depot <Ordner> --keys <Ordner> --state <Ordner> --bus <Socket> (--policy <Datei> | --allow-all) [--token-file <Datei> | --token-fd <Nr>] [--log-socket <Socket>] [--allow-root] [--root <Ordner>] [--kernel-abi <Name>] [--once] [--lang ar|en|de]
 devd.cli.bus-failed = Der Gerätedienst ist nicht erreichbar: {a}
 devd.cli.no-devices = Keine Geräte.
@@ -90,6 +94,10 @@ devd.cli.released = {count ->
 }
 devd.cli.added = neu: {a}
 devd.cli.removed = verschwunden: {a}
+devd.cli.no-external = Kein Gerät an USB4 oder Thunderbolt.
+devd.external.state.waiting = wartet auf eine Antwort
+devd.external.state.on = erlaubt, angeschlossen
+devd.external.state.known = erlaubt, nicht angeschlossen
 devd.cli.shutdown = Der Gerätedienst wurde beendet.
 
 devd.daemon.started = Gerätedienst läuft: {devices} Geräte, davon {active} mit funktionierendem Treiber.
@@ -99,6 +107,7 @@ devd.daemon.policy-required = Eine Rechtedatei (--policy) oder --allow-all ist n
 devd.daemon.policy-conflict = --policy und --allow-all schließen sich aus.
 devd.daemon.policy-rejected = Die Rechtedatei ist ungültig: {a}
 devd.daemon.token-rejected = Das Token konnte nicht gelesen werden: {a}
+devd.daemon.asking-failed = Nach Geräten an USB4 kann nicht gefragt werden: {a}
 devd.daemon.root-refused = Der Gerätedienst läuft ohne --allow-root nicht als root.
 devd.daemon.hardening-failed = Die Selbstbeschränkung ließ sich nicht anwenden: {a}
 

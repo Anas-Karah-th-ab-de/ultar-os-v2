@@ -59,7 +59,8 @@ Ultar is proprietary, so **no code** was taken – only the split into these fou
   it gone, or belongs its pid to another program, nothing is ended.
 - **What the kernel counts** (11.22 c, contract `tasks.snapshot` version 2): the load of each processor from the
   `cpuN` lines of `/proc/stat`; the traffic of a disk (all its partitions together) and the time it was busy from
-  `/proc/diskstats`; what a process moved on the disks itself from `/proc/<pid>/io` (`read_bytes`, `write_bytes` –
+  `/proc/diskstats` (Linux layout with all 20 columns: also what a drive let go of and how often its write cache was
+  emptied, which counts as work); what a process moved on the disks itself from `/proc/<pid>/io` (`read_bytes`, `write_bytes` –
   what the disk did, not what came from the cache; writing that the kernel does later for everybody belongs to
   nobody). The graphics memory is what the programs hold in graphics buffers (`/proc/ultar/gpu_bytes`); on the
   integrated units the system runs on that is part of the main memory, so there is no "used of total". A device

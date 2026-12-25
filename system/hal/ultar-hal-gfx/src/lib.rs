@@ -40,6 +40,7 @@ pub mod evdev;
 pub mod fbdev;
 mod fbgpu;
 pub mod fbinfo;
+mod fblight;
 pub mod fbmulti;
 pub mod fdpass;
 pub mod kms;

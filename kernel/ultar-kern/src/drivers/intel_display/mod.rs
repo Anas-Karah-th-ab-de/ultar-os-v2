@@ -33,8 +33,12 @@ pub mod gt_userptr;
 pub mod gt_vm;
 pub mod guard;
 pub mod hdmi;
+pub mod helligkeit;
+pub mod ton;
+mod leave;
 pub mod mmio;
 pub mod opregion;
+mod panel;
 pub mod second;
 pub mod selftest;
 pub mod sleep;
@@ -149,7 +153,20 @@ impl Driver for Drv {
         );
         *DEVICE.lock() = Some(dev);
         crate::grafik::anmelden(Box::new(anzeige::IntelAnzeige));
+        leave::back();
         Ok(())
+    }
+
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+
+    fn in_use(&self, _d: &PciDev) -> bool {
+        leave::in_use()
+    }
+
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        leave::remove(d)
     }
 }
 
@@ -214,6 +231,9 @@ pub fn pipes_text() -> Option<String> {
     use ultar_intel_display::{tc, Hw};
     let mut g = DEVICE.try_lock()?;
     let dev = g.as_mut()?;
+    if sleep::resting() {
+        return Some(String::from("at rest"));
+    }
     let ver = dev.plat.display_ver;
     let mut out: alloc::vec::Vec<String> = alloc::vec::Vec::new();
     for p in 0..dev.plat.pipes {

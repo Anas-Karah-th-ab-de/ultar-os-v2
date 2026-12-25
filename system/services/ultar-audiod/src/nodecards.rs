@@ -1,5 +1,6 @@
 //! The sound cards of the Ultar kernel: one node each beside the default one (`pcm`, and
-//! `pcm-usb<N>` for USB sound cards). The kernel's nodes carry sound only – there is no control
+//! `pcm-usb<N>` for USB sound cards, `pcm-bild` for the speakers of a monitor on HDMI or
+//! DisplayPort). The kernel's nodes carry sound only – there is no control
 //! element to turn – so volume and mute are kept here per card and applied by the sound server
 //! to everything it plays ([`crate::engine::Engine::set_master`]).
 
@@ -12,6 +13,10 @@ use ultar_hal_linux::{Card, CardControls};
 
 /// Id of the built-in card (the default node).
 pub const BUILT_IN: &str = "card0";
+/// Id of a monitor's speakers.
+pub const DISPLAY: &str = "bild";
+/// Where the kernel says what the monitor calls itself (line `ton-bild=<name>`).
+const DISPLAY_STATE: &str = "/proc/ultar/anzeige";
 /// Volume of a card nobody has set yet (percent).
 pub const FIRST_VOLUME: u8 = 70;
 /// Most cards listed.
@@ -44,12 +49,32 @@ fn playback() -> Playback {
     }
 }
 
-/// The id of the card of a node name beside the default node (`pcm-usb0` → `usb0`); the mono
-/// switch is no card.
-fn usb_id(name: &str) -> Option<&str> {
+/// The id of the card of a node name beside the default node (`pcm-usb0` → `usb0`, `pcm-bild` →
+/// `bild`); the mono switch is no card.
+fn other_id(name: &str) -> Option<&str> {
     let id = name.strip_prefix("pcm-")?;
-    let number = id.strip_prefix("usb")?;
-    (!number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())).then_some(id)
+    let digits = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    (id == DISPLAY || id.strip_prefix("usb").is_some_and(digits)).then_some(id)
+}
+
+/// The name of the monitor that plays, from the kernel's report on the display.
+fn monitor_name(state: &str) -> &str {
+    let name = state.lines().find_map(|l| l.strip_prefix("ton-bild="));
+    name.map(str::trim)
+        .filter(|n| !n.is_empty())
+        .unwrap_or("HDMI / DisplayPort")
+}
+
+/// The name shown for a card beside the default one: data, shown as it is – a monitor has a name
+/// of its own, the kernel gives USB cards none.
+fn other_name(id: &str) -> String {
+    match id.strip_prefix("usb") {
+        Some(number) => format!("USB Audio {number}"),
+        None => {
+            let state = std::fs::read_to_string(DISPLAY_STATE).unwrap_or_default();
+            monitor_name(&state).to_owned()
+        }
+    }
 }
 
 impl NodeCards {
@@ -77,7 +102,7 @@ impl NodeCards {
         f(levels.entry(id.to_owned()).or_insert((FIRST_VOLUME, false)));
     }
 
-    fn usb_cards(&self) -> Vec<Card> {
+    fn other_cards(&self) -> Vec<Card> {
         let Some(dir) = self.node.parent() else {
             return Vec::new();
         };
@@ -85,13 +110,12 @@ impl NodeCards {
             .into_iter()
             .flatten()
             .flatten()
-            .filter_map(|e| usb_id(e.file_name().to_str()?).map(str::to_owned))
+            .filter_map(|e| other_id(e.file_name().to_str()?).map(str::to_owned))
             .collect();
         ids.sort();
         ids.into_iter()
             .map(|id| Card {
-                // data, shown as it is: the kernel gives these cards no name of their own
-                name: format!("USB Audio {}", &id[3..]),
+                name: other_name(&id),
                 id,
                 playback: playback(),
             })
@@ -109,7 +133,7 @@ impl CardControls for NodeCards {
                 playback: playback(),
             });
         }
-        cards.extend(self.usb_cards());
+        cards.extend(self.other_cards());
         cards.truncate(MAX_CARDS);
         cards
     }
@@ -160,17 +184,26 @@ mod tests {
         assert!(cards.cards().is_empty(), "no node, no card");
         for name in [
             "pcm", "pcm-mono", "pcm-usb1", "pcm-usb0", "pcm-usb", "pcm-usbx", "mic-usb2", "kamera",
+            "pcm-bild",
         ] {
             std::fs::write(dir.join(name), b"").unwrap();
         }
         let list = cards.cards();
         let ids: Vec<&str> = list.iter().map(|c| c.id.as_str()).collect();
-        assert_eq!(ids, [BUILT_IN, "usb0", "usb1"]);
-        assert_eq!(list[1].name, "USB Audio 0");
+        assert_eq!(ids, [BUILT_IN, DISPLAY, "usb0", "usb1"]);
+        assert_eq!(list[1].name, "HDMI / DisplayPort", "no word of a monitor");
+        assert_eq!(list[2].name, "USB Audio 0");
         assert!(list
             .iter()
             .all(|c| c.playback.volume.is_some() && c.playback.switch.is_some()));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_monitor_is_shown_by_its_own_name() {
+        let state = "anzeige=intel-display 3840x2160\nton-bild=LG TV SSCR2\nmodi=\n";
+        assert_eq!(monitor_name(state), "LG TV SSCR2");
+        assert_eq!(monitor_name("ton-bild=\n"), "HDMI / DisplayPort");
     }
 
     #[test]

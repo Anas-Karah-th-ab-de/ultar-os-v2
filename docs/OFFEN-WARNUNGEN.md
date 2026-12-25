@@ -47,7 +47,7 @@ Behoben (ohne das Verhalten zu ändern):
 - Systemaufruf 204 stand zweimal da; der zweite Eintrag (in der Liste „tut nichts“) war nie erreichbar.
 
 Markiert wie oben, nicht gelöscht: `reboot_hw`, `absolut`, `verworfen`, `Canvas::cursor`,
-`write32x`, `PciDev::w32x`, `Shared::refs`, `SIGTERM`, `BS_ALLOCATE_PAGES`, `MRAD`, `Wait::Pipe` und die Felder
+`Shared::refs`, `SIGTERM`, `BS_ALLOCATE_PAGES`, `MRAD`, `Wait::Pipe` und die Felder
 `UsbDev::speed`, `Fat::part`, `Inode::mtime`, `PciDev::driver`. Die Nvidia-Schnittstellen (`drivers/nvidia`)
 ruft noch niemand; dort gilt die Erlaubnis für das ganze Modul.
 

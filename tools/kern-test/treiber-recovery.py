@@ -11,7 +11,7 @@ import os, re, select, subprocess, sys, time
 
 IMG, WORK = sys.argv[1], sys.argv[2]
 # ART=<fault,…>: only these faults (to look for one that shows now and then)
-ALLE = ["toetet", "mitten", "haengt", "unsinn", "dma-weg"]
+ALLE = ["toetet", "mitten", "haengt", "unsinn", "dma-weg", "domaene"]
 FAULTS = [a for a in ALLE if a in os.environ.get("ART", ",".join(ALLE)).split(",")]
 DISK = dict(use=[("platten probe 1", "PLATTEN-PROBE: ALLES OK", 40)], ready="/bin/plattenproz warte", readyok="PLATTENPROZ-WARTE: ALLES OK", disk=True)
 NET = dict(use=[("ping 10.0.2.2", "Antwort von 10.0.2.2 in", 15)], ready="/bin/netzproz warte %s", readyok="NETZPROZ-WARTE: ALLES OK",
@@ -33,7 +33,7 @@ KLASSEN = {
                 ready="/bin/tonproz warte", readyok="TONPROZ-WARTE: ALLES OK", use=[("/bin/pcmtest --output-only", "PCM: ALLES OK", 30)]),
 }
 # only with `alle` (the gate stays under 6 minutes): the code of igb is that of e1000e, a controller without DMA
-# (sdhci, ide) has only the first three faults
+# (sdhci, ide) has only the faults that need no buffer
 MEHR = ("sdhci", "ide", "igb", "e1000e")
 PROMPT = re.compile(rb"ultar-kern[^\n>]*> ")
 BEAT = b"zufallsquelle: runde "
@@ -141,6 +141,8 @@ class Klasse:
         seen = vm.log[at:].decode("utf-8", "replace")
         if art == "haengt" and "haengt (" not in seen:
             self.fail(f"{art}: der kern hat den haengenden treiber nicht beendet")
+        if art == "domaene" and not (vm.wait(b"falsche domaene (fremde tabelle) - eintrag wiederhergestellt", 5, at) and gone):
+            self.fail(f"{art}: der kern hat die falsche domaene nicht gefunden")
         if gone:
             how = "Kern beendet" if " haengt (" in seen or "wird beendet" in seen else "Treiber bricht ab" if art in ("unsinn", "dma-weg") else "beendet"
         elif self.use():

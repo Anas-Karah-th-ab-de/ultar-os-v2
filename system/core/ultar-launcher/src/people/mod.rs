@@ -8,8 +8,9 @@
 //!
 //! * The session service says who comes ([`Launcher::person_front`]) and that the person in
 //!   front leaves ([`Launcher::person_end`]); it lets nobody in before the launcher answered.
-//! * Nobody in front: no app starts and no file is handed over ([`Gate`]) – what lies in place
-//!   then is still the last person's.
+//! * Nobody in front: no app starts, whoever asks, and no file is handed over ([`Gate`]) – what
+//!   lies in place then is still the last person's. A device without any account is told so by
+//!   the session service ([`Launcher::person_none`]): there apps start without a person.
 //! * What was there before people were told apart belongs to the first administrator.
 //! * With the files change hands: the rights a person gave the apps ([`grants`]), their shares
 //!   ([`crate::places`]), and everything the launcher keeps in memory about them is forgotten.
@@ -44,8 +45,8 @@ const MAX_SHARES_FILE: u64 = 1 << 20;
 /// Whether apps start and files are handed over.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Gate {
-    /// People are not told apart here, or nobody ever signed in on this device: what lies in
-    /// place is nobody's yet.
+    /// People are not told apart here, or this device has no account: nobody could sign in,
+    /// and what lies in place is nobody's yet.
     Free,
     /// Nobody is in front.
     Closed,
@@ -61,7 +62,7 @@ pub enum Gate {
 /// One exchange at a time, and no file in place opened during it.
 #[derive(Default)]
 pub struct Turns {
-    /// Held by `person_front`, `person_end` and `person_remove`.
+    /// Held by `person_front`, `person_end`, `person_none` and `person_remove`.
     turn: Mutex<()>,
     /// Read by whoever opens a file in place through the launcher, written by an exchange.
     files: RwLock<()>,
@@ -115,7 +116,10 @@ impl People {
                 appdata: config.paths.data_root.clone(),
             },
             front: None,
-            gate: Gate::Free,
+            gate: match config.paths.apps.people_root {
+                None => Gate::Free,
+                Some(_) => Gate::Closed,
+            },
             era: 0,
         }
     }
@@ -179,8 +183,7 @@ impl People {
             Ok::<_, LaunchError>(Some(front))
         })();
         (self.front, self.gate) = match recovered {
-            Ok(Some(front)) => (Some(front), Gate::Closed),
-            Ok(None) => (None, Gate::Free),
+            Ok(front) => (front, Gate::Closed),
             Err(_) => (None, Gate::Broken),
         };
     }
@@ -229,6 +232,15 @@ impl People {
         journal::write(root, &Phase::Front(owner.clone())).map_err(io)?;
         let _ = std::fs::remove_file(before);
         Ok(())
+    }
+
+    /// This device has no account: what lies in place may be used (not once it is somebody's).
+    fn without_accounts(&mut self) -> bool {
+        let nobodys = self.front.is_none() && self.gate == Gate::Closed;
+        if nobodys {
+            self.gate = Gate::Free;
+        }
+        self.gate == Gate::Free
     }
 
     /// Whether `call` is the person whose things lie in place already.
@@ -319,6 +331,20 @@ impl Launcher {
                 .count("uid", u64::from(call.uid.unwrap_or(0)))
                 .word("outcome", word(outcome)),
         );
+        outcome
+    }
+
+    /// The session service says that this device has no account (`launcher.person_none`):
+    /// nobody could sign in, so apps start without – until the first person does.
+    pub fn person_none(&self) -> PersonOutcome {
+        let _turn = lock(&self.turns.turn);
+        let outcome = if lock(&self.core).people.without_accounts() {
+            PersonOutcome::Done
+        } else {
+            PersonOutcome::Unknown
+        };
+        let record = Record::new(Level::Info, "launcher.person_none");
+        self.logger.emit(record.word("outcome", word(outcome)));
         outcome
     }
 

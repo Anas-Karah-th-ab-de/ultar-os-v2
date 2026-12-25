@@ -376,7 +376,8 @@ pub fn bar_apps(pinned: &[String], catalog: &[AppInfo], windows: &[ShellWindow])
 pub const UNKNOWN_APP_KEY: &str = "desk.app.unknown";
 
 /// Senders of the system that are not apps: id, name, icon.
-const SYSTEM_SENDERS: [(&str, &str, IconId); 5] = [
+const SYSTEM_SENDERS: [(&str, &str, IconId); 6] = [
+    ("org.ultar.devd", "desk.note.app.devd", IconId::Usb),
     ("org.ultar.power", "desk.note.app.power", IconId::Battery),
     ("org.ultar.shell", "brand.product", IconId::Mark),
     ("org.ultar.update", "desk.note.app.update", IconId::Download),

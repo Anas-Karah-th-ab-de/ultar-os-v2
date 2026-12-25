@@ -419,8 +419,9 @@ def platz_zahl():
         return 1    # pure emulation takes the processors itself
     n = len(os.sched_getaffinity(0))
     frei = int(re.search(r"^MemAvailable:\s+(\d+)", open("/proc/meminfo").read(), re.M).group(1)) >> 20
-    # a machine of a gate has up to 4 GiB, some gates run two; the shares are laid out for three (verteilen)
-    return max(1, min(3 if n >= 10 else 2 if n >= 6 else 1, frei // 6))
+    # a machine of a gate has up to 4 GiB, some gates run two; the shares are laid out for three (verteilen). A gate waits
+    # more than it computes: one alone took 0.4 to 0.85 processors on the average of 23 and 24 December 2026
+    return max(1, min(5 if n >= 16 else 3 if n >= 10 else 2 if n >= 6 else 1, frei // 6))
 
 
 def teil_von(tore, lauf, teile, teil):

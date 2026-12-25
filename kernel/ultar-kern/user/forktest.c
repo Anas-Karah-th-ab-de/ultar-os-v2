@@ -532,6 +532,7 @@ static int umzug_kind(struct paar *k, void *arg) {
 
 static void umzug(void) {
     if (access("/proc/ultar/gruppen", R_OK)) return;
+    long vorher = zahl("/proc/ultar/gruppen", "reste "); /* (what the start of the machine left) */
     mkdir(GRUPPE, 0755);
     volatile int *gut = mmap(NULL, SEITE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     struct paar k;
@@ -546,7 +547,8 @@ static void umzug(void) {
     for (int i = 0; i < 100 && !*gut; i++) usleep(20000);
     usleep(50000);
     check(*gut, "der letzte Prozess liest sie danach richtig");
-    check(zahl("/proc/ultar/gruppen", "reste ") == 0, "nach seinem Ende bleibt von der Gruppe nichts (%ld)", zahl("/proc/ultar/gruppen", "reste "));
+    long nachher = zahl("/proc/ultar/gruppen", "reste ");
+    check(nachher <= vorher, "nach seinem Ende bleibt von der Gruppe nichts (%ld, vorher %ld)", nachher, vorher);
     close(k.in);
     close(k.out);
     munmap((void *)gut, SEITE);

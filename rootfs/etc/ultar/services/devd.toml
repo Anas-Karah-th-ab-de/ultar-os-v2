@@ -10,9 +10,11 @@ args = [
     "--policy", "/etc/ultar/bus-policy.toml",
     "--log-socket", "/run/ultar/log/devd.sock",
 ]
-# Its own user without kernel rights; its bus and log sockets are open to
-# its group (804).
+# Its own user; its bus and log sockets are open to its group (804).
 user = 804
+# right device_consent: the only one it keeps – it passes on which devices on a USB4 port a person allowed PCIe
+# (/sys/kernel/ultar/usb4); it drives no device and loads no driver
+rights = ["device_consent"]
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)

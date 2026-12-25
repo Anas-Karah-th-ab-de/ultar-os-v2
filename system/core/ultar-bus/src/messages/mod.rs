@@ -31,7 +31,7 @@
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
 //! | `launcher.place_areas` / `place_list` / `place_open` / `place_unlock` / `place_lock` / `share_add` / `share_list` / `share_remove` | calls (Files only) | – | `ultar-launcher`, the file broker (see [`launcher`], OFFEN-PLAN 9.5) |
 //! | `launcher.peer_list` / `peer_ticket` | calls (the mesh only) | – | `ultar-launcher`: what is shared with a paired device |
-//! | `launcher.person_front` / `person_end` | calls (the session service only) | – | `ultar-launcher`: whose files and app data are in place (`docs/architecture/adr-personen.md`) |
+//! | `launcher.person_front` / `person_end` / `person_none` | calls (the session service only) | – | `ultar-launcher`: whose files and app data are in place; while nobody is in front no app starts (`docs/architecture/adr-personen.md`) |
 //! | `launcher.person_remove` | call (the account service only) | – | `ultar-launcher`: a removed account's files |
 //! | `launcher.person_wanted` | topic | no | `ultar-launcher`: it started again, who is in front? |
 //! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
@@ -43,7 +43,7 @@
 //! | `auth.users` / `verify` / `set_secret` | calls | – | `ultar-authd` |
 //! | `sysdialog.permission` / `authenticate` | calls | – | `ultar-sysdialog` |
 //! | `display.outputs` | topic | yes | display service (`ultar-displayd`) |
-//! | `display.identify` / `display.detect` / `apply` / `keep` / `revert` | calls | – | display service (`ultar-displayd`) |
+//! | `display.identify` / `display.detect` / `apply` / `keep` / `revert` / `add_profile` / `remove_profile` | calls | – | display service (`ultar-displayd`) |
 //! | `account.state` | topic | yes | account service |
 //! | `account.features` | topic | yes | account service (only the paid functions) |
 //! | `account.helper_ticket` | call | – | account service (only for the cloud model service) |
@@ -195,6 +195,7 @@ pub mod capture;
 pub mod capture_sight;
 pub mod codewerk;
 pub mod contacts;
+pub mod device_external;
 pub mod device_service;
 pub mod devices;
 pub mod display_service;

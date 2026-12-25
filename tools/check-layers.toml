@@ -143,12 +143,14 @@ crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ult
 # through a platform the host sets); the Wi-Fi driver process (ultar-wlantreiber) runs the same code.
 # ultar-usbnetz: CDC-NCM transfer blocks and AX88179 headers (no_std, no unsafe); the USB driver
 # process (ultar-usbtreiber) reads and builds NCM blocks with it.
+# ultar-uvc: USB cameras (descriptors, pictures from payloads, uncompressed pictures; no_std, no unsafe); the
+# kernel's class driver, the USB driver process and the camera service (which makes JPEGs of YUY2/NV12) use it.
 # ultar-intel-npu: the logic of the Intel NPU driver (no_std, no unsafe, generic over register and
 # memory access); the NPU driver process (ultar-npu-treiber) runs the same code over the handle.
 [[allow]]
 from = "system-services"
 to = "drivers"
-crates = ["drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz"]
+crates = ["drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz", "drivers/kernel/uvc"]
 
 # ultar-hal-gfx: used by ultar-sshd for the frame buffer geometry of its screenshot
 # (FBIOGET_VSCREENINFO/FSCREENINFO); the ioctls stay in the HAL crate (K-05).
