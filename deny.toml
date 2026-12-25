@@ -15,6 +15,11 @@ ignore = [
     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4: AVX-512 backend not built (stable toolchain)" },
     # rustybuzz: unmaintained, no patch; replacement harfrust (ultar-ui) is open work.
     { id = "RUSTSEC-2026-0206", reason = "rustybuzz unmaintained, no known vulnerability; replacement open" },
+    # chrono, chrono-tz: unmaintained, no newer version. ultar-ical names them because rrule and icalendar (repetition rules,
+    # calendar files) speak in their types; chrono also comes with grammers-client, keepass, russh-util, serde_with. To jiff
+    # as soon as those two have gone there.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no known vulnerability; the types of rrule and icalendar" },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained, no known vulnerability; the time zones of rrule" },
 ]
 
 [bans]
