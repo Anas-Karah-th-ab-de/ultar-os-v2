@@ -399,6 +399,7 @@ ziel b
 root rm -f /data/ultar/areas/downloads/Karte*.bin
 ziel a
 merke summe ([0-9a-f]{64}) :: sha256sum /data/ultar/areas/documents/Zweigeraete/Karte.bin
+neu
 app files files://documents/Zweigeraete
 warte Karte.bin :: 60
 rechts Karte.bin
@@ -461,11 +462,21 @@ merke summe ([0-9a-f]{64}) :: sha256sum /data/ultar/areas/documents/Zweigeraete/
 ziel b
 root rm -f /data/ultar/areas/downloads/Karte*.bin
 ziel a
-frage Schick eine Datei an mein Gerät Wohnzimmer. :: 1500
-foto antwort
-helfer? tool=send_file
-warte bekommt nur die hier ausgewählte Datei :: 60
+# die erste Frage lädt das Modell; die zweite wartet auf die Person, darum hier nicht `frage` (es wartete, bis er fertig ist)
+frage Was kannst du? :: 1500
+neu
+wenn Erst nach deiner Erlaubnis :: taste super+h
+root! date +%s000 > /tmp/frage-seit
+taste super+h
+warte Erst nach deiner Erlaubnis :: 30
+text Schick eine Datei an mein Gerät Wohnzimmer.
+taste enter
+warte Datei auswählen :: 1200
+pause 1
 foto auswahl
+# sein Blatt macht dem Fenster Platz; sonst läge es über „Auswählen“
+fehlt Erst nach deiner Erlaubnis
+wenn Erst nach deiner Erlaubnis :: taste super+h
 doppelklick Zweigeraete
 warte Karte.bin :: 30
 klick Karte.bin
@@ -474,6 +485,8 @@ ziel b
 warte Datei von Arbeitsplatz empfangen :: 60
 klick Annehmen #-1
 root? {summe} :: for i in $(seq 60); do s=$(sha256sum /data/ultar/areas/downloads/Karte.bin 2>/dev/null); case "$s" in {summe}*) echo "$s"; break;; esac; sleep 1; done
+ziel a
+root? tool=send_file .*outcome=done :: for i in $(seq 60); do o=$(ulog query --service system.agentd --since "$(cat /tmp/frage-seit)" --limit 200 | grep tool=send_file); case "$o" in *outcome=done*) break;; esac; sleep 2; done; echo "$o"
 
 == weg Kopplung auf beiden Seiten auf, Dateien und Namen fort
 app settings settings://mesh
