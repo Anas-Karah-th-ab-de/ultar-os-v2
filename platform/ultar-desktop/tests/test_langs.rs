@@ -266,6 +266,11 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 ..Default::default()
             }),
         ),
+    ]
+}
+
+fn helper_questions() -> Vec<(&'static str, Question)> {
+    vec![
         (
             "dialog-forget-one",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget {
@@ -293,10 +298,27 @@ fn document_questions() -> Vec<(&'static str, Question)> {
     ]
 }
 
+/// The password of an encrypted drive: to open it, and a new one.
+fn drive_questions() -> Vec<(&'static str, Question)> {
+    use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DriveSecret};
+    let ask = |purpose| {
+        Question::DrivePassword(AskDrivePassword {
+            drive: "صور الرحلة 2026".into(),
+            purpose,
+            ..AskDrivePassword::default()
+        })
+    };
+    vec![
+        ("dialog-drive-open", ask(DriveSecret::Again)),
+        ("dialog-drive-new", ask(DriveSecret::New)),
+    ]
+}
+
 fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
     let tr = ultar_desktop::i18n::translator(lang).expect("catalogs");
     let look = Look::new(lang, ThemeKind::Dark);
     let questions = system_questions().into_iter().chain(document_questions());
+    let questions = questions.chain(helper_questions()).chain(drive_questions());
     for (name, q) in questions {
         let mut d = Dialogs {
             admin: Some(user()),

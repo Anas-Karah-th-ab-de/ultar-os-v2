@@ -214,34 +214,7 @@ impl DialogApp {
             }
         }
         while let Some(request) = self.offer.as_mut().and_then(Offer::next) {
-            let caller = request.caller().to_owned();
-            if let Ok(p) = request.decode::<AskPermission>() {
-                let p = ultar_dialog_core::permission_from(p, &caller);
-                self.ask(Question::Permission(p), Some(request));
-            } else if let Ok(p) = request.decode::<PairConfirm>() {
-                self.ask(Question::BtPair(p), Some(request));
-            } else if let Ok(p) = request.decode::<AskHandoff>() {
-                self.ask(Question::Handoff(p), Some(request));
-            } else if let Ok(p) = request.decode::<AskDocSign>() {
-                self.ask(Question::DocSign(p), Some(request));
-            } else if let Ok(p) = request.decode::<AskPrint>() {
-                self.ask(Question::Print(p), Some(request));
-            } else if let Ok(p) = request.decode::<AskForget>() {
-                self.ask_forget(p, request, &caller);
-            } else if let Ok(a) = request.decode::<AskConsent>() {
-                self.ask_consent(a, request, &caller);
-            } else if let Ok(a) = request.decode::<AskOwner>() {
-                self.ask_owner(a, request, &caller);
-            } else if let Ok(p) = request.decode::<AskDrivePassword>() {
-                let own = caller == ultar_dialog_core::DRIVE_SERVICE;
-                self.ask_if(own, Question::DrivePassword(p), request);
-            } else if let Ok(a) = request.decode::<Authenticate>() {
-                self.refresh_admin();
-                let a = ultar_dialog_core::authenticate_from(a, &caller);
-                self.ask(Question::Authenticate(a), Some(request));
-            } else {
-                let _ = request.fail(ultar_bus::ErrorCode::UnknownMethod);
-            }
+            self.question(request);
         }
         while let Some(Ok(Some(p))) = self.topics.pending.as_ref().map(|s| s.try_recv()) {
             if p.key.starts_with("display.") {
@@ -256,6 +229,38 @@ impl DialogApp {
         }
         while let Some(Ok(Some(r))) = self.topics.resolved.as_ref().map(|s| s.try_recv()) {
             self.dialogs.resolved(&r.key);
+        }
+    }
+
+    /// A question that came over the bus.
+    fn question(&mut self, request: IncomingRequest) {
+        let caller = request.caller().to_owned();
+        if let Ok(p) = request.decode::<AskPermission>() {
+            let p = ultar_dialog_core::permission_from(p, &caller);
+            self.ask(Question::Permission(p), Some(request));
+        } else if let Ok(p) = request.decode::<PairConfirm>() {
+            self.ask(Question::BtPair(p), Some(request));
+        } else if let Ok(p) = request.decode::<AskHandoff>() {
+            self.ask(Question::Handoff(p), Some(request));
+        } else if let Ok(p) = request.decode::<AskDocSign>() {
+            self.ask(Question::DocSign(p), Some(request));
+        } else if let Ok(p) = request.decode::<AskPrint>() {
+            self.ask(Question::Print(p), Some(request));
+        } else if let Ok(p) = request.decode::<AskForget>() {
+            self.ask_forget(p, request, &caller);
+        } else if let Ok(a) = request.decode::<AskConsent>() {
+            self.ask_consent(a, request, &caller);
+        } else if let Ok(a) = request.decode::<AskOwner>() {
+            self.ask_owner(a, request, &caller);
+        } else if let Ok(p) = request.decode::<AskDrivePassword>() {
+            let own = caller == ultar_dialog_core::DRIVE_SERVICE;
+            self.ask_if(own, Question::DrivePassword(p), request);
+        } else if let Ok(a) = request.decode::<Authenticate>() {
+            self.refresh_admin();
+            let a = ultar_dialog_core::authenticate_from(a, &caller);
+            self.ask(Question::Authenticate(a), Some(request));
+        } else {
+            let _ = request.fail(ultar_bus::ErrorCode::UnknownMethod);
         }
     }
 

@@ -709,7 +709,7 @@ impl Request {
             Request::BridgeSetSelection { mimes } => {
                 encode_mimes(w, mimes);
             }
-            Request::BridgeReadSelection { mime } => {
+            Request::BridgeReadSelection { mime } | Request::ReadDrop { mime } => {
                 w.str(mime, MAX_MIME);
             }
             Request::SendData {
@@ -718,9 +718,6 @@ impl Request {
                 last,
             } => {
                 w.u32(transfer.0).bytes(data).bool(*last);
-            }
-            Request::ReadDrop { mime } => {
-                w.str(mime, MAX_MIME);
             }
             Request::AcceptDrag { surface, accept } => {
                 w.u32(surface.0).bool(*accept);

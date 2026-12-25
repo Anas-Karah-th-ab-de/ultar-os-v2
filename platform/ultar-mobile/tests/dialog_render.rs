@@ -87,6 +87,8 @@ fn questions() -> Vec<(&'static str, Question)> {
     ]
     .into_iter()
     .chain(document_questions())
+    .chain(helper_questions())
+    .chain(drive_questions())
     .collect()
 }
 
@@ -130,6 +132,11 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 ..Default::default()
             }),
         ),
+    ]
+}
+
+fn helper_questions() -> Vec<(&'static str, Question)> {
+    vec![
         (
             "forget-one",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget {
@@ -152,6 +159,22 @@ fn document_questions() -> Vec<(&'static str, Question)> {
             "forget-all",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget { entry: None }),
         ),
+    ]
+}
+
+/// The password of an encrypted drive: to open it, and a new one.
+fn drive_questions() -> Vec<(&'static str, Question)> {
+    use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DriveSecret};
+    let ask = |purpose| {
+        Question::DrivePassword(AskDrivePassword {
+            drive: "صور الرحلة 2026".into(),
+            purpose,
+            ..AskDrivePassword::default()
+        })
+    };
+    vec![
+        ("drive-open", ask(DriveSecret::Again)),
+        ("drive-new", ask(DriveSecret::New)),
     ]
 }
 
