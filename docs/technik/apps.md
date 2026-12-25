@@ -63,6 +63,19 @@ dass ein Name ins Heimnetz zeigt oder die Seite nicht antwortet (Tafel `BrowserU
 (`gate_sites.rs`), und das Fenster fragt danach, sobald das Laden endet. WebKit zeigte dort nur eine leere Seite.
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen (OFFEN-PLAN 2.10b).
 
+**Zertifikate.** Nimmt die Engine das Zertifikat einer Seite nicht an, lädt sie die Seite nicht und schickt ihr auch keine Anfrage. Sie meldet
+dem Fenster, was daran falsch ist und von wann bis wann es gilt (Ereignis 122 des Protokolls). An der Stelle der Seite steht dann der eine
+Grund, der zählt, in Alltagssprache (`engine/certificate.rs`; Tafeln `BrowserCertificate`, `BrowserCertificateClock`): zurückgezogen, Uhr
+dieses Geräts falsch, für einen anderen Namen, abgelaufen, unbekannter Aussteller, fälschbar. „Zurück“ hat den Fokus und führt zur Seite
+davor, sonst zur Startseite.
+
+Einen Weg an der Karte vorbei gibt es nicht, auch keinen versteckten: Wer auf dem Weg zur Seite mitliest, erzeugt genau dieses Bild. Die Person
+kann beides nicht unterscheiden, und wer die Warnung wegklicken könnte, täte es gerade dann. Beheben kann es nur, wer die Seite betreibt. Geräte
+im Heimnetz sind ein anderer Fall (unten). Ob ein Zertifikat zurückgezogen ist, erfährt die Engine nur, wenn die Seite es selbst mitschickt
+(OCSP-Stapling); beim Aussteller nachzufragen, verriete ihm, welche Seite die Person öffnet.
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/certificate.rs`; mit dem echten WebKit `tools/release/web-check.sh`: unbekannter Aussteller,
+anderer Name, abgelaufen, zurückgezogen, falsche Uhr; keine Anfrage kam an); am Gerät offen (OFFEN-PLAN 2.25).
+
 **Seiten im Heimnetz.** Router, Drucker und Netzspeicher öffnet der Browser, wenn die Person es will: Die Karte bietet „Im Heimnetz öffnen“
 an, der Systemdialog fragt einmal je Adresse (Tafel `BrowserLocalAsk`), und das Ja gilt, bis der Browser endet, oder von jetzt an (`home.tsv`
 im Profil, zurücknehmen im Blatt der Seite). Dieses Gerät selbst öffnet er nie.
@@ -81,7 +94,8 @@ bekommt stattdessen
 | Eine Seite oder andere App nennt die Adresse | öffnet nie von selbst, auch nicht nach „immer“; der Knopf führt nur zur Startseite des Geräts, denn `…/reboot` in einem Link wäre sonst ein Befehl |
 | Ein erlaubter Name zeigt auf ein anderes Gerät | gilt als neue Adresse, der Browser fragt wieder |
 | Eine Seite im Heimnetz führt hinaus | ihr Weg endet am Gerät; die Adresse öffnet sich auf Wunsch in einem eigenen Tab |
-| Das Gerät hat ein selbst ausgestelltes Zertifikat | gilt nur, wo die IP-Adresse selbst steht, und bis der letzte Tab dieses Geräts schließt; das Blatt der Seite sagt, dass niemand dafür bürgt |
+| Das Gerät hat ein selbst ausgestelltes Zertifikat | gilt nur, wo die IP-Adresse selbst steht, und bis der letzte Tab dieses Geräts schließt; das Blatt der Seite sagt, dass niemand dafür bürgt. Unter einem Namen führt die Karte zur Adresse (Tafel `BrowserCertificateHome`); zeigt das Gerät dort plötzlich ein anderes, steht das da |
+| Das Gerät bedient nur eine Verbindung zugleich | WebKit hält eine auf Vorrat und wartete ewig. Schweigt das Gerät auf einer neuen Verbindung 1 s, schließt das Tor eine alte, auf der nichts mehr aussteht (`gate_turns.rs`) |
 | Der Browser geht über Tor | nur IP-Adressen, keine Namen: Die Frage nach dem Namen ginge an Tor vorbei |
 | Das Gerät hat eine öffentliche IPv6-Adresse (die hat in IPv6 jedes) | gehört ebenso zum Heimnetz: Schickt dieses Gerät dorthin von einer eigenen Adresse mit derselben ersten Hälfte (/64), ist es ein Nachbar (`Net::is_near`) |
 
@@ -102,6 +116,20 @@ vorbereitet“. Wie die Listen ins Bündel kommen: [LIEFERUNG.md](../LIEFERUNG.m
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/protection.rs`; mit dem echten WebKit `web-check.sh`: Von drei Trackern einer Seite wird mit
 Liste keiner gefragt, ohne Schutz jeder); QEMU mit dem Gerätepaket, 25.12.2026 (`browser.txt`: Von fünf Bildern einer Seite kommt nur das
 gewöhnliche an, ohne Schutz alle fünf); am Gerät offen (OFFEN-PLAN 2.10b).
+
+**Die Sprache der Person bleibt im Fenster.** Jeder Seite sagt der Browser, die Person spreche Englisch (`privacy/persona.rs`). Was WebKit selbst
+in eine Seite schreibt, kann die Seite lesen oder an seiner Breite messen. In der Sprache der Person verriete es sie, deshalb spricht dort,
+wo es geht, das Fenster:
+
+| Stelle | Umsetzung |
+|---|---|
+| Rückfragen einer Seite, Auswahllisten, Dateiauswahl, Kontextmenü | zeichnet das Fenster (`app/page_ui.rs`, `page_context.rs`) |
+| Ein Formular wird nicht abgeschickt | Eine Meldung des Fensters sagt, was dem markierten Feld fehlt (`app/forms.rs`, Ereignis 123). Der Wirt erfährt es von einem Skript, das die Seite nicht sieht, und blendet WebKits englische Blase aus (`uw_form.c`). `validationMessage` bleibt Englisch. Eigene Worte der Seite stehen als solche da: „Die Seite sagt …“ |
+| Knöpfe „Choose File“, „Submit“, „Reset“ ohne eigene Beschriftung | bleiben Englisch: Die Seite kann ihre Breite messen |
+| Videosteuerung („Loading…“, „Error“, „Live Broadcast“) | bleibt Englisch: Die Worte sind fest in WebKit eingebaut, erst ein eigener Bau von WebKit änderte sie |
+
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/forms.rs`; mit dem echten WebKit `web-check.sh`: 24 Formulare, jeder Grund kommt einmal an, die
+Blase ist weg, die Seite liest dieselben Worte wie zuvor); am Gerät offen (OFFEN-PLAN 2.26).
 
 ### Kalender
 

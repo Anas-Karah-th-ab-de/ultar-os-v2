@@ -2,6 +2,7 @@
 
 use super::codec::{Reader, Writer};
 use super::{DecodeError, MAX_SIDE};
+use crate::engine::certificate::BadCertificate;
 use crate::engine::page_ui::MAX_COPIED;
 use crate::engine::{
     DownloadId, EngineEvent, Filter, FrameDamage, KeyInput, PermissionKind, PointerInput,
@@ -16,7 +17,10 @@ use crate::engine::{
 /// it right after `Ready`, and again when it changes.
 /// 6 (25.12.2026): command 22, a tab for the pages of one address in the home network
 /// (OFFEN-PLAN 2.10b).
-pub const PROTOCOL_VERSION: u16 = 6;
+/// 7 (25.12.2026): events 122, a certificate the engine does not take and why (OFFEN-PLAN 2.25), and
+/// 123, what a field of a form lacks (2.26). An older host says neither: the window has no reason
+/// to name then, and WebKit's own words stand in the page.
+pub const PROTOCOL_VERSION: u16 = 7;
 /// The oldest host the browser works with: the bundle with the host is built apart from the
 /// browser; what came later is asked only of a host that knows it.
 pub const OLDEST_HOST: u16 = 3;
@@ -348,9 +352,26 @@ fn decode_engine(kind: u8, r: &mut Reader<'_>) -> Result<EngineEvent, DecodeErro
             ok: r.flag()?,
         },
         113..=115 => decode_page_event(kind, r)?,
-        116..=120 => super::page_ui::decode_event(kind, r)?,
+        116..=120 | 123 => super::page_ui::decode_event(kind, r)?,
         121 => EngineEvent::Filter(Filter::from_code(r.u8()?).ok_or(DecodeError::BadValue)?),
+        122 => decode_certificate(r)?,
         k => return Err(DecodeError::UnknownKind(k)),
+    })
+}
+
+/// Kind 122: a certificate the engine does not take.
+fn decode_certificate(r: &mut Reader<'_>) -> Result<EngineEvent, DecodeError> {
+    let (tab, faults) = (TabId(r.u32()?), r.u8()?);
+    let mut moment = || i64::try_from(r.u64()?).map_err(|_| DecodeError::BadValue);
+    let certificate = BadCertificate {
+        faults,
+        from: moment()?,
+        until: moment()?,
+    };
+    Ok(EngineEvent::BadCertificate {
+        tab,
+        url: r.str()?,
+        certificate,
     })
 }
 
@@ -434,8 +455,9 @@ fn encode_engine(e: &EngineEvent) -> Writer {
     }
 }
 
-/// What a page does on its own (kinds 113–120): a new tab, its process ends, a text field, its
-/// questions and its context menu.
+/// What a page does on its own (kinds 113–120 and 123): a new tab, its process ends, a text field,
+/// its questions and its context menu, a form that is not sent; and that it did not come because
+/// of its certificate (122).
 fn encode_page_event(e: &EngineEvent) -> Writer {
     match e {
         EngineEvent::NewTab { opener, url } => Writer::new(113).u32(opener.0).str(url),
@@ -448,6 +470,17 @@ fn encode_page_event(e: &EngineEvent) -> Writer {
             super::page_ui::encode_ask(*tab, *request, ask)
         }
         EngineEvent::PageContext(c) => super::page_ui::encode_context(c),
+        EngineEvent::FormFault { tab, fault } => super::page_ui::encode_form(*tab, fault),
+        EngineEvent::BadCertificate {
+            tab,
+            url,
+            certificate: c,
+        } => Writer::new(122)
+            .u32(tab.0)
+            .u8(c.faults)
+            .u64(c.from.max(0).unsigned_abs())
+            .u64(c.until.max(0).unsigned_abs())
+            .str(url),
         EngineEvent::Copied { text } => super::page_ui::encode_copied(text),
         // every other event has its kind in `encode_engine`
         _ => Writer::new(0),

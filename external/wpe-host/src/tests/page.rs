@@ -4,8 +4,9 @@
 
 use super::Bench;
 use crate::engine::Happened;
+use ultar_web::engine::certificate::BadCertificate;
 use ultar_web::engine::page_ui::{
-    DialogKind, EditCommand, PageAnswer, PageAsk, PageContext, PageOption,
+    DialogKind, EditCommand, FormFault, FormKind, PageAnswer, PageAsk, PageContext, PageOption,
 };
 use ultar_web::engine::{EngineEvent, RequestId, TabId, WebEngine};
 
@@ -150,4 +151,37 @@ fn what_a_page_copied_goes_to_the_browser() {
     };
     assert!(b.happens(Happened::Page(copied.clone())).is_empty());
     assert_eq!(b.seen(), [copied]);
+}
+
+/// OFFEN-PLAN 2.25 and 2.26: the browser's window speaks in place of WebKit.
+#[test]
+fn a_certificate_that_is_not_taken_and_a_form_that_is_not_sent_go_to_the_browser() {
+    let mut b = Bench::new(None);
+    let tab = b.shown_tab();
+    let of = |tab| {
+        let certificate = BadCertificate {
+            faults: 0b1000,
+            from: 1,
+            until: 2,
+        };
+        let refused = EngineEvent::BadCertificate {
+            tab,
+            url: "https://ultar.example/".into(),
+            certificate,
+        };
+        let fault = FormFault {
+            kind: FormKind::Short,
+            detail: "8".into(),
+        };
+        [refused, EngineEvent::FormFault { tab, fault }]
+    };
+    for event in of(tab) {
+        assert!(b.happens(Happened::Page(event.clone())).is_empty());
+        assert_eq!(b.seen(), [event]);
+    }
+    // of a tab the browser closed meanwhile: nothing
+    for event in of(TabId(99)) {
+        assert!(b.happens(Happened::Page(event)).is_empty());
+        assert!(b.seen().is_empty());
+    }
 }
