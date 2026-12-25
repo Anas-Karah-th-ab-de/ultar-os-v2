@@ -132,6 +132,7 @@ def as_background(af, m):
 
 
 def displays(af, m, viewer):
+    m.stop("editor")  # (its title has the word “Text” too)
     viewer()
     m.wait("the second display did not come", lambda: second(m, "huelle-zwei")[:2] == SECOND, 60)
     ground, bar = af.vmin._dark("ground")[0], af.vmin.BAR

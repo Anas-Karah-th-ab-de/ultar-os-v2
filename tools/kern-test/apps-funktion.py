@@ -1741,6 +1741,9 @@ def format_stick(m):
     """The whole way of “Format…”: name, file system and “Erase completely” chosen in the window, the drive written by
     the service, back under its new name, written by the person in Files, pulled and read from outside."""
     place = plug(m, "leer")
+    # as slow as a real stick writes: what is said while it is formatted can be read
+    limits = dict.fromkeys(("bps", "bps_rd", "iops", "iops_rd", "iops_wr"), 0)
+    m.command("block_set_io_throttle", device="stick-leer", bps_wr=8 << 20, **limits)
     at = "/media/" + place
     secret = "geheim-4711-" * 40
     m.must(f"sh echo '{secret}' > {at}/geheim.txt && sync")
