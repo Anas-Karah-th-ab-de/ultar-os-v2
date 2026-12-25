@@ -256,6 +256,22 @@ fn wraps_at_words_and_keeps_every_line_inside() {
     );
 }
 
+/// The widths of the letters are added up in the order of the text when a line is broken and in
+/// the order of the eye when it is measured: the two sums differ by a hair.
+#[test]
+fn a_text_stays_on_one_line_in_the_width_it_was_measured_with() {
+    let mut e = engine();
+    for (size, lang) in [(30.0, Lang::En), (17.0, Lang::Ar), (22.5, Lang::Ar)] {
+        let style = TextStyle::new(size, lang).with_overflow(Overflow::Wrap);
+        for number in ["٢١:١٤", "٠٢.١٢.٢٠٢٦", "976,20", "14:30", "7", "Ultar OS"] {
+            let text = format!("المبلغ {number} المبلغ رحلة");
+            let width = e.layout(&text, &style, None).width;
+            let lines = e.layout(&text, &style, Some(width)).lines.len();
+            assert_eq!(lines, 1, "{text} in {width}");
+        }
+    }
+}
+
 #[test]
 fn a_word_wider_than_the_line_breaks_inside() {
     let mut e = engine();
