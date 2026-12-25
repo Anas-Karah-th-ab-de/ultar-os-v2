@@ -1,4 +1,4 @@
-# Ultar OS v2 – one workspace, folders = areas (docs/PLAN.md §3.0)
+# Ultar OS v2 – one workspace, folders = areas (docs/archiv/PLAN.md §3.0)
 [workspace]
 resolver = "2"
 members = [
@@ -89,6 +89,7 @@ members = [
     "apps/ultar-office",
     "apps/ultar-appkit",
     "apps/ultar-printing",
+    "apps/ultar-textscan",
     "apps/ultar-apart",
     "apps/ultar-settings",
     "apps/ultar-store",

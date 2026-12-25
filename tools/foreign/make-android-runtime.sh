@@ -1,6 +1,6 @@
 #!/bin/sh
-# The component "Android apps" of the Linux area (docs/integration/ultar-foreign.md,
-# docs/FREMD-APPS.md stage P5): Android Translation Layer (ATL) with its runtime – ART
+# The component "Android apps" of the Linux area (docs/archiv/integration/ultar-foreign.md,
+# docs/archiv/FREMD-APPS.md stage P5): Android Translation Layer (ATL) with its runtime – ART
 # (art_standalone, with wolfSSL-JNI), the bionic shim linker (bionic_translation), wolfSSL
 # and OpenSL ES – built from pinned sources in a build tree of its own (never in the area),
 # packaged as ultar-android-runtime_<version>_<arch>.deb and installed into a copy of the
@@ -221,7 +221,7 @@ cp -a "$BUILD/stage" "$P"
 mkdir -p "$P/DEBIAN" "$P/opt/ultar-android/bin" "$P/opt/ultar-android/apps"
 cat >"$P/opt/ultar-android/bin/ultar-apk-run" <<'RUN'
 #!/bin/sh
-# Starts an Android app of the Ultar Linux area in its cell (docs/integration/ultar-foreign.md):
+# Starts an Android app of the Ultar Linux area in its cell (docs/archiv/integration/ultar-foreign.md):
 #   ultar-apk-run <package> <activity>      (the launcher's manifest of the app gives both)
 # The APK and its native libraries lie read-only in /opt/ultar-android/apps/<package>; the
 # app's data (Android's /data/data and "sdcard") is $HOME/android, writable and not executable.
@@ -246,7 +246,7 @@ export ATL_SKIP_NATIVES_EXTRACTION=1
 export ANDROID_DATA="$ANDROID_APP_DATA_DIR/art"
 mkdir -p "$ANDROID_DATA/dalvik-cache"
 # location and WebView stay off: Android apps cannot reach these on this version (the service
-# answers "unavailable"; docs/integration/ultar-foreign.md)
+# answers "unavailable"; docs/archiv/integration/ultar-foreign.md)
 unset ATL_UGLY_ENABLE_LOCATION ATL_UGLY_ENABLE_WEBVIEW JDWP_LISTEN
 # the microphone: ATL's recording is switched on, and that decides nothing. Whether the app holds
 # RECORD_AUDIO is the person's answer (the system's lines below), and the recording goes through the
@@ -258,7 +258,7 @@ export ULTAR_MIC_ECHO=1
 # permissions and notifications go to the system as lines the launcher passes on
 export ULTAR_ANDROID_LINES=1
 # on the Ultar kernel the room below 2 GiB is small on a machine with less than 4 GiB of memory, and ART keeps its
-# heap there (twice its size, plus 64 MiB that never move): capped (docs/integration/ultar-foreign.md). With 4 GiB
+# heap there (twice its size, plus 64 MiB that never move): capped (docs/archiv/integration/ultar-foreign.md). With 4 GiB
 # or more (/proc/ultar_low_mb) the usual 256 MiB fit.
 case "$(uname -r 2>/dev/null)" in
   *ultar-kern*)
@@ -369,7 +369,7 @@ mke2fs -q -t ext4 -L ultar-linux -m 0 -E root_owner=0:0 -d "$TREE" "$IMAGE" "${s
 (cd "$OUT" && sha256sum "$(basename "$IMAGE")" >"$(basename "$IMAGE").sha256")
 
 # „Android-Apps“ for the Ultar Store: the area with the runtime as the two-file component the
-# service installs (docs/integration/ultar-foreign.md, „Der Linux-Bereich als Komponente“) – the
+# service installs (docs/archiv/integration/ultar-foreign.md, „Der Linux-Bereich als Komponente“) – the
 # same id and layout as make-linux-runtime.sh, its own file names, and `android = <version>` in the
 # manifest (the service compares it with the area's etc/ultar-runtime). The area's own version and
 # components stay what its build wrote. OUT/component is the unsigned form (for the portal).

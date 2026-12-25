@@ -25,10 +25,12 @@ pub mod cards;
 pub mod dev;
 pub mod fw;
 pub mod halt;
+pub mod host;
 pub mod ht;
 pub mod keys;
 pub mod lauf;
 pub mod link;
+pub mod scan;
 pub mod trans;
 #[cfg(test)]
 mod sim;

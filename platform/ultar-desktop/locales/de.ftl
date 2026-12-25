@@ -27,6 +27,7 @@ desk.bar.date = {weekday} {day}. {month}
 desk.bar.overview = Übersicht
 desk.bar.quick = Schnelleinstellungen
 desk.bar.running = {app} (läuft)
+desk.bar.waiting = {app} (läuft, ein neues Fenster wartet)
 desk.bar.search = Suchen
 desk.bar.more_drives = {count ->
     [one] Noch ein Laufwerk
@@ -455,7 +456,7 @@ desk.vpn.none = Nicht eingerichtet – zum Einrichten tippen
 desk.vpn.empty = Keine VPN-Verbindungen. WireGuard-Datei (.conf) in den Einstellungen importieren.
 desk.vpn.settings = VPN-Einstellungen
 
-## Verbund: auf anderem Gerät weitermachen (docs/ui/mesh.md §2.5, §2.6)
+## Verbund: auf anderem Gerät weitermachen (docs/archiv/ui/mesh.md §2.5, §2.6)
 desk.mesh.continue = Auf anderem Gerät weitermachen…
 desk.mesh.choose = Weitermachen auf
 desk.mesh.dialog.title = Auf anderem Gerät weitermachen
@@ -477,7 +478,7 @@ desk.mesh.toast.received = „{ $title }“ von { $name } ist angekommen.
 desk.mesh.toast.no_target = Kein Gerät kann das gerade annehmen. Gekoppelte Geräte sind nicht verbunden oder speichern keine Dateien.
 desk.mesh.toast.no_activity = Nichts im Vordergrund lässt sich fortsetzen. Öffne eine Datei oder Seite in einer App, die das kann.
 
-## Der Helfer in der Suche der Übersicht (docs/integration/ultar-agentd.md)
+## Der Helfer in der Suche der Übersicht (docs/archiv/integration/ultar-agentd.md)
 desk.ov.group.helper = Helfer
 desk.helper.ask = Den Helfer fragen: { $text }
 desk.helper.title = Helfer
@@ -688,7 +689,7 @@ dialog.view.screen.detail = Alles, was hier zu sehen ist
 dialog.view.accept = Erlauben
 dialog.view.decline = Ablehnen
 
-## Apps from other systems: where a grid cell comes from (docs/FREMD-APPS.md)
+## Apps from other systems: where a grid cell comes from (docs/archiv/FREMD-APPS.md)
 desk.apps.source.linux = {name} · Linux
 desk.apps.source.windows = {name} · Windows
 desk.apps.source.android = {name} · Android

@@ -1,4 +1,4 @@
-//! Every clickable element of the phone and its action name in `docs/ui/CLICKS.md`.
+//! Every clickable element of the phone and its action name in `docs/referenz/CLICKS.md`.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use ultar_bus::messages::call::Output;
@@ -128,7 +128,7 @@ pub enum Click {
 }
 
 impl Click {
-    /// Action name of `docs/ui/CLICKS.md` (`None` for elements the boards do not show).
+    /// Action name of `docs/referenz/CLICKS.md` (`None` for elements the boards do not show).
     pub fn action(self) -> Option<&'static str> {
         Some(match self {
             Click::CopyNumber => "account.copy",

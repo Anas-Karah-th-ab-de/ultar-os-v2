@@ -106,7 +106,9 @@ impl State {
             };
             let frame = w.pending.map_or(w.frame, |(_, frame)| frame);
             let output = self.window_output(frame)?;
-            let docked = w.snap.and_then(|s| DOCKS.iter().find(|(_, snap)| *snap == s));
+            let docked = w
+                .snap
+                .and_then(|s| DOCKS.iter().find(|(_, snap)| *snap == s));
             let spot = match (state, docked) {
                 (WindowState::Normal, Some((dock, _))) => Spot::Docked(*dock),
                 (WindowState::Normal, None) => spot_in(frame, self.work_area(output)),
@@ -121,7 +123,10 @@ impl State {
                 workspace: w.place.workspace,
             })
         };
-        let shown = self.windows.iter().filter(|w| w.mapped && Self::has_place(w));
+        let shown = self
+            .windows
+            .iter()
+            .filter(|w| w.mapped && Self::has_place(w));
         shown.filter_map(place).take(MAX_PLACES).collect()
     }
 
@@ -188,7 +193,10 @@ impl State {
                 return;
             }
             Spot::Docked(dock) => {
-                let snap = DOCKS.iter().find(|(d, _)| *d == dock).map(|(_, snap)| *snap);
+                let snap = DOCKS
+                    .iter()
+                    .find(|(d, _)| *d == dock)
+                    .map(|(_, snap)| *snap);
                 (WindowState::Normal, snap)
             }
             Spot::Full => (WindowState::Maximized, None),
@@ -240,7 +248,11 @@ impl State {
     pub(super) fn kept_frame(&self, key: SurfaceKey, wish: Rect) -> Rect {
         let limits = self.surface(key).map(|s| s.limits).unwrap_or_default();
         let window = self.window_index(key).map(|i| &self.windows[i]);
-        let title = if window.is_some_and(Window::decorated) { TITLEBAR } else { 0 };
+        let title = if window.is_some_and(Window::decorated) {
+            TITLEBAR
+        } else {
+            0
+        };
         let work = self.window_output(wish).map_or(wish, |o| self.work_area(o));
         let (w, h) = wm::clamp_size(wish.w, wish.h - title, limits.min, limits.max, work);
         let frame = Rect::new(wish.x, wish.y, w, h + title);

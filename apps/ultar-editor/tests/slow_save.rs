@@ -12,6 +12,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use ultar_editor::app::{Editor, Out};
 use ultar_ui::event::Key;
+use ultar_ui::widgets::Label;
 
 fn opened(tag: &str) -> (World, Editor) {
     let w = World::new(tag);
@@ -109,7 +110,10 @@ fn a_save_goes_on_while_another_tab_is_shown_and_the_window_waits_for_it() {
     type_text(&mut e, "neu");
     assert!(e.saving() && e.tab_names()[0].starts_with('•'));
     assert_eq!(settle(&mut e), ["doc.txt", "• مستند جديد"]);
-    assert_eq!((read(&w).as_str(), e.doc.buffer.text.as_str()), ("xold", "neu"));
+    assert_eq!(
+        (read(&w).as_str(), e.doc.buffer.text.as_str()),
+        ("xold", "neu")
+    );
     let said = shown(&mut e);
     assert!(said.contains("«\u{2068}doc.txt\u{2069}»"), "{said}");
     // closing its tab meanwhile waits for the save, asks nothing and leaves the other shown
@@ -134,7 +138,10 @@ fn a_save_goes_on_while_another_tab_is_shown_and_the_window_waits_for_it() {
     e.close_requested().unwrap();
     assert!(asking(&e), "the new document is unsaved");
     click(&mut e, "editor.ask.discard");
-    assert!(!e.take_out().contains(&Out::Close), "the other one is being saved");
+    assert!(
+        !e.take_out().contains(&Out::Close),
+        "the other one is being saved"
+    );
     ended(&mut e);
     assert!(e.take_out().contains(&Out::Close));
     assert_eq!(read(&w), "zxyold");
@@ -152,4 +159,72 @@ fn a_save_that_fails_behind_another_tab_is_said_and_stays_unsaved() {
     assert!(e.tab_names()[0].starts_with('•'), "{:?}", e.tab_names());
     let why = said(&e, "editor.reason.denied");
     assert!(shown(&mut e).contains(&why), "{}", shown(&mut e));
+}
+
+/// The text of `key` about `name` in the window's language.
+fn line(e: &Editor, key: &str, name: &str) -> String {
+    let label = Label::key_with(key, &[("name", name)]);
+    label.resolve(e.ui.translator()).into_owned()
+}
+
+/// The turns of the window until its status line says `wanted`.
+fn says(e: &mut Editor, wanted: &str) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !shown(e).contains(wanted) {
+        assert!(Instant::now() < end, "never said {wanted}: {}", shown(e));
+        std::thread::sleep(Duration::from_millis(5));
+        e.poll_save().unwrap();
+    }
+}
+
+/// A save that takes its time is told of in the status line, also behind another tab and when the
+/// window waits for it; what became of it takes the place of that line.
+#[test]
+fn a_save_that_takes_its_time_is_told_of() {
+    let (w, mut e) = opened("ed-tell");
+    w.hold.store(true, Ordering::Relaxed);
+    key(&mut e, Key::Char('s'), true);
+    let saving = line(&e, "editor.saving", "doc.txt");
+    says(&mut e, &saving);
+    shot(&mut e, "editor-saving");
+    // behind another tab as well
+    key(&mut e, Key::Char('t'), true);
+    assert!(shown(&mut e).contains(&saving), "{}", shown(&mut e));
+    // closing waits for the save: the line says why nothing happens yet
+    e.close_requested().unwrap();
+    let closing = line(&e, "editor.saving.close", "doc.txt");
+    says(&mut e, &closing);
+    shot(&mut e, "editor-saving-close");
+    w.hold.store(false, Ordering::Relaxed);
+    ended(&mut e);
+    let after = shown(&mut e);
+    assert!(
+        !after.contains(&closing) && !after.contains(&saving),
+        "{after}"
+    );
+    assert!(
+        after.contains(&line(&e, "editor.saved", "doc.txt")),
+        "{after}"
+    );
+}
+
+/// Two documents being written are counted, not named.
+#[test]
+fn several_saves_at_once_are_counted() {
+    let ((a, mut e), b) = (opened("ed-tell-a"), World::new("ed-tell-b"));
+    a.hold.store(true, Ordering::Relaxed);
+    b.hold.store(true, Ordering::Relaxed);
+    key(&mut e, Key::Char('s'), true);
+    e.picked_open(b.kept(), "b.txt").unwrap();
+    type_text(&mut e, "x");
+    key(&mut e, Key::Char('s'), true);
+    let two = Label::key_with("editor.saving.many", &[("count", "2")]);
+    let two = two.resolve(e.ui.translator()).into_owned();
+    says(&mut e, &two);
+    a.hold.store(false, Ordering::Relaxed);
+    let last = line(&e, "editor.saving", "b.txt");
+    says(&mut e, &last);
+    b.hold.store(false, Ordering::Relaxed);
+    ended(&mut e);
+    assert!(!e.tab_names().iter().any(|t| t.starts_with('•')));
 }

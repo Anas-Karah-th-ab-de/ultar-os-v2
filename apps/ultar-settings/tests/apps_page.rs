@@ -190,7 +190,10 @@ fn apps_that_wake_too_often_are_named_before_those_that_stand_still() {
         app.ui.layout();
         let tr = app.ui.translator().clone();
         let tree = app.ui.a11y_tree();
-        let texts = tree.iter().filter_map(|n| n.name.as_ref());
+        let texts = tree
+            .iter()
+            .flat_map(|n| [&n.name, &n.value, &n.description])
+            .flatten();
         let texts: Vec<String> = texts.map(|l| l.resolve(&tr).into_owned()).collect();
         let bare = |t: &String| t.replace(['\u{2068}', '\u{2069}'], "");
         texts.iter().map(bare).collect::<Vec<_>>()
@@ -207,7 +210,13 @@ fn apps_that_wake_too_often_are_named_before_those_that_stand_still() {
     let woke = at("Woke 41 times and keeps running").expect("the one that wakes too often");
     let still = at("Stands still until it is needed").expect("the one that sleeps");
     assert!(woke < still && at("Costs power").is_some());
-    assert_eq!(texts.iter().filter(|t| t.contains("Stands still until")).count(), 1);
+    assert_eq!(
+        texts
+            .iter()
+            .filter(|t| t.contains("Stands still until"))
+            .count(),
+        1
+    );
     world.borrow_mut().system.apps = Some(vec![entry("files", None)]);
     assert!(!shows(&world).iter().any(|t| t == "Apps in the background"));
 }

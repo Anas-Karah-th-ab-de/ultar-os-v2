@@ -1,6 +1,6 @@
 # Counter-checks of the kernel gates (OFFEN-PLAN 7.28 d): once a week every gate of tools/kern-test/ci.sh runs on sources with a
 # known fault in them and must turn red, with the words that name the fault (tools/kern-test/gegenprobe.py, list
-# tools/kern-test/gegenproben.toml, docs/integration/ci.md "Gegenproben"). A gate that stays green here proves nothing in the
+# tools/kern-test/gegenproben.toml, docs/archiv/integration/ci.md "Gegenproben"). A gate that stays green here proves nothing in the
 # other runs. Not in a train: about ninety faults, each with a build of its own.
 # On the owner's QEMU runners, on Sunday after the nightly runs; never by schedule on a hosted one (hours of building).
 name: Gegenprobe

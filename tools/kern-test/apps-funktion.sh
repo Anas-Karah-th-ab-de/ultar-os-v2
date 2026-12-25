@@ -6,7 +6,7 @@
 # EDITION=phone: with the phone's small office apps doc and sheet (for PARTS=zweites).
 # IMG, APPS_BIN, APPS_ONLY, SHOTS as in apps-e2e.sh (APPS_BIN also holds ultar-settingsd, ultar-taskd and
 # examples/appsprobe, for the parts "laden" and "dienste" also ultar-authd, ultar-sysdialog,
-# ultar-volumed, ultar-calld, ultar-sessiond, ultar-audiod, ultar-camerad, upkg-keygen, upkg-sign, examples/catalog-sign and examples/modemdoppel); PARTS: which parts (see apps-funktion.py).
+# ultar-volumed, ultar-calld, ultar-sessiond, ultar-audiod, ultar-camerad, upkg-keygen, upkg-sign, examples/catalog-sign, examples/modemdoppel and examples/huelldoppel); PARTS: which parts (see apps-funktion.py).
 # PARTS=fremd (never by itself: it needs the Linux area): apps from other systems through Files, the system dialog and
 # Settings, with the real service (APPS_BIN also holds ultar-foreign and ultar-wayland). AREA=<out dir of
 # make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux, built when it is not there), or
@@ -33,8 +33,8 @@ if [ -z "${APPS_BIN:-}" ]; then
     -p ultar-taskd -p ultar-auth -p ultar-desktop -p ultar-pkg -p ultar-volumed -p ultar-call -p ultar-sessiond \
     -p ultar-audiod -p ultar-camerad $(for p in $programs; do printf -- '-p %s ' "$p"; done) $MORE --bins
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
-    -p ultar-launcher -p ultar-catalog -p phone-e2e --example appstest --example appsprobe --example catalog-sign \
-    --example modemdoppel
+    -p ultar-launcher -p ultar-catalog -p phone-e2e -p ultar-shell-host --example appstest --example appsprobe \
+    --example catalog-sign --example modemdoppel --example huelldoppel
   APPS_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
 fi
 WORK=$(mktemp -d); trap 'rm -rf "${WORK:?}"' EXIT
@@ -53,7 +53,8 @@ for entry in "${app_list[@]}"; do
 done
 cp "$WORK/apptest/apps.txt" "$WORK/apptest/probe/"
 # (ultar-unrar: Files starts it beside itself, in its own cell)
-for b in $SERVICES ultar-unrar examples/appstest examples/appsprobe examples/modemdoppel; do
+# (huelldoppel: the stand-in for the shell, it hands out the sign for the windows the driver opens)
+for b in $SERVICES ultar-unrar examples/appstest examples/appsprobe examples/modemdoppel examples/huelldoppel; do
   cp "$APPS_BIN/$b" "$WORK/bin/"
 done
 strip "$WORK"/bin/* 2>/dev/null || true

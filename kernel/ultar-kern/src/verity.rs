@@ -97,7 +97,10 @@ impl Mapping {
         self.read_inner(bl, first * VB as u64, data)?;
         let t0 = crate::arch::rdtsc();
         let mut bad = None;
-        {
+        // The proved blocks kept here and below outlive the reader: they are the kernel's, not those of the process
+        // that happened to read first. (Until 25.12.2026 they stayed with its group: the removed groups of 14
+        // services held 13 MiB, each the blocks of its program.)
+        crate::heap::kernel(|| {
             let mut v = self.verifier.lock();
             for (j, block) in data.chunks(VB).enumerate() {
                 let hash_offset = self.hash_offset;
@@ -107,14 +110,16 @@ impl Mapping {
                     break;
                 }
             }
-        }
+        });
         TICKS.fetch_add(crate::arch::rdtsc().wrapping_sub(t0), Ordering::Relaxed);
         if bad.is_none() {
             // only blocks that passed the check are kept
-            let mut c = self.data.lock();
-            for (j, block) in data.chunks(VB).enumerate() {
-                c.insert(first + j as u64, block, || crate::mem::try_vec(VB));
-            }
+            crate::heap::kernel(|| {
+                let mut c = self.data.lock();
+                for (j, block) in data.chunks(VB).enumerate() {
+                    c.insert(first + j as u64, block, || crate::mem::try_vec(VB));
+                }
+            });
             BYTES.fetch_add(data.len() as u64, Ordering::Relaxed);
         }
         Ok(bad)

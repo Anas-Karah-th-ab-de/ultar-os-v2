@@ -162,12 +162,18 @@ fn the_program_describes_its_tools_without_reaching_a_document() {
     // both pages of the list are there: the reading tools and the changing ones
     assert!(!of("docx_get_text").changes && of("docx_replace_text").changes);
     let set: serde_json::Value = serde_json::from_str(&of("xlsx_set_cells").schema).unwrap();
-    assert_eq!(set["required"], serde_json::json!(["sheet", "range", "values"]));
+    assert_eq!(
+        set["required"],
+        serde_json::json!(["sheet", "range", "values"])
+    );
     assert!(tools.iter().all(|t| !t.schema.contains("document_id")));
     assert!(of("app_save_document").schema.contains("files://"));
     // a program that is not there or breaks its form gives no list
     let mut broken = Bench::new("describe-broken");
-    broken.office.env.push(("FAKE_OFFICE_MODE", "garbage".into()));
+    broken
+        .office
+        .env
+        .push(("FAKE_OFFICE_MODE", "garbage".into()));
     assert_eq!(list(&broken.office), Err(Failure::Program));
 }
 

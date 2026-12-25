@@ -1,4 +1,4 @@
-//! The shared clipboard between two paired nodes (docs/integration/mesh-clipboard.md):
+//! The shared clipboard between two paired nodes (docs/archiv/integration/mesh-clipboard.md):
 //! text and pictures arrive, never without the right, never a confidential entry, no echo,
 //! entries expire after two minutes, one notice in ten seconds.
 

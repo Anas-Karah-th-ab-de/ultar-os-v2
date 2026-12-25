@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::account_local::RemoveData;
 use ultar_bus::messages::launcher::{
-    CacheItems, PersonEnd, PersonFront, PersonNone, PersonOutcome as P, PersonRemove,
-    PersonWanted, PlaceAreas, ShareList, Start, ERROR_NOBODY,
+    CacheItems, PersonEnd, PersonFront, PersonNone, PersonOutcome as P, PersonRemove, PersonWanted,
+    PlaceAreas, ShareList, Start, ERROR_NOBODY,
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, PersonValues, SettingValue};
@@ -59,7 +59,12 @@ call = ["launcher.*"]
 "#;
 
 const NAMES: [&str; 6] = [
-    "launcher", "sessiond", "accountd", "settingsd", "shell", "admin",
+    "launcher",
+    "sessiond",
+    "accountd",
+    "settingsd",
+    "shell",
+    "admin",
 ];
 
 struct Rig {
@@ -261,7 +266,10 @@ fn the_autostart_waits_for_the_persons_own_list() {
     assert_eq!(rig.launcher.person_front(&front("anas", 1000)), P::Done);
     session(Some("anas"));
     values("anas");
-    assert!(common::wait_until_ok(|| runs(&rig, "good")), "his app starts");
+    assert!(
+        common::wait_until_ok(|| runs(&rig, "good")),
+        "his app starts"
+    );
     // she signs in; the settings service is not that far yet: his list is still in effect
     session(None);
     assert_eq!(rig.launcher.person_front(&front("leila", 1002)), P::Done);
@@ -272,6 +280,9 @@ fn the_autostart_waits_for_the_persons_own_list() {
     let value = list(&["other"]);
     settingsd.publish(&Changed { key, value }).unwrap();
     values("leila");
-    assert!(common::wait_until_ok(|| runs(&rig, "other")), "her app starts");
+    assert!(
+        common::wait_until_ok(|| runs(&rig, "other")),
+        "her app starts"
+    );
     assert!(!runs(&rig, "good"));
 }

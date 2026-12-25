@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
-    AppRules, Forget, HotspotPassword, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState,
-    Rates, RatesReply, RevertIpv4, RulesReply, SetAirplane, SetAppRule, SetHotspot, SetIpv4,
-    SetIpv6, SetRule, SetWifi, SetWiredSignIn, TryIpv4, WifiRadio, Wired, SERVICE,
+    AppRules, Forget, HotspotPassword, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply,
+    NetState, Rates, RatesReply, RevertIpv4, RulesReply, SetAirplane, SetAppRule, SetHotspot,
+    SetIpv4, SetIpv6, SetRule, SetWifi, SetWiredSignIn, TryIpv4, WifiRadio, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
 use ultar_hal::HalError;
@@ -78,7 +78,7 @@ pub struct NetService {
     /// The sign-in at a cable (802.1X).
     cable: more::Cables,
     /// The devices behind one of the cards that use this one's internet.
-    hotspot: Sharing,
+    pub(crate) hotspot: Sharing,
     /// What follows the settings.
     follow: more::Follow,
 }
@@ -197,8 +197,11 @@ impl NetService {
         let wifi_present = list.iter().any(|i| i.wireless) || !wlan.is_empty();
         let wifi_on = wifi_present && wlan.iter().all(|r| !r.soft && !r.hard);
         // (a cable with guests is none this device is connected with)
-        let guests: Vec<&str> =
-            list.iter().filter(|i| hotspot::guests(i)).map(|i| i.name.as_str()).collect();
+        let guests: Vec<&str> = list
+            .iter()
+            .filter(|i| hotspot::guests(i))
+            .map(|i| i.name.as_str())
+            .collect();
         let cable = |i: &&Interface| !i.wireless && i.up && !guests.contains(&i.name.as_str());
         let wired = list.iter().find(cable).map(|i| Wired {
             speed_mbit: i.speed_mbit,
@@ -320,7 +323,10 @@ impl NetService {
         wired.retain(|l| l.state == LinkState::Connected);
         wired.sort_by_key(|l| Some(&l.name) != chosen.as_ref());
         let four = wired.iter().flat_map(|l| l.dns.clone());
-        let six = list.iter().filter(|i| everybody(&i.name)).flat_map(crate::ipv6::dns);
+        let six = list
+            .iter()
+            .filter(|i| everybody(&i.name))
+            .flat_map(crate::ipv6::dns);
         let wired_dns: Vec<String> = four.chain(six).collect();
         let names = local.iter().filter(|i| i.wireless).map(|i| i.name.clone());
         self.wifi.several.local = names.collect();
@@ -436,8 +442,9 @@ impl Service for NetService {
                 .decode::<SetAppRule>()
                 .map(|c| self.set_app_rule(c.rule)),
             m if m == SetIpv6::METHOD => request.decode::<SetIpv6>().map(|c| self.set_ipv6(&c)),
-            m if m == SetWiredSignIn::METHOD => (request.decode::<SetWiredSignIn>())
-                .map(|c| self.set_wired_sign_in(c.sign_in, bus)),
+            m if m == SetWiredSignIn::METHOD => {
+                (request.decode::<SetWiredSignIn>()).map(|c| self.set_wired_sign_in(c.sign_in, bus))
+            }
             m if m == SetHotspot::METHOD => {
                 request.decode::<SetHotspot>().map(|c| self.set_hotspot(c))
             }
@@ -472,14 +479,14 @@ impl Service for NetService {
     }
 }
 
-#[path = "trial.rs"]
-mod trial;
-#[path = "service_more.rs"]
-mod more;
 #[path = "service_hotspot.rs"]
 mod hotspot;
+#[path = "service_more.rs"]
+mod more;
 #[path = "service_rules.rs"]
 mod rules;
+#[path = "trial.rs"]
+mod trial;
 pub use rules::AppIds;
 
 #[cfg(test)]

@@ -19,7 +19,7 @@
 //! | `logical-layout` | no `left`/`right` identifiers in platform and apps |
 //! | `linux-calls` | calls of external programs (reduction list) |
 //! | `budget` | size budgets of built binaries |
-//! | `brand` | product and company identity only from `system/core/ultar-brand` (docs/BRAND.md) |
+//! | `brand` | product and company identity only from `system/core/ultar-brand` (docs/referenz/MARKE.md) |
 //! | `setting-keys` | a settings key area (`appearance.`) only in its model crate (`ultar-look`), UI plan R1 |
 //! | `signs` | the protected colour role only in the compositor, the shells and the security page, UI plan R8 |
 //! | `lang-branch` | no branching on a concrete language outside `ultar-i18n`, UI plan R10 |

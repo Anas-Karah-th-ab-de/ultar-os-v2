@@ -3,8 +3,11 @@
 #![allow(clippy::unwrap_used)]
 
 mod common;
+#[path = "../../../platform/ultar-pick/tests/slow/mod.rs"]
+mod slow;
 
 use common::*;
+use std::sync::atomic::Ordering;
 use ultar_i18n::Lang;
 use ultar_images::app::{Command, ImagesApp};
 use ultar_images::app_cut::CutCommand;
@@ -14,6 +17,7 @@ use ultar_images::decode;
 use ultar_images::view::Zoom;
 use ultar_pick::Kept;
 use ultar_ui::event::{ActionKind, Event, Key, PointerButton};
+use ultar_ui::widgets::Label;
 use ultar_ui::Point;
 
 /// A window on a picture of 400 × 200 whose left half is red and whose right half is blue.
@@ -55,7 +59,11 @@ fn the_right_half_is_cut_out_and_comes_back() {
     // the first edge pulled to the middle, then the last corner a little in
     let (from, to) = (at(&mut app, 0.0, 100.0), at(&mut app, 200.0, 30.0));
     drag(&mut app, from, to);
-    assert_eq!(app.cut_frame(), Some((200, 0, 200, 200)), "an edge moves one way only");
+    assert_eq!(
+        app.cut_frame(),
+        Some((200, 0, 200, 200)),
+        "an edge moves one way only"
+    );
     let (from, to) = (at(&mut app, 400.0, 200.0), at(&mut app, 300.0, 100.0));
     drag(&mut app, from, to);
     assert_eq!(app.cut_frame(), Some((200, 0, 100, 100)));
@@ -66,7 +74,10 @@ fn the_right_half_is_cut_out_and_comes_back() {
     shot(&mut app, "images-zuschneiden-de");
     cut(&mut app, CutCommand::Apply);
     assert!(!app.cutting());
-    assert_eq!((size_of(&app), pixel(&app, 0, 0)), ((100, 100), [0, 0, 200, 255]));
+    assert_eq!(
+        (size_of(&app), pixel(&app, 0, 0)),
+        ((100, 100), [0, 0, 200, 255])
+    );
     assert_eq!(app.view().zoom, Zoom::Fit);
     // a cut of the cut, then both back
     key(&mut app, Key::Char('c'));
@@ -80,7 +91,10 @@ fn the_right_half_is_cut_out_and_comes_back() {
     // the last step back is the button of the message
     let toast = app.ui.root();
     act(&mut app, toast, ActionKind::ToastAction(4));
-    assert_eq!((size_of(&app), pixel(&app, 0, 0)), ((400, 200), [200, 0, 0, 255]));
+    assert_eq!(
+        (size_of(&app), pixel(&app, 0, 0)),
+        ((400, 200), [200, 0, 0, 255])
+    );
     assert!(!app.enabled(Command::Undo));
 }
 
@@ -132,7 +146,11 @@ fn proportions_keys_and_the_whole_picture() {
     let (.., taller) = app.cut_frame().unwrap();
     assert!(taller > h && app.cut_frame().unwrap().2 == taller);
     cut(&mut app, CutCommand::Whole);
-    assert_eq!(app.cut_frame(), Some((100, 0, 200, 200)), "whole in its proportion");
+    assert_eq!(
+        app.cut_frame(),
+        Some((100, 0, 200, 200)),
+        "whole in its proportion"
+    );
     let ratios = app.cut_ratios().unwrap();
     act(&mut app, ratios, ActionKind::Selected(0));
     assert_eq!(app.cut_frame(), Some((0, 0, 400, 200)));
@@ -183,7 +201,10 @@ fn the_bars_fit_every_window_and_language() {
             nodes.push(app.cut_ratios());
             nodes.push(app.picture_node());
             assert_inside(&mut app, &nodes, &format!("{lang:?} {size:?}"));
-            shot(&mut app, &format!("images-zuschneiden-{}-{}", lang.code(), size.w));
+            shot(
+                &mut app,
+                &format!("images-zuschneiden-{}-{}", lang.code(), size.w),
+            );
         }
     }
 }
@@ -216,7 +237,10 @@ fn a_cut_picture_is_not_left_without_a_question() {
     let cancel = app.answer(LeaveCommand::Cancel).unwrap();
     press(&mut app, cancel);
     assert!(!app.asks());
-    assert_eq!((size_of(&app), app.position().unwrap().0), ((200, 100), "b.png"));
+    assert_eq!(
+        (size_of(&app), app.position().unwrap().0),
+        ((200, 100), "b.png")
+    );
     // closing asks too, and "Don't save" ends the window without another request
     assert!(!app.may_close().unwrap());
     assert!(app.asks() && !app.done());
@@ -230,7 +254,10 @@ fn a_cut_picture_is_not_left_without_a_question() {
     let drop = app.answer(LeaveCommand::Drop).unwrap();
     press(&mut app, drop);
     assert_eq!(app.position().unwrap().0, "c.bmp");
-    assert!(app.may_close().unwrap(), "nothing of the cut is left to ask about");
+    assert!(
+        app.may_close().unwrap(),
+        "nothing of the cut is left to ask about"
+    );
 }
 
 #[test]
@@ -250,7 +277,9 @@ fn the_new_file_holds_the_cut_as_it_was_seen_and_the_old_one_stays() {
     assert_eq!(saved.pixel(0, 0), [200, 0, 0, 255]);
     assert_eq!(std::fs::read(&old).unwrap(), before);
     // the window shows that file now, among the others of the folder
-    until(&mut app, "found", |app| app.position().unwrap().0 != "b.png");
+    until(&mut app, "found", |app| {
+        app.position().unwrap().0 != "b.png"
+    });
     assert_eq!(app.position(), Some(("b (bearbeitet).png", 2, 4)));
     assert!(app.may_close().unwrap(), "it is saved: nobody is asked");
     // the cut can still be taken back; the picture is the old one then
@@ -269,4 +298,24 @@ fn a_save_that_fails_says_so_and_keeps_the_cut() {
     until(&mut app, "failed", |app| !app.saving());
     assert!(!app.ui.toasts().is_empty());
     assert!(!app.may_close().unwrap() && app.asks(), "still unsaved");
+}
+
+/// A launcher that takes its time: a hint says that the picture is being saved, the next one
+/// what became of it.
+#[test]
+fn a_save_that_takes_its_time_is_told_of() {
+    let (_root, mut app) = halves(Lang::De, WIDE);
+    quarter(&mut app);
+    let w = slow::World::new("images-tell");
+    w.hold.store(true, Ordering::Relaxed);
+    app.picked_save(w.kept(), "b.png");
+    let says = |app: &mut ImagesApp, key: &str| {
+        let wanted = Some(Label::key_with(key, &[("name", "b.png")]));
+        app.ui.a11y_tree().into_iter().any(|n| n.name == wanted)
+    };
+    until(&mut app, "told", |app| says(app, "images.saving"));
+    assert!(app.saving());
+    w.hold.store(false, Ordering::Relaxed);
+    until(&mut app, "saved", |app| !app.saving());
+    assert!(says(&mut app, "images.save.done") && !says(&mut app, "images.saving"));
 }

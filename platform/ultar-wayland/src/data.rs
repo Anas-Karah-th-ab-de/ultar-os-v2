@@ -191,8 +191,7 @@ fn offer_to_others(
 pub fn x11_copied(state: &mut State, types: Vec<String>) {
     let mut mimes = types::for_others(&types);
     let press = state.serials.fresh_user();
-    let (Some(serial), true, false) =
-        (press, state.seat.window_focus.is_some(), mimes.is_empty())
+    let (Some(serial), true, false) = (press, state.seat.window_focus.is_some(), mimes.is_empty())
     else {
         return;
     };

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the driver depot for the installation medium (docs/PLAN.md §5.2):
+# Builds the driver depot for the installation medium (docs/archiv/PLAN.md §5.2):
 #   out/depot/<arch>/*.utr + index.toml (+ signature)
 # Usage: drivers/depot/build.sh <private-key-file> [arch]
 # Test run with a throwaway key: drivers/depot/build.sh --test-key

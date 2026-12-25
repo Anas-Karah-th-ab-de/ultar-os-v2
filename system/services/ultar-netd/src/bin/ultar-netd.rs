@@ -63,26 +63,21 @@ fn main() -> ExitCode {
     // network (`time.rs`, datetime.automatic) needs set_time; the service file keeps both, and
     // dropping set_time here left the clock unset (services test, HW-3 C8, 11.12.2026).
     let rights = Some(RightSet::of(&[Right::NetAdmin, Right::SetTime]));
-    ultar_svckit::main_pair(
-        "ultar-netd",
-        OPTIONS,
-        rights,
-        |args, _| {
-            let state = args.required_path("state").map_err(|_| Msg::BadArguments)?;
-            let root = args
-                .path("root")
-                .map_err(|_| Msg::BadArguments)?
-                .unwrap_or_else(|| "/".into());
-            let run = args.path("run").map_err(|_| Msg::BadArguments)?;
-            let probe = match args.option("probe") {
-                Some(p) => Some(ultar_netd::internet::Target::parse(p).ok_or(Msg::BadArguments)?),
-                None => None,
-            };
-            let apps = app_ids(args)?;
-            let vpn = VpnService::new(root.clone(), state.join("vpn"));
-            let net = NetService::new(root, state);
-            let net = net.with_run_dir(run).with_probe(probe).with_app_ids(apps);
-            Ok((net, vpn))
-        },
-    )
+    ultar_svckit::main_pair("ultar-netd", OPTIONS, rights, |args, _| {
+        let state = args.required_path("state").map_err(|_| Msg::BadArguments)?;
+        let root = args
+            .path("root")
+            .map_err(|_| Msg::BadArguments)?
+            .unwrap_or_else(|| "/".into());
+        let run = args.path("run").map_err(|_| Msg::BadArguments)?;
+        let probe = match args.option("probe") {
+            Some(p) => Some(ultar_netd::internet::Target::parse(p).ok_or(Msg::BadArguments)?),
+            None => None,
+        };
+        let apps = app_ids(args)?;
+        let vpn = VpnService::new(root.clone(), state.join("vpn"));
+        let net = NetService::new(root, state);
+        let net = net.with_run_dir(run).with_probe(probe).with_app_ids(apps);
+        Ok((net, vpn))
+    })
 }

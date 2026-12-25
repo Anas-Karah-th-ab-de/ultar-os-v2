@@ -98,7 +98,10 @@ mod tests {
         let mut held = Dirs::NONE;
         assert!(held.take(Dirs::PLAY) && !held.records());
         assert!(!held.take(Dirs::PLAY), "somebody plays");
-        assert!(!held.take(Dirs::BOTH), "half of it is no use to whoever wants both");
+        assert!(
+            !held.take(Dirs::BOTH),
+            "half of it is no use to whoever wants both"
+        );
         assert_eq!(held, Dirs::PLAY, "a refused one takes nothing");
         assert!(held.take(Dirs::RECORD));
         held.give(Dirs::PLAY);

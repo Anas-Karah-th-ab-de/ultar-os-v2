@@ -30,9 +30,7 @@ pub fn steps(input: RemoteInput) -> [Option<ViewerInput>; 2] {
         }
         RemoteInput::Wheel { x, y, lines } => [at(x, y), Some(ViewerInput::Wheel { lines })],
         RemoteInput::Key { code, down } => [Some(ViewerInput::Key { code, down }), None],
-        RemoteInput::Text { character } => {
-            [Some(ViewerInput::Text(character.to_string())), None]
-        }
+        RemoteInput::Text { character } => [Some(ViewerInput::Text(character.to_string())), None],
     }
 }
 

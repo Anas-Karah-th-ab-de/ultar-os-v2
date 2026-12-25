@@ -1,6 +1,6 @@
 //! Choosing a file or a folder for a setting, as a port: Files is started as a picker and
 //! says what the person chose (`ultar_bus::messages::filepick`,
-//! `docs/integration/file-picker.md`). No page asks for a typed path.
+//! `docs/archiv/integration/file-picker.md`). No page asks for a typed path.
 
 use super::fake::Shared;
 use super::{PortError, PortResult};

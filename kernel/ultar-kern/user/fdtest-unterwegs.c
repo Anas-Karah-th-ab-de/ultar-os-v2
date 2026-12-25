@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -120,6 +121,23 @@ static void not_received(void) {
     }
 }
 
+// a connection nobody accepted: what was sent into it goes with the listener
+static void never_accepted(void) {
+    struct sockaddr_un at = {.sun_family = AF_UNIX, .sun_path = "unterwegs.s"};
+    int p[2], l = socket(AF_UNIX, SOCK_STREAM, 0), c = socket(AF_UNIX, SOCK_STREAM, 0);
+    unlink(at.sun_path);
+    int ok = l >= 0 && c >= 0 && pipe(p) == 0 && bind(l, (void *)&at, sizeof at) == 0 && listen(l, 4) == 0;
+    if (!ok || connect(c, (void *)&at, sizeof at) != 0) return check(0, "a connection nobody accepts");
+    ok = send_fd(c, p[1]) == 0;
+    close(p[1]);
+    ok = ok && !ended(p[0], 0);
+    close(l);
+    check(ok && ended(p[0], 0), "a descriptor sent into a connection nobody accepted is closed with the listener");
+    close(c);
+    close(p[0]);
+    unlink(at.sun_path);
+}
+
 // the last descriptor of a written file is one on its way
 static void written_file(void) {
     int s[2];
@@ -141,5 +159,6 @@ void unterwegs(void) {
     nested();
     nested_at_the_end();
     not_received();
+    never_accepted();
     written_file();
 }

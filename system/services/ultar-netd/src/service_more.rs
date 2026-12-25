@@ -3,7 +3,9 @@
 
 use super::{outcome, NetService, FIXED6, RADIOS};
 use crate::cable::{CableSide, Wire};
+use crate::hotspot::air;
 use crate::sign_in::OverBus;
+use crate::wifi::{roam, Command};
 use crate::{chip, ipv6, time};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -141,7 +143,7 @@ impl NetService {
     /// Asks the settings service for the settings this service follows, until it answered once.
     pub(super) fn read_settings(&mut self, bus: &Bus<'_, Self>) {
         let known = time::known() && self.six.side.known() && self.follow.chip.known();
-        if known || self.follow.ask.is_some_and(|at| Instant::now() < at) {
+        if known && self.hotspot.known() || self.follow.ask.is_some_and(|at| Instant::now() < at) {
             return;
         }
         self.follow.ask = Some(Instant::now() + ASK_EVERY);
@@ -153,7 +155,7 @@ impl NetService {
                 let reply = client.call(&get, Duration::from_secs(2)).ok()?;
                 Some((key.to_owned(), reply.value?))
             };
-            let keys = [chip::KEY, chip::ZONE, time::KEY, ipv6::KEY];
+            let keys = [chip::KEY, chip::ZONE, time::KEY, ipv6::KEY, air::KEY, roam::KEY];
             let values: Vec<_> = keys.into_iter().filter_map(get).collect();
             Box::new(move |svc: &mut NetService, bus: &Bus<'_, NetService>| {
                 for (key, value) in &values {
@@ -172,6 +174,12 @@ impl NetService {
         if key == ipv6::KEY {
             self.follow_ipv6(bus);
             self.publish(bus);
+        }
+        if self.hotspot.on_setting(key, value) {
+            self.publish(bus);
+        }
+        if let (roam::KEY, SettingValue::Flag(on)) = (key, value) {
+            self.wifi.send(Command::Roaming(*on));
         }
     }
 

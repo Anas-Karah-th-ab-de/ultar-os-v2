@@ -37,7 +37,10 @@ fn device(world: &World) -> String {
 fn start(world: &mut World) {
     let config = device(world);
     let (bus, run) = (world.socket("system.updated"), world.at("run"));
-    world.start("ultar-updated", &["--config", &config, "--socket", &bus, "--run-dir", &run]);
+    world.start(
+        "ultar-updated",
+        &["--config", &config, "--socket", &bus, "--run-dir", &run],
+    );
 }
 
 #[test]
@@ -87,9 +90,16 @@ fn the_clock_wakes_the_updater() {
     start(&mut world);
     let by_clock = || {
         let wakes = world.lines("wake");
-        wakes.iter().filter(|l| l.contains("by=timer every=10s")).count()
+        wakes
+            .iter()
+            .filter(|l| l.contains("by=timer every=10s"))
+            .count()
     };
-    assert!(wait_until(WAIT * 2, || by_clock() >= 2), "{:#?}", world.journal());
+    assert!(
+        wait_until(WAIT * 2, || by_clock() >= 2),
+        "{:#?}",
+        world.journal()
+    );
     assert!(world.lines("start").len() >= 2, "{:#?}", world.journal());
     let ends = world.lines("exit");
     assert!(ends.iter().all(|l| l.ends_with(" at rest")), "{ends:#?}");

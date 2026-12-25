@@ -1,7 +1,7 @@
 //! Contract of the App-Builder's helper service (`ultar-appbuilder-agent`, in the cell of the
 //! app `km-code-craft.appbuilder`): the three agent actions of its manifest – check an app
 //! project, build its signed package, install that package on this device for testing
-//! (docs/APP-RULES.md §9, WERKSTATT-PLAN).
+//! (docs/referenz/APP-REGELN.md §9, WERKSTATT-PLAN).
 //!
 //! A project is a folder of the person's documents, named as `files://documents/<path>`; the
 //! package a build made is named the same way (`…/out/<id>-<version>.uap`). The service signs

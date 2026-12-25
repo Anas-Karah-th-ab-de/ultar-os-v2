@@ -39,7 +39,11 @@ fn put(event: Entry) -> Put {
 }
 
 fn titles(b: &Book, d: Date) -> Vec<String> {
-    b.day(d, berlin()).events.into_iter().map(|e| e.title).collect()
+    b.day(d, berlin())
+        .events
+        .into_iter()
+        .map(|e| e.title)
+        .collect()
 }
 
 #[test]
@@ -73,13 +77,28 @@ fn a_change_keeps_the_id_and_a_wrong_one_changes_nothing() {
     b.add(add(d, 600, "a"), uid());
     b.add(add(d, 660, "b"), uid());
     let before = b.clone();
-    assert_eq!(b.edit(9, add(d, 0, "x"), berlin()), CalendarOutcome::Unknown);
-    assert_eq!(b.edit(1, add(d, 1440, "x"), berlin()), CalendarOutcome::Invalid);
-    assert_eq!(b.edit(1, add(d, 0, " "), berlin()), CalendarOutcome::Invalid);
+    assert_eq!(
+        b.edit(9, add(d, 0, "x"), berlin()),
+        CalendarOutcome::Unknown
+    );
+    assert_eq!(
+        b.edit(1, add(d, 1440, "x"), berlin()),
+        CalendarOutcome::Invalid
+    );
+    assert_eq!(
+        b.edit(1, add(d, 0, " "), berlin()),
+        CalendarOutcome::Invalid
+    );
     assert_eq!(b, before);
     // moved to the next day under the same id
-    assert_eq!(b.edit(1, add(next, 540, "c"), berlin()), CalendarOutcome::Done(1));
-    assert_eq!((titles(&b, d).len(), titles(&b, next)), (1, vec!["c".to_owned()]));
+    assert_eq!(
+        b.edit(1, add(next, 540, "c"), berlin()),
+        CalendarOutcome::Done(1)
+    );
+    assert_eq!(
+        (titles(&b, d).len(), titles(&b, next)),
+        (1, vec!["c".to_owned()])
+    );
     // what the short form does not say stays: repetition, place, reminder
     let mut course = weekly(d, 600);
     (course.place, course.reminder) = ("Raum 4".into(), Some(10));
@@ -88,8 +107,14 @@ fn a_change_keeps_the_id_and_a_wrong_one_changes_nothing() {
     };
     b.edit(id, add(next, 660, "Kurs 2"), berlin());
     let now = b.get(id).unwrap();
-    assert_eq!((now.title.as_str(), now.date, now.start_minute), ("Kurs 2", next, 660));
-    assert_eq!((now.rule, now.place, now.reminder), (course.rule, course.place, course.reminder));
+    assert_eq!(
+        (now.title.as_str(), now.date, now.start_minute),
+        ("Kurs 2", next, 660)
+    );
+    assert_eq!(
+        (now.rule, now.place, now.reminder),
+        (course.rule, course.place, course.reminder)
+    );
 }
 
 #[test]
@@ -105,7 +130,10 @@ fn the_sheet_lists_a_series_and_what_began_before() {
     assert_eq!((after.events.len(), after.events[0].start_minute), (1, 0));
     // seen from Damascus the course is on the next day
     let far = b.range(date(2026, 12, 9), 1, Zone::named("Asia/Damascus").unwrap());
-    assert_eq!((far.events[0].start_minute, far.events[0].own), (60, date(2026, 12, 8)));
+    assert_eq!(
+        (far.events[0].start_minute, far.events[0].own),
+        (60, date(2026, 12, 8))
+    );
 }
 
 #[test]
@@ -140,11 +168,23 @@ fn an_import_updates_what_is_known_and_moves_one_occurrence() {
     let d = date(2026, 11, 24);
     let mut course = weekly(d, 600);
     course.uid = "s@g".into();
-    let first = b.import(vec![course.clone(), as_entry(add(d, 1, "ohne Kennung"))], uid);
+    let first = b.import(
+        vec![course.clone(), as_entry(add(d, 1, "ohne Kennung"))],
+        uid,
+    );
     assert_eq!((first.added, first.changed, first.refused), (2, 0, 0));
     assert_eq!(b.get(2).unwrap().uid, uid());
     // the person set a reminder; the sender moves the course and one of its days
-    b.put(Put { id: Some(1), ..put(Entry { reminder: Some(10), ..course.clone() }) }, uid());
+    b.put(
+        Put {
+            id: Some(1),
+            ..put(Entry {
+                reminder: Some(10),
+                ..course.clone()
+            })
+        },
+        uid(),
+    );
     course.start_minute = 660;
     let mut moved = as_entry(add(date(2026, 12, 2), 700, "Kurs, verschoben"));
     moved.uid = ultar_ical::part_of("s@g", date(2026, 12, 1));
@@ -179,7 +219,11 @@ fn limits() {
         assert!(matches!(done, CalendarOutcome::Done(_)));
     }
     assert_eq!(b.add(add(d, 0, "e"), uid()), CalendarOutcome::Unavailable);
-    assert_eq!(b.import(vec![as_entry(add(d, 0, "e"))], || "neu".into()).refused, 1);
+    assert_eq!(
+        b.import(vec![as_entry(add(d, 0, "e"))], || "neu".into())
+            .refused,
+        1
+    );
     let day = b.day(d, berlin());
     assert!(day.more && day.events.len() == MAX_DAY_EVENTS);
     let range = b.range(d, 1, berlin());
@@ -204,7 +248,10 @@ fn the_book_of_the_version_before_is_taken_over() {
     let new = Book::from_old(book.clone(), uid).unwrap();
     assert_eq!((new.next_id, new.events.len()), (7, 2));
     let e = new.get(3).unwrap();
-    assert_eq!((e.title.as_str(), e.duration_minutes, e.zone.as_str()), ("طبيب", 45, ""));
+    assert_eq!(
+        (e.title.as_str(), e.duration_minutes, e.zone.as_str()),
+        ("طبيب", 45, "")
+    );
     // at ten o'clock wherever the person is
     for here in ["Europe/Berlin", "Asia/Tokyo"] {
         let day = new.day(date(2026, 11, 24), Zone::named(here).unwrap());

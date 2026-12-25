@@ -1,5 +1,5 @@
 //! What an app shows, offered for handing over to another device of the person ("continue on
-//! another device", `docs/integration/mesh-handoff.md`): the file a document lives in, or a draft
+//! another device", `docs/archiv/integration/mesh-handoff.md`): the file a document lives in, or a draft
 //! of what was changed and not saved. The offer gives nothing until the person asks to hand over.
 
 use std::fs::File;

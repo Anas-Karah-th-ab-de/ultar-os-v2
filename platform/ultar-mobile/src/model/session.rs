@@ -1,4 +1,4 @@
-//! Whose session this is, and signing out (`docs/architecture/adr-personen.md`): one person at
+//! Whose session this is, and signing out (`docs/archiv/architecture/adr-personen.md`): one person at
 //! a time, so signing out ends the person's apps; the open ones are named first.
 
 use super::Mobile;

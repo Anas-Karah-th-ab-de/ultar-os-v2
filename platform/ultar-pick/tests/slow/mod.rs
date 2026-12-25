@@ -33,6 +33,8 @@ pub struct World {
     _broker: Broker,
     /// The launcher moves the copy but answers an error (as if the answer was lost).
     pub lose: Arc<AtomicBool>,
+    /// The launcher does not answer until this is taken back.
+    pub hold: Arc<AtomicBool>,
 }
 
 impl World {
@@ -51,11 +53,15 @@ impl World {
         let named = ClientOptions::named("launcher");
         let launcher = Client::connect(&dir.join("launcher.sock"), named).unwrap();
         let endpoint = launcher.register("launcher").unwrap();
-        let lose = Arc::new(AtomicBool::new(false));
+        let (lose, hold) = <(Arc<AtomicBool>, Arc<AtomicBool>)>::default();
         let (files, lost, last) = (dir.clone(), lose.clone(), AtomicU64::new(0));
+        let held = hold.clone();
         std::thread::spawn(move || {
             endpoint.run(|request| {
                 std::thread::sleep(SLOW);
+                while held.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
                 if request.method().ends_with("save_begin") {
                     let _ = request.decode::<SaveBegin>().unwrap();
                     let ticket = last.fetch_add(1, Ordering::Relaxed) + 1;
@@ -87,6 +93,7 @@ impl World {
             _launcher: launcher,
             _broker: broker,
             lose,
+            hold,
         }
     }
 

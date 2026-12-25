@@ -20,10 +20,9 @@ fn refused(errno: rustix::io::Errno) -> HalError {
 /// `(now, most)` as the monitor counts.
 fn ask(file: &File) -> HalResult<(u32, u32)> {
     // SAFETY: the kernel writes exactly two `u32` for this request; the output is that array.
-    let [now, most] = unsafe {
-        rustix::ioctl::ioctl(file, rustix::ioctl::Getter::<BRIGHTNESS, [u32; 2]>::new())
-    }
-    .map_err(refused)?;
+    let [now, most] =
+        unsafe { rustix::ioctl::ioctl(file, rustix::ioctl::Getter::<BRIGHTNESS, [u32; 2]>::new()) }
+            .map_err(refused)?;
     if most == 0 {
         return Err(HalError::NotSupported);
     }

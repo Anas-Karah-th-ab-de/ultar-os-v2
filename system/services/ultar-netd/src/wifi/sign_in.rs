@@ -130,9 +130,7 @@ impl WifiCore {
 
     /// The sign-in for the network of `j`: given now, else saved.
     pub(super) fn sign_in_for<'a>(&'a self, j: &'a Join) -> Option<&'a SignIn> {
-        j.sign_in
-            .as_deref()
-            .or_else(|| self.saved.sign_in(&j.ssid))
+        j.sign_in.as_deref().or_else(|| self.saved.sign_in(&j.ssid))
     }
 
     /// Associated with a network that asks for a sign-in: the server's packets come.

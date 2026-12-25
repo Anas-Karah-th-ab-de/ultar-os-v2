@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The tests that neither the workspace's run (job `test`) nor a gate of tools/kern-test/ci.sh holds: crates with a lock file of
-# their own, and crates of the workspace whose tests need other features (docs/integration/ci.md "Kein Test ohne Lauf";
+# their own, and crates of the workspace whose tests need other features (docs/archiv/integration/ci.md "Kein Test ohne Lauf";
 # OFFEN-PLAN 7.28). Until 25.12.2026 no job ran them; tools/ci/testdeckung.py is red when a test is in no list again.
 #   eigene-kisten.sh [NAME…]     all of them, or those named
 # Every call of cargo goes through testlauf.sh (its programs side by side, a red one once more alone); protocols in

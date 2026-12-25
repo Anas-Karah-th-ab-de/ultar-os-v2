@@ -109,7 +109,9 @@ pub fn zone(name: &str) -> Option<Zone> {
     }
     // the last two or three words of a path
     let words: Vec<&str> = name.split('/').collect();
-    [3, 2].iter().find_map(|n| Zone::named(&words[words.len().checked_sub(*n)?..].join("/")))
+    [3, 2]
+        .iter()
+        .find_map(|n| Zone::named(&words[words.len().checked_sub(*n)?..].join("/")))
 }
 
 #[cfg(test)]
@@ -126,8 +128,14 @@ mod tests {
         for (name, wanted) in [
             ("Europe/Berlin", Some("Europe/Berlin")),
             ("\"w. europe standard time\"", Some("Europe/Berlin")),
-            ("/mozilla.org/20050126_1/Asia/Damascus", Some("Asia/Damascus")),
-            ("/x/America/Argentina/Salta", Some("America/Argentina/Salta")),
+            (
+                "/mozilla.org/20050126_1/Asia/Damascus",
+                Some("Asia/Damascus"),
+            ),
+            (
+                "/x/America/Argentina/Salta",
+                Some("America/Argentina/Salta"),
+            ),
             ("Customized Time Zone", None),
             ("", None),
         ] {

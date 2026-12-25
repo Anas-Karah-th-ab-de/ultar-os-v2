@@ -181,8 +181,15 @@ fn the_echo_stays_away_when_the_cards_clock_is_not_the_systems() {
     );
     // by the clock of the system the queue grows until the card is full: 200 ms late in the ear
     let (down, room) = call("drift-by-clock", slow(false), 6, 0.0);
-    println!("the same by the clock: {down:.1} dB down, {} queued", room.longest);
-    assert!(room.longest > 2 * QUEUE_SEEN, "{} frames queued", room.longest);
+    println!(
+        "the same by the clock: {down:.1} dB down, {} queued",
+        room.longest
+    );
+    assert!(
+        room.longest > 2 * QUEUE_SEEN,
+        "{} frames queued",
+        room.longest
+    );
 }
 
 #[test]
@@ -193,8 +200,15 @@ fn a_fast_card_never_runs_dry_and_the_queue_stays_at_its_length() {
         ..Room::default()
     };
     let (down, room) = call("fast", fast(true), 6, 0.0);
-    println!("fast card, says where it is: {down:.1} dB down, late {}", room.late);
-    assert!(down > 20.0 && room.late == 1, "{down} dB, late {}", room.late);
+    println!(
+        "fast card, says where it is: {down:.1} dB down, late {}",
+        room.late
+    );
+    assert!(
+        down > 20.0 && room.late == 1,
+        "{down} dB, late {}",
+        room.late
+    );
     let (_, room) = call("fast-by-clock", fast(false), 6, 0.0);
     assert!(room.late > 1, "by the clock it runs dry: {}", room.late);
 }
@@ -207,8 +221,15 @@ fn after_a_standstill_the_echo_is_found_again_where_it_is() {
     };
     // 300 ms: the queue ran dry, the driver put silence in front
     let (down, room) = call("stall", tells, 6, 300.0);
-    println!("after a standstill of 300 ms: {down:.1} dB down, late {}", room.late);
-    assert!(room.late == 2 && down > 20.0, "{down} dB, late {}", room.late);
+    println!(
+        "after a standstill of 300 ms: {down:.1} dB down, late {}",
+        room.late
+    );
+    assert!(
+        room.late == 2 && down > 20.0,
+        "{down} dB, late {}",
+        room.late
+    );
 }
 
 /// Music in the speakers, a call in a headset whose microphone hears the music and whose clock is

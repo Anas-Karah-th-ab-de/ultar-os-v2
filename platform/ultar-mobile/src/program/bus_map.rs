@@ -108,6 +108,7 @@ pub fn note_from(p: &notify::Posted, tr: &Translator, offset_s: i32) -> Note {
     Note {
         id: p.id,
         app: shell_id(&p.post.app_id),
+        sender: p.sender.clone(),
         title,
         body,
         time,
@@ -191,6 +192,7 @@ mod tests {
             unresponsive: false,
             output: ultar_surface::proto::OutputId::default(),
             workspace: 0,
+            waiting: false,
         };
         let mut list = vec![
             window(1, "org.ultar.files", WindowState::Maximized),

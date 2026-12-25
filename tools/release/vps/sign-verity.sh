@@ -1,5 +1,5 @@
 #!/bin/sh
-# Signs the verity configuration of a system image on the release server (docs/integration/verity-start.md).
+# Signs the verity configuration of a system image on the release server (docs/archiv/integration/verity-start.md).
 # Run as root.
 #   sign-verity.sh <uverity-sign> <verity.conf> <verity.sig>                       a verity.conf as a file (stage0)
 #   sign-verity.sh image <uverity-sign> <uverity-mk> <file> [<byte offset>]        the verity area of a system image
@@ -24,22 +24,22 @@
 # area of `image` and `installer` is signed by that subkey with its certificate (form UVR2) instead of by the update key.
 # Off by default: only kernels from 23.12.2026 on read it, so the image must come with its own kernel (a full
 # system update or a medium; never a system partition alone).
-# Start images (docs/integration/boot-ab.md, "Start-image signature"): the A/B loader starts a slot's kernel and
+# Start images (docs/archiv/integration/boot-ab.md, "Start-image signature"): the A/B loader starts a slot's kernel and
 # \EFI\ULTAR\RESCUE.EFI only with a valid start-image signature (uverity-mk kern-sign: a 256-byte trailer UKS2
 # behind the PE image, signed by a subkey whose certificate chains to a root built into the loader). `kernel` signs
 # a kernel file (the file grows by 256 bytes; publish-update.sh makes the manifest's size and digest anew);
 # `installer` signs the medium's partition ultar-kernel (copied into slot A) and RESCUE.EFI on its ULTAR-EFI (copied
 # to the installed start partition; needs mtools). Each is checked with the roots built into the tool afterwards
 # (`kern-check`), the roots a release loader trusts.
-# Start-image key per role (<role> = kernel or rescue; docs/integration/secure-boot.md, "Key ceremony"):
+# Start-image key per role (<role> = kernel or rescue; docs/archiv/integration/secure-boot.md, "Key ceremony"):
 #   BOOT_KEY=<secret> BOOT_CERT=<128-byte certificate>   explicitly (both roles of one run);
 #   else $BOOT_DIR/<role>.secret + $BOOT_DIR/<role>.cert when both are there (BOOT_DIR default /var/lib/ultar-sign/boot:
 #   the subkey and the certificate the offline root issued; the root never comes onto this server);
 #   else, as before, the update key certifying itself – valid only while it is itself a root (boot-root.ed25519).
 # A key may also be `ext:<name>` (a key service; ULTAR_SIGNER names the signer program, system/core/ultar-signer):
 # VERITY_SECRET=ext:update; BOOT_KEY=ext:boot-{role} BOOT_CERT=<dir>/{role}.cert – `{role}` stands for kernel or rescue
-# (the GitHub delivery, docs/integration/delivery.md).
-# Secure Boot (docs/integration/secure-boot.md, "Release chain"; audit B-07): BEFORE its trailer every start image
+# (the GitHub delivery, docs/archiv/integration/delivery.md).
+# Secure Boot (docs/archiv/integration/secure-boot.md, "Release chain"; audit B-07): BEFORE its trailer every start image
 # gets Authenticode with the db key (authenticode.sh beside this script: SB_DB_KEY, SB_DB_CERT, SB_PASS_FILE; an
 # encrypted key or a PKCS#11 token, never the update key). `kernel` signs the kernel file; `installer` signs the
 # medium's own kernel (ULTAR-INSTALL \EFI\BOOT\BOOTX64.EFI), the release loader and RESCUE.EFI on ULTAR-EFI and the

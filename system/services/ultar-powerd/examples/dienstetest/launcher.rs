@@ -1,4 +1,4 @@
-//! The launcher's part when somebody signs in or leaves (`docs/architecture/adr-personen.md`),
+//! The launcher's part when somebody signs in or leaves (`docs/archiv/architecture/adr-personen.md`),
 //! played: the session service lets nobody in before the launcher has put the person's files in
 //! place. No app runs here, so there is nothing to put.
 
@@ -17,7 +17,9 @@ pub fn play(run: &Run) -> Result<(), String> {
     };
     let bus = Client::connect(&run.at("run/bus/launcher.sock"), options);
     let bus = bus.map_err(|e| format!("launcher socket: {e}"))?;
-    let service = bus.register("launcher").map_err(|e| format!("launcher: {e}"))?;
+    let service = bus
+        .register("launcher")
+        .map_err(|e| format!("launcher: {e}"))?;
     std::thread::spawn(move || {
         let _connected = bus;
         while let Ok(request) = service.recv() {

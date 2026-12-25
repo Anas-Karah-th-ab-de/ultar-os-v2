@@ -1,4 +1,4 @@
-//! Settings › About (docs/BRAND.md §4): the brand facts from `ultar-brand`, version and build
+//! Settings › About (docs/referenz/MARKE.md §4): the brand facts from `ultar-brand`, version and build
 //! from the installed release's os-release, never a constant; "not known" without one.
 
 mod common;

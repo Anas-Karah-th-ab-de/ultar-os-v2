@@ -22,7 +22,7 @@ optional    = ["removable_storage"]
 # files://<area>/<path>  a place of the user (desktop icons, other apps)
 schemes      = ["trash", "file", "files"]
 multi_window = true
-# a further window is a further process in the same cell (docs/integration/ultar-launcher.md)
+# a further window is a further process in the same cell (docs/archiv/integration/ultar-launcher.md)
 extra_process = true
 
 [permissions]

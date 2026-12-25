@@ -438,7 +438,11 @@ fn the_title_of_a_dialog_wraps_on_a_narrow_surface() {
     ui.add(id, Button::new(Label::key("d"))).unwrap();
     ui.open_dialog(id).unwrap();
     let (_, drawn) = ultar_ui::audit::record(|| ultar_ui::snapshot::render(&mut ui));
-    let title = drawn.texts.iter().find(|t| t.text.contains("Pair")).unwrap();
+    let title = drawn
+        .texts
+        .iter()
+        .find(|t| t.text.contains("Pair"))
+        .unwrap();
     assert!(title.lines.len() == 2 && !title.truncated, "{title:?}");
     assert!(ultar_ui::audit::problems(&drawn).is_empty());
 }

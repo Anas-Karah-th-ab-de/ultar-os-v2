@@ -1,5 +1,5 @@
 //! Everything the app can be asked to do besides the person's keys: the window's `Out`
-//! results, and the assistant's actions (`docs/APP-RULES.md` section 9). The assistant may
+//! results, and the assistant's actions (`docs/referenz/APP-REGELN.md` section 9). The assistant may
 //! open a document and read it freely; inserting or replacing text changes the document and
 //! therefore waits for the person's confirmation in a dialog. Every action is visible in the
 //! status line, and an edit is an ordinary undo step.

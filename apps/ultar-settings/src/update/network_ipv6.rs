@@ -114,7 +114,12 @@ mod tests {
 
     #[test]
     fn the_typed_address_is_read_and_what_is_wrong_is_named() {
-        let ok = read(" 2001:DB8:1::20/64 ", "fe80::1", "2001:db8::53, 2001:db8::54").unwrap();
+        let ok = read(
+            " 2001:DB8:1::20/64 ",
+            "fe80::1",
+            "2001:db8::53, 2001:db8::54",
+        )
+        .unwrap();
         let want = Ipv6Config::Static {
             address: "2001:db8:1::20/64".into(),
             gateway: Some("fe80::1".into()),
@@ -123,7 +128,13 @@ mod tests {
         assert_eq!(ok, want);
         // the local network only
         assert!(read("fd00::5/48", "", "").is_ok());
-        for address in ["", "2001:db8::1", "2001:db8::1/0", "2001:db8::1/129", "::1/128"] {
+        for address in [
+            "",
+            "2001:db8::1",
+            "2001:db8::1/0",
+            "2001:db8::1/129",
+            "::1/128",
+        ] {
             assert!(read(address, "", "").is_err_and(|e| e.ends_with(".address")));
         }
         assert!(read("192.168.0.5/24", "", "").is_err());

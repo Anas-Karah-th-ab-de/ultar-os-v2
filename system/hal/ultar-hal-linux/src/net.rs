@@ -459,10 +459,17 @@ mod tests {
             dns: vec![],
         });
         assert_eq!(local.command(), "static 10.1.1.2/8 -");
-        for (share, word) in [(Share::No, "aus"), (Share::Internet, "an"), (Share::Lan, "lan")] {
+        for (share, word) in [
+            (Share::No, "aus"),
+            (Share::Internet, "an"),
+            (Share::Lan, "lan"),
+        ] {
             i.set_share("eth0", share).unwrap();
             let file = root.join("sys/class/net/eth0/ultar_ipv4");
-            assert_eq!(std::fs::read_to_string(&file).unwrap(), format!("teilen {word}"));
+            assert_eq!(
+                std::fs::read_to_string(&file).unwrap(),
+                format!("teilen {word}")
+            );
             std::fs::write(&file, format!("mode=static\nteilen={word}\n")).unwrap();
             assert_eq!(i.ipv4("eth0").unwrap().share, Some(share));
         }

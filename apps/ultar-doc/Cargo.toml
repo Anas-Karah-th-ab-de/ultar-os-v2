@@ -23,7 +23,7 @@ ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-pick = { path = "../../platform/ultar-pick" }
 # The document model and .docx reading/writing of the office library.
 ultar-office = { path = "../ultar-office" }
-# The print dialog the apps share (docs/integration/ultar-print.md).
+# The print dialog the apps share (docs/archiv/integration/ultar-print.md).
 ultar-printing = { path = "../ultar-printing" }
 # Mixed Arabic/Latin lines: the reordering of the pieces of a line (the engine of ultar-ui
 # uses the same crate; already in the lock file).

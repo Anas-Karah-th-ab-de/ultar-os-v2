@@ -97,9 +97,7 @@ fn form(socket: PathBuf, pressed: Arc<AtomicUsize>) {
         let size = ultar_ui::Size::new(400.0, 300.0);
         let mut ui = ultar_ui::ui::Ui::new(env, mode, size, tr).unwrap();
         let root = ui.root();
-        let name = ui
-            .add(root, TextField::new(Label::data("Name")))
-            .unwrap();
+        let name = ui.add(root, TextField::new(Label::data("Name"))).unwrap();
         let secret = TextField::password(Label::data("Secret")).text("geheim-4711");
         ui.add(root, secret).unwrap();
         let save = ui.add(root, Button::new(Label::data("Save"))).unwrap();
@@ -163,13 +161,18 @@ impl Settings {
         let values = Arc::new(Mutex::new((false, 100)));
         let (own, slot) = (values.clone(), Arc::new(Mutex::new(None::<Client>)));
         let teller = slot.clone();
-        world.serve("system.settingsd", "settings", move |request| {
-            match request.method() {
+        world.serve(
+            "system.settingsd",
+            "settings",
+            move |request| match request.method() {
                 m if m == Accessibility::METHOD => {
                     let (on, rate) = *own.lock().unwrap();
                     let values = vec![
                         ("accessibility.screen_reader".into(), SettingValue::Flag(on)),
-                        ("accessibility.reader_rate".into(), SettingValue::Integer(rate)),
+                        (
+                            "accessibility.reader_rate".into(),
+                            SettingValue::Integer(rate),
+                        ),
                     ];
                     let _ = request.reply(&AccessibilityReply { values });
                 }
@@ -192,8 +195,8 @@ impl Settings {
                         });
                     }
                 }
-            }
-        });
+            },
+        );
         let client = world.client("system.settingsd");
         *slot.lock().unwrap() = Some(world.client("system.settingsd"));
         Settings { values, client }
@@ -316,7 +319,10 @@ fn a_window_is_read_its_keys_walk_and_the_switch_always_works() {
     form(b.socket.clone(), b.pressed.clone());
     let n = b.hears(0, "Name, text field, empty");
     let said = b.said();
-    assert!(said.iter().any(|l| l == "en-us|175|Form, window"), "{said:?}");
+    assert!(
+        said.iter().any(|l| l == "en-us|175|Form, window"),
+        "{said:?}"
+    );
     assert!(b.states.recv_timeout(WAIT).unwrap().on);
 
     // typing (the compositor starts with the Arabic layout): the letter, in its own voice; the
@@ -353,5 +359,8 @@ fn a_window_is_read_its_keys_walk_and_the_switch_always_works() {
     assert!(!b.said().join("\n").contains("geheim"));
     let heard = b.heard.lock().unwrap().clone();
     assert!(!heard.is_empty() && heard.iter().all(|h| h.0 == Class::Prompt));
-    assert!(heard.iter().any(|h| h.1 == 882), "the whole sound: {heard:?}");
+    assert!(
+        heard.iter().any(|h| h.1 == 882),
+        "the whole sound: {heard:?}"
+    );
 }

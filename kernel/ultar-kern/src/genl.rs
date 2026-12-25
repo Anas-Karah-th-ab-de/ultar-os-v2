@@ -38,6 +38,9 @@ const ENODEV: i32 = 19;
 const ENOTCONN: i32 = 107;
 const EOPNOTSUPP: i32 = 95;
 
+#[path = "genl/host.rs"]
+mod host;
+
 mod ctrl {
     pub const CMD_NEWFAMILY: u8 = 1;
     pub const CMD_GETFAMILY: u8 = 3;
@@ -271,6 +274,9 @@ fn family(a: &[u8], seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32
 fn nl80211(p: &alloc::sync::Arc<Pipe>, command: u8, a: &[u8], dump: bool, seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32> {
     let index = wlan_index().ok_or(ENODEV)?;
     let at = Answer { index, seq, port };
+    if let Some(done) = host::command(p, command, a, at, out) {
+        return done;
+    }
     match command {
         cmd::GET_INTERFACE => get_interface(at, dump, out),
         cmd::TRIGGER_SCAN => {
@@ -327,7 +333,7 @@ fn get_interface(at: Answer, dump: bool, out: &mut Vec<u8>) -> Result<Reply, i32
         .u32(attr::WIPHY, 0)
         .u32(attr::IFINDEX, at.index)
         .attr(attr::IFNAME, b"wlan0\0")
-        .u32(attr::IFTYPE, IFTYPE_STATION)
+        .u32(attr::IFTYPE, host::kind())
         .attr(attr::MAC, &mac)
         .finish(out);
     Ok(if dump { Reply::Done } else { Reply::Ack })
@@ -443,6 +449,7 @@ pub fn poll() {
     let gone = OWNER.lock().as_ref().is_some_and(|w| w.upgrade().is_none_or(|p| p.readers.load(core::sync::atomic::Ordering::SeqCst) == 0));
     if gone && iwl_dev::try_disconnect(3) {
         *OWNER.lock() = None;
+        host::over();
     }
     // erst die Ereignisse der Karte (ein Trennen vor dem neuen Verbinden), dann dessen Ergebnis
     let queued: Vec<Vec<u8>> = core::mem::take(&mut *PENDING.lock());
@@ -453,7 +460,10 @@ pub fn poll() {
                 Msg::genl(NL80211_ID, cmd::NEW_SCAN_RESULTS, 0, 0, 0).u32(attr::IFINDEX, index).finish(&mut m);
                 crate::rtnl::multicast(GRP_SCAN, &m);
             }
+            Event::Heard { signal_dbm, frame } => to_owner(&host::heard(index, signal_dbm, &frame)),
+            Event::Stray { from } => to_owner(&host::stray(index, &from)),
             Event::Disconnected { reason, by_ap } => {
+                host::over();
                 let mut msg = Msg::genl(NL80211_ID, cmd::DISCONNECT, 0, 0, 0).u32(attr::IFINDEX, index).u16(attr::REASON_CODE, reason);
                 if by_ap {
                     msg = msg.attr(attr::DISCONNECTED_BY_AP, &[]);

@@ -1,5 +1,5 @@
 //! Android permissions asked while the app runs, and its notifications
-//! (`docs/integration/ultar-foreign.md` § Android permissions).
+//! (`docs/archiv/integration/ultar-foreign.md` § Android permissions).
 //!
 //! The app's cell has no bus. Its runtime writes one line to the launcher (which knows
 //! whose cell wrote it) and the launcher passes it on as `foreign.android_line`. This

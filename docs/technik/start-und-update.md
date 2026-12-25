@@ -1,0 +1,81 @@
+# Start, Update und Secure Boot
+
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler, Verantwortliche für Startkette und Updates
+
+## Zweck
+
+Nur unveränderte, vom Herausgeber signierte Software startet. Ein misslungenes Update darf ein Gerät nie unbrauchbar machen.
+
+## Aufbau der Platte
+
+| Partition | Inhalt | Schreibt |
+|---|---|---|
+| `ULTAR-EFI` | Lader `\EFI\BOOT\BOOTX64.EFI`, Rettungssystem `\EFI\ULTAR\RESCUE.EFI` | Installer |
+| `ULTAR-BOOTCTL` | Slot-Tabelle in zwei Kopien, Datensatz je Slot | Installer, Lader, Update |
+| `ultar-kernel-a`, `ultar-kernel-b` | Kern mit Signatur | Installer, Update |
+| `ultar-system-a`, `ultar-system-b` | Systempartition, nur lesend | Installer, Update |
+| `ultar-data` | verschlüsselte Daten, gemeinsam für beide Slots | System |
+
+## Vertrauenskette
+
+```mermaid
+flowchart LR
+  FW["Firmware<br/>db"] -->|Authenticode| L["Lader"]
+  L -->|"Ed25519, Zertifikat der Offline-Wurzel"| K["Kern, Rettung"]
+  K -->|"signierter Hash-Baum"| S["Systempartition"]
+  L -->|"PCR 9"| T["TPM"]
+  T -->|"PCR 0/2/4/7 und PIN"| D["Datenschlüssel"]
+```
+
+- Der Lader verweigert Kerne unter der **Rückfallgrenze**. Sie steht in einer UEFI-Variable und im TPM; es gilt der höhere Wert.
+  Das TPM übernimmt eine neue Grenze sofort ganz (QEMU, 24.12.2026; mit Intel PTT am Gerät offen, OFFEN-PLAN 7.26).
+- Der Kern hängt die Systempartition nur geprüft ein, jeder 4-KiB-Block einzeln.
+- Ein Messfehler mit vorhandenem TPM verhindert den Start.
+
+## Ablauf eines Updates
+
+1. `ultar-updated` lädt das Bündel und prüft Signatur, Kanal und Fassung, bevor etwas geschrieben wird.
+2. Er schreibt in den nicht laufenden Slot und merkt ihn für einen Probestart vor.
+3. Meldet sich das neue System gesund, wird es bestätigt und die Grenze angehoben.
+4. Nach drei Fehlstarts startet der Lader den alten Slot; ist keiner startbar, das Rettungssystem.
+
+## Eigene Secure-Boot-Schlüssel eintragen
+
+1. Schlüssel erzeugen: `tools/secureboot/sb.sh` (PK, KEK, db). PK und KEK bleiben offline.
+2. Vorhandene Schlüssel der Firmware sichern.
+3. In der Firmware PK, KEK und db eintragen, Secure Boot einschalten.
+4. Gegenprobe: Ein unsigniertes EFI-Programm muss abgewiesen werden.
+
+Der Ablauf für das Referenzgerät samt Firmware-Eigenheiten steht in [secure-boot.md](../archiv/integration/secure-boot.md).
+
+## Fallstricke
+
+| Fall | Folge | Vermeiden |
+|---|---|---|
+| Laborkern mit höherer Fassung über älterem System gestartet | Grenze steigt dauerhaft, das Gerät verweigert sein eigenes System | Fassung von Kern und System vor dem Start vergleichen |
+| Lader von vor dem 23.12.2026 | lehnt neue Kerne ab | Neuinstallation |
+| Laborabbild ausliefern | Entwicklungsschlüssel im Gerät | `tools/release/vps/release-guard.sh` verweigert die Veröffentlichung |
+
+## Grenzen
+
+Das Update ersetzt den Lader nicht. Neue Wurzeln und Sperrlisten für Startschlüssel brauchen deshalb einen neuen Lader. Verity und
+Update-Bündel tragen noch denselben Online-Schlüssel (OFFEN-PLAN 7.34).
+
+## Prüfen
+
+```bash
+tools/kern-test/ab-test.sh            # Update, Rückfall, Rettung
+tools/kern-test/secureboot.sh         # Secure Boot und TPM in QEMU
+tools/kern-test/seal-e2e.sh           # Datenschlüssel im TPM
+tools/kern-test/lebenszyklus.sh       # ganzer Ablauf auf einer Platte
+tools/geraet-lebenszyklus/            # derselbe Ablauf am Gerät
+```
+
+Weitere Phasen am Gerät: `geraet` misst Kern, Schutz, Netz und Modell ohne Person am Gerät. `sitzung` öffnet für höchstens sechs Stunden SSH
+mit einem Schlüssel und Fernsteuerung; Aufträge laufen dabei als root. Danach wird der Zugang zurückgenommen.
+
+## Vertiefung im Archiv
+
+[A/B-Start und Formate](../archiv/integration/boot-ab.md) · [Secure Boot](../archiv/integration/secure-boot.md) ·
+[Verity](../archiv/integration/verity-start.md) · [Installer](../archiv/integration/installer-boot.md) ·
+[Format des Update-Bündels](../archiv/SYSTEM-UPDATE.md)

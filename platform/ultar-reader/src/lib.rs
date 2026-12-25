@@ -1,5 +1,5 @@
 //! `ultar-reader` – the screen reader of Ultar OS (OFFEN-PLAN 1.5, 1.9;
-//! `docs/integration/ultar-reader.md`).
+//! `docs/archiv/integration/ultar-reader.md`).
 //!
 //! The compositor tells it the operating tree of the surface that has the keys – a window, a
 //! system dialog, a sheet of the shell, the lock screen – and again after every change (right

@@ -1,7 +1,7 @@
 //! 32 bytes that only this machine's TPM holds (`ultar_loader::idkey`, OFFEN-PLAN 7.17): asked for
 //! once, while the firmware still runs, and given out in `/proc/ultar/ident_key` to root alone
 //! (`0400`, perm.rs). `ultar-ident` encrypts the installation secret on `/data` under them
-//! (docs/DEVICE-IDENTITY.md §12 "At rest"). They never reach the log; a machine without a TPM, or
+//! (docs/archiv/DEVICE-IDENTITY.md §12 "At rest"). They never reach the log; a machine without a TPM, or
 //! one whose TPM refuses, has an empty file and starts as before.
 
 use super::floor::firmware_tpm;

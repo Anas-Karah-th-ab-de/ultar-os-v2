@@ -48,8 +48,16 @@ fn typed(view: &mut View, d: &Dialogs, now_ms: u64, nobody: &str) -> Result<Node
     let root = view.ui.root();
     let account = d.account();
     let (label, wrong, wait) = match account {
-        Some((_, Method::Pin)) => ("dialog.owner.pin", "dialog.owner.wrong", "dialog.owner.wait"),
-        _ => ("dialog.auth.password", "lock.error.wrong", "lock.error.wait"),
+        Some((_, Method::Pin)) => (
+            "dialog.owner.pin",
+            "dialog.owner.wrong",
+            "dialog.owner.wait",
+        ),
+        _ => (
+            "dialog.auth.password",
+            "lock.error.wrong",
+            "lock.error.wait",
+        ),
     };
     let name = account.map_or("", |(user, _)| user.display_name.as_str());
     let field = TextField::password(Label::key_with(label, &[("user", name)]))

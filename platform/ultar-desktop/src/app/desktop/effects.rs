@@ -363,8 +363,9 @@ impl DesktopApp {
             return Ok(());
         }
         let now = self.now_ms();
-        if let (Some((app, open, _)), Some(link)) = (self.starts.pending.take(), &self.link) {
-            match link.ports.start(&app, &open, token.filter(|t| *t != 0)) {
+        if let (Some((app, mut open, _)), Some(link)) = (self.starts.pending.take(), &self.link) {
+            open.token = token.filter(|t| *t != 0).or(open.token);
+            match link.ports.start(&app, &open) {
                 Ok(already) => self.started(&app, &open, already),
                 // The app cannot take that place: say so (the launcher stays usable).
                 Err(PortError::Refused) => {

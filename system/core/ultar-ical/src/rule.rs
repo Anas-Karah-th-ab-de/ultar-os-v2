@@ -47,7 +47,9 @@ impl Rule {
         let whole = rule.get_by_hour().is_empty()
             && rule.get_by_minute().is_empty()
             && rule.get_by_second().is_empty();
-        let counted = rule.get_count().is_none_or(|n| (1..=MAX_COUNT).contains(&n));
+        let counted = rule
+            .get_count()
+            .is_none_or(|n| (1..=MAX_COUNT).contains(&n));
         let ends_here = rule.get_until().is_none() && rule.get_interval() > 0;
         if !(of_days && whole && counted && ends_here) {
             return None;
@@ -99,6 +101,8 @@ impl Rule {
         let period = days * i64::from(self.rule.get_interval().max(1));
         let whole = (from - self.first).num_days() / period - 1;
         let skip = u64::try_from(whole * period).unwrap_or(0);
-        self.first.checked_add_days(Days::new(skip)).unwrap_or(self.first)
+        self.first
+            .checked_add_days(Days::new(skip))
+            .unwrap_or(self.first)
     }
 }

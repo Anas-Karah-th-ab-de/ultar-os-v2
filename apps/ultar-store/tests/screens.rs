@@ -238,7 +238,11 @@ fn the_cards_show_two_lines_and_an_ellipsis() {
         let (_, drawn) = audit::record(|| s.render());
         let problems = audit::problems(&drawn);
         let cut = |p: &&audit::Problem| matches!(p, audit::Problem::Cut { .. });
-        let cut: Vec<String> = problems.iter().filter(cut).map(ToString::to_string).collect();
+        let cut: Vec<String> = problems
+            .iter()
+            .filter(cut)
+            .map(ToString::to_string)
+            .collect();
         assert!(cut.is_empty(), "{lang:?}: {cut:?}");
         let of_card = |t: &&audit::DrawnText| {
             let mark = |c: char| matches!(c, '\u{200E}' | '\u{200F}' | '\u{2066}'..='\u{2069}');

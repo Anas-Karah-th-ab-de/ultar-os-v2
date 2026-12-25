@@ -1,6 +1,6 @@
 //! Changing persons at the lock screen, end to end on Linux: the real compositor (headless
 //! output), the real bus and the real lock screen program; stand-ins for the authentication and
-//! the session service (`docs/architecture/adr-personen.md`). A right password alone does not
+//! the session service (`docs/archiv/architecture/adr-personen.md`). A right password alone does not
 //! lift the lock – only the session service's yes, once the person's files are in place; after a
 //! session ended the others are offered; a restarted lock screen knows whose session it locks.
 
@@ -308,10 +308,12 @@ fn the_lock_lifts_for_the_next_person_once_their_files_are_in_place() {
 fn where_the_accounts_are_not_listed_everybody_comes_in_by_name() {
     let mut w = world("names");
     let screen = w.screen();
+    // (locked by its own service: from then on it hears what is published)
+    w.lock();
     let settingsd = Client::connect(&w.bus, ClientOptions::named("settingsd")).unwrap();
     let (key, value) = ("users.list_on_login".to_owned(), SettingValue::Flag(false));
     settingsd.publish(&Changed { key, value }).unwrap();
-    w.lock();
+    w.pump(300);
     w.answers(0, SessionOutcome::Done);
     w.keys(&[SPACE]);
     // the caret waits in the field for the name; Enter leads on to the password

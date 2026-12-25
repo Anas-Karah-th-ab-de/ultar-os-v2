@@ -363,7 +363,8 @@ fn sound_that_piled_up_in_the_card_while_nobody_recorded_is_thrown_away() {
 
 #[test]
 fn playing_keeps_its_speed_while_somebody_records() {
-    // how much of a steady stream the card gets in 400 ms, alone and beside a recorder
+    // how much of a steady stream the card gets in a second of the engine's own clock, alone and beside a recorder
+    // (on the clock of the wall a busy computer decided the outcome)
     let taken = |with_recorder: bool| {
         let mut r = Rig::new(
             if with_recorder {
@@ -379,12 +380,10 @@ fn playing_keeps_its_speed_while_somebody_records() {
         let _rec = with_recorder.then(|| r.connect("system.voiced", capture(48_000, 1)).unwrap());
         let mut s = r.connect("app.player", media()).unwrap();
         let tone = level(480, 0.2);
-        let end = Instant::now() + Duration::from_millis(400);
-        while Instant::now() < end {
+        for _ in 0..200 {
             let _ = s.push(&tone);
             r.mic(&level(240, 0.1));
             r.step();
-            std::thread::sleep(Duration::from_millis(2));
         }
         r.played().iter().filter(|v| **v != 0).count()
     };

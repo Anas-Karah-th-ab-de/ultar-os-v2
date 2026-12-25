@@ -1,6 +1,6 @@
 //! IPv6 (OFFEN-PLAN 3.18): switched by the setting `network.ipv6`, off by default. The kernel does
 //! the rest – addresses from the router or a DHCPv6 server, the same firewall as for IPv4
-//! (`docs/integration/ipv6.md`). This service passes the switch on (a line of the kernel's
+//! (`docs/archiv/integration/ipv6.md`). This service passes the switch on (a line of the kernel's
 //! firewall), sets fixed addresses again after a start, writes the name servers to `resolv.conf`
 //! and says on the bus what there is (`net.ipv6`).
 

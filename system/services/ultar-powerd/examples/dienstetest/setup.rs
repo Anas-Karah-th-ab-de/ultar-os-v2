@@ -36,8 +36,10 @@ pub const SERVICES: [(&str, &str); 18] = [
     ("apptestd", shipped!("apptestd")),
     ("taskd", shipped!("taskd")),
 ];
-/// Services that sleep until a call wakes them (`wake` in their definition).
-pub const ASLEEP: [&str; 4] = ["calendard", "eapd", "apptestd", "taskd"];
+/// Services that sleep until a call wakes them (`wake` in their definition). Not the calendar
+/// service: it looks for reminders at every word about who is in front, and the first one comes
+/// with the start (`topic:session.state`).
+pub const ASLEEP: [&str; 3] = ["eapd", "apptestd", "taskd"];
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 const IDS: &str = include_str!("../../../../../rootfs/etc/ultar/ids.toml");
 

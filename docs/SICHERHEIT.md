@@ -1,0 +1,92 @@
+# Sicherheit
+
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
+
+**Kurz:** Ultar OS erlaubt im Grundzustand nichts und gibt Rechte einzeln frei. Die Schutzmechanismen sind im Emulator umfangreich
+und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher nicht. Niemand sollte daraus „100 % sicher“ ableiten.
+
+## Schutzschichten
+
+| Schicht | Schutz | Belegstufe |
+|---|---|---|
+| Start | Secure Boot mit eigenen Schlüsseln, signierter Lader und Kern, Systempartition blockweise geprüft (Verity), Messung ins TPM | Gerät (Prüfschlüssel, 24.12.2026) |
+| Update | signiert, zweiter Slot, Probestart, automatischer Rückfall, ältere Fassungen abgelehnt | Gerät (Laborabbild, 24.12.2026) |
+| Daten | `/data` immer verschlüsselt und mit Prüfsumme je Block; Schlüssel im TPM mit PIN oder über Passphrase | Gerät (TPM); Prüfsummen QEMU |
+| Kern | ASLR, KASLR, W^X, SMEP/SMAP, KPTI bei Bedarf, Systemaufruf-Filter für jeden Dienst | Gerät und QEMU |
+| Geräte | jedes Gerät erreicht per DMA nur seinen eigenen Speicher (VT-d, AMD-Vi); ohne IOMMU bleiben DMA-Geräte gesperrt | Gerät (VT-d), QEMU (AMD-Vi) |
+| Dienste | eigene Benutzerkennung, nur erklärte Rechte, Netz je Dienst abschaltbar | QEMU |
+| Apps | eigene Zelle und Kennung, Rechte aus signiertem Manifest, Nachfrage im Systemfenster | QEMU |
+| Netz | eingehend alles zu außer dem Verbund-Port, solange der Verbund an ist; ausgehend erlaubt, solange keine Regel sperrt; IPv6 ist aus | Gerät (Portscan, 21.12.2026) |
+| VPN | WireGuard; ein voller Tunnel sperrt im Kern alles, was an ihm vorbei will, auch nach einem Absturz des Dienstes | QEMU (24.12.2026) |
+| Helfer | feste Werkzeugliste, Gefährliches nur mit Bestätigung, Inhalte gelten nie als Auftrag | Linux (84 Fälle, ein Modell) |
+| Fernzugang | SSH aus; eingeschaltet nur mit Schlüssel und eigener Kennung | Gerät |
+
+Rechte und Netz je Dienst: [referenz/DIENSTE.md](referenz/DIENSTE.md). Prüfbare Kriterien mit Tor: [referenz/NACHWEISE.md](referenz/NACHWEISE.md).
+
+## Angreifer und was gegen sie steht
+
+| Angreifer | Grenze | Restrisiko |
+|---|---|---|
+| Aus dem Netz | Brandmauer im Kern, keine offenen Ports im Grundzustand | Fehler im Netzstapel oder in Kerntreibern; WLAN-Firmware ungeprüft |
+| Lokales Programm ohne Rechte | Kennungen, Rechte-Bits, Filter, Zellen | Kernfehler ohne unabhängige Durchsicht |
+| Kompromittierte App | Zelle und Bus-Regeln; Fenster mit bedientem Kennwortfeld sind in Aufnahmen schwarz | Kern und Starter ohne unabhängige Durchsicht |
+| Kompromittierter Dienst | eigene Kennung, nur erklärte Rechte | Dienste mit `file_admin` oder `raw_device` |
+| Kompromittierter Treiber | als Prozess: nur sein Gerät; im Kern: nur die DMA-Grenze | Intel-Grafik und weitere Treiber im Kern (V-07) |
+| Gefälschtes Update | Signatur, Rückfallgrenze | wer die Online-Schlüssel besitzt, gilt als Herausgeber (V-02) |
+| Person am Gerät | Secure Boot, verschlüsselte Daten | ohne Firmware-Kennwort lässt sich Secure Boot abschalten (N-13) |
+| Betrug in der Lieferkette | gepinnte Abhängigkeiten, Lizenz- und Meldungsprüfung, bitgleiche Abbilder | keine zweite Person, Verwalter umgehen den Schutz (V-03, N-03) |
+
+**Nicht abgedeckt:** Angriffe auf Firmware und Management-Prozessor, Seitenkanäle außerhalb der bekannten Prozessorlücken, Schadcode
+auf Servern Dritter, unaufmerksame Bestätigungen durch die Person.
+
+## Schlüssel
+
+| Schlüssel | Liegt | Signiert |
+|---|---|---|
+| Wurzel der Startkette | offline beim Inhaber, seit der Zeremonie vom 23.12.2026 | Zertifikate für `boot-kernel` und `boot-rescue` |
+| Secure Boot PK, KEK | offline beim Inhaber | Änderungen der Schlüssel auf Geräten |
+| `boot-kernel`, `boot-rescue`, `sb-db` | Signierrechner | Startabbilder |
+| `update` | Signierrechner | Update-Bündel und Verity-Datensätze |
+| `store`, `system`, `os` | Signierrechner | Store-Pakete, System-Apps, Installationsmedien |
+
+Die ausgelieferte Version 0.9.9 hängt noch an der alten Wurzel. Geräte mit alter Wurzel brauchen eine Neuinstallation.
+Der Entwicklungsschlüssel `system/core/ultar-secure/keys/verity-dev.secret` liegt absichtlich offen im Repository; ausgelieferte Bauten vertrauen ihm nicht.
+
+## Offene Befunde
+
+Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus späteren Durchsichten.
+
+| Befund | Stufe | Offen ist | Nummer im Plan |
+|---|---|---|---|
+| V-02 | hoch | Verity und Update tragen denselben Online-Schlüssel | 7.34 |
+| V-03, N-03 | hoch (Prozess) | keine zweite Person, `enforce_admins` aus | B32 |
+| V-17 | mittel (Prozess) | Signierrechner führt auch Prüfläufe aus; Risiko vom Inhaber am 24.12.2026 angenommen. Schutz der Signierumgebung nicht belegt | B32 |
+| V-04 | hoch | Schlüsselwechsel in der Firmware, Lauf mit Lieferschlüssel | 7.26, 7.32 |
+| V-05 | mittel | TPM muss nach geänderter Startkette verweigern – am Gerät ungeprüft | 7.32 |
+| V-07 | mittel | Treiber im Kern | 7.24 |
+| V-09 | mittel (Prozess) | 20 grüne Läufe in Folge | 7.28 |
+| V-06, V-14, V-15 | niedrig | in QEMU/KVM behoben (24.12.2026); Durchsicht durch eine zweite Person und Gerät fehlen | 7.23 |
+| V-13 | niedrig | Retpoline im ausgelieferten Bau | 7.23 |
+| N-16 | mittel | Kennwortrest auf dem Installationsstick, Gegenprobe am Gerät | 7.32 |
+| N-18, N-23 | mittel | Weg für Installationen mit altem Prüfsummenformat | 7.34 |
+
+**Angenommene Restrisiken** (Inhaber, 21.12.2026): V-11 zwei Meldungen zu Abhängigkeiten, N-04 Zufallsquelle von KASLR ohne RDRAND,
+N-06 Verfügbarkeit bei verändertem Startmenü, N-13 kein Firmware-Kennwort am Prüfgerät. Für Kundengeräte ist N-13 neu zu entscheiden.
+
+Behobene Befunde mit Nachweis: [archiv/security/VULNERABILITY-REGISTER.md](archiv/security/VULNERABILITY-REGISTER.md).
+
+## Für eine unabhängige Prüfung
+
+Empfohlener Umfang: Kern und Systemaufrufe, Geräte-Handle und Treiberprozesse, Lader und Update, Lieferweg und Signierdienst.
+
+| Schritt | Befehl |
+|---|---|
+| Regeln und Tests | `cargo run -p ultar-check -- all`, `cargo test --workspace --exclude ultar-llm` |
+| Kern im Emulator mit Angriffs- und Rechtetests | `tools/kern-test/ci.sh` |
+| Fuzzing | `bash tools/fuzz/run.sh` |
+| Vergleich gleicher Angriffe mit Ubuntu | `tools/angriffstest/vergleich.sh` |
+
+## Schwachstelle melden
+
+Vertraulich an <info@code-craft.tech>, nicht als öffentliches Ticket. Bitte Version, Schritte und Wirkung nennen. Die maschinenlesbare
+Fassung ist `https://ultar.code-craft.tech/.well-known/security.txt`; sie läuft am 30.06.2027 ab.

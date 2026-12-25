@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Network isolation of cells on the Ultar kernel (docs/integration/zell-netz.md), with zellnetz
+# Network isolation of cells on the Ultar kernel (docs/archiv/integration/zell-netz.md), with zellnetz
 # (kernel/ultar-kern/user/zellnetz.c): a network namespace has only its own loopback (no host loopback service,
 # no abstract Unix name of the host, no way out); with the "internet only" barrier it reaches the internet but
 # not the device's own address, the LAN, broadcast or multicast – only the leased DNS server on port 53; a cell's
@@ -7,7 +7,8 @@
 # barrier in the host namespace forbids its loopback, listening and fixed ports; it survives fork and execve;
 # CLONE_NEWNET needs the MOUNT right; PR_SET_PDEATHSIG ends an orphan with its parent.
 # The QEMU user network uses a public test range (RFC 5737 TEST-NET-2) so "the internet" is a guestfwd address
-# inside the test machine: device 198.51.100.15, DNS .3, 198.51.100.100:8080 answers "INTERNET-OK".
+# inside the test machine: device 198.51.100.15/27, DNS .3, 198.51.100.100:8080 answers "INTERNET-OK" behind the
+# router; the public addresses around the device are its local network and stay closed.
 # A second start in a private network (192.168.77.0/24) checks the barrier's wider form for apps the person gave
 # the local network (`zellnetz lan`): a device there answers, this device's addresses, broadcast, multicast and
 # the shared range stay closed, and nothing widens a barrier.

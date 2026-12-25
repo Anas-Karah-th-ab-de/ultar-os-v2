@@ -245,7 +245,10 @@ fn adding_a_printer_and_printing_need_the_tap_and_nobody_answering_is_no() {
             ..AskPrint::default()
         })
     };
-    for (id, click, trusted) in [(4, DialogClick::Safe, false), (5, DialogClick::Accept, true)] {
+    for (id, click, trusted) in [
+        (4, DialogClick::Safe, false),
+        (5, DialogClick::Accept, true),
+    ] {
         d.ask(id, key(), 0);
         assert_eq!(
             tap(&mut d, click),
@@ -365,7 +368,10 @@ fn the_helpers_step_is_allowed_or_denied_with_a_tap() {
         };
         assert_eq!(reply.result, result);
         let digest = reply.grant.map(|g| g.digest);
-        assert_eq!(digest, (click == DialogClick::Accept).then(|| step.digest()));
+        assert_eq!(
+            digest,
+            (click == DialogClick::Accept).then(|| step.digest())
+        );
     }
 }
 

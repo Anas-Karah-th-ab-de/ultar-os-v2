@@ -8,7 +8,7 @@
 //! positions (`TBT CLOCK Request/Ack`, the four `DDI Clock Select` values, `IO Select TBT`) were
 //! written from memory of `intel_cx0_phy_regs.h` – no copy of that file was at hand, and nothing
 //! of this module has run against hardware yet (it needs a dock; see
-//! `docs/integration/intel-display.md`, "Thunderbolt mode").
+//! `docs/archiv/integration/intel-display.md`, "Thunderbolt mode").
 
 use crate::error::{Error, Result};
 use crate::hw::Hw;

@@ -135,12 +135,7 @@ impl World {
     /// Like [`World::new`], for programs that show no token (an app, the system dialog: on a
     /// device the broker knows them by their user): each of `programs` has a socket of its own
     /// ([`World::socket_of`]), and whoever connects there is that identity.
-    pub fn with_programs(
-        tag: &str,
-        policy: &str,
-        identities: &[&str],
-        programs: &[&str],
-    ) -> World {
+    pub fn with_programs(tag: &str, policy: &str, identities: &[&str], programs: &[&str]) -> World {
         let dir = std::env::temp_dir().join(format!("ultar-svc-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -148,11 +143,14 @@ impl World {
         let socket = dir.join("bus.sock");
         let mut auth = TokenIdentity::new();
         // (whoever tells who is in front, and whose account was removed)
-        for name in identities.iter().chain(&["system.sessiond", "system.accountd"]) {
+        for name in identities
+            .iter()
+            .chain(&["system.sessiond", "system.accountd"])
+        {
             auth = auth.with_token(name, Identity::new(name).unwrap());
         }
-        let mut broker = Broker::builder(Policy::from_toml_str(policy).unwrap())
-            .listen(&socket, Arc::new(auth));
+        let mut broker =
+            Broker::builder(Policy::from_toml_str(policy).unwrap()).listen(&socket, Arc::new(auth));
         for name in programs {
             let who = FixedIdentity::new(Identity::new(name).unwrap());
             broker = broker.listen(&dir.join(format!("{name}.sock")), Arc::new(who));

@@ -43,7 +43,7 @@ ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 bzip2 = "0.6"
 sevenz-rust2 = { version = "0.27", default-features = false, features = ["aes256", "compress"] }
 # RAR 1.5–7 (rarchive, MIT, the archive engine of rustyfiles; written without the UnRAR source, see
-# docs/integration/ultar-files.md). Only the program `ultar-unrar` uses it, in a process of its own
+# docs/archiv/integration/ultar-files.md). Only the program `ultar-unrar` uses it, in a process of its own
 # without rights: it has `unsafe` in its inner loops and reads hostile input, so it never runs inside
 # Files. Pinned: a new version is reviewed before it is taken.
 rarchive = "=0.1.2"

@@ -1,4 +1,4 @@
-// kartentest – rules per network card and per app, and the device's name service (docs/integration/netz-ton-mehrfach.md,
+// kartentest – rules per network card and per app, and the device's name service (docs/archiv/integration/netz-ton-mehrfach.md,
 // OFFEN-PLAN 8.2b). `kartentest namen` checks by itself ("KARTENTEST-namen: ALLES OK"); the other forms do one thing for
 // tools/kern-test/karten-e2e.py, which plays the networks at both cards and judges. Their answer: a line "KARTEN: …".
 //

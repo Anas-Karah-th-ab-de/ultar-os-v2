@@ -5,8 +5,29 @@ use crate::files::SubTrack;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
+use std::time::Duration;
 use ultar_place::Place;
 use ultar_playback::source::Source;
+
+/// What a file did that has played to its end: a line for the log, without its name (whether
+/// the sound server took the sound is seen nowhere else).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Played {
+    /// The time played.
+    pub time: Duration,
+    /// The pictures shown.
+    pub pictures: u64,
+    /// The sound the sound server took (none: nobody heard it).
+    pub heard: Duration,
+}
+
+impl std::fmt::Display for Played {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (time, heard) = (self.time.as_secs_f32(), self.heard.as_secs_f32());
+        write!(f, "played to its end: {time:.1} s, ")?;
+        write!(f, "{} pictures, {heard:.1} s of sound taken", self.pictures)
+    }
+}
 
 /// The play list the window follows (board MediaMusic).
 #[derive(Default)]

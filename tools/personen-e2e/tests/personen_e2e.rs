@@ -1,4 +1,4 @@
-//! One person at a time (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`), end to end on
+//! One person at a time (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`), end to end on
 //! Linux: broker, settings, credential, account and session service and the launcher are real
 //! processes with the shipped bus rules, people sign in with the state machine of the lock
 //! screens. What one person wrote, chose and allowed is not there for the next and is all back
@@ -69,7 +69,11 @@ impl Device {
 
     /// Three files of `name` where the apps of the person in front write.
     fn writes(&self, name: &str) {
-        for at in ["areas/documents/letters/a.txt", "areas/desktop/.b", "appdata/viewer/c"] {
+        for at in [
+            "areas/documents/letters/a.txt",
+            "areas/desktop/.b",
+            "appdata/viewer/c",
+        ] {
             let at = self.dir.join("data").join(at);
             std::fs::create_dir_all(at.parent().unwrap()).unwrap();
             std::fs::write(at, format!("secret of {name}")).unwrap();
@@ -81,7 +85,10 @@ impl Device {
         let all = self.in_place();
         let secrets: Vec<&String> = all.values().filter(|t| t.contains("secret of")).collect();
         let first = secrets.first()?;
-        assert!(secrets.iter().all(|s| s == first), "two people in one place: {all:?}");
+        assert!(
+            secrets.iter().all(|s| s == first),
+            "two people in one place: {all:?}"
+        );
         assert_eq!(secrets.len(), 3, "not whole: {all:?}");
         Some(first.rsplit(' ').next().unwrap().to_owned())
     }
@@ -120,7 +127,11 @@ fn what_one_person_leaves_the_next_never_finds() {
     d.lock.lock();
     assert_eq!(d.sign_in("leila"), Some(SignInError::OtherUser));
     assert!(d.lock.is_locked() && d.app_runs(), "his app goes on");
-    assert_eq!(d.notes(""), ["note-anas"], "and starts anew behind the lock");
+    assert_eq!(
+        d.notes(""),
+        ["note-anas"],
+        "and starts anew behind the lock"
+    );
     d.comes("anas");
     // he signs out: his app ends, and while nobody is in front none starts
     d.leaves();
@@ -129,7 +140,10 @@ fn what_one_person_leaves_the_next_never_finds() {
     d.comes("leila");
     assert_eq!(d.owner(), None);
     let seen = d.in_place();
-    assert!(!seen.keys().any(|at| at.to_string_lossy().contains("anas")), "{seen:?}");
+    assert!(
+        !seen.keys().any(|at| at.to_string_lossy().contains("anas")),
+        "{seen:?}"
+    );
     assert_eq!(d.notes(""), [""; 0]);
     assert_ne!(d.theme(), light);
     assert!(d.admin.call(&ShareList, WAIT).unwrap().shares.is_empty());
@@ -190,7 +204,9 @@ fn whenever_the_launcher_is_killed_nobody_gets_the_things_of_somebody_else() {
         d.writes(name);
         d.leaves();
     }
-    let rounds = std::env::var("ULTAR_E2E_ROUNDS").ok().and_then(|n| n.parse().ok());
+    let rounds = std::env::var("ULTAR_E2E_ROUNDS")
+        .ok()
+        .and_then(|n| n.parse().ok());
     let (mut let_in, mut kept_out) = (0, 0);
     for round in 0..rounds.unwrap_or(24) {
         let name = PEOPLE[round % 2].0;
@@ -246,10 +262,21 @@ fn a_removed_account_leaves_its_files_to_the_administrator_and_nothing_else() {
     let data = RemoveData::Keep;
     let left = users(d.settings.call(&RemoveUser { user, data }, WAIT));
     assert_eq!(left.users.len(), 1);
-    let kept: Vec<_> = d.in_place().into_iter().filter(|(_, t)| t == "secret of leila").collect();
-    assert_eq!(kept.len(), 2, "her documents and her desktop, not her app's data: {kept:?}");
+    let kept: Vec<_> = d
+        .in_place()
+        .into_iter()
+        .filter(|(_, t)| t == "secret of leila")
+        .collect();
+    assert_eq!(
+        kept.len(),
+        2,
+        "her documents and her desktop, not her app's data: {kept:?}"
+    );
     let place = d.dir.join("data/areas/documents");
-    assert!(kept.iter().all(|(at, _)| at.starts_with(&place)), "{kept:?}");
+    assert!(
+        kept.iter().all(|(at, _)| at.starts_with(&place)),
+        "{kept:?}"
+    );
     until("her settings are gone", || !own.exists());
     let people = d.dir.join("data/people");
     until("her folder is gone", || {

@@ -1,4 +1,4 @@
-// What programs of other systems need from the Ultar kernel (docs/integration/ultar-foreign.md, kernel
+// What programs of other systems need from the Ultar kernel (docs/archiv/integration/ultar-foreign.md, kernel
 // gaps found with dpkg/apt): execve resets caught signals; rmdir/unlink each remove only their own kind;
 // a directory named with a trailing slash lists its entries; close_range, sync_file_range, msync, fchdir;
 // pseudo-terminals (/dev/ptmx, /dev/pts/N: line discipline, raw mode, TIOCGPTPEER, owner check).

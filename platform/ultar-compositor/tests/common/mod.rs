@@ -322,6 +322,12 @@ pub fn click(comp: &mut Compositor, x: f64, y: f64) {
     })]);
 }
 
+/// The person asks for what opens next and it comes with their sign: in front of the others, with
+/// the keyboard. (Without the sign a window opens behind the one in use: `without_sign.rs`.)
+pub fn person_asks(comp: &mut Compositor) {
+    comp.state.set_focus(None);
+}
+
 pub fn key(comp: &mut Compositor, code: u16, pressed: bool) {
     let state = if pressed {
         KeyState::Pressed
@@ -460,5 +466,10 @@ pub fn assert_snapshot(name: &str, image: &ultar_compositor::pixels::Image) {
         std::fs::read(&path).unwrap_or_else(|_| panic!("missing snapshot {}", path.display()));
     let reference = ultar_ui::snapshot::Image::decode_png(&bytes, &path).unwrap();
     let (differ, _) = snap.diff(&reference);
-    assert_eq!(differ, 0, "{name}: {differ} pixels differ");
+    if differ != 0 {
+        // what was there instead, for the eye
+        let seen = std::env::temp_dir().join(format!("{name}-seen.png"));
+        std::fs::write(&seen, snap.encode_png().unwrap()).unwrap();
+        panic!("{name}: {differ} pixels differ, see {}", seen.display());
+    }
 }

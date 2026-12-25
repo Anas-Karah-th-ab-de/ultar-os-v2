@@ -1,5 +1,5 @@
 //! A simulated device for the tests: an Ed25519 key, the transcripts of
-//! `docs/DEVICE-IDENTITY.md` §4 built independently of the server code, and the HTTP / WebSocket
+//! `docs/archiv/DEVICE-IDENTITY.md` §4 built independently of the server code, and the HTTP / WebSocket
 //! steps of the protocol.
 
 use super::{Reply, TestServer, SECRET};
@@ -137,7 +137,7 @@ impl TestDevice {
     }
 
     /// The statement of this device's key about the mesh key `mesh_key_hex`
-    /// (`docs/DEVICE-IDENTITY.md` §4.1), holding 30 days from now.
+    /// (`docs/archiv/DEVICE-IDENTITY.md` §4.1), holding 30 days from now.
     pub fn mesh_binding(&self, mesh_key_hex: &str) -> String {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

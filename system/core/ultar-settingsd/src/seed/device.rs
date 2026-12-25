@@ -198,7 +198,7 @@ pub(super) fn accessibility() -> Vec<SettingDef> {
     ];
     vec![
         // The four switches of the sign-in screen (`login.access`): followed by the shell,
-        // the toolkit and the on-screen keyboard (docs/integration/system-services.md).
+        // the toolkit and the on-screen keyboard (docs/archiv/integration/system-services.md).
         SettingDef::flag("accessibility.large_text", P, false),
         SettingDef::flag("accessibility.high_contrast", P, false),
         SettingDef::flag("accessibility.screen_reader", P, false),

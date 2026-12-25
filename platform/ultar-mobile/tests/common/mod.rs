@@ -38,6 +38,7 @@ pub fn sample(locked: bool) -> Mobile {
         Note {
             id: 1,
             app: "org.ultar.phone".into(),
+            sender: "app.phone".into(),
             title: "Layla Haddad".into(),
             body: "Missed call".into(),
             time: "16:20".into(),
@@ -46,6 +47,7 @@ pub fn sample(locked: bool) -> Mobile {
         Note {
             id: 2,
             app: "org.ultar.store".into(),
+            sender: "app.store".into(),
             title: "Ultar Store".into(),
             body: "2 updates ready".into(),
             time: "15:02".into(),

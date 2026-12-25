@@ -92,7 +92,10 @@ fn checkboxes_mark_rows_without_a_keyboard() {
         let name = place(&mut ui, table, Role::ColumnHeader, &Label::data("Name"));
         let mut twice = tap(&mut ui, name);
         twice.extend(tap(&mut ui, name));
-        assert_eq!(twice, [ActionKind::Sorted(0, true), ActionKind::Sorted(0, false)]);
+        assert_eq!(
+            twice,
+            [ActionKind::Sorted(0, true), ActionKind::Sorted(0, false)]
+        );
         // a click on the row itself still chooses it alone
         check(&mut ui, table, "a");
         let row = place(&mut ui, table, Role::TableRow, &Label::data("c"));

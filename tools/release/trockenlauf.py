@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The way of a release up to just before the tag, run without a tag, a real key or a publication (OFFEN-PLAN 7.29;
-docs/integration/release.md "Dry run"). The steps come from the workflows themselves: what runs here is the text that
+docs/archiv/integration/release.md "Dry run"). The steps come from the workflows themselves: what runs here is the text that
 GitHub runs, in a clean clone of the commit. Evidence: out/trockenlauf/<stage>.txt, ergebnis.json.
 
   trockenlauf.py [STAGE…] [--app CRATE]     all stages, or these; --app: the one the stage `lieferung` packs

@@ -169,7 +169,10 @@ fn the_files_of_another_person_are_nothing_new() {
     std::fs::write(his.join("his.pdf"), "x").unwrap();
     swap("anna", "bert");
     b.world.person_in_front(Some("bert"));
-    assert!(added.recv_timeout(longer_than_a_look).is_err(), "Anna's watch");
+    assert!(
+        added.recv_timeout(longer_than_a_look).is_err(),
+        "Anna's watch"
+    );
     let Watching::Id(own) = watch(&b, &b.inv) else {
         panic!("not watched")
     };
@@ -177,7 +180,10 @@ fn the_files_of_another_person_are_nothing_new() {
     // Anna again: her files are the ones she left, a new one is told
     swap("bert", "anna");
     b.world.person_in_front(Some("anna"));
-    assert!(added.recv_timeout(longer_than_a_look).is_err(), "nothing new");
+    assert!(
+        added.recv_timeout(longer_than_a_look).is_err(),
+        "nothing new"
+    );
     std::fs::write(b.inv.join("new.pdf"), "x").unwrap();
     let told = added.recv_timeout(longer_than_a_look);
     assert_eq!(told.ok(), Some(FolderAdded { id }));

@@ -319,7 +319,10 @@ fn nobody_asked(
 ) {
     runtime.logger().log(Level::Warn, "devd.asking_failed");
     let detail = error.to_string();
-    log(err, &messages.t_args("devd.daemon.asking-failed", &[("a", Arg::Str(&detail))]));
+    log(
+        err,
+        &messages.t_args("devd.daemon.asking-failed", &[("a", Arg::Str(&detail))]),
+    );
 }
 
 /// The orderly end: by a stop signal or by `devices.shutdown`.

@@ -2,7 +2,7 @@
 //! (Format in `ultar_secure::signed`). Schlüsseldateien wie bei `uupdate-sign`: eine Hex-Zeile.
 //! Aufrufe:
 //!   uverity-sign sign   --conf verity.conf --key <geheim|ext:name> --out verity.sig [--lab]
-//!     (ext:<name>: ein Schlüssel des Signierprogramms in ULTAR_SIGNER – ein Schlüsseldienst, docs/integration/delivery.md)
+//!     (ext:<name>: ein Schlüssel des Signierprogramms in ULTAR_SIGNER – ein Schlüsseldienst, docs/archiv/integration/delivery.md)
 //!   uverity-sign verify --conf verity.conf --sig verity.sig [--key <oeffentlich>] [--lab]
 //!   uverity-sign pubkey --key <geheim>
 //! `verify` ohne --key prüft gegen die in dieses Werkzeug (und in stage0) eingebauten Schlüssel;

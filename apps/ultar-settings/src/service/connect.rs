@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{self, AppVolume, AudioOutcome, AudioReply, InputLevel, Output};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::{
-    self, Ipv4Config, Ipv4Trial, Ipv6Config, Ipv6State, JoinOutcome, NetOutcome, NetReply,
-    NetworkInfo, SavedNetwork, WifiSecurity,
+    self, Hotspot, Ipv4Config, Ipv4Trial, Ipv6Config, Ipv6State, JoinOutcome, NetOutcome,
+    NetReply, NetworkInfo, SavedNetwork, WifiSecurity,
 };
 use ultar_bus::{Client, Text, TypedSubscription};
 
@@ -48,6 +48,8 @@ pub enum NetCall {
     RevertIpv4(String),
     /// `net.set_ipv6`: a fixed IPv6 address for a wired interface, or automatic.
     Ipv6(String, Ipv6Config),
+    /// `net.set_hotspot`: sharing the internet, on or off and how it is to be.
+    Hotspot(Box<net::SetHotspot>),
 }
 
 /// A join asked of the network service (`net.join`, or `net.join_hidden` for a hidden one).
@@ -114,6 +116,14 @@ pub trait ConnectPort {
     fn ipv6(&mut self) -> PortResult<Ipv6State> {
         Err(PortError::Unavailable)
     }
+    /// `net.hotspot`: where sharing the internet stands.
+    fn hotspot(&mut self) -> PortResult<Hotspot> {
+        Err(PortError::Unavailable)
+    }
+    /// `net.hotspot_password`: what a guest of the Wi-Fi has to type.
+    fn hotspot_password(&mut self) -> PortResult<Option<Secret>> {
+        Err(PortError::Unavailable)
+    }
     /// `audio.app_streams`: the apps that play now, with their volume.
     fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
         Err(PortError::Unavailable)
@@ -144,6 +154,7 @@ pub struct BusConnect {
     join: Option<Receiver<PortResult<JoinOutcome>>>,
     trial: Retained<Ipv4Trial>,
     ipv6: Retained<Ipv6State>,
+    hotspot: Retained<Hotspot>,
     level: Option<TypedSubscription<InputLevel>>,
     /// The last level and when the watch was renewed.
     seen_level: (Option<u8>, Option<Instant>),
@@ -155,6 +166,7 @@ impl BusConnect {
         BusConnect {
             trial: Retained::new(&client),
             ipv6: Retained::new(&client),
+            hotspot: Retained::new(&client),
             level: client.subscribe::<InputLevel>().ok(),
             client,
             search: None,
@@ -288,6 +300,14 @@ impl ConnectPort for BusConnect {
         self.ipv6.get()
     }
 
+    fn hotspot(&mut self) -> PortResult<Hotspot> {
+        self.hotspot.get()
+    }
+
+    fn hotspot_password(&mut self) -> PortResult<Option<Secret>> {
+        Ok(call(&self.client, &net::HotspotPassword {}, CALL_TIMEOUT)?.password)
+    }
+
     fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
         Ok(call(&self.client, &audio::AppStreams {}, CALL_TIMEOUT)?.streams)
     }
@@ -389,6 +409,7 @@ fn more_net(client: &Client, c: NetCall) -> Result<PortResult<NetReply>, NetCall
         NetCall::KeepIpv4(interface) => call(client, &net::KeepIpv4 { interface }, t),
         NetCall::RevertIpv4(interface) => call(client, &net::RevertIpv4 { interface }, t),
         NetCall::Ipv6(interface, config) => call(client, &net::SetIpv6 { interface, config }, t),
+        NetCall::Hotspot(set) => call(client, &*set, t),
         other => return Err(other),
     })
 }
@@ -420,6 +441,14 @@ impl ConnectPort for super::bus::BusStatus {
 
     fn ipv6(&mut self) -> PortResult<Ipv6State> {
         self.connect.ipv6()
+    }
+
+    fn hotspot(&mut self) -> PortResult<Hotspot> {
+        self.connect.hotspot()
+    }
+
+    fn hotspot_password(&mut self) -> PortResult<Option<Secret>> {
+        self.connect.hotspot_password()
     }
 
     fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {

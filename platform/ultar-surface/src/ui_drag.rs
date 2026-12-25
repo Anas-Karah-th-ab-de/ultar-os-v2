@@ -124,10 +124,7 @@ impl UiWindow {
     /// person still holds. The press is over for the widget tree. How it goes on comes with
     /// [`UiWindow::take_drag_events`]; a press that was let go in the meantime ends it at once.
     /// Returns what the widget tree still had to say.
-    pub fn start_drag(
-        &mut self,
-        data: Vec<(String, Vec<u8>)>,
-    ) -> Result<Vec<Action>, ClientError> {
+    pub fn start_drag(&mut self, data: Vec<(String, Vec<u8>)>) -> Result<Vec<Action>, ClientError> {
         let size: usize = data.iter().map(|(_, d)| d.len()).sum();
         if data.is_empty() || size > MAX_DROP {
             return Err(ClientError::InvalidSize);

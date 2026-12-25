@@ -172,7 +172,7 @@ files.thumb.unsupported = لا معاينة لهذا النوع
 files.thumb.too_large = الصورة أكبر من أن تُعايَن
 files.thumb.damaged = الصورة تالفة
 
-## تطبيقات من أنظمة أخرى (docs/FREMD-APPS.md): نافذة التثبيت
+## تطبيقات من أنظمة أخرى (docs/archiv/FREMD-APPS.md): نافذة التثبيت
 files.cmd.install = تثبيت
 files.foreign.title = تثبيت «{name}»؟
 files.foreign.title.done = تم تثبيت «{name}»

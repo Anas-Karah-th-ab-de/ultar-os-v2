@@ -149,12 +149,16 @@ pub struct Slot {
     pub caps: Caps,
     /// Where it is.
     pub state: State,
+    /// The port has said that something is there. One that never did although a device answers behind it cannot tell: where the
+    /// firmware keeps the hot-plug for itself the presence bit may stay 0 (QEMU 11 with ACPI hot-plug, 25.12.2026: every device
+    /// behind a root port was taken off a second after the start).
+    told: bool,
 }
 
 impl Slot {
     /// A slot at the start; `up`: the firmware found something in it.
     pub fn new(caps: Caps, up: bool) -> Slot {
-        Slot { caps, state: if up { State::Up { gone: 0 } } else { State::Empty } }
+        Slot { caps, state: if up { State::Up { gone: 0 } } else { State::Empty }, told: false }
     }
 
     /// Something is there and answers, as far as the port can say.
@@ -169,6 +173,7 @@ impl Slot {
 
     /// One look at `now` (ms).
     pub fn look(&mut self, now: u64, l: Look) -> Step {
+        self.told |= self.there(l);
         let now = now.max(1);
         match self.state {
             State::Empty if l.present || l.link => self.on(now),
@@ -227,6 +232,9 @@ impl Slot {
             }
             return Step::Wait;
         }
+        if !self.told {
+            return Step::Wait;
+        }
         if !l.present || gone != 0 && now - gone >= FLAP_MS {
             self.state = State::Empty;
             return Step::Lost;
@@ -280,7 +288,9 @@ mod tests {
     }
 
     fn up() -> Slot {
-        Slot::new(caps(), true)
+        let mut s = Slot::new(caps(), true);
+        assert_eq!(s.look(0, HERE), Step::Wait);
+        s
     }
 
     #[test]
@@ -373,6 +383,20 @@ mod tests {
     }
 
     #[test]
+    fn a_port_that_never_said_that_its_device_is_there_does_not_take_it_off() {
+        for silent in [NOTHING, Look { link: true, ..NOTHING }, Look { changed: true, ..NOTHING }] {
+            let mut s = Slot::new(caps(), true);
+            for t in 0..100 {
+                assert_eq!(s.look(1000 + 50 * t, silent), Step::Wait);
+            }
+            assert_eq!((s.state, s.waits()), (State::Up { gone: 0 }, false));
+            // from the first time on its word counts
+            assert_eq!(s.look(9000, HERE), Step::Wait);
+            assert_eq!(s.look(9050, NOTHING), Step::Lost);
+        }
+    }
+
+    #[test]
     fn a_link_that_blinks_is_no_farewell_but_a_changed_device_is() {
         let dark = Look { link: false, ..HERE };
         let mut s = up();
@@ -404,7 +428,13 @@ mod tests {
             x ^= x >> 7;
             x ^= x << 17;
             now += x >> 8 & 0xff;
-            let l = Look { present: x & 7 != 0, link: x & 0x38 != 0, button: x & 0x3c0 == 0, fault: x & 0xfc00 == 0, changed: x & 0xf_0000 == 0 };
+            let l = Look {
+                present: x & 7 != 0,
+                link: x & 0x38 != 0,
+                button: x & 0x3c0 == 0,
+                fault: x & 0xfc00 == 0,
+                changed: x & 0xf_0000 == 0,
+            };
             match s.look(now, l) {
                 Step::BringUp => {
                     assert!(!set_up);

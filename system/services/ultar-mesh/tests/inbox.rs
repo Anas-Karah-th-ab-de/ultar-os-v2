@@ -97,7 +97,11 @@ fn the_person_chooses_a_folder_of_their_areas_and_it_is_kept() {
 /// nor gets files there, and it is chosen again when its owner comes back.
 #[test]
 fn the_folder_is_the_one_the_person_in_front_chose() {
-    let world = World::new("mesh-inbox-people", POLICY, &["system.mesh", "app.settings"]);
+    let world = World::new(
+        "mesh-inbox-people",
+        POLICY,
+        &["system.mesh", "app.settings"],
+    );
     let settings = world.client("app.settings");
     let _daemon = mesh(&world, true);
     assert_eq!(inbox(&settings), "");
@@ -110,7 +114,10 @@ fn the_folder_is_the_one_the_person_in_front_chose() {
     world.person_in_front(Some("bert"));
     assert!(wait_until(WAIT, || set(&settings, his)));
     world.person_in_front(Some("anna"));
-    assert!(is(hers), "the first person in front kept what was chosen before");
+    assert!(
+        is(hers),
+        "the first person in front kept what was chosen before"
+    );
     let kept = |name: &str| world.dir.join("state/people").join(name).exists();
     assert!(kept("bert"));
     world.accounts_removed(&["bert"]);

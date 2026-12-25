@@ -134,7 +134,10 @@ impl Rules {
             return self.quiet;
         }
         let seconds = i64::try_from(now_ms / 1000).unwrap_or(0);
-        let offset = self.zone.as_deref().map_or(0, |z| ultar_i18n::tz::offset(z, seconds));
+        let offset = self
+            .zone
+            .as_deref()
+            .map_or(0, |z| ultar_i18n::tz::offset(z, seconds));
         let local = (seconds + i64::from(offset)).rem_euclid(86_400) / 60;
         let (from, until) = (i64::from(self.from), i64::from(self.until));
         if from < until {
@@ -231,8 +234,13 @@ mod tests {
         let v = r.verdict("app.chat", &p, 0).unwrap();
         assert!(!v.sound && v.show.lock == LockShow::Text);
         r.apply("notifications.lock_screen.show", &Flag(false));
-        assert_eq!(r.verdict("app.chat", &p, 0).unwrap().show.lock, LockShow::Nothing);
-        let low = r.verdict("app.other", &post("other", Urgency::Low), 0).unwrap();
+        assert_eq!(
+            r.verdict("app.chat", &p, 0).unwrap().show.lock,
+            LockShow::Nothing
+        );
+        let low = r
+            .verdict("app.other", &post("other", Urgency::Low), 0)
+            .unwrap();
         assert!(!low.show.banner && !low.sound, "in the list only");
         assert!(!r.apply("notifications.app.chat.colour", &Flag(true)));
         assert!(!r.apply("power.mode", &Flag(true)));
@@ -251,7 +259,10 @@ mod tests {
         let mut call = post("phone", Urgency::High);
         call.category = Category::Call;
         let v = r.verdict("system.calld", &call, 0).unwrap();
-        assert!(v.show.banner && !v.sound, "a call is shown and rings by itself");
+        assert!(
+            v.show.banner && !v.sound,
+            "a call is shown and rings by itself"
+        );
     }
 
     #[test]

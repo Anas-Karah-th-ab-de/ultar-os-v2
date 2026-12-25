@@ -3,7 +3,7 @@
 //!
 //! A socket is opened with the **device key**, not with an account token: the device names its
 //! key id, the server answers with a fresh challenge, the device signs the transcript
-//! `ultar-device-signal-v1` (see `docs/DEVICE-IDENTITY.md` §5.4). The socket then serves exactly
+//! `ultar-device-signal-v1` (see `docs/archiv/DEVICE-IDENTITY.md` §5.4). The socket then serves exactly
 //! the number of that key. There is one socket per number: a new sign-in of the device closes its
 //! previous socket, and removing or replacing the device closes the socket at once. A socket that
 //! is not the hub's current one for its number relays nothing.

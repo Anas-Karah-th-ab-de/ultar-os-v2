@@ -47,7 +47,9 @@ impl Kind {
     /// From `guidFormat` of an uncompressed format: four letters and the tail all of them have (UVC, uncompressed payload
     /// §2.9).
     fn of(guid: &[u8]) -> Option<Kind> {
-        const TAIL: [u8; 12] = [0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71];
+        const TAIL: [u8; 12] = [
+            0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
+        ];
         match (guid.get(..4)?, guid.get(4..16)? == TAIL) {
             (b"YUY2", true) => Some(Kind::Yuy2),
             (b"NV12", true) => Some(Kind::Nv12),
@@ -107,6 +109,18 @@ struct Format {
     frames: Vec<(u8, u16, u16)>,
 }
 
+/// The alternate setting `alt` by its endpoint descriptor `d` (`None`: no pictures come over it).
+fn pictures_over(d: &[u8], alt: u8) -> Option<Alt> {
+    let bulk = d[3] & 3 == 2;
+    (bulk || d[3] & 3 == 1 && alt != 0).then(|| Alt {
+        alt,
+        ep: d[2],
+        mps: u16::from_le_bytes([d[4], d[5]]),
+        interval: d[6],
+        bulk,
+    })
+}
+
 /// Reads the camera layout from a configuration descriptor (`None`: no camera there whose pictures can be used).
 pub fn layout(cd: &[u8]) -> Option<Layout> {
     let (mut vc, mut vs, mut uvc) = (None, None, 0x0100);
@@ -117,7 +131,9 @@ pub fn layout(cd: &[u8]) -> Option<Layout> {
     let mut cur = (0u8, 0u8, 0u8, 0u8);
     let mut rest = cd;
     while let [n, kind, ..] = *rest {
-        let Some(d) = rest.get(..n as usize).filter(|d| d.len() >= 2) else { break };
+        let Some(d) = rest.get(..n as usize).filter(|d| d.len() >= 2) else {
+            break;
+        };
         match (kind, cur.2, cur.3) {
             (4, ..) if d.len() >= 9 => {
                 cur = (d[2], d[3], d[5], d[6]);
@@ -130,11 +146,13 @@ pub fn layout(cd: &[u8]) -> Option<Layout> {
             // VC_HEADER: bcdUVC
             (0x24, 0x0E, 1) if d.len() >= 5 && d[2] == 1 => uvc = u16::from_le_bytes([d[3], d[4]]),
             (0x24, 0x0E, 2) if vs == Some(cur.0) => streaming(&mut formats, &mut known, d),
-            (5, 0x0E, 2) if d.len() >= 7 && vs == Some(cur.0) && d[2] & 0x80 != 0 && alts.len() < ALTS_MAX => {
-                let bulk = d[3] & 3 == 2;
-                if bulk || d[3] & 3 == 1 && cur.1 != 0 {
-                    alts.push(Alt { alt: cur.1, ep: d[2], mps: u16::from_le_bytes([d[4], d[5]]), interval: d[6], bulk });
-                }
+            (5, 0x0E, 2)
+                if d.len() >= 7
+                    && vs == Some(cur.0)
+                    && d[2] & 0x80 != 0
+                    && alts.len() < ALTS_MAX =>
+            {
+                alts.extend(pictures_over(d, cur.1));
             }
             _ => {}
         }
@@ -144,9 +162,21 @@ pub fn layout(cd: &[u8]) -> Option<Layout> {
         alts.retain(|a| !a.bulk);
     }
     alts.sort_by_key(|a| a.payload());
-    let f = formats.into_iter().filter(|f| !f.frames.is_empty()).min_by_key(|f| f.kind)?;
+    let f = formats
+        .into_iter()
+        .filter(|f| !f.frames.is_empty())
+        .min_by_key(|f| f.kind)?;
     let (frame, full) = (choose(&f.frames)?, choose_full(&f.frames)?);
-    (!alts.is_empty()).then_some(Layout { vc: vc?, vs: vs?, uvc, kind: f.kind, format: f.index, frame, full, alts })
+    (!alts.is_empty()).then_some(Layout {
+        vc: vc?,
+        vs: vs?,
+        uvc,
+        kind: f.kind,
+        format: f.index,
+        frame,
+        full,
+        alts,
+    })
 }
 
 /// A class-specific descriptor `d` of the streaming interface: a format or one of its frames.
@@ -160,7 +190,10 @@ fn streaming(formats: &mut Vec<Format>, known: &mut bool, d: &[u8]) {
         // VS_FRAME_UNCOMPRESSED, VS_FRAME_MJPEG
         Some(5 | 7) if *known && d.len() >= 9 => {
             if let Some(f) = formats.last_mut().filter(|f| f.frames.len() < FRAMES_MAX) {
-                let (w, h) = (u16::from_le_bytes([d[5], d[6]]), u16::from_le_bytes([d[7], d[8]]));
+                let (w, h) = (
+                    u16::from_le_bytes([d[5], d[6]]),
+                    u16::from_le_bytes([d[7], d[8]]),
+                );
                 if f.kind == Kind::Mjpeg || f.kind.octets(w, h).is_some() {
                     f.frames.push((d[3], w, h));
                 }
@@ -172,7 +205,11 @@ fn streaming(formats: &mut Vec<Format>, known: &mut bool, d: &[u8]) {
     // the first one of its kind is used
     *known = kind.is_some_and(|k| !formats.iter().any(|f| f.kind == k));
     if let Some(kind) = kind.filter(|_| *known) {
-        formats.push(Format { kind, index: d[3], frames: Vec::new() });
+        formats.push(Format {
+            kind,
+            index: d[3],
+            frames: Vec::new(),
+        });
     }
 }
 
@@ -185,8 +222,12 @@ pub fn choose(frames: &[(u8, u16, u16)]) -> Option<(u8, u16, u16)> {
     if let Some(f) = frames.iter().find(|f| (f.1, f.2) == WANT) {
         return Some(*f);
     }
-    let big = frames.iter().filter(|f| f.1 >= WANT.0 && f.2 >= WANT.1).min_by_key(|f| area(f));
-    big.or_else(|| frames.iter().max_by_key(|f| area(f))).copied()
+    let big = frames
+        .iter()
+        .filter(|f| f.1 >= WANT.0 && f.2 >= WANT.1)
+        .min_by_key(|f| area(f));
+    big.or_else(|| frames.iter().max_by_key(|f| area(f)))
+        .copied()
 }
 
 /// The frame of the full picture: exactly [`WANT_FULL`], else the largest that is not larger,
@@ -195,8 +236,12 @@ pub fn choose_full(frames: &[(u8, u16, u16)]) -> Option<(u8, u16, u16)> {
     if let Some(f) = frames.iter().find(|f| (f.1, f.2) == WANT_FULL) {
         return Some(*f);
     }
-    let fits = frames.iter().filter(|f| f.1 <= WANT_FULL.0 && f.2 <= WANT_FULL.1).max_by_key(|f| area(f));
-    fits.or_else(|| frames.iter().min_by_key(|f| area(f))).copied()
+    let fits = frames
+        .iter()
+        .filter(|f| f.1 <= WANT_FULL.0 && f.2 <= WANT_FULL.1)
+        .max_by_key(|f| area(f));
+    fits.or_else(|| frames.iter().min_by_key(|f| area(f)))
+        .copied()
 }
 
 /// Length of the probe/commit structure for a class version.
@@ -220,14 +265,20 @@ pub fn probe(len: usize, format: u8, frame: u8) -> Vec<u8> {
 
 /// `dwMaxPayloadTransferSize` of a probe answer.
 pub fn max_payload(p: &[u8]) -> usize {
-    p.get(22..26).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    p.get(22..26)
+        .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
 }
 
 /// The alternate settings to try for a payload, best first: those that carry it from the
 /// largest down (a large payload per interval finishes a picture in few intervals, so a missed
 /// interval costs few pictures), else the largest there is.
 pub fn alt_order(alts: &[Alt], payload: usize) -> Vec<Alt> {
-    let mut v: Vec<Alt> = alts.iter().filter(|a| a.payload() >= payload).rev().copied().collect();
+    let mut v: Vec<Alt> = alts
+        .iter()
+        .filter(|a| a.payload() >= payload)
+        .rev()
+        .copied()
+        .collect();
     if v.is_empty() {
         v.extend(alts.last().copied());
     }

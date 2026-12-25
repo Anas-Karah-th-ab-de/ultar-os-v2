@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What the gates of tools/kern-test/ci.sh need built, every piece once (docs/integration/ci.md "Vorbau"). Before 24.12.2026
+# What the gates of tools/kern-test/ci.sh need built, every piece once (docs/archiv/integration/ci.md "Vorbau"). Before 24.12.2026
 # each gate built for itself: the kernel twice in every job, eleven laboratory kernels one after the other (55-97 s each on
 # one processor), the services eight times with other package lists.
 #   vorbau.sh <piece>…       builds these pieces side by side into $VORBAU/<piece>/ (default out/vorbau), one line each
@@ -116,7 +116,7 @@ bau_kern-start() {
 
 # the test programs beside the image's programs, <package>:<example>; and programs the build computer runs, <package>:<bin>
 PROBEN="ultar-init:inittest ultar-launcher:launchtest ultar-launcher:foreignapp ultar-launcher:appstest ultar-launcher:appsprobe \
-  ultar-desktop:desktoptest phone-e2e:modemdoppel phone-e2e:telefontest ultar-displayd:svctest settings-e2e:settingstest \
+  ultar-desktop:desktoptest ultar-shell-host:huelldoppel phone-e2e:modemdoppel phone-e2e:telefontest ultar-displayd:svctest settings-e2e:settingstest \
   ultar-powerd:dienstetest ultar-hal-gfx:helligkeit ultar-btd:btd-e2e ultar-call:pcmtest ultar-call:kameratest ultar-volumed:formatieren \
   ultar-volumed:platten ultar-vpnd:vpnprobe ultar-eap:eap-partner ultar-foreign:componenttest ultar-foreign:foreigntest \
   ultar-mesh:meshpaar ultar-catalog:catalog-sign"

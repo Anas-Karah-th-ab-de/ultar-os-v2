@@ -1,4 +1,4 @@
-//! What each click does (docs/ui/CLICKS.md): action → state change + service calls. No
+//! What each click does (docs/referenz/CLICKS.md): action → state change + service calls. No
 //! drawing here; the [`Outcome`] tells the app what to rebuild.
 
 mod about;
@@ -21,6 +21,7 @@ pub(crate) mod models;
 mod more;
 mod network;
 pub mod network_ipv6;
+pub mod network_share;
 mod notify_app;
 pub mod pages;
 mod panel;
@@ -125,6 +126,8 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
                 crate::areas::StatusKind::Network => {
                     network::load_trial(state, ports);
                     network_ipv6::load(state, ports);
+                    state.status.lines.hotspot_password = None;
+                    network_share::load(state, ports);
                 }
                 _ => {}
             }
@@ -225,7 +228,10 @@ pub fn load_page_light(state: &mut State, ports: &mut Ports) {
             load_status(state, ports, kind);
             match kind {
                 crate::areas::StatusKind::Sound => sound::follow(state, ports),
-                crate::areas::StatusKind::Network => network_ipv6::load(state, ports),
+                crate::areas::StatusKind::Network => {
+                    network_ipv6::load(state, ports);
+                    network_share::load(state, ports);
+                }
                 _ => {}
             }
         }
@@ -323,7 +329,8 @@ pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
 /// Reads every settingsd panel (generic pages, search, Displays).
 pub fn load_panels(state: &mut State, ports: &mut Ports) {
     match ports.settings.list(None) {
-        Ok(panels) => {
+        Ok(mut panels) => {
+            crate::wired::offer_what_works(&mut panels);
             state.display.apply_panels(&panels);
             state.panels = panels;
             state.panels_error = None;
@@ -373,6 +380,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if wifi::owns(a) => wifi::handle(c, a, kind),
         a if network::owns(a) => network::handle(c, a, kind),
         a if network_ipv6::owns(a) => network_ipv6::handle(c, a, kind),
+        a if network_share::owns(a) => network_share::handle(c, a, kind),
         a if sound::owns(a) => sound::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),
         a if flows::owns(a) => flows::handle(c, a, kind),

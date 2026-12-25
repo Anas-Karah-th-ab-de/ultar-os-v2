@@ -1,4 +1,4 @@
-// zellnetz – network isolation of cells on the Ultar kernel (docs/integration/zell-netz.md).
+// zellnetz – network isolation of cells on the Ultar kernel (docs/archiv/integration/zell-netz.md).
 //
 //   zellnetz                 every check; verdict line "ZELLNETZ: ALLES OK"
 //   zellnetz lan             the barrier's wider form on a machine in a private network; verdict "ZELLNETZ-LAN: ALLES OK"
@@ -6,7 +6,8 @@
 //
 // QEMU user network with a public test range (tools/kern-test/zell-netz-e2e.sh):
 //   net=198.51.100.0/24 (device .15, router .2, DNS .3), guestfwd 198.51.100.100:8080 -> "INTERNET-OK"
-// so "the internet" is an address the barrier lets through, without leaving the test machine.
+// The device then takes itself for one of 198.51.100.0/27: "the internet" is an address behind the router, and the
+// barrier lets it through without leaving the test machine; what is around the device has public addresses here.
 // For `lan`: net=192.168.77.0/24, guestfwd 192.168.77.100:8080 -> "LAN-OK" (a printer, a NAS).
 #define _GNU_SOURCE
 #include <arpa/inet.h>
@@ -41,12 +42,15 @@
 #define HOST_UDP 7002
 #define CELL_TCP 7003   // a service inside a cell
 #define NET_IP "198.51.100.100"
+#define NET_ROUTER "198.51.100.2"
+#define NET_NEAR "198.51.100.20"    // a device around this one, with a public address
+#define NET_ALL "198.51.100.31"     // everybody there
 #define NET_PORT 8080
 #define LAN_IP "192.168.77.100"
 #define ABSTRACT "zellnetz-host"
 
 static int fails;
-static char own_ip[32], dns_ip[32];
+static char own_ip[32], dns_ip[32], card[300];
 
 #define CHECK(c, ...)                                                                                                   \
     do {                                                                                                                \
@@ -214,6 +218,7 @@ static int lease(void) {
             if (strstr(text, "state=bound") && a && n) {
                 sscanf(a + 8, "%31[0-9.]", own_ip);
                 sscanf(n + 4, "%31[0-9.]", dns_ip);
+                snprintf(card, sizeof card, "%s", path);
                 closedir(d);
                 return 1;
             }
@@ -227,6 +232,15 @@ static int lease(void) {
     }
     if (d) closedir(d);
     return 0;
+}
+
+// the same address in a smaller network: the test service is behind the router from now on
+static int narrow(void) {
+    char text[128];
+    int fd = open(card, O_WRONLY), n = snprintf(text, sizeof text, "static %s/27 %s %s", own_ip, NET_ROUTER, dns_ip);
+    int ok = fd >= 0 && write(fd, text, n) == n;
+    close(fd);
+    return ok;
 }
 
 // ------------------------------------------------------------------ cells
@@ -273,7 +287,9 @@ static void cell_internet_only(void) {
         r = tcp_to(lan[i], 80, NULL);
         CHECK(r == EACCES, "LAN address %s is refused (%s)", lan[i], err(r));
     }
-    const char *bc[] = {"255.255.255.255", "224.0.0.251", "198.51.100.255"};
+    r = tcp_to(NET_NEAR, 80, NULL);
+    CHECK(r == EACCES, "a device around this one is refused, also with a public address: %s (%s)", NET_NEAR, err(r));
+    const char *bc[] = {"255.255.255.255", "224.0.0.251", NET_ALL};
     for (unsigned i = 0; i < sizeof bc / sizeof *bc; i++) {
         r = udp_to(bc[i], 5353);
         CHECK(r == EACCES, "broadcast/multicast %s is refused (%s)", bc[i], err(r));
@@ -560,6 +576,7 @@ int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc > 1 && !strcmp(argv[1], "lan")) return lan();
     CHECK(lease(), "DHCP lease: device %s, DNS %s", own_ip, dns_ip);
+    CHECK(narrow(), "a network of 32 addresses, the test service behind its router");
     int host_tcp = serve(SOCK_STREAM, "127.0.0.1", HOST_TCP);
     int host_udp = serve(SOCK_DGRAM, "127.0.0.1", HOST_UDP);
     int host_abs = abstract_listen();

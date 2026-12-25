@@ -33,6 +33,8 @@ pub(super) struct Link {
     pub dhcp: Client,
     pub lease: Option<Lease>,
     pub signal: Option<u8>,
+    /// The same as the driver says it (dBm).
+    pub dbm: Option<i8>,
     pub signal_at: u64,
     /// When the kernel's lease was read back last ([`IpLayer::kernel_dhcp`]).
     ///
@@ -196,8 +198,9 @@ impl WifiCore {
             sup,
             sign_in: sign_in.map(Box::new),
             dhcp: Client::new(iface.mac, u32::from_ne_bytes(xid), now),
-            lease: None,
+            lease: self.roam.lease.take(),
             signal: Some(WifiCore::percent(bss.signal_mbm)),
+            dbm: i8::try_from(bss.signal_mbm / 100).ok(),
             signal_at: now,
             lease_at: now,
             gone_checks: 0,
@@ -209,10 +212,11 @@ impl WifiCore {
 
     pub(super) fn drop_link(&mut self) {
         if let Some(l) = self.link.take() {
-            drop(l);
+            self.roam.lease = l.lease.filter(|_| self.roam.moving());
             self.end_sign_in();
             self.hang_up();
-            if let Some(i) = &self.iface {
+            // (another access point of the same network: the address is the same there)
+            if let Some(i) = self.iface.as_ref().filter(|_| !self.roam.moving()) {
                 let _ = self.ip.deconfigure(&i.name);
             }
             self.ip.close();
@@ -273,6 +277,7 @@ impl WifiCore {
                     Ok(Some(dbm)) => {
                         link.gone_checks = 0;
                         link.signal = Some(WifiCore::percent(i32::from(dbm) * 100));
+                        link.dbm = Some(dbm);
                     }
                     Err(NetError::Kernel(ENOTCONN | ENOENT) | NetError::NoDevice) => {
                         link.gone_checks = link.gone_checks.saturating_add(1);

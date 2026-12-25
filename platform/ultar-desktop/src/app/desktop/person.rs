@@ -1,4 +1,4 @@
-//! One person at a time (`docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6): for each person
+//! One person at a time (`docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6): for each person
 //! who comes in front the shell starts anew, with its connections to the compositor and the bus.
 //! So nothing one person left in it – notices, recent apps, searches, the names of their files,
 //! the helper's sheet, a text copied from it – is there for the next: it went with the old one.
@@ -27,10 +27,11 @@ impl Link {
 impl DesktopApp {
     /// How often the loop looks at the bus when nothing else happens.
     pub(super) fn bus_poll(&self) -> Duration {
-        match self.shell.d.svc.power.front() {
+        let wait = match self.shell.d.svc.power.front() {
             Some(None) if self.shell.user.is_empty() => NOBODY_POLL,
             _ => BUS_POLL,
-        }
+        };
+        self.link.as_ref().map_or(wait, |link| link.door.rest(wait))
     }
 
     /// Who is in front, when this is not their shell (empty: nobody).

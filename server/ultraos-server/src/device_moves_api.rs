@@ -1,4 +1,4 @@
-//! HTTP endpoints that move a number to another key (`docs/DEVICE-IDENTITY.md` §5.6, §5.7):
+//! HTTP endpoints that move a number to another key (`docs/archiv/DEVICE-IDENTITY.md` §5.6, §5.7):
 //! replacement signed by the old device, and replacement of a lost device with password,
 //! cool-down and notice. Same order as in [`crate::device_api`]: authenticate, parse, consume the
 //! challenge, verify every signature, then one database transaction.

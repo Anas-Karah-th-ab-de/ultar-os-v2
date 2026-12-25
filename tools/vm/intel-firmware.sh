@@ -50,7 +50,7 @@ done
 
 # WLAN: per prefix in gen_iwl.rs KNOWN the firmware gen_iwl.rs picks, and its .pnvm. Newer linux-firmware
 # names the core release (`-c107.ucode`); such a name ranks above the plain API numbers (`-101.ucode`),
-# up to the newest core the driver is built and checked against (IWL_CORE_MAX, docs/integration/wlan.md):
+# up to the newest core the driver is built and checked against (IWL_CORE_MAX, docs/archiv/integration/wlan.md):
 # the Beelink's BE200 crashed with -101 (fw-error lmac 0x71, 10.12.2026), its driver speaks c107.
 IWL_CORE_MAX=107
 # For the reference card exactly that core, whatever the build computer's package has: Ubuntu 24.04 ends at c103, whose

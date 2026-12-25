@@ -224,7 +224,9 @@ fn run(o: Options) -> Result<(), String> {
         }
         // a recording goes on without anybody touching anything; a picture alone does not keep
         // a forgotten device open
-        window.keep_awake(app.recording()).map_err(|e| e.to_string())?;
+        window
+            .keep_awake(app.recording())
+            .map_err(|e| e.to_string())?;
         window.draw().map_err(|e| e.to_string())?;
     }
 }

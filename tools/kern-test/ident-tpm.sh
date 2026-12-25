@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The device identity on the Ultar kernel with a TPM 2.0 (swtpm), start by start on one data disk (OFFEN-PLAN 7.17;
-# docs/DEVICE-IDENTITY.md §12): an installation without a TPM keeps its code when it gets one, the plain secret goes from the disk
+# docs/archiv/DEVICE-IDENTITY.md §12): an installation without a TPM keeps its code when it gets one, the plain secret goes from the disk
 # at the second start; the same disk in a machine with another TPM gets an identity of its own and the first machine keeps
 # hers; without the TPM the sealed identity is neither shown nor replaced; the kernel's key stays the same over all starts of
 # one TPM and never reaches the log. Then the manufacturer's certificate: requested by the machine, given by a production

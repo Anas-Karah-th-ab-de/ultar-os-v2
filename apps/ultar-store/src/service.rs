@@ -133,20 +133,19 @@ impl Desk for BusDesk {
 }
 
 /// Opens the Store's Updates page: with the URI for a fresh window, else the window that is
-/// open already comes to the front.
+/// open already comes to the front. The person pressed the button for it: the shell gives the
+/// window its sign.
 fn show_updates(client: &Client) {
-    let start = |uri: Option<String>| launcher::Start {
+    let start = launcher::Start {
         app: watch::OWN_APP.to_owned(),
         role: Role::Ui,
         activation_token: None,
-        uri,
+        uri: Some(watch::UPDATES_URI.to_owned()),
         new_window: false,
     };
-    if client
-        .call(&start(Some(watch::UPDATES_URI.to_owned())), CALL_TIMEOUT)
-        .is_err()
-    {
-        let _ = client.call(&start(None), CALL_TIMEOUT);
+    let start = start.signed(client);
+    if client.call(&start, CALL_TIMEOUT).is_err() {
+        let _ = client.call(&launcher::Start { uri: None, ..start }, CALL_TIMEOUT);
     }
 }
 

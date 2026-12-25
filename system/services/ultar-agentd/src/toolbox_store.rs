@@ -7,7 +7,7 @@
 
 use crate::toolbox::{done, BusTools, BAD, CALL_TIME};
 use crate::tools::{Call, Outcome};
-use ultar_bus::messages::launcher::{List, Role, Start};
+use ultar_bus::messages::launcher::List;
 use ultar_bus::messages::store::{words_ok, Search, SearchReply, ERROR_NO_CATALOG, ERROR_WORDS};
 use ultar_bus::{BusError, ErrorCode};
 
@@ -84,19 +84,12 @@ impl BusTools<'_> {
         let Some(uri) = link(call.arg("app")) else {
             return Some(done(false, BAD));
         };
-        let start = Start {
-            app: STORE.to_owned(),
-            role: Role::Ui,
-            activation_token: None,
-            uri: Some(uri),
-            new_window: false,
-        };
-        Some(match self.client.call(&start, CALL_TIME) {
-            Ok(_) => done(
+        Some(match self.show(STORE, Some(uri)) {
+            true => done(
                 true,
                 "the Store shows it; installing or removing is the person's step there",
             ),
-            Err(_) => done(false, "the Store could not be opened"),
+            false => done(false, "the Store could not be opened"),
         })
     }
 }

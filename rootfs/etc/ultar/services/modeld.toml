@@ -1,4 +1,4 @@
-# The model packs of the helper (docs/integration/ultar-modeld.md, ADR adr-modellpakete):
+# The model packs of the helper (docs/archiv/integration/ultar-modeld.md, ADR adr-modellpakete):
 # offers `model.state` and `model.install`. It finds signed packs on the drives
 # (/media/<drive>/ultar-models), asks an administrator in the system dialog and installs into
 # /data/ultar/models, checking every part and every file against the signed manifest.

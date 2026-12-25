@@ -66,7 +66,7 @@ impl Hda {
         if self.adc.is_some() {
             self.adc = self.afg().and_then(|fg| self.ein_einrichten(fg)).map(|w| w.0);
         }
-        self.pcm_start(self.offen);
+        self.pcm_start(self.offen, true);
         self.bild_again();
         Ok(())
     }

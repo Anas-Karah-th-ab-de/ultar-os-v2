@@ -2,7 +2,7 @@
 //!
 //! A bundle carries **no file names and no paths**; payloads are identified by their position,
 //! which the signed manifest defines. Every length is checked against a fixed limit before any
-//! memory is allocated for it. Layout: `docs/SYSTEM-UPDATE.md` §2.4.
+//! memory is allocated for it. Layout: `docs/archiv/SYSTEM-UPDATE.md` §2.4.
 
 use crate::error::{Malformed, UpdateError};
 use crate::keys::{MAX_CHAIN, MAX_ROTATION};

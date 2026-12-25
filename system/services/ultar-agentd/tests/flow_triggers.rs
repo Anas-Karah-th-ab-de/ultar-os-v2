@@ -116,12 +116,18 @@ fn a_flow_ends_with_the_person_it_runs_for() {
     quiet_for(1);
     message(&b, "good night");
     let asked = || !b.seen.dialogs.lock().unwrap().is_empty();
-    assert!(wait_until(WAIT, asked), "the flow never came to its first step");
+    assert!(
+        wait_until(WAIT, asked),
+        "the flow never came to its first step"
+    );
     b.world.person_in_front(Some("omar"));
     quiet_for(1);
     b.seen.hold.store(false, Ordering::SeqCst);
     quiet_for(2);
-    assert!(!b.seen.powered_off.load(Ordering::SeqCst), "amal's yes, in omar's session");
+    assert!(
+        !b.seen.powered_off.load(Ordering::SeqCst),
+        "amal's yes, in omar's session"
+    );
     assert_eq!(muted(&b), 0);
     let list = b.shell.subscribe::<Activity>().unwrap();
     let list = list.recv_timeout(WAIT).unwrap();

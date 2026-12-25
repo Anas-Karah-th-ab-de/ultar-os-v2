@@ -1,6 +1,6 @@
 #!/bin/sh
-# The Linux area of the apps from other systems (docs/integration/ultar-foreign.md,
-# docs/FREMD-APPS.md stage P2): a minimal Ubuntu tree whose programs run in the cells of
+# The Linux area of the apps from other systems (docs/archiv/integration/ultar-foreign.md,
+# docs/archiv/FREMD-APPS.md stage P2): a minimal Ubuntu tree whose programs run in the cells of
 # profile app.foreign (read-only, nosuid, nodev as their root) and whose package manager
 # runs only in ultar-foreign's installation cell.
 #
@@ -30,7 +30,7 @@
 #   component/                   the UNSIGNED component for the Ultar Store (tools/foreign/write-component.sh:
 #                                manifest, payload, archive, catalogue table) – packed for the portal with
 #                                tools/release/pack-upload.sh components OUT/component; the release
-#                                server signs it (docs/integration/portal-publish.md)
+#                                server signs it (docs/archiv/integration/portal-publish.md)
 #   foreign.linux-runtime-*.uap  the signed component and its archive (*.tar.gz, with ULTAR_PKG_KEY)
 #
 # Test builds: with TEST_EXTRA or TEST_PACKAGE the area gets etc/ultar-test-build and NO component is
@@ -243,7 +243,7 @@ fi
 # --- the area's own settings -------------------------------------------------------------
 # No set-id program after any later dpkg run either (the installation cell runs dpkg).
 cat >"$TREE/etc/apt/apt.conf.d/99ultar" <<'APT'
-// Ultar Linux area (docs/integration/ultar-foreign.md)
+// Ultar Linux area (docs/archiv/integration/ultar-foreign.md)
 APT::Install-Recommends "false";
 APT::Install-Suggests "false";
 // the installation cell is the sandbox: no switch to _apt (no set-id in the cell)
@@ -260,7 +260,7 @@ DNS
 # PulseAudio (below) is for programs that speak nothing else; it comes with the package.
 # Sound: the area's default ALSA device hands its PCM (48 kHz, stereo, 16 bit) to ultar-sound in
 # the bridge directory of the cell, which plays it through the app's socket of the sound server
-# (docs/integration/ultar-foreign.md, "Sound"). Recording is the device pcm_ultar (built below):
+# (docs/archiv/integration/ultar-foreign.md, "Sound"). Recording is the device pcm_ultar (built below):
 # it asks the sound server, which lets an app record only while the person allows exactly this app;
 # any other app hears silence.
 cat >"$TREE/etc/asound.conf" <<'ALSA'
@@ -328,7 +328,7 @@ in_chroot chroot "$TREE" sh -ec '
 ' || { tail -20 "$TREE/tmp/alsa-ultar/build.log"; fail "the recording device (pcm_ultar) was not built"; }
 rm -rf "$TREE/tmp/alsa-ultar"
 [ -s "$TREE/usr/lib/ultar/alsa/libasound_module_pcm_ultar.so" ] || fail "no pcm_ultar in the area"
-# PulseAudio for programs that speak nothing else (docs/integration/ultar-foreign.md, "PulseAudio"):
+# PulseAudio for programs that speak nothing else (docs/archiv/integration/ultar-foreign.md, "PulseAudio"):
 # the program's first connection starts a daemon of its own in its cell (autospawn), which plays
 # and records through the two ALSA devices above. The package's ALSA hook is put aside: with it
 # every plain ALSA program would start that daemon too.
@@ -423,7 +423,7 @@ mke2fs -q -t ext4 -L ultar-linux -m 0 -E root_owner=0:0 -d "$TREE" "$IMAGE" "${s
 e2fsck -fn "$IMAGE" >/dev/null 2>&1 || fail "the image does not check"
 (cd "$OUT" && sha256sum "$(basename "$IMAGE")" >"$(basename "$IMAGE").sha256")
 
-# the component is two files (docs/integration/ultar-foreign.md, „Der Linux-Bereich als
+# the component is two files (docs/archiv/integration/ultar-foreign.md, „Der Linux-Bereich als
 # Komponente“): the tree as a streamed archive of any size, and a small signed package that
 # pins its size and SHA-256 (the Store's and the launcher's package limits only see this one).
 # „Windows-Programme“ is the same area with Wine: its own file names, the same id.

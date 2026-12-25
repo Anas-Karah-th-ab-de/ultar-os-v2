@@ -3,14 +3,14 @@
 **Alle Tafeln freigegeben vom Inhaber 21.12.2026** („Freigabe alle entwurf“, PR #199); Umsetzung offen. Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
-nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **28 Tafeln, 374 klickbare Elemente**, davon 60 neue Aktionen.
+nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
+Gesamt: **49 Tafeln, 718 klickbare Elemente**, davon 99 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
 Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vorschau/`, die Tafeln selbst in `project/`).
 
-Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NEU** = neue Aktion dieser Tafeln (Text = freigegebene Definition; kommt bei der Umsetzung nach `actions.py`).
+Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`; **NEU** = neue Aktion dieser Tafeln (Text = freigegebene Definition; kommt bei der Umsetzung nach `actions.py`).
 
 | Tafel | Zeile(n) in OFFEN-PLAN | Was sie zeigt | Klicks | Status |
 |---|---|---|---|---|
@@ -33,6 +33,25 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [TasksPerformance](vorschau/TasksPerformance.png) | 11.22 | Aufgaben, Leistung · dunkel · Arabisch: je Messwert eine Karte mit den letzten zwei Minuten; zwei Ströme (Netz, Platte) stehen über und unter der Grundlinie, die Seite unterscheidet sie, nicht nur die Farbe (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [TasksPerformancePhone](vorschau/TasksPerformancePhone.png) | 11.22 | Aufgaben, Leistung am Handy · hell · Englisch: die Karten untereinander, die Prozessoren in drei Spalten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CompactHomeLow](vorschau/CompactHomeLow.png) | 7.35 | Handy 360 × 760 · dunkel · Arabisch: eine volle Seite steht enger (Zellen 80, Abstände 8), damit drei Reihen und die Favoritenzeile über der Navigationsleiste Platz haben (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 24 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SysDriveUnlock](vorschau/SysDriveUnlock.png) | 9.9b | Systemdialog · dunkel · Arabisch: ein verschlüsseltes Laufwerk wird eingesteckt oder gewählt; ein falsches Kennwort wird am Feld gesagt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 3 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SysDrivePassword](vorschau/SysDrivePassword.png) | 9.9b | Systemdialog · hell · Englisch: neues Kennwort beim Verschlüsseln, zweimal, mindestens 8 Zeichen; das Kennwort sieht nur der Laufwerksdienst (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactDriveUnlock](vorschau/CompactDriveUnlock.png) | 9.9b | Handy · dunkel · Arabisch: dieselbe Frage als Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactDrivePassword](vorschau/CompactDrivePassword.png) | 9.9b | Handy · hell · Englisch: neues Kennwort eines Laufwerks (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 6 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [DisksLocked](vorschau/DisksLocked.png) | 9.9b | Datenträger · dunkel · Arabisch: verschlüsselter Stick und verschlüsselte Partition eines anderen Systems (nur lesbar) mit „Entsperren…“ (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [DisksFormatSecret](vorschau/DisksFormatSecret.png) | 9.9b · 9.13 | Datenträger · Formatieren · hell · Englisch: „Mit Kennwort verschlüsseln“ (LUKS2); war das Laufwerk verschlüsselt, wird zuerst sein Schlüssel zerstört (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 11 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [DisksPartitions](vorschau/DisksPartitions.png) | 9.13 | Datenträger · dunkel · Arabisch: jede Platte mit Zustand (SMART/NVMe), Partitionen und freiem Platz; die Platte, von der Ultar OS läuft, wird gezeigt und nicht geändert (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [DisksCreate](vorschau/DisksCreate.png) | 9.13 | Datenträger · hell · Englisch: neue Partition mit Name, Größe, Dateisystem und Verschlüsselung; was nicht passt, steht am Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [DisksDelete](vorschau/DisksDelete.png) | 9.13 | Datenträger · dunkel · Arabisch: vor jedem Verlust eine Frage mit dem, was verloren geht; danach der Verwalter im Systemdialog (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 11 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [DisksErase](vorschau/DisksErase.png) | 9.9a | Datenträger · hell · Englisch: ganze Platte sicher löschen – angeboten wird nur, was diese Platte kann; nie für die Startplatte oder eine mit den Daten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [DisksWork](vorschau/DisksWork.png) | 9.9a · 9.13 | Datenträger · dunkel · Arabisch: eine Änderung läuft – Fortschritt an der Platte, solange ohne ihre Knöpfe; das Ergebnis steht danach an derselben Stelle (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ExplorerLocked](vorschau/ExplorerLocked.png) | 9.9b | Dateien · hell · Englisch: ein gesperrtes Laufwerk steht mit Schloss in der Seitenleiste und als Kachel; ein Klick fragt nach dem Kennwort (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 18 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [FilesPack](vorschau/FilesPack.png) | 9.8b | Dateien · „Packen…“ · dunkel · Arabisch: Name, Art mit einem Satz dazu, Kennwort zweimal, Aufteilen; „Als zip packen“ bleibt der schnelle Weg ohne Frage (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 32 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactFilesPack](vorschau/CompactFilesPack.png) | 9.8b | Dateien am Handy · hell · Englisch: dieselbe Frage; ist das Fenster niedriger, rollen die Angaben und die Knöpfe bleiben stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SharedFolders](vorschau/SharedFolders.png) | 9.3 | Dateien · dunkel · Arabisch: „Freigegebene Ordner“ nach Empfängern getrennt, mit dem, was eine Freigabe dort bedeutet; neu kopieren, Beenden; ein verschwundenes Original wird gesagt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 32 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ShareWith](vorschau/ShareWith.png) | 9.3 | Dateien · hell · Englisch: „Freigeben für ▸“ hakt an, wer das Element schon hat – noch einmal gewählt endet die Freigabe; „Alle Freigaben“ führt auf die Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 43 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactFiles](vorschau/CompactFiles.png) | 9.3 | Dateien am Handy · dunkel · Arabisch: Titel mit ganzem Namen, Suche in einer eigenen Zeile, „Mehr“ mit dem Menü des Ordners; ein Tipp öffnet, gehalten kommt das Menü (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 18 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactSharedFolders](vorschau/CompactSharedFolders.png) | 9.3 | Dateien am Handy · hell · Englisch: „Freigegebene Ordner“ ohne Freigabe sagt, wie es geht, und führt zu einem Ordner (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 6 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactPicker](vorschau/CompactPicker.png) | 9.2b | Dateiauswahl am Handy · hell · Englisch: der Rahmen nennt die App, die fragt; sie bekommt nur die gewählte Datei; Abbrechen und Auswählen in Daumennähe (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 11 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [ViewWatched](vorschau/ViewWatched.png) | 6.7 | Fernansicht · dunkel · Arabisch: Solange ein anderes Gerät diesen Bildschirm sieht, steht oben über jedem Fenster, wer es ist und was es sieht, mit „Beenden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 15 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CompactViewWatched](vorschau/CompactViewWatched.png) | 6.7 | Fernansicht am Telefon · hell · Englisch: dieselbe Pille unter der Statusleiste (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 3 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [ViewIncoming](vorschau/ViewIncoming.png) | 6.7 | Fernansicht · hell · Englisch: Die Frage im Systemdialog bietet den ganzen Bildschirm oder eines der offenen Fenster an (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 19 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -42,6 +61,8 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [CompactMeshIncomingDraft](vorschau/CompactMeshIncomingDraft.png) | 6.4 | Weitermachen am Telefon · hell · Englisch: dieselbe Zeile im Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CallHereOutput](vorschau/CallHereOutput.png) | 6.8 | Anruf am Rechner · dunkel · Arabisch: Die Mitteilung des laufenden Anrufs nennt den Lautsprecher und wechselt ihn, wenn es mehrere gibt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 18 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CallHereVideo](vorschau/CallHereVideo.png) | 6.8 | Anruf am Rechner · hell · Englisch: Ein Videoanruf klingelt als solcher; hier wird nur gesprochen, die Kamera des Telefons bleibt aus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsNetworkShare](vorschau/SettingsNetworkShare.png) | 8.1 | Desktop · dunkel · Arabisch: ein zweites Kabel ist geteilt, zwei Geräte sind verbunden; was im Weg steht, sagt die Zeile des Schalters (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 40 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsNetworkShareWifi](vorschau/SettingsNetworkShareWifi.png) | 8.1 | Desktop · hell · Englisch: dieselbe Karte mit WLAN – Name, Kennwort auf Wunsch, Frequenzband; nur wo die Karte Zugangspunkt sein darf (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 43 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 
 ## Neue Symbole (noch nicht in `ultar-ui`)
 
@@ -395,6 +416,362 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 23 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 | 24 | رجوع | `mobile.back` | One step back: closes the sheet or page on top; on the home screen it does nothing. | NEU (7.35, Definition im Entwurf, Freigabe offen) |
 
+## SysDriveUnlock (3)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إلغاء | `drive.cancel` | Nothing is opened or encrypted; the drive stays as it is. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 2 | فتح القفل | `drive.go` | Opens the drive with the password, or encrypts it with the new one. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 3 | كلمة مرور الذاكرة | `drive.password` | System dialog of an encrypted drive: its password, read by the drive service alone. A wrong one is said below the field; after a few the drive stays closed. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+
+## SysDrivePassword (4)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Cancel | `drive.cancel` | Nothing is opened or encrypted; the drive stays as it is. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 2 | Encrypt | `drive.go` | Opens the drive with the password, or encrypts it with the new one. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 3 | New password | `drive.password` | System dialog of an encrypted drive: its password, read by the drive service alone. A wrong one is said below the field; after a few the drive stays closed. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 4 | Repeat the password | `drive.repeat` | System dialog, a new password: typed once more; a difference or less than 8 characters is said below the field. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+
+## CompactDriveUnlock (5)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | كلمة مرور الذاكرة | `drive.password` | System dialog of an encrypted drive: its password, read by the drive service alone. A wrong one is said below the field; after a few the drive stays closed. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 2 | فتح القفل | `drive.go` | Opens the drive with the password, or encrypts it with the new one. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 3 | إلغاء | `drive.cancel` | Nothing is opened or encrypted; the drive stays as it is. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 4 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 5 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CompactDrivePassword (6)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | New password | `drive.password` | System dialog of an encrypted drive: its password, read by the drive service alone. A wrong one is said below the field; after a few the drive stays closed. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 2 | Repeat the password | `drive.repeat` | System dialog, a new password: typed once more; a difference or less than 8 characters is said below the field. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 3 | Encrypt | `drive.go` | Opens the drive with the password, or encrypts it with the new one. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 4 | Cancel | `drive.cancel` | Nothing is opened or encrypted; the drive stays as it is. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 5 | Quick settings | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 6 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## DisksLocked (8)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إخراج STICK | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
+| 2 | فتح قفل ذاكرة USB بسعة 64.0 غيغابايت | `disks.unlock` | The system dialog asks for the password of the encrypted drive; after it the drive is mounted. A partition of another system is only read. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 3 | فتح قفل قرص بسعة 500.0 غيغابايت | `disks.unlock` | The system dialog asks for the password of the encrypted drive; after it the drive is mounted. A partition of another system is only read. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 4 | المحركات | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 5 | الأقسام | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 6 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 7 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 8 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## DisksFormatSecret (11)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Name of the storage | `disks.format.name` | Name of the new file system (FAT32 at most 11 characters, exFAT 15, ext4 16); an error text below the field says what does not fit. | vorhanden |
+| 2 | exFAT | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | vorhanden |
+| 3 | ext4 | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | vorhanden |
+| 4 | Encrypt with a password | `disks.format.encrypt` | The new file system lies in an encrypted partition; the system dialog asks for the new password. Off: as before. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 5 | Cancel | `disks.format.cancel` | Closes the dialog; nothing is written. | vorhanden |
+| 6 | Format | `disks.format.go` | Formats after this question; the window shows the progress in percent. | vorhanden |
+| 7 | Drives | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 8 | Partitions | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 9 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 10 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 11 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## DisksPartitions (9)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المزيد عن Bilder | `disks.part.more` | The menu of one partition: rename, enlarge into the free space behind it, delete. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 2 | إنشاء قسم… | `disks.part.create` | Asks for name, size, file system and encryption of a new partition in this free space. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 3 | إعادة التقسيم… | `disks.disk.table` | Asks before it writes a new, empty partition table; everything on the disk is lost. Not for the disk Ultar OS runs from or holds the data on. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 4 | محو آمن… | `disks.disk.erase` | Asks how the whole disk is erased. Not for the disk Ultar OS runs from or holds the data on. | NEU (9.9a, Definition im Entwurf, Freigabe offen) |
+| 5 | المحركات | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 6 | الأقسام | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 7 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 8 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 9 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## DisksCreate (16)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Name | `disks.change.name` | The name of the partition as the lists show it. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 2 | Size in GB | `disks.change.size` | The size in GB with the sign for decimals of the person’s language; what does not fit is said below the field. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 3 | exFAT | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | vorhanden |
+| 4 | ext4 | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | vorhanden |
+| 5 | Encrypt with a password | `disks.format.encrypt` | The new file system lies in an encrypted partition; the system dialog asks for the new password. Off: as before. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 6 | Cancel | `disks.change.cancel` | Closes the question; nothing is changed. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 7 | Create | `disks.change.go` | Goes on to the administrator in the system dialog; only then the drive service changes the disk. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 8 | More about Bilder | `disks.part.more` | The menu of one partition: rename, enlarge into the free space behind it, delete. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 9 | New partition… | `disks.part.create` | Asks for name, size, file system and encryption of a new partition in this free space. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 10 | Set up anew… | `disks.disk.table` | Asks before it writes a new, empty partition table; everything on the disk is lost. Not for the disk Ultar OS runs from or holds the data on. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 11 | Erase securely… | `disks.disk.erase` | Asks how the whole disk is erased. Not for the disk Ultar OS runs from or holds the data on. | NEU (9.9a, Definition im Entwurf, Freigabe offen) |
+| 12 | Drives | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 13 | Partitions | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 14 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 15 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 16 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## DisksDelete (11)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إلغاء | `disks.change.cancel` | Closes the question; nothing is changed. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 2 | حذف | `disks.change.go` | Goes on to the administrator in the system dialog; only then the drive service changes the disk. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 3 | المزيد عن Bilder | `disks.part.more` | The menu of one partition: rename, enlarge into the free space behind it, delete. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 4 | إنشاء قسم… | `disks.part.create` | Asks for name, size, file system and encryption of a new partition in this free space. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 5 | إعادة التقسيم… | `disks.disk.table` | Asks before it writes a new, empty partition table; everything on the disk is lost. Not for the disk Ultar OS runs from or holds the data on. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 6 | محو آمن… | `disks.disk.erase` | Asks how the whole disk is erased. Not for the disk Ultar OS runs from or holds the data on. | NEU (9.9a, Definition im Entwurf, Freigabe offen) |
+| 7 | المحركات | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 8 | الأقسام | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 9 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 10 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 11 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## DisksErase (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | The disk erases itself | `disks.erase.way` | The disk erases itself, throws its key away, or is overwritten; only what this disk can do is offered. | NEU (9.9a, Definition im Entwurf, Freigabe offen) |
+| 2 | Destroy the key | `disks.erase.way` | The disk erases itself, throws its key away, or is overwritten; only what this disk can do is offered. | NEU (9.9a, Definition im Entwurf, Freigabe offen) |
+| 3 | Overwrite | `disks.erase.way` | The disk erases itself, throws its key away, or is overwritten; only what this disk can do is offered. | NEU (9.9a, Definition im Entwurf, Freigabe offen) |
+| 4 | Cancel | `disks.change.cancel` | Closes the question; nothing is changed. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 5 | Erase | `disks.change.go` | Goes on to the administrator in the system dialog; only then the drive service changes the disk. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 6 | More about Bilder | `disks.part.more` | The menu of one partition: rename, enlarge into the free space behind it, delete. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 7 | New partition… | `disks.part.create` | Asks for name, size, file system and encryption of a new partition in this free space. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 8 | Set up anew… | `disks.disk.table` | Asks before it writes a new, empty partition table; everything on the disk is lost. Not for the disk Ultar OS runs from or holds the data on. | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 9 | Erase securely… | `disks.disk.erase` | Asks how the whole disk is erased. Not for the disk Ultar OS runs from or holds the data on. | NEU (9.9a, Definition im Entwurf, Freigabe offen) |
+| 10 | Drives | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 11 | Partitions | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## DisksWork (5)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المحركات | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 2 | الأقسام | `disks.page` | The drives, or the partitions of every disk (arrow keys change the tab). | NEU (9.13, Definition im Entwurf, Freigabe offen) |
+| 3 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 5 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## ExplorerLocked (18)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Home folder | `files.place` | Opens the place in this window. | vorhanden |
+| 2 | Documents | `files.place` | Opens the place in this window. | vorhanden |
+| 3 | Eject STICK | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
+| 4 | STICK | `files.drive` | Opens the mounted drive in this window. | vorhanden |
+| 5 | USB drive 64.0 GB | `files.locked` | An encrypted drive that is closed: the system dialog asks for its password, then the drive opens here. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 6 | Trash | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
+| 7 | This device | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | vorhanden |
+| 8 | Unlock USB drive 64.0 GB | `files.locked` | An encrypted drive that is closed: the system dialog asks for its password, then the drive opens here. | NEU (9.9b, Definition im Entwurf, Freigabe offen) |
+| 9 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 10 | Forward | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
+| 11 | New folder | `files.newfolder` | Creates a folder in the current folder with the name selected for typing (Ctrl+Shift+N). | vorhanden |
+| 12 | Preview pane | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | vorhanden |
+| 13 | Show as list | `files.view` | Switches the folder between grid and list. | vorhanden |
+| 14 | Two sides | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | vorhanden |
+| 15 | Search everywhere | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
+| 16 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 17 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 18 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## FilesPack (32)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | عطلة | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 2 | رسالة.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 3 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 4 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
+| 5 | ابحث هنا | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
+| 6 | أين يُبحث | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | vorhanden |
+| 7 | عرض كقائمة | `files.view` | Switches the folder between grid and list. | vorhanden |
+| 8 | جزء المعاينة | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | vorhanden |
+| 9 | جهتان متجاورتان | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | vorhanden |
+| 10 | المجلد الرئيسي | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | vorhanden |
+| 11 | المستندات | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | vorhanden |
+| 12 | البداية | `files.start` | Opens the start page: pinned folders and recently used files. | vorhanden |
+| 13 | هذا الجهاز | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | vorhanden |
+| 14 | المجلد الرئيسي | `files.place` | Opens the place in this window. | vorhanden |
+| 15 | المستندات | `files.place` | Opens the place in this window. | vorhanden |
+| 16 | التنزيلات | `files.place` | Opens the place in this window. | vorhanden |
+| 17 | الصور | `files.place` | Opens the place in this window. | vorhanden |
+| 18 | إخراج ذاكرة KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
+| 19 | ذاكرة KINGSTON | `files.drive` | Opens the mounted drive in this window. | vorhanden |
+| 20 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
+| 21 | إلغاء | `files.pack.cancel` | Closes the question; nothing is packed. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 22 | ضغط | `files.pack.go` | Packs in the background with progress and Cancel; what breaks off leaves nothing. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 23 | ZIP | `files.pack.kind` | ZIP, 7z or tar.zst; each says what it is good for. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 24 | 7z | `files.pack.kind` | ZIP, 7z or tar.zst; each says what it is good for. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 25 | tar.zst | `files.pack.kind` | ZIP, 7z or tar.zst; each says what it is good for. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 26 | التقسيم | `files.pack.parts` | One archive, or parts of 100 MB, 700 MB, 1 GB or just below 4 GB. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 27 | اسم الأرشيف | `files.pack.name` | The name of the archive without its ending; a name that is taken gets a number. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 28 | كلمة المرور (اختياري) | `files.pack.password` | Encrypts the archive (AES-256). A kind that cannot be encrypted has no field. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 29 | تكرار كلمة المرور | `files.pack.repeat` | The password once more; a difference is said below the field. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 30 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 31 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 32 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactFilesPack (9)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Cancel | `files.pack.cancel` | Closes the question; nothing is packed. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 2 | Compress | `files.pack.go` | Packs in the background with progress and Cancel; what breaks off leaves nothing. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 3 | ZIP | `files.pack.kind` | ZIP, 7z or tar.zst; each says what it is good for. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 4 | 7z | `files.pack.kind` | ZIP, 7z or tar.zst; each says what it is good for. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 5 | tar.zst | `files.pack.kind` | ZIP, 7z or tar.zst; each says what it is good for. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 6 | Split | `files.pack.parts` | One archive, or parts of 100 MB, 700 MB, 1 GB or just below 4 GB. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 7 | Name of the archive | `files.pack.name` | The name of the archive without its ending; a name that is taken gets a number. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 8 | Password (optional) | `files.pack.password` | Encrypts the archive (AES-256). A kind that cannot be encrypted has no field. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+| 9 | Repeat the password | `files.pack.repeat` | The password once more; a difference is said below the field. | NEU (9.8b, Definition im Entwurf, Freigabe offen) |
+
+## SharedFolders (32)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | نسخ من جديد: عقود | `files.share.again` | The app gets the item as it is now, under the same name. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 2 | إنهاء مشاركة عقود | `files.share.stop` | Ends the share: an app’s copy is removed at once, a device sees the item no longer. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 3 | عقود | `files.share.item` | Shows the shared item in its folder; one that is gone the folder it lay in. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 4 | إنهاء مشاركة عقود | `files.share.stop` | Ends the share: an app’s copy is removed at once, a device sees the item no longer. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 5 | عقود | `files.share.item` | Shows the shared item in its folder; one that is gone the folder it lay in. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 6 | إنهاء مشاركة ميزانية 2027.xlsx | `files.share.stop` | Ends the share: an app’s copy is removed at once, a device sees the item no longer. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 7 | ميزانية 2027.xlsx | `files.share.item` | Shows the shared item in its folder; one that is gone the folder it lay in. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 8 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 9 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
+| 10 | مجلد جديد | `files.newfolder` | Creates a folder in the current folder with the name selected for typing (Ctrl+Shift+N). | vorhanden |
+| 11 | جزء المعاينة | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | vorhanden |
+| 12 | عرض كقائمة | `files.view` | Switches the folder between grid and list. | vorhanden |
+| 13 | جهتان متجاورتان | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | vorhanden |
+| 14 | بحث في كل مكان | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
+| 15 | البداية | `files.start` | Opens the start page: pinned folders and recently used files. | vorhanden |
+| 16 | هذا الجهاز | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | vorhanden |
+| 17 | المجلد الرئيسي | `files.place` | Opens the place in this window. | vorhanden |
+| 18 | المستندات | `files.place` | Opens the place in this window. | vorhanden |
+| 19 | التنزيلات | `files.place` | Opens the place in this window. | vorhanden |
+| 20 | الصور | `files.place` | Opens the place in this window. | vorhanden |
+| 21 | إخراج ذاكرة KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
+| 22 | ذاكرة KINGSTON | `files.drive` | Opens the mounted drive in this window. | vorhanden |
+| 23 | برامج Linux | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | vorhanden |
+| 24 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | vorhanden |
+| 25 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | vorhanden |
+| 26 | حاوية web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | vorhanden |
+| 27 | المجلدات المشتركة | `files.shared` | Opens the shared folders: folders that several areas see at the same time. | vorhanden |
+| 28 | KM One | `files.peer` | Opens what a paired device shares through Mesh; a device that is not connected is shown disabled. | vorhanden |
+| 29 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
+| 30 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 31 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 32 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## ShareWith (43)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Open | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 2 | Cut | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 3 | Copy | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 4 | Rename | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 5 | Move to the Trash | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 6 | Compress as zip | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 7 | Compress… | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 8 | Send to | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 9 | Share with | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 10 | Properties | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 11 | mousepad | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 12 | KM One | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 13 | Laptop | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 14 | All shares | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 15 | Contracts | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 16 | Budget 2027.xlsx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 17 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 18 | Forward | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
+| 19 | Search here | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
+| 20 | Search where | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | vorhanden |
+| 21 | Show as list | `files.view` | Switches the folder between grid and list. | vorhanden |
+| 22 | Preview pane | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | vorhanden |
+| 23 | Two sides | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | vorhanden |
+| 24 | Home folder | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | vorhanden |
+| 25 | Documents | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | vorhanden |
+| 26 | Start | `files.start` | Opens the start page: pinned folders and recently used files. | vorhanden |
+| 27 | This device | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | vorhanden |
+| 28 | Home folder | `files.place` | Opens the place in this window. | vorhanden |
+| 29 | Documents | `files.place` | Opens the place in this window. | vorhanden |
+| 30 | Downloads | `files.place` | Opens the place in this window. | vorhanden |
+| 31 | Pictures | `files.place` | Opens the place in this window. | vorhanden |
+| 32 | Eject KINGSTON drive | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
+| 33 | KINGSTON drive | `files.drive` | Opens the mounted drive in this window. | vorhanden |
+| 34 | Linux programs | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | vorhanden |
+| 35 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | vorhanden |
+| 36 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | vorhanden |
+| 37 | Container web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | vorhanden |
+| 38 | Shared folders | `files.shared` | Opens the shared folders: folders that several areas see at the same time. | vorhanden |
+| 39 | KM One | `files.peer` | Opens what a paired device shares through Mesh; a device that is not connected is shown disabled. | vorhanden |
+| 40 | Trash | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
+| 41 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 42 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 43 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactFiles (18)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | مجلد جديد | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 2 | لصق | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 3 | تحديد الكل | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 4 | تراجع | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 5 | الخصائص | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 6 | عرض كقائمة | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 7 | إظهار الملفات المخفية | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 8 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 9 | الأماكن | `files.places` | A phone’s way to every place: the menu holds what the sidebar of a wide window shows. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 10 | بحث | `files.search.open` | A phone: shows the search field in a row of its own and types into it; again: puts it and its text away. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 11 | المزيد | `files.more` | A phone: the menu of the folder (new folder, paste, select all, as a list, hidden files, properties). | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 12 | ابحث في المستندات | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
+| 13 | عقود | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 14 | المكتب.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 15 | رسالة.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 16 | ميزانية.xlsx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 17 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 18 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CompactSharedFolders (6)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 2 | Places | `files.places` | A phone’s way to every place: the menu holds what the sidebar of a wide window shows. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 3 | Search | `files.search.open` | A phone: shows the search field in a row of its own and types into it; again: puts it and its text away. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 4 | Open Documents | `files.place` | Opens the place in this window. | vorhanden |
+| 5 | Quick settings | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 6 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CompactPicker (11)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Cancel | `files.pick.cancel` | The app gets nothing. | NEU (9.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | Choose | `files.pick.choose` | Hands the chosen file to the app named in the bar; the app gets this one file and nothing else. | NEU (9.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | Quick settings | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 4 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 5 | Places | `files.places` | A phone’s way to every place: the menu holds what the sidebar of a wide window shows. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 6 | Search | `files.search.open` | A phone: shows the search field in a row of its own and types into it; again: puts it and its text away. | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 7 | More | `files.more` | A phone: the menu of the folder (new folder, paste, select all, as a list, hidden files, properties). | NEU (9.3, Definition im Entwurf, Freigabe offen) |
+| 8 | Contracts | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 9 | Office.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 10 | Letter.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 11 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
 ## ViewWatched (15)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
@@ -561,3 +938,96 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 15 | Input language: English | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
 | 16 | Quick settings | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
 | 17 | Calendar and notifications | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
+
+## SettingsNetworkShare (40)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المشاركة | `network.share` | Shares this device's internet at the chosen port, or ends it. The row says how it stands, or what is in the way (a router at that cable, no cable, Wi-Fi off, the port carries this device's own internet) – it goes on by itself once that is over. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 2 | منفذ الضيوف | `network.share.port` | The port the guests are at: every wired port but the one with the internet, and Wi-Fi cards that can be an access point. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 3 | افتح شبكتك أيضًا | `network.share.lan` | Guests may also reach the networks this device is in (the printer at home). Off: only the internet. This device itself they never reach. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 4 | التشغيل عند بدء الجهاز | `network.share.start` | Sharing starts with the device. Off: it ends when the device goes off. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 5 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 6 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 39 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 40 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsNetworkShareWifi (43)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Hide password | `network.share.password` | Shows the password a guest types, or hides it again. It is never shown unasked. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 2 | Change… | `network.share.wifi` | Asks for another name and password of the guests' Wi-Fi; what is left empty stays as it is. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 3 | Frequency band | `network.share.band` | Automatic, 2.4 GHz or 5 GHz. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 4 | Sharing | `network.share` | Shares this device's internet at the chosen port, or ends it. The row says how it stands, or what is in the way (a router at that cable, no cable, Wi-Fi off, the port carries this device's own internet) – it goes on by itself once that is over. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 5 | Port for the guests | `network.share.port` | The port the guests are at: every wired port but the one with the internet, and Wi-Fi cards that can be an access point. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 6 | Open your network as well | `network.share.lan` | Guests may also reach the networks this device is in (the printer at home). Off: only the internet. This device itself they never reach. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 7 | Turn on at start | `network.share.start` | Sharing starts with the device. Off: it ends when the device goes off. | NEU (8.1, Definition im Entwurf, Freigabe offen) |
+| 8 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 9 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 40 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 41 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 42 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 43 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |

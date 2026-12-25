@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Secure Boot with own keys, TPM measurement and the loader's rollback floor in QEMU (OFFEN-PLAN P3.1, P3.3;
-# docs/integration/secure-boot.md, docs/integration/boot-ab.md):
+# docs/archiv/integration/secure-boot.md, docs/archiv/integration/boot-ab.md):
 #   Secure Boot (OVMF_CODE_4M.secboot.fd, own PK/KEK/db enrolled, no Microsoft keys): the db-signed loader starts
 #   and starts a kernel carrying Authenticode + start-image signature · an unsigned and a changed loader are
 #   refused by the firmware · a kernel without Authenticode is refused by the firmware · a kernel with
@@ -89,4 +89,8 @@ bash tools/release/test-authenticode.sh "$MK" "$W/kernel.efi" "$W/loader-release
   || { cat "$W/authenticode.log"; echo "SECUREBOOT: FEHLER (release chain, test-authenticode.sh)"; exit 1; }
 cat "$W/authenticode.log"
 
+# the reader of the anchor, here and on a real computer (tpmnv.py --geraet)
+if command -v swtpm >/dev/null; then
+  python3 tools/kern-test/tpmnv.py --selbsttest >"$W/tpmnv.log" 2>&1 || { cat "$W/tpmnv.log"; echo "SECUREBOOT: FEHLER (tpmnv.py --selbsttest)"; exit 1; }
+fi
 python3 tools/kern-test/secureboot.py "$W" "$MK" "$KEYS"

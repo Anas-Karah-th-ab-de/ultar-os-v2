@@ -1,4 +1,4 @@
-# The print dialog of the apps (docs/integration/ultar-print.md)
+# The print dialog of the apps (docs/archiv/integration/ultar-print.md)
 print.open = Print
 print.title = Print
 print.print = Print
@@ -45,7 +45,7 @@ print.searching = Looking for printers on your home network …
 print.found = Found on your home network:
 print.found_none = No printer answered. Enter its address.
 print.sent = Sent to the printer
-print.wait = The print job is still being handed over – you can close after that
+print.wait = Still sending to the printer …
 print.declined = Not printed: declined
 print.failed = Printing failed
 print.unreachable = The printer does not answer

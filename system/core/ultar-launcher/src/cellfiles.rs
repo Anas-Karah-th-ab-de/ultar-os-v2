@@ -1,4 +1,4 @@
-//! The files channel of apps from other systems (OFFEN-PLAN 9.6d, `docs/integration/file-picker.md`).
+//! The files channel of apps from other systems (OFFEN-PLAN 9.6d, `docs/archiv/integration/file-picker.md`).
 //!
 //! Their cell has no bus. The launcher gives the bridge in the cell one connected socket
 //! ([`ultar_bus::cellfiles`]): a Linux or Windows program's as its standard input, an Android app's

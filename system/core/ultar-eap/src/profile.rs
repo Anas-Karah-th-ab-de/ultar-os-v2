@@ -7,12 +7,21 @@ use zeroize::Zeroizing;
 #[derive(Clone)]
 pub enum Method {
     /// a certificate of its own (PEM: the chain, and the key as PKCS#8, PKCS#1 or SEC1)
-    Tls { chain: String, key: Zeroizing<String> },
+    Tls {
+        chain: String,
+        key: Zeroizing<String>,
+    },
     /// PEAP with MS-CHAPv2: Windows servers, most companies
-    Peap { password: Zeroizing<String> },
+    Peap {
+        password: Zeroizing<String>,
+    },
     /// EAP-TTLS with the password itself (PAP): servers that only keep other hashes
-    TtlsPap { password: Zeroizing<String> },
-    TtlsMschapV2 { password: Zeroizing<String> },
+    TtlsPap {
+        password: Zeroizing<String>,
+    },
+    TtlsMschapV2 {
+        password: Zeroizing<String>,
+    },
 }
 
 /// Which server is the right one. There is no way to say "any": without a certificate that can be

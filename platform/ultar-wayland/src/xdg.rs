@@ -256,7 +256,8 @@ pub fn native_configure(state: &mut State, id: &ObjectId, c: Configure) {
     let role = state.objects.surfaces.get(id).map(|s| &s.role);
     if matches!(role, Some(Role::X11(_))) {
         crate::x11::shell::configured(state, id, c);
-    } else if let Some(Role::Toplevel(t)) = state.objects.surfaces.get_mut(id).map(|s| &mut s.role) {
+    } else if let Some(Role::Toplevel(t)) = state.objects.surfaces.get_mut(id).map(|s| &mut s.role)
+    {
         t.configure = Some(c);
         send_configure(state, id);
     } else if let Some(s) = state.objects.surfaces.get_mut(id) {
