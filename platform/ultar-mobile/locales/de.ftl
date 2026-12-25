@@ -186,7 +186,10 @@ mobile.dialog.auth.wrong = Falsches Kennwort.
 mobile.dialog.auth.wait = Falsches Kennwort. Erneut in {seconds} s.
 mobile.dialog.keep.title = Diese Anzeigeeinstellungen behalten?
 mobile.dialog.keep.text = Der Anzeigemodus ist jetzt „{mode}“. Ohne Antwort kehrt der vorige zurück.
-mobile.dialog.keep.timer = Wird in {seconds} Sekunden zurückgenommen
+mobile.dialog.keep.timer = { $seconds ->
+    [one] Wird in einer Sekunde zurückgenommen
+   *[other] Wird in { $seconds } Sekunden zurückgenommen
+}
 mobile.dialog.keep.left = Verbleibende Zeit
 mobile.dialog.keep.keep = Behalten
 mobile.dialog.keep.revert = Zurücknehmen

@@ -3063,3 +3063,160 @@ boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
 note = "Entwurf Welle 4"
 
 # kamera-w4: Ende
+
+# text-w4: text from pictures and blacking out (5.2b, 5.7; drafts of wave 4, design/entwuerfe/texterkennung.py)
+[action."text.scan"]
+status = "ok"
+impl = "apps/ultar-files/src/view/items.rs (menu), src/update.rs (scannable), src/app/text.rs (scan_text)"
+test = "apps/ultar-files/tests/scan_text.rs"
+boards = "FilesTextMenu:1"
+note = "Entwurf Welle 4"
+
+[action."text.line"]
+status = "ok"
+impl = "apps/ultar-textscan/src/card.rs (Press::Line); in a picture apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/card.rs, apps/ultar-files/tests/scan_text.rs, apps/ultar-images/tests/text.rs"
+boards = "CompactCameraText:4, FilesText:4, ImagesText:4"
+note = "Entwurf Welle 4"
+
+[action."text.copy"]
+status = "ok"
+impl = "apps/ultar-textscan/src/card.rs (Press::All), apps/ultar-pdf/src/app_text.rs, apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-textscan/tests/card.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-images/tests/text.rs"
+boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."text.table"]
+status = "ok"
+impl = "apps/ultar-textscan/src/card.rs (Press::Table), system/core/ultar-bus/src/messages/ocr.rs (table)"
+test = "apps/ultar-textscan/tests/card.rs, apps/ultar-pdf/tests/text_bar.rs, apps/ultar-camera/tests/text.rs"
+boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."text.close"]
+status = "ok"
+impl = "apps/ultar-textscan/src/card.rs (Press::Close), apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-files/tests/scan_text.rs, apps/ultar-camera/tests/text.rs, apps/ultar-pdf/tests/text_bar.rs"
+boards = "CompactCameraText:1, FilesText:1, ImagesText:1, PdfText:1, PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."text.stop"]
+status = "ok"
+impl = "apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-pdf/tests/text_bar.rs"
+boards = "PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.text"]
+status = "ok"
+impl = "apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-pdf/tests/text_bar.rs"
+boards = "PdfBlack:1, PdfBlackAsk:1, PdfText:1, PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.text.scan"]
+status = "ok"
+impl = "apps/ultar-pdf/src/app_text.rs, apps/ultar-office/src/pdfedit (hidden text)"
+test = "apps/ultar-pdf/tests/text_bar.rs"
+boards = "PdfText:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.text.save"]
+status = "ok"
+impl = "apps/ultar-pdf/src/app_text.rs, src/edit_save.rs (save)"
+test = "apps/ultar-pdf/tests/text_bar.rs"
+boards = "PdfText:1, PdfTextReading:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.text.mark"]
+status = "ok"
+impl = "apps/ultar-pdf/src/app_text.rs"
+test = "apps/ultar-pdf/tests/text_bar.rs"
+boards = "PdfText:6, PdfTextReading:4"
+note = "Entwurf Welle 4; a drag over the page, not single buttons"
+
+[action."images.text"]
+status = "ok"
+impl = "apps/ultar-images/src/app_text.rs"
+test = "apps/ultar-images/tests/text.rs"
+boards = "CompactImagesBlack:1, ImagesText:1"
+note = "Entwurf Welle 4"
+
+[action."black.start"]
+status = "ok"
+impl = "apps/ultar-images/src/app_black.rs"
+test = "apps/ultar-images/tests/black.rs"
+boards = "ImagesText:1"
+note = "Entwurf Welle 4"
+
+[action."black.mark"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-images/src/app_black.rs"
+test = "apps/ultar-pdf/tests/black.rs, apps/ultar-images/tests/black.rs"
+boards = "CompactImagesBlack:4, PdfBlack:6, PdfBlackAsk:4"
+note = "Entwurf Welle 4"
+
+[action."black.go"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-images/src/app_black.rs (black_out)"
+test = "apps/ultar-pdf/tests/black.rs, apps/ultar-images/tests/black.rs"
+boards = "CompactImagesBlack:1, PdfBlack:1, PdfBlackAsk:1"
+note = "Entwurf Welle 4"
+
+[action."black.discard"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-images/src/app_black.rs"
+test = "apps/ultar-pdf/tests/black.rs, apps/ultar-images/tests/black.rs"
+boards = "CompactImagesBlack:1, PdfBlack:1, PdfBlackAsk:1"
+note = "Entwurf Welle 4"
+
+[action."black.yes"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_black.rs, apps/ultar-office/src/pdfedit/redact.rs"
+test = "apps/ultar-pdf/tests/black.rs"
+boards = "PdfBlackAsk:1"
+note = "Entwurf Welle 4"
+
+[action."black.no"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_black.rs"
+test = "apps/ultar-pdf/tests/black.rs"
+boards = "PdfBlackAsk:1"
+note = "Entwurf Welle 4"
+
+[action."camera.tone"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_bar.rs (build_look), app_input.rs (chosen), scan/enhance.rs"
+test = "apps/ultar-camera/tests/window.rs"
+boards = "CameraDocument:1, CompactCameraText:1"
+note = "Entwurf Welle 4"
+
+[action."camera.text"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_text.rs (read_sheet)"
+test = "apps/ultar-camera/tests/text.rs"
+boards = "CameraDocument:1, CompactCameraText:1"
+note = "Entwurf Welle 4"
+
+[action."camera.discard"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_input.rs (pressed), app_text.rs (Document::clear)"
+test = "apps/ultar-camera/tests/window.rs"
+boards = "CameraDocument:1"
+note = "Entwurf Welle 4"
+
+[action."camera.finish"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_text.rs (finish), pdf.rs"
+test = "apps/ultar-camera/tests/{text,window}.rs"
+boards = "CompactCameraText:1"
+note = "Entwurf Welle 4"
+
+[action."camera.finish.now"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_text.rs (finish)"
+test = "apps/ultar-camera/tests/text.rs (nobody_has_to_wait_for_the_text)"
+boards = "CameraDocument:1"
+note = "Entwurf Welle 4"
+
+# text-w4: Ende

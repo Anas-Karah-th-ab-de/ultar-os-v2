@@ -27,9 +27,14 @@ pub(crate) fn settings_of(client: &Client) -> Option<Vec<(String, SettingValue)>
 
 impl VolumeService {
     /// Reads the Storage settings again until the settings service answered (the first try is
-    /// at the start). Until then the schema defaults are used.
-    pub(crate) fn read_settings(&self, bus: &Bus<'_, Self>) {
-        if self.settings_known {
+    /// at the start). Until then the schema defaults are used. It is asked ever more seldom:
+    /// where there is none, this service would never go to rest.
+    pub(crate) fn read_settings(&mut self, bus: &Bus<'_, Self>) {
+        let Some(looks) = self.unanswered.as_mut() else {
+            return;
+        };
+        *looks = looks.saturating_add(1);
+        if !looks.is_power_of_two() {
             return;
         }
         let _ = bus.later(|client| {
@@ -44,7 +49,7 @@ impl VolumeService {
 
     /// The settings service answered with these.
     pub(crate) fn take_settings(&mut self, values: &[(String, SettingValue)], bus: &Bus<'_, Self>) {
-        self.settings_known = true;
+        self.unanswered = None;
         for (key, value) in values {
             self.apply_setting(key, value, bus);
         }

@@ -101,15 +101,15 @@ def declined(af, shown, viewer):
     shown.says("fern-frage", ["wants to see", "control"], 30)
     if framed(af, shown, "fern-frage"):
         raise af.Fehler("shown before the person allowed it")
-    shown.click_text("fern-ablehnen", "Deny")
+    shown.click_word("fern-ablehnen", "Deny")
     viewer.says("fern-abgelehnt", ["did not accept"], 30)
     return "asked at the shown machine, declined there, said here"
 
 
 def allowed(af, shown, viewer):
-    viewer.click_text("fern-nochmal", "Try again")
+    viewer.click_filled("fern-nochmal", af.ACCENT)  # “Try again”
     shown.says("fern-frage-zwei", ["wants to see", "Whole screen"], 40)
-    shown.click_text("fern-erlauben", "Allow")
+    shown.click_filled("fern-erlauben", af.ACCENT)  # “Allow”
     viewer.says("fern-laeuft", ["Viewing"], 40)
     viewer.key("f11")  # the picture as large as it goes: tesseract reads it then
     viewer.says("fern-bild", ["GERAET ZWEI"], 40)

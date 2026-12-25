@@ -202,7 +202,14 @@ mobile.dialog.auth.wrong = كلمة المرور غير صحيحة.
 mobile.dialog.auth.wait = كلمة المرور غير صحيحة. حاول مجدداً بعد {seconds} ث.
 mobile.dialog.keep.title = هل تريد الاحتفاظ بهذه الإعدادات؟
 mobile.dialog.keep.text = تغيّر وضع العرض إلى «{mode}». إن لم تختر، يعود الوضع السابق.
-mobile.dialog.keep.timer = تُلغى تلقائياً خلال {seconds} ثانية
+mobile.dialog.keep.timer = { $seconds ->
+    [zero] تُلغى الآن
+    [one] تُلغى تلقائياً خلال ثانية واحدة
+    [two] تُلغى تلقائياً خلال ثانيتين
+    [few] تُلغى تلقائياً خلال { $seconds } ثوانٍ
+    [many] تُلغى تلقائياً خلال { $seconds } ثانية
+   *[other] تُلغى تلقائياً خلال { $seconds } ثانية
+}
 mobile.dialog.keep.left = الوقت المتبقّي
 mobile.dialog.keep.keep = احتفاظ
 mobile.dialog.keep.revert = تراجع

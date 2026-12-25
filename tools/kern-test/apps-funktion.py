@@ -385,13 +385,18 @@ class Machine(vmin.Vm):
         self.pump(0.5)
 
     def roll_to(self, name, phrase, most=15):
-        """Rolls, a notch at a time, until `phrase` can be read: its place."""
+        """Rolls, a notch at a time, until `phrase` can be read in the middle of the screen: its place."""
+        w, h = self.size
         for _ in range(most):
-            at = self.find(name, phrase)
+            _, png = self.picture(name)
+            at = place_of(wide_words(png, (w // 4, h // 4, w * 3 // 4, h * 3 // 4)), phrase)
             if at:
                 return at
             self.scroll(1)
-        raise Fehler(f"“{phrase}” does not come up by rolling (read: {self.read(name)[:300]})")
+        at = self.find(name, phrase)
+        if at is None:
+            raise Fehler(f"“{phrase}” does not come up by rolling (read: {self.read(name)[:300]})")
+        return at
 
     # the apps
     def start(self, app, uri=""):

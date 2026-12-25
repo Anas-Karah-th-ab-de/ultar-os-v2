@@ -299,6 +299,21 @@ fn the_drive_service_runs_while_a_drive_can_be_pulled_out() {
     assert!(ends.iter().all(|l| l.ends_with(" at rest")), "{ends:#?}");
 }
 
+/// Without a settings service it asked every two seconds, for ever, and never went to rest.
+#[test]
+fn the_drive_service_rests_where_nobody_answers_for_the_settings() {
+    let mut world = World::new("volumed", "system.volumed", &["system.shell"]);
+    let root = world.dir.join("root");
+    mounts(&root, &[]);
+    let bus = world.socket("system.volumed");
+    let (root, media, run) = (world.at("root"), world.at("own-media"), world.at("run"));
+    #[rustfmt::skip]
+    let args = ["--bus", &bus, "--media", &media, "--root", &root, "--run-dir", &run];
+    world.start("ultar-volumed", &args);
+    world.started(1);
+    world.rests(1);
+}
+
 #[test]
 fn the_mesh_runs_while_it_is_on() {
     let others = ["app.files", "system.shell"];

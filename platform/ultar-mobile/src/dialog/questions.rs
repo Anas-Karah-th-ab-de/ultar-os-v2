@@ -296,10 +296,8 @@ pub fn keep(
     let text = Label::key_with("mobile.dialog.keep.text", &[("mode", &mode)]);
     b.texts(Label::key("mobile.dialog.keep.title"), text)?;
     let seconds = remaining_ms.div_ceil(1000).min(u64::from(KEEP_SECONDS) * 4);
-    let timer = Label::key_with(
-        "mobile.dialog.keep.timer",
-        &[("seconds", &seconds.to_string())],
-    );
+    let left = i64::try_from(seconds).unwrap_or(i64::MAX);
+    let timer = Label::key_count("mobile.dialog.keep.timer", "seconds", left);
     let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     b.add(body, Text::new(timer).spec(spec), Sizing::AUTO)?;
     let share = (remaining_ms as f32 / (KEEP_SECONDS as f32 * 1000.0)).clamp(0.0, 1.0);
