@@ -1080,6 +1080,14 @@ rot = 'FAIL  .*outside'
 
 [[probe]]
 tor = ["PCI-HOTPLUG"]
+fehler = "a port passes on what a device sends under the name of another one: the IOMMU gives it the domain of that one"
+datei = "drivers/kernel/pcie/src/cap.rs"
+alt = 'c.write16(at, a + 6, can as u16);'
+neu = 'c.write16(at, a + 6, can as u16 & 0x1e);'
+rot = 'FAIL  .*every port checks who sends'
+
+[[probe]]
+tor = ["PCI-HOTPLUG"]
 fehler = "a wait for a disk leaves the interrupts of core 0 off: its timer stands still, the watchdog restarts the machine"
 datei = "kernel/ultar-kern/src/irqwait.rs"
 alt = 'crate::apic::without_interrupts(|| halt_unless_off(line, done))'
