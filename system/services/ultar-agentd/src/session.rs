@@ -17,9 +17,6 @@ use ultar_bus::{Text, TextArg};
 
 /// Steps one request starts with; what works earns more ([`crate::planner`]).
 pub const MAX_STEPS: usize = planner::START_STEPS;
-/// Longest note of what a step was used on, in bytes.
-const MAX_DETAIL: usize = 96;
-
 pub(crate) fn says(key: &str) -> Text {
     Text::key(key)
 }
@@ -31,22 +28,6 @@ pub(crate) fn outcome_key(outcome: StepOutcome) -> &'static str {
         StepOutcome::NotConfirmed => "agent.not_confirmed",
         StepOutcome::NotAllowed => "agent.not_allowed",
     }
-}
-
-/// What a call was used on, in short: its one argument, or `name=value` pairs.
-fn detail(call: &Call) -> String {
-    let mut text = match call.args.len() {
-        1 => call.args.values().next().cloned().unwrap_or_default(),
-        _ => {
-            let pairs: Vec<String> = call.args.iter().map(|(k, v)| format!("{k}={v}")).collect();
-            pairs.join(", ")
-        }
-    };
-    if text.len() > MAX_DETAIL {
-        let cut = (0..=MAX_DETAIL).rev().find(|i| text.is_char_boundary(*i));
-        text.truncate(cut.unwrap_or(0));
-    }
-    text
 }
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
@@ -95,7 +76,7 @@ pub(crate) fn run(
         tool: call.tool.clone(),
         outcome,
         area: tool.map(|t| t.area).unwrap_or_default(),
-        detail: detail(call),
+        detail: crate::plain::used_on(call),
     };
     toolbox.note(&Progress::Step(step.clone()));
     steps.push(step);
