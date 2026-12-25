@@ -80,6 +80,10 @@ a namespace's loopback has no traffic counters.
 
 * IPv6 is off unless the firewall file says `ipv6 an` (`AF_INET6` → `EAFNOSUPPORT`). Switched on, namespaces and both
   forms of the barrier cover it; the /48 around the device counts as the local network (`ipv6.md`).
+* The one place on the host's loopback a cell with a way out reaches is the device's name service `127.0.0.53:53`
+  (since 2026-12-25, `socket/names.rs`, `netz-ton-mehrfach.md` N5): the question goes into the host's namespace, only the
+  answer of this address and port comes back to the socket that asked; without a way out the address is the namespace's own
+  loopback and nobody is there. The kernel writes the asking user into the sender's address, so it cannot be made up.
 * `/proc/net` (the socket list) is not filtered per namespace: a cell can read the host's socket table
   (addresses and ports, no data).
 * The host reaches its own services under its own non-loopback address like under `127.0.0.1`, also on a port the
