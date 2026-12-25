@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-fail() { echo "FAIL  SICHERUNG: $1"; [ -z "${2:-}" ] || grep -aE "SICHERUNG|\[fs\]|PANIK|panic|usb-storage" "$2" | tail -30; exit 1; }
+fail() { echo "FAIL  SICHERUNG: $1"; [ -z "${2:-}" ] || grep -aE "SICHERUNG|ultar-backup:|\[fs\]|\[usb-disk\]|PANIK|panic|usb-storage" "$2" | tail -40; exit 1; }
 IMG=${IMG:-out/ultar-kern-esp.img}
 [ -f "$IMG" ] || IMG=1 bash scripts/build-kern.sh >/dev/null
 source tools/kern-test/gate-bin.sh
@@ -27,7 +27,7 @@ lauf() { # <log> <until, or empty: to the end> <command>
   local usb="-device qemu-xhci,id=xhci" k
   for k in fat exfat; do usb="$usb -drive file=$W/$k.img,if=none,id=s$k,format=raw -device usb-storage,bus=xhci.0,drive=s$k"; done
   # with UNTIL qtest waits for that text after the first command
-  env ${2:+UNTIL="$2"} QARGS="$usb" SMP="${SMP:-2}" MEM=2048 WAIT="${WAIT:-900}" timeout 1500 \
+  env ${2:+UNTIL="$2"} QARGS="$usb" SMP="${SMP:-2}" MEM="${MEM:-2048}" WAIT="${WAIT:-900}" timeout 1500 \
     python3 tools/kern-test/qtest.py "$W/esp.img" "$3" >"$1" 2>&1 || true
   ! grep -aqE "kernel panic|PANIK" "$1" || fail "kernel panic" "$1"
   ! grep -aq "SICHERUNG: FAIL" "$1" || fail "${1##*/}" "$1"
