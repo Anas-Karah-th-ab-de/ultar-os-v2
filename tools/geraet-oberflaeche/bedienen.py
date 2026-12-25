@@ -26,7 +26,8 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   ort <name> <text>      wo der Text steht: {namex} {namey} seine Mitte, {nameb} seine Breite in Pixeln, {namef} die Farbe links daneben (#rrggbb);
                          damit urteilt z. B. `root? ^ja$ :: [ {ax} -lt {bx} ] && echo ja`
   esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC: `esp U 1`, `esp BT T hallo`;
-                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs)
+                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs); `esp? <regex> :: <befehl>` fragt
+                         bis zu 30 s lang, bis die Antwort passt
   frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s)
   helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: tool=… outcome=…) müssen passen; `helfer! <regex>` dürfen nicht passen
   neu                    alle Apps beenden, Startmenü zu"""
@@ -192,6 +193,7 @@ def esp(was, neben):
     except subprocess.TimeoutExpired: r = subprocess.run(c, capture_output=True, stdin=subprocess.DEVNULL, timeout=40)   # der Übergang vom WSL zu Windows hängt selten einmal
     o = r.stdout.decode("utf-8", "replace").split("\n")[0].strip(); sag("   esp " + was[:2] + o[o.find(" -> "):] if was[:2] == "J " else "   esp " + o)
     if r.returncode: raise Fehler("esp: " + o[-160:])
+    return o
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def frage(r):
@@ -267,7 +269,10 @@ def lauf(datei, marken):
                 if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in zeilen()))
             elif w == "neu": neu()
-            elif w == "esp": esp(r, os.path.dirname(os.path.abspath(datei)))
+            elif w in ("esp", "esp?"):
+                muster, _, b = r.partition(" :: ") if w == "esp?" else ("", "", r); ende = time.time() + 30
+                while not (gut := re.search(muster, esp(b, os.path.dirname(os.path.abspath(datei))))) and time.time() < ende: time.sleep(2)
+                if not gut: erg[ab] = "FEHLER"; sag(f"   FEHLER nicht gefunden: {muster}")
             elif w == "lege": lege(r); sag(f"   lege {r}")
             elif w == "ziel": ziel(r); sag(f"   ziel {r}")
             elif w == "merke":
