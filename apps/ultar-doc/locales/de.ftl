@@ -73,7 +73,11 @@ doc.find.replace = Ersetzen
 doc.find.replace_all = Alle ersetzen
 doc.find.replaced = Ersetzt: {n}
 doc.find.count = Treffer: {n}
-doc.status = {name} · Seite {page} von {pages} · {words} Wörter · Zoom {zoom} %
+doc.status = {name} · Seite {page} von {pages} · {words} · Zoom {zoom} %
+doc.status.words = { $count ->
+    [one] Ein Wort
+   *[other] { $count } Wörter
+}
 doc.dirty = · ungespeichert
 doc.saved = „{name}“ gespeichert
 doc.saved_kept = „{name}“ gespeichert; das Original bleibt als „.original.docx“ erhalten

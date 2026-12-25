@@ -73,7 +73,15 @@ doc.find.replace = استبدال
 doc.find.replace_all = استبدال الكل
 doc.find.replaced = تم الاستبدال: {n}
 doc.find.count = عدد النتائج: {n}
-doc.status = {name} · صفحة {page} من {pages} · {words} كلمة · تكبير {zoom}٪
+doc.status = {name} · صفحة {page} من {pages} · {words} · تكبير {zoom}٪
+doc.status.words = { $count ->
+    [zero] لا كلمات
+    [one] كلمة واحدة
+    [two] كلمتان
+    [few] { $count } كلمات
+    [many] { $count } كلمة
+   *[other] { $count } كلمة
+}
 doc.dirty = · غير محفوظ
 doc.saved = حُفظ «{name}»
 doc.saved_kept = حُفظ «{name}»، والأصل محفوظ باسم «.original.docx»
