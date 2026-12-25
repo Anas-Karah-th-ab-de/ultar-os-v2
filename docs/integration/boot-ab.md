@@ -395,6 +395,10 @@ Self-test `ext4-durable.sh` (1 KiB and 4 KiB blocks): free space fragmented, 64 
 hard stop, re-read byte for byte, extent tree checked, `e2fsck -fn` clean, a file larger than the free space
 fails with ENOSPC.
 
+The anchor in a hardware TPM: `python3 tools/kern-test/tpmnv.py --geraet [least floor]`, as root under the Linux of the same
+computer (`/dev/tpmrm0`), reads both indices and judges them by the loader's attributes; nothing is written (`--selbsttest`: on a
+swtpm, run by `secureboot.sh`; empty, half made, foreign indices and a floor below the one asked for are red).
+
 The loader's write-back cut: kill points are timed from the firmware's "BdsDxe: starting" line; whether a cut
 fell before, during or after the table write is not observable from outside, the gate checks the invariant (one
 valid copy, correct start) after each cut.
