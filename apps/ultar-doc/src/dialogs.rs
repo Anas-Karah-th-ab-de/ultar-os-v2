@@ -11,9 +11,7 @@ use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::layout::{Flex, MainAlign, Padding};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{
-    Button, ButtonVariant, Checkbox, Dialog, Label, Scroll, Text, TextField,
-};
+use ultar_ui::widgets::{Button, ButtonVariant, Checkbox, Dialog, Label, Scroll, Text, TextField};
 
 /// What follows once the document is saved.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

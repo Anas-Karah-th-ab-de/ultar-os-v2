@@ -124,7 +124,11 @@ impl Ink {
             let places = (pair[0] * ROWS..pair[1] * ROWS).filter(|place| self.on[*place]);
             Piece::of(&places.collect::<Vec<_>>())
         };
-        borders.windows(2).map(part).filter(|p| !p.x.is_empty()).collect()
+        borders
+            .windows(2)
+            .map(part)
+            .filter(|p| !p.x.is_empty())
+            .collect()
     }
 
     /// The rows the writing takes: those of the most ink and of its dots; what is cut off at the
@@ -297,7 +301,10 @@ mod tests {
         let near = close(&picture, strip, 0.3, 100.0);
         // rows 18 to 38, and a fifth of that above and below
         let (top, ground) = (near.y - near.h / 2.0, near.y + near.h / 2.0);
-        assert!((top - 14.0).abs() < 0.1 && (ground - 42.0).abs() < 0.1, "{near:?}");
+        assert!(
+            (top - 14.0).abs() < 0.1 && (ground - 42.0).abs() < 0.1,
+            "{near:?}"
+        );
         assert_eq!((near.x, near.w), (strip.x, strip.w));
         // never closer than it is told, nor longer in proportion
         let least = close(&picture, strip, 0.8, 100.0);

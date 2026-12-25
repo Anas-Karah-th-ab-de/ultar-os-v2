@@ -204,9 +204,15 @@ fn corners<'a>(g: &impl Fn(&str) -> &'a str) -> Option<(Corner, Option<Corner>, 
 fn render(tok: &RefTok, a: Corner, b: Option<Corner>) -> String {
     if let (Some(axis), Some(b)) = (tok.whole, b) {
         let line = |c: Corner| {
-            let text = Corner { row_abs: false, ..c }.text();
+            let text = Corner {
+                row_abs: false,
+                ..c
+            }
+            .text();
             match axis {
-                Axis::Cols => text.trim_end_matches(|c: char| c.is_ascii_digit()).to_owned(),
+                Axis::Cols => text
+                    .trim_end_matches(|c: char| c.is_ascii_digit())
+                    .to_owned(),
                 Axis::Rows if c.row_abs => format!("${}", c.row + 1),
                 Axis::Rows => (c.row + 1).to_string(),
             }
