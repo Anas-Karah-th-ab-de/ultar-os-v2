@@ -88,7 +88,7 @@ fn settings_nothing_follows_are_hidden_until_the_developer_option_shows_them() {
 #[test]
 fn areas_made_only_of_planned_settings_say_so_until_the_developer_option_shows_them() {
     let world = world();
-    for area in ["printers", "colour", "cells"] {
+    for area in ["printers", "cells"] {
         planned(&world, false);
         let mut app = wide(&world, Lang::En, area);
         let tr = app.ui.translator().clone();

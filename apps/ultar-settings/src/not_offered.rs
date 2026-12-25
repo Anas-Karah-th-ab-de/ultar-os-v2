@@ -38,10 +38,6 @@ pub const NOT_OFFERED: &[(&str, &str)] = &[
     ),
     // bar and windows
     ("dock.position", "no upright dock"),
-    (
-        "windows.snap_suggest",
-        "the shell offers no window for the other half yet",
-    ),
     // region
     (
         "region.format.currency",

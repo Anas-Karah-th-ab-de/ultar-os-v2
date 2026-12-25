@@ -18,6 +18,8 @@ pub const LOCK_AFTER: &str = "privacy.lock.after";
 pub const PANELS: [&str; 3] = ["power", "windows", "privacy"];
 /// Setting: a window dragged to an edge of the screen docks there.
 pub const EDGE_SNAP: &str = "windows.edge_snap";
+/// Setting: after docking a window the other half is offered to the other windows.
+pub const SNAP_SUGGEST: &str = "windows.snap_suggest";
 /// Setting: how a window gets the keys (`click`, `pointer`).
 pub const FOCUS_MODE: &str = "windows.focus_mode";
 /// Setting: the top corner at the start side opens the overview.
@@ -86,6 +88,7 @@ impl IdleSettings {
         let mut rules = self.rules.unwrap_or_default();
         match (key, value) {
             (EDGE_SNAP, SettingValue::Flag(on)) => rules.edge_snap = *on,
+            (SNAP_SUGGEST, SettingValue::Flag(on)) => rules.snap_suggest = *on,
             (HOT_CORNER, SettingValue::Flag(on)) => rules.hot_corner = *on,
             (CYCLE_HERE, SettingValue::Flag(on)) => rules.cycle_here = *on,
             (PRIMARY_ONLY, SettingValue::Flag(on)) => rules.primary_only = *on,
@@ -151,8 +154,10 @@ mod tests {
             ref other => panic!("{other:?}"),
         };
         assert!(idle.on_changed(EDGE_SNAP, &Flag(false)));
+        assert!(idle.on_changed(SNAP_SUGGEST, &Flag(false)));
         let mut want = WindowRules {
             edge_snap: false,
+            snap_suggest: false,
             ..WindowRules::default()
         };
         assert_eq!(rules(&idle), want);
@@ -167,6 +172,7 @@ mod tests {
         idle.on_changed(PRIMARY_ONLY, &Flag(false));
         want = WindowRules {
             edge_snap: false,
+            snap_suggest: false,
             focus_follows: true,
             hot_corner: true,
             cycle_here: true,

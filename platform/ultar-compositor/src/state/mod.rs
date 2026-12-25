@@ -3,6 +3,7 @@
 //! by tests directly.
 
 mod accel;
+mod beside;
 mod bounce_keys;
 mod budget;
 mod capture;
