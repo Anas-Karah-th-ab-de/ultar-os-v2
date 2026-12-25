@@ -49,8 +49,9 @@ läuft, bietet die App nicht an.
 Einstellungen › Aktualisierungen, über das Netz oder vom Stick. Das Update landet im zweiten Systembereich, der laufende bleibt
 unberührt. Startet die neue Fassung dreimal nicht, kehrt das Gerät von selbst zur vorigen zurück.
 
-Ab Werk lädt und installiert das Gerät Updates auch von selbst, zwischen 02:00 und 05:00 Uhr Weltzeit (UTC, in Deutschland eine oder zwei Stunden
-später). Neu starten musst du selbst. **Die Version 0.9.9 tut das nicht:** Dort jedes Update von Hand suchen und installieren.
+Ab Werk lädt und installiert das Gerät Updates auch von selbst, zwischen 02:00 und 05:00 Uhr Ortszeit (Zeitzone unter Einstellungen › Datum und
+Uhrzeit). Zeitfenster ändern oder abschalten: Einstellungen › Aktualisierungen. Neu starten musst du selbst. **Die Version 0.9.9 tut das nicht:**
+Dort jedes Update von Hand suchen und installieren.
 
 Geräte mit Version 0.9.9 oder älter haben noch die alte Vertrauenswurzel und müssen für die nächste Lieferung neu installiert werden.
 

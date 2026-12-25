@@ -676,7 +676,7 @@ Bekannte Grenze: Installieren und Starten sind im Testlabor geprüft, im Alltag 
 ## updates · System aktualisieren
 <!-- such: update, aktualisierung, aktualisieren, neue version, systemupdate, upgrade, usb update, automatisch aktualisieren -->
 
-Unter Einstellungen › Aktualisierungen: „Jetzt suchen“, dann „Herunterladen“ und „Installieren“. Ohne Internet geht „Von Laufwerk aktualisieren“ mit einer Aktualisierungsdatei auf einem USB-Stick. Dort stellst du auch ein, ob automatisch aktualisiert wird, in welchem Zeitfenster, über welchen Kanal und ob über getaktete Verbindungen.
+Unter Einstellungen › Aktualisierungen: „Jetzt suchen“, dann „Herunterladen“ und „Installieren“. Ohne Internet geht „Von Laufwerk aktualisieren“ mit einer Aktualisierungsdatei auf einem USB-Stick. Dort stellst du auch ein, ob automatisch aktualisiert wird, in welchem Zeitfenster (in Ortszeit), über welchen Kanal und ob über getaktete Verbindungen.
 
 So bleibt dein Gerät sicher: Jede Aktualisierung ist signiert und wird vor dem Einspielen geprüft; ältere Versionen werden abgelehnt. Die neue Version kommt in den zweiten Systembereich, der laufende bleibt unberührt. Nach dem Neustart wird sie erprobt; startet sie dreimal nicht richtig, kehrt das Gerät von selbst zur vorigen Version zurück.
 

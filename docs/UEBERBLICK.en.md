@@ -41,7 +41,7 @@ target platform is the x86-64 PC: desktop, server and workstation for local AI. 
 | Wired network, Wi-Fi, USB, sound, camera, NVMe | Device |
 | Helper with a local language model | Device, 2026-12-24 (it answers and reads the person's documents); protection against injected instructions tested on Linux |
 | Linux and Windows programs in cells, with their windows | QEMU, individual programs, 2026-12-25; not proven on the device |
-| Android programs | QEMU, 2026-12-25: a test app with a stand-in for the runtime; not proven with the real runtime |
+| Android programs | QEMU, 2026-12-25: our own test app on the real runtime; third-party apps and the reference device are still to be tested |
 | Several devices working together (mesh) | QEMU with two installations, 2026-12-25; not proven between two real devices |
 | Encrypted backup to a drive | QEMU, 2026-12-25 |
 
@@ -73,7 +73,7 @@ Release 1 shipped as version 0.9.9 on 2026-12-20. The project rates its own prod
 |---|---|
 | Dependence on one person | The owner is solely responsible; there is no deputy |
 | One device type proven | Other PCs may start but are not approved |
-| No external review | All security audits so far are internal. Our own reviews on 24 and 25 December 2026 still found 130 defects, 35 of them rated high; the fixes ship with the next release |
+| No external review | All security audits so far are internal. Our own reviews on 24 and 25 December 2026 still found 131 defects, 35 of them rated high; the fixes ship with the next release |
 | Young project | This repository exists since 2026-11-22 and builds on a predecessor |
 | Licence of Ultar Office | The component is based on ibisOffice (AGPL-3.0); only this component is affected |
 

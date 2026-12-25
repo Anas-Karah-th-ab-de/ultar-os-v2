@@ -122,6 +122,7 @@ fn is_resolution(text: &str) -> bool {
             .is_some_and(|(width, height)| side(width) && side(height))
 }
 
+/// One the clocks can go by: a name nobody knows would leave them all at UTC without a word.
 fn is_time_zone(text: &str) -> bool {
     let part = |part: &str| {
         !part.is_empty()
@@ -129,7 +130,8 @@ fn is_time_zone(text: &str) -> bool {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'+' || b == b'-')
     };
-    text == "UTC" || (text.len() <= 64 && text.contains('/') && text.split('/').all(part))
+    let named = text.len() <= 64 && text.contains('/') && text.split('/').all(part);
+    text == "UTC" || (named && ultar_i18n::tz::known(text))
 }
 
 fn is_host(text: &str) -> bool {
