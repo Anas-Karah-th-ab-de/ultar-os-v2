@@ -385,12 +385,12 @@ rolle 0.5 0.6 30
 pause 1
 ort probe =PROBE
 foto vorher
-klick =PROBE >0.97
+klick =PROBE @0,13 >0.9745
 klick =Löschen…
 warte =„PROBE“ löschen? :: 10
 foto loeschen
 klick =Löschen #-1
-warte Verwalter :: 30
+warte Verwalter-Berechtigung :: 30
 foto verwalter
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
@@ -405,39 +405,39 @@ text 0,5
 klick =ext4
 foto anlegen
 klick =Anlegen #-1
-warte Verwalter :: 30
+warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' 512 Files Ext4 eingehaengt'
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick schreibt eins
 ort probe =PROBE
-klick =PROBE >0.97
+klick =PROBE @0,13 >0.9745
 klick =Vergrößern…
 warte =„PROBE“ vergrößern :: 10
 foto vergroessern
 klick =Vergrößern #-1
-warte Verwalter :: 30
+warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Ext4 eingehaengt'
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick liest eins
 ort probe =PROBE
-klick =PROBE >0.97
+klick =PROBE @0,13 >0.9745
 klick =Umbenennen…
 warte =„PROBE“ umbenennen :: 10
 klick =Name @0,30
 taste strg+a
 text PROBE-ZWEI
 klick =Umbenennen #-1
-warte Verwalter :: 30
+warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'PROBE-ZWEI'
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick liest eins
 foto umbenannt
 ort probe =PROBE-ZWEI
-klick =PROBE-ZWEI >0.97
+klick =PROBE-ZWEI @0,13 >0.9745
 klick =Löschen…
 warte =„PROBE-ZWEI“ löschen? :: 10
 klick =Löschen #-1
-warte Verwalter :: 30
+warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
@@ -449,7 +449,7 @@ klick =ext4
 klick Mit Kennwort verschlüsseln
 foto anlegen-verschluesselt
 klick =Anlegen #-1
-warte Verwalter :: 30
+warte Verwalter-Berechtigung :: 30
 kennwort
 warte Kennwort für „PROBE“ festlegen :: 30
 text Birne-Regal-7
@@ -460,11 +460,11 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick schreibt geheim
 foto verschluesselt
 ort probe =PROBE
-klick =PROBE >0.97
+klick =PROBE @0,13 >0.9745
 klick =Löschen…
 warte =„PROBE“ löschen? :: 10
 klick =Löschen #-1
-warte Verwalter :: 30
+warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
@@ -474,7 +474,7 @@ taste strg+a
 text PROBE
 klick =FAT32
 klick =Anlegen #-1
-warte Verwalter :: 30
+warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Fat eingehaengt'
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick marke
