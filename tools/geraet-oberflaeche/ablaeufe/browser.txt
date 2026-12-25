@@ -7,7 +7,7 @@
 #                Rechner, auf dem die Probe-VM läuft. Alle Abschnitte außer „pruefgeraet“.
 #   pruefgeraet  das selbst gebaute Prüfgerät (ESP32-S3) als WLAN-Zugangspunkt, ohne zweiten Rechner. Erst wlan.txt „da“, dann hier in dieser
 #                Reihenfolge: schutz pruefgeraet heimnetz immer zeitstempel weg. „pruefgeraet“ legt die Datei an, „weg“ nimmt sie zurück.
-#                „router“ und „zertifikat“ kann es nicht (keine eigene Seite dafür, kein https).
+#                „router“, „ipv6“ und „zertifikat“ kann es nicht (keine eigene Seite dafür, kein IPv6, kein https).
 
 == schutz Tracking-Schutz: die Liste des Bündels wirkt, je Website lässt er sich ausschalten (2.10b)
 anmelden
@@ -225,6 +225,42 @@ foto seite
 klick Weiter ins Internet
 warte Hierher führt eine Seite aus deinem Heimnetz :: 30
 foto hinaus
+
+== ipv6 Nur mit heimgeraet.py: auch eine öffentliche IPv6-Adresse im eigenen Netz gehört zum Heimnetz (8.6, N-140)
+# (in der Probe-VM braucht es dafür ein Netz mit solchen Adressen: -netdev user,…,ipv6-net=2001:db8:77:5::/64)
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+lege geraet-oberflaeche/proben/browser browser-probe
+root! cd /data/ultar/ober-probe/www && B=/data/ultar/entwickler-heim/browser-probe/browser && cp $B/*.html . && mkdir -p cgi-bin && cp $B/weiter cgi-bin/ && chmod 644 *.html && chmod 755 cgi-bin cgi-bin/weiter
+merke art (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh art
+merke heim (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh adresse
+merke ip ([\d.]+) :: echo {heim}
+gilt {art} = rechner :: root? ^0 Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh leer
+gilt {art} = pruefgeraet :: esp WLAN SEITEN NEU
+root find /data/ultar/appdata/browser -name home.tsv -exec rm {} +
+root! usettings set network.ipv6 true
+merke sechs (\[\S+\]:\d+) :: for i in $(seq 30); do a=$(sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh sechs); case $a in \[*) echo "$a"; break ;; esac; sleep 1; done
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text 203.0.113.96:8096/angriff.html?{sechs}
+taste enter
+warte Alle Wege versucht :: 180
+root? ^0 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+klick Zum Heimgeraet
+warte Eine Seite oder App verweist auf dieses :: 30
+foto karte-link
+taste strg+l
+text http://{sechs}/
+taste enter
+warte =Im Heimnetz öffnen :: 30
+klick =Im Heimnetz öffnen
+warte =Einmal erlauben :: 60
+foto frage
+klick =Einmal erlauben
+warte Selbst gebaut :: 60
+root? ^1 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+root! usettings reset network.ipv6
 
 == zertifikat Nur mit heimgeraet.py: ein selbst ausgestelltes Zertifikat im Heimnetz (2.10b)
 anmelden
