@@ -346,7 +346,10 @@ app.settings.account.failed = Sign-in failed
 app.settings.account.failed.sub = {reason}. {n} attempts left.
 app.settings.account.no_server = No account server yet
 app.settings.account.locked = The account is locked for now
-app.settings.account.locked.sub = Too many wrong attempts. Try again in {n} minutes.
+app.settings.account.locked.sub = { $n ->
+    [one] Too many wrong attempts. Try again in one minute.
+   *[other] Too many wrong attempts. Try again in { $n } minutes.
+}
 app.settings.account.none = No Ultar number yet
 app.settings.account.none.sub = Sign in or create an account to get an Ultar number.
 app.settings.account.number = Ultar number

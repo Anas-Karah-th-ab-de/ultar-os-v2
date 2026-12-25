@@ -82,6 +82,11 @@ pub fn lines(map: &[f32], w: usize) -> (Vec<Strip>, f32) {
     (lay::in_order(grown.collect(), page, false, |s| *s), page)
 }
 
+/// How much smaller (or larger) `picture` is in the model's input.
+fn fitted(picture: &Picture) -> f32 {
+    (SIDE as f32 / picture.w as f32).min(SIDE as f32 / picture.h as f32)
+}
+
 impl Finder {
     /// Loads the model.
     pub fn load(
@@ -106,10 +111,10 @@ impl Finder {
         self.npu.is_some()
     }
 
-    /// Where the lines of text are in `picture`, from the top down as the page lies, and which way
-    /// its text runs.
-    pub fn find(&mut self, picture: &Picture) -> TractResult<(Vec<Strip>, f32)> {
-        let scale = (SIDE as f32 / picture.w as f32).min(SIDE as f32 / picture.h as f32);
+    /// How likely every place of `picture` belongs to text: the picture as it is fitted into
+    /// [`SIDE`] x [`SIDE`] places, from its upper left corner.
+    pub fn map(&mut self, picture: &Picture) -> TractResult<Vec<f32>> {
+        let scale = fitted(picture);
         let (nw, nh) = (
             ((picture.w as f32 * scale) as usize).clamp(1, SIDE),
             ((picture.h as f32 * scale) as usize).clamp(1, SIDE),
@@ -127,17 +132,18 @@ impl Finder {
                 }
             }
         }
-        let map: Vec<f32> = match self.npu.as_mut() {
-            Some(net) => crate::npu::run(net, t.as_slice().unwrap_or(&[]))?,
-            None => {
-                let out = self.model.run(tvec!(t.into_tensor().into()))?;
-                out[0]
-                    .to_plain_array_view::<f32>()?
-                    .iter()
-                    .copied()
-                    .collect()
-            }
-        };
+        if let Some(net) = self.npu.as_mut() {
+            return crate::npu::run(net, t.as_slice().unwrap_or(&[]));
+        }
+        let out = self.model.run(tvec!(t.into_tensor().into()))?;
+        let map = out[0].to_plain_array_view::<f32>()?;
+        Ok(map.iter().copied().collect())
+    }
+
+    /// Where the lines of text are in `picture`, from the top down as the page lies, and which way
+    /// its text runs.
+    pub fn find(&mut self, picture: &Picture) -> TractResult<(Vec<Strip>, f32)> {
+        let (scale, map) = (fitted(picture), self.map(picture)?);
         let (pw, ph) = (picture.w as f32, picture.h as f32);
         let (found, page) = lines(&map, SIDE);
         let found = found.into_iter().map(|s| {

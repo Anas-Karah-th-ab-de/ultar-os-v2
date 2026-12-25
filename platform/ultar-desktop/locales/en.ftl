@@ -267,7 +267,10 @@ dialog.keep.mode.single = One display
 dialog.keep.more = I need more time
 dialog.keep.revert = Revert
 dialog.keep.text = The display mode changed to “{mode}”. Without an answer the previous mode returns.
-dialog.keep.timer = Reverts automatically in {seconds} seconds
+dialog.keep.timer = { $seconds ->
+    [one] Reverts automatically in one second
+   *[other] Reverts automatically in { $seconds } seconds
+}
 dialog.keep.title = Keep these display settings?
 dialog.permission.background = running in the background
 dialog.permission.call_share = {arg0} will see your screen while sharing is on.

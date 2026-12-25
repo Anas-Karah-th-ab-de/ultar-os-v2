@@ -135,7 +135,7 @@ fn pages_are_found_straightened_and_saved_as_one_pdf() {
     assert_eq!(app.notice(), &Notice::Saved(name.into()));
     assert!(app.pages().is_empty());
     let pdf = std::fs::read(dir.join("documents/Scans").join(name)).unwrap();
-    assert!(pdf.starts_with(b"%PDF-1.4"));
+    assert!(pdf.starts_with(b"%PDF-1.7"));
     assert!(String::from_utf8_lossy(&pdf).contains("/Count 2"));
     std::fs::remove_dir_all(dir).unwrap();
 }
