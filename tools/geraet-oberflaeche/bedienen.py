@@ -129,8 +129,9 @@ def kennwort():
     if rc: raise Fehler("Kennwort nicht getippt")
     time.sleep(0.3); bef("taste enter")
 def anmelden():
-    bef("taste esc"); time.sleep(1)
-    if not funde("Kennwort von") and not (time.sleep(2) or funde("Kennwort von")): return "schon angemeldet"
+    bef("taste esc"); time.sleep(1); zl = zeilen()
+    if funde("Entsperren", zl) and funde("Notfall", zl): klick("Entsperren"); warte("Kennwort von")
+    elif not funde("Kennwort von", zl): return "schon angemeldet"
     kennwort(); time.sleep(4); t = time.time()
     while funde("Kennwort von"):
         if funde("Falsches Kennwort"): raise Fehler("Kennwort abgelehnt (die Datei in GUI_KENNWORT ist von einer früheren Einrichtung?)")
