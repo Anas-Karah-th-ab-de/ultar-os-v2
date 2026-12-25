@@ -152,7 +152,7 @@ pub fn alloc(class: usize, keep_reserve: bool) -> Option<NonNull<u8>> {
         let h = head(slab);
         let block = h.free;
         let size = CLASSES[class] as u64;
-        let inside = |b: u64| b >= slab + HEAD && b + size <= slab + slab_pages(class) * PAGE && (b - slab - HEAD) % size == 0;
+        let inside = |b: u64| b >= slab + HEAD && b + size <= slab + slab_pages(class) * PAGE && (b - slab - HEAD).is_multiple_of(size);
         if !inside(block) {
             drop(s);
             damaged(class, slab, block, 0, 0);

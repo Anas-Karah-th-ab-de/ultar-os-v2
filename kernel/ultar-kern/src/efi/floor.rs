@@ -79,7 +79,7 @@ unsafe fn variable<'a>(st: *mut SystemTable, buf: &'a mut [u8]) -> Read<'a> {
 
 /// The TPM's answer to `cmd` in `out`.
 // SAFETY: (contract) firmware phase, `tcg` is the firmware's TCG2 protocol; both sizes are the buffers' own.
-unsafe fn submit<'a>(tcg: *mut Tcg2, cmd: tpm::Command, out: &'a mut [u8; 256]) -> Option<&'a [u8]> {
+unsafe fn submit(tcg: *mut Tcg2, cmd: tpm::Command, out: &mut [u8; 256]) -> Option<&[u8]> {
     let c = cmd.bytes();
     if ((*tcg).submit)(tcg, c.len() as u32, c.as_ptr(), out.len() as u32, out.as_mut_ptr()) != 0 {
         return None;

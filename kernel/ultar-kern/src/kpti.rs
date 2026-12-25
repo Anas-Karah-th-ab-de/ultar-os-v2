@@ -382,7 +382,7 @@ pub fn text() -> alloc::string::String {
     let mut s = String::new();
     s += &format!(
         "kpti {}\nnoetig {}\nschalter {:?}\npcid {}\ninvpcid {}\n",
-        if an() { "an" } else if let Some(f) = fehler() { f } else { "aus" },
+        if an() { "an" } else { fehler().unwrap_or("aus") },
         if ultar_cpu_schutz::meltdown(crate::cpuschutz::faehigkeiten()) { "ja (Meltdown: kein RDCL_NO)" } else { "nein" },
         schalter(),
         if pcid() { "an" } else { "aus" },

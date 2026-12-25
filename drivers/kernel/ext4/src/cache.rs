@@ -131,7 +131,7 @@ impl BlockCache {
     /// block larger than the limit, or not a whole number of sectors, is not kept.
     pub fn insert(&mut self, key: Key, data: Vec<u8>) {
         let len = data.len();
-        if len == 0 || len > self.limit || len as u64 % SECTOR != 0 {
+        if len == 0 || len > self.limit || !(len as u64).is_multiple_of(SECTOR) {
             return;
         }
         self.remove(key);

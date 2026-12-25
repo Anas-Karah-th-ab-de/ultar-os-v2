@@ -175,6 +175,11 @@ fn a_second_click_on_eject_spares_the_drive_that_moved_up() {
         app.actions(actions, false).unwrap();
         app.ui.layout();
     };
+    let settle = |app: &mut App, s| {
+        let rows = &mut app.state.sides.over.rows;
+        rows.set_settle(std::time::Duration::from_secs(s));
+    };
+    settle(&mut app, 3600);
     let eject = app.ui.rect(node(&app, &Target::Eject(0))).unwrap();
     click_at(&mut app, eject.center());
     assert_eq!(app.state.drives.len(), 1);
@@ -182,7 +187,7 @@ fn a_second_click_on_eject_spares_the_drive_that_moved_up() {
     assert_eq!(moved.y, eject.y, "the next one stands there");
     click_at(&mut app, eject.center());
     assert_eq!(fake.borrow().ejected, std::slice::from_ref(&first));
-    std::thread::sleep(std::time::Duration::from_millis(520));
+    settle(&mut app, 0);
     click_at(&mut app, eject.center());
     assert_eq!(fake.borrow().ejected, [first, "sdc1".into()]);
 }

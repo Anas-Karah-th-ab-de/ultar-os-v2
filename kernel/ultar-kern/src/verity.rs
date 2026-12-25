@@ -130,7 +130,7 @@ impl Mapping {
         let start = lba * SECTOR;
         let end = start + buf.len() as u64;
         let (b0, b1) = (start / VB as u64, end.div_ceil(VB as u64));
-        if buf.len() as u64 % SECTOR != 0 || b1 > self.data_blocks {
+        if !(buf.len() as u64).is_multiple_of(SECTOR) || b1 > self.data_blocks {
             return Err(String::from("outside the verified area"));
         }
         let n = (b1 - b0) as usize;
@@ -318,7 +318,7 @@ pub fn proc_text() -> String {
             dc.hits,
             dc.held,
             us,
-            if us == 0 { 0 } else { bytes / us }
+            bytes.checked_div(us).unwrap_or(0)
         ));
     }
     s

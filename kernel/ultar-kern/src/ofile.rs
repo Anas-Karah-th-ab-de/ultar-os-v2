@@ -401,11 +401,6 @@ impl OpenFile {
         self.node.path()
     }
 
-    /// Whether something was written that is not stored yet.
-    pub fn written(&self) -> bool {
-        self.content.lock().dirty
-    }
-
     /// Whether this description is the last one holding the content.
     pub fn last(self: &Arc<Self>) -> bool {
         Arc::strong_count(self) == 1 && Arc::strong_count(&self.content) == 1

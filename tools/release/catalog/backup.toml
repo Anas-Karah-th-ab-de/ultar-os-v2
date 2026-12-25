@@ -17,7 +17,7 @@ de = "Datensicherung"
 [app.summary]
 ar = "ملفاتك مشفّرة على قرص، مع إصداراتها السابقة."
 en = "Your files, encrypted on a drive, with their earlier versions."
-de = "Ihre Dateien verschlüsselt auf einem Laufwerk, mit früheren Fassungen."
+de = "Deine Dateien verschlüsselt auf einem Laufwerk, mit früheren Fassungen."
 [app.description]
 ar = "ينسخ المستندات والصور والفيديو والموسيقى وسطح المكتب والتنزيلات والمجلد الشخصي مشفّرةً على ذاكرة USB أو قرص، بالطلب أو تلقائيًا كل ساعة أو يوم أو أسبوع. تبقى الإصدارات السابقة، وتعود الملفات إلى مجلد جديد ضمن المستندات. عبارة المرور تفتح النسخة على أي جهاز؛ وبدونها لا يقرؤها أحد. الصيغة مفتوحة (restic)."
 en = "Backs up documents, pictures, videos, music, desktop, downloads and the home folder, encrypted, to a USB stick or a hard disk – when you say so or by itself every hour, day or week. Earlier versions are kept, and files come back into a new folder in the documents. The passphrase opens the backup on any device; without it nobody can read it. The format is open (restic)."

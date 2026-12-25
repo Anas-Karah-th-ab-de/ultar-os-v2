@@ -39,4 +39,4 @@ id = "background"
 [app.permissions.reason]
 ar = "يشغّل خدمة صغيرة فقط عندما يبحث المساعد في الإنترنت بعد موافقتك، وتتوقف تلقائيًا بعد دقيقتين دون طلب"
 en = "Starts a small service only when the helper looks something up after your yes; it ends by itself after two minutes without a call"
-de = "Startet einen kleinen Dienst nur, wenn der Helfer nach Ihrem Ja etwas nachschlägt; er beendet sich nach zwei Minuten ohne Anfrage selbst"
+de = "Startet einen kleinen Dienst nur, wenn der Helfer nach deinem Ja etwas nachschlägt; er beendet sich nach zwei Minuten ohne Anfrage selbst"

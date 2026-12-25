@@ -73,8 +73,8 @@ fn huge_run(phys: &[u64], i: usize, at: u64) -> bool {
     let Some(run) = phys.get(i..i + HUGE_PAGES) else {
         return false;
     };
-    at % big == 0
-        && run[0] % big == 0
+    at.is_multiple_of(big)
+        && run[0].is_multiple_of(big)
         && run
             .iter()
             .enumerate()

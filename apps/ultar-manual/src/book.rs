@@ -248,6 +248,16 @@ mod tests {
     }
 
     #[test]
+    fn the_german_handbook_says_du() {
+        let (_, text) = SOURCES.iter().find(|(lang, _)| *lang == "de").unwrap();
+        let formal: Vec<&str> = text
+            .lines()
+            .filter(|line| ultar_i18n::address::formal_word(line).is_some())
+            .collect();
+        assert!(formal.is_empty(), "„Sie“ or „Ihr“: {formal:#?}");
+    }
+
+    #[test]
     fn planned_paragraphs_are_blocks_of_their_own() {
         for (lang, _) in SOURCES {
             let help = sections(lang)

@@ -183,8 +183,10 @@ const PROVEN: u64 = 4;
 /// How long a wait spins before it halts (a fast device answers within this).
 const SPIN_NS: u64 = 30_000;
 
+/// A device (bus, device, function) and its vector.
+type Bound = ((u8, u8, u8), u8);
 /// The vectors given to devices by [`Line::bind`], for [`unbind`].
-static BOUND: spin::Mutex<Vec<((u8, u8, u8), u8)>> = spin::Mutex::new(Vec::new());
+static BOUND: spin::Mutex<Vec<Bound>> = spin::Mutex::new(Vec::new());
 
 /// The driver of `d` was taken off it: its message interrupts are switched off and their vectors go back to the pool.
 pub fn unbind(d: &crate::pci::PciDev) {

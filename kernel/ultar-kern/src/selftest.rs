@@ -156,7 +156,7 @@ pub fn run() {
             let mut buf = vec![0u8; d.sector_size().max(512)];
             let t = crate::arch::uptime_ms();
             let ok = d.read(0, &mut buf).is_ok();
-            (d.name(), d.sectors() * d.sector_size() as u64 >> 20, ok, crate::arch::uptime_ms() - t)
+            (d.name(), (d.sectors() * d.sector_size() as u64) >> 20, ok, crate::arch::uptime_ms() - t)
         };
         kprintln!("  {}: {} MB, Sektor 0 lesen {} ({} ms)", r.0, r.1, if r.2 { "OK" } else { "FEHLER" }, r.3);
         start::partitions(i);
