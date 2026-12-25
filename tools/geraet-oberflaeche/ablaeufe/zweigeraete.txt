@@ -65,15 +65,15 @@ weg Oder die Zahl eintippen :: 30
 warte Ende-zu-Ende :: 40
 da Arbeitsplatz
 foto b-gekoppelt
-# (nach dem Koppeln darf das andere Gerät anbieten und senden; Zwischenablage und Steuern schaltet die Person an jedem Gerät ein)
-fehlt =Steuern
+# (nach dem Koppeln darf das andere Gerät anbieten und senden; Zwischenablage und Steuern schaltet die Person an jedem Gerät ein.
+# Die Schildchen „Verbunden“, „Ende-zu-Ende verschlüsselt“, „Dateien“ … liest die Texterkennung als eine Zeile, darum hier ohne „=“.)
+fehlt Zwischenablage
 klick Ende-zu-Ende @0,-40
 warte Was dieses Gerät darf :: 20
 klick Kopierter Text und Bilder >0.9615
 klick Dieses Gerät steuern >0.9615
 klick Zurück zum Verbund
-warte =Steuern :: 20
-da =Zwischenablage
+warte Zwischenablage Steuern :: 20
 foto b-rechte
 ziel a
 klick Ende-zu-Ende @0,-40
@@ -81,8 +81,7 @@ warte Was dieses Gerät darf :: 20
 klick Kopierter Text und Bilder >0.9615
 klick Dieses Gerät steuern >0.9615
 klick Zurück zum Verbund
-warte =Steuern :: 20
-da =Zwischenablage
+warte Zwischenablage Steuern :: 20
 foto a-rechte
 
 == 6.1d Dateien in beide Richtungen, byte-gleich; „Ablehnen“ legt nichts ab
@@ -315,7 +314,7 @@ warte Was dieses Gerät darf :: 20
 rolle 0.6 0.6 -20
 klick Anrufe und Ton >0.9615
 klick Zurück zum Verbund
-warte =Anrufe :: 20
+warte Anrufe :: 20
 ziel b
 app settings settings://mesh
 warte Ende-zu-Ende :: 60
@@ -326,7 +325,7 @@ warte Was dieses Gerät darf :: 20
 rolle 0.6 0.6 -20
 klick Anrufe und Ton >0.9615
 klick Zurück zum Verbund
-warte =Anrufe :: 20
+warte Anrufe :: 20
 neu
 ziel a
 root! uinit stop call
@@ -373,13 +372,13 @@ anmelden
 app settings settings://mesh
 warte Ende-zu-Ende :: 120
 da Arbeitsplatz
-da =Verbunden
+da Verbunden Ende-zu-Ende
 foto b
 ziel a
 app settings settings://mesh
 warte Ende-zu-Ende :: 60
 da Wohnzimmer
-da =Verbunden
+da Verbunden Ende-zu-Ende
 foto a
 ziel b
 root rm -f /data/ultar/areas/downloads/Karte*.bin
@@ -418,7 +417,7 @@ ziel b
 warte Abgewiesen :: 40
 da auf dem anderen Gerät entfernt
 da Erneut koppeln
-fehlt =Verbunden
+fehlt Verbunden Ende-zu-Ende
 foto b-abgewiesen
 neu
 app files files://documents/
