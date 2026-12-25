@@ -8,26 +8,76 @@ wenn Der Verbund ist aus :: klick Deine eigenen Geräte finden sich @640,-12
 warte Dieses Gerät :: 15
 foto an
 root? sieht .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh an /boot/efi/ultar/geraet
-== 6.3c Seite „Verbund“: Gerät in der Nähe, Weg über das Internet, koppeln
+== 6.3c Seite „Verbund“: Weg über das Internet, Gerät in der Nähe, koppeln
 app settings settings://mesh
 warte Dieses Gerät :: 20
+da Weg über das Internet
+da Kein Konto
 foto seite
 rolle 0.58 0.6 20
 warte Pruefhandy
-da Kein Konto
-foto weg
-lies
 rolle 0.58 0.6 -20
 klick =Gerät koppeln
 warte Zahl eintippen
 merke code (\d{3} \d{3})
 foto code
 root? gekoppelt mit .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh koppeln $(echo {code} | tr -d ' ')
-pause 3
+weg Zahl eintippen
+warte Pruefhandy
+da Ende-zu-Ende
 foto gekoppelt
-lies
+== 6.10 Am Handy kopiert, hier eingefügt (erst nach dem Erlauben, zwei Minuten lang)
 app settings settings://mesh
 klick Pruefhandy
 warte Zwischenablage teilen
-foto geraet
+klick Zwischenablage teilen @660,9
+pause 1
+foto erlaubt
+root? kopiert: .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh ablage Hallo vom Handy
+app editor
+pause 2
+text Erste Zeile
+rechts Erste Zeile
+warte Einfügen von Pruefhandy
+foto menue
 lies
+klick Einfügen von Pruefhandy
+warte Hallo vom Handy
+foto eingefuegt
+pause 125
+rechts Erste Zeile
+warte Einfügen
+fehlt Pruefhandy
+foto danach
+taste esc
+taste strg+a
+taste entf
+== 6.1c Eine Datei vom Handy: das System fragt, „Annehmen“ legt sie in die Downloads
+root rm -f /tmp/gegenstelle-datei; (sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh datei > /tmp/gegenstelle-datei 2>&1 &); echo unterwegs
+warte Datei von Pruefhandy empfangen :: 40
+foto frage
+klick =Annehmen
+root? Datei an .* OK :: sleep 5; cat /tmp/gegenstelle-datei
+root? Gruß vom Prüfhandy :: find /data -name "Gruss*.txt" -not -path "/data/gegenstelle/*" | while read f; do echo "$f"; cat "$f"; done
+== 6.3c-ab Das Handy kommt ohne Bescheinigung wieder: abgewiesen, mit dem Grund
+root? ohne Bescheinigung wieder .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh abweisen
+app settings settings://mesh
+warte Abgewiesen :: 20
+da Erneut koppeln
+foto abgewiesen
+lies
+== weg Gegenstelle beenden, Kopplung aufheben, Verbund aus
+root? aus OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
+app settings settings://mesh
+klick Pruefhandy
+warte Zurück zum Verbund
+rolle 0.58 0.6 30
+klick =Kopplung aufheben
+warte Kopplung mit diesem Gerät aufheben
+foto frage
+klick =Kopplung aufheben #-1
+weg Pruefhandy
+klick Deine eigenen Geräte finden sich @640,-12
+warte Der Verbund ist aus
+foto aus
+root find /data -name "Gruss*.txt" -not -path "/data/gegenstelle/*" -delete
