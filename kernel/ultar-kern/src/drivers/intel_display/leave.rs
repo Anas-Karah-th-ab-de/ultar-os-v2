@@ -48,6 +48,7 @@ impl Device {
             if !rt.active {
                 continue;
             }
+            self.sound_off(p);
             // the firmware's mode runs on until a mode set ([`PipeRt::fw_surf`]): its picture returns
             let fw = self.boot.found.iter().find(|a| a.pipe == p && rt.fw_surf.is_some()).and_then(|a| a.plane).map(|f| f.cfg);
             if fw.is_none() {

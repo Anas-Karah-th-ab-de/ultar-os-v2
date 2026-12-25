@@ -28,6 +28,7 @@
 
 extern crate alloc;
 
+pub mod audio;
 pub mod cdclk;
 pub mod clocks;
 pub mod crc;

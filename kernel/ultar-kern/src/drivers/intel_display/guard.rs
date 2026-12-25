@@ -13,7 +13,7 @@ use crate::efi::{Handle, SystemTable};
 use alloc::format;
 use alloc::string::String;
 use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use ultar_intel_display::optin::{self, Mode, Why, Word};
+use ultar_intel_display::optin::{self, Mode, More, Why, Word};
 
 /// Boot option: 0 none, 1 on, 2 off.
 static BOOT: AtomicU8 = AtomicU8::new(0);
@@ -24,6 +24,8 @@ static MODE: AtomicU8 = AtomicU8::new(1);
 static ARMED: AtomicBool = AtomicBool::new(false);
 /// The word found in the file at start (0 = no file), for the report.
 static FOUND: AtomicU8 = AtomicU8::new(0);
+/// Functions no machine has proven yet that are switched on ([`More`]).
+static MORE: AtomicU8 = AtomicU8::new(0);
 
 fn encode(m: Mode) -> u8 {
     match m {
@@ -64,6 +66,22 @@ pub fn boot_option(on: Option<bool>) {
     BOOT.store(v, Ordering::Relaxed);
 }
 
+/// The functions beyond the proven ones that are on.
+pub fn more() -> More {
+    More::from_bits(MORE.load(Ordering::Relaxed))
+}
+
+/// `+ton`, `-ton` and the like: switches one of them until the next start (the file
+/// `\ultar\intel-display-mehr` holds for every start).
+fn change(word: &str) -> Result<(), String> {
+    let next = more().after(word).ok_or_else(|| format!("{word}: no such function"))?;
+    MORE.store(next.bits(), Ordering::Relaxed);
+    if word == "-ton" {
+        super::ton::switched_off();
+    }
+    Ok(())
+}
+
 /// Decides the mode and arms the guard.
 ///
 /// # Safety
@@ -77,6 +95,11 @@ pub unsafe fn firmware_phase(image: Handle, st: *mut SystemTable) {
     if let Some(w) = file {
         let i = WORDS.iter().position(|x| *x == w).unwrap_or(0);
         FOUND.store(i as u8 + 1, Ordering::Relaxed);
+    }
+    let mut words = [0u8; 64];
+    // SAFETY: as above.
+    if let Some(n) = unsafe { crate::efi::datei_lesen(image, st, optin::MORE_PATH, &mut words) } {
+        MORE.store(More::read(&words[..n.min(words.len())]).bits(), Ordering::Relaxed);
     }
     let boot = match BOOT.load(Ordering::Relaxed) {
         1 => Some(true),
@@ -135,8 +158,11 @@ pub fn around_switch<T>(f: impl FnOnce() -> T) -> T {
     r
 }
 
-/// The setting a person chooses (`auto`, `on`, `off`): written for the next start.
+/// The setting a person chooses (`auto`, `on`, `off`): written for the next start. `+word`, `-word`: [`change`].
 pub fn choose(s: &str) -> Result<(), String> {
+    if s.starts_with(['+', '-']) {
+        return change(s);
+    }
     let w = Word::choice(s).ok_or_else(|| format!("{s}: auto, on or off"))?;
     if write(w) {
         Ok(())
@@ -168,5 +194,8 @@ pub fn text() -> String {
     } else {
         "not armed"
     };
-    format!("{m}, file at start: {found}, guard {armed}")
+    let on = |w: &&(&str, More)| more().has(w.1);
+    let named: alloc::vec::Vec<&str> = More::WORDS.iter().filter(on).map(|w| w.0).collect();
+    let more = if named.is_empty() { String::new() } else { format!(", also {}", named.join(" ")) };
+    format!("{m}, file at start: {found}, guard {armed}{more}")
 }

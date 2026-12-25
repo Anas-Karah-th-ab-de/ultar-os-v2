@@ -15,6 +15,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
 
+pub mod bild;
 pub mod irq;
 mod neustart;
 mod strom;
@@ -69,6 +70,9 @@ struct Hda {
     /// A program holds `/dev/ultar/pcm`.
     offen: bool,
     neu: neustart::Neuanfang,
+    /// The codec of the display beside this controller, once it was looked for.
+    bild: Option<bild::Bild>,
+    looked: bool,
 }
 
 static HDA: Mutex<Option<Hda>> = Mutex::new(None);
@@ -363,7 +367,7 @@ impl Driver for Drv {
             None
         };
         let out = Ring::new(sd, bdl, buf);
-        let h = Hda { m, corb, rirb, n_corb, n_rirb, rp: 0, codec: 0, dac: 0, pin: 0, name: String::new(), out, inn, adc: None, offen: false, neu: neustart::Neuanfang::new(d) };
+        let h = Hda { m, corb, rirb, n_corb, n_rirb, rp: 0, codec: 0, dac: 0, pin: 0, name: String::new(), out, inn, adc: None, offen: false, neu: neustart::Neuanfang::new(d), bild: None, looked: false };
         h.codec_suchen(codecs, iss, oss)
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -372,7 +376,7 @@ impl Driver for Drv {
     /// A program holds `/dev/ultar/pcm` of this card.
     fn in_use(&self, d: &PciDev) -> bool {
         let m = d.bars[0].map_or(0, |b| b.addr);
-        HDA.lock().as_ref().is_some_and(|h| h.m == m && h.offen)
+        HDA.lock().as_ref().is_some_and(|h| h.m == m && (h.offen || h.bild.as_ref().is_some_and(bild::Bild::in_use)))
     }
     /// Teardown: the card leaves the sound output first, then its interrupt and streams stop and the controller goes
     /// into reset (4.2.2: CRST = 0, confirmed: no DMA of streams or command rings), then its buffers go back.
@@ -385,6 +389,7 @@ impl Driver for Drv {
         irq::release(m);
         if let Some(h) = &card {
             h.pcm_stop();
+            h.bild.iter().for_each(|b| b.ring.stop());
         }
         w8(m + CORBCTL, 0);
         w8(m + RIRBCTL, 0);
@@ -394,7 +399,8 @@ impl Driver for Drv {
         }
         if let Some(h) = card {
             dma_free(h.corb, 1);
-            for (r, pages) in core::iter::once((&h.out, BUF_SEITEN)).chain(h.inn.iter().map(|r| (r, strom::RING_PAGES))) {
+            let others = h.inn.iter().chain(h.bild.iter().map(|b| &b.ring)).map(|r| (r, strom::RING_PAGES));
+            for (r, pages) in core::iter::once((&h.out, BUF_SEITEN)).chain(others) {
                 dma_free(r.bdl, 1);
                 dma_free(r.buf, pages);
             }

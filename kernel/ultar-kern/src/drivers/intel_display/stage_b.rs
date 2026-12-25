@@ -59,6 +59,7 @@ impl Device {
             bpc: 8,
             wiring: o.wiring,
         };
+        self.sound_off(p);
         let old = self.running_mode(p, rt, o.port, caps);
         if rt.active && old.is_none() {
             // nothing known to return to: plain switch
@@ -160,6 +161,7 @@ impl Device {
         if !rt.active {
             return;
         }
+        self.sound_off(p);
         let hdmi = self
             .outputs
             .iter()

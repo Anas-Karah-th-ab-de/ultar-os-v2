@@ -41,6 +41,7 @@ ultar-iwl = { path = "../../drivers/kernel/iwl" }
 ultar-iwl-pcie = { path = "../../drivers/kernel/iwl-pcie" }
 # USB4/Thunderbolt: control packets, configuration spaces, NHI rings, connection manager (pure, host-tested)
 ultar-usb4 = { path = "../../drivers/kernel/usb4" }
+ultar-hda = { path = "../../drivers/kernel/hda" }
 ultar-uvc = { path = "../../drivers/kernel/uvc" }
 ultar-uac = { path = "../../drivers/kernel/uac" }
 # DisplayLink dock, GPL-2.0-only: only with the feature `displaylink`, never in a shipped kernel

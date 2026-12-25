@@ -66,7 +66,7 @@ impl Ring {
     }
 
     /// Stops the stream, sets it up as a ring and lets it run.
-    fn start(&mut self, tag: u8) {
+    pub(super) fn start(&mut self, tag: u8) {
         let sd = self.sd;
         w8(sd, r8(sd) & !2);
         wait(|| r8(sd) & 2 == 0, 20);
@@ -100,7 +100,7 @@ impl Ring {
         self.sw = 0;
     }
 
-    fn stop(&self) {
+    pub(super) fn stop(&self) {
         w8(self.sd, r8(self.sd) & !2);
         wait(|| r8(self.sd) & 2 == 0, 20);
     }
@@ -143,7 +143,7 @@ impl Ring {
     }
 
     /// Output: queues as much of `data` as fits; returns the bytes taken (whole frames).
-    fn write(&mut self, data: &[u8]) -> usize {
+    pub(super) fn write(&mut self, data: &[u8]) -> usize {
         let (from, passed) = self.advance();
         self.zero(from, passed); // played: never again
         if self.sw < self.hw {
@@ -156,6 +156,18 @@ impl Ring {
         self.copy_in((self.sw % RING as u64) as usize, &data[..n]);
         self.sw += n as u64;
         n
+    }
+
+    /// Output: whether there is room; follows the controller and clears what was played.
+    pub(super) fn writable(&mut self) -> bool {
+        let (from, passed) = self.advance();
+        self.zero(from, passed);
+        self.sw < self.hw + AHEAD
+    }
+
+    /// Bytes the controller and the program went so far.
+    pub(super) fn place(&self) -> (u64, u64) {
+        (self.hw, self.sw)
     }
 
     /// Input: bytes ready to read.
@@ -212,9 +224,7 @@ impl Hda {
     }
 
     pub(super) fn pcm_writable(&mut self) -> bool {
-        let (from, passed) = self.out.advance();
-        self.out.zero(from, passed);
-        self.out.sw < self.out.hw + AHEAD
+        self.out.writable()
     }
 
     /// Where both streams are now.
@@ -224,7 +234,7 @@ impl Hda {
             r.ready();
             (r.hw, r.sw)
         });
-        Position::of_rings((self.out.hw, self.out.sw), inn)
+        Position::of_rings(self.out.place(), inn)
     }
 
     /// Way into the input: an audio input (ADC) and a pin with input (microphone first, then

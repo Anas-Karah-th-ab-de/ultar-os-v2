@@ -441,6 +441,7 @@ pub fn text() -> String {
     if aktiv() == Some("intel-display") {
         let st = crate::drivers::intel_display::sleep::state;
         s += &format!("bildschirm-an=0:{},1:{}\n", st(0), st(1));
+        s += &crate::drivers::intel_display::ton::text();
     }
     for (idx, (now, most)) in (0..2).filter_map(|i| Some((i, helligkeit(i)?))) {
         s += &format!("helligkeit{idx}={now}/{most}\n");

@@ -538,6 +538,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-hda"
+version = "0.1.0"
+
+[[package]]
 name = "ultar-integritaet"
 version = "0.9.10"
 dependencies = [
@@ -600,6 +604,7 @@ dependencies = [
  "ultar-ext4",
  "ultar-fatw",
  "ultar-firewall",
+ "ultar-hda",
  "ultar-integritaet",
  "ultar-intel-display",
  "ultar-intel-gt",

@@ -20,6 +20,10 @@ impl Neuanfang {
     pub(super) fn new(d: &PciDev) -> Neuanfang {
         Neuanfang { dev: d.clone(), wache: Wache::default(), versuche: Versuche::default() }
     }
+
+    pub(super) fn device(&self) -> &PciDev {
+        &self.dev
+    }
 }
 
 /// The controller through its reset (4.2.2): CRST 0 → 1, then the codecs need at least 521 µs.
@@ -51,7 +55,7 @@ impl Hda {
     }
 
     /// Resets the controller and sets it up as it was: rings, codec, streams of the program that holds it.
-    fn neustart(&mut self) -> Result<()> {
+    pub(super) fn neustart(&mut self) -> Result<()> {
         self.neu.dev.enable();
         zuruecksetzen(self.m)?;
         (self.corb, self.rirb, self.n_corb, self.n_rirb) = befehlsringe(self.m, self.corb);
@@ -66,6 +70,7 @@ impl Hda {
         if self.offen {
             self.pcm_start();
         }
+        self.bild_again();
         Ok(())
     }
 }
@@ -74,6 +79,7 @@ impl Hda {
 pub fn watch(now: u64) {
     let Some(mut g) = HDA.try_lock() else { return };
     let Some(h) = g.as_mut() else { return };
+    super::bild::look(h);
     if !h.steht(now) {
         return;
     }

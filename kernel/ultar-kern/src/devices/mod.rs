@@ -454,6 +454,7 @@ pub fn poll() {
     crate::fs::journal_poll();
     crate::drivers::intel_display::second::hotplug_poll();
     crate::drivers::intel_display::helligkeit::poll();
+    crate::drivers::intel_display::ton::poll();
     crate::drivers::virtio_gpu::poll();
     // USB4 hot plug (docks, monitors) and the opt-in start, at most every 20 ms
     crate::drivers::usb4::poll();
