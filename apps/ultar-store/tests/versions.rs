@@ -292,6 +292,26 @@ mod over_the_bus {
         (broker, backend)
     }
 
+    /// What the launcher double knows of an app: two versions, and with the coder the way back.
+    fn history(app: &str) -> HistoryReply {
+        let entry = |at, kind, version: &str| HistoryEntry {
+            at,
+            kind,
+            version: version.into(),
+        };
+        let mut entries = vec![
+            entry(1, HistoryKind::Installed, "1.0.0"),
+            entry(2, HistoryKind::Updated, "1.1.0"),
+        ];
+        // the person went back with the coder
+        let back = entry(3, HistoryKind::RolledBack, "1.0.0");
+        entries.extend((app == "coder").then_some(back));
+        HistoryReply {
+            entries,
+            rollback: (app == "media").then(|| "1.0.0".into()),
+        }
+    }
+
     /// The launcher double: answers `history` and `rollback` by the contract of
     /// `launcher_history.rs` (Media keeps 1.0.0 to go back to).
     fn serve(launcher: Client) {
@@ -300,24 +320,7 @@ mod over_the_bus {
             let _keep = launcher;
             endpoint.run(|request| match request.method() {
                 "history" => {
-                    let _ = request.respond::<History>(|h| {
-                        let entry = |at, kind, version: &str| HistoryEntry {
-                            at,
-                            kind,
-                            version: version.into(),
-                        };
-                        let mut entries = vec![
-                            entry(1, HistoryKind::Installed, "1.0.0"),
-                            entry(2, HistoryKind::Updated, "1.1.0"),
-                        ];
-                        // the person went back with the coder
-                        let back = entry(3, HistoryKind::RolledBack, "1.0.0");
-                        entries.extend((h.app == "coder").then_some(back));
-                        Ok(HistoryReply {
-                            entries,
-                            rollback: (h.app == "media").then(|| "1.0.0".into()),
-                        })
-                    });
+                    let _ = request.respond::<History>(|h| Ok(history(&h.app)));
                 }
                 "list" => {
                     let app = |app: &str| AppStatus {
