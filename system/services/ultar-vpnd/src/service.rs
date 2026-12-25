@@ -52,8 +52,9 @@ pub struct VpnService {
     last: Option<VpnState>,
 }
 
-/// The wish as it was kept. A file that is there but cannot be read says nothing about what the person
-/// wanted: then the VPN counts as wanted – the lock of a full tunnel stays until they switch it off.
+/// The wish as it was kept. A file that is there but cannot be read says nothing about what the
+/// person wanted: then the VPN counts as wanted – the lock of a full tunnel stays until they switch
+/// it off.
 fn wish(kept: Result<Wish, StoreError>) -> Wish {
     match kept {
         Ok(w) => w,
@@ -148,7 +149,11 @@ impl VpnService {
             rx_bytes: stats.rx,
             tx_bytes: stats.tx,
             dns: match (&self.tunnel, active) {
-                (Some(_), Some(c)) => c.dns.iter().map(|d| d.to_string()).collect(),
+                // (a name server nobody can ask would hold up every question)
+                (Some(t), Some(c)) => {
+                    let ok = |d: &&std::net::IpAddr| d.is_ipv4() || t.carries_ipv6();
+                    c.dns.iter().filter(ok).map(|d| d.to_string()).collect()
+                }
                 _ => Vec::new(),
             },
         }

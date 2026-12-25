@@ -59,6 +59,7 @@ args = [
     "--listen", "/run/ultar/log/printd.sock=system.printd", "--mode", "0660", "--group", "854",
     "--listen", "/run/ultar/log/taskd.sock=system.taskd", "--mode", "0660", "--group", "860",
     "--listen", "/run/ultar/log/folderwatch.sock=system.folderwatch", "--mode", "0660", "--group", "864",
+    "--listen", "/run/ultar/log/eapd.sock=system.eapd", "--mode", "0660", "--group", "877",
     "--listen", "/run/ultar/log/mesh.sock=system.mesh", "--mode", "0660", "--group", "833",
     # The helper waits for each change's record until it is stored, synced and chained
     # (SECURITY-AUDIT S-06): only this socket answers confirm requests (each costs a sync).
@@ -85,7 +86,7 @@ user = 802
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-groups = [801, 803, 804, 805, 813, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 833, 834, 835, 859, 837, 841, 842, 843, 844, 845, 846, 847, 853, 854, 860, 864, 878, 879]
+groups = [801, 803, 804, 805, 813, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 833, 834, 835, 859, 837, 841, 842, 843, 844, 845, 846, 847, 853, 854, 860, 864, 877, 878, 879]
 dirs = ["/data/ultar/log", "/data/ultar/log-key"]
 public_dirs = ["/run/ultar/log"]
 notify = true

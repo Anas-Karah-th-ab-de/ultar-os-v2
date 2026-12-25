@@ -11,6 +11,7 @@
 use crate::driver::NET;
 use crate::firewall::Ziel;
 use crate::ip6;
+use crate::karten::Cards;
 use crate::isolation::net::{self as netns, Device, NetView};
 use crate::net::{self, csum, eth, ipv4, CONFIG};
 use alloc::collections::{BTreeMap, VecDeque};
@@ -19,14 +20,17 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 use ultar_tcp::checksum;
-use ultar_tcp::congestion::{Act, Congestion};
-use ultar_tcp::window::{self as tcpwin, Scale};
+use ultar_tcp::options::Options;
+use ultar_tcp::window::Scale;
 pub use ultar_firewall::Ip;
 use ultar_tcp::MSS;
 
 mod arp;
+pub mod eapol;
 mod family;
 mod icmp;
+pub mod names;
+mod way;
 pub use arp::text as arp_text;
 pub use family::{bind, is_v6, make_addr, only_v6, parse_addr, set_only_v6, tcp6_text, too_big};
 pub use icmp::{create as icmp_socket, reply_in as icmp_reply, Icmp};
@@ -97,19 +101,19 @@ pub struct Sock {
     guard: netns::Guard,
     /// Effective user id of the creator: a firewall rule `offen <port> nutzer <uid>` opens the port to it only
     uid: u32,
+    /// The user the creator acts for (`karten.rs`): the rule `nutzer <uid> nur …` holds for it
+    app: u32,
     /// ICMP-Echo-Socket für `ping` (`socket/icmp.rs`); `No` bei UDP und TCP
     pub icmp: Icmp,
     /// window scale shifts agreed in the handshake (none: both 0)
     scale: Scale,
-    /// largest segment we send to this peer: its MSS option, at most our own (`tcpwin::send_mss`)
+    /// payload of the largest segment we send to this peer: its MSS option, at most our own
+    /// (`tcpwin::send_mss`), less the timestamps
     smss: u32,
-    /// congestion window and recovery state
-    cong: Congestion,
+    /// what is lost and held, the clocks (`socket/way.rs`); none on a socket without a connection
+    way: Option<alloc::boxed::Box<way::Way>>,
     /// in-order data came in this round and is not acknowledged yet (see [`ACK_DUE`])
     ack_due: bool,
-    /// round-trip time measured on this connection (RFC 6298): smoothed and variation in ms, 0 = none yet
-    srtt: u32,
-    rttvar: u32,
     /// the segment being timed: (sequence number its acknowledgement reaches, sent at ms); none
     /// while a repetition is out (Karn: an answer to a repeated segment measures nothing)
     timed: Option<(u32, u64)>,
@@ -149,13 +153,12 @@ impl Sock {
             ns: netns::HOST,
             guard: netns::Guard::Open,
             uid: 0,
+            app: 0,
             icmp: Icmp::No,
             scale: Scale::default(),
             smss: MSS,
-            cong: Congestion::new(SND_MAX as u32),
+            way: None,
             ack_due: false,
-            srtt: 0,
-            rttvar: 0,
             timed: None,
         }
     }
@@ -174,7 +177,12 @@ impl Sock {
     /// frames of its own namespace; a socket of another namespace that went out through the barrier gets
     /// the answers from the network (never the host's loopback, never a new connection – see `tcp_in`).
     fn sees(&self, frame: u64, src: Ip) -> bool {
-        self.ns == frame || frame == netns::HOST && self.guard.on() && !src.is_loopback()
+        self.ns == frame || frame == netns::HOST && self.guard.on() && (!src.is_loopback() || src == Ip::V4(names::SERVICE))
+    }
+
+    /// The cards what this socket sends may leave through.
+    fn cards(&self) -> Cards {
+        crate::karten::of(self.app)
     }
 
     /// Append received bytes to the stream buffer, charged to the socket's owner. `false`: the
@@ -210,29 +218,36 @@ impl Sock {
     /// bounded, until the gap is filled – otherwise one loss costs the whole window and a timeout of the
     /// peer. Old bytes (a repetition) are ignored.
     fn accept(&mut self, seq: u32, data: &[u8]) {
-        let behind = self.rcv_nxt.wrapping_sub(seq);
+        let (behind, end) = (self.rcv_nxt.wrapping_sub(seq), seq.wrapping_add(data.len() as u32));
         if behind < 0x8000_0000 {
             let skip = behind as usize;
+            if skip > 0 {
+                self.arrived((seq, if skip < data.len() { self.rcv_nxt } else { end }), false);
+            }
             if skip < data.len() && self.rx.len() + data.len() - skip <= TCP_RX && self.take(&data[skip..]) {
                 self.rcv_nxt = self.rcv_nxt.wrapping_add((data.len() - skip) as u32);
                 self.drain_ooo();
+                self.in_order();
             }
             return;
         }
         let ahead = seq.wrapping_sub(self.rcv_nxt) as usize;
         let room = TCP_RX.saturating_sub(self.rx.len());
         let kept: usize = self.ooo.iter().map(|o| o.1.len()).sum();
-        if ahead + data.len() > room || kept + data.len() > room || self.ooo.len() >= MAX_OOO || self.ooo.iter().any(|o| o.0 == seq) {
+        if self.ooo.iter().any(|o| o.0 == seq) {
+            return self.arrived((seq, end), false);
+        }
+        if ahead + data.len() > room || kept + data.len() > room || self.ooo.len() >= MAX_OOO {
             return;
         }
         let ooo = &mut self.ooo;
-        crate::heap::scope(self.owner, || {
-            if let Some(copy) = crate::mem::try_copy(data) {
-                if crate::heap::fallible(|| ooo.try_reserve(1)).is_ok() {
-                    ooo.push((seq, copy));
-                }
-            }
+        let stored = crate::heap::scope(self.owner, || {
+            let copy = crate::mem::try_copy(data).filter(|_| crate::heap::fallible(|| ooo.try_reserve(1)).is_ok());
+            copy.map(|c| ooo.push((seq, c))).is_some()
         });
+        if stored {
+            self.arrived((seq, end), true);
+        }
     }
 
     /// Move the kept segments that now reach `rcv_nxt` into the stream; drop the ones that are old.
@@ -245,7 +260,9 @@ impl Sock {
             let (start, d) = self.ooo.swap_remove(i);
             let skip = nxt.wrapping_sub(start) as usize;
             if self.rx.len() + d.len() - skip > TCP_RX || !self.take(&d[skip..]) {
-                return; // no room or memory: the peer repeats it
+                // no room or memory now: it stays – the peer was told that it is here (SACK)
+                self.ooo.push((start, d));
+                return;
             }
             self.rcv_nxt = nxt.wrapping_add((d.len() - skip) as u32);
         }
@@ -370,7 +387,7 @@ pub fn create(udp: bool, v6: bool) -> Option<usize> {
     let creator = NetView::current();
     sock.ns = creator.ns;
     sock.guard = creator.guard;
-    sock.uid = crate::syscall::with(|p| p.g.iso.cred.euid()).unwrap_or(0);
+    (sock.uid, sock.app) = crate::syscall::with(|p| (p.g.iso.cred.euid(), crate::karten::acts_for(&p.g.iso))).unwrap_or((0, 0));
     let mut ss = SOCKS.lock();
     let branch = crate::groups::branch_of(sock.owner);
     let limited = branch == crate::groups::APPS || branch == crate::groups::CELLS;
@@ -427,10 +444,19 @@ pub fn own(ip: Ip) -> bool {
 /// The address packets to `dst` carry as their sender: the one of the interface the route
 /// leaves through (`::`: IPv6 has no way there).
 fn src_for(dst: Ip) -> Ip {
+    src_over(dst, Cards::ALL)
+}
+
+/// [`src_for`] for a sender that may use `cards` only (any address: there is no way for it).
+fn src_over(dst: Ip, cards: Cards) -> Ip {
     match dst {
         _ if dst.is_loopback() => dst.loopback(),
-        Ip::V4(a) => Ip::V4(crate::route::lookup(a).map_or_else(my_ip, |h| h.cfg.ip)),
-        Ip::V6(a) => ip6::source(a).map_or(Ip::ANY6, Ip::V6),
+        Ip::V4(a) => match crate::route::lookup_over(a, cards) {
+            Some(h) => Ip::V4(h.cfg.ip),
+            None if cards == Cards::ALL => Ip::V4(my_ip()),
+            None => Ip::ANY4,
+        },
+        Ip::V6(a) => ip6::source(a, cards).map_or(Ip::ANY6, Ip::V6),
     }
 }
 
@@ -456,17 +482,29 @@ fn raw_send(nic: usize, frame: &[u8]) -> bool {
     crate::net::send_on(nic, frame).is_ok()
 }
 
-/// Packets to send: queued at, destination, packet, namespace it was sent in
-static TXQ: Mutex<VecDeque<(u64, Ip, Vec<u8>, u64)>> = Mutex::new(VecDeque::new());
-static ARP_ASKED: Mutex<Vec<([u8; 4], u64)>> = Mutex::new(Vec::new());
-
-/// IP-Paket zum Senden einreihen (gesendet wird in `flush`, ohne gehaltene Sperren); `ns`: namespace of the sender
-fn send_ip(ns: u64, dst: Ip, proto: u8, payload: &[u8]) {
-    send_ip_from(ns, src_for(dst), dst, proto, payload)
+/// A packet on its way out.
+struct Out {
+    /// When it was queued (ms).
+    at: u64,
+    to: Ip,
+    packet: Vec<u8>,
+    /// Namespace it was sent in.
+    ns: u64,
+    /// What its sender may use.
+    cards: Cards,
 }
 
-/// [`send_ip`] with the sender address given (a connection keeps the one it started with).
+static TXQ: Mutex<VecDeque<Out>> = Mutex::new(VecDeque::new());
+static ARP_ASKED: Mutex<Vec<([u8; 4], u64)>> = Mutex::new(Vec::new());
+
+/// An answer the kernel gives by itself.
 pub fn send_ip_from(ns: u64, src: Ip, dst: Ip, proto: u8, payload: &[u8]) {
+    send_over((ns, Cards::ALL), src, dst, proto, payload)
+}
+
+/// IP-Paket zum Senden einreihen (gesendet wird in `flush`, ohne gehaltene Sperren); `sender`: its
+/// namespace and the cards it may use
+fn send_over(sender: (u64, Cards), src: Ip, dst: Ip, proto: u8, payload: &[u8]) {
     if (proto == 17 || proto == 6) && payload.len() >= 4 {
         let (sp, dp) = (u16::from_be_bytes([payload[0], payload[1]]), u16::from_be_bytes([payload[2], payload[3]]));
         if !crate::verbund::erlaubt(proto, sp, dp) {
@@ -481,11 +519,11 @@ pub fn send_ip_from(ns: u64, src: Ip, dst: Ip, proto: u8, payload: &[u8]) {
             _ => return, // no way, or two families: nothing to send
         };
         let mut q = TXQ.lock();
-        let mut bytes: usize = q.iter().map(|e| e.2.len()).sum::<usize>() + pkt.len();
+        let mut bytes: usize = q.iter().map(|e| e.packet.len()).sum::<usize>() + pkt.len();
         while q.len() >= MAX_TXQ || bytes > MAX_TXQ_BYTES && !q.is_empty() {
-            bytes -= q.pop_front().map(|e| e.2.len()).unwrap_or(0);
+            bytes -= q.pop_front().map(|e| e.packet.len()).unwrap_or(0);
         }
-        q.push_back((crate::arch::uptime_ms(), dst, pkt, ns));
+        q.push_back(Out { at: crate::arch::uptime_ms(), to: dst, packet: pkt, ns: sender.0, cards: sender.1 });
     });
 }
 
@@ -508,57 +546,58 @@ fn stays(ns: u64, to: Ip, pkt: &[u8]) -> bool {
 
 fn flush_queue() {
     let now = crate::arch::uptime_ms();
-    let q: Vec<(u64, Ip, Vec<u8>, u64)> = TXQ.lock().drain(..).collect();
+    let q: Vec<Out> = TXQ.lock().drain(..).collect();
     let mut keep = Vec::new();
     // interfaces whose send ring filled up in this round: their packets wait, in order, for the next
     // one (a burst of a large TCP window would otherwise lose what does not fit; Wi-Fi frees slots
     // only when the poll takes the firmware's reports)
     let mut full: Vec<usize> = Vec::new();
-    for (t, to, pkt, ns) in q {
-        if stays(ns, to, &pkt) {
+    for out in q {
+        let (t, pkt) = (out.at, &out.packet);
+        if stays(out.ns, out.to, pkt) {
             continue;
         }
-        let Ip::V4(dst) = to else {
-            if ip6::send(&pkt, now.saturating_sub(t), &mut full) {
-                keep.push((t, to, pkt, ns));
+        let Ip::V4(dst) = out.to else {
+            if ip6::send(pkt, now.saturating_sub(t), &mut full, out.cards) {
+                keep.push(out);
             }
             continue;
         };
         // the route: the interface of the sender address while it reaches the destination (`way_out`)
         let src = [pkt[12], pkt[13], pkt[14], pkt[15]];
         let (limited, group) = (dst == [255; 4], dst[0] & 0xf0 == 224);
-        let Some(way) = way_out(src, dst, limited, group) else { continue };
+        let Some(way) = way_out(src, dst, limited, group, out.cards) else { continue };
         let (cfg, nic, hop) = (way.cfg, way.nic, way.via);
         let Some(my) = mac_of(nic) else { continue };
         // Rundruf (255.255.255.255 oder Netz-Broadcast): an alle, ohne ARP
         let bc = [cfg.ip[0] | !cfg.mask[0], cfg.ip[1] | !cfg.mask[1], cfg.ip[2] | !cfg.mask[2], cfg.ip[3] | !cfg.mask[3]];
         if limited || dst == bc {
-            raw_send(nic, &eth([0xff; 6], my, 0x0800, &pkt));
+            raw_send(nic, &eth([0xff; 6], my, 0x0800, pkt));
             continue;
         }
         // IPv4 multicast: no ARP – 01:00:5e and the low 23 bits of the group (RFC 1112 §6.4)
         if group {
-            raw_send(nic, &eth([0x01, 0x00, 0x5e, dst[1] & 0x7f, dst[2], dst[3]], my, 0x0800, &pkt));
+            raw_send(nic, &eth([0x01, 0x00, 0x5e, dst[1] & 0x7f, dst[2], dst[3]], my, 0x0800, pkt));
             continue;
         }
         let m = ARP.lock().iter().find(|e| e.0 == hop).map(|e| e.1);
         match m {
             Some(m) => {
-                let wait = full.contains(&nic) || !raw_send(nic, &eth(m, my, 0x0800, &pkt)) && crate::net::tx_full(nic);
+                let wait = full.contains(&nic) || !raw_send(nic, &eth(m, my, 0x0800, pkt)) && crate::net::tx_full(nic);
                 if wait {
                     if !full.contains(&nic) {
                         full.push(nic);
                     }
                     // a packet that waited for a second is dropped (TCP repeats what it needs)
                     if now.saturating_sub(t) < 1000 {
-                        keep.push((t, to, pkt, ns));
+                        keep.push(out);
                     }
                 }
             }
             None => {
                 if now - t < 3000 {
                     ask_arp(nic, my, cfg.ip, hop, now);
-                    keep.push((t, to, pkt, ns));
+                    keep.push(out);
                 }
             }
         }
@@ -571,14 +610,15 @@ fn flush_queue() {
 
 /// The way out for a packet from `src` to `dst`: the limited broadcast leaves through the default
 /// interface; IPv4 multicast (224.0.0.0/4, e.g. mDNS 224.0.0.251) too, unless a route names one.
-fn way_out(src: [u8; 4], dst: [u8; 4], limited: bool, group: bool) -> Option<crate::route::Hop> {
-    let default = || CONFIG.lock().map(|cfg| crate::route::Hop { nic: net::active_nic(), cfg, via: dst });
+/// `cards`: what the sender may use.
+fn way_out(src: [u8; 4], dst: [u8; 4], limited: bool, group: bool, cards: Cards) -> Option<crate::route::Hop> {
+    let default = || CONFIG.lock().map(|cfg| crate::route::Hop { nic: net::active_nic(), cfg, via: dst }).filter(|h| cards.has(h.nic));
     if limited {
         default()
     } else if group {
-        crate::route::lookup_from(src, dst).or_else(default)
+        crate::route::lookup_from(src, dst, cards).or_else(default)
     } else {
-        crate::route::lookup_from(src, dst)
+        crate::route::lookup_from(src, dst, cards)
     }
 }
 
@@ -604,31 +644,28 @@ const RST: u8 = 4;
 const PSH: u8 = 8;
 const ACK: u8 = 16;
 
-fn tcp_out(s: &Sock, seq: u32, flags: u8, data: &[u8]) {
+fn tcp_out(s: &mut Sock, seq: u32, flags: u8, data: &[u8]) {
+    let options = s.options(flags, data.len());
     let mut t = vec![0u8; 20];
     t[0..2].copy_from_slice(&s.lport.to_be_bytes());
     t[2..4].copy_from_slice(&s.rport.to_be_bytes());
     t[4..8].copy_from_slice(&seq.to_be_bytes());
     t[8..12].copy_from_slice(&s.rcv_nxt.to_be_bytes());
     let syn = flags & SYN != 0;
-    if syn {
-        // MSS 1460; window scale in our SYN always, in a SYN-ACK only when the peer's SYN offered it
-        let offer = if flags & ACK == 0 { Some(RCV_SHIFT) } else { (s.scale != Scale::default()).then_some(s.scale.rcv) };
-        let (o, n) = tcpwin::syn_options_for(offer, family::own_mss(s.rip));
-        t.extend_from_slice(&o[..n]);
-    }
+    t.extend_from_slice(options.bytes());
     t[12] = ((t.len() / 4) as u8) << 4;
     t[13] = flags;
     t[14..16].copy_from_slice(&s.rcv_wnd(syn).to_be_bytes());
     t.extend_from_slice(data);
     // a connection keeps the address it started with (`lip`), whatever the default route does later
-    let src = s.source_to(s.rip);
+    let cards = s.cards();
+    let src = s.source_to(s.rip, cards);
     let c = match (src, s.rip) {
         (Ip::V4(a), Ip::V4(b)) => checksum::tcp(a, b, &t),
         (a, b) => checksum::tcp(a.to_mapped(), b.to_mapped(), &t),
     };
     t[16..18].copy_from_slice(&c.to_be_bytes());
-    send_ip_from(s.ns, src, s.rip, 6, &t);
+    send_over((s.ns_to(s.rip, s.rport), cards), src, s.rip, 6, &t);
 }
 
 /// eingehende Rahmen verarbeiten, Wiederholungen senden
@@ -725,6 +762,9 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
         ip6::input(ns, nic, f);
         return;
     }
+    if let Some(nic) = nic.filter(|_| typ == eapol::ETHERTYPE) {
+        return eapol::input(nic, f);
+    }
     if typ != 0x0800 || f.len() < 34 {
         return;
     }
@@ -740,7 +780,7 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     let body = &ip[kopf.inhalt..tot];
     match kopf.proto {
         // an echo request with at least its 8-byte header (type, code, checksum, id, sequence)
-        1 if body.len() >= 8 && body[0] == 8 && (src[0] == 127 || crate::firewall::PING.load(Ordering::Relaxed)) => {
+        1 if body.len() >= 8 && body[0] == 8 && (src[0] == 127 || crate::firewall::ping_erlaubt(nic)) => {
             // Echo-Antwort
             let mut r = body.to_vec();
             r[0] = 0;
@@ -766,9 +806,10 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     }
 }
 
-/// A TCP segment or UDP datagram of either family; the addresses have passed the firewall's look at the
-/// header. `nic`: the card it came from; `None`: this device sent it to itself, over the loopback or to one of
-/// its own addresses. The firewall is for what comes from outside ([`fremd`]).
+/// A TCP segment or UDP datagram of either family; the addresses have passed the firewall's look at
+/// the header. `nic`: the card it came from; `None`: this device sent it to itself, over the
+/// loopback or to one of its own addresses. The firewall is for what comes from outside
+/// ([`fremd`]).
 pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, body: &[u8]) {
     match proto {
         17 => {
@@ -782,12 +823,14 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
                 return;
             }
             let mut ss = SOCKS.lock();
-            // a socket of the frame's own namespace first, then one that went out through the barrier
-            let target = ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.ns == ns && s.bound_for(src, dst)).or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.sees(ns, src) && s.bound_for(src, dst))).map(|(k, _)| *k);
+            // the one that asked the name service; a socket of the frame's own namespace, then one that went
+            // out through the barrier
+            let asked = ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.asked(src, sp, dst));
+            let target = asked.or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.ns == ns && s.bound_for(src, dst))).or_else(|| ss.iter().find(|(_, s)| s.is_udp() && s.lport == dp && s.sees(ns, src) && s.bound_for(src, dst))).map(|(k, _)| *k);
             if let Some((id, s)) = target.and_then(|k| ss.get_mut(&k).map(|s| (k, s))) {
                 let antwort = s.peers.contains(&(src, sp)) || (s.rport != 0 && s.rip == src && s.rport == sp);
                 let ziel = if antwort { Ziel::Antwort } else { Ziel::Dienst { nutzer: s.uid } };
-                if (!antwort && s.ns != ns) || fremd(nic) && !crate::firewall::eingehend_erlaubt(17, src, dp, ziel) {
+                if (!antwort && s.ns != ns) || fremd(nic) && !crate::firewall::eingehend_erlaubt(17, src, dp, ziel, nic) {
                     return; // Brandmauer: niemand hat diesen Port (für diesen Benutzer) geöffnet
                 }
                 // bounded in count and bytes; charged to the socket's owner, dropped if that group gets no memory
@@ -828,10 +871,11 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
     }
 }
 
-/// Whether a packet came from outside. One this device sent to its own address on the network never left it (a
-/// card's frame with such a sender is forged and dropped before, `firewall::von_karte`): a service on that
-/// address is reached from here as on `127.0.0.1`, also on a port that is closed to the outside. Cells do
-/// not come this way: their barrier and `stays` refuse the device's addresses.
+/// Whether a packet came from outside. One this device sent to its own address on the network never
+/// left it (a card's frame with such a sender is forged and dropped before, `firewall::von_karte`):
+/// a service on that address is reached from here as on `127.0.0.1`, also on a port that is closed
+/// to the outside. Cells do not come this way: their barrier and `stays` refuse the device's
+/// addresses.
 fn fremd(nic: Option<usize>) -> bool {
     nic.is_some()
 }
@@ -855,14 +899,15 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
     let ack = u32::from_be_bytes([h[8], h[9], h[10], h[11]]);
     let fl = h[13];
     let win = u16::from_be_bytes([h[14], h[15]]);
-    let opts = seg.get(20..off).unwrap_or_default();
+    let raw = seg.get(20..off).unwrap_or_default();
+    let opts = Options::parse(raw);
     let data = seg.get(off..).unwrap_or_default();
     let mut ss = SOCKS.lock();
     // (each change below is reported at the socket it changed, under `SOCKS`: a waiter that looks
     // at the socket after reading its key sees the change or the moved key)
     let id = ss.iter().find(|(_, s)| !s.udp && s.lport == dp && s.rport == sp && s.rip == src && s.st != Tcp::Listen && s.sees(ns, src)).map(|(k, _)| *k);
     let Some(id) = id else {
-        let offen = |l: Option<(usize, u32)>| !fremd(nic) || crate::firewall::eingehend_erlaubt(6, src, dp, l.map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid }));
+        let offen = |l: Option<(usize, u32)>| !fremd(nic) || crate::firewall::eingehend_erlaubt(6, src, dp, l.map_or(Ziel::Niemand, |(_, uid)| Ziel::Dienst { nutzer: uid }), nic);
         // neue Verbindung an einem lauschenden Socket?
         if fl & SYN != 0 && fl & ACK == 0 {
             let lauscher = listener(&ss, ns, src, dst, dp);
@@ -880,7 +925,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
                     t.rip = src;
                     t.lip = family::answer_from(dst);
                     t.rcv_nxt = seq.wrapping_add(1);
-                    tcp_out(&t, cookie(src, sp, dp, cookie_fenster()), SYN | ACK, &[]);
+                    tcp_out(&mut t, cookie(src, sp, dp, cookie_fenster()), SYN | ACK, &[]);
                     return;
                 }
                 if ss[&lid].backlog.len() < 64 {
@@ -895,17 +940,17 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
                     c.owner = ss[&lid].owner;
                     c.ns = ss[&lid].ns;
                     c.guard = ss[&lid].guard;
-                    c.uid = ss[&lid].uid;
+                    (c.uid, c.app) = (ss[&lid].uid, ss[&lid].app);
                     c.rcv_nxt = seq.wrapping_add(1);
-                    c.scale = Scale::agreed(Some(RCV_SHIFT), tcpwin::scale_option(opts));
-                    c.smss = family::segment(c.rip, opts);
+                    c.way = way::Way::new(src, true);
+                    c.agree(&opts, raw);
                     c.peer_win = c.scale.peer_window(win, true);
                     let iss = crate::arch::zufall() as u32;
                     c.snd_una = iss;
                     c.snd_nxt = iss.wrapping_add(1);
                     c.parent = Some(lid);
                     c.last_tx = crate::arch::uptime_ms();
-                    tcp_out(&c, iss, SYN | ACK, &[]);
+                    tcp_out(&mut c, iss, SYN | ACK, &[]);
                     ss.insert(nid, c);
                 }
                 return;
@@ -931,15 +976,16 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
                         c.snd_nxt = ack;
                         c.parent = Some(lid);
                         c.last_tx = crate::arch::uptime_ms();
-                        c.peer_win = win as u32; // the cookie answer offered no scaling
+                        c.peer_win = win as u32; // the cookie answer offered no scaling, no SACK, no timestamps
+                        c.way = way::Way::new(src, false);
                         // the connection belongs to whoever listens
                         c.owner = ss[&lid].owner;
                         c.ns = ss[&lid].ns;
                         c.guard = ss[&lid].guard;
-                        c.uid = ss[&lid].uid;
+                        (c.uid, c.app) = (ss[&lid].uid, ss[&lid].app);
                         if !data.is_empty() && c.take(data) {
                             c.rcv_nxt = seq.wrapping_add(data.len() as u32);
-                            tcp_out(&c, ack, ACK, &[]);
+                            tcp_out(&mut c, ack, ACK, &[]);
                         }
                         ss.insert(nid, c);
                         if let Some(l) = ss.get_mut(&lid) {
@@ -958,15 +1004,27 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
             t.lport = dp;
             t.rport = sp;
             t.rip = src;
+            t.lip = family::answer_from(dst);
             t.rcv_nxt = seq.wrapping_add(data.len() as u32 + (fl & SYN != 0) as u32);
-            tcp_out(&t, if fl & ACK != 0 { ack } else { 0 }, RST | ACK, &[]);
+            tcp_out(&mut t, if fl & ACK != 0 { ack } else { 0 }, RST | ACK, &[]);
         }
         return;
     };
     // found above under the same lock: present (dropped like an unknown segment otherwise)
     let Some(s) = ss.get_mut(&id) else { return };
+    if fl & RST == 0 && s.outdated(&opts, seq) {
+        // a segment from an old round (PAWS): dropped; one that carries something is answered (RFC
+        // 7323 §5.3 R1)
+        if !data.is_empty() || fl & (SYN | FIN) != 0 {
+            tcp_out(s, s.snd_nxt, ACK, &[]);
+        }
+        return;
+    }
     let old_win = s.peer_win;
-    s.peer_win = s.scale.peer_window(win, fl & SYN != 0);
+    // (an acknowledgement that was overtaken says nothing about the window now)
+    if fl & ACK == 0 || !ultar_tcp::before(ack, s.snd_una) {
+        s.peer_win = s.scale.peer_window(win, fl & SYN != 0);
+    }
     if fl & RST != 0 {
         // nur echte RST annehmen (passende Folgenummer bzw. Bestätigung) – gegen blind eingeschleuste Abbrüche
         let echt = if s.st == Tcp::SynSent { fl & ACK != 0 && ack == s.snd_nxt } else { seq == s.rcv_nxt };
@@ -990,12 +1048,11 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
         Tcp::SynSent => {
             if fl & SYN != 0 && fl & ACK != 0 && ack == s.snd_nxt {
                 // the SYN-ACK says whether scaling holds (our SYN offered it); its own window is unshifted
-                s.scale = Scale::agreed(Some(RCV_SHIFT), tcpwin::scale_option(opts));
-                s.smss = family::segment(s.rip, opts);
+                s.agree(&opts, raw);
                 s.rcv_nxt = seq.wrapping_add(1);
                 s.snd_una = ack;
                 s.st = Tcp::Established;
-                s.sample_rtt(ack);
+                s.measured(ack, &opts, 0);
                 tcp_out(s, s.snd_nxt, ACK, &[]);
                 key(id).changed(crate::kernspeed::Src::Tcp);
             }
@@ -1008,6 +1065,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
             }
             s.snd_una = ack;
             s.st = Tcp::Established;
+            s.measured(ack, &opts, 0);
             if let Some(p) = s.parent {
                 if let Some(l) = ss.get_mut(&p) {
                     l.backlog.push_back(id);
@@ -1025,7 +1083,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
     let mut news = false;
     // Bestätigung eigener Daten
     if fl & ACK != 0 {
-        news |= s.acked(ack, old_win, data.is_empty() && fl & (SYN | FIN) == 0);
+        news |= s.acked(ack, old_win, data.is_empty() && fl & (SYN | FIN) == 0, &opts);
     }
     // Daten annehmen (in Reihenfolge, Vorauseilendes bis zum Schließen der Lücke aufbewahrt). Was der
     // Reihe nach kam, bestätigt eine Bestätigung am Ende der Runde (`ACK_DUE`); ein Segment nach einer
@@ -1084,79 +1142,6 @@ fn send_due_acks() {
     }
 }
 
-impl Sock {
-    /// An acknowledgement `ack` came in (`old_win`: the peer's window before this segment; `pure`:
-    /// no data, no SYN or FIN). Frees what it acknowledges, feeds the congestion control and sends
-    /// a segment again where it asks for it. Whether a writer has something new to see (room).
-    fn acked(&mut self, ack: u32, old_win: u32, pure: bool) -> bool {
-        let acked = ack.wrapping_sub(self.snd_una);
-        let flight = self.snd_nxt.wrapping_sub(self.snd_una);
-        let act = if acked > 0 && acked <= flight {
-            let n = (acked as usize).min(self.unacked.len());
-            self.unacked.drain(..n);
-            self.snd_una = ack;
-            self.sample_rtt(ack);
-            self.tries = 0;
-            // the retransmission timer starts again for what is still unacknowledged
-            self.last_tx = crate::arch::uptime_ms();
-            if self.fin_sent && self.snd_una == self.snd_nxt && self.st == Tcp::LastAck {
-                self.st = Tcp::Closed;
-            }
-            self.cong.acked(acked, ack)
-        } else if acked == 0 && pure && !self.unacked.is_empty() && self.peer_win == old_win && old_win != 0 {
-            self.cong.duplicate(self.unacked.len() as u32, self.snd_nxt)
-        } else {
-            Act::Nothing
-        };
-        if acked == 0 && self.peer_win == 0 && !self.unacked.is_empty() {
-            // the peer answers our probes of its closed window: it is alive, keep probing (at most
-            // every 6.4 s) instead of giving up after eight repetitions
-            self.tries = self.tries.min(4);
-        }
-        if act == Act::Resend {
-            self.resend_first();
-        }
-        acked > 0 && acked <= flight || self.peer_win > old_win
-    }
-
-    /// `ack` reaches the timed segment: one measurement of the round-trip time (RFC 6298 §2).
-    fn sample_rtt(&mut self, ack: u32) {
-        let Some((end, sent)) = self.timed else { return };
-        if (ack.wrapping_sub(end) as i32) < 0 {
-            return;
-        }
-        self.timed = None;
-        let r = crate::arch::uptime_ms().saturating_sub(sent).min(60_000) as u32;
-        if self.srtt == 0 {
-            self.srtt = r.max(1);
-            self.rttvar = r / 2;
-        } else {
-            self.rttvar = (3 * self.rttvar + self.srtt.abs_diff(r)) / 4;
-            self.srtt = ((7 * self.srtt + r) / 8).max(1);
-        }
-    }
-
-    /// Time until the first repetition: SRTT + 4·RTTVAR (RFC 6298), never below the 400 ms the
-    /// stack always used. A fixed 400 ms repeated every segment on a path with a longer round trip
-    /// and each repetition shrank the congestion window to one segment (HW-9 T1: Tor relays abroad,
-    /// Arti gives a link 5 s for TCP, TLS and the Tor handshake together).
-    fn rto(&self) -> u64 {
-        u64::from(self.srtt.saturating_add(4 * self.rttvar.max(5))).clamp(RTO_MIN, RTO_MAX)
-    }
-
-    /// Send the oldest unacknowledged segment again.
-    fn resend_first(&mut self) {
-        self.timed = None;
-        let n = self.unacked.len().min(self.smss as usize);
-        let d: Vec<u8> = self.unacked.range(..n).copied().collect();
-        self.last_tx = crate::arch::uptime_ms();
-        tcp_out(self, self.snd_una, ACK | PSH, &d);
-    }
-}
-
-/// Bounds of the retransmission timeout in ms (the lower one: what the stack always used).
-const RTO_MIN: u64 = 400;
-const RTO_MAX: u64 = 3_000;
 /// Longest wait between two repetitions once backed off (the old timer reached 12.8 s).
 const RTO_BACKOFF_MAX: u64 = 20_000;
 
@@ -1181,15 +1166,11 @@ fn path_mss(ip: Ip, mss: u32) -> u32 {
     PATH_MSS.lock().iter().find(|e| e.0 == ip && now < e.2 + PATH_MSS_MS).map_or(mss, |e| mss.min(e.1))
 }
 
-/// The segments of `s` go on with at most `mss` bytes, the first unanswered one at once.
+/// The segments of `s` go on with at most `mss` bytes, the unanswered ones at once.
 fn resend_smaller(s: &mut Sock, mss: u32) {
-    s.smss = mss;
     learn_path_mss(s.rip, mss);
     crate::kprintln!("[tcp] segments of a connection lowered to {mss} bytes (a router said so)");
-    if !s.unacked.is_empty() {
-        s.cong.too_big(s.snd_nxt);
-        s.resend_first();
-    }
+    s.send_smaller(mss);
 }
 
 /// Keeps the lowered segment size of `ip` (oldest entry out when full).
@@ -1214,18 +1195,14 @@ fn resend(s: &mut Sock) {
         Tcp::SynRcvd => tcp_out(s, s.snd_una, SYN | ACK, &[]),
         _ => {
             if !s.unacked.is_empty() {
-                // a timeout: the path is congested – unless the peer's window is closed and this is a probe
-                if s.peer_win != 0 {
-                    s.cong.timeout(s.unacked.len() as u32, s.snd_nxt);
-                }
                 // a full-size segment unanswered twice: maybe a path-MTU black hole
                 if s.tries >= 2 && s.smss > BLACKHOLE_MSS && s.unacked.len() > BLACKHOLE_MSS as usize {
-                    s.smss = BLACKHOLE_MSS;
+                    s.smss = s.payload(BLACKHOLE_MSS);
                     learn_path_mss(s.rip, BLACKHOLE_MSS);
                     // no address in the log: where the person connects is theirs
                     crate::kprintln!("[tcp] segments of a connection lowered to {BLACKHOLE_MSS} bytes (no answer to full-size segments)");
                 }
-                s.resend_first();
+                s.timed_out();
             } else if s.fin_sent {
                 tcp_out(s, s.snd_nxt.wrapping_sub(1), FIN | ACK, &[]);
             }
@@ -1242,7 +1219,7 @@ fn retransmit() {
             continue;
         }
         let pending = s.st == Tcp::SynSent || s.st == Tcp::SynRcvd || !s.unacked.is_empty() || (s.fin_sent && s.snd_una != s.snd_nxt);
-        if !pending || now < s.last_tx + (s.rto() << s.tries.min(5)).min(RTO_BACKOFF_MAX.max(RTO_MIN << s.tries.min(5))) {
+        if !pending || now < s.last_tx + (s.rto() << s.tries.min(5)).min(RTO_BACKOFF_MAX) {
             continue;
         }
         s.timed = None;
@@ -1263,7 +1240,7 @@ fn retransmit() {
         // a connection that took another way than the best one (spread) and got no answer to two
         // SYNs: that way does not reach the peer – it pauses, the SYN goes the best way
         if s.st == Tcp::SynSent && s.tries == 2 {
-            let best = src_for(s.rip);
+            let best = src_over(s.rip, s.cards());
             if let Ip::V4(was) = s.lip {
                 if s.lip != best && crate::route::own(was) {
                     crate::route::no_way(was);
@@ -1324,7 +1301,7 @@ pub fn connect(id: usize, ip: Ip, port: u16) -> Result<bool, i64> {
     if !crate::firewall::ausgehend_erlaubt(6, ip, port) {
         return Err(-EPERM);
     }
-    if !crate::vpn::allows(6, ip, port) {
+    if !crate::vpn::allows(6, ip, port) || !s.has_way(ip, port) {
         return Err(-ENETUNREACH);
     }
     s.rip = ip;
@@ -1336,11 +1313,13 @@ pub fn connect(id: usize, ip: Ip, port: u16) -> Result<bool, i64> {
     s.last_tx = crate::arch::uptime_ms();
     s.tries = 0;
     s.timed = Some((s.snd_nxt, s.last_tx));
+    s.way = way::Way::new(ip, true);
     if s.lip.is_any() {
         // the connection stays on this interface; with several ways to the internet new
         // connections take them in turn (route::spread_from)
-        let spread = if let Ip::V4(a) = ip { crate::route::spread_from(a).map(Ip::V4) } else { None };
-        s.lip = spread.unwrap_or_else(|| src_for(ip));
+        let cards = s.cards();
+        let spread = if let Ip::V4(a) = ip { crate::route::spread_from(a, cards).map(Ip::V4) } else { None };
+        s.lip = if names::is(ip, port) { names::sender(s.app) } else { spread.unwrap_or_else(|| src_over(ip, cards)) };
     }
     tcp_out(s, iss, SYN, &[]);
     drop(ss);
@@ -1351,6 +1330,22 @@ pub fn connect(id: usize, ip: Ip, port: u16) -> Result<bool, i64> {
         Some(s) if s.st == Tcp::Established => Ok(true),
         Some(s) if s.st == Tcp::Closed && s.err != 0 => Err(core::mem::replace(&mut s.err, 0)),
         _ => Ok(false),
+    }
+}
+
+/// A user got a rule for its cards, or lost one of them: its connections over a card it may not use
+/// any more end here (`ENETUNREACH`); what they still had on the way is held back by the queue.
+pub fn rules_changed() {
+    let mut ss = SOCKS.lock();
+    for (id, s) in ss.iter_mut().filter(|(_, s)| !s.udp && !matches!(s.st, Tcp::Listen | Tcp::Closed)) {
+        let nic = match s.lip {
+            Ip::V4(a) => crate::dhcp::configs().into_iter().find(|c| c.1.ip == a).map(|c| c.0),
+            Ip::V6(a) => ip6::card_of(a),
+        };
+        if nic.is_some_and(|n| !s.cards().has(n)) {
+            (s.err, s.st, s.fin_rcvd) = (-ENETUNREACH, Tcp::Closed, true);
+            key(*id).changed(crate::kernspeed::Src::TcpTimeout);
+        }
     }
 }
 
@@ -1401,7 +1396,7 @@ fn udp_datagram(s: &mut Sock, data: &[u8], to: Option<(Ip, u16)>, view: NetView,
     if !crate::firewall::ausgehend_erlaubt(17, ip, port) {
         return Err(-EPERM);
     }
-    if !crate::vpn::allows(17, ip, port) {
+    if !crate::vpn::allows(17, ip, port) || !s.has_way(ip, port) {
         return Err(-ENETUNREACH);
     }
     if !s.peers.contains(&(ip, port)) {
@@ -1425,21 +1420,21 @@ pub fn send(id: usize, data: &[u8], to: Option<(Ip, u16)>) -> i64 {
     let mut ss = SOCKS.lock();
     let Some(s) = ss.get_mut(&id) else { return -9 };
     if s.icmp != Icmp::No {
+        let eapol = matches!(s.icmp, Icmp::Eapol(_));
         drop(ss);
-        return icmp::send(id, data, to.map(|t| t.0));
+        return if eapol { eapol::send(id, data) } else { icmp::send(id, data, to.map(|t| t.0)) };
     }
     if s.udp {
-        let (view, ns) = (s.view(caller), s.ns);
+        let view = s.view(caller);
         give_port(&mut ss, id);
         let Some(s) = ss.get_mut(&id) else { return -9 };
         let (ip, u) = match udp_datagram(s, data, to, view, &dev) {
             Ok(d) => d,
             Err(e) => return e,
         };
-        // (over IPv4 a datagram always left with the address of its way)
-        let from = if ip.is_v6() { s.source_to(ip) } else { src_for(ip) };
+        let (from, sender) = s.datagram_from(ip, u16::from_be_bytes([u[2], u[3]]));
         drop(ss);
-        send_ip_from(ns, from, ip, 17, &u);
+        send_over(sender, from, ip, 17, &u);
         flush();
         poll();
         return data.len() as i64;
@@ -1476,23 +1471,6 @@ pub fn send(id: usize, data: &[u8], to: Option<(Ip, u16)>) -> i64 {
     drop(ss);
     flush();
     n as i64
-}
-
-impl Sock {
-    /// Bytes a write may send now: the congestion window, the peer's window and the send buffer,
-    /// less what is in flight. Nothing in flight: at least one byte, which probes a closed window
-    /// (RFC 9293 §3.8.6.1). Less than a segment while data is in flight: nothing, the writer waits
-    /// for the acknowledgement (no small segments, RFC 9293 §3.8.6.2.1).
-    fn send_room(&self) -> usize {
-        let limit = self.cong.limit(self.peer_win) as usize;
-        match self.unacked.len() {
-            0 => limit.max(1),
-            flight => match limit.saturating_sub(flight) {
-                room if room < self.smss as usize => 0,
-                room => room,
-            },
-        }
-    }
 }
 
 pub enum Recv {
@@ -1624,7 +1602,7 @@ pub fn names(id: usize) -> Option<((Ip, u16), (Ip, u16))> {
     let lip = match s.lip {
         Ip::ANY4 => Ip::V4(my_ip()),
         // connected: the address it sends from (the C library orders a name's addresses by it)
-        Ip::ANY6 if !s.rip.is_any() => src_for(s.rip),
+        Ip::ANY6 if !s.rip.is_any() => src_over(s.rip, s.cards()),
         lip => lip,
     };
     Some(((lip, s.lport), (s.rip, s.rport)))

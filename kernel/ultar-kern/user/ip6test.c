@@ -506,9 +506,10 @@ static void services(void) {
 #define GIVEN "2001:db8:1:2::d6"
 #define FIXED "2001:db8:1:2::5"
 
+static char t[4096]; // the state file as `state` read it last
+
 // whether the state file has `line` within `seconds`
 static int state(const char *line, int seconds) {
-    static char t[4096];
     for (int i = 0; i <= seconds * 10; i++) {
         int fd = open(STATE, O_RDONLY);
         ssize_t k = fd < 0 ? 0 : read(fd, t, sizeof t - 1);
@@ -518,6 +519,13 @@ static int state(const char *line, int seconds) {
         usleep(100000);
     }
     return 0;
+}
+
+// how many addresses it named
+static int stated(void) {
+    int n = 0;
+    for (const char *a = t; (a = strstr(a, "\naddress=")); a++) n++;
+    return n;
 }
 
 static int setting(const char *line) {
@@ -551,7 +559,7 @@ static void by_hand(void) {
     for (int i = 0; i < 5; i++) CHECK(setting(wrong[i]) == EINVAL, "refused: %s", wrong[i]);
     CHECK(!setting("static " FIXED "/64 fe80::fe 2001:db8:1:2::53,2606:4700::1111"), "a fixed address");
     CHECK(state("address=" FIXED "/64 preferred static\n", 10) && state("mode=static\n", 0), "in use");
-    CHECK(!state(" auto\naddress=2001", 0) && !state(" dhcp\n", 0), "beside the link-local one the only address");
+    CHECK(!state(" dhcp\n", 0) && stated() == 2, "beside the link-local one the only address");
     CHECK(state("dns=2606:4700::1111\n", 0) && internet() && internet_from(FIXED), "the internet from it");
     CHECK(!setting("auto") && addresses(20) && strcmp(own, FIXED), "what the network says again: %s", own);
 }

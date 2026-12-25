@@ -1365,7 +1365,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                     return Out::Res(Res::Val(-EBADF));
                 }
                 let path = of.node().last();
-                if crate::groups::files::is_inside(&path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(&path) || crate::isolation::userns::map_file(&path).is_some() {
+                if is_control(&path) {
                     return Out::Group(path);
                 }
                 // the file's content and its file system are worked on without the process lock
@@ -1456,8 +1456,15 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
 /// Path of the control file for the largest pipe size.
 const PIPE_MAX_FILE: &str = "/proc/sys/fs/pipe-max-size";
 
+/// Whether a write to `path` is an order to the kernel ([`control_write`]).
+fn is_control(path: &str) -> bool {
+    let named = path == PIPE_MAX_FILE || path == crate::firewall::FILE;
+    named || crate::groups::files::is_inside(path) || crate::devices::sysfs::is_control(path) || crate::isolation::userns::map_file(path).is_some()
+}
+
 /// A write to a kernel control file takes effect at once and reports its error (the data is not
-/// kept in the descriptor): the group tree and `/proc/sys/fs/pipe-max-size`.
+/// kept in the descriptor): the group tree, the devices' files, the barrier's rules, the maps of a
+/// user namespace and `/proc/sys/fs/pipe-max-size`.
 fn control_write(path: &str, mut data: Vec<u8>) -> i64 {
     let r = control(path, &data);
     // the data key passed through this copy: it does not stay in freed memory
@@ -1478,6 +1485,13 @@ fn control(path: &str, data: &[u8]) -> i64 {
             return -EPERM;
         }
         return crate::devices::sysfs::write(path, text).map_or_else(|e| e, |()| data.len() as i64);
+    }
+    if path == crate::firewall::FILE {
+        return match calls::holds(Rights::NET_ADMIN) {
+            false => -EPERM,
+            true if crate::firewall::schreiben(text) => data.len() as i64,
+            true => -EINVAL,
+        };
     }
     if !calls::holds(Rights::MANAGE_GROUPS) {
         return -EPERM;
@@ -1623,7 +1637,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 return if tgid == proc::current_group() { crate::ofile::reopen(n, flags) } else { -EACCES };
             }
         }
-        if acc != 0 && (path == "/proc/ultar/firewall" || path == "/proc/ultar/verbund") && !rights.has(Rights::NET_ADMIN) {
+        if acc != 0 && (path == crate::firewall::FILE || path == "/proc/ultar/verbund") && !rights.has(Rights::NET_ADMIN) {
             return -EACCES;
         }
     }
@@ -3576,7 +3590,8 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
         return crate::devices::events::socket(typ, proto);
     }
     let v6 = domain == 10 && crate::ip6::on();
-    if domain != 2 && !v6 {
+    let packet = domain == crate::socket::eapol::AF_PACKET;
+    if domain != 2 && !v6 && !packet {
         return -97;
     }
     if let Err(e) = crate::isolation::net::may_open() {
@@ -3584,6 +3599,7 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     }
     // IPPROTO_ICMP: echo sockets for `ping` – datagram for everyone, raw only for root (`socket/icmp.rs`)
     let made = match (typ & 0xf, proto) {
+        _ if packet => crate::socket::eapol::create(typ, proto),
         (2 | 3, 1) if !v6 => crate::socket::icmp_socket(typ & 0xf == 3, false),
         (2 | 3, 58) if v6 => crate::socket::icmp_socket(typ & 0xf == 3, true),
         (1, _) => crate::socket::create(false, v6).ok_or(-23),
@@ -4252,6 +4268,9 @@ fn sys_bind(fd: u64, addr: u64, len: u64) -> i64 {
     }
     let Some(id) = sock_id(fd) else { return -88 };
     let Some(b) = get(addr, (len as usize).min(128)) else { return -EFAULT };
+    if let Some(r) = crate::socket::eapol::bind(id, &b) {
+        return r;
+    }
     let Some((ip, port)) = crate::socket::parse_addr(&b) else { return -97 };
     crate::socket::bind(id, ip, port)
 }

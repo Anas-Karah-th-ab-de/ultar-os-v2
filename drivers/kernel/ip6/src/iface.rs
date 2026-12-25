@@ -18,7 +18,9 @@ use crate::MIN_MTU;
 use alloc::vec::Vec;
 
 mod given;
-pub use given::{setting, Fixed};
+mod tunnel;
+pub use given::{setting, Fixed, Given};
+pub use tunnel::{tunnel, Tunnel};
 
 const MAX_ADDRESSES: usize = 16;
 const MAX_ROUTERS: usize = 8;
@@ -122,7 +124,7 @@ pub struct Iface {
     ask_router: (u8, u64),
     pub(crate) conflicts: u8,
     pub(crate) dhcp: Client,
-    fixed: Option<Fixed>,
+    given: Option<Given>,
     /// packets to send: Ethernet destination, IPv6 packet
     out: Vec<([u8; 6], Vec<u8>)>,
 }
@@ -159,6 +161,9 @@ impl Iface {
             self.dhcp.rename(random);
         }
         (self.on, self.mac) = (true, mac);
+        if self.apply_tunnel(now) {
+            return;
+        }
         let link = [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         self.form(link, u64::MAX, u64::MAX, now, random);
         self.ask_router = (0, now + DETECT);
@@ -173,7 +178,7 @@ impl Iface {
             mac: self.mac,
             neighbours: core::mem::take(&mut self.neighbours),
             dhcp: core::mem::take(&mut self.dhcp),
-            fixed: self.fixed.take(),
+            given: self.given.take(),
             ..Iface::default()
         };
     }
@@ -213,7 +218,17 @@ impl Iface {
             return;
         }
         let tentative = Some(now + DETECT);
-        self.addresses.push(Address { ip, len, origin, double: false, tentative, born: now, preferred, valid, retired: false });
+        self.addresses.push(Address {
+            ip,
+            len,
+            origin,
+            double: false,
+            tentative,
+            born: now,
+            preferred,
+            valid,
+            retired: false,
+        });
         self.report();
         self.search(ip);
     }
@@ -261,9 +276,18 @@ impl Iface {
         ip == addr::ALL_NODES || self.addresses.iter().any(|a| addr::solicited_node(a.ip) == ip)
     }
 
-    /// Whether `ip` is on this link (link-local, or in an announced prefix).
+    /// Whether `ip` is on this link (link-local, or in an announced prefix), or behind this tunnel.
     pub fn on_link(&self, ip: V6) -> bool {
-        addr::is_link_local(ip) || self.prefixes.iter().any(|p| addr::same_prefix(p.0, ip, p.1))
+        self.on_link_by(ip).is_some()
+    }
+
+    /// How exactly it is known: the length of the longest prefix `ip` lies in.
+    pub fn on_link_by(&self, ip: V6) -> Option<u8> {
+        if addr::is_link_local(ip) || addr::is_multicast(ip) {
+            return (self.tunnel().is_none() && addr::is_link_local(ip)).then_some(64);
+        }
+        let within = self.prefixes.iter().filter(|p| addr::same_prefix(p.0, ip, p.1));
+        within.map(|p| p.1).max()
     }
 
     /// The name servers: those the router named or the person set, then those of the DHCPv6 server.
@@ -320,7 +344,8 @@ impl Iface {
 
     /// Whether there is a way to `dst` at all: on the link, or through a router.
     pub fn reaches(&self, dst: V6) -> bool {
-        self.on && (addr::is_multicast(dst) || self.on_link(dst) || !self.routers.is_empty())
+        let group = addr::is_multicast(dst) && self.tunnel().is_none();
+        self.on && (group || self.on_link(dst) || !self.routers.is_empty())
     }
 
     /// Where a packet from `src` to `dst` goes. Asks for the neighbour where needed (see
@@ -328,6 +353,10 @@ impl Iface {
     pub fn way(&mut self, src: V6, dst: V6, now: u64) -> Way {
         if !self.on {
             return Way::No;
+        }
+        if self.tunnel().is_some() {
+            // (its other end takes the packet out of the frame, whoever it is for)
+            return if self.on_link(dst) { Way::To([0; 6]) } else { Way::No };
         }
         if addr::is_multicast(dst) {
             return Way::To(addr::multicast_mac(dst));
@@ -372,10 +401,10 @@ impl Iface {
     }
 
     /// Time passed: addresses that nobody else has come into use, old things go, a router is asked
-    /// for until one answers (RFC 4861 §6.3.7, then ever more rarely as in RFC 7559), a DHCPv6 server
-    /// is asked where there is one.
+    /// for until one answers (RFC 4861 §6.3.7, then ever more rarely as in RFC 7559), a DHCPv6
+    /// server is asked where there is one.
     pub fn tick(&mut self, now: u64, random: &mut dyn FnMut() -> u64) {
-        if !self.on {
+        if !self.on || self.tunnel().is_some() {
             return;
         }
         let had = self.link_local().is_some();
@@ -399,7 +428,7 @@ impl Iface {
         self.dns.retain(|d| d.1 > now);
         self.ask_server(now, random);
         let (tries, next) = self.ask_router;
-        let wanted = self.routers.is_empty() && self.fixed.is_none();
+        let wanted = self.routers.is_empty() && self.given.is_none();
         if let (Some(from), true) = (self.link_local(), wanted && now >= next) {
             self.say_to_group(addr::ALL_ROUTERS, nd::router_solicit(from, self.mac));
             self.ask_router = (tries.saturating_add(1), now + (4_000u64 << tries.min(10)).min(3_600_000));
@@ -409,7 +438,7 @@ impl Iface {
     /// An ICMPv6 message `m` came in from Ethernet address `from` in a packet with head `h`.
     pub fn input(&mut self, h: &Head, m: &[u8], from: [u8; 6], now: u64, random: &mut dyn FnMut() -> u64) {
         // (an access point sends a station's own group frames back to it)
-        if !self.on || from == self.mac {
+        if !self.on || from == self.mac || self.tunnel().is_some() {
             return;
         }
         if m.first() == Some(&130) && h.hops == 1 && addr::is_link_local(h.src) {
@@ -457,7 +486,8 @@ impl Iface {
     fn duplicate(&mut self, ip: V6, now: u64, random: &mut dyn FnMut() -> u64) {
         let Some(i) = self.addresses.iter().position(|a| a.ip == ip && !a.usable()) else { return };
         if self.addresses[i].origin == Origin::Fixed {
-            (self.addresses[i].double, self.addresses[i].tentative) = (true, Some(now + LOOK_AGAIN));
+            let a = &mut self.addresses[i];
+            (a.double, a.tentative) = (true, Some(now + LOOK_AGAIN));
             return;
         }
         let a = self.addresses.swap_remove(i);
@@ -478,7 +508,7 @@ impl Iface {
         if let Some(m) = a.mtu.filter(|m| (MIN_MTU..=MAX_MTU).contains(m)) {
             self.mtu = Some(m);
         }
-        if self.fixed.is_some() {
+        if self.given.is_some() {
             return;
         }
         let want = match (a.managed, a.other) {
@@ -525,7 +555,9 @@ impl Iface {
         }
         let (valid, preferred) = (until(now, p.valid), until(now, p.preferred));
         let mut current = false;
-        let formed = |a: &&mut Address| a.origin == Origin::Auto && !a.retired && addr::same_prefix(a.ip, p.prefix, 64);
+        let formed = |a: &&mut Address| {
+            a.origin == Origin::Auto && !a.retired && addr::same_prefix(a.ip, p.prefix, 64)
+        };
         for a in self.addresses.iter_mut().filter(formed) {
             if preferred > now && now.saturating_sub(a.born) >= DAY {
                 a.retired = true;

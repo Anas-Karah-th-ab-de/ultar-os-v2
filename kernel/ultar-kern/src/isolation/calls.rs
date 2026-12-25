@@ -265,7 +265,8 @@ fn mount_source(iso: &Isolation, source: u64, fstype: u64, flags: u64, data: u64
             let options = if data == 0 { String::new() } else { ustr(data).ok_or(-EFAULT)? };
             let quota = crate::isolation::tmpfs::parse_size(&options).map_err(|_| -EINVAL)?;
             let (mode, uid, gid) = crate::isolation::tmpfs::parse_root_attr(&options).map_err(|_| -EINVAL)?;
-            // (without an owner in the options: the root inside; where there is none, nobody inside owns the tree)
+            // (without an owner in the options: the root inside; where there is none, nobody inside
+            // owns the tree)
             let said = options.contains("uid=") || options.contains("gid=");
             let named = super::idmaps::named_in(iso.userns.as_ref(), uid, gid).or((!said).then_some((uid, gid)));
             let (uid, gid) = named.ok_or(-EINVAL)?;
@@ -429,8 +430,8 @@ pub fn sys_unshare(flags: u64) -> i64 {
         return -EINVAL;
     }
     with_threads(|p, threads| {
-        // a user namespace (userns.rs): one thread, and what `idmaps::make` asks for – checked before anything
-        // else changes
+        // a user namespace (userns.rs): one thread, and what `idmaps::make` asks for – checked
+        // before anything else changes
         let mut user_ns = None;
         if flags & CLONE_NEWUSER != 0 {
             match super::idmaps::make(&p.g.iso) {

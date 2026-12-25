@@ -1,5 +1,6 @@
-//! User namespaces at the kernel's door ([`super::userns`]): the ids a program names and is shown, who may make a
-//! namespace, enter one and write its maps (`/proc/<pid>/uid_map`, `gid_map`, `setgroups`).
+//! User namespaces at the kernel's door ([`super::userns`]): the ids a program names and is shown,
+//! who may make a namespace, enter one and write its maps (`/proc/<pid>/uid_map`, `gid_map`,
+//! `setgroups`).
 
 use super::rights::Rights;
 use super::userns::{self, Kind, UserNs, NOBODY};
@@ -68,8 +69,9 @@ pub fn setgroups_denied() -> bool {
     mine().is_some_and(|n| n.setgroups_denied())
 }
 
-/// A namespace inside the one of `iso` for a process that may make one: with the right `SET_ID`, under an id the
-/// outer namespace has a name for, and at the first level only where the id window allows a root inside.
+/// A namespace inside the one of `iso` for a process that may make one: with the right `SET_ID`,
+/// under an id the outer namespace has a name for, and at the first level only where the id window
+/// allows a root inside.
 pub fn make(iso: &Isolation) -> Result<Arc<UserNs>, i64> {
     let me = iso.outward_cred();
     let outer = iso.userns.as_ref();
@@ -82,8 +84,8 @@ pub fn make(iso: &Isolation) -> Result<Arc<UserNs>, i64> {
     crate::heap::kernel(|| UserNs::child(outer, me.euid()))
 }
 
-/// `setns` into `ns`: only further inside, only into one its own user made, with the right `SET_ID`. The caller's
-/// reach shrinks to the namespace's maps.
+/// `setns` into `ns`: only further inside, only into one its own user made, with the right
+/// `SET_ID`. The caller's reach shrinks to the namespace's maps.
 pub fn enter(iso: &mut Isolation, ns: Option<Arc<UserNs>>) -> i64 {
     let Some(ns) = ns.filter(|n| n.below(iso.userns.as_ref())) else { return -EINVAL };
     if !iso.rights.has(Rights::SET_ID) || ns.owner != iso.outward_cred().euid() {
@@ -113,8 +115,8 @@ fn find<'a>(ps: &'a [Box<Proc>], me: &'a Proc, pid: &str) -> Option<&'a Proc> {
     ps.iter().find(|p| p.pid == p.tgid && me.link.ns().local(p.pid) == Some(n)).map(|p| &**p)
 }
 
-/// The namespace the caller may write to through `/proc/<pid>/…`: its own, or the one it made for process `pid` and
-/// stands right outside of.
+/// The namespace the caller may write to through `/proc/<pid>/…`: its own, or the one it made for
+/// process `pid` and stands right outside of.
 fn writable(ps: &[Box<Proc>], pid: &str) -> Option<Arc<UserNs>> {
     let id = proc::current();
     let me = ps.iter().find(|p| p.pid == id)?;
@@ -159,7 +161,8 @@ pub fn write_map(pid: &str, file: &str, text: &str) -> Result<(), i64> {
     Ok(())
 }
 
-/// The text of `/proc/<pid>/uid_map|gid_map|setgroups` of the group `global`, as the caller reads it.
+/// The text of `/proc/<pid>/uid_map|gid_map|setgroups` of the group `global`, as the caller reads
+/// it.
 pub fn map_text(global: u64, file: &str) -> Option<String> {
     let ps = PROCS.lock();
     let id = proc::current();

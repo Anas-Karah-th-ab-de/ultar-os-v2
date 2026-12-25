@@ -120,7 +120,11 @@ impl Iface {
         }
         t += &format!("mtu={}\nneighbours={}\n", self.mtu(), self.neighbours.len());
         t += &format!("managed={}\nduplicates={}\n", u8::from(self.managed), self.conflicts);
-        let mode = if self.fixed().is_some() { "static" } else { "auto" };
+        let mode = match (self.fixed(), self.tunnel()) {
+            (None, None) => "auto",
+            (_, None) => "static",
+            _ => "tunnel",
+        };
         t += &format!("mode={mode}\ndhcp={}\n", self.dhcp.word());
         for a in &self.addresses {
             let state = match (a.usable(), a.deprecated(now)) {

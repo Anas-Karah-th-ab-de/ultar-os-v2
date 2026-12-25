@@ -148,7 +148,8 @@ static void nested_inside(void) {
     hear(down[0]);
     check("Kennungen: zweite Ebene", unshare(CLONE_NEWUSER) == 0);
     denied("Kennungen: dritte Ebene vor den Karten der zweiten", unshare(CLONE_NEWUSER), EPERM);
-    check("Kennungen: zweite Ebene kennt nur Kennungen der ersten", put_map("/proc/self/uid_map", "0 70000 1\n") == -EPERM && put_map("/proc/self/uid_map", "0 20999 1\n") == -EPERM);
+    /* 70000 has no name in the first level, and 65000 + 1000 reaches beyond its last one */
+    check("Kennungen: zweite Ebene kennt nur Kennungen der ersten", put_map("/proc/self/uid_map", "0 70000 1\n") == -EPERM && put_map("/proc/self/uid_map", "0 65000 1000\n") == -EPERM);
     check("Kennungen: zweite Ebene 0 = 1000", put_maps("self", "0 1000 1\n") == 0 && getuid() == 0 && getgid() == 0);
     snprintf(b, sizeof b, "%10d %10d %10d\n", 0, 1000, 1);
     check("Kennungen: Karte innen in Namen der ersten Ebene", file_is("/proc/self/uid_map", b));
@@ -243,7 +244,7 @@ static int enters(int ns, const char *want) {
 }
 
 static int stranger(int ns) {
-    check("Kennungen: anderer Benutzer", setresuid(PERSON, PERSON, PERSON) == 0);
+    check("Kennungen: anderer Benutzer", setresuid(LO + 5, LO + 5, LO + 5) == 0); /* one its window has */
     denied("Kennungen: setns in den Namensraum eines anderen", setns(ns, CLONE_NEWUSER), EPERM);
     return 0;
 }

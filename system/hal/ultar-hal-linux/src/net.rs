@@ -35,6 +35,8 @@ pub struct Ipv4State {
     pub metric_auto: bool,
     /// Bytes received and sent so far.
     pub traffic: Option<(u64, u64)>,
+    /// Its router is a way to the internet (`None`: the kernel does not say).
+    pub way_out: Option<bool>,
 }
 
 impl Ipv4State {
@@ -56,6 +58,7 @@ impl Ipv4State {
                 "lease" => s.lease_secs = v.parse().ok(),
                 "metric" => s.metric = v.parse().ok(),
                 "metric_auto" => s.metric_auto = v == "1",
+                "internet" => s.way_out = Some(v == "an"),
                 "rx_bytes" => {
                     s.traffic = Some((v.parse().unwrap_or(0), s.traffic.map_or(0, |t| t.1)))
                 }
@@ -173,6 +176,12 @@ impl WifiNegotiated {
 }
 
 impl Interfaces {
+    /// The number of interface `name` (sockets are bound to it by number).
+    pub fn index(&self, name: &str) -> Option<u32> {
+        let file = self.root.join("sys/class/net").join(name).join("ifindex");
+        std::fs::read_to_string(file).ok()?.trim().parse().ok()
+    }
+
     /// What the driver of Wi-Fi interface `name` negotiated (`None`: it does not say).
     pub fn wifi_negotiated(&self, name: &str) -> Option<WifiNegotiated> {
         if name.is_empty() || name.contains(['/', '.']) {
@@ -247,6 +256,12 @@ impl Interfaces {
             None => "metric auto".to_owned(),
         };
         self.command(name, "ultar_ipv4", &text)
+    }
+
+    /// Whether the router behind interface `name` is a way to the internet (Ultar kernel).
+    pub fn set_way_out(&self, name: &str, on: bool) -> Result<(), HalError> {
+        let text = if on { "internet an" } else { "internet aus" };
+        self.command(name, "ultar_ipv4", text)
     }
 
     /// Adds (`Some(metric)`) or removes a route to `destination` (`a.b.c.d/nn`) through

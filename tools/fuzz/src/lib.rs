@@ -18,6 +18,7 @@
 //! | `bus` | `ultar-bus` (reader framing, envelope, the broker's routing step and policy, feature `fuzzing`) | every app: the system bus |
 //! | `usb` | `ultar-usbtreiber` (descriptors, HID, streams), `ultar-uac`, the kernel's `gen_xhci/hid.rs` (via `ultar-fuzz-kern`) | USB devices |
 //! | `netlink` | the kernel's `rtnl.rs` and `genl.rs` (route requests, nlctrl, nl80211) with WLAN events, via `ultar-fuzz-kern` | every process with a netlink socket; the air (EAPOL, authentication frames) |
+//! | `tcp` | `drivers/kernel/tcp` (options, loss recovery with SACK, reports, clocks), whole transfers over a bad way | the network: every segment of a connection |
 //! | `rar` | `rarchive` (RAR 1.5–7: headers, LZ, PPMd, filters, AES), as `ultar-unrar` runs it for Files | archives from downloads, sticks, mail |
 //!
 //! Disk targets read an [`image`]: a few patches over a built-in valid volume or over zeros, so
@@ -37,6 +38,7 @@ pub mod ntfs;
 pub mod pkg;
 pub mod rar;
 pub mod seed;
+pub mod tcp;
 pub mod usb;
 pub mod verity;
 
@@ -53,7 +55,7 @@ mod regressions {
     #[test]
     fn the_inputs_of_fixed_findings_run_clean() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("regressions");
-        let targets: [Target; 12] = [
+        let targets: [Target; 13] = [
             ("ext4", crate::ext4::run),
             ("exfat", crate::exfat::run),
             ("ntfs", crate::ntfs::run),
@@ -66,6 +68,7 @@ mod regressions {
             ("bus", crate::bus::run),
             ("usb", crate::usb::run),
             ("netlink", crate::netlink::run),
+            ("tcp", crate::tcp::run),
         ];
         let mut seen = 0;
         for (name, run) in targets {

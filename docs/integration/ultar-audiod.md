@@ -87,8 +87,9 @@ der Socket gibt dazu kostenlos Rückdruck, Lebenszeichen (EOF) und die Peer-Cred
 
 - `audio.state` (gehalten), `audio.set_volume`, `audio.set_mute`.
 - `audio.outputs` / `audio.set_output`: Ausgang wählen.
-- `audio.inputs` / `audio.set_input`: Mikrofon getrennt vom Ausgang wählen (`src/inputs.rs`, `src/service.rs`); gespeichert,
-  Auswahlzeile in den Einstellungen › Ton.
+- `audio.inputs` / `audio.set_input`: Mikrofon getrennt vom Ausgang wählen (`src/inputs.rs`, `src/service.rs`), in den
+  Einstellungen unter „Ton“. Die Wahl steht in der Zustandsdatei (`mixer.rs` `Saved::input`, seit 24.12.2026) und gilt nach
+  einem Neustart weiter; eine leere Kennung überlässt sie wieder dem Dienst.
 - `audio.routes` / `audio.set_call_device {output, input}` / `audio.set_app_output {app, output}` (`messages/audio_routes.rs`,
   nur `app.settings`): siehe „Mehrere Ausgaben“.
 

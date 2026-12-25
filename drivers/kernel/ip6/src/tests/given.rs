@@ -4,7 +4,7 @@ use super::auto::{prefix, Link};
 use super::{a, head, numbers};
 use crate::addr::{self, V6};
 use crate::dhcp6::{self, Client, Want};
-use crate::iface::{setting, Fixed, Way, DETECT};
+use crate::iface::{setting, Fixed, Given, Way, DETECT};
 use crate::nd;
 use crate::packet;
 use crate::*;
@@ -335,7 +335,7 @@ fn a_fixed_address_goes_its_own_way_out() {
     l.wait(DETECT);
     let f = fixed("static 2001:db8:9::5/64 2001:db8:9::1 2001:db8:9::53,2606:4700::1111");
     let now = l.now;
-    l.iface.set_fixed(Some(f), now, &mut l.random);
+    l.iface.give(Some(Given::Fixed(f)), now, &mut l.random);
     l.iface.take_out();
     l.advert("fe80::fe", MANAGED, 1800, &[prefix(NET, 64, 0xc0, 86400, 14400), vec![5, 1, 0, 0, 0, 0, 5, 0xd4]]);
     l.wait(DETECT);
@@ -363,7 +363,7 @@ fn a_fixed_address_goes_its_own_way_out() {
     assert_eq!(l.public(), [ip]);
     // and back to what the network says
     let now = l.now;
-    l.iface.set_fixed(None, now, &mut l.random);
+    l.iface.give(None, now, &mut l.random);
     l.wait(DETECT);
     assert!(l.public().is_empty());
     l.advert("fe80::fe", 0, 1800, &[prefix(NET, 64, 0xc0, 86400, 14400)]);
@@ -375,7 +375,8 @@ fn a_fixed_address_goes_its_own_way_out() {
 fn a_fixed_address_waits_until_its_other_owner_is_gone() {
     let mut l = Link::up();
     let (now, other) = (l.now, [2, 0, 0, 0, 0, 5]);
-    l.iface.set_fixed(Some(fixed("static 2001:db8:9::5/64")), now, &mut l.random);
+    let f = Given::Fixed(fixed("static 2001:db8:9::5/64"));
+    l.iface.give(Some(f), now, &mut l.random);
     let claim = nd::neighbour(a("2001:db8:9::5"), addr::ALL_NODES, other);
     l.put(&claim, other);
     l.wait(DETECT);

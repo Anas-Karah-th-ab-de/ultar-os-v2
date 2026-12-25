@@ -5,16 +5,18 @@
 //! and for every packet that leaves (`socket::flush_queue`) – a connection from before the lock, an answer of
 //! the kernel itself. The state belongs to the kernel: it outlives the service that set it.
 //!
-//! And the device's sleep: that the lock was on is kept in a firmware variable. With it there the next start
-//! begins with [`Vpn::START`] - nothing leaves for elsewhere before the network service has spoken, whatever
-//! starts earlier (finding N-3).
+//! And the device's sleep: that the lock was on is kept in a firmware variable. With it there the
+//! next start begins with [`Vpn::START`] - nothing leaves for elsewhere before the network service
+//! has spoken, whatever starts earlier (finding N-3).
 
 use crate::efi::{self, Guid, VOM_INSTALLER};
+use crate::karten::Cards;
 use alloc::string::String;
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use spin::Mutex;
 use ultar_firewall::vpn::{Vpn, Weg};
 use ultar_firewall::Ip;
+use ultar_ip6::addr;
 
 static STATE: Mutex<Vpn> = Mutex::new(Vpn::AUS);
 /// Whether anything is locked, and whether a server is named: most packets ask only these two.
@@ -41,15 +43,16 @@ pub fn set_tunnel(nic: Option<usize>) {
 }
 
 /// Address of the VPN server: no way to it leads through the tunnel.
-pub fn server() -> Option<[u8; 4]> {
+pub fn server() -> Option<Ip> {
     if !SERVER.load(Ordering::Relaxed) {
         return None;
     }
     STATE.lock().server()
 }
 
-/// Firmware phase of the start, before anything can send: the lock was on when the device went off, so it is on
-/// again. So it is when the firmware cannot say (an error other than "no such variable").
+/// Firmware phase of the start, before anything can send: the lock was on when the device went off,
+/// so it is on again. So it is when the firmware cannot say (an error other than "no such
+/// variable").
 // SAFETY: (caller) `st` is the system table the firmware passed, boot services not yet left.
 pub unsafe fn firmware_phase(st: *mut efi::SystemTable) {
     // (an installation medium neither follows nor changes what the installed system keeps)
@@ -74,7 +77,8 @@ fn keep(on: bool) {
         return;
     }
     let data: &[u8] = if on { &[1] } else { &[] }; // an empty one is deleted (UEFI 2.10 §8.2.3)
-    // SAFETY: a runtime call through `laufzeit` (kernel page table, interrupts off) with a valid name, GUID and buffer.
+    // SAFETY: a runtime call through `laufzeit` (kernel page table, interrupts off) with a valid
+    // name, GUID and buffer.
     if unsafe { crate::panik::laufzeit(|rt| efi::set_variable(rt, NAME, &GUID, data)) } == Some(true) {
         KEPT.store(on, Ordering::Relaxed);
     } else {
@@ -104,18 +108,21 @@ pub fn text() -> String {
 }
 
 /// Which way a packet to `ip` takes; `from`: its sender, if it has one already. A connection stays on the card
-/// its address belongs to (`route::lookup_from`): one from before the tunnel goes on around it.
-fn way(from: Option<[u8; 4]>, ip: Ip) -> Weg {
-    let near = |yes: bool| if yes { Weg::Nah } else { Weg::Fern };
-    match ip {
-        Ip::V4(a) if a == [255; 4] || a[0] & 0xf0 == 224 => Weg::Nah,
-        Ip::V4(a) => match from.map_or_else(|| crate::route::lookup(a), |f| crate::route::lookup_from(f, a)) {
-            Some(h) if Some(h.nic) == tunnel() => Weg::Tunnel,
-            Some(h) => near(h.via == a),
-            None => Weg::Fern,
-        },
-        // the tunnel carries IPv4 only
-        Ip::V6(a) => near(ultar_ip6::addr::is_multicast(a) || crate::ip6::near(a)),
+/// its address belongs to (`route::lookup_from`, `ip6::leaves`): one from before the tunnel goes on around it.
+fn way(from: Option<Ip>, ip: Ip) -> Weg {
+    // the interface, and whether the other side is on its link
+    let hop = match (ip, from) {
+        (Ip::V4(a), _) if a == [255; 4] || a[0] & 0xf0 == 224 => return Weg::Nah,
+        (Ip::V6(a), _) if addr::is_multicast(a) => return Weg::Nah,
+        (Ip::V4(a), Some(Ip::V4(f))) => crate::route::lookup_from(f, a, Cards::ALL).map(|h| (h.nic, h.via == a)),
+        (Ip::V4(a), _) => crate::route::lookup(a).map(|h| (h.nic, h.via == a)),
+        (Ip::V6(a), Some(Ip::V6(f))) => crate::ip6::leaves(f, a),
+        (Ip::V6(a), _) => crate::ip6::leaves(addr::ANY, a),
+    };
+    match hop {
+        Some((n, _)) if Some(n) == tunnel() => Weg::Tunnel,
+        Some((_, true)) => Weg::Nah,
+        _ => Weg::Fern,
     }
 }
 
@@ -124,7 +131,7 @@ pub fn allows(proto: u8, ip: Ip, port: u16) -> bool {
     check(proto, None, ip, port)
 }
 
-fn check(proto: u8, from: Option<[u8; 4]>, ip: Ip, port: u16) -> bool {
+fn check(proto: u8, from: Option<Ip>, ip: Ip, port: u16) -> bool {
     if !LOCKED.load(Ordering::Relaxed) || ip.is_loopback() || crate::socket::own(ip) {
         return true;
     }
@@ -147,6 +154,6 @@ pub fn allows_packet(to: Ip, p: &[u8]) -> bool {
         (6 | 17, Some(b)) => u16::from_be_bytes(b),
         _ => 0,
     };
-    let from = if to.is_v6() { None } else { crate::le::arr::<4>(p, 12) };
+    let from = if to.is_v6() { crate::le::arr(p, 8).map(Ip::V6) } else { crate::le::arr(p, 12).map(Ip::V4) };
     check(proto, from, to, port)
 }

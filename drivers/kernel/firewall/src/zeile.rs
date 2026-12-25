@@ -1,5 +1,6 @@
 //! Eine Zeile der Regeldatei lesen und eine Regel wieder als Zeile schreiben.
 
+use crate::karte::{liste, Karte, Netze};
 use crate::{maske, Befehl, Fehler, Offen, Sperre, TCP, UDP};
 use alloc::format;
 use alloc::string::String;
@@ -121,6 +122,25 @@ pub fn lesen(zeile: &str) -> Result<Befehl, Fehler> {
             (proto, port, []) => Ok(Befehl::Zu { proto, port }),
             _ => Err(Fehler::Unbekannt),
         },
+        ["karte", name, wie] => {
+            let zu = match *wie {
+                "zu" => true,
+                "offen" => false,
+                _ => return Err(Fehler::Unbekannt),
+            };
+            let karte = Karte::neu(name).ok_or(Fehler::Karte)?;
+            Ok(Befehl::Karte { karte, zu })
+        }
+        ["nutzer", uid, rest @ ..] => {
+            let netze = match rest {
+                ["frei"] => None,
+                ["aus"] => Some(Netze::new()),
+                ["nur", namen] => Some(liste(namen)?),
+                _ => return Err(Fehler::Unbekannt),
+            };
+            let uid = nutzer(uid)?;
+            Ok(Befehl::Nutzer { uid, netze })
+        }
         ["sperre", rest @ ..] => Ok(Befehl::Sperre(sperre(rest)?)),
         ["entsperre", rest @ ..] => Ok(Befehl::Entsperre(sperre(rest)?)),
         _ => Err(Fehler::Unbekannt),

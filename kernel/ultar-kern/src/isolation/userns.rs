@@ -1,23 +1,26 @@
-//! User namespaces (OFFEN-PLAN 3.18, P1.2; `docs/integration/kernel-isolation.md`, "User namespaces"): the names a
-//! process and its children give to ids, not a privilege path.
+//! User namespaces (OFFEN-PLAN 3.18, P1.2; `docs/integration/kernel-isolation.md`, "User
+//! namespaces"): the names a process and its children give to ids, not a privilege path.
 //!
-//! * **One id space.** Everything in the kernel – credentials, owners of files, peers of sockets – is an id of the
-//!   initial namespace. A namespace is a translation at the door ([`super::idmaps`]): what a program names is looked up
-//!   in its map, what it is shown goes the other way. An id its namespace has no name for is shown as [`NOBODY`] and
-//!   cannot be named (`EINVAL`). So id 0 inside is an ordinary id outside, everywhere and by construction.
-//! * `unshare(CLONE_NEWUSER)`, `clone(CLONE_NEWUSER)`: only with the right `SET_ID`, only single-threaded, and at the
-//!   first level only where the id window allows a root inside (no window, or one with `root_in_cell`). **Nested** up to
-//!   [`MAX_LEVEL`] deep, once the outer namespace has both maps: the maps of the inner one name ids of the outer one.
-//! * `/proc/<pid>/uid_map` and `gid_map`: written once, at most [`MAX_LINES`] lines `inside outside count`, by a process of
-//!   the namespace itself or by the process that made it from outside. Every outside id must lie in what the writer may
-//!   reach already: its own ids, or its id window. From then on the window of every process in the namespace is no wider than
-//!   the map.
-//! * `/proc/<pid>/setgroups`: `deny` is kept (`setgroups` is `EPERM` from then on), `allow` after `deny` is refused.
+//! * **One id space.** Everything in the kernel – credentials, owners of files, peers of sockets –
+//!   is an id of the initial namespace. A namespace is a translation at the door
+//!   ([`super::idmaps`]): what a program names is looked up in its map, what it is shown goes the
+//!   other way. An id its namespace has no name for is shown as [`NOBODY`] and cannot be named
+//!   (`EINVAL`). So id 0 inside is an ordinary id outside, everywhere and by construction.
+//! * `unshare(CLONE_NEWUSER)`, `clone(CLONE_NEWUSER)`: only with the right `SET_ID`, only
+//!   single-threaded, and at the first level only where the id window allows a root inside (no
+//!   window, or one with `root_in_cell`). **Nested** up to [`MAX_LEVEL`] deep, once the outer
+//!   namespace has both maps: the maps of the inner one name ids of the outer one.
+//! * `/proc/<pid>/uid_map` and `gid_map`: written once, at most [`MAX_LINES`] lines `inside outside
+//!   count`, by a process of the namespace itself or by the process that made it from outside.
+//!   Every outside id must lie in what the writer may reach already: its own ids, or its id window.
+//!   From then on the window of every process in the namespace is no wider than the map.
+//! * `/proc/<pid>/setgroups`: `deny` is kept (`setgroups` is `EPERM` from then on), `allow` after
+//!   `deny` is refused.
 //! * `setns` on `/proc/<pid>/ns/user`: into a namespace below the caller's own, by who made it.
 //! * no capabilities inside: kernel rights stay per process and only shrink.
 //!
-//! Until a map is written the ids are shown as the outer namespace shows them (Linux: `nobody`). The parsing and the
-//! rules are pure and tested on the host (`tools/fuzz/kern`).
+//! Until a map is written the ids are shown as the outer namespace shows them (Linux: `nobody`).
+//! The parsing and the rules are pure and tested on the host (`tools/fuzz/kern`).
 
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -66,7 +69,8 @@ impl Maps {
     }
 }
 
-/// A user namespace, shared by the processes in it (`None` in `Isolation::userns`: the initial one).
+/// A user namespace, shared by the processes in it (`None` in `Isolation::userns`: the initial
+/// one).
 #[derive(Debug)]
 pub struct UserNs {
     maps: Mutex<Maps>,
@@ -81,7 +85,8 @@ pub struct UserNs {
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 impl UserNs {
-    /// A new namespace inside `parent`, made by user `owner`. `EPERM`: the outer one has no maps yet, `ENOSPC` (28): too deep.
+    /// A new namespace inside `parent`, made by user `owner`. `EPERM`: the outer one has no maps
+    /// yet, `ENOSPC` (28): too deep.
     pub fn child(parent: Option<&Arc<UserNs>>, owner: u32) -> Result<Arc<UserNs>, i64> {
         let level = parent.map_or(0, |p| p.level) + 1;
         if parent.is_some_and(|p| !p.ready()) {
@@ -102,6 +107,15 @@ impl UserNs {
     /// The namespace around this one.
     pub fn parent(&self) -> Option<&Arc<UserNs>> {
         self.parent.as_ref()
+    }
+
+    /// Who made the outermost namespace around this one.
+    pub fn outermost_owner(&self) -> u32 {
+        let mut n = self;
+        while let Some(p) = &n.parent {
+            n = p;
+        }
+        n.owner
     }
 
     /// Whether it lies (at any depth) inside `outer`; every one lies inside the initial one.
@@ -159,8 +173,9 @@ impl UserNs {
         Ok(())
     }
 
-    /// The text `text` becomes the map of `kind`: once. The outside ids, read as names of the outer namespace, must be
-    /// among the writer's `own` or in its `window`. Returns the lowest and the highest one.
+    /// The text `text` becomes the map of `kind`: once. The outside ids, read as names of the outer
+    /// namespace, must be among the writer's `own` or in its `window`. Returns the lowest and the
+    /// highest one.
     pub fn write(&self, kind: Kind, text: &str, own: &[u32], window: Option<(u32, u32)>) -> Result<(u32, u32), i64> {
         if self.maps.lock().of(kind).is_some() {
             return Err(-EPERM);
@@ -183,8 +198,9 @@ impl UserNs {
         Ok(range)
     }
 
-    /// The text of the map of `kind` for a reader in namespace `reader`: outside ids as the namespace around this one names
-    /// them, for a reader further out as its own does (as Linux). The identity map until it is written.
+    /// The text of the map of `kind` for a reader in namespace `reader`: outside ids as the
+    /// namespace around this one names them, for a reader further out as its own does (as Linux).
+    /// The identity map until it is written.
     pub fn text(self: &Arc<UserNs>, kind: Kind, reader: Option<&Arc<UserNs>>) -> String {
         let map = self.maps.lock().of(kind).map(Vec::from);
         let inside = reader.is_some_and(|r| Arc::ptr_eq(r, self) || r.below(Some(self)));
@@ -220,8 +236,8 @@ fn up(map: &[Line], outside: u32) -> Option<u32> {
     Some(l.inside + (outside - l.outside))
 }
 
-/// `lines` with their outside ids read through the map of the namespace around: `EPERM` for a range that does not lie in
-/// one of its lines.
+/// `lines` with their outside ids read through the map of the namespace around: `EPERM` for a range
+/// that does not lie in one of its lines.
 fn translate(lines: &[Line], outer: &[Line]) -> Result<Vec<Line>, i64> {
     lines.iter().map(|l| Ok(Line { outside: down(outer, l.outside, l.count).ok_or(-EPERM)?, ..*l })).collect()
 }
@@ -254,8 +270,9 @@ fn parse(text: &str) -> Result<Vec<Line>, i64> {
     Ok(out)
 }
 
-/// The lowest and the highest outside id of `map`, if every line keeps to the rule: its outside ids are the writer's own
-/// (`own`, one id a line) or lie as a whole in its window (`window`, `None`: none).
+/// The lowest and the highest outside id of `map`, if every line keeps to the rule: its outside ids
+/// are the writer's own (`own`, one id a line) or lie as a whole in its window (`window`, `None`:
+/// none).
 fn check(map: &[Line], own: &[u32], window: Option<(u32, u32)>) -> Result<(u32, u32), i64> {
     let (mut lo, mut hi) = (u32::MAX, 0u32);
     for l in map {

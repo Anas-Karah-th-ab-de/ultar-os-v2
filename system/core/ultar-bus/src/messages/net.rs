@@ -317,9 +317,21 @@ pub use wifi::*;
 mod more;
 pub use more::*;
 
+#[path = "net_rules.rs"]
+mod rules;
+pub use rules::*;
+
 #[path = "net_ipv6.rs"]
 mod ipv6;
 pub use ipv6::*;
+
+#[path = "net_signin.rs"]
+mod signin;
+pub use signin::*;
+
+#[path = "net_cards.rs"]
+mod cards;
+pub use cards::*;
 
 #[cfg(test)]
 mod tests {
