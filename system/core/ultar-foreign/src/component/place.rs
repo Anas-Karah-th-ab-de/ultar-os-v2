@@ -65,8 +65,12 @@ fn clear(ctx: &Ctx, area: &Path) -> Result<(), Fault> {
     };
     let gone = Fault::of_cell(&cellrun::run(&ctx.helper, &cell, CLEAR_LIMIT))
         .and_then(|()| std::fs::remove_dir(area).map_err(|e| Fault::writing(&e)));
-    if let Err(fault) = &gone {
-        let _ = fault.report(&ctx.layout.root, &format!("{} stays", area.display()));
+    match &gone {
+        // the room it took can be written to when the journal with its end is on the medium
+        Ok(()) => drop(on_medium(&ctx.layout.root)),
+        Err(fault) => {
+            let _ = fault.report(&ctx.layout.root, &format!("{} stays", area.display()));
+        }
     }
     gone
 }
