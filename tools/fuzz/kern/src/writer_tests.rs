@@ -1,7 +1,7 @@
 //! The kernel's ext4 writer on volumes made by `mke2fs`, checked by `e2fsck` (e2fsprogs): indexed
 //! (HTree) directories (OFFEN-PLAN 3.15) and extent trees deeper than two levels (3.14).
 
-use crate::{disk, set_disk, Ext4};
+use crate::{disk, Ext4};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -83,9 +83,10 @@ pub(crate) fn debugfs(img: &Path, cmds: &str, write: bool) -> String {
     run(c.arg("-f").arg(&f).arg(img))
 }
 
-/// Puts the volume at `img` in as the kernel's disk; `f` works on it; the disk goes back to `img`.
+/// Puts the volume at `img` in as the kernel's disk, one that was used before (`used_disk_tests.rs`); `f`
+/// works on it; the disk goes back to `img`.
 pub(crate) fn on_disk<R>(img: &Path, f: impl FnOnce(&Ext4) -> R) -> R {
-    set_disk(std::fs::read(img).unwrap());
+    crate::used_disk_tests::used_before(img);
     let fs = Ext4::probe(0, 0).expect("probe");
     // changes go through the journal, as in the kernel (none on an image without one)
     assert!(fs.open_rw() && fs.writable());
