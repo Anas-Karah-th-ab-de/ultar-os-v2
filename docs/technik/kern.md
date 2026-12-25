@@ -211,6 +211,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
 | Ein Ordner mit Sockets zieht um, auch beim Wechsel der Person (N-158) | QEMU/KVM, 25.12.2026 (`fdtest`, `stick-schreiben.sh`, `personen.sh`); Gerät offen |
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |
+| Neben einem Laufwerk mit 750 kB/s kommt eine Taste nach 10 ms beim Programm an (längste 37 ms), auch während ein stummes USB-Gerät eingerichtet wird, und mit zwei Prozessoren auch neben einem Programm, dessen zweiter Faden auf den schreibenden wartet | QEMU/KVM, 25.12.2026 (`nebenher.sh`); Gerät offen |
 
 ## Grenzen
 

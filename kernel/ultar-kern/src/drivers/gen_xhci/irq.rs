@@ -41,8 +41,8 @@ const IMOD: u64 = 0x24;
 /// Moderation interval in units of 250 ns: 250 µs.
 const IMOD_250US: u32 = 1000;
 
-/// Vector, operational registers, run-time registers of each controller with an interrupt.
-static REGS: Mutex<alloc::vec::Vec<(u8, u64, u64)>> = Mutex::new(alloc::vec::Vec::new());
+/// Vector, operational registers, run-time registers of each controller with an interrupt, and the APIC it goes to.
+static REGS: Mutex<alloc::vec::Vec<(u8, u64, u64, u32)>> = Mutex::new(alloc::vec::Vec::new());
 static COUNT: AtomicU64 = AtomicU64::new(0);
 /// An interrupt came since the last tick took the reports (set by the handler, taken by the tick).
 static ANNOUNCED: AtomicBool = AtomicBool::new(false);
@@ -80,7 +80,7 @@ pub(super) fn setup(d: &PciDev, op: u64, rt: u64) -> Result<u8, &'static str> {
         return Err(e);
     }
     // (interrupts off: the handler of a controller set up before only tries this lock)
-    crate::apic::without_interrupts(|| REGS.lock().push((vector, op, rt)));
+    crate::apic::without_interrupts(|| REGS.lock().push((vector, op, rt, apic)));
     SET_UP.store(true, Ordering::Relaxed);
     w32(rt + IMOD, IMOD_250US);
     w32(rt + IMAN, r32(rt + IMAN) | 0b11);
@@ -102,7 +102,7 @@ pub(super) fn release(d: &PciDev, op: u64) {
 
 fn on_interrupt(vector: u8) {
     let Some(regs) = REGS.try_lock() else { return };
-    let Some(&(_, op, rt)) = regs.iter().find(|r| r.0 == vector) else { return };
+    let Some(&(_, op, rt, _)) = regs.iter().find(|r| r.0 == vector) else { return };
     drop(regs);
     // acknowledge and wake - nothing else here: no controller lock, no ring, no reports
     w32(op + 4, STS_EINT);
@@ -113,11 +113,13 @@ fn on_interrupt(vector: u8) {
 }
 
 /// Whether the interrupt of an event found just now cannot have come yet: its controller holds it back (the
-/// moderation counter runs, at most 250 µs after the one before), or it waits in this core's APIC for the tick to end.
+/// moderation counter runs, at most 250 µs after the one before), it waits in this core's APIC for the tick to end, or
+/// it goes to another core, which is held up – that is why this one looks (`proc::between`).
 fn on_its_way() -> bool {
     crate::apic::without_interrupts(|| {
         let Some(regs) = REGS.try_lock() else { return false };
-        regs.iter().any(|&(vector, _, rt)| r32(rt + IMOD) >> 16 != 0 || crate::apic::requested(vector))
+        let me = crate::apic::id();
+        regs.iter().any(|&(vector, _, rt, to)| to != me || r32(rt + IMOD) >> 16 != 0 || crate::apic::requested(vector))
     })
 }
 

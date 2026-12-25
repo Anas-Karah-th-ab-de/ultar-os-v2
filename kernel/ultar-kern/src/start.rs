@@ -42,6 +42,11 @@ const SSH_PAUSE_MS: u64 = 10_000;
 /// When the switch was last looked at (ms since start).
 static SSH_BLICK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
+/// How long the look waits at most for a quiet moment of the disks (a test kernel less, panik-test.sh).
+fn patience_ms() -> u64 {
+    option_env!("ULTAR_BLICK_S").and_then(|s| s.parse().ok()).unwrap_or(60) * 1000
+}
+
 /// From the kernel's loops: switched on while running (the first start writes `an` from the
 /// installer's answers only after the kernel looked at boot; `ultar-sshd an`; the switch in Settings),
 /// the listener starts now instead of after the next start (OFFEN-PLAN 7.6a; G1 15.12.2026: after every
@@ -51,9 +56,10 @@ static SSH_BLICK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64:
 pub fn entwickler_nachsehen() {
     use core::sync::atomic::Ordering;
     let t = arch::uptime_ms();
-    // (while somebody stores a large file the look waits: each lookup would stand behind a piece of it. Beside a slow
-    // stick that was up to 0.7 s of every two seconds until 25.12.2026)
-    if t.wrapping_sub(SSH_BLICK.load(Ordering::Relaxed)) < 2000 || !crate::fs::at_rest() {
+    // (while somebody stores a large file the look waits, for a minute at most: each lookup stands behind a piece of
+    // that file. Beside a slow stick that was up to 0.7 s of every two seconds until 25.12.2026)
+    let since = t.wrapping_sub(SSH_BLICK.load(Ordering::Relaxed));
+    if since < 2000 || since < patience_ms() && !crate::fs::at_rest() {
         return;
     }
     SSH_BLICK.store(t, Ordering::Relaxed);
