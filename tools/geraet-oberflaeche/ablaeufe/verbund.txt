@@ -20,7 +20,7 @@ lies
 rolle 0.58 0.6 -20
 klick =Gerät koppeln
 warte Zahl eintippen
-merke code (\d{3} \d{3})$
+merke code (\d{3} \d{3})
 foto code
 root? gekoppelt mit .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh koppeln $(echo {code} | tr -d ' ')
 pause 3
