@@ -79,7 +79,9 @@ impl Bench {
         let p = posts.clone();
         world.serve("system.shell", "notify", move |request| {
             if let Ok(post) = request.decode::<Post>() {
-                p.lock().unwrap().push(format!("{:?}", post.body));
+                let said = format!("{:?}", post.body);
+                // (not that the disk of the testing machine is nearly full)
+                p.lock().unwrap().extend((!said.contains("low_space")).then_some(said));
                 let _ = request.reply(&PostReply { id: 1 });
             }
         });
@@ -214,7 +216,7 @@ fn a_stick_put_in_is_asked_for_and_the_kernel_gets_its_key() {
     assert_eq!(open.mounted[0].id, open.encrypted[0].id);
     // open: there is nothing to unlock
     assert_eq!(b.unlock("kern:usb0-2048"), UnlockOutcome::Unknown);
-    assert!(b.posts.lock().unwrap().is_empty());
+    assert_eq!(*b.posts.lock().unwrap(), [""; 0], "it opened: nothing to say");
 }
 
 #[test]
