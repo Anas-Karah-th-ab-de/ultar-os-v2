@@ -826,6 +826,22 @@ rot = 'FEHLER MAP_FIXED_NOREPLACE above 4 GiB, 0x140000000, after a posix_spawn'
 
 [[probe]]
 tor = ["WINE-KERN"]
+fehler = "a program can map memory below 4 MiB in a view of its own, but not give it back"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = 'addr < crate::paging::USER_LOW && with(|p| addr < p.space().lowest()).unwrap_or(true)'
+neu = 'addr < crate::paging::USER_LOW'
+rot = 'FEHLER 0x10000: the lowest address of a Windows program'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "a small private mapping of a file is writable though the program asked for reading alone"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = 'let (w, x) = (prot & 2 != 0, prot & 4 != 0);'
+neu = 'let (w, x) = (prot & 2 != 0 || data.is_some(), prot & 4 != 0);'
+rot = 'FEHLER proc: /proc/self/maps: files, private and shared, with the rights asked for'
+
+[[probe]]
+tor = ["WINE-KERN"]
 fehler = "every program has a view of its own and pays for it in every system call"
 datei = "kernel/ultar-kern/src/proc.rs"
 alt = 'let mut sp = AddrSpace::new(own_view).ok_or(NO_MEMORY)?;'
