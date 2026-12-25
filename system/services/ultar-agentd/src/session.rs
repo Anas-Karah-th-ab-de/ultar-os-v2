@@ -339,8 +339,9 @@ struct Turn {
     sources: Sources,
     /// What the tools told so far (the names in it belong to no language).
     told: String,
-    /// The model was asked for the person's language once.
-    asked_again: bool,
+    /// What the model said in another language than the person's, once it was asked to say it
+    /// again.
+    other_words: Option<String>,
     steps: Vec<Step>,
     planner: Planner,
     /// A part of the system that is not here, while no other way has worked: its translated
@@ -356,7 +357,7 @@ impl Turn {
             last: None,
             sources: Sources::default(),
             told: String::new(),
-            asked_again: false,
+            other_words: None,
             steps: Vec::new(),
             planner: Planner::default(),
             away: None,
@@ -374,9 +375,9 @@ impl Turn {
         if let Some(text) = self.own_sentence(tongue) {
             return Ending::Answer(text);
         }
-        let wanted = manual::language_name(request);
-        if let Some(wanted) = wanted.filter(|_| tongue == Tongue::Other && !self.asked_again) {
-            self.asked_again = true;
+        let wanted = manual::language_name(request).filter(|_| self.other_words.is_none());
+        if let Some(wanted) = wanted.filter(|_| tongue == Tongue::Other) {
+            self.other_words = Some(words.to_owned());
             return Ending::Again(tongue::again(wanted));
         }
         Ending::Answer(sourced(words.to_owned(), limits, &self.sources))
@@ -430,6 +431,11 @@ impl Turn {
         limits: &Limits,
         work: &mut crate::workshop::Work,
     ) -> Option<Text> {
+        // Asked for nothing but the same words in the person's language: whatever a small model
+        // would do instead is not done, and what it said stands.
+        if let Some(words) = self.other_words.take() {
+            return Some(sourced(words, limits, &self.sources));
+        }
         // after data from outside, a change is confirmed by the person first
         call.tainted = self.tainted;
         // A small model asks for the same thing again instead of answering: the result it
@@ -470,18 +476,29 @@ impl Turn {
         if self.planner.note(&call, &result) && !work.workshop {
             work.budget = (work.budget + 1).min(planner::MOST_STEPS);
         }
+        self.hand_back(call, result, limits, work);
+        None
+    }
+
+    /// Gives the model what the tool told, only as data between this request's markers.
+    fn hand_back(
+        &mut self,
+        call: Call,
+        result: tools::Outcome,
+        limits: &Limits,
+        work: &mut crate::workshop::Work,
+    ) {
         let advice = self.planner.advice(&call, &result, limits, work.workshop);
-        // what the tool told goes back only as data between this request's markers
         let source = tools::find(&call.tool).map_or("unknown", |t| t.name);
         self.tainted |= untrusted::taints(source, &result.1);
         let block = format!(
-            "{source} -> {outcome:?}:\n{}\n{advice}{}",
+            "{source} -> {:?}:\n{}\n{advice}{}",
+            result.0,
             untrusted::wrap(&self.nonce, source, &result.1),
             work.next_ask()
         );
         work.add(&block);
         self.last = Some((call, result));
-        None
     }
 }
 

@@ -103,6 +103,21 @@ fn without_a_sentence_of_the_system_the_model_says_it_again_once() {
     }
 }
 
+/// Asked only for other words, Ministral 3 3B wanted to turn the sound on (25.12.2026, asked to
+/// turn Bluetooth off): that is not done.
+#[test]
+fn asked_for_other_words_the_model_does_nothing_more() {
+    let read = r#"{"tool":"network_status","args":{}}"#;
+    let broken = r#"{"say":"You are on the network Home."}"#;
+    let mute = r#"{"tool":"mute","args":{"on":"false"}}"#;
+    let model = Script(vec![read, broken, mute, broken].into(), RefCell::default());
+    let request = "ما الشبكة التي أستخدمها؟";
+    let answer = answer(request, Brain::Local, &model, &Device, &Limits::default());
+    assert_eq!(words(&answer.text), "You are on the network Home.");
+    let used: Vec<&str> = answer.steps.iter().map(|s| s.tool.as_str()).collect();
+    assert_eq!((used, model.1.borrow().len()), (vec!["network_status"], 3));
+}
+
 /// After two steps the system's sentence for the last one would leave the first out.
 #[test]
 fn after_several_steps_the_model_tells_it_itself() {

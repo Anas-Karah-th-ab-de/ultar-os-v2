@@ -348,6 +348,8 @@ mod tests {
         assert_eq!(said("storage", "full"), None);
         assert_eq!(said("battery", "many percent, charging true"), None);
         assert_eq!(said("devices", "nobody"), None);
-        assert_eq!(said("list_apps", "a, b"), None);
+        assert_eq!(said("list_apps", ""), None);
+        assert_eq!(said("sound_status", "volume loud, muted false, x"), None);
+        assert_eq!(said("open_app", "a, b"), None);
     }
 }
