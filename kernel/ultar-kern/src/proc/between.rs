@@ -29,17 +29,22 @@ static RUNS: AtomicBool = AtomicBool::new(false);
 /// When the work was last done (ns since the start), and by which core.
 static DONE: AtomicU64 = AtomicU64::new(0);
 static BY: AtomicUsize = AtomicUsize::new(0);
-/// The longest time between two of these in the running span of [`SPAN_NS`] and in the one before: the number of the span
-/// in the upper bits (a later one replaces an earlier one), below it the time (µs).
-static LONGEST: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+/// The longest time between two of these in each of the last spans of [`SPAN_NS`]: the number of the span in the upper
+/// bits (a later one replaces an earlier one), below it the time (µs).
+static LONGEST: [AtomicU64; SPANS] = [const { AtomicU64::new(0) }; SPANS];
+const SPANS: usize = 8;
 const SPAN_NS: u64 = 10_000_000_000;
 const SPAN_SHIFT: u32 = 32;
 
-/// The longest time (µs) in which nobody read the input devices and the network, within the last 10 to 20 seconds.
-pub fn longest() -> u64 {
-    let span = crate::arch::uptime_ns() / SPAN_NS;
-    let of = |l: &AtomicU64| Some(l.load(Ordering::Relaxed)).filter(|l| (l >> SPAN_SHIFT) + 1 >= span);
-    LONGEST.iter().filter_map(of).map(|l| l & ((1 << SPAN_SHIFT) - 1)).max().unwrap_or(0)
+/// The longest time (µs) in which nobody read the input devices and the network, for each of the last spans of ten
+/// seconds, the running one first (`/proc/ultar/zeitplan`).
+pub fn longest() -> alloc::string::String {
+    let now = crate::arch::uptime_ns() / SPAN_NS;
+    let of = |span: u64| {
+        let l = LONGEST[span as usize % SPANS].load(Ordering::Relaxed);
+        if l >> SPAN_SHIFT == span { l & ((1 << SPAN_SHIFT) - 1) } else { 0 }
+    };
+    (0..SPANS as u64).fold(alloc::string::String::new(), |all, k| all + &alloc::format!(" {}", now.checked_sub(k).map_or(0, of)))
 }
 
 /// Whether core 0 runs programs ([`run`]).
@@ -64,7 +69,7 @@ fn note(last: u64, now: u64) {
     BY.store(crate::percpu::id(), Ordering::Relaxed);
     if runs() {
         let (span, us) = (now / SPAN_NS, now.saturating_sub(last) / 1000);
-        LONGEST[(span % 2) as usize].fetch_max(span << SPAN_SHIFT | us.min(u32::MAX as u64), Ordering::Relaxed);
+        LONGEST[span as usize % SPANS].fetch_max(span << SPAN_SHIFT | us.min(u32::MAX as u64), Ordering::Relaxed);
     }
 }
 

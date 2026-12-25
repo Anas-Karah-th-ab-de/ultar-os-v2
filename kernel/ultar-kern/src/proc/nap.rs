@@ -333,7 +333,7 @@ pub(super) fn halt(short: bool) {
 pub fn text() -> alloc::string::String {
     let s = |i: usize| STAT[i].load(Ordering::Relaxed);
     alloc::format!(
-        "planer laufzeit_ms {} weckdurchlaeufe {} marke_vergeblich {} marke_schlaf {} marke_geweckt {} ereignis_geweckt {} bereit_geweckt {} geraet_geweckt {} geraet_ohne {} leitung_geweckt {} weck_ipi {} schlaf {} tiefschlaf {} schlaf_ms {} generation {} strom_durch {} strom_gehalten {} takt_pause_us {}\n",
+        "planer laufzeit_ms {} weckdurchlaeufe {} marke_vergeblich {} marke_schlaf {} marke_geweckt {} ereignis_geweckt {} bereit_geweckt {} geraet_geweckt {} geraet_ohne {} leitung_geweckt {} weck_ipi {} schlaf {} tiefschlaf {} schlaf_ms {} generation {} strom_durch {} strom_gehalten {} takt_pause_us{}\n",
         crate::arch::uptime_ms(),
         s(PASSES),
         s(VAIN),

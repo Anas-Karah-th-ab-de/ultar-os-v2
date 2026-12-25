@@ -203,6 +203,14 @@ rot = 'FAIL  slow disk: (READ|POLL|NETZ|keys and the network)'
 
 [[probe]]
 tor = ["NEBENHER"]
+fehler = "a slow drive is written in large pieces: whoever wants another file waits for one of them"
+datei = "kernel/ultar-kern/src/fs_long.rs"
+alt = '    if took > LONG_NS {'
+neu = '    if took == u64::MAX {'
+rot = 'FAIL  slow disk: it was stored'
+
+[[probe]]
+tor = ["NEBENHER"]
 fehler = "a command of a stick holds all USB controllers until it is done"
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/disk.rs"
 alt = 'let mut way = Way::Listed(self.hc, self.left.clone());'
@@ -830,7 +838,7 @@ fehler = "a USB network adapter waits for the controllers with the list of the c
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/net_common.rs"
 alt = '    (0..LOOKS).find_map(|_| {'
 neu = """    if LOOKS > 0 {
-        return Some(HC.lock());
+        return Some(super::HC.lock());
     }
     (0..LOOKS).find_map(|_| {"""
 rot = 'FAIL  RNDIS: unplugged and replugged under load'

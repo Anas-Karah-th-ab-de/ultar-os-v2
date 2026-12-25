@@ -20,9 +20,10 @@
 //                             fsync, the other one computes there, comes into the kernel at the next tick and waits
 //                             until the fsync is over (panik-test.sh, a slow disk): "GROSSDATEI: SPEICHERT" as it
 //                             begins, "GROSSDATEI: GEWARTET <seconds>" at the end, or FEHLER when the other one did not wait
-//   grossdatei sperre <dir>   the same with two programs: the one on the first processor asks for the size of the file all the
-//                             time and waits there for the lock of the file systems (nebenher.sh); also "GROSSDATEI: PAUSE
-//                             <ms>", the longest time in which nobody read the keyboard, the pointer and the network
+//   grossdatei sperre <dir>   the same with two programs and 24 MiB: the one on the first processor asks for the size of a file
+//                             all the time and waits there for the lock of the file systems (nebenher.sh), QUESTION_MS each time
+//                             at most; also "GROSSDATEI: PAUSE <ms>", the longest time in which nobody read the keyboard, the
+//                             pointer and the network
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
 //                             ended or slowed down for them (OFFEN-PLAN 7.7); a file that would fit in memory as a
 //                             whole is read by a group that has less than its size; ends with "GROSSDATEI: KNAPP OK"
@@ -591,9 +592,11 @@ static int do_tight(const char *path, const char *dir) {
 static struct {
   volatile int at[2], taken;
   // rounds of each, ms the storing took (-1: not yet, -2: it failed), how far the other one got meanwhile (percent of its rounds
-  // before), ms it waited for an answer on the first processor
-  volatile long rounds[2], took, meanwhile, waited;
+  // before), ms it waited for an answer on the first processor in all, and anywhere for one, SETTLED_MS after the storing began
+  volatile long rounds[2], took, meanwhile, waited, longest, began;
 } *two;
+#define SETTLED_MS 3000 // the first pieces that go to a disk can be large: how slow it is shows then
+#define QUESTION_MS 300
 static int store_fd;
 static char asked[600];
 // the processor this thread is on right now (its APIC id; the first one has 0)
@@ -608,10 +611,24 @@ static void one_round(int me) {
   struct stat s;
   long from = ms_now();
   stat(asked, &s);
-  if (two->taken && two->at[me] == 0 && here() == 0) two->waited += ms_now() - from;
+  long ms = ms_now() - from;
+  if (two->taken && two->at[me] == 0 && here() == 0) two->waited += ms;
+  if (two->began && from - two->began > SETTLED_MS && ms > two->longest) two->longest = ms;
 }
-// the longest time in which nobody read the keyboard, the pointer and the network, since the last question (us)
-static long longest_pause(void) { return number_in("/proc/ultar/zeitplan", "takt_pause_us "); }
+// the longest time in which nobody read the keyboard, the pointer and the network, in the last `ms` (us): the kernel names it
+// for each of the last eight spans of ten seconds
+static long longest_pause(long ms) {
+  char text[2048] = "", *at;
+  int fd = open("/proc/ultar/zeitplan", O_RDONLY);
+  long most = -1;
+  if (fd >= 0 && read(fd, text, sizeof text - 1) > 0 && (at = strstr(text, "takt_pause_us")))
+    for (at += strlen("takt_pause_us"); ms > -10000 && *at == ' '; ms -= 10000) {
+      long one = strtol(at, &at, 10);
+      if (one > most) most = one;
+    }
+  close(fd);
+  return most;
+}
 static void *one_of_two(void *which) {
   long me = (long)which, other = 1 - me;
   while (two->took == -1) {
@@ -623,10 +640,9 @@ static void *one_of_two(void *which) {
     long rate = (two->rounds[other] - before) / (ms_now() - from);
     if (here() == 0 || two->at[other] != 0 || rate == 0 || __sync_lock_test_and_set(&two->taken, 1)) continue;
     printf("GROSSDATEI: SPEICHERT\n"), fflush(stdout);
-    longest_pause();
-    from = ms_now(), before = two->rounds[other];
+    two->began = from = ms_now(), before = two->rounds[other];
     int ok = fsync(store_fd) == 0;
-    long ms = ms_now() - from, pause = longest_pause();
+    long ms = ms_now() - from, pause = longest_pause(ms);
     two->meanwhile = (two->rounds[other] - before) / rate * 100 / (ms + 1);
     if (asked[0]) printf("GROSSDATEI: PAUSE %ld.%ld ms\n", pause / 1000, pause / 100 % 10);
     two->took = ok ? ms : -2;
@@ -638,7 +654,7 @@ static int do_wait(const char *path, int programs) {
   pid_t c = 1;
   two = mmap(0, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
   int ok = two != MAP_FAILED && (store_fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644)) >= 0;
-  for (int i = 0; ok && i < 48; i++) fill(i), ok = write(store_fd, buf, MB) == MB;
+  for (int i = 0; ok && i < (programs ? 24 : 48); i++) fill(i), ok = write(store_fd, buf, MB) == MB;
   if (ok) two->at[0] = two->at[1] = -1, two->took = -1;
   if (ok && programs) {
     snprintf(asked, sizeof asked, "%s.klein", path);
@@ -648,10 +664,12 @@ static int do_wait(const char *path, int programs) {
   if (!ok) return printf("GROSSDATEI: FEHLER %s\n", strerror(errno)), 1;
   one_of_two(0);
   programs ? waitpid(c, 0, 0) : pthread_join(t, 0);
-  if (two->took < 0 || two->meanwhile > 5 || (programs && two->waited < two->took / 2))
-    return printf("GROSSDATEI: FEHLER fsync %ld, the other one got on with %ld %% of its rounds, waited %ld ms on the first processor\n",
-                  two->took, two->meanwhile, two->waited), 1;
-  printf("GROSSDATEI: GEWARTET %ld\n", two->took / 1000);
+  // (between two pieces of the file the program that asks gets some answers)
+  int waited = programs ? two->waited >= two->took / 2 && two->longest <= QUESTION_MS : two->meanwhile <= 5;
+  if (two->took < 0 || !waited)
+    return printf("GROSSDATEI: FEHLER fsync %ld, the other one got on with %ld %% of its rounds, waited %ld ms on the first processor, "
+                  "%ld ms at most\n", two->took, two->meanwhile, two->waited, two->longest), 1;
+  printf("GROSSDATEI: GEWARTET %ld s, zuletzt hoechstens %ld ms\n", two->took / 1000, two->longest);
   return 0;
 }
 

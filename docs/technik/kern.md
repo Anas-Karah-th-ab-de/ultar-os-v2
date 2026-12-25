@@ -114,8 +114,9 @@ Datei auf einem langsamen Stick ist kein Hänger. Wartet er auf einen, der häng
 
 Tastatur, Zeiger und Netz liest der erste Prozessor bei jedem Takt. Hält ihn ein langer Systemaufruf auf, etwa weil er neben einem
 langsamen Stick auf die Sperre der Dateisysteme wartet, liest sie nach einem Takt ein anderer (`proc/between.rs`). Die längste Zeit, in
-der niemand las, steht als `takt_pause_us` in `/proc/ultar/zeitplan`; jedes Lesen beginnt sie neu. Mit nur zwei Prozessoren, von denen
-einer schreibt, bleibt sie so lang wie das Schreiben eines Stücks von 1 MiB.
+der niemand las, steht als `takt_pause_us` in `/proc/ultar/zeitplan`, je eine für die letzten acht Spannen von zehn Sekunden. Hat kein
+anderer Prozessor Zeit, ist sie so lang wie das Schreiben eines Stücks; ein langsames Laufwerk bekommt deshalb kleinere Stücke, bis
+herunter zu 64 KiB (`fs_long.rs`).
 
 ## Belegt und offen
 
