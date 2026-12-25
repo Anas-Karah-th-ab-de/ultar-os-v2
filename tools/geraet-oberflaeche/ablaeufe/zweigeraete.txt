@@ -316,6 +316,11 @@ app settings settings://mesh
 warte Ende-zu-Ende :: 60
 taste super+hoch
 pause 1
+# (steht „Anrufe“ noch von einem abgebrochenen Lauf da, erst wieder aus)
+wenn Anrufe :: klick Ende-zu-Ende @0,-40
+wenn Was dieses Gerät darf :: klick Anrufe und Ton >0.9615
+wenn Was dieses Gerät darf :: klick Zurück zum Verbund
+pause 1
 klick Ende-zu-Ende @0,-40
 warte Was dieses Gerät darf :: 20
 klick Anrufe und Ton >0.9615
@@ -325,6 +330,10 @@ ziel b
 app settings settings://mesh
 warte Ende-zu-Ende :: 60
 taste super+hoch
+pause 1
+wenn Anrufe :: klick Ende-zu-Ende @0,-40
+wenn Was dieses Gerät darf :: klick Anrufe und Ton >0.9615
+wenn Was dieses Gerät darf :: klick Zurück zum Verbund
 pause 1
 klick Ende-zu-Ende @0,-40
 warte Was dieses Gerät darf :: 20
