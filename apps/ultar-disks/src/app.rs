@@ -16,7 +16,7 @@ mod service;
 mod whole;
 use ultar_bus::messages::volumes::{
     DriveKind, Ejected, FileSystem, Format, Formatting, MountOutcome, Mounted, Space as Usage,
-    VolumesState, INTERNAL,
+    INTERNAL,
 };
 use ultar_bus::messages::volumes_crypt::{Encrypted, UnlockOutcome};
 use ultar_ui::event::{Action, ActionKind};
