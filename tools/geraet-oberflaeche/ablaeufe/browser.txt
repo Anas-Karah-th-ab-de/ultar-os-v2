@@ -1,0 +1,193 @@
+# Browser: Tracking-Schutz mit der echten Liste, Geräte im Heimnetz, ein selbst ausgestelltes Zertifikat; Zeitstempel-Anbieter ohne TLS
+# (OFFEN-PLAN 2.10b, 11.3; docs/technik/apps.md). Jeder Abschnitt bereitet sich selbst vor und urteilt selbst.
+# Vorher auf einem anderen Rechner im selben Netz: python3 tools/geraet-oberflaeche/heimgeraet.py; seine Adresse <IP>:8181 am Gerät nach
+# /data/ultar/entwickler-heim/heimgeraet schreiben (fehlt die Datei: 10.0.2.2:8181, der Rechner, auf dem die Probe-VM läuft).
+# Die „Seite aus dem Internet“ kommt vom Gerät selbst: 203.0.113.96 ist eine Adresse für Beispiele, tuntest hält sie (geraet-ober.sh), hinaus
+# geht davon nichts. Konto „pruefer“, Prüfprogramme in /data/ultar/entwickler-heim/geraet. Am Ende „weg“ fahren.
+
+== schutz Tracking-Schutz: die Liste des Bündels wirkt, je Website lässt er sich ausschalten (2.10b)
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+lege geraet-oberflaeche/proben/browser browser-probe
+root! cd /data/ultar/ober-probe/www && B=/data/ultar/entwickler-heim/browser-probe/browser && cp $B/*.html . && mkdir -p cgi-bin && cp $B/weiter cgi-bin/ && chmod 644 *.html && chmod 755 cgi-bin cgi-bin/weiter
+root? ContentRuleList-ultar- :: ls /usr/lib/ultar/web/share/ultar-web/filter.json.store
+merke lauf (\d+) :: date +%s
+app browser
+warte Suchen oder Adresse eingeben :: 120
+da Werbung und Tracker werden auf jeder Seite blockiert
+foto start
+taste strg+l
+text 203.0.113.96:8096/schutz.html?an{lauf}
+taste enter
+warte Alle Bilder versucht :: 180
+# von fünf Bildern kommt nur das gewöhnliche beim Server an
+root? ^1 0$ :: L=/data/ultar/ober-probe/seite.log; for i in $(seq 60); do grep -q gewoehnlich/an{lauf} $L && break; sleep 1; done; sleep 3; echo $(grep -c gewoehnlich/an{lauf} $L) $(grep -cE "(adbanners|ads/banners|tracking/events|trackpageview)/an{lauf}" $L)
+taste f10
+klick Schutz und Berechtigungen dieser Seite
+warte Schutz für diese Website :: 30
+fehlt Filterliste
+foto blatt
+# der Schalter am Ende der Zeile
+klick Schutz für diese Website @209,0
+pause 2
+taste esc
+taste strg+l
+text 203.0.113.96:8096/schutz.html?aus{lauf}
+taste enter
+root? ^1 4$ :: L=/data/ultar/ober-probe/seite.log; for i in $(seq 60); do grep -q gewoehnlich/aus{lauf} $L && break; sleep 1; done; sleep 3; echo $(grep -c gewoehnlich/aus{lauf} $L) $(grep -cE "(adbanners|ads/banners|tracking/events|trackpageview)/aus{lauf}" $L)
+taste f10
+klick Schutz und Berechtigungen dieser Seite
+klick Schutz für diese Website @209,0
+pause 2
+taste esc
+taste strg+l
+text 203.0.113.96:8096/schutz.html?wieder{lauf}
+taste enter
+root? ^1 0$ :: L=/data/ultar/ober-probe/seite.log; for i in $(seq 60); do grep -q gewoehnlich/wieder{lauf} $L && break; sleep 1; done; sleep 3; echo $(grep -c gewoehnlich/wieder{lauf} $L) $(grep -cE "(adbanners|ads/banners|tracking/events|trackpageview)/wieder{lauf}" $L)
+
+== heimnetz Ein Gerät im Heimnetz: Karte, Frage, Seite; Seiten aus dem Internet erreichen es nie (2.10b)
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+lege geraet-oberflaeche/proben/browser browser-probe
+root! cd /data/ultar/ober-probe/www && B=/data/ultar/entwickler-heim/browser-probe/browser && cp $B/*.html . && mkdir -p cgi-bin && cp $B/weiter cgi-bin/ && chmod 644 *.html && chmod 755 cgi-bin cgi-bin/weiter
+merke heim (\S+) :: cat /data/ultar/entwickler-heim/heimgeraet 2>/dev/null || echo 10.0.2.2:8181
+merke ip ([\d.]+) :: echo {heim}
+root? ^0 Seiten :: wget -T 5 -q -O - http://{heim}/leer
+root find /data/ultar/appdata/browser -name home.tsv -exec rm {} +
+app browser
+warte Suchen oder Adresse eingeben :: 120
+# eine Seite aus dem Internet versucht dreizehn Wege, bevor etwas erlaubt ist
+taste strg+l
+text 203.0.113.96:8096/angriff.html?{heim}
+taste enter
+warte Alle Wege versucht :: 180
+root? ^0 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: wget -T 5 -q -O - http://{heim}/stand
+root? weiter :: grep cgi-bin /data/ultar/ober-probe/seite.log | tail -n 1
+# ein Link dorthin: nur die Karte, nichts öffnet sich von selbst
+klick Zum Heimgeraet
+warte Eine Seite oder App verweist auf dieses :: 30
+foto karte-link
+root? ^0 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: wget -T 5 -q -O - http://{heim}/stand
+# selbst eingetippt: die Karte, dann fragt das System; „Ablehnen“ lässt alles, wie es ist
+taste strg+l
+text {heim}
+taste enter
+warte Diese Adresse liegt in deinem Heimnetz :: 30
+foto karte
+klick =Im Heimnetz öffnen
+warte =Einmal erlauben :: 60
+da möchte {ip}
+foto frage
+klick =Ablehnen
+warte Diese Adresse liegt in deinem Heimnetz :: 30
+root? ^0 Seiten :: wget -T 5 -q -O - http://{heim}/stand
+klick =Im Heimnetz öffnen
+warte =Einmal erlauben :: 60
+klick =Einmal erlauben
+warte Hier ist der Probe-Router :: 60
+warte Eigenes: erreicht :: 30
+da Internet: zu
+foto seite
+root? ^1 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: wget -T 5 -q -O - http://{heim}/stand
+# die Seite führt hinaus: ihr Weg endet am Gerät
+klick Weiter ins Internet
+warte Hierher führt eine Seite aus deinem Heimnetz :: 30
+foto hinaus
+# in einem neuen Tab: ohne Frage
+taste strg+t
+pause 1
+taste strg+l
+text {heim}
+taste enter
+warte Hier ist der Probe-Router :: 60
+root? ^2 Seiten :: wget -T 5 -q -O - http://{heim}/stand
+# die Seite aus dem Internet noch einmal, während das Gerät im anderen Tab offen ist
+taste strg+t
+pause 1
+taste strg+l
+text 203.0.113.96:8096/angriff.html?{heim}
+taste enter
+warte Alle Wege versucht :: 180
+klick Zum Heimgeraet
+warte Eine Seite oder App verweist auf dieses :: 30
+root? ^2 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: wget -T 5 -q -O - http://{heim}/stand
+# dieses Gerät selbst bleibt zu
+taste strg+l
+text 127.0.0.1:2222
+taste enter
+warte führt zu diesem Gerät selbst :: 30
+fehlt Im Heimnetz öffnen
+foto dieses-geraet
+# „Einmal“ gilt bis zum Ende des Browsers: danach steht wieder die Karte da
+neu
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text {heim}
+taste enter
+warte =Im Heimnetz öffnen :: 30
+root? ^2 Seiten :: wget -T 5 -q -O - http://{heim}/stand
+
+== zertifikat Ein selbst ausgestelltes Zertifikat im Heimnetz; „Immer erlauben“ und zurücknehmen (2.10b)
+anmelden
+merke heim (\S+) :: cat /data/ultar/entwickler-heim/heimgeraet 2>/dev/null || echo 10.0.2.2:8181
+merke ip ([\d.]+) :: echo {heim}
+merke tls (\S+) :: echo {ip}:$(($(echo {heim} | cut -d: -f2) + 1))
+root? ^0 Seiten :: wget -T 5 -q -O - http://{heim}/leer
+root find /data/ultar/appdata/browser -name home.tsv -exec rm {} +
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text https://{tls}/
+taste enter
+warte =Im Heimnetz öffnen :: 30
+klick =Im Heimnetz öffnen
+warte =Immer erlauben :: 60
+klick =Immer erlauben
+warte Probe-Router, verschlüsselt :: 60
+# bis zum 25.12.2026 stand dabei, die Seite sei abgestürzt
+fehlt Diese Seite funktioniert nicht mehr
+root? {ip} :: cat $(find /data/ultar/appdata/browser -name home.tsv)
+taste f10
+klick Schutz und Berechtigungen dieser Seite
+warte niemand bürgt für das Gerät :: 30
+foto blatt
+# nach dem Neustart des Browsers ohne Frage
+neu
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text https://{tls}/
+taste enter
+warte Probe-Router, verschlüsselt :: 60
+root? ^2 Seiten, 2 verschlüsselt, 0 aus dem Internet$ :: wget -T 5 -q -O - http://{heim}/stand
+taste f10
+klick Schutz und Berechtigungen dieser Seite
+warte Ohne Nachfrage öffnen :: 30
+klick Ohne Nachfrage öffnen @209,0
+root? ^weg$ :: for i in $(seq 20); do cat $(find /data/ultar/appdata/browser -name home.tsv) /dev/null | grep -q {ip} || { echo weg; break; }; sleep 1; done
+
+== zeitstempel Ein Zeitstempel-Anbieter ohne TLS wird angenommen, und es steht dabei, was geschehen kann (11.3)
+anmelden
+root usettings reset privacy.time_stamp
+oeffne settings://privacy
+warte Sicherheitszustand :: 60
+# die Zeile steht unten auf der Seite, ihr Feld rechts, etwas tiefer als die Beschriftung
+rolle 0.58 0.6 40
+warte Zeitstempel für digitale Signaturen :: 30
+fehlt Verbindung zu diesem Anbieter
+klick Zeitstempel für digitale Signaturen @513,26
+text http://stempel.example/tsr
+taste enter
+root? http://stempel.example/tsr :: sleep 2; usettings get privacy.time_stamp
+warte Verbindung zu diesem Anbieter ist nicht gesichert :: 20
+foto hinweis
+taste strg+a
+text https://stempel.example/tsr
+taste enter
+weg Verbindung zu diesem Anbieter ist nicht gesichert :: 20
+root? https://stempel.example/tsr :: usettings get privacy.time_stamp
+root! usettings reset privacy.time_stamp
+
+== weg Aufräumen
+root! sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh weg pruefer; rm -rf /data/ultar/entwickler-heim/browser-probe; find /data/ultar/appdata/browser -name home.tsv -exec rm {} +

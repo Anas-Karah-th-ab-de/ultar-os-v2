@@ -24,10 +24,18 @@ pub fn load(state: &mut State, ports: &mut Ports) {
     sound.routes = ports.status.sound_routes().ok();
 }
 
-/// The apps that began or stopped playing while the page is open.
+/// The devices plugged in or pulled out and the apps that began or stopped playing while the
+/// page is open (what the service does not answer now stays as it was).
 pub fn follow(state: &mut State, ports: &mut Ports) {
+    let sound = &mut state.status.sound;
+    if let Ok(outputs) = ports.status.devices(false) {
+        sound.outputs = Some(outputs);
+    }
+    if let Ok(inputs) = ports.status.devices(true) {
+        sound.inputs = Some(inputs);
+    }
     if let Ok(apps) = ports.status.app_streams() {
-        state.status.sound.apps = Some(apps);
+        sound.apps = Some(apps);
     }
 }
 

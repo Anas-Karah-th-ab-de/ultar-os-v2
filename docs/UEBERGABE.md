@@ -1,6 +1,6 @@
 # Übergabe und Prüfung vor Übernahme
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: übernehmende Unternehmen, Prüfer, Investoren mit technischer Prüfung
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: übernehmende Unternehmen, Prüfer, Investoren mit technischer Prüfung
 
 Dieses Dokument sagt, was zum Projekt gehört, was außerhalb des Repositories übergeben werden muss und woran man erkennt, dass die
 Übergabe gelungen ist. Geheimnisse, Kontodaten und interne Adressen stehen hier bewusst nicht.
@@ -28,7 +28,7 @@ Diese Punkte übergibt der Inhaber persönlich, mit Protokoll und ohne sie in Ch
 | Sieben Online-Schlüssel (`store`, `system`, `os`, `update`, `boot-kernel`, `boot-rescue`, `sb-db`) | Signieren jede Lieferung |
 | Passphrase des Schlüssel-Containers auf dem Signierrechner | Ersatz, wenn die automatische Entsperrung per TPM ausfällt |
 | Zugänge: GitHub, Server, Domain, Mail | Betrieb und Lieferung |
-| Eigene Prüfrechner (CI-Läufer) und Referenzgerät | Ohne sie laufen die Emulator- und Gerätetests nicht |
+| Eigene Prüfrechner (CI-Läufer), Referenzgerät und das selbst gebaute [Prüfgerät](HARDWARE.md#selbst-gebautes-prüfgerät) | Ohne sie laufen die Emulator- und Gerätetests nicht |
 
 ## 3. Reihenfolge der Übergabe
 
@@ -53,10 +53,10 @@ Diese Punkte übergibt der Inhaber persönlich, mit Protokoll und ohne sie in Ch
 
 ## 5. Wie der Code entstanden ist
 
-Das Repository besteht seit dem 22.11.2026 und baut auf einem Vorgänger auf. Von rund 4 000 Commits stammen etwa 3 700 von einem
-KI-Agenten („claude“), der im Auftrag des Inhabers gearbeitet hat; Vorgaben und Entscheidungen kommen vom Inhaber. Wer das Projekt
+Das Repository besteht seit dem 22.11.2026 und baut auf einem Vorgänger auf. Von rund 6 300 Commits (mit PR #236) stammen etwa 5 900 von einem
+KI-Agenten („Claude“), der im Auftrag des Inhabers gearbeitet hat; Vorgaben und Entscheidungen kommen vom Inhaber. Wer das Projekt
 bewertet, sollte daraus drei Dinge ableiten: Die Schutzfähigkeit solcher Teile ist rechtlich zu prüfen, eine unabhängige Durchsicht
-durch Menschen steht aus, und die Absicherung beruht vor allem auf automatischen Tests.
+durch Menschen steht aus, und die Absicherung beruht vor allem auf automatischen Tests. Auch die Durchsichten vom 25.12.2026 machte dieselbe KI.
 
 ## 6. Bekannte Risiken
 
@@ -66,6 +66,7 @@ durch Menschen steht aus, und die Absicherung beruht vor allem auf automatischen
 | Hauptzweig darf von Verwaltern ohne Prüfung geändert werden | hoch | `enforce_admins` und Pflicht-Review in GitHub setzen |
 | Signierrechner führt auch Prüfläufe aus; der Inhaber hat das Risiko am 24.12.2026 angenommen | hoch | Läufer dort entfernen und den Zustand belegen |
 | Keine unabhängige Sicherheitsprüfung | hoch | Prüfung beauftragen; Umfang in [SICHERHEIT.md](SICHERHEIT.md) |
+| Die eigenen Durchsichten fanden am 24. und 25.12.2026 noch 125 Fehler, 34 davon hoch. Mindestens 38 stehen in der ausgelieferten Version 0.9.9 | hoch | nächste Ausgabe bald liefern, Durchsichten und Fuzzing fortsetzen |
 | Prüfläufe noch nicht dauerhaft stabil | mittel | Zähler in [STAND.md](STAND.md) verfolgen |
 | Nur ein Gerätetyp freigegeben | mittel | zweites Gerät aufnehmen |
 | Geschäftsdaten (Kunden, Zahlen, Verträge) | – | liegen nicht im Repository, direkt beim Inhaber anfragen |

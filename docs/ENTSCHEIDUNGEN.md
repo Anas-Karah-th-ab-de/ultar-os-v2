@@ -1,6 +1,6 @@
 # Entscheidungen
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: alle, die wissen wollen, warum etwas so gebaut ist
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: alle, die wissen wollen, warum etwas so gebaut ist
 
 Neue Entscheidungen kommen oben in die passende Tabelle. Eine überholte Entscheidung bleibt stehen und nennt ihre Nachfolgerin.
 
@@ -44,8 +44,8 @@ Neue Entscheidungen kommen oben in die passende Tabelle. Eine überholte Entsche
 ## Arbeitssitzung, änderbar
 
 Am 23. und 24.12.2026 hat der Inhaber der Arbeitssitzung Entscheidungen übertragen, damit die Arbeit nicht wartet. Gewählt ist jeweils die
-sichere Auslegung, die sich zurücknehmen lässt. **Jede Zeile kann er ändern.** Alle stammen vom 24. und 25.12.2026; „Punkt“ ist die Nummer im
-[Plan](OFFEN-PLAN.md).
+sichere Auslegung, die sich zurücknehmen lässt. **Jede Zeile kann er ändern**, auch E-09 bis E-12 in der Tabelle „Technik“. Alle stammen vom 24.
+und 25.12.2026; „Punkt“ ist die Nummer im [Plan](OFFEN-PLAN.md).
 
 ### Ab Werk aus
 
@@ -63,7 +63,7 @@ sichere Auslegung, die sich zurücknehmen lässt. **Jede Zeile kann er ändern.*
 | Nr | Punkt | Was | Grund |
 |---|---|---|---|
 | A-07 | 4.3n | Senden mit 802.11ax | die Befehle der Karte dafür sind nicht aufgezeichnet, geratene lassen ihre Firmware abstürzen |
-| A-08 | 4.12 | Mauszeiger als eigene Bildebene, Intel-Grafik bis 2020 | – |
+| A-08 | 4.12, 4.13 | Mauszeiger als eigene Bildebene, Intel-Grafik bis 2020, Videodekodierung in der Grafikeinheit | – |
 | A-09 | 4.22 | Realtek mit 2,5 und 5 Gbit/s, IDE mit DMA | – |
 | A-10 | 4.2c | Ton über Bluetooth; bis dahin zeigt Ultar „kein Ton“ an | siehe P-05 |
 | A-11 | 9.6b | Netzlaufwerke, zuerst SFTP | dieser Teil ist im System schon da; siehe P-05 |
@@ -76,22 +76,27 @@ sichere Auslegung, die sich zurücknehmen lässt. **Jede Zeile kann er ändern.*
 | A-13 | 8.5 | Ein voller VPN-Tunnel sperrt immer; einen Schalter „ohne Sperre“ gibt es nicht | wer etwas daran vorbei braucht, nimmt einen Teiltunnel |
 | A-14 | 7.3a | Der geprüfte Start der Systempartition bleibt Pflicht | – |
 | A-15 | 5.5a, 5.15 | Der Helfer bekommt in der ersten Fassung keine weiteren Rechte und installiert nichts; er öffnet die Seite im Store | installieren tut immer die Person |
-| A-16 | 2.7 | Der neue Schlüssel eines Herausgebers gilt nur, wenn der alte ihn unterschrieben übergibt | eine fremde App soll nie als Update einer anderen gelten; geht der alte Schlüssel verloren, ist es eine andere App |
+| A-16 | 2.7 | Schlüsselwechsel eines Herausgebers | steht oben als E-09 |
 | A-17 | 9.2d | Eine App mit sichtbarem Fenster darf nach einer Datei fragen, wenn ihr Manifest es anmeldet | sie bekommt nur die gewählte, der Rahmen nennt die App |
-| A-18 | 2.19 | Eine App darf in ihren eigenen Daten Verknüpfungen anlegen, denen nur sie selbst folgt | Windows-Programme und Browser brauchen sie; für jeden anderen endet der Pfad dort mit `EACCES`. [Mehr](archiv/integration/zell-chown.md) |
+| A-18 | 2.19 | Verknüpfungen in den eigenen Daten einer App | steht oben als E-11 |
 | A-19 | 9.9a, 9.9b | Ganze Platten löscht nur ein Verwalter nach dem Systemdialog, nie die Startplatte oder eine mit `/data`. Verschlüsselte Sticks sind LUKS2 | Linux kann sie öffnen, Windows und macOS nicht |
 | A-20 | 11.20 | Gedruckt wird verschlüsselt mit dem gemerkten Schlüssel des Druckers; ändert er sich, wird gefragt | unverschlüsselt nur, wenn der Drucker nichts anderes kann, mit Hinweis |
-| A-21 | 11.3 | Für Unterschriften ist kein Anbieter von Zeitstempeln voreingestellt | der Inhaber wählt ihn |
+| A-21 | 11.3 | Für Unterschriften ist kein Anbieter von Zeitstempeln voreingestellt; jede Person trägt ihren ein. Eine Adresse mit `http://` geht, mit Hinweis | viele Anbieter haben keine andere |
 | A-22 | 7.17 | USB, SD-Karten und virtuelle Platten zählen nicht zur Gerätekennung | sie wandern von Gerät zu Gerät |
 | A-23 | 9.7d | Eine Wiedergabeliste reicht nie über ihren Ordner hinaus | – |
 | A-24 | – | `chrono` und `chrono-tz` bleiben, obwohl niemand sie mehr betreut | keine Lücke bekannt, keine neuere Fassung (Befund N-52) |
+| A-35 | 2.19 | Signale in der Zelle fremder Programme | steht oben als E-12 |
+| A-36 | 11.13 | Der Schlüssel eines selbst gebauten Pakets gilt nur für dieses eine Paket. Es heißt `local.*`, und ein Verwalter bestätigt den Einbau | danach vertraut ihm niemand mehr |
+| A-37 | 11.13 | Store-Apps anderer Herausgeber bekommen die Kamera nicht; eine auf diesem Gerät gebaute App (`local.*`) darf danach fragen | das System fragt die Person und nennt die App „auf diesem Gerät gebaut“ |
+| A-38 | 11.23 | Die Datensicherung ist eine eigene App, verschlüsselt immer und schreibt nur auf Laufwerke. Gesichert werden Dateien, nicht App-Daten, Programme und Einstellungen | so sieht sie nur die Dateien der Person, die vorn ist; Netzfreigabe und Konto fehlen als Ziel |
+| A-39 | 2.10b | „Immer erlauben“ für eine Adresse im Heimnetz gilt für die Adresse, nicht für das Netz. Ein selbst ausgestelltes Zertifikat gilt nur, wo die IP-Adresse selbst steht | in einem fremden WLAN öffnet sich dieselbe Adresse, wenn man sie eintippt, ohne neue Frage |
 
 ### Bedienung und Umfang
 
 | Nr | Punkt | Entscheidung | Grund oder Folge |
 |---|---|---|---|
 | A-25 | 1.6 | Angemeldet ist immer eine Person; gewechselt wird, nebeneinander geht nicht | so lassen sich Dateien und App-Daten trennen; beim Wechsel enden die Apps. [Mehr](archiv/architecture/adr-personen.md) |
-| A-26 | 2.19, 2.20 | Ein Fenster, das ohne Zutun der Person aufgeht, öffnet hinter dem benutzten, mit Marke in der Leiste | niemand tippt in ein Fenster, das von selbst kam; wer im Auftrag der Person startet, gibt ihr Zeichen mit. [Mehr](archiv/integration/ultar-compositor.md) |
+| A-26 | 2.19, 2.20 | Fenster ohne Zeichen der Person | steht oben als E-10 |
 | A-27 | 1.5 | Sprachausgabe mit `espeak-ng` (GPL) als eigenem Programm, nicht eingebunden; farbige Emoji aus Noto Color Emoji | – |
 | A-28 | 3.22 | Android verlangt 4 GiB Speicher; darunter bekommt eine App wenig Platz, und Ultar sagt es | – |
 | A-29 | 8.2c | Ton je App und Kommunikationsgerät sind gebaut, die Stufen T3 bis T6 gestrichen | sie waren nirgends beschrieben |

@@ -1,6 +1,6 @@
 # Server
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Betreiber und Entwickler der Serverseite
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Betreiber und Entwickler der Serverseite
 
 ## Zweck
 
@@ -21,7 +21,8 @@ Der Server versorgt Geräte mit Store und Updates und vermittelt Konten, Rufnumm
 - Der Server ist kein Vertrauensanker. Er kann Pakete zurückhalten, aber nicht fälschen.
 - Ein Gerät weist sich mit seinem eigenen Schlüssel aus; Marken sind an das Gerät gebunden.
 - Das Relais sieht nur verschlüsselte Daten.
-- Ein entferntes oder ersetztes Gerät verliert seine Marken sofort.
+- Ein entferntes oder ersetztes Gerät verliert seine Marken sofort. In der Fassung, die heute auf dem Server läuft, gelten sie noch bis zu
+  30 Tage weiter (N-46, [Sicherheit](../SICHERHEIT.md#offene-befunde)).
 - Falsche Kennwörter bremsen erst und sperren dann: nach 20 in 15 Minuten von derselben Adresse, nach 200 insgesamt.
 - Je Adresse gelten Grenzen für Übertragungen, Verbindungen und Tempo.
 

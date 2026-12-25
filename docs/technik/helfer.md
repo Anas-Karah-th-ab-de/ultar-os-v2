@@ -1,6 +1,6 @@
 # Helfer und lokale KI
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler des Helfers, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler des Helfers, Sicherheitsprüfer
 
 ## Zweck
 
@@ -189,7 +189,7 @@ einer Spalte so rechnen, damit die Vorhersage die Ausgabe nie ändert, und der w
 | Großes Modell (35 Milliarden Parameter): 23,5 Token je Sekunde auf der Grafikeinheit, 14 auf dem Prozessor | Gerät, 24. und 25.12.2026; Ziel sind über 50 |
 | Es liest 210–245 Token je Sekunde ein (vorher 51–69) | Linux, G1, 25.12.2026; am Gerät offen (`geraet-modell.sh`) |
 | Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
-| Zelle für Tests programmierter Apps | Linux, 25.12.2026; am Gerät offen |
+| Zelle für Tests programmierter Apps | QEMU/KVM, 25.12.2026 (`dienste-e2e.sh`, N-126); am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
 
 ## Prüfen
