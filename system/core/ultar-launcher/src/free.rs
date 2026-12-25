@@ -186,7 +186,7 @@ impl Removal {
         if kind == FileType::Directory {
             return self.tree(dir, name, depth + 1);
         }
-        let written = u64::try_from(stat.st_mtime).unwrap_or(u64::MAX);
+        let written = crate::clean::here_since(stat.st_mtime, stat.st_ctime);
         if self.before.is_some_and(|cutoff| written >= cutoff) {
             return false;
         }

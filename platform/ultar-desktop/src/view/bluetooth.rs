@@ -55,19 +55,11 @@ fn state(d: &Desktop, dev: &Device) -> Label {
     }
 }
 
-/// The devices in the order shown: paired and connected first, then named before nameless,
-/// then the stronger signal; the address keeps the order stable.
+/// The devices in the order shown: paired and connected first, then named before nameless, else as
+/// the service has them (the stronger signal first, as each was found).
 pub fn order(devices: &[Device]) -> Vec<&Device> {
     let mut v: Vec<&Device> = devices.iter().collect();
-    v.sort_by_key(|d| {
-        (
-            !d.paired,
-            !d.connected,
-            d.name.trim().is_empty(),
-            std::cmp::Reverse(d.rssi.unwrap_or(i8::MIN)),
-            d.id.clone(),
-        )
-    });
+    v.sort_by_key(|d| (!d.paired, !d.connected, d.name.trim().is_empty()));
     v
 }
 

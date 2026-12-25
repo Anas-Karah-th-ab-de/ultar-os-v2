@@ -14,6 +14,10 @@ pub const SIDE: usize = 960;
 const TEXT: f32 = 0.3;
 /// An area counts as a line when its mean likelihood is at least this.
 const LINE: f32 = 0.6;
+/// Most areas of a picture that are looked at, the largest of them: a page of a book has some
+/// sixty lines, a full table on a screen some hundred cells. A picture of nothing but specks has
+/// tens of thousands, and each is read on its own.
+pub const MOST: usize = 400;
 /// How much an area grows to cover the whole line (its area times this, spread over its edge).
 const GROW: f32 = 1.6;
 /// Mean and spread of the colours the model was trained with (blue, green, red).
@@ -94,14 +98,17 @@ fn joined(areas: Vec<lay::Area>, strips: &[Strip]) -> Vec<lay::Area> {
 }
 
 /// The lines of a likelihood map `map` (`w` wide), in the map's pixels, from the top down as the
-/// page lies, and which way its text runs (radians, clockwise from level).
-pub fn lines(map: &[f32], w: usize) -> (Vec<Strip>, f32) {
+/// page lies, and which way its text runs (radians, clockwise from level). `level`: the picture of
+/// a screen ([`lay::strips`]).
+pub fn lines(map: &[f32], w: usize, level: bool) -> (Vec<Strip>, f32) {
     let mask: Vec<bool> = map.iter().map(|v| *v > TEXT).collect();
     let likely =
         |area: &lay::Area| area.iter().map(|p| map[*p]).sum::<f32>() / area.len() as f32 >= LINE;
-    let found: Vec<lay::Area> = areas(&mask, w).into_iter().filter(likely).collect();
-    let (strips, _) = lay::strips(&found, w);
-    let (strips, page) = lay::strips(&joined(found, &strips), w);
+    let mut found: Vec<lay::Area> = areas(&mask, w).into_iter().filter(likely).collect();
+    found.sort_by_key(|area| std::cmp::Reverse(area.len()));
+    found.truncate(MOST);
+    let (strips, _) = lay::strips(&found, w, level);
+    let (strips, page) = lay::strips(&joined(found, &strips), w, level);
     let lines = strips.iter().filter(|s| s.w >= 4.0 && s.h >= 4.0);
     (
         lay::in_order(lines.map(grown).collect(), page, false, |s| *s),
@@ -168,11 +175,11 @@ impl Finder {
     }
 
     /// Where the lines of text are in `picture`, from the top down as the page lies, and which way
-    /// its text runs.
-    pub fn find(&mut self, picture: &Picture) -> TractResult<(Vec<Strip>, f32)> {
+    /// its text runs. `level`: it is a picture of a screen.
+    pub fn find(&mut self, picture: &Picture, level: bool) -> TractResult<(Vec<Strip>, f32)> {
         let (scale, map) = (fitted(picture), self.map(picture)?);
         let (pw, ph) = (picture.w as f32, picture.h as f32);
-        let (found, page) = lines(&map, SIDE);
+        let (found, page) = lines(&map, SIDE, level);
         let found = found.into_iter().map(|s| {
             let s = Strip {
                 x: s.x / scale,
@@ -212,7 +219,7 @@ mod tests {
         paint(4, 9, 28, 15, 0.9); // upper line, start
         paint(2, 44, 4, 46, 0.9); // a speck
         paint(40, 40, 60, 46, 0.4); // unsure
-        let (found, page) = lines(&map, w);
+        let (found, page) = lines(&map, w, false);
         assert_eq!(found.len(), 3);
         assert_eq!(page, 0.0);
         assert!(found.iter().all(|s| s.turn == 0.0));
@@ -232,7 +239,7 @@ mod tests {
                     map[y * w + x0..y * w + x1].fill(0.9);
                 }
             }
-            lines(&map, w).0
+            lines(&map, w, false).0
         };
         // a word, a blank, a line: what is grown touches
         let one = bars(&[(12, 24), (34, 150)]);
@@ -262,7 +269,7 @@ mod tests {
     fn slanted_and_standing_lines_give_strips_that_lie_as_they_do() {
         for degrees in [-40.0f32, -12.0, -3.0, 1.0, 2.0, 7.0, 25.0, 88.0] {
             let turn = degrees.to_radians();
-            let (found, page) = lines(&slanted(turn, (220.0, 10.0), 4), 400);
+            let (found, page) = lines(&slanted(turn, (220.0, 10.0), 4), 400, false);
             assert_eq!(found.len(), 4, "{degrees}");
             assert!((page - turn).abs() < 0.01, "{degrees}: {page}");
             for (i, s) in found.iter().enumerate() {
@@ -277,5 +284,42 @@ mod tests {
                 assert!((down - row).abs() < 3.0, "{degrees}: row {i} at {down}");
             }
         }
+    }
+
+    /// What stands on a screen runs level: a bar with its icons below each other is no page on its
+    /// side, and a slanted sign no slanted page.
+    #[test]
+    fn everything_on_a_screen_is_level() {
+        let standing = slanted(88.0f32.to_radians(), (220.0, 10.0), 1);
+        let (found, page) = lines(&standing, 400, false);
+        assert!(page > 1.5 && found[0].turn > 1.5);
+        let (found, page) = lines(&standing, 400, true);
+        assert_eq!((page, found[0].turn), (0.0, 0.0));
+        // (18 pixels wide as it leans, and what every line is grown by)
+        assert!(found[0].h > 200.0 && found[0].w < 50.0, "{:?}", found[0]);
+    }
+
+    /// A picture of nothing but specks: so many are read, the largest, and no more.
+    #[test]
+    fn a_picture_full_of_specks_does_not_take_hours() {
+        let (side, step) = (SIDE, 12);
+        let mut map = vec![0.05f32; side * side];
+        for y in (0..side - step).step_by(step) {
+            for x in (0..side - step).step_by(step) {
+                // (each stands for itself: farther apart than they grow)
+                let (wide, high) = if (x / step + y / step) % 9 == 0 {
+                    (6, 5)
+                } else {
+                    (4, 4)
+                };
+                for row in y..y + high {
+                    map[row * side + x..row * side + x + wide].fill(0.9);
+                }
+            }
+        }
+        let begun = std::time::Instant::now();
+        let (found, _) = lines(&map, side, false);
+        assert!(!found.is_empty() && found.len() <= MOST, "{}", found.len());
+        assert!(begun.elapsed().as_secs() < 20, "{:?}", begun.elapsed());
     }
 }

@@ -7,6 +7,7 @@ use crate::fs::archive::PackFormat;
 use crate::packing::{Field, Packing, PARTS};
 use ultar_i18n::units::format_size;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Label, RadioGroup, RadioLayout, Scroll, Select, Text, TextField};
@@ -23,7 +24,7 @@ pub fn title(p: &Packing) -> Label {
     match p.items.as_slice() {
         [one] => {
             let name = one.name().unwrap_or_default();
-            Label::key_with("files.pack.one", &[("name", name)])
+            Label::key_with("files.pack.one", &[("name", &plain_name(name))])
         }
         all => Label::key_count("files.pack.many", "count", all.len() as i64),
     }

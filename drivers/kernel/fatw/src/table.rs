@@ -1,7 +1,7 @@
 //! The cluster table (FAT) in memory while a volume is mounted: read once, every change noted by
 //! its sector and written to all copies on the disk together.
 
-use crate::common::{read_bytes, write_bytes, Dev, Error, R};
+use crate::common::{read_bytes, room, write_bytes, Dev, Error, R};
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
@@ -17,6 +17,9 @@ pub(crate) struct Table {
     changed: BTreeSet<u64>,
 }
 
+/// Entries read at once.
+const PIECE: u64 = 1 << 16;
+
 impl Table {
     /// Reads `entries` entries of `width` bytes at byte `at`.
     pub(crate) fn load(
@@ -26,17 +29,19 @@ impl Table {
         clusters: u32,
     ) -> R<Table> {
         let entries = u64::from(clusters) + 2;
-        let bytes = read_bytes(dev, at, (entries * width) as usize)?;
-        let raw = bytes
-            .chunks_exact(width as usize)
-            .map(|c| {
+        let mut raw = Vec::new();
+        room(&mut raw, entries as usize)?;
+        for from in (0..entries).step_by(PIECE as usize) {
+            let n = PIECE.min(entries - from);
+            let bytes = read_bytes(dev, at + from * width, (n * width) as usize)?;
+            raw.extend(bytes.chunks_exact(width as usize).map(|c| {
                 if width == 2 {
                     u32::from(u16::from_le_bytes([c[0], c[1]]))
                 } else {
                     u32::from_le_bytes([c[0], c[1], c[2], c[3]])
                 }
-            })
-            .collect();
+            }));
+        }
         Ok(Table {
             raw,
             width,
@@ -88,6 +93,7 @@ impl Table {
             if !self.valid(c) || out.len() as u32 >= self.clusters {
                 return Err(Error::Damaged);
             }
+            out.try_reserve(1).map_err(|_| Error::NoMemory)?;
             out.push(c);
             let next = self.get(c);
             if self.is_end(next) {

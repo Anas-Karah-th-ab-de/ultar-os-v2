@@ -454,6 +454,10 @@ impl Event {
     /// passes them over.
     pub const LAST: u16 = super::ease::EVENT_OPCODE;
 
+    /// The highest opcode every client reads, the oldest installed app too. What is above goes
+    /// only to clients that pass over what they do not know ([`super::PASSES_OVER`]).
+    pub const READ_BY_ALL: u16 = super::app_look::EVENT_OPCODE;
+
     /// Opcode on the wire.
     pub fn opcode(&self) -> u16 {
         match self {

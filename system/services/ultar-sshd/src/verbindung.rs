@@ -193,11 +193,8 @@ impl russh::server::Handler for Verbindung {
         s: &mut Session,
     ) -> Result<(), Self::Error> {
         let cmd = String::from_utf8_lossy(data).into_owned();
-        log(&format!(
-            "befehl ({}): {}",
-            self.adr,
-            cmd.chars().take(200).collect::<String>()
-        ));
+        let gesagt = crate::befehle::furs_protokoll(&cmd);
+        log(&format!("befehl ({}): {gesagt}", self.adr));
         let Some(ch) = self.nimm(id).await else {
             return Ok(s.channel_failure(id)?);
         };

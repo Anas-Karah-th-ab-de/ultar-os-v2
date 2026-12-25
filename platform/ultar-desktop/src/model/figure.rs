@@ -44,7 +44,7 @@ pub fn save(at: (i32, i32), dir: Option<&Path>, user: &str) -> bool {
     let Some(file) = super::history::person_file(dir, user, FILE) else {
         return false;
     };
-    super::history::write_atomic(&file, &serde_json::to_string(&at).unwrap_or_default())
+    super::history::write_atomic(&file, serde_json::to_string(&at).unwrap_or_default())
 }
 
 #[cfg(test)]

@@ -594,6 +594,9 @@ def rar(m):
     whole = "3e8cac7e90f5dc4fce0fd5403384bccbdd290abcd2ae706529e4f918986b6afb"
     m.wait(f"the set was not unpacked: {ls(m, folder)}",
            lambda: whole in " ".join(m.sh(f"sha256sum {folder}/satz/big.bin 2>/dev/null")), 40)
+    # of the date the archive says, not of today (rar_satz.py; the kernel keeps it, fdtest zeit)
+    m.wait(f"another date: {m.sh(f'stat -c %Y {folder}/satz/big.bin')}",
+           lambda: m.sh(f"stat -c %Y {folder}/satz/big.bin") == ["1299215168"], 5)
     # damaged: said, nothing left behind
     m.must(f"sh cd {folder} && head -c 9000 alt.rar > defekt.rar && chown 805:836 defekt.rar && chmod 660 defekt.rar")
     m.stop("files")
@@ -602,8 +605,8 @@ def rar(m):
     # what was whole before the break stays (an empty folder here), never a piece of a file
     if any("metin" in x for x in ls(m, folder + "/defekt")) or m.state("files")["state"] != "running":
         raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/defekt')}")
-    return ("a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves "
-            "no piece of a file; " + rar_gross(m, folder))
+    return ("a RAR archive and a set of parts unpacked byte for byte and with its date, a damaged one is said to be "
+            "damaged and leaves no piece of a file; " + rar_gross(m, folder))
 
 
 def rar_gross(m, folder):
@@ -1423,18 +1426,45 @@ def stick(m, name, page_open=False):
     use_source(m)
 
 
-def use_source(m, before_last=0):
-    """The last source of the open page is taken, or the one so many before it."""
-    _, png = m.picture("laden-nimm")
-    w, h = m.size
+def use_buttons(png, s):
+    """The middles of all buttons “Use this source” on the picture, the lowest first. What each button encloses is read
+    by itself, and every row of the page large: in strips of the whole width tesseract left out the lowest button every
+    time, and the source before it was taken (CI 25.12.2026)."""
+    inside = {}
+    for word, box, _ in button_words(png, s):
+        inside.setdefault(box, []).append((word, box, 0.0))
+    rows = (wide_words(png, (0, y, s.w, min(s.h, y + 70))) for y in range(0, s.h - 30, 40))
     found = []
-    for y in range(h - 90, 0, -30):
-        at = screen_text.find(png, "Use this source", (0, y, w, min(h, y + 90)))
+    for at in (place_of(words, "Use this source") for words in [*inside.values(), *rows]):
         if at and all(abs(at[1] - o[1]) > 20 for o in found):
             found.append(at)
+    return sorted(found, key=lambda at: -at[1])
+
+
+def use_source(m, before_last=0):
+    """The last source of the open page is taken, or the one so many before it."""
+    s, png = m.picture("laden-nimm")
+    found = use_buttons(png, s)
     if len(found) <= before_last:
         raise Fehler(f"no source to use: {found}")
     m.click(*found[before_last])
+
+
+def offered(m, words):
+    """The updates name `words` from the newest stick. The Store lists a stick some seconds after the kernel has it (on
+    a busy host more, CI 25.12.2026): until then the last source of the page is the one before, and is taken again."""
+    for left in (3, 2, 1, 0):
+        m.click_text("laden-bereich", "Updates")
+        try:
+            m.says("laden-updates", words, 20 if left else 60)
+            return
+        except Fehler:
+            if not left:
+                raise
+        m.click_text("laden-bereich", "Offline sources")
+        m.pump(8)
+        m.scroll(10)
+        use_source(m)
 
 
 def version(m):
@@ -1493,8 +1523,7 @@ def shop_update(m):
     note = f"{WORK_SHOP}/data/appdata/{PROBE}/notiz"
     m.must(f"sh echo da > {note}")
     stick(m, "neu")
-    m.click_text("laden-bereich", "Updates")
-    m.says("laden-updates", ["From 1.0.0 to", "1.1.0"], 60)
+    offered(m, ["From 1.0.0 to", "1.1.0"])
     press_beside(m, "laden-aktualisieren", "From 1")
     m.wait("not updated", lambda: version(m) == "1.1.0", 60)
     if cat(m, note) != "da":
@@ -1507,8 +1536,7 @@ def shop_refused(m):
     m.click_text("laden-bereich", "Offline sources")
     m.says("laden-fremd", ["Signature check failed"], 60)
     stick(m, "falsch", page_open=True)
-    m.click_text("laden-bereich", "Updates")
-    m.says("laden-updates", ["1.2.0"], 60)
+    offered(m, ["1.2.0"])
     press_beside(m, "laden-aktualisieren", "From 1")
     m.pump(8)
     m.says("laden-falsch", ["refused"], 20)

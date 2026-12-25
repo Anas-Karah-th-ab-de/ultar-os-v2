@@ -9,7 +9,7 @@
 #   gespeichert    „x“ und „y“ stehen vorn in personen-gross.txt auf dem Stick, sonst ist alles gleich (9.15)
 #   stick          nach der ersten Sicherung: verschlüsselt, nichts lesbar (11.23)
 #   aendern        ändert eine Datei, löscht eine (vor der zweiten Sicherung)
-#   zurueck        nach dem Zurückholen: der alte Stand Byte für Byte im neuen Ordner, der heutige unberührt (11.23)
+#   zurueck        nach dem Zurückholen: der alte Stand Byte für Byte und mit seinem Datum im neuen Ordner, der heutige unberührt (11.23)
 #   gebaut         die gebaute App ist eingebaut, ihre Tabelle liegt in den Dokumenten (11.13)
 #   allein <name>  als zweite Person angemeldet: nichts von der ersten ist da (1.6)
 #   entfernt       nach „Entfernen, Dateien behalten“: ihre Dateien liegen beim Verwalter, ihr Ordner ist fort (1.6)
@@ -19,7 +19,7 @@
 R=${WURZEL:-}; WAS=${1:-}; F=0
 export ULTAR_BUS_SOCKET="${ULTAR_BUS_SOCKET:-/run/ultar/bus/system.sock}" # ohne ihn antwortet usettings nicht
 A=$R/data/ultar/areas; D=$A/documents; T=$A/trash; W=$R/data/ultar/personen-probe; P=$R/data/ultar/people
-S=Kirschbaum-7421; GROSS=7000000
+S=Kirschbaum-7421; GROSS=7000000; DAMALS="2024-02-29 12:34:56"
 ok() { echo "OK          $*"; }
 nein() { echo "FEHLER      $*"; F=$((F + 1)); }
 gleich() { [ -f "$1" ] && [ "$(md5sum <"$1")" = "$(cat "$W/$2" 2>/dev/null)" ]; }
@@ -47,14 +47,27 @@ vorher() {
   printf 'Artikel;Code;Bestand;Lieferant\nSchraube M4;0040123;120;Muster\nMutter M4;0040124;35;Muster\nScheibe;0040125;viele;Muster\n' \
     >"$D/personen-lager.csv"
   for f in personen-geheim.txt personen-ordner/tief/personen-zwei.bin personen-lager.csv; do eigen "$D/$f"; done
+  touch -d "$DAMALS" "$D/personen-geheim.txt"; stat -c %Y "$D/personen-geheim.txt" >"$W/zeit"
+  if stat -c %y "$D/personen-geheim.txt" | grep -q "^$DAMALS"; then ok "eine Datei behält das Datum, das man ihr gibt"
+  else nein "das gegebene Datum hält nicht: $(stat -c %y "$D/personen-geheim.txt")"; fi
   merke "$D/personen-geheim.txt" eins; merke "$D/personen-ordner/tief/personen-zwei.bin" zwei
   if [ -s "$W/zwei" ] && [ -s "$D/personen-lager.csv" ]; then ok "Dateien liegen bereit"; else nein "Dateien fehlen"; fi
   rm -f "$W/stick"
   for m in "$R"/media/*/; do
     yes "Zeile auf dem Stick" 2>/dev/null | head -c "$GROSS" 2>/dev/null >"${m}personen-gross.txt"
-    [ "$(wc -c <"${m}personen-gross.txt")" = "$GROSS" ] && { echo "$m" >"$W/stick"; break; }
+    # FAT und exFAT kennen keine Besitzer, der Kern merkt sie sich bis zum Abziehen: was root anlegt, wäre sonst schreibgeschützt
+    [ "$(wc -c <"${m}personen-gross.txt")" = "$GROSS" ] && { eigen "${m}personen-gross.txt"; echo "$m" >"$W/stick"; break; }
   done 2>/dev/null
-  if [ -s "$W/stick" ]; then ok "Stick: $(cat "$W/stick")"; else nein "kein beschreibbarer Stick unter /media (für 9.15 und 11.23)"; fi
+  if [ -s "$W/stick" ]; then ok "Stick: $(cat "$W/stick")"; umbenannt "$(cat "$W/stick")personen-gross.txt"
+  else nein "kein beschreibbarer Stick unter /media (für 9.15 und 11.23)"; fi
+}
+
+geschrieben() { awk '{ s += $10 } END { print int(s / 2) }' /proc/diskstats; } # KB, alle Datenträger seit dem Start
+umbenannt() { # bis 25.12.2026 schrieb der Kern auf FAT und exFAT die ganze Datei noch einmal
+  [ -z "$R" ] || return 0
+  sync; v=$(geschrieben); mv "$1" "$1.neu" && mv "$1.neu" "$1"; sync; n=$(($(geschrieben) - v))
+  if [ -f "$1" ] && [ "$n" -lt $((GROSS / 2048)) ]; then ok "zweimal umbenannt, $n KB geschrieben"
+  else nein "umbenannt, aber $n KB geschrieben (die Datei hat $((GROSS / 1024)) KB)"; fi
 }
 
 gespeichert() {
@@ -82,7 +95,7 @@ aufraeumen() { # die Dateien gehören einer App, nicht der Person: genau das bli
 
 stick() {
   n=0
-  for s in "$R"/media/*/Ultar-Backup*; do
+  for s in "$R"/media/*/Ultar-Backup/*; do # der Ordner je Sicherung
     [ -f "$s/config" ] || continue
     n=$((n + 1)); v=$(find "$s/snapshots" -type f | wc -l)
     ok "$s: $v Fassungen, $(du -sh "$s" | cut -f1)"
@@ -100,10 +113,12 @@ aendern() {
 }
 
 zurueck() {
-  z=$(find "$D" -mindepth 2 -name personen-geheim.txt | while read -r f; do stat -c '%Y %n' "$f"; done | sort -n | tail -1 | cut -d' ' -f2-)
+  z=$(find "$D" -mindepth 2 -name personen-geheim.txt | while read -r f; do stat -c '%Z %n' "$f"; done | sort -n | tail -1 | cut -d' ' -f2-)
   [ -n "$z" ] || { nein "kein zurückgeholter Ordner in den Dokumenten"; return; }
   z=${z%/*}; ok "zurückgeholt nach ${z#"$D"/}"
   if gleich "$z/personen-geheim.txt" eins; then ok "die geänderte Datei im alten Stand"; else nein "die geänderte Datei ist nicht der alte Stand"; fi
+  if [ "$(stat -c %Y "$z/personen-geheim.txt")" = "$(cat "$W/zeit")" ]; then ok "sie trägt ihr Datum von damals"
+  else nein "sie trägt ein anderes Datum: $(stat -c %y "$z/personen-geheim.txt")"; fi
   if gleich "$z/personen-ordner/tief/personen-zwei.bin" zwei; then ok "die gelöschte Datei ist wieder da"; else nein "die gelöschte Datei fehlt oder ist anders"; fi
   if gleich "$D/personen-geheim.txt" drei; then ok "die heutige Datei blieb, wie sie ist"; else nein "die heutige Datei wurde verändert"; fi
 }

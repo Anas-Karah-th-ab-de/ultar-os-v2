@@ -1,7 +1,7 @@
 //! Labels: every user-visible text is a catalog key; values that are data (resolutions,
 //! device names, numbers with units) are isolated so they keep their own direction.
 
-use crate::text::isolate;
+use crate::text::{isolate, plain_name};
 use std::borrow::Cow;
 use ultar_i18n::{Arg, Translator};
 
@@ -72,6 +72,11 @@ impl Label {
         } else {
             isolate(value)
         })
+    }
+
+    /// The name of a file: marks of direction in it are seen ([`plain_name`]).
+    pub fn name(name: &str) -> Label {
+        Label::data(&plain_name(name))
     }
 
     /// A shortcut named like the keys of the person's keyboard: `Ctrl+S` reads "Strg+S" in

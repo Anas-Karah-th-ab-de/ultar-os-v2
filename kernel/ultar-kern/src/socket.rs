@@ -25,6 +25,7 @@ use ultar_tcp::window::Scale;
 pub use ultar_firewall::Ip;
 use ultar_tcp::MSS;
 
+pub mod alive;
 mod arp;
 pub mod eapol;
 mod family;
@@ -117,6 +118,8 @@ pub struct Sock {
     /// the segment being timed: (sequence number its acknowledgement reaches, sent at ms); none
     /// while a repetition is out (Karn: an answer to a repeated segment measures nothing)
     timed: Option<(u32, u64)>,
+    /// keep-alive and the user timeout, as the program set them (`socket/alive.rs`)
+    alive: ultar_tcp::alive::Alive,
 }
 
 impl Sock {
@@ -160,6 +163,7 @@ impl Sock {
             way: None,
             ack_due: false,
             timed: None,
+            alive: Default::default(),
         }
     }
 
@@ -679,6 +683,11 @@ fn tcp_out(s: &mut Sock, seq: u32, flags: u8, data: &[u8]) {
 pub fn poll() {
     // USB hot-plug is looked at on the same paths (rate-limited there)
     crate::kernspeed::timed(1, crate::devices::poll);
+    poll_running();
+}
+
+/// [`poll`] for what runs already: without the devices that come and go.
+pub fn poll_running() {
     // a streaming camera has no interrupts either: its transfers are taken here between reads
     crate::kernspeed::timed(2, crate::drivers::gen_xhci::uvc::poll);
     // keyboards and pointers report without interrupts as well
@@ -943,6 +952,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
                     c.ns = ss[&lid].ns;
                     c.guard = ss[&lid].guard;
                     (c.uid, c.app) = (ss[&lid].uid, ss[&lid].app);
+                    c.alive = ss[&lid].alive.child(crate::arch::uptime_ms());
                     c.rcv_nxt = seq.wrapping_add(1);
                     c.way = way::Way::new(src, true);
                     c.agree(&opts, raw);
@@ -985,6 +995,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
                         c.ns = ss[&lid].ns;
                         c.guard = ss[&lid].guard;
                         (c.uid, c.app) = (ss[&lid].uid, ss[&lid].app);
+                        c.alive = ss[&lid].alive.child(c.last_tx);
                         if !data.is_empty() && c.take(data) {
                             c.rcv_nxt = seq.wrapping_add(data.len() as u32);
                             tcp_out(&mut c, ack, ACK, &[]);
@@ -1014,17 +1025,21 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
     };
     // found above under the same lock: present (dropped like an unknown segment otherwise)
     let Some(s) = ss.get_mut(&id) else { return };
-    if fl & RST == 0 && s.outdated(&opts, seq) {
-        // a segment from an old round (PAWS): dropped; one that carries something is answered (RFC
-        // 7323 §5.3 R1)
+    let end = seq.wrapping_add(data.len() as u32 + u32::from(fl & SYN != 0) + u32::from(fl & FIN != 0));
+    if fl & RST == 0 && (s.strange(fl, ack) || s.outdated(&opts, (seq, end))) {
+        // a segment of somebody who does not know the connection or from an old round (PAWS):
+        // dropped; one that carries something is answered (RFC 7323 §5.3 R1)
         if !data.is_empty() || fl & (SYN | FIN) != 0 {
             tcp_out(s, s.snd_nxt, ACK, &[]);
         }
         return;
     }
+    if fl & RST == 0 {
+        s.alive.hears(crate::arch::uptime_ms());
+    }
     let old_win = s.peer_win;
-    // (an acknowledgement that was overtaken says nothing about the window now)
-    if fl & ACK == 0 || !ultar_tcp::before(ack, s.snd_una) {
+    // (one that was overtaken, or never could be one, says nothing about the window now)
+    if fl & ACK != 0 && ultar_tcp::ack_fits(ack, s.snd_una, s.snd_nxt) {
         s.peer_win = s.scale.peer_window(win, fl & SYN != 0);
     }
     if fl & RST != 0 {
@@ -1090,8 +1105,8 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
     // Daten annehmen (in Reihenfolge, Vorauseilendes bis zum Schließen der Lücke aufbewahrt). Was der
     // Reihe nach kam, bestätigt eine Bestätigung am Ende der Runde (`ACK_DUE`); ein Segment nach einer
     // Lücke, eine Wiederholung oder das Schließen einer Lücke sofort – doppelte Bestätigungen lösen beim
-    // Sender die schnelle Wiederholung aus (RFC 5681 §4.2)
-    let mut need_ack = false;
+    // Sender die schnelle Wiederholung aus (RFC 5681 §4.2). Ein leeres eins davor fragt noch einmal
+    let mut need_ack = data.is_empty() && (s.st != Tcp::Closed || fl & FIN != 0) && ultar_tcp::asks_again(seq, s.rcv_nxt);
     if !data.is_empty() {
         let (had, nxt, gap) = (s.rx.len(), s.rcv_nxt, !s.ooo.is_empty());
         s.accept(seq, data);
@@ -1220,14 +1235,11 @@ fn retransmit() {
         if s.udp || matches!(s.st, Tcp::Closed | Tcp::Listen) {
             continue;
         }
-        let pending = s.st == Tcp::SynSent || s.st == Tcp::SynRcvd || !s.unacked.is_empty() || (s.fin_sent && s.snd_una != s.snd_nxt);
-        if !pending || now < s.last_tx + (s.rto() << s.tries.min(5)).min(RTO_BACKOFF_MAX) {
+        let step = s.step(now);
+        if matches!(step, alive::Step::Nothing) {
             continue;
         }
-        s.timed = None;
-        s.tries += 1;
-        s.last_tx = now;
-        if s.tries > 8 {
+        if matches!(step, alive::Step::End) {
             s.err = -ETIMEDOUT;
             s.st = Tcp::Closed;
             s.fin_rcvd = true;

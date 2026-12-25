@@ -1,10 +1,10 @@
 # Tafel-Entwürfe – Klickverzeichnis
 
-**139 Tafeln, davon 139 als Entwurf: die Freigabe durch den Inhaber steht aus** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
+**149 Tafeln, davon 149 als Entwurf: die Freigabe durch den Inhaber steht aus** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **139 Tafeln, 2555 klickbare Elemente**, davon 300 neue Aktionen.
+Gesamt: **149 Tafeln, 2757 klickbare Elemente**, davon 315 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -38,6 +38,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [MediaPicturesPhone](vorschau/MediaPicturesPhone.png) | 9.7c | Medien am Handy · hell · Englisch: im Hochformat wäre die Zeile zu klein zum Lesen; sie wird größer und bleibt am unteren Rand des Films (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [MediaListPhone](vorschau/MediaListPhone.png) | 9.7c | Medien am Handy · dunkel · Arabisch: die Wiedergabeliste steht unter dem Spieler und rollt für sich; ab 640 Punkten Breite steht sie an der Seite (Tafel MediaMusic) (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 21 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SheetLosses](vorschau/SheetLosses.png) | 9.14 | Tabelle · dunkel · Arabisch: beim Öffnen steht da, was ein Speichern verlieren würde – Inhalte, Aussehen, und was bleibt; aus der Leiste jederzeit wieder (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SheetBeyond](vorschau/SheetBeyond.png) | 9.14 | Tabelle · dunkel · Arabisch: eine CSV mit mehr Zeilen oder Spalten, als ein Blatt zeigt; der Hinweis kommt einmal beim Öffnen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SheetLossesPhone](vorschau/SheetLossesPhone.png) | 9.14 | Tabelle am Handy · hell · Englisch: dieselbe Ansicht; was nicht hineinpasst, rollt, der Knopf bleibt stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 2 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [LeaveSession](vorschau/LeaveSession.png) | 1.6 | Desktop · dunkel · Arabisch: „Abmelden“ und „Benutzer wechseln“ (Menü Ein/Aus) beenden die Apps – die Frage nennt die offenen; ohne offene App entfällt sie. „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [LockedOthers](vorschau/LockedOthers.png) | 1.6 | Anmeldebildschirm · hell · Englisch: die gesperrte Sitzung gehört Anas; andere Konten werden nicht angeboten, eine Zeile sagt warum (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -75,6 +76,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [RemoteRunning](vorschau/RemoteRunning.png) | 6.7 | Betrachter · dunkel · Arabisch: Leiste mit Tastenfolgen, Bildgüte, Bildschirmtastatur (nur nach einer Berührung), Vollbild und Beenden; Getipptes geht als Text hinüber, auch Arabisch (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [MeshIncomingDraft](vorschau/MeshIncomingDraft.png) | 6.4 | Weitermachen · dunkel · Arabisch: Reist Ungespeichertes mit, sagt die Frage „Entwurf“; gespeichert wird hier erst nach „Annehmen“ (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CompactMeshIncomingDraft](vorschau/CompactMeshIncomingDraft.png) | 6.4 | Weitermachen am Telefon · hell · Englisch: dieselbe Zeile im Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsMeshRefused](vorschau/SettingsMeshRefused.png) | 6.3c | Einstellungen › Verbund · hell · Englisch: Sind nur noch abgewiesene Geräte gekoppelt, stehen sie mit ihrem Grund da; „Erneut koppeln“, solange eines in Reichweite ist, und „Entfernen“, das fragt wie die Seite des Geräts (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 41 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CallHereOutput](vorschau/CallHereOutput.png) | 6.8 | Anruf am Rechner · dunkel · Arabisch: Die Mitteilung des laufenden Anrufs nennt den Lautsprecher und wechselt ihn, wenn es mehrere gibt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 18 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CallHereVideo](vorschau/CallHereVideo.png) | 6.8 | Anruf am Rechner · hell · Englisch: Ein Videoanruf klingelt als solcher; hier wird nur gesprochen, die Kamera des Telefons bleibt aus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsNetworkShare](vorschau/SettingsNetworkShare.png) | 8.1 | Desktop · dunkel · Arabisch: ein zweites Kabel ist geteilt, zwei Geräte sind verbunden; was im Weg steht, sagt die Zeile des Schalters (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 40 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -128,11 +130,18 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [SettingsNetworkMore](vorschau/SettingsNetworkMore.png) | 8.2b | Einstellungen › Netzwerk, die beiden Einstiege · dunkel · Arabisch: „Regeln je Netz“ und „VPN“, jeder mit seinem Stand (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 38 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsAppsRest](vorschau/SettingsAppsRest.png) | 3.2c | Einstellungen › Apps, Abschnitt „Apps im Hintergrund“ · dunkel · Arabisch: wer still steht und wer zu oft aufwacht und deshalb Strom kostet (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 36 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsNotSaved](vorschau/SettingsNotSaved.png) | 1.6 | Jede Seite der Einstellungen, solange der Dienst eine Änderung nicht auf die Platte bringt · hell · Englisch: die Änderung gilt, geht aber beim Neustart verloren (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 38 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [BrowserLibrary](vorschau/BrowserLibrary.png) | 11.8 | Browser, Bibliothek (Strg+H, Strg+Umschalt+O) · dunkel · Arabisch: Lesezeichen und Verlauf in einem Blatt am Ende des Fensters, Suche, Menü je Zeile, der Verlauf eines Zeitraums löschbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 26 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [BrowserVaultSave](vorschau/BrowserVaultSave.png) | 11.8 | Browser, Kennwörter: eine Anmeldung für diese Seite sichern · hell · Englisch: Name, Kennwort (auch erzeugt), geschrieben in den Tresor (KeePass); nur auf verschlüsselten Seiten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [BrowserVaultNew](vorschau/BrowserVaultNew.png) | 11.8 | Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [BrowserUnreachable](vorschau/BrowserUnreachable.png) | 2.10b | Browser: eine Seite antwortet nicht oder ihr Name ist unbekannt · dunkel · Arabisch: das Fenster sagt es an ihrer Stelle, „Neu laden“ in der Leiste versucht es noch einmal (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 12 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [BrowserRefused](vorschau/BrowserRefused.png) | 2.10b | Browser: eine Adresse dieses Geräts oder des Heimnetzes (getippt, angeklickt oder als Weiterleitung) wird nicht geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 12 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserLibrary](vorschau/BrowserLibrary.png) | 11.8 | Browser, Bibliothek (Strg+H, Strg+Umschalt+O) · dunkel · Arabisch: Lesezeichen und Verlauf in einem Blatt am Ende des Fensters, Suche, Menü je Zeile, der Verlauf eines Zeitraums löschbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 27 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserVaultSave](vorschau/BrowserVaultSave.png) | 11.8 | Browser, Kennwörter: eine Anmeldung für diese Seite sichern · hell · Englisch: Name, Kennwort (auch erzeugt), geschrieben in den Tresor (KeePass); nur auf verschlüsselten Seiten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 18 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserVaultNew](vorschau/BrowserVaultNew.png) | 11.8 | Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserNoFilter](vorschau/BrowserNoFilter.png) | 2.10b | Browser ohne Filterliste, Startseite · dunkel · Arabisch: Startseite und Schild sagen es, nichts verspricht einen Schutz; dasselbe Bild mit anderen Worten, solange eine neue Liste übersetzt wird oder der Schutz ausgeschaltet ist (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserNoFilterSetting](vorschau/BrowserNoFilterSetting.png) | 2.10b | Browser ohne Filterliste, Einstellungen · hell · Englisch: der Schalter ist aus und gesperrt, darunter steht, warum; im Blatt einer Seite ebenso (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 19 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserUnreachable](vorschau/BrowserUnreachable.png) | 2.10b | Browser: eine Seite antwortet nicht oder ihr Name ist unbekannt · dunkel · Arabisch: das Fenster sagt es an ihrer Stelle, „Neu laden“ in der Leiste versucht es noch einmal (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserRefused](vorschau/BrowserRefused.png) | 2.10b | Browser: eine Adresse dieses Geräts (getippt, angeklickt oder als Weiterleitung) wird nie geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserLocalOffer](vorschau/BrowserLocalOffer.png) | 2.10b | Browser: eine Adresse im Heimnetz · dunkel · Arabisch: von selbst öffnet er sie nicht, der Knopf fragt im Systemdialog; hat eine Seite oder App die Adresse genannt, steht das da, und geöffnet wird nur die Startseite des Geräts (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserLocalAsk](vorschau/BrowserLocalAsk.png) | 2.10b | Systemdialog · hell · Englisch: einmal je Adresse; nennt sie, sagt, wie weit die Antwort reicht und dass Seiten aus dem Internet auch danach nicht ins Heimnetz kommen; „Ablehnen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserLocalPage](vorschau/BrowserLocalPage.png) | 2.10b | Browser, Blatt einer Seite im Heimnetz · dunkel · Arabisch: „ohne Nachfrage öffnen“ lässt sich hier zurücknehmen; die Rechte der Seite wie bei jeder anderen (hier weggelassen) (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserLocalOutside](vorschau/BrowserLocalOutside.png) | 2.10b | Browser: eine Seite aus dem Heimnetz führt hinaus · hell · Englisch: ihr Weg endet am Gerät; die Adresse öffnet sich in einem eigenen Tab, getrennt vom Heimnetz (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsTimeStampPlain](vorschau/SettingsTimeStampPlain.png) | 11.3 | Einstellungen › Datenschutz und Sicherheit · hell · Englisch: eine Adresse mit http:// wird angenommen, darunter steht, was dann geschehen kann; mit https:// verschwindet der Hinweis (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 37 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [Calendar](vorschau/Calendar.png) | 11.14 | Kalender · dunkel · Arabisch: Monat (mit Hidschra-Monat und Woche nach der Region), daneben der gewählte Tag und was danach kommt; am Handy untereinander (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 47 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CalendarEvent](vorschau/CalendarEvent.png) | 11.14 | Kalender, ein Termin · hell · Englisch: wann, wie oft, Erinnerung, Ort, Notiz; ändern, löschen (mit „Rückgängig“), als Datei sichern (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 51 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CalendarSeries](vorschau/CalendarSeries.png) | 11.14 | Kalender, Serie löschen · dunkel · Arabisch: nur dieser Termin oder alle; dieselbe Frage beim Ändern (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 50 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -149,8 +158,9 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [BuilderNameTaken](vorschau/BuilderNameTaken.png) | 11.13 | App-Builder · hell · Englisch: der Name gehört auf diesem Gerät schon der App einer anderen Person; angeboten wird ein anderer, unter dem sie daneben eingebaut wird (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupStart](vorschau/BackupStart.png) | 11.23 | Datensicherung · dunkel · Arabisch: noch keine; einrichten oder eine öffnen, die schon auf einem Laufwerk liegt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupSetup](vorschau/BackupSetup.png) | 11.23 | Datensicherung · hell · Englisch: Laufwerk und Passphrase, zweimal; ein eben eingestecktes Laufwerk erscheint von selbst (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [BackupHome](vorschau/BackupHome.png) | 11.23 | Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; ohne Laufwerk sind die drei Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [CompactBackup](vorschau/CompactBackup.png) | 11.23 | Handy · dunkel · Arabisch: dieselbe Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 12 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupHome](vorschau/BackupHome.png) | 11.23 | Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; „Andere Geräte“ steht nur da, wenn ihre Fassungen in der Sicherung liegen; ohne Laufwerk sind die Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 15 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupRemove](vorschau/BackupRemove.png) | 11.23 | Datensicherung · dunkel · Arabisch: Rückfrage, bevor die Fassungen eines anderen Geräts gehen; entfernt wird nur, was hier genannt ist (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactBackup](vorschau/CompactBackup.png) | 11.23 | Handy · dunkel · Arabisch: dieselbe Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupVersions](vorschau/BackupVersions.png) | 11.23 | Datensicherung · dunkel · Arabisch: Fassung und Bereich wählen; was zurückkommt, überschreibt nichts (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupRunning](vorschau/BackupRunning.png) | 11.23 | Datensicherung · hell · Englisch: ein Lauf mit Fortschritt; wer das Fenster dabei schließt, wird gefragt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 6 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 
@@ -578,6 +588,15 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 3 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 5 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SheetBeyond (4)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | فهمت | `sheet.beyond.ok` | Closes the notice (Enter, Escape): the file has more rows or columns than a sheet shows. Nothing is lost; saved as CSV it keeps them. | NEU (9.14, Definition im Entwurf, Freigabe offen) |
+| 2 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 3 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 4 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 ## SheetLossesPhone (2)
 
@@ -1241,6 +1260,52 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 2 | Decline | `mesh.decline` | Declines the offer; the sending device is told. No answer within 60 seconds counts as declined. | vorhanden |
 | 3 | Quick settings | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 4 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## SettingsMeshRefused (41)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Mesh | `mesh.toggle` | Switches Mesh on or off at once (mesh.set_enabled). Off: no port is open and no device sees this one; paired devices stay paired. The quick-settings tile shows the same state. | vorhanden |
+| 2 | Pair again with KM One | `mesh.near.pair` | Opens the dialog to type the code the named nearby device shows. | vorhanden |
+| 3 | Remove KM One | `mesh.unpair` | Asks "Unpair this device?" and then forgets it (mesh.unpair): open offers fail, it needs a new code to come back. | vorhanden |
+| 4 | Remove beelink | `mesh.unpair` | Asks "Unpair this device?" and then forgets it (mesh.unpair): open offers fail, it needs a new code to come back. | vorhanden |
+| 5 | Pair a device | `mesh.pair` | Opens the pairing dialog: this device shows a six-digit code (valid 5 minutes, 5 attempts) for the other device to type. | vorhanden |
+| 6 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 7 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 40 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 41 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 ## CallHereOutput (18)
 
@@ -2782,7 +2847,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 37 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 38 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## BrowserLibrary (26)
+## BrowserLibrary (27)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
@@ -2803,17 +2868,18 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 15 | code-craft.tech | `browser.tab` | Shows this tab. | vorhanden |
 | 16 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
 | 17 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
-| 18 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
-| 19 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
-| 20 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
-| 21 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
-| 22 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
-| 23 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
-| 24 | تصغير | `win.min` | Minimises the window. | vorhanden |
-| 25 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 26 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 18 | الحماية من التتبع: مفعّلة | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 19 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 20 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 21 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 22 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 23 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 24 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 25 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 26 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 27 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## BrowserVaultSave (17)
+## BrowserVaultSave (18)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
@@ -2825,17 +2891,18 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 6 | bank.example | `browser.tab` | Shows this tab. | vorhanden |
 | 7 | Close tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
 | 8 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
-| 9 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
-| 10 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
-| 11 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
-| 12 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
-| 13 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
-| 14 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
-| 15 | Minimize | `win.min` | Minimises the window. | vorhanden |
-| 16 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 17 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 9 | Tracking protection: on | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 10 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 11 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 12 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 13 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 14 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 15 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 16 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 17 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 18 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## BrowserVaultNew (16)
+## BrowserVaultNew (17)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
@@ -2846,6 +2913,148 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 5 | bank.example | `browser.tab` | Shows this tab. | vorhanden |
 | 6 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
 | 7 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 8 | الحماية من التتبع: مفعّلة | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 9 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 10 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 11 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 12 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 13 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 14 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 15 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 16 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 17 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserNoFilter (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | ابحث في الويب بخصوصية | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 2 | علامة تبويب جديدة | `browser.tab` | Shows this tab. | vorhanden |
+| 3 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 4 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 5 | الحماية من التتبع: لا توجد قائمة حظر | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 6 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 7 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 8 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 9 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 10 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 11 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 12 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 13 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserNoFilterSetting (19)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Search engine | `browser.settings.search` | The search engine for words typed into the address field. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 2 | Block ads and trackers | `browser.settings.protection` | Blocks ads and trackers on every page. Without a filter list it is off and locked, and the row says why. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 3 | Browse through Tor (anonymous, slower) | `browser.settings.tor` | Pages go through Tor from the next start of the browser on. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 4 | Clear history | `browser.settings.clear` | Clears the history. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 5 | Close | `browser.settings.close` | Closes the settings. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 6 | Search the web privately | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 7 | New tab | `browser.tab` | Shows this tab. | vorhanden |
+| 8 | Close tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 9 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 10 | Tracking protection: no filter list | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 11 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 12 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 13 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 14 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 15 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 16 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 17 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 18 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 19 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserUnreachable (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | gibtsnicht.example | `browser.tab` | Shows this tab. | vorhanden |
+| 2 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 3 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 4 | الحماية من التتبع: مفعّلة | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 5 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 6 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 7 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 8 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 9 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 10 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 11 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 12 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserRefused (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | localhost | `browser.tab` | Shows this tab. | vorhanden |
+| 2 | Close tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 3 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 4 | Tracking protection: on | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 5 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 6 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 7 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 8 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 9 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 10 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 11 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserLocalOffer (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | فتح في الشبكة المنزلية | `browser.local.open` | The system dialog asks once per address; then the page opens in this tab, through a way of its own that leads to this device alone. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 2 | 192.168.0.1 | `browser.tab` | Shows this tab. | vorhanden |
+| 3 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 4 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 5 | الحماية من التتبع: مفعّلة | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 6 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 7 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 8 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 9 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 10 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 11 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 12 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 13 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserLocalAsk (17)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Deny | `perm.deny` | System question: refuses; the video is recorded without sound and the app says so. | vorhanden |
+| 2 | Allow once | `perm.once` | System question: allows it this time. An address in the home network: until the browser is closed. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 3 | Always allow | `perm.allow` | System question: allows the app this right; it can be taken back in Settings › Apps. | vorhanden |
+| 4 | Open in home network | `browser.local.open` | The system dialog asks once per address; then the page opens in this tab, through a way of its own that leads to this device alone. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 5 | 192.168.0.1 | `browser.tab` | Shows this tab. | vorhanden |
+| 6 | Close tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 7 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 8 | Tracking protection: on | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 9 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 10 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 11 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 12 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 13 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 14 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 15 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 16 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 17 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserLocalPage (16)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | الحماية لهذا الموقع | `browser.page.protection` | Blocks ads and trackers on this site; the page loads again. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 2 | فتح دون سؤال | `browser.local.keep` | Whether this address of the home network opens without a question; off: it asks again after the browser was closed. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 3 | إغلاق | `browser.page.close` | Closes the sheet of the page. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 4 | 192.168.0.1 | `browser.tab` | Shows this tab. | vorhanden |
+| 5 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 6 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 7 | الحماية من التتبع: مفعّلة | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
 | 8 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
 | 9 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
 | 10 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
@@ -2856,39 +3065,66 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## BrowserUnreachable (12)
+## BrowserLocalOutside (14)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | gibtsnicht.example | `browser.tab` | Shows this tab. | vorhanden |
-| 2 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
-| 3 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
-| 4 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
-| 5 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
-| 6 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
-| 7 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
-| 8 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
-| 9 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
-| 10 | تصغير | `win.min` | Minimises the window. | vorhanden |
-| 11 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 12 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 1 | Open in a new tab | `browser.local.outside` | Opens the address in a new tab, apart from the home network. | NEU (2.10b, Definition im Entwurf, Freigabe offen) |
+| 2 | hersteller.example | `browser.tab` | Shows this tab. | vorhanden |
+| 3 | Close tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 4 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 5 | Tracking protection: on | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 6 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 7 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 8 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 9 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 10 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 11 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## BrowserRefused (12)
+## SettingsTimeStampPlain (37)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | 192.168.1.1 | `browser.tab` | Shows this tab. | vorhanden |
-| 2 | Close tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
-| 3 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
-| 4 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
-| 5 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
-| 6 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
-| 7 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
-| 8 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
-| 9 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
-| 10 | Minimize | `win.min` | Minimises the window. | vorhanden |
-| 11 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 12 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 1 | Time stamps for digital signatures | `privacy.time_stamp` | The address of the provider of time stamps for digital signatures; empty: none. Enter stores it, also once more: the provider is then taken as it is now. | NEU (11.3, Definition im Entwurf, Freigabe offen) |
+| 2 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 3 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 4 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 5 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 6 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 36 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 37 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 ## Calendar (47)
 
@@ -3349,7 +3585,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 8 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 9 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## BackupHome (13)
+## BackupHome (15)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
@@ -3361,13 +3597,37 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 6 | Bring files back | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 7 | Check | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 8 | Settings | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 9 | Set up another backup | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 10 | Open an existing one | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 11 | Minimize | `win.min` | Minimises the window. | vorhanden |
-| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 13 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 9 | Remove | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | Remove | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 11 | Set up another backup | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 12 | Open an existing one | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 13 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 14 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 15 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## CompactBackup (12)
+## BackupRemove (17)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إزالة | `backup.others.forget` | Removes these versions and what only they needed: the drive has the room again. The versions of this device and of the others stay. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | إبقاء | `backup.others.keep` | Nothing is removed (has the focus; Escape does the same). | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 9 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 11 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 12 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 13 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 14 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 15 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 16 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 17 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactBackup (14)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
@@ -3379,10 +3639,12 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 6 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 7 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 8 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 9 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 10 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+| 9 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 11 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 12 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 13 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 14 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
 ## BackupVersions (9)
 

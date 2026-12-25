@@ -35,6 +35,11 @@ pub fn settle_all() {
     }
 }
 
+/// Nobody has a file or a disk at this moment: a look from the kernel's polling path would not wait for one.
+pub fn at_rest() -> bool {
+    MOUNTS.try_lock().is_some() && crate::driver::BLOCK.try_lock().is_some()
+}
+
 /// From the kernel's polling path (at most twice a second): file systems without a change for a moment
 /// are settled.
 pub fn journal_poll() {

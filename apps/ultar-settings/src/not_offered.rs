@@ -36,6 +36,27 @@ pub const NOT_OFFERED: &[(&str, &str)] = &[
         "colour.calibration_reminder_days",
         "no measuring device is supported",
     ),
+    // displays
+    (
+        "display.auto_brightness",
+        "the kernel reports no light sensor",
+    ),
+    (
+        "display.lid_close_with_external",
+        "the kernel reports no lid and cannot put the device to sleep",
+    ),
+    (
+        "display.<id>.variable_refresh",
+        "no display driver changes the rate from frame to frame",
+    ),
+    (
+        "display.<id>.hdr",
+        "the picture has eight bits per colour; its row says so",
+    ),
+    (
+        "display.<id>.overscan",
+        "every display shows the whole picture",
+    ),
     // bar and windows
     ("dock.position", "no upright dock"),
     // region

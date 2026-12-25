@@ -59,8 +59,8 @@ impl Desktop {
     }
 
     /// One look at what waits: the call to make now (no window left, or "anyway"), and whether
-    /// a notice came or went.
-    pub fn leave_due(&mut self, now: u64) -> (Option<Call>, bool) {
+    /// a notice came or went. `now` counts from the shell's start, `at` is the time of day.
+    pub fn leave_due(&mut self, now: u64, at: u64) -> (Option<Call>, bool) {
         let Some(leaving) = &mut self.svc.power.leaving else {
             return (None, false);
         };
@@ -73,7 +73,7 @@ impl Desktop {
             return (None, false);
         }
         leaving.told = true;
-        self.tell_open_windows(now);
+        self.tell_open_windows(at);
         (None, true)
     }
 
@@ -156,8 +156,8 @@ mod tests {
     fn with_nothing_open_it_happens_at_once() {
         let mut d = Desktop::new(Lang::En);
         assert!(d.leave(Call::PowerOff, 5).is_empty());
-        assert_eq!(d.leave_due(5), (Some(Call::PowerOff), false));
-        assert_eq!(d.leave_due(6), (None, false), "once");
+        assert_eq!(d.leave_due(5, 5), (Some(Call::PowerOff), false));
+        assert_eq!(d.leave_due(6, 6), (None, false), "once");
     }
 
     #[test]
@@ -165,17 +165,25 @@ mod tests {
         let mut d = Desktop::new(Lang::En);
         d.windows = vec![window(1, "a.txt"), window(2, "b.txt")];
         assert_eq!(d.leave(Call::SignOut, 1_000), [1, 2]);
-        assert_eq!(d.leave_due(1_500), (None, false));
+        assert_eq!(d.leave_due(1_500, 1_500), (None, false));
         d.windows.remove(0);
-        assert_eq!(d.leave_due(1_000 + CLOSE_MS), (None, true), "told");
+        assert_eq!(
+            d.leave_due(1_000 + CLOSE_MS, 1_000 + CLOSE_MS),
+            (None, true),
+            "told"
+        );
         let banner = d.notes.banners(5_000)[0].clone();
         assert_eq!(banner.title.key, "desk.leave.open");
         assert!(format!("{:?}", banner.body).contains("b.txt"));
         assert!(!format!("{:?}", banner.body).contains("a.txt"), "closed");
-        assert_eq!(d.leave_due(60_000), (None, false), "it waits on, said once");
+        assert_eq!(
+            d.leave_due(60_000, 60_000),
+            (None, false),
+            "it waits on, said once"
+        );
         // the person saves and the app closes its window: signed out
         d.windows.clear();
-        assert_eq!(d.leave_due(61_000), (Some(Call::SignOut), true));
+        assert_eq!(d.leave_due(61_000, 61_000), (Some(Call::SignOut), true));
         assert!(d.notes.banners(61_000).is_empty());
     }
 
@@ -184,14 +192,18 @@ mod tests {
         let mut d = Desktop::new(Lang::En);
         d.windows = vec![window(1, "a.txt")];
         d.leave(Call::Restart, 0);
-        d.leave_due(CLOSE_MS);
+        d.leave_due(CLOSE_MS, CLOSE_MS);
         assert!(d.leave_pressed(STAY));
-        assert_eq!(d.leave_due(CLOSE_MS * 9), (None, false), "nothing happens");
+        assert_eq!(
+            d.leave_due(CLOSE_MS * 9, CLOSE_MS * 9),
+            (None, false),
+            "nothing happens"
+        );
         assert!(d.notes.banners(CLOSE_MS).is_empty());
         d.leave(Call::Restart, 0);
-        d.leave_due(CLOSE_MS);
+        d.leave_due(CLOSE_MS, CLOSE_MS);
         assert!(d.leave_pressed(ANYWAY));
-        assert_eq!(d.leave_due(CLOSE_MS), (Some(Call::Restart), true));
+        assert_eq!(d.leave_due(CLOSE_MS, CLOSE_MS), (Some(Call::Restart), true));
         assert!(!d.leave_pressed("files:///run/ultar/media/u/USB"));
     }
 }

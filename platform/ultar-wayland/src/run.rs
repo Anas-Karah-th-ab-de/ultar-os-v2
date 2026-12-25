@@ -22,6 +22,11 @@ pub const EXIT_BRIDGE: i32 = 70;
 pub const EXIT_START: i32 = 127;
 /// Longest sleep of the loop (the program's end is noticed within it).
 const TICK: Duration = Duration::from_millis(50);
+/// How long a program that has files of the person goes on after the cell was asked to end, before
+/// it is asked itself: one that is on its way out has just written them – its windows are closed
+/// before the device goes off. (The launcher ends the cell after three seconds – later only while
+/// a save is under way.)
+const LEAVE: Duration = Duration::from_millis(1500);
 
 struct Conn;
 
@@ -29,8 +34,34 @@ impl ClientData for Conn {
     fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
 }
 
+/// The end of the cell, as the launcher asks for it (`SIGTERM`): the bridge stays until the program
+/// ended and what it saved is in the person's files.
+#[derive(Default)]
+struct Leaving {
+    since: Option<Instant>,
+    /// The program was asked as well.
+    told: bool,
+}
+
+impl Leaving {
+    /// One look: asks the program once its time is over.
+    fn look(&mut self, child: &Child, holds: bool) {
+        if self.told || !ultar_hal_linux::process::asked_to_end() {
+            return;
+        }
+        let since = *self.since.get_or_insert_with(Instant::now);
+        if !holds || since.elapsed() >= LEAVE {
+            self.told = true;
+            let program = rustix::process::Pid::from_child(child);
+            let _ = rustix::process::kill_process(program, rustix::process::Signal::TERM);
+        }
+    }
+}
+
 /// Runs the bridge; returns the exit code (the program's, or a bridge failure).
 pub fn run(args: Args, lang: Lang) -> i32 {
+    // (where that is refused the signal ends the bridge at once, as it would any program)
+    let _ = ultar_hal_linux::process::note_terminate();
     let dir = runtime_dir(&args);
     let Ok(native) = NativeClient::connect_retry(
         &args.compositor,
@@ -51,12 +82,17 @@ pub fn run(args: Args, lang: Lang) -> i32 {
         eprintln!("ultar-wayland: {}", Msg::StartFailed.text(lang));
         return EXIT_START;
     };
+    let mut leaving = Leaving::default();
     loop {
         if let Ok(Some(status)) = child.try_wait() {
             let _ = display.flush_clients();
-            finish(files);
+            finish(files, leaving.told);
             return exit_code(status);
         }
+        leaving.look(
+            &child,
+            files.as_ref().is_some_and(crate::files::Files::given),
+        );
         wait(&display, &listener, &state);
         accept(&listener, &mut display, &mut state);
         // An error here is the poll itself failing; the next round retries.
@@ -70,7 +106,7 @@ pub fn run(args: Args, lang: Lang) -> i32 {
             eprintln!("ultar-wayland: {}", Msg::CompositorGone.text(lang));
             let _ = child.kill();
             let _ = child.wait();
-            finish(files);
+            finish(files, true);
             return EXIT_BRIDGE;
         }
     }
@@ -82,10 +118,10 @@ fn windows(args: &Args) -> bool {
     program.and_then(std::path::Path::file_name) == Some("ultar-wine-app".as_ref())
 }
 
-/// The program ended: what it saved goes into the person's files.
-fn finish(files: Option<crate::files::Files>) {
+/// The program ended (`cut`: it was ended): what it saved goes into the person's files.
+fn finish(files: Option<crate::files::Files>, cut: bool) {
     if let Some(files) = files {
-        files.finish();
+        files.finish(cut);
     }
 }
 

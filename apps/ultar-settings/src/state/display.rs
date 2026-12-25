@@ -171,10 +171,6 @@ pub struct DisplayState {
     pub remember: bool,
     /// `bar.displays` = `all`.
     pub bar_all: bool,
-    /// `display.lid_close_with_external` = `stay_on`.
-    pub lid_stay: bool,
-    /// `display.auto_brightness` – present only when settingsd offers it (light sensor).
-    pub auto_brightness: Option<bool>,
     /// The display service reported the displays.
     pub outputs_known: bool,
     /// settingsd answered.
@@ -284,9 +280,7 @@ impl DisplayState {
                     self.night_temperature = int(v).unwrap_or(4000)
                 }
                 "display.remember_window_positions" => self.remember = flag(v).unwrap_or(true),
-                "display.lid_close_with_external" => self.lid_stay = text(v) == Some("stay_on"),
                 "bar.displays" => self.bar_all = text(v) == Some("all"),
-                "display.auto_brightness" => self.auto_brightness = flag(v),
                 _ if !item.template => apply_display_item(&mut displays, item),
                 _ => {}
             }

@@ -202,6 +202,10 @@ pub fn mpdu(p: &[u8]) -> Option<Mpdu<'_>> {
     }
     let fc = get16(raw, 0);
     let hl = if fc & 0x000c == 0x0008 { crate::frame::data_header_len(fc) } else { 24 };
+    // (anybody in range can send a frame that names a longer header than it has)
+    if len < hl {
+        return None;
+    }
     let pad = if flags2 & 0x20 != 0 { 2 } else { 0 };
     let mic_crc = (((flags1 & 0xf0) >> 4) as usize) << 1;
     if len > mic_crc + hl + pad {

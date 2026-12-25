@@ -209,7 +209,7 @@ The Files app (Super+E) shows your places (Documents, Pictures, Downloads …), 
 - Rename with F2 or in the context menu; new folder through the menu.
 - Delete moves to the trash; there restore, delete for good or empty the trash (asks first).
 - Search (Ctrl+F) by name and content, Arabic tolerantly too. A click on a column header sorts.
-- Archives (zip, tar, 7z): extract, pack, view the content, also with a password.
+- Archives (zip, tar, 7z): extract, pack, view the content, also with a password. Extracted and copied files keep their date.
 - Open and eject drives.
 - Right click › "Send to device ▸" sends a file to a paired device.
 - Right click on a picture › "Scan text" reads the text in it on this device. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns for a sheet.
@@ -308,7 +308,7 @@ Excel files: if a file holds charts, pictures, comments, merged cells or anythin
 Known limit: not every function of Excel is there; an unknown one shows #NAME?, and the formula itself is kept on saving.
 
 ## app-pdf · PDF reader
-<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark, read text, scanned pdf, searchable, black out, redact -->
+<!-- such: pdf, read pdf, open pdf, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark, read text, scanned pdf, searchable, black out, redact -->
 
 The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch. With "Edit" you highlight text, write notes, sign, sign digitally and fill in forms. Ctrl+P prints.
 

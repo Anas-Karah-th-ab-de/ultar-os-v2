@@ -52,10 +52,12 @@ struct UwFrame {
 extern "C" {
     fn uw_init(config: *const UwConfig, error: *mut *mut c_char) -> i32;
     fn uw_string_free(text: *mut c_char);
+    fn uw_filter() -> u32;
     fn uw_iterate(may_block: i32);
     fn uw_next_event(event: *mut UwEvent) -> i32;
     fn uw_event_clear(event: *mut UwEvent);
     fn uw_tab_create(tab: u32, is_private: i32) -> i32;
+    fn uw_tab_create_home(tab: u32, gate: u32) -> i32;
     fn uw_tab_close(tab: u32);
     fn uw_tab_load(tab: u32, address: *const c_char);
     fn uw_tab_back(tab: u32);
@@ -226,6 +228,13 @@ impl Wpe {
         Err(reason)
     }
 
+    /// The content filter: 0 none (no list, or one WebKit cannot use), 1 being compiled, 2 at
+    /// work (`kind::FILTER` says when that changes).
+    pub fn filter(&self) -> u32 {
+        // SAFETY: started, on its thread (see the module); reads one number.
+        unsafe { uw_filter() }
+    }
+
     /// Lets WebKit work; waits for something to do when `may_block`.
     pub fn iterate(&mut self, may_block: bool) {
         // SAFETY: started, on its thread (see the module).
@@ -271,6 +280,14 @@ impl Wpe {
     pub fn tab_create(&mut self, tab: u32, private: bool) -> bool {
         // SAFETY: started, on its thread; a number in use is refused by the layer.
         unsafe { uw_tab_create(tab, i32::from(private)) == 0 }
+    }
+
+    /// Makes a tab for one address in the home network under the caller's number, with the
+    /// proxy on 127.0.0.1:`gate` as its only way out and a session of its own, which keeps
+    /// nothing; `false` when WebKit refused.
+    pub fn tab_create_home(&mut self, tab: u32, gate: u16) -> bool {
+        // SAFETY: started, on its thread; a number in use is refused by the layer.
+        unsafe { uw_tab_create_home(tab, u32::from(gate)) == 0 }
     }
 
     /// Closes a tab; its waiting picture is released.

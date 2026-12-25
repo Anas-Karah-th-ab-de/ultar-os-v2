@@ -72,7 +72,7 @@ fn grid(
     for &i in shown {
         let item = &s.items[i];
         let name = &item.entry.name;
-        let mut tile = ListItem::new(Label::data(name))
+        let mut tile = ListItem::new(Label::name(name))
             .icon(item_icon(item))
             .tile();
         if let Some(t) = &item.thumb {
@@ -163,7 +163,7 @@ pub(super) fn rows_of(
                 _ => String::new(),
             };
             vec![
-                Label::data(&e.name),
+                Label::name(&e.name),
                 Label::data(&size),
                 Label::data(&date(e.modified, order, tr)),
                 Label::key(file_kind(e).key()),

@@ -18,6 +18,7 @@ export ULTAR_BUS_SOCKET="${ULTAR_BUS_SOCKET:-/run/ultar/bus/system.sock}" # ohne
 A=$R/data/ultar/areas; D=$A/documents; W=$R/data/ultar/ober-probe; V=$W/verlauf
 SSH=$R/data/ultar/entwickler/authorized_keys; CAM=$R/data/ultar/camerad/people/$P/apps
 WEB=$R/data/ultar/appdata/browser; BAR=$R/data/ultar/desktop/$P/bar.json
+LISTE=.ultar-unsaved # daraus sagt der Starter, was ein Programm nicht zurückbrachte (ultar-launcher, unsaved.rs)
 TERMINE=$R/data/ultar/calendar; PKG=$R/usr/lib/ultar/pkg/espeak-ng/bin/espeak-ng
 KEY=AAAAC3NzaC1lZDI1NTE5AAAAICvYc9VDJeQqNPKSLFUyXB/HGbgfmFdE/VQlZLkOwNEU
 ok() { echo "OK          $*"; }
@@ -61,10 +62,13 @@ sprache() { # die Sprachausgabe läuft genau so lange, wie sie zu hören ist (de
   if [ -n "$(find "$R/usr/share/ultar/fonts/Zsye" -type f -size +100 2>/dev/null)" ]; then ok "1.5 farbige Emoji im Abbild"
   else nein "1.5 farbige Emoji fehlen (fonts/Zsye)"; fi
   usettings set accessibility.screen_reader true >/dev/null || { nein "1.5 der Bildschirmleser lässt sich nicht einschalten"; return; }
-  n=0; i=0
-  while [ $i -lt 10 ]; do pidof espeak-ng >/dev/null && n=$((n + 1)); i=$((i + 1)); sleep 1; done
+  n=0; i=0; g= # jede Ansage ist ein eigener Prozess; fünfmal in der Sekunde nachsehen, eine Ansage dauert oft nur eine
+  while [ $i -lt 50 ]; do
+    for p in $(pidof espeak-ng); do case "$g " in *" $p "*) ;; *) g="$g $p"; n=$((n + 1)) ;; esac; done
+    i=$((i + 1)); sleep 0.2
+  done
   usettings reset accessibility.screen_reader >/dev/null
-  if [ $n -ge 2 ]; then ok "1.5 gesprochen: in $n von 10 Sekunden"; else nein "1.5 in $n von 10 Sekunden gesprochen"; fi
+  if [ $n -ge 1 ]; then ok "1.5 gesprochen: $n Ansagen in 10 Sekunden"; else nein "1.5 nichts gesprochen"; fi
   i=0; while pidof espeak-ng >/dev/null && [ $i -lt 10 ]; do i=$((i + 1)); sleep 1; done
   if pidof espeak-ng >/dev/null; then nein "1.5 die Sprachausgabe bleibt übrig"; else ok "1.5 danach still"; fi
 }
@@ -138,6 +142,11 @@ window.onload=function(){ // fehlt eine Schrift, sind zwei verschiedene Zeichen 
 </script></body></html>
 E
   chmod 644 "$W"/www/*; cat "$0" >"$W/skript.sh"
+  for d in "$R"/data/ultar/appdata/foreign.*; do # als hätte dieses Programm „Probe-Brief.txt“ nicht zurückgebracht
+    [ -d "$d" ] || continue
+    echo Probe-Brief.txt >>"$d/$LISTE"; chown "$(stat -c %u:%g "$d")" "$d/$LISTE"
+    echo "$d" >"$W/fremd"; break
+  done
   t=${0%/*}/tuntest # ein älteres kennt „adresse“ nicht und stellte die Netzkarte um
   case $ADR in 127.*) ;; *)
     grep -q TUNTEST-adresse "$t" || { nein "$t fehlt oder ist zu alt"; return; }
@@ -194,6 +203,9 @@ nachher() {
   gleich 11.14 "aus dem Verlauf der Zwischenablage eingefügt" zweieins "$(cat "$D/ober-verlauf.txt" 2>/dev/null)"
   folge 11.14 "Termin angelegt und wieder gelöscht" "termin da" "termin weg"
   folge 11.12 "eigenes Hintergrundbild, danach wieder das des Systems" "hintergrund eigen" "hintergrund system"
+  if [ ! -s "$W/fremd" ]; then echo "            11.12 Mitteilung nicht geprüft: kein Programm eines anderen Systems eingebaut"
+  elif hat Probe-Brief "$(cat "$W/fremd")/$LISTE"; then nein "11.12 „Probe-Brief.txt ist nicht gespeichert“ kam nicht"
+  else ok "11.12 Mitteilung „Probe-Brief.txt ist nicht gespeichert“ kam"; fi
   folge 1.9 "Leiste geändert und für die Person gespeichert" "leiste [0-9a-f]"
   gleich 1.5 "Emoji auf der Probeseite in Farbe" farbig "$(grep -oE '(url:|GET )/m/emoji/[a-z]*' "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4)"
   echo "Leiste: $(cut -c1-200 "$BAR" 2>/dev/null)"
@@ -206,7 +218,7 @@ case "$WAS" in
   aussen) printf 'Zeile eins\nZeile zwei\nvon aussen\n' >"$D/ober-text.txt" && ok "ober-text.txt von außen geändert" ;;
   nachher) nachher ;;
   sprache) sprache ;;
-  weg) ende; rm -rf "$W"
+  weg) ende; [ -s "$W/fremd" ] && sed -i '/^Probe-Brief.txt$/d' "$(cat "$W/fremd")/$LISTE" 2>/dev/null; rm -rf "$W"
     rm -f "$D"/ober-*.txt "$D"/probe-eins.txt "$D"/probe-zwei.txt; ok "weggeräumt" ;;
   *) echo "Aufruf: vorher|aussen|nachher|sprache|weg <konto>"; exit 2 ;;
 esac

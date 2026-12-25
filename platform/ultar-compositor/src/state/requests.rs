@@ -8,7 +8,8 @@ use crate::pixels::Image;
 use crate::surface::{Buffer, Storage, Surface};
 use ultar_hal_gfx::shm::SealedMapping;
 use ultar_surface::proto::{
-    BufferId, ErrorCode, Event, PixelFormat, Request, Rights, Role, SurfaceId, MAX_DAMAGE, MAX_SIDE,
+    BufferId, ErrorCode, Event, PixelFormat, Request, Rights, Role, SurfaceId, MAX_DAMAGE,
+    MAX_SIDE, PASSES_OVER,
 };
 
 type Outcome = Result<(), ErrorCode>;
@@ -61,8 +62,10 @@ impl State {
             | Request::MarkWindow { .. }
             | Request::SensorMarks { .. }) => self.visual_request(client, r),
             Request::KeepAwake { surface, on } => self.keep_awake(client, surface, on),
-            Request::Hello { app_id, .. } => {
-                self.hello(client, app_id);
+            Request::Hello {
+                version, app_id, ..
+            } => {
+                self.hello(client, version, app_id);
                 Ok(())
             }
             Request::Tree(tree) => self.tree_request(client, tree),
@@ -108,9 +111,10 @@ impl State {
     }
 
     /// A client said who it is: it is welcomed with the state it needs.
-    fn hello(&mut self, client: ClientId, app_id: String) {
+    fn hello(&mut self, client: ClientId, version: u16, app_id: String) {
         if let Some(c) = self.clients.get_mut(&client) {
             c.hello = true;
+            c.passes_over = version >= PASSES_OVER;
             c.app_id = app_id;
         }
         self.welcome(client);
@@ -494,7 +498,7 @@ impl State {
                 // Layers can change size with every commit: damage all.
                 self.damage_logical(r);
             }
-            if matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. })) {
+            if self.takes_room(key) {
                 // a panel that got or lost its content reserves or frees its edge
                 self.sync_work_area();
             }

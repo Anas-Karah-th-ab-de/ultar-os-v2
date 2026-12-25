@@ -17,9 +17,11 @@ pub const LOOK_AGAIN_MS: u64 = 1_000;
 /// Starts tried while the old program still runs, one a second. The launcher ends a program
 /// in steps after `launcher.stop`: a request, after its grace time (`stop_grace_ms`, 3 s as
 /// shipped) a harder one, after another grace time the kill – 6 s after the stop, the program
-/// is reaped later still on a slow machine. The tries cover that with room to spare (8 ended
-/// right at the kill: the start was given up just before it could work).
-pub const MAX_TRIES: u8 = 16;
+/// is reaped later still on a slow machine. One that still brings a file back into the person's
+/// gets a minute before the first of these steps (`ultar-launcher`, `instances/stop.rs`). The
+/// tries cover that with room to spare (8 ended right at the kill: the start was given up just
+/// before it could work).
+pub const MAX_TRIES: u8 = 76;
 
 /// The starts the desktop has not finished.
 #[derive(Default)]
@@ -156,6 +158,8 @@ mod tests {
     /// The launcher's steps after `launcher.stop` (shipped grace 3 s): request, harder request
     /// after 3 s, kill after another 3 s; reaped a moment later on a slow machine.
     const KILLED_AFTER_STOP_MS: u64 = 2 * 3_000 + 1_500;
+    /// The same for a program that saved a large file until the launcher's patience ended.
+    const SAVED_FOR_A_MINUTE_MS: u64 = 60_000 + 3_000 + 1_500;
 
     fn open() -> Opening {
         Opening::start()
@@ -163,6 +167,16 @@ mod tests {
 
     #[test]
     fn a_program_that_needs_the_launchers_hard_stop_is_still_started_anew() {
+        started_anew(KILLED_AFTER_STOP_MS);
+    }
+
+    #[test]
+    fn a_program_that_still_saves_is_started_anew_when_it_is_done() {
+        started_anew(SAVED_FOR_A_MINUTE_MS);
+    }
+
+    /// The old program ends `after` the launcher was asked to end it.
+    fn started_anew(after: u64) {
         let mut starts = Starts::default();
         let mut now = 0;
         let mut stopped_at = None;
@@ -175,7 +189,7 @@ mod tests {
                 stopped_at = Some(now);
             }
             starts.pending = None; // launch_due took it
-            let ended = stopped_at.is_some_and(|at| now >= at + KILLED_AFTER_STOP_MS);
+            let ended = stopped_at.is_some_and(|at| now >= at + after);
             answer = starts.answered(("settings", &open()), !ended, true, now);
         }
         assert_eq!(answer, Answer::Started, "given up at {now} ms");

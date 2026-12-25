@@ -21,7 +21,7 @@
 //! The arithmetic (runs, block boundaries) is `ultar-ext4`, tested on the host.
 
 use super::map::{INLINE, SEALED};
-use super::{now_secs, put32, Ext4, WResult, NOT_DIR, NO_DIR};
+use super::{Ext4, WResult, NOT_DIR, NO_DIR};
 use crate::msg::{EXT4_CHANGED, EXT4_NOT_FILE, EXT4_READ, EXT4_SEALED};
 use alloc::vec::Vec;
 use ultar_ext4::sparse::{placed, put_runs, sparse_plan};
@@ -322,8 +322,7 @@ impl Ext4 {
         let old = match &sp.was {
             // overwritten where it is: the tree stays, only the times change (it was written anew by every `fsync`)
             Some(was) if added.is_empty() && was.size == len && was.spare.is_empty() => {
-                put32(&mut raw, 0x0C, now_secs());
-                put32(&mut raw, 0x10, now_secs());
+                super::times::written(&mut raw);
                 self.put_inode(sp.ino, &mut raw)?;
                 return Ok(Runs::new());
             }

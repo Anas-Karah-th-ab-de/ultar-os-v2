@@ -9,6 +9,7 @@
 //! `--documents` to `$ULTAR_DOCUMENTS`.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -69,11 +70,10 @@ fn first(uri: Option<&str>) -> (usize, SubPage) {
     (area.unwrap_or(0), uri.map(of_uri).unwrap_or_default())
 }
 
-fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
+/// What the window starts with; `uri` is the address the launcher hands over.
+fn parse(uri: Option<&str>, args: impl Iterator<Item = String>) -> Result<Options, AppError> {
     let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
-    // from the launcher
-    let uri = std::env::var("ULTAR_OPEN_URI").ok();
-    let (area, page) = first(uri.as_deref());
+    let (area, page) = first(uri);
     let mut o = Options {
         compositor: env("ULTAR_COMPOSITOR"),
         bus: env("ULTAR_BUS_SOCKET"),
@@ -84,8 +84,8 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
         page,
         catalogs: env("ULTAR_CATALOGS"),
         documents: env("ULTAR_DOCUMENTS"),
-        pair: uri.as_deref().and_then(PairJoin::from_link),
-        net: uri.as_deref().and_then(NetCode::from_link),
+        pair: uri.and_then(PairJoin::from_link),
+        net: uri.and_then(NetCode::from_link),
     };
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
@@ -96,8 +96,11 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
             "--lang" => o.lang = Lang::parse(&value()?).ok_or(AppError::Usage)?,
             "--light" => o.light = true,
             "--area" => {
-                o.area = index_of(&value()?).ok_or(AppError::Usage)?;
-                o.page = SubPage::None;
+                let area = index_of(&value()?).ok_or(AppError::Usage)?;
+                // the launcher names the area of the address once more (`[open] page_arg`)
+                if area != o.area {
+                    (o.area, o.page) = (area, SubPage::None);
+                }
             }
             "--catalogs" => o.catalogs = Some(value()?.into()),
             "--documents" => o.documents = Some(value()?.into()),
@@ -269,7 +272,8 @@ fn turn(
 }
 
 fn main() -> ExitCode {
-    match parse(std::env::args().skip(1)).and_then(run) {
+    let uri = std::env::var("ULTAR_OPEN_URI").ok();
+    match parse(uri.as_deref(), std::env::args().skip(1)).and_then(run) {
         Ok(()) => ExitCode::SUCCESS,
         Err(AppError::Usage) => ExitCode::from(2),
         Err(e) => {
@@ -295,17 +299,24 @@ mod tests {
     }
 
     /// The VM of the device run, 25 December 2026: the first call showed only "Sharing", the
-    /// page came when the window was open already.
+    /// page came when the window was open already. The launcher names the area of the address
+    /// once more on the command line (`[open] page_arg` of the manifest).
     #[test]
     fn a_window_starts_on_the_page_below_an_area() {
-        let at = |uri| first(Some(uri));
-        let sharing = index_of("sharing").unwrap();
-        let page = at("settings://sharing/developer");
-        assert_eq!(page, (sharing, SubPage::Developer));
-        assert_eq!(at("settings://sharing"), (sharing, SubPage::None));
-        let network = index_of("network").unwrap();
-        assert_eq!(at("settings://network/vpn"), (network, SubPage::NetVpn));
-        let home = index_of(HOME).unwrap();
-        assert_eq!(first(None), (home, SubPage::None));
+        let at = |uri: Option<&str>, args: &[&str]| {
+            let o = parse(uri, args.iter().map(|a| (*a).to_owned())).unwrap();
+            (o.area, o.page)
+        };
+        let [sharing, network, home] = ["sharing", "network", HOME].map(|a| index_of(a).unwrap());
+        let (area, developer) = ("settings://sharing", "settings://sharing/developer");
+        for args in [&[][..], &["--area", "sharing"]] {
+            assert_eq!(at(Some(developer), args), (sharing, SubPage::Developer));
+            assert_eq!(at(Some(area), args), (sharing, SubPage::None));
+        }
+        let other = at(Some(developer), &["--area", "network"]);
+        assert_eq!(other, (network, SubPage::None));
+        let vpn = at(Some("settings://network/vpn"), &["--area", "network"]);
+        assert_eq!(vpn, (network, SubPage::NetVpn));
+        assert_eq!(at(None, &[]), (home, SubPage::None));
     }
 }

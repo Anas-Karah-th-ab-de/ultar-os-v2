@@ -35,6 +35,9 @@ agent.tells.notes_none = Dazu habe ich mir nichts gemerkt.
 agent.tells.tasks = Deine Aufgaben:
     {arg0}
 agent.tells.tasks_none = Es gibt keine Aufgaben.
+agent.tells.update_none = Es läuft Version {arg0}. Eine neuere ist nicht bekannt; nachsehen kannst du in Einstellungen › Aktualisierungen.
+agent.tells.update_new = Es läuft Version {arg0}. Eine neuere ist da: Einstellungen › Aktualisierungen.
+agent.tells.update_restart = Es läuft Version {arg0}. Eine neuere ist installiert und gilt ab dem nächsten Neustart.
 agent.sources = Quellen:
 agent.looked = Nachgesehen in:
 agent.reminder = Erinnerung: {arg0}
@@ -131,6 +134,8 @@ agent.help.bluetooth = Bluetooth schaltest du in den Schnelleinstellungen; der P
 agent.help.updates = Aktualisierungen findest du unter Einstellungen › Aktualisierungen. Ohne Internet lassen sie sich von einem USB-Laufwerk einspielen.
 agent.help.helper = Ich erreiche jeden Teil des Systems, den du offen gelassen hast: Apps öffnen und schließen, jede Einstellung lesen und ändern, WLAN, Bluetooth und Flugmodus, Ton, Bildschirmfoto und Sperre, Benachrichtigungen, Speicher, deine anderen Geräte, Schlafen und Neustart. Gefährliches frage ich dich vorher. Was ich erreiche, legst du unter Einstellungen › Assistent fest; dort liest du auch, was ich getan habe.
 agent.manual = Aus dem Handbuch, „{arg0}“: {arg1}
+agent.manual_instead = Aus dem Handbuch, „{arg0}“: {arg1}
+    {arg2}
 agent.undo.button = Rückgängig
 agent.undo.done = Zurückgenommen: {arg0} von {arg1} Änderungen.
 agent.undo.nothing = Es gibt nichts, was der Helfer zurücknehmen kann.

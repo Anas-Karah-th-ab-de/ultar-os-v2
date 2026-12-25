@@ -410,13 +410,22 @@ pub fn bar_apps(pinned: &[String], catalog: &[AppInfo], windows: &[ShellWindow])
 pub const UNKNOWN_APP_KEY: &str = "desk.app.unknown";
 
 /// Senders of the system that are not apps: id, name, icon.
-const SYSTEM_SENDERS: [(&str, &str, IconId); 6] = [
+const SYSTEM_SENDERS: [(&str, &str, IconId); 11] = [
     ("org.ultar.devd", "desk.note.app.devd", IconId::Usb),
+    ("org.ultar.helper", "desk.note.app.helper", IconId::Spark),
+    ("org.ultar.mesh", "desk.note.app.mesh", IconId::Mesh),
     ("org.ultar.power", "desk.note.app.power", IconId::Battery),
     ("org.ultar.shell", "brand.product", IconId::Mark),
     ("org.ultar.update", "desk.note.app.update", IconId::Download),
     ("org.ultar.volumed", "desk.note.app.volumed", IconId::Usb),
     ("org.ultar.session", "desk.note.app.session", IconId::Lock),
+    ("org.ultar.screend", "desk.app.remote", IconId::ScreenShare),
+    ("system.modeld", "desk.note.app.modeld", IconId::Spark),
+    (
+        "tech.code-craft.account",
+        "desk.note.app.account",
+        IconId::User,
+    ),
 ];
 
 /// Icon and name of the app `id` wherever the shell names one (notifications, the lock

@@ -1,15 +1,15 @@
 //! exFAT: the volume, its allocation bitmap and dirty flag, and the changes a person makes.
 
 use crate::common::{
-    dos_time, flush, le16, le32, le64, read_bytes, split, write_bytes, write_chain, Dev, Error, R,
+    flush, le16, le32, le64, read_bytes, room, split, write_bytes, write_chain, Dev, Error, R,
 };
 use crate::exfat_dir::{entry_set, set_stream, Stream, XEnt, XListing, BITMAP, MAX_SLOTS, UPCASE};
 use crate::grow::Growing;
 use crate::name;
 use crate::reading::Held;
 use crate::table::Table;
+use crate::times::{of_exfat, set_exfat, Item, Ns, When};
 use alloc::collections::BTreeSet;
-use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Where an exFAT volume's parts lie (bytes from the start of the partition).
@@ -220,7 +220,10 @@ impl ExFat {
             if n == 0 || last > u64::from(self.table.clusters) + 2 || !self.table.valid(first) {
                 return Err(Error::Damaged);
             }
-            return Ok((first..last as u32).collect());
+            let mut all = Vec::new();
+            room(&mut all, n as usize)?;
+            all.extend(first..last as u32);
+            return Ok(all);
         }
         let chain = self.table.chain(first)?;
         if bytes == 0 {
@@ -234,7 +237,8 @@ impl ExFat {
 
     fn load_bitmap(&mut self, dev: &mut impl Dev, first: u32, len: u64) -> R<()> {
         let need = u64::from(self.table.clusters).div_ceil(8);
-        if len < need {
+        // (as many clusters as it takes: a list of what a longer one names could be larger than the memory)
+        if len < need || len.div_ceil(self.g.cluster) != need.div_ceil(self.g.cluster) {
             return Err(Error::Damaged);
         }
         let contiguous = self.table.get(first) == 0;
@@ -245,6 +249,7 @@ impl ExFat {
         }
         sectors.truncate(need.div_ceil(512) as usize);
         let mut bits = Vec::new();
+        room(&mut bits, sectors.len() * 512)?;
         for s in &sectors {
             bits.extend(read_bytes(dev, *s, 512)?);
         }
@@ -265,9 +270,9 @@ impl ExFat {
         let contiguous = self.table.get(first) == 0;
         let mut raw = Vec::new();
         for c in self.clusters_of(first, len, contiguous)? {
-            raw.extend(read_bytes(dev, self.offset(c), self.g.cluster as usize)?);
+            let take = (len - raw.len() as u64).min(self.g.cluster);
+            raw.extend(read_bytes(dev, self.offset(c), take as usize)?);
         }
-        raw.truncate(len as usize);
         let mut map: Vec<u16> = (0..=u16::MAX).collect();
         let (mut ch, mut i) = (0usize, 0usize);
         while i + 1 < raw.len() && ch < map.len() {
@@ -292,8 +297,12 @@ impl ExFat {
                 break;
             }
             let off = self.offset(c);
-            raw.extend(read_bytes(dev, off, self.g.cluster as usize)?);
-            at.extend((0..self.g.cluster / 32).map(|i| off + i * 32));
+            let slots = read_bytes(dev, off, self.g.cluster as usize)?;
+            raw.try_reserve(slots.len()).map_err(|_| Error::NoMemory)?;
+            raw.extend(slots);
+            let more = self.g.cluster / 32;
+            at.try_reserve(more as usize).map_err(|_| Error::NoMemory)?;
+            at.extend((0..more).map(|i| off + i * 32));
         }
         Ok(XListing::parse(raw, at))
     }
@@ -339,14 +348,19 @@ impl ExFat {
         Ok((place, l, e))
     }
 
-    /// The entries of the folder at `path`: name, folder, size.
-    pub fn list(&self, dev: &mut impl Dev, path: &str) -> R<Vec<(String, bool, u64)>> {
+    /// What the folder at `path` holds (`""`: the root).
+    pub fn list(&self, dev: &mut impl Dev, path: &str) -> R<Vec<Item>> {
         let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
         let (place, _) = self.folder(dev, &parts)?;
         let l = self.listing(dev, place)?;
         Ok(l.ents
             .iter()
-            .map(|e| (e.name.clone(), e.dir(), if e.dir() { 0 } else { e.size }))
+            .map(|e| Item {
+                name: e.name.clone(),
+                dir: e.dir(),
+                size: if e.dir() { 0 } else { e.size },
+                times: of_exfat(&l.raw[e.slot * 32..e.slot * 32 + 32]),
+            })
             .collect())
     }
 
@@ -483,11 +497,11 @@ impl ExFat {
                 };
                 match old {
                     Some(e) => {
-                        x.rewrite(dev, &l, &e, &st)?;
+                        x.rewrite(dev, &l, &e, &st, Some(now))?;
                         x.release(e.first, e.size, e.contiguous);
                         Ok(())
                     }
-                    None => x.add(dev, place, &units, 0x20, &st, now),
+                    None => x.add(dev, place, &units, 0x20, &st, When::Now(now)),
                 }
             },
             need,
@@ -521,12 +535,12 @@ impl ExFat {
                 x.store(dev)?;
                 match old {
                     Some(e) => {
-                        x.rewrite(dev, &l, &e, &st)?;
+                        x.rewrite(dev, &l, &e, &st, Some(now))?;
                         if replaced {
                             x.release(e.first, e.size, e.contiguous);
                         }
                     }
-                    None => x.add(dev, place, &units, 0x20, &st, now)?,
+                    None => x.add(dev, place, &units, 0x20, &st, When::Now(now))?,
                 }
                 named(x);
                 Ok(())
@@ -535,10 +549,18 @@ impl ExFat {
         )
     }
 
-    /// Writes the stream of the set of `e` anew.
-    pub(crate) fn rewrite(&self, dev: &mut impl Dev, l: &XListing, e: &XEnt, st: &Stream) -> R<()> {
+    /// Writes the stream of the set of `e` anew; `now` (seconds since 1970): it has other content.
+    pub(crate) fn rewrite(
+        &self,
+        dev: &mut impl Dev,
+        l: &XListing,
+        e: &XEnt,
+        st: &Stream,
+        now: Option<u64>,
+    ) -> R<()> {
         let mut set = l.raw[e.slot * 32..(e.slot + e.count) * 32].to_vec();
         set_stream(&mut set, st);
+        set_exfat(&mut set, None, now.map(|n| n as Ns * 1_000_000_000));
         // the stream first, the file entry with the checksum last
         write_bytes(dev, l.at[e.slot + 1], &set[32..64])?;
         write_bytes(dev, l.at[e.slot], &set[..32])
@@ -552,16 +574,9 @@ impl ExFat {
         units: &[u16],
         attr: u16,
         st: &Stream,
-        now: u64,
+        when: When,
     ) -> R<()> {
-        let (date, time) = dos_time(now);
-        let set = entry_set(
-            units,
-            attr,
-            st,
-            &self.upcase,
-            u32::from(date) << 16 | u32::from(time),
-        );
+        let set = entry_set(units, attr, st, &self.upcase, when);
         let slots = set.len() / 32;
         let mut l = self.listing(dev, place)?;
         let start = match l.free_run(slots) {

@@ -75,6 +75,10 @@ pub trait Cfg {
     fn delay_us(&mut self, us: u32);
     /// Monotonic microseconds.
     fn now_us(&mut self) -> u64;
+    /// From now on all requests together may take `us`: after a quarter of it an attempt has only a
+    /// tenth of its time (a router that is there answers in less), at the end requests fail unsent.
+    /// `None`: no such limit.
+    fn limit(&mut self, us: Option<u64>);
 
     /// Reads one dword.
     fn read1(&mut self, route: Route, space: Space, port: u8, off: u16) -> Result<u32> {
@@ -116,11 +120,18 @@ pub struct Chan<T: Transport, C: Clock> {
     seq: u8,
     notices: VecDeque<Notice>,
     timeout_us: u64,
+    /// From when on attempts have less time, and until when requests are sent ([`Cfg::limit`]).
+    hurry: u64,
+    until: u64,
     /// Frames that did not decode (for reports).
     pub broken: u32,
     /// The last frame received and whether it decoded (diagnosis).
     pub last: Option<(Frame, Result<()>)>,
 }
+
+/// Most frames looked at in one go, and most reports that wait: a router that reports without an end keeps
+/// neither the core nor the memory. A plug event without room comes again (it is repeated until acknowledged).
+const AT_ONCE: usize = 64;
 
 impl<T: Transport, C: Clock> Chan<T, C> {
     /// A channel.
@@ -131,6 +142,8 @@ impl<T: Transport, C: Clock> Chan<T, C> {
             seq: 0,
             notices: VecDeque::new(),
             timeout_us: TIMEOUT_US,
+            hurry: u64::MAX,
+            until: u64::MAX,
             broken: 0,
             last: None,
         }
@@ -141,10 +154,17 @@ impl<T: Transport, C: Clock> Chan<T, C> {
         self.timeout_us = us;
     }
 
+    /// Keeps a report for [`Cfg::notices`] while there is room.
+    fn file(&mut self, n: Notice) {
+        if self.notices.len() < AT_ONCE {
+            self.notices.push_back(n);
+        }
+    }
+
     /// Takes frames that arrived and files them as notices; returns answers for `want`.
     fn pump(&mut self, want: Option<(Route, Addr)>) -> Option<Result<Packet>> {
-        while let Some(got) = self.t.recv() {
-            let f = match got {
+        for _ in 0..AT_ONCE {
+            let f = match self.t.recv()? {
                 Ok(f) => f,
                 Err(_) => {
                     self.broken += 1;
@@ -162,7 +182,7 @@ impl<T: Transport, C: Clock> Chan<T, C> {
                     route,
                     port,
                     unplug,
-                } => self.notices.push_back(Notice::Plug {
+                } => self.file(Notice::Plug {
                     route,
                     port,
                     unplug,
@@ -173,7 +193,7 @@ impl<T: Transport, C: Clock> Chan<T, C> {
                     if want.is_some_and(|(r, _)| r == route) {
                         return Some(Err(Error::Router(code)));
                     }
-                    self.notices.push_back(Notice::Error { route, code, port });
+                    self.file(Notice::Error { route, code, port });
                 }
                 Packet::ReadResp { route, addr, .. } | Packet::WriteResp { route, addr }
                     if want.is_some_and(|(r, a)| r == route && a.seq == addr.seq) =>
@@ -189,8 +209,13 @@ impl<T: Transport, C: Clock> Chan<T, C> {
     fn transact(&mut self, req: Packet, route: Route, addr: Addr) -> Result<Packet> {
         let frame = req.encode(false);
         for _ in 0..ATTEMPTS {
+            let now = self.clock.now_us();
+            if now >= self.until {
+                break;
+            }
             self.t.send(&frame)?;
-            let end = self.clock.now_us() + self.timeout_us;
+            let part = if now < self.hurry { 1 } else { 10 };
+            let end = self.until.min(now + self.timeout_us / part);
             let mut looks = 0u32;
             loop {
                 if let Some(r) = self.pump(Some((route, addr))) {
@@ -291,5 +316,11 @@ impl<T: Transport, C: Clock> Cfg for Chan<T, C> {
 
     fn now_us(&mut self) -> u64 {
         self.clock.now_us()
+    }
+
+    fn limit(&mut self, us: Option<u64>) {
+        let after = |us| self.clock.now_us() + us;
+        self.until = us.map_or(u64::MAX, after);
+        self.hurry = us.map_or(u64::MAX, |us| self.until - us / 4 * 3);
     }
 }

@@ -273,6 +273,16 @@ quelle = "https://wpewebkit.org/releases"
 textweg = "offen: Texte des Buildroot-Laufs (make legal-info) fehlen im Bündel"
 
 [[teil]]
+name = "EasyList und EasyPrivacy"
+version = "beim Bau geladen (Fassung und Datum in share/licenses/EasyList.txt des Bündels)"
+art = "daten"
+ort = "buendel"
+lizenz = "GPL-3.0-or-later OR CC-BY-SA-3.0-or-later"
+urheber = "The EasyList authors (https://easylist.to/)"
+quelle = "https://easylist.to/easylist/easylist.txt"
+textweg = "tools/release/web-bundle.sh (share/licenses/EasyList.txt und GPL-3.txt im Bündel)"
+
+[[teil]]
 name = "GStreamer mit gst-libav (FFmpeg)"
 art = "bibliothek"
 ort = "buendel"

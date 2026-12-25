@@ -11,8 +11,7 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> 
         hc.kbds.push(Kbd { slot, dci: 0, buf: 0, last: [0; 8] });
         return Ok(Some("Tastatur mit Maus"));
     }
-    let Some(&(addr, _, mp, interval)) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3) else { return Ok(None) };
-    let dci = (addr as u32 & 0xf) * 2 + 1;
+    let Some((dci, mp, interval)) = hc.reports_at(slot, d) else { return Ok(None) };
     config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, 7, mp as u32, interval)])?;
     hc.control(slot, 0x21, 0x0B, 0, d.iface as u16, 0, 0); // SET_PROTOCOL: Boot
     hc.control(slot, 0x21, 0x0A, 0, d.iface as u16, 0, 0); // SET_IDLE

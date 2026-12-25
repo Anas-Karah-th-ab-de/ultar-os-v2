@@ -190,16 +190,14 @@ fn the_standard_documents_come_out_as_pdf_and_as_a_sheet() {
             && text.contains("Unter dem Mindestbestand: 3")
             && text.contains("Nachbestellen")
     );
-    assert!(report::list(
-        table,
-        &rows,
-        &["artikel".into(), "preis".into()],
-        "Preisliste",
-        "2026-12-03",
-        &tr
-    )
-    .to_text()
-    .contains("Summe Preis: 8.27"));
+    // a sum of money as a person of that language writes it
+    let fields: [String; 2] = ["artikel".into(), "preis".into()];
+    for (lang, sum) in [(Lang::De, "Summe Preis: 8,27"), (Lang::En, "8.27")] {
+        let tr = i18n::translator(lang);
+        let list = report::list(table, &rows, &fields, "Preisliste", "2026-12-03", &tr);
+        let text = list.to_text();
+        assert!(text.contains(sum), "{lang:?}: {text}");
+    }
     assert!(report::row(table, &rows[0], "", "2026-12-03", &tr)
         .to_text()
         .contains("4006381333931"));

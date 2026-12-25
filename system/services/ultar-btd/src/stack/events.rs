@@ -123,6 +123,13 @@ impl Host {
                 self.up.push(Up::Ready(false));
             }
             (op::LE_CREATE_CONNECTION_CANCEL, s) => self.taken_back(s),
+            // Command Disallowed: the controller is still busy with something else
+            (
+                op::LE_SET_ADDRESS_RESOLUTION
+                | op::LE_CLEAR_RESOLVING_LIST
+                | op::LE_ADD_TO_RESOLVING_LIST,
+                0x0C,
+            ) => self.keys_refused(),
             _ => {}
         }
         self.answered(opcode);
@@ -206,12 +213,14 @@ impl Host {
             class: 0,
             appearance: None,
             rssi: None,
+            found: None,
             le: s.le,
             hid: false,
             audio: false,
             dual: false,
         });
         d.rssi = s.rssi.or(d.rssi);
+        d.found = d.found.or(s.rssi);
         if !s.le {
             d.class = s.class;
         }

@@ -4,9 +4,7 @@ use common::net::{addr, dev, dir, has, jobs_dir, linked, pair, paired, until};
 use std::net::SocketAddr;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::mesh::{
-    Activity, Capability, DeviceKind, OfferState, Right, SendOutcome,
-};
+use ultar_bus::messages::mesh::{Activity, Capability, DeviceKind, OfferState, Right, SendOutcome};
 use ultar_mesh::compute::{Job, LOCAL};
 use ultar_mesh::net::{Net, NetEvent, ANNOUNCE_EVERY};
 use ultar_mesh::node::Effect;

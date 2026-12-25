@@ -76,8 +76,8 @@ pub fn render(picture: &Picture, area: (u32, u32), ground: [u8; 3]) -> Vec<u8> {
                 let point = line[x * 4..].first_chunk();
                 point.map_or(0, |p| u32::from_le_bytes(*p))
             };
-            for (point, (x, right)) in points.iter_mut().zip(&columns) {
-                *point = between(at(*x), at((x + 1).min(pw - 1)), *right);
+            for (point, (x, over)) in points.iter_mut().zip(&columns) {
+                *point = between(at(*x), at((x + 1).min(pw - 1)), *over);
             }
         }
         let line = &mut out[((y0 + y) * aw + x0) * 4..][..w * 4];

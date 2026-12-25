@@ -35,6 +35,9 @@ agent.tells.notes_none = I keep nothing about this.
 agent.tells.tasks = Your tasks:
     {arg0}
 agent.tells.tasks_none = There are no tasks.
+agent.tells.update_none = Version {arg0} is running. No newer one is known; you can look for one in Settings › Updates.
+agent.tells.update_new = Version {arg0} is running. A newer one is there: Settings › Updates.
+agent.tells.update_restart = Version {arg0} is running. A newer one is installed and takes effect at the next restart.
 agent.sources = Sources:
 agent.looked = Looked at:
 agent.reminder = Reminder: {arg0}
@@ -131,6 +134,8 @@ agent.help.bluetooth = Bluetooth is switched in the quick settings; the arrow of
 agent.help.updates = Updates are under Settings › Updates. Without internet they can be installed from a USB drive.
 agent.help.helper = I can reach every part of the system you left open: open and close apps, read and change any setting, Wi-Fi, Bluetooth and airplane mode, sound, screenshot and lock, notifications, storage, your other devices, sleep and restart. Anything dangerous I ask you first. You choose what I reach and read what I did under Settings › Assistant.
 agent.manual = From the handbook, "{arg0}": {arg1}
+agent.manual_instead = From the handbook, "{arg0}": {arg1}
+    {arg2}
 agent.undo.button = Undo
 agent.undo.done = Taken back: {arg0} of {arg1} changes.
 agent.undo.nothing = There is nothing the helper can take back.

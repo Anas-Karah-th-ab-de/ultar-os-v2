@@ -5,6 +5,7 @@
 use super::archive::{format_of, note, parts_of, Format, Unpack};
 use super::volumes::Source;
 use super::{Fs, FsError, Loc};
+use sevenz_rust2::EntryDecision;
 use std::io::{BufReader, Read, Seek};
 
 /// Memory a decoder may take for its dictionary (KiB): 7z and xz archives name their own.
@@ -61,23 +62,27 @@ pub(super) fn un7z(
         e => e,
     })?;
     let mut end = Ok(());
-    let walked = archive.for_each_entries(|entry, data| {
+    let walked = archive.for_each_entries_with_decision(|entry, data| {
         let one = unpack.entry().and_then(|()| {
             let parts = parts_of(entry.name().as_bytes());
+            let date = super::dates::of_7z(entry);
             let one = parts.and_then(|parts| {
                 if entry.is_directory() {
-                    unpack.folder(&parts).map(|_| ())
+                    unpack.made(&parts, date)
                 } else if entry.is_anti_item() {
                     Err(FsError::Link)
                 } else {
-                    unpack.file(&parts, data)
+                    unpack.file(&parts, date, data)
                 }
             });
             note(one, failed)
         });
-        // `false` ends the walk: cancelled, full, or a bound reached
+        // cancelled, full, or a bound reached: nothing after it is tried, or it would hide that
         end = one;
-        Ok(end.is_ok())
+        Ok(match end {
+            Ok(()) => EntryDecision::Continue,
+            Err(_) => EntryDecision::Stop,
+        })
     });
     end?;
     walked.map_err(|e| match e {
@@ -114,9 +119,10 @@ pub fn locked(fs: &Fs, archive: &Loc) -> bool {
                 Err(e) => needs(&e),
                 // reading the first file's start shows whether the content is locked
                 Ok(mut archive) => archive
-                    .for_each_entries(|_, data| {
+                    .for_each_entries_with_decision(|_, data| {
                         let mut byte = [0u8; 1];
-                        data.read(&mut byte).map(|_| false).map_err(Into::into)
+                        let read = data.read(&mut byte).map(|_| EntryDecision::Stop);
+                        read.map_err(Into::into)
                     })
                     .is_err_and(|e| needs(&e)),
             }

@@ -1,5 +1,6 @@
 use super::*;
-use crate::read::{read, Found, MAX_FILE};
+use crate::read::{read, read_for, Found, MAX_FILE};
+use crate::rule::LOST;
 use crate::write::{file_name, write};
 
 const HERE: &str = "Europe/Berlin";
@@ -326,4 +327,67 @@ fn a_file_name_has_nothing_a_path_would_take_apart() {
     );
     assert_eq!(file_name("/", date(2026, 1, 5)), "2026-01-05.ics");
     assert!(file_name(&"ü".repeat(300), date(2026, 1, 5)).len() < 100);
+}
+
+/// An event of a file that repeats by `rule`.
+fn repeating(rule: &str) -> String {
+    format!("BEGIN:VEVENT\r\nUID:r\r\nDTSTART:20260105T100000\r\nRRULE:{rule}\r\nEND:VEVENT\r\n")
+}
+
+#[test]
+fn a_file_full_of_rules_that_never_come_is_soon_put_down() {
+    // the 31st of April: the library looks for it for thousands of years, each time
+    let never = "FREQ=MONTHLY;BYMONTHDAY=31;BYMONTH=4";
+    let few = found(&(repeating(never) + &repeating("FREQ=WEEKLY")));
+    assert_eq!((few.events.len(), few.refused), (1, 1));
+    // with no patience left the rest is not tried any more, and counted as refused
+    let tired = |body: &str| {
+        let file = format!("BEGIN:VCALENDAR\r\n{body}END:VCALENDAR\r\n");
+        let found = read_for(LOST, file.as_bytes(), here(), "x").unwrap();
+        (found.events.len(), found.refused)
+    };
+    let begun = std::time::Instant::now();
+    let many = repeating(never).repeat(2_000) + &repeating("FREQ=WEEKLY");
+    assert_eq!(tired(&many), (0, 2_001));
+    // also where a time zone names them, and whatever calendar of the file they are in
+    let change = |name: &str| {
+        format!(
+            "BEGIN:{name}\r\nDTSTART:19700101T030000\r\nTZOFFSETFROM:+0330\r\n\
+             TZOFFSETTO:+0320\r\nRRULE:{never}\r\nEND:{name}\r\n"
+        )
+    };
+    let zone = format!(
+        "BEGIN:VTIMEZONE\r\nTZID:Nowhere\r\n{}END:VTIMEZONE\r\n",
+        change("STANDARD").repeat(500)
+    );
+    let next = "END:VCALENDAR\r\nBEGIN:VCALENDAR\r\n";
+    let zones = format!("{zone}{next}").repeat(4) + &repeating("FREQ=DAILY");
+    assert_eq!(tired(&zones), (0, 1));
+    assert!(begun.elapsed().as_secs() < 60, "{:?}", begun.elapsed());
+}
+
+#[test]
+fn a_series_that_counts_far_gets_a_last_day() {
+    let near = one("DTSTART:20260105T100000\r\nRRULE:FREQ=DAILY;COUNT=10");
+    assert_eq!(near.rule, "FREQ=DAILY;COUNT=10");
+    assert_eq!(near.until, None);
+    let far = one("DTSTART:20260105T100000\r\nRRULE:FREQ=DAILY;COUNT=1000;INTERVAL=2");
+    assert_eq!(far.rule, "FREQ=DAILY;INTERVAL=2");
+    assert_eq!(far.until, Some(date(2031, 6, 26)));
+    let last = occurrences(&far, date(2031, 6, 1), 60, here());
+    assert_eq!(last.last().map(|w| w.date), Some(date(2031, 6, 26)));
+    // the years a calendar covers end before the count does
+    let long = one("DTSTART:20260105T100000\r\nRRULE:FREQ=YEARLY;INTERVAL=1;COUNT=9000");
+    assert_eq!(long.rule, "FREQ=YEARLY;INTERVAL=1;COUNT=9000");
+    let days = one("DTSTART:20260105T100000\r\nRRULE:FREQ=WEEKLY;COUNT=10000");
+    assert_eq!(days.rule, "FREQ=WEEKLY");
+    assert_eq!(days.until, Some(date(2200, 12, 29)));
+}
+
+#[test]
+fn an_alarm_ages_before_the_event_is_none() {
+    let trigger = format!("TRIGGER:-PT{}M", i64::MAX);
+    let alarm = format!("BEGIN:VALARM\r\n{trigger}\r\nEND:VALARM");
+    let e = one(&format!("DTSTART;VALUE=DATE:20260701\r\n{alarm}"));
+    assert_eq!(e.reminder, None);
 }

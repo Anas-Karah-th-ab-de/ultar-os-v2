@@ -1,6 +1,7 @@
 //! Where the files are and where the backup may go: the person's areas in the app's cell and the
 //! drives that can be written.
 
+use crate::fault::Fault;
 use crate::vault::{self, FOLDER};
 use std::path::{Path, PathBuf};
 use ultar_i18n::calendar::Date;
@@ -76,6 +77,26 @@ impl Places {
         let mut sticks: Vec<Stick> = roots.filter_map(stick).collect();
         sticks.sort_by(|a, b| a.root.cmp(&b.root));
         sticks
+    }
+
+    /// The backup called `name` for a run on it; the log says why there is none.
+    pub fn open(&self, name: &str) -> Result<PathBuf, Fault> {
+        if let Some((dir, _)) = self.backup(name) {
+            return Ok(dir);
+        }
+        let state = |root: PathBuf| match rustix::fs::statvfs(&root) {
+            Err(e) => format!("{e}"),
+            Ok(_) => match std::fs::metadata(root.join(FOLDER).join(name).join("config")) {
+                Err(e) => format!("no backup, {e}"),
+                Ok(_) => "there again, or read only".to_owned(),
+            },
+        };
+        let drives: Vec<String> = match std::fs::read_dir(&self.drives) {
+            Err(e) => vec![format!("the drives: {e}")],
+            Ok(all) => all.flatten().map(|e| state(e.path())).collect(),
+        };
+        eprintln!("ultar-backup: not on a drive ({})", drives.join("; "));
+        Err(Fault::Drive)
     }
 
     /// The backup called `name`, on whatever drive it is now, and that drive.

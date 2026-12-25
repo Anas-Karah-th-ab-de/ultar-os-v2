@@ -115,6 +115,8 @@ pub(crate) struct Popup {
     pub(crate) select: NodeId,
     pub(crate) highlight: usize,
     pub(crate) scroll: usize,
+    /// What the list needs to show its options in full (points).
+    pub(crate) width: u16,
 }
 
 /// A widget held down by one pointer, and which of its parts (tab, radio option).
@@ -191,6 +193,8 @@ impl InputState {
 #[derive(Default)]
 struct Dirty {
     layout: bool,
+    /// The surface got lower: after the layout the field typed into is brought back into view.
+    lower: bool,
     /// Every cached measurement is stale (language, scale, input mode, catalogs).
     remeasure: bool,
     full: bool,

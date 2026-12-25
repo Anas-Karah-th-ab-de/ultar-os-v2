@@ -126,17 +126,48 @@ fn free_dma_page(p: u64) {
     crate::iommu::dma_free(p, 1)
 }
 
+/// Time a device has for its answer to a request …
+const ANSWER_MS: u64 = 2_000;
+/// … and the time it has once it left [`SILENT`] of them without one, the last less than [`SILENT_MS`] ago. The requests
+/// run in the timer interrupt of the first processor: a keyboard that answers none cost it six to ten seconds for each
+/// of its interfaces, one with many of them the restart by the watchdog.
+const HURRY_MS: u64 = 100;
+const SILENT: u32 = 3;
+const SILENT_MS: u64 = 60_000;
+
 /// Ring aus TRBs (16 Byte) mit Link-TRB am Ende
 struct Ring {
     base: u64,
     idx: usize,
     cycle: u32,
+    /// Requests at this control endpoint without an answer, and when the last was given up (ms since the start).
+    silent: u32,
+    given_up: u64,
 }
 
 impl Ring {
     fn new(dma: DmaDev) -> Option<Ring> {
-        Some(Ring { base: dma_alloc(dma, 1)?, idx: 0, cycle: 1 })
+        Some(Ring::at(dma_alloc(dma, 1)?))
     }
+
+    /// An empty ring in the page at `base`.
+    fn at(base: u64) -> Ring {
+        Ring { base, idx: 0, cycle: 1, silent: 0, given_up: 0 }
+    }
+
+    /// How long the next request at this control endpoint waits for its answer.
+    fn patience(&self) -> u64 {
+        let lately = crate::arch::uptime_ms() < self.given_up + SILENT_MS;
+        if lately && self.silent >= SILENT { HURRY_MS } else { ANSWER_MS }
+    }
+
+    /// A request at this control endpoint got no answer.
+    fn unanswered(&mut self) {
+        let now = crate::arch::uptime_ms();
+        self.silent = if now < self.given_up + SILENT_MS { self.silent + 1 } else { 1 };
+        self.given_up = now;
+    }
+
     /// TRB einreihen; liefert seine Adresse
     fn push(&mut self, param: u64, status: u32, control: u32) -> u64 {
         let a = self.base + self.idx as u64 * 16;
@@ -332,6 +363,7 @@ impl Hc {
         let input = rt & 0x80 != 0;
         let trt = if len == 0 { 0 } else if input { 3 } else { 2 };
         let ring = self.ring(slot, 1)?;
+        let ms = ring.patience();
         ring.push(setup, 8, (TRB_SETUP << 10) | (1 << 6) | (trt << 16));
         if len > 0 {
             ring.push(buf, len as u32, (TRB_DATA << 10) | if input { 1 << 16 } else { 0 });
@@ -340,21 +372,45 @@ impl Hc {
         w32(self.db + slot as u64 * 4, 1);
         // nur Ereignisse des Steuerendpunkts: ein noch ausstehendes Ereignis eines anderen Endpunkts desselben
         // Geräts (isochrone Reste einer eben beendeten Kamera-Übertragung, Code 13) ist nicht die Antwort
-        let e = self.wait_for(|e| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == 1 && (e.param == st || e.code() != 1), 2000)?;
-        if e.code() == 6 {
-            // STALL (Gerät lehnt die Anfrage ab): Endpunkt 0 wieder freigeben, sonst schlagen alle weiteren Anfragen fehl
-            self.reset_ep(slot, 1);
-            return None;
+        let ours = |e: &Event| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == 1 && (e.param == st || e.code() != 1);
+        let answer = self.wait_for(ours, ms);
+        if let Some(e) = answer.filter(|e| matches!(e.code(), 1 | 13)) {
+            return Some((len as usize).saturating_sub((e.status & 0xff_ffff) as usize));
         }
-        matches!(e.code(), 1 | 13).then_some(len as usize - (e.status & 0xff_ffff) as usize)
+        // refused (STALL), an error on the way, or no answer
+        if answer.is_none() {
+            self.ring(slot, 1)?.unanswered();
+        }
+        self.let_go(slot, 1);
+        None
     }
 
-    /// Angehaltenen Endpunkt zurücksetzen (Reset Endpoint) und den Ring an die aktuelle Schreibstelle setzen
-    fn reset_ep(&mut self, slot: u32, dci: u32) {
-        self.command(0, (14 << 10) | (dci << 16) | (slot << 24));
+    /// Whether the device in `slot` leaves requests without an answer ([`HURRY_MS`]): none is repeated then.
+    fn mute(&mut self, slot: u32) -> bool {
+        self.ring(slot, 1).is_none_or(|r| r.patience() < ANSWER_MS)
+    }
+
+    /// The interrupt endpoint `d` reports through, as (DCI, packet size, interval); `None`: it has none of its own
+    /// (another interface of the device may have named the same one before).
+    fn reports_at(&mut self, slot: u32, d: &Desc) -> Option<(u32, u16, u8)> {
+        let &(addr, _, mp, interval) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3)?;
+        let dci = u32::from(addr & 0xf) * 2 + 1;
+        (dci > 1 && self.ring(slot, dci).is_none()).then_some((dci, mp, interval))
+    }
+
+    /// The controller lets go of what is queued at an endpoint: Stop Endpoint (15), Reset Endpoint (14, for a halted
+    /// one), then Set TR Dequeue Pointer (16) to the ring's next free TRB. Only then do the buffers of a transfer that
+    /// was given up belong to the driver again: a device that answered later than the driver waited wrote into a page
+    /// that was already somebody else's (the ring of its own next endpoint), and what was asked next waited behind it.
+    fn let_go(&mut self, slot: u32, dci: u32) {
+        let _ = self.command(0, (15 << 10) | (dci << 16) | (slot << 24));
+        let _ = self.command(0, (14 << 10) | (dci << 16) | (slot << 24));
         let Some(r) = self.ring(slot, dci) else { return };
         let deq = (r.base + r.idx as u64 * 16) | r.cycle as u64;
-        self.command(deq, (16 << 10) | (dci << 16) | (slot << 24));
+        let _ = self.command(deq, (16 << 10) | (dci << 16) | (slot << 24));
+        // late events of these transfers
+        self.pump();
+        self.pending.retain(|e| !(e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci));
     }
 
     /// Bulk-/Interrupt-Übertragung (seitenweise verkettet), liefert übertragene Bytes
@@ -374,11 +430,11 @@ impl Hc {
         }
         let _ = last;
         w32(self.db + slot as u64 * 4, dci);
-        let e = self.wait_for(|e| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci, ms)?;
-        if !matches!(e.code(), 1 | 13) {
+        let Some(e) = self.wait_for(|e| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci, ms) else {
+            self.let_go(slot, dci);
             return None;
-        }
-        Some(len - (e.status & 0xff_ffff) as usize)
+        };
+        matches!(e.code(), 1 | 13).then_some(len.saturating_sub((e.status & 0xff_ffff) as usize))
     }
 
     /// Bulk transfer of the mass storage driver (Bulk-Only): like [`Hc::transfer`], but the answer is the event of THIS transfer: the one for its last TRB, or – with a short packet – the
@@ -426,22 +482,12 @@ impl Hc {
         Some(at + n.saturating_sub(rest))
     }
 
-    /// An endpoint after a failed or abandoned transfer: Stop Endpoint (15), Reset Endpoint (14, for a
-    /// halted one), then Set TR Dequeue Pointer (16) to the ring's next free TRB, so TRBs the device never
-    /// finished are skipped; and the device's own halt cleared (CLEAR_FEATURE ENDPOINT_HALT).
+    /// An endpoint after a failed or abandoned transfer: [`Hc::let_go`], and the device's own halt cleared
+    /// (CLEAR_FEATURE ENDPOINT_HALT).
     fn recover(&mut self, slot: u32, dci: u32) {
-        let _ = self.command(0, (15 << 10) | (dci << 16) | (slot << 24));
-        let _ = self.command(0, (14 << 10) | (dci << 16) | (slot << 24));
-        let Some(r) = self.ring(slot, dci) else { return };
-        let deq = (r.base + r.idx as u64 * 16) | r.cycle as u64;
-        let _ = self.command(deq, (16 << 10) | (dci << 16) | (slot << 24));
-        // drop late events of the abandoned transfer
-        self.pump();
-        self.pending.retain(|e| !(e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci));
-        if dci > 1 {
-            let addr = (dci / 2) as u16 | if dci % 2 == 1 { 0x80 } else { 0 };
-            let _ = self.control(slot, 0x02, 0x01, 0, addr, 0, 0); // CLEAR_FEATURE(ENDPOINT_HALT)
-        }
+        self.let_go(slot, dci);
+        let addr = (dci / 2) as u16 | if dci % 2 == 1 { 0x80 } else { 0 };
+        let _ = self.control(slot, 0x02, 0x01, 0, addr, 0, 0); // CLEAR_FEATURE(ENDPOINT_HALT)
     }
 }
 
@@ -706,7 +752,7 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
         hc.control(slot, 0x80, 6, 0x0200 | ci as u16, 0, total as u16, buf).ok_or("Konfiguration fehlt")?;
         // SAFETY: `total <= 4096` (clamped above) stays inside the DMA page `buf`; the transfer completed.
         let cd: Vec<u8> = unsafe { core::slice::from_raw_parts(buf as *const u8, total) }.to_vec();
-        let cfg_val = cd[5];
+        let cfg_val = *cd.get(5).ok_or("Konfiguration zu kurz")?;
         let ifs = parse_descs(&cd, cfg_val);
         configs.push((cfg_val, cd, ifs));
     }
@@ -729,7 +775,13 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
     let mut cam_bound = false;
     let mut sound_bound = false;
     let mut net_bound = false;
+    let mut hid = 0;
     for d in &ifs {
+        // (each keyboard or mouse needs an input endpoint of its own, and a device has fifteen)
+        hid += u32::from(d.class == 3);
+        if d.class == 3 && hid > 15 {
+            continue;
+        }
         if d.class == 9 && hub.is_none() {
             // Hub (USB 2.0 Kap. 11 / USB 3.2 Kap. 10)
             let ss = speed >= 4;
@@ -841,9 +893,9 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
         }
     }
     hotplug::register(hc, &lage, slot, speed, &dd, &ifs);
-    if let Some((nports, pwr, ss)) = hub {
+    if let Some((ports, pwr_ms, ss)) = hub {
         crate::kprintln!("[xhci] Port {}: {what}", lage.name());
-        hub::start(hc, hub::Hub { slot, ports: nports, pwr_ms: pwr, ss, speed, lage, buf: 0 });
+        hub::start(hc, hub::Hub { slot, ports, pwr_ms, ss, speed, lage, buf: 0, again: 0 });
         return Ok(format!("Hub {vid:04x}:{pid:04x} fertig"));
     }
     Ok(what)
@@ -977,7 +1029,7 @@ fn start(r: &Regs, pages: &mut Pages) -> Result<(u64, Ring, u64)> {
         w64(dcbaa, arr);
     }
     w64(r.op + 0x30, dcbaa);
-    let cmd = Ring { base: pages.take(0, 1).ok_or(NO_MEMORY)?, idx: 0, cycle: 1 };
+    let cmd = Ring::at(pages.take(0, 1).ok_or(NO_MEMORY)?);
     w64(r.op + 0x18, cmd.base | 1);
     // Ereignisring mit einem Segment
     let ev = pages.take(0, EV_RING * 16 / 4096).ok_or(NO_MEMORY)?;

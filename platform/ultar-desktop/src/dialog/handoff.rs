@@ -70,14 +70,12 @@ fn offered(view: &mut View, root: NodeId, p: &AskHandoff, tr: &Translator) -> Re
     let card = view.ui.add(root, Card::new().flex(row))?;
     let icon = Icon::new(IconId::KindText).color(ColorRole::TextMuted);
     view.ui.add(card, icon)?;
-    let column = view
-        .ui
-        .add_sized(card, Flex::column(), Sizing::grow(1))?;
+    let column = view.ui.add_sized(card, Flex::column(), Sizing::grow(1))?;
     let strong = TextSpec::new(TypeSize::S15)
         .weight(Weight::Semibold)
         .overflow(Overflow::Wrap);
     view.ui
-        .add(column, Text::new(Label::data(&what)).spec(strong))?;
+        .add(column, Text::new(Label::name(&what)).spec(strong))?;
     let line = Text::new(Label::data(&detail(p, tr))).spec(ON_CARD);
     view.ui.add(column, line.color(ColorRole::TextMuted))?;
     if p.draft {

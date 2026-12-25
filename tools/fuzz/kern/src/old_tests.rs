@@ -2,17 +2,20 @@
 //! Everything the writer does there is checked by `e2fsck` after every step, read back by the reader
 //! and by `debugfs`, and leaves as many free blocks as there were when all of it is removed again.
 
-use crate::writer_tests::{debugfs, e2fsck, free_blocks, mkfs, mkfs_as, on_disk, run, scratch, ONE};
+use crate::writer_tests::{
+    debugfs, e2fsck, free_blocks, mkfs, mkfs_as, on_disk, revision_0, run, scratch, ONE,
+};
 use crate::Ext4;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Kind, options: block sizes, inode sizes, with and without a journal and types in the entries.
+/// Kind, options: block sizes, inode sizes, with and without a journal and types in the entries;
+/// the one without features is of revision 0.
 const KINDS: [(&str, &[&str]); 7] = [
     ("ext2", &["-b", "1024"]),
     ("ext2", &["-b", "4096", "-O", "^filetype"]),
-    ("ext2", &["-r", "0", "-b", "1024", "-O", "none"]),
+    ("ext2", &["-b", "1024", "-I", "128", "-O", "none"]),
     ("ext3", &["-b", "1024"]),
     ("ext3", &["-b", "2048", "-I", "128"]),
     ("ext3", &["-b", "4096"]),
@@ -155,6 +158,9 @@ fn file_systems_without_extents_are_written() {
         println!("== {kind} {opts:?}");
         let dir = scratch(&format!("alt{k}"));
         let img = mkfs_as(kind, &dir, opts, "48M", None);
+        if opts.contains(&"none") {
+            revision_0(&img);
+        }
         let bs = opts[opts.iter().position(|o| *o == "-b").unwrap() + 1].parse().unwrap();
         let before = free_blocks(&img);
         let mut model = Model::new();
@@ -257,6 +263,9 @@ fn devices_and_pipes_have_no_blocks() {
         debugfs(&img, cmds, true);
         on_disk(&img, |fs| {
             fs.symlink("zeiger", "irgendwohin", (0, 0)).unwrap();
+            // (`stat` gave every link the time the system had started, VM 25.12.2026)
+            let made = fs.times("zeiger").unwrap().modified / crate::SECOND;
+            assert_eq!(made as u64, crate::syscall::epoch_secs());
         });
         e2fsck(&img, &["-fn"]);
         let before = free_blocks(&img);
@@ -336,15 +345,17 @@ fn a_block_of_attributes_goes_with_its_last_inode() {
 fn the_first_file_over_2_gib_is_noted() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     for (kind, opts, fits) in [
-        ("ext3", ["-b", "4096", "-O", "^large_file,^resize_inode"], true),
-        ("ext2", ["-b", "4096", "-O", "none"], false),
+        ("ext3", &["-b", "4096", "-O", "^large_file,^resize_inode"][..], true),
+        ("ext2", &["-b", "4096", "-I", "128", "-O", "none"][..], false),
     ] {
         let dir = scratch("alt-2g");
         let src = dir.join("src");
         std::fs::create_dir_all(&src).unwrap();
         std::fs::File::create(src.join("loch")).unwrap().set_len((2 << 30) - 4096).unwrap();
-        let rev: &[&str] = if fits { &[] } else { &["-r", "0"] };
-        let img = mkfs_as(kind, &dir, &[&opts[..], rev].concat(), "16M", Some(&src));
+        let img = mkfs_as(kind, &dir, opts, "16M", Some(&src));
+        if !fits {
+            revision_0(&img);
+        }
         let has = |img: &Path| run(Command::new("dumpe2fs").arg("-h").arg(img)).contains("large_file");
         assert!(!has(&img));
         on_disk(&img, |fs| {

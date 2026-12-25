@@ -169,7 +169,7 @@ impl Smp {
             // A USB controller brings data and events on two pipes: who the device is may be here
             // before the news that the link is encrypted. It counts only after that news.
             (0x08, Phase::WaitEncryption) if self.central && self.k.irk.is_none() => {
-                self.k.irk = Some(Zeroizing::new(swap(&arr16(body)?)));
+                self.k.irk = Some(Zeroizing::new(arr16(body)?));
                 Ok(Vec::new())
             }
             (0x09, Phase::WaitEncryption) if self.k.irk.is_some() && self.k.identity.is_none() => {
@@ -177,7 +177,7 @@ impl Smp {
                 Ok(Vec::new())
             }
             (0x08, Phase::WaitIdentity) => {
-                self.k.irk = Some(Zeroizing::new(swap(&arr16(body)?)));
+                self.k.irk = Some(Zeroizing::new(arr16(body)?));
                 self.phase = Phase::WaitIdentityAddr;
                 Ok(Vec::new())
             }
@@ -517,11 +517,11 @@ impl Smp {
         self.finish(None)
     }
 
-    /// The device said who it is. One with a fixed address on air is that address, whatever it
-    /// says: some mice name another one, under which nobody reaches them.
+    /// The device said who it is. That counts for one that changes its address; any other is the
+    /// address it has on air, whatever it says (some mice name one under which nobody finds them).
     fn identified(&mut self, addr: Addr) -> Vec<Out> {
-        let fixed = !self.peer.random || self.peer.bytes[5] >> 6 == 0b11;
-        let irk = self.k.irk.take().filter(|_| !fixed || addr == self.peer);
+        let private = self.peer.private() && addr.fixed();
+        let irk = self.k.irk.take().filter(|_| private);
         self.finish(irk.map(|irk| (irk, addr)))
     }
 

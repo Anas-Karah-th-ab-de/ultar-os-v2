@@ -115,6 +115,30 @@ rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a time given to a file that is open is gone when it is closed: what is unpacked or copied is of today"
+datei = "kernel/ultar-kern/src/perm/times.rs"
+alt = '    crate::ofile::settle(host)?;'
+neu = '    let _ = crate::ofile::settle;'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "who may write a file gives it any time, although it is somebody else's"
+datei = "kernel/ultar-kern/src/perm/times.rs"
+alt = 'let writes = !given || self.drive;'
+neu = 'let writes = !given || self.drive || self.cred.euid() != 0;'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a tmpfs whose options name no owner is root's, not of the one who mounts it"
+datei = "kernel/ultar-kern/src/isolation/calls.rs"
+alt = 'whose(Kind::User, uid, iso.cred.euid())?, whose(Kind::Group, gid, iso.cred.egid())?'
+neu = 'whose(Kind::User, uid, 0)?, whose(Kind::Group, gid, 0)?'
+rot = 'FAIL  (RECHTETEST|ZELLTEST): ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "a record lock of one process does not stop another (two writers in one database)"
 datei = "kernel/ultar-kern/src/reclock/table.rs"
 alt = '.filter(|l| l.meets(ask.from, ask.to))'
@@ -246,12 +270,62 @@ rot = 'FAIL  scheduler stack of the first core: the guard page catches it'
 
 [[probe]]
 tor = ["PANIK-TEST"]
+fehler = "a core clears the mark in the scheduler stack of another one, which uses it right now"
+datei = "kernel/ultar-kern/src/apic.rs"
+alt = '.find(mine)?;'
+neu = '.find(|b| *b != 0 && !mine(b))?;'
+stuecke = ["kern-panik"]
+rot = 'FAIL  scheduler stack of another core: 40 KiB of it stay what they were'
+
+[[probe]]
+tor = ["PANIK-TEST"]
 fehler = "a system call that stores a large file on a slow disk lets the watchdog run out"
 datei = "kernel/ultar-kern/src/wachhund.rs"
-alt = 'if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) {'
-neu = 'if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) && now == 0 {'
+alt = 'if now >= NEXT.load(Ordering::Relaxed) && now.saturating_sub(DONE[me].load(Ordering::Relaxed)) < REQUEST_MS {'
+neu = 'if now >= NEXT.load(Ordering::Relaxed) && now.saturating_sub(DONE[me].load(Ordering::Relaxed)) < REQUEST_MS && now == 0 {'
 stuecke = ["kern-panik"]
 rot = 'FAIL  slow disk: the machine was not restarted meanwhile'
+
+[[probe]]
+tor = ["PANIK-TEST"]
+fehler = "the first processor waits for another one that stores a large file, and the watchdog runs out"
+datei = "kernel/ultar-kern/src/paging/mark.rs"
+alt = 'crate::wachhund::waits(sp.smp.core.load(Ordering::Relaxed));'
+neu = ''
+stuecke = ["kern-panik"]
+rot = 'FAIL  slow disk: the machine was not restarted for it'
+
+[[probe]]
+tor = ["PANIK-TEST"]
+fehler = "the first processor waits for another one that stores a large file, and nobody reads the keyboard and the network"
+datei = "kernel/ultar-kern/src/paging/mark.rs"
+alt = 'crate::proc::between::standing(&mut next);'
+neu = 'next += 1;'
+stuecke = ["kern-panik"]
+rot = 'FAIL  slow disk: keys and the network reach the other programs'
+
+[[probe]]
+tor = ["PANIK-TEST"]
+fehler = "the look for the switch of USB4 comes every 20 ms in the first minute and waits behind whoever stores a file"
+stuecke = ["kern-panik"]
+rot = 'FAIL  slow disk: keys and the network reach the other programs'
+[[probe.aenderung]]
+datei = "kernel/ultar-kern/src/drivers/usb4.rs"
+alt = 'const OPTIN_EVERY_MS: u64 = 500;'
+neu = 'const OPTIN_EVERY_MS: u64 = 20;'
+[[probe.aenderung]]
+datei = "kernel/ultar-kern/src/drivers/usb4.rs"
+alt = 'if !crate::fs::at_rest() {'
+neu = 'if false && crate::fs::at_rest() {'
+
+[[probe]]
+tor = ["PANIK-TEST"]
+fehler = "a core that waits for one that hangs counts as at work as long as any disk does"
+datei = "kernel/ultar-kern/src/wachhund.rs"
+alt = 'let done = DONE[other % DONE.len()].load(Ordering::Relaxed);'
+neu = 'let done = DONE.iter().map(|d| d.load(Ordering::Relaxed)).max().unwrap_or(other as u64);'
+stuecke = ["kern-panik"]
+rot = 'FAIL  watchdog: the first core waits for one that hangs'
 
 [[probe]]
 tor = ["FERNTEST-ENDE"]
@@ -515,6 +589,38 @@ neu = 'w.put(if sack && o.mss == 0 { &[4, 2] } else { &[1, 1] });'
 rot = 'FEHLER .*SACK'
 
 [[probe]]
+tor = ["TCP-VERLUST"]
+fehler = "one forged segment, its time far ahead, makes every real one of the connection an old one"
+datei = "drivers/kernel/tcp/src/stamp.rs"
+alt = '!before(told, seq) && !before(end, told)'
+neu = '!before(told, seq) && !before(end, seq)'
+rot = 'FEHLER .*forged segment.*every byte arrived'
+
+[[probe]]
+tor = ["TCP-VERLUST"]
+fehler = "a peer that asks whether anybody is still there gets no answer"
+datei = "drivers/kernel/tcp/src/lib.rs"
+alt = 'seq.wrapping_add(1) == rcv_nxt'
+neu = 'seq.wrapping_add(1) == rcv_nxt && seq == rcv_nxt'
+rot = "FEHLER .*question whether anybody is there"
+
+[[probe]]
+tor = ["TCP-VERLUST"]
+fehler = "a peer that lost its power stays connected, whatever the program wishes"
+datei = "drivers/kernel/tcp/src/alive.rs"
+alt = 'if !self.on || silent <'
+neu = 'if self.on || silent <'
+rot = 'FEHLER .*peer that lost its power'
+
+[[probe]]
+tor = ["TCP-VERLUST"]
+fehler = "forged data that hits the window gets into the connection, whatever its segment acknowledges"
+datei = "drivers/kernel/tcp/src/lib.rs"
+alt = '!before(nxt, ack) && !before(ack, una.wrapping_sub(window))'
+neu = 'window > 0 || !before(nxt, ack) && !before(ack, una.wrapping_sub(window))'
+rot = 'FEHLER .*forged data between.*every byte arrived'
+
+[[probe]]
 tor = ["KARTEN-E2E"]
 fehler = "an app bound to one network goes out over the other"
 datei = "kernel/ultar-kern/src/karten.rs"
@@ -697,11 +803,27 @@ rot = 'FAIL  ZELLTEST-EXT4'
 
 [[probe]]
 tor = ["EXT4TEST (1 KiB)", "EXT4TEST (4 KiB)"]
+fehler = "a time that was given has whole seconds after the restart"
+datei = "kernel/ultar-kern/src/ext4/times.rs"
+alt = 'let nanos = if held == secs { ns.rem_euclid(SECOND) } else { 0 };'
+neu = 'let nanos = if held == i64::MAX { ns.rem_euclid(SECOND) } else { 0 };'
+rot = 'FAIL  EXT4TEST \(times after the hard stop\)'
+
+[[probe]]
+tor = ["EXT4TEST (1 KiB)", "EXT4TEST (4 KiB)"]
 fehler = "a file the disk has no room for counts as stored"
 datei = "kernel/ultar-kern/src/fs.rs"
 alt = 'let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };'
 neu = 'let ok = |stored: bool| if stored || ENOSPC == 28 { Ok(()) } else { Err(-ENOSPC) };'
 rot = 'FAIL  '
+
+[[probe]]
+tor = ["GROSSDATEI"]
+fehler = "a file that does not fit in the reader's memory as a whole is not opened"
+datei = "kernel/ultar-kern/src/bigfile.rs"
+alt = 'let found = open_from(path, 1)?;'
+neu = 'let found = open_from(path, MIN_BYTES)?;'
+rot = 'GROSSDATEI: FAIL who has less memory than the file reads it all the same'
 
 [[probe]]
 tor = ["GROSSDATEI"]
@@ -781,6 +903,14 @@ rot = 'FAIL  the (2.2 GiB file|end of the 2.2 GiB file)'
 
 [[probe]]
 tor = ["SICHERUNG"]
+fehler = "every piece of a backup opens its file anew, and the kernel reads all of it each time"
+datei = "apps/ultar-backup/src/drive.rs"
+alt = 'let file = match open.iter().position(|(p, _)| p == path) {'
+neu = 'let file = match open.iter().position(|(p, _)| p == path && p.is_dir()) {'
+rot = '^SICHERUNG: FAIL \d+ MB read for a backup'
+
+[[probe]]
+tor = ["SICHERUNG"]
 fehler = "a damaged backup is told to be whole"
 datei = "apps/ultar-backup/src/vault.rs"
 alt = 'self.told(found.is_ok())'
@@ -794,6 +924,22 @@ datei = "drivers/kernel/fatw/src/fat.rs"
 alt = 'put32(&mut s, 488, self.free_clusters());'
 neu = 'put32(&mut s, 488, self.free_clusters() + 1000);'
 rot = 'FAIL  fsck.fat -n'
+
+[[probe]]
+tor = ["STICK-SCHREIBEN"]
+fehler = "a file on a stick is copied when it gets another name"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new))?;'
+neu = 'let done = rename_on_fat(old, old).or_else(|| rename_on_ext4(old, new))?;'
+rot = 'GROSSDATEI: FAIL renamed by its name alone'
+
+[[probe]]
+tor = ["STICK-SCHREIBEN"]
+fehler = "a FAT stick does not keep the time a file is given"
+datei = "drivers/kernel/fatw/src/times.rs"
+alt = '        put16(e, 24, date);'
+neu = '        let _ = date;'
+rot = 'FAIL  (giving times on the sticks|fat: the times on the host)'
 
 [[probe]]
 tor = ["STICK-WECHSEL"]
@@ -1063,6 +1209,14 @@ rot = 'FAIL  .*outside'
 
 [[probe]]
 tor = ["PCI-HOTPLUG"]
+fehler = "a port passes on what a device sends under the name of another one: the IOMMU gives it the domain of that one"
+datei = "drivers/kernel/pcie/src/cap.rs"
+alt = 'c.write16(at, a + 6, can as u16);'
+neu = 'c.write16(at, a + 6, can as u16 & 0x1e);'
+rot = 'FAIL  .*every port checks who sends'
+
+[[probe]]
+tor = ["PCI-HOTPLUG"]
 fehler = "a wait for a disk leaves the interrupts of core 0 off: its timer stands still, the watchdog restarts the machine"
 datei = "kernel/ultar-kern/src/irqwait.rs"
 alt = 'crate::apic::without_interrupts(|| halt_unless_off(line, done))'
@@ -1189,5 +1343,71 @@ alt = '[ "${OHNE_VERBUND:-0}" = 1 ] && settings='
 neu = '[ "${OHNE_VERBUND:-0}" = nie ] && settings='
 stuecke = []
 rot = 'ABBILD-OHNE-VERBUND: FEHLER .Einstellungen ohne --without mesh'
+
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a folder on a prepared stick is read up to 1 GiB, its chain runs in a circle"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'self.chain(c, 65_536 * 32).unwrap_or_default()'
+neu = 'self.chain(c, u64::MAX).unwrap_or_default()'
+rot = 'FAIL  folders whose chains run in a circle'
+
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a stick that names blocks of 256 bytes stops the kernel (it divides by the sectors in one)"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/disk.rs"
+alt = 'if !matches!(d.bsize, 512 | 1024 | 2048 | 4096) {'
+neu = 'if d.bsize == 0 || d.bsize > 4096 {'
+rot = 'FAIL  a stick with blocks of 256 bytes'
+
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a USB device that names a configuration of 4 bytes stops the kernel (it reads the sixth)"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
+alt = '*cd.get(5).ok_or("Konfiguration zu kurz")?;'
+neu = 'cd[5];'
+rot = 'FAIL  a stick with a configuration of 4 bytes'
+
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a request without an answer stays with the controller: what a USB device answers late lands in memory that is somebody else's"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
+alt = 'self.let_go(slot, 1);'
+neu = ''
+rot = 'FAIL  a request without an answer is taken back'
+
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a hub that does not answer is asked for each of its 120 ports, two seconds every time"
+rot = 'FAIL  a hub that does not answer is given up'
+[[probe.aenderung]]
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/hub.rs"
+alt = 'const POWER_MS: u64 = 5_000;'
+neu = 'const POWER_MS: u64 = 5_000_000;'
+[[probe.aenderung]]
+datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
+alt = 'const SILENT: u32 = 3;'
+neu = 'const SILENT: u32 = u32::MAX;'
+
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a hub that does not answer is asked again at every look: the first processor is hardly ever free"
+rot = 'FAIL  afterwards it is asked only now and then'
+[[probe.aenderung]]
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/hub.rs"
+alt = 'const REST: u64 = 20;'
+neu = 'const REST: u64 = 0;'
+[[probe.aenderung]]
+datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
+alt = 'const SILENT: u32 = 3;'
+neu = 'const SILENT: u32 = u32::MAX;'
+
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a keyboard that answers nothing gets two seconds for each request, whatever it left without an answer before"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
+alt = 'const SILENT: u32 = 3;'
+neu = 'const SILENT: u32 = u32::MAX;'
+rot = 'FAIL  a keyboard of 15 interfaces that does not answer keeps the first processor seconds'
 
 [ohne]

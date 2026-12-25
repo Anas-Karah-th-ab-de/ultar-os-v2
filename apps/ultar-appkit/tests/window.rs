@@ -11,6 +11,7 @@ use ultar_i18n::Lang;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::{NodeId, Ui};
+use ultar_ui::widgets::Widget;
 
 fn ui(lang: Lang) -> Ui {
     Ui::new(
@@ -126,6 +127,53 @@ fn every_screen_builds_and_its_buttons_answer() {
             }
         }
     }
+}
+
+/// The VM of the device run, 25 December 2026: the words of the tiles and the fields of the form
+/// stood on the frame of their card, every row of buttons had a frame, and the tiles one below
+/// the other.
+#[test]
+fn a_card_keeps_its_content_off_its_frame_and_tiles_stand_side_by_side() {
+    let tr = i18n::translator(Lang::De);
+    for t in templates::TEMPLATES {
+        let plan = templates::make(t.id, "Test", &tr).unwrap();
+        let place = std::env::temp_dir().join("appkit-none");
+        let places = Places {
+            data: place.clone(),
+            seed: place,
+            out: None,
+        };
+        let mut app = App::open(plan.clone(), places);
+        for n in 0..plan.screens.len() {
+            app.act(Act::Screen(n), &tr);
+            let mut ui = ui(Lang::De);
+            window::build(&mut ui, &app).unwrap();
+            ui.layout();
+            let nodes = all(&ui, ui.root());
+            let cards = nodes
+                .iter()
+                .filter(|n| matches!(ui.widget(**n), Some(Widget::Card(_))));
+            let mut tiles = Vec::new();
+            for card in cards {
+                let frame = ui.rect(*card).unwrap();
+                for inner in ui.children(*card) {
+                    let r = ui.rect(*inner).unwrap();
+                    let gap = (r.x - frame.x).min(r.y - frame.y);
+                    assert!(gap > 15.5, "{} screen {n}: {gap}", t.id);
+                }
+                tiles.push(frame);
+            }
+            if app.parts().iter().any(|p| p.part == "tiles") {
+                assert!(!tiles.is_empty(), "{}", t.id);
+                assert!(tiles.iter().all(|r| r.y == tiles[0].y), "{tiles:?}");
+            }
+        }
+    }
+}
+
+fn all(ui: &Ui, node: NodeId) -> Vec<NodeId> {
+    let inner = ui.children(node).iter().flat_map(|n| all(ui, *n));
+    std::iter::once(node).chain(inner).collect()
 }
 
 #[test]

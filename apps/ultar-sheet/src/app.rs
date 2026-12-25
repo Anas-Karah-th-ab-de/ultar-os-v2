@@ -185,6 +185,18 @@ impl SheetApp {
         self.ui.translator().t(key).into_owned()
     }
 
+    /// A number of things as the window's language writes it.
+    pub(crate) fn number(&self, n: usize) -> String {
+        ultar_i18n::numbers::format_uint(n as u64, self.ui.translator().lang())
+    }
+
+    /// How much is opened at most.
+    pub(crate) fn too_big(&self) -> Label {
+        let mb = (crate::file::MAX_BYTES >> 20).to_string();
+        let cells = self.number(ultar_office::xlsx::MAX_CELLS);
+        Label::key_with("sheet.too_big", &[("mb", &mb), ("cells", &cells)])
+    }
+
     /// The window title: the workbook's name, with a dot while unsaved.
     pub fn title(&self) -> String {
         let name = self
@@ -270,6 +282,7 @@ impl SheetApp {
                 }
                 self.warn_lossy();
                 self.offer_recovery();
+                self.warn_beyond();
             }
             Err(DocError::TooBig) => self.state = State::TooBig,
             Err(e) => self.state = State::Damaged(e),

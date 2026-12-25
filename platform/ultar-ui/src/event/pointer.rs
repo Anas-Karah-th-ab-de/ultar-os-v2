@@ -147,6 +147,7 @@ impl Ui {
             select: id,
             highlight,
             scroll: 0,
+            width: self.popup_width(id),
         };
         let rows = self.popup_rows(id);
         keep_visible(&mut popup, rows);

@@ -367,7 +367,8 @@ fn long_ago(seat: &Seat, at: &str, text: &str) {
 fn a_clean_up_takes_only_the_old_files_of_the_person_in_front() {
     let seat = Seat::new("people-clean");
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    let now = since.unwrap().as_secs();
+    // (the files come today: they are looked at in a hundred days)
+    let now = since.unwrap().as_secs() + 100 * 86_400;
     let record = format!("[Trash Info]\nPath=x\nDeletionDate={}\n", now - 40 * 86_400);
     let old = |of: &str| {
         long_ago(&seat, &format!("areas/downloads/{of}.iso"), "old");

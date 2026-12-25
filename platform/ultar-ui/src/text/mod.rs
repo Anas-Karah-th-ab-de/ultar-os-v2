@@ -129,13 +129,50 @@ impl TextStyle {
 }
 
 /// Wraps `text` in a first-strong isolate so that it keeps its own direction inside text of
-/// the other direction (for example `3840 × 2160` or `60 Hz` inside Arabic).
+/// the other direction (for example `3840 × 2160` or `60 Hz` inside Arabic). `text` may be a
+/// stranger's – the name of a file, a title: it neither turns its own letters round nor what
+/// follows it.
 pub fn isolate(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 6);
     out.push('\u{2068}');
-    out.push_str(text);
+    out.push_str(&unturned(text));
     out.push('\u{2069}');
     out
+}
+
+/// `text` without the characters that make `Bild\u{202E}gpj.exe` look like `Bildexe.jpg`:
+/// embeddings, overrides, right-to-left isolates, and an isolate that is not whole. The whole
+/// ones of a text that was put together stay.
+fn unturned(text: &str) -> std::borrow::Cow<'_, str> {
+    let turns = |c: char| matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    if !text.contains(turns) {
+        return text.into();
+    }
+    let (mut begun, mut whole) = (Vec::new(), std::collections::BTreeSet::new());
+    for (at, c) in text.char_indices() {
+        match c {
+            '\u{2066}' | '\u{2068}' => begun.push(at),
+            '\u{2069}' => whole.extend(begun.pop().into_iter().flat_map(|from| [from, at])),
+            _ => {}
+        }
+    }
+    let kept = |(at, c): &(usize, char)| !turns(*c) || whole.contains(at);
+    text.char_indices().filter(kept).map(|(_, c)| c).collect()
+}
+
+/// The name of a file as it stands in a list or a question. What nobody sees in a name but makes it
+/// read as another one shows as `\u{FFFD}`: a mark of direction (`\u{200F}Bild.jpg\u{200F}.exe` reads
+/// `exe.Bild.jpg`), the end of a line, a control character. Only for names: a translated text, and
+/// one that was put together, needs its marks.
+pub fn plain_name(name: &str) -> std::borrow::Cow<'_, str> {
+    let unseen = |c: char| {
+        let ends_line = matches!(c, '\u{2028}' | '\u{2029}');
+        c.is_control() || ends_line || shape::is_bidi_control(c)
+    };
+    match name.contains(unseen) {
+        true => name.replace(unseen, "\u{FFFD}").into(),
+        false => name.into(),
+    }
 }
 
 struct CachedLayout {

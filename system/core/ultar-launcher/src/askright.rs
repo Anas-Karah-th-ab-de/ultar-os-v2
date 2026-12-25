@@ -177,10 +177,13 @@ impl Launcher {
 /// person reads. `for_any`: the caller may ask for every app.
 pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, for_any: bool) {
     let launcher = Arc::clone(launcher);
-    crate::confirm::beside(request, (&ASKING, MAX_ASKING), move |request| {
+    crate::confirm::beside(request, (&ASKING, MAX_ASKING), move |request, place| {
         let by = request.caller().to_owned();
         let mut given = None;
         let _ = request.respond::<AskRight>(|ask| {
+            // (goes with the answer, before it is sent: a third right asked for right after
+            // the second was "busy" on a loaded machine)
+            let _place = place;
             let wanted = launcher.right_for(&by, &ask, for_any)?;
             let (reply, new) = launcher.ask_right(&wanted).map_err(code)?;
             given = new.then(|| Recorded::Permission {

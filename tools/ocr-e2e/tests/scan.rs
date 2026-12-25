@@ -9,7 +9,7 @@ mod common;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use ultar_bus::messages::ocr::{Coding, Read, ReadOutcome, TextLine};
+use ultar_bus::messages::ocr::{Read, ReadOutcome, TextLine};
 use ultar_camera::frame::Frame;
 use ultar_camera::pdf::{self, Page};
 use ultar_camera::scan::{self, Tone};
@@ -33,12 +33,9 @@ const WORDS: [&str; 6] = ["hardware", "Rechnung", "4711", "19,90", "مرحبا",
 /// The text recognition service with the models of `dir`.
 fn reader(dir: PathBuf) -> Arc<Reader> {
     let service = OcrService::new(dir);
-    Arc::new(move |data: Vec<u8>| {
-        let coding = Coding::Jpeg;
-        match service.read_now(&Read { coding, data }) {
-            ReadOutcome::Lines(lines) => Ok(lines),
-            _ => Err(TextError::Failed),
-        }
+    Arc::new(move |ask: Read| match service.read_now(&ask) {
+        ReadOutcome::Lines(lines) => Ok(lines),
+        _ => Err(TextError::Failed),
     })
 }
 
@@ -67,7 +64,7 @@ fn scanned(photo: &Frame, reader: &Reader) -> Page {
     let page = scan::page(photo, quad, Tone::Gray);
     let jpeg = page.to_jpeg(85, true).unwrap();
     let (w, h, rgb) = (page.w, page.h, page.rgb);
-    let text = Shot { w, h, rgb }.read(reader).unwrap();
+    let text = Shot::new(w, h, rgb).read(reader).unwrap();
     let said = |l: &TextLine| format!("  {:.1} degrees: {}", f32::from(l.turn) / 10.0, l.text);
     eprintln!("{}", text.iter().map(said).collect::<Vec<_>>().join("\n"));
     assert_eq!(text.len(), LINES.len(), "every line is found");
@@ -105,7 +102,7 @@ fn paper_becomes_a_document_that_can_be_searched_and_blacked_out() {
     assert!(doc.page_words(0).is_empty(), "{}", doc.page_text(0));
     // "Read text" of the PDF app reads the page again, from its picture
     let (w, h, rgb) = doc.render_print(0, 200, true).unwrap();
-    let again = Shot { w, h, rgb }.read(&*reader).unwrap();
+    let again = Shot::new(w, h, rgb).read(&*reader).unwrap();
     let hidden = |l: &TextLine| words::hidden(l, (w, h), doc.page_size(0));
     let lines = again.iter().map(hidden).collect();
     let new = lay_text(&Arc::new(black), &[(0, lines)]).unwrap();

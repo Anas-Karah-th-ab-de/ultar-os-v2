@@ -162,13 +162,18 @@ fn the_first_panels_say_which_rows_take_effect() {
         "appearance.icon_size",
         "region.format.currency",
         "power.lid_action",
+        "display.lid_close_with_external",
+        "display.auto_brightness",
+        "display.dell-u2422h.overscan",
         "dock.position",
         "datetime.timezone.automatic",
     ] {
         assert!(!takes_effect(panel(key), key), "{key}");
     }
-    // the displays and the account are followed as a whole
+    // each display has settings of its own
+    assert!(takes_effect("display", "display.dell-u2422h.scale"));
     assert!(takes_effect("display", "display.night_light.schedule"));
+    // the account is followed as a whole
     assert!(takes_effect("account", "account.server"));
     // the global camera switch has its consumer since 21.12.2026 (OFFEN-PLAN 11.12)
     assert!(takes_effect("privacy", "privacy.camera"));

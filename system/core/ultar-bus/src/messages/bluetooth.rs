@@ -130,7 +130,8 @@ pub struct Devices {}
 pub struct DevicesReply {
     /// The result.
     pub outcome: BtOutcome,
-    /// The devices.
+    /// The devices: the paired ones, then the others, those found with the stronger signal first.
+    /// Their order stays while the signal changes.
     pub devices: Vec<Device>,
 }
 

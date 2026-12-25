@@ -30,15 +30,17 @@ impl App {
     }
 
     /// Builds the window anew when it no longer has the size `seen`. Its first real size also
-    /// brings the block into sight that the address named (the document came from another device).
+    /// brings the block into sight that the address named (the document came from another device);
+    /// a lower one (the keyboard on the screen took its room) keeps the caret in sight.
     pub fn sized(&mut self, seen: &mut Size) -> Result<(), UiError> {
-        if self.ui.size() == *seen {
+        let now = self.ui.size();
+        let before = std::mem::replace(seen, now);
+        if before == now {
             return Ok(());
         }
-        let first = *seen == Size::new(0.0, 0.0);
-        *seen = self.ui.size();
+        let typing = before.h > now.h && self.caret_seen(before.h - now.h);
         self.rebuild()?;
-        if first {
+        if typing || before == Size::new(0.0, 0.0) {
             self.show_caret()?;
         }
         Ok(())

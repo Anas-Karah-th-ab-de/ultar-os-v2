@@ -1,7 +1,7 @@
 # Personen, „wird gespeichert“, Datensicherung, Rechtschreibung, gebaute App (OFFEN-PLAN 1.6, 9.15, 11.23 b und d, 11.13)
 # Das Skript geraet-personen.sh (Ordner geraet) legt Dateien hin und urteilt. Ein beschreibbarer Stick muss stecken: in der VM ULTAR-PRUEF, am G1 eine
 # Partition mit FAT32 oder exFAT und 100 MB Platz. Reihenfolge einhalten: „vorbereiten“ zuerst, „aufraeumen“ zuletzt; dazwischen geht jeder allein.
-# Das zweite Konto „zweite“ legt 1.6b an und entfernt es wieder. Kennwörter und Passphrase hier sind nur Probewerte.
+# Das zweite Konto legt 1.6b selbst an und entfernt es wieder. Kennwörter und Passphrase hier sind nur Probewerte.
 
 == 1.6a Niemand angemeldet
 # am G1 besser gleich nach dem Neustart, vor der Anmeldung; hier abgemeldet statt neu gestartet
@@ -25,7 +25,8 @@ root? PERSONEN aufraeumen: ALLES OK|heute schon einmal gelaufen :: sh /data/ulta
 == 9.15 „wird gespeichert“
 anmelden
 root! test -s /data/ultar/personen-probe/stick || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
-root! rm -rf /data/ultar/appdata/editor/.local; S=$(cat /data/ultar/personen-probe/stick); yes "Zeile auf dem Stick" 2>/dev/null | head -c 7000000 >"${S}personen-gross.txt"; sync
+# sie gehört der Person: was root auf FAT oder exFAT anlegt, gilt sonst bis zum Abziehen als schreibgeschützt
+root! rm -rf /data/ultar/appdata/editor/.local; S=$(cat /data/ultar/personen-probe/stick)personen-gross.txt; yes "Zeile auf dem Stick" 2>/dev/null | head -c 7000000 >"$S"; chown 805:836 "$S"; chmod 660 "$S"; sync
 merke stick /media/([^/]+)/ :: cat /data/ultar/personen-probe/stick
 app editor files://removable/{stick}/personen-gross.txt
 warte Zeile auf dem Stick :: 90
@@ -46,6 +47,189 @@ root rm -rf /data/ultar/appdata/backup /media/*/Ultar-Backup*; rm -f /media/*/pe
 app backup
 foto anfang
 klick =Sicherung einrichten
-warte Anlegen und sichern :: 60
+warte Passphrase wiederholen :: 60
+# die letzte Partition des Sticks ist die große; ihr Name steht über der Größe
+klick frei #-1
+klick =Passphrase @0,30
+text Birnen im Mai 2026
+klick Passphrase wiederholen @0,30
+text Birnen im Mai 2026
 foto einrichten
-lies
+rolle 0.5 0.6 10
+klick Anlegen und sichern
+warte Zuletzt gesichert :: 300
+foto gesichert
+root? PERSONEN stick: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh stick
+root? PERSONEN aendern: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh aendern
+klick =Jetzt sichern
+root? ^zwei Fassungen$ :: for i in $(seq 300); do [ "$(find /media/*/Ultar-Backup/*/snapshots -type f | wc -l)" -ge 2 ] && echo zwei Fassungen && break; sleep 1; done
+warte Dateien zurückholen :: 120
+klick Dateien zurückholen
+warte =Fassung :: 60
+# die Fassungen stehen untereinander, die neueste oben; „Dokumente“ ist schon gewählt
+klick =Fassung @60,136
+foto zurueckholen
+rolle 0.5 0.6 10
+klick =Zurückholen
+warte Zurückgeholt in die Dokumente :: 300
+root? PERSONEN zurueck: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh zurueck
+rolle 0.5 0.6 10
+klick =Zurück
+klick =Prüfen
+warte Die Sicherung ist heil :: 300
+foto geprueft
+# am G1, wenn Zeit ist: usettings set backup.enabled true; usettings set backup.schedule hourly, Stick ziehen, nach 65 min stecken: eine Fassung mehr
+
+== 11.23d Rechtschreibung
+anmelden
+root! rm -rf /data/ultar/appdata/editor/.local; f=/data/ultar/areas/documents/personen-wort.txt; printf 'Der Kirschbbaum steht im Garten.\n' >$f; chown 805:836 $f; chmod 660 $f
+app editor files://documents/personen-wort.txt
+warte Kirschbbaum :: 60
+taste f7
+warte Nicht im Wörterbuch :: 60
+foto frage
+klick =Kirschbaum
+warte Rechtschreibprüfung beendet :: 30
+taste strg+s
+root? ^Der Kirschbaum steht im Garten.$ :: f=/data/ultar/areas/documents/personen-wort.txt; for i in $(seq 20); do grep -q Kirschbaum $f && break; sleep 1; done; cat $f
+# ein einziges Strg+Z nimmt es zurück (`taste` nennt die Tasten nach US-Lage: Z liegt dort, wo auf Deutsch Y ist)
+taste strg+y
+taste strg+s
+root? ^Der Kirschbbaum steht im Garten.$ :: f=/data/ultar/areas/documents/personen-wort.txt; for i in $(seq 20); do grep -q Kirschbbaum $f && break; sleep 1; done; cat $f
+
+== 1.6b Zwei Personen, Konto entfernen
+anmelden
+root! test -s /data/ultar/personen-probe/eins || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+# jedes Mal ein neuer Name: den eines entfernten Kontos gibt das Gerät nicht noch einmal her
+merke wer (\w+) :: echo zweite$(date +%H%M)
+oeffne settings://users
+warte Benutzer dieses Geräts :: 60
+klick Benutzer hinzufügen
+warte Kennwort wiederholen :: 30
+text {wer}
+klick =Kennwort @100,30
+text Quitte7-Regal-Moos
+klick Kennwort wiederholen @0,30
+text Quitte7-Regal-Moos
+klick =Benutzer hinzufügen #-1
+warte Verwalter-Berechtigung nötig :: 60
+kennwort
+root? ^angelegt$ :: for i in $(seq 60); do grep -q {wer} /data/ultar/accounts/users && echo angelegt && break; sleep 1; done
+neu
+# zu ihr wechseln: der Anmeldebildschirm schlägt sie vor
+taste super
+klick Pruefer @506,0
+klick =Benutzer wechseln
+warte Kennwort von {wer} :: 60
+foto wechsel
+text Quitte7-Regal-Moos
+taste enter
+warte =Suchen :: 90
+pause 5
+root? PERSONEN allein: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh allein
+taste super
+warte Zuletzt :: 30
+fehlt personen-
+fehlt ober-
+foto allein
+klick ={wer} @506,0
+klick =Benutzer wechseln
+warte =Pruefer :: 60
+klick =Pruefer
+warte Kennwort von Pruefer :: 30
+kennwort
+warte =Suchen :: 90
+root? ^wieder da$ :: for i in $(seq 60); do [ -e /data/ultar/areas/documents/personen-geheim.txt ] && echo wieder da && break; sleep 1; done
+oeffne settings://users
+warte Standardbenutzer :: 60
+klick =Entfernen #-1
+warte Entfernen, Dateien behalten :: 30
+foto entfernen
+klick Entfernen, Dateien behalten
+warte Verwalter-Berechtigung nötig :: 60
+kennwort
+root? ^fort$ :: for i in $(seq 90); do grep -q {wer} /data/ultar/accounts/users || { echo fort; break; }; sleep 1; done
+pause 5
+root? PERSONEN entfernt: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh entfernt
+foto entfernt
+root ls -la /data/ultar/people /data/ultar/areas/documents
+
+== 11.13 Gebaute App: einbauen, Tabelle einlesen, scannen, ablegen
+# Ohne großes Sprachmodell baut made_app die App aus derselben Vorlage, die der Helfer nimmt (am G1 dazu der Satz „Bau mir eine App für mein
+# Lager“, Ablauf ayo; der App-Baukasten kommt aus dem Store). Hier zählt alles danach. Beide Programme sind statisch und liegen bei den Proben:
+# cargo build --release --target x86_64-unknown-linux-gnu -p ultar-appbuilder --features bus --example made_app (RUSTFLAGS=-Ctarget-feature=+crt-static)
+# und ebenso -p ultar-appkit --features gui --bin ultar-appkit-run
+anmelden
+root! test -f /data/ultar/areas/documents/personen-lager.csv || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+root for a in $(ulaunch list | awk -F'\t' '$1 ~ /^local\./ {print $1}' | sort -u); do ulaunch uninstall $a; done; rm -rf /data/ultar/probe-bau /tmp/made.txt; find /data/ultar/areas/documents -maxdepth 1 -name '*.xlsx' -exec rm {} +
+root! cd /data/ultar/entwickler-heim/geraet && ls -l made_app ultar-appkit-run
+# jedes Mal ein neuer Name: den einer entfernten App gibt das Gerät nur dem Schlüssel wieder, mit dem sie gebaut war, und made_app macht je Lauf einen
+merke nr (\d+) :: date +%H%M
+# a) einmal ablehnen: sie steht danach nicht da
+root (mkdir -p /data/ultar/probe-bau/1; /data/ultar/entwickler-heim/geraet/made_app stock "Mein Lager {nr}" /data/ultar/entwickler-heim/geraet/ultar-appkit-run /data/ultar/probe-bau/1 de) >/tmp/made.txt 2>&1 </dev/null &
+warte Diese App hat dieses Gerät selbst gebaut :: 120
+foto einbau-frage
+klick Abbrechen
+root? MADE-APP: FEHLER :: for i in $(seq 30); do grep MADE-APP /tmp/made.txt && break; sleep 1; done; cat /tmp/made.txt
+root? ^nicht da$ :: ulaunch list | grep -q '^local\.' && echo da || echo nicht da
+# dann noch einmal, mit dem Kennwort eines Verwalters
+root (mkdir -p /data/ultar/probe-bau/2; /data/ultar/entwickler-heim/geraet/made_app stock "Mein Lager {nr}" /data/ultar/entwickler-heim/geraet/ultar-appkit-run /data/ultar/probe-bau/2 de) >/tmp/made.txt 2>&1 </dev/null &
+warte Diese App hat dieses Gerät selbst gebaut :: 120
+kennwort
+root? MADE-APP: local :: for i in $(seq 60); do grep MADE-APP /tmp/made.txt && break; sleep 1; done; cat /tmp/made.txt
+merke app MADE-APP: (local\.\S+) :: cat /tmp/made.txt
+app {app}
+warte Erfassen und ändern :: 90
+foto app
+klick Erfassen und ändern
+warte Mit der Kamera scannen :: 60
+# b) eine Tabelle einlesen: zwei Zeilen passen, die vierte nicht, für den Lieferanten hat die App kein Feld
+rolle 0.5 0.6 40
+klick =Tabelle einlesen
+warte personen-lag :: 60
+klick personen-lag
+klick =Auswählen
+warte 2 neue Einträge :: 60
+da bleiben weg: 4
+da kein Feld: Lieferant
+foto einlesen
+klick =Übernehmen
+warte 2 Einträge übernommen :: 60
+da Schraube M4
+# ein zweites Mal kommt nichts doppelt
+rolle 0.5 0.6 40
+klick =Tabelle einlesen
+warte personen-lag :: 60
+klick personen-lag
+klick =Auswählen
+warte Keine neuen Einträge :: 60
+da 2 Einträge gibt es schon
+klick =Schließen
+# c) scannen: ohne Kamera sagt die App das. Am G1 ist das Prüfgerät die Kamera und hält sich den Code selbst vor die Linse
+rolle 0.5 0.6 -40
+klick Mit der Kamera scannen
+warte Kamera verwenden lassen :: 60
+foto kamerafrage
+klick Einmal erlauben
+pause 4
+wenn Halten Sie den Code ruhig :: esp QR 0040123
+wenn Halten Sie den Code ruhig :: warte Gespeichert. :: 40
+merke scan (keine Kamera angeschlossen|Gespeichert)
+foto scannen
+# d) als Tabelle in die Dokumente legen
+rolle 0.5 0.6 40
+klick Tabelle (.xlsx)
+warte speichern als :: 60
+foto ablegen
+klick =Dokumente
+klick =Speichern
+warte Gespeichert: :: 60
+root? PERSONEN gebaut: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh gebaut
+foto fertig
+neu
+root for a in $(ulaunch list | awk -F'\t' '$1 ~ /^local\./ {print $1}' | sort -u); do ulaunch uninstall $a; done; rm -rf /data/ultar/probe-bau /tmp/made.txt; find /data/ultar/areas/documents -maxdepth 1 -name '*.xlsx' -exec rm {} +
+
+== aufraeumen Alles wieder weg
+anmelden
+root! sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh weg; usettings reset backup.enabled; usettings reset backup.schedule; rm -rf /data/ultar/appdata/editor/.local /data/ultar/appdata/backup /media/*/Ultar-Backup
+root find /data/ultar/areas/documents -maxdepth 1 \( -name 'Dateien von zweite*' -o -name 'Dokumente 20*' \) -exec rm -rf {} +; ls /data/ultar/areas/documents

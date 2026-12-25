@@ -9,7 +9,7 @@ use crate::overview::Page;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{plain_name, Weight};
 use ultar_ui::tokens::{typography, ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -75,7 +75,7 @@ pub(super) fn where_of(ui: &Ui, s: &State, loc: &Loc) -> String {
     let area = super::area_label(s, &loc.area);
     let mut parts = vec![area.resolve(ui.translator()).into_owned()];
     if let Some(parent) = loc.parent() {
-        parts.extend(parent.parts.iter().cloned());
+        parts.extend(parent.parts.iter().map(|p| plain_name(p).into_owned()));
     }
     parts.join(" › ")
 }
@@ -140,7 +140,7 @@ fn start(
                 where_of(ui, s, loc),
                 items::date(*when, s.outside.date_order, tr)
             );
-            let item = ListItem::new(Label::data(name))
+            let item = ListItem::new(Label::name(name))
                 .icon(loc_icon(loc, false))
                 .sublabel(Label::data(&sub));
             let id = ui.add(list, item)?;
@@ -294,7 +294,7 @@ fn found(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiEr
     muted(ui, body, count)?;
     let list = ui.add(body, List::navigation().name(Label::key("files.found")))?;
     for (i, (loc, folder)) in s.sides.over.found.iter().enumerate() {
-        let item = ListItem::new(Label::data(loc.name().unwrap_or_default()))
+        let item = ListItem::new(Label::name(loc.name().unwrap_or_default()))
             .icon(loc_icon(loc, *folder))
             .sublabel(Label::data(&where_of(ui, s, loc)));
         let id = ui.add(list, item)?;
@@ -323,7 +323,7 @@ pub fn preview(ui: &mut Ui, b: &mut Built, row: NodeId, s: &State) -> Result<(),
         return Ok(());
     };
     ui.add(pane, Icon::new(super::item_icon(item)))?;
-    heading(ui, pane, Label::data(&item.entry.name))?;
+    heading(ui, pane, Label::name(&item.entry.name))?;
     let tr = ui.translator();
     let kind = tr.t(file_kind(&item.entry).key()).into_owned();
     let mut facts = vec![("files.prop.kind", kind)];

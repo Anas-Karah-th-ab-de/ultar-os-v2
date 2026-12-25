@@ -3,7 +3,7 @@
 //! and the shutdown.
 
 use crate::appid::AppId;
-use crate::instances::Key;
+use crate::instances::{Instance, Key};
 use crate::launcher::{app_id, lock, Launcher};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
@@ -90,6 +90,7 @@ impl Launcher {
     /// to look again and whether the launcher stopped and nothing runs any
     /// more.
     pub(crate) fn tick(&self, now: Instant, restarts: &Sender<Key>) -> (Option<Instant>, bool) {
+        let saving = self.handover.saving(now);
         let mut core = lock(&self.core);
         let stopping = core.stopping;
         let grace = core.config.stop_grace;
@@ -98,7 +99,10 @@ impl Launcher {
         for (key, i) in core.instances.iter_mut() {
             match (i.state, i.deadline) {
                 (InstanceState::Stopping | InstanceState::Starting, Some(at)) if at <= now => {
-                    hard_ends.extend(i.escalate(grace, now));
+                    let saves = || saving.contains(&crate::rightsfile::app_identity(&key.0));
+                    if !i.waits(now, saves) {
+                        hard_ends.extend(i.escalate(grace, now));
+                    }
                 }
                 (InstanceState::Backoff, Some(_)) if stopping => {
                     i.state = InstanceState::Stopped;
@@ -119,7 +123,7 @@ impl Launcher {
         if let Some(at) = sleep_look {
             next = Some(next.map_or(at, |n| n.min(at)));
         }
-        let done = stopping && core.active() == 0;
+        let done = stopping && !core.instances.values().any(Instance::holds_up);
         // emptying a group waits for the kernel: never while holding the core lock
         drop(core);
         self.sleep_notes(notes);
