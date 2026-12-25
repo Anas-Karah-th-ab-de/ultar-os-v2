@@ -112,13 +112,16 @@ class Machine(vmin.Vm):
         self.qmp_path = os.path.join(self.dir, "qmp")
         shutil.copy(vmin.VARS, os.path.join(self.dir, "vars.fd"))
         kvm = os.access("/dev/kvm", os.R_OK | os.W_OK)
+        # the data disk without the host's flushes: its image was made a moment ago, and the machine's first flush would make
+        # a busy host write all its gigabytes at once (the kernel gives up a request after 10 s); what the machine wrote
+        # is there for the next one all the same
         args = ["qemu-system-x86_64", "-machine", "q35", "-accel", "kvm" if kvm else "tcg", "-cpu", "max",
                 "-m", os.environ.get("MEM", "3072"), "-smp", os.environ.get("SMP", "4"), "-display", "none",
                 "-no-reboot", "-vga", "std",
                 "-drive", f"if=pflash,format=raw,readonly=on,file={vmin.CODE}",
                 "-drive", f"if=pflash,format=raw,file={self.dir}/vars.fd",
                 "-drive", f"file={img},if=none,id=b,format=raw,snapshot=on", "-device", "virtio-blk-pci,drive=b",
-                "-drive", f"file={disk},if=none,id=c,format=raw", "-device", "virtio-blk-pci,drive=c",
+                "-drive", f"file={disk},if=none,id=c,format=raw,cache=unsafe", "-device", "virtio-blk-pci,drive=c",
                 "-netdev", f"user,id=n,{net}", "-device", "virtio-net-pci,netdev=n",
                 "-device", "qemu-xhci,id=xh", "-device", "usb-kbd,bus=xh.0", "-device", "usb-tablet,bus=xh.0",
                 "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio", *extra]
