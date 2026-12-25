@@ -428,6 +428,14 @@ neu = 'fits.max_by_key(|(e, _)| e.len()).map(|(_, u)| u).filter(|_| self.apps.le
 rot = 'REGELN-NETZ: FEHLER'
 
 [[probe]]
+tor = ["HOTSPOT-E2E"]
+fehler = "the devices behind a shared card reach this device's own network"
+datei = "kernel/ultar-kern/src/weiter.rs"
+alt = 'let guard = if karten::share(n) == Share::Lan { Guard::Lan } else { Guard::Internet };'
+neu = 'let guard = if karten::share(n) != Share::No { Guard::Lan } else { Guard::Internet };'
+rot = 'FAIL  HOTSPOT-E2E'
+
+[[probe]]
 tor = ["EAP-PARTNER"]
 fehler = "the key for the network is derived under another label"
 datei = "system/core/ultar-eap/src/tunnel.rs"

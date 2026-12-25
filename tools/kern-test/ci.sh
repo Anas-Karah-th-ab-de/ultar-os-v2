@@ -292,6 +292,8 @@ tor TCP-VERLUST 150 root werkzeug=unshare,ip braucht=kern -- als_root env IMG="$
 # the person's rules for networks and apps with two played networks: the kernel's part, then through the network service (8.2b)
 tor KARTEN-E2E 45 braucht=kern -- bash tools/kern-test/karten-e2e.sh
 tor REGELN-E2E 60 braucht=kern,programme -- bash tools/kern-test/regeln-e2e.sh
+# this device's internet for the devices behind one of its cards: the kernel's part, then through the network service (8.1)
+tor HOTSPOT-E2E 90 braucht=kern,programme -- bash tools/kern-test/hotspot-e2e.sh
 # signing in at a cable (802.1X): the tests' own server against wpa_supplicant, then the system's services against it (8.5)
 tor EAP-PARTNER 60 root werkzeug=wpa_supplicant,unshare,openssl braucht=programme \
   -- als_root env GATE_BIN="${GATE_BIN:-}" bash tools/kern-test/eap-partner.sh
