@@ -4,7 +4,7 @@
 // far, and everybody else keeps what they had. This one is bound to 0x7d400000 as Wine's preloader is: where the common
 // view has no room there, it begins with a view of its own. Every line passes unchanged on Linux 6.18.
 //   vorlader              the checks; last line "VORLADER: ALLES OK"
-//   vorlader wo           prints where its stack and a new mapping lie
+//   vorlader wo           prints where its stack and a new mapping lie, and whether it has a view of its own
 #define _GNU_SOURCE
 #include <elf.h>
 #include <errno.h>
@@ -89,6 +89,7 @@ static int wait_for(pid_t c) {
 static char *heap, *anon, *both, *file, *none;
 static int filed = -1, tell[2], answer[2];
 static pid_t with_us;
+static int began; // whether it had a view of its own from the start
 static char name[64];
 #define PART (64 * PG)
 
@@ -98,8 +99,9 @@ static void *sits(void *go) {
 }
 
 static void before(void) {
-    int own = own_view(), p[2];
-    if (own >= 0) printf("ok     it begins %s a view of its own\n", own ? "with" : "without");
+    int p[2];
+    began = own_view();
+    if (began >= 0) printf("ok     it begins %s a view of its own\n", began ? "with" : "without");
     check((uintptr_t)&failures >> 24 == 0x7d, "bound to 0x7d400000, and runs there");
     // with a second thread at work the kernel may refuse; both go on
     pid_t c = fork();
@@ -248,7 +250,7 @@ static void children(void) {
     }
     check(c > 0 && wait_for(c) == 0, "a child has it all and changes its own");
     check(filled(EXE, EXE_SIZE, 1), "the parent's stays");
-    int seen[4][2] = {{0}}, n = 0, p[2];
+    int seen[4][3] = {{0}}, n = 0, p[2];
     for (; n < 4; n++) {
         char line[64] = "", *e = line;
         if (pipe(p) != 0) break;
@@ -260,12 +262,15 @@ static void children(void) {
         close(p[1]);
         for (ssize_t r; e < line + 60 && (r = read(p[0], e, line + 60 - e)) > 0;) e += r;
         close(p[0]);
-        if (wait_for(c) != 0 || sscanf(line, "%x %x", &seen[n][0], &seen[n][1]) != 2) break;
+        if (wait_for(c) != 0 || sscanf(line, "%x %x %d", (unsigned *)&seen[n][0], (unsigned *)&seen[n][1], &seen[n][2]) != 3) break;
     }
-    int same = n < 4;
-    for (int i = 0; i < n; i++)
+    int same = n < 4, view = n == 4;
+    for (int i = 0; i < n; i++) {
+        view &= seen[i][2] == began;
         for (int j = 0; j < i; j++) same |= seen[i][0] == seen[j][0] || seen[i][1] == seen[j][1];
+    }
     check(!same, "four starts: stack and mappings at four places each");
+    check(view, "a program it starts begins as it did itself: it has asked for nothing yet");
 }
 
 // a program without relocations that is itself bound above 4 GiB: 64 bytes of header, one segment, `exit(42)`
@@ -351,7 +356,7 @@ int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc > 1 && !strcmp(argv[1], "wo")) {
         char *any = mmap(NULL, PG, RW, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        return printf("%x %x\n", (unsigned)((uintptr_t)&any >> 12), (unsigned)((uintptr_t)any >> 12)) < 0;
+        return printf("%x %x %d\n", (unsigned)((uintptr_t)&any >> 12), (unsigned)((uintptr_t)any >> 12), own_view()) < 0;
     }
     before();
     price("before");
