@@ -1,7 +1,7 @@
 /* grenztest – resource groups of the Ultar kernel: limits, dynamic protection, no panic without memory.
  * One line per check ("ok" / "FEHLER"); the last line is "GRENZTEST: ALLES OK" when every check passed.
  *   grenztest            everything
- *   grenztest <section>  positiv | stuecke | grenzen | anteile | angriffe | dynamik
+ *   grenztest <section>  positiv | stuecke | grenzen | anteile | listen | reste | angriffe | dynamik
  * Runs as a program started by the kernel (group `session`, every right). */
 #include "grenztest.h"
 
@@ -218,9 +218,21 @@ static long ext4_cache(void) {
     return n < 0 || bytes < 0 ? 0 : bytes + 16 * n;
 }
 
+/* likewise the checked blocks of a verified system partition (at most 8192, and 512 of its hash tree): the kernel's
+ * since 2026-12-25, before they stayed with the group of whoever read them first */
+static long verity_cache(void) {
+    long data = keyed_num("/proc/ultar/verity", "datenspeicher_bloecke"), hashes = keyed_num("/proc/ultar/verity", "hashbloecke_gelesen");
+    return data < 0 || hashes < 0 ? 0 : (data + (hashes < 512 ? hashes : 512)) * (4096 + 16);
+}
+
 /* bytes charged to the kernel itself: everything minus the four branches */
 static long kernel_own(void) {
-    return group_mem("") - group_mem("/system") - group_mem("/session") - group_mem("/apps") - group_mem("/cells") - ext4_cache();
+    return group_mem("") - group_mem("/system") - group_mem("/session") - group_mem("/apps") - group_mem("/cells") - ext4_cache() - verity_cache();
+}
+
+/* a branch at the end: empty if it was empty, else (the apps of an installed system) about as before */
+static int as_before(long before, long now) {
+    return before == 0 ? now == 0 : now <= before + 65536;
 }
 
 int normal_program_runs(void) {
@@ -436,7 +448,7 @@ int main(int argc, char **argv) {
     if (!strcmp(only, "warte")) for (;;) pause(); /* list_tests */
     if (access("/bin/hallo-glibc", F_OK) != 0) bin_dir = "/boot/efi/bin";
     long kernel_before = kernel_own(), free_before = free_kb(), tables_before = keyed_num("/proc/ultar/gruppen", "stapeltabellen");
-    long bad_before = keyed_num("/proc/ultar/gruppen", "fehlfreigaben");
+    long bad_before = keyed_num("/proc/ultar/gruppen", "fehlfreigaben"), apps_before = group_mem("/apps"), cells_before = group_mem("/cells");
     say("GRENZTEST: Gruppen, Grenzen, Speichermangel (frei %ld KiB)\n", free_before);
     int ready = (unsigned long)prctl(PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0) == R_ALL && num_at(CG "/memory.current") > 0 && num_at(CG "/session/pids.current") >= 1;
     check("Vorbereitung: alle Rechte, Gruppenbaum lesbar", ready);
@@ -453,6 +465,7 @@ int main(int argc, char **argv) {
     if (!*only || !strcmp(only, "grenzen")) limit_tests();
     if (!*only || !strcmp(only, "anteile")) share_tests();
     if (!*only || !strcmp(only, "listen")) list_tests();
+    if (!*only || !strcmp(only, "reste")) rest_tests();
     if (!*only || !strcmp(only, "angriffe")) attack_tests();
     if (!*only || !strcmp(only, "dynamik")) dynamic_tests();
     long bad = keyed_num("/proc/ultar/gruppen", "fehlfreigaben"), emergency = keyed_num("/proc/ultar/gruppen", "benutzt");
@@ -466,16 +479,16 @@ int main(int argc, char **argv) {
     check("Kern: keine fehlerhafte Freigabe im Seitenverwalter", bad == 0);
     /* what the kernel keeps for itself (root minus the four branches; this program is in `session`):
      * the tests – thousands of processes, files, pipes, cells – must not have left anything there */
-    long kernel_after = kernel_own();
+    long kernel_after = kernel_own(), apps = group_mem("/apps"), cells = group_mem("/cells");
     say("       (Stapel-Seitentabellen: vorher %ld, jetzt %ld)\n", tables_before, keyed_num("/proc/ultar/gruppen", "stapeltabellen"));
-    say("       (Kern selbst: vorher %ld, jetzt %ld Bytes; apps %ld, cells %ld; frei vorher %ld, jetzt %ld KiB)\n", kernel_before, kernel_after, group_mem("/apps"), group_mem("/cells"), free_before, free_kb());
+    say("       (Kern selbst: vorher %ld, jetzt %ld Bytes; apps %ld, %ld; cells %ld, %ld; frei vorher %ld, jetzt %ld KiB)\n", kernel_before, kernel_after, apps_before, apps, cells_before, cells, free_before, free_kb());
     if (kernel_after > kernel_before + 65536) {
         /* what the kernel kept: the process table (last number: room in entries, 8 bytes each) and
          * the heap (HW-8 E3: 128 KiB = room for 16384 entries after two floods) */
         say_line("/proc/ultar/gruppen", "prozesstabelle");
         say_line("/proc/ultar/gruppen", "heap ");
     }
-    check("Abrechnung: der Kern selbst hält am Ende nicht mehr als am Anfang (± 64 KiB), apps und cells sind leer", kernel_after <= kernel_before + 65536 && group_mem("/apps") == 0 && group_mem("/cells") == 0);
+    check("Abrechnung: der Kern selbst hält am Ende nicht mehr als am Anfang (± 64 KiB), apps und cells sind leer oder wie zuvor", kernel_after <= kernel_before + 65536 && as_before(apps_before, apps) && as_before(cells_before, cells));
     say("GRENZTEST: %d Fehler\n", fails);
     say("GRENZTEST: %s\n", fails == 0 ? "ALLES OK" : "SIEHE OBEN");
     return fails ? 1 : 0;

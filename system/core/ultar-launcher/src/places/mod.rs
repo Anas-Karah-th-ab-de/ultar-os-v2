@@ -1,4 +1,4 @@
-//! The file broker ("Dateivermittler", `docs/DATEIEN-EXPLORER-PLAN.md` D3/D4, OFFEN-PLAN 9.5,
+//! The file broker ("Dateivermittler", `docs/archiv/DATEIEN-EXPLORER-PLAN.md` D3/D4, OFFEN-PLAN 9.5,
 //! decision B34): the separated areas of the apps and the person's shares, for the Files
 //! window and the device mesh (`ultar_bus::messages::launcher`, `launcher_places.rs`).
 //!

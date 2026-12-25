@@ -42,6 +42,7 @@ pub fn window(id: u32, app: &str, title: &str, focused: bool) -> ShellWindow {
         unresponsive: false,
         output: OutputId(0),
         workspace: 0,
+        waiting: false,
     }
 }
 

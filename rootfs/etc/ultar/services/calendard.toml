@@ -1,4 +1,4 @@
-# Calendar service (docs/integration/system-services.md): the events of the
+# Calendar service (docs/archiv/integration/system-services.md): the events of the
 # person in front (session.state), one checked file per person below its
 # directory (atomic, CRC-32, at most 4096 events). The shell's calendar
 # sheet reads a day; the calendar app keeps whole events, series and what
@@ -17,7 +17,7 @@ syscalls = "app"
 netz = "aus"
 dirs = ["/data/ultar/calendar"]
 notify = true
-# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `calendar`
+# Runs only while it is needed (docs/archiv/architecture/adr-wecken-und-ruhe.md): a call of `calendar`
 # starts it (it learns who is in front from the retained session.state), a minute of quiet ends it.
 # At every sign-in and every twelve hours it looks for reminders and stays while one is due within
 # the next thirteen hours. A removed account (`account.removed`) wakes it too: what it kept for that person is

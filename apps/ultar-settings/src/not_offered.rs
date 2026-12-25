@@ -7,8 +7,10 @@
 /// Key and reason.
 pub const NOT_OFFERED: &[(&str, &str)] = &[
     // look
-    ("appearance.icon_size", "desktop.icons.size and dock.size say it already"),
-    ("appearance.wallpaper.", "one system picture; the shell decodes no picture of the person"),
+    (ultar_look::keys::ICON_SIZE, "desktop.icons.size and dock.size say it already"),
+    (ultar_look::keys::WALLPAPER_PICTURE, "one system picture"),
+    (ultar_look::keys::WALLPAPER_CUSTOM_PATH, "Pictures hands the picture itself to the shell"),
+    ("appearance.wallpaper.slideshow_", "the shell shows one picture, not a series"),
     ("colour.", "colour management of the compositor is being built"),
     // bar and windows
     ("bar.displays", "the shell draws one bar"),

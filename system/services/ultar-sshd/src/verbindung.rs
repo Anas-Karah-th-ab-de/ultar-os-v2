@@ -1,4 +1,4 @@
-//! One SSH connection in a process of its own (V-15 of `docs/security/VULNERABILITY-REGISTER.md`).
+//! One SSH connection in a process of its own (V-15 of `docs/archiv/security/VULNERABILITY-REGISTER.md`).
 //!
 //! Everything the peer sends – key exchange, sign-in, channels, SFTP, forwards – is read here, by
 //! `ultar-sshd verbindung`, which the listening server starts for each connection as the session user

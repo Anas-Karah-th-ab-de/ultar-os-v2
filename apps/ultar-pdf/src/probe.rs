@@ -103,7 +103,7 @@ impl App {
 
     /// The edit bar's message (a key).
     pub fn edit_status(&self) -> Option<&'static str> {
-        self.edit.status
+        self.saving_said().or(self.edit.status)
     }
 
     /// The print dialog's message (a key).

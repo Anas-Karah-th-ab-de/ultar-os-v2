@@ -151,7 +151,7 @@ fn check_host(r: &mut Report, chan: &mut impl Cfg, pci_device: u16) {
         }
     }
     if matches!(pci_device, 0x7ec2 | 0x7ec3) {
-        // the layout read under Ubuntu on the Beelink (docs/integration/usb4.md, section 1)
+        // the layout read under Ubuntu on the Beelink (docs/archiv/integration/usb4.md, section 1)
         let want = "1:lane,2:lane,3:lane,4:lane,5:dp-in,6:dp-in,7:nhi,8:pcie-down,9:pcie-down,12:usb3-down,13:usb3-down";
         let have: Vec<String> = host
             .adapters

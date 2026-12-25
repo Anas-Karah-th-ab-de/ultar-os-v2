@@ -2,7 +2,8 @@
 # fork shares its pages and copies them at the first write (OFFEN-PLAN 3.16, kernel/ultar-kern/src/paging/cow.rs):
 # `forktest` on several processors – both directions, nested, beside writing threads, through system calls and
 # signals, mprotect/munmap/mremap/madvise/brk, files, futexes, 300 children at once, a full memory group –, the
-# same with KPTI forced, and the time of a fork of 500 MiB. Needs the image from `IMG=1 scripts/build-kern.sh`.
+# same with KPTI forced, and the time of a fork of 500 MiB; `abbildtest`: files a process writes through a shared
+# mapping before it ends (filemap.rs). Needs the image from `IMG=1 scripts/build-kern.sh`.
 # LOGS=<dir> keeps the logs. Verdict: FORK-KOPIE: ALLES OK
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -15,10 +16,11 @@ check() { if [ "$1" = 0 ]; then echo "ok    fork-kopie: $2"; else echo "FAIL  fo
 cp "$IMG" "$S/ohne.img"; cp "$IMG" "$S/kpti.img"
 echo an > "$S/an"; mmd -i "$S/kpti.img" ::/ultar 2>/dev/null; mcopy -o -i "$S/kpti.img" "$S/an" ::/ultar/kpti
 for art in ohne kpti; do
-  SMP="${SMP:-4}" MEM=1536 WAIT=400 timeout 600 python3 tools/kern-test/qtest.py "$S/$art.img" "cat /proc/ultar/kpti" "/bin/forktest" "/bin/forktest messen 500" > "$L/fork-$art.log" 2>&1
+  SMP="${SMP:-4}" MEM=1536 WAIT=400 timeout 600 python3 tools/kern-test/qtest.py "$S/$art.img" "cat /proc/ultar/kpti" "/bin/forktest" "/bin/abbildtest" "/bin/forktest messen 500" > "$L/fork-$art.log" 2>&1
   tr -d '\r' < "$L/fork-$art.log" > "$S/log"
   grep -a "^FEHLER\|^FAIL\|PANIK\|panicked" "$S/log" | head -20
   grep -aq "^FORKTEST: ALLES OK" "$S/log"; check $? "KPTI $art: forktest ($(grep -ac '^ok ' "$S/log") checks)"
+  grep -aq "^ABBILDTEST: ALLES OK" "$S/log"; check $? "KPTI $art: abbildtest"
   ! grep -aqiE "kernel panic|PANIK|AUSNAHME im Kern" "$S/log"; check $? "KPTI $art: the kernel runs on"
   grep -aq "^FORKTEST-MESSUNG: 500 MiB: fork [0-9]* us" "$S/log"; check $? "KPTI $art: $(grep -a '^FORKTEST-MESSUNG' "$S/log" | head -1)"
 done

@@ -169,7 +169,7 @@ impl Engine {
     pub(super) fn play(&mut self, frames: u64) -> Vec<f32> {
         let mut far = vec![0.0; usize::try_from(frames).unwrap_or(0)];
         // (nothing plays and nobody records: the card is not asked)
-        let asked = !self.quiet();
+        let asked = !self.idle();
         let dev = self.card.device.as_mut().filter(|_| asked);
         let at = dev.and_then(|d| d.position_own());
         self.card.queue.pass(at, &mut far);

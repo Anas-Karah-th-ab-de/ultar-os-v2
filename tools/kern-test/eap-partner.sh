@@ -10,4 +10,6 @@ if [ -z "${GATE_BIN:-}" ]; then
   cargo build -q --release -p ultar-eap --example eap-partner
   P="${CARGO_TARGET_DIR:-target}/release/examples/eap-partner"
 fi
-if timeout 400 unshare -Urn python3 tools/kern-test/eap-partner.py "$P"; then echo "ok    EAP-PARTNER"; else echo "FAIL  EAP-PARTNER"; exit 1; fi
+# (root needs no user namespace, and in one it could not even read a checkout in somebody else's home: CI, 25.12.2026)
+EIGEN=-Urn; [ "$(id -u)" != 0 ] || EIGEN=-n
+if timeout 400 unshare "$EIGEN" python3 tools/kern-test/eap-partner.py "$P"; then echo "ok    EAP-PARTNER"; else echo "FAIL  EAP-PARTNER"; exit 1; fi

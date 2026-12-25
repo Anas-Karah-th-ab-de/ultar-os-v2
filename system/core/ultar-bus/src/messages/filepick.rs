@@ -1,5 +1,5 @@
 //! Contract of choosing a file or a folder in the Files window ("system picker",
-//! `docs/integration/file-picker.md`): no app asks the person to type a path.
+//! `docs/archiv/integration/file-picker.md`): no app asks the person to type a path.
 //!
 //! An app that needs a place starts Files with a request in the URI
 //! ([`request_uri`], `launcher.start`): Files opens as a picker – the person

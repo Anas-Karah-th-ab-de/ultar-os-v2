@@ -1,4 +1,4 @@
-//! Whose calls these are (`docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6). The lines are the
+//! Whose calls these are (`docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6). The lines are the
 //! device's and ring for whoever is there. The list of calls, the blocked numbers and how calls
 //! ring belong to the person in front: they lie in a folder of their own below the service's
 //! (`people/<account>`), and the first person in front keeps what the device had before. While

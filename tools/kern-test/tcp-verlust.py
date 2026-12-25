@@ -3,7 +3,7 @@
 QEMU machine come over a Unix socket, go into a tap device of a network namespace of its own and back, each way with a delay;
 data segments are dropped by rule, always the same ones. Nothing of the computer's own network is touched (tcp-verlust.sh).
 
-   tcp-verlust.py <esp.img>          (inside `unshare -Urn`)
+   tcp-verlust.py <esp.img>          (inside `unshare -n` or `-Urn`)
 
 Measured per transfer: MB/s, segments lost on the way, segments sent again, pauses above 300 ms (a retransmission timeout).
 Right is: SACK, timestamps and the window scale are agreed; eight holes in one window cost less than four round trips; with one
@@ -203,6 +203,10 @@ class Machine:
         return what in self.text
 
     def do(self, command, seconds=120):
+        # (the last command has ended when the prompt is back: what is typed before that may be its input)
+        end = time.time() + 20
+        while not re.search(r"ultar-kern[^\n>]*> ", self.text) and time.time() < end:
+            self.until("\0", 0.2)
         self.text = ""
         self.p.stdin.write(command.encode() + b"\n")
         self.p.stdin.flush()
@@ -241,6 +245,8 @@ def run(machine, cable, name, up, kib, lose):
     print(f"       {name}: {rate:.1f} MB/s, {ms} ms, {way.lost} lost, {way.again} sent again, {way.pauses()} pauses, "
           f"{way.sacks} acknowledgements with SACK", flush=True)
     right(ms > 0, f"{name}: every byte arrived")
+    if not ms:
+        print("\n".join("       | " + line for line in machine.text[-1500:].splitlines()), flush=True)
     return way, ms
 
 

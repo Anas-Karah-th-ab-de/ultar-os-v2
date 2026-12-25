@@ -2,11 +2,11 @@
 # Störprüfung des Geräteverbunds (ultar-mesh; OFFEN-PLAN 11.16): vier Geräte im Heimnetz, eines unterwegs, dazwischen
 # der echte Kontoserver mit seinem Relais (ultraos-server). Gerechnet werden verteilte Aufgaben, während die Prüfung
 # abstürzt, Kabel zieht, das Relais beendet, Leitungen stört, Geräte ausschaltet; dazu Kopplung, Rechte und Angriffe.
-# Jeder Lauf: GENAU n Ergebnisse, jedes richtig (die SHA-256-Kette wird unabhängig nachgerechnet). 18 Prüfungen,
+# Jeder Lauf: GENAU n Ergebnisse, jedes richtig (die SHA-256-Kette wird unabhängig nachgerechnet). 20 Prüfungen,
 # Urteil „VERBUND-CHAOS: ALLES OK“. Die Geräte 2–5 sind das Programm ultar-mesh am Bus mit den Regeln des Abbilds;
 # Gerät 1 vergibt die Aufgaben mit derselben Kiste (examples/verbundchaos).
 #   tools/verbund-chaos/chaos.sh   als root (nur für Netzräume; am Rechner wird nichts angelegt), sonst in einem
-#                                  eigenen Benutzerraum, wo der Rechner das zulässt. Etwa zwei Minuten.
+#                                  eigenen Benutzerraum, wo der Rechner das zulässt. Etwa fünf Minuten.
 # BIN=<Ordner mit ultar-mesh und examples/verbundchaos>, SRV=<ultraos-server>: fertige Programme statt eines Baus.
 # N, RUNDEN: Aufgaben je Lauf und ihre Größe.
 set -u
@@ -156,5 +156,23 @@ im_netz; von=$(date +%s%N); for i in $(seq 0 23); do "$CHAOS" arbeit $i "$RUNDEN
 von=$(date +%s%N); sag 1 verteilt bench 24 "$RUNDEN" > "$T/bench.json"; alle=$(( ($(date +%s%N) - von) / 1000000 ))
 p=$(pruefe "$T/bench.json" 24 "$RUNDEN" 2>&1) && ergebnis bench OK "24 Aufgaben: allein $allein ms, im Verbund $alle ms, $(( allein * 100 / alle )) % – $p" || ergebnis bench FEHLER "$p"
 
+echo "== 13 Ein Gerät verlässt das Haus und kommt zurück"
+# geraet3 wird ein Telefon mit einem zweiten Anschluss nach draußen. Niemand sagt sich ab: die Kanäle im Heimnetz sind
+# einfach tot, und die Verbindung zum Relais auch
+zweiter_weg 3 && dienst_stop 3 && dienst_start 3 $UEBERALL:8080 && im_netz || aufbau "geraet3 mit zwei Anschlüssen"
+seit() { echo "$(($(date +%s) - $1)) s"; }
+von=$(date +%s); ip link set k3 down
+a=$(warte 90 sieht 1 3 gekoppelt relais && warte 30 sieht 3 1 gekoppelt relais && seit $von)
+von=$(date +%s); ip link set k3 up
+b=$(warte 90 sieht 1 3 gekoppelt direkt && warte 30 sieht 3 1 gekoppelt direkt && seit $von)
+[[ -n "$a" && -n "$b" ]] && ergebnis unterwegs OK "nach $a über das Relais erreicht, daheim nach $b wieder direkt" \
+  || ergebnis unterwegs FEHLER "unterwegs: ${a:-nicht erreicht}, daheim: ${b:-nicht direkt}; $(sag 1 geraete; echo "von 3 aus:"; sag 3 geraete)"
+
+echo "== 14 Hundert Sekunden Stille"
+# der Server trennt, wen er 90 s lang nicht hört: ein Gerät, dem niemand schreibt, bleibt trotzdem am Relais
+getrennt() { grep -c verbund_disconnected "$T/srv/log"; }
+v=$(getrennt); sleep 100; n=$(getrennt)
+[ "$n" = "$v" ] && wieder_da && ergebnis stille OK "kein Gerät verlor das Relais, alle sind gekoppelt" || ergebnis stille FEHLER "$((n - v)) Verbindungen zum Relais endeten"
+
 echo "== $ok bestanden, $fehl fehlgeschlagen; Server: $(in_raum srv curl -s http://127.0.0.1:8080/v1/verbund/statistik)"
-if [ $fehl -eq 0 ] && [ $ok -eq 18 ]; then echo "VERBUND-CHAOS: ALLES OK"; else echo "VERBUND-CHAOS: FEHLER"; exit 1; fi
+if [ $fehl -eq 0 ] && [ $ok -eq 20 ]; then echo "VERBUND-CHAOS: ALLES OK"; else echo "VERBUND-CHAOS: FEHLER"; exit 1; fi

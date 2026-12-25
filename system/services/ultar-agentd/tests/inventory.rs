@@ -1,4 +1,4 @@
-//! The inventory of the helper's tools (docs/integration/ultar-agentd.md, "Werkzeug-Inventar"):
+//! The inventory of the helper's tools (docs/archiv/integration/ultar-agentd.md, "Werkzeug-Inventar"):
 //! every tool of the list is used once, by the helper's own code, on a real broker that runs the
 //! **shipped** bus policy, against stand-ins for the services. A tool that is listed but not
 //! connected, or whose call the policy refuses, fails here – and a new tool without a line in

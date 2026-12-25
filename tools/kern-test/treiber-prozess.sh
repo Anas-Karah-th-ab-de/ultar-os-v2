@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Drivers as processes, class by class, under the service manager as PID 1 (OFFEN-PLAN 7.24, rule
-# drivers/kernel/ringe/src/prozess.rs, docs/integration/pci-griff.md): the switch \ultar\treiberprozess names the
+# drivers/kernel/ringe/src/prozess.rs, docs/archiv/integration/pci-griff.md): the switch \ultar\treiberprozess names the
 # classes `ton zufall usb`; QEMU has an HDA card, virtio-rng, xHCI and an e1000e (a process by default).
 #  - ton: its service works, then its process is killed for good: told once, the kernel never takes the card (whoever
 #    can crash a driver from outside must not bring its device into ring 0);

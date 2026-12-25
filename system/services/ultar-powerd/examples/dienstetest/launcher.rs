@@ -1,4 +1,4 @@
-//! The launcher's part when somebody signs in or leaves (`docs/architecture/adr-personen.md`),
+//! The launcher's part when somebody signs in or leaves (`docs/archiv/architecture/adr-personen.md`),
 //! played: the session service lets nobody in before the launcher has put the person's files in
 //! place. No app runs here, so there is nothing to put.
 

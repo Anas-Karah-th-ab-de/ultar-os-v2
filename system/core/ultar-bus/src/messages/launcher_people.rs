@@ -1,5 +1,5 @@
 //! Whose files and app data are in place (part of the launcher's contract, see
-//! [`super::launcher`]; `docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6).
+//! [`super::launcher`]; `docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6).
 //!
 //! One person at a time: the person's file areas and the data of their apps lie where every
 //! service looks for them; those of the others are put away where only the launcher reaches

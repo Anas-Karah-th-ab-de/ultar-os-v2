@@ -1,5 +1,5 @@
 //! Which tools the model is offered: only those that can work here and now (OFFEN-PLAN 5,
-//! tool inventory in `docs/integration/ultar-agentd.md`).
+//! tool inventory in `docs/archiv/integration/ultar-agentd.md`).
 //!
 //! A tool of an app that is not installed, of a part the device does not have, of a paired device
 //! when none is paired, or of the notes while nothing may be kept can only fail: a small model tries it all the same and the

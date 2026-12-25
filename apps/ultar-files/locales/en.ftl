@@ -144,7 +144,7 @@ files.thumb.unsupported = No preview for this kind
 files.thumb.too_large = The picture is too large to preview
 files.thumb.damaged = The picture is damaged
 
-## Apps from other systems (docs/FREMD-APPS.md): the install sheet
+## Apps from other systems (docs/archiv/FREMD-APPS.md): the install sheet
 files.cmd.install = Install
 files.foreign.title = Install “{name}”?
 files.foreign.title.done = “{name}” is installed

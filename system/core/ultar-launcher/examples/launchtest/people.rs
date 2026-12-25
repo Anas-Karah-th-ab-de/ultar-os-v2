@@ -1,4 +1,4 @@
-//! One person at a time on the running system (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`).
+//! One person at a time on the running system (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`).
 //!
 //! In every run ([`checked`]), with real cells – own users, own mounts: an app writes into its
 //! data and into the documents of the person in front; the same app of the next person sees
@@ -120,7 +120,7 @@ impl Notes<'_> {
     }
 
     /// `who` opens it, writes `note` and must see `sees`, in both places.
-    fn expect(&mut self, who: &str, note: &str, sees: &str) -> Result<(), String> {
+    fn must_see(&mut self, who: &str, note: &str, sees: &str) -> Result<(), String> {
         let said = self.look(note)?;
         if said == format!("NOTES data=[{sees}] documents=[{sees}]") {
             return Ok(());
@@ -132,10 +132,11 @@ impl Notes<'_> {
 /// The process of the launcher of this run (its cells have other arguments).
 fn launcher_pid(run: &Run) -> Result<u32, String> {
     let config = run.at("etc/launcher.toml").display().to_string();
-    let entries = std::fs::read_dir("/proc").map_err(text)?.flatten();
+    let processes = std::path::Path::new("/proc");
+    let entries = std::fs::read_dir(processes).map_err(text)?.flatten();
     let pids = entries.filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok());
     let is = |pid: &u32| {
-        let line = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+        let line = std::fs::read(processes.join(pid.to_string()).join("cmdline")).unwrap_or_default();
         let line = String::from_utf8_lossy(&line).into_owned();
         let mut words = line.split('\0');
         let program = words.next().unwrap_or_default();
@@ -165,7 +166,7 @@ fn killed(run: &Run, sessiond: &Client, notes: &mut Notes) -> Result<(), String>
             other => return Err(format!("people: nobody in front, and an app: {other:?}")),
         }
         front(sessiond, who)?;
-        notes.expect(who.0, "", sees)?;
+        notes.must_see(who.0, "", sees)?;
     }
     Ok(())
 }
@@ -210,7 +211,7 @@ pub fn checked(run: &Run, packages: &Packages, admin: &Client) -> Result<(), Str
         (anas, "", "note-a"),
     ] {
         front(&sessiond, who)?;
-        notes.expect(who.0, note, sees)?;
+        notes.must_see(who.0, note, sees)?;
     }
     println!("LAUNCHER: people: each sees only their own notes, in the data and the documents");
     killed(run, &sessiond, &mut notes)
@@ -294,13 +295,16 @@ fn owner(root: &Path) -> Result<Option<u32>, String> {
 /// The launcher on the folder of a disk after a power cut, without cells (nothing is started).
 fn launcher_on(dir: &Path) -> Result<std::sync::Arc<Launcher>, String> {
     let d = dir.display();
+    // the launcher reads what it kept only for the range of user ids it was made for: the device's
+    let uids = Config::parse(super::CONFIG).map_err(text)?.uids;
     let config = format!(
-        "uid_first = 20000\nuid_last = 20063\nsystem_view = [\"/usr\"]\n\
+        "uid_first = {}\nuid_last = {}\nsystem_view = [\"/usr\"]\n\
          accept_missing = [\"ids\", \"cell\", \"groups\", \"net\"]\n[paths]\n\
          state_dir = \"{d}/launcher\"\ndata_root = \"{d}/appdata\"\ncell_root = \"{d}/cells\"\n\
          system_keys = \"{d}/keys/system\"\nstore_keys = \"{d}/keys\"\n\
          programs_root = \"{d}/programs\"\nident_secret = \"{d}/ident\"\n\
-         areas_root = \"{d}/areas\"\npeople_root = \"{d}/people\"\n"
+         areas_root = \"{d}/areas\"\npeople_root = \"{d}/people\"\n",
+        uids.first, uids.last
     );
     for sub in ["keys/system", "cells"] {
         std::fs::create_dir_all(dir.join(sub)).map_err(text)?;

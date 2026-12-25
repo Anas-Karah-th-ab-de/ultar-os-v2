@@ -84,15 +84,23 @@ impl BusTools<'_> {
         }
     }
 
-    fn open(&self, app: &str) -> Outcome {
+    /// Opens an app, or `uri` in it. What the person at this device asked for comes to the front
+    /// with the keyboard (the shell's sign); what a flow or another device asked for opens behind
+    /// what somebody works with here (docs/archiv/integration/ultar-agentd.md).
+    pub(crate) fn show(&self, app: &str, uri: Option<String>) -> bool {
         let start = Start {
             app: launcher_id(app).to_owned(),
             role: Role::Ui,
             activation_token: None,
-            uri: None,
+            uri,
             new_window: false,
         };
-        done(self.client.call(&start, CALL_TIME).is_ok(), "")
+        let start = if self.limits.from_outside {
+            start
+        } else {
+            start.signed(self.client)
+        };
+        self.client.call(&start, CALL_TIME).is_ok()
     }
 
     fn volume(&self, percent: &str) -> Outcome {
@@ -373,7 +381,7 @@ impl BusTools<'_> {
     fn run_here(&self, name: &str, call: &Call) -> Outcome {
         match name {
             "list_apps" => self.apps(),
-            "open_app" => self.open(call.arg("app")),
+            "open_app" => done(self.show(call.arg("app"), None), ""),
             "set_volume" => self.volume(call.arg("percent")),
             "mute" => self.mute(call.arg("on")),
             "wifi" => self.wifi(call.arg("on")),

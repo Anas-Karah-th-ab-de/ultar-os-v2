@@ -1,4 +1,4 @@
-//! The bus entries of a manifest (`[permissions] bus`, docs/APP-RULES.md §3): what the app does
+//! The bus entries of a manifest (`[permissions] bus`, docs/archiv/APP-RULES.md §3): what the app does
 //! on the bus. The broker's rules of the system's own apps are made from them
 //! (`tools/bus-regeln.py`, OFFEN-PLAN 2.7).
 //!

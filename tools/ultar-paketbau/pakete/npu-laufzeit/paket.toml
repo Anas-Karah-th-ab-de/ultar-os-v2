@@ -5,7 +5,7 @@
 #
 # No compiler for the NPU in the package: the networks are translated ahead of time on the build
 # side (`tools/npu/blobs.py`, `tools/npu/whisper.py`) and only loaded on the device
-# (`system/hal/ultar-hal-npu`, docs/integration/intel-npu.md). The firmware belongs to the kernel
+# (`system/hal/ultar-hal-npu`, docs/archiv/integration/intel-npu.md). The firmware belongs to the kernel
 # (`intel/vpu/vpu_37xx_v1.bin`), not to this package.
 #
 # The loader looks for drivers only in the system's library folders (/lib, /usr/lib, ld.so.conf), not

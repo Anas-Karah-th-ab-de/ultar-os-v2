@@ -131,7 +131,7 @@ pub(crate) fn handed_over(config: &Config, id: &AppId, old: &str, new: &str) -> 
 /// downwards. Another signer only when the previous one is no longer a key of the system's key
 /// directory (`trusted`: the full identities it holds now): the system key is part of the verified
 /// system image and changes with it (a build without `SYSTEM_KEY` makes its own,
-/// `docs/integration/release.md`); after an update its apps are signed by the new key, and refusing
+/// `docs/archiv/integration/release.md`); after an update its apps are signed by the new key, and refusing
 /// them left every system app at the old version (OFFEN-PLAN 7.20, Beelink 10.12.2026). While the
 /// previous key is still trusted, a second system key takes over nothing (L-1).
 pub fn may_replace_system(

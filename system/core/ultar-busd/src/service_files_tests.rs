@@ -152,7 +152,7 @@ const IDS: [(&str, i64); 45] = [
     ("apptestd", 880),
 ];
 
-/// The system services of docs/integration/system-services.md (own socket, own log socket).
+/// The system services of docs/archiv/integration/system-services.md (own socket, own log socket).
 const SYSTEM_SERVICES: [&str; 29] = [
     "authd",
     "displayd",
@@ -431,7 +431,7 @@ fn the_sum_of_the_connection_bounds_fits_the_limits() {
 }
 
 /// Services that run without the system call filter, each for a call every profile refuses
-/// (PRE-PRODUCTION-READY P1.3, `docs/integration/kernel-isolation.md`). The others name a profile
+/// (PRE-PRODUCTION-READY P1.3, `docs/archiv/integration/kernel-isolation.md`). The others name a profile
 /// of `ultar-sysfilter` (`app`, or `time`/`mount` for the one call of a kernel right; ultar-init's
 /// shipped-file test checks the right goes with it).
 /// Since SEC-7 (21.12.2026) none: `launcher` and `foreign`, which build cells, run under the profile

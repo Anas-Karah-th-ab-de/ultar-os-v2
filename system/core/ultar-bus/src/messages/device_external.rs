@@ -1,5 +1,5 @@
 //! Devices on a USB4 or Thunderbolt port that want PCIe – the fast way, on which a device reaches the computer's memory
-//! (docs/integration/usb4.md): the device service asks the person once, remembers the answer for this very device
+//! (docs/archiv/integration/usb4.md): the device service asks the person once, remembers the answer for this very device
 //! and passes it to the kernel. Until then the device's USB and display parts work, its PCIe parts do not.
 
 use super::device_service::{Refusal, SERVICE};

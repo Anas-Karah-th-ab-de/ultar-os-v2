@@ -1,4 +1,4 @@
-//! IPv6 of the kernel (OFFEN-PLAN 3.18, `docs/integration/ipv6.md`): one `ultar_ip6::iface::Iface`
+//! IPv6 of the kernel (OFFEN-PLAN 3.18, `docs/archiv/integration/ipv6.md`): one `ultar_ip6::iface::Iface`
 //! per network card, driven here with frames, time and random numbers – autoconfiguration, the
 //! DHCPv6 client, a fixed address; which card and which address a packet takes; ICMPv6. Sockets are
 //! the same as for IPv4 (`socket.rs`, `socket/family.rs`).

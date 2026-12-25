@@ -206,6 +206,9 @@ pub struct Prefs {
     pub autohide: bool,
     /// `workspaces.mode` = `fixed`: none can be added.
     pub workspaces_fixed: bool,
+    /// `appearance.wallpaper.mode` = `custom`: the person's own picture is the background,
+    /// when there is one (`Places::wallpaper`).
+    pub own_wallpaper: bool,
 }
 
 impl Default for Prefs {
@@ -224,6 +227,7 @@ impl Default for Prefs {
             dock_size: DOCK_RANGE.2,
             autohide: false,
             workspaces_fixed: false,
+            own_wallpaper: false,
         }
     }
 }

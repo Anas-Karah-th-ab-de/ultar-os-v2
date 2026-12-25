@@ -1,5 +1,5 @@
 //! The bus policy's part of "one person at a time" (OFFEN-PLAN 1.6,
-//! `docs/architecture/adr-personen.md`), checked against the shipped
+//! `docs/archiv/architecture/adr-personen.md`), checked against the shipped
 //! `rootfs/etc/ultar/bus-policy.toml` and the shipped service files.
 
 use crate::service_files_tests::etc;

@@ -13,7 +13,7 @@
 //!
 //! Everything the device answers is untrusted: sizes, counts and lengths are checked and
 //! clamped. A device that stops answering is started again, a few times; then the picture stays as it is and
-//! the kernel goes on. See `docs/integration/virtio-gpu.md`.
+//! the kernel goes on. See `docs/archiv/integration/virtio-gpu.md`.
 
 use super::virtio::{device_type, Transport};
 use crate::driver::{Driver, Result};

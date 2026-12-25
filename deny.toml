@@ -1,4 +1,4 @@
-# cargo-deny (PRE-PRODUCTION-READY P7.7; docs/integration/release.md, "Supply chain" under "Structure"). The CI job
+# cargo-deny (PRE-PRODUCTION-READY P7.7; docs/archiv/integration/release.md, "Supply chain" under "Structure"). The CI job
 # `supply-chain` runs `cargo deny --locked check advisories bans sources`; licences and the SBOM are
 # checked by tools/ci/lieferkette.py (own crates carry no SPDX licence, cargo-deny would refuse them).
 

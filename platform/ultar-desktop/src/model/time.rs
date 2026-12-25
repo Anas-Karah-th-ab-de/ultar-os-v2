@@ -4,7 +4,7 @@
 use ultar_i18n::calendar::{Date, Weekday};
 use ultar_i18n::datefmt::{self, ClockStyle, MonthNames};
 use ultar_i18n::session::reading;
-use ultar_i18n::{Arg, Lang, Translator};
+use ultar_i18n::{Arg, Translator};
 
 /// Wall-clock time: milliseconds since the epoch and the zone's offset.
 pub trait Clock: Send + Sync {
@@ -71,7 +71,7 @@ impl LocalTime {
 /// The short name of a month in the bar: `Nov.`, `تشرين الثاني`. The other Arabic names
 /// (`region.month_names`) are short themselves.
 fn short_month(month: u8, tr: &Translator) -> String {
-    let other = tr.lang() == Lang::Ar && reading().months == MonthNames::Alternative;
+    let other = tr.lang().is_arabic_script() && reading().months == MonthNames::Alternative;
     let key = match other {
         true => format!("cal.month.alt.{month}"),
         false => format!("desk.month.bar.{month}"),
@@ -206,6 +206,7 @@ pub fn hijri_line(date: Date, tr: &Translator) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ultar_i18n::Lang;
 
     /// 22 November 2026, 16:52 UTC (a Sunday).
     pub const BOARD_TIME_MS: u64 = 1_795_366_320_000;

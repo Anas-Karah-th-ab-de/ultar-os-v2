@@ -1,5 +1,5 @@
 //! Toolkit gaps G1–G13 found by the settings and installer surfaces
-//! (docs/integration/settings-installer.md "Toolkit gaps"), checked against the boards
+//! (docs/archiv/integration/settings-installer.md "Toolkit gaps"), checked against the boards
 //! Installer, InstallerDisk, InstallerSummary, SettingsDisplay and Account.
 
 mod common;
@@ -267,9 +267,11 @@ fn the_lines_of_a_wrapping_row_keep_to_the_side_it_says() {
         for lang in [Lang::En, Lang::Ar] {
             for (main, end) in [(MainAlign::End, true), (MainAlign::Start, false)] {
                 let mut ui = page(lang);
-                let root = ui.root();
+                // (a column that stretches its children would make the row as wide as the page)
+                let column = Flex::column().cross(CrossAlign::Start);
+                let column = ui.add(ui.root(), column).unwrap();
                 let row = Flex::row().gap(Space::S8).main(main).wrap();
-                let row = ui.add_sized(root, row, Sizing::width(width)).unwrap();
+                let row = ui.add_sized(column, row, Sizing::width(width)).unwrap();
                 let buttons = ["Cancel it", "Delete it", "Keep it"]
                     .map(|t| ui.add(row, Button::new(d(t))).unwrap());
                 ui.layout();

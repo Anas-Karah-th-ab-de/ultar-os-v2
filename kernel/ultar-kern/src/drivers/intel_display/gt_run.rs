@@ -1,6 +1,6 @@
 //! The GT in operation: the GuC stays loaded with all engines, the command buffers stay on,
 //! the golden context images are recorded – so that contexts of programs can be run (stage
-//! G4 of `docs/integration/intel-gt.md`). Until now the GuC only lived inside the self-test.
+//! G4 of `docs/archiv/integration/intel-gt.md`). Until now the GuC only lived inside the self-test.
 //!
 //! [`start`] is called by the GT self-test after everything passed. A normal boot does not call
 //! it yet: the kernel has never run this on bare metal, only under device passthrough.

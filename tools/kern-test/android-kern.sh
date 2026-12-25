@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# An Android app on the Ultar kernel in QEMU, everything in one command (OFFEN-PLAN 3.1, docs/integration/ultar-foreign.md
+# An Android app on the Ultar kernel in QEMU, everything in one command (OFFEN-PLAN 3.1, docs/archiv/integration/ultar-foreign.md
 # "Android apps on the Ultar kernel"):
 #   tools/kern-test/android-kern.sh [OUT]       (OUT: default out/foreign-android)
 # Builds what is missing: the Linux area with Wine (tools/foreign/make-linux-runtime.sh), the Android runtime from its

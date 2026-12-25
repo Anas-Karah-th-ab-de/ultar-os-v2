@@ -1,4 +1,4 @@
-# مربع حوار الطباعة في التطبيقات (docs/integration/ultar-print.md)
+# مربع حوار الطباعة في التطبيقات (docs/archiv/integration/ultar-print.md)
 print.open = طباعة
 print.title = طباعة
 print.print = اطبع
@@ -49,7 +49,7 @@ print.searching = جارٍ البحث عن طابعات في شبكتك المن
 print.found = وُجدت في شبكتك المنزلية:
 print.found_none = لم تستجب أي طابعة. أدخل عنوانها.
 print.sent = أُرسل إلى الطابعة
-print.wait = ما زالت مهمة الطباعة تُسلَّم – يمكنك الإغلاق بعد ذلك
+print.wait = ما زالت الطباعة تُسلَّم …
 print.declined = لم تتم الطباعة: رُفض الطلب
 print.failed = فشلت الطباعة
 print.unreachable = الطابعة لا تستجيب

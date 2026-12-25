@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Key ceremony of the GitHub delivery (docs/integration/delivery.md, "Key ceremony"). Run by the OWNER on the owner's
+# Key ceremony of the GitHub delivery (docs/archiv/integration/delivery.md, "Key ceremony"). Run by the OWNER on the owner's
 # own computer, from the repository root; `keys` and `github` need the AWS CLI with administrator credentials of the
 # delivery's AWS account. Nothing here runs in GitHub Actions.
 #

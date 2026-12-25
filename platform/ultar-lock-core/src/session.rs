@@ -1,4 +1,4 @@
-//! Whose session this is (`docs/architecture/adr-personen.md`, review security S-1). A right
+//! Whose session this is (`docs/archiv/architecture/adr-personen.md`, review security S-1). A right
 //! password alone never lifts the lock: the session service is asked who may come in. It lets
 //! nobody take the place of somebody whose session is in front, and has the person's files put
 //! in place before it says yes. Without an answer only the person comes back whose session is

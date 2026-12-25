@@ -114,7 +114,7 @@ fn sample_events() -> Vec<Event> {
         Event::ShellKey { code: 125, modifiers: Modifiers(Modifiers::SUPER), serial: 9 },
         Event::WindowsChanged { windows: vec![] },
         Event::WindowsChanged {
-            windows: vec![ShellWindow { id: 4, app_id: "org.ultar.files".into(), title: "الملفات".into(), state: WindowState::Minimized, focused: false, unresponsive: true, output: OutputId(1), workspace: ALL_WORKSPACES }],
+            windows: vec![ShellWindow { id: 4, app_id: "org.ultar.files".into(), title: "الملفات".into(), state: WindowState::Minimized, focused: false, unresponsive: true, output: OutputId(1), workspace: ALL_WORKSPACES, waiting: true }],
         },
         Event::KeyboardLayouts { names: vec![], active: 0 },
         Event::KeyboardLayouts { names: vec!["ar".into(), "en".into()], active: 1 },
@@ -420,6 +420,7 @@ fn shell_messages_refuse_bad_values() {
     let many: Vec<ShellWindow> = (0..70)
         .map(|i| ShellWindow {
             workspace: 0,
+            waiting: false,
             id: i,
             app_id: String::new(),
             title: String::new(),
@@ -503,6 +504,7 @@ fn thumbnails_and_workspaces_out_of_bounds_are_refused() {
         unresponsive: false,
         output: OutputId(0),
         workspace: MAX_WORKSPACES as u8,
+        waiting: false,
     };
     let frame = Event::WindowsChanged { windows: vec![w] }.encode().unwrap();
     assert!(

@@ -63,17 +63,41 @@ pub fn write_pte<H: Hw>(hw: &mut H, gtt: u32, val: u64) {
 /// Maps `pages` (physical, in order) at GGTT address `gtt` and invalidates the TLBs. Every entry is
 /// read back: a mismatch means the table did not take the write (`Error::DeviceGone`).
 pub fn map<H: Hw>(hw: &mut H, gtt: u32, pages: &[u64], attrs: u64) -> Result<()> {
+    map_told(hw, gtt, pages, attrs)?.map_or(Ok(()), |_| Err(Error::DeviceGone))
+}
+
+/// An entry that did not read back as written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wrong {
+    /// Its GGTT address.
+    pub gtt: u32,
+    /// What was written and what was read.
+    pub wrote: u64,
+    /// See `wrote`.
+    pub read: u64,
+}
+
+/// [`map`] that says which entry read back wrong first (then without invalidating the TLBs).
+pub fn map_told<H: Hw>(hw: &mut H, gtt: u32, pages: &[u64], attrs: u64) -> Result<Option<Wrong>> {
+    let at = |i: usize| gtt + (i as u32) * PAGE as u32;
     for (i, p) in pages.iter().enumerate() {
-        write_pte(hw, gtt + (i as u32) * PAGE as u32, pte(*p, attrs)?);
+        write_pte(hw, at(i), pte(*p, attrs)?);
     }
     for (i, p) in pages.iter().enumerate() {
-        if pte_page(read_pte(hw, gtt + (i as u32) * PAGE as u32)) != Some(*p) {
-            return Err(Error::DeviceGone);
+        let read = read_pte(hw, at(i));
+        if pte_page(read) != Some(*p) {
+            return Ok(Some(Wrong { gtt: at(i), wrote: pte(*p, attrs)?, read }));
         }
     }
     hw.write(GFX_FLSH_CNTL, 1);
     hw.read(GFX_FLSH_CNTL);
-    Ok(())
+    Ok(None)
+}
+
+/// Looks at the entry of `wrong` again without writing it, at most `most` times: after how many looks it was right (`None`: never).
+/// Right after a few looks, the read was early; never, the write was lost.
+pub fn look_again<H: Hw>(hw: &mut H, wrong: &Wrong, most: u32) -> Option<u32> {
+    (1..=most).find(|_| pte_page(read_pte(hw, wrong.gtt)) == pte_page(wrong.wrote))
 }
 
 /// Points `count` entries from `gtt` on at the scratch page (`scratch`, a PTE from [`pte`]) and
@@ -277,6 +301,45 @@ mod tests {
             }),
         );
         assert_eq!(map(&mut s, 0x1000, &[0x5000], 0), Err(Error::DeviceGone));
+    }
+
+    /// A table whose entries read as before for `early` reads after a write.
+    struct Early {
+        sim: Sim,
+        early: u32,
+    }
+
+    impl Hw for Early {
+        fn read(&mut self, reg: u32) -> u32 {
+            if reg == entry_reg(0x2000) && self.early > 0 {
+                self.early -= 1;
+                return 0x30_0001;
+            }
+            self.sim.read(reg)
+        }
+        fn write(&mut self, reg: u32, value: u32) {
+            self.sim.write(reg, value);
+        }
+        fn now_us(&mut self) -> u64 {
+            self.sim.now_us()
+        }
+        fn delay_us(&mut self, us: u32) {
+            self.sim.delay_us(us);
+        }
+    }
+
+    #[test]
+    fn an_entry_that_reads_wrong_is_named_and_looked_at_again() {
+        let pages = [0x5000, 0x6000, 0x7000];
+        let mut s = Early { sim: Sim::new(), early: 4 };
+        let w = map_told(&mut s, 0x1000, &pages, 0).unwrap().expect("the second entry");
+        assert_eq!((w.gtt, w.wrote, w.read), (0x2000, 0x6001, 0x30_0001));
+        // the read was early: right at the fourth look, nothing was written meanwhile
+        assert_eq!(look_again(&mut s, &w, 1000), Some(4));
+        s.early = u32::MAX;
+        assert_eq!(look_again(&mut s, &w, 1000), None, "never: the write was lost");
+        s.early = 0;
+        assert_eq!(map_told(&mut s, 0x1000, &pages, 0), Ok(None));
     }
 
     #[test]

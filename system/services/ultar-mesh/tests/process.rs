@@ -4,12 +4,15 @@
 
 use std::sync::mpsc;
 use std::time::Duration;
-use ultar_bus::messages::launcher::{AppStatus, InstanceState, List, ListReply, Start, StartReply};
+use ultar_bus::messages::launcher::{
+    AppStatus, InstanceState, List, ListReply, Resolve, ResolveReply, Start, StartReply,
+};
 use ultar_bus::messages::mesh::{
     Activity, Done, HandoffAnswer, HandoffIncoming, HandoffProgress, HandoffSend, MeshState,
     OfferState, PairBegin, PairJoin, SendOutcome, SetActivity, SetEnabled, Stage,
 };
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
+use ultar_bus::messages::mesh_received::FileReceived;
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{free_port, wait_until, Daemon, World, WAIT};
 
@@ -18,7 +21,7 @@ const POLICY: &str = r#"
 identity = "system.mesh"
 register = ["mesh"]
 publish = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.received"]
-call = ["launcher.list", "launcher.start", "sysdialog.handoff", "llm.complete"]
+call = ["launcher.list", "launcher.start", "launcher.resolve", "sysdialog.handoff", "llm.complete"]
 subscribe = ["llm.state", "session.state", "account.removed"]
 
 [[rule]]
@@ -90,6 +93,11 @@ fn launcher(world: &World) -> mpsc::Receiver<Start> {
                 })
                 .collect();
             let _ = request.reply(&ListReply { apps });
+        } else if let Ok(asked) = request.decode::<Resolve>() {
+            // the app for such files here, as on a computer with Ultar Office
+            let letter = asked.uri.ends_with(".docx");
+            let app = letter.then(|| "office-suite".to_owned());
+            let _ = request.reply(&ResolveReply { app });
         } else if let Ok(start) = request.decode::<Start>() {
             let _ = tx.send(start);
             let _ = request.reply(&StartReply {
@@ -111,6 +119,7 @@ fn device(tag: &str, name: &str, port: u16, peer: Option<u16>) -> Device {
         "system.llm",
         "system.shell",
         "app.editor",
+        "app.doc",
         "app.browser",
     ];
     let world = World::new(tag, POLICY, &identities);
@@ -325,6 +334,62 @@ fn the_system_dialog_asks_and_its_answer_decides() {
         }
         seen.contains(&OfferState::Opened)
     }));
+}
+
+/// A letter of the phone's word processor goes on in the app that opens letters on this device,
+/// which has no such word processor (a computer with Ultar Office) – not in the window of Files,
+/// and nobody is told that some file came.
+#[test]
+fn a_document_of_an_app_that_is_not_here_opens_in_the_app_for_such_files() {
+    let (port_a, port_b) = (free_port(), free_port());
+    let b = device("mesho-b", "Desk", port_b, None);
+    let a = device("mesho-a", "Phone", port_a, Some(port_b));
+    let _asked = system_dialog(&b, true);
+    let peer = switch_on(&a, &b);
+    report_document(&a);
+    pair_and_send(&a, &b, &peer);
+    assert_eq!(b.started.recv_timeout(WAIT).unwrap().app, "editor");
+    let came = b.shell.subscribe::<FileReceived>().unwrap();
+    for (app, name, opens) in [
+        ("doc", "letter.docx", "office-suite"),
+        ("doc", "letter.odd", "files"),
+    ] {
+        let file = a.world.subdir("home").join(name);
+        std::fs::write(&file, b"letter").unwrap();
+        let set = SetActivity {
+            activity: Some(Activity {
+                app: app.into(),
+                title: name.into(),
+                uri: None,
+                file: Some(file.to_str().unwrap().to_owned()),
+            }),
+            window: Some(1),
+        };
+        let word_processor = a.world.client("app.doc");
+        assert_eq!(call(&word_processor, &set).unwrap(), Done { ok: true });
+        let front = Activity {
+            app: app.into(),
+            title: name.into(),
+            uri: None,
+            file: None,
+        };
+        let front = SetActivity {
+            activity: Some(front),
+            window: None,
+        };
+        call(&a.shell, &front).unwrap();
+        let sent = call(&a.shell, &HandoffSend { target: None }).unwrap();
+        let SendOutcome::Offered { target, .. } = sent else {
+            panic!("{sent:?}");
+        };
+        assert_eq!(target.stage, Stage::File, "the app is not there");
+        let start = b.started.recv_timeout(WAIT).unwrap();
+        assert_eq!(start.app, opens);
+        assert!(start.uri.unwrap().ends_with(name));
+        // only what no app here opens is announced as a file that came
+        let said = came.recv_timeout(Duration::from_millis(500));
+        assert_eq!(said.is_ok(), opens == "files", "{name}");
+    }
 }
 
 #[test]

@@ -27,6 +27,7 @@ desk.bar.date = {weekday} {day} {month}
 desk.bar.overview = Overview
 desk.bar.quick = Quick settings
 desk.bar.running = {app} (running)
+desk.bar.waiting = {app} (running, a new window is waiting)
 desk.bar.search = Search
 desk.bar.more_drives = {count ->
     [one] One more drive
@@ -455,7 +456,7 @@ desk.vpn.none = Not set up – tap to set up
 desk.vpn.empty = No VPN connections. Import a WireGuard file (.conf) in Settings.
 desk.vpn.settings = VPN settings
 
-## Mesh: continue on another device (docs/ui/mesh.md §2.5, §2.6)
+## Mesh: continue on another device (docs/archiv/ui/mesh.md §2.5, §2.6)
 desk.mesh.continue = Continue on another device…
 desk.mesh.choose = Continue on
 desk.mesh.dialog.title = Continue on another device
@@ -477,7 +478,7 @@ desk.mesh.toast.received = "{ $title }" arrived from { $name }.
 desk.mesh.toast.no_target = No device can take this now. Paired devices are not connected or do not store files.
 desk.mesh.toast.no_activity = Nothing in front can be continued. Open a file or a page in an app that supports it.
 
-## The helper in the overview search (docs/integration/ultar-agentd.md)
+## The helper in the overview search (docs/archiv/integration/ultar-agentd.md)
 desk.ov.group.helper = Helper
 desk.helper.ask = Ask the helper: { $text }
 desk.helper.title = Helper
@@ -688,7 +689,7 @@ dialog.view.screen.detail = Everything that can be seen here
 dialog.view.accept = Allow
 dialog.view.decline = Deny
 
-## Apps from other systems: where a grid cell comes from (docs/FREMD-APPS.md)
+## Apps from other systems: where a grid cell comes from (docs/archiv/FREMD-APPS.md)
 desk.apps.source.linux = {name} · Linux
 desk.apps.source.windows = {name} · Windows
 desk.apps.source.android = {name} · Android

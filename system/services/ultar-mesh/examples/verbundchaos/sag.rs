@@ -4,12 +4,15 @@
 //! ```text
 //! an | aus                 switches the mesh
 //! geraete                  the devices it knows: name, id, gekoppelt|fremd, direkt|relais|weg
+//! abgewiesen               the paired devices it refuses, with the reason
 //! code                     shows a pairing code
 //! koppeln NAME CODE        joins the device that shows the code
 //! entkoppeln NAME          forgets it
-//! rechte NAME [steuern] [rechnen]
+//! rechte NAME [steuern] [rechnen] [ablage]
 //! tu NAME TEXT             asks the helper there to do something
-//! sende NAME FILE          sends a file of the shared folder; prints how it ended
+//! ablage TEXT…             this text was copied here: devices that share the clipboard get it
+//! sende NAME FILE          sends a file of the shared folder; prints how it ended (looks for
+//!                          `SAG_WARTEN` seconds: where a person answers, not a stand-in)
 //! verteilt TAG N ROUNDS    (rechner) N jobs on the devices that lend; one JSON line per result
 //! ```
 
@@ -17,8 +20,8 @@ use super::{geraet, or, rechner, within, Outcome};
 use std::path::Path;
 use std::time::Duration;
 use ultar_bus::messages::mesh::{
-    Done, HandoffProgress, MeshState, OfferState, PairBegin, PairJoin, Peer, RelayStatus, Right,
-    SendFile, SendOutcome, SetEnabled, SetRights, Unpair,
+    ClipboardSet, Done, HandoffProgress, MeshState, OfferState, PairBegin, PairJoin, Peer,
+    RelayStatus, Right, SendFile, SendOutcome, SetEnabled, SetRights, Unpair,
 };
 use ultar_bus::messages::mesh_remote::Act;
 use ultar_bus::{Call, Client};
@@ -80,6 +83,18 @@ fn list(shell: &Client) -> Outcome<()> {
     Ok(())
 }
 
+fn refused(shell: &Client) -> Outcome<()> {
+    let relay = or(shell.subscribe::<RelayStatus>(), "mesh.relay")?;
+    let refused = relay.recv_timeout(Duration::from_secs(1));
+    let peers = state(shell)?.peers;
+    for r in refused.map(|r| r.refused).unwrap_or_default() {
+        let peer = peers.iter().find(|p| p.id == r.device);
+        let name = peer.map_or(r.device.as_str(), |p| p.name.as_str());
+        println!("{name} {:?}", r.reason);
+    }
+    Ok(())
+}
+
 fn join(shell: &Client, name: &str, code: &str) -> Outcome<()> {
     let device = id(shell, name)?;
     let call = PairJoin {
@@ -103,6 +118,7 @@ fn rights(words: &[&str]) -> Outcome<Vec<Right>> {
         rights.push(match *word {
             "steuern" => Right::Control,
             "rechnen" => Right::Compute,
+            "ablage" => Right::Clipboard,
             other => return Err(format!("{other}: kein Recht")),
         });
     }
@@ -121,7 +137,9 @@ fn send(dir: &Path, shell: &Client, name: &str, file: &str) -> Outcome<()> {
         SendOutcome::Offered { .. } => {}
         other => return Err(format!("{other:?}")),
     }
-    let end = within(WAIT, || {
+    let given = std::env::var("SAG_WARTEN").ok();
+    let given = given.and_then(|s| s.parse().ok().map(Duration::from_secs));
+    let end = within(given.unwrap_or(WAIT), || {
         let step = progress.try_recv().ok().flatten()?;
         (!matches!(step.state, OfferState::Asked | OfferState::Accepted)).then_some(step.state)
     });
@@ -144,6 +162,7 @@ pub fn say(dir: &Path, command: &[&str]) -> Outcome<()> {
         ["an"] => done(ask(&shell, &SetEnabled { enabled: true })?),
         ["aus"] => done(ask(&shell, &SetEnabled { enabled: false })?),
         ["geraete"] => list(&shell),
+        ["abgewiesen"] => refused(&shell),
         ["code"] => {
             println!("{}", ask(&shell, &PairBegin)?.code);
             Ok(())
@@ -165,6 +184,13 @@ pub fn say(dir: &Path, command: &[&str]) -> Outcome<()> {
             Ok(())
         }
         ["sende", name, file] => send(dir, &shell, name, file),
+        ["ablage", words @ ..] => {
+            let copied = ClipboardSet {
+                text: words.join(" "),
+                confidential: false,
+            };
+            done(ask(&geraet::client(dir, "system.probe")?, &copied)?)
+        }
         _ => Err(format!("{command:?}: kein Befehl")),
     }
 }

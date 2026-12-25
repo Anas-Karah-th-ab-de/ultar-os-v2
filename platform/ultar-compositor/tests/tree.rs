@@ -159,32 +159,39 @@ fn no_app_reads_another_one() {
 #[test]
 fn the_helper_gets_the_window_in_front_and_what_is_under_the_pointer() {
     let mut comp = comp();
-    // the second window opens above the first one, which keeps the keyboard
+    // the second window opens behind the first one, which keeps the keyboard
     let mut front = app(&mut comp, APP, 0xff0000);
-    let mut above = app(&mut comp, OTHER, 0x00ff00);
+    let mut behind = app(&mut comp, OTHER, 0x00ff00);
     let mut helper = Peer::hello_as(&mut comp, HELPER);
     let nodes = vec![
         node(1, TreeRole::Button, "Sichern", Rect::new(0, 0, 40, 10)),
         node(2, TreeRole::Button, "Abbrechen", Rect::new(100, 50, 20, 20)),
     ];
     look(&mut helper, &mut comp, LookAt::Front);
-    assert_eq!(wanted(&mut above, &mut comp), None, "not worked in");
+    assert_eq!(wanted(&mut behind, &mut comp), None, "not worked in");
     let (tree, change) = wanted(&mut front, &mut comp).unwrap();
     assert!(!change);
-    tell(&mut front, &mut comp, tree, nodes.clone());
+    tell(&mut front, &mut comp, tree, nodes);
     let seen = got(&mut helper, &mut comp);
     assert_eq!(seen.done, [LookOutcome::Seen]);
     assert_eq!(names(&seen.trees[0])[0], "Sichern");
     let window = &seen.trees[0].window;
     assert_eq!(window.kind, TreeSurface::Window);
-    assert_eq!(window.window, comp.state.windows[0].id);
+    assert_eq!(window.window, comp.state.windows[1].id);
     assert!(comp.state.recording(), "the recording mark shows");
 
-    let content = comp.state.windows[1].content();
-    move_to(&mut comp, f64::from(content.x + 5), f64::from(content.y + 5));
+    // the corner of the other one that shows
+    let content = comp.state.windows[0].content();
+    let (x, y) = (content.max_x() - 5, content.max_y() - 5);
+    move_to(&mut comp, f64::from(x), f64::from(y));
     look(&mut helper, &mut comp, LookAt::Pointer);
-    let (tree, _) = wanted(&mut above, &mut comp).unwrap();
-    tell(&mut above, &mut comp, tree, nodes);
+    let (tree, _) = wanted(&mut behind, &mut comp).unwrap();
+    let corner = Rect::new(content.w - 10, content.h - 10, 10, 10);
+    let nodes = vec![
+        node(1, TreeRole::Button, "Sichern", corner),
+        node(2, TreeRole::Button, "Abbrechen", Rect::new(0, 0, 40, 10)),
+    ];
+    tell(&mut behind, &mut comp, tree, nodes);
     let under = got(&mut helper, &mut comp);
     assert_eq!(names(&under.trees[0]), ["Sichern"]);
 }
@@ -193,6 +200,7 @@ fn the_helper_gets_the_window_in_front_and_what_is_under_the_pointer() {
 fn the_first_window_of_a_wide_look_is_cut_to_what_shows() {
     let mut comp = comp();
     let mut below = app(&mut comp, APP, 0xff0000);
+    person_asks(&mut comp);
     let _above = app(&mut comp, OTHER, 0x00ff00);
     let a = comp.state.windows[0].content();
     let mut helper = Peer::hello_as(&mut comp, HELPER);

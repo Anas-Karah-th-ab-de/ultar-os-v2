@@ -1,4 +1,4 @@
-//! The toasts of the mesh (board MeshStates, docs/ui/mesh.md §2.6): the toolkit's toast –
+//! The toasts of the mesh (board MeshStates, docs/archiv/ui/mesh.md §2.6): the toolkit's toast –
 //! one line with the tone's icon, an optional button (Cancel, Retry, Open) and Close – in a
 //! surface of its own above the bar, centred. The toolkit times them out (ten seconds with a
 //! button, longer while the pointer or the focus is on them) and reports the button and the

@@ -1,4 +1,4 @@
-//! What every click does (docs/ui/CLICKS.md, sections PhoneDial, PhoneIncoming, PhoneInCall).
+//! What every click does (docs/referenz/CLICKS.md, sections PhoneDial, PhoneIncoming, PhoneInCall).
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use crate::app::PhoneApp;

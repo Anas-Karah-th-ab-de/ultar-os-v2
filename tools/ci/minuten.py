@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GitHub's minutes this repository uses (docs/integration/ci.md "Minutenverbrauch").
+"""GitHub's minutes this repository uses (docs/archiv/integration/ci.md "Minutenverbrauch").
 
   minuten.py [--tage N] [--grenze M]   the last N days (default 7) of every workflow: minutes on GitHub's runners and on
                                        the own ones per kind of run and job, extrapolated to 30 days; what the stored

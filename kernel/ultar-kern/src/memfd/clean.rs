@@ -39,6 +39,14 @@ impl MemObj {
         let _ = self.fill(pages, at, AHEAD.min(pages.len() - at));
     }
 
+    /// The pages that a removed group brought in, and the list of them, belong to its parent group from now on
+    /// (`groups::settle`). An object somebody is at right now is left out: the next group that goes takes it along.
+    pub fn inherit(&self) {
+        let Some(pages) = self.pages.try_lock() else { return };
+        crate::heap::inherit::room(pages.as_ptr(), pages.capacity());
+        pages.iter().filter(|p| **p != HOLE).for_each(|p| crate::mem::inherit_run(*p, 1));
+    }
+
     /// Gives back up to `most` pages that a disk still has: of a file open for reading only that no program has
     /// mapped, if they are charged to a group `of` names (`groups/reclaim.rs`). How many.
     pub fn give_back(&self, most: usize, of: &dyn Fn(u16) -> bool) -> usize {

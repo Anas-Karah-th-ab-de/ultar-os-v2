@@ -2,7 +2,7 @@
 
 The office suite of the desktop edition: **ibisOffice** by ibis inc. (https://github.com/ibisjp/ibis-office), built from the
 pinned upstream commit (`upstream.env`) with the patch files in `patches/`. It is a foreign engine like `external/servo-host`,
-not an Ultar app (docs/APP-RULES.md §13): own UI toolkit (GPUI), dynamically linked, runs in a cell.
+not an Ultar app (docs/referenz/APP-REGELN.md §13): own UI toolkit (GPUI), dynamically linked, runs in a cell.
 
 Since 2026-12-17 it is part of the desktop image (`tools/vm/make-vmware.sh OFFICE_STAGING`, signed with the system
 key and installed at every start like the system apps) and replaces the small apps doc and sheet there; the phone
@@ -46,7 +46,7 @@ driver). `libgcc_s` is the compiler's own runtime library and comes, like the co
 `tools/release/office-teile.sh <laufzeit|office|env> <work> <out>` makes the parts outside the workspace: the runtime
 (`ultar-paketbau`, as root), its licence texts from the pinned archives (`<out>/pkg/lizenzen`), and ibisOffice
 (`build.sh`, upstream's licence texts beside it in `<out>/src`); `env` prints the variables below. The delivery runs it
-in its job `office` with a cache (docs/integration/delivery.md); `tools/release/build-release.sh` needs it for a
+in its job `office` with a cache (docs/archiv/integration/delivery.md); `tools/release/build-release.sh` needs it for a
 desktop release. `build.sh` brings the lock file's entries of our linked-in crates up to the workspace's version
 (they move with every release; until 2026-12-17 the build stopped at `cargo fetch --locked`).
 
@@ -98,7 +98,7 @@ The program itself tells nobody what it shows. Two of our programs beside it do,
 
 Each tells the device mesh the name and the address (`mesh.set_activity`) and offers the file to the launcher
 (`launcher.file_offer`; "Save as" names the place, the office makes the file). Nobody hears when the office closes a
-document: the mesh believes the word only of a window whose title names the file (`docs/integration/ultar-mesh.md`,
+document: the mesh believes the word only of a window whose title names the file (`docs/archiv/integration/ultar-mesh.md`,
 "The window in front decides"). What goes is the file as it was last saved – unsaved changes and the place in the
 document stay here. A document the person took from a place the office does not have (a copy for reading only) is not
 offered. In the other direction a document of the phone's `doc` or `sheet` opens here in the office at its beginning.
@@ -120,7 +120,7 @@ offered. In the other direction a document of the phone's `doc` or `sheet` opens
 ## Helper
 
 The local helper (`ultar-agentd`) reads the person's documents through this app and changes them after the person
-confirmed in the system dialog (`docs/integration/ultar-agentd.md`, Nachtrag 03.12.2026). Nothing has to be set up:
+confirmed in the system dialog (`docs/archiv/integration/ultar-agentd.md`, Nachtrag 03.12.2026). Nothing has to be set up:
 the app's package brings the door with it.
 
 - `host/src/agent_main.rs` → `ultar-office-agent`, the manifest's `[service]` program. It connects to the bus as

@@ -1,5 +1,5 @@
 //! Contract of the service for apps from other systems (`ultar-foreign`,
-//! `docs/FREMD-APPS.md`, `docs/integration/ultar-foreign.md`).
+//! `docs/archiv/FREMD-APPS.md`, `docs/archiv/integration/ultar-foreign.md`).
 //!
 //! A file of the person (`.deb`, later `.exe`/`.msi`/`.apk`) or a package name of
 //! the Linux area is installed into the shared, read-only Linux area; every

@@ -41,7 +41,7 @@ pub mod gen_ac97;
 // WERKSTATT-MODULE-ENDE
 
 use crate::driver::Driver;
-use ultar_ringe::prozess::{Geraet, Schalter};
+use ultar_ringe::prozess::{Geraet, Schalter, AB_WERK};
 
 /// Devices whose driver runs as a process (ADR `adr-treiber-benutzermodus`, SECURITY-AUDIT V-07):
 /// `(vendor, device)`. The kernel binds no driver to them; the driver process gets the device
@@ -79,12 +79,12 @@ pub const USER_MODE_ISOLATED: &[(u16, u16)] = &[
 /// driver of what it names stays unused and the device goes to its driver process; `kern` keeps every device of
 /// [`USER_MODE_ISOLATED`] and of the classes with the kernel. The switch only takes devices from the kernel; who may
 /// then bind one decides the service file (right `device_handle`, key `geraete`). A device no process works with
-/// comes back to the kernel (`devices/rueckfall.rs`).
+/// comes back to the kernel (`devices/rueckfall.rs`). Without the file [`AB_WERK`] holds.
 pub const SWITCH_PATH: &str = "\\ultar\\treiberprozess";
 static SWITCH: spin::Once<Schalter> = spin::Once::new();
 
 fn switch() -> Schalter {
-    SWITCH.get().copied().unwrap_or_default()
+    SWITCH.get().copied().unwrap_or_else(|| Schalter::gilt(None, AB_WERK))
 }
 
 /// Reads the switch while the firmware is still there.
@@ -96,7 +96,7 @@ pub unsafe fn firmware_phase(image: crate::efi::Handle, st: *mut crate::efi::Sys
     let mut buf = [0u8; 128];
     // SAFETY: firmware phase (caller), buffer valid for the call.
     if let Some(n) = unsafe { crate::efi::datei_lesen(image, st, SWITCH_PATH, &mut buf) } {
-        SWITCH.call_once(|| Schalter::lesen(&buf[..n.min(buf.len())]));
+        SWITCH.call_once(|| Schalter::gilt(Some(&buf[..n.min(buf.len())]), AB_WERK));
     }
 }
 

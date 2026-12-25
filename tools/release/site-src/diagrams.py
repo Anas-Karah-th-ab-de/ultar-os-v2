@@ -2,7 +2,7 @@
 
 Inline, so the page's fonts and colours apply (classes in style.css; no style attributes – the site's CSP
 allows only 'self'). Every diagram has a title and a description for screen readers; the page shows the
-same facts as text next to it. Values come from docs/PRE-PRODUCTION-READINESS.md and docs/STAND.md.
+same facts as text next to it. Values come from docs/referenz/NACHWEISE.md and docs/STAND.md.
 
     svg(name, lang) -> str
 """

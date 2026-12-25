@@ -5,12 +5,14 @@
 //! A command goes to the card it is about: a join to the one that is in this network already, else
 //! to a free one, else to the one that sees the network best; a scan to all of them.
 
+use super::cards_host::Own;
 use super::choose;
 use super::core::{Command, Joined, Reply, ScanAnswer, Seen, WifiCore};
 use std::cmp::Reverse;
 use std::os::fd::BorrowedFd;
 use std::sync::{Arc, Mutex};
 use ultar_bus::messages::net::{JoinOutcome, NetOutcome, WifiLink};
+use ultar_hal_netlink::nl80211::WifiInterface;
 
 /// Most cards driven at once.
 pub const MOST: usize = 4;
@@ -34,8 +36,10 @@ pub type Maker = Box<dyn FnMut() -> Option<WifiCore> + Send>;
 /// The cards.
 pub struct Cards {
     /// Never empty: without a card one core says so.
-    cores: Vec<WifiCore>,
+    pub(super) cores: Vec<WifiCore>,
     maker: Option<Maker>,
+    /// The hotspot's network on one of them.
+    pub(super) own: Own,
     /// Networks the person left on one card.
     left: Vec<Vec<u8>>,
 }
@@ -46,6 +50,7 @@ impl Cards {
         let mut cards = Cards {
             cores: vec![first],
             maker,
+            own: Own::default(),
             left: Vec::new(),
         };
         cards.look();
@@ -56,7 +61,9 @@ impl Cards {
     pub fn look(&mut self) {
         let there = self.cores[0].interfaces();
         for core in &mut self.cores {
-            let still = core.interface().filter(|i| there.contains(i)).cloned();
+            // (one with a network of its own is no station's just now)
+            let own = |i: &WifiInterface| self.own.card() == Some(i.name.as_str());
+            let still = core.interface().filter(|i| there.contains(i) || own(i)).cloned();
             core.hold(still);
         }
         for card in there {
@@ -93,18 +100,20 @@ impl Cards {
 
     /// When [`Cards::tick`] must run.
     pub fn next_deadline(&self) -> Option<u64> {
-        self.cores.iter().filter_map(WifiCore::next_deadline).min()
+        let cards = self.cores.iter().filter_map(WifiCore::next_deadline);
+        cards.chain(self.own.next_deadline()).min()
     }
 
     /// Descriptors to wait on.
     pub fn fds(&self) -> Vec<BorrowedFd<'_>> {
         let radios = self.cores.iter().filter_map(|c| c.driver.as_ref()?.fd());
-        radios.chain(self.cores.iter().filter_map(|c| c.ip.fd())).collect()
+        let addresses = self.cores.iter().filter_map(|c| c.ip.fd());
+        radios.chain(addresses).chain(self.own.fd()).collect()
     }
 
     /// Runs `f` on core `i`: it knows which networks are not its to join, and what it changed about
     /// the saved networks the others know afterwards.
-    fn on(&mut self, i: usize, f: impl FnOnce(&mut WifiCore)) {
+    pub(super) fn on(&mut self, i: usize, f: impl FnOnce(&mut WifiCore)) {
         let held = self.cores.iter().enumerate().filter(|(k, _)| *k != i);
         let held = held.filter_map(|(_, c)| c.busy_with().map(<[u8]>::to_vec));
         let taken = held.chain(self.left.iter().cloned()).collect();
@@ -154,6 +163,7 @@ impl Cards {
             Command::Known(_) | Command::Saved(_) => 0,
             Command::SetAuto(..) => 0,
             Command::Cards => return self.look(),
+            Command::Host(..) => return self.for_several(command, now),
             Command::Leave(..) | Command::Scan(_) | Command::Disconnect(_) | Command::Radio(_) => {
                 return self.for_several(command, now)
             }
@@ -192,11 +202,8 @@ impl Cards {
                     NetOutcome::NoDevice
                 });
             }
-            Command::Radio(on) => {
-                for i in 0..self.cores.len() {
-                    self.on(i, |c| c.command(Command::Radio(on), now));
-                }
-            }
+            Command::Radio(on) => self.radio(on, now),
+            Command::Host(order, plan) => self.host(order, plan, now),
             other => self.on(0, |c| c.command(other, now)),
         }
     }
@@ -213,10 +220,12 @@ impl Cards {
             }
             self.on(i, |c| c.tick(now));
         }
+        self.tick_host(now);
     }
 
     /// The end: every connection is left.
     pub fn end(&mut self) {
+        self.end_own();
         for c in &mut self.cores {
             c.leave(JoinOutcome::Failed);
         }
@@ -284,4 +293,4 @@ fn merged(mut list: Vec<Seen>) -> Vec<Seen> {
 
 #[cfg(test)]
 #[path = "cards_tests.rs"]
-mod tests;
+pub(super) mod tests;

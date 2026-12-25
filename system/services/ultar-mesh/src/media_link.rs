@@ -39,6 +39,11 @@ impl Media {
         }
     }
 
+    /// Sound of this device plays on `peer`, or its sound here.
+    pub(crate) fn with(&self, peer: &str) -> bool {
+        self.out.values().any(|p| p == peer) || self.sinks.iter().any(|(p, _)| p == peer)
+    }
+
     fn open_count(&self) -> usize {
         self.out.len() + self.sinks.len()
     }

@@ -36,7 +36,7 @@
 //! The downloads clean-up (`storage.clean_downloads`, `_days`) is the launcher's: it owns
 //! the person's file areas, while this service handles untrusted USB file systems and must
 //! not reach them. `storage.trim` and `storage.clean_old_updates` are not followed (nothing
-//! here can put them into effect; docs/integration/settings-wiring.md says why).
+//! here can put them into effect; docs/archiv/integration/settings-wiring.md says why).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]

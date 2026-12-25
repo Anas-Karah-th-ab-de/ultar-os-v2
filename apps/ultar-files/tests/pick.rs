@@ -1,4 +1,4 @@
-//! Files as the picker of a file or a folder (`docs/integration/file-picker.md`): started
+//! Files as the picker of a file or a folder (`docs/archiv/integration/file-picker.md`): started
 //! with a request in its URI, it hands over exactly what the person chose – once, with the
 //! requester's ticket – or "cancelled"; it never opens, installs or offers the trash.
 mod common;

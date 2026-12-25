@@ -1,4 +1,4 @@
-//! Whose things a service keeps (`docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6): what the
+//! Whose things a service keeps (`docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6): what the
 //! person in front decided or made lies in a folder of its own below the service's state,
 //! `people/<account name>`, as the helper keeps its notes. The session service says who is in
 //! front (`session.state`); an account name is never given to a second account, so the name is

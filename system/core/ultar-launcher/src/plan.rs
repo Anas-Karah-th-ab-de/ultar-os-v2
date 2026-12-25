@@ -200,7 +200,7 @@ fn publish_dir(
 /// * With it, in the system profile (KM Code Craft's own apps, e.g. the browser that must open a router's
 ///   page): the host's network as before.
 /// * With it, in any other profile: a namespace of its own with the barrier – the internet, but no host
-///   loopback, no address of the device, no LAN, broadcast or multicast (`docs/integration/zell-netz.md`).
+///   loopback, no address of the device, no LAN, broadcast or multicast (`docs/archiv/integration/zell-netz.md`).
 ///   A kernel without the barrier stops the start unless the operator accepted `net-guard`.
 fn network(
     platform: &crate::platform::Platform,

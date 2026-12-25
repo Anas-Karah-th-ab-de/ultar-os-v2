@@ -1,4 +1,4 @@
-# Document signing service (docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): the PDF reader
+# Document signing service (docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3): the PDF reader
 # sends the SHA-256 of a prepared document (docsign.sign_pdf); the service asks the person in
 # front in the system dialog (sysdialog.doc_sign) and, after their yes, answers with the CMS
 # signature (PAdES baseline B-B, ECDSA P-256; B-T once a provider of time stamps is entered in
@@ -22,7 +22,7 @@ syscalls = "app"
 netz = "aus"
 dirs = ["/data/ultar/docsign"]
 notify = true
-# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `docsign`
+# Runs only while it is needed (docs/archiv/architecture/adr-wecken-und-ruhe.md): a call of `docsign`
 # starts it (it learns who is in front from the retained session.state), a minute of quiet ends it.
 # A removed account (`account.removed`) wakes it too: what it kept for that person is deleted.
 after = ["bus"]

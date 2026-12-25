@@ -209,7 +209,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The browser opens a password vault from this folder (docs/integration/ultar-web.md): the
+    /// The browser opens a password vault from this folder (docs/archiv/integration/ultar-web.md): the
     /// clean-up would have taken every password of the person with it.
     #[test]
     fn a_password_vault_is_never_a_forgotten_download() {

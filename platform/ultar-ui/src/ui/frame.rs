@@ -152,6 +152,7 @@ impl Ui {
             tr: &self.tr,
             mode: self.mode,
             spin: self.spin(),
+            on_picture: self.background_picture().is_some(),
         }
     }
 

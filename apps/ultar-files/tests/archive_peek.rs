@@ -1,5 +1,5 @@
 //! Boards ArchivePeek and ArchivePassword (OFFEN-PLAN 9.8b): every `files.peek.*` action of
-//! docs/ui/CLICKS.md clicked like a person would, on a real temporary file system.
+//! docs/referenz/CLICKS.md clicked like a person would, on a real temporary file system.
 mod common;
 
 use common::*;

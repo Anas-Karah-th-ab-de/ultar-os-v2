@@ -1,4 +1,4 @@
-//! The retained topics of the system services the shell follows (docs/integration/
+//! The retained topics of the system services the shell follows (docs/archiv/integration/
 //! system-services.md): each report goes into [`Services`](crate::model::services::Services);
 //! the presence flags of the quick settings follow from them.
 

@@ -156,7 +156,7 @@ def windows_on(path):
 # mark ultar-init writes for every oneshot unit (supervisor_exit.rs). The app installations are
 # matched by their name as well, for images whose init does not write the mark yet.
 ONE_TIME_DONE = re.compile(rb"\] exit (?:[\w.-]+ pid=\d+ code=0 ran_ms=\d+ one-time step done(?:$|:)|app-[a-z]+ pid=\d+ code=0 )")
-# a service nobody needs ends by itself and is woken again (`idle_stop`, `wake`; docs/architecture/dienste-bei-bedarf.md):
+# a service nobody needs ends by itself and is woken again (`idle_stop`, `wake`; docs/archiv/architecture/dienste-bei-bedarf.md):
 # ultar-init marks the end it expects
 AT_REST = re.compile(rb"\] exit [\w.-]+ pid=\d+ code=0 ran_ms=\d+ at rest$")
 # driver processes for a card QEMU does not have (rootfs/etc/ultar/services/netztreiber-e610*.toml)
@@ -311,7 +311,7 @@ def fixed_cid(path, epoch):
 
 def pack(folder, out):
     """The zip of a machine. With SOURCE_DATE_EPOCH (make-vmware.sh) reproducible: entries in name order with
-    that time and fixed modes, fixed .vmdk content ids (docs/integration/release.md)."""
+    that time and fixed modes, fixed .vmdk content ids (docs/archiv/integration/release.md)."""
     folder = os.path.normpath(folder)
     top = os.path.basename(folder)
     epoch = os.environ.get("SOURCE_DATE_EPOCH")

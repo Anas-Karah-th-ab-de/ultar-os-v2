@@ -1,4 +1,4 @@
-//! A picture on paper (OFFEN-PLAN 11.20, `docs/integration/ultar-print.md`): one page, upright
+//! A picture on paper (OFFEN-PLAN 11.20, `docs/archiv/integration/ultar-print.md`): one page, upright
 //! or lying as the picture is, as large as the page allows – a small picture stays small
 //! instead of showing its pixels. What shines through is white, as the paper.
 

@@ -1,5 +1,5 @@
 //! `devices.identity`: the device code, the KM serial number and the result of the hardware
-//! anchor check (docs/DEVICE-IDENTITY.md §12). The boot step `ultar-ident publish` writes them
+//! anchor check (docs/archiv/DEVICE-IDENTITY.md §12). The boot step `ultar-ident publish` writes them
 //! to [`ultar_ident::RUN_DIR`], the serial number only when the manufacturer's certificate holds.
 //! Apps run in cells that see only `/usr`, so Settings and the phone ask this service. Who may ask
 //! is decided by the bus policy alone (`devices.identity` for `app.settings` and `app.phone`); the

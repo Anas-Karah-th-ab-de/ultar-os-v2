@@ -8,7 +8,7 @@ use std::time::Duration;
 use ultar_bus::messages::audio::{AudioOutcome, AudioState, SetVolume};
 use ultar_bus::messages::auth::{Method, Secret, SetOutcome, SetSecret};
 use ultar_bus::messages::bluetooth::{BluetoothState, BtOutcome, Set as SetBluetooth};
-use ultar_bus::messages::calendar::{Add, CalendarOutcome, Date, Day};
+use ultar_bus::messages::calendar::{CalendarOutcome, Date, Day, Entry, Put};
 use ultar_bus::messages::lock::{Lock, LockReply};
 use ultar_bus::messages::media::{Button, Command, MediaOutcome, MediaState, Next, Update};
 use ultar_bus::messages::net::{
@@ -136,18 +136,25 @@ fn calendar(run: &Run, shell: &Client, admin: &Client) -> Result<(), String> {
         month: 11,
         day: 24,
     };
-    let add = Add {
-        date,
-        start_minute: 600,
-        duration_minutes: 30,
-        title: "doctor".into(),
+    let put = Put {
+        id: None,
+        instead_of: None,
+        event: Entry {
+            title: "doctor".into(),
+            date,
+            start_minute: 600,
+            duration_minutes: 30,
+            ..Entry::default()
+        },
     };
     // The calendar follows the session topic; it may take a moment after the sign-in.
-    wait("calendar.add", || {
-        app.call(&add, CALL)
-            .ok()
-            .filter(|r| matches!(r.outcome, CalendarOutcome::Done(_)))
-    })?;
+    let mut said = String::new();
+    let kept = wait("calendar.put", || {
+        let reply = app.call(&put, CALL);
+        said = format!("{reply:?}");
+        reply.ok().filter(|r| matches!(r.outcome, CalendarOutcome::Done(_)))
+    });
+    kept.map_err(|e| format!("{e}: {said}"))?;
     let day = call(shell, &Day { date }, "calendar.day")?;
     if day.events.len() != 1 {
         return Err(format!("day {day:?}"));

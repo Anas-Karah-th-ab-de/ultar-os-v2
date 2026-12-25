@@ -9632,6 +9632,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-codes"
+version = "0.9.10"
+dependencies = [
+ "rqrr",
+]
+
+[[package]]
 name = "ultar-codewerk"
 version = "0.9.10"
 dependencies = [
@@ -10316,6 +10323,7 @@ dependencies = [
  "kodecs-opus",
  "opus-decoder",
  "rand 0.8.8",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2 0.11.1",

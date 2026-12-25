@@ -1,6 +1,6 @@
 #!/bin/sh
 # Takes the kernel's drivers off their devices and gives them back while the system runs, on the installed device
-# (OFFEN-PLAN 3.20, docs/integration/kernel-device-interfaces.md, „Teardown“): for the devices QEMU has no model of. Run as root in a shell of
+# (OFFEN-PLAN 3.20, docs/archiv/integration/kernel-device-interfaces.md, „Teardown“): for the devices QEMU has no model of. Run as root in a shell of
 # the device (developer access); no hand needed, about 5 s a round. The network card this shell came over is left alone.
 #   sh geraet-abmelden.sh [rounds] [driver ...]      default: 10 rounds, intel-npu usb4 gen-iwl gen-ixgbe
 # `intel-display` only when named, and only while no program draws (else: belegt). Expected last line: GERAET-ABMELDEN: ALLES OK

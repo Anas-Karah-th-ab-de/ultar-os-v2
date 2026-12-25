@@ -42,6 +42,8 @@ ultar-iwl = { path = "../../drivers/kernel/iwl" }
 ultar-tcp = { path = "../../drivers/kernel/tcp" }
 # RAR archives as Files' unpacker process reads them (apps/ultar-files/src/bin/ultar-unrar.rs); pinned alike
 rarchive = "=0.1.2"
+# QR and bar codes in the camera's picture
+ultar-codes = { path = "../../platform/ultar-codes" }
 # the access point's side of the WPA handshake (key data wrapped as an access point does)
 aes-kw = "0.3"
 
@@ -139,6 +141,13 @@ bench = false
 [[bin]]
 name = "tcp"
 path = "fuzz_targets/tcp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "codes"
+path = "fuzz_targets/codes.rs"
 test = false
 doc = false
 bench = false

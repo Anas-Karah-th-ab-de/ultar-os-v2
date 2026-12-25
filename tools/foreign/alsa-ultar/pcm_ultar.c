@@ -1,6 +1,6 @@
 /*
  * pcm_ultar – the microphone, and the clocked speaker, of an app from another system
- * (docs/integration/ultar-foreign.md, "Microphone" and "PulseAudio"): an ALSA device of the Linux
+ * (docs/archiv/integration/ultar-foreign.md, "Microphone" and "PulseAudio"): an ALSA device of the Linux
  * area. It asks the Ultar sound server for a stream over the one socket the launcher bound into
  * the app's cell.
  *

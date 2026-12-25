@@ -3,6 +3,7 @@
 //! and tells the service loop whenever a connection changed.
 
 use super::cards::{Card, Cards};
+use super::cards_host::Hosting;
 use super::core::Command;
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use std::io::{Read, Write};
@@ -15,8 +16,8 @@ use std::time::Instant;
 /// Longest sleep without anything due.
 const IDLE_MS: u64 = 60_000;
 
-/// Called with the new state of every card.
-pub type OnChange = Box<dyn Fn(Vec<Card>) + Send>;
+/// Called with the new state of every card, and of the hotspot's network.
+pub type OnChange = Box<dyn Fn(Vec<Card>, Option<Hosting>) + Send>;
 
 /// The service's side of the worker.
 pub struct WifiHandle {
@@ -90,8 +91,8 @@ fn run(
 ) {
     let started = Instant::now();
     let now = || started.elapsed().as_millis() as u64;
-    let mut last = cards.status();
-    changed(last.clone());
+    let mut last = (cards.status(), cards.hosting());
+    changed(last.0.clone(), last.1.clone());
     while !stop.load(Ordering::SeqCst) {
         let t = now();
         let due = cards
@@ -105,10 +106,10 @@ fn run(
             cards.command(command, t);
         }
         cards.tick(t);
-        let status = cards.status();
-        if status != last {
-            changed(status.clone());
-            last = status;
+        let now = (cards.status(), cards.hosting());
+        if now != last {
+            changed(now.0.clone(), now.1.clone());
+            last = now;
         }
     }
     cards.end();

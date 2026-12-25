@@ -1,4 +1,4 @@
-//! A tunnel (`/dev/net/tun`, `docs/integration/vpn-sperre.md`): an interface with a program at its
+//! A tunnel (`/dev/net/tun`, `docs/archiv/integration/vpn-sperre.md`): an interface with a program at its
 //! other end. Nobody there to ask and nobody who answers – no search for a double address, no
 //! router, no DHCPv6, no link-local address. What is set holds, and every packet for one of its
 //! networks goes in.

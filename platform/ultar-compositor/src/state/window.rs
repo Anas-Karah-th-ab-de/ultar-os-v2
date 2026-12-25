@@ -93,6 +93,9 @@ pub struct Place {
     /// Before its first frame: the frame it opens with instead of the usual one – the place
     /// the person kept for its app (`places.rs`).
     pub wish: Option<Rect>,
+    /// It came without the person's sign and opened behind the window in use; nobody has turned
+    /// to it yet (`windows.rs`, `put_behind`): the bar marks its app.
+    pub waiting: bool,
 }
 
 impl Window {
@@ -119,6 +122,7 @@ impl Window {
                 shown: true,
                 bare: false,
                 wish: None,
+                waiting: false,
             },
             layout: None,
         }

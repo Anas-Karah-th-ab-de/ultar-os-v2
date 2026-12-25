@@ -84,6 +84,8 @@ sheet.bad_formula = تعذّرت قراءة هذه الصيغة: {why}
 sheet.saved = تم حفظ «{name}»
 sheet.saved_values = تم حفظ «{name}» – ملف CSV يحفظ قيم هذه الورقة فقط.
 sheet.saved_utf8 = تم حفظ «{name}» بترميز UTF-8 – الترميز القديم لا يتسع لكل الحروف.
+sheet.saving = يجري حفظ «{name}» …
+sheet.saving.close = يجري حفظ «{name}»، ثم يُغلق …
 sheet.save_failed = تعذّر حفظ «{name}»: {reason}
 sheet.recovered = استُعيدت التغييرات غير المحفوظة. احفظ المصنف لتبقى.
 

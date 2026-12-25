@@ -7,12 +7,13 @@ use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
 /// The commands of the menu with their keys, in its order.
-const MORE: [(Command, &str); 6] = [
+const MORE: [(Command, &str); 7] = [
     (Command::Open, "Ctrl+O"),
     (Command::Undo, "Ctrl+Z"),
     (Command::Cut, "C"),
     (Command::Save, "Ctrl+S"),
     (Command::Show, "F5"),
+    (Command::Background, ""),
     (Command::Print, "Ctrl+P"),
 ];
 
@@ -30,7 +31,11 @@ impl ImagesApp {
         };
         let items = MORE.iter().zip(1..).filter(|(m, _)| self.enabled(m.0));
         let items = items.map(|((command, keys), id)| {
-            MenuItem::new(id, Label::key(command.key())).shortcut(Label::data(keys))
+            let item = MenuItem::new(id, Label::key(command.key()));
+            match *keys {
+                "" => item,
+                keys => item.shortcut(Label::data(keys)),
+            }
         });
         let menu = Menu::new(items.collect());
         self.ui.open_menu(button, menu)

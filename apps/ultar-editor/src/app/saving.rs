@@ -1,5 +1,5 @@
 //! Saving into a file that was handed over open: on a thread of its own, so a launcher or a
-//! storage that takes its time never freezes the window (`docs/integration/file-picker.md`).
+//! storage that takes its time never freezes the window (`docs/archiv/integration/file-picker.md`).
 //! Until the save has ended the document counts as unsaved (the dot on its tab, the recovery
 //! copy); what is typed meanwhile stays unsaved and is never lost. A save goes on when its
 //! document is no longer the one that is shown.
@@ -64,6 +64,38 @@ impl Editor {
         self.flow.saves.running() || shelf.iter().any(|t| t.flow.saves.running())
     }
 
+    /// The line about files being written that take their time or that the person waits for
+    /// (also behind other tabs); it stands in the place of the last message.
+    pub(super) fn saving_said(&self) -> Option<Label> {
+        let shelf = self.shelf.tabs.iter().map(|t| &t.flow);
+        let flows = std::iter::once(&self.flow).chain(shelf);
+        let telling: Vec<_> = flows.filter_map(|f| f.saves.telling()).collect();
+        let closing = telling.iter().any(|(_, then)| **then != Then::Stay);
+        let (one, many) = match closing {
+            true => ("editor.saving.close", "editor.saving.many.close"),
+            false => ("editor.saving", "editor.saving.many"),
+        };
+        match telling.as_slice() {
+            [] => None,
+            [(name, _)] => Some(Label::key_with(one, &[("name", name)])),
+            several => {
+                let count = several.len().to_string();
+                Some(Label::key_with(many, &[("count", &count)]))
+            }
+        }
+    }
+
+    /// Writes the status line anew when there is something else to tell about a save.
+    fn tell_saving(&mut self) -> Result<(), UiError> {
+        let shelf = self.shelf.tabs.iter_mut().map(|t| &mut t.flow);
+        let flows = std::iter::once(&mut self.flow).chain(shelf);
+        // every one is asked: each remembers what was told of it
+        match flows.filter_map(|f| f.saves.told().then_some(())).count() {
+            0 => Ok(()),
+            _ => self.status(),
+        }
+    }
+
     /// Saves into the open file the document lives in, then goes on with `then`.
     pub(super) fn save_kept(&mut self, then: Then) -> Result<(), UiError> {
         match once_more(&self.doc, &mut self.flow, then) {
@@ -102,6 +134,7 @@ impl Editor {
     /// Takes the ends of the saves under way, and goes on with what was asked.
     pub fn poll_save(&mut self) -> Result<(), UiError> {
         self.poll_shelved()?;
+        self.tell_saving()?;
         let Some(ended) = self.flow.saves.ended() else {
             return Ok(());
         };

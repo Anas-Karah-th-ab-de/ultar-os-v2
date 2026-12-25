@@ -134,7 +134,7 @@ patches = ["vulkan-vec-16.patch"]
 # wrong or hanging shader on Ultar. Examples are built too: `llama-speculative-simple` measures speculative decoding (MTP heads of
 # the model, draft models) without a server.
 # Processor: built for SSE4.2 only. The Ultar kernel saves the AVX state of a program since
-# 2026-11-26 (docs/integration/kernel-xsave-unix-sockets.md, `avxtest` in ci.sh), but here the model
+# 2026-11-26 (docs/archiv/integration/kernel-xsave-unix-sockets.md, `avxtest` in ci.sh), but here the model
 # runs on the GPU and the processor only feeds it. What computes on the processor – `ultar-llm` and
 # `whisper` – has a second build for AVX2 (OFFEN-PLAN 3.17).
 # The C++ headers of the compiler must come before the C headers of the package below: the C++

@@ -1,4 +1,4 @@
-# Ultar Linux area (docs/integration/ultar-foreign.md, "PulseAudio"): everything the per-app
+# Ultar Linux area (docs/archiv/integration/ultar-foreign.md, "PulseAudio"): everything the per-app
 # PulseAudio daemon loads. Both devices are the area's ALSA devices of /etc/asound.conf, which
 # talk to the Ultar sound server over the cell's one socket. Installed as /etc/pulse/ultar.pa.
 .fail

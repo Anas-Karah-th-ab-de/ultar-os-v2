@@ -7,7 +7,7 @@ use crate::compute::{Job, Memory, Outcome, Scheduler, LOCAL};
 use crate::job_cell::{JobCell, NoCell, Ran};
 use crate::net::NetEvent;
 use crate::node::{Effect, Node};
-use crate::secure::Sender;
+use crate::ways::{Facts, Open};
 use crate::wire::Frame;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -30,8 +30,8 @@ pub const BINDING_LOOK: Duration = Duration::from_secs(2);
 pub struct Runtime {
     /// The node.
     pub node: Node,
-    /// Open channel per device: number, sender, opened by this device.
-    senders: BTreeMap<String, (u64, Sender, bool)>,
+    /// Open channel per device.
+    senders: BTreeMap<String, Open>,
     events: mpsc::Sender<NetEvent>,
     memory: Memory,
     running: Arc<AtomicUsize>,
@@ -178,16 +178,20 @@ impl Runtime {
         self.node.set_binding(binding.clone());
         self.binding_seen = Some((binding, now));
         if changed {
-            for (_, (_, sender, _)) in std::mem::take(&mut self.senders) {
-                sender.close();
-            }
+            self.close_all();
+        }
+    }
+
+    fn close_all(&mut self) {
+        for (_, open) in std::mem::take(&mut self.senders) {
+            open.sender.close();
         }
     }
 
     /// Closes the channel to `peer` and forgets the link, as when the network lost it.
     fn drop_link(&mut self, peer: &str) -> Vec<Effect> {
-        if let Some((_, sender, _)) = self.senders.remove(peer) {
-            sender.close();
+        if let Some(open) = self.senders.remove(peer) {
+            open.sender.close();
         }
         self.stop_lent(Some(peer));
         if let Some(run) = self.run.as_mut() {
@@ -238,7 +242,7 @@ impl Runtime {
     fn send(&self, peer: &str, frame: &Frame) -> bool {
         self.senders
             .get(peer)
-            .is_some_and(|(_, s, _)| s.send(frame))
+            .is_some_and(|open| open.sender.send(frame))
     }
 
     fn start_job(&mut self, peer: &str, id: String, program: String, args: Vec<String>) {
@@ -293,7 +297,7 @@ impl Runtime {
             return false;
         }
         let (events, running) = (self.events.clone(), self.running.clone());
-        let sender = self.senders.get(&key.0).map(|(_, s, _)| s.clone());
+        let sender = self.senders.get(&key.0).map(|open| open.sender.clone());
         let (peer, id) = key.clone();
         let started = std::thread::Builder::new().spawn(move || {
             let (done_tx, done_rx) = mpsc::channel::<()>();
@@ -406,40 +410,38 @@ impl Runtime {
     }
 
     /// A channel to `peer` opened.
-    fn up(
-        &mut self,
-        peer: String,
-        key: &[u8],
-        link: u64,
-        initiator: bool,
-        sender: Sender,
-        hash: [u8; 32],
-    ) -> Vec<Effect> {
-        // Both devices dialed at once: both keep the channel opened by the device
-        // with the smaller id and close the other (else each might close another
-        // one and no channel is left).
-        let smaller_dialed = |mine: bool| mine == (self.node.id() < peer.as_str());
-        let keep_old = self
-            .senders
-            .get(&peer)
-            .is_some_and(|(_, _, mine)| *mine != initiator && smaller_dialed(*mine));
-        if keep_old {
-            sender.close();
+    fn up(&mut self, peer: &str, key: &[u8], new: Open) -> Vec<Effect> {
+        let smaller = self.node.id() < peer;
+        let old = self.senders.get(peer);
+        if old.is_some_and(|old| old.facts.stays(&new.facts, smaller)) {
+            new.sender.close();
             return Vec::new();
         }
-        if let Some((_, old, _)) = self.senders.insert(peer.clone(), (link, sender, initiator)) {
-            old.close();
+        let Facts { hash, relayed, .. } = new.facts;
+        if let Some(old) = self.senders.insert(peer.to_owned(), new) {
+            old.sender.close();
         }
         self.read_binding();
-        let mut effects = self.node.link_up(&peer, key);
+        let mut effects = self.node.link_up(peer, key);
         if effects.is_empty() {
-            if let Some((_, refused, _)) = self.senders.remove(&peer) {
-                refused.close();
+            if let Some(refused) = self.senders.remove(peer) {
+                refused.sender.close();
             }
         } else {
-            effects.extend(self.node.set_link_hash(&peer, hash));
+            effects.extend(self.node.set_link_hash(peer, hash));
+            self.node.set_route(peer, relayed);
         }
         effects
+    }
+
+    /// Whether something runs with `peer` that would end with its channel.
+    fn busy_with(&self, peer: &str) -> bool {
+        let lent = self.lent.keys().any(|(owner, _)| owner == peer);
+        lent || self.run.is_some() || self.node.busy_with(peer)
+    }
+
+    fn is_current(&self, peer: &str, link: u64) -> bool {
+        self.senders.get(peer).is_some_and(|open| open.link == link)
     }
 
     /// Something happened on the network; returns what is left for the host.
@@ -454,24 +456,29 @@ impl Runtime {
                 hash,
                 relayed,
             } => {
-                let effects = self.up(peer.clone(), &key, link, initiator, sender, hash);
-                // only the channel that is kept says how the device is reached
-                if self.senders.get(&peer).is_some_and(|(l, _, _)| *l == link) {
-                    self.node.set_route(&peer, relayed);
-                }
-                effects
+                let facts = Facts {
+                    mine: initiator,
+                    relayed,
+                    hash,
+                    since: now,
+                };
+                let new = Open {
+                    link,
+                    sender,
+                    facts,
+                };
+                self.up(&peer, &key, new)
             }
-            NetEvent::Frame { peer, link, frame } => {
-                let current = self.senders.get(&peer).is_some_and(|(l, _, _)| *l == link);
-                if current {
-                    self.node.frame(&peer, frame, now)
-                } else {
-                    Vec::new()
-                }
+            NetEvent::Frame { peer, link, frame } if self.is_current(&peer, link) => {
+                self.node.frame(&peer, frame, now)
+            }
+            NetEvent::Frame { .. } => Vec::new(),
+            NetEvent::Closer { peer, answer } => {
+                let _ = answer.send(!self.busy_with(&peer));
+                Vec::new()
             }
             NetEvent::Down { peer, link } => {
-                let current = self.senders.get(&peer).is_some_and(|(l, _, _)| *l == link);
-                if !current {
+                if !self.is_current(&peer, link) {
                     return Vec::new();
                 }
                 self.senders.remove(&peer);
@@ -558,9 +565,7 @@ impl Runtime {
     /// Switches the mesh on or off; off closes every channel.
     pub fn set_enabled(&mut self, on: bool) -> Vec<Effect> {
         if !on {
-            for (_, (_, sender, _)) in std::mem::take(&mut self.senders) {
-                sender.close();
-            }
+            self.close_all();
             self.stop_lent(None);
         }
         let effects = self.node.set_enabled(on);
