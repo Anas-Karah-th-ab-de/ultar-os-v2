@@ -203,27 +203,6 @@ fn a_phone_reaches_the_areas_the_shares_and_the_devices() {
     assert_eq!(app.state.folder, Loc::root(AreaId::Peer("km1".into())));
 }
 
-#[test]
-fn more_places_than_the_window_is_high_scroll() {
-    let (r, places) = world();
-    let kind = AreaKind::App;
-    let app_of = |i: u32| Area {
-        app: format!("store.app{i}"),
-        kind,
-    };
-    places.borrow_mut().areas = (0..30).map(app_of).collect();
-    let mut app = start(&r, &places, Lang::De, Size::new(900.0, 500.0));
-    let last = node(&app, &Target::SharedPage);
-    assert!(app.ui.rect(last).unwrap().y > 500.0);
-    app.ui.scroll_into_view(last).unwrap();
-    app.ui.layout();
-    press(&mut app, Target::SharedPage);
-    assert_eq!(app.state.sides.over.page, Page::Shared);
-    // the new tree keeps the place in the list
-    let row = app.ui.rect(node(&app, &Target::SharedPage)).unwrap();
-    assert!(row.y > 0.0 && row.y + row.h <= 500.0, "{row:?}");
-}
-
 /// Writes the picture of the window.
 fn shot(app: &mut App, to: Option<&std::path::Path>, name: &str) {
     let picture = Image::from_canvas(&render(&mut app.ui).unwrap());

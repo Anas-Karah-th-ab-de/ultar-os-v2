@@ -14,6 +14,7 @@ mod layers;
 mod measure;
 mod menus;
 mod modal;
+mod natural;
 mod picture;
 mod programmatic;
 mod render;

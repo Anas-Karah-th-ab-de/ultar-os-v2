@@ -1,7 +1,7 @@
 //! The Files window: sidebar of places and drives, the folder toolbar, the items, the job
 //! bar, dialogs. Compact screens (phones) drop the sidebar for a places menu.
 
-use super::{dialogs, items, place_icon, sides, Built, SIDEBAR};
+use super::{dialogs, items, place_icon, sides, Built, SIDEBAR, SIDEBAR_MAX};
 use crate::action::Target;
 use crate::model::State;
 use ultar_ui::icon::IconId;
@@ -116,7 +116,27 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
             b.mark(id, Target::Locked(i));
         }
     }
-    pages(ui, b, list, s)
+    pages(ui, b, list, s)?;
+    fit(ui, nav, list)
+}
+
+/// The sidebar `nav` is as wide as the longest name in its `list` needs, from the boards' width
+/// up to about a third of the window ("Persönlicher Or…" said less than there was room for,
+/// device run 24.12.2026). A name that is cut all the same is the row's tooltip.
+fn fit(ui: &mut Ui, nav: NodeId, list: NodeId) -> Result<(), UiError> {
+    let around = 2.0 * Space::S12.points() + ultar_ui::tokens::size::BORDER;
+    let most = (ui.size().w * 0.35).clamp(SIDEBAR, SIDEBAR_MAX);
+    let widths = ui.item_widths(list)?;
+    let needed = widths.iter().map(|(_, w)| w + around).fold(SIDEBAR, f32::max);
+    let width = needed.min(most);
+    ui.set_sizing(nav, Sizing::width(width))?;
+    for (row, needs) in widths {
+        if needs + around > width {
+            let name = ui.a11y_node(row).and_then(|n| n.name);
+            ui.set_tooltip(row, name)?;
+        }
+    }
+    Ok(())
 }
 
 /// The trash, then the start page and "This device" (boards ExplorerStart, ExplorerDevice)
