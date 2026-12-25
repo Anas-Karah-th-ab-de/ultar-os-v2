@@ -63,7 +63,13 @@ fn name(ui: &mut Ui, b: &mut Built, body: NodeId, p: &Packing) -> Result<NodeId,
     let field = field.text(&p.name).labelled();
     let field = ui.add_sized(row, field, Sizing::grow(1))?;
     let ending = Text::new(Label::data(p.format.ending())).color(ColorRole::TextMuted);
-    ui.add(row, ending)?;
+    // (on the line of the text in the field)
+    let beside = Flex::row().padding(Padding {
+        bottom: Some(Space::S4),
+        ..Padding::NONE
+    });
+    let beside = ui.add(row, beside)?;
+    ui.add(beside, ending)?;
     Ok(b.mark(field, Target::Pack(Field::Name)))
 }
 

@@ -191,8 +191,13 @@ impl SevenZ {
     }
 }
 
-/// The entry with the time its file was changed.
+/// The entry with the time its file was changed, and what a system with rights makes of it: a
+/// folder that can be opened, a file that can be read.
 fn dated(mut e: sevenz_rust2::ArchiveEntry, entry: &Entry) -> sevenz_rust2::ArchiveEntry {
+    let folder = entry.kind == Kind::Folder;
+    let (kind, mode) = if folder { (0x10, 0o40_755) } else { (0x20, 0o100_644) };
+    e.has_windows_attributes = true;
+    e.windows_attributes = kind | 0x8000 | (mode << 16);
     if let Ok(time) = sevenz_rust2::NtTime::try_from(changed(entry)) {
         e.has_last_modified_date = true;
         e.last_modified_date = time;

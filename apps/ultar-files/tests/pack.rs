@@ -312,6 +312,38 @@ fn a_zip_says_when_a_file_was_changed_and_its_folders_can_be_opened() {
     assert_eq!(at, (2026, 9, 21, 14, 13, 22));
 }
 
+/// How much memory and time a large folder takes; `cargo test --release --test pack -- --ignored
+/// --nocapture`. The cell of an app has 384 MB (`rootfs/etc/ultar`), the window needs some of it.
+#[test]
+#[ignore = "a measurement: some minutes in a debug build"]
+fn what_a_large_folder_costs() {
+    let high = || {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let line = status.lines().find(|l| l.starts_with("VmHWM:")).unwrap();
+        let kilobytes = line.split_whitespace().nth(1).unwrap();
+        kilobytes.parse::<u64>().unwrap() / 1024
+    };
+    let root = Root::new();
+    root.write("documents/Reise/film.raw", &noise(120_000_000));
+    let text = "Bericht über die Reise, Seite 1\n".repeat(2_000_000);
+    root.write("documents/Reise/text.txt", text.as_bytes());
+    root.write("documents/c.txt", b"c");
+    for format in [PackFormat::Zip, PackFormat::TarZst, PackFormat::SevenZ] {
+        std::fs::write("/proc/self/clear_refs", "5").unwrap();
+        let (before, from) = (high(), std::time::Instant::now());
+        let how = How {
+            format,
+            password: format.locks().then(|| WORD.to_owned()),
+            part: Some(50_000_000),
+        };
+        let report = packed(&root, &format!("Alles{}", format.ending()), &how);
+        assert!(report.failed.is_empty(), "{report:?}");
+        let (most, time) = (high(), from.elapsed().as_secs_f32());
+        println!("{format:?}: {before} -> {most} MiB, {time:.1} s");
+        assert!(most - before < 160, "{format:?} takes {} MiB", most - before);
+    }
+}
+
 fn question(app: &ultar_files::App) -> &ultar_files::packing::Packing {
     match &app.state.dialog {
         Some(Dialog::Pack(p)) => p,
