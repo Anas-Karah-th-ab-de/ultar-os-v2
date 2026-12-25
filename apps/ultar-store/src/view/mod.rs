@@ -22,7 +22,7 @@ use ultar_ui::layout::{Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
-use ultar_ui::ui::{NodeId, Ui, UiError};
+use ultar_ui::ui::{NodeId, Rebuild, Ui, UiError};
 use ultar_ui::widgets::{Label, Menu, MenuItem, Text, Widget};
 
 mod app_page;
@@ -151,6 +151,38 @@ impl HitMap {
             }
             None => Ok(()),
         }
+    }
+}
+
+/// The page in the window: what its places do, and whether the store has moved on since.
+#[derive(Default)]
+pub struct Page {
+    /// What each place does.
+    pub hits: HitMap,
+    late: Rebuild,
+}
+
+impl Page {
+    /// The store changed: the page is out of date.
+    pub fn outdated(&mut self) {
+        self.late.want();
+    }
+
+    /// Builds the page anew when it is out of date – the percent of a download does that many
+    /// times a second, so never while something is held or the menu is open. That clears the
+    /// input state; the caret stays in the search field while the user types (it restarts at the
+    /// end).
+    pub fn show(&mut self, ui: &mut Ui, store: &Store) -> Result<(), UiError> {
+        if !self.late.take(ui) {
+            return Ok(());
+        }
+        let field = self.hits.search_field();
+        let had_focus = field.is_some_and(|field| ui.focused() == Some(field));
+        build(ui, store, &mut self.hits)?;
+        if let Some(field) = self.hits.search_field().filter(|_| had_focus) {
+            let _ = ui.focus(field);
+        }
+        Ok(())
     }
 }
 

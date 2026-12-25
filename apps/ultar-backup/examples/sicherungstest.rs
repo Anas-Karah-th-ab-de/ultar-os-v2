@@ -7,6 +7,9 @@
 //! `sicherungstest immerzu <drive> <work>`: one version after the other until the machine stops.
 //! `sicherungstest danach <drive> <work> <versions>`: the passphrase opens what is there, no
 //! version is lost or half, and the next run goes through.
+//!
+//! Where the kernel tells what was read and how its memory lies, the gate says ([`COUNTER`],
+//! [`MEMORY`]).
 
 use std::path::{Path, PathBuf};
 use std::process::exit;
@@ -21,6 +24,10 @@ use ultar_backup::store::Store;
 use ultar_backup::vault::{found, Fault, Version};
 
 const WORDS: &str = "drei Birnen im Mai";
+/// The variable with the file that counts what this program has read from drives.
+const COUNTER: &str = "ULTAR_READ_COUNTER";
+/// The variable with the file about the kernel's memory.
+const MEMORY: &str = "ULTAR_KERNEL_MEMORY";
 /// Most that `alles` reads, as a multiple of the backup: brought back, checked, read to be damaged
 /// and checked again make four, the folders on the way to every file the rest (4.4 on FAT, 5.9 on
 /// exFAT, 25.12.2026).
@@ -35,7 +42,8 @@ fn fail(what: &str) -> ! {
 /// Tells how often the kernel refused memory (for 1, 2, 4 … pages), and in what pieces the free one
 /// lies.
 fn memory() {
-    let groups = std::fs::read_to_string("/proc/ultar/gruppen").unwrap_or_default();
+    let file = std::env::var(MEMORY).unwrap_or_default();
+    let groups = std::fs::read_to_string(file).unwrap_or_default();
     for line in groups.lines() {
         if line.starts_with("abgelehnt") || line.starts_with("freie-bloecke") {
             println!("SICHERUNG: {line}");
@@ -45,10 +53,11 @@ fn memory() {
 
 /// Bytes this program has read from drives so far, as the kernel counts them.
 fn read_so_far() -> u64 {
-    let io = need(std::fs::read_to_string("/proc/self/io"), "/proc/self/io");
+    let file = need(std::env::var(COUNTER), COUNTER);
+    let io = need(std::fs::read_to_string(&file), &file);
     let line = io.lines().find_map(|l| l.strip_prefix("read_bytes: "));
     line.and_then(|n| n.trim().parse().ok())
-        .unwrap_or_else(|| fail("no read_bytes in /proc/self/io"))
+        .unwrap_or_else(|| fail("the counter has no read_bytes"))
 }
 
 /// Tells what the step that ends now made the kernel read, `so_far` before it.

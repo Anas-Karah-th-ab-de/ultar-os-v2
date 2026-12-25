@@ -33,32 +33,67 @@ impl Topic for ShellMode {
     const RETAINED: bool = true;
 }
 
-/// `shell.windows` – the apps that show at least one window that is not minimised
-/// (retained). Only the shell publishes it (it gets the windows from the compositor) and
-/// only the launcher takes it, for the light sleep of apps: which app is looked at is
-/// nobody else's business. Always the whole set; sent when the set changes, never per
-/// frame. It ends with the shell: nobody knows then which app is looked at, and the launcher
-/// lets every app go on until the next shell says it.
+/// `shell.windows` – which apps have windows (retained). Only the shell publishes it (it gets
+/// the windows from the compositor) and only the launcher takes it, for the light sleep of
+/// apps and to know whether an app that ended was closed: which app is looked at is nobody
+/// else's business. Always the whole sets; sent when one changes, never per frame. It ends
+/// with the shell: nobody knows then which app is looked at, and the launcher lets every app
+/// go on until the next shell says it.
+///
+/// Each set holds the launcher's ids of the apps ([`app_set`]: sorted, each once, bounded).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct ShellWindows {
-    /// The launcher's ids of those apps ([`app_set`]: sorted, each once, bounded).
+    /// The apps that show at least one window that is not minimised.
     pub apps: Vec<String>,
+    /// The apps that have a window at all (version 2).
+    pub open: Vec<String>,
+    /// Those of them that were asked to close every window they have (version 2).
+    pub closing: Vec<String>,
+}
+
+/// One window, as [`ShellWindows::of_windows`] counts it.
+#[derive(Clone, Copy, Debug)]
+pub struct WindowOf<'a> {
+    /// The launcher's id of its app.
+    pub app: &'a str,
+    /// It is minimised.
+    pub minimised: bool,
+    /// Its app was asked to close it.
+    pub closing: bool,
 }
 
 impl ShellWindows {
-    /// The report for the apps `ids` name.
+    /// The report where the apps `ids` name show a window and no other app has one.
     pub fn of<I: IntoIterator<Item = S>, S: AsRef<str>>(ids: I) -> Self {
-        Self { apps: app_set(ids) }
+        let apps = app_set(ids);
+        Self {
+            open: apps.clone(),
+            apps,
+            closing: Vec::new(),
+        }
+    }
+
+    /// The report for these windows.
+    pub fn of_windows(windows: &[WindowOf<'_>]) -> Self {
+        let stays = |app: &String| windows.iter().any(|w| w.app == app && !w.closing);
+        let open = app_set(windows.iter().map(|w| w.app));
+        Self {
+            apps: app_set(windows.iter().filter(|w| !w.minimised).map(|w| w.app)),
+            closing: open.iter().filter(|app| !stays(app)).cloned().collect(),
+            open,
+        }
     }
 
     /// Whether this is a report a shell makes; the launcher takes no other.
     pub fn is_valid(&self) -> bool {
-        is_app_set(&self.apps)
+        [&self.apps, &self.open, &self.closing]
+            .into_iter()
+            .all(|set| is_app_set(set))
     }
 }
 
 impl Message for ShellWindows {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 
 impl Topic for ShellWindows {
@@ -148,12 +183,36 @@ mod tests {
             message
         );
         assert!(message.is_valid() && ShellWindows::default().is_valid());
-        let unsorted = ShellWindows {
-            apps: vec!["b".into(), "a".into()],
-        };
-        assert!(!unsorted.is_valid());
+        let unsorted = vec!["b".to_owned(), "a".to_owned()];
+        for wrong in 0..3 {
+            let mut report = message.clone();
+            let sets = [&mut report.apps, &mut report.open, &mut report.closing];
+            sets.into_iter().nth(wrong).unwrap().clone_from(&unsorted);
+            assert!(!report.is_valid(), "{wrong}");
+        }
         assert_eq!(ShellWindows::TOPIC, "shell.windows");
-        assert_eq!(ShellWindows::VERSION, 1);
+        assert_eq!(ShellWindows::VERSION, 2);
+    }
+
+    #[test]
+    fn an_app_is_closing_when_every_window_it_has_is() {
+        let window = |app, minimised, closing| WindowOf {
+            app,
+            minimised,
+            closing,
+        };
+        let report = ShellWindows::of_windows(&[
+            window("files", false, true),
+            window("editor", true, true),
+            window("files", true, false),
+            window("chat", true, false),
+        ]);
+        assert_eq!(report.apps, ["files"]);
+        assert_eq!(report.open, ["chat", "editor", "files"]);
+        assert_eq!(report.closing, ["editor"], "files keeps a window");
+        assert!(report.is_valid());
+        let none = ShellWindows::of_windows(&[]);
+        assert_eq!(none, ShellWindows::default());
     }
 
     #[test]

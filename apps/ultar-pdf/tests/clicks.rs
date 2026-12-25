@@ -184,3 +184,23 @@ fn open_works_from_the_bar_and_from_the_empty_window_and_cancel_closes() {
     open_and_show(&mut app);
     assert!(app.title().starts_with("plain3.pdf"));
 }
+
+/// The document is there between the press and the release: the button does what it says.
+#[test]
+fn a_button_that_is_held_outlives_the_opening_of_the_document() {
+    let a = areas("clicks-held", &["mixed.pdf"]);
+    let mut app = reader(Some(DOC), &a, Lang::En, ThemeKind::Dark, WIDE);
+    let open = button(&mut app, "pdf.open");
+    let pos = {
+        app.ui.layout();
+        app.ui.rect(open).expect("shown").center()
+    };
+    let button = PointerButton::Primary;
+    send(&mut app, Event::PointerMove { pos });
+    send(&mut app, Event::PointerDown { pos, button });
+    std::thread::sleep(Duration::from_secs(1));
+    app.poll().expect("poll");
+    send(&mut app, Event::PointerUp { pos, button });
+    assert!(app.asking());
+    open_and_show(&mut app);
+}

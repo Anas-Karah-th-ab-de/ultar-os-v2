@@ -98,6 +98,10 @@ pub struct Place {
     pub waiting: bool,
     /// The person keeps it above the others (`window_menu.rs`).
     pub on_top: bool,
+    /// Until then (ms) its app is taken to be closing it: it was asked to (`windows.rs`,
+    /// `request_close`). 0: it was not. After that the person went on with it, as when they
+    /// answered "Save the changes?" with "Cancel".
+    pub closing_until: u64,
 }
 
 impl Window {
@@ -126,6 +130,7 @@ impl Window {
                 wish: None,
                 waiting: false,
                 on_top: false,
+                closing_until: 0,
             },
             layout: None,
         }

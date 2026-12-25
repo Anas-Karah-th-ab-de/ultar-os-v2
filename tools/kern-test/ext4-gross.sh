@@ -29,6 +29,8 @@
 # Step 16 (run after 2): the pages of the file that was read go before a program is ended at `memory.max`,
 # slowed down at `memory.high`, or refused memory because the whole machine is short (OFFEN-PLAN 7.7); and a group
 # of 24 MiB reads a file of 40 MiB, which the kernel would hold in memory as a whole.
+# Step 17 (run after 16): the file is mapped private while free memory lies in pieces of 2 MiB, as a large program is
+# by its loader; its pages are in memory once (before 25.12.2026 ENOMEM, and one copy per mapping).
 # Steps 13 to 15: the same on an ext3, whose files have no extents (3.9): written, read back, grown, holes
 # written, e2fsck clean after every hard stop. Before 24.12.2026 a file written there got extents – damage to
 # e2fsck, which clears such a file –, nothing new could be made, and opening a large one for writing was EFBIG.
@@ -67,6 +69,7 @@ step 0c "/bin/busybox sh -c '/bin/messtest /data; /bin/busybox sync'" "MESSTEST:
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
 step 16 "/bin/grossdatei knapp /data" "GROSSDATEI: KNAPP OK" "its pages go when memory is short"
+step 17 "/bin/grossdatei privat /data" "GROSSDATEI: PRIVAT OK" "mapped private while free memory lies in pieces"
 step 3 "/bin/grossdatei append /data" "GROSSDATEI: ANGEHAENGT" "read and append to the existing file"
 step 4 "/bin/grossdatei verify-append /data" "GROSSDATEI: ALLES OK" "verify the grown file after the hard stop"
 from_disk

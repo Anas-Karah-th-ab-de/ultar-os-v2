@@ -10,8 +10,8 @@ use super::{
 };
 use crate::cell::CellSpec;
 use crate::ipc::{
-    Command, Decoder, HostEvent, FILTER_SINCE, HOME_SINCE, INSERT_SINCE, MAX_MESSAGE,
-    OLDEST_HOST, PROTOCOL_VERSION,
+    Command, Decoder, HostEvent, FILTER_SINCE, HOME_SINCE, INSERT_SINCE, MAX_MESSAGE, OLDEST_HOST,
+    PROTOCOL_VERSION,
 };
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::net::{

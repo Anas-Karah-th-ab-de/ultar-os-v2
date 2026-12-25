@@ -75,6 +75,8 @@ fn notes_are_kept_listed_and_forgotten() {
         book.remember("Mona's birthday is in May", 11).unwrap(),
         "kept as note #2"
     );
+    let twice = book.remember(" The door code is  4711", 12).unwrap();
+    assert_eq!((twice.as_str(), book.notes().len()), ("kept as note #1", 2));
     // they survive a restart, newest first, under the heading that calls them data
     let again = Book::open(&dir);
     let all = again.recall("", 0);
@@ -310,7 +312,10 @@ fn a_question_a_note_may_answer_points_to_the_notes() {
         given[0].1.clone()
     };
     let asked = first("Wann wechselt der Türcode?", &acting());
-    assert!(asked.contains(crate::planner::KEPT) && !asked.contains("Mai"), "{asked}");
+    assert!(
+        asked.contains(crate::planner::KEPT) && !asked.contains("Mai"),
+        "{asked}"
+    );
     assert!(!first("Wann kommt der Zug an?", &acting()).contains(crate::planner::KEPT));
     let locked = Limits {
         locked: true,

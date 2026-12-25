@@ -17,3 +17,13 @@ launcher.unsaved.several = لم تُحفَظ عدة ملفات
 launcher.unsaved.where = توجد آخر نسخة في المجلد «{arg1}» التابع للتطبيق «{arg0}». تجده في «الملفات» ضمن «المناطق المعزولة».
 launcher.unsaved.where_all = {arg2}: توجد آخر النسخ في المجلد «{arg1}» التابع للتطبيق «{arg0}». تجده في «الملفات» ضمن «المناطق المعزولة».
 launcher.unsaved.open = فتح «الملفات»
+# A notification: an app ended without anybody having asked it to (src/unexpected.rs of the launcher).
+# arg0: the app.
+launcher.fell.crashed = توقّف «{arg0}» بشكل غير متوقّع
+launcher.fell.crashed.why = قد يكون ما لم يُحفَظ مفقودًا.
+launcher.fell.not_opened = تعذّر فتح «{arg0}»
+launcher.fell.ended.why = توقّف التطبيق قبل أن تظهر نافذته.
+launcher.fell.not_started.why = لم يتمكّن النظام من تشغيل التطبيق.
+launcher.fell.too_many.why = يعمل عدد كبير من التطبيقات. أغلق أحدها ثم حاول مرة أخرى.
+launcher.fell.again = إعادة الفتح
+launcher.fell.retry = إعادة المحاولة

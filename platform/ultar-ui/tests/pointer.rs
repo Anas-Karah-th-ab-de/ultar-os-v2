@@ -7,8 +7,8 @@ use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::event::{Action, ActionKind, Event, Key, PointerButton};
 use ultar_ui::layout::{CrossAlign, Flex};
 use ultar_ui::tokens::{motion, InputMode, Space, ThemeKind};
-use ultar_ui::ui::{NodeId, Role, Ui};
-use ultar_ui::widgets::{Button, Label, Select, Slider, Text, TextField};
+use ultar_ui::ui::{NodeId, Rebuild, Role, Ui};
+use ultar_ui::widgets::{Button, Label, Menu, MenuItem, Select, Slider, Text, TextField};
 use ultar_ui::{Lang, Point, Size};
 
 const SURFACE: Size = Size::new(720.0, 760.0);
@@ -251,7 +251,10 @@ fn an_open_list_shows_its_options_in_full() {
         let mut options = tree.iter().filter(|n| n.role == Role::Option);
         let slot = 24.0; // the check mark and the gap behind it
         let full = options.all(|o| o.rect.w >= longest + slot);
-        assert!(full && tree.iter().any(|n| n.role == Role::Option), "{fit} {chosen}");
+        assert!(
+            full && tree.iter().any(|n| n.role == Role::Option),
+            "{fit} {chosen}"
+        );
     }
 }
 
@@ -489,4 +492,47 @@ fn a_control_the_new_tree_does_not_have_carries_nothing() {
     new.carry_input(&old, |_| None);
     assert!(!new.visual(b.apply).pressed);
     assert!(release(&mut new, pos).actions.is_empty());
+}
+
+/// What the person has in the hand, and when a page that waits for it is built.
+#[test]
+fn a_page_waits_until_the_control_is_let_go() {
+    let mut ui = common::ui(Lang::En, ThemeKind::Dark, SURFACE);
+    let a = display_settings(&mut ui).unwrap();
+    let pos = center(&mut ui, a.apply);
+    let mut page = Rebuild::default();
+    assert!(!page.take(&ui), "nothing is out of date");
+    press(&mut ui, pos);
+    page.want();
+    page.want_if(false);
+    assert!(ui.is_held() && ui.is_busy() && !page.take(&ui));
+    assert_eq!(
+        kinds(&release(&mut ui, pos).actions),
+        vec![ActionKind::Activated]
+    );
+    assert!(page.take(&ui) && !page.take(&ui), "once");
+
+    // a release that never comes does not hold it for good, a hand that moves does
+    press(&mut ui, pos);
+    page.want_if(true);
+    ui.advance_to(4_000);
+    ui.handle(Event::PointerMove { pos });
+    ui.advance_to(8_000);
+    assert!(!page.take(&ui));
+    ui.advance_to(9_000);
+    assert!(page.take(&ui));
+    release(&mut ui, pos);
+
+    // an open list is the person's too, however long it is open
+    ui.focus(a.apply).unwrap();
+    ui.open_menu(
+        a.apply,
+        Menu::new(vec![MenuItem::new(1, Label::key("demo.apply"))]),
+    )
+    .unwrap();
+    ui.advance_to(60_000);
+    page.want();
+    assert!(!ui.is_held() && ui.is_busy() && !page.take(&ui));
+    common::key(&mut ui, Key::Escape);
+    assert!(page.take(&ui));
 }

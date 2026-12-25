@@ -283,9 +283,8 @@ mod tests {
             lines.iter().map(one).collect()
         };
         let clock = read(&[("13:57", 0.6)]);
-        let round = |page: f32, there: &[(&str, f32)]| {
-            turned_round(page, clock.iter(), &read(there))
-        };
+        let round =
+            |page: f32, there: &[(&str, f32)]| turned_round(page, clock.iter(), &read(there));
         assert!(!round(0.0, &[("LS:EL", 0.9)]));
         assert!(!round(0.0, &[("LS:EL", 0.9), ("OK", 0.9)]));
         // a line of words does, when it is read much more surely

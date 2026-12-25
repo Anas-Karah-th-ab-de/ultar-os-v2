@@ -13,6 +13,7 @@ pub const SIGPIPE: u64 = 13;
 #[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 pub const SIGTERM: u64 = 15;
 pub const SIGCHLD: u64 = 17;
+const SA_NOCLDWAIT: u64 = 2;
 const SA_ONSTACK: u64 = 0x0800_0000;
 const SA_RESTART: u64 = 0x1000_0000;
 const SA_NODEFER: u64 = 0x4000_0000;
@@ -35,12 +36,15 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
     let Some(lead) = ps.iter().find(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead)) else { return false };
     let act = lead.g.sigact[sig as usize];
     crate::waitkey::Key::signals(tgid).changed(crate::kernspeed::Src::Signal);
-    // von allen Fäden gesperrt: nur vormerken (z. B. für signalfd), keine Standardaktion. A signal for one
-    // thread waits at that thread: glibc's raise()/abort() block every signal around tgkill and
-    // unblock afterwards – the signal must then reach the caller, not the group's first thread
-    // (which may sleep in a futex for ever: the program did not end after abort())
-    if sig != SIGKILL && ps.iter().filter(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead)).all(|p| p.sigmask & bit(sig) != 0) {
-        if let Some(p) = ps.iter_mut().find(|p| p.tgid == tgid && (tid == 0 || p.pid == tid) && !matches!(p.state, State::Zombie(_) | State::Dead)) {
+    // von allen Fäden gesperrt: nur vormerken (z. B. für signalfd, sigwait), keine Standardaktion. A signal for one
+    // thread waits at that thread, whatever the others let through: a thread that takes such signals itself blocks them,
+    // the rest of the program need not. glibc's raise()/abort() block every signal around tgkill and unblock afterwards –
+    // the signal must then reach the caller, not the group's first thread (which may sleep in a futex for ever: the
+    // program did not end after abort())
+    let to = |p: &Proc| p.tgid == tgid && (tid == 0 || p.pid == tid) && !matches!(p.state, State::Zombie(_) | State::Dead);
+    let blocked = |p: &Proc| p.sigmask & bit(sig) != 0;
+    if sig != SIGKILL && ps.iter().any(|p| to(p)) && ps.iter().filter(|p| to(p)).all(|p| blocked(p)) {
+        if let Some(p) = ps.iter_mut().find(|p| to(p)) {
             p.pending |= bit(sig);
         }
         return true;
@@ -67,6 +71,21 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
         interrupt(p, act.flags & SA_RESTART != 0);
     }
     true
+}
+
+/// A child of the process `parent` ended: `SIGCHLD`. `false`: the parent takes none of its children, as on Linux one that
+/// ignores the signal (it gets none then) or set `SA_NOCLDWAIT` (it does).
+pub fn child_ended(ps: &mut Vec<Box<Proc>>, parent: u64) -> bool {
+    let lives = |p: &&Box<Proc>| p.tgid == parent && !matches!(p.state, State::Zombie(_) | State::Dead);
+    let Some(act) = ps.iter().find(lives).map(|p| p.g.sigact[SIGCHLD as usize]) else { return true };
+    let ignored = act.handler == 1;
+    if ignored {
+        // (a thread of it that waits for the child looks again)
+        crate::waitkey::Key::signals(parent).changed(crate::kernspeed::Src::Signal);
+    } else {
+        send_locked(ps, parent, 0, SIGCHLD);
+    }
+    !ignored && act.flags & SA_NOCLDWAIT == 0
 }
 
 /// wartenden Faden für die Signalzustellung wecken (Systemaufruf endet mit EINTR oder wird wiederholt)

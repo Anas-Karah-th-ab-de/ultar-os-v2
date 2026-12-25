@@ -316,7 +316,8 @@ impl DesktopApp {
         };
         let now = self.shell.clock.now_ms();
         let before = wifi_mark(&self.shell.d);
-        let (keys, any, calendar) = link.poll(&mut self.shell.d, now);
+        let polled = |shell: &mut Shell| link.poll(&mut shell.d, now);
+        let (keys, any, calendar) = self.shell.following(polled);
         if let Some(section) = self.shell.d.overview.helper.about.take() {
             let out = self.shell.ask_about(&section);
             self.rebuild(out)?;

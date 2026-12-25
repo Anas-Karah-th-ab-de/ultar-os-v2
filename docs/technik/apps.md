@@ -1,6 +1,6 @@
 # Apps und Programme anderer Systeme
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: App-Entwickler, Prüfer
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: App-Entwickler, Prüfer
 
 ## Zweck
 
@@ -27,6 +27,13 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
   `app_leave.rs`): Jede wird gebeten zu schließen, eine mit Ungespeichertem fragt selbst. Am Handy kommt sie dafür nach vorn, eine nach der
   anderen; „Trotzdem“ beendet ohne Warten, „Bleiben“ gar nicht (Linux mit echtem Compositor, 25.12.2026). Danach hat jede Zelle 3 s
   (`stop_grace_ms`); bringt sie gerade eine Datei in die der Person zurück, wartet der Starter bis zu 60 s (`instances/stop.rs`).
+- **Eine App, die von selbst endet,** ein Absturz oder ein Fehler beim Start, wird der Person gesagt: „… wurde unerwartet beendet“ mit
+  „Erneut öffnen“; hatte sie noch kein Fenster gezeigt: „… konnte nicht geöffnet werden“, ebenso, wenn der Starter sie gar nicht startet
+  (Tafel `AppFell`; `unexpected.rs`). Höchstens einmal je App und Minute, und nicht bei einem gewollten Ende: Code 0, `SIGTERM`, Abmelden,
+  „Beenden“ in „Aufgaben“ oder ein geschlossenes Fenster. Welche App Fenster hat und welches die Person gerade schließt, erfährt der Starter
+  vom Compositor über die Hülle (`shell.windows`, `windows.rs`). Bei einem Windows-Programm, das offen war, zählt nur ein Signal: Seine
+  Endcodes sagen nichts. Eine Android-App beendet sich auch selbst mit `SIGKILL`; reicht ihr der Speicher nicht, sagt das ihr Dienst
+  (Linux, 25.12.2026).
 - **Was vor der Trennung da war, gehört dem ersten Verwalter:** Dateien und App-Daten (Starter) ebenso wie die Anordnung des Startbildschirms am
   Handy, die bis dahin unter `default` lag (`model::home::adopt`). Meldet sich zuerst jemand anderes an, bleibt sie liegen und wird niemandem
   gezeigt. Ein Gerät ohne Konto schreibt weiter dorthin (Linux, 25.12.2026).
@@ -101,8 +108,9 @@ gewöhnliche an, ohne Schutz alle fünf); am Gerät offen (OFFEN-PLAN 2.10b).
 Die App `ultar-calendar` zeigt Monat und Termine; die Termine selbst hält der Dienst `ultar-calendard`, je Person eine geprüfte Datei mit
 höchstens 4096 Einträgen. Er kennt Serien, ganze Tage, Zeitzonen und Erinnerungen und läuft nur, wenn jemand fragt oder eine Erinnerung
 bevorsteht. Eine `.ics`-Datei liest die App in ihrer Zelle (`ultar-ical`): Der Dienst sieht die fremde Datei nie, und nichts kommt in den
-Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht.
-Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
+Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht. Was eine Datei an Serien verlangt, hat Grenzen für
+Zeit und Speicher (N-85, N-104, N-105).
+Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFFEN-PLAN 11.14).
 
 ### Bilder
 
@@ -115,7 +123,8 @@ Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
 | Diaschau | ganzer Bildschirm, hält ihn wach, überspringt Unlesbares |
 | Als Hintergrund | Die App rechnet das Bild auf die Größe des Bildschirms (`shell.wallpaper_room`) und gibt der Hülle nur Bildpunkte in einem Speicher-Deskriptor (`shell.wallpaper`, höchstens 4096 × 2304). Die Hülle liest keine Bilddatei. Sie behält die Punkte je Person (`/data/ultar/desktop/<person>/wallpaper.rgb`) und stellt `appearance.wallpaper.mode` um |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart`, `ultar-desktop --test e2e_wallpaper`); am Gerät offen (OFFEN-PLAN 9.12).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart`, `ultar-desktop --test e2e_wallpaper`); Zuschneiden und Speichern auch mit dem
+Gerätepaket in QEMU/KVM; am Gerät offen (OFFEN-PLAN 9.12).
 
 ### Medien
 
@@ -125,12 +134,13 @@ Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart`, `ultar-de
 |---|---|
 | Untertitel als Text | Spuren in MP4 und MKV oder eine Datei daneben (`.srt`, `.vtt`, `.ass`, `.ssa`); die Zeile steht unter dem Film |
 | Untertitel als Bilder | Blu-ray (PGS: Spur in MKV oder `.sup`) und DVD (VobSub: Spur in MKV oder `.idx` mit `.sub`). `platform/ultar-subpictures` liest sie ohne fremden Code; ein Bild hat höchstens 4096 Punkte je Seite und 4 Millionen im Ganzen. Sie liegen an der Stelle der Scheibe über dem Film, in kleinen Fenstern größer. Suchen und Malen laufen neben dem Fenster |
+| Grenze der Arbeit | Alle Spuren eines Films und die Dateien daneben teilen sich bei der Suche eine Summe (`effort.rs`): Jeder Schritt und jedes gelesene oder ausgepackte Byte kostet etwas, zusammen höchstens zehn Sekunden Rechenzeit. Ist sie verbraucht, endet die Suche, und was bis dahin gefunden ist, steht zur Wahl. Ein Film von drei Stunden mit 32 Spuren braucht weniger als die Hälfte. Das Lesen einer Zeile hat eine eigene Grenze (eine halbe Sekunde) |
 | Bild des Films | Form, Drehung und Farben sagt der H.264-Strom oder der Kopf der Spur, und so wird der Film gezeigt: von DVD breiter als seine Punkte, vom hochkant gehaltenen Handy aufrecht (`shape.rs`, `look.rs`). Bis Full HD bleibt jeder Punkt, 4K wird halbiert; das Fenster glättet beim Verkleinern und Vergrößern |
 | Wiedergabeliste | rollt für sich: ab 640 Punkten Breite an der Seite, sonst unter dem Spieler. In einem Ordner mit Hunderten Dateien zeigt sie die 200 um die laufende |
 | Werkzeuge | unter 1024 Punkten nur die Zeichen; was an ist, hat ein zweites Zeichen daneben. Am Handy zwei Zeilen |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-subpictures -p ultar-playback -p ultar-media`; ffmpeg liest die Prüfdateien und zeigt dasselbe Bild;
-Fuzz-Ziel `subpictures` in `tools/fuzz`); Film mit Ton am Gerät offen (OFFEN-PLAN 9.7a).
+Fuzz-Ziel `subpictures` in `tools/fuzz`); Film und Untertitel mit dem Gerätepaket in QEMU/KVM; Film mit Ton am Gerät offen (OFFEN-PLAN 9.7a).
 
 ### Drucken
 
@@ -142,7 +152,8 @@ Apps mit „Drucken“ setzen die Seiten selbst (`apps/ultar-printing`) und reic
 - Ohne echten Drucker prüfen: `python3 tools/druck/ersatzdrucker.py` ist ein Drucker als Programm. Er meldet sich im Netz, legt jeden Auftrag ab
   und beschreibt ihn in einer Zeile.
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-print -p ultar-printing`); am Gerät offen (OFFEN-PLAN 11.20).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-print -p ultar-printing`) und QEMU/KVM mit dem Gerätepaket gegen den Ersatzdrucker; am Gerät offen
+(OFFEN-PLAN 11.20).
 
 ### Digital signieren
 
@@ -174,7 +185,8 @@ Handy-Abbild; der Desktop hat dafür Ultar Office.
 | Kaputte und feindliche Dateien | Word, Excel, PDF (lesen, ändern, schwärzen), `.ics` und Archive laufen als Fuzz-Ziele `office`, `pdf`, `ics`, `archives` (`tools/fuzz`); Eingaben, die einmal etwas fanden, liegen in `tools/fuzz/regressions` und laufen bei jeder Änderung an den Lesern mit |
 | Zeit am Gerät | `tools/kern-test/buero-zeit.sh proben` baut die Zeitprüfungen als Programme ohne Bibliotheken; am Gerät misst `sh geraet-medien.sh zeit` Öffnen, Rollen, Tippen und Speichern gegen die Vorgaben |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten am Gerät offen (OFFEN-PLAN 9.14).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten mit dem Gerätepaket in QEMU/KVM innerhalb der Vorgabe,
+am Gerät offen (OFFEN-PLAN 9.14).
 
 ### Bilder, Medien und Drucken am Gerät prüfen
 
@@ -206,11 +218,12 @@ sie heißen `local.<name>` und laufen im Profil `app.standard`, ohne Netz und oh
 | Fähigkeit | Weg |
 |---|---|
 | Tabelle einlesen | die Person wählt die Datei in „Dateien“; Spalten nach Namen, Vorhandenes bleibt, vor dem Übernehmen eine Frage |
-| Tabelle oder PDF ablegen | die Person wählt den Ort; Text aus der App wird nie zur Formel |
+| Tabelle oder PDF ablegen | die Person wählt den Ort; die Datei heißt nach App und Inhalt („Mein Lager - Artikel.xlsx“), Beträge stehen in ihrer Sprache, Text aus der App wird nie zur Formel |
 | Code scannen | Kameradienst, zwei gleiche Bilder nacheinander zählen; das System fragt die Person und nennt die App „auf diesem Gerät gebaut“ |
 
 Installiert wird über `launcher.install_made`, das nur der App-Builder rufen darf: Der mitgegebene Schlüssel gilt für dieses eine Paket,
 dessen Name mit `local.` beginnen muss, und ein Verwalter bestätigt es im Systemdialog („Diese App hat dieses Gerät selbst gebaut“).
+Die Frage nennt den Namen, den die Person gewählt hat (`[form] names`, aus dem Bauplan), und dahinter die Kennung.
 Vertraut wird dem Schlüssel danach nirgends; eine neue Fassung kommt nur mit demselben. Andere Geräte nehmen das Paket nicht an.
 
 **Gleiche Namen.** Installierte Apps teilen sich alle Personen eines Geräts, jede signiert mit ihrem eigenen Schlüssel. Bauen zwei eine App „Lager“,
@@ -311,18 +324,21 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 
 ## Bekannte Lücken
 
-- `foreign-e2e.sh` ist rot, weil `wineboot -i` mit Fehler endet (OFFEN-PLAN 7.35); es läuft nicht in der CI.
-- Ein Test mit einer echten Android-App fehlt (OFFEN-PLAN 3.1).
-- Kamera in einer gebauten App und Sicherung auf einen echten Stick sind am Gerät noch nicht gelaufen (OFFEN-PLAN 11.13, 11.23).
-
 | Lücke | Nummer |
 |---|---|
-| Windows-Programme mit fester Adresse über 4 GiB und ohne Umzugsdaten starten nicht; andere werden verschoben | OFFEN-PLAN 3.16 |
+| Windows-Programme mit fester Adresse über 4 GiB und ohne Umzugsdaten starten nicht; andere werden verschoben | OFFEN-PLAN 2.22 |
 | Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
-| Eine echte Android-App mit Fenster ist nie gelaufen | OFFEN-PLAN 3.1 |
+| Eine Android-App mit der echten Laufzeit: Der Lauf mit dem Gerätepaket fand zwei Kernfehler (N-119, N-120), sie sind behoben; der Lauf danach steht aus | OFFEN-PLAN 3.1 |
+| Eine Android-App startet in 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht; im Fenstertitel steht der Paketname | OFFEN-PLAN 2.23 |
+| Linux-Programme mit Qt 6 blieben bis zum 25.12.2026 beim ersten Malen stehen (N-144). Der Kern ist berichtigt; ein Qt-Programm lief damit noch nicht | OFFEN-PLAN 2.20 |
 | Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
 | Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
-| Drucken: nur gegen einen Ersatzdrucker unter Linux geprüft | OFFEN-PLAN 11.20 |
+| Drucken: nur gegen einen Ersatzdrucker geprüft | OFFEN-PLAN 11.20 |
+| Kamera in einer gebauten App und Sicherung auf einen echten Stick am Gerät | OFFEN-PLAN 11.13, 11.23 |
+| Browser: Hat eine Seite im Internet ein ungültiges Zertifikat, bleibt sie zu, aber das Fenster nennt den falschen Grund („funktioniert nicht mehr“). Knöpfe, die die Engine selbst zeichnet („Choose Files“), sind englisch | – |
+| Stürzt ein Leser für fremde Punktbilder („Bilder“) oder PDFs ab, endet das Fenster: Beide lesen im eigenen Prozess (N-142) | OFFEN-PLAN 9.20 |
+| Tabelle: führende Nullen („01067“) werden in der `.xlsx` zu Zahlen, Formate leerer Zellen gehen beim Speichern verloren; bei 4 Mio. Zellen hält die Wiederherstellungskopie das Fenster rund 5 s an | OFFEN-PLAN 9.19 |
+| Unsichtbare Zeichen macht „Dateien“ in Dateinamen sichtbar; in Namen von Laufwerken und Geräten und in Meldungen von Editor, Dokument und Bildern noch nicht | OFFEN-PLAN 9.18 |
 
 ## Prüfen
 

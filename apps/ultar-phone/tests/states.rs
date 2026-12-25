@@ -295,3 +295,45 @@ fn the_other_sides_picture_shows_in_a_video_call_and_goes_with_it() {
     assert!(!a.set_picture(false, &jpeg()).unwrap());
     assert_eq!(a.model().pictures, Default::default());
 }
+
+/// A call ends, or another one comes, between the press and the release: the click means the call
+/// it was pressed for, and then the window shows how things are.
+#[test]
+fn a_held_button_means_the_call_it_was_pressed_for() {
+    use ultar_phone::{Click, Request};
+    use ultar_ui::event::{Event, PointerButton};
+    let ended = |id: u32, number: &str| {
+        let mut last = call(id, Phase::Ended(End::Busy), false);
+        last.number = number.into();
+        let mut state = ready();
+        state.ended = Some(last);
+        state
+    };
+    let mut a = app(ended(9, "UOS-4821-7730"));
+    let again = node_of(&a, Click::Again);
+    a.ui().layout();
+    let pos = a.ui().rect(again).unwrap().center();
+    let button = PointerButton::Primary;
+    a.handle(Event::PointerDown { pos, button }).unwrap();
+    a.set_state(ended(10, "UOS-2290-1184"), 200_100).unwrap();
+    a.tick(200_200, NOW_S + 60).unwrap();
+    a.handle(Event::PointerUp { pos, button }).unwrap();
+    let dialed = |a: &mut App| match a.port().sent.last() {
+        Some(Request::Dial(dial)) => dial.number.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(dialed(&mut a), "UOS-4821-7730");
+    a.tick(200_300, NOW_S + 60).unwrap();
+    let again = node_of(&a, Click::Again);
+    click(&mut a, again);
+    assert_eq!(dialed(&mut a), "UOS-2290-1184", "the news were kept");
+    // a call that rings does not wait until a menu is closed
+    let mut a = app(ready());
+    let more = node_of(&a, Click::EntryMore(5));
+    click(&mut a, more);
+    assert!(a.ui().menu_owner().is_some());
+    let rings = with_calls(vec![call(3, Phase::Ringing, false)]);
+    a.set_state(rings, 200_100).unwrap();
+    assert_eq!(a.model().screen(), Screen::Incoming(3));
+    assert!(has(&a, Click::Accept(3)) && a.ui().menu_owner().is_none());
+}

@@ -166,8 +166,9 @@ fn only_the_system_prefix_before_a_one_part_id_is_dropped() {
     assert_eq!(launcher_id("org.ultar."), "org.ultar.");
 }
 
-/// The question before the Store changes what is installed and the notification about what an
-/// app could not save have the same keys in every language; the error code is one of its own.
+/// The question before the Store changes what is installed and the notifications about what an
+/// app could not save and about one that ended by itself have the same keys in every language;
+/// the error code is one of its own.
 #[test]
 fn the_confirmation_texts_and_the_declined_code() {
     fn keys(source: &str) -> Vec<&str> {
@@ -181,12 +182,12 @@ fn the_confirmation_texts_and_the_declined_code() {
     }
     assert_eq!(PART.name, "ultar-bus-launcher");
     let reference = keys(PART.ar);
-    assert_eq!(reference.len(), 13);
+    assert_eq!(reference.len(), 21);
     let german = include_str!("../../locales/launcher/de.ftl");
     for source in [PART.en, german] {
         assert_eq!(keys(source), reference);
     }
-    let ours = ["launcher.confirm.", "launcher.unsaved."];
+    let ours = ["launcher.confirm.", "launcher.unsaved.", "launcher.fell."];
     assert!(reference
         .iter()
         .all(|k| ours.iter().any(|o| k.starts_with(o))));

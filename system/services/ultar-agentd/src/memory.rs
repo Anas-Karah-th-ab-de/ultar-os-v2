@@ -89,10 +89,47 @@ pub fn clean(text: &str) -> Option<String> {
 
 /// Words of a question that say nothing about what it is about.
 const COMMON: [&str; 40] = [
-    "wann", "welche", "welcher", "welches", "warum", "wieso", "wird", "werden", "sind", "habe",
-    "hast", "kann", "kannst", "gibt", "eine", "einen", "einer", "mein", "meine", "meinen", "meiner",
-    "nicht", "oder", "bitte", "mach", "zeig", "what", "when", "where", "which", "does", "have",
-    "with", "this", "that", "from", "your", "please", "ماذا", "لماذا",
+    "wann",
+    "welche",
+    "welcher",
+    "welches",
+    "warum",
+    "wieso",
+    "wird",
+    "werden",
+    "sind",
+    "habe",
+    "hast",
+    "kann",
+    "kannst",
+    "gibt",
+    "eine",
+    "einen",
+    "einer",
+    "mein",
+    "meine",
+    "meinen",
+    "meiner",
+    "nicht",
+    "oder",
+    "bitte",
+    "mach",
+    "zeig",
+    "what",
+    "when",
+    "where",
+    "which",
+    "does",
+    "have",
+    "with",
+    "this",
+    "that",
+    "from",
+    "your",
+    "please",
+    // "what" and "why" in Arabic
+    "\u{645}\u{627}\u{630}\u{627}",
+    "\u{644}\u{645}\u{627}\u{630}\u{627}",
 ];
 
 /// The words of `text` (in small letters) that may say what it is about.
@@ -208,9 +245,13 @@ impl Book {
         }
     }
 
-    /// Keeps a note; what a model is told about it.
+    /// Keeps a note; what a model is told about it. The same words again are the same note.
     pub fn remember(&self, text: &str, now: u64) -> Result<String, &'static str> {
         let text = clean(text).ok_or(TOO_LONG)?;
+        let notes = self.notes();
+        if let Some((id, _)) = notes.iter().find(|(_, n)| n.text == text) {
+            return Ok(format!("kept as note #{id}"));
+        }
         let note = Note {
             at: now,
             text,

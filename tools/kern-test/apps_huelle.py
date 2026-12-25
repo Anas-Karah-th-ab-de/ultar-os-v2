@@ -5,6 +5,7 @@ stand-in (`appstest --huelle`), used over keyboard and pointer:
   switched off, nothing is listed any more and nothing is taken in;
 * the window menu (11.14): Alt+Space, “Move”, the arrow keys and Enter put the window somewhere else;
 * the free half beside a docked window (11.12): Super+arrow, and the window chosen there fills it;
+* an app falls (killed with SIGSEGV): a notice says so and opens it again; one that was asked to end says nothing;
 * a second display (11.12): plugged in while the session runs, it has the desktop's ground; the picture the person chooses
   in Pictures (“As background”) stands on it too, and with `bar.displays` on “all” a bar of its own.
 """
@@ -94,6 +95,31 @@ def docked(af, m):
     return "docked to one half, the other window chosen for the other one"
 
 
+def fallen(af, m):
+    """An app falls: the person hears of it and opens it again from the notice. One that they end says nothing."""
+    first = m.start("calendar")
+    af.kill(m, "calendar", "SEGV")
+    m.says("huelle-absturz", ["closed unexpectedly", "Open again"], 30)
+    # the banner goes after four seconds, less than it takes to read a picture here: the notice stays in the list
+    m.key("meta_l+n")
+    m.says("huelle-liste", ["closed unexpectedly"], 30)
+    m.click_text("huelle-liste", "Open again")
+
+    def again():
+        now = m.state("calendar")
+        return now["state"] == "running" and now["pid"] != str(first)
+    m.wait("not opened again", again, 60)
+    m.wait("the notice still stands there", lambda: "unexpectedly" not in m.read("huelle-wieder"), 30)
+    m.key("alt+f4")
+    m.wait("the calendar did not close", lambda: m.state("calendar")["state"] == "stopped", 30)
+    m.start("disks")
+    m.stop("disks")
+    m.pump(4)
+    if "unexpectedly" in (text := m.read("huelle-still")):
+        raise af.Fehler(f"an end that was wanted is told: {text[:200]}")
+    return "killed: told, and opened again from the notice; closed and ended as asked: nothing is said"
+
+
 def second(m, name):
     """The picture of the second display."""
     path = f"{m.prefix}-{name}.ppm"
@@ -169,6 +195,7 @@ def run(af, machine, prefix, verdict):
         verdict(m, "huelle", "verlauf", lambda: history(af, m))
         verdict(m, "huelle", "fenstermenue", lambda: window_menu(af, m))
         verdict(m, "huelle", "andocken", lambda: docked(af, m))
+        verdict(m, "huelle", "absturz", lambda: fallen(af, m))
         verdict(m, "huelle", "bildschirme", lambda: displays(af, m, viewer))
 
     try:

@@ -85,7 +85,7 @@ impl DisksApp {
     /// anything (the binary does this every few seconds: the focus must not get lost).
     pub fn refresh(&mut self) -> Result<(), UiError> {
         // (like `poll`: not under the person's finger)
-        if !self.ui.is_held() && self.ask() {
+        if !self.ui.is_busy() && self.ask() {
             self.rebuild()?;
         }
         Ok(())
@@ -96,7 +96,7 @@ impl DisksApp {
         // The person clicks on the window they see: it stays until the button is let go. The
         // name of a drive that had just been mounted came between press and release, the
         // window was built anew, and "Eject" did nothing (CI, 25.12.2026).
-        if self.ui.is_held() {
+        if self.ui.is_busy() {
             return Ok(false);
         }
         let state = self.port.changed();

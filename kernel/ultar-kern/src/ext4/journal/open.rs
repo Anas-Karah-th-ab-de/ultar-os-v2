@@ -98,6 +98,7 @@ impl Ext4 {
         let (sequence, written) = replay(sup, crc32c, &mut read, &mut write).map_err(|_| "journal damaged")?;
         self.write_home(&run)?;
         self.gd_cache.lock().clear();
+        self.forget_paths();
         self.flush_disk()?;
         sup.start = 0;
         sup.sequence = sequence.wrapping_add(1);

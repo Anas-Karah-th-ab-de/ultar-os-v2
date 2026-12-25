@@ -5,6 +5,7 @@
 
 use crate::memory::{NOTES_HEAD, TASKS_HEAD};
 use crate::sources::file_name;
+use crate::toolbox_apptest::ASKED;
 use crate::tools::{self, Call};
 use serde_json::Value;
 use ultar_bus::messages::doc_actions;
@@ -101,6 +102,7 @@ pub fn said(tool: &str, told: &str) -> Option<Text> {
         "recall" => lines(told, NOTES_HEAD, "agent.tells.notes"),
         "tasks" => lines(told, TASKS_HEAD, "agent.tells.tasks"),
         "updates" => update(told),
+        "test_app" if told == ASKED => Some(Text::key("agent.tells.apptest_asked")),
         _ => None,
     }
 }
@@ -317,7 +319,10 @@ mod tests {
         let place = ("place", "files://documents/Mein%20Geld/ausgaben.xlsx");
         assert_eq!(on("open_app", &[("app", "files")]), "files");
         assert_eq!(
-            on("sheet_write", &[("values", "[[42, \"a\"]]"), ("range", "D5"), place]),
+            on(
+                "sheet_write",
+                &[("values", "[[42, \"a\"]]"), ("range", "D5"), place]
+            ),
             "ausgaben.xlsx · D5 · 42 · a"
         );
         let args = ("args", r#"{"range":"D5","values":[["42"]]}"#);

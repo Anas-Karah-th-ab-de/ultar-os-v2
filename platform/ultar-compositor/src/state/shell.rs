@@ -399,6 +399,7 @@ impl State {
                     workspace: w.place.workspace,
                     waiting: w.place.waiting,
                     on_top: w.place.on_top,
+                    closing: self.now < w.place.closing_until,
                 }
             })
             .collect()

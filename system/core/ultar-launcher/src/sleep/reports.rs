@@ -1,7 +1,8 @@
 //! The two reports the light sleep needs, taken from the bus: `shell.windows` (the apps
 //! that show a window, from the shell) and `audio.streams` (the apps with an open sound
 //! stream, from the sound server). Both are retained whole sets, so a launcher that starts
-//! later hears them at once.
+//! later hears them at once. The first one also says what became of an app that ends by
+//! itself ([`crate::unexpected`]).
 //!
 //! The safe side, always: what is not known keeps everything awake. A report that is no
 //! checked set, one that cannot be read, lost messages, a lost connection and a broker that
@@ -9,7 +10,7 @@
 //! sleeps until **both** reports arrived again. When the shell or the sound server ends, the
 //! broker says so and drops its report (`Topic::WITH_SENDER`): every cell wakes and none
 //! sleeps until the next one reported ([`Launcher::sleep_lost`]). Where cells are not put to
-//! sleep (`[sleep] enabled = false`, as shipped) nothing is subscribed at all.
+//! sleep (`[sleep] enabled = false`, as shipped) only the windows are heard, and not for it.
 
 use super::Seen;
 use crate::launcher::Launcher;
@@ -20,6 +21,7 @@ use ultar_bus::{BusError, Client, Topic, TypedSubscription};
 /// The subscriptions of one bus connection of the launcher.
 pub(crate) struct Reports {
     windows: Option<TypedSubscription<ShellWindows>>,
+    /// Only where cells are put to sleep.
     sound: Option<TypedSubscription<AudioStreams>>,
     /// The broker connection what was heard came over; `None`: there is none right now.
     link: Option<u64>,
@@ -56,19 +58,17 @@ fn each<T: Topic>(sub: Option<&TypedSubscription<T>>, mut take: impl FnMut(Came<
 }
 
 impl Reports {
-    /// Subscribes to both reports over `client`; `None` where cells are not put to sleep.
-    /// Whatever was known from a connection before is forgotten first.
-    pub(crate) fn follow(client: &Client, launcher: &Launcher) -> Option<Self> {
-        if !launcher.sleep_enabled() {
-            return None;
-        }
+    /// Subscribes to the reports over `client`. Whatever the light sleep knew from a
+    /// connection before is forgotten first.
+    pub(crate) fn follow(client: &Client, launcher: &Launcher) -> Self {
         launcher.sleep_forget();
         let link = link_of(client);
-        Some(Self {
+        let sleeps = launcher.sleep_enabled();
+        Self {
             windows: client.subscribe().ok(),
-            sound: client.subscribe().ok(),
+            sound: sleeps.then(|| client.subscribe().ok()).flatten(),
             link,
-        })
+        }
     }
 
     /// Passes what arrived on to the launcher; `false` when a subscription ended.
@@ -79,8 +79,14 @@ impl Reports {
             self.link = link;
             launcher.sleep_forget();
         }
+        let sleeps = self.sound.is_some();
         let windows = each(self.windows.as_ref(), |came| match came {
-            Came::Report(m) if m.is_valid() => launcher.sleep_report(Seen::Windows, &m.apps),
+            Came::Report(m) if m.is_valid() => {
+                launcher.windows_report(&m);
+                if sleeps {
+                    launcher.sleep_report(Seen::Windows, &m.apps);
+                }
+            }
             Came::Ended => launcher.sleep_lost(Seen::Windows),
             Came::Report(_) | Came::Unusable => launcher.sleep_forget(),
         });

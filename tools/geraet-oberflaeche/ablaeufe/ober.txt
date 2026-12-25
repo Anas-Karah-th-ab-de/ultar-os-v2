@@ -191,6 +191,8 @@ root? ^03d9a29a67fb4bb5 :: od -An -tx1 -N 8 $(find /data/ultar/appdata/browser -
 == 7.6a Entwicklerzugang: Schlüssel erlauben und zurücknehmen
 anmelden
 root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+# ohne das holt der Editor ungesicherten Text früherer Abschnitte zurück und fragt beim Schließen danach
+root! rm -rf /data/ultar/appdata/editor/.local
 app editor files://documents/ober-schluessel.txt
 warte ssh-ed25519 :: 60
 taste strg+a
@@ -209,7 +211,8 @@ warte Öffentlicher Schlüssel :: 30
 taste strg+v
 pause 1
 foto schluessel
-klick =Erlauben
+# Eingabe statt Klick: „Erlauben“ steht auch auf dem abgedunkelten Knopf dahinter, den goldenen liest die Texterkennung nicht immer
+taste enter
 warte Verwalter-Berechtigung nötig :: 60
 foto frage
 kennwort

@@ -157,9 +157,13 @@ impl Events for Watcher {
         if relay::relays(&self.key) {
             // "this time only" and the app's notifications end with the app
             let memory_out = self.memory_out.load(std::sync::atomic::Ordering::SeqCst);
+            let line = relay::ended_line(memory_out, exit);
+            if line == relay::ENDED_MEMORY {
+                self.launcher.told_elsewhere(&self.key);
+            }
             let call = AndroidLine {
                 id: self.key.0.as_str().to_owned(),
-                line: relay::ended_line(memory_out, exit).to_owned(),
+                line: line.to_owned(),
             };
             if let Some(client) = lock(&self.launcher.bus).clone() {
                 let _ = client.call(&call, ENDED_WAIT);
@@ -278,6 +282,9 @@ impl Core {
         instance.started = Instant::now();
         instance.nap =
             crate::sleep::Nap::for_cell(instance.group.as_deref(), may_sleep, instance.started);
+        if key.1 == Role::Ui {
+            self.sleep.windows.starts(&key.0);
+        }
         Ok((prepared, generation))
     }
 }
@@ -458,7 +465,7 @@ impl Launcher {
     }
 
     /// An instance ended (from its watcher).
-    pub(crate) fn ended(&self, key: &Key, generation: u64, exit: Exit) {
+    pub(crate) fn ended(self: &Arc<Self>, key: &Key, generation: u64, exit: Exit) {
         let mut core = lock(&self.core);
         let stopping = core.stopping;
         let Some(i) = core
@@ -500,6 +507,9 @@ impl Launcher {
         }
         self.logger.emit(exit_record(key, exit));
         self.wake.notify_all();
+        if !asked {
+            self.ended_by_itself(key, exit, ran);
+        }
     }
 }
 
@@ -510,6 +520,13 @@ pub(crate) mod tests {
     /// The run of `key` is over, as its watcher says it.
     pub(crate) fn ended(launcher: &Arc<Launcher>, key: &Key) {
         launcher.watcher(key, 1).ended(Exit::Code(0));
+    }
+
+    /// The same as `exit` says, after the app wrote `line`.
+    pub(crate) fn ended_as(launcher: &Arc<Launcher>, key: &Key, line: &str, exit: Exit) {
+        let watcher = launcher.watcher(key, 1);
+        watcher.line(Stream::Err, line);
+        watcher.ended(exit);
     }
 
     #[test]

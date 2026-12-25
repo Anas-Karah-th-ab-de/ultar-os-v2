@@ -186,10 +186,20 @@ mod tests {
         assert_eq!(call("Lautstärke auf 15"), wanted("set_volume", "15"));
         assert_eq!(call("mute"), wanted("mute", "true"));
         assert_eq!(call("unmute please"), wanted("mute", "false"));
-        for off in ["Mach den Ton aus.", "turn the sound off, please", "Ton aus", "أطفئ الصوت"] {
+        for off in [
+            "Mach den Ton aus.",
+            "turn the sound off, please",
+            "Ton aus",
+            "أطفئ الصوت",
+        ] {
             assert_eq!(call(off), wanted("mute", "true"), "{off}");
         }
-        for on in ["Ton an", "Mach den Ton wieder an.", "Turn on the sound", "شغّل الصوت من فضلك"] {
+        for on in [
+            "Ton an",
+            "Mach den Ton wieder an.",
+            "Turn on the sound",
+            "شغّل الصوت من فضلك",
+        ] {
             assert_eq!(call(on), wanted("mute", "false"), "{on}");
         }
         assert_eq!(call("أطفئ الواي فاي"), wanted("wifi", "false"));

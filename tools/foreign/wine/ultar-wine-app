@@ -70,6 +70,10 @@ from_template() {
 }
 
 prefix() {
+  # Wine writes both registries long before a prefix is done: one whose making was broken off (the app
+  # closed, the device switched off) looks whole, and no installer ever finished in it. Only one that
+  # was noted when it was done counts – or one with a program in it.
+  [ -s "$state/program" ] || [ -e "$state/prefix" ] || rm -rf "$WINEPREFIX"
   if ! whole "$WINEPREFIX"; then
     # one that was broken off (the cell ended while it was made) goes; with a program in it, it
     # may hold files of the person: it stays, and Wine mends it
@@ -84,6 +88,7 @@ prefix() {
       whole "$WINEPREFIX" || { say "the Windows area could not be made (wineboot: $code)"; return 1; }
     fi
   fi
+  : >"$state/prefix"
   drives
   driver=${ULTAR_WINE_DRIVER:-wayland}
   if ! grep -q "^\"Graphics\"=\"$driver\"" "$WINEPREFIX/user.reg"; then

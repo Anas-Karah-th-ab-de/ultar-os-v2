@@ -2,6 +2,7 @@
 //! each step the helper took for it as it happens, and what it answered. Kept while the
 //! shell runs; the lasting list is the helper's own (Settings › Assistant).
 
+use super::Open;
 use ultar_bus::messages::agent::{
     Answer, AskMode, Brain, Card, CardState, Progress, StepOutcome, MAX_ATTACH,
 };
@@ -233,6 +234,17 @@ impl Helper {
     /// The person stops waiting: what was done stays done and stays listed.
     pub fn stop(&mut self) -> bool {
         self.turns.stop(STOPPED)
+    }
+}
+
+/// The request asked here moved on. When it waits for the person in another window – the system
+/// dialog, the choice of a file to send – the sheet makes room: it lay over that window and kept
+/// the keyboard. The figure says that the helper waits; the sheet comes back with Super+H, the
+/// answer as a banner.
+pub fn moved_on(d: &mut crate::model::Desktop, progress: Progress) {
+    let waits = matches!(progress, Progress::Waiting(_));
+    if d.overview.helper.progress(progress) && waits && d.open == Open::Helper {
+        d.open = Open::None;
     }
 }
 

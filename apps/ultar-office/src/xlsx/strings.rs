@@ -128,7 +128,7 @@ pub(super) fn write(out: &mut Package, wb: &Workbook, numbers: &Numbers) -> Resu
     ))?;
     let mut again = Numbers::default();
     for raw in wb.sheets.iter().flat_map(|sh| sh.cells.values()) {
-        let Some(text) = text_of(raw).filter(|text| again.of(*text).1) else {
+        let Some(text) = text_of(raw).filter(|text| again.of(text).1) else {
             continue;
         };
         // (Excel drops blanks at the edges without the attribute)
@@ -181,6 +181,9 @@ mod tests {
         assert_eq!(numbers.of("0"), (0, false));
         let last = KNOWN as u32 + 2;
         assert_eq!(numbers.of(&words[KNOWN + 1]), (last, true));
-        assert_eq!((numbers.different, numbers.cells), (last + 1, u64::from(last) + 2));
+        assert_eq!(
+            (numbers.different, numbers.cells),
+            (last + 1, u64::from(last) + 2)
+        );
     }
 }

@@ -22,7 +22,9 @@ pub struct Shot {
 /// (`Screenshot-3.png`, `Bildschirmfoto vom 24.12.2026.png`).
 pub fn is_screenshot(name: &str) -> bool {
     let name = name.to_lowercase();
-    let words = ["screenshot", "bildschirmfoto", "لقطة شاشة"];
+    // (the last one is Arabic, as files of other systems carry it)
+    let arabic = "\u{644}\u{642}\u{637}\u{629} \u{634}\u{627}\u{634}\u{629}";
+    let words = ["screenshot", "bildschirmfoto", arabic];
     words.iter().any(|word| name.starts_with(word))
 }
 

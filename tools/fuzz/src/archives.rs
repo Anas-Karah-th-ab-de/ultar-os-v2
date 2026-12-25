@@ -32,7 +32,8 @@ fn root() -> &'static PathBuf {
         let root = std::env::temp_dir().join(format!("ultar-fuzz-archives-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         for area in AREAS {
-            std::fs::create_dir_all(root.join(area)).expect("the temporary directory");
+            // (without it `run` finds no folder to write into and looks at nothing)
+            let _ = std::fs::create_dir_all(root.join(area));
         }
         root
     })
@@ -50,7 +51,7 @@ fn names(dir: &std::path::Path) -> Vec<String> {
 
 fn at(name: &str) -> Loc {
     let docs = Loc::root(AreaId::Documents);
-    docs.child(name).expect("a plain name")
+    docs.child(name).unwrap_or(docs)
 }
 
 /// Empties the folder it works in.

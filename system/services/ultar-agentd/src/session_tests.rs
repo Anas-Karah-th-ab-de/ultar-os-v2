@@ -379,6 +379,11 @@ fn a_model_that_asks_for_the_same_again_gets_the_result_as_the_answer() {
     let model = script(&["{\"tool\":\"devices\"}"; 6]);
     let b = answer("devices", Brain::Local, &model, &Notes::default(), &open());
     assert_eq!((b.steps.len(), b.text.key.as_str()), (1, "agent.says"));
+    // the test of an application begins after the person's yes: "done" would be wrong
+    let test = Call::new("test_app", &[("address", "http://127.0.0.1:8080")]);
+    let asked = crate::toolbox_apptest::ASKED.to_owned();
+    let text = result_text(&test, StepOutcome::Done, asked);
+    assert_eq!(text.key, "agent.tells.apptest_asked");
 }
 
 /// Test device, 25.12.2026: "how much is it in rechnung-mai.pdf" was answered with what the tool

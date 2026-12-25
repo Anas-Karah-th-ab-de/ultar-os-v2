@@ -418,6 +418,20 @@ impl RemoteApp {
 
     /// News from the mesh, the held-back pointer move, the picture, the wait limit.
     pub fn poll(&mut self, now: Instant) -> Result<(), UiError> {
+        // (the news build the window anew, and "Connect" means a place in the list: they wait for
+        // the person's hand. A running session goes on, its pictures build nothing)
+        if self.phase == Phase::Running || !self.ui.is_busy() {
+            self.news(now)?;
+        }
+        self.finger_rests(now);
+        self.flush_move();
+        if self.dirty && self.phase == Phase::Running {
+            self.redraw()?;
+        }
+        Ok(())
+    }
+
+    fn news(&mut self, now: Instant) -> Result<(), UiError> {
         for event in self.port.events() {
             match event {
                 PortEvent::Peers(peers) => self.peers_changed(peers)?,
@@ -436,11 +450,6 @@ impl RemoteApp {
         {
             self.port.stop();
             self.leave(Phase::Refused)?;
-        }
-        self.finger_rests(now);
-        self.flush_move();
-        if self.dirty && self.phase == Phase::Running {
-            self.redraw()?;
         }
         Ok(())
     }

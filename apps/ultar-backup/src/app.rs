@@ -235,7 +235,10 @@ impl BackupApp {
 
     /// Looks what changed outside and how far the job is. `false`: the window may close now.
     pub fn poll(&mut self) -> Result<bool, UiError> {
-        if let Some(end) = self.job.as_ref().and_then(Job::take) {
+        // the news wait for the person's hand (the bar goes on): the buttons name what they are for
+        // by its place in what the window looked at last
+        let busy = self.ui.is_busy();
+        if let Some(end) = self.job.as_ref().filter(|_| !busy).and_then(Job::take) {
             let job = self.job.take();
             self.ended(job.map(|j| j.order), end);
             self.seen = self.look();
@@ -247,7 +250,7 @@ impl BackupApp {
             if self.ui.progress(bar)? != share {
                 self.ui.set_progress(bar, share)?;
             }
-        } else if self.looked.elapsed() >= LOOK {
+        } else if !busy && self.looked.elapsed() >= LOOK {
             self.looked = Instant::now();
             let seen = self.look();
             if seen != self.seen {

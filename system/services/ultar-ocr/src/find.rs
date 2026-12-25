@@ -307,7 +307,11 @@ mod tests {
         for y in (0..side - step).step_by(step) {
             for x in (0..side - step).step_by(step) {
                 // (each stands for itself: farther apart than they grow)
-                let (wide, high) = if (x / step + y / step) % 9 == 0 { (6, 5) } else { (4, 4) };
+                let (wide, high) = if (x / step + y / step) % 9 == 0 {
+                    (6, 5)
+                } else {
+                    (4, 4)
+                };
                 for row in y..y + high {
                     map[row * side + x..row * side + x + wide].fill(0.9);
                 }

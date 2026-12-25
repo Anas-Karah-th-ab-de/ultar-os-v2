@@ -70,13 +70,18 @@ done
 if [ "${FLR:-0}" = 0 ]; then
   LOG2="${LOG%.log}-stopp.log"
   TP="treiberprozess /bin/ultar-zufallsquelle 1af4:1044 --"
+  # QEMU before 10.1 looks a device behind a bridge up under bus 0 in the tables of its AMD IOMMU: none of its DMA gets through, no
+  # driver there has a first round. What can be seen then is that the stop reaches the driver and the next one is refused; that a
+  # restarted driver works is seen behind VT-d.
+  read -r q1 q2 < <(qemu-system-x86_64 --version | sed -nE '1s/.*version ([0-9]+)\.([0-9]+).*/\1 \2/p')
+  DA="?runde 1:" NEU=("$TP --runden 1 --pause-ms 0" "?runde 1:" "?freigegeben:")
+  [ "${IOMMU:-intel}" = amd ] && [ $((${q1:-0} * 100 + ${q2:-0})) -lt 1001 ] && DA="?gebunden" NEU=()
   MACHINE="q35,kernel-irqchip=split" PREARGS="$UNIT" \
     DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="e1000" \
     QARGS="-device pcie-root-port,id=rp1,bus=pcie.0,chassis=1 -device virtio-rng-pci,bus=rp1,disable-legacy=on,iommu_platform=on" \
     SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" \
-    "$TP --runden 0 --pause-ms 300" "?runde 1:" "iommu stopp 1af4:1044 sturm" "?freigegeben:" \
-    "$TP --runden 1 --pause-ms 0" "?runde 1:" \
-    "$TP --runden 0 --pause-ms 300" "?runde 1:" "iommu stopp 1af4:1044 fest" "?freigegeben:" \
+    "$TP --runden 0 --pause-ms 300" "$DA" "iommu stopp 1af4:1044 sturm" "?freigegeben:" "${NEU[@]}" \
+    "$TP --runden 0 --pause-ms 300" "$DA" "iommu stopp 1af4:1044 fest" "?freigegeben:" \
     "$TP --runden 1 --pause-ms 0" "?FEHLER: binden" "iommu" > "$LOG2" 2>&1 || true
   for expect in "dma gestoppt: fehlersturm" "FEHLER: warten" "dma-stopp aufgehoben nach reset" \
     "freigegeben: bus-master aus, meldungen aus, flr" "dma gestoppt: invalidierung unbestaetigt" \
@@ -84,9 +89,10 @@ if [ "${FLR:-0}" = 0 ]; then
     "abgelehnt: dma gestoppt (invalidierung unbestaetigt)" "FEHLER: binden"; do
     if grep -aqF -- "$expect" "$LOG2"; then echo "ok    stopp: $expect"; else echo "FAIL  stopp: $expect"; fail=1; fi
   done
-  # "runde 1:" three times: first driver, restart after the storm stop, third driver
+  # "runde 1:" three times: first driver, restart after the storm stop, third driver (once the second has given the device back)
   n=$(grep -ac "runde 1:" "$LOG2")
-  if [ "$n" -ge 3 ]; then echo "ok    stopp: neustart nach dem sturm arbeitet ($n x runde 1)"; else echo "FAIL  stopp: neustart nach dem sturm ($n x runde 1)"; fail=1; fi
+  if [ ${#NEU[@]} = 0 ]; then echo "note  stopp: neustart nach dem sturm hier nicht zu sehen (QEMU $q1.$q2, amd-iommu hinter einer bruecke)"
+  elif [ "$n" -ge 3 ]; then echo "ok    stopp: neustart nach dem sturm arbeitet ($n x runde 1)"; else echo "FAIL  stopp: neustart nach dem sturm ($n x runde 1)"; fail=1; fi
 fi
 # the kernel keeps the e1000 (no handle for a device a kernel driver owns)
 if grep -aqE "\[treiber\] [0-9a-f:.]+ -> e1000" "$LOG" || grep -aqE "\[treiber\] .*8086:100e.* ok" "$LOG"; then
