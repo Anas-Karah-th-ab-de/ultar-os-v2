@@ -3,6 +3,7 @@
 //! often it is the same person again.
 
 use super::Gate;
+use crate::instances::{Instance, SAVING};
 use crate::launcher::{lock, Core, Launcher};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -54,6 +55,9 @@ impl Launcher {
         self.wake.notify_all();
         let deadline = now + grace * 2 + FORCED;
         while core.active() > 0 {
+            // (the timer lets a cell that still saves go on)
+            let saves = core.instances.values().any(Instance::is_waited_for);
+            let deadline = deadline + if saves { SAVING } else { Duration::ZERO };
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;

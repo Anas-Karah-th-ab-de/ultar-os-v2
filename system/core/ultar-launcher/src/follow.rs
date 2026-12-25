@@ -85,7 +85,8 @@ impl Unread {
 
 /// Starts what a sign-in makes due: the autostart apps (each once; the launcher refuses any
 /// that is not installed, so only apps the person may start run) and the background services
-/// of the apps that may run one (e.g. the Store's check for app updates).
+/// of the apps that may run one (e.g. the Store's check for app updates). Then the person hears
+/// what apps from other systems could not save when the device went off ([`crate::unsaved`]).
 fn sign_in(launcher: &Arc<Launcher>, state: &SessionState) {
     let (apps, services) = launcher.sign_in_due(state);
     for app in apps {
@@ -94,6 +95,7 @@ fn sign_in(launcher: &Arc<Launcher>, state: &SessionState) {
     for app in services {
         let _ = launcher.start(&app, Role::Service, None);
     }
+    launcher.tell_all_unsaved();
 }
 
 /// The daily clean-ups for the person in front (their id from `account.users`): only their

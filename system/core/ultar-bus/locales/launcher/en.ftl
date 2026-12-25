@@ -10,3 +10,10 @@ launcher.confirm.uninstall.keep = Remove “{arg0}” ({arg1}); its data stays.
 launcher.confirm.places_all = Show all data of the separated areas in Files for 10 minutes, including the apps' settings and hidden data.
 launcher.confirm.share_folder = Share the folder “{arg0}” with “{arg1}” ({arg2}), read-only. The app gets a copy of it.
 launcher.confirm.rollback = Take “{arg0}” ({arg1}) back to version {arg2}, the version before its last update.
+# A notification: what an app from another system could not save lies in its own folder (src/unsaved.rs of
+# the launcher). arg0 in the title: the file; elsewhere the app. arg1: the folder, arg2: the files.
+launcher.unsaved.one = “{arg0}” is not saved
+launcher.unsaved.several = Several files are not saved
+launcher.unsaved.where = The last version is in the folder “{arg1}” of “{arg0}”. You find it in Files under “Separated areas”.
+launcher.unsaved.where_all = {arg2}: the last versions are in the folder “{arg1}” of “{arg0}”. You find it in Files under “Separated areas”.
+launcher.unsaved.open = Open Files
