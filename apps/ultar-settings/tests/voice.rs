@@ -188,7 +188,7 @@ fn the_test_needs_a_trained_word_and_then_hears_it() {
 }
 
 #[test]
-fn a_refused_voice_asks_for_the_fingerprint_or_face() {
+fn a_refused_voice_points_to_the_question_for_the_pin() {
     let mut refused = voice();
     refused.enabled = true;
     refused.verify_needed = true;

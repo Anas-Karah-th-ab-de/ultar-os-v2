@@ -23,7 +23,7 @@ with one compositor right (compositor-rights.toml) and its own bus socket and po
 |---|---|---|---|---|
 | `ultar-authd` (system/services/ultar-auth) | 813 authd | – | `system.authd` | offers `auth` (users, verify, set_secret) |
 | `ultar-lock` (platform/ultar-desktop) | 814 lock | `ui.lock-screen` | `system.lock` | offers `lock`; calls `auth.users/verify`; counts `notify.posted` |
-| `ultar-sysdialog` | 815 sysdialog | `ui.system-dialog` | `system.sysdialog` | offers `sysdialog` (permission, authenticate, consent – allow or deny one step of the helper without a password, asked by `system.agentd` only, `ultar-agentd.md`); calls `auth.*`, `settings.confirm/revert` |
+| `ultar-sysdialog` | 815 sysdialog | `ui.system-dialog` | `system.sysdialog` | offers `sysdialog` (permission, authenticate, consent – allow or deny one step of the helper without a password, asked by `system.agentd` only, `ultar-agentd.md`; owner – "was that you?", the PIN of the person in front, asked by `system.voiced` only, `ultar-voiced.md`); calls `auth.*`, `settings.confirm/revert` |
 | `ultar-desktop` | 816 desktop | `ui.shell` | `system.shell` | calls `launcher.*`, `settings.get/set`, `display.apply`, `lock.lock`, `sysdialog.permission` |
 
 `ultar-lock` runs with `restart = "essential"` (new in ultar-init, `spec.rs` + `supervisor_exit.rs`,

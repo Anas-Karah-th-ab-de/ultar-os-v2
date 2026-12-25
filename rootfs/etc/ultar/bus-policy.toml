@@ -128,12 +128,13 @@ subscribe = ["settings.changed", "devices.capabilities"]
 # of the settings (settings.get, settings.changed) so every dialog speaks the
 # person's language. It also shows the incoming-call screen: it follows the calls
 # (call.state) and may answer or decline a ringing call - nothing else of the call
-# service (no dialling, no hanging up of a running call).
+# service (no dialling, no hanging up of a running call). session.state: whose PIN the question
+# "was that you?" asks for (sysdialog.owner).
 [[rule]]
 identity  = "system.sysdialog"
 register  = ["sysdialog"]
 call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "call.answer", "call.decline"]
-subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state"]
+subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state", "session.state"]
 
 
 # Network service: reports whether the connection is metered (nothing else of
@@ -752,13 +753,15 @@ call     = ["office.tools", "office.describe", "office.read", "office.change"]
 # Voice control (842, docs/integration/ultar-voiced.md): offers `voice`, publishes its
 # state. It hears the microphone only through the audio service (`audio.capture` is asked
 # only while the person has switched voice control on), speaks through `audio.play` and hands
-# the recognised words to the helper (`agent.ask_voice`; the helper knows it as a voice).
+# the recognised words to the helper (`agent.ask_voice`; the helper knows it as a voice). After
+# a request in another voice it may ask the person in front whether it was them
+# (`sysdialog.owner`: their PIN in the system dialog, which answers yes or no; OFFEN-PLAN 5.6).
 [[rule]]
 identity  = "system.voiced"
 register  = ["voice"]
 publish   = ["voice.state"]
 subscribe = ["audio.mic"]
-call      = ["audio.capture", "audio.play", "agent.ask_voice"]
+call      = ["audio.capture", "audio.play", "agent.ask_voice", "sysdialog.owner"]
 
 # Settings switches voice control on and off and trains the words.
 [[rule]]

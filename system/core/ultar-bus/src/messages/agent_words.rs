@@ -273,7 +273,8 @@ fn unmarked(text: &str) -> String {
             let Some(end) = out[from..].find(sign).map(|i| from + i) else {
                 break;
             };
-            let ends = begins(&out, end, sign) == Some(false);
+            // (`2 ** 3`: nothing stands between them)
+            let ends = end > from && begins(&out, end, sign) == Some(false);
             if ends && !out[end + 1..].starts_with(sign) {
                 out.replace_range(end..=end, "");
                 out.replace_range(at..=at, "");

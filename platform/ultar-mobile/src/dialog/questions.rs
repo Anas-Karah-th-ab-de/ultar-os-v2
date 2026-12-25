@@ -1,18 +1,18 @@
-//! The other questions as phone sheets: permission, administrator password, Bluetooth
+//! The other questions as phone sheets: permission, consent, Bluetooth
 //! pairing and "keep these display settings?" – the same texts and answers as the desktop's
 //! dialogs, under `mobile.dialog.*`.
 
 use super::handoff::asker;
 use super::sheet::{heading, Sheet};
-use super::{DialogClick, Dialogs};
+use super::DialogClick;
 use ultar_bus::messages::agent_memory::{AskForget, MAX_ENTRY};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
 use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
-use ultar_bus::messages::sysdialog::{AskConsent, AskPermission, Authenticate};
+use ultar_bus::messages::sysdialog::{AskConsent, AskPermission};
 use ultar_bus::{Text as BusText, TextArg};
-use ultar_dialog_core::shown::{asked, shown};
+use ultar_dialog_core::shown::shown;
 use ultar_dialog_core::KEEP_SECONDS;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
@@ -49,7 +49,7 @@ pub fn label_of(text: &BusText, tr: &Translator) -> Label {
 }
 
 /// The same as words.
-fn said(text: &BusText, tr: &Translator) -> String {
+pub(super) fn said(text: &BusText, tr: &Translator) -> String {
     label_of(text, tr).resolve(tr).into_owned()
 }
 
@@ -236,20 +236,6 @@ pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
     Ok(())
 }
 
-/// The error under the password field.
-fn auth_error(d: &Dialogs, now_ms: u64) -> Option<Label> {
-    let waiting = d.wrong_until.map_or(0, |t| t.saturating_sub(now_ms));
-    match (d.admin.is_none(), d.wrong_until) {
-        (true, _) => Some(Label::key("mobile.dialog.auth.no_admin")),
-        (false, Some(_)) if waiting > 0 => Some(Label::key_with(
-            "mobile.dialog.auth.wait",
-            &[("seconds", &waiting.div_ceil(1000).to_string())],
-        )),
-        (false, Some(_)) => Some(Label::key("mobile.dialog.auth.wrong")),
-        _ => None,
-    }
-}
-
 /// `sysdialog.consent`: may the helper do this one thing? No password; "Deny" has the focus.
 pub fn consent(b: &mut Sheet<'_>, a: &AskConsent) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
@@ -266,47 +252,6 @@ pub fn consent(b: &mut Sheet<'_>, a: &AskConsent) -> Result<(), UiError> {
     }
     let allow = Some(("mobile.dialog.allow", DialogClick::Accept));
     b.yes_no(allow, "mobile.dialog.deny")?;
-    Ok(())
-}
-
-/// An administrator's password for an action of an app.
-pub fn auth(
-    b: &mut Sheet<'_>,
-    body: NodeId,
-    d: &Dialogs,
-    a: &Authenticate,
-    now_ms: u64,
-) -> Result<(), UiError> {
-    let tr = b.ui.translator().clone();
-    let say = |text: &BusText| said(text, &tr);
-    let action = say(&asked(a, &say));
-    let app = asker(&a.app_name, &tr);
-    let args = [("app", app.as_str()), ("action", action.as_str())];
-    let text = Label::key_with("mobile.dialog.auth.text", &args);
-    b.texts(Label::key("mobile.dialog.auth.title"), text)?;
-    let name = d
-        .admin
-        .as_ref()
-        .map_or(String::new(), |u| u.display_name.clone());
-    let label = Label::key_with("mobile.dialog.auth.password", &[("user", &name)]);
-    let field = TextField::password(label).max_len(ultar_bus::messages::auth::MAX_SECRET);
-    let field = b.add(body, field, Sizing::AUTO)?;
-    b.built.password = Some(field);
-    b.ui.set_error(field, auth_error(d, now_ms))?;
-    let waiting = d.wrong_until.is_some_and(|t| t > now_ms);
-    let blocked = d.checking || waiting || d.admin.is_none();
-    b.ui.set_disabled(field, blocked)?;
-    let confirm = "mobile.dialog.auth.confirm";
-    let ok = b.button(
-        confirm,
-        ButtonVariant::Primary,
-        None,
-        DialogClick::Authenticate,
-    )?;
-    b.ui.set_disabled(ok, blocked)?;
-    b.ui.set_loading(ok, d.checking)?;
-    let cancel = b.yes_no(None, "mobile.dialog.cancel")?;
-    b.built.focus = Some(if blocked { cancel } else { field });
     Ok(())
 }
 

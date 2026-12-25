@@ -4,6 +4,7 @@
 pub mod call;
 mod consent;
 pub mod handoff;
+mod secret;
 pub mod view;
 
 pub use ultar_dialog_core::*;

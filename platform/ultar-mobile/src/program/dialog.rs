@@ -136,6 +136,9 @@ impl DialogProgram {
             if matches!(question, Question::Authenticate(_)) {
                 self.dialogs.admin = self.link.as_ref().and_then(DialogLink::admin);
             }
+            if matches!(question, Question::Owner(_)) {
+                self.dialogs.owner = self.link.as_ref().and_then(DialogLink::owner);
+            }
             let id = self.next_id;
             self.next_id += 1;
             if let Some(call) = call {
@@ -167,11 +170,15 @@ impl DialogProgram {
                     reply(call, answer);
                 }
             }
-            DialogEffect::Verify { user, secret } => {
+            DialogEffect::Verify {
+                user,
+                method,
+                secret,
+            } => {
                 let (tx, rx) = channel();
                 let check = link.map(DialogLink::verifier);
                 std::thread::spawn(move || {
-                    let _ = tx.send(check.and_then(|c| c(user, secret)));
+                    let _ = tx.send(check.and_then(|c| c(user, method, secret)));
                 });
                 self.verify = Some(rx);
             }

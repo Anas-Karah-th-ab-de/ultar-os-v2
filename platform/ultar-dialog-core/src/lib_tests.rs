@@ -123,7 +123,10 @@ fn authentication_checks_the_administrator() {
     });
     assert!(d.submit_password(Secret::default(), 0).is_empty());
     let effects = d.submit_password(Secret::new("pw".into()), 0);
-    assert!(matches!(&effects[0], DialogEffect::Verify { user, .. } if user == "anas"));
+    assert!(matches!(
+        &effects[0],
+        DialogEffect::Verify { user, method: Method::Password, .. } if user == "anas"
+    ));
     assert!(
         d.answer(Answer::Authenticate(AuthenticateReply::plain(
             AuthResult::Authorized
@@ -151,7 +154,65 @@ fn authentication_checks_the_administrator() {
             Answer::Authenticate(AuthenticateReply::plain(AuthResult::Authorized))
         )]
     );
-    assert_eq!(d.method(), Method::Password);
+    assert!(d.account().is_none(), "nothing is asked any more");
+}
+
+/// `sysdialog.owner`: the person in front is asked for their own PIN (their password when they
+/// have none), never the administrator; the answer allows no action; only voice control asks.
+#[test]
+fn is_it_you_asks_the_person_in_front_for_their_own_pin() {
+    use ultar_bus::messages::sysdialog::{AskOwner, Doubt};
+    let user = |name: &str, has_pin: bool, admin: bool| UserInfo {
+        name: name.into(),
+        display_name: name.into(),
+        has_pin,
+        admin,
+    };
+    let all = || vec![user("anas", true, true), user("sara", true, false)];
+    assert_eq!(owner_of(all(), Some("sara")).unwrap().name, "sara");
+    assert!(owner_of(all(), Some("gone")).is_none());
+    assert!(owner_of(all(), None).is_none(), "nobody is guessed");
+    let alone = vec![user("anas", true, true)];
+    assert_eq!(owner_of(alone, None).unwrap().name, "anas");
+    let question = || {
+        Question::Owner(AskOwner {
+            doubt: Doubt::Voice,
+        })
+    };
+    let mut d = Dialogs {
+        admin: Some(user("anas", true, true)),
+        ..Dialogs::default()
+    };
+    d.ask(1, question(), 0);
+    let typed = || Secret::new("4711".into());
+    assert!(d.submit_password(typed(), 0).is_empty(), "nobody in front");
+    d.owner = Some(user("sara", true, false));
+    let effects = d.submit_password(typed(), 0);
+    let to = |effects: &[DialogEffect]| match effects {
+        [DialogEffect::Verify { user, method, .. }] => (user.clone(), *method),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(to(&effects), ("sara".into(), Method::Pin));
+    let granted = d.verified(Some(AuthOutcome::Granted), 0);
+    let yes = Answer::Authenticate(AuthenticateReply::plain(AuthResult::Authorized));
+    assert_eq!(granted, vec![DialogEffect::Reply(1, yes)], "no grant");
+    // without a PIN it is their password
+    d.ask(2, question(), 0);
+    d.owner = Some(user("sara", false, false));
+    let effects = d.submit_password(typed(), 0);
+    assert_eq!(to(&effects), ("sara".into(), Method::Password));
+    d.verified(None, 0);
+    // unanswered: nobody was there
+    let left = d.tick(ANSWER_WITHIN_MS);
+    let no = Answer::Authenticate(AuthenticateReply::plain(AuthResult::Cancelled));
+    assert_eq!(left, vec![DialogEffect::Reply(2, no)]);
+    for (who, may) in [
+        ("system.voiced", true),
+        ("system.agentd", false),
+        ("app.org.x", false),
+    ] {
+        assert_eq!(may_ask_owner(who), may, "{who}");
+    }
 }
 
 #[test]

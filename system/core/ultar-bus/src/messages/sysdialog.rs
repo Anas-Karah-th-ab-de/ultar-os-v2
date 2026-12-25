@@ -307,8 +307,10 @@ impl AuthenticateReply {
 
 mod consent;
 pub mod grant;
+mod owner;
 
 pub use consent::AskConsent;
+pub use owner::{AskOwner, Doubt};
 
 macro_rules! version {
     ($v:literal: $($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = $v; } )* };

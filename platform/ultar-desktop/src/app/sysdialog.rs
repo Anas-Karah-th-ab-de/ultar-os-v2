@@ -1,5 +1,5 @@
-//! The system dialog program: answers `sysdialog.permission` / `sysdialog.authenticate`
-//! after the user decided, and asks "keep these display settings?" for every pending
+//! The system dialog program: answers `sysdialog.permission`, `authenticate`, `consent` and
+//! `owner` after the user decided, and asks "keep these display settings?" for every pending
 //! display change of the settings service – each in a `SystemDialog` surface, which the
 //! compositor frames with its lock mark and the requester's name. Next to them, on a
 //! surface of its own, the incoming-call band (`sysdialog_call`).
@@ -17,14 +17,15 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::agent_memory::{AskForget, ForgetReply};
-use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret};
+use ultar_bus::messages::auth::{Outcome as AuthOutcome, Secret};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply};
 use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::print::{AskPrint, PrintAnswer};
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolved};
 use ultar_bus::messages::sysdialog::{
-    AskConsent, AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
+    AskConsent, AskOwner, AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
 };
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_surface::client::WindowConfig;
@@ -50,6 +51,8 @@ pub struct DialogApp {
     call_band: CallSurface,
     calls: BTreeMap<u64, IncomingRequest>,
     next_id: u64,
+    /// The person in front, as the session service names them.
+    in_front: Option<String>,
     verify: Option<Receiver<Option<AuthOutcome>>>,
     clock: Arc<dyn Clock>,
     shown_as: Option<(u64, u64, bool, u64)>,
@@ -63,6 +66,8 @@ struct Topics {
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     /// `settings.changed`: the dialogs follow the language and the look of the settings.
     settings: Option<TypedSubscription<Changed>>,
+    /// `session.state`: who is in front ("is it you?").
+    session: Option<TypedSubscription<SessionState>>,
 }
 
 impl Topics {
@@ -72,6 +77,7 @@ impl Topics {
             resolved: client.and_then(|c| c.subscribe().ok()),
             bluetooth: client.and_then(|c| c.subscribe().ok()),
             settings: client.and_then(|c| c.subscribe().ok()),
+            session: client.and_then(|c| c.subscribe().ok()),
         }
     }
 }
@@ -112,6 +118,7 @@ impl DialogApp {
             ports: client.map(BusPorts::new),
             calls: BTreeMap::new(),
             next_id: 1,
+            in_front: None,
             verify: None,
             clock,
             shown_as: None,
@@ -183,6 +190,8 @@ impl DialogApp {
                 self.ask_forget(p, request, &caller);
             } else if let Ok(a) = request.decode::<AskConsent>() {
                 self.ask_consent(a, request, &caller);
+            } else if let Ok(a) = request.decode::<AskOwner>() {
+                self.ask_owner(a, request, &caller);
             } else if let Ok(a) = request.decode::<Authenticate>() {
                 self.refresh_admin();
                 let a = ultar_dialog_core::authenticate_from(a, &caller);
@@ -236,6 +245,22 @@ impl DialogApp {
         }
     }
 
+    /// `sysdialog.owner`: only voice control asks this (bus policy); anyone else is refused here
+    /// as well.
+    fn ask_owner(&mut self, a: AskOwner, request: IncomingRequest, caller: &str) {
+        if !ultar_dialog_core::may_ask_owner(caller) {
+            let _ = request.fail(ultar_bus::ErrorCode::PermissionDenied);
+            return;
+        }
+        while let Some(Ok(Some(state))) = self.topics.session.as_ref().map(|s| s.try_recv()) {
+            self.in_front = state.user;
+        }
+        let users = self.ports.as_ref().and_then(|p| p.users().ok());
+        let users = users.unwrap_or_default();
+        self.dialogs.owner = ultar_dialog_core::owner_of(users, self.in_front.as_deref());
+        self.ask(Question::Owner(a), Some(request));
+    }
+
     fn refresh_admin(&mut self) {
         if let Some(users) = self.ports.as_ref().and_then(|p| p.users().ok()) {
             self.dialogs.admin = users.into_iter().find(|u| u.admin);
@@ -274,11 +299,14 @@ impl DialogApp {
                     };
                 }
             }
-            DialogEffect::Verify { user, secret } => {
+            DialogEffect::Verify {
+                user,
+                method,
+                secret,
+            } => {
                 let (tx, rx) = channel();
                 std::thread::spawn(move || {
-                    let outcome =
-                        ports.and_then(|p| p.verify(&user, Method::Password, secret).ok());
+                    let outcome = ports.and_then(|p| p.verify(&user, method, secret).ok());
                     let _ = tx.send(outcome);
                 });
                 self.verify = Some(rx);

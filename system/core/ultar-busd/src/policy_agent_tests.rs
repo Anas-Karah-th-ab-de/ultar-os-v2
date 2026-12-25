@@ -391,3 +391,17 @@ fn only_the_helper_asks_for_a_consent_without_a_password() {
         assert_eq!(may, who.as_str() == "system.agentd", "{who}");
     }
 }
+
+/// "Was that you?" (`sysdialog.owner`, the PIN of the person in front) is voice control's alone,
+/// and nothing on the bus can tell voice control that the person confirmed (OFFEN-PLAN 5.6).
+#[test]
+fn only_voice_control_doubts_who_is_there_and_only_the_dialog_answers() {
+    let policy = policy();
+    for who in crate::policy_launcher_tests::everyone() {
+        let may = policy.may_call(&who, "sysdialog", "owner");
+        assert_eq!(may, who.as_str() == "system.voiced", "{who}");
+    }
+    // the dialog learns whose PIN it is
+    let person = Pattern::parse("session.state").unwrap();
+    assert!(policy.may_subscribe(&id("system.sysdialog"), &person));
+}

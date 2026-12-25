@@ -9,7 +9,7 @@ use crate::audio::{f32_to_pcm16, pcm16_to_f32};
 use crate::engine::{Speaker, Transcriber};
 use crate::job::{self, End, Setup, Work};
 use crate::models::ModelCatalog;
-use crate::parts::{Errors, Mic, Trial};
+use crate::parts::{Errors, Mic, Owner, Trial};
 use crate::pipeline::{Effect, Pipeline};
 use crate::state::{Enrollment, Settings, Store, DEFAULT_WAKE_WORD};
 use std::sync::Arc;
@@ -23,11 +23,9 @@ use ultar_bus::{IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
 
-/// How often the service looks after itself (idle servers, the microphone, the confirmation).
+/// How often the service looks after itself (idle servers, the microphone, a confirmation).
 pub const TICK: Duration = Duration::from_secs(1);
 const CALL_TIME: Duration = Duration::from_secs(5);
-/// How long the person has to confirm by fingerprint or face after a refused voice.
-pub const VERIFY_WINDOW: Duration = Duration::from_secs(60);
 /// The microphone stream counts as lost after this long without a chunk.
 const MIC_LOST: Duration = Duration::from_secs(5);
 /// How often a running microphone request is repeated (the lease at the sound server is 60 s).
@@ -56,7 +54,7 @@ pub struct VoiceService {
     locked: bool,
     busy: bool,
     mic: Mic,
-    verify_until: Option<Instant>,
+    owner: Owner,
     test: Trial,
     errors: Errors,
     last: Option<VoiceState>,
@@ -64,6 +62,8 @@ pub struct VoiceService {
 
 #[path = "service_calls.rs"]
 mod calls;
+#[path = "service_owner.rs"]
+mod owner;
 
 impl VoiceService {
     /// A service with its state in `store` and its backends.
@@ -92,7 +92,7 @@ impl VoiceService {
             locked: false,
             busy: false,
             mic: Mic::default(),
-            verify_until: None,
+            owner: Owner::default(),
             test: Trial::default(),
             errors: Errors::default(),
             last: None,
@@ -144,7 +144,7 @@ impl VoiceService {
                 mic: self.mic.ready,
             },
             locked: self.locked,
-            verify_needed: self.verify_until.is_some(),
+            verify_needed: self.owner.asking,
             test: self.test.result,
             error,
         }
@@ -276,6 +276,7 @@ impl VoiceService {
         self.busy = false;
         self.errors.job = end.error;
         self.pipe.resume();
+        self.thank(bus);
         self.publish(bus);
     }
 
@@ -283,6 +284,7 @@ impl VoiceService {
         for effect in effects {
             match effect {
                 Effect::BeginRecording => {
+                    self.owner.thanks = false;
                     let _ = bus.later(|client| {
                         let _ = client.call(&crate::speech::tone(), CALL_TIME);
                         Box::new(|_: &mut Self, _: &Bus<'_, Self>| {})
@@ -302,12 +304,7 @@ impl VoiceService {
                         bus,
                     );
                 }
-                Effect::RefuseSpeaker => {
-                    self.verify_until = Some(Instant::now() + VERIFY_WINDOW);
-                    self.pipe.thinking();
-                    let said = vec!["voice.say.not_standard_user", "voice.say.confirm_owner"];
-                    self.start_job(Work::Say(said), bus);
-                }
+                Effect::RefuseSpeaker => self.refuse(bus),
                 Effect::GaveUp => {}
             }
         }
@@ -387,8 +384,8 @@ impl Service for VoiceService {
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         self.stt.idle_check();
-        if self.verify_until.is_some_and(|t| Instant::now() >= t) {
-            self.verify_until = None;
+        if self.owner.lapsed(Instant::now()) {
+            self.pipe.accept_next_speaker(false);
         }
         if self.mic.on
             && self.mic.ready

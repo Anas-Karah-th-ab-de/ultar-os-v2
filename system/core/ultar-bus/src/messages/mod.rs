@@ -133,7 +133,7 @@
 //! | `folders.watch` / `unwatch` | calls | – | folder watch (`ultar-folderwatch`): watch a folder the person chose (Settings only, see [`folder_watch`]) |
 //! | `folders.added` | topic | no | folder watch: something new in a watched folder – its id only (the helper only) |
 //! | `voice.state` | topic | yes | voice control service (`ultar-voiced`, see [`voice`]) |
-//! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` / `owner_confirmed` | calls | - | voice control service |
+//! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` | calls | - | voice control service |
 //! | `audio.mic` | topic | no | microphone chunks of the audio service, only while `audio.capture` is on |
 //! | `audio.capture` / `audio.play` | calls | - | the voice service asks the audio service for the microphone stream and plays clips |
 //! | `ssh.state` | topic | yes | developer access's switch (`ultar-sshd schalter`): on, number of keys (see [`ssh`]) |
@@ -505,7 +505,6 @@ mod tests {
         check_call::<super::voice::Test>();
         check_call::<super::voice::SetLocked>();
         check_call::<super::voice::Forget>();
-        check_call::<super::voice::OwnerConfirmed>();
         check_call::<super::voice::Capture>();
         check_call::<super::voice::Play>();
         check_topic::<super::voice::MicChunk>();

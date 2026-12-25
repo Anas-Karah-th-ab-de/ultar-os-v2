@@ -1,6 +1,6 @@
 # ultar-voiced – Sprachsteuerung „Hey KM“ für den Helfer
 
-Stand: 24.12.2026 (Laden abwarten, Zwischensatz, Zweig `offen/w4-ayo`, Linux) / 21.12.2026 · geprüft gegen `main` 93c369e (Sperre über `lock.state`, Modelle ohne Neustart, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` ca194da0 (Whisper auf der NPU: Zweig `offen/4.5c-npu-modelle`) · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache; Whisper auf der NPU server1 .17); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
+Stand: 25.12.2026 (Rückfrage mit PIN nach fremder Stimme, 5.6) / 24.12.2026 (Laden abwarten, Zwischensatz), Zweig `offen/w4-ayo`, Linux / 21.12.2026 · geprüft gegen `main` 93c369e (Sperre über `lock.state`, Modelle ohne Neustart, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` ca194da0 (Whisper auf der NPU: Zweig `offen/4.5c-npu-modelle`) · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache; Whisper auf der NPU server1 .17); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
 
 ## Zweck
 
@@ -46,7 +46,7 @@ Nach 10 s ohne Antwort sagt der Dienst einmal „Einen Moment, ich denke noch na
 | `voice.set_enabled`, `voice.set_language`, `voice.set_model` | Aufruf | Einstellungen (Einstellungs-App) |
 | `voice.enroll`, `voice.forget`, `voice.test` | Aufruf | Training, Vergessen, Test des Weckworts |
 | `voice.set_locked` | Aufruf | Zustand der Sperre von Hand (Tests); im System folgt der Dienst `lock.state` |
-| `voice.owner_confirmed` | Aufruf | Fingerabdruck/Gesicht hat die Person bestätigt |
+| `sysdialog.owner` | Aufruf an den Systemdialog | „Warst du das?“ nach einer fremden Stimme (`AskOwner{doubt: Voice}`); Antwort ja oder nein, ohne Freigabe |
 | `audio.capture` | Aufruf an audiod | Mikrofonstrom an/aus |
 | `audio.mic` | Thema (nicht gehalten) | PCM16-Blöcke, 16 kHz mono |
 | `audio.play` | Aufruf an audiod | Ton abspielen; Antwort, wenn fertig |
@@ -105,8 +105,8 @@ Die Pakete werden am Zielpräfix (`/pkg/whisper`, `/pkg/espeak-ng`, `/pkg/npu-la
 
 Einstellungen > Assistent > „Sprachsteuerung“: Schalter (aus), Sprache (ar/en/de), Modell
 (nur installierte), Training von Weckwort, Geheimwort (gesperrter Bildschirm) und Stimme
-(je 3 Aufnahmen, einzeln vergessbar), Test-Knopf, Datenschutz-Hinweis, Hinweis „andere Stimme
-abgelehnt: mit Fingerabdruck oder Gesicht bestätigen“. Texte in ar/en/de
+(je 3 Aufnahmen, einzeln vergessbar), Test-Knopf, Datenschutz-Hinweis, Hinweis „Eine andere Stimme
+wurde abgelehnt · Im Systemdialog mit deiner PIN bestätigen“, solange die Frage offen ist. Texte in ar/en/de
 (`app.settings.voice.*`), Klick-Tests in `apps/ultar-settings/tests/voice.rs`.
 
 ## Verhalten und Grenzen
@@ -144,12 +144,24 @@ der Dienst folgt ihm (`src/service.rs`, `event`; Bus-Regel `system.voiced` abonn
 ### Fremde Stimme
 
 Passt die Anfrage nicht zum Stimmabdruck, wird nichts weitergegeben. Der Dienst sagt in der
-Sprache der Person „Du bist nicht der Standardnutzer.“ (ar/en/de) und bittet um Bestätigung
-mit Fingerabdruck oder Gesicht. Bestätigt die Sperre/Anmeldung (`voice.owner_confirmed`)
-innerhalb von 60 s, gilt die **nächste** Anfrage einmal ohne Stimmprüfung.
-Einen Aufrufer von `voice.owner_confirmed` gibt es in `platform/` nicht (kein Treffer, 21.12.2026): einen Dienst für
-Fingerabdruck oder Gesicht gibt es nicht; die Bestätigung kann daher heute nicht eintreffen, die fremde Stimme bleibt
-abgewiesen (sicher, aber ohne Ausweg außer Tippen).
+Sprache der Person „Du bist nicht der Standardnutzer.“ (ar/en/de). Bei offenem Bildschirm fragt dann der
+**Systemdialog** „Warst du das?“ (`sysdialog.owner`, seit 25.12.2026, OFFEN-PLAN 5.6; Datei `src/service_owner.rs`):
+
+- Gefragt ist die Person vorn (`session.state`) nach **ihrer PIN**, ohne PIN nach ihrem Kennwort – nicht der
+  Verwalter. Das Geheimnis geht vom Dialog an `auth.verify`, nie an den Sprachdienst; der erfährt nur ja oder nein.
+- Mit der richtigen PIN sagt der Dienst „Danke. Ruf mich noch einmal und sag deine Anfrage.“; die **nächste** Anfrage
+  gilt einmal ohne Stimmprüfung, höchstens zwei Minuten lang und nicht über eine Sperre hinweg. Die abgelehnte Anfrage
+  selbst wird nie nachgeholt: niemand sieht im Dialog, was die fremde Stimme wollte.
+- Es steht immer nur eine Frage da; nach „Abbrechen“ oder ohne Antwort (55 s) kommt eine Minute lang keine neue.
+- Auf gesperrtem Bildschirm wird nur abgelehnt und nicht gefragt: dort verlangt die Sperre selbst die PIN.
+- Fragen darf nur `system.voiced` (Bus-Regel und der Dialog selbst, `may_ask_owner`). Den früheren Aufruf
+  `voice.owner_confirmed` gibt es nicht mehr: ihn rief niemand, und wer `voice.*` rufen durfte, hätte damit die
+  Stimmprüfung ohne PIN umgangen. Kommt ein Dienst für Fingerabdruck oder Gesicht, antwortet er in demselben Dialog.
+
+Belegt (Linux): `ultar-voiced` `another_voice_is_refused_aloud_until_the_person_typed_their_pin`,
+`a_refused_voice_puts_no_question_over_a_locked_screen`, `parts.rs`; `ultar-dialog-core`
+`is_it_you_asks_the_person_in_front_for_their_own_pin`; `ultar-desktop` `tests/consent.rs`, `ultar-mobile`
+`tests/dialog_clicks.rs`; `ultar-busd` `only_voice_control_doubts_who_is_there_and_only_the_dialog_answers`.
 
 ### Leerlauf
 
@@ -205,8 +217,8 @@ Folgerungen:
    Umgebung, anfällig für Falsch-Alarm und Verpasst in Lärm.
 2. **Der Stimmabdruck ist ein schwacher Test, kein Schloss.** Er trennt deutlich verschiedene
    Stimmen, nicht ähnliche: in den Aufnahmen wird eine zweite männliche eSpeak-Stimme
-   angenommen (26,4 bei Schwelle 40,0). Er ersetzt weder Passwort noch Fingerabdruck; die
-   Bestätigung `voice.owner_confirmed` ist dafür da. Das Geheimwort ist ebenfalls kein
+   angenommen (26,4 bei Schwelle 40,0). Er ersetzt weder Passwort noch Fingerabdruck; wird die
+   eigene Stimme abgelehnt, hilft die PIN im Systemdialog (Abschnitt „Fremde Stimme“). Das Geheimwort ist ebenfalls kein
    Geheimnis gegen Mithörer: wer es mithört und ähnlich spricht, weckt den Helfer; die Sperre
    lässt dann nur harmloses Lesen zu.
 3. **Mikrofonstrom: nur mit Fake-Karte bewiesen.** `audio.capture`, `audio.mic` und

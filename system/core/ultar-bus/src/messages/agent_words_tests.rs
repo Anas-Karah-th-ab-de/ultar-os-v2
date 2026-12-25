@@ -38,6 +38,7 @@ fn what_is_meant_as_it_stands_stays() {
     for text in [
         "3 * 4 = 12",
         "2**3 = 8",
+        "2 ** 3 = 8",
         "snake_case und my_file_name.txt",
         "*.txt und *.pdf",
         "a * b * c",

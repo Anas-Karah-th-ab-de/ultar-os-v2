@@ -210,6 +210,12 @@ fn system_questions() -> Vec<(&'static str, Question)> {
             }),
         ),
         (
+            "dialog-owner",
+            Question::Owner(ultar_bus::messages::sysdialog::AskOwner {
+                doubt: ultar_bus::messages::sysdialog::Doubt::Voice,
+            }),
+        ),
+        (
             "dialog-keep",
             Question::Keep {
                 key: "display.mode".into(),
@@ -283,6 +289,7 @@ fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
     for (name, q) in questions {
         let mut d = Dialogs {
             admin: Some(user()),
+            owner: Some(user()),
             ..Dialogs::default()
         };
         d.ask(1, q, 0);
