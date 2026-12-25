@@ -31,7 +31,8 @@ nach() { $b sed -n "s/^platte \($1[^ ]*\) .*/\1/p" /sys/kernel/ultar/platten | $
 n=$(nach nvme); u=$(nach usb); s=$($b sed -n 's/^platte \([^ ]*\) .* system$/\1/p' /sys/kernel/ultar/platten | $b head -n 1)
 a=$($b sed -n 's/^platte \([^ ]*\) .* fest frei$/\1/p' /sys/kernel/ultar/platten | $b grep -v nvme | $b head -n 1)
 zeit() { # <folder>: whether its time follows an entry made, renamed and removed (3.27, "Files" looks at it)
-  d="$1/zeit"; $b mkdir "$d"; a=$($b stat -c %Y "$d"); r=
+  local d="$1/zeit" a r= t n
+  $b mkdir "$d"; a=$($b stat -c %Y "$d")
   for t in "touch $d/x" "mv $d/x $d/y" "mkdir $d/z" "rm $d/y"; do
     $b sleep 1; $b $t; n=$($b stat -c %Y "$d"); [ "$n" -gt "$a" ] && r="$r ja" || r="$r nein"; a=$n
   done
