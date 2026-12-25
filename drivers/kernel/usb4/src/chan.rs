@@ -75,6 +75,8 @@ pub trait Cfg {
     fn delay_us(&mut self, us: u32);
     /// Monotonic microseconds.
     fn now_us(&mut self) -> u64;
+    /// From now on all requests together may take `us`, later ones fail unsent; `None`: no such limit.
+    fn limit(&mut self, us: Option<u64>);
 
     /// Reads one dword.
     fn read1(&mut self, route: Route, space: Space, port: u8, off: u16) -> Result<u32> {
@@ -116,6 +118,8 @@ pub struct Chan<T: Transport, C: Clock> {
     seq: u8,
     notices: VecDeque<Notice>,
     timeout_us: u64,
+    /// Until when requests are sent ([`Cfg::limit`]).
+    until: u64,
     /// Frames that did not decode (for reports).
     pub broken: u32,
     /// The last frame received and whether it decoded (diagnosis).
@@ -135,6 +139,7 @@ impl<T: Transport, C: Clock> Chan<T, C> {
             seq: 0,
             notices: VecDeque::new(),
             timeout_us: TIMEOUT_US,
+            until: u64::MAX,
             broken: 0,
             last: None,
         }
@@ -200,8 +205,12 @@ impl<T: Transport, C: Clock> Chan<T, C> {
     fn transact(&mut self, req: Packet, route: Route, addr: Addr) -> Result<Packet> {
         let frame = req.encode(false);
         for _ in 0..ATTEMPTS {
+            let now = self.clock.now_us();
+            if now >= self.until {
+                break;
+            }
             self.t.send(&frame)?;
-            let end = self.clock.now_us() + self.timeout_us;
+            let end = self.until.min(now + self.timeout_us);
             let mut looks = 0u32;
             loop {
                 if let Some(r) = self.pump(Some((route, addr))) {
@@ -302,5 +311,9 @@ impl<T: Transport, C: Clock> Cfg for Chan<T, C> {
 
     fn now_us(&mut self) -> u64 {
         self.clock.now_us()
+    }
+
+    fn limit(&mut self, us: Option<u64>) {
+        self.until = us.map_or(u64::MAX, |us| self.clock.now_us() + us);
     }
 }

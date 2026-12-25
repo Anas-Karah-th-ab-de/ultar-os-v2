@@ -24,6 +24,10 @@ use alloc::vec::Vec;
 pub const LANE_UP_US: u64 = 1_000_000;
 /// How long a router may take to report "configuration ready".
 pub const CONFIG_READY_US: u64 = 500_000;
+/// How long reading, clearing (`leftover`: some two thousand writes) and configuring a new router
+/// may take in all. One that answers each request just before its time is over would keep the core
+/// that looks at USB4 for minutes, and with it the pointer; the watchdog then restarts the machine.
+pub const MEET_US: u64 = 10_000_000;
 /// Lines kept in [`Cm::log`].
 pub const LOG_LINES: usize = 64;
 
@@ -144,6 +148,25 @@ impl Cm {
             return Ok(());
         }
         self.wait_lane_up(c, parent, p)?;
+        c.limit(Some(MEET_US));
+        let met = self.meet(c, parent, p, child);
+        c.limit(None);
+        let rt = met?;
+        self.note(format!(
+            "router {child} ({:04x}:{:04x}, USB4 {}.{}) on {parent}:{p}",
+            rt.vendor,
+            rt.device,
+            rt.usb4v >> 4,
+            rt.usb4v & 0xf
+        ));
+        self.routers.insert(child, rt);
+        self.tunnels_for(c, parent, p, child);
+        self.scan(c, child);
+        Ok(())
+    }
+
+    /// Unlocks port `p` of `parent`, reads and configures the router `child` behind it.
+    fn meet(&mut self, c: &mut impl Cfg, parent: Route, p: u8, child: Route) -> Result<Router> {
         unlock(c, parent, p)?;
         let mut rt = Router::read_header(c, child)?;
         configure(c, child, true)?;
@@ -179,17 +202,7 @@ impl Cm {
                 port::CS_19_PC,
             )?;
         }
-        self.note(format!(
-            "router {child} ({:04x}:{:04x}, USB4 {}.{}) on {parent}:{p}",
-            rt.vendor,
-            rt.device,
-            rt.usb4v >> 4,
-            rt.usb4v & 0xf
-        ));
-        self.routers.insert(child, rt);
-        self.tunnels_for(c, parent, p, child);
-        self.scan(c, child);
-        Ok(())
+        Ok(rt)
     }
 
     fn wait_lane_up(&mut self, c: &mut impl Cfg, r: Route, p: u8) -> Result<()> {
