@@ -28,7 +28,9 @@ while True:
     c, _ = s.accept(); threading.Thread(target=serve, args=(c,), daemon=True).start()
 PY
 LISTENER=$!
-trap 'kill $LISTENER 2>/dev/null; rm -rf "$WORK"' EXIT
+# (ein Ausfall des Namensdienstes dieses Rechners zählt nicht gegen den Kern, OFFEN-PLAN 7.35 r)
+source tools/kern-test/namensdienst.sh; dns_watch "$WORK"
+trap 'kill $LISTENER $DNS_WATCH 2>/dev/null; rm -rf "$WORK"' EXIT
 sleep 0.5
 
 fail=0
@@ -37,9 +39,9 @@ skipped=()
 # ein QEMU-Lauf: nettest, ping, dann die angegebenen Zusatzbefehle (Monitor mit "!", Shell-Kommandos)
 run() {
   local log="$1"; shift
-  PREARGS="-device qemu-xhci,id=xhci" QARGS="-monitor unix:$WORK/mon,server,nowait" MONITOR="$WORK/mon" \
+  dns_run "$log" env PREARGS="-device qemu-xhci,id=xhci" QARGS="-monitor unix:$WORK/mon,server,nowait" MONITOR="$WORK/mon" \
     NETDEV="user,id=n" NIC="usb-net,bus=xhci.0,id=unet" SMP="${SMP:-2}" WAIT="${WAIT:-160}" \
-    timeout 700 python3 tools/kern-test/qtest.py "$IMG" "$@" > "$log" 2>&1 || true
+    timeout 700 python3 tools/kern-test/qtest.py "$IMG" "$@"
 }
 
 # --- RNDIS: Bind, MAC, DHCP, ping, TCP, unplug, replug
