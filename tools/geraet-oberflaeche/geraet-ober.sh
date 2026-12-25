@@ -30,6 +30,7 @@ lege() { # <name> [<rechte>]: von der Eingabe in die Dokumente der Person
 }
 
 hat() { grep -q -- "$1" "$2" 2>/dev/null; }
+warte() { i=0; while [ ! -s "$1" ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done; } # <datei>: bis etwas darin steht
 browser() { find "$WEB" -name "$1" 2>/dev/null | head -1; }
 
 # Der Stand als Zeilen; nur was sich ändert, kommt in den Verlauf
@@ -140,14 +141,14 @@ E
   t=${0%/*}/tuntest # ein älteres kennt „adresse“ nicht und stellte die Netzkarte um
   case $ADR in 127.*) ;; *)
     grep -q TUNTEST-adresse "$t" || { nein "$t fehlt oder ist zu alt"; return; }
-    setsid "$t" adresse "$ADR" >"$W/adresse.log" 2>&1 </dev/null & echo $! >"$W/pid"; sleep 1
+    setsid "$t" adresse "$ADR" >"$W/adresse.log" 2>&1 </dev/null & echo $! >"$W/pid"; warte "$W/adresse.log"
     grep -q "$ADR ok" "$W/adresse.log" || nein "die Adresse $ADR: $(cat "$W/adresse.log") (läuft ein VPN?)" ;;
   esac
   setsid busybox httpd -f -vv -p "$IP" -h "$W/www" >"$W/seite.log" 2>&1 </dev/null &
   echo $! >>"$W/pid"; sleep 1
   if busybox wget -q -O /dev/null http://$IP/; then ok "Probeseite http://$IP/"; else nein "Probeseite antwortet nicht"; fi
   setsid sh "$W/skript.sh" zuschauer "$P" >/dev/null 2>&1 </dev/null &
-  sleep 3; if [ -s "$V" ]; then ok "Zuschauer läuft"; else nein "Zuschauer läuft nicht"; fi
+  warte "$V"; if [ -s "$V" ]; then ok "Zuschauer läuft"; else nein "Zuschauer läuft nicht"; fi
 }
 
 seite() { # <nr> <worte>: der letzte Bericht der Probeseite dazu

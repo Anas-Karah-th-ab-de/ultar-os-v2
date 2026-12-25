@@ -58,17 +58,19 @@ def foto(name):
     if name:
         with open(os.path.join(AUS, name + ".png"), "wb") as f: f.write(d)
     return d
-LESER = [os.environ.get("GUI_LESEN", "geraet")]
+LESER = [os.environ.get("GUI_LESEN", "geraet"), 0]   # wer liest, wie oft das Gerät nacheinander nicht antwortete
 def zeilen():
     if LESER[0] != "tesseract":
         rc, o = roh("lesen"); out = []
-        if rc and ("timed out" in o or "Failed" in o): rc, o = roh("lesen")   # der Dienst lädt nach einer Pause erst seine Modelle
-        if not rc and not o.startswith("fehler:"):
+        if rc: time.sleep(2); rc, o = roh("lesen")   # Bildschirm war aus, oder der Dienst lädt nach einer Pause erst seine Modelle
+        LESER[1] = LESER[1] + 1 if rc else 0
+        if not rc:
             for l in o.splitlines():
                 t = l.split(None, 5)
                 if len(t) == 6: out.append((int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]))
             return out
-        sag("   (Texterkennung des Geräts:", o.strip()[:80], "- ab hier tesseract)"); LESER[0] = "tesseract"
+        sag("   (Texterkennung des Geräts:", o.strip()[:80], "- tesseract liest)")
+        if LESER[1] > 2: LESER[0] = "tesseract"
     from PIL import Image
     b = Image.open(io.BytesIO(foto(None))).convert("L"); b = b.resize((b.width * 2, b.height * 2), Image.LANCZOS); f = io.BytesIO(); b.save(f, "PNG")
     r = subprocess.run(["tesseract", "-", "-", "--psm", "11", "-l", os.environ.get("GUI_SPRACHE", "eng"), "tsv"], input=f.getvalue(), capture_output=True, env=dict(os.environ, OMP_THREAD_LIMIT="2"))
