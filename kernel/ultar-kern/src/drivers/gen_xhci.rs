@@ -147,7 +147,12 @@ struct Ring {
 
 impl Ring {
     fn new(dma: DmaDev) -> Option<Ring> {
-        Some(Ring { base: dma_alloc(dma, 1)?, idx: 0, cycle: 1, silent: 0, given_up: 0 })
+        Some(Ring::at(dma_alloc(dma, 1)?))
+    }
+
+    /// An empty ring in the page at `base`.
+    fn at(base: u64) -> Ring {
+        Ring { base, idx: 0, cycle: 1, silent: 0, given_up: 0 }
     }
 
     /// How long the next request at this control endpoint waits for its answer.
@@ -1024,7 +1029,7 @@ fn start(r: &Regs, pages: &mut Pages) -> Result<(u64, Ring, u64)> {
         w64(dcbaa, arr);
     }
     w64(r.op + 0x30, dcbaa);
-    let cmd = Ring { base: pages.take(0, 1).ok_or(NO_MEMORY)?, idx: 0, cycle: 1 };
+    let cmd = Ring::at(pages.take(0, 1).ok_or(NO_MEMORY)?);
     w64(r.op + 0x18, cmd.base | 1);
     // Ereignisring mit einem Segment
     let ev = pages.take(0, EV_RING * 16 / 4096).ok_or(NO_MEMORY)?;
