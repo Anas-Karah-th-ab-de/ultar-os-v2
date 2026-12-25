@@ -53,6 +53,8 @@ fn other_events() -> Vec<HostEvent> {
             kind: PermissionKind::Location,
         }),
         HostEvent::Engine(EngineEvent::Blocked { tab: t, count: 7 }),
+        HostEvent::Engine(EngineEvent::Filter(Filter::Active)),
+        HostEvent::Engine(EngineEvent::Filter(Filter::Missing)),
         HostEvent::Engine(EngineEvent::DownloadStarted {
             download: DownloadId(1),
             url: "u".into(),
@@ -292,6 +294,16 @@ fn invalid_messages_are_refused() {
     ] {
         assert!(!e.to_string().is_empty());
     }
+}
+
+#[test]
+fn a_state_of_the_filter_list_nobody_knows_is_refused() {
+    let state = |code: u8| HostEvent::decode(121, &[code]);
+    let is = |f| Ok(HostEvent::Engine(EngineEvent::Filter(f)));
+    assert_eq!(state(0), is(Filter::Missing));
+    assert_eq!(state(1), is(Filter::Preparing));
+    assert_eq!(state(2), is(Filter::Active));
+    assert_eq!(state(3), Err(DecodeError::BadValue));
 }
 
 #[test]

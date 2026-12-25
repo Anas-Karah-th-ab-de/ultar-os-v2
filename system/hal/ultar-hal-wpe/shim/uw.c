@@ -40,6 +40,8 @@ static struct {
     WebKitNetworkSession *private_session;
     WebKitSettings *settings;
     WebKitUserContentFilter *filter;
+    uint32_t filter_state; /* what uw_filter says */
+    gboolean filter_sought; /* a compiled filter is looked for (filter_wait) */
     GHashTable *tabs;      /* id → UwTab */
     GHashTable *requests;  /* id → WebKitPermissionRequest */
     GHashTable *downloads; /* id → WebKitDownload */
@@ -418,6 +420,19 @@ void uw_download_cancel(uint32_t id)
 
 /* ---- the content filter ---- */
 
+uint32_t uw_filter(void)
+{
+    return uw.filter_sought ? 1 : uw.filter_state;
+}
+
+/* The search for a compiled filter is over, or compiling it: the browser is told what became of it. */
+static void filter_became(uint32_t state)
+{
+    uw.filter_sought = FALSE;
+    uw.filter_state = state;
+    event_new(UW_EVENT_FILTER, 0)->a = state;
+}
+
 static void tab_apply_filter(UwTab *tab)
 {
     gboolean want = tab->protection && uw.filter;
@@ -477,6 +492,7 @@ static void filter_use(WebKitUserContentFilter *filter)
     g_hash_table_iter_init(&iter, uw.tabs);
     while (g_hash_table_iter_next(&iter, NULL, &tab))
         tab_apply_filter(tab);
+    filter_became(2);
 }
 
 static double seconds_since(gint64 started)
@@ -513,6 +529,8 @@ static void on_filter_compiled(GObject *source, GAsyncResult *result, gpointer d
         g_printerr("ultar-web-engine: content filter: %s\n", error ? error->message : "not compiled");
         g_clear_error(&error);
         filter_job_free(job);
+        if (uw.running)
+            filter_became(0);
         return;
     }
     g_printerr("ultar-web-engine: content filter: compiled in %.1f s, peak memory of the engine %" G_GUINT64_FORMAT
@@ -533,6 +551,8 @@ static void on_filter_loaded(GObject *source, GAsyncResult *result, gpointer dat
         filter_tidy(job);
         return;
     }
+    if (uw.running)
+        filter_became(1);
     GFile *file = g_file_new_for_path(job->path);
     webkit_user_content_filter_store_save_from_file(job->store, job->identifier, file, NULL, on_filter_compiled, job);
     g_object_unref(file);
@@ -592,6 +612,7 @@ static void filter_load(const UwConfig *config)
         g_free(identifier);
         return;
     }
+    uw.filter_sought = TRUE;
     UwFilterJob *job = g_new0(UwFilterJob, 1);
     job->store = webkit_user_content_filter_store_new(folder);
     job->identifier = identifier;
@@ -606,6 +627,16 @@ static void filter_load(const UwConfig *config)
     }
     g_free(bundled);
     g_free(folder);
+}
+
+/* Until the stores have been looked through (each a file to read; at most five seconds): no page
+ * loads before a filter that is compiled already. Compiling one is not waited for. */
+static void filter_wait(void)
+{
+    gint64 until = g_get_monotonic_time() + 5 * G_USEC_PER_SEC;
+    while (uw.filter_sought && g_get_monotonic_time() < until)
+        if (!g_main_context_iteration(NULL, FALSE))
+            g_usleep(1000);
 }
 
 /* ---- pictures ---- */
@@ -1005,6 +1036,7 @@ int32_t uw_init(const UwConfig *config, char **error)
     uw.running = TRUE;
     if (config->filter && *config->filter)
         filter_load(config);
+    filter_wait();
     if (config->socket_fd >= 0)
         uw.socket_source = g_unix_fd_add(config->socket_fd, G_IO_IN | G_IO_HUP | G_IO_ERR, on_socket, NULL);
     return 0;
@@ -1022,6 +1054,7 @@ void uw_shutdown(void)
     g_clear_pointer(&uw.requests, g_hash_table_destroy);
     g_clear_pointer(&uw.downloads, g_hash_table_destroy);
     g_clear_pointer(&uw.filter, webkit_user_content_filter_unref);
+    uw.filter_state = 0;
     g_clear_object(&uw.settings);
     g_clear_object(&uw.private_session);
     g_clear_object(&uw.session);

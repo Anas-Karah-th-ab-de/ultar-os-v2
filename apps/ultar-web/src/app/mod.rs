@@ -30,6 +30,7 @@ pub use handoff::{FilesApp, Handoff, HandoffError};
 pub use overlay::Overlay;
 pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 
+use crate::chrome::protection::Protection;
 use crate::chrome::{Chrome, TabView, View};
 use crate::engine::{EngineError, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::bookmarks::Bookmarks;
@@ -221,7 +222,7 @@ impl<E: WebEngine> Browser<E> {
             can_forward: false,
             loading: false,
             address: String::new(),
-            protection: true,
+            protection: Protection::of(engine.filter(), true),
             start_page: true,
             refused: None,
             page: None,
@@ -344,6 +345,8 @@ impl<E: WebEngine> Browser<E> {
         let tabs = self.state.tabs.list();
         let active = self.state.tabs.active();
         let host = active.and_then(|t| crate::url::host_of(&t.url));
+        let settings = &self.state.settings;
+        let wanted = host.map_or(settings.protection, |h| settings.protects(&h));
         View {
             tabs: tabs
                 .iter()
@@ -359,9 +362,7 @@ impl<E: WebEngine> Browser<E> {
             address: active
                 .map(|t| crate::url::readable(&t.url))
                 .unwrap_or_default(),
-            protection: host.map_or(self.state.settings.protection, |h| {
-                self.state.settings.protects(&h)
-            }),
+            protection: Protection::of(self.engine.filter(), wanted),
             start_page: active.is_none_or(Tab::on_start_page),
             refused: active.and_then(|t| t.refused),
             page: active.map(|t| t.engine),

@@ -74,6 +74,7 @@ impl<E: WebEngine> Browser<E> {
             EngineEvent::PageAsk { tab, request, ask } => self.page_ask(tab, request, ask)?,
             EngineEvent::PageContext(c) => self.page_context(c)?,
             EngineEvent::Copied { text } => self.copied(text),
+            EngineEvent::Filter(_) => self.filter_changed()?,
             EngineEvent::Crashed { tab } => {
                 self.page_text_field(tab, None);
                 if let Some(t) = self.state.tabs.by_engine(tab) {

@@ -69,6 +69,7 @@ impl<E: WebEngine> Browser<E> {
                 .iter()
                 .map(|k| (*k, store.get(&host, *k)))
                 .collect(),
+            filter: self.engine.filter(),
             site_on: self.state.settings.protects(&host),
             blocked: tab.blocked,
             secure: tab.secure,
@@ -106,9 +107,25 @@ impl<E: WebEngine> Browser<E> {
     /// Opens the settings.
     pub fn open_settings(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
-        let dialog = panels::open_settings(&mut self.ui, &self.state.settings)?;
+        let filter = self.engine.filter();
+        let dialog = panels::open_settings(&mut self.ui, &self.state.settings, filter)?;
         self.overlay = Overlay::Settings(dialog);
         Ok(())
+    }
+
+    /// The engine's list against ads and trackers is at work now, or it cannot be used: the
+    /// window says so, and an open switch of the protection is the new one.
+    pub(super) fn filter_changed(&mut self) -> Result<(), AppError> {
+        let open = self.overlay.clone();
+        if !matches!(open, Overlay::Shield(_) | Overlay::Settings(_)) {
+            return Ok(());
+        }
+        self.close_overlay()?;
+        self.refresh()?;
+        match open {
+            Overlay::Shield(_) => self.open_shield(),
+            _ => self.open_settings(),
+        }
     }
 
     /// Asks the system dialog about the next waiting permission request when no question is

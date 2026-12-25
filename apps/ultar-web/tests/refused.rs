@@ -13,20 +13,6 @@ use ultar_web::engine::test_engine::TestEngine;
 use ultar_web::engine::EngineEvent;
 use ultar_web::privacy::gate::sites::{Sites, Why};
 
-/// Every text of the window, in its language.
-fn texts(b: &mut Browser<TestEngine>) -> Vec<String> {
-    let tree = b.ui_mut().a11y_tree();
-    let tr = b.ui().translator();
-    let said = tree.into_iter().flat_map(|n| [n.name, n.value]);
-    let said = said.flatten().map(|l| l.resolve(tr).into_owned());
-    said.collect()
-}
-
-fn says(b: &mut Browser<TestEngine>, key: &str) -> bool {
-    let wanted = b.ui().translator().t(key).into_owned();
-    texts(b).iter().any(|t| t.contains(&wanted))
-}
-
 /// The address the engine shows in the tab in front.
 fn loaded(b: &Browser<TestEngine>) -> Option<String> {
     let tab = b.state().tabs.active().unwrap().engine;

@@ -74,6 +74,21 @@ pub fn browser_with_profile(name: &str, files: Files) -> (Browser<TestEngine>, P
     (b, paths)
 }
 
+/// Every text of the window, in its language.
+pub fn texts<E: WebEngine>(b: &mut Browser<E>) -> Vec<String> {
+    let tree = b.ui_mut().a11y_tree();
+    let tr = b.ui().translator();
+    let said = tree.into_iter().flat_map(|n| [n.name, n.value]);
+    let said = said.flatten().map(|l| l.resolve(tr).into_owned());
+    said.collect()
+}
+
+/// The window says the text `key`.
+pub fn says<E: WebEngine>(b: &mut Browser<E>, key: &str) -> bool {
+    let wanted = b.ui().translator().t(key).into_owned();
+    texts(b).iter().any(|t| t.contains(&wanted))
+}
+
 /// Nothing the window shows is cut; with `ULTAR_TAFELN=<dir>` it is written as a picture.
 pub fn nothing_cut(b: &mut Browser<TestEngine>, name: &str) {
     let (canvas, drawn) = audit::record(|| ultar_ui::snapshot::render(b.ui_mut()).unwrap());

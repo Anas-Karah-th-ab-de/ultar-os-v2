@@ -16,8 +16,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_web::engine::remote::RemoteEngine;
 use ultar_web::engine::{
-    DownloadId, EngineEvent, FrameDamage, KeyInput, PermissionKind, PointerInput, RequestId, TabId,
-    WebEngine, MAX_TABS,
+    DownloadId, EngineEvent, Filter, FrameDamage, KeyInput, PermissionKind, PointerInput,
+    RequestId, TabId, WebEngine, MAX_TABS,
 };
 use ultar_web::ipc::{Command, HostLink, LinkError};
 
@@ -111,6 +111,31 @@ fn a_new_tab_is_hidden_until_the_browser_shows_it() {
     b.send_raw(&Command::CreateTab(TabId(9), false));
     b.send_raw(&Command::Reload(TabId(9)));
     assert_eq!(b.turn(), ["create 9 false"]);
+}
+
+/// The browser knows before its first tab whether ads and trackers are blocked, and hears of it
+/// when the engine has translated its list or cannot use it.
+#[test]
+fn the_browser_hears_whether_the_filter_list_is_at_work() {
+    let mut b = Bench::new(None);
+    assert_eq!(b.browser.filter(), Filter::Missing);
+    for state in [Filter::Preparing, Filter::Active, Filter::Missing] {
+        b.happens(Happened::Filter(state));
+        assert_eq!(b.seen(), [EngineEvent::Filter(state)]);
+        assert_eq!(b.browser.filter(), state);
+    }
+    // and right at the start, from an engine whose list was compiled already
+    let (host_end, browser_end) = UnixStream::pair().unwrap();
+    let script = Arc::new(Mutex::new(Script {
+        filter: Filter::Active,
+        ..Script::default()
+    }));
+    let link = HostLink::from_socket(host_end).unwrap();
+    let mut host = Host::new(Fake::new(script, false), link, None);
+    host.greet().unwrap();
+    let mut browser = RemoteEngine::with_socket(OwnedFd::from(browser_end));
+    browser.wait_ready(Duration::from_secs(5)).unwrap();
+    assert_eq!(browser.filter(), Filter::Active);
 }
 
 #[test]

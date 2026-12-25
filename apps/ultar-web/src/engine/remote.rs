@@ -5,12 +5,13 @@
 //! tells the host it may render again.
 
 use super::{
-    DownloadId, EngineError, EngineEvent, FrameView, KeyInput, PointerInput, RequestId, TabId,
-    WebEngine, MAX_TABS,
+    DownloadId, EngineError, EngineEvent, Filter, FrameView, KeyInput, PointerInput, RequestId,
+    TabId, WebEngine, MAX_TABS,
 };
 use crate::cell::CellSpec;
 use crate::ipc::{
-    Command, Decoder, HostEvent, INSERT_SINCE, MAX_MESSAGE, OLDEST_HOST, PROTOCOL_VERSION,
+    Command, Decoder, HostEvent, FILTER_SINCE, INSERT_SINCE, MAX_MESSAGE, OLDEST_HOST,
+    PROTOCOL_VERSION,
 };
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::net::{
@@ -158,6 +159,8 @@ pub struct RemoteEngine {
     next_tab: u32,
     /// The protocol the host speaks ([`RemoteEngine::wait_ready`]).
     version: u16,
+    /// Whether the host's list against ads and trackers is at work, as it said last.
+    filter: Filter,
     /// The host's last lines of standard error (passed on to the browser's own).
     last: std::sync::Arc<std::sync::Mutex<VecDeque<String>>>,
 }
@@ -212,6 +215,10 @@ impl RemoteEngine {
         }
         engine.child = Some(child);
         engine.wait_ready(READY_TIMEOUT)?;
+        if engine.version < FILTER_SINCE && config.filter.is_some() {
+            // it does not say; it was given a list
+            engine.filter = Filter::Active;
+        }
         Ok(engine)
     }
 
@@ -226,32 +233,41 @@ impl RemoteEngine {
             tabs: BTreeMap::new(),
             next_tab: 0,
             version: OLDEST_HOST,
+            filter: Filter::Missing,
             last: Default::default(),
         }
     }
 
-    /// Waits for the host's `Ready` with a version the browser works with.
+    /// Waits for the host's `Ready` with a version the browser works with, and for what follows
+    /// it since version 5: whether the list against ads and trackers is at work. So the window
+    /// never promises, not even for a moment, what the engine does not do.
     pub fn wait_ready(&mut self, timeout: Duration) -> Result<(), EngineError> {
         let deadline = Instant::now() + timeout;
+        let mut ready = false;
         loop {
+            while let Some((kind, payload)) =
+                self.decoder.next_message().map_err(EngineError::Protocol)?
+            {
+                match HostEvent::decode(kind, &payload).map_err(EngineError::Protocol)? {
+                    HostEvent::Ready(v @ OLDEST_HOST..=PROTOCOL_VERSION) if !ready => {
+                        self.version = v;
+                        ready = true;
+                    }
+                    HostEvent::Engine(EngineEvent::Filter(filter)) if ready => {
+                        self.filter = filter;
+                        return Ok(());
+                    }
+                    _ => return Err(EngineError::Disconnected),
+                }
+                if self.version < FILTER_SINCE {
+                    return Ok(());
+                }
+            }
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 return Err(EngineError::Disconnected);
             }
-            if !self.receive(Some(remaining))? {
-                continue;
-            }
-            if let Some((kind, payload)) =
-                self.decoder.next_message().map_err(EngineError::Protocol)?
-            {
-                return match HostEvent::decode(kind, &payload).map_err(EngineError::Protocol)? {
-                    HostEvent::Ready(v @ OLDEST_HOST..=PROTOCOL_VERSION) => {
-                        self.version = v;
-                        Ok(())
-                    }
-                    _ => Err(EngineError::Disconnected),
-                };
-            }
+            self.receive(Some(remaining))?;
         }
     }
 
@@ -398,6 +414,9 @@ impl RemoteEngine {
                 Ok(())
             }
             HostEvent::Engine(event) => {
+                if let EngineEvent::Filter(filter) = event {
+                    self.filter = filter;
+                }
                 out.push(event);
                 Ok(())
             }
@@ -468,6 +487,10 @@ impl WebEngine for RemoteEngine {
 
     fn key(&mut self, tab: TabId, input: KeyInput) -> Result<(), EngineError> {
         self.tab_command(tab, Command::Key(tab, input))
+    }
+
+    fn filter(&self) -> Filter {
+        self.filter
     }
 
     fn set_protection(&mut self, tab: TabId, on: bool) -> Result<(), EngineError> {

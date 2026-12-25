@@ -4,19 +4,24 @@ use super::codec::{Reader, Writer};
 use super::{DecodeError, MAX_SIDE};
 use crate::engine::page_ui::MAX_COPIED;
 use crate::engine::{
-    DownloadId, EngineEvent, FrameDamage, KeyInput, PermissionKind, PointerInput, RequestId, TabId,
+    DownloadId, EngineEvent, Filter, FrameDamage, KeyInput, PermissionKind, PointerInput,
+    RequestId, TabId,
 };
 
 /// Version the host announces in [`HostEvent::Ready`].
 /// 3 (22.12.2026): commands 17–19 (answers to a page, editing, a download, `page_ui.rs`) and 20, the zoom
 /// of a page (board BrowserMenu, `browser.zoom`).
 /// 4 (24.12.2026): command 21, text put into a page's field as a paste (OFFEN-PLAN 2.10b).
-pub const PROTOCOL_VERSION: u16 = 4;
+/// 5 (25.12.2026): event 121, whether the list against ads and trackers is at work; the host says
+/// it right after `Ready`, and again when it changes.
+pub const PROTOCOL_VERSION: u16 = 5;
 /// The oldest host the browser works with: the bundle with the host is built apart from the
 /// browser; what came later is asked only of a host that knows it.
 pub const OLDEST_HOST: u16 = 3;
 /// The version that knows [`Command::Insert`].
 pub const INSERT_SINCE: u16 = 4;
+/// The version that says whether its list is at work ([`EngineEvent::Filter`]).
+pub const FILTER_SINCE: u16 = 5;
 
 /// A command from the browser to the host.
 #[derive(Debug, Clone, PartialEq)]
@@ -332,6 +337,7 @@ fn decode_engine(kind: u8, r: &mut Reader<'_>) -> Result<EngineEvent, DecodeErro
         },
         113..=115 => decode_page_event(kind, r)?,
         116..=120 => super::page_ui::decode_event(kind, r)?,
+        121 => EngineEvent::Filter(Filter::from_code(r.u8()?).ok_or(DecodeError::BadValue)?),
         k => return Err(DecodeError::UnknownKind(k)),
     })
 }
@@ -398,6 +404,7 @@ fn encode_engine(e: &EngineEvent) -> Writer {
             .u8(kind.code())
             .str(host),
         EngineEvent::Blocked { tab, count } => Writer::new(109).u32(tab.0).u32(*count),
+        EngineEvent::Filter(filter) => Writer::new(121).u8(filter.code()),
         EngineEvent::DownloadStarted {
             download,
             url,

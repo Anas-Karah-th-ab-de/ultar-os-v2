@@ -13,7 +13,8 @@ mod page_ui;
 pub use codec::{Reader, Writer, MAX_STRING};
 pub use host::{HostLink, LinkError};
 pub use messages::{
-    Command, HostEvent, INSERT_SINCE, OLDEST_HOST, PROTOCOL_VERSION, ZOOM_MAX, ZOOM_MIN,
+    Command, HostEvent, FILTER_SINCE, INSERT_SINCE, OLDEST_HOST, PROTOCOL_VERSION, ZOOM_MAX,
+    ZOOM_MIN,
 };
 
 use std::fmt;

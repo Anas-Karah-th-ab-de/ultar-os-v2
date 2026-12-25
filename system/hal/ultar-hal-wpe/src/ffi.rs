@@ -52,6 +52,7 @@ struct UwFrame {
 extern "C" {
     fn uw_init(config: *const UwConfig, error: *mut *mut c_char) -> i32;
     fn uw_string_free(text: *mut c_char);
+    fn uw_filter() -> u32;
     fn uw_iterate(may_block: i32);
     fn uw_next_event(event: *mut UwEvent) -> i32;
     fn uw_event_clear(event: *mut UwEvent);
@@ -224,6 +225,13 @@ impl Wpe {
         // SAFETY: on failure `error` is a string of the layer, freed exactly once here.
         unsafe { uw_string_free(error) };
         Err(reason)
+    }
+
+    /// The content filter: 0 none (no list, or one WebKit cannot use), 1 being compiled, 2 at
+    /// work (`kind::FILTER` says when that changes).
+    pub fn filter(&self) -> u32 {
+        // SAFETY: started, on its thread (see the module); reads one number.
+        unsafe { uw_filter() }
     }
 
     /// Lets WebKit work; waits for something to do when `may_block`.

@@ -16,7 +16,7 @@
 //! Ctrl+C on a page copies `copied from <address>`, as WebKit reports what a page copied.
 
 use super::{
-    DownloadId, EngineError, EngineEvent, FrameDamage, FrameView, KeyInput, PermissionKind,
+    DownloadId, EngineError, EngineEvent, Filter, FrameDamage, FrameView, KeyInput, PermissionKind,
     PointerInput, RequestId, TabId, WebEngine, MAX_TABS,
 };
 use std::collections::{BTreeMap, VecDeque};
@@ -74,6 +74,8 @@ pub struct TestEngine {
     recorded: Vec<Recorded>,
     /// It cannot put a text into a field ([`TestEngine::without_insert`]).
     old_host: bool,
+    /// Its list against ads and trackers.
+    filter: Filter,
 }
 
 /// The colour a test page of `url` shows (BGRX bytes): a hash of the address.
@@ -108,9 +110,23 @@ fn segment<'a>(url: &'a str, name: &str) -> Option<&'a str> {
 }
 
 impl TestEngine {
-    /// A test engine without tabs.
+    /// A test engine without tabs, with a list against ads and trackers.
     pub fn new() -> TestEngine {
-        TestEngine::default()
+        TestEngine::with_filter(Filter::Active)
+    }
+
+    /// One whose list is in this state.
+    pub fn with_filter(filter: Filter) -> TestEngine {
+        TestEngine {
+            filter,
+            ..TestEngine::default()
+        }
+    }
+
+    /// The state of its list changes: it says so, as the engine host does.
+    pub fn filter_becomes(&mut self, filter: Filter) {
+        self.filter = filter;
+        self.events.push_back(EngineEvent::Filter(filter));
     }
 
     /// From now on like the host of an older bundle: no text is put into a field at once.
@@ -209,7 +225,8 @@ impl TestEngine {
             secure: crate::url::is_secure(&url),
         });
         let trackers = segment(&url, "trackers").and_then(|n| n.parse::<u32>().ok());
-        let count = if protection { trackers.unwrap_or(0) } else { 0 };
+        let blocks = protection && self.filter == Filter::Active;
+        let count = if blocks { trackers.unwrap_or(0) } else { 0 };
         self.events.push_back(EngineEvent::Blocked { tab, count });
         if path(&url).contains("/crash") {
             self.events.push_back(EngineEvent::Crashed { tab });
@@ -398,6 +415,10 @@ impl WebEngine for TestEngine {
             self.events.push_back(EngineEvent::Copied { text });
         }
         Ok(())
+    }
+
+    fn filter(&self) -> Filter {
+        self.filter
     }
 
     fn set_protection(&mut self, tab: TabId, on: bool) -> Result<(), EngineError> {

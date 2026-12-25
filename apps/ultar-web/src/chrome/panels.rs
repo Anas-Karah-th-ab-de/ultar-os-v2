@@ -3,7 +3,8 @@
 //! the settings and the permission prompt of a site. Each is built when it opens and
 //! removed when it closes.
 
-use crate::engine::{DownloadId, PermissionKind};
+use super::protection::add_switch;
+use crate::engine::{DownloadId, Filter, PermissionKind};
 use crate::model::downloads::{Download, State};
 use crate::model::permissions::Decision;
 use crate::model::settings::Settings;
@@ -125,6 +126,8 @@ pub struct ShieldView {
     pub host: String,
     /// Blocked on this page (`None`: the engine does not count).
     pub blocked: Option<u32>,
+    /// Whether the engine blocks ads and trackers at all.
+    pub filter: Filter,
     /// Protection for this site.
     pub site_on: bool,
     /// Encrypted connection.
@@ -166,15 +169,14 @@ pub(super) fn panel(ui: &mut Ui, title: Label) -> Result<NodeId, UiError> {
 pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<ShieldPanel, UiError> {
     let dialog = panel(ui, Label::key("web.panel.title"))?;
     ui.add(dialog, Text::new(Label::data(&view.host)))?;
-    if let Some(blocked) = view.blocked {
+    if let Some(blocked) = view.blocked.filter(|_| view.filter == Filter::Active) {
         let count = blocked.to_string();
         ui.add(
             dialog,
             small(Label::key_with("web.panel.blocked", &[("count", &count)])),
         )?;
     }
-    let row = ui.add(dialog, Row::new(Label::key("web.panel.site")))?;
-    let site = ui.add(row, Switch::new(Label::key("web.panel.site"), view.site_on))?;
+    let site = add_switch(ui, dialog, "web.panel.site", view.site_on, view.filter)?;
     let mut rights = Vec::new();
     let options: Vec<Label> = Decision::ALL.iter().map(|d| Label::key(d.key())).collect();
     for (kind, decision) in &view.rights {
@@ -310,8 +312,12 @@ pub struct SettingsDialog {
     pub close: NodeId,
 }
 
-/// Opens the settings.
-pub fn open_settings(ui: &mut Ui, settings: &Settings) -> Result<SettingsDialog, UiError> {
+/// Opens the settings; `filter`: whether the engine blocks ads and trackers at all.
+pub fn open_settings(
+    ui: &mut Ui,
+    settings: &Settings,
+    filter: Filter,
+) -> Result<SettingsDialog, UiError> {
     let root = ui.root();
     let dialog = ui.add(root, Dialog::new(Label::key("web.settings.title")))?;
     let names: Vec<Label> = SearchEngine::ALL
@@ -327,11 +333,8 @@ pub fn open_settings(ui: &mut Ui, settings: &Settings) -> Result<SettingsDialog,
         row,
         Select::new(Label::key("web.settings.search"), names).selected(index),
     )?;
-    let row = ui.add(dialog, Row::new(Label::key("web.settings.protection")))?;
-    let protection = ui.add(
-        row,
-        Switch::new(Label::key("web.settings.protection"), settings.protection),
-    )?;
+    let key = "web.settings.protection";
+    let protection = add_switch(ui, dialog, key, settings.protection, filter)?;
     let row = ui.add(dialog, Row::new(Label::key("web.settings.tor")))?;
     let tor = ui.add(
         row,

@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use ultar_web::engine::page_ui::{EditCommand, PageAnswer};
-use ultar_web::engine::{PointerInput, TabId};
+use ultar_web::engine::{Filter, PointerInput, TabId};
 
 /// A rendered picture as WebKit hands it over: rows `stride` bytes apart.
 #[derive(Debug, Clone, Default)]
@@ -71,6 +71,8 @@ pub struct Script {
     pub refuse_tabs: bool,
     /// A `load` is answered like a page: address, title, one picture.
     pub pages: bool,
+    /// What the engine says of its list against ads and trackers.
+    pub filter: Filter,
 }
 
 /// The stand-in engine.
@@ -170,6 +172,10 @@ impl Engine for Fake {
             ..
         } = key;
         self.call(format!("key {} {keycode} {keyval:x} {pressed}", tab.0));
+    }
+
+    fn filter(&self) -> Filter {
+        self.script().filter
     }
 
     fn protection(&mut self, tab: TabId, on: bool) {

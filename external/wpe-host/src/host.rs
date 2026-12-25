@@ -44,10 +44,13 @@ impl<E: Engine> Host<E> {
         }
     }
 
-    /// Says which protocol it speaks: the browser waits for that before it asks for anything, and
-    /// leaves out what an older host does not know.
+    /// Says which protocol it speaks and whether its list against ads and trackers is at work: the
+    /// browser waits for both before it asks for anything, and leaves out what an older host does
+    /// not know.
     pub(crate) fn greet(&mut self) -> Result<(), LinkError> {
-        self.link.send(&HostEvent::Ready(PROTOCOL_VERSION))
+        self.link.send(&HostEvent::Ready(PROTOCOL_VERSION))?;
+        let filter = EngineEvent::Filter(self.engine.filter());
+        self.link.send(&HostEvent::Engine(filter))
     }
 
     /// Serves the browser until it says `Quit` (`Ok`) or goes away.
@@ -312,6 +315,7 @@ impl<E: Engine> Host<E> {
 /// What the engine reports, as the browser's event, where the two are the same thing.
 fn plain_event(happened: Happened) -> Option<EngineEvent> {
     Some(match happened {
+        Happened::Filter(filter) => EngineEvent::Filter(filter),
         Happened::Navigated {
             tab,
             url,
