@@ -152,26 +152,52 @@ pub fn language_of(text: &str) -> &'static str {
     language_signs(text).unwrap_or("en")
 }
 
+/// The name of the language to answer `text` in, for a model; `None` when its signs do not
+/// decide, or it names a language itself („Schreib Sami auf Englisch“).
+pub(crate) fn language_name(text: &str) -> Option<&'static str> {
+    let named = |w: &String| msg::LANGUAGES.contains(&w.as_str());
+    if words(text).iter().any(named) {
+        return None;
+    }
+    Some(match language_signs(text)? {
+        "ar" => "Arabic",
+        "de" => "German",
+        _ => "English",
+    })
+}
+
 /// The language the signs of `text` show, `None` when they do not decide between German and
-/// English (as in „Passwort vergessen“ or "Bluetooth").
+/// English (as in „Passwort vergessen“ or "Bluetooth"). A name in Latin letters leaves an Arabic
+/// text one, an Arabic word a German question („Was heißt مرحبا?“).
 fn language_signs(text: &str) -> Option<&'static str> {
-    if text.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) {
+    let lower = text.to_lowercase();
+    let words = lower.split(|c: char| !c.is_alphanumeric() && c != '\'');
+    let words: Vec<&str> = words.filter(|w| !w.is_empty()).collect();
+    let is_arabic = |w: &&&str| w.contains(|c: char| ('\u{0600}'..='\u{06FF}').contains(&c));
+    let arabic = words.iter().filter(is_arabic).count();
+    let (german, english) = german_or_english(words.iter().copied());
+    if arabic > 0 && (german + english == 0 || 2 * arabic >= words.len()) {
         return Some("ar");
     }
-    let lower = text.to_lowercase();
-    if lower.chars().any(|c| matches!(c, 'ä' | 'ö' | 'ü' | 'ß')) {
+    if lower.contains(['ä', 'ö', 'ü', 'ß']) {
         return Some("de");
     }
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|w| !w.is_empty())
-        .collect();
-    let count = |list: &[&str]| words.iter().filter(|w| list.contains(w)).count();
-    match count(&msg::GERMAN_SIGNS).cmp(&count(&msg::ENGLISH_SIGNS)) {
+    match german.cmp(&english) {
         std::cmp::Ordering::Greater => Some("de"),
         std::cmp::Ordering::Less => Some("en"),
         std::cmp::Ordering::Equal => None,
     }
+}
+
+/// How many of `words` (in small letters) only German has, and how many only English.
+pub(crate) fn german_or_english<'a>(words: impl Iterator<Item = &'a str>) -> (usize, usize) {
+    let is_umlaut = |c| matches!(c, 'ä' | 'ö' | 'ü' | 'ß');
+    words.fold((0, 0), |(german, english), w| {
+        let de = msg::GERMAN_SIGNS.contains(&w) || msg::GERMAN_TELLS.contains(&w);
+        let en = msg::ENGLISH_SIGNS.contains(&w) || msg::ENGLISH_TELLS.contains(&w);
+        let de = de || w.contains(is_umlaut);
+        (german + usize::from(de), english + usize::from(en))
+    })
 }
 
 /// `text` folded for search: lower case, umlauts and Arabic letter forms unified, Arabic

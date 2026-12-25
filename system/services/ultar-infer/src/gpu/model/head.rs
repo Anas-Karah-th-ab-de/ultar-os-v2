@@ -137,15 +137,27 @@ impl GpuModel<'_> {
         if self.io.q4.is_some() {
             return self.record_block_q4(rec, key);
         }
+        self.rec_embedding(rec, n)?;
+        let snap = key.adv & ADV_SNAP != 0;
+        for l in &self.layers {
+            self.rec_layer(rec, l, n, self.b.io.st.addr, snap)?;
+        }
+        self.rec_block_end(rec, key)
+    }
+
+    /// Einbettung der Token tok[0..n] → x (mit Barriere)
+    pub(super) fn rec_embedding(&self, rec: &mut Recorder, n: u32) -> VkResult<()> {
         let b = &self.b;
         rec.mark("Embedding");
         self.k
             .embed(rec, &self.io.emb, b.io.tok.addr, b.act.x.addr, D, n)?;
         rec.barrier();
-        let snap = key.adv & ADV_SNAP != 0;
-        for l in &self.layers {
-            self.rec_layer(rec, l, n, b.io.st.addr, snap)?;
-        }
+        Ok(())
+    }
+
+    /// Was nach den Schichten kommt: Endzustaende, Ausgabekopf, Schrittzaehler
+    pub(super) fn rec_block_end(&self, rec: &mut Recorder, key: Key) -> VkResult<()> {
+        let (b, n) = (&self.b, key.n);
         if key.adv & ADV_HM != 0 {
             self.rec_hm(rec, n)?;
         }

@@ -44,6 +44,8 @@ ultar-tcp = { path = "../../drivers/kernel/tcp" }
 rarchive = "=0.1.2"
 # QR and bar codes in the camera's picture
 ultar-codes = { path = "../../platform/ultar-codes" }
+# subtitles of a Blu-ray or a DVD, as pictures in a film or beside it
+ultar-subpictures = { path = "../../platform/ultar-subpictures", features = ["fixtures"] }
 # the access point's side of the WPA handshake (key data wrapped as an access point does)
 aes-kw = "0.3"
 
@@ -148,6 +150,13 @@ bench = false
 [[bin]]
 name = "codes"
 path = "fuzz_targets/codes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "subpictures"
+path = "fuzz_targets/subpictures.rs"
 test = false
 doc = false
 bench = false

@@ -24,7 +24,7 @@ TIMEOUT=${FUZZ_TIMEOUT:-10}
 OUT=${FUZZ_OUT:-out/fuzz}
 TARGET_DIR=${CARGO_TARGET_DIR:-$ROOT/target}/fuzz
 TRIPLE=$(rustc +"$TOOLCHAIN" -vV | sed -n 's/^host: //p')
-ALL=(ext4 exfat ntfs lvm loader verity pkg netproto rar bus usb netlink tcp codes)
+ALL=(ext4 exfat ntfs lvm loader verity pkg netproto rar bus usb netlink tcp codes subpictures)
 if [ $# -gt 0 ]; then TARGETS=("$@"); else TARGETS=("${ALL[@]}"); fi
 mkdir -p "$OUT/logs"
 OUT=$(cd "$OUT" && pwd)

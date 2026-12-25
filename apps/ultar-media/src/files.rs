@@ -5,7 +5,11 @@ use crate::subtitles::{self, Cue};
 use std::fs::File;
 use std::os::fd as rustix_fd;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use ultar_place::{has_ending, names_in, open_file, open_folder, OpenError, Place};
+use ultar_playback::mkv::{self, Subtitles};
+use ultar_playback::pictures;
 use ultar_playback::source::Source;
 
 /// Most files of one folder the player steps through.
@@ -54,8 +58,103 @@ pub struct SubTrack {
     pub language: Option<String>,
     /// Beside the file: the file's name.
     pub file: Option<String>,
-    /// Its lines.
+    /// Its lines of text.
     pub cues: Vec<Cue>,
+    /// Its lines when they are pictures (a Blu-ray's, a DVD's); there is no text then.
+    pub pictures: Option<Arc<pictures::Track>>,
+}
+
+/// A subtitle file whose lines are pictures. To find them the whole file is walked through
+/// ([`PictureFile::tracks`]), so it is only opened here.
+#[derive(Clone)]
+pub struct PictureFile {
+    name: String,
+    form: PictureForm,
+}
+
+#[derive(Clone)]
+enum PictureForm {
+    /// `.sup`, a Blu-ray's.
+    Sup(Source),
+    /// `.sub`, a DVD's, with the text of its `.idx` when that is there.
+    Sub(Option<String>, Source),
+}
+
+impl std::fmt::Debug for PictureFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PictureFile({})", self.name)
+    }
+}
+
+impl PartialEq for PictureFile {
+    fn eq(&self, other: &PictureFile) -> bool {
+        self.name == other.name
+    }
+}
+
+impl PictureFile {
+    /// Endings of files this may be.
+    pub const ENDINGS: [&str; 3] = ["sup", "idx", "sub"];
+
+    /// `file` as the person chose it, called `name`; an `.idx` holds no pictures itself: for it
+    /// there is [`PictureFile::pair`].
+    pub fn of(file: File, name: &str) -> Option<PictureFile> {
+        let source = || Source::file(file).ok();
+        let form = if has_ending(name, &["sup"]) {
+            PictureForm::Sup(source()?)
+        } else if has_ending(name, &["sub"]) {
+            PictureForm::Sub(None, source()?)
+        } else {
+            return None;
+        };
+        let name = name.to_owned();
+        Some(PictureFile { name, form })
+    }
+
+    /// `<stem>.idx` and `<stem>.sub` in `folder`.
+    fn pair(folder: &rustix_fd::OwnedFd, stem: &str) -> Option<PictureFile> {
+        let name = format!("{stem}.idx");
+        let index = read_small(open_file(folder, &name).ok()?)?;
+        let sub = open_file(folder, &format!("{stem}.sub")).ok()?;
+        let form = PictureForm::Sub(Some(index), Source::file(sub).ok()?);
+        Some(PictureFile { name, form })
+    }
+
+    /// The pair `name` (one of the two) belongs to, in the folder at `folder` below `areas`.
+    pub fn pair_in(areas: &Path, folder: &[String], name: &str) -> Option<PictureFile> {
+        let (stem, _) = name.rsplit_once('.')?;
+        PictureFile::pair(&open_folder(areas, folder).ok()?, stem)
+    }
+
+    /// Those that may belong to the video `name` in `folder`.
+    fn beside(folder: &rustix_fd::OwnedFd, name: &str) -> Vec<PictureFile> {
+        let Some((stem, _)) = name.rsplit_once('.').filter(|(s, _)| !s.is_empty()) else {
+            return Vec::new();
+        };
+        let alone = |ending: &str| {
+            let name = format!("{stem}.{ending}");
+            PictureFile::of(open_file(folder, &name).ok()?, &name)
+        };
+        let dvd = PictureFile::pair(folder, stem).or_else(|| alone("sub"));
+        alone("sup").into_iter().chain(dvd).collect()
+    }
+
+    /// Its tracks, one for each language: a walk through the whole file (`stop` ends it), so
+    /// never on the window's thread.
+    pub fn tracks(&self, stop: &AtomicBool) -> Vec<SubTrack> {
+        let found = match &self.form {
+            PictureForm::Sup(file) => Vec::from_iter(pictures::sup_track(file, stop)),
+            PictureForm::Sub(None, file) => Vec::from_iter(pictures::sub_track(file, stop)),
+            PictureForm::Sub(Some(index), file) => pictures::idx_tracks(index, file, stop),
+        };
+        let own = |track: pictures::Track| SubTrack {
+            language: Some(track.language.clone()).filter(|l| !l.is_empty()),
+            file: Some(self.name.clone()),
+            cues: Vec::new(),
+            pictures: Some(Arc::new(track)),
+        };
+        found.into_iter().map(own).collect()
+    }
 }
 
 /// What opening a file gives the player.
@@ -70,6 +169,8 @@ pub struct Opened {
     /// Every subtitle track: the files beside the video, then the tracks inside it (the first
     /// one is [`Opened::cues`]).
     pub tracks: Vec<SubTrack>,
+    /// The subtitle files of pictures beside a video, still to be looked through.
+    pub pictures: Vec<PictureFile>,
     /// The saved play lists of the folder (`.m3u8`).
     pub lists: Vec<String>,
 }
@@ -85,27 +186,22 @@ fn beside(folder: &rustix_fd::OwnedFd, name: &str) -> Vec<SubTrack> {
                 language: None,
                 file: Some(n),
                 cues,
+                pictures: None,
             })
         })
         .collect()
 }
 
+/// The text of a file of at most [`subtitles::MAX_FILE`] bytes.
+fn read_small(mut file: File) -> Option<String> {
+    let bytes = ultar_pick::read_bounded(&mut file, subtitles::MAX_FILE);
+    let bytes = bytes.ok().flatten()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 fn read_cues(folder: &rustix_fd::OwnedFd, sub_name: &str) -> Option<Vec<Cue>> {
-    use std::io::Read;
-    let file = open_file(folder, sub_name).ok()?;
-    let mut bytes = Vec::new();
-    if file
-        .take(subtitles::MAX_FILE + 1)
-        .read_to_end(&mut bytes)
-        .is_err()
-        || bytes.len() as u64 > subtitles::MAX_FILE
-    {
-        return None;
-    }
-    Some(subtitles::parse_named(
-        sub_name,
-        &String::from_utf8_lossy(&bytes),
-    ))
+    let text = read_small(open_file(folder, sub_name).ok()?)?;
+    Some(subtitles::parse_named(sub_name, &text))
 }
 
 /// The names of a saved play list (`files://` folder of the list, its name): `None` when it
@@ -148,24 +244,28 @@ fn lists(folder: &rustix_fd::OwnedFd) -> Vec<String> {
     names_in(folder, |n| has_ending(n, &[crate::playlist::ENDING]), 64)
 }
 
-fn sub_tracks(tracks: Vec<ultar_playback::text::Track>) -> Vec<SubTrack> {
-    let track = |t: ultar_playback::text::Track| SubTrack {
-        cues: subtitles::of_track(&t.lines),
-        language: Some(t.language),
-        file: None,
+/// A track inside a film; `None`: it has no line.
+fn sub_track(track: Subtitles) -> Option<SubTrack> {
+    let (language, cues, pictures) = match track {
+        Subtitles::Text(t) => (t.language, subtitles::of_track(&t.lines), None),
+        Subtitles::Pictures(t) => (t.language.clone(), Vec::new(), Some(Arc::new(t))),
     };
-    let mut tracks: Vec<SubTrack> = tracks.into_iter().map(track).collect();
-    tracks.retain(|t| !t.cues.is_empty());
-    tracks
+    (!cues.is_empty() || pictures.is_some()).then_some(SubTrack {
+        language: Some(language),
+        file: None,
+        cues,
+        pictures,
+    })
 }
 
-/// The text tracks inside the Matroska or WebM file `source`: a walk through the whole file
+/// The subtitle tracks inside the Matroska or WebM file `source`: a walk through the whole file
 /// (`stop` ends it), so never on the window's thread.
-pub fn inside(source: &Source, stop: &std::sync::atomic::AtomicBool) -> Vec<SubTrack> {
-    sub_tracks(ultar_playback::mkv::text_tracks(source, stop))
+pub fn inside(source: &Source, stop: &AtomicBool) -> Vec<SubTrack> {
+    let tracks = mkv::subtitle_tracks(source, stop);
+    tracks.into_iter().filter_map(sub_track).collect()
 }
 
-/// Whether the text tracks of a file of this name are looked for with [`inside`].
+/// Whether the subtitle tracks of a file of this name are looked for with [`inside`].
 pub fn is_matroska_name(name: &str) -> bool {
     has_ending(name, &["mkv", "webm"])
 }
@@ -175,20 +275,22 @@ pub fn is_matroska_name(name: &str) -> bool {
 pub struct Around {
     /// The media files of the folder by name.
     pub siblings: Vec<String>,
-    /// The subtitle files beside a video.
+    /// The subtitle files beside a video, and those of pictures.
     pub beside: Vec<SubTrack>,
+    pub pictures: Vec<PictureFile>,
     /// The saved play lists of the folder.
     pub lists: Vec<String>,
 }
 
 fn around_in(folder: &rustix_fd::OwnedFd, name: &str) -> Around {
+    let (beside, pictures) = match is_video_name(name) {
+        true => (beside(folder, name), PictureFile::beside(folder, name)),
+        false => Default::default(),
+    };
     Around {
         siblings: names_in(folder, is_media_name, MAX_SIBLINGS),
-        beside: if is_video_name(name) {
-            beside(folder, name)
-        } else {
-            Vec::new()
-        },
+        beside,
+        pictures,
         lists: lists(folder),
     }
 }
@@ -205,13 +307,15 @@ fn opened(file: File, name: &str, around: Around) -> Result<Opened, OpenError> {
     let mut tracks = around.beside;
     // the text tracks inside an MP4 file follow (without a file beside it, the first is shown)
     if mime_of(name) == "video/mp4" {
-        tracks.extend(sub_tracks(ultar_playback::text::mp4_tracks(&source)));
+        let inside = ultar_playback::text::mp4_tracks(&source);
+        tracks.extend(inside.into_iter().map(Subtitles::Text).filter_map(sub_track));
     }
     Ok(Opened {
         source,
         siblings: around.siblings,
         cues: tracks.first().map(|t| t.cues.clone()).unwrap_or_default(),
         tracks,
+        pictures: around.pictures,
         lists: around.lists,
     })
 }

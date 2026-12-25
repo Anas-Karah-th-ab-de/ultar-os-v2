@@ -11,11 +11,14 @@ use ultar_images::app::Command;
 use ultar_images::app_wall::WallPort;
 use ultar_ui::event::Key;
 
+/// The size of a picture and its pixels.
+type Given = ((u32, u32), Vec<u8>);
+
 /// A desktop of `room` that remembers what it was given and answers `takes`.
 struct Desktop {
     room: Option<(u32, u32)>,
     takes: bool,
-    given: Mutex<Vec<((u32, u32), Vec<u8>)>>,
+    given: Mutex<Vec<Given>>,
 }
 
 impl WallPort for Desktop {

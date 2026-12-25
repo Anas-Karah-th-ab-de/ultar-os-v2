@@ -94,7 +94,7 @@ pub fn shot(pattern: &str, s: Shot) -> Vec<u8> {
     let runs = runs(pattern);
     let mut edges = vec![0.0];
     for (i, run) in runs.iter().enumerate() {
-        let ink = if i % 2 == 0 { s.ink } else { -s.ink };
+        let ink = if i.is_multiple_of(2) { s.ink } else { -s.ink };
         edges.push(edges[i] + (run + ink) * s.module);
     }
     let long = edges[edges.len() - 1];

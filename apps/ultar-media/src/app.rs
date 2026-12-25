@@ -7,6 +7,7 @@ use crate::app_state::{Asking, Listing, Sound, Subs};
 use crate::continued::Going;
 use crate::files;
 use crate::frame;
+use crate::overlay;
 use std::path::PathBuf;
 use std::time::Duration;
 use ultar_place::{place_of, OpenError, Place};
@@ -78,6 +79,11 @@ pub(crate) struct Nodes {
     pub(crate) lists: Option<NodeId>,
     /// The entries of the play list (`media.list.item`).
     pub(crate) items: Vec<(NodeId, String)>,
+    /// The part of the window beside the play list, and the play list itself.
+    pub(crate) column: Option<NodeId>,
+    pub(crate) pane: Option<NodeId>,
+    /// The entries of the play list scroll in it.
+    pub(crate) scroll: Option<NodeId>,
     /// The field for the name of a list to save.
     pub(crate) name_field: Option<NodeId>,
     pub(crate) picture: Option<NodeId>,
@@ -418,8 +424,8 @@ impl MediaApp {
             self.redraw()?;
             changed = true;
         }
-        let spoken = self.speak()?;
-        Ok(self.tick()? || changed || spoken)
+        let said = self.speak()? | self.paint_line()?;
+        Ok(self.tick()? || changed || said)
     }
 
     /// What the file that ended last did (once).
@@ -502,13 +508,15 @@ impl MediaApp {
 
     /// Builds the tree (also after a size change, and when the player's state changed).
     pub fn rebuild(&mut self) -> Result<(), UiError> {
+        let scrolled = self.scrolled();
         self.nodes = Nodes::default();
         (self.seen.second, self.seen.cue) = (None, None);
         self.ui.clear();
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
         self.title_bar()?;
-        let root = self.ui.root();
+        self.beside()?;
+        let root = self.column();
         match self.middle() {
             Some(state) => {
                 // icon, words and button stay together in the middle of the room left
@@ -528,7 +536,8 @@ impl MediaApp {
             self.subtitle_bar()?;
             self.seek_bar()?;
             self.command_bar()?;
-            self.list_pane()?;
+            self.tool_bar()?;
+            self.list_pane(scrolled)?;
             self.name_dialog()?;
         }
         self.redraw()
@@ -543,7 +552,13 @@ impl MediaApp {
             return Ok(());
         };
         let ground = self.ui.env().palette().get(ColorRole::Ground);
-        let data = frame::render(&picture, area, [ground.r, ground.g, ground.b]);
+        let mut data = frame::render(&picture, area, [ground.r, ground.g, ground.b]);
+        if let Some(painting) = &mut self.subs.painting {
+            let film = (picture.width, picture.height);
+            for line in painting.over((film, area, self.ui.env().scale)) {
+                overlay::lay(&mut data, area, line);
+            }
+        }
         let canvas = Canvas::from_bgrx(area.0, area.1, data).map_err(|_| UiError::InvalidSize)?;
         self.ui.set_picture(node, canvas)
     }

@@ -92,7 +92,7 @@ fn sign(runs: &[f32], sizes: &Sizes) -> Option<usize> {
     if !(0.7..=1.4).contains(&scale) {
         return None;
     }
-    let border = |i: usize| if i % 2 == 0 { sizes.dark } else { sizes.light };
+    let border = |i: usize| if i.is_multiple_of(2) { sizes.dark } else { sizes.light };
     let wide = runs.iter().enumerate().fold(0u16, |bits, (i, run)| {
         bits << 1 | u16::from(*run > border(i) * scale)
     });

@@ -1,7 +1,8 @@
 //! Parts of the window's state of the boards MediaVideo and MediaMusic: the play list, the
 //! system's picker for a subtitle file, the volume and full screen.
 
-use crate::files::SubTrack;
+use crate::app_pictures::Painting;
+use crate::files::{PictureFile, SubTrack};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -43,6 +44,8 @@ pub(crate) struct Listing {
     pub(crate) base: Vec<String>,
     /// The list is shown beside the player.
     pub(crate) shown: bool,
+    /// The entry that played when the list was shown last: another one is scrolled into view.
+    pub(crate) marked: Option<String>,
     /// The name of the list to save, while it is asked for.
     pub(crate) naming: Option<String>,
 }
@@ -78,8 +81,10 @@ pub(crate) struct Subs {
     /// What can be chosen in the subtitle menu, and what is shown (`None`: off).
     pub(crate) tracks: Vec<SubTrack>,
     pub(crate) track: Option<usize>,
-    /// The search for the text tracks inside a Matroska file, while it runs.
-    pub(crate) inside: Option<Inside>,
+    /// The track shown when its lines are pictures.
+    pub(crate) painting: Option<Painting>,
+    /// The searches for tracks inside a Matroska file and in files of pictures, while they run.
+    pub(crate) searches: Vec<Inside>,
     /// No track is shown by itself (`accessibility.captions` off); the menu still has them.
     pub(crate) hidden: bool,
 }
@@ -91,24 +96,47 @@ impl Subs {
     }
 }
 
-/// The walk through a film for its text tracks, off the window's thread.
+/// The walk through a film and the files of pictures beside it for their subtitle tracks, off the
+/// window's thread.
 pub(crate) struct Inside {
     found: Receiver<Vec<SubTrack>>,
     stop: Arc<AtomicBool>,
+    /// The person chose the file: its first track is shown, and it is said when it has none.
+    pub(crate) wanted: bool,
 }
 
 impl Inside {
-    /// Looks for the text tracks of the Matroska file `source`.
-    pub(crate) fn look(source: Source) -> Option<Inside> {
+    /// Looks for the tracks in `files`, then for those of the Matroska file `film`.
+    pub(crate) fn look(files: Vec<PictureFile>, film: Option<Source>) -> Option<Inside> {
         let (tx, found) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
+        if files.is_empty() && film.is_none() {
+            return None;
+        }
         let walk = move || {
-            let _ = tx.send(crate::files::inside(&source, &stopped));
+            let mut tracks = Vec::new();
+            for file in &files {
+                tracks.extend(file.tracks(&stopped));
+            }
+            if let Some(film) = film {
+                tracks.extend(crate::files::inside(&film, &stopped));
+            }
+            let _ = tx.send(tracks);
         };
         let name = "media-subtitles".to_owned();
         let started = std::thread::Builder::new().name(name).spawn(walk);
-        started.ok().map(|_| Inside { found, stop })
+        started.ok().map(|_| Inside {
+            found,
+            stop,
+            wanted: false,
+        })
+    }
+
+    /// The same search, for a file the person chose.
+    pub(crate) fn chosen(mut self) -> Inside {
+        self.wanted = true;
+        self
     }
 
     /// The tracks once they are there; `Err`: the walk is over without an answer.

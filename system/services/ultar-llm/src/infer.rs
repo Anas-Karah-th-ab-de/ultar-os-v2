@@ -332,6 +332,8 @@ fn stats(
         prompt_ms: (t0.elapsed().as_secs_f64() * 1000.0 - gen_ms).max(0.0),
         gen_ms,
         finish: finish_of(run.end, stopword).into(),
+        // die Modelle dieses Rechenkerns denken alle zwischen <think> und </think>
+        thought: 0,
     }
 }
 

@@ -1,0 +1,54 @@
+#version 460
+// Paare (Spalte, Platz) eines breiten Blocks nach Experten ordnen (5.1g d): eine Arbeitsgruppe, ein Thread je Experte.
+// Reihenfolge fest (Experte, dann Paar), Ergebnis also unabhaengig vom Ablauf der Threads.
+#include "common.glsl"
+#include "mm_tab.glsl"
+layout(local_size_x_id = 0) in;  // 256: Zahl der Experten hoechstens
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t ids;   // u32 [Paar]
+    uint64_t tab;
+    uint pairs;     // Spalten · Plaetze
+} pc;
+
+shared uint cnt[256];
+shared uint exp_of[MM_P];
+
+// Groesse der Einheit j eines Experten mit n Paaren
+uint size_of(uint n, uint j) {
+    uint r = n - 8u * j;
+    return r > 4u ? 8u : (r == 3u ? 4u : r);
+}
+
+void main() {
+    uint t = gl_LocalInvocationID.x;
+    WU tab = WU(pc.tab);
+    cnt[t] = 0u;
+    barrier();
+    for (uint p = t; p < pc.pairs; p += gl_WorkGroupSize.x) {
+        uint e = RU(pc.ids).v[p];
+        exp_of[p] = e;
+        atomicAdd(cnt[e & 255u], 1u);
+    }
+    barrier();
+    // Einheiten und Stellen der Experten davor
+    uint n = cnt[t], first = 0u, before = 0u;
+    for (uint e = 0; e < t; e++) {
+        uint c = cnt[e], units = (c + 7u) >> 3;
+        before += units;
+        if (units > 0u) first += 8u * (units - 1u) + size_of(c, units - 1u);
+    }
+    uint units = (n + 7u) >> 3;
+    for (uint j = 0; j < units; j++) {
+        tab.v[1u + 2u * (before + j)] = t | (size_of(n, j) << 16);
+        tab.v[2u + 2u * (before + j)] = first + 8u * j;
+    }
+    if (t == gl_WorkGroupSize.x - 1u) tab.v[0] = before + units;
+    uint r = 0u;
+    for (uint p = 0; p < pc.pairs; p++) {
+        if (exp_of[p] != t) continue;
+        tab.v[MM_POS + p] = first + r;
+        tab.v[MM_UNIT + p] = (first + (r & ~7u)) | (size_of(n, r >> 3) << 16);
+        r++;
+    }
+}

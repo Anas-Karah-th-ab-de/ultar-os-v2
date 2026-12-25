@@ -112,6 +112,7 @@ pub fn sys_prctl(option: u64, a: [u64; 4]) -> i64 {
         crate::svcdev::pci::PR_ULTAR_DEVICE_WINDOW_GET => crate::svcdev::pci::get_window(),
         net::PR_ULTAR_NET_GUARD_GET => with(|p| p.g.iso.net.guard.number()).unwrap_or(0),
         net::PR_ULTAR_NET_NS_GET => with(|p| p.g.iso.net.ns as i64).unwrap_or(0),
+        super::signals::PR_ULTAR_CELL_SIGNALS => super::signals::allow_in_cell(),
         PR_ULTAR_RIGHTS_GET => with(|p| p.g.iso.rights.bits() as i64).unwrap_or(0),
         PR_ULTAR_RIGHTS_DROP => {
             with(|p| p.g.iso.rights.drop_mask(arg));

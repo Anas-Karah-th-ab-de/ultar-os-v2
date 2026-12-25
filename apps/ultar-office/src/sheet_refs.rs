@@ -63,13 +63,19 @@ pub(crate) struct RefTok {
     pub(crate) sheet: Option<String>,
     a: Corner,
     b: Option<Corner>,
+    /// Whole columns (`A:C`) or whole rows (`2:4`): written without the other half.
+    whole: Option<Axis>,
 }
 
 fn ref_re() -> Option<&'static Regex> {
     static RE: OnceLock<Option<Regex>> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r"(?P<pre>(?:'[^']+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(?P<c1d>\$?)(?P<c1>[A-Za-z]{1,3})(?P<r1d>\$?)(?P<r1>[0-9]{1,7})(?::(?P<c2d>\$?)(?P<c2>[A-Za-z]{1,3})(?P<r2d>\$?)(?P<r2>[0-9]{1,7}))?",
+            r"(?x)(?P<pre>(?:'[^']+'|[A-Za-z_][A-Za-z0-9_.]*)!)?
+            (?:(?P<c1d>\$?)(?P<c1>[A-Za-z]{1,3})(?P<r1d>\$?)(?P<r1>[0-9]{1,7})
+                (?::(?P<c2d>\$?)(?P<c2>[A-Za-z]{1,3})(?P<r2d>\$?)(?P<r2>[0-9]{1,7}))?
+            |(?P<l1d>\$?)(?P<l1>[A-Za-z]{1,3}|[0-9]{1,7}):
+                (?P<l2d>\$?)(?P<l2>[A-Za-z]{1,3}|[0-9]{1,7}))",
         )
         .ok()
     })
@@ -95,6 +101,33 @@ fn corner(d: &str, c: &str, rd: &str, r: &str) -> Option<Corner> {
         row_abs: rd == "$",
         row: row - 1,
     })
+}
+
+/// Whole columns (`A`, `C`) or whole rows (`2`, `4`): the corners of what they cover. The half
+/// that is not written holds still when the formula moves.
+fn whole(d1: &str, from: &str, d2: &str, to: &str) -> Option<(Axis, Corner, Corner)> {
+    let last = (MAX_COLS - 1, MAX_ROWS.to_string());
+    if from.starts_with(|c: char| c.is_ascii_digit()) {
+        let (a, b) = (corner("$", "A", d1, from)?, corner("$", "A", d2, to)?);
+        return Some((Axis::Rows, a, Corner { col: last.0, ..b }));
+    }
+    let (a, b) = (corner(d1, from, "$", "1")?, corner(d2, to, "$", &last.1)?);
+    Some((Axis::Cols, a, b))
+}
+
+/// The cells `A:C` or `$2:$4` cover, as (row, column) of the first and the last one.
+pub(crate) fn whole_lines(range: &str) -> Option<((u32, u32), (u32, u32))> {
+    let (from, to) = range.split_once(':')?;
+    let from = from.strip_prefix('$').unwrap_or(from);
+    let to = to.strip_prefix('$').unwrap_or(to);
+    let of = |s: &str, is: fn(&u8) -> bool| !s.is_empty() && s.as_bytes().iter().all(is);
+    let (columns, rows) = (u8::is_ascii_alphabetic, u8::is_ascii_digit);
+    if !(of(from, columns) && of(to, columns)) && !(of(from, rows) && of(to, rows)) {
+        return None;
+    }
+    let (_, a, b) = whole("", from, "", to)?;
+    let first = (a.row.min(b.row), a.col.min(b.col));
+    Some((first, (a.row.max(b.row), a.col.max(b.col))))
 }
 
 fn word(c: char) -> bool {
@@ -125,21 +158,19 @@ pub(crate) fn map_refs(formula: &str, f: &mut dyn FnMut(&RefTok) -> Option<Strin
                 continue;
             }
             let g = |n: &str| caps.name(n).map_or("", |m| m.as_str());
-            let Some(a) = corner(g("c1d"), g("c1"), g("r1d"), g("r1")) else {
+            let Some((a, b, whole)) = corners(&g) else {
                 continue;
-            };
-            let b = if caps.name("c2").is_some() {
-                let Some(b) = corner(g("c2d"), g("c2"), g("r2d"), g("r2")) else {
-                    continue;
-                };
-                Some(b)
-            } else {
-                None
             };
             let pre = g("pre").to_owned();
             let sheet =
                 (!pre.is_empty()).then(|| pre.trim_end_matches('!').trim_matches('\'').to_owned());
-            let tok = RefTok { pre, sheet, a, b };
+            let tok = RefTok {
+                pre,
+                sheet,
+                a,
+                b,
+                whole,
+            };
             if let Some(text) = f(&tok) {
                 out.push_str(&part[last..all.start()]);
                 out.push_str(&text);
@@ -151,7 +182,37 @@ pub(crate) fn map_refs(formula: &str, f: &mut dyn FnMut(&RefTok) -> Option<Strin
     out
 }
 
+/// The corners of what the pattern found (`g`: its named parts) and whether they stand for
+/// whole columns or rows; `None` for what only looks like a reference (`XYZ1`, `A:3`).
+fn corners<'a>(g: &impl Fn(&str) -> &'a str) -> Option<(Corner, Option<Corner>, Option<Axis>)> {
+    if !g("l1").is_empty() {
+        let digit = |s: &str| s.starts_with(|c: char| c.is_ascii_digit());
+        if digit(g("l1")) != digit(g("l2")) {
+            return None;
+        }
+        let (axis, a, b) = whole(g("l1d"), g("l1"), g("l2d"), g("l2"))?;
+        return Some((a, Some(b), Some(axis)));
+    }
+    let a = corner(g("c1d"), g("c1"), g("r1d"), g("r1"))?;
+    if g("c2").is_empty() {
+        return Some((a, None, None));
+    }
+    let b = corner(g("c2d"), g("c2"), g("r2d"), g("r2"))?;
+    Some((a, Some(b), None))
+}
+
 fn render(tok: &RefTok, a: Corner, b: Option<Corner>) -> String {
+    if let (Some(axis), Some(b)) = (tok.whole, b) {
+        let line = |c: Corner| {
+            let text = Corner { row_abs: false, ..c }.text();
+            match axis {
+                Axis::Cols => text.trim_end_matches(|c: char| c.is_ascii_digit()).to_owned(),
+                Axis::Rows if c.row_abs => format!("${}", c.row + 1),
+                Axis::Rows => (c.row + 1).to_string(),
+            }
+        };
+        return format!("{}{}:{}", tok.pre, line(a), line(b));
+    }
     match b {
         Some(b) => format!("{}{}:{}", tok.pre, a.text(), b.text()),
         None => format!("{}{}", tok.pre, a.text()),
@@ -301,6 +362,7 @@ pub fn rename_refs(formula: &str, old: &str, new: &str) -> String {
                 sheet: None,
                 a,
                 b,
+                whole: t.whole,
             };
             render(&tok, a, b)
         })

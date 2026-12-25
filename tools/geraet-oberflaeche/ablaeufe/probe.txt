@@ -1,0 +1,15 @@
+# Selbstprobe: Anmelden, Startmenü, Editor, Texterkennung
+== start Schreibtisch
+foto schreibtisch
+lies
+== editor Editor schreibt
+app editor
+warte Unbenannt :: 20
+text Hallo Ultar 4711
+da Hallo Ultar 4711
+foto text
+== menue Startmenü
+taste super
+pause 1
+foto offen
+lies

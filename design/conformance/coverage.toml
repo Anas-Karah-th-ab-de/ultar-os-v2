@@ -2220,282 +2220,6 @@ test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
 boards = "PhoneContacts:1"
 note = "asks first; calls stay in the history"
 
-# medien-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/medien.py)
-[action."editor.alltabs"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/strip.rs (in_sight, open_all)"
-test = "apps/ultar-editor/tests/tabs.rs"
-boards = "EditorTabs:1"
-note = "Entwurf Welle 4"
-
-[action."editor.closing"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/tabs.rs (close_requested, save_all, give_up)"
-test = "apps/ultar-editor/tests/{tabs,slow_save}.rs"
-boards = "EditorClosing:3, CompactLeaving:3"
-note = "Entwurf Welle 4"
-
-[action."editor.find"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/dialog.rs"
-test = "apps/ultar-editor/tests/find.rs"
-boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
-note = "Entwurf Welle 4"
-
-[action."editor.new"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
-test = "apps/ultar-editor/tests/clicks.rs"
-boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
-note = "Entwurf Welle 4"
-
-[action."editor.newtab"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
-test = "apps/ultar-editor/tests/{tabs,clicks}.rs"
-boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
-note = "Entwurf Welle 4; an untouched new document gives its tab"
-
-[action."editor.open"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/files.rs (ask_open, picked_open)"
-test = "apps/ultar-editor/tests/{clicks,find,tabs}.rs"
-boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
-note = "Entwurf Welle 4"
-
-[action."editor.save"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/files.rs (save)"
-test = "apps/ultar-editor/tests/{clicks,outside,slow_save}.rs"
-boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1, PrintDialog:1"
-note = "Entwurf Welle 4"
-
-[action."editor.save.as"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/files.rs (picked_save)"
-test = "apps/ultar-editor/tests/{find,window}.rs"
-boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
-note = "Entwurf Welle 4"
-
-[action."editor.spell"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/spell.rs"
-test = "apps/ultar-editor/tests/spell.rs"
-boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
-note = "Entwurf Welle 4"
-
-[action."editor.step"]
-status = "ok"
-impl = "apps/ultar-editor/src/app.rs (actions)"
-test = "apps/ultar-editor/tests/{clicks,tabs}.rs"
-boards = "EditorClosing:2, EditorSaving:2, EditorTabs:2"
-note = "Entwurf Welle 4"
-
-[action."editor.tab"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/strip.rs + tabs.rs (show_tab)"
-test = "apps/ultar-editor/tests/tabs.rs"
-boards = "EditorClosing:3, EditorSaving:2, EditorTabs:7"
-note = "Entwurf Welle 4; text, undo, place and save belong to the tab"
-
-[action."editor.tabclose"]
-status = "ok"
-impl = "apps/ultar-editor/src/app/tabs.rs (close_tab)"
-test = "apps/ultar-editor/tests/{tabs,clicks,slow_save}.rs"
-boards = "EditorClosing:3, EditorSaving:2, EditorTabs:3"
-note = "Entwurf Welle 4; the last tab closes the window"
-
-[action."media.open"]
-status = "ok"
-impl = "apps/ultar-media/src/app_open.rs (open_button, ask_file, open_handed)"
-test = "apps/ultar-media/tests/open.rs"
-boards = "MediaEmpty:1"
-note = "Entwurf Welle 4; a file among the places of the app brings its folder and subtitles along"
-
-[action."pdf.edit"]
-status = "ok"
-impl = "apps/ultar-pdf/src/edit_build.rs (edit_click)"
-test = "apps/ultar-pdf/tests/{edit,hold}.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1, PdfSignField:1"
-note = "Entwurf Welle 4"
-
-[action."pdf.hold"]
-status = "ok"
-impl = "apps/ultar-pdf/src/hold.rs (hold_at, hold_drag, hold_key)"
-test = "apps/ultar-pdf/tests/hold.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1"
-note = "Entwurf Welle 4; one undo step for all moves in a row"
-
-[action."pdf.hold.corner"]
-status = "ok"
-impl = "apps/ultar-pdf/src/hold.rs (part_at, sized)"
-test = "apps/ultar-pdf/tests/hold.rs"
-boards = "PdfHeld:4, PdfHeldPhone:4"
-note = "Entwurf Welle 4; 44 points for a finger"
-
-[action."pdf.hold.delete"]
-status = "ok"
-impl = "apps/ultar-pdf/src/hold.rs (hold_delete)"
-test = "apps/ultar-pdf/tests/hold.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1"
-note = "Entwurf Welle 4"
-
-[action."pdf.hold.done"]
-status = "ok"
-impl = "apps/ultar-pdf/src/hold_build.rs (held_click)"
-test = "apps/ultar-pdf/tests/hold.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1"
-note = "Entwurf Welle 4"
-
-[action."pdf.hold.next"]
-status = "ok"
-impl = "apps/ultar-pdf/src/hold.rs (hold_next, things)"
-test = "apps/ultar-pdf/tests/hold.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1"
-note = "Entwurf Welle 4; reaches form fields too"
-
-[action."pdf.hold.size"]
-status = "ok"
-impl = "apps/ultar-pdf/src/hold.rs (hold_size)"
-test = "apps/ultar-pdf/tests/hold.rs"
-boards = "PdfHeld:2, PdfHeldPhone:2"
-note = "Entwurf Welle 4"
-
-[action."pdf.save"]
-status = "ok"
-impl = "apps/ultar-pdf/src/edit_save.rs (save)"
-test = "apps/ultar-pdf/tests/{edit,hold,leave}.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1"
-note = "Entwurf Welle 4"
-
-[action."pdf.sign.cancel"]
-status = "ok"
-impl = "apps/ultar-pdf/src/edit_build.rs (edit_action)"
-test = "apps/ultar-pdf/tests/edit.rs"
-boards = "PdfSignField:1"
-note = "Entwurf Welle 4"
-
-[action."pdf.sign.field"]
-status = "ok"
-impl = "apps/ultar-pdf/src/edit_sign.rs (signature_click)"
-test = "apps/ultar-pdf/tests/hold.rs"
-boards = "PdfSignField:1"
-note = "Entwurf Welle 4"
-
-[action."pdf.sign.go"]
-status = "ok"
-impl = "apps/ultar-pdf/src/edit_sign.rs (sign_field), apps/ultar-office/src/pdfedit/sigfield.rs"
-test = "apps/ultar-pdf/tests/hold.rs, apps/ultar-office/src/pdfedit/sigfield_tests.rs"
-boards = "PdfSignField:1"
-note = "Entwurf Welle 4"
-
-[action."pdf.sign.name"]
-status = "ok"
-impl = "apps/ultar-pdf/src/look.rs (signature)"
-test = "apps/ultar-pdf/tests/hold.rs"
-boards = "PdfSignField:1"
-note = "Entwurf Welle 4"
-
-[action."pdf.undo"]
-status = "ok"
-impl = "apps/ultar-pdf/src/edit.rs (undo_change)"
-test = "apps/ultar-pdf/tests/{edit,hold}.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1"
-note = "Entwurf Welle 4"
-
-[action."print.add"]
-status = "ok"
-impl = "apps/ultar-printing/src/steps.rs (search, add)"
-test = "apps/ultar-pdf/tests/print.rs, system/services/ultar-print/tests/{process,secure}.rs"
-boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
-
-[action."print.cancel"]
-status = "ok"
-impl = "apps/ultar-printing/src/view.rs (act)"
-test = "apps/ultar-printing/tests/dialog.rs"
-boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
-
-[action."print.color"]
-status = "ok"
-impl = "apps/ultar-printing/src/dialog.rs (ticket)"
-test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/ticket_tests.rs"
-boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
-
-[action."print.copies"]
-status = "ok"
-impl = "apps/ultar-printing/src/steps.rs (copies)"
-test = "apps/ultar-printing/tests/dialog.rs"
-boards = "PrintDialog:2, PrintDialogPhone:2"
-note = "Entwurf Welle 4"
-
-[action."print.open"]
-status = "ok"
-impl = "apps/ultar-{editor,doc,sheet,images,pdf}/src (print.rs, app/print.rs, app_print.rs)"
-test = "apps/ultar-{editor,doc,sheet,images,pdf}/tests/print.rs"
-boards = "PrintDialog:1"
-note = "Entwurf Welle 4; changes not saved yet are printed too"
-
-[action."print.pages"]
-status = "ok"
-impl = "apps/ultar-printing/src/dialog.rs (parts, ticket)"
-test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/ticket_tests.rs"
-boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
-
-[action."print.printer"]
-status = "ok"
-impl = "apps/ultar-printing/src/view.rs (rows)"
-test = "apps/ultar-printing/tests/dialog.rs"
-boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
-
-[action."print.range"]
-status = "ok"
-impl = "apps/ultar-printing/src/pages.rs (parse)"
-test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/pages.rs"
-boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4; European, Arabic and Persian digits"
-
-[action."print.refuse"]
-status = "ok"
-impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs"
-test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
-boards = "PrintKey:1"
-note = "Entwurf Welle 4"
-
-[action."print.remove"]
-status = "ok"
-impl = "apps/ultar-printing/src/steps.rs (forget)"
-test = "system/services/ultar-print/tests/process.rs"
-boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
-
-[action."print.send"]
-status = "ok"
-impl = "apps/ultar-printing/src/steps.rs (print)"
-test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-{editor,doc,sheet,images,pdf}/tests/print.rs"
-boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4"
-
-[action."print.sides"]
-status = "ok"
-impl = "apps/ultar-printing/src/raster.rs (back), apps/ultar-office/src/pwg.rs (Turn)"
-test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/raster.rs"
-boards = "PrintDialog:1, PrintDialogPhone:1"
-note = "Entwurf Welle 4; the backs as PWG 5102.4 asks"
-
-[action."print.trust"]
-status = "ok"
-impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs, system/services/ultar-print/src/work.rs (trust)"
-test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs, platform/ultar-desktop/tests/test_langs.rs"
-boards = "PrintKey:1"
-note = "Entwurf Welle 4"
-
-# medien-w4: Ende
-
 # personen-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/personen.py)
 [action."desk.leave.cancel"]
 status = "ok"
@@ -3220,3 +2944,489 @@ boards = "CameraDocument:1"
 note = "Entwurf Welle 4"
 
 # text-w4: Ende
+
+# medien-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/medien.py)
+[action."editor.alltabs"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/strip.rs (in_sight, open_all)"
+test = "apps/ultar-editor/tests/tabs.rs"
+boards = "EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.closing"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (close_requested, save_all, give_up)"
+test = "apps/ultar-editor/tests/{tabs,slow_save}.rs"
+boards = "EditorClosing:3"
+note = "Entwurf Welle 4"
+
+[action."editor.find"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/dialog.rs"
+test = "apps/ultar-editor/tests/find.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.new"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
+test = "apps/ultar-editor/tests/clicks.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.newtab"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
+test = "apps/ultar-editor/tests/{tabs,clicks}.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4; an untouched new document gives its tab"
+
+[action."editor.open"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/files.rs (ask_open, picked_open)"
+test = "apps/ultar-editor/tests/{clicks,find,tabs}.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.save"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/files.rs (save)"
+test = "apps/ultar-editor/tests/{clicks,outside,slow_save}.rs"
+boards = "EditorClosing:1, EditorTabs:1, PrintDialog:1"
+note = "Entwurf Welle 4"
+
+[action."editor.save.as"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/files.rs (picked_save)"
+test = "apps/ultar-editor/tests/{find,window}.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.spell"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-editor/tests/spell.rs"
+boards = "EditorClosing:1, EditorTabs:1"
+note = "Entwurf Welle 4"
+
+[action."editor.step"]
+status = "ok"
+impl = "apps/ultar-editor/src/app.rs (actions)"
+test = "apps/ultar-editor/tests/{clicks,tabs}.rs"
+boards = "EditorClosing:2, EditorTabs:2"
+note = "Entwurf Welle 4"
+
+[action."editor.tab"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/strip.rs + tabs.rs (show_tab)"
+test = "apps/ultar-editor/tests/tabs.rs"
+boards = "EditorClosing:3, EditorTabs:7"
+note = "Entwurf Welle 4; text, undo, place and save belong to the tab"
+
+[action."editor.tabclose"]
+status = "ok"
+impl = "apps/ultar-editor/src/app/tabs.rs (close_tab)"
+test = "apps/ultar-editor/tests/{tabs,clicks,slow_save}.rs"
+boards = "EditorClosing:3, EditorTabs:3"
+note = "Entwurf Welle 4; the last tab closes the window"
+
+[action."images.actual"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1"
+note = "Command::Actual"
+
+[action."images.background"]
+status = "ok"
+impl = "apps/ultar-images/src/app_wall.rs"
+test = "apps/ultar-images/tests/wall.rs"
+boards = "ImagesMore:1"
+note = "shell.wallpaper; the desktop side: platform/ultar-desktop/tests/e2e_wallpaper.rs"
+
+[action."images.cut"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesMore:1"
+note = "Command::Cut"
+
+[action."images.cut.apply"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "CutCommand::Apply"
+
+[action."images.cut.cancel"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "CutCommand::Cancel"
+
+[action."images.cut.frame"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "pointer, finger and arrow keys"
+
+[action."images.cut.ratio"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "crop::Ratio"
+
+[action."images.cut.turn"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "CutCommand::Turn"
+
+[action."images.cut.whole"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesCut:1, ImagesCutPhone:1"
+note = "CutCommand::Whole"
+
+[action."images.fit"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1"
+note = "Command::Fit"
+
+[action."images.leave.cancel"]
+status = "ok"
+impl = "apps/ultar-images/src/app_leave.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesLeaving:1"
+note = "LeaveCommand::Cancel"
+
+[action."images.leave.drop"]
+status = "ok"
+impl = "apps/ultar-images/src/app_leave.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesLeaving:1"
+note = "LeaveCommand::Drop"
+
+[action."images.leave.save"]
+status = "ok"
+impl = "apps/ultar-images/src/app_leave.rs"
+test = "apps/ultar-images/tests/pick.rs"
+boards = "ImagesLeaving:1"
+note = "LeaveCommand::Save; the window goes once the file is whole"
+
+[action."images.more"]
+status = "ok"
+impl = "apps/ultar-images/src/app_more.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1"
+note = "only what can be done now"
+
+[action."images.next"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1, ImagesShow:1"
+note = "also arrow keys and Page Down; during the show ShowCommand::Next"
+
+[action."images.open"]
+status = "ok"
+impl = "apps/ultar-images/src/app_files.rs"
+test = "apps/ultar-images/tests/pick.rs"
+boards = "ImagesEmpty:1, ImagesMore:1"
+note = "launcher.pick; the folder of the file is looked for meanwhile"
+
+[action."images.prev"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1, ImagesShow:1"
+note = "also arrow keys and Page Up; during the show ShowCommand::Prev"
+
+[action."images.print"]
+status = "ok"
+impl = "apps/ultar-images/src/app_print.rs"
+test = "apps/ultar-images/tests/print.rs"
+boards = "ImagesMore:1"
+note = "the dialog of ultar-printing"
+
+[action."images.save"]
+status = "ok"
+impl = "apps/ultar-images/src/app_files.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesMore:1"
+note = "launcher.save_begin; coded and written apart"
+
+[action."images.show"]
+status = "ok"
+impl = "apps/ultar-images/src/app_show.rs"
+test = "apps/ultar-images/tests/show.rs"
+boards = "ImagesMore:1"
+note = "Command::Show"
+
+[action."images.show.end"]
+status = "ok"
+impl = "apps/ultar-images/src/app_show.rs"
+test = "apps/ultar-images/tests/show.rs"
+boards = "ImagesShow:1"
+note = "ShowCommand::End"
+
+[action."images.show.pause"]
+status = "ok"
+impl = "apps/ultar-images/src/app_show.rs"
+test = "apps/ultar-images/tests/show.rs"
+boards = "ImagesShow:1"
+note = "ShowCommand::Pause"
+
+[action."images.show.time"]
+status = "ok"
+impl = "apps/ultar-images/src/app_show.rs"
+test = "apps/ultar-images/tests/show.rs"
+boards = "ImagesShow:1"
+note = "TIMES"
+
+[action."images.stop"]
+status = "ok"
+impl = "apps/ultar-images/src/load.rs"
+test = "apps/ultar-images/tests/files.rs"
+boards = "ImagesOpening:1"
+note = "the helper process that paints drawings is ended (ultar-apart)"
+
+[action."images.turn"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:1, ImagesMore:1"
+note = "Command::Turn"
+
+[action."images.undo"]
+status = "ok"
+impl = "apps/ultar-images/src/app_cut.rs"
+test = "apps/ultar-images/tests/cut.rs"
+boards = "ImagesMore:1"
+note = "menu, Ctrl+Z and the toast"
+
+[action."images.zoom"]
+status = "ok"
+impl = "apps/ultar-images/src/app_bar.rs"
+test = "apps/ultar-images/tests/window.rs"
+boards = "ImagesLeaving:2, ImagesMore:2"
+note = "Command::ZoomOut, Command::ZoomIn"
+
+[action."media.jump"]
+status = "ok"
+impl = "apps/ultar-media/src/app_bar.rs (jump), app.rs (seek_by)"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaListPhone:2, MediaPictures:2, MediaPicturesPhone:2"
+note = "Entwurf Welle 4; also the arrow keys"
+
+[action."media.open"]
+status = "ok"
+impl = "apps/ultar-media/src/app_open.rs (open_button, ask_file, open_handed)"
+test = "apps/ultar-media/tests/open.rs"
+boards = "MediaEmpty:1"
+note = "Entwurf Welle 4; a file among the places of the app brings its folder and subtitles along"
+
+[action."pdf.edit"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_build.rs (edit_click)"
+test = "apps/ultar-pdf/tests/{edit,hold}.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1, PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.hold"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_at, hold_drag, hold_key)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4; one undo step for all moves in a row"
+
+[action."pdf.hold.corner"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (part_at, sized)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:4, PdfHeldPhone:4"
+note = "Entwurf Welle 4; 44 points for a finger"
+
+[action."pdf.hold.delete"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_delete)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.hold.done"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold_build.rs (held_click)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.hold.next"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_next, things)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4; reaches form fields too"
+
+[action."pdf.hold.size"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_size)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:2, PdfHeldPhone:2"
+note = "Entwurf Welle 4"
+
+[action."pdf.save"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_save.rs (save)"
+test = "apps/ultar-pdf/tests/{edit,hold,leave}.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.cancel"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_build.rs (edit_action)"
+test = "apps/ultar-pdf/tests/edit.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.field"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_sign.rs (signature_click)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.go"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_sign.rs (sign_field), apps/ultar-office/src/pdfedit/sigfield.rs"
+test = "apps/ultar-pdf/tests/hold.rs, apps/ultar-office/src/pdfedit/sigfield_tests.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.name"]
+status = "ok"
+impl = "apps/ultar-pdf/src/look.rs (signature)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.undo"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit.rs (undo_change)"
+test = "apps/ultar-pdf/tests/{edit,hold}.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.add"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (search, add)"
+test = "apps/ultar-pdf/tests/print.rs, system/services/ultar-print/tests/{process,secure}.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.cancel"]
+status = "ok"
+impl = "apps/ultar-printing/src/view.rs (act)"
+test = "apps/ultar-printing/tests/dialog.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.color"]
+status = "ok"
+impl = "apps/ultar-printing/src/dialog.rs (ticket)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/ticket_tests.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.copies"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (copies)"
+test = "apps/ultar-printing/tests/dialog.rs"
+boards = "PrintDialog:2, PrintDialogPhone:2"
+note = "Entwurf Welle 4"
+
+[action."print.open"]
+status = "ok"
+impl = "apps/ultar-{editor,doc,sheet,images,pdf}/src (print.rs, app/print.rs, app_print.rs)"
+test = "apps/ultar-{editor,doc,sheet,images,pdf}/tests/print.rs"
+boards = "PrintDialog:1"
+note = "Entwurf Welle 4; changes not saved yet are printed too"
+
+[action."print.pages"]
+status = "ok"
+impl = "apps/ultar-printing/src/dialog.rs (parts, ticket)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/ticket_tests.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.printer"]
+status = "ok"
+impl = "apps/ultar-printing/src/view.rs (rows)"
+test = "apps/ultar-printing/tests/dialog.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.range"]
+status = "ok"
+impl = "apps/ultar-printing/src/pages.rs (parse)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/pages.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4; European, Arabic and Persian digits"
+
+[action."print.refuse"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs"
+test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
+boards = "PrintKey:1"
+note = "Entwurf Welle 4"
+
+[action."print.remove"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (forget)"
+test = "system/services/ultar-print/tests/process.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.send"]
+status = "ok"
+impl = "apps/ultar-printing/src/steps.rs (print)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-{editor,doc,sheet,images,pdf}/tests/print.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4"
+
+[action."print.sides"]
+status = "ok"
+impl = "apps/ultar-printing/src/raster.rs (back), apps/ultar-office/src/pwg.rs (Turn)"
+test = "apps/ultar-printing/tests/dialog.rs, apps/ultar-printing/src/raster.rs"
+boards = "PrintDialog:1, PrintDialogPhone:1"
+note = "Entwurf Welle 4; the backs as PWG 5102.4 asks"
+
+[action."print.trust"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs, system/services/ultar-print/src/work.rs (trust)"
+test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs, platform/ultar-desktop/tests/test_langs.rs"
+boards = "PrintKey:1"
+note = "Entwurf Welle 4"
+
+[action."sheet.losses.ok"]
+status = "ok"
+impl = "apps/ultar-sheet/src/losses.rs"
+test = "apps/ultar-sheet/tests/lossy.rs"
+boards = "SheetLosses:1, SheetLossesPhone:1"
+note = "Ask::Lossy; Escape is the same answer"
+
+[action."sheet.losses.show"]
+status = "ok"
+impl = "apps/ultar-sheet/src/build.rs"
+test = "apps/ultar-sheet/tests/lossy.rs"
+boards = "SheetLosses:1, SheetLossesPhone:1"
+note = "Cmd::Losses"
+
+# medien-w4: Ende

@@ -210,7 +210,7 @@ fn every_choice_of_the_form_fits() {
         act(
             &mut app,
             field(Field::AllDay),
-            ActionKind::Toggled(repeat % 2 == 0),
+            ActionKind::Toggled(repeat.is_multiple_of(2)),
         );
         wrong.extend(look(&mut app, "ober-kalender-formular-wahl-handy"));
     }

@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
+use crate::sheet_blocks::{sum_of_products, Arg};
 use crate::style::CellStyle;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -401,6 +402,29 @@ enum Tok {
     Comma,
 }
 
+/// Whole columns or rows, with or without a sheet: `A:C`, `'My sheet'!$2:$4`.
+fn whole_range(r: &str) -> Option<RangeRef> {
+    let (sheet, lines) = match r.rsplit_once('!') {
+        Some((sheet, lines)) => (Some(sheet.trim_matches('\'').to_owned()), lines),
+        None => (None, r),
+    };
+    let (from, to) = crate::sheet_refs::whole_lines(lines)?;
+    Some((sheet, from, to))
+}
+
+/// Where whole rows (`2:4`) that begin at `at` end: they are the one reference that begins like
+/// a number.
+fn whole_rows(ch: &[char], at: usize) -> Option<usize> {
+    let digits = |from: usize| {
+        let rest = ch.get(from..)?;
+        let n = rest.iter().take_while(|c| c.is_ascii_digit()).count();
+        (n > 0).then_some(from + n)
+    };
+    let colon = digits(at).filter(|end| ch.get(*end) == Some(&':'))?;
+    let dollar = usize::from(ch.get(colon + 1) == Some(&'$'));
+    digits(colon + 1 + dollar)
+}
+
 fn lex(s: &str) -> Result<Vec<Tok>, String> {
     let ch: Vec<char> = s.chars().collect();
     let mut i = 0;
@@ -409,6 +433,11 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
         let c = ch[i];
         if c.is_whitespace() {
             i += 1;
+            continue;
+        }
+        if let Some(end) = whole_rows(&ch, i) {
+            out.push(Tok::Ref(ch[i..end].iter().collect()));
+            i = end;
             continue;
         }
         if c.is_ascii_digit() || (c == '.' && i + 1 < ch.len() && ch[i + 1].is_ascii_digit()) {
@@ -635,7 +664,8 @@ impl Parser {
                 Ok(Ast::Call(n, args))
             }
             Some(Tok::Ref(r)) => {
-                let (sh, a, b) = parse_range(&r).ok_or_else(|| format!("#NAME? {r}"))?;
+                let known = parse_range(&r).or_else(|| whole_range(&r));
+                let (sh, a, b) = known.ok_or_else(|| format!("#NAME? {r}"))?;
                 let is_range = r.contains(':');
                 Ok(Ast::Ref(sh, a, b, is_range))
             }
@@ -669,6 +699,7 @@ pub const FUNCTIONS: &[&str] = &[
     "COUNTA",
     "COUNTBLANK",
     "PRODUCT",
+    "SUMPRODUCT",
     "MEDIAN",
     "IF",
     "IFERROR",
@@ -721,35 +752,15 @@ pub const FUNCTIONS: &[&str] = &[
 pub(crate) struct Eval<'a> {
     pub(crate) wb: &'a Workbook,
     pub(crate) visiting: HashSet<(usize, u32, u32)>,
+    /// The cell whose formula is being calculated (row, column).
+    here: (u32, u32),
     depth: u32,
     now: f64,
     memo: Option<&'a crate::calc::Memo>,
 }
 
-/// Argument: einzelner Wert oder Bereich (Zeilen × Spalten)
-enum Arg {
-    One(Value),
-    Range(Vec<Vec<Value>>),
-}
-
-impl Arg {
-    fn flat(&self) -> Vec<Value> {
-        match self {
-            Arg::One(v) => vec![v.clone()],
-            Arg::Range(r) => r.iter().flatten().cloned().collect(),
-        }
-    }
-    fn one(self) -> Value {
-        match self {
-            Arg::One(v) => v,
-            Arg::Range(r) => r
-                .into_iter()
-                .next()
-                .and_then(|row| row.into_iter().next())
-                .unwrap_or(Value::Empty),
-        }
-    }
-}
+/// Ranges up to this many cells are read whole; of a larger one (`A:A`) only the used part.
+const WHOLE_RANGE: u64 = 1 << 16;
 
 fn verr(s: &str) -> Value {
     Value::Err(s.into())
@@ -819,15 +830,17 @@ impl<'a> Eval<'a> {
         Eval {
             wb,
             visiting: HashSet::new(),
+            here: (0, 0),
             depth: 0,
             now,
             memo,
         }
     }
 
-    /// The value of a parsed formula in `sheet`.
-    pub(crate) fn ast(&mut self, sheet: usize, a: &Ast) -> Value {
-        self.eval(sheet, a).one()
+    /// The value of the parsed formula `a` in the cell (sheet, row, column).
+    pub(crate) fn ast(&mut self, (sheet, r, c): (usize, u32, u32), a: &Ast) -> Value {
+        self.here = (r, c);
+        self.one(sheet, a)
     }
 
     pub(crate) fn cell(&mut self, sheet: usize, r: u32, c: u32) -> Value {
@@ -849,7 +862,9 @@ impl<'a> Eval<'a> {
                 return verr("#CIRC!");
             }
             self.depth += 1;
+            let reader = std::mem::replace(&mut self.here, (r, c));
             let v = self.formula(sheet, f);
+            self.here = reader;
             self.depth -= 1;
             self.visiting.remove(&(sheet, r, c));
             if let Some(m) = self.memo {
@@ -862,7 +877,7 @@ impl<'a> Eval<'a> {
 
     fn formula(&mut self, sheet: usize, f: &str) -> Value {
         match parse(f) {
-            Ok(a) => self.eval(sheet, &a).one(),
+            Ok(a) => self.one(sheet, &a),
             Err(e) => Value::Err(e.split(' ').next().unwrap_or("#ERROR!").to_string()),
         }
     }
@@ -871,6 +886,82 @@ impl<'a> Eval<'a> {
         match name {
             Some(n) => self.wb.sheet_index(n),
             None => Some(cur),
+        }
+    }
+
+    /// The one value `a` means where a single one is asked for: of a range the cell in the row
+    /// or the column of the formula itself, as Excel has it (`=A1:A9` in row 3 means A3).
+    fn one(&mut self, sheet: usize, a: &Ast) -> Value {
+        let (name, from, to) = match a {
+            Ast::Ref(name, from, to, true) => (name, from, to),
+            Ast::Un(o, e) => return unop(o, &self.one(sheet, e)),
+            Ast::Bin(o, l, r) => {
+                let l = self.one(sheet, l);
+                return binop(o, &l, &self.one(sheet, r));
+            }
+            Ast::Call(n, args) if n == "IF" => {
+                return match self.branch(sheet, args) {
+                    Ok(taken) => self.one(sheet, taken),
+                    Err(v) => v,
+                }
+            }
+            _ => {
+                let v = self.eval(sheet, a).flat();
+                return v.into_iter().next().unwrap_or(Value::Empty);
+            }
+        };
+        let line = |from: u32, to: u32, here: u32| match from == to {
+            true => Some(from),
+            false => (from..=to).contains(&here).then_some(here),
+        };
+        let Some(si) = self.sheet_of(sheet, name) else {
+            return verr("#REF!");
+        };
+        match (
+            line(from.0, to.0, self.here.0),
+            line(from.1, to.1, self.here.1),
+        ) {
+            (Some(r), Some(c)) => self.cell(si, r, c),
+            _ => verr("#VALUE!"),
+        }
+    }
+
+    /// What an `IF` stands for: the part its condition chooses (a range stays a range), or the
+    /// value when there is no such part.
+    fn branch<'b>(&mut self, sheet: usize, args: &'b [Ast]) -> Result<&'b Ast, Value> {
+        if args.len() < 2 {
+            return Err(verr("#N/A"));
+        }
+        match self.one(sheet, &args[0]).truthy()? {
+            true => Ok(&args[1]),
+            false => args.get(2).ok_or(Value::Bool(false)),
+        }
+    }
+
+    /// An `IF` where many values are asked for: the block its condition chooses, and with a
+    /// block of conditions the value each of them chooses.
+    fn choose(&mut self, sheet: usize, args: &[Ast]) -> Arg {
+        if args.len() < 2 {
+            return Arg::One(verr("#N/A"));
+        }
+        let condition = match self.eval(sheet, &args[0]) {
+            Arg::One(v) => v.truthy(),
+            many => {
+                let yes = self.eval(sheet, &args[1]);
+                let no = args.get(2).map(|a| self.eval(sheet, a));
+                let parts = [many, yes, no.unwrap_or(Arg::One(Value::Bool(false)))];
+                return Arg::each(&parts, |v| match v[0].truthy() {
+                    Ok(true) => v[1].clone(),
+                    Ok(false) => v[2].clone(),
+                    Err(e) => e,
+                });
+            }
+        };
+        match (condition, args.get(2)) {
+            (Ok(true), _) => self.eval(sheet, &args[1]),
+            (Ok(false), Some(no)) => self.eval(sheet, no),
+            (Ok(false), None) => Arg::One(Value::Bool(false)),
+            (Err(e), _) => Arg::One(e),
         }
     }
 
@@ -888,27 +979,25 @@ impl<'a> Eval<'a> {
                     return Arg::One(self.cell(si, p.0, p.1));
                 }
                 // große Bereiche (A:A) auf den benutzten Bereich begrenzen
-                let (er, ec) = self.wb.sheets[si].extent();
-                let r1 = q.0.min(er.saturating_sub(1).max(p.0));
-                let c1 = q.1.min(ec.saturating_sub(1).max(p.1));
+                let (mut r1, mut c1) = *q;
+                let long = |from: u32, to: u32| u64::from(to.saturating_sub(from)) + 1;
+                if long(p.0, r1) * long(p.1, c1) > WHOLE_RANGE {
+                    let (er, ec) = self.wb.sheets[si].extent();
+                    r1 = r1.min(er.saturating_sub(1).max(p.0));
+                    c1 = c1.min(ec.saturating_sub(1).max(p.1));
+                }
                 Arg::Range(
                     (p.0..=r1)
                         .map(|r| (p.1..=c1).map(|c| self.cell(si, r, c)).collect())
                         .collect(),
                 )
             }
-            Ast::Un(o, e) => {
-                let v = self.eval(sheet, e).one();
-                match v.num() {
-                    Ok(n) => Arg::One(Value::Num(if *o == "-" { -n } else { n })),
-                    Err(e) => Arg::One(e),
-                }
-            }
+            Ast::Un(o, e) => Arg::each(&[self.eval(sheet, e)], |v| unop(o, &v[0])),
             Ast::Bin(o, l, r) => {
-                let l = self.eval(sheet, l).one();
-                let r = self.eval(sheet, r).one();
-                Arg::One(binop(o, &l, &r))
+                let sides = [self.eval(sheet, l), self.eval(sheet, r)];
+                Arg::each(&sides, |v| binop(o, &v[0], &v[1]))
             }
+            Ast::Call(n, args) if n == "IF" => self.choose(sheet, args),
             Ast::Call(n, args) => Arg::One(self.call(sheet, n, args)),
         }
     }
@@ -946,7 +1035,7 @@ impl<'a> Eval<'a> {
         }
         macro_rules! num {
             ($i:expr) => {
-                match self.eval(sheet, &args[$i]).one().num() {
+                match self.one(sheet, &args[$i]).num() {
                     Ok(n) => n,
                     Err(e) => return e,
                 }
@@ -954,7 +1043,7 @@ impl<'a> Eval<'a> {
         }
         macro_rules! txt {
             ($i:expr) => {{
-                let v = self.eval(sheet, &args[$i]).one();
+                let v = self.one(sheet, &args[$i]);
                 if v.is_err() {
                     return v;
                 }
@@ -972,6 +1061,11 @@ impl<'a> Eval<'a> {
         match name {
             "SUM" => Value::Num(nums!().iter().sum()),
             "PRODUCT" => Value::Num(nums!().iter().product()),
+            "SUMPRODUCT" => {
+                need!(1);
+                let parts: Vec<Arg> = args.iter().map(|a| self.eval(sheet, a)).collect();
+                sum_of_products(&parts)
+            }
             "AVERAGE" => {
                 let v = nums!();
                 if v.is_empty() {
@@ -1019,26 +1113,11 @@ impl<'a> Eval<'a> {
                 }
                 Value::Num(if name == "COUNTA" { n } else { blank } as f64)
             }
-            "IF" => {
-                need!(2);
-                let c = self.eval(sheet, &args[0]).one();
-                match c.truthy() {
-                    Ok(true) => self.eval(sheet, &args[1]).one(),
-                    Ok(false) => {
-                        if args.len() > 2 {
-                            self.eval(sheet, &args[2]).one()
-                        } else {
-                            Value::Bool(false)
-                        }
-                    }
-                    Err(e) => e,
-                }
-            }
             "IFERROR" => {
                 need!(2);
-                let v = self.eval(sheet, &args[0]).one();
+                let v = self.one(sheet, &args[0]);
                 if v.is_err() {
-                    self.eval(sheet, &args[1]).one()
+                    self.one(sheet, &args[1])
                 } else {
                     v
                 }
@@ -1066,7 +1145,7 @@ impl<'a> Eval<'a> {
             }
             "NOT" => {
                 need!(1);
-                match self.eval(sheet, &args[0]).one().truthy() {
+                match self.one(sheet, &args[0]).truthy() {
                     Ok(b) => Value::Bool(!b),
                     Err(e) => e,
                 }
@@ -1167,7 +1246,7 @@ impl<'a> Eval<'a> {
             "TEXTJOIN" => {
                 need!(3);
                 let sep = txt!(0);
-                let skip = match self.eval(sheet, &args[1]).one().truthy() {
+                let skip = match self.one(sheet, &args[1]).truthy() {
                     Ok(b) => b,
                     Err(e) => return e,
                 };
@@ -1185,7 +1264,7 @@ impl<'a> Eval<'a> {
             "SUMIF" | "COUNTIF" | "AVERAGEIF" => {
                 need!(2);
                 let range = self.eval(sheet, &args[0]).flat();
-                let crit = self.eval(sheet, &args[1]).one();
+                let crit = self.one(sheet, &args[1]);
                 let sumr = if args.len() > 2 {
                     self.eval(sheet, &args[2]).flat()
                 } else {
@@ -1215,13 +1294,13 @@ impl<'a> Eval<'a> {
             }
             "VLOOKUP" | "HLOOKUP" => {
                 need!(3);
-                let key = self.eval(sheet, &args[0]).one();
+                let key = self.one(sheet, &args[0]);
                 let Arg::Range(t) = self.eval(sheet, &args[1]) else {
                     return verr("#N/A");
                 };
                 let idx = num!(2) as usize;
                 let exact = if args.len() > 3 {
-                    !self.eval(sheet, &args[3]).one().truthy().unwrap_or(true)
+                    !self.one(sheet, &args[3]).truthy().unwrap_or(true)
                 } else {
                     false
                 };
@@ -1275,7 +1354,7 @@ impl<'a> Eval<'a> {
             }
             "MATCH" => {
                 need!(2);
-                let key = self.eval(sheet, &args[0]).one();
+                let key = self.one(sheet, &args[0]);
                 let v = self.eval(sheet, &args[1]).flat();
                 match v.iter().position(|x| eq_val(x, &key)) {
                     Some(i) => Value::Num((i + 1) as f64),
@@ -1284,7 +1363,7 @@ impl<'a> Eval<'a> {
             }
             "ISERROR" => {
                 need!(1);
-                Value::Bool(self.eval(sheet, &args[0]).one().is_err())
+                Value::Bool(self.one(sheet, &args[0]).is_err())
             }
             "DATE" => {
                 need!(3);
@@ -1314,15 +1393,15 @@ impl<'a> Eval<'a> {
             }
             "ISNUMBER" => {
                 need!(1);
-                Value::Bool(matches!(self.eval(sheet, &args[0]).one(), Value::Num(_)))
+                Value::Bool(matches!(self.one(sheet, &args[0]), Value::Num(_)))
             }
             "ISBLANK" => {
                 need!(1);
-                Value::Bool(matches!(self.eval(sheet, &args[0]).one(), Value::Empty))
+                Value::Bool(matches!(self.one(sheet, &args[0]), Value::Empty))
             }
             "ISTEXT" => {
                 need!(1);
-                Value::Bool(matches!(self.eval(sheet, &args[0]).one(), Value::Text(_)))
+                Value::Bool(matches!(self.one(sheet, &args[0]), Value::Text(_)))
             }
             "VALUE" => {
                 need!(1);
@@ -1368,6 +1447,14 @@ fn eq_val(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Num(x), Value::Num(y)) => (x - y).abs() < 1e-12,
         _ => a.text().to_lowercase() == b.text().to_lowercase(),
+    }
+}
+
+/// A sign in front: `-` turns it round, `+` changes nothing.
+fn unop(o: &str, v: &Value) -> Value {
+    match v.num() {
+        Ok(n) => Value::Num(if o == "-" { -n } else { n }),
+        Err(e) => e,
     }
 }
 

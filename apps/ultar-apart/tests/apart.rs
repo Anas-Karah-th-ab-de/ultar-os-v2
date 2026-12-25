@@ -44,7 +44,7 @@ fn the_helper_can_do_nothing_but_answer() {
     assert_eq!(
         String::from_utf8(can).unwrap(),
         "",
-        "f file, s socket, p program, e environment"
+        "f file, s socket, p program, a memory, e environment"
     );
 }
 
