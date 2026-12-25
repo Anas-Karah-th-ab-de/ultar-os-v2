@@ -10,6 +10,8 @@
  * 3. A call may name a buffer in a part of the main stack the program never touched (a large array of a
  *    function, `read` as its first use): the kernel puts the pages in place as at an access of the program.
  *    Below the growth area it stays EFAULT.
+ * 4. Memory `mmap` gives without the right to write has none: the guard page the C library puts below the stack of
+ *    every thread is nothing but that. Until 25.12.2026 such a page became writable at its first use.
  * Built-in counter-checks (the test would notice a missing protection): the same runs with the marker
  * page put directly below the growth area by MAP_FIXED, and with the guard page left writable – the
  * marker must then be overwritten. A test that cannot see an overwrite proves nothing.
@@ -196,11 +198,44 @@ static void kernel_stack_pages(void) {
     check("Kern zuerst: Kind lief durch", waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 0);
 }
 
+/* writes the byte below its own stack: the last one of the guard page the C library made */
+static void *below_my_stack(void *arg) {
+    pthread_attr_t a;
+    void *low = arg;
+    size_t size = 0;
+    if (pthread_getattr_np(pthread_self(), &a) == 0 && pthread_attr_getstack(&a, &low, &size) == 0) *((volatile char *)low - 1) = 1;
+    return NULL;
+}
+
+/* the signal that ends a child which writes one byte: at `p`, or below the stack of a thread it starts (0: none did) */
+static int writer(volatile char *p) {
+    pid_t c = fork();
+    if (c == 0) {
+        pthread_t t;
+        if (p) *p = 1;
+        else if (pthread_create(&t, NULL, below_my_stack, NULL) || pthread_join(t, NULL)) _exit(3);
+        _exit(0);
+    }
+    int st = 0;
+    waitpid(c, &st, 0);
+    return WIFSIGNALED(st) ? WTERMSIG(st) : 0;
+}
+
+static void never_writable(void) {
+    volatile char *none = mmap(NULL, PAGE, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    volatile char *read_only = mmap(NULL, PAGE, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    check("mmap ohne Rechte und nur zum Lesen: schreiben -> SIGSEGV", writer(none) == SIGSEGV && writer(read_only) == SIGSEGV);
+    int zero = *read_only == 0 && mprotect((void *)read_only, PAGE, PROT_READ | PROT_WRITE) == 0;
+    check("mmap nur zum Lesen: Nullen; nach mprotect geht Schreiben", zero && writer(read_only) == 0);
+    check("Schutzseite, die die C-Bibliothek unter jeden Fadenstapel legt: schreiben -> SIGSEGV", writer(NULL) == SIGSEGV);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     kernel_stack_pages();
     main_stack();
     thread_stack();
+    never_writable();
     printf("STAPELTEST: %s\n", fails ? "FEHLER" : "ALLES OK");
     return fails ? 1 : 0;
 }
