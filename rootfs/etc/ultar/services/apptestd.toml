@@ -23,7 +23,7 @@ dirs = ["/data/ultar/apptest"]
 notify = true
 after = ["bus"]
 manual = true
-wake = ["call:apptest"]
+wake = ["call:apptest", "topic:account.removed"]
 idle_stop = 120
 restart = "on-failure"
 

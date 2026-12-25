@@ -171,6 +171,7 @@ fn report_document(a: &Device) -> std::path::PathBuf {
             uri: Some(format!("file://{}#line=3", source.display())),
             file: Some(source.to_str().unwrap().to_owned()),
         }),
+        window: Some(1),
     };
     assert_eq!(call(&app, &set).unwrap(), Done { ok: true });
     // An app cannot speak for another app, nor send anything itself.
@@ -284,7 +285,11 @@ fn system_dialog(d: &Device, accept: bool) -> mpsc::Receiver<AskHandoff> {
         .serve("system.sysdialog", "sysdialog", move |request| {
             if let Ok(question) = request.decode::<AskHandoff>() {
                 let _ = tx.send(question);
-                let _ = request.reply(&HandoffDecision::plain(accept));
+                let decision = HandoffDecision {
+                    activation_token: accept.then_some(77),
+                    ..HandoffDecision::plain(accept)
+                };
+                let _ = request.reply(&decision);
             }
         });
     asked
@@ -310,6 +315,9 @@ fn the_system_dialog_asks_and_its_answer_decides() {
     // Accepted there: the launcher opens it, the sender learns it.
     let start = b.started.recv_timeout(WAIT).unwrap();
     assert_eq!(start.app, "editor");
+    let token = start.activation_token;
+    // it takes the keyboard with the press on Accept
+    assert_eq!(token, Some(77));
     let mut seen = Vec::new();
     assert!(wait_until(WAIT, || {
         while let Ok(Some(p)) = progress_a.try_recv() {

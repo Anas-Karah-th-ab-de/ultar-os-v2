@@ -304,7 +304,11 @@ pub fn roots(folder: &std::path::Path) -> Vec<Key> {
     files
         .filter(|p| p.extension().is_some_and(|e| e == "ed25519"))
         .filter_map(|p| std::fs::read_to_string(p).ok())
-        .flat_map(|t| t.lines().filter_map(|l| unhex(l.trim())).collect::<Vec<_>>())
+        .flat_map(|t| {
+            t.lines()
+                .filter_map(|l| unhex(l.trim()))
+                .collect::<Vec<_>>()
+        })
         .collect()
 }
 

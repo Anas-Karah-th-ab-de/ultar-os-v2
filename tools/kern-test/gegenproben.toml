@@ -383,8 +383,8 @@ rot = 'VERBUND-ZWEI: FEHLER'
 tor = ["IPV6-E2E"]
 fehler = "the machine answers over IPv6 although IPv6 is off"
 datei = "kernel/ultar-kern/src/ip6.rs"
-alt = 'let Some(p) = f.get(14..).filter(|_| on()) else { return };'
-neu = 'let Some(p) = f.get(14..) else { return };'
+alt = 'let Some(p) = f.get(14..).filter(|_| on() && !guest) else { return };'
+neu = 'let Some(p) = f.get(14..).filter(|_| !guest) else { return };'
 rot = 'FEHLER'
 
 [[probe]]

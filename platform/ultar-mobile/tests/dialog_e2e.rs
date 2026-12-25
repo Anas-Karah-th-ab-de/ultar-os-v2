@@ -137,6 +137,7 @@ impl World {
                 app: "editor".into(),
                 size: Some(1_258_291),
                 stage: Stage::State,
+                draft: false,
             };
             client
                 .call(&offer, Duration::from_secs(30))

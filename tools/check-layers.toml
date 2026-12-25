@@ -416,6 +416,13 @@ from = "system-services"
 to = "platform"
 crates = ["platform/ultar-pick"]
 
+# Ultar Office's starter and its file window say with it which document the office shows
+# (`ultar_pick::opened`, "continue on another device"): the office itself says nothing.
+[[allow]]
+from = "external"
+to = "platform"
+crates = ["platform/ultar-pick"]
+
 [[allow]]
 from = "system-core"
 to = "platform"

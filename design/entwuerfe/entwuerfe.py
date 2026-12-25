@@ -48,7 +48,10 @@ NEW = {
     'installer.repair.confirm': ('Repair: the disk name typed again confirms that the system is rewritten; the data partition and the partition table stay untouched.', 'P5.7'),
 }
 import medien as _medien   # Welle 4: Editor, Drucken, PDF, Bilder, Kamera, Texterkennung, Medien
-NEW.update(_medien.NEW)
+import personen as _personen   # Welle 4: Abmelden, Benutzer wechseln, Anmelden (1.6)
+WAVE4 = {n: m for m in (_medien, _personen) for n in m.BOARDS}   # board -> its module
+for m in (_medien, _personen):
+    NEW.update(m.NEW)
 assert not set(NEW) & APPROVED, 'draft action already approved: %s' % sorted(set(NEW) & APPROVED)
 for k, (text, rowno) in NEW.items():
     _actions.ACTIONS[k] = (text, 'TAF-1 %s' % rowno)
@@ -61,10 +64,10 @@ for k, (d, meaning) in NEW_ICONS.items():
 
 META = {}   # board -> (OFFEN-PLAN rows, German description)
 # Boards drafted after the owner's approval of 21.12.2026: shown as drafts until he approves them.
-PENDING = {'InstallerRepair.dc.html'} | {n + '.dc.html' for n in _medien.BOARDS}
+PENDING = {'InstallerRepair.dc.html'} | {n + '.dc.html' for n in WAVE4}
 def status_of(n):
-    if n[:-8] in _medien.BOARDS:
-        return _medien.STATUS + '; gebaut'
+    if n[:-8] in WAVE4:
+        return WAVE4[n[:-8]].STATUS + '; gebaut'
     return 'ENTWURF – Freigabe durch den Inhaber offen' if n in PENDING else 'freigegeben 21.12.2026, Umsetzung offen'
 def draft(name, theme='dark', rtl=True):
     begin(name + '.dc.html', theme, rtl)
@@ -102,6 +105,7 @@ done('تثبيت Ultar OS – القرص: إصلاح', 320, 200, frame(9, 'إص�
      'P5.7', 'Installer · Schritt Platte: „Ultar OS reparieren“ – vorhandenes Ultar erkannt, System neu, Daten und Partitionstabelle bleiben; Bestätigung durch Eintippen des Plattennamens; Hinweis Wiederherstellungsschlüssel (ENTWURF, Freigabe offen)')
 
 _medien.draw(draft, done)
+_personen.draw(draft, done)
 
 # =====================================================================================================
 # checks, layout, click list, index
@@ -143,7 +147,7 @@ for n in NAMES:
     f = os.path.join(OUT, n); s = open(f, encoding='utf-8').read()
     rows_, text_ = META[n]
     if n in PENDING:
-        wave4 = _medien.STATUS if n[:-8] in _medien.BOARDS else 'ENTWURF – Freigabe durch den Inhaber offen'
+        wave4 = WAVE4[n[:-8]].STATUS if n[:-8] in WAVE4 else 'ENTWURF – Freigabe durch den Inhaber offen'
         s = s.replace('<title>', '<title>%s · ' % wave4, 1)
         s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="entwurf; freigabe durch den inhaber offen; OFFEN-PLAN %s">' % rows_, 1)
     else:

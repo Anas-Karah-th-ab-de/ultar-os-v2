@@ -30,6 +30,7 @@ fn question() -> Question {
         app: String::new(),
         size: None,
         stage: Stage::RemoteView,
+        draft: false,
     })
 }
 

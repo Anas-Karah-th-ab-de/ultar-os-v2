@@ -51,19 +51,6 @@ pub enum State {
     TooBig,
 }
 
-/// What the mesh is told: the open workbook, sheet and cell.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Report {
-    /// `files://` URI of the workbook, with sheet and cell as fragment.
-    pub uri: Option<String>,
-    /// File name (or the name of a new workbook).
-    pub name: String,
-    /// Sheet name.
-    pub sheet: String,
-    /// Cell, like `B7`.
-    pub cell: String,
-}
-
 #[derive(Default)]
 pub(crate) struct Nodes {
     pub grid: Option<NodeId>,
@@ -202,44 +189,6 @@ impl SheetApp {
             .unwrap_or_else(|| self.t("sheet.untitled"));
         let dot = if self.core.book.dirty() { "• " } else { "" };
         format!("{dot}{name} – {}", self.t("app.sheet.name"))
-    }
-
-    /// What the mesh is told.
-    pub fn report(&self) -> Report {
-        let b = &self.core.book;
-        let sheet = b.sheet().name.clone();
-        let (r, c) = self.core.sel.active;
-        let uri = b
-            .path
-            .as_deref()
-            .and_then(|p| crate::place::uri_of(p, &self.areas))
-            .map(|u| crate::place::with_spot(&u, &sheet, r, c));
-        Report {
-            uri,
-            name: b.name().unwrap_or_else(|| self.t("sheet.untitled")),
-            sheet,
-            cell: ultar_office::sheet::cell_name(r, c),
-        }
-    }
-
-    /// The saved file of the workbook (it travels with the activity to another device);
-    /// `None` while there are unsaved changes, because the file would not show them.
-    pub fn shared_file(&self) -> Option<std::fs::File> {
-        let b = &self.core.book;
-        b.shared_file().filter(|_| !b.dirty())
-    }
-
-    /// Names the file [`SheetApp::shared_file`] opens (`None`: nothing to offer now).
-    pub fn shared_key(&self) -> Option<String> {
-        let b = &self.core.book;
-        b.shared_key().filter(|_| !b.dirty())
-    }
-
-    /// The path of the saved workbook, when the app opened it by its path; `None` while
-    /// there are unsaved changes.
-    pub fn file_on_this_device(&self) -> Option<PathBuf> {
-        let b = &self.core.book;
-        b.path.clone().filter(|_| !b.dirty())
     }
 
     /// The node of a command's button (tests and the window).

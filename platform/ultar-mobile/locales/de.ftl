@@ -209,6 +209,7 @@ mobile.dialog.handoff.text = Dein Gerät {name} möchte, dass du hier fortsetzt,
 mobile.dialog.handoff.file = Datei von {name} empfangen?
 mobile.dialog.handoff.file.text = Dein Gerät {name} möchte dir diese Datei senden. Vor deiner Annahme wird nichts gespeichert.
 mobile.dialog.handoff.same_place = an derselben Stelle
+mobile.dialog.handoff.draft = Entwurf: Die Änderungen sind auf {name} noch nicht gespeichert.
 mobile.dialog.handoff.paired = Gekoppeltes Gerät
 mobile.dialog.handoff.encrypted = Ende-zu-Ende verschlüsselt
 mobile.dialog.handoff.system = Frage des Systems · ohne Antwort nach einer Minute abgelehnt
