@@ -4591,6 +4591,7 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
     if !with(|p| crate::rlimit::as_erlaubt(p, len)).unwrap_or(true) {
         return -ENOMEM;
     }
+    crate::vmplace::own_view_first(addr, len, flags);
     if flags & 0x20 == 0 {
         if let Some(e) = file_unmappable(fd) {
             return e;

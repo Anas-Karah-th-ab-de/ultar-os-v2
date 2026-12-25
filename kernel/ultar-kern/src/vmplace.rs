@@ -4,14 +4,16 @@
 //! The user half has three areas (paging.rs): the window for fixed-address programs, the second low
 //! window (Wine's preloader, the Windows shared user data page) and the upper user area. Below the
 //! upper area lies the kernel's identity map; nothing of a process may go there – unless it has a view of its
-//! own (`paging/sicht.rs`): then everything from 4 GiB on is its own as well. `MAP_FIXED_NOREPLACE`
+//! own (`paging/sicht.rs`): then everything from 4 GiB on is its own as well. It gets one when it insists on an address
+//! there ([`own_view_first`]). Where that is not possible, `MAP_FIXED_NOREPLACE`
 //! in the identity map answers `ENOMEM` above 4 GiB (as Linux for an address outside the process's address space) and
 //! `EEXIST` below: Wine searches a gap in 64-KiB steps while it gets `EEXIST` and gives a gap up on any
 //! other error – from 4 GiB up to the upper area that search would take hundreds of millions of steps
 //! (a 64-bit program's image base 0x140000000 starts it), below 4 GiB it finds the low windows.
 
-use crate::paging::{BIG_END, BIG_LOW, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
+use crate::paging::{self, BIG_END, BIG_LOW, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
 use crate::proc::Proc;
+use alloc::sync::Arc;
 
 const EEXIST: i64 = 17;
 const ENOMEM: i64 = 12;
@@ -66,6 +68,30 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
     };
     p.g.vm.mmap_next = v + len + 4096;
     Ok(v)
+}
+
+/// Before the calling program is given a place: does it insist on an address that only a view of its own has
+/// (`paging/sicht.rs`), it gets one, with all that it has mapped so far. Most 64-bit Windows programs without
+/// relocations are bound to 0x140000000 (OFFEN-PLAN 2.22). Everybody else keeps the common view: in one of their own the
+/// tables change twice in every system call. Only while it is the one task in its address space – Wine maps a
+/// program before that starts a thread –, else, or without memory for the tables, [`place`] refuses as before.
+pub fn own_view_first(addr: u64, len: u64, flags: u64) {
+    if flags & (MAP_FIXED | MAP_FIXED_NOREPLACE) == 0 || addr < WIN_LOW || !paging::only_own_view(addr, addr.saturating_add(len)) {
+        return;
+    }
+    let moved = crate::syscall::with(|p| {
+        if p.space().own_view() || p.space().is_multi() {
+            return None;
+        }
+        let new = Arc::new(p.space().with_own_view()?);
+        p.g.space = Some(new.clone());
+        new.activate();
+        Some(new)
+    });
+    // (the old one goes here, as in `execve`)
+    if let Some(new) = moved.flatten() {
+        paging::mark::exec(new);
+    }
 }
 
 /// Whether `[addr, addr + len)` reaches above 4 GiB and is no user range at all (the kernel's identity

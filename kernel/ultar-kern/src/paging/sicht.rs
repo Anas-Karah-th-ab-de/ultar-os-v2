@@ -1,5 +1,6 @@
 //! Die eigene Benutzer-Sicht eines Adressraums (`kpti.rs`, OFFEN-PLAN 7.14, 3.16, 2.22): mit KPTI hat jeder eine,
-//! ohne KPTI nur ein Programm, das Platz für Windows-Programme macht (`proc.rs`, `load_elf`).
+//! ohne KPTI nur ein Programm, das auf einer Adresse besteht, die es nur dort gibt – beim Start (`proc.rs`, `load_elf`)
+//! oder von dem Augenblick an, in dem es sie verlangt (`vmplace.rs`, `own_view_first`).
 //!
 //! Kern- und Benutzer-Sicht liegen in einem 8-KiB-Block (der Eintritt schaltet über Bit 12
 //! von CR3 um). Im oberen Benutzerbereich (ab `USER_HIGH`) teilen sich beide Sichten die Tabellen; nur der

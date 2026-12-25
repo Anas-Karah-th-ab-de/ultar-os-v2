@@ -1,15 +1,18 @@
-// Wine's preloader in small (OFFEN-PLAN 2.22): a program bound to 0x7d400000, as that one is. It and what it starts have
-// memory at every address a Windows program insists on – most 64-bit ones without relocations at 0x140000000 –, whatever
-// memory the machine itself has there: the kernel gives such a program a view of its own (kernel/ultar-kern/src/paging/
-// sicht.rs), and everybody else keeps what they had. Every line passes unchanged on Linux 6.18.
+// Room for Windows programs (OFFEN-PLAN 2.22): a program that insists on an address gets it, whatever memory the machine
+// itself has there – most 64-bit Windows programs without relocations insist on 0x140000000. The kernel gives it a view of
+// its own at that moment (kernel/ultar-kern/src/vmplace.rs `own_view_first`, paging/sicht.rs), with all it has mapped so
+// far, and everybody else keeps what they had. This one is bound to 0x7d400000 as Wine's preloader is: where the common
+// view has no room there, it begins with a view of its own. Every line passes unchanged on Linux 6.18.
 //   vorlader              the checks; last line "VORLADER: ALLES OK"
 //   vorlader wo           prints where its stack and a new mapping lie
 #define _GNU_SOURCE
+#include <elf.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,23 +63,106 @@ static int slurp(const char *path, char *out, size_t size) {
     return f >= 0;
 }
 
+static char kpti[8192];
+
+// whether this program has a view of its own; -1: not the Ultar kernel
+static int own_view(void) {
+    return slurp("/proc/ultar/kpti", kpti, sizeof kpti) ? strstr(kpti, "benutzer-sicht (keine)") == NULL : -1;
+}
+
 static void view(void) {
-    static char t[8192];
-    if (!slurp("/proc/ultar/kpti", t, sizeof t)) {
+    int own = own_view();
+    if (own < 0) {
         printf("skip   not the Ultar kernel: no view to look at\n");
         return;
     }
-    check(strstr(t, "eigene-sicht bereit") != NULL, "the kernel can give a program a view of its own");
-    int ok = strstr(t, "fremde-kernseiten 0\n") && strstr(t, "selbstpruefung ok");
-    check(ok, "this program has one, and nothing of the kernel is in it but the entry pages");
-    if (!ok) printf("%s", t);
+    check(own && strstr(kpti, "fremde-kernseiten 0\n") && strstr(kpti, "selbstpruefung ok"), "it has a view of its own, and nothing of the kernel is in it but the entry pages");
+    if (failures) printf("%s", kpti);
+}
+
+static int wait_for(pid_t c) {
+    int st = -1;
+    return waitpid(c, &st, 0) == c && WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+// What the program has mapped before it insists on an address of a Windows program: all of it is still there afterwards
+static char *heap, *anon, *both, *file, *none;
+static int filed = -1, tell[2], answer[2];
+static pid_t with_us;
+static char name[64];
+#define PART (64 * PG)
+
+static void *sits(void *go) {
+    char b;
+    return read(*(int *)go, &b, 1) == 1 ? "went on" : NULL;
+}
+
+static void before(void) {
+    int own = own_view(), p[2];
+    if (own >= 0) printf("ok     it begins %s a view of its own\n", own ? "with" : "without");
+    check((uintptr_t)&failures >> 24 == 0x7d, "bound to 0x7d400000, and runs there");
+    // with a second thread at work the kernel may refuse; both go on
+    pid_t c = fork();
+    if (c == 0) {
+        pthread_t t;
+        void *end = NULL;
+        if (pipe(p) != 0 || pthread_create(&t, NULL, sits, &p[0]) != 0) _exit(2);
+        char *m = at(EXE, PG, RW, MAP_PRIVATE, -1);
+        int ok = m == EXE ? (*m = 1) : m == MAP_FAILED && errno == ENOMEM;
+        _exit(write(p[1], "g", 1) == 1 && pthread_join(t, &end) == 0 && end && ok ? 0 : 1);
+    }
+    check(c > 0 && wait_for(c) == 0, "beside a second thread: that address or ENOMEM, and both go on");
+    heap = malloc(PART + PG), heap += PG - (uintptr_t)heap % PG;
+    anon = mmap(NULL, PART, RW, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    both = mmap(NULL, PART, RW, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    none = mmap(NULL, PART, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    snprintf(name, sizeof name, "/tmp/vorlader-%d", (int)getpid());
+    filed = open(name, O_RDWR | O_CREAT | O_TRUNC, 0600);
+    int ok = heap && anon != MAP_FAILED && both != MAP_FAILED && none != MAP_FAILED && ftruncate(filed, PART) == 0;
+    file = mmap(NULL, PART, RW, MAP_SHARED, filed, 0);
+    check(ok && file != MAP_FAILED && pipe(tell) == 0 && pipe(answer) == 0, "memory of every kind");
+    fill(heap, PART, 11), fill(anon, PART, 12), fill(both, PART, 13), fill(file, PART, 14);
+    with_us = fork(); // shares the pages with us meanwhile; it changes what is common to both, we change what is ours
+    if (with_us == 0) {
+        char b;
+        if (read(tell[0], &b, 1) != 1) _exit(1);
+        ok = filled(heap, PART, 11) && filled(anon, PART, 12) && filled(both, PART, 21) && filled(file, PART, 22);
+        fill(both, PART, 23), fill(file, PART, 24);
+        _exit(write(answer[1], "a", 1) == 1 && ok ? 0 : 1);
+    }
+}
+
+static void after(void) {
+    char b;
+    int ok = filled(heap, PART, 11) && filled(anon, PART, 12) && filled(both, PART, 13) && filled(file, PART, 14);
+    check(ok, "what it had mapped before is where it was");
+    fill(heap, PART, 19), fill(anon, PART, 20), fill(both, PART, 21), fill(file, PART, 22);
+    ok = write(tell[1], "t", 1) == 1 && read(answer[0], &b, 1) == 1 && wait_for(with_us) == 0;
+    check(ok, "a child from before has the old bytes, and what is shared with it stays so");
+    ok = filled(heap, PART, 19) && filled(anon, PART, 20) && filled(both, PART, 23) && filled(file, PART, 24);
+    check(ok, "and it changed ours only where it is shared");
+    uint64_t w = 0;
+    ok = pread(filed, &w, 8, PG) == 8 && w == ((uint64_t)(file + PG) ^ 24);
+    check(ok && mprotect(none, PG, RW) == 0 && !none[5] && (none[5] = 1), "the file has it, too; what was only reserved can be used");
+    munmap(anon, PART), munmap(both, PART), munmap(file, PART), munmap(none, PART);
+    close(filed), unlink(name);
+}
+
+static long now_ns(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000000000L + t.tv_nsec;
 }
 
 static void places(void) {
-    check((uintptr_t)&failures >> 24 == 0x7d, "bound to 0x7d400000, and runs there");
+    long t = now_ns();
+    char *exe = at(EXE, EXE_SIZE, RW, MAP_PRIVATE, -1);
+    printf("       the first wish took %ld us\n", (now_ns() - t) / 1000);
+    check(exe == EXE, "0x140000000: 256 MiB");
+    view();
+    after();
     char *shared = at((char *)0x7ffe0000UL, PG, RW, MAP_PRIVATE, -1);
     check(shared == (char *)0x7ffe0000UL && (*shared = 1), "0x7ffe0000: the page every Windows program shares with the system");
-    check(at(EXE, EXE_SIZE, RW, MAP_PRIVATE, -1) == EXE, "0x140000000: 256 MiB");
     check(at(DLL, 64 * MB, RW, MAP_PRIVATE, -1) == DLL, "0x180000000: 64 MiB");
     check(at(EXE + PG, PG, RW, MAP_PRIVATE, -1) == MAP_FAILED && errno == EEXIST, "a place that is taken: EEXIST");
     char *first = (char *)0x100000000UL, *last = (char *)0xffffffff000UL;
@@ -138,8 +224,7 @@ static void calls_and_files(void) {
     ok = ok && write(p[1], EXE + 3 * PG - 100, 5000) == 5000 && read(p[0], DLL + 5 * PG - 700, 5000) == 5000;
     check(ok && !memcmp(EXE + 3 * PG - 100, DLL + 5 * PG - 700, 5000), "write and read, from there to there");
     close(p[0]), close(p[1]);
-    char name[64], b[8] = "";
-    snprintf(name, sizeof name, "/tmp/vorlader-%d", (int)getpid());
+    char b[8] = "";
     int f = open(name, O_RDWR | O_CREAT | O_TRUNC, 0600);
     char *one = (char *)0x160000000UL, *both = (char *)0x161000000UL;
     ok = write(f, EXE, 8 * PG) == (ssize_t)(8 * PG) && at(one, 8 * PG, RW, MAP_PRIVATE, f) == one && at(both, 8 * PG, RW, MAP_SHARED, f) == both;
@@ -152,11 +237,6 @@ static void calls_and_files(void) {
     close(f), unlink(name);
     static char maps[1 << 16];
     check(slurp("/proc/self/maps", maps, sizeof maps) && strstr(maps, "\n140000000-150000000 rw-p"), "/proc/self/maps names it");
-}
-
-static int wait_for(pid_t c) {
-    int st = -1;
-    return waitpid(c, &st, 0) == c && WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 
 static void children(void) {
@@ -186,6 +266,24 @@ static void children(void) {
     for (int i = 0; i < n; i++)
         for (int j = 0; j < i; j++) same |= seen[i][0] == seen[j][0] || seen[i][1] == seen[j][1];
     check(!same, "four starts: stack and mappings at four places each");
+}
+
+// a program without relocations that is itself bound above 4 GiB: 64 bytes of header, one segment, `exit(42)`
+static void bound_above(void) {
+    struct { Elf64_Ehdr e; Elf64_Phdr p; unsigned char code[16]; } x = {
+        .e = {.e_ident = {0x7f, 'E', 'L', 'F', ELFCLASS64, ELFDATA2LSB, EV_CURRENT}, .e_type = ET_EXEC, .e_machine = EM_X86_64, .e_version = 1, .e_phoff = 64, .e_ehsize = 64, .e_phentsize = 56, .e_phnum = 1},
+        .p = {.p_type = PT_LOAD, .p_flags = PF_R | PF_X, .p_vaddr = 0x200000000UL, .p_filesz = sizeof x, .p_memsz = sizeof x, .p_align = PG},
+        .code = {0xb8, 60, 0, 0, 0, 0xbf, 42, 0, 0, 0, 0x0f, 0x05}, // mov eax, 60; mov edi, 42; syscall
+    };
+    x.e.e_entry = x.p.p_vaddr + offsetof(__typeof__(x), code);
+    int f = open(name, O_WRONLY | O_CREAT | O_TRUNC, 0700), ok = write(f, &x, sizeof x) == sizeof x && close(f) == 0;
+    pid_t c = fork();
+    if (c == 0) {
+        execl(name, "above", (char *)NULL);
+        _exit(127);
+    }
+    check(ok && c > 0 && wait_for(c) == 42, "a program that is bound to 0x200000000 itself runs");
+    unlink(name);
 }
 
 static volatile int wrong;
@@ -243,12 +341,10 @@ static void beside_others(void) {
     close(say[0]), close(go[0]), close(go[1]);
 }
 
-static void price(void) {
-    struct timespec a, b;
-    clock_gettime(CLOCK_MONOTONIC, &a);
+static void price(const char *when) {
+    long t = now_ns();
     for (int i = 0; i < 100000; i++) getppid();
-    clock_gettime(CLOCK_MONOTONIC, &b);
-    printf("       a system call: %ld ns\n", ((b.tv_sec - a.tv_sec) * 1000000000L + b.tv_nsec - a.tv_nsec) / 100000);
+    printf("       a system call %s: %ld ns\n", when, (now_ns() - t) / 100000);
 }
 
 int main(int argc, char **argv) {
@@ -257,15 +353,17 @@ int main(int argc, char **argv) {
         char *any = mmap(NULL, PG, RW, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         return printf("%x %x\n", (unsigned)((uintptr_t)&any >> 12), (unsigned)((uintptr_t)any >> 12)) < 0;
     }
-    view();
+    before();
+    price("before");
     places();
     used();
     calls_and_files();
     children();
+    bound_above();
     threads();
     beside_others();
     check(filled(EXE, EXE_SIZE, 1), "and at the end all is as it was");
-    price();
+    price("in a view of its own");
     if (failures) printf("VORLADER: %d FEHLER\n", failures);
     else printf("VORLADER: ALLES OK\n");
     return failures != 0;

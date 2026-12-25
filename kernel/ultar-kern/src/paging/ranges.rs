@@ -23,6 +23,11 @@ pub(super) fn low_window(own: bool, va: u64, end: u64) -> Option<(u64, u64)> {
     [first, second, third].into_iter().find(|w| va >= w.0 && end <= w.1 && va <= end)
 }
 
+/// Whether a program can lie in `[va, end)` only in a view of its own (`sicht.rs`), and the kernel can give it one.
+pub fn only_own_view(va: u64, end: u64) -> bool {
+    crate::kpti::bereit() && low_window(false, va, end).is_none() && low_window(true, va, end).is_some()
+}
+
 impl AddrSpace {
     /// Whether this address space has a view of its own (`sicht.rs`).
     pub fn own_view(&self) -> bool {

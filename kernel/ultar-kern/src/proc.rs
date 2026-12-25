@@ -6,7 +6,7 @@
 
 use crate::fs;
 use crate::isolation::rights::Rights;
-use crate::paging::{AddrSpace, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
+use crate::paging::{AddrSpace, USER_LOW, USER_LOW_END};
 use crate::trap::{ultar_back, ultar_resume, TrapFrame};
 use alloc::boxed::Box;
 use alloc::string::String;
@@ -934,12 +934,10 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
         3 => lay.pie,
         _ => return Err("ELF-Typ nicht unterstützt"),
     };
-    // Bound to the second low window is Wine's preloader alone: it makes room for a Windows program, which may insist on
-    // an address where the memory of the machine is mapped for everybody else (OFFEN-PLAN 2.22). It and what it
-    // starts get a view of their own (`paging/sicht.rs`).
+    // bound to an address that only a view of its own has (`paging/sicht.rs`): it gets one
     let mut parts = data[phoff..].chunks_exact(phent).take(phnum).filter(|p| u32le(p, 0) == 1);
-    let for_windows = typ == 2 && parts.any(|p| (WIN_LOW..WIN_END).contains(&u64le(p, 16)));
-    let mut sp = AddrSpace::new(for_windows).ok_or(NO_MEMORY)?;
+    let own_view = typ == 2 && parts.any(|p| crate::paging::only_own_view(u64le(p, 16), u64le(p, 16).saturating_add(u64le(p, 40))));
+    let mut sp = AddrSpace::new(own_view).ok_or(NO_MEMORY)?;
     let (top, phdr) = load_segments(&mut sp, data, base)?;
     let mut auxv: Vec<u8> = Vec::new();
     let prog_entry = base.checked_add(u64le(data, 24)).ok_or(OUTSIDE_USER)?;

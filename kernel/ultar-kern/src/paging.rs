@@ -239,6 +239,7 @@ pub mod wx;
 pub use cow::{counters as cow_counters, FutexKey, COW};
 use frames::tab;
 use ranges::low_window;
+pub use ranges::only_own_view;
 pub use sicht::{kern_tabelle_setzen, tabelle, ADDR_MASK};
 pub use guard::{hide as hide_guard, holds as guard_holds, is_guard, reclaim as reclaim_guards, set_guard};
 

@@ -804,9 +804,25 @@ rot = 'exec: a caught signal acts by default afterwards'
 tor = ["WINE-KERN"]
 fehler = "an occupied address wish answers with the wrong error"
 datei = "kernel/ultar-kern/src/vmplace.rs"
-alt = 'return Err(if outside_above_4g(addr, len) { -ENOMEM } else { -EEXIST });'
-neu = 'return Err(if outside_above_4g(addr, len) { -ENOMEM } else { -EINVAL });'
+alt = 'return Err(if outside_above_4g(p, addr, len) { -ENOMEM } else { -EEXIST });'
+neu = 'return Err(if outside_above_4g(p, addr, len) { -ENOMEM } else { -EINVAL });'
 rot = 'MAP_FIXED_NOREPLACE: occupied -> EEXIST'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "a program that insists on 0x140000000 gets no view of its own"
+datei = "kernel/ultar-kern/src/vmplace.rs"
+alt = 'if p.space().own_view() || p.space().is_multi() {'
+neu = 'if !p.space().own_view() || p.space().is_multi() {'
+rot = 'FEHLER 0x140000000: 256 MiB'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "every program has a view of its own and pays for it in every system call"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'let mut sp = AddrSpace::new(own_view).ok_or(NO_MEMORY)?;'
+neu = 'let mut sp = AddrSpace::new(own_view || typ == 2).ok_or(NO_MEMORY)?;'
+rot = 'FEHLER missing: ok     it begins without a view'
 
 [[probe]]
 tor = ["FOREIGN-APP-KERN"]
