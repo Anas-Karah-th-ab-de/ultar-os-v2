@@ -517,7 +517,7 @@ Das Hintergrundbild ist auf jedem Bildschirm zu sehen, die Symbole liegen auf de
 ## sound · Ton
 <!-- such: ton, lautstärke, lautsprecher, kopfhörer, mikrofon, stumm, audio, ausgabegerät, pegel -->
 
-Lautstärke und stumm stellst du in den Schnelleinstellungen; der Pfeil neben dem Regler wählt das Ausgabegerät. Unter Einstellungen › Ton gibt es dazu Ausgabe- und Eingabegerät, Mikrofon, Lautstärke je App und einen Pegel zum Prüfen.
+Lautstärke und stumm stellst du in den Schnelleinstellungen; der Pfeil neben dem Regler wählt das Ausgabegerät. Unter Einstellungen › Ton gibt es dazu Ausgabe- und Eingabegerät, Mikrofon, Lautstärke je App und einen Pegel zum Prüfen. Jedes Gerät steht dort mit seinem Namen, von zwei gleichen trägt eines eine 2. Ein gewähltes Headset bleibt gewählt, auch an einer anderen Buchse.
 
 Der Helfer versteht „stumm“, „Ton an“ und „Lautstärke 40“. Hörst du nichts: Abschnitt „Kein Ton“.
 

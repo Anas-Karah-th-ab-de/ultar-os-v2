@@ -517,7 +517,7 @@ The wallpaper is shown on every display, the icons are on the main one. If every
 ## sound · Sound
 <!-- such: sound, volume, speaker, speakers, headphones, microphone, mute, audio, output device, level -->
 
-You set volume and mute in the quick settings; the arrow next to the slider chooses the output device. Settings › Sound also has output and input device, microphone, volume per app and a level meter to check.
+You set volume and mute in the quick settings; the arrow next to the slider chooses the output device. Settings › Sound also has output and input device, microphone, volume per app and a level meter to check. Every device is listed by its name; of two that are the same, one has a 2. A headset you chose stays chosen, in another socket too.
 
 The helper understands "mute", "sound on" and "volume 40". If you hear nothing: section "No sound".
 
