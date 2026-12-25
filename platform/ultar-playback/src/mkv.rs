@@ -1,12 +1,12 @@
-//! Matroska and WebM files (`.mkv`, `.webm`): their H.264 pictures and their text tracks. The
+//! Matroska and WebM files (`.mkv`, `.webm`): their H.264 pictures and their subtitles. The
 //! sound is read by symphonia ([`crate::audio`]), which hands out no text track and whose
 //! packets do not say what a picture needs.
 //!
 //! A file is `Segment` → `Tracks` (what is in it) and `Cluster`s (a time, then blocks: a track
 //! number, a time against the cluster's, the data). Pictures are read block by block as they
 //! are shown; moving goes over the clusters' heads to the last one before the wanted time that
-//! begins with a key picture. Text tracks need a walk over every block's head
-//! ([`text_tracks`]) – the caller does that off the window's thread.
+//! begins with a key picture. Subtitle tracks need a walk over every block's head
+//! ([`subtitle_tracks`]) – the caller does that off the window's thread.
 
 mod lines;
 
@@ -15,7 +15,7 @@ use crate::h264::{H264, START};
 use crate::source::Source;
 use crate::video::VideoError;
 use crate::Picture;
-pub use lines::text_tracks;
+pub use lines::{subtitle_tracks, Subtitles};
 use std::time::Duration;
 
 const EBML: u32 = 0x1A45_DFA3;
@@ -66,7 +66,7 @@ pub fn is_mkv(source: &Source) -> bool {
 
 /// How a track's data is packed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Packed {
+pub(crate) enum Packed {
     /// As it is.
     Plain,
     /// The same first bytes were left out of every block.
@@ -245,7 +245,19 @@ fn packed(e: &mut Ebml, encodings: &Element) -> Packed {
 }
 
 impl Packed {
-    fn open(&self, data: Vec<u8>, max: usize) -> Option<Vec<u8>> {
+    /// The first bytes of what is packed in `data`, of which only the beginning is there: about
+    /// `n` of them, or fewer.
+    pub(crate) fn start(&self, data: Vec<u8>, n: usize) -> Option<Vec<u8>> {
+        match self {
+            Packed::Zlib => {
+                let done = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&data, n);
+                Some(done.unwrap_or_else(|cut| cut.output))
+            }
+            _ => self.open(data, n),
+        }
+    }
+
+    pub(crate) fn open(&self, data: Vec<u8>, max: usize) -> Option<Vec<u8>> {
         match self {
             Packed::Plain => Some(data),
             Packed::Stripped(first) => {

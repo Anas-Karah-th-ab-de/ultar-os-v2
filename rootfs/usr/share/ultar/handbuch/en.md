@@ -81,6 +81,7 @@ At the bottom (or at the top, as you set it) is the bar with pinned apps, the st
 - Super+Tab shows the overview of all windows.
 - Super+D shows the desktop and back.
 - Look of the bar, icons on the desktop and dock size are under Settings › Desktop and dock.
+- You set a background picture of your own in the app "Pictures": "More" › "As background".
 
 In Arabic the whole interface runs from right to left.
 
@@ -276,16 +277,18 @@ Without modem, SIM or network and in airplane mode the app says what is missing;
 
 The word processor writes and formats documents: bold, italic, underlined, struck through, size, colour, headings, lists, alignment and spacing; plus tables and pictures. Arabic runs from right to left per paragraph.
 
-- Open: .docx, .txt and .md. An .odt file is refused with the reason.
-- Save as .docx; export as PDF (Arabic and pictures too).
+- Open (Ctrl+O): .docx, .txt and .md. An .odt file is refused with the reason.
+- Save as .docx (Ctrl+S); export as PDF (Arabic and pictures too); print with Ctrl+P.
 - Find and replace (finds Arabic without vowel marks too); undo takes a replace back in one step.
 - Spelling with F7: goes once through the whole document, tables too, with suggestions; "Ignore" skips the word everywhere, the formatting stays.
 - Saving runs in the background, "Saving" is shown below meanwhile; on a slow drive the window closes only after that.
 - Closing or "New" with unsaved changes asks first. After a crash the app offers the automatically saved version.
 
-Known limit: exchange with Word or LibreOffice is only tested with rebuilt files; complex documents may look different. Careful: if another program changed the file meanwhile, "Save" overwrites that change without asking.
+- If another program changed the file meanwhile, "Save" asks what should count: overwrite, save a copy, or cancel.
 
-> Planned: a warning when a file was changed outside, and an "Open" command in the app.
+Word files: some things this app cannot keep, such as headers and footers, comments, footnotes, charts or fonts. If a file holds any, the app names them when it opens. As long as you do not save, the file stays as it is; before the first save the app puts the original beside it as "….original.docx".
+
+Known limit: elaborately designed documents may look different than in Word.
 
 ## app-sheet · Spreadsheet
 <!-- such: spreadsheet, excel, xlsx, csv, table, formula, calculate table, sort, sheet, cell -->
@@ -297,9 +300,12 @@ The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is r
 - Spelling with F7 across all sheets; formulas and numbers are left out.
 - Saving runs in the background, "Saving" is shown below meanwhile.
 - An Arabic sheet runs from right to left, the arrow keys follow.
-- Unsaved changes survive a crash and are offered again.
+- Formulas know whole columns and rows (A:A, 2:4); array formulas, table columns and named areas from Excel go on calculating.
+- Unsaved changes survive a crash and are offered again. If another program changed the file meanwhile, "Save" asks first.
 
-Known limits: italic is saved but not shown. Files from Excel or LibreOffice are only tested with rebuilt samples. A file changed outside is overwritten on saving without asking.
+Excel files: if a file holds charts, pictures, comments, merged cells or anything else this app cannot keep, it says when opening what would be lost and what stays; "What gets lost" in the bar shows it again at any time. As long as you do not save, the file stays as it is. Before the first save the app puts the original beside it as "….original.xlsx"; an .xlsm always becomes a new file.
+
+Known limit: not every function of Excel is there; an unknown one shows #NAME?, and the formula itself is kept on saving.
 
 ## app-pdf · PDF reader
 <!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark, read text, scanned pdf, searchable, black out, redact -->
@@ -343,20 +349,30 @@ The text editor edits plain text files. It keeps encoding (UTF-8, UTF-16, Window
 - Files that are too big or outside your places are refused with the reason.
 
 ## app-images · Pictures
-<!-- such: pictures, photos, image viewer, view photo, zoom, rotate, recognise text, scan text, ocr, black out, redact -->
+<!-- such: pictures, photos, image viewer, view photo, zoom, rotate, turn picture, crop, crop picture, edit picture, slideshow, slide show, wallpaper, change background, redact, black out, recognise text, scan text, ocr -->
 
-Pictures shows a photo together with the other pictures of its folder. Next and previous with the arrow keys (in Arabic the arrow towards the end of the line is "next"), zoom with buttons, mouse wheel or keys, rotate and move.
+Pictures shows a photo together with the other pictures of its folder. Next and previous with the arrow keys (in Arabic the arrow towards the end of the line is "next"), zoom with buttons, mouse wheel or keys, turn it with "Turn" (R). More commands are under "More".
 
-The "Text" button recognises text in the picture (Arabic and Latin script) and outlines it, slanted lines too. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns. "Black out" paints over words you tap or areas you drag; once saved, they are gone. Files that cannot be shown name the reason.
+- Open: "Open …" (Ctrl+O) or a double click in "Files".
+- Crop (key C): pull the frame at its corners and edges or move it with the arrow keys, choose a proportion if you like, then "Crop". Ctrl+Z takes it back.
+- Save: "Save as …" (Ctrl+S) writes the picture as you see it into a new file. The original stays as it is. Before a change that is not saved gets lost, Pictures asks.
+- Slide show (F5): the pictures of the folder on the whole screen, 3 to 60 seconds each. The space bar pauses, Esc ends it.
+- As background: puts the picture on the desktop as it is shown now. The way back to the system picture is Settings › Appearance › "Wallpaper type".
+- Text (T): recognises text in the picture (Arabic and Latin script), slanted lines too, and outlines it. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns. "Black out" beside it makes words you tap or areas you drag black for good; that too goes into a new file.
+- Print: Ctrl+P.
 
-Known limit: text recognition is tested with test data, not yet on real hardware.
+Files that cannot be shown name the reason; HEIC and AVIF are among them. When a drawing (SVG) takes too long you can stop opening it; after 20 seconds it stops by itself.
+
+Known limit: text recognition, cropping and your own background are tested under Linux, not yet on real hardware.
 
 ## app-media · Media
-<!-- such: media, music, video, play, player, movie, subtitles, playlist, video volume, mp4 -->
+<!-- such: media, music, video, play, player, movie, subtitles, turn on subtitles, playlist, video volume, mp4, srt, blu-ray, dvd -->
 
-Media plays music and videos: play, pause, seek with the slider, jumps and keys. You open a file in Files or with “Open…” in the empty window; Ctrl+O opens another one at any time. The other files of the folder make the playlist; after the end the next piece comes by itself. If an .srt file lies next to a video, the subtitles appear.
+Media plays music and videos: play, pause, seek with the slider, jumps and keys. You open a file in Files or with “Open…” in the empty window; Ctrl+O opens another one at any time. The other files of the folder make the playlist; after the end the next piece comes by itself. If a video has subtitles, they appear by themselves.
 
 Below are the volume and mute (M) of this app, subtitles, full screen (F) and the playlist with shuffle, repeat and “Save list”. Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. What cannot be played names the reason.
+
+Media takes subtitles from the film itself (MP4, MKV) or from a file of the same name next to it: .srt, .vtt, .ass, and the subtitles of a Blu-ray (.sup) or a DVD (.idx and .sub together). Text stands below the film, the pictures of a Blu-ray or DVD lie over it. The “Subtitles” button chooses the language, turns them off or adds another file. If they should never appear by themselves, turn off “Captions” in Settings › Accessibility.
 
 ## app-camera · Camera
 <!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos, copy text from paper, searchable pdf, zoom, self-timer, timer, second camera, switch camera, bar code, barcode, scan wifi code -->
@@ -777,7 +793,7 @@ Careful: if another program changed the file while it was open, "Save" overwrite
 ## fix-media · A video or music does not play
 <!-- such: video does not play, movie not working, music does not play, no picture video, play camera video, avi, video format -->
 
-Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera; other formats (VP9, AV1, H.265) it declines and names the reason. If there is no sound, check the slider of the app and the system volume (see "No sound"). Subtitles come from a file next to the video (.srt, .vtt, .ass), from the video file itself, or with “Add a subtitle file…”.
+Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera; other formats (VP9, AV1, H.265) it declines and names the reason. If there is no sound, check the slider of the app and the system volume (see "No sound"). If subtitles are missing, see the section “Media”.
 
 ## fix-storage · Storage full
 <!-- such: storage full, disk full, no space, hard disk full, storage space, clean up, free space -->

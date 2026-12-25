@@ -239,6 +239,14 @@ fn a_formula_excel_shares_over_cells_is_a_formula_in_each() {
     assert_eq!(xlsx::lossy_features(&fixture("excel-shared.xlsx")), [""; 0]);
 }
 
+/// `{=SUM(B2:B4*2)}`: the product is taken for every row, not only for the first.
+#[test]
+fn an_array_formula_comes_out_as_it_was_calculated() {
+    let wb = xlsx::read(&fixture("xlsxwriter-rich.xlsx")).unwrap();
+    assert_eq!(wb.sheets[0].get(5, 1), "=SUM(B2:B4*2)");
+    assert_eq!(val(&wb, 0, "B6"), Value::Num(120.0));
+}
+
 #[test]
 fn what_a_save_would_lose_is_named() {
     let named = xlsx::lossy_features(&fixture("xlsxwriter-rich.xlsx"));

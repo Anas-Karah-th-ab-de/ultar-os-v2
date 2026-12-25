@@ -30,6 +30,16 @@ impl ImagesApp {
         self.ui.add_sized(root, flex, Sizing::AUTO)
     }
 
+    /// A bar whose commands go on in another row where one has no room for them all.
+    pub(crate) fn new_rows(&mut self) -> Result<NodeId, UiError> {
+        let flex = Flex::row()
+            .wrap()
+            .padding(Padding::all(Space::S8))
+            .gap(Space::S8);
+        let root = self.ui.root();
+        self.ui.add_sized(root, flex, Sizing::AUTO)
+    }
+
     /// Commands that belong together; `grow`: the group takes the room left in its bar.
     pub(crate) fn group(&mut self, bar: NodeId, gap: Space, grow: bool) -> Result<NodeId, UiError> {
         let flex = Flex::row().gap(gap).cross(CrossAlign::Center);

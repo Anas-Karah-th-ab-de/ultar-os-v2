@@ -3,8 +3,10 @@
 //! dragging, and the name of a list to save.
 
 use crate::app::{Command, MediaApp};
-use crate::app_state::Wanted;
-use crate::files::SubTrack;
+use crate::app_state::{Inside, Wanted};
+use crate::files::{PictureFile, SubTrack};
+use std::fs::File;
+use ultar_place::has_ending;
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
@@ -55,6 +57,9 @@ impl MediaApp {
                 self.failed = Some(ultar_place::OpenError::Denied);
                 self.rebuild()?;
             }
+            ultar_pick::Picked::Open(kept, name) if has_ending(&name, &PictureFile::ENDINGS) => {
+                self.add_pictures(kept.into_file(), &name)?;
+            }
             ultar_pick::Picked::Open(kept, name) => {
                 let mut file = kept.into_file();
                 let bytes = ultar_pick::read_bounded(&mut file, crate::subtitles::MAX_FILE)
@@ -82,10 +87,25 @@ impl MediaApp {
             language: None,
             file: Some(name.to_owned()),
             cues,
+            pictures: None,
         });
         let last = self.subs.tracks.len() - 1;
         self.choose_track(Some(last))?;
         Ok(true)
+    }
+
+    /// A file of pictures the person chose: its first track is shown once it is looked through
+    /// ([`MediaApp::poll`]). An `.idx` and its `.sub` belong together; chosen alone, the other one
+    /// is looked for beside the video.
+    pub fn add_pictures(&mut self, file: File, name: &str) -> Result<(), UiError> {
+        let folder = self.place.as_ref().map(|p| p.folder.as_slice());
+        let pair = folder.filter(|f| !f.is_empty() && !has_ending(name, &["sup"]));
+        let pair = pair.and_then(|f| PictureFile::pair_in(&self.areas, f, name));
+        let chosen = pair.or_else(|| PictureFile::of(file, name));
+        let search = Inside::look(chosen.into_iter().collect(), None);
+        self.asking.failed = search.is_none();
+        self.subs.searches.extend(search.map(Inside::chosen));
+        self.rebuild()
     }
 
     /// The field of the question for the name of a list to save, while it is open.

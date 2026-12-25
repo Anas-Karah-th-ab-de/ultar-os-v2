@@ -1,34 +1,64 @@
 //! The subtitles while a video plays (part of [`crate::app::MediaApp`]): the tracks found
-//! inside a Matroska file, and the line of this moment below the picture.
+//! inside a Matroska file and in files of pictures, and the line of this moment: text below the
+//! film, a picture over it.
 
 use crate::app::MediaApp;
+use crate::app_pictures::Painting;
+use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::Label;
 
 impl MediaApp {
-    /// Takes the text tracks found inside a Matroska file; without a subtitle file beside it
-    /// (and none added meanwhile) the first one is shown.
+    /// Takes the tracks a search found. The first one of a file the person chose is shown; else
+    /// the first one of all, when there was none so far.
     pub(crate) fn take_inside(&mut self) -> Result<bool, UiError> {
-        let Some(search) = &self.subs.inside else {
-            return Ok(false);
-        };
-        let found = match search.take() {
-            Err(std::sync::mpsc::TryRecvError::Empty) => return Ok(false),
-            found => found.unwrap_or_default(),
-        };
-        self.subs.inside = None;
-        if found.is_empty() {
-            return Ok(false);
+        let mut done = None;
+        for (i, search) in self.subs.searches.iter().enumerate() {
+            match search.take() {
+                Err(TryRecvError::Empty) => {}
+                found => done = Some((i, found.unwrap_or_default())),
+            }
         }
-        let first = self.subs.tracks.is_empty();
+        let Some((i, found)) = done else {
+            return Ok(false);
+        };
+        let chosen = self.subs.searches.remove(i).wanted;
+        if found.is_empty() {
+            self.asking.failed |= chosen;
+            self.rebuild()?;
+            return Ok(chosen);
+        }
+        let before = self.subs.tracks.len();
         self.subs.tracks.extend(found);
-        let track = match first {
-            true => self.subs.by_itself(self.subs.tracks.len()),
-            false => self.subs.track,
+        let track = match before {
+            _ if chosen => Some(before),
+            0 => self.subs.by_itself(self.subs.tracks.len()),
+            _ => {
+                self.rebuild()?;
+                return Ok(true);
+            }
         };
         self.choose_track(track)?;
         Ok(true)
+    }
+
+    /// Whether a subtitle that is a picture lies over the film now.
+    pub fn paints_subtitle(&self) -> bool {
+        self.subs.painting.as_ref().is_some_and(Painting::shows)
+    }
+
+    /// The line of pictures of this moment is another one: it is painted over the film.
+    pub(crate) fn paint_line(&mut self) -> Result<bool, UiError> {
+        let now = self.time().map_or(Duration::ZERO, |t| t.0);
+        let Some(painting) = &mut self.subs.painting else {
+            return Ok(false);
+        };
+        let changed = painting.follow(now);
+        if changed {
+            self.redraw()?;
+        }
+        Ok(changed)
     }
 
     /// The person wants no captions by themselves (`accessibility.captions` off, handed over by

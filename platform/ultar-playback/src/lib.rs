@@ -8,6 +8,9 @@
 //! Two users: the browser (a page's `<audio>`/`<video>`, fetched into memory) and the media
 //! app (a file of a place, read from the disk as it plays: [`source::Source::File`]).
 //!
+//! Subtitles come as text ([`text`], [`mkv::subtitle_tracks`]) or, from Blu-ray and DVD, as
+//! pictures ([`pictures`]).
+//!
 //! Not supported yet: the pictures of VP8/VP9/AV1 and H.265 (they are named), sound of an AVI
 //! file other than 16-bit PCM, streams (HLS/DASH).
 
@@ -24,6 +27,7 @@ pub mod fixtures;
 pub mod gain;
 mod h264;
 pub mod mkv;
+pub mod pictures;
 pub mod player;
 pub mod sink;
 pub mod source;
