@@ -18,12 +18,11 @@ use crate::tools::{Call, Risk, Tool};
 /// Tools whose result is made by this system alone, in a fixed form: reading it does not
 /// taint the request. Every other tool's result can carry words of others (a document, a
 /// network or drive name, a device name, a notification, a note).
-pub const FIXED_OUTPUT: [&str; 16] = [
+pub const FIXED_OUTPUT: [&str; 15] = [
     "battery",
     "help",
     "what_can_you_do",
     "settings_panels",
-    "office_tools",
     "update_check",
     "set_volume",
     "mute",
@@ -73,6 +72,11 @@ impl Confirm {
             Self::Risk => "risk",
             Self::Data => "data",
         }
+    }
+
+    /// What the dialog tells the person beside the action: why a harmless step is asked at all.
+    pub fn why(self) -> Option<ultar_bus::Text> {
+        (self == Self::Data).then(|| ultar_bus::Text::key("agent.confirm.data"))
     }
 }
 

@@ -16,7 +16,6 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::devices;
-use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{
     Accessibility, Changed, Confirm, Get, GetReply, ListReply, ListRequest, PendingConfirmation,
     PendingReply, PendingResolved, Reset, ResetReply, Revert, Set, SetAccessibility, SetDisplays,
@@ -29,9 +28,11 @@ mod accessibility;
 mod confirm;
 mod convert;
 mod history;
+mod person;
 mod stats;
 
 use history::{remember, undo, Saver};
+use person::follow_person;
 
 pub use convert::{capabilities_from_bus, store_notice};
 pub use stats::ServerStats;
@@ -50,6 +51,8 @@ enum Input {
     Capabilities(devices::Capabilities),
     /// The person in front changed (`session.state`; `None`: nobody signed in).
     Person(Option<String>),
+    /// These accounts were removed (`account.removed`).
+    Removed(Vec<String>),
     Tick(SyncSender<()>),
     /// A request that waited for an administrator's password (`confirm.rs`).
     Confirmed(Box<confirm::Answer>),
@@ -294,23 +297,6 @@ impl Worker {
         true
     }
 
-    /// Another person came in front: their own values take effect; what loading their file
-    /// found is published like the report at the start.
-    fn person(&mut self, person: Option<&str>) {
-        match self.core.set_person(person) {
-            Ok(notices) if !notices.is_empty() => {
-                let report = StoreReport {
-                    notices: notices.iter().map(store_notice).collect(),
-                };
-                if self.bus.publish(&report).is_err() {
-                    self.stats.lost_events.fetch_add(1, Ordering::Relaxed);
-                }
-            }
-            Ok(_) => {}
-            Err(error) => (self.on_error)(&error),
-        }
-    }
-
     fn tick(&mut self) {
         let result = self.core.tick();
         self.after_write(result);
@@ -387,6 +373,7 @@ impl Worker {
                     self.stats.capability_report_taken();
                 }
                 Input::Person(person) => self.person(person.as_deref()),
+                Input::Removed(names) => self.removed(&names),
                 Input::Tick(done) => {
                     self.tick();
                     let _ = done.send(());
@@ -456,28 +443,6 @@ fn follow_capabilities(bus: &Client, forward: SyncSender<Input>) -> Result<(), B
         match reports.recv() {
             Ok(report) => {
                 if forward.send(Input::Capabilities(report)).is_err() {
-                    break;
-                }
-            }
-            Err(BusError::Lagged(_) | BusError::Malformed | BusError::MessageVersion { .. }) => {}
-            Err(_) => break,
-        }
-    })
-    .map(|_| ())
-}
-
-/// Hands the person in front (`session.state`, retained; only the session service may
-/// publish it) to the service thread: the values of the person's scope follow that person
-/// (OFFEN-PLAN 1.6). Without the right to follow it (an older policy) the default file stays in
-/// use for everybody, as before.
-fn follow_person(bus: &Client, forward: SyncSender<Input>) -> Result<(), BusError> {
-    let Ok(states) = bus.subscribe::<SessionState>() else {
-        return Ok(());
-    };
-    spawn("settingsd-person", move || loop {
-        match states.recv() {
-            Ok(state) => {
-                if forward.send(Input::Person(state.user)).is_err() {
                     break;
                 }
             }

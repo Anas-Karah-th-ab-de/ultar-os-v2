@@ -1,8 +1,10 @@
-//! "Your usual" (OFFEN-PLAN 5.3b, H10): the apps a person has open, kept under a name ("work"),
-//! and opened again when they ask for that name. Kept are only app ids the launcher named when
-//! the person said so – no window title, no document, no place on the screen – in one file of
-//! the person's own folder. Nothing starts by itself: opening needs the person's request, and
-//! after data from outside their yes in the system dialog as for every change.
+//! "Your usual" (OFFEN-PLAN 5.3b, H10): the apps a person has open and where their windows
+//! stand, kept under a name ("work"), and opened there again when they ask for that name. Kept
+//! are app ids the launcher named when the person said so, and the place of each app's window as
+//! a part of the screen (`shell.places`; on the phone there is none) – no window title, no
+//! document – in one file of the person's own folder. Nothing starts by itself: opening needs
+//! the person's request, and after data from outside their yes in the system dialog as for every
+//! change.
 
 use crate::flows::id_of;
 use crate::toolbox::{done, BusTools, BAD, CALL_TIME};
@@ -11,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use ultar_bus::messages::launcher::{AppStatus, List, Role, Start};
+use ultar_bus::messages::shell_places::{AppPlace, Arrange, Places};
 
 /// Most names kept.
 pub const MAX_KEPT: usize = 20;
@@ -26,8 +29,11 @@ const MAX_FILE: u64 = 64 * 1024;
 pub struct Usual {
     /// The name as the person said it.
     pub name: String,
-    /// The apps, in the launcher's order.
+    /// The apps, in the order they are opened: the one in front last.
     pub apps: Vec<String>,
+    /// Where the window of each app stood; an app without one opens as usual.
+    #[serde(default)]
+    pub places: Vec<AppPlace>,
 }
 
 /// The sets of one person, by the [`id_of`] their name.
@@ -52,6 +58,11 @@ impl Shelf {
         let mut kept: BTreeMap<String, Usual> = kept.unwrap_or_default();
         let ok = |u: &Usual| u.apps.len() <= MAX_APPS && u.apps.iter().all(|a| app_ok(a));
         kept.retain(|_, usual| ok(usual));
+        for usual in kept.values_mut() {
+            let apps = &usual.apps;
+            usual.places.retain(|p| p.is_valid() && apps.contains(&p.app));
+            usual.places.truncate(MAX_APPS);
+        }
         kept
     }
 
@@ -64,8 +75,14 @@ impl Shelf {
         dir && std::fs::write(&part, text).is_ok() && std::fs::rename(&part, &self.file).is_ok()
     }
 
-    /// Keeps `apps` under `name` (in the place of what had that name).
-    pub fn keep(&self, name: &str, apps: Vec<String>) -> Result<(), &'static str> {
+    /// Keeps `apps` with the `places` of their windows under `name` (in the place of what had
+    /// that name).
+    pub fn keep(
+        &self,
+        name: &str,
+        apps: Vec<String>,
+        places: Vec<AppPlace>,
+    ) -> Result<(), &'static str> {
         let (name, id) = (name.trim(), id_of(name));
         if id.is_empty() || name.len() > MAX_NAME || name.chars().any(char::is_control) {
             return Err("it needs a name");
@@ -80,6 +97,7 @@ impl Shelf {
         let usual = Usual {
             name: name.to_owned(),
             apps,
+            places,
         };
         kept.insert(id, usual);
         self.write(&kept)
@@ -110,14 +128,37 @@ pub fn open_now(list: &[AppStatus]) -> Vec<String> {
     ids.filter(|a| app_ok(a)).take(MAX_APPS).collect()
 }
 
+/// The place of each of `apps` among the `windows` of the screen (bottom to top): the window in
+/// front counts. The apps come out in the order of those windows, so that what is opened last
+/// is in front again.
+fn placed(apps: Vec<String>, windows: Vec<AppPlace>) -> (Vec<String>, Vec<AppPlace>) {
+    let mut places: Vec<AppPlace> = Vec::new();
+    for window in windows.into_iter().filter(|w| w.is_valid()) {
+        if apps.contains(&window.app) {
+            places.retain(|place| place.app != window.app);
+            places.push(window);
+        }
+    }
+    let depth = |app: &String| places.iter().position(|place| place.app == *app);
+    let mut apps = apps;
+    apps.sort_by_key(depth);
+    (apps, places)
+}
+
 impl BusTools<'_> {
     fn usual_save(&self, shelf: &Shelf, name: &str) -> Outcome {
         let Ok(list) = self.client.call(&List {}, CALL_TIME) else {
             return done(false, "the app list is not reachable");
         };
-        let apps = open_now(&list.apps);
-        let told = format!("kept: {}", apps.join(", "));
-        match shelf.keep(name, apps) {
+        // (no such service on the phone: every window fills the screen there)
+        let windows = self.client.call(&Places {}, CALL_TIME);
+        let windows = windows.map(|reply| reply.windows).unwrap_or_default();
+        let (apps, places) = placed(open_now(&list.apps), windows);
+        let told = match places.is_empty() {
+            true => format!("kept: {}", apps.join(", ")),
+            false => format!("kept with the places of the windows: {}", apps.join(", ")),
+        };
+        match shelf.keep(name, apps, places) {
             Ok(()) => done(true, &told),
             Err(why) => done(false, why),
         }
@@ -132,6 +173,11 @@ impl BusTools<'_> {
                 false => done(false, &format!("kept are: {}", names.join(", "))),
             };
         };
+        if !usual.places.is_empty() {
+            // before the apps: each window then opens where it stood
+            let windows = usual.places.clone();
+            let _ = self.client.call(&Arrange { windows }, CALL_TIME);
+        }
         let mut away = Vec::new();
         for app in &usual.apps {
             if self.stop.load(std::sync::atomic::Ordering::SeqCst) {
@@ -177,6 +223,7 @@ impl BusTools<'_> {
 mod tests {
     use super::*;
     use ultar_bus::messages::launcher::{InstanceState, InstanceStatus};
+    use ultar_bus::messages::shell_places::Spot;
 
     fn app(id: &str, role: Role, state: InstanceState) -> AppStatus {
         AppStatus {
@@ -193,6 +240,29 @@ mod tests {
             }],
             size_bytes: None,
         }
+    }
+
+    fn window(app: &str, spot: Spot) -> AppPlace {
+        AppPlace {
+            app: app.into(),
+            spot,
+            display: 0,
+            workspace: 0,
+        }
+    }
+
+    #[test]
+    fn the_window_in_front_is_the_place_of_its_app_and_opens_last() {
+        let windows = vec![
+            window("editor", Spot::Full),
+            window("files", Spot::Left), // physical
+            window("editor", Spot::Right), // physical
+            window("else", Spot::Full),
+        ];
+        let open = ["editor", "pdf", "files"].map(str::to_owned).to_vec();
+        let (apps, places) = placed(open, windows.clone());
+        assert_eq!(apps, ["pdf", "files", "editor"], "an app without a window first");
+        assert_eq!(places, windows[1..3]);
     }
 
     #[test]
@@ -212,22 +282,34 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let shelf = Shelf::open(&dir);
         let apps = |ids: &[&str]| ids.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();
-        shelf.keep(" العمل ", apps(&["files"])).unwrap();
-        shelf.keep("العمل", apps(&["files", "editor"])).unwrap();
+        let keep = |name: &str, ids: &[&str]| shelf.keep(name, apps(ids), Vec::new());
+        keep(" العمل ", &["files"]).unwrap();
+        let place = window("editor", Spot::Full);
+        let places = vec![place.clone()];
+        shelf.keep("العمل", apps(&["files", "editor"]), places).unwrap();
         let kept = shelf.all();
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[&id_of("العمل")].apps, ["files", "editor"]);
-        assert!(shelf.keep("", apps(&["files"])).is_err());
-        assert!(shelf.keep("x", Vec::new()).is_err(), "nothing open");
+        assert_eq!(kept[&id_of("العمل")].places, [place]);
+        assert!(keep("", &["files"]).is_err());
+        assert!(keep("x", &[]).is_err(), "nothing open");
         for n in 1..MAX_KEPT {
-            shelf.keep(&format!("n{n}"), apps(&["files"])).unwrap();
+            keep(&format!("n{n}"), &["files"]).unwrap();
         }
-        assert!(shelf.keep("one more", apps(&["files"])).is_err());
+        assert!(keep("one more", &["files"]).is_err());
         assert!(shelf.delete("العمل") && !shelf.delete("العمل"));
         // an id that is none is not started, whatever the file says
         let spoiled = r#"{"x":{"name":"x","apps":["../../bin/sh"]}}"#;
         std::fs::write(dir.join("usual.json"), spoiled).unwrap();
         assert!(shelf.all().is_empty());
+        // a file from before the places, and one with places that are none
+        let old = r#"{"x":{"name":"x","apps":["files"]},"y":{"name":"y","apps":["pdf"],"places":
+            [{"app":"pdf","spot":"Full","display":99,"workspace":0},
+             {"app":"editor","spot":"Full","display":0,"workspace":0}]}}"#;
+        std::fs::write(dir.join("usual.json"), old).unwrap();
+        let kept = shelf.all();
+        assert_eq!(kept.len(), 2);
+        assert!(kept.values().all(|usual| usual.places.is_empty()));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

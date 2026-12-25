@@ -20,7 +20,7 @@ identity = "system.mesh"
 register = ["mesh"]
 publish = ["mesh.state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio", "mesh.note"]
 call = ["launcher.list"]
-subscribe = ["llm.state"]
+subscribe = ["llm.state", "session.state"]
 
 [[rule]]
 identity = "system.launcher"
@@ -66,6 +66,8 @@ fn launcher(world: &World) {
     });
 }
 
+/// A device whose voice is plain PCM (`--voice pcm`), so that what arrives can be told sample by
+/// sample; both have Opus in `tools/calls-e2e`.
 fn device(tag: &str, name: &str, port: u16, peer: Option<u16>) -> Device {
     let identities = ["system.mesh", "system.launcher", "system.shell"];
     let world = World::new(tag, POLICY, &identities);
@@ -79,6 +81,7 @@ fn device(tag: &str, name: &str, port: u16, peer: Option<u16>) -> Device {
     args.extend(["--share", home.to_str().unwrap()]);
     args.extend(["--inbox", inbox.to_str().unwrap(), "--name", name]);
     args.extend(["--kind", "desktop", "--port", &port, "--announce", "off"]);
+    args.extend(["--voice", "pcm"]);
     if let Some(peer) = &peer {
         args.extend(["--peer", peer]);
     }

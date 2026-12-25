@@ -218,6 +218,9 @@ fn encode_shell(event: &Event, w: &mut Writer) {
         Event::AppLook(look) => look.encode(w),
         Event::SelectionOrigin(origin) => super::clip_origin::encode_event(origin, w),
         Event::FrontWindow(front) => super::front_window::encode_event(front, w),
+        Event::Drag(drag) => super::drag::encode_event(drag, w),
+        Event::Tree(tree) => tree.encode(w),
+        Event::Places(places) => super::places::encode_places(places, w),
         _ => {}
     }
 }
@@ -261,6 +264,11 @@ fn decode_overview(opcode: u16, r: &mut Reader<'_>) -> Result<Event, WireError> 
         super::app_look::EVENT_OPCODE => super::app_look::decode_event(r),
         super::front_window::EVENT_OPCODE => super::front_window::decode_event(r),
         super::clip_origin::EVENT_OPCODE => super::clip_origin::decode_event(r),
+        super::drag::EVENT_OPCODE => super::drag::decode_event(r),
+        super::tree_codec::FIRST_EVENT..=super::tree_codec::LAST_EVENT => {
+            Ok(Event::Tree(super::TreeEvent::decode(opcode, r)?))
+        }
+        super::places::EVENT_OPCODE => super::places::decode_event(r),
         _ => Err(WireError::BadValue),
     }
 }

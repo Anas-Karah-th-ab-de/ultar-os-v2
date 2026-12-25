@@ -76,7 +76,9 @@ int main(int argc, char **argv) {
   struct stat s;
   snprintf(at, sizeof at, "/media/%s", argv[1]);
   snprintf(node, sizeof node, "/dev/ultar/wechsel/%s", argv[1]);
-  check(open_as(VOLUMED, node, O_RDWR) == ENOENT, "eingehaengt: kein Knoten");
+  check(open_as(VOLUMED, node, O_RDWR) == EBUSY, "eingehaengt: nicht zu beschreiben");
+  check(open_as(VOLUMED, node, O_RDONLY) == 0, "eingehaengt: der Dienst liest den Namen darin");
+  check(open_as(0, node, O_RDONLY) == EACCES && open_as(1000, node, O_RDONLY) == EACCES, "eingehaengt: sonst niemand");
   check(umount(at) == 0, "ausgeworfen");
   check(stat(node, &s) == 0 && S_ISBLK(s.st_mode) && s.st_uid == VOLUMED && (s.st_mode & 0777) == 0600, "der Knoten ist da und gehoert dem Dienst");
   check(open_as(0, node, O_RDWR) == EACCES, "root bekommt ihn nicht");
@@ -122,7 +124,7 @@ int main(int argc, char **argv) {
   }
   check(waitpid(w, &st, 0) == w && WIFEXITED(st) && WEXITSTATUS(st) == 0, "das neue Dateisystem ist geschrieben");
   check(mount("none", at, "none", 0, "") == 0, "wieder eingehaengt");
-  check(open_as(VOLUMED, node, O_RDWR) == ENOENT, "der Knoten ist wieder weg");
+  check(open_as(VOLUMED, node, O_RDWR) == EBUSY, "wieder nur zu lesen");
   // (on a read-only mount the file would land in memory)
   char mounts[8192] = {0}, want[300];
   int m = open("/proc/mounts", O_RDONLY);

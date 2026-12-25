@@ -67,7 +67,7 @@ impl BusTools<'_> {
             };
             let action = subject_of(tool, call);
             let agreed = self
-                .confirmed_for(&action)
+                .confirmed_by_administrator(&action)
                 .is_some_and(|approval| approval.spend(&action));
             if !agreed {
                 return (

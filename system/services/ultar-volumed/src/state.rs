@@ -36,45 +36,24 @@ impl VolumeService {
                 label: m.volume.label.clone(),
                 size_bytes: space_of(&m.target).map_or(0, |(total, _)| total),
                 plugged: self.memory.present.plugged(id),
+                read_only: m.volume.fixed,
             })
             .collect();
         // under the Ultar kernel the drives are the kernel's own mounts below /media (the
-        // launcher binds that folder into the cells as the drives area): a removable drive
-        // writable (`rw` in its table, OFFEN-PLAN 9.9d), other systems' disks read-only; the
-        // kernel has no `removable` file, the bus is read from the mount's name (a writable
-        // one behind a driver process is a USB drive: the kernel writes only those and cards)
+        // launcher binds that folder into the cells as the drives area)
+        let mut boot = Vec::new();
         if self.user.is_some() {
-            let mut labels = self.drives.kernel_labels();
-            mounted.extend(
-                self.drives
-                    .kernel_mount_modes()
-                    .into_iter()
-                    .map(|(name, rw)| {
-                        let id = kern_id(&name);
-                        let medium = match Medium::of_kernel_mount(&name) {
-                            Medium::Fixed if rw => Medium::Usb,
-                            m => m,
-                        };
-                        // (its folder is named after the disk, the person knows it by its label)
-                        let label = labels.remove(&name).unwrap_or_default();
-                        Mounted {
-                            uri: format!("file:///media/{name}"),
-                            internal: !rw,
-                            kind: kind(medium),
-                            size_bytes: space_of(&self.root.join("media").join(&name))
-                                .map_or(0, |(total, _)| total),
-                            plugged: self.memory.present.plugged(&id),
-                            id,
-                            name: if label.is_empty() { name } else { label.clone() },
-                            label,
-                        }
-                    }),
-            );
+            let (mine, start) = self.kernel_state();
+            mounted.extend(mine);
+            boot = start;
         }
         VolumesState {
             mounted,
+            boot,
             ejected: self.ejected_drives(),
-            formatting: self.formatting.iter().cloned().collect(),
+            formatting: self.doing.formatting.iter().cloned().collect(),
+            encrypted: self.encrypted_drives(),
+            work: self.doing.change.clone().filter(|_| self.user.is_some()),
         }
     }
 
@@ -93,6 +72,8 @@ impl VolumeService {
                 },
                 internal: m.volume.fixed,
                 kind: kind(Medium::of_linux(&m.volume.device, m.volume.fixed)),
+                label: m.volume.label.clone(),
+                size_bytes: 0,
             })
             .chain(self.taken_drives())
             .collect()

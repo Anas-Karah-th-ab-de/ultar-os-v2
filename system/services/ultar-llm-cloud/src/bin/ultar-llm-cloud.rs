@@ -10,10 +10,7 @@
 
 use std::process::ExitCode;
 use std::sync::Arc;
-use ultar_llm_cloud::config::ConfigFile;
-use ultar_llm_cloud::key::KeyStore;
 use ultar_llm_cloud::provider::{Claude, Compatible, Provider};
-use ultar_llm_cloud::usage::Counter;
 use ultar_llm_cloud::LlmCloud;
 use ultar_svckit::msg::Msg;
 
@@ -31,13 +28,6 @@ fn main() -> ExitCode {
             version.clone_into(&mut claude.version);
         }
         let providers: Vec<Arc<dyn Provider>> = vec![Arc::new(claude), Arc::new(Compatible)];
-        let keys = KeyStore::new(&state, &seal);
-        let counter = Counter::new(&state);
-        Ok(LlmCloud::new(
-            keys,
-            ConfigFile::new(&state),
-            counter,
-            providers,
-        ))
+        Ok(LlmCloud::new(&state, &seal, providers))
     })
 }

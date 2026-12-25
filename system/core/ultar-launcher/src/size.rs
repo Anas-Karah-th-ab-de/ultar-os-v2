@@ -160,6 +160,12 @@ impl Sizes {
         self.known.remove(id);
     }
 
+    /// Every app's data is another person's now.
+    pub(crate) fn forget_all(&mut self) {
+        self.epoch += 1;
+        self.known.clear();
+    }
+
     /// What is known about `id` and still holds (`live`: one of its instances runs).
     fn held(&self, id: &AppId, live: bool, now: Instant) -> Option<Option<u64>> {
         let (at, bytes) = self.known.get(id)?;

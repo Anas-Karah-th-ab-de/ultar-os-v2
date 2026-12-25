@@ -5,17 +5,30 @@
 # the app grid (app.foreign: own user, the Linux area read-only, behind ultar-wayland, its own title bar),
 # a screenshot is taken, the stop ends the cell and removal leaves nothing behind. Before it, componenttest
 # installs a small signed component „Linux-Programme“ as the service does (unpacking cell, owners, swap).
-# AREA=<out dir of make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux); IMG=<esp
-# image>; SHOT=<png> (default out/foreign-app-kern.png); APP_BIN=<dir> with the static binaries (else built).
+# AREA=<out dir of make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux), or AREA_TAR=<dir>
+# with the same as linux.tar and mousepad.deb (vorbau.sh fremdbereich); IMG=<esp image>; SHOT=<png> (default
+# out/foreign-app-kern.png); APP_BIN=<dir> with the static binaries (else built).
 # Last line: "FOREIGN-APP-KERN: ALLES OK" (and the screenshot to look at) or "FAIL  FOREIGN-APP-KERN".
+# HAND=1: the app is used at the screen as a person uses it (foreign-fenster.py: typed into, a menu, made larger,
+# closed by its own button), FILE=<.deb | .msi | .exe> (default mousepad.deb of the area; Windows programs need an
+# area with the component "windows"), SHOT is then the beginning of the pictures' names. Last line then:
+# "ok    FOREIGN-FENSTER: ALLES OK (…)" or "FAIL  FOREIGN-FENSTER".
+# X11=1 (with HAND=1): the app is an editor that knows only X11 (OFFEN-PLAN 3.21; nedit of an area built with
+# TEST_EXTRA="nedit"), started by a package of its own.
+# ATTACK=1: the app is the attacking program of the launcher's test in a package of its own (OFFEN-PLAN 7.22 a;
+# tools/angriffstest compares its lines "FREMD: ATTACK …" with those of a native app and of Ubuntu). Last line then:
+# "ok    FOREIGN-ANGRIFF: ALLES OK (…)" or "FAIL  FOREIGN-ANGRIFF".
+# OVERLAY=<dir>: files laid over the copy of the area (android-kern.sh STELLVERTRETER=1).
 # The area's files belong to root (make-linux-runtime.sh builds it with mmdebstrap as root): building it and
-# copying it onto the data disk with its owners runs through `sudo -n` when this script is not root (CI runner).
+# copying it onto the data disk with its owners (foreign-platte.sh) runs through `sudo -n` when this script is not
+# root (CI runner).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 AS_ROOT=()
 [ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 AREA="${AREA:-out/foreign-linux}"
-[ -f "$AREA/linux/etc/ultar-runtime" ] && [ -f "$AREA/mousepad.deb" ] \
+FILE="${FILE:-${AREA_TAR:-$AREA}/mousepad.deb}"
+[ -n "${AREA_TAR:-}" ] || { [ -f "$AREA/linux/etc/ultar-runtime" ] && { [ -f "$FILE" ] || [ "${ATTACK:-0}${X11:-0}" != 00 ]; }; } \
   || "${AS_ROOT[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
@@ -23,34 +36,64 @@ if [ -z "${APP_BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --target x86_64-unknown-linux-gnu \
     -p ultar-compositor --bin ultar-compositor -p ultar-wayland --bin ultar-wayland \
     -p ultar-foreign --bin ultar-foreign --example componenttest \
-    -p ultar-launcher --bin ultar-launcher --example foreignapp
+    -p ultar-launcher --bin ultar-launcher --bin ultar-launcher-testapp --example foreignapp
   APP_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
 fi
 WORK=$(mktemp -d); trap '"${AS_ROOT[@]}" rm -rf "$WORK"' EXIT
 truncate -s 512M "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
 mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
 mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
-for b in ultar-compositor ultar-wayland ultar-foreign ultar-launcher examples/foreignapp examples/componenttest; do
+PROGRAMS="ultar-compositor ultar-wayland ultar-foreign ultar-launcher examples/foreignapp examples/componenttest"
+# a small package of its own: packed <name> <what its entry starts> [program to put at /usr/bin/<name>]
+packed() {
+  local P="$WORK/paket"
+  mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/applications"
+  if [ -n "${3:-}" ]; then cp "$3" "$P/usr/bin/$1"; strip "$P/usr/bin/$1"; fi
+  printf 'Package: %s\nVersion: 1\nArchitecture: amd64\nMaintainer: Test <test@example.org>\nDescription: test\n' "$1" \
+    >"$P/DEBIAN/control"
+  printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n' "$1" "$2" >"$P/usr/share/applications/$1.desktop"
+  FILE="$WORK/$1.deb"; dpkg-deb --root-owner-group --build "$P" "$FILE" >/dev/null; rm -rf "$P"
+}
+if [ "${X11:-0}" = 1 ]; then
+  [ -n "${AREA_TAR:-}" ] || [ -x "$AREA/linux/usr/bin/nedit" ] || { echo "FAIL  the area has no nedit (TEST_EXTRA)"; exit 1; }
+  packed x11editor /usr/bin/nedit
+fi
+if [ "${ATTACK:-0}" = 1 ]; then
+  # the attacking program as a package like any other: what it is to do and what it says lie in its own home
+  PROGRAMS="$PROGRAMS ultar-launcher-testapp"
+  packed ultar-angriff "/usr/bin/ultar-angriff attack --args /data/attack.args --report /data/attack.txt" \
+    "$APP_BIN/ultar-launcher-testapp"
+fi
+for b in $PROGRAMS; do
   cp "$APP_BIN/$b" "$WORK/$(basename "$b")"; strip "$WORK/$(basename "$b")" 2>/dev/null || true
   mcopy -o -i "$WORK/esp.img" "$WORK/$(basename "$b")" ::/bin/
 done
 # the data disk: the area as built (mousepad not installed; the service installs it) and the package
-mkdir -p "$WORK/data/foreign"
-"${AS_ROOT[@]}" cp -a "$AREA/linux" "$WORK/data/foreign/linux"
-cp "$AREA/mousepad.deb" "$WORK/data/mousepad.deb"
-# as on a device, the service's area and the package belong to root: the service runs as root without
-# FILE_ADMIN (no DAC override), so a directory owned by the runner's user would refuse its inbox (EACCES)
-"${AS_ROOT[@]}" chown 0:0 "$WORK/data/foreign" "$WORK/data/mousepad.deb"
-size=$(( $("${AS_ROOT[@]}" du -sm "$WORK/data" | cut -f1) * 3 / 2 + 512 ))
-# every block group initialised (no uninit_bg/metadata_csum): the kernel's allocator takes free blocks
-# from initialised groups only, and `-d` fills the first ones
-"${AS_ROOT[@]}" mke2fs -q -t ext4 -O ^metadata_csum,^uninit_bg -m 0 -E root_owner=0:0 -d "$WORK/data" "$WORK/data.ext4" "${size}M"
-"${AS_ROOT[@]}" rm -rf "$WORK/data"
-python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.ext4"
-rm -f "$WORK/data.ext4"
+name=$(basename "$FILE")
+OVERLAY="${OVERLAY:-}" bash tools/kern-test/foreign-platte.sh "$WORK/disk.img" foreign "$AREA" "$FILE"
+LOG="${LOG:-$WORK/foreign-app-kern.log}"
+if [ "${HAND:-0}" = 1 ]; then
+  SHOT="${SHOT:-out/foreign-fenster/${name%%[-.]*}}"; mkdir -p "$(dirname "$SHOT")"
+  timeout "${LIMIT:-5400}" python3 tools/kern-test/foreign-fenster.py "$WORK/esp.img" "$WORK/disk.img" "$SHOT" \
+    "/data/$name" > "$LOG" 2>&1 || true
+  grep -aE "^FENSTER " "$LOG" || true
+  if grep -aqiE "kernel panic|PANIK" "$SHOT.log"; then echo "FAIL  FOREIGN-FENSTER (kernel panic)"; exit 1; fi
+  if grep -aq "^FOREIGN-FENSTER: ALLES OK" "$LOG"; then echo "ok    $(grep -a '^FOREIGN-FENSTER: ALLES OK' "$LOG")"; exit 0; fi
+  echo "FAIL  FOREIGN-FENSTER"; tail -20 "$LOG"; tr -d '\r' <"$SHOT.log" | grep -avE "^\s*$" | tail -30; exit 1
+fi
+if [ "${ATTACK:-0}" = 1 ]; then
+  SMP="${SMP:-2}" MEM="${MEM:-3072}" WAIT="${WAIT:-2400}" timeout 3000 python3 tools/kern-test/foreign-app-qemu.py \
+    "$WORK/esp.img" "$WORK/disk.img" "$WORK/none.png" "/bin/foreignapp --bin /bin --file /data/$name --groups --attack" \
+    > "$LOG" 2>&1 || true
+  grep -aE "^FREMD" "$LOG" | tr -d '\r' || true
+  if grep -aiqE "kernel panic|PANIK" "$LOG"; then echo "FAIL  FOREIGN-ANGRIFF (kernel panic)"; exit 1; fi
+  if grep -aq "^FOREIGN-ANGRIFF: ALLES OK" "$LOG" && grep -aq "FOREIGN-APP-KERN: ALLES OK" "$LOG"; then
+    echo "ok    $(grep -a '^FOREIGN-ANGRIFF: ALLES OK' "$LOG" | tr -d '\r')"; exit 0
+  fi
+  echo "FAIL  FOREIGN-ANGRIFF"; tr -d '\r' <"$LOG" | grep -avE "^\s*$" | tail -40; exit 1
+fi
 SHOT="${SHOT:-out/foreign-app-kern.png}"
 mkdir -p "$(dirname "$SHOT")"
-LOG="${LOG:-$WORK/foreign-app-kern.log}"
 timeout 5400 python3 tools/kern-test/foreign-app-qemu.py "$WORK/esp.img" "$WORK/disk.img" "$SHOT" \
   "/bin/foreignapp --bin /bin --deb /data/mousepad.deb --groups --draw ${DRAW:-60} --component /bin/componenttest" > "$LOG" 2>&1 || true
 grep -aE "^(FOREIGN-APP|COMPONENT)" "$LOG" | tr -d '\r' || true

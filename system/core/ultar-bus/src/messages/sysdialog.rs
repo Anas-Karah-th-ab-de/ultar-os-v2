@@ -164,17 +164,19 @@ impl Authenticate {
 /// The questions of the services that have no contract of their own to carry them (accounts, power).
 pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-ask", "locales/ask");
 
-/// Every part a question's text can come from. The dialog of each shell adds them all: a text that is
+/// Every part a question's or a notification's text can come from. Each shell adds them all: a text that is
 /// missing there stands on the screen as its key (`accountd.action.create`, seen on a device 24.12.2026).
-pub const QUESTION_PARTS: [ultar_i18n::Part; 8] = [
+pub const QUESTION_PARTS: [ultar_i18n::Part; 10] = [
     PART,
     super::agent::PART,
+    super::calendar::PART,
     super::foreign::PART,
     super::launcher::PART,
     super::model::PART,
     super::settings::PART,
     super::ssh::PART,
     super::tasks::PART,
+    super::volumes_disks::PART,
 ];
 
 /// Key prefix of the text of an action subject (`agent.action.<tool>`).
@@ -305,15 +307,28 @@ impl AuthenticateReply {
 
     /// The answer to `ask`: a grant only when authorised and `ask` names a subject.
     pub fn to(ask: &Authenticate, result: AuthResult, nonce: [u8; 16], issued_ms: u64) -> Self {
-        let grant = match (&ask.subject, result) {
-            (Some(subject), AuthResult::Authorized) => Some(Grant::new(subject, nonce, issued_ms)),
-            _ => None,
-        };
+        Self::about(ask.subject.as_ref(), result, nonce, issued_ms)
+    }
+
+    /// The same for the question about `subject` ([`AskConsent`] always names one).
+    pub fn about(
+        subject: Option<&ActionSubject>,
+        result: AuthResult,
+        nonce: [u8; 16],
+        issued_ms: u64,
+    ) -> Self {
+        let subject = subject.filter(|_| result == AuthResult::Authorized);
+        let grant = subject.map(|subject| Grant::new(subject, nonce, issued_ms));
         Self { result, grant }
     }
 }
 
+mod consent;
 pub mod grant;
+mod owner;
+
+pub use consent::AskConsent;
+pub use owner::{AskOwner, Doubt};
 
 macro_rules! version {
     ($v:literal: $($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = $v; } )* };

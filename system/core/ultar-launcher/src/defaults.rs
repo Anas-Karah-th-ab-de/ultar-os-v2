@@ -235,6 +235,11 @@ impl Launcher {
         declares(&core, fallback, scheme).then(|| fallback.to_owned())
     }
 
+    /// Whether the installed app `app` opens files (its manifest declares it).
+    pub(crate) fn opens_files(&self, app: &str) -> bool {
+        declares(&lock(&self.core), app, "files")
+    }
+
     /// The installed apps that declare `kind` (their manifests list one of its schemes),
     /// by id, at most [`MAX_CANDIDATES`].
     pub fn candidates(&self, kind: Kind) -> Vec<String> {

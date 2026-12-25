@@ -10,6 +10,7 @@ mod handoff;
 mod helper;
 mod history;
 mod keys;
+mod leave;
 mod media;
 mod menus;
 mod network;
@@ -23,6 +24,7 @@ mod system_menu;
 
 pub use desk::{item as desk_item, shortcut as shortcut_item};
 pub use desk_items::{item as icon_item, HOME_URI};
+pub use leave::open_apps;
 pub use menus::{open_menu, MenuKind, MENU_KEYBOARD_SETTINGS};
 pub use render::{build_bar, build_popup, status_icons, Popup};
 pub use shapes::{bar_panel, build_second, second_panel};
@@ -351,6 +353,9 @@ impl Shell {
                 if let Some(out) = sound::on_popup(self, target, kind) {
                     return out;
                 }
+                if let Some(out) = leave::on_popup(self, target, kind) {
+                    return out;
+                }
                 match handoff::on_popup(self, target, kind) {
                     Some(out) => out,
                     None => sheets::on_popup(self, target, kind),
@@ -364,6 +369,8 @@ impl Shell {
     pub fn on_surface(&mut self, target: &Target, kind: &ActionKind) -> Outcome {
         match target {
             Target::Trash
+            | Target::Drive(_)
+            | Target::MoreDrives
             | Target::Start
             | Target::Overview
             | Target::AllApps
@@ -465,6 +472,16 @@ impl Shell {
         handoff::toast_action(self, act)
     }
 
+    /// The cross of a notification: it goes here and at the notification service; on what the
+    /// helper proposes it is "Not now".
+    pub fn note_closed(&mut self, id: u64) -> crate::model::services::Call {
+        let suggestion = (id == crate::model::suggest::NOTE)
+            .then(|| crate::model::suggest::answered(&mut self.d, None))
+            .flatten();
+        self.d.notes.dismiss(id);
+        suggestion.unwrap_or(crate::model::services::Call::NoteDismiss(id))
+    }
+
     /// A notification's button was pressed: the shell's own notice opens its place (a
     /// plugged-in drive) in Files; a service notification's button goes back to the sender.
     pub fn note_action(&mut self, id: u64, index: u8) -> Outcome {
@@ -472,11 +489,22 @@ impl Shell {
             return Outcome::none();
         };
         if crate::model::calls::is_call_note(id) {
+            if action == crate::model::calls::OUTPUT {
+                return sound::next_output(self);
+            }
             let d = &mut self.d;
             return match d.calls.pressed(id, &action, &mut d.notes) {
                 Some(call) => Outcome::effect_and_close(Effect::Service(call)),
                 None => Outcome::none(),
             };
+        }
+        // the windows that stay open at a sign-out, restart or power off (`model/leave.rs`)
+        if self.d.leave_pressed(&action) {
+            return Outcome::surfaces();
+        }
+        if id == crate::model::suggest::NOTE {
+            let call = crate::model::suggest::answered(&mut self.d, Some(&action));
+            return call.map_or_else(Outcome::none, |c| Outcome::effect_and_close(Effect::Service(c)));
         }
         if own_note(id) {
             self.d.notes.dismiss(id);

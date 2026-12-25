@@ -41,6 +41,8 @@ pub struct Client {
     next_id: u32,
     scratch: Vec<u8>,
     activation: Option<u64>,
+    /// The compositor asks for operating trees (`Rights::TREES` in its `Welcome`).
+    trees: bool,
 }
 
 impl Client {
@@ -88,6 +90,7 @@ impl Client {
                 .ok()
                 .and_then(|v| v.trim().parse().ok())
                 .filter(|&t: &u64| t != 0),
+            trees: false,
         };
         client.send(&Request::Hello {
             version: PROTOCOL_VERSION,
@@ -108,7 +111,8 @@ impl Client {
                         return Err(ClientError::Version(version));
                     }
                     client.transport = transport;
-                    client.rights = rights;
+                    client.rights = rights.intersect(Rights::ALL);
+                    client.trees = rights.contains(Rights::TREES);
                     client.max_buffer_bytes = max_buffer_bytes;
                     return Ok(client);
                 }
@@ -131,6 +135,28 @@ impl Client {
         self.send(&Request::RequestActivation { serial })
     }
 
+    /// An activation token for the user action with `serial`: asks and waits up to `wait` for the
+    /// answer, every other event keeps its place in the queue. `None`: refused (the action is too
+    /// old, or it bought its token already), or no answer in time.
+    pub fn activation(&mut self, serial: u32, wait: Duration) -> Result<Option<u64>, ClientError> {
+        self.request_activation(serial)?;
+        let until = Instant::now() + wait;
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            let Some(event) = self.read_event(Some(left))? else {
+                return Ok(None);
+            };
+            if let Event::ActivationToken { token } = event {
+                return Ok(Some(token).filter(|t| *t != 0));
+            }
+            self.queue.push_back(event);
+            // events without end are no answer either
+            if left.is_zero() {
+                return Ok(None);
+            }
+        }
+    }
+
     /// How pixels travel to the compositor.
     pub fn transport(&self) -> Transport {
         self.transport
@@ -139,6 +165,16 @@ impl Client {
     /// Rights the compositor granted.
     pub fn rights(&self) -> Rights {
         self.rights
+    }
+
+    /// Says that this client answers the questions for the operating trees of its surfaces
+    /// (`proto::tree`: every program with a widget tree does, `ui::tree::TreeTeller`). An
+    /// older compositor does not know the request: it is not sent then.
+    pub fn tell_trees(&mut self) -> Result<(), ClientError> {
+        if !self.trees {
+            return Ok(());
+        }
+        self.send(&Request::Tree(crate::proto::TreeRequest::Tell))
     }
 
     /// Memory the compositor lets this client use for buffers.
@@ -250,6 +286,10 @@ impl Client {
         let deadline = timeout.map(|t| Instant::now() + t);
         loop {
             if let Some((opcode, body)) = self.reader.next_frame()? {
+                if opcode > Event::LAST {
+                    // An installed app under a later system: what it does not know is not for it.
+                    continue;
+                }
                 let event = Event::decode(opcode, &body)?;
                 if let Event::Ping { serial } = event {
                     // The app's loop is alive (it reads events): answer.

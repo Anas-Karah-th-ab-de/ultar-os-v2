@@ -23,25 +23,70 @@ schemes      = ["settings"]
 running      = true
 
 [permissions]
-# The services its pages use; the bus policy (rule app.settings) grants exactly the methods
-# and topics of each page, administrator actions are confirmed in the system dialog.
-# settings.*: read and change settings, confirm/revert (DESKTOP-SPEC §8).
-# devices.*: driver list, switch, rollback, rescan (panel "Drivers and hardware").
-# display.*: display names/modes, show numbers, look for displays.
-# update.*: firmware updates on the drivers page.
-# account.*: the Ultar account page (§12.1) and the users.
-# camera.apps, camera.forget: taking back an "Always" for the camera (OFFEN-PLAN 7.10a).
-# net.*, vpn.*, bluetooth.*, audio.*, power.*: the Network, Bluetooth, Sound pages and the energy state.
-# launcher.*: the Apps page (installed apps, their permissions, taking one back).
-# volumes.*: how full the storage and the mounted drives are (Storage page).
-# modem.summary: SIM, network, signal and data of the mobile line (never call data).
-# launcher.pick_place (in launcher.*): the place the person chose in Files for a setting (never typed).
-# files: documents; read-only the person's pictures, downloads, desktop and home folder, where a
-# user's picture is chosen in Files (Users page: opened without following a link, checked and
+# The services its pages use, each method and topic on its own; administrator actions are confirmed in the
+# system dialog by the services. files: documents; read-only the person's pictures, downloads, desktop and home
+# folder, where a user's picture is chosen in Files (Users page: opened without following a link, checked and
 # made small before it goes to the account service).
-# agent.*, sysdialog.memory_forget, folders.*, llmcloud.*, model.*, voice.*: the helper's pages (memory, flows,
-# watched folders, models, voice); mesh.*: paired devices; ssh.*: developer access; foreign.*: apps from
-# other systems; modem.imei: the About page.
-bus         = ["settings.*", "devices.*", "display.*", "update.*", "account.*", "net.*", "vpn.*", "bluetooth.*", "audio.*", "camera.apps", "camera.forget", "power.*", "launcher.*", "volumes.*", "modem.summary", "modem.imei",
-               "agent.*", "sysdialog.memory_forget", "folders.*", "llmcloud.*", "model.*", "voice.*", "mesh.*", "ssh.*", "foreign.*"]
+bus         = [
+    # settings: read, change, confirm/revert a pending change, the history (DESKTOP-SPEC §8). Never settings.admin: a key
+    # only an administrator may change waits in settingsd for a password in the system dialog; sharing.ssh is confirmed
+    # by its own service (access.rs CONFIRMED_BY_SERVICE). security.state: the Security page.
+    "settings.history", "settings.undo", "settings.list", "settings.get", "settings.set", "settings.confirm",
+    "settings.revert", "hears:security.state", "hears:settings.changed", "hears:settings.pending",
+    "hears:settings.pending_resolved",
+    # write_state: a changed value that could not be written is said on every page (OFFEN-PLAN 1.6 c).
+    # reader.state: whether the screen reader has a voice for the language.
+    "hears:settings.write_state", "hears:reader.state",
+    # Drivers and hardware (switch and rollback are confirmed by devd), firmware updates; devices.identity, modem.imei:
+    # the device code, serial number and IMEI on the About page (docs/DEVICE-IDENTITY.md §12: only here and on *#06#
+    # of the phone – every other app sees just its own per-app id).
+    "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check",
+    "update.download", "update.apply", "devices.identity", "modem.imei", "hears:devices.capabilities",
+    "hears:devices.driver_state", "hears:update.progress", "hears:modem.summary",
+    # Displays, sound, camera and microphone (taking back an "Always", OFFEN-PLAN 7.10a), energy.
+    "display.identify", "display.detect", "display.apply", "display.keep", "display.revert",
+    "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs",
+    "audio.set_input", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps",
+    "audio.routes", "audio.set_call_device", "audio.set_app_output", "audio.forget_mic", "camera.apps", "camera.forget", "hears:display.outputs", "hears:audio.state",
+    "hears:power.state", "hears:audio.level",
+    # Network, Bluetooth, VPN; the rules per app and what each app moves (net.app_rules, net.rates), one Wi-Fi card's
+    # connection (net.leave), IPv6, the sign-in to a network with 802.1X (join_sign_in, set_wired_sign_in).
+    "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set",
+    "vpn.remove", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set",
+    "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair",
+    "bluetooth.forget", "net.set_ipv4", "net.join_hidden", "net.saved", "net.set_auto_connect",
+    "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "net.rules", "net.set_rule", "net.app_rules",
+    "net.set_app_rule", "net.rates", "net.leave", "net.set_ipv6", "net.join_sign_in", "net.set_wired_sign_in",
+    "hears:net.wifi", "hears:net.wifi_cards", "hears:net.ipv6", "hears:net.wired_sign_in", "hears:vpn.state",
+    "hears:net.state", "hears:bluetooth.state", "hears:net.ipv4_trial",
+    # The Ultar account and the users.
+    "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server",
+    "account.set_service", "account.change_password", "account.delete", "account.device_sign_out",
+    "account.device_remove", "account.users_list", "account.user_create", "account.user_rename",
+    "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login",
+    "account.user_remove", "account.user_picture_get", "hears:account.users", "hears:account.state",
+    # Apps: what is installed, their permissions and taking one back (never launcher.grant: a permission is granted only
+    # in the shell's system dialog), who can be a default app (candidates), the storage. pick_place: a setting that names a
+    # file or folder is never typed, Files opens as a picker and the launcher hears its answer (file-picker.md).
+    # take_opening, launcher.opening: an address that comes while Settings is open.
+    "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "launcher.rests",
+    "volumes.usage",
+    "launcher.start", "launcher.take_opening", "launcher.pick_place", "hears:launcher.locales",
+    "hears:launcher.opening",
+    # Apps from other systems and the Linux area: granting one more is confirmed by the foreign service.
+    "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state",
+    "foreign.runtime_update", "hears:foreign.changed", "hears:foreign.progress",
+    # The helper: its packs, the service in the network, voice control, watched folders, routines, what it did and may reach.
+    # agent.memory*: what the person told it to keep, read and removed only here – never by a paired device, voice control,
+    # the shell, another app or the helper; forgetting is asked in the system dialog (sysdialog.memory_forget).
+    "voice.*", "agent.memory", "agent.memory_forget", "agent.memory_edit", "sysdialog.memory_forget",
+    "agent.undo", "folders.watch", "folders.unwatch", "agent.flows", "agent.flow_put", "agent.flow_switch",
+    "agent.flow_delete", "agent.clear_activity", "llmcloud.set_key", "llmcloud.clear_key",
+    "llmcloud.configure", "llmcloud.set_limits", "model.install", "model.remove", "model.scan",
+    "hears:agent.reach", "hears:agent.activity", "hears:voice.state", "hears:llmcloud.state",
+    "hears:agent.state", "hears:model.state",
+    # Paired devices; the developer access's keys.
+    "mesh.*", "ssh.keys", "ssh.add_key", "ssh.remove_key", "hears:ssh.state", "hears:mesh.state",
+    "hears:mesh.handoff_progress",
+]
 files       = ["documents", "home", "downloads", "media:pictures", "desktop"]

@@ -15,9 +15,12 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
+mod pollset;
+
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
 const ESRCH: i64 = 3;
+const ENOEXEC: i64 = 8;
 const EBADF: i64 = 9;
 const ECHILD: i64 = 10;
 const EAGAIN: i64 = 11;
@@ -425,8 +428,18 @@ pub fn trace_tick() {
 
 /// Turns the trace of failing calls on (`Some(word)`, empty: every process) or off (`None`).
 pub fn trace_errors(word: Option<&str>) {
+    trace_with(word, TRACE_ERR_MAX);
+}
+
+/// `spur zustand <wort>`: only what the threads wait for, every 10 s. A program that hangs once in a
+/// while hangs with it as without it: no line per call changes how fast it runs.
+pub fn trace_states(word: &str) {
+    trace_with(Some(word), 0);
+}
+
+fn trace_with(word: Option<&str>, calls: u32) {
     *TRACE_ERR.lock() = word.map(String::from);
-    TRACE_ERR_LEFT.store(TRACE_ERR_MAX, Ordering::Relaxed);
+    TRACE_ERR_LEFT.store(calls, Ordering::Relaxed);
     TRACE_ERR_ON.store(word.is_some(), Ordering::Relaxed);
 }
 
@@ -515,7 +528,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         4 => Res::Val(sys_stat_path(-100, a[0], a[1], 0)),
         6 => Res::Val(sys_stat_path(-100, a[0], a[1], 0x100)),
         5 => Res::Val(sys_fstat(a[0], a[1])),
-        7 => sys_poll(a[0], a[1], a[2] as i32 as i64),
+        7 => pollset::sys_poll(a[0], a[1], a[2] as i32 as i64),
         8 => Res::Val(sys_lseek(a[0], a[1] as i64, a[2])),
         9 => Res::Val(sys_mmap(a[0], a[1], a[2], a[3], a[4] as i32 as i64, a[5])),
         // mlock/munlock/mlockall/munlockall (149–152): Speicher wird nie ausgelagert – nichts zu tun
@@ -765,12 +778,12 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         263 => Res::Val(sys_unlink(a[0] as i32 as i64, a[1], a[2] & 0x200 != 0)),
         269 | 439 => Res::Val(crate::perm::sys_access(a[0] as i32 as i64, a[1], a[2], if nr == 439 { a[3] } else { 0 })),
         // select: timeval (microseconds), rounded up to whole milliseconds
-        23 => sys_select(a[0], a[1], a[2], if a[4] == 0 { -1 } else { get(a[4], 16).map(|b| u64::from_le_bytes(b[0..8].try_into().unwrap_or([0; 8])).saturating_mul(1000).saturating_add(u64::from_le_bytes(b[8..16].try_into().unwrap_or([0; 8])).min(999_999).div_ceil(1000)).min(i64::MAX as u64) as i64).unwrap_or(-1) }),
+        23 => pollset::sys_select(a[0], [a[1], a[2], a[3]], if a[4] == 0 { -1 } else { get(a[4], 16).map(|b| u64::from_le_bytes(b[0..8].try_into().unwrap_or([0; 8])).saturating_mul(1000).saturating_add(u64::from_le_bytes(b[8..16].try_into().unwrap_or([0; 8])).min(999_999).div_ceil(1000)).min(i64::MAX as u64) as i64).unwrap_or(-1) }),
         // pselect6: the last argument points to the mask and its size
         270 => {
             let word = |o| get(a[5], 16).and_then(|b| crate::le::u64_at(&b, o)).unwrap_or(0);
             let (mask, size) = if a[5] == 0 { (0, 0) } else { (word(0), word(8)) };
-            masked(mask, size, || sys_select(a[0], a[1], a[2], limit_ms(a[4])))
+            masked(mask, size, || pollset::sys_select(a[0], [a[1], a[2], a[3]], limit_ms(a[4])))
         }
         130 | 34 => {
             if nr == 130 {
@@ -783,7 +796,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             Res::BlockWith(Wait::Signal, -4)
         }
         // ppoll: the timespec with its nanoseconds (rounded up to whole milliseconds, never to 0 early)
-        271 => masked(a[3], a[4], || sys_poll(a[0], a[1], limit_ms(a[2]))),
+        271 => masked(a[3], a[4], || pollset::sys_poll(a[0], a[1], limit_ms(a[2]))),
         292 => Res::Val(sys_dup(a[0], Some(a[1]), a[2])),
         293 => Res::Val(sys_pipe(a[0], a[1])),
         302 => Res::Val(crate::rlimit::sys_prlimit(a[0] as u32 as u64, a[1], a[2], a[3])),
@@ -1162,6 +1175,25 @@ fn file_room(data: &mut Arc<Vec<u8>>, len: usize) -> Option<&mut Vec<u8>> {
 
 /// Room a resource group keeps for reading when one of its processes writes a file (`write_file`).
 const ROOM_KEEP: u64 = 32 << 20;
+/// What the group's programs keep besides a file's buffer that grows ([`crowds`]).
+const ROOM_LEFT: u64 = 16 << 20;
+/// Files up to this size (settings, state, most documents) stay in memory while there is any room.
+const FILE_SMALL: u64 = 4 << 20;
+
+/// Whether a write of `n` bytes into the open file `of` goes to its disk although the buffer could take it:
+/// the writer's group would keep too little. A buffer that grows is copied into one of twice the size, so
+/// both count. Before, a file stayed in memory up to [`ROOM_KEEP`] however small the group was: the launcher
+/// (64 MiB) stood 0.5 MiB below its limit while it unpacked a package of 160 MiB (24.12.2026) – the next page
+/// one of its threads touched could have ended it, and every app with it.
+fn crowds(of: &crate::ofile::OpenFile, append: bool, n: u64) -> bool {
+    let len = of.len();
+    if len < FILE_SMALL {
+        return false;
+    }
+    let room = crate::groups::room(crate::heap::context());
+    let grows = append || of.pos().saturating_add(n) > len;
+    grows && room < (2 * len).saturating_add(n).saturating_add(ROOM_LEFT) || len >= ROOM_KEEP && room < ROOM_KEEP.saturating_add(n)
+}
 
 /// A write into the open file `of` (`append`: at its end, else at the description's position, which moves
 /// behind it); its mappings see the bytes, too. A file larger than memory holds goes to its disk
@@ -1185,7 +1217,7 @@ fn write_bytes_of(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Res
     // otherwise the file took the last of the group, and the writer's next read failed with
     // ENOMEM (the Store joining the pieces of the Windows component, 659 MB, G1 18.12.2026);
     // small files (settings, state) stay in memory as before
-    if of.len() >= ROOM_KEEP && crate::groups::room(crate::heap::context()) < ROOM_KEEP.saturating_add(data.len() as u64) {
+    if crowds(of, append, data.len() as u64) {
         if let Some(r) = of.spool_write(append, data, 0) {
             return r;
         }
@@ -1363,7 +1395,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                     return Out::Res(Res::Val(-EBADF));
                 }
                 let path = of.node().last();
-                if crate::groups::files::is_inside(&path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(&path) || crate::isolation::userns::map_file(&path).is_some() {
+                if is_control(&path) {
                     return Out::Group(path);
                 }
                 // the file's content and its file system are worked on without the process lock
@@ -1454,12 +1486,19 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
 /// Path of the control file for the largest pipe size.
 const PIPE_MAX_FILE: &str = "/proc/sys/fs/pipe-max-size";
 
+/// Whether a write to `path` is an order to the kernel ([`control_write`]).
+fn is_control(path: &str) -> bool {
+    let named = path == PIPE_MAX_FILE || path == crate::firewall::FILE;
+    named || crate::groups::files::is_inside(path) || crate::devices::sysfs::is_control(path) || crate::isolation::userns::map_file(path).is_some()
+}
+
 /// A write to a kernel control file takes effect at once and reports its error (the data is not
-/// kept in the descriptor): the group tree and `/proc/sys/fs/pipe-max-size`.
+/// kept in the descriptor): the group tree, the devices' files, the barrier's rules, the maps of a
+/// user namespace and `/proc/sys/fs/pipe-max-size`.
 fn control_write(path: &str, mut data: Vec<u8>) -> i64 {
     let r = control(path, &data);
     // the data key passed through this copy: it does not stay in freed memory
-    if path == crate::crypt::CONTROL {
+    if path == crate::crypt::CONTROL || path == crate::crypt_laufwerk::CONTROL {
         crate::crypt::wipe(&mut data);
     }
     r
@@ -1476,6 +1515,13 @@ fn control(path: &str, data: &[u8]) -> i64 {
             return -EPERM;
         }
         return crate::devices::sysfs::write(path, text).map_or_else(|e| e, |()| data.len() as i64);
+    }
+    if path == crate::firewall::FILE {
+        return match calls::holds(Rights::NET_ADMIN) {
+            false => -EPERM,
+            true if crate::firewall::schreiben(text) => data.len() as i64,
+            true => -EINVAL,
+        };
     }
     if !calls::holds(Rights::MANAGE_GROUPS) {
         return -EPERM;
@@ -1621,7 +1667,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 return if tgid == proc::current_group() { crate::ofile::reopen(n, flags) } else { -EACCES };
             }
         }
-        if acc != 0 && (path == "/proc/ultar/firewall" || path == "/proc/ultar/verbund") && !rights.has(Rights::NET_ADMIN) {
+        if acc != 0 && path == crate::firewall::FILE && !rights.has(Rights::NET_ADMIN) {
             return -EACCES;
         }
     }
@@ -1679,6 +1725,10 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 }
             }
             crate::rawpart::wechsel::DIR => match crate::rawpart::wechsel::open(path.strip_prefix("/dev/").unwrap_or(""), acc != 0, rights.has(Rights::MOUNT)) {
+                Ok(k) => k,
+                Err(e) => return e,
+            },
+            crate::rawpart::platte::DIR => match crate::rawpart::platte::open(path.strip_prefix("/dev/").unwrap_or(""), acc != 0, rights.has(Rights::MOUNT)) {
                 Ok(k) => k,
                 Err(e) => return e,
             },
@@ -1801,8 +1851,9 @@ fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     // the place the entry lives on: one number per mount, tmpfs and kernel tree (OFFEN-PLAN 3.27)
     b[0..8].copy_from_slice(&fs::device_of(host).to_le_bytes());
     crate::ftime::put(&mut b, crate::ftime::of(host));
-    b[28..32].copy_from_slice(&a.uid.to_le_bytes());
-    b[32..36].copy_from_slice(&a.gid.to_le_bytes());
+    let (uid, gid) = crate::isolation::idmaps::shown(a.uid, a.gid);
+    b[28..32].copy_from_slice(&uid.to_le_bytes());
+    b[32..36].copy_from_slice(&gid.to_le_bytes());
     // on ext4 the number of its inode, which a rename leaves alone, and for a regular file the link count
     // (two names of a hard link are one file; a directory's count would hide what is mounted or lies in
     // memory below it from a program that counts on it, `find`)
@@ -1883,8 +1934,9 @@ fn stat_gone(g: &crate::ofile::Gone) -> Vec<u8> {
     let mut b = stat_buf(g.attr.mode, g.size, g.ino, 0);
     b[0..8].copy_from_slice(&fs::device_of(&g.path).to_le_bytes());
     b[16..24].copy_from_slice(&0u64.to_le_bytes());
-    b[28..32].copy_from_slice(&g.attr.uid.to_le_bytes());
-    b[32..36].copy_from_slice(&g.attr.gid.to_le_bytes());
+    let (uid, gid) = crate::isolation::idmaps::shown(g.attr.uid, g.attr.gid);
+    b[28..32].copy_from_slice(&uid.to_le_bytes());
+    b[32..36].copy_from_slice(&gid.to_le_bytes());
     b
 }
 
@@ -2013,7 +2065,7 @@ fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
                 None => return -ENOENT,
             }
         }
-        Some((tgid, "ns/mnt")) | Some((tgid, "ns/pid")) => match crate::procfs::ns_name(tgid, &loc.host[loc.host.len() - 3..]) {
+        Some((tgid, e @ ("ns/mnt" | "ns/pid" | "ns/user"))) => match crate::procfs::ns_name(tgid, &e[3..]) {
             Some(name) => name,
             None => return -ENOENT,
         },
@@ -2938,6 +2990,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
     if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg).or_else(|| crate::rawpart::ioctl(fd, req, arg)) {
         return r;
     }
+    if let Some(r) = crate::rawpart::platte::sys_ioctl(fd, req, arg) {
+        return r;
+    }
     let geraet = with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::Fb(f)) => Some(Err(f.1)),
         Some(FdKind::Eingabe(e)) => Some(Ok(e.0)),
@@ -3506,102 +3561,6 @@ fn sys_timerfd_settime(fd: u64, flags: u64, new: u64, old: u64) -> i64 {
     0
 }
 
-fn sys_poll(fds: u64, n: u64, timeout: i64) -> Res {
-    let Some(b) = get(fds, (n.min(256) * 8) as usize) else { return Res::Val(-EFAULT) };
-    let fdl: Vec<i64> = b.chunks_exact(8).map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]) as i64).collect();
-    let seen = watch_fds(&fdl, None);
-    poll_input();
-    let inp = input_ready();
-    let mut out = b.clone();
-    let mut ready = 0;
-    for (i, c) in b.chunks_exact(8).enumerate() {
-        let fd = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-        let ev = u16::from_le_bytes([c[4], c[5]]);
-        let kind_ready = ready_of(fd as i64, ev as u32, inp) as u16;
-        out[i * 8 + 6..i * 8 + 8].copy_from_slice(&kind_ready.to_le_bytes());
-        if kind_ready != 0 {
-            ready += 1;
-        }
-    }
-    if ready > 0 || timeout == 0 {
-        poll_done();
-        put(fds, &out);
-        return Res::Val(ready);
-    }
-    let _ = has_sock_or_pipe(&b);
-    let tdl = with(|p| timer_deadline(p, &fdl)).unwrap_or(0);
-    match poll_wait(timeout, tdl, seen) {
-        Res::Val(v) => {
-            put(fds, &out);
-            Res::Val(v)
-        }
-        r => r,
-    }
-}
-
-/// enthält die poll-Liste Sockets oder Rohre? (dann bei Netz-/Rohrereignissen neu prüfen)
-fn has_sock_or_pipe(b: &[u8]) -> bool {
-    b.chunks_exact(8).any(|c| {
-        let fd = i32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-        with(|p| matches!(p.fd(fd as u64).map(|d| &d.kind), Some(FdKind::Sock(_)) | Some(FdKind::PipeR(_)))).unwrap_or(false)
-    })
-}
-
-fn sys_select(n: u64, rfds: u64, wfds: u64, timeout_ms: i64) -> Res {
-    let n = n.min(1024) as usize;
-    let bytes = n.div_ceil(64) * 8;
-    let rd = if rfds != 0 { get(rfds, bytes) } else { None };
-    let wr = if wfds != 0 { get(wfds, bytes) } else { None };
-    let bit = |v: &Vec<u8>, i: usize| v[i / 8] & (1 << (i % 8)) != 0;
-    let asked: Vec<i64> = (0..n).filter(|&i| rd.as_ref().is_some_and(|v| bit(v, i)) || wr.as_ref().is_some_and(|v| bit(v, i))).map(|i| i as i64).collect();
-    let seen = watch_fds(&asked, None);
-    poll_input();
-    let inp = input_ready();
-    let mut ro = vec![0u8; bytes];
-    let mut wo = vec![0u8; bytes];
-    let mut cnt = 0;
-    for i in 0..n {
-        let ev = ready_of(i as i64, 5, inp);
-        let kind = if ev & 0x20 != 0 { None } else { Some(ev & 1 != 0) };
-        let wready = ev & 4 != 0;
-        if let Some(v) = &rd {
-            if bit(v, i) && kind == Some(true) {
-                ro[i / 8] |= 1 << (i % 8);
-                cnt += 1;
-            }
-        }
-        if let Some(v) = &wr {
-            if bit(v, i) && kind.is_some() && wready {
-                wo[i / 8] |= 1 << (i % 8);
-                cnt += 1;
-            }
-        }
-    }
-    if cnt > 0 || timeout_ms == 0 {
-        poll_done();
-        if rfds != 0 {
-            put(rfds, &ro);
-        }
-        if wfds != 0 {
-            put(wfds, &wo);
-        }
-        return Res::Val(cnt);
-    }
-    let tdl = with(|p| timer_deadline(p, &asked)).unwrap_or(0);
-    match poll_wait(timeout_ms, tdl, seen) {
-        Res::Val(v) => {
-            if rfds != 0 {
-                put(rfds, &ro);
-            }
-            if wfds != 0 {
-                put(wfds, &wo);
-            }
-            Res::Val(v)
-        }
-        r => r,
-    }
-}
-
 // ------------------------------------------------------------------ Netz
 
 fn sock_id(fd: u64) -> Option<usize> {
@@ -3668,7 +3627,8 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
         return crate::devices::events::socket(typ, proto);
     }
     let v6 = domain == 10 && crate::ip6::on();
-    if domain != 2 && !v6 {
+    let packet = domain == crate::socket::eapol::AF_PACKET;
+    if domain != 2 && !v6 && !packet {
         return -97;
     }
     if let Err(e) = crate::isolation::net::may_open() {
@@ -3676,6 +3636,7 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     }
     // IPPROTO_ICMP: echo sockets for `ping` – datagram for everyone, raw only for root (`socket/icmp.rs`)
     let made = match (typ & 0xf, proto) {
+        _ if packet => crate::socket::eapol::create(typ, proto),
         (2 | 3, 1) if !v6 => crate::socket::icmp_socket(typ & 0xf == 3, false),
         (2 | 3, 58) if v6 => crate::socket::icmp_socket(typ & 0xf == 3, true),
         (1, _) => crate::socket::create(false, v6).ok_or(-23),
@@ -4344,6 +4305,9 @@ fn sys_bind(fd: u64, addr: u64, len: u64) -> i64 {
     }
     let Some(id) = sock_id(fd) else { return -88 };
     let Some(b) = get(addr, (len as usize).min(128)) else { return -EFAULT };
+    if let Some(r) = crate::socket::eapol::bind(id, &b) {
+        return r;
+    }
     let Some((ip, port)) = crate::socket::parse_addr(&b) else { return -97 };
     crate::socket::bind(id, ip, port)
 }
@@ -4796,13 +4760,15 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
     // namespaces: mount, pid and network exist; a thread cannot get its own
     let new_ns = flags & (calls::CLONE_NEWNS | calls::CLONE_NEWPID);
     let new_net = flags & calls::CLONE_NEWNET != 0;
-    if flags & calls::CLONE_NEW_UNSUPPORTED != 0 || (new_ns != 0 || new_net) && (thread || flags & THREAD != 0) {
+    let new_user = flags & calls::CLONE_NEWUSER != 0;
+    if flags & calls::CLONE_NEW_UNSUPPORTED != 0 || (new_ns != 0 || new_net || new_user) && (thread || flags & THREAD != 0) {
         return -EINVAL;
     }
     let child = with(|p| {
         if (new_ns != 0 || new_net) && !p.g.iso.rights.has(Rights::MOUNT) {
             return Err(-EPERM);
         }
+        let user_ns = if new_user { Some(crate::isolation::idmaps::make(&p.g.iso)?) } else { p.g.iso.userns.clone() };
         // pid namespace of the child: a new one, or the one set for children (unshare/setns)
         let child_ns = if thread {
             if !Arc::ptr_eq(p.link.ns(), &p.g.iso.pid_ns_children) {
@@ -4854,6 +4820,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             if new_net {
                 iso.net.ns = crate::isolation::net::new_namespace();
             }
+            iso.userns = user_ns;
             let mut fds: Vec<Option<Fd>> = crate::mem::try_with_capacity(p.g.fds.len()).ok_or(-ENOMEM)?;
             for o in p.g.fds.iter() {
                 fds.push(o.as_ref().map(|d| {
@@ -5036,50 +5003,35 @@ fn sys_execve(f: &mut TrapFrame, path: u64, argv: u64, envp: u64) -> i64 {
     .flatten();
     let Some((path, argv, envp)) = args else { return -EFAULT };
     crate::kernspeed::mark(&alloc::format!("exec {path}"));
-    // the program is looked up in the caller's view; `full` is its place in the kernel's tree
-    let loc = match locate(-100, &path, true) {
-        Ok(l) => l,
-        Err(e) => return e,
-    };
-    let full = loc.host.clone();
-    if loc.no_exec {
-        return -EACCES;
+    match program(path, argv) {
+        Ok((loc, data, argv)) => exec_image(f, &data, argv, envp, &loc),
+        Err(e) => e,
     }
-    if let Err(e) = crate::perm::may_exec(&full) {
-        return e;
-    }
-    let data = match fs::open(&full) {
-        Some(fs::Node::File(d)) => d,
-        Some(_) => return -13,
-        None => return -ENOENT,
-    };
-    if data.starts_with(b"#!") {
-        // Skript: Interpreter aus der ersten Zeile
-        let line = data.split(|&b| b == b'\n').next().unwrap_or(&[]);
-        let l = String::from(String::from_utf8_lossy(&line[2..]).trim());
-        let mut it = l.split_whitespace();
-        let interp = String::from(it.next().unwrap_or("/bin/sh"));
-        let mut nargv: Vec<String> = vec![interp.clone()];
-        nargv.extend(it.map(String::from));
-        nargv.push(loc.view.clone());
-        nargv.extend(argv.into_iter().skip(1));
-        let iloc = match locate(-100, &interp, true) {
-            Ok(l) => l,
-            Err(e) => return e,
-        };
-        if iloc.no_exec {
-            return -EACCES;
+}
+
+/// The program `execve(path, argv)` runs, with its arguments: the file itself or, for a script, its interpreter
+/// (script.rs – which hears the script's name as the caller gave it, not the resolved one).
+fn program(mut path: String, mut argv: Vec<String>) -> Result<(Loc, Arc<Vec<u8>>, Vec<String>), i64> {
+    for _ in 0..=crate::script::DEEPEST {
+        // looked up in the caller's view; `host` is its place in the kernel's tree
+        let loc = locate(-100, &path, true)?;
+        if loc.no_exec {
+            return Err(-EACCES);
         }
-        if let Err(e) = crate::perm::may_exec(&iloc.host) {
-            return e;
-        }
-        let idata = match fs::read_all(&iloc.host) {
-            Some(d) => d,
-            None => return -ENOENT,
+        crate::perm::may_exec(&loc.host)?;
+        let data = match fs::open(&loc.host) {
+            Some(fs::Node::File(d)) => d,
+            Some(_) => return Err(-EACCES),
+            None => return Err(-ENOENT),
         };
-        return exec_image(f, &idata, nargv, envp, &iloc);
+        if !crate::script::is(&data) {
+            return Ok((loc, data, argv));
+        }
+        let line = crate::script::Line::read(&data).ok_or(-ENOEXEC)?;
+        argv = line.argv(path, argv);
+        path = line.interpreter;
     }
-    exec_image(f, &data, argv, envp, &loc)
+    Err(-ELOOP)
 }
 
 fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<String>, loc: &Loc) -> i64 {
@@ -5091,7 +5043,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         Ok(i) => i,
         Err(e) => {
             crate::kprintln!("[exec] {path}: {e}");
-            return -8;
+            return -ENOEXEC;
         }
     };
     // resolved before the process table is taken (the lookup reads it)

@@ -14,7 +14,7 @@ fn received_into(folder: &str) -> Result<Option<(String, Vec<String>)>, Refusal>
 }
 
 /// The `files://` URI of `name` in `folders` of `area` (each part percent-encoded).
-fn uri_of(area: &str, folders: &[String], name: &str) -> String {
+pub(super) fn uri_of(area: &str, folders: &[String], name: &str) -> String {
     let mut uri = format!("files://{area}/");
     for part in folders
         .iter()
@@ -230,8 +230,10 @@ impl Handover {
             Purpose::File => existing(OFlags::RDONLY),
             // chosen to edit where nothing can be written: for reading only, the app saves
             // into a new file (`Kept::read_only`)
-            Purpose::Edit if place.drive => existing(OFlags::RDONLY),
-            Purpose::Edit => existing(OFlags::RDWR).or_else(|_| existing(OFlags::RDONLY)),
+            Purpose::Edit | Purpose::Several if place.drive => existing(OFlags::RDONLY),
+            Purpose::Edit | Purpose::Several => {
+                existing(OFlags::RDWR).or_else(|_| existing(OFlags::RDONLY))
+            }
             Purpose::Save => match self.create(place) {
                 Err(Refusal::Invalid) if replace => existing(OFlags::WRONLY),
                 made => made.map(|file| (file, true)),

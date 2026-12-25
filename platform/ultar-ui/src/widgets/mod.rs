@@ -66,7 +66,7 @@ pub use label::{Label, LabelArg};
 pub use list::{List, ListItem};
 pub use list_tile::TILE_WIDTH;
 pub use menu::{Menu, MenuItem, MAX_MENU_DEPTH, MAX_MENU_ITEMS, MAX_ROW_PARTS};
-pub use picture::PixelArea;
+pub use picture::{PictureLine, PictureText, PixelArea};
 pub use progress::Progress;
 pub use qr::{QrCode, QrCodeError, MAX_QR_BYTES};
 pub use radio::{Pictogram, RadioGroup, RadioLayout};

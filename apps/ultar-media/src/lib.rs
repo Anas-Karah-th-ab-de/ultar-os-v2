@@ -12,6 +12,7 @@ pub mod app;
 mod app_bar;
 mod app_list;
 mod app_more;
+mod app_open;
 mod app_state;
 mod app_subs;
 pub mod files;

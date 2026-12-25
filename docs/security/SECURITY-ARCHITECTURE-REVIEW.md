@@ -77,6 +77,13 @@ Adressraum des Aufrufers, Kopie innerhalb einer Seite, Identitätsabbildung des 
 Liste mit Risikoklasse je Stelle ist Arbeitspaket R-07 im Behebungsplan (Werkzeug: Skript über `git grep -n` + Durchsicht durch
 eine zweite Person).
 
+**Stand der Liste, 24.12.2026** (Zweig `offen/w4-kette`): `tools/ci/unsafe_liste.py` führt jede Stelle mit Datei, Zeile und einer von elf Risikoklassen
+(Benutzerspeicher, Seitentabelle, DMA, Prozessor, Firmware, Register, Systemaufruf, fremde Bibliothek, Zusage, Zeiger, Zustand); heute Kern
+602, Lader 62, `system/hal` 316, Treiberkisten 0. Gelesen heißt gelesen: `unsafe_liste.py offen` nennt die Dateien in der Reihenfolge des Risikos,
+`unsafe_liste.py gelesen "<Name>" <Datei>…` trägt die Person mit dem Abdruck der Stellen ein (`tools/ci/unsafe-durchsicht.toml`). Ändert sich eine Stelle oder
+ihre Begründung, ist die Datei wieder ungelesen; wer eine Datei allein geschrieben hat, zählt nicht. Der Job `gate` nennt in jedem Lauf die
+Zahl der gelesenen Stellen: **heute 0**. Die Klassen setzt ein Muster, kein Urteil. Es fehlt allein die zweite Person.
+
 ### Sicherheitskritische Stellen (Auswahl mit Risiko)
 
 | Datei: Zeile | Was | Risiko | Nachweis |

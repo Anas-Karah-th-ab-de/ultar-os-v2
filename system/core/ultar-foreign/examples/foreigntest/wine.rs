@@ -114,9 +114,34 @@ fn run_steps() -> Vec<String> {
         };
         let verdict = if why.is_none() { "ok" } else { "FEHLT" };
         println!("FOREIGN-WINDOWS: {} {verdict}", program.join(" "));
+        if program == boot.0 {
+            show_prefix();
+        }
         failed.extend(why.map(|w| format!("{}: {w}", program.join(" "))));
     }
     failed
+}
+
+/// What the prefix `wineboot -i` made holds, for a comparison with Linux: a prefix that ran out
+/// of room or lacks a program looks whole to the check of its registries.
+fn show_prefix() {
+    let look = "cd /tmp/wine-boot/drive_c/windows || exit 0; for d in system32 syswow64; do \
+                echo \"$d $(ls $d | wc -l) entries $(du -sm $d | cut -f1) MiB\"; done; \
+                ls -l system32/wineboot.exe system32/cmd.exe system32/start.exe 2>&1; \
+                df -m /tmp | tail -1; ls -a /tmp/wine-boot; ls /tmp/wine-boot/drive_c";
+    let out = Command::new("/bin/sh")
+        .args(["-c", look])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .stdin(std::process::Stdio::null())
+        .output();
+    for line in out
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default()
+        .lines()
+    {
+        println!("FOREIGN-WINDOWS:   prefix {line}");
+    }
 }
 
 /// Stops the prefix's `wineserver` (Ubuntu keeps the server out of PATH).
@@ -184,6 +209,7 @@ fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
     // verdicts come only at the end) and into the text the step is judged by
     let text = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
     let shown = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let start = std::time::Instant::now();
     let pipe = |r: Box<dyn std::io::Read + Send>| {
         let (text, shown) = (text.clone(), shown.clone());
         std::thread::spawn(move || {
@@ -191,7 +217,8 @@ fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
             for line in std::io::BufReader::new(r).lines().map_while(Result::ok) {
                 if shown.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6000 {
                     println!(
-                        "FOREIGN-WINE-OUT: {}",
+                        "FOREIGN-WINE-OUT: {:.1} s: {}",
+                        start.elapsed().as_secs_f32(),
                         line.get(..line.len().min(240)).unwrap_or(&line)
                     );
                 }
@@ -203,7 +230,7 @@ fn run_for(program: &[&str], secs: u64) -> Result<String, String> {
         })
     };
     let readers = [pipe(Box::new(out)), pipe(Box::new(err))];
-    let end = std::time::Instant::now() + Duration::from_secs(secs);
+    let end = start + Duration::from_secs(secs);
     let status = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             break Some(status);

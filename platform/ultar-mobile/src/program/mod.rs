@@ -9,13 +9,18 @@
 //! service parts show what they know (nothing) instead of failing.
 
 pub mod bus;
+pub mod bus_helper;
 pub mod bus_map;
 pub mod bus_topics;
 pub mod dialog;
 pub mod dialog_bus;
+mod figure;
 pub mod lock;
 pub mod lock_bus;
+mod lock_session;
 pub mod look;
+mod person;
+mod sheet;
 pub mod shell;
 pub mod shown;
 pub mod tz;

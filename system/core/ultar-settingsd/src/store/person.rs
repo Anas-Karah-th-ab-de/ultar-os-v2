@@ -109,6 +109,17 @@ impl Store {
         (loaded.content, loaded.rewrite)
     }
 
+    /// The account `person` was removed: their file goes, and what waits to be written into it.
+    /// Never that of the person in front (a signed-in account cannot be removed).
+    pub fn forget_person(&mut self, person: &str) {
+        if !is_valid_segment(person) || self.person.as_deref() == Some(person) {
+            return;
+        }
+        let name = person_file(person);
+        self.parked.remove(&name);
+        let _ = std::fs::remove_file(self.dir.join(name));
+    }
+
     /// Forgets files of people not in front beyond [`MAX_PARKED`], never one with
     /// unwritten changes.
     pub(super) fn trim_parked(&mut self) {

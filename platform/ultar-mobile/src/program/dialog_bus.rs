@@ -9,12 +9,16 @@ use ultar_bus::messages::agent_memory::{AskForget, ForgetReply};
 use ultar_bus::messages::auth::{self, Method, Outcome, Secret, UserInfo};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply, PairPhase};
 use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
-use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
+use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::print::{AskPrint, PrintAnswer};
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{
     Changed, Confirm, PendingConfirmation, PendingResolved, Revert, Set,
 };
-use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Decision, PermissionReply};
+use ultar_bus::messages::sysdialog::{
+    AskConsent, AskOwner, AskPermission, Authenticate, Decision, PermissionReply,
+};
+use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DrivePassword};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, TypedSubscription};
 use ultar_dialog_core::offer::{waiting_changes, Offer};
 use ultar_dialog_core::{Answer, Question};
@@ -33,6 +37,8 @@ pub struct Incoming {
     pub resolved: Vec<String>,
     /// The Bluetooth service's pairing is no longer running.
     pub pairing_over: bool,
+    /// Who came in front, one after another (`None`: nobody).
+    pub persons: Vec<Option<String>>,
 }
 
 /// The dialog program's bus connection.
@@ -45,6 +51,8 @@ pub struct DialogLink {
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     /// `settings.changed`: the dialogs follow the person's look (`ultar-look`).
     changed: Option<TypedSubscription<Changed>>,
+    /// `session.state`: who is in front.
+    session: Option<TypedSubscription<SessionState>>,
 }
 
 impl std::fmt::Debug for DialogLink {
@@ -60,11 +68,13 @@ impl DialogLink {
         // the topics first, then the name (see `ultar_dialog_core::offer`)
         let (pending, resolved) = (client.subscribe().ok(), client.subscribe().ok());
         let (bluetooth, changed) = (client.subscribe().ok(), client.subscribe().ok());
+        let session = client.subscribe().ok();
         Some(DialogLink {
             pending,
             resolved,
             bluetooth,
             changed,
+            session,
             offer: Offer::new(&client),
             client,
         })
@@ -103,6 +113,9 @@ impl DialogLink {
         while let Some(Ok(Some(r))) = self.resolved.as_ref().map(|s| s.try_recv()) {
             out.resolved.push(r.key);
         }
+        while let Some(Ok(Some(state))) = self.session.as_ref().map(|s| s.try_recv()) {
+            out.persons.push(state.user);
+        }
         while let Some(Ok(Some(b))) = self.bluetooth.as_ref().map(|s| s.try_recv()) {
             out.pairing_over |= !b.pairing.is_some_and(|p| p.phase == PairPhase::Running);
         }
@@ -125,13 +138,19 @@ impl DialogLink {
         reply.users.into_iter().find(|u| u.admin)
     }
 
+    /// The account of the person `in_front`, if the service answers.
+    pub fn owner(&self, in_front: Option<&str>) -> Option<UserInfo> {
+        let reply = self.client.call(&auth::Users {}, CALL).ok()?;
+        ultar_dialog_core::owner_of(reply.users, in_front)
+    }
+
     /// One check off the loop over the same connection (the hash takes its time).
-    pub fn verifier(&self) -> impl FnOnce(String, Secret) -> Option<Outcome> + Send {
+    pub fn verifier(&self) -> impl FnOnce(String, Method, Secret) -> Option<Outcome> + Send {
         let client = self.client.clone();
-        move |user, secret| {
+        move |user, method, secret| {
             let request = auth::Verify {
                 user,
-                method: Method::Password,
+                method,
                 secret,
             };
             client.call(&request, VERIFY).ok().map(|r| r.outcome)
@@ -175,6 +194,15 @@ fn decode(request: &IncomingRequest) -> Option<Question> {
     } else if let Ok(p) = request.decode::<AskForget>() {
         // only Settings asks this (bus policy); anyone else is refused here as well
         ultar_dialog_core::may_ask_forget(caller).then_some(Question::Forget(p))
+    } else if let Ok(a) = request.decode::<AskConsent>() {
+        // only the helper asks this; the actions of anyone else need an administrator
+        ultar_dialog_core::may_ask_consent(caller).then_some(Question::Consent(a))
+    } else if let Ok(a) = request.decode::<AskOwner>() {
+        // only voice control doubts who is there
+        ultar_dialog_core::may_ask_owner(caller).then_some(Question::Owner(a))
+    } else if let Ok(p) = request.decode::<AskDrivePassword>() {
+        // the same for a drive's password: the drive service alone
+        (caller == ultar_dialog_core::DRIVE_SERVICE).then_some(Question::DrivePassword(p))
     } else if let Ok(a) = request.decode::<Authenticate>() {
         Some(Question::Authenticate(
             ultar_dialog_core::authenticate_from(a, caller),
@@ -189,7 +217,7 @@ pub fn reply(call: IncomingRequest, answer: Answer) {
     let _ = match answer {
         Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
         Answer::Authenticate(reply) => call.reply(&reply),
-        Answer::Keep(_) => call.reply(&PermissionReply {
+        Answer::Keep(_) | Answer::Consent(_) => call.reply(&PermissionReply {
             decision: Decision::Deny,
         }),
         Answer::BtPair(accept) => call.reply(&PairConfirmReply {
@@ -200,9 +228,10 @@ pub fn reply(call: IncomingRequest, answer: Answer) {
             accept: true,
             passkey: Some(n),
         }),
-        Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
+        Answer::Handoff(decision) => call.reply(&decision),
         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
         Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
         Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
+        Answer::DrivePassword(password) => call.reply(&DrivePassword { password }),
     };
 }

@@ -358,3 +358,34 @@ fn what_the_apps_said_is_there_for_the_next_run() {
     next.activities_in(&file);
     assert_eq!(next.in_front(), None);
 }
+
+/// What was open in one person's apps is not handed on by the next (OFFEN-PLAN 1.6), also when
+/// this service slept while the person changed.
+#[test]
+fn what_was_open_goes_with_its_person() {
+    let mut w = meshed("ho-person", &[PC, PC]);
+    let file = w.dir.join("activities");
+    let place = Activity {
+        app: "files".into(),
+        title: "Her folder".into(),
+        uri: Some("files://documents/".into()),
+        file: None,
+    };
+    let node = &mut w.nodes[0];
+    node.activities_in(&file);
+    assert!(node.person(Some("anna")));
+    assert!(node.report("files", Some(place.clone())));
+    assert!(!node.person(Some("anna")), "still she");
+    assert_eq!(node.in_front(), Some(&place));
+    node.keep_activities();
+    // the next run: with her in front it goes on, with somebody else nothing is there
+    w.nodes[1].activities_in(&file);
+    assert!(!w.nodes[1].person(Some("anna")));
+    assert_eq!(w.nodes[1].in_front(), Some(&place));
+    w.nodes[1].keep_activities();
+    w.nodes[0].activities_in(&file);
+    assert!(w.nodes[0].person(Some("bert")));
+    assert_eq!(w.nodes[0].in_front(), None);
+    assert!(w.nodes[1].person(None));
+    assert_eq!(w.nodes[1].in_front(), None, "she signed out");
+}

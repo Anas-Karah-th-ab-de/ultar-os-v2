@@ -1,10 +1,12 @@
 //! The fake account service, launcher and volume service of [`super::Fake`]: the Users,
 //! Apps and Storage pages of the tests.
 
+use super::super::ssh::{KeyChange, SshPort};
 use super::super::system::{AppEntry, Drive, LocalUser, SystemPort};
 use super::super::{PortError, PortResult};
 use super::Fake;
 use ultar_bus::messages::account_local::{PictureInfo, RemoveData, UserKind};
+use ultar_bus::messages::ssh::{KeyInfo, SshState};
 
 impl Fake {
     /// Changes the users and answers them, as the account service does after a change.
@@ -29,7 +31,29 @@ fn local_user(name: &str, uid: u32) -> LocalUser {
     }
 }
 
+impl SshPort for Fake {
+    fn keys(&mut self) -> PortResult<(SshState, Vec<KeyInfo>)> {
+        self.0.borrow().system.accounts.ssh.list()
+    }
+
+    fn change(&mut self, change: KeyChange) -> PortResult<()> {
+        self.call(match &change {
+            KeyChange::Add(line) => format!("ssh.add_key {line}"),
+            KeyChange::Remove(f) => format!("ssh.remove_key {f}"),
+        })?;
+        self.0.borrow_mut().system.accounts.ssh.ask(change)
+    }
+
+    fn changed(&mut self) -> Option<PortResult<()>> {
+        self.0.borrow_mut().system.accounts.ssh.take()
+    }
+}
+
 impl SystemPort for Fake {
+    fn ssh(&mut self) -> &mut dyn SshPort {
+        self
+    }
+
     fn users(&mut self) -> PortResult<Vec<LocalUser>> {
         let users = self.0.borrow().system.users.clone();
         users.ok_or(PortError::Unavailable)
@@ -110,6 +134,10 @@ impl SystemPort for Fake {
 
     fn auto_login_possible(&mut self) -> bool {
         self.0.borrow().system.accounts.auto_login_possible
+    }
+
+    fn users_told(&mut self) -> Option<Vec<LocalUser>> {
+        self.0.borrow_mut().system.accounts.told.take()
     }
 
     fn apps(&mut self) -> PortResult<Vec<AppEntry>> {

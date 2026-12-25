@@ -10,16 +10,15 @@
 //! offered.
 
 use crate::doc::Doc;
-use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use ultar_office::slots::{self, Slot};
 
 /// Shortest time between two copies of a text that goes on changing.
 pub const INTERVAL: Duration = Duration::from_secs(10);
-/// Windows of the same document that each have a copy of their own.
-const SLOTS: u32 = 16;
-/// The id of documents without a path here (new, or handed over open by the picker).
-const UNTITLED: &str = "untitled";
+/// The endings of a slot's files: the text, and what it belongs to.
+const TEXT: &str = "txt";
+const ABOUT: &str = "about";
 
 /// A copy left by a window that did not end in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,61 +41,19 @@ pub struct Recovery {
     last: Option<Duration>,
 }
 
-struct Slot {
-    base: PathBuf,
-    /// Held as long as the window lives (closing the file gives the lock back).
-    _lock: File,
-}
-
-impl Slot {
-    fn text(&self) -> PathBuf {
-        self.base.with_extension("txt")
-    }
-    fn about(&self) -> PathBuf {
-        self.base.with_extension("about")
-    }
-
-    /// Takes `base` unless another window holds it.
-    fn take(base: PathBuf) -> Option<Slot> {
-        let lock = File::create(base.with_extension("lock")).ok()?;
-        match lock.try_lock() {
-            Err(TryLockError::WouldBlock) => None,
-            // a file system without locks: the copy is worth more than the exclusion
-            Ok(()) | Err(TryLockError::Error(_)) => Some(Slot { base, _lock: lock }),
-        }
-    }
-
-    fn read(&self) -> Option<Found> {
-        let text = std::fs::read_to_string(self.text()).ok()?;
-        let about = std::fs::read_to_string(self.about()).unwrap_or_default();
-        let (kind, value) = about.split_once('\n').unwrap_or(("", ""));
-        let path = (kind == "path").then(|| PathBuf::from(value));
-        let of_path = path.as_deref().and_then(Path::file_name);
-        let name = match kind {
-            "path" => of_path.map(|n| n.to_string_lossy().into_owned()),
-            "name" => Some(value.to_owned()),
-            _ => None,
-        };
-        Some(Found { path, name, text })
-    }
-
-    fn remove(&self) {
-        let _ = std::fs::remove_file(self.text());
-        let _ = std::fs::remove_file(self.about());
-        let _ = std::fs::remove_file(self.base.with_extension("lock"));
-    }
-}
-
-/// 64-bit FNV-1a of a path, in hex (as the workbook's copies are named).
-fn id_of(path: Option<&Path>) -> String {
-    let Some(path) = path else {
-        return UNTITLED.to_owned();
+/// What the copy in `slot` holds.
+fn read(slot: &Slot) -> Option<Found> {
+    let text = std::fs::read_to_string(slot.file(TEXT)).ok()?;
+    let about = std::fs::read_to_string(slot.file(ABOUT)).unwrap_or_default();
+    let (kind, value) = about.split_once('\n').unwrap_or(("", ""));
+    let path = (kind == "path").then(|| PathBuf::from(value));
+    let of_path = path.as_deref().and_then(Path::file_name);
+    let name = match kind {
+        "path" => of_path.map(|n| n.to_string_lossy().into_owned()),
+        "name" => Some(value.to_owned()),
+        _ => None,
     };
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in path.to_string_lossy().bytes() {
-        h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{h:016x}")
+    Some(Found { path, name, text })
 }
 
 impl Recovery {
@@ -108,50 +65,35 @@ impl Recovery {
         }
     }
 
-    fn slots(&self, id: &str) -> Vec<PathBuf> {
-        let dir = self.dir.as_deref();
-        dir.map_or_else(Vec::new, |d| {
-            (0..SLOTS).map(|n| d.join(format!("{id}-{n}"))).collect()
-        })
-    }
-
     /// Looks for a copy no running window owns: one of `path`; for a start without a file
     /// one of a new document, then one of any file. This window then owns its slot, so the
     /// copy is there until it is answered.
     pub fn find(&mut self, path: Option<&Path>) -> Option<Found> {
         let dir = self.dir.clone()?;
-        let mut bases = self.slots(&id_of(path));
-        if path.is_none() {
-            let mut others: Vec<PathBuf> = std::fs::read_dir(&dir)
-                .ok()?
-                .filter_map(|e| Some(e.ok()?.path()))
-                .filter(|p| p.extension().is_some_and(|x| x == "txt"))
-                .map(|p| p.with_extension(""))
-                .collect();
-            others.sort();
-            bases.extend(others);
-        }
         self.slot = None;
-        for base in bases {
-            if !base.with_extension("txt").is_file() {
-                continue;
-            }
-            let Some(slot) = Slot::take(base) else {
-                continue;
-            };
-            if let Some(found) = slot.read() {
-                self.slot = Some(slot);
-                return Some(found);
-            }
-        }
-        None
+        let others = path.is_none().then(|| slots::left_of_any(&dir, TEXT));
+        let mut left = slots::left(&dir, path, TEXT).chain(others.into_iter().flatten());
+        let (slot, found) = left.find_map(|slot| read(&slot).map(|found| (slot, found)))?;
+        self.slot = Some(slot);
+        Some(found)
     }
 
-    /// A slot without a copy for `path`, owned by this window from now on.
-    fn own(&mut self, path: Option<&Path>) {
-        let free = |base: &PathBuf| !base.with_extension("txt").exists();
-        let mut bases = self.slots(&id_of(path)).into_iter().filter(free);
-        self.slot = bases.find_map(Slot::take);
+    /// The copy called `name` that a tab of the last session left ([`Recovery::name`]): this
+    /// document owns it from now on. `false`: there is none, or a running window has it.
+    pub fn adopt(&mut self, name: &str) -> bool {
+        let dir = self.dir.as_deref();
+        self.slot = dir.and_then(|d| slots::named(d, name, TEXT));
+        self.slot.is_some()
+    }
+
+    /// What the copy this document owns holds.
+    pub fn read(&self) -> Option<Found> {
+        self.slot.as_ref().and_then(read)
+    }
+
+    /// The name of the copy this document owns (what the session remembers).
+    pub fn name(&self) -> Option<String> {
+        self.slot.as_ref().and_then(Slot::name)
     }
 
     /// Time passes (`now` from any steady clock): writes the copy when `doc` has unsaved
@@ -176,9 +118,8 @@ impl Recovery {
     }
 
     fn write(&mut self, doc: &Doc) -> Option<()> {
-        std::fs::create_dir_all(self.dir.as_deref()?).ok()?;
         if self.slot.is_none() {
-            self.own(doc.path.as_deref());
+            self.slot = slots::free(self.dir.as_deref()?, doc.path.as_deref(), TEXT);
         }
         let slot = self.slot.as_ref()?;
         let about = match (&doc.path, doc.name()) {
@@ -187,15 +128,15 @@ impl Recovery {
             (None, None) => "new\n".to_owned(),
         };
         // what it belongs to first: a copy is never without its name
-        ultar_office::replace::replace(&slot.about(), about.as_bytes()).ok()?;
-        ultar_office::replace::replace(&slot.text(), doc.buffer.text.as_bytes()).ok()
+        ultar_office::replace::replace(&slot.file(ABOUT), about.as_bytes()).ok()?;
+        ultar_office::replace::replace(&slot.file(TEXT), doc.buffer.text.as_bytes()).ok()
     }
 
     /// Removes the copy: the text is saved, or the person gave the changes up. The next
     /// copy may belong to another document and looks for a slot again.
     pub fn clear(&mut self) {
         if let Some(slot) = self.slot.take() {
-            slot.remove();
+            slot.remove(&[TEXT, ABOUT]);
         }
         self.copied = None;
         self.last = None;
@@ -215,14 +156,8 @@ impl Recovery {
     }
 }
 
-/// The folder of the copies: the app's own data (`$XDG_DATA_HOME`, else `~/.local/share`);
-/// `None` when the app has none.
-pub fn default_dir() -> Option<PathBuf> {
-    let var = |k| {
-        std::env::var_os(k)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let base = var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))?;
-    Some(base.join("ultar-editor").join("recover"))
+/// The app's own data ([`slots::data_dir`]): the copies are in `recover`, the sessions in
+/// `session` below it. `None` when the app has none.
+pub fn data_dir() -> Option<PathBuf> {
+    slots::data_dir("ultar-editor")
 }

@@ -3,9 +3,10 @@
 //! and every minute. No address: offline; an address but no answer: local network only.
 
 use crate::dns;
+use crate::rate::Timing;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_bus::messages::net::Internet;
 
 /// The default check address: the update server of Ultar OS.
@@ -48,6 +49,9 @@ pub struct Network {
 struct Shared {
     wanted: Option<Network>,
     changed: bool,
+    /// Checked again now, only to see how long a connection takes.
+    again: bool,
+    timing: Timing,
     result: Internet,
     stop: bool,
 }
@@ -86,6 +90,20 @@ impl Prober {
         }
     }
 
+    /// Checks again now (the line is busy: how long does a connection take?).
+    pub fn again(&self) {
+        let (lock, cv) = &*self.shared;
+        if let Ok(mut s) = lock.lock() {
+            s.again = true;
+            cv.notify_all();
+        }
+    }
+
+    /// How long the last connection took.
+    pub fn timing(&self) -> Timing {
+        self.shared.0.lock().map(|s| s.timing).unwrap_or_default()
+    }
+
     /// The last result.
     pub fn result(&self) -> Internet {
         self.shared
@@ -116,7 +134,7 @@ fn run(shared: &(Mutex<Shared>, Condvar), target: &Target) {
     loop {
         let wanted = {
             let Ok(mut s) = lock.lock() else { return };
-            if !s.changed && !s.stop {
+            if !s.changed && !s.again && !s.stop {
                 s = match cv.wait_timeout(s, EVERY) {
                     Ok((s, _)) => s,
                     Err(_) => return,
@@ -125,11 +143,12 @@ fn run(shared: &(Mutex<Shared>, Condvar), target: &Target) {
             if s.stop {
                 return;
             }
-            s.changed = false;
+            (s.changed, s.again) = (false, false);
             s.wanted.clone()
         };
         let Some(net) = wanted else { continue };
-        let result = if reachable(target, &net.dns) {
+        let took = connection(target, &net.dns);
+        let result = if took.is_some() {
             Internet::Connected
         } else {
             Internet::LocalOnly
@@ -151,12 +170,19 @@ fn run(shared: &(Mutex<Shared>, Condvar), target: &Target) {
         // a change while checking: that network is checked next, this answer is old
         if !s.changed && s.wanted.as_ref() == Some(&net) {
             s.result = result;
+            let number = s.timing.number + 1;
+            s.timing = Timing { took, number };
         }
     }
 }
 
-/// The check: resolve (unless an address), then a TCP connection.
+/// Whether `target` can be reached.
 pub fn reachable(target: &Target, servers: &[String]) -> bool {
+    connection(target, servers).is_some()
+}
+
+/// The check: resolve (unless an address), then a TCP connection; how long that one took.
+fn connection(target: &Target, servers: &[String]) -> Option<Duration> {
     let ip = match target.host.parse::<IpAddr>() {
         Ok(ip) => Some(ip),
         Err(_) => servers
@@ -165,7 +191,10 @@ pub fn reachable(target: &Target, servers: &[String]) -> bool {
             .find_map(|s| resolve(s, &target.host))
             .map(IpAddr::V4),
     };
-    ip.is_some_and(|ip| TcpStream::connect_timeout(&SocketAddr::new(ip, target.port), WAIT).is_ok())
+    let to = SocketAddr::new(ip?, target.port);
+    let begun = Instant::now();
+    TcpStream::connect_timeout(&to, WAIT).ok()?;
+    Some(begun.elapsed())
 }
 
 fn resolve(server: Ipv4Addr, name: &str) -> Option<Ipv4Addr> {
@@ -243,6 +272,13 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(p.result(), Internet::Connected);
+        let first = p.timing();
+        assert!(first.took.is_some_and(|t| t < Duration::from_secs(1)));
+        p.again();
+        while p.timing().number == first.number && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(p.timing().number, first.number + 1, "asked once more");
         p.network(None);
         assert_eq!(p.result(), Internet::Offline);
     }

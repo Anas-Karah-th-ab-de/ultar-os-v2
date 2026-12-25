@@ -77,6 +77,7 @@ icon        = "assets/icon.svg"
 [form]                                # wo die App erscheint
 factors     = ["phone", "tablet", "laptop", "desktop"]   # server nur für kopflose Werkzeuge
 modes       = ["mobile", "desktop"]                       # beide = Moduswechsel ohne Verlust (§7)
+names       = { ar = "الكاميرا", en = "Camera" }           # Name je Sprache; für Rückfragen des Starters (unten)
 
 [needs]                               # Fähigkeiten des Geräts; fehlt eine → App nicht sichtbar
 required    = ["camera"]
@@ -104,6 +105,17 @@ cpu         = "foreground"            # foreground | background | frozen-when-hi
   relativen Pfaden erlaubt – keine Verweise, keine Geräte. Den Compositor findet die App über
   `ULTAR_COMPOSITOR`, Sprache und Aussehen über `ULTAR_LANG`, `ULTAR_THEME` …; Startargumente sind dafür
   nicht nötig. Nur Apps, die Teil des Abbilds sind, nennen ein Programm des Systems (`/usr/bin/…`).
+- **Name der App** (seit 24.12.2026): `name` ist ein Schlüssel im Katalog der App, den außer ihr niemand liest. Der
+  App-Starter nennt eine App in seinen Rückfragen (installieren, aktualisieren, entfernen, zurücksetzen, freigeben) mit den Wörtern aus
+  `[form] names` und setzt die Kennung in Klammern dahinter: „App-Builder“ (km-code-craft.appbuilder). Unsere Paketwege
+  schreiben `names` aus `locales/*.ftl` (`tools/release/app-names.py`); wer sein Paket anders baut, schreibt es selbst hinein. Fehlt es,
+  steht dort der letzte Teil der Kennung. Klammern, Anführungszeichen und unsichtbare Zeichen fallen weg, höchstens 48 Zeichen.
+- **Was die App am Bus darf**, steht nur in `[permissions] bus`: `dienst.methode` oder `dienst.*` (sie ruft das),
+  `fd:dienst.methode` (… und gibt eine offene Datei mit), `hears:thema` (sie abonniert es), `tells:thema` (sie
+  veröffentlicht es), `offers:dienst` (sie bietet ihn an); höchstens 256 Einträge. Die Regeln der eigenen Apps in
+  `rootfs/etc/ultar/bus-policy.toml` macht `python3 tools/bus-regeln.py` daraus; von Hand wird dort für eine App
+  mit Manifest nichts geschrieben (Test `ultar-launcher/tests/app_manifests.rs`). Was jede App darf (Regel `app.*`:
+  Benachrichtigungen, Stand der Aktualisierung …), braucht keinen Eintrag, ein leeres `bus` aber heißt: kein Bus.
 - Profil der Zelle: System-Apps `app.system`, Fremd-Apps `app.standard` (UMBAU-PLAN §3.7). Eine App kann ihr Profil nie selbst erweitern.
 - Jedes Recht braucht im Store-Eintrag eine arabische Begründung „wofür“.
 - **Offen:** `ultar-pkg::Manifest` hat heute nur `permissions`/`services` als Liste. Die Felder `form`, `needs`, `agent`, `limits` müssen ergänzt werden, bevor die erste App nach diesen Regeln paketiert wird.
@@ -151,7 +163,7 @@ cpu         = "foreground"            # foreground | background | frozen-when-hi
 - Gefährliche Aktionen (löschen, senden, bezahlen, anrufen) mit Bestätigung oder Rückgängig; Löschen bevorzugt Papierkorb.
 - Kein Element ohne Funktion, keine Funktion ohne sichtbaren Zustand (gedrückt, aktiv, deaktiviert mit Grund).
 - **Symbole** nur aus dem Systemsatz (SVG); App-Symbol nach Symbol-Vorlage (Raster, Ränder, Farbe).
-- Barrierefreiheit: jedes Element hat eine Beschriftung für den Bildschirmleser (i18n-Schlüssel), Reihenfolge der Fokusbewegung logisch, hoher Kontrast und große Schrift brechen das Layout nicht.
+- Barrierefreiheit: jedes Element hat eine Beschriftung für den Bildschirmleser (i18n-Schlüssel), Reihenfolge der Fokusbewegung logisch, hoher Kontrast und große Schrift brechen das Layout nicht. Wer Text selbst zeichnet statt mit Bausteinen (Editor, Terminal, Seite eines Dokuments), sagt die sichtbaren Zeilen mit `Ui::set_picture_text`; ein Kennwortfeld ist immer `TextField` als Kennwort. Der Bedienbaum geht über den Compositor nur an den Bildschirmleser und nach Zustimmung an den Helfer (`docs/COMPOSITOR.md` §2a).
 
 ---
 

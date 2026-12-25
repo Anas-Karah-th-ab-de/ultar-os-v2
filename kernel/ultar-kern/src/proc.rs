@@ -1314,6 +1314,7 @@ fn run_one() -> Option<bool> {
                 crate::groups::share::present(p.g.res, p.tune.class(), waits, look);
             }
         }
+        crate::groups::share::arrive(look);
         let busy = &busy[..busy_n];
         let is_busy = |p: &Proc| {
             let sp = space_of(p);
@@ -2326,10 +2327,8 @@ pub fn on_syscall(f: &mut TrapFrame) {
         .map(|p| (p.killed, p.g.res, crate::isolation::sysfilter::allowed(p.sysfilter.as_ref(), nr), p.zuteilfehler))
         .unwrap_or((None, crate::groups::ROOT, true, false));
     // every 64th epoll_wait/clock_gettime: whose (to find a program that spins)
-    if matches!(f.rax, 232 | 228) && crate::kernspeed::sample() {
-        if let Some(p) = mine.map(|i| &ps[i]) {
-            crate::kernspeed::spinner(p.tgid, &p.name);
-        }
+    if let Some(p) = mine.map(|i| &ps[i]).filter(|_| matches!(nr, 232 | 228) && crate::kernspeed::sample()) {
+        crate::kernspeed::spinner(p.tgid, &p.name);
     }
     drop(ps);
     let t2 = crate::arch::rdtsc();
@@ -2507,13 +2506,15 @@ pub fn reader_mount_ns() -> Option<Arc<crate::isolation::mount::MountNs>> {
     PROCS.lock().iter().find(|p| p.pid == me).map(|p| p.g.iso.mnt.clone()).filter(|m| !m.is_initial())
 }
 
-/// Namespace of kind `kind` ("mnt" or "pid") of the group with the kernel-wide number `tgid`.
+/// Namespace of kind `kind` ("mnt", "pid" or "user") of the group with the kernel-wide number
+/// `tgid`.
 pub fn ns_ref(tgid: u64, kind: &str) -> Option<crate::isolation::NsRef> {
     let ps = PROCS.lock();
     let p = ps.iter().find(|p| p.pid == tgid)?;
     match kind {
         "mnt" => Some(crate::isolation::NsRef::Mnt(p.g.iso.mnt.clone())),
         "pid" => Some(crate::isolation::NsRef::Pid(p.link.ns().clone())),
+        "user" => Some(crate::isolation::NsRef::User(p.g.iso.userns.clone())),
         _ => None,
     }
 }

@@ -74,6 +74,16 @@ impl Sound {
         }
     }
 
+    /// The streams that belong to `app`.
+    pub fn holders_of(&self, app: &str) -> Vec<crate::engine::Holder> {
+        self.streams.holders_of(app)
+    }
+
+    /// The outputs and the microphone beside the ones in use.
+    pub fn set_routes(&self, routes: crate::engine::Routes) {
+        let _ = self.tx.send(Cmd::Routes(routes));
+    }
+
     /// The apps turned down (kept by the service across restarts).
     pub fn app_volumes(&self) -> Vec<(String, u8)> {
         self.streams.volumes().to_vec()

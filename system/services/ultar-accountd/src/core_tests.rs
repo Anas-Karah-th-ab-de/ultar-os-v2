@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use ultar_bus::messages::account_local::{
     CreateUser, RemoveUser, RenameUser, SetAutoLogin, SetKind, SetPassword, SetPicture,
 };
+use ultar_bus::messages::launcher::PersonOutcome;
 
 #[path = "manage_tests.rs"]
 mod manage;
@@ -110,9 +111,24 @@ impl Homes for FakeHomes {
     }
 }
 
+/// The launcher: what it was told of whom, and whether it fails.
+#[derive(Default)]
+struct FakeLauncher(RefCell<Vec<PersonRemove>>, RefCell<bool>);
+
+impl Belongings for FakeLauncher {
+    fn remove(&self, who: &PersonRemove) -> Result<(), PersonOutcome> {
+        self.0.borrow_mut().push(who.clone());
+        if *self.1.borrow() {
+            return Err(PersonOutcome::Failed);
+        }
+        Ok(())
+    }
+}
+
 struct Rig {
     creds: FakeCreds,
     homes: FakeHomes,
+    launcher: FakeLauncher,
     dir: PathBuf,
 }
 
@@ -134,6 +150,7 @@ impl Rig {
         let rig = Rig {
             creds: FakeCreds::default(),
             homes: FakeHomes::default(),
+            launcher: FakeLauncher::default(),
             dir,
         };
         (rig, Accounts::open(config))
@@ -142,6 +159,7 @@ impl Rig {
         Ports {
             credentials: &self.creds,
             homes: &self.homes,
+            belongings: &self.launcher,
         }
     }
 }

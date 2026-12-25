@@ -31,12 +31,15 @@ after = ["bus", "settingsd"]
 # Runs while a drive that can be pulled out is there (docs/architecture/dienste-bei-bedarf.md): it
 # starts with the system to look once. A call, a drive that is put in (Ultar: the kernel mounts it
 # below /media, Linux: a disk in sysfs), another person in front, and the clock (is the disk
-# running full?) wake it.
-wake = ["call:volumes", "topic:session.state", "path:/media/*", "path:/sys/block/*", "timer:15m"]
+# running full?) wake it. An encrypted drive is not mounted before its password is known: the
+# kernel gives it a node among the drives.
+wake = ["call:volumes", "topic:session.state", "path:/media/*", "path:/dev/ultar/wechsel/*", "path:/sys/block/*", "timer:15m"]
 idle_stop = 20
 restart = "on-failure"
 
 [cgroup]
-"memory.max" = "16M"
+# an encrypted drive's password becomes its key with Argon2id: up to 1 GiB for the moment it takes
+# (what cryptsetup allows itself); otherwise the service needs a few MiB
+"memory.max" = "1100M"
 "pids.max" = "16"
 "cpu.weight" = "50"

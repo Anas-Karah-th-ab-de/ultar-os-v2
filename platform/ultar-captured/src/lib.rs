@@ -13,5 +13,6 @@
 pub mod grab;
 pub mod save;
 pub mod service;
+pub mod sight;
 
 pub use service::CaptureService;

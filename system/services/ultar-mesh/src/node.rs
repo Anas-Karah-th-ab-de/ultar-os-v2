@@ -244,6 +244,8 @@ pub(crate) struct Link {
     pub(crate) refusal: Option<(RefusalReason, u64)>,
     /// This channel's handshake hash (set by the runtime).
     pub(crate) hash: Option<[u8; 32]>,
+    /// This device's own signature of the channel.
+    pub(crate) own_sign: crate::channel::OwnSign,
     /// The other side's device key signed this channel's handshake hash.
     pub(crate) fresh: bool,
     /// The link runs through the relay (not in the local network).
@@ -382,6 +384,7 @@ impl Node {
                 bound_until: 0,
                 refusal: None,
                 hash: None,
+                own_sign: Default::default(),
                 fresh: false,
                 relayed: false,
                 device: None,
@@ -549,6 +552,7 @@ impl Node {
             | Frame::CallAnswer { .. }
             | Frame::CallEnd { .. }
             | Frame::CallAudio { .. }
+            | Frame::CallVoice { .. }
             | Frame::Note { .. } => self.on_call_frame(peer, frame),
             Frame::MediaOpen { .. } | Frame::MediaPcm { .. } | Frame::MediaCtl { .. } => {
                 self.on_media_frame(peer, frame)
@@ -588,6 +592,7 @@ impl Node {
         let mut effects = self.poll_hashing(now);
         effects.extend(self.expire_offers(now));
         effects.extend(self.clip_tick(now));
+        effects.extend(self.sign_again(now));
         effects
     }
 }

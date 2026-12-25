@@ -38,7 +38,7 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
 | Root-Dienste | 3 Dienstdateien sind noch als uid 0 beschrieben (`updated`, `firstboot`, `verbund`; im Release-Abbild läuft davon nur `updated`; `seat` hat seit 04.12.2026 den Benutzer 848 mit dem einen Recht `device_nodes`). Was der Kern selbst startet (`ultar-init`, Entwickler-Zugang `ultar-sshd` nur mit Schalter), steht in einer zweiten geprüften Liste (`ultar-init/tests/kernel_started.rs`), jede mit Vorrecht, Grund und Ausweg (`# root:`, `# root-why:`, `# root-until:`) in der Datei und wortgleich in einer Liste, die ein Test erzwingt; kein Dienst hält alle Rechte | `ultar-init/tests/shipped_services.rs` |
 | Apps | eigene uid je App, **keine** Kern-Rechte, nur die Berechtigungen aus dem signierten Manifest und der Freigabe der Person | `ultar-launcher` (`plan.rs`, `rightsfile.rs`) |
 | Helfer | `ultar-agentd` als uid 834 ohne Kern-Rechte, handelt über den Bus | `services/agentd.toml` |
-| CPU | SMEP, SMAP, UMIP, NX | Kern-Konsole `sicherheit` |
+| CPU | SMEP, SMAP, UMIP, NX | `/proc/ultar/sicherheit` |
 | Netz | Brandmauer im Kern, alle Ports zu | Angriffstest 11/11 |
 | Updates | A/B-Slots mit Zähler, Rückfall und Stromausfall-Tests | [`boot-ab.md`](integration/boot-ab.md) |
 | DMA | IOMMU V1: **ganzer RAM 1:1 für alle Geräte** | [`iommu.md`](integration/iommu.md) |
@@ -50,7 +50,7 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
    Fehler mit root-Rechten, erreichbar von außen. Stand 04.12.2026: `net` ist mit dem alten Linux-Abbild gestrichen;
    in den Release-Abbildern macht `netd` (uid 826) DHCP und WLAN (`ROADMAP-SECURITY.md`, „Stand 7.2“). Die
    Dienstdatei `entwickler` ist ebenfalls gestrichen (den Zugang startet der Kern selbst – noch einzuordnen);
-   `verbund` läuft nur noch auf der Kern-Testplatte.
+   `verbund` lief zuletzt nur auf der Kern-Testplatte und ist seit dem 24.12.2026 entfernt.
 2. **Die Oberfläche `ui` (`ultar-shell`) ist root mit 10 Rechten** (u. a. `file_admin`, `set_id`, `load_driver`),
    weil sie Verwaltung selbst erledigt. Jede dieser Aufgaben muss hinter einen Bus-Aufruf zum zuständigen Dienst.
    Stand 04.12.2026: die Dienstdatei `ui` ist gestrichen, das Release-Abbild hat kein `ultar-shell`.

@@ -8,6 +8,7 @@ use ultar_bus::messages::auth::UserInfo;
 use ultar_bus::messages::bluetooth::{DeviceKind as BtKind, PairConfirm, PairQuestion};
 use ultar_bus::messages::mesh::{DeviceKind, Stage};
 use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::print::Connection;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Permission};
 use ultar_dialog_core::{Dialogs, Question};
@@ -67,6 +68,12 @@ fn questions() -> Vec<(&'static str, Question)> {
                 subject: None,
             }),
         ),
+        (
+            "owner",
+            Question::Owner(ultar_bus::messages::sysdialog::AskOwner {
+                doubt: ultar_bus::messages::sysdialog::Doubt::Voice,
+            }),
+        ),
         ("bt-consent", pairing(PairQuestion::Consent)),
         ("bt-compare", pairing(PairQuestion::Compare(42))),
         ("bt-show", pairing(PairQuestion::Show(7))),
@@ -80,6 +87,7 @@ fn questions() -> Vec<(&'static str, Question)> {
     ]
     .into_iter()
     .chain(document_questions())
+    .chain(helper_questions())
     .collect()
 }
 
@@ -111,12 +119,40 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 document: Some("Brief.pdf".into()),
                 pages: 12,
                 copies: 2,
+                connection: Connection::Open,
             }),
         ),
+        (
+            "print-key",
+            Question::Print(ultar_bus::messages::print::AskPrint {
+                printer: "Brother MFC-L2750DW series".into(),
+                address: "192.168.178.20:631".into(),
+                connection: Connection::NewKey,
+                ..Default::default()
+            }),
+        ),
+    ]
+}
+
+/// The questions of the helper: one step of it, and forgetting what it keeps.
+fn helper_questions() -> Vec<(&'static str, Question)> {
+    vec![
         (
             "forget-one",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget {
                 entry: Some("سامر يفضّل الاتصال بعد الساعة 17:00".into()),
+            }),
+        ),
+        (
+            "consent",
+            Question::Consent(ultar_bus::messages::sysdialog::AskConsent {
+                app_id: "org.ultar.helper".into(),
+                app_name: "helper".into(),
+                subject: ultar_bus::messages::sysdialog::ActionSubject::new(
+                    "open_app",
+                    &[("app", "editor")],
+                ),
+                why: Some(ultar_bus::Text::key("agent.confirm.data")),
             }),
         ),
         (
@@ -129,12 +165,14 @@ fn document_questions() -> Vec<(&'static str, Question)> {
 fn dialogs(question: Question, wrong: bool) -> Dialogs {
     let mut d = Dialogs::default();
     d.ask(1, question, 0);
-    d.admin = Some(UserInfo {
+    let user = |has_pin| UserInfo {
         name: "anas".into(),
         display_name: "Anas".into(),
-        has_pin: false,
+        has_pin,
         admin: true,
-    });
+    };
+    d.admin = Some(user(false));
+    d.owner = Some(user(true));
     d.wrong_until = wrong.then_some(5_000);
     d
 }
@@ -203,7 +241,7 @@ fn every_question_in_both_languages_and_themes() {
     for lang in [Lang::Ar, Lang::En] {
         for theme in [ThemeKind::Dark, ThemeKind::Light] {
             for (name, question) in questions() {
-                let variants: &[bool] = if name == "auth" {
+                let variants: &[bool] = if ["auth", "owner"].contains(&name) {
                     &[false, true]
                 } else {
                     &[false]

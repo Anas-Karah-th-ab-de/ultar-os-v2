@@ -16,6 +16,7 @@ path = "src/bin/ultar-notifyd.rs"
 
 [dependencies]
 ultar-bus = { path = "../../core/ultar-bus" }
+ultar-i18n = { path = "../../core/ultar-i18n" }
 ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
 

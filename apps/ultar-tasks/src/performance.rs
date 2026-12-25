@@ -8,7 +8,7 @@ use crate::history::{scale, History, Line, ROOM};
 use crate::model;
 use ultar_bus::messages::tasks::{Disk, Interface, SnapshotReply};
 use ultar_bus::messages::volumes::{Space as Place, INTERNAL};
-use ultar_i18n::units::format_size;
+use ultar_i18n::units::{drive_name, format_size};
 use ultar_i18n::Translator;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};
@@ -170,11 +170,10 @@ fn disk(d: &Disk, h: &History, tr: &Translator) -> Meter {
 
 fn storage(place: &Place, tr: &Translator) -> Meter {
     let used = place.total_bytes.saturating_sub(place.free_bytes);
-    let own = place.id == INTERNAL || place.name.is_empty();
-    let name = if own {
+    let name = if place.id == INTERNAL {
         tr.t("tasks.perf.storage_own").into_owned()
     } else {
-        place.name.clone()
+        drive_name(place.kind.word(), &place.name, place.total_bytes, tr)
     };
     let (free, total) = (
         format_size(place.free_bytes, tr),

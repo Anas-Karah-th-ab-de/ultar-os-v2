@@ -1,25 +1,27 @@
-//! The other questions as phone sheets: permission, administrator password, Bluetooth
+//! The other questions as phone sheets: permission, consent, Bluetooth
 //! pairing and "keep these display settings?" – the same texts and answers as the desktop's
 //! dialogs, under `mobile.dialog.*`.
 
+use super::handoff::asker;
 use super::sheet::{heading, Sheet};
-use super::{DialogClick, Dialogs};
+use super::DialogClick;
 use ultar_bus::messages::agent_memory::{AskForget, MAX_ENTRY};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
-use ultar_bus::messages::print::AskPrint;
+use ultar_bus::messages::print::{AskPrint, Connection};
 use ultar_bus::messages::settings::SettingValue;
-use ultar_bus::messages::sysdialog::{AskPermission, Authenticate};
+use ultar_bus::messages::sysdialog::{AskConsent, AskPermission};
 use ultar_bus::{Text as BusText, TextArg};
+use ultar_dialog_core::shown::shown;
 use ultar_dialog_core::KEEP_SECONDS;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::Sizing;
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Weight;
-use ultar_ui::tokens::TypeSize;
+use ultar_ui::tokens::{ColorRole, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{ButtonVariant, Label, Progress, Text, TextField};
+use ultar_ui::widgets::{ButtonVariant, InfoBar, Label, Progress, Text, TextField, Tone};
 
 /// Longest Bluetooth device name shown (characters; data from the air).
 const MAX_DEVICE: usize = 64;
@@ -46,14 +48,17 @@ pub fn label_of(text: &BusText, tr: &Translator) -> Label {
     Label::key_with(text.key.clone(), &args)
 }
 
+/// The same as words.
+pub(super) fn said(text: &BusText, tr: &Translator) -> String {
+    label_of(text, tr).resolve(tr).into_owned()
+}
+
 /// What the app wants and why: always allow, allow once, deny.
 pub fn permission(b: &mut Sheet<'_>, _body: NodeId, p: &AskPermission) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
     let word = format!("mobile.dialog.permission.{}", p.permission.word());
     let what = tr.t(&word).into_owned();
-    // an app named by its bus identity (`app.browser`) shows with its own name
-    let raw = p.app_name.strip_prefix("app.").unwrap_or(&p.app_name);
-    let app = super::handoff::app_name(raw, &tr);
+    let app = asker(&p.app_name, &tr);
     let title = Label::key_with(
         "mobile.dialog.permission.title",
         &[("app", &app), ("what", &what)],
@@ -180,12 +185,10 @@ fn bt_type(b: &mut Sheet<'_>, body: NodeId, who: &[(&str, &str)]) -> Result<(), 
 /// `sysdialog.doc_sign` (OFFEN-PLAN 11.3): may the app sign the document with the person's
 /// signature? Names are data, shown as plain text; "Cancel" has the focus.
 pub fn doc_sign(b: &mut Sheet<'_>, a: &AskDocSign) -> Result<(), UiError> {
+    let app = asker(&a.app_name, b.ui.translator());
     let document: String = a.document.chars().take(MAX_DOCUMENT_NAME).collect();
     let signer: String = a.signer.chars().take(64).collect();
-    let args = [
-        ("app", a.app_name.as_str()),
-        ("document", document.as_str()),
-    ];
+    let args = [("app", app.as_str()), ("document", document.as_str())];
     let title = Label::key_with("mobile.dialog.docsign.title", &args);
     let text = Label::key_with("mobile.dialog.docsign.text", &[("signer", signer.as_str())]);
     b.texts(title, text)?;
@@ -196,95 +199,80 @@ pub fn doc_sign(b: &mut Sheet<'_>, a: &AskDocSign) -> Result<(), UiError> {
     Ok(())
 }
 
-/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
-/// print the document there? Names are data, shown as plain text; "Cancel" has the focus.
-pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
+/// The words of `sysdialog.print`: title, text and the button that says yes.
+fn print_words(a: &AskPrint, tr: &Translator) -> (Label, Label, &'static str) {
+    let app = asker(&a.app_name, tr);
     let address: String = a.address.chars().take(64).collect();
     let printer: String = a.printer.chars().take(64).collect();
-    let (title, text, yes) = match &a.document {
-        None => {
-            let args = [("app", a.app_name.as_str()), ("address", address.as_str())];
-            (
-                Label::key_with("mobile.dialog.print.add_title", &args),
-                Label::key("mobile.dialog.print.add_text"),
-                "mobile.dialog.print.add",
-            )
-        }
-        Some(document) => {
-            let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
-            let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
-            let args = [
-                ("app", a.app_name.as_str()),
-                ("document", document.as_str()),
-            ];
-            let details = [
-                ("printer", printer.as_str()),
-                ("address", address.as_str()),
-                ("pages", pages.as_str()),
-                ("copies", copies.as_str()),
-            ];
-            (
-                Label::key_with("mobile.dialog.print.title", &args),
-                Label::key_with("mobile.dialog.print.text", &details),
-                "mobile.dialog.print.print",
-            )
-        }
+    if a.connection == Connection::NewKey {
+        return (
+            Label::key_with("mobile.dialog.print.key_title", &[("printer", &printer)]),
+            Label::key_with("mobile.dialog.print.key_text", &[("address", &address)]),
+            "mobile.dialog.print.trust",
+        );
+    }
+    let Some(document) = &a.document else {
+        let args = [("app", app.as_str()), ("address", address.as_str())];
+        return (
+            Label::key_with("mobile.dialog.print.add_title", &args),
+            Label::key("mobile.dialog.print.add_text"),
+            "mobile.dialog.print.add",
+        );
     };
+    let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
+    let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
+    let args = [("app", app.as_str()), ("document", document.as_str())];
+    let details = [
+        ("printer", printer.as_str()),
+        ("address", address.as_str()),
+        ("pages", pages.as_str()),
+        ("copies", copies.as_str()),
+    ];
+    (
+        Label::key_with("mobile.dialog.print.title", &args),
+        Label::key_with("mobile.dialog.print.text", &details),
+        "mobile.dialog.print.print",
+    )
+}
+
+/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
+/// print the document there – named as unencrypted when the printer can do nothing else –, or
+/// is a printer that shows another key still that printer? Names are data, shown as plain
+/// text; "Cancel" has the focus.
+pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
+    let (title, text, yes) = print_words(a, b.ui.translator());
     b.texts(title, text)?;
-    b.yes_no(Some((yes, DialogClick::Accept)), "mobile.dialog.cancel")?;
+    let new_key = a.connection == Connection::NewKey;
+    if a.connection == Connection::Open {
+        let open = InfoBar::new(Tone::Warning, Label::key("mobile.dialog.print.open_title"))
+            .message(Label::key("mobile.dialog.print.open_text"));
+        let body = b.body;
+        b.add(body, open, Sizing::AUTO)?;
+    }
+    if new_key {
+        b.button(yes, ButtonVariant::Danger, None, DialogClick::Accept)?;
+    }
+    let yes = (!new_key).then_some((yes, DialogClick::Accept));
+    b.yes_no(yes, "mobile.dialog.cancel")?;
     Ok(())
 }
 
-/// The error under the password field.
-fn auth_error(d: &Dialogs, now_ms: u64) -> Option<Label> {
-    let waiting = d.wrong_until.map_or(0, |t| t.saturating_sub(now_ms));
-    match (d.admin.is_none(), d.wrong_until) {
-        (true, _) => Some(Label::key("mobile.dialog.auth.no_admin")),
-        (false, Some(_)) if waiting > 0 => Some(Label::key_with(
-            "mobile.dialog.auth.wait",
-            &[("seconds", &waiting.div_ceil(1000).to_string())],
-        )),
-        (false, Some(_)) => Some(Label::key("mobile.dialog.auth.wrong")),
-        _ => None,
-    }
-}
-
-/// An administrator's password for an action of an app.
-pub fn auth(
-    b: &mut Sheet<'_>,
-    body: NodeId,
-    d: &Dialogs,
-    a: &Authenticate,
-    now_ms: u64,
-) -> Result<(), UiError> {
+/// `sysdialog.consent`: may the helper do this one thing? No password; "Deny" has the focus.
+pub fn consent(b: &mut Sheet<'_>, a: &AskConsent) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
-    let action = label_of(&a.shown(), &tr).resolve(&tr).into_owned();
-    let args = [("app", a.app_name.as_str()), ("action", action.as_str())];
+    let say = |text: &BusText| said(text, &tr);
+    let action = say(&shown(&a.subject, &say));
+    let app = asker(&a.app_name, &tr);
+    let args = [("app", app.as_str()), ("action", action.as_str())];
     let text = Label::key_with("mobile.dialog.auth.text", &args);
-    b.texts(Label::key("mobile.dialog.auth.title"), text)?;
-    let name = d
-        .admin
-        .as_ref()
-        .map_or(String::new(), |u| u.display_name.clone());
-    let label = Label::key_with("mobile.dialog.auth.password", &[("user", &name)]);
-    let field = TextField::password(label).max_len(ultar_bus::messages::auth::MAX_SECRET);
-    let field = b.add(body, field, Sizing::AUTO)?;
-    b.built.password = Some(field);
-    b.ui.set_error(field, auth_error(d, now_ms))?;
-    let waiting = d.wrong_until.is_some_and(|t| t > now_ms);
-    let blocked = d.checking || waiting || d.admin.is_none();
-    b.ui.set_disabled(field, blocked)?;
-    let confirm = "mobile.dialog.auth.confirm";
-    let ok = b.button(
-        confirm,
-        ButtonVariant::Primary,
-        None,
-        DialogClick::Authenticate,
-    )?;
-    b.ui.set_disabled(ok, blocked)?;
-    b.ui.set_loading(ok, d.checking)?;
-    let cancel = b.yes_no(None, "mobile.dialog.cancel")?;
-    b.built.focus = Some(if blocked { cancel } else { field });
+    b.texts(Label::key("mobile.dialog.consent.title"), text)?;
+    if let Some(why) = &a.why {
+        let body = b.body;
+        let why = Text::new(label_of(why, &tr)).spec(super::sheet::SMALL);
+        b.add(body, why.color(ColorRole::TextMuted), Sizing::AUTO)?;
+    }
+    let allow = Some(("mobile.dialog.allow", DialogClick::Accept));
+    b.yes_no(allow, "mobile.dialog.deny")?;
     Ok(())
 }
 

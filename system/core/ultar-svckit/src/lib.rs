@@ -11,6 +11,8 @@
 //! | State files: atomic write (temp + fsync + rename + directory fsync), CRC-32, size limit | [`store`] |
 //! | A service nobody needs leaves by itself (`idle_stop`), losing no call | [`quiet`] |
 //! | Who is an administrator / system component (policy pseudo methods) | [`access`] |
+//! | Whose things a service keeps: the person in front, a file for each person | [`person`] |
+//! | Whether the processor can run the cryptography behind TLS | [`cpu`] |
 //! | Texts of the command line (ar/en/de, Arabic first) | [`msg`] |
 //!
 //! A service implements [`serve::Service`]: it answers calls, receives the topics it
@@ -22,7 +24,9 @@
 
 pub mod access;
 pub mod args;
+pub mod cpu;
 pub mod msg;
+pub mod person;
 pub mod quiet;
 pub mod serve;
 pub mod store;

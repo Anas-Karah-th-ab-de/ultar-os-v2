@@ -28,6 +28,18 @@ pub enum Click {
     ModelLater,
     /// Helper sheet: send the handbook's question (`manual.ask`, the person's tap).
     AskSend,
+    /// The helper's page (its figure, the button beside the search).
+    Helper,
+    /// Helper's page: send what is in the field (`helper.send`).
+    HelperSend,
+    /// Helper's page: stop the request that runs (`helper.stop`).
+    HelperStop,
+    /// Helper's page: an example goes into the field (its number).
+    HelperExample(usize),
+    /// Helper's page: Settings › Assistant.
+    HelperSettings,
+    /// What the helper proposes: "Do it" (`true`) or "Not now".
+    HelperProposal(bool),
     /// An app of the grid, the dock, the search or the recents.
     App(String),
     /// An entry of an app's menu (long press on the grid, the dock, a folder, "All apps"):
@@ -69,6 +81,8 @@ pub enum Click {
     PowerOff,
     /// Power menu: lock the screen now.
     LockNow,
+    /// Power menu: sign out (the open apps are named first), and the answer "yes".
+    SignOut,
     /// Power menu: close it.
     PowerCancel,
     /// Sign-in: check the typed password or PIN.
@@ -77,6 +91,8 @@ pub enum Click {
     Method,
     /// Sign-in: back to the cover.
     SignInBack,
+    /// Sign-in: another person (their place in the list of accounts).
+    SignInUser(usize),
     /// Continue this app on another device (recent apps; the quick tile's arrow: the app
     /// in front).
     MeshSend(String),
@@ -98,6 +114,8 @@ pub enum Click {
     MeshNoticeClose,
     /// Quick settings: "Stop" beside the `n`-th user of a sensor (its windows close).
     StopSensor(usize),
+    /// Another device sees this screen: end it (the pill, "Stop" in the quick settings).
+    ViewStop,
     /// Quick settings: the security line (Settings › Security).
     Security,
     /// Wi-Fi list: a network row (by name).

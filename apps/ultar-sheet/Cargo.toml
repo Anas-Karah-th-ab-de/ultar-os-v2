@@ -23,6 +23,8 @@ ultar-pick = { path = "../../platform/ultar-pick" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 # The spreadsheet library: cells, formulas, recalculation, .xlsx and .csv.
 ultar-office = { path = "../ultar-office" }
+# The print dialog the apps share (docs/integration/ultar-print.md).
+ultar-printing = { path = "../ultar-printing" }
 
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }

@@ -1,10 +1,11 @@
 //! End to end on Linux with the real pieces in one test process: the compositor (headless
 //! phone-sized output), the bus broker, a launcher and an authentication service standing in
 //! for the real ones, and the phone's two programs as clients on their own threads over
-//! real sockets. A finger (touch-like pointer input injected into the compositor) taps the
-//! status bar, the quick settings, the navigation bar and an app; the lock screen lifts the
-//! lock only for the right password.
+//! real sockets. The pointer and real fingers (injected into the compositor) tap the status
+//! bar, the quick settings, the navigation bar and an app; the lock screen lifts the lock
+//! only for the right password.
 
+mod persons;
 mod stand_ins;
 
 use stand_ins::{auth, services};
@@ -14,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::lock::{Lock, LockStatus};
+use ultar_bus::messages::shell::ShellPerson;
 use ultar_bus::{
     Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
 };
@@ -82,6 +84,8 @@ struct World {
     seen: Arc<Mutex<Seen>>,
     starts: Arc<Mutex<Vec<String>>>,
     threads: Vec<std::thread::JoinHandle<()>>,
+    /// Whose session the lock screen starts with.
+    user: Option<String>,
 }
 
 impl World {
@@ -119,8 +123,11 @@ impl World {
         if tag != "lateservices" {
             services(&bus, &stop, &starts);
         }
-        if tag != "lateauth" {
-            auth(&bus, &stop, tag != "noaccount");
+        match tag {
+            "lateauth" => {}
+            "noaccount" => auth(&bus, &stop, &[]),
+            "persons" => auth(&bus, &stop, &["anas", "leila"]),
+            _ => auth(&bus, &stop, &["anas"]),
         }
         World {
             comp,
@@ -130,6 +137,7 @@ impl World {
             seen: Arc::new(Mutex::new(Seen::default())),
             starts,
             threads: Vec::new(),
+            user: (tag != "persons").then(|| "anas".into()),
         }
     }
 
@@ -139,7 +147,7 @@ impl World {
             bus: Some(self.bus.clone()),
             lang: ultar_ui::Lang::En,
             light: false,
-            user: Some("anas".into()),
+            user: self.user.clone(),
             state: None,
         }
     }
@@ -269,17 +277,42 @@ impl World {
         }
     }
 
+    /// A finger comes down at `from`, moves to `to` and goes up there (no pointer anywhere).
+    fn finger(&mut self, from: (f32, f32), to: (f32, f32)) {
+        let abs = |v: f32, size: u32| ((v / size as f32) * 65536.0).clamp(0.0, 65535.0) as u16;
+        let ((x, y), slot) = ((abs(from.0, W), abs(from.1, H)), 2);
+        self.input(InputEventKind::TouchDown { slot, x, y });
+        self.pump(40);
+        let (x, y) = (abs(to.0, W), abs(to.1, H));
+        self.input(InputEventKind::TouchMove { slot, x, y });
+        self.pump(40);
+        self.input(InputEventKind::TouchUp { slot });
+        self.pump(40);
+    }
+
+    /// Taps `click` with a finger once it is in front.
+    fn finger_on(&mut self, click: &Click, lock: bool) {
+        let r = self.place(click, lock);
+        let at = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        self.finger(at, at);
+    }
+
     fn rect(&self, click: &Click, lock: bool) -> Option<Rect> {
         let s = self.seen.lock().unwrap();
         let list = if lock { &s.lock } else { &s.shell };
         list.iter().find(|(c, _)| c == click).map(|(_, r)| *r)
     }
 
-    fn tap(&mut self, click: &Click, lock: bool) {
+    /// Where `click` is, once it is in front.
+    fn place(&mut self, click: &Click, lock: bool) -> Rect {
         self.until(&format!("{click:?} shown and in front"), |w| {
             w.rect(click, lock).is_some_and(|r| w.in_front(click, r))
         });
-        let r = self.rect(click, lock).unwrap();
+        self.rect(click, lock).unwrap()
+    }
+
+    fn tap(&mut self, click: &Click, lock: bool) {
+        let r = self.place(click, lock);
         self.tap_at(r.x + r.w / 2.0, r.y + r.h / 2.0);
     }
 
@@ -416,6 +449,34 @@ fn the_shell_shows_its_bars_and_home_and_every_tap_works() {
     an_apps_window_follows_the_shell(&mut w);
 }
 
+/// A phone has no pointer: a tap presses where the finger goes up, and a finger that moves
+/// over nothing operable swipes, on the home screen and on the lock.
+#[test]
+fn fingers_alone_tap_and_swipe() {
+    let mut w = World::new("fingers");
+    w.spawn_shell();
+    w.until("home", |w| w.screen() == Some(Screen::Home));
+    w.until_the_services_are_known();
+    w.finger_on(&Click::Status, false);
+    w.until("quick settings", |w| w.screen() == Some(Screen::Quick));
+    w.finger_on(&Click::Home, false);
+    w.until("home again", |w| w.screen() == Some(Screen::Home));
+    w.until("the sheet closed", |w| {
+        !w.roles().iter().any(|r| matches!(r, Role::Popup { .. }))
+    });
+    // up over the free part of the home screen: the search
+    w.finger((180.0, 520.0), (180.0, 300.0));
+    w.until("the search", |w| w.screen() == Some(Screen::Search));
+
+    let mut w = World::new("fingerlock");
+    w.spawn_lock();
+    assert_eq!(w.lock(), Some(true));
+    w.until("locked", |w| w.comp.state.locked());
+    w.until("the cover", |w| w.rect(&Click::Unlock, true).is_some());
+    w.finger((180.0, 420.0), (180.0, 200.0));
+    w.until("the sign-in", |w| w.seen.lock().unwrap().field.is_some());
+}
+
 /// The shell and the services start together: what a late service has to say is asked again.
 #[test]
 fn services_that_start_after_the_shell_are_asked_again() {
@@ -526,22 +587,5 @@ fn locked_and_opened(w: &mut World, then: impl FnOnce(&mut World)) {
     w.until("locked and open again", |w| {
         heard.extend(std::iter::from_fn(|| said.try_recv().ok().flatten()));
         heard.contains(&LockStatus { locked: true }) && !w.comp.state.locked()
-    });
-}
-
-/// A phone without any account (no installer ran): the lock opens by itself.
-#[test]
-fn a_phone_without_accounts_is_not_locked_out() {
-    locked_and_opened(&mut World::new("noaccount"), |_| {});
-}
-
-/// The same when the authentication service is still starting while the lock comes up.
-#[test]
-fn a_phone_without_accounts_opens_once_the_authentication_service_answers() {
-    locked_and_opened(&mut World::new("lateauth"), |w| {
-        w.until("locked", |w| w.comp.state.locked());
-        w.pump(500);
-        assert!(w.comp.state.locked(), "no answer keeps it closed");
-        auth(&w.bus, &w.stop, false);
     });
 }

@@ -17,12 +17,13 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 use ultar_bus::messages::auth::{Outcome, Secret};
+use ultar_bus::messages::mesh_dialog::HandoffDecision;
 use ultar_bus::IncomingRequest;
-use ultar_dialog_core::{DialogEffect, Dialogs, Question};
+use ultar_dialog_core::{Answer, DialogEffect, Dialogs, Question};
 use ultar_i18n::Translator;
 use ultar_shell_host::{Host, HostEvent};
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{Role, SurfaceId};
+use ultar_surface::proto::{Event, Role, SurfaceId};
 use ultar_ui::event::{ActionKind, Key};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -139,6 +140,8 @@ impl DialogProgram {
         }
         let late = self.dialogs.tick(now_ms());
         self.run_effects(late);
+        let offer = self.dialogs.token_late(now_ms());
+        self.answer_offer(offer);
         self.show()?;
         self.host.draw()?;
         Ok(())
@@ -154,6 +157,11 @@ impl DialogProgram {
             self.shown_as = None;
         }
         let incoming = link.poll();
+        // the person who was asked has left: nobody answers for them
+        for user in incoming.persons {
+            let effects = self.dialogs.person(user);
+            self.run_effects(effects);
+        }
         // before the questions: a pairing that ended closes the question about it, not the
         // next one
         if incoming.pairing_over {
@@ -163,6 +171,10 @@ impl DialogProgram {
         for (question, call) in incoming.questions {
             if matches!(question, Question::Authenticate(_)) {
                 self.dialogs.admin = self.link.as_ref().and_then(DialogLink::admin);
+            }
+            if matches!(question, Question::Owner(_)) {
+                let in_front = self.dialogs.in_front.as_deref();
+                self.dialogs.owner = self.link.as_ref().and_then(|l| l.owner(in_front));
             }
             self.ask(question, call);
         }
@@ -180,22 +192,41 @@ impl DialogProgram {
     fn run_one(&mut self, effect: DialogEffect) {
         let link = self.link.as_ref();
         match effect {
+            // what opens after a yes takes the keyboard with the token for this press
+            DialogEffect::Reply(id, Answer::Handoff(d))
+                if d.accept && self.host.request_activation().is_ok_and(|asked| asked) =>
+            {
+                self.dialogs.hold(id, d, now_ms());
+            }
             DialogEffect::Reply(id, answer) => {
                 if let Some(call) = self.calls.remove(&id) {
                     reply(call, answer);
                 }
             }
-            DialogEffect::Verify { user, secret } => {
+            DialogEffect::Verify {
+                user,
+                method,
+                secret,
+            } => {
                 let (tx, rx) = channel();
                 let check = link.map(DialogLink::verifier);
                 std::thread::spawn(move || {
-                    let _ = tx.send(check.and_then(|c| c(user, secret)));
+                    let _ = tx.send(check.and_then(|c| c(user, method, secret)));
                 });
                 self.verify = Some(rx);
             }
             DialogEffect::Confirm(key) => link.iter().for_each(|l| l.confirm(&key)),
             DialogEffect::Revert(key) => link.iter().for_each(|l| l.revert(&key)),
             DialogEffect::Again(key, value) => link.iter().for_each(|l| l.set(&key, value.clone())),
+        }
+    }
+
+    /// The answer to an accepted offer that waited for the compositor's token.
+    fn answer_offer(&mut self, offer: Option<(u64, HandoffDecision)>) {
+        if let Some((id, decision)) = offer {
+            if let Some(call) = self.calls.remove(&id) {
+                reply(call, Answer::Handoff(decision));
+            }
         }
     }
 
@@ -208,13 +239,18 @@ impl DialogProgram {
                 self.shown_as = None;
                 Vec::new()
             }
+            HostEvent::Compositor(Event::ActivationToken { token }) => {
+                let offer = self.dialogs.token(token);
+                self.answer_offer(offer);
+                Vec::new()
+            }
             _ => Vec::new(),
         };
         self.run_effects(effects);
     }
 
     fn action(&mut self, node: NodeId, kind: &ActionKind) -> Vec<DialogEffect> {
-        let field = self.built.password == Some(node);
+        let field = [self.built.password, self.built.again].contains(&Some(node));
         let click = match (self.built.click(node), kind) {
             (Some(click), ActionKind::Activated) => click,
             (None, ActionKind::Submitted) if field => DialogClick::Authenticate,
@@ -240,8 +276,16 @@ impl DialogProgram {
             let _ = ui.set_text(field, "");
             return self.dialogs.submit_passkey(&text).unwrap_or_default();
         }
-        let secret = Secret::new(ui.text(field).unwrap_or_default().to_owned());
-        let _ = ui.set_text(field, "");
+        let mut take = |field: NodeId| {
+            let text = ui.text(field).unwrap_or_default().to_owned();
+            let _ = ui.set_text(field, "");
+            Secret::new(text)
+        };
+        let secret = take(field);
+        if self.dialogs.drive_password_wanted().is_some() {
+            let again = self.built.again.map(&mut take).unwrap_or_default();
+            return self.dialogs.submit_drive_password(secret, &again);
+        }
         self.dialogs.submit_password(secret, now_ms())
     }
 
@@ -263,6 +307,7 @@ impl DialogProgram {
                 .dialogs
                 .wrong_until
                 .map_or(0, |t| t.saturating_sub(now).div_ceil(1000) + 1);
+            let wrong = wrong + u64::from(self.dialogs.drive_problem.map_or(0, |p| p.1));
             (e.id, remaining, self.dialogs.checking, wrong)
         })
     }

@@ -60,6 +60,7 @@ store.app.changes = Changes
 store.app.changes.empty = This catalogue carries no change log.
 store.note.app-page = — = size and version come from the catalogue at run time; the specification defines no value.
 store.app.free-space = Free space required at run time
+store.progress.preparing = Preparing…
 store.progress.percent = {percent}%
 store.progress.loading = Downloading… {percent}%
 store.progress.installing = Installing… {percent}%

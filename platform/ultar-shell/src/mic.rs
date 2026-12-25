@@ -296,23 +296,3 @@ mod tests {
         assert_eq!(pcm::START as u64, 0x4142);
     }
 }
-
-/// `ultar-shell --mic-roh`: Mikrofon roh (16 kHz, Mono, s16le) auf stdout, bis der Leser aufhört (Ultar-Verbund: Mithören)
-pub fn roh_cli() -> i32 {
-    use std::io::Write;
-    let m = match Mic::start() {
-        Ok(m) => m,
-        Err(e) => {
-            eprintln!("Mikrofon: {e}");
-            return 1;
-        }
-    };
-    let mut out = std::io::stdout().lock();
-    while let Ok(b) = m.rx.recv() {
-        let bytes: Vec<u8> = b.iter().flat_map(|s| s.to_le_bytes()).collect();
-        if out.write_all(&bytes).and_then(|_| out.flush()).is_err() {
-            break;
-        }
-    }
-    0
-}

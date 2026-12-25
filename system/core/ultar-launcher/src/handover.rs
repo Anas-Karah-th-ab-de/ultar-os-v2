@@ -31,7 +31,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::filepick::{self, Picked, Purpose};
+use ultar_bus::messages::filepick::{self, Picked, Purpose, MAX_SEVERAL};
 use ultar_bus::messages::launcher::{
     file_name_ok, FileKeep, FileKeepReply, FileReceive, FileReceiveReply, FileSend, FileSendReply,
     FileTicket, Pick, PickPlace, PickPlaceReply, PickReply, PickTicket, PickTicketReply, Ticket,
@@ -51,11 +51,14 @@ mod pick;
 mod place;
 mod receive;
 mod save;
+mod show;
+mod used;
 
 use asker::Asker;
 pub use asker::CellAsker;
 use place::percent_encode;
 pub use place::Place;
+pub use used::Used;
 
 /// Start of the hidden name of a file that is still being received.
 pub const PART_PREFIX: &str = ".ultar-part-";
@@ -118,6 +121,8 @@ struct Receiving {
 enum Want {
     /// The chosen file itself, open ([`Pick`]).
     Descriptor(Purpose),
+    /// The chosen file as the caller's own cell shows it, or open for reading ([`Pick::by_path`]).
+    Path(Purpose),
     /// A ticket with which the named service sends it ([`PickTicket`]).
     Ticket(String),
     /// The place itself, for a setting ([`PickPlace`]).
@@ -128,11 +133,20 @@ impl Want {
     /// What the Files window is asked to let the person choose.
     fn shown(&self) -> Purpose {
         match self {
-            Self::Descriptor(purpose) | Self::Place(purpose) => *purpose,
+            Self::Descriptor(p) | Self::Path(p) | Self::Place(p) => *p,
             Self::Ticket(_) => Purpose::File,
         }
     }
+
+    /// Whether only places of the caller's own areas are of use to it.
+    fn own_places(&self) -> bool {
+        matches!(self, Self::Path(Purpose::Save))
+    }
 }
+
+/// Starts the Files window with a picker request; `true` as its second argument: only the
+/// asking app's own writable areas are offered. Answers whether the window started.
+pub type StartPicker<'a> = dyn Fn(&str, bool) -> bool + 'a;
 
 /// A caller that waits for the person's choice.
 struct Waiting {
@@ -140,6 +154,8 @@ struct Waiting {
     ticket: String,
     want: Want,
     asker: Asker,
+    /// Files of a choice of several it got already.
+    given: usize,
     until: Instant,
 }
 
@@ -210,6 +226,7 @@ pub struct Handover {
     chosen: Mutex<Vec<Chosen>>,
     offers: Mutex<Offers>,
     saves: Mutex<Saves>,
+    used: Mutex<Vec<Used>>,
 }
 
 fn folder_flags() -> OFlags {
@@ -277,6 +294,7 @@ impl Handover {
             chosen: Mutex::default(),
             offers: Mutex::default(),
             saves: Mutex::default(),
+            used: Mutex::default(),
         };
         handover.remove_old_parts();
         handover
@@ -411,10 +429,11 @@ impl Handover {
 
     /// Remembers that the person chose `place` for `caller` (`made`: "save as" made it).
     fn remember(&self, caller: &str, place: &Place, made: bool) {
+        self.note(caller, place, false);
         let mut chosen = lock(&self.chosen);
         chosen.retain(|c| c.caller != caller || c.place != *place);
         let of_caller = |c: &Chosen| c.caller == caller;
-        if chosen.iter().filter(|c| of_caller(c)).count() >= MAX_CHOSEN {
+        if chosen.iter().filter(|c| of_caller(c)).count() >= MAX_CHOSEN + MAX_SEVERAL {
             if let Some(oldest) = chosen.iter().position(of_caller) {
                 chosen.remove(oldest);
             }
@@ -528,6 +547,7 @@ impl Handover {
         }
         unlinkat(&dir, name, AtFlags::empty()).map_err(|_| Refusal::Storage)?;
         lock(&self.chosen).retain(|c| c.caller != caller || c.place != place);
+        self.note(caller, &place, true);
         Ok(Discarded { removed: true })
     }
 }

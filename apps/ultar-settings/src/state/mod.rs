@@ -1,5 +1,6 @@
 //! The app's state: pure data, changed only by [`crate::update`].
 
+pub mod developer;
 pub mod display;
 pub mod flows;
 pub mod foreign;
@@ -18,7 +19,7 @@ pub use display::{DisplayEntry, DisplayMode, DisplayState};
 pub use more::MoreState;
 
 /// A page below an area page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SubPage {
     /// The area itself.
     #[default]
@@ -35,6 +36,10 @@ pub enum SubPage {
     HelperFlows,
     /// Settings › Assistant › "What the helper knows" (notes and tasks).
     HelperMemory,
+    /// Sharing › Developer access: the switch and the allowed keys.
+    Developer,
+    /// Notifications › an app: what it may do (index into the installed apps).
+    NotifyApp(usize),
 }
 
 /// A row the search led to: shown highlighted for a short while.
@@ -159,6 +164,8 @@ pub enum DialogPurpose {
     WifiHidden,
     /// A fixed IPv4 address for wired interface `n` (address, prefix, router, DNS).
     NetIpv4(usize),
+    /// A fixed IPv6 address for wired interface `n` (address with prefix, router, DNS).
+    NetIpv6(usize),
     /// "Do this?" before the fix in `State::fix` (problem solver).
     Fix,
     /// "New routine: when does it run?" (the trigger, a folder for the folder trigger).
@@ -167,6 +174,8 @@ pub enum DialogPurpose {
     FlowSteps,
     /// The routine `n`: trigger and steps, Delete.
     FlowOpen(usize),
+    /// Developer access: the line of a public key.
+    SshKey,
 }
 
 /// An open dialog.
@@ -255,6 +264,8 @@ pub struct State {
     pub panels: Vec<PanelInfo>,
     /// Why settingsd could not be read.
     pub panels_error: Option<Text>,
+    /// settingsd cannot write what was changed (`settings.write_state`).
+    pub unsaved: bool,
     /// The open dialog.
     pub dialog: Option<DialogState>,
     /// A short message for the user (toast).
@@ -293,6 +304,12 @@ impl State {
     /// The page the open area shows.
     pub fn page(&self) -> PageKind {
         AREAS.get(self.area).map_or(PageKind::NoService, |a| a.page)
+    }
+
+    /// The settingsd panel whose rows the open page shows: its own, or for a page of a service
+    /// the one with its settings.
+    pub fn open_panel(&self) -> Option<&'static str> {
+        crate::areas::panel_of(self.page())
     }
 
     /// The settingsd panel `id`, if listed.

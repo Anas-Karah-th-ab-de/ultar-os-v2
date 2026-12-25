@@ -22,10 +22,13 @@ optional    = []
 # .tif, .svg with it: the default app of the kind "photos").
 schemes      = ["files"]
 multi_window = true
+# a further window is a further process in the same cell (docs/integration/ultar-launcher.md)
+extra_process = true
 
 [permissions]
 # ocr.read: "Text" reads the text in the open picture (on the device; the service keeps nothing).
-bus         = ["ocr.read"]
+# print.*: the print dialog; the job's data goes over as the read end of a pipe (fd:).
+bus         = ["ocr.read", "print.printers", "print.add", "print.remove", "print.print", "print.discover", "fd:print.print"]
 # The user's places, to look only (the cell binds each at /areas/<name>).
 files       = ["home", "documents", "downloads", "media:pictures", "desktop", "removable"]
 network     = "none"

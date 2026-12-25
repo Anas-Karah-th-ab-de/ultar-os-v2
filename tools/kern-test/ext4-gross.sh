@@ -45,7 +45,7 @@ e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  GROSSDATEI (the prepared file s
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
 run() { # log, command, [text that ends the run instead of the prompt]
   QARGS="-drive file=$DISK,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" UNTIL="${3:-PROMPT}" \
-    timeout 900 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "$2" > "$LOGS/$1" 2>&1 || true
+    timeout 900 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" "$2" > "$LOGS/$1" 2>&1 || true
 }
 fail=0
 step() { # log, command, expected line, name, [text that ends the run]

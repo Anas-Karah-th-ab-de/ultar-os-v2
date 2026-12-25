@@ -103,6 +103,17 @@ pub enum Open {
     Rename(usize),
     /// Who records now, each with "Stop" (the recording marks of the bar).
     SignsMenu,
+    /// The question before signing out or switching users: which apps end.
+    Leave(Leaving),
+}
+
+/// How the person in front leaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaving {
+    /// "Sign out".
+    SignOut,
+    /// "Switch user": the sign-in offers the accounts.
+    SwitchUser,
 }
 
 /// Pages of the quick settings sheet.
@@ -258,7 +269,19 @@ pub struct Desktop {
     pub prefs: super::prefs::Prefs,
 }
 
+/// Sender of the notification "another device sees this screen" (`ultar-screend`).
+pub const SCREEN_SERVICE: &str = "org.ultar.screend";
+
 impl Desktop {
+    /// The banners shown at `now`, newest first. Who watches this screen says the pill
+    /// (`view/watched.rs`): that notification then stays in the list only.
+    pub fn banners(&self, now: u64) -> Vec<&super::notes::Note> {
+        let watched = self.svc.signs.view.watched_by.is_some();
+        let mut shown = self.notes.banners(now);
+        shown.retain(|n| !(watched && n.app_id == SCREEN_SERVICE));
+        shown
+    }
+
     /// The start state: dark (standard, §11), the base apps pinned, nothing known yet.
     pub fn new(lang: Lang) -> Desktop {
         Desktop {

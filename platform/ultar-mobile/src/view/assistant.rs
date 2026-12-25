@@ -9,7 +9,8 @@ use super::home::{small, small_wrap};
 use super::Builder;
 use crate::click::Click;
 use crate::model::assistant::{ModelCard, Question};
-use crate::model::Mobile;
+use crate::model::{Mobile, Screen};
+use ultar_bus::messages::agent_words::{blocks, Block};
 use ultar_bus::messages::model::{Fit, Pack};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
@@ -71,6 +72,22 @@ fn tiers(b: &mut Builder<'_>, sheet: NodeId, card: &ModelCard) -> Result<(), UiE
     Ok(())
 }
 
+/// The words of the helper part by part, one below the other; a heading stands out.
+pub(super) fn parts(b: &mut Builder<'_>, sheet: NodeId, parts: &[Block]) -> Result<(), UiError> {
+    for part in parts {
+        let mut spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+        if part.strong {
+            spec = spec.weight(Weight::Semibold);
+        }
+        b.add(
+            sheet,
+            Text::new(Label::data(&part.text)).spec(spec),
+            Sizing::AUTO,
+        )?;
+    }
+    Ok(())
+}
+
 /// The handbook's question (board CompactManual): its words, "Send", then the answer. The
 /// helper's words are data.
 fn question(b: &mut Builder<'_>, sheet: NodeId, q: &Question) -> Result<(), UiError> {
@@ -89,8 +106,8 @@ fn question(b: &mut Builder<'_>, sheet: NodeId, q: &Question) -> Result<(), UiEr
             b.click(sheet, send, wide, Click::AskSend)?;
         }
         (None, true) if q.saying.is_some() => {
-            let so_far = Label::data(q.saying.as_deref().unwrap_or_default());
-            b.add(sheet, Text::new(so_far).spec(words), Sizing::AUTO)?;
+            let so_far = q.saying.as_deref().unwrap_or_default();
+            parts(b, sheet, &blocks(so_far))?;
         }
         (None, true) => {
             b.add(
@@ -99,14 +116,7 @@ fn question(b: &mut Builder<'_>, sheet: NodeId, q: &Question) -> Result<(), UiEr
                 Sizing::AUTO,
             )?;
         }
-        (Some(Some(answer)), true) => {
-            let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
-            b.add(
-                sheet,
-                Text::new(Label::data(answer)).spec(spec),
-                Sizing::AUTO,
-            )?;
-        }
+        (Some(Some(answer)), true) => parts(b, sheet, answer)?,
         (Some(None), true) => {
             b.add(
                 sheet,
@@ -118,8 +128,23 @@ fn question(b: &mut Builder<'_>, sheet: NodeId, q: &Question) -> Result<(), UiEr
     Ok(())
 }
 
-/// Builds the sheet.
+/// Builds the helper's page: the conversation – or, over it, this sheet: while the helper has no
+/// model of its own and one can be had, and for the handbook's question.
 pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
+    if is_page(m) {
+        super::helper::body(b, root, m)
+    } else {
+        sheet(b, root, m)
+    }
+}
+
+/// The conversation with the helper fills the page (no sheet over it).
+pub fn is_page(m: &Mobile) -> bool {
+    let card = &m.status.assistant;
+    m.screen == Screen::Helper && !card.wanted() && card.question.section.is_none()
+}
+
+fn sheet(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     let head = Flex::row()
         .gap(Space::S8)
         .cross(CrossAlign::Center)

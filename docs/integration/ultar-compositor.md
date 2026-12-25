@@ -1,6 +1,6 @@
 # ultar-compositor – the compositor (crates, wiring, protocol additions)
 
-Status: 2026-12-23 (the picker's frame, branch `offen/prod-datei`, Linux tests) · 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (the desktop session of the Beelink runs on it, `docs/STAND.md`); QEMU (`tools/kern-test/compositor-qemu.py`, desktop session and UI regress steps of `ci.sh`); Linux (crate tests)
+Status: 2026-12-24 (operating trees, `docs/COMPOSITOR.md` §2a, Linux tests) · 2026-12-23 (the picker's frame, branch `offen/prod-datei`, Linux tests) · 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (the desktop session of the Beelink runs on it, `docs/STAND.md`); QEMU (`tools/kern-test/compositor-qemu.py`, desktop session and UI regress steps of `ci.sh`); Linux (crate tests)
 
 ## Purpose
 
@@ -37,11 +37,16 @@ crates, the wiring and the protocol additions made after the design.
    `--kms PATH`, `--fb PATH`, `--allow-root` (development only).
 2. Rights file `rootfs/etc/ultar/compositor-rights.toml` (`uid = "names"`; root and `u32::MAX` are refused, a uid
    twice is refused). Shipped: 814 `ui.lock-screen`; 815 `ui.system-dialog, ui.call-screen`; 816 `ui.shell`;
-   839 `ui.input-method`; 817 `ui.output-config`; 825 and 843 `ui.capture`; 833 `ui.clipboard-bridge`. Rights of
+   839 `ui.input-method`; 817 `ui.output-config`; 825 `ui.capture, ui.sight`; 843 `ui.capture, ui.remote-input` (screen
+   service of the remote view); 833 `ui.clipboard-bridge`; `ui.screen-reader` goes to the user of the screen reader. Rights of
    apps come from the launcher's file (`docs/integration/ultar-launcher.md`).
 3. Apps: `Client::connect(path, app_id)` → `Window::create` + `Window::present(pixels, size,
    damage)` for any renderer, or `UiWindow::new(client, &WindowConfig::toplevel(title), ui)` +
-   `UiWindow::dispatch(timeout)` for an `ultar-ui` tree (returns the toolkit's actions).
+   `UiWindow::dispatch(timeout)` for an `ultar-ui` tree (returns the toolkit's actions). An app that draws its
+   text itself (editor, document, remote view) reads what is typed with `take_unhandled_keys`; text that comes as a
+   whole (`Event::Text`: the Arabic key "لا", a composed accent, the on-screen keyboard) arrives there character by
+   character, and with `set_typing(true)` the on-screen keyboard comes for it once a finger touched the window
+   (test `tests/processes.rs` `a_key_that_writes_two_letters_reaches_an_app_without_a_field`).
    Reconnect after a compositor restart: `Client::connect_retry`.
 4. Shell: bar/dock = `Role::Panel{edge, size}`, notifications = `Role::Overlay`, lock screen =
    `Role::Lock` + `Unlock{surface}` after the password check, keyboard = `Role::InputPanel` +

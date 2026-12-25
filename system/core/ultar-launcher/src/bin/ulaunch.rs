@@ -28,6 +28,9 @@ use ultar_launcher::msg::{for_code, language, text, Lang, Msg, SYNOPSIS};
 const DEFAULT_BUS: &str = "/run/ultar/bus/system.sock";
 /// How long an answer may take (a start waits for its cell).
 const WAIT: Duration = Duration::from_secs(20);
+/// How long an installation may take: a package of [`ultar_launcher::install::MAX_PACKAGE`] is
+/// read twice and written once.
+const INSTALL_WAIT: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
@@ -197,7 +200,7 @@ fn run(client: &Client, lang: Lang, command: Command) -> Result<ExitCode, BusErr
             )
         }
         Command::Install(package) => {
-            let r = client.call(&Install { package }, WAIT)?;
+            let r = client.call(&Install { package }, INSTALL_WAIT)?;
             done(lang, &format!("{} uid={} {}", r.app, r.uid, r.profile))
         }
         Command::Uninstall(app, keep_data) => {

@@ -10,13 +10,15 @@
 use crate::conditional::{self, CACHE_PRIVATE, CACHE_REVALIDATE};
 use crate::entitlements::{require_entitlement, EntitlementKind};
 use crate::error::ApiError;
-use crate::files::FileTarget;
+use crate::files::{FileTarget, Receiver};
+use crate::guard::ClientAddr;
 use crate::search::valid_ident;
 use crate::AppState;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use axum::Extension;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -178,6 +180,7 @@ pub async fn update_latest(
 pub async fn update_file(
     State(st): State<Arc<AppState>>,
     Path(id): Path<String>,
+    Extension(ClientAddr(ip)): Extension<ClientAddr>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let id = parse_release_id(&id).ok_or(ApiError::NotFound)?;
@@ -190,7 +193,12 @@ pub async fn update_file(
         release = id,
         gated = target.gated
     );
-    st.files.deliver(&headers, &target).await
+    let to = Receiver {
+        headers: &headers,
+        ip,
+        load: &st.load,
+    };
+    st.files.deliver(&to, &target).await
 }
 
 /// Release ids are plain decimal numbers of at most 12 digits; anything else does not exist.

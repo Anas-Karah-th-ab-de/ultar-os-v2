@@ -24,11 +24,9 @@ IMG="${IMG:-out/ultar-kern-esp.img}"
 LOG="${PCI_LOG:-out/pci-griff.log}"
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/pci-griff.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
-# the driver as a static program (the test image has no C library)
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p ultar-zufallsquelle \
-  --target x86_64-unknown-linux-gnu --target-dir "$SCRATCH/target" || { echo "FAIL  pci: driver build"; exit 1; }
+source tools/kern-test/gate-bin.sh; gate_bin pci "$SCRATCH/target" -p ultar-zufallsquelle
 cp "$IMG" "$SCRATCH/esp.img"
-mcopy -i "$SCRATCH/esp.img" "$SCRATCH/target/x86_64-unknown-linux-gnu/release/ultar-zufallsquelle" ::/bin/
+mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-zufallsquelle" ::/bin/
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 printf '1af4:1044\n' > "$SCRATCH/treiberprozess"
 mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
@@ -41,6 +39,8 @@ RNG="-device virtio-rng-pci,disable-legacy=on,iommu_platform=on"
 # storm to see there, the storm part runs behind VT-d
 PCIARGS=""
 [ "${IOMMU:-intel}" = amd ] && UNIT="-device amd-iommu,intremap=on" && PCIARGS="ohne-sturm"
+# (QEMU from 10.2 on translates an emulated device's DMA only when told to: amd-vi.sh)
+[ "${IOMMU:-intel}" = amd ] && case "$(qemu-system-x86_64 -device amd-iommu,help 2>&1)" in *dma-remap=*) UNIT="$UNIT,dma-remap=on" ;; esac
 MACHINE="q35,kernel-irqchip=split" PREARGS="$UNIT" \
   DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="e1000" \
   QARGS="$RNG" SMP="${SMP:-2}" timeout 900 \

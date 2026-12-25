@@ -62,12 +62,14 @@ case $PHASE in
     G=/boot/efi/ultar/geraet; summe
     # was der Kern über sich sagt (geraet-ablesen.sh --datei wertet es aus)
     sag "ABLESEN"; uname -a >> $E
-    for f in cpu-schutz kpti sysfilter verity rechte firewall boot_slot; do sag "=== $f"; cat /proc/ultar/$f >> $E 2>&1; done
+    for f in cpu-schutz kpti sysfilter verity rechte firewall boot_slot sicherheit; do sag "=== $f"; cat /proc/ultar/$f >> $E 2>&1; done
+    # the device identity (7.17): names and modes, how long the TPM's key is, never what is inside
+    sag "=== ident"; ls -ln /data/ultar/ident /run/ultar/ident >> $E 2>&1; sag "schluessel $(wc -c < /proc/ultar/ident_key 2>/dev/null)"
     sag "=== ende"
     for f in geraet iommu protokoll; do sag "--- $f"; tail -c 6000 /proc/ultar/$f >> $E 2>&1; sag; done
     # in Ruhe messen: der Anlauf der Dienste zählt nicht
     while [ "$(cut -d. -f1 /proc/uptime)" -lt 240 ]; do sleep 5; done
-    for t in "geraet-kern.sh $G" "netz-geraet.sh lesen" "netz-geraet.sh ipv6" "netz-geraet.sh sperre 192.0.2.1" "geraet-modell.sh"; do
+    for t in "geraet-kern.sh $G" geraet-paket.sh "netz-geraet.sh lesen" "netz-geraet.sh ipv6" "netz-geraet.sh sperre 192.0.2.1" "geraet-modell.sh"; do
       sag "SKRIPT $t"; sh $G/$t >> $E 2>&1; sag; sag "ENDE ${t%% *} $?"; cp $E "$P/ergebnis-$PHASE.txt"
     done
     [ -x $G/avxtest ] && { sag "SKRIPT avxtest"; $G/avxtest 2>&1 | tail -n 3 >> $E; sag "ENDE avxtest"; }

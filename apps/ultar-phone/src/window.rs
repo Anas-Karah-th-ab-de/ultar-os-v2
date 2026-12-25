@@ -15,9 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_surface::client::{Client, ClientError, Window, WindowConfig};
 use ultar_surface::proto::{Configure, Event, Request, WindowState};
-use ultar_surface::ui::{device_size, translate};
+use ultar_surface::ui::{device_size, Contacts};
 use ultar_ui::canvas::{Canvas, PixelFormat};
-use ultar_ui::Point;
 
 /// Time the launcher may take to start Settings (it answers after the app is ready).
 const LAUNCH_WAIT: Duration = Duration::from_secs(10);
@@ -109,7 +108,9 @@ pub struct PhoneWindow<P: CallPort> {
     canvas: Option<Canvas>,
     app: PhoneApp<P, QueuedHost>,
     host: QueuedHost,
-    pointer: Point,
+    /// Where the pointer and the fingers are: the compositor reports a place with motion
+    /// only, and a click, the wheel and a finger that goes up act where the last one was.
+    contacts: Contacts,
     serial: u32,
     copied: Option<String>,
     started: Instant,
@@ -123,6 +124,8 @@ pub struct PhoneWindow<P: CallPort> {
     /// The window asked for its opening size as its least size and has not yet told the
     /// compositor the real least size ([`MIN_SIZE`]); done after the first frame.
     opening: bool,
+    /// Answers for the operating tree of the window (screen reader, helper).
+    tree: ultar_surface::ui::tree::TreeTeller,
 }
 
 fn serial_of(event: &Event) -> Option<u32> {
@@ -131,18 +134,6 @@ fn serial_of(event: &Event) -> Option<u32> {
         Event::TouchDown { serial, .. } => Some(*serial),
         _ => None,
     }
-}
-
-/// The toolkit's event for a compositor event. `pointer` is where the pointer is, in the
-/// toolkit's points: the compositor reports positions in fixed point with motion only, so
-/// buttons and the wheel act where the last motion was. (Kept as the raw fixed-point number
-/// it was 256 times too far out: no click and no wheel turn reached a key of the dial pad.)
-fn toolkit_event(event: &Event, pointer: &mut Point) -> Option<ultar_ui::event::Event> {
-    let translated = translate(event, *pointer)?;
-    if let ultar_ui::event::Event::PointerMove { pos } = &translated {
-        *pointer = *pos;
-    }
-    Some(translated)
 }
 
 impl<P: CallPort> PhoneWindow<P> {
@@ -164,6 +155,7 @@ impl<P: CallPort> PhoneWindow<P> {
             min_size: (w.max(MIN_SIZE.0), h.max(MIN_SIZE.1)),
             ..WindowConfig::toplevel(title)
         };
+        client.tell_trees()?;
         let window = Window::create(&mut client, &config)?;
         client.send(&Request::ClientHeader {
             surface: window.surface(),
@@ -175,7 +167,7 @@ impl<P: CallPort> PhoneWindow<P> {
             canvas: None,
             app,
             host,
-            pointer: Point::new(0.0, 0.0),
+            contacts: Contacts::default(),
             serial: 0,
             copied: None,
             started: Instant::now(),
@@ -184,6 +176,7 @@ impl<P: CallPort> PhoneWindow<P> {
             settings_pending: false,
             launching: None,
             opening: whole.is_some(),
+            tree: Default::default(),
         })
     }
 
@@ -232,6 +225,8 @@ impl<P: CallPort> PhoneWindow<P> {
         let _ = self.app.tick(now, wall_s);
         let closed = self.carry_out()?;
         self.launch_answer();
+        let surface = self.window.surface();
+        self.tree.tell(&mut self.client, surface, self.app.ui())?;
         self.draw()?;
         Ok(closed.unwrap_or(Step::Running))
     }
@@ -271,7 +266,12 @@ impl<P: CallPort> PhoneWindow<P> {
             self.configure(c)?;
             return Ok(None);
         }
-        if let Some(ui_event) = toolkit_event(event, &mut self.pointer) {
+        if let Event::Tree(event) = event {
+            // What the screen reader operates comes out of the app's next tick.
+            self.serial = self.tree.handle(event, self.app.ui()).unwrap_or(self.serial);
+            return Ok(None);
+        }
+        if let Some(ui_event) = self.contacts.translate(event) {
             // A failed rebuild leaves the last tree on screen; the next event retries.
             let _ = self.app.handle(ui_event);
         }
@@ -402,6 +402,7 @@ mod tests {
     use super::*;
     use ultar_surface::proto::{SurfaceId, FIXED_ONE};
     use ultar_ui::event::Event as UiEvent;
+    use ultar_ui::Point;
 
     /// Before the bus is there `*#06#` shows "not available" instead of waiting.
     #[test]
@@ -412,11 +413,12 @@ mod tests {
     }
 
     /// A click and a wheel turn act where the pointer is on the window (in points), not at
-    /// the fixed-point number of the compositor's motion event.
+    /// the fixed-point number of the compositor's motion event (that was 256 times too far
+    /// out: no click and no wheel turn reached a key of the dial pad).
     #[test]
     fn buttons_and_the_wheel_act_where_the_pointer_is() {
         let surface = SurfaceId(1);
-        let mut pointer = Point::new(0.0, 0.0);
+        let mut contacts = Contacts::default();
         let at = Point::new(412.0, 274.5);
         let fixed = |v: f32| (v * FIXED_ONE as f32) as i32;
         for motion in [
@@ -431,12 +433,12 @@ mod tests {
                 y: fixed(at.y),
             },
         ] {
-            pointer = Point::new(0.0, 0.0);
+            contacts = Contacts::default();
             assert_eq!(
-                toolkit_event(&motion, &mut pointer),
+                contacts.translate(&motion),
                 Some(UiEvent::PointerMove { pos: at })
             );
-            assert_eq!(pointer, at);
+            assert_eq!(contacts.pointer(), at);
         }
         let press = Event::PointerButton {
             surface,
@@ -444,7 +446,7 @@ mod tests {
             button: 0x110,
             pressed: true,
         };
-        match toolkit_event(&press, &mut pointer) {
+        match contacts.translate(&press) {
             Some(UiEvent::PointerDown { pos, .. }) => assert_eq!(pos, at),
             other => panic!("{other:?}"),
         }
@@ -453,7 +455,7 @@ mod tests {
             dx: 0,
             dy: 48 * FIXED_ONE,
         };
-        match toolkit_event(&wheel, &mut pointer) {
+        match contacts.translate(&wheel) {
             Some(UiEvent::Scroll { pos, lines }) => {
                 assert_eq!(pos, at);
                 assert!(lines > 0.0);

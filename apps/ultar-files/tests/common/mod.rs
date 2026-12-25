@@ -110,8 +110,8 @@ impl ultar_files::service::LauncherPort for Shared {
     ) -> Result<(), ultar_files::service::PortError> {
         self.0.borrow_mut().open(app, uri, t)
     }
-    fn start(&mut self, app: &str) -> Result<(), ultar_files::service::PortError> {
-        self.0.borrow_mut().start(app)
+    fn start(&mut self, app: &str, t: Option<u64>) -> Result<(), ultar_files::service::PortError> {
+        self.0.borrow_mut().start(app, t)
     }
 }
 
@@ -137,6 +137,12 @@ impl ultar_files::service::PickPort for Shared {
 }
 
 impl ultar_files::service::VolumesPort for Shared {
+    fn closed(&mut self) -> Vec<ultar_files::service::Closed> {
+        ultar_files::service::VolumesPort::closed(&mut *self.0.borrow_mut())
+    }
+    fn unlock(&mut self, id: &str) -> Result<bool, ultar_files::service::PortError> {
+        self.0.borrow_mut().unlock(id)
+    }
     fn eject(&mut self, id: &str) -> Result<bool, ultar_files::service::PortError> {
         self.0.borrow_mut().eject(id)
     }
@@ -156,9 +162,9 @@ impl ultar_files::service::VolumesPort for Shared {
 pub fn usb() -> ultar_files::service::Mounted {
     ultar_files::service::Mounted {
         id: "sdb1".into(),
-        name: "USB".into(),
+        kind: ultar_bus::messages::volumes::DriveKind::Usb,
         uri: "file:///run/ultar/media/u/USB".into(),
-        internal: false,
+        ..Default::default()
     }
 }
 

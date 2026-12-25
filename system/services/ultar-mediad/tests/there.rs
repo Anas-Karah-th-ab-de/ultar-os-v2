@@ -20,7 +20,8 @@ const POLICY: &str = r#"
 identity = "system.mediad"
 register = ["media"]
 publish = ["media.state", "media.command", "media.there"]
-subscribe = ["mesh.state", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress"]
+subscribe = ["mesh.state", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control",
+             "mesh.media_progress", "session.state"]
 call = ["mesh.media_open", "mesh.media_pcm", "mesh.media_ctl"]
 
 [[rule]]

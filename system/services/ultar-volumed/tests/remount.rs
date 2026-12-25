@@ -141,8 +141,9 @@ fn stick_ejected() -> Ejected {
     Ejected {
         id: "sdz1".into(),
         name: "STICK".into(),
-        internal: false,
         kind: DriveKind::Usb,
+        label: "STICK".into(),
+        ..Ejected::default()
     }
 }
 

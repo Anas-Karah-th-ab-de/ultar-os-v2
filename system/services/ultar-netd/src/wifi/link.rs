@@ -28,6 +28,8 @@ pub(super) struct Link {
     pub bssid: [u8; 6],
     pub air: super::core::Joined,
     pub sup: Option<Box<Supplicant>>,
+    /// The sign-in it was made with: the server may ask again.
+    pub sign_in: Option<Box<ultar_bus::messages::net::SignIn>>,
     pub dhcp: Client,
     pub lease: Option<Lease>,
     pub signal: Option<u8>,
@@ -133,6 +135,8 @@ impl WifiCore {
             // with SAE the session's PMK is not a key to keep: the WPA2 key of the same
             // password is (for an access point that offers both), and the password itself
             let (key, password) = match j.mgmt {
+                // (the key of a sign-in is worth nothing next time)
+                KeyMgmt::Eap | KeyMgmt::EapSha256 => (None, None),
                 KeyMgmt::Psk => (pmk, None),
                 KeyMgmt::Sae => (
                     j.secret
@@ -143,6 +147,9 @@ impl WifiCore {
                 ),
             };
             let _ = self.saved.remember(&j.ssid, key);
+            if let Some(s) = self.sign_in_for(j).cloned() {
+                let _ = self.saved.remember_sign_in(&j.ssid, &s);
+            }
             if let Some(p) = password {
                 let _ = self.saved.remember_password(&j.ssid, &p);
             }
@@ -172,6 +179,8 @@ impl WifiCore {
             return;
         };
         self.remember_joined(&j, pmk);
+        let signed_in = j.mgmt.enterprise();
+        let sign_in = self.sign_in_for(&j).filter(|_| signed_in).cloned();
         let _ = self.ip.open(&iface.name);
         let mut xid = [0u8; 4];
         // A transaction id needs no secrecy: a failed source keeps zeros.
@@ -185,6 +194,7 @@ impl WifiCore {
                 security: ultar_netproto::ie::security(&bss.ies, bss.capability & 0x10 != 0),
             },
             sup,
+            sign_in: sign_in.map(Box::new),
             dhcp: Client::new(iface.mac, u32::from_ne_bytes(xid), now),
             lease: None,
             signal: Some(WifiCore::percent(bss.signal_mbm)),
@@ -200,6 +210,7 @@ impl WifiCore {
     pub(super) fn drop_link(&mut self) {
         if let Some(l) = self.link.take() {
             drop(l);
+            self.end_sign_in();
             self.hang_up();
             if let Some(i) = &self.iface {
                 let _ = self.ip.deconfigure(&i.name);

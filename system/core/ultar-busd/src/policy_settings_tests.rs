@@ -48,6 +48,7 @@ fn the_level_and_the_mobile_summary_reach_settings_and_the_shell_only() {
         &["app.settings", "system.shell"],
     );
     only(&policy, "net.ipv4_trial", "system.netd", &["app.settings"]);
+    only(&policy, "net.ipv6", "system.netd", &["app.settings"]);
     let settings = id("app.settings");
     assert!(!policy.may_subscribe(&settings, &Pattern::parse("modem.state").unwrap()));
     assert!(!policy.may_subscribe(&settings, &Pattern::parse("call.state").unwrap()));
@@ -65,6 +66,7 @@ fn the_level_and_the_mobile_summary_reach_settings_and_the_shell_only() {
         "try_ipv4",
         "keep_ipv4",
         "revert_ipv4",
+        "set_ipv6",
     ] {
         assert!(policy.may_call(&settings, "net", m), "{m}");
         assert!(!policy.may_call(&id("app.acme.notes"), "net", m), "{m}");
@@ -152,4 +154,24 @@ fn only_the_display_service_reports_displays_and_the_shell_asks_it() {
     assert!(policy.may_call(&shell, "display", "apply"));
     let outputs = Pattern::parse("display.outputs").unwrap();
     assert!(policy.may_subscribe(&shell, &outputs));
+}
+
+/// Which network is for what, and which networks an app uses, is the person's word in Settings
+/// (OFFEN-PLAN 8.2b): no app frees itself, none reads what others may.
+#[test]
+fn only_settings_makes_the_rules_for_networks_and_apps() {
+    let policy = policy();
+    for method in ["rules", "set_rule", "app_rules", "set_app_rule", "rates", "leave"] {
+        assert!(policy.may_call(&id("app.settings"), "net", method), "{method}");
+        for other in ["app.browser", "app.store", "app.any", "system.launcher", "system.agentd"] {
+            assert!(!policy.may_call(&id(other), "net", method), "{other} {method}");
+        }
+    }
+    let netd = id("system.netd");
+    for topic in ["net.wifi", "net.wifi_cards", "net.ipv6", "net.wired_sign_in"] {
+        assert!(policy.may_publish(&netd, topic), "{topic}");
+        assert!(!policy.may_publish(&id("app.settings"), topic), "{topic}");
+        let read = Pattern::parse(topic).unwrap();
+        assert!(policy.may_subscribe(&id("app.settings"), &read), "{topic}");
+    }
 }

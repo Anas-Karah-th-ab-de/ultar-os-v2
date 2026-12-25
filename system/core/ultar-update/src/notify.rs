@@ -57,9 +57,14 @@ fn note(title_key: &str) -> Post {
 
 /// The offer of an update found on the drive `name` (shown when `updates.offline_usb` and
 /// `updates.notify` are on).
-pub fn usb_offer(name: &str) -> Post {
+pub fn usb_offer(label: &str) -> Post {
+    // a drive without a label is not named: the kernel's name of it says nothing to a person
+    let body = match label.trim() {
+        "" => Text::key(&format!("{USB_BODY_KEY}_plain")),
+        label => Text::key(USB_BODY_KEY).with(TextArg::Verbatim(label.to_string())),
+    };
     Post {
-        body: Body::Localized(Text::key(USB_BODY_KEY).with(TextArg::Verbatim(name.to_string()))),
+        body: Body::Localized(body),
         ..note(USB_KEY)
     }
 }

@@ -6,6 +6,7 @@ pub mod all;
 pub mod assistant;
 pub mod bars;
 pub mod clock;
+pub mod helper;
 pub mod home;
 pub mod lock;
 pub mod mesh;
@@ -14,6 +15,7 @@ pub mod recents;
 pub mod search;
 pub mod signin;
 pub mod signs;
+pub mod watched;
 pub mod wifi;
 
 use crate::click::Click;
@@ -80,6 +82,8 @@ pub struct Built {
     pub targets: Option<NodeId>,
     /// The radio group of the model sizes (the helper's sheet).
     pub tiers: Option<NodeId>,
+    /// The field of the helper's page.
+    pub ask: Option<NodeId>,
     /// The app grid (swipes turn its pages).
     pub grid: Option<NodeId>,
     /// The password or PIN field (sign-in).
@@ -210,6 +214,8 @@ pub enum Part {
     /// The body with room for the bars above and below it (the home screen is the
     /// background behind the bar panels).
     Background,
+    /// Only the pill while another device sees this screen (a surface of its own).
+    Watched,
 }
 
 /// The status bar shows the time (not on the lock screen and the quick settings, which show
@@ -218,8 +224,9 @@ pub fn status_time(screen: Screen) -> bool {
     !matches!(screen, Screen::Lock | Screen::Quick)
 }
 
-/// The navigation bar is there (not while locked; the choice of a device covers it in a
-/// whole-screen tree, as the board's sheet does – the shell keeps its own bar surface).
+/// The navigation bar is there (not while locked; the choice of a device and the helper's sheet
+/// cover it in a whole-screen tree, as the boards' sheets do – the shell keeps its own bar
+/// surface).
 pub fn has_nav(screen: Screen) -> bool {
     !matches!(screen, Screen::Lock | Screen::Mesh | Screen::Helper)
 }
@@ -238,14 +245,18 @@ pub fn build(ui: &mut Ui, model: &Mobile, part: Part) -> Result<Built, UiError> 
         if matches!(part, Part::Full | Part::Body | Part::Background) {
             body(b, root, model)?;
             if model.power_menu {
-                quick::power_menu(b, root)?;
+                quick::power_menu(b, root, model)?;
             }
         }
-        if matches!(part, Part::Full | Part::Nav) && has_nav(screen) {
+        let nav = has_nav(screen) || assistant::is_page(model);
+        if matches!(part, Part::Full | Part::Nav) && nav {
             bars::nav(b, root)?;
         }
         if part == Part::Background {
             b.add(root, Flex::row(), Sizing::AUTO.with_height(metrics::nav()))?;
+        }
+        if part == Part::Watched {
+            watched::pill(b, root, model)?;
         }
         Ok(())
     })
@@ -253,6 +264,7 @@ pub fn build(ui: &mut Ui, model: &Mobile, part: Part) -> Result<Built, UiError> 
 
 fn body(b: &mut Builder<'_>, root: NodeId, model: &Mobile) -> Result<(), UiError> {
     let shown = body_of(b, root, model);
+    helper::notice(b, root, model)?;
     mesh::notice(b, root, model)?;
     shown
 }
@@ -285,9 +297,7 @@ pub fn build_lock(
             ultar_lock_core::Stage::Cover | ultar_lock_core::Stage::Hidden => {
                 lock::cover(b, root, cover)
             }
-            ultar_lock_core::Stage::SignIn | ultar_lock_core::Stage::Checking => {
-                signin::body(b, root, state, now_ms)
-            }
+            _ => signin::body(b, root, state, now_ms),
         }
     })
 }

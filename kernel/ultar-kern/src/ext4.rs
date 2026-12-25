@@ -1228,9 +1228,7 @@ impl Ext4 {
         for &(start, len) in &runs {
             let s = (logical * self.bs) as usize;
             let e = ((logical + len) * self.bs) as usize;
-            let mut chunk = data[s.min(data.len())..e.min(data.len())].to_vec();
-            chunk.resize((len * self.bs) as usize, 0);
-            if let Err(e) = self.put_new(start, &chunk) {
+            if let Err(e) = self.put_run(start, &data[s.min(data.len())..e.min(data.len())]) {
                 if mark {
                     let _ = self.free_new(&runs);
                 } else {
@@ -1241,6 +1239,23 @@ impl Ext4 {
             logical += len;
         }
         Ok(runs)
+    }
+
+    /// Writes `bytes` into the new blocks from `start` on; what they leave of the last block is zero.
+    /// Whole blocks go to the disk from where they are: a copy of the run was up to 32 MiB that the
+    /// writer's resource group was charged for without being asked – the launcher stood at 82 of its
+    /// 64 MiB while it unpacked a package of 160 MiB, and any other thread of the group whose system
+    /// call ended just then would have been ended (`oom::after_syscall`, OFFEN-PLAN 2.4).
+    fn put_run(&self, start: u64, bytes: &[u8]) -> WResult<()> {
+        let bs = self.bs as usize;
+        let (whole, rest) = bytes.split_at(bytes.len() / bs * bs);
+        self.put_new(start, whole)?;
+        if rest.is_empty() {
+            return Ok(());
+        }
+        let mut last = rest.to_vec();
+        last.resize(bs, 0);
+        self.put_new(start + (whole.len() / bs) as u64, &last)
     }
 
     /// Like [`Ext4::set_data`] when the free space cannot hold a second copy of the file: the data goes

@@ -5,7 +5,8 @@
 //! [`parse_addr`] turns those into IPv4 addresses at the door, so barrier, firewall and routes
 //! treat them as what they are.
 
-use super::{own, path_mss, my_ip, resend_smaller, src_for, Icmp, Sock, Tcp, EADDRINUSE, MSS, SOCKS};
+use super::{names, own, path_mss, my_ip, resend_smaller, src_for, src_over, Icmp, Sock, Tcp, EADDRINUSE, MSS, SOCKS};
+use crate::karten::Cards;
 use crate::ip6;
 use crate::isolation::net::NetView;
 use alloc::string::String;
@@ -20,6 +21,7 @@ const AF_INET: u16 = 2;
 /// Smallest MTU believed for an IPv4 way (what every host takes, RFC 791).
 const MIN_MTU4: u32 = 576;
 const AF_INET6: u16 = 10;
+const EACCES: i64 = 13;
 const EBADF: i64 = 9;
 const EINVAL: i64 = 22;
 const EAFNOSUPPORT: i64 = 97;
@@ -121,6 +123,8 @@ impl Sock {
     /// from a card, `firewall::von_karte`).
     pub(super) fn bound_for(&self, src: Ip, dst: Ip) -> bool {
         match (self.lip, dst) {
+            // (the name service is nobody else by chance)
+            (Ip::V4(l), Ip::V4(names::SERVICE)) => l == names::SERVICE,
             (Ip::V4(l), Ip::V4(d)) => crate::firewall::gebunden_fuer(l, d) || own(src),
             (Ip::V6(l), Ip::V6(d)) => crate::firewall::gebunden_fuer6(l, d),
             (Ip::V6(l), Ip::V4(_)) => l == addr::ANY && !self.only_v6,
@@ -129,14 +133,37 @@ impl Sock {
     }
 
     /// The sender address of this socket's packets to `dst`: a connection keeps the one it started
-    /// with (`lip`), whatever the default route does later.
-    pub(super) fn source_to(&self, dst: Ip) -> Ip {
-        if dst.is_loopback() {
-            dst.loopback()
-        } else if self.lip.is_any() || self.lip.is_loopback() || self.lip.is_v6() != dst.is_v6() {
-            src_for(dst)
-        } else {
-            self.lip
+    /// with (`lip`), whatever the default route does later. `cards`: what the socket may use.
+    pub(super) fn source_to(&self, dst: Ip, cards: Cards) -> Ip {
+        match (dst.is_loopback(), self.lip.is_loopback()) {
+            (true, true) if self.lip.is_v6() == dst.is_v6() => self.lip,
+            (true, _) => dst.loopback(),
+            _ if self.lip.is_any() || self.lip.is_loopback() || self.lip.is_v6() != dst.is_v6() => src_over(dst, cards),
+            _ => self.lip,
+        }
+    }
+
+    /// The sender address of a datagram to `ip`:`port`, its namespace and the cards it may use. A
+    /// socket bound to an address of this device sends from it.
+    pub(super) fn datagram_from(&self, ip: Ip, port: u16) -> (Ip, (u64, Cards)) {
+        let cards = self.cards();
+        let from = match ip {
+            _ if names::is(ip, port) => names::sender(self.app),
+            Ip::V4(_) if !ip.is_loopback() && !own(self.lip) => src_over(ip, cards),
+            _ => self.source_to(ip, cards),
+        };
+        (from, (self.ns_to(ip, port), cards))
+    }
+
+    /// Whether the cards this socket may use lead to `ip`; without a rule that is not asked here.
+    /// Without any card there are no names either.
+    pub(super) fn has_way(&self, ip: Ip, port: u16) -> bool {
+        let cards = self.cards();
+        let here = ip.is_loopback() || self.ns == crate::isolation::net::HOST && own(ip);
+        match cards {
+            Cards::ALL => true,
+            Cards::NONE if names::is(ip, port) => false,
+            _ => here || !src_over(ip, cards).is_any() || ip == Ip::V4([255; 4]),
         }
     }
 
@@ -164,6 +191,9 @@ pub fn bind(id: usize, ip: Ip, port: u16) -> i64 {
         return -EADDRNOTAVAIL;
     }
     let (udp, icmp, ns, was) = (s.udp, s.icmp, s.ns, s.lip);
+    if names::is(ip, port) && ns == crate::isolation::net::HOST && !crate::isolation::calls::holds(crate::isolation::rights::Rights::NET_ADMIN) {
+        return -EACCES;
+    }
     if let Some(s) = ss.get_mut(&id) {
         s.lip = ip;
     }
@@ -194,10 +224,11 @@ pub(super) fn local_end(dst: Ip) -> Ip {
     }
 }
 
-/// The address an answer without a connection leaves from: over IPv6 the one that was asked (an
-/// interface has several), over IPv4 the one of the way (`0.0.0.0`: looked up).
+/// The address an answer without a connection leaves from: the one that was asked over IPv6 (an
+/// interface has several) and on the loopback (all of 127.0.0.0/8 is this device), else the one of
+/// the way (`0.0.0.0`: looked up).
 pub(super) fn answer_from(dst: Ip) -> Ip {
-    if dst.is_v6() {
+    if dst.is_v6() || dst.is_loopback() {
         dst
     } else {
         Ip::ANY4
@@ -214,11 +245,12 @@ pub(super) fn segment(ip: Ip, opts: &[u8]) -> u32 {
     }
 }
 
-/// The segment size our SYN announces to `ip`.
+/// The segment size our SYN announces to `ip`: what the link of the way there takes.
 pub(super) fn own_mss(ip: Ip) -> u32 {
     match ip {
         Ip::V4(a) => crate::route::mtu(a) - 40,
-        Ip::V6(_) => ip6::MSS,
+        Ip::V6(_) if ip.is_loopback() || own(ip) => ip6::MSS,
+        Ip::V6(a) => ip6::mtu(a) - ip6::TCP_HEADERS,
     }
 }
 
@@ -265,7 +297,7 @@ pub fn too_big(t: &TooBig) {
     let hit = ss.values_mut().find(|s| !s.udp && s.lip == lip && s.rip == rip && (s.lport, s.rport) == t.ports);
     let Some(s) = hit.filter(|s| matches!(s.st, Tcp::Established | Tcp::CloseWait | Tcp::FinWait | Tcp::LastAck)) else { return };
     let on_the_way = t.seq.wrapping_sub(s.snd_una) < s.snd_nxt.wrapping_sub(s.snd_una);
-    if on_the_way && mss < s.smss {
+    if on_the_way && s.payload(mss) < s.smss {
         resend_smaller(s, mss);
     }
 }

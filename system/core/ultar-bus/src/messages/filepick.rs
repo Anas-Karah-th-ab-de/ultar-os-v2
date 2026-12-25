@@ -19,6 +19,8 @@ use serde::{Deserialize, Serialize};
 pub const MIN_TICKET: usize = 16;
 /// Most bytes of a ticket.
 pub const MAX_TICKET: usize = 32;
+/// Most files one choice of several takes ([`Purpose::Several`]).
+pub const MAX_SEVERAL: usize = 64;
 
 /// What the person is asked to choose.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -34,6 +36,11 @@ pub enum Purpose {
     /// One existing file the requester will change ("open" in an app that saves into the
     /// same file). The person chooses exactly as for [`Purpose::File`].
     Edit,
+    /// One or more existing files, each as for [`Purpose::Edit`]. Files answers once for every
+    /// chosen file (at most [`MAX_SEVERAL`]) and then without a choice, which ends the request.
+    /// Only an app from another system asks for it, over its files channel
+    /// ([`crate::cellfiles`]): the answer to `launcher.pick` carries one file.
+    Several,
 }
 
 impl Purpose {
@@ -44,6 +51,7 @@ impl Purpose {
             Purpose::Folder => "folder",
             Purpose::Save => "save",
             Purpose::Edit => "edit",
+            Purpose::Several => "several",
         }
     }
 
@@ -54,6 +62,7 @@ impl Purpose {
             "folder" => Some(Purpose::Folder),
             "save" => Some(Purpose::Save),
             "edit" => Some(Purpose::Edit),
+            "several" => Some(Purpose::Several),
             _ => None,
         }
     }
@@ -72,7 +81,7 @@ pub struct Choice {
 }
 
 /// `files.picked` – the end of one request: the choice, or `None` when the
-/// person cancelled or closed the window.
+/// person cancelled or closed the window (for [`Purpose::Several`]: that was all).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Picked {
     /// The requester's ticket.
@@ -150,6 +159,25 @@ pub fn split_asker(uri: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// `uri` (a picker request with its asker) with the only places the window offers: names of
+/// areas (`documents`, `media-pictures`) and `removable` for the drives. Only the launcher
+/// adds it, for an app that can use no other place ([`crate::messages::launcher::Pick`]).
+pub fn with_places(uri: &str, places: &[String]) -> String {
+    format!("{uri}&in={}", places.join(","))
+}
+
+/// Splits the offered places off a picker request ([`with_places`]).
+pub fn split_places(uri: &str) -> (&str, Option<Vec<&str>>) {
+    let name_ok =
+        |n: &&str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+    match uri.rsplit_once("&in=") {
+        Some((request, list)) if split_asker(request).1.is_some() => {
+            (request, Some(list.split(',').filter(name_ok).collect()))
+        }
+        _ => (uri, None),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,7 +206,13 @@ mod tests {
 
     #[test]
     fn requests_round_trip_through_the_uri() {
-        for purpose in [Purpose::File, Purpose::Folder, Purpose::Save, Purpose::Edit] {
+        for purpose in [
+            Purpose::File,
+            Purpose::Folder,
+            Purpose::Save,
+            Purpose::Edit,
+            Purpose::Several,
+        ] {
             let uri = request_uri("files://documents/a%20b/", purpose, TICKET).unwrap();
             assert_eq!(
                 split_request(&uri),
@@ -201,6 +235,25 @@ mod tests {
         assert_eq!(split_asker(&with_asker(&uri, "A B")), (uri.as_str(), None));
         let name = "files://documents/a&for=b";
         assert_eq!(split_asker(name), (name, None));
+    }
+
+    #[test]
+    fn the_offered_places_follow_the_asking_app_only() {
+        let uri = request_uri("files://home/", Purpose::Save, TICKET).unwrap();
+        let asked = with_asker(&uri, "office-suite");
+        let places = ["documents".to_owned(), "media-pictures".to_owned()];
+        let full = with_places(&asked, &places);
+        assert_eq!(
+            split_places(&full),
+            (asked.as_str(), Some(vec!["documents", "media-pictures"]))
+        );
+        assert_eq!(split_places(&asked), (asked.as_str(), None));
+        // without the launcher's word who asks it is no list, and odd names are none
+        let own = with_places(&uri, &places);
+        assert_eq!(split_places(&own), (own.as_str(), None));
+        let odd = with_places(&asked, &["../x".to_owned(), "Trash".to_owned()]);
+        assert_eq!(split_places(&odd), (asked.as_str(), Some(Vec::new())));
+        assert_eq!(split_places("files://home/a&in=b"), ("files://home/a&in=b", None));
     }
 
     #[test]

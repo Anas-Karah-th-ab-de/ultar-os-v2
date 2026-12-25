@@ -74,7 +74,7 @@ fn browser(stream: UnixStream, remote: bool) -> thread::JoinHandle<Left> {
             .unwrap()
             .with_remote(remote);
         let client = Client::with_stream(stream, ultar_web::window::APP_ID).unwrap();
-        let _ = ultar_web::window::run(&mut b, client);
+        let _ = ultar_web::window::run(&mut b, client, None);
         let typed = b
             .engine()
             .recorded()

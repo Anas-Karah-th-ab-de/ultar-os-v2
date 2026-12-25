@@ -90,9 +90,6 @@ drive without such a command, a drive behind a driver process and `BLKSECDISCARD
 every case; the service's log says what the drive did (`volumed.formatted`, `drive=erased|told|no`). `discard_all` asks in pieces of
 1 GiB, so that the kernel is left in between.
 
-The name chosen in the window is shown afterwards: the kernel lists the labels of the drives below `/media` in
-`/proc/ultar/laufwerke` (`fs_label.rs`: place, tab, label – read once after mounting), `volumes.state` carries them as `label` and `name`.
-Before 2026-12-25 a drive kept the name of its folder (`usb2-0`) whatever it was formatted as.
 
 ## Verification
 

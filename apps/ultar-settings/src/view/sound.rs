@@ -1,12 +1,13 @@
 //! Settings › Sound (plan UI-UMBAU B11, S13): the output (a choice when there are several),
 //! its volume and mute, the microphone ("automatic" lets the sound service choose) with its
-//! level (drawn in place while the page is open), and the volume of each app that plays.
-//! App names come from the catalog (`app.<id>.name`), else the app's id.
+//! level (drawn in place while the page is open), the devices of calls and the volume and the
+//! output of each app that plays ([`super::sound_routes`]).
+//! Apps have the names a person knows ([`super::names`]).
 //! Only what the sound service's contract offers is shown: an output without volume control
 //! has no slider, a device without sound card says so and shows no control. Device names
 //! are data from the driver.
 
-use super::{k, section, Cx};
+use super::{k, names, section, sound_routes as routes, Cx};
 use crate::action::Act;
 use ultar_bus::messages::audio::{AudioState, Output};
 use ultar_ui::layout::Sizing;
@@ -26,24 +27,19 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     }
     output(cx, content, &audio)?;
     input(cx, content)?;
+    routes::calls(cx, content)?;
     apps(cx, content)
 }
 
-/// The name of app `id` as the catalog has it, else its id.
-fn app_name(cx: &Cx<'_>, id: &str) -> Label {
-    let key = format!("app.{id}.name");
-    if cx.tr.has(&key) {
-        Label::key(key)
-    } else {
-        Label::data(id)
-    }
-}
-
-/// The apps that play now, each with its own volume.
+/// The apps that play now, each with its own volume; where there are several outputs also the
+/// one it was given, and the apps that have one and are quiet now.
 fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
-    let Some(apps) = cx.state.status.sound.apps.clone() else {
+    let sound = cx.state.status.sound.clone();
+    let Some(playing) = sound.apps.clone() else {
         return Ok(());
     };
+    let apps = routes::app_ids(&sound);
+    let many = routes::many_outputs(&sound);
     let (card, _) = section(
         cx.ui,
         content,
@@ -55,16 +51,32 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         return super::muted(cx.ui, card, k("app.settings.sound.apps.none")).map(|_| ());
     }
     let last = apps.len() - 1;
-    for (i, a) in apps.iter().enumerate() {
-        let name = app_name(cx, &a.app);
-        let mut row = Row::new(name);
-        if i == last {
-            row = row.last();
+    for (i, app) in apps.iter().enumerate() {
+        let volume = playing.iter().position(|a| a.app == *app);
+        let two = many || routes::output_of(&sound, app).is_some();
+        if let Some(n) = volume {
+            let mut row = Row::new(names::app(cx.tr, app));
+            if i == last && !two {
+                row = row.last();
+            }
+            let row = cx.ui.add(card, row)?;
+            let name = names::app_text(cx.tr, app);
+            let label = Label::key_with("app.settings.sound.apps.volume", &[("app", &name)]);
+            let percent = playing[n].percent.min(100);
+            let slider = Slider::new(label, 0.0, 100.0, 1.0).value(f32::from(percent));
+            cx.act_sized(row, slider, Sizing::grow(1), Act::SoundApp(n))?;
         }
-        let row = cx.ui.add(card, row)?;
-        let label = Label::key_with("app.settings.sound.apps.volume", &[("app", &a.app)]);
-        let slider = Slider::new(label, 0.0, 100.0, 1.0).value(f32::from(a.percent.min(100)));
-        cx.act_sized(row, slider, Sizing::grow(1), Act::SoundApp(i))?;
+        if two {
+            let mut row = Row::new(match volume {
+                Some(_) => k("app.settings.sound.device"),
+                None => names::app(cx.tr, app),
+            });
+            if i == last {
+                row = row.last();
+            }
+            let row = cx.ui.add(card, row)?;
+            routes::app_select(cx, row, i, app)?;
+        }
     }
     Ok(())
 }

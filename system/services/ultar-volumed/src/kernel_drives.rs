@@ -1,10 +1,12 @@
-//! The drives the Ultar kernel mounts itself below `/media` (`docs/integration/kernel-fat-schreiben.md`):
-//! ejecting one takes the mount away (everything is on the medium, `Busy` while a file on it is
-//! open), `volumes.mount` brings it back while it is still put in (OFFEN-PLAN 9.9d). Only the drives
-//! the kernel writes – sticks and cards; the disks of other systems beside this one stay.
+//! The drives the Ultar kernel mounts itself below `/media`
+//! (`docs/integration/kernel-fat-schreiben.md`): ejecting one takes the mount away (everything is
+//! on the medium, `Busy` while a file on it is open), `volumes.mount` brings it back while it is
+//! still put in (OFFEN-PLAN 9.9d). Only the drives the kernel writes – sticks and cards; the disks
+//! of other systems beside this one stay.
 
 use crate::service::{Mount, VolumeService};
 use crate::state::KERN;
+use crate::unlock::Locked;
 use std::collections::BTreeMap;
 use ultar_bus::messages::volumes::{EjectOutcome, Ejected, MountOutcome};
 use ultar_hal::HalError;
@@ -17,13 +19,15 @@ pub(crate) struct Taken {
     shown: Ejected,
 }
 
-/// The drives the person ejected.
+/// The drives that are put in and not mounted: the person ejected them, or they are encrypted.
 #[derive(Default)]
 pub(crate) struct Gone {
     /// As this service had mounted them.
     pub(crate) own: BTreeMap<String, Mount>,
     /// The kernel's own drives, by the name of their folder below `/media`.
     pub(crate) kernel: BTreeMap<String, Taken>,
+    /// The encrypted ones ([`crate::unlock`]).
+    pub(crate) crypt: Locked,
 }
 
 impl VolumeService {
@@ -45,6 +49,8 @@ impl VolumeService {
                     name: m.name,
                     internal: false,
                     kind: m.kind,
+                    label: m.label,
+                    size_bytes: m.size_bytes,
                 };
                 self.ejected
                     .kernel
@@ -70,6 +76,8 @@ impl VolumeService {
                 self.ejected.kernel.remove(name);
                 MountOutcome::Done
             }
+            // encrypted: it opens with its password only
+            Err(HalError::Rejected) => MountOutcome::Asked,
             // pulled out meanwhile
             Err(HalError::NotSupported) => {
                 self.ejected.kernel.remove(name);
@@ -110,8 +118,8 @@ mod tests {
         let shown = Ejected {
             id: "kern:usb0-0".into(),
             name: "usb0-0".into(),
-            internal: false,
             kind: DriveKind::Usb,
+            ..Ejected::default()
         };
         let taken = Taken {
             owner: "amal".into(),

@@ -325,6 +325,8 @@ fn arrange_block(
         items.push((size.h, nodes[child.index()].sizing.grow));
         sizes.push(size);
     }
+    let gaps = flex.gap_points() * count.saturating_sub(1) as f32;
+    give_way(nodes, id, inner.height - gaps, &mut items);
     let mut slots: Vec<Slot> = Vec::with_capacity(count);
     distribute(
         inner.height,
@@ -345,6 +347,22 @@ fn arrange_block(
         let start = inner.start + cross_offset(flex.cross, inner.width - width);
         let frame = LogicalRect::new(start, inner.top + slot.offset, width, slot.extent);
         arrange(nodes, cx, child, frame);
+    }
+}
+
+/// A part that scrolls and is as high as its content gives way when all children together are
+/// higher than the room (a dialog in a low window): it scrolls, and what follows it – the
+/// buttons – stays in view.
+fn give_way(nodes: &[Node], id: NodeId, room: f32, items: &mut [(f32, u8)]) {
+    let over = items.iter().map(|(extent, _)| extent).sum::<f32>() - room;
+    let children = &nodes[id.index()].children;
+    let scrolls = |n: &usize| {
+        let child = &nodes[children[*n].index()];
+        let natural = child.sizing.height == Length::Auto && child.sizing.grow == 0;
+        natural && matches!(child.widget, Widget::Scroll(_))
+    };
+    if let Some(n) = (0..items.len()).find(scrolls).filter(|_| over > 0.0) {
+        items[n].0 = (items[n].0 - over).max(0.0);
     }
 }
 

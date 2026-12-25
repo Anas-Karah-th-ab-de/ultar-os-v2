@@ -1,5 +1,9 @@
 # Ultar-Verbund – alle Ultar-Geräte als ein Rechner
 
+> **Entfernt am 24.12.2026** (Dienst `ultar-verbund`, Kernteil, Seiten der alten Oberfläche, Prüfskripte). Der heutige
+> Verbund ist `ultar-mesh`: `docs/integration/ultar-mesh.md`; seine Störprüfung ist `tools/verbund-chaos/`. Der Rest
+> dieses Dokuments beschreibt den ersten Verbund, wie er war.
+
 Handy, Laptop, Server und Entwicklungsplatinen mit Ultar OS schließen sich auf Wunsch zu einem **Verbund**
 zusammen: Sie finden sich im selben Netz selbst, helfen sich gegenseitig, bündeln Rechenleistung für Aufgaben,
 die eines allein nicht schafft, und lassen sich voneinander aus steuern. Außerhalb des eigenen Netzes laufen

@@ -87,9 +87,11 @@ der Socket gibt dazu kostenlos Rückdruck, Lebenszeichen (EOF) und die Peer-Cred
 
 - `audio.state` (gehalten), `audio.set_volume`, `audio.set_mute`.
 - `audio.outputs` / `audio.set_output`: Ausgang wählen.
-- `audio.inputs` / `audio.set_input`: Mikrofon getrennt vom Ausgang wählen (`src/inputs.rs`, `src/service.rs`).
-  Gebaut; die Wahl wird nicht in der Zustandsdatei gespeichert, und außerhalb des Tonservers ruft sie niemand (in
-  den Einstellungen gibt es keine Auswahl).
+- `audio.inputs` / `audio.set_input`: Mikrofon getrennt vom Ausgang wählen (`src/inputs.rs`, `src/service.rs`), in den
+  Einstellungen unter „Ton“. Die Wahl steht in der Zustandsdatei (`mixer.rs` `Saved::input`, seit 24.12.2026) und gilt nach
+  einem Neustart weiter; eine leere Kennung überlässt sie wieder dem Dienst.
+- `audio.routes` / `audio.set_call_device {output, input}` / `audio.set_app_output {app, output}` (`messages/audio_routes.rs`,
+  nur `app.settings`): siehe „Mehrere Ausgaben“.
 
 Mikrofon über den Bus (für die Sprachsteuerung), wie `voice.rs` es festlegt:
 
@@ -104,6 +106,21 @@ Mikrofon über den Bus (für die Sprachsteuerung), wie `voice.rs` es festlegt:
 `audio.streams` (`AudioStreams {apps}`, gehalten, nur bei Änderung): die Starter-Kennungen der Programme mit
 offenem Strom (Wiedergabe oder Aufnahme) – ein fremdes Programm mit seiner eigenen Kennung, nicht als
 `app.foreign`; nur der Starter abonniert es (Leichtschlaf, `docs/integration/ultar-launcher.md` „Light sleep“).
+
+### Mehrere Ausgaben (OFFEN-PLAN 8.2c T2, seit 24.12.2026)
+
+* `src/engine/sides.rs`: neben der Standardausgabe bis zu 4 weitere (`Side`), jede mit eigener Karte, eigenem Mischer und
+  eigener Warteschlange (`engine/play.rs` `Queue`). Ein Strom spielt dort, wohin `Outs::wanted` ihn schickt: zuerst die Ausgabe
+  seiner App, sonst für Anruf und Klingeln die Ausgabe der Anrufe, sonst die Standardausgabe. Laufende Ströme ziehen um, ohne
+  dass das Programm etwas merkt; eine Karte, die verschwindet, gibt ihre Ströme an die Standardausgabe zurück.
+* Ein Anruf oder Klingeln senkt Medien auf **allen** Ausgaben (`duck_together`); die Echo-Unterdrückung kennt, was jeder
+  Lautsprecher spielt (`pass_sides`).
+* Mikrofon der Anrufe: das gewählte, sonst das der Ausgabe der Anrufe (ein Headset), sonst das Standardmikrofon. Was sich vor dem
+  Anruf in der Karte staute, wird verworfen.
+* `src/routes.rs`: die Wahl steht in `audio-routes` im Zustandsordner und bleibt auch, wenn das Gerät nicht steckt; gemeldet
+  und angewandt wird nur, was da ist. Lautstärke und Stumm je Karte gelten auch dort.
+* Tests: `engine_sides_tests` (7), `tests/routes_process.rs` (2, echter Prozess, zwei Dateien als Karten: Anruf auf B, Musik auf
+  A, Umzug im Lauf, Wahl nach Neustart), Einstellungen `--test sound_routes` (4).
 
 ### Clients
 
@@ -196,38 +213,56 @@ ausgelieferten Regel darf `calld` klingeln, anrufen und aufnehmen, `mediad`, `vo
 Verbund und Fremde dürfen nicht klingeln, `mediad` nur spielen. Das Klingeln des echten Anrufdienstes über den echten
 Tonserver ist in QEMU/KVM an der Tonkarte belegt (24.12.2026, siehe „Prüfung“), am Gerät nicht.
 
-### Echo-Unterdrückung (`src/aec.rs`)
+### Echo-Unterdrückung (`src/aec.rs`, `src/aec/`)
 
-Reines Rust, ohne neue Bibliothek: partitionierter Block-Frequenzbereich-Filter (PBFDAF) bei 16 kHz,
-Block 128, 16 Partitionen (**128 ms** Echoweg), eigene Radix-2-FFT. Nur für Ströme mit
-`echo_cancel` (Anrufe). Als Gegenstelle dient, was die Karte tatsächlich gespielt hat (Spiegel der
-Warteschlange), nicht, was die Clients schickten.
+Reines Rust, ohne neue Bibliothek; 16 kHz, Block 128 (8 ms), 16 Partitionen (**128 ms** Echoweg), eigene
+Radix-2-FFT. Nur für Ströme mit `echo_cancel` (Anrufe). Als Gegenstelle dient, was die Karte tatsächlich gespielt
+hat (Spiegel der Warteschlange), nicht, was die Clients schickten. Drei Teile:
 
-Doppelsprechen: Geigel-Kriterium (Mikrofon lauter als die Gegenstelle erklären kann) und Sprung des
-Restes über das Dreifache seines Mittels frieren die Anpassung ein; nach 3 s Dauer gilt es als
-geänderter Raum. Ist der Filter schlechter als nichts (Rest > 2× Mikrofon), wird er verworfen.
+* **Echoweg** (`aec/path.rs`): partitionierter Block-Frequenzbereich-Filter, zweimal gehalten. Der eine lernt mit
+  jedem Block, der andere wird benutzt und übernimmt den Stand des lernenden erst, wenn der eine Weile besser war:
+  redet hier jemand, verlernt der eine, und niemand hört es. Die Schrittweite folgt dem Rest-Echo (wie viel der
+  Echo-Schätzung sich im Rest wiederfindet; J.-M. Valin 2007).
+* **Zwei Takte** (`aec/drift.rs`): Lautsprecher der einen, Mikrofon der anderen Karte (Kamera, USB) laufen nie ganz
+  gleich schnell; das Echo wandert, bei 100 ppm um 1,6 Abtastwerte je Sekunde. Der gelernte Echoweg zeigt es selbst
+  (Drehung seiner Phase gegen den Stand von 0,8 s Sprache vorher); die Gegenstelle wird um so viel langsamer oder
+  schneller gelesen (`Resampler::trim`), höchstens 500 ppm. Eine Karte mit einem Takt zeigt keine Bewegung und
+  bleibt unberührt. Dazu zählen die Paare von Gegenstelle und Mikrofon, nicht ihre Ankunft: die Warteschlange der
+  Karte darf sich um ihre 200 ms füllen, ohne dass die Zuordnung bricht.
+* **Dämpfer** (`aec.rs` `Damper`): was der Filter übrig lässt (verzerrender Lautsprecher, die ersten Sekunden), wird
+  leiser gestellt, solange hier niemand redet; höchstens um 26 dB, ohne zusätzliche Verzögerung.
 
-Messungen (synthetisches Echo, Test auf dem Entwicklungsserver):
+**Bis zum 25.12.2026 wirkte die Unterdrückung bei Sprache nicht:** gemessen war sie nur mit gleichförmigem Rauschen
+(52 dB). Mit Sätzen und Pausen hielt die Erkennung des Doppelsprechens jedes Wort für jemanden auf dieser Seite, der
+Filter lernte nicht weiter, und vom Echo gingen 1 bis 3 dB weg; bei 100 ppm Taktunterschied blieben auch bei Rauschen
+nur 12 dB.
 
-| Fall | Ergebnis |
+Messungen (Linux, 25.12.2026, `aec/tests.rs`; Räume synthetisch, Sprache: die Sätze der Sprachsteuerungs-Tests, eSpeak
+NG, mit Pausen):
+
+| Fall | Ergebnis (gefordert) |
 |---|---|
-| Echo, 5 s Anlauf, ERLE | **52 dB** (Test fordert > 30 dB) |
-| Durch die Engine (Raum mit zwei Reflexionen) nach 9 s | **> 20 dB** gefordert, gemessen 79,7 dB |
-| Raumwechsel nach 4 s, 6 s später | **91,6 dB** (gefordert > 25 dB) |
-| Doppelsprechen: Nahe Sprecherin über dem Rest | gefordert > 12 dB, Pausen der Nahen > 15 dB |
-| Gegenstelle still | nichts wird verändert |
+| Rauschen, nach 5 s | 79 dB (> 30 dB); Raumwechsel nach 4 s, 6 s später: 82 dB (> 25 dB) |
+| Sprache, Sekunde 1 / 2–3 / 4–8 / 9–15 | 17 / 29 / 32 / 40 dB (> 12 / 15 / 25 / 35 dB) |
+| Zwei Takte, +100 und −100 ppm | gefunden 100,0 und −100,1 ppm (± 10); Sekunde 4–8: 21 und 17 dB (> 12), 16–23: 47 und 48 dB (> 30) |
+| Beide reden, so laut wie das Echo | Stimme −0,3 dB (> −3,5), 17 dB über dem Rest (> 6), Echo in ihren Pausen −55 dB (> 20) |
+| Doppelsprechen über Rauschen | nahe Stimme 17 dB über dem Rest (> 12), in den Pausen 26 dB (> 15) |
+| Verzerrender Lautsprecher (tanh, 2,5-fach) | 26 dB (> 25) |
+| Warteschlange der Karte füllt sich auf 200 ms | 38 dB (> 30), kein Abtastwert verloren |
+| Durch die Engine (Raum mit zwei Reflexionen), nach 9 s | > 20 dB gefordert |
+| Gegenstelle still | nichts wird verändert (auf 10⁻⁶) |
+
+Zum Vergleich gegen WebRTC AEC3 (Rust-Portierung `sonora-aec3` 0.3.0, nur gemessen, nicht eingebaut; gleiche Räume
+und Sätze): AEC3 ist in der ersten Sekunde leiser (33 statt 17 dB), danach gleichauf; reden beide, dämpft es die
+Stimme um 3 bis 10 dB und lässt sie nur 1 bis 4 dB über dem Rest, der eigene Filter um 0,5 bis 3,5 dB und 4 bis
+14 dB darüber. Es wären vier Kisten mit rund 200 `unsafe`-Stellen – deshalb der eigene Weg (Entscheidung der Sitzung
+vom 25.12.2026, vom Inhaber änderbar).
 
 Grenzen der Echo-Unterdrückung:
 
-* Nur **linear**: kein Restecho-Unterdrücker, kein Nichtlinearitäts-Modell (billige Lautsprecher
-  verzerren; der Rest bleibt hörbar).
-* **Keine Taktdrift-Ausgleichung** zwischen Lautsprecher und Mikrofon (eine echte Karte hat getrennte
-  Takte); ohne sie verschlechtert sich der Wert über Minuten. Die Zuordnung von Gegenstelle und
-  Mikrofon läuft über Warteschlangen; die Gegenstelle darf dem Mikrofon höchstens 16 ms voraus sein.
-* Die Doppelsprech-Erkennung ist pegelbasiert und einfach; sie nimmt an, dass das Echo nicht lauter
-  ist als die Gegenstelle.
 * Echoweg über 128 ms (große Räume, Bluetooth-Lautsprecher mit Verzögerung) wird nicht erfasst.
-* Alles ist mit **synthetischem** Echo gemessen, nicht mit einem echten Lautsprecher und Mikrofon.
+* Ist das Echo viel lauter als die Stimme hier, wird sie mit ihm leiser.
+* Alles ist mit **synthetischen Räumen** gemessen, nicht mit einem echten Lautsprecher und Mikrofon.
 
 ### Latenz
 
@@ -276,15 +311,14 @@ Datei lief ohne Ton**.
   (vier Nullbytes) führt dazu, dass `audiod` jeden Client abweist (fail closed).
 * `/dev/ultar/pcm` hat **keine getrennten Raten** für Aufnahme und Wiedergabe und **keine
   Füllstand-Abfrage**; `audiod` schätzt den Füllstand und geht von 48 kHz in beide Richtungen aus.
-  Eine Abfrage (`FIONREAD`-artig) und ein Zähler der gespielten Frames würden die Schätzung und
-  die Taktdrift der Echo-Unterdrückung ersetzen.
+  Eine Abfrage (`FIONREAD`-artig) und ein Zähler der gespielten Frames würden die Schätzung ersetzen (die
+  Echo-Unterdrückung braucht sie nicht, sie misst den Taktunterschied am Echo).
 
 ### Weitere Grenzen
 
 * Die Auswahl der ALSA-Karte (`pcmC<N>D<M>`) steht in `audiod.toml` nicht fest; sie hängt von der Maschine ab. Andere
   Raten als 48 kHz weist der ALSA-Zugang ab (keine Umrechnung dort).
 * SIM-Sprachpfad: kein Modem-PCM-Pfad im System.
-* Echo-Unterdrückung: kein Test mit echtem Raum.
 
 ## Prüfung
 
@@ -300,7 +334,7 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
 * `ultar-audiod --lib` (58 Testfunktionen): Mischer (Summe, Begrenzer, Lautstärke, viele Ströme, Absenken),
   Aufnahme (Verteilung an Clients mit eigener Rate), Rechte, Engine (Ströme mehrerer Programme,
   toter/stehender Client, kein Gerät, 16 Ströme, Latenz, Echo durch die Engine, Unregelmäßigkeit
-  ohne Knacken), Echo-Unterdrückung (ERLE, Doppelsprechen, Raumwechsel).
+  ohne Knacken), Echo-Unterdrückung (Rauschen, Sprache, zwei Takte, beide reden, Verzerrung, Raumwechsel).
 * `tests/sound_process.rs`: der echte Prozess auf einer Fake-Karte; **Anruf, Medien und
   Sprachsteuerung gleichzeitig**, Rechte, Mikrofon-Zustand, Absenken gemessen mit einer
   Tonanalyse (−15,0 dB).
@@ -348,7 +382,7 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
 
 - siehe OFFEN-PLAN 4.1a – Mikrofon getrennt wählen: Lauf am Gerät.
 - siehe OFFEN-PLAN 1.2b – Ton-Ausgabe am Gerät prüfen; 4.7d – HDA mit Unterbrechung, Lauf mit Wiedergabe.
-- siehe OFFEN-PLAN 8.2c – Ton T2–T6 (Standard-/Kommunikationsgerät, Gerät je App).
+- siehe OFFEN-PLAN 8.2c – T2 mit zwei echten Tonkarten am Gerät (T3–T6 gestrichen).
 - siehe OFFEN-PLAN 4.2c und Abschnitt D – Ton über Bluetooth (zurückgestellt).
 - siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video (4.1b USB-Audio-Klasse 2.0: Erledigt, Gerätetest entfällt).
 - siehe OFFEN-PLAN 8.4 – Tonserver.

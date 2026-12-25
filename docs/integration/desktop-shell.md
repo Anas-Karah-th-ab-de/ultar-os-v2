@@ -23,7 +23,7 @@ with one compositor right (compositor-rights.toml) and its own bus socket and po
 |---|---|---|---|---|
 | `ultar-authd` (system/services/ultar-auth) | 813 authd | – | `system.authd` | offers `auth` (users, verify, set_secret) |
 | `ultar-lock` (platform/ultar-desktop) | 814 lock | `ui.lock-screen` | `system.lock` | offers `lock`; calls `auth.users/verify`; counts `notify.posted` |
-| `ultar-sysdialog` | 815 sysdialog | `ui.system-dialog` | `system.sysdialog` | offers `sysdialog` (permission, authenticate); calls `auth.*`, `settings.confirm/revert` |
+| `ultar-sysdialog` | 815 sysdialog | `ui.system-dialog` | `system.sysdialog` | offers `sysdialog` (permission, authenticate, consent – allow or deny one step of the helper without a password, asked by `system.agentd` only, `ultar-agentd.md`; owner – "was that you?", the PIN of the person in front, asked by `system.voiced` only, `ultar-voiced.md`); calls `auth.*`, `settings.confirm/revert` |
 | `ultar-desktop` | 816 desktop | `ui.shell` | `system.shell` | calls `launcher.*`, `settings.get/set`, `display.apply`, `lock.lock`, `sysdialog.permission` |
 
 `ultar-lock` runs with `restart = "essential"` (new in ultar-init, `spec.rs` + `supervisor_exit.rs`,
@@ -182,6 +182,24 @@ helper sheet (`shell/bar.rs` `launch`) instead of asking the launcher. The other
 base system start with their launcher id (`ports/bus.rs` `launcher_id`), the ids the VMware image
 installs (`tools/vm/make-vmware.sh` `APPS`).
 
+### Leaving the session (2026-12-24)
+
+Signing out, restarting and switching off end every app. The shell asks the windows to close first, exactly as their
+close button does (`model/leave.rs`, `app/desktop/effects.rs` `leave`): an app with unsaved work shows its own question
+and keeps its window. With the last window gone the call is made. When windows stay longer than 3 s, a notice names up
+to three of them and offers "Stay" and "Continue anyway"; without an answer nothing happens. Before, the apps ended
+without being asked. Test `tests/leave.rs` (real compositor and bus, Linux; counter-test red), `model::leave`.
+
+A change of a setting that could not be written (`settings.write_state`) is said by a notice that stays until the value
+is on the disk (`model/notes.rs` `unsaved`); the Settings app says it on every page.
+
+### Reading direction
+
+A surface is laid out in the direction of **its own language** (`ultar-surface` `ui.rs`, `ultar-shell-host` `surface.rs`,
+the browser's window), not of the `rtl` flag in the compositor's `Configure`: that one follows the compositor's language
+and arrives before or after a change of language (an English question was shown right to left, found 2026-12-24).
+Test `tests/look_live.rs` (Linux; counter-test red).
+
 ### The files of the search
 
 `search.source.files` (Settings › Search) is followed: the search lists files of the person's areas by name, after the
@@ -201,8 +219,8 @@ forgotten. `search.file_places` (places to search) is followed since 2026-12-24 
 - **Kept per person beside the shell:** the bar's pinned apps (`bar.json`, since 2026-12-21; no file yet: the
   standard pins), the start surface's pins (`start.json`) and the desktop's shortcuts (`desktop.json`).
 - **Accessibility settings take effect** only where something follows them; large text and high contrast change
-  what the toolkit draws (test since 2026-12-21); an on-screen keyboard exists (`app/osk.rs`); a screen reader does
-  not (OFFEN-PLAN 1.5).
+  what the toolkit draws (test since 2026-12-21); an on-screen keyboard exists (`app/osk.rs`); the screen
+  reader is a service of its own since 2026-12-24 (`ultar-reader.md`), the shell says when it is on without a voice.
 - VPN import (`vpn.import {name, config: Secret}`, refusals with `ConfProblem` + line) and Settings > Network >
   VPN belong to the Settings app (`docs/integration/settings-wiring.md`).
 - `qs.vpn`: disabled with the reason without TUN (`NoTun`) – whether the Ultar kernel has TUN today: unchecked.
@@ -255,7 +273,10 @@ password comes from `VM_PASSWORD_FILE` or is random (`out/vmware/UltarOS-v2.pass
 - 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux): the bar's pinned apps are kept per person beside the shell
   (`<state>/<person>/bar.json`, effect `Effect::BarPins` after every pin change; `model::places`
   `the_bar_pins_survive_a_restart`, `tests/desk.rs`); a start from the bar goes into "Recent" (`tests/start.rs`
-  `an_app_started_from_the_bar_goes_into_recent`, raising a window is no start); the shell follows `launcher.locales`
+  `an_app_started_from_the_bar_goes_into_recent`, raising a window is no start), since 2026-12-24 also a file an app
+  opened or saved (`launcher.file_used`, `model/history.rs` `file_used`: one entry however its address was written;
+  nothing while `search.history` is off; `tests/e2e_files.rs` `a_file_an_app_opened_is_remembered_and_kept`); the shell
+  follows `launcher.locales`
   and leaves a removed language pack at once (`a_removed_language_pack_falls_back_at_once`); large text and high
   contrast change what the toolkit draws (`tests/access.rs` `large_text_and_high_contrast_change_what_is_drawn`).
   Not run in QEMU or on the device.

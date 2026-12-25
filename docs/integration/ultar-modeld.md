@@ -48,7 +48,8 @@ Ordner `/data/ultar/models` mit Modus `0755` (`public_dirs`), damit `ultar-llm` 
 `model.install`, `model.remove` und `model.scan` rufen und `model.state` lesen; seit 21.12.2026 (UI-5) auch `system.shell` `model.install` und `model.remove` (nicht `model.scan`) und `model.state` – die Modellkarte im Helfer-Blatt; der Helfer selbst, der Verbund und Apps nie (Test `only_the_persons_surfaces_ask_to_install_or_remove_a_model_pack`). Dienstdatei `rootfs/etc/ultar/services/modeld.toml`.
 
 Oberfläche: Einstellungen › Assistent, Abschnitt „Helfer einrichten: Sprachmodell“ (`apps/ultar-settings/src/view/models.rs`):
-Speicher, Grafikeinheit, freier Platz; jedes Paket mit Größe, Stufe und Lizenz; „Installieren“ beim passenden (das
+Speicher, Grafikeinheit, freier Platz (gibt es den Modellordner noch nicht, der des Laufwerks, `src/device.rs`, seit
+24.12.2026; vorher hieß es dann „passt nicht“); jedes Paket mit Größe, Stufe und Lizenz; „Installieren“ beim passenden (das
 beste hervorgehoben), sonst der Grund; während des Auftrags Phase und Fortschrittsbalken; „Suchen“ sieht die
 Laufwerke neu an. Texte `app.settings.models.*` in Arabisch, Englisch, Deutsch; der Systemdialog zeigt
 `model.confirm.install` (Teil `ultar_bus::messages::model::PART`, geladen von Desktop und Handy). Seit 21.12.2026 (UI-5):

@@ -1,15 +1,15 @@
 # Ultar OS – Handbuch
 
-Stand: 10.12.2026 · Ultar OS 0.9.5 (Vorabversion) · geschrieben nach dem Code von `main` b9e718fd und der Prüfung aller Apps vom 10.12.2026; PDF, Terminal, Telefon, Kamera und Handy nach dem Stand der App-Welle 3
+Stand: 24.12.2026 · geschrieben nach dem Code und der Prüfung aller Apps vom 10.12.2026; PDF, Terminal, Telefon, Kamera und Handy nach dem Stand der App-Welle 3
 
 Dieses Handbuch erklärt, wie du Ultar OS bedienst und was du tust, wenn etwas nicht klappt. Der Helfer kennt es: Frag ihn mit deinen Worten, er antwortet aus dem passenden Abschnitt und nennt ihn. Absätze, die mit „Ziel:“ beginnen, beschreiben, was geplant und noch nicht gebaut ist. Jeder Abschnitt hat eine feste Kennung (zum Beispiel `fix-sound`), die in allen Sprachen gleich ist.
 
 ## about · Was ist Ultar OS?
-<!-- such: ultar, betriebssystem, system, version, vorabversion, beta, was ist, über -->
+<!-- such: ultar, betriebssystem, system, version, fassung, was ist, über -->
 
 Ultar OS ist ein eigenes Betriebssystem mit eigenem Kern für PCs und Handys. Jede App läuft abgeschottet in ihrer eigenen Zelle, Apps und Aktualisierungen sind signiert, und ein eingebauter Helfer erledigt Aufgaben auf Zuruf. Die Oberfläche spricht Arabisch, Deutsch und Englisch.
 
-Diese Version (0.9.5) ist eine Vorabversion: Die Software ist weitgehend gebaut und automatisch geprüft, die Prüfung auf echter Hardware läuft noch. Die genaue Version steht unter Einstellungen › Über das System.
+Welche Fassung auf deinem Gerät läuft, steht unter Einstellungen › Über das System. Neue Fassungen kommen als signierte Aktualisierung.
 
 Wo dieses Handbuch eine Grenze nennt, ist das ehrlich gemeint: lieber wissen, was noch fehlt, als vergeblich suchen.
 
@@ -60,7 +60,7 @@ Den Energiemodus (Sparen, Ausgewogen, Leistung) wählst du in den Schnelleinstel
 ## desktop · Der Desktop im Überblick
 <!-- such: desktop, oberfläche, leiste, taskleiste, startmenü, startfläche, dock, schreibtisch, symbole, alle apps, übersicht -->
 
-Unten (oder je nach Einstellung oben) liegt die Leiste mit angehefteten Apps, dem Statusbereich (öffnet die Schnelleinstellungen) und der Uhr (öffnet Kalender und Mitteilungen). Die Super-Taste öffnet die Startfläche mit Suche, angehefteten Apps und „Alle Apps“.
+Unten (oder je nach Einstellung oben) liegt die Leiste mit angehefteten Apps, dem Statusbereich (öffnet die Schnelleinstellungen) und der Uhr (öffnet Kalender und Benachrichtigungen). Die Super-Taste öffnet die Startfläche mit Suche, angehefteten Apps und „Alle Apps“.
 
 - Eine App startest du aus der Startfläche, aus „Alle Apps“ (Super+A), über die Suche oder mit einem Klick auf ihre Kachel in der Leiste. Mittelklick auf eine Kachel öffnet ein neues Fenster.
 - Super+Tab zeigt die Übersicht aller Fenster.
@@ -82,7 +82,7 @@ Die wichtigsten Kürzel: Super öffnet die Startfläche, Super+S sucht, Super+Ta
 - Super+Pfeiltaste: Fenster an den Rand oder in eine Ecke legen · Alt+F4: Fenster schließen
 - Super+1 bis 9: App 1 bis 9 der Leiste
 - Super+I: Einstellungen · Super+E: Dateien
-- Super+N: Kalender und Mitteilungen · Super+X: Schnellmenü
+- Super+N: Kalender und Benachrichtigungen · Super+X: Schnellmenü
 - Super+P: Anzeigemodus (mehrfach drücken, Enter bestätigt, Esc bricht ab)
 - Super+K: auf anderem Gerät weitermachen
 - Druck oder Super+Umschalt+S: Bildschirmfoto (ganzer Bildschirm, landet im Ordner Bilder)
@@ -103,12 +103,12 @@ Zieh ein Fenster an den Bildschirmrand, legt es sich dort an (halb oder in eine 
 
 > Ziel: ein Fenstermenü (Rechtsklick auf die Titelleiste).
 
-## quick-settings · Schnelleinstellungen, Mitteilungen und Kalender
+## quick-settings · Schnelleinstellungen, Benachrichtigungen und Kalender
 <!-- such: schnelleinstellungen, kacheln, mitteilungen, benachrichtigungen, nicht stören, kalender, termine, uhr, datum -->
 
 Ein Klick auf den Statusbereich der Leiste öffnet die Schnelleinstellungen: Kacheln für WLAN, Kabelnetz, Bluetooth, Flugmodus, VPN, Verbund, Nachtlicht, dunkler Stil, Nicht stören, Bildschirmfoto, Sperren, Assistent und Barrierefreiheit, dazu Regler für Lautstärke und Helligkeit. Der Pfeil einer Kachel öffnet ihre Liste (WLAN-Netze, Bluetooth-Geräte, Tonausgabe).
 
-Ein Klick auf die Uhr (oder Super+N) zeigt Kalender und Mitteilungen. Dort schaltest du „Nicht stören“, löschst einzelne oder alle Mitteilungen (mit Rückgängig) und siehst die Termine eines Tages. Banner bleiben stehen, solange der Zeiger darauf liegt; Esc schließt das neueste.
+Ein Klick auf die Uhr (oder Super+N) zeigt Kalender und Benachrichtigungen. Dort schaltest du „Nicht stören“, löschst einzelne oder alle Benachrichtigungen (mit Rückgängig) und siehst die Termine eines Tages. Banner bleiben stehen, solange der Zeiger darauf liegt; Esc schließt das neueste.
 
 > Ziel: Termine anlegen, ändern und löschen. Dafür fehlt noch eine Kalender-App; ein Klick auf einen Termin sagt das.
 
@@ -134,10 +134,23 @@ Mit dem Verbund teilen gekoppelte Geräte die Zwischenablage (Text und Bilder bi
 
 > Ziel: Verlauf der Zwischenablage mit Super+V.
 
+## print · Drucken
+<!-- such: drucken, drucker, drucker hinzufügen, drucker einrichten, ausdrucken, beidseitig, schwarzweiß, exemplare, seiten auswählen, netzwerkdrucker, ipp -->
+
+Drucken geht mit Strg+P oder dem Knopf „Drucken“ in PDF-Leser, Textverarbeitung, Tabellenkalkulation und Texteditor, in Bilder unter „Mehr“. Gedruckt wird, was du gerade siehst, auch ohne vorher zu speichern.
+
+1. Drucker wählen. Ist noch keiner da, sucht Ultar OS im Heimnetz; tippe auf einen Fund oder gib die Adresse des Druckers ein (etwa 192.168.1.20). Das System fragt dich, bevor ein Drucker hinzukommt.
+2. Exemplare, Seiten (alle, diese Seite oder eine Auswahl wie 1-3, 5), beidseitig und Farbe einstellen. Was der Drucker nicht kann, ist grau mit Grund.
+3. „Drucken“, dann im Systemfenster bestätigen. Ohne dein Ja geht nichts an den Drucker.
+
+Der Weg zum Drucker ist verschlüsselt, wenn der Drucker das kann; kann er es nicht, steht „Unverschlüsselt“ im Dialog. Weist sich ein Drucker plötzlich anders aus als bisher, fragt das System: Nach einem Zurücksetzen oder Austausch ist das normal, sonst brich ab.
+
+Bekannte Grenzen: nur Netzwerkdrucker mit IPP (fast alle der letzten Jahre), kein USB; geprüft mit einem nachgebauten Drucker, an einem echten noch nicht.
+
 ## mobile · Ultar auf dem Handy
 <!-- such: handy, telefon oberfläche, smartphone, startbildschirm, wischen, dock, zuletzt verwendet, mobil, apps ordnen, apps verschieben, ziehen, ordner, langdruck, lange drücken, alle apps, favoriten -->
 
-Auf dem Handy zeigt Ultar eine Statusleiste, einen Startbildschirm mit Seiten und ein Dock. Wisch von oben nach unten für Schnelleinstellungen und Mitteilungen. Tippen startet eine App; „Zuletzt verwendet“ zeigt offene Apps zum Wechseln oder Schließen. Beim Tippen in die Suche erscheinen passende Apps.
+Auf dem Handy zeigt Ultar eine Statusleiste, einen Startbildschirm mit Seiten und ein Dock. Wisch von oben nach unten für Schnelleinstellungen und Benachrichtigungen. Tippen startet eine App; „Zuletzt verwendet“ zeigt offene Apps zum Wechseln oder Schließen. Beim Tippen in die Suche erscheinen passende Apps.
 
 Alle Apps des Systems sind mit Namen in deiner Sprache da. Systemdialoge (Rechte, Verbund-Anfragen) erscheinen als eigenes Fenster zum Annehmen oder Ablehnen.
 
@@ -239,7 +252,7 @@ Das Zahnrad öffnet die Telefon-Einstellungen; jede Änderung gilt sofort:
 - „Auch auf meinen anderen Geräten klingeln“ (deine Geräte im Verbund).
 - „Beim Klingeln vibrieren“ – nur auf Geräten mit Vibrationsmotor; beim Einschalten vibriert es einmal kurz.
 - Gesperrte Nummern: „Freigeben“ hebt eine Sperre auf; über das Feld „Nummer sperren“ sperrst du eine weitere.
-- „App-Rechte und Mitteilungen“ führt zu Einstellungen › Apps.
+- „App-Rechte und Benachrichtigungen“ führt zu Einstellungen › Apps.
 
 Ohne Modem, SIM oder Netz und im Flugmodus sagt die App, was fehlt; Notrufe bleiben möglich, wo das Netz sie erlaubt.
 
@@ -270,41 +283,43 @@ Die Tabellenkalkulation öffnet .xlsx und .csv (UTF-8 und Windows-1256, Trennzei
 Bekannte Grenzen: Kursiv wird gespeichert, aber nicht angezeigt. Dateien aus Excel oder LibreOffice sind nur mit nachgebauten Beispielen geprüft. Eine außerhalb geänderte Datei wird beim Speichern ohne Rückfrage überschrieben.
 
 ## app-pdf · PDF-Leser
-<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, nachtmodus, dunkel -->
+<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel -->
 
 Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen. Mit „Bearbeiten“ markierst du Text, schreibst Notizen, unterschreibst, signierst digital und füllst Formulare aus. Drucken geht mit Strg+P.
 
 - Suchen (Strg+F) in lateinischer und arabischer Schrift, mit oder ohne Vokalzeichen, mit „n von m“.
 - Text markieren und mit Strg+C kopieren.
 - Ein geschütztes PDF fragt nach dem Passwort; beschädigte oder fehlende Dateien nennen den Grund.
-- Drucken (Strg+P): Drucker und Exemplare wählen, „Drucken“. Einen Drucker fügst du mit seiner Adresse im Heimnetz hinzu (etwa 192.168.1.20); das System fragt dich vorher und vor jedem Auftrag.
+- Drucken mit Strg+P: siehe „Drucken“.
 
 Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 
 - Markieren: Text auswählen, dann „Markieren“ (gelb hinterlegt).
 - Notiz: „Notiz“, auf die Stelle tippen, Text schreiben; ein Tipp auf eine Notiz zeigt sie.
 - Unterschreiben: mit Maus oder Finger auf der Seite zeichnen, dann „Fertig“ oder „Verwerfen“.
-- Formulare: Textfeld oder Kontrollkästchen antippen.
-- „Digital signieren“, dann im Systemfenster bestätigen: eine Signatur mit deinem eigenen Schlüssel über die ganze Datei.
+- Verschieben: eine Zeichnung, Notiz oder einen Stempel anklicken und ziehen; an den Ecken wird sie größer oder kleiner. Am Handy zuerst antippen, dann ziehen. Mit der Tastatur: „Nächstes Element“, dann Pfeiltasten (mit Umschalt fein), + und −, Entf löscht, Esc lässt los.
+- Formulare: Textfeld, Kontrollkästchen, Optionsfeld oder Liste antippen.
+- „Digital signieren“, dann im Systemfenster bestätigen: eine Signatur mit deinem eigenen Schlüssel über die ganze Datei. Hat das Dokument ein Unterschriftsfeld, tippe darauf und gib den Namen ein, der darin stehen soll.
 - Strg+Z nimmt die letzte Änderung zurück, Strg+S speichert – als Kopie daneben, falls ein anderes Programm die Datei inzwischen geändert hat; ein PDF aus der Systemauswahl unter neuem Namen.
 - Ein „•“ vor dem Titel zeigt Ungespeichertes; beim Schließen fragt der Leser nach (Speichern, Nicht speichern, Abbrechen).
 - „Nachtmodus“ (Strg+Umschalt+N) zeigt die Seiten dunkel, auch beim nächsten Start.
 
 Die gezeichnete Unterschrift beweist nichts, die digitale schon: andere Programme zeigen sie als gültig, den Aussteller aber als unbekannt. Verschlüsselte PDFs lassen sich nur lesen und drucken.
 
-> Ziel: Auswahllisten und Optionsfelder in Formularen, Anmerkungen löschen, Drucker im Netz von selbst finden, beidseitig drucken und ein Zeitstempel für die Signatur.
+> Ziel: ein Zeitstempel für die Signatur, sobald ein Anbieter eingetragen ist.
 
 ## app-editor · Texteditor
-<!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext -->
+<!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext, reiter, tabs, sitzung, suchen, ersetzen, rechtschreibung -->
 
 Der Texteditor bearbeitet einfache Textdateien. Er behält Kodierung (UTF-8, UTF-16, Windows-1256, Windows-1252) und Zeilenende (LF/CRLF) beim Speichern bei. Arabische Zeilen laufen von rechts nach links, die Pfeiltasten bewegen sich sichtbar.
 
+- Jedes Dokument hat einen Reiter: Strg+T oder „+“ öffnet einen neuen, Strg+Tab wechselt, Strg+W schließt. „Neu“ und „Öffnen“ nehmen einen eigenen Reiter. Haben nicht alle Platz, zeigt der Pfeil neben „+“ die ganze Liste.
+- Beim nächsten Start sind die Dateien, die zuletzt offen waren, wieder da, mit der Stelle, an der du warst. Ungespeicherter Text kommt auch nach einem Absturz oder Stromausfall zurück (gesichert alle 10 Sekunden).
 - Öffnen mit Strg+O über die Systemauswahl oder aus Dateien; Speichern mit Strg+S, Speichern unter mit Strg+Umschalt+S.
-- Neu, Speichern, Rückgängig und Wiederholen sind Knöpfe; Klick setzt die Schreibmarke, Ziehen markiert.
-- Ungespeicherte Änderungen: Fragen bei Schließen, Neu und Öffnen.
+- Suchen und Ersetzen mit Strg+F und Strg+H, auch mit regulären Ausdrücken; Rechtschreibung mit F7.
+- Alles davon gibt es auch als Knopf; Klick setzt die Schreibmarke, Ziehen markiert.
+- Ungespeicherte Änderungen erkennst du am Punkt vor dem Namen. Gefragt wird, wenn du den Reiter oder das Fenster schließt; bei mehreren Dokumenten einmal für alle.
 - Zu große Dateien oder Dateien außerhalb deiner Orte werden mit Grund abgelehnt.
-
-> Ziel: Suchen und Ersetzen, Hervorhebung von Quelltext, Reiter, automatisches Sichern, Wiederherstellen der Sitzung und ein Öffnen-Knopf (auf dem Handy ohne Tastatur fehlt Öffnen heute).
 
 ## app-images · Bilder
 <!-- such: bilder, fotos, bildbetrachter, foto ansehen, zoomen, drehen, text erkennen, text scannen, ocr -->
@@ -318,13 +333,9 @@ Bekannte Grenze: Die Texterkennung ist mit Testdaten geprüft, auf echter Hardwa
 ## app-media · Medien
 <!-- such: medien, musik, video, abspielen, player, film, untertitel, wiedergabeliste, lautstärke video, mp4 -->
 
-Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Liegt neben einem Video eine .srt-Datei, erscheinen die Untertitel.
+Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Eine Datei öffnest du in Dateien oder mit „Öffnen…“ im leeren Fenster; Strg+O öffnet jederzeit eine andere. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Liegt neben einem Video eine .srt-Datei, erscheinen die Untertitel.
 
-Video spielt Medien nur als H.264 in MP4. Was sich nicht abspielen lässt, nennt den Grund.
-
-Bekannte Grenzen: Die App hat keinen eigenen Lautstärkeregler – nutze die Lautstärke des Systems (Schnelleinstellungen). Videos der Kamera (Motion-JPEG in AVI) spielt Medien noch nicht ab.
-
-> Ziel: Lautstärke in der App, gespeicherte Wiedergabelisten, Zufall und Wiederholen, Kamera-Videos abspielen.
+Unten stehen Lautstärke und Stumm (M) dieser App, Untertitel, Vollbild (F) und die Wiedergabeliste mit Zufall, Wiederholen und „Liste speichern“. Video spielt Medien als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Was sich nicht abspielen lässt, nennt den Grund.
 
 ## app-camera · Kamera
 <!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen -->
@@ -482,7 +493,7 @@ Die Geräte finden sich im selben Netz. Bekannte Grenze: Zwischen zwei echten Ge
 Gekoppelte Geräte können eine App auf dem anderen Gerät weitermachen (Super+K), Dateien senden, die Zwischenablage teilen, Anrufe und Ton übernehmen und ein Sprachmodell leihen – jeweils nur, was du für das Gerät erlaubt hast.
 
 - Weitermachen: Im Menü der App in der oberen Leiste „Auf anderem Gerät weitermachen…“ wählen oder Super+K drücken. Das andere Gerät fragt seine Person, bevor etwas geöffnet wird; ohne Antwort binnen einer Minute verfällt die Anfrage.
-- Dateien: In Dateien Rechtsklick › „Senden an ▸“, auf dem Schreibtisch „Senden an …“. Dort wird erst gespeichert, wenn die Person annimmt. Angekommenes öffnest du aus der Mitteilung in Dateien.
+- Dateien: In Dateien Rechtsklick › „Senden an ▸“, auf dem Schreibtisch „Senden an …“. Dort wird erst gespeichert, wenn die Person annimmt. Angekommenes öffnest du aus der Benachrichtigung in Dateien.
 - Zwischenablage: Kopiertes steht auf dem anderen Gerät bereit (Text, Bilder bis 4 MiB, nie Vertrauliches).
 - Anrufe und Ton: auf dem anderen Gerät annehmen oder hören, wenn für das Gerät eingeschaltet.
 - Sprachmodell: Ein Gerät ohne eigenes Modell kann mit dem Modell eines gekoppelten Geräts denken (dort erlauben).
@@ -494,7 +505,7 @@ Gekoppelte Geräte können eine App auf dem anderen Gerät weitermachen (Super+K
 
 Der Helfer ist der eingebaute Assistent. Super+H öffnet sein Blatt: Anfrage tippen, Enter oder „Senden“. Du siehst jeden Schritt (welcher Bereich, was getan, Ergebnis) und die Antwort; „Stopp“ oder Esc beendet das Warten. Die Reiter sagen, wie die Anfrage gemeint ist.
 
-- Er handelt nur über das System, mit einer festen Liste von Werkzeugen: Apps öffnen und schließen, den Store bei einer App öffnen (installieren und entfernen tust du dort selbst), Einstellungen lesen und ändern, WLAN, Bluetooth, Flugmodus, Ton, Bildschirmfoto, Sperren, Mitteilungen, Speicher, andere Geräte, Energie, Dokumente, Abläufe, Notizen und Aufgaben, Aktualisierungen und Treiber.
+- Er handelt nur über das System, mit einer festen Liste von Werkzeugen: Apps öffnen und schließen, den Store bei einer App öffnen (installieren und entfernen tust du dort selbst), Einstellungen lesen und ändern, WLAN, Bluetooth, Flugmodus, Ton, Bildschirmfoto, Sperren, Benachrichtigungen, Speicher, andere Geräte, Energie, Dokumente, Abläufe, Notizen und Aufgaben, Aktualisierungen und Treiber.
 - Ein PDF liest und durchsucht er, ohne es zu öffnen („Worum geht es in files://documents/angebot.pdf?“), und öffnet es an einer Seite.
 - Er sucht in allen deinen Dokumenten („Was steht in meinem Mietvertrag zur Kündigung?“) und nennt unter der Antwort die Quellen mit Seite. Der Index bleibt auf dem Gerät.
 - Im Internet schlägt er nur nach, wenn du im Systemfenster zustimmst – jedes Mal, und du siehst dort genau die Worte, die hinausgehen. Gesucht wird anonym über Tor.
@@ -662,7 +673,7 @@ Sag dem Helfer dabei möglichst genau, was du getan hast und welche Meldung kam.
 
 - Schnell: In den Schnelleinstellungen den Regler hochziehen und über den Pfeil das richtige Ausgabegerät wählen (zum Beispiel Kopfhörer statt Lautsprecher).
 - Lautstärke je App unter Einstellungen › Ton prüfen.
-- Die App Medien hat keinen eigenen Regler; dort gilt die Lautstärke des Systems.
+- In der App Medien den Regler unten und „Stumm“ (M) prüfen; er gilt nur für diese App.
 - Keine Tonkarte: ein USB-Headset anschließen oder Einstellungen › Treiber und Hardware prüfen.
 
 ## fix-bluetooth · Bluetooth-Gerät verbindet nicht
@@ -701,7 +712,7 @@ Textverarbeitung, Tabellenkalkulation und Texteditor bieten nach einem Absturz d
 
 Öffnet oder speichert eine App eine Datei nicht, nennt sie den Grund – lies ihn zuerst. Meist ist das Format nicht unterstützt, die Datei beschädigt, der Ort nicht erlaubt oder das Laufwerk voll; was jeweils hilft, steht unten.
 
-- „Typ nicht unterstützt“: Textverarbeitung öffnet .docx, .txt und .md, nicht .odt; Tabellen öffnen .xlsx und .csv; Medien spielt Video nur als H.264/MP4. Ultar Office öffnet mehr Formate.
+- „Typ nicht unterstützt“: Textverarbeitung öffnet .docx, .txt und .md, nicht .odt; Tabellen öffnen .xlsx und .csv; Medien spielt Video als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Ultar Office öffnet mehr Formate.
 - „beschädigt“: Die Datei ist kaputt; eine Kopie oder die automatisch gesicherte Fassung versuchen.
 - „nicht erlaubt“: Die App darf diesen Ort nicht; über die Systemauswahl („Öffnen“, Strg+O) oder aus Dateien öffnen.
 - Speichern scheitert: Ist das Laufwerk voll oder schreibgeschützt? Mit „Speichern unter“ an einen anderen Ort sichern.
@@ -711,9 +722,7 @@ Achtung: Hat ein anderes Programm die Datei geändert, während sie offen war, �
 ## fix-media · Video oder Musik spielt nicht
 <!-- such: video spielt nicht, film geht nicht, musik spielt nicht, kein bild video, kamera video abspielen, avi, format video -->
 
-Medien spielt Video nur als H.264 in MP4; andere Formate, auch die AVI-Videos der Kamera, lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe die Lautstärke des Systems – die App hat keinen eigenen Regler (siehe „Kein Ton“). Untertitel erscheinen nur, wenn die .srt-Datei neben dem Video liegt.
-
-> Ziel: Kamera-Videos in Medien abspielen.
+Medien spielt Video als H.264 in MP4 und MKV und die AVI-Videos der Kamera; andere Formate (VP9, AV1, H.265) lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe den Regler der App und die Lautstärke des Systems (siehe „Kein Ton“). Untertitel kommen aus einer Datei neben dem Video (.srt, .vtt, .ass), aus der Videodatei selbst oder über „Untertiteldatei hinzufügen…“.
 
 ## fix-storage · Speicher voll
 <!-- such: speicher voll, platte voll, kein platz, festplatte voll, speicherplatz, aufräumen, platz schaffen -->

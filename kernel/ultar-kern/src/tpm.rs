@@ -61,6 +61,7 @@ fn warte(mut ok: impl FnMut() -> bool) -> bool {
 
 /// At start, after `power::init`: finds the TPM's interface in the ACPI table `TPM2`.
 pub fn init(rsdp: u64) {
+    crate::efi::idkey::melden();
     if !crate::crypt::tpm_present() {
         return;
     }

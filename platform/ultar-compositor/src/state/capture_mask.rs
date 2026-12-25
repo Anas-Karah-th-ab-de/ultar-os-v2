@@ -16,41 +16,45 @@ use ultar_surface::proto::{ErrorCode, Event, FrontWindow, OutputId, Rights, Role
 impl State {
     /// The parts of the scene the helper may not see (logical points), in the scene's order.
     pub fn helper_mask(&self) -> Vec<Rect> {
-        let mut out = Vec::new();
-        for placed in self.scene() {
-            if let Some(i) = placed.window {
+        let scene = self.scene();
+        let hidden = scene.iter().filter(|p| self.hidden_from_helper(p));
+        hidden
+            .map(|p| match p.window.and_then(|i| self.windows.get(i)) {
                 // a secure window with its frame and title bar
-                let hide = |w: &&super::Window| w.secure || self.shows_secret(w.key);
-                if let Some(w) = self.windows.get(i).filter(hide) {
-                    out.push(w.frame);
-                }
-                continue;
-            }
-            let Some(surface) = self.surface(placed.key) else {
-                continue;
-            };
-            let hide = match surface.role {
-                Role::Background | Role::Panel { .. } | Role::Toplevel => false,
-                // a popup of a shell panel is the shell's (sheet, menu, banner); an app's
-                // menu stays with its window
-                Role::Popup { parent, .. } => self.layers.iter().any(|k| {
-                    k.client == placed.key.client
-                        && k.surface == parent
-                        && self
-                            .surface(*k)
-                            .is_some_and(|p| matches!(p.role, Role::Panel { .. }))
-                }),
-                Role::Overlay
-                | Role::SystemDialog
-                | Role::InputPanel
-                | Role::Lock
-                | Role::CallScreen => true,
-            };
-            if hide || self.shows_secret(placed.key) {
-                out.push(placed.content);
-            }
+                Some(w) => w.frame,
+                None => p.content,
+            })
+            .collect()
+    }
+
+    /// The helper may not see this surface: its picture comes black, its operating tree is not
+    /// told (`tree.rs`).
+    pub(super) fn hidden_from_helper(&self, placed: &super::Placed) -> bool {
+        if let Some(i) = placed.window {
+            let hide = |w: &super::Window| w.secure || self.shows_secret(w.key);
+            return self.windows.get(i).is_some_and(hide);
         }
-        out
+        let Some(surface) = self.surface(placed.key) else {
+            return false;
+        };
+        let hide = match surface.role {
+            Role::Background | Role::Panel { .. } | Role::Toplevel => false,
+            // a popup of a shell panel is the shell's (sheet, menu, banner); an app's
+            // menu stays with its window
+            Role::Popup { parent, .. } => self.layers.iter().any(|k| {
+                k.client == placed.key.client
+                    && k.surface == parent
+                    && self
+                        .surface(*k)
+                        .is_some_and(|p| matches!(p.role, Role::Panel { .. }))
+            }),
+            Role::Overlay
+            | Role::SystemDialog
+            | Role::InputPanel
+            | Role::Lock
+            | Role::CallScreen => true,
+        };
+        hide || self.shows_secret(placed.key)
     }
 
     /// `FrontWindow` (capture right): the app and title of the window the person works in;
@@ -94,18 +98,8 @@ impl State {
     }
 
     /// Blacks out in `data` (rows from `row` of `output`'s frame) what the helper may not
-    /// see, when `client` asked for the masked capture; the scene as it is drawn now.
-    pub fn mask_capture(
-        &self,
-        client: ClientId,
-        output: OutputId,
-        data: &mut [u8],
-        width: u32,
-        row: u32,
-    ) {
-        if !self.clients.get(&client).is_some_and(|c| c.capture_masked) {
-            return;
-        }
+    /// see; the scene as it is drawn now.
+    pub fn mask_capture(&self, output: OutputId, data: &mut [u8], width: u32, row: u32) {
         if let Some(o) = self.layout.get(output) {
             black_out(data, width, row, &mask_pixels(&self.helper_mask(), o));
         }

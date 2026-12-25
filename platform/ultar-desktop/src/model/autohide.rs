@@ -54,13 +54,15 @@ impl AutoHide {
 }
 
 /// What of the desktop's state keeps the bar shown at `now` (wall clock, ms): an open
-/// sheet, menu or overview, a banner, a mesh toast (all popups of the bar – the compositor
-/// hides them with it), or an app tile being dragged out of the grid.
+/// sheet, menu or overview, a banner, a mesh toast, the pill while another device sees this
+/// screen (all popups of the bar – the compositor hides them with it), or an app tile being
+/// dragged out of the grid.
 pub fn keeps_bar(d: &Desktop, now: u64) -> bool {
     d.open != Open::None
+        || d.svc.signs.view.watched_by.is_some()
         || d.places.dragging.is_some()
         || !d.svc.mesh.toasts.is_empty()
-        || !d.notes.banners(now).is_empty()
+        || !d.banners(now).is_empty()
 }
 
 #[cfg(test)]

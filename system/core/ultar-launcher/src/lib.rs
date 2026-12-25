@@ -38,6 +38,7 @@
 pub mod appid;
 pub mod areas;
 pub mod atomic;
+pub mod busnames;
 pub mod caches;
 mod callerpath;
 mod cancel;
@@ -64,8 +65,10 @@ pub mod locale;
 pub mod look;
 pub mod manifest;
 pub mod msg;
+pub mod names;
 pub mod open;
 pub mod openings;
+pub mod people;
 pub mod perm;
 mod picker_frame;
 pub mod places;

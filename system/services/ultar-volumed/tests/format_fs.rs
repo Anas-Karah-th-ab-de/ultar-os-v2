@@ -11,6 +11,7 @@ use std::process::Command;
 use ultar_bus::messages::volumes::FileSystem;
 use ultar_hal_linux::block::{identify, FsKind};
 use ultar_volumed::format::{erase_and_format, kept_label};
+use ultar_volumed::growth::{grow, size_of, Place};
 
 fn make(size: usize, fs: FileSystem, label: &str) -> Vec<u8> {
     // old content everywhere
@@ -147,6 +148,41 @@ fn ext4_passes_e2fsck_and_mounts() {
         }
         mounts(&img, "ext4");
         let _ = std::fs::remove_file(&img);
+    }
+}
+
+/// An ext4 file system made here grows with its partition, as one of `mke2fs` does, and is sound
+/// before and after: with one group, with a last group too small to be one, with 800 groups (the
+/// image has holes).
+#[test]
+fn ext4_of_every_size_is_sound_and_grows() {
+    let Some(fsck) = tool("e2fsck") else {
+        return;
+    };
+    let sound = |img: &Path| {
+        let out = Command::new(&fsck).args(["-fn"]).arg(img).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "e2fsck: {said}");
+    };
+    let odd = (5u64 << 30) + 123 * 4096 + 512;
+    for (size, to) in [(64u64 << 20, 192u64 << 20), (odd, 9 << 30), (100 << 30, 300 << 30)] {
+        let name = format!("ultar-volumed-{}-grows-{size}", std::process::id());
+        let img = std::env::temp_dir().join(name);
+        let mut how = std::fs::OpenOptions::new();
+        let open = how.read(true).write(true).create(true).truncate(true);
+        let mut file = open.open(&img).unwrap();
+        file.set_len(size).unwrap();
+        let ext4 = FileSystem::Ext4;
+        erase_and_format(&mut file, size, "Bilder", false, ext4, &mut |_| {}).unwrap();
+        sound(&img);
+        file.set_len(to).unwrap();
+        let place = Place { start: 0, size: to };
+        assert!(grow(&mut file, place).unwrap(), "{size}");
+        sound(&img);
+        let mut head = [0; 4096];
+        std::os::unix::fs::FileExt::read_exact_at(&file, &mut head, 0).unwrap();
+        assert_eq!(size_of(&head), Some(to));
+        std::fs::remove_file(&img).unwrap();
     }
 }
 

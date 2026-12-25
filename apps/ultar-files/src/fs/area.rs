@@ -1,9 +1,10 @@
 //! The named areas of the user's data (APP-RULES §4/§5): the app never sees raw paths.
 
 /// One area the cell may grant.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum AreaId {
     /// The user's home folder.
+    #[default]
     Home,
     /// `documents`.
     Documents,

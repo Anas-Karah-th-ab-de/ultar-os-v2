@@ -35,6 +35,8 @@ pub enum Cmd {
     Save,
     /// Save under another name.
     SaveAs,
+    /// Print the shown sheet.
+    Print,
     /// Undo.
     Undo,
     /// Redo.
@@ -109,7 +111,7 @@ fn next(list: &[Option<u32>], now: Option<u32>) -> Option<u32> {
 impl SheetApp {
     /// Runs a command of a button.
     pub fn run(&mut self, cmd: Cmd) -> Result<(), UiError> {
-        if self.ask.is_some() {
+        if self.asking() {
             return Ok(());
         }
         if !matches!(
@@ -152,6 +154,7 @@ impl SheetApp {
             Cmd::Open => self.ask_open(),
             Cmd::Save => self.save(Then::Nothing),
             Cmd::SaveAs => self.ask_name(Then::Nothing),
+            Cmd::Print => self.open_print(),
             Cmd::Tools => {
                 self.tools_open = !self.tools_open;
                 self.rebuild()

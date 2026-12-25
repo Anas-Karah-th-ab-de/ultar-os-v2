@@ -112,8 +112,14 @@ weist Herabstufungen ab und entpackt nach `[paths] locales_root`. Die Sprache st
 * Sprachauswahl: `Lang::available()` (nie `Lang::ALL`).
 * Texte, die mit einem Vertrag kommen, sind eigene Teile: `ultar_bus::messages::agent::PART`
   (`ultar-bus-agent.ftl`), `…::foreign::PART` (`ultar-bus-foreign.ftl`); Ordner `<crate>/locales/<unter>/`
-  werden als Teil `<paket>-<unter>` gepackt. Markentexte kommen für Paketsprachen aus `ultar-brand.ftl`
+  werden als Teil `<paket>-<unter>` gepackt. Bis zum 24.12.2026 ließ `scripts/locale-packs.sh` diese acht Teile von
+  `ultar-bus` still weg (agent, busd, foreign, launcher, model, settings, ssh, tasks): auf deutschen Geräten blieben die Rückfragen
+  des Systems und die Worte des Helfers englisch. Jetzt bricht das Skript ab, wenn ein Katalog zu keinem Teil gehört, und läuft im
+  CI-Job `gate`. Markentexte kommen für Paketsprachen aus `ultar-brand.ftl`
   (nur der Kern baut Deutsch mit dem Feature `de` ein).
+* `scripts/locale-packs.sh` nimmt jede `<crate>/locales/<unter>/<tag>.ftl` mit; bis 24.12.2026 fehlten im Abbild die Teile
+  der Bus-Verträge (Helfer, Mitteilungen, Verbund …), und ihre Sätze standen am G1 englisch. Der Test
+  `the_shipped_pack_has_every_part_with_german_texts` (`ultar-i18n`) baut das Paket und hält jeden Teil dagegen.
 * Bedienzeilen der Kernprogramme (`ultar-busd`, `uinit`, `ulaunch`, `ultar-logd`/`ulog`) sind seit 23.12.2026 Teile wie
   alle anderen (`ultar-bus-busd`, `ultar-init`, `ultar-launcher`, `ultar-logd`; `ultar_bus::msg::operator_text`, Schlüssel
   im Aufzählungstyp des Programms): Arabisch und Englisch eingebaut, Deutsch und jede weitere Sprache aus dem Paket.

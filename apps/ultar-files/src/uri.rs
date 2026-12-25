@@ -89,6 +89,10 @@ pub enum UriAction {
     NewFolder,
     /// The places it can be sent to ("Send to ▸"); the person chooses one, or none.
     Send,
+    /// The item selected in its folder, nothing else ("Show in folder" of another app).
+    Show,
+    /// "This device": every storage and drive (the shell's tile for more drives than it shows).
+    Device,
 }
 
 /// Splits `?action=…` off a `files://` URI (an unknown action is dropped, the place stays).
@@ -105,9 +109,30 @@ pub fn split_action(uri: &str) -> (&str, Option<UriAction>) {
         "properties" => UriAction::Properties,
         "new_folder" => UriAction::NewFolder,
         "send" => UriAction::Send,
+        "show" => UriAction::Show,
+        "device" => UriAction::Device,
         _ => return (base, None),
     };
     (base, Some(action))
+}
+
+/// The address that shows `file` selected in its folder (`ultar-files --select FILE`): a `files://`
+/// address, or a path below `areas` as the cell sees it (`/areas/downloads/x.pdf`). `None` for
+/// anything that lies in none of the person's places.
+pub fn show(file: &str, areas: &std::path::Path) -> Option<String> {
+    let loc = match file.starts_with("files://") {
+        true => parse(file.split('?').next()?, &[])?,
+        false => {
+            let rest = std::path::Path::new(file).strip_prefix(areas).ok()?;
+            let mut parts = rest.to_str()?.split('/').filter(|p| !p.is_empty());
+            let area = match parts.next()? {
+                "removable" => format!("removable/{}", parts.next()?),
+                area => area.to_owned(),
+            };
+            parts.try_fold(Loc::root(AreaId::parse(&area)?), |l, p| l.child(p).ok())?
+        }
+    };
+    (!loc.area.is_outer()).then(|| of_loc(&loc) + "?action=show")
 }
 
 /// The place a URI names: the trash, a `files://` place, or a folder of a mounted drive.
@@ -170,6 +195,30 @@ mod tests {
     }
 
     #[test]
+    fn a_file_to_show_is_named_by_address_or_by_path() {
+        let areas = std::path::Path::new("/areas");
+        let shown = Some("files://downloads/a%20b.pdf?action=show".to_owned());
+        assert_eq!(show("/areas/downloads/a b.pdf", areas), shown);
+        assert_eq!(show("files://downloads/a%20b.pdf", areas), shown);
+        assert_eq!(show("files://downloads/a%20b.pdf?action=trash", areas), shown);
+        assert_eq!(
+            show("/areas/removable/STICK/x", areas).as_deref(),
+            Some("files://removable/STICK/x?action=show")
+        );
+        for bad in [
+            "/etc/passwd",
+            "/areas",
+            "/areas/nowhere/x",
+            "/areas/downloads/../documents/x",
+            "/areas/removable",
+            "files://separate/app/x",
+            "a.txt",
+        ] {
+            assert_eq!(show(bad, areas), None, "{bad}");
+        }
+    }
+
+    #[test]
     fn places_round_trip_through_uris() {
         let loc = Loc::root(AreaId::Documents)
             .child("عقود 2026")
@@ -191,7 +240,7 @@ mod tests {
             name: "STICK".into(),
             uri: "file:///run/ultar/media/u/STICK".into(),
             area: AreaId::Drive("STICK".into()),
-            internal: false,
+            ..Drive::default()
         };
         let ds = [drive.clone()];
         assert_eq!(parse(&drive.uri, &ds), Some(Loc::root(drive.area.clone())));

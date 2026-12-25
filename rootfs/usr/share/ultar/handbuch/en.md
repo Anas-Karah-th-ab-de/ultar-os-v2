@@ -1,15 +1,15 @@
 # Ultar OS – Handbook
 
-Status: 2026-12-10 · Ultar OS 0.9.5 (pre-release) · written against the code of `main` b9e718fd and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
+Status: 2026-12-24 · written against the code and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
 
 This handbook explains how to use Ultar OS and what to do when something does not work. The helper knows it: ask in your own words, and it answers from the matching section and names it. Paragraphs that start with "Planned:" describe what is planned and not built yet. Every section has a fixed id (for example `fix-sound`) that is the same in every language.
 
 ## about · What is Ultar OS?
-<!-- such: ultar, operating system, system, version, pre-release, beta, what is, about -->
+<!-- such: ultar, operating system, system, version, what is, about -->
 
 Ultar OS is an operating system of its own, with its own kernel, for PCs and phones. Every app runs sealed off in a cell of its own, apps and updates are signed, and a built-in helper does tasks when you ask. The interface speaks Arabic, German and English.
 
-This version (0.9.5) is a pre-release: the software is largely built and tested automatically, the test on real hardware is still going on. The exact version is under Settings › About.
+Settings › About shows which version runs on your device. New versions arrive as signed updates.
 
 Where this handbook names a limit, it means it: better to know what is still missing than to look for it in vain.
 
@@ -133,6 +133,19 @@ Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes – also from one app into another. Th
 With the mesh, paired devices share the clipboard (text and pictures up to 4 MiB) when you allowed that for the device. Content marked as confidential (for example passwords) never goes across.
 
 > Planned: clipboard history with Super+V.
+
+## print · Printing
+<!-- such: print, printing, printer, add printer, set up printer, both sides, duplex, black and white, copies, choose pages, network printer, ipp -->
+
+Print with Ctrl+P or the "Print" button in the PDF reader, the word processor, the spreadsheet and the text editor, in Pictures under "More". What you see is printed, also without saving first.
+
+1. Choose the printer. If there is none yet, Ultar OS looks for printers on the home network; tap one it found or enter the address of the printer (for example 192.168.1.20). The system asks you before a printer is added.
+2. Set copies, pages (all, this page, or a selection such as 1-3, 5), both sides and colour. What the printer cannot do is greyed out with the reason.
+3. "Print", then confirm in the system window. Without your yes nothing goes to the printer.
+
+The way to the printer is encrypted when the printer can do that; if it cannot, the dialog says "Not encrypted". If a printer suddenly identifies itself differently than before, the system asks: after a reset or a replacement that is normal, otherwise cancel.
+
+Known limits: only network printers with IPP (nearly all of the last years), no USB; tested with a rebuilt printer, not yet with a real one.
 
 ## mobile · Ultar on the phone
 <!-- such: phone interface, smartphone, home screen, swipe, dock, recents, recent apps, mobile, arrange apps, move apps, drag, folder, long press, all apps, favourites -->
@@ -270,41 +283,43 @@ The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is r
 Known limits: italic is saved but not shown. Files from Excel or LibreOffice are only tested with rebuilt samples. A file changed outside is overwritten on saving without asking.
 
 ## app-pdf · PDF reader
-<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, night mode, dark -->
+<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark -->
 
 The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch. With "Edit" you highlight text, write notes, sign, sign digitally and fill in forms. Ctrl+P prints.
 
 - Search (Ctrl+F) in Latin and Arabic script, with or without vowel marks, with "n of m".
 - Select text and copy it with Ctrl+C.
 - A protected PDF asks for the password; damaged or missing files name the reason.
-- Print (Ctrl+P): choose the printer and copies, then "Print". You add a printer by its address on the home network (for example 192.168.1.20); the system asks you first and before every job.
+- Print with Ctrl+P: see "Printing".
 
 Editing (the "Edit" button in the bar):
 
 - Highlight: select text, then "Highlight"; it gets a yellow background.
 - Note: "Note", then tap the place and write the text. A tap on a note shows it.
 - Sign: "Sign", draw on the page with the mouse or a finger, then "Done" (or "Discard").
-- Forms: tap a text field and fill it in, tap a check box.
-- "Sign digitally", then confirm in the system window: a signature with your own key over the whole file.
+- Move: click a drawing, note or stamp and drag it; its corners make it larger or smaller. On a phone tap it first, then drag. With the keyboard: "Next element", then the arrow keys (with Shift in small steps), + and −, Delete removes it, Escape lets go.
+- Forms: tap a text field, a check box, an option button or a list.
+- "Sign digitally", then confirm in the system window: a signature with your own key over the whole file. If the document has a signature field, tap it and enter the name it should show.
 - Ctrl+Z takes the last change back, Ctrl+S saves. If another program changed the file meanwhile, the reader saves a copy beside it. A PDF from the system picker is saved under a new name.
 - A "•" before the title shows unsaved changes; when you close, the reader asks (Save, Don't save, Cancel).
 - "Night mode" (also Ctrl+Shift+N) shows the pages dark and stays on for the next start.
 
 A drawn signature proves nothing, the digital one does: other programs show it as valid, its issuer as unknown. Encrypted PDFs can be read and printed but not changed.
 
-> Planned: choice lists and option buttons in forms, deleting annotations, finding printers on the network by themselves, printing on both sides and a time stamp for the signature.
+> Planned: a time stamp for the signature, once a provider is entered.
 
 ## app-editor · Text editor
-<!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code -->
+<!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code, tabs, session, find, replace, spelling -->
 
 The text editor edits plain text files. It keeps encoding (UTF-8, UTF-16, Windows-1256, Windows-1252) and line ending (LF/CRLF) when saving. Arabic lines run from right to left, the arrow keys move visibly.
 
+- Every document has a tab: Ctrl+T or “+” opens a new one, Ctrl+Tab switches, Ctrl+W closes. “New” and “Open” take a tab of their own. When there is no room for all, the arrow beside “+” shows the whole list.
+- At the next start the files that were open last are there again, at the place where you were. Unsaved text comes back even after a crash or a power cut (kept every 10 seconds).
 - Open with Ctrl+O through the system picker or from Files; save with Ctrl+S, save as with Ctrl+Shift+S.
-- New, Save, Undo and Redo are buttons; a click puts the cursor, dragging selects.
-- Unsaved changes: questions on closing, New and Open.
+- Find and replace with Ctrl+F and Ctrl+H, also with regular expressions; spelling with F7.
+- All of this is there as a button too; a click puts the cursor, dragging selects.
+- A dot before the name marks unsaved changes. You are asked when you close the tab or the window; with several documents once for all of them.
 - Files that are too big or outside your places are refused with the reason.
-
-> Planned: find and replace, highlighting of source code, tabs, automatic saving, restoring the session and an Open button (on a phone without a keyboard, Open is missing today).
 
 ## app-images · Pictures
 <!-- such: pictures, photos, image viewer, view photo, zoom, rotate, recognise text, scan text, ocr -->
@@ -318,13 +333,9 @@ Known limit: text recognition is tested with test data, not yet on real hardware
 ## app-media · Media
 <!-- such: media, music, video, play, player, movie, subtitles, playlist, video volume, mp4 -->
 
-Media plays music and videos: play, pause, seek with the slider, jumps and keys. The other files of the folder make the playlist; after the end the next piece comes by itself. If an .srt file lies next to a video, the subtitles appear.
+Media plays music and videos: play, pause, seek with the slider, jumps and keys. You open a file in Files or with “Open…” in the empty window; Ctrl+O opens another one at any time. The other files of the folder make the playlist; after the end the next piece comes by itself. If an .srt file lies next to a video, the subtitles appear.
 
-Media plays video only as H.264 in MP4. What cannot be played names the reason.
-
-Known limits: the app has no volume control of its own – use the system volume (quick settings). Videos of the camera (Motion-JPEG in AVI) are not played by Media yet.
-
-> Planned: volume in the app, saved playlists, shuffle and repeat, playing camera videos.
+Below are the volume and mute (M) of this app, subtitles, full screen (F) and the playlist with shuffle, repeat and “Save list”. Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. What cannot be played names the reason.
 
 ## app-camera · Camera
 <!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos -->
@@ -662,7 +673,7 @@ Open Settings › Sound › "Solve a problem". It checks: is there a sound card,
 
 - Quick: in the quick settings pull the slider up and choose the right output device with the arrow (for example headphones instead of speakers).
 - Check the volume per app under Settings › Sound.
-- The Media app has no control of its own; the system volume holds there.
+- In the Media app check the slider at the bottom and “Mute” (M); they hold for this app only.
 - No sound card: plug in a USB headset or check Settings › Drivers and hardware.
 
 ## fix-bluetooth · A Bluetooth device does not connect
@@ -701,7 +712,7 @@ Word processor, spreadsheet and text editor offer the automatically saved versio
 
 If an app does not open or save a file, it names the reason – read it first. Usually the format is not supported, the file is damaged, the place is not allowed or the drive is full; what helps in each case is below.
 
-- "Type not supported": the word processor opens .docx, .txt and .md, not .odt; the spreadsheet opens .xlsx and .csv; Media plays video only as H.264/MP4. Ultar Office opens more formats.
+- "Type not supported": the word processor opens .docx, .txt and .md, not .odt; the spreadsheet opens .xlsx and .csv; Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. Ultar Office opens more formats.
 - "damaged": the file is broken; try a copy or the automatically saved version.
 - "not allowed": the app may not use this place; open through the system picker ("Open", Ctrl+O) or from Files.
 - Saving fails: is the drive full or write-protected? Use "Save as" to save to another place.
@@ -711,9 +722,7 @@ Careful: if another program changed the file while it was open, "Save" overwrite
 ## fix-media · A video or music does not play
 <!-- such: video does not play, movie not working, music does not play, no picture video, play camera video, avi, video format -->
 
-Media plays video only as H.264 in MP4; other formats, the camera's AVI videos too, it declines and names the reason. If there is no sound, check the system volume – the app has no control of its own (see "No sound"). Subtitles only appear if the .srt file lies next to the video.
-
-> Planned: playing camera videos in Media.
+Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera; other formats (VP9, AV1, H.265) it declines and names the reason. If there is no sound, check the slider of the app and the system volume (see "No sound"). Subtitles come from a file next to the video (.srt, .vtt, .ass), from the video file itself, or with “Add a subtitle file…”.
 
 ## fix-storage · Storage full
 <!-- such: storage full, disk full, no space, hard disk full, storage space, clean up, free space -->

@@ -12,6 +12,7 @@ use crate::relay;
 use crate::spawn::{self, Events, Handshake, START_DEADLINE};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ultar_bus::cellfiles::{ARRIVES, CHANNEL_ENV};
 use ultar_bus::messages::foreign::AndroidLine;
 use ultar_bus::messages::launcher::{
     Exit, InstanceState, InstanceStatus, Role, StartReply, StopReply,
@@ -56,7 +57,7 @@ pub(crate) struct Instance {
     pub(crate) deadline: Option<Instant>,
     pub(crate) restart: Option<Restart>,
     /// Where further windows are asked for, while the cell takes them ([`crate::cell::more`]).
-    pub(crate) more: Option<std::os::unix::net::UnixStream>,
+    pub(crate) more: Option<crate::open::Further>,
     /// The light sleep of this run (`crate::sleep`).
     pub(crate) nap: crate::sleep::Nap,
 }
@@ -261,6 +262,21 @@ impl Core {
         }
     }
 
+    /// Whether anything of the app `id` starts at all now.
+    fn starts_now(&self, id: &AppId) -> Result<(), LaunchError> {
+        if self.stopping {
+            return Err(LaunchError::ShuttingDown);
+        }
+        // nobody in front: what lies in place is somebody else's
+        if !self.people.may_start() {
+            return Err(LaunchError::Nobody);
+        }
+        if self.removing.contains(id) {
+            return Err(LaunchError::Busy);
+        }
+        Ok(())
+    }
+
     /// Reserves the instance `key` for a start; `Err(Some(reply))`: it runs.
     fn reserve(
         &mut self,
@@ -268,12 +284,7 @@ impl Core {
         opening: &Opening,
         again: bool,
     ) -> Result<(Prepared, u64), Result<StartReply, LaunchError>> {
-        if self.stopping {
-            return Err(Err(LaunchError::ShuttingDown));
-        }
-        if self.removing.contains(&key.0) {
-            return Err(Err(LaunchError::Busy));
-        }
+        self.starts_now(&key.0).map_err(Err)?;
         let to_open = self.check_opening(key, opening).map_err(Err)?;
         let may_sleep = self.may_sleep(key);
         if let Some(i) = self.instances.get_mut(key).filter(|i| i.state.is_active()) {
@@ -324,18 +335,16 @@ impl Core {
     }
 }
 
-/// What the cell of `key` gets as its standard input; its program is told where it matters.
-fn input_of(key: &Key, prepared: &mut Prepared) -> spawn::Input {
+/// What the cell of `key` gets as its standard input, and where in it the files channel is.
+fn input_of(key: &Key, more_windows: bool) -> (spawn::Input, Option<&'static str>) {
     if relay::relays(key) {
-        spawn::Input::Relay
+        (spawn::Input::Relay, Some(ARRIVES))
     } else if crate::cellfiles::has_channel(key) {
-        let name = ultar_bus::cellfiles::CHANNEL_ENV.to_owned();
-        prepared.env.push((name, "0".to_owned()));
-        spawn::Input::Files
-    } else if prepared.plan.limits.more_windows {
-        spawn::Input::More
+        (spawn::Input::Files, Some("0"))
+    } else if more_windows {
+        (spawn::Input::More, None)
     } else {
-        spawn::Input::Null
+        (spawn::Input::Null, None)
     }
 }
 
@@ -350,7 +359,9 @@ impl Launcher {
             Ok(reserved) => reserved,
             Err(answer) => return answer,
         };
-        let input = input_of(&key, &mut prepared);
+        let (input, files) = input_of(&key, prepared.plan.limits.more_windows);
+        let files = files.map(|place| (CHANNEL_ENV.to_owned(), place.to_owned()));
+        prepared.env.extend(files);
         let spawned = spawn::spawn(&self.helper, &prepared.plan, &prepared.env, input);
         let Ok(mut spawned) = spawned else {
             self.ended(
@@ -363,7 +374,9 @@ impl Launcher {
         self.spawned(&key, generation, &spawned);
         let handshake = spawned.handshake(Instant::now() + START_DEADLINE);
         self.serve_cell(&key, spawned.take_files());
-        self.takes_more(&key, generation, spawned.take_more());
+        if let Some(cell) = spawned.take_more() {
+            self.takes_more(&key, generation, cell, prepared.room);
+        }
         let running = match handshake {
             Handshake::Running(pid) => Some(pid).filter(|pid| self.running(&key, generation, *pid)),
             Handshake::Failed(_) | Handshake::Lost => None,
@@ -542,5 +555,23 @@ impl Launcher {
         }
         self.logger.emit(exit_record(key, exit));
         self.wake.notify_all();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_app_of_another_system_has_a_way_to_the_persons_files() {
+        let input = |id: &str, role, more| input_of(&(AppId::new(id).unwrap(), role), more);
+        let of_android = input("foreign.apk-chat", Role::Ui, false);
+        assert_eq!(of_android, (spawn::Input::Relay, Some(ARRIVES)));
+        for id in ["foreign.deb-mousepad", "foreign.exe-notepad"] {
+            let way = input(id, Role::Ui, false);
+            assert_eq!(way, (spawn::Input::Files, Some("0")), "{id}");
+        }
+        assert_eq!(input("editor", Role::Ui, true), (spawn::Input::More, None));
+        assert_eq!(input("editor", Role::Ui, false), (spawn::Input::Null, None));
     }
 }

@@ -466,7 +466,7 @@ ultar_eintritt_ende:
 /// Run-time address of [`ultar_trap_rust`]: with it an address of the running kernel is turned into
 /// one of the built file.
 pub fn anchor() -> u64 {
-    ultar_trap_rust as usize as u64
+    ultar_trap_rust as *const () as usize as u64
 }
 
 pub fn stop_details(rip: u64, rsp: u64) {
@@ -577,6 +577,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
             crate::apic::eoi();
         }
         v if f.from_user() => crate::proc::on_fault(f, v),
+        13 if crate::arch::no_msr(f) => {}
         14 if crate::schutzprobe::catch(f) => {}
         v => kernel_fault(f, v),
     }

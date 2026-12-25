@@ -10,6 +10,9 @@ use ultar_surface::proto::WindowState;
 
 impl State {
     pub(super) fn title_double_click(&mut self, key: SurfaceKey) -> bool {
+        if self.window_index(key).is_some_and(|i| self.fixed_picker(i)) {
+            return true; // the press is used up
+        }
         let now = self.now;
         let window = u64::from(self.pointer.double_click_ms);
         let double = self
@@ -50,7 +53,7 @@ impl State {
     /// Starts moving a window; `anchor` is the point that was grabbed (the
     /// press position, so the motion up to the drag threshold is kept).
     pub(super) fn begin_move_at(&mut self, key: SurfaceKey, anchor: Option<(f64, f64)>) {
-        let Some(i) = self.window_index(key) else {
+        let Some(i) = self.window_index(key).filter(|i| !self.fixed_picker(*i)) else {
             return;
         };
         let restored =
@@ -112,7 +115,7 @@ impl State {
         let new_area = w.painted_area();
         self.damage_logical(old_area);
         self.damage_logical(new_area);
-        let docks = self.config.edge_snap;
+        let docks = self.config.rules.edge_snap;
         let preview = (docks.then(|| {
             wm::snap_target(
                 self.pointer.x as i32,
@@ -194,7 +197,7 @@ impl State {
                     self.title_button(key, button);
                 }
             }
-            Some(PointerGrab::Drag(source)) => self.drop_on_pointer(source),
+            Some(PointerGrab::Drag(_)) => self.drop_on_pointer(),
             _ => {}
         }
         self.update_hover();

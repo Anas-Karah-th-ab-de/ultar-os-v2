@@ -21,6 +21,12 @@ ultar-svckit = { path = "../../core/ultar-svckit" }
 serde = { version = "1", features = ["derive"] }
 ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
 ultar-hal = { path = "../../hal/ultar-hal" }
+# Encrypted drives: the LUKS formats and ciphers (reviewed RustCrypto primitives).
+ultar-luks = { path = "../../core/ultar-luks" }
+# Grows an ext4 file system offline, as resize2fs does.
+ultar-ext4grow = { path = "../../core/ultar-ext4grow" }
+# The strict GPT reader and builder of the boot chain (no dependencies).
+ultar-slots = { path = "../../core/ultar-slots" }
 # Makes the new, empty FAT file system of a formatted drive (MIT, pure Rust).
 fatfs = { version = "0.3", default-features = false, features = ["std", "alloc"] }
 rustix = { version = "1", default-features = false, features = ["std", "mount", "fs", "process", "rand"] }

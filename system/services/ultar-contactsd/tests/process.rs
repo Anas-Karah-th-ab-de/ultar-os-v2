@@ -16,7 +16,7 @@ const POLICY: &str = r#"
 identity = "system.contactsd"
 register = ["contacts"]
 publish = ["contacts.changed"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 
 [[rule]]
 identity = "system.sessiond"
@@ -34,6 +34,10 @@ call = ["contacts.list"]
 [[rule]]
 identity = "app.other"
 call = []
+
+[[rule]]
+identity = "system.accountd"
+publish = ["account.removed"]
 "#;
 
 const IDS: [&str; 5] = [
@@ -260,4 +264,23 @@ fn a_long_list_comes_in_pages() {
     assert_eq!(second.contacts[19].name, format!("n{:04}", count - 1));
     let past = call(&phone, &List { offset: u32::MAX }).unwrap();
     assert!(past.contacts.is_empty() && past.next.is_none());
+}
+
+/// Nothing of a removed account stays (OFFEN-PLAN 1.6), also when the service hears of it only at
+/// its next start; the books of the others are not touched.
+#[test]
+fn the_book_of_a_removed_account_is_deleted() {
+    let world = World::new("contacts-removed", POLICY, &IDS);
+    let books = world.subdir("books");
+    let book = |name: &str| books.join(format!("{name}.contacts"));
+    for name in ["anna", "bert", "clara"] {
+        std::fs::write(book(name), "x").unwrap();
+    }
+    world.accounts_removed(&["anna", "../books/clara"]);
+    let _daemon = start(&world);
+    assert!(wait_until(WAIT, || !book("anna").exists()));
+    assert!(book("bert").exists());
+    world.accounts_removed(&["anna", "bert"]);
+    assert!(wait_until(WAIT, || !book("bert").exists()));
+    assert!(book("clara").exists());
 }

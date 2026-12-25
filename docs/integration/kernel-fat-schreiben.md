@@ -1,6 +1,6 @@
 # Ultar-Kern – FAT und exFAT schreiben (Wechseldatenträger)
 
-Stand: 25.12.2026 (Verwerfen, Bezeichnungen, Zweig `offen/w4-kernb`) / 24.12.2026 (Formatieren, Abziehen hinter einem Treiberprozess, Zweig `offen/w3-kern`) / 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (große Dateien, Aushängen, Abziehen: Linux und QEMU/KVM 23.12.2026) · davor 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU/TCG 21.12.2026 (`stick-schreiben.sh`); Gerät offen
+Stand: 25.12.2026 (Verwerfen, Zweig `offen/w4-kernb`) / 24.12.2026 (Formatieren, Abziehen hinter einem Treiberprozess, Zweig `offen/w3-kern`) / 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (große Dateien, Aushängen, Abziehen: Linux und QEMU/KVM 23.12.2026) · davor 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU/TCG 21.12.2026 (`stick-schreiben.sh`); Gerät offen
 
 ## Zweck
 
@@ -86,10 +86,6 @@ Blockschicht sind das `BlockDev::discards` (wie viel auf einmal, 0: gar nicht) u
 der Stick ihn laut seinen Seiten B0/B2 kennt; gefragt wird erst hier, nie beim Einstecken) und für SDHC/SDXC-Karten
 (CMD32/33/38). Platten hinter einem Treiberprozess, eingebaute und verschlüsselte Platten haben ihn nicht.
 
-**Bezeichnungen.** `/proc/ultar/laufwerke` nennt je Ort unter `/media` eine Zeile: Name des Ortes, Tabulator, Bezeichnung des
-Dateisystems (`fs_label.rs`; FAT aus dem Startsektor, exFAT und NTFS aus dem Wurzelordner, ext4 aus dem Superblock; ohne Steuerzeichen,
-höchstens 64 Zeichen). Gelesen wird sie einmal nach dem Einhängen, wenn jemand fragt.
-
 **Rechte.** FAT und exFAT kennen keine Besitzer: auf einem beschreibbaren Wechseldatenträger gehört alles root und der
 Dateigruppe 836, die dort schreibt (`fs::persons_drive`, `perm::of`; seit 23.12.2026, vorher nur root). ext4 behält seine Besitzer.
 `umount` eines Datenträgers, den der Aufrufer nicht erreicht, ist ein Fehler, nicht mehr „erledigt“.
@@ -109,7 +105,7 @@ Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
   Datei alt oder neu; Gegenprobe: ohne Reparatur findet `fsck` an manchen Stellen Schäden. Ein schmutziger Stick
   mit verlorener Kette wird beim Einhängen repariert (Gegenprobe: `fsck` sah den Schaden). Zerstörte Datenträger
   (60 Runden mit 200 zufälligen Bytes in den ersten 2 MiB) enden mit einer Antwort, nie einem Abbruch.
-- QEMU: `tools/kern-test/stick-schreiben.sh` (Schritt 5p3 in `ci.sh`, braucht root, `mkfs.fat`, `mkfs.exfat`,
+- QEMU: `tools/kern-test/stick-schreiben.sh` (Tor STICK-SCHREIBEN in `ci.sh`, braucht root, `mkfs.fat`, `mkfs.exfat`,
   `fsck.exfat`): drei USB-Sticks (FAT32, exFAT, ext4) hinter `qemu-xhci`, Schreiben in der Maschine,
   `fsck` und Rücklesen auf dem Wirt, harter Stopp mitten im Schreiben, Reparatur beim nächsten Start.
   Lauf 21.12.2026 (Builder, Ultar-Kern aus `scripts/build-kern.sh`): „STICK-SCHREIBEN: ALLES OK“ – alle drei

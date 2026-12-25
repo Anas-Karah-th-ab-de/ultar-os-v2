@@ -10,7 +10,7 @@ mod common;
 use common::*;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::docsign::SignOutcome;
+use ultar_bus::messages::docsign::{SignOutcome, SignPdfReply};
 use ultar_i18n::Lang;
 use ultar_office::pdf::PdfDoc;
 use ultar_office::pdfedit::sign;
@@ -300,19 +300,19 @@ struct Signer {
 }
 
 impl SignPort for Signer {
-    fn sign(&self, digest: [u8; 32], document: &str) -> SignOutcome {
+    fn sign(&self, digest: [u8; 32], document: &str) -> SignPdfReply {
         self.asked
             .lock()
             .unwrap()
             .push((digest, document.to_owned()));
         if !self.yes {
-            return SignOutcome::Declined;
+            return SignOutcome::Declined.into();
         }
         // a stand-in for the CMS (a DER SEQUENCE holding the digest); the real one is made
         // and checked in ultar-docsign
         let mut cms = vec![0x30, 0x22, 0x04, 0x20];
         cms.extend_from_slice(&digest);
-        SignOutcome::Signed(cms)
+        SignOutcome::Signed(cms).into()
     }
 }
 

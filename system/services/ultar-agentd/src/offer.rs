@@ -40,7 +40,7 @@ fn needs(tool: &str) -> Needs {
         "office_tools" | "office_read" | "office_change" => Needs::App(&[office::APP]),
         "file_open" => Needs::App(&[PDF, SHEET, DOC, office::APP]),
         "file_read" => Needs::App(&[PDF, SHEET, DOC]),
-        "file_search" | "find_documents" => Needs::App(&[PDF]),
+        "file_search" | "find_documents" | "find_files" => Needs::App(&[PDF]),
         "web_lookup" => Needs::App(&[web_lookup::APP]),
         "sheet_write" | "sheet_add" => Needs::App(&[SHEET]),
         "doc_insert" | "doc_replace" => Needs::App(&[DOC]),

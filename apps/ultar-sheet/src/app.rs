@@ -98,6 +98,8 @@ pub struct SheetApp {
     pub(crate) pointer: Pointer,
     pub(crate) upkeep: Upkeep,
     pub(crate) waiting: Waiting,
+    /// The print dialog (`crate::print`).
+    pub(crate) print: ultar_printing::Printing,
 }
 
 /// The mouse and the modifier keys.
@@ -173,6 +175,7 @@ impl SheetApp {
                 title_version: 0,
             },
             waiting: Waiting::default(),
+            print: ultar_printing::Printing::default(),
         };
         app.rebuild().map_err(|e| format!("{e:?}"))?;
         let title = app.title();
@@ -311,7 +314,7 @@ impl SheetApp {
                     }
                 }
                 self.warn_lossy();
-                self.offer_recovery(&path);
+                self.offer_recovery();
             }
             Err(DocError::TooBig) => self.state = State::TooBig,
             Err(e) => self.state = State::Damaged(e),
@@ -362,6 +365,7 @@ impl SheetApp {
                 _ => self.focus_grid(),
             }
         }
+        self.print.rebuilt(&mut self.ui)?;
         self.toggles = self.toggle_signature();
         self.refresh()
     }
@@ -399,6 +403,8 @@ impl SheetApp {
                 px,
             )
             .map_err(|_| UiError::InvalidSize)?;
+        let said = crate::said::said(&mut self.core, &frame);
+        self.ui.set_picture_text(node, Some(said))?;
         self.ui.set_picture(node, canvas)
     }
 
@@ -407,7 +413,7 @@ impl SheetApp {
         if self.state != State::Ready {
             return Ok(());
         }
-        if self.toggle_signature() != self.toggles && self.ask.is_none() {
+        if self.toggle_signature() != self.toggles && !self.asking() {
             return self.rebuild();
         }
         self.sync_bars()?;
@@ -476,8 +482,15 @@ impl SheetApp {
 impl SheetApp {
     /// The window asked to close: `Out::Close` now, or after the answer to "save changes?".
     pub fn close_requested(&mut self) -> Result<(), UiError> {
+        if self.leave_print()? {
+            return Ok(());
+        }
         if !self.core.book.dirty() {
-            self.upkeep.recovery.clear();
+            // a copy that was offered and not answered waits for the next start
+            match self.ask {
+                Some(crate::ask::Ask::Recover(_)) => self.upkeep.recovery.leave(),
+                _ => self.upkeep.recovery.clear(),
+            }
             self.out.push(Out::Close);
             return Ok(());
         }
@@ -492,8 +505,7 @@ impl SheetApp {
     pub fn tick(&mut self, now: Instant) {
         if now.duration_since(self.upkeep.last_copy).as_secs() >= AUTOSAVE_SECS {
             self.upkeep.last_copy = now;
-            let path = self.core.book.path.clone();
-            let _ = self.upkeep.recovery.save(&self.core.book, path.as_deref());
+            let _ = self.upkeep.recovery.save(&self.core.book);
         }
     }
 

@@ -414,14 +414,15 @@ fn rapl_known() -> bool {
 }
 
 /// Energy counters of package, cores and graphics unit (32 bit, in units of 2^-`shift` J), `shift`, and
-/// the uncore clock now (MHz) – `None` on other processors. Read only (MSR 0x606, 0x611, 0x639, 0x641, 0x621).
+/// the uncore clock now (MHz) – `None` on other processors, and in a virtual machine, which shows such a processor
+/// without these registers. Read only (MSR 0x606, 0x611, 0x639, 0x641, 0x621).
 pub fn power_sample() -> Option<([u64; 3], u32, u32)> {
     if !rapl_known() {
         return None;
     }
-    use crate::paging::rdmsr;
-    // SAFETY: `rapl_known` checked for processors that have these MSRs; reading has no effect.
-    let (unit, pkg, cores, gt, unc) = unsafe { (rdmsr(0x606), rdmsr(0x611), rdmsr(0x639), rdmsr(0x641), rdmsr(0x621)) };
+    let read = crate::arch::try_rdmsr;
+    let unit = read(0x606).filter(|&u| u != 0)?;
+    let (pkg, cores, gt, unc) = (read(0x611)?, read(0x639)?, read(0x641)?, read(0x621)?);
     let low = |v: u64| v & 0xffff_ffff;
     Some(([low(pkg), low(cores), low(gt)], ((unit >> 8) & 0x1f) as u32, (unc & 0x7f) as u32 * 100))
 }

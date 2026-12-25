@@ -78,13 +78,19 @@ included) on the port means closed, and the service needs no `net_admin`. The de
 way for uid 850 (`start.rs`, `integration/ssh.md`). Frames from a network card with a loopback source or destination are dropped
 (before, any `127.x` sender passed – a one-way UDP injection into services that trust the loopback). Since
 2026-12-22 also dropped: a sender nobody can be (`0.0.0.0/8`, multicast, reserved, broadcast) or that is this device's
-own address, and every IP fragment (the kernel reassembles nothing; `ultar_firewall::ipv4`). A socket bound to
+own address, and every IP fragment (the kernel reassembles nothing; `ultar_firewall::ipv4`). The rules are for what
+comes from outside: what the device sends to its own network address reaches a service there without `offen`, like
+over the loopback (2026-12-24, finding N-2; a cell is refused before, `zell-netz.md`). A socket bound to
 `127.0.0.0/8` gets nothing sent to another address, even on an opened port (`gebunden_fuer`). Outbound is open
 by default except `sperre [tcp|udp] <port>` and `sperre ziel <a.b.c.d>[/n]` (lifted with `entsperre …`): `connect`
 and `sendto` end with `EPERM`, the loopback is never blocked; the kernel's own traffic (DHCP client, kernel mesh, echo
 answers) does not pass these rules. Shipped is one block, the cloud metadata service `169.254.169.254`. Why not closed
 by default: DHCP, DNS, updates, mesh, relay, browser and cell networks would break, and what a cell may do is already
-its `network` right. A bad line of the rule file does not apply and is reported in the kernel log. QEMU:
+its `network` right. A bad line of the rule file does not apply and is reported in the kernel log; a line a program writes
+to `/proc/ultar/firewall` holds at once, a bad one is told to its writer (`EINVAL`, since 2026-12-25; before, a write without
+`O_TRUNC` mixed the line with the old text and nobody heard of it). Per card and per user (2026-12-25, `karten.rs`,
+`netz-ton-mehrfach.md` N5/N6): `karte <name> zu` lets nothing uninvited in over this card, also on an opened port;
+`nutzer <uid> nur <card>[,…]|aus` keeps what this user sends on these cards. QEMU:
 `angriff-test.sh` in `ci.sh` (`ANGRIFF: ALLES OK`, port only for uid 4242 stays invisible to a root service) and
 `nettest` (outgoing blocks on all four network cards).
 
@@ -97,14 +103,13 @@ What is allowed, exactly (read from the code 2026-12-22, `firewall.rs`, `socket.
 | in, new | uid 833 (`ultar-mesh`) | TCP and UDP 47810, only while it listens |
 | in, new | uid 854 (`ultar-printd`) | UDP 5353, only during a search |
 | in, new | uid 850 (`ultar-sshd`) | the developer access's port, only when it is switched on |
-| in, new | uid 852 (`ultar-verbund` v1, test disk only) | TCP 47801 and UDP 47800, only while the older device group (`/proc/ultar/verbund`) is on and only to that user's sockets (since 2026-12-23, `ultar_firewall::verbund_offen`; before, any program that held the port) |
 | in | – | ping is not answered (`ping aus`); closed ports stay silent (no reset, no ICMP) |
 | out | every process in the host's network namespace – **services included, whatever right they hold** | everything but `sperre …` (shipped: `169.254.169.254`, all protocols, since 2026-12-22 ping too) |
 | out | cell with the `network` right | internet and the configured DNS servers on port 53; no private or link-local range, not this device |
 | out | cell without it | nothing (`ENETUNREACH`) |
 
 A socket needs no right of its own: `AF_INET` stream and datagram sockets are open to every process, also for ports
-below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` does not exist, IPv6 is off unless the firewall file says `ipv6 an` (`ipv6.md`). "No network" in the
+below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` exists only for the frames of a sign-in at a cable (EAPOL, right `NET_ADMIN`, `netz-anmeldung.md`), IPv6 is off unless the firewall file says `ipv6 an` (`ipv6.md`). "No network" in the
 comment of a service file (`docsignd`, `modeld`, `ocrd`, the driver processes) therefore describes what the program
 does, not a barrier the kernel enforces.
 
@@ -118,8 +123,8 @@ unfiltered): `app`, or the service profiles `time` (`app` + `clock_settime`, `ne
 build narrows `cell` to `app` before its program runs – app cells, the mesh jobs' cells (`ultar-launcher` `jobs.rs`
 `limits`) and the installation/inspection cells of foreign packages (`ultar-foreign` `cellrun.rs` `cell_filter`;
 before SEC-7 these two ran without a filter). As root run
-only `ident` (`/proc/ultar/ident` is shown to uid 0 only) and `firstboot` (once); `updated` runs as 841 and `verbund`
-as 852. `ultar-init/tests/shipped_services.rs` keeps the root list with reasons and the list of the nine network-facing
+only `ident` (`/proc/ultar/ident` is shown to uid 0 only) and `firstboot` (once); `updated` runs as 841.
+`ultar-init/tests/shipped_services.rs` keeps the root list with reasons and the list of the eight network-facing
 services (none root, each with its profile); `dienste-e2e` and `init-e2e` read `/proc/ultar/rechte` in QEMU. PID 1
 itself starts with `Rights::INIT` (every right but `load_driver`, `integration/ultar-init.md`).
 
@@ -324,7 +329,7 @@ sets a bit).
 | Right | Linux capability it answers to | Checked at |
 |---|---|---|
 | `MOUNT` | `CAP_SYS_ADMIN` (21) | `mount`, `umount2`, `pivot_root`, `chroot`, `unshare`/`clone` with `CLONE_NEW*`, `setns` → `EPERM` |
-| `NET_ADMIN` | `CAP_NET_ADMIN` (12) | opening `/proc/ultar/firewall`, `/proc/ultar/verbund` for writing → `EACCES` (and nothing can be renamed into `/proc` or `/dev`: `EPERM`) |
+| `NET_ADMIN` | `CAP_NET_ADMIN` (12) | opening `/proc/ultar/firewall` for writing → `EACCES` (and nothing can be renamed into `/proc` or `/dev`: `EPERM`) |
 | `LOAD_DRIVER` | `CAP_SYS_MODULE` (16) | `init_module`, `finit_module`, `delete_module` → `EPERM` (with the right: `ENOSYS` as today) |
 | `KILL_ANY` | `CAP_KILL` (5) | `kill`/`tkill`/`tgkill`: without it only the own group and descendants → `EPERM` |
 | `SET_TIME` | `CAP_SYS_TIME` (25) | `settimeofday`, `clock_settime`, `adjtimex` → `EPERM` (with the right: `ENOSYS` as today) |
@@ -483,30 +488,40 @@ the attack app's `unshare` and `mount` are logged as refused). Unit tests: `carg
 test. The gate of the stage ran three times at `SMP=2` and once at `SMP=4` in QEMU (TCG). `qtest.py` decodes the
 serial log incrementally since then (a UTF-8 character split across two reads had made a check fail).
 
-### User namespaces (OFFEN-PLAN 3.18, built 2026-12-21 as drafted)
+### User namespaces (OFFEN-PLAN 3.18, built 2026-12-21, ranges and nesting 2026-12-24)
 
-The id window (`cred.rs`) made general, not a new privilege path (`src/isolation/userns.rs`, rules pure and tested on
-the host in `tools/fuzz/kern`, `userns_tests.rs`; glue in `isolation/calls.rs`, `isolation/idmaps.rs`):
+Names for ids, not a privilege path (`src/isolation/userns.rs`: maps and rules, pure and tested on the host in
+`tools/fuzz/kern`, `userns_tests.rs`; `isolation/idmaps.rs`: the kernel's door; hooks in `cred.rs`, `perm.rs`,
+`syscall.rs`, `uds.rs`, `scm.rs`, `procfs.rs`).
 
-1. `unshare(CLONE_NEWUSER)` only with the right `set_id`, only single-threaded, once per process (no nesting), and
-   only if the id window allows id 0 inside (no window, or one with `root_in_cell`); otherwise `EPERM`/`EINVAL`.
-   `clone(CLONE_NEWUSER)` stays `EINVAL`; under the argument rules of `app` it is `EPERM`.
-2. `/proc/<own pid>/uid_map` and `gid_map` (and `/proc/self/…`): written once, by the process itself, at most five
-   lines `inside outside count`; every outside id in the process's own ids or its window; inside id 0 maps to exactly
-   one outside id and makes the window one with `root_in_cell` (`set*id(0)` inside the cell's own view, `NOBODY`
-   outside – the semantics of `ultar-foreign`'s cells); every other inside id must equal its outside id (the kernel
-   keeps one id space: no translation). Another process's map, or a map before `unshare`, cannot be opened for
-   writing (`EACCES`). Reading shows the map or the identity map `0 0 4294967295` of the initial namespace.
-3. `/proc/<pid>/setgroups`: `deny` is kept, `allow` after `deny` is `EPERM`.
-4. Inside, uid 0 holds no kernel right (rights stay per process and only shrink); no capability set is emulated.
+1. **One id space.** Credentials, owners of files and peers of sockets are always ids of the initial namespace. What a
+   program names (`set*id`, `setgroups`, `chown`, `uid=`/`gid=` of a tmpfs, `SCM_CREDENTIALS`) is looked up in its
+   namespace's map, what it is shown (`get*id`, `getgroups`, `stat`, `SO_PEERCRED`, `/proc/<pid>/status`,
+   `/proc/net/tcp`) goes the other way. An id without a name is shown as 65534 and cannot be named (`EINVAL`). Root
+   inside is therefore an ordinary user outside, at every place, without a rule of its own.
+2. **Who may make one** (`unshare(CLONE_NEWUSER)`, `clone(CLONE_NEWUSER)`): with the right `set_id`, single-threaded,
+   under an id that has a name in the namespace around, and at the first level only if the id window allows a root
+   inside (no window, or one with `root_in_cell`); else `EPERM`/`EINVAL`. Under the argument rules of `app` both
+   stay `EPERM`.
+3. **Maps** (`/proc/<pid>/uid_map`, `gid_map`): written once, at most five lines `inside outside count`, by a process of
+   the namespace or by the one that made it, from right outside. Every outside id must be one of the writer's own ids
+   or lie as a whole in its id window. From then on the window of every process in the namespace is no wider than
+   the map. Reading shows the outside ids as the reader's namespace names them; before the first write the identity map
+   `0 0 4294967295`, and ids are shown as outside (Linux: `nobody`).
+4. **Nested** up to 32 deep, once the outer namespace has both maps; the inner map names ids of the outer one, a range
+   must lie in one of its lines.
+5. `/proc/<pid>/setgroups`: `deny` is kept and makes `setgroups` `EPERM`, `allow` after `deny` is `EPERM`.
+6. `setns` on `/proc/<pid>/ns/user`: only into a namespace below the caller's own, made by its own user, with `set_id`.
+7. Inside, uid 0 holds no kernel right (rights stay per process and only shrink); no capability set is emulated.
+   A program that expects `CAP_SYS_ADMIN` inside (mounting, `sethostname`) needs the right `mount` from its unit.
 
-Not built (as Linux has it): inside ids other than 0 mapped to different outside ids, nested namespaces, `setns` into
-a user namespace. A rootless container that needs a range of distinct ids inside therefore still does not run;
-`ultar-foreign` and the launcher do not need it. Remaining gaps: OFFEN-PLAN 3.18.
+Checked: `userns_tests` (8 host tests) and `zelltest` (`zelltest-kennungen.c`: every case from inside and from outside,
+with ranges, sockets, groups, a second and a third level, maps written from outside, `setns`). A container with a range of
+ids runs only for a service whose unit gives it one (`id_window` with `id_window_cell_root`); no shipped unit holds a
+range today (`ultar-foreign`: the single id 65534).
 
 ## Open
 
 * OFFEN-PLAN 3.13 – `symlink()` outside a private tmpfs gives `EPERM` (decided); the link tests run under `eigentmp` on the device.
 * OFFEN-PLAN 7.13 – system call filter: device run (remaining services, cells and argument checks built 2026-12-21, SEC-7).
-* OFFEN-PLAN 3.18 – user namespaces: id translation beyond id 0, nesting (see above).
 * OFFEN-PLAN P4.7 – fuzzing of the system call entry: what is not covered yet (see there).

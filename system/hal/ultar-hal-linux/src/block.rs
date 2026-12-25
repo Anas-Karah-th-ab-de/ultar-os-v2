@@ -4,8 +4,6 @@
 //! device files or execution (`nosuid,nodev,noexec`).
 
 use crate::sysfs::{entries, number};
-use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use ultar_hal::{HalError, HalResult};
 
@@ -84,20 +82,21 @@ pub struct Drives {
     root: PathBuf,
 }
 
-/// Longest label shown.
-const MAX_LABEL: usize = 64;
-
 impl Drives {
     /// Drives below `root` (`/` on a device).
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
     }
 
-    fn head(&self, device: &str) -> Option<Vec<u8>> {
-        let file = std::fs::File::open(self.root.join("dev").join(device)).ok()?;
-        let mut head = Vec::new();
-        file.take(2048).read_to_end(&mut head).ok()?;
-        Some(head)
+    /// The directory everything is below (`/` on a device).
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The file system of the partition `device` and its label.
+    fn named(&self, device: &str) -> Option<(FsKind, String)> {
+        let node = std::fs::File::open(self.root.join("dev").join(device)).ok()?;
+        crate::label::of_node(&node)
     }
 
     /// Partitions (or whole disks without partition table) of removable disks with a
@@ -168,17 +167,6 @@ impl Drives {
         Some(text.lines().map(str::to_owned).collect())
     }
 
-    /// The labels of the drives the Ultar kernel mounted itself, by the names of
-    /// [`Drives::kernel_mounts`]; a drive without one is left out.
-    pub fn kernel_labels(&self) -> BTreeMap<String, String> {
-        let text = std::fs::read_to_string(self.root.join("proc/ultar/laufwerke"));
-        let text = text.unwrap_or_default();
-        let lines = text.lines().filter_map(|l| l.split_once('\t'));
-        let kept = lines.filter(|(_, label)| !label.is_empty()).take(64);
-        kept.map(|(name, label)| (name.to_owned(), label.chars().take(MAX_LABEL).collect()))
-            .collect()
-    }
-
     /// [`Block::kernel_mounts`] with whether the kernel mounted each writable (`rw` in its
     /// mount table: a removable drive under the Ultar kernel, OFFEN-PLAN 9.9d).
     pub fn kernel_mount_modes(&self) -> Vec<(String, bool)> {
@@ -221,8 +209,7 @@ impl Drives {
                 parts.push(name);
             }
             for device in parts {
-                if let Some((fs, mut label)) = self.head(&device).and_then(|h| identify(&h)) {
-                    label.truncate(MAX_LABEL);
+                if let Some((fs, label)) = self.named(&device) {
                     out.push(Volume {
                         device,
                         fs,
@@ -267,7 +254,7 @@ impl Drives {
 
     /// Asks the Ultar kernel to mount its own drive `/media/<name>` again after it was unmounted
     /// (`mount none /media/<name>`: place, type and options are the kernel's). `NotSupported`: no
-    /// such drive is put in.
+    /// such drive is put in; `Rejected`: it is encrypted ([`crate::encrypted`]).
     pub fn mount_by_kernel(&self, name: &str) -> HalResult<()> {
         use rustix::mount::{mount, MountFlags};
         if name.is_empty() || name.contains('/') || name == "." || name == ".." {
@@ -276,6 +263,7 @@ impl Drives {
         let target = self.root.join("media").join(name);
         mount(c"none", &target, c"none", MountFlags::empty(), c"").map_err(|e| match e {
             rustix::io::Errno::NODEV | rustix::io::Errno::NOENT => HalError::NotSupported,
+            rustix::io::Errno::NOKEY => HalError::Rejected,
             rustix::io::Errno::PERM => HalError::PermissionDenied,
             rustix::io::Errno::BUSY => HalError::Busy,
             other => HalError::Io(other.raw_os_error()),

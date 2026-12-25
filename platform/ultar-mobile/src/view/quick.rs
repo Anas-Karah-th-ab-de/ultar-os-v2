@@ -14,7 +14,7 @@ use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
-use ultar_ui::tokens::{Space, TypeSize};
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
     Brick, BrickKind, Button, ButtonVariant, Card, Icon, IconButton, Label, Scroll, Slider,
@@ -287,16 +287,25 @@ fn note_actions(b: &mut Builder<'_>, col: NodeId, n: &crate::model::Note) -> Res
     Ok(())
 }
 
-/// The power menu over the quick settings: restart, power off, lock now, cancel.
-pub fn power_menu(b: &mut Builder<'_>, root: NodeId) -> Result<(), UiError> {
+/// The power menu over the quick settings: restart, power off, lock now, sign out (where
+/// somebody else has an account), cancel.
+pub fn power_menu(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
+    if m.status.session.asks {
+        return sign_out(b, root, m);
+    }
     let column = Flex::column().gap(Space::S8);
     let dialog = ultar_ui::widgets::Dialog::new(Label::key("mobile.power.title")).flex(column);
     let d = b.add(root, dialog, Sizing::AUTO)?;
+    let sign_out = (IconId::User, "mobile.power.sign_out", Click::SignOut);
+    let sign_out = Some(sign_out).filter(|_| m.status.session.offers_sign_out());
     for (icon, key, click) in [
         (IconId::Reload, "mobile.power.restart", Click::PowerRestart),
         (IconId::Power, "mobile.power.off", Click::PowerOff),
         (IconId::Lock, "mobile.power.lock", Click::LockNow),
-    ] {
+    ]
+    .into_iter()
+    .chain(sign_out)
+    {
         let item = Button::new(Label::key(key)).icon(icon);
         b.click(d, item, Sizing::grow(1), click)?;
     }
@@ -305,4 +314,37 @@ pub fn power_menu(b: &mut Builder<'_>, root: NodeId) -> Result<(), UiError> {
     b.ui.set_cancel_action(d, Some(cancel))?;
     b.ui.open_dialog(d)?;
     Ok(())
+}
+
+/// Most apps named in the question before signing out.
+const MAX_NAMED: usize = 6;
+
+/// "Sign out?" in the power menu's place: the apps that end, then the answer (draft of wave 4,
+/// the owner's approval is open).
+fn sign_out(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
+    let column = Flex::column().gap(Space::S12);
+    let title = Label::key("mobile.power.sign_out.title");
+    let dialog = ultar_ui::widgets::Dialog::new(title).flex(column);
+    let d = b.add(root, dialog, Sizing::AUTO)?;
+    let text = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+    let text = Text::new(Label::key("mobile.power.sign_out.text")).spec(text);
+    b.add(d, text.color(ColorRole::TextMuted), Sizing::AUTO)?;
+    let open = crate::model::session::open_apps(m);
+    for id in open.iter().take(MAX_NAMED) {
+        let name = m.app(id).map_or(Label::data(*id), super::app_label);
+        let name = Text::new(name).spec(TextSpec::new(TypeSize::S15));
+        b.add(d, name, Sizing::AUTO)?;
+    }
+    if open.len() > MAX_NAMED {
+        let more = i64::try_from(open.len() - MAX_NAMED).unwrap_or(i64::MAX);
+        let more = Text::new(Label::key_count("mobile.power.sign_out.more", "count", more));
+        let more = more.spec(TextSpec::new(TypeSize::S13));
+        b.add(d, more.color(ColorRole::TextMuted), Sizing::AUTO)?;
+    }
+    let go = Button::new(Label::key("mobile.power.sign_out")).variant(ButtonVariant::Primary);
+    b.click(d, go, Sizing::grow(1), Click::SignOut)?;
+    let cancel = Button::new(Label::key("mobile.power.cancel")).variant(ButtonVariant::Quiet);
+    let cancel = b.click(d, cancel, Sizing::AUTO, Click::PowerCancel)?;
+    b.ui.set_cancel_action(d, Some(cancel))?;
+    b.ui.open_dialog(d)
 }

@@ -20,7 +20,8 @@
 //! * open: the raw-device right **and** the installer's identity (user or group
 //!   [`INSTALLER_ID`], `rootfs/etc/ultar/ids.toml`) – root without that group is refused.
 //!
-//! Ejected drives (`/dev/ultar/wechsel/<name>`, `rawpart/wechsel.rs`): for the drive service only, to format them.
+//! For the drive service only: the partitions behind the places below `/media` (`/dev/ultar/wechsel/<name>`,
+//! `rawpart/wechsel.rs`) and the disks as a whole (`/dev/ultar/platte/<name>`, `rawpart/platte.rs`).
 
 use crate::driver::BLOCK;
 use crate::proc::{self, FdKind};
@@ -33,6 +34,7 @@ use ultar_slots::gpt::Header;
 use ultar_slots::layout::{self, RAW_PARTS};
 
 mod discard;
+pub mod platte;
 pub mod wechsel;
 
 pub use discard::ioctl;
@@ -80,6 +82,8 @@ impl Part {
 pub struct RawFd {
     part: Part,
     write: bool,
+    /// A whole disk of the drive service (`rawpart/platte.rs`).
+    whole: bool,
     pos: Mutex<u64>,
 }
 
@@ -219,7 +223,7 @@ pub fn open_installer(dev: &str, write: bool, raw_right: bool) -> Result<FdKind,
         let name = dev.strip_prefix(DISK_DIR).and_then(|r| r.strip_prefix('/')).ok_or(-EINVAL)?;
         targets.iter().find(|(n, _)| n == name).map(|(_, p)| *p).ok_or(-ENOENT)?
     };
-    Ok(FdKind::RawPart(Arc::new(RawFd { part, write, pos: Mutex::new(0) })))
+    Ok(FdKind::RawPart(Arc::new(RawFd { part, write, whole: false, pos: Mutex::new(0) })))
 }
 
 /// Index of the boot disk in the block device list (A/B start only).
@@ -301,7 +305,7 @@ pub fn open(dev: &str, write: bool, raw_right: bool) -> Result<FdKind, i64> {
             _ => return Err(-EBUSY),
         }
     }
-    Ok(FdKind::RawPart(Arc::new(RawFd { part, write, pos: Mutex::new(0) })))
+    Ok(FdKind::RawPart(Arc::new(RawFd { part, write, whole: false, pos: Mutex::new(0) })))
 }
 
 fn handle(fd: u64) -> Option<Arc<RawFd>> {

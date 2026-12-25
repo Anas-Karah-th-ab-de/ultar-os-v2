@@ -14,7 +14,8 @@ pub const SHOW_PLANNED: &str = "developer.show_planned_settings";
 /// the account are followed by the display service and the account service as a whole; the
 /// other eight are checked row by row since 28.11.2026 (many of their rows only stored a
 /// value before – now each row either takes effect at once or says that it waits).
-pub const CHECKED_PANELS: [&str; 25] = [
+pub const CHECKED_PANELS: [&str; 26] = [
+    "network",
     "appearance",
     "date_time",
     "desktop_bar",
@@ -41,6 +42,10 @@ pub const CHECKED_PANELS: [&str; 25] = [
     "cells",
     "emergency",
 ];
+
+/// What the settings of one app about its notifications begin with: they have a page of their
+/// own for each app and are no rows of the panel's page.
+const PER_APP: &str = "notifications.app.";
 
 /// Settings of those panels with an effect: who follows them.
 pub const WIRED: &[(&str, &str)] = &[
@@ -118,15 +123,42 @@ pub const WIRED: &[(&str, &str)] = &[
     // The screens go dark after this long without input (displayd tells the compositor,
     // `Request::ConfigureIdle`); the next key or pointer event lights them again.
     ("power.screen_off_after", "displayd + compositor"),
-    // A window dragged to an edge docks there or not (`Request::ConfigureWindows`).
+    // Before that the picture is dimmed, and the session is locked after its own time – not
+    // while a film can be seen (`Request::KeepAwake`).
+    ("power.screen_dim_after", "displayd + compositor"),
+    ("privacy.lock.after", "displayd + compositor"),
+    // How windows and workspaces behave (`Request::ConfigureWindows`): docking at the edges,
+    // the window under the pointer, the hot corner, Alt+Tab, the number of workspaces and
+    // the other displays.
     ("windows.edge_snap", "displayd + compositor"),
+    ("windows.focus_mode", "displayd + compositor"),
+    ("windows.hot_corner", "displayd + compositor"),
+    ("windows.switch_current_workspace_only", "displayd + compositor"),
+    ("workspaces.mode", "displayd + compositor + shell"),
+    ("workspaces.count", "displayd + compositor"),
+    ("workspaces.primary_display_only", "displayd + compositor"),
     // The clock from the network: the network service asks a time server once the internet
     // is reached and every six hours, and sets the clock when it is off.
     ("datetime.automatic", "netd"),
+    // IPv6 on or off: the network service switches the kernel (`ultar-netd` `ipv6.rs`).
+    ("network.ipv6", "netd"),
     // The power mode (quick settings), followed by displayd and the updater as well.
     ("power.mode", "shell + displayd + updated"),
-    // Do not disturb: the shell shows no banners.
-    ("notifications.do_not_disturb", "shell"),
+    // The notification service decides for each notification how it is shown and whether it is
+    // heard (`ultar-notifyd` `rules.rs`), "do not disturb" by hand and by the clock included;
+    // the shells and the lock screens follow what it says.
+    ("notifications.do_not_disturb", "notifyd + shell"),
+    ("notifications.dnd_schedule.enabled", "notifyd"),
+    ("notifications.dnd_schedule.start", "notifyd"),
+    ("notifications.dnd_schedule.end", "notifyd"),
+    ("notifications.lock_screen.show", "notifyd + lock"),
+    ("notifications.lock_screen.show_content", "notifyd + lock"),
+    // for each app on its own page ([`crate::view::notify_app`]), never as a row of the panel
+    ("notifications.app.<id>.enabled", "notifyd"),
+    ("notifications.app.<id>.banner", "notifyd + shell"),
+    ("notifications.app.<id>.sound", "notifyd"),
+    ("notifications.app.<id>.lock_screen", "notifyd + lock"),
+    ("notifications.app.<id>.important", "notifyd"),
     // The phone shell follows the location switch (the desktop has no location source).
     ("privacy.location", "phone shell"),
     // the camera service: off, no app gets pictures and `camera.prepare` says there is no
@@ -156,6 +188,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("assistant.see_screen", "agentd"),
     // the helper's figure over every window (HL-1)
     ("assistant.figure", "shell"),
+    ("assistant.glow", "shell"),
+    ("assistant.suggest", "agentd"),
     ("assistant.check_links", "agentd"),
     ("assistant.reach.apps", "agentd"),
     ("assistant.reach.settings", "agentd"),
@@ -201,6 +235,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("accessibility.bounce_keys", "compositor"),
     ("accessibility.mouse_keys", "compositor"),
     ("keyboard.compose_key", "compositor"),
+    // A resting pointer clicks (`Request::ConfigureDwell`).
+    ("accessibility.dwell_click", "displayd + compositor"),
     // displayd passes these to the compositor too (`Request::ConfigureKeyboard`): the keys
     // that switch the input language and whether every window keeps its own.
     ("keyboard.switch_shortcut", "compositor"),
@@ -217,6 +253,9 @@ pub const WIRED: &[(&str, &str)] = &[
     // button in the quick settings that opens this page (show_in_bar).
     ("accessibility.visual_alert", "shell"),
     ("accessibility.show_in_bar", "shell"),
+    // The screen reader reads whatever has the keys, at this speed.
+    ("accessibility.screen_reader", "reader"),
+    ("accessibility.reader_rate", "reader"),
     // The search of the shell's overview (model/search.rs `Sources`, read at start and on
     // settings.changed); the characters come from the shell's own table (model/characters.rs),
     // the history is kept beside the shell per person (model/history.rs); off deletes it.
@@ -309,7 +348,7 @@ pub fn shown_rows(panel: &PanelInfo, planned: bool) -> Vec<(usize, &ItemInfo)> {
         .items
         .iter()
         .enumerate()
-        .filter(|(_, i)| !i.template)
+        .filter(|(_, i)| !i.template && !i.key.starts_with(PER_APP))
         .filter(|(_, i)| planned || takes_effect(&panel.id, &i.key))
         .collect()
 }
@@ -363,6 +402,8 @@ mod tests {
         "accessibility.mono_audio",
         "accessibility.visual_alert",
         "accessibility.show_in_bar",
+        "accessibility.screen_reader",
+        "accessibility.reader_rate",
         "keyboard.repeat.delay_ms",
         "keyboard.compose_key",
         // the on-screen keyboard
@@ -424,9 +465,6 @@ mod tests {
             "pointer.touchpad.gestures",
             "pointer.touchpad.tap_to_click",
             "pointer.touchpad.natural_scroll",
-            // a pointer helper that is not built yet; no screen reader yet
-            "accessibility.dwell_click",
-            "accessibility.screen_reader",
             // no FITRIM in the kernel; the updater keeps no superseded images
             "storage.trim",
             "storage.clean_old_updates",
@@ -458,6 +496,8 @@ mod tests {
             "region.format.date",
             "power.show_battery_percent",
             "notifications.do_not_disturb",
+            "notifications.dnd_schedule.enabled",
+            "notifications.lock_screen.show_content",
             "desktop.icons.enabled",
             "desktop.icons.size",
             "desktop.icons.start_corner",
@@ -474,8 +514,6 @@ mod tests {
             "region.format.numbers",
             "power.lid_action",
             "windows.snap_suggest",
-            "workspaces.count",
-            "notifications.dnd_schedule.enabled",
             "dock.position",
             "datetime.timezone.automatic",
         ] {

@@ -14,11 +14,13 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_doc::service::Mesh;
 use ultar_doc::{App, Out};
 use ultar_i18n::Lang;
 use ultar_pick::{Offering, Picked, Picker, Purpose};
+use ultar_printing::{BusPrinter, PrintPort};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -107,6 +109,10 @@ fn open(o: &Options) -> Result<(UiWindow, App, Option<ultar_bus::Client>), Strin
     }
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let mut app = App::new(tree, doc, o.areas.clone(), uri.map(str::to_owned))?;
+    // the copies of unsaved changes; a file that did not open says so first
+    if let Some(dir) = ultar_doc::recovery::default_dir() {
+        app.set_recovery(dir).map_err(|e| format!("{e:?}"))?;
+    }
     if let Some(e) = failed {
         app.open_failed(e).map_err(|e| format!("{e:?}"))?;
     }
@@ -139,6 +145,7 @@ fn turn(
             app.rebuild()?;
         }
         app.poll_saves()?;
+        app.poll_print()?;
         deliver(picker, app)?;
         // Pointer first: a click that closes a dialog must not also land on the text below.
         for event in pointer {
@@ -157,6 +164,7 @@ fn turn(
         Ok::<(), ultar_ui::ui::UiError>(())
     })();
     TEXT_FOCUSED.store(app.text_focused(), Ordering::Relaxed);
+    window.set_typing(app.text_focused()); // the on-screen keyboard, once a finger was there
     app.tick(started.elapsed());
     let out = app.take_out();
     std::mem::swap(window.ui_mut(), &mut app.ui);
@@ -223,6 +231,11 @@ fn run(o: Options) -> Result<(), String> {
     // "save as", "export as PDF" and "insert picture" ask the person in the Files window
     let picker = Picker::new(bus.clone());
     app.set_picker(picker.available());
+    let printer = bus.clone().map(BusPrinter);
+    std::mem::swap(window.ui_mut(), &mut app.ui);
+    let offered = app.set_printer(printer.map(|p| Arc::new(p) as Arc<dyn PrintPort>));
+    std::mem::swap(window.ui_mut(), &mut app.ui);
+    offered.map_err(|e| format!("{e:?}"))?;
     let mut mesh = bus.map(|bus| (Mesh::new(bus), Offering::default()));
     let mut size = Size::new(0.0, 0.0);
     let started = Instant::now();

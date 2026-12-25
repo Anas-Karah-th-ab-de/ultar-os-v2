@@ -159,6 +159,10 @@ impl NetView {
 
     fn may_reach4(self, ip: [u8; 4], port: u16, dev: &Device) -> Result<(), i64> {
         if is_loopback(ip) {
+            // the device's name service is there for whoever has a way out (`socket/names.rs`)
+            if self.guard.on() && crate::socket::names::is(Ip::V4(ip), port) {
+                return Ok(());
+            }
             // the loopback of a namespace is its own; the host's is closed to the barrier
             return if self.ns == HOST && self.guard.on() { Err(-EACCES) } else { Ok(()) };
         }

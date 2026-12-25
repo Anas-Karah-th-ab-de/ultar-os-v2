@@ -128,9 +128,9 @@ fn open(lang: Lang, size: Size) -> (TasksApp, Rc<RefCell<Fake>>) {
     fake.borrow_mut().services = Some(services());
     fake.borrow_mut().spaces = Some(vec![Space {
         id: INTERNAL.into(),
-        name: String::new(),
         total_bytes: 512 << 30,
         free_bytes: 300 << 30,
+        ..Space::default()
     }]);
     let ui = Ui::new(
         PaintEnv::new(lang, ThemeKind::Dark),

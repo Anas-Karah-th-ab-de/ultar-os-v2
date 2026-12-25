@@ -18,7 +18,7 @@ fn main() -> std::io::Result<()> {
         "ext4" => FileSystem::Ext4,
         _ => FileSystem::Fat32,
     };
-    let dropped = run(Path::new(node), name, how == "voll", fs, &mut |_| {})
+    let dropped = run(Path::new(node), name, how == "voll", fs)
         .map_err(|e| std::io::Error::other(format!("{e:?}")))?;
     println!("FORMATIERT {node} {how} verworfen:{dropped:?}");
     Ok(())

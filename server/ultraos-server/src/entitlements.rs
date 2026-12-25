@@ -65,7 +65,8 @@ pub struct DeviceSession {
 /// and expiry alone are not enough: the account must still exist, it must not be younger than the
 /// token (account numbers of deleted accounts are given out again, and a token of the deleted
 /// account must not speak for the new one), and the token must carry the account's current epoch
-/// (a password change ends all earlier tokens).
+/// (a password change ends all earlier tokens) and must not have been ended by itself
+/// ([`crate::sessions`]).
 pub fn account_token_of(st: &AppState, token: &str) -> Option<(i64, i64)> {
     account_token_of_any(st, token).filter(|(id, _)| allowed(st, *id))
 }
@@ -75,9 +76,8 @@ pub fn account_token_of(st: &AppState, token: &str) -> Option<(i64, i64)> {
 pub fn account_token_of_any(st: &AppState, token: &str) -> Option<(i64, i64)> {
     let claims = auth::verify_token_claims(&st.secret, token)?;
     let issued = claims.expires - crate::accounts::TOKEN_TTL_SECS;
-    let row: Option<(i64, i64)> = st
-        .db
-        .lock()
+    let conn = st.db.lock();
+    let row: Option<(i64, i64)> = conn
         .query_row(
             "SELECT created, token_epoch FROM accounts WHERE id=?1",
             [claims.account_id],
@@ -85,6 +85,7 @@ pub fn account_token_of_any(st: &AppState, token: &str) -> Option<(i64, i64)> {
         )
         .ok();
     row.filter(|(created, epoch)| *created <= issued && *epoch == claims.epoch)
+        .filter(|_| !crate::sessions::has_ended(&conn, &claims))
         .map(|_| (claims.account_id, issued))
 }
 

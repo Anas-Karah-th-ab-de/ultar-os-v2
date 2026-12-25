@@ -1,6 +1,6 @@
 # What Wine, ART and other Linux programs need from the Ultar kernel (stage K2)
 
-Status: 2026-12-24 (shared mappings by file, branch `offen/w4-kernb`; Wine on the kernel, runs in QEMU) / 2026-12-21 (HTree entries: branch `offen/fn3-kern`, Linux) / 2026-12-05 · checked against `main` 93c369e (HTree paragraph) / 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
+Status: 2026-12-24 (scripts keep the name they were called by, `wineboot -i` ends with 0; branch `offen/w4-fremd`, QEMU/KVM) / 2026-12-24 (shared mappings by file, branch `offen/w4-kernb`; Wine on the kernel, runs in QEMU) / 2026-12-21 (HTree entries: branch `offen/fn3-kern`, Linux) / 2026-12-05 · checked against `main` 93c369e (HTree paragraph) / 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
 
 ## Purpose
 
@@ -38,6 +38,7 @@ Each part has a check in `kernel/ultar-kern/user/winetest.c` (`tools/kern-test/w
 | Fatal signals | a signal for one thread waits at that thread (glibc's `raise`/`abort` block every signal around `tgkill`: the signal used to go to the group's first thread, which might sleep for ever – ART did not end after `abort()`); `abort()` in a second thread, with `SIGABRT` blocked or with a returning handler, a fault with `SIGSEGV` blocked or ignored, a fault in a second thread, `SIGTERM` blocked in the main thread only: the whole process ends | winetest |
 | `/proc/self/…` | `readlink` of `exe`, `cwd`, `root`, `fd/N` (files as the reader's view sees them, `pipe:[N]`, `socket:[N]`, `anon_inode:[…]`), `/proc/self` (the own pid); `/proc/self/fd` lists the descriptors; opening `fd/N` opens a file anew with the bytes its descriptor holds now, any other descriptor is the same object. The same in a cell's own proc mount (mount and pid namespace, `pivot_root`) and after `chroot` + `mount -t proc` in the initial namespace (ART in the Android area): there proc shows the kernel's /proc on that directory for every process, the initial table itself never changes | winetest proc, cell, chroot |
 | Unix sockets through `SCM_RIGHTS` | a connected Unix socket travels (Wine hands its server one end of a socket pair for every new process) unless it would land in its own receiving direction or a Unix socket already travels there; listening sockets never travel (`EOPNOTSUPP`). The last socket sent into a ring would already carry the next one, so no ring of sockets that only hold each other can form – no garbage collector needed. The process lock is held across check and send | winetest, fenstertest K4 |
+| Scripts (`#!`, `script.rs`, since 2026-12-24) | the first line as Linux reads it: the interpreter, the rest of the line as **one** argument, then the script's name **as it was called** and the caller's arguments; a line without a whole name is `ENOEXEC`, more than five interpreters that are scripts themselves `ELOOP`. Before, the script got its resolved path as `$0` | host tests of `script.rs` (`tools/fuzz/kern`), spawntest |
 | Small calls | `creat` (85, the Wine server), `getrusage` (98; filled since 2026-12-03, checked by `mehrkern`), `get_mempolicy` (239, one node, default policy) | Wine on the kernel |
 
 ### Files
@@ -99,7 +100,7 @@ the thread on a short write ("wine client error: partial write 65536"). The kern
 pipe and returned; now a blocking `writev` waits for room and goes on with the rest (`Res::PartialSame`, as
 `write` did). Before, a service process died that way while `services.exe` waited for it – `msiexec` and every
 later step hung. Since then on the kernel (QEMU/KVM, G2): `cmd`, `msiexec` 7-Zip x64, `7z.exe`, the 32-bit NSIS
-installer of Notepad++ x64 (`foreign-e2e.sh WIN_EXE=`). `wineboot -i` still ends with code 1 (0 on Linux).
+installer of Notepad++ x64 (`foreign-e2e.sh WIN_EXE=`). `wineboot -i` ended with code 1 until 2026-12-24 (next section but one).
 
 ### Room below 4 GiB (OFFEN-PLAN 3.16, 2026-12-24)
 
@@ -129,8 +130,8 @@ access of the kernel to memory rests on. The second is built.
    nothing of the kernel but the entry pages, and the kernel never touches memory at a program's own address (there is no
    `stac` in it, every access goes through `translate`/`writable_page`). So below the upper user area the pages of a
    program hang in **its** view alone (`paging/sicht.rs`, `AddrSpace::top`) while the kernel's view keeps the 1:1 map. The shadow
-   tables that mixed both are gone. All windows are open on every machine, from 64 KiB on, whatever the firmware keeps
-   there and however little memory there is – Wine gets `0x7c000000–0x80000000` where it could not start before, Android its heap
+   tables that mixed both are gone. All windows are open, from 64 KiB on, whatever the firmware keeps there and however little
+   memory there is (only with less than 1.25 GiB the kernel's image itself lies in the big one, and it stays closed) – Wine gets `0x7c000000–0x80000000` where it could not start before, Android its heap
    of 256 MiB –, and they cost no memory: with 4 GiB or more 1 GiB returns to the machine (`mem.rs`).
    Where a processor has no Meltdown, KPTI is off as before; `an` in the file `\ultar\kpti` on the start partition switches it on, at
    the price measured for `fork` in `kernel-memory-groups.md`, Design 12.
@@ -193,13 +194,29 @@ Way 1 is what frees the rest on every processor; it waits for the DMA type in th
   it. The lasting fix is on the runner: `sudo usermod -aG kvm ak`, then restart the runner service.
   Unproven: why the ACL disappears (assumption: udev applies the node's rule again on KVM's change events).
 
+### `wineboot -i` ends with 0 (OFFEN-PLAN 3.16, 2026-12-24, QEMU/KVM on server1, branch `offen/w4-fremd`)
+
+* **The cause was no Windows matter.** Ubuntu's `wineboot`, `winecfg`, `regedit` … are links to one shell script, `apploader`, which
+  learns from `$0` which program it is to start. The kernel handed a script its resolved path as `$0`: `wineboot -i` asked Wine for
+  `apploader.exe`, which does not exist, and ended with 1. The prefix was whole all the same, because Wine makes it by itself at the
+  start of any program – that is why the code looked like a harmless oddity. The kernel now gives a script the name it was called by
+  (`script.rs`), as Linux does; every script that goes by its name was wrong before.
+* **Runs** (`foreign-e2e.sh`, area with Wine, `DEB= MEM=2700`): four of four `FOREIGN: ALLES OK` with `windows-programs ok`, each about
+  nine minutes on a machine with other work on it. Counter-check: the kernel without the change says `wineboot -i` `FEHLT` with code 1.
+  An earlier row of four had one run that hung: `Winedevice1` had not started within Wine's own time, `could not load kernel32.dll`
+  (`c0000135`); it did not come again, and `spur zustand` (below) is there to catch it.
+* `spur zustand <word>` in the kernel shell writes every ten seconds what each thread of these programs waits for, without the lines
+  about failing calls of `spur fehler`.
+* The gate runs in the CI (`ci.sh`: `FOREIGN (Windows)`, only with KVM; the component's area comes from `vorbau.sh fremdwindows`;
+  `WINE_E2E=0` leaves it out). Its counter-check in `gegenproben.toml` is the kernel's change above, taken back.
+
 ### Wine on the kernel, 2026-12-24 (QEMU on server1, branch `offen/w3-fremd`)
 
 `foreign-e2e.sh`, `MEM=2700`, area of that day (Ubuntu's Wine 10.0~repack-12ubuntu1) with the prefix template:
 
 * **With KVM, kernel of 82bb533e7:** `wine cmd /c echo`, 7-Zip's MSI, `7z.exe i` and the 32-bit NSIS installer of Notepad++ (its
-  64-bit program is in place afterwards) are ok. `wineboot -i` ends with code 1 and leaves a whole prefix, as before (OFFEN-PLAN 3.16),
-  so the script's verdict is `FAIL  Windows programs`: since that day Wine's part counts.
+  64-bit program is in place afterwards) are ok. `wineboot -i` ended with code 1 there (closed the same day, above). Since then
+  Wine's part counts for the script's verdict.
 * **The fault behind it.** A tmpfs did not list its symbolic links (`readdir`), and `rmdir` there took a directory with entries. Wine
   looks a name up exactly first and then, whatever its case, through the listing: `USER32.dll` was not found where `user32.dll` is a
   link, as in a prefix from the template. On the kernel before (same area, same test) `7z.exe` and the installer failed with
