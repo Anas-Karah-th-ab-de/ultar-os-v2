@@ -83,10 +83,6 @@ fn main() -> ExitCode {
         println!("{}", translator.t("usettings.usage"));
         return ExitCode::SUCCESS;
     }
-    let Some(socket) = &invocation.socket else {
-        let message = translator.t("usettings.error.no_socket").into_owned();
-        return usage_failure(&translator, &message);
-    };
     let Ok(registry) = seed::registry() else {
         return fail(&translator, &CliError::UnknownKey);
     };
@@ -99,7 +95,7 @@ fn main() -> ExitCode {
         reconnect: false,
         ..ClientOptions::named("usettings")
     };
-    let bus = match Client::connect(socket, options) {
+    let bus = match Client::connect(&invocation.socket, options) {
         Ok(bus) => bus,
         Err(error) => return fail(&translator, &CliError::Bus(error)),
     };

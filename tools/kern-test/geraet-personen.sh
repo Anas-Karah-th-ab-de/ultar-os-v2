@@ -17,6 +17,7 @@
 #
 # WURZEL=<ordner>: ein nachgebauter Baum statt des Geräts (Probe des Skripts).
 R=${WURZEL:-}; WAS=${1:-}; F=0
+export ULTAR_BUS_SOCKET="${ULTAR_BUS_SOCKET:-/run/ultar/bus/system.sock}" # ohne ihn antwortet usettings nicht
 A=$R/data/ultar/areas; D=$A/documents; T=$A/trash; W=$R/data/ultar/personen-probe; P=$R/data/ultar/people
 S=Kirschbaum-7421; GROSS=7000000
 ok() { echo "OK          $*"; }

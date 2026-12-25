@@ -221,3 +221,24 @@ fn the_whole_screen_until_nobody_is_in_front() {
     assert_eq!(watch.ends(), Some(EndReason::Locked));
     assert!(wait_until(WAIT, || desk.display.shown().is_none()));
 }
+
+/// The viewer app ends without a word – it crashed, or was ended: nobody watches any more, the
+/// desk shows nothing and says so, and the laptop may ask again.
+#[test]
+fn a_viewer_that_ends_without_a_word_ends_the_session() {
+    let (desk, laptop, _) = two_devices();
+    let _app = App::open(&desk.display, "Notes");
+    assert!(wait_until(WAIT, || desk.display.window("Notes").is_some()));
+    let whole = |s: Option<Shown>| matches!(s, Some(Shown::Screen(_)));
+    for _ in 0..2 {
+        let mut viewer = laptop.viewer("Desk");
+        desk.allows(0);
+        assert!(wait_until(WAIT, || whole(desk.display.shown())));
+        assert_eq!(desk.view_state().watched_by.as_deref(), Some("Laptop"));
+        assert_eq!(laptop.view_state().watching.as_deref(), Some("Desk"));
+        viewer.crash();
+        assert!(wait_until(WAIT, || desk.display.shown().is_none()));
+        assert_eq!(desk.view_state(), ViewState::default());
+        assert_eq!(laptop.view_state(), ViewState::default());
+    }
+}

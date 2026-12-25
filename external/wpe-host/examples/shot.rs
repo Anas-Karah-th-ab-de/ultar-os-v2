@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::{EngineEvent, FrameView, TabId, WebEngine};
+use ultar_web::privacy::gate::{pages::Pages, Gate};
 
 type Failure = Box<dyn std::error::Error>;
 
@@ -98,10 +99,12 @@ fn start(program: &str, filter: Option<PathBuf>) -> Result<(RemoteEngine, PathBu
     let (profile, downloads) = (folder.join("profile"), folder.join("downloads"));
     std::fs::create_dir_all(&profile)?;
     std::fs::create_dir_all(&downloads)?;
-    // `ULTAR_SHOT_GATE=1`: through the browser's gate, as the browser does (device check of the gate)
+    // `ULTAR_SHOT_GATE=1`: through the browser's gate, as the browser does (device check of the
+    // gate), with what it says about an address it refuses (`LANG`)
+    let words = ultar_web::catalog::translator(ultar_i18n::Lang::from_env())?;
     let gate = std::env::var("ULTAR_SHOT_GATE")
         .is_ok_and(|v| v == "1")
-        .then(ultar_web::privacy::gate::Gate::start)
+        .then(|| Gate::start_via(None, Pages::new(&words)))
         .transpose()?;
     let config = HostConfig {
         program: program.into(),

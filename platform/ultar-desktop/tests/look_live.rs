@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use ultar_bus::messages::mesh::{DeviceKind, Stage};
+use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AskPermission, Permission};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
@@ -176,6 +178,63 @@ fn a_question_is_read_from_the_side_of_its_language() {
     w.until("the question in English, from the left", move || {
         *now.lock().unwrap() == Some((Lang::En, Direction::Ltr))
     });
+    w.end(program);
+    let _ = ask.join();
+}
+
+/// Another device wants to see this screen, on 1280 × 800: the answers stand in the dialog, whole
+/// (the compositor gave every question half a window, and both buttons were cut off).
+#[test]
+fn a_long_question_shows_its_answers_on_a_small_screen() {
+    let mut w = World::new("llong", &[]);
+    let seen: Arc<Mutex<Option<(f32, f32)>>> = Arc::default();
+    let (options, stop, out) = (w.options(), w.stop.clone(), seen.clone());
+    let program = std::thread::spawn(move || {
+        let mut app = DialogApp::start(&options, Arc::new(SystemClock::default())).unwrap();
+        while !stop.load(Ordering::SeqCst) && app.turn().is_ok() {
+            *out.lock().unwrap() = app.shown_view().and_then(|v| {
+                let of = |t| v.node(t).and_then(|n| v.ui.rect(n));
+                let (yes, no) = (of(&Target::AllowOnce)?, of(&Target::Deny)?);
+                Some(((yes.y + yes.h).max(no.y + no.h), v.ui.size().h))
+            });
+        }
+    });
+    let bus = w.dir.join("bus.sock");
+    let ask = std::thread::spawn(move || {
+        let client = connect(&bus);
+        let question = AskHandoff {
+            from_name: "Laptop".into(),
+            from_kind: DeviceKind::Desktop,
+            title: String::new(),
+            app: String::new(),
+            size: None,
+            stage: Stage::RemoteView,
+            draft: false,
+        };
+        let start = Instant::now();
+        while start.elapsed() < WAIT {
+            let asked = client.call(&question, Duration::from_secs(8));
+            let missing = ultar_bus::BusError::Remote(ultar_bus::ErrorCode::UnknownService);
+            if asked.map_err(|e| e.to_string()) != Err(missing.to_string()) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+    let now = seen.clone();
+    w.until("both answers inside the dialog", move || {
+        let last = *now.lock().unwrap();
+        last.is_some_and(|(end, height)| end > 300.0 && end + 20.0 <= height)
+    });
+    let shown = w
+        .comp
+        .state
+        .windows
+        .iter()
+        .find(|w| w.secure)
+        .map(|w| w.content());
+    let height = seen.lock().unwrap().map(|(_, h)| h);
+    assert_eq!(shown.map(|c| c.h as f32), height, "as large on the screen");
     w.end(program);
     let _ = ask.join();
 }

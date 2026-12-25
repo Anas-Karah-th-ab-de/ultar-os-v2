@@ -282,6 +282,30 @@ fn save_as_hands_over_a_new_name_in_the_folder_the_person_walked_to() {
     assert!(start.ui.is_disabled(node(&start, &Target::PickOk)));
 }
 
+/// Gerätelauf 25.12.2026 (9.12): the person presses Ctrl+S and Enter; the file is saved under the
+/// suggested name. Before, Enter did nothing in this window.
+#[test]
+fn enter_saves_under_the_suggested_name() {
+    use ultar_ui::event::{ActionKind, Key, Modifiers};
+    let root = root();
+    let uri = request("files://documents/Bericht.docx", Purpose::Save);
+    let (mut app, fake) = app(&root, Mode::Window, Lang::De, Some(&uri));
+    assert_eq!(app.ui.focused(), Some(node(&app, &Target::PickName)));
+    // a name that cannot be used: Enter hands over nothing
+    let field = node(&app, &Target::PickName);
+    app.ui.set_text(field, "x/y.docx").unwrap();
+    act(&mut app, field, ActionKind::TextChanged);
+    key(&mut app, Key::Enter, Modifiers::default());
+    assert!(fake.borrow().picked.is_empty() && !app.is_done());
+    let field = node(&app, &Target::PickName);
+    app.ui.set_text(field, "Bericht.docx").unwrap();
+    act(&mut app, field, ActionKind::TextChanged);
+    key(&mut app, Key::Enter, Modifiers::default());
+    assert!(app.is_done());
+    let choice = fake.borrow().picked[0].choice.clone().unwrap();
+    assert_eq!(choice.uri, "files://documents/Bericht.docx");
+}
+
 fn picked_replace(fake: &std::rc::Rc<std::cell::RefCell<ultar_files::service::Fake>>) -> bool {
     fake.borrow().picked[0].replace
 }

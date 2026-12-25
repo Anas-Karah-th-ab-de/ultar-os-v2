@@ -393,6 +393,23 @@ fn what_a_printer_cannot_do_is_not_chosen() {
     assert!(!w.shows("print.open_way"), "an encrypted way needs no hint");
 }
 
+/// Gerätelauf 25.12.2026 (11.20): the dialog said "1 Seiten" for a picture.
+#[test]
+fn one_page_is_said_in_the_singular() {
+    for (lang, pages, end) in [
+        (Lang::De, 1, " · 1 Seite"),
+        (Lang::De, 4, " · 4 Seiten"),
+        (Lang::En, 1, " · 1 page"),
+    ] {
+        let mut w = Window::new(vec![office()], DESK, lang, ThemeKind::Light);
+        w.open(counted(pages).0);
+        let tree = w.ui.a11y_tree();
+        let said = |n: &Label| n.resolve(w.ui.translator()).ends_with(end);
+        let there = tree.iter().filter_map(|n| n.name.as_ref()).any(said);
+        assert!(there, "{lang:?}: {end}");
+    }
+}
+
 #[test]
 fn one_page_asks_for_no_part_and_no_back() {
     let mut w = Window::desk(vec![office()]);
