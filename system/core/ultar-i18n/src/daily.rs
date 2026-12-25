@@ -167,7 +167,7 @@ mod tests {
         let on_that_day = |window, expected| {
             let all = held(window, BERLIN, MARCH_29);
             assert_eq!(all[0], spans(&[expected])[0], "{window}");
-            assert_eq!(all.len(), 2, "{window}: once a day");
+            assert!(all[1].0 >= 23 * 60, "{window}: once a day");
         };
         // what is left of it, by the clock
         on_that_day("02:00-05:00", ((1, 0), (3, 0)));
@@ -187,7 +187,7 @@ mod tests {
         let on_that_day = |window, expected| {
             let all = held(window, BERLIN, OCTOBER_25);
             assert_eq!(all[0], spans(&[expected])[0], "{window}");
-            assert_eq!(all.len(), 2, "{window}: once a day");
+            assert!(all[1].0 >= 23 * 60, "{window}: once a day");
         };
         on_that_day("02:10-02:50", ((0, 10), (0, 50)));
         on_that_day("02:00-03:00", ((0, 0), (2, 0)));

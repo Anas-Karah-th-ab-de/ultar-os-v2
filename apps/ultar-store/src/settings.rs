@@ -184,9 +184,12 @@ impl AppUpdateSettings {
 mod tests {
     use super::*;
 
-    /// Seconds since 1970 when it is `h:m` in Damascus (three hours ahead of UTC) on a fixed day.
+    /// Midnight (UTC) of 25 December 2026.
+    const MIDNIGHT: u64 = 1_798_156_800;
+
+    /// Seconds since 1970 when it is `h:m` in Damascus (three hours ahead of UTC) that day.
     fn at(h: u64, m: u64) -> u64 {
-        86_400 * 3 + h * 3600 + m * 60 - 3 * 3600
+        MIDNIGHT + h * 3600 + m * 60 - 3 * 3600
     }
 
     #[test]
@@ -248,7 +251,7 @@ mod tests {
     fn the_window_goes_by_the_clock_of_the_device() {
         // half past one UTC in a winter night: half past two in Berlin, half past four in
         // Damascus; by UTC the window begins only half an hour later
-        let winter = 1_798_156_800 + 90 * 60;
+        let winter = MIDNIGHT + 90 * 60;
         let in_zone = |zone: &str, now: u64| {
             let mut s = AppUpdateSettings::default();
             assert!(s.set_text(ZONE, zone));
