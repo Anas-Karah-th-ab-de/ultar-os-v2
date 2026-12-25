@@ -152,6 +152,15 @@ pub fn language_of(text: &str) -> &'static str {
     language_signs(text).unwrap_or("en")
 }
 
+/// The name of the language `text` is written in, for a model; `None` when its signs do not decide.
+pub(crate) fn language_name(text: &str) -> Option<&'static str> {
+    Some(match language_signs(text)? {
+        "ar" => "Arabic",
+        "de" => "German",
+        _ => "English",
+    })
+}
+
 /// The language the signs of `text` show, `None` when they do not decide between German and
 /// English (as in „Passwort vergessen“ or "Bluetooth").
 fn language_signs(text: &str) -> Option<&'static str> {
