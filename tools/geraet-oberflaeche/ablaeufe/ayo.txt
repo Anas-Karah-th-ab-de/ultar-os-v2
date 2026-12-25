@@ -103,8 +103,11 @@ helfer? tool=recall .*outcome=done
 helfer? ^antwort .*Mai
 taste esc
 app settings settings://assistant
-warte Was der Assistent weiß :: 25
-klick Notizen und Aufgaben
+taste super+hoch
+warte Auf diesem Gerät handeln :: 25
+rolle 0.6 0.6 90
+warte Was der Assistent weiß
+klick Notizen und Aufgaben >0.966
 warte Auf einen Blick
 da Kern
 da Archiv
