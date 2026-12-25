@@ -12,10 +12,12 @@ use crate::action::{Effect, Target};
 use crate::fs::copy::Policy;
 use crate::fs::{AreaId, Loc};
 use crate::model::{Dialog, Dual, JobKind, Pane, State, MAX_CLOSED, MAX_TABS};
+use crate::overview::Page;
 use ultar_ui::event::{ActionKind, Key, Modifiers};
 
 /// Swaps the view in front with `p`.
 fn swap_front(s: &mut State, p: &mut Pane) {
+    std::mem::swap(&mut s.sides.over.page, &mut p.page);
     std::mem::swap(&mut s.folder, &mut p.folder);
     std::mem::swap(&mut s.items, &mut p.items);
     std::mem::swap(&mut s.selected, &mut p.selected);
@@ -43,13 +45,19 @@ pub fn current(s: &State) -> usize {
     s.sides.tabs.before.len()
 }
 
-/// A new tab on `folder` (the folder in front without one), right after the tab in front.
+/// A new tab on `folder`, right after the tab in front; without one it begins on the start page
+/// (board ExplorerStart), and "Back" goes from there to the folder that was in front.
 pub fn new_tab(s: &mut State, folder: Option<Loc>) -> Vec<Effect> {
     if s.sides.tabs.count() >= MAX_TABS || s.outside.pick.is_some() {
         return Vec::new();
     }
+    let page = match folder {
+        Some(_) => Page::Folder,
+        None => Page::Start,
+    };
     let folder = folder.unwrap_or_else(|| s.folder.clone());
     let mut p = Pane::at(folder, s.look);
+    p.page = page;
     swap_front(s, &mut p);
     s.sides.tabs.before.push(stash(p));
     shown(s)
@@ -138,11 +146,13 @@ pub fn step_tab(s: &mut State, ahead: bool) -> Vec<Effect> {
     select_tab(s, to)
 }
 
-/// Folders of all tabs in order, the one in front included (the tab strip).
-pub fn tab_folders(s: &State) -> Vec<&Loc> {
-    let before = s.sides.tabs.before.iter().map(|p| &p.folder);
-    let after = s.sides.tabs.after.iter().map(|p| &p.folder);
-    before.chain([&s.folder]).chain(after).collect()
+/// What all tabs show in order, the one in front included (the tab strip).
+pub fn tab_folders(s: &State) -> Vec<(Page, &Loc)> {
+    let of = |p: &'_ Pane| p.page;
+    let before = s.sides.tabs.before.iter().map(|p| (of(p), &p.folder));
+    let after = s.sides.tabs.after.iter().map(|p| (of(p), &p.folder));
+    let front = (s.sides.over.page, &s.folder);
+    before.chain([front]).chain(after).collect()
 }
 
 /// What the tree shows of the tabs and the other side (a change means: build it again).
@@ -356,7 +366,8 @@ mod tests {
     }
 
     fn folders(s: &State) -> Vec<AreaId> {
-        tab_folders(s).into_iter().map(|l| l.area.clone()).collect()
+        let tabs = tab_folders(s).into_iter();
+        tabs.map(|(_, l)| l.area.clone()).collect()
     }
 
     #[test]
@@ -389,6 +400,32 @@ mod tests {
         close_tab(&mut s, 0);
         assert_eq!(s.folder.area, AreaId::Documents);
         assert_eq!(folders(&s), [AreaId::Music, AreaId::Documents]);
+    }
+
+    #[test]
+    fn a_new_tab_begins_on_the_start_page_and_keeps_to_itself() {
+        let mut s = state();
+        new_tab(&mut s, None);
+        let pages = |s: &State| -> Vec<Page> {
+            let tabs = tab_folders(s).into_iter();
+            tabs.map(|(page, _)| page).collect()
+        };
+        assert_eq!(pages(&s), [Page::Folder, Page::Start]);
+        // the tab beside it still shows its folder, and this one its page again
+        select_tab(&mut s, 0);
+        assert_eq!(s.sides.over.page, Page::Folder);
+        select_tab(&mut s, 1);
+        assert_eq!(s.sides.over.page, Page::Start);
+        // "Back" goes to the folder it was opened from
+        crate::update::back(&mut s);
+        assert_eq!((s.sides.over.page, s.folder.area.clone()), (Page::Folder, AreaId::Home));
+        // closed and opened again it is what it was
+        new_tab(&mut s, None);
+        let at = current(&s);
+        close_tab(&mut s, at);
+        assert_eq!(s.sides.over.page, Page::Folder);
+        reopen_tab(&mut s);
+        assert_eq!(s.sides.over.page, Page::Start);
     }
 
     #[test]

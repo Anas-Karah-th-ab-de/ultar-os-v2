@@ -92,12 +92,14 @@ fn table(
     shown: &[usize],
 ) -> Result<(), UiError> {
     let rows = rows_of(ui, &s.items, shown, s.outside.date_order);
-    let mut t = Table::new(
-        Label::key("files.items"),
-        COLUMNS.iter().map(|c| Label::key(*c)).collect(),
-    )
-    .multi()
-    .rows(rows);
+    let columns = COLUMNS.iter().map(|c| Label::key(*c)).collect();
+    let t = Table::new(Label::key("files.items"), columns).rows(rows);
+    // a checkbox in each row (`files.select`, board FilesChecks): several items are marked
+    // without a keyboard; a choice for an app takes one
+    let mut t = match s.outside.pick {
+        None => t.checks(),
+        Some(_) => t.multi(),
+    };
     let key = [
         crate::model::SortKey::Name,
         crate::model::SortKey::Size,
@@ -130,6 +132,7 @@ fn table(
         .collect();
     ui.set_selected_rows(id, &marked)?;
     ui.set_context_menu(id, Some(item_menu(s)))?;
+    ui.set_draggable(id, !s.in_trash() && !s.folder.area.is_outer())?;
     Ok(())
 }
 

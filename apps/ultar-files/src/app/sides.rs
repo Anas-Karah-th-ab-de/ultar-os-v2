@@ -46,21 +46,35 @@ impl App {
     /// A row of a table: in front it is opened (Enter, double click); on the other side it is
     /// chosen (that side comes to the front with it) or opened.
     pub(super) fn row_action(&mut self, target: &Target, kind: &ActionKind) -> Vec<Effect> {
-        let (ActionKind::Selected(row) | ActionKind::RowActivated(row)) = kind else {
+        let row = match kind {
+            ActionKind::Selected(row) | ActionKind::RowActivated(row) => Some(*row),
+            // a double click: the row its first click chose
+            _ => self.only_row().filter(|_| *target == Target::Items),
+        };
+        let Some(row) = row else {
             return Vec::new();
         };
-        let open = matches!(kind, ActionKind::RowActivated(_));
+        let open = !matches!(kind, ActionKind::Selected(_));
         let rows = match target {
             Target::OtherSide => &self.built.other_rows,
             _ if open => &self.built.rows,
             _ => return Vec::new(),
         };
-        let Some(name) = rows.get(*row).cloned() else {
+        let Some(name) = rows.get(row).cloned() else {
             return Vec::new();
         };
         match target {
             Target::OtherSide => crate::panes::other_item(&mut self.state, &name, open),
             _ => update::open_item(&mut self.state, &name),
+        }
+    }
+
+    /// The one marked row of the table in front.
+    fn only_row(&self) -> Option<usize> {
+        let rows = self.ui.selected_rows(self.built.items?).ok()?;
+        match rows.as_slice() {
+            [one] => Some(*one),
+            _ => None,
         }
     }
 

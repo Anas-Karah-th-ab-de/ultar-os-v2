@@ -362,6 +362,7 @@ impl App {
         changed |= self.poll_job();
         changed |= self.poll_foreign();
         changed |= self.poll_outer();
+        changed |= self.poll_folder();
         if let Some(rx) = self.thumbs.take() {
             let mut open = true;
             loop {
@@ -482,31 +483,6 @@ impl App {
             Target::TrashPlace
         };
         update::action(s, &target, &ActionKind::Activated, false)
-    }
-
-    pub(crate) fn dropped(&mut self, to: ultar_ui::ui::NodeId) -> Vec<Effect> {
-        self.read_selection();
-        let dest = match self.built.targets.get(&to) {
-            Some(Target::Item(name)) if !self.state.selected.contains(name) => {
-                self.state.folder.child(name).ok()
-            }
-            Some(Target::Place(i)) => self.state.places.get(*i).cloned().map(Loc::root),
-            Some(Target::Drive(i)) => self.state.drives.get(*i).map(|d| Loc::root(d.area.clone())),
-            Some(Target::TrashPlace) => {
-                return update::command(&mut self.state, crate::action::Command::Trash)
-            }
-            _ => None,
-        };
-        match dest {
-            Some(dest) if self.state.job.is_none() => {
-                vec![Effect::Job(crate::model::JobKind::Move(
-                    self.state.selection(),
-                    dest,
-                    crate::fs::copy::Policy::Ask,
-                ))]
-            }
-            _ => Vec::new(),
-        }
     }
 }
 

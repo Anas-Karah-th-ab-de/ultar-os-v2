@@ -107,6 +107,8 @@ pub enum Target {
     Unshare(usize),
     /// A field of the question "Pack…" (`files.pack`).
     Pack(crate::packing::Field),
+    /// The room of a side: what is let go there goes into its folder (`true`: the other side).
+    Side(bool),
 }
 
 /// Commands of the context menus and shortcuts.

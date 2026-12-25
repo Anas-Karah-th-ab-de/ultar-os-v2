@@ -26,6 +26,19 @@ pub enum Page {
     Shared,
 }
 
+impl Page {
+    /// i18n key of its title; `None`: the folder says its own name.
+    pub fn title(self) -> Option<&'static str> {
+        match self {
+            Page::Folder => None,
+            Page::Start => Some("files.start"),
+            Page::Device => Some("files.device"),
+            Page::Found => Some("files.found"),
+            Page::Shared => Some("files.shared"),
+        }
+    }
+}
+
 /// How full one storage is (`files.volume`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Storage {

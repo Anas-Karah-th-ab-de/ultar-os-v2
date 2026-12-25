@@ -36,6 +36,9 @@ pub fn build(ui: &mut Ui, s: &State, compact: bool, fs: &crate::fs::Fs) -> Resul
         Sizing::AUTO.with_height(ultar_ui::tokens::size::BORDER),
     )?;
     let page = s.sides.over.page != crate::overview::Page::Folder;
+    if !page && s.sides.other.is_none() {
+        b.drop_area(ui, main, Target::Side(false))?;
+    }
     match &s.sides.other {
         _ if page => super::overview::build(ui, &mut b, main, s, compact)?,
         Some(d) if !compact => two_sides(ui, &mut b, main, s, d)?,
@@ -88,7 +91,7 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
             item = item.separator();
         }
         let id = ui.add(list, item)?;
-        b.mark(id, Target::Place(i));
+        b.drop_area(ui, id, Target::Place(i))?;
     }
     for (i, d) in s.drives.iter().enumerate() {
         let mut item = ListItem::new(super::drive_label(d)).icon(super::drive_icon(d));
@@ -96,7 +99,7 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
             item = item.selected();
         }
         let id = ui.add(list, item)?;
-        b.mark(id, Target::Drive(i));
+        b.drop_area(ui, id, Target::Drive(i))?;
         // a disk built into the computer is not ejected
         if !d.internal {
             let name = Label::key_with("files.eject", &[("name", &d.name)]);
@@ -129,7 +132,7 @@ fn pages(ui: &mut Ui, b: &mut Built, list: NodeId, s: &State) -> Result<(), UiEr
             item = item.selected();
         }
         let id = ui.add(list, item)?;
-        b.mark(id, Target::TrashPlace);
+        b.drop_area(ui, id, Target::TrashPlace)?;
     }
     if s.outside.pick.is_none() {
         use crate::overview::Page;
@@ -185,6 +188,7 @@ fn two_sides(
     };
     for first in [true, false] {
         let side = column(ui, first)?;
+        b.drop_area(ui, side, Target::Side(first == d.at_start))?;
         if first == d.at_start {
             sides::head(ui, b, side, (s, &d.pane.folder), false)?;
             sides::other(ui, b, side, d, s.outside.date_order)?;
@@ -200,14 +204,7 @@ fn two_sides(
 /// starts with "…"); each part above is a button that goes there.
 fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Result<(), UiError> {
     let heading = TextSpec::new(typography::BODY).weight(Weight::Semibold);
-    let title = match s.sides.over.page {
-        crate::overview::Page::Start => Some("files.start"),
-        crate::overview::Page::Device => Some("files.device"),
-        crate::overview::Page::Found => Some("files.found"),
-        crate::overview::Page::Shared => Some("files.shared"),
-        crate::overview::Page::Folder => None,
-    };
-    if let Some(key) = title {
+    if let Some(key) = s.sides.over.page.title() {
         ui.add(bar, Text::new(Label::key(key)).spec(heading))?;
         return Ok(());
     }

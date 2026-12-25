@@ -243,6 +243,8 @@ impl std::ops::Deref for Places {
 /// A folder view that is not in front: another tab, or the second side of the window.
 #[derive(Debug)]
 pub struct Pane {
+    /// What it shows: the folder, or a page besides it (a new tab begins on the start page).
+    pub page: crate::overview::Page,
     /// The folder.
     pub folder: Loc,
     /// Its items (a tab behind keeps none: they are listed again when it comes to the front).
@@ -263,6 +265,7 @@ impl Pane {
     /// A view of `folder` (listed when it is shown).
     pub fn at(folder: Loc, look: Look) -> Pane {
         Pane {
+            page: crate::overview::Page::Folder,
             folder,
             items: Vec::new(),
             selected: Vec::new(),

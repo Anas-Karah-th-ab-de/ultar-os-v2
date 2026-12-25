@@ -6,6 +6,7 @@ use super::{item_icon, items, Built};
 use crate::action::Target;
 use crate::fs::Loc;
 use crate::model::{Dual, State, ViewMode};
+use crate::overview::Page;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Length, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -32,7 +33,20 @@ pub fn folder_label(s: &State, loc: &Loc) -> Label {
     }
 }
 
-fn tab_label(s: &State, loc: &Loc) -> Label {
+/// What a tab is called and its symbol: a page by its title, else the folder.
+fn tab_label(s: &State, (page, loc): (Page, &Loc)) -> (Label, IconId) {
+    if let Some(key) = page.title() {
+        let icon = match page {
+            Page::Start => IconId::Clock,
+            Page::Found => IconId::Search,
+            _ => IconId::Device,
+        };
+        return (Label::key(key), icon);
+    }
+    (short_label(s, loc), IconId::KindFolder)
+}
+
+fn short_label(s: &State, loc: &Loc) -> Label {
     match loc.name() {
         Some(name) if name.chars().count() > MAX_TAB_LABEL => {
             let cut: String = name.chars().take(MAX_TAB_LABEL - 1).collect();
@@ -69,8 +83,8 @@ pub fn tab_strip(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<
             strip,
             Card::chip(shown).flex(Flex::row().cross(CrossAlign::Center)),
         )?;
-        let label = tab_label(s, folder);
-        let mut tab = Button::new(label.clone()).icon(IconId::KindFolder);
+        let (label, icon) = tab_label(s, folder);
+        let mut tab = Button::new(label.clone()).icon(icon);
         tab.variant = ButtonVariant::Tab(shown);
         let id = ui.add(chip, tab)?;
         b.mark(id, Target::Tab(i));
@@ -191,6 +205,7 @@ pub fn other(
                 }
                 let id = ui.add(list, tile)?;
                 b.mark(id, Target::OtherItem(item.entry.name.clone()));
+                ui.set_drop_target(id, item.entry.kind == crate::fs::Kind::Folder)?;
             }
         }
     }

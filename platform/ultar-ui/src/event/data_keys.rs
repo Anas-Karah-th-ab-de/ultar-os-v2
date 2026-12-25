@@ -58,11 +58,10 @@ impl Ui {
         self.touch(id);
     }
 
-    /// Whether `part` of `id` is a checkbox of a table.
-    pub(crate) fn is_check(&self, id: NodeId, part: Option<usize>) -> bool {
-        let part = part.map(TablePart::decode);
-        matches!(self.widget(id), Some(Widget::Table(_)))
-            && matches!(part, Some(TablePart::Check(_) | TablePart::All))
+    /// Whether `part` of the table `id` is something else than a row: a checkbox or a header.
+    pub(crate) fn is_beside_rows(&self, id: NodeId, part: Option<usize>) -> bool {
+        let row = matches!(part.map(TablePart::decode), Some(TablePart::Row(_)));
+        matches!(self.widget(id), Some(Widget::Table(_))) && !row
     }
 
     /// A click on a part of a tree: the toggle opens or closes, the row is selected.

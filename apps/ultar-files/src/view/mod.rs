@@ -22,7 +22,7 @@ use crate::model::{file_kind, FileKind, Item};
 use std::collections::HashMap;
 use ultar_ui::icon::IconId;
 use ultar_ui::tokens::Space;
-use ultar_ui::ui::{NodeId, Ui};
+use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::Label;
 
 /// Width of the sidebar (boards: 208 = 4 × 48 + 16).
@@ -78,6 +78,17 @@ impl Built {
     pub(crate) fn mark(&mut self, id: NodeId, target: Target) -> NodeId {
         self.targets.insert(id, target);
         id
+    }
+
+    /// Marks `id` as `target`, where dragged items can be let go ([`crate::carry`]).
+    pub(crate) fn drop_area(
+        &mut self,
+        ui: &mut Ui,
+        id: NodeId,
+        target: Target,
+    ) -> Result<(), UiError> {
+        self.mark(id, target);
+        ui.set_drop_target(id, true)
     }
 
     /// The node of `target`.

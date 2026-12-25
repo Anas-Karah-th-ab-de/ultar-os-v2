@@ -16,6 +16,7 @@ use ultar_ui::event::{Action, ActionKind, Event, Key};
 use ultar_ui::ui::{Ui, UiError};
 use ultar_ui::widgets::{Label, Preview, Toast, Tone};
 
+mod carry;
 mod drives;
 mod outer;
 mod pages;
@@ -72,8 +73,8 @@ pub struct App {
     pub(crate) shown: Option<(Loc, crate::model::ViewMode)>,
     /// A picker gave its answer: the window closes.
     pub(crate) done: bool,
-    /// A copy out of a separated area whose bytes are under way (`crate::outer`).
-    pub(crate) imports: outer::Imports,
+    /// Copies out of separated areas, drags between windows, the look at the folder.
+    pub(crate) between: carry::Between,
 }
 
 /// Seconds since 1970 from the system clock.
@@ -123,7 +124,7 @@ impl App {
             builds: 0,
             shown: None,
             done: false,
-            imports: None,
+            between: carry::Between::default(),
         };
         app.poll_drives();
         app.state.outside.devices = app.ports.mesh.devices();
@@ -255,6 +256,7 @@ impl App {
 
     /// Lists the folder again (search and thumbnails included).
     pub fn reload(&mut self) {
+        self.looked_at();
         let mut unseen = Vec::new();
         let hidden = self.state.sides.over.hidden;
         let listed = if self.state.folder.area.is_outer() {
@@ -443,10 +445,12 @@ impl App {
                 }
                 (
                     Some(t @ (Target::Items | Target::OtherSide)),
-                    kind @ (ActionKind::Selected(_) | ActionKind::RowActivated(_)),
+                    kind @ (ActionKind::Selected(_)
+                    | ActionKind::RowActivated(_)
+                    | ActionKind::DoubleActivated),
                 ) => effects.extend(self.row_action(t, kind)),
                 (
-                    Some(Target::Item(_)),
+                    Some(Target::Item(_) | Target::Items),
                     ActionKind::DragEnded {
                         target: Some(to), ..
                     },
