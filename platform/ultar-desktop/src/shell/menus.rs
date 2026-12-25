@@ -125,7 +125,7 @@ fn build(s: &Shell, kind: MenuKind) -> Menu {
                     .iter()
                     .enumerate()
                     .map(|(i, (_, name, active))| {
-                        MenuItem::new(OUTPUT_BASE + i as u32, Label::data(name)).checked(*active)
+                        MenuItem::new(OUTPUT_BASE + i as u32, Label::name(name)).checked(*active)
                     })
                     .collect();
             if items.is_empty() {

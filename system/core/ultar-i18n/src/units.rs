@@ -5,6 +5,7 @@ use alloc::string::String;
 use crate::numbers::{format_fixed, format_int, format_uint};
 use crate::pattern::Arg;
 use crate::translator::Translator;
+use crate::unseen::plain_name;
 
 /// Catalog keys of the size units, smallest first; each step is a factor of 1024.
 const SIZE_KEYS: [&str; 5] = [
@@ -35,12 +36,14 @@ pub fn format_size(bytes: u64, translator: &Translator) -> String {
     translator.t_args(SIZE_KEYS[unit], &[("value", Arg::Str(&value))])
 }
 
-/// The name a drive is shown with, the same everywhere: its `label`; without one what it is (`kind`: `usb`, `card` or
-/// `disk`, `DriveKind::word`) and how big (0 bytes: not known). Never the kernel's name of a partition.
+/// The name a drive is shown with, the same everywhere: its `label` with everything in it to be
+/// seen ([`plain_name`]: whoever formatted the stick chose it); without one what it is (`kind`:
+/// `usb`, `card` or `disk`, `DriveKind::word`) and how big (0 bytes: not known). Never the
+/// kernel's name of a partition.
 pub fn drive_name(kind: &str, label: &str, bytes: u64, translator: &Translator) -> String {
     let label = label.trim();
     if !label.is_empty() {
-        return String::from(label);
+        return plain_name(label).into_owned();
     }
     let (sized, plain) = match kind {
         "usb" => ("drive.usb", "drive.usb.plain"),
@@ -70,6 +73,9 @@ mod tests {
         let name =
             |lang, kind, label, bytes| drive_name(kind, label, bytes, &Translator::new(lang));
         assert_eq!(name(Lang::Ar, "usb", " STICK ", 1 << 30), "STICK");
+        assert_eq!(name(Lang::En, "usb", "ذاكرة أحمد", 0), "ذاكرة أحمد");
+        let odd = name(Lang::En, "disk", "K\u{202E}CITS\u{200B}\u{7}", 0);
+        assert_eq!(odd, "K\u{FFFD}CITS\u{FFFD}\u{FFFD}");
         let stick = |lang| name(lang, "usb", "", 32 << 30);
         assert_eq!(stick(Lang::Ar), "ذاكرة USB بسعة 32.0 غيغابايت");
         assert_eq!(stick(Lang::En), "USB drive 32.0 GB");

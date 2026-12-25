@@ -3,6 +3,7 @@
 //! (open or saved), asking for the password first, leaving the connected one.
 
 use ultar_bus::messages::net::{NetworkInfo, SavedNetwork, WifiLink, WifiPhase, WifiSecurity};
+use ultar_i18n::plain_name;
 
 /// Most networks listed (one row per name).
 pub const MAX_NETWORKS: usize = 12;
@@ -183,9 +184,10 @@ pub fn bars(signal_percent: u8) -> u8 {
     }
 }
 
-/// A network's name as shown: at most [`MAX_SSID`] characters.
+/// A network's name as shown: at most [`MAX_SSID`] characters, everything in it to be seen
+/// (whoever runs the access point chose it).
 pub fn shown_name(ssid: &str) -> String {
-    ssid.chars().take(MAX_SSID).collect()
+    plain_name(ssid).chars().take(MAX_SSID).collect()
 }
 
 /// The connected network's name for a Wi-Fi tile (board: "KM-Office").

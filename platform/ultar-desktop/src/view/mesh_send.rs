@@ -79,7 +79,7 @@ fn fill(view: &mut View, card: NodeId, d: &Desktop, tr: &Translator) -> Result<(
 /// The radio group of the devices that can take it; paired devices that are not connected
 /// follow, not available, with "not connected now".
 fn devices(view: &mut View, card: NodeId, d: &Desktop, app: &str) -> Result<(), UiError> {
-    let name = |n: &str| Label::data(&n.chars().take(MAX_NAME).collect::<String>());
+    let name = |n: &str| Label::name(&n.chars().take(MAX_NAME).collect::<String>());
     let mut options = Vec::new();
     let mut details = Vec::new();
     for t in &d.svc.mesh.targets {

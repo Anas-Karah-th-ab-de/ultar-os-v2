@@ -50,7 +50,7 @@ impl SheetApp {
         };
         let rows = Flex::column().gap(Space::S16).padding(beside);
         let body = self.ui.add(dialog, Scroll::new().flex(rows))?;
-        let intro = Label::key_with("sheet.lossy.intro", &[("name", &name)]);
+        let intro = Label::key_seen("sheet.lossy.intro", &[("name", &name)]);
         self.ui.add(body, muted(intro))?;
         let lossy = self.core.book.lossy.iter().copied();
         let (content, look): (Vec<_>, Vec<_>) = lossy.partition(|k| CONTENT.contains(k));
@@ -90,7 +90,7 @@ impl SheetApp {
         } else {
             let copy = file::original_of(std::path::Path::new(name));
             let copy = copy.to_string_lossy();
-            Label::key_with("sheet.lossy.stays.copy", &[("copy", &copy)])
+            Label::key_seen("sheet.lossy.stays.copy", &[("copy", &copy)])
         };
         self.ui.add(group, muted(original))?;
         Ok(())

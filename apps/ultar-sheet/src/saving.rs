@@ -90,7 +90,7 @@ impl SheetApp {
         self.save_to(copy.clone(), then)?;
         if self.core.book.path.as_ref() == Some(&copy) && !self.core.book.dirty() {
             let shown = self.core.book.name().unwrap_or_default();
-            let said = Label::key_with("sheet.outside.copied", &[("name", &shown)]);
+            let said = Label::key_seen("sheet.outside.copied", &[("name", &shown)]);
             self.core.message = Some(said);
             self.rebuild()?;
         }
@@ -139,7 +139,7 @@ impl SheetApp {
         } else {
             "sheet.saved"
         };
-        self.core.message = Some(Label::key_with(key, &[("name", name)]));
+        self.core.message = Some(Label::key_seen(key, &[("name", name)]));
         self.upkeep.title_version = u64::MAX;
     }
 
@@ -184,7 +184,7 @@ impl SheetApp {
             Then::Close => "sheet.saving.close",
             _ => "sheet.saving",
         };
-        Some(Label::key_with(key, &[("name", name)]))
+        Some(Label::key_seen(key, &[("name", name)]))
     }
 
     /// Whether a save under way holds the workbook as it is: then `then` follows it.

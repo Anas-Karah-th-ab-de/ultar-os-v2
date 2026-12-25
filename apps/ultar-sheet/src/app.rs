@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 use ultar_ui::event::Modifiers;
 use ultar_ui::layout::{CrossAlign, Flex};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{InputMode, SizeClass};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::Label;
@@ -199,11 +200,10 @@ impl SheetApp {
 
     /// The window title: the workbook's name, with a dot while unsaved.
     pub fn title(&self) -> String {
-        let name = self
-            .core
-            .book
-            .name()
-            .unwrap_or_else(|| self.t("sheet.untitled"));
+        let name = match self.core.book.name() {
+            Some(name) => plain_name(&name).into_owned(),
+            None => self.t("sheet.untitled"),
+        };
         let dot = if self.core.book.dirty() { "• " } else { "" };
         format!("{dot}{name} – {}", self.t("app.sheet.name"))
     }
