@@ -91,32 +91,37 @@ fn a_number_is_the_same_number_after_a_save() {
     assert!(sheet.contains(r#"t="e"><f>1.5e300*1e300</f><v>#NUM!</v>"#));
 }
 
-/// Postal codes, articles and parcels: a list is the same after it was a workbook, also when a part
-/// of it could be read as numbers. What is an amount is one in the file, for other programs too.
+/// Postal codes, articles, parcels and phones: a list is the same after it was a workbook, also
+/// where it could be read as numbers. What is an amount is one in the file, for other programs too.
 #[test]
 fn digits_a_number_would_lose_stay_as_they_are() {
     let list = "PLZ;Artikel;Paket;Preis;Tag\n\
                 01067;0000;00340434161094015902;0.5;01.02.2026\n\
                 10115;-0815;12345678901234567890;12.25;09:30\n\
-                00;007.50;4006381333931;0;05%\n";
-    let wb = Workbook {
+                00;007.50;4006381333931;0;05%\n\
+                +4930123456;0049;1e21;-7;+49 30 1\n";
+    let mut wb = Workbook {
         sheets: vec![read_csv(list)],
     };
+    let same = xlsx::read(&xlsx::write(&wb).unwrap()).unwrap();
+    assert_eq!(same.sheets[0].cells, wb.sheets[0].cells);
+    assert_eq!(write_csv(&same, 0, ';').unwrap(), list);
+    // (a plus in front of an amount says nothing)
+    wb.sheets[0].set(5, 0, "+5");
     let bytes = xlsx::write(&wb).unwrap();
     hand_out("codes.xlsx", &bytes);
     let mut back = xlsx::read(&bytes).unwrap();
-    assert_eq!(back.sheets[0].cells, wb.sheets[0].cells);
-    assert_eq!(write_csv(&back, 0, ';').unwrap(), list);
     let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
     let number = |cell: &str, n: &str| sheet.contains(&format!(r#"<c r="{cell}"><v>{n}</v></c>"#));
     assert!(number("A3", "10115") && number("D2", "0.5") && number("D4", "0"));
     assert!(number("D3", "12.25") && number("C4", "4006381333931"));
-    assert_eq!(sheet.matches(r#" t="s""#).count(), 15);
+    assert!(number("A6", "5") && number("D5", "-7"));
+    assert_eq!(sheet.matches(r#" t="s""#).count(), 18);
     assert_eq!(back.value(0, 1, 0), Value::Text("01067".into()));
     // who calculates with one gets its number all the same
-    back.sheets[0].set(4, 0, "=A2+1");
-    back.sheets[0].set(4, 1, "=COUNTIF(A2:A4,\"01067\")");
-    let results = [0, 1].map(|c| back.value(0, 4, c));
+    back.sheets[0].set(6, 0, "=A2+1");
+    back.sheets[0].set(6, 1, "=COUNTIF(A2:A4,\"01067\")");
+    let results = [0, 1].map(|c| back.value(0, 6, c));
     assert_eq!(results, [Value::Num(1068.0), Value::Num(1.0)]);
 }
 

@@ -1599,13 +1599,16 @@ pub(crate) fn number(t: &str) -> Option<f64> {
     t.parse().ok().filter(|n: &f64| written && n.is_finite())
 }
 
-/// Whether `t` would lose digits as a number: zeros in front (`01067`, a postal code) or those a
-/// number has no room for (`12345678901234567890`, a parcel). Then it is a name, not an amount.
-fn loses_digits(t: &str) -> bool {
-    let digit = |c: char| c.is_ascii_digit();
+/// Whether `t` would not be the same again as a number: it has zeros in front (`01067`, a postal
+/// code), the plus of a phone number, or more digits than a number holds (a parcel). Then it is a
+/// name and not an amount.
+fn names_something(t: &str) -> bool {
+    let digits = |t: &str| t.chars().all(|c| c.is_ascii_digit());
     let zero = t.trim_start_matches(['+', '-']).strip_prefix('0');
-    let long = t.len() > 15 && t.chars().all(digit);
-    zero.is_some_and(|t| t.starts_with(digit)) || long && number(t).is_none_or(|n| exact(n) != t)
+    let phone = t.strip_prefix('+').filter(|t| t.len() >= 7);
+    let long = t.len() > 15 && digits(t) && number(t).is_none_or(|n| exact(n) != t);
+    let zero = zero.is_some_and(|t| t.starts_with(|c: char| c.is_ascii_digit()));
+    zero || long || phone.is_some_and(digits)
 }
 
 /// Rohtext einer Zelle (keine Formel) als Wert: Zahl, Wahrheitswert oder Text
@@ -1618,7 +1621,7 @@ pub fn literal(raw: &str) -> Value {
     if t.is_empty() {
         return Value::Empty;
     }
-    if loses_digits(t) {
+    if names_something(t) {
         return Value::Text(raw.to_string());
     }
     if let Some(n) = number(t) {

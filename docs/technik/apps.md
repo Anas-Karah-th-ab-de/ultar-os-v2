@@ -175,6 +175,10 @@ Handy-Abbild; der Desktop hat dafür Ultar Office.
 | Original | vor dem ersten Speichern als „….original.xlsx“ oder „….original.docx“ daneben. Ist dort kein Platz (einzeln übergebene Datei, `.xlsm`), fragt „Speichern“ nach einer neuen Datei |
 | Sehr lange Listen | ein Blatt zeigt höchstens 1 048 576 Zeilen und 16 384 Spalten. Eine CSV mit mehr wird ganz geöffnet, das sagt beim Öffnen eine Meldung, und ganz als Text gespeichert; auch die Wiederherstellungskopie hält jede Zelle an ihrem Platz. Als `.xlsx` (dort nennen sie andere Programme beschädigt) und zum Drucken ist sie „zu groß“ |
 | Grenzen | geöffnet werden 4 Mio. Zellen und 64 MB Text. Texte stehen in der `.xlsx` wie bei Excel einmal (`xlsx/strings.rs`), Blätter werden stückweise geschrieben und gelesen (`xlsx/package.rs`): Was gespeichert wird, lässt sich hier wieder öffnen (`ultar-sheet/tests/large.rs` misst Zeit und Speicher) |
+| Ziffern, die keine Zahl sind | „01067“, „-0815“, „007.50“, Rufnummern mit Plus („+4930…“, ab sieben Ziffern) und ganze Zahlen mit mehr Stellen, als eine Zahl fasst, sind Text (`sheet::literal`): im Blatt, in der `.xlsx`, in der Wiederherstellungskopie. CSV → `.xlsx` → CSV gibt dieselben Ziffern. `=A1+1` und `COUNTIF` nehmen ihren Zahlwert, `SUM` lässt sie aus wie Excel, beim Sortieren stehen sie zwischen den Zahlen |
+| Aussehen ohne Inhalt | Farbe und Format leerer Zellen und die Höhe leerer Zeilen werden gelesen und gespeichert, höchstens 1 Mio. leere Zellen je Datei. Das erste Format der Datei ist das schlichte: Andere Programme geben es jeder Zelle ohne eigenes |
+| Viele Zellen im Speicher | je 256 Zellen ein Block (`cells.rs`); Kopien einer Mappe teilen ihre Blöcke, eine Änderung danach nimmt nur den einen. So kostet die Mappe, wie sie gerade ist, fast nichts |
+| Schreiben neben dem Fenster | die Wiederherstellungskopie (`recover.rs`) immer, das Speichern ab 20 000 Zellen und in übergebene Dateien (`saving.rs`, `ultar_pick::Saves`): ein eigener Faden schreibt die Mappe, wie sie beim Beginn war. Was danach eingegeben wird, bleibt ungesichert; eine Kopie, die niemand mehr braucht, erscheint nicht |
 | Eine Zelle in der letzten Ecke | macht den benutzten Bereich 17 Milliarden Plätze groß. `SUM`, `COUNT`, `MAX`, `COUNTBLANK` und ihre Verwandten fassen nur belegte Zellen an; was jeden Platz der Reihe nach braucht (`VLOOKUP`, `SUMIF`, Rechnen mit Blöcken), ist ab 4 Mio. Plätzen `#NUM!`; Speichern als CSV, Kopieren und Füllen sagen, dass es zu viel ist |
 | Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
 | Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0) |
@@ -333,8 +337,7 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Kamera in einer gebauten App und Sicherung auf einen echten Stick am Gerät | OFFEN-PLAN 11.13, 11.23 |
 | Browser: Hat eine Seite im Internet ein ungültiges Zertifikat, bleibt sie zu, aber das Fenster nennt den falschen Grund („funktioniert nicht mehr“). Knöpfe, die die Engine selbst zeichnet („Choose Files“), sind englisch | – |
 | Stürzt ein Leser für fremde Punktbilder („Bilder“) oder PDFs ab, endet das Fenster: Beide lesen im eigenen Prozess (N-142) | OFFEN-PLAN 9.20 |
-| Tabelle: führende Nullen („01067“) werden in der `.xlsx` zu Zahlen, Formate leerer Zellen gehen beim Speichern verloren; bei 4 Mio. Zellen hält die Wiederherstellungskopie das Fenster rund 5 s an | OFFEN-PLAN 9.19 |
-| Unsichtbare Zeichen macht „Dateien“ in Dateinamen sichtbar; in Namen von Laufwerken und Geräten und in Meldungen von Editor, Dokument und Bildern noch nicht | OFFEN-PLAN 9.18 |
+| Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 
 ## Prüfen
 
