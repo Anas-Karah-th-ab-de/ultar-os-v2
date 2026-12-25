@@ -59,6 +59,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
 - Was ein Programm über eine geteilte Abbildung in eine Datei schreibt, speichert der Kern aus einem Objekt je Datei
   (`filemap.rs`). Das Elternteil erfährt vom Ende eines Prozesses erst, wenn dessen Dateien gespeichert und seine Sperren frei sind.
+- **Große Dateien** (`bigfile.rs`): Eine Datei unter 64 MiB liest der Kern beim Öffnen ganz, eine größere seitenweise. Reicht der Speicher
+  für das Ganze nicht – eine kleine Gruppe, oder der freie Speicher liegt in Stücken –, geht es bei jeder Größe seitenweise (seit
+  25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher.
 - **Sperren:** `flock` gilt je geöffneter Datei (`flock.rs`), `fcntl` für Bereiche einer Datei je Prozess oder je geöffneter Datei
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Höchstens 1024 Bereiche je Benutzer. Prüfung: `fdtest`.
 - **Zeiten von Dateien und Ordnern** (`ftime.rs`, `perm/times.rs`, seit 25.12.2026; davor nahm der Kern jede Zeit an und verwarf sie):

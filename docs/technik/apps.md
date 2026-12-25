@@ -164,6 +164,11 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
 - **Abbruch:** Jede Datei bekommt ihren Namen erst, wenn sie auf dem Laufwerk steht, die Fassung zuletzt. Bricht ein Lauf ab, bleiben
   die früheren Fassungen, wie sie waren.
 - **Zurückholen:** immer ein ganzer Bereich in einen neuen Ordner der Dokumente; überschrieben wird nichts.
+- **Lesen vom Laufwerk:** Die vier zuletzt gelesenen Packdateien bleiben offen (`drive.rs`). Der Kern liest eine Datei unter 64 MiB beim
+  Öffnen ganz; neu geöffnet für jedes Stück, kostete das Zurückholen von 42 MB rund 4 GB. Das Tor SICHERUNG liest die
+  Sicherung viermal ganz (zurückholen, zweimal prüfen, beschädigen) und lässt höchstens das Sechsfache zu.
+- **Fehler:** Die Person liest einen Satz, das Protokoll nennt Stelle und Grund (`ultar-backup: "data/…" on the drive: …`). Zu wenig
+  freier Arbeitsspeicher ist ein eigener Satz, kein „Das Laufwerk antwortet nicht mehr“ (`fault.rs`).
 
 Netzfreigabe und Ultar-Konto als Ziel fehlen.
 

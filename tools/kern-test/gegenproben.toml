@@ -729,6 +729,14 @@ rot = 'FAIL  '
 
 [[probe]]
 tor = ["GROSSDATEI"]
+fehler = "a file that does not fit in the reader's memory as a whole is not opened"
+datei = "kernel/ultar-kern/src/bigfile.rs"
+alt = 'let found = open_from(path, 1)?;'
+neu = 'let found = open_from(path, MIN_BYTES)?;'
+rot = 'FAIL  GROSSDATEI \(its pages go when memory is short\)'
+
+[[probe]]
+tor = ["GROSSDATEI"]
 fehler = "the blocks of a removed file are given away while somebody reads it"
 datei = "kernel/ultar-kern/src/ext4/hold.rs"
 alt = 'scan[((b - start) / 8) as usize] |= 1 << ((b - start) % 8);'
@@ -802,6 +810,14 @@ datei = "kernel/ultar-kern/src/bigfile.rs"
 alt = 'crate::fs::foreign_read(mount, rel, first * PAGE, &mut out)?;'
 neu = 'crate::fs::foreign_read(mount, rel, first * PAGE & 0x7fff_ffff, &mut out)?;'
 rot = 'FAIL  the (2.2 GiB file|end of the 2.2 GiB file)'
+
+[[probe]]
+tor = ["SICHERUNG"]
+fehler = "every piece of a backup opens its file anew, and the kernel reads all of it each time"
+datei = "apps/ultar-backup/src/drive.rs"
+alt = 'let file = match open.iter().position(|(p, _)| p == path) {'
+neu = 'let file = match open.iter().position(|(p, _)| p == path && p.is_dir()) {'
+rot = '^SICHERUNG: FAIL \d+ MB read for a backup'
 
 [[probe]]
 tor = ["SICHERUNG"]

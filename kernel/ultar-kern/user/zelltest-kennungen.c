@@ -299,6 +299,7 @@ static int one_id(void) {
 static int nobody_is_root(void) {
     check("userns: Fenster 4711, kein root innen", window(PR_WINDOW_ROOT, 4711, 4711) == 0 && unshare(CLONE_NEWUSER | CLONE_NEWNS) == 0);
     check("userns: Abbildung 1000 4711 1", put_map("/proc/self/uid_map", "1000 4711 1\n") == 0 && put_map("/proc/self/setgroups", "deny") == 0 && put_map("/proc/self/gid_map", "1000 4711 1\n") == 0);
+    check("userns: innen 1000 (setresuid 1000)", setresgid(1000, 1000, 1000) == 0 && setresuid(1000, 1000, 1000) == 0 && getuid() == 1000);
     check("userns: Einhängung ohne Besitzer gehört dem, der einhängt", mkdir(D "/baum", 0755) == 0 && mount("tmpfs", D "/baum", "tmpfs", 0, "size=65536,mode=0755") == 0 && owned(D "/baum", 1000, 1000));
     check("userns: und er legt darin an", mkdir(D "/baum/neu", 0755) == 0 && owned(D "/baum/neu", 1000, 1000));
     return 0;

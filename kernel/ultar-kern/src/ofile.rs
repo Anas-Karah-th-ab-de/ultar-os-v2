@@ -21,7 +21,7 @@ pub use dir::{getdents, OpenDir};
 pub use durable::{close, fsync, settle};
 pub use gone::{gone, Gone};
 pub use large::{read_fd, spooled_of};
-pub use node::{leaving, open_below, removed, renamed, renamed_tree, still, stored_mappings, Node};
+pub use node::{is_open, leaving, open_below, removed, renamed, renamed_tree, still, stored_mappings, Node};
 
 /// The file at `path`: the node of whoever has it open or mapped, or a new one. `None`: no memory.
 pub fn node_at(path: &str) -> Option<Arc<Node>> {

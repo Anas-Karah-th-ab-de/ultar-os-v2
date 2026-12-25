@@ -2,7 +2,8 @@
 //! orders, without its window.
 //!
 //! `sicherungstest alles <drive> <work>`: a backup, a second version, the first one brought back
-//! byte for byte and with its dates, the whole checked, damage noticed.
+//! byte for byte and with its dates, the whole checked, damage noticed – and all of it without
+//! reading the drive over and over ([`MOST_READ`]).
 //! `sicherungstest immerzu <drive> <work>`: one version after the other until the machine stops.
 //! `sicherungstest danach <drive> <work> <versions>`: the passphrase opens what is there, no
 //! version is lost or half, and the next run goes through.
@@ -20,10 +21,33 @@ use ultar_backup::store::Store;
 use ultar_backup::vault::{found, Fault, Version};
 
 const WORDS: &str = "drei Birnen im Mai";
+/// Most that `alles` reads, as a multiple of the backup: brought back, checked, read to be damaged
+/// and checked again make four.
+const MOST_READ: u64 = 6;
 
 fn fail(what: &str) -> ! {
     println!("SICHERUNG: FAIL {what}");
+    memory();
     exit(1);
+}
+
+/// Tells how often the kernel refused memory (for 1, 2, 4 … pages), and in what pieces the free one
+/// lies.
+fn memory() {
+    let groups = std::fs::read_to_string("/proc/ultar/gruppen").unwrap_or_default();
+    for line in groups.lines() {
+        if line.starts_with("abgelehnt") || line.starts_with("freie-bloecke") {
+            println!("SICHERUNG: {line}");
+        }
+    }
+}
+
+/// Bytes this program has read from drives so far, as the kernel counts them.
+fn read_so_far() -> u64 {
+    let io = need(std::fs::read_to_string("/proc/self/io"), "/proc/self/io");
+    let line = io.lines().find_map(|l| l.strip_prefix("read_bytes: "));
+    line.and_then(|n| n.trim().parse().ok())
+        .unwrap_or_else(|| fail("no read_bytes in /proc/self/io"))
 }
 
 /// Goes on with what worked, or says what did not.
@@ -118,8 +142,8 @@ fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// Flips a byte in the middle of the largest file of the backup.
-fn damage(drive: &Path) {
+/// Flips a byte in the middle of the largest file of the backup; the bytes of all of them.
+fn damage(drive: &Path) -> u64 {
     let Some(backup) = found(drive).pop() else {
         fail("no backup on the drive");
     };
@@ -132,6 +156,7 @@ fn damage(drive: &Path) {
     let middle = bytes.len() / 2;
     bytes[middle] ^= 1;
     need(std::fs::write(data.join(name), bytes), "the damage");
+    packs.iter().map(|(_, bytes)| bytes.len() as u64).sum()
 }
 
 /// 14 November 2023.
@@ -147,6 +172,7 @@ fn date(path: &Path, give: bool) -> SystemTime {
 }
 
 fn everything(device: &Device) {
+    let before_all = read_so_far();
     for i in 0..200u64 {
         device.put(
             &format!("Ordner/Blatt {i}.txt"),
@@ -189,11 +215,19 @@ fn everything(device: &Device) {
     }
     println!("SICHERUNG: mit ihrem Datum zurueck");
     need(device.order(Order::Check), "the check");
-    damage(&device.drive);
+    let size = damage(&device.drive);
     match device.order(Order::Check) {
-        Err(Fault::Damaged) => println!("SICHERUNG: OK {}", versions[1].files),
+        Err(Fault::Damaged) => {}
         other => fail(&format!("damage is not noticed: {other:?}")),
     }
+    let read = read_so_far() - before_all;
+    let told = format!("{} MB read for a backup of {} MB", read >> 20, size >> 20);
+    if read > MOST_READ * size {
+        fail(&told);
+    }
+    println!("SICHERUNG: {told}");
+    memory();
+    println!("SICHERUNG: OK {}", versions[1].files);
 }
 
 fn remove(device: &Device, name: &str) -> std::io::Result<()> {

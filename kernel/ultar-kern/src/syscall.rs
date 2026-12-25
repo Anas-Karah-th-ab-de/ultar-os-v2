@@ -980,19 +980,25 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 return Src::Done(bytes.len() as i64);
             }
             Direct::Mem(m, pos) => {
-                let bytes = match m.read(at.unwrap_or(pos), n) {
-                    Ok(b) => b,
-                    Err(e) => return Src::Done(e),
-                };
-                if !bytes.is_empty() && !proc::write_user(p.space(), buf, &bytes) {
-                    return Src::Done(-EFAULT);
+                // (a piece at a time: all of it at once needs as much memory again, in one piece)
+                let (from, mut done) = (at.unwrap_or(pos), 0usize);
+                while done < n {
+                    let bytes = match m.read(from + done as u64, (n - done).min(1 << 20)) {
+                        Ok(b) if !b.is_empty() => b,
+                        Err(e) if done == 0 => return Src::Done(e),
+                        _ => break,
+                    };
+                    if !proc::write_user(p.space(), buf + done as u64, &bytes) {
+                        return Src::Done(-EFAULT);
+                    }
+                    done += bytes.len();
                 }
                 if at.is_none() {
                     if let Some(FdKind::Mem(_, d)) = p.fd(fd).map(|d| &d.kind) {
-                        d.pos.fetch_add(bytes.len() as u64, Ordering::SeqCst);
+                        d.pos.fetch_add(done as u64, Ordering::SeqCst);
                     }
                 }
-                return Src::Done(bytes.len() as i64);
+                return Src::Done(done as i64);
             }
             Direct::No => {}
         }
@@ -1697,16 +1703,24 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
         }
     }
     // a large file of a disk, read only: not read as a whole (bigfile.rs)
-    let big = if acc == 0 && !creat && !trunc && !dironly { crate::bigfile::open(&path) } else { None };
-    if let Some((obj, file)) = big {
+    let read_only = acc == 0 && !creat && !trunc && !dironly;
+    let in_pages = |(obj, file)| {
         let kind = FdKind::Mem(obj, crate::ofile::MemFile::new(Some(file), loc.no_exec));
-        return with(|p| p.add_fd(Fd { kind, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF);
+        with(|p| p.add_fd(Fd { kind, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF)
+    };
+    if let Some(big) = read_only.then(|| crate::bigfile::open(&path)).flatten() {
+        return in_pages(big);
     }
     // a file that is emptied is not read before: beyond what memory holds that was refused, and nobody could write a
     // file of more than 256 MiB anew (`ENOMEM`; G1, 25.12.2026)
     let emptied = trunc && acc != 0 && matches!(fs::stat(&path), Some((0, _)));
     let stored = crate::ofile::stored_mappings();
     let found = if emptied { Some(fs::Node::File(Arc::default())) } else { fs::open(&path) };
+    if let (true, Some(fs::Node::Dev(fs::EIO_NODE))) = (read_only, &found) {
+        if let Some(file) = crate::bigfile::open_refused(&path) {
+            return in_pages(file);
+        }
+    }
     let kind = match found {
         Some(_) if creat && excl => return -EEXIST,
         Some(fs::Node::Dev(d)) => match d {

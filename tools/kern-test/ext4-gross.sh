@@ -27,7 +27,8 @@
 # Steps 11 and 12: a file with holes (200 MiB, 1 MiB of data) is written into its holes, through a mapping and
 # across its end; after a hard stop it is that, e2fsck is clean and only what was written takes room.
 # Step 16 (run after 2): the pages of the file that was read go before a program is ended at `memory.max`,
-# slowed down at `memory.high`, or refused memory because the whole machine is short (OFFEN-PLAN 7.7).
+# slowed down at `memory.high`, or refused memory because the whole machine is short (OFFEN-PLAN 7.7); and a group
+# of 24 MiB reads a file of 40 MiB, which the kernel would hold in memory as a whole.
 # Steps 13 to 15: the same on an ext3, whose files have no extents (3.9): written, read back, grown, holes
 # written, e2fsck clean after every hard stop. Before 24.12.2026 a file written there got extents – damage to
 # e2fsck, which clears such a file –, nothing new could be made, and opening a large one for writing was EFBIG.

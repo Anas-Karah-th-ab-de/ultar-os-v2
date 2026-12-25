@@ -177,6 +177,11 @@ pub(super) fn open_at(path: &str) -> Option<Arc<Mutex<Content>>> {
     known(path)?.content()
 }
 
+/// Whether somebody has the file at `path` open and its bytes in memory: they may be newer than those on the disk.
+pub fn is_open(path: &str) -> bool {
+    open_at(path).is_some()
+}
+
 /// Whether `path` is `at` or lies below it.
 fn within(path: &str, at: &str) -> bool {
     path.strip_prefix(at).is_some_and(|r| r.is_empty() || r.starts_with('/'))

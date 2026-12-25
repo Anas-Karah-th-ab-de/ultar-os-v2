@@ -17,7 +17,8 @@
 //   grossdatei neu <dir>      opens the existing file with O_TRUNC and writes a few bytes: it is not read before that
 //                             (refused with ENOMEM until 25.12.2026); ends with "GROSSDATEI: NEU OK"
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
-//                             ended or slowed down for them (OFFEN-PLAN 7.7); ends with "GROSSDATEI: KNAPP OK"
+//                             ended or slowed down for them (OFFEN-PLAN 7.7); a file that would fit in memory as a
+//                             whole is read by a group that has less than its size; ends with "GROSSDATEI: KNAPP OK"
 // Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
 // such a file work (refused before 23.12.2026: ESPIPE, EINVAL, ENOMEM).
 #include <errno.h>
@@ -502,9 +503,42 @@ static int in_group(const char *path, long mb, long more) {
   if (st) printf("GROSSDATEI: (the child ended with status %#x)\n", st);
   return st == 0;
 }
-static int do_tight(const char *path) {
+// child in the group: reads the file of `mb` MiB at `path` in large pieces, for which the group has no room either
+static int larger_than_group(const char *path, long mb) {
+  if (!put_in("cgroup.procs", "0")) return 2;
+  int fd = open(path, O_RDONLY);
+  if (fd < 0) return printf("GROSSDATEI: FEHLER open: %s\n", strerror(errno)), fflush(stdout), 3;
+  int ok = same(fd, 0, (uint64_t)mb * MB, 1) && read(fd, got, 1) == 0 && same(fd, MB / 2 + 7, 3 * (uint64_t)MB, 0);
+  static unsigned char large[8 * MB];
+  ssize_t n = pread(fd, large, sizeof large, 5 * (off_t)MB);
+  for (int i = 0; ok && i < 8; i++) {
+    gen((uint64_t)(5 + i) * MB, want, MB);
+    ok = n == (ssize_t)sizeof large && memcmp(large + i * MB, want, MB) == 0;
+  }
+  if (!ok) printf("GROSSDATEI: FEHLER content, or pread gave %zd of %zu bytes\n", n, sizeof large);
+  return fflush(stdout), !ok;
+}
+// a file that memory holds as a whole (below 64 MiB): opened by a group with less memory than that it is read page by
+// page (`ENOMEM` until 25.12.2026, also where free memory lay in pieces – the backup's packs on CI)
+static int do_middle(const char *dir) {
+  char path[512];
+  snprintf(path, sizeof path, "%s/mittel", dir);
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644), st = -1;
+  for (uint64_t i = 0; fd >= 0 && i < 40; i++) {
+    fill(i);
+    if (write(fd, buf, MB) != MB) return line(0, "a file of 40 MiB written");
+  }
+  int ok = line(close(fd) == 0 && put_in("memory.max", "24M"), "a file of 40 MiB, a group of 24 MiB");
+  fflush(stdout);
+  pid_t c = fork();
+  if (c == 0) _exit(larger_than_group(path, 40));
+  ok = line(waitpid(c, &st, 0) == c && st == 0, "who has less memory than the file reads it all the same") && ok;
+  return unlink(path) == 0 && put_in("memory.max", "96M") && ok;
+}
+static int do_tight(const char *path, const char *dir) {
   long before = number_in("/proc/ultar/gruppen", "zurueckgeholt ");
   int ok = line(mkdir(GROUP, 0755) == 0 && put_in("memory.max", "96M"), "a group of 96 MiB");
+  ok = do_middle(dir) && ok;
   ok = line(in_group(path, 40, 80), "the pages of a file that was read go before its reader is ended at memory.max") && ok;
   ok = line(number_in(GROUP "/memory.events", "oom_kill ") == 0, "nobody was ended") && ok;
   ok = line(put_in("memory.max", "max") && put_in("memory.high", "96M") && in_group(path, 40, 80), "they go before it is slowed down at memory.high") && ok;
@@ -539,7 +573,7 @@ int main(int argc, char **argv) {
     return argv[1][0] == 'v' ? do_verify_holes(path) : do_holes(path);
   }
   if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
-  if (strcmp(argv[1], "knapp") == 0) return do_tight(path);
+  if (strcmp(argv[1], "knapp") == 0) return do_tight(path, argv[2]);
   if (strcmp(argv[1], "neu") == 0) return do_anew(path);
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
