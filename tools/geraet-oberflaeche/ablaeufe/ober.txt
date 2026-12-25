@@ -308,6 +308,18 @@ root rm -rf /data/ultar/appdata/editor/.local
 app settings settings://accessibility
 warte =Bildschirmleser :: 60
 root? OBER sprache: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh sprache pruefer
+# b) mit Tasten: Suchfeld, ein Buchstabe, das nächste Feld – jedes sagt er an (am G1 hinhören: „Einstellungen durchsuchen“, dann „a“)
+root (for i in $(seq 200); do pidof espeak-ng; sleep 0.2; done) >/tmp/leser.txt 2>/dev/null </dev/null &
+root usettings set accessibility.screen_reader true
+pause 5
+taste strg+f
+pause 3
+text a
+pause 3
+taste tab
+pause 3
+root usettings reset accessibility.screen_reader
+root? ^gesprochen$ :: n=$(sort -u /tmp/leser.txt | wc -l); [ "$n" -ge 3 ] && echo gesprochen || echo "nur $n Ansagen"
 neu
 app editor files://documents/ober-emoji.txt
 warte ober-emoji.txt :: 60
