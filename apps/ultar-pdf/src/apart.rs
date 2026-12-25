@@ -169,11 +169,7 @@ pub struct Pdf {
 
 impl Pdf {
     /// Opens the document `bytes` with `password` (empty: without one) while `stop` says no.
-    pub fn open(
-        bytes: Bytes,
-        password: &str,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<Pdf, OpenError> {
+    pub fn open(bytes: Bytes, password: &str, stop: &dyn Fn() -> bool) -> Result<Pdf, OpenError> {
         let (library, head) = begin(&bytes, password, stop)?;
         let Head { mut info, sizes } = head;
         // (what the window counts on)
@@ -211,9 +207,11 @@ impl Pdf {
         }
         let mut library = match self.library.take() {
             Some(library) => library,
-            None => begin(&self.bytes, &self.password, stop)
-                .map_err(|_| Lost::Broken)?
-                .0,
+            None => {
+                begin(&self.bytes, &self.password, stop)
+                    .map_err(|_| Lost::Broken)?
+                    .0
+            }
         };
         let answer = library.ask(&self.bytes, &ask.sent()?, bounds, stop);
         match (&answer, page) {
