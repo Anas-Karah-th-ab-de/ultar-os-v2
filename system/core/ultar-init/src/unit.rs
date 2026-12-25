@@ -20,6 +20,9 @@ pub const CRASH_LIMIT: usize = 10;
 /// Longest pause before a restart.
 pub const MAX_BACKOFF: Duration = Duration::from_secs(30);
 
+/// Pause of a driver process after a crash loop (`restart = "driver"`).
+pub const DRIVER_REST: Duration = Duration::from_secs(300);
+
 /// Where a service is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnitState {

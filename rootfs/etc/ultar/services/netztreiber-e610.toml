@@ -17,7 +17,7 @@ geraete = ["8086:57b0", "8086:57b1"]
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-restart = "on-failure"
+restart = "driver"
 
 [cgroup]
 "memory.max" = "16M"

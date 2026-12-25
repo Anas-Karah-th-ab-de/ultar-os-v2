@@ -110,6 +110,10 @@ pub enum Restart {
     /// back-off (the lock screen: a session must never stay locked without one, see
     /// docs/COMPOSITOR.md §8a).
     Essential,
+    /// Only after a failure, and never given up for good: after a crash loop the device rests
+    /// [`crate::unit::DRIVER_REST`], then its driver gets one more try each time (a driver process:
+    /// what crashed it – a peer, a stick, the device itself – may be gone by then).
+    Driver,
 }
 
 /// Parent of the service's memory group.

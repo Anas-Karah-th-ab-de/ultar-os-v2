@@ -15,6 +15,7 @@ pub mod events;
 pub mod hotplug;
 pub mod platform;
 pub mod recover;
+pub mod rueckfall;
 pub mod sysfs;
 mod sysfs_char;
 pub mod usb;
@@ -444,6 +445,7 @@ pub fn poll() {
     crate::testfehler::poll();
     usb::poll();
     recover::poll();
+    rueckfall::poll();
     // hot-plug slots and errors of PCI Express
     crate::pcie::poll();
     // file systems of a disk a driver process announced since (a USB stick behind ultar-usbtreiber)

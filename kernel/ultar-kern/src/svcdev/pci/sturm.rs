@@ -16,6 +16,9 @@ static HOLDER: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 /// Per slot: bus << 16 | device << 8 | function, + 1 (0: free).
 static ADDR: [AtomicU32; SLOTS] = [const { AtomicU32::new(0) }; SLOTS];
 
+/// The devices a process bound so far ([`key`]) and when it did so first (ms since the start of the kernel).
+static FIRST: spin::Mutex<[(u32, u64); SLOTS]> = spin::Mutex::new([(0, 0); SLOTS]);
+
 /// Per slot: the DMA faults of its device since it was bound.
 static FAULTS: spin::Mutex<[Faults; SLOTS]> = spin::Mutex::new([const { Faults::NONE }; SLOTS]);
 /// Driver processes ended because their device kept faulting (`/proc/ultar/pci-griffe`).
@@ -30,6 +33,17 @@ pub(super) fn bound(slot: usize, tgid: u64, bdf: (u8, u8, u8)) {
     FAULTS.lock()[slot] = Faults::NONE;
     HOLDER[slot].store(tgid, Ordering::Release);
     ADDR[slot].store(key(bdf), Ordering::Release);
+    let mut first = FIRST.lock();
+    if !first.iter().any(|f| f.0 == key(bdf)) {
+        if let Some(free) = first.iter_mut().find(|f| f.0 == 0) {
+            *free = (key(bdf), crate::arch::uptime_ms());
+        }
+    }
+}
+
+/// When a process first bound the device (ms since the start of the kernel).
+pub fn first_bound(bdf: (u8, u8, u8)) -> Option<u64> {
+    FIRST.lock().iter().find(|f| f.0 == key(bdf)).map(|f| f.1)
 }
 
 /// The process group that holds `slot` (0: free).
