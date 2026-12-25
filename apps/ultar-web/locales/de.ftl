@@ -104,7 +104,7 @@ web.refused.outside = Hierher führt eine Seite aus deinem Heimnetz. Der Browser
 web.refused.unreachable = Diese Website ist nicht erreichbar. Adresse prüfen oder später noch einmal versuchen.
 # Ein Zertifikat, das der Browser nicht annimmt (OFFEN-PLAN 2.25)
 web.cert.title = Diese Seite kann sich nicht ausweisen
-web.cert.expired = Ihr Ausweis (Zertifikat) ist seit dem {until} abgelaufen. Ob hier wirklich {host} antwortet, ist deshalb nicht sicher, und der Browser öffnet die Seite nicht. Heute ist auf diesem Gerät der {today}. Stimmt das nicht, stelle zuerst die Uhr. Sonst kann das nur beheben, wer die Seite betreibt.
+web.cert.expired = Der Ausweis (Zertifikat) ist seit dem {until} abgelaufen. Ob hier wirklich {host} antwortet, ist deshalb nicht sicher, und der Browser öffnet die Seite nicht. Heute ist auf diesem Gerät der {today}. Stimmt das nicht, stelle zuerst die Uhr. Sonst kann das nur beheben, wer die Seite betreibt.
 web.cert.name = Der Ausweis (Zertifikat), den sie zeigt, gilt nicht für {host}. Vielleicht ist die Adresse falsch geschrieben, oder jemand gibt sich für diese Seite aus. Der Browser öffnet sie deshalb nicht.
 web.cert.issuer = Wer ihren Ausweis (Zertifikat) ausgestellt hat, kennt dieses Gerät nicht. So könnte sich jeder für {host} ausgeben und mitlesen. Der Browser öffnet die Seite deshalb nicht. Beheben kann das nur, wer sie betreibt.
 web.cert.revoked = Der Ausweis (Zertifikat) von {host} wurde zurückgezogen. Das geschieht, wenn er gestohlen wurde oder nicht mehr gelten soll. Der Browser öffnet die Seite deshalb nicht. Beheben kann das nur, wer sie betreibt.
