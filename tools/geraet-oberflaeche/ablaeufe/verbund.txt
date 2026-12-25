@@ -75,7 +75,8 @@ rolle 0.58 0.6 30
 klick =Kopplung aufheben
 warte Kopplung mit diesem Gerät aufheben
 foto frage
-klick =Kopplung aufheben #-1
+# (der Knopf der Frage steht über dem der Seite)
+klick =Kopplung aufheben #1
 weg Pruefhandy
 klick Deine eigenen Geräte finden sich @640,-12
 warte Der Verbund ist aus
