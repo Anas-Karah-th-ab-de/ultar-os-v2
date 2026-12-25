@@ -22,6 +22,8 @@ pub struct AskHandoff {
     pub size: Option<u64>,
     /// How it would arrive.
     pub stage: Stage,
+    /// The file is a draft: changes the other device has not saved. (Version 2)
+    pub draft: bool,
 }
 
 /// Answer to [`AskHandoff`].
@@ -54,7 +56,7 @@ impl Call for AskHandoff {
 }
 
 impl Message for AskHandoff {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 impl Message for HandoffDecision {
     const VERSION: u16 = 2;

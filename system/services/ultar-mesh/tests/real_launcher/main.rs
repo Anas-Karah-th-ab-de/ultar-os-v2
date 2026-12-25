@@ -131,6 +131,8 @@ fn goes_on(a: &Device, b: &Device, desk: &str) -> String {
     let open = std::fs::File::open(&letter).unwrap();
     let offer = FileOffer {
         service: MESH.to_owned(),
+        draft: None,
+        place: None,
     };
     let offered = a.editor.call_with_fds(&offer, &[open.as_fd()], WAIT);
     let report = SetActivity {
@@ -140,6 +142,7 @@ fn goes_on(a: &Device, b: &Device, desk: &str) -> String {
             uri: Some(uri.clone()),
             file: Some(offered.unwrap().0.offer),
         }),
+        window: Some(1),
     };
     assert!(call(&a.editor, &report).unwrap().ok);
     let incoming = b.shell.subscribe::<HandoffIncoming>().unwrap();

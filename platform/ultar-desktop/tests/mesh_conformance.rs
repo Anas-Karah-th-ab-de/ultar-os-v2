@@ -301,6 +301,7 @@ fn incoming_surface(lang: Lang, theme: ThemeKind) -> (View, (f32, f32), Vec<(Str
             app: "org.ultar.editor".into(),
             size: Some(1_258_291),
             stage: Stage::State,
+            draft: false,
         }),
         0,
     );

@@ -12,10 +12,7 @@ impl Handover {
         }
         lock(&self.tickets).clear();
         lock(&self.used).clear();
-        let mut offers = lock(&self.offers);
-        offers.open.clear();
-        offers.armed = None;
-        drop(offers);
+        lock(&self.offers).forget(None);
         let parts = std::mem::take(&mut lock(&self.receiving).open);
         if let Ok(dir) = self.folder(RECEIVE_AREA, &[]) {
             for part in parts {
@@ -78,7 +75,7 @@ impl Handover {
                 removed += 1;
             }
         }
-        lock(&self.offers).open.retain(|o| o.caller != caller);
+        lock(&self.offers).forget(Some(caller));
         removed
     }
 }

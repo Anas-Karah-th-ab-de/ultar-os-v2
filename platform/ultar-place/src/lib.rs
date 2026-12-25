@@ -44,6 +44,14 @@ pub struct Place {
     pub name: String,
 }
 
+impl Place {
+    /// The file's address ([`place_of`] reads it).
+    pub fn address(&self) -> String {
+        let folder = self.folder.iter().map(String::as_str);
+        uri_of(folder.chain([self.name.as_str()]))
+    }
+}
+
 fn decode(part: &str) -> Option<String> {
     let raw = part.as_bytes();
     let mut out = Vec::with_capacity(raw.len());
@@ -183,9 +191,7 @@ mod tests {
         let p = place_of("files://media-pictures/%D8%B1%D8%AD%D9%84%D8%A9/a%20b.JPG").unwrap();
         assert_eq!(p.folder, ["media-pictures", "رحلة"]);
         assert_eq!(p.name, "a b.JPG");
-        let names = p.folder.iter().map(String::as_str);
-        let back = uri_of(names.chain([p.name.as_str()]));
-        assert_eq!(place_of(&back), Some(p));
+        assert_eq!(place_of(&p.address()), Some(p));
         assert_eq!(uri_of(["documents", "50% /x"]), "files://documents/50%25%20%2Fx");
         assert_eq!(
             place_of("files://removable/USB/x.png#1").unwrap().folder,

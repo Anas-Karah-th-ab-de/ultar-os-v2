@@ -226,6 +226,7 @@ fn editor_shows_a_letter(a: &Device) -> std::path::PathBuf {
             uri: Some(format!("file://{}#line=3", source.display())),
             file: Some(source.to_str().unwrap().to_owned()),
         }),
+        window: Some(1),
     };
     assert_eq!(call(&editor, &set).unwrap(), Done { ok: true });
     source
@@ -263,6 +264,7 @@ fn phone_swipes_the_card(a: &Device) -> ultar_mobile::Mobile {
             uri: None,
             file: None,
         }),
+        window: None,
     };
     let _ = call(&a.shell, &shell_set);
     let outcome = call(&a.shell, &HandoffSend { target: device }).unwrap();

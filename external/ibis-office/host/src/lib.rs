@@ -5,7 +5,9 @@
 //! the start: it turns the `files://<area>/<path>` addresses of the launcher into paths below the cell's
 //! areas, points the program at its data area and starts it. The program shows its windows itself through the
 //! Ultar compositor (the client in `patches/forks/gpui-pre-linux`) and draws with the Vulkan drivers of the
-//! system's own graphics packages, shipped in the package ([`RUNTIME`]). The starter opens no socket and reads no file.
+//! system's own graphics packages, shipped in the package ([`RUNTIME`]). The starter reads no file;
+//! it opens the documents of the start only to offer them for handing over to another device of
+//! the person ([`document`]).
 //!
 //! The same package holds `ultar-office-agent`, the bus service `office` through which the local helper reads
 //! and changes documents ([`agent`], [`run`]).
@@ -122,6 +124,16 @@ pub fn path_of(uri: &str, areas: &Path) -> Option<PathBuf> {
         parts += 1;
     }
     (parts >= 2).then_some(path)
+}
+
+/// The document the office shows after a start with `uri`: its address without a place in it, its
+/// name (the window's title has it) and its path below `areas`. The starter tells the device mesh
+/// so, for "continue on another device" (`ultar_pick::opened`): the office itself says nothing.
+pub fn document(uri: &str, areas: &Path) -> Option<(String, String, PathBuf)> {
+    let path = path_of(uri, areas)?;
+    let address = uri.split_once('#').map_or(uri, |(file, _)| file);
+    let name = path.file_name()?.to_str()?.to_owned();
+    Some((address.to_owned(), name, path))
 }
 
 /// `%XX` decoded; `None` when the result is not UTF-8 or an escape is cut short.

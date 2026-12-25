@@ -78,6 +78,7 @@ mod bus {
                 uri: Some(p.url),
                 file: None,
             }),
+            window: Some(std::process::id()),
         }
     }
 
