@@ -1,6 +1,8 @@
 //! Contract of the removable-drive service: mounted drives of the person in front, ejecting
 //! them and mounting an ejected one again.
 
+use super::volumes_crypt::Encrypted;
+use super::volumes_disks::DiskWork;
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +26,15 @@ impl DriveKind {
     pub fn removable(self) -> bool {
         self != DriveKind::Disk
     }
+
+    /// Stable lower-case word (`ultar_i18n::units::drive_name`).
+    pub fn word(self) -> &'static str {
+        match self {
+            DriveKind::Usb => "usb",
+            DriveKind::Card => "card",
+            DriveKind::Disk => "disk",
+        }
+    }
 }
 
 /// One mounted drive.
@@ -31,18 +42,18 @@ impl DriveKind {
 pub struct Mounted {
     /// Id (kernel name of the partition, e.g. `sdb1`).
     pub id: String,
-    /// Label, or the id when the drive has none (data).
+    /// Label, or the kernel's name of the partition when the drive has none (data). Shown is
+    /// `ultar_i18n::units::drive_name` of [`Self::kind`], [`Self::label`] and
+    /// [`Self::size_bytes`] – the same name everywhere.
     pub name: String,
     /// Where the files are (`file:///…`).
     pub uri: String,
-    /// A partition of a disk built into the computer (another system's), or a drive the Ultar
-    /// kernel mounted itself: read-only, and "eject" only takes it out of the list until the
-    /// service starts again.
+    /// It stays in the computer: a partition of a built-in disk, or of the drive the system
+    /// runs from. It is neither ejected nor formatted.
     #[serde(default)]
     pub internal: bool,
-    /// USB drive, memory card or built-in disk – from the bus it is attached to, never from
-    /// whether this service can eject it (the Ultar kernel's own mounts of a USB drive are
-    /// `internal` but still a [`DriveKind::Usb`]).
+    /// USB drive, memory card or built-in disk – what the disk is it lies on, never guessed
+    /// from its file system or from whether it can be written or ejected.
     pub kind: DriveKind,
     /// The file system's label (data); empty when it has none or it is not known.
     pub label: String,
@@ -51,6 +62,8 @@ pub struct Mounted {
     /// Put in while the system was running (not there at the service's start): only such a
     /// drive is announced with a notice.
     pub plugged: bool,
+    /// Its files can only be read. (Version 6)
+    pub read_only: bool,
 }
 
 /// A drive the person in front ejected and has not pulled out yet: the service still holds it
@@ -59,12 +72,16 @@ pub struct Mounted {
 pub struct Ejected {
     /// Id (kernel name of the partition, e.g. `sdb1`).
     pub id: String,
-    /// Label, or the id when the drive has none (data).
+    /// Label, or the kernel's name of the partition when the drive has none (data).
     pub name: String,
     /// A partition of a disk built into the computer (mounted read-only again).
     pub internal: bool,
     /// USB drive, memory card or built-in disk.
     pub kind: DriveKind,
+    /// The file system's label, as [`Mounted::label`]. (Version 6)
+    pub label: String,
+    /// Size of the file system in bytes; 0 when it is not known. (Version 6)
+    pub size_bytes: u64,
 }
 
 /// The file system a drive is given by [`Format`] (board DisksFormat).
@@ -109,12 +126,21 @@ pub struct Formatting {
 /// `volumes.state` – the drives mounted for the person in front (retained).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct VolumesState {
-    /// Mounted drives.
+    /// Mounted drives with the person's files.
     pub mounted: Vec<Mounted>,
+    /// Mounted partitions a computer starts from (EFI system partitions, the parts of an Ultar
+    /// medium, Windows' recovery): nothing of the person's, so no shell and no file manager
+    /// shows them. (Version 6)
+    pub boot: Vec<Mounted>,
     /// Drives the person in front ejected that are still put in (they can be mounted again).
     pub ejected: Vec<Ejected>,
     /// Drives being formatted for the person in front, with how far it is.
     pub formatting: Vec<Formatting>,
+    /// The encrypted drives and partitions that are put in, open or closed ([`Encrypted`]).
+    /// (Version 6)
+    pub encrypted: Vec<Encrypted>,
+    /// The change of a disk that is being made, or how the last one ended. (Version 6)
+    pub work: Option<DiskWork>,
 }
 
 /// `volumes.eject` – unmount a drive so it can be pulled out.
@@ -162,6 +188,8 @@ pub enum MountOutcome {
     Unknown,
     /// The kernel refused.
     Failed,
+    /// It is encrypted: the person is being asked for its password.
+    Asked,
 }
 
 /// Answer to [`Mount`].
@@ -174,7 +202,7 @@ pub struct MountReply {
 /// `volumes.format` – erase a removable drive and give it a new, empty file system.
 /// Everything on it is lost. Only a drive that can be pulled, mounted for the person in front;
 /// never a disk built into the computer.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Format {
     /// Id of the drive ([`Mounted::id`]).
     pub id: String,
@@ -185,12 +213,16 @@ pub struct Format {
     pub wipe: bool,
     /// The new file system.
     pub fs: FileSystem,
+    /// The drive gets a password: the service asks for it in the system dialog before anything
+    /// is erased, and everything on the drive is encrypted from then on. (Version 3)
+    pub encrypt: bool,
 }
 
 /// How a [`Format`] request was taken.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FormatOutcome {
-    /// Started; a notification says when it is done (the drive is mounted again then).
+    /// Started (with [`Format::encrypt`]: the person is being asked for the password first); a
+    /// notification says when it is done (the drive is mounted again then).
     Started,
     /// No such mounted drive of the person in front.
     Unknown,
@@ -220,16 +252,19 @@ pub const MAX_USAGE: usize = 32;
 pub struct Usage {}
 
 /// How full one place is.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Space {
     /// [`INTERNAL`] or the id of a mounted drive.
     pub id: String,
-    /// Label of the drive (data); empty for the device's own storage.
+    /// Label of the drive (data); empty when it has none, and for the device's own storage.
+    /// Shown is `ultar_i18n::units::drive_name` of it.
     pub name: String,
     /// Size of the file system in bytes.
     pub total_bytes: u64,
     /// Bytes a person can still fill.
     pub free_bytes: u64,
+    /// USB drive, memory card or built-in disk. (Version 2 of [`UsageReply`])
+    pub kind: DriveKind,
 }
 
 /// Answer to [`Usage`]: the device's own storage first, then the drives mounted for the
@@ -245,16 +280,25 @@ macro_rules! version_one {
 }
 // Version 2 since `Mounted::internal` (03.12.2026), version 3 since `kind`, `label`,
 // `size_bytes` and `plugged` (04.12.2026), `VolumesState` version 4 since `ejected`
-// (10.12.2026), version 5 since `formatting` (21.12.2026); `Format` version 2 since `fs`
-// (21.12.2026): the layout on the wire changed, so a program built before that refuses the
-// message instead of misreading it (message.rs).
+// (10.12.2026), version 5 since `formatting` (21.12.2026), version 6 since `encrypted`
+// (24.12.2026); `Format` version 2 since `fs` (21.12.2026), version 3 since `encrypt`,
+// `MountReply` version 2 since `MountOutcome::Asked`, `UsageReply` version 2 since
+// `Space::kind` (24.12.2026): the layout on the wire
+// changed, so a program built before that refuses the message instead of misreading it
+// (message.rs).
 impl Message for Mounted {
     const VERSION: u16 = 3;
 }
 impl Message for VolumesState {
-    const VERSION: u16 = 5;
+    const VERSION: u16 = 6;
 }
 impl Message for Format {
+    const VERSION: u16 = 3;
+}
+impl Message for MountReply {
+    const VERSION: u16 = 2;
+}
+impl Message for UsageReply {
     const VERSION: u16 = 2;
 }
 version_one!(
@@ -262,10 +306,8 @@ version_one!(
     Eject,
     EjectReply,
     Mount,
-    MountReply,
     Usage,
     Space,
-    UsageReply,
     Formatting,
     FormatReply
 );
@@ -301,11 +343,12 @@ impl Call for Usage {
 
 #[cfg(test)]
 mod tests {
+    use super::super::volumes_disks::{DiskChange, WorkState};
     use super::*;
     use crate::message::{decode, encode};
 
     #[test]
-    fn messages_round_trip() {
+    fn the_state_travels_whole() {
         let s = VolumesState {
             mounted: vec![Mounted {
                 id: "sdb1".into(),
@@ -316,12 +359,16 @@ mod tests {
                 label: "STICK".into(),
                 size_bytes: 32 << 30,
                 plugged: true,
+                read_only: true,
             }],
+            boot: vec![Mounted::default()],
             ejected: vec![Ejected {
                 id: "sdc1".into(),
                 name: "CARD".into(),
                 internal: false,
                 kind: DriveKind::Card,
+                label: "CARD".into(),
+                size_bytes: 8 << 30,
             }],
             formatting: vec![Formatting {
                 id: "sdd1".into(),
@@ -330,9 +377,26 @@ mod tests {
                 wipe: true,
                 percent: 64,
             }],
+            encrypted: vec![Encrypted {
+                id: "kern:usb0-2048".into(),
+                name: "usb0-2048".into(),
+                internal: false,
+                kind: DriveKind::Usb,
+                size_bytes: 64 << 30,
+                open: true,
+            }],
+            work: Some(DiskWork {
+                disk: "usb0".into(),
+                what: DiskChange::NewTable,
+                state: WorkState::Running(40),
+            }),
         };
         assert_eq!(decode::<VolumesState>(&encode(&s).unwrap()).unwrap(), s);
-        assert_eq!(<VolumesState as Message>::VERSION, 5);
+        assert_eq!(<VolumesState as Message>::VERSION, 6);
+    }
+
+    #[test]
+    fn messages_round_trip() {
         let m = MountReply {
             outcome: MountOutcome::Failed,
         };
@@ -347,9 +411,9 @@ mod tests {
         let u = UsageReply {
             places: vec![Space {
                 id: INTERNAL.into(),
-                name: String::new(),
                 total_bytes: 64 << 30,
                 free_bytes: 20 << 30,
+                ..Space::default()
             }],
         };
         assert_eq!(decode::<UsageReply>(&encode(&u).unwrap()).unwrap(), u);
@@ -362,9 +426,10 @@ mod tests {
             label: "DATA".into(),
             wipe: false,
             fs: FileSystem::Ext4,
+            encrypt: true,
         };
         assert_eq!(decode::<Format>(&encode(&f).unwrap()).unwrap(), f);
-        assert_eq!(<Format as Message>::VERSION, 2);
+        assert_eq!(<Format as Message>::VERSION, 3);
         assert_eq!(
             [FileSystem::Fat32, FileSystem::ExFat, FileSystem::Ext4].map(FileSystem::max_label),
             [11, 11, 16]

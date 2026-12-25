@@ -190,7 +190,7 @@ impl Checkbox {
         let slot = style::take_start(&mut inner, BOX, direction);
         style::take_start(&mut inner, GAP.points(), direction);
         let mark = style::centered(slot, Size::new(BOX, BOX));
-        self.paint_box(p, mark, v);
+        paint_box(p, mark, v, (self.checked, self.mixed));
         if v.loading {
             // Boards: the box keeps its state; a `text_muted` ring replaces the mark.
             let muted = p.color(ColorRole::TextMuted);
@@ -261,51 +261,56 @@ impl Checkbox {
             p.text(&sub, at, TextAlign::Start, muted);
         }
     }
+}
 
-    /// The box: accent fill with an `accent_text` edge and a dark mark when checked or
-    /// mixed; a `control_border` outline when unchecked (red with an error).
-    fn paint_box(&self, p: &mut Painter<'_>, mark: Rect, v: &Visual) {
-        let border = p.hairline();
-        if self.checked || self.mixed {
-            let on = p.color(ColorRole::OnAccent);
-            let fill = style::filled(p.color(ColorRole::Accent), on, v);
-            p.fill(mark, Some(Radius::Control), fill);
-            let edge = p.color(if v.error {
-                ColorRole::Danger
-            } else {
-                ColorRole::AccentText
-            });
-            p.stroke(mark, Some(Radius::Control), border, edge);
-            if v.loading {
-                return;
-            }
-            if self.mixed {
-                let middle = mark.center();
-                let half = Space::S8.points() / 2.0 + Space::S4.points() / 2.0;
-                let (from, to) = (
-                    Point::new(middle.x - half, middle.y),
-                    Point::new(middle.x + half, middle.y),
-                );
-                p.line(from, to, size::STROKE, on);
-            } else {
-                p.icon(
-                    IconId::Check,
-                    mark,
-                    size::ICON_SMALL,
-                    QuarterTurns::None,
-                    on,
-                );
-            }
+/// The box: accent fill with an `accent_text` edge and a dark mark when checked or
+/// mixed; a `control_border` outline when unchecked (red with an error).
+pub(crate) fn paint_box(
+    p: &mut Painter<'_>,
+    mark: Rect,
+    v: &Visual,
+    (checked, mixed): (bool, bool),
+) {
+    let border = p.hairline();
+    if checked || mixed {
+        let on = p.color(ColorRole::OnAccent);
+        let fill = style::filled(p.color(ColorRole::Accent), on, v);
+        p.fill(mark, Some(Radius::Control), fill);
+        let edge = p.color(if v.error {
+            ColorRole::Danger
         } else {
-            let bg = p.color(style::neutral_background(v));
-            p.fill(mark, Some(Radius::Control), bg);
-            let edge = p.color(if v.error {
-                ColorRole::Danger
-            } else {
-                ColorRole::ControlBorder
-            });
-            p.stroke(mark, Some(Radius::Control), border, edge);
+            ColorRole::AccentText
+        });
+        p.stroke(mark, Some(Radius::Control), border, edge);
+        if v.loading {
+            return;
         }
+        if mixed {
+            let middle = mark.center();
+            let half = Space::S8.points() / 2.0 + Space::S4.points() / 2.0;
+            let (from, to) = (
+                Point::new(middle.x - half, middle.y),
+                Point::new(middle.x + half, middle.y),
+            );
+            p.line(from, to, size::STROKE, on);
+        } else {
+            p.icon(
+                IconId::Check,
+                mark,
+                size::ICON_SMALL,
+                QuarterTurns::None,
+                on,
+            );
+        }
+    } else {
+        let bg = p.color(style::neutral_background(v));
+        p.fill(mark, Some(Radius::Control), bg);
+        let edge = p.color(if v.error {
+            ColorRole::Danger
+        } else {
+            ColorRole::ControlBorder
+        });
+        p.stroke(mark, Some(Radius::Control), border, edge);
     }
 }
 

@@ -333,6 +333,7 @@ fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingReque
                 name: text(Way::DriveName),
                 total_bytes: 64_000_000_000,
                 free_bytes: 12_000_000_000,
+                ..Space::default()
             }],
         }),
         "settings.get" => {

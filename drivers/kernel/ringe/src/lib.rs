@@ -16,6 +16,7 @@
 //! * [`rtl8139`]: Realtek RTL8139, Kopf im Empfangs-Ringpuffer – Status, Länge, Schritt zum nächsten Kopf;
 //! * [`vmxnet3`]: Abschlüsse der VMware-Netzkarte – Ringplatz, Länge, nur Unterwegs-Befindliches;
 //! * [`neustart`]: wie oft ein Gerät, das sich selbst aufgab, zurückgesetzt und neu eingerichtet wird;
+//! * [`pflege`]: die wenigen Befehle für Gesundheit und Selbstlöschung eines Laufwerks (NVMe, ATA), als reine Bitfelder;
 //! * [`uhr`]: Echtzeituhr – sechs Register, die nur zusammen gelten, werden nie über eine Umstellung hinweg gemischt.
 //!
 //! Die Tests in `tests.rs` füttern jede Prüfung zusätzlich mit Zufallswerten (eigener xorshift-Generator,
@@ -28,6 +29,7 @@
 pub mod e1000;
 pub mod neustart;
 pub mod nvme;
+pub mod pflege;
 pub mod rtl8139;
 pub mod rtl8169;
 pub mod uhr;

@@ -6,7 +6,9 @@
 
 use super::VoiceService;
 use crate::job::Work;
+use crate::parts::{Errors, Trial};
 use std::time::{Duration, Instant};
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::sysdialog::{AskOwner, AuthResult, Doubt, CALL_TIMEOUT_MS};
 use ultar_svckit::Bus;
 
@@ -14,6 +16,23 @@ use ultar_svckit::Bus;
 const ANSWER: Duration = Duration::from_millis(CALL_TIMEOUT_MS);
 
 impl VoiceService {
+    /// Another person is in front, or nobody: their choice and their trained words count from
+    /// now on, nothing of the person before – no word, no take under way, no confirmation.
+    pub(super) fn follow_person(&mut self, state: SessionState, bus: &Bus<'_, Self>) {
+        if !self.owner.front.follow(state) {
+            return;
+        }
+        self.store.turn_to(self.owner.front.user());
+        (self.settings, self.enrol) = self.store.load();
+        self.pending = Default::default();
+        self.test = Trial::default();
+        self.errors = Errors::default();
+        self.owner.locked();
+        self.pipe.accept_next_speaker(false);
+        self.pipe.cancel();
+        self.apply(bus);
+    }
+
     pub(super) fn refuse(&mut self, bus: &Bus<'_, Self>) {
         let mut said = vec!["voice.say.not_standard_user"];
         if self.owner.may_ask(self.locked, Instant::now()) && self.ask_owner(bus) {

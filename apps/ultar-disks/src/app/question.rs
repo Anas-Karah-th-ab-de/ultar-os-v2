@@ -23,7 +23,7 @@ impl DisksApp {
         }
         // the choices scroll between the title and the buttons when the window is low
         let high = (self.ui.size().h - CHROME).clamp(CHROME, BODY_MAX);
-        let scroll = Scroll::new().flex(Flex::column().gap(Space::S12));
+        let scroll = Scroll::new().flex(BODY);
         let body = self
             .ui
             .add_sized(dialog, scroll, Sizing::AUTO.with_height(high))?;
@@ -61,9 +61,13 @@ impl DisksApp {
         Ok(())
     }
 
-    /// The two choices of the question: the file system and the way of erasing (on a phone
-    /// as rows without their second line).
-    fn choices(&mut self, body: NodeId, ask: &Ask, compact: bool) -> Result<(), UiError> {
+    /// The choice of a file system, with what reads it (on a phone as rows without that line).
+    pub(super) fn fs_choice(
+        &mut self,
+        body: NodeId,
+        chosen: FileSystem,
+        compact: bool,
+    ) -> Result<(), UiError> {
         let mut fs = RadioGroup::new(
             Label::key("disks.format.fs"),
             FILE_SYSTEMS
@@ -81,9 +85,16 @@ impl DisksApp {
                 fs = fs.detail(i, Label::key(fs_what(*f)));
             }
         }
-        let chosen = FILE_SYSTEMS.iter().position(|f| *f == ask.fs).unwrap_or(0);
+        let chosen = FILE_SYSTEMS.iter().position(|f| *f == chosen).unwrap_or(0);
         let fs = self.ui.add(body, fs.selected(chosen))?;
         self.buttons.push((fs, Target::FileSystem));
+        Ok(())
+    }
+
+    /// The choices of the question: the file system, the way of erasing (on a phone as rows
+    /// without their second line), whether it gets a password.
+    fn choices(&mut self, body: NodeId, ask: &Ask, compact: bool) -> Result<(), UiError> {
+        self.fs_choice(body, ask.fs, compact)?;
         let erase = RadioGroup::new(
             Label::key("disks.format.erase"),
             vec![
@@ -102,12 +113,21 @@ impl DisksApp {
         };
         let erase = self.ui.add(body, erase)?;
         self.buttons.push((erase, Target::Erase));
+        let encrypt = Checkbox::new(Label::key("disks.format.encrypt"), ask.encrypt)
+            .sublabel(Label::key("disks.format.encrypt_what"));
+        let encrypt = self.ui.add(body, encrypt)?;
+        self.buttons.push((encrypt, Target::Encrypt));
+        self.warning(body, ask, compact)
+    }
+
+    /// What is lost; of an encrypted drive the key too, so that nobody reads its old content.
+    fn warning(&mut self, body: NodeId, ask: &Ask, compact: bool) -> Result<(), UiError> {
         let name = self.name_of(&ask.id);
-        let mut warn = InfoBar::new(
-            Tone::Danger,
-            Label::key_with("disks.format.lost", &[("name", &name)]),
-        );
-        if !compact {
+        let lost = Label::key_with("disks.format.lost", &[("name", &name)]);
+        let mut warn = InfoBar::new(Tone::Danger, lost);
+        if ask.locked {
+            warn = warn.message(Label::key("disks.format.key_lost"));
+        } else if !compact {
             warn = warn.message(Label::key("disks.confirm.flash"));
         }
         self.ui.add(body, warn)?;
@@ -180,7 +200,19 @@ impl DisksApp {
         self.asking = None;
         let (id, label) = (ask.id.clone(), ask.name.trim().to_owned());
         let name = self.name_of(&id);
-        let started = self.port.format(&id, &label, ask.wipe, ask.fs);
+        let started = self.port.format(&Format {
+            id: id.clone(),
+            label: label.clone(),
+            wipe: ask.wipe,
+            fs: ask.fs,
+            encrypt: ask.encrypt,
+        });
+        if started && ask.encrypt {
+            // the system dialog asks for the password first; the service's list says when it
+            // begins
+            self.notice = None;
+            return;
+        }
         if started {
             self.drives.retain(|d| d.id != id);
             // the dialog with the per cent shows at once; the service's list follows
