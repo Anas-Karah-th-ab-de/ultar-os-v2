@@ -1,6 +1,6 @@
 # Treiber
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Treiberentwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Treiberentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -25,8 +25,60 @@ Ein Treiber verarbeitet Daten fremder Hardware. Ein Fehler darin soll nur dieses
 Welche Geräte außerhalb des Kerns laufen, legen `drivers::USER_MODE` und die Datei `\ultar\treiberprozess` auf der Startpartition fest.
 Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel nicht mehr frei.
 
-Antwortet ein NVMe-, AHCI- oder xHCI-Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird
-(QEMU, 24.12.2026). Für HDA und Netzkarten fehlt das noch (OFFEN-PLAN 7.18).
+Antwortet ein Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird: NVMe, AHCI, xHCI, HDA und
+Netzkarten (QEMU, 25.12.2026). Meldet eine Steckkarte einen PCIe-Fehler, startet der Kern sie neu oder lässt sie los.
+Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
+
+## Einen Treiber aus dem Kern nehmen
+
+Umgezogen wird je Klasse: `netz wlan ton usb usb4 npu anzeige zufall`.
+
+| Regel | Stelle |
+|---|---|
+| Ab Werk gilt `AB_WERK`, heute leer. Die Schalterdatei ersetzt es ganz, das Wort `kern` holt alles zurück. | `drivers/kernel/ringe/src/prozess.rs` |
+| Hat 60 s nach dem Start nie ein Prozess mit dem Gerät gearbeitet, nimmt es der Kerntreiber. Danach nie mehr, sonst wäre ein Absturz der Weg zurück in den Kern. | `devices/rueckfall.rs` |
+| Tut ein Prozess 30 s nichts, obwohl etwas wartet, wird er beendet und neu gestartet. | `svcdev/pci/haenger.rs` |
+| Antwortet der Treiber einer Platte nicht, kostet das die Frist von 10 s einmal, nicht je Auftrag. Den der Startplatte beendet der Kern, der bereitstehende Ersatz übernimmt den Auftrag. | `svcdev/pci/block.rs`, `proc/carried.rs` |
+
+In `AB_WERK` kommt eine Klasse erst nach dem Lauf am Gerät: `geraet-treiberprozess.sh an "<klasse>"`, Neustart, `pruefen`, 24 Stunden Gebrauch.
+Zuerst `wlan`, dann `ton` (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar). Die Intel-Grafik bleibt im Kern: Ein Prozess
+hielte die Seitentabellen der Grafikeinheit und damit jedes Bild, und ohne Bild gibt es keinen sicheren Rückfall.
+[Ausführlich](../archiv/integration/treiber-sicherheit.md)
+
+## Anzeige und Ton
+
+Neue Teile der Intel-Anzeige sind aus, bis sie am Gerät belegt sind. `\ultar\intel-display-mehr` auf der Startpartition schaltet sie je Wort ein;
+belegt sind sie nur mit Rechner-Tests.
+
+| Wort | Wirkung |
+|---|---|
+| `ton` | Ton über HDMI und DisplayPort |
+| `licht` | Bildschirm eines Notebooks: Strom, Beleuchtung und Bild mit den Übertragungsraten, die er selbst nennt |
+| `sparen` | Bildschirme gehen ganz aus, die Anzeigeeinheit ruht und kommt mit dem Bild wieder |
+| `grafik` | die Grafikeinheit startet mit den Grundeinstellungen, die Intel empfiehlt |
+
+Ein Bildschirm geht nur aus, wenn der Treiber ihn wieder einschalten kann. Nicht gebaut ist HDMI über 340 MHz; 4K60 braucht DisplayPort.
+
+Ein Mikrofon läuft nur, solange jemand aufnimmt. Wiedergabe und Aufnahme einer Karte haben je einen Besitzer; AC'97 kann beides
+(QEMU, 25.12.2026).
+
+## WLAN (Intel BE200)
+
+Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,
+Kennwörter und Schlüssel entscheidet `ultar-netd` über nl80211. Der Kern nimmt diese Befehle nur von Programmen mit dem Recht `net_admin`
+an; auch die Netze ringsum bekommt sonst niemand zu lesen, weil sie den Ort verraten. Endet `ultar-netd`, endet auch sein Netz.
+
+Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte belegt sind; jeder hat einen Entwicklerschalter:
+
+| Schalter | Wirkung | Belegt mit |
+|---|---|---|
+| `developer.wifi_hotspot` | die Karte ist Zugangspunkt für „Internet teilen“ | Linux: `tools/geraet-netz/zugangspunkt-hwsim.py` (25.12.2026) |
+| `developer.wifi_roaming` | Wechsel zum besseren Zugangspunkt desselben Netzes | Linux: `tools/geraet-netz/wechsel-hwsim.py` (25.12.2026) |
+| `developer.wifi_power_save` | die Station schläft zwischen den Baken | Tests an der nachgebildeten Karte |
+| `developer.wifi_country` | Kanäle und Breite nach dem Land, das die Firmware nennt | Tests an der nachgebildeten Karte |
+
+802.11ax wird nur gelesen (`/sys/kernel/ultar/wlan` nennt, was ein Zugangspunkt böte), nicht genutzt: Die Befehle der Firmware dafür sind mit
+dieser Karte noch nicht aufgezeichnet. Am Gerät prüft `tools/geraet-netz/netz-geraet.sh`.
 
 ## WLAN (Intel BE200)
 
@@ -64,6 +116,16 @@ ausgelieferten Kern (`tools/release/check-kern-gpl.sh`).
 `.utr` ist ein signiertes Paket mit Manifest. `ultar-devd` wählt zur Laufzeit: probieren, prüfen, Rückfall, Fehlgeschlagenes sperren.
 Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 
+## Bekannte Lücken
+
+| Lücke | Nummer |
+|---|---|
+| Ab Werk laufen nur Netzkarten als Prozess. Für jede weitere Klasse fehlt der Lauf am Gerät | OFFEN-PLAN 7.24 |
+| Alle Treiberprozesse zusammen liefen noch nie 24 Stunden | OFFEN-PLAN 7.31 |
+| Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
+| Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt | OFFEN-PLAN 3.20, 7.18 |
+| Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
+
 ## Prüfen
 
 ```bash
@@ -72,7 +134,11 @@ tools/kern-test/iommu-fehler.sh       # DMA-Fehler
 tools/kern-test/treiber-recovery.sh   # Absturz, Hänger, Unsinn, Leck
 tools/kern-test/treiber-abbau.sh      # Treiber abmelden und wieder anmelden
 tools/kern-test/platten-fehler.sh     # Neustart nach Zeitablauf
+tools/kern-test/treiber-prozess.sh    # Schalter je Klasse, Rückfall, Neustart
+tools/kern-test/start-platte.sh       # Treiber der Startplatte: Absturz und Hänger
+tools/kern-test/pci-hotplug.sh        # Karten kommen und gehen
 tools/kern-test/netz-treiber.sh       # ebenso usb-, ton-, platten-, anzeige-treiber.sh
+tools/kern-test/geraet-treiber.sh     # am Gerät: Ton, Grafik, Firmware ablesen
 ```
 
 ## Vertiefung im Archiv
