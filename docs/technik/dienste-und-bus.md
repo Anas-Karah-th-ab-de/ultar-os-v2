@@ -60,7 +60,11 @@ Begründung: [A-25](../ENTSCHEIDUNGEN.md#bedienung-und-umfang). Beleg: Gerät, 2
 
 Die IPv6-Server eines Netzes stehen bei seinen IPv4-Servern. Ein Netz „nur für eigene Geräte“ nennt keine. Dieselbe Reihenfolge gilt für den
 eigenen Namensdienst des Geräts und für die Geräte an seinem Hotspot. Eine App, die nur bestimmte Netze benutzen darf, fragt das erste davon.
-Beleg: Prüfprogramm des Dienstes (`service_names_tests.rs`), Linux, 25.12.2026; Gerät offen.
+
+Eine App mit Netz fragt selbst. Ihre Zelle sieht den Ordner `/run/ultar/net` nur zum Lesen, und `/etc/resolv.conf` führt hinein
+(`name_servers` in `launcher.toml`): So fragt sie auch dann die Server des neuen Netzes, wenn sie beim Wechsel schon lief. Eine App ohne Netz
+und eine App aus einem anderen System sehen den Ordner nicht.
+Beleg: Prüfprogramme des Dienstes (`service_names_tests.rs`) und des Starters (`tests/cell.rs`), Linux, 25.12.2026; Gerät offen.
 
 ## Einen Dienst anlegen
 

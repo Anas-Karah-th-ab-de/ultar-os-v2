@@ -464,6 +464,10 @@ pub(crate) fn prepare(
     if !cell {
         program.exec = crate::programs::on_host(&program.exec, app.as_deref());
     }
+    // only a native app granted the network asks names itself, and gets a user database (Tor asks
+    // who it is)
+    let networked = cell && !foreign && entry.granted.has(Permission::Network);
+    let names = core.config.paths.apps.names.clone();
     let mut plan = CellPlan {
         identity: owner.map(|o| (o.uid, o.gid)),
         group_dir,
@@ -482,8 +486,8 @@ pub(crate) fn prepare(
         own: crate::cell::OwnDirs {
             publish: publish.clone(),
             app: app.filter(|_| cell),
-            // only a native app granted the network gets a user database (Tor asks who it is)
-            user_db: cell && !foreign && entry.granted.has(Permission::Network),
+            user_db: networked,
+            names: names.filter(|_| networked),
         },
         groups,
         dev,
