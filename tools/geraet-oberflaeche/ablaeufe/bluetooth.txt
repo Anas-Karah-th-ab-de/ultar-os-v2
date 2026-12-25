@@ -12,7 +12,7 @@ warte Bluetooth-Adapter :: 20
 klick Nach Geräten suchen @664,8
 warte Ultar-Pruef-Funk :: 40
 foto gefunden
-klick Ultar-Pruef-Funk
+klick Ultar-Pruef-Funk @400,0
 warte Tippe :: 30
 foto zahl
 merke zahl Tippe (\d{6}) auf
@@ -45,15 +45,15 @@ anmelden
 esp BT AN
 app settings settings://bluetooth
 warte zum Verbinden klicken :: 30
-klick Ultar-Pruef-Funk
+klick Ultar-Pruef-Funk @400,0
 warte zum Trennen klicken :: 30
 esp BT STAND
 foto verbunden
-klick Ultar-Pruef-Funk
+klick Ultar-Pruef-Funk @400,0
 warte zum Verbinden klicken :: 30
 pause 15
 da zum Verbinden klicken
-klick Ultar-Pruef-Funk
+klick Ultar-Pruef-Funk @400,0
 warte zum Trennen klicken :: 30
 == weg Ausgeschaltet, wieder an: verbindet sich von selbst; ohne Abschied verstummt: ebenso
 anmelden
