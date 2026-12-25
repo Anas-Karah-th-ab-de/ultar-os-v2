@@ -87,16 +87,14 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-18, N-23 | mittel | Weg für Installationen mit altem Prüfsummenformat | 7.34 |
 | N-46 | hoch | Auf dem Konto-Server gilt die Marke eines entfernten Geräts bis zu 30 Tage weiter; behoben im Code, nicht ausgerollt | 7.9 |
 | N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
-| N-156 | niedrig bis mittel | Bluetooth lässt sich nicht ausschalten | in Arbeit |
-| N-157 | hoch | Auf einer schon benutzten Platte nimmt die Datenpartition nach 32 768 Dateien und Ordnern nichts Neues mehr an | in Arbeit |
-| N-158 | hoch | Der Wechsel der Person scheitert, wenn eine App einen Socket in ihren Daten hinterlassen hat, etwa Ultar Office | in Arbeit |
-| N-159 | mittel | Der Kern sagt Programmen nicht, dass ein Laufwerk nur lesbar ist | 11.23 |
 | N-160 | mittel | Der Helfer speichert einen Ablauf mit einer unbekannten Einstellung, der dann nichts tut | 5.10 |
-| N-161 | niedrig | Lehnt Ultar Office eine Datei ab, erscheint neben dem Grund eine zweite, falsche Meldung | 11.4 |
 | N-162 | mittel | Ein präpariertes Bild im Videoanruf beendet die ganze Telefonie | in Arbeit |
 | N-163 | mittel | Der Code kleiner Bibliotheken ist in Programmen zugleich schreibbar und ausführbar | in Arbeit |
+| N-166 | mittel | Zieht laufende Musik in ein Headset am USB um, ist sie dort zum größten Teil still | 8.2c |
+| N-167 | niedrig | Die Liste der WLAN-Netze rutscht unter dem Zeiger, ein Klick trifft die falsche Zeile | 11.27 |
+| N-168 | niedrig | Programme lassen sich nicht anhalten (`SIGSTOP`, Strg+Z) | 3.40 |
 
-**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 139 weitere Befunde (N-25 bis N-163), 37 davon stehen als hoch
+**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 145 weitere Befunde (N-25 bis N-169), 37 davon stehen als hoch
 im Register. 57 stammen aus drei gezielten Durchsichten des neuen Codes durch dieselbe KI, von der der meiste Code stammt; eine Prüfung von außen
 ersetzt das nicht. Die schwersten:
 
@@ -107,10 +105,10 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen ist N-148; in Arbeit sind N-156 bis N-163. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
+Offen ist N-148; in Arbeit sind N-160, N-162, N-163 und N-166 bis N-168. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
 behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt der Lauf am Gerät.
 
-**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 48 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
+**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 55 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
 von Hand an, sperrt den Bildschirm selbst und steckt keine fremden USB-Geräte an.
 
 **Angenommene Restrisiken** (Inhaber, 21.12.2026): V-11 zwei Meldungen zu Abhängigkeiten, N-04 Zufallsquelle von KASLR ohne RDRAND,

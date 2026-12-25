@@ -66,7 +66,7 @@ durch Menschen steht aus, und die Absicherung beruht vor allem auf automatischen
 | Hauptzweig darf von Verwaltern ohne Prüfung geändert werden | hoch | `enforce_admins` und Pflicht-Review in GitHub setzen |
 | Signierrechner führt auch Prüfläufe aus; der Inhaber hat das Risiko am 24.12.2026 angenommen | hoch | Läufer dort entfernen und den Zustand belegen |
 | Keine unabhängige Sicherheitsprüfung | hoch | Prüfung beauftragen; Umfang in [SICHERHEIT.md](SICHERHEIT.md) |
-| Die eigenen Durchsichten fanden am 24. und 25.12.2026 noch 139 Fehler, 37 davon hoch. Mindestens 48 stehen in der ausgelieferten Version 0.9.9 | hoch | nächste Ausgabe bald liefern, Durchsichten und Fuzzing fortsetzen |
+| Die eigenen Durchsichten fanden am 24. und 25.12.2026 noch 145 Fehler, 37 davon hoch. Mindestens 55 stehen in der ausgelieferten Version 0.9.9 | hoch | nächste Ausgabe bald liefern, Durchsichten und Fuzzing fortsetzen |
 | Prüfläufe noch nicht dauerhaft stabil | mittel | Zähler in [STAND.md](STAND.md) verfolgen |
 | Nur ein Gerätetyp freigegeben | mittel | zweites Gerät aufnehmen |
 | Geschäftsdaten (Kunden, Zahlen, Verträge) | – | liegen nicht im Repository, direkt beim Inhaber anfragen |
