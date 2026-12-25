@@ -9,8 +9,8 @@
 #                                      done yet. With numbers only those
 #   sh geraet-dateien.sh platten <directory of the program platten>   a fingerprint of how every disk is divided (reads only)
 #   sh geraet-dateien.sh stick <what>  the one partition of the test stick that may be lost, see below
-#   sh geraet-dateien.sh weg           takes the folder "Geraetepruefung" away again
-A=/data/ultar/areas/documents D=/data/ultar/areas/documents/Geraetepruefung rot=0 offen=0
+#   sh geraet-dateien.sh weg           takes the folder "Dateiprobe" away again
+A=/data/ultar/areas/documents D=/data/ultar/areas/documents/Dateiprobe rot=0 offen=0
 [ -r /proc/ultar/geraet ] && [ -d $A ] || { echo "kein Ultar-Kern oder niemand angemeldet"; exit 1; }
 ok() { echo "OK      $*"; }
 nein() { echo "FEHLER  $*"; rot=1; }
@@ -36,13 +36,13 @@ vorbereiten() {
   cp "$Q/foto.jpg" "$Q/scan.pdf" $D/6-Text/
   chown -R "$wem" $D; find $D -type d -exec chmod 2770 {} \;; find $D -type f -exec chmod 660 {} \;
   sha256sum $D/1-Auswahl/brief.docx | cut -c1-64 > /data/geraet-dateien.brief
-  sync; echo "VORBEREITET: $(find $D -type f | wc -l) Dateien, $(du -sm $D | cut -f1) MB in Dokumente › Geraetepruefung"
+  sync; echo "VORBEREITET: $(find $D -type f | wc -l) Dateien, $(du -sm $D | cut -f1) MB in Dokumente › Dateiprobe"
 }
 
 # 9.1: Settings has the folder that was chosen in the window of Files (the settings of the person who is signed in)
 p91() {
   s=$(usettings --lang en --socket /run/ultar/bus/system.sock get search.file_places 2>&1)
-  case "$s" in *Geraetepruefung*) ok "9.1 Einstellungen haben den gewaehlten Ordner: $s" ;; *) fehlt "9.1 Orte fuer die Dateisuche: ${s:-leer}" ;; esac
+  case "$s" in *Dateiprobe*) ok "9.1 Einstellungen haben den gewaehlten Ordner: $s" ;; *) fehlt "9.1 Orte fuer die Dateisuche: ${s:-leer}" ;; esac
 }
 # 9.2a: the editor changed the file it was given, "Save as" made a new one, and the one beside it is as it was
 p92a() {
