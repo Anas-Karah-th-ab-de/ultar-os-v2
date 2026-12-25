@@ -51,6 +51,9 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
 Liste mit Rechten, erzeugt aus den Manifesten: [referenz/APPS.md](../referenz/APPS.md). Was ins Desktop-Abbild kommt, legt
 `tools/vm/system-apps.sh` fest; was der Store anbietet, `tools/release/apps.list`.
 
+Fremde Bilder und PDFs liest ein zweiter Prozess der App ohne Rechte. Welche Dateien das sind und was ein Absturz kostet:
+[SICHERHEIT.md](../SICHERHEIT.md#fremde-dateien).
+
 ### Browser
 
 Die Seiten zeichnet WebKit in einem eigenen Prozess (`external/wpe-host`). Sein einziger Weg nach außen ist das Tor des Browsers
@@ -118,10 +121,9 @@ Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFF
 
 | Teil | Umsetzung |
 |---|---|
-| Jede Bilddatei, Foto wie Zeichnung | liest ein zweiter Prozess derselben App ohne Rechte (`reader.rs`, `apps/ultar-apart`): kein Programm, keine Datei, höchstens 20 s und drei Viertel des Speichers der App, damit dem Fenster immer etwas bleibt. Stürzt er ab, nimmt er zu viel Speicher oder braucht er zu lange, sagt das Fenster, dass dieses Bild nicht gezeigt werden kann, und lebt weiter |
+| Jede Bilddatei, Foto wie Zeichnung | liest ein zweiter Prozess derselben App ohne Rechte (`reader.rs`, `system/core/ultar-apart`): kein Programm, keine Datei, höchstens 20 s und drei Viertel des Speichers der App, damit dem Fenster immer etwas bleibt. Stürzt er ab, nimmt er zu viel Speicher oder braucht er zu lange, sagt das Fenster, dass dieses Bild nicht gezeigt werden kann, und lebt weiter |
 | Tempo | Datei und Bildpunkte liegen im geteilten Speicher (`ultar_sys::memory`) und werden nicht kopiert. Seine Größe steht fest, bevor der Leser anfängt (256 MB für die Bildpunkte), und wächst nicht; er ist gegen jede Änderung versiegelt, bevor die andere Seite hineinsieht. Für jede Datei gibt es einen eigenen Prozess, und der nächste steht schon bereit. Geht die Person weiter, endet der alte sofort |
 | Vorschaubilder in „Dateien“ | ebenso (`ultar-files`, `fs/pictures.rs`), auch Schnellansicht und „Text lesen“. Dort liest ein Prozess die Bilder eines Ordners nacheinander; ein Bild, das ihn beendet, bleibt ohne Vorschau, die nächsten haben ihre |
-| Kein zweiter Prozess | Lässt sich keiner starten, liest das Fenster selbst; „Bilder“ schreibt das ins Protokoll |
 | Zuschneiden, Drehen, Schwärzen | nur im Speicher; „Speichern unter“ schreibt über das Auswahlfenster eine neue Datei (ein JPEG bleibt eines, sonst PNG) ohne Angaben zu Ort und Kamera. Bevor etwas verloren geht, fragt die App |
 | Diaschau | ganzer Bildschirm, hält ihn wach, überspringt Unlesbares |
 | Als Hintergrund | Die App rechnet das Bild auf die Größe des Bildschirms (`shell.wallpaper_room`) und gibt der Hülle nur Bildpunkte in einem Speicher-Deskriptor (`shell.wallpaper`, höchstens 4096 × 2304). Die Hülle liest keine Bilddatei. Sie behält die Punkte je Person (`/data/ultar/desktop/<person>/wallpaper.rgb`) und stellt `appearance.wallpaper.mode` um |
@@ -137,12 +139,11 @@ Dateien; Zuschneiden und Speichern in QEMU nur, als noch das Fenster selbst las.
 
 | Teil | Umsetzung |
 |---|---|
-| Wer das Dokument liest | ein zweiter Prozess derselben App ohne Rechte (`apart.rs`, `apps/ultar-apart`): Öffnen, Lesezeichen, Felder, Seiten, Worte, Bilder für den Drucker, jede Änderung und die Suche des Helfers über alle Dokumente. Im Fenster liegen nur die Bytes und was sie bisher ergaben |
+| Wer das Dokument liest | ein zweiter Prozess derselben App ohne Rechte (`apart.rs`, `system/core/ultar-apart`): Öffnen, Lesezeichen, Felder, Seiten, Worte, Bilder für den Drucker, jede Änderung und die Suche des Helfers über alle Dokumente. Im Fenster liegen nur die Bytes und was sie bisher ergaben |
 | Eine Seite, an der er endet | weil er abstürzt, zu viel Speicher will (mehr als drei Viertel dessen, was die App hat) oder länger als 20 s rechnet: Sie bekommt ein Kreuz, der Vorleser sagt „Diese Seite kann nicht angezeigt werden“, und nach ihr wird nicht mehr gefragt. Ein neuer Prozess öffnet das Dokument und zeichnet die übrigen. Blättert die Person weiter, wartet die nächste Seite höchstens 3 s auf eine, die nicht fertig wird |
 | Eine Änderung, an der er endet | (Grenze: 5 Minuten) kommt nicht zustande, und das Fenster sagt es. Das Dokument und alles, was vorher eingetragen wurde, bleiben; Speichern braucht den Leser nicht |
 | Speicher | Dokument und neue Datei liegen im geteilten Speicher (`ultar_sys::memory`). Seine Größe steht fest, bevor der Leser anfängt, und wächst nicht: beim Anhängen 64 MB mehr als das Dokument. Der Prozess selbst darf keine Datei länger machen, als dieser Speicher ist |
 | Neue Datei | gilt nur, wenn sie mit den alten Bytes beginnt (beim Schwärzen prüft der Leser sie, siehe unten) |
-| Kein zweiter Prozess | Lässt sich keiner starten, liest das Fenster selbst und schreibt das ins Protokoll |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-pdf`; `--test apart` mit einer Seite, die allen Speicher will, einer, die nie endet, und einem
 Leser, der beim Ändern abstürzt, hängt oder ohne Ende schreibt). Mit dem Gerätepaket auf dem Ultar-Kern in QEMU, 25.12.2026
@@ -363,7 +364,6 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Browser: Knöpfe und Hinweise, die die Engine selbst zeichnet („Choose Files“, Formulare), sind englisch | OFFEN-PLAN 2.26 |
 | Browser: Ein Gerät im Heimnetz, das nur eine verschlüsselte Verbindung zugleich annimmt, kann beim Öffnen hängen, weil WebKit eine zweite auf Vorrat öffnet | OFFEN-PLAN 2.27 |
 | Browser: Hat ein Haushalt mehrere IPv6-Teilnetze (Gastnetz, zweiter Router), gilt das andere weiter als Internet | OFFEN-PLAN 8.6 |
-| Stürzt ein Leser für fremde Punktbilder („Bilder“) oder PDFs ab, endet das Fenster: Beide lesen im eigenen Prozess (N-142) | OFFEN-PLAN 9.20 |
 | Tabelle: führende Nullen („01067“) werden in der `.xlsx` zu Zahlen, Formate leerer Zellen gehen beim Speichern verloren; bei 4 Mio. Zellen hält die Wiederherstellungskopie das Fenster rund 5 s an | OFFEN-PLAN 9.19 |
 | Unsichtbare Zeichen macht „Dateien“ in Dateinamen sichtbar; in Namen von Laufwerken und Geräten und in Meldungen von Editor, Dokument und Bildern noch nicht | OFFEN-PLAN 9.18 |
 

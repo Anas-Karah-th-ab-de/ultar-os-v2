@@ -385,7 +385,7 @@ crates = ["apps/ultar-textscan"]
 
 # Hostile input that may ask for endless work or is best kept away from a program's rights is read in
 # a process apart (the program itself once more, without rights): picture files, PDF documents, the
-# other side's picture in a call. One library for apps and services, no window (docs/technik/apps.md,
+# other side's picture in a call. One library for apps and services, no window (docs/SICHERHEIT.md,
 # "Fremde Dateien").
 [[allow]]
 from = "apps"
