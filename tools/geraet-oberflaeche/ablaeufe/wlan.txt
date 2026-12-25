@@ -19,7 +19,7 @@ root? ^bss \S+ ch 6 -\d+ dBm rsn "Ultar-Pruef-WLAN" :: for i in $(seq 30); do ec
 == beitreten In den Einstellungen wählen, Kennwort tippen: verbunden und gemerkt
 anmelden
 app settings settings://wifi
-warte Verfügbare Netze :: 30
+warte Zustand :: 30
 rolle 0.6 0.6 60
 wenn =Vergessen :: klick =Vergessen
 weg =Vergessen :: 15
@@ -44,7 +44,7 @@ esp? gaeste=1 gast=192\.168\.77\. :: WLAN STAND
 == 9.11 Den Code des Netzes vor die Kamera halten: nach zwei Klicks verbunden (das Netz ist vorher vergessen)
 anmelden
 app settings settings://wifi
-warte Verfügbare Netze :: 30
+warte Zustand :: 30
 rolle 0.6 0.6 60
 wenn =Vergessen :: klick =Vergessen
 weg =Vergessen :: 15
@@ -162,7 +162,8 @@ warte Ist keines davon verbunden :: 10
 da Netze für Browser
 klick WLAN „Ultar
 foto wahl
-klick =Speichern
+# („Speichern“ rechts neben „Abbrechen“: Übersieht die Texterkennung den goldenen Knopf, träfe sie „Speicher“ in der Seitenleiste)
+klick =Abbrechen @121,0
 warte Nur: WLAN :: 10
 app browser http://192.168.77.1/
 # (eine Adresse im Heimnetz öffnet der Browser erst nach einem Ja)
@@ -190,7 +191,7 @@ weg Nur: WLAN :: 10
 anmelden
 esp WLAN AUS
 app settings settings://wifi
-warte Verfügbare Netze :: 30
+warte Zustand :: 30
 rolle 0.6 0.6 60
 wenn =Vergessen :: klick =Vergessen
 weg =Vergessen :: 15
@@ -251,7 +252,7 @@ root? state (idle|scanning) :: for i in $(seq 20); do sleep 1; grep -E '^state (
 anmelden
 esp WLAN AUS
 app settings settings://wifi
-warte Verfügbare Netze :: 30
+warte Zustand :: 30
 rolle 0.6 0.6 60
 wenn =Vergessen :: klick =Vergessen
 esp WLAN NETZ nur-zum-pruefen Ultar-Pruef-WLAN
