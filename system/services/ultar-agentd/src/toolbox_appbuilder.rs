@@ -37,7 +37,10 @@ const NO_SHEET: &str =
 const NO_PACKAGE: &str = "package must be the place build_package told, files://documents/<folder>/out/<id>-<version>.uap";
 
 /// What `install_package` tells when the app's name is somebody else's on this device.
-const NAME_TAKEN: &str = "not installed: somebody else built an app of this name on this device already, and two cannot share it. Tell the person so and offer another name (the same with 2 after it, or one they choose); when they agree, app_change with steps [{\"op\":\"rename\",\"name\":\"<the new name>\"}], then build_package and install_package again";
+const NAME_TAKEN: &str = "not installed: somebody else built an app of this name on this device \
+     already, and two cannot share it. Tell the person so and offer another name (the same with 2 \
+     after it, or one they choose); when they agree, app_change with steps \
+     [{\"op\":\"rename\",\"name\":\"<the new name>\"}], then build_package and install_package again";
 
 /// What a failed call tells the model.
 fn failure(error: &BusError) -> &'static str {

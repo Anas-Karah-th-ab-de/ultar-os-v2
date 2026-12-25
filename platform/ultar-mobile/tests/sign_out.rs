@@ -1,7 +1,7 @@
 //! Signing out on the phone (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`): one person at a
 //! time, so the person's apps end – the open ones are named first and then asked one by one, as
-//! before a restart and switching off; whoever signs in next gets a phone shell of their own. And the
-//! sign-in's choice of people.
+//! before a restart and switching off; whoever signs in next gets a phone shell of their own. And
+//! the sign-in's choice of people.
 
 mod common;
 

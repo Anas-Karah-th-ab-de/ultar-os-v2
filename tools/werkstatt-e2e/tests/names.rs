@@ -1,7 +1,7 @@
 //! Two people of one device wish an app of the same name (OFFEN-PLAN 1.6, 11.13): each App-Builder
 //! signs with a key of its own, so the second app cannot take the place of the first. The real
-//! launcher under the rules that ship refuses it before anybody is asked; the App-Builder says whose
-//! the name is, offers another one, and the app is installed beside the first.
+//! launcher under the rules that ship refuses it before anybody is asked; the App-Builder says
+//! whose the name is, offers another one, and the app is installed beside the first.
 
 mod world;
 

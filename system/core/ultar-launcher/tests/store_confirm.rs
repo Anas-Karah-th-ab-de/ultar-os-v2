@@ -393,21 +393,30 @@ fn an_app_this_device_made_is_installed_after_a_question() {
     assert!(declined(
         s.builder.call(&made(&more, &public), common::WAIT)
     ));
-    // another key never takes the app over, whatever the person would say
+}
+
+/// The name of an app is its maker's (OFFEN-PLAN 1.6): another key – another person's App-Builder –
+/// never takes it over, whatever the person would say, also once it is gone and its data kept. The
+/// answer says so, for the App-Builder to offer another name; nobody is asked about it.
+#[test]
+fn what_somebody_built_here_keeps_its_name() {
+    let s = setup("made-name");
     s.answers.yes.store(true, Ordering::SeqCst);
-    let (thief, thiefs) = ultar_pkg::keygen();
-    let stolen = signed(&s, ("local.stock", "2.0.0"), "", &thief);
-    let taken = |s: &Setup| match s.builder.call(&made(&stolen, &thiefs), common::WAIT) {
+    let (own, public) = ultar_pkg::keygen();
+    let first = signed(&s, ("local.stock", "1.0.0"), "", &own);
+    s.builder
+        .call(&made(&first, &public), common::WAIT)
+        .unwrap();
+    let (other, others) = ultar_pkg::keygen();
+    let second = signed(&s, ("local.stock", "2.0.0"), "", &other);
+    let taken = |s: &Setup| match s.builder.call(&made(&second, &others), common::WAIT) {
         Err(BusError::Remote(ErrorCode::Service(code))) => code == ERROR_NAME_TAKEN,
         _ => false,
     };
-    let before = times(&s);
-    assert!(taken(&s), "said so, for the App-Builder to offer another name");
-    assert_eq!(
-        version_of(&s.store, "local.stock").as_deref(),
-        Some("1.1.0")
-    );
-    // nor its place once it is gone and its data kept; nobody is asked about either
+    assert!(taken(&s));
+    let version = version_of(&s.store, "local.stock");
+    assert_eq!(version.as_deref(), Some("1.0.0"));
+    assert_eq!(times(&s), 1, "the first one alone");
     let gone = Uninstall {
         app: "local.stock".into(),
         keep_data: true,
@@ -415,7 +424,7 @@ fn an_app_this_device_made_is_installed_after_a_question() {
     s.store.call(&gone, common::WAIT).unwrap();
     assert_eq!(version_of(&s.store, "local.stock"), None);
     assert!(taken(&s));
-    assert_eq!(times(&s), before + 1, "the removal alone");
+    assert_eq!(times(&s), 2, "and its removal");
 }
 
 /// The key given with a package makes nothing trusted: not another id, not a language pack, not a

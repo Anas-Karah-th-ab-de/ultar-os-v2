@@ -361,8 +361,8 @@ pub fn file(dir: Option<&Path>, user: Option<&str>) -> Option<PathBuf> {
     id_ok(user).then(|| dir.join(user).join("home"))
 }
 
-/// The folder of a phone that does not know whose home screen it shows: before it told people apart,
-/// or without an account.
+/// The folder of a phone that does not know whose home screen it shows: before it told people
+/// apart, or without an account.
 const NOBODY: &str = "default";
 /// Most files taken over from [`NOBODY`].
 const MAX_OWN: usize = 64;
