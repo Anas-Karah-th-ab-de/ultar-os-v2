@@ -10,11 +10,12 @@
 //! one change: "Undo" brings it back to where it was picked up.
 
 use crate::app::App;
-use crate::edit::{error_key, now, ChangeWork, Changed, EditAsk, Tool};
+use crate::edit::{now, plain_change, ChangeWork, EditAsk, Tool};
 use crate::state::Rot;
+use crate::wire::Work;
 use std::sync::Arc;
 use ultar_office::pdfedit::place::MIN_SIDE;
-use ultar_office::pdfedit::{self, Change, FieldId, PieceKind};
+use ultar_office::pdfedit::{Change, FieldId, PieceKind};
 use ultar_ui::event::{Key, Modifiers};
 use ultar_ui::geom::Point;
 use ultar_ui::ui::UiError;
@@ -376,12 +377,12 @@ impl App {
         let stamp = now();
         let work: ChangeWork = Box::new(move |b| {
             // the last move of the same thing is replaced: from the bytes before it
-            let b = match base.and_then(|len| b.get(..len)) {
-                Some(before) => Arc::new(before.to_vec()),
+            let b = match base.and_then(|len| b.first(len)) {
+                Some(before) => Arc::new(before),
                 None => b,
             };
-            let new = pdfedit::update(&b, &[Change::Place { page, id, to }], &stamp);
-            new.map(Changed::from).map_err(error_key)
+            let changes = vec![Change::Place { page, id, to }];
+            plain_change(Work::Update { changes, stamp })(b)
         });
         self.run_change(work, Some(page), ("pdf.edit.working", "pdf.edit.unsaved"));
         if self.edit.busy() {

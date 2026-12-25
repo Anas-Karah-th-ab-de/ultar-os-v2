@@ -10983,8 +10983,10 @@ dependencies = [
 name = "ultar-pdf"
 version = "0.9.10"
 dependencies = [
+ "postcard",
  "serde",
  "serde_json",
+ "ultar-apart",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",

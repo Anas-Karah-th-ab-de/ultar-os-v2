@@ -1,12 +1,14 @@
 //! The helper's side: it gives up its rights, then answers questions until the app is gone.
 
-use std::io::ErrorKind;
-use std::os::fd::AsFd;
+use std::fs::File;
+use std::io::{self, ErrorKind};
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ultar_sys::memory::Kept;
 use ultar_sys::Resource;
 
 /// What a helper may take.
@@ -68,13 +70,45 @@ fn watch(most: Duration) -> Option<Arc<AtomicU64>> {
     Some(since)
 }
 
+/// The memory a helper shares with the app ([`crate::Helper::sharing`]).
+pub struct Shared {
+    question: OwnedFd,
+    /// Where a large answer is written.
+    pub answer: File,
+}
+
+impl Shared {
+    fn take() -> io::Result<Shared> {
+        let question = io::stderr().as_fd().try_clone_to_owned()?;
+        let answer = io::stdout().as_fd().try_clone_to_owned()?;
+        Ok(Shared {
+            question,
+            answer: File::from(answer),
+        })
+    }
+
+    /// The first `long` bytes of what the app handed over; `None`: it is not so much.
+    pub fn question(&self, long: u64) -> Option<Kept> {
+        Kept::of(self.question.as_fd(), usize::try_from(long).ok()?).ok()
+    }
+}
+
 /// The helper: called first thing in `main`, when the program was started with its flag.
 /// Answers each question with `answer` until the app closes the socket.
 ///
 /// Exit: 0 when the app is gone, 1 for a broken question, 2 when it could not give up its
 /// rights (it read nothing then), 3 when a question took too long.
 pub fn serve(limits: &Limits, mut answer: impl FnMut(&[u8]) -> Vec<u8>) -> ExitCode {
-    let Ok(socket) = std::io::stdin().as_fd().try_clone_to_owned() else {
+    serve_sharing(limits, |_, question| answer(question))
+}
+
+/// As [`serve`], for a helper that shares memory with the app.
+pub fn serve_sharing(
+    limits: &Limits,
+    mut answer: impl FnMut(&mut Shared, &[u8]) -> Vec<u8>,
+) -> ExitCode {
+    let socket = io::stdin().as_fd().try_clone_to_owned();
+    let (Ok(socket), Ok(mut shared)) = (socket, Shared::take()) else {
         return ExitCode::from(2);
     };
     let mut socket = UnixStream::from(socket);
@@ -91,7 +125,7 @@ pub fn serve(limits: &Limits, mut answer: impl FnMut(&[u8]) -> Vec<u8>) -> ExitC
             Err(_) => return ExitCode::from(1),
         };
         since.store(zero.elapsed().as_millis() as u64 + 1, Ordering::Relaxed);
-        let bytes = answer(&question);
+        let bytes = answer(&mut shared, &question);
         since.store(0, Ordering::Relaxed);
         if crate::put(&mut socket, &bytes).is_err() {
             return ExitCode::SUCCESS;

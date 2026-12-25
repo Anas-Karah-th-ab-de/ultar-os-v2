@@ -6,7 +6,7 @@
 use crate::raw::Mapped;
 use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
 use std::fs::File;
-use std::io;
+use std::io::{self, Write};
 use std::ops::Deref;
 use std::os::fd::{AsFd, BorrowedFd};
 
@@ -32,24 +32,62 @@ impl Room {
 
     /// Closes it for writing and shows its first `long` bytes.
     pub fn keep(self, long: usize) -> io::Result<Kept> {
-        Kept::of(self.0.as_fd(), long)
+        let mapped = Kept::of(self.0.as_fd(), long)?.0;
+        Ok(Kept(mapped, Some(self.0)))
     }
 }
 
-/// Bytes of a [`Room`] that never change any more. They are there until this is dropped, whoever
-/// filled them.
+/// Bytes that never change any more, those of a [`Room`] as a rule. They are there until this is
+/// dropped, whoever filled them.
 #[derive(Debug)]
-pub struct Kept(Option<Mapped>);
+pub struct Kept(Bytes, Option<File>);
+
+#[derive(Debug)]
+enum Bytes {
+    Mapped(Mapped),
+    /// Nothing at all, or what could not be put into a room.
+    Own(Vec<u8>),
+}
 
 impl Kept {
     /// The first `long` bytes of the [`Room`] under the descriptor `fd`, which is closed for
     /// writing now if it was not. An error: it is none, or not so large.
     pub fn of(fd: BorrowedFd<'_>, long: usize) -> io::Result<Kept> {
-        if long == 0 {
-            return Ok(Kept(None));
-        }
-        let mapped = Mapped::seal(fd, long)?;
-        Ok(Kept(Some(mapped)))
+        let bytes = match long {
+            0 => Bytes::Own(Vec::new()),
+            _ => Bytes::Mapped(Mapped::seal(fd, long)?),
+        };
+        Ok(Kept(bytes, None))
+    }
+
+    /// `parts` one after the other. (Where there is no such memory – Linux before 3.17 – they are
+    /// kept in this process alone: [`Kept::file`].)
+    pub fn whole(parts: &[&[u8]]) -> Kept {
+        let long: usize = parts.iter().map(|p| p.len()).sum();
+        let room = || {
+            let room = Room::new(long as u64)?;
+            let mut to = room.file();
+            parts.iter().try_for_each(|p| to.write_all(p))?;
+            room.keep(long)
+        };
+        let kept: io::Result<Kept> = room();
+        kept.unwrap_or_else(|_| Kept(Bytes::Own(parts.concat()), None))
+    }
+
+    /// The first `long` bytes of these, without copying them; `None`: there are not so many.
+    pub fn first(&self, long: usize) -> Option<Kept> {
+        let some = self.get(..long)?;
+        let again = self.1.as_ref().and_then(|file| {
+            let bytes = Kept::of(file.as_fd(), long).ok()?.0;
+            Some(Kept(bytes, Some(file.try_clone().ok()?)))
+        });
+        Some(again.unwrap_or_else(|| Kept::whole(&[some])))
+    }
+
+    /// The memory, to be handed to another process that calls [`Kept::of`]; `None`: it is in this
+    /// one alone.
+    pub fn file(&self) -> Option<&File> {
+        self.1.as_ref()
     }
 }
 
@@ -57,7 +95,10 @@ impl Deref for Kept {
     type Target = [u8];
 
     fn deref(&self) -> &[u8] {
-        self.0.as_ref().map_or(&[], Mapped::bytes)
+        match &self.0 {
+            Bytes::Mapped(mapped) => mapped.bytes(),
+            Bytes::Own(bytes) => bytes,
+        }
     }
 }
 
@@ -71,7 +112,6 @@ impl AsRef<[u8]> for Kept {
 mod tests {
     use super::*;
     use rustix::fs::ftruncate;
-    use std::io::Write;
 
     #[test]
     fn what_is_kept_can_be_read_by_all_and_changed_by_nobody() {
@@ -104,5 +144,23 @@ mod tests {
         let open = File::from(memfd_create("t", MemfdFlags::CLOEXEC).unwrap());
         open.set_len(10).unwrap();
         assert!(Kept::of(open.as_fd(), 1).is_err());
+    }
+    #[test]
+    fn whole_bytes_are_handed_on_and_shortened_without_a_copy() {
+        let kept = Kept::whole(&[b"the docu", b"", b"ment"]);
+        assert_eq!(&*kept, b"the document");
+        // another process reads the same memory
+        let there = Kept::of(kept.file().unwrap().as_fd(), kept.len()).unwrap();
+        assert_eq!(*there, *kept);
+        assert!(there.file().is_none(), "it cannot hand it on");
+        let short = kept.first(3).unwrap();
+        let id = |k: &Kept| rustix::fs::fstat(k.file().unwrap()).unwrap().st_ino;
+        assert_eq!((&*short, id(&short)), (&b"the"[..], id(&kept)));
+        assert!(kept.first(13).is_none());
+        assert_eq!(&*there.first(3).unwrap(), b"the");
+        drop((kept, there));
+        assert_eq!(&*short, b"the");
+        let none = Kept::whole(&[]);
+        assert!(none.is_empty() && none.first(0).unwrap().is_empty());
     }
 }

@@ -3,15 +3,15 @@
 //! their name. Nothing here writes, and a document with a password stays closed. Opening a document, also at a page, is
 //! the launcher's (`files://…#page=N`, [`crate::place::page_of`]).
 
+use crate::apart::Pdf;
 use crate::search::{find_in_text, tokens};
-use crate::text::PageText;
 use crate::worker::{load, Failure, Source};
 use std::path::Path;
 use ultar_bus::doc_service::Actions;
 use ultar_bus::messages::doc_actions::{
     Request, Told, ERROR_ACTION, ERROR_LOCKED, ERROR_PLACE, ERROR_READ, MAX_TEXT, PDF,
 };
-use ultar_office::pdf::{OpenError, PdfDoc};
+use ultar_office::pdf::OpenError;
 
 /// Most places of one search that are told.
 const MAX_HITS: usize = 40;
@@ -37,43 +37,42 @@ fn find(words: &str, areas: &Path) -> Result<Told, u32> {
     crate::library::find(words, areas, &data, crate::library::READ_FOR)
 }
 
-fn open(path: &Path) -> Result<PdfDoc, u32> {
+/// The document at `path`. (It is read in a process apart: a damaged file does not end the
+/// service.)
+fn open(path: &Path) -> Result<Pdf, u32> {
     let bytes = load(Source::Path(path.to_path_buf())).map_err(|e| match e {
         Failure::Read(_) => ERROR_PLACE,
         Failure::Pdf(_) => ERROR_READ,
     })?;
-    // a damaged file must not end the service
-    std::panic::catch_unwind(|| PdfDoc::open_kind(bytes))
-        .map_err(|_| ERROR_READ)?
-        .map_err(|e| match e {
-            OpenError::Password => ERROR_LOCKED,
-            _ => ERROR_READ,
-        })
+    Pdf::open(bytes, "", &never).map_err(|e| match e {
+        OpenError::Password => ERROR_LOCKED,
+        _ => ERROR_READ,
+    })
 }
 
-fn page_text(doc: &PdfDoc, page: usize) -> PageText {
-    let read = std::panic::AssertUnwindSafe(|| PageText::new(&doc.page_lines(page)));
-    std::panic::catch_unwind(read).unwrap_or_else(|_| PageText::from_words(Vec::new()))
+fn never() -> bool {
+    false
 }
 
 fn look(request: &Request, path: &Path) -> Result<Told, u32> {
     match request.action.as_str() {
-        "search" => Ok(search(&open(path)?, request.arg("words"))),
-        "copy_text" => Ok(copy_text(&open(path)?, request.arg("page"))),
+        "search" => Ok(search(&mut open(path)?, request.arg("words"))),
+        "copy_text" => Ok(copy_text(&mut open(path)?, request.arg("page"))),
         _ => Err(ERROR_ACTION),
     }
 }
 
 /// The pages the words stand on, one line per hit with the words around it.
-fn search(doc: &PdfDoc, words: &str) -> Told {
+fn search(doc: &mut Pdf, words: &str) -> Told {
     let wanted = tokens(words);
     if wanted.is_empty() {
         return Told::no("name the words to look for");
     }
     let mut out = String::new();
     let (mut told, mut all) = (0, 0);
-    for page in 0..doc.pages() {
-        let text = page_text(doc, page);
+    let pages = doc.sizes.len();
+    for page in 0..pages {
+        let text = doc.words(page, &never);
         for hit in find_in_text(page, &text, &wanted) {
             all += 1;
             if told < MAX_HITS {
@@ -85,7 +84,6 @@ fn search(doc: &PdfDoc, words: &str) -> Told {
             }
         }
     }
-    let pages = doc.pages();
     match all {
         0 => Told::done(&format!("not found in the {pages} pages")),
         _ if all > told => Told::done(&format!("{all} hits, the first {told}:\n{out}")),
@@ -105,15 +103,15 @@ fn span(span: &str, pages: usize) -> Option<(usize, usize)> {
     (first >= 1 && first <= last && last <= pages).then(|| (first - 1, last - 1))
 }
 
-fn copy_text(doc: &PdfDoc, wanted: &str) -> Told {
-    let pages = doc.pages();
+fn copy_text(doc: &mut Pdf, wanted: &str) -> Told {
+    let pages = doc.sizes.len();
     let Some((first, last)) = span(wanted, pages) else {
         return Told::no(&format!("there is no such page; the document has {pages}"));
     };
     let mut out = String::new();
     for page in first..=last {
         out.push_str(&format!("page {} of {pages}:\n", page + 1));
-        let text = page_text(doc, page).all();
+        let text = doc.words(page, &never).all();
         out.push_str(if text.trim().is_empty() {
             "(no text on this page; it may be a picture)"
         } else {

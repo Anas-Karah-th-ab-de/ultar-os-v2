@@ -14,7 +14,7 @@ use hayro::kurbo::Affine;
 use std::fmt::Write as _;
 
 /// A word on a line.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct HiddenWord {
     /// Its text, as it is read.
     pub text: String,
@@ -24,7 +24,7 @@ pub struct HiddenWord {
 }
 
 /// A line of hidden text.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct HiddenLine {
     pub words: Vec<HiddenWord>,
     /// Its lower left corner as it is read, in points from the lower left of the page.

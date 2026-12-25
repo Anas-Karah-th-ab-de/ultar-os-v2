@@ -1,12 +1,12 @@
 //! The app's side: the helper process, one question at a time.
 
+use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
-use ultar_sys::memory::Room;
 
 /// How long one wait on the socket lasts at most: so often `stop` is asked.
 const TICK: Duration = Duration::from_millis(100);
@@ -100,16 +100,16 @@ impl Helper {
         Helper::sharing(program, flag, None, None)
     }
 
-    /// As [`Helper::start`]; the helper gets memory it shares with the app: one room to read a
-    /// question from (its standard error), one to write an answer into (its standard output).
-    pub(crate) fn sharing(
+    /// As [`Helper::start`]; the helper shares memory with the app ([`crate::Shared`]): `question`
+    /// to read from, `answer` to write into. (They stand in for its standard error and output.)
+    pub fn sharing(
         program: &Path,
         flag: &str,
-        question: Option<&Room>,
-        answer: Option<&Room>,
+        question: Option<&File>,
+        answer: Option<&File>,
     ) -> Result<Helper, Lost> {
-        let handed = |room: Option<&Room>| match room {
-            Some(room) => room.file().try_clone().map(Stdio::from),
+        let handed = |memory: Option<&File>| match memory {
+            Some(memory) => memory.try_clone().map(Stdio::from),
             None => Ok(Stdio::null()),
         };
         let start = || {

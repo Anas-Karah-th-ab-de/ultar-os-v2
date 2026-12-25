@@ -14,7 +14,9 @@ use ultar_ui::widgets::{Button, ButtonVariant, Label};
 pub use ultar_printing::{BusPrinter, Feed, Paper, PrintPort};
 
 fn load(source: Source) -> io::Result<Vec<u8>> {
-    worker::load(source).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))
+    let bytes = worker::load(source);
+    let bytes = bytes.map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+    Ok(bytes.to_vec())
 }
 
 impl App {

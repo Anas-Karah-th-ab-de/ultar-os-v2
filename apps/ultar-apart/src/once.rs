@@ -1,13 +1,12 @@
 //! One file, one helper. What is large does not go over the socket: the app writes the file into
 //! memory it shares with the helper, the helper what it made of it into another piece, and
-//! neither can change any more when the other side looks at it ([`Room`], [`Kept`]). The helper is
-//! gone when its answer is there, so nothing of a hostile file waits for the next one – and the
-//! next helper is started before it is needed, so nobody waits for that either.
+//! neither can change any more when the other side looks at it ([`Room`]). The helper is gone
+//! when its answer is there, so nothing of a hostile file waits for the next one – and the next
+//! helper is started before it is needed, so nobody waits for that either.
 
-use crate::{Helper, Kept, Limits, Lost, Room};
+use crate::{Helper, Limits, Lost, Room};
 use std::fs::File;
 use std::io::{self, Write};
-use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc::{sync_channel, Receiver};
@@ -75,7 +74,7 @@ impl Reader {
     fn start(program: &Path, flag: &str, rooms: Rooms) -> Result<Reader, Lost> {
         let room = |most| Room::new(most).map_err(|_| Lost::Start);
         let (question, answer) = (room(rooms.question)?, room(rooms.answer)?);
-        let helper = Helper::sharing(program, flag, Some(&question), Some(&answer))?;
+        let helper = Helper::sharing(program, flag, Some(question.file()), Some(answer.file()))?;
         Ok(Reader {
             helper,
             question,
@@ -105,23 +104,13 @@ impl Reader {
 /// The helper of a [`Reader`], as [`crate::serve`]. `read` gets the file, writes what is large and
 /// says what the app has to know about it; nothing (an empty answer) means that it could not.
 pub fn serve_once(limits: &Limits, read: impl Fn(&[u8], &mut File) -> Vec<u8>) -> ExitCode {
-    let own = |fd: std::os::fd::BorrowedFd| fd.try_clone_to_owned();
-    let question = own(std::io::stderr().as_fd());
-    let (Ok(question), Ok(answer)) = (question, own(std::io::stdout().as_fd())) else {
-        return ExitCode::from(2);
-    };
-    let mut answer = File::from(answer);
     let limits = Limits {
         question: size_of::<u64>(),
         ..*limits
     };
-    crate::serve(&limits, |long| {
-        file(&question, long).map_or_else(Vec::new, |file| read(&file, &mut answer))
+    crate::serve_sharing(&limits, |shared, long| {
+        let long = long.try_into().map(u64::from_le_bytes);
+        let file = long.ok().and_then(|long| shared.question(long));
+        file.map_or_else(Vec::new, |file| read(&file, &mut shared.answer))
     })
-}
-
-/// The file the app wrote, as many bytes as it says.
-fn file(question: &OwnedFd, long: &[u8]) -> Option<Kept> {
-    let long = u64::from_le_bytes(long.try_into().ok()?);
-    Kept::of(question.as_fd(), usize::try_from(long).ok()?).ok()
 }

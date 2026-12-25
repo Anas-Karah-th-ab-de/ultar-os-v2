@@ -29,7 +29,7 @@ mod serve;
 
 pub use helper::{Helper, Lost};
 pub use once::{serve_once, Reader, Readers, Rooms};
-pub use serve::{serve, Limits};
+pub use serve::{serve, serve_sharing, Limits, Shared};
 pub use ultar_sys::memory::{Kept, Room};
 
 use std::io::{self, Read, Write};
