@@ -2096,15 +2096,15 @@ def main():
                     m.ask(f"stop {app}")
 
         machine("fremd", WORK_FOREIGN, "/apptest", others, " --fremd", own=os.environ["FREMD_DISK"])
-    if "ton" in parts:
+    if {"ton", "umzug"} & set(parts):  # umzug: that machine alone
         def let(m):
             m.pump(12)
             for app in ("browser", "media", "camera", "editor"):
                 step(m, "ton", app + "-zelle", lambda: let_in(m, app))
                 m.ask(f"stop {app}")
 
-        def card(wav):
-            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", "hda-output,audiodev=snd",
+        def card(wav, kind="hda-output"):
+            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", f"{kind},audiodev=snd",
                     "-audiodev", "none,id=still"]
 
         def sounds(m):
@@ -2120,8 +2120,20 @@ def main():
             step(m, "ton", "leser", lambda: reader(m, prefix + "-ton.wav"))
             step(m, "ton", "settings", lambda: apps_geraete.two_cards(m))
 
-        machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
-        machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
+        if "ton" in parts:
+            machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
+            machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
+        # (a card with a microphone: the page of the settings shows its level while it is open)
+        first, second = prefix + "-umzug.wav", prefix + "-umzug-zwei.wav"
+
+        def moves(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
+            verdict(m, "ton", "umzug", lambda: apps_geraete.moves(m, first, second))
+
+        machine("umzug", "/data/umzug", "/apptest", moves, " --dienste",
+                card(first, "hda-duplex") + ["-audiodev", f"wav,id=zweite,path={second}"])
     # once with a camera that gives JPEG, once with one that has only uncompressed pictures (the camera service makes the JPEG)
     for way, name in (("iso", "kamera"), ("yuy2", "kamera-roh")) if "kamera" in parts else ():
         cam = Camera(f"{prefix}-{way}", way)
