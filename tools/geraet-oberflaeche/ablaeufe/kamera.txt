@@ -5,11 +5,16 @@
 anmelden
 esp J 0
 esp U 1
-pause 4
+pause 5
 root? kamera-voll :: ls /dev/ultar/
 root? KAMERA: ALLES OK :: /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
 == 7.10a „Immer“ geben, benutzen, zurücknehmen
 app camera
-warte Erlauben :: 15
+warte Immer erlauben :: 15
 foto dialog
 lies
+klick Immer erlauben
+warte PRUEFGERAET :: 20
+foto bild
+lies
+root ls -laR /data/ultar/camerad; cat /data/ultar/camerad/people/*/apps
