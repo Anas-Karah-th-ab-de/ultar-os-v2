@@ -31,12 +31,51 @@ pub use fs_sync::{journal_poll, settle_all, sync_all, sync_path};
 mod fs_ntfs;
 #[path = "fs_rw.rs"]
 pub mod fs_rw;
+#[path = "fs_turns.rs"]
+mod fs_turns;
+use fs_turns::Turns;
+#[path = "fs_long.rs"]
+mod fs_long;
+pub(crate) use fs_long::give_way;
+use fs_long::Long;
+
+/// What an entry of a directory is, as `d_type` of `getdents64` says it (the type bits of its mode, `mode >> 12`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Fifo = 1,
+    Char = 2,
+    Dir = 4,
+    Block = 6,
+    File = 8,
+    Link = 10,
+    Socket = 12,
+}
+
+impl Kind {
+    /// A directory, else a file (file systems without anything else).
+    pub fn of(dir: bool) -> Kind {
+        if dir { Kind::Dir } else { Kind::File }
+    }
+
+    /// Of the type bits of a mode.
+    pub fn of_mode(mode: u32) -> Kind {
+        [Kind::Fifo, Kind::Char, Kind::Dir, Kind::Block, Kind::Link, Kind::Socket].into_iter().find(|k| *k as u32 == mode >> 12 & 15).unwrap_or(Kind::File)
+    }
+}
 
 #[derive(Clone)]
 pub struct DirEnt {
     pub name: String,
-    pub dir: bool,
+    pub kind: Kind,
     pub size: u64,
+    /// The number `stat` gives it, where an ext4 stores one (0: `perm::number` has it).
+    pub ino: u64,
+}
+
+impl DirEnt {
+    pub fn new(name: impl Into<String>, kind: Kind) -> DirEnt {
+        DirEnt { name: name.into(), kind, size: 0, ino: 0 }
+    }
 }
 
 pub enum Node {
@@ -84,7 +123,7 @@ enum Mnt {
 }
 
 /// Einhängepunkte: (Pfad, Dateisystem) – längster passender Pfad gewinnt
-static MOUNTS: Mutex<Vec<(String, Mnt)>> = Mutex::new(Vec::new());
+static MOUNTS: Turns<Vec<(String, Mnt)>> = Turns::new(Vec::new());
 /// Programme, die `busybox` mitbringt (für /bin/<name> ohne eigene Datei)
 static APPLETS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// RAM-Schicht: Pfad → Inhalt; Verzeichnisse als Schlüssel mit abschließendem '/'
@@ -692,63 +731,103 @@ pub(crate) fn ram_dir(path: &str) -> Option<Vec<DirEnt>> {
             Some(i) => (&rest[..i], true),
             None => (rest, false),
         };
-        out.insert(name.to_string(), DirEnt { name: name.to_string(), dir, size: if dir { 0 } else { v.len() as u64 } });
+        out.insert(name.to_string(), DirEnt { size: if dir { 0 } else { v.len() as u64 }, ..DirEnt::new(name, Kind::of(dir)) });
     }
     if !found {
         return None;
     }
+    drop(ram);
     // the listing of a large directory is one large buffer: it may be refused
     let mut list = crate::mem::try_with_capacity(out.len())?;
-    list.extend(out.into_values());
+    list.extend(out.into_values().map(|mut e| {
+        // (the node of a bound socket is an empty file here)
+        if e.kind == Kind::File && e.size == 0 {
+            e.kind = crate::perm::in_memory(&alloc::format!("{pre}{}", e.name)).map_or(e.kind, |a| Kind::of_mode(a.mode));
+        }
+        e
+    }));
     Some(list)
 }
 
-fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
-    match m {
+/// Of the type byte `t` an ext4 directory entry carries; without one (a file system without `filetype`) the
+/// inode `ino` tells.
+fn ext4_kind(x: &crate::ext4::Ext4, ino: u64, t: u8) -> Kind {
+    match t {
+        1 => Kind::File,
+        2 => Kind::Dir,
+        3 => Kind::Char,
+        4 => Kind::Block,
+        5 => Kind::Fifo,
+        6 => Kind::Socket,
+        7 => Kind::Link,
+        _ => x.inode(ino).map_or(Kind::File, |i| Kind::of_mode(u32::from(i.mode))),
+    }
+}
+
+fn folder(entries: impl Iterator<Item = (String, bool, u64)>) -> Node {
+    Node::Dir(entries.map(|e| DirEnt { size: e.2, ..DirEnt::new(e.0, Kind::of(e.1)) }).collect())
+}
+
+/// The node at `rel` on `m`, or (`Err`) a file that is too long to be read while the file systems are held.
+fn mnt_open(m: &Mnt, rel: &str) -> Option<Result<Node, Long>> {
+    let file = |d: Vec<u8>| Node::File(Arc::new(d));
+    let slow = |size: u64| fs_long::long(size, fs_long::SLOW_PIECE);
+    Some(Ok(match m {
+        Mnt::Gone => return None,
+        Mnt::Ext4(x, _) => return ext4_open(x, rel),
+        Mnt::Rw(x) => return Some(x.open(rel)?.map_err(Long::Rw)),
         Mnt::Fat(f) => match f.lookup(rel)? {
             // refused memory or a cluster that cannot be read: an I/O error (ENOMEM in a system call
             // that was refused memory), never an empty or shortened file
-            (false, size, c) => Some(f.chain(c, size).map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d)))),
-            (true, _, c) => Some(Node::Dir(f.list(c).into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+            (false, size, c) => f.chain(c, size).map_or(Node::Dev(EIO_NODE), file),
+            (true, _, c) => folder(f.list(c).into_iter().map(|e| (e.0, e.1, e.2))),
         },
         Mnt::Exfat(x) => match x.lookup(rel)? {
-            (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
-            (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+            (false, size) if slow(size) => return Some(Err(Long::Foreign(size))),
+            (false, _) => file(x.read(rel)?),
+            (true, _) => folder(x.list(rel)?.into_iter().map(|e| (e.0, e.1, e.2))),
         },
-        Mnt::Gone => None,
-        Mnt::Rw(x) => x.open(rel),
         Mnt::Ntfs(x) => match x.lookup(rel)? {
-            (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
-            (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+            (false, size) if slow(size) => return Some(Err(Long::Foreign(size))),
+            (false, _) => file(x.read(rel)?),
+            (true, _) => folder(x.list(rel)?.into_iter().map(|e| (e.0, e.1, e.2))),
         },
-        Mnt::Ext4(x, _) => {
-            // a name that was not found because a directory or an inode could not be read (a disk
-            // whose driver process is gone, a failing disk) is an I/O error, not a missing file
-            let refused = crate::ext4::read_errors(x.disk);
-            let Some((_, ino)) = x.lookup(rel) else {
-                return (crate::ext4::read_errors(x.disk) != refused).then_some(Node::Dev(EIO_NODE));
-            };
-            if ino.is_dir() {
-                Some(Node::Dir(
-                    x.list(&ino)
-                        .into_iter()
-                        .map(|(name, _, t)| DirEnt { name, dir: t == 2, size: 0 })
-                        .collect(),
-                ))
-            } else {
-                // a block that could not be read (a verified block that does not match its hash
-                // included, verity.rs) makes the file an I/O error instead of zeros
-                Some(x.read_res(&ino, 1 << 31).map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d))))
-            }
+    }))
+}
+
+fn ext4_open(x: &crate::ext4::Ext4, rel: &str) -> Option<Result<Node, Long>> {
+    // a name that was not found because a directory or an inode could not be read (a disk
+    // whose driver process is gone, a failing disk) is an I/O error, not a missing file
+    let refused = crate::ext4::read_errors(x.disk);
+    let Some((_, ino)) = x.lookup(rel) else {
+        return (crate::ext4::read_errors(x.disk) != refused).then_some(Ok(Node::Dev(EIO_NODE)));
+    };
+    if ino.is_dir() {
+        let entries = x.list(&ino).into_iter().map(|(name, ino, t)| DirEnt { ino, ..DirEnt::new(name, ext4_kind(x, ino, t)) });
+        return Some(Ok(Node::Dir(entries.collect())));
+    }
+    if fs_long::long(ino.size, fs_turns::PIECE) && ino.size <= 1 << 31 {
+        if let Some(l) = x.layout_of(&ino) {
+            return Some(Err(Long::Ext4(l)));
         }
     }
+    // a block that could not be read (a verified block that does not match its hash
+    // included, verity.rs) makes the file an I/O error instead of zeros; so does a file too
+    // large to be held here that `bigfile.rs` could not take (it was cut at 2 GiB before)
+    let whole = (ino.size <= 1 << 31).then(|| x.read_res(&ino, 1 << 31)).flatten();
+    Some(Ok(whole.map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d)))))
 }
 
 fn fs_open(path: &str) -> Option<Node> {
     let m = MOUNTS.lock();
-    let best = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
+    let (i, best) = m.iter().enumerate().filter(|(_, (p, _))| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(_, (p, _))| p.len())?;
     let rel = &path[best.0.len().min(path.len())..];
-    mnt_open(&best.1, rel)
+    let mut found = mnt_open(&best.1, rel)?;
+    drop(m);
+    if let Ok(Node::Dir(list)) = &mut found {
+        list.iter_mut().filter(|e| e.ino != 0).for_each(|e| e.ino = disk_number(i, e.ino));
+    }
+    Some(found.unwrap_or_else(|long| long.read(i, rel)))
 }
 
 /// `/dev/ultar`: `part` and the raw A/B partition nodes; in installer mode `medium` and
@@ -761,38 +840,52 @@ fn raw_node(d: &str) -> Option<Node> {
     let installer = crate::rawpart::installer_medium().is_some();
     match d {
         "ultar" => {
-            let mut v: Vec<DirEnt> = crate::svcdev::names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect();
+            let mut v: Vec<DirEnt> = crate::svcdev::names().into_iter().map(|name| DirEnt::new(name, Kind::File)).collect();
             if !names.is_empty() {
-                v.push(DirEnt { name: "part".into(), dir: true, size: 0 });
+                v.push(DirEnt::new("part", Kind::Dir));
             }
             if !crate::rawpart::wechsel::names().is_empty() {
-                v.push(DirEnt { name: "wechsel".into(), dir: true, size: 0 });
+                v.push(DirEnt::new("wechsel", Kind::Dir));
             }
             if installer {
-                v.push(DirEnt { name: "disk".into(), dir: true, size: 0 });
-                v.push(DirEnt { name: "medium".into(), dir: false, size: 0 });
+                v.push(DirEnt::new("disk", Kind::Dir));
+                v.push(DirEnt::new("medium", Kind::File));
             }
             Some(Node::Dir(v))
         }
-        "net" => Some(Node::Dir(alloc::vec![DirEnt { name: "tun".into(), dir: false, size: 0 }])),
-        "dri" if crate::svcdev::dri::present() => Some(Node::Dir(alloc::vec![DirEnt { name: "renderD128".into(), dir: false, size: 0 }])),
-        "accel" if crate::svcdev::accel::present() => Some(Node::Dir(alloc::vec![DirEnt { name: "accel0".into(), dir: false, size: 0 }])),
-        "ultar/part" if !names.is_empty() => Some(Node::Dir(names.into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
-        "ultar/disk" if installer => Some(Node::Dir(crate::rawpart::disk_names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
+        "net" => Some(Node::Dir(alloc::vec![DirEnt::new("tun", Kind::File)])),
+        "dri" if crate::svcdev::dri::present() => Some(Node::Dir(alloc::vec![DirEnt::new("renderD128", Kind::File)])),
+        "accel" if crate::svcdev::accel::present() => Some(Node::Dir(alloc::vec![DirEnt::new("accel0", Kind::File)])),
+        "ultar/part" if !names.is_empty() => Some(Node::Dir(names.into_iter().map(|name| DirEnt::new(name, Kind::File)).collect())),
+        "ultar/disk" if installer => Some(Node::Dir(crate::rawpart::disk_names().into_iter().map(|name| DirEnt::new(name, Kind::File)).collect())),
         _ if d.starts_with("ultar/part/") => crate::rawpart::node(d).map(Node::Dev),
-        crate::rawpart::wechsel::DIR => Some(Node::Dir(crate::rawpart::wechsel::names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
+        crate::rawpart::wechsel::DIR => Some(Node::Dir(crate::rawpart::wechsel::names().into_iter().map(|name| DirEnt::new(name, Kind::File)).collect())),
         _ => crate::rawpart::installer_node(d).or_else(|| crate::rawpart::wechsel::node(d)).map(Node::Dev),
     }
 }
 
 /// Knoten unter absolutem Pfad
 pub fn open(path: &str) -> Option<Node> {
+    let mut node = open_as_found(path)?;
+    let (dev, sys) = (path == "/dev" || path.starts_with("/dev/"), crate::devices::sysfs::is_tree(path));
+    if let Node::Dir(list) = &mut node {
+        // the kernel's trees list names: which are links or device nodes, the entries themselves tell
+        for e in list.iter_mut().filter(|e| sys || dev && e.kind == Kind::File) {
+            let entry = alloc::format!("{path}/{}", e.name);
+            let mode = if dev { crate::perm::of(&entry).map(|a| a.mode) } else { crate::devices::sysfs::link(&entry).map(|_| crate::perm::S_IFLNK) };
+            e.kind = mode.map_or(e.kind, Kind::of_mode);
+        }
+    }
+    Some(node)
+}
+
+fn open_as_found(path: &str) -> Option<Node> {
     if tmpfs::is_private(path) {
         return tmpfs::open(path);
     }
     // pseudo-terminals (pty.rs): /dev/pts lists the live ones, a slave opens for its owner only
     if path == "/dev/pts" {
-        return Some(Node::Dir(crate::pty::all().into_iter().map(|n| DirEnt { name: alloc::format!("{n}"), dir: false, size: 0 }).collect()));
+        return Some(Node::Dir(crate::pty::all().into_iter().map(|n| DirEnt::new(alloc::format!("{n}"), Kind::File)).collect()));
     }
     if let Some(n) = path.strip_prefix("/dev/pts/").and_then(|n| n.parse::<u32>().ok()) {
         return crate::pty::all().contains(&n).then_some(Node::Dev("pts"));
@@ -819,30 +912,30 @@ pub fn open(path: &str) -> Option<Node> {
             return Some(Node::Dev("input/usb"));
         }
         if d == "input" && !crate::input::all().is_empty() {
-            return Some(Node::Dir(crate::input::all().into_iter().map(|n| DirEnt { name: alloc::format!("event{n}"), dir: false, size: 0 }).collect()));
+            return Some(Node::Dir(crate::input::all().into_iter().map(|n| DirEnt::new(alloc::format!("event{n}"), Kind::File)).collect()));
         }
     }
     if path == "/dev" {
-        let mut v: Vec<DirEnt> = DEVS.iter().map(|n| DirEnt { name: n.to_string(), dir: false, size: 0 }).collect();
+        let mut v: Vec<DirEnt> = DEVS.iter().map(|n| DirEnt::new(*n, Kind::File)).collect();
         if crate::console::framebuffer().is_some() {
-            v.push(DirEnt { name: "fb0".into(), dir: false, size: 0 });
+            v.push(DirEnt::new("fb0", Kind::File));
         }
         for i in 1..4u8 {
             if crate::grafik::fb(i).is_some() {
-                v.push(DirEnt { name: alloc::format!("fb{i}"), dir: false, size: 0 });
+                v.push(DirEnt::new(alloc::format!("fb{i}"), Kind::File));
             }
         }
         if !crate::input::all().is_empty() {
-            v.push(DirEnt { name: "input".into(), dir: true, size: 0 });
+            v.push(DirEnt::new("input", Kind::Dir));
         }
         // the service nodes (svcdev) and the pseudo-terminals are always there
-        v.push(DirEnt { name: "ultar".into(), dir: true, size: 0 });
-        v.push(DirEnt { name: "pts".into(), dir: true, size: 0 });
+        v.push(DirEnt::new("ultar", Kind::Dir));
+        v.push(DirEnt::new("pts", Kind::Dir));
         if crate::svcdev::dri::present() {
-            v.push(DirEnt { name: "dri".into(), dir: true, size: 0 });
+            v.push(DirEnt::new("dri", Kind::Dir));
         }
         if crate::svcdev::accel::present() {
-            v.push(DirEnt { name: "accel".into(), dir: true, size: 0 });
+            v.push(DirEnt::new("accel", Kind::Dir));
         }
         return Some(Node::Dir(v));
     }
@@ -874,7 +967,7 @@ pub fn open(path: &str) -> Option<Node> {
             }
             for e in extra {
                 if !v.iter().any(|x| x.name == e) {
-                    v.push(DirEnt { name: e, dir: true, size: 0 });
+                    v.push(DirEnt::new(e, Kind::Dir));
                 }
             }
             for e in r.unwrap_or_default() {
@@ -888,16 +981,16 @@ pub fn open(path: &str) -> Option<Node> {
         // a folder in memory (`mkdir /media`) shows what is mounted in it as well
         (None, Some(mut r)) => {
             let more = mounted_in(path).into_iter().filter(|e| !r.iter().any(|x| x.name == *e)).collect::<Vec<_>>();
-            r.extend(more.into_iter().map(|name| DirEnt { name, dir: true, size: 0 }));
+            r.extend(more.into_iter().map(|name| DirEnt::new(name, Kind::Dir)));
             Some(Node::Dir(r))
         }
         (None, None) => {
             if path == "/" {
-                return Some(Node::Dir(vec![DirEnt { name: "dev".into(), dir: true, size: 0 }, DirEnt { name: "proc".into(), dir: true, size: 0 }, DirEnt { name: "sys".into(), dir: true, size: 0 }]));
+                return Some(Node::Dir(vec![DirEnt::new("dev", Kind::Dir), DirEnt::new("proc", Kind::Dir), DirEnt::new("sys", Kind::Dir)]));
             }
             // Zwischenverzeichnis eines Einhängepunkts (z. B. /boot für /boot/efi)
             if MOUNTS.lock().iter().any(|(p, _)| p.starts_with(&alloc::format!("{path}/"))) {
-                return Some(Node::Dir(mounted_in(path).into_iter().map(|name| DirEnt { name, dir: true, size: 0 }).collect()));
+                return Some(Node::Dir(mounted_in(path).into_iter().map(|name| DirEnt::new(name, Kind::Dir)).collect()));
             }
             // busybox-Programm unter /bin/<name>
             for d in ["/bin/", "/usr/bin/", "/sbin/", "/usr/sbin/"] {
@@ -945,15 +1038,17 @@ pub fn developer_dir_sealed() -> bool {
     crate::perm::of(DEVELOPER_DIR).is_some_and(|a| a.mode & crate::perm::S_IFMT == crate::perm::S_IFDIR && a.uid == DEVELOPER_OWNER && a.mode & 0o077 == 0)
 }
 
-/// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): `pkg` on the
-/// data partition; with developer access on, also `pkg` of another mounted disk (a build machine's).
+/// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): the ones of the
+/// checked system image, then `pkg` on the data partition; with developer access on, first `pkg` on the data
+/// partition and of another mounted disk (a build machine's).
 pub fn packages() {
-    let developer = developer();
-    let mut places = alloc::vec![String::from("/data/pkg")];
-    if developer {
+    let mut places = alloc::vec::Vec::new();
+    if developer() {
+        places.push(String::from("/data/pkg"));
         let media = MOUNTS.lock().iter().filter(|(p, _)| p.starts_with("/media/")).map(|(p, _)| alloc::format!("{p}/pkg")).collect::<Vec<_>>();
         places.extend(media);
     }
+    places.extend([String::from("/usr/lib/ultar/pkg"), String::from("/data/pkg")]);
     if let Some(dir) = places.into_iter().find(|d| matches!(stat(d), Some((1, _)))) {
         crate::isolation::mount::set_packages(&dir);
         crate::kprintln!("[fs] packages: /pkg shows {dir}");
@@ -1270,13 +1365,15 @@ pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
 
 /// Makes the file at `path`, or empties it (`open` with `O_CREAT` or `O_TRUNC`): not on the medium by
 /// itself – that comes with what is written, with `fsync`, or a second later (`ext4/journal.rs`).
-pub fn store_empty(path: &str) -> bool {
-    let stored = store_file_inner(path, Arc::new(Vec::new()), false).is_ok();
-    if stored {
+/// The kernel's control files hold nothing to empty.
+pub fn store_empty(path: &str) -> Result<(), i64> {
+    let stored = store_file_inner(path, Arc::new(Vec::new()), false);
+    if stored.is_ok() {
         crate::ftime::touch(path);
         crate::bigfile::forget(path);
     }
-    stored
+    let control = path.starts_with("/proc/") || crate::groups::files::is_tree(path) || crate::devices::sysfs::is_tree(path);
+    if control { Ok(()) } else { stored }
 }
 
 /// A same-length overwrite of a file on the installation medium's `ULTAR-INSTALL` partition
@@ -1313,7 +1410,7 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     }
     // a removable drive's FAT or exFAT (fs_rw): on the medium when this returns, else an error
     if let Some((i, rel)) = rw_target(path) {
-        let r = with_rw(i, |x| x.write_file(&rel, &data)).unwrap_or(Err(-EIO));
+        let r = fs_long::store_rw(i, &rel, &data).unwrap_or_else(|| with_rw(i, |x| x.write_file(&rel, &data)).unwrap_or(Err(-EIO)));
         if r.is_ok() {
             tmpfs::discard(path);
         }
@@ -1329,7 +1426,8 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
         return Err(-EIO);
     }
     let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
-    match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| !durable || x.sync())) {
+    let whole = || with_ext4(i, |x| x.write_file(&rel, &data).map(|()| !durable || x.sync()));
+    match fs_long::store_ext4(i, &rel, &data, durable).or_else(whole) {
         Some(Ok(done)) => {
             tmpfs::discard(path);
             if done { Ok(()) } else { Err(-EIO) }
@@ -1421,6 +1519,17 @@ fn ext4_errno(e: &str) -> i64 {
         -21
     } else if e == crate::ext4::NOT_EMPTY {
         -39
+    } else if e == crate::msg::EXT4_TOO_BIG {
+        -27
+    } else if e == crate::msg::EXT4_SEALED {
+        // EPERM: as Linux for a file sealed with hashes
+        -1
+    } else if e == crate::msg::EXT4_NOT_FILE {
+        // ENXIO: as Linux for a pipe or a device that nobody serves
+        -6
+    } else if e == crate::msg::EXT4_ENCRYPTED {
+        // ENOKEY
+        -126
     } else {
         -5
     }
@@ -1509,9 +1618,12 @@ pub fn unlink(path: &str) -> bool {
     false
 }
 
-/// Whether `rename_disk_dir` can move `old` to `new`: both on the same writable ext4 file system and
-/// nothing of the memory layer below `old` (that would stay behind).
-pub fn disk_dir_movable(old: &str, new: &str) -> bool {
+/// Whether `rename_dir` can move `old` to `new`: within one tree in memory, or both on the same writable
+/// file system and nothing of the memory layer below `old` (that would stay behind).
+pub fn dir_movable(old: &str, new: &str) -> bool {
+    if in_memory(old) && in_memory(new) {
+        return tmpfs::same_tree(old, new);
+    }
     if let (Some((i, _)), Some((j, _))) = (rw_target(old), rw_target(new)) {
         return i == j;
     }
@@ -1520,9 +1632,17 @@ pub fn disk_dir_movable(old: &str, new: &str) -> bool {
     i == j && !RAM.lock().keys().any(|k| k.starts_with(&below))
 }
 
-/// Moves a directory with its contents on one writable ext4 file system (`rename`; checked with
-/// [`disk_dir_movable`] first): the error number of a failure.
-pub fn rename_disk_dir(old: &str, new: &str) -> Result<(), i64> {
+/// Whether what is at `path` lives in memory and nowhere else.
+fn in_memory(path: &str) -> bool {
+    tmpfs::is_private(path) || nur_ram(path)
+}
+
+/// Moves a directory with its contents in memory or on one writable file system (`rename`; checked with
+/// [`dir_movable`] first): the error number of a failure.
+pub fn rename_dir(old: &str, new: &str) -> Result<(), i64> {
+    if in_memory(old) {
+        return tmpfs::rename_dir(old, new);
+    }
     crate::bigfile::forget_below(old);
     if let (Some((i, rel_old)), Some((_, rel_new))) = (rw_target(old), rw_target(new)) {
         return with_rw(i, |x| x.rename(&rel_old, &rel_new)).unwrap_or(Err(-18));
@@ -1571,14 +1691,25 @@ pub fn disk_hard_link(old: &str, new: &str) -> Option<Result<(), i64>> {
     })
 }
 
-/// Inode number and link count of an entry on an ext4 file system (a hard link shares both).
+/// The number of inode `ino` on the file system at place `i` of the table: no two entries share one.
+fn disk_number(i: usize, ino: u64) -> u64 {
+    (i as u64 + 1) << 40 | ino
+}
+
+/// Inode number and link count of an entry on an ext4 file system (a hard link shares both; a symbolic
+/// link has its own).
 pub fn disk_ino_links(path: &str) -> Option<(u64, u64)> {
     if RAM.lock().contains_key(path) {
         return None;
     }
     let (i, rel) = ext4_at(path)?;
     let (ino, links) = with_ext4(i, |x| x.ino_links(&rel))??;
-    Some(((i as u64 + 1) << 40 | ino, links))
+    Some((disk_number(i, ino), links))
+}
+
+/// The number (`st_ino`) of the entry at `path`: its inode's on ext4, else what the kernel keeps.
+pub fn number(path: &str) -> u64 {
+    disk_ino_links(path).map_or_else(|| crate::perm::number(path), |(ino, _)| ino)
 }
 
 /// Modification time (seconds) an ext4 keeps for the file at `path`; `None` off ext4.

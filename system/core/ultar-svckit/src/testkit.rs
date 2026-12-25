@@ -90,6 +90,14 @@ impl Daemon {
         None
     }
 
+    /// The most memory it has had so far (KiB; its program file counts as far as it was read):
+    /// it has to fit the `memory.max` of the service file.
+    pub fn peak_kib(&self) -> Option<u64> {
+        let status = std::fs::read_to_string(format!("/proc/{}/status", self.0.id())).ok()?;
+        let line = status.lines().find_map(|l| l.strip_prefix("VmHWM:"))?;
+        line.trim().strip_suffix(" kB")?.trim().parse().ok()
+    }
+
     /// Ends it at once (`SIGKILL`), like a crash.
     pub fn crash(&mut self) {
         let _ = self.0.kill();
@@ -259,6 +267,25 @@ pub fn dialog_answer(
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
     ultar_bus::messages::sysdialog::AuthenticateReply::to(ask, result, nonce, issued_ms)
+}
+
+/// What the system dialog is asked about an action of the helper: with an administrator's
+/// password, or for the person to allow (`sysdialog.consent`) – read alike, with the same
+/// subject, so a stand-in answers both with [`dialog_answer`]. Which one it was says
+/// `request.method()`.
+pub fn dialog_asked(
+    request: &IncomingRequest,
+) -> Result<ultar_bus::messages::sysdialog::Authenticate, ultar_bus::BusError> {
+    use ultar_bus::messages::sysdialog::{AskConsent, Authenticate};
+    request.decode::<Authenticate>().or_else(|_| {
+        let ask = request.decode::<AskConsent>()?;
+        Ok(Authenticate {
+            app_id: ask.app_id,
+            app_name: ask.app_name,
+            action: ask.subject.text(),
+            subject: Some(ask.subject),
+        })
+    })
 }
 
 /// What a stand-in for the model is asked, whole (`llm.complete`) or piece by piece

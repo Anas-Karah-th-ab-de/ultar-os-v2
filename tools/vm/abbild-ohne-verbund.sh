@@ -9,7 +9,7 @@
 #     the system apps open
 # BIN=<dir>: static programs already built, for example by vmware-input-e2e.sh on this computer
 # (target/x86_64-unknown-linux-gnu/release); without it they are built. GATE=0 leaves step 3 out (no tesseract here).
-# Part of the nightly run (.github/workflows/ci.yml, job vmware-input). Verdict line: "ABBILD-OHNE-VERBUND: ALLES OK".
+# A gate of tools/kern-test/ci.sh (--lauf eingabe: train, main, nightly run). Verdict line: "ABBILD-OHNE-VERBUND: ALLES OK".
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PATH=$PATH:/usr/sbin:/sbin
@@ -36,7 +36,7 @@ debugfs -R "cat /usr/lib/ultar/apps/settings.uap" "$T/system.ext4" 2>/dev/null |
   grep -q '"--without", "mesh"' || fail "Einstellungen ohne --without mesh"
 echo "ok    im Abbild ist nichts vom Verbund"
 if [ "${GATE:-1}" != 0 ]; then
-  VMDK=$disk VM_PASSWORD_FILE=$OUT/test.password INPUT_RUNS=${INPUT_RUNS:-usb} bash tools/vm/vmware-input-e2e.sh ||
+  VMDK=$disk VM_PASSWORD_FILE=$OUT/test.password INPUT_OUT=$OUT/ohne-verbund INPUT_RUNS=${INPUT_RUNS:-usb} bash tools/vm/vmware-input-e2e.sh ||
     fail "Bedienung"
 fi
 echo "ABBILD-OHNE-VERBUND: ALLES OK"

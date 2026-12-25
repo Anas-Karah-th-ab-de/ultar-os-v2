@@ -44,6 +44,8 @@ pub enum Origin {
     Flow,
     /// The person takes the changes of a request back (`agent.undo`, the shell or Settings).
     Undo,
+    /// The person said "Do it" to what the helper proposed (`agent.suggestion_answer`).
+    Suggestion,
 }
 
 impl Origin {
@@ -65,6 +67,7 @@ impl Origin {
             Self::Mesh => "mesh",
             Self::Flow => "flow",
             Self::Undo => "undo",
+            Self::Suggestion => "suggestion",
         }
     }
 
@@ -75,7 +78,7 @@ impl Origin {
             (Self::Flow, _) => false,
             (_, Some(true)) | (Self::Voice { locked: true }, _) => true,
             (Self::Voice { .. } | Self::Mesh, None) => true,
-            (Self::Ask | Self::Undo, None) | (_, Some(false)) => false,
+            (Self::Ask | Self::Undo | Self::Suggestion, None) | (_, Some(false)) => false,
         }
     }
 

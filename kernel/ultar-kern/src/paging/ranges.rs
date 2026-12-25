@@ -3,20 +3,22 @@
 
 use core::sync::atomic::Ordering;
 
-use super::{big_window, nx, tab, win_window, AddrSpace, ADDR, BIG_END, BIG_LOW, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
+use super::{big_window, nx, tab, win_window, AddrSpace, Fault, ADDR, BIG_END, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
 
-/// The low window (start, end) that holds all of `[va, end)`, if any.
+/// Lowest address a program gets with KPTI (as Linux' `vm.mmap_min_addr`): Windows programs map from 64 KiB on.
+const OWN_LOW: u64 = 0x1_0000;
+
+/// The low window (start, end) that holds all of `[va, end)`, if any. The first and the third lie side by side:
+/// while the third is open they are one, 1276 MiB in one piece (OFFEN-PLAN 3.16).
+/// With KPTI all of them are open, however much memory the machine has and whatever the firmware keeps there (only
+/// one the kernel's image lies in stays closed: with less than 1.25 GiB of memory the third): a program's pages
+/// below the upper user area hang in its own view alone (`sicht.rs`). What lies between and
+/// above them stays closed there too – a program could find the kernel's image by trying which addresses it
+/// does not get (KASLR).
 pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {
-    if va >= USER_LOW && end <= USER_LOW_END && va <= end {
-        return Some((USER_LOW, USER_LOW_END));
-    }
-    if win_window() && va >= WIN_LOW && end <= WIN_END && va <= end {
-        return Some((WIN_LOW, WIN_END));
-    }
-    if big_window() && va >= BIG_LOW && end <= BIG_END && va <= end {
-        return Some((BIG_LOW, BIG_END));
-    }
-    None
+    let first = (if crate::kpti::an() { OWN_LOW } else { USER_LOW }, if big_window() { BIG_END } else { USER_LOW_END });
+    let second = if win_window() { (WIN_LOW, WIN_END) } else { (0, 0) };
+    [first, second].into_iter().find(|w| va >= w.0 && end <= w.1 && va <= end)
 }
 
 /// Whether user pages may lie in `[va, va + len)`: one of the low windows or the upper user area.
@@ -33,7 +35,7 @@ impl AddrSpace {
         if low_window(va, va + 1).is_none() {
             return false;
         }
-        let mut t = self.pml4;
+        let mut t = self.top(va);
         for sh in [39u64, 30, 21] {
             let e = tab(t)[((va >> sh) & 511) as usize];
             if e & P == 0 {
@@ -55,17 +57,29 @@ impl AddrSpace {
     }
     /// Every range of the address space for `/proc/<pid>/maps`: (start, end, writable, executable,
     /// shared), sorted – reserved ranges, shared mappings and the mapped pages outside them (program
-    /// image, heap, stack). Neighbours with the same rights are joined.
-    pub fn ranges(&self) -> alloc::vec::Vec<(u64, u64, bool, bool, bool)> {
+    /// image, heap, stack). Neighbours with the same rights are joined. `None`: no memory for the list.
+    pub fn ranges(&self) -> Option<alloc::vec::Vec<(u64, u64, bool, bool, bool)>> {
+        use crate::mem::try_reserve;
         use alloc::vec::Vec;
-        let mut prim: Vec<(u64, u64, bool, bool, bool)> = self.lazy.lock().iter().map(|r| (r.0, r.1, r.2, r.3, false)).collect();
-        prim.extend(self.shared.lock().iter().map(|r| (r.0, r.1, true, false, true)));
-        prim.sort_by_key(|r| r.0);
-        let mut runs: Vec<(u64, u64, bool, bool)> = Vec::new();
-        for (lo, hi) in [(USER_LOW, USER_LOW_END), (BIG_LOW, BIG_END), (WIN_LOW, WIN_END), (USER_HIGH, USER_TOP)] {
-            self.page_runs(lo, hi, &mut runs);
+        let mut prim: Vec<(u64, u64, bool, bool, bool)> = Vec::new();
+        let (lazy, shared) = (self.lazy.lock(), self.shared.lock());
+        if !try_reserve(&mut prim, lazy.len() + shared.len()) {
+            return None;
         }
-        let mut out = prim.clone();
+        prim.extend(lazy.iter().map(|r| (r.0, r.1, r.2, r.3, false)));
+        prim.extend(shared.iter().map(|r| (r.0, r.1, true, false, true)));
+        drop((lazy, shared));
+        prim.sort_unstable_by_key(|r| r.0);
+        let mut runs: Vec<(u64, u64, bool, bool)> = Vec::new();
+        for (lo, hi) in [(OWN_LOW, BIG_END), (WIN_LOW, WIN_END), (USER_HIGH, USER_TOP)] {
+            self.page_runs(lo, hi, &mut runs)?;
+        }
+        // (a run is cut at most once by each of the others)
+        let mut out: Vec<(u64, u64, bool, bool, bool)> = Vec::new();
+        if !try_reserve(&mut out, 2 * prim.len() + runs.len()) {
+            return None;
+        }
+        out.extend_from_slice(&prim);
         let mut j = 0;
         for (mut a, b, w, x) in runs {
             while j < prim.len() && prim[j].1 <= a {
@@ -83,21 +97,22 @@ impl AddrSpace {
                 a = end;
             }
         }
-        out.sort_by_key(|r| r.0);
-        let mut merged: Vec<(u64, u64, bool, bool, bool)> = Vec::new();
-        for r in out {
-            match merged.last_mut() {
-                Some(l) if l.1 == r.0 && (l.2, l.3, l.4) == (r.2, r.3, r.4) => l.1 = r.1,
-                _ => merged.push(r),
+        out.sort_unstable_by_key(|r| r.0);
+        out.dedup_by(|r, l| {
+            let join = l.1 == r.0 && (l.2, l.3, l.4) == (r.2, r.3, r.4);
+            if join {
+                l.1 = r.1;
             }
-        }
-        merged
+            join
+        });
+        Some(out)
     }
-    /// Runs of own, mapped user pages in `[va, end)`: (start, end, writable, executable).
-    pub(super) fn page_runs(&self, va: u64, end: u64, out: &mut alloc::vec::Vec<(u64, u64, bool, bool)>) {
+    /// Runs of own, mapped user pages in `[va, end)`: (start, end, writable, executable). `None`: no memory
+    /// for them.
+    pub(super) fn page_runs(&self, va: u64, end: u64, out: &mut alloc::vec::Vec<(u64, u64, bool, bool)>) -> Option<()> {
         let mut a = va;
         'outer: while a < end {
-            let mut t = self.pml4;
+            let mut t = self.top(a);
             for sh in [39u64, 30, 21] {
                 let e = tab(t)[((a >> sh) & 511) as usize];
                 if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {
@@ -108,21 +123,27 @@ impl AddrSpace {
             }
             let e = tab(t)[((a >> 12) & 511) as usize];
             if e & P != 0 && e & U != 0 && e & OWN != 0 {
-                let (w, x) = (e & W != 0, e & nx() == 0);
-                match out.last_mut() {
-                    Some(l) if l.1 == a && l.2 == w && l.3 == x => l.1 = a + 4096,
-                    _ => out.push((a, a + 4096, w, x)),
+                let (w, x) = (super::cow::may_write(e), super::cow::may_execute(e));
+                match out.last_mut().filter(|l| l.1 == a && l.2 == w && l.3 == x) {
+                    Some(l) => l.1 = a + 4096,
+                    None => {
+                        if !crate::mem::try_reserve(out, 1) {
+                            return None;
+                        }
+                        out.push((a, a + 4096, w, x));
+                    }
                 }
             }
             a += 4096;
         }
+        Some(())
     }
     /// Unmaps every page of `[va, end)`; levels without own tables are skipped whole (a 64-GiB
     /// reservation is gone in a few steps, not 16 million).
     pub fn unmap_range(&self, va: u64, end: u64) {
         let mut a = va;
         'outer: while a < end {
-            let mut t = self.pml4;
+            let mut t = self.top(a);
             for sh in [39u64, 30, 21] {
                 let e = tab(t)[((a >> sh) & 511) as usize];
                 if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {
@@ -141,7 +162,7 @@ impl AddrSpace {
     /// area that hold nothing any more. New mappings go upwards (`vmplace::place`), so without this every
     /// 2 MiB of address space a program ever used kept one page until the program ended (OFFEN-PLAN K-5).
     /// `next`: where the next mapping goes; its table is needed again at once and stays. The low windows
-    /// share tables with the kernel (and have shadows under KPTI, `sicht.rs`) and are bounded: not touched.
+    /// share tables with the kernel and are bounded: not touched.
     /// The caller works in this address space (its table is loaded) and holds its mark.
     pub fn prune(&self, va: u64, end: u64, next: u64) {
         let (mut a, end) = (va.max(USER_HIGH), end.min(USER_TOP));
@@ -197,7 +218,7 @@ impl AddrSpace {
     pub fn drop_anonymous(&self, va: u64, end: u64) {
         let mut a = va;
         'outer: while a < end {
-            let mut t = self.pml4;
+            let mut t = self.top(a);
             for sh in [39u64, 30, 21] {
                 let e = tab(t)[((a >> sh) & 511) as usize];
                 if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {
@@ -227,31 +248,38 @@ impl AddrSpace {
     /// The lowest address in `[lo, hi)` where `len` bytes are free with a page of distance to what lies
     /// before and behind; `Ok(None)`: no such gap. `Err`: no memory for the list of ranges.
     pub fn gap(&self, lo: u64, hi: u64, len: u64) -> Result<Option<u64>, i64> {
+        self.gap_at(lo, hi, len, 4096, 4096, (0, 0))
+    }
+    /// [`Self::gap`] at a multiple of `step`, `apart` bytes away from what lies around it, and outside
+    /// `closed`. One pass over what is mapped, however far apart it lies and however small the steps are.
+    pub fn gap_at(&self, lo: u64, hi: u64, len: u64, step: u64, apart: u64, closed: (u64, u64)) -> Result<Option<u64>, i64> {
+        let up = |a: u64| (a + step - 1) & !(step - 1);
         let mut taken: alloc::vec::Vec<(u64, u64)> = alloc::vec::Vec::new();
         {
             let (lazy, shared) = (self.lazy.lock(), self.shared.lock());
-            if !crate::mem::try_reserve(&mut taken, lazy.len() + shared.len()) {
+            if !crate::mem::try_reserve(&mut taken, lazy.len() + shared.len() + 1) {
                 return Err(-12);
             }
+            taken.extend(Some(closed).filter(|r| r.1 > lo && r.0 < hi));
             taken.extend(lazy.iter().map(|r| (r.0, r.1)).filter(|r| r.1 > lo && r.0 < hi));
             taken.extend(shared.iter().map(|r| (r.0, r.1)).filter(|r| r.1 > lo && r.0 < hi));
         }
         taken.sort_unstable();
-        let (mut v, mut i) = (lo, 0);
+        let (mut v, mut i) = (up(lo), 0);
         loop {
             // past every range that ends before the place or reaches into it
-            while i < taken.len() && taken[i].0 < v + len + 4096 {
-                if taken[i].1 + 4096 > v {
-                    v = taken[i].1 + 4096;
+            while i < taken.len() && taken[i].0 < v + len + apart {
+                if taken[i].1 + apart > v {
+                    v = up(taken[i].1 + apart);
                 }
                 i += 1;
             }
-            if v + len + 4096 > hi {
+            if v + len + apart > hi {
                 return Ok(None);
             }
             // own pages without a range (the loader's image, private copies of files)
-            match self.first_page(v, v + len + 4096) {
-                Some(page) => v = page + 2 * 4096,
+            match self.first_page(v, v + len + apart) {
+                Some(page) => v = up(page + 4096 + apart),
                 None => return Ok(Some(v)),
             }
         }
@@ -272,6 +300,28 @@ impl AddrSpace {
         self.fault_hint.store(i, Ordering::Relaxed);
         Some((r.2, r.3))
     }
+
+    /// The space of a new program whose main stack ends at `top` and may grow to `room` bytes.
+    pub fn with_stack(mut self, top: u64, room: u64) -> AddrSpace {
+        self.stack = (top - room, top);
+        self
+    }
+
+    /// The main stack grew down to `va`.
+    pub fn grow_stack(&self, va: u64) -> Fault {
+        self.map(va & !0xfff, true, false).map_or(Fault::NoMemory, |_| Fault::Mapped)
+    }
+
+    /// The page at `va` that a call of the process needs and that is not there: as at an access of the program
+    /// itself, one of a reserved range or of the main stack – a program may name a buffer in a part of its
+    /// stack that it never touched (OFFEN-PLAN 3.16: such a `read` gave `EFAULT`).
+    pub(super) fn reach(&self, va: u64) -> Fault {
+        match self.fault_in(va) {
+            Fault::NotReserved if va >= self.stack.0 && va < self.stack.1 => self.grow_stack(va),
+            r => r,
+        }
+    }
+
     /// Whether an own user page lies in `[va, end)`; tables that are absent or the kernel's are skipped
     /// a whole level at a time (a reservation of gigabytes costs a few steps).
     pub(super) fn any_page(&self, va: u64, end: u64) -> bool {
@@ -281,7 +331,7 @@ impl AddrSpace {
     fn first_page(&self, va: u64, end: u64) -> Option<u64> {
         let mut a = va;
         'outer: while a < end {
-            let mut t = self.pml4;
+            let mut t = self.top(a);
             for sh in [39u64, 30, 21] {
                 let e = tab(t)[((a >> sh) & 511) as usize];
                 if e & P == 0 || e & OWN == 0 || e & HUGE != 0 {

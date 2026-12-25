@@ -81,9 +81,12 @@ mobile.status = الإعدادات السريعة
 mobile.voice = بحث صوتي
 mobile.signin.back = رجوع
 mobile.signin.caps = مفتاح الأحرف الكبيرة مفعّل
+mobile.signin.files = تعذّر تجهيز ملفات هذا الشخص. أعد تشغيل الجهاز ثم سجّل الدخول من جديد.
 mobile.signin.no_service = خدمة التحقق لا تستجيب. حاول مجدداً.
 mobile.signin.no_user = لا يوجد مستخدم على هذا الجهاز.
-mobile.signin.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها.
+mobile.signin.opening = يجري تجهيز الملفات …
+mobile.signin.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها. يسجّل غيره الدخول بعد أن يسجّل صاحبها الخروج.
+mobile.signin.others_wait = يسجّل الآخرون الدخول بعد أن يسجّل {user} الخروج.
 mobile.signin.outside_hours = يُسمح بتسجيل الدخول بين {from} و{until}.
 mobile.signin.password = كلمة مرور {user}
 mobile.signin.password_hint = كلمة المرور
@@ -100,6 +103,17 @@ mobile.power.title = التشغيل
 mobile.power.restart = إعادة التشغيل
 mobile.power.off = إيقاف التشغيل
 mobile.power.lock = قفل الشاشة
+mobile.power.sign_out = تسجيل الخروج
+mobile.power.sign_out.title = تسجيل الخروج؟
+mobile.power.sign_out.text = ستُغلق هذه التطبيقات. احفظ أولاً ما تريد الاحتفاظ به.
+mobile.power.sign_out.more = {count ->
+    [zero] ولا تطبيقات أخرى
+    [one] وتطبيق واحد آخر
+    [two] وتطبيقان آخران
+    [few] و{count} تطبيقات أخرى
+    [many] و{count} تطبيقًا آخر
+   *[other] و{count} تطبيق آخر
+}
 mobile.power.cancel = إلغاء
 mobile.mesh.choose = المتابعة على جهاز آخر
 mobile.mesh.choose.hint = اضغط مطوّلاً على تطبيق في التطبيقات الأخيرة ثم اسحب للأعلى لفتح هذه القائمة. يُسأل صاحب الجهاز هناك قبل الفتح.
@@ -150,6 +164,13 @@ mobile.dialog.permission.background = العمل في الخلفية
 mobile.dialog.permission.notifications = الإشعارات
 mobile.dialog.permission.phone = الهاتف
 mobile.dialog.permission.contacts = جهات الاتصال
+mobile.dialog.consent.title = هل تسمح بذلك؟
+mobile.dialog.owner.title = هل كنت أنت؟
+mobile.dialog.owner.voice = سمع التحكم الصوتي طلبًا بصوت آخر ولم ينفّذ منه شيئًا. إن كنت أنت المتحدث، فأكّد ذلك هنا، وبعدها يُقبل طلبك التالي.
+mobile.dialog.owner.pin = الرمز PIN لـ {user}
+mobile.dialog.owner.nobody = لا يوجد مستخدم مسجّل الدخول يمكن سؤاله.
+mobile.dialog.owner.wrong = الرمز PIN غير صحيح.
+mobile.dialog.owner.wait = الرمز PIN غير صحيح. حاول مجدداً بعد {seconds} ث.
 mobile.dialog.auth.title = مطلوب إذن المسؤول
 mobile.dialog.auth.text = «{app}» يريد: {action}
 mobile.dialog.auth.password = كلمة مرور {user}
@@ -179,6 +200,11 @@ mobile.dialog.print.add = إضافة
 mobile.dialog.print.title = يريد {app} طباعة «{document}»
 mobile.dialog.print.text = الطابعة: {printer} ({address}). الصفحات: {pages}، النسخ: {copies}.
 mobile.dialog.print.print = طباعة
+mobile.dialog.print.key_title = تعرّف «{printer}» نفسها بهوية تختلف عن السابق
+mobile.dialog.print.key_text = للطابعة على العنوان {address} مفتاح غير الذي كان عند إضافتها. هذا طبيعي بعد إعادة ضبطها أو استبدالها، لكنه قد يكون جهازًا غريبًا. لم يُرسل شيء حتى الآن.
+mobile.dialog.print.trust = الوثوق بالمفتاح الجديد
+mobile.dialog.print.open_title = غير مشفّر
+mobile.dialog.print.open_text = لا تستطيع هذه الطابعة التشفير. قد تقرأ أجهزة أخرى في شبكتك ما يُرسل.
 mobile.dialog.bt.pair = إقران
 mobile.dialog.bt.compare = هل يعرض {name} هذا الرقم؟
 mobile.dialog.bt.yes = نعم

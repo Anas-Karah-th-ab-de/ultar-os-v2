@@ -12,11 +12,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use ultar_bus::messages::office::{self, Change, Read, Reply, ToolList, Tools};
+use ultar_bus::messages::office::{
+    self, Change, Describe, Described, Description, Read, Reply, ToolList, Tools,
+};
 use ultar_bus::{BusError, Call, Client, ClientOptions, ErrorCode, IncomingRequest};
 use ultar_office_suite::agent::{self, Failure, PROGRAM_ENV};
-use ultar_office_suite::run::{run, Office};
-use ultar_office_suite::{plan, Place};
+use ultar_office_suite::run::{list, run, Office};
+use ultar_office_suite::{describe, plan, Place};
 
 /// Seconds without a call after which the service leaves.
 const IDLE_S: u64 = 120;
@@ -97,6 +99,15 @@ fn office() -> Option<Office> {
     Some(office)
 }
 
+/// The service's answer to a call that was run and has no result.
+fn code(failure: &Failure) -> ErrorCode {
+    ErrorCode::Service(match failure {
+        Failure::Time => office::ERROR_TIME,
+        Failure::Size => office::ERROR_SIZE,
+        Failure::Tool(_) | Failure::Program => office::ERROR_PROGRAM,
+    })
+}
+
 fn one(
     office: &Office,
     change: bool,
@@ -115,16 +126,28 @@ fn one(
             result: String::new(),
             error,
         }),
-        Err(Failure::Time) => Err(ErrorCode::Service(office::ERROR_TIME)),
-        Err(Failure::Size) => Err(ErrorCode::Service(office::ERROR_SIZE)),
-        Err(Failure::Program) => Err(ErrorCode::Service(office::ERROR_PROGRAM)),
+        Err(failure) => Err(code(&failure)),
     }
 }
 
-fn serve(office: &Office, request: IncomingRequest) {
+/// The tools asked for, from the program's own list; it is asked for that list once.
+fn described(
+    office: &Office,
+    known: &mut Vec<Described>,
+    names: &[String],
+) -> Result<Description, ErrorCode> {
+    if known.is_empty() {
+        *known = list(office).map_err(|failure| code(&failure))?;
+    }
+    Ok(describe::chosen(known, names))
+}
+
+fn serve(office: &Office, known: &mut Vec<Described>, request: IncomingRequest) {
     let method = request.method().to_owned();
     let _ = if method == Tools::METHOD {
         request.respond(|call: Tools| Ok::<ToolList, ErrorCode>(office::tool_list(call.kind)))
+    } else if method == Describe::METHOD {
+        request.respond(|call: Describe| described(office, known, &call.tools))
     } else if method == Read::METHOD {
         // reading never runs the program in a way that could change a file
         request.respond(|call: Read| one(office, false, &call.tool, &call.args, &call.place))
@@ -199,9 +222,10 @@ fn main() -> ExitCode {
             return ExitCode::from(77);
         }
     };
+    let mut known = Vec::new();
     loop {
         match endpoint.recv_timeout(idle) {
-            Ok(request) => serve(&office, request),
+            Ok(request) => serve(&office, &mut known, request),
             Err(BusError::Timeout) => {
                 // Nobody needed the service: give the name back, answer what was already on
                 // its way, and end. The next caller has it started again.
@@ -209,7 +233,7 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
                 while let Ok(request) = endpoint.recv_timeout(DRAIN) {
-                    serve(&office, request);
+                    serve(&office, &mut known, request);
                 }
                 return ExitCode::SUCCESS;
             }

@@ -123,7 +123,10 @@ fn authentication_checks_the_administrator() {
     });
     assert!(d.submit_password(Secret::default(), 0).is_empty());
     let effects = d.submit_password(Secret::new("pw".into()), 0);
-    assert!(matches!(&effects[0], DialogEffect::Verify { user, .. } if user == "anas"));
+    assert!(matches!(
+        &effects[0],
+        DialogEffect::Verify { user, method: Method::Password, .. } if user == "anas"
+    ));
     assert!(
         d.answer(Answer::Authenticate(AuthenticateReply::plain(
             AuthResult::Authorized
@@ -151,7 +154,65 @@ fn authentication_checks_the_administrator() {
             Answer::Authenticate(AuthenticateReply::plain(AuthResult::Authorized))
         )]
     );
-    assert_eq!(d.method(), Method::Password);
+    assert!(d.account().is_none(), "nothing is asked any more");
+}
+
+/// `sysdialog.owner`: the person in front is asked for their own PIN (their password when they
+/// have none), never the administrator; the answer allows no action; only voice control asks.
+#[test]
+fn is_it_you_asks_the_person_in_front_for_their_own_pin() {
+    use ultar_bus::messages::sysdialog::{AskOwner, Doubt};
+    let user = |name: &str, has_pin: bool, admin: bool| UserInfo {
+        name: name.into(),
+        display_name: name.into(),
+        has_pin,
+        admin,
+    };
+    let all = || vec![user("anas", true, true), user("sara", true, false)];
+    assert_eq!(owner_of(all(), Some("sara")).unwrap().name, "sara");
+    assert!(owner_of(all(), Some("gone")).is_none());
+    assert!(owner_of(all(), None).is_none(), "nobody is guessed");
+    let alone = vec![user("anas", true, true)];
+    assert_eq!(owner_of(alone, None).unwrap().name, "anas");
+    let question = || {
+        Question::Owner(AskOwner {
+            doubt: Doubt::Voice,
+        })
+    };
+    let mut d = Dialogs {
+        admin: Some(user("anas", true, true)),
+        ..Dialogs::default()
+    };
+    d.ask(1, question(), 0);
+    let typed = || Secret::new("4711".into());
+    assert!(d.submit_password(typed(), 0).is_empty(), "nobody in front");
+    d.owner = Some(user("sara", true, false));
+    let effects = d.submit_password(typed(), 0);
+    let to = |effects: &[DialogEffect]| match effects {
+        [DialogEffect::Verify { user, method, .. }] => (user.clone(), *method),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(to(&effects), ("sara".into(), Method::Pin));
+    let granted = d.verified(Some(AuthOutcome::Granted), 0);
+    let yes = Answer::Authenticate(AuthenticateReply::plain(AuthResult::Authorized));
+    assert_eq!(granted, vec![DialogEffect::Reply(1, yes)], "no grant");
+    // without a PIN it is their password
+    d.ask(2, question(), 0);
+    d.owner = Some(user("sara", false, false));
+    let effects = d.submit_password(typed(), 0);
+    assert_eq!(to(&effects), ("sara".into(), Method::Password));
+    d.verified(None, 0);
+    // unanswered: nobody was there
+    let left = d.tick(ANSWER_WITHIN_MS);
+    let no = Answer::Authenticate(AuthenticateReply::plain(AuthResult::Cancelled));
+    assert_eq!(left, vec![DialogEffect::Reply(2, no)]);
+    for (who, may) in [
+        ("system.voiced", true),
+        ("system.agentd", false),
+        ("app.org.x", false),
+    ] {
+        assert_eq!(may_ask_owner(who), may, "{who}");
+    }
 }
 
 #[test]
@@ -202,4 +263,70 @@ fn a_confirmed_action_gets_a_fresh_grant_bound_to_what_was_shown() {
             Answer::Authenticate(AuthenticateReply::plain(AuthResult::Cancelled))
         )]
     );
+}
+
+/// `sysdialog.consent`: the person allows the helper's ordinary step without a password – with a
+/// grant for exactly that step; "deny", closing and nobody's answer give none. Only the helper
+/// may ask this way: an app whose action needs an administrator never gets the easier question.
+#[test]
+fn an_ordinary_step_of_the_helper_needs_a_yes_and_no_password() {
+    let open = ActionSubject::new("open_app", &[("app", "editor")]);
+    let ask = || {
+        Question::Consent(AskConsent {
+            app_id: "org.ultar.helper".into(),
+            app_name: "helper".into(),
+            subject: open.clone(),
+            why: None,
+        })
+    };
+    let reply = |effects: Vec<DialogEffect>| match effects.as_slice() {
+        [DialogEffect::Reply(_, Answer::Authenticate(reply))] => *reply,
+        other => panic!("{other:?}"),
+    };
+    let mut d = Dialogs::default();
+    d.ask(1, ask(), 0);
+    let yes = reply(d.answer(Answer::Consent(true)));
+    assert_eq!(yes.result, AuthResult::Authorized);
+    assert_eq!(yes.grant.unwrap().digest, open.digest());
+    let denied = AuthenticateReply::plain(AuthResult::Cancelled);
+    d.ask(2, ask(), 0);
+    assert_eq!(reply(d.dismiss()), denied);
+    d.ask(3, ask(), 0);
+    assert_eq!(reply(d.tick(ANSWER_WITHIN_MS)), denied);
+    // an answer of another kind is no yes
+    d.ask(4, ask(), 0);
+    assert_eq!(reply(d.answer(Answer::Permission(Decision::AllowAlways))), denied);
+    assert!(may_ask_consent("system.agentd"));
+    for other in ["system.mesh", "system.shell", "app.settings", "app.store"] {
+        assert!(!may_ask_consent(other), "{other}");
+    }
+}
+
+#[test]
+fn a_question_that_ran_out_takes_its_wrong_password_with_it() {
+    let ask = |id: u32| {
+        Question::Authenticate(Authenticate {
+            app_id: "agent".into(),
+            app_name: format!("{id}"),
+            action: ultar_bus::Text::key("a"),
+            subject: None,
+        })
+    };
+    let mut d = Dialogs {
+        admin: Some(UserInfo {
+            name: "anas".into(),
+            display_name: "A".into(),
+            has_pin: false,
+            admin: true,
+        }),
+        ..Dialogs::default()
+    };
+    d.ask(1, ask(1), 0);
+    d.submit_password(Secret::new("no".into()), 0);
+    let wrong = AuthOutcome::Denied { retry_after_ms: 0 };
+    assert!(d.verified(Some(wrong), 0).is_empty());
+    assert!(d.wrong_until.is_some());
+    assert_eq!(d.tick(ANSWER_WITHIN_MS).len(), 1, "answered: cancelled");
+    d.ask(2, ask(2), ANSWER_WITHIN_MS);
+    assert_eq!(d.wrong_until, None, "the next question starts clean");
 }

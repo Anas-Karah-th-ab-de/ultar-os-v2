@@ -35,6 +35,8 @@ pub(super) struct AppInput {
     /// Another device's entry on the clipboard and when the window learnt of it
     /// (`Event::SelectionOrigin`, OFFEN-PLAN 6.10).
     pub(super) origin: Option<(crate::proto::ClipOrigin, std::time::Instant)>,
+    /// Answers for the window's operating tree (`ui_tree.rs`).
+    pub(super) tree: super::tree::TreeTeller,
 }
 
 impl UiWindow {

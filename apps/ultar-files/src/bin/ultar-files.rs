@@ -144,7 +144,7 @@ fn report_folder(bus: &Bus, app: &App, title: &str, reported: &mut Option<String
     let set = SetActivity {
         activity: Some(activity),
     };
-    let _ = bus.call(&set, std::time::Duration::from_millis(300));
+    let _ = bus.tell(&set);
     *reported = Some(uri);
 }
 

@@ -172,6 +172,8 @@ fn volume_output_and_screenshot() {
 #[test]
 fn the_power_menu_follows_power_actions_and_the_session() {
     let mut h = served();
+    // (with apps open it asks first: tests/leave.rs)
+    h.shell.d.windows.clear();
     h.click_popup(Target::Power);
     assert_eq!(h.shell.d.open, Open::PowerMenu);
     let calls: Vec<Vec<Effect>> = (200..205)
@@ -185,7 +187,8 @@ fn the_power_menu_follows_power_actions_and_the_session() {
     assert_eq!(calls[1], vec![Effect::Service(Call::Restart)]);
     assert_eq!(calls[2], vec![Effect::Service(Call::PowerOff)]);
     assert_eq!(calls[3], vec![Effect::Service(Call::SignOut)]);
-    assert_eq!(calls[4], vec![Effect::Lock], "switch user: the lock screen");
+    let switch = vec![Effect::Service(Call::SwitchUser)];
+    assert_eq!(calls[4], switch, "the session ends, the sign-in offers the accounts");
     let entries = h.shell.d.svc.power_entries();
     assert_eq!(
         entries,

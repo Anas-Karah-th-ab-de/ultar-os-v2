@@ -5,6 +5,7 @@ use crate::colors::Colors;
 use std::path::{Path, PathBuf};
 use ultar_office::code::Buffer;
 use ultar_office::stamp::{self, Stamp};
+use ultar_place::locate::{self, Search};
 use ultar_textview::{Pos, Source};
 use ultar_ui::tokens::ColorRole;
 
@@ -73,6 +74,8 @@ pub struct Doc {
     revision: u64,
     /// The colours of the text by the file's kind.
     colors: Colors,
+    /// Where a file that was handed over open lies in the app's own areas.
+    search: Search,
 }
 
 impl Source for Doc {
@@ -110,6 +113,7 @@ impl Doc {
             stamp: None,
             revision: 0,
             colors: Colors::default(),
+            search: Search::default(),
         };
         d.reindex();
         d
@@ -141,6 +145,38 @@ impl Doc {
     /// `true` when there are unsaved changes.
     pub fn dirty(&self) -> bool {
         self.buffer.dirty
+    }
+
+    /// `true` for a new document nothing was typed into: another one may take its tab.
+    pub fn untouched(&self) -> bool {
+        self.name().is_none() && !self.dirty() && self.buffer.text.is_empty()
+    }
+
+    /// Looks for the place of a file that was handed over open below `areas`, so the next
+    /// start can open it again ([`Doc::whereabouts`]).
+    pub fn look_for_place(&mut self, areas: &Path) {
+        if let (Some(kept), Some(name)) = (&self.kept, &self.label) {
+            self.search = Search::start(kept.file(), name, areas);
+        }
+    }
+
+    /// The path the document can be opened again at, as far as it is known here.
+    pub fn whereabouts(&mut self) -> Option<PathBuf> {
+        let path = self.path.clone();
+        path.or_else(|| self.search.place().map(Path::to_path_buf))
+    }
+
+    /// Which file the document lives in (device and inode); `None`: none, or it is gone.
+    pub fn identity(&self) -> Option<(u64, u64)> {
+        match (&self.kept, &self.path) {
+            (Some(kept), _) => locate::identity(kept.file()),
+            (None, path) => path.as_deref().and_then(locate::identity_at),
+        }
+    }
+
+    /// Puts the caret back where it was: byte `at`, or the end of a text that is shorter now.
+    pub fn go_back_to(&mut self, at: usize) {
+        self.buffer.cur = self.offset_of(self.pos_of(at.min(self.buffer.text.len())));
     }
 
     /// Rebuilds the line index (after every change of the text).

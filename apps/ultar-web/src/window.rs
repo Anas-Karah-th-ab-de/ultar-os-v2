@@ -86,6 +86,8 @@ struct Surface {
     text_input: Option<u8>,
     /// The window's side of the system's clipboard.
     clip: Clip,
+    /// Answers for the operating tree of the window: its own controls, not the page.
+    tree: ultar_surface::ui::tree::TreeTeller,
 }
 
 /// How long ago a press may be for an offer on the clipboard: the compositor takes an offer
@@ -275,6 +277,11 @@ impl Surface {
             }
             return Ok(());
         }
+        if let Event::Tree(event) = &event {
+            // what the screen reader operates comes out of the browser's next tick
+            self.tree.handle(event, browser.ui_mut());
+            return Ok(());
+        }
         // what the on-screen keyboard typed
         if let Event::Text { text, .. } = &event {
             browser.text(text)?;
@@ -338,7 +345,8 @@ impl Surface {
             .ui()
             .next_wake()
             .map(|w| Duration::from_millis(w.saturating_sub(now)));
-        let mut timeout = wake.map_or(IDLE, |w| w.min(IDLE));
+        let wakes = [wake, self.tree.wake()].into_iter().flatten();
+        let mut timeout = wakes.min().map_or(IDLE, |w| w.min(IDLE));
         // the system dialog's answer comes on a thread of its own: look for it often while the
         // person is asked (OFFEN-PLAN 7.11)
         if browser.asking().is_some() {
@@ -383,6 +391,7 @@ fn survive<E: WebEngine>(
 /// last tab closes. Settings, history and permissions are written at the end.
 pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result<(), WindowError> {
     let title = browser.ui().translator().t("web.title").into_owned();
+    client.tell_trees()?;
     let window = Window::create(&mut client, &WindowConfig::toplevel(&title))?;
     let mut s = Surface {
         client,
@@ -392,6 +401,7 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
         started: Instant::now(),
         text_input: None,
         clip: Clip::default(),
+        tree: Default::default(),
     };
     while !browser.is_closed() && !s.window.close_requested() {
         s.wait(browser)?;
@@ -423,6 +433,8 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
             }
         }
         s.announce(browser)?;
+        let surface = s.window.surface();
+        s.tree.tell(&mut s.client, surface, browser.ui_mut())?;
         s.draw(browser)?;
     }
     browser.save()?;

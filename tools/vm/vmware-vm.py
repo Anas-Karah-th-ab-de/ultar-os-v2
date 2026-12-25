@@ -28,9 +28,9 @@ import os, re, select, shutil, socket, subprocess, sys, tempfile, time, zipfile
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 WAIT = float(os.environ.get("WAIT", "600"))
-# the session services of the edition (EDITION=phone: the phone's own shell)
-SESSION = (["mobile-lock", "mobile-dialog", "mobile"] if os.environ.get("EDITION") == "phone"
-           else ["lock", "sysdialog", "desktop"])
+# the session services of the edition (EDITION=phone: the phone's own shell); the system's dialogs
+# (sysdialog, mobile-dialog) start with the first question, not with the system
+SESSION = ["mobile-lock", "mobile"] if os.environ.get("EDITION") == "phone" else ["lock", "desktop"]
 SERVICES = ["logd", "bus", "settingsd", "devd", "seat", "authd", "compositor", *SESSION,
             "launcher", "sessiond", "powerd", "notifyd", "audiod", "mediad", "netd", "btd",
             "volumed", "displayd", "accountd", "mesh", "agentd", "llmbus", "llmcloud"]
@@ -156,6 +156,9 @@ def windows_on(path):
 # mark ultar-init writes for every oneshot unit (supervisor_exit.rs). The app installations are
 # matched by their name as well, for images whose init does not write the mark yet.
 ONE_TIME_DONE = re.compile(rb"\] exit (?:[\w.-]+ pid=\d+ code=0 ran_ms=\d+ one-time step done(?:$|:)|app-[a-z]+ pid=\d+ code=0 )")
+# a service nobody needs ends by itself and is woken again (`idle_stop`, `wake`; docs/architecture/dienste-bei-bedarf.md):
+# ultar-init marks the end it expects
+AT_REST = re.compile(rb"\] exit [\w.-]+ pid=\d+ code=0 ran_ms=\d+ at rest$")
 # driver processes for a card QEMU does not have (rootfs/etc/ultar/services/netztreiber-e610*.toml)
 # and for one the kernel keeps where it cannot isolate it (netztreiber-e1000.toml) or where no
 # switch names it (usbtreiber.toml, tontreiber.toml, anzeigetreiber.toml)
@@ -204,7 +207,7 @@ def check(disk, fmt, controller, prefix):
         # A driver process whose device is not in the machine ends with success and stays off (its
         # definition says so, `restart = "on-failure"`): the virtual machine has no E610. Only code 0.
         ended = [m.group(0).decode(errors="replace") for m in re.finditer(rb"\[ultar-init[^\]]*\] (refused|exit|failed|output) [^\r\n]*", vm.buf)
-                 if not ONE_TIME_DONE.search(m.group(0)) and not NO_DEVICE_DONE.search(m.group(0))]
+                 if not any(r.search(m.group(0)) for r in (ONE_TIME_DONE, NO_DEVICE_DONE, AT_REST))]
         if ended:
             problems.append("a service was refused or ended: " + "; ".join(ended[:3]))
         slot = re.search(rb"\[boot\] slot ([ab])", vm.buf)

@@ -1,6 +1,6 @@
 # ultar-doc – die Textverarbeitung
 
-Stand: 24.12.2026 (Speichern im Hintergrund, Zweig `offen/w3-datei`, Linux) · 23.12.2026 (Zeilenumbruch, Speichern, LibreOffice; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 („Öffnen…“ über die Systemauswahl, Zweig `offen/prod-datei`, Linux) · 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 24.12.2026 (Drucken, „Mehr“ am Handy; Zweig `offen/w4-medien`, Linux) · 24.12.2026 (Speichern im Hintergrund, Zweig `offen/w3-datei`, Linux) · 23.12.2026 (Zeilenumbruch, Speichern, LibreOffice; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 („Öffnen…“ über die Systemauswahl, Zweig `offen/prod-datei`, Linux) · 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -25,7 +25,9 @@ Crate `apps/ultar-doc` (Bibliothek plus Binärdatei `ultar-doc`, App-Kennung `do
 | `dialogs`, `files`, `place` | Fragen (Speichern, Wiederherstellen, Warnung, Suchen, Farbe), Dateinamen |
 | `search` | Suchen und Ersetzen mit arabischer Faltung |
 | `recovery` | Kopie für den Absturz (Autospeichern) |
-| `export` | PDF-Export über `ultar_office::pdfout` |
+| `export` | PDF-Export über `ultar_office::pdfout` (gesetzter Text über `ultar_printing::ink`: auch der zweite Buchstabe einer Ligatur lässt sich kopieren und suchen) |
+| `print` | Drucken (Strg+P, „Drucken“): dieselben Seiten wie der Export, auch ungespeichert; Dialog und Grenzen: `ultar-print.md` |
+| `more` | „Mehr“: die Befehle, die die Leiste nicht zeigt; am Handy rollen sie, „Schließen“ bleibt sichtbar |
 | `action` | Aktionen für den Assistenten |
 | `service` | Meldung des offenen Dokuments an den Verbund |
 
@@ -82,6 +84,10 @@ geschrieben, weil es keine Kursivschrift gibt.
 - Mausrad scrollt, Umschalt+Rad scrollt seitwärts, Strg+Rad zoomt.
 - Touch: Tippen setzt den Cursor, Doppeltippen wählt ein Wort, Ziehen scrollt, langes Halten
   (450 ms) wählt ein Wort und beginnt eine Auswahl.
+
+- **Bildschirmleser und Helfer** (seit 24.12.2026): das Fenster sagt die sichtbaren Zeilen der Seite mit
+  Schreibmarke (`Ui::set_picture_text`, `docs/COMPOSITOR.md` §2a); Test
+  `tests/said.rs`.
 
 ### Layoutklassen
 

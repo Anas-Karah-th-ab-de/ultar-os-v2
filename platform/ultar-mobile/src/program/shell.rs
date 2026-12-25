@@ -6,6 +6,7 @@
 mod watched;
 
 use super::bus::Link;
+pub use super::person::run;
 use super::shown::Shown;
 use super::{local_now, ms_to_minute, screen_size, zone_offset, Options, ProgramError};
 use crate::app::{apply_click, apply_swipe, Effect};
@@ -177,6 +178,18 @@ impl ShellProgram {
         }
         self.host.draw()?;
         Ok(())
+    }
+
+    /// Says whose home screen this is once the bars and the home screen have their first
+    /// picture (`person.rs`).
+    pub(super) fn tell_drawn(&mut self, person: &Option<String>) {
+        let drawn = [self.s.status, self.s.nav, self.s.home].iter().all(|id| {
+            let surface = self.host.surface(*id);
+            surface.is_some_and(|s| s.window.configure().is_some())
+        });
+        if drawn {
+            self.link.iter_mut().for_each(|l| l.drawn_for(person));
+        }
     }
 
     /// Passes the recording marks on to the compositor, which draws them over everything
@@ -569,9 +582,4 @@ fn first_model(options: &Options) -> (Mobile, Option<std::path::PathBuf>) {
     model.unlocked();
     model.hardware.torch = false;
     (model, file)
-}
-
-/// Runs the phone shell.
-pub fn run(options: &Options, stop: &dyn Fn() -> bool) -> Result<(), ProgramError> {
-    ShellProgram::start(options)?.run(stop)
 }

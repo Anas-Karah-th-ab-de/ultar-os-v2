@@ -3,9 +3,10 @@
 //! never the key.
 //!
 //! * `docsign.sign_pdf` – the CMS signature (PAdES baseline B-B, ECDSA P-256 with SHA-256,
-//!   detached) over the SHA-256 of a PDF's covered bytes. The service asks the person in the
-//!   system dialog first (`sysdialog.doc_sign`: the app and the document by name); without
-//!   their yes nothing is signed.
+//!   detached) over the SHA-256 of a PDF's covered bytes; with a time stamp of the provider the
+//!   owner has entered (baseline B-T), if there is one and it answers. The service asks the
+//!   person in the system dialog first (`sysdialog.doc_sign`: the app and the document by
+//!   name); without their yes nothing is signed.
 //!
 //! The bus policy decides which apps may ask (the PDF reader). The question of the system
 //! dialog, `sysdialog.doc_sign` ([`AskDocSign`]), is defined here, in one place.
@@ -17,6 +18,9 @@ use serde::{Deserialize, Serialize};
 pub const SERVICE: &str = "docsign";
 /// Length of the digest a signature covers (SHA-256).
 pub const DIGEST_LEN: usize = 32;
+/// Most bytes of a signature, with a time stamp and the certificates of its provider: the room
+/// the document has to keep.
+pub const MAX_SIGNATURE: usize = 16 * 1024;
 /// Longest document name shown in the question.
 pub const MAX_DOCUMENT_NAME: usize = 128;
 
@@ -46,11 +50,36 @@ pub enum SignOutcome {
     Failed,
 }
 
+/// Whether a signature carries a time stamp.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum TimeStamp {
+    /// No provider is entered: signatures are made without one.
+    #[default]
+    None,
+    /// It does; the service has checked it.
+    Made,
+    /// A provider is entered, but it did not answer or its answer was not in order: the
+    /// signature is made without a time stamp.
+    Missing,
+}
+
 /// Answer to [`SignPdf`].
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct SignPdfReply {
     /// What happened.
     pub outcome: SignOutcome,
+    /// The time stamp of a signature that was made.
+    pub time_stamp: TimeStamp,
+}
+
+impl From<SignOutcome> for SignPdfReply {
+    fn from(outcome: SignOutcome) -> SignPdfReply {
+        let time_stamp = TimeStamp::None;
+        SignPdfReply {
+            outcome,
+            time_stamp,
+        }
+    }
 }
 
 /// `sysdialog.doc_sign` – the signing service asks the person in front (system dialog,
@@ -108,7 +137,10 @@ mod tests {
             SignOutcome::NoPerson,
             SignOutcome::Busy,
         ] {
-            let r = SignPdfReply { outcome };
+            let r = SignPdfReply {
+                time_stamp: TimeStamp::Missing,
+                ..outcome.into()
+            };
             assert_eq!(decode::<SignPdfReply>(&encode(&r).unwrap()).unwrap(), r);
         }
         assert_eq!(<SignPdf as Call>::METHOD, "sign_pdf");

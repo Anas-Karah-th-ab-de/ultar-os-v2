@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+pub mod helper;
 mod surface;
 
 pub use surface::HostSurface;
@@ -15,7 +16,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 use ultar_surface::client::{Client, ClientError, Window, WindowConfig};
-use ultar_surface::proto::{Event, Request, SurfaceId};
+use ultar_surface::proto::{Event, Request, SurfaceId, TreeEvent};
 use ultar_ui::event::{Action, Event as UiEvent, Key, Modifiers, PointerButton};
 use ultar_ui::geom::Size;
 use ultar_ui::ui::{NodeId, Ui};
@@ -99,7 +100,8 @@ impl<T: Tree> std::fmt::Debug for Host<T> {
 impl<T: Tree> Host<T> {
     /// Connects (retrying while a restarting compositor comes back).
     pub fn connect(path: &Path, app_id: &str) -> Result<Host<T>, ClientError> {
-        let client = Client::connect_retry(path, app_id, 50, Duration::from_millis(100))?;
+        let mut client = Client::connect_retry(path, app_id, 50, Duration::from_millis(100))?;
+        client.tell_trees()?;
         Ok(Host::with_client(client))
     }
 
@@ -231,16 +233,12 @@ impl<T: Tree> Host<T> {
     /// clocks and draws.
     pub fn dispatch(&mut self, timeout: Option<Duration>) -> Result<Vec<HostEvent>, ClientError> {
         let now = self.now_ms();
-        let wake = self
-            .surfaces
-            .values()
-            .filter_map(|s| s.view.ui().next_wake())
-            .min()
-            .map(|w| Duration::from_millis(w.saturating_sub(now)));
-        let wait = match (timeout, wake) {
-            (Some(t), Some(w)) => Some(t.min(w)),
-            (t, w) => t.or(w),
-        };
+        let due = |at: u64| Duration::from_millis(at.saturating_sub(now));
+        let wakes = self.surfaces.values().flat_map(|s| {
+            let ui = s.view.ui().next_wake().map(due);
+            [ui, s.teller.wake()]
+        });
+        let wait = wakes.chain([timeout]).flatten().min();
         let mut out = Vec::new();
         if let Some(event) = self.client.next_event(wait)? {
             self.handle(&event, &mut out)?;
@@ -257,6 +255,9 @@ impl<T: Tree> Host<T> {
             );
         }
         self.announce_text_fields()?;
+        for s in self.surfaces.values_mut() {
+            s.tell_tree(&mut self.client)?;
+        }
         self.draw()?;
         Ok(out)
     }
@@ -293,8 +294,12 @@ impl<T: Tree> Host<T> {
         Ok(())
     }
 
-    /// Remembers the serial of the user's last press or key (activation tokens).
-    fn note_serial(&mut self, event: &Event) {
+    /// Remembers the serial of the user's last press or key (activation tokens) and whether
+    /// Caps Lock was on at it.
+    fn note_press(&mut self, event: &Event) {
+        if let Event::Key { modifiers, .. } = event {
+            self.caps_lock = modifiers.has(ultar_surface::proto::Modifiers::CAPS_LOCK);
+        }
         if let Event::PointerButton {
             serial,
             pressed: true,
@@ -313,11 +318,8 @@ impl<T: Tree> Host<T> {
             let _ = self.surfaces.values_mut().any(|s| s.window.handle(event));
             return Ok(());
         }
-        if let Event::Key { modifiers, .. } = event {
-            self.caps_lock = modifiers.has(ultar_surface::proto::Modifiers::CAPS_LOCK);
-        }
         let target = surface_of(event);
-        self.note_serial(event);
+        self.note_press(event);
         if let Some(read) = self.clipboard(event) {
             out.extend(read.map(HostEvent::Clipboard));
             return Ok(());
@@ -333,6 +335,10 @@ impl<T: Tree> Host<T> {
             // Typed on the on-screen keyboard: into the focused field, like a paste.
             let actions = s.view.ui_mut().paste(text);
             out.extend(actions.into_iter().map(|a| HostEvent::Action(id, a)));
+            return Ok(());
+        }
+        if let Event::Tree(event) = event {
+            self.serial = s.teller.handle(event, s.view.ui_mut()).or(self.serial);
             return Ok(());
         }
         if s.window.handle(event) {
@@ -439,6 +445,7 @@ fn surface_of(event: &Event) -> Option<SurfaceId> {
         | Event::TouchUp { surface, .. }
         | Event::TouchCancel { surface }
         | Event::Text { surface, .. }
+        | Event::Tree(TreeEvent::Wanted { surface, .. } | TreeEvent::Act { surface, .. })
         | Event::CloseRequested { surface } => *surface,
         _ => return None,
     })

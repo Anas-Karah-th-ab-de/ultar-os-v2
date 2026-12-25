@@ -15,10 +15,12 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use ultar_editor::app::{Editor, Out};
 use ultar_i18n::Lang;
 use ultar_pick::{Offering, Picked, Picker, Purpose};
+use ultar_printing::{BusPrinter, PrintPort};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -113,13 +115,14 @@ fn open(o: Options) -> Result<(UiWindow, Editor), String> {
     let (doc, failed) = Editor::open(o.uri.as_deref(), &o.areas);
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let mut editor = Editor::new(tree, doc, o.areas).map_err(|e| e.to_string())?;
-    let copies = ultar_editor::recover::default_dir();
     if let Some(e) = failed {
         editor.open_failed(e).map_err(|e| format!("{e:?}"))?;
-        copies.into_iter().for_each(|dir| editor.keep_copies(dir));
-    } else if let Some(dir) = copies {
-        // unsaved text an earlier window left (a crash, the end of the session)
-        editor.set_recovery(dir).map_err(|e| format!("{e:?}"))?;
+    }
+    if let Some(data) = ultar_editor::recover::data_dir() {
+        // the tabs of the last session, and unsaved text a window left (a crash, the end of
+        // the person's session)
+        let restored = editor.restore(&data, o.uri.is_some());
+        restored.map_err(|e| format!("{e:?}"))?;
     }
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     Ok((window, editor))
@@ -151,6 +154,7 @@ fn turn(
             }
         }
         editor.poll_save()?;
+        editor.poll_print()?;
         deliver(picker, editor)?;
         editor.set_paste_from(from)?;
         // the text sees the pointer first: a click that answers a question must not also
@@ -262,6 +266,12 @@ fn report(picker: &Picker, editor: &Editor, shared: &mut Shared, time: Duration)
 fn run(o: Options) -> Result<(), String> {
     let picker = Picker::connect(o.bus.as_deref(), APP_ID);
     let (mut window, mut editor) = open(o)?;
+    std::mem::swap(window.ui_mut(), &mut editor.ui);
+    let printer = picker.bus().cloned().map(BusPrinter);
+    let printer = printer.map(|b| Arc::new(b) as Arc<dyn PrintPort>);
+    let offered = editor.set_printer(printer).map_err(|e| format!("{e:?}"));
+    std::mem::swap(window.ui_mut(), &mut editor.ui);
+    offered?;
     let mut size = Size::new(0.0, 0.0);
     let mut shared = Shared::default();
     let start = std::time::Instant::now();

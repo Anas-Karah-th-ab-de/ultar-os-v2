@@ -60,4 +60,14 @@ editor.recover.ok = Restore
 editor.recover.discard = Discard copy
 editor.recover.done = Unsaved changes restored
 
+# Tabs and session (board EditorTabs, OFFEN-PLAN 11.2)
+editor.tab.new = New tab
+editor.tab.close = Close “{name}”
+editor.tab.all = All tabs
+editor.tab.unsaved = {name}, not saved
+editor.tab.full = No more than {n} documents can be open here at the same time
+editor.ask.many.title = Save changes?
+editor.ask.many.save = Save all
+editor.session.gone = Not opened again: {names}
+
 # The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)

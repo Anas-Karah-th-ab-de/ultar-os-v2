@@ -1,6 +1,6 @@
 # Fernansicht (Verbund-Punkt C1)
 
-Stand: 25.12.2026 · geprüft gegen den Zweig `offen/w4-verbund` (Basis `main` mit Welle 3) · Beleg: Linux (Prozess-Test mit zwei Geräten auf einem Rechner, `tools/view-e2e`); auf zwei echten Geräten nicht gelaufen
+Stand: 25.12.2026 · geprüft gegen den Zweig `offen/w4-verbund` (Basis `main` mit Welle 3; `ultar-screend` läuft nur bei Bedarf, Zweig `offen/w4-kernb`) · Beleg: Linux (Prozess-Test mit zwei Geräten auf einem Rechner, `tools/view-e2e`); auf zwei echten Geräten nicht gelaufen
 
 ## Zweck
 
@@ -25,8 +25,11 @@ ihrer Fenster. Ohne dieses Ja wird nichts aufgenommen und nichts übertragen.
 `ultar-screend` läuft als eigener Benutzer (843) mit genau zwei Rechten beim Compositor:
 `ui.capture` und `ui.remote-input` (`rootfs/etc/ultar/compositor-rights.toml`). Ein Kernrecht hat er
 nicht mehr: `input_inject` und die virtuellen Eingabegeräte (`/dev/uinput`) sind seit dem 24.12.2026
-weg, die Eingabe führt der Compositor selbst aus. Der Dienst läuft dauernd
-(`rootfs/etc/ultar/services/screend.toml`: `restart = "always"`, kein `wake`); er nimmt erst auf,
+weg, die Eingabe führt der Compositor selbst aus. Der Dienst startet nicht mit dem System: das Thema
+`mesh.state` weckt ihn (`rootfs/etc/ultar/services/screend.toml`), und er bleibt, solange der Verbund an
+ist und ein gekoppeltes Gerät das Recht „Dieses Gerät steuern“ hat oder eine Sitzung läuft; sonst endet
+er nach 60 s ([dienste-bei-bedarf.md](../architecture/dienste-bei-bedarf.md), Prüfung
+`tools/wake-e2e`). Den Bildschirm nimmt er erst auf,
 wenn der Verbund eine Sitzung meldet.
 
 Die App `ultar-remote` steht in `tools/release/apps.list`, im Abbild-Bau (`tools/vm/make-vmware.sh`) und im Test
@@ -169,5 +172,4 @@ Für Geräte ohne Anzeige ist die Stufe `RemoteView` in den Übergabe-Angeboten 
 ## Offen
 
 - siehe OFFEN-PLAN 6.2 – zwei echte Geräte (Voraussetzung für einen Lauf der Fernansicht).
-- siehe OFFEN-PLAN 3.6 – `screend` ist Dauerläufer, Umstellung auf Start bei Bedarf.
 - siehe OFFEN-PLAN 6.7 – Fernansicht (Freigabe der Tafeln, Lauf auf zwei Geräten).

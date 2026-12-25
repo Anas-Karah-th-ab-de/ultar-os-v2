@@ -53,7 +53,7 @@ pub struct MeshService {
     pub(crate) runtime: Runtime,
     /// Calls waiting for another device: `mesh.think` and `mesh.peer_list`.
     pub(crate) waiting: crate::lending::Waiting,
-    pub(crate) acting: BTreeMap<u64, (IncomingRequest, Instant)>,
+    pub(crate) acting: BTreeMap<u64, crate::lending::Awaited>,
     inbox: Option<mpsc::Receiver<NetEvent>>,
     pub(crate) events: mpsc::Sender<NetEvent>,
     /// Its key pair and its switch.
@@ -157,6 +157,11 @@ impl MeshService {
             view: crate::viewbus::ViewHost::default(),
             clip: crate::clip_service::ClipHost::default(),
         })
+    }
+
+    /// The node on the network (what its host sets before the start).
+    pub fn runtime_mut(&mut self) -> &mut Runtime {
+        &mut self.runtime
     }
 
     /// Ties the mesh key to the device identity (`docs/DEVICE-IDENTITY.md` §4.1): the
@@ -507,6 +512,16 @@ impl Service for MeshService {
         }
     }
 
+    /// While the mesh is on the other devices reach this one at any moment. Off, its port is
+    /// closed and there is nothing to keep but what the apps said is open in them.
+    fn in_use(&self) -> bool {
+        self.net.is_some() || self.runtime.node.enabled() || !self.acting.is_empty()
+    }
+
+    fn leaving(&mut self) {
+        self.runtime.node.keep_activities();
+    }
+
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         let now = Instant::now();
         self.expire_thinking(now);
@@ -536,20 +551,6 @@ impl MeshService {
     pub fn set_opus(&mut self, on: bool) {
         self.runtime.node.set_opus(on);
     }
-
-    /// Sends and receives files through the launcher (`--files launcher`): the launcher
-    /// opens the one file in the person's areas and hands the open descriptor over the
-    /// bus; this service needs no folder of the person ([`crate::file_gate`]).
-    #[must_use]
-    pub fn with_launcher_files(mut self) -> Self {
-        self.launcher.files = true;
-        self
-    }
-}
-
-/// The inbox below `home` when none is given.
-pub fn default_inbox(home: &Path) -> PathBuf {
-    home.join("Received")
 }
 
 // the device key signs each channel (OFFEN-PLAN 6.3b)

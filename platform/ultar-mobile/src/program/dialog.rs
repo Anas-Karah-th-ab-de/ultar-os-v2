@@ -81,7 +81,8 @@ impl DialogProgram {
         }
         let mut env = PaintEnv::new(options.lang, theme);
         look.put(&mut env);
-        Ok(DialogProgram {
+        let waiting = link.as_ref().map(DialogLink::waiting).unwrap_or_default();
+        let mut program = DialogProgram {
             host,
             dialogs: Dialogs::default(),
             env,
@@ -94,15 +95,36 @@ impl DialogProgram {
             shown_as: None,
             built: DialogBuilt::default(),
             look,
-        })
+        };
+        for question in waiting {
+            program.ask(question, None);
+        }
+        Ok(program)
     }
 
-    /// Runs until `stop`.
+    /// Runs until `stop`, or until nobody needs it any more: nothing is asked and no password
+    /// is being checked, for the whole quiet.
     pub fn run(&mut self, stop: &dyn Fn() -> bool) -> Result<(), ProgramError> {
         while !stop() {
             self.turn()?;
+            let busy = !self.dialogs.queue.is_empty()
+                || !self.calls.is_empty()
+                || self.verify.is_some();
+            if self.link.as_mut().is_some_and(|link| link.ends(busy)) {
+                break;
+            }
         }
         Ok(())
+    }
+
+    fn ask(&mut self, question: Question, call: Option<IncomingRequest>) {
+        let id = self.next_id;
+        self.next_id += 1;
+        if let Some(call) = call {
+            self.calls.insert(id, call);
+        }
+        let effects = self.dialogs.ask(id, question, now_ms());
+        self.run_effects(effects);
     }
 
     /// One turn: compositor events, the bus, the password check, deadlines, the view.
@@ -126,7 +148,7 @@ impl DialogProgram {
     }
 
     fn bus(&mut self) {
-        let Some(link) = self.link.as_ref() else {
+        let Some(link) = self.link.as_mut() else {
             return;
         };
         if link.poll_look(&mut self.look) {
@@ -135,24 +157,23 @@ impl DialogProgram {
             self.shown_as = None;
         }
         let incoming = link.poll();
+        // before the questions: a pairing that ended closes the question about it, not the
+        // next one
+        if incoming.pairing_over {
+            let effects = self.dialogs.pairing_over();
+            self.run_effects(effects);
+        }
         for (question, call) in incoming.questions {
             if matches!(question, Question::Authenticate(_)) {
                 self.dialogs.admin = self.link.as_ref().and_then(DialogLink::admin);
             }
-            let id = self.next_id;
-            self.next_id += 1;
-            if let Some(call) = call {
-                self.calls.insert(id, call);
+            if matches!(question, Question::Owner(_)) {
+                self.dialogs.owner = self.link.as_ref().and_then(DialogLink::owner);
             }
-            let effects = self.dialogs.ask(id, question, now_ms());
-            self.run_effects(effects);
+            self.ask(question, call);
         }
         for key in incoming.resolved {
             self.dialogs.resolved(&key);
-        }
-        if incoming.pairing_over {
-            let effects = self.dialogs.pairing_over();
-            self.run_effects(effects);
         }
     }
 
@@ -176,11 +197,15 @@ impl DialogProgram {
                     reply(call, answer);
                 }
             }
-            DialogEffect::Verify { user, secret } => {
+            DialogEffect::Verify {
+                user,
+                method,
+                secret,
+            } => {
                 let (tx, rx) = channel();
                 let check = link.map(DialogLink::verifier);
                 std::thread::spawn(move || {
-                    let _ = tx.send(check.and_then(|c| c(user, secret)));
+                    let _ = tx.send(check.and_then(|c| c(user, method, secret)));
                 });
                 self.verify = Some(rx);
             }

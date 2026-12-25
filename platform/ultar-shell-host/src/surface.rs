@@ -26,6 +26,8 @@ pub struct HostSurface<T: Tree> {
     contacts: Contacts,
     inside: bool,
     full: bool,
+    /// Answers for the operating tree of this surface (screen reader, helper).
+    pub(crate) teller: ultar_surface::ui::tree::TreeTeller,
 }
 
 impl<T: Tree> std::fmt::Debug for HostSurface<T> {
@@ -49,6 +51,7 @@ impl<T: Tree> HostSurface<T> {
             contacts: Contacts::default(),
             inside: false,
             full: true,
+            teller: Default::default(),
         }
     }
 
@@ -123,6 +126,12 @@ impl<T: Tree> HostSurface<T> {
         let ui_event = self.contacts.translate(event)?;
         let response = self.view.ui_mut().handle(ui_event);
         Some((ui_event, response))
+    }
+
+    /// Tells the operating tree when the compositor waits for it.
+    pub(crate) fn tell_tree(&mut self, client: &mut Client) -> Result<(), ClientError> {
+        let surface = self.window.surface();
+        self.teller.tell(client, surface, self.view.ui_mut())
     }
 
     /// The pointer is on this surface (anywhere on it, not only on a control).

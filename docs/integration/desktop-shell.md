@@ -23,7 +23,7 @@ with one compositor right (compositor-rights.toml) and its own bus socket and po
 |---|---|---|---|---|
 | `ultar-authd` (system/services/ultar-auth) | 813 authd | – | `system.authd` | offers `auth` (users, verify, set_secret) |
 | `ultar-lock` (platform/ultar-desktop) | 814 lock | `ui.lock-screen` | `system.lock` | offers `lock`; calls `auth.users/verify`; counts `notify.posted` |
-| `ultar-sysdialog` | 815 sysdialog | `ui.system-dialog` | `system.sysdialog` | offers `sysdialog` (permission, authenticate); calls `auth.*`, `settings.confirm/revert` |
+| `ultar-sysdialog` | 815 sysdialog | `ui.system-dialog` | `system.sysdialog` | offers `sysdialog` (permission, authenticate, consent – allow or deny one step of the helper without a password, asked by `system.agentd` only, `ultar-agentd.md`; owner – "was that you?", the PIN of the person in front, asked by `system.voiced` only, `ultar-voiced.md`); calls `auth.*`, `settings.confirm/revert` |
 | `ultar-desktop` | 816 desktop | `ui.shell` | `system.shell` | calls `launcher.*`, `settings.get/set`, `display.apply`, `lock.lock`, `sysdialog.permission` |
 
 `ultar-lock` runs with `restart = "essential"` (new in ultar-init, `spec.rs` + `supervisor_exit.rs`,
@@ -255,7 +255,10 @@ password comes from `VM_PASSWORD_FILE` or is random (`out/vmware/UltarOS-v2.pass
 - 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux): the bar's pinned apps are kept per person beside the shell
   (`<state>/<person>/bar.json`, effect `Effect::BarPins` after every pin change; `model::places`
   `the_bar_pins_survive_a_restart`, `tests/desk.rs`); a start from the bar goes into "Recent" (`tests/start.rs`
-  `an_app_started_from_the_bar_goes_into_recent`, raising a window is no start); the shell follows `launcher.locales`
+  `an_app_started_from_the_bar_goes_into_recent`, raising a window is no start), since 2026-12-24 also a file an app
+  opened or saved (`launcher.file_used`, `model/history.rs` `file_used`: one entry however its address was written;
+  nothing while `search.history` is off; `tests/e2e_files.rs` `a_file_an_app_opened_is_remembered_and_kept`); the shell
+  follows `launcher.locales`
   and leaves a removed language pack at once (`a_removed_language_pack_falls_back_at_once`); large text and high
   contrast change what the toolkit draws (`tests/access.rs` `large_text_and_high_contrast_change_what_is_drawn`).
   Not run in QEMU or on the device.

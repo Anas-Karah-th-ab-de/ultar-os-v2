@@ -13,8 +13,7 @@ const ESRCH: i64 = 3;
 /// Whether the caller may open `/proc/<pid>/uid_map|gid_map|setgroups` for writing: its own process
 /// (`pid` as its pid namespace counts, or `self`) in a user namespace of its own.
 pub fn may_write_map(pid: &str) -> bool {
-    let own = proc::current_group();
-    let mine = pid == "self" || proc::infos().into_iter().any(|i| i.global == own && pid.parse() == Ok(i.pid));
+    let mine = pid == "self" || proc::list::one(proc::list::Which::Own).is_some_and(|i| pid.parse() == Ok(i.pid));
     mine && with(|p| p.g.iso.userns.is_some()).unwrap_or(false)
 }
 

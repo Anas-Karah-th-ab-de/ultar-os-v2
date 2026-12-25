@@ -23,8 +23,8 @@ Kernel (`kernel/ultar-kern/src/rawpart.rs`, `fs.rs`, `perm.rs`, `syscall.rs`, `p
 - Open needs the right `raw_device` **and** the installer's identity (euid 840 or group 840); root without the
   group is refused. The target disks are never mounted in installer mode (only the medium's file systems).
 - Session: a marker line `session=init` makes the kernel start ultar-init with `/proc/cmdline` =
-  `ultar.profile=installer` (new file); `session=console` gives the kernel console (tests);
-  without a line the kernel says that it has no installer of its own and the console follows (until 05.12.2026
+  `ultar.profile=installer` (new file); `session=console` gives the kernel console (only a test kernel has one, since 23.12.2026);
+  without a line the kernel says that it has no installer of its own; the two keys restart and power off follow (until 05.12.2026
   the kernel's own installer ran here).
 - Test `tools/kern-test/installer-disk.sh` + `user/installtest.c` (`INSTALLER-DISK: ALLES OK`, in `ci.sh`):
   normal start with two disks has no nodes and no profile; installer start has exactly one target, the medium
@@ -166,7 +166,7 @@ name under `disk`. It is a **test tool**: no product image carries it, people in
 no compositor, no bus. Lines: `[install-headless] step=…`, `written N %`, `installed: A/B layout, 7
 partitions, slot A active` or `failed: …` (each line one write, never a value from the spec). The kernel's own
 installer is gone (05.12.2026, `docs/architecture/kern-altlast-3.7.md` section 6): a medium without a
-`session=` line gets a line on the console and the kernel console. `tools/vm/make-vmware.sh` (the machine with a
+`session=` line gets a line on the screen that says so, then the two keys restart and power off (a test kernel: its console). `tools/vm/make-vmware.sh` (the machine with a
 preset account) runs `ultar-install-headless` on the build computer, straight into the disk file.
 
 ## Behaviour and limits
@@ -177,8 +177,8 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
    marker asks for the installer session, boots it with an empty NVMe disk on VMware-like hardware and drives
    `ultar-installer-ui` by keys through the QEMU monitor (all 16 steps incl. typing the account step), presses
    **Restart** on the last step, waits for the machine to restart and then starts the installed disk alone:
-   `ultar-firstboot` creates the account, the check service lists it. It runs by default in
-   `ci.sh` (`INSTALLER_E2E=0` skips it) and as its own GitHub job (`installer`, about 15 minutes under TCG).
+   `ultar-firstboot` creates the account, the check service lists it. Gate `INSTALLER` of
+   `ci.sh`, run by the GitHub job `installer` together with the ways it can go wrong (`ci.sh --lauf installer`).
    The test's account check needs a right to read the account file
    (mode 0600, owner authd) – it has the right `file_admin`, like `ultar-firstboot`. The VMware machine for the installation: `INSTALLER_IMG=1 tools/vm/make-vmware.sh` writes `out/vmware/UltarOS-v2-installer.zip` (medium as SATA disk, empty NVMe target, README); GitHub workflow `Installer image` builds it on demand.
 2. **Encryption with a passphrase.** Rule "keine eigene Krypto": every primitive is a
@@ -194,10 +194,11 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
    - Kernel (`kernel/ultar-kern/src/crypt.rs`): a data partition with a LUKS2 header stays locked,
      `/sys/kernel/ultar/crypt` reads `locked`, the header is readable (never writable) as
      `/dev/ultar/part/ultar-data`. The kernel never sees the passphrase: root with the raw-device right
-     writes `open <offset> <master key>`; the kernel maps the segment (software AES, the kernel keeps no
-     SSE state) and mounts it as `/data` only if an ext4 is behind it (wrong key: `EKEYREJECTED`).
+     writes `open <offset> <master key>`; the kernel maps the segment (AES-NI and the SHA extensions
+     where the processor has them, `drivers/kernel/krypto-ni`, on XMM registers that the entries of the kernel save;
+     software elsewhere; the kernel log says which) and mounts it as `/data` only if an ext4 is behind it (wrong key: `EKEYREJECTED`).
      Key hygiene: the key copy of the control write and the hex/raw key are overwritten right after
-     use; the AES key schedule is cleared when it is dropped (`aes` feature `zeroize`) and wiped
+     use; the AES key schedule is cleared when it is dropped and wiped
      before every power-off and restart, after which the mapping refuses every access.
      Speed: the ext4 code keeps the group descriptor blocks it has read (up to 1 MiB) and updates
      them on every write, so lookups and allocations no longer read them from the disk each time.
@@ -220,7 +221,7 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      layout it does not know is left as it is.
    - Tests: unit tests of ultar-luks; `tools/kern-test/luks-interop.sh` (cryptsetup 2.7 and dm-crypt read
      what ultar-luks writes and the reverse); `tools/kern-test/crypt-data.sh` (the kernel decrypts what
-     dm-crypt encrypted and the reverse, e2fsck clean, no plain text on the disk; `ultar-luks unlock` on
+     dm-crypt encrypted and the reverse, once with AES-NI and once on a processor without it, e2fsck clean, no plain text on the disk; `ultar-luks unlock` on
      the serial console: wrong passphrase refused, right one mounts `/data`, nothing echoed); installer
      `installs_encrypted_data_as_luks2`; the graphical screen in QEMU (crypt-data.sh part 3: drawn on
      the framebuffer, keys through the PS/2 keyboard, wrong passphrase refused, right one mounts
@@ -241,11 +242,17 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      fits every version of its entry that can be there. Written over: marks (new, previous), **flush**, data. Never
      written (entry of zeros, reads as zeros): data, **flush**, mark. Written over twice without a flush in between: one
      more flush first. After opening, a group is read and its valid mark found out before it is first written over, so
-     any number of cuts in a row is fine too. The format did not change; an older kernel reads such a partition and the
+     any number of cuts in a row is fine too. **Blocks of a new or grown file (since 2026-12-25):** nothing names them before the
+     journal's commit, and the commit flushes first (`kernel-ext4.md`, „Neue Blöcke in einem Durchgang“), so their data and
+     marks go out together without a flush of their own (`schreiben_neu`, `driver::write_new`). A cut before the commit can leave
+     blocks unreadable that are free; no file and no metadata block is ever among them (`stromausfall.sh` checks exactly that
+     against `dumpe2fs`). Reading such a partition out on another system therefore needs `ultar-luks decrypt --weiter`: it writes
+     zeros for sectors whose mark does not fit and names them, without the switch it stops at the first. The format did not change; an older kernel reads such a partition and the
      other way round. Before, there was no flush (sectors became unreadable, never silently wrong);
      since head version 2 (2026-12-22) the tweak of a data sector lies outside every segment without checksums, so the
      ciphertext reads only together with its head and marks (version 1, laboratory images of 21/22 December, is still read);
-     data and marks of up to 15 groups are read with one command, a write goes out in two passes with one flush between them; 1/17 ≈ 5.9 % of the space. The kernel
+     data and marks of up to 15 groups are read with one command, a write over existing blocks goes out in two passes with one
+     flush between them, the pieces of a pass together (up to 32 commands at once on NVMe); 1/17 ≈ 5.9 % of the space. The kernel
      (`crypt.rs`) finds the head when `/data` is opened (TPM or passphrase), checks every mark before decrypting,
      refuses a changed sector with `EIO`, logs `[integritaet] /data: Block N veraendert` and counts it in
      `/proc/ultar/integritaet`; a head that does not verify keeps `/data` closed (`EKEYREJECTED`). The installer
@@ -254,7 +261,7 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      `cryptsetup` still opens the header with the recovery key, but the data segment is not a plain dm-crypt
      volume any more (`ultar-luks decrypt` reads it); resetting a sector by exactly one write, resetting the whole
      partition, or emptying a mark entry (the sector then reads as zeros) is not detected. Older installations without the
-     head stay as they are. Tests: `ultar-integritaet` (21; `tests/stromausfall.rs` cuts before every single command and checks every pair of
+     head stay as they are. Tests: `ultar-integritaet` (25; `tests/stromausfall.rs` cuts before every single command and checks every pair of
      versions of data and mark sector, counter-check with the old order), `tools/kern-test/stromausfall.sh` (QEMU, below), `ultar-luks` `pruefsumme`,
      installer `tests/integritaet.rs` and `tests/grow.rs`, `tools/kern-test/crypt-data.sh` part 4 (QEMU: head found,
      a changed block refused and counted, throughput with and without; green on 2026-12-21 under QEMU/KVM on the
@@ -389,7 +396,7 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
 
 All in QEMU, none on a device:
 
-* `tools/kern-test/installer-e2e.sh` (`INSTALLER: ALLES OK`; in `ci.sh`, `INSTALLER_E2E=0` skips it; GitHub job
+* `tools/kern-test/installer-e2e.sh` (`INSTALLER: ALLES OK`; `ci.sh --lauf installer`, GitHub job
   `installer`) – the whole installation driven by keys, restart, first start with the account; expects 9 stored
   values. When the job fails, the serial logs are an artifact of the run (`installer-logs`; the job `kernel`:
   `kernel-logs-1` to `kernel-logs-5`).
@@ -490,6 +497,10 @@ After `abschluss`, on demand: `dauer` (load run) and `geraet` (about 8 min): cop
 (installs the image's largest package once more and reads the launcher's peak memory), `netz-geraet.sh`,
 `geraet-modell.sh` and the package's `proben` to the start partition, runs them in Ultar, and judges the answers together with
 `geraet-ablesen.sh --datei`. Values outside the expectation are notes, errors fail the phase.
+`sitzung --stunden H --schluessel DATEI.pub` opens the developer access (SSH on port 2222, one key) with remote control for at most
+six hours, so that a person elsewhere, or a script, can use the desktop and look at it; scripts put into `auftrag` in the session's
+home run as root. The session ends with the file `ende` there or with the deadline; switch, key and remote control are taken back.
+The test account `pruefer` has a random password; it lies in `kennwort` beside the run's log (0600) until `aufraeumen`.
 
 **No hand at the machine** (`kernel/ultar-kern/src/ferntest.rs`, laboratory kernel only, while the deadline is armed): Ctrl+Alt+Del three times within
 5 s ends the run in order: record to `ultar/kernlog.txt`, `ende.txt` beside `pruefung.txt`, file systems settled, then the end the flag file asks

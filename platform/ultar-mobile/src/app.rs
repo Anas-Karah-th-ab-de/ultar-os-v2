@@ -82,6 +82,8 @@ pub enum Effect {
     LockNow,
     /// End the view another device has of this screen (`mesh.view_stop`).
     ViewStop,
+    /// Sign out (`session.sign_out`): the person's apps end, the sign-in shows.
+    SignOut,
     /// Act on an app's window.
     Window(u32, crate::model::WinAction),
     /// Continue `app` on another device: `device` chosen, or `None` – wherever it can go
@@ -362,22 +364,35 @@ pub fn apply_click(
                 close_app(m, &id, effects);
             }
         }
-        Click::App(id) => {
-            // Its window to the front when it has one, else start it.
-            match m.windows_of(&id).last() {
-                Some(w) => effects.push(Effect::Window(*w, WinAction::Activate)),
-                None => effects.push(Effect::Launch(id.clone())),
-            }
-            m.started(&id);
-        }
+        Click::App(id) => open_app(m, &id, effects),
         c if home::owns(&c) => return home::click(m, c, per_page, effects),
-        Click::Power => m.power_menu = true,
+        Click::Power => {
+            m.power_menu = true;
+            m.status.session.asks = false;
+        }
         c if crate::app_mesh::owns(&c) => crate::app_mesh::click(m, c, effects),
-        Click::PowerCancel => m.power_menu = false,
+        Click::PowerCancel => {
+            m.power_menu = false;
+            m.status.session.asks = false;
+        }
+        Click::SignOut => {
+            if crate::model::session::sign_out(m) {
+                effects.push(Effect::SignOut);
+            }
+        }
         c if is_quick(&c) => quick_click(m, c, effects),
         other => navigate(m, other, per_page, effects),
     }
     true
+}
+
+/// Opens the app `id`: its window to the front when it has one, else a start.
+pub(crate) fn open_app(m: &mut Mobile, id: &str, effects: &mut Vec<Effect>) {
+    match m.windows_of(id).last() {
+        Some(w) => effects.push(Effect::Window(*w, WinAction::Activate)),
+        None => effects.push(Effect::Launch(id.to_owned())),
+    }
+    m.started(id);
 }
 
 fn switch(m: &mut Mobile, t: Toggle, effects: &mut Vec<Effect>) {

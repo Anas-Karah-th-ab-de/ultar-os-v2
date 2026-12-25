@@ -98,8 +98,14 @@ app_table() { # <id> <version>
   printf '\n[[app]]\nid = "%s"\ncategory = "system"\nsource = "ultar"\nicon = "%s"\npublisher = "KM Code Craft"\npackage = "%s-%s.uap"\n[app.name]\nar = "ت"\nen = "%s"\n[app.summary]\nar = "م"\nen = "s"\n[app.description]\nar = "و"\nen = "d"\n' \
     "$1" "$1" "$1" "$2" "$1"
 }
+# paket_sbom <id> <version> <stem> <file>: the SBOM of one store package as tools/ci/paket_sbom.py writes it, in what the build
+# job hands over; the ones of the build before are gone
+paket_sbom() {
+  printf '{"bomFormat": "CycloneDX", "metadata": {"component": {"name": "%s", "version": "%s", "hashes": [{"alg": "SHA-256", "content": "%s"}], "properties": [{"name": "ultar:paket", "value": "%s.uap"}, {"name": "ultar:geprueft", "value": "%s"}]}}, "components": []}\n' \
+    "$1" "$2" "$(sha256sum "$4" | cut -d' ' -f1)" "$3" "$(basename "$4")" >"$ULTAR_BEILAGEN/paket--$3.cdx.json"
+}
 apps_zip() { # <out.zip> <id>:<version>…
-  local out=$1 d; shift; d=$(mktemp -d "$T/apps-XXXX")
+  local out=$1 d; shift; d=$(mktemp -d "$T/apps-XXXX"); rm -f "$ULTAR_BEILAGEN"/paket--*
   printf 'format_version = 1\n' >"$d/ultar-catalog.in.toml"
   : >"$d/apps.tsv"
   for a in "$@"; do
@@ -108,16 +114,19 @@ apps_zip() { # <out.zip> <id>:<version>…
     printf 'id = "%s"\nversion = "%s"\n' "$id" "$ver" >"$d/$id-$ver.manifest.toml"
     head -c 2000 /dev/urandom | gzip -n >"$d/$id-$ver.payload.tar.gz"
     app_table "$id" "$ver" >>"$d/ultar-catalog.in.toml"
+    paket_sbom "$id" "$ver" "$id-$ver" "$d/$id-$ver.payload.tar.gz"
   done
   printf 'kind=apps\nchecked=test\n' >"$d/BUILD-INFO.txt"
   zipdir "$d" "$out"
 }
 component_zip() { # <out.zip> <version>
   local out=$1 ver=$2 d size sum stem; d=$(mktemp -d "$T/comp-XXXX"); stem=foreign.linux-runtime-$ver-amd64
+  rm -f "$ULTAR_BEILAGEN"/paket--*
   mkdir -p "$d/area/etc" "$d/payload" "$d/zip"
   printf 'version=%s\nsuite=resolute\narch=amd64\ncomponents=\n' "$ver" >"$d/area/etc/ultar-runtime"
   cp "$d/area/etc/ultar-runtime" "$d/payload/runtime.txt"
   tar -C "$d/area" -cf - . | gzip -n >"$d/zip/$stem.tar.gz"
+  paket_sbom foreign.linux-runtime "$ver" "$stem" "$d/zip/$stem.tar.gz"
   tar -C "$d/payload" -cf - . | gzip -n >"$d/zip/component.payload.tar.gz"
   size=$(stat -c %s "$d/zip/$stem.tar.gz"); sum=$(sha256sum "$d/zip/$stem.tar.gz" | cut -d' ' -f1)
   printf 'id = "foreign.linux-runtime"\nname = "Linux area (test)"\nversion = "%s"\narch = "x86_64"\nkind = "data"\npublisher = "KM Code Craft"\nsize = %s\n\n[component]\narchive = "%s.tar.gz"\nsize = %s\nsha256 = "%s"\nunpacked = 4096\ncomponents = ""\n' \
@@ -264,6 +273,30 @@ for f in provenance.json provenance.json.sig sbom.cdx.json sbom.cdx.json.sig que
   [ "$(idx "$T/s4/ultar-delivery.json" "'release' in d['files']['nachweise/ultar-$f']")" = False ] || fail "evidence $f of release 4 is not its own"
 done
 ok "release 4: provenance, SBOM and source package, signed with the release key"
+for p in "editor-1.1.0.uap False" "files-1.1.0.uap True" "foreign.linux-runtime-1.0.0-amd64.uap True"; do
+  read -r u alt <<<"$p"
+  for f in cdx.json cdx.json.sig provenance.json provenance.json.sig; do
+    [ "$(idx "$T/s4/ultar-delivery.json" "'release' in d['files']['nachweise/${u%.uap}.$f']")" = "$alt" ] || fail "release 4: evidence $f of $u"
+  done
+done
+[ "$(idx "$T/s4/ultar-delivery.json" "[k for k in d['files'] if k.startswith(('nachweise/files-1.0', 'nachweise/editor-1.0'))]")" = "[]" ] \
+  || fail "the evidence of a package that left the store stayed"
+ok "every package keeps its own SBOM and provenance as long as it is in the store"
+
+echo "== one package alone, with nothing but its own evidence (from the release it came with)"
+allein() { rm -rf "$T/p"; mkdir -p "$T/p"; cp "$1/$2.uap" "$1/nachweise--$2".* "$T/p/"; [ ! -f "$1/$2.tar.gz" ] || cp "$1/$2.tar.gz" "$T/p/"; }
+C=foreign.linux-runtime-1.0.0-amd64
+allein "$T/s1" editor-1.0.0; "${PRUEF[@]}" "$T/p/editor-1.0.0.uap" --signierer "$SIGNERS" --fingerabdruck "$FP" >"$T/pruef.log" \
+  && grep -q '^Paket editor 1.0.0, ' "$T/pruef.log" || { cat "$T/pruef.log"; fail "an app alone"; }
+allein "$T/s3" "$C"; "${PRUEF[@]}" "$T/p/$C.uap" --signierer "$SIGNERS" >"$T/pruef.log" || { cat "$T/pruef.log"; fail "an area alone"; }
+ok "an app and an area"
+printf x >>"$T/p/$C.tar.gz"; refused "alone: a changed area" "$C.tar.gz: veraendert" "${PRUEF[@]}" "$T/p/$C.uap" --signierer "$SIGNERS"
+allein "$T/s1" editor-1.0.0; printf x >>"$T/p/editor-1.0.0.uap"
+refused "alone: a changed package" "editor-1.0.0.uap: veraendert" "${PRUEF[@]}" "$T/p/editor-1.0.0.uap" --signierer "$SIGNERS"
+allein "$T/s1" editor-1.0.0; rm "$T/p/nachweise--editor-1.0.0.cdx.json.sig"
+refused "alone: an SBOM without signature" "keine Unterschrift" "${PRUEF[@]}" "$T/p/editor-1.0.0.uap" --signierer "$SIGNERS"
+allein "$T/s1" editor-1.0.0; for e in json json.sig; do cp "$T/s1/nachweise--files-1.0.0.provenance.$e" "$T/p/nachweise--editor-1.0.0.provenance.$e"; done
+refused "alone: the provenance of another package" "nicht die von editor" "${PRUEF[@]}" "$T/p/editor-1.0.0.uap" --signierer "$SIGNERS"
 fall() { rm -rf "$T/e"; cp -r "$T/s4" "$T/e"; }   # a copy to spoil
 PROV=nachweise--ultar-provenance.json BOM=nachweise--ultar-sbom.cdx.json
 fall; printf x >>"$T/e/editor-1.1.0.uap"; refused "evidence: a changed package" "editor-1.1.0.uap: veraendert" "${PRUEF[@]}" "$T/e" --signierer "$SIGNERS"
@@ -280,6 +313,11 @@ refused "evidence: another commit" "erwartet" "${PRUEF[@]}" "$T/s4" --signierer 
 mkdir -p "$T/ohne"; cp "$ULTAR_BEILAGEN/ultar-build.json" "$T/ohne/"
 apps_zip "$T/a5.zip" files:1.3.0
 refused "a delivery without SBOM" "ultar-sbom.cdx.json missing" env ULTAR_BEILAGEN="$T/ohne" ULTAR_STORE_CURRENT= bash "$R/deliver.sh" apps "$T/a5.zip" "$T/x6"
+cp "$ULTAR_BEILAGEN/ultar-sbom.cdx.json" "$T/ohne/"
+refused "a package without its SBOM" "no SBOM of its own" env ULTAR_BEILAGEN="$T/ohne" ULTAR_STORE_CURRENT= bash "$R/deliver.sh" apps "$T/a5.zip" "$T/x8"
+cp "$ULTAR_BEILAGEN"/paket--* "$T/ohne/"; sed -i 's/"content": "[0-9a-f]*"/"content": "00"/' "$T/ohne"/paket--*
+refused "an SBOM made from other files" "was made from other files" env ULTAR_BEILAGEN="$T/ohne" ULTAR_STORE_CURRENT= bash "$R/deliver.sh" apps "$T/a5.zip" "$T/x9"
+rm "$T/ohne"/paket--*
 sed 's/"commit": "[0-9a-f]*"/"commit": "0000"/' "$ULTAR_BEILAGEN/ultar-build.json" >"$T/ohne/ultar-build.json"; cp "$ULTAR_BEILAGEN/ultar-sbom.cdx.json" "$T/ohne/"
 refused "a build of another commit" "the build is of commit" env ULTAR_BEILAGEN="$T/ohne" ULTAR_STORE_CURRENT= bash "$R/deliver.sh" apps "$T/a5.zip" "$T/x7"
 

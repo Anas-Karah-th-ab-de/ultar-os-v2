@@ -124,6 +124,8 @@ pub struct PhoneWindow<P: CallPort> {
     /// The window asked for its opening size as its least size and has not yet told the
     /// compositor the real least size ([`MIN_SIZE`]); done after the first frame.
     opening: bool,
+    /// Answers for the operating tree of the window (screen reader, helper).
+    tree: ultar_surface::ui::tree::TreeTeller,
 }
 
 fn serial_of(event: &Event) -> Option<u32> {
@@ -153,6 +155,7 @@ impl<P: CallPort> PhoneWindow<P> {
             min_size: (w.max(MIN_SIZE.0), h.max(MIN_SIZE.1)),
             ..WindowConfig::toplevel(title)
         };
+        client.tell_trees()?;
         let window = Window::create(&mut client, &config)?;
         client.send(&Request::ClientHeader {
             surface: window.surface(),
@@ -173,6 +176,7 @@ impl<P: CallPort> PhoneWindow<P> {
             settings_pending: false,
             launching: None,
             opening: whole.is_some(),
+            tree: Default::default(),
         })
     }
 
@@ -221,6 +225,8 @@ impl<P: CallPort> PhoneWindow<P> {
         let _ = self.app.tick(now, wall_s);
         let closed = self.carry_out()?;
         self.launch_answer();
+        let surface = self.window.surface();
+        self.tree.tell(&mut self.client, surface, self.app.ui())?;
         self.draw()?;
         Ok(closed.unwrap_or(Step::Running))
     }
@@ -258,6 +264,11 @@ impl<P: CallPort> PhoneWindow<P> {
         }
         if let Event::Configure(c) = event {
             self.configure(c)?;
+            return Ok(None);
+        }
+        if let Event::Tree(event) = event {
+            // What the screen reader operates comes out of the app's next tick.
+            self.serial = self.tree.handle(event, self.app.ui()).unwrap_or(self.serial);
             return Ok(None);
         }
         if let Some(ui_event) = self.contacts.translate(event) {

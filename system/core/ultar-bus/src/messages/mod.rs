@@ -13,11 +13,13 @@
 //! | `settings.reset` / `list` / `confirm` / `revert` / `set_displays` / `shutdown` | calls | – | `settingsd` |
 //! | `settings.pending` / `settings.pending_resolved` | topics | no | `settingsd` |
 //! | `settings.store_report` | topic | yes | `settingsd` |
+//! | `settings.person` | topic | yes | `settingsd` (whose own values are in effect now) |
 //! | `settings.write_state` | topic | yes | `settingsd` (a write failed after the answer, or works again) |
 //! | `settings.set_accessibility` / `settings.accessibility` | calls (only `accessibility.*`) | – | `settingsd` |
 //! | `power.state` | topic | yes | power service |
 //! | `shell.mode` | topic | yes | shell |
 //! | `shell.windows` | topic | yes | shell; only the launcher takes it (light sleep of apps) |
+//! | `shell.person` | topic | yes | shell: whose desktop it shows; only the lock screen takes it |
 //! | `log.query` / `log.stats` | calls | – | log service |
 //! | `init.status` / `init.control` | calls | – | `ultar-init` |
 //! | `launcher.list` / `start` / `stop` / `permissions` / `grant` / `revoke` / `install` / `uninstall` / `install_foreign` | calls | – | `ultar-launcher` |
@@ -29,7 +31,11 @@
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
 //! | `launcher.place_areas` / `place_list` / `place_open` / `place_unlock` / `place_lock` / `share_add` / `share_list` / `share_remove` | calls (Files only) | – | `ultar-launcher`, the file broker (see [`launcher`], OFFEN-PLAN 9.5) |
 //! | `launcher.peer_list` / `peer_ticket` | calls (the mesh only) | – | `ultar-launcher`: what is shared with a paired device |
+//! | `launcher.person_front` / `person_end` | calls (the session service only) | – | `ultar-launcher`: whose files and app data are in place (`docs/architecture/adr-personen.md`) |
+//! | `launcher.person_remove` | call (the account service only) | – | `ultar-launcher`: a removed account's files |
+//! | `launcher.person_wanted` | topic | no | `ultar-launcher`: it started again, who is in front? |
 //! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
+//! | `launcher.file_used` | topic | no | `ultar-launcher` (an app opened or saved a file; only the shell hears it) |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
 //! | `foreign.progress` / `foreign.changed` | topics | no | `ultar-foreign` |
 //! | `auth.users` / `verify` / `set_secret` | calls | – | `ultar-authd` |
@@ -67,16 +73,19 @@
 //! | `media.command` | topic | no | media service |
 //! | `media.update` / `release` / `play_pause` / `next` / `previous` | calls | – | media service |
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
+//! | `capture.tree` / `.at` / `.region` | calls | – | the same: texts and controls for the helper |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
 //! | `store.search` | call | – | the Store's background service, asked by the helper (see [`store`]) |
 //! | `pdf.look`, `sheet.look`, `sheet.change`, `doc.look`, `doc.change` | call | – | the document apps' programs with `--helper`, asked by the helper (see [`doc_actions`]) |
 //! | `docsign.sign_pdf` | call | – | document signing service (`ultar-docsignd`, see [`docsign`]) |
 //! | `sysdialog.doc_sign` | call | – | `ultar-sysdialog`, asked by the document signing service |
+//! | `shell.places` / `arrange` | calls | - | desktop shell; only the helper asks where the windows stand and puts them there again ([`shell_places`]) |
+//! | `timestamp.stamp` | call | – | time stamp service (`ultar-stampd`, see [`timestamp`]), asked by the document signing service |
 //! | `shell.ask_about` | topic | no | the handbook app (`ultar-manual`); the shell opens the helper with a question about the section ([`shell`]) |
 //! | `sysdialog.memory_forget` | call | – | `ultar-sysdialog`, asked by Settings before it forgets what the helper keeps ([`agent_memory`]) |
 //! | `print.printers` / `add` / `remove` / `print` | calls | – | print service (`ultar-printd`, see [`print`]) |
 //! | `sysdialog.print` | call | – | `ultar-sysdialog`, asked by the print service |
-//! | `office.tools` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
+//! | `office.tools` / `describe` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
 //! | `appbuilder.check_project` / `build_package` / `install_package` / `app_templates` / `app_start` / `app_change` / `app_show` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
 //! | `codewerk.act` | call | – | the Code-Werkstatt's service for the helper: programming an app in Rust and rebuilding a Windows program (`ultar-codewerk-agent` in the cell of the app `km-code-craft.codewerk`, see [`codewerk`]) |
 //! | `update.progress` | topic | yes | update service (`ultar-updated`, see [`update`]) |
@@ -125,13 +134,15 @@
 //! | `agent.clear_activity` | call | – | local helper (the Settings app only) |
 //! | `agent.cancel` | call | – | local helper: stop what it is doing now |
 //! | `agent.card` | topic | – | each request as a card (working, needs you, done, stopped) |
+//! | `agent.suggestion` | topic | no | local helper: one thing it proposes by itself, off until the person switches it on ([`agent_suggest`]) |
+//! | `agent.suggestion_answer` | call | – | local helper: "Do it" or "Not now" (the shell only) |
 //! | `agent.undo` | call | – | local helper: take back the changes of one request (the shell and Settings only, see [`agent_undo`]) |
 //! | `agent.memory` / `memory_forget` / `memory_edit` | calls | – | local helper: the person reads, changes and removes the notes and tasks it keeps (Settings only, see [`agent_memory`]) |
 //! | `agent.flows` / `flow_put` / `flow_switch` / `flow_delete` | calls | – | local helper: the person's routines – list, keep (agreed to in the system dialog), on/off, delete (Settings only, see [`agent_flows`]) |
 //! | `folders.watch` / `unwatch` | calls | – | folder watch (`ultar-folderwatch`): watch a folder the person chose (Settings only, see [`folder_watch`]) |
 //! | `folders.added` | topic | no | folder watch: something new in a watched folder – its id only (the helper only) |
 //! | `voice.state` | topic | yes | voice control service (`ultar-voiced`, see [`voice`]) |
-//! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` / `owner_confirmed` | calls | - | voice control service |
+//! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` | calls | - | voice control service |
 //! | `audio.mic` | topic | no | microphone chunks of the audio service, only while `audio.capture` is on |
 //! | `audio.capture` / `audio.play` | calls | - | the voice service asks the audio service for the microphone stream and plays clips |
 //! | `ssh.state` | topic | yes | developer access's switch (`ultar-sshd schalter`): on, number of keys (see [`ssh`]) |
@@ -150,7 +161,9 @@ pub mod agent_flows;
 pub mod agent_marks;
 pub mod agent_memory;
 pub mod agent_reach;
+pub mod agent_suggest;
 pub mod agent_undo;
+pub mod agent_words;
 pub mod app_set;
 pub mod appbuilder;
 pub mod audio;
@@ -161,6 +174,7 @@ pub mod calendar;
 pub mod call;
 pub mod camera;
 pub mod capture;
+pub mod capture_sight;
 pub mod codewerk;
 pub mod contacts;
 pub mod device_service;
@@ -180,8 +194,11 @@ mod launcher_history;
 mod launcher_jobs;
 mod launcher_opening;
 mod launcher_own;
+mod launcher_people;
 mod launcher_places;
+mod launcher_sleep;
 mod launcher_space;
+mod launcher_used;
 pub mod llm;
 pub mod llm_cloud;
 pub mod lock;
@@ -214,10 +231,12 @@ mod settings_access;
 mod settings_ext;
 pub mod settings_history;
 pub mod shell;
+pub mod shell_places;
 pub mod ssh;
 pub mod store;
 pub mod sysdialog;
 pub mod tasks;
+pub mod timestamp;
 pub mod update;
 pub mod voice;
 pub mod volumes;
@@ -244,6 +263,8 @@ mod tests {
     fn the_lock_state_and_the_helpers_undo_have_valid_names() {
         check_topic::<super::lock::LockStatus>();
         check_call::<super::agent_undo::Undo>();
+        check_call::<super::agent_suggest::SuggestionAnswer>();
+        check_topic::<super::agent_suggest::Suggestion>();
         check_call::<super::agent_memory::Memory>();
         check_call::<super::agent_memory::MemoryForget>();
         check_call::<super::agent_memory::MemoryEdit>();
@@ -261,6 +282,8 @@ mod tests {
     #[test]
     fn the_reports_for_the_light_sleep_have_valid_names() {
         check_topic::<super::shell::ShellWindows>();
+        check_call::<super::shell_places::Places>();
+        check_call::<super::shell_places::Arrange>();
         check_topic::<super::audio::AudioStreams>();
     }
 
@@ -365,6 +388,9 @@ mod tests {
         check_call::<super::capture::Screenshot>();
         check_call::<super::capture::Text>();
         check_call::<super::capture::Focus>();
+        check_call::<super::capture_sight::Tree>();
+        check_call::<super::capture_sight::At>();
+        check_call::<super::capture_sight::Region>();
         check_call::<super::ocr::Read>();
         check_call::<super::store::Search>();
         check_call::<super::doc_actions::PdfLook>();
@@ -374,6 +400,7 @@ mod tests {
         check_call::<super::doc_actions::DocChange>();
         check_call::<super::docsign::SignPdf>();
         check_call::<super::docsign::AskDocSign>();
+        check_call::<super::timestamp::Stamp>();
         check_call::<super::print::Printers>();
         check_call::<super::print::AddPrinter>();
         check_call::<super::print::RemovePrinter>();
@@ -497,7 +524,6 @@ mod tests {
         check_call::<super::voice::Test>();
         check_call::<super::voice::SetLocked>();
         check_call::<super::voice::Forget>();
-        check_call::<super::voice::OwnerConfirmed>();
         check_call::<super::voice::Capture>();
         check_call::<super::voice::Play>();
         check_topic::<super::voice::MicChunk>();
@@ -519,6 +545,7 @@ mod tests {
             retained::<super::voice::VoiceState>(),
             retained::<super::voice::MicChunk>(),
             retained::<super::shell::ShellWindows>(),
+            retained::<super::shell::ShellPerson>(),
             retained::<super::audio::AudioStreams>(),
         ];
         let expected = [
@@ -533,6 +560,8 @@ mod tests {
             ("audio.mic", false),
             // whole sets for the launcher: it must hear them when it starts later
             ("shell.windows", true),
+            // the lock screen may start after the shell
+            ("shell.person", true),
             ("audio.streams", true),
         ];
         assert_eq!(table, expected);

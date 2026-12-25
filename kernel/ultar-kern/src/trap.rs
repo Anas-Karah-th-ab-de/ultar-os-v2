@@ -577,6 +577,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
             crate::apic::eoi();
         }
         v if f.from_user() => crate::proc::on_fault(f, v),
+        13 if crate::arch::no_msr(f) => {}
         14 if crate::schutzprobe::catch(f) => {}
         v => kernel_fault(f, v),
     }

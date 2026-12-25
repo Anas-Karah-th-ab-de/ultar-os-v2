@@ -2,8 +2,10 @@
 # "control" asks and the person here says yes (system dialog of the mesh), this service
 # shows the screen or the one window the person chose (compositor rights ui.capture and
 # ui.remote-input for this user only, compositor-rights.toml), sends the changed parts to
-# the mesh and gives the compositor what the viewer does. It never starts by itself: it
-# waits for the mesh. A lock screen ends the session; nothing is typed on it.
+# the mesh and gives the compositor what the viewer does. It runs only while the mesh is on and
+# a paired device has that right, or a session runs: a change in the mesh wakes it, and it ends
+# again when there is no such device (docs/architecture/dienste-bei-bedarf.md). A lock screen
+# ends the session; nothing is typed on it.
 editions = ["phone", "desktop"]
 exec = "/usr/bin/ultar-screend"
 args = [
@@ -18,7 +20,10 @@ syscalls = "app"
 netz = "aus"
 notify = true
 after = ["bus"]
-restart = "always"
+manual = true
+wake = ["topic:mesh.state"]
+idle_stop = 60
+restart = "on-failure"
 
 [cgroup]
 # One screen of up to 8K in memory (a frame, the last frame, the changes) and its encoding.

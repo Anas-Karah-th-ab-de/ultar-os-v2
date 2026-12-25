@@ -526,6 +526,10 @@ impl SheetApp {
     /// The actions of the widget tree.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for a in actions {
+            // (it lies above a question that came up meanwhile)
+            if self.print_action(&a)? {
+                continue;
+            }
             let node = Some(a.node);
             match a.kind {
                 ActionKind::Activated | ActionKind::Submitted => {

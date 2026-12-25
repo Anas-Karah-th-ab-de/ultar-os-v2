@@ -341,6 +341,14 @@ from = "apps"
 to = "apps"
 crates = ["apps/ultar-appkit"]
 
+# The print dialog (printer, copies, pages, sides, colour) and the way to the print service are the
+# same in the PDF reader, the editor, the office apps and the picture viewer: one library, no window
+# and no process of its own (docs/integration/ultar-print.md).
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-printing"]
+
 # The Code-Werkstatt's tests hand a project it built to the App-Builder's own check (the
 # App-Builder packs and signs what the workshop builds; WERKSTATT-PLAN W3). Test only.
 [[allow]]

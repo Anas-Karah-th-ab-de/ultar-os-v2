@@ -15,7 +15,7 @@ IOMMU-Puffer); die Lizenz der Vorlage verlangt den Hinweis unten in jeder Weiter
 | `ultar-intel-gt` (`drivers/kernel/intel-gt`) | Linux `xe`, nur Dateien unter MIT (`xe_guc*.c`, `xe_lrc.c`, `xe_wa.c`, `abi/*.h`, `regs/*.h`, `xe_drm.h`), Mesa `genxml/gen125.xml` | MIT, Intel |
 | `gen-ixgbe` (`gen_ixgbe.rs`) | FreeBSD ix(4), `ixgbe_type_e610.h`: Konstanten der ACI | BSD-3-Clause, Intel |
 
-Nur als Beschreibung der Hardware gelesen, kein Code übernommen: Linux `ivpu` (GPL-2.0; NPU), `iwlwifi`/`iwlmld`
+Nur als Beschreibung der Hardware gelesen, kein Code übernommen: Intels Anleitungen zu AES-NI und den SHA-Befehlen (`krypto-ni`), Linux `ivpu` (GPL-2.0; NPU), `iwlwifi`/`iwlmld`
 (GPL-2.0 oder BSD-3-Clause; WLAN), `btintel` und die Treiber der USB-Netzkarten (GPL-2.0), der USB4-Treiber (GPL-2.0).
 Die Kopfzeilen der Crates sagen das je Datei. `drivers/kernel/dl3` (GPL-2.0-only) ist nicht im ausgelieferten Kern.
 Diese Datei geht mit den Lizenztexten ins Abbild (`/usr/share/ultar/lizenzen/teile/`).

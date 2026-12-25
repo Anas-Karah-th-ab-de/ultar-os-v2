@@ -30,6 +30,16 @@ check "Settings leaves the page out" 'settings | grep -q "\"--without\", \"mesh\
 check "no other app gets the word" '[ "$(grep -o -- --without <<<"$SYSTEM_APPS" | wc -l)" = 1 ]'
 system_apps ar
 check "an ordinary image keeps it" '! grep -q -- --without <<<"$SYSTEM_APPS"'
+# the image's apps get their language from the person's setting, the kernel tests give them one
+check "a language given is in every manifest that takes one" '[ "$(grep -o -- "--lang\", \"ar" <<<"$SYSTEM_APPS" | wc -l)" -ge 14 ]'
+system_apps ""
+check "none given: no manifest names one" '! grep -q -- --lang <<<"$SYSTEM_APPS" && grep -q "editor:ultar-editor:" <<<"$SYSTEM_APPS"'
+check "make-vmware.sh gives none" 'grep -q "^system_apps \"\" " tools/vm/make-vmware.sh'
+# the language packs of the image hold every part a program asks for; a missing one shows English on a German device
+sh scripts/locale-packs.sh "$W/packs" >/dev/null
+parts() { git ls-files "system/core/ultar-bus/src/*.rs" | xargs grep -hoE "part!\(\"[a-z-]+\"" | cut -d\" -f2; }
+check "the bus has parts of its own" '[ "$(parts | wc -l)" -ge 8 ]'
+check "each of them is in every pack" 'for p in "$W"/packs/*/; do for n in $(parts); do [ -s "$p$n.ftl" ] || { echo "$p$n"; exit 1; }; done; done'
 # make-vmware.sh uses each of them
 for call in 'ohne_verbund_liste ultar-mesh' 'ohne_verbund_liste mesh' 'ohne_verbund_baum "$R"' 'ohne_verbund_pruefen "$R"'; do
   check "make-vmware.sh: $call" 'grep -qF -- "$call" tools/vm/make-vmware.sh'

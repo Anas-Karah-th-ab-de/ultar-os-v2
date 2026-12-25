@@ -143,7 +143,35 @@ impl Ui {
             }
             Widget::Table(_) => self.table_parts(owner, rect, out),
             Widget::Tree(_) => self.tree_parts(owner, rect, out),
+            Widget::PixelArea(picture) => self.picture_parts(owner, rect, picture, out),
             _ => {}
+        }
+    }
+
+    /// The lines of text an application drew into a picture: a cell of a grid says its
+    /// address as well, the line with the caret has the focus while the picture has it.
+    fn picture_parts(
+        &self,
+        owner: &A11yNode,
+        rect: Rect,
+        picture: &crate::widgets::PixelArea,
+        out: &mut Vec<A11yNode>,
+    ) {
+        let Some(text) = &picture.text else {
+            return;
+        };
+        let count = text.lines.len();
+        for (i, line) in text.lines.iter().enumerate() {
+            let at = line.rect.offset(rect.x, rect.y);
+            let cell = !line.note.is_empty();
+            let role = if cell { Role::Cell } else { Role::Text };
+            let mut node = self.part(owner, i, role, at);
+            node.name = Some(Label::data(&line.text));
+            node.description = cell.then(|| Label::data(&line.note));
+            node.state.focused =
+                owner.state.focused && text.caret.is_some_and(|(at, _, _)| at == i);
+            node.position = Some((i + 1, count));
+            out.push(node);
         }
     }
 

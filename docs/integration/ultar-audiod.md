@@ -87,9 +87,9 @@ der Socket gibt dazu kostenlos Rückdruck, Lebenszeichen (EOF) und die Peer-Cred
 
 - `audio.state` (gehalten), `audio.set_volume`, `audio.set_mute`.
 - `audio.outputs` / `audio.set_output`: Ausgang wählen.
-- `audio.inputs` / `audio.set_input`: Mikrofon getrennt vom Ausgang wählen (`src/inputs.rs`, `src/service.rs`).
-  Gebaut; die Wahl wird nicht in der Zustandsdatei gespeichert, und außerhalb des Tonservers ruft sie niemand (in
-  den Einstellungen gibt es keine Auswahl).
+- `audio.inputs` / `audio.set_input`: Mikrofon getrennt vom Ausgang wählen (`src/inputs.rs`, `src/service.rs`), in den
+  Einstellungen unter „Ton“. Die Wahl steht in der Zustandsdatei (`mixer.rs` `Saved::input`, seit 24.12.2026) und gilt nach
+  einem Neustart weiter; eine leere Kennung überlässt sie wieder dem Dienst.
 
 Mikrofon über den Bus (für die Sprachsteuerung), wie `voice.rs` es festlegt:
 

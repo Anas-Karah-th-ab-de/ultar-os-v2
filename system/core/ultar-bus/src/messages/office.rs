@@ -14,6 +14,10 @@
 use crate::message::{Call, Message};
 use serde::{Deserialize, Serialize};
 
+mod describe;
+
+pub use describe::{Describe, Described, Description, MAX_ABOUT, MAX_DESCRIBED, MAX_SCHEMA};
+
 /// Name of the service on the bus.
 pub const SERVICE: &str = "office";
 /// The app whose cell offers the service (the launcher's id).

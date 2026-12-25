@@ -39,6 +39,10 @@ pub const BUS_SOCKET: &str = "bus.sock";
 /// The compositor's variable for the activation token.
 pub const ACTIVATION_ENV: &str = "ULTAR_ACTIVATION_TOKEN";
 
+/// Share of a busy machine (`cpu.weight`) of an app's background service; its window has the
+/// 100 of a group nobody set anything for.
+const SERVICE_WEIGHT: &str = "30";
+
 /// What a start needs.
 pub(crate) struct Prepared {
     pub(crate) plan: CellPlan,
@@ -77,7 +81,14 @@ fn group(
                 Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
                     Err(LaunchError::Platform(Feature::Groups))
                 }
-                _ => Ok(Some(dir)),
+                _ => {
+                    // (a kernel without the file lets both run alike)
+                    let weight = dir.join("cpu.weight");
+                    if role == Role::Service && weight.is_file() {
+                        let _ = std::fs::write(weight, SERVICE_WEIGHT);
+                    }
+                    Ok(Some(dir))
+                }
             }
         }
         _ => Err(LaunchError::Platform(Feature::Groups)),

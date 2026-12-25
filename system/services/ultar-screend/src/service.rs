@@ -14,6 +14,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
+use ultar_bus::messages::mesh::{MeshState, Peer, Right};
 use ultar_bus::messages::mesh_view::{
     RemoteInput, ServeEvent, ViewLocked, ViewPicture, ViewReady, ViewStop,
 };
@@ -48,6 +49,15 @@ pub struct ScreendService {
     worker: Option<Worker>,
     note: Option<u64>,
     seat: Seat,
+    /// A paired device may ask to see this screen at any moment ([`may_watch`]).
+    may_watch: bool,
+}
+
+/// Whether a paired device may ask for the screen of this one: the mesh is on, and the person
+/// gave a device the right to control it ([`Right::Control`], off after pairing).
+pub fn may_watch(state: &MeshState) -> bool {
+    let may = |p: &Peer| p.paired && p.rights.contains(&Right::Control);
+    state.enabled && state.peers.iter().any(may)
 }
 
 /// The mesh as the engine's sink: a rectangle is taken when the mesh says so.
@@ -87,6 +97,7 @@ impl ScreendService {
             worker: None,
             note: None,
             seat: Seat::default(),
+            may_watch: false,
         }
     }
 
@@ -219,7 +230,12 @@ impl Service for ScreendService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![ServeEvent::TOPIC, InvokedHint::TOPIC, SessionState::TOPIC]
+        vec![
+            ServeEvent::TOPIC,
+            InvokedHint::TOPIC,
+            SessionState::TOPIC,
+            MeshState::TOPIC,
+        ]
     }
 
     fn start(&mut self, _bus: &Bus<'_, Self>) {}
@@ -239,6 +255,12 @@ impl Service for ScreendService {
             }
             return;
         }
+        if event.topic == MeshState::TOPIC {
+            if let Ok(state) = event.decode::<MeshState>() {
+                self.may_watch = may_watch(&state);
+            }
+            return;
+        }
         if event.topic == InvokedHint::TOPIC {
             if let Ok(hint) = event.decode::<InvokedHint>() {
                 if hint.sender == bus.client().identity() {
@@ -253,5 +275,11 @@ impl Service for ScreendService {
             Ok(ServeEvent::End { id }) => self.command(id, Cmd::End),
             Err(_) => {}
         }
+    }
+
+    /// A session runs, or could begin: the mesh begins one with an event that a service asleep
+    /// would not hear. The mesh's state (a device got the right) wakes it before that.
+    fn in_use(&self) -> bool {
+        self.worker.is_some() || self.may_watch
     }
 }

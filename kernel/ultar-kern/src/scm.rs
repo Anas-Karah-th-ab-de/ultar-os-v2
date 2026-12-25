@@ -204,6 +204,16 @@ pub fn recv(fd: u64, iov: &[(u64, u64)], ctl: u64, ctl_room: u64, flags: u64) ->
         if b.is_empty() {
             return Err(if nonblock { Step::Val(-EAGAIN) } else { Step::Wait(seen) });
         }
+        // (what is taken is gone: the caller's pages for it are made ready first)
+        let mut left = rx.next_read(&b, total);
+        let ready = iov.iter().all(|&(at, len)| {
+            let k = left.min(len as usize);
+            left -= k;
+            p.space().ready_to_write(at, k)
+        });
+        if !ready || !p.space().ready_to_write(ctl, ctl_room.min(4096) as usize) {
+            return Err(Step::Val(-EFAULT));
+        }
         let Some(crate::pipe::Taken { data, fds, sender }) = rx.take_with_rights(&mut b, total) else { return Err(Step::Val(-ENOMEM)) };
         drop(b);
         if !scatter(p, iov, &data) {
@@ -221,7 +231,7 @@ pub fn recv(fd: u64, iov: &[(u64, u64)], ctl: u64, ctl_room: u64, flags: u64) ->
 }
 
 /// Copy `data` into the caller's buffers in order.
-fn scatter(p: &mut Proc, iov: &[(u64, u64)], data: &[u8]) -> bool {
+pub fn scatter(p: &mut Proc, iov: &[(u64, u64)], data: &[u8]) -> bool {
     let mut off = 0usize;
     for &(b, l) in iov {
         if off >= data.len() {

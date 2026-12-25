@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 use ultar_bus::messages::agent::Step;
 use ultar_bus::messages::mesh::{
-    Activity, Capability, ClipboardRemote, DeviceKind, HandoffIncoming, HandoffProgress, MeshState,
+    Capability, ClipboardRemote, DeviceKind, HandoffIncoming, HandoffProgress, MeshState,
     Peer, RefusalReason, Right,
 };
 
@@ -264,8 +264,8 @@ pub struct Node {
     pub(crate) trust: Trust,
     pub(crate) links: BTreeMap<String, Link>,
     pub(crate) shown: Option<Shown>,
-    pub(crate) activity: Option<Activity>,
-    pub(crate) reported: BTreeMap<String, Activity>,
+    /// What is open in the apps ([`crate::activities`]).
+    pub(crate) activities: crate::activities::Activities,
     pub(crate) offers: Offers,
     pub(crate) clip: crate::clip_share::ClipState,
     pub(crate) remote: crate::remote::Remote,
@@ -289,8 +289,7 @@ impl Node {
             trust,
             links: BTreeMap::new(),
             shown: None,
-            activity: None,
-            reported: BTreeMap::new(),
+            activities: crate::activities::Activities::default(),
             offers: Offers::default(),
             clip: crate::clip_share::ClipState::default(),
             remote: crate::remote::Remote::default(),

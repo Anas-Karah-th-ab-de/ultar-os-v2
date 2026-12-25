@@ -85,6 +85,11 @@ impl Peer {
     /// A connection the compositor takes for one of user id `uid` (the
     /// kernel's credentials are replaced: tests of per-uid rules).
     pub fn hello_as(comp: &mut Compositor, uid: u32) -> Peer {
+        Peer::hello_app(comp, uid, "test")
+    }
+
+    /// Like [`Peer::hello_as`], as the app `app_id`.
+    pub fn hello_app(comp: &mut Compositor, uid: u32, app_id: &str) -> Peer {
         let (a, b) = UnixStream::pair().unwrap();
         let peer = ultar_compositor::conn::Peer { pid: None, uid };
         comp.state.accept(a, peer).expect("client accepted");
@@ -97,21 +102,21 @@ impl Peer {
             events: Vec::new(),
             closed: false,
         };
-        p.greet(comp);
+        p.greet(comp, app_id);
         p
     }
 
     pub fn hello(comp: &mut Compositor) -> Peer {
         let mut p = Peer::connect(comp);
-        p.greet(comp);
+        p.greet(comp, "test");
         p
     }
 
-    fn greet(&mut self, comp: &mut Compositor) {
+    fn greet(&mut self, comp: &mut Compositor, app_id: &str) {
         let p = self;
         p.send(&Request::Hello {
             version: PROTOCOL_VERSION,
-            app_id: "test".into(),
+            app_id: app_id.into(),
             shared_memory: false,
         });
         p.pump(comp);

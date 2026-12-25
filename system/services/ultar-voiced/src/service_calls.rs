@@ -5,8 +5,8 @@ use crate::detect::{TakeError, VoicePrint, WakeWord};
 use crate::state::LANGUAGES;
 use std::time::Instant;
 use ultar_bus::messages::voice::{
-    Enroll, EnrollKind, Forget, OwnerConfirmed, Phase, SetEnabled, SetLanguage, SetLocked,
-    SetModel, Test, TestResult, VoiceError, VoiceOutcome, VoiceReply, TAKES,
+    Enroll, EnrollKind, Forget, Phase, SetEnabled, SetLanguage, SetLocked, SetModel, Test,
+    TestResult, VoiceError, VoiceOutcome, VoiceReply, TAKES,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_svckit::Bus;
@@ -38,9 +38,6 @@ impl VoiceService {
             m if m == SetLocked::METHOD => request
                 .decode::<SetLocked>()
                 .map(|c| self.set_locked(c.locked, bus)),
-            m if m == OwnerConfirmed::METHOD => request
-                .decode::<OwnerConfirmed>()
-                .map(|_| self.owner_confirmed(bus)),
             _ => {
                 let _ = request.fail(ErrorCode::UnknownMethod);
                 return;
@@ -87,7 +84,7 @@ impl VoiceService {
         VoiceOutcome::Done
     }
 
-    fn quiet(&self) -> bool {
+    pub(super) fn quiet(&self) -> bool {
         matches!(self.pipe.phase(), Phase::Idle | Phase::Listening) && !self.busy
     }
 
@@ -134,16 +131,11 @@ impl VoiceService {
 
     pub(crate) fn set_locked(&mut self, locked: bool, bus: &Bus<'_, Self>) -> VoiceOutcome {
         self.locked = locked;
-        self.apply(bus);
-        VoiceOutcome::Done
-    }
-
-    fn owner_confirmed(&mut self, bus: &Bus<'_, Self>) -> VoiceOutcome {
-        if self.verify_until.take().is_none() {
-            return VoiceOutcome::Nothing;
+        if locked {
+            self.owner.locked();
+            self.pipe.accept_next_speaker(false);
         }
-        self.pipe.accept_next_speaker();
-        self.publish(bus);
+        self.apply(bus);
         VoiceOutcome::Done
     }
 

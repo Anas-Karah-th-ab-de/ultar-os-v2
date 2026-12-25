@@ -13,6 +13,7 @@
 //! | [`book`] | workbook, undo, recalculation |
 //! | [`sel`], [`core`], [`ops`] | selection, keys, the commands of the user |
 //! | [`frame`], [`draw`] | the visible geometry and the picture of the grid |
+//! | [`paper`], [`print`] | a sheet as pages, the print dialog |
 //! | [`agent`], [`helper`] | what the assistant may do in the window and with a file (`--helper`) |
 //! | [`app`] | the window: tool bar, formula bar, grid, tabs, dialogs |
 //! | [`place`], [`i18n`] | `files://` URIs and the app's texts |
@@ -35,7 +36,10 @@ pub mod helper;
 pub mod i18n;
 pub mod input;
 pub mod ops;
+pub mod paper;
 pub mod place;
+pub mod print;
 pub mod recover;
+mod said;
 pub mod saving;
 pub mod sel;

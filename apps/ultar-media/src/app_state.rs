@@ -93,12 +93,24 @@ impl Drop for Inside {
     }
 }
 
-/// The system's picker for a subtitle file (`None`: no bus) and whether the last file could
-/// not be taken.
+/// What the picker was asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Wanted {
+    /// A subtitle file for the video that plays.
+    #[default]
+    Subtitles,
+    /// A file to play.
+    File,
+}
+
+/// The system's picker (`None`: no bus), what it was asked for, whether the last subtitle file
+/// could not be taken, and the search for the folder of a file it handed over.
 #[derive(Default)]
 pub(crate) struct Asking {
     pub(crate) picker: Option<ultar_pick::Picker>,
+    pub(crate) wanted: Wanted,
     pub(crate) failed: bool,
+    pub(crate) search: Option<ultar_place::locate::Search>,
 }
 
 /// The volume of this app 0.0–1.0, whether it is muted (kept from file to file), and full

@@ -14,6 +14,7 @@
 //! | [`app`], [`build`], [`paint`], [`input`] | the window: state, tree, pictures, keys/pointer/touch |
 //! | [`keys`], [`touch`] | the shortcut map and the finger gestures |
 //! | [`edit`], [`edit_build`], [`look`] | changing the document: highlight, note, signature, form fields, night mode |
+//! | `hold`, `hold_build` | what is picked on the page: moved, sized, deleted, filled in |
 //! | [`action`] | what the helper may do in the window (APP-RULES §9) |
 //! | [`helper`] | what it may do with a file, over the bus (`--helper`) |
 //! | [`library`] | words across all of the person's documents, for the helper |
@@ -32,21 +33,26 @@ pub mod cache;
 pub mod doc;
 pub mod edit;
 pub mod edit_build;
+mod edit_fields;
 pub mod edit_save;
 pub mod edit_sign;
+mod edit_tools;
 pub mod helper;
+mod hold;
+mod hold_build;
 pub mod i18n;
 pub mod input;
 pub mod keys;
 pub mod layout;
 pub mod library;
 pub mod look;
+pub mod names;
 pub mod paint;
 pub mod place;
 pub mod print;
-pub mod print_build;
 mod probe;
 pub mod raster;
+mod said;
 pub mod search;
 pub mod service;
 pub mod state;

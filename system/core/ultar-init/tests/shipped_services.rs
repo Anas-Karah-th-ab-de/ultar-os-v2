@@ -45,8 +45,8 @@ const ROOT_ALLOWED: [Root; 2] = [
     },
     Root {
         name: "ident",
-        privilege: "reads the kernel's raw hardware anchors in /proc/ultar/ident and creates the installation secret 0600/0640 in /data/ultar/ident, once at every start, and ends",
-        why_no_right: "the Ultar kernel lists the raw anchors (serial numbers, MAC addresses) only to uid 0; a user of its own would have to be let into that file by a group the kernel does not have, and the secret must belong to nobody who runs longer than this step",
+        privilege: "reads the kernel's raw hardware anchors and the TPM's key in /proc/ultar/ident and ident_key and opens or creates the installation secret in /data/ultar/ident, once at every start, and ends",
+        why_no_right: "the Ultar kernel gives the raw anchors (serial numbers, MAC addresses) and the TPM's key only to uid 0; a user of its own would have to be let into that file by a group the kernel does not have, and the secret must belong to nobody who runs longer than this step",
         until: "the kernel opens /proc/ultar/ident to a group of its own (or hands the hashed anchors to a service over a node of its own); then a user ident without rights",
     },
 ];
@@ -88,13 +88,14 @@ const NETWORK_FACING: [(&str, &str, &str); 8] = [
 
 /// Services beside [`NETWORK_FACING`] that keep the network (`netz = "an"`), and why. Every other shipped
 /// file says `netz = "aus"` (OFFEN-PLAN 7.33 a): the kernel then refuses it every internet socket.
-const NETWORK_KEPT: [(&str, &str); 4] = [
+const NETWORK_KEPT: [(&str, &str); 5] = [
     (
         "launcher",
         "the apps it starts inherit its state, and apps use the network",
     ),
     ("foreign", "the cells of foreign programs inherit its state"),
     ("printd", "sends print jobs to printers over IPP"),
+    ("stampd", "asks the time stamp provider the owner has entered"),
     ("voiced", "talks to its own whisper server on 127.0.0.1"),
 ];
 

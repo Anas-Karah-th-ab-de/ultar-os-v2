@@ -11,6 +11,8 @@ use crate::conn::Rights;
 use crate::engine::{known_uid, Engine, Event, ListenerSpec, Members, Uid, NO_UID};
 use crate::service::AudioService;
 use std::collections::{BTreeMap, HashMap};
+use std::os::fd::AsFd;
+use std::os::unix::net::UnixListener;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -21,6 +23,7 @@ use ultar_bus::messages::voice::{
     AudioDone, Capture, MicChunk, Play, MAX_CHUNK_SAMPLES, SAMPLE_RATE,
 };
 use ultar_bus::{Call, Identity, IncomingRequest, Policy};
+use ultar_hal_linux::kernel::wait_readable;
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Poster};
 
@@ -33,12 +36,17 @@ pub const APPS_EVERY: Duration = Duration::from_secs(60);
 pub const PROFILE_EVERY: Duration = Duration::from_secs(5);
 /// Clips waiting to be played at most.
 const MAX_PENDING: usize = 8;
-/// How often the engine thread looks while it has something to do, and while it has not.
+/// How often the engine thread looks while it has something to do, and while it has not: then a
+/// command or a knock at one of its sockets ([`door_loop`]) wakes it, and the look is for the card.
 const BUSY: Duration = Duration::from_millis(5);
-const IDLE: Duration = Duration::from_millis(20);
+const IDLE: Duration = Duration::from_secs(1);
+/// The time the engine thread gets to let a program in before the sockets are watched again.
+const LET_IN: Duration = Duration::from_millis(20);
 
 /// What the service tells the engine thread.
 pub enum Cmd {
+    /// A program is at one of the sockets.
+    Knock,
     /// The person's master switch for the microphone.
     MicOn(bool),
     /// Who has the microphone over the bus now.
@@ -324,9 +332,11 @@ impl Sound {
             bus.log(record.id_or_invalid("identity", identity));
         }
         let poster = bus.poster();
-        let started = std::thread::Builder::new()
-            .name("audiod-engine".into())
-            .spawn(move || engine_loop(engine, &rx, &poster));
+        let (doors, tx) = (engine.doors(), self.tx.clone());
+        let named = |name: &str| std::thread::Builder::new().name(name.into());
+        let started = named("audiod-door")
+            .spawn(move || door_loop(&doors, &tx))
+            .and_then(|_| named("audiod-engine").spawn(move || engine_loop(engine, &rx, &poster)));
         if started.is_err() {
             bus.log(Record::new(Level::Error, "audiod.engine_not_started"));
         }
@@ -475,6 +485,7 @@ pub fn is_sound_call(method: &str) -> bool {
 
 fn apply(eng: &mut Engine, cmd: Cmd) {
     match cmd {
+        Cmd::Knock => {} // the step after every command lets it in
         Cmd::Capture(users) => eng.set_bus_capture(users),
         Cmd::MicOn(on) => eng.set_mic_on(on),
         Cmd::Mono(on) => eng.set_mono(on),
@@ -488,6 +499,17 @@ fn apply(eng: &mut Engine, cmd: Cmd) {
             rate,
             samples,
         } => eng.play_clip(request, rate, &samples),
+    }
+}
+
+/// Tells the engine thread when a program is at one of its sockets, until it is gone.
+fn door_loop(doors: &[UnixListener], tx: &Sender<Cmd>) {
+    let fds: Vec<_> = doors.iter().map(AsFd::as_fd).collect();
+    while !fds.is_empty() {
+        if wait_readable(&fds, -1).contains(&true) && tx.send(Cmd::Knock).is_err() {
+            return;
+        }
+        std::thread::sleep(LET_IN);
     }
 }
 

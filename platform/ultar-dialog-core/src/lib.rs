@@ -14,14 +14,16 @@ use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{
-    AskPermission, AuthResult, Authenticate, AuthenticateReply, Decision, ANSWER_WITHIN_MS,
-    MAX_QUEUED,
+    ActionSubject, AskConsent, AskOwner, AskPermission, AuthResult, Authenticate,
+    AuthenticateReply, Decision, ANSWER_WITHIN_MS, MAX_QUEUED,
 };
 
 mod bt;
-mod offer;
+pub mod offer;
+mod share;
+pub mod shown;
 
-pub use offer::{Held, Share, ShareWindow, MAX_WINDOWS, TOKEN_WAIT_MS};
+pub use share::{Held, Share, ShareWindow, MAX_WINDOWS, TOKEN_WAIT_MS};
 
 /// Seconds the "keep?" dialog waits (settingsd's `CONFIRM_SECONDS`).
 pub const KEEP_SECONDS: u32 = 15;
@@ -33,6 +35,10 @@ pub enum Question {
     Permission(AskPermission),
     /// An administrator's password for an action.
     Authenticate(Authenticate),
+    /// May the helper do this one thing? (`sysdialog.consent`, no password.)
+    Consent(AskConsent),
+    /// Is it the person in front? (`sysdialog.owner`, their own PIN or password.)
+    Owner(AskOwner),
     /// Pair with a Bluetooth device? (`sysdialog.bt_pair`, asked by the Bluetooth service.)
     BtPair(PairConfirm),
     /// Take what another device offers? (`sysdialog.handoff`, asked by the mesh.)
@@ -62,6 +68,9 @@ pub enum Answer {
     /// Authentication. The grant in it is always made here, when the answer leaves
     /// the queue ([`grant_for`]); one passed in is replaced.
     Authenticate(AuthenticateReply),
+    /// Allow the helper's action (true) or not (false); leaves the queue as
+    /// [`Answer::Authenticate`] with the grant for its subject.
+    Consent(bool),
     /// Keep (true) or revert (false).
     Keep(bool),
     /// Pair (true) or not (false).
@@ -87,7 +96,9 @@ pub enum DialogEffect {
     Verify {
         /// User.
         user: String,
-        /// The typed password (wiped when dropped).
+        /// What was typed: a password or a PIN.
+        method: Method,
+        /// The typed secret (wiped when dropped).
         secret: Secret,
     },
     /// Keep the provisional value (`settings.confirm`).
@@ -116,6 +127,8 @@ pub struct Dialogs {
     pub queue: Vec<Entry>,
     /// The administrator whose password is asked.
     pub admin: Option<UserInfo>,
+    /// The person in front, whose own secret [`Question::Owner`] asks for.
+    pub owner: Option<UserInfo>,
     /// An authentication is being checked.
     pub checking: bool,
     /// Wrong password: shown and retry not before this time.
@@ -129,9 +142,10 @@ pub struct Dialogs {
 fn safe(question: &Question) -> Answer {
     match question {
         Question::Permission(_) => Answer::Permission(Decision::Deny),
-        Question::Authenticate(_) => {
+        Question::Authenticate(_) | Question::Owner(_) => {
             Answer::Authenticate(AuthenticateReply::plain(AuthResult::Cancelled))
         }
+        Question::Consent(_) => Answer::Consent(false),
         Question::Keep { .. } => Answer::Keep(false),
         Question::BtPair(_) => Answer::BtPair(false),
         Question::Handoff(_) => Answer::Handoff(HandoffDecision::plain(false)),
@@ -152,6 +166,27 @@ fn caller_app(caller: &str) -> Option<&str> {
 /// helper knows"); the helper, a paired device or another app never.
 pub fn may_ask_forget(caller: &str) -> bool {
     caller == "app.settings"
+}
+
+/// The one caller whose actions the person allows without a password: the helper. Everyone
+/// else asks for an administrator ([`Question::Authenticate`]).
+pub fn may_ask_consent(caller: &str) -> bool {
+    caller == "system.agentd"
+}
+
+/// The one caller that may doubt who is there: voice control.
+pub fn may_ask_owner(caller: &str) -> bool {
+    caller == "system.voiced"
+}
+
+/// The person in front among the accounts: the one the session names, or the only one there is.
+pub fn owner_of(users: Vec<UserInfo>, in_front: Option<&str>) -> Option<UserInfo> {
+    let only = users.len() == 1;
+    let mut users = users.into_iter();
+    match in_front {
+        Some(name) => users.find(|user| user.name == name),
+        None => users.next().filter(|_| only),
+    }
 }
 
 /// A permission question as the dialog shows it, asked by `caller`.
@@ -178,7 +213,11 @@ pub fn authenticate_from(mut ask: Authenticate, caller: &str) -> Authenticate {
 /// random source) and the time it was issued. Without random numbers nobody can be granted
 /// anything: the answer is [`AuthResult::Unavailable`].
 pub fn grant_for(ask: &Authenticate, result: AuthResult) -> AuthenticateReply {
-    if result != AuthResult::Authorized || ask.subject.is_none() {
+    grant_about(ask.subject.as_ref(), result)
+}
+
+fn grant_about(subject: Option<&ActionSubject>, result: AuthResult) -> AuthenticateReply {
+    if result != AuthResult::Authorized || subject.is_none() {
         return AuthenticateReply::plain(result);
     }
     let mut nonce = [0u8; 16];
@@ -188,7 +227,7 @@ pub fn grant_for(ask: &Authenticate, result: AuthResult) -> AuthenticateReply {
     let issued_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-    AuthenticateReply::to(ask, result, nonce, issued_ms)
+    AuthenticateReply::about(subject, result, nonce, issued_ms)
 }
 
 impl Dialogs {
@@ -236,6 +275,15 @@ impl Dialogs {
         {
             let reply = grant_for(ask, reply.result);
             out.push(DialogEffect::Reply(id, Answer::Authenticate(reply)));
+        } else if let Question::Consent(ask) = question {
+            let allowed = answer == Answer::Consent(true);
+            let result = if allowed {
+                AuthResult::Authorized
+            } else {
+                AuthResult::Cancelled
+            };
+            let reply = grant_about(Some(&ask.subject), result);
+            out.push(DialogEffect::Reply(id, Answer::Authenticate(reply)));
         } else {
             out.push(DialogEffect::Reply(id, answer));
         }
@@ -281,9 +329,11 @@ impl Dialogs {
         self.queue = keep;
         if late
             .iter()
-            .any(|e| matches!(e.question, Question::Authenticate(_)))
+            .any(|e| matches!(e.question, Question::Authenticate(_) | Question::Owner(_)))
         {
+            // the check and the wrong password belonged to that question, not to the next one
             self.checking = false;
+            self.wrong_until = None;
         }
         late.iter()
             .flat_map(|e| self.finish_with(e.id, safe(&e.question), &e.question))
@@ -302,26 +352,33 @@ impl Dialogs {
             .retain(|e| !matches!(&e.question, Question::Keep { key: k, .. } if k == key));
     }
 
-    /// Submit of the authentication dialog.
+    /// Whose secret the shown question asks for, and which: an administrator's password, or
+    /// the PIN of the person in front (their password when they have none).
+    pub fn account(&self) -> Option<(&UserInfo, Method)> {
+        match self.current().map(|e| &e.question)? {
+            Question::Authenticate(_) => self.admin.as_ref().map(|user| (user, Method::Password)),
+            Question::Owner(_) => self.owner.as_ref().map(|user| match user.has_pin {
+                true => (user, Method::Pin),
+                false => (user, Method::Password),
+            }),
+            _ => None,
+        }
+    }
+
+    /// Submit of a dialog that asks for a secret.
     pub fn submit_password(&mut self, secret: Secret, now_ms: u64) -> Vec<DialogEffect> {
-        let is_auth = matches!(
-            self.current().map(|e| &e.question),
-            Some(Question::Authenticate(_))
-        );
         let waiting = self.wrong_until.is_some_and(|t| now_ms < t);
-        let Some(admin) = self
-            .admin
-            .as_ref()
-            .filter(|_| is_auth && !self.checking && !waiting)
-        else {
-            return Vec::new();
-        };
-        if secret.is_empty() {
+        if self.checking || waiting || secret.is_empty() {
             return Vec::new();
         }
+        let Some((user, method)) = self.account() else {
+            return Vec::new();
+        };
+        let user = user.name.clone();
         self.checking = true;
         vec![DialogEffect::Verify {
-            user: admin.name.clone(),
+            user,
+            method,
             secret,
         }]
     }
@@ -347,11 +404,6 @@ impl Dialogs {
             )),
             None => Vec::new(),
         }
-    }
-
-    /// The method used for the administrator (passwords only in the dialog).
-    pub fn method(&self) -> Method {
-        Method::Password
     }
 }
 

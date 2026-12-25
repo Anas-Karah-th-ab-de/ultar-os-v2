@@ -526,6 +526,13 @@ pub enum Request {
         /// The shape.
         shape: super::CursorShape,
     },
+    /// The operating tree of windows: an app's answer, the helper's look, the screen reader
+    /// (`proto::tree`).
+    Tree(super::TreeRequest),
+    /// Where the windows stand and where they go, for the shell (`proto::places`).
+    Places(super::PlacesRequest),
+    /// The helper's glow and figure over everything, for the shell (`proto::helper_sign`).
+    HelperSign(super::HelperSign),
 }
 
 impl Request {
@@ -605,6 +612,9 @@ impl Request {
             Request::FrontWindow => super::front_window::REQUEST_OPCODE,
             Request::CaptureWindow { .. } => super::remote::CAPTURE_WINDOW,
             Request::ViewerInput { .. } => super::remote::VIEWER_INPUT,
+            Request::Tree(tree) => tree.opcode(),
+            Request::Places(places) => places.opcode(),
+            Request::HelperSign(_) => super::helper_sign::REQUEST_OPCODE,
             _ => 0,
         }
     }
@@ -730,6 +740,9 @@ impl Request {
                 w.u32(surface.0).bool(*enabled).u8(*purpose);
             }
             Request::ConfigureAppLook(look) => look.encode(w),
+            Request::Tree(tree) => tree.encode(w),
+            Request::Places(places) => places.encode(w),
+            Request::HelperSign(sign) => super::helper_sign::encode(*sign, w),
             Request::BridgeSetOrigin(origin) => super::clip_origin::encode_request(origin, w),
             other => other.encode_session(w),
         }

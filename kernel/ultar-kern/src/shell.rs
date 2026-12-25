@@ -286,7 +286,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             match crate::fs::open(&p) {
                 Some(crate::fs::Node::Dir(v)) => {
                     for e in v {
-                        if e.dir {
+                        if e.kind == crate::fs::Kind::Dir {
                             kprintln!("  {}/", e.name);
                         } else {
                             kprintln!("  {:<28} {:>10}", e.name, e.size);
@@ -338,8 +338,8 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("Systemaufruf-Spur {}", if on { "an" } else { "aus" });
         }
         "prozesse" | "ps" => {
-            for (pid, ppid, name, st) in crate::proc::list() {
-                kprintln!("{pid:>5} {ppid:>5}  {name:<20} {st:?}");
+            for p in crate::proc::list::all().unwrap_or_default() {
+                kprintln!("{:>5} {:>5}  {:<20} {:?}", p.pid, p.ppid, &*p.name, p.state);
             }
         }
         "init" => {
@@ -523,7 +523,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprint!("{}", crate::iommu::text())
         }
         // resource groups: use, limits and the dynamic rules (same text as /proc/ultar/gruppen)
-        "gruppen" => kprint!("{}", crate::groups::files::table()),
+        "gruppen" => kprint!("{}", crate::groups::files::table().unwrap_or_default()),
         "ping" => {
             let Some(dst) = args.first().and_then(|s| crate::net::parse_ip(s)) else { return kprintln!("ping <a.b.c.d>") };
             match crate::net::ping(crate::net::active_nic(), dst) {

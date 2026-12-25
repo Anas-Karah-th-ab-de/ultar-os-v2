@@ -28,13 +28,13 @@ pub fn ecdsa_sha256() -> Vec<u8> {
 }
 
 /// `Name` with one common name.
-fn name(cn: &str) -> Vec<u8> {
+pub fn name(cn: &str) -> Vec<u8> {
     let pair = seq(&[der::oid(&COMMON_NAME), tlv(der::UTF8, cn.as_bytes())]);
     seq(&[der::set_of(vec![pair])])
 }
 
 /// The public key as `SubjectPublicKeyInfo`.
-fn spki(key: &VerifyingKey) -> Vec<u8> {
+pub fn spki(key: &VerifyingKey) -> Vec<u8> {
     let algorithm = seq(&[der::oid(&EC_PUBLIC_KEY), der::oid(&PRIME256V1)]);
     let point = key.to_sec1_point(false);
     seq(&[algorithm, der::bits(point.as_bytes())])
