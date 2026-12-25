@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::agent::{
     AgentState, Answer, Area, Ask, Brain, Card, CardState, Progress, Step, StepOutcome,
 };
-use ultar_bus::messages::agent_suggest::{Suggestion, SuggestionAnswer, SuggestionAnswered};
+use ultar_bus::messages::agent_suggest::{Suggestion, SuggestionAnswer, SuggestionTaken};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_bus::{Text, TextArg};
 use ultar_compositor::backend::Headless;
@@ -80,7 +80,7 @@ fn serve(client: &Client, stop: &Arc<AtomicBool>, answers: &Arc<AtomicBool>) -> 
                 });
             } else if let Ok(answer) = request.decode::<SuggestionAnswer>() {
                 tx.send(format!("{} {}", answer.id, answer.yes)).unwrap();
-                let _ = request.reply(&SuggestionAnswered { taken: true });
+                let _ = request.reply(&SuggestionTaken { taken: true });
             }
         }
     });
