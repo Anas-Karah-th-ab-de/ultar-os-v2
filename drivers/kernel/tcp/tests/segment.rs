@@ -120,10 +120,14 @@ fn clocks() {
     assert_eq!(s.out(21).echo, 1000);
     // a later segment, not behind what was acknowledged: its time is echoed; one behind a gap or
     // not yet due is not
-    s.take(1010, 500, 500, 30);
+    s.take(1010, (500, 500), 500, 30);
     assert_eq!(s.out(30).echo, 1010);
-    s.take(1020, 501, 500, 31);
+    s.take(1020, (501, 600), 500, 31);
     assert_eq!(s.out(31).echo, 1010, "the first one not acknowledged yet counts (RFC 7323 §4.3)");
+    // a forged segment behind what was acknowledged, its time far ahead: the real ones stay current
+    s.take(1_000_000, (0, 100), 500, 32);
+    assert_eq!(s.out(32).echo, 1010);
+    assert!(!s.old(1020, 32), "one segment from nowhere stopped the connection");
     // an old segment, also across the wrap of the peer's clock
     assert!(s.old(1009, 40) && !s.old(1010, 40) && !s.old(1011, 40));
     let day = 24 * 3600 * 1000;

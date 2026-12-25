@@ -89,9 +89,7 @@ fn the_files_matrix_turns_and_mirrors() {
 #[test]
 fn every_point_goes_to_its_place() {
     let (w, h) = (70usize, 41usize);
-    let xrgb: Vec<u8> = (0..w * h)
-        .flat_map(|n| (n as u32).to_le_bytes())
-        .collect();
+    let xrgb: Vec<u8> = (0..w * h).flat_map(|n| (n as u32).to_le_bytes()).collect();
     let along = |n: usize, side: usize, step: i32| if step > 0 { n } else { side - 1 - n };
     for (s, t) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
         for lying in [false, true] {

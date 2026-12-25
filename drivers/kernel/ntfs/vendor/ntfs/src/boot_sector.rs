@@ -98,8 +98,12 @@ impl BiosParameterBlock {
 
         if size_info > 0 {
             // The size field denotes a cluster count.
+            //
+            // Ultar: a record of up to 127 clusters of 2 MiB was allocated for every file looked at (in a
+            // kernel: an allocation failure, a stop). File records have 1 or 4 KiB; 64 KiB is generous.
             cluster_size
                 .checked_mul(size_info as u32)
+                .filter(|size| *size <= 65536)
                 .ok_or(NtfsError::InvalidRecordSizeInfo {
                     size_info,
                     cluster_size,

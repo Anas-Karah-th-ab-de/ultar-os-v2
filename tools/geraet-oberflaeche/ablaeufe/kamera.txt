@@ -107,7 +107,6 @@ warte Diese Adresse :: 10
 da example.org
 foto adresse-frage
 klick =Öffnen
-warte öffnet sich im Browser :: 5
 root? ^browser.*running :: for i in $(seq 40); do ulaunch list | grep -q "^browser.*running" && break; sleep 1; done; ulaunch list | grep ^browser
 pause 5
 foto adresse-offen
@@ -166,7 +165,7 @@ warte Zurück zum Verbund
 rolle 0.58 0.6 30
 klick =Kopplung aufheben
 warte Kopplung mit diesem Gerät aufheben
-klick =Kopplung aufheben #-1
+klick =Kopplung aufheben #1
 weg Pruefhandy
 klick Deine eigenen Geräte finden sich @640,-12
 warte Der Verbund ist aus

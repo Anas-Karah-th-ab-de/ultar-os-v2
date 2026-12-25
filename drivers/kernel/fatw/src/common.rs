@@ -1,6 +1,5 @@
 //! What the writers of both formats share: the device, the errors, paths, numbers on disk.
 
-use alloc::vec;
 use alloc::vec::Vec;
 
 /// The partition, in whole sectors of 512 bytes: `at` and the length are multiples of 512.
@@ -36,6 +35,8 @@ pub enum Error {
     WrongKind,
     /// A file larger than the format allows (FAT: 4 GiB − 1).
     TooLarge,
+    /// No memory for what has to be kept: the table of a large volume is many MiB in one piece.
+    NoMemory,
 }
 
 /// Result of the writers.
@@ -67,16 +68,32 @@ pub(crate) fn put64(b: &mut [u8], at: usize, v: u64) {
     b[at..at + 8].copy_from_slice(&v.to_le_bytes());
 }
 
+/// Room for `more` values behind those in `v`. How much there is of them is up to the volume, and after a while the
+/// kernel's memory has no large pieces left: that is an error here, `vec!` and `extend` would stop the kernel.
+pub(crate) fn room<T>(v: &mut Vec<T>, more: usize) -> R<()> {
+    v.try_reserve_exact(more).map_err(|_| Error::NoMemory)
+}
+
+/// `n` times `value` ([`room`]).
+pub(crate) fn filled<T: Clone>(value: T, n: usize) -> R<Vec<T>> {
+    let mut v = Vec::new();
+    room(&mut v, n)?;
+    v.resize(n, value);
+    Ok(v)
+}
+
 /// Reads `len` bytes at `at` (any alignment) through whole sectors.
 pub(crate) fn read_bytes(dev: &mut impl Dev, at: u64, len: usize) -> R<Vec<u8>> {
     let start = at / 512 * 512;
     let end = (at + len as u64).div_ceil(512) * 512;
-    let mut buf = vec![0u8; (end - start) as usize];
+    let mut buf = filled(0u8, (end - start) as usize)?;
     if !dev.read(start, &mut buf) {
         return Err(Error::Io);
     }
     let from = (at - start) as usize;
-    Ok(buf[from..from + len].to_vec())
+    buf.copy_within(from..from + len, 0);
+    buf.truncate(len);
+    Ok(buf)
 }
 
 /// Fills `buf` from byte `at` on of the data in the clusters `chain` (of `cluster` bytes, at `place`):
@@ -127,7 +144,7 @@ pub(crate) fn write_chain(
         }
         let from = (i * cs).min(data.len());
         let to = (j * cs).min(data.len());
-        let mut buf = vec![0u8; (j - i) * cs];
+        let mut buf = filled(0u8, (j - i) * cs)?;
         buf[..to - from].copy_from_slice(&data[from..to]);
         write_bytes(dev, place(chain[i]), &buf)?;
         i = j;
@@ -139,7 +156,7 @@ pub(crate) fn write_chain(
 pub(crate) fn write_bytes(dev: &mut impl Dev, at: u64, data: &[u8]) -> R<()> {
     let start = at / 512 * 512;
     let end = (at + data.len() as u64).div_ceil(512) * 512;
-    let mut buf = vec![0u8; (end - start) as usize];
+    let mut buf = filled(0u8, (end - start) as usize)?;
     let whole = start == at && end == at + data.len() as u64;
     if !whole && !dev.read(start, &mut buf) {
         return Err(Error::Io);

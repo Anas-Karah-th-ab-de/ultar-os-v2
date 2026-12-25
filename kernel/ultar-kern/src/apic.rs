@@ -368,29 +368,25 @@ pub fn sched_stack() -> Option<u64> {
     Some((stack.as_ptr() as u64 + stack.len() as u64) & !15)
 }
 
-/// How many scheduler stacks got deeper than the old size since the last call (their marks are
-/// cleared), and whether one ran over its whole size.
-pub fn sched_stack_deep() -> (usize, bool) {
-    let (mut deep, mut over) = (0, false);
-    for slot in SCHED_STACKS.iter() {
-        let base = slot.load(Ordering::Relaxed);
-        if base == 0 {
-            continue;
+/// Whether the scheduler stack this core runs on got deeper than the old size since the last call (its
+/// mark is cleared); then, whether it ran over its whole size. Every core asks for its own alone: what
+/// stands at the mark of another one may be in use there right now (until 25.12.2026 the first core
+/// cleared all of them, and one that was deep in its stack at that moment went on with zeroes).
+pub fn sched_stack_deep() -> Option<bool> {
+    let here = arch::stack_pointer();
+    let deep = |base: u64| base + (SCHED_STACK - SCHED_DEEP) as u64;
+    let mine = |base: &u64| *base != 0 && (deep(*base)..*base + SCHED_STACK as u64).contains(&here);
+    let base = SCHED_STACKS.iter().map(|s| s.load(Ordering::Relaxed)).find(mine)?;
+    // SAFETY: the stack was leaked in `sched_stack` and lives for ever; the mark and the lowest bytes
+    // lie inside it, below `here`: this core does not use them now, and nobody else does.
+    unsafe {
+        let mark = core::slice::from_raw_parts_mut((deep(base) - 256) as *mut u8, 256);
+        if mark.iter().all(|b| *b == 0) {
+            return None;
         }
-        // SAFETY: the stack was leaked in `sched_stack` and lives for ever; the mark and the lowest
-        // bytes lie inside it. Another core may write there at the same time: the bytes are only
-        // compared with zero and cleared.
-        unsafe {
-            let mark = (base + (SCHED_STACK - SCHED_DEEP) as u64 - 256) as *mut u8;
-            let m = core::slice::from_raw_parts_mut(mark, 256);
-            if m.iter().any(|b| *b != 0) {
-                m.fill(0);
-                deep += 1;
-                over |= core::slice::from_raw_parts(base as *const u8, 64).iter().any(|b| *b != 0);
-            }
-        }
+        mark.fill(0);
+        Some(core::slice::from_raw_parts(base as *const u8, 64).iter().any(|b| *b != 0))
     }
-    (deep, over)
 }
 
 extern "sysv64" fn ap_main() -> ! {

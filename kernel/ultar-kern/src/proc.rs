@@ -1484,10 +1484,9 @@ fn run_one() -> Option<bool> {
             crate::signal::send_locked(&mut ps, pp, 0, crate::signal::SIGCHLD);
         }
     }
-    if crate::percpu::id() == 0 {
-        let (n, over) = crate::apic::sched_stack_deep();
-        if n > 0 && KSTACK_REPORTS.fetch_add(1, Ordering::Relaxed) < 8 {
-            crate::kprintln!("[smp] {n} scheduler stack(s) deeper than 32 KiB{}", if over { " – OVERFLOW" } else { "" });
+    if let Some(over) = crate::apic::sched_stack_deep() {
+        if KSTACK_REPORTS.fetch_add(1, Ordering::Relaxed) < 8 {
+            crate::kprintln!("[smp] scheduler stack of core {cpu} deeper than 32 KiB{}", if over { " – OVERFLOW" } else { "" });
         }
     }
     if let Some((pid, name, n, over)) = deep {
@@ -1595,6 +1594,7 @@ fn idle() {
 /// Planer der weiteren Kerne
 pub fn ap_loop() -> ! {
     loop {
+        crate::testfehler::reihum();
         match run_one() {
             Some(true) => {}
             _ => idle(),

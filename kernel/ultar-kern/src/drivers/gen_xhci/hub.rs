@@ -23,6 +23,17 @@ const C_CONNECTION: u32 = 1;
 const CHANGES: [(u32, u16); 6] = [(0, 16), (1, 17), (4, 20), (5, 29), (6, 25), (7, 26)];
 /// Deepest hub below a root port that gets its ports served.
 const MAX_DEPTH: u32 = 5;
+/// The requests run in the timer interrupt of the first processor, one without an answer waits
+/// two seconds, and a hub may name 255 ports: a new hub that has not taken the power requests in
+/// this time (the third one without an answer) is not asked further …
+const POWER_MS: u64 = 5_000;
+/// … its start as a whole ends after this time (what is plugged in at the ports left over still
+/// has its change bit set and is found by [`poll`]) …
+const START_MS: u64 = 30_000;
+/// … and a look that took longer than this is broken off; the hub then has rest for `REST` times
+/// as long. Else the core is away for minutes, and the watchdog restarts the device after one.
+const LOOK_MS: u64 = 1_000;
+const REST: u64 = 20;
 
 /// One hub.
 #[derive(Clone, Copy)]
@@ -37,6 +48,8 @@ pub(super) struct Hub {
     pub lage: Lage,
     /// A page for the answers of its requests (filled in by [`start`]).
     pub buf: u64,
+    /// Time (ms since boot) before which [`poll`] does not ask it.
+    pub again: u64,
 }
 
 impl Hub {
@@ -70,6 +83,7 @@ fn acknowledge(hc: &mut Hc, hub: &Hub, p: u32) {
 fn bring_up(hc: &mut Hc, hub: &Hub, p: u32) {
     hc.control(hub.slot, TO_PORT, SET_FEATURE, PORT_RESET, p as u16, 0, 0);
     let mut ok = false;
+    let end = crate::arch::uptime_ms() + LOOK_MS;
     for _ in 0..50 {
         crate::arch::sleep_us(10_000);
         if let Some((s, c)) = status(hc, hub, p) {
@@ -77,6 +91,9 @@ fn bring_up(hc: &mut Hc, hub: &Hub, p: u32) {
                 ok = s & ENABLED != 0;
                 break;
             }
+        }
+        if crate::arch::uptime_ms() > end {
+            break;
         }
     }
     acknowledge(hc, hub, p);
@@ -99,6 +116,15 @@ fn bring_up(hc: &mut Hc, hub: &Hub, p: u32) {
     }
 }
 
+/// Whether the time for the ports of a hub that appeared at `t0` is over.
+fn late(hub: &Hub, t0: u64, ms: u64) -> bool {
+    let late = crate::arch::uptime_ms() > t0 + ms;
+    if late {
+        crate::kprintln!("[xhci] hub {}: takes too long, its ports wait", hub.lage.name());
+    }
+    late
+}
+
 /// A hub appeared: power its ports and attach what is plugged in. From then on [`poll`] looks
 /// at it.
 pub(super) fn start(hc: &mut Hc, mut hub: Hub) {
@@ -111,11 +137,18 @@ pub(super) fn start(hc: &mut Hc, mut hub: Hub) {
         return;
     }
     hc.hubs.push(hub);
+    let t0 = crate::arch::uptime_ms();
     for p in 1..=hub.ports {
         hc.control(hub.slot, TO_PORT, SET_FEATURE, PORT_POWER, p as u16, 0, 0);
+        if late(&hub, t0, POWER_MS) {
+            return;
+        }
     }
     crate::arch::sleep_us((hub.pwr_ms.max(20) + 100) * 1000);
     for p in 1..=hub.ports {
+        if late(&hub, t0, START_MS) {
+            return;
+        }
         let Some((s, _)) = status(hc, &hub, p) else {
             crate::kprintln!("[xhci] hub {} port {p}: status not readable", hub.lage.name());
             continue;
@@ -133,9 +166,19 @@ pub(super) fn poll(hc: &mut Hc) {
         return;
     }
     hc.next_hub = (hc.next_hub + 1) % hc.hubs.len();
-    let hub = hc.hubs[hc.next_hub];
+    let (i, now) = (hc.next_hub, crate::arch::uptime_ms());
+    let hub = hc.hubs[i];
+    if now < hub.again {
+        return;
+    }
     for p in 1..=hub.ports {
-        let Some((s, c)) = status(hc, &hub, p) else { return };
+        let answer = status(hc, &hub, p);
+        let took = crate::arch::uptime_ms().saturating_sub(now);
+        if took > LOOK_MS {
+            hc.hubs[i].again = now + took * (1 + REST);
+            return;
+        }
+        let Some((s, c)) = answer else { return };
         if c & C_CONNECTION == 0 {
             continue;
         }

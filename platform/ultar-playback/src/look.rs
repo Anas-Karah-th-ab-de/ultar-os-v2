@@ -175,7 +175,7 @@ impl Turn {
         let lying = self.row.0 == 0;
         let width = if lying { h } else { w };
         // how far one point to the right and one down leads in the turned picture
-        let far = |(right, down): (i8, i8)| isize::from(right) + isize::from(down) * width as isize;
+        let far = |(over, down): (i8, i8)| isize::from(over) + isize::from(down) * width as isize;
         let (across, down) = (far(self.row), far(self.column));
         // a step backwards begins at the far end
         let first = |step: isize, count: usize| match step {
@@ -185,11 +185,11 @@ impl Turn {
         let start = first(across, w) + first(down, h);
         let mut xrgb = vec![0; picture.xrgb.len()];
         for top in (0..h).step_by(SQUARE) {
-            for left in (0..w).step_by(SQUARE) {
-                let right = (left + SQUARE).min(w);
+            for from in (0..w).step_by(SQUARE) {
+                let end = (from + SQUARE).min(w);
                 for y in top..(top + SQUARE).min(h) {
-                    let row = &picture.xrgb[(y * w + left) * 4..(y * w + right) * 4];
-                    let mut to = start + y as isize * down + left as isize * across;
+                    let row = &picture.xrgb[(y * w + from) * 4..(y * w + end) * 4];
+                    let mut to = start + y as isize * down + from as isize * across;
                     for point in row.chunks_exact(4) {
                         let at = to as usize * 4;
                         xrgb[at..at + 4].copy_from_slice(point);
