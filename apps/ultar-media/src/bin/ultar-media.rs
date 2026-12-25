@@ -123,6 +123,9 @@ fn run(o: Options) -> Result<(), String> {
         })();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
+        if let Some(played) = app.take_played() {
+            eprintln!("ultar-media: {played}");
+        }
         // a film is watched without touching anything
         window.keep_awake(app.moving()).map_err(|e| e.to_string())?;
         // "Full screen" (board MediaVideo): the compositor decides
@@ -131,8 +134,6 @@ fn run(o: Options) -> Result<(), String> {
             show_full(&mut window, full).map_err(|e| e.to_string())?;
         }
         app.tell(&mut shared, started.elapsed());
-        let film = app.moving();
-        window.keep_awake(film).map_err(|e| e.to_string())?;
         window.draw().map_err(|e| e.to_string())?;
     }
 }

@@ -383,6 +383,24 @@ fn a_video_of_the_camera_plays_and_a_damaged_one_says_so() {
     assert!(said("media.error.title"), "the window says why");
 }
 
+/// A file that ended is said once, for the log of the device: how long, how many pictures, and
+/// how much of its sound the sound server took (here is none, so nothing was heard).
+#[test]
+fn what_a_file_did_is_said_when_it_ended() {
+    let root = Root::new();
+    let mut app = open(&root, Some("b.wav"), Lang::En, WIDE);
+    until(&mut app, |a| a.position().is_some_and(|p| p.0 == "c.mp4"));
+    let song = app.take_played().expect("the song ended");
+    assert!(song.time >= Duration::from_millis(290) && song.pictures == 0, "{song:?}");
+    assert_eq!(app.take_played(), None, "said once");
+    until(&mut app, |a| a.status() == Some(Status::Ended));
+    let film = app.take_played().expect("the film ended");
+    assert!(film.pictures > 0 && film.heard == Duration::ZERO, "{film:?}");
+    let line = film.to_string();
+    assert!(line.starts_with("played to its end: "), "{line}");
+    assert!(line.ends_with(" pictures, 0.0 s of sound taken"), "{line}");
+}
+
 /// The player's sound goes to its own socket at the sound server, which the shipped service file
 /// makes for this app (`ultar-audiod` `tests/shipped_rights.rs`), never to another app's.
 #[test]

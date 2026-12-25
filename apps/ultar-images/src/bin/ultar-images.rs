@@ -178,6 +178,7 @@ fn run(o: Options) -> Result<(), String> {
     let mut seen = Seen {
         size: Size::new(0.0, 0.0),
         full: false,
+        reading: false,
     };
     while turn(&mut window, &mut app, &mut seen)? {}
     Ok(())
@@ -187,6 +188,21 @@ fn run(o: Options) -> Result<(), String> {
 struct Seen {
     size: Size,
     full: bool,
+    reading: bool,
+}
+
+/// What the log of the device says of a picture whose text was read: how many lines, or why
+/// there are none – never the text or the name.
+fn tell_text(app: &ImagesApp, seen: &mut Seen) {
+    let reading = *app.text() == TextState::Reading;
+    if !std::mem::replace(&mut seen.reading, reading) || reading {
+        return;
+    }
+    match app.text() {
+        TextState::Lines(lines) => eprintln!("ultar-images: text read: {} lines", lines.len()),
+        TextState::Failed(why) => eprintln!("ultar-images: text not read: {why:?}"),
+        _ => {}
+    }
 }
 
 /// One event and what follows from it; `false` when the window closes.
@@ -218,6 +234,7 @@ fn turn(window: &mut UiWindow, app: &mut ImagesApp, seen: &mut Seen) -> Result<b
     if closing {
         window.keep_open();
     }
+    tell_text(app, seen);
     window
         .keep_awake(app.keeps_lit())
         .map_err(|e| e.to_string())?;
