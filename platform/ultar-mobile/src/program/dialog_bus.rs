@@ -36,6 +36,8 @@ pub struct Incoming {
     pub resolved: Vec<String>,
     /// The Bluetooth service's pairing is no longer running.
     pub pairing_over: bool,
+    /// Who came in front, one after another (`None`: nobody).
+    pub persons: Vec<Option<String>>,
 }
 
 /// The dialog program's bus connection.
@@ -48,9 +50,8 @@ pub struct DialogLink {
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     /// `settings.changed`: the dialogs follow the person's look (`ultar-look`).
     changed: Option<TypedSubscription<Changed>>,
-    /// `session.state`: who is in front ("is it you?"), and the name it told last.
+    /// `session.state`: who is in front.
     session: Option<TypedSubscription<SessionState>>,
-    in_front: std::cell::RefCell<Option<String>>,
 }
 
 impl std::fmt::Debug for DialogLink {
@@ -73,7 +74,6 @@ impl DialogLink {
             bluetooth,
             changed,
             session,
-            in_front: std::cell::RefCell::default(),
             offer: Offer::new(&client),
             client,
         })
@@ -112,6 +112,9 @@ impl DialogLink {
         while let Some(Ok(Some(r))) = self.resolved.as_ref().map(|s| s.try_recv()) {
             out.resolved.push(r.key);
         }
+        while let Some(Ok(Some(state))) = self.session.as_ref().map(|s| s.try_recv()) {
+            out.persons.push(state.user);
+        }
         while let Some(Ok(Some(b))) = self.bluetooth.as_ref().map(|s| s.try_recv()) {
             out.pairing_over |= !b.pairing.is_some_and(|p| p.phase == PairPhase::Running);
         }
@@ -134,13 +137,10 @@ impl DialogLink {
         reply.users.into_iter().find(|u| u.admin)
     }
 
-    /// The person in front, if the services answer.
-    pub fn owner(&self) -> Option<UserInfo> {
-        while let Some(Ok(Some(state))) = self.session.as_ref().map(|s| s.try_recv()) {
-            *self.in_front.borrow_mut() = state.user;
-        }
+    /// The account of the person `in_front`, if the service answers.
+    pub fn owner(&self, in_front: Option<&str>) -> Option<UserInfo> {
         let reply = self.client.call(&auth::Users {}, CALL).ok()?;
-        ultar_dialog_core::owner_of(reply.users, self.in_front.borrow().as_deref())
+        ultar_dialog_core::owner_of(reply.users, in_front)
     }
 
     /// One check off the loop over the same connection (the hash takes its time).

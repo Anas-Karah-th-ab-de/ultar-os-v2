@@ -154,6 +154,11 @@ impl DialogProgram {
             self.shown_as = None;
         }
         let incoming = link.poll();
+        // the person who was asked has left: nobody answers for them
+        for user in incoming.persons {
+            let effects = self.dialogs.person(user);
+            self.run_effects(effects);
+        }
         // before the questions: a pairing that ended closes the question about it, not the
         // next one
         if incoming.pairing_over {
@@ -165,7 +170,8 @@ impl DialogProgram {
                 self.dialogs.admin = self.link.as_ref().and_then(DialogLink::admin);
             }
             if matches!(question, Question::Owner(_)) {
-                self.dialogs.owner = self.link.as_ref().and_then(DialogLink::owner);
+                let in_front = self.dialogs.in_front.as_deref();
+                self.dialogs.owner = self.link.as_ref().and_then(|l| l.owner(in_front));
             }
             self.ask(question, call);
         }

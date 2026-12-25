@@ -27,7 +27,7 @@ identity = "system.mesh"
 register = ["mesh"]
 publish = ["mesh.state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio", "mesh.note"]
 call = ["launcher.list"]
-subscribe = ["llm.state"]
+subscribe = ["llm.state", "session.state"]
 
 [[rule]]
 identity = "system.launcher"

@@ -538,7 +538,7 @@ publish   = ["media.state", "media.command", "media.there"]
 # Play there: the paired devices with a speaker (mesh.state) and the sound, its controls and
 # its end that the mesh carries (mesh.media_*); the sound itself goes out through
 # mesh.media_pcm, the session is opened and ended with mesh.media_open and mesh.media_ctl.
-subscribe = ["mesh.state", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress"]
+subscribe = ["mesh.state", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress", "session.state"]
 call      = ["mesh.media_open", "mesh.media_pcm", "mesh.media_ctl", "audio.play"]
 
 # Screenshot service (825): offers `capture`, follows who is in front.
@@ -654,7 +654,8 @@ publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_
 # the one identity that may ask). The right to pass the descriptor is the launcher's, not
 # the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
 call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked"]
-subscribe = ["llm.state"]
+# session.state: what came in from a person's apps, or for them, is not the next one's (OFFEN-PLAN 1.6)
+subscribe = ["llm.state", "session.state"]
 
 # The language model's bus face (835): offers `llm` (state and one answer per call).
 [[rule]]
@@ -1006,6 +1007,8 @@ call     = ["agent.flows", "agent.flow_put", "agent.flow_switch", "agent.flow_de
 identity = "system.folderwatch"
 register = ["folders"]
 publish  = ["folders.added"]
+# whose folders lie there now
+subscribe = ["session.state"]
 
 [[rule]]
 identity = "app.settings"

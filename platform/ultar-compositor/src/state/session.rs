@@ -364,6 +364,7 @@ impl State {
     pub(super) fn session_forget(&mut self, client: ClientId) {
         self.session.pressed.retain(|_, k| k.client != client);
         self.session.culled.retain(|k| k.client != client);
+        self.session.shell.expected.retain(|e| e.by != client);
     }
 }
 

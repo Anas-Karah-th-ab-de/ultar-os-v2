@@ -9,8 +9,9 @@
 //! in a file below the service's state (one launcher id per line); "this time" lasts until the
 //! app's streams have ended; "no" and no answer keep nothing, the app may ask at its next
 //! recording. The answers are those of the person in front: each has a file of their own
-//! ([`ultar_svckit::person`], OFFEN-PLAN 1.6). Until the yes the engine refuses the app's recording stream ([`Members`] of its
-//! socket hold its user id only while it is allowed) – whatever the app does.
+//! ([`ultar_svckit::person`], OFFEN-PLAN 1.6). Until the yes the engine refuses the app's
+//! recording stream ([`Members`] of its socket hold its user id only while it is allowed) –
+//! whatever the app does.
 //!
 //! [`Members`]: crate::engine::Members
 

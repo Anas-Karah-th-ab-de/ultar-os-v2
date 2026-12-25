@@ -102,6 +102,9 @@ struct Front {
     era: u64,
     /// The settings service told what this person allowed.
     settings_known: bool,
+    /// Set when they leave: what runs for them by itself (a flow, a proposed step) ends, and
+    /// the next person is told nothing of it.
+    gone: Arc<AtomicBool>,
 }
 
 /// The person's other devices.
@@ -355,26 +358,6 @@ impl AgentService {
     fn memory(&self) -> Option<Book> {
         let kept = self.kept.as_ref().filter(|_| !self.incognito.on);
         kept.map(|k| k.memory.clone())
-    }
-
-    fn flow_done(&mut self, id: u64, name: &str, report: &flows::Report, bus: &Bus<'_, Self>) {
-        self.triggers.running = false;
-        // a flow an event started that waited for this one comes next
-        self.run_waiting_flow(bus);
-        let answer = Answer {
-            text: Text::key("agent.says").with(TextArg::Verbatim(report.told.clone())),
-            ..Answer::default()
-        };
-        bus.publish(&Card {
-            id,
-            state: CardState::Done,
-            request: name.to_owned(),
-            text: answer.text.clone(),
-        });
-        if !self.incognito.on {
-            self.log.note(name, &answer, now(), false);
-            bus.retain(self.log.list());
-        }
     }
 
     /// The answer is there (or the person stopped the request): reply, card, and – unless

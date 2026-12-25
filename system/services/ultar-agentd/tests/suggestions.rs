@@ -174,3 +174,21 @@ fn it_is_off_until_the_person_wants_it_and_off_again_deletes_the_counters() {
     b.set(SUGGEST_KEY, false);
     assert!(wait_until(WAIT, || !b.counters.exists()));
 }
+
+/// Another person comes in front (OFFEN-PLAN 1.6): the card goes, and what the first one often
+/// asks for is neither proposed to them nor counted with theirs.
+#[test]
+fn a_habit_is_its_own_persons() {
+    let b = bench("suggest-person", true, Some(&habit("files")));
+    b.lock(false);
+    let card = b.card().expect("a card");
+    b.world.person_in_front(Some("omar"));
+    assert_eq!(b.card().map(|c| c.id), Some(0), "taken back");
+    assert!(!b.call(&SuggestionAnswer { id: card.id, yes: true }).taken);
+    assert_eq!(b.card(), None, "omar never asked for it");
+    assert!(b.started.lock().unwrap().is_empty());
+    let kept = std::fs::read_to_string(&b.counters).unwrap();
+    assert!(kept.contains("files"), "amal's counters are still hers");
+    let people = b.counters.parent().and_then(std::path::Path::parent).unwrap();
+    assert!(!people.join("omar/habits.json").exists());
+}

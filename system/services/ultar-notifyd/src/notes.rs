@@ -25,6 +25,10 @@ pub const MAX_BODY: usize = 4096;
 /// Most arguments of a text.
 pub const MAX_ARGS: usize = 8;
 
+/// Senders whose notifications are about the device and name nobody (an update, the battery):
+/// they stay when the person in front leaves.
+const OF_THE_DEVICE: [&str; 2] = ["system.updated", "system.powerd"];
+
 /// Why a post was refused.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PostError {
@@ -160,6 +164,17 @@ impl Notes {
         Ok((posted, dropped))
     }
 
+    /// The person in front left (OFFEN-PLAN 1.6): their open notifications go, and so do the
+    /// buttons they pressed that nobody fetched yet; the ids of the closed ones.
+    pub fn person_left(&mut self) -> Vec<u64> {
+        let stays = |sender: &str| OF_THE_DEVICE.contains(&sender);
+        self.invoked.retain(|sender, _| stays(sender));
+        let gone = self.open.iter().filter(|p| !stays(&p.sender));
+        let gone = gone.map(|p| p.id).collect();
+        self.open.retain(|p| stays(&p.sender));
+        gone
+    }
+
     /// The open notifications, oldest first.
     pub fn list(&self) -> Vec<Posted> {
         self.open.iter().cloned().collect()
@@ -289,6 +304,22 @@ mod tests {
         assert_eq!(n.dismiss(b.id, "app.a", false), NoteOutcome::Refused);
         assert_eq!(n.dismiss(b.id, "app.b", false), NoteOutcome::Done);
         assert_eq!(n.dismiss(b.id, "system.shell", true), NoteOutcome::Unknown);
+    }
+
+    #[test]
+    fn with_the_person_go_their_notifications_but_not_the_devices() {
+        let mut n = Notes::default();
+        let mut from = |sender: &str| {
+            let (posted, _) = n.post(sender, post(Urgency::Normal, &["open"]), 1).unwrap();
+            posted.id
+        };
+        let (mail, call) = (from("app.mail"), from("system.calls"));
+        let (update, pressed) = (from("system.updated"), from("app.mail"));
+        n.invoke(pressed, "open").unwrap();
+        assert_eq!(n.person_left(), [mail, call]);
+        assert_eq!(n.list().iter().map(|p| p.id).collect::<Vec<_>>(), [update]);
+        assert!(n.take("app.mail").is_empty(), "a button of the person before");
+        assert!(n.person_left().is_empty());
     }
 
     #[test]

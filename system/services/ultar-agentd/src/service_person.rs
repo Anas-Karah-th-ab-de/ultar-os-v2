@@ -7,6 +7,7 @@ use crate::flows::Store;
 use crate::habits::Habits;
 use crate::memory::Book;
 use crate::person;
+use std::sync::atomic::Ordering;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::RawEvent;
 use ultar_svckit::Bus;
@@ -24,6 +25,7 @@ impl AgentService {
             return;
         }
         self.cancel(bus);
+        std::mem::take(&mut self.front.gone).store(true, Ordering::SeqCst);
         self.take_suggestion_back(bus);
         self.suggest = Default::default();
         self.front.person = state.user;

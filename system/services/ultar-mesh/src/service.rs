@@ -22,6 +22,7 @@ use ultar_bus::messages::mesh_calls::{
     CallAnswer, CallAudioIn, CallEnd, CallOffer, CallOffered, NoteMirror,
 };
 use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::sysdialog;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
@@ -468,7 +469,7 @@ impl Service for MeshService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![LlmState::TOPIC]
+        vec![LlmState::TOPIC, SessionState::TOPIC]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -476,6 +477,9 @@ impl Service for MeshService {
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        if self.person_event(&event) {
+            return;
+        }
         if let Ok(state) = event.decode::<LlmState>() {
             self.model_changed(&state, bus);
         }

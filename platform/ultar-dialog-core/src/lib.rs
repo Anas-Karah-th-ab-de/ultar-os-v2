@@ -126,6 +126,8 @@ pub struct Dialogs {
     pub admin: Option<UserInfo>,
     /// The person in front, whose own secret [`Question::Owner`] asks for.
     pub owner: Option<UserInfo>,
+    /// The account name of the person in front, as `session.state` said last.
+    pub in_front: Option<String>,
     /// An authentication is being checked.
     pub checking: bool,
     /// Wrong password: shown and retry not before this time.
@@ -328,6 +330,16 @@ impl Dialogs {
         late.iter()
             .flat_map(|e| self.finish_with(e.id, safe(&e.question), &e.question))
             .collect()
+    }
+
+    /// `session.state`: `user` is in front now. When the person who was asked has left, every
+    /// question gets the safe answer: nobody answers for somebody else.
+    pub fn person(&mut self, user: Option<String>) -> Vec<DialogEffect> {
+        let before = std::mem::replace(&mut self.in_front, user);
+        if before.is_none() || before == self.in_front {
+            return Vec::new();
+        }
+        self.tick(u64::MAX)
     }
 
     /// The next deadline.

@@ -12,6 +12,11 @@ const POLICY: &str = r#"
 identity = "system.folderwatch"
 register = ["folders"]
 publish = ["folders.added"]
+subscribe = ["session.state"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 
 [[rule]]
 identity = "app.settings"
@@ -43,9 +48,9 @@ struct Bench {
     settings: Client,
 }
 
-fn bench() -> Bench {
+fn bench(tag: &str) -> Bench {
     let world = World::new(
-        "folderwatch",
+        tag,
         POLICY,
         &[
             "system.folderwatch",
@@ -111,7 +116,7 @@ fn only_folders_of_the_areas(b: &Bench) -> String {
 
 #[test]
 fn a_new_file_in_a_watched_folder_is_told_by_its_id_alone() {
-    let b = bench();
+    let b = bench("folderwatch");
     // the client stays while its subscription is followed
     let helper = b.world.client("system.agentd");
     let added = helper.subscribe::<FolderAdded>().unwrap();
@@ -137,4 +142,43 @@ fn a_new_file_in_a_watched_folder_is_told_by_its_id_alone() {
     assert_eq!(unwatched, Unwatched { ok: true });
     std::fs::write(b.inv.join("newer.pdf"), "x").unwrap();
     assert!(added.recv_timeout(Duration::from_secs(7)).is_err());
+}
+
+/// Each person has watches of their own, and with another person other files lie in the folder:
+/// they are nothing new, nor are one's own when one comes back (OFFEN-PLAN 1.6).
+#[test]
+fn the_files_of_another_person_are_nothing_new() {
+    let b = bench("folderwatch-person");
+    let helper = b.world.client("system.agentd");
+    let added = helper.subscribe::<FolderAdded>().unwrap();
+    let longer_than_a_look = Duration::from_secs(7);
+    let swap = |mine: &str, theirs: &str| {
+        b.world.person_in_front(None);
+        std::thread::sleep(Duration::from_millis(500));
+        std::fs::rename(&b.inv, b.world.dir.join(mine)).unwrap();
+        std::fs::rename(b.world.dir.join(theirs), &b.inv).unwrap();
+    };
+    b.world.person_in_front(Some("anna"));
+    std::thread::sleep(Duration::from_millis(500));
+    let Watching::Id(id) = watch(&b, &b.inv) else {
+        panic!("not watched")
+    };
+    assert!(added.recv_timeout(longer_than_a_look).is_err());
+    // the launcher put Bert's files there, then he is in front
+    let his = b.world.subdir("bert");
+    std::fs::write(his.join("his.pdf"), "x").unwrap();
+    swap("anna", "bert");
+    b.world.person_in_front(Some("bert"));
+    assert!(added.recv_timeout(longer_than_a_look).is_err(), "Anna's watch");
+    let Watching::Id(own) = watch(&b, &b.inv) else {
+        panic!("not watched")
+    };
+    assert_ne!(own, id, "a watch of his own");
+    // Anna again: her files are the ones she left, a new one is told
+    swap("bert", "anna");
+    b.world.person_in_front(Some("anna"));
+    assert!(added.recv_timeout(longer_than_a_look).is_err(), "nothing new");
+    std::fs::write(b.inv.join("new.pdf"), "x").unwrap();
+    let told = added.recv_timeout(longer_than_a_look);
+    assert_eq!(told.ok(), Some(FolderAdded { id }));
 }

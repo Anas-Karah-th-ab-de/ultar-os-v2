@@ -42,6 +42,7 @@ pub mod net;
 pub mod node;
 pub mod offers;
 mod pairing;
+mod person;
 mod received;
 mod refusal;
 pub mod relay;

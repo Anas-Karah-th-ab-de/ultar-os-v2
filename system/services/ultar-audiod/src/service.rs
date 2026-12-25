@@ -12,6 +12,7 @@ use ultar_bus::messages::audio::{
 };
 use ultar_bus::messages::foreign::Microphones;
 use ultar_bus::messages::launcher::List;
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::messages::voice::{AudioDone, Capture, Play};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
