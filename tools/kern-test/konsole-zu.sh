@@ -9,7 +9,8 @@
 # These run the kernel of the test image (cargo feature `konsole`). The shipped kernel has no console at all:
 #   5. its file carries no text of the console, and the check that says so refuses the test kernel;
 #   6. test image, installed, installed with developer access: typed commands do nothing, key 2 powers off, key 1 restarts;
-#   7. the self test of the shipped kernel runs the same ring-3 programs from the start medium, without a console;
+#   7. the self test of the shipped kernel runs the same ring-3 programs from the start medium, without a console; while it writes
+#      its log onto a slow disk, a program still gets at its files;
 #   8. the session ends (PID 1 dies while its children live): the children are ended, the session starts again three
 #      times, then the two keys follow (OFFEN-PLAN 3.7a).
 # Verdict line: "KONSOLE-ZU: ALLES OK (<n> checks)" or "KONSOLE-ZU: FEHLER"; exit code 0 only when all passed.
@@ -107,6 +108,18 @@ for p in "Ergebnis: ALLES OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAE
   want s-test "shipped kernel, self test: $p" "$p"
 done
 
+# One lock covers all file systems. Every 10 s the self test writes its log, 256 KiB into clusters of 512 bytes; here the disk does
+# 100 writes a second, as one on a busy computer. Cluster by cluster that kept every core that wanted a file for five seconds
+# (the signal checks of weckertest red on a full runner, 25.12.2026). Only this program runs, longer than from one log to the next.
+image s-platte; shipped s-platte
+mcopy -i "$W/s-platte.img" ::/bin/weckertest "$W/dateien"; mdel -i "$W/s-platte.img" '::/bin/*'
+echo "/ultar/dateien --dateien 12" > "$W/testprogramm"; mmd -i "$W/s-platte.img" ::/ultar 2>/dev/null || true
+mmd -i "$W/s-platte.img" ::/ultar-kern; mcopy -i "$W/s-platte.img" "$W/selbsttest.txt" ::/ultar-kern/selbsttest.txt
+mcopy -i "$W/s-platte.img" "$W/dateien" "$W/testprogramm" ::/ultar/
+START="keine Sitzung" ANFANG=300 run s-platte "-set drive.b.throttling.iops-write=100" "=2" "?NIE"
+want s-platte "self test, slow disk: a program gets at its files while the log is written" "DATEIEN: ALLES OK"
+want s-platte "self test, slow disk: it ends, key 2 powers off" "QEMU-ENDE: selbst 0"
+
 # the session ends: PID 1 dies, its children (one waits, one computes) live on
 for v in "e-shipped shipped" "e-test test"; do
   read -r name kern <<< "$v"
@@ -125,7 +138,7 @@ for v in "e-shipped shipped" "e-test test"; do
   want "$name" "session ends ($kern): the two keys, key 2 powers off" "QEMU-ENDE: selbst 0"
 done
 
-for l in plain closed page open tile s-plain s-inst s-dev s-ohnebild s-test e-shipped e-test; do
+for l in plain closed page open tile s-plain s-inst s-dev s-ohnebild s-test s-platte e-shipped e-test; do
   if grep -aqiE "kernel panic|PANIK" "$W/$l.log"; then bad "kernel panic ($l)"; fi
 done
 if [ "$fail" = 0 ]; then echo "KONSOLE-ZU: ALLES OK ($n checks)"; else

@@ -179,6 +179,15 @@ voll = true
 rot = 'FAIL .*the console says it is closed'
 
 [[probe]]
+tor = ["KONSOLE-ZU"]
+fehler = "the kernel writes its log cluster by cluster while nobody else gets at a file"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'const RUN: usize = 64 << 10;'
+neu = 'const RUN: usize = 512;'
+voll = true
+rot = 'FAIL .*self test, slow disk: a program gets at its files'
+
+[[probe]]
 tor = ["LAUTER-START"]
 fehler = "the start picture hides the log although it was asked for"
 datei = "kernel/ultar-kern/src/startseite.rs"

@@ -63,6 +63,8 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Höchstens 1024 Bereiche je Benutzer. Prüfung: `fdtest`.
 - Wer eine Datei oder ein Laufwerk als Ganzes schreibt, hält die Sperre der Datenträger nur für ein Stück: 1 MiB, auf Laufwerken, die man
   abziehen kann, 128 oder 256 KiB. Dazwischen kommen alle anderen dran (`fs_turns.rs`, `rawpart.rs`). Prüfung: Tor APPS-FUNKTION, „Formatieren“.
+  Was der Kern selbst in eine Datei der Startpartition schreibt (Protokoll des Selbsttests und des Ferntests), geht in Aufträgen bis
+  64 KiB hinaus, nicht Cluster für Cluster (`Fat::overwrite`). Prüfung: Tor KONSOLE-ZU, langsame Platte.
 - Dateien, die der Kern macht (`/proc`, `/sys`, Gruppen), gehören dem, der sie öffnet: eigene Bytes je `open`, neu gemacht beim Lesen von
   vorn (`ofile/made.rs`). Kein Programm sieht darin, was ein anderes gefragt hat, auch nicht über Zellen hinweg.
 - Gezählt werden die Last je Prozessor (`/proc/stat`) und Lesen, Schreiben und Zeit je Datenträger, Prozess und Gruppe
