@@ -54,6 +54,11 @@ fn put(path: &str, attr: Attr, no: Option<u64>) {
     crate::heap::kernel(|| ATTRS.lock().insert(key, Kept { attr, no }));
 }
 
+/// The names of entries that a removed group made belong to its parent group from now on (`groups::settle`).
+pub fn inherit() {
+    ATTRS.lock().keys().for_each(crate::heap::inherit::name);
+}
+
 /// The entry at `path` is gone.
 pub fn forget(path: &str) {
     ATTRS.lock().remove(path);

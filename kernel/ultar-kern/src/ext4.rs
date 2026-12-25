@@ -338,7 +338,8 @@ impl Ext4 {
         let d = self.read_blocks(b, 1)?;
         let mut c = self.gd_cache.lock();
         if c.len() < GD_CACHE_MAX {
-            c.push((b, d.clone()));
+            // (the kernel's, as the cached blocks of `meta_blocks`)
+            crate::heap::kernel(|| c.push((b, d.clone())));
         }
         Some(d)
     }

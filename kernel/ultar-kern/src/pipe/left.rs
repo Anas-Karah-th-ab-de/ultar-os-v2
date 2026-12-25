@@ -1,6 +1,6 @@
-//! Descriptors that were sent (`SCM_RIGHTS`) and that nobody takes any more: their connection ended, a
-//! plain `read` took the bytes they travelled with, or the receiver had no room for them. They are closed
-//! here, one after the other and without a lock – never where they are dropped:
+//! Descriptors that were sent (`SCM_RIGHTS`) and that nobody takes any more: the receiver closed its end or
+//! the connection ended, a plain `read` took the bytes they travelled with, or the receiver had no room for
+//! them. They are closed here, one after the other and without a lock – never where they are dropped:
 //!
 //! * A socket on its way can carry another one, that one the next, as deep as the program that made the
 //!   chain likes (`scm.rs` refuses rings, not chains). Closed one inside the other they ran over the

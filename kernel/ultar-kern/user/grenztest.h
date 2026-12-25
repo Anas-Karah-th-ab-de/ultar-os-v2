@@ -100,5 +100,6 @@ void dynamic_tests(void);
 void piece_tests(void);
 void share_tests(void);
 void list_tests(void);
+void rest_tests(void);
 
 #endif

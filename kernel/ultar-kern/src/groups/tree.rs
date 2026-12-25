@@ -1,7 +1,13 @@
 //! Shape of the group tree: names, creating and removing groups, the automatic group of a cell.
 
-use super::{branch_of, chain, is_live, parent, release_if_done, slot, GroupError, CELLS, DYING, FIXED, FREE, LIMITS, LIVE, MAX_DEPTH, MAX_GROUPS, MAX_NAME, NO_LIMIT, ROOT, SESSION, SYSTEM, TREE};
-use core::sync::atomic::Ordering;
+use super::{branch_of, chain, is_live, parent, release_if_done, slot, GroupError, APPS, CELLS, DYING, FIXED, FREE, LIMITS, LIVE, MAX_DEPTH, MAX_GROUPS, MAX_NAME, NO_LIMIT, ROOT, SESSION, SYSTEM, TREE};
+use core::sync::atomic::{AtomicBool, Ordering};
+
+/// Slots that `apps` and `cells` cannot take: whoever may start cells must not keep a service from getting its
+/// group (as many as services run at once, several times over).
+const FOR_SERVICES: usize = 128;
+/// A group was removed that still holds memory ([`settle`]).
+static HOLDS: AtomicBool = AtomicBool::new(false);
 
 fn valid_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_NAME && name != "." && name != ".." && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
@@ -52,7 +58,11 @@ pub fn create(parent_group: u16, name: &str, auto: bool) -> Result<u16, GroupErr
     if child(parent_group, name).is_some() {
         return Err(GroupError::Exists);
     }
-    let g = (FIXED..MAX_GROUPS as u16).find(|&g| slot(g).state.load(Ordering::Relaxed) == FREE).ok_or(GroupError::NoSpace)?;
+    let mut free = (FIXED..MAX_GROUPS as u16).filter(|&g| slot(g).state.load(Ordering::Relaxed) == FREE);
+    let g = free.next().ok_or(GroupError::NoSpace)?;
+    if matches!(branch_of(parent_group), APPS | CELLS) && free.take(FOR_SERVICES).count() < FOR_SERVICES {
+        return Err(GroupError::NoSpace);
+    }
     let s = slot(g);
     s.auto.store(auto, Ordering::Relaxed);
     s.parent.store(parent_group, Ordering::Relaxed);
@@ -75,7 +85,8 @@ pub fn create(parent_group: u16, name: &str, auto: bool) -> Result<u16, GroupErr
 }
 
 /// Remove a group without threads and without child groups. Memory still charged to it (objects
-/// that outlive its processes) stays counted in the ancestors; the slot is reused once it is gone.
+/// that outlive its processes) stays counted in the ancestors: what lies in tables everybody shares goes to the
+/// parent group at once ([`settle`]); the slot is reused when the rest – held by other processes – is gone.
 pub fn remove(g: u16) -> Result<(), GroupError> {
     if g < FIXED {
         return Err(GroupError::Fixed);
@@ -98,7 +109,36 @@ pub fn remove(g: u16) -> Result<(), GroupError> {
     // SeqCst: see `uncharge` (the state must be seen before `mem` is read here)
     slot(g).state.store(DYING, Ordering::SeqCst);
     release_if_done(g);
+    if slot(g).state.load(Ordering::SeqCst) == DYING {
+        HOLDS.store(true, Ordering::Release);
+    }
     Ok(())
+}
+
+/// Files in memory that removed groups made, with their names, belong to the parent groups from now on
+/// (`heap::inherit`). At the end of a system call and in the scheduler; the caller holds no lock.
+pub fn settle() {
+    if HOLDS.load(Ordering::Acquire) && HOLDS.swap(false, Ordering::AcqRel) {
+        crate::isolation::tmpfs::inherit();
+        crate::perm::inherit();
+    }
+}
+
+/// Who gets what the removed group `g` left: its nearest ancestor that exists. `None`: `g` was not removed.
+pub(crate) fn heir(g: u16) -> Option<u16> {
+    let state = |x: u16| slot(x).state.load(Ordering::SeqCst);
+    (state(g) == DYING).then(|| chain(g).find(|&x| state(x) == LIVE).unwrap_or(ROOT))
+}
+
+/// `n` bytes charged to the removed group `from` are charged to `heir` from now on, which counts them already.
+pub(crate) fn hand_over(from: u16, heir: u16, n: u64) {
+    for x in chain(from).take_while(|&x| x != heir) {
+        // (as in `uncharge`: a count never falls below zero)
+        if slot(x).mem.fetch_sub(n, Ordering::SeqCst) < n {
+            slot(x).mem.store(0, Ordering::SeqCst);
+        }
+        release_if_done(x);
+    }
 }
 
 /// Group for a new cell started by a process of group `of`: a child of `cells` when the starter

@@ -135,7 +135,7 @@ impl Drop for UnixState {
     fn drop(&mut self) {
         if let UnixState::Listening(_, q) = self {
             for (r, w) in q.drain(..) {
-                r.readers.fetch_sub(1, Ordering::SeqCst);
+                r.reader_gone();
                 w.writers.fetch_sub(1, Ordering::SeqCst);
                 r.changed(crate::kernspeed::Src::UnixListener);
                 w.changed(crate::kernspeed::Src::UnixListener);
@@ -227,7 +227,7 @@ impl Drop for Fd {
     fn drop(&mut self) {
         match &self.kind {
             FdKind::PipeR(p) => {
-                p.readers.fetch_sub(1, Ordering::SeqCst);
+                p.reader_gone();
                 p.changed(crate::kernspeed::Src::Close);
             }
             FdKind::PipeW(p) => {
@@ -235,7 +235,7 @@ impl Drop for Fd {
                 p.changed(crate::kernspeed::Src::Close);
             }
             FdKind::UnixConn(r, w) | FdKind::Pty(r, w, _) => {
-                r.readers.fetch_sub(1, Ordering::SeqCst);
+                r.reader_gone();
                 w.writers.fetch_sub(1, Ordering::SeqCst);
                 r.changed(crate::kernspeed::Src::Close);
                 w.changed(crate::kernspeed::Src::Close);
@@ -1245,8 +1245,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         killed: None,
         quit: false,
         tune: Default::default(),
-        on_cpu: false,
-        closing: false,
+        on_cpu: false, closing: false,
         poll_dl: None,
         g: Shared::new(g),
         link: crate::isolation::pid::PidLink::new(crate::isolation::pid::PidNs::initial(), pid),
@@ -1904,8 +1903,9 @@ pub fn bury() {
             tell_parent(&mut ps, tgid);
         }
     }
-    // descriptors on their way to nobody (pipe/left.rs)
+    // descriptors on their way to nobody (pipe/left.rs), and what removed groups left (groups/tree.rs)
     crate::pipe::settle();
+    crate::groups::settle();
     // file objects whose last mapping went (with an ended address space): stored now (filemap.rs)
     crate::filemap::settle();
 }
@@ -1961,21 +1961,26 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         drop(space);
     }
     ENDING.fetch_add(1, Ordering::Relaxed);
+    leave_children(ps, tgid);
+    end_pid_namespace(ps, tgid);
+    ENDING.fetch_sub(1, Ordering::Relaxed);
+    vfork_parent_gone(tgid);
+    tell_parent(ps, tgid);
+}
+
+/// The children of the group that ends have no parent any more; each that asked for it (`PR_SET_PDEATHSIG`) learns
+/// of the end.
+fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
     for i in 0..ps.len() {
         if ps[i].ppid != tgid {
             continue;
         }
         ps[i].ppid = 0;
-        // PR_SET_PDEATHSIG: each child that asked for it learns that its parent ended
         let (child, thread, sig) = (ps[i].tgid, ps[i].pid, ps[i].pdeathsig);
         if sig != 0 && child != tgid {
             crate::signal::send_locked(ps, child, thread, sig as u64);
         }
     }
-    end_pid_namespace(ps, tgid);
-    ENDING.fetch_sub(1, Ordering::Relaxed);
-    vfork_parent_gone(tgid);
-    tell_parent(ps, tgid);
 }
 
 /// SIGCHLD to the parent of the group that just ended, once its leader has left its stack.
@@ -2383,6 +2388,7 @@ pub fn on_syscall(f: &mut TrapFrame) {
     crate::syscall::dispatch(f, allowed);
     if !lend::active() {
         crate::pipe::settle();
+        crate::groups::settle();
     }
     lend::note_call(u64::MAX);
     crate::percpu::me().zuteilfehler = 0;
