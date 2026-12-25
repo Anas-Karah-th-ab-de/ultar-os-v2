@@ -196,6 +196,28 @@ pub enum DialogPurpose {
     VpnRemove(usize),
 }
 
+impl DialogPurpose {
+    /// Whether the question names what it is about by its place in a list. That list stays as it
+    /// was asked from until the dialog is closed: "Remove" must not hit what moved there.
+    pub fn names_row(self) -> bool {
+        use DialogPurpose as P;
+        matches!(
+            self,
+            P::DriverSwitch { .. }
+                | P::RemoveDevice(_)
+                | P::UserRemove(_)
+                | P::UserPassword(_)
+                | P::UserRename(_)
+                | P::UserDelete(_)
+                | P::NetIpv4(_)
+                | P::NetIpv6(_)
+                | P::FlowOpen(_)
+                | P::AppNetworks(_)
+                | P::VpnRemove(_)
+        )
+    }
+}
+
 /// An open dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DialogState {

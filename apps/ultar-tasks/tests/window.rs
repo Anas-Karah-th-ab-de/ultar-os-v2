@@ -297,6 +297,44 @@ fn a_tap_chooses_what_was_shown_when_it_came() {
     assert_eq!(app.chosen().pid, Some(2));
 }
 
+/// The reading or the answer comes between the press and the release: it waits, so the row that
+/// was pressed is the one that is chosen, and then it is shown.
+#[test]
+fn what_comes_while_a_row_is_held_waits_for_the_release() {
+    let (mut app, fake) = open(Lang::En, WIDE);
+    fake.borrow_mut().snapshots = [reading(&[1, 2, 3, 4], |pid| 100 - pid)].into();
+    app.refresh().unwrap();
+    let pos = place_of(&mut app, 2);
+    let down = app.ui.handle(Event::TouchDown { id: 1, pos }).actions;
+    fake.borrow_mut().snapshots = [reading(&[1, 2, 3, 4], |pid| 100 + pid)].into();
+    app.turn(down, true).unwrap();
+    assert_eq!(
+        pids(&app),
+        [1, 2, 3, 4],
+        "the list stands still under the finger"
+    );
+    let up = app.ui.handle(Event::TouchUp { id: 1, pos }).actions;
+    app.turn(up, false).unwrap();
+    assert_eq!(app.chosen().pid, Some(2));
+    assert_eq!(app.rows()[1].process.cpu_permille, 102, "the new values");
+    // the answer to a service change builds the page anew
+    tab(&mut app, Tab::Services);
+    act(&mut app, Target::Table, ActionKind::Selected(1));
+    fake.borrow_mut().later = true;
+    press(&mut app, Target::Service(ServiceAction::Restart));
+    app.ui.layout();
+    let table = app.ui.rect(app.node(&Target::Table).unwrap()).unwrap();
+    let pos = Point::new(table.x + 40.0, table.y + table.h / 4.0 * 3.5);
+    let button = PointerButton::Primary;
+    let down = app.ui.handle(Event::PointerDown { pos, button }).actions;
+    app.turn(down, false).unwrap();
+    assert_eq!(app.notice().map(|n| n.0), Some("tasks.notice.waiting"));
+    let up = app.ui.handle(Event::PointerUp { pos, button }).actions;
+    app.turn(up, false).unwrap();
+    assert_eq!(app.chosen().service, Some(("printd".to_owned(), false)));
+    assert_eq!(app.notice().map(|n| n.0), Some("tasks.notice.done"));
+}
+
 /// The person thought about the question for long: the process is gone, and its pid belongs to
 /// another program now. Nothing is ended.
 #[test]

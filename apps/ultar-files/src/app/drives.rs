@@ -7,6 +7,7 @@ use crate::model::Drive;
 use crate::service::Mounted;
 use crate::update;
 use std::sync::Arc;
+use std::time::Instant;
 use ultar_i18n::units::drive_name;
 use ultar_i18n::Translator;
 
@@ -35,12 +36,16 @@ impl App {
         if let Some(root) = &self.root {
             self.fs = Arc::new(Fs::open(root));
         }
-        let drives: Vec<_> = mounted
+        let mut drives: Vec<_> = mounted
             .iter()
             .filter_map(|m| drive_of(m, self.ui.translator()))
             .filter(|d| self.fs.has(&d.area))
             .filter(|d| (self.state.outside.pick.as_ref()).is_none_or(|p| p.offers(&d.area)))
             .collect();
+        // a drive that is put in comes below the others: no "Eject" moves under the pointer
+        let ids = drives.iter().map(|d| d.id.clone()).collect();
+        let order = self.state.sides.over.rows.arrange(ids, Instant::now());
+        drives.sort_by_key(|d| order.iter().position(|id| *id == d.id));
         let gone = matches!(&self.state.folder.area, AreaId::Drive(_))
             && !drives.iter().any(|d| d.area == self.state.folder.area);
         self.state.sides.over.closed = match self.state.outside.pick {

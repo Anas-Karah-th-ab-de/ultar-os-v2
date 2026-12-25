@@ -117,7 +117,10 @@ impl Program {
             focus = to.or(focus);
         }
         let ui = self.win.ui_mut();
-        dirty |= self.outside.turn(&mut self.app, ui, &self.built)?;
+        // (what comes from outside builds the window anew: it waits for the person's hand)
+        if !ui.is_busy() {
+            dirty |= self.outside.turn(&mut self.app, ui, &self.built)?;
+        }
         if dirty {
             self.built = window::build(ui, &self.app)?;
             if let Some(node) = focus.and_then(|t| self.built.node(&t)) {

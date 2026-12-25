@@ -232,7 +232,14 @@ impl DialogProgram {
 
     fn event(&mut self, event: HostEvent) {
         let effects = match event {
-            HostEvent::Action(_, action) => self.action(action.node, &action.kind),
+            HostEvent::Action(id, action) => {
+                // a press means the question it was made on, never the one that came in its place
+                let current = self.dialogs.current().map(|e| (id, e.id));
+                if self.shown != current || self.dialogs.early(now_ms()) {
+                    return;
+                }
+                self.action(action.node, &action.kind)
+            }
             HostEvent::Key(_, Key::Escape, _) => self.dialogs.dismiss(),
             HostEvent::Resized(..) => {
                 // Built again for the new size.
@@ -325,6 +332,7 @@ impl DialogProgram {
         let same = self.shown.filter(|(_, q)| Some(*q) == current);
         if let Some((surface, _)) = self.shown.filter(|_| same.is_none()) {
             self.host.close(surface)?;
+            self.dialogs.left_ms = Some(now);
             self.shown = None;
             self.built = DialogBuilt::default();
         }

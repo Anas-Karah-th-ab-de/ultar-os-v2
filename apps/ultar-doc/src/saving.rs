@@ -223,8 +223,12 @@ impl App {
         }
     }
 
-    /// Takes the end of the files being written, and goes on with what was asked.
+    /// Takes the end of the files being written, and goes on with what was asked. It builds the
+    /// window anew, so it waits for the person's hand.
     pub fn poll_saves(&mut self) -> Result<(), UiError> {
+        if self.ui.is_busy() {
+            return Ok(());
+        }
         if self.io.saves.told() | self.io.exports.told() {
             self.status()?;
         }

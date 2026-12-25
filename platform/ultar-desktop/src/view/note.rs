@@ -99,7 +99,7 @@ pub fn card(
     let title = label_of(&note.title, tr).resolve(tr).into_owned();
     let name = Label::key_with("desk.cal.dismiss", &[("title", &title)]);
     let close = view.ui.add(card, IconButton::new(IconId::Close, name))?;
-    view.mark(close, Target::Dismiss(note.id));
+    view.mark_about(close, Target::Dismiss(note.id), note.at_ms);
     Ok(card)
 }
 
@@ -126,7 +126,7 @@ fn actions(view: &mut View, body: NodeId, note: &Note, tr: &Translator) -> Resul
         };
         let button = Button::new(label_of(&action.label, tr)).variant(variant);
         let id = view.ui.add(row, button)?;
-        view.mark(id, Target::NoteAction(note.id, i as u8));
+        view.mark_about(id, Target::NoteAction(note.id, i as u8), note.at_ms);
     }
     Ok(())
 }

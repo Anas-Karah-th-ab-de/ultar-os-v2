@@ -2,6 +2,7 @@
 //! (board DisksLocked), an ejected drive that is still put in.
 
 use super::*;
+use ultar_ui::ui::Rows;
 
 /// The icon of a drive.
 fn icon(kind: DriveKind) -> IconId {
@@ -12,19 +13,34 @@ fn icon(kind: DriveKind) -> IconId {
     }
 }
 
+/// The list of cards.
+#[derive(Default)]
+pub(super) struct Cards {
+    /// The scrolling list of the page shown (none in the empty window).
+    pub(super) list: Option<NodeId>,
+    /// The drives, top to bottom. A card keeps its place as long as its drive is put in – mounted,
+    /// closed or ejected –, and a new one comes below: after "Eject" the "Eject" of the next
+    /// drive must not come under the pointer.
+    pub(super) rows: Rows,
+}
+
 impl DisksApp {
     /// The page of the drives: the device's own storage, then a card for each drive.
     pub(super) fn drives_page(&mut self) -> Result<(), UiError> {
         self.own_card()?;
-        for drive in self.drives.clone() {
-            self.card(&drive)?;
-        }
         let closed: Vec<Encrypted> = self.closed().cloned().collect();
-        for drive in &closed {
-            self.closed_card(drive)?;
-        }
-        for drive in self.ejected.clone() {
-            self.ejected_card(&drive)?;
+        let mounted = self.drives.iter().map(|d| &d.id);
+        let ids = mounted.chain(closed.iter().map(|d| &d.id));
+        let ids = ids.chain(self.ejected.iter().map(|d| &d.id));
+        let ids = ids.cloned().collect();
+        for id in self.cards.rows.arrange(ids, Instant::now()) {
+            if let Some(drive) = self.drives.iter().find(|d| d.id == id).cloned() {
+                self.card(&drive)?;
+            } else if let Some(drive) = closed.iter().find(|d| d.id == id) {
+                self.closed_card(drive)?;
+            } else if let Some(drive) = self.ejected.iter().find(|d| d.id == id).cloned() {
+                self.ejected_card(&drive)?;
+            }
         }
         Ok(())
     }
@@ -36,7 +52,7 @@ impl DisksApp {
         name: Label,
         note: Option<&str>,
     ) -> Result<NodeId, UiError> {
-        let list = self.list.unwrap_or_else(|| self.ui.root());
+        let list = self.cards.list.unwrap_or_else(|| self.ui.root());
         let pad = Padding::symmetric(Space::S16, Space::S12);
         let card = self
             .ui

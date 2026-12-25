@@ -109,15 +109,6 @@ impl Ui {
         }
     }
 
-    /// Whether the person is in the middle of something that a new tree would take away: a press
-    /// or a drag, an open menu or list of a select.
-    pub fn is_busy(&self) -> bool {
-        let pressed = |pointer| self.input.press(pointer).is_some();
-        let dragged = self.layers.gestures.grab.is_some() || self.layers.drag.is_some();
-        let open = self.layers.menu.is_some() || self.input.popup.is_some();
-        pressed(Pointer::Mouse) || pressed(Pointer::Touch) || dragged || open
-    }
-
     /// The node that is dragged, once the pointer has left the window with it: what it stands
     /// for can go on to another window (`UiWindow::start_drag`).
     pub fn dragged_out(&self) -> Option<NodeId> {
