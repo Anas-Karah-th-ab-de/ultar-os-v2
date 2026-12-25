@@ -119,6 +119,25 @@ impl State {
         Some((i, frame))
     }
 
+    /// Where a new window goes whose first picture has another size than it was offered (programs of
+    /// other systems bring their own): in the middle for that size, and on the screen as a whole when
+    /// it fits. `None`: it took the size, or its place is given – kept by the person, a system dialog.
+    fn place_of_own_size(&self, index: usize, cw: i32, ch: i32) -> Option<(i32, i32)> {
+        let w = &self.windows[index];
+        let free = w.floating() && w.state == WindowState::Normal && w.snap.is_none();
+        if !free || w.secure || w.place.bare || w.place.wish.is_some() {
+            return None;
+        }
+        let h = ch + if w.decorated() { TITLEBAR } else { 0 };
+        let offered = w.pending.map_or(w.frame, |p| p.1);
+        if (offered.w, offered.h) == (cw, h) {
+            return None;
+        }
+        let work = self.work_area(self.layout.primary()?.id);
+        let frame = wm::place_new(work, cw, h - TITLEBAR, TITLEBAR, index);
+        Some((frame.x, frame.y))
+    }
+
     /// Sends a configure for the window at `index` asking for `frame`.
     pub(super) fn configure_window(&mut self, index: usize, frame: Rect) {
         let Some(w) = self.windows.get(index) else {
@@ -174,6 +193,9 @@ impl State {
         };
         let before = self.windows[index].painted_area();
         let was_mapped = self.windows[index].mapped;
+        let own = (!was_mapped)
+            .then(|| self.place_of_own_size(index, cw, ch))
+            .flatten();
         let w = &mut self.windows[index];
         let mut origin = (w.frame.x, w.frame.y);
         if let Some((serial, target)) = w.pending {
@@ -182,6 +204,7 @@ impl State {
                 w.pending = None;
             }
         }
+        origin = own.unwrap_or(origin);
         let title = if w.decorated() { TITLEBAR } else { 0 };
         w.frame = Rect::new(origin.0, origin.1, cw, ch + title);
         w.mapped = true;
