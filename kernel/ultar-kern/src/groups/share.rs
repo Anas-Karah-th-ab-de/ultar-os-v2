@@ -16,7 +16,8 @@
 //! **Bound.** `cpu.max` gives a group `quota` µs of processor time – of all processors together – in
 //! every `period` µs. Whoever has used it up stands still until the next period ([`stopped`]); time used
 //! beyond it (a thread runs to its next timer tick, on every core) is owed and taken off the next periods,
-//! so the bound holds on average however many cores there are.
+//! so the bound holds on average however many cores there are. The clocks below such a group stand still with
+//! it: nobody there missed anything, so nobody comes back ([`halted`]).
 //!
 //! Everything here is called with the process table locked (the scheduler and its bookings); the files only
 //! set weight and bound.
@@ -57,6 +58,8 @@ struct Line {
 struct Order {
     waiting: [AtomicU64; 2],
     active: [AtomicU64; 2],
+    /// The last look that found a line of it, and the one that did before.
+    told: [AtomicU64; 2],
     /// Where the order stood last, and the furthest any clock of it came.
     at: AtomicU64,
     last: AtomicU64,
@@ -76,6 +79,8 @@ struct Cpu {
     since: AtomicU64,
     spent: AtomicU64,
     still: AtomicU64,
+    /// The last look before it was stopped ([`halted`]).
+    halted: AtomicU64,
     /// Periods, times it was stopped, time stamp ticks it stood still (`cpu.stat`).
     stat: [AtomicU64; 3],
 }
@@ -94,6 +99,7 @@ impl Order {
     const NEW: Order = Order {
         waiting: [const { AtomicU64::new(0) }; 2],
         active: [const { AtomicU64::new(0) }; 2],
+        told: [const { AtomicU64::new(0) }; 2],
         at: AtomicU64::new(0),
         last: AtomicU64::new(0),
     };
@@ -111,6 +117,7 @@ static CPU: [Cpu; MAX_GROUPS] = [const {
         since: AtomicU64::new(0),
         spent: AtomicU64::new(0),
         still: AtomicU64::new(0),
+        halted: AtomicU64::new(0),
         stat: [const { AtomicU64::new(0) }; 3],
     }
 }; MAX_GROUPS];
@@ -145,12 +152,12 @@ pub(super) fn reset(g: u16) {
     let c = cpu(g);
     let _ = set_max(g, NO_LIMIT, PERIOD_US);
     c.weight.store(WEIGHT, Relaxed);
-    c.stat.iter().for_each(|a| a.store(0, Relaxed));
+    c.stat.iter().chain([&c.halted]).for_each(|a| a.store(0, Relaxed));
     for l in c.own.iter().chain(&c.direct) {
         [&l.clock, &l.seen, &l.waits, &l.back].into_iter().for_each(|a| a.store(0, Relaxed));
     }
     for o in &c.order {
-        o.waiting.iter().chain(&o.active).chain([&o.at, &o.last]).for_each(|a| a.store(0, Relaxed));
+        o.waiting.iter().chain(&o.active).chain(&o.told).chain([&o.at, &o.last]).for_each(|a| a.store(0, Relaxed));
     }
 }
 
@@ -231,7 +238,11 @@ pub fn present(g: u16, class: u8, waits: bool, now: u64) {
         }
         let last = line.seen.swap(now, Relaxed);
         if last != now {
-            if last + 1 != now {
+            if order.told[0].load(Relaxed) != now {
+                order.told[1].store(order.told[0].swap(now, Relaxed), Relaxed);
+            }
+            let above = if own { parent(x) } else { x };
+            if last + 1 != now && !(order.told[1].load(Relaxed) == last && halted(above, last)) {
                 line.back.store(now, Relaxed);
                 line.next.store(CAME.swap(name(x, own, c), Relaxed), Relaxed);
             }
@@ -242,6 +253,13 @@ pub fn present(g: u16, class: u8, waits: bool, now: u64) {
             lowest(&order.waiting, line, now);
         }
     }
+}
+
+/// Whether `g` or a group above it was stopped by its `cpu.max` right after look `last`: who was found then and has
+/// not been since stood still with everybody else there. (Taken for back in every period, a group of one process
+/// next to one of five got a sixth of their common time in place of the quarter one of four processors has.)
+fn halted(g: u16, last: u64) -> bool {
+    last != 0 && BOUND.load(Relaxed) != 0 && chain(g).any(|x| cpu(x).halted.load(Relaxed) == last)
 }
 
 /// Everybody of look `now` was told: those that came back stand where the others are – or, with nobody else there,
@@ -332,6 +350,7 @@ fn spend(c: &Cpu, ran: u64) {
     renew(c, now);
     if c.spent.fetch_add(ran, Relaxed) + ran >= c.quota.load(Relaxed) && c.still.load(Relaxed) == 0 {
         c.still.store(now, Relaxed);
+        c.halted.store(LOOK.load(Relaxed), Relaxed);
         c.stat[1].fetch_add(1, Relaxed);
     }
 }
