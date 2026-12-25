@@ -411,7 +411,7 @@ tor APPS-FUNKTION 600 lauf=apps aus=APPS_FUNKTION frist=9000 werkzeug=tesseract 
 # service in three languages; the services behind the shell (power, session, notifications, calendar, audio; power off via init)
 tor SVC 14 braucht=kern,programme -- bash tools/kern-test/svc-e2e.sh
 tor SETTINGS 26 braucht=kern,programme -- bash tools/kern-test/settings-e2e.sh
-tor DIENSTE 18 braucht=kern,programme -- bash tools/kern-test/dienste-e2e.sh
+tor DIENSTE 32 braucht=kern,programme -- bash tools/kern-test/dienste-e2e.sh
 # The phone with the test-double modem; sound for calls at the card's pace, the same through a USB sound card (recording needs a
 # real one); the camera node with a scripted USB camera over an isochronous and a bulk endpoint; Bluetooth: USB controller
 # node, ultar-btd on it as its own user, virtual input devices

@@ -40,6 +40,10 @@ pub const SERVICES: [(&str, &str); 18] = [
 /// service: it looks for reminders at every word about who is in front, and the first one comes
 /// with the start (`topic:session.state`).
 pub const ASLEEP: [&str; 3] = ["eapd", "apptestd", "taskd"];
+/// Services that go to rest in the run, and how long they wait for that here (seconds; the
+/// shipped files say a minute). Long enough to be seen running before (`rechte.rs`).
+pub const RESTING: [&str; 4] = ["btd", "mediad", "taskd", "volumed"];
+const PATIENCE: u32 = 10;
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 const IDS: &str = include_str!("../../../../../rootfs/etc/ultar/ids.toml");
 
@@ -66,6 +70,15 @@ pub const TEST_IDENTITIES: [&str; 8] = [
     "app.settings",
     "app.tasks",
 ];
+
+/// The service file `text` with the patience of the run.
+fn patient(text: &str) -> String {
+    let line = |l: &str| match l.starts_with("idle_stop") {
+        true => format!("idle_stop = {PATIENCE}\n"),
+        false => format!("{l}\n"),
+    };
+    text.lines().map(line).collect()
+}
 
 /// Where the run happens.
 pub struct Run {
@@ -126,6 +139,10 @@ impl Run {
                 "bus" => self.bus(text),
                 "powerd" | "audiod" | "netd" | "btd" | "volumed" => self.with_root(text),
                 _ => self.moved(text),
+            };
+            let body = match RESTING.contains(&name) {
+                true => patient(&body),
+                false => body,
             };
             std::fs::write(services.join(format!("{name}.toml")), body)?;
         }

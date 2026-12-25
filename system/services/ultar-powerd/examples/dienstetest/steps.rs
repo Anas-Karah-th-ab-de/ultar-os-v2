@@ -199,7 +199,7 @@ fn devices(run: &Run, shell: &Client) -> Result<(), String> {
     Ok(())
 }
 
-fn media(run: &Run, lock: &Client) -> Result<(), String> {
+pub fn media(run: &Run, lock: &Client) -> Result<(), String> {
     let player = run.client("app.chat")?;
     let commands = player.subscribe::<Command>().map_err(|e| e.to_string())?;
     let up = Update {
@@ -226,7 +226,7 @@ fn media(run: &Run, lock: &Client) -> Result<(), String> {
     Ok(())
 }
 
-fn radios(shell: &Client) -> Result<(), String> {
+pub fn radios(shell: &Client) -> Result<(), String> {
     let net = latest::<NetState>(shell, "net state", |_| true)?;
     let airplane = call(shell, &SetAirplane { on: true }, "net.set_airplane")?.outcome;
     let bt = latest::<BluetoothState>(shell, "bluetooth state", |_| true)?;
@@ -409,6 +409,7 @@ pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
     crate::test_mode::all(run)?;
     crate::load::check(run)?;
     crate::journal::check(run)?;
+    crate::rest::check(run, admin, &shell, &lock)?;
     let out = call(&shell, &SignOut {}, "session.sign_out")?;
     if out.outcome != SessionOutcome::Done || locks.load(Ordering::SeqCst) == 0 {
         return Err(format!("sign out {:?}", out.outcome));
