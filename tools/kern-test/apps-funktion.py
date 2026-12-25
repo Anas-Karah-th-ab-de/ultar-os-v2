@@ -134,6 +134,11 @@ class Machine(vmin.Vm):
     def boot(self, command):
         if not self.until(PROMPT, 120):
             raise Fehler("no shell prompt")
+        # one of 11.7.7.96/29: this computer (11.7.7.2) is behind the router then, and not a device of the local network
+        self.p.stdin.write(b"ipfest 11.7.7.100/29 11.7.7.99\r")
+        self.p.stdin.flush()
+        if not self.until(rb"\[netz\] fest[^\r\n]*[\r\n]", 60):
+            raise Fehler("no fixed address")
         self.p.stdin.write(command.encode() + b"\r")
         self.p.stdin.flush()
         if not self.until(rb"APPTEST: (KONSOLE|FEHLER[^\r\n]*)[\r\n]", 300) or b"APPTEST: FEHLER" in self.buf:
@@ -1709,7 +1714,7 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("SITE_PORT", "0"))), Site)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     # the browser's own gate reaches only public addresses: the emulated network has one, its host is this computer
-    net = "net=11.7.7.0/24,host=11.7.7.2,dns=11.7.7.3,dhcpstart=11.7.7.15"
+    net = "net=11.7.7.0/24,host=11.7.7.2,dns=11.7.7.99,dhcpstart=11.7.7.100"
     SITE = f"http://11.7.7.2:{server.server_address[1]}"
     bad, good = [], []
 
