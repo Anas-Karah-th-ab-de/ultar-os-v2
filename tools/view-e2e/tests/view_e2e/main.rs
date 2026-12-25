@@ -234,11 +234,14 @@ fn a_viewer_that_ends_without_a_word_ends_the_session() {
         let mut viewer = laptop.viewer("Desk");
         desk.allows(0);
         assert!(wait_until(WAIT, || whole(desk.display.shown())));
-        assert_eq!(desk.view_state().watched_by.as_deref(), Some("Laptop"));
+        let watched = || desk.view_state().watched_by.as_deref() == Some("Laptop");
+        assert!(wait_until(WAIT, watched), "{:?}", desk.view_state());
         assert_eq!(laptop.view_state().watching.as_deref(), Some("Desk"));
         viewer.crash();
         assert!(wait_until(WAIT, || desk.display.shown().is_none()));
-        assert_eq!(desk.view_state(), ViewState::default());
-        assert_eq!(laptop.view_state(), ViewState::default());
+        for device in [&desk, &laptop] {
+            let nobody = || device.view_state() == ViewState::default();
+            assert!(wait_until(WAIT, nobody), "{:?}", device.view_state());
+        }
     }
 }

@@ -14,7 +14,7 @@ identity = "system.mesh"
 register = ["mesh"]
 publish = ["mesh.state", "mesh.relay"]
 call = ["launcher.list", "settings.get"]
-subscribe = ["llm.state", "session.state", "account.removed", "settings.changed"]
+subscribe = ["llm.state", "session.state", "account.removed", "settings.changed", "mesh.viewing"]
 
 [[rule]]
 identity = "system.settingsd"
