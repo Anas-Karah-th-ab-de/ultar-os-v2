@@ -20,9 +20,9 @@ pub fn state_line(vpn: &VpnState) -> Label {
         (false, ..) => k("app.settings.net.vpn.unavailable"),
         (_, true, _) => k("app.settings.net.vpn.none"),
         (_, _, VpnStatus::Off) => k("app.settings.net.vpn.off"),
-        (_, _, VpnStatus::Connecting) => Label::key_with("app.settings.net.vpn.connecting", &name),
-        (_, _, VpnStatus::Up) => Label::key_with("app.settings.net.vpn.up", &name),
-        (_, _, VpnStatus::Failed) => Label::key_with("app.settings.net.vpn.failed", &name),
+        (_, _, VpnStatus::Connecting) => Label::key_seen("app.settings.net.vpn.connecting", &name),
+        (_, _, VpnStatus::Up) => Label::key_seen("app.settings.net.vpn.up", &name),
+        (_, _, VpnStatus::Failed) => Label::key_seen("app.settings.net.vpn.failed", &name),
     }
 }
 
@@ -57,19 +57,19 @@ fn tunnel(
     } else {
         Label::key_with(way, &[("server", &profile.endpoint)])
     };
-    let mut row = Row::new(Label::data(&profile.name)).sublabel(sub);
+    let mut row = Row::new(Label::name(&profile.name)).sublabel(sub);
     if n + 1 == vpn.profiles.len() {
         row = row.last();
     }
     let row = cx.ui.add(card, row)?;
     let end = controls(cx, row)?;
     let who = [("name", profile.name.as_str())];
-    let switch = Switch::new(Label::key_with("app.settings.net.vpn.switch", &who), on);
+    let switch = Switch::new(Label::key_seen("app.settings.net.vpn.switch", &who), on);
     let switch = cx.act(end, switch, Act::Net(NetAct::VpnSwitch(n)))?;
     cx.ui.set_disabled(switch, !vpn.available)?;
     let remove = Button::new(k("app.settings.net.vpn.remove")).variant(ButtonVariant::Danger);
     let remove = cx.act(end, remove, Act::Net(NetAct::VpnRemove(n)))?;
-    let name = Label::key_with("app.settings.net.vpn.remove.name", &who);
+    let name = Label::key_seen("app.settings.net.vpn.remove.name", &who);
     cx.ui.set_accessible_name(remove, Some(name))
 }
 
@@ -78,7 +78,7 @@ pub(super) fn dialog(state: &State, n: usize) -> Spec {
     let vpn = state.status.lines.more.vpn.as_ref();
     let name = vpn.and_then(|v| v.profiles.get(n));
     let name = name.map_or("", |p| p.name.as_str());
-    let text = Label::key_with("app.settings.net.vpn.remove.text", &[("name", name)]);
+    let text = Label::key_seen("app.settings.net.vpn.remove.text", &[("name", name)]);
     let title = "app.settings.net.vpn.remove.title";
     plain(title, text, "app.settings.net.vpn.remove", &[], true)
 }

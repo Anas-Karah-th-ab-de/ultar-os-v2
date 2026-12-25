@@ -306,7 +306,7 @@ impl App {
             for entry in &self.recents.entries {
                 self.ui.add(
                     list,
-                    ListItem::new(Label::data(&crate::place::decode_name(entry))),
+                    ListItem::new(Label::name(&crate::place::decode_name(entry))),
                 )?;
             }
             self.nodes.dialogs.recents = Some(list);

@@ -87,9 +87,9 @@ impl App {
             Ok(()) => {
                 self.io.recovery.clear();
                 self.message = Some(if kept {
-                    Label::key_with("doc.saved_kept", &[("name", &name)])
+                    Label::key_seen("doc.saved_kept", &[("name", &name)])
                 } else {
-                    Label::key_with("doc.saved", &[("name", &name)])
+                    Label::key_seen("doc.saved", &[("name", &name)])
                 });
                 self.touch_title();
                 return self.after_save(then);
@@ -114,7 +114,7 @@ impl App {
                 self.io.recovery.clear();
                 self.open_uri = crate::place::uri_of(&path, &self.areas);
                 let shown = self.doc.name().unwrap_or_default();
-                self.message = Some(Label::key_with("doc.outside.copied", &[("name", &shown)]));
+                self.message = Some(Label::key_seen("doc.outside.copied", &[("name", &shown)]));
                 self.touch_title();
                 self.after_save(then)
             }
@@ -142,7 +142,7 @@ impl App {
             Then::Close => "doc.saving.close",
             _ => "doc.saving",
         };
-        Some(Label::key_with(key, &[("name", name)]))
+        Some(Label::key_seen(key, &[("name", name)]))
     }
 
     /// Saves into the open file the document lives in.
@@ -280,7 +280,7 @@ impl App {
                 if !self.doc.dirty() {
                     self.io.recovery.clear();
                 }
-                self.message = Some(Label::key_with("doc.saved", &[("name", &ended.name)]));
+                self.message = Some(Label::key_seen("doc.saved", &[("name", &ended.name)]));
                 true
             }
             (result, kept) => {
@@ -299,7 +299,7 @@ impl App {
     fn export_ended(&mut self, ended: Ended<Then>) -> Result<(), UiError> {
         let (said, then) = match ended.result {
             Ok(()) => (
-                Label::key_with("doc.pdf.done", &[("name", &ended.name)]),
+                Label::key_seen("doc.pdf.done", &[("name", &ended.name)]),
                 ended.then,
             ),
             Err(e) => {

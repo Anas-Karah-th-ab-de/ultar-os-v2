@@ -60,7 +60,7 @@ pub fn grant_word(grant: Grant) -> &'static str {
 
 pub(crate) fn name(text: &str) -> Label {
     let shown: String = text.trim().chars().take(MAX_NAME).collect();
-    Label::data(&shown)
+    Label::name(&shown)
 }
 
 pub(crate) fn kind_label(cx: &Cx<'_>, kind: DeviceKind) -> String {

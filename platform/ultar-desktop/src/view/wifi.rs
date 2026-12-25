@@ -12,6 +12,7 @@ use ultar_bus::messages::net::WifiSecurity;
 use ultar_netui::join::{HiddenProblem, HIDDEN_SECURITY};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -125,7 +126,7 @@ fn network_rows(
     listed: &[&ultar_bus::messages::net::NetworkInfo],
 ) -> Result<(), UiError> {
     for n in listed.iter().copied() {
-        let name: String = n.ssid.chars().take(wifi::MAX_SSID).collect();
+        let name = wifi::shown_name(&n.ssid);
         let signal = n.signal_percent.min(100).to_string();
         let line = Label::key_with(wifi::security_key(n), &[("signal", &signal)]);
         let icon = if n.security == WifiSecurity::Open {
@@ -254,7 +255,7 @@ pub fn join(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
         return hidden(view, card, j, d.svc.more.hidden_problem);
     }
     head(view, card, "desk.wifi.join.title", None)?;
-    let name: String = j.ssid.chars().take(wifi::MAX_SSID).collect();
+    let name = wifi::shown_name(&j.ssid);
     view.ui.add(card, Text::new(Label::data(&name)))?;
     let field = TextField::password(Label::key_with(
         "desk.wifi.join.password",
@@ -318,8 +319,7 @@ pub fn vpn_page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiErro
     }
     let active = d.svc.vpn.as_ref().and_then(|v| v.active.as_deref());
     for p in profiles.iter().take(ultar_bus::messages::vpn::MAX_PROFILES) {
-        let name: String = p
-            .name
+        let name: String = plain_name(&p.name)
             .chars()
             .take(ultar_bus::messages::vpn::MAX_NAME)
             .collect();

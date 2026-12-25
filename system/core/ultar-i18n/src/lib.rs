@@ -17,6 +17,7 @@
 //! * Gregorian and Hijri calendar helpers ([`calendar`], [`datefmt`]),
 //! * how the person reads dates, times and numbers (`session`, with the `std` feature),
 //! * Arabic text utilities for search and sorting ([`arabic`], [`collation`]),
+//! * names of strangers – files, drives, devices – in which nothing is hidden ([`plain_name`]),
 //! * catalog completeness checks ([`check`], and [`check_dir`] with the `std` feature).
 //!
 //! The core is `no_std` + `alloc`; the default feature `std` only adds environment detection and the
@@ -64,6 +65,7 @@ pub mod translator;
 #[cfg(feature = "std")]
 pub mod tz;
 pub mod units;
+pub mod unseen;
 
 pub use arabic::normalize_for_search;
 pub use bidi::{contains_rtl, first_strong_direction};
@@ -78,3 +80,4 @@ pub use packs::Part;
 pub use pattern::{Arg, Message};
 pub use plural::PluralCategory;
 pub use translator::Translator;
+pub use unseen::plain_name;

@@ -76,8 +76,8 @@ fn action(id: &str, key: &str) -> Action {
     }
 }
 
-fn verbatim(s: &str) -> TextArg {
-    TextArg::Verbatim(s.to_owned())
+fn named(s: &str) -> TextArg {
+    TextArg::name(s)
 }
 
 impl Calls {
@@ -163,8 +163,8 @@ pub fn incoming(d: &mut Desktop, call: CallIncoming, now: u64) {
     d.notes.post_call(
         note,
         APP,
-        Text::key(title).with(verbatim(&call.caller)),
-        Text::key(body).with(verbatim(&call.from_name)),
+        Text::key(title).with(named(&call.caller)),
+        Text::key(body).with(named(&call.from_name)),
         vec![
             action("answer", "desk.call.answer"),
             action("decline", "desk.call.decline"),
@@ -260,9 +260,9 @@ fn post_active(d: &mut Desktop, now: u64) {
         (false, true) => "desk.call.active.heard",
         (true, true) => "desk.call.active.muted.heard",
     };
-    let mut body = Text::key(key).with(verbatim(&name));
+    let mut body = Text::key(key).with(named(&name));
     if let Some(output) = &a.heard_on {
-        body = body.with(verbatim(output));
+        body = body.with(named(output));
     }
     let (mute, label) = if a.muted {
         ("unmute", "desk.call.unmute")
@@ -276,7 +276,7 @@ fn post_active(d: &mut Desktop, now: u64) {
     d.notes.post_call(
         ACTIVE,
         APP,
-        Text::key("desk.call.active").with(verbatim(&d.calls.caller_of(a.offer))),
+        Text::key("desk.call.active").with(named(&d.calls.caller_of(a.offer))),
         body,
         actions,
         now,
@@ -325,7 +325,7 @@ mod tests {
         assert_eq!(shown[0].urgency, Urgency::High, "stays until it is closed");
         let title = title_of(&d, note).unwrap();
         assert_eq!(title.key, "desk.call.incoming");
-        assert_eq!(title.args, vec![verbatim("Samer")]);
+        assert_eq!(title.args, vec![named("Samer")]);
         let acts: Vec<_> = shown[0].actions.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(acts, ["answer", "decline"]);
         assert!(is_call_note(note) && is_call_note(ACTIVE));
@@ -380,7 +380,7 @@ mod tests {
         let title = title_of(&d, ACTIVE).unwrap();
         assert_eq!(
             (title.key.as_str(), title.args),
-            ("desk.call.active", vec![verbatim("Samer")])
+            ("desk.call.active", vec![named("Samer")])
         );
         let acts = |d: &Desktop| -> Vec<String> {
             d.notes

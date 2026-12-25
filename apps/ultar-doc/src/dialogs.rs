@@ -171,10 +171,7 @@ impl App {
     }
 
     fn lay_dialog(&mut self, ask: &Ask) -> Result<(), UiError> {
-        let name = self
-            .doc
-            .name()
-            .unwrap_or_else(|| self.ui.translator().t("doc.untitled").into_owned());
+        let name = self.shown_name();
         let title = match ask {
             Ask::Unsaved { .. } => Label::key_with("doc.ask.title", &[("name", &name)]),
             Ask::Outside { .. } => Label::key_with("doc.outside.title", &[("name", &name)]),

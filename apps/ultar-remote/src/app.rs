@@ -121,7 +121,7 @@ fn build_choose(ui: &mut Ui, n: &mut Nodes, names: &[String], look: &Look) -> Re
     let head = EmptyState::new(IconId::Monitor, Label::key("remote.window"));
     ui.add_sized(root, head, Sizing::grow(1))?;
     let row = bar(ui)?;
-    let options = names.iter().map(|x| Label::data(x)).collect();
+    let options = names.iter().map(|x| Label::name(x)).collect();
     let select = Select::new(Label::key("remote.device"), options);
     let select = ui.add_sized(row, select, Sizing::grow(1))?;
     ui.set_selected(select, look.choice)?;
@@ -133,7 +133,7 @@ fn build_choose(ui: &mut Ui, n: &mut Nodes, names: &[String], look: &Look) -> Re
 
 fn build_waiting(ui: &mut Ui, n: &mut Nodes, look: &Look) -> Result<(), UiError> {
     let root = ui.root();
-    let title = Label::key_with("remote.waiting.title", &[("name", &look.name)]);
+    let title = Label::key_seen("remote.waiting.title", &[("name", &look.name)]);
     let wait =
         EmptyState::new(IconId::ScreenShare, title).message(Label::key("remote.waiting.message"));
     ui.add_sized(root, wait, Sizing::grow(1))?;
@@ -145,7 +145,7 @@ fn build_waiting(ui: &mut Ui, n: &mut Nodes, look: &Look) -> Result<(), UiError>
 fn build_running(ui: &mut Ui, n: &mut Nodes, look: &Look) -> Result<(), UiError> {
     let root = ui.root();
     let row = bar(ui)?;
-    let title = Text::new(Label::key_with("remote.running", &[("name", &look.name)]));
+    let title = Text::new(Label::key_seen("remote.running", &[("name", &look.name)]));
     ui.add_sized(row, title, Sizing::grow(1))?;
     let mut keys = vec![Label::key("remote.keys.none")];
     keys.extend(Combo::ALL.iter().map(|c| Label::key(c.key())));
@@ -199,8 +199,8 @@ fn build_ended(ui: &mut Ui, n: &mut Nodes, phase: Phase, look: &Look) -> Result<
         ),
     };
     let args = [("name", look.name.as_str())];
-    let end = EmptyState::new(icon, Label::key_with(title, &args))
-        .message(Label::key_with(message, &args));
+    let end = EmptyState::new(icon, Label::key_seen(title, &args))
+        .message(Label::key_seen(message, &args));
     ui.add_sized(root, end, Sizing::grow(1))?;
     let row = bar(ui)?;
     let retry = Button::new(Label::key("remote.retry")).variant(ButtonVariant::Primary);
