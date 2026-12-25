@@ -59,6 +59,21 @@ fn said(app: &str, title: &str, why: &str) -> (String, String, String) {
 }
 
 #[test]
+fn every_word_has_its_texts() {
+    let texts = ultar_bus::messages::launcher::PART.en;
+    let known = |text: &Text| texts.contains(&format!("\n{} = ", text.key));
+    for word in [Word::Crashed, Word::Ended, Word::NotStarted, Word::TooMany] {
+        let post = word.post(&AppId::new("editor").unwrap(), "Editor".into());
+        let Body::Localized(why) = &post.body else {
+            panic!("no text");
+        };
+        for text in [&post.title, why, &post.actions[0].label] {
+            assert!(known(text), "{text:?}");
+        }
+    }
+}
+
+#[test]
 fn the_person_hears_of_an_end_nobody_wanted_and_of_no_other() {
     let d = Device::new("fell", true);
     let ui = |app| runs(&d, app, Role::Ui);

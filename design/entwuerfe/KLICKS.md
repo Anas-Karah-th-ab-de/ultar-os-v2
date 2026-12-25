@@ -1,10 +1,10 @@
 # Tafel-Entwürfe – Klickverzeichnis
 
-**140 Tafeln, davon 140 als Entwurf: die Freigabe durch den Inhaber steht aus** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
+**141 Tafeln, davon 141 als Entwurf: die Freigabe durch den Inhaber steht aus** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **140 Tafeln, 2596 klickbare Elemente**, davon 300 neue Aktionen.
+Gesamt: **141 Tafeln, 2614 klickbare Elemente**, davon 301 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -141,6 +141,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [CalendarFile](vorschau/CalendarFile.png) | 11.23a | Kalender, Datei .ics öffnen (auch eine Einladung aus „Dateien“ oder dem Browser) · dunkel · Arabisch: wer sie schickt, was darin steht, was abgesagt ist; erst „Übernehmen“ ändert den Kalender (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 49 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [ClipboardHistory](vorschau/ClipboardHistory.png) | 11.14 | Hülle, Verlauf der Zwischenablage (Super+V) · dunkel · Arabisch: was zuletzt kopiert wurde, Kennwörter nie; ein Eintrag wird ins Fenster dahinter eingefügt; anheften, löschen, leeren; in den Einstellungen abschaltbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 27 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [WindowBeside](vorschau/WindowBeside.png) | 11.12 | Hülle: ein Fenster ist an eine Hälfte angedockt (an den Rand gezogen oder Super+Pfeil), in der freien Hälfte stehen die anderen Fenster · hell · Englisch: ein Klick oder Eingabe füllt die Hälfte, Escape lässt sie frei; in den Einstellungen abschaltbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 20 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [AppFell](vorschau/AppFell.png) | 11.12 | Hülle, Mitteilungen des Starters · dunkel · Arabisch: eine App ist abgestürzt, eine andere hat sich beendet, bevor ihr Fenster erschien; der Knopf öffnet sie wieder. Höchstens eine je App und Minute, keine bei gewolltem Ende (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 18 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [FilesPickSave](vorschau/FilesPickSave.png) | 11.18 | Dateien als Dialog „Sichern unter“ · hell · Englisch: das Feld für den Namen und beide Knöpfe stehen in jeder Fensterbreite in einer Reihe unter dem Ordner (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 6 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [EditorSaving](vorschau/EditorSaving.png) | 9.15 | Texteditor · dunkel · Arabisch: Speichern läuft im Hintergrund, die Statuszeile sagt es; getippt werden kann weiter. Wer dabei schließt, liest „danach wird geschlossen“. Dokument und Tabelle zeigen dieselbe Zeile (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [DocSpell](vorschau/DocSpell.png) | 11.23 | Dokument · dunkel · Arabisch: F7 geht einmal um das ganze Dokument, ab der Schreibmarke, durch Absätze und Tabellen; ein Vorschlag behält das Format (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -3274,6 +3275,29 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 18 | Input language: English | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
 | 19 | Quick settings | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
 | 20 | Calendar and notifications | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
+
+## AppFell (18)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | توقّف «المتصفح» بشكل غير متوقّع: إعادة الفتح | `note.again` | Opens the app again; the notice goes. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 2 | إخفاء الإشعار: توقّف «المتصفح» بشكل غير متوقّع | `note.dismiss` | Removes this one notification. The body of a notification is not clickable; only its buttons act. | vorhanden |
+| 3 | تعذّر فتح «محرر النصوص»: إعادة المحاولة | `note.again` | Opens the app again; the notice goes. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 4 | إخفاء الإشعار: تعذّر فتح «محرر النصوص» | `note.dismiss` | Removes this one notification. The body of a notification is not clickable; only its buttons act. | vorhanden |
+| 5 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | vorhanden |
+| 6 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | vorhanden |
+| 7 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | vorhanden |
+| 8 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | vorhanden |
+| 9 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | vorhanden |
+| 10 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 11 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 12 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 13 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 14 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 15 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 16 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
+| 17 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
+| 18 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
 
 ## FilesPickSave (6)
 

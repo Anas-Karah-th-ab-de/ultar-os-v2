@@ -73,10 +73,12 @@ publish   = ["launcher.progress", "launcher.locales", "launcher.opening", "launc
 # sysdialog.authenticate: before a change the Store asks for (a new app, an update with new
 # rights, a removal) the launcher asks an administrator in the system dialog (OFFEN-PLAN 2.11).
 # sysdialog.permission: whether an app gets a right its signed manifest declares (launcher.ask_right).
-# notify.post: a file an app from another system could not save lies in its folder (unsaved.rs).
+# notify.post: a file an app from another system could not save lies in its folder (unsaved.rs);
+# an app ended without anybody having asked it to (unexpected.rs).
 call      = ["settings.get", "foreign.android_line", "sysdialog.authenticate", "sysdialog.permission", "notify.post"]
 # shell.windows, audio.streams: which apps show a window and which hold a sound stream – what
-# the light sleep of apps needs. Only the launcher takes them: no app learns what another does.
+# the light sleep of apps needs; the windows also tell an app that crashed from one that was closed
+# (windows.rs). Only the launcher takes them: no app learns what another does.
 # settings.person: whose values are in effect – autostart and clean-up wait for the person's own.
 subscribe = ["settings.changed", "settings.person", "session.state", "account.users", "shell.windows", "audio.streams", "files.picked"]
 # Open files instead of paths (docs/archiv/integration/ultar-bus.md, file-picker.md, ultar-mesh.md):
