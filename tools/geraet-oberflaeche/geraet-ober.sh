@@ -110,7 +110,7 @@ function sag(nr,was){ // das Ergebnis steht im Protokoll des Probeservers
   new Image().src='/m/'+nr+'/'+encodeURIComponent(was)+'/'+Date.now();
   if(was=='ok')fertig[nr]=1;
   var o=$('o'+nr); if(!o){o=document.createElement('i');o.id='o'+nr;$('e'+nr).parentNode.appendChild(o)}
-  o.textContent=was; o.className=was=='ok'?'ok':'';
+  o.textContent=was=='ok'?'gut':was; o.className=was=='ok'?'ok':''; // „ok“ hieße wie der Knopf der Dialoge
   var z=Object.keys(fertig).length; $('n').textContent=document.title=(z==8?'Probe fertig: ':'Probe ')+z+' von 8';
 }
 $('e1').onchange=function(){sag(1,this.value=='Birne'?'ok':'falsch')};

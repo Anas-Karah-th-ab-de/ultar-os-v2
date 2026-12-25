@@ -62,6 +62,7 @@ LESER = [os.environ.get("GUI_LESEN", "geraet")]
 def zeilen():
     if LESER[0] != "tesseract":
         rc, o = roh("lesen"); out = []
+        if rc and ("timed out" in o or "Failed" in o): rc, o = roh("lesen")   # der Dienst lädt nach einer Pause erst seine Modelle
         if not rc and not o.startswith("fehler:"):
             for l in o.splitlines():
                 t = l.split(None, 5)
