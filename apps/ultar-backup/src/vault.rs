@@ -15,7 +15,7 @@ use crate::back::{self, Trouble};
 use crate::drive::{Drive, Meter};
 use crate::secret::Secret;
 use bytesize::ByteSize;
-use rustic_core::repofile::{MasterKey, SnapshotFile, SnapshotId};
+use rustic_core::repofile::{MasterKey, SnapshotFile};
 use rustic_core::{
     BackupOptions, CheckOptions, ConfigOptions, Credentials, KeyOptions, LimitOption, OpenStatus,
     PathList, Progress, ProgressBars, ProgressType, PruneOptions, Repository, RepositoryOptions,
@@ -177,6 +177,16 @@ impl Version {
     }
 }
 
+/// The names of those that go of `versions` (the newest first) when `keep` stay. `new` was made
+/// just now and stays; one that is dated after it was made before it all the same, with a clock
+/// that ran ahead or runs behind now, and goes first.
+fn going<'a>(versions: &'a [Version], keep: usize, new: &Version) -> Vec<&'a str> {
+    let others = versions.iter().filter(|v| v.id != new.id);
+    let (ahead, before): (Vec<_>, Vec<_>) = others.partition(|v| v.time > new.time);
+    let old = before.into_iter().chain(ahead).skip(keep.max(1) - 1);
+    old.map(|v| v.id.as_str()).collect()
+}
+
 /// The backups on the drive mounted at `root`.
 pub fn found(root: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(root.join(FOLDER)) else {
@@ -300,20 +310,22 @@ impl Vault {
             device,
         };
         // the new version is there: what fails from here on waits for the next run
-        let _ = kept.tidy(keep, made.id);
+        let _ = kept.tidy(keep, &done.version);
         Ok(done)
     }
 
-    /// Lets the versions of this device beyond the newest `keep` go and clears away what no version
-    /// needs. Pieces are first marked and leave the drive a day later: a run that breaks off loses
-    /// none. The version just `made` stays also where the clock says it is the oldest.
-    fn tidy(&self, keep: usize, made: SnapshotId) -> Result<(), Fault> {
+    /// Lets the versions of this device beyond the newest `keep` go – never `new`, the one just
+    /// made – and clears away what no version needs. Pieces are first marked and leave the drive a
+    /// day later: a run that breaks off loses none.
+    fn tidy(&self, keep: usize, new: &Version) -> Result<(), Fault> {
         let own = self.snaps(|s| s.hostname == self.device)?;
-        let old = own.iter().skip(keep.max(1)).map(|s| s.id);
-        let ids: Vec<SnapshotId> = old.filter(|id| *id != made).collect();
+        let own: Vec<Version> = own.iter().map(Version::of).collect();
+        let ids = going(&own, keep, new);
         if ids.is_empty() {
             return Ok(());
         }
+        let snaps = self.told(self.repo.get_snapshots(&ids))?;
+        let ids: Vec<_> = snaps.iter().map(|s| s.id).collect();
         self.told(self.repo.delete_snapshots(&ids))?;
         let opts = PruneOptions::default().max_repack(LimitOption::Size(ByteSize::b(REPACK)));
         let plan = self.told(self.repo.prune_plan(&opts))?;
@@ -350,5 +362,29 @@ impl Vault {
         let opts = CheckOptions::default().read_data(true);
         let found = self.told(self.repo.check(opts))?;
         self.told(found.is_ok())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_version_just_made_stays_whatever_the_clock_says() {
+        let version = |id: &str, time| Version {
+            id: id.into(),
+            time,
+            files: 1,
+            bytes: 1,
+            folders: Vec::new(),
+        };
+        let all = [version("c", 300), version("b", 200), version("a", 100)];
+        assert_eq!(going(&all, 2, &all[0]), ["a"]);
+        assert_eq!(going(&all, 5, &all[0]), [""; 0]);
+        // the battery of the clock is empty: made just now, dated long ago
+        assert_eq!(going(&all, 2, &all[2]), ["b"]);
+        assert_eq!(going(&all, 0, &all[2]), ["c", "b"], "at least that one");
+        // the clock ran ahead when "c" was made, and is right again
+        assert_eq!(going(&all, 2, &all[1]), ["c"]);
     }
 }

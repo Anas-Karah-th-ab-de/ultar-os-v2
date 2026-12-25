@@ -7,6 +7,7 @@ use ultar_bus::messages::calendar::{
     RangeReply, MAX_BATCH, MAX_DAY_EVENTS, MAX_EVENTS, MAX_RANGE_DAYS, MAX_RANGE_EVENTS,
     MAX_SKIPPED,
 };
+use ultar_ical::rule::counts_far;
 use ultar_ical::zone::Zone;
 use ultar_ical::{check, day_of, occurrences, part, reminder_due, When, DAY};
 
@@ -15,6 +16,8 @@ const FRESH: i64 = 15 * 60;
 /// So many occurrences are held before those that are not asked for go. What is in the book may be
 /// the file of somebody else: thousands of daily events have a quarter of a million in two months.
 const HELD: usize = 8192;
+/// So many series may count far ([`counts_far`]): a file full of them would keep everybody waiting.
+const MOST_FAR: usize = 256;
 
 /// One person's events.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
@@ -151,6 +154,13 @@ impl Book {
         }
     }
 
+    /// Whether `event` may be kept: in order, and not one series too many that counts far.
+    fn takes(&self, event: &Entry) -> bool {
+        let far = |e: &Entry| counts_far(&e.rule);
+        let many = || self.events.iter().filter(|(_, e)| far(e)).count() >= MOST_FAR;
+        check(event) && !(far(event) && many())
+    }
+
     fn insert(&mut self, event: Entry) -> CalendarOutcome {
         if self.events.len() >= MAX_EVENTS {
             return CalendarOutcome::Unavailable;
@@ -216,7 +226,7 @@ impl Book {
     /// `uid` is for a new one that brings none.
     pub fn put(&mut self, put: Put, uid: String) -> CalendarOutcome {
         let mut event = put.event;
-        if !check(&event) {
+        if !self.takes(&event) {
             return CalendarOutcome::Invalid;
         }
         if let Some((series, own)) = put.instead_of {
@@ -265,7 +275,7 @@ impl Book {
     pub fn import(&mut self, events: Vec<Entry>, uid: impl Fn() -> String) -> ImportReply {
         let mut out = ImportReply::default();
         for (i, mut event) in events.into_iter().enumerate() {
-            if i >= MAX_BATCH || !check(&event) {
+            if i >= MAX_BATCH || !self.takes(&event) {
                 out.refused += 1;
                 continue;
             }

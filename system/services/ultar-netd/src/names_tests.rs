@@ -183,6 +183,27 @@ fn over_tcp_too() {
     }
 }
 
+/// There are places for sixteen connections: a byte now and then keeps none of them.
+#[test]
+fn who_dawdles_over_tcp_loses_the_place() {
+    let net = Played::start(1, false);
+    let plan = Plan {
+        endings: vec![("x".into(), net.upstream())],
+        ..Plan::default()
+    };
+    let (_s, at) = service(plan);
+    let mut c = TcpStream::connect(at).unwrap();
+    c.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+    c.write_all(&[0, 200]).unwrap();
+    let closed = |c: &mut TcpStream| {
+        use std::io::ErrorKind::{TimedOut, WouldBlock};
+        let _ = c.write(&[1]);
+        let read = c.read(&mut [0]);
+        !read.is_err_and(|e| matches!(e.kind(), WouldBlock | TimedOut))
+    };
+    assert!((0..10).any(|_| closed(&mut c)), "still there after 10 s");
+}
+
 #[test]
 fn a_forged_answer_is_not_passed_on() {
     let liar = Played::start(7, true);

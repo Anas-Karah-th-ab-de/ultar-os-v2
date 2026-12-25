@@ -20,8 +20,15 @@ const SOON: u64 = 12 * 366;
 /// second.
 #[cfg(feature = "ics")]
 pub(crate) const LOST: u64 = 100_000;
-/// Most periods [`Rule::near`] goes back from one that lacks the day (the 31st, 29 February).
-const BACK: u32 = 48;
+/// A series that counts further than this costs noticeably at every question: it is walked from
+/// its first day on.
+const FAR: u32 = 1_000;
+
+/// Whether the rule `text` counts that far.
+pub fn counts_far(text: &str) -> bool {
+    let count = |part: &str| part.strip_prefix("COUNT=")?.parse::<u32>().ok();
+    text.split(';').filter_map(count).any(|n| n > FAR)
+}
 
 /// A repetition rule of an event that begins on a certain day.
 #[derive(Debug, Clone)]
@@ -102,7 +109,7 @@ impl Rule {
 
     fn walk(&self, from: NaiveDate, to: NaiveDate, most: u16) -> Vec<NaiveDate> {
         let start = self.near(from);
-        if to < start {
+        if to < start.max(from) {
             return Vec::new();
         }
         let Ok(set) = self.rule.clone().until(at(to)).build(at(start)) else {
@@ -112,38 +119,30 @@ impl Rule {
         result.dates.iter().map(DateTime::date_naive).collect()
     }
 
-    /// A day the walk may start on without changing what comes from `from` on: the first one,
-    /// or for a rule without a count one whole periods later.
-    fn near(&self, from: NaiveDate) -> NaiveDate {
-        if self.rule.get_count().is_some() || from <= self.first {
+    /// A day the walk may start on without changing what comes from `from` on: the first one, or
+    /// for a rule without a count one whole periods later.
+    pub(crate) fn near(&self, from: NaiveDate) -> NaiveDate {
+        if self.rule.get_count().is_some() {
             return self.first;
         }
-        let days = match self.rule.get_freq() {
-            Frequency::Daily => 1,
-            Frequency::Weekly => 7,
-            Frequency::Monthly => return self.months_later(1, from),
-            _ => return self.months_later(12, from),
+        let every = u32::from(self.rule.get_interval().max(1));
+        let months = |d: NaiveDate| i64::from(d.year()) * 12 + i64::from(d.month());
+        let in_days = (from - self.first).num_days();
+        let in_months = months(from) - months(self.first);
+        let (gone, step, by_month) = match self.rule.get_freq() {
+            Frequency::Daily => (in_days, every, false),
+            Frequency::Weekly => (in_days, 7 * every, false),
+            Frequency::Monthly => (in_months, every, true),
+            _ => (in_months, 12 * every, true),
         };
-        let period = days * i64::from(self.rule.get_interval().max(1));
-        let whole = (from - self.first).num_days() / period - 1;
-        let skip = u64::try_from(whole * period).unwrap_or(0);
-        self.first
-            .checked_add_days(Days::new(skip))
-            .unwrap_or(self.first)
-    }
-
-    /// The same day of the month whole periods (of the interval times `months`) after the first,
-    /// at least one of them before `from`.
-    fn months_later(&self, months: u32, from: NaiveDate) -> NaiveDate {
-        let period = months * u32::from(self.rule.get_interval().max(1));
-        let of = |d: NaiveDate| d.year() * 12 + d.month0() as i32;
-        let long = u32::try_from(of(from) - of(self.first)).unwrap_or(0);
-        let whole = (long / period).saturating_sub(1);
-        let later = |n: u32| {
-            let day = self.first.checked_add_months(Months::new(n * period))?;
-            (day.day() == self.first.day()).then_some(day)
+        let whole = u32::try_from(gone / i64::from(step) - 1).unwrap_or(0);
+        let later = |n: u32| match by_month {
+            true => self.first.checked_add_months(Months::new(n * step)),
+            false => self.first.checked_add_days(Days::new((n * step).into())),
         };
-        let mut back = (whole.saturating_sub(BACK)..=whole).rev();
-        back.find_map(later).unwrap_or(self.first)
+        // (not every month has a 31st, not every year a 29th of February: then one before it)
+        let same = |d: &NaiveDate| !by_month || d.day() == self.first.day();
+        let mut there = (0..=whole).rev().filter_map(later).filter(same);
+        there.next().unwrap_or(self.first)
     }
 }
