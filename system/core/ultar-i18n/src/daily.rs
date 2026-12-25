@@ -133,8 +133,11 @@ mod tests {
         found
     }
 
-    /// `[(from, until)]` in hours and minutes since midnight as [`held`] says them.
-    fn spans(times: &[((u64, u64), (u64, u64))]) -> Vec<(u64, u64)> {
+    /// Hours and minutes since midnight.
+    type Time = (u64, u64);
+
+    /// `[(from, until)]` as [`held`] says them.
+    fn spans(times: &[(Time, Time)]) -> Vec<(u64, u64)> {
         let minutes = |(hour, minute)| hour * 60 + minute;
         let span = |(from, until)| (minutes(from), minutes(until) - 1);
         times.iter().copied().map(span).collect()

@@ -67,6 +67,8 @@ pub mod translator;
 #[cfg(feature = "std")]
 pub mod tz;
 pub mod units;
+#[cfg(feature = "std")]
+mod zones;
 
 pub use arabic::normalize_for_search;
 pub use bidi::{contains_rtl, first_strong_direction};
