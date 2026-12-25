@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use ultar_textview::{Marks, Pos, Source, TextView, ViewError};
 use ultar_ui::event::{Action, ActionKind, Event, PointerButton};
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Label, PixelArea, Text};
@@ -231,8 +232,8 @@ impl Editor {
     }
 
     fn reason(&self, key: &'static str, name: &str, e: DocError) -> Label {
-        let why = self.ui.translator().t(e.key()).into_owned();
-        Label::key_with(key, &[("name", name), ("reason", &why)])
+        let (name, why) = (plain_name(name), self.ui.translator().t(e.key()));
+        Label::key_with(key, &[("name", &name), ("reason", &why)])
     }
 
     /// Shows `message` in the status line.

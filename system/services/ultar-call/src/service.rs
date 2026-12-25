@@ -87,7 +87,7 @@ pub fn share_question(info: &contract::CallInfo) -> AskPermission {
         permission: Permission::ScreenShare,
         reason: Some(
             Text::key("dialog.permission.call_share")
-                .with(TextArg::Verbatim(who.chars().take(MAX_APP_NAME).collect())),
+                .with(TextArg::name(&who.chars().take(MAX_APP_NAME).collect::<String>())),
         ),
     }
 }

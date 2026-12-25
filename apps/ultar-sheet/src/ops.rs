@@ -103,7 +103,7 @@ impl Core {
             .book
             .sheet()
             .cells
-            .range((r0, 0)..=(r1, u32::MAX))
+            .rows(r0, r1)
             .map(|(&k, _)| k)
             .filter(|&(_, c)| (c0..=c1).contains(&c))
             .take(200_000)
@@ -229,7 +229,7 @@ impl Core {
         let sh = self.book.sheet();
         let cells: Vec<_> = sh
             .cells
-            .range((r0, 0)..=(r1, u32::MAX))
+            .rows(r0, r1)
             .filter(|(&(_, c), _)| (c0..=c1).contains(&c))
             .map(|(&k, _)| (k, String::new(), None))
             .collect();

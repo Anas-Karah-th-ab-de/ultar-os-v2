@@ -6,9 +6,8 @@
 //! Until 25.12.2026 the parent heard before: `waitpid` returned, and the lock of the dead process still held, or the
 //! file it had written was not there yet.
 
-use super::{list, Fd, Proc, PROCS};
+use super::{list, Fd, Procs, PROCS};
 use crate::memfd::MemObj;
-use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -57,7 +56,7 @@ fn push(e: Ended) {
 /// A parent that ignores `SIGCHLD` or set `SA_NOCLDWAIT` takes none of its children, as on Linux: from now on the child
 /// belongs to nobody, the next pass of a scheduler clears it away, and a `wait` that has none left ends with `ECHILD`.
 /// Until 25.12.2026 they stayed in the process list as long as the parent ran (`httpd`, one for every request).
-pub(super) fn tell_parent(ps: &mut Vec<Box<Proc>>, tgid: u64) {
+pub(super) fn tell_parent(ps: &mut Procs, tgid: u64) {
     let ended = ps.iter().find(|p| p.pid == tgid && p.ended().is_some());
     let Some(parent) = ended.map(|p| p.ppid).filter(|p| *p != 0) else { return };
     if !crate::signal::child_ended(ps, parent) {

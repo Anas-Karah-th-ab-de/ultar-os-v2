@@ -9,6 +9,7 @@ use crate::search::{Hit, Search};
 use crate::state::{fit_page_scale, fit_width_scale, page_display, zoom_step, Fit, Rot};
 use crate::touch::Touches;
 use std::path::{Path, PathBuf};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::SizeClass;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 
@@ -272,10 +273,10 @@ impl App {
         let tr = self.ui.translator();
         let name = self.title_name();
         let app = tr.t("app.pdf.name");
-        let name = match name {
-            Some(n) if self.edit.dirty() => Some(format!("• {n}")),
-            n => n,
-        };
+        let name = name.map(|n| match (plain_name(&n), self.edit.dirty()) {
+            (n, true) => format!("• {n}"),
+            (n, false) => n.into_owned(),
+        });
         match name {
             Some(n) => format!("{n} – {app}"),
             None => app.into_owned(),

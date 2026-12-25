@@ -28,8 +28,8 @@ fn told(name: &str, kind: DriveKind, size_bytes: u64) -> Mounted {
     }
 }
 
-/// The device of 25.12.2026: Ubuntu on the built-in disk, an Ultar medium with a partition for files
-/// put in. The kernel did not say of any place that it can only be read.
+/// The device of 25.12.2026: Ubuntu on the built-in disk, and an Ultar medium with a partition for
+/// files put in. The kernel did not say of any place that it can only be read.
 fn device() -> (Vec<Stick>, Known) {
     use DriveKind::{Disk, Usb};
     let sticks = vec![

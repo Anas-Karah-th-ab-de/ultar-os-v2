@@ -180,7 +180,7 @@ fn recent_card(record: &Record, d: &Desktop, tr: &Translator) -> (IconId, Label)
             let (icon, name) = apps::named(&d.catalog, id);
             (icon, Label::data(&name.resolve(tr)))
         }
-        Record::File(_, name) => (IconId::KindText, Label::data(name)),
+        Record::File(_, name) => (IconId::KindText, Label::name(name)),
         Record::Setting(panel) => (
             IconId::Gear,
             Label::key(format!("desk.search.panel.{panel}")),

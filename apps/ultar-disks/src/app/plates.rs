@@ -9,7 +9,7 @@ use ultar_bus::messages::volumes_disks::{
 };
 use ultar_i18n::units::{drive_name, format_size};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{plain_name, Weight};
 use ultar_ui::tokens::typography;
 use ultar_ui::widgets::{Badge, BarEdge, Card, IconButton, Menu, MenuItem};
 
@@ -110,8 +110,8 @@ impl DisksApp {
         let number = parts.clone().position(|s| s.start == start);
         let slice = parts.find(|s| s.start == start);
         let named = slice.map(|s| match s.name.trim() {
-            "" => s.label.trim().to_owned(),
-            name => name.to_owned(),
+            "" => plain_name(s.label.trim()).into_owned(),
+            name => plain_name(name).into_owned(),
         });
         named.filter(|n| !n.is_empty()).unwrap_or_else(|| {
             let number = (number.unwrap_or_default() + 1).to_string();

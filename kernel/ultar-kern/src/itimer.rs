@@ -8,9 +8,8 @@
 //! inherited by `fork`, kept over `execve`, gone when the group ends (as on Linux).
 //! `ITIMER_VIRTUAL`/`ITIMER_PROF` (processor time) are not provided: `EINVAL`.
 
-use crate::proc::Proc;
+use crate::proc::Procs;
 use crate::syscall::{get, put, with};
-use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
@@ -72,7 +71,7 @@ pub fn forget(tgid: u64) {
 
 /// Fires the due timers (the caller holds the process table). A group that no longer exists loses
 /// its timer.
-pub fn fire(ps: &mut Vec<Box<Proc>>) {
+pub fn fire(ps: &mut Procs) {
     let now = now_us();
     if now < NEXT.load(Ordering::Relaxed) {
         return;

@@ -165,8 +165,7 @@ pub fn work() {
     if !PENDING.swap(false, Ordering::Relaxed) {
         return;
     }
-    loop {
-        let Some(f) = crate::apic::without_interrupts(|| RING.lock().pop()) else { break };
+    while let Some(f) = crate::apic::without_interrupts(|| RING.lock().pop()) {
         let now = crate::arch::uptime_ms();
         let action = crate::apic::without_interrupts(|| COUNTS.lock().record(f.sid, now));
         handle(f, action);

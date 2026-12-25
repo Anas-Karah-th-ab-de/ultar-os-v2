@@ -91,17 +91,6 @@ impl Isolation {
         crate::cred::outward(self.cred, self.ids.as_ref())
     }
 
-    /// The ids of the group for the entry at host path `host`: as they are on the cell's own mounts,
-    /// [`Isolation::outward_cred`] everywhere else (SA-3b N-10).
-    pub fn cred_at(&self, host: &str) -> crate::cred::Cred {
-        let out = self.outward_cred();
-        if out == self.cred || self.mnt.in_own_mount(host, &self.root) {
-            self.cred
-        } else {
-            out
-        }
-    }
-
     /// Tag of the current view.
     pub fn view_tag(&self) -> ViewTag {
         ViewTag { ns: self.mnt.id(), epoch: self.mnt.epoch(), root: self.root_id }

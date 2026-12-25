@@ -124,7 +124,7 @@ impl App {
             Ok(doc) => {
                 let name = doc.name().unwrap_or_default();
                 self.install(doc, Some(uri.to_owned()))?;
-                self.message = Some(Label::key_with("doc.agent.opened", &[("name", &name)]));
+                self.message = Some(Label::key_seen("doc.agent.opened", &[("name", &name)]));
                 self.status()?;
                 Ok(AgentResult(format!("ok: opened {name}")))
             }

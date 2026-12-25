@@ -7,9 +7,11 @@
 mod actions;
 pub mod activity;
 pub mod ask;
+mod certificate;
 mod events;
 mod film;
 mod fingers;
+mod forms;
 pub mod handoff;
 mod home;
 mod input;

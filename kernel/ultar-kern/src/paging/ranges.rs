@@ -55,13 +55,13 @@ impl AddrSpace {
         let e = *e;
         e & P != 0 && e & U != 0 && (!write || e & W != 0) && (!exec || e & nx() == 0)
     }
-    /// Every range of the address space for `/proc/<pid>/maps`: (start, end, writable, executable,
-    /// shared), sorted – reserved ranges, shared mappings and the mapped pages outside them (program
-    /// image, heap, stack). Neighbours with the same rights are joined. `None`: no memory for the list.
-    pub fn ranges(&self) -> Option<alloc::vec::Vec<(u64, u64, bool, bool, bool)>> {
+    /// Every range of the address space for `/proc/<pid>/maps`, sorted – reserved ranges, shared
+    /// mappings and the mapped pages outside them (program image, heap, stack). Neighbours with the
+    /// same rights are joined. `None`: no memory for the list.
+    pub fn ranges(&self) -> Option<alloc::vec::Vec<Mapped>> {
         use crate::mem::try_reserve;
         use alloc::vec::Vec;
-        let mut prim: Vec<(u64, u64, bool, bool, bool)> = Vec::new();
+        let mut prim: Vec<Mapped> = Vec::new();
         let (lazy, shared) = (self.lazy.lock(), self.shared.lock());
         if !try_reserve(&mut prim, lazy.len() + shared.len()) {
             return None;
@@ -75,7 +75,7 @@ impl AddrSpace {
             self.page_runs(lo, hi, &mut runs)?;
         }
         // (a run is cut at most once by each of the others)
-        let mut out: Vec<(u64, u64, bool, bool, bool)> = Vec::new();
+        let mut out: Vec<Mapped> = Vec::new();
         if !try_reserve(&mut out, 2 * prim.len() + runs.len()) {
             return None;
         }
@@ -348,3 +348,6 @@ impl AddrSpace {
         None
     }
 }
+
+/// A range of an address space: start, end, writable, executable, shared.
+pub type Mapped = (u64, u64, bool, bool, bool);

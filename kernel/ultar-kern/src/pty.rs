@@ -96,9 +96,12 @@ pub struct End {
 
 static PTYS: Mutex<BTreeMap<u32, Weak<Pty>>> = Mutex::new(BTreeMap::new());
 
-/// `open("/dev/ptmx")`: a new terminal, its master end (rx, tx, end). Until a slave opens, the master
+/// One end opened: what it reads from, what it writes to, the end itself.
+pub type Opened = (Arc<Pipe>, Arc<Pipe>, Arc<End>);
+
+/// `open("/dev/ptmx")`: a new terminal, its master end. Until a slave opens, the master
 /// holds placeholder ends for it, so its reads wait and its writes are kept (as on Linux).
-pub fn open_master(uid: u32) -> Result<(Arc<Pipe>, Arc<Pipe>, Arc<End>), i64> {
+pub fn open_master(uid: u32) -> Result<Opened, i64> {
     let mut table = PTYS.lock();
     table.retain(|_, w| w.strong_count() > 0);
     let num = (0..MAX_PTYS).find(|n| !table.contains_key(n)).ok_or(-ENOSPC)?;
@@ -119,12 +122,12 @@ pub fn open_master(uid: u32) -> Result<(Arc<Pipe>, Arc<Pipe>, Arc<End>), i64> {
 
 /// `open("/dev/pts/<n>")` (or `TIOCGPTPEER`): the slave end of terminal `n` – unlocked, and only for the
 /// user that opened the master (or `admin`).
-pub fn open_slave(num: u32, uid: u32, admin: bool) -> Result<(Arc<Pipe>, Arc<Pipe>, Arc<End>), i64> {
+pub fn open_slave(num: u32, uid: u32, admin: bool) -> Result<Opened, i64> {
     let pty = PTYS.lock().get(&num).and_then(Weak::upgrade).ok_or(-ENOENT)?;
     open_slave_of(&pty, uid, admin)
 }
 
-fn open_slave_of(pty: &Arc<Pty>, uid: u32, admin: bool) -> Result<(Arc<Pipe>, Arc<Pipe>, Arc<End>), i64> {
+fn open_slave_of(pty: &Arc<Pty>, uid: u32, admin: bool) -> Result<Opened, i64> {
     if pty.owner != uid && !admin {
         return Err(-EACCES);
     }

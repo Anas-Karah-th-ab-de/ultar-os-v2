@@ -3,16 +3,13 @@
 //! through a block place by place – what Excel calls an array formula; where it asks for one,
 //! the calculator takes the cell in the formula's own row or column.
 
+use crate::cells::{At, Cells};
 use crate::sheet::Value;
-use std::collections::BTreeMap;
 
 /// Most places of a block that a formula calculates with one by one: four columns down to the
 /// last row. A sheet may have four thousand times as many, and one cell in its last corner makes
 /// `A1:XFD1048576` that large.
 pub(crate) const MOST: u64 = 1 << 22;
-
-/// A place on a sheet: row, column.
-type At = (u32, u32);
 
 /// How many cells the rectangle from `from` to `to` has.
 pub(crate) fn area(from: At, to: At) -> u64 {
@@ -29,13 +26,13 @@ pub(crate) fn too_large() -> Value {
 /// What `cells` has in the rectangle from `from` to `to`, row by row. The empty places cost
 /// nothing, however large the rectangle is.
 pub(crate) fn used<T>(
-    cells: &BTreeMap<At, T>,
+    cells: &Cells<T>,
     from: At,
     to: At,
 ) -> impl Iterator<Item = (At, &T)> + '_ {
     let mut at = from;
     std::iter::from_fn(move || loop {
-        let (&(r, c), held) = cells.range(at..).next()?;
+        let (&(r, c), held) = cells.from(at).next()?;
         if r > to.0 {
             return None;
         }

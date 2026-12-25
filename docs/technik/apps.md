@@ -63,6 +63,19 @@ dass ein Name ins Heimnetz zeigt oder die Seite nicht antwortet (Tafel `BrowserU
 (`gate_sites.rs`), und das Fenster fragt danach, sobald das Laden endet. WebKit zeigte dort nur eine leere Seite.
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen (OFFEN-PLAN 2.10b).
 
+**Zertifikate.** Nimmt die Engine das Zertifikat einer Seite nicht an, lädt sie die Seite nicht und schickt ihr auch keine Anfrage. Sie meldet
+dem Fenster, was daran falsch ist und von wann bis wann es gilt (Ereignis 122 des Protokolls). An der Stelle der Seite steht dann der eine
+Grund, der zählt, in Alltagssprache (`engine/certificate.rs`; Tafeln `BrowserCertificate`, `BrowserCertificateClock`): zurückgezogen, Uhr
+dieses Geräts falsch, für einen anderen Namen, abgelaufen, unbekannter Aussteller, fälschbar. „Zurück“ hat den Fokus und führt zur Seite
+davor, sonst zur Startseite.
+
+Einen Weg an der Karte vorbei gibt es nicht, auch keinen versteckten: Wer auf dem Weg zur Seite mitliest, erzeugt genau dieses Bild. Die Person
+kann beides nicht unterscheiden, und wer die Warnung wegklicken könnte, täte es gerade dann. Beheben kann es nur, wer die Seite betreibt. Geräte
+im Heimnetz sind ein anderer Fall (unten). Ob ein Zertifikat zurückgezogen ist, erfährt die Engine nur, wenn die Seite es selbst mitschickt
+(OCSP-Stapling); beim Aussteller nachzufragen, verriete ihm, welche Seite die Person öffnet.
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/certificate.rs`; mit dem echten WebKit `tools/release/web-check.sh`: unbekannter Aussteller,
+anderer Name, abgelaufen, zurückgezogen, falsche Uhr; keine Anfrage kam an); am Gerät offen (OFFEN-PLAN 2.25).
+
 **Seiten im Heimnetz.** Router, Drucker und Netzspeicher öffnet der Browser, wenn die Person es will: Die Karte bietet „Im Heimnetz öffnen“
 an, der Systemdialog fragt einmal je Adresse (Tafel `BrowserLocalAsk`), und das Ja gilt, bis der Browser endet, oder von jetzt an (`home.tsv`
 im Profil, zurücknehmen im Blatt der Seite). Dieses Gerät selbst öffnet er nie.
@@ -81,7 +94,8 @@ bekommt stattdessen
 | Eine Seite oder andere App nennt die Adresse | öffnet nie von selbst, auch nicht nach „immer“; der Knopf führt nur zur Startseite des Geräts, denn `…/reboot` in einem Link wäre sonst ein Befehl |
 | Ein erlaubter Name zeigt auf ein anderes Gerät | gilt als neue Adresse, der Browser fragt wieder |
 | Eine Seite im Heimnetz führt hinaus | ihr Weg endet am Gerät; die Adresse öffnet sich auf Wunsch in einem eigenen Tab |
-| Das Gerät hat ein selbst ausgestelltes Zertifikat | gilt nur, wo die IP-Adresse selbst steht, und bis der letzte Tab dieses Geräts schließt; das Blatt der Seite sagt, dass niemand dafür bürgt |
+| Das Gerät hat ein selbst ausgestelltes Zertifikat | gilt nur, wo die IP-Adresse selbst steht, und bis der letzte Tab dieses Geräts schließt; das Blatt der Seite sagt, dass niemand dafür bürgt. Unter einem Namen führt die Karte zur Adresse (Tafel `BrowserCertificateHome`); zeigt das Gerät dort plötzlich ein anderes, steht das da |
+| Das Gerät bedient nur eine Verbindung zugleich | WebKit hält eine auf Vorrat und wartete ewig. Schweigt das Gerät auf einer neuen Verbindung 1 s, schließt das Tor eine alte, auf der nichts mehr aussteht (`gate_turns.rs`) |
 | Der Browser geht über Tor | nur IP-Adressen, keine Namen: Die Frage nach dem Namen ginge an Tor vorbei |
 | Das Gerät hat eine öffentliche IPv6-Adresse (die hat in IPv6 jedes) | gehört ebenso zum Heimnetz: Schickt dieses Gerät dorthin von einer eigenen Adresse mit derselben ersten Hälfte (/64), ist es ein Nachbar (`Net::is_near`) |
 
@@ -102,6 +116,20 @@ vorbereitet“. Wie die Listen ins Bündel kommen: [LIEFERUNG.md](../LIEFERUNG.m
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/protection.rs`; mit dem echten WebKit `web-check.sh`: Von drei Trackern einer Seite wird mit
 Liste keiner gefragt, ohne Schutz jeder); QEMU mit dem Gerätepaket, 25.12.2026 (`browser.txt`: Von fünf Bildern einer Seite kommt nur das
 gewöhnliche an, ohne Schutz alle fünf); am Gerät offen (OFFEN-PLAN 2.10b).
+
+**Die Sprache der Person bleibt im Fenster.** Jeder Seite sagt der Browser, die Person spreche Englisch (`privacy/persona.rs`). Was WebKit selbst
+in eine Seite schreibt, kann die Seite lesen oder an seiner Breite messen. In der Sprache der Person verriete es sie, deshalb spricht dort,
+wo es geht, das Fenster:
+
+| Stelle | Umsetzung |
+|---|---|
+| Rückfragen einer Seite, Auswahllisten, Dateiauswahl, Kontextmenü | zeichnet das Fenster (`app/page_ui.rs`, `page_context.rs`) |
+| Ein Formular wird nicht abgeschickt | Eine Meldung des Fensters sagt, was dem markierten Feld fehlt (`app/forms.rs`, Ereignis 123). Der Wirt erfährt es von einem Skript, das die Seite nicht sieht, und blendet WebKits englische Blase aus (`uw_form.c`). `validationMessage` bleibt Englisch. Eigene Worte der Seite stehen als solche da: „Die Seite sagt …“ |
+| Knöpfe „Choose File“, „Submit“, „Reset“ ohne eigene Beschriftung | bleiben Englisch: Die Seite kann ihre Breite messen |
+| Videosteuerung („Loading…“, „Error“, „Live Broadcast“) | bleibt Englisch: Die Worte sind fest in WebKit eingebaut, erst ein eigener Bau von WebKit änderte sie |
+
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/forms.rs`; mit dem echten WebKit `web-check.sh`: 24 Formulare, jeder Grund kommt einmal an, die
+Blase ist weg, die Seite liest dieselben Worte wie zuvor); am Gerät offen (OFFEN-PLAN 2.26).
 
 ### Kalender
 
@@ -179,14 +207,15 @@ Handy-Abbild; der Desktop hat dafür Ultar Office.
 | Original | vor dem ersten Speichern als „….original.xlsx“ oder „….original.docx“ daneben. Ist dort kein Platz (einzeln übergebene Datei, `.xlsm`), fragt „Speichern“ nach einer neuen Datei |
 | Sehr lange Listen | ein Blatt zeigt höchstens 1 048 576 Zeilen und 16 384 Spalten. Eine CSV mit mehr wird ganz geöffnet, das sagt beim Öffnen eine Meldung, und ganz als Text gespeichert; auch die Wiederherstellungskopie hält jede Zelle an ihrem Platz. Als `.xlsx` (dort nennen sie andere Programme beschädigt) und zum Drucken ist sie „zu groß“ |
 | Grenzen | geöffnet werden 4 Mio. Zellen und 64 MB Text. Texte stehen in der `.xlsx` wie bei Excel einmal (`xlsx/strings.rs`), Blätter werden stückweise geschrieben und gelesen (`xlsx/package.rs`): Was gespeichert wird, lässt sich hier wieder öffnen (`ultar-sheet/tests/large.rs` misst Zeit und Speicher) |
+| Ziffern, die keine Zahl sind | „01067“, „-0815“, „007.50“, Rufnummern mit Plus („+4930…“, ab sieben Ziffern) und ganze Zahlen mit mehr Stellen, als eine Zahl fasst, sind Text (`sheet::literal`): im Blatt, in der `.xlsx`, in der Wiederherstellungskopie. CSV → `.xlsx` → CSV gibt dieselben Ziffern. `=A1+1` und `COUNTIF` nehmen ihren Zahlwert, `SUM` lässt sie aus wie Excel, beim Sortieren stehen sie zwischen den Zahlen |
+| Aussehen ohne Inhalt | Farbe und Format leerer Zellen und die Höhe leerer Zeilen werden gelesen und gespeichert, höchstens 1 Mio. leere Zellen je Datei. Das erste Format der Datei ist das schlichte: Andere Programme geben es jeder Zelle ohne eigenes |
+| Viele Zellen | je 256 Zellen ein Block (`cells.rs`); Kopien einer Mappe teilen ihre Blöcke, eine Änderung danach nimmt nur den einen. So schreibt ein eigener Faden die Mappe, wie sie beim Beginn war: die Wiederherstellungskopie immer (`recover.rs`), das Speichern ab 20 000 Zellen und in übergebene Dateien (`saving.rs`, `ultar_pick::Saves`). Was danach eingegeben wird, bleibt ungesichert; eine Kopie, die niemand mehr braucht, erscheint nicht. Mit 4 Mio. Zellen wartet das Fenster 2 ms, vorher die ganze Zeit (5 bis 15 s); der Speicher erreicht 428 statt 553 MB, beim Wiederherstellen 703 statt 960 von 1024 MB (Linux, 25.12.2026) |
 | Eine Zelle in der letzten Ecke | macht den benutzten Bereich 17 Milliarden Plätze groß. `SUM`, `COUNT`, `MAX`, `COUNTBLANK` und ihre Verwandten fassen nur belegte Zellen an; was jeden Platz der Reihe nach braucht (`VLOOKUP`, `SUMIF`, Rechnen mit Blöcken), ist ab 4 Mio. Plätzen `#NUM!`; Speichern als CSV, Kopieren und Füllen sagen, dass es zu viel ist |
 | Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
-| Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0) |
-| Kaputte und feindliche Dateien | Word, Excel, PDF (lesen, ändern, schwärzen), `.ics` und Archive laufen als Fuzz-Ziele `office`, `pdf`, `ics`, `archives` (`tools/fuzz`); Eingaben, die einmal etwas fanden, liegen in `tools/fuzz/regressions` und laufen bei jeder Änderung an den Lesern mit |
+| Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0). Kaputte und feindliche: Word, Excel, PDF (lesen, ändern, schwärzen), `.ics` und Archive laufen als Fuzz-Ziele `office`, `pdf`, `ics`, `archives` (`tools/fuzz`); Eingaben, die einmal etwas fanden, liegen in `tools/fuzz/regressions` und laufen bei jeder Änderung an den Lesern mit |
 | Zeit am Gerät | `tools/kern-test/buero-zeit.sh proben` baut die Zeitprüfungen als Programme ohne Bibliotheken; am Gerät misst `sh geraet-medien.sh zeit` Öffnen, Rollen, Tippen und Speichern gegen die Vorgaben |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten mit dem Gerätepaket in QEMU/KVM innerhalb der Vorgabe,
-am Gerät offen (OFFEN-PLAN 9.14).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten nur in QEMU/KVM, am Gerät offen (OFFEN-PLAN 9.14).
 
 ### Bilder, Medien und Drucken am Gerät prüfen
 
@@ -246,15 +275,11 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
 - **Von selbst:** Ein Hintergrundprogramm folgt `backup.enabled`, `.schedule`, `.time` und `.keep_versions`. Ist das Laufwerk nicht da,
   sichert es, sobald es wieder da ist, und erinnert nach einigen Tagen. Es sieht nur die Dateien der Person, die vorn ist.
 - **Wahl des Laufwerks** (`offer.rs`): Was ein Laufwerk ist, sagt der Laufwerksdienst (`volumes.state`), nicht der Ordner. Angeboten
-  werden nur Laufwerke der Person, die sich beschreiben lassen und mindestens 80 MiB frei haben; Startpartitionen und Platten anderer
-  Systeme stehen nicht da. Erst kommt, was sich abziehen lässt, je das mit dem meisten Platz zuerst; davon ist das erste vorausgewählt.
-  Eine eingebaute Platte wählt nur die Person selbst. Reicht der Platz nicht für die gewählten Bereiche, steht das am Laufwerk, und es
-  ist nicht wählbar, bis ein Bereich wegbleibt. Gezählt werden die Dateien, wie sie sind; gepackt braucht die Sicherung oft weniger.
-  Vorher standen am G1 sieben Partitionen da, vier mit dem Namen des Kernels, und die Startpartition von Ubuntu war gewählt (25.12.2026).
+  werden nur beschreibbare Laufwerke der Person mit mindestens 80 MiB Platz, keine Startpartitionen: erst was sich abziehen lässt (das
+  mit dem meisten Platz ist gewählt), dann eingebaute. Reicht der Platz nicht für die gewählten Bereiche, sagt es das und ist nicht wählbar.
 - **Lesen vom Laufwerk:** Die acht zuletzt gelesenen Packdateien bleiben offen; wer eine bis zum Ende liest, schließt sie (`drive.rs`).
-  Der Kern liest eine Datei unter 64 MiB beim Öffnen ganz; neu geöffnet für jedes Stück, kostete das Zurückholen von 42 MB rund 4 GB.
-  Das Tor SICHERUNG liest die Sicherung viermal ganz (zurückholen, zweimal prüfen, beschädigen), dazu die Ordner auf dem Weg zu jeder
-  Datei: 168 MB auf FAT und 223 MB auf exFAT für 38 MB (25.12.2026). Mehr als das Siebenfache lässt es nicht zu.
+  Der Kern liest eine Datei unter 64 MiB beim Öffnen ganz; neu geöffnet für jedes Stück, kosteten 42 MB rund 4 GB. Das Tor SICHERUNG
+  liest für 38 MB 168 MB auf FAT und 223 MB auf exFAT (25.12.2026) und lässt höchstens das Siebenfache zu.
 - **Fehler:** Die Person liest einen Satz, das Protokoll nennt Stelle und Grund (`ultar-backup: "data/…" on the drive: …`). Zu wenig
   freier Arbeitsspeicher ist ein eigener Satz, kein „Das Laufwerk antwortet nicht mehr“ (`fault.rs`).
 - **Abbruch:** Jede Datei bekommt ihren Namen erst, wenn sie auf dem Laufwerk steht, die Fassung zuletzt. Bricht ein Lauf ab, bleiben
@@ -347,8 +372,7 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Browser: Ein Gerät im Heimnetz, das nur eine verschlüsselte Verbindung zugleich annimmt, kann beim Öffnen hängen, weil WebKit eine zweite auf Vorrat öffnet | OFFEN-PLAN 2.27 |
 | Browser: Hat ein Haushalt mehrere IPv6-Teilnetze (Gastnetz, zweiter Router), gilt das andere weiter als Internet | OFFEN-PLAN 8.6 |
 | Stürzt ein Leser für fremde Punktbilder („Bilder“) oder PDFs ab, endet das Fenster: Beide lesen im eigenen Prozess (N-142) | OFFEN-PLAN 9.20 |
-| Tabelle: führende Nullen („01067“) werden in der `.xlsx` zu Zahlen, Formate leerer Zellen gehen beim Speichern verloren; bei 4 Mio. Zellen hält die Wiederherstellungskopie das Fenster rund 5 s an | OFFEN-PLAN 9.19 |
-| Unsichtbare Zeichen macht „Dateien“ in Dateinamen sichtbar; in Namen von Laufwerken und Geräten und in Meldungen von Editor, Dokument und Bildern noch nicht | OFFEN-PLAN 9.18 |
+| Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 
 ## Prüfen
 

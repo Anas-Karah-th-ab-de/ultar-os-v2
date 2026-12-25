@@ -1,6 +1,6 @@
 //! Saving through a launcher that takes its time (OFFEN-PLAN 9.15): the window goes on, what is
 //! entered meanwhile stays unsaved, closing waits for the save, and giving the changes up for
-//! another workbook does so only when that workbook comes.
+//! another workbook does so only when that workbook comes. The same for a workbook that is large.
 
 mod common;
 #[path = "../../../platform/ultar-pick/tests/slow/mod.rs"]
@@ -12,6 +12,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_office::sheet::Workbook;
+use ultar_office::sheet_refs::MAX_ROWS;
 use ultar_sheet::app::{Out, SheetApp};
 use ultar_sheet::ask::Ask;
 use ultar_sheet::cmd::Cmd;
@@ -166,4 +167,40 @@ fn a_button_that_is_held_outlives_the_end_of_the_save() {
     assert_eq!(a.core.book.wb.sheets[0].get(0, 0), "");
     ended(&mut a);
     assert!(a.core.book.dirty(), "the file has what was there before");
+}
+
+/// A list of many cells at a place here: saving it takes its time, and the window goes on.
+#[test]
+fn a_large_workbook_is_saved_beside_the_window() {
+    let d = dirs("sheet-large");
+    let path = d.areas.join("documents/large.xlsx");
+    let mut wb = Workbook::new();
+    (0..60_000).for_each(|n| wb.sheets[0].set(n / 6, n % 6, "text"));
+    file::save(&path, &wb, Format::Xlsx, 0).unwrap();
+    let a1 = || file::open(&path).unwrap().book.sheets[0].get(0, 0).to_owned();
+    let mut a = app(&d, Lang::En, ThemeKind::Dark, WIDE);
+    a.loaded(path.clone(), file::open(&path)).unwrap();
+    put(&mut a, 0, 0, "1");
+    let started = Instant::now();
+    ctrl(&mut a, 's');
+    let held = started.elapsed();
+    assert!(a.saving() && a.core.book.dirty());
+    put(&mut a, 0, 0, "2");
+    ended(&mut a);
+    let took = started.elapsed();
+    assert!(held * 5 < took, "{held:?} of {took:?}");
+    assert!(a1() == "1" && a.core.book.dirty());
+    // closing waits for a save
+    ctrl(&mut a, 's');
+    a.close_requested().unwrap();
+    assert!(a.question().is_none() && !outs(&mut a).contains(&Out::Close));
+    ended(&mut a);
+    assert!(outs(&mut a).contains(&Out::Close) && a1() == "2");
+    // what does not fit into the file is said, and the file is as it was
+    a.core.book.set(MAX_ROWS, 0, "one row too many");
+    ctrl(&mut a, 's');
+    ended(&mut a);
+    let why = a.ui.translator().t("sheet.reason.too_big").into_owned();
+    assert!(shows(&mut a, &why));
+    assert!(a1() == "2" && a.core.book.dirty() && a.question().is_none());
 }

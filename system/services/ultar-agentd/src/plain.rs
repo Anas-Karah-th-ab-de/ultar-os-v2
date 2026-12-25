@@ -11,6 +11,7 @@ use serde_json::Value;
 use ultar_bus::messages::doc_actions;
 use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::{Text, TextArg};
+use ultar_i18n::plain_name;
 
 fn text(key: &str, args: Vec<String>) -> Text {
     let args = args.into_iter().map(TextArg::Verbatim);
@@ -240,7 +241,7 @@ fn add_drive(drives: &mut Vec<TextArg>, name: &str, room: &str) {
         }
     };
     let Some((.., key)) = word else {
-        say(&format!("{line}{name}{room}"));
+        say(&format!("{line}{}{room}", plain_name(name)));
         return;
     };
     say(line);
@@ -268,8 +269,11 @@ fn devices(told: &str) -> Option<Text> {
         (true, _) => ("agent.tells.devices_away", vec![away]),
         _ => ("agent.tells.devices", vec![here, away]),
     };
-    let args = args.iter().map(|names| names.join(", ")).collect();
-    Some(text(key, args))
+    let shown = |names: &Vec<&str>| {
+        let names: Vec<_> = names.iter().copied().map(plain_name).collect();
+        names.join(", ")
+    };
+    Some(text(key, args.iter().map(shown).collect()))
 }
 
 /// A heading for the model and a line for each note or task; without the heading there is none.
@@ -396,6 +400,22 @@ mod tests {
         args.resize(11, "");
         assert_eq!(read("storage", &told), expect("storage_all", &args));
         assert_eq!(said("storage", ""), None);
+    }
+
+    /// The name of a drive or a device is anybody's: nothing in it stays hidden.
+    #[test]
+    fn a_name_in_an_answer_hides_nothing() {
+        let stick = Place {
+            id: "sdb1".into(),
+            name: "MEIN\u{202E}KCITS".into(),
+            address: String::new(),
+            room: (3, 8),
+        };
+        let (_, args) = read("storage", &storage_told(&[stick]));
+        assert_eq!(args[0], "MEIN\u{FFFD}KCITS: 3 / 8 GB");
+        let told = "a = Han\u{200B}dy (connected); b = هاتف أحمد (connected)";
+        let shown = expect("devices_here", &["Han\u{FFFD}dy, هاتف أحمد"]);
+        assert_eq!(read("devices", told), shown);
     }
 
     /// A drive without a label is called by what it is – English for the model, for the person in

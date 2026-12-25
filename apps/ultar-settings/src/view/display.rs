@@ -53,7 +53,7 @@ pub fn short_name(d: &DisplayEntry) -> Label {
         return Label::key_with("app.settings.display.screen", &[("size", &size)]);
     }
     let name = if d.name.is_empty() { &d.id } else { &d.name };
-    Label::data(format!("{name} {size}").trim())
+    Label::name(format!("{name} {size}").trim())
 }
 
 /// Long name (card title): "Built-in display 15.6″" / "Dell 24″".
@@ -590,7 +590,7 @@ pub fn profile_choices(d: &DisplayEntry) -> Choices {
     let mut labels = vec![k("app.settings.display.profile.auto")];
     labels.extend(d.caps.profiles.iter().map(|p| match p.as_str() {
         PROFILE_OWN => k("app.settings.display.profile.own"),
-        name => Label::data(name),
+        name => Label::name(name),
     }));
     let selected = d
         .caps

@@ -4,7 +4,7 @@
 //! * Eingehende neue TCP-Verbindungen und UDP-Pakete von fremden Adressen werden still verworfen
 //!   (kein RST, keine ICMP-Antwort – ein Scanner sieht nur „gefiltert“), außer
 //!   – der Port ist geöffnet (`/proc/ultar/firewall`: `offen 22`, `zu 22`; beim Start aus `/etc/ultar/firewall`),
-//!     mit `nutzer <uid>` nur für einen Socket dieses Benutzers (`socket::Sock::uid`),
+//!   mit `nutzer <uid>` nur für einen Socket dieses Benutzers (`socket::Sock::uid`),
 //!   – es ist die Antwort auf eine eigene Verbindung (bestehende TCP-Verbindung, UDP-Gegenstelle, an die gesendet wurde).
 //! * Ausgehend ist alles erlaubt, was nicht gesperrt ist (`sperre tcp 25`, `sperre ziel 169.254.169.254`):
 //!   `connect` und `sendto` eines Programms an ein gesperrtes Ziel enden mit `EPERM`.
@@ -134,8 +134,11 @@ pub fn befehl(z: &str) -> Result<String, String> {
 /// keine Regel oder hatte keinen Platz mehr (der Schreiber erfährt es, `EINVAL`); die übrigen gelten.
 pub fn schreiben(text: &str) -> bool {
     let zeilen = text.lines().map(|z| z.split('#').next().unwrap_or("").trim());
-    // (jede Zeile, auch nach einer falschen)
-    zeilen.filter(|z| !z.is_empty()).fold(true, |gut, z| befehl(z).is_ok() && gut)
+    let mut gut = true;
+    for z in zeilen.filter(|z| !z.is_empty()) {
+        gut &= befehl(z).is_ok(); // (jede Zeile, auch nach einer falschen)
+    }
+    gut
 }
 
 pub fn text() -> String {

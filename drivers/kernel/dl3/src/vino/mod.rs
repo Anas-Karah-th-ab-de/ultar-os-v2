@@ -115,7 +115,7 @@ use kernel::prelude::*;
 macro_rules! pr_err { ($($t:tt)*) => {{}}; }
 macro_rules! pr_warn { ($($t:tt)*) => {{}}; }
 macro_rules! pr_info { ($($t:tt)*) => {{}}; }
-macro_rules! vino_debug { ($($t:tt)*) => {{}}; }
+macro_rules! vino_debug { ($($t:tt)*) => {{ let _ = format_args!($($t)*); }}; }
 
 /// The other families' ring arithmetic, which the DL-3x00 path never reaches.
 mod cp {

@@ -214,7 +214,7 @@ pub fn wifi_groups(s: &NetState) -> Option<Vec<Group>> {
         ("app.settings.status.net.state", link_state(link)),
     ];
     if let Some(ssid) = s.ssid.as_deref().filter(|_| up) {
-        rows.push(("app.settings.status.net.ssid", Label::data(ssid)));
+        rows.push(("app.settings.status.net.ssid", Label::name(ssid)));
     }
     let radio = s.wifi_radio.as_ref().filter(|_| up);
     if let Some(r) = radio {
@@ -282,7 +282,7 @@ pub fn sound_rows(s: &AudioState) -> Vec<(&'static str, Label)> {
     let output = if s.output_name.is_empty() {
         k("app.settings.status.none")
     } else {
-        Label::data(&s.output_name)
+        Label::name(&s.output_name)
     };
     vec![
         ("app.settings.status.sound.present", yes_no(s.present)),

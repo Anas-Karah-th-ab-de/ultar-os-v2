@@ -71,14 +71,6 @@ mod video;
 pub use mirror::hot as pictures_move;
 pub use mirror::tick as mirror;
 
-fn hex(bytes: &[u8]) -> String {
-    let mut s = String::new();
-    for b in bytes {
-        s += &format!("{b:02x} ");
-    }
-    s
-}
-
 /// Most bytes of one read from the dock.
 const IN_MAX: usize = 4096;
 /// Pages and bytes of one transfer to the dock, and the size of a packet on its pipe.
@@ -107,7 +99,7 @@ impl Link {
     /// number of packets would not end on a short one: its last 16 bytes then go separately (what
     /// the vendor's driver does on this family).
     fn send(&mut self, hc: &mut super::Hc, m: &[u8]) -> Result<(), String> {
-        let split = if !m.is_empty() && m.len() % PACKET == 0 { m.len() - 16 } else { m.len() };
+        let split = if !m.is_empty() && m.len().is_multiple_of(PACKET) { m.len() - 16 } else { m.len() };
         for part in [&m[..split], &m[split..]] {
             for chunk in part.chunks(OUT_MAX) {
                 // SAFETY: `obuf` is OUT_PAGES pages this link owns; a chunk is at most that long.

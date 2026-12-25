@@ -12,6 +12,7 @@ use crate::action::Act;
 use ultar_bus::messages::bluetooth::{BluetoothState, Device, PairPhase};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::Sizing;
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Card, IconButton, Label, List, ListItem, Progress, Row, Switch, Text};
@@ -35,7 +36,7 @@ fn name(d: &Device) -> String {
     if n.is_empty() {
         d.id.clone()
     } else {
-        n.chars().take(MAX_NAME).collect()
+        plain_name(n).chars().take(MAX_NAME).collect()
     }
 }
 

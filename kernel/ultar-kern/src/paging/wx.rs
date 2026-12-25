@@ -151,10 +151,8 @@ pub unsafe fn protect(runtime_code: &[(u64, u64)]) -> bool {
             if *l3 & P != 0 && *l3 & HUGE != 0 {
                 // a 1-GiB page never holds code
                 *l3 |= NX;
-            } else if *l3 & P != 0 {
-                if !protect_directory(*l3, (i4 << 39) | (i3 << 30), &img) {
-                    return false;
-                }
+            } else if *l3 & P != 0 && !protect_directory(*l3, (i4 << 39) | (i3 << 30), &img) {
+                return false;
             }
         }
     }

@@ -368,7 +368,7 @@ fn confirm_text(found: &Found, room: &Path) -> Text {
         .into(),
         args: vec![
             TextArg::Verbatim(found.manifest.version.clone()),
-            TextArg::Verbatim(found.signer.chars().take(64).collect()),
+            TextArg::name(&found.signer.chars().take(64).collect::<String>()),
         ],
     };
     crate::memory::asked(text, small)

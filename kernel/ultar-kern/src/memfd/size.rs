@@ -61,7 +61,7 @@ impl MemObj {
             }
         }
         // the bytes of a partly used last page beyond the new end read as zero again
-        if len % 4096 != 0 {
+        if !len.is_multiple_of(4096) {
             if let Some(&last) = pages.last().filter(|p| **p != HOLE) {
                 let from = (len % 4096) as usize;
                 // SAFETY: `last` is a page of this object, identity-mapped in the kernel; the range lies in it.

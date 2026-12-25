@@ -9,6 +9,7 @@ use crate::model::services::Call;
 use crate::model::signs::User;
 use ultar_surface::proto::WindowAction;
 use ultar_ui::icon::IconId;
+use ultar_ui::text::plain_name;
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
 /// Info lines are `WHO_BASE + index`, "Stop" items `STOP_BASE + index`.
@@ -21,7 +22,7 @@ const PRIVACY: u32 = 700;
 /// catalog, else the title of its window, else what was reported (a device's name).
 fn name_of(s: &Shell, user: &User) -> String {
     if !user.app {
-        return user.name.clone();
+        return plain_name(&user.name).into_owned();
     }
     let suffix = format!(".{}", user.name);
     let listed =
