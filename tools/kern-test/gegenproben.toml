@@ -1267,6 +1267,19 @@ rot = 'FAIL  a stick with a configuration of 4 bytes'
 
 [[probe]]
 tor = ["STICK-WECHSEL"]
+fehler = "a request without an answer stays with the controller: what a USB device answers late lands in memory that is somebody else's"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
+alt = """
+            self.let_go(slot, 1);
+            return None;
+"""
+neu = """
+            return None;
+"""
+rot = 'FAIL  a request without an answer is taken back'
+
+[[probe]]
+tor = ["STICK-WECHSEL"]
 fehler = "a hub that does not answer is asked for each of its 120 ports, two seconds every time"
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/hub.rs"
 alt = 'const POWER_MS: u64 = 5_000;'

@@ -30,7 +30,7 @@ with open(sys.argv[1], "r+b") as f:
 PY
 python3 tools/kern-test/stick_falsch.py "$T/falsch" 256 & sticks=$!
 python3 tools/kern-test/stick_falsch.py "$T/kurz" 512 4 & sticks="$sticks $!"
-python3 tools/kern-test/stick_falsch.py "$T/stumm" hub 120 & sticks="$sticks $!"
+python3 tools/kern-test/stick_falsch.py "$T/stumm" hub 120 > "$T/hub" & sticks="$sticks $!"
 trap 'kill $sticks 2>/dev/null; rm -rf "$T"' EXIT
 for _ in {1..50}; do [ -S "$T/falsch" ] && [ -S "$T/kurz" ] && [ -S "$T/stumm" ] && break; sleep 0.1; done
 Q="-monitor unix:$T/mon,server,nowait -device qemu-xhci,id=xhci -drive file=$T/kreis.img,if=none,id=k,format=raw -device virtio-blk-pci,drive=k"
@@ -96,6 +96,9 @@ want "STEHT-NOCH" "the system goes on after it"
 want ".*Konfiguration zu kurz" "a stick with a configuration of 4 bytes is turned away"
 want "STEHT-WEITER" "the system goes on after that one"
 want "HUB [0-9]" "a hub that does not answer is given up, the system goes on"
+# (else a device that answers later than the driver waits writes into memory that is somebody else's by then)
+n=$(grep -c ZURUECKGENOMMEN "$T/hub")
+[ "$n" -ge 3 ] && echo "ok    a request without an answer is taken back" || { echo "FAIL  a request without an answer is taken back ($n)"; fail=1; }
 want "HUB \([89]\|1[0-5]\)[^0-9]*$" "afterwards it is asked only now and then: eight seconds take $(grep -aoP '^HUB \K[0-9]+' "$LOG")"
 grep -aq "FALSCH" "$LOG" && { echo "FAIL  $(grep -a FALSCH "$LOG" | head -3)"; fail=1; }
 fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n" || { echo "FAIL  fsck.fat -n"; tail -5 "$T/f1"; fail=1; }

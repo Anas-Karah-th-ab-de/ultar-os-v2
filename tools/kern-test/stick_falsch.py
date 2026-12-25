@@ -3,12 +3,12 @@
     stick_falsch.py <unix socket path> <bytes of a block> [<bytes of its configuration>]
     stick_falsch.py <unix socket path> hub <ports>
 Bulk-Only transport, interface 8/6/0x50; every command succeeds, and what is read is zero. QEMU's own `usb-storage`
-refuses blocks below 512 bytes. The hub describes itself and answers no request to one of its ports, as one that hangs.
-The connection and its messages are those of hid_kombi.py."""
+refuses blocks below 512 bytes. The hub describes itself and answers no request to one of its ports, as one that hangs; it says
+which of them the host took back. The connection and its messages are those of hid_kombi.py."""
 import struct, sys, threading
 from hid_kombi import CONTROL, EP_INFO, IFACE_INFO, RESET, Kombi
 
-BULK, IN, OUT = 101, 0x81, 0x02
+CANCEL, BULK, IN, OUT = 21, 101, 0x81, 0x02
 DEVICE = bytes([18, 1, 0x00, 0x02, 0, 0, 0, 64]) + struct.pack("<HHH", 0x0627, 0x0001, 0x0100) + bytes([0, 0, 0, 1])
 BODY = bytes([9, 4, 0, 0, 2, 8, 6, 0x50, 0, 7, 5, IN, 2, 64, 0, 0, 7, 5, OUT, 2, 64, 0, 0])
 CONFIG = bytes([9, 2]) + struct.pack("<H", 9 + len(BODY)) + bytes([1, 1, 0, 0x80, 50]) + BODY
@@ -83,11 +83,16 @@ class Hub(Kombi):
     def control(self, ident, hdr):
         ep, req, rtype, _, value, index, length = struct.unpack("<BBBBHHH", hdr)
         if rtype & 0x7F == 0x23:
-            return
+            return print("OHNE ANTWORT", ident, flush=True)
         data = self.described.get(value >> 8, b"")[:length] if req == 6 else b""
         status = 4 if rtype & 0x80 and not data else 0
         n = len(data) if rtype & 0x80 else length
         self.send(CONTROL, ident, struct.pack("<BBBBHHH", ep, req, rtype, status, value, index, n), data)
+
+    def handle(self, typ, ident, body):
+        if typ == CANCEL:
+            return print("ZURUECKGENOMMEN", ident, flush=True)
+        super().handle(typ, ident, body)
 
 
 if __name__ == "__main__":
