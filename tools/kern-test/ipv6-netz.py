@@ -314,8 +314,12 @@ class Guest:
         return self.out[since:]
 
     def run(self, part, seconds=120):
-        since = self.start(f"/bin/ip6test {part}")
+        return self.verdict(part, self.start(f"/bin/ip6test {part}"), seconds)
+
+    def verdict(self, part, since, seconds):
+        """Its last line, and the prompt after it: what is typed before that goes to the program."""
         m = self.wait(rf"IP6TEST-{part}: (ALLES OK|FEHLER)", seconds, since)
+        self.wait(rf"IP6TEST-{part}: (?:ALLES OK|FEHLER)[^\n]*\n[^>]*ultar-kern[^\n>]*> ", 20, since)
         return bool(m) and m.group(1) == "ALLES OK"
 
 
@@ -420,7 +424,7 @@ def main():
                 since = guest.start("/bin/ip6test dienst")
                 if guest.wait("DIENST BEREIT", 30, since):
                     found = attacks(net, ip(own), ip(m.group(2)))
-                parts["dienst"] = bool(guest.wait("IP6TEST-dienst: ALLES OK", 60, since))
+                parts["dienst"] = guest.verdict("dienst", since, 60)
                 state = guest.do("cat /sys/class/net/eth0/ultar_ipv6")
                 net.flags = 0x80
                 # (a router says it again and again: one that is lost on a busy computer does not count)
