@@ -4,6 +4,7 @@
 mod common;
 
 use common::*;
+use ultar_bus::messages::mesh::DeviceKind;
 use ultar_files::action::{Command, Target};
 use ultar_files::fs::{AreaId, Loc};
 use ultar_files::outer::{SHARE_APP, SHARE_DEVICE, SHARE_PAGE};
@@ -47,6 +48,7 @@ fn start(r: &Root, places: &Places, lang: Lang, size: Size) -> App {
     let device = |id: &str, name: &str, reachable| Device {
         id: id.into(),
         name: name.into(),
+        kind: DeviceKind::Phone,
         reachable,
     };
     let (phone, laptop) = (device("km1", "KM One", true), device("nb", "Laptop", false));

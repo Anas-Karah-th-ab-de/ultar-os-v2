@@ -26,8 +26,8 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   ort <name> <text>      wo der Text steht: {namex} {namey} seine Mitte, {nameb} seine Breite in Pixeln, {namef} die Farbe links daneben (#rrggbb);
                          damit urteilt z. B. `root? ^ja$ :: [ {ax} -lt {bx} ] && echo ja`
   esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC: `esp U 1`, `esp BT T hallo`;
-                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs); `esp? <regex> :: <befehl>` fragt
-                         bis zu 30 s lang, bis die Antwort passt
+                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs), `esp QR <text>` einen QR-Code
+                         dieses Textes; `esp? <regex> :: <befehl>` fragt bis zu 30 s lang, bis die Antwort passt
   frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s)
   helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: tool=… outcome=…) müssen passen; `helfer! <regex>` dürfen nicht passen
   neu                    alle Apps beenden, Startmenü zu"""
@@ -85,8 +85,8 @@ def foto(name):
         with open(os.path.join(AUS, name + ".png"), "wb") as f: f.write(d)
     return d
 LESER = [os.environ.get("GUI_LESEN", "geraet"), 0]   # wer liest; wie oft das Gerät hintereinander nicht antwortete
-def geraet():
-    for v in range(40):   # liest das Gerät gerade für eine App, ist seine Texterkennung kurz belegt; auf einem ausgelasteten Rechner läuft die Frist ab
+def geraet(male=40):
+    for v in range(male):   # liest das Gerät gerade für eine App, ist seine Texterkennung kurz belegt; auf einem ausgelasteten Rechner läuft die Frist ab
         rc, o = roh("lesen")
         if not re.search("Busy|timed out", o): break
         time.sleep(0.5)
@@ -109,7 +109,7 @@ def knoepfe(bild):   # gefüllte (goldene) Knöpfe: ihre dunkle Schrift übersie
             x, y = rand.pop(); x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
             for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
                 if n in offen: offen.remove(n); rand.append(n)
-        if 4 < x1 - x0 < 60 and 1 < y1 - y0 < 9: yield x0 * 8, y0 * 8, (x1 + 1) * 8, (y1 + 1) * 8
+        if 4 < x1 - x0 < 200 and 1 < y1 - y0 < 9: yield x0 * 8, y0 * 8, (x1 + 1) * 8, (y1 + 1) * 8
 def tesseract_zeilen(png):   # drei Blicke nebeneinander: normale Schrift, graue Schrift, gefüllte Knöpfe
     from PIL import Image
     bild, laeufe, out = Image.open(io.BytesIO(png)).convert("RGB"), [], []; rot = bild.getchannel("R")
@@ -142,17 +142,20 @@ def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
             out.append((x + b * (i + j) / 2 / l, y + h / 2, t, b * (j - i) / l))
     out = [f for i, f in enumerate(out) if not any(abs(f[0] - o[0]) < 14 and abs(f[1] - o[1]) < 9 for o in out[:i])]   # zweimal gelesen, einmal da
     return sorted(out, key=lambda f: (round(f[1] / 12), f[0]))
-def funde(phrase, zl=None):
+GELESEN = [""]   # was `warte` und `da` zuletzt lasen: ein `merke` gleich dahinter liest nicht noch einmal (auf einem ausgelasteten Rechner 20 s)
+def funde(phrase, zl=None, grob=True):
     a = zeilen() if zl is None else zl; f = suche(phrase, a)
     # was der eine nicht findet, liest der andere noch einmal: manchen Systemdialog lässt die Aufnahme des Geräts einfach aus
-    b = None if f or zl is not None else geraet() if LESER[0] == "tesseract" else tesseract_zeilen(foto(None))
-    return f or suche(phrase, b or []) or suche(phrase, a, True) or suche(phrase, b or [], True)
+    b = None if f or zl is not None else geraet(2) if LESER[0] == "tesseract" else tesseract_zeilen(foto(None))
+    if zl is None: GELESEN[0] = "\n".join(l[4] for l in a + (b or []))
+    return f or suche(phrase, b or []) or (suche(phrase, a, True) or suche(phrase, b or [], True) if grob else [])
 def warte(phrase, s=15, weg=False):
-    t = time.time()
-    while True:
-        f = funde(phrase)
+    t, frei, blick = time.time(), weg, 0
+    while True:   # erst zweimal genau hinsehen: „Installiert“ steht schon da, während „Installieren“ noch kommt
+        f = funde(phrase, grob=weg or blick > 1); blick += 1
         if bool(f) != weg: return f
-        if time.time() - t > s: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
+        if not frei and time.time() - t > 4: bef("rollen 0.5 0.002 0"); frei = True   # der Zeiger steht vom letzten Klick vielleicht darauf
+        if time.time() - t > s and blick > 2: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
         time.sleep(0.5)
 def klick(arg, art="links"):
     m = re.match(r"(.*?)(?: #(-?\d+))?(?: @(-?\d+),(-?\d+))?(?: >(0?\.\d+))?$", arg); ph, n = m[1], int(m[2] or 1)
@@ -183,6 +186,8 @@ def anmelden():   # gesperrt ist, solange das Gerät seinen eigenen Bildschirm n
     if JETZT[0] not in WACHT: root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACHT.add(JETZT[0])
 def esp(was, neben):
     hier = os.path.dirname(os.path.abspath(__file__)); pc = lambda p: subprocess.run(["wslpath", "-w", p], capture_output=True, text=True, check=True).stdout.strip()
+    if was.startswith("QR "):
+        subprocess.run([sys.executable, f"{hier}/../bios-fern/bild.py", "qr", was[3:], AUS + "/linse.jpg"], check=True); was = "J linse.jpg"
     if re.match(r"J \S*\D", was):
         b = next((p for p in (os.path.join(neben, was[2:]), os.path.join(AUS, was[2:])) if os.path.exists(p)), None)
         if not b: raise Fehler("kein Bild " + was[2:])
@@ -208,9 +213,9 @@ def frage(r):
 def schritte():
     return root("ulog query --service agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-")[1]
 def merke(name, muster, cmd):
-    t = time.time()
+    t = time.time(); m = None if cmd else re.search(muster, GELESEN[0])
     while True:
-        m = re.search(muster, root(cmd)[1] if cmd else "\n".join(l[4] for l in zeilen() + tesseract_zeilen(foto(None))))
+        m = m or re.search(muster, root(cmd)[1] if cmd else "\n".join(l[4] for l in zeilen() + tesseract_zeilen(foto(None))))
         if m: MERK[name] = m[1].strip(); return
         if time.time() - t > 15: raise Fehler(f"{name}: nichts passt auf {muster}")
         time.sleep(1)
@@ -231,7 +236,7 @@ def lauf(datei, marken):
                     except Fehler as e: sag(f"   neu ({g}):", e)
             tot = False; continue
         if not ab or not aktiv or tot: continue
-        w, _, r = z.strip().partition(" "); r = re.sub(r"\{(\w+)\}", lambda m: MERK.get(m[1], m[0]), r)
+        w, _, r = z.strip().partition(" "); GELESEN[0] = GELESEN[0] if w == "merke" else ""; r = re.sub(r"\{(\w+)\}", lambda m: MERK.get(m[1], m[0]), r)
         try:
             if w == "wenn":
                 t, _, r = r.partition(" :: "); f = funde(t); sag(f"   wenn {t}: {'ja' if f else 'nein, ausgelassen'}"); w, _, r = r.partition(" ")

@@ -239,3 +239,22 @@ fn the_empty_page_behind_it_stays_unseen() {
     assert_eq!(b.state().tabs.active().unwrap(), &before);
     assert!(b.state().history.is_empty(), "nothing is kept");
 }
+
+/// Neither of the two is cut in any language.
+#[test]
+fn what_it_says_is_whole_in_every_language() {
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        let sites = Sites::default();
+        let mut b = browser(lang, ThemeKind::Light).with_sites(sites.clone());
+        open(&mut b, "http://192.168.1.1/");
+        nothing_cut(&mut b, &format!("ober-browser-heimnetz-{}", lang.code()));
+        let field = b.chrome().address;
+        b.open_typed("https://b.example/", field).unwrap();
+        sites.refused("b.example", Why::Unreachable);
+        let nothing = moved(&b, "", false);
+        hear(&mut b, vec![nothing]);
+        assert!(says(&mut b, "web.refused.unreachable"), "{lang:?}");
+        let name = format!("ober-browser-nicht-erreicht-{}", lang.code());
+        nothing_cut(&mut b, &name);
+    }
+}

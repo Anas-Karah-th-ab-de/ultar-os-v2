@@ -5,6 +5,7 @@
 # laufende Verbund der Person sieht es wie ein fremdes Telefon im Netz und behandelt es so: gekoppelt wird nur mit Code.
 #   sh geraet-gegenstelle.sh an [Ordner mit verbund-proben.tgz]   startet es (vorher: Einstellungen › Verbund einschalten)
 #   sh geraet-gegenstelle.sh koppeln <6 Ziffern>    mit dem Code, den die Einstellungen zeigen
+#   sh geraet-gegenstelle.sh zeigen                 zeigt selbst einen Code: was in dessen QR-Code steht (5 min gültig)
 #   sh geraet-gegenstelle.sh geraete                wen es sieht: Name, Kennung, gekoppelt|fremd, direkt|weg
 #   sh geraet-gegenstelle.sh datei                  schickt „Gruss.txt“; der Schreibtisch fragt, 1 min lang
 #   sh geraet-gegenstelle.sh ablage [Text]          „kopiert“ einen Text; er liegt drüben zum Einfügen (erst dort erlauben)
@@ -40,11 +41,12 @@ case $was in
     gesehen && gut "sieht $n"; nein "sieht den laufenden Verbund nicht (in den Einstellungen eingeschaltet?)" ;;
   koppeln) gesehen || nein "kein Gerät da"
     tu koppeln "$n" "${1:?Code}" && tu rechte "$n" ablage && gut "gekoppelt mit $n" || nein "koppeln" ;;
+  zeigen) tu verweis && gut "zeigt einen Code" || nein "zeigen" ;;
   geraete) tu geraete && gut "Geräte" || nein "Geräte" ;;
   datei) n=$(name); SAG_WARTEN=90 tu sende "$n" Gruss.txt && gut "Datei an $n" || nein "Datei nicht angenommen" ;;
   ablage) [ $# -gt 0 ] || set -- "Text vom Prüfhandy"; tu ablage "$@" && gut "kopiert: $*" || nein "ablage" ;;
   abweisen) weg verbund; rm -f "$W/beglaubigung"; verbund
     tu an; gesehen && gut "ohne Bescheinigung wieder bei $n"; nein "nicht wieder da" ;;
   aus) weg verbund; weg umfeld; rm -rf "$W"; gut "aus" ;;
-  *) sed -n '6,13p' "$0"; exit 2 ;;
+  *) sed -n '6,14p' "$0"; exit 2 ;;
 esac

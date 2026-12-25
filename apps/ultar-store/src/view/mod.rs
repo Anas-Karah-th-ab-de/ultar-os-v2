@@ -18,7 +18,7 @@ use crate::state::{OpState, Store};
 use std::collections::BTreeMap;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{Flex, Sizing};
+use ultar_ui::layout::{Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
@@ -305,6 +305,13 @@ pub(crate) fn muted(
     size: TypeSize,
 ) -> Result<NodeId, UiError> {
     ui.add(parent, paragraph(label, size, ColorRole::TextMuted))
+}
+
+/// Where the words of a card stand that are no rows, its title for one: as far from the card's
+/// edge as the text of the rows, which bring that space themselves.
+pub(crate) fn card_words(ui: &mut Ui, card: NodeId) -> Result<NodeId, UiError> {
+    let space = Padding::symmetric(Space::S16, Space::S12);
+    ui.add(card, Flex::column().gap(Space::S4).padding(space))
 }
 
 /// The summary on a card: two lines at most, the rest cut with "…" (the app page has it whole).

@@ -6,7 +6,6 @@
 mod common;
 
 use common::*;
-use ultar_ui::audit::{self, Problem};
 use ultar_ui::event::PointerButton;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::NodeId;
@@ -153,17 +152,7 @@ fn the_history_opens_from_its_menu_and_stands_under_its_days() {
 fn whole(b: &mut Browser<TestEngine>, name: &str) {
     let inset = b.ui_mut().dialog_inset().expect("the sheet");
     assert!(inset >= 16.0, "{name}: {inset}");
-    let (canvas, drawn) = audit::record(|| ultar_ui::snapshot::render(b.ui_mut()).unwrap());
-    let problems = audit::problems(&drawn);
-    let cut = |p: &&Problem| matches!(p, Problem::Cut { .. });
-    let cut: Vec<String> = problems.iter().filter(cut).map(|p| p.to_string()).collect();
-    assert!(cut.is_empty(), "{name}: {cut:?}");
-    if let Some(dir) = std::env::var_os("ULTAR_TAFELN") {
-        let png = ultar_ui::snapshot::Image::from_canvas(&canvas)
-            .encode_png()
-            .unwrap();
-        std::fs::write(std::path::Path::new(&dir).join(format!("{name}.png")), png).unwrap();
-    }
+    nothing_cut(b, name);
 }
 
 #[test]
