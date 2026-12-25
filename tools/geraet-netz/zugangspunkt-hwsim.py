@@ -93,12 +93,17 @@ def phys():
     return found
 
 
-def until(path, pattern, seconds):
+def read(path, start=0):
+    with open(path, "rb") as f:
+        f.seek(start)
+        return f.read().decode("utf-8", "replace")
+
+
+def until(path, pattern, seconds, start=0):
     end = time.time() + seconds
     while time.time() < end:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            if m := re.search(pattern, f.read()):
-                return m
+        if m := re.search(pattern, read(path, start)):
+            return m
         time.sleep(0.2)
     return None
 
@@ -132,27 +137,27 @@ def check(program, logs):
         tower = subprocess.Popen([program, first, "75", NAME, PASSWORD], stdout=out, stderr=out)
     try:
         on = until(log, r"on: .* channel (\d+)", 40)
-        right(on, "Linux takes the beacon: the network is on", open(log, encoding="utf-8").read()[-300:])
+        right(on, "Linux takes the beacon: the network is on", read(log)[-300:])
         if not on:
             return
         for tag, lines in (("wpa2", ["key_mgmt=WPA-PSK", f"psk=\"{PASSWORD}\"", "ieee80211w=0"]),
                            ("wpa3", ["key_mgmt=SAE", f"sae_password=\"{PASSWORD}\"", "ieee80211w=2"])):
+            start = os.path.getsize(log)
             s = Station(logs, tag, lines)
             joined = until(s.log, r"CTRL-EVENT-CONNECTED", 20)
-            right(joined, f"{tag}: wpa_supplicant joins", open(s.log, encoding="utf-8").read()[-500:])
+            right(joined, f"{tag}: wpa_supplicant joins", read(s.log)[-500:])
             got, said = pings() if joined else (None, "not joined")
             right(got and got[1] == "3", f"{tag}: data both ways, under the keys", said)
             s.end()
-            right(until(log, r"guests \[\[.*\n(.*\n)*.*guests \[\]", 10), f"{tag}: it says good-bye and is gone")
-            with open(log, "r+", encoding="utf-8") as f:  # (the next one is looked for in what comes after)
-                f.write(f.read().replace("guests [", "guest was ["))
+            gone = until(log, r"guests \[\[[^\n]*\n(?:[^\n]*\n)*?[^\n]*guests \[\]", 10, start)
+            right(gone, f"{tag}: it was a guest, says good-bye and is gone", read(log, start))
         s = Station(logs, "falsch", ["key_mgmt=WPA-PSK", "psk=\"ein anderes Wort\""])
         refused = until(s.log, r"WRONG_KEY|4-Way Handshake failed|pre-shared key may be incorrect", 25)
-        text = open(s.log, encoding="utf-8").read()
+        text = read(s.log)
         right(refused and "CTRL-EVENT-CONNECTED" not in text, "a wrong password does not come in", text[-500:])
         s.end()
         tower.wait(90)
-        text = open(log, encoding="utf-8").read()
+        text = read(log)
         right("ZUGANGSPUNKT: ALLES OK" in text, "the card is a station again", text[-400:])
     finally:
         if tower.poll() is None:
