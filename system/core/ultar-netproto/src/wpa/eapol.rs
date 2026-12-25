@@ -23,6 +23,8 @@ pub mod info {
     pub const VERSION: u16 = 0x0007;
     /// Version 2: HMAC-SHA1-128 MIC, AES key wrap.
     pub const VERSION_2: u16 = 2;
+    /// Version 3: AES-128-CMAC MIC, AES key wrap (the SHA-256 key management suites).
+    pub const VERSION_3: u16 = 3;
     /// Version 0: the AKM defines MIC and key wrap (SAE: AES-128-CMAC, AES key wrap).
     pub const VERSION_AKM: u16 = 0;
     /// Pairwise key.
@@ -144,14 +146,12 @@ impl KeyFrame {
     /// The MIC of this frame under `kck` as `mgmt` defines it: HMAC-SHA1-128 (WPA2-Personal,
     /// descriptor version 2) or AES-128-CMAC (SAE, descriptor version 0).
     pub fn compute_mic_for(&self, mgmt: KeyMgmt, kck: &[u8]) -> [u8; 16] {
-        match mgmt {
-            KeyMgmt::Psk => self.compute_mic(kck),
-            KeyMgmt::Sae => {
-                let mut zeroed = self.clone();
-                zeroed.mic = [0; 16];
-                aes_cmac(kck, &zeroed.to_bytes())
-            }
+        if !mgmt.newer() {
+            return self.compute_mic(kck);
         }
+        let mut zeroed = self.clone();
+        zeroed.mic = [0; 16];
+        aes_cmac(kck, &zeroed.to_bytes())
     }
 
     /// Sets the MIC of `mgmt` under `kck` and returns the bytes to send.
@@ -186,15 +186,13 @@ pub fn mic_of_bytes(mgmt: KeyMgmt, kck: &[u8], bytes: &[u8]) -> Option<[u8; 16]>
     let body_len = usize::from(be16(bytes.get(2..4)?));
     let mut whole = bytes.get(..4 + body_len)?.to_vec();
     whole.get_mut(MIC_AT..MIC_AT + 16)?.fill(0);
-    Some(match mgmt {
-        KeyMgmt::Psk => {
-            let full = hmac_sha1(kck, &[&whole]);
-            let mut mic = [0u8; 16];
-            mic.copy_from_slice(&full[..16]);
-            mic
-        }
-        KeyMgmt::Sae => aes_cmac(kck, &whole),
-    })
+    if mgmt.newer() {
+        return Some(aes_cmac(kck, &whole));
+    }
+    let full = hmac_sha1(kck, &[&whole]);
+    let mut mic = [0u8; 16];
+    mic.copy_from_slice(&full[..16]);
+    Some(mic)
 }
 
 /// The MIC the received frame `bytes` carries is right (constant-time comparison).

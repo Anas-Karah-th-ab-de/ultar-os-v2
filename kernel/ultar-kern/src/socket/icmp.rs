@@ -12,7 +12,7 @@
 //! kein gefälschtes ICMP (Umleitung, Unerreichbar), kein Mitlesen fremden Verkehrs. Ziele prüft
 //! dieselbe Sperre wie bei UDP (`NetView::may_reach`: Namensraum, „nur Internet“; Brandmauer: `sperre ziel`).
 
-use super::{device, flush, give_port, key, poll, send_ip, Sock, MAX_DGRAM, MAX_RX, SOCKS};
+use super::{device, flush, give_port, key, poll, send_over, src_over, Sock, MAX_DGRAM, MAX_RX, SOCKS};
 use crate::isolation::net::NetView;
 use crate::net::csum;
 use alloc::vec::Vec;
@@ -27,6 +27,9 @@ pub enum Icmp {
     Dgram,
     /// Roh-Socket (root): Kennung vom Programm, Empfang mit IP-Kopf.
     Raw,
+    /// Kein ICMP: EAPOL-Rahmen einer Netzkarte (`socket/eapol.rs`), sobald der Socket an sie
+    /// gebunden ist.
+    Eapol(Option<usize>),
 }
 
 /// Neuer ICMP-Socket. `Err`: negative Fehlernummer (EPERM für einen Roh-Socket ohne root,
@@ -63,7 +66,7 @@ fn echo_request(s: &mut Sock, data: &[u8], to: Option<Ip>, view: NetView) -> Res
     if !crate::firewall::ausgehend_erlaubt(crate::firewall::ICMP, ip, 0) {
         return Err(-super::EPERM);
     }
-    if !crate::vpn::allows(crate::firewall::ICMP, ip, 0) {
+    if !crate::vpn::allows(crate::firewall::ICMP, ip, 0) || !s.has_way(ip, 0) {
         return Err(-super::ENETUNREACH);
     }
     let mut m = Vec::new();
@@ -95,13 +98,14 @@ pub fn send(id: usize, data: &[u8], to: Option<Ip>) -> i64 {
     let mut ss = SOCKS.lock();
     give_port(&mut ss, id);
     let Some(s) = ss.get_mut(&id) else { return -9 };
-    let (view, ns) = (s.view(caller), s.ns);
+    let view = s.view(caller);
     let (ip, m) = match echo_request(s, data, to, view) {
         Ok(d) => d,
         Err(e) => return e,
     };
+    let sender = (s.ns, s.cards());
     drop(ss);
-    send_ip(ns, ip, if ip.is_v6() { ultar_ip6::ICMP6 } else { 1 }, &m);
+    send_over(sender, src_over(ip, sender.1), ip, if ip.is_v6() { ultar_ip6::ICMP6 } else { 1 }, &m);
     flush();
     poll();
     data.len() as i64
@@ -117,7 +121,7 @@ pub fn reply_in(ns: u64, src: Ip, packet: &[u8], body: &[u8]) {
     let ident = u16::from_be_bytes([body[4], body[5]]);
     let mut ss = SOCKS.lock();
     for (&id, s) in ss.iter_mut() {
-        if s.icmp == Icmp::No || !s.peers.contains(&(src, ident)) || !s.sees(ns, src) {
+        if !matches!(s.icmp, Icmp::Dgram | Icmp::Raw) || !s.peers.contains(&(src, ident)) || !s.sees(ns, src) {
             continue;
         }
         let msg = if s.icmp == Icmp::Raw { packet } else { body };

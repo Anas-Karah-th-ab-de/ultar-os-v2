@@ -176,6 +176,10 @@ taskd = 860
 # tells only the folder's id when something new is there. Reads names with the files group, never
 # content, never a drive; no kernel right, no network.
 folderwatch = 864
+# Sign-in to a network with 802.1X (ultar-eapd, docs/integration/netz-anmeldung.md, OFFEN-PLAN 8.5):
+# speaks EAP and TLS with a server that is checked only in the course of it; no kernel right, no
+# network, no file.
+eapd = 877
 
 [groups]
 # The seat's device nodes (input events, display): root:seat 0660, set by
@@ -230,6 +234,7 @@ notifyd = ["busd", "logd"]
 calendard = ["busd", "logd"]
 taskd = ["busd", "logd"]
 folderwatch = ["busd", "logd"]
+eapd = ["busd", "logd"]
 audiod = ["busd", "logd"]
 mediad = ["busd", "logd"]
 captured = ["busd", "logd"]

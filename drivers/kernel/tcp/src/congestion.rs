@@ -41,7 +41,7 @@ pub struct Congestion {
     /// was noticed), and why it started
     recovery: Option<(u32, Cause)>,
     /// largest window: the send buffer of the connection
-    max: u32,
+    pub(crate) max: u32,
 }
 
 impl Congestion {
@@ -112,17 +112,39 @@ impl Congestion {
         if self.duplicates != 3 {
             return Act::Nothing;
         }
+        self.lost(flight, nxt)
+    }
+
+    /// The oldest segment is lost: three duplicates say so, or the receiver's report (RFC 6675 §5
+    /// (4)). The window is halved once per recovery.
+    pub fn lost(&mut self, flight: u32, nxt: u32) -> Act {
+        if self.recovery.is_some() {
+            return Act::Nothing;
+        }
         self.ssthresh = half(flight);
         self.cwnd = self.ssthresh;
         self.recovery = Some((nxt, Cause::Duplicates));
         Act::Resend
     }
 
+    /// The repetition was lost as well: a second sign of congestion, the window is halved again
+    /// (RFC 5681 §4.3).
+    pub fn lost_again(&mut self, nxt: u32) {
+        self.ssthresh = half(self.cwnd);
+        self.cwnd = self.cwnd.min(self.ssthresh);
+        self.recovery = Some((nxt, Cause::Duplicates));
+    }
+
+    /// Whether the recovery that runs began with a timeout.
+    pub fn timed_out(&self) -> bool {
+        matches!(self.recovery, Some((_, Cause::Timeout)))
+    }
+
     /// The retransmission timer ran out (the caller sends the oldest segment again itself).
     /// `flight`: bytes in flight; `nxt`: `snd_nxt`.
     pub fn timeout(&mut self, flight: u32, nxt: u32) {
         // RFC 5681 (4): a second timeout of the same data keeps the threshold of the first
-        if !matches!(self.recovery, Some((_, Cause::Timeout))) {
+        if !self.timed_out() {
             self.ssthresh = half(flight);
         }
         self.cwnd = MSS;

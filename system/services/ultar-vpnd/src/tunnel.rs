@@ -89,6 +89,8 @@ pub struct Tunnel {
     stats: Arc<Mutex<Stats>>,
     thread: Option<std::thread::JoinHandle<()>>,
     server_route: Option<Route>,
+    /// It carries IPv6.
+    six: Arc<AtomicBool>,
 }
 
 /// `ip` lies in `net`.
@@ -108,16 +110,35 @@ pub fn contains(net: &Net, ip: &IpAddr) -> bool {
     p == 0 || (b ^ i) >> (128 - p) == 0
 }
 
-fn resolve(conf: &TunnelConf) -> Result<SocketAddr, TunnelError> {
-    let list: Vec<SocketAddr> = (conf.endpoint.host.as_str(), conf.endpoint.port)
+/// The addresses of the server, IPv4 first.
+fn resolve(conf: &TunnelConf) -> Result<Vec<SocketAddr>, TunnelError> {
+    let mut list: Vec<SocketAddr> = (conf.endpoint.host.as_str(), conf.endpoint.port)
         .to_socket_addrs()
         .map_err(|_| TunnelError::Resolve)?
         .collect();
-    list.iter()
-        .find(|a| a.is_ipv4())
-        .or(list.first())
-        .copied()
+    list.sort_by_key(SocketAddr::is_ipv6);
+    (!list.is_empty())
+        .then_some(list)
         .ok_or(TunnelError::Resolve)
+}
+
+/// The first address there is a way to (nothing is sent for that), else the first. The lock names it.
+fn choose(list: &[SocketAddr], kernel: Option<&Kernel>) -> Result<SocketAddr, TunnelError> {
+    let named = |a: &SocketAddr| kernel.map_or(Ok(()), |k| k.server(a));
+    let way = |a: &SocketAddr| {
+        let s = UdpSocket::bind(own_end(a, 0));
+        s.and_then(|s| s.connect(a)).is_ok()
+    };
+    if list.len() > 1 {
+        for a in list {
+            named(a)?;
+            if way(a) {
+                return Ok(*a);
+            }
+        }
+    }
+    named(&list[0])?;
+    Ok(list[0])
 }
 
 pub(crate) fn halves(v6: bool) -> [Net; 2] {
@@ -199,25 +220,24 @@ impl Tunnel {
     pub fn start(root: &Path, conf: &TunnelConf, index: u32) -> Result<Tunnel, TunnelError> {
         // on the Ultar kernel nothing goes around a full tunnel from here on, not even while the
         // server's name is looked for
-        let kernel = Kernel::at(root, conf);
+        let mut kernel = Kernel::at(root, conf);
         if let Some(k) = &kernel {
             k.looking()?;
         }
-        let server = resolve(conf)?;
-        if let Some(k) = &kernel {
-            k.server(&server)?;
-        }
+        let server = choose(&resolve(conf)?, kernel.as_ref())?;
         let bind = own_end(&server, conf.listen_port.unwrap_or(0));
         let tun = Tun::open(root, IFNAME)?;
         let udp = UdpSocket::bind(bind).map_err(io)?;
         udp.set_nonblocking(true).map_err(io)?;
-        let server_route = match &kernel {
+        let server_route = match &mut kernel {
             Some(k) => {
-                k.configure(tun.name(), conf)?;
+                k.configure(tun.name(), conf, &server)?;
                 None
             }
             None => configure(tun.name(), conf, &server)?,
         };
+        let six = kernel.as_ref().is_none_or(Kernel::carries_ipv6);
+        let six = Arc::new(AtomicBool::new(six));
         let tunn = Tunn::new(
             StaticSecret::from(conf.private_key.0),
             PublicKey::from(conf.peer_key),
@@ -240,6 +260,7 @@ impl Tunnel {
             wake: wake_rx,
             stop: stop.clone(),
             stats: stats.clone(),
+            six: six.clone(),
         };
         let thread = std::thread::Builder::new()
             .name("wireguard".into())
@@ -251,7 +272,13 @@ impl Tunnel {
             stats,
             thread: Some(thread),
             server_route,
+            six,
         })
+    }
+
+    /// Whether it carries IPv6 now.
+    pub fn carries_ipv6(&self) -> bool {
+        self.six.load(Ordering::Relaxed)
     }
 
     /// What the tunnel reports now.
@@ -283,6 +310,7 @@ struct Engine {
     wake: UnixStream,
     stop: Arc<AtomicBool>,
     stats: Arc<Mutex<Stats>>,
+    six: Arc<AtomicBool>,
 }
 
 impl Engine {
@@ -302,6 +330,10 @@ impl Engine {
                 timer = Instant::now();
                 if let TunnResult::WriteToNetwork(p) = self.tunn.update_timers(&mut b) {
                     let _ = self.udp.send_to(p, self.peer);
+                }
+                if let Some(k) = &mut self.kernel {
+                    let _ = k.look_again(&self.peer);
+                    self.six.store(k.carries_ipv6(), Ordering::Relaxed);
                 }
                 let (age, tx, rx, _, _) = self.tunn.stats();
                 if let Ok(mut s) = self.stats.lock() {

@@ -17,7 +17,8 @@ use ultar_bus::messages::vpn::{
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_hal_netlink::tun;
 use ultar_service::log::{Level, Record};
-use ultar_svckit::{store, Bus, Service};
+use ultar_svckit::store::{self, StoreError};
+use ultar_svckit::{Bus, Service};
 
 /// How often the tunnel's numbers are read.
 pub const TICK: Duration = Duration::from_secs(2);
@@ -51,6 +52,20 @@ pub struct VpnService {
     last: Option<VpnState>,
 }
 
+/// The wish as it was kept. A file that is there but cannot be read says nothing about what the
+/// person wanted: then the VPN counts as wanted – the lock of a full tunnel stays until they switch
+/// it off.
+fn wish(kept: Result<Wish, StoreError>) -> Wish {
+    match kept {
+        Ok(w) => w,
+        Err(StoreError::Missing) => Wish::default(),
+        Err(_) => Wish {
+            on: true,
+            last: None,
+        },
+    }
+}
+
 /// A name is 1–32 of `[a-z0-9_-]`.
 pub fn name_ok(name: &str) -> bool {
     !name.is_empty()
@@ -79,7 +94,7 @@ impl VpnService {
             }
         }
         VpnService {
-            wish: store::load(&state.join("vpn")).unwrap_or_default(),
+            wish: wish(store::load(&state.join("vpn"))),
             root,
             dir,
             profiles,
@@ -134,7 +149,11 @@ impl VpnService {
             rx_bytes: stats.rx,
             tx_bytes: stats.tx,
             dns: match (&self.tunnel, active) {
-                (Some(_), Some(c)) => c.dns.iter().map(|d| d.to_string()).collect(),
+                // (a name server nobody can ask would hold up every question)
+                (Some(t), Some(c)) => {
+                    let ok = |d: &&std::net::IpAddr| d.is_ipv4() || t.carries_ipv6();
+                    c.dns.iter().filter(ok).map(|d| d.to_string()).collect()
+                }
                 _ => Vec::new(),
             },
         }
@@ -285,6 +304,8 @@ impl Service for VpnService {
             // (the lock outlives this service: it may have ended between the wish and the lock)
             ultar::unlock(&self.root);
         } else if self.set(true, None) != VpnOutcome::Done {
+            // (also when its tunnel is not there any more: the state says so, nothing is unlocked)
+            self.failed = true;
             bus.log(Record::new(Level::Warn, "vpn.not_restored"));
         }
         self.publish(bus);
@@ -350,5 +371,16 @@ mod tests {
         assert_eq!(s.set(true, None), VpnOutcome::Unavailable);
         assert_eq!(s.remove("x"), VpnOutcome::NotFound);
         assert_eq!(s.state().status, VpnStatus::Off);
+    }
+
+    #[test]
+    fn a_wish_that_cannot_be_read_unlocks_nothing() {
+        assert!(!wish(Err(StoreError::Missing)).on, "never used");
+        assert!(wish(Err(StoreError::Damaged)).on);
+        let kept = Wish {
+            on: true,
+            last: Some("buero".into()),
+        };
+        assert_eq!(wish(Ok(kept.clone())), kept);
     }
 }

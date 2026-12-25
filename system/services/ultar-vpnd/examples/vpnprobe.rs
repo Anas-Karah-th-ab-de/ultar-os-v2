@@ -17,20 +17,27 @@ const SERVER: [u8; 32] = [0x11; 32];
 const CLIENT: [u8; 32] = [0x22; 32];
 /// Somewhere in the internet: only the tunnel can bring an answer from there.
 const FAR: &str = "93.184.216.34:7";
+const FAR6: &str = "[2606:4700::1111]:7";
 
 fn public(secret: [u8; 32]) -> [u8; 32] {
     PublicKey::from(&StaticSecret::from(secret)).to_bytes()
 }
 
-/// The answer to an IPv4 UDP packet: addresses and ports changed over (both checksums stay right).
+/// The answer to a UDP packet: addresses and ports changed over (the checksums stay right).
 fn turned(p: &[u8]) -> Option<Vec<u8>> {
-    let head = usize::from(p.first()? & 15) * 4;
-    if p[0] >> 4 != 4 || p.len() < head + 8 || p[9] != 17 {
+    let first = p.first()?;
+    // where the header ends, where the addresses begin, how long one is, the next protocol
+    let (head, at, len, proto) = match first >> 4 {
+        4 => (usize::from(first & 15) * 4, 12, 4, p.get(9)?),
+        6 => (40, 8, 16, p.get(6)?),
+        _ => return None,
+    };
+    if p.len() < head + 8 || *proto != 17 {
         return None;
     }
     let mut a = p.to_vec();
-    a[12..16].copy_from_slice(&p[16..20]);
-    a[16..20].copy_from_slice(&p[12..16]);
+    a[at..at + len].copy_from_slice(&p[at + len..at + 2 * len]);
+    a[at + len..at + 2 * len].copy_from_slice(&p[at..at + len]);
     a[head..head + 2].copy_from_slice(&p[head + 2..head + 4]);
     a[head + 2..head + 4].copy_from_slice(&p[head..head + 2]);
     Some(a)
@@ -57,7 +64,7 @@ fn server(port: u16) -> std::io::Result<()> {
                     udp.send_to(p, from)?;
                     data = &[];
                 }
-                TunnResult::WriteToTunnelV4(p, _) => {
+                TunnResult::WriteToTunnelV4(p, _) | TunnResult::WriteToTunnelV6(p, _) => {
                     if let Some(back) = turned(p) {
                         if let TunnResult::WriteToNetwork(p) = tunn.encapsulate(&back, &mut c) {
                             udp.send_to(p, from)?;
@@ -80,17 +87,27 @@ impl Checks {
     }
 }
 
-/// A datagram to [`FAR`] and back within `wait`.
-fn far_answers(wait: Duration) -> bool {
-    let Ok(s) = UdpSocket::bind("0.0.0.0:0") else {
+/// A socket for the family of `far`.
+fn socket(far: &str) -> std::io::Result<UdpSocket> {
+    let any = if far.starts_with('[') {
+        "[::]:0"
+    } else {
+        "0.0.0.0:0"
+    };
+    UdpSocket::bind(any)
+}
+
+/// A datagram to `far` and back within `wait`.
+fn answers(far: &str, wait: Duration) -> bool {
+    let Ok(s) = socket(far) else {
         return false;
     };
     let end = Instant::now() + wait;
     let _ = s.set_read_timeout(Some(Duration::from_millis(500)));
     let mut b = [0; 32];
     while Instant::now() < end {
-        let sent = s.send_to(b"durch den tunnel", FAR).is_ok();
-        if sent && matches!(s.recv_from(&mut b), Ok((16, from)) if from.to_string() == FAR) {
+        let sent = s.send_to(b"durch den tunnel", far).is_ok();
+        if sent && matches!(s.recv_from(&mut b), Ok((16, from)) if from.to_string() == far) {
             return true;
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -103,16 +120,35 @@ fn lock() -> String {
     text.lines().next().unwrap_or("?").to_owned()
 }
 
-fn refused() -> bool {
-    let sent = UdpSocket::bind("0.0.0.0:0").and_then(|s| s.send_to(b"x", FAR));
+fn refused(far: &str) -> bool {
+    let sent = socket(far).and_then(|s| s.send_to(b"x", far));
     sent.is_err_and(|e| e.raw_os_error() == Some(101))
+}
+
+/// IPv6 of the whole device, as the setting `network.ipv6` switches it.
+fn ipv6(on: bool) -> bool {
+    let line = if on { "ipv6 an" } else { "ipv6 aus" };
+    std::fs::write("/proc/ultar/firewall", line).is_ok()
+}
+
+/// Whether `f` holds within three seconds (the numbers of the tunnel are read four times a second).
+fn soon(f: impl Fn() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(3);
+    while !f() {
+        if Instant::now() > end {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    true
 }
 
 fn client(ip: &str, port: &str) -> u32 {
     use base64::Engine;
     let text = |k: [u8; 32]| base64::engine::general_purpose::STANDARD.encode(k);
     let conf = format!(
-        "[Interface]\nPrivateKey = {}\nAddress = 10.9.0.2/32\nDNS = 10.9.0.1\n[Peer]\nPublicKey = {}\n\
+        "[Interface]\nPrivateKey = {}\nAddress = 10.9.0.2/32, fd00:9::2/128\nDNS = 10.9.0.1, fd00:9::1\n\
+         [Peer]\nPublicKey = {}\n\
          Endpoint = {ip}:{port}\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 5\n",
         text(CLIENT),
         text(public(SERVER))
@@ -132,32 +168,33 @@ fn client(ip: &str, port: &str) -> u32 {
         lock() == format!("nur {ip} {port}"),
         &format!("the lock holds ({})", lock()),
     );
+    let wait = Duration::from_secs(20);
+    c.check(answers(FAR, wait), "the internet answers through the tunnel");
+    c.check(s.state().dns == ["10.9.0.1"], "IPv6 is off: no name server with an IPv6 address");
+    c.check(ipv6(true), "IPv6 on");
+    c.check(answers(FAR6, wait), "and answers over IPv6 through the tunnel");
+    c.check(soon(|| s.state().dns.len() == 2), "both name servers");
     c.check(
-        far_answers(Duration::from_secs(20)),
-        "the internet answers through the tunnel",
-    );
-    // (the numbers of the tunnel are read four times a second)
-    let end = Instant::now() + Duration::from_secs(3);
-    while s.state().status != VpnStatus::Up && Instant::now() < end {
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    c.check(
-        s.state().status == VpnStatus::Up,
+        soon(|| s.state().status == VpnStatus::Up),
         &format!("state {:?}", s.state().status),
     );
     // the service ends without switching off (crash): the lock stays, the next one restores the tunnel
     drop(s);
     std::thread::sleep(Duration::from_millis(500));
-    c.check(refused(), "without the service nothing leaves");
+    c.check(
+        refused(FAR) && refused(FAR6),
+        "without the service nothing leaves, over IPv6 neither",
+    );
     let mut s = VpnService::new("/".into(), PathBuf::from("/tmp/vpnprobe"));
     c.check(
         s.set(true, Some("probe".into())) == VpnOutcome::Done,
         "the next service brings it back",
     );
-    c.check(far_answers(Duration::from_secs(20)), "and it carries again");
+    c.check(answers(FAR, wait) && answers(FAR6, wait), "and it carries again");
+    c.check(ipv6(false), "IPv6 off");
     c.check(s.set(false, None) == VpnOutcome::Done, "switched off");
     std::thread::sleep(Duration::from_millis(500));
-    c.check(lock() == "aus" && !refused(), "the lock is open");
+    c.check(lock() == "aus" && !refused(FAR), "the lock is open");
     c.0
 }
 

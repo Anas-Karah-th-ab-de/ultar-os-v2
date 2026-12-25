@@ -392,3 +392,18 @@ pub fn from_80211(header: &[u8], body: &[u8], split: bool) -> Option<Vec<u8>> {
 pub fn ethertype(body: &[u8]) -> Option<u16> {
     (body.len() >= 8 && body[..6] == SNAP).then(|| u16::from_be_bytes([body[6], body[7]]))
 }
+
+/// Whether our own RSN element (whole: id and length first) demands protected management frames.
+pub fn rsn_wants_mfp(rsn: &[u8]) -> bool {
+    // version, group cipher, then two lists with their counts, then the capabilities
+    let count = |at: usize| {
+        let c = rsn.get(at..at + 2)?;
+        Some(usize::from(u16::from_le_bytes([c[0], c[1]])))
+    };
+    let caps = || {
+        let akms = 10 + 4 * count(8)?;
+        let caps = akms + 2 + 4 * count(akms)?;
+        rsn.get(caps).copied()
+    };
+    rsn.first() == Some(&48) && caps().is_some_and(|c| c & 0x40 != 0)
+}

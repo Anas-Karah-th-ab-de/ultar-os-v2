@@ -4174,6 +4174,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "md4"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd76fb0fd6b2e4be62a73f8e0858ca97f81babcb1af322dcaca196f735f17f80"
+dependencies = [
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "md5"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9658,6 +9667,37 @@ dependencies = [
  "sha2 0.10.9",
  "tar",
  "toml 0.8.23",
+]
+
+[[package]]
+name = "ultar-eap"
+version = "0.9.10"
+dependencies = [
+ "des",
+ "getrandom 0.2.17",
+ "hmac 0.13.0",
+ "md4",
+ "rcgen",
+ "rustls",
+ "rustls-graviola",
+ "rustls-rustcrypto",
+ "rustls-webpki",
+ "sha1 0.11.0",
+ "subtle",
+ "webpki-roots 1.0.12",
+ "zeroize",
+]
+
+[[package]]
+name = "ultar-eapd"
+version = "0.9.10"
+dependencies = [
+ "getrandom 0.2.17",
+ "ultar-bus",
+ "ultar-eap",
+ "ultar-service",
+ "ultar-svckit",
+ "zeroize",
 ]
 
 [[package]]

@@ -6,8 +6,13 @@
 //! socket (`SO_PEERCRED`). What a process may do beyond its files is decided by its rights
 //! (`isolation/rights.rs`): changing ids freely needs the right `SET_ID`; without it a process can
 //! only move between the ids it already has, exactly as an unprivileged process on Linux.
+//!
+//! The ids here are those of the initial user namespace. What a program in another one names and is
+//! shown is translated in [`call`] (`isolation/idmaps.rs`).
 
+use crate::isolation::idmaps;
 use crate::isolation::rights::Rights;
+use crate::isolation::userns::Kind;
 use crate::syscall::with;
 
 /// Most supplementary groups of one process (the bus broker is a member of one group per
@@ -137,10 +142,11 @@ pub struct IdWindow {
 }
 
 impl IdWindow {
-    /// The window a user namespace's maps make (`isolation/userns.rs`): `[lo, hi]` from the ids `base`,
-    /// id 0 inside a cell when the map has it; `FILE_ADMIN` is not bounded by it.
-    pub fn for_userns(lo: u32, hi: u32, base: Cred, root_in_cell: bool) -> IdWindow {
-        IdWindow { lo, hi, base, root_in_cell, files: false }
+    /// The window a user namespace's maps make (`isolation/userns.rs`): `[lo, hi]` from the ids
+    /// `base`. Never a root in a cell: id 0 inside is another id here. `FILE_ADMIN` is not bounded
+    /// by it.
+    pub fn for_userns(lo: u32, hi: u32, base: Cred) -> IdWindow {
+        IdWindow { lo, hi, base, root_in_cell: false, files: false }
     }
 
     /// This window narrowed to `[lo, hi]` (never wider, the other fields as they are).
@@ -298,12 +304,6 @@ pub fn get_window_cell_root() -> i64 {
     with(|p| p.g.iso.ids.map_or(-ENODATA, |w| w.root_in_cell as i64)).unwrap_or(-ENODATA)
 }
 
-/// Which ids a `set*id` call gives.
-enum Kind {
-    User,
-    Group,
-}
-
 /// Run `f` on the caller's ids; the flag says whether it holds the right `SET_ID` and its window
 /// allows every id in `wanted` (outside the window the call is judged as an unprivileged one).
 fn change(kind: Kind, wanted: &[u32], f: impl FnOnce(&mut Cred, bool) -> i64) -> i64 {
@@ -325,7 +325,8 @@ pub fn current() -> Cred {
     with(|p| p.g.iso.cred).unwrap_or(Cred::ROOT)
 }
 
-fn put_ids(ptrs: [u64; 3], ids: [u32; 3]) -> i64 {
+fn put_ids(ptrs: [u64; 3], kind: Kind, mut ids: [u32; 3]) -> i64 {
+    idmaps::show_all(kind, &mut ids);
     let ok = with(|p| ptrs.iter().zip(ids).all(|(&ptr, id)| ptr == 0 || crate::proc::write_user(p.space(), ptr, &id.to_le_bytes()))).unwrap_or(false);
     if ok {
         0
@@ -335,7 +336,7 @@ fn put_ids(ptrs: [u64; 3], ids: [u32; 3]) -> i64 {
 }
 
 fn get_groups(size: u64, ptr: u64) -> i64 {
-    let c = current();
+    let mut c = current();
     let n = c.groups().len();
     if size == 0 {
         return n as i64;
@@ -343,6 +344,7 @@ fn get_groups(size: u64, ptr: u64) -> i64 {
     if (size as usize) < n {
         return -EINVAL;
     }
+    idmaps::show_all(Kind::Group, &mut c.groups[..n]);
     let ok = with(|p| c.groups().iter().enumerate().all(|(i, g)| crate::proc::write_user(p.space(), ptr + 4 * i as u64, &g.to_le_bytes()))).unwrap_or(false);
     if ok {
         n as i64
@@ -357,7 +359,13 @@ fn set_groups(size: u64, ptr: u64) -> i64 {
         return -EINVAL;
     }
     let Some(raw) = with(|p| crate::proc::read_user(p.space(), ptr, n * 4)).flatten() else { return -EFAULT };
-    let wanted: alloc::vec::Vec<u32> = raw.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let mut wanted: alloc::vec::Vec<u32> = raw.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    if idmaps::setgroups_denied() {
+        return -EPERM;
+    }
+    if !idmaps::name_all(Kind::Group, &mut wanted) {
+        return -EINVAL;
+    }
     change(Kind::Group, &wanted, |c, privileged| {
         if !privileged {
             return -EPERM;
@@ -372,27 +380,41 @@ fn set_groups(size: u64, ptr: u64) -> i64 {
 
 /// The id system calls. `None`: `nr` is not one of them.
 pub fn call(nr: u64, a: [u64; 6]) -> Option<i64> {
-    let (x, y, z) = (a[0] as u32, a[1] as u32, a[2] as u32);
     let c = current();
+    // the ids given to `set*id`, as this process names them (only the arguments the call has)
+    let mut ids = [a[0] as u32, a[1] as u32, a[2] as u32];
+    let given = match nr {
+        105 | 106 => 1,
+        113 | 114 => 2,
+        117 | 119 => 3,
+        _ => 0,
+    };
+    let kind = if matches!(nr, 105 | 113 | 117) { Kind::User } else { Kind::Group };
+    if !idmaps::name_all(kind, &mut ids[..given]) {
+        return Some(-EINVAL);
+    }
+    let [x, y, z] = ids;
+    let user = |id: u32| idmaps::shown(id, KEEP).0 as i64;
+    let group = |id: u32| idmaps::shown(KEEP, id).1 as i64;
     Some(match nr {
-        102 => c.uid[0] as i64,
-        107 => c.uid[1] as i64,
-        104 => c.gid[0] as i64,
-        108 => c.gid[1] as i64,
+        102 => user(c.uid[0]),
+        107 => user(c.uid[1]),
+        104 => group(c.gid[0]),
+        108 => group(c.gid[1]),
         105 => change(Kind::User, &[x], |c, p| set_one(&mut c.uid, x, p)),
         106 => change(Kind::Group, &[x], |c, p| set_one(&mut c.gid, x, p)),
         113 => change(Kind::User, &[x, y], |c, p| set_two(&mut c.uid, x, y, p)),
         114 => change(Kind::Group, &[x, y], |c, p| set_two(&mut c.gid, x, y, p)),
         117 => change(Kind::User, &[x, y, z], |c, p| set_three(&mut c.uid, [x, y, z], p)),
         119 => change(Kind::Group, &[x, y, z], |c, p| set_three(&mut c.gid, [x, y, z], p)),
-        118 => put_ids([a[0], a[1], a[2]], c.uid),
-        120 => put_ids([a[0], a[1], a[2]], c.gid),
+        118 => put_ids([a[0], a[1], a[2]], Kind::User, c.uid),
+        120 => put_ids([a[0], a[1], a[2]], Kind::Group, c.gid),
         115 => get_groups(a[0] & 0xffff_ffff, a[1]),
         116 => set_groups(a[0], a[1]),
         // setfsuid / setfsgid: there is no separate file-system id; the call reports the effective
         // id (what Linux returns as "previous value") and changes nothing
-        122 => c.uid[1] as i64,
-        123 => c.gid[1] as i64,
+        122 => user(c.uid[1]),
+        123 => group(c.gid[1]),
         _ => return None,
     })
 }
