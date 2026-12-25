@@ -32,6 +32,9 @@ pub(super) fn sharing() -> Vec<SettingDef> {
         // Developer option: the Wi-Fi card may be an access point (`ultar-netd` `hotspot/air.rs`);
         // off until that is proven with a real card.
         SettingDef::flag("developer.wifi_hotspot", P, false).risk(Risk::AdminOnly),
+        // Developer option: a Wi-Fi connection moves on to a better access point of the same network
+        // (`ultar-netd` `wifi/roam.rs`); off until that is proven with two access points.
+        SettingDef::flag("developer.wifi_roaming", P, false).risk(Risk::AdminOnly),
     ])
 }
 

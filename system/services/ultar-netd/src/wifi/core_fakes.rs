@@ -107,6 +107,9 @@ pub struct Air {
     pub probed: Vec<Vec<u8>>,
     /// The kernel has no station (its driver started again and lost the link silently).
     pub station_gone: bool,
+    /// How the station hears its access point (`None`: -45 dBm).
+    pub dbm: Option<i8>,
+    pub scans: usize,
 }
 
 pub struct FakeAir(pub Arc<Mutex<Air>>);
@@ -294,6 +297,7 @@ impl WifiDriver for FakeAir {
     fn trigger_scan_for(&mut self, i: u32, ssids: &[Vec<u8>]) -> Result<(), NetError> {
         let mut air = self.0.lock().unwrap();
         air.probed = ssids.to_vec();
+        air.scans += 1;
         air.events.push_back(WifiEvent::ScanDone(i));
         Ok(())
     }
@@ -351,8 +355,9 @@ impl WifiDriver for FakeAir {
         Ok(())
     }
     fn signal(&mut self, _: u32, _: [u8; 6]) -> Result<Option<i8>, NetError> {
-        let gone = self.0.lock().unwrap().station_gone;
-        (!gone).then_some(Some(-45)).ok_or(NetError::Kernel(107))
+        let a = self.0.lock().unwrap();
+        let dbm = a.dbm.unwrap_or(-45);
+        (!a.station_gone).then_some(Some(dbm)).ok_or(NetError::Kernel(107))
     }
     fn next_event(&mut self) -> Result<Option<WifiEvent>, NetError> {
         Ok(self.0.lock().unwrap().events.pop_front())
@@ -370,6 +375,8 @@ pub struct Net {
     /// The kernel runs DHCP (as on Ultar); `kernel_lease` is what it holds.
     pub kernel: bool,
     pub kernel_lease: Option<Lease>,
+    /// How often the address was taken away.
+    pub taken: usize,
 }
 
 pub struct FakeIp(pub Arc<Mutex<Net>>);
@@ -420,7 +427,9 @@ impl IpLayer for FakeIp {
         Ok(())
     }
     fn deconfigure(&mut self, _: &str) -> Result<(), NetError> {
-        self.0.lock().unwrap().configured = None;
+        let mut n = self.0.lock().unwrap();
+        n.configured = None;
+        n.taken += 1;
         Ok(())
     }
     fn fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {

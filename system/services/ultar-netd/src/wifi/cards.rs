@@ -75,6 +75,7 @@ impl Cards {
             } else if self.cores.len() < MOST {
                 if let Some(mut core) = self.maker.as_mut().and_then(|m| m()) {
                     core.hold(Some(card));
+                    core.roam.on = self.own.roaming;
                     self.cores.push(core);
                 }
             }
@@ -164,9 +165,10 @@ impl Cards {
             Command::SetAuto(..) => 0,
             Command::Cards => return self.look(),
             Command::Host(..) => return self.for_several(command, now),
-            Command::Leave(..) | Command::Scan(_) | Command::Disconnect(_) | Command::Radio(_) => {
+            Command::Leave(..) | Command::Scan(_) | Command::Disconnect(_) => {
                 return self.for_several(command, now)
             }
+            Command::Radio(_) | Command::Roaming(_) => return self.for_several(command, now),
         };
         self.on(i, |c| c.command(command, now));
     }
@@ -203,6 +205,7 @@ impl Cards {
                 });
             }
             Command::Radio(on) => self.radio(on, now),
+            Command::Roaming(on) => self.roaming(on),
             Command::Host(order, plan) => self.host(order, plan, now),
             other => self.on(0, |c| c.command(other, now)),
         }

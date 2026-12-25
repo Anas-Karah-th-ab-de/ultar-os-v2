@@ -150,6 +150,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("network.ipv6", "netd"),
     // The Wi-Fi card may be an access point of the hotspot (`ultar-netd` `hotspot/air.rs`).
     ("developer.wifi_hotspot", "netd"),
+    // A connection moves on to a better access point of its network (`ultar-netd` `wifi/roam.rs`).
+    ("developer.wifi_roaming", "netd"),
     // The energy mode: the power service puts the profile in effect into `power.state` (the
     // network service weighs its ways with it) and has init tell the kernel what the
     // processor's cores prefer. At a low battery it saves by itself.
