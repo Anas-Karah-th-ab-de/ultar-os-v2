@@ -12,14 +12,13 @@ use crate::flows::{self, Event, Flow};
 use crate::origin::Origin;
 use crate::toolbox::BusTools;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
-use ultar_bus::messages::agent::{AskMode, Card, CardState};
+use std::sync::atomic::Ordering;
+use ultar_bus::messages::agent::{Answer, AskMode, Card, CardState};
 use ultar_bus::messages::folder_watch::{is_id, FolderAdded};
 use ultar_bus::messages::mesh::MeshState;
 use ultar_bus::messages::notify::{Category, Posted};
 use ultar_bus::messages::volumes::VolumesState;
-use ultar_bus::{RawEvent, Text, Topic};
+use ultar_bus::{RawEvent, Text, TextArg, Topic};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::Bus;
 
@@ -189,6 +188,7 @@ impl AgentService {
         let (id, limits) = self.begin(Origin::Flow, AskMode::Act);
         let name = flow.name.clone();
         let (audit_log, undo) = (self.guard.audit.clone(), self.guard.undo.clone());
+        let gone = self.front.gone.clone();
         let started = bus.later(move |client| {
             let tools = BusTools {
                 client,
@@ -199,7 +199,7 @@ impl AgentService {
                 limits: limits.clone(),
                 flows: None,
                 memory,
-                stop: Arc::new(AtomicBool::new(false)),
+                stop: gone.clone(),
                 audit: audit_log,
                 undo: Some(undo),
                 vain: Default::default(),
@@ -207,7 +207,8 @@ impl AgentService {
             let report = flows::run(&flow, &tools, &limits);
             store.ran(&flow.name, super::now());
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                service.flow_done(id, &flow.name, &report, bus);
+                let report = Some(&report).filter(|_| !gone.load(Ordering::SeqCst));
+                service.flow_done(id, &flow.name, report, bus);
             })
         });
         if started {
@@ -218,6 +219,36 @@ impl AgentService {
                 request: name,
                 text: Text::default(),
             });
+        }
+    }
+
+    /// A flow ended (without a `report`: the person whose flow it was has left).
+    fn flow_done(
+        &mut self,
+        id: u64,
+        name: &str,
+        report: Option<&flows::Report>,
+        bus: &Bus<'_, Self>,
+    ) {
+        self.triggers.running = false;
+        // a flow an event started that waited for this one comes next
+        self.run_waiting_flow(bus);
+        let Some(report) = report else {
+            return;
+        };
+        let answer = Answer {
+            text: Text::key("agent.says").with(TextArg::Verbatim(report.told.clone())),
+            ..Answer::default()
+        };
+        bus.publish(&Card {
+            id,
+            state: CardState::Done,
+            request: name.to_owned(),
+            text: answer.text.clone(),
+        });
+        if !self.incognito.on {
+            self.log.note(name, &answer, super::now(), false);
+            bus.retain(self.log.list());
         }
     }
 }

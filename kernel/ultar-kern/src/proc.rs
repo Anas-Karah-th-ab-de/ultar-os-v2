@@ -2327,10 +2327,8 @@ pub fn on_syscall(f: &mut TrapFrame) {
         .map(|p| (p.killed, p.g.res, crate::isolation::sysfilter::allowed(p.sysfilter.as_ref(), nr), p.zuteilfehler))
         .unwrap_or((None, crate::groups::ROOT, true, false));
     // every 64th epoll_wait/clock_gettime: whose (to find a program that spins)
-    if matches!(f.rax, 232 | 228) && crate::kernspeed::sample() {
-        if let Some(p) = mine.map(|i| &ps[i]) {
-            crate::kernspeed::spinner(p.tgid, &p.name);
-        }
+    if let Some(p) = mine.map(|i| &ps[i]).filter(|_| matches!(nr, 232 | 228) && crate::kernspeed::sample()) {
+        crate::kernspeed::spinner(p.tgid, &p.name);
     }
     drop(ps);
     let t2 = crate::arch::rdtsc();

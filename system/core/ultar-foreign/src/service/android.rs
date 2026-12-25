@@ -284,6 +284,7 @@ impl ForeignService {
         };
         let id = record.id.clone();
         self.asking.push(id.clone());
+        let asked = self.front.clone();
         // the request moves to the worker; a refused start drops it and the launcher's
         // call fails, which the app's runtime reads as a refusal
         let started = bus.later(move |client: &Client| {
@@ -294,6 +295,8 @@ impl ForeignService {
             Box::new(
                 move |s: &mut ForeignService, bus: &Bus<'_, ForeignService>| {
                     s.asking.retain(|a| a != &id);
+                    // (whoever is in front now may not be the one who was asked)
+                    let decision = decision.filter(|_| s.front == asked);
                     let granted = s.decided(&id, word, decision, bus);
                     let _ = request.reply(&AndroidLineReply {
                         answer: if granted {

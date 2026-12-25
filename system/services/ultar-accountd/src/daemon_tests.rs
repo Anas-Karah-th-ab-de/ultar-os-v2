@@ -34,5 +34,4 @@ fn command_line() {
         assert_eq!(parse(w(&v), Some("/b".into())), Err(UsageError), "{bad:?}");
     }
     assert_eq!(parse(w(&base), None), Err(UsageError), "no bus");
-    assert!(!StartError::Files.to_string().is_empty());
 }

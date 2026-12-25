@@ -286,13 +286,15 @@ tor VERBUND-ZWEI 54 'urteil=^ok +VERBUND-ZWEI' braucht=kern,programme -- bash to
 tor IPV6-E2E 39 braucht=kern -- bash tools/kern-test/ipv6-e2e.sh
 tor VPN-SPERRE 48 braucht=kern -- bash tools/kern-test/vpn-sperre.sh
 tor VPN-E2E 34 braucht=kern,programme -- bash tools/kern-test/vpn-e2e.sh
-# TCP over a way that loses segments, against Linux' TCP: SACK, timestamps, what is sent again (8.3)
-tor TCP-VERLUST 150 werkzeug=unshare,ip braucht=kern -- bash tools/kern-test/tcp-verlust.sh
+# TCP over a way that loses segments, against Linux' TCP: SACK, timestamps, what is sent again (8.3). As root: the network
+# namespace of an ordinary user has no rights where AppArmor restricts them (Ubuntu 24.04 and later, the runners)
+tor TCP-VERLUST 150 root werkzeug=unshare,ip braucht=kern -- als_root env IMG="${IMG:-}" bash tools/kern-test/tcp-verlust.sh
 # the person's rules for networks and apps with two played networks: the kernel's part, then through the network service (8.2b)
 tor KARTEN-E2E 45 braucht=kern -- bash tools/kern-test/karten-e2e.sh
 tor REGELN-E2E 60 braucht=kern,programme -- bash tools/kern-test/regeln-e2e.sh
 # signing in at a cable (802.1X): the tests' own server against wpa_supplicant, then the system's services against it (8.5)
-tor EAP-PARTNER 60 werkzeug=wpa_supplicant,unshare,openssl -- bash tools/kern-test/eap-partner.sh
+tor EAP-PARTNER 60 root werkzeug=wpa_supplicant,unshare,openssl braucht=programme \
+  -- als_root env GATE_BIN="${GATE_BIN:-}" bash tools/kern-test/eap-partner.sh
 tor EAP-E2E 150 braucht=kern,programme -- bash tools/kern-test/eap-e2e.sh
 # SSH into the Ultar kernel end to end: ultar-sshd with a fresh test key only – command + uname, exit code, scp 1 MiB up/down
 # (sha256 equal), sftp ls, a foreign key and password auth rejected, sequential and parallel sessions
@@ -312,14 +314,17 @@ tor SYSFUZZ 83 frist=900 braucht=kern -- bash tools/kern-test/sysfuzz.sh
 # 500 MiB (OFFEN-PLAN 3.16)
 tor FORK-KOPIE 60 braucht=kern -- bash tools/kern-test/fork-kopie.sh
 tor ZUTEILFEHLER 20 braucht=kern -- bash tools/kern-test/zuteilfehler.sh
-# Resource groups: the test brings the machine to its memory limits on purpose, once with 512 MiB and once with 2 GiB
-grenztest() {
-  MEM=$1 WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py "$IMG" "/bin/grenztest" > "$TMPDIR/grenz.log" 2>&1 || true
+# Resource groups: the test brings the machine to its memory limits on purpose, once with 512 MiB and once with 2 GiB; the
+# shares of the groups (part `anteile`) also with one processor, where their order alone decides who runs (OFFEN-PLAN 7.7)
+grenztest() { # MiB [part]
+  MEM=$1 WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py "$IMG" "/bin/grenztest${2:+ $2}" > "$TMPDIR/grenz.log" 2>&1 || true
   grep -aE "FEHLER|GRENZTEST" "$TMPDIR/grenz.log" | tail -40 || true
   erwartet "$TMPDIR/grenz.log" "$1 MiB: " "GRENZTEST: ALLES OK"; echo "GRENZTEST: ALLES OK ($(grep -ac '^ok ' "$TMPDIR/grenz.log") checks)"
 }
 tor "GRENZTEST (512 MiB)" 37 braucht=kern -- grenztest 512
 [ "${GRENZ_MEM:-512 2048}" = 512 ] || tor "GRENZTEST (2 GiB)" 41 braucht=kern -- grenztest 2048
+grenztest_allein() { SMP=1 grenztest 1024 anteile; }
+tor "GRENZTEST (ein Prozessor)" 40 braucht=kern -- grenztest_allein
 
 # ---- programs of other systems ----
 

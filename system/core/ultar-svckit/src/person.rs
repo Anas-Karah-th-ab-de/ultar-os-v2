@@ -25,6 +25,13 @@ impl InFront {
         changed
     }
 
+    /// Takes the news; `true` when the person who was in front has left. (Whoever comes after
+    /// nobody finds what came meanwhile: it is no other person's.)
+    pub fn left(&mut self, state: SessionState) -> bool {
+        let was = self.user.is_some();
+        self.follow(state) && was
+    }
+
     /// The account name of the person in front (`None`: nobody, or not told yet).
     pub fn user(&self) -> Option<&str> {
         self.user.as_deref()
@@ -94,9 +101,11 @@ mod tests {
         assert!(front.follow(state(Some("amal"))));
         assert!(!front.follow(state(Some("amal"))));
         assert_eq!(front.user(), Some("amal"));
-        assert!(front.follow(state(Some("omar"))));
-        assert!(front.follow(state(None)));
+        assert!(front.left(state(Some("omar"))));
+        assert!(!front.left(state(Some("omar"))));
+        assert!(front.left(state(None)));
         assert_eq!(front.user(), None);
+        assert!(!front.left(state(Some("amal"))), "nobody was there");
     }
 
     #[test]
