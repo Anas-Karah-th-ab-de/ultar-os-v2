@@ -181,6 +181,7 @@ impl App {
             if let Some(pick) = self.state.outside.pick.as_mut() {
                 if pick.purpose == ultar_bus::messages::filepick::Purpose::Save {
                     pick.name = loc.parts.pop().unwrap_or_default();
+                    self.state.outside.naming = true;
                 }
             }
             if (self.state.outside.pick.as_ref()).is_none_or(|p| p.offers(&loc.area)) {

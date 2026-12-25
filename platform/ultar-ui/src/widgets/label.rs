@@ -65,6 +65,12 @@ impl Label {
         })
     }
 
+    /// A shortcut named like the keys of the person's keyboard: `Ctrl+S` reads "Strg+S" in
+    /// German, as in the manual. `combo` is written as in the code.
+    pub fn shortcut(tr: &Translator, combo: &str) -> Label {
+        Label::data(&combo.replace("Ctrl", &tr.t("ui.keys.ctrl")))
+    }
+
     /// The catalog key, if the label has one.
     pub fn key_name(&self) -> Option<&str> {
         match self {
@@ -125,5 +131,20 @@ mod tests {
         assert_eq!(Label::key("missing.key").resolve(&tr), "missing.key");
         tr.set_lang(Lang::En);
         assert_eq!(Label::key("a").resolve(&tr), "Hello");
+    }
+
+    /// Gerätelauf 25.12.2026: the German menus said "Ctrl+O", the manual and the keys "Strg".
+    #[test]
+    fn a_shortcut_bears_the_names_of_the_keys() {
+        for (lang, catalog, shown) in [
+            (Lang::De, include_str!("../../locales/de.ftl"), "Strg+O"),
+            (Lang::En, include_str!("../../locales/en.ftl"), "Ctrl+O"),
+            (Lang::Ar, include_str!("../../locales/ar.ftl"), "Ctrl+O"),
+        ] {
+            let mut tr = Translator::empty(lang);
+            tr.add_source(lang, catalog).unwrap();
+            assert_eq!(Label::shortcut(&tr, "Ctrl+O"), Label::data(shown));
+            assert_eq!(Label::shortcut(&tr, "F5"), Label::data("F5"));
+        }
     }
 }
