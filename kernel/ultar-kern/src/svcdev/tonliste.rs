@@ -48,9 +48,9 @@ fn monitor() -> Option<String> {
     Some(who::checked(&format!("ausgang={plug}\nname={}\n", eld.name), ""))
 }
 
-/// The content of the file; `None` for a program without the right.
+/// The content of the file; `None` for a program without the right (the kernel's own shell is none).
 pub fn text() -> Option<String> {
-    if !crate::syscall::with(|p| p.g.iso.rights.has(Rights::SOUND)).unwrap_or(false) {
+    if !crate::syscall::with(|p| p.g.iso.rights.has(Rights::SOUND)).unwrap_or(true) {
         return None;
     }
     let mut out = String::new();
