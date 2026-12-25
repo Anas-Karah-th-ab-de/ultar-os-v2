@@ -4,7 +4,7 @@
 anmelden
 app settings settings://mesh
 warte Deine eigenen Geräte finden sich :: 20
-wenn Der Verbund ist aus :: klick Deine eigenen Geräte finden sich @469,-12
+wenn Der Verbund ist aus :: klick Deine eigenen Geräte finden sich @640,-12
 warte Dieses Gerät :: 15
 foto an
 root? sieht .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh an /boot/efi/ultar/geraet
