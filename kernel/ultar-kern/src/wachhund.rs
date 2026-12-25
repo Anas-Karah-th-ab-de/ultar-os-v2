@@ -1,6 +1,6 @@
 //! Hardware watchdog: the TCO timer of the Intel chipset. Once armed it restarts the computer unless the
 //! kernel reloads it in time; core 0 reloads it from its timer interrupt about once a second, and while a
-//! system call works on a disk there without one ([`works`]). A kernel
+//! system call works on a disk there without one, or on another core and core 0 waits for it ([`works`], [`waits`]). A kernel
 //! that hangs with interrupts off, deadlocks core 0 or stops after a fault gives the machine back
 //! instead of staying down until someone presses the power button.
 //!
@@ -148,9 +148,26 @@ pub fn kick() {
 /// all that time, and the watchdog restarted the machine in the middle of the file (until 25.12.2026). This hides
 /// no kernel that hangs: a disk that does not answer fails its requests after seconds.
 pub fn works() {
+    DONE.store(crate::arch::uptime_ms(), Ordering::Relaxed);
+    waits();
+}
+
+/// When a disk finished a request last, on any core (ms since the start).
+static DONE: AtomicU64 = AtomicU64::new(0);
+/// A request that works on is over before this.
+const REQUEST_MS: u64 = 30_000;
+
+/// Core 0 stands still, its interrupts off, until another core gives something back (an address space, the file
+/// systems) that it has for the whole of such a system call. It reloads the watchdog as long as that core's disk
+/// finishes requests: until 25.12.2026 a program that stored a large file in one thread and went on in another one
+/// restarted the machine, when the other one was on core 0.
+pub fn waits() {
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    if crate::percpu::id() != 0 {
+        return;
+    }
     let now = crate::arch::uptime_ms();
-    if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) {
+    if now >= NEXT.load(Ordering::Relaxed) && now.saturating_sub(DONE.load(Ordering::Relaxed)) < REQUEST_MS {
         NEXT.store(now + 1000, Ordering::Relaxed);
         kick();
     }

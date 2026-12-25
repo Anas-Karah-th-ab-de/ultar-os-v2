@@ -172,6 +172,7 @@ pub fn enter() -> bool {
     // SAFETY: this core's own slot (see `Slot`).
     let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return false };
     while sp.smp.busy.swap(true, Ordering::Acquire) {
+        crate::wachhund::waits();
         crate::arch::pause();
     }
     s.held.store(true, Ordering::Relaxed);

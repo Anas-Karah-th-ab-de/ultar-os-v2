@@ -13,7 +13,8 @@
 #      stack the scheduler loop of the first core stays on; nobody writes into the one of another core,
 #   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine; counter-check: with the watchdog's
 #      action switched off in QEMU (-action watchdog=none) the same hang is never ended – the restart came from it,
-#   5. a system call that stores a file on a slow disk for longer than the watchdog waits is no hang: the machine runs on.
+#   5. a system call that stores a file on a slow disk for longer than the watchdog waits is no hang: the machine runs on, also
+#      when core 0 only waits for the core that stores.
 # IMG=<esp image of the shipped kernel> (default out/ultar-kern-esp.img, built by build-kern.sh IMG=1); TESTKERN=<efi>
 # (vorbau.sh kern-panik): the test kernel already built.
 # Ends with "PANIK-TEST: ALLES OK (<n> checks)" or "PANIK-TEST: FEHLER".
@@ -113,11 +114,18 @@ check "watchdog counter-check: without its restart the hang is never ended (it w
 # watchdog (10 s) meanwhile. Each finished request does: until 25.12.2026 the machine was restarted in the middle of the file
 mke2fs -q -t ext4 "$W/langsam.ext4" 96M
 python3 tools/kern-test/gptimg.py "$W/langsam.img" "ultar-data:linux:$W/langsam.ext4"
-QARGS="-drive file=$W/langsam.img,if=none,id=c,format=raw,throttling.bps-write=1500000 -device virtio-blk-pci,drive=c" SMP=1 MEM=1536 WAIT=200 \
+LANGSAM="-drive file=$W/langsam.img,if=none,id=c,format=raw,throttling.bps-write=1500000 -device virtio-blk-pci,drive=c"
+QARGS=$LANGSAM SMP=1 MEM=1536 WAIT=200 \
   q "$W/test.img" "/bin/busybox time /bin/busybox dd if=/dev/zero of=/data/gross bs=1M count=48 conv=fsync" > "$W/langsam.log" 2>&1
 s=$(sed -nE 's/.*real[[:space:]]+([0-9]+)m ([0-9]+)\..*/\1 \2/p' "$W/langsam.log" | tail -1 | awk '{ print $1 * 60 + $2 }')
 check "slow disk: storing the file took longer than the watchdog waits (${s:-no end} s, over 20)" "$([ "${s:-0}" -gt 20 ]; echo $?)"
 check "slow disk: the machine was not restarted meanwhile" "$(grep -aq "Hardware-Wachhund aktiv" "$W/langsam.log" && grep -aq "QEMU-ENDE: lief noch" "$W/langsam.log"; echo $?)"
+# the same stored by one thread on the second processor, while another one of the program computes on the first: at its next tick that
+# one waits in the kernel for the other to leave it, its interrupts off (one thread of an address space at a time, paging/mark.rs)
+QARGS=$LANGSAM SMP=2 MEM=1536 WAIT=200 q "$W/test.img" "/bin/grossdatei warten /data" > "$W/warten.log" 2>&1
+s=$(sed -nE 's/.*GROSSDATEI: GEWARTET ([0-9]+).*/\1/p' "$W/warten.log" | tail -1)
+check "slow disk: the first processor waited for the one that stores longer than the watchdog does (${s:-no end} s, over 20)" "$([ "${s:-0}" -gt 20 ]; echo $?)"
+check "slow disk: the machine was not restarted for it" "$(grep -aq "Hardware-Wachhund aktiv" "$W/warten.log" && grep -aq "QEMU-ENDE: lief noch" "$W/warten.log"; echo $?)"
 
 # the test kernel must never lie where the shipped one is looked for
 check "the shipped kernel is still the one in the target directory (FERNTEST=AUS, no TESTFEHLER)" "$(FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi >/dev/null 2>&1; echo $?)"

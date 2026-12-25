@@ -263,6 +263,15 @@ stuecke = ["kern-panik"]
 rot = 'FAIL  slow disk: the machine was not restarted meanwhile'
 
 [[probe]]
+tor = ["PANIK-TEST"]
+fehler = "the first processor waits for another one that stores a large file, and the watchdog runs out"
+datei = "kernel/ultar-kern/src/paging/mark.rs"
+alt = 'crate::wachhund::waits();'
+neu = ''
+stuecke = ["kern-panik"]
+rot = 'FAIL  slow disk: the machine was not restarted for it'
+
+[[probe]]
 tor = ["FERNTEST-ENDE"]
 fehler = "a hanging kernel does not end the remote test"
 datei = "kernel/ultar-kern/src/ferntest.rs"

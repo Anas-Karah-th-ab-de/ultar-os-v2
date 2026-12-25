@@ -47,7 +47,15 @@ impl<T> Turns<T> {
             return g;
         }
         self.waiting.fetch_add(1, Ordering::SeqCst);
-        let g = self.inner.lock();
+        let g = loop {
+            if let Some(g) = self.inner.try_lock() {
+                break g;
+            }
+            while self.inner.is_locked() {
+                crate::wachhund::waits();
+                crate::arch::pause();
+            }
+        };
         self.last.store(crate::arch::uptime_ns(), Ordering::Relaxed);
         self.waiting.fetch_sub(1, Ordering::SeqCst);
         g
