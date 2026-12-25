@@ -177,7 +177,11 @@ fn a_large_workbook_is_saved_beside_the_window() {
     let mut wb = Workbook::new();
     (0..60_000).for_each(|n| wb.sheets[0].set(n / 6, n % 6, "text"));
     file::save(&path, &wb, Format::Xlsx, 0).unwrap();
-    let a1 = || file::open(&path).unwrap().book.sheets[0].get(0, 0).to_owned();
+    let a1 = || {
+        file::open(&path).unwrap().book.sheets[0]
+            .get(0, 0)
+            .to_owned()
+    };
     let mut a = app(&d, Lang::En, ThemeKind::Dark, WIDE);
     a.loaded(path.clone(), file::open(&path)).unwrap();
     put(&mut a, 0, 0, "1");

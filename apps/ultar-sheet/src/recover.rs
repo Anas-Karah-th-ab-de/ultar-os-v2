@@ -357,7 +357,13 @@ mod tests {
             std::thread::yield_now();
         }
         let file = r.slot.as_ref().unwrap().file(DATA);
-        let read = || Recovery::load(&Found { file: file.clone(), of: None }).unwrap();
+        let read = || {
+            Recovery::load(&Found {
+                file: file.clone(),
+                of: None,
+            })
+            .unwrap()
+        };
         assert_eq!(read().sheets[0].get(3000, 0), "before");
         assert_eq!(read().sheets[0].cells.len(), 3001);
         assert!(written(&mut r, &b));

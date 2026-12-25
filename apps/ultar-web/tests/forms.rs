@@ -93,7 +93,10 @@ fn only_the_page_in_front_speaks_up() {
     assert!(!says(&mut b, "web.form.empty"));
     let start = front(&b);
     lacks(&mut b, start, FormKind::Empty, "");
-    assert!(!says(&mut b, "web.form.empty"), "the start page has no form");
+    assert!(
+        !says(&mut b, "web.form.empty"),
+        "the start page has no form"
+    );
     b.select_tab(0).unwrap();
     lacks(&mut b, behind, FormKind::Empty, "");
     assert!(says(&mut b, "web.form.empty"));
