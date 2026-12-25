@@ -52,6 +52,10 @@ PROGRAMS = {
 }
 
 
+# What Wine's server says when it breaks off: its own checks, and those of the C library
+BROKEN = re.compile(rb"FOREIGN-APP: AUS [^\r\n]*(?:release_object|corrupted |free\(\): |wineserver: [^\r\n]*failed)[^\r\n]*")
+
+
 class Tisch(af.Machine):
     """The machine with the program's window on its screen."""
 
@@ -304,6 +308,13 @@ def closed(m, program, box):
     note("schliessen", "its own button closed the window and ended the program")
 
 
+def whole(m):
+    """Nothing the program runs on broke off on the way (Wine's server did at nearly every end while it could not signal
+    the Windows processes, E-12)."""
+    if (broken := BROKEN.search(m.buf)):
+        raise Fehler(broken.group(0).decode("utf-8", "replace").strip())
+
+
 def main():
     img, disk, prefix, file = sys.argv[1:5]
     os.environ.setdefault("MEM", "4096")
@@ -325,6 +336,7 @@ def main():
             answers(m, box)
         box = pulled(m, box)
         closed(m, program, box)
+        whole(m)
         at = m.tell("weiter")
         m.reply(rb"FOREIGN-APP-KERN: ALLES OK", WAIT, at)
         print(f"FOREIGN-FENSTER: ALLES OK ({app}: window, input, menu, size, closed, removed)")
