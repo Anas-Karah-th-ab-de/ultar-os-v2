@@ -22,9 +22,9 @@ use ultar_backup::vault::{found, Fault, Version};
 
 const WORDS: &str = "drei Birnen im Mai";
 /// Most that `alles` reads, as a multiple of the backup: brought back, checked, read to be damaged
-/// and checked again make four. On a FAT the kernel copies a file that gets another name, and each
-/// piece of a backup gets its own when it is whole: five to seven (25.12.2026).
-const MOST_READ: u64 = 8;
+/// and checked again make four, the folders on the way to every file the rest (4.4 on FAT, 5.9 on
+/// exFAT, 25.12.2026).
+const MOST_READ: u64 = 7;
 
 fn fail(what: &str) -> ! {
     println!("SICHERUNG: FAIL {what}");
