@@ -1,4 +1,4 @@
-// Prüfgerät für Ultar auf einem ESP32-S3: Tastatur, Maus und Kamera am USB, Tastatur und Maus über Bluetooth LE.
+// Prüfgerät für Ultar auf einem ESP32-S3: Tastatur, Maus und Kamera am USB, Tastatur und Maus über Bluetooth LE, WLAN.
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -32,5 +32,10 @@ void ton_start(void);
 void funk_start(void);
 bool funk(const char *befehl, char *aus, size_t n);  // Befehle hinter „BT “; aus: Antwort oder Grund
 
+void wlan_start(void);
+bool wlan(const char *befehl, char *aus, size_t n);  // Befehle hinter „WLAN “; aus: Antwort oder Grund
+
 uint32_t merke(const char *name, uint32_t sonst);  // Einstellungen, die einen Neustart überstehen
 void merken(const char *name, uint32_t wert);
+const char *merke_text(const char *name, const char *sonst, char *aus, size_t n);  // höchstens 15 Zeichen Name
+void merken_text(const char *name, const char *wert);
