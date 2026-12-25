@@ -63,6 +63,7 @@ for t in patchelf readelf ${QEMU:+"$QEMU"} tar zstd; do command -v "$t" >/dev/nu
 fail() { echo "WEB-BUNDLE: ERROR ($*)" >&2; exit 1; }
 is_elf() { [ "$(head -c4 "$1" 2>/dev/null | od -An -c | tr -d ' ')" = '177ELF' ]; }
 
+out=$(realpath -m "$out") # (the loader names whole paths: with a relative folder every library counted as outside)
 rt="$out/runtime"; tree="$out/tree"; root="$tree$BUNDLE"
 rm -rf "$out"; mkdir -p "$rt" "$root"/{lib,libexec,share,etc/fonts}
 tar --zstd -xf "$runtime" -C "$rt" --no-same-owner --exclude='./dev/*' 2>/dev/null || tar --zstd -xf "$runtime" -C "$rt" --no-same-owner
