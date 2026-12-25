@@ -376,3 +376,21 @@ fn a_tunnel_comes_from_its_file_and_goes_after_a_question() {
     press(&mut app, Act::DialogOk);
     assert_eq!(names(&world), ["office"]);
 }
+
+/// The question names a tunnel; another program takes the one above it away before the person
+/// answers. "Remove" means the tunnel that was asked about.
+#[test]
+fn a_question_keeps_to_its_tunnel_while_the_list_changes() {
+    let world = world();
+    let saved = |names: &[&str]| {
+        world.borrow_mut().system.connect.rules.net.vpn = Some(vpn(names));
+    };
+    saved(&["home", "office", "travel"]);
+    let mut app = open(&world, Lang::En, SubPage::NetVpn);
+    press(&mut app, net(NetAct::VpnRemove(1)));
+    saved(&["office", "travel"]);
+    app.poll().unwrap();
+    press(&mut app, Act::DialogOk);
+    assert_eq!(last(&world), "vpn.remove office");
+    assert!(!said(&mut app).contains("home"), "and then the new list");
+}

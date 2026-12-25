@@ -261,6 +261,29 @@ impl World {
         Daemon(cmd.spawn().unwrap())
     }
 
+    /// A client as `identity` that told what the mesh tells of itself (`mesh.state`, retained as
+    /// long as it is there): the paired devices `ids`, connected, each called like its id.
+    pub fn mesh(&self, identity: &str, ids: &[&str]) -> Client {
+        use ultar_bus::messages::mesh::{DeviceKind, MeshState, Peer};
+        let peer = |id: &&str| Peer {
+            id: (*id).to_owned(),
+            name: (*id).to_owned(),
+            kind: DeviceKind::Desktop,
+            capabilities: Vec::new(),
+            paired: true,
+            reachable: true,
+            rights: Vec::new(),
+        };
+        let client = self.client(identity);
+        let state = MeshState {
+            enabled: true,
+            peers: ids.iter().map(peer).collect(),
+            ..MeshState::default()
+        };
+        client.publish(&state).unwrap();
+        client
+    }
+
     /// A stand-in service: `handle` answers every call to `service`.
     pub fn serve(
         &self,

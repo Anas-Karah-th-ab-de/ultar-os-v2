@@ -189,18 +189,15 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
             *size = app.ui.size();
             app.rebuild()?;
         }
-        while let Ok((path, result)) = s.loaded.try_recv() {
-            app.loaded(path, result)?;
-        }
-        app.take_picked()?;
-        app.poll_save()?;
-        app.poll_print()?;
-        while let Some(picked) = s.picker.take() {
-            match picked {
-                Picked::Open(file, name) => app.picked_open(file, &name)?,
-                Picked::Save(file, name) => app.picked_save(file, &name)?,
-                Picked::Failed => app.pick_failed()?,
+        // (what comes by itself builds the window anew: it waits for the person's hand)
+        if !app.ui.is_busy() {
+            while let Ok((path, result)) = s.loaded.try_recv() {
+                app.loaded(path, result)?;
             }
+            app.take_picked()?;
+            app.poll_save()?;
+            app.poll_print()?;
+            deliver(&s.picker, app)?;
         }
         for key in keys {
             app.key(key)?;
@@ -231,6 +228,18 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
     }
     s.window.draw().map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+/// Hands what the picker brought (`launcher.pick`) to the app.
+fn deliver(picker: &Picker, app: &mut SheetApp) -> Result<(), ultar_ui::ui::UiError> {
+    while let Some(picked) = picker.take() {
+        match picked {
+            Picked::Open(file, name) => app.picked_open(file, &name)?,
+            Picked::Save(file, name) => app.picked_save(file, &name)?,
+            Picked::Failed => app.pick_failed()?,
+        }
+    }
+    Ok(())
 }
 
 /// Does what the app asked of the window; `false` for closing.

@@ -1,4 +1,5 @@
 # Programme aus anderen Systemen: 2.21a, 3.1, 2.19, 2.20, 3.21, 9.6d (Kapitel docs/technik/apps.md, Skripte tools/foreign/geraet-*.sh).
+# (Ein Befehl darf 600 s dauern: lange Einbauten warten in Stücken von 400 s, jede weitere Zeile endet sofort, wenn der Einbau fertig ist.)
 # Vorher das Bündel (linux.tar, *.deb, *.msi, *.exe, asktest.apk, foreigninstall, geraet-*.sh) nach /data/ultar/entwickler-heim/geraet-fremd legen
 # (vmlege.ps1 <ziel> <ordner> geraet-fremd; 2,4 GB). Reihenfolge einhalten: Ein Bereich lässt sich nur tauschen, solange kein Programm darin steckt.
 == vor Anmelden, Bündel an seinen Platz, Skripte dieses Zweigs
@@ -16,15 +17,17 @@ root? GERAET-EINBAU: ZEITEN OK :: sh /data/geraet-fremd/geraet-einbau.sh zeit
 # Größe und Prüfsumme stimmen, statt sie zu laden; alles andere bleibt gleich (Prüfung, Kennwort, Auspacken durch das System).
 root cd /data/ultar/entwickler-heim/baustein 2>/dev/null && for f in foreign.*; do [ -f "$f" ] && mv $f /data/ultar/areas/downloads/ && chown $(stat -c %u:%g /data/ultar/areas/downloads) /data/ultar/areas/downloads/$f && chmod 644 /data/ultar/areas/downloads/$f; done; true
 root rm -f /data/geraet-fremd/bau.log; setsid sh /data/geraet-fremd/geraet-bausteine.sh foreign.linux-programs > /data/geraet-fremd/bau.log 2>&1 < /dev/null &
-root for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root? wartet auf das Kennwort :: for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
+root for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root? wartet auf das Kennwort :: for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
 warte Kennwort von
 foto dialog
 kennwort
-root for i in $(seq 280); do grep -qE 'auspacken|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 1; done; date +%s > /tmp/bau-ab
-root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; date +%s > /tmp/bau-bis
-root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; date +%s > /tmp/bau-bis; done
-root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; date +%s > /tmp/bau-bis; done
+root for i in $(seq 200); do grep -qE 'auspacken|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 1; done; date +%s > /tmp/bau-ab
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; date +%s > /tmp/bau-bis
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; date +%s > /tmp/bau-bis; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; date +%s > /tmp/bau-bis; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; date +%s > /tmp/bau-bis; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; date +%s > /tmp/bau-bis; done
 root? GERAET-BAUSTEINE: ALLES OK :: cat /data/geraet-fremd/bau.log # .sh
 root echo "ausgepackt in $(($(cat /tmp/bau-bis) - $(cat /tmp/bau-ab))) s"
 foto danach
@@ -32,24 +35,26 @@ foto danach
 # Direkt nach 2.21a, bevor ein Programm eingebaut ist. Das Archiv darf wie dort vorher in entwickler-heim/baustein liegen.
 root cd /data/ultar/entwickler-heim/baustein 2>/dev/null && for f in foreign.*; do [ -f "$f" ] && mv $f /data/ultar/areas/downloads/ && chown $(stat -c %u:%g /data/ultar/areas/downloads) /data/ultar/areas/downloads/$f && chmod 644 /data/ultar/areas/downloads/$f; done; true
 root rm -f /data/geraet-fremd/bau.log; setsid sh /data/geraet-fremd/geraet-bausteine.sh foreign.android-apps > /data/geraet-fremd/bau.log 2>&1 < /dev/null &
-root for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root? wartet auf das Kennwort :: for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
+root for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root? wartet auf das Kennwort :: for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
 warte Kennwort von
 foto baustein
 kennwort
-root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root? GERAET-BAUSTEINE: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
+root? GERAET-BAUSTEINE: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
 foto danach
 == 3.1a Eigene Prüfapp einbauen und starten, vier Fragen am Bildschirm, ihr Fenster, ihre Mitteilung
 # Der erste Start übersetzt das Startabbild der Laufzeit: in der Probe-VM eine gute halbe Minute bis zum Fenster.
 root rm -f /data/geraet-fremd/ein.log; setsid sh /data/geraet-fremd/geraet-einbau.sh /data/geraet-fremd/asktest.apk > /data/geraet-fremd/ein.log 2>&1 < /dev/null &
-root? wartet auf das Kennwort :: for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
+root? wartet auf das Kennwort :: for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 warte Kennwort von
 foto einbau
 kennwort
-root? GERAET-EINBAU: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
+root? GERAET-EINBAU: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 merke app (foreign\.apk-\S+) :: ulaunch list
 app {app}
 warte Benachrichtigungen verwenden :: 400
@@ -67,7 +72,7 @@ warte Ultar Asktest
 foto fenster
 root? GERAET-FREMD: ALLES OK :: sh /data/geraet-fremd/geraet-fremd.sh
 # was das System der App geantwortet hat (0 = erlaubt; SMS gibt es nicht: -1), Mitteilung und Aufnahme hinter sich
-root? ^end ok :: for i in $(seq 30); do f=$(find /data/ultar/appdata/{app} -name asktest.txt | head -n 1); [ -n "$f" ] && grep -q '^end ok' "$f" && break; sleep 2; done; cat "$f"
+root? \nend ok :: for i in $(seq 30); do f=$(find /data/ultar/appdata/{app} -name asktest.txt | head -n 1); [ -n "$f" ] && grep -q '^end ok' "$f" && break; sleep 2; done; cat "$f"
 # die Mitteilung der App in der Liste hinter der Uhr
 tippe 0.967 0.975
 warte Ultar test
@@ -92,37 +97,52 @@ warte Installierte Apps
 foto danach
 == bereich Linux-Bereich dieses Stands statt des eingebauten (2.19)
 root rm -f /data/geraet-fremd/bereich.log; setsid sh /data/geraet-fremd/geraet-einbau.sh bereich /data/geraet-fremd/linux.tar > /data/geraet-fremd/bereich.log 2>&1 < /dev/null &
-root for i in $(seq 280); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
-root? GERAET-EINBAU: ALLES OK .Bereich. :: for i in $(seq 280); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done; cat /data/geraet-fremd/bereich.log
+root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
+root? GERAET-EINBAU: ALLES OK .Bereich. :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done; cat /data/geraet-fremd/bereich.log
 # Windows-Programme brauchen ein Stück Speicher unter 2 GiB; steht hier nicht „frei“, die beiden Windows-Dateien weglassen.
 root? frei :: grep 'speicher. Fenster 0x7c000000' /proc/ultar/protokoll
+== zeiten Dateizeiten bleiben: setzen, auspacken; und die Wine-Vorlage passt zum Wine des Bereichs
+# Passt sie nicht, baut sich jedes Windows-Programm beim ersten Start minutenlang einen eigenen Windows-Ordner (bis Paket f4ae4f4 so).
+root? SETZEN OK :: d=/data/geraet-fremd/zeiten; rm -rf $d; mkdir -p $d/aus; cd $d; echo a > a; touch -d '2020-01-02 03:04:05' a; tar cf t.tar a; tar -C aus -xf t.tar; stat -c '%Y %n' a aus/a; [ "$(stat -c %Y a) $(stat -c %Y aus/a)" = "1577934245 1577934245" ] && echo SETZEN OK
+root? VORLAGE OK :: cd /data/ultar/foreign/linux/usr; i=$(ls share/wine/wine/wine.inf share/wine/wine.inf 2>/dev/null | head -n 1); a=$(stat -L -c %Y $i); b=$(tr -dc 0-9 < lib/ultar/wine/prefix/.update-timestamp); echo "$i $a, Vorlage $b"; [ "$a" = "$b" ] && echo VORLAGE OK
 == 2.19 Linux- und Windows-Programme einbauen (dazu 2.20, 3.21), jedes startet und hat ein Fenster
 # In QEMU sind die Windows-Programme nur dabei, wenn die Zeile oben „frei“ sagt (-machine …,max-ram-below-4g=1879048192).
 merke win (\d+) :: grep -c 'Fenster 0x7c000000.*frei' /proc/ultar/protokoll; true
 root cd /data/geraet-fremd; f="mousepad.deb x11editor.deb gtk4editor.deb qteditor.deb"; [ {win} = 0 ] || f="$f 7z2409-x64.msi npp.8.7.1.Installer.x64.exe"; echo "$f"; rm -f ein.log; setsid sh geraet-einbau.sh $f > ein.log 2>&1 < /dev/null &
-root? wartet auf das Kennwort :: n=1; for i in $(seq 280); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
+root? wartet auf das Kennwort :: n=1; for i in $(seq 200); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 warte Kennwort von
 foto einbau
 kennwort
-root n=2; for i in $(seq 280); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
+root n=2; for i in $(seq 200); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
 wenn Kennwort von :: kennwort
-root n=3; for i in $(seq 280); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
+root n=3; for i in $(seq 200); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
 wenn Kennwort von :: kennwort
-root n=4; for i in $(seq 280); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
+root n=4; for i in $(seq 200); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
 wenn Kennwort von :: kennwort
-root n=5; for i in $(seq 280); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
+root n=5; for i in $(seq 200); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
 wenn Kennwort von :: kennwort
-root n=6; for i in $(seq 280); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
+root n=6; for i in $(seq 200); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
 wenn Kennwort von :: kennwort
-root? GERAET-EINBAU: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
+root? GERAET-EINBAU: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 # Windows-Programme richten sich beim ersten Start selbst ein: 1 bis 3 Minuten bis zum Fenster
 root rm -f /data/geraet-fremd/fremd.log; setsid sh /data/geraet-fremd/geraet-fremd.sh > /data/geraet-fremd/fremd.log 2>&1 < /dev/null &
-root for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done; cat /data/geraet-fremd/fremd.log
-root for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
-root for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
-root? GERAET-FREMD: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done; cat /data/geraet-fremd/fremd.log
+root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done; cat /data/geraet-fremd/fremd.log
+root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
+root? GERAET-FREMD: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done; cat /data/geraet-fremd/fremd.log
 == 2.19h Mousepad von Hand: kleiner und größer ziehen, ein Menü, sein eigenes Kreuz
 # (die Stellen gelten für 1920x1080: ein neues Fenster ist dort 1152x630 Punkte groß und liegt bei 384,197)
+# (nach einem Abbruch in 2.19 liefe dessen Startskript hier dazwischen)
+root for p in $(pgrep -f '[g]eraet-fremd.sh'); do kill $p; done; for a in $(ulaunch list | awk '$1 ~ /^foreign/ && $6 == "running" { print $1 }'); do ulaunch stop $a; done; true
 app foreign.deb-mousepad
 warte Unbenannt 1 :: 180
 ort vorher Unbenannt 1
@@ -145,6 +165,7 @@ tippe 0.8500 0.1995
 weg Unbenannt 1
 root? ^stopped$ :: sleep 2; ulaunch list | awk '$1 == "foreign.deb-mousepad" { print $6 }'
 == 9.6d Dateifenster des Systems: GTK 4 und Qt öffnen über „Dateien“
+root for p in $(pgrep -f '[g]eraet-fremd.sh'); do kill $p; done; for a in $(ulaunch list | awk '$1 ~ /^foreign/ && $6 == "running" { print $1 }'); do ulaunch stop $a; done; true
 root! d=/data/ultar/areas/documents; echo 'gewaehlt 4711' > $d/auswahl.txt; chown $(stat -c %u:%g $d) $d/auswahl.txt; chmod 660 $d/auswahl.txt
 app foreign.deb-gtk4editor
 pause 5

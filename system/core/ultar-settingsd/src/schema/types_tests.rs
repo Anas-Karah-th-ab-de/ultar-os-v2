@@ -84,6 +84,8 @@ fn text_formats_of_identifiers() {
         ],
         &["Damascus", "Asia/", "/x", "Asia/Dam ascus", ""],
     );
+    // one there is not: every clock would stay at UTC
+    check_format(TextFormat::TimeZone, &["Asia/Tokyo"], &["Asia/Dimashq"]);
     check_format(
         TextFormat::Host,
         &["ultar.code-craft.tech", "localhost", "server:8443"],

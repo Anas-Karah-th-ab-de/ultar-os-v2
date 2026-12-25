@@ -297,8 +297,8 @@ fn services() -> Vec<&'static str> {
 /// The shipped policy, and one more identity that stands in for the services.
 fn policy() -> String {
     let names: Vec<String> = services().iter().map(|s| format!("\"{s}\"")).collect();
-    let names = names.join(", ");
-    format!("{SHIPPED}\n[[rule]]\nidentity = \"system.stand_in\"\nregister = [{names}]\n")
+    let rule = "[[rule]]\nidentity = \"system.stand_in\"\npublish = [\"mesh.state\"]";
+    format!("{SHIPPED}\n{rule}\nregister = [{}]\n", names.join(", "))
 }
 
 /// What the services were called with (`service.method`), the dialogs, and the person's answer.
@@ -393,6 +393,7 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
     let world = World::new(tag, &policy(), &["system.agentd", "system.stand_in"]);
     let seen = Arc::new(Seen::default());
     serve(&world, &seen);
+    let _mesh = world.mesh("system.stand_in", &["phone"]);
     let client = world.client("system.agentd");
     let dir = world.subdir("kept");
     let files = vec!["files".to_owned()];
@@ -411,7 +412,7 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
         stop: Arc::new(AtomicBool::new(false)),
         audit: ultar_agentd::audit::Audit::to_logd(&log.path),
         undo: None,
-        vain: Default::default(),
+        sofar: Default::default(),
     };
     check(&tools, &seen);
 }
@@ -442,7 +443,7 @@ fn every_tool_is_connected_and_allowed_by_the_shipped_policy() {
         for line in &LINES {
             seen.calls.lock().unwrap().clear();
             // (the stand-ins fail most of them; each is a request of its own)
-            tools.vain.store(0, Ordering::SeqCst);
+            tools.sofar.vain.store(0, Ordering::SeqCst);
             let done = match line.2 {
                 Loop | T(_) => None,
                 _ => Some(tools.run(&call_of(line))),

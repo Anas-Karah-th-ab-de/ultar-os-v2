@@ -181,15 +181,7 @@ impl Session<'_> {
             "update.cli.channel",
             &[("channel", Arg::Str(&policy.channel))],
         );
-        match policy.window {
-            Some((start, end)) => {
-                let clock = |m: u16| format!("{:02}:{:02}", m / 60, m % 60);
-                let (start, end) = (clock(start), clock(end));
-                let args = [("start", Arg::Str(&start)), ("end", Arg::Str(&end))];
-                self.say("update.cli.policy.window", &args);
-            }
-            None => self.say("update.cli.policy.window_any", &[]),
-        }
+        let _ = writeln!(self.out, "{}", window_line(self.tr, policy));
         self.say(
             "update.cli.policy.metered",
             &[("value", Arg::Str(&metered))],
@@ -218,9 +210,24 @@ impl Session<'_> {
     }
 }
 
+/// The time window with the zone whose clock it goes by.
+fn window_line(tr: &Translator, policy: &PolicyMessage) -> String {
+    let Some((start, end)) = policy.window else {
+        return tr.t("update.cli.policy.window_any").into_owned();
+    };
+    let clock = |m: u16| format!("{:02}:{:02}", m / 60, m % 60);
+    let (start, end) = (clock(start), clock(end));
+    let args = [
+        ("zone", Arg::Str(&policy.zone)),
+        ("start", Arg::Str(&start)),
+        ("end", Arg::Str(&end)),
+    ];
+    tr.t_args("update.cli.policy.window", &args)
+}
+
 /// Applies one `key=value` of `uupdate policy set` to `policy`.
-/// Keys: `automatic`, `metered` (`yes`/`no`), `channel`, `window` (`HH:MM-HH:MM` in UTC or
-/// `any`), `rate` (KiB/s, 0 = unlimited).
+/// Keys: `automatic`, `metered` (`yes`/`no`), `channel`, `window` (`HH:MM-HH:MM` by the
+/// device's clock, or `any`), `rate` (KiB/s, 0 = unlimited).
 pub fn apply_policy_change(policy: &mut PolicyMessage, change: &str) -> Result<(), UpdateError> {
     let (key, value) = change.split_once('=').ok_or(UpdateError::InvalidArgument)?;
     let flag = |text: &str| match text {

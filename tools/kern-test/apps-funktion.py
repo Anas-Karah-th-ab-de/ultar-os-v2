@@ -95,13 +95,15 @@ def wide_words(png, box, times=3, mode=6):
     return found
 
 
-def button_words(png, s):
-    """The word in every button with an edge (as `screen_text.words`, the box is the button's): tesseract takes the edge
-    for letters or leaves the word out, so what the edge encloses is read by itself."""
+def button_words(png, s, box=None):
+    """The word in every button with an edge or a colour of its own (as `screen_text.words`, the box is the button's):
+    tesseract takes the edge for letters or leaves the word out, so what is inside is read by itself. In a sheet `box` is
+    needed: what the button lies on."""
     from PIL import Image, ImageOps
+    left, above, right, below = box or (0, 0, s.w, s.h)
     areas, open_ = [], []
-    for y in range(0, s.h, 4):
-        runs, still = edged(s, 0, s.w, y), []
+    for y in range(max(0, above), min(below, s.h), 4):
+        runs, still = edged(s, max(0, left), min(right, s.w), y), []
         for x0, x1, top in open_:
             same = next((r for r in runs if abs(r[0] - x0) <= 2 and abs(r[1] - x1) <= 2), None)
             if same:
@@ -289,7 +291,7 @@ class Machine(vmin.Vm):
             s, png = self.picture(name)
             at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
                   or self.in_rows(png, lambda ws: place_of(ws, phrase), box)
-                  or not box and place_of(button_words(png, s), phrase))
+                  or place_of(button_words(png, s, box), phrase))
             if at:
                 return at
         return None
@@ -1128,16 +1130,22 @@ def traces(m, app, uid):
            [f"in group: {g}" for g in groups]
 
 
+def kill(m, app, signal):
+    """Ends the running app with this signal; its user."""
+    now = m.state(app)
+    pid, uid = now["pid"], now["uid"]
+    # the launcher names the cell's first process, which waits for the app: the app is its child
+    # (Rust's own handler takes the first SIGSEGV that came from outside and stands down)
+    inside = " ".join(p[8:] for p in traces(m, app, uid) if p.startswith("process ") and p[8:] != pid) or pid
+    m.sh(f"kill -{signal} {inside}; sleep 0.2; kill -{signal} {inside} 2>/dev/null; true")
+    return uid
+
+
 def crash(m, app, empty):
     said = []
     for signal in ("SEGV", "KILL"):
         m.start(app)
-        now = m.state(app)
-        pid, uid = now["pid"], now["uid"]
-        # the launcher names the cell's first process, which waits for the app: the app is its child
-        # (Rust's own handler takes the first SIGSEGV that came from outside and stands down)
-        inside = " ".join(p[8:] for p in traces(m, app, uid) if p.startswith("process ") and p[8:] != pid) or pid
-        m.sh(f"kill -{signal} {inside}; sleep 0.2; kill -{signal} {inside} 2>/dev/null; true")
+        uid = kill(m, app, signal)
         m.wait(f"{signal}: the launcher still says it runs",
                lambda: m.state(app)["state"] not in ("running", "starting", "stopping"))
         said.append(m.state(app).get("signal", "?"))

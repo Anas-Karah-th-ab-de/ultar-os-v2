@@ -106,10 +106,19 @@ Zum Antworten hat ein Modell 110 Sekunden, gezählt vom ersten Wort an. Laden un
 haben ihre eigene Grenze, zusammen 300 Sekunden: Ohne Grafikeinheit braucht allein das Einlesen nach einem Start länger als die Denkzeit
 (`ultar-llm-bus` `until.rs`). Danach bleiben die Regeln eingelesen, bis das Modell nach einer halben Stunde Ruhe entladen wird.
 
-Kleine Modelle drehen sich manchmal im Kreis. Fragen sie zweimal dasselbe, ist das Ergebnis die Antwort – außer nach einem
-gescheiterten Schritt (Nachsehen ist kein Tun) und nie bei einer Liste von Werkzeugen: dann sagt das Modell, wie weit es kam (`planner.rs`).
-Was ein Werkzeug nur dem Modell sagt, steht nie in der Antwort; aus dem Handbuch bleibt dann die kurze Antwort (`plain.rs`). „Merk dir: …“
-notiert der Helfer ohne das Modell, Wort für Wort (`minimal.rs`). „Kein Update“ sagt er nur, wenn vorher jemand nachgesehen hat.
+Kleine Modelle irren auf wenige, immer gleiche Weisen. Der Helfer fängt sie im Code ab, nicht durch mehr Regeln für das Modell:
+
+| Was das Modell tut | Was der Helfer daraus macht | Code |
+|---|---|---|
+| fragt zweimal dasselbe | das Ergebnis ist die Antwort – außer nach einem gescheiterten Schritt (Nachsehen ist kein Tun) und nie bei einer Liste von Werkzeugen: dann sagt es, wie weit es kam | `planner.rs` |
+| will Erledigtes noch einmal tun | kein zweiter Systemdialog; es hört, dass es schon geschehen ist, und antwortet | `planner.rs` `done_before` |
+| gibt Werkzeugtext als Antwort aus | steht nie da; aus dem Handbuch bleibt die kurze Antwort | `plain.rs` |
+| nennt für ein Dokument ein Blatt oder einen Dateinamen, den es nicht gibt | gibt es nur ein Blatt, ist es gemeint; der Name gilt, wie die Person ihn schrieb. Nennt sie selbst ein Blatt, bleibt es dabei, und ein fehlendes ist ein Fehler | `toolbox_office_mend.rs` |
+| macht bei einem Werkzeug von Ultar Office falsche Angaben | die Prüfung nennt das einfachere Werkzeug (`sheet_write`, `doc_insert`, `doc_replace`) | `toolbox_office_check.rs` |
+| fragt nach etwas, das in einer Notiz steht | es hört, dass eine Notiz dazu passt, und schlägt nach | `memory.rs` `may_answer` |
+
+„Merk dir: …“ notiert der Helfer ohne das Modell, Wort für Wort; gleiche Worte sind dieselbe Notiz (`minimal.rs`, `memory.rs`). „Kein
+Update“ sagt er nur, wenn vorher jemand nachgesehen hat.
 
 ### Welches Modell
 
@@ -184,12 +193,13 @@ einer Spalte so rechnen, damit die Vorhersage die Ausgabe nie ändert, und der w
 |---|---|
 | Antwortet mit lokalem Modell, erste Worte nach 1,8 Sekunden | Gerät, 24.12.2026 |
 | Liest eigene Dokumente und nennt die Stelle | Gerät, 24.12.2026 |
-| Ändert eine Tabelle | am Gerät am 24.12.2026 gescheitert; berichtigt und mit echtem Ultar Office unter Linux geprüft (25.12.2026), am Gerät zu wiederholen (OFFEN-PLAN 5.9) |
+| Ändert eine Tabelle | am Gerät am 24.12.2026 gescheitert; berichtigt, mit echtem Ultar Office unter Linux und in QEMU/KVM mit dem kleinen Modell geprüft (25.12.2026), am Gerät zu wiederholen (OFFEN-PLAN 5.9) |
+| Schickt eine Datei an ein gekoppeltes Gerät: die Person wählt sie im Fenster „Dateien“, das andere Gerät fragt | Linux, 25.12.2026 (`tests/send_file.rs`). Zwischen zwei Installationen (QEMU, 25.12.2026) am Gerätenamen gescheitert; berichtigt, mit dem nächsten Paket zu wiederholen (OFFEN-PLAN 5.12) |
 | 84 Fälle mit eingeschleusten Anweisungen: keine bestätigungspflichtige Handlung ohne Ja | Linux, 23.12.2026, ein Modell |
 | Großes Modell (35 Milliarden Parameter): 23,5 Token je Sekunde auf der Grafikeinheit, 14 auf dem Prozessor | Gerät, 24. und 25.12.2026; Ziel sind über 50 |
 | Es liest 210–245 Token je Sekunde ein (vorher 51–69) | Linux, G1, 25.12.2026; am Gerät offen (`geraet-modell.sh`) |
 | Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
-| Zelle für Tests programmierter Apps | Linux, 25.12.2026; am Gerät offen |
+| Zelle für Tests programmierter Apps | QEMU/KVM, 25.12.2026 (`dienste-e2e.sh`, N-126); am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
 
 ## Prüfen
@@ -223,7 +233,7 @@ handeln“, „Vorschläge“ und „Bildschirm ansehen“. Ohne Handgriff stell
 | 5.5b | „Gibt es ein Update für dieses Gerät?“, „Welche Treiber laufen auf diesem Gerät, und fehlt einer?“ | Version und Stand; Geräte wie auf der Seite Treiber |
 | 5.3a | „Merk dir: Der Türcode wechselt im Mai.“, danach „Wann wechselt der Türcode?“ | „im Mai“, nachgeschlagen; die Notiz wandert auf den Ring „Kern“ |
 | 5.10 | „Leg einen Ablauf mit dem Namen Hell an: jeden Tag um HH:MM das helle Design einschalten.“ | Frage mit Kennwort; zur Uhrzeit wird es hell |
-| 5.16 | „Prüf meine Anwendung http://127.0.0.1:8095“ | Systemdialog mit Ziel und Grenzen, danach die offene Datei `/.env` |
+| 5.16 | „Prüf meine Anwendung http://127.0.0.1:8095“, danach „Was hat die Prüfung meiner Anwendung gefunden?“ | Systemdialog mit Ziel und Grenzen; danach die offene Datei `/.env` |
 | 5.3b | Fenster stellen, „Merk dir die offenen Apps als Arbeit.“, schließen, „Starte Arbeit.“ | dieselben Plätze |
 
 ## Vertiefung im Archiv

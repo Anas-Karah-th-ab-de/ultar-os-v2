@@ -325,6 +325,9 @@ pub struct View {
     pub ui: Ui,
     /// Operable nodes.
     pub targets: Vec<(NodeId, Target)>,
+    /// The number of what a node is about where its target does not say it: the posting of a
+    /// notification (it comes anew under the same id, with other buttons), the call that rings.
+    about: Vec<(NodeId, u64)>,
 }
 
 impl std::fmt::Debug for View {
@@ -341,6 +344,7 @@ impl View {
         View {
             ui,
             targets: Vec::new(),
+            about: Vec::new(),
         }
     }
 
@@ -348,6 +352,23 @@ impl View {
     pub fn mark(&mut self, id: NodeId, target: Target) -> NodeId {
         self.targets.push((id, target));
         id
+    }
+
+    /// Registers a node that means `target` for number `about` only.
+    pub fn mark_about(&mut self, id: NodeId, target: Target, about: u64) -> NodeId {
+        self.about.push((id, about));
+        self.mark(id, target)
+    }
+
+    fn about(&self, id: NodeId) -> Option<u64> {
+        self.about.iter().find(|(n, _)| *n == id).map(|(_, a)| *a)
+    }
+
+    /// The control of this view that is the same as `id` of `old`: it means the same, and about
+    /// the same thing. A press there goes on here, so it never means another call or notice.
+    pub fn same(&self, old: &View, id: NodeId) -> Option<NodeId> {
+        let node = self.node(old.target(id)?)?;
+        (self.about(node) == old.about(id)).then_some(node)
     }
 
     /// What a node means.

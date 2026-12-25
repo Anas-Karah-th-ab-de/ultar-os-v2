@@ -268,18 +268,26 @@ impl ImagesApp {
         };
     }
 
-    /// Takes what was finished meanwhile; `true` when the window changed.
+    /// Takes what was finished meanwhile; `true` when the window changed. What builds it anew
+    /// waits for the person's hand; an animation goes on.
     pub fn poll(&mut self) -> Result<bool, UiError> {
-        if self.poll_text() || self.take_loaded() {
-            self.rebuild()?;
-            return Ok(true);
-        }
         let now = Instant::now();
-        if self.poll_print()? || self.poll_files()? || self.poll_wall()? || self.play_show(now)? {
+        if !self.ui.is_busy() && self.finished(now)? {
             return Ok(true);
         }
         if self.play(now) {
             self.redraw()?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    fn finished(&mut self, now: Instant) -> Result<bool, UiError> {
+        if self.poll_text() || self.take_loaded() {
+            self.rebuild()?;
+            return Ok(true);
+        }
+        if self.poll_print()? || self.poll_files()? || self.poll_wall()? || self.play_show(now)? {
             return Ok(true);
         }
         let long = self.load.as_mut().filter(|l| l.long());

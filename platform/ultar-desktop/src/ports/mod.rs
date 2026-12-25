@@ -26,6 +26,8 @@ pub enum PortError {
     /// The service is there but did not answer in time (it may still do what was asked,
     /// e.g. a slow app start the launcher finishes after the call gave up).
     Slow,
+    /// The app was not started, and the launcher tells the person why itself.
+    NotStarted,
 }
 
 impl fmt::Display for PortError {
@@ -34,6 +36,7 @@ impl fmt::Display for PortError {
             PortError::Unavailable => f.write_str("service unavailable"),
             PortError::Refused => f.write_str("service refused"),
             PortError::Slow => f.write_str("service did not answer in time"),
+            PortError::NotStarted => f.write_str("the app was not started"),
         }
     }
 }

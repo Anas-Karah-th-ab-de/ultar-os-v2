@@ -78,12 +78,12 @@ Gezählt am 25.12.2026 mit `git ls-files '*.rs' | xargs cat | wc -l` und dem gle
 
 | Bereich | Zeilen Rust | Testfunktionen |
 |---|---|---|
-| `system/` | 514 000 | 5 100 |
-| `platform/` | 284 000 | 2 170 |
-| `apps/` | 246 000 | 2 340 |
+| `system/` | 515 000 | 5 130 |
+| `platform/` | 285 000 | 2 200 |
+| `apps/` | 247 000 | 2 360 |
 | `kernel/` | 107 000 | 100 (dazu Prüfprogramme in C und Läufe in QEMU) |
 | `drivers/` | 91 000 | 1 160 |
-| `server/`, `tools/`, `external/` | 73 000 | 900 |
+| `server/`, `tools/`, `external/` | 73 000 | 910 |
 
 ## Wichtige Pfade
 

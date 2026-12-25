@@ -35,7 +35,7 @@ use ultar_store::i18n;
 use ultar_store::settings::AppUpdateSettings;
 use ultar_store::state::{Area, Store};
 use ultar_store::sticks::Sticks;
-use ultar_store::view::{self, HitMap};
+use ultar_store::view::{self, Page};
 use ultar_surface::client::{Client, ClientError, WindowConfig};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
@@ -75,8 +75,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
 
     let mut store = Store::new();
-    let mut hits = HitMap::default();
-    view::build(&mut ui, &store, &mut hits)?;
+    let mut page = Page::default();
+    page.outdated();
+    page.show(&mut ui, &store)?;
 
     let wires = spawn_worker()?;
     let mut auto = spawn_followers();
@@ -95,7 +96,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             wires.send(store.act(action));
         }
     }
-    event_loop(&mut win, &mut store, &mut hits, &wires, &mut auto)
+    event_loop(&mut win, &mut store, &mut page, &wires, &mut auto)
 }
 
 /// The device check of the runtime components ([`ultar_store::component::check`],
@@ -259,42 +260,29 @@ fn spawn_worker() -> Result<Wires, Box<dyn std::error::Error>> {
     })
 }
 
-/// Builds the page anew. That clears the input state; the caret stays in the search field while
-/// the user types (it restarts at the end).
-fn rebuild(
-    win: &mut UiWindow,
-    store: &Store,
-    hits: &mut HitMap,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let had_focus = hits
-        .search_field()
-        .is_some_and(|field| win.ui_mut().focused() == Some(field));
-    view::build(win.ui_mut(), store, hits)?;
-    if let Some(field) = hits.search_field().filter(|_| had_focus) {
-        let _ = win.ui_mut().focus(field);
-    }
-    Ok(())
-}
-
-/// The frame loop: answers → state, input → actions → state, redraw on change.
+/// The frame loop: answers → state, input → actions → state, redraw on change. A button that is
+/// held keeps what it stands for: "Cancel" is meant for the download it was pressed for.
 fn event_loop(
     win: &mut UiWindow,
     store: &mut Store,
-    hits: &mut HitMap,
+    page: &mut Page,
     wires: &Wires,
     auto: &mut AutoUpdate,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let mut dirty = true;
     let mut shape = view::shape(win.ui_mut());
     let mut sticks = Sticks::new(media_dir());
+    page.outdated();
     loop {
         let now = view::shape(win.ui_mut());
         if std::mem::replace(&mut shape, now) != now {
-            dirty = true;
+            page.outdated();
         }
-        while let Ok(ev) = wires.event_rx.try_recv() {
+        while !win.ui_mut().is_held() {
+            let Ok(ev) = wires.event_rx.try_recv() else {
+                break;
+            };
             wires.send(store.event(ev));
-            dirty = true;
+            page.outdated();
         }
         wires.send(
             sticks
@@ -303,27 +291,24 @@ fn event_loop(
                 .collect(),
         );
         // Automatic app updates (updates.auto_apps), gated on the window and the connection.
-        if run_auto_update(store, wires, auto) {
-            dirty = true;
+        if !win.ui_mut().is_held() && run_auto_update(store, wires, auto) {
+            page.outdated();
         }
-        if dirty {
-            rebuild(win, store, hits)?;
-            dirty = false;
-        }
+        page.show(win.ui_mut(), store)?;
         let actions = win.dispatch(Some(Duration::from_millis(30)))?;
         for action in actions {
             let node = action.node;
-            let Some(store_action) = hits.translate(win.ui_mut(), &action) else {
+            let Some(store_action) = page.hits.translate(win.ui_mut(), &action) else {
                 continue;
             };
             if matches!(store_action, StoreAction::More) {
-                hits.open_more(win.ui_mut(), node)?;
+                page.hits.open_more(win.ui_mut(), node)?;
             }
             if matches!(store_action, StoreAction::Cancel) {
                 wires.cancel.store(true, Ordering::Relaxed);
             }
             wires.send_from(win, store.act(store_action))?;
-            dirty = true;
+            page.outdated();
         }
         if win.window().close_requested() {
             return Ok(());

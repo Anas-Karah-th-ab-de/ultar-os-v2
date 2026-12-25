@@ -174,6 +174,8 @@ struct CardState {
     heard: Option<Instant>,
     /// The microphone did not start: it is tried again then.
     deaf: Option<Instant>,
+    /// When a card was lost while it played or recorded.
+    lost: Option<Instant>,
 }
 
 struct EchoState {
@@ -249,6 +251,7 @@ impl Engine {
                 fresh: true,
                 heard: None,
                 deaf: None,
+                lost: None,
             },
             echo: EchoState::new(),
             outs: sides::Outs::default(),
@@ -401,11 +404,19 @@ impl Engine {
         self.card.next_open = None;
     }
 
+    /// The card that plays is gone. Where there is another one (the built-in card when a headset
+    /// was pulled out), the streams go on there at once; a card that fails again and again is
+    /// tried every two seconds.
     fn lose_card(&mut self, now: Instant) {
-        self.card.device = None;
         self.stats.card_lost += 1;
-        self.card.queue = play::Queue::default();
-        self.events.push(Event::Card(false));
+        self.reopen();
+        let again = |t: Instant| now.saturating_duration_since(t) < REOPEN;
+        if !self.card.lost.replace(now).is_some_and(again) {
+            self.maintain_card(now);
+        }
+        if self.card.device.is_some() {
+            return;
+        }
         self.card.next_open = Some(now + REOPEN);
         // the streams cannot go on: clients see the end and run silent; those of another
         // output do

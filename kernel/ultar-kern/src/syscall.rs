@@ -15,6 +15,8 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
+mod futex;
+mod futexop;
 mod pollset;
 mod sigwait;
 
@@ -540,7 +542,9 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         268 | 452 => Res::Val(crate::perm::sys_chmod(a[0] as i32 as i64, a[1], a[2], if nr == 452 { a[3] } else { 0 })),
         74 | 75 => Res::Val(sys_fsync(a[0])),
         10 => Res::Val(sys_mprotect(a[0], a[1], a[2])),
-        149 | 150 | 151 | 152 | 273 => Res::Val(0),
+        149 | 150 | 151 | 152 => Res::Val(0),
+        273 if a[1] == proc::robust::HEAD => Res::Val(with(|p| p.robust = a[0]).map_or(-ESRCH, |()| 0)),
+        273 => Res::Val(-EINVAL),
         28 => Res::Val(sys_madvise(a[0], a[1], a[2])),
         // setpgid, getpgid: real process groups (the terminal stops a program with all it started)
         109 => Res::Val(sys_setpgid(a[0] as i32 as i64, a[1] as i32 as i64)),
@@ -585,7 +589,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         35 => sys_sleep(a[0], false),
         39 => Res::Val(with(|p| shown(p, p.tgid)).unwrap_or(0)),
         186 => Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0)),
-        202 => sys_futex(a[0], a[1], a[2], a[3]),
+        202 => futex::sys_futex(a),
         204 => {
             let (on, _) = crate::apic::cpu_count();
             let mask: u64 = if on >= 64 { u64::MAX } else { (1u64 << on) - 1 };
@@ -631,18 +635,24 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         157 if a[0] == 52 || a[0] == 53 => Res::Val(crate::cpuschutz::spek_prctl(a[0], a[1], a[2], a[3], a[4])),
         157 => Res::Val(calls::sys_prctl(a[0], [a[1], a[2], a[3], a[4]])),
         170 | 171 | 203 | 221 => Res::Val(0),
-        // sync, syncfs: the changes are in the journals, the devices' write caches still to be emptied
-        162 | 306 => {
+        // sync: the changes are in the journals, the devices' write caches still to be emptied
+        162 => {
             fs::sync_all();
             Res::Val(0)
         }
+        // syncfs: what the file system refused is said (sync has no way to say it)
+        306 => Res::Val(crate::ofile::syncfs(a[0])),
         // utimensat, futimesat, utimes, utime (perm/times.rs)
         280 => Res::Val(crate::perm::sys_utimensat(a[0] as i32 as i64, a[1], a[2], a[3])),
         261 => Res::Val(crate::perm::sys_futimesat(a[0] as i32 as i64, a[1], a[2])),
         235 => Res::Val(crate::perm::sys_futimesat(-100, a[0], a[1])),
         132 => Res::Val(crate::perm::sys_utime(a[0], a[1])),
-        82 => Res::Val(sys_rename(-100, a[0], -100, a[1])),
-        264 | 316 => Res::Val(sys_rename(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3])),
+        82 => Res::Val(sys_rename(-100, a[0], -100, a[1], false)),
+        264 => Res::Val(sys_rename(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3], false)),
+        // renameat2: beside the plain rename only "if nothing is there" (RENAME_NOREPLACE); names that change places
+        // and a mark at the old one are refused, as by a file system that cannot do it
+        316 if a[4] as u32 > 1 => Res::Val(-EINVAL),
+        316 => Res::Val(sys_rename(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3], a[4] as u32 == 1)),
         77 => Res::Val(sys_ftruncate(a[0], a[1])),
         188..=199 => Res::Val(-95),
         41 => Res::Val(sys_socket(a[0], a[1], a[2])),
@@ -1205,6 +1215,7 @@ fn crowds(of: &crate::ofile::OpenFile, append: bool, n: u64) -> bool {
 /// `ENOMEM` – the Store (a cell of 120 MiB) could not download the Linux component of 254 MB
 /// (G1, 17.12.2026). A file that cannot be spooled (not on a disk) keeps the error.
 fn write_file(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<(), i64> {
+    let _one = of.node().hold_bytes();
     let (at, end, told) = write_bytes_of(of, append, data)?;
     of.set_pos(end);
     if !told || crate::filemap::of_disk(of.node()) {
@@ -2267,7 +2278,9 @@ fn sys_statfs(by_fd: bool, what: u64, buf: u64) -> i64 {
     }
 }
 
-fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
+/// `keep`: what stands at the new name stays (`EEXIST`). Until 25.12.2026 that wish was not heard, and the file there
+/// was replaced.
+fn sys_rename(od: i64, op: u64, nd: i64, np: u64, keep: bool) -> i64 {
     let (Some(o), Some(n)) = (ustr(op), ustr(np)) else { return -EFAULT };
     let (ol, nl) = match (locate(od, &o, false), locate(nd, &n, false)) {
         (Ok(o), Ok(n)) => (o, n),
@@ -2283,6 +2296,10 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     // nothing can be renamed into /proc or /dev (a rename must not reach the kernel's control files)
     if kernel_tree(&nl.host) || ol.confined && kernel_tree(&ol.host) {
         return -EPERM;
+    }
+    let there = |l: &Loc| crate::perm::of(&l.host).is_some() || link_at(l).is_some();
+    if keep && there(&nl) {
+        return if there(&ol) { -EEXIST } else { -ENOENT };
     }
     if let Err(e) = crate::perm::may_remove(&ol.host).and_then(|_| crate::perm::may_remove(&nl.host)) {
         return e;
@@ -2303,7 +2320,7 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
         return rename_empty_dir(&ol.host, &nl.host);
     }
     let onto_link = link_at(&nl).is_some();
-    rename_file(ol.host, nl.host, onto_link)
+    rename_file(ol.host, nl.host, onto_link, keep)
 }
 
 /// `rename` of the symbolic link at `ol` (to `target`): moved as a link, within tmpfs or on a disk where the caller
@@ -2351,8 +2368,9 @@ fn folder_of(n: &str) -> Result<(), i64> {
     }
 }
 
-/// `rename` of a file at host path `o` to `n`; `replaced_link`: a symbolic link stands there.
-fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
+/// `rename` of a file at host path `o` to `n`; `replaced_link`: a symbolic link stands there; `keep`: only while
+/// nothing does.
+fn rename_file(o: String, n: String, replaced_link: bool, keep: bool) -> i64 {
     // a link at the new name is replaced, not written through
     if fs::stat(&o).is_none() {
         return -ENOENT;
@@ -2368,15 +2386,15 @@ fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
         return -EISDIR;
     }
     // nothing is stored under either name meanwhile (ofile/node.rs)
-    crate::ofile::still([&o, &n], || replace_file(&o, &n, replaced_link))
+    crate::ofile::still([&o, &n], || replace_file(&o, &n, replaced_link, keep))
 }
 
 /// The renaming itself ([`rename_file`]).
-fn replace_file(o: &str, n: &str, replaced_link: bool) -> i64 {
+fn replace_file(o: &str, n: &str, replaced_link: bool, keep: bool) -> i64 {
     crate::ofile::leaving(n);
     // on one disk only the name moves: a file of any size at once, and a power cut leaves the old or
     // the new state (3.9, 7.35 a)
-    if let Some(done) = fs::rename_disk_file(o, n) {
+    if let Some(done) = fs::rename_disk_file(o, n, keep) {
         if let Err(e) = done {
             return e;
         }
@@ -2619,6 +2637,7 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     if let Err(e) = crate::rlimit::fsize_laenge(of.len(), len) {
         return e;
     }
+    let _one = of.node().hold_bytes();
     // a file not held in memory, or too large to be: on its disk (ofile/large.rs)
     if let Some(done) = of.resize(len, max_file_bytes()) {
         return match done {
@@ -4582,13 +4601,14 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         };
         let (w, x) = (prot & 2 != 0 || data.is_some(), prot & 4 != 0);
         if data.is_none() {
-            // anonym: nur reservieren – Seiten entstehen beim ersten Zugriff (glibc reserviert z. B. 64 MB je Arena)
-            if !p.space().unreserve(va, len) || !p.space().reserve(va, len, w || prot & 1 != 0 || prot == 0, x) {
+            // anonym: nur reservieren – Seiten entstehen beim ersten Zugriff (glibc reserviert z. B. 64 MB je Arena);
+            // beschreibbar nur, wenn es verlangt ist: Die Schutzseite unter einem Fadenstapel ist nie anderes als das hier
+            if !p.space().unreserve(va, len) || !p.space().reserve(va, len, w, x) {
                 return -ENOMEM;
             }
             return va as i64;
         }
-        map_copy(p, va, len, (w || prot & 1 != 0 || prot == 0, x), data.as_deref().map(|d| (&d[..], off)), file_noexec)
+        map_copy(p, va, len, (w, x), data.as_deref().map(|d| (&d[..], off)), file_noexec)
     })
     .unwrap_or(-ENOMEM)
 }
@@ -4631,31 +4651,12 @@ fn mmap_file_private_ro(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off
     if no_exec || off & 0xfff != 0 || data.is_empty() {
         return None;
     }
-    let file_pages = (data.len() as u64).div_ceil(4096) * 4096;
-    if off >= file_pages {
+    if off >= (data.len() as u64).div_ceil(4096) * 4096 {
         return None;
     }
     let obj = crate::filemap::object_same(&node, &data)?;
     drop(data);
-    let what = crate::memfd::Backing::of(obj, false, off);
-    let frames = what.frames(len.min(file_pages - off))?;
-    let mapped = frames.len() as u64 * 4096;
-    with(|p| {
-        let va = match place(p, addr, len, flags) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
-        if !p.space().map_private_file(va, &frames, prot & PROT_EXEC != 0, what) {
-            return -ENOMEM;
-        }
-        // past the file: zeros, read-only like the rest (as the copy had them)
-        if mapped < len && (!p.space().unreserve(va + mapped, len - mapped) || !p.space().reserve(va + mapped, len - mapped, false, prot & PROT_EXEC != 0)) {
-            p.space().unmap_shared(va, mapped);
-            return -ENOMEM;
-        }
-        va as i64
-    })
-    .or(Some(-ENOMEM))
+    crate::shm::lend(addr, len, (prot, flags), obj, off)
 }
 
 /// Pages for `[va, va + len)` at once, filled from `data` at `off` (a private copy of a file): `va`, or
@@ -4746,17 +4747,24 @@ fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
     .unwrap_or(-ENOMEM)
 }
 
-/// `madvise`: `MADV_DONTNEED` (4) and `MADV_FREE` (8) give anonymous pages back (zeros on the next
-/// access, `drop_anonymous`); every other advice is only a hint and accepted as before.
+/// `madvise`: `MADV_DONTNEED` (4), `MADV_FREE` (8) and `MADV_DONTNEED_LOCKED` (24) give anonymous pages back (zeros on
+/// the next access, `drop_anonymous`). The hints are accepted and change nothing. Whatever promises something the kernel
+/// does not do is refused as unknown, as an older Linux does, and the caller takes its other way: `MADV_GUARD_INSTALL`
+/// (102, glibc 2.42 for the guard page of every thread's stack – accepted until 25.12.2026, the page stayed writable),
+/// `MADV_WIPEONFORK` (18, keys a child must not have), `MADV_REMOVE` (9), `MADV_POPULATE_*` (22, 23).
 fn sys_madvise(addr: u64, len: u64, advice: u64) -> i64 {
     if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
         return -EINVAL;
     }
-    if matches!(advice, 4 | 8) {
-        let end = addr + ((len + 4095) & !4095);
-        with(|p| p.space().drop_anonymous(addr, end));
+    match advice {
+        4 | 8 | 24 => {
+            let end = addr + ((len + 4095) & !4095);
+            with(|p| p.space().drop_anonymous(addr, end));
+            0
+        }
+        0..=3 | 10..=17 | 19..=21 | 25 => 0,
+        _ => -EINVAL,
     }
-    0
 }
 
 fn sys_munmap(addr: u64, len: u64) -> i64 {
@@ -4948,6 +4956,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             altstack: if thread { proc::AltStack::default() } else { p.altstack },
             fault: None,
             clear_tid: if flags & CHILD_CLEARTID != 0 { ctid } else { 0 },
+            robust: 0,
             sigmask: p.sigmask,
             pending: 0,
             sus_mask: None,
@@ -5002,51 +5011,6 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
         block(f, Wait::Vfork(pid), false, seen);
     }
     seen
-}
-
-fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64) -> Res {
-    let cmd = op & 0x7f;
-    // (as Linux; a word across the end of its page would be read from the frame behind it, whoever has that)
-    if addr & 3 != 0 {
-        return Res::Val(-EINVAL);
-    }
-    let Some((key, pa)) = with(|p| p.space().futex(addr)).flatten() else { return Res::Val(-EFAULT) };
-    match cmd {
-        0 | 9 => {
-            // before the look at the word (`proc::switch_out`)
-            let seen = proc::futex_wakes(key);
-            // SAFETY: `pa` is the caller's own mapped page holding the futex word (translate above), aligned u32.
-            let cur = unsafe { core::ptr::read_volatile(pa as *const u32) };
-            if cur != val as u32 {
-                return Res::Val(-11);
-            }
-            let deadline = if timeout != 0 {
-                match get(timeout, 16) {
-                    Some(b) => {
-                        let ms = timespec_ms(&b);
-                        if cmd == 9 {
-                            // absolute Zeit (CLOCK_MONOTONIC bzw. REALTIME)
-                            let now = now_ns(if op & 256 != 0 { 0 } else { 1 }) / 1_000_000;
-                            crate::arch::uptime_ms().saturating_add(ms.saturating_sub(now).max(1))
-                        } else {
-                            crate::arch::uptime_ms().saturating_add(ms.max(1))
-                        }
-                    }
-                    None => 0,
-                }
-            } else {
-                0
-            };
-            Res::BlockWith(Wait::Futex(key, deadline, seen), 0)
-        }
-        1 | 10 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
-        3 | 4 => {
-            // REQUEUE: alle wecken (einfach und korrekt, nur weniger effizient)
-            Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, u64::MAX) as i64)
-        }
-        5 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
-        _ => Res::Val(-ENOSYS),
-    }
 }
 
 fn sys_execve(f: &mut TrapFrame, path: u64, argv: u64, envp: u64) -> i64 {

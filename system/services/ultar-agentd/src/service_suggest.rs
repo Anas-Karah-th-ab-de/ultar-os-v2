@@ -173,7 +173,7 @@ impl AgentService {
                 stop: gone.clone(),
                 audit,
                 undo: Some(undo),
-                vain: Default::default(),
+                sofar: Default::default(),
             };
             let call = Call::new(tool.name, &[(tool.args[0], habit.value.as_str())]);
             let mut steps = Vec::new();

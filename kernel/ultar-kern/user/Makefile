@@ -30,8 +30,8 @@ rechtetest: rechtetest.c rechtetest-zeiger.c rechtetest.h
 geraetetest: geraetetest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 # wake-ups: posix_spawn/vfork at execve, AF_UNIX shutdown/close, accept, signalfd with threads
-weckertest: weckertest.c weckertest-signale.c
-	gcc -O2 -Wall -Wextra -static -pthread -o $@ weckertest.c weckertest-signale.c
+weckertest: weckertest.c weckertest-signale.c weckertest-futex.c
+	gcc -O2 -Wall -Wextra -static -pthread -o $@ weckertest.c weckertest-signale.c weckertest-futex.c
 # waiting per object: an event wakes the threads waiting for exactly this object (weckziel.sh)
 weckziel: weckziel.c
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $<

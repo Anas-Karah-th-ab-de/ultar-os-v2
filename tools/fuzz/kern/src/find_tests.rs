@@ -53,6 +53,8 @@ fn volume(dir: &Path, indexed: bool) -> PathBuf {
 /// Requests for memory until the file at `path` is found, its folders' blocks read before.
 fn cost(fs: &Ext4, path: &str) -> u64 {
     fs.lookup(path).expect(path);
+    // (a change that changes nothing: what the path named is not known any more, `ext4/paths.rs`)
+    fs.op(|| Ok(())).unwrap();
     let before = asked();
     let found = fs.lookup(path).is_some();
     let after = asked();

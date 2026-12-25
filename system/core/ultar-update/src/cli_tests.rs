@@ -4,6 +4,7 @@ fn policy() -> PolicyMessage {
     PolicyMessage {
         automatic: true,
         window: None,
+        zone: "Europe/Berlin".into(),
         channel: "stable".into(),
         allow_metered: false,
         rate_limit_kib: 0,
@@ -37,6 +38,23 @@ fn policy_changes() {
         "colour=blue",
     ] {
         assert!(apply_policy_change(&mut p, bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn the_window_is_said_with_its_zone() {
+    let mut p = policy();
+    let said = |p: &PolicyMessage| {
+        let langs = [ultar_i18n::Lang::Ar, ultar_i18n::Lang::En];
+        langs.map(|lang| window_line(&crate::msg::translator(lang), p))
+    };
+    // at any time: no clock
+    assert!(said(&p).iter().all(|line| !line.contains("Berlin")));
+    p.window = Some((120, 300));
+    for line in said(&p) {
+        for part in ["Europe/Berlin", "02:00", "05:00"] {
+            assert!(line.contains(part), "{line}");
+        }
     }
 }
 

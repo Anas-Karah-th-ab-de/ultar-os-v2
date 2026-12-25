@@ -104,22 +104,43 @@ fn number(p: &str) -> Option<u64> {
     }
 }
 
-/// An address of this device or the local network (never reached by a page).
+/// An address of this device or the local network (never reached by a page). A public IPv6
+/// address does not say it: the devices at home have those, too, and only the network knows
+/// them ([`super::gate::home::Net::is_near`]).
 pub fn local_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => local_v4(v4),
         IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return local_v4(v4);
-            }
             let seg = v6.segments()[0];
             v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
                 || (seg & 0xfe00) == 0xfc00 // unique local
                 || (seg & 0xffc0) == 0xfe80 // link local
-                || v6 == Ipv6Addr::LOCALHOST
+                || (seg & 0xffc0) == 0xfec0 // site local, as unique local was called before
+                || carried_v4(v6).is_some_and(local_v4)
         }
+    }
+}
+
+/// The IPv4 address an IPv6 address stands for: mapped (`::ffff:a.b.c.d`), in its first form
+/// (`::a.b.c.d`), behind a translator (`64:ff9b::a.b.c.d`) or in a tunnel (`2002:a.b.c.d::`).
+fn carried_v4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
+    let [a, b, c, d, e, f, g, h] = v6.segments();
+    let (high, low) = match [a, b, c, d, e, f] {
+        [0, 0, 0, 0, 0, 0 | 0xffff] | [0x64, 0xff9b, 0, 0, 0, 0] => (g, h),
+        [0x2002, high, low, ..] => (high, low),
+        _ => return None,
+    };
+    Some(((u32::from(high) << 16) | u32::from(low)).into())
+}
+
+/// Whether `ip` is a public IPv6 address. Whether it belongs to a device at home, only the
+/// network knows.
+pub fn public_v6(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(_) => false,
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xe000) == 0x2000 && !local_ip(ip),
     }
 }
 
@@ -138,11 +159,11 @@ pub fn home_ip(ip: IpAddr) -> bool {
 }
 
 /// Whether `url` can lead to a device of the home network: it names the address of one, or it
-/// has a name – where that leads is looked up when the person wants it opened. This device
-/// itself is none of them.
+/// has a name or a public IPv6 address – where that leads is found out when the person wants it
+/// opened. This device itself is none of them.
 pub fn may_be_home(url: &str) -> bool {
     match place_of(url) {
-        Some(Place::Address(ip)) => home_ip(ip),
+        Some(Place::Address(ip)) => home_ip(ip) || public_v6(ip),
         Some(Place::Name(name)) => name != "localhost" && !name.ends_with(".localhost"),
         None => false,
     }
@@ -202,6 +223,8 @@ mod tests {
             "http://example.com:8080/x",
             "https://8.8.8.8/",
             "https://[2606:4700::1111]/",
+            "https://[64:ff9b::8.8.8.8]/",
+            "https://[2002:808:808::1]/",
         ] {
             assert_eq!(check(ok), Ok(()), "{ok}");
         }
@@ -223,6 +246,13 @@ mod tests {
             "http://[::1]/",
             "http://[::ffff:127.0.0.1]/",
             "http://[fe80::1]/",
+            "http://[fd12:3456::1]/",
+            "http://[fec0::1]/",
+            // an address of the home network in the clothes of a public one
+            "http://[::192.168.0.1]/",
+            "http://[64:ff9b::192.168.0.1]/",
+            "http://[64:ff9b::7f00:1]/",
+            "http://[2002:c0a8:1::1]/",
             "http://router.local/",
             "http://printer/",
             "http://0.0.0.0/",
@@ -278,6 +308,10 @@ mod tests {
             ("http://a.localhost./", false),
             ("http://[::1]/", false),
             ("http://8.8.8.8/", false),
+            // (the network has to say it)
+            ("http://[2001:db8:77::1]/", true),
+            ("http://[2002:7f00:1::1]/", false),
+            ("http://[ff02::fb]/", false),
             ("file:///etc/passwd", false),
         ] {
             assert_eq!(may_be_home(url), may, "{url}");

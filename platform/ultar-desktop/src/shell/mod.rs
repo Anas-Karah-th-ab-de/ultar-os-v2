@@ -7,6 +7,7 @@ mod beside;
 mod clips;
 mod desk;
 mod desk_items;
+mod follow;
 mod grid;
 mod handoff;
 mod helper;
@@ -228,6 +229,8 @@ pub struct Shell {
     /// a start the launcher answers with „running already“ then meets a program that is ending
     /// or hangs, not one that is still starting.
     pub closed_apps: Vec<String>,
+    /// When a row was last taken out of a list by its "Forget" (`sheets::forgets`).
+    pub forgot: Option<std::time::Instant>,
 }
 
 impl std::fmt::Debug for Shell {
@@ -254,6 +257,7 @@ impl Shell {
             clock_shown: 0,
             desk_peek: Vec::new(),
             closed_apps: Vec::new(),
+            forgot: None,
         }
     }
 
@@ -433,7 +437,7 @@ impl Shell {
             .collect();
         crate::model::apps::closed_apps(&mut self.closed_apps, &self.d.windows, &windows);
         out.effects.extend(history::windows_opened(self, &windows));
-        self.d.windows = windows;
+        self.following(|s| s.d.windows = windows);
         if self.d.open == Open::Overview && !fresh.is_empty() {
             out.effects
                 .push(crate::view::overview::thumbnails(&self.d, &fresh));

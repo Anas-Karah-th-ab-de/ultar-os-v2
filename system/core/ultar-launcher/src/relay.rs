@@ -24,6 +24,9 @@ pub(crate) fn memory_out(line: &str) -> bool {
     line.contains("java.lang.OutOfMemoryError")
 }
 
+/// What the service is told of an app whose memory was used up. It tells the person.
+pub(crate) const ENDED_MEMORY: &str = "ended memory";
+
 /// The line that tells the service that an Android app ended; `memory_out`: its runtime had
 /// no memory for it any more. Only for one that ended by itself – not one that went on and
 /// was closed or stopped later.
@@ -35,7 +38,7 @@ pub(crate) fn ended_line(memory_out: bool, exit: Exit) -> &'static str {
         Exit::Setup(_) => false,
     };
     if memory_out && by_itself {
-        "ended memory"
+        ENDED_MEMORY
     } else {
         "ended"
     }

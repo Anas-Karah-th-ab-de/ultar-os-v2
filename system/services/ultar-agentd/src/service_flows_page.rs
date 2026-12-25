@@ -264,7 +264,7 @@ impl AgentService {
                 stop: gone,
                 audit: audit_log.clone(),
                 undo: None,
-                vain: Default::default(),
+                sofar: Default::default(),
             };
             let reply = agree_and_keep(&tools, flow, &store, &audit_log);
             let _ = request.reply(&reply);

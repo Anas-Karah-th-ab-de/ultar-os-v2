@@ -42,8 +42,9 @@ schemes     = ["store"]
 # (sysdialog.authenticate, asked by the launcher); an update without new rights goes
 # through without a question.
 # It follows updates.auto_apps (and the shared updates.metered / updates.window.*
-# rules) to install available app updates by itself, and reads net.state to know
-# whether the connection is metered. Exactly those settings, nothing else.
+# rules; the window goes by the device's time zone) to install available app updates by
+# itself, and reads net.state to know whether the connection is metered. Exactly those
+# settings, nothing else.
 # Its background service (`ultar-store --service`) uses the same rule, reads updates.notify
 # and posts the update notification with the rights every app has (notify.post,
 # notify.take_invoked, topic notify.invoked: rule app.* above).
@@ -76,7 +77,7 @@ bus         = [
     "launcher.history",        # the versions of an installed app (app page, card "Versions")
     "launcher.rollback",       # back to the kept version; the launcher asks an administrator first
     "launcher.store",          # the installer UI (§7.3): new apps, updates with new rights and removals after a question
-    "settings.get",            # updates.auto_apps, updates.metered, updates.window.*, updates.notify
+    "settings.get",            # updates.auto_apps, updates.metered, updates.window.*, updates.notify, the time zone
     "foreign.runtime_state",   # which runtime components are installed
     "foreign.runtime_update",  # hand a downloaded component to the service
                "offers:store", "hears:settings.changed", "hears:net.state", "hears:foreign.progress",

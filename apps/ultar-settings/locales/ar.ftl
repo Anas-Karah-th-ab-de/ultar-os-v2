@@ -12,6 +12,7 @@ app.settings.no_service = هذا القسم غير متاح في هذا الإص
 app.settings.no_service.sub = لا توجد خدمة في النظام تقدّم إعدادات هذا القسم بعد.
 app.settings.panel.unavailable = تعذّرت قراءة هذه الإعدادات
 app.settings.panel.empty = خدمة الإعدادات لا تعرض هذا القسم على هذا الجهاز.
+app.settings.panel.zone = {text} · {zone}
 app.settings.panel.read_only = يغيّره المسؤول فقط
 app.settings.time_stamp.plain = الاتصال بهذا المزوّد غير مؤمّن
 app.settings.time_stamp.plain.sub = مع ‎http://‎ يمكن لأحد في الطريق أن يردّ بدلاً منه. وإذا حدث ذلك مع الرد الأول نفسه، فستُعدّ الجهة الخطأ مزوّدك منذ ذلك الحين. استخدم عنواناً يبدأ بـ ‎https://‎ إن كان لديه واحد.

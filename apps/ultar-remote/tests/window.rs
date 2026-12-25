@@ -509,3 +509,33 @@ fn a_screen_of_an_absurd_size_ends_the_session_instead_of_eating_memory() {
     assert_eq!(app.phase(), Phase::Ended(EndReason::Lost));
     assert_eq!(port.0.borrow().stops, 1);
 }
+
+/// The mesh finds another device between the press on "Connect" and the release: the device that
+/// is asked is the one that stood there. A device that was chosen stays chosen in a new list.
+#[test]
+fn connect_means_the_device_that_was_shown() {
+    let (mut app, port) = fresh();
+    let now = Instant::now();
+    let tell = |app: &mut RemoteApp, ids: &[&str]| {
+        let peers = ids.iter().map(|id| peer(id, id, true)).collect();
+        port.tell(PortEvent::Peers(peers));
+        app.poll(now).unwrap();
+    };
+    tell(&mut app, &["c3"]);
+    let connect = find(&mut app, "remote.connect");
+    app.ui.layout();
+    let pos = app.ui.rect(connect).unwrap().center();
+    let button = PointerButton::Primary;
+    app.ui.handle(Event::PointerDown { pos, button });
+    tell(&mut app, &["a1", "c3"]);
+    let actions = app.ui.handle(Event::PointerUp { pos, button }).actions;
+    app.actions(actions, now).unwrap();
+    assert_eq!(port.0.borrow().started, ["c3"]);
+    click(&mut app, "remote.cancel", now);
+    app.poll(now).unwrap();
+    assert_eq!(app.candidates().len(), 2, "the news were kept");
+    choose(&mut app, "remote.device", 1, now);
+    tell(&mut app, &["a1", "b2", "c3"]);
+    click(&mut app, "remote.connect", now);
+    assert_eq!(port.0.borrow().started, ["c3", "c3"]);
+}

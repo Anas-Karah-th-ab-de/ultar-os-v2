@@ -58,7 +58,7 @@ Eigene Regeln für Apps: [referenz/APP-REGELN.md](referenz/APP-REGELN.md).
 | Job in `.github/workflows/ci.yml` | Prüft |
 |---|---|
 | `gate` | Format, Regeln, Dokumente, Sperren der Veröffentlichung; läuft immer |
-| `test` | Clippy, Tests, Sprachkataloge |
+| `test` | Clippy (den Kern noch nicht, OFFEN-PLAN 7.36), Tests, Sprachkataloge |
 | `own-crates` | Teile außerhalb des Arbeitsbereichs: Konto-Server, Browserkern, Paketbauer, Dienst der Sprachmodelle |
 | `kernel`, `kernel-teile` | Kern in QEMU: Treiber, Rechte, Zellen, Startkette, Angriffe |
 | `installer` | grafische Installation von Anfang bis Ende |
@@ -68,7 +68,7 @@ Eigene Regeln für Apps: [referenz/APP-REGELN.md](referenz/APP-REGELN.md).
 | `supply-chain`, `sign-chain-staging` | Lizenzen, Meldungen, SBOM; Signierkette mit Wegwerfschlüsseln |
 | `static-aarch64` | statischer Bau für ARM |
 | `reproducible`, `reproducible-image` | bitgleiche Bauten |
-| `fuzz` | Zufallseingaben gegen Parser |
+| `fuzz` | Zufallseingaben gegen Parser, 19 Ziele (`tools/fuzz`); nachts länger, gefundene Eingaben laufen danach immer mit |
 
 Weitere Workflows: `stabilitaet.yml` (nachts fünf Wiederholungen), `gegenprobe.yml` (sonntags: jedes Tor des Kerns muss auf einen
 eingebauten Fehler rot werden), `android-kern.yml` (von Hand: Android-App auf dem Kern in QEMU), `ui-budgets.yml` (Bildzeiten),
@@ -82,7 +82,7 @@ liegen Reste eines abgebrochenen Laufs auf dem eigenen Läufer.
 | Stufe | Bedeutung |
 |---|---|
 | Gerät | auf dem Referenzgerät gelaufen, mit Datum und Abbild |
-| QEMU | im Emulator oder in der CI gelaufen |
+| QEMU | im Emulator oder in der CI gelaufen. „Mit dem Gerätepaket“ heißt: dieselben Dateien wie für das Gerät, aber kein Gerätelauf |
 | Linux | als Test unter Linux gelaufen |
 | gebaut | Code vorhanden, kein Lauf |
 | unbelegt | nicht nachprüfbar |

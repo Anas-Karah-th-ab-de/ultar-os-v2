@@ -12,6 +12,7 @@ app.settings.no_service = This area is not available in this version
 app.settings.no_service.sub = No system service offers settings for this area yet.
 app.settings.panel.unavailable = These settings could not be read
 app.settings.panel.empty = The settings service does not offer this area on this device.
+app.settings.panel.zone = {text} · {zone}
 app.settings.panel.read_only = Only an administrator can change this
 app.settings.time_stamp.plain = The connection to this provider is not secured
 app.settings.time_stamp.plain.sub = With http://, somebody on the way can answer in its place. If that happens with the very first answer, the wrong authority counts as your provider from then on. Use an address with https:// if it has one.

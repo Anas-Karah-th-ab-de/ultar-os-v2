@@ -67,7 +67,7 @@ fn talk(m: &mut Mobile, click: &Click, effects: &mut Vec<Effect>) -> Option<bool
             effects.extend(stopped.then_some(Effect::StopHelper));
             stopped
         }
-        Click::HelperProposal(yes) => match helper.proposed.take() {
+        Click::HelperProposal(id, yes) => match helper.proposed.take_if(|p| p.0 == *id) {
             Some((id, _)) => {
                 effects.push(Effect::AnswerProposal(id, *yes));
                 true

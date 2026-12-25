@@ -1,7 +1,7 @@
 # Zwei Geräte mit dem Gerätepaket im selben Netz (OFFEN-PLAN 5.12, 6.1d, 6.2, 6.3d, 6.4, 6.7, 6.8, 6.10, 11.18; dazu das Dateisystem des anderen, 9.6)
-# In den VMs am G1: beide mit „sitzung 6 br“ (zweite Karte an derselben Brücke), dann  gui.ps1 vm3+vm4 zweigeraete vor 6.2 6.1d 9.6 6.10 6.4 11.18 6.7 6.8 6.3d weg
-# a = erstes Gerät (heißt hier „Arbeitsplatz“), b = zweites („Wohnzimmer“); jeder Abschnitt beginnt bei a, „ziel b“ wechselt. „vor“ und „6.2“ zuerst,
-# „weg“ zuletzt; dazwischen geht jeder Abschnitt allein und lässt sich wiederholen. „6.2n“, „6.8“ und „5.12“ brauchen eine Vorbereitung, siehe dort.
+# In den VMs am G1: beide mit „sitzung 6 br“ (zweite Karte an derselben Brücke), dann  gui.ps1 vm3+vm4 zweigeraete vor 6.2 6.2r 6.1d 9.6 6.10 6.4 11.18 6.7 6.8 6.3d weg
+# a = erstes Gerät (heißt hier „Arbeitsplatz“), b = zweites („Wohnzimmer“); jeder Abschnitt beginnt bei a, „ziel b“ wechselt. „vor“, „6.2“ und „6.2r“ zuerst,
+# „weg“ zuletzt; dazwischen geht jeder Abschnitt allein und lässt sich wiederholen. „6.2n“, „6.8“ und „5.12“ brauchen eine Vorbereitung, siehe dort; „6.3d“ koppelt am Ende neu, danach gelten die Rechte erst wieder mit „6.2r“.
 # Mit echten Geräten: Kabel und WLAN mischen (ein Gerät am Kabel, eines im WLAN desselben Hauses), damit auch dieser Weg belegt ist.
 # Nicht dabei: der Weg über Relais (Konto-Server).
 
@@ -65,9 +65,16 @@ weg Oder die Zahl eintippen :: 30
 warte Ende-zu-Ende :: 40
 da Arbeitsplatz
 foto b-gekoppelt
-# (nach dem Koppeln darf das andere Gerät anbieten und senden; Zwischenablage und Steuern schaltet die Person an jedem Gerät ein.
-# Die Schildchen „Verbunden“, „Ende-zu-Ende verschlüsselt“, „Dateien“ … liest die Texterkennung als eine Zeile, darum hier ohne „=“.)
+# (nach dem Koppeln darf das andere Gerät anbieten und senden, sonst nichts)
 fehlt Zwischenablage
+
+== 6.2r Rechte des anderen: Zwischenablage und Steuern schaltet die Person an jedem Gerät ein
+# (Die Schildchen „Verbunden“, „Ende-zu-Ende verschlüsselt“, „Dateien“ … liest die Texterkennung als eine Zeile, darum hier ohne „=“.)
+ziel b
+app settings settings://mesh
+warte Ende-zu-Ende :: 60
+taste super+hoch
+pause 1
 klick Ende-zu-Ende @0,-40
 warte Was dieses Gerät darf :: 20
 klick Kopierter Text und Bilder >0.9615
@@ -76,6 +83,10 @@ klick Zurück zum Verbund
 warte Zwischenablage Steuern :: 20
 foto b-rechte
 ziel a
+app settings settings://mesh
+warte Ende-zu-Ende :: 60
+taste super+hoch
+pause 1
 klick Ende-zu-Ende @0,-40
 warte Was dieses Gerät darf :: 20
 klick Kopierter Text und Bilder >0.9615
@@ -360,7 +371,7 @@ ziel a
 # (gehoert: Rahmen von 20 ms aus dem Mikrofon von b; aus der Leitung kam die Melodie)
 root? gehoert [1-9]\d\d :: sleep 2; cat /tmp/anruf.log
 root? aufgelegt drueben :: tail -1 /tmp/anruf.log
-root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer video 6 > /tmp/anruf.log 2>&1 < /dev/null &)
+root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer video 25 > /tmp/anruf.log 2>&1 < /dev/null &)
 ziel b
 warte Videoanruf von Samer :: 30
 da die Kamera bleibt aus
@@ -399,6 +410,7 @@ ziel b
 root rm -f /data/ultar/areas/downloads/Karte*.bin
 ziel a
 merke summe ([0-9a-f]{64}) :: sha256sum /data/ultar/areas/documents/Zweigeraete/Karte.bin
+neu
 app files files://documents/Zweigeraete
 warte Karte.bin :: 60
 rechts Karte.bin
@@ -445,7 +457,8 @@ merke zahl (\d{3} \d{3})
 ziel b
 app settings settings://mesh
 warte Erneut koppeln :: 60
-klick =Erneut koppeln
+# (der Satz darüber endet mit denselben Worten: der Knopf ist der unterste Fund)
+klick Erneut koppeln #-1
 warte Tippe den sechsstelligen Code :: 20
 text {zahl}
 taste enter
@@ -461,11 +474,21 @@ merke summe ([0-9a-f]{64}) :: sha256sum /data/ultar/areas/documents/Zweigeraete/
 ziel b
 root rm -f /data/ultar/areas/downloads/Karte*.bin
 ziel a
-frage Schick eine Datei an mein Gerät Wohnzimmer. :: 1500
-foto antwort
-helfer? tool=send_file
-warte bekommt nur die hier ausgewählte Datei :: 60
+# die erste Frage lädt das Modell; die zweite wartet auf die Person, darum hier nicht `frage` (es wartete, bis er fertig ist)
+frage Was kannst du? :: 1500
+neu
+wenn Erst nach deiner Erlaubnis :: taste super+h
+root! date +%s000 > /tmp/frage-seit
+taste super+h
+warte Erst nach deiner Erlaubnis :: 30
+text Schick eine Datei an mein Gerät Wohnzimmer.
+taste enter
+warte Datei auswählen :: 1200
+pause 1
 foto auswahl
+# sein Blatt macht dem Fenster Platz; sonst läge es über „Auswählen“
+fehlt Erst nach deiner Erlaubnis
+wenn Erst nach deiner Erlaubnis :: taste super+h
 doppelklick Zweigeraete
 warte Karte.bin :: 30
 klick Karte.bin
@@ -474,6 +497,8 @@ ziel b
 warte Datei von Arbeitsplatz empfangen :: 60
 klick Annehmen #-1
 root? {summe} :: for i in $(seq 60); do s=$(sha256sum /data/ultar/areas/downloads/Karte.bin 2>/dev/null); case "$s" in {summe}*) echo "$s"; break;; esac; sleep 1; done
+ziel a
+root? tool=send_file .*outcome=done :: for i in $(seq 60); do o=$(ulog query --service system.agentd --since "$(cat /tmp/frage-seit)" --limit 200 | grep tool=send_file); case "$o" in *outcome=done*) break;; esac; sleep 2; done; echo "$o"
 
 == weg Kopplung auf beiden Seiten auf, Dateien und Namen fort
 app settings settings://mesh

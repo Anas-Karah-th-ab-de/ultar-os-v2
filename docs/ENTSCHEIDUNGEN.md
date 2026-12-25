@@ -102,6 +102,7 @@ und 25.12.2026; „Punkt“ ist die Nummer im [Plan](OFFEN-PLAN.md).
 | A-29 | 8.2c | Ton je App und Kommunikationsgerät sind gebaut, die Stufen T3 bis T6 gestrichen | sie waren nirgends beschrieben |
 | A-30 | 4.8d | Kein eigener Schreibtest für die SSD | das Schreiben über das Dateisystem ist am Gerät belegt |
 | A-31 | 6.12 | Die gebauten Maße der Gerätekarten gelten | die Tafeln folgen ihnen (Frage B21) |
+| A-40 | – | Baut eine App ihre Seite von selbst neu, wartet sie damit, solange die Person etwas hält, höchstens 5 s je Druck. Nach einer Systemfrage und in einer nachgerückten Zeile zählt 500 ms lang kein Klick | ein Doppelklick beantwortet nur eine Frage und trifft nur eine Sache (N-131, N-149) |
 
 ### Arbeitsweise
 
