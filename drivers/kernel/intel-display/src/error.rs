@@ -79,6 +79,8 @@ pub enum DdcError {
     Timeout,
     /// The request is longer than the controller takes in one transfer.
     TooLong,
+    /// The monitor's answer is damaged or speaks of something else (DDC/CI).
+    Garbled,
 }
 
 impl fmt::Display for Error {

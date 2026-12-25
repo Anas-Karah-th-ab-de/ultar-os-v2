@@ -31,6 +31,7 @@ extern crate alloc;
 pub mod cdclk;
 pub mod clocks;
 pub mod crc;
+pub mod ddcci;
 pub mod dp;
 pub mod edid;
 pub mod error;
