@@ -1480,7 +1480,7 @@ impl Ext4 {
         let need = dirent::entry_len(name.len());
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
-        for b in self.dir_blocks(&dir).ok_or(READ_FAILED)? {
+        if let Some((b, _)) = self.first_with(&dir, |blk| dirent::slot(blk, end, need))? {
             let mut blk = self.block(b)?;
             // records come from the disk: the slot lies inside the block (a record 12 bytes past a
             // block without checksum tail had the new entry written past it – a kernel stop, K-07)
@@ -1517,15 +1517,12 @@ impl Ext4 {
         // (index blocks hold no name: their records are empty or `.`/`..`)
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
-        for b in self.dir_blocks(&dir).ok_or(READ_FAILED)? {
-            let mut blk = self.block(b)?;
-            if let Some(ino) = inline::cut_entry(&mut blk, end, name.as_bytes()) {
-                self.dir_tail_csum(&sb, dino, &draw, &mut blk);
-                self.put_block(b, &blk)?;
-                return Ok(ino);
-            }
-        }
-        Err(NOT_FOUND)
+        let (b, _) = self.first_with(&dir, |blk| dirent::find(blk, end, name.as_bytes()))?.ok_or(NOT_FOUND)?;
+        let mut blk = self.block(b)?;
+        let ino = inline::cut_entry(&mut blk, end, name.as_bytes()).ok_or(READ_FAILED)?;
+        self.dir_tail_csum(&sb, dino, &draw, &mut blk);
+        self.put_block(b, &blk)?;
+        Ok(ino)
     }
 
     /// The folder at `path`, whose entries are about to be changed. It was one when the path was checked; a file may have

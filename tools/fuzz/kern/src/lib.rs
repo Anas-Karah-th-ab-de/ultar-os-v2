@@ -131,6 +131,7 @@ pub mod driver {
     use alloc::collections::BTreeSet;
     use alloc::string::String;
     use alloc::vec::Vec;
+    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
     /// A block device's error, as in the kernel.
     pub type Result<T> = core::result::Result<T, String>;
@@ -206,6 +207,9 @@ pub mod driver {
         TORN.lock().range(sectors).next().is_some()
     }
 
+    /// Sectors read since the start: what a change costs the disk (`find_tests.rs`).
+    pub static READ: AtomicU64 = AtomicU64::new(0);
+
     /// Reads whole sectors from `lba` on.
     pub fn read_dev(bl: &mut [Vec<u8>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<()> {
         match read_torn(bl, disk, lba, buf)? {
@@ -218,6 +222,7 @@ pub mod driver {
     pub fn read_torn(bl: &mut [Vec<u8>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<bool> {
         let dev = bl.get(disk).ok_or_else(|| String::from("no such device"))?;
         let r = range(dev, lba, buf.len())?;
+        READ.fetch_add(buf.len() as u64 / 512, Relaxed);
         buf.copy_from_slice(&dev[r]);
         Ok(!torn(lba, buf.len()))
     }
