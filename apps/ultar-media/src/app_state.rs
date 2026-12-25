@@ -24,8 +24,8 @@ pub struct Played {
 impl std::fmt::Display for Played {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (time, heard) = (self.time.as_secs_f32(), self.heard.as_secs_f32());
-        let pictures = self.pictures;
-        write!(f, "played to its end: {time:.1} s, {pictures} pictures, {heard:.1} s of sound taken")
+        write!(f, "played to its end: {time:.1} s, ")?;
+        write!(f, "{} pictures, {heard:.1} s of sound taken", self.pictures)
     }
 }
 
