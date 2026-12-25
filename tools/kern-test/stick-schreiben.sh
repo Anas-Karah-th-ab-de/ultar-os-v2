@@ -4,7 +4,8 @@
 # exFAT (mkfs.exfat) and ext4 (mkfs.ext4). They must be mounted writable below /media ("rw" in
 # /proc/mounts); on each a program writes a small file, a folder in a folder, a 3 MiB file of random bytes
 # (its MD5 sum printed in the machine), reads a large file while it is removed and replaced, renames files (a large one by
-# its name alone, also while it grows) and a folder and removes a file. On the host:
+# its name alone, also while it grows), a folder, a folder with sockets in it (they lie in the kernel's memory and go along)
+# and removes a file. On the host:
 # fsck.fat -n, fsck.exfat -n and e2fsck -fn find nothing, and the files read back (mounted read-only,
 # MD5 byte for byte).
 # Then the hard stop: a second boot writes files of 4 MiB to all three in turn, renames each, and QEMU is killed in the
@@ -34,14 +35,15 @@ boot() { # log, until (empty: to the end), command
       "cat /proc/mounts" "$3" > "$1" 2>&1 || true
   fi
 }
-SH1='for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do echo "ORT $d"; /bin/fdtest zeit-merken "$d"; /bin/grossdatei held "$d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && dd if=/dev/urandom of="$d/film.bin" bs=1M count=150 2>/dev/null && echo "FILM $(md5sum < "$d/film.bin" | cut -c1-32)" && echo angehaengt >> "$d/film.bin" && mv "$d/film.bin" "$d/der ganze film.bin" && sync && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
+SH1='for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do echo "ORT $d"; /bin/fdtest zeit-merken "$d" && echo "ZEITEN $d"; /bin/fdtest dosen "$d" && echo "DOSEN $d"; /bin/grossdatei held "$d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && dd if=/dev/urandom of="$d/film.bin" bs=1M count=150 2>/dev/null && echo "FILM $(md5sum < "$d/film.bin" | cut -c1-32)" && echo angehaengt >> "$d/film.bin" && mv "$d/film.bin" "$d/der ganze film.bin" && sync && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
 boot "$LOG.1" "" "/bin/busybox sh -c '$SH1'"
 fail=0
 check() { grep -aq -- "$1" "$3" || { echo "FAIL  $2"; fail=1; }; }
 [ "$(grep -ac ' /media/usb[0-9-]* \(vfat\|exfat\|ext4\) rw ' "$LOG.1")" = 3 ] && echo "ok    three sticks mounted writable" || { echo "FAIL  /proc/mounts does not list three writable sticks"; grep -a "/media/" "$LOG.1" | head; fail=1; }
 [ "$(grep -ac '^GESCHRIEBEN ' "$LOG.1")" = 3 ] && echo "ok    written on all three" || { echo "FAIL  writing on the sticks"; grep -a "ORT\|GESCHRIEBEN\|Read-only\|error\|Fehler" "$LOG.1" | head -20; fail=1; }
 [ "$(grep -ac 'GROSSDATEI: GEHALTEN OK' "$LOG.1")" = 3 ] && echo "ok    a large file removed or replaced while it is read stays what the reader opened, on all three" || { echo "FAIL  large files held open (removed, replaced, fstat)"; grep -a "GROSSDATEI: FAIL" "$LOG.1" || grep -a "GROSSDATEI" "$LOG.1" | tail -15; fail=1; }
-[ "$(grep -ac 'FDTEST: ALLES OK' "$LOG.1")" = 3 ] && echo "ok    files and folders were given times, also by an app, on all three" || { echo "FAIL  giving times on the sticks"; grep -a "ORT\|FEHLER" "$LOG.1" | head; fail=1; }
+[ "$(grep -ac '^ZEITEN ' "$LOG.1")" = 3 ] && echo "ok    files and folders were given times, also by an app, on all three" || { echo "FAIL  giving times on the sticks"; grep -a "ORT\|FEHLER" "$LOG.1" | head -20; fail=1; }
+[ "$(grep -ac '^DOSEN ' "$LOG.1")" = 3 ] && echo "ok    a folder with sockets in it was renamed with them, on all three" || { echo "FAIL  renaming a folder with sockets on the sticks"; grep -a "ORT\|FEHLER" "$LOG.1" | head -20; fail=1; }
 fstype() { case $1 in fat) echo vfat ;; *) echo "$1" ;; esac; }
 fsck_all() { # what
   fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n $1" || { echo "FAIL  fsck.fat -n $1"; tail -8 "$T/f1"; fail=1; }

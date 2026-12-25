@@ -6,7 +6,7 @@
 //! ([`mount_again`]; OFFEN-PLAN 9.10d). Never called from the driver's own thread: the probing reads the
 //! disk, and those reads wait for the driver.
 
-use super::{fs_exfat, fs_ntfs, gpt_entry_size_ok, le32, rd, try_fat, Mnt, MOUNTS};
+use super::{fs_exfat, fs_ntfs, gpt_entry_size_ok, le32, nur_ram, rd, tmpfs, try_fat, Mnt, MOUNTS};
 use crate::driver::{BlockDev, BLOCK};
 use alloc::boxed::Box;
 use alloc::string::String;
@@ -150,12 +150,22 @@ pub fn taken_out(path: &str) -> bool {
     path.starts_with("/media/") && LOST.lock().iter().any(|p| path == p || path.strip_prefix(p.as_str()).is_some_and(|r| r.starts_with('/')))
 }
 
-/// Whether `path` lies on a drive below `/media` that is only read (another system's on a built-in disk, NTFS): nothing
-/// is stored there – before 24.12.2026 a program with the right to write got "stored" for a file in memory.
+/// Whether the disk that holds `path` takes nothing: a drive below `/media` that is only read (another system's on a
+/// built-in disk, NTFS), or any ext4 that stopped because its journal could not be written (`Ext4::stopped`). Nothing is
+/// stored there – before 24.12.2026 (a stopped `/data`: 25.12.2026) a program got "stored" for a file in memory, gone
+/// at the next start. (Asked for every path: outside `/media` without a look at the disks until one stopped.)
 pub fn only_read(path: &str) -> bool {
-    let below = |p: &str| path.strip_prefix(p).is_some_and(|r| r.starts_with('/'));
-    let written = |m: &Mnt| matches!(m, Mnt::Rw(_) | Mnt::Ext4(_, true) | Mnt::Gone);
-    path.starts_with("/media/") && MOUNTS.lock().iter().any(|(p, m)| below(p) && !written(m))
+    let media = |p: &str| p.starts_with("/media/");
+    if !media(path) && !crate::ext4::any_stopped() || tmpfs::is_private(path) || nur_ram(path) {
+        return false;
+    }
+    let holds = |p: &str| p == "/" || path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'));
+    let m = MOUNTS.lock();
+    m.iter().filter(|(p, _)| holds(p)).max_by_key(|(p, _)| p.len()).is_some_and(|(p, m)| match m {
+        Mnt::Ext4(x, rw) => x.stopped() || !*rw && media(p),
+        Mnt::Rw(_) | Mnt::Gone => false,
+        Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => media(p),
+    })
 }
 
 /// The group of the person's files (`userfiles`, rootfs/etc/ultar/ids.toml): the apps that show them.

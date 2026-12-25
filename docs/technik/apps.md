@@ -22,7 +22,9 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
 
 - **Eine Person, ein Bestand.** Ohne angemeldete Person startet keine App. Dateien, App-Daten und Rechte gehören der Person, die vorn ist;
   die der anderen liegen unter `/data/ultar/people/`, wo nur der Starter hinkommt. Beim Wechsel tauscht er sie aus. Bricht der Tausch ab,
-  liegt danach trotzdem genau eine Person ganz vorn (Linux, 25.12.2026; Wechsel am Gerät, 25.12.2026).
+  liegt danach trotzdem genau eine Person ganz vorn (Linux, 25.12.2026; Wechsel am Gerät, 25.12.2026). Scheitert er, nennt das Protokoll in
+  `launcher.person_front` Schritt, Ordner, Eintrag und Fehlernummer (`people/trouble.rs`). Ein Socket, den eine beendete App hinterließ,
+  hält ihn nicht auf: Er geht mit, und wo der Kern das ablehnt, räumt der Starter ihn weg (`people/swap.rs`).
 - **Abmelden, Neustart, Ausschalten** warten auf die offenen Apps, am Rechner (`ultar-desktop`, `model/leave.rs`) wie am Handy (`ultar-mobile`,
   `app_leave.rs`): Jede wird gebeten zu schließen, eine mit Ungespeichertem fragt selbst. Am Handy kommt sie dafür nach vorn, eine nach der
   anderen; „Trotzdem“ beendet ohne Warten, „Bleiben“ gar nicht (Linux mit echtem Compositor, 25.12.2026). Danach hat jede Zelle 3 s

@@ -20,8 +20,6 @@ const AUTH_WAIT_MS: u64 = 400;
 const ASSOC_WAIT_MS: u64 = 500;
 /// Zusätzliche Assoziationsversuche nach „später erneut“.
 const COMEBACKS: usize = 3;
-/// Frist für die Antwort auf die eigene SA Query.
-const SA_QUERY_MS: u64 = 1000;
 /// Status „Assoziation vorläufig abgelehnt, später erneut“.
 const STATUS_TRY_LATER: u16 = 30;
 /// Längste Wartezeit vor dem nächsten Assoziationsversuch.
@@ -147,9 +145,8 @@ impl Wlan {
                 let seq = self.next_seq();
                 let _ = self.tx_mgmt(&frame::sa_query_response(bssid, self.mac, seq, id));
             } else if let Some(id) = frame::sa_query_answer(m.body).filter(|_| pmf_on && m.decrypted) {
-                // der Zugangspunkt kennt die Verbindung noch: die ungeschützte Abmeldung war gefälscht
-                if let Some(a) = self.ap.as_mut().filter(|a| a.mfp.sa_query.is_some_and(|q| q.0 == id)) {
-                    a.mfp.sa_query = None;
+                if let Some(a) = self.ap.as_mut() {
+                    a.mfp.query.answered(id);
                 }
             } else if !ap_pmf || m.decrypted {
                 self.block_ack_action(bssid, m.body, ap_pmf);
@@ -167,9 +164,12 @@ impl Wlan {
                 self.teardown();
                 self.events.push_back(Event::Disconnected { reason, by_ap: true });
             }
-            // ungeschützt trotz Schutz: nachfragen statt glauben (SA Query); bleibt die Antwort aus,
-            // hat der Zugangspunkt die Verbindung wirklich verloren (etwa nach seinem Neustart)
-            Some(Mgmt::Leave { from, .. }) if from == bssid => self.sa_query_start(bssid),
+            // ungeschützt trotz Schutz: nachfragen statt glauben (`sa_query.rs`)
+            Some(Mgmt::Leave { from, .. }) if from == bssid => {
+                if let Some(a) = self.ap.as_mut() {
+                    a.mfp.query.doubt(crate::platform().now_ms());
+                }
+            }
             Some(Mgmt::Leave { .. }) | None => {}
             Some(g) => self.mgmt_in.push_back(g),
         }
@@ -291,30 +291,6 @@ impl Wlan {
         }
         self.power(false);
         self.send(cmd::MCAST_FILTER, &cmd::mcast_pass_all(bss.bssid)).map(|_| ())
-    }
-
-    /// Den Zugangspunkt geschützt fragen, ob die Verbindung noch besteht (höchstens eine Frage zugleich).
-    fn sa_query_start(&mut self, bssid: Mac) {
-        if self.ap.as_ref().is_none_or(|a| a.mfp.sa_query.is_some()) {
-            return;
-        }
-        let seq = self.next_seq();
-        let id = seq.to_le_bytes();
-        if self.tx_mgmt(&frame::sa_query_ask(bssid, self.mac, seq, id)).is_ok() {
-            if let Some(a) = self.ap.as_mut() {
-                a.mfp.sa_query = Some((id, crate::platform().now_ms() + SA_QUERY_MS));
-            }
-        }
-    }
-
-    /// Blieb die Antwort auf die eigene SA Query aus, ist die Verbindung zu Ende.
-    pub fn sa_query_tick(&mut self) {
-        let due = self.ap.as_ref().and_then(|a| a.mfp.sa_query).is_some_and(|q| crate::platform().now_ms() >= q.1);
-        if due {
-            self.note("access point no longer knows this station");
-            self.teardown();
-            self.events.push_back(Event::Disconnected { reason: 6, by_ap: true });
-        }
     }
 
     /// Eine Zeit lang nur empfangen.

@@ -7,7 +7,8 @@
 //!
 //! `--personen DIR` ([`all`], `tools/kern-test/personen.sh`): the services' data lie on a disk in
 //! DIR. The first run puts the things of two people there; every later one changes persons while
-//! the writes of the disk are recorded. `--nachsehen DIR` ([`look_after`]) then runs on the
+//! the writes of the disk are recorded, with a socket among an app's files that nobody serves any
+//! more ([`left_behind`]). `--nachsehen DIR` ([`look_after`]) then runs on the
 //! computer that recorded them, on the folder of every state a power cut could have left: the
 //! launcher starts on it, and exactly one person's things lie in place, whole, the other's are
 //! put away, whole.
@@ -38,6 +39,9 @@ const KILLS: u64 = 7;
 const LAUNCHER: u32 = 805;
 /// Changes of persons while the writes are recorded.
 const CHANGES: usize = 12;
+/// The socket an ended app left among the first person's files: a node of its folder that lies on
+/// no disk.
+const SOCKET: &str = "appdata/notes/.cache/instance.sock";
 /// What each person has on the disk of the recorded run.
 const FILES: [&str; 6] = [
     "areas/documents/a/brief.txt",
@@ -239,7 +243,12 @@ pub fn all(run: &Run, packages: &Packages, admin: &Client) -> Result<(), String>
     let sessiond = sessiond(run)?;
     if run.data().join("people/state").exists() {
         for n in 0..CHANGES {
-            front(&sessiond, PEOPLE[n % 2])?;
+            let who = PEOPLE[n % 2];
+            front(&sessiond, who)?;
+            if n == 0 {
+                left_behind(&run.data().join(SOCKET)).map_err(text)?;
+            }
+            went_along(&run.data(), who)?;
             println!("PERSONEN: change {} done", n + 1);
         }
         return Ok(());
@@ -269,6 +278,38 @@ pub fn all(run: &Run, packages: &Packages, admin: &Client) -> Result<(), String>
         permission: "network".into(),
     };
     admin.call(&grant, CALL).map(|_| ()).map_err(text)
+}
+
+/// Leaves a socket at `at` as the office app did on the G1 (25.12.2026): made in a folder of the
+/// app's, and its program is gone. The kernel did not move that folder, and the second person
+/// could not sign in.
+fn left_behind(at: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{chown, MetadataExt};
+    let below = at.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    let app = below.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    let owner = std::fs::metadata(app)?.uid();
+    let _ = std::fs::create_dir(below);
+    let _ = std::fs::remove_file(at);
+    drop(std::os::unix::net::UnixListener::bind(at)?);
+    for own in [below, at] {
+        chown(own, Some(owner), None)?;
+    }
+    Ok(())
+}
+
+/// [`SOCKET`] lies with the other things of the first person, wherever these are now.
+fn went_along(data: &Path, front: (&str, u32)) -> Result<(), String> {
+    use std::os::unix::fs::FileTypeExt;
+    let away = data.join("people").join(PEOPLE[0].1.to_string());
+    let (here, there) = (data.join(SOCKET), away.join(SOCKET));
+    let is = |at: &Path| std::fs::symlink_metadata(at).is_ok_and(|m| m.file_type().is_socket());
+    let wanted = front == PEOPLE[0];
+    if (is(&here), is(&there)) == (wanted, !wanted) {
+        return Ok(());
+    }
+    let lies = (is(&here), is(&there));
+    let name = front.0;
+    Err(format!("people: {name} in front, the socket the app left: (here, away) {lies:?}"))
 }
 
 /// Writes the file `at` below `root` as an app would have: what is made for it is `owner`'s.
