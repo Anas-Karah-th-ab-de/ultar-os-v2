@@ -1,6 +1,6 @@
 # Ultar-Kern – FAT und exFAT schreiben (Wechseldatenträger)
 
-Stand: 24.12.2026 (Formatieren, Abziehen hinter einem Treiberprozess, Zweig `offen/w3-kern`) / 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (große Dateien, Aushängen, Abziehen: Linux und QEMU/KVM 23.12.2026) · davor 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU/TCG 21.12.2026 (`stick-schreiben.sh`); Gerät offen
+Stand: 25.12.2026 (Verwerfen, Bezeichnungen, Zweig `offen/w4-kernb`) / 24.12.2026 (Formatieren, Abziehen hinter einem Treiberprozess, Zweig `offen/w3-kern`) / 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (große Dateien, Aushängen, Abziehen: Linux und QEMU/KVM 23.12.2026) · davor 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU/TCG 21.12.2026 (`stick-schreiben.sh`); Gerät offen
 
 ## Zweck
 
@@ -78,6 +78,17 @@ Nutzer des Laufwerksdienstes (828 `volumed`) mit dem Recht MOUNT – root nicht 
 ist, lehnt `mount` den Ort ab (`EBUSY`). Eingebaute Platten, die Startplatte und Platten des Installers haben keinen solchen Knoten.
 `volumed` hängt für `volumes.format` aus, schreibt FAT32, exFAT oder ext4 und lässt den Kern wieder einhängen
 ([volumes-format.md](volumes-format.md)). Die Kennung in der Partitionstabelle bleibt, wie sie war.
+
+Der Knoten nimmt `ioctl(BLKDISCARD, {Anfang, Länge})` (seit 25.12.2026, `rawpart/discard.rs`): der Datenträger erfährt, dass
+dort nichts mehr steht, und räumt auch seine Reserveblöcke. Regeln wie unter Linux: zum Schreiben geöffnet (`EBADF`), ganze
+Sektoren innerhalb der Partition (`EINVAL`), kein solcher Befehl `EOPNOTSUPP`; `BLKSECDISCARD` immer `EOPNOTSUPP`. In der
+Blockschicht sind das `BlockDev::discards` (wie viel auf einmal, 0: gar nicht) und `discard`; es gibt sie für USB-Sticks (UNMAP, wenn
+der Stick ihn laut seinen Seiten B0/B2 kennt; gefragt wird erst hier, nie beim Einstecken) und für SDHC/SDXC-Karten
+(CMD32/33/38). Platten hinter einem Treiberprozess, eingebaute und verschlüsselte Platten haben ihn nicht.
+
+**Bezeichnungen.** `/proc/ultar/laufwerke` nennt je Ort unter `/media` eine Zeile: Name des Ortes, Tabulator, Bezeichnung des
+Dateisystems (`fs_label.rs`; FAT aus dem Startsektor, exFAT und NTFS aus dem Wurzelordner, ext4 aus dem Superblock; ohne Steuerzeichen,
+höchstens 64 Zeichen). Gelesen wird sie einmal nach dem Einhängen, wenn jemand fragt.
 
 **Rechte.** FAT und exFAT kennen keine Besitzer: auf einem beschreibbaren Wechseldatenträger gehört alles root und der
 Dateigruppe 836, die dort schreibt (`fs::persons_drive`, `perm::of`; seit 23.12.2026, vorher nur root). ext4 behält seine Besitzer.

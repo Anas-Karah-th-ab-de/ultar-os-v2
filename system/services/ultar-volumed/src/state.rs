@@ -44,6 +44,7 @@ impl VolumeService {
         // kernel has no `removable` file, the bus is read from the mount's name (a writable
         // one behind a driver process is a USB drive: the kernel writes only those and cards)
         if self.user.is_some() {
+            let mut labels = self.drives.kernel_labels();
             mounted.extend(
                 self.drives
                     .kernel_mount_modes()
@@ -54,16 +55,18 @@ impl VolumeService {
                             Medium::Fixed if rw => Medium::Usb,
                             m => m,
                         };
+                        // (its folder is named after the disk, the person knows it by its label)
+                        let label = labels.remove(&name).unwrap_or_default();
                         Mounted {
                             uri: format!("file:///media/{name}"),
                             internal: !rw,
                             kind: kind(medium),
-                            label: String::new(),
                             size_bytes: space_of(&self.root.join("media").join(&name))
                                 .map_or(0, |(total, _)| total),
                             plugged: self.memory.present.plugged(&id),
                             id,
-                            name,
+                            name: if label.is_empty() { name } else { label.clone() },
+                            label,
                         }
                     }),
             );

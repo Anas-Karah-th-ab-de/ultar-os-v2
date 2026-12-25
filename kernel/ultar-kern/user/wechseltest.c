@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -28,6 +29,41 @@ static int open_as(int uid, const char *node, int flags) {
     if (setresgid(uid, uid, uid) || setresuid(uid, uid, uid)) _exit(255);
     int fd = open(node, flags);
     _exit(fd < 0 ? errno : 0);
+  }
+  int st = -1;
+  waitpid(c, &st, 0);
+  return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+// The drive is told that a range holds nothing any more (BLKDISCARD, rawpart/discard.rs): QEMU's stick gives zeros
+// back there, its card ones; what lies beside it stays. In the last MiB of the open node `fd`, which ends at `end`.
+static int discards(int fd, off_t end) {
+  static unsigned char a[1 << 20], b[1 << 20];
+  enum { DISCARD = 0x1277, SECURE = 0x127d, HALF = 1 << 19 };
+  off_t at = end - sizeof a;
+  unsigned long long half[2] = {at, HALF}, odd[2] = {at + 1, 512}, over[2] = {at, 2 * sizeof a}, wrap[2] = {512, -512ULL};
+  memset(a, 0xa5, sizeof a);
+  int fine = pwrite(fd, a, sizeof a, at) == sizeof a && pread(fd, b, sizeof b, at) == sizeof b && !memcmp(a, b, sizeof a);
+  fine &= ioctl(fd, DISCARD, odd) < 0 && errno == EINVAL;
+  fine &= ioctl(fd, DISCARD, over) < 0 && errno == EINVAL;
+  fine &= ioctl(fd, DISCARD, wrap) < 0 && errno == EINVAL;
+  fine &= ioctl(fd, DISCARD, (void *)8) < 0 && errno == EFAULT;
+  fine &= ioctl(fd, SECURE, half) < 0 && errno == EOPNOTSUPP;
+  if (!fine) return 1;
+  if (ioctl(fd, DISCARD, half) != 0) return 2;
+  if (pread(fd, b, sizeof b, at) != sizeof b) return 3;
+  for (int i = 1; i < HALF; i++)
+    if (b[i] != b[0]) return 4;
+  return b[0] == 0xa5 ? 4 : memcmp(a + HALF, b + HALF, HALF) ? 5 : 0;
+}
+
+// The same on a node open for reading only: 0 or the error
+static int discard_readonly(const char *node) {
+  pid_t c = fork();
+  if (c == 0) {
+    unsigned long long first[2] = {0, 512};
+    int fd = setresuid(VOLUMED, VOLUMED, VOLUMED) ? -1 : open(node, O_RDONLY);
+    _exit(fd < 0 ? 255 : ioctl(fd, 0x1277, first) < 0 ? errno : 0);
   }
   int st = -1;
   waitpid(c, &st, 0);
@@ -58,16 +94,21 @@ int main(int argc, char **argv) {
     char sector[512];
     int fine = fd >= 0 && end > 0 && pread(fd, sector, 512, end - 512) == 512 && pread(fd, sector, 512, end) == 0
                && pwrite(fd, sector, 512, end) < 0;
-    if (write(p[1], fine ? "j" : "n", 1) != 1 || read(q[0], &c, 1) != 0) _exit(1);
+    if (write(p[1], fine ? "j" : "n", 1) != 1) _exit(1);
+    char how = fine ? '0' + discards(fd, end) : '9';
+    if (write(p[1], &how, 1) != 1 || read(q[0], &c, 1) != 0) _exit(1);
     _exit(0);
   }
   check(read(p[0], &c, 1) == 1 && c == 'j', "der Dienst oeffnet ihn, er endet mit der Partition");
+  check(read(p[0], &c, 1) == 1 && c == '0', "das Laufwerk gibt Bloecke frei, die daneben bleiben (BLKDISCARD)");
+  if (c != '0') printf("       Schritt %c\n", c);
   check(open_as(VOLUMED, node, O_RDWR) == EBUSY, "nur einmal zugleich");
   errno = 0;
   check(mount("none", at, "none", 0, "") < 0 && errno == EBUSY, "solange wird nicht eingehaengt");
   close(q[1]);
   int st;
   waitpid(holder, &st, 0);
+  check(discard_readonly(node) == EBADF, "zum Lesen geoeffnet gibt er nichts frei");
   pid_t w = fork();
   if (w == 0) {
     if (setresuid(VOLUMED, VOLUMED, VOLUMED)) _exit(1);

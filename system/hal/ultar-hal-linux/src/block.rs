@@ -4,6 +4,7 @@
 //! device files or execution (`nosuid,nodev,noexec`).
 
 use crate::sysfs::{entries, number};
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use ultar_hal::{HalError, HalResult};
@@ -165,6 +166,17 @@ impl Drives {
     pub fn kernel_ejected(&self) -> Option<Vec<String>> {
         let text = std::fs::read_to_string(self.root.join("proc/ultar/ausgeworfen")).ok()?;
         Some(text.lines().map(str::to_owned).collect())
+    }
+
+    /// The labels of the drives the Ultar kernel mounted itself, by the names of
+    /// [`Drives::kernel_mounts`]; a drive without one is left out.
+    pub fn kernel_labels(&self) -> BTreeMap<String, String> {
+        let text = std::fs::read_to_string(self.root.join("proc/ultar/laufwerke"));
+        let text = text.unwrap_or_default();
+        let lines = text.lines().filter_map(|l| l.split_once('\t'));
+        let kept = lines.filter(|(_, label)| !label.is_empty()).take(64);
+        kept.map(|(name, label)| (name.to_owned(), label.chars().take(MAX_LABEL).collect()))
+            .collect()
     }
 
     /// [`Block::kernel_mounts`] with whether the kernel mounted each writable (`rw` in its

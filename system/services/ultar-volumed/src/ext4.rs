@@ -125,10 +125,23 @@ impl Layout {
     }
 }
 
-/// An inode of a folder with one block, mapped by one extent.
-fn dir_inode(mode: u16, links: u16, block: u64, now: u32) -> [u8; INODE_SIZE as usize] {
+/// Who may write on the new drive: the group of the person's files on an Ultar device (`userfiles`,
+/// rootfs/etc/ultar/ids.toml; what is made in the folder stays with that group) and the first
+/// person of another Linux computer. A root folder of root's could be written by nobody who
+/// formatted the drive in a window.
+const PERSON: (u16, u16, u16) = (0o2775, 1000, 836);
+
+/// An inode of a folder with one block, mapped by one extent; mode, owner and group first.
+fn dir_inode(
+    (mode, uid, gid): (u16, u16, u16),
+    links: u16,
+    block: u64,
+    now: u32,
+) -> [u8; INODE_SIZE as usize] {
     let mut i = [0u8; INODE_SIZE as usize];
     p16(&mut i, 0, 0o040000 | mode);
+    p16(&mut i, 2, uid);
+    p16(&mut i, 24, gid);
     p32(&mut i, 4, BLOCK as u32);
     for at in [8, 12, 16] {
         p32(&mut i, at, now);
@@ -269,8 +282,9 @@ fn folders(drive: &mut (impl Write + Seek), l: &Layout, now: u32) -> Result<(), 
     let (root_block, lost_block) = (l.used(0), l.used(0) + 1);
     let mut table = vec![0u8; (l.itable_blocks * BLOCK) as usize];
     let at = |ino: u32| ((ino - 1) as usize) * INODE_SIZE as usize;
-    put(&mut table, at(ROOT), &dir_inode(0o755, 3, root_block, now));
-    put(&mut table, at(LOST), &dir_inode(0o700, 2, lost_block, now));
+    put(&mut table, at(ROOT), &dir_inode(PERSON, 3, root_block, now));
+    let roots = (0o700, 0, 0);
+    put(&mut table, at(LOST), &dir_inode(roots, 2, lost_block, now));
     put_block(drive, l.itable(0), &table)?;
     let mut root = vec![0u8; BLOCK as usize];
     let mut o = dirent(&mut root, 0, ROOT, b".", 12);

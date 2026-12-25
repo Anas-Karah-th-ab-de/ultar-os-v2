@@ -10,6 +10,7 @@ use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use ultar_bus::messages::volumes::{FileSystem, Format, FormatOutcome, Formatting};
 use ultar_hal::HalError;
+use ultar_hal_linux::discard::{discard_all, Discarded};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Poster};
 
@@ -19,27 +20,30 @@ use crate::service::{VolumeService, CALL_TIME};
 use crate::state::KERN;
 
 /// Opens the drive's node for reading and writing, erases and formats it; `progress` gets the
-/// per cent done.
-fn run(
+/// per cent done. Says whether the drive dropped its blocks itself (asked only with `wipe`).
+pub fn run(
     node: &Path,
     label: &str,
     wipe: bool,
     fs: FileSystem,
     progress: &mut dyn FnMut(u8),
-) -> Result<(), FormatError> {
+) -> Result<Discarded, FormatError> {
     let mut drive = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .open(node)
         .map_err(|_| FormatError::Io)?;
     let size = drive.seek(SeekFrom::End(0)).map_err(|_| FormatError::Io)?;
-    if wipe {
-        // first the drive's own erase, where it has one: only that reaches the spare blocks
-        // of a flash drive. The overwrite below follows in every case.
-        let _ = ultar_hal_linux::discard::discard_all(&drive, size);
-    }
+    // first the drive's own erase, where it has one: only that reaches the spare blocks of a
+    // flash drive. The overwrite below follows in every case.
+    let dropped = if wipe {
+        discard_all(&drive, size)
+    } else {
+        Discarded::No
+    };
     erase_and_format(&mut drive, size, label, wipe, fs, progress)?;
-    drive.sync_all().map_err(|_| FormatError::Io)
+    drive.sync_all().map_err(|_| FormatError::Io)?;
+    Ok(dropped)
 }
 
 /// Hands the per cent done to the service's loop, which publishes them in `volumes.state`.
@@ -171,7 +175,7 @@ impl VolumeService {
     pub(crate) fn formatted(
         &mut self,
         id: &str,
-        result: Result<(), FormatError>,
+        result: Result<Discarded, FormatError>,
         bus: &Bus<'_, Self>,
     ) {
         self.formatting = None;
@@ -185,9 +189,16 @@ impl VolumeService {
         } else {
             Level::Warn
         };
+        // (what the drive itself did before the overwrite: its erase, a note, nothing)
+        let dropped = match result {
+            Ok(Discarded::Secure) => "erased",
+            Ok(Discarded::Plain) => "told",
+            _ => "no",
+        };
         bus.log(
             Record::new(level, "volumed.formatted")
-                .word("ok", if result.is_ok() { "yes" } else { "no" }),
+                .word("ok", if result.is_ok() { "yes" } else { "no" })
+                .word("drive", dropped),
         );
         self.scan(bus);
     }

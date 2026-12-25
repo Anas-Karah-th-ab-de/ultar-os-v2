@@ -34,7 +34,7 @@ pub mod exfat;
 pub mod ext4;
 mod follow;
 pub mod format;
-mod format_job;
+pub mod format_job;
 pub mod jobs;
 mod kernel_drives;
 mod offer;

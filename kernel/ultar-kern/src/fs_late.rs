@@ -111,6 +111,7 @@ fn disk_of(m: &Mnt) -> Option<usize> {
 static LOST: spin::Mutex<Vec<String>> = spin::Mutex::new(Vec::new());
 
 fn lost(at: &str) {
+    super::fs_label::forget(at);
     crate::heap::kernel(|| {
         let mut l = LOST.lock();
         if !l.iter().any(|p| p == at) {

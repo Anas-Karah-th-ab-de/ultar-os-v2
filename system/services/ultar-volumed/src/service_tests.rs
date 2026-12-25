@@ -147,5 +147,24 @@ fn the_kernels_writable_sticks_are_removable_drives() {
             ("kern:usb0-0", false, DriveKind::Usb),
         ]
     );
+    // the kernel tells their labels: the name a person gave a stick when it was formatted
+    let named = |s: &VolumeService| -> Vec<(String, String)> {
+        let state = s.state();
+        let mounted = state.mounted.into_iter();
+        mounted.map(|m| (m.name, m.label)).collect()
+    };
+    let bare = |name: &str| (name.to_owned(), String::new());
+    let folders = ["nvme0-2048", "treiberprozess-3-0", "usb0-0"].map(bare);
+    assert_eq!(named(&s), folders, "a kernel that does not say so");
+    std::fs::create_dir_all(root.join("proc/ultar")).unwrap();
+    let labels = "usb0-0\tصور الرحلة\ntreiberprozess-3-0\t\nnvme0-2048\tWindows\n";
+    std::fs::write(root.join("proc/ultar/laufwerke"), labels).unwrap();
+    let twice = |name: &str| (name.to_owned(), name.to_owned());
+    let shown = [
+        twice("Windows"),
+        bare("treiberprozess-3-0"),
+        twice("صور الرحلة"),
+    ];
+    assert_eq!(named(&s), shown);
     std::fs::remove_dir_all(&root).unwrap();
 }

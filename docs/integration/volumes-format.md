@@ -1,6 +1,6 @@
 # Formatting and erasing a removable drive (`volumes.format`)
 
-Status: 2026-12-24 (drives the Ultar kernel mounts, branch `offen/w3-kern`) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (tests on a 40 MiB image; date of the last run not recorded)
+Status: 2026-12-25 (the drive's own discard and the label under the Ultar kernel, branch `offen/w4-kernb`) · 2026-12-24 (drives the Ultar kernel mounts, branch `offen/w3-kern`) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (tests on a 40 MiB image; date of the last run not recorded)
 
 ## Purpose
 
@@ -66,7 +66,9 @@ service itself after the erase: exFAT with main and backup boot region and their
 allocation bitmap, a compressed up-case table and the root folder with the label (cluster size as
 Windows chooses it); ext4 with 4 KiB blocks, sparse superblock copies, extents, file types,
 `uninit_bg` (only group 0's inode table is written, the kernel zeroes the others later), no journal,
-the root folder and `lost+found`. The label is kept as the file system can hold it
+the root folder and `lost+found`. The root folder of the ext4 belongs to user 1000 and the group of the person's files (836,
+`userfiles`) with mode 2775 – until 2026-12-25 it was root's, and nobody who formatted a drive in a window could put
+anything on it. The label is kept as the file system can hold it
 (`kept_label`: FAT32 11 ASCII characters, exFAT 11 UTF-16 units, ext4 16 bytes of whole
 characters). While it runs `volumes.state` (version 5) carries `formatting` with the per cent (the
 overwrite is 0–95 %, the new file system the rest); the helper thread hands them to the service's
@@ -79,14 +81,29 @@ There the kernel mounts the drives (`kern:<name>` in `volumes.state`). `format_j
 state lists as writable, unmounts `/media/<name>` (`Busy` while a file is open), writes the new file system to
 `/dev/ultar/wechsel/<name>` – a node the kernel makes for ejected removable drives and opens for this service's user alone
 (`docs/integration/kernel-fat-schreiben.md`) – and mounts the place again. A kernel without the node: mounted again, `Failed`.
-The drive's own discard is not passed on by this node; "Erase completely" overwrites.
+
+"Erase completely" asks the drive itself first there as well (since 2026-12-25): the node takes `BLKDISCARD`
+(`rawpart/discard.rs`) and the kernel's driver passes it on – UNMAP to a stick that says it knows the command
+(`gen_xhci/unmap.rs`: pages B0 and B2 of its data, asked only now; most sticks do not know it), the erase of the card to
+an SDHC/SDXC card (`gen_sdhci.rs`: CMD32, CMD33, CMD38; never to an older card, whose erase takes more than was named). A
+drive without such a command, a drive behind a driver process and `BLKSECDISCARD` answer `EOPNOTSUPP`. The overwrite follows in
+every case; the service's log says what the drive did (`volumed.formatted`, `drive=erased|told|no`). `discard_all` asks in pieces of
+1 GiB, so that the kernel is left in between.
+
+The name chosen in the window is shown afterwards: the kernel lists the labels of the drives below `/media` in
+`/proc/ultar/laufwerke` (`fs_label.rs`: place, tab, label – read once after mounting), `volumes.state` carries them as `label` and `name`.
+Before 2026-12-25 a drive kept the name of its folder (`usb2-0`) whatever it was formatted as.
 
 ## Verification
 
 - Unit tests of `format.rs` on a 40 MiB image (see Structure); Files: `tests/archive_more.rs`; the
   drives app: `apps/ultar-disks/tests/window.rs`.
-- Not run: on a real drive (needs the device node and the kernel right `mount`), on the Ultar kernel
-  (whole path from the window: OFFEN-PLAN 9.9d; the writing itself runs there, `tools/kern-test/stick-formatieren.sh`), with a drive pulled out mid-way.
+- On the Ultar kernel in QEMU: `tools/kern-test/stick-formatieren.sh` (the service's own code as its own user on the
+  node: FAT32 and exFAT quickly, ext4 on a stick and FAT32 on a card with "Erase completely"; `wechseltest` checks that the
+  drive lets go of the blocks it is told about and of nothing beside them, and who may ask). The whole way from the window
+  "Drives" – name, file system, "Erase completely", progress, the drive back under its new name, read by `e2fsck` outside – is
+  the step `disks` of `PARTS=dienste tools/kern-test/apps-funktion.sh`.
+- Not run: on a real drive, with a drive pulled out mid-way.
 
 ## Open
 
