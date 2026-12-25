@@ -89,7 +89,6 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-137 | mittel | Speichert ein Faden lange, belegen andere Fäden des Programms ihre Prozessoren mit Warten | 3.32 |
 | N-138 | niedrig | Neben einem langsamen Stick stehen Zeiger und Netz bis zu 0,7 s | 3.30 |
 | N-139 | niedrig | Ein stummes USB-Gerät hält den Rechner beim Einrichten 6 bis 11 s auf | 4.23 |
-| N-140 | niedrig | Der Browser hält öffentliche IPv6-Adressen im eigenen Netz für Internet; IPv6 ist ab Werk aus | 8.6 |
 | N-142 | niedrig | „Bilder“ liest Punktbilder und der PDF-Leser fremde PDFs im eigenen Prozess: Ein Absturz schließt das Fenster | 9.20 |
 | N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
 
@@ -104,7 +103,7 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen sind N-137, N-139, N-140, N-142 und N-148; Behebungen für N-138, N-144, N-145 und N-150 bis N-153 sind geschrieben, aber noch nicht eingebaut. N-46 ist
+Offen sind N-137, N-139, N-142 und N-148; Behebungen für N-138, N-145 und N-151 bis N-153 sind geschrieben, aber noch nicht eingebaut. N-46 ist
 behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt
 der Lauf am Gerät.
 
