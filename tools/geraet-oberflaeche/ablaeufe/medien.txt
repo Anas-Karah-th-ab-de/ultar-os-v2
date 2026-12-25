@@ -111,10 +111,12 @@ root sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf ablehnen
 warte Ultar Office kann diese Datei nicht :: 20
 foto ablehnung
 root? OK +11\.4 Ablehnung :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
-== 11.20 Drucken auf den Ersatzdrucker
+== 11.20 Drucken auf den Ersatzdrucker: hinzufügen, 2 Exemplare, Seiten 1-2, beidseitig, schwarzweiß
 # Vorher auf einem anderen Rechner im selben Netz: python3 tools/druck/ersatzdrucker.py --ordner druck; seine Adresse <IP>:8631 am Gerät nach
-# /data/ultar/entwickler-heim/drucker schreiben (fehlt die Datei: 10.0.2.2:8631, der Rechner, auf dem die Probe-VM läuft). Er sagt je Auftrag eine Zeile.
+# /data/ultar/entwickler-heim/drucker schreiben (fehlt die Datei: 10.0.2.2:8631, der Rechner, auf dem die Probe-VM läuft).
+# Findet das Gerät ihn von selbst (in der VM nicht, dort kommt keine Rundfrage hinaus), steht er schon im Dialog: das Bild „dialog“ zeigt es.
 merke drucker (\S+) :: cat /data/ultar/entwickler-heim/drucker 2>/dev/null || echo 10.0.2.2:8631
+root? Aufträge :: wget -T 5 -q -O - http://{drucker}/stand
 # ein Drucker aus einem früheren Lauf: der Dienst ruht sonst, also anhalten und seine Liste leeren
 root killall ultar-printd 2>/dev/null; sleep 1; rm -f /data/ultar/print/printers2.state; true
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf drucken
@@ -122,6 +124,7 @@ warte Ultar-Druckprobe.txt :: 20
 klick Neu @60,60
 taste strg+p
 warte Adresse des Druckers :: 30
+foto dialog
 klick Adresse des Druckers @0,30
 text {drucker}
 taste enter
@@ -150,7 +153,9 @@ klick =Drucken #-1
 weg Texteditor möchte
 warte An den Drucker gesendet :: 30
 foto gesendet
-== 11.20b Zweiter Auftrag: ein Bild aus „Bilder“
+root? OK – „Ultar-Druckprobe.txt“, application/pdf, .*; verschlüsselt, 2 Exemplare, Seiten 1-2, two-sided-long-edge, monochrome :: wget -T 5 -q -O - http://{drucker}/stand
+== 11.20b Zweiter Auftrag: ein Bild aus „Bilder“ (der Drucker ist schon da)
+merke drucker (\S+) :: cat /data/ultar/entwickler-heim/drucker 2>/dev/null || echo 10.0.2.2:8631
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
 warte Rechnung Nr :: 20
 klick Rechnung Nr
@@ -160,22 +165,26 @@ foto bild
 klick =Drucken #-1
 warte Bilder möchte :: 30
 klick =Drucken #-1
-weg Bilder möchte
-warte An den Drucker gesendet :: 30
-foto bild-gesendet
-== 11.20k Der Drucker weist sich anders aus als beim Hinzufügen
-# Vorher den Ersatzdrucker beenden und mit --anderer-schluessel neu starten; danach ohne den Schalter wieder.
+# (die Meldung „An den Drucker gesendet“ steht nur kurz im Fenster: das Bild fängt sie, das Urteil spricht der Drucker)
+pause 1
+foto gesendet
+root? OK – „Ultar-Textprobe.png“, application/pdf, .*; verschlüsselt, 1 Exemplare, Seiten alle :: for i in 1 2 3 4 5 6 7 8; do wget -T 5 -q -O - http://{drucker}/stand | grep Textprobe && break; sleep 2; done
+== 11.20k Der Drucker weist sich anders aus als beim Hinzufügen: nichts geht hinaus, bevor die Person entscheidet
+merke drucker (\S+) :: cat /data/ultar/entwickler-heim/drucker 2>/dev/null || echo 10.0.2.2:8631
+merke vorher (\d+) Aufträge :: wget -T 5 -q -O - http://{drucker}/stand
+root? OK :: wget -T 5 -q -O - http://{drucker}/anderer-schluessel
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf drucken
 warte Ultar-Druckprobe.txt :: 20
 klick Neu @60,60
 taste strg+p
 warte Exemplare :: 30
 klick =Drucken #-1
-warte weist sich anders aus als bisher :: 30
+warte weist sich anders aus :: 30
 foto anderer-schluessel
-klick Abbrechen #-1
+klick =Abbrechen #-1
 warte Nicht gedruckt :: 20
 foto nicht-gedruckt
+root? ^{vorher} Aufträge :: wget -T 5 -q -O - http://{drucker}/stand
 == weg Aufräumen
 root sh /data/ultar/entwickler-heim/medien/geraet-medien.sh weg
 root? picture :: usettings set appearance.wallpaper.mode picture; usettings get appearance.wallpaper.mode
