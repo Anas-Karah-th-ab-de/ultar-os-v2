@@ -121,7 +121,7 @@ klick Verbinden
 warte Der Code nennt das Netz :: 40
 da Ultar-Pruefnetz
 foto wlan-frage
-klick Abbrechen
+taste esc
 neu
 esp J kamera/strichcode.jpg
 app camera
