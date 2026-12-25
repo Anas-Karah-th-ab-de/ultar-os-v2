@@ -26,8 +26,8 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   ort <name> <text>      wo der Text steht: {namex} {namey} seine Mitte, {nameb} seine Breite in Pixeln, {namef} die Farbe links daneben (#rrggbb);
                          damit urteilt z. B. `root? ^ja$ :: [ {ax} -lt {bx} ] && echo ja`
   esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC: `esp U 1`, `esp BT T hallo`;
-                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs); `esp? <regex> :: <befehl>` fragt
-                         bis zu 30 s lang, bis die Antwort passt
+                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs), `esp QR <text>` einen QR-Code
+                         dieses Textes; `esp? <regex> :: <befehl>` fragt bis zu 30 s lang, bis die Antwort passt
   frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s)
   helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: tool=… outcome=…) müssen passen; `helfer! <regex>` dürfen nicht passen
   neu                    alle Apps beenden, Startmenü zu"""
@@ -185,6 +185,8 @@ def anmelden():   # gesperrt ist, solange das Gerät seinen eigenen Bildschirm n
     if JETZT[0] not in WACHT: root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACHT.add(JETZT[0])
 def esp(was, neben):
     hier = os.path.dirname(os.path.abspath(__file__)); pc = lambda p: subprocess.run(["wslpath", "-w", p], capture_output=True, text=True, check=True).stdout.strip()
+    if was.startswith("QR "):
+        subprocess.run([sys.executable, f"{hier}/../bios-fern/bild.py", "qr", was[3:], AUS + "/linse.jpg"], check=True); was = "J linse.jpg"
     if re.match(r"J \S*\D", was):
         b = next((p for p in (os.path.join(neben, was[2:]), os.path.join(AUS, was[2:])) if os.path.exists(p)), None)
         if not b: raise Fehler("kein Bild " + was[2:])

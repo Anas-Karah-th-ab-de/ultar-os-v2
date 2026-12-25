@@ -132,6 +132,42 @@ foto strichcode
 klick Text kopieren
 warte Kopiert :: 5
 esp J 0
+== 6.13 Der QR-Code eines zweiten Geräts: „Koppeln“ führt zur Frage in den Einstellungen, auch wenn sie schon offen sind
+# Das zweite Gerät ist das Programm „Pruefhandy“ auf demselben Rechner (docs/technik/verbund.md); seinen Code zeigt das Bild vor der Linse.
+root sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
+app settings settings://mesh
+warte Deine eigenen Geräte finden sich :: 20
+wenn Der Verbund ist aus :: klick Deine eigenen Geräte finden sich @640,-12
+warte Dieses Gerät :: 15
+fehlt Pruefhandy
+root? sieht .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh an /boot/efi/ultar/geraet
+merke verweis (settings://mesh/pair\?\S+) :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh zeigen
+esp QR {verweis}
+app camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte Kopplungscode eines Geräts :: 15
+foto code
+klick =Koppeln
+warte Der gescannte QR-Code gehört zu :: 30
+da Kopple nur, wenn du dieses Gerät vor dir hast
+foto frage
+klick =Koppeln #-1
+warte Meine gekoppelten Geräte :: 20
+da Pruefhandy
+foto gekoppelt
+root? gekoppelt direkt :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh geraete
+esp J 0
+root? aus OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
+klick Pruefhandy
+warte Zurück zum Verbund
+rolle 0.58 0.6 30
+klick =Kopplung aufheben
+warte Kopplung mit diesem Gerät aufheben
+klick =Kopplung aufheben #-1
+weg Pruefhandy
+klick Deine eigenen Geräte finden sich @640,-12
+warte Der Verbund ist aus
 == 4.19 Kamera, die nur unkomprimierte Bilder liefert
 esp J 0
 esp U 2
