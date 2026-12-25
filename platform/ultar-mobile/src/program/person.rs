@@ -12,7 +12,11 @@ impl ShellProgram {
     fn adopt(&mut self, options: &Options) -> Result<(), ProgramError> {
         // (looked at once for every list of the accounts)
         let first = self.model.status.session.first.take();
-        let Some(person) = options.user.as_deref().filter(|p| first.as_deref() == Some(*p)) else {
+        let Some(person) = options
+            .user
+            .as_deref()
+            .filter(|p| first.as_deref() == Some(*p))
+        else {
             return Ok(());
         };
         if crate::model::home::adopt(options.state.as_deref(), person) {

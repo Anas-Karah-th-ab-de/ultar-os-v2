@@ -233,10 +233,18 @@ impl World {
             button: PointerButton::Primary,
             pressed,
         };
-        for kind in [InputEventKind::PointerAbsolute { x, y }, down(true), down(false)] {
+        for kind in [
+            InputEventKind::PointerAbsolute { x, y },
+            down(true),
+            down(false),
+        ] {
             let device = InputDeviceId(0);
             let time_us = 0;
-            self.comp.inject(&[InputEvent { device, time_us, kind }]);
+            self.comp.inject(&[InputEvent {
+                device,
+                time_us,
+                kind,
+            }]);
             self.pump(40);
         }
         self.until("the strip goes", |w| w.strip.lock().unwrap().is_none());
@@ -321,7 +329,11 @@ fn anyway_ends_the_session_with_the_app_still_open() {
     assert_eq!(w.ended(), 0);
     w.tap_strip(true);
     w.until("the session ends", |w| w.ended() == 1);
-    assert_eq!((times(&editor), w.windows().len()), (1, 1), "it was asked once");
+    assert_eq!(
+        (times(&editor), w.windows().len()),
+        (1, 1),
+        "it was asked once"
+    );
 }
 
 fn account(name: &str, uid: u32, kind: UserKind) -> LocalUser {
@@ -358,17 +370,26 @@ fn the_home_screen_from_before_is_the_first_administrators() {
         account("anas", 1000, UserKind::Administrator),
         account("omar", 1001, UserKind::Standard),
     ];
-    bus.publish(&LocalUsers { users, ..LocalUsers::default() }).unwrap();
+    bus.publish(&LocalUsers {
+        users,
+        ..LocalUsers::default()
+    })
+    .unwrap();
     let (mut options, stop) = (w.options(), w.stop.clone());
     options.user = Some("leila".into());
     w.threads.push(std::thread::spawn(move || {
         shell::run(&options, &|| stop.load(Ordering::SeqCst)).unwrap();
     }));
     w.pump(1500);
-    assert!(!own("leila").exists() && own("default").exists(), "not hers");
+    assert!(
+        !own("leila").exists() && own("default").exists(),
+        "not hers"
+    );
     front("anas");
     let there = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
-    w.until("it is his", |_| there(&own("anas")).contains("org.ultar.camera"));
+    w.until("it is his", |_| {
+        there(&own("anas")).contains("org.ultar.camera")
+    });
     assert!(!state.join("default").exists());
     front("leila");
     w.pump(1500);

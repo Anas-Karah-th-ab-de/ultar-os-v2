@@ -284,10 +284,7 @@ fn id_and_version(dir: &Path) -> Result<(String, String), AppError> {
 /// The manifest's id and the next version (`x.y.z+1`).
 fn next_version(dir: &Path) -> Result<(String, String), AppError> {
     let (id, version) = id_and_version(dir)?;
-    let parts: Vec<u64> = version
-        .split('.')
-        .filter_map(|p| p.parse().ok())
-        .collect();
+    let parts: Vec<u64> = version.split('.').filter_map(|p| p.parse().ok()).collect();
     let [a, b, c] = parts.as_slice() else {
         return Err(AppError::Io);
     };

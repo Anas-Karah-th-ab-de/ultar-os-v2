@@ -17,9 +17,9 @@ use ultar_appkit::{change, templates};
 use ultar_bus::messages::appbuilder::{
     in_documents, package_ok, project_ok, sheet_ok, AppChanged, AppShown, AppStarted, AppTemplates,
     BuildPackage, ChangeApp, CheckProject, InstallPackage, PackageBuilt, PackageInstalled,
-    ProjectReport, ShowApp, StartApp, TemplateList, AREA, ERROR_KEY, ERROR_LAUNCHER, ERROR_PACK,
-    ERROR_NAME_TAKEN, ERROR_PLACE, ERROR_PLAN, ERROR_REFUSED, ERROR_RUNTIME, ERROR_TEMPLATE,
-    MAX_ISSUES, MAX_NAME, MAX_STEPS_TEXT,
+    ProjectReport, ShowApp, StartApp, TemplateList, AREA, ERROR_KEY, ERROR_LAUNCHER,
+    ERROR_NAME_TAKEN, ERROR_PACK, ERROR_PLACE, ERROR_PLAN, ERROR_REFUSED, ERROR_RUNTIME,
+    ERROR_TEMPLATE, MAX_ISSUES, MAX_NAME, MAX_STEPS_TEXT,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 
