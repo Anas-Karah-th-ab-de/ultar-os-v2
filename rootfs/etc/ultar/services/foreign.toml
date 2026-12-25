@@ -31,8 +31,11 @@ owners_kept = ["/data/ultar/foreign/linux", "/data/ultar/foreign/linux.new", "/d
 # right cell_chown: only for the installation cell, which keeps it alone: dpkg gives the
 #   packages' files their owners – the kernel allows it only on the cell's own writable
 #   mounts (the Linux area), never elsewhere (docs/archiv/integration/zell-chown.md)
+# right late_files: only for the cell that unpacks a new area into linux.new, in which nothing of it runs: closing a
+#   new file there does not wait for the disk. The service asks for all of them at once before the area gets its name
+#   (docs/technik/kern.md, docs/OFFEN-PLAN.md 3.34)
 # Every other right is dropped in the cells before a program of the area runs.
-rights = ["mount", "set_id", "cell_chown"]
+rights = ["mount", "set_id", "cell_chown", "late_files"]
 # set_id reaches nobody (65534, the inspection cell) and root only inside a cell (the installation
 # cell): never a person, another service or root of the host tree (SA-3 N-01,
 # kernel/ultar-kern/src/cred.rs IdWindow::root_in_cell)

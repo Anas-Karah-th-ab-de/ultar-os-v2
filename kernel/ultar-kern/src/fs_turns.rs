@@ -22,6 +22,18 @@ const QUIET_NS: u64 = 300_000;
 /// Longest pause between two pieces.
 const PAUSE_NS: u64 = 5_000_000;
 
+/// How long each core has waited for such a lock since the start (ns).
+static WAITED: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; crate::arch::MAXCPU];
+
+fn waited_here() -> &'static AtomicU64 {
+    &WAITED[crate::percpu::id() % WAITED.len()]
+}
+
+/// How long this core has waited for such a lock since the start (ns).
+pub(super) fn waited() -> u64 {
+    waited_here().load(Ordering::Relaxed)
+}
+
 /// A spin lock whose long holders give way.
 pub struct Turns<T> {
     inner: Mutex<T>,
@@ -50,6 +62,7 @@ impl<T> Turns<T> {
             return g;
         }
         self.waiting.fetch_add(1, Ordering::SeqCst);
+        let start = crate::arch::uptime_ns();
         let g = loop {
             if let Some(g) = self.try_lock() {
                 break g;
@@ -59,9 +72,17 @@ impl<T> Turns<T> {
                 crate::arch::pause();
             }
         };
-        self.last.store(crate::arch::uptime_ns(), Ordering::Relaxed);
+        let now = crate::arch::uptime_ns();
+        self.last.store(now, Ordering::Relaxed);
+        waited_here().fetch_add(now.saturating_sub(start), Ordering::Relaxed);
         self.waiting.fetch_sub(1, Ordering::SeqCst);
         g
+    }
+
+    /// Whether nobody has it, and no long access is between two of its pieces: whoever got in there would wait for the
+    /// next one of them.
+    pub fn at_rest(&self) -> bool {
+        self.pausing.load(Ordering::Relaxed) == 0 && self.try_lock().is_some()
     }
 
     /// Takes the lock if it is free.

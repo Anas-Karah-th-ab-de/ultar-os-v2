@@ -35,6 +35,7 @@
 //! * Sektoren, auf die noch nichts zeigt ([`Integritaet::schreiben_neu`]): Daten und Marken zusammen, ohne Flush und
 //!   ohne die Regel. Das Dateisystem macht die Blöcke einer neuen Datei mit seinem eigenen Flush fest, bevor sein Journal
 //!   sie einträgt; bis dahin darf jeder von ihnen unlesbar sein. Alle anderen Sektoren derselben Gruppen bleiben lesbar.
+//!   So geht auch das Journal selbst hinaus: Was hinter seinem letzten Abschlussblock steht, zählt nicht.
 //! * Nach dem Öffnen weiß niemand, ob ein Eintrag seine neue oder seine vorige Marke meint: die Gruppe wird
 //!   vor ihrem ersten Überschreiben gelesen, die passende Marke gilt ([`Stand`]). So übersteht ein Sektor
 //!   auch beliebig viele Abbrüche nacheinander.

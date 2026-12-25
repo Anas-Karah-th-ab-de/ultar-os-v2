@@ -46,6 +46,9 @@ const REPACK: u64 = 256 << 20;
 /// Most threads that work on packs at once: each has a whole one in memory, and no drive is read
 /// faster by more of them.
 const THREADS: usize = 4;
+/// Least room a drive needs for a new backup: every thread writes a pack of files and one of
+/// folders.
+pub const ROOM: u64 = THREADS as u64 * (PACK + PACK / 4);
 
 /// Tells the library how many threads it gets, once for the program.
 fn few_threads() {

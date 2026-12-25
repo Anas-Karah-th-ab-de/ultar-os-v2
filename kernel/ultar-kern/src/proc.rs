@@ -72,6 +72,8 @@ pub enum FdKind {
     UnixSock(Arc<UnixSocket>),
     /// epoll: beobachtete (fd, Ereignisse, Daten)
     Epoll(Arc<Mutex<Vec<(i32, u32, u64)>>>),
+    /// inotify: what it watches and what it has to tell (notify.rs)
+    Inotify(Arc<crate::notify::Inotify>),
     /// eventfd: Zähler, Semaphor-Modus
     EventFd(Arc<Mutex<u64>>, bool),
     /// timerfd: (nächster Ablauf in ms seit Start, Intervall in ms; 0 = aus)
@@ -208,6 +210,7 @@ impl Fd {
             }
             FdKind::UnixSock(s) => FdKind::UnixSock(s.clone()),
             FdKind::Epoll(e) => FdKind::Epoll(e.clone()),
+            FdKind::Inotify(i) => FdKind::Inotify(i.clone()),
             FdKind::RawPart(r) => FdKind::RawPart(r.clone()),
             FdKind::EventFd(c, sem) => FdKind::EventFd(c.clone(), *sem),
             FdKind::TimerFd(t) => FdKind::TimerFd(t.clone()),
@@ -253,7 +256,7 @@ impl Drop for Fd {
             }
             // a thread of the same process may wait for the descriptor that closes: it looks again
             // (and finds the number closed), as with the pipes and sockets above
-            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) => crate::waitkey::keys_of(&self.kind, 0, |k| k.changed(crate::kernspeed::Src::Close)),
+            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) | FdKind::Inotify(_) => crate::waitkey::keys_of(&self.kind, 0, |k| k.changed(crate::kernspeed::Src::Close)),
             // a writer closes, or the last description of the path: what was written is stored
             // (the content is shared, so no older copy can be put back)
             FdKind::File { of, write, .. } if *write || of.last() => {
@@ -472,6 +475,8 @@ pub struct Proc {
     /// It stands before the system call it waited in and makes it again: first that look, then a signal
     /// that came meanwhile (`signal::came_meanwhile`)
     pub again: bool,
+    /// It stands before an entry into the kernel, for which it waits until its address space is its own ([`step_aside`])
+    pub aside: bool,
     /// When this thread became ready to run (time stamp ticks; 0: it is not waiting for a
     /// processor): the time until a processor takes it is booked as its delay (`acct`,
     /// `/proc/<pid>/schedstat` field 2)
@@ -528,6 +533,12 @@ impl Proc {
         // Deskriptoren sind `int`: obere Bits des Registers zählen nicht (glibc lässt sie stehen)
         self.g.fds.get_mut(n as u32 as usize)?.as_mut()
     }
+    /// Whether the thread needs its address space for itself when it goes on (`paging/mark.rs`): it ends, gets a signal, or
+    /// goes straight into the kernel. Else it was taken off its processor in user code and only goes on there.
+    pub fn needs_turn(&self) -> bool {
+        self.aside || self.again || self.quit || self.killed.is_some() || self.pending & !self.sigmask != 0
+    }
+
     /// The thread may run again: ready, waiting for a processor from now on (`ready_at`).
     pub fn make_ready(&mut self) {
         self.state = State::Ready;
@@ -546,6 +557,7 @@ impl Proc {
     /// [`MAX_FDS`], `-ENOMEM` (12) if the table cannot grow.
     pub fn add_fd(&mut self, fd: Fd, min: usize) -> i64 {
         let grenze = (self.g.rlim.weich(crate::rlimit::NOFILE) as usize).min(MAX_FDS);
+        let ns = self.g.iso.mnt.id();
         let fds = &mut self.g.fds;
         let mut i = min;
         loop {
@@ -559,6 +571,7 @@ impl Proc {
                 fds.resize_with(i + 1, || None);
             }
             if fds[i].is_none() {
+                crate::notify::given(&fd, ns);
                 fds[i] = Some(fd);
                 // (a wait of this process that names this number while nothing was open under it
                 // looks again)
@@ -862,7 +875,7 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
         // the file's part of the segment (offset and size from the file: lies whole inside it)
         let file = file_part(data, u64le(p, 8), u64le(p, 32)).ok_or(ELF_BAD)?;
         let (off, filesz) = (u64le(p, 8), file.len());
-        if base == 0 && crate::paging::low_window(va, va.saturating_add(memsz)).is_none() {
+        if base == 0 && sp.low_window(va, va.saturating_add(memsz)).is_none() {
             return Err(OUTSIDE_USER);
         }
         // addresses and sizes come from the file: a relocatable program must stay in the upper user
@@ -900,8 +913,8 @@ const OUTSIDE_USER: &str = "Programmadresse außerhalb des Benutzerfensters";
 
 /// How far the break of a program bound to fixed addresses may grow from `brk`: inside the window its segments
 /// lie in, and inside the first one alone – what lies above it stays free for `MAP_32BIT`.
-fn fixed_brk_limit(brk: u64) -> u64 {
-    match crate::paging::low_window(brk, brk) {
+fn fixed_brk_limit(sp: &AddrSpace, brk: u64) -> u64 {
+    match sp.low_window(brk, brk) {
         Some(w) if brk > USER_LOW_END => w.1.min(brk + (256 << 20)),
         _ => USER_LOW_END,
     }
@@ -932,7 +945,10 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
         3 => lay.pie,
         _ => return Err("ELF-Typ nicht unterstützt"),
     };
-    let mut sp = AddrSpace::new().ok_or(NO_MEMORY)?;
+    // bound to an address that only a view of its own has (`paging/sicht.rs`): it gets one
+    let mut parts = data[phoff..].chunks_exact(phent).take(phnum).filter(|p| u32le(p, 0) == 1);
+    let own_view = typ == 2 && parts.any(|p| crate::paging::only_own_view(u64le(p, 16), u64le(p, 16).saturating_add(u64le(p, 40))));
+    let mut sp = AddrSpace::new(own_view).ok_or(NO_MEMORY)?;
     let (top, phdr) = load_segments(&mut sp, data, base)?;
     let mut auxv: Vec<u8> = Vec::new();
     let prog_entry = base.checked_add(u64le(data, 24)).ok_or(OUTSIDE_USER)?;
@@ -953,7 +969,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     }
     // the break of a relocated program starts at a random distance above it (as Linux' `arch_randomize_brk`)
     let brk = ((top + 4095) & !4095) + if base == 0 { 0 } else { lay.brk_off };
-    let brk_limit = if base == 0 { fixed_brk_limit(brk) } else { brk + (1 << 30) };
+    let brk_limit = if base == 0 { fixed_brk_limit(&sp, brk) } else { brk + (1 << 30) };
 
     // Stapel: 256 KB sofort, Rest wächst bei Bedarf
     let mut a = stack_top - 256 * 1024;
@@ -1269,7 +1285,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         pids,
         io_done: 0,
         watch: Vec::new(),
-        blocked_at: 0, looks: (0, false), again: false,
+        blocked_at: 0, looks: (0, false), again: false, aside: false,
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
         sysfilter: None, sysfilter_args: false, zuteilfehler: false,
@@ -1370,7 +1386,16 @@ fn run_one() -> Option<bool> {
         // taking the address space's mark: from here on this core must give it back. Only threads
         // behind a mark that a sibling holds inside the kernel on another core: a few short looks
         // without the process lock (the sibling needs it to finish its call), then this core sleeps.
-        let take = |i: &usize| ps[*i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(true);
+        let take = |i: &usize| {
+            let Some(sp) = ps[*i].g.space.as_ref() else { return true };
+            // (a thread that only goes on in user code does not have to have it)
+            let with = crate::paging::mark::try_take(sp);
+            if !with && !ps[*i].needs_turn() {
+                crate::paging::mark::join(sp);
+                return true;
+            }
+            with
+        };
         let Some(i) = first.iter().flatten().copied().find(take) else {
             let raced = first.iter().any(|c| c.is_some());
             drop(ps);
@@ -1392,9 +1417,16 @@ fn run_one() -> Option<bool> {
         // offene Signale vor dem Fortsetzen zustellen
         let p = &mut ps[i];
         let mut fr = (*p.frame).clone();
+        let aside = core::mem::take(&mut p.aside);
         // (the pages its signal frame needs are its group's)
         match if p.again { Ok(false) } else { crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) } {
-            Ok(_) => *p.frame = fr,
+            Ok(handler) => {
+                *p.frame = fr;
+                // straight into the kernel again: nobody gets in between
+                if p.again || aside && !handler {
+                    crate::paging::mark::first();
+                }
+            }
             Err(sig) => {
                 let t = p.tgid;
                 end_group(&mut ps, t, sig);
@@ -1526,6 +1558,7 @@ pub fn run_all() {
     INTERRUPT.store(false, Ordering::Relaxed);
     INIT_WEG.store(false, Ordering::Relaxed);
     VORDERGRUND_LAEUFT.store(true, Ordering::Relaxed);
+    between::run(true);
     let mut gemeldet = false;
     loop {
         TURN.store(crate::arch::uptime_ms(), Ordering::Relaxed);
@@ -1548,6 +1581,7 @@ pub fn run_all() {
         }
         crate::syscall::poll_input();
         crate::socket::poll();
+        between::done();
         crate::ferntest::tick();
         crate::selftest::tick();
         waechter();
@@ -1565,6 +1599,7 @@ pub fn run_all() {
             idle();
         }
     }
+    between::run(false);
     VORDERGRUND_LAEUFT.store(false, Ordering::Relaxed);
     crate::arch::kernel_cr3();
 }
@@ -1577,6 +1612,7 @@ fn idle() {
         // an NPU without jobs for a while is powered down (cheap check while it is off)
         crate::drivers::intel_npu::run::idle_tick();
     }
+    crate::devices::idle();
     let pictures = crate::percpu::id() != 0 && crate::drivers::gen_xhci::dl3::pictures_move();
     // a thread waits for the GPU or the NPU and no interrupt of it will come: the fast timer wakes it
     // (and the core stays in C1); with interrupts the cores sleep deep, so the NPU gets its full clock
@@ -1591,6 +1627,8 @@ fn idle() {
     crate::arch::cli();
     crate::drivers::gen_xhci::dl3::mirror(true);
     crate::irqwait::replay();
+    // core 0 is held up by a program's long call: keyboards, pointers and the network are this core's work
+    between::instead();
     crate::apic::set_idle(true);
     nap::halt(short);
     crate::apic::set_idle(false);
@@ -2131,25 +2169,28 @@ static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { co
 pub fn on_timer(f: &mut TrapFrame) {
     let me = current();
     let (killed, held) = book_lap(me);
-    if let Some(st) = killed {
-        exit_thread(st, true);
+    // (a sibling works in the kernel: it has the address space, and nothing here needs it, `paging/mark.rs`)
+    let alone = !crate::paging::mark::held();
+    match killed {
+        // the scheduler ends it when the sibling is done
+        Some(_) if alone => switch_out(f, None),
+        Some(st) => exit_thread(st, true),
+        None => {}
     }
     // its group was put to sleep or used up its time (groups/freeze.rs, share.rs): off until it goes on
     if held {
         switch_out(f, None);
     }
     let cpu = crate::percpu::id();
-    if cpu != 0 {
+    if cpu == 0 {
+        // keyboards, pointers and the network, also while a program runs on this core
+        between::tick(alone);
+    } else {
         // every core is busy: the dock's pictures still go out, late (dl3/mirror.rs)
         crate::drivers::gen_xhci::dl3::mirror(false);
+        between::instead();
     }
-    if cpu == 0 {
-        // keyboards and pointers at every tick, also while a program runs on this core
-        crate::drivers::gen_xhci::irq::timer_pump();
-        crate::eingabe::pumpen();
-    }
-    // Zeitscheibe 20 ms (jeder zweite Takt dieses Kerns); a fast timer (`apic::fast_timer`) ticks
-    // many times in those 10 ms: the first tick counts
+    // Zeitscheibe 20 ms (jeder zweite Takt); a fast timer (`apic::fast_timer`) ticks often in 10 ms: the first counts
     let window = crate::arch::uptime_ms() / 10;
     if !window.is_multiple_of(2) || SLICE[cpu % SLICE.len()].swap(window, Ordering::Relaxed) == window {
         return;
@@ -2171,9 +2212,6 @@ pub fn on_timer(f: &mut TrapFrame) {
     if sig {
         switch_out(f, None);
     }
-    if crate::percpu::id() == 0 {
-        crate::socket::poll();
-    }
     crate::syscall::poll_input();
     if INTERRUPT.load(Ordering::Relaxed) {
         switch_out(f, None);
@@ -2187,6 +2225,20 @@ pub fn on_timer(f: &mut TrapFrame) {
     if others > 0 {
         switch_out(f, None);
     }
+}
+
+/// Entry into the kernel of a thread whose sibling has been at work there for a while (`paging/mark.rs`): it gives its
+/// processor up and stands before this entry again, until the scheduler has the address space for it. `call`: the entry
+/// is a system call, an instruction of two bytes; else it touched a page and touches it again.
+pub fn step_aside(f: &mut TrapFrame, call: bool) -> ! {
+    if call {
+        f.rip -= 2;
+    }
+    let me = current();
+    if let Some(p) = PROCS.lock().iter_mut().find(|p| p.pid == me) {
+        p.aside = true;
+    }
+    switch_out(f, None)
 }
 
 /// A parent took the end of its child `c` (`wait4`, `waitid`): the child's processor time and

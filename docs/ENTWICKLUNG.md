@@ -62,7 +62,7 @@ Eigene Regeln für Apps: [referenz/APP-REGELN.md](referenz/APP-REGELN.md).
 |---|---|
 | `gate` | Format, Regeln, Dokumente, Sperren der Veröffentlichung; läuft immer |
 | `test` | Clippy, auch für Kern, Lader und Treiberkisten (`tools/ci/kern-clippy.sh`); Tests, Sprachkataloge |
-| `own-crates` | Teile außerhalb des Arbeitsbereichs: Konto-Server, Browserkern, Paketbauer, Dienst der Sprachmodelle |
+| `own-crates` | Teile außerhalb des Arbeitsbereichs, mit Clippy (`tools/ci/eigene-kisten.sh`): Konto-Server, Browserkern, Paketbauer; dazu der Dienst der Sprachmodelle |
 | `kernel`, `kernel-teile` | Kern in QEMU: Treiber, Rechte, Zellen, Startkette, Angriffe |
 | `installer` | grafische Installation von Anfang bis Ende |
 | `vmware-input` | Abbild mit nachgebildeter Eingabe bedienen |

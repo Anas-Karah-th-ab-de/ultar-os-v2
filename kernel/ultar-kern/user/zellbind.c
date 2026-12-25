@@ -33,7 +33,7 @@
 #define R_MOUNT 0x1UL
 #define R_FILE_ADMIN 0x200UL
 #define R_CELL_CHOWN 0x4000UL
-#define R_ALL 0x7ffffUL
+#define R_ALL 0xfffffUL
 #define APT 42 // the id dpkg gives `_apt`
 
 #define T "/tmp/zb"
@@ -285,7 +285,7 @@ static void sub(void (*fn)(void)) {
 
 int main(void) {
     setvbuf(stdout, NULL, _IOLBF, 0);
-    CHECK(rights() == R_ALL && getuid() == 0, "Vorbereitung: root mit allen Rechten (0x7ffff, mit CELL_CHOWN, COMPUTE, DEVICE_NODES, DEVICE_HANDLE und DEVICE_CONSENT)");
+    CHECK(rights() == R_ALL && getuid() == 0, "Vorbereitung: root mit allen Rechten (0xfffff, mit CELL_CHOWN, COMPUTE, DEVICE_NODES, DEVICE_HANDLE, DEVICE_CONSENT und LATE_FILES)");
     mkdir(T, 0755);
     int prep = mkdir(CELL, 0755) == 0 && mkdir(VIEW, 0755) == 0 && mkdir(VIEW "/linux", 0755) == 0 && mkdir(VIEW "/ro", 0755) == 0 &&
                mkdir(AREA, 0755) == 0 && mkdir(OUTSIDE, 0755) == 0 && put(HOSTFILE, "HOST-DATA", 0644) == 0 && put(HOSTRW, "HOST", 0644) == 0 &&

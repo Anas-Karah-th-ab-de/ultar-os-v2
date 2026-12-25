@@ -9,6 +9,7 @@ use super::Node;
 use crate::fs::{DirEnt, Kind};
 use crate::isolation::path::View;
 use crate::isolation::ViewTag;
+use crate::notify::Opener;
 use crate::proc::FdKind;
 use crate::syscall::{put, with};
 use alloc::string::String;
@@ -39,19 +40,20 @@ pub struct OpenDir {
     pos: AtomicUsize,
     /// Rewound: read again before the next entry.
     rewound: AtomicBool,
+    pub opener: Opener,
 }
 
 impl OpenDir {
     /// `None`: no memory for the table of nodes.
     pub fn open(host: &str, view: String, tag: ViewTag, list: Vec<DirEnt>) -> Option<Arc<OpenDir>> {
         let node = super::node::at(host, true)?;
-        Some(Arc::new(OpenDir { node, tag, view, host: String::from(host), list: Mutex::new(Arc::new(list)), pos: AtomicUsize::new(0), rewound: AtomicBool::new(false) }))
+        Some(Arc::new(OpenDir { node, tag, view, host: String::from(host), list: Mutex::new(Arc::new(list)), pos: AtomicUsize::new(0), rewound: AtomicBool::new(false), opener: Opener::default() }))
     }
 
     /// Another description of the same directory, at its start (opened through `/proc/self/fd`).
     pub fn again(&self) -> Arc<OpenDir> {
         let list = Mutex::new(self.list.lock().clone());
-        Arc::new(OpenDir { node: self.node.clone(), tag: self.tag, view: self.view.clone(), host: self.host.clone(), list, pos: AtomicUsize::new(0), rewound: AtomicBool::new(true) })
+        Arc::new(OpenDir { node: self.node.clone(), tag: self.tag, view: self.view.clone(), host: self.host.clone(), list, pos: AtomicUsize::new(0), rewound: AtomicBool::new(true), opener: Opener::default() })
     }
 
     /// Where the directory is now in `view`, the view it was opened in: `ENOENT` when it was removed or moved
@@ -100,6 +102,7 @@ impl OpenDir {
 impl Drop for OpenDir {
     fn drop(&mut self) {
         crate::flock::description_gone();
+        crate::notify::closed(&self.node, &self.opener, true);
     }
 }
 

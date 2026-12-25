@@ -4,6 +4,7 @@
  *                                     4 KiB, each with fsync; flush4k: how often the disks emptied their write cache
  *                                     for one of them (/proc/diskstats). zufall4k: 200 times 4 KiB at a random place
  *                                     of a 1-MiB file, each with fsync. The files stay.
+ *   schreibtempo neu [directory]      only neu4k and flush4k; its files go again (tools/kern-test/stromausfall.sh)
  *   schreibtempo lesen [directory]    the 64 MiB read (after a restart)
  *   schreibtempo weg [directory]      removes the files */
 #define _GNU_SOURCE
@@ -96,12 +97,14 @@ static void away(void) {
 
 int main(int argc, char **argv) {
     int lesen = argc > 1 && !strcmp(argv[1], "lesen"), weg = argc > 1 && !strcmp(argv[1], "weg");
-    const char *dir = argc > 1 + (lesen || weg) ? argv[argc - 1] : "/data";
+    int neu = argc > 1 && !strcmp(argv[1], "neu");
+    const char *dir = argc > 1 + (lesen || weg || neu) ? argv[argc - 1] : "/data";
     unsigned r = 1;
     if (chdir(dir)) die(dir);
     for (size_t i = 0; i < sizeof buf; i++) buf[i] = (r = r * 1103515245 + 12345) >> 16;
     if (lesen) return read_back(), 0;
     if (weg) return away(), 0;
+    if (neu) return new_files(), away(), 0;
     in_a_row(0);
     in_a_row(1);
     new_files();

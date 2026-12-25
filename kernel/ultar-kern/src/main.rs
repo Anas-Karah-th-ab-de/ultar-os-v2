@@ -84,6 +84,7 @@ mod msi;
 mod dhcp;
 mod diskstat;
 mod net;
+mod notify;
 mod ofile;
 mod oom;
 mod paging;

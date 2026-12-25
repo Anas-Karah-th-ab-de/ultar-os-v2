@@ -1,7 +1,7 @@
 //! When a core sleeps although threads are ready, and who wakes it.
 //!
-//! A ready thread whose address space's mark (`paging/mark.rs`) another core holds cannot run
-//! here yet. A core that found only such threads used to spin until the mark came back; with a
+//! A ready thread that needs its address space's mark (`paging/mark.rs`, `Proc::needs_turn`) while another core
+//! holds it cannot run here yet. A core that found only such threads used to spin until the mark came back; with a
 //! program of a hundred threads that are all woken together, every other core of the machine
 //! turned in the scheduler for ever, each taking the process lock ten thousand times a second.
 //! Now it looks a few more times – the holder is mostly done within microseconds – and then
@@ -138,9 +138,9 @@ pub fn device() {
 }
 
 /// Whether the ready thread `p` must wait because another core works in its address space
-/// inside the kernel. The address space then remembers that a core wanted it.
+/// inside the kernel, and `p` needs that turn. The address space then remembers that a core wanted it.
 pub(super) fn blocked(p: &Proc) -> bool {
-    let waits = p.g.space.as_ref().is_some_and(crate::paging::mark::wait_for);
+    let waits = p.needs_turn() && p.g.space.as_ref().is_some_and(crate::paging::mark::wait_for);
     if waits {
         SAW[cpu()].store(true, Ordering::Relaxed);
     }
@@ -163,16 +163,16 @@ pub(super) fn vain(raced: bool) -> bool {
     true
 }
 
-/// This core resumes `ps[i]` and holds its mark; interrupts are off. Siblings that are ready
-/// too follow when the mark comes back, and an address space this core gave back for another
-/// thread's sake gets a core of its own.
+/// This core resumes `ps[i]`; interrupts are off. Siblings that are ready too and need the mark follow
+/// when it comes back, and an address space this core gave back for another thread's sake gets a core
+/// of its own.
 pub(super) fn picked(ps: &[Box<Proc>], i: usize) {
     let c = cpu();
     VAIN_RUN[c].store(0, Ordering::Relaxed);
     let space = |p: &Proc| p.g.space.as_ref().map(|s| Arc::as_ptr(s) as usize).unwrap_or(0);
     let mine = space(&ps[i]);
     if let Some(sp) = ps[i].g.space.as_ref().filter(|s| s.is_multi()) {
-        if ps.iter().enumerate().any(|(k, p)| k != i && p.state == State::Ready && !p.on_cpu && space(p) == mine) {
+        if ps.iter().enumerate().any(|(k, p)| k != i && p.state == State::Ready && !p.on_cpu && space(p) == mine && p.needs_turn()) {
             crate::paging::mark::want(sp);
         }
     }
@@ -180,10 +180,11 @@ pub(super) fn picked(ps: &[Box<Proc>], i: usize) {
     if owed != 0 && owed != mine {
         released();
     }
-    // a thread of another address space could run right now and a core sleeps: that core takes
-    // it (threads of this address space follow when its mark comes back, see above)
+    // another thread could run right now and a core sleeps: that core takes it (one that needs this address space for
+    // itself follows when its mark comes back, see above)
     if NAPPING.load(Ordering::SeqCst) != 0 {
-        let spare = |p: &Proc| p.state == State::Ready && !p.on_cpu && space(p) != mine && !crate::groups::share::stands_still(p.g.res) && !p.g.space.as_ref().is_some_and(|s| s.mark_taken());
+        let stands = |p: &Proc| p.needs_turn() && (space(p) == mine || p.g.space.as_ref().is_some_and(|s| s.mark_taken()));
+        let spare = |p: &Proc| p.state == State::Ready && !p.on_cpu && !crate::groups::share::stands_still(p.g.res) && !stands(p);
         if ps.iter().enumerate().any(|(k, p)| k != i && spare(p)) {
             wake_one(SPARE);
         }
@@ -328,11 +329,12 @@ pub(super) fn halt(short: bool) {
 }
 
 /// One line for `/proc/ultar/zeitplan`: the counters since the start (read twice, the
-/// difference tells what a quiet machine does) and the sleeping time of all cores together.
+/// difference tells what a quiet machine does) and the sleeping time of all cores together. The last one,
+/// `takt_pause_us`, is no counter: [`super::between::longest`].
 pub fn text() -> alloc::string::String {
     let s = |i: usize| STAT[i].load(Ordering::Relaxed);
     alloc::format!(
-        "planer laufzeit_ms {} weckdurchlaeufe {} marke_vergeblich {} marke_schlaf {} marke_geweckt {} ereignis_geweckt {} bereit_geweckt {} geraet_geweckt {} geraet_ohne {} leitung_geweckt {} weck_ipi {} schlaf {} tiefschlaf {} schlaf_ms {} generation {} strom_durch {} strom_gehalten {}\n",
+        "planer laufzeit_ms {} weckdurchlaeufe {} marke_vergeblich {} marke_schlaf {} marke_geweckt {} ereignis_geweckt {} bereit_geweckt {} geraet_geweckt {} geraet_ohne {} leitung_geweckt {} weck_ipi {} schlaf {} tiefschlaf {} schlaf_ms {} generation {} strom_durch {} strom_gehalten {} takt_pause_us{}\n",
         crate::arch::uptime_ms(),
         s(PASSES),
         s(VAIN),
@@ -349,6 +351,7 @@ pub fn text() -> alloc::string::String {
         crate::acct::ns(s(SLEPT)) / 1_000_000,
         crate::waitkey::any(),
         crate::socket::paced().0,
-        crate::socket::paced().1
+        crate::socket::paced().1,
+        super::between::longest()
     )
 }

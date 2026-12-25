@@ -153,9 +153,7 @@ pub(super) fn add_refused(ui: &mut Ui, view: &View, why: Why) -> Result<Buttons,
         (Why::Local, _) => (IconId::Block, "web.refused.local"),
         (Why::Device, _) => (IconId::Block, "web.refused.device"),
         (Why::Outside, _) => (IconId::Block, "web.refused.outside"),
-        (Why::Unreachable | Why::Certificate(_), _) => {
-            (IconId::Warning, "web.refused.unreachable")
-        }
+        (Why::Unreachable | Why::Certificate(_), _) => (IconId::Warning, "web.refused.unreachable"),
     };
     let says = EmptyState::new(icon, Label::key("web.reader.failed"));
     let says = ui.add(place, says.message(Label::key(message)))?;

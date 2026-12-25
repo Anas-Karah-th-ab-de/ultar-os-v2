@@ -70,17 +70,23 @@ fn file(of: &OpenFile) -> Result<(), i64> {
         Some(false) => return Err(-EIO),
         None => {}
     }
-    of.store().unwrap_or_else(|| entry(of.node()))
+    match of.store() {
+        Some(Err(e)) => Err(e),
+        // (on the medium already, unless its maker need not wait for it)
+        Some(Ok(())) if !of.late => Ok(()),
+        _ => entry(of.node()),
+    }
 }
 
 /// What was written into the file at `path` and is not stored yet is stored, if somebody has it open or mapped: the
-/// times that are set next would be lost with a later store, which notes its own (`perm/times.rs`).
-pub fn settle(path: &str) -> Result<(), i64> {
+/// times that are set next would be lost with a later store, which notes its own (`perm/times.rs`). `by`: the caller's
+/// own description of it.
+pub fn settle(path: &str, by: Option<Arc<OpenFile>>) -> Result<(), i64> {
     let Some(node) = super::node::known(path) else { return Ok(()) };
     if let Some(Err(e)) = crate::filemap::sync_node(&node) {
         return Err(e);
     }
-    let Some(of) = node.content().map(OpenFile::of) else { return Ok(()) };
+    let Some(of) = by.or_else(|| node.content().map(OpenFile::of)) else { return Ok(()) };
     match of.sync_spooled() {
         Some(true) => Ok(()),
         Some(false) => Err(-EIO),

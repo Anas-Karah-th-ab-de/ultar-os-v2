@@ -2,8 +2,8 @@
 
 use super::{
     valid_name, ConfineFile, ProfileStart, ServiceFile, SpecError, COMPUTE_SERVICES,
-    DEVICE_CONSENT_SERVICES, DEVICE_NODE_SERVICES, MAX_DESCRIPTION, MAX_LIST, MAX_PROFILES,
-    MAX_TIMEOUT_MS, SYSTEM_PROFILE,
+    DEVICE_CONSENT_SERVICES, DEVICE_NODE_SERVICES, LATE_FILE_SERVICES, MAX_DESCRIPTION, MAX_LIST,
+    MAX_PROFILES, MAX_TIMEOUT_MS, SYSTEM_PROFILE,
 };
 use std::collections::BTreeMap;
 
@@ -65,10 +65,11 @@ pub(super) fn check_lists(file: &ServiceFile) -> Result<(), SpecError> {
 
 /// The rights only named services may keep, and `root_on_linux` only with a user of its own.
 pub(super) fn check_rights(confine: &ConfineFile, name: &str) -> Result<(), SpecError> {
-    let internal: [(&str, &[&str]); 3] = [
+    let internal: [(&str, &[&str]); 4] = [
         ("compute", &COMPUTE_SERVICES),
         ("device_nodes", &DEVICE_NODE_SERVICES),
         ("device_consent", &DEVICE_CONSENT_SERVICES),
+        ("late_files", &LATE_FILE_SERVICES),
     ];
     for (right, holders) in internal {
         if confine.rights.iter().any(|r| r == right) && !holders.contains(&name) {

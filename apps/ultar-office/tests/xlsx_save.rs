@@ -133,7 +133,10 @@ fn what_is_empty_keeps_its_look() {
     sheet.set(1, 1, "text");
     sheet.set(4, 0, "=1+1");
     let places = [(0, 3), (1, 0), (1, 1), (1, 5), (3, 2), (9, 0)];
-    for ((r, c), colour) in places.into_iter().zip([0xFF0000, 0x00FF00, 0x0000FF].repeat(2)) {
+    for ((r, c), colour) in places
+        .into_iter()
+        .zip([0xFF0000, 0x00FF00, 0x0000FF].repeat(2))
+    {
         let look = CellStyle {
             fill: Some(colour),
             ..CellStyle::default()
