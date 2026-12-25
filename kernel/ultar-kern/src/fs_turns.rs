@@ -79,6 +79,12 @@ impl<T> Turns<T> {
         g
     }
 
+    /// Whether nobody has it, and no long access is between two of its pieces: whoever got in there would wait for the
+    /// next one of them.
+    pub fn at_rest(&self) -> bool {
+        self.pausing.load(Ordering::Relaxed) == 0 && self.try_lock().is_some()
+    }
+
     /// Takes the lock if it is free.
     pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
         self.inner.try_lock().inspect(|_| self.holder.store(crate::percpu::id(), Ordering::Relaxed))

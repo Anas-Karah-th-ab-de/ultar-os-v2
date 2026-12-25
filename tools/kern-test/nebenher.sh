@@ -3,8 +3,8 @@
 # everybody; here a second program stands still on it, for it asks for the size of a file and waits for the lock of the file systems.
 # Until 25.12.2026 nobody read them until it had that lock: 0.7 s with each MiB on a disk of 1.5 MB/s. Now another processor does
 # (never later than after PAUSE ms, 60; the drives here take 87 ms for the smallest piece), and a slow drive gets smaller pieces: the
-# second program waits 0.3 s for an answer at most. Six processors: one stores, one asks, one sets the keyboard of run 2 up, and any
-# other one may want a file, too, for the log for instance; one has to be left.
+# second program waits 0.3 s for an answer at most. Four processors: one stores, one asks, one sets the keyboard of run 2 up, and the
+# last one must not stand behind the file with one of its looks at disks and devices.
 #   1. the data partition on a slow disk; keyboard and network card as the start gate has them (PS/2, virtio)
 #   2. a slow stick; the keyboard and the network adapter hang at another USB controller. A command of a stick keeps nobody else from
 #      theirs, nor does a keyboard that is put in beside the stick and answers nothing: setting it up takes ten seconds (4.23)
@@ -19,7 +19,7 @@ fail=0
 # lauf <what> <log> [variable=value…]: eingabe-warten.py beside the storing program
 lauf() {
   local was=$1 log=$2; shift 2
-  env SMP=6 MEM=1536 EINGABE_LOG="$W/$log.gast" "$@" timeout 900 python3 tools/kern-test/eingabe-warten.py "$IMG" > "$W/$log" 2>&1
+  env SMP=4 MEM=1536 EINGABE_LOG="$W/$log.gast" "$@" timeout 900 python3 tools/kern-test/eingabe-warten.py "$IMG" > "$W/$log" 2>&1
   grep -aE "^(ok  |FAIL)" "$W/$log" | sed "s/^\(ok    \|FAIL  \)/\1$was: /"
   grep -aq "^EINGABE-WARTEN: ALLES OK" "$W/$log" || { fail=1; echo "--- $was"; tail -5 "$W/$log"; tail -c 1500 "$W/$log.gast"; }
 }

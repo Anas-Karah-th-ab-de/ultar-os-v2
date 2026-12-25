@@ -211,6 +211,14 @@ rot = 'FAIL  slow disk: it was stored'
 
 [[probe]]
 tor = ["NEBENHER"]
+fehler = "a look of a free processor at the disks gets in between two pieces of a large file and waits for the next one"
+datei = "kernel/ultar-kern/src/fs_turns.rs"
+alt = 'self.pausing.load(Ordering::Relaxed) == 0 && self.try_lock().is_some()'
+neu = 'self.try_lock().is_some()'
+rot = 'FAIL  slow stick: keys and the network'
+
+[[probe]]
+tor = ["NEBENHER"]
 fehler = "a command of a stick holds all USB controllers until it is done"
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/disk.rs"
 alt = 'let mut way = Way::Listed(self.hc, self.left.clone());'
