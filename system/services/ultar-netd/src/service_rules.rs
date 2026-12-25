@@ -129,6 +129,47 @@ impl NetService {
         list.iter().filter_map(one).collect()
     }
 
+    /// Which network carries the internet now, and with it whose name servers are asked first:
+    /// whatever asks them later in the same look goes by the new choice.
+    pub(super) fn choose(&mut self, list: &[Interface]) -> Option<String> {
+        self.choice.note();
+        self.count(list);
+        let candidates = self.candidates(list);
+        let chosen = self.choice.steer(&self.interfaces, &candidates);
+        self.wifi.lease = self.lease(list);
+        chosen
+    }
+
+    /// `list` in the order in which its networks are asked for names. The one that carries the
+    /// internet comes first, whichever it is: the names are for what goes over it. The others are
+    /// asked only when it does not answer: one the person trusts before a metered one, a stranger's
+    /// after both, then by their metric.
+    fn as_asked<'a>(&self, list: &'a [Interface]) -> Vec<&'a Interface> {
+        let candidates = self.candidates(list);
+        let metric = |c: &Card| {
+            let c = candidates.iter().find(|o| o.name == c.name);
+            c.map_or((true, u32::MAX), |c| (!c.usable, self.choice.metric(c)))
+        };
+        let mut ranked: Vec<_> = self.cards(list).into_iter().zip(list).collect();
+        ranked.sort_by_key(|(c, _)| (!c.internet, c.public, c.metered, metric(c)));
+        ranked.into_iter().map(|(_, i)| i).collect()
+    }
+
+    /// The name servers for everybody, in that order: of each network those for IPv4, then those
+    /// for IPv6; none of a network that is there for its own devices only.
+    fn lease(&self, list: &[Interface]) -> Vec<String> {
+        let four = |i: &Interface| match (i.wireless, &i.ipv4) {
+            // (the Wi-Fi side is the first to know that a network was left)
+            (true, _) => self.wifi.dns(&i.name),
+            (false, Some(v)) if i.up && v.address.is_some() => v.dns.clone(),
+            _ => Vec::new(),
+        };
+        let mut all = self.as_asked(list);
+        all.retain(|i| !local_only(self.rule(i)));
+        let servers = all.iter().flat_map(|i| [four(i), crate::ipv6::dns(i)]);
+        servers.flatten().collect()
+    }
+
     /// Whether the network that carries the internet is metered by the person's rule: the chosen
     /// interface, before a choice the first one that is up.
     pub(super) fn metered(&self, list: &[Interface]) -> bool {
@@ -229,6 +270,7 @@ impl NetService {
 
     /// Which names are asked where.
     fn plan(&self, list: &[Interface], cards: &[Card], tunnel: bool) -> Plan {
+        let list = self.as_asked(list);
         let up = |n: &NetworkId| {
             let i = list
                 .iter()
@@ -253,7 +295,7 @@ impl NetService {
         // Everybody else asks the servers of every network that is there: an app that may not use one
         // of them asks by itself, or its names would go where it may not.
         let asks = |i: &&Interface| i.up && !local_only(self.rule(i)) && self.names_servers(i);
-        let asked: Vec<&Interface> = list.iter().filter(asks).collect();
+        let asked: Vec<&Interface> = list.iter().copied().filter(asks).collect();
         let through = |l: &[String]| tunnel && l.iter().any(|n| n == guard::TUNNEL);
         let as_others = |l: &Vec<String>| {
             l.is_empty() || asked.iter().all(|i| l.contains(&i.name)) && tunnel == through(l)
@@ -302,6 +344,9 @@ impl NetService {
     }
 }
 
+#[cfg(test)]
+#[path = "service_names_tests.rs"]
+mod names_tests;
 #[cfg(test)]
 #[path = "service_rules_tests.rs"]
 mod tests;
