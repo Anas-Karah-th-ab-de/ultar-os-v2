@@ -21,3 +21,39 @@ klick Prozessoren
 pause 5
 foto kerne
 lies
+klick =Prozesse
+warte Gehört zu :: 30
+pause 3
+foto prozesse
+lies
+
+== 4.16 Taste bis Bild
+# das Rechteck liegt um die Einfügemarke vor dem Wort „Marke“; ein Grenzwert ist nicht festgelegt, die Zahlen bitte abschreiben
+anmelden
+root! f=/data/ultar/areas/documents/probe-marke.txt; printf 'Marke\n' >$f; chown 805:836 $f; chmod 660 $f; rm -rf /data/ultar/appdata/editor/.local
+app editor files://documents/probe-marke.txt
+warte =Marke :: 60
+pause 2
+ort m =Marke
+foto vorher
+root? TASTEBILD: n=60/60 :: /data/ultar/entwickler-heim/geraet/tastebild $(({mx} - {mb} / 2 - 6)) $(({my} - 18)) 300 40 60
+foto nachher
+root rm -f /data/ultar/areas/documents/probe-marke.txt; rm -rf /data/ultar/appdata/editor/.local
+
+== 4.15 Helligkeit am Monitor und Nachtlicht
+# in der VM „KEINE“: ihr Bildschirm hat keine Leitung für die Helligkeit; am G1 muss „ALLES OK“ kommen
+anmelden
+root? GERAET-HELLIGKEIT: (ALLES OK|KEINE) :: sh /data/ultar/entwickler-heim/geraet/geraet-helligkeit.sh /data/ultar/entwickler-heim/geraet/helligkeit
+root! usettings set display.night_light.enabled false; usettings set display.night_light.schedule always
+oeffne settings://displays
+warte Nachtlicht :: 60
+foto displays
+lies
+
+== 8.1 Internet teilen, die Seite
+# braucht einen zweiten Netzanschluss: am G1 eth1; in der VM nur mit „probe-vm.sh <vm> sitzung <h> br“, sonst steht dort, dass er fehlt
+anmelden
+oeffne settings://network
+warte Internet teilen :: 60
+foto netz
+lies
