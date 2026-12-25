@@ -18,10 +18,12 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_pick::{Offering, Picked, Picker, Purpose};
+use ultar_printing::{BusPrinter, PrintPort};
 use ultar_sheet::app::{Out, Report, SheetApp, State};
 use ultar_sheet::book::Book;
 use ultar_sheet::file::{self, DocError, Opened};
@@ -143,6 +145,9 @@ fn open(o: &Options) -> Result<Session, String> {
         .and_then(|p| Bus::connect(p, ClientOptions::named(APP_ID)).ok());
     let picker = Picker::new(bus.clone());
     app.set_picker(picker.available());
+    let printer = bus.clone().map(BusPrinter);
+    app.set_printer(printer.map(|p| Arc::new(p) as Arc<dyn PrintPort>))
+        .map_err(|e| format!("{e:?}"))?;
     match o.uri.as_deref() {
         Some(uri) => app.open_uri(uri).map_err(|e| format!("{e:?}"))?,
         None => app.offer_recovery_new().map_err(|e| format!("{e:?}"))?,
@@ -216,6 +221,7 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
         }
         app.take_picked()?;
         app.poll_save()?;
+        app.poll_print()?;
         while let Some(picked) = s.picker.take() {
             match picked {
                 Picked::Open(file, name) => app.picked_open(file, &name)?,

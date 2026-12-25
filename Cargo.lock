@@ -9615,6 +9615,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
@@ -9628,11 +9629,16 @@ version = "0.9.10"
 dependencies = [
  "getrandom 0.2.17",
  "p256 0.14.0",
+ "rustls-graviola",
+ "rustls-pki-types",
+ "rustls-webpki",
  "serde",
  "sha2 0.11.1",
+ "toml 0.8.23",
  "ultar-bus",
  "ultar-service",
  "ultar-svckit",
+ "ureq 3.5.2",
  "zeroize",
 ]
 
@@ -9660,6 +9666,8 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-place",
+ "ultar-printing",
  "ultar-surface",
  "ultar-textview",
  "ultar-ui",
@@ -9853,7 +9861,9 @@ dependencies = [
  "rustix 1.1.6",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-office",
  "ultar-place",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10065,6 +10075,7 @@ dependencies = [
 name = "ultar-media"
 version = "0.9.10"
 dependencies = [
+ "ultar-bus",
  "ultar-i18n",
  "ultar-pick",
  "ultar-place",
@@ -10314,6 +10325,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10397,10 +10409,23 @@ name = "ultar-print"
 version = "0.9.10"
 dependencies = [
  "mdns-sd",
+ "rustls",
+ "rustls-graviola",
  "serde",
+ "sha2 0.11.1",
  "ultar-bus",
  "ultar-service",
  "ultar-svckit",
+]
+
+[[package]]
+name = "ultar-printing"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-office",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -10539,6 +10564,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
+ "ultar-printing",
  "ultar-surface",
  "ultar-ui",
 ]

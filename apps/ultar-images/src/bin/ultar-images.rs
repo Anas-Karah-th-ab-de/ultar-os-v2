@@ -12,9 +12,11 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 use ultar_i18n::Lang;
 use ultar_images::app::ImagesApp;
+use ultar_printing::{BusPrinter, PrintPort};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
@@ -89,6 +91,14 @@ fn bus_reader(bus: PathBuf) -> std::sync::Arc<ultar_images::text::Reader> {
     })
 }
 
+/// What the window can ask over the bus: the text in the picture, and the printers.
+fn services(app: &mut ImagesApp, bus: PathBuf) -> Result<(), ultar_ui::ui::UiError> {
+    let options = ultar_bus::ClientOptions::named(APP_ID);
+    let printer = ultar_bus::Client::connect(&bus, options).ok();
+    app.set_reader(bus_reader(bus))?;
+    app.set_printer(printer.map(|b| Arc::new(BusPrinter(b)) as Arc<dyn PrintPort>))
+}
+
 fn run(o: Options) -> Result<(), String> {
     let socket = o.compositor.ok_or("compositor")?;
     let theme = if o.light {
@@ -108,8 +118,7 @@ fn run(o: Options) -> Result<(), String> {
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let mut app = ImagesApp::new(tree, o.areas, o.uri.as_deref()).map_err(|e| format!("{e:?}"))?;
     if let Some(bus) = o.bus {
-        app.set_reader(bus_reader(bus))
-            .map_err(|e| format!("{e:?}"))?;
+        services(&mut app, bus).map_err(|e| format!("{e:?}"))?;
     }
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let mut size = Size::new(0.0, 0.0);
@@ -117,9 +126,7 @@ fn run(o: Options) -> Result<(), String> {
         let actions = window
             .dispatch(Some(app.wait(POLL)))
             .map_err(|e| e.to_string())?;
-        if window.window().close_requested() {
-            return Ok(());
-        }
+        let closing = window.window().close_requested();
         let keys = window.take_unhandled_keys();
         let pointer = window.take_pointer_events();
         let touches = window.take_touch_events();
@@ -133,11 +140,17 @@ fn run(o: Options) -> Result<(), String> {
             app.actions(actions)?;
             pointer.into_iter().try_for_each(|e| app.pointer(e))?;
             touches.into_iter().try_for_each(|e| app.touch(e))?;
-            keys.into_iter().try_for_each(|k| app.key(k))
+            keys.into_iter().try_for_each(|k| app.key(k))?;
+            Ok(closing && app.may_close()?)
         })();
         let copy = app.take_copy();
         std::mem::swap(window.ui_mut(), &mut app.ui);
-        result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
+        if result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))? {
+            return Ok(());
+        }
+        if closing {
+            window.keep_open();
+        }
         if let Some(text) = copy {
             window.offer_text(text).map_err(|e| e.to_string())?;
         }

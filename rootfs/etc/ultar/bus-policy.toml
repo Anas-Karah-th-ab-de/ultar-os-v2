@@ -349,7 +349,9 @@ subscribe = ["volumes.state"]
 # service (the call wakes it; the picture stays on the device, the service keeps nothing).
 [[rule]]
 identity = "app.images"
-call     = ["ocr.read"]
+call     = ["ocr.read", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+# print.print: the job's data as the read end of a pipe (the service reads no file)
+pass_fd  = ["print.print"]
 
 # The App-Builder (store id km-code-craft.appbuilder): installs the package it built for
 # testing; the launcher verifies the signature and refuses it without launcher.admin.
@@ -449,18 +451,27 @@ subscribe = ["session.state"]
 
 # Document signing service (853, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
 # `docsign`, follows who is in front, asks that person in the system dialog before every
-# signature (sysdialog.doc_sign) and reads their shown name (session.users) for a new
-# certificate. Nothing else: no files of others, no network. Only the PDF reader may ask it.
+# signature (sysdialog.doc_sign), reads their shown name (session.users) for a new certificate
+# and asks for a time stamp (timestamp.stamp). Nothing else: no files of others, no network.
+# Only the PDF reader may ask it.
 [[rule]]
 identity  = "system.docsignd"
 register  = ["docsign"]
 subscribe = ["session.state"]
-call      = ["sysdialog.doc_sign", "session.users"]
+call      = ["sysdialog.doc_sign", "session.users", "timestamp.stamp"]
+
+# Time stamp service (879, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
+# `timestamp` to the signing service alone and asks nobody on the bus; its way out goes to the
+# provider the owner has entered, and to nobody while there is none.
+[[rule]]
+identity  = "system.stampd"
+register  = ["timestamp"]
 
 # Print service (854, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): offers `print`, asks
 # the person in the system dialog before a printer is added and before each job
 # (sysdialog.print). Nothing else on the bus: it reads no document and no file of anyone; the
-# app hands the job's data over through a pipe. Only the PDF reader may print.
+# app hands the job's data over through a pipe. The apps with a print dialog may print: PDF
+# reader, editor, document, spreadsheet, picture viewer – nobody else.
 [[rule]]
 identity  = "system.printd"
 register  = ["print"]
@@ -829,11 +840,11 @@ call     = ["mesh.set_activity"]
 # save_end), and have a new file it does not write removed again (launcher.file_discard).
 [[rule]]
 identity = "app.editor"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
-# The media player asks for a subtitle file ("Add a subtitle file…", board MediaVideo): the
-# picker hands it over open; the player only reads it. Its sound goes to the sound server's
+# The media player asks for a file to play ("Open…") and for a subtitle file ("Add a subtitle
+# file…", board MediaVideo): the picker hands it over open; the player only reads it. Its sound goes to the sound server's
 # stream socket for this identity (audio.play); it never records.
 [[rule]]
 identity = "app.media"
@@ -842,17 +853,16 @@ call     = ["launcher.pick", "audio.play"]
 # The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
 # ("Open", "Save as") and the PDF reader ("Open"; it reads what the picker handed over and
 # saves highlights, notes, signatures and form values only into a new file the person
-# chooses, "Save as"). One rule each, nothing else in it; the picture viewer has no "Open" and
-# gets no rule.
+# chooses, "Save as"). One rule each, with nothing else in it but the print dialog (print.*).
 [[rule]]
 identity = "app.doc"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
 [[rule]]
 identity = "app.sheet"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
 # The PDF reader also asks the signing service for a digital signature (docsign.sign_pdf): it
 # sends a digest, the service asks the person in the system dialog and keeps the key.

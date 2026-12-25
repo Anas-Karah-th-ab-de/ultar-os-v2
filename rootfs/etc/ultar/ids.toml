@@ -92,6 +92,11 @@ verbund = 852
 # person's signing key, which no other process may read; signs only after the person's yes in the
 # system dialog. With it the bus daemon is in 36 groups.
 docsignd = 853
+# Time stamps for digital signatures (ultar-stampd, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3):
+# the way to the provider the owner has entered (timestamp.toml; delivered empty). It holds no key and
+# sees only the digest of a signature; the signing service, which has the keys, has no network. With it
+# the bus daemon is in 41 groups.
+stampd = 879
 # Printing (ultar-printd, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): the printers the person
 # added and the way to them (IPP, home network only); asks the person in the system dialog before a
 # printer is added and before each job. It reads no document: the app hands the data over through a
@@ -250,6 +255,7 @@ foreign = ["busd", "logd"]
 camerad = ["busd", "logd"]
 contactsd = ["busd", "logd"]
 docsignd = ["busd", "logd"]
+stampd = ["busd", "logd"]
 printd = ["busd", "logd"]
 sshd = ["busd", "logd"]
 # The launcher derives the per-app ids from the installation secret (see [groups] ident).
