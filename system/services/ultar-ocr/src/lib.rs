@@ -105,35 +105,21 @@ impl Engine {
         self.finder.on_npu()
     }
 
-    /// The Arabic line `marks` in `strip` with its numbers as who reads them best says.
+    /// The Arabic line `marks` in `strip` with its numbers as they are read cut out alone.
     fn with_numbers(
         &mut self,
         picture: &Picture,
         strip: Strip,
         mut marks: Vec<read::Mark>,
     ) -> TractResult<Vec<read::Mark>> {
-        let length = strip.w / strip.h.max(1.0);
-        let holes = numbers::holes(&marks, length);
-        let Some(latin) = self.latin.as_mut().filter(|_| !holes.is_empty()) else {
+        let Some(latin) = self.latin.as_mut() else {
             return Ok(marks);
         };
-        let whole = latin.read(picture, strip)?;
-        for hole in holes {
-            let mut best = hole.number(&marks);
-            let better = |best: &mut Vec<read::Mark>, other: Vec<read::Mark>| {
-                if numbers::weight(&other) > numbers::weight(best) {
-                    *best = other;
-                }
-            };
-            better(&mut best, hole.number(&whole));
-            let alone = numbers::cut(picture, &strip, hole).filter(|_| numbers::unsure(&best));
-            if let Some(part) = alone {
-                for reader in [&mut *latin, &mut self.reader] {
-                    let read = reader.read(picture, strip.part(part.from, part.to))?;
-                    better(&mut best, hole.number(&numbers::placed(read, part)));
-                }
-            }
-            marks = numbers::put(marks, hole, best, length);
+        // from the right: what is put in does not move the marks of the places before it
+        for gap in numbers::gaps(&marks, picture, &strip).iter().rev() {
+            let part = strip.part(gap.cut.0, gap.cut.1);
+            let read = [latin.read(picture, part)?, self.reader.read(picture, part)?];
+            marks = numbers::put(marks, gap, read);
         }
         Ok(marks)
     }
