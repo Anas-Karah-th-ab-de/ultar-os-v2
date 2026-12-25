@@ -17,6 +17,7 @@ use std::time::Duration;
 use ultar_bus::messages::shell_wallpaper::{Wallpaper, WallpaperRoom};
 use ultar_i18n::Lang;
 use ultar_images::app::ImagesApp;
+use ultar_images::app_text::TextState;
 use ultar_images::app_wall::WallPort;
 use ultar_images::drawing::{self, Painter};
 use ultar_pick::Picker;

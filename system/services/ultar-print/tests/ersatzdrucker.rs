@@ -123,7 +123,7 @@ fn the_printer_that_is_a_program_takes_jobs_and_says_what_it_got() {
 
     let drawn = PrintJob {
         format: Format::PwgRaster,
-        ..job
+        ..job.clone()
     };
     let data: &'static [u8] = raster(2).leak();
     assert_eq!(print(&pdf, &drawn, data), PrintOutcome::Sent { job: 2 });
