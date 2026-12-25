@@ -107,7 +107,9 @@ impl SeqKernels {
         Ok(())
     }
 
-    /// y[c] (+)= W·x[c] für `ncols` Spalten (Vielfaches von [`MM_COLS`]); `xp` = x aus [`Self::mm_pack`]
+    /// y[c] (+)= W·x[c] für `ncols` Spalten; `xp` = x aus [`Self::mm_pack`]. Gerechnet werden Einheiten zu
+    /// [`MM_COLS`]: ist `ncols` kein Vielfaches davon, muss y Platz für die übrigen Spalten der letzten haben, und
+    /// was dort steht, ist danach ohne Bedeutung.
     pub fn mm_dense(
         &self,
         rec: &mut Recorder,
@@ -117,12 +119,8 @@ impl SeqKernels {
         ncols: u32,
         accumulate: bool,
     ) -> VkResult<()> {
-        if !ncols.is_multiple_of(MM_COLS) {
-            return verr(format!(
-                "mm: {ncols} Spalten sind kein Vielfaches von {MM_COLS}"
-            ));
-        }
-        self.mm_dispatch(rec, w, (0, ncols / MM_COLS), xp, y, accumulate)
+        let units = ncols.div_ceil(MM_COLS);
+        self.mm_dispatch(rec, w, (0, units), xp, y, accumulate)
     }
 
     /// d[p] = W_e·x[p] für alle Stellen p der Tabelle, e = Experte der Stelle; `xp` nach Stellen gepackt
