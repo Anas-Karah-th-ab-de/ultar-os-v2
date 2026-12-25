@@ -226,7 +226,7 @@ klick ober-probe @672,10
 warte Verwalter-Berechtigung nötig :: 60
 kennwort
 root? ^weg$ :: for i in $(seq 30); do grep -q ober-probe /data/ultar/entwickler/authorized_keys || { echo weg; break; }; sleep 1; done
-root? g1-sitzung :: cat /data/ultar/entwickler/authorized_keys
+root? (g1-sitzung|ultar-pruefsitzung) :: cat /data/ultar/entwickler/authorized_keys
 foto entfernt
 
 == 7.10a „Immer“ für die Kamera zurücknehmen
