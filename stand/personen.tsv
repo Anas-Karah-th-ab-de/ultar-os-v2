@@ -1,0 +1,3 @@
+1.6	G	Mehrere Personen an einem Gerät: jede hat eigene Dateien, App-Daten, Einstellungen, Mitteilungen und Kontakte; Wechseln, Abmelden und eine zweite Person anlegen gehen. Noch am Gerät zu prüfen: vor der Anmeldung startet keine App mehr, und ein Konto entfernen mit „Dateien behalten“.	Gerät G1 25.12.2026 (91c1bbad3: anlegen, wechseln, abmelden, getrennte Dateien); QEMU 25.12.2026 (Tor LAUNCHER mit neuer Regel); Linux 25.12.2026 (d39b2222c)
+9.15	C	Speichern läuft im Hintergrund, Getipptes bleibt erhalten. Es fehlt die Anzeige „wird gespeichert“ (in Arbeit).	Linux 24.12.2026
+11.13	C	Apps nach Wunsch aus Vorlagen gehen (Bauen, Erweitern, Installieren). Es fehlen in der laufenden App: eine Tabelle einlesen und mit der Kamera scannen.	Linux 12.12.2026

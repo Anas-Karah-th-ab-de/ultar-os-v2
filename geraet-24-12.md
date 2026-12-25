@@ -1,0 +1,56 @@
+# Gerätebelege G1, 24.12.2026 (Paket 9018, Commit 52975466c, Secure Boot an, Prüfschlüssel, Ultar 0.9.x, Beelink GTi15 Ultra)
+- 2.5c/7.33: Browser lädt https://example.com und https://ultar.code-craft.tech (WPE WebKit), Text und Bilder da.
+- 2.6b: Store: Laden mit Prozent (15 %), Abbrechen beim Laden wirkt, Größen 8,3 MB laden / 17,5 MB installiert; Installation und Entfernen (mit Daten) mit Systemdialog. Offen: Kein-Platz-Ansicht, Platz freigeben.
+- 2.13: Karte „Versionen“ zeigt installiert bzw. „Entfernt · nicht aufgehoben“. Offen: Zurückrollen (braucht App mit zwei Fassungen).
+- 4.1a: Auswahl Automatisch / Audio / USB-Mikrofon da, eingebautes USB-Mikrofon (1d6b:a4a7, 16 kHz) gewählt; Anzeige „Mikrofon in Benutzung“ (Punkt + Leiste) solange die Seite offen ist. Pegel blieb bei 440-Hz-Ton (40 %) auf 0 – ob der G1 einen Lautsprecher hat oder die Aufnahme leer ist, unter Ubuntu gegenprüfen.
+- 4.1c/7.10a/1.2b Kamera: keine Kamera am G1 (USB: Stick, BT, Fingerabdruck, ESP32, Mikrofon); Kamera-App sagt „keine Kamera“. Systemdialog „die Kamera verwenden lassen?“ mit drei Knöpfen kommt, „Immer“ wird gespeichert (/data/ultar/camerad/apps).
+- 5.1b: Antwort wächst sichtbar: erste Worte nach 1,8 s, sechs Sätze nach 9,1 s (15 Bilder im Abstand von 0,5 s).
+- 5.1g: ultar-infer (Vulkan, MTP bis 5) auf dem Ultar-Kern: Text 23,5 Token/s, JSON 18,7–24,7 Token/s, Modell 21,8 GB in 7,2 s geladen (`ultar-llm bench`).
+- 5.3b: „Merk dir die Apps, die gerade offen sind, als Arbeit“ → gespeichert; ohne offene Apps richtige Absage.
+- 5.3c/5.11: „Was steht auf Seite 2 der PDF plain3.pdf“ → „Secret page 2“, Quelle [1] plain3.pdf · 2.
+- 5.13: Handbuch › „Den Assistenten dazu fragen“ öffnet das Blatt mit der Frage, Person schickt ab, Antwort aus Werkzeug „Hilfe“.
+- 9.7a: MP3 spielt, VP9 wird mit Grund abgelehnt.
+- Schlecht: 5.9 office_change rät Argumente (viermal Kennwort, nichts geändert) → ayo; Dateien vom Stick findet der Helfer nicht → ayo.
+- Systemdialog: „Falsches Kennwort“ wanderte in die nächste Frage → behoben 627bbdf14.
+- Sprachpaket: Texte der Bus-Verträge fehlten im Abbild → behoben dfdab24d2.
+- 1.3/1.8: Telefon-App weckt `ultar-contactsd` (uid 847), Kontakt „Berta Beispiel“ angelegt, Karte mit Anrufen/Ändern/Entfernen, nach Neustart der App noch da (`/data/ultar/contacts/pruefer.contacts`, je Person).
+- 1.6a: **gescheitert**: zweite Person angelegt, aber weder „Benutzer wechseln“ noch „Abmelden“ lässt sie hinein („Nur die Person, der diese Sitzung gehört …“) → eigener Auftrag `personen`.
+- 3.11: Weck-IPI 161/s in Ruhe (vorher 12000–16000) → erfüllt.
+- 3.12: 20 `stat` ohne Fehlgriff (vorher 33 Plattenzugriffe je stat) → erfüllt; Fehlgriffe je min 2675 mit laufender Fernsitzung (deren Aufträge starten je Sekunde Programme).
+- 3.10: 240 Weckungen/s in Ruhe (Ziel 150): jedes Prozessende weckte über `Key::SIGNAL` jeden Dienst mit signalfd (45 Dienste je 3,6/s) → behoben 9738f67e8, nachmessen.
+- 4.2b: `ultar-btd` 27 Weckungen/s, nach Neustart des Dienstes 7,6/s (davon 3,6 durch Signale); der Controller schickt in Ruhe **keine** Pakete (6 s ohne ein Byte) → Rest nach 9738f67e8 nachmessen.
+- 3.17: `ultar-llm bench`, Qwen3.6-35B, 8 Fäden: AVX2 15,9 Token/s erzeugen, 54 einlesen; SSE4.2 8,4 / 14,7 → AVX2 1,9× bzw. 3,7×.
+- 11.22: Aufgaben: Liste, Suche „editor“, Beenden mit Rückfrage, Editor weg; Reiter Leistung zeigt CPU 16 Kerne, Speicher, Grafik, Netz, Speicherplatz. Befund: Liste sortiert unter dem Zeiger um (falsche Zeile getroffen).
+- 9.9d/9.10d: „Datenträger“ › Auswerfen hängt die exFAT-Partition des Sticks aus, Schreibtisch und Liste folgen sofort. Offen: Formatieren aus dem Fenster.
+- Benutzerseite: nach dem Anlegen steht „kann sich nicht anmelden“, bis die Seite neu geöffnet wird; Dialoge „Benutzer hinzufügen“ und „Neuer Kontakt“ ohne Innenabstand → ober.
+- Exec: busybox 3 ms, 10,7-MB-Programm 9,5 ms (System), 30 ms (/data); fork 1,6 ms (klein).
+
+## Sitzung 25.12.2026 00:57–01:10 MEZ, Paket 9018 aus f875087bb (Secure Boot mit Prüfschlüssel, Neuinstallation + Erststart ok)
+- 3.17 `avxtest`: ALLES OK (XCR0 0x7, 4 Fäden, Signal, fork). Mit der AVX2-Messung vom 24.12. geschlossen.
+- 3.13 `eigentmp --pruefen`: ALLES OK; `symlink` im Wirts-/tmp bleibt EPERM (entschieden 10.12.2026). Geschlossen.
+- 3.10 `weckziel 200 400` und `48 300`: ALLES OK; Ruhe (angemeldet, SSH offen, 30 s): 138 Weckungen/s über alle Prozesse (Ziel 150). ultar-btd noch 23/s: geteilter Warteschlüssel (Tabelle 4096) → 65536 (e4ddf584e), nachmessen.
+- 7.12 `/proc/ultar/iommu`: dma-schutz an, Unterbrechungs-Umleitung an, 31 Domänen (jedes Gerät eigene), „ganzer ram: nie“, dma-fehler 0, invalidierung unbestätigt 0. Geschlossen.
+- **Plattenlast vor der Änderung:** Schreiben 4 GiB auf /data: „Dateien“ öffnet nach 19,3 s ohne Antwort, Editor 5,7 s (ohne Last 0,14 s); 300×3 `stat` 21,9 s statt 2,0 s; Schreiben 2 GiB samt sync 97 MiB/s; Lesen 894 MiB/s, dabei `stat` 13,8 s.
+- **Neu gefunden:** eine Datei über 256 MiB lässt sich mit O_TRUNC nicht öffnen („Cannot allocate memory“: `: > datei`, `dd of=`, `cp` darüber) → e06093adf.
+- Schreibtisch: Beschriftungen der Symbole links und rechts abgeschnitten („ersönlicher Ordne“, „SB-Speicher 1,0 G“); exFAT-Name ULTARDATEN wird nicht gezeigt, nur „USB-Speicher 52,1 GB“.
+
+## Sitzung 25.12.2026 03:26 MEZ ff., Paket 9018 aus 91c1bbad3 (Neuinstallation + Erststart ok, 03:20–03:24; Secure Boot mit Prüfschlüssel)
+- Kern: stapeltest, fremdtest, weckertest, schutztest, weckziel, eigentmp, mehrkern, avxtest, grossdatei (write/verify/append/neu) ALLES OK; O_TRUNC einer 300-MiB-Datei ok, `cp` darüber ok (Befund vom 24.12. behoben).
+- Befund: Sperre eines beendeten Prozesses gilt noch nach waitpid (spawntest, fdtest) → kern (5f2afbb1f).
+- Befund: forktest „von der Gruppe bleibt nichts“ rechnet mit 0 statt mit dem Wert davor; 14 Gruppenreste nach dem Start, 13 MB → kern.
+- Schreibtempo ruhig (Dienste laufen, niemand angemeldet): neu 605–626 MiB/s, darüber 785–789 MiB/s, neu4k 2,7–3,1 ms, zufall4k 3,5–3,8 ms, lesen 591 MiB/s.
+- 3.2 f) `geraet-schlaf.sh 60` (6 Apps im Hintergrund): 16 089 mW wach, 15 981 mW im Schlaf → 108 mW (0,7 %); Weckungen 2984 → 2894 je s (alle Kerne, Fernsitzung offen); Rechenzeit der Apps 0,3 % → 0,0 %. FERTIG.
+- `geraet-paket.sh`: office-suite 97 992 KiB in 3 s, Höchststand 47 169 von 65 536 KiB, 0-mal an der Grenze. FERTIG/OK.
+- 2.21a `geraet-bausteine.sh`: ANGEBOT OK (Linux 253, Windows 659, Android 887 MiB).
+- `geraet-modell.sh`: 0 Fehler (Dienst noch nicht eingeschaltet).
+- 22,85 GB Modell von der Ubuntu-Platte nach /data in 83 s (263 MiB/s, verschlüsselt und mit Prüfsummen); dabei „Dateien“ 172 ms, Editor 132 ms, Bilder 311 ms bis zur Antwort (am 24.12. unter Last 19,3 s) → erledigt.
+- 1.6: zweite Person angelegt (Verwalterkennwort im Systemdialog), sofort anmeldbar; „Benutzer wechseln“ und „Abmelden“ fragen mit Liste der offenen Apps; zweite Person sieht leere Ordner; erste Person danach wieder nur ihre Datei. Erledigt.
+- Schreibtisch-Beschriftungen nicht mehr abgeschnitten.
+- Befunde Bedienung: Benutzerseite: zwei Schalter je Person ohne Beschriftung; „Neues Passwort“ neben „Kennwort“; leerer Ordner: Zeichen oben, Text in der Mitte; App über die Fernsteuerung/ohne Klick geöffnet liegt vorn, bekommt aber die Tastatur nicht (Text landet im verdeckten Fenster); „Zuletzt“ im Startmenü bleibt leer; `ulaunch start` als root startet Apps ohne angemeldete Person → personen.
+- 3.8 `geraet-faeden.sh 64`: FERTIG. Selbst gewählt [8,16]; einfacher Bau 2,00 / 3,80 / 5,27 / 6,62 / 6,70 Token/s mit 1/2/4/8/16 Fäden (3,4-fach); mehrkern ALLES OK (Gewinn x5,32 mit 8 Fäden). AVX2-Bau, 8 Fäden: 14,1 Token/s erzeugen, 24,9–31,6 einlesen; ohne AVX2 7,0 / 10,9 (`ultar-llm bench` maß bisher den einfachen Bau → 0da3d7994).
+- Gruppenreste: 21 vor, 20 nach 20 App-Starts, 13,0 MB unverändert → begrenzt, kein Leck.
+- 4.7b xHCI mit Unterbrechung (Laborkern `xhci-irq`): kein Einfrieren in 40 Minuten, 1,13 Mio. Unterbrechungen, USB-Maus und -Tastatur über die ESP32-Brücke bewegt (rund 700 Berichte); 78 Berichte angekündigt, 110 ohne Ankündigung gefunden → treiber klärt.
+- Befund: USB-Mikrofon nimmt seit dem Start ständig auf (1000 Unterbrechungen/s), obwohl niemand aufnimmt; Kernelprotokoll kommt bei logd bis zu 16 Minuten später an → treiber bzw. kernb.
+- 4.16/Sicherheit: Strg+Alt+Entf über echte USB-Tastatur auf dem Sperrbildschirm öffnet die Anmeldung; Sperre nach rund 10 Minuten Ruhe von selbst; „Neu starten“ auf dem Sperrbildschirm startet neu (Kamera).
+- grenztest anteile/listen neben dem Schreibtisch: zwei bzw. fünf Fehler → kern (Umgebung oder echt wird geklärt).
+- 03:52 MEZ: D: des PC voll, WSL ausgefallen; Sitzung über ESP32 beendet, Ultar neu gestartet, Ubuntu wieder da.
