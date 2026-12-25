@@ -623,24 +623,29 @@ The launcher can hold the cell of a program that is not looked at and let it go 
      connection to the broker is lost or a new one (a restarted broker forgot what it retained), a report is no
      checked set or cannot be read, messages were lost, the follow loop ends. After a forget an app sleeps again
      only once its window was shown and went away again.
-  4. **Not covered:** a shell that dies while the broker lives leaves its last `shell.windows` retained – the
-     launcher cannot see that the sender is gone (the broker has no "owner left" for retained topics). The new
-     shell says the set again at its start (the compositor sends it the list right after `Welcome`), so the gap
-     is the restart time; in it an app that is asleep and gets a window shown by the compositor alone would stay
-     held until data arrives or the shell is back. A dead sound server is harmless (no stream exists without
-     it; the stale set only keeps apps awake). On the phone only "home" minimises: an app left by opening
-     another one still counts as shown and stays awake.
+  4. **A sender that is gone (2026-12-24):** both topics end with their sender (`Topic::WITH_SENDER`,
+     `ultar-bus.md`): when the shell or the sound server loses its connection the broker drops the value and tells the
+     launcher (`BusError::SenderGone`). The launcher forgets that one report (`Launcher::sleep_lost`): without the
+     windows every cell wakes and nothing sleeps until the new shell has said its set; without the streams every app
+     counts as holding sound. On the phone only "home" minimises: an app left by opening another one still counts as
+     shown and stays awake.
   5. `Seen::Transfer` (not required for sleeping): a promise of the network service that a transfer may finish
-     (decision record §4) – nobody delivers it. Until then an **upload** of a held app stands still until
-     something arrives for it.
-- **Not built:** a path of its own for a tapped notification (it wakes the app where it arrives as a start
-  request or as data on a connection; whether the service for apps from other systems passes a tap on at all
-  was not looked at); waking by an alarm the program set; telling the person about a throttled app in Settings;
-  apps of the store (a held client of the broker and of the compositor was never tried).
+     (decision record §4) – nobody delivers it. An upload does not need it since 2026-12-24: a full connection that takes
+     data again wakes the app (kernel, `groups/freeze.rs`), and so does an alarm of the program of 60 s or more.
+- **Told to the settings (2026-12-24):** `launcher.rests` (`messages/launcher_sleep.rs`) answers whether the light sleep
+  is on and, for each running app from another system, whether it is awake, asleep or throttled (kept awake because data
+  woke it too often) and how often data or its own alarm woke it since its start. Only `app.settings` may call it. Contract for the page
+  that shows it (OFFEN-PLAN 3.2 c).
+- **A notification of an Android app** carries the button `open_app` ("Open"); the shell opens the app as a tap on its icon
+  does, which wakes the cell, and tells the sender (`ultar-foreign.md`).
+- **Before switching on:** `tools/kern-test/geraet-schlaf.sh` on the device compares power, wake-ups and processor time of
+  the same apps awake and held (OFFEN-PLAN 3.2 f); power needs `/proc/ultar/energie` (root only; Meteor, Arrow and Lunar Lake).
+- **Not built:** apps of the store (a held client of the broker and of the compositor was never tried).
 
 ### Limits
 
-* **Ultar kernel gaps:** no CPU limit. (Corrected 2026-12-21: single-file binds exist on the Ultar kernel since stage
+* **Processor time on the Ultar kernel** (2026-12-24): the background service of an app has `cpu.weight` 30 beside the 100 of
+  its window, a computing job 50; no app has a `cpu.max`. (Corrected 2026-12-21: single-file binds exist on the Ultar kernel since stage
   P0 – the probe bit `PROBE_FILE_BIND` gives every cell a private `/dev` of single binds, `plan::dev_mode`; apps from
   other systems require it, QEMU 2026-12-15 `foreign-e2e.sh`. The whole `devtmpfs` is only the fallback of a kernel
   without them.) System call filter: on the Ultar kernel every app in a cell runs under the profile `app` since

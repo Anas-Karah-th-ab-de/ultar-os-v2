@@ -4,13 +4,15 @@
 //! clone of it is the pin. Private pages are refused (`EFAULT`): the kernel may free or move them.
 //!
 //! Framebuffer mappings hold CPU addresses in the GPU's aperture; the GPU needs the memory page behind
-//! each, which the GGTT entry of that aperture page names.
+//! each, which the GGTT entry of that aperture page names: a page of RAM, or – the firmware's picture on
+//! bare metal – an offset into the chip's stolen memory.
 
 use super::device::Device;
 use crate::memfd::Backing;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use ultar_intel_display::ggtt;
+use ultar_intel_gt::ppgtt::DEVICE_MEMORY;
 use ultar_intel_gt::uapi::file::UserPages;
 use ultar_intel_gt::uapi::Errno;
 
@@ -93,16 +95,14 @@ fn covering(list: &[(u64, u64, Backing)], addr: u64, end: u64) -> Option<Vec<(u6
 /// address is an offset into the chip's stolen memory, not a page of RAM.
 const PTE_DEVICE_MEMORY: u64 = 1 << 1;
 
-/// The memory page behind aperture address `a` (through its GGTT entry). `None` for a page of
-/// stolen memory (the firmware's picture on bare metal): its entry holds an offset, not a page of
+/// The memory page behind aperture address `a` (through its GGTT entry). A page of stolen memory
+/// (the firmware's picture on bare metal) carries the mark [`DEVICE_MEMORY`]: its entry holds an offset, not a page of
 /// RAM – taken as one, the GPU would reach (and the IOMMU domain would let it reach) whatever RAM
-/// lies at that address.
+/// lies at that address. Before 25.12.2026 it was refused, and with it every GPU copy to the screen.
 fn aperture_page(dev: &mut Device, a: u64) -> Option<u64> {
     let (base, size) = dev.aperture?;
     let off = a.checked_sub(base).filter(|o| *o < size)?;
     let pte = ggtt::read_pte(&mut dev.mmio, off as u32);
-    if pte & PTE_DEVICE_MEMORY != 0 {
-        return None;
-    }
-    ggtt::pte_page(pte)
+    let mark = if pte & PTE_DEVICE_MEMORY != 0 { DEVICE_MEMORY } else { 0 };
+    ggtt::pte_page(pte).map(|p| p | mark)
 }

@@ -446,6 +446,35 @@ fn kosten_am_stueck() {
     assert_eq!(platz_schreiben(12, 8), 2 * PLATZ_MIN);
 }
 
+/// New sectors in whole groups: one write of data and marks together, nothing read, no flush. At the edges the
+/// groups that keep a sector are read first.
+#[test]
+fn kosten_neuer_sektoren() {
+    let (mut m, d) = gross();
+    let mut stand = Stand::neu([Fach::default(); 4]);
+    let mut z = vec![0xEE; platz_schreiben(0, 40 * JE_GRUPPE)];
+    let mut neu = |m: &mut Mem, lba: u64, n: u64| {
+        let data = muster(lba, n as usize);
+        (m.reads, m.writes, m.flushes) = (0, 0, 0);
+        d.schreiben_neu(m, &Xor, lba, &data, &mut z, &mut stand)
+            .unwrap();
+        let kosten = (m.reads, m.writes, m.flushes);
+        let mut b = vec![0u8; data.len()];
+        d.lesen(m, &Xor, lba, &mut b, &mut []).unwrap();
+        assert!(b == data);
+        kosten
+    };
+    assert_eq!(neu(&mut m, 0, 20 * JE_GRUPPE), (0, 1, 0));
+    // eight sectors into a group and eight out of one: both read, the last mark sector apart from the data
+    assert_eq!(neu(&mut m, 8, 10 * JE_GRUPPE), (2, 2, 0));
+    // nobody knows the last group yet
+    assert_eq!(neu(&mut m, 39 * JE_GRUPPE, 8), (1, 2, 0));
+    // and the sectors beside them are as they were
+    let mut b = vec![0u8; 8 * SEKTOR];
+    d.lesen(&mut m, &Xor, 0, &mut b, &mut []).unwrap();
+    assert_eq!(b, muster(0, 8));
+}
+
 /// Head and marks taken away and the data sectors pushed together as in a segment without checksums:
 /// nothing of it decrypts there.
 #[test]

@@ -21,8 +21,12 @@ ultar-textview = { path = "../../platform/ultar-textview" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 # The picker: the launcher hands the chosen file over open (launcher.pick).
 ultar-pick = { path = "../../platform/ultar-pick" }
+# Where a file the picker handed over lies among the granted places (src/doc.rs).
+ultar-place = { path = "../../platform/ultar-place" }
 # The text buffer of the office library: caret, selection, undo, encodings (Windows-1256 for Arabic).
 ultar-office = { path = "../ultar-office" }
+# The print dialog the apps share (docs/integration/ultar-print.md).
+ultar-printing = { path = "../ultar-printing" }
 
 [dev-dependencies]
 # (tests/slow_save.rs: a real broker with a slow launcher)

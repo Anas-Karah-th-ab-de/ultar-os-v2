@@ -8,6 +8,7 @@ images.zoom_in = Larger
 images.fit = Fit
 images.actual = 100%
 images.turn = Turn
+images.more = More
 images.count = {index} of {count}
 images.loading = Opening the picture…
 images.empty.title = No picture is open

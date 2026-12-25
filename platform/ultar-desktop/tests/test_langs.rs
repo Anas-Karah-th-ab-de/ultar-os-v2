@@ -11,6 +11,7 @@ use common::*;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use ultar_bus::messages::auth::UserInfo;
+use ultar_bus::messages::print::Connection;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Permission};
 use ultar_desktop::dialog::{self, Dialogs, Question};
@@ -247,6 +248,16 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 document: Some("Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into()),
                 pages: 12,
                 copies: 2,
+                connection: Connection::Open,
+            }),
+        ),
+        (
+            "dialog-print-key",
+            Question::Print(ultar_bus::messages::print::AskPrint {
+                printer: "Brother MFC-L2750DW series".into(),
+                address: "192.168.178.20:631".into(),
+                connection: Connection::NewKey,
+                ..Default::default()
             }),
         ),
         (

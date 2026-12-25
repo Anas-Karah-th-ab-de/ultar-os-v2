@@ -196,6 +196,12 @@ fn typing_saving_and_closing_with_changes() {
     assert!(!a.core.book.dirty());
     let back = file::open(&saved).unwrap();
     assert_eq!(back.book.sheets[0].get(1, 0), "=A1+8");
+    // Ctrl+S in the middle of typing saves what is typed so far
+    type_text(&mut a, "7");
+    ctrl(&mut a, 's');
+    let back = file::open(&saved).unwrap();
+    assert_eq!(back.book.sheets[0].get(2, 0), "7");
+    assert!(!a.core.book.dirty());
     // closing without changes closes at once
     a.close_requested().unwrap();
     assert!(outs(&mut a).contains(&Out::Close));

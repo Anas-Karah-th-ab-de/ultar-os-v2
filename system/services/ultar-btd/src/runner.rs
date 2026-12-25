@@ -92,6 +92,12 @@ impl Transport for RawNode {
     }
 }
 
+/// Whether the kernel shows a controller at all ([`open`] may still fail: another program has it).
+pub fn present(root: &Path) -> bool {
+    use ultar_hal_linux::bluetooth as bt;
+    !bt::controllers(root).is_empty() || !bt::ultar_nodes(root).is_empty()
+}
+
 /// The first controller's transport, if the kernel offers one: the Linux user channel,
 /// else the first Ultar node that opens.
 pub fn open(root: &Path) -> Option<Box<dyn Transport>> {

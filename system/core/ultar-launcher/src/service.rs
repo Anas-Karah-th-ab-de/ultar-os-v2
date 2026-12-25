@@ -37,8 +37,8 @@ use ultar_bus::messages::filepick::Picked;
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply,
-    JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Start,
-    StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD,
+    JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Rests,
+    Start, StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD,
     FOREIGN_METHOD, JOBS_METHOD, PEOPLE_METHOD, PLACES_METHOD, SERVICE, SESSION_METHOD,
     STORE_METHOD,
 };
@@ -326,7 +326,8 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
-/// `list`, `resolve`, `candidates`: what is installed and which app opens what.
+/// `list`, `resolve`, `candidates`, `rests`: what is installed, which app opens what, which
+/// app sleeps.
 fn answer_query(request: IncomingRequest, launcher: &Launcher) -> Result<(), ultar_bus::BusError> {
     match request.method() {
         "list" => request.respond::<List>(|_| {
@@ -344,6 +345,7 @@ fn answer_query(request: IncomingRequest, launcher: &Launcher) -> Result<(), ult
                 apps: launcher.candidates(c.kind),
             })
         }),
+        "rests" => request.respond::<Rests>(|_| Ok(launcher.rests())),
         _ => request.fail(ErrorCode::UnknownMethod),
     }
 }
@@ -390,7 +392,7 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
         }
     }
     let _ = match request.method() {
-        "list" | "resolve" | "candidates" => answer_query(request, launcher),
+        "list" | "resolve" | "candidates" | "rests" => answer_query(request, launcher),
         "history" => request.respond::<History>(|h| launcher.history(&h.app).map_err(code)),
         "rollback" => crate::record::rollback(request, launcher, None),
         "start" => start(request, launcher),

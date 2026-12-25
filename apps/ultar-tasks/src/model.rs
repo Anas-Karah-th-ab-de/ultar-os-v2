@@ -95,23 +95,79 @@ pub fn owner(owner: &Owner) -> Label {
     }
 }
 
-/// Sorts `processes` by column `column` (see [`PROCESS_COLUMNS`]).
+/// Sorts `processes` by column `column` (see [`PROCESS_COLUMNS`]). Equal ones stand by name and
+/// then by pid, whichever way the column is sorted: a list of idle processes does not turn.
 pub fn sort_processes(processes: &mut [Process], column: usize, ascending: bool) {
+    let name = |p: &Process| p.name.to_lowercase();
     processes.sort_by(|a, b| {
         let order = match column {
-            0 => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            0 => name(a).cmp(&name(b)),
             1 => a.owner.cmp(&b.owner),
             2 => a.cpu_permille.cmp(&b.cpu_permille),
             3 => a.memory_bytes.cmp(&b.memory_bytes),
             _ => a.pid.cmp(&b.pid),
         };
-        let order = order.then(a.pid.cmp(&b.pid));
-        if ascending {
-            order
-        } else {
-            order.reverse()
-        }
+        let order = if ascending { order } else { order.reverse() };
+        order
+            .then_with(|| name(a).cmp(&name(b)))
+            .then(a.pid.cmp(&b.pid))
     });
+}
+
+/// One row of the process table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// The process as it was last read.
+    pub process: Process,
+    /// It ended while the pointer lay over the list: its row stays where it is.
+    pub ended: bool,
+}
+
+/// How far the rows may move when the processes are read again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold {
+    /// Sorted anew.
+    Free,
+    /// A process is chosen: the others keep their order, new ones come last.
+    Order,
+    /// The pointer lies over the list, and what it points at must stay under it: no row moves,
+    /// one whose process ended stays too, new ones come last.
+    Places,
+}
+
+/// Whether `a` and `b` are one process: the system gives a pid again to another program.
+pub fn same(a: &Process, b: &Process) -> bool {
+    a.pid == b.pid && a.name == b.name
+}
+
+/// The rows for the processes running `now` (those `filter` leaves), after the rows shown
+/// `before`: sorted by `sort`, or as far as `hold` lets them move.
+pub fn arrange(
+    before: Vec<Row>,
+    now: &[Process],
+    sort: (usize, bool),
+    filter: &str,
+    hold: Hold,
+) -> Vec<Row> {
+    let mut fresh: Vec<Process> = filtered(now, filter).into_iter().cloned().collect();
+    sort_processes(&mut fresh, sort.0, sort.1);
+    let mut rows = Vec::with_capacity(fresh.len());
+    for row in before.into_iter().filter(|_| hold != Hold::Free) {
+        match fresh.iter().position(|p| same(p, &row.process)) {
+            Some(at) => rows.push(Row {
+                process: fresh.remove(at),
+                ended: false,
+            }),
+            None if hold == Hold::Places => rows.push(Row { ended: true, ..row }),
+            None => {}
+        }
+    }
+    let new = |process| Row {
+        process,
+        ended: false,
+    };
+    rows.extend(fresh.into_iter().map(new));
+    rows
 }
 
 /// Processes whose name or owner contains `filter` (case ignored); all for an empty one.
@@ -132,32 +188,44 @@ pub fn filtered<'a>(processes: &'a [Process], filter: &str) -> Vec<&'a Process> 
         .collect()
 }
 
-/// The rows of the process table and their keys (the pids).
-pub fn process_rows(processes: &[&Process], tr: &Translator) -> (Vec<Vec<Label>>, Vec<u64>) {
-    let rows = processes
-        .iter()
-        .map(|p| {
-            vec![
-                Label::data(&p.name),
-                owner(&p.owner),
+/// The rows of the process table and their keys: the pid, and the name in the upper half – the
+/// selection never goes over to another program that got the pid.
+pub fn process_rows(rows: &[Row], tr: &Translator) -> (Vec<Vec<Label>>, Vec<u64>) {
+    let cells = |row: &Row| {
+        let p = &row.process;
+        let (cpu, memory) = if row.ended {
+            (Label::key("tasks.process.ended"), Label::data(""))
+        } else {
+            let memory = format_size(p.memory_bytes, tr);
+            (
                 Label::data(&percent(p.cpu_permille, tr)),
-                Label::data(&format_size(p.memory_bytes, tr)),
-                Label::data(&ultar_i18n::numbers::format_uint(
-                    u64::from(p.pid),
-                    tr.lang(),
-                )),
-            ]
-        })
-        .collect();
-    let keys = processes.iter().map(|p| u64::from(p.pid)).collect();
-    (rows, keys)
+                Label::data(&memory),
+            )
+        };
+        let pid = ultar_i18n::numbers::format_uint(u64::from(p.pid), tr.lang());
+        vec![
+            Label::data(&p.name),
+            owner(&p.owner),
+            cpu,
+            memory,
+            Label::data(&pid),
+        ]
+    };
+    let key = |row: &Row| {
+        let name = name_key(&row.process.name, false);
+        u64::from(row.process.pid) | (name >> 32 << 32)
+    };
+    (
+        rows.iter().map(cells).collect(),
+        rows.iter().map(key).collect(),
+    )
 }
 
 /// The key of a state word of the service manager or the launcher.
 pub fn state(word: &str) -> Label {
     match word {
         "running" | "starting" | "stopping" | "stopped" | "failed" | "waiting" | "backoff"
-        | "done" | "crashed" => Label::key(format!("tasks.state.{word}")),
+        | "done" | "crashed" | "resting" => Label::key(format!("tasks.state.{word}")),
         other => Label::data(other),
     }
 }

@@ -1,6 +1,6 @@
 # Delivery through GitHub and the portal
 
-Status: 2026-12-23 (evidence of a delivery, private repository: branch `offen/prod-ci` on `main` 3d00280d3, Linux with throw-away keys; not run in the workflow) · 2026-12-22 (release gate in the job `sign`: branch `offen/inv-boot`, Linux; not run in the workflow) · 2026-12-22 (real deliveries: `deliver.yml` runs 50626293452, 50640540844, 50669708563 of 2026-12-20 passed, checked through the GitHub API; the online keys are the environment's secrets) · 2026-12-21 (input `remove` – an app taken out of the store: branch `offen/fn2-store`, evidence Linux with the stand-in signer; the runs 50640540844 and 50669708563 of 20.12. checked in the Actions log) · 2026-12-17 (Ultar Office: job `office`, branch `claude/project-thread-fg4me2`, evidence: built/Linux, the job itself not run) · 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS), GitHub Actions (real secrets and release repo, 2026-12-20); the AWS KMS way never run
+Status: 2026-12-24 (evidence per store package and runtime area, licence duties: branch `offen/w4-kette` on `main` d4c4d61d8, Linux with throw-away keys; not run in the workflow) · 2026-12-23 (evidence of a delivery, private repository: branch `offen/prod-ci` on `main` 3d00280d3, Linux with throw-away keys; not run in the workflow) · 2026-12-22 (release gate in the job `sign`: branch `offen/inv-boot`, Linux; not run in the workflow) · 2026-12-22 (real deliveries: `deliver.yml` runs 50626293452, 50640540844, 50669708563 of 2026-12-20 passed, checked through the GitHub API; the online keys are the environment's secrets) · 2026-12-21 (input `remove` – an app taken out of the store: branch `offen/fn2-store`, evidence Linux with the stand-in signer; the runs 50640540844 and 50669708563 of 20.12. checked in the Actions log) · 2026-12-17 (Ultar Office: job `office`, branch `claude/project-thread-fg4me2`, evidence: built/Linux, the job itself not run) · 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS), GitHub Actions (real secrets and release repo, 2026-12-20); the AWS KMS way never run
 
 ## Purpose
 
@@ -118,7 +118,7 @@ its release as pre-release on GitHub; the portal then serves the one before (wit
 then publishes; on any error it deletes the draft. It follows GitHub's redirects by hand and never sends the token
 to the storage host.
 
-### Evidence of a delivery (OFFEN-PLAN 7.34 e, 2026-12-23)
+### Evidence of a delivery (OFFEN-PLAN 7.34 e, 2026-12-23; per package 2026-12-24)
 
 Independent of GitHub (its attestations need Enterprise Cloud for a private repository). Every delivery carries, as assets
 and under `nachweise/…` in `ultar-delivery.json`:
@@ -128,6 +128,8 @@ and under `nachweise/…` in `ultar-delivery.json`:
 | `nachweise--ultar-sbom.cdx.json` + `.sig` | CycloneDX SBOM of this delivery (`release.md`, "Supply chain"); not for `models` | job `build` |
 | `nachweise--ultar-quellen.tar` | sources of the copyleft parts (`release.md`, "Source package"); not for `models` | job `build` |
 | `nachweise--ultar-provenance.json` + `.sig` | in-toto statement with SLSA provenance v1: SHA-256 of **every** file of the delivery (SBOM and sources too), commit, inputs of the run, digests of what the job `build` handed over, the run | job `sign` |
+| `nachweise--<stem>.cdx.json` + `.sig`, for every `.uap` | CycloneDX SBOM of this one package or runtime area: the digest of its payload or archive, every file inside it, the crates linked into its programs with the features of this build (`cargo tree`), fonts, C library, ready-made parts (ibisOffice and its runtime, the Rust toolchain); an area: every Debian package, the pinned Android sources | job `build` (`tools/ci/paket_sbom.py`) |
+| `nachweise--<stem>.provenance.json` + `.sig`, for every `.uap` | the provenance of the package, its archive and its SBOM alone | job `sign` |
 
 `deliver.sh` makes the provenance after everything else (`nachweis.py herkunft`), signs it and the SBOM through the same signer
 as the installation media (SSHSIG of the release key `os`, namespace `ultar-release`; no new key), enters them in the
@@ -135,6 +137,13 @@ index and checks the result with the recipient's tool `pruefe-lieferung.py` befo
 (what `build` handed over), without an SBOM or with a build of another commit it stops. SBOM and sources lie in `delivery-in` and are
 thereby covered by the owner's approval. The index itself stays unsigned; the tool compares it with the signed provenance. Files
 carried over from an earlier store release have their evidence there; the tool names those releases.
+
+**A store package travels alone** and stays in the store over many deliveries, so its evidence stays with it: `gh-deliver.py index store` carries
+`nachweise/<stem>.*` along with the package (with the release they lie in) and drops them when the package leaves the store. One package is checked with
+`pruefe-lieferung.py <package.uap> --signierer …`: signature, digests, and that the SBOM was made from the very payload inside. `deliver.sh` stops when a
+package has no SBOM of its own in the build, when the SBOM was made from other files, or when an SBOM has no package. `build-apps.sh` stops when a
+file of a payload belongs to nothing the SBOM names. Since 2026-12-24 every app package also carries the licence texts of what is linked
+into it (`lizenzen/`: crates, fonts, the C library); until then only the system image did.
 
 ### Private repository (2026-12-23)
 
@@ -305,6 +314,11 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   changed file never reaches the stick. Qwen4 cut with `tools/llm-modelpack.sh` (manifest
   `tools/release/models/qwen4-35b-a3b-ud-q4_k_xl.modelpack.toml`).
 
+* Evidence per package (**Linux**, server1, 2026-12-24, throw-away keys): `test-deliver.sh` `ALLES OK`; the store index keeps a
+  package's own SBOM and provenance over releases that only carry it and drops them with it, an app and an area are checked alone.
+  Refused: a changed area or package, an SBOM without signature, the provenance of another package, a package without SBOM, an SBOM
+  made from other files. Counter-checks, each red: evidence of carried packages lost, files not compared with the SBOM, signature not
+  asked.
 * Evidence (**Linux**, server3, 2026-12-23, throw-away keys): `test-deliver.sh` `ALLES OK` with 12 new refusals (changed package, SBOM or
   provenance, missing signature, added or missing file, provenance of another delivery, foreign key, fingerprint or commit, delivery
   without SBOM, build of another commit: all refused); `CHAIN=delivery sign-chain-staging.sh` `ALLES OK` (update and media);
@@ -319,6 +333,8 @@ OFFEN-PLAN 2.21, B31; P3.1, P3.4, P7.2, 2.15, 2.16 (state there).
 
 ## History
 
+* 2026-12-24: SBOM, provenance and licence texts for every store package and runtime area; open licence duties named before a delivery
+  (`release.md`, "Licence duties of a delivery"). Found on the way: evidence of packages carried over in the store index was lost.
 * 2026-12-23: evidence of a delivery (SBOM, sources, signed provenance) and `pruefe-lieferung.py`.
 * 2026-12-17: job `office` – Ultar Office (ibisOffice) in the desktop image and the store; before, no delivery
   built it (`build-apps.sh` left the package out without `ULTAR_OFFICE_BIN`) and the image had only the small apps

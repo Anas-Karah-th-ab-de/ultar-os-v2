@@ -257,7 +257,7 @@ fn links_in(path: &str, list: &mut Vec<fs::DirEnt>) -> bool {
     if !crate::mem::try_reserve(list, own().count()) {
         return false;
     }
-    list.extend(own().map(|(k, t)| fs::DirEnt { name: k[pre.len()..].to_string(), dir: false, size: t.len() as u64 }));
+    list.extend(own().map(|(k, t)| fs::DirEnt { size: t.len() as u64, ..fs::DirEnt::new(&k[pre.len()..], fs::Kind::Link) }));
     true
 }
 
@@ -302,6 +302,47 @@ pub fn unlink(path: &str) -> bool {
     })
     .unwrap_or(false);
     link || discard(path) || discard(&format!("{path}/"))
+}
+
+/// Whether the host paths `a` and `b` lie in the same tree.
+pub fn same_tree(a: &str, b: &str) -> bool {
+    quota_tree(a) == quota_tree(b)
+}
+
+/// Moves the directory `old` with everything in it to the free name `new` of the same tree: its entries get
+/// their new paths, nothing is copied. `ENOSPC`: the quota does not take the longer ones. (Before 24.12.2026
+/// `rename` of a folder with entries was `EXDEV` here, as between two file systems.)
+pub fn rename_dir(old: &str, new: &str) -> Result<(), i64> {
+    const EIO: i64 = 5;
+    const ENOSPC: i64 = 28;
+    let below = format!("{old}/");
+    let done = with_tree(old, |u| {
+        let own: Vec<(String, u64)> = u.counted.range(below.clone()..).take_while(|(k, _)| k.starts_with(&below)).map(|(k, c)| (k.clone(), *c)).collect();
+        let (more, less) = (own.len() * new.len(), own.len() * old.len());
+        if more > less && u.used + (more - less) as u64 > u.quota {
+            return Err(-ENOSPC);
+        }
+        // both at once: nobody finds half of it in one place and half in the other
+        let (mut links, mut ram) = (LINKS.lock(), RAM.lock());
+        for (from, bytes) in own {
+            let to = format!("{new}{}", &from[old.len()..]);
+            u.forget(&from);
+            // (an entry costs its path)
+            let bytes = bytes - from.len() as u64 + to.len() as u64;
+            u.used += bytes;
+            crate::heap::kernel(|| {
+                if let Some(v) = ram.remove(&from) {
+                    ram.insert(to.clone(), v);
+                }
+                if let Some(t) = links.remove(&from) {
+                    links.insert(to.clone(), t);
+                }
+                u.counted.insert(to, bytes);
+            });
+        }
+        Ok(())
+    });
+    done.unwrap_or(Err(-EIO))
 }
 
 /// Create a symbolic link at `path`. Returns false if something exists there, the tree is gone or full.

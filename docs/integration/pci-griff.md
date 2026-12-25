@@ -320,7 +320,7 @@ und `--e1000`; dazu zwei Gegenproben: ohne IOMMU bindet `gen-intel-eth`, der Pro
 `nettest gen-intel-eth` grün; mit IOMMU und Schalterwort `kern` ebenso. Lokal 17.12.2026 unter TCG grün (Lauf mit
 `netz-treiber.sh` virtio und `pci-griff.sh` auf demselben Kern: grün). Echte Karte (I219 eines Notebooks): nicht geprüft.
 
-`KARTE=e1000 …` und `KARTE=rtl8139 …` (TR-8, Schritt 5o5b der Kern-CI): dieselbe Folge über eine 82540EM (Schalter
+`KARTE=e1000 …` und `KARTE=rtl8139 …` (TR-8, eigene Tore der Kern-CI): dieselbe Folge über eine 82540EM (Schalter
 `8086:100e`) bzw. eine RTL8139 (ohne Schalter), beide nur mit der Leitungsunterbrechung; zusätzlich muss
 `leitungsmeldungen:` in `/proc/ultar/pci-griffe` über 0 stehen. Gegenproben: e1000 ohne Schalter → `gen-intel-eth`,
 Prozess „behaelt der kern“; RTL8139 ohne IOMMU und mit `kern` → `gen-rtl8139`, `nettest gen-rtl8139` grün. Lokal

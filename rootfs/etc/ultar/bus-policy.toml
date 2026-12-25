@@ -39,11 +39,13 @@ publish  = ["devices.capabilities", "devices.driver_state"]
 # settings (settings.get, settings.changed) and maps them onto its policy under
 # the ceiling of update.conf; it notifies through notifyd (notify.post) and
 # watches the mounted drives (volumes.state) to offer an update from a stick.
+# net.state says whether the connection is metered: the automatic run waits on
+# a metered one.
 [[rule]]
 identity = "system.updated"
 register = ["update"]
 publish  = ["update.progress"]
-subscribe = ["settings.changed", "volumes.state"]
+subscribe = ["settings.changed", "volumes.state", "net.state"]
 call     = ["settings.ping", "devices.ping", "settings.get", "notify.post"]
 
 # Service manager (ultar-init): offers `init` (status and control of the
@@ -133,7 +135,7 @@ subscribe = ["settings.changed", "devices.capabilities"]
 [[rule]]
 identity  = "system.sysdialog"
 register  = ["sysdialog"]
-call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "call.answer", "call.decline"]
+call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "settings.list", "call.answer", "call.decline"]
 subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state"]
 
 
@@ -190,7 +192,7 @@ subscribe = ["call.state", "call.picture", "contacts.changed"]
 
 # The device identity (docs/DEVICE-IDENTITY.md §12): the device code and the serial number for
 # Settings › About and the phone's *#06#, read by the device service (apps run in cells that do
-# not see /run/ultar/ident or /etc/ultar/serial). Only these two system apps may ask; every other
+# not see /run/ultar/ident). Only these two system apps may ask; every other
 # app sees just its own per-app id (ULTAR_APP_DEVICE_ID), never the device code. The IMEI comes
 # from the modem service (`modem.imei`, only the IMEI, no other modem call).
 [[rule]]
@@ -295,7 +297,7 @@ call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", 
 # only the launcher hears (docs/integration/file-picker.md).
 [[rule]]
 identity  = "app.settings"
-call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "launcher.take_opening", "launcher.pick_place", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.forget_mic", "camera.apps", "camera.forget", "net.rules", "net.set_rule"]
+call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "launcher.rests", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "launcher.take_opening", "launcher.pick_place", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.forget_mic", "camera.apps", "camera.forget", "net.rules", "net.set_rule"]
 subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "net.ipv4_trial", "audio.level", "modem.summary", "launcher.locales", "launcher.opening"]
 
 # The Files app: a program file of another system (.deb, .exe, .msi, .apk) is inspected and
@@ -351,7 +353,9 @@ subscribe = ["volumes.state"]
 # service (the call wakes it; the picture stays on the device, the service keeps nothing).
 [[rule]]
 identity = "app.images"
-call     = ["ocr.read"]
+call     = ["ocr.read", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+# print.print: the job's data as the read end of a pipe (the service reads no file)
+pass_fd  = ["print.print"]
 
 # The App-Builder (store id km-code-craft.appbuilder): installs the package it built for
 # testing; the launcher verifies the signature and refuses it without launcher.admin.
@@ -455,18 +459,27 @@ subscribe = ["session.state"]
 
 # Document signing service (853, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
 # `docsign`, follows who is in front, asks that person in the system dialog before every
-# signature (sysdialog.doc_sign) and reads their shown name (session.users) for a new
-# certificate. Nothing else: no files of others, no network. Only the PDF reader may ask it.
+# signature (sysdialog.doc_sign), reads their shown name (session.users) for a new certificate
+# and asks for a time stamp (timestamp.stamp). Nothing else: no files of others, no network.
+# Only the PDF reader may ask it.
 [[rule]]
 identity  = "system.docsignd"
 register  = ["docsign"]
 subscribe = ["session.state"]
-call      = ["sysdialog.doc_sign", "session.users"]
+call      = ["sysdialog.doc_sign", "session.users", "timestamp.stamp"]
+
+# Time stamp service (879, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
+# `timestamp` to the signing service alone and asks nobody on the bus; its way out goes to the
+# provider the owner has entered, and to nobody while there is none.
+[[rule]]
+identity  = "system.stampd"
+register  = ["timestamp"]
 
 # Print service (854, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): offers `print`, asks
 # the person in the system dialog before a printer is added and before each job
 # (sysdialog.print). Nothing else on the bus: it reads no document and no file of anyone; the
-# app hands the job's data over through a pipe. Only the PDF reader may print.
+# app hands the job's data over through a pipe. The apps with a print dialog may print: PDF
+# reader, editor, document, spreadsheet, picture viewer – nobody else.
 [[rule]]
 identity  = "system.printd"
 register  = ["print"]
@@ -792,12 +805,13 @@ subscribe = ["mesh.state", "mesh.handoff_progress"]
 
 # Remote view (docs/integration/remote-view.md). The screen service of the viewed device (843)
 # follows the session the mesh serves, sends the picture pieces, and shows who is watching
-# through a notification with a Stop button. The viewer app asks, types and stops.
+# through a notification with a Stop button. mesh.state says whether any device has the right to
+# ask: without one the service sleeps. The viewer app asks, types and stops.
 [[rule]]
 identity  = "system.screend"
 register  = ["screend"]
 call      = ["mesh.view_ready", "mesh.view_picture", "mesh.view_locked", "mesh.view_stop", "notify.post", "notify.dismiss", "notify.take_invoked"]
-subscribe = ["mesh.view_serve", "notify.invoked", "session.state"]
+subscribe = ["mesh.view_serve", "mesh.state", "notify.invoked", "session.state"]
 
 [[rule]]
 identity  = "app.remote"
@@ -834,11 +848,11 @@ call     = ["mesh.set_activity"]
 # save_end), and have a new file it does not write removed again (launcher.file_discard).
 [[rule]]
 identity = "app.editor"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
-# The media player asks for a subtitle file ("Add a subtitle file…", board MediaVideo): the
-# picker hands it over open; the player only reads it. Its sound goes to the sound server's
+# The media player asks for a file to play ("Open…") and for a subtitle file ("Add a subtitle
+# file…", board MediaVideo): the picker hands it over open; the player only reads it. Its sound goes to the sound server's
 # stream socket for this identity (audio.play); it never records.
 [[rule]]
 identity = "app.media"
@@ -847,17 +861,16 @@ call     = ["launcher.pick", "audio.play"]
 # The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
 # ("Open", "Save as") and the PDF reader ("Open"; it reads what the picker handed over and
 # saves highlights, notes, signatures and form values only into a new file the person
-# chooses, "Save as"). One rule each, nothing else in it; the picture viewer has no "Open" and
-# gets no rule.
+# chooses, "Save as"). One rule each, with nothing else in it but the print dialog (print.*).
 [[rule]]
 identity = "app.doc"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
 [[rule]]
 identity = "app.sheet"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
 # The PDF reader also asks the signing service for a digital signature (docsign.sign_pdf): it
 # sends a digest, the service asks the person in the system dialog and keeps the key.

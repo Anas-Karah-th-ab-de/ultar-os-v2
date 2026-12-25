@@ -390,18 +390,19 @@ pub fn fb_schreiben(idx: u8, off: u64, daten: &[u8]) -> i64 {
     n as i64
 }
 
-/// aus dem Bildspeicher lesen (pread ab Versatz) – Bildschirmfoto für den Entwickler-Zugang und den System-Assistenten
-pub fn fb_lesen(idx: u8, off: u64, n: usize) -> alloc::vec::Vec<u8> {
-    let Some(fb) = crate::grafik::fb(idx) else { return alloc::vec::Vec::new() };
+/// aus dem Bildspeicher lesen (pread ab Versatz) – Bildschirmfoto für den Entwickler-Zugang und den System-Assistenten.
+/// `None`: kein Speicher für die Kopie (ein ganzes Bild sind bis zu 32 MiB).
+pub fn fb_lesen(idx: u8, off: u64, n: usize) -> Option<alloc::vec::Vec<u8>> {
+    let Some(fb) = crate::grafik::fb(idx) else { return Some(alloc::vec::Vec::new()) };
     let groesse = (fb.stride as u64) * (fb.height as u64) * 4;
     if off >= groesse {
-        return alloc::vec::Vec::new();
+        return Some(alloc::vec::Vec::new());
     }
     let n = (n as u64).min(groesse - off) as usize;
-    let mut v = alloc::vec![0u8; n];
+    let mut v = crate::mem::try_vec(n)?;
     // SAFETY: as in `fb_schreiben`: `off + n` lies inside the mapped framebuffer, `v` holds `n` bytes.
     unsafe { core::ptr::copy_nonoverlapping((fb.base + off) as *const u8, v.as_mut_ptr(), n) };
-    v
+    Some(v)
 }
 
 /// Ereignisse einspeisen (write auf /dev/input/eventN wie unter Linux): Fernsteuerung über den Entwickler-Zugang.

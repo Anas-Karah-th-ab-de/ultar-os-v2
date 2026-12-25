@@ -18,6 +18,7 @@
 //!    instance is not simply running) nothing sleeps and whatever sleeps wakes.
 
 use std::time::{Duration, Instant};
+use ultar_bus::messages::launcher::Rest;
 
 /// Wake-ups by data are counted over this time.
 pub(crate) const WAKE_WINDOW: Duration = Duration::from_secs(60);
@@ -87,6 +88,10 @@ pub(crate) struct Mind {
     since: Instant,
     /// The wake-ups by data within the last [`WAKE_WINDOW`].
     wakes: Vec<Instant>,
+    /// All wake-ups by data since it began.
+    woken: u32,
+    /// It was throttled and its window was not shown since.
+    throttled: bool,
 }
 
 impl Mind {
@@ -99,7 +104,19 @@ impl Mind {
             asleep: false,
             since: now,
             wakes: Vec::new(),
+            woken: 0,
+            throttled: false,
         }
+    }
+
+    /// How it rests, and how often data woke it (`launcher.rests`).
+    pub(crate) fn rest(&self) -> (Rest, u32) {
+        let rest = match (self.asleep, self.throttled) {
+            (true, _) => Rest::Asleep,
+            (false, true) => Rest::Throttled,
+            (false, false) => Rest::Awake,
+        };
+        (rest, self.woken)
     }
 
     /// Whether the cell is held right now.
@@ -127,11 +144,13 @@ impl Mind {
             return Step::Keep;
         }
         self.wake(now);
+        self.woken = self.woken.saturating_add(1);
         self.wakes
             .retain(|at| now.saturating_duration_since(*at) < WAKE_WINDOW);
         self.wakes.push(now);
         if self.wakes.len() > rules.max_wakes as usize {
             self.armed = false;
+            self.throttled = true;
             self.wakes.clear();
             return Step::Throttled;
         }
@@ -143,6 +162,7 @@ impl Mind {
         if shown {
             // the person uses it: whatever it did before is forgiven
             self.armed = false;
+            self.throttled = false;
             self.wakes.clear();
             return self.wake(now);
         }

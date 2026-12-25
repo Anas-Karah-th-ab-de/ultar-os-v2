@@ -26,12 +26,17 @@ if [ -z "${KERN:-}" ]; then
   KERN=kernel/ultar-kern/target/konsole/ultar-kern.efi
 fi
 cp "$KERN" "$W/kernel.efi"
-LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
-bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; echo "SEAL-E2E: FEHLER (loader build)"; exit 1; }
-cp "$LOADER" "$W/loader-release.efi"
-LOADER_FEATURES=labor bash scripts/build-loader.sh >>"$W/build-loader.log" 2>&1 \
-  || { tail -20 "$W/build-loader.log"; echo "SEAL-E2E: FEHLER (laboratory loader build)"; exit 1; }
-cp "$LOADER" "$W/loader-labor.efi"
-cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk
-MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
+# LOADER_RELEASE, LOADER_LABOR (vorbau.sh lader): the two loaders already built
+if [ -n "${LOADER_RELEASE:-}" ] && [ -n "${LOADER_LABOR:-}" ]; then
+  cp "$LOADER_RELEASE" "$W/loader-release.efi"; cp "$LOADER_LABOR" "$W/loader-labor.efi"
+else
+  LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
+  bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; echo "SEAL-E2E: FEHLER (loader build)"; exit 1; }
+  cp "$LOADER" "$W/loader-release.efi"
+  LOADER_FEATURES=labor bash scripts/build-loader.sh >>"$W/build-loader.log" 2>&1 \
+    || { tail -20 "$W/build-loader.log"; echo "SEAL-E2E: FEHLER (laboratory loader build)"; exit 1; }
+  cp "$LOADER" "$W/loader-labor.efi"
+fi
+MK=${UVERITY_MK:-}
+[ -n "$MK" ] || { cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk; MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk; }
 PYTHONPATH=tools/kern-test python3 tools/kern-test/seal-e2e.py "$W" "$MK"

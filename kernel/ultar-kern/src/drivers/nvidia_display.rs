@@ -392,7 +392,8 @@ mod tests {
     fn removes_probe_word_only() {
         OPTED_IN.store(false, Ordering::Relaxed);
         let mut o = utf16("ultar.slot=a ultar.nvidia_display=probe ultar.trial=1");
-        let n = take_boot_option(&mut o, o.len());
+        let n = o.len();
+        let n = take_boot_option(&mut o, n);
         assert_eq!(
             String::from_utf16(&o[..n]).unwrap(),
             "ultar.slot=a ultar.trial=1"
@@ -402,9 +403,10 @@ mod tests {
 
     #[test]
     fn unknown_nvidia_word_is_preserved() {
-        OPTED_IN.store(false, Ordering::Relaxed);
+        // OPTED_IN belongs to the test above: they run at the same time
         let mut o = utf16("ultar.nvidia_display=on ultar.slot=a");
-        let n = take_boot_option(&mut o, o.len());
+        let n = o.len();
+        let n = take_boot_option(&mut o, n);
         assert_eq!(
             String::from_utf16(&o[..n]).unwrap(),
             "ultar.nvidia_display=on ultar.slot=a"

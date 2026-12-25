@@ -88,18 +88,20 @@ pub fn integritaet_text() -> String {
 /// The data segment as the crate sees it: sector `n` is sector `first + n` of device `dev`.
 struct Segment<'a> {
     dev: &'a mut dyn BlockDev,
+    /// Its place in the list of the block devices.
+    disk: usize,
     first: u64,
 }
 
 impl ultar_integritaet::Platte for Segment<'_> {
     fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
-        self.dev.read(self.first + sektor, buf).map_err(|_| ultar_integritaet::Plattenfehler)
+        crate::diskstat::read(self.dev, self.disk, self.first + sektor, buf).map_err(|_| ultar_integritaet::Plattenfehler)
     }
     fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
-        self.dev.write(self.first + sektor, buf).map_err(|_| ultar_integritaet::Plattenfehler)
+        crate::diskstat::write(self.dev, self.disk, self.first + sektor, buf).map_err(|_| ultar_integritaet::Plattenfehler)
     }
     fn schreiben_viele(&mut self, stuecke: &[(u64, &[u8])]) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
-        self.dev.write_many(self.first, stuecke).map_err(|_| ultar_integritaet::Plattenfehler)
+        crate::diskstat::write_many(self.dev, self.disk, self.first, stuecke).map_err(|_| ultar_integritaet::Plattenfehler)
     }
     fn sichern(&mut self) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
         self.dev.flush().map_err(|_| ultar_integritaet::Plattenfehler)
@@ -175,10 +177,10 @@ pub fn wipe_keys() {
 
 /// Overwrites `bytes` (a buffer that held key material).
 pub fn wipe(bytes: &mut [u8]) {
-    for b in bytes.iter_mut() {
-        // SAFETY: a valid reference; volatile so the clearing is not optimised away.
-        unsafe { core::ptr::write_volatile(b, 0) };
-    }
+    bytes.fill(0);
+    // SAFETY: no instruction at all; the compiler must take it for one that reads the bytes, so it cannot leave
+    // the clearing out.
+    unsafe { core::arch::asm!("/* {0} */", in(reg) bytes.as_ptr(), options(nostack, preserves_flags, readonly)) };
 }
 
 /// The buffer between the file system and the disk for one read or write. Charged to the kernel, not to
@@ -211,26 +213,34 @@ impl Mapping {
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
             // room to read data and marks in one piece; refused memory only costs more commands
             let mut scratch = buffer(ultar_integritaet::platz_lesen(lba, buf.len() as u64 / SECTOR)).unwrap_or_default();
-            return integ.lesen(&mut Segment { dev: dev.as_mut(), first: self.first }, xts, lba, buf, &mut scratch).map_err(integ_error);
+            return integ.lesen(&mut Segment { dev: dev.as_mut(), disk: self.inner, first: self.first }, xts, lba, buf, &mut scratch).map_err(integ_error);
         }
         let at = self.place(lba, buf.len())?;
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.read(at, buf)?;
+        let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
+        crate::diskstat::read(dev.as_mut(), self.inner, at, buf)?;
         let xts = self.xts.lock();
         let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
         xts.entschluesseln(lba, buf);
         Ok(())
     }
 
-    pub fn write(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, data: &[u8]) -> Result<()> {
+    /// Writes the sectors from `lba` on; `new`: see [`crate::driver::write_new`].
+    pub fn write(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, data: &[u8], new: bool) -> Result<()> {
         if let Some(integ) = &self.integ {
             // marks, flush, data (and the other way round for a sector never written): after a power cut every
-            // sector reads, whatever the disk made durable (7.34 c). Less memory only costs more flushes.
+            // sector reads, whatever the disk made durable (7.34 c). Less memory only costs more flushes. New ones
+            // go out in one piece without any.
             let room = ultar_integritaet::platz_schreiben(lba, data.len() as u64 / SECTOR);
             let mut scratch = buffer(room).or_else(|| buffer(ultar_integritaet::PLATZ_MIN)).ok_or_else(|| String::from("no memory"))?;
             let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
-            let r = integ.schreiben(&mut Segment { dev: dev.as_mut(), first: self.first }, xts, lba, data, &mut scratch, &mut self.stand.lock());
+            let (mut to, mut stand) = (Segment { dev: dev.as_mut(), disk: self.inner, first: self.first }, self.stand.lock());
+            let r = if new {
+                integ.schreiben_neu(&mut to, xts, lba, data, &mut scratch, &mut stand)
+            } else {
+                integ.schreiben(&mut to, xts, lba, data, &mut scratch, &mut stand)
+            };
             wipe(&mut scratch);
             return r.map_err(integ_error);
         }
@@ -242,7 +252,8 @@ impl Mapping {
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
             xts.verschluesseln(lba, &mut sealed);
         }
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.write(at, &sealed)
+        let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
+        crate::diskstat::write(dev.as_mut(), self.inner, at, &sealed)
     }
 
     pub fn flush(&self, bl: &mut [Box<dyn BlockDev>]) -> Result<()> {

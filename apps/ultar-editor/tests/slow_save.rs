@@ -95,3 +95,61 @@ fn a_failed_save_keeps_the_window_and_the_text() {
     assert_eq!(read(&w), "xyold");
     assert!(!e.doc.dirty());
 }
+
+#[test]
+fn a_save_goes_on_while_another_tab_is_shown_and_the_window_waits_for_it() {
+    let (w, mut e) = opened("ed-tabs");
+    let settle = |e: &mut Editor| {
+        ended(e);
+        e.tab_names()
+    };
+    // saved, and on to another document at once: what is typed there has nothing to do with it
+    key(&mut e, Key::Char('s'), true);
+    key(&mut e, Key::Char('t'), true);
+    type_text(&mut e, "neu");
+    assert!(e.saving() && e.tab_names()[0].starts_with('•'));
+    assert_eq!(settle(&mut e), ["doc.txt", "• مستند جديد"]);
+    assert_eq!((read(&w).as_str(), e.doc.buffer.text.as_str()), ("xold", "neu"));
+    let said = shown(&mut e);
+    assert!(said.contains("«\u{2068}doc.txt\u{2069}»"), "{said}");
+    // closing its tab meanwhile waits for the save, asks nothing and leaves the other shown
+    key(&mut e, Key::Tab, true);
+    type_text(&mut e, "y");
+    key(&mut e, Key::Char('s'), true);
+    key(&mut e, Key::Tab, true);
+    let close = e.ui.a11y_tree().into_iter().find(|n| {
+        let name = n.name.as_ref().map(|l| l.resolve(e.ui.translator()));
+        name.is_some_and(|n| n.starts_with("إغلاق «") && n.contains("doc.txt"))
+    });
+    click_node(&mut e, close.unwrap().id);
+    assert!(!asking(&e) && e.tabs() == (2, 1));
+    assert_eq!(settle(&mut e), ["• مستند جديد"]);
+    assert_eq!(read(&w), "xyold");
+    // the window: the save in the other tab ends first, only the rest is asked about
+    e.picked_open(w.kept(), "doc.txt").unwrap();
+    type_text(&mut e, "z");
+    key(&mut e, Key::Char('s'), true);
+    key(&mut e, Key::Tab, true);
+    e.take_out();
+    e.close_requested().unwrap();
+    assert!(asking(&e), "the new document is unsaved");
+    click(&mut e, "editor.ask.discard");
+    assert!(!e.take_out().contains(&Out::Close), "the other one is being saved");
+    ended(&mut e);
+    assert!(e.take_out().contains(&Out::Close));
+    assert_eq!(read(&w), "zxyold");
+}
+
+#[test]
+fn a_save_that_fails_behind_another_tab_is_said_and_stays_unsaved() {
+    let (w, mut e) = opened("ed-tabs-fail");
+    w.lose.store(true, Ordering::Relaxed);
+    key(&mut e, Key::Char('s'), true);
+    key(&mut e, Key::Char('t'), true);
+    e.close_requested().unwrap();
+    ended(&mut e);
+    assert!(!e.take_out().contains(&Out::Close), "nothing was confirmed");
+    assert!(e.tab_names()[0].starts_with('•'), "{:?}", e.tab_names());
+    let why = said(&e, "editor.reason.denied");
+    assert!(shown(&mut e).contains(&why), "{}", shown(&mut e));
+}

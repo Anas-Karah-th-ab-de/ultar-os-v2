@@ -5,5 +5,68 @@
   "w": 1280,
   "h": 800,
   "title": "ENTWURF (Freigabe offen) · Installer · Schritt Platte: „Ultar OS reparieren“ – vorhandenes Ultar erkannt, System neu, Daten und Partitionstabelle bleiben; Bestätigung durch Eintippen des Plattennamens; Hinweis Wiederherstellungsschlüssel (ENTWURF, Freigabe offen)"
+ },
+ "EditorTabs.dc.html": {
+  "x": 0,
+  "y": 920,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Texteditor · dunkel · Arabisch: ein Reiter je Dokument (Punkt = ungespeichert, Schließen am Reiter), „+“, „Alle Reiter“ mit der Liste, wenn die Leiste zu schmal ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "EditorClosing.dc.html": {
+  "x": 1040,
+  "y": 920,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Texteditor · hell · Englisch: Schließen des Fensters mit mehreren ungespeicherten Dokumenten, eine Frage für alle (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintDialog.dc.html": {
+  "x": 0,
+  "y": 1680,
+  "w": 960,
+  "h": 688,
+  "title": "ENTWURF (Freigabe offen) · Druckdialog · dunkel · Arabisch: Drucker, Exemplare, Seiten mit Auswahl, beidseitig, Farbe; Hinweis, wenn der Drucker nicht verschlüsseln kann (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintDialogPhone.dc.html": {
+  "x": 1040,
+  "y": 1680,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Druckdialog am Handy · hell · Englisch: verschlüsselter Drucker (kein Hinweis), Seiten, die es nicht gibt, werden am Feld gesagt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintKey.dc.html": {
+  "x": 1480,
+  "y": 1680,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · dunkel · Englisch: der Drucker zeigt einen anderen Schlüssel als beim Hinzufügen – erst nach dem Ja wird gesendet; „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfHeld.dc.html": {
+  "x": 0,
+  "y": 2600,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · dunkel · Arabisch: gegriffene Anmerkung mit Rahmen und vier Ecken; die Bearbeiten-Leiste zeigt, was damit geht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfHeldPhone.dc.html": {
+  "x": 1040,
+  "y": 2600,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · PDF am Handy · hell · Englisch: ein Tippen greift, das nächste Ziehen verschiebt statt zu blättern; Griffweite 44 Punkte je Ecke (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfSignField.dc.html": {
+  "x": 1480,
+  "y": 2600,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · hell · Englisch: ein leeres Unterschriftsfeld des Dokuments fragt nach dem Namen, der darin stehen soll; danach fragt der Systemdialog (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "MediaEmpty.dc.html": {
+  "x": 0,
+  "y": 3520,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  }
 }

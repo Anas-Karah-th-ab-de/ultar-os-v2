@@ -3,7 +3,7 @@
 
 use super::{platform, usb};
 use crate::driver::DEVICES;
-use crate::fs::{DirEnt, Node};
+use crate::fs::{DirEnt, Kind, Node};
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -40,7 +40,7 @@ fn file(s: String) -> Option<Node> {
 }
 
 fn dir(names: impl IntoIterator<Item = String>, dirs: bool) -> Option<Node> {
-    Some(Node::Dir(names.into_iter().map(|name| DirEnt { name, dir: dirs, size: 0 }).collect()))
+    Some(Node::Dir(names.into_iter().map(|name| DirEnt::new(name, Kind::of(dirs))).collect()))
 }
 
 fn names(list: &[&str]) -> Vec<String> {
@@ -91,9 +91,9 @@ pub fn open(path: &str) -> Option<Node> {
     match p.as_slice() {
         ["bus"] => dir(names(&["pci", "platform", "usb"]), true),
         ["bus", "pci"] => Some(Node::Dir(alloc::vec![
-            DirEnt { name: String::from("devices"), dir: true, size: 0 },
-            DirEnt { name: String::from("drivers"), dir: true, size: 0 },
-            DirEnt { name: String::from("drivers_probe"), dir: false, size: 0 },
+            DirEnt::new("devices", Kind::Dir),
+            DirEnt::new("drivers", Kind::Dir),
+            DirEnt::new("drivers_probe", Kind::File),
         ])),
         ["bus", "usb" | "platform"] => dir(names(&["devices", "drivers"]), true),
         ["bus", "pci", "drivers_probe"] => file(String::new()),
@@ -117,8 +117,8 @@ pub fn open(path: &str) -> Option<Node> {
         ["class", "input", n, rest @ ..] => input_class(n, rest),
         ["dev", rest @ ..] => super::sysfs_char::open(rest),
         ["kernel"] => Some(Node::Dir(alloc::vec![
-            DirEnt { name: String::from("uevent_seqnum"), dir: false, size: 0 },
-            DirEnt { name: String::from("ultar"), dir: true, size: 0 },
+            DirEnt::new("uevent_seqnum", Kind::File),
+            DirEnt::new("ultar", Kind::Dir),
         ])),
         ["kernel", "uevent_seqnum"] => file(format!("{}\n", super::events::seqnum())),
         ["kernel", "ultar"] => dir(names(&KERNEL_ULTAR), false),
@@ -168,10 +168,10 @@ fn net_class(name: &str, rest: &[&str]) -> Option<Node> {
     let wireless = matches!(driver, "gen-iwl" | "wlantreiber");
     let text = match rest {
         [] => {
-            let mut v: Vec<DirEnt> = NET_FILES.iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect();
+            let mut v: Vec<DirEnt> = NET_FILES.iter().map(|n| DirEnt::new(*n, Kind::File)).collect();
             if wireless {
-                v.push(DirEnt { name: String::from("wireless"), dir: true, size: 0 });
-                v.push(DirEnt { name: String::from("ultar_wifi"), dir: false, size: 0 });
+                v.push(DirEnt::new("wireless", Kind::Dir));
+                v.push(DirEnt::new("ultar_wifi", Kind::File));
             }
             return Some(Node::Dir(v));
         }
@@ -201,7 +201,7 @@ fn net_class(name: &str, rest: &[&str]) -> Option<Node> {
 /// `/sys/class/input/eventN` and below.
 fn input_class(n: &str, rest: &[&str]) -> Option<Node> {
     let index = crate::input::parse(n).filter(|&i| crate::input::exists(i))?;
-    let entry = |name: &str, dir: bool| DirEnt { name: String::from(name), dir, size: 0 };
+    let entry = |name: &str, dir: bool| DirEnt::new(name, Kind::of(dir));
     match rest {
         [] => Some(Node::Dir(alloc::vec![entry("dev", false), entry("device", true), entry("uevent", false)])),
         ["device"] if crate::input::is_virtual(index) => Some(Node::Dir(alloc::vec![entry("id", true), entry("name", false), entry("uevent", false), entry("ultar_creator", false)])),

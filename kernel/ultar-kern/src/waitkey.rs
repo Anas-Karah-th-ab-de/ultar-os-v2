@@ -46,8 +46,10 @@ use crate::kernspeed::Src;
 use crate::proc::FdKind;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-/// Generations in the table.
-const SLOTS: usize = 4096;
+/// Generations in the table: fewer than a [`Key`] could name ([`SET`] is none of them). With 4096 of them one of the few busy objects of a machine
+/// at rest (a descriptor table, a socket) shared its place with a quiet one at every other start, and the quiet one's
+/// waiter ran twenty times a second for nothing (`ultar-btd` on the G1, 25.12.2026).
+const SLOTS: usize = 1 << 15;
 /// The first keys are fixed ([`Key::ANY`] and the classes); objects hash to the rest.
 const FIXED: usize = 16;
 /// Most keys one wait notes; a wait for more watches [`Key::ANY`].
@@ -70,6 +72,8 @@ impl Key {
     pub const SOUND: Key = Key(5);
     /// A camera finished a transfer (`/dev/ultar/kamera`).
     pub const CAMERA: Key = Key(6);
+    /// A file lock went (`flock.rs`).
+    pub const FLOCK: Key = Key(8);
     /// The console (terminal input). It never moves: the wake pass asks the terminal itself
     /// (`syscall::input_ready`); a poll-like wait notes it to say that it watches the console.
     pub const CONSOLE: Key = Key(7);
@@ -210,7 +214,7 @@ pub fn keys_of(kind: &FdKind, tgid: u64, mut add: impl FnMut(Key)) {
         FdKind::Pcm(_) => add(Key::SOUND),
         FdKind::Kamera(_) => add(Key::CAMERA),
         FdKind::Console => add(Key::CONSOLE),
-        FdKind::Null | FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::Dir { .. } => {}
+        FdKind::Null | FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::Dir(_) => {}
         FdKind::Fb(_) | FdKind::Ns(_) | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) => {}
     }
 }

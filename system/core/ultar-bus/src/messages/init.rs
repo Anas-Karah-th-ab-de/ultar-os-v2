@@ -55,6 +55,9 @@ pub enum ServiceState {
     Stopped,
     /// Given up: ended too often in a short time, or cannot be started.
     Failed,
+    /// Nobody needs it now: it ended by itself or was not started yet, and something wakes it
+    /// (`wake` in its file).
+    Resting,
 }
 
 impl ServiceState {
@@ -69,6 +72,7 @@ impl ServiceState {
             Self::Done => "done",
             Self::Stopped => "stopped",
             Self::Failed => "failed",
+            Self::Resting => "resting",
         }
     }
 }
@@ -93,7 +97,8 @@ pub struct ServiceStatus {
     pub pid: u32,
     /// User id it runs as.
     pub uid: u32,
-    /// Starts after the first one (crashes and requested restarts).
+    /// Starts after the first one (crashes and requested restarts; not when something woke it
+    /// from its rest).
     pub restarts: u32,
     /// How the previous run ended, if there was one.
     pub last_exit: Option<Exit>,

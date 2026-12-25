@@ -436,16 +436,26 @@ impl Link {
             | Effect::WifiJoin { .. }
             | Effect::WifiDisconnect
             | Effect::Theme(_)) => self.run_quick(e),
-            Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
-            Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
-            Effect::LockNow => c.call(&lock::Lock {}, CALL).map(|_| ()),
-            Effect::SignOut => {
-                super::bus_topics::sign_out(c.clone());
-                Ok(())
+            e @ (Effect::Restart | Effect::PowerOff | Effect::LockNow | Effect::SignOut) => {
+                self.leave(e)
             }
             // Sent by the shell itself (`send`): its answer changes the model.
             Effect::Unlock | Effect::MeshSend { .. } | Effect::Window(..) => Ok(()),
         };
+    }
+
+    /// The effects of the power menu.
+    fn leave(&self, effect: &Effect) -> Result<(), ultar_bus::BusError> {
+        let c = &self.client;
+        match effect {
+            Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
+            Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
+            Effect::SignOut => {
+                super::bus_topics::sign_out(c.clone());
+                Ok(())
+            }
+            _ => c.call(&lock::Lock {}, CALL).map(|_| ()),
+        }
     }
 
     /// The effects of the Wi-Fi list and the theme tile.

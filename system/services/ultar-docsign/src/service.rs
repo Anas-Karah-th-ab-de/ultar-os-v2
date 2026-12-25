@@ -1,15 +1,19 @@
 //! The bus side of the signing service.
 
-use crate::cms;
+use crate::cms::{self, Signed};
 use crate::keys::{valid_account, Identity, KeyError, Keys};
+use crate::provider::Provider;
+use crate::tsp::{self, NoStamp, Trust, NONCE_LEN};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::docsign::{
-    AskDocSign, SignOutcome, SignPdf, SignPdfReply, DIGEST_LEN, MAX_DOCUMENT_NAME, SERVICE,
+    AskDocSign, SignOutcome, SignPdf, SignPdfReply, TimeStamp, DIGEST_LEN, MAX_DOCUMENT_NAME,
+    MAX_SIGNATURE, SERVICE,
 };
 use ultar_bus::messages::session::{SessionState, Users};
 use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
+use ultar_bus::messages::timestamp::{self, Stamp, StampOutcome};
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::serve::Done;
@@ -18,9 +22,19 @@ use ultar_svckit::{Bus, Service};
 /// How long the shown name of the person is waited for.
 const NAME_WAIT: Duration = Duration::from_secs(2);
 
+/// Whose time stamps are taken.
+enum Stamps {
+    /// Nobody's: no provider is entered.
+    Off,
+    /// Those that lead to this authority; `None`: its certificate cannot be read, so every
+    /// signature stays without one and says so.
+    From(Option<Trust>),
+}
+
 /// The signing service.
 pub struct DocSignService {
     keys: Arc<Keys>,
+    stamps: Arc<Stamps>,
     /// The person in front (`session.state`); read again after the dialog.
     front: Arc<Mutex<Option<String>>>,
     /// A signature is being asked for.
@@ -68,13 +82,66 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// Asks the provider for a time stamp of `made` and judges its answer.
+fn time_stamp(client: &Client, trust: &Trust, made: &Signed) -> Result<Vec<u8>, &'static str> {
+    if !ultar_svckit::cpu::runs_graviola() {
+        return Err("processor");
+    }
+    let mut nonce = [0u8; NONCE_LEN];
+    getrandom::getrandom(&mut nonce).map_err(|_| "random")?;
+    let question = tsp::question(made.imprint(), &nonce);
+    let wait = Duration::from_millis(timestamp::CALL_TIMEOUT_MS);
+    let reply = client.call(&Stamp { question }, wait);
+    let answer = match reply.map_err(|_| "service")?.outcome {
+        StampOutcome::Answer(answer) => answer,
+        _ => return Err("unreachable"),
+    };
+    let judged = tsp::judge(&answer, (made.imprint(), &nonce), trust, now());
+    judged.map(<[u8]>::to_vec).map_err(|why| match why {
+        NoStamp::Refused => "refused",
+        NoStamp::Unreadable => "unreadable",
+        NoStamp::OtherQuestion => "other_question",
+        NoStamp::NotSigned => "not_signed",
+        NoStamp::NotTrusted => "not_trusted",
+    })
+}
+
+/// The signature with its time stamp when a provider is entered, and what became of that (a
+/// word for the log).
+fn finish(client: &Client, stamps: &Stamps, made: &Signed) -> (SignPdfReply, &'static str) {
+    let without = |time_stamp| SignPdfReply {
+        outcome: SignOutcome::Signed(made.build(None)),
+        time_stamp,
+    };
+    let trust = match stamps {
+        Stamps::Off => return (without(TimeStamp::None), "none"),
+        Stamps::From(None) => return (without(TimeStamp::Missing), "authority"),
+        Stamps::From(Some(trust)) => trust,
+    };
+    let token = match time_stamp(client, trust, made) {
+        Ok(token) => token,
+        Err(why) => return (without(TimeStamp::Missing), why),
+    };
+    let signature = made.build(Some(&token));
+    if signature.len() > MAX_SIGNATURE {
+        return (without(TimeStamp::Missing), "too_long");
+    }
+    let reply = SignPdfReply {
+        outcome: SignOutcome::Signed(signature),
+        time_stamp: TimeStamp::Made,
+    };
+    (reply, "made")
+}
+
 /// Asks the person, makes their key at the first yes, signs. Runs beside the loop: the
 /// question waits for a person.
-fn work(client: &Client, keys: &Keys, front: &Mutex<Option<String>>, ask: Ask) -> SignOutcome {
-    let known = match keys.load(&ask.account) {
-        Ok(known) => known,
-        Err(_) => return SignOutcome::Failed,
-    };
+fn work(
+    client: &Client,
+    keys: &Keys,
+    front: &Mutex<Option<String>>,
+    ask: Ask,
+) -> Result<Signed, SignOutcome> {
+    let known = keys.load(&ask.account).map_err(|_| SignOutcome::Failed)?;
     let signer = known
         .as_ref()
         .map_or_else(|| shown_name(client, &ask.account), |id| id.name.clone());
@@ -85,23 +152,19 @@ fn work(client: &Client, keys: &Keys, front: &Mutex<Option<String>>, ask: Ask) -
     };
     let wait = Duration::from_millis(CALL_TIMEOUT_MS);
     if !client.call(&question, wait).is_ok_and(|r| r.accept) {
-        return SignOutcome::Declined;
+        return Err(SignOutcome::Declined);
     }
     // the yes counts for the person it was asked for
     if front.lock().ok().and_then(|f| f.clone()).as_deref() != Some(ask.account.as_str()) {
-        return SignOutcome::Declined;
+        return Err(SignOutcome::Declined);
     }
     let identity: Result<Identity, KeyError> = match known {
         Some(id) => Ok(id),
         None => keys.create(&ask.account, &signer, now()),
     };
-    match identity
-        .ok()
-        .and_then(|id| cms::sign(&id.key, &id.certificate, &ask.digest))
-    {
-        Some(cms) => SignOutcome::Signed(cms),
-        None => SignOutcome::Failed,
-    }
+    let identity = identity.map_err(|_| SignOutcome::Failed)?;
+    let made = cms::sign(&identity.key, &identity.certificate, &ask.digest);
+    made.ok_or(SignOutcome::Failed)
 }
 
 fn outcome_word(outcome: &SignOutcome) -> &'static str {
@@ -116,10 +179,12 @@ fn outcome_word(outcome: &SignOutcome) -> &'static str {
 }
 
 impl DocSignService {
-    /// The keys are kept in `keys`.
-    pub fn new(keys: Keys) -> Self {
+    /// The keys are kept in `keys`; time stamps are asked of `provider`, if there is one.
+    pub fn new(keys: Keys, provider: Option<&Provider>) -> Self {
+        let stamps = provider.map_or(Stamps::Off, |p| Stamps::From(p.trust()));
         Self {
             keys: Arc::new(keys),
+            stamps: Arc::new(stamps),
             front: Arc::new(Mutex::new(None)),
             busy: Arc::new(AtomicBool::new(false)),
         }
@@ -145,13 +210,12 @@ impl DocSignService {
         let (digest, account) = match early {
             Ok(go) => go,
             Err(outcome) => {
-                let _ = request.reply(&SignPdfReply { outcome });
+                let _ = request.reply(&SignPdfReply::from(outcome));
                 return;
             }
         };
         if self.busy.swap(true, Ordering::SeqCst) {
-            let outcome = SignOutcome::Busy;
-            let _ = request.reply(&SignPdfReply { outcome });
+            let _ = request.reply(&SignPdfReply::from(SignOutcome::Busy));
             return;
         }
         let ask = Ask {
@@ -160,17 +224,27 @@ impl DocSignService {
             document: shown_document(&call.document),
             digest,
         };
+        self.start_work(request, ask, bus);
+    }
+
+    /// Asks and signs on a thread of its own; `request` gets the answer.
+    fn start_work(&mut self, request: IncomingRequest, ask: Ask, bus: &Bus<'_, Self>) {
         let app = ask.app.clone();
         let (keys, front, busy) = (self.keys.clone(), self.front.clone(), self.busy.clone());
+        let stamps = self.stamps.clone();
         let slot = Arc::new(Mutex::new(Some(request)));
         let answer = slot.clone();
         let started = bus.later(move |client| {
-            let outcome = work(client, &keys, &front, ask);
-            let word = outcome_word(&outcome);
-            if let Some(request) = answer.lock().ok().and_then(|mut s| s.take()) {
-                let _ = request.reply(&SignPdfReply { outcome });
-            }
+            let (reply, stamp) = match work(client, &keys, &front, ask) {
+                Ok(made) => finish(client, &stamps, &made),
+                Err(outcome) => (outcome.into(), "none"),
+            };
+            let word = outcome_word(&reply.outcome);
+            // free before the answer is out: whoever has it may ask again at once
             busy.store(false, Ordering::SeqCst);
+            if let Some(request) = answer.lock().ok().and_then(|mut s| s.take()) {
+                let _ = request.reply(&reply);
+            }
             Box::new(move |_: &mut Self, bus: &Bus<'_, Self>| {
                 let level = if word == "failed" {
                     Level::Error
@@ -178,14 +252,14 @@ impl DocSignService {
                     Level::Info
                 };
                 let record = Record::new(level, "docsignd.sign_pdf").word("outcome", word);
+                let record = record.word("time_stamp", stamp);
                 bus.log(record.id_or_invalid("app", &app));
             }) as Done<Self>
         });
         if !started {
             self.busy.store(false, Ordering::SeqCst);
             if let Some(request) = slot.lock().ok().and_then(|mut s| s.take()) {
-                let outcome = SignOutcome::Busy;
-                let _ = request.reply(&SignPdfReply { outcome });
+                let _ = request.reply(&SignPdfReply::from(SignOutcome::Busy));
             }
         }
     }

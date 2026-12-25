@@ -37,7 +37,8 @@ impl Topic for ShellMode {
 /// (retained). Only the shell publishes it (it gets the windows from the compositor) and
 /// only the launcher takes it, for the light sleep of apps: which app is looked at is
 /// nobody else's business. Always the whole set; sent when the set changes, never per
-/// frame.
+/// frame. It ends with the shell: nobody knows then which app is looked at, and the launcher
+/// lets every app go on until the next shell says it.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct ShellWindows {
     /// The launcher's ids of those apps ([`app_set`]: sorted, each once, bounded).
@@ -63,6 +64,7 @@ impl Message for ShellWindows {
 impl Topic for ShellWindows {
     const TOPIC: &'static str = "shell.windows";
     const RETAINED: bool = true;
+    const WITH_SENDER: bool = true;
 }
 
 /// `shell.person` – whose desktop the shell shows (retained): said when the first picture for

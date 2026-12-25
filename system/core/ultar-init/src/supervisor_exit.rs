@@ -3,11 +3,15 @@
 use super::{signal_group, signal_leftovers, Shutdown, Supervisor, FLUSH_WAIT};
 use crate::launch::LaunchFailure;
 use crate::spec::Restart;
-use crate::unit::{PipeNews, Run, UnitState};
+use crate::unit::{PipeNews, Run, Unit, UnitState};
 use nix::sys::signal::Signal;
 use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::init::Exit;
+
+/// A service that ends this soon after a topic, a path or a timer wanted it was already
+/// leaving then (name given back, connection closing) and has to come once more.
+const LEAVING: Duration = Duration::from_secs(2);
 
 /// Most reads of a dead service's output pipes (its output is read up to
 /// what is there; a grandchild that keeps the pipe open cannot hold init).
@@ -23,6 +27,19 @@ fn after_failure(restart: Restart, pause: Option<Duration>, now: Instant) -> Uni
             until: now + crate::unit::MAX_BACKOFF,
         },
         (None, _) => UnitState::Failed,
+    }
+}
+
+/// What the exit line says about an end that belongs to the plan (the boot checks let only
+/// these end with code 0): a one-time step is done, with its description when it has one; a
+/// service that nobody needs is at rest until something wakes it.
+fn end_mark(unit: &Unit, exit: Exit) -> String {
+    let life = &unit.spec.life;
+    match &life.description {
+        Some(what) if life.oneshot => format!(" one-time step done: {what}"),
+        None if life.oneshot => " one-time step done".to_owned(),
+        _ if unit.goes_to_rest(exit) => " at rest".to_owned(),
+        _ => String::new(),
     }
 }
 
@@ -91,24 +108,16 @@ impl Supervisor {
             crate::groups::remove(group);
         }
         let ran = now.saturating_duration_since(run.since);
-        // every one-time step says so on its exit line (the boot checks let only these end
-        // with code 0), with its description when it has one
-        let step = self
-            .units
-            .get(&name)
-            .filter(|unit| unit.spec.life.oneshot)
-            .map(|unit| match &unit.spec.life.description {
-                Some(what) => format!(" one-time step done: {what}"),
-                None => " one-time step done".to_owned(),
-            })
-            .unwrap_or_default();
+        let unit = self.units.get(&name);
+        let mark = unit.map(|unit| end_mark(unit, exit)).unwrap_or_default();
+        let step = unit.is_some_and(|unit| unit.spec.life.oneshot);
         self.note(&format!(
-            "exit {name} pid={pid} {} ran_ms={}{step}",
+            "exit {name} pid={pid} {} ran_ms={}{mark}",
             exit_word(exit),
             ran.as_millis()
         ));
         // why a step failed: its journal lies on the device, this line is on every console log
-        if let (true, false, Some(last)) = (exit != Exit::Code(0), step.is_empty(), run.last_line) {
+        if let (true, true, Some(last)) = (exit != Exit::Code(0), step, run.last_line) {
             self.note(&format!("output {name}: {last}"));
         }
         self.decide(&name, exit, ran, now);
@@ -120,7 +129,7 @@ impl Supervisor {
         let Some(unit) = self.units.get_mut(name) else {
             return;
         };
-        unit.last_exit = Some(exit);
+        unit.note_end(exit);
         let ok = exit == Exit::Code(0);
         let failing = std::mem::take(&mut unit.failing);
         let requested = matches!(unit.state, UnitState::Stopping { .. }) && !failing;
@@ -153,12 +162,15 @@ impl Supervisor {
             }
             after_failure(unit.spec.life.restart, pause, now)
         };
-        // a call came while it was leaving: it is needed again (never after a failure)
+        // it was called or wanted while it was leaving: it is needed again (never after a
+        // failure)
         let rested = matches!(
             unit.state,
             UnitState::Stopped | UnitState::Done { ok: true }
         );
-        if std::mem::take(&mut unit.wake_again) && rested && !shutting_down {
+        let wanted = (unit.wanted.take())
+            .is_some_and(|at| !requested && now.saturating_duration_since(at) < LEAVING);
+        if (std::mem::take(&mut unit.wake_again) || wanted) && rested && !shutting_down {
             unit.state = UnitState::Waiting;
         }
         if unit.state == UnitState::Failed {
