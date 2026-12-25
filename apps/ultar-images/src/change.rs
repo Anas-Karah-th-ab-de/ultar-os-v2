@@ -68,7 +68,11 @@ fn larger(picture: &Picture, w: u32, h: u32) -> Picture {
     let between = |at: u32, long: u32, own: u32| {
         let at = (at as f32 + 0.5) * own as f32 / long as f32 - 0.5;
         let first = at.max(0.0) as u32;
-        (first, (first + 1).min(own - 1), (at - first as f32).clamp(0.0, 1.0))
+        (
+            first,
+            (first + 1).min(own - 1),
+            (at - first as f32).clamp(0.0, 1.0),
+        )
     };
     let columns: Vec<_> = (0..w).map(|x| between(x, w, picture.width)).collect();
     let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
@@ -95,7 +99,11 @@ fn larger(picture: &Picture, w: u32, h: u32) -> Picture {
 pub fn background(picture: &Picture, turn: u8, (w, h): (u32, u32)) -> Vec<u8> {
     let (w, h) = (w.max(1), h.max(1));
     let size = (picture.width, picture.height);
-    let shown = if turn % 2 == 1 { (size.1, size.0) } else { size };
+    let shown = if turn % 2 == 1 {
+        (size.1, size.0)
+    } else {
+        size
+    };
     let seen = crop::whole(shown, Some(w as f32 / h as f32));
     let part = crop::cut(picture, turn, seen);
     let part = turned(&part.unwrap_or_else(|| picture.clone()), turn);
@@ -159,7 +167,10 @@ mod tests {
         // the numbers 1 2 3 / 4 5 6 on a square: 2 and 5 … and of the turned picture as well
         let p = Picture::new(4, 2, (0..8u8).flat_map(|n| [n * 10, 0, 0, 255]).collect()).unwrap();
         let red = |rgb: &[u8]| rgb.chunks_exact(3).map(|c| c[0]).collect::<Vec<u8>>();
-        assert_eq!(red(&background(&p, 0, (4, 2))), [0, 10, 20, 30, 40, 50, 60, 70]);
+        assert_eq!(
+            red(&background(&p, 0, (4, 2))),
+            [0, 10, 20, 30, 40, 50, 60, 70]
+        );
         assert_eq!(red(&background(&p, 0, (2, 2))), [10, 20, 50, 60]);
         assert_eq!(red(&background(&p, 1, (2, 2))), [50, 10, 60, 20]);
         // larger than the picture: its colours run into each other, the edges stay

@@ -9,7 +9,10 @@ use std::net::{IpAddr, Ipv4Addr};
 use target::{Kind, Target};
 
 fn main() {
-    let port = std::env::args().nth(1).and_then(|p| p.parse().ok()).unwrap_or(8095u16);
+    let port = std::env::args()
+        .nth(1)
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(8095u16);
     let own = IpAddr::V4(Ipv4Addr::LOCALHOST);
     let web = Target::start((own, port), Kind::Weak);
     let greeting = b"\x4a\0\0\0\x0a8.0.36-practice";

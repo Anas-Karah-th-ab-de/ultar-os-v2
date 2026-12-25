@@ -56,9 +56,8 @@ fn free_memory(root: &Path) -> u64 {
 pub fn unlock(drives: &Drives, name: &str, password: &str) -> Result<(), UnlockError> {
     let volume = {
         let node = File::open(drives.encrypted_node(name)).map_err(|_| UnlockError::Gone)?;
-        let mut read = |at: u64, buf: &mut [u8]| -> Result<(), LuksError> {
-            Ok(node.read_exact_at(buf, at)?)
-        };
+        let mut read =
+            |at: u64, buf: &mut [u8]| -> Result<(), LuksError> { Ok(node.read_exact_at(buf, at)?) };
         let needed = ultar_luks::memory_needed(&mut read).map_err(of_luks)?;
         if needed > MOST_MEMORY || needed > free_memory(drives.root()) {
             return Err(UnlockError::Memory);

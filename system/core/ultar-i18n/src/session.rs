@@ -107,7 +107,11 @@ impl Reading {
                 MonthNames::Levantine => "levantine",
                 MonthNames::Alternative => "alternative",
             }),
-            Some(if self.hijri { "gregorian_hijri" } else { "gregorian" }),
+            Some(if self.hijri {
+                "gregorian_hijri"
+            } else {
+                "gregorian"
+            }),
             Some(match self.numbers {
                 NumberSigns::Language => "language",
                 NumberSigns::Point => "point",
@@ -125,7 +129,9 @@ impl Reading {
             Some(self.date.id()),
         ];
         let named = NAMES.iter().zip(words);
-        named.filter_map(|((_, name), word)| Some((*name, word?))).collect()
+        named
+            .filter_map(|((_, name), word)| Some((*name, word?)))
+            .collect()
     }
 
     /// What this program was started with.
@@ -180,7 +186,11 @@ pub fn moment(unix: i64, translator: &Translator) -> String {
         return String::new();
     };
     let minute = (unix + i64::from(offset)).rem_euclid(86_400) / 60;
-    format!("{} {}", date(day, translator), clock(minute as u16, translator))
+    format!(
+        "{} {}",
+        date(day, translator),
+        clock(minute as u16, translator)
+    )
 }
 
 /// The key of a time of day, for a text another program shows (a notification): its translator
@@ -223,7 +233,14 @@ mod tests {
     fn every_word_goes_into_the_environment_and_comes_back() {
         let words = [
             ["alternative", "gregorian", "comma", "monday", "h12", "ymd"],
-            ["levantine", "gregorian_hijri", "point", "sunday", "h24", "mdy"],
+            [
+                "levantine",
+                "gregorian_hijri",
+                "point",
+                "sunday",
+                "h24",
+                "mdy",
+            ],
         ];
         for words in words {
             let mut reading = Reading::default();
@@ -257,13 +274,22 @@ mod tests {
     #[test]
     fn a_time_of_day_is_a_key_that_everybody_reads_their_way() {
         let (en, key) = (Translator::new(Lang::En), clock_key(16 * 60 + 30));
-        assert_eq!((en.t(&key), clock(5, &en)), ("16:30".into(), "00:05".to_owned()));
+        assert_eq!(
+            (en.t(&key), clock(5, &en)),
+            ("16:30".into(), "00:05".to_owned())
+        );
         read_as(Reading {
             clock: ClockStyle::H12,
             ..Reading::default()
         });
         assert!(en.t(&key).starts_with("4:30") && en.has(&key));
-        for odd in ["cal.clock.", "cal.clock.1440", "cal.clock.-5", "cal.clock.+5", "cal.clock.x"] {
+        for odd in [
+            "cal.clock.",
+            "cal.clock.1440",
+            "cal.clock.-5",
+            "cal.clock.+5",
+            "cal.clock.x",
+        ] {
             assert!(en.t(odd) == odd && !en.has(odd), "{odd}");
         }
     }
@@ -288,7 +314,10 @@ mod tests {
     fn months_and_numbers_follow_what_the_thread_was_told() {
         let ar = Translator::new(Lang::Ar);
         let en = Translator::new(Lang::En);
-        assert_eq!((ar.t("cal.month.2"), en.t("cal.month.2")), ("شباط".into(), "February".into()));
+        assert_eq!(
+            (ar.t("cal.month.2"), en.t("cal.month.2")),
+            ("شباط".into(), "February".into())
+        );
         assert_eq!(format_fixed(12345, 1, Lang::Ar), "1,234.5");
         read_as(Reading {
             months: MonthNames::Alternative,

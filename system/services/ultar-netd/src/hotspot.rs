@@ -125,7 +125,11 @@ pub struct Scene<'a> {
 impl Scene<'_> {
     /// The networks this device is in beside the one behind `card`, the VPN's included.
     fn around(&self, card: &str) -> Vec<(Ipv4Addr, u8)> {
-        let others = self.list.iter().filter(|i| i.name != card).filter_map(|i| i.ipv4.clone());
+        let others = self
+            .list
+            .iter()
+            .filter(|i| i.name != card)
+            .filter_map(|i| i.ipv4.clone());
         let tunnel = self.kernel.tunnel();
         let address = |v: Ipv4State| subnet::parse(v.address.as_deref()?);
         others.chain(tunnel).filter_map(address).collect()
@@ -258,7 +262,9 @@ impl Sharing {
     /// Goes on as far as it can now.
     pub fn step(&mut self, s: &Scene<'_>) {
         let shared = s.list.iter().any(|i| share_of(i) != Share::No);
-        let wanted = *self.wanted.get_or_insert(self.kept.settings.at_start || shared);
+        let wanted = *self
+            .wanted
+            .get_or_insert(self.kept.settings.at_start || shared);
         let card = self.card(s.list).filter(|_| wanted);
         self.stage = match card {
             Some(card) => self.with(card, s),
@@ -308,7 +314,11 @@ impl Sharing {
         }
         let address = v.address.as_deref().and_then(subnet::parse).map(|a| a.0);
         let around = s.around(&card.name);
-        let clash = |a: Ipv4Addr| around.iter().any(|t| subnet::clash(*t, (a, subnet::PREFIX)));
+        let clash = |a: Ipv4Addr| {
+            around
+                .iter()
+                .any(|t| subnet::clash(*t, (a, subnet::PREFIX)))
+        };
         let free = |a: &Ipv4Addr| subnet::ours(*a) && !clash(*a);
         match (address.filter(free), before) {
             // another network of this device has these addresses now: the guests get new ones
@@ -371,7 +381,10 @@ impl Sharing {
         });
         // shared first: from then on the card is closed
         let shared = s.kernel.share(&card.name, self.share());
-        if shared.and_then(|()| s.kernel.give(&card.name, &fixed)).is_err() {
+        if shared
+            .and_then(|()| s.kernel.give(&card.name, &fixed))
+            .is_err()
+        {
             leave(s, None);
             return None;
         }
@@ -434,7 +447,11 @@ impl Sharing {
             mac: g.mac.map(|b| format!("{b:02x}")).join(":"),
         };
         let can = |i: &&Interface| !i.wireless || self.air.may();
-        let cards = s.list.iter().filter(|i| Some(i.name.as_str()) != s.internet).filter(can);
+        let cards = s
+            .list
+            .iter()
+            .filter(|i| Some(i.name.as_str()) != s.internet)
+            .filter(can);
         Hotspot {
             phase,
             problem,
@@ -443,7 +460,11 @@ impl Sharing {
             address: on.map(|r| format!("{}/{}", r.address, subnet::PREFIX)),
             network: on.and_then(|_| self.air.name()),
             internet,
-            guests: guests.into_iter().filter(|g| self.air.inside(g.mac)).map(guest).collect(),
+            guests: guests
+                .into_iter()
+                .filter(|g| self.air.inside(g.mac))
+                .map(guest)
+                .collect(),
             cards: cards
                 .map(|i| HotspotCard {
                     interface: i.name.clone(),

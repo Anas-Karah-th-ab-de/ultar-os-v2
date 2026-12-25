@@ -84,7 +84,10 @@ fn dialog_button(app: &mut SheetApp, key: &str) -> NodeId {
 fn the_shown_sheet_goes_to_the_printer_with_what_is_being_typed() {
     let d = dirs("print");
     let mut app = app(&d, Lang::En, ThemeKind::Light, (1200.0, 800.0));
-    assert!(app.node_of(Cmd::Print).is_none(), "no print service, no Print");
+    assert!(
+        app.node_of(Cmd::Print).is_none(),
+        "no print service, no Print"
+    );
     let s = Arc::new(Service::default());
     app.set_printer(Some(s.clone())).unwrap();
     put(&mut app, 0, 0, "Apples");
@@ -109,13 +112,16 @@ fn the_shown_sheet_goes_to_the_printer_with_what_is_being_typed() {
 fn ctrl_p_opens_the_dialog_and_a_phone_finds_print_among_the_tools() {
     let d = dirs("print-phone");
     let mut wide = app(&d, Lang::De, ThemeKind::Dark, (1200.0, 800.0));
-    wide.set_printer(Some(Arc::new(Service::default()))).unwrap();
+    wide.set_printer(Some(Arc::new(Service::default())))
+        .unwrap();
     ctrl(&mut wide, 'p');
     assert!(wide.printing().0);
     let size = (390.0, 780.0);
     let book = sample(true);
     let mut phone = app_with(&d, book, Lang::Ar, ThemeKind::Light, InputMode::Touch, size);
-    phone.set_printer(Some(Arc::new(Service::default()))).unwrap();
+    phone
+        .set_printer(Some(Arc::new(Service::default())))
+        .unwrap();
     button(&mut phone, Cmd::Tools);
     button(&mut phone, Cmd::Print);
     until(&mut phone, "the printers", |a| !a.printing().1);

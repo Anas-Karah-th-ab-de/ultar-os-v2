@@ -440,13 +440,19 @@ fn only_a_device_without_any_account_starts_apps_without_a_person() {
     assert!(wait_until(WAIT, || !seen.lock().unwrap().asked.is_empty()));
     assert_eq!(asked(300), ["none"]);
     // the launcher started again
-    world.client("system.launcher").publish(&PersonWanted {}).unwrap();
+    world
+        .client("system.launcher")
+        .publish(&PersonWanted {})
+        .unwrap();
     assert!(wait_until(WAIT, || !seen.lock().unwrap().asked.is_empty()));
     assert_eq!(asked(300), ["none"]);
     // the first account is made: from the next start on somebody has to sign in
     seen.lock().unwrap().empty = false;
     accountd.publish(&accounts(&["badr"])).unwrap();
-    world.client("system.launcher").publish(&PersonWanted {}).unwrap();
+    world
+        .client("system.launcher")
+        .publish(&PersonWanted {})
+        .unwrap();
     assert_eq!(asked(700), [""; 0]);
     assert_eq!(daemon.terminate(), Some(0));
 }
@@ -470,7 +476,8 @@ fn apps_are_refused_and_sessions_survive_a_crash_but_not_removed_accounts() {
     let state = shell.subscribe::<SessionState>().unwrap();
     in_front(&state, Some("amal"));
     // the launcher is told again (it may have ended too)
-    assert!(wait_until(WAIT, || seen.lock().unwrap().asked == ["front amal 1002 1000"]));
+    assert!(wait_until(WAIT, || seen.lock().unwrap().asked
+        == ["front amal 1002 1000"]));
     seen.lock().unwrap().take_asked();
     // the account service has not read its list yet: that removes nobody
     let accounts_service = world.client("system.accountd");

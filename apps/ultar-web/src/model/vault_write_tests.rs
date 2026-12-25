@@ -65,7 +65,10 @@ fn a_new_login_is_kept_and_everything_else_stays_as_it_was() {
     let before = open(&path);
     let old_bytes = read(&path).unwrap();
     let v = keep(&path, MASTER, &login("shop.example", "leila", "neu-9")).unwrap();
-    assert!(v.holds("shop.example", "leila", "neu-9"), "the open vault knows it");
+    assert!(
+        v.holds("shop.example", "leila", "neu-9"),
+        "the open vault knows it"
+    );
     let after = open(&path);
     // the one in the recycle bin is no login: a new entry was made beside it
     let count = |db: &Database| db.iter_all_entries().count();
@@ -79,7 +82,10 @@ fn a_new_login_is_kept_and_everything_else_stays_as_it_was() {
     assert_eq!(read(&backup(&path)).unwrap(), old_bytes);
     for p in [&path, &backup(&path)] {
         use std::os::unix::fs::PermissionsExt;
-        assert_eq!(std::fs::metadata(p).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            std::fs::metadata(p).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
     }
     let names = std::fs::read_dir(&dir).unwrap().flatten().count();
     assert_eq!(names, 2, "no temporary file is left");
@@ -91,7 +97,9 @@ fn another_password_goes_into_the_same_entry_and_the_old_one_into_its_history() 
     let (dir, path) = vault("change");
     keep(&path, MASTER, &login("bank.example", "anas", "geheim-2")).unwrap();
     let db = open(&path);
-    let bank = db.iter_all_entries().find(|e| e.get_username() == Some("anas"));
+    let bank = db
+        .iter_all_entries()
+        .find(|e| e.get_username() == Some("anas"));
     let bank = bank.unwrap();
     assert_eq!(bank.get_password(), Some("geheim-2"));
     assert_eq!(bank.get("PIN"), Some("4711"));
@@ -113,7 +121,9 @@ fn a_file_that_would_lose_something_is_left_alone() {
     assert!(nothing_lost(&data, &db, MASTER));
     // the file has more than was read from it: as if an element had no name here
     let mut poorer = db.clone();
-    let bank = db.iter_all_entries().find(|e| e.get_username() == Some("anas"));
+    let bank = db
+        .iter_all_entries()
+        .find(|e| e.get_username() == Some("anas"));
     let id = bank.unwrap().id();
     assert!(poorer.entry_mut(id).unwrap().fields.remove("PIN").is_some());
     assert!(!nothing_lost(&data, &poorer, MASTER));
@@ -157,7 +167,10 @@ fn a_new_vault_never_takes_the_place_of_a_file() {
     assert_eq!(create(&path, MASTER).unwrap_err(), VaultError::Changed);
     let fresh = dir.join("neu").join("Kennwörter.kdbx");
     assert!(create(&fresh, MASTER).unwrap().is_empty());
-    assert!(check(&read(&fresh).unwrap()).is_ok(), "within the limits of opening");
+    assert!(
+        check(&read(&fresh).unwrap()).is_ok(),
+        "within the limits of opening"
+    );
     keep(&fresh, MASTER, &login("a.example", "a", "b")).unwrap();
     assert_eq!(Vault::open_file(&fresh, MASTER).unwrap().len(), 1);
     std::fs::remove_dir_all(&dir).unwrap();

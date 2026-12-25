@@ -146,7 +146,10 @@ fn save_as_names_the_place_and_the_format_of_the_ending() {
     assert_eq!(says.asked()[1].1, "files://documents/Neu.docx");
     let says = Says::new(vec![at("Neu"), Chosen::Cancelled]);
     let cancelled = asks(&t, &words, &says).unwrap().unwrap();
-    assert_eq!((cancelled.code, cancelled.stdout.as_str()), (EXIT_CANCELLED, ""));
+    assert_eq!(
+        (cancelled.code, cancelled.stdout.as_str()),
+        (EXIT_CANCELLED, "")
+    );
     // without formats the name stays as it was typed
     let says = Says::new(vec![at("Neu")]);
     assert_eq!(asks(&t, &["save", "--name", "x"], &says), saved("Neu", "-"));
@@ -166,7 +169,10 @@ fn what_the_choice_cannot_give_stays_with_the_own_window() {
     }
     let says = Says::new(vec![Chosen::Cancelled]);
     let cancelled = asks(&t, &["open"], &says).unwrap().unwrap();
-    assert_eq!((cancelled.code, cancelled.stdout.as_str()), (EXIT_CANCELLED, ""));
+    assert_eq!(
+        (cancelled.code, cancelled.stdout.as_str()),
+        (EXIT_CANCELLED, "")
+    );
 }
 
 const POLICY: &str = "[[rule]]\nidentity = \"system.launcher\"\nregister = [\"launcher\"]\n\

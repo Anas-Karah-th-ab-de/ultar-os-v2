@@ -116,7 +116,12 @@ fn what_is_kept_opens_where_it_stood_point_for_point() {
         app.draw(&mut comp, SurfaceId(1), 0x20_4060);
     }
     let kept = places(&mut comp, &mut shell);
-    let frames: Vec<_> = comp.state.windows.iter().map(|w| (w.frame, w.state)).collect();
+    let frames: Vec<_> = comp
+        .state
+        .windows
+        .iter()
+        .map(|w| (w.frame, w.state))
+        .collect();
     assert_eq!(frames[0], (Rect::new(0, 0, 640, 800), WindowState::Normal));
     assert_eq!(frames[2], (BESIDE, WindowState::Maximized));
     let names: Vec<&str> = kept.iter().map(|p| p.app_id.as_str()).collect();
@@ -164,7 +169,11 @@ fn a_place_is_for_one_window_and_for_a_minute() {
     let _editor = open(&mut comp, EDITOR);
     assert_eq!(last(&comp).1, WindowState::Normal);
     // an open window goes there at once; the one that is minimised comes back for it
-    put(&mut comp, &mut shell, at(EDITOR, Spot::Docked(Dock::Right), 0, 0)); // physical
+    put(
+        &mut comp,
+        &mut shell,
+        at(EDITOR, Spot::Docked(Dock::Right), 0, 0),
+    ); // physical
     let place = |comp: &mut Compositor, shell: &mut Peer| {
         let all = places(comp, shell);
         all.into_iter().rfind(|p| p.app_id == EDITOR).unwrap().spot
@@ -173,7 +182,11 @@ fn a_place_is_for_one_window_and_for_a_minute() {
     assert_eq!(place(&mut comp, &mut shell), right);
     let i = comp.state.windows.len() - 1;
     comp.state.set_window_state(i, WindowState::Minimized, None);
-    assert_eq!(place(&mut comp, &mut shell), right, "where it comes back to");
+    assert_eq!(
+        place(&mut comp, &mut shell),
+        right,
+        "where it comes back to"
+    );
     put(&mut comp, &mut shell, at(EDITOR, right, 0, 0));
     assert_ne!(last(&comp).1, WindowState::Minimized);
 }
@@ -184,7 +197,11 @@ fn a_place_on_a_workspace_or_a_display_that_is_gone() {
     put(&mut comp, &mut shell, at(FILES, Spot::Full, 0, 2));
     let _files = open(&mut comp, FILES);
     let ws = comp.state.workspaces();
-    assert_eq!((ws.current, ws.count), (0, 3), "the person stays where they are");
+    assert_eq!(
+        (ws.current, ws.count),
+        (0, 3),
+        "the person stays where they are"
+    );
     assert_eq!(places(&mut comp, &mut shell)[0].workspace, 2);
     // the third display is not there any more: the main one
     put(&mut comp, &mut shell, at(EDITOR, Spot::Full, 2, 0));

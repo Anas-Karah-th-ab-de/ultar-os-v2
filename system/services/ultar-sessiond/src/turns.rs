@@ -266,7 +266,9 @@ impl SessionService {
         bus.later(move |client| {
             let none = credentials(client).is_some_and(|known| known.is_empty());
             let told = none.then(|| call_when_there(client, &PersonNone {}, WAIT));
-            let done = told.flatten().is_some_and(|r| r.outcome == PersonOutcome::Done);
+            let done = told
+                .flatten()
+                .is_some_and(|r| r.outcome == PersonOutcome::Done);
             let outcome = if done {
                 SessionOutcome::Done
             } else {

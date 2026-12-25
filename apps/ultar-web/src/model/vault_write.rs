@@ -53,7 +53,8 @@ fn key(master: &str) -> DatabaseKey {
 
 fn bytes_of(db: &Database, master: &str) -> Result<Zeroizing<Vec<u8>>, VaultError> {
     let mut out = Vec::new();
-    db.save(&mut out, key(master)).map_err(|_| VaultError::Write)?;
+    db.save(&mut out, key(master))
+        .map_err(|_| VaultError::Write)?;
     Ok(Zeroizing::new(out))
 }
 
@@ -114,7 +115,9 @@ fn nothing_lost(data: &[u8], db: &Database, master: &str) -> bool {
     };
     let whole = parse(&written, master).is_ok_and(|again| again == probe);
     let xml = |mut data: &[u8]| {
-        let xml = Database::get_xml(&mut data, key(master)).ok().map(Zeroizing::new);
+        let xml = Database::get_xml(&mut data, key(master))
+            .ok()
+            .map(Zeroizing::new);
         xml.and_then(|x| values(&x))
     };
     let (Some(before), Some(after)) = (xml(data), xml(&written)) else {
@@ -132,7 +135,9 @@ fn entry_of(db: &Database, login: &NewLogin) -> Option<EntryId> {
         host.as_deref() == Some(login.host.as_str())
             && e.get_username().unwrap_or_default() == login.user
     };
-    let mut entries = db.iter_all_entries().filter(|e| !super::vault::in_bin(e, bin));
+    let mut entries = db
+        .iter_all_entries()
+        .filter(|e| !super::vault::in_bin(e, bin));
     entries.find(same).map(|e| e.id())
 }
 
@@ -229,7 +234,12 @@ fn replace(path: &Path, data: &[u8]) -> Result<(), VaultError> {
     let temp = folder.join(format!(".{name}.neu{}", std::process::id()));
     let written = (|| {
         let mut options = std::fs::OpenOptions::new();
-        let mut file = options.write(true).create(true).truncate(true).mode(0o600).open(&temp)?;
+        let mut file = options
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&temp)?;
         file.write_all(data)?;
         file.sync_all()?;
         std::fs::rename(&temp, path)?;

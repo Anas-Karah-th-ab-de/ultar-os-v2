@@ -128,7 +128,10 @@ fn moved(r: Box4, by: (f32, f32), size: (f32, f32)) -> Box4 {
         let free = room - (b - a);
         (a + by).clamp(free.min(0.0), free.max(0.0))
     };
-    let (x, y) = (along(r[0], r[2], by.0, size.0), along(r[1], r[3], by.1, size.1));
+    let (x, y) = (
+        along(r[0], r[2], by.0, size.0),
+        along(r[1], r[3], by.1, size.1),
+    );
     [x, y, x + r[2] - r[0], y + r[3] - r[1]]
 }
 
@@ -155,8 +158,16 @@ fn sized(r: Box4, corner: (bool, bool), p: (f32, f32), size: (f32, f32), ratio: 
         let fit = |v: f32, old: f32, room: f32| v.clamp(MIN_SIDE.min(old).min(room), room);
         (fit(w, w0, w_room), fit(h, h0, h_room))
     };
-    let (x0, x1) = if corner.0 { (r[0], r[0] + w) } else { (r[2] - w, r[2]) };
-    let (y0, y1) = if corner.1 { (r[1], r[1] + h) } else { (r[3] - h, r[3]) };
+    let (x0, x1) = if corner.0 {
+        (r[0], r[0] + w)
+    } else {
+        (r[2] - w, r[2])
+    };
+    let (y0, y1) = if corner.1 {
+        (r[1], r[1] + h)
+    } else {
+        (r[3] - h, r[3])
+    };
     [x0, y0, x1, y1]
 }
 
@@ -190,7 +201,11 @@ impl App {
 
     /// The part of the picked thing under a window point.
     pub(crate) fn part_at(&mut self, pos: Point, finger: bool) -> Option<Part> {
-        let h = self.edit.held.clone().filter(|h| self.edit.bar && h.movable())?;
+        let h = self
+            .edit
+            .held
+            .clone()
+            .filter(|h| self.edit.bar && h.movable())?;
         let body = self.rect_area(h.page, h.rect)?;
         if h.resizable() {
             let outer = if finger { OUTER_FINGER } else { OUTER };
@@ -246,7 +261,11 @@ impl App {
 
     /// The pointer moved while it holds the picked thing.
     pub(crate) fn hold_drag(&mut self, pos: Point) -> Result<bool, UiError> {
-        let Some((page, grab)) = self.edit.held.as_ref().and_then(|h| Some((h.page, h.grab?)))
+        let Some((page, grab)) = self
+            .edit
+            .held
+            .as_ref()
+            .and_then(|h| Some((h.page, h.grab?)))
         else {
             return Ok(false);
         };
@@ -435,7 +454,10 @@ impl App {
         let signatures = marks.signatures.iter().filter(|s| !s.signed);
         all.extend(signatures.map(|s| Held::new(s.id, What::Signature, s.page, s.rect)));
         all.sort_by(|a, b| {
-            let (a, b) = ((a.page, -a.rect[3], a.rect[0]), (b.page, -b.rect[3], b.rect[0]));
+            let (a, b) = (
+                (a.page, -a.rect[3], a.rect[0]),
+                (b.page, -b.rect[3], b.rect[0]),
+            );
             a.0.cmp(&b.0)
                 .then(a.1.total_cmp(&b.1))
                 .then(a.2.total_cmp(&b.2))

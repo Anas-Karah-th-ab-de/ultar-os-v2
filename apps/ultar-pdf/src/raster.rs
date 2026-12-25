@@ -301,9 +301,17 @@ mod tests {
         let part = b.part(0, -1, 2, 2);
         b.blend(4, 6, 8, 8, Rgba(0, 0, 200, 255));
         b.over((4, 4, 4, 4), &part, false);
-        assert_eq!(b.pixel(4, 6), Some((0, 0, 200)), "white leaves what is there");
+        assert_eq!(
+            b.pixel(4, 6),
+            Some((0, 0, 200)),
+            "white leaves what is there"
+        );
         assert_eq!(b.pixel(6, 6), Some((0, 0, 0)), "black covers it");
-        assert_eq!(b.pixel(6, 4), Some((255, 255, 255)), "what lay beyond the edge");
+        assert_eq!(
+            b.pixel(6, 4),
+            Some((255, 255, 255)),
+            "what lay beyond the edge"
+        );
         // night mode: the paper is dark, the ink light
         let mut n = Buf::new(4, 1, Rgba(30, 30, 30, 255));
         n.blend(0, 0, 1, 1, Rgba(220, 220, 220, 255));

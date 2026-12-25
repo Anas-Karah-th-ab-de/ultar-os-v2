@@ -34,7 +34,10 @@ fn only_the_lock_screen_says_whether_the_session_is_locked() {
         ("settings.person", "system.settingsd"),
     ] {
         let person = Pattern::parse(told).unwrap();
-        assert!(policy.may_subscribe(&id("system.agentd"), &person), "{told}");
+        assert!(
+            policy.may_subscribe(&id("system.agentd"), &person),
+            "{told}"
+        );
         assert!(policy.may_publish(&id(by), told), "{told}");
         for other in ["system.agentd", "system.voiced", "system.shell"] {
             assert!(!policy.may_publish(&id(other), told), "{other} {told}");
@@ -453,7 +456,10 @@ fn only_the_shell_shows_and_answers_what_the_helper_proposes() {
     let topic = "agent.suggestion";
     let pattern = Pattern::parse(topic).unwrap();
     for who in crate::policy_launcher_tests::everyone() {
-        let (helper, shell) = (who.as_str() == "system.agentd", who.as_str() == "system.shell");
+        let (helper, shell) = (
+            who.as_str() == "system.agentd",
+            who.as_str() == "system.shell",
+        );
         assert_eq!(policy.may_publish(&who, topic), helper, "{who}");
         assert_eq!(policy.may_subscribe(&who, &pattern), shell, "{who}");
         let answers = policy.may_call(&who, "agent", "suggestion_answer");

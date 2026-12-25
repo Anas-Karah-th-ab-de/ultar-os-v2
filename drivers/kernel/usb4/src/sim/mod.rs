@@ -308,10 +308,14 @@ impl Fabric {
             router::OP_ALLOC_DP_RESOURCE => (!rt.dp_taken.insert(dp)) as u32,
             router::OP_DEALLOC_DP_RESOURCE => (!rt.dp_taken.remove(&dp)) as u32,
             router::OP_DROM_READ if !rt.drom.is_empty() => {
-                let (at, n) = ((meta >> 2 & 0x1fff) as usize * 4, (meta >> 15 & 0xf) as usize);
+                let (at, n) = (
+                    (meta >> 2 & 0x1fff) as usize * 4,
+                    (meta >> 15 & 0xf) as usize,
+                );
                 for i in 0..if n == 0 { 16 } else { n } {
                     let b = |k: usize| rt.drom.get(at + i * 4 + k).copied().unwrap_or(0xff);
-                    rt.space[router::CS_9 as usize + i] = u32::from_le_bytes([b(0), b(1), b(2), b(3)]);
+                    rt.space[router::CS_9 as usize + i] =
+                        u32::from_le_bytes([b(0), b(1), b(2), b(3)]);
                 }
                 0
             }

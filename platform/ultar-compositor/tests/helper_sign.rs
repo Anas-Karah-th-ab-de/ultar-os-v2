@@ -69,7 +69,10 @@ fn the_edges_glow_over_a_fullscreen_window_and_nowhere_else() {
     assert_eq!(all(&mut comp), [GREY; 5]);
     sign(&mut comp, &mut shell, HelperSign::Glow(Glow::Works));
     let works = all(&mut comp);
-    assert!(works.iter().all(|p| *p != GREY && *p == works[0]), "{works:x?}");
+    assert!(
+        works.iter().all(|p| *p != GREY && *p == works[0]),
+        "{works:x?}"
+    );
     assert_eq!(inside.map(|(x, y)| pixel(&mut comp, x, y)), [GREY; 3]);
     let faint = pixel(&mut comp, 400, 8);
     assert!(faint != GREY && faint != works[0], "it fades: {faint:x}");
@@ -78,7 +81,10 @@ fn the_edges_glow_over_a_fullscreen_window_and_nowhere_else() {
     assert_eq!(all(&mut comp), works);
     sign(&mut comp, &mut shell, HelperSign::Glow(Glow::Listens));
     let listens = all(&mut comp);
-    assert!(listens[0] != works[0] && listens[0] != GREY, "another colour");
+    assert!(
+        listens[0] != works[0] && listens[0] != GREY,
+        "another colour"
+    );
     sign(&mut comp, &mut shell, HelperSign::Glow(Glow::Off));
     assert_eq!(all(&mut comp), [GREY; 5]);
 }

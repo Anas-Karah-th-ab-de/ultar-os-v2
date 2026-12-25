@@ -47,8 +47,18 @@ fn the_media_service_runs_for_a_player_and_for_a_device_that_may_play_here() {
     let others = ["app.files", "system.shell", "system.mesh"];
     let mut world = World::new("mediad", "system.mediad", &others);
     let bus = world.socket("system.mediad");
-    let rules = format!("{}/../../rootfs/etc/ultar/bus-policy.toml", env!("CARGO_MANIFEST_DIR"));
-    let args = ["--bus", &bus, "--policy", &rules, "--there-sink", "/nonexistent"];
+    let rules = format!(
+        "{}/../../rootfs/etc/ultar/bus-policy.toml",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let args = [
+        "--bus",
+        &bus,
+        "--policy",
+        &rules,
+        "--there-sink",
+        "/nonexistent",
+    ];
     world.start("ultar-mediad", &args);
     let (player, shell) = (world.client("app.files"), world.client("system.shell"));
     let mesh_service = world.client("system.mesh");
@@ -92,8 +102,15 @@ fn the_media_service_runs_for_a_player_and_for_a_device_that_may_play_here() {
 #[test]
 fn a_call_in_the_moment_a_service_leaves_is_answered() {
     let mut world = World::new("btd", "system.btd", &["app.settings"]);
-    let (bus, state, root) = (world.socket("system.btd"), world.at("state"), world.at("root"));
-    world.start("ultar-btd", &["--bus", &bus, "--state", &state, "--root", &root]);
+    let (bus, state, root) = (
+        world.socket("system.btd"),
+        world.at("state"),
+        world.at("root"),
+    );
+    world.start(
+        "ultar-btd",
+        &["--bus", &bus, "--state", &state, "--root", &root],
+    );
     let page = world.client("app.settings");
     world.started(1);
     page.call(&Devices {}, WAIT).unwrap();
@@ -115,11 +132,18 @@ fn the_screen_service_runs_only_for_a_device_that_may_look() {
     world.start("ultar-screend", &["--bus", &bus, "--compositor", &screen]);
     let mesh_service = world.client("system.mesh");
     std::thread::sleep(Duration::from_secs(1));
-    assert!(world.lines("start").is_empty(), "it does not start with the system");
-    mesh_service.publish(&mesh(true, &[Right::Files, Right::View])).unwrap();
+    assert!(
+        world.lines("start").is_empty(),
+        "it does not start with the system"
+    );
+    mesh_service
+        .publish(&mesh(true, &[Right::Files, Right::View]))
+        .unwrap();
     world.memory(world.started(1));
     world.rests(1);
-    mesh_service.publish(&mesh(true, &[Right::Control])).unwrap();
+    mesh_service
+        .publish(&mesh(true, &[Right::Control]))
+        .unwrap();
     world.started(2);
     world.stays(2);
     mesh_service.publish(&mesh(true, &[])).unwrap();
@@ -129,8 +153,15 @@ fn the_screen_service_runs_only_for_a_device_that_may_look() {
 #[test]
 fn bluetooth_runs_for_a_controller() {
     let mut world = World::new("btd", "system.btd", &["app.settings", "system.shell"]);
-    let (bus, state, root) = (world.socket("system.btd"), world.at("state"), world.at("root"));
-    world.start("ultar-btd", &["--bus", &bus, "--state", &state, "--root", &root]);
+    let (bus, state, root) = (
+        world.socket("system.btd"),
+        world.at("state"),
+        world.at("root"),
+    );
+    world.start(
+        "ultar-btd",
+        &["--bus", &bus, "--state", &state, "--root", &root],
+    );
     let page = world.client("app.settings");
     world.memory(world.started(1));
     world.rests(1);
@@ -185,7 +216,12 @@ fn mounts(root: &Path, list: &[(&str, &str, bool)]) {
 
 #[test]
 fn the_drive_service_runs_while_a_drive_can_be_pulled_out() {
-    let others = ["system.sessiond", "system.shell", "app.tasks", "system.settingsd"];
+    let others = [
+        "system.sessiond",
+        "system.shell",
+        "app.tasks",
+        "system.settingsd",
+    ];
     let mut world = World::new("volumed", "system.volumed", &others);
     let _settings = storage_settings(&world, 0);
     let root = world.dir.join("root");
@@ -193,7 +229,16 @@ fn the_drive_service_runs_while_a_drive_can_be_pulled_out() {
     mounts(&root, &[disk]);
     let bus = world.socket("system.volumed");
     let (root_text, media, run) = (world.at("root"), world.at("own-media"), world.at("run"));
-    let args = ["--bus", &bus, "--media", &media, "--root", &root_text, "--run-dir", &run];
+    let args = [
+        "--bus",
+        &bus,
+        "--media",
+        &media,
+        "--root",
+        &root_text,
+        "--run-dir",
+        &run,
+    ];
     world.start("ultar-volumed", &args);
     let shell = world.client("system.shell");
     // a disk of another system beside this one is no reason to stay
@@ -223,14 +268,21 @@ fn the_drive_service_runs_while_a_drive_can_be_pulled_out() {
     let count = world.lines("start").len();
     assert!(count >= 2, "{:#?}", world.journal());
     // a stick is put in while it sleeps (or just before): it is a new one, and it is watched
-    wait_until(WAIT, || world.lines("exit").len() == world.lines("start").len());
+    wait_until(WAIT, || {
+        world.lines("exit").len() == world.lines("start").len()
+    });
     mounts(&root, &[disk, ("usb0-0", "vfat", true)]);
     shows(&[("nvme0-2048", false), ("usb0-0", true)]);
     world.woken_by("by=path path=");
     let running = world.lines("start").len();
     std::thread::sleep(Duration::from_secs(2 * QUIET + 2));
     assert_eq!(world.lines("start").len(), running);
-    assert_eq!(world.lines("exit").len(), running - 1, "{:#?}", world.journal());
+    assert_eq!(
+        world.lines("exit").len(),
+        running - 1,
+        "{:#?}",
+        world.journal()
+    );
     // pulled out: seen at once, and then nothing is left to watch
     mounts(&root, &[disk]);
     shows(&[("nvme0-2048", false)]);
@@ -293,7 +345,10 @@ fn the_mesh_runs_while_it_is_on() {
 fn buttons_without_a_player_wake_the_media_service_for_their_answer() {
     let mut world = World::new("mediad", "system.mediad", &["system.shell"]);
     let bus = world.socket("system.mediad");
-    let rules = format!("{}/../../rootfs/etc/ultar/bus-policy.toml", env!("CARGO_MANIFEST_DIR"));
+    let rules = format!(
+        "{}/../../rootfs/etc/ultar/bus-policy.toml",
+        env!("CARGO_MANIFEST_DIR")
+    );
     world.start("ultar-mediad", &["--bus", &bus, "--policy", &rules]);
     world.started(1);
     world.rests(1);
@@ -327,13 +382,29 @@ fn the_clock_wakes_the_drive_service_and_the_warning_is_given_once() {
     });
     let bus = world.socket("system.volumed");
     let (root, media, run) = (world.at("root"), world.at("own-media"), world.at("run"));
-    let args = ["--bus", &bus, "--media", &media, "--root", &root, "--run-dir", &run];
+    let args = [
+        "--bus",
+        &bus,
+        "--media",
+        &media,
+        "--root",
+        &root,
+        "--run-dir",
+        &run,
+    ];
     world.start("ultar-volumed", &args);
     let by_clock = || {
         let wakes = world.lines("wake");
-        wakes.iter().filter(|l| l.contains("by=timer every=10s")).count()
+        wakes
+            .iter()
+            .filter(|l| l.contains("by=timer every=10s"))
+            .count()
     };
-    assert!(wait_until(WAIT * 2, || by_clock() >= 3), "{:#?}", world.journal());
+    assert!(
+        wait_until(WAIT * 2, || by_clock() >= 3),
+        "{:#?}",
+        world.journal()
+    );
     assert!(world.lines("start").len() >= 3, "{:#?}", world.journal());
     assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 1);
 }

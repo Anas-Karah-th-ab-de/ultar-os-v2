@@ -141,7 +141,9 @@ fn flags(set: u32) -> [u8; 8] {
 impl Nl80211 {
     /// What the cards can (of several: the first that can be an access point).
     pub fn abilities(&mut self) -> Result<Abilities, NetError> {
-        let ask = self.msg(cmd::GET_WIPHY, F_REQUEST | F_DUMP).flag(own::SPLIT_WIPHY_DUMP);
+        let ask = self
+            .msg(cmd::GET_WIPHY, F_REQUEST | F_DUMP)
+            .flag(own::SPLIT_WIPHY_DUMP);
         let mut found = Abilities::default();
         for part in self.socket.request(ask)? {
             abilities_part(&mut found, &part);
@@ -152,15 +154,20 @@ impl Nl80211 {
     /// Makes the interface that of an access point, or of a station again.
     pub fn set_host(&mut self, ifindex: u32, host: bool) -> Result<(), NetError> {
         let kind = if host { IFTYPE_AP } else { IFTYPE_STATION };
-        let m = self.msg(cmd::SET_INTERFACE, CHANGE).u32(attr::IFINDEX, ifindex);
+        let m = self
+            .msg(cmd::SET_INTERFACE, CHANGE)
+            .u32(attr::IFINDEX, ifindex);
         self.socket.change(m.u32(attr::IFTYPE, kind))
     }
 
     /// Begins the network; from now on this socket hears the frames of the stations.
     pub fn start_ap(&mut self, ifindex: u32, b: &Beacon<'_>) -> Result<(), NetError> {
         for kind in HEARD {
-            let m = self.msg(cmd::REGISTER_FRAME, CHANGE).u32(attr::IFINDEX, ifindex);
-            self.socket.change(m.u16(own::FRAME_TYPE, kind).attr(own::FRAME_MATCH, &[]))?;
+            let m = self
+                .msg(cmd::REGISTER_FRAME, CHANGE)
+                .u32(attr::IFINDEX, ifindex);
+            self.socket
+                .change(m.u16(own::FRAME_TYPE, kind).attr(own::FRAME_MATCH, &[]))?;
         }
         let m = self
             .msg(cmd::START_AP, CHANGE)
@@ -223,13 +230,19 @@ impl Nl80211 {
 
     /// The station is gone: its room and its key, too.
     pub fn remove_guest(&mut self, ifindex: u32, mac: [u8; 6]) -> Result<(), NetError> {
-        let m = self.msg(cmd::DEL_STATION, CHANGE).u32(attr::IFINDEX, ifindex);
+        let m = self
+            .msg(cmd::DEL_STATION, CHANGE)
+            .u32(attr::IFINDEX, ifindex);
         self.socket.change(m.attr(attr::MAC, &mac))
     }
 
     /// The key at `index` for everybody is the one to send with from now on.
     pub fn use_key(&mut self, ifindex: u32, index: u8) -> Result<(), NetError> {
-        let which = if index >= 4 { own::KEY_DEFAULT_MGMT } else { own::KEY_DEFAULT };
+        let which = if index >= 4 {
+            own::KEY_DEFAULT_MGMT
+        } else {
+            own::KEY_DEFAULT
+        };
         let m = self.msg(cmd::SET_KEY, CHANGE).u32(attr::IFINDEX, ifindex);
         self.socket.change(m.u8(attr::KEY_IDX, index).flag(which))
     }
@@ -333,7 +346,8 @@ mod tests {
             b.nest(own::WIPHY_BANDS, |b| {
                 b.nest(1, |b| {
                     let b = b.nest(1, |b| b.nest(0, |b| b.u32(1, 5260).flag(5)));
-                    b.u32(8, 0x0338_01b2).attr(7, &[0xfa, 0xff, 0, 0, 0xfa, 0xff, 0, 0])
+                    b.u32(8, 0x0338_01b2)
+                        .attr(7, &[0xfa, 0xff, 0, 0, 0xfa, 0xff, 0, 0])
                 })
             })
         });
@@ -342,14 +356,20 @@ mod tests {
         let free: Vec<_> = low.channels.iter().map(|c| (c.freq_mhz, c.free)).collect();
         assert_eq!(free, [(2412, true), (2437, true), (2467, false)]);
         let ht = low.ht.unwrap();
-        assert_eq!((&ht[..5], ht[18], ht[19]), (&[0xad, 0x01, 0x17, 0xff, 0xff][..], 0xff, 0));
+        assert_eq!(
+            (&ht[..5], ht[18], ht[19]),
+            (&[0xad, 0x01, 0x17, 0xff, 0xff][..], 0xff, 0)
+        );
         assert_eq!((low.vht, high.ht), (None, None));
         assert!(!high.channels[0].free, "a channel with weather radar");
         assert_eq!(high.vht.unwrap()[..6], [0xb2, 0x01, 0x38, 0x03, 0xfa, 0xff]);
         // nonsense changes nothing
         let before = found.clone();
         abilities_part(&mut found, &[3]);
-        abilities_part(&mut found, &wiphy(|b| b.nest(own::WIPHY_BANDS, |b| b.nest(9, |b| b))));
+        abilities_part(
+            &mut found,
+            &wiphy(|b| b.nest(own::WIPHY_BANDS, |b| b.nest(9, |b| b))),
+        );
         assert_eq!(found, before);
     }
 

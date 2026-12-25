@@ -156,8 +156,16 @@ fn the_night_light_reaches_every_display() {
     let always = SettingValue::Text("always".into());
     set(&app, "display.night_light.schedule", always);
     assert!(rig.snap().coloured.is_empty());
-    set(&app, "display.night_light.enabled", SettingValue::Flag(true));
+    set(
+        &app,
+        "display.night_light.enabled",
+        SettingValue::Flag(true),
+    );
     rig.wait_for("warm", |s| s.coloured == [0, 1]);
-    set(&app, "display.night_light.enabled", SettingValue::Flag(false));
+    set(
+        &app,
+        "display.night_light.enabled",
+        SettingValue::Flag(false),
+    );
     rig.wait_for("as before", |s| s.coloured.is_empty());
 }

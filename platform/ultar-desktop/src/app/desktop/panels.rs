@@ -215,7 +215,11 @@ impl DesktopApp {
             look: self.look,
             size: (area.w.round() as u32, area.h.round() as u32),
             pixels: self.screen_pixels(),
-            picture: self.shell.d.wallpaper().map(|_| self.shell.d.places.wallpapers),
+            picture: self
+                .shell
+                .d
+                .wallpaper()
+                .map(|_| self.shell.d.places.wallpapers),
             shape: self.shell.shape,
             desk: desk_mark(&self.shell.d),
         };

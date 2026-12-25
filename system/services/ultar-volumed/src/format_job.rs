@@ -45,11 +45,7 @@ struct Work {
 impl Work {
     /// Opens the drive's node for reading and writing, erases and formats it; `progress` gets the
     /// per cent done. Says whether the drive dropped its blocks itself (asked only with `wipe`).
-    fn run(
-        &self,
-        drives: &Drives,
-        progress: &mut dyn FnMut(u8),
-    ) -> Result<Discarded, FormatError> {
+    fn run(&self, drives: &Drives, progress: &mut dyn FnMut(u8)) -> Result<Discarded, FormatError> {
         let mut drive = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -93,12 +89,7 @@ impl Work {
 
 /// What the service does with the node of a drive that is not encrypted, without the bus
 /// (`examples/formatieren.rs`).
-pub fn run(
-    node: &Path,
-    label: &str,
-    wipe: bool,
-    fs: FileSystem,
-) -> Result<Discarded, FormatError> {
+pub fn run(node: &Path, label: &str, wipe: bool, fs: FileSystem) -> Result<Discarded, FormatError> {
     let work = Work {
         node: node.to_owned(),
         name: None,

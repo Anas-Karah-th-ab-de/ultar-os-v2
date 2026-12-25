@@ -45,18 +45,25 @@ fn seen(name: &str, d: &Dialogs, first: Target, lang: Lang) -> (Vec<Target>, Vec
     let names = tree.iter().flat_map(|n| [&n.name, &n.error]).flatten();
     // (names inside a sentence stand between marks of their own direction)
     let plain = |l: String| l.replace(['\u{2068}', '\u{2069}'], "");
-    let names = names
-        .map(|l| plain(l.resolve(&tr).into_owned()))
-        .collect();
+    let names = names.map(|l| plain(l.resolve(&tr).into_owned())).collect();
     let first = view.node(&first);
-    (targets, names, first.is_some() && view.ui.focused() == first)
+    (
+        targets,
+        names,
+        first.is_some() && view.ui.focused() == first,
+    )
 }
 
 #[test]
 fn an_ordinary_step_is_allowed_or_denied_without_a_password() {
     for (lang, action, why, allow) in [
         (Lang::En, "open the app editor", "text from other", "Allow"),
-        (Lang::De, "Die App editor öffnen", "Texte aus anderen", "Erlauben"),
+        (
+            Lang::De,
+            "Die App editor öffnen",
+            "Texte aus anderen",
+            "Erlauben",
+        ),
         (Lang::Ar, "editor", "نصوصًا من مصدر آخر", "السماح"),
     ] {
         let (targets, names, deny_first) = seen("consent", &ask(), Target::Deny, lang);
@@ -66,7 +73,10 @@ fn an_ordinary_step_is_allowed_or_denied_without_a_password() {
             let text = text.to_lowercase();
             names.iter().any(|n| n.to_lowercase().contains(&text))
         };
-        assert!(says(action) && says(why) && says(allow), "{lang}: {names:?}");
+        assert!(
+            says(action) && says(why) && says(allow),
+            "{lang}: {names:?}"
+        );
         assert!(!names.iter().any(|n| n.contains("agent.")), "{names:?}");
     }
 }
@@ -89,9 +99,27 @@ fn was_that_you_asks_the_person_in_front_for_their_pin() {
     };
     let fields = [Target::Password, Target::Deny, Target::Confirm];
     for (lang, title, pin, password, wrong) in [
-        (Lang::En, "Was that you?", "PIN of Anas", "Password of", "Wrong PIN"),
-        (Lang::De, "Warst du das?", "PIN von Anas", "Kennwort von", "Falsche PIN"),
-        (Lang::Ar, "هل كنت أنت؟", "PIN لـ Anas", "كلمة مرور", "PIN غير صحيح"),
+        (
+            Lang::En,
+            "Was that you?",
+            "PIN of Anas",
+            "Password of",
+            "Wrong PIN",
+        ),
+        (
+            Lang::De,
+            "Warst du das?",
+            "PIN von Anas",
+            "Kennwort von",
+            "Falsche PIN",
+        ),
+        (
+            Lang::Ar,
+            "هل كنت أنت؟",
+            "PIN لـ Anas",
+            "كلمة مرور",
+            "PIN غير صحيح",
+        ),
     ] {
         let mut d = Dialogs {
             owner: person(true),

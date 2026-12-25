@@ -390,7 +390,10 @@ mod tests {
         let why = "desk.power.saves_itself.why";
         assert!(d.values.saves_itself() && says(&d, why));
         d.values.power = PowerMode::Saver;
-        assert!(!d.values.saves_itself() && !says(&d, why), "the person chose to save");
+        assert!(
+            !d.values.saves_itself() && !says(&d, why),
+            "the person chose to save"
+        );
         (d.values.power, d.values.saving) = (PowerMode::Balanced, false);
         assert!(!says(&d, why));
     }

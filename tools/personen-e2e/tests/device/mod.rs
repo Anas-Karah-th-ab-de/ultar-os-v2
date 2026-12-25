@@ -118,7 +118,10 @@ fn launcher_config(dir: &Path) -> String {
     };
     let d = dir.display().to_string();
     let moved = SHIPPED
-        .replace("/run/ultar/bus/launcher.sock", &format!("{d}/run/bus/system.launcher"))
+        .replace(
+            "/run/ultar/bus/launcher.sock",
+            &format!("{d}/run/bus/system.launcher"),
+        )
         .replace("/run/ultar/", &format!("{d}/run/"))
         .replace("/data/ultar/", &format!("{d}/data/"))
         .replace("/etc/ultar/trusted-keys", &format!("{d}/keys"))
@@ -201,9 +204,8 @@ fn dialog(client: Client) {
     std::thread::spawn(move || {
         let _stays_connected = client;
         while let Ok(request) = endpoint.recv_timeout(Duration::from_secs(600)) {
-            let _ = request.respond::<Authenticate>(|_| {
-                Ok(AuthenticateReply::plain(AuthResult::Authorized))
-            });
+            let _ = request
+                .respond::<Authenticate>(|_| Ok(AuthenticateReply::plain(AuthResult::Authorized)));
         }
     });
 }
@@ -220,7 +222,9 @@ impl Device {
         for sub in ["bus", "session", "log", "launcher"] {
             private(&dir.join("run").join(sub));
         }
-        for sub in ["auth", "settings", "accounts", "launcher", "appdata", "areas", "people"] {
+        for sub in [
+            "auth", "settings", "accounts", "launcher", "appdata", "areas", "people",
+        ] {
             private(&dir.join("data").join(sub));
         }
         // (apps get to their folders through these)
@@ -268,7 +272,10 @@ impl Device {
 
     pub fn start(&mut self, service: &'static str) {
         let child = spawn(&self.dir, service);
-        assert!(self.running.insert(service, child).is_none(), "{service} runs");
+        assert!(
+            self.running.insert(service, child).is_none(),
+            "{service} runs"
+        );
     }
 
     pub fn pid(&self, service: &str) -> u32 {
@@ -284,7 +291,9 @@ impl Device {
 
     /// Waits until the launcher answers.
     pub fn launcher_up(&self) {
-        until("the launcher answers", || self.admin.call(&List {}, WAIT).is_ok());
+        until("the launcher answers", || {
+            self.admin.call(&List {}, WAIT).is_ok()
+        });
     }
 
     /// Whether an app runs, or has not ended yet.
@@ -320,7 +329,11 @@ impl Device {
         };
         let own = part("data");
         if root() {
-            assert_eq!(own, part("documents"), "its data and the documents: one person's");
+            assert_eq!(
+                own,
+                part("documents"),
+                "its data and the documents: one person's"
+            );
         }
         own
     }
@@ -389,8 +402,15 @@ fn spawn(dir: &Path, service: &str) -> Child {
         "ultar-busd" => {
             let listen = IDENTITIES.iter().flat_map(|name| {
                 let socket = format!("{}={name}", bus(name));
-                ["--listen", &socket, "--mode", "0600", "--max-connections", "8"]
-                    .map(str::to_owned)
+                [
+                    "--listen",
+                    &socket,
+                    "--mode",
+                    "0600",
+                    "--max-connections",
+                    "8",
+                ]
+                .map(str::to_owned)
             });
             let policy = ["--policy".to_owned(), at("policy.toml")];
             listen.chain(policy).collect()
@@ -423,9 +443,16 @@ fn spawn(dir: &Path, service: &str) -> Child {
             at("run/session"),
         ],
     };
-    let log = std::fs::File::options().create(true).append(true).open(at(&format!("log/{service}")));
+    let log = std::fs::File::options()
+        .create(true)
+        .append(true)
+        .open(at(&format!("log/{service}")));
     let mut command = Command::new(programs().join(service));
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(log.unwrap());
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(log.unwrap());
     if root() {
         command.arg("--allow-root");
     }

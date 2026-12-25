@@ -62,7 +62,11 @@ fn told(app: &App, f: &Found) -> (Weight, Text, &'static str) {
         What::Silent => (Info, found("silent").with(port()), "silent"),
         What::Version(said) => (Low, found("version").with(data(said)), "version"),
         What::Plain => (weight(app.reach, Medium, Low), found("plain"), "plain"),
-        What::PasswordPlain => (weight(app.reach, High, Medium), found("password_plain"), "plain"),
+        What::PasswordPlain => (
+            weight(app.reach, High, Medium),
+            found("password_plain"),
+            "plain",
+        ),
         What::NoTls => (Medium, found("tls"), "tls"),
         What::Cert(cert) => {
             let (word, outside) = match cert {
@@ -113,7 +117,11 @@ pub fn finding(app: &App, f: &Found) -> Finding {
         (true, true) => format!("https://{host}:{}", f.port),
         (true, false) => format!("http://{host}:{}", f.port),
     };
-    let path = if web { clean(&f.path, MAX_WORD) } else { String::new() };
+    let path = if web {
+        clean(&f.path, MAX_WORD)
+    } else {
+        String::new()
+    };
     Finding {
         weight,
         place: format!("{place}{path}"),
@@ -203,7 +211,9 @@ mod tests {
             let check = |text: &Text| {
                 let words = tr.t(&text.key);
                 assert!(tr.has(&text.key), "{lang} {}", text.key);
-                let places = (0..4).filter(|i| words.contains(&format!("{{arg{i}}}"))).count();
+                let places = (0..4)
+                    .filter(|i| words.contains(&format!("{{arg{i}}}")))
+                    .count();
                 assert_eq!(places, text.args.len(), "{lang} {words}");
             };
             for reach in [Reach::Own, Reach::Private, Reach::Internet] {

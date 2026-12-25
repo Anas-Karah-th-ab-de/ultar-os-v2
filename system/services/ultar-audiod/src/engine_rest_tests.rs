@@ -43,7 +43,11 @@ fn the_microphone_runs_only_while_somebody_hears_it() {
         web.push(&level(240, 0.3)).unwrap();
         r.step();
     }
-    assert_eq!(r.card.lock().unwrap().listened, 0, "it plays, nobody records");
+    assert_eq!(
+        r.card.lock().unwrap().listened,
+        0,
+        "it plays, nobody records"
+    );
     // a recorder comes and goes
     let rec = r.connect("system.mesh", capture(16_000, 1)).unwrap();
     r.run(20);
@@ -100,7 +104,11 @@ fn the_output_stops_after_ten_seconds_of_silence_and_loses_nothing_of_the_next_s
     assert_eq!(r.card.lock().unwrap().rested, 1);
     let before = r.played().len();
     r.run(1_000);
-    assert_eq!(r.played().len(), before, "nothing is written while it rests");
+    assert_eq!(
+        r.played().len(),
+        before,
+        "nothing is written while it rests"
+    );
     // the next sound: 100 ms, every frame another value
     let ramp: Vec<i16> = (1..=4_800i16).flat_map(|i| [i, i]).collect();
     for piece in ramp.chunks(480) {
@@ -111,13 +119,28 @@ fn the_output_stops_after_ten_seconds_of_silence_and_loses_nothing_of_the_next_s
     assert!(!r.card.lock().unwrap().rests);
     // laid over its last frame; a sound fades in over its first milliseconds
     let played = r.played().split_off(before);
-    let end = played.iter().position(|s| *s >= 4_800).expect("the last frame is played");
-    let start = end.checked_sub(ramp.len() - 2).expect("as many frames as were sent");
+    let end = played
+        .iter()
+        .position(|s| *s >= 4_800)
+        .expect("the last frame is played");
+    let start = end
+        .checked_sub(ramp.len() - 2)
+        .expect("as many frames as were sent");
     let sound = || played[start..].iter().zip(&ramp);
-    assert!(sound().take(2 * 480).all(|(a, b)| (0..=*b).contains(a)), "the fade");
+    assert!(
+        sound().take(2 * 480).all(|(a, b)| (0..=*b).contains(a)),
+        "the fade"
+    );
     let near = |a: i16, b: i16| (i32::from(a) - i32::from(b)).abs() <= 1;
-    let same = sound().skip(2 * 480).filter(|(a, b)| near(**a, **b)).count();
-    assert_eq!(same, ramp.len() - 2 * 480, "from the first frame to the last");
+    let same = sound()
+        .skip(2 * 480)
+        .filter(|(a, b)| near(**a, **b))
+        .count();
+    assert_eq!(
+        same,
+        ramp.len() - 2 * 480,
+        "from the first frame to the last"
+    );
 }
 
 /// No write tells that a resting card was pulled out: the engine looks, and whoever waits with an

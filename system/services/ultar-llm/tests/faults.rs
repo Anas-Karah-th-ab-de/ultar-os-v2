@@ -213,7 +213,9 @@ fn was_ein_modell_laut_denkt_kommt_nicht_als_antwort() {
     let s = service("denken", "model = \"mock:think\"");
     let said = |more: Value| {
         let mut ask = json!({"messages": [{"role": "user", "content": "vier"}]});
-        ask.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        ask.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
         let reply = s.answer("chat/completions", &ask);
         let text = &reply["choices"][0]["message"]["content"];
         let words = reply["usage"]["completion_tokens"].as_u64().unwrap();
@@ -231,7 +233,10 @@ fn was_ein_modell_laut_denkt_kommt_nicht_als_antwort() {
         Some(event["choices"][0]["delta"]["content"].as_str()?.to_owned())
     });
     assert_eq!(deltas.collect::<String>(), "echo: vier");
-    assert!(reply.contains("[DONE]") && !reply.contains("They ask"), "{reply}");
+    assert!(
+        reply.contains("[DONE]") && !reply.contains("They ask"),
+        "{reply}"
+    );
     // ein fertiger Prompt bekommt den Text, wie das Modell ihn schreibt
     let raw = s.answer("completions", &json!({"prompt": "vier"}));
     let raw = raw["choices"][0]["text"].as_str().unwrap();
@@ -249,5 +254,8 @@ fn ein_abbruch_beim_lauten_denken_gibt_das_modell_sofort_frei() {
     let begun = Instant::now();
     assert!(s.ask("kurz", true).contains("[DONE]"));
     let waited = begun.elapsed();
-    assert!(waited < Duration::from_secs(5), "wartete {waited:?} für niemanden");
+    assert!(
+        waited < Duration::from_secs(5),
+        "wartete {waited:?} für niemanden"
+    );
 }

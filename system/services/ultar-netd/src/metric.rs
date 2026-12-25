@@ -120,7 +120,11 @@ pub fn metric(c: &Candidate, mode: Mode) -> u32 {
         PREFERRED
     } else {
         let saving = mode.energy_saving && c.wireless;
-        let extra = [(c.metered, METERED), (saving, SAVING_WIFI), (c.backup, BACKUP)];
+        let extra = [
+            (c.metered, METERED),
+            (saving, SAVING_WIFI),
+            (c.backup, BACKUP),
+        ];
         let extra: u32 = extra.iter().filter(|e| e.0).map(|e| e.1).sum();
         base(rate, c.wireless) + extra
     };

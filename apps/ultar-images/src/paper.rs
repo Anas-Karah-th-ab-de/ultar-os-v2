@@ -74,7 +74,10 @@ mod tests {
     fn the_page_lies_or_stands_as_the_picture_and_small_ones_stay_small() {
         let (page, at) = place((4000, 3000));
         assert_eq!(page, (A4.1, A4.0));
-        assert!((at[3] - (A4.0 - 2.0 * MARGIN)).abs() < 0.1, "as large as the page allows");
+        assert!(
+            (at[3] - (A4.0 - 2.0 * MARGIN)).abs() < 0.1,
+            "as large as the page allows"
+        );
         assert_eq!(place((3000, 4000)).0, A4);
         let (_, at) = place((64, 64));
         assert_eq!((at[2], at[3]), (48.0, 48.0));
@@ -84,7 +87,11 @@ mod tests {
     fn the_picture_is_printed_as_it_is_turned_on_white() {
         for (w, h) in [(300, 200), (2400, 1600)] {
             let doc = PdfDoc::open(pdf(&picture(w, h), 1, "x").unwrap()).unwrap();
-            assert_eq!((doc.pages(), doc.page_size(0)), (1, A4), "turned: it stands");
+            assert_eq!(
+                (doc.pages(), doc.page_size(0)),
+                (1, A4),
+                "turned: it stands"
+            );
             let (pw, _, px) = doc.render_print(0, 72, true).unwrap();
             let at = |x: f32, y: f32| {
                 let i = (y as usize * pw as usize + x as usize) * 3;

@@ -106,7 +106,9 @@ impl Run {
         }
         if self.console {
             let (name, text) = SHELL;
-            let shell = self.service(text).replace("/ultar-desktop\"", "/huelldoppel\"");
+            let shell = self
+                .service(text)
+                .replace("/ultar-desktop\"", "/huelldoppel\"");
             if !shell.contains("/huelldoppel\"") {
                 return Err(format!("{name}.toml: another program than ultar-desktop"));
             }

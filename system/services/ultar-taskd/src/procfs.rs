@@ -14,9 +14,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use ultar_bus::messages::tasks::{
-    short_name, Interface, MAX_CORES, MAX_INTERFACES, MAX_PROCESSES,
-};
+use ultar_bus::messages::tasks::{short_name, Interface, MAX_CORES, MAX_INTERFACES, MAX_PROCESSES};
 
 /// Longest file read (the process files are short; `/proc/net/dev` of 16 interfaces too).
 const MAX_FILE: u64 = 64 * 1024;
@@ -281,9 +279,8 @@ pub struct Shares {
 /// The shares from `before` to `now`, `wall` apart.
 pub fn shares(before: &Reading, now: &Reading, wall: Duration) -> Shares {
     let wall_ns = u64::try_from(wall.as_nanos()).unwrap_or(u64::MAX);
-    let load = |a: &(u64, u64), b: &(u64, u64)| {
-        permille(b.0.saturating_sub(a.0), b.1.saturating_sub(a.1))
-    };
+    let load =
+        |a: &(u64, u64), b: &(u64, u64)| permille(b.0.saturating_sub(a.0), b.1.saturating_sub(a.1));
     let cpu = before.cpu.zip(now.cpu).and_then(|(a, b)| load(&a, &b));
     let cores = before.cores.iter().zip(&now.cores);
     let cores = cores.map(|(a, b)| load(a, b).unwrap_or(0)).collect();

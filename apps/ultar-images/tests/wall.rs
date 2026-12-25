@@ -58,7 +58,10 @@ fn the_picture_as_it_is_shown_becomes_the_background() {
     let (size, rgb) = &given[0];
     assert_eq!((*size, rgb.len()), ((80, 45), 80 * 45 * 3));
     let at = |x: usize, y: usize| &rgb[(y * 80 + x) * 3..][..3];
-    assert_eq!((at(5, 20), at(75, 20)), (&[0, 0, 200][..], &[200, 0, 0][..]));
+    assert_eq!(
+        (at(5, 20), at(75, 20)),
+        (&[0, 0, 200][..], &[200, 0, 0][..])
+    );
     assert_eq!(app.ui.toasts().len(), 1);
     shot(&mut app, "images-hintergrund-de");
     assert!(app.may_close().unwrap(), "nothing of it needs saving");
@@ -77,6 +80,9 @@ fn without_a_desktop_there_is_no_such_command_and_a_refusal_is_said() {
     app.poll().unwrap();
     app.command(Command::Background).unwrap();
     until(&mut app, "refused", |app| !app.setting_background());
-    assert_eq!((d.given.lock().unwrap().len(), app.ui.toasts().len()), (1, 1));
+    assert_eq!(
+        (d.given.lock().unwrap().len(), app.ui.toasts().len()),
+        (1, 1)
+    );
     assert!(app.enabled(Command::Background), "it can be tried again");
 }

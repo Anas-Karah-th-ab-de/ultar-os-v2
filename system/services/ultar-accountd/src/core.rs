@@ -509,7 +509,9 @@ impl Accounts {
     fn heir(&self, uid: u32) -> Option<u32> {
         let users = &self.stored.as_ref().ok()?.users;
         let mut managers = users.iter().filter(|u| u.uid != uid && self.manages(u));
-        let here = managers.clone().find(|u| self.session.as_ref() == Some(&u.name));
+        let here = managers
+            .clone()
+            .find(|u| self.session.as_ref() == Some(&u.name));
         here.or_else(|| managers.next()).map(|u| u.uid)
     }
 

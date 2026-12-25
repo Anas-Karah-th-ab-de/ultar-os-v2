@@ -151,7 +151,10 @@ impl Recents {
         let file = data.join(RECENT_FILE);
         if off {
             let _ = std::fs::remove_file(file);
-            return Recents { off, ..Recents::default() };
+            return Recents {
+                off,
+                ..Recents::default()
+            };
         }
         let text = std::fs::read_to_string(file).unwrap_or_default();
         let entries = text

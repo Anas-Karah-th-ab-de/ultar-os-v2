@@ -87,7 +87,10 @@ mod tests {
         let none = Accounts::of(&users(&[]));
         assert!(!none.is_removed("anas"));
         assert_eq!(none.front("anas"), None);
-        assert!(none.is_none() && !Accounts::default().is_none(), "not said yet");
+        assert!(
+            none.is_none() && !Accounts::default().is_none(),
+            "not said yet"
+        );
         let mut unsure = users(&[]);
         unsure.credentials_available = false;
         assert!(!Accounts::of(&unsure).is_none(), "nobody knows");

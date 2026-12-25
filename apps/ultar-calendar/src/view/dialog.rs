@@ -92,11 +92,19 @@ impl CalendarApp {
         let tr = self.ui.translator();
         let first = days::long(one.date, tr);
         let minutes = u32::from(one.start_minute) + one.duration_minutes;
-        let later = if one.all_day { minutes.saturating_sub(1) / DAY } else { minutes / DAY };
+        let later = if one.all_day {
+            minutes.saturating_sub(1) / DAY
+        } else {
+            minutes / DAY
+        };
         let last = ultar_ical::later(one.date, later).unwrap_or(one.date);
         let words = |key: &str, args: &[&str]| {
             let names = ["day", "from", "to", "last"];
-            let args: Vec<_> = names.iter().zip(args).map(|(n, a)| (*n, Arg::Str(a))).collect();
+            let args: Vec<_> = names
+                .iter()
+                .zip(args)
+                .map(|(n, a)| (*n, Arg::Str(a)))
+                .collect();
             tr.t_args(key, &args)
         };
         let from = days::time(one.start_minute, tr);
@@ -165,14 +173,22 @@ impl CalendarApp {
             }
         }
         let plain = |key: &str| Button::new(Label::key(key));
-        let file = plain("calendar.export").variant(ButtonVariant::Quiet).icon(IconId::Download);
+        let file = plain("calendar.export")
+            .variant(ButtonVariant::Quiet)
+            .icon(IconId::Download);
         let file = self.button(dialog, file, Target::Export)?;
         self.ends(
             dialog,
             vec![
                 (plain("calendar.close"), Target::Cancel),
-                (plain("calendar.remove").variant(ButtonVariant::Danger), Target::Remove),
-                (plain("calendar.edit").variant(ButtonVariant::Primary), Target::Edit),
+                (
+                    plain("calendar.remove").variant(ButtonVariant::Danger),
+                    Target::Remove,
+                ),
+                (
+                    plain("calendar.edit").variant(ButtonVariant::Primary),
+                    Target::Edit,
+                ),
             ],
         )?;
         for target in [Target::Remove, Target::Edit] {
@@ -186,12 +202,23 @@ impl CalendarApp {
 
     fn which_view(&mut self, edit: bool, one: &Occurrence) -> Result<NodeId, UiError> {
         let root = self.ui.root();
-        let title = if edit { "calendar.which.edit" } else { "calendar.which.remove" };
+        let title = if edit {
+            "calendar.which.edit"
+        } else {
+            "calendar.which.remove"
+        };
         let dialog = self.ui.add(root, Dialog::new(Label::key(title)))?;
         let day = days::long(one.date, self.ui.translator());
         let words = [("name", one.title.as_str()), ("day", day.as_str())];
-        self.ui.add(dialog, small(Label::key_with("calendar.which.text", &words)))?;
-        let variant = if edit { ButtonVariant::Plain } else { ButtonVariant::Danger };
+        self.ui.add(
+            dialog,
+            small(Label::key_with("calendar.which.text", &words)),
+        )?;
+        let variant = if edit {
+            ButtonVariant::Plain
+        } else {
+            ButtonVariant::Danger
+        };
         let button = |key: &str| Button::new(Label::key(key));
         self.ends(
             dialog,
@@ -207,7 +234,9 @@ impl CalendarApp {
     /// The window is to close while something in the form is not kept.
     fn leave_view(&mut self, editing: &Editing) -> Result<NodeId, UiError> {
         let root = self.ui.root();
-        let dialog = self.ui.add(root, Dialog::new(Label::key("calendar.leave")))?;
+        let dialog = self
+            .ui
+            .add(root, Dialog::new(Label::key("calendar.leave")))?;
         let title = editing.form.title.trim();
         let words = match title {
             "" => Label::key("calendar.leave.text"),
@@ -243,7 +272,8 @@ impl CalendarApp {
                 None => "calendar.file.unreadable",
                 Some(_) => "calendar.file.empty",
             };
-            self.ui.add(dialog, InfoBar::new(Tone::Warning, Label::key(key)))?;
+            self.ui
+                .add(dialog, InfoBar::new(Tone::Warning, Label::key(key)))?;
             let close = Button::new(Label::key("calendar.close"));
             self.ends(dialog, vec![(close, Target::Cancel)])?;
             return Ok(dialog);
@@ -290,7 +320,11 @@ impl CalendarApp {
             let date = when.first().map_or(e.date, |w| w.date);
             let start_minute = when.first().map_or(e.start_minute, |w| w.start_minute);
             let one = occurrence(e, date, start_minute);
-            let icon = if one.series { IconId::Reload } else { IconId::Clock };
+            let icon = if one.series {
+                IconId::Reload
+            } else {
+                IconId::Clock
+            };
             let item = ListItem::new(Label::data(&e.title)).sublabel(Label::data(&self.span(&one)));
             self.ui.add(list, item.icon(icon))?;
         }

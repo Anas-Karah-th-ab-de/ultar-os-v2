@@ -41,7 +41,9 @@ pub type Air = Arc<Mutex<Ether>>;
 fn said(control: u16, body: &[u8]) -> WifiEvent {
     let mut frame = control.to_le_bytes().to_vec();
     frame.extend_from_slice(&[0, 0]);
-    [TOWER, STA, TOWER].iter().for_each(|a| frame.extend_from_slice(a));
+    [TOWER, STA, TOWER]
+        .iter()
+        .for_each(|a| frame.extend_from_slice(a));
     frame.extend_from_slice(&[0, 0]);
     frame.extend_from_slice(body);
     WifiEvent::Heard { ifindex: 7, frame }
@@ -121,7 +123,11 @@ impl WifiDriver for Phone {
         }])
     }
     fn trigger_scan(&mut self, _: u32) -> Result<(), NetError> {
-        self.0.lock().unwrap().phone.push_back(WifiEvent::ScanDone(3));
+        self.0
+            .lock()
+            .unwrap()
+            .phone
+            .push_back(WifiEvent::ScanDone(3));
         Ok(())
     }
     fn scan_results(&mut self, _: u32) -> Result<Vec<Bss>, NetError> {
@@ -170,7 +176,11 @@ impl WifiDriver for Phone {
         key: &[u8],
         _: &[u8; 8],
     ) -> Result<(), NetError> {
-        self.0.lock().unwrap().phone_keys.push((peer, index, key.to_vec()));
+        self.0
+            .lock()
+            .unwrap()
+            .phone_keys
+            .push((peer, index, key.to_vec()));
         Ok(())
     }
     fn authorize(&mut self, _: u32, _: [u8; 6]) -> Result<(), NetError> {
@@ -262,7 +272,11 @@ impl HostDriver for Tower {
         Ok(())
     }
     fn key(&mut self, _: u32, of: Option<[u8; 6]>, i: u8, key: &[u8]) -> Result<(), NetError> {
-        self.0.lock().unwrap().tower_keys.push((of, i, key.to_vec()));
+        self.0
+            .lock()
+            .unwrap()
+            .tower_keys
+            .push((of, i, key.to_vec()));
         Ok(())
     }
     fn open(&mut self, _: u32, mac: [u8; 6]) -> Result<(), NetError> {
@@ -351,7 +365,10 @@ fn a_phone_of_today_comes_in_with_wpa3() {
         let g = &e.guests[0];
         assert!(g.protects && g.qos && g.aid == 1);
         assert_eq!(g.rates, [0x82, 0x84, 0x0c, 0x18, 0x6c]);
-        assert_eq!(Ether::key(&e.phone_keys, None, 4), Ether::key(&e.tower_keys, None, 4));
+        assert_eq!(
+            Ether::key(&e.phone_keys, None, 4),
+            Ether::key(&e.tower_keys, None, 4)
+        );
     }
     assert_eq!(point.open(), [STA]);
 
@@ -372,11 +389,16 @@ fn an_older_one_with_wpa2_and_when_it_leaves_its_place_is_free() {
     assert!(air.lock().unwrap().is_whole());
     assert!(!air.lock().unwrap().guests[0].protects);
     let quiet = Box::new(|_| {});
-    phone.core.command(crate::wifi::Command::Disconnect(quiet), phone.now);
+    phone
+        .core
+        .command(crate::wifi::Command::Disconnect(quiet), phone.now);
     phone.run(200);
     point.tick(phone.now);
     let e = air.lock().unwrap();
-    assert_eq!((point.open().len(), e.guests.len(), e.tower_open.len()), (0, 0, 0));
+    assert_eq!(
+        (point.open().len(), e.guests.len(), e.tower_open.len()),
+        (0, 0, 0)
+    );
 }
 
 #[test]
@@ -393,7 +415,10 @@ fn another_password_does_not_come_in() {
         }
         let e = air.lock().unwrap();
         assert!(e.tower_open.is_empty() && !e.phone_open, "old: {old}");
-        assert!(e.guests.is_empty(), "nobody waits for the rest of the handshake for ever");
+        assert!(
+            e.guests.is_empty(),
+            "nobody waits for the rest of the handshake for ever"
+        );
     }
 }
 
@@ -425,7 +450,10 @@ fn no_network_where_the_card_or_the_country_says_no() {
     let air = Air::default();
     air.lock().unwrap().refuses = true;
     assert_eq!(begin(&air, HotspotBand::Auto), Err(NoHost::Refused));
-    assert!(!air.lock().unwrap().hosting, "the card is a station's again");
+    assert!(
+        !air.lock().unwrap().hosting,
+        "the card is a station's again"
+    );
 }
 
 #[test]
@@ -441,7 +469,10 @@ fn where_the_network_lies() {
     };
     // 2.4 GHz unless the person wants something else, and never 40 MHz wide
     assert_eq!(at(HotspotBand::Auto, &[]), (1, 0, 0, false));
-    assert_eq!(at(HotspotBand::Ghz24, &[(1, -30), (11, -40)]), (6, 0, 0, false));
+    assert_eq!(
+        at(HotspotBand::Ghz24, &[(1, -30), (11, -40)]),
+        (6, 0, 0, false)
+    );
     // 5 GHz: 80 MHz around channel 42, on the one with the fewest others
     assert_eq!(at(HotspotBand::Ghz5, &[]), (36, 1, 42, true));
     assert_eq!(at(HotspotBand::Ghz5, &[(36, -60)]), (40, -1, 42, true));

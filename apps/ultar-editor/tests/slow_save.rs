@@ -110,7 +110,10 @@ fn a_save_goes_on_while_another_tab_is_shown_and_the_window_waits_for_it() {
     type_text(&mut e, "neu");
     assert!(e.saving() && e.tab_names()[0].starts_with('•'));
     assert_eq!(settle(&mut e), ["doc.txt", "• مستند جديد"]);
-    assert_eq!((read(&w).as_str(), e.doc.buffer.text.as_str()), ("xold", "neu"));
+    assert_eq!(
+        (read(&w).as_str(), e.doc.buffer.text.as_str()),
+        ("xold", "neu")
+    );
     let said = shown(&mut e);
     assert!(said.contains("«\u{2068}doc.txt\u{2069}»"), "{said}");
     // closing its tab meanwhile waits for the save, asks nothing and leaves the other shown
@@ -135,7 +138,10 @@ fn a_save_goes_on_while_another_tab_is_shown_and_the_window_waits_for_it() {
     e.close_requested().unwrap();
     assert!(asking(&e), "the new document is unsaved");
     click(&mut e, "editor.ask.discard");
-    assert!(!e.take_out().contains(&Out::Close), "the other one is being saved");
+    assert!(
+        !e.take_out().contains(&Out::Close),
+        "the other one is being saved"
+    );
     ended(&mut e);
     assert!(e.take_out().contains(&Out::Close));
     assert_eq!(read(&w), "zxyold");
@@ -192,8 +198,14 @@ fn a_save_that_takes_its_time_is_told_of() {
     w.hold.store(false, Ordering::Relaxed);
     ended(&mut e);
     let after = shown(&mut e);
-    assert!(!after.contains(&closing) && !after.contains(&saving), "{after}");
-    assert!(after.contains(&line(&e, "editor.saved", "doc.txt")), "{after}");
+    assert!(
+        !after.contains(&closing) && !after.contains(&saving),
+        "{after}"
+    );
+    assert!(
+        after.contains(&line(&e, "editor.saved", "doc.txt")),
+        "{after}"
+    );
 }
 
 /// Two documents being written are counted, not named.

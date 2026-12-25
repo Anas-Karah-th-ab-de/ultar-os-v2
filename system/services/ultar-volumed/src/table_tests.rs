@@ -76,13 +76,20 @@ fn partitions_are_made_named_grown_and_deleted() {
     apply(&mut file, &t.steps(false)).unwrap();
     verified(&path);
     let mut t = gpt(&file, 512);
-    let two = [(MIB, 64 * MIB, "Fotos".into()), (100 * MIB, 64 * MIB, "صور الرحلة".into())];
+    let two = [
+        (MIB, 64 * MIB, "Fotos".into()),
+        (100 * MIB, 64 * MIB, "صور الرحلة".into()),
+    ];
     assert_eq!(names(&t), two);
     assert_eq!(t.free(), [(65 * MIB, 35 * MIB), (164 * MIB, 91 * MIB)]);
     // enlarged into the room behind it, and no further
     assert_eq!(t.grows_to(MIB), Some(99 * MIB));
     assert_eq!(t.grow(MIB, 100 * MIB), Err(TableError::Place));
-    assert_eq!(t.grow(MIB, 64 * MIB), Err(TableError::Place), "not smaller, not the same");
+    assert_eq!(
+        t.grow(MIB, 64 * MIB),
+        Err(TableError::Place),
+        "not smaller, not the same"
+    );
     t.grow(MIB, 99 * MIB).unwrap();
     assert_eq!(t.grows_to(MIB), None, "full");
     t.rename(100 * MIB, "Reise").unwrap();
@@ -128,9 +135,28 @@ fn what_does_not_fit_is_refused_and_changes_nothing() {
 fn what_another_tool_wrote_keeps_every_byte_that_is_not_changed() {
     let (path, mut file) = image("fremd", 256 << 20);
     let made = [
-        "-n", "1:2048:+100M", "-t", "1:EF00", "-c", "1:EFI System Partition", "-A", "1:set:2",
-        "-n", "2:0:+16M", "-t", "2:0C01", "-n", "3:0:+50M", "-t", "3:0700", "-c",
-        "3:Basic data partition", "-n", "5:0:+20M", "-t", "5:2700",
+        "-n",
+        "1:2048:+100M",
+        "-t",
+        "1:EF00",
+        "-c",
+        "1:EFI System Partition",
+        "-A",
+        "1:set:2",
+        "-n",
+        "2:0:+16M",
+        "-t",
+        "2:0C01",
+        "-n",
+        "3:0:+50M",
+        "-t",
+        "3:0700",
+        "-c",
+        "3:Basic data partition",
+        "-n",
+        "5:0:+20M",
+        "-t",
+        "5:2700",
     ];
     if sgdisk(&made, &path).is_none() {
         return;
@@ -236,7 +262,13 @@ fn an_mbr_and_a_bare_file_system_are_told_apart() {
 #[test]
 fn the_parts_of_an_ultar_stick_are_nobodys_files() {
     let part = |name: &str, medium| role(&LINUX_FILES, name, medium);
-    for name in ["ULTAR-INSTALL", "ULTAR-EFI", "ultar-kernel", "ultar-compat", "ULTAR-BOOTCTL"] {
+    for name in [
+        "ULTAR-INSTALL",
+        "ULTAR-EFI",
+        "ultar-kernel",
+        "ultar-compat",
+        "ULTAR-BOOTCTL",
+    ] {
         assert_eq!(part(name, false), PartRole::Ultar, "{name}");
     }
     assert_eq!(part("ultar-system-a", false), PartRole::Ultar);

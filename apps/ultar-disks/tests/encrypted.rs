@@ -60,7 +60,10 @@ fn an_encrypted_drive_is_unlocked_from_its_card() {
     press(&mut app, Target::Unlock(stick.into()));
     let (key, name) = app.notice().cloned().unwrap();
     assert_eq!(key, "disks.notice.unlock_busy");
-    assert!(name.starts_with("USB-Speicher") && name.contains("64"), "{name}");
+    assert!(
+        name.starts_with("USB-Speicher") && name.contains("64"),
+        "{name}"
+    );
     // open: its card has "Eject", and says that it is encrypted
     let mut open = encrypted();
     open[0].open = true;

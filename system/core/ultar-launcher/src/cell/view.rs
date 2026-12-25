@@ -278,7 +278,9 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
     match &plan.foreign.runtime {
         Some(runtime) => {
             bind_runtime(root, runtime)?;
-            plan.identity.iter().for_each(|ids| area_user_db(root, *ids));
+            plan.identity
+                .iter()
+                .for_each(|ids| area_user_db(root, *ids));
         }
         None => {
             let var_tmp = mount_point(root, Path::new(VAR_TMP))?;

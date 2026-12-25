@@ -328,7 +328,11 @@ fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
     );
     let stale = ultar_ui::event::ActionKind::MenuChosen(SEND_TARGET + 1);
     act(&mut app, file, stale);
-    assert_eq!(fake.borrow().mesh.sent.len(), 1, "an old choice sends nothing");
+    assert_eq!(
+        fake.borrow().mesh.sent.len(),
+        1,
+        "an old choice sends nothing"
+    );
 }
 
 #[test]

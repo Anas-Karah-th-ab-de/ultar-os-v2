@@ -111,7 +111,11 @@ mod tests {
             let p = Player::start_with(fetch, None, pcm.to_str().unwrap());
             let start = Instant::now();
             while p.status() != Now::Ended {
-                assert!(start.elapsed() < Duration::from_secs(20), "{:?}", p.status());
+                assert!(
+                    start.elapsed() < Duration::from_secs(20),
+                    "{:?}",
+                    p.status()
+                );
                 std::thread::sleep(Duration::from_millis(5));
             }
             p.heard()
@@ -131,6 +135,10 @@ mod tests {
         assert_eq!(heard, Duration::from_secs_f64(server.join().unwrap()));
         assert!(heard >= Duration::from_millis(290), "{heard:?}");
         let _ = std::fs::remove_file(&path);
-        assert_eq!(played(Path::new("/nonexistent/pcm")), Duration::ZERO, "nobody took it");
+        assert_eq!(
+            played(Path::new("/nonexistent/pcm")),
+            Duration::ZERO,
+            "nobody took it"
+        );
     }
 }

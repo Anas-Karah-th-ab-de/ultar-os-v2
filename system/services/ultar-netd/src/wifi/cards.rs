@@ -63,7 +63,10 @@ impl Cards {
         for core in &mut self.cores {
             // (one with a network of its own is no station's just now)
             let own = |i: &WifiInterface| self.own.card() == Some(i.name.as_str());
-            let still = core.interface().filter(|i| there.contains(i) || own(i)).cloned();
+            let still = core
+                .interface()
+                .filter(|i| there.contains(i) || own(i))
+                .cloned();
             core.hold(still);
         }
         for card in there {
@@ -137,7 +140,9 @@ impl Cards {
             let c = &self.cores[*i];
             let seen = c.seen();
             let signal = seen.iter().filter(|s| s.ssid == ssid);
-            let best = signal.map(|s| choose::rank(s.bss.freq_mhz, s.bss.signal_mbm)).max();
+            let best = signal
+                .map(|s| choose::rank(s.bss.freq_mhz, s.bss.signal_mbm))
+                .max();
             // (one that has not looked around yet may see it)
             let can = best.is_some() || seen.is_empty();
             (c.present(), can, c.busy_with().is_none(), best, Reverse(*i))

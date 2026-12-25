@@ -83,7 +83,10 @@ fn desk(tag: &str) -> Desk {
     std::fs::write(&control, "pcie ask\n").unwrap();
     let socket = rig.root.parent().unwrap().join("bus.sock");
     let identity = Arc::new(FixedIdentity::new(Identity::new("test.peer").unwrap()));
-    let broker = Broker::builder(Policy::allow_all()).listen(&socket, identity).start().unwrap();
+    let broker = Broker::builder(Policy::allow_all())
+        .listen(&socket, identity)
+        .start()
+        .unwrap();
     let connect = |name| Client::connect(&socket, ClientOptions::named(name)).unwrap();
     let bus = connect("desk");
     let (out, asked) = std::sync::mpsc::channel();
@@ -95,7 +98,16 @@ fn desk(tag: &str) -> Desk {
     daemon.ask_through(own).unwrap();
     let state = rig.state.clone();
     let daemon = std::thread::spawn(move || daemon.serve(&endpoint));
-    Desk { control, state, bus, asked, press, daemon, _broker: broker, _rig: rig }
+    Desk {
+        control,
+        state,
+        bus,
+        asked,
+        press,
+        daemon,
+        _broker: broker,
+        _rig: rig,
+    }
 }
 
 impl Desk {
@@ -110,14 +122,26 @@ impl Desk {
     }
 
     fn screen(&self, user: Option<&str>, locked: bool) {
-        let state = SessionState { user: user.map(str::to_owned), signed_in: Vec::new() };
+        let state = SessionState {
+            user: user.map(str::to_owned),
+            signed_in: Vec::new(),
+        };
         self.bus.publish(&LockStatus { locked }).unwrap();
         self.bus.publish(&state).unwrap();
     }
 
     fn pressed(&self, id: u64, action: &str) {
-        self.press.send(Invoked { id, action: action.into() }).unwrap();
-        self.bus.publish(&InvokedHint { sender: "test.peer".into() }).unwrap();
+        self.press
+            .send(Invoked {
+                id,
+                action: action.into(),
+            })
+            .unwrap();
+        self.bus
+            .publish(&InvokedHint {
+                sender: "test.peer".into(),
+            })
+            .unwrap();
     }
 
     fn question(&self) -> u64 {
@@ -134,7 +158,10 @@ impl Desk {
     /// Until the kernel's file starts with `line`.
     fn kernel_was_told(&self, line: &str) {
         let end = Instant::now() + WAIT;
-        while !std::fs::read_to_string(&self.control).unwrap().starts_with(line) {
+        while !std::fs::read_to_string(&self.control)
+            .unwrap()
+            .starts_with(line)
+        {
             assert!(Instant::now() < end, "{line} never came");
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -156,23 +183,32 @@ fn a_yes_reaches_the_kernel_and_only_from_an_unlocked_screen() {
     d.screen(Some("amal"), true);
     d.pressed(note, "allow");
     assert!(d.asked.recv_timeout(QUIET).is_err());
-    assert!(std::fs::read_to_string(&d.control).unwrap().starts_with("pcie ask"));
+    assert!(std::fs::read_to_string(&d.control)
+        .unwrap()
+        .starts_with("pcie ask"));
     d.screen(Some("amal"), false);
     let note = d.question();
     d.pressed(note, "allow");
     d.kernel_was_told(&format!("allow {DOCK}\n"));
     let kept = std::fs::read_to_string(d.state.join("external.toml")).unwrap();
     assert!(kept.contains(DOCK) && kept.contains("Example Dock"));
-    d.kernel_says(&format!("allowed {DOCK}\ndevice {DOCK} on 8087:5786 1 Example Dock\n"));
+    d.kernel_says(&format!(
+        "allowed {DOCK}\ndevice {DOCK} on 8087:5786 1 Example Dock\n"
+    ));
     // everybody who shows the list hears of it
     let on = |l: &ExternalDevices| l.devices.iter().any(|x| x.state == ExternalState::On);
     while !on(&states.recv_timeout(WAIT).unwrap()) {}
     assert!(d.asked.try_recv().is_err());
     // Settings takes it back
-    let reply = d.bus.call(&ForbidExternal { id: DOCK.into() }, WAIT).unwrap();
+    let reply = d
+        .bus
+        .call(&ForbidExternal { id: DOCK.into() }, WAIT)
+        .unwrap();
     assert_eq!(reply.refused, None);
     d.kernel_was_told(&format!("forbid {DOCK}\n"));
-    let nobody = AllowExternal { id: "0000000000000009".into() };
+    let nobody = AllowExternal {
+        id: "0000000000000009".into(),
+    };
     let refused = d.bus.call(&nobody, WAIT).unwrap().refused.unwrap();
     assert_eq!(refused.kind, RefusalKind::UnknownDevice);
     assert_eq!(refused.reason, Text::key("devd.error.external-unknown"));

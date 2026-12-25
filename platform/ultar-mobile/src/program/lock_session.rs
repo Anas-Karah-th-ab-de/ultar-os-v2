@@ -85,7 +85,11 @@ impl LockProgram {
             }
             // (somebody may have chosen their name while the apps of the person before ended)
             let at_work = self.state.stage != Stage::Cover;
-            let chosen = self.state.user.take().filter(|u| at_work && u.name != before);
+            let chosen = self
+                .state
+                .user
+                .take()
+                .filter(|u| at_work && u.name != before);
             self.refresh_user();
             if chosen.is_some() {
                 self.state.user = chosen;

@@ -139,10 +139,12 @@ fn ink(picture: &Picture, strip: &Strip) -> Vec<bool> {
         0.3 * r + 0.6 * g + 0.1 * b
     };
     let contrast = |x: usize| {
-        let (low, high) = (0..STEPS).step_by(2).fold((f32::MAX, f32::MIN), |(l, h), y| {
-            let v = light(x, y);
-            (l.min(v), h.max(v))
-        });
+        let (low, high) = (0..STEPS)
+            .step_by(2)
+            .fold((f32::MAX, f32::MIN), |(l, h), y| {
+                let v = light(x, y);
+                (l.min(v), h.max(v))
+            });
         high - low
     };
     let all: Vec<f32> = (0..columns).map(contrast).collect();
@@ -155,7 +157,10 @@ fn ink(picture: &Picture, strip: &Strip) -> Vec<bool> {
 pub fn cut(picture: &Picture, strip: &Strip, hole: Hole) -> Option<Hole> {
     let ink = ink(picture, strip);
     let n = ink.len() as f32;
-    let (a, b) = ((hole.from * n) as usize, ((hole.to * n) as usize).min(ink.len()));
+    let (a, b) = (
+        (hole.from * n) as usize,
+        ((hole.to * n) as usize).min(ink.len()),
+    );
     let blank = (BLANK * STEPS as f32) as usize;
     // the blanks inside the hole; at the ends of the line any blank is one
     let mut blanks: Vec<(usize, usize)> = Vec::new();
@@ -207,9 +212,8 @@ pub fn put(marks: Vec<Mark>, hole: Hole, number: Vec<Mark>, length: f32) -> Vec<
     };
     let (from, to) = (first.from, last.to);
     let word = |m: &Mark| letter(m) && m.sure >= LETTER;
-    let stays = |m: &Mark| {
-        !hole.holds(m) || word(m) || !digit(m) && !(from..=to).contains(&middle(m))
-    };
+    let stays =
+        |m: &Mark| !hole.holds(m) || word(m) || !digit(m) && !(from..=to).contains(&middle(m));
     let mut line: Vec<Mark> = marks.into_iter().filter(stays).collect();
     let at = line.iter().filter(|m| middle(m) < from).count();
     let space = |at: f32| Mark {
@@ -288,7 +292,10 @@ mod tests {
         assert_eq!(read::seen(&own), "٪١٥");
         assert!(unsure(&own) == (weight(&own) < 0.85 * 3.0));
         // put back it is the same line, the colon still behind the word
-        assert_eq!(text(&put(arabic.clone(), hole, own.clone(), 10.0)), "ر: ١٥٪ م");
+        assert_eq!(
+            text(&put(arabic.clone(), hole, own.clone(), 10.0)),
+            "ر: ١٥٪ م"
+        );
         assert_eq!(put(arabic.clone(), hole, Vec::new(), 10.0), arabic);
         // in a short line the same places are close together: no blank before the colon
         assert_eq!(text(&put(arabic, hole, own, 3.0)), "ر:١٥٪ م");

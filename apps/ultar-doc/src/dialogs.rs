@@ -216,12 +216,7 @@ impl App {
             .add(parent, Text::new(label).color(ColorRole::TextMuted))
     }
 
-    fn dialog_body(
-        &mut self,
-        dialog: NodeId,
-        ask: &Ask,
-        high: Option<f32>,
-    ) -> Result<(), UiError> {
+    fn dialog_body(&mut self, dialog: NodeId, ask: &Ask, high: Option<f32>) -> Result<(), UiError> {
         match ask {
             Ask::Unsaved { .. } => {
                 self.muted(dialog, Label::key("doc.ask.message"))?;

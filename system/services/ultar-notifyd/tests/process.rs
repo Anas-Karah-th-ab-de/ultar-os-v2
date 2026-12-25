@@ -225,7 +225,12 @@ fn each_person_finds_only_their_own_notifications() {
     let world = World::new(
         "notes-person",
         POLICY,
-        &["system.notifyd", "system.shell", "app.chat", "system.updated"],
+        &[
+            "system.notifyd",
+            "system.shell",
+            "app.chat",
+            "system.updated",
+        ],
     );
     world.person_in_front(Some("anna"));
     let mut daemon = start(&world);
@@ -239,13 +244,19 @@ fn each_person_finds_only_their_own_notifications() {
         action: "reply".into(),
     };
     assert_eq!(call(&shell, &reply).unwrap().outcome, NoteOutcome::Done);
-    assert_eq!(dismissed.recv_timeout(WAIT).unwrap(), Dismissed { id: pressed });
+    assert_eq!(
+        dismissed.recv_timeout(WAIT).unwrap(),
+        Dismissed { id: pressed }
+    );
     let listed = || {
         let notes = call(&shell, &List {}).unwrap().notes;
         notes.iter().map(|n| n.id).collect::<Vec<_>>()
     };
     world.person_in_front(None);
-    assert_eq!(dismissed.recv_timeout(WAIT).unwrap(), Dismissed { id: open });
+    assert_eq!(
+        dismissed.recv_timeout(WAIT).unwrap(),
+        Dismissed { id: open }
+    );
     assert_eq!(listed(), [update]);
     assert!(call(&chat, &TakeInvoked {}).unwrap().invoked.is_empty());
     let later = post(&chat);
@@ -254,12 +265,18 @@ fn each_person_finds_only_their_own_notifications() {
     assert_eq!(listed(), [update, later]);
     // she comes back, without a moment of nobody in between
     world.person_in_front(Some("anna"));
-    assert_eq!(dismissed.recv_timeout(WAIT).unwrap(), Dismissed { id: later });
+    assert_eq!(
+        dismissed.recv_timeout(WAIT).unwrap(),
+        Dismissed { id: later }
+    );
     assert_eq!(listed(), [open, update]);
     // an account that is removed: what waited for that person is gone
     world.accounts_removed(&["bert"]);
     world.person_in_front(Some("bert"));
-    assert_eq!(dismissed.recv_timeout(WAIT).unwrap(), Dismissed { id: open });
+    assert_eq!(
+        dismissed.recv_timeout(WAIT).unwrap(),
+        Dismissed { id: open }
+    );
     assert_eq!(listed(), [update]);
     assert_eq!(daemon.terminate(), Some(0));
 }

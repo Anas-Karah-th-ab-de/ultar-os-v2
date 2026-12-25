@@ -205,7 +205,11 @@ mod tests {
         for before in ["aus", "nur 192.0.2.9 51820", "start"] {
             std::fs::write(control(&r), before).unwrap();
             k(&r).looking().unwrap();
-            assert_eq!(std::fs::read_to_string(control(&r)).unwrap(), "aus", "{before}");
+            assert_eq!(
+                std::fs::read_to_string(control(&r)).unwrap(),
+                "aus",
+                "{before}"
+            );
         }
         let k = k(&r);
         k.server(&"198.51.100.7:51820".parse().unwrap()).unwrap();

@@ -109,7 +109,12 @@ fn read(text: &str) -> Vec<ExternalDevice> {
         let name = words.nth(1).filter(|_| device).unwrap_or_default();
         found.push(ExternalDevice {
             id: id.to_owned(),
-            name: name.trim().chars().filter(|c| !c.is_control()).take(NAME).collect(),
+            name: name
+                .trim()
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(NAME)
+                .collect(),
             hardware,
             state,
         });
@@ -154,7 +159,10 @@ impl External {
             id: id.clone(),
             name: name.clone(),
         });
-        let saved = Saved { format: 1, device: device.collect() };
+        let saved = Saved {
+            format: 1,
+            device: device.collect(),
+        };
         let text = toml::to_string(&saved).map_err(std::io::Error::other)?;
         let dir = self.file.parent().unwrap_or(Path::new("/"));
         std::fs::create_dir_all(dir)?;
@@ -183,7 +191,11 @@ impl External {
         let ask = seen.iter().filter(new).cloned().collect();
         let changed = seen != self.seen;
         self.seen = seen;
-        Changes { ask, withdraw, changed }
+        Changes {
+            ask,
+            withdraw,
+            changed,
+        }
     }
 
     /// The person is being asked about `id`: the question has the number `note`.
@@ -209,7 +221,12 @@ impl External {
         for (id, name) in &self.allowed {
             if !all.iter().any(|d| d.id == *id) {
                 let (name, state) = (name.clone(), ExternalState::Known);
-                all.push(ExternalDevice { id: id.clone(), name, hardware: None, state });
+                all.push(ExternalDevice {
+                    id: id.clone(),
+                    name,
+                    hardware: None,
+                    state,
+                });
             }
         }
         let order = |s: ExternalState| match s {
@@ -230,9 +247,14 @@ impl External {
         let unknown = || refuse(RefusalKind::UnknownDevice, "devd.error.external-unknown");
         let device = self.known(id).ok_or_else(unknown)?;
         if own_id(id) && !self.allowed.contains_key(id) && self.allowed.len() >= MOST {
-            return Err(refuse(RefusalKind::WrongPhase, "devd.error.external-too-many"));
+            return Err(refuse(
+                RefusalKind::WrongPhase,
+                "devd.error.external-too-many",
+            ));
         }
-        self.kernel.tell(&format!("allow {id}\n")).map_err(|_| unknown())?;
+        self.kernel
+            .tell(&format!("allow {id}\n"))
+            .map_err(|_| unknown())?;
         self.asked.insert(id.to_owned(), None);
         if own_id(id) {
             self.allowed.insert(id.to_owned(), device.name);
@@ -248,7 +270,10 @@ impl External {
         self.known(id).ok_or_else(unknown)?;
         match self.kernel.tell(&format!("forbid {id}\n")) {
             Err(e) if e.raw_os_error() == Some(EBUSY) => {
-                return Err(refuse(RefusalKind::WrongPhase, "devd.error.external-in-use"));
+                return Err(refuse(
+                    RefusalKind::WrongPhase,
+                    "devd.error.external-in-use",
+                ));
             }
             Err(_) if !self.allowed.contains_key(id) => return Err(unknown()),
             _ => {}

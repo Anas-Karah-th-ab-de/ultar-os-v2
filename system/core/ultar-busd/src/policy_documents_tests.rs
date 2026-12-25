@@ -160,8 +160,17 @@ fn only_the_picture_viewer_hands_the_desktop_a_background() {
     let images = id("app.images");
     for call in ["wallpaper_room", "wallpaper"] {
         assert!(policy.may_call(&images, "shell", call), "{call}");
-        for other in ["app.files", "app.media", "app.stranger", "system.agentd", "nobody"] {
-            assert!(!policy.may_call(&id(other), "shell", call), "{other} {call}");
+        for other in [
+            "app.files",
+            "app.media",
+            "app.stranger",
+            "system.agentd",
+            "nobody",
+        ] {
+            assert!(
+                !policy.may_call(&id(other), "shell", call),
+                "{other} {call}"
+            );
         }
     }
     assert!(policy.may_pass_fd(&images, "shell", "wallpaper"));

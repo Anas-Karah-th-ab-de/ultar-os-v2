@@ -65,11 +65,7 @@ impl ImagesApp {
     }
 
     /// The one button below the message of a window without a picture.
-    pub(crate) fn state_button(
-        &mut self,
-        state: NodeId,
-        command: Command,
-    ) -> Result<(), UiError> {
+    pub(crate) fn state_button(&mut self, state: NodeId, command: Command) -> Result<(), UiError> {
         let variant = match command {
             Command::Open => ButtonVariant::Primary,
             _ => ButtonVariant::Plain,

@@ -46,7 +46,12 @@ fn the_switch_has_an_effect_and_the_keys_are_listed_while_it_reads() {
 
 #[test]
 fn a_device_without_a_voice_says_so() {
-    let mut app = tall(&world(state(false, false)), Lang::En, "accessibility", 900.0);
+    let mut app = tall(
+        &world(state(false, false)),
+        Lang::En,
+        "accessibility",
+        900.0,
+    );
     assert!(said(&mut app).contains("no voice on this device"));
     let mut app = tall(&world(state(false, true)), Lang::En, "accessibility", 900.0);
     assert!(!said(&mut app).contains("no voice"));

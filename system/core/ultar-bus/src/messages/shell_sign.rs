@@ -63,7 +63,10 @@ mod tests {
     fn a_sign_round_trips() {
         for token in [None, Some(u64::MAX)] {
             let reply = SignReply { token };
-            assert_eq!(decode::<SignReply>(&encode(&reply).unwrap()).unwrap(), reply);
+            assert_eq!(
+                decode::<SignReply>(&encode(&reply).unwrap()).unwrap(),
+                reply
+            );
         }
         assert_eq!(decode::<Sign>(&encode(&Sign {}).unwrap()).unwrap(), Sign {});
         assert_eq!((Sign::SERVICE, Sign::METHOD), ("shell", "sign"));

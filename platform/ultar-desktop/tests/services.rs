@@ -189,7 +189,10 @@ fn the_power_menu_follows_power_actions_and_the_session() {
     assert_eq!(calls[2], vec![Effect::Service(Call::PowerOff)]);
     assert_eq!(calls[3], vec![Effect::Service(Call::SignOut)]);
     let switch = vec![Effect::Service(Call::SwitchUser)];
-    assert_eq!(calls[4], switch, "the session ends, the sign-in offers the accounts");
+    assert_eq!(
+        calls[4], switch,
+        "the session ends, the sign-in offers the accounts"
+    );
     let entries = h.shell.d.svc.power_entries();
     assert_eq!(
         entries,

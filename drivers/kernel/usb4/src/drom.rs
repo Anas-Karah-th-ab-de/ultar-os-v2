@@ -22,7 +22,12 @@ const NAME: usize = 48;
 
 /// `n` dwords (at most 16) from dword `at` of the DROM.
 fn dwords(c: &mut impl Cfg, route: Route, at: usize, n: usize) -> Result<Vec<u32>> {
-    ops::run(c, route, router::OP_DROM_READ, (n as u32 & 0xf) << 15 | (at as u32) << 2)?;
+    ops::run(
+        c,
+        route,
+        router::OP_DROM_READ,
+        (n as u32 & 0xf) << 15 | (at as u32) << 2,
+    )?;
     ops::data(c, route, n)
 }
 
@@ -94,18 +99,32 @@ mod t {
 
     #[test]
     fn both_kinds_of_drom_name_maker_and_model() {
-        let e: &[(u8, &[u8])] = &[(0x81, &[1, 2]), (1, b"Example Corp\0"), (2, b"Dock 14\0"), (9, &[0; 14])];
+        let e: &[(u8, &[u8])] = &[
+            (0x81, &[1, 2]),
+            (1, b"Example Corp\0"),
+            (2, b"Dock 14\0"),
+            (9, &[0; 14]),
+        ];
         assert_eq!(words(&made(1, e)).as_deref(), Some("Example Corp Dock 14"));
         assert_eq!(words(&made(3, e)).as_deref(), Some("Example Corp Dock 14"));
-        assert_eq!(words(&made(3, &[(2, b"Only a model")])).as_deref(), Some("Only a model"));
+        assert_eq!(
+            words(&made(3, &[(2, b"Only a model")])).as_deref(),
+            Some("Only a model")
+        );
     }
 
     #[test]
     fn a_name_is_a_few_letters_and_nothing_else() {
         // line breaks, control and direction characters would let a device write into the question itself
         let evil = "Dock\n\u{202e}\u{7}<b>allow</b> \u{0645}";
-        assert_eq!(words(&made(3, &[(1, evil.as_bytes())])).as_deref(), Some("Dockballow/b \u{0645}"));
-        assert_eq!(words(&made(3, &[(1, &[b'x'; 200])])).map(|n| n.len()), Some(NAME));
+        assert_eq!(
+            words(&made(3, &[(1, evil.as_bytes())])).as_deref(),
+            Some("Dockballow/b \u{0645}")
+        );
+        assert_eq!(
+            words(&made(3, &[(1, &[b'x'; 200])])).map(|n| n.len()),
+            Some(NAME)
+        );
         assert_eq!(words(&made(3, &[(1, &[0xff, 0xfe]), (2, b"\0")])), None);
     }
 

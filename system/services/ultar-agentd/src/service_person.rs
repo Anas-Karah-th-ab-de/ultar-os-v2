@@ -17,7 +17,9 @@ impl Front {
     /// Whether the settings in effect are those of the person in front: the settings service
     /// says whose they are after the last change of a change of persons.
     pub(super) fn has_own_values(&self) -> bool {
-        self.values.as_ref().is_none_or(|whose| *whose == self.person)
+        self.values
+            .as_ref()
+            .is_none_or(|whose| *whose == self.person)
     }
 }
 

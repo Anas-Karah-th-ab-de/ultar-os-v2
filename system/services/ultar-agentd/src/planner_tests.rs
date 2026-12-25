@@ -178,20 +178,36 @@ fn what_was_looked_at_after_a_failure_is_not_the_answer() {
     let read = |place: &str| {
         format!(r#"{{"tool":"office_read","args":{{"tool":"docx_get_text","place":"{place}"}}}}"#)
     };
-    let (one, two) = (read("files://home/usb/a.pdf"), read("files://home/USB/a.pdf"));
+    let (one, two) = (
+        read("files://home/usb/a.pdf"),
+        read("files://home/USB/a.pdf"),
+    );
     let storage = r#"{"tool":"storage","args":{}}"#;
     let lost = [one.as_str(), two.as_str(), storage, storage];
-    let model = script(&[&lost[..], &[r#"{"say":"I did not find a.pdf on the drive."}"#]].concat());
+    let model = script(
+        &[
+            &lost[..],
+            &[r#"{"say":"I did not find a.pdf on the drive."}"#],
+        ]
+        .concat(),
+    );
     let a = ask(&model, &device, &Limits::default());
     assert!(words(&a).contains("did not find"), "{a:?}");
-    assert_eq!(*device.used.borrow(), ["office_read", "office_read", "storage"]);
+    assert_eq!(
+        *device.used.borrow(),
+        ["office_read", "office_read", "storage"]
+    );
     assert!(model.told.borrow().last().unwrap().contains(CLOSE));
     // a model that has no words then: the helper says itself that it did not work
     let b = ask(&script(&lost), &device, &Limits::default());
     assert_eq!(b.text.key, "agent.tried");
     // another reader that worked is the way: what it read is the answer, as before
     let file = r#"{"tool":"file_read","args":{"place":"files://documents/a.docx"}}"#;
-    let c = ask(&script(&[one.as_str(), file, file]), &device, &Limits::default());
+    let c = ask(
+        &script(&[one.as_str(), file, file]),
+        &device,
+        &Limits::default(),
+    );
     assert_eq!(c.text.key, "agent.says");
 }
 
@@ -210,9 +226,15 @@ fn asked_enough_ends_the_work() {
     let change = r#"{"tool":"sheet_write","args":{"place":"files://documents/a.csv"}}"#;
     let model = script(&[change, r#"{"say":"It did not work."}"#, change]);
     let a = answer("do it", Brain::Local, &model, &Vain, &Limits::default());
-    assert_eq!((a.steps.len(), words(&a).contains("did not work")), (1, true));
+    assert_eq!(
+        (a.steps.len(), words(&a).contains("did not work")),
+        (1, true)
+    );
     let told = model.told.borrow()[1].clone();
-    assert!(told.contains(CLOSE) && !told.contains("Other tools"), "{told}");
+    assert!(
+        told.contains(CLOSE) && !told.contains("Other tools"),
+        "{told}"
+    );
 }
 
 /// The helper installs nothing (OFFEN-PLAN 5.5a): the model offers the page, not the installing.

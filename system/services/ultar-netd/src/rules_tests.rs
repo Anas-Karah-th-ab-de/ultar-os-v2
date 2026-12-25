@@ -77,15 +77,26 @@ fn odd_rules_are_refused_and_the_list_is_bounded() {
         rule(wired("eth0"), false, Some(METRIC_MAX + 1)),
         with(wifi("a"), vec!["firma..example".into()]),
         with(wifi("a"), vec!["x\nnameserver 1.2.3.4".into()]),
-        with(wifi("a"), (0..=DOMAINS_MAX).map(|i| format!("a{i}")).collect()),
+        with(
+            wifi("a"),
+            (0..=DOMAINS_MAX).map(|i| format!("a{i}")).collect(),
+        ),
         rule(NetworkId::Vpn, true, None),
     ] {
         assert!(!rules.set(bad.clone()), "{bad:?}");
     }
     // the ways people write an ending
-    for typed in ["firma.example", "*.Firma.example", ".firma.example", " firma.example. "] {
+    for typed in [
+        "firma.example",
+        "*.Firma.example",
+        ".firma.example",
+        " firma.example. ",
+    ] {
         assert!(rules.set(with(NetworkId::Vpn, vec![typed.into()])));
-        assert_eq!(rules.of(&NetworkId::Vpn).unwrap().domains, ["firma.example"]);
+        assert_eq!(
+            rules.of(&NetworkId::Vpn).unwrap().domains,
+            ["firma.example"]
+        );
     }
     for i in 0..MOST + 3 {
         assert!(rules.set(rule(wifi(&format!("n{i}")), true, None)));
@@ -108,7 +119,10 @@ fn rules_of_the_layout_before_are_kept() {
     };
     store::save(&dir.join(OLD), &old).unwrap();
     let rules = Rules::load(&dir);
-    let want = [rule(wifi("Telefon"), true, None), rule(wired("eth0"), false, Some(7))];
+    let want = [
+        rule(wifi("Telefon"), true, None),
+        rule(wired("eth0"), false, Some(7)),
+    ];
     assert_eq!(rules.all(), want);
     rules.save(&dir).unwrap();
     assert!(!dir.join(OLD).exists());
@@ -126,15 +140,24 @@ fn an_apps_rule_goes_by_its_user_and_ends_with_the_app() {
     let mut a = AppList::default();
     assert!(a.set(app("photos", AppNetworks::Unmetered), 20003));
     assert!(a.set(app("bank", only(vec![wifi("Zuhause")])), 20004));
-    assert!(!a.set(app("bank", only(vec![])), 20004), "no network at all is `Blocked`");
+    assert!(
+        !a.set(app("bank", only(vec![])), 20004),
+        "no network at all is `Blocked`"
+    );
     assert!(!a.set(app("", AppNetworks::Blocked), 20004));
     assert_eq!(a.users().map(|u| u.0).collect::<Vec<_>>(), [20003, 20004]);
     let now = installed("# header\n20003 = \"photos\"\n20009 = \"bank\"\nunsinn\n7 = x\n");
     assert_eq!(now.len(), 2);
     let uid = |app: &str| now.iter().find(|i| i.1 == app).map(|i| i.0);
-    assert!(a.follow(uid) && !a.follow(uid), "installed anew: another user");
+    assert!(
+        a.follow(uid) && !a.follow(uid),
+        "installed anew: another user"
+    );
     assert_eq!(a.users().map(|u| u.0).collect::<Vec<_>>(), [20003, 20009]);
-    assert!(a.follow(|app| (app == "bank").then_some(20009)), "photos is gone");
+    assert!(
+        a.follow(|app| (app == "bank").then_some(20009)),
+        "photos is gone"
+    );
     assert!(a.set(app("bank", AppNetworks::Any), 20009) && a.all().is_empty());
 }
 

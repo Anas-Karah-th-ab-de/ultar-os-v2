@@ -225,7 +225,13 @@ fn beside(h: &mut Harness) -> Vec<(f64, f64)> {
         let c = w.content();
         (f64::from(c.x + c.w / 2), f64::from(c.y + c.h / 2))
     };
-    h.comp.state.windows.iter_mut().enumerate().map(place).collect()
+    h.comp
+        .state
+        .windows
+        .iter_mut()
+        .enumerate()
+        .map(place)
+        .collect()
 }
 
 /// The app's window and beside it one of another app; the middle of that one.
@@ -293,7 +299,11 @@ fn text_of_the_app_is_dropped_on_another_app() {
     assert_eq!(Args::of(target.last().unwrap()).s(), "UTF8_STRING");
     l.wait(source, ACTION);
     let action = l.app.wl.take(source, ACTION);
-    assert_eq!(Args::of(action.last().unwrap()).u(), COPY, "a copy, no move");
+    assert_eq!(
+        Args::of(action.last().unwrap()).u(),
+        COPY,
+        "a copy, no move"
+    );
 
     l.primary(false);
     l.wait(source, DROPPED);
@@ -330,7 +340,10 @@ fn what_may_only_be_moved_is_for_no_other_app() {
         _ => None,
     });
     let types = types.expect("something is over it");
-    assert!(!types.iter().any(|t| t == CLIP_TEXT_MIME || t == TAB), "{types:?}");
+    assert!(
+        !types.iter().any(|t| t == CLIP_TEXT_MIME || t == TAB),
+        "{types:?}"
+    );
     // even if it takes that, there is nothing to read
     l.primary(false);
     peer.pump(&mut l.h.comp);
@@ -373,7 +386,10 @@ fn text_of_another_app_is_dropped_on_the_app() {
     let (mut l, mut peer, there) = with_peer("dragin");
     let (enter, offer) = peer_drags(&mut l, &mut peer, there);
     let first = |d: &Vec<DragEvent>| d.iter().any(|d| *d == DragEvent::Taken { taken: true });
-    assert!(!first(&drags(&mut peer, &mut l)), "the app said nothing yet");
+    assert!(
+        !first(&drags(&mut peer, &mut l)),
+        "the app said nothing yet"
+    );
     let args = [Arg::U(enter), Arg::S("text/plain")];
     l.app.wl.send(offer, ACCEPT, &args);
     let wanted = [Arg::U(COPY), Arg::U(COPY)];

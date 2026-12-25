@@ -164,7 +164,10 @@ pub(super) fn set(
     let kind = kind(&a).ok_or(EditError::Missing)?;
     let from = box4(a.get::<Rect>(b"Rect").ok_or(bad)?);
     let to_user = p.initial_transform(false).to_kurbo().inverse();
-    let (c, d) = (user(&to_user, (to[0], to[1])), user(&to_user, (to[2], to[3])));
+    let (c, d) = (
+        user(&to_user, (to[0], to[1])),
+        user(&to_user, (to[2], to[3])),
+    );
     let mut new = box4(Rect::new(c.0, c.1, d.0, d.1));
     if kind == PieceKind::Note {
         // the icon hangs at its upper left corner

@@ -98,7 +98,10 @@ pub const WIRED: &[(&str, &str)] = &[
     // first day of the week, the order of day, month and year, the names of the months, the
     // Hijri date and the signs in numbers. The shells, the lock screens and this window follow
     // at once, the launcher hands it to every app it starts.
-    ("datetime.clock_format", "shell + lock + launcher + settings"),
+    (
+        "datetime.clock_format",
+        "shell + lock + launcher + settings",
+    ),
     ("region.first_weekday", "shell + launcher"),
     ("region.format.date", "launcher + settings"),
     ("region.month_names", "shell + lock + launcher + settings"),
@@ -142,7 +145,10 @@ pub const WIRED: &[(&str, &str)] = &[
     ("windows.edge_snap", "displayd + compositor"),
     ("windows.focus_mode", "displayd + compositor"),
     ("windows.hot_corner", "displayd + compositor"),
-    ("windows.switch_current_workspace_only", "displayd + compositor"),
+    (
+        "windows.switch_current_workspace_only",
+        "displayd + compositor",
+    ),
     ("workspaces.mode", "displayd + compositor + shell"),
     ("workspaces.count", "displayd + compositor"),
     ("workspaces.primary_display_only", "displayd + compositor"),

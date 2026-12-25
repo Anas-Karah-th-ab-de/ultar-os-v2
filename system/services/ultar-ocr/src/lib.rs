@@ -147,11 +147,7 @@ impl Engine {
 
     /// Whether the page is upside down: its longest lines are read with little certainty, and from
     /// the other end with much more.
-    fn upside_down(
-        &mut self,
-        picture: &Picture,
-        read: &[(Strip, Reading)],
-    ) -> TractResult<bool> {
+    fn upside_down(&mut self, picture: &Picture, read: &[(Strip, Reading)]) -> TractResult<bool> {
         let mut longest: Vec<&(Strip, Reading)> = read.iter().collect();
         longest.sort_by(|a, b| b.0.w.total_cmp(&a.0.w));
         longest.truncate(ASKED);
@@ -214,7 +210,10 @@ mod tests {
             let read = |text: &&str| (strip, ((*text).to_owned(), 0.9));
             lines.iter().map(read).collect()
         };
-        assert!(from_the_right(&page(&["\u{627}\u{644}\u{627}\u{633}\u{645}", "19,90"])));
+        assert!(from_the_right(&page(&[
+            "\u{627}\u{644}\u{627}\u{633}\u{645}",
+            "19,90"
+        ])));
         assert!(!from_the_right(&page(&["Name", "19,90"])));
         assert!(!from_the_right(&page(&["\u{634}\u{627}\u{64a}", "Tea"])));
     }

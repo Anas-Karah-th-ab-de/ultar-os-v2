@@ -194,7 +194,9 @@ impl Network {
     /// An authentication frame: algorithm, transaction, status, and what follows them.
     pub fn auth(&self, to: Mac, fields: [u16; 3], body: &[u8]) -> Vec<u8> {
         let mut f = header(fc::AUTH, to, self.bssid);
-        fields.iter().for_each(|v| f.extend_from_slice(&v.to_le_bytes()));
+        fields
+            .iter()
+            .for_each(|v| f.extend_from_slice(&v.to_le_bytes()));
         f.extend_from_slice(body);
         f
     }
@@ -208,7 +210,11 @@ impl Network {
         again: bool,
         wait: Option<u32>,
     ) -> Vec<u8> {
-        let kind = if again { fc::REASSOC_RESP } else { fc::ASSOC_RESP };
+        let kind = if again {
+            fc::REASSOC_RESP
+        } else {
+            fc::ASSOC_RESP
+        };
         let mut f = header(kind, to, self.bssid);
         f.extend_from_slice(&self.capability().to_le_bytes());
         f.extend_from_slice(&status.to_le_bytes());
@@ -312,7 +318,11 @@ fn body_of<const N: usize>(ies: &[u8], id: u8) -> Option<[u8; N]> {
 fn wish(body: &[u8], again: bool) -> Option<Wish> {
     // (a station that comes from another access point names it first)
     let ies = body.get(if again { 10 } else { 4 }..)?;
-    let rates = |id| ie::elements(ies).find(|(i, _)| *i == id).map_or(&[][..], |(_, b)| b);
+    let rates = |id| {
+        ie::elements(ies)
+            .find(|(i, _)| *i == id)
+            .map_or(&[][..], |(_, b)| b)
+    };
     let wmm = |(i, b): (u8, &[u8])| i == ie::VENDOR && b.starts_with(&[0x00, 0x50, 0xf2, 2, 0]);
     Some(Wish {
         ssid: ie::ssid(ies)?,

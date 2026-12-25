@@ -141,14 +141,20 @@ fn wrong(engine: &mut Engine, picture: &Picture, wanted: &[&str], what: &str) ->
     let lines = engine.recognize(picture).unwrap();
     eprintln!("{what} ({}x{}): {:?}", picture.w, picture.h, t.elapsed());
     let said = |i: usize| lines.get(i).map_or("", |l| l.text.trim());
-    let wrong: Vec<usize> = (0..wanted.len()).map(|i| distance(said(i), wanted[i])).collect();
+    let wrong: Vec<usize> = (0..wanted.len())
+        .map(|i| distance(said(i), wanted[i]))
+        .collect();
     for (i, d) in wrong.iter().enumerate() {
         let (sure, turn) = lines
             .get(i)
             .map_or((0.0, 0.0), |l| (l.sure, l.strip.turn.to_degrees()));
         eprintln!("  {d} wrong, {sure:.2}, {turn:.1} degrees: {}", said(i));
     }
-    assert_eq!(lines.len(), wanted.len(), "{what}: every line is found, once");
+    assert_eq!(
+        lines.len(),
+        wanted.len(),
+        "{what}: every line is found, once"
+    );
     wrong
 }
 

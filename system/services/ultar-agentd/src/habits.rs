@@ -79,7 +79,12 @@ impl Habit {
             let apart = of_day(**at, offset).abs_diff(clock);
             apart.min(DAY - apart) <= NEAR && **at + WINDOW > now && **at <= now
         };
-        let days: BTreeSet<u64> = self.times.iter().filter(near).map(|at| day(*at, offset)).collect();
+        let days: BTreeSet<u64> = self
+            .times
+            .iter()
+            .filter(near)
+            .map(|at| day(*at, offset))
+            .collect();
         days.iter().filter(|d| **d != day(now, offset)).count()
     }
 
@@ -120,7 +125,9 @@ impl Habits {
         let part = self.file.with_extension("part");
         let mut file = std::fs::OpenOptions::new();
         let file = file.write(true).create(true).truncate(true).mode(0o600);
-        let written = file.open(&part).and_then(|mut f| f.write_all(text.as_bytes()));
+        let written = file
+            .open(&part)
+            .and_then(|mut f| f.write_all(text.as_bytes()));
         written.is_ok() && std::fs::rename(&part, &self.file).is_ok()
     }
 
@@ -182,7 +189,9 @@ impl Habits {
             if yes {
                 h.no = 0;
             } else {
-                let rest = REST.get(usize::from(h.no)).map_or(u64::MAX, |rest| now + rest);
+                let rest = REST
+                    .get(usize::from(h.no))
+                    .map_or(u64::MAX, |rest| now + rest);
                 h.rest_until = rest;
                 h.no = h.no.saturating_add(1);
             }
@@ -220,29 +229,43 @@ mod tests {
         h.note("start_usual", "Arbeit", morning(3) - 1_800);
         let work = Some(("start_usual".to_owned(), "Arbeit".to_owned()));
         assert_eq!(due(&h, morning(4)), work);
-        assert_eq!(due(&h, morning(4) + 6 * 3_600), None, "not in the afternoon");
+        assert_eq!(
+            due(&h, morning(4) + 6 * 3_600),
+            None,
+            "not in the afternoon"
+        );
         assert_eq!(due(&h, morning(20)), None, "two weeks later it is none");
         // around midnight: ten to twelve and ten past are the same time
         for n in 0..3 {
             h.note("mute", "true", morning(n) + 16 * 3_600 - 600 + n * 600);
         }
         let quiet = h.due(morning(3) + 16 * 3_600 + 60, 0).unwrap();
-        assert_eq!((quiet.tool.as_str(), quiet.value.as_str()), ("mute", "true"));
+        assert_eq!(
+            (quiet.tool.as_str(), quiet.value.as_str()),
+            ("mute", "true")
+        );
         // the day is the person's: 23:30 UTC is the next morning in Riyadh
-        assert_eq!(day(morning(0) + 15 * 3_600 + 1_800, 3 * 3_600), day(morning(1), 0));
+        assert_eq!(
+            day(morning(0) + 15 * 3_600 + 1_800, 3 * 3_600),
+            day(morning(1), 0)
+        );
     }
 
     #[test]
     fn it_is_proposed_once_a_day_and_not_now_lets_it_rest() {
         let h = habits("rest");
-        let ask = |from: u64| (from..from + 3).for_each(|n| h.note("open_app", "files", morning(n)));
+        let ask =
+            |from: u64| (from..from + 3).for_each(|n| h.note("open_app", "files", morning(n)));
         ask(0);
         h.note("open_app", "files", morning(3));
         assert_eq!(due(&h, morning(3) + 600), None, "done today already");
         let habit = h.due(morning(4), 0).unwrap();
         h.proposed(&habit, morning(4));
         assert_eq!(due(&h, morning(4) + 1_200), None);
-        assert!(due(&h, morning(5)).is_some(), "the next day it is proposed again");
+        assert!(
+            due(&h, morning(5)).is_some(),
+            "the next day it is proposed again"
+        );
         h.answered(&habit, false, morning(5));
         ask(6);
         assert_eq!(due(&h, morning(10)), None);

@@ -96,7 +96,17 @@ mod tests {
         ]);
         assert_eq!(list(good.clone()), Ok(good));
         let bad = [
-            "", ":a.b", "fd:", "owns:a", "A.b", "a b", "hears:a:b", "a.b\n", "*", "a*", "*.b",
+            "",
+            ":a.b",
+            "fd:",
+            "owns:a",
+            "A.b",
+            "a b",
+            "hears:a:b",
+            "a.b\n",
+            "*",
+            "a*",
+            "*.b",
         ];
         for bad in bad {
             assert_eq!(list(of(&[bad])), Err(ManifestError::Permission), "{bad:?}");
@@ -111,8 +121,14 @@ mod tests {
     fn an_update_asks_for_more_only_when_it_is_more() {
         let wide = |new: &[&str], old: &[&str]| more(&of(new), &of(old));
         // the same, said more exactly than before
-        assert!(!wide(&["settings.get", "hears:settings.changed"], &["settings.*"]));
-        assert!(!wide(&["offers:doc", "fd:launcher.pick"], &["doc", "launcher.pick"]));
+        assert!(!wide(
+            &["settings.get", "hears:settings.changed"],
+            &["settings.*"]
+        ));
+        assert!(!wide(
+            &["offers:doc", "fd:launcher.pick"],
+            &["doc", "launcher.pick"]
+        ));
         assert!(!wide(&[], &["a.b"]));
         assert!(!wide(&["a.b"], &["fd:a.b"]));
         // more

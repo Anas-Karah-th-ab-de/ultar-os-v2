@@ -167,10 +167,8 @@ pub fn assert_inside(app: &mut ImagesApp, nodes: &[Option<NodeId>], what: &str) 
     for (i, node) in nodes.iter().enumerate() {
         let r = app.ui.rect(node.unwrap_or_else(|| panic!("{what}: {i}")));
         let r = r.unwrap_or_else(|| panic!("{what}: {i} has no place"));
-        let inside = r.x >= -0.1
-            && r.y >= -0.1
-            && r.x + r.w <= size.w + 0.5
-            && r.y + r.h <= size.h + 0.5;
+        let inside =
+            r.x >= -0.1 && r.y >= -0.1 && r.x + r.w <= size.w + 0.5 && r.y + r.h <= size.h + 0.5;
         assert!(inside && r.w > 0.0, "{what}: {i} at {r:?} in {size:?}");
     }
 }

@@ -113,7 +113,8 @@ impl ImagesApp {
         } else {
             (Tone::Danger, "images.wallpaper.failed")
         };
-        self.ui.show_toast(Toast::new(TOAST, tone, Label::key(key)))?;
+        self.ui
+            .show_toast(Toast::new(TOAST, tone, Label::key(key)))?;
         Ok(true)
     }
 }

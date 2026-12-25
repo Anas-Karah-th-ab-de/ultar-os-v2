@@ -165,7 +165,11 @@ fn ext4_of_every_size_is_sound_and_grows() {
         assert!(out.status.success(), "e2fsck: {said}");
     };
     let odd = (5u64 << 30) + 123 * 4096 + 512;
-    for (size, to) in [(64u64 << 20, 192u64 << 20), (odd, 9 << 30), (100 << 30, 300 << 30)] {
+    for (size, to) in [
+        (64u64 << 20, 192u64 << 20),
+        (odd, 9 << 30),
+        (100 << 30, 300 << 30),
+    ] {
         let name = format!("ultar-volumed-{}-grows-{size}", std::process::id());
         let img = std::env::temp_dir().join(name);
         let mut how = std::fs::OpenOptions::new();

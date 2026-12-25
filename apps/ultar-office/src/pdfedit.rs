@@ -144,9 +144,7 @@ pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<V
             Change::Check { field, on } => form::set_check(&mut sec, &pdf, *field, *on)?,
             Change::Radio { field } => form::set_radio(&mut sec, &pdf, *field)?,
             Change::Remove { page, id } => gone.entry(*page).or_default().push(*id),
-            Change::Place { page, id, to } => {
-                place::set(&mut sec, &pdf, (*page, *id), *to, stamp)?
-            }
+            Change::Place { page, id, to } => place::set(&mut sec, &pdf, (*page, *id), *to, stamp)?,
         }
     }
     let pages: BTreeSet<usize> = new_annots.keys().chain(gone.keys()).copied().collect();

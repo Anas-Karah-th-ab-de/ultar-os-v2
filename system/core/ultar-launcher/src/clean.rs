@@ -100,7 +100,9 @@ impl Clean {
 /// A KeePass file or the copy the browser keeps of one: the person's passwords. The browser reads
 /// it here for years without changing it, so its age says nothing (it is no forgotten download).
 fn is_vault(path: &Path) -> bool {
-    let name = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase());
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase());
     name.is_some_and(|n| n.ends_with(".kdbx") || n.ends_with(".kdbx.bak"))
 }
 

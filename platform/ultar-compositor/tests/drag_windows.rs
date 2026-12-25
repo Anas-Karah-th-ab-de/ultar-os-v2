@@ -186,7 +186,8 @@ fn the_drop_goes_to_the_window_let_go_over_and_is_read_once() {
     let (a, b) = t.hear();
     assert!(a.contains(&Event::Drag(DragEvent::Ended { dropped: true })));
     assert!(
-        b.iter().any(|e| matches!(e, Event::DropOffer { surface: S, mimes, .. } if mimes[0] == URIS)),
+        b.iter()
+            .any(|e| matches!(e, Event::DropOffer { surface: S, mimes, .. } if mimes[0] == URIS)),
         "{b:?}"
     );
     t.b.send(&Request::ReadDrop {
@@ -352,7 +353,9 @@ fn source_and_target_may_go_at_any_time() {
     t.over_b();
     t.hear();
     let of_a = t.comp.state.hit_test(t.in_a.0, t.in_a.1);
-    t.comp.state.remove_client(of_a.expect("A lies there").0.client);
+    t.comp
+        .state
+        .remove_client(of_a.expect("A lies there").0.client);
     let (_, b) = t.drags();
     assert_eq!(b, vec![DragEvent::Leave { surface: S }]);
     primary(&mut t.comp, false);

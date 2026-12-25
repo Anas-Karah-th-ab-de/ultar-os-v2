@@ -197,7 +197,10 @@ impl DisksApp {
             ("disks.health.worn", worn),
             ("disks.health.hours", health.hours.map(whole)),
             ("disks.health.written", written),
-            ("disks.health.bad", health.bad_sectors.filter(|n| *n > 0).map(whole)),
+            (
+                "disks.health.bad",
+                health.bad_sectors.filter(|n| *n > 0).map(whole),
+            ),
         ];
         let row = Flex::row().wrap().gap(Space::S12);
         let row = self.ui.add(card, row.cross(CrossAlign::Center))?;
@@ -293,7 +296,8 @@ impl DisksApp {
             }
         }
         if slice.mounted {
-            self.ui.add(facts, muted(Label::key("disks.part.mounted")))?;
+            self.ui
+                .add(facts, muted(Label::key("disks.part.mounted")))?;
         }
         if disk.system || self.changing() {
             return Ok(());

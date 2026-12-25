@@ -86,7 +86,12 @@ impl Store {
     pub fn open(dir: Option<PathBuf>) -> Store {
         let mut profiles = BTreeMap::new();
         let listed = dir.as_deref().and_then(|d| fs::read_dir(d).ok());
-        for entry in listed.into_iter().flatten().flatten().take(4 * MAX_PROFILES) {
+        for entry in listed
+            .into_iter()
+            .flatten()
+            .flatten()
+            .take(4 * MAX_PROFILES)
+        {
             let path = entry.path();
             let id = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned);
             let Some(id) = id.filter(|id| clean(id) == *id) else {
@@ -203,8 +208,14 @@ mod tests {
             .enumerate()
         {
             let id = store.add(&named(name, i as u8)).unwrap();
-            assert!(!id.contains(['/', '\0', '\n']) && !id.starts_with('.'), "{id:?}");
-            assert!(id != PROFILE_OWN && dir.join(format!("{id}.icc")).is_file(), "{id:?}");
+            assert!(
+                !id.contains(['/', '\0', '\n']) && !id.starts_with('.'),
+                "{id:?}"
+            );
+            assert!(
+                id != PROFILE_OWN && dir.join(format!("{id}.icc")).is_file(),
+                "{id:?}"
+            );
         }
         assert!(store.add(&named(&"ü".repeat(200), 77)).unwrap().len() <= MAX_NAME);
         let gone = store.remove("../names").unwrap_err();

@@ -93,7 +93,9 @@ impl Look {
                 self.zone = Some(t.clone()).filter(|t| ultar_i18n::tz::valid(t));
             }
             (k, SettingValue::Text(word)) if Reading::KEYS.contains(&k) => {
-                self.reading.get_or_insert_with(Default::default).apply(k, word);
+                self.reading
+                    .get_or_insert_with(Default::default)
+                    .apply(k, word);
             }
             (k, v) if keys::is_followed(k) => {
                 self.look.get_or_insert_with(Default::default).apply(k, v);

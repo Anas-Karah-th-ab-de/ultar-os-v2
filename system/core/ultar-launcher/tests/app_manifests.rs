@@ -127,7 +127,10 @@ fn an_app_may_do_on_the_bus_exactly_what_its_manifest_declares() {
         let manifest: toml::Value = toml::from_str(&text).unwrap();
         let identity = format!("app.{}", manifest["id"].as_str().unwrap());
         let entries = manifest["permissions"].get("bus");
-        let entries = entries.and_then(toml::Value::as_array).into_iter().flatten();
+        let entries = entries
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten();
         let entries = entries.map(|e| e.as_str().unwrap().to_owned()).collect();
         let entries = ultar_launcher::busnames::list(entries).unwrap();
         let declared: Rights = entries.iter().flat_map(|e| meaning(e)).collect();

@@ -42,7 +42,11 @@ fn desk(tag: &str) -> (PathBuf, NetService) {
     let _ = std::fs::remove_dir_all(&root);
     cables(&root);
     put(&root, BARRIER, "standard: alles zu\n");
-    put(&root, "ids", "# written\n20003 = \"photos\"\n7 = \"nobody\"\n");
+    put(
+        &root,
+        "ids",
+        "# written\n20003 = \"photos\"\n7 = \"nobody\"\n",
+    );
     let state = root.join("state");
     std::fs::create_dir_all(&state).unwrap();
     let ids = AppIds {
@@ -78,7 +82,11 @@ fn upstream(net: u8) -> Upstream {
 #[test]
 fn a_network_for_its_own_devices_carries_no_internet_and_answers_its_own_names() {
     let (root, mut n) = desk("role");
-    assert_eq!(look(&mut n), (Some("eth0".into()), false), "nothing to ask apart");
+    assert_eq!(
+        look(&mut n),
+        (Some("eth0".into()), false),
+        "nothing to ask apart"
+    );
     cables(&root);
     let rule = NetworkRule {
         role: NetworkRole::LocalOnly,
@@ -95,7 +103,10 @@ fn a_network_for_its_own_devices_carries_no_internet_and_answers_its_own_names()
     let plan = n.plan(&list, &n.cards(&list), false);
     assert_eq!(plan.endings, [("firma.example".to_owned(), upstream(2))]);
     // the rule gone: the way out is back, one name service less
-    assert_eq!(n.set_rule(NetworkRule::automatic(company())), NetOutcome::Done);
+    assert_eq!(
+        n.set_rule(NetworkRule::automatic(company())),
+        NetOutcome::Done
+    );
     assert!(!look(&mut n).1);
     assert_eq!(get(&root, "sys/class/net/eth1/ultar_ipv4"), "internet an");
     let _ = std::fs::remove_dir_all(&root);
@@ -117,7 +128,11 @@ fn the_main_network_and_the_one_in_reserve() {
         ..NetworkRule::automatic(NetworkId::Wired("eth0".into()))
     };
     assert_eq!(n.set_rule(first), NetOutcome::Done);
-    assert_eq!(look(&mut n).0.as_deref(), Some("eth1"), "eth0 waits in reserve");
+    assert_eq!(
+        look(&mut n).0.as_deref(),
+        Some("eth1"),
+        "eth0 waits in reserve"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -135,7 +150,10 @@ fn a_strangers_network_is_closed_in_the_kernel() {
     put(&root, BARRIER, "standard: alles zu\nkarte eth1 zu\n");
     look(&mut n);
     assert_eq!(get(&root, BARRIER), "standard: alles zu\nkarte eth1 zu\n");
-    assert_eq!(n.set_rule(NetworkRule::automatic(company())), NetOutcome::Done);
+    assert_eq!(
+        n.set_rule(NetworkRule::automatic(company())),
+        NetOutcome::Done
+    );
     look(&mut n);
     assert_eq!(get(&root, BARRIER), "karte eth1 offen");
     let _ = std::fs::remove_dir_all(&root);
@@ -149,8 +167,14 @@ fn an_app_is_held_to_its_network_and_asks_names_there() {
         networks,
     };
     let only = AppNetworks::Only(vec![company()]);
-    assert_eq!(n.set_app_rule(rule("nobody", only.clone())), NetOutcome::NoDevice);
-    assert_eq!(n.set_app_rule(rule("photos", only.clone())), NetOutcome::Done);
+    assert_eq!(
+        n.set_app_rule(rule("nobody", only.clone())),
+        NetOutcome::NoDevice
+    );
+    assert_eq!(
+        n.set_app_rule(rule("photos", only.clone())),
+        NetOutcome::Done
+    );
     assert!(look(&mut n).1, "its names are asked in its network");
     assert_eq!(get(&root, BARRIER), "nutzer 20003 nur eth1");
     cables(&root);
@@ -165,16 +189,30 @@ fn an_app_is_held_to_its_network_and_asks_names_there() {
     put(&root, BARRIER, "standard: alles zu\n");
     look(&mut n);
     assert_eq!(get(&root, BARRIER), "nutzer 20009 nur eth1");
-    put(&root, BARRIER, "nutzer 20003 nur eth1\nnutzer 20009 nur eth1\n");
+    put(
+        &root,
+        BARRIER,
+        "nutzer 20003 nur eth1\nnutzer 20009 nur eth1\n",
+    );
     look(&mut n);
-    assert_eq!(get(&root, BARRIER), "nutzer 20003 frei", "the user it was before");
+    assert_eq!(
+        get(&root, BARRIER),
+        "nutzer 20003 frei",
+        "the user it was before"
+    );
     // no network at all, then every one again
-    assert_eq!(n.set_app_rule(rule("photos", AppNetworks::Blocked)), NetOutcome::Done);
+    assert_eq!(
+        n.set_app_rule(rule("photos", AppNetworks::Blocked)),
+        NetOutcome::Done
+    );
     put(&root, BARRIER, "standard: alles zu\n");
     look(&mut n);
     assert_eq!(get(&root, BARRIER), "nutzer 20009 aus");
     put(&root, BARRIER, "standard: alles zu\nnutzer 20009 aus\n");
-    assert_eq!(n.set_app_rule(rule("photos", AppNetworks::Any)), NetOutcome::Done);
+    assert_eq!(
+        n.set_app_rule(rule("photos", AppNetworks::Any)),
+        NetOutcome::Done
+    );
     look(&mut n);
     assert_eq!(get(&root, BARRIER), "nutzer 20009 frei");
     let _ = std::fs::remove_dir_all(&root);

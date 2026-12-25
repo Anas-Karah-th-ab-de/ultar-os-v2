@@ -9,8 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::call::{
-    Block, Blocked, CallState, Cellular, Dial, End, Log, PhonePrefs, Prefs, RingTone, SetPrefs,
-    Way,
+    Block, Blocked, CallState, Cellular, Dial, End, Log, PhonePrefs, Prefs, RingTone, SetPrefs, Way,
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{

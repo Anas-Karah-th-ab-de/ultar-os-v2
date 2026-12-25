@@ -11,7 +11,10 @@ use std::time::{Duration, Instant};
 
 pub enum Input {
     /// `at_once`: ohne lautes Denken davor
-    Chat { msgs: Vec<Msg>, at_once: bool },
+    Chat {
+        msgs: Vec<Msg>,
+        at_once: bool,
+    },
     Text(String),
 }
 

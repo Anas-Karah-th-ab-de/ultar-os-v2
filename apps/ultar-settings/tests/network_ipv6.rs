@@ -58,7 +58,10 @@ fn world(state: Option<Ipv6State>) -> Shared {
         });
         w.system.connect.rules.ipv6 = state;
         let panels = w.panels.as_mut().unwrap();
-        panels.push(groups_world::panel("network", vec![groups_world::flag("network.ipv6")]));
+        panels.push(groups_world::panel(
+            "network",
+            vec![groups_world::flag("network.ipv6")],
+        ));
     }
     world
 }
@@ -77,7 +80,12 @@ fn the_switch_is_on_the_page_and_the_addresses_say_where_they_are_from() {
         off.borrow_mut().system.connect.rules.ipv6 = Some(ipv6(true));
         app.poll().unwrap();
         let text = said(&mut app);
-        for shown in ["2001:db8:1::7a/64", "fe80::1c2/64", "fe80::1", "2001:db8:1::53"] {
+        for shown in [
+            "2001:db8:1::7a/64",
+            "fe80::1c2/64",
+            "fe80::1",
+            "2001:db8:1::53",
+        ] {
             assert!(text.contains(shown), "{lang:?}: {shown}\n{text}");
         }
         assert_eq!(untranslated(&mut app), Vec::<String>::new(), "{lang:?}");

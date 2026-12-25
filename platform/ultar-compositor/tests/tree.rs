@@ -205,7 +205,12 @@ fn the_first_window_of_a_wide_look_is_cut_to_what_shows() {
     let a = comp.state.windows[0].content();
     let mut helper = Peer::hello_as(&mut comp, HELPER);
     look(&mut helper, &mut comp, whole_screen());
-    let mut secret = node(4, TreeRole::PasswordField, "Kennwort", Rect::new(0, 0, 4, 10));
+    let mut secret = node(
+        4,
+        TreeRole::PasswordField,
+        "Kennwort",
+        Rect::new(0, 0, 4, 10),
+    );
     secret.value = "geheim".into();
     let middle = Rect::new(a.w / 2 - 5, a.h / 2 - 5, 10, 10);
     let mut away = node(3, TreeRole::Text, "scrolled away", Rect::new(0, 0, 4, 10));
@@ -250,7 +255,12 @@ fn what_the_picture_shows_black_is_not_told() {
     let (tree, _) = wanted(&mut p, &mut comp).unwrap();
     field(&mut p, &mut comp, true);
     let rect = Rect::new(0, 0, 40, 10);
-    tell(&mut p, &mut comp, tree, vec![node(1, TreeRole::Text, "x", rect)]);
+    tell(
+        &mut p,
+        &mut comp,
+        tree,
+        vec![node(1, TreeRole::Text, "x", rect)],
+    );
     let late = got(&mut helper, &mut comp);
     assert!(late.trees.is_empty());
     assert_eq!(late.done, [LookOutcome::Hidden]);
@@ -296,7 +306,9 @@ fn an_app_without_a_tree_or_without_an_answer_does_not_hold_the_look() {
     look(&mut helper, &mut comp, LookAt::Front);
     assert!(wanted(&mut silent, &mut comp).is_some());
     assert!(got(&mut helper, &mut comp).done.is_empty());
-    std::thread::sleep(Duration::from_millis(ultar_compositor::state::ANSWER_MS + 20));
+    std::thread::sleep(Duration::from_millis(
+        ultar_compositor::state::ANSWER_MS + 20,
+    ));
     let late = got(&mut helper, &mut comp);
     assert!(!late.trees[0].told);
     assert_eq!(late.done, [LookOutcome::Seen]);
@@ -319,24 +331,42 @@ fn the_screen_reader_follows_the_keys_and_every_change() {
     let (first, change) = wanted(&mut p, &mut comp).unwrap();
     assert!(!change, "at once");
     let rect = Rect::new(0, 0, 40, 10);
-    tell(&mut p, &mut comp, first, vec![node(1, TreeRole::Button, "Sichern", rect)]);
+    tell(
+        &mut p,
+        &mut comp,
+        first,
+        vec![node(1, TreeRole::Button, "Sichern", rect)],
+    );
     let one = got(&mut reader, &mut comp);
     assert_eq!(names(&one.trees[0]), ["Sichern"]);
     assert_eq!((one.trees[0].ask, one.trees[0].tree), (0, first));
     // the next one is wanted after a pause, and only when it changed
-    std::thread::sleep(Duration::from_millis(ultar_compositor::state::READER_MS + 10));
+    std::thread::sleep(Duration::from_millis(
+        ultar_compositor::state::READER_MS + 10,
+    ));
     let (second, change) = wanted(&mut p, &mut comp).unwrap();
     assert!(change && second > first);
-    std::thread::sleep(Duration::from_millis(ultar_compositor::state::READER_MS + 10));
+    std::thread::sleep(Duration::from_millis(
+        ultar_compositor::state::READER_MS + 10,
+    ));
     assert_eq!(wanted(&mut p, &mut comp), None, "one question at a time");
-    assert_eq!(comp.state.next_deadline(), None, "an idle screen costs nothing");
+    assert_eq!(
+        comp.state.next_deadline(),
+        None,
+        "an idle screen costs nothing"
+    );
 
     // a system dialog takes the keys: the reader is there too, but the press is the person's
     let mut dialog = Peer::hello_as(&mut comp, DIALOG);
     dialog.send(&Request::Tree(TreeRequest::Tell));
     dialog.window_role(&mut comp, 1, Role::SystemDialog, 0xffffff);
     let (tree, _) = wanted(&mut dialog, &mut comp).unwrap();
-    tell(&mut dialog, &mut comp, tree, vec![node(9, TreeRole::Button, "Erlauben", rect)]);
+    tell(
+        &mut dialog,
+        &mut comp,
+        tree,
+        vec![node(9, TreeRole::Button, "Erlauben", rect)],
+    );
     let there = got(&mut reader, &mut comp);
     assert_eq!(there.trees[0].window.kind, TreeSurface::Dialog);
     let act = |reader: &mut Peer, comp: &mut Compositor, tree, node| {
@@ -364,7 +394,12 @@ fn the_screen_reader_follows_the_keys_and_every_change() {
     drop(dialog);
     let (tree, change) = wanted(&mut p, &mut comp).unwrap();
     assert!(!change, "back to the window at once");
-    tell(&mut p, &mut comp, tree, vec![node(1, TreeRole::Button, "Sichern", rect)]);
+    tell(
+        &mut p,
+        &mut comp,
+        tree,
+        vec![node(1, TreeRole::Button, "Sichern", rect)],
+    );
     act(&mut reader, &mut comp, tree, 1);
     p.pump(&mut comp);
     assert_eq!(acted(&mut p), Some((1, TreeAction::Press)));

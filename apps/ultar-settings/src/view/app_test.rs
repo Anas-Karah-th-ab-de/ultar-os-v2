@@ -147,7 +147,10 @@ fn finding(cx: &mut Cx<'_>, card: NodeId, f: &Finding) -> Result<(), UiError> {
         .spec(TextSpec::new(typography::BODY).weight(FontWeight::Medium));
     cx.ui.add_sized(head, what, Sizing::grow(1))?;
     muted(cx.ui, item, Label::data(&f.place))?;
-    cx.ui.add(item, Text::new(i18n::label(&f.advice, cx.tr)).spec(spec::small()))?;
+    cx.ui.add(
+        item,
+        Text::new(i18n::label(&f.advice, cx.tr)).spec(spec::small()),
+    )?;
     Ok(())
 }
 
@@ -158,7 +161,11 @@ fn journal(cx: &mut Cx<'_>, card: NodeId, lines: &[JournalLine]) -> Result<(), U
         let at = format_uint(l.at_ms, cx.tr.lang());
         let row = Row::new(Label::data(&format!("{at} ms · {}", l.place)));
         let row = row.sublabel(i18n::label(&l.decision, cx.tr));
-        let row = if n + 1 == lines.len() { row.last() } else { row };
+        let row = if n + 1 == lines.len() {
+            row.last()
+        } else {
+            row
+        };
         cx.ui.add(card, row)?;
     }
     Ok(())
@@ -182,7 +189,8 @@ fn report(cx: &mut Cx<'_>, content: NodeId, view: &AppTestView) -> Result<(), Ui
     }
     if report.findings.is_empty() && report.end.is_some() {
         let none = Row::new(k("app.settings.apptest.nothing"));
-        cx.ui.add(card, none.sublabel(k("app.settings.apptest.nothing.sub")))?;
+        cx.ui
+            .add(card, none.sublabel(k("app.settings.apptest.nothing.sub")))?;
     }
     let number = format_uint(report.sent.into(), cx.tr.lang());
     let sent = Label::key_with("app.settings.apptest.sent", &[("sent", &number)]);

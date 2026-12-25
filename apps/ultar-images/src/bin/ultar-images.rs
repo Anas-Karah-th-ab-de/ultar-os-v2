@@ -105,7 +105,10 @@ const KEEP_TIMEOUT: Duration = Duration::from_secs(20);
 
 impl WallPort for BusDesktop {
     fn room(&self) -> Option<(u32, u32)> {
-        let reply = self.0.call(&WallpaperRoom {}, Duration::from_secs(5)).ok()?;
+        let reply = self
+            .0
+            .call(&WallpaperRoom {}, Duration::from_secs(5))
+            .ok()?;
         Some((reply.width, reply.height))
     }
 
@@ -170,8 +173,8 @@ fn run(o: Options) -> Result<(), String> {
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let painter = std::env::current_exe().map(Painter::apart);
     let painter = painter.unwrap_or_default();
-    let mut app = ImagesApp::new(tree, o.areas, o.uri.as_deref(), painter)
-        .map_err(|e| format!("{e:?}"))?;
+    let mut app =
+        ImagesApp::new(tree, o.areas, o.uri.as_deref(), painter).map_err(|e| format!("{e:?}"))?;
     if let Some(bus) = o.bus {
         services(&mut app, bus).map_err(|e| format!("{e:?}"))?;
     }

@@ -394,7 +394,9 @@ pub(crate) fn prepare(
     };
     // the service of an app starts beside its windows: they keep the room they have
     let windows = core.instances.get(&(id.clone(), Role::Ui));
-    let windows = windows.and_then(|i| i.more.as_ref()).map_or(1, |m| m.windows);
+    let windows = windows
+        .and_then(|i| i.more.as_ref())
+        .map_or(1, |m| m.windows);
     let group_dir = group(core, id, role, room.of(windows), limits.pids)?;
     let dev = dev_mode(cell, platform);
     let (keep, camera) = kept_rights(
