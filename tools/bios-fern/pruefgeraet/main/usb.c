@@ -1,5 +1,5 @@
-// USB-Seite: Anmeldung als Tastatur und Maus (Art 0, wie die frühere Brücke), dazu eine Kamera mit MJPEG (Art 1) oder nur
-// mit unkomprimierten Bildern (Art 2). Kennung und Name bleiben, damit das Prüfgerät immer gleich zu finden ist. Die Eingabe
+// USB-Seite: Anmeldung als Tastatur und Maus (Art 0, wie die frühere Brücke), dazu eine Kamera mit Mikrofon, mit MJPEG (Art 1)
+// oder nur mit unkomprimierten Bildern (Art 2). Kennung und Name bleiben, damit das Prüfgerät immer gleich zu finden ist. Die Eingabe
 // meldet sich als Starttastatur: das Firmware-Menü nimmt nur solche und bekommt dann Berichte ohne Kennzahl, also ohne Maus.
 #include "pruefgeraet.h"
 #include "esp_private/usb_phy.h"
@@ -9,9 +9,9 @@
 #include "tusb.h"
 #include <string.h>
 
-enum { EP_LEUCHTEN = 0x01, EP_EINGABE = 0x81, EP_KAMERA = 0x82, PAKET = 512 };
-enum { SCHN_EINGABE, SCHN_STEUERUNG, SCHN_BILDER, SCHNITTSTELLEN };
-enum { KLEMME_LINSE = 1, KLEMME_USB = 2 };
+enum { EP_LEUCHTEN = 0x01, EP_EINGABE = 0x81, EP_KAMERA = 0x82, EP_TON = 0x83, PAKET = 512 };
+enum { SCHN_EINGABE, SCHN_STEUERUNG, SCHN_BILDER, SCHN_TON, SCHN_TONSTROM, SCHNITTSTELLEN };
+enum { KLEMME_LINSE = 1, KLEMME_USB = 2, KLEMME_MIKROFON = 1 };
 enum { TEXT_SPRACHE, TEXT_HERSTELLER, TEXT_NAME, TEXT_NUMMER, TEXT_KAMERA };
 
 static int art;
@@ -43,6 +43,18 @@ static const tusb_desc_device_t GERAET = {
   TUD_VIDEO_DESC_CS_VS_COLOR_MATCHING(VIDEO_COLOR_PRIMARIES_BT709, VIDEO_COLOR_XFER_CH_BT709, VIDEO_COLOR_COEF_SMPTE170M), \
   TUD_VIDEO_DESC_STD_VS(SCHN_BILDER, 1, 1, TEXT_KAMERA), \
   TUD_VIDEO_DESC_EP_ISO(EP_KAMERA, PAKET, 1)
+// Mikrofon nach USB Audio 1.0: ein Kanal, 16 bit, 16 kHz (ton.c), ohne Regler
+#define TON_TEIL \
+  TUD_AUDIO10_DESC_STD_AC(SCHN_TON, 0, TEXT_KAMERA), \
+  TUD_AUDIO10_DESC_CS_AC(0x0100, TUD_AUDIO10_DESC_INPUT_TERM_LEN + TUD_AUDIO10_DESC_OUTPUT_TERM_LEN, SCHN_TONSTROM), \
+  TUD_AUDIO10_DESC_INPUT_TERM(KLEMME_MIKROFON, AUDIO_TERM_TYPE_IN_GENERIC_MIC, 0, 1, AUDIO10_CHANNEL_CONFIG_NON_PREDEFINED, 0, 0), \
+  TUD_AUDIO10_DESC_OUTPUT_TERM(KLEMME_USB, AUDIO_TERM_TYPE_USB_STREAMING, 0, KLEMME_MIKROFON, 0), \
+  TUD_AUDIO10_DESC_STD_AS_INT(SCHN_TONSTROM, 0, 0, 0), \
+  TUD_AUDIO10_DESC_STD_AS_INT(SCHN_TONSTROM, 1, 1, 0), \
+  TUD_AUDIO10_DESC_CS_AS_INT(KLEMME_USB, 1, AUDIO10_DATA_FORMAT_TYPE_I_PCM), \
+  TUD_AUDIO10_DESC_TYPE_I_FORMAT(1, 2, 16, 16000), \
+  TUD_AUDIO10_DESC_STD_AS_ISO_EP(EP_TON, (uint8_t)TUSB_XFER_ISOCHRONOUS | (uint8_t)TUSB_ISO_EP_ATT_ASYNCHRONOUS, CFG_TUD_AUDIO_FUNC_1_EP_IN_SZ_MAX, 1, 0), \
+  TUD_AUDIO10_DESC_CS_AS_ISO_EP(0, 0, 0)
 #define FORMAT_LAENGE(format, bild) ((format) + (bild) + TUD_VIDEO_DESC_CS_VS_COLOR_MATCHING_LEN)
 
 static const uint8_t NUR_EINGABE_TEILE[] = {EINGABE_TEIL};
@@ -54,14 +66,14 @@ static const uint8_t MJPEG_TEILE[] = {
   TUD_VIDEO_DESC_CS_VS_INPUT(1, FORMAT_LAENGE(TUD_VIDEO_DESC_CS_VS_FMT_MJPEG_LEN, TUD_VIDEO_DESC_CS_VS_FRM_MJPEG_CONT_LEN), EP_KAMERA, 0, KLEMME_USB, 0, 0, 0, 0),
   TUD_VIDEO_DESC_CS_VS_FMT_MJPEG(1, 1, 0, 1, 0, 0, 0, 0),
   TUD_VIDEO_DESC_CS_VS_FRM_MJPEG_CONT(1, 0, BILD_B, BILD_H, JPEG_MAX * 8, JPEG_MAX * 8 * JPEG_FPS, JPEG_MAX, FOLGE(JPEG_FPS), FOLGE(JPEG_FPS), FOLGE(1), FOLGE(JPEG_FPS)),
-  KAMERA_STROM,
+  KAMERA_STROM, TON_TEIL,
 };
 static const uint8_t YUY2_TEILE[] = {
   EINGABE_TEIL, KAMERA_KOPF,
   TUD_VIDEO_DESC_CS_VS_INPUT(1, FORMAT_LAENGE(TUD_VIDEO_DESC_CS_VS_FMT_UNCOMPR_LEN, TUD_VIDEO_DESC_CS_VS_FRM_UNCOMPR_CONT_LEN), EP_KAMERA, 0, KLEMME_USB, 0, 0, 0, 0),
   TUD_VIDEO_DESC_CS_VS_FMT_UNCOMPR(1, 1, TUD_VIDEO_GUID_YUY2, 16, 1, 0, 0, 0, 0),
   TUD_VIDEO_DESC_CS_VS_FRM_UNCOMPR_CONT(1, 0, ROH_B, ROH_H, ROH_LAENGE * 8, ROH_LAENGE * 8 * ROH_FPS, ROH_LAENGE, FOLGE(ROH_FPS), FOLGE(ROH_FPS), FOLGE(1), FOLGE(ROH_FPS)),
-  KAMERA_STROM,
+  KAMERA_STROM, TON_TEIL,
 };
 static const struct { const uint8_t *teile; uint16_t laenge; uint8_t schnittstellen; } ANMELDUNG[ARTEN] = {
   {NUR_EINGABE_TEILE, sizeof NUR_EINGABE_TEILE, 1},

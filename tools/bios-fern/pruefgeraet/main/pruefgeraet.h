@@ -27,6 +27,8 @@ const char *bild_neu(size_t n);  // NULL: gilt jetzt, sonst der Grund dagegen
 void bild_testbild(void);
 void kamera_stand(char *aus, size_t n);
 
+void ton_start(void);
+
 void funk_start(void);
 bool funk(const char *befehl, char *aus, size_t n);  // Befehle hinter „BT “; aus: Antwort oder Grund
 

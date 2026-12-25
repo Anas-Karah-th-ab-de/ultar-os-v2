@@ -1,4 +1,4 @@
-idf_component_register(SRCS "main.c" "eingabe.c" "usb.c" "kamera.c" "funk.c" INCLUDE_DIRS "."
+idf_component_register(SRCS "main.c" "eingabe.c" "usb.c" "kamera.c" "ton.c" "funk.c" INCLUDE_DIRS "."
     REQUIRES bt nvs_flash esp_driver_uart usb esp_partition esp_rom esp_timer mbedtls
     EMBED_FILES "testbild.jpg" "ziffern.bin")
 # tinyusb sucht seine Einstellungen (tusb_config.h) hier

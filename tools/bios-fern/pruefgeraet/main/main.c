@@ -1,7 +1,7 @@
 // Befehle über die serielle Leitung (115200 Baud), je Zeile einer; Antwort „OK <zeile>“ oder „FEHLER <grund>“, nach dem Start „BEREIT“:
 //   P                             da?
 //   T <text>  K <taste>[+<taste>]  M <dx> <dy>  C [l|r]  D  W <rad>     Tastatur und Maus am USB
-//   U <0|1|2>                     neu anmelden: 0 nur Tastatur und Maus, 1 dazu Kamera (MJPEG), 2 dazu Kamera (nur unkomprimiert)
+//   U <0|1|2>                     neu anmelden: 0 nur Tastatur und Maus, 1 dazu Kamera mit Mikrofon (MJPEG), 2 ebenso (nur unkomprimiert)
 //   J <länge> <crc32>, dann base64-Zeilen    Bild vor die Linse (JPEG 640x480, tools/bios-fern/bild.py); J 0: das Testbild
 //   V                             Stand
 //   BT …                          Tastatur und Maus über Bluetooth (funk.c)
@@ -107,6 +107,7 @@ void app_main(void) {
   }
   ESP_ERROR_CHECK(nvs_open("pruefgeraet", NVS_READWRITE, &gemerkt));
   kamera_start();
+  ton_start();
   usb_start(merke("art", NUR_EINGABE) % ARTEN);
   funk_start();
   sagen("BEREIT", "");

@@ -14,7 +14,7 @@ gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222)
   anmelden               am Sperrbildschirm mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll)
   kennwort               dasselbe Kennwort in das offene Feld tippen, Eingabe
   esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC, z. B. `esp U 1`, `esp BT T hallo`;
-                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs)
+                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs); <zahl> = sechs Ziffern vom Bildschirm
   neu                    alle Apps beenden, Startmenü zu"""
 import csv, difflib, io, json, os, re, shlex, subprocess, sys, time
 Z, P = os.environ.get("GUI_ZIEL", "192.168.10.247"), os.environ.get("GUI_PORT", "2222")
@@ -121,6 +121,10 @@ def anmelden():
     rc, o = root("ulaunch list >/dev/null 2>&1; cat /run/ultar/session/front 2>/dev/null; true"); bef("taste esc"); time.sleep(0.5); kennwort(); time.sleep(4)
 def esp(was, neben):
     hier = os.path.dirname(os.path.abspath(__file__)); pc = lambda p: subprocess.run(["wslpath", "-w", p], capture_output=True, text=True, check=True).stdout.strip()
+    if "<zahl>" in was:
+        z = next((m[1] + m[2] for l in zeilen() for m in [re.search(r"(?<!\d)(\d{3}) ?(\d{3})(?!\d)", l[4])] if m), None)
+        if not z: raise Fehler("keine sechsstellige Zahl auf dem Bildschirm")
+        was = was.replace("<zahl>", z)
     if re.match(r"J \S*\D", was):
         b = next((p for p in (os.path.join(neben, was[2:]), os.path.join(AUS, was[2:])) if os.path.exists(p)), None)
         if not b: raise Fehler("kein Bild " + was[2:])
