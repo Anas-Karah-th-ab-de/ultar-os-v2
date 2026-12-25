@@ -1600,9 +1600,9 @@ pub fn names(id: usize) -> Option<((Ip, u16), (Ip, u16))> {
     let ss = SOCKS.lock();
     let s = ss.get(&id)?;
     let lip = match s.lip {
-        Ip::ANY4 => Ip::V4(my_ip()),
         // connected: the address it sends from (the C library orders a name's addresses by it)
-        Ip::ANY6 if !s.rip.is_any() => src_over(s.rip, s.cards()),
+        Ip::ANY4 | Ip::ANY6 if !s.rip.is_any() => src_over(s.rip, s.cards()),
+        Ip::ANY4 => Ip::V4(my_ip()),
         lip => lip,
     };
     Some(((lip, s.lport), (s.rip, s.rport)))

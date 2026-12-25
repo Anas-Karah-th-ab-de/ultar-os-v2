@@ -245,11 +245,12 @@ pub(super) fn segment(ip: Ip, opts: &[u8]) -> u32 {
     }
 }
 
-/// The segment size our SYN announces to `ip`.
+/// The segment size our SYN announces to `ip`: what the link of the way there takes.
 pub(super) fn own_mss(ip: Ip) -> u32 {
     match ip {
         Ip::V4(a) => crate::route::mtu(a) - 40,
-        Ip::V6(_) => ip6::MSS,
+        Ip::V6(_) if ip.is_loopback() || own(ip) => ip6::MSS,
+        Ip::V6(a) => ip6::mtu(a) - ip6::TCP_HEADERS,
     }
 }
 
