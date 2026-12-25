@@ -7,7 +7,7 @@
 pub static KENNUNG: [u8; 25] = *b"ULTAR-KENNUNG:KONSOLE=AUS";
 
 /// After the start: no console, the two keys. After a self test its text stays on the screen.
-pub fn nach_dem_start(_rt: *mut crate::efi::RuntimeServices, _installiert: bool) -> ! {
+pub fn nach_dem_start(_installiert: bool) -> ! {
     core::hint::black_box(&KENNUNG);
     crate::startseite::ende(!crate::selftest::wanted())
 }

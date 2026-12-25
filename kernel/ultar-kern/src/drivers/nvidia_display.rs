@@ -91,7 +91,7 @@ struct Mmio {
 
 impl Mmio {
     fn new(base: u64, size: u64) -> Option<Self> {
-        (base != 0 && size >= BAR0_MIN_SIZE && base % 4096 == 0).then_some(Self { base, size })
+        (base != 0 && size >= BAR0_MIN_SIZE && base.is_multiple_of(4096)).then_some(Self { base, size })
     }
 
     fn read32(&self, offset: u64) -> Option<u32> {

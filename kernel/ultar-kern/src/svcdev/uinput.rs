@@ -188,7 +188,7 @@ pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<i64> {
         let Some(b) = user(buf, n) else { return Some(-EFAULT) };
         return Some(if user_dev(&mut st, &b) { n as i64 } else { -EINVAL });
     };
-    if n == 0 || n % EVENT != 0 || n / EVENT > MAX_EVENTS_PER_WRITE {
+    if n == 0 || !n.is_multiple_of(EVENT) || n / EVENT > MAX_EVENTS_PER_WRITE {
         return Some(-EINVAL);
     }
     let Some(b) = user(buf, n) else { return Some(-EFAULT) };

@@ -25,7 +25,7 @@ const MAX_BYTES: u64 = 256 << 20;
 
 /// Pages of `[addr, addr + len)` of the calling program.
 pub fn user_pages(dev: &mut Device, addr: u64, len: u64) -> Result<UserPages<Pin>, Errno> {
-    if len == 0 || len > MAX_BYTES || (addr | len) % PAGE != 0 {
+    if len == 0 || len > MAX_BYTES || !(addr | len).is_multiple_of(PAGE) {
         return Err(Errno::Inval);
     }
     let end = addr.checked_add(len).ok_or(Errno::Inval)?;

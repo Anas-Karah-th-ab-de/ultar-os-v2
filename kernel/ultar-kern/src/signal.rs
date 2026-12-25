@@ -1,10 +1,8 @@
 //! Signale nach Linux-Art: Handler (sigaction), Masken, Zustellung über einen Rahmen auf dem Benutzerstapel
 //! (rt_sigframe mit ucontext/siginfo/FPU-Zustand), rt_sigreturn, unterbrochene Systemaufrufe (EINTR/SA_RESTART).
 
-use crate::proc::{self, Proc, State, Wait, PROCS};
+use crate::proc::{self, Proc, Procs, State, Wait, PROCS};
 use crate::trap::TrapFrame;
-use alloc::boxed::Box;
-use alloc::vec::Vec;
 
 pub const SIGINT: u64 = 2;
 pub const SIGKILL: u64 = 9;
@@ -29,7 +27,7 @@ fn default_ignores(sig: u64) -> bool {
 }
 
 /// Signal an einen Faden (`tid`) oder eine Gruppe (`tgid`, tid = 0) senden. Sperre `PROCS` wird gehalten.
-pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bool {
+pub fn send_locked(ps: &mut Procs, tgid: u64, tid: u64, sig: u64) -> bool {
     if sig == 0 || sig > 64 {
         return false;
     }
@@ -75,9 +73,9 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
 
 /// A child of the process `parent` ended: `SIGCHLD`. `false`: the parent takes none of its children, as on Linux one that
 /// ignores the signal (it gets none then) or set `SA_NOCLDWAIT` (it does).
-pub fn child_ended(ps: &mut Vec<Box<Proc>>, parent: u64) -> bool {
-    let lives = |p: &&Box<Proc>| p.tgid == parent && !matches!(p.state, State::Zombie(_) | State::Dead);
-    let Some(act) = ps.iter().find(lives).map(|p| p.g.sigact[SIGCHLD as usize]) else { return true };
+pub fn child_ended(ps: &mut Procs, parent: u64) -> bool {
+    let lives = |p: &Proc| p.tgid == parent && !matches!(p.state, State::Zombie(_) | State::Dead);
+    let Some(act) = ps.iter().find(|p| lives(p)).map(|p| p.g.sigact[SIGCHLD as usize]) else { return true };
     let ignored = act.handler == 1;
     if ignored {
         // (a thread of it that waits for the child looks again)

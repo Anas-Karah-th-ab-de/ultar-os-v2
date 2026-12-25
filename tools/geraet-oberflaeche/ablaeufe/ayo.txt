@@ -176,9 +176,11 @@ foto vorschlag
 taste super+n
 # („Machen“ liegt links neben „Nicht jetzt“; die goldene Fläche liest die Texterkennung nicht sicher)
 warte Nicht jetzt
+foto liste
 klick Nicht jetzt @-110,0
 pause 4
-root? files.*running :: ulaunch list
+foto danach
+root? files.*running :: ulaunch list | grep files
 == 5.4 Die Figur bleibt ohne Leiste
 root! usettings set bar.autohide true
 pause 3
@@ -197,7 +199,7 @@ fertig
 foto antwort
 helfer? ^antwort .*Termin
 == 5.2a-b Ein Kennwortfeld liest er nie (getippt wird ein erfundenes Wort, nichts wird geändert)
-app settings settings://accounts
+app settings settings://users
 taste super+hoch
 warte Kennwort ändern :: 25
 klick Kennwort ändern

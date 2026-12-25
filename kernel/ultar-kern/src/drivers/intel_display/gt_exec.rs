@@ -366,7 +366,7 @@ fn retire(dev: &mut Device, rt: &mut Runtime, q: Queue) {
     }
     if kept {
         // the GuC may still use the buffers: they are kept rather than freed under it
-        core::mem::forget(q);
+        let _ = core::mem::ManuallyDrop::new(q);
         return;
     }
     for b in [q.ring, q.image, q.seqno] {
@@ -471,7 +471,7 @@ impl Backend for Gpu {
         if let Err(e) = register(dev, rt, &queue, class, desc) {
             crate::kprintln!("[intel-gt] queue: {e}");
             // the GuC may know the context: keep its buffers
-            core::mem::forget(queue);
+            let _ = core::mem::ManuallyDrop::new(queue);
             return Err(Errno::NoDev);
         }
         rt.programs.next += 1;
