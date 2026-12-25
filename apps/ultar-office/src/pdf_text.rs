@@ -279,14 +279,15 @@ impl<'a> Device<'a> for TextDev {
     fn draw_glyph_run(
         &mut self,
         run: &hayro::hayro_interpret::font::GlyphRun<'_, 'a>,
-        _: DrawProps<'a>,
+        props: DrawProps<'a>,
         mode: &DrawMode,
     ) {
         if self.seen_only && matches!(mode, DrawMode::Invisible) {
             return;
         }
         for g in run.glyphs() {
-            let t = g.transform();
+            // (die Lage im Text und die des Blattes, `cm`, gehören zusammen)
+            let t = props.transform * g.transform();
             let c = t.as_coeffs();
             let mut p = t * hayro::kurbo::Point::new(0.0, 0.0);
             // Glyphenraum: 1000 Einheiten je Geviert; Koordinaten im PDF-Raum (y nach oben). Die Höhe

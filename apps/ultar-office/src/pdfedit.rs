@@ -12,7 +12,8 @@
 //! drawing or a highlight taken off its page (the file keeps it in its earlier revision, as
 //! every incremental update does). A page that is a picture gets hidden text to be searched
 //! ([`lay_text`]). A digital signature (PAdES) is its own last update ([`sign`]). Encrypted
-//! files are refused: their strings and streams would have to be encrypted as well.
+//! files are refused: their strings and streams would have to be encrypted as well. Only parts
+//! blacked out for good ([`redact`](redact::redact)) give a new file: nothing may stay behind.
 //!
 //! Points come in the coordinates the reader uses for a page (PDF points, origin at the
 //! lower left of the shown page, y up – [`crate::pdf::Word`]); they are taken back into the
@@ -22,6 +23,7 @@ mod annot;
 mod form;
 mod layer;
 pub mod place;
+pub mod redact;
 #[cfg(test)]
 mod place_tests;
 pub(crate) mod raw;
@@ -30,11 +32,12 @@ mod sigfield;
 mod sigfield_tests;
 pub mod sign;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use form::{marks, FieldKind, FieldOption, FormField, NoteMark, PageMarks};
 pub use layer::lay_text;
 pub use place::{Piece, PieceKind};
+pub use redact::{redact, Blackout};
 pub use sigfield::SignatureField;
 
 use hayro::hayro_interpret::util::TransformExt;

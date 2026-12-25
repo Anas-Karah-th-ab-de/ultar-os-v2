@@ -192,7 +192,7 @@ mod tests {
         assert!(near(words[0].y0, 204.0) && near(words[0].y1, 224.0), "{words:?}");
         assert_eq!(words[2].text, "مرحبا");
         assert!(near(words[2].x0, 220.0) && near(words[2].x1, 300.0), "{words:?}");
-        let picture = |d: &PdfDoc| d.render(1, 1.0).map(|i| i.rgba);
+        let picture = |d: &PdfDoc| d.render_at(1, 1.0).map(|i| i.rgba);
         assert_eq!(picture(&old), picture(&new), "the page looks as before");
     }
 
