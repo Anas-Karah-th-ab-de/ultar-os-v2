@@ -363,6 +363,7 @@ impl App {
         let [sheet, side] =
             [self.built.sheet, self.built.side].map(|n| self.ui.scroll_offset(n?).ok());
         let menu_open = self.ui.menu_owner().is_some();
+        self.state.look.touch = self.ui.input_mode() == ultar_ui::tokens::InputMode::Touch;
         self.builds += 1;
         self.built = match self.mode {
             Mode::Window => {
@@ -445,8 +446,8 @@ impl App {
                     effects.extend(self.confirm_rename());
                     rebuild = true;
                 }
-                (Some(Target::PlacesMenu), kind) => {
-                    effects.extend(self.places_action(a.node, kind)?)
+                (Some(t @ (Target::PlacesMenu | Target::More)), kind) => {
+                    effects.extend(self.menu_button(a.node, t, kind)?)
                 }
                 (
                     Some(t @ (Target::Items | Target::OtherSide)),

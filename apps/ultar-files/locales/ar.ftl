@@ -16,6 +16,9 @@ files.eject = إخراج {name}
 files.back = رجوع
 files.forward = إلى الأمام
 files.search = ابحث في {place}
+files.search.everywhere = بحث في كل مكان
+files.search.open = بحث
+files.more = المزيد
 files.view_mode = طريقة العرض
 files.items = العناصر
 files.desk.name = سطح المكتب
@@ -321,6 +324,7 @@ files.unlock = فتح القفل…
 files.notice.unlock_busy = لا يمكن فتح قفل القرص الآن: يجري طلب كلمة مرور أو تهيئة قرص.
 files.notice.unlock_failed = لا يمكن فتح قفل القرص. افصله ثم صِله من جديد.
 files.device.free = {free} متاحة من {total}
+files.device.free.short = {free} متاحة
 files.found = نتائج البحث في كل مكان
 files.found.count = {count ->
     [zero] لا نتائج
@@ -377,6 +381,7 @@ files.shared.none.hint = اختر ملفاً أو مجلداً، ثم اختر �
 files.shared.start = فتح المستندات
 files.share.all = كل المشاركات
 files.cmd.hidden = إظهار الملفات المخفية
+files.cmd.list = عرض كقائمة
 files.cmd.share = مشاركة مع
 files.notice.imported = {count ->
     [zero] لم يُنسخ أي ملف

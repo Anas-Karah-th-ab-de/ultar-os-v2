@@ -164,7 +164,6 @@ impl App {
         }
         self.between.watch.looks = self.between.watch.looks.saturating_sub(1);
         let before = self.entries();
-        self.read_selection();
         self.reload();
         // a large folder that changes all the time takes a tenth of the time, not all of it
         let pause = (now.elapsed() * 10).max(EVERY);

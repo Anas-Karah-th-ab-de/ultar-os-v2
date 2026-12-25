@@ -19,8 +19,13 @@ use ultar_ui::widgets::{
 
 /// Width of a storage tile (boards ExplorerDevice: 3 in a row).
 const TILE: f32 = 5.0 * Space::S48.points();
-/// Width of a storage tile on a phone (2 in a row of 360).
-const TILE_COMPACT: f32 = 3.0 * Space::S48.points();
+/// Room around what stands below the name in a phone's storage tile.
+const BELOW_NAME: Padding = Padding {
+    start: Some(Space::S12),
+    end: Some(Space::S12),
+    top: None,
+    bottom: Some(Space::S12),
+};
 
 /// Width of the preview pane (boards: 288 = 6 × 48).
 pub const PREVIEW: f32 = 6.0 * Space::S48.points();
@@ -103,7 +108,7 @@ fn start(
 ) -> Result<(), UiError> {
     let body = page(ui, main)?;
     if compact {
-        tiles(ui, b, body, s, 2)?;
+        tiles(ui, b, body, s, true)?;
     }
     if !s.sides.over.start.pins.is_empty() {
         heading(ui, body, Label::key("files.start.pinned"))?;
@@ -158,7 +163,7 @@ fn device(
     let body = page(ui, main)?;
     heading(ui, body, Label::key("files.device"))?;
     muted(ui, body, Label::key("files.device.hint"))?;
-    tiles(ui, b, body, s, if compact { 2 } else { 3 })?;
+    tiles(ui, b, body, s, compact)?;
     super::outer::device_areas(ui, b, body, s, compact)
 }
 
@@ -180,57 +185,91 @@ fn closed_tile(
     Ok(())
 }
 
-/// An empty storage tile in `grid`.
-fn tile(ui: &mut Ui, grid: NodeId, columns: usize) -> Result<NodeId, UiError> {
-    let flex = Flex::column().gap(Space::S8);
-    let card = Card::new().flex(flex.padding(Padding::all(Space::S12)));
-    let width = if columns > 2 { TILE } else { TILE_COMPACT };
-    ui.add_sized(grid, card, Sizing::width(width))
-}
-
-/// The storage tiles, `columns` in a row.
+/// The storage tiles: as many beside each other as fit, on a phone two in a row.
 fn tiles(
     ui: &mut Ui,
     b: &mut Built,
     body: NodeId,
     s: &State,
-    columns: usize,
+    compact: bool,
 ) -> Result<(), UiError> {
-    let grid = ui.add(body, Flex::row().wrap().gap(Space::S12))?;
-    for (i, st) in s.sides.over.storages.iter().enumerate() {
-        let card = tile(ui, grid, columns)?;
-        let head = ui.add(card, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
-        let drive = s.drives.iter().position(|d| d.area == st.root);
-        let (icon, name) = match drive.and_then(|d| s.drives.get(d)) {
-            Some(d) => (super::drive_icon(d), super::drive_label(d)),
-            None => (IconId::Device, Label::key("files.device.own")),
-        };
-        let open = Button::new(name).icon(icon).variant(ButtonVariant::Quiet);
-        let open = ui.add_sized(head, open, Sizing::grow(1))?;
-        b.mark(open, Target::Volume(i));
-        if let Some(d) = drive.filter(|d| !s.drives[*d].internal) {
-            let label = Label::key_with("files.eject", &[("name", &s.drives[d].name)]);
-            let eject = ui.add(head, IconButton::new(IconId::Eject, label))?;
-            b.mark(eject, Target::Eject(d));
-        }
-        if let Some((total, free)) = st.space.filter(|(t, _)| *t > 0) {
-            let used = total.saturating_sub(free) as f32 / total as f32;
-            ui.add(
-                card,
-                Progress::new(Label::key("files.device.used")).value(used),
-            )?;
-            let tr = ui.translator();
-            let (free, total) = (
-                ultar_i18n::units::format_size(free, tr),
-                ultar_i18n::units::format_size(total, tr),
-            );
-            let text = Label::key_with("files.device.free", &[("free", &free), ("total", &total)]);
-            muted(ui, card, text)?;
-        }
+    let row = Flex::row().wrap().gap(Space::S12);
+    let grid = ui.add(body, row.cross(CrossAlign::Stretch))?;
+    let sides = 2.0 * Space::S16.points() + Space::S12.points();
+    let half = ((ui.size().w - sides) / 2.0).floor();
+    let width = Sizing::width(if compact { half } else { TILE });
+    let flex = Flex::column().gap(Space::S8);
+    let padded = flex.padding(Padding::all(Space::S12));
+    for i in 0..s.sides.over.storages.len() {
+        // (on a phone the row with the name brings its own room)
+        let flex = if compact { flex } else { padded };
+        let card = ui.add_sized(grid, Card::new().flex(flex), width)?;
+        storage(ui, b, card, s, (i, compact))?;
     }
     for closed in s.sides.over.closed.iter().enumerate() {
-        let card = tile(ui, grid, columns)?;
+        let card = ui.add_sized(grid, Card::new().flex(padded), width)?;
         closed_tile(ui, b, card, closed)?;
+    }
+    Ok(())
+}
+
+/// One storage: its name opens it, how full it is, "Eject" for one that can be pulled – beside
+/// the name, on a phone below it (a narrow tile showed "…" instead of the name).
+fn storage(
+    ui: &mut Ui,
+    b: &mut Built,
+    card: NodeId,
+    s: &State,
+    (i, compact): (usize, bool),
+) -> Result<(), UiError> {
+    let st = &s.sides.over.storages[i];
+    let row = || Flex::row().gap(Space::S8).cross(CrossAlign::Center);
+    let drive = s.drives.iter().position(|d| d.area == st.root);
+    let (icon, name) = match drive.and_then(|d| s.drives.get(d)) {
+        Some(d) => (super::drive_icon(d), super::drive_label(d)),
+        None if compact => (IconId::Device, Label::key("files.device")),
+        None => (IconId::Device, Label::key("files.device.own")),
+    };
+    let head = ui.add(card, row())?;
+    let open = if compact {
+        let list = List::navigation().name(name.clone());
+        let list = ui.add_sized(head, list, Sizing::grow(1))?;
+        ui.add(list, ListItem::new(name).icon(icon))?
+    } else {
+        let open = Button::new(name).icon(icon).variant(ButtonVariant::Quiet);
+        ui.add_sized(head, open, Sizing::grow(1))?
+    };
+    b.mark(open, Target::Volume(i));
+    let card = match compact {
+        true => ui.add(card, Flex::column().gap(Space::S8).padding(BELOW_NAME))?,
+        false => card,
+    };
+    let measured = st.space.filter(|(total, _)| *total > 0);
+    if let Some((total, free)) = measured {
+        let used = total.saturating_sub(free) as f32 / total as f32;
+        let bar = Progress::new(Label::key("files.device.used")).value(used);
+        ui.add(card, bar)?;
+    }
+    let foot = ui.add(card, row())?;
+    if let Some((total, free)) = measured {
+        let tr = ui.translator();
+        let (free, total) = (
+            ultar_i18n::units::format_size(free, tr),
+            ultar_i18n::units::format_size(total, tr),
+        );
+        let key = match compact {
+            true => "files.device.free.short",
+            false => "files.device.free",
+        };
+        let text = Label::key_with(key, &[("free", &free), ("total", &total)]);
+        let text = Text::new(text).color(ColorRole::TextMuted);
+        ui.add_sized(foot, text, Sizing::grow(1))?;
+    }
+    if let Some(d) = drive.filter(|d| !s.drives[*d].internal) {
+        let label = Label::key_with("files.eject", &[("name", &s.drives[d].name)]);
+        let at = if compact { foot } else { head };
+        let eject = ui.add(at, IconButton::new(IconId::Eject, label))?;
+        b.mark(eject, Target::Eject(d));
     }
     Ok(())
 }
@@ -239,7 +278,7 @@ fn tiles(
 fn found(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
     if s.sides.over.found.is_empty() {
         let empty = EmptyState::new(IconId::Search, Label::key("files.empty.search"));
-        ui.add_sized(main, empty, Sizing::grow(1))?;
+        super::nothing(ui, main, empty)?;
         return Ok(());
     }
     let body = page(ui, main)?;

@@ -16,6 +16,9 @@ files.eject = Eject {name}
 files.back = Back
 files.forward = Forward
 files.search = Search {place}
+files.search.everywhere = Search everywhere
+files.search.open = Search
+files.more = More
 files.view_mode = View
 files.items = Items
 files.desk.name = Desktop
@@ -285,6 +288,7 @@ files.unlock = Unlock…
 files.notice.unlock_busy = The drive cannot be unlocked right now: a password is already being asked for, or a drive is being formatted.
 files.notice.unlock_failed = The drive cannot be unlocked. Unplug it and plug it in again.
 files.device.free = {free} free of {total}
+files.device.free.short = {free} free
 files.found = Found everywhere
 files.found.count = {count ->
     [one] 1 found
@@ -337,6 +341,7 @@ files.shared.none.hint = Select a file or folder, then choose an app or one of y
 files.shared.start = Open Documents
 files.share.all = All shares
 files.cmd.hidden = Show hidden files
+files.cmd.list = Show as a list
 files.cmd.share = Share with
 files.notice.imported = {count ->
     [one] One file copied
