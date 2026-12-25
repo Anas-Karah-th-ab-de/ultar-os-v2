@@ -45,12 +45,14 @@ fail=0
 for run in "fat32 schnell stick" "exfat schnell stick" "ext4 voll stick" "fat32 voll karte"; do
   read -r f how drive <<< "$run"
   sed "s/WAS/$f NEU${f:0:2} $how/" "$T/a.sh" > "$T/b.sh"; mcopy -o -i "$T/esp.img" "$T/b.sh" ::/bin/formate.sh
+  # (QEMU's card takes its blocks word by word: 64 MiB to write over last minutes there)
+  wait=120; [ "$drive" = stick ] || wait=600
   if [ "$drive" = stick ]; then q="$Q"; put=("!device_add usb-storage,id=u,bus=xhci.0,drive=s" "?nachtraeglich")
   else # a card is there from the start; from 4 GiB on it counts its blocks (SDHC), an older one is never erased
     truncate -s 4G "$T/stick.img" "$T/vorher.img"; put=()
     q="-drive file=$T/stick.img,if=none,id=c,format=raw -device sdhci-pci -device sd-card,drive=c"
   fi
-  MONITOR="$T/mon" QARGS="$q" SMP="${SMP:-2}" MEM=1024 WAIT="${WAIT:-120}" timeout 600 python3 tools/kern-test/qtest.py "$T/esp.img" \
+  MONITOR="$T/mon" QARGS="$q" SMP="${SMP:-2}" MEM=1024 WAIT="${WAIT:-$wait}" timeout 1200 python3 tools/kern-test/qtest.py "$T/esp.img" \
     "${put[@]}" "/bin/busybox sh /bin/formate.sh" "/bin/busybox sleep 3" > "$LOG" 2>&1 || true
   if grep -aq "^WECHSELTEST: ALLES OK" "$LOG" && grep -aq "^FERTIG $f" "$LOG"; then echo "ok    $drive, $f: ejected, written by the service alone, mounted again, a file on it"
   else echo "FAIL  $drive, $f in the guest"; grep -aE "FEHLER|Schritt|WECHSELTEST|FORMATIERT|\[fs\]" "$LOG" | tail -20; fail=1; fi

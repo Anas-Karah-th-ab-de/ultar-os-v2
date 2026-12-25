@@ -179,10 +179,16 @@ pub const MAX_THUMBS: usize = 12;
 
 impl OverviewState {
     /// Takes a setting of the search (`search.source.*`, `search.arabic_variants`,
-    /// `search.file_places`); `false` for any other key or value.
+    /// `search.file_places`, `privacy.file_history`); `false` for any other key or value.
     pub fn follow(&mut self, key: &str, value: &SettingValue) -> bool {
         match value {
-            SettingValue::Flag(on) => self.sources.set(key, *on),
+            SettingValue::Flag(on) => {
+                let known = self.sources.set(key, *on);
+                if !self.sources.opened_files {
+                    self.history.forget_files();
+                }
+                known
+            }
             SettingValue::List(places) if key == "search.file_places" => {
                 if self.places != *places {
                     self.places.clone_from(places);

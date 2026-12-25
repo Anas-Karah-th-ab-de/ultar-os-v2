@@ -75,8 +75,9 @@ impl Reminders {
     }
 }
 
+/// The time as whoever reads the notification reads it (`datetime.clock_format`).
 fn clock(minute: u16) -> TextArg {
-    TextArg::Verbatim(format!("{:02}:{:02}", minute / 60, minute % 60))
+    TextArg::Key(ultar_i18n::session::clock_key(minute))
 }
 
 /// Weekday, day and month of `date` as arguments.

@@ -10,7 +10,7 @@ pub use super::bus_map::{
 #[path = "bus_load.rs"]
 mod load;
 
-use super::bus_topics::store_uri;
+use super::bus_topics::{store_uri, SignTopics};
 use crate::app::Effect;
 use crate::model::quick::Toggle;
 use crate::model::Mobile;
@@ -19,11 +19,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use ultar_bus::messages::agent::Answer;
 use ultar_bus::messages::agent_words;
-use ultar_bus::messages::audio::MicState;
-use ultar_bus::messages::mesh_view::{ViewState, ViewStop};
+use ultar_bus::messages::mesh_view::ViewStop;
 use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink};
-use ultar_bus::messages::security::SecurityFacts;
-use ultar_bus::messages::sensor::CameraUse;
 use ultar_bus::messages::shell::{ShellPerson, ShellWindows};
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{
@@ -68,37 +65,6 @@ struct Topics {
     signs: SignTopics,
     /// The mesh and the helper's model packs.
     others: super::bus_topics::Others,
-}
-
-/// What the signs are built from (system services only, rule R8).
-struct SignTopics {
-    mic: Option<TypedSubscription<MicState>>,
-    camera: Option<TypedSubscription<CameraUse>>,
-    view: Option<TypedSubscription<ViewState>>,
-    facts: Option<TypedSubscription<SecurityFacts>>,
-}
-
-impl SignTopics {
-    fn poll(&self, signs: &mut crate::model::signs::Signs) -> bool {
-        let mut any = false;
-        while let Some(m) = next(&self.mic) {
-            signs.mic = m;
-            any = true;
-        }
-        while let Some(c) = next(&self.camera) {
-            signs.set_camera(c);
-            any = true;
-        }
-        while let Some(v) = next(&self.view) {
-            signs.view = v;
-            any = true;
-        }
-        while let Some(f) = next(&self.facts) {
-            signs.facts = Some(f);
-            any = true;
-        }
-        any
-    }
 }
 
 /// An answer of the network service, from the thread that waited for it.
@@ -154,12 +120,7 @@ impl Link {
             modem: client.subscribe().ok(),
             wifi: client.subscribe().ok(),
             vpn: client.subscribe().ok(),
-            signs: SignTopics {
-                mic: client.subscribe().ok(),
-                camera: client.subscribe().ok(),
-                view: client.subscribe().ok(),
-                facts: client.subscribe().ok(),
-            },
+            signs: SignTopics::subscribe(&client),
             others: super::bus_topics::Others::subscribe(&client),
         };
         let (net_tx, net_rx) = channel();
@@ -210,7 +171,7 @@ impl Link {
 
     /// Today's next appointment; `true` when it has to be asked again: nobody offers the calendar
     /// yet, or the shell does not know the date yet.
-    fn load_next(&self, m: &mut Mobile) -> bool {
+    fn load_next(&self, m: &mut Mobile, tr: &Translator) -> bool {
         let Some(now) = m.now else { return true };
         let date = calendar::Date {
             year: u16::try_from(now.date.year()).unwrap_or(0),
@@ -219,8 +180,7 @@ impl Link {
         };
         match self.client.call(&calendar::Day { date }, CALL) {
             Ok(r) => {
-                let minute = u16::from(now.hour) * 60 + u16::from(now.minute);
-                m.status.next = next_of(&r.events, minute);
+                m.status.next = next_of(&r.events, now.minute_of_day(), tr);
                 false
             }
             Err(e) => matches!(e, BusError::Remote(ErrorCode::UnknownService)),
@@ -272,7 +232,7 @@ impl Link {
         changed |= self.poll_notes(m, tr);
         changed |= self.poll_settings(m);
         if next(&self.topics.calendar).is_some() {
-            self.load_next(m);
+            self.load_next(m, tr);
             changed = true;
         }
         changed
@@ -336,8 +296,12 @@ impl Link {
                 (POWER_MODE, settings::SettingValue::Text(v)) => {
                     m.quick.set(Toggle::Saver, v == "saver");
                 }
-                // theme, accent, text size, pack: everything is drawn again
-                (k, v) if ultar_look::keys::is_followed(k) => changed = self.follow_look(k, v),
+                (ZONE, settings::SettingValue::Text(zone)) => {
+                    self.zone.clone_from(zone);
+                    self.write_again();
+                }
+                // language, theme, accent, text size, pack: everything is drawn again
+                (k, v) if super::look::follows(k) => changed = self.follow_look(k, v),
                 (k, settings::SettingValue::Integer(v))
                     if Some(k) == self.brightness.as_deref() =>
                 {
@@ -349,9 +313,12 @@ impl Link {
         changed
     }
 
-    /// The theme of the start flag, until the settings service says which is in effect.
-    pub fn start_theme(&mut self, theme: ultar_ui::tokens::ThemeKind) {
+    /// The person's look and language as the settings service says them; until it does, the
+    /// theme of the start flag.
+    pub fn start_look(&mut self, theme: ultar_ui::tokens::ThemeKind) -> &super::look::Follow {
         self.look = super::look::Follow::starting(theme);
+        self.look.read(&self.client);
+        &self.look
     }
 
     /// The person's look as last told.
@@ -359,10 +326,14 @@ impl Link {
         &self.look
     }
 
-    /// Takes one setting of the look (`ultar-look`); a new theme pack holds for this program
-    /// from the next frame on. `true` when the look changed.
+    /// Takes one setting of the look (`ultar-look`) or of how the person reads; a new theme
+    /// pack holds for this program from the next frame on. `true` when it changed.
     fn follow_look(&mut self, key: &str, value: &settings::SettingValue) -> bool {
-        self.look.apply(key, value)
+        let changed = self.look.apply(key, value);
+        if changed && !ultar_look::keys::is_followed(key) {
+            self.write_again();
+        }
+        changed
     }
 
     /// Asks for the networks around and the saved ones, off the loop (a scan takes seconds).
@@ -582,8 +553,7 @@ impl Link {
                 .map(|_| ()),
             Toggle::Torch => c.call(&power::Torch { on: Some(on) }, CALL).map(|_| ()),
             Toggle::Mesh => c.call(&mesh::SetEnabled { enabled: on }, CALL).map(|_| ()),
-            // the theme goes through `Effect::Theme` (ultar-look), never as a switch
-            Toggle::Dark => Ok(()),
+            Toggle::Dark => Ok(()), // goes through `Effect::Theme` (ultar-look), never as a switch
         }
     }
 }

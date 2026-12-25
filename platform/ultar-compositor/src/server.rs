@@ -143,6 +143,11 @@ impl Compositor {
         self.renderer.frame(output.0)
     }
 
+    /// The last picture an output's display got: the frame in the display's own colours.
+    pub fn presented(&self, output: OutputId) -> Option<&Image> {
+        self.renderer.presented(output.0)
+    }
+
     /// Composes an output completely from scratch (reference image).
     pub fn render_reference(&mut self, output: OutputId) -> Option<Image> {
         let o = self.state.layout.get(output)?.clone();
@@ -364,7 +369,7 @@ impl Compositor {
             self.stats.frames += 1;
             self.stats.total_compose_us += took;
             self.stats.max_compose_us = self.stats.max_compose_us.max(took);
-            if let Some(frame) = self.renderer.frame(o.id.0) {
+            if let Some(frame) = self.renderer.presented(o.id.0) {
                 if self.backend.present(o.hal, frame, &damage).is_ok() {
                     presented += 1;
                     self.stats.input.shown(Instant::now());
@@ -434,6 +439,9 @@ impl Compositor {
                     }
                 }
             }
+        }
+        for o in self.backend.outputs() {
+            self.state.layout.set_picture(o.hal, o.picture);
         }
         self.state.outputs_changed();
         self.flush();

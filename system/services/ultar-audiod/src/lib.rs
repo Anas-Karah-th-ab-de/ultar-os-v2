@@ -12,6 +12,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod aec;
+pub mod align;
 pub mod capture;
 pub mod conn;
 pub mod device;

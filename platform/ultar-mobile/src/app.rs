@@ -222,9 +222,8 @@ impl MobileApp {
                     self.model.quick.volume = v;
                     effects.push(Effect::Volume(v));
                 }
-                ActionKind::TextChanged if Some(node) == self.built.search => {
-                    self.model.query = self.ui.text(node)?.to_owned();
-                    changed = true;
+                ref kind @ (ActionKind::TextChanged | ActionKind::Submitted) => {
+                    changed |= self.typed(node, kind, &mut effects)?;
                 }
                 // A press beside the power menu or Escape closes it.
                 ActionKind::Closed if self.model.power_menu => {
@@ -236,16 +235,6 @@ impl MobileApp {
                 }
                 ActionKind::Selected(i) if Some(node) == self.built.tiers => {
                     changed |= self.click(Click::ModelTier(i), &mut effects);
-                }
-                ActionKind::TextChanged if Some(node) == self.built.ask => {
-                    let text = self.ui.text(node)?.to_owned();
-                    self.model.status.helper.typed(&text);
-                }
-                ActionKind::Submitted if Some(node) == self.built.ask => {
-                    changed |= self.click(Click::HelperSend, &mut effects);
-                }
-                ActionKind::Submitted if Some(node) == self.built.wifi_password => {
-                    changed |= self.join(&mut effects)?;
                 }
                 ActionKind::Activated if self.built.click(node) == Some(&Click::WifiJoin) => {
                     changed |= self.join(&mut effects)?;
@@ -277,6 +266,32 @@ impl MobileApp {
             }
         }
         Ok(())
+    }
+
+    /// Something was typed into a field, or sent from it; whether the screen is built again.
+    fn typed(
+        &mut self,
+        node: NodeId,
+        kind: &ActionKind,
+        fx: &mut Vec<Effect>,
+    ) -> Result<bool, AppError> {
+        let (field, sent) = (Some(node), matches!(kind, ActionKind::Submitted));
+        if field == self.built.search && !sent {
+            self.model.query = self.ui.text(node)?.to_owned();
+            return Ok(true);
+        }
+        if field == self.built.ask {
+            if sent {
+                return Ok(self.click(Click::HelperSend, fx));
+            }
+            let text = self.ui.text(node)?.to_owned();
+            self.model.status.helper.typed(&text);
+            return Ok(false);
+        }
+        if field == self.built.wifi_password && sent {
+            return self.join(fx);
+        }
+        self.home_action(node, kind, fx)
     }
 
     /// A drag ended: an app dropped on the home screen moves, else a drag that means a click

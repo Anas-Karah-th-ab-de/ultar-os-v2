@@ -35,6 +35,11 @@ app.settings.error.display.invalid = This change cannot be applied to the displa
 app.settings.error.display.settings_unavailable = The settings service did not answer.
 app.settings.error.display.not_pending = No change is waiting for confirmation.
 app.settings.error.display.no_compositor = The window manager is not connected to the display service.
+app.settings.error.display.no_profile = This is not a colour profile of a display, or the file is damaged.
+app.settings.error.display.profile_kind = This colour profile consists of tables only. Profiles with a matrix and curves are supported.
+app.settings.error.display.too_many_profiles = As many colour profiles as possible are stored already. Please remove one first.
+app.settings.error.display.unknown_profile = This colour profile no longer exists.
+app.settings.error.display.storage = The colour profile could not be stored or removed.
 app.settings.error.launcher.unknown_app = This app is not installed.
 app.settings.error.launcher.not_declared = The app does not ask for this permission.
 app.settings.error.launcher.not_grantable = This permission cannot be given to this app.
@@ -148,6 +153,14 @@ app.settings.apps.none = No apps installed
 app.settings.apps.no_permissions = Asks for no permissions
 app.settings.apps.permission.name = Permission {permission} of {app}
 app.settings.apps.grant_note = A permission is granted when the app asks for it, in the system dialog
+app.settings.apps.rest = Apps in the background
+app.settings.apps.rest.sub = An app without a window stands still until it is needed. One that wakes too often keeps running, and that costs power.
+app.settings.apps.rest.asleep = Stands still until it is needed
+app.settings.apps.rest.throttled = { $times ->
+    [one] Woke { $times } time and keeps running until you open it again
+   *[other] Woke { $times } times and keeps running until you open it again
+}
+app.settings.apps.rest.badge = Costs power
 app.settings.storage.title = Space used
 app.settings.storage.sub = How full this device and the connected drives are.
 app.settings.storage.none = The storage could not be measured
@@ -214,6 +227,7 @@ app.settings.display.hdr = HDR
 app.settings.display.hdr.unsupported = Not supported by this display
 app.settings.display.profile = Colour profile
 app.settings.display.profile.auto = Automatic (sRGB)
+app.settings.display.profile.own = From the display's own data
 app.settings.display.brightness = Brightness
 app.settings.display.brightness_builtin = Brightness of the built-in display
 app.settings.display.brightness_of = Brightness of {name}

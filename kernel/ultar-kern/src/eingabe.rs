@@ -344,6 +344,10 @@ pub fn ioctl(art: u8, req: u64) -> Option<alloc::vec::Vec<u8>> {
     crate::input::ioctl(art, req)
 }
 
+/// Asks and sets the brightness of the monitor behind a frame buffer (`drivers/intel_display/helligkeit.rs`).
+pub const FBIO_ULTAR_BRIGHTNESS: u64 = 0x5546_4201;
+pub const FBIO_ULTAR_BRIGHTNESS_SET: u64 = 0x5546_4202;
+
 /// ioctl auf dem Bildspeicher `idx` (FBIOGET/FBIOPUT_VSCREENINFO, FSCREENINFO, VBLANK); None = unbekannt
 pub fn fb_ioctl(idx: u8, req: u64, arg: u64) -> Option<alloc::vec::Vec<u8>> {
     let fb = crate::grafik::fb(idx)?;
@@ -368,6 +372,9 @@ pub fn fb_ioctl(idx: u8, req: u64, arg: u64) -> Option<alloc::vec::Vec<u8>> {
             Some(v)
         }
         0x4611 => crate::grafik::fb_blank(idx, arg),
+        // Ultar: the monitor's brightness, two `u32` (now, most); set: the value itself. Without such a control: ENOTTY
+        FBIO_ULTAR_BRIGHTNESS => crate::grafik::helligkeit(idx).map(|(now, most)| [u32::from(now), u32::from(most)].iter().flat_map(|w| w.to_le_bytes()).collect()),
+        FBIO_ULTAR_BRIGHTNESS_SET => crate::grafik::helligkeit_setzen(idx, arg).then(alloc::vec::Vec::new),
         0x4606 => Some(alloc::vec::Vec::new()),
         _ => None,
     }
@@ -384,9 +391,7 @@ pub fn fb_schreiben(idx: u8, off: u64, daten: &[u8]) -> i64 {
     // SAFETY: `fb` is a framebuffer the display layer mapped (identity, `grafik::fb`) of
     // `stride * height * 4` bytes; `off + n` stays inside (clamped above).
     unsafe { core::ptr::copy_nonoverlapping(daten.as_ptr(), (fb.base + off) as *mut u8, n) };
-    if idx == 0 {
-        crate::drivers::virtio_gpu::wrote(off, n as u64, u64::from(fb.stride) * 4);
-    }
+    crate::drivers::virtio_gpu::wrote(idx, off, n as u64, u64::from(fb.stride) * 4);
     n as i64
 }
 

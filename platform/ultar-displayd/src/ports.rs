@@ -53,6 +53,8 @@ pub struct Item {
     pub key: String,
     /// The value in effect.
     pub value: SettingValue,
+    /// Nobody has set it: it has the value it comes with.
+    pub untouched: bool,
     /// Waits for "Keep?".
     pub pending: bool,
 }
@@ -70,8 +72,8 @@ pub trait SettingsPort {
     /// Takes a waiting change back.
     fn revert(&self, key: &str) -> Result<u32, PortError>;
     /// The values of the pointer, keyboard and accessibility settings the compositor
-    /// follows (a panel the device has no hardware for is left out); `None` when the
-    /// service did not answer.
+    /// follows (a panel the device has no hardware for is left out), and the time zone;
+    /// `None` when the service did not answer.
     fn input_items(&self) -> Option<Vec<(String, SettingValue)>> {
         Some(Vec::new())
     }
@@ -126,6 +128,7 @@ impl SettingsPort for BusSettings {
             .filter(|i| !i.template)
             .map(|i| Item {
                 key: i.key,
+                untouched: i.value == i.default,
                 value: i.value,
                 pending: i.pending,
             })
@@ -145,12 +148,13 @@ impl SettingsPort for BusSettings {
             let listed = reply.panels.into_iter().flat_map(|p| p.items);
             items.extend(listed.map(|i| (i.key, i.value)));
         }
-        // the theme in effect is derived by the service and listed in no panel
-        let get = Get {
-            key: crate::look::THEME.to_owned(),
-        };
-        if let Ok(Some(value)) = self.client.call(&get, SETTINGS_TIMEOUT).map(|r| r.value) {
-            items.push((crate::look::THEME.to_owned(), value));
+        // the theme in effect is derived by the service and listed in no panel; the time zone is
+        // all the night light needs of its own
+        for key in [crate::look::THEME, crate::night::ZONE].map(str::to_owned) {
+            let get = Get { key: key.clone() };
+            if let Ok(Some(value)) = self.client.call(&get, SETTINGS_TIMEOUT).map(|r| r.value) {
+                items.push((key, value));
+            }
         }
         Some(items)
     }

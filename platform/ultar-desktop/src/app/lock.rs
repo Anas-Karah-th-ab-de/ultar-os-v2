@@ -346,6 +346,10 @@ impl LockApp {
             }
             (Some(Target::Submit), ActionKind::Activated)
             | (Some(Target::Password), ActionKind::Submitted) => self.submit()?,
+            (Some(Target::AccountName), ActionKind::Submitted) => {
+                self.to_secret();
+                return Ok(());
+            }
             (Some(Target::Method), ActionKind::Activated) => self.state.switch_method(),
             (Some(Target::Back), ActionKind::Activated) => self.state.back(),
             // login.user: another person signs in (the session service learns it after the
@@ -386,25 +390,17 @@ impl LockApp {
                     self.apply_access();
                 }
             }
-            (Some(Target::Keyboard), ActionKind::Activated) => {
-                let (names, active) = &self.state.layouts;
-                let next = (usize::from(*active) + 1) % names.len().max(1);
-                self.run_effect(Some(LockEffect::Layout(next as u8)))?;
-                return Ok(());
-            }
+            (Some(Target::Keyboard), ActionKind::Activated) => return self.next_layout(),
             _ => return Ok(()),
         }
         self.show()
     }
 
-    /// Empties the password field (its buffer is wiped).
-    fn wipe_secret(&mut self) {
-        let view = self.surface.and_then(|id| self.host.view_mut(id));
-        if let Some(view) = view {
-            if let Some(field) = view.node(&Target::Password) {
-                let _ = view.ui.set_text(field, "");
-            }
-        }
+    /// The keyboard after the one in use, the first one behind the last.
+    fn next_layout(&mut self) -> Result<(), AppError> {
+        let (names, active) = &self.state.layouts;
+        let next = (usize::from(*active) + 1) % names.len().max(1);
+        self.run_effect(Some(LockEffect::Layout(next as u8)))
     }
 
     /// Takes the typed secret out of the field (the field is wiped) and checks it.
@@ -418,6 +414,9 @@ impl LockApp {
         let Some(field) = view.node(&Target::Password) else {
             return Ok(());
         };
+        if self.state.asks_name() && !super::lock_carry::read_name(view, &mut self.state) {
+            return Ok(());
+        }
         let secret = Secret::new(view.ui.text(field).unwrap_or_default().to_owned());
         let _ = view.ui.set_text(field, "");
         let now = self.clock.now_ms();
@@ -480,6 +479,7 @@ impl LockApp {
     /// person's choices from the first frame, and follows a change at once).
     pub(super) fn apply_look(&mut self) {
         let p = &self.state.prefs.look;
+        ultar_i18n::session::read_as(p.reading);
         if let Some(lang) = p.lang {
             self.look.lang = lang;
         }
@@ -562,7 +562,7 @@ impl LockApp {
         match (built, self.surface) {
             (Some(mut v), Some(id)) => {
                 if let Some(old) = self.host.view_mut(id) {
-                    super::lock_carry::carry_secret(old, &mut v);
+                    super::lock_carry::carry(old, &mut v);
                 }
                 self.host.replace(id, v, None);
             }

@@ -6,6 +6,7 @@
 //! pseudo method [`ADMIN_METHOD`] of its own service as well (a policy that
 //! opens `init.status` to an app does not open the control call).
 
+use super::power::PowerProfile;
 use crate::message::{Call, Message};
 use serde::{Deserialize, Serialize};
 
@@ -176,6 +177,21 @@ pub struct Power {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct PowerReply {}
 
+/// Call `init.energy`: what the processor's cores prefer, for the power profile in effect. Only
+/// for who may call [`Power`]: the power service decides the profile, init holds the right.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Energy {
+    /// The profile in effect.
+    pub profile: PowerProfile,
+}
+
+/// Answer to [`Energy`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct EnergyReply {
+    /// The kernel took it; `false`: this processor offers no choice.
+    pub taken: bool,
+}
+
 /// Error code of `init.control` for a service name that is not known.
 pub const ERROR_UNKNOWN_SERVICE: u32 = 1;
 /// Error code of `init.control`: the service is already in the state.
@@ -209,6 +225,19 @@ impl Message for Power {
 }
 impl Message for PowerReply {
     const VERSION: u16 = 1;
+}
+
+impl Message for Energy {
+    const VERSION: u16 = 1;
+}
+impl Message for EnergyReply {
+    const VERSION: u16 = 1;
+}
+
+impl Call for Energy {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "energy";
+    type Reply = EnergyReply;
 }
 
 impl Call for Power {

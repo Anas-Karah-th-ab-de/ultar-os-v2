@@ -80,13 +80,14 @@ impl DialogProgram {
             l.read_look(&mut look);
         }
         let mut env = PaintEnv::new(options.lang, theme);
-        look.put(&mut env);
+        let mut tr = crate::i18n::translator_or_keys(options.lang);
+        look.put(&mut env, &mut tr);
         let waiting = link.as_ref().map(DialogLink::waiting).unwrap_or_default();
         let mut program = DialogProgram {
             host,
             dialogs: Dialogs::default(),
             env,
-            tr: crate::i18n::translator_or_keys(options.lang),
+            tr,
             link,
             calls: BTreeMap::new(),
             next_id: 1,
@@ -153,7 +154,7 @@ impl DialogProgram {
         };
         if link.poll_look(&mut self.look) {
             // the open question is built again in the new look
-            self.look.put(&mut self.env);
+            self.look.put(&mut self.env, &mut self.tr);
             self.shown_as = None;
         }
         let incoming = link.poll();

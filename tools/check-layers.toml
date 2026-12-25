@@ -134,6 +134,13 @@ from = "system-services"
 to = "system-hal"
 crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-linux", "system/hal/ultar-hal-netlink", "system/hal/ultar-hal-pci"]
 
+# ultar-sys: the cell of the application check (ultar-apptestd) confines itself before it reads a word from outside: no new
+# privileges, no Ultar rights, no network, the system call filter – the safe calls of the HAL, no unsafe in the service.
+[[allow]]
+from = "system-services"
+to = "system-hal"
+crates = ["system/hal/ultar-sys"]
+
 # ultar-uac: the pure rules of USB Audio Class 1.0 (descriptors, choice of setting and rate, packet
 # sizes, conversion to 48 kHz stereo; no_std, no unsafe, no hardware access). The kernel's class
 # driver and the USB driver process (ultar-usbtreiber, docs/integration/usb-treiber.md) read a
@@ -143,12 +150,14 @@ crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ult
 # through a platform the host sets); the Wi-Fi driver process (ultar-wlantreiber) runs the same code.
 # ultar-usbnetz: CDC-NCM transfer blocks and AX88179 headers (no_std, no unsafe); the USB driver
 # process (ultar-usbtreiber) reads and builds NCM blocks with it.
+# ultar-uvc: USB cameras (descriptors, pictures from payloads, uncompressed pictures; no_std, no unsafe); the
+# kernel's class driver, the USB driver process and the camera service (which makes JPEGs of YUY2/NV12) use it.
 # ultar-intel-npu: the logic of the Intel NPU driver (no_std, no unsafe, generic over register and
 # memory access); the NPU driver process (ultar-npu-treiber) runs the same code over the handle.
 [[allow]]
 from = "system-services"
 to = "drivers"
-crates = ["drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz"]
+crates = ["drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz", "drivers/kernel/uvc"]
 
 # ultar-hal-gfx: used by ultar-sshd for the frame buffer geometry of its screenshot
 # (FBIOGET_VSCREENINFO/FSCREENINFO); the ioctls stay in the HAL crate (K-05).
@@ -267,6 +276,13 @@ crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-
 from = "apps"
 to = "system-core"
 crates = ["system/core/ultar-catalog"]
+
+# ultar-ical: the calendar file format (events, series, rules) without any access; the calendar service keeps what the
+# calendar app reads from an invitation, so both read it with the same library.
+[[allow]]
+from = "apps"
+to = "system-core"
+crates = ["system/core/ultar-ical"]
 
 # The browser plays the sound of pages through the sound server's stream socket
 # (docs/integration/ultar-audiod.md): the stream protocol client, no window, no process.

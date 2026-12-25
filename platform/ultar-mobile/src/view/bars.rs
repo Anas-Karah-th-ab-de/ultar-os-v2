@@ -57,7 +57,7 @@ pub fn status(b: &mut Builder<'_>, root: NodeId, m: &Mobile, time: bool) -> Resu
         .padding(Padding::symmetric(Space::S12, Space::S4));
     let bar = b.flex(root, flex, Sizing::AUTO.with_height(metrics::status()))?;
     let clock = match (time, m.now) {
-        (true, Some(t)) => t.clock(),
+        (true, Some(t)) => t.clock(b.ui.translator()),
         _ => String::new(),
     };
     let spec = TextSpec::new(TypeSize::S13).weight(Weight::Semibold);

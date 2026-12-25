@@ -5,7 +5,7 @@
 
 use super::hw::Mmio;
 use crate::pci::PciDev;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use spin::Mutex;
 use ultar_intel_npu::irq;
 
@@ -19,6 +19,9 @@ static MASKED: AtomicBool = AtomicBool::new(false);
 static COUNT: AtomicU64 = AtomicU64::new(0);
 /// Times the handler ran at all, and times the sources were let through again.
 static CALLS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// The vector of the device's messages (0: none).
+static VECTOR: AtomicU8 = AtomicU8::new(0);
 
 /// Handler runs, interrupts with a source of ours, re-arms - for reports.
 pub fn counts() -> [u64; 3] {
@@ -46,7 +49,19 @@ pub fn setup(d: &PciDev, mmio: &Mmio) -> Result<u8, &'static str> {
         return Err(e);
     }
     *REGS.lock() = Some(mmio.alias());
+    VECTOR.store(vector, Ordering::Relaxed);
     Ok(vector)
+}
+
+/// The driver leaves the device (its sources are off, [`disarm`]): no message, no handler any more.
+pub fn release(d: &PciDev) {
+    crate::msi::off(d);
+    crate::apic::without_interrupts(|| *REGS.lock() = None);
+    MASKED.store(false, Ordering::Relaxed);
+    match VECTOR.swap(0, Ordering::Relaxed) {
+        0 => {}
+        v => crate::msi::free(v),
+    }
 }
 
 /// The firmware runs: let its interrupt through.

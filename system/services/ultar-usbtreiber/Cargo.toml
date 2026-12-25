@@ -14,4 +14,5 @@ path = "src/main.rs"
 ultar-hal-pci = { path = "../../hal/ultar-hal-pci" }
 ultar-uac = { path = "../../../drivers/kernel/uac" }
 ultar-usbnetz = { path = "../../../drivers/kernel/usbnetz" }
+ultar-uvc = { path = "../../../drivers/kernel/uvc" }
 ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }

@@ -73,6 +73,7 @@ pub fn system_apps() -> Vec<App> {
         App::system("org.ultar.doc", "doc", IconId::KindText),
         App::system("org.ultar.sheet", "sheet", IconId::KindSheet),
         App::system("org.ultar.pdf", "pdf", IconId::PlaceDocuments),
+        App::system("org.ultar.calendar", "calendar", IconId::Calendar),
         App::system("org.ultar.office-suite", "office", IconId::Office),
         App::system("org.ultar.images", "images", IconId::KindImage),
         App::system("org.ultar.media", "media", IconId::Media),

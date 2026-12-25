@@ -24,7 +24,7 @@ case "$(qemu-system-x86_64 -device amd-iommu,help 2>&1)" in *dma-remap=*) UNIT="
 MACHINE="q35,kernel-irqchip=split" PREARGS="$UNIT" DEV="virtio-blk-pci$V" NIC="virtio-net-pci$V" \
   QARGS="-device virtio-rng-pci$V -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 900 \
   python3 tools/kern-test/qtest.py "$IMG" "/bin/kerntest" "iommu" "/bin/geraetetest" "iommu quarantaene" \
-  "iommu probe" "iommu grenze" "iommu fehlertest" "sicherheit" > "$LOG" 2>&1 || true
+  "iommu domaene" "iommu probe" "iommu grenze" "iommu fehlertest" "sicherheit" > "$LOG" 2>&1 || true
 fail=0 fails=""
 bad() { echo "FAIL  amd-vi: $1"; fails="$fails  FAIL $1\n"; fail=1; }
 check() { # <log> <what> <fixed string expected>
@@ -42,6 +42,7 @@ check "$LOG" "virtio-net bound" "1af4:1041 -> virtio"
 check "$LOG" "kerntest" "Ergebnis: ALLES OK"
 check "$LOG" "geraetetest" "GERAETETEST: ALLES OK"
 check "$LOG" "quarantine" "iommu quarantaene: unbestaetigt -> gehalten, bestaetigt -> freigegeben (ok)"
+check "$LOG" "wrong domain found and put right" "iommu domaene: fremde tabelle erkannt, eintrag wiederhergestellt (ok)"
 check "$LOG" "foreign page untouched" "iommu probe: fremde seite unberuehrt (getrennt)"
 check "$LOG" "unconfirmed removal stops the device" "iommu fehlertest: unbestaetigtes austragen -> fehler, bus-master aus (ok)"
 absent "$LOG" "nothing locked" "GESPERRT"

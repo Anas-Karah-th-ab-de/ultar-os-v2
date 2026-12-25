@@ -281,6 +281,7 @@ files.start.pinned = Pinned
 files.start.recent = Recently used
 files.start.show = Show in folder
 files.start.none = Files you open appear here.
+files.start.off = The files you open are not remembered (Settings › Privacy).
 files.start.hint = Start is the first page of the window. No path is typed anywhere: the path is buttons; Ctrl+L turns it into a field only when needed.
 files.device = This device
 files.device.hint = Every storage with its name and symbol. No drive letters.

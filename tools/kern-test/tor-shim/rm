@@ -1,10 +1,13 @@
 #!/bin/bash
 # In front of rm for the gates tore.py runs: their scripts remove their work folder when they end, and with it the serial
-# console of every machine they started. Before a folder below TMPDIR goes, its text files are copied to ULTAR_TOR_LOGS;
-# tore.py keeps them when the gate was red and drops them when it passed.
+# console of every machine they started. Before a folder below TMPDIR goes, its text files are copied to ULTAR_TOR_LOGS, and
+# so is a single text from mktemp; tore.py keeps them when the gate was red and drops them when it passed.
 if [ -n "${ULTAR_TOR_LOGS:-}" ] && [ -n "${TMPDIR:-}" ]; then
   for a in "$@"; do
     case "$a" in "$TMPDIR"/*) ;; *) continue ;; esac
+    case "${a##*/}" in tmp.*)
+      [ ! -f "$a" ] || [ -z "$(find "$a" -size -65536k)" ] || ! grep -Iq . "$a" || cp "$a" "$ULTAR_TOR_LOGS/" 2>/dev/null ;;
+    esac
     [ -d "$a" ] || continue
     (cd "$a" 2>/dev/null && ziel=$ULTAR_TOR_LOGS/$(basename "$a") && mkdir -p "$ziel" &&
       find . -type f -size -65536k \( -name '*.log' -o -name '*.log.*' -o -name '*log' -o -name 'log*' -o -name '*.txt' -o -name '*.out' -o -name '*.err' \) \

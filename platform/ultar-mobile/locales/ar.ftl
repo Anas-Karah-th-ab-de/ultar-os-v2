@@ -13,6 +13,7 @@ mobile.app.images = الصور
 mobile.app.media = الوسائط
 mobile.app.office = المكتب
 mobile.app.pdf = قارئ PDF
+mobile.app.calendar = التقويم
 mobile.app.phone = الهاتف
 mobile.app.remote = العرض عن بعد
 mobile.app.settings = الإعدادات

@@ -279,6 +279,7 @@ settings.region.format.date.choice.mdy = شهر/يوم/سنة
 settings.region.format.date.choice.ymd = سنة-شهر-يوم
 settings.region.format.numbers.label = صيغة الأرقام
 settings.region.format.numbers.desc = العلامة التي تفصل الكسر العشري
+settings.region.format.numbers.choice.language = حسب اللغة
 settings.region.format.numbers.choice.point = نقطة (1,234.5)
 settings.region.format.numbers.choice.comma = فاصلة (1.234,5)
 settings.region.format.currency.label = العملة

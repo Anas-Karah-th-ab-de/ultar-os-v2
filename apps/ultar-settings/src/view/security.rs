@@ -13,6 +13,7 @@ use crate::update::security::inputs;
 use ultar_bus::messages::security::{overview, Check, Task, Verdict};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::settings_history::{Cause, HistoryEntry, Subject};
+use ultar_i18n::session::moment;
 use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
@@ -164,7 +165,7 @@ pub(crate) fn history_rows(cx: &mut Cx<'_>, card: NodeId, most: usize) -> Result
             Subject::Permission { app } => permission_line(entry, app),
             Subject::App => app_line(entry),
         };
-        let mut row = Row::new(line).sublabel(who_line(entry));
+        let mut row = Row::new(line).sublabel(who_line(entry, cx.tr));
         if n + 1 == shown {
             row = row.last();
         }
@@ -230,8 +231,8 @@ fn change_line(entry: &HistoryEntry, name: &str, tr: &ultar_i18n::Translator) ->
     )
 }
 
-/// "Helper · 2026-12-04 21:14 UTC".
-fn who_line(entry: &HistoryEntry) -> Label {
+/// "Helper · 04/12/2026 21:14", as the person reads it.
+fn who_line(entry: &HistoryEntry, tr: &ultar_i18n::Translator) -> Label {
     let cause = match Cause::of(&entry.by) {
         Cause::Person => "person",
         Cause::Helper => "helper",
@@ -239,9 +240,10 @@ fn who_line(entry: &HistoryEntry) -> Label {
         Cause::System => "system",
     };
     let app = entry.by.strip_prefix("app.").unwrap_or(&entry.by);
+    let when = moment(i64::try_from(entry.at).unwrap_or(i64::MAX), tr);
     Label::key_with(
         format!("app.settings.history.by.{cause}"),
-        &[("app", app), ("when", &when_text(entry.at))],
+        &[("app", app), ("when", &when)],
     )
 }
 
@@ -258,32 +260,25 @@ fn value_text(value: &SettingValue, tr: &ultar_i18n::Translator) -> String {
     }
 }
 
-/// `YYYY-MM-DD HH:MM` (UTC) of seconds since 1970.
-fn when_text(at: u64) -> String {
-    let secs = i64::try_from(at).unwrap_or(0);
-    let Ok(date) = ultar_i18n::Date::from_unix_seconds(secs, 0) else {
-        return String::new();
-    };
-    let minutes = secs.rem_euclid(86_400) / 60;
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}",
-        date.year(),
-        date.month(),
-        date.day(),
-        minutes / 60,
-        minutes % 60
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn times_and_values_are_data() {
-        assert_eq!(when_text(0), "1970-01-01 00:00");
-        assert_eq!(when_text(1_796_000_000), "2026-11-30 00:53");
         let tr = crate::i18n::translator(ultar_i18n::Lang::En, None);
+        let flag = SettingValue::Flag(true);
+        let entry = HistoryEntry {
+            id: 1,
+            at: 1_796_000_000,
+            key: "bar.show_trash".into(),
+            old: flag.clone(),
+            new: flag,
+            by: "app.files".into(),
+            subject: Subject::Setting,
+        };
+        let who = who_line(&entry, &tr).resolve(&tr).into_owned();
+        assert!(who.contains("30/11/2026 ") && who.contains(":53"), "{who}");
         assert_eq!(value_text(&SettingValue::Flag(true), &tr), "On");
         assert_eq!(value_text(&SettingValue::Flag(false), &tr), "Off");
         assert_eq!(

@@ -48,6 +48,12 @@ fn the_reports_for_the_light_sleep_have_valid_names() {
 }
 
 #[test]
+fn the_colour_profiles_of_displays_have_valid_names() {
+    check_call::<super::display_service::AddProfile>();
+    check_call::<super::display_service::RemoveProfile>();
+}
+
+#[test]
 fn all_contract_names_are_valid() {
     check_topic::<super::devices::Capabilities>();
     check_topic::<super::devices::DriverState>();

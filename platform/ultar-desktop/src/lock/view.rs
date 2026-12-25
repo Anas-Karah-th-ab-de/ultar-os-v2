@@ -1,12 +1,12 @@
 //! The two stages of the lock screen as widget trees (boards Lock and Login).
 
-use super::{emergency, prefs, LockState, SignInError, Stage};
+use super::{emergency, LockState, SignInError, Stage};
 use crate::model::time::{self, LocalTime};
 use crate::view::calendar::label_of;
 use crate::view::{new_ui, Look, Target, View};
 use ultar_bus::messages::auth::Method;
 use ultar_bus::messages::notify::Body;
-use ultar_i18n::datefmt::ClockStyle;
+use ultar_i18n::session::clock as clock_text;
 use ultar_i18n::Translator;
 use ultar_lock_core::notes::Waiting;
 use ultar_ui::geom::Size;
@@ -24,6 +24,8 @@ use ultar_ui::widgets::{
 /// Width of the notification cards and the password field (`g(100)`, `g(84)`).
 const CARD_WIDTH: f32 = 100.0 * Space::S4.points();
 const FIELD_WIDTH: f32 = 84.0 * Space::S4.points();
+/// Longest name typed (the longest shown for an account).
+const MAX_NAME: usize = 64;
 
 /// `width`, or what a narrow screen leaves inside the screen's padding.
 fn fitting(view: &View, width: f32) -> f32 {
@@ -124,12 +126,7 @@ fn cover(
         .ui
         .add(middle, Flex::column().cross(CrossAlign::Center))?;
     if let Some(t) = t {
-        let style = if s.prefs.look.h12 {
-            ClockStyle::H12
-        } else {
-            ClockStyle::H24
-        };
-        let time = ultar_i18n::datefmt::format_time(t.hour, t.minute, style, tr);
+        let time = clock_text(u16::from(t.hour) * 60 + u16::from(t.minute), tr);
         let big = TextSpec::new(TypeSize::S28).weight(Weight::Bold);
         let big = TextSpec {
             role: FontRole::Title,
@@ -233,7 +230,7 @@ fn note_lines(waiting: &Waiting, tr: &Translator) -> Vec<Label> {
     lines
 }
 
-fn error_label(s: &LockState, now: u64) -> Option<Label> {
+fn error_label(s: &LockState, now: u64, tr: &Translator) -> Option<Label> {
     let wait = s.wait_ms(now);
     match s.error? {
         SignInError::Wrong if wait > 0 => {
@@ -249,15 +246,15 @@ fn error_label(s: &LockState, now: u64) -> Option<Label> {
         SignInError::OutsideHours => Some(Label::key_with(
             "lock.error.outside_hours",
             &[
-                ("from", &prefs::clock_text(s.prefs.from_min)),
-                ("until", &prefs::clock_text(s.prefs.until_min)),
+                ("from", &clock_text(s.prefs.from_min, tr)),
+                ("until", &clock_text(s.prefs.until_min, tr)),
             ],
         )),
     }
 }
 
 /// "Ultar OS" with the mark, then the accounts (several) or the one user's picture and
-/// name; returns that name.
+/// name; returns that name. Where the accounts are not listed, the field for the name.
 fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiError> {
     let brand = view.ui.add(
         middle,
@@ -283,6 +280,14 @@ fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiE
         .user
         .as_ref()
         .map_or(String::new(), |u| u.display_name.clone());
+    if s.asks_name() {
+        let field = TextField::new(Label::key("lock.name")).labelled();
+        let width = Sizing::width(fitting(view, FIELD_WIDTH));
+        let field = view.ui.add_sized(middle, field.max_len(MAX_NAME), width)?;
+        view.mark(field, Target::AccountName);
+        view.ui.set_disabled(field, s.busy())?;
+        return Ok(String::new());
+    }
     if s.offers_people() {
         users(view, middle, s)?;
     } else {
@@ -308,11 +313,13 @@ fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiE
 
 fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(), UiError> {
     let name = heading(view, middle, s)?;
-    let key = match s.method {
-        Method::Password => "lock.password",
-        Method::Pin => "lock.pin",
+    let label = match (s.method, s.asks_name()) {
+        (Method::Password, false) => Label::key_with("lock.password", &[("user", &name)]),
+        (Method::Pin, false) => Label::key_with("lock.pin", &[("user", &name)]),
+        (Method::Password, true) => Label::key("lock.password.hint"),
+        (Method::Pin, true) => Label::key("lock.pin.hint"),
     };
-    let field = TextField::password(Label::key_with(key, &[("user", &name)]))
+    let field = TextField::password(label)
         .labelled()
         .max_len(ultar_bus::messages::auth::MAX_SECRET);
     let field = view
@@ -321,9 +328,11 @@ fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(
     view.mark(field, Target::Password);
     let busy = s.busy() || s.wait_ms(now) > 0 || s.user.is_none();
     view.ui.set_disabled(field, busy)?;
-    view.ui.set_error(field, error_label(s, now))?;
+    let error = error_label(s, now, view.ui.translator());
+    view.ui.set_error(field, error)?;
     if !busy {
-        view.ui.focus(field)?;
+        let first = view.node(&Target::AccountName).unwrap_or(field);
+        view.ui.focus(first)?;
     }
     if s.caps_lock {
         let hint = InfoBar::new(Tone::Warning, Label::key("lock.caps_lock"));
@@ -340,7 +349,7 @@ fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(
         let opening = Text::new(Label::key("lock.opening")).spec(TextSpec::new(TypeSize::S13));
         view.ui.add(middle, opening.color(ColorRole::TextMuted))?;
     }
-    if s.user.as_ref().is_some_and(|u| u.has_pin) {
+    if s.offers_pin() {
         let other = match s.method {
             Method::Password => "lock.use_pin",
             Method::Pin => "lock.use_password",

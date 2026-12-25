@@ -37,6 +37,10 @@ devd.error.nothing-to-roll-back = Device {a} has no earlier driver to return to.
 devd.error.wrong-phase = Not possible while device {a} is in the state: {b}.
 devd.error.unsupported = Device {a} cannot be switched to driver {b}: the running kernel offers no way to activate or deactivate its built-in drivers while running.
 devd.error.transition = Internal error in the device service.
+devd.error.external-unknown = This device is not plugged in (any more).
+devd.error.external-in-use = Files or programs on the device are still open. Close them first, then take the permission back.
+devd.error.external-too-many = Too many devices are allowed already. Remove one first.
+devd.error.external-not-kept = Done, but the answer could not be saved: you will be asked again after the next start.
 devd.error.bad-request = The request is not valid.
 
 devd.notice.keys-missing = There are no trusted keys, so no driver can be verified.
@@ -67,7 +71,7 @@ devd.capability.no-driver = The hardware is present but no driver works for it.
 devd.start.unknown-kernel = The running kernel could not be determined. Use --kernel-abi.
 devd.start.hardware = The system description could not be read: {a}
 
-devd.cli.usage = Usage: udevctl [--bus SOCKET] [--lang ar|en|de] list | switch <address> <driver> <version> | rollback <address> | rescan [address] | clear-quarantine [address [driver version]] | shutdown
+devd.cli.usage = Usage: udevctl [--bus SOCKET] [--lang ar|en|de] list | switch <address> <driver> <version> | rollback <address> | rescan [address] | clear-quarantine [address [driver version]] | external | allow <id> | forbid <id> | shutdown
 devd.cli.daemon-usage = Usage: ultar-devd --depot <dir> --keys <dir> --state <dir> --bus <socket> (--policy <file> | --allow-all) [--token-file <file> | --token-fd <n>] [--log-socket <socket>] [--allow-root] [--root <dir>] [--kernel-abi <name>] [--once] [--lang ar|en|de]
 devd.cli.bus-failed = Could not reach the device service: {a}
 devd.cli.no-devices = No devices.
@@ -90,6 +94,10 @@ devd.cli.released = {count ->
 }
 devd.cli.added = appeared: {a}
 devd.cli.removed = disappeared: {a}
+devd.cli.no-external = No device on USB4 or Thunderbolt.
+devd.external.state.waiting = waiting for an answer
+devd.external.state.on = allowed, plugged in
+devd.external.state.known = allowed, not plugged in
 devd.cli.shutdown = The device service was stopped.
 
 devd.daemon.started = Device service running: {devices} devices, {active} with a working driver.
@@ -99,6 +107,7 @@ devd.daemon.policy-required = A policy file (--policy) or --allow-all is require
 devd.daemon.policy-conflict = --policy and --allow-all cannot be combined.
 devd.daemon.policy-rejected = The policy file is not valid: {a}
 devd.daemon.token-rejected = The token could not be read: {a}
+devd.daemon.asking-failed = Cannot ask about devices on USB4: {a}
 devd.daemon.root-refused = The device service does not run as root without --allow-root.
 devd.daemon.hardening-failed = The self-limits could not be applied: {a}
 

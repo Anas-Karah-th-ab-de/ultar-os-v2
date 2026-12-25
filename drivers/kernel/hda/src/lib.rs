@@ -1,0 +1,26 @@
+//! # ultar-hda – sound through a display's plug, as pure logic
+//!
+//! **Area:** drivers (area 2, plan §3.0), kernel part. An HDA controller next to a graphics chip has a second codec
+//! whose pins are not sockets but the HDMI and DisplayPort outputs. Here is everything about it that needs no
+//! hardware:
+//!
+//! * [`eld`]: what a monitor plays – read from its EDID, written and read as the "EDID-like data" (ELD) both sides
+//!   of an HDA codec speak;
+//! * [`digital`]: the codec's side – which pin, which converter, what they are told so that a stream reaches the
+//!   monitor, and how it is let go of. Generic over [`digital::Codec`] (one verb, one answer): the kernel driver
+//!   `gen-hda` asks a real codec, the tests one made of memory that also answers wrongly.
+//!
+//! Sources: Intel's High Definition Audio Specification 1.0a with its HDMI and DisplayPort additions (open), CTA-861
+//! (audio blocks of an EDID). No GPL code was read for it.
+//!
+//! `no_std` with `alloc`, no `unsafe`, tested on the host.
+#![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+#![deny(missing_docs)]
+
+extern crate alloc;
+
+pub mod digital;
+pub mod eld;

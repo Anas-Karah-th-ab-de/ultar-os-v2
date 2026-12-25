@@ -1,21 +1,34 @@
-//! The person's look for the phone's lock screen and system dialogs (plan UI-UMBAU B3, S07):
-//! the theme in effect, the accent and the theme pack come from `ultar-look` – read at the
+//! The person's look for the phone's shell, lock screen and system dialogs (plan UI-UMBAU B3,
+//! S07): the theme in effect, the accent and the theme pack come from `ultar-look` – read at the
 //! start and followed on `settings.changed` – not from the start flag `--light`, which only
-//! holds until the settings service has said what is in effect (and when there is no bus).
+//! holds until the settings service has said what is in effect (and when there is no bus). The
+//! language (`region.language`, before that `--lang`) and how the person reads dates, times and
+//! numbers (`ultar_i18n::session`) are followed the same way.
 
 use std::time::Duration;
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::{Client, TypedSubscription};
+use ultar_i18n::session::{self, Reading};
+use ultar_i18n::{Lang, Translator};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::ThemeKind;
 
 /// How long one read at the start may take.
 const WAIT: Duration = Duration::from_millis(500);
+/// The setting of the language.
+const LANGUAGE: &str = "region.language";
+
+/// Whether [`Follow`] takes the setting `key`.
+pub fn follows(key: &str) -> bool {
+    key == LANGUAGE || Reading::KEYS.contains(&key) || ultar_look::keys::is_followed(key)
+}
 
 /// The look a program follows.
 #[derive(Debug, Clone, Default)]
 pub struct Follow {
     look: ultar_look::Look,
+    /// The language the settings service said.
+    lang: Option<Lang>,
     /// The settings service said which theme is in effect.
     told: bool,
     /// The theme of the start flag (`--light`), until told.
@@ -35,7 +48,7 @@ impl Follow {
     /// Takes one setting; `true` when it changed what the program shows.
     pub fn apply(&mut self, key: &str, value: &SettingValue) -> bool {
         if !ultar_look::keys::is_followed(key) {
-            return false;
+            return matches!(value, SettingValue::Text(word) if self.apply_words(key, word));
         }
         let first = key == ultar_look::keys::THEME_EFFECTIVE && !self.told;
         self.told |= key == ultar_look::keys::THEME_EFFECTIVE;
@@ -44,6 +57,20 @@ impl Follow {
             self.look.switch_pack(&ultar_ui::pack::DIRS);
         }
         changed || first
+    }
+
+    /// Takes the language, or how the person reads dates, times and numbers: this program
+    /// writes them so from now on.
+    fn apply_words(&mut self, key: &str, word: &str) -> bool {
+        if key == LANGUAGE {
+            let lang = Lang::parse(word).or(self.lang);
+            return std::mem::replace(&mut self.lang, lang) != lang;
+        }
+        let before = session::reading();
+        let mut reading = before;
+        reading.apply(key, word);
+        session::read_as(reading);
+        reading != before
     }
 
     /// The theme to show: the one in effect once told, else the start's (`--light`).
@@ -55,15 +82,22 @@ impl Follow {
         }
     }
 
-    /// Puts theme and accent into `env`.
-    pub fn put(&self, env: &mut PaintEnv) {
+    /// Puts language, theme and accent into `env`; with another language `tr` is its
+    /// translator.
+    pub fn put(&self, env: &mut PaintEnv, tr: &mut Translator) {
         env.theme = self.theme();
         env.accent = self.look.accent_kind();
+        if let Some(lang) = self.lang.filter(|lang| *lang != tr.lang()) {
+            env.lang = lang;
+            env.direction = lang.direction();
+            *tr = crate::i18n::translator_or_keys(lang);
+        }
     }
 
     /// Reads the followed keys once (best effort).
     pub fn read(&mut self, client: &Client) {
-        for key in ultar_look::keys::FOLLOWED {
+        let words = [LANGUAGE].into_iter().chain(Reading::KEYS);
+        for key in words.chain(ultar_look::keys::FOLLOWED) {
             let reply = client.call(&Get { key: key.into() }, WAIT);
             match reply.ok().and_then(|r| r.value) {
                 Some(value) => {
@@ -100,16 +134,36 @@ mod tests {
         assert!(f.apply(keys::THEME_EFFECTIVE, &text("dark")), "first word");
         assert_eq!(f.theme(), ThemeKind::Dark, "--light no more");
         assert!(f.apply(keys::THEME_EFFECTIVE, &text("light")));
-        let mut env = PaintEnv::new(ultar_ui::Lang::Ar, ThemeKind::Dark);
-        f.put(&mut env);
-        assert_eq!(env.theme, ThemeKind::Light);
+        let mut env = PaintEnv::new(Lang::Ar, ThemeKind::Dark);
+        let mut tr = crate::i18n::translator_or_keys(Lang::Ar);
+        f.put(&mut env, &mut tr);
+        assert_eq!((env.theme, tr.lang()), (ThemeKind::Light, Lang::Ar));
         assert!(
             !f.apply(keys::THEME, &text("dark")),
             "the choice is never followed, only the theme in effect"
         );
         assert!(!f.apply("display.night_light.enabled", &SettingValue::Flag(true)));
         assert!(f.apply(keys::ACCENT, &text("teal")));
-        f.put(&mut env);
+        f.put(&mut env, &mut tr);
         assert_eq!(env.accent, ultar_ui::tokens::Accent::Teal);
+    }
+
+    #[test]
+    fn the_phone_speaks_the_language_of_the_settings() {
+        let mut f = Follow::starting(ThemeKind::Dark);
+        let mut env = PaintEnv::new(Lang::Ar, ThemeKind::Dark);
+        let mut tr = crate::i18n::translator_or_keys(Lang::Ar);
+        assert!(follows(LANGUAGE) && f.apply(LANGUAGE, &text("de")));
+        f.put(&mut env, &mut tr);
+        assert_eq!((env.lang, tr.lang()), (Lang::De, Lang::De));
+        assert_eq!(env.direction, Lang::De.direction());
+        assert_eq!(tr.t("mobile.qs.settings"), "Einstellungen");
+        // an unknown language, and the same one again, change nothing
+        assert!(!f.apply(LANGUAGE, &text("xx")) && !f.apply(LANGUAGE, &text("de")));
+        assert_eq!(f.lang, Some(Lang::De));
+        assert!(follows("datetime.clock_format"));
+        assert!(f.apply("datetime.clock_format", &text("h12")));
+        assert!(!f.apply("datetime.clock_format", &text("h12")), "nothing new");
+        assert!(tr.t(&session::clock_key(13 * 60)).starts_with("1:00"));
     }
 }

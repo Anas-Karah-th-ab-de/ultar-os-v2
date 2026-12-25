@@ -35,6 +35,11 @@ app.settings.error.display.invalid = Diese Änderung lässt sich auf die Bildsch
 app.settings.error.display.settings_unavailable = Der Einstellungsdienst hat nicht geantwortet.
 app.settings.error.display.not_pending = Keine Änderung wartet auf Bestätigung.
 app.settings.error.display.no_compositor = Die Fensterverwaltung ist nicht mit dem Anzeigedienst verbunden.
+app.settings.error.display.no_profile = Das ist kein Farbprofil eines Bildschirms, oder die Datei ist beschädigt.
+app.settings.error.display.profile_kind = Dieses Farbprofil besteht nur aus Tabellen. Verwendet werden Profile mit Matrix und Kurven.
+app.settings.error.display.too_many_profiles = Es sind schon so viele Farbprofile gespeichert, wie möglich sind. Bitte zuerst eines entfernen.
+app.settings.error.display.unknown_profile = Dieses Farbprofil gibt es nicht mehr.
+app.settings.error.display.storage = Das Farbprofil konnte nicht gespeichert oder entfernt werden.
 app.settings.error.launcher.unknown_app = Diese App ist nicht installiert.
 app.settings.error.launcher.not_declared = Die App verlangt dieses Recht nicht.
 app.settings.error.launcher.not_grantable = Dieses Recht kann dieser App nicht gegeben werden.
@@ -148,6 +153,14 @@ app.settings.apps.none = Keine Apps installiert
 app.settings.apps.no_permissions = Verlangt keine Rechte
 app.settings.apps.permission.name = Recht {permission} von {app}
 app.settings.apps.grant_note = Ein Recht wird erteilt, wenn die App danach fragt, im Systemdialog
+app.settings.apps.rest = Apps im Hintergrund
+app.settings.apps.rest.sub = Eine App ohne Fenster steht still, bis sie gebraucht wird. Was zu oft aufwacht, läuft weiter, und das kostet Strom.
+app.settings.apps.rest.asleep = Steht still, bis sie gebraucht wird
+app.settings.apps.rest.throttled = { $times ->
+    [one] Ist { $times }-mal aufgewacht und läuft weiter, bis du sie wieder öffnest
+   *[other] Ist { $times }-mal aufgewacht und läuft weiter, bis du sie wieder öffnest
+}
+app.settings.apps.rest.badge = Kostet Strom
 app.settings.storage.title = Belegter Speicher
 app.settings.storage.sub = Wie voll dieses Gerät und die angeschlossenen Laufwerke sind.
 app.settings.storage.none = Der Speicher konnte nicht gemessen werden
@@ -214,6 +227,7 @@ app.settings.display.hdr = HDR
 app.settings.display.hdr.unsupported = Von diesem Bildschirm nicht unterstützt
 app.settings.display.profile = Farbprofil
 app.settings.display.profile.auto = Automatisch (sRGB)
+app.settings.display.profile.own = Nach den Daten des Bildschirms
 app.settings.display.brightness = Helligkeit
 app.settings.display.brightness_builtin = Helligkeit des eingebauten Bildschirms
 app.settings.display.brightness_of = Helligkeit von {name}

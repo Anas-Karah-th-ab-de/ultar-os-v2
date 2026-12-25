@@ -1,6 +1,6 @@
 //! Test of the camera node on the Ultar kernel (`/dev/ultar/kamera`, right `camera`): reads the
 //! camera's pictures for 8 s without waiting, puts in the Huffman tables, decodes them and scales
-//! them to the call size. Verdict lines: `KAMERA: ALLES OK` (at least 5 pictures decoded, none
+//! them to the call size; the uncompressed ones of a camera without MJPEG have to be whole. Verdict lines: `KAMERA: ALLES OK` (at least 5 pictures decoded, none
 //! broken),
 //! `KAMERA: KEINE KAMERA` (no camera: the node is absent), else `KAMERA: FEHLER …`.
 //! `kameratest [NODE]`.
@@ -47,19 +47,29 @@ fn main() {
 /// Width, height and mean colour of a picture.
 type Look = (u16, u16, [u8; 3]);
 
+/// A picture as it came: decoded, or uncompressed with the brightness and colours it has.
+fn look(picture: &[u8]) -> Option<Look> {
+    if let Some(raw) = ultar_uvc::raw::read(picture) {
+        let mean = mean(&raw.ycbcr());
+        return Some((raw.width, raw.height, mean));
+    }
+    let p = from_camera(picture)?;
+    Some((p.width, p.height, mean(&p.rgb)))
+}
+
 /// Reads for `time`: decoded and broken pictures, bytes, size and mean colour of the first.
 fn read_for(f: &mut std::fs::File, time: Duration) -> (u32, u32, usize, Option<Look>) {
-    let mut buf = vec![0u8; 1 << 20];
+    let mut buf = vec![0u8; ultar_uvc::PICTURE_MAX];
     let (mut good, mut bad, mut bytes, mut first) = (0, 0, 0, None);
     let start = Instant::now();
     while start.elapsed() < time {
         match f.read(&mut buf) {
             Ok(n) => {
                 bytes += n;
-                match from_camera(&buf[..n]) {
-                    Some(p) => {
+                match look(&buf[..n]) {
+                    Some(seen) => {
                         good += 1;
-                        first = first.or(Some((p.width, p.height, mean(&p.rgb))));
+                        first = first.or(Some(seen));
                     }
                     None => bad += 1,
                 }

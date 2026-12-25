@@ -90,13 +90,13 @@ impl ShellProgram {
         } else {
             ThemeKind::Dark
         };
-        let env = PaintEnv::new(options.lang, theme);
-        let tr = crate::i18n::translator_or_keys(options.lang);
+        let mut env = PaintEnv::new(options.lang, theme);
+        let mut tr = crate::i18n::translator_or_keys(options.lang);
         let screen = screen_size(host.client.outputs());
         let (mut model, home_file) = first_model(options);
         let mut link = options.bus.as_deref().and_then(Link::connect);
         if let Some(link) = link.as_mut() {
-            link.start_theme(theme);
+            link.start_look(theme).put(&mut env, &mut tr);
             link.load(&mut model, &tr, host.client.outputs());
         }
         let offset = zone_offset(link.as_ref().map_or(super::tz::DEFAULT, Link::zone));
@@ -516,8 +516,12 @@ impl ShellProgram {
     /// The person's look (`ultar-look`) for every surface built from now on; the theme tile
     /// shows the theme in effect.
     fn follow_look(&mut self) {
-        if let Some(look) = self.link.as_ref().map(Link::look) {
-            look.put(&mut self.env);
+        if let Some(link) = self.link.as_mut() {
+            let before = self.tr.lang();
+            link.look().put(&mut self.env, &mut self.tr);
+            if self.tr.lang() != before {
+                link.write_again();
+            }
         }
         let dark = self.env.theme == ThemeKind::Dark;
         self.model

@@ -11,6 +11,7 @@ use ultar_bus::messages::agent::{
 use ultar_bus::messages::agent_suggest::Suggestion;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::{Text, TextArg};
+use ultar_i18n::session::clock_key;
 use ultar_shell_host::helper::{Glowing, Panels, INSET};
 use ultar_shell_host::talk::{CardNote, Talk, MAX_ASK};
 use ultar_ui::geom::Size;
@@ -202,7 +203,9 @@ pub fn card(m: &mut Mobile, card: &Card, say: &dyn Fn(&Text) -> String) {
             sender: "system.shell".to_owned(),
             title: say(&Text::key("mobile.helper.title")),
             body: say(&text),
-            time: m.now.map(|now| now.clock()).unwrap_or_default(),
+            time: m.now.map_or(String::new(), |now| {
+                say(&Text::key(&clock_key(now.minute_of_day())))
+            }),
             actions: Vec::new(),
         };
         m.notes.insert(0, note);
