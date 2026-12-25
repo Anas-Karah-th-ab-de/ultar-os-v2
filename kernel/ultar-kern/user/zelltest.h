@@ -24,6 +24,7 @@
 
 #define PR_ULTAR_RIGHTS_GET 0x554c5200
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
+#define PR_ULTAR_CELL_SIGNALS 0x554c5213
 #define R_MOUNT 1
 #define R_NET_ADMIN 2
 #define R_KILL_ANY 8
@@ -55,6 +56,10 @@ int idle(void);
 long rights(void);
 /* user namespaces, seen from inside and from outside (zelltest-kennungen.c) */
 void user_namespaces(void);
+/* cells whose programs may signal each other: whom they reach and whom not (zelltest-nachbarn.c) */
+void neighbours(void);
+/* after execve inside such a cell (argument --nachbarn): 0 if it still cannot be switched on */
+int neighbours_after_exec(void);
 /* everything the cell does; returns when pid 1 of the cell is done */
 int cell_main(void);
 /* after execve inside the cell (argument --rechte): 0 if no right came back */
