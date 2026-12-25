@@ -1,6 +1,6 @@
 # Übergabe und Prüfung vor Übernahme
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: übernehmende Unternehmen, Prüfer, Investoren mit technischer Prüfung
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: übernehmende Unternehmen, Prüfer, Investoren mit technischer Prüfung
 
 Dieses Dokument sagt, was zum Projekt gehört, was außerhalb des Repositories übergeben werden muss und woran man erkennt, dass die
 Übergabe gelungen ist. Geheimnisse, Kontodaten und interne Adressen stehen hier bewusst nicht.

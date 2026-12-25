@@ -27,7 +27,7 @@ SIZES = json.loads((HERE / "shots.json").read_text()) if (HERE / "shots.json").e
 SITE = "https://ultar.code-craft.tech"
 LANGS = ("ar", "en", "de")
 PREFIX = {"ar": "", "en": "/en", "de": "/de"}
-ASSET_PATHS = ("/downloads/", "/img/", "/store/", "/v1/", "/style.css", "/app.js", "/.well-known/")
+ASSET_PATHS = ("/downloads/", "/img/", "/media/", "/store/", "/v1/", "/style.css", "/app.js", "/.well-known/")
 VERSION = P.ASSET_VERSION
 # The Arabic home carries the choice: "/" alone sends English and German browsers to /en/ or /de/ (app.js).
 HOME_AR = "/?lang=ar"
@@ -61,9 +61,28 @@ def ev(kind, lang):
     return f'<span class="ev {kind}">{html.escape(tx(P.EV[kind], lang))}</span>'
 
 
+# pieces that never break at the end of a line: dates at their hyphens, "7 200" at its space
+_WHOLE = r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)|(?<![\d.,])\d{1,3}(?: \d{3})+(?![\dA-Za-z])"
+_NB = re.compile(_WHOLE)
+_RANGE = re.compile(r"\d+(?:[.,]\d+)?–\d+(?:[.,]\d+)?(?:[ \u00a0]?%)?")
+# in a right-to-left line they, and these, would also turn round:
+# sizes, sums, "7-Zip", "C/C++", "Notepad++", file endings such as .docx
+_LTR = re.compile(_WHOLE + r"|\d+×\d+|\d+(?:[*+/]\d+)+|7[-\u2011]Zip|[A-Za-z/]+\+\+|(?<![A-Za-z0-9_./-])\.[a-z]{3,4}\b")
+
+
+def whole(s, lang):
+    """Dates, grouped numbers and ranges never break; in Arabic such pieces (not the ranges, which run
+    right to left there) also keep their left-to-right order."""
+    s = _RANGE.sub(r'<span class="nb">\g<0></span>', s)
+    if lang == "ar":
+        return _LTR.sub(r'<bdi class="nb" dir="ltr">\g<0></bdi>', s)
+    return _NB.sub(r'<span class="nb">\g<0></span>', s)
+
+
 def inline(text, lang):
     """Escape, then a tiny markup: [label](href), **bold**, `code`, {{ci}} = evidence mark."""
     s = html.escape(text, quote=False)
+    s = "`".join(p if i % 2 else whole(p, lang) for i, p in enumerate(s.split("`")))  # not inside `code`
     s = re.sub(r"\{\{(dev|ci|lab|built|pub|goal)\}\}", lambda m: ev(m.group(1), lang), s)
     s = re.sub(r"`([^`]+)`", lambda m: f'<code dir="ltr">{m.group(1)}</code>', s)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
@@ -85,7 +104,7 @@ def a(href, label, lang, cls=None, extra=""):
 def btns(items, lang):
     out = []
     for label, href, kind in items:
-        cls = "btn primary" if kind == "primary" else "btn"
+        cls = "btn " + kind if kind else "btn"
         out.append(a(href, html.escape(tx(label, lang)), lang, cls))
     return f'<div class="cta">{"".join(out)}</div>'
 
@@ -294,8 +313,9 @@ def b_svg(name, cap, lang):
     return f'<figure class="diagram">{swipe}{D.svg(name, lang)}{c}</figure>'
 
 
-def b_evlegend(lang):
-    items = "".join(ev(k, lang) + f'<span>{html.escape(tx(P.EV_HELP[k], lang))}</span>' for k in ("dev", "ci", "lab", "built", "pub", "goal"))
+def b_evlegend(lang, kinds=("dev", "ci", "lab", "built", "pub", "goal")):
+    """What the evidence marks mean; a page names the kinds it uses."""
+    items = "".join(f'<span class="evk">{ev(k, lang)}<span>{html.escape(tx(P.EV_HELP[k], lang))}</span></span>' for k in kinds)
     return f'<p class="evlegend">{items}</p>'
 
 
@@ -346,6 +366,38 @@ def b_video(name, cap, kind, lang):
             f'{"<br>" + ev(kind, lang) if kind else ""}</figcaption></figure>')
 
 
+def film_files(lang):
+    """(which version, 1080p AV1, 1080p H.264, 720p H.264) of the film that a language plays."""
+    of = P.FILM["of"][lang]
+    return [of] + [f"{P.FILM['at']}ultar-os-film-{of}-{k}.mp4?v={P.FILM['v']}" for k in ("1080p", "1080p-h264", "720p")]
+
+
+def b_film(lang):
+    """The film (P.FILM): nothing is loaded before the first click (preload="none"). Large screens get 1080p, AV1 first,
+    phones the small 720p file. app.js puts the big button over the poster and lets the chapters jump; without scripts the
+    player's own controls and the chapter links (#t=seconds) do the same."""
+    F = P.FILM
+    of, av1, big, small = film_files(lang)
+    length, _, mb = F["len"][of]
+    wide = ' media="(min-width: 900px)"'
+    tracks = "".join(f'<track kind="subtitles" srclang="{l2}" label="{name}" src="/media/ultar-os-film-{of}.{l2}.vtt?v={VERSION}"'
+                     f'{" default" if l2 == lang != of else ""}>' for l2, name in F["subs"][lang])
+    chapters = "".join(
+        f'<li><a href="{small}#t={t[of == "en"]}" data-t="{t[of == "en"]}"><bdi dir="ltr">{int(t[of == "en"]) // 60}:{int(t[of == "en"]) % 60:02d}</bdi>'
+        f'<span>{html.escape(tx(name, lang))}</span></a></li>' for name, *t in F["ch"])
+    return (
+        f'<div class="film" data-film><div class="film-box">'
+        f'<video controls playsinline preload="none" width="1920" height="1080" poster="/media/ultar-os-film-{lang}.webp?v={VERSION}" '
+        f'aria-label="{html.escape(tx(F["name"], lang))}">'
+        f'<source src="{av1}" type="video/mp4; codecs=&quot;av01.0.08M.10, mp4a.40.2&quot;"{wide}>'
+        f'<source src="{big}" type="video/mp4; codecs=&quot;avc1.640028, mp4a.40.2&quot;"{wide}>'
+        f'<source src="{small}" type="video/mp4">{tracks}</video>'
+        f'<button class="film-play" type="button" hidden><span><b>{html.escape(tx(F["play"], lang))}</b> <bdi dir="ltr">{length}</bdi></span></button></div>'
+        f'<ol class="film-ch" aria-label="{html.escape(tx(F["chapters"], lang))}">{chapters}</ol>'
+        f'<p class="film-note">{inline(tx(F["note"], lang), lang)} '
+        f'<a href="{small.replace(F["at"], F["at"] + "download/").split("?")[0]}">{html.escape(tx(F["get"], lang).format(mb=mb))}</a></p></div>')
+
+
 def b_big(value, unit, text, lang):
     return (f'<div class="big"><b>{html.escape(tx(value, lang))}</b><span>{html.escape(tx(unit, lang))}</span></div>'
             f'<p class="lead">{inline(tx(text, lang), lang)}</p>')
@@ -356,7 +408,7 @@ def render(blk, lang):
     if kind == "svg":
         return b_svg(blk[1], blk[2] if len(blk) > 2 else None, lang)
     if kind == "evlegend":
-        return b_evlegend(lang)
+        return b_evlegend(lang, *blk[1:2])
     if kind == "compare":
         return b_compare(blk[1], blk[2], lang)
     if kind == "proof":
@@ -367,6 +419,8 @@ def render(blk, lang):
         return b_one(blk[1], blk[2], lang)
     if kind == "video":
         return b_video(blk[1], blk[2], blk[3] if len(blk) > 3 else None, lang)
+    if kind == "film":
+        return b_film(lang)
     if kind == "big":
         return b_big(blk[1], blk[2], blk[3], lang)
     if kind == "hero":
@@ -500,7 +554,7 @@ def page_html(page, lang):
     slug = page["slug"]
     path = page_path(slug)
     title = tx(page["title"], lang)
-    full = "Ultar OS – KM Code Craft" if not slug else f"{title} – Ultar OS"
+    full = tx(P.T["home_title"], lang) if not slug else f"{title} – Ultar OS"
     alts = "".join(f'<link rel="alternate" hreflang="{l2}" href="{SITE}{PREFIX[l2]}{path}">' for l2 in LANGS)
     alts += f'<link rel="alternate" hreflang="x-default" href="{SITE}{path}">'
     body = "".join(render(b, lang) for b in page["blocks"])
@@ -553,9 +607,15 @@ def jsonld(page, lang):
            "author": {"@id": SITE + "/#org"}, "publisher": {"@id": SITE + "/#org"}}
     web = {"@type": "WebSite", "@id": SITE + "/#site", "name": "Ultar OS", "url": SITE + "/",
            "inLanguage": list(LANGS), "publisher": {"@id": SITE + "/#org"}}
-    pg = {"@type": "WebPage", "@id": url, "url": url, "name": "Ultar OS – KM Code Craft" if not page["slug"] else f"{title} – Ultar OS",
+    pg = {"@type": "WebPage", "@id": url, "url": url, "name": tx(P.T["home_title"], lang) if not page["slug"] else f"{title} – Ultar OS",
           "description": desc, "inLanguage": lang, "isPartOf": {"@id": SITE + "/#site"}, "about": {"@id": SITE + "/#ultar-os"}}
     data = {"@context": "https://schema.org", "@graph": [pg, web, app, ORG]}
+    if any(("film",) in b[1].get("body", []) for b in page["blocks"] if b[0] == "sec"):
+        F, (of, _, _, small) = P.FILM, film_files(lang)
+        data["@graph"].append({
+            "@type": "VideoObject", "@id": url + "#film", "name": tx(F["name"], lang), "description": tx(F["desc"], lang),
+            "thumbnailUrl": f"{SITE}/media/ultar-os-film-{lang}.webp", "uploadDate": F["date"], "duration": F["len"][of][1],
+            "contentUrl": small, "inLanguage": of, "isFamilyFriendly": True, "publisher": {"@id": SITE + "/#org"}})
     # "</" must not end the element early
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 

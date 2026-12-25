@@ -1,6 +1,6 @@
 # Offene Punkte
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: alle, die am Projekt arbeiten oder es übernehmen
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: alle, die am Projekt arbeiten oder es übernehmen
 
 Die **einzige** Liste offener Arbeit. Was fertig ist, steht in [STAND.md](STAND.md). Nummern sind fest: Code und Commits verweisen
 darauf, eine Nummer wird nie neu vergeben. Ausführliche Fassung mit Vorgeschichte: [Archiv](archiv/OFFEN-PLAN.md).
@@ -17,7 +17,6 @@ Vor jeder Arbeit hier eintragen, beim Zusammenführen entfernen. Was hier steht,
 | DEMO-1 | Vorführgerät G1 für die Kundenübergabe | DEMO-1 19.12. | – (Gerät) | 19.12.2026 |
 | HW-13 | Volle Geräteprüfung am G1 | HW-13 20.12. | `offen/hw13-geraet-teil2` | 20.12.2026 |
 | PROD-1 | Produktionsreife des x86-64-Desktops; 72-Stunden-Lauf neu fahren | PROD-1 23.12. | `offen/prod-1` | 23.12.2026 |
-| WEB-12 | Webseite: Texte aller Produktseiten neu in Arabisch, Englisch und Deutsch | WEB-12 25.12. | `offen/web12-texte` | 25.12.2026 |
 
 ## Reihenfolge
 
@@ -297,11 +296,12 @@ nächste Schritt ist ein Lauf am Referenzgerät.
 | B31 | Aufgabe | Rest der Lieferung über GitHub: Zertifikat `sb-db` auf Geräten eintragen, alten Weg abbauen |
 | B32 | Aufgabe | Zweite Person, `enforce_admins`, Pflicht-Review, Dependabot-Warnungen, Beleg für den Schutz der Signierumgebung, keine Prüfläufe auf dem Signierrechner |
 | B33 | Aufgabe | Unabhängige Prüfung beauftragen |
-| B35 | Frage | Den Umfang unten bestätigen. Android (3.22), Verbund-Anrufe (6.8) und Übergabe (6.12) stehen dort, obwohl Release 1 laut P-01 Verbund und Fremd-Apps umfasst |
+| B35 | Aufgabe | Nächste Ausgabe aus `main` ausliefern: Drei Aussagen der Webseite stimmen erst mit ihr (Store installiert selbst geladene Pakete, Store findet Kataloge auf USB-Sticks, Systemupdate auf verschlüsselten Geräten). Für Kunden fehlt ein Modellpaket (5.14d) |
+| B36 | Frage | Den Umfang unten bestätigen. Android (3.22), Verbund-Anrufe (6.8) und Übergabe (6.12) stehen dort, obwohl Release 1 laut P-01 Verbund und Fremd-Apps umfasst |
 
 ## Außerhalb des vorgeschlagenen Umfangs
 
-Diese Punkte sagt das Produkt nicht zu, bis der Inhaber anders entscheidet (B35).
+Diese Punkte sagt das Produkt nicht zu, bis der Inhaber anders entscheidet (B36).
 
 | Nr | Was |
 |---|---|
@@ -360,4 +360,5 @@ im [Archiv](archiv/OFFEN-PLAN.md), Abschnitt „Erledigt“.
 
 | Nr | Was | Beleg |
 |---|---|---|
+| WEB-12 | Webseite: Texte aller Produktseiten neu, Film auf der Startseite | ausgerollt 25.12.2026, in Chromium geprüft; Safari, Firefox und echtes Handy nicht |
 | DOKU-2 | Dokumentation neu aufgebaut, Früheres im Archiv | 24.12.2026, `tools/doku-check.py` ohne Befund |

@@ -1,6 +1,6 @@
 # Ultar OS – Überblick
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Investoren, Partner, Kunden, neue Mitarbeitende
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: Investoren, Partner, Kunden, neue Mitarbeitende
 
 Auch auf [Englisch](UEBERBLICK.en.md) und [Arabisch](UEBERBLICK.ar.md). Kein Vorwissen nötig, Fachwörter erklärt das [Glossar](GLOSSAR.md).
 

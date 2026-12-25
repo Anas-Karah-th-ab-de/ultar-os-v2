@@ -1,6 +1,6 @@
 # Server
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Betreiber und Entwickler der Serverseite
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: Betreiber und Entwickler der Serverseite
 
 ## Zweck
 

@@ -1,6 +1,6 @@
 # Dokumentation von Ultar OS
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: alle
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: alle
 
 Hier beginnt jeder. Der Satz ist bewusst klein: Jede Tatsache steht an genau einer Stelle.
 

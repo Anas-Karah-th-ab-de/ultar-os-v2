@@ -1,6 +1,6 @@
 # Helfer und lokale KI
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler des Helfers, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: Entwickler des Helfers, Sicherheitsprüfer
 
 ## Zweck
 

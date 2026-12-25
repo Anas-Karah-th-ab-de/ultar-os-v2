@@ -1,6 +1,6 @@
 # Stand
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: alle, die wissen wollen, was heute belegt ist
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: alle, die wissen wollen, was heute belegt ist
 
 Das **einzige** Dokument über den Stand. Offenes steht in [OFFEN-PLAN.md](OFFEN-PLAN.md). Jede Zeile nennt den höchsten Beleg mit
 Datum; die Stufen erklärt [ENTWICKLUNG.md](ENTWICKLUNG.md). Ein Beleg gilt für das genannte Abbild, nicht automatisch für `main`.
@@ -73,6 +73,7 @@ Bildschirm.
 | IPv6 | QEMU, 24.12.2026 | ausgeliefert ausgeschaltet (3.18) |
 | VPN mit WireGuard und Sperre | QEMU, 24.12.2026 | nur IPv4 im Tunnel, Gerät offen (8.5) |
 | Kundenkonto | gebaut | nicht ausgerollt |
+| Webseite, neue Texte und Film | öffentlich, 25.12.2026, Chromium | Safari, Firefox und echtes Handy ungeprüft; drei Aussagen gelten erst mit der nächsten Ausgabe (B35) |
 
 Hardware im Einzelnen: [HARDWARE.md](HARDWARE.md). Sicherheit je Kriterium: [referenz/NACHWEISE.md](referenz/NACHWEISE.md).
 

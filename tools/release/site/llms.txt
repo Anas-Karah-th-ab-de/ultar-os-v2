@@ -1,6 +1,6 @@
 # Ultar OS
 
-> Ultar OS – an independent operating system with its own kernel in Rust, not based on Linux, by KM Code Craft: isolated apps and drivers, a signed boot chain and signed updates, local AI.
+> Ultar OS is an independent operating system with its own kernel in Rust, by KM Code Craft. No ads, no tracking, apps that see only what you give them, updates that undo themselves if they fail, and a helper that thinks on your own device.
 
 Ultar OS is developed by KM Code Craft (https://code-craft.tech), developer Mohamad Anas Kara Mohamad (محمد أنس قرة محمد). The site is in Arabic (default, at /), English (/en/) and German (/de/). Every claim on /why/ carries an evidence mark (on the device, emulator CI, lab test, built, publicly checkable, or planned goal); planned goals are not features yet.
 
@@ -10,42 +10,42 @@ KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack 
 
 ## Pages (English)
 
-- [Home](https://ultar.code-craft.tech/en/): Ultar OS: an independent operating system with its own kernel in Rust, not based on Linux. Isolated apps and drivers, a signed boot chain, A/B updates and local AI – with an evidence level for every claim.
-- [Why Ultar OS](https://ultar.code-craft.tech/en/why/): Why Ultar OS: its own kernel in Rust, every app in its own cell, isolated Ubuntu programs, a signed start chain – compared with Ubuntu, Windows, macOS and Android, with the evidence.
-- [Ultar Desktop](https://ultar.code-craft.tech/en/desktop/): A calm and fast desktop, built Arabic first – for your desktop and laptop.
-- [Ultar Server](https://ultar.code-craft.tech/en/server/): Ultar OS without a screen: small, isolated and managed remotely in safety.
-- [Ultar Phone](https://ultar.code-craft.tech/en/phone/): The phone's own interface, separate from the desktop, on the same secure base.
-- [The Ultar kernel](https://ultar.code-craft.tech/en/kernel/): Our own kernel written in Rust – the base of every Ultar OS edition.
-- [Device mesh](https://ultar.code-craft.tech/en/mesh/): Your phone, computer and server – one team. Start on one device and carry on with another.
-- [The helper](https://ultar.code-craft.tech/en/assistant/): A helper that runs on your own device – it understands your words and acts through the system, and does nothing dangerous without your consent.
-- [Store and apps](https://ultar.code-craft.tech/en/apps/): Every app signed, every app in its own cell.
-- [Security architecture](https://ultar.code-craft.tech/en/security/): Ultar OS security architecture: Secure Boot with own keys, a Rust kernel with W^X, SMEP/SMAP and KASLR, app isolation, drivers isolated by IOMMU domains, signed A/B updates and an evidence matrix.
-- [For organizations and authorities](https://ultar.code-craft.tech/en/enterprise/): Ultar OS for organizations: security architecture, requesting a technical evaluation or demo, evidence and verification, tested hardware. An independent operating system with a Rust kernel.
+- [Home](https://ultar.code-craft.tech/en/): A computer that is on your side: no ads, no tracking, apps that see only what you give them, updates that undo themselves if they fail, and a helper that thinks on your own device. Ultar OS is an independent operating system with its own kernel in Rust.
+- [Why Ultar OS](https://ultar.code-craft.tech/en/why/): Ten reasons for Ultar OS: apps that cannot pry, updates that undo themselves, a helper that asks first, its own kernel in Rust. With a comparison with Ubuntu, Windows, macOS and Android and measured numbers.
+- [Ultar Desktop](https://ultar.code-craft.tech/en/desktop/): Ultar Desktop: a calm desktop without ads, with a search that does sums, settings you can take back, apps for documents, spreadsheets, presentations and PDF, and Arabic from the ground up.
+- [Ultar Server](https://ultar.code-craft.tech/en/server/): A server that gives nothing away, runs only what it needs and recovers by itself from a bad update.
+- [Ultar for the phone](https://ultar.code-craft.tech/en/phone/): On an Android phone you can try Ultar today as an app. Ultar OS itself has a phone interface of its own, which is still experimental.
+- [The Ultar kernel](https://ultar.code-craft.tech/en/kernel/): The Ultar kernel: our own kernel in Rust, not Linux. Ready in 2.4–2.8 s on the device, it keeps every app and driver apart and rests more than 98 % of idle time.
+- [Device mesh](https://ultar.code-craft.tech/en/mesh/): Start on the PC, carry on with the laptop. Your devices work together, and nobody reads along.
+- [The helper](https://ultar.code-craft.tech/en/assistant/): The Ultar OS helper: AI on your own device without a cloud. It adjusts the system, answers questions and builds small apps for you, and does nothing sensitive without your yes.
+- [Store and apps](https://ultar.code-craft.tech/en/apps/): Every app is signed and stays in its own cell. What it may do is there in plain words before you install it.
+- [How Ultar OS protects you](https://ultar.code-craft.tech/en/security/): How Ultar OS protects you: data that is always encrypted, a system that does not run what has been tampered with, isolated apps, silence on foreign networks. Every layer with its evidence and limits, from Secure Boot to updates.
+- [For organizations and authorities](https://ultar.code-craft.tech/en/enterprise/): Ultar OS for organizations: chain of trust, keys and updates in your hands. Request a demonstration or an evaluation build, see the evidence and the tested hardware. An independent operating system with a Rust kernel.
 - [Attack test: try to break Ultar](https://ultar.code-craft.tech/en/security/test/): An authorized attack test of Ultar OS: the rules, a ready-made prompt for Claude and other AI agents, and how to report.
-- [Tested hardware](https://ultar.code-craft.tech/en/hardware/): Which devices Ultar OS runs on today – honestly.
-- [For developers](https://ultar.code-craft.tech/en/developers/): Build apps for Ultar OS and publish them signed in the store.
-- [Ultar account](https://ultar.code-craft.tech/en/account/): The Ultar account is optional: the device works fully without it.
-- [Get Ultar OS](https://ultar.code-craft.tech/en/download/): Choose the edition for your device. Every file is signed and comes with its fingerprint.
-- [Download Ultar Desktop](https://ultar.code-craft.tech/en/download/desktop/): USB installer image for x86_64 computers with UEFI.
-- [Download Ultar Server](https://ultar.code-craft.tech/en/download/server/): The same installer image – choose “server” in step 6.
-- [Download the phone release](https://ultar.code-craft.tech/en/download/phone/): An experimental release for anyone who wants to try it on a test device.
-- [Ultar OS in a virtual machine](https://ultar.code-craft.tech/en/download/vm/): The easiest and safest way to try it: nothing changes on your disk.
-- [Releases and status](https://ultar.code-craft.tech/en/releases/): Every release with its notes, files and signatures, and what it offers.
-- [Guides](https://ultar.code-craft.tech/en/install/): From download to update – step by step.
-- [Install Ultar OS on a computer](https://ultar.code-craft.tech/en/install/desktop/): For desktop and server – from a USB stick, in sixteen short steps.
-- [Ultar OS in a virtual machine](https://ultar.code-craft.tech/en/install/vm/): Try everything without changing anything on your computer.
-- [Ultar OS on a phone](https://ultar.code-craft.tech/en/install/phone/): Experimental – for test phones only.
-- [Verify a download](https://ultar.code-craft.tech/en/install/verify/): Two minutes that make sure the file is ours and unchanged.
-- [Updating Ultar OS](https://ultar.code-craft.tech/en/update/): Signed updates installed next to the current version – if one fails, the device goes back by itself.
-- [Help](https://ultar.code-craft.tech/en/support/): Quick answers, and how to reach us.
-- [News](https://ultar.code-craft.tech/en/news/): What is new in Ultar OS.
-- [About](https://ultar.code-craft.tech/en/about/): Ultar OS by KM Code Craft – a system we build from the ground up, Arabic first.
-- [Privacy of this site](https://ultar.code-craft.tech/en/privacy/): This site does not track you.
+- [Tested hardware](https://ultar.code-craft.tech/en/hardware/): Before you install anything: these are the devices we have tested Ultar OS on ourselves. What we have not tested, we say as well.
+- [For developers](https://ultar.code-craft.tech/en/developers/): Build apps people trust, because the system shows them exactly what your app may do.
+- [Ultar account](https://ultar.code-craft.tech/en/account/): Your device works fully without an account. With one you get calls, and your devices find each other over the internet.
+- [Get Ultar OS](https://ultar.code-craft.tech/en/download/): Download Ultar OS for your PC or server, or try it in a virtual machine without changing anything on your computer. Every file is signed and has a fingerprint to check.
+- [Download Ultar Desktop](https://ultar.code-craft.tech/en/download/desktop/): One image for a USB stick, and then sixteen short steps to your new desktop.
+- [Download Ultar Server](https://ultar.code-craft.tech/en/download/server/): The same installer image. In step 6 you tell it to become a server.
+- [Ultar for your Android phone](https://ultar.code-craft.tech/en/download/phone/): Try Ultar on your phone as an app. No new system, and no step you cannot take back.
+- [Ultar OS in a virtual machine](https://ultar.code-craft.tech/en/download/vm/): A window on your computer with the whole of Ultar OS in it. Look, click, try things out, and your disk stays untouched.
+- [All releases](https://ultar.code-craft.tech/en/releases/): Every release with its notes, files and signatures, newest first. At the top: what Release 1 gives you.
+- [Guides](https://ultar.code-craft.tech/en/install/): You don't need to be an expert. Every guide is short and goes step by step.
+- [Install Ultar OS on a computer](https://ultar.code-craft.tech/en/install/desktop/): Sixteen short steps from a USB stick. Nothing is written to the disk before you confirm it in the summary.
+- [Ultar OS in a virtual machine](https://ultar.code-craft.tech/en/install/vm/): Look, click, try things out and throw it all away if you like. Your computer won't notice.
+- [Ultar on an Android phone](https://ultar.code-craft.tech/en/install/phone/): Three steps, and your phone's system stays as it is.
+- [Is the file really from us?](https://ultar.code-craft.tech/en/install/verify/): Two minutes, and you know for certain that the file is ours and that nobody changed it on the way.
+- [Updating Ultar OS](https://ultar.code-craft.tech/en/update/): Updating Ultar OS without worrying: the new version goes next to the old one, its signature is checked, and if it fails the device goes back by itself. Tested on a real device.
+- [Help](https://ultar.code-craft.tech/en/support/): Quick answers to the most important questions. If yours is not here, write to us in Arabic, English or German.
+- [News](https://ultar.code-craft.tech/en/news/): What is new, what we have tested and what we have tried to break.
+- [About](https://ultar.code-craft.tech/en/about/): We are building a computer that is on the side of the people who use it. From the ground up, in Idlib, Arabic first.
+- [Privacy of this site](https://ultar.code-craft.tech/en/privacy/): We don't know who you are, and we would like to keep it that way.
 
 ## Other languages
 
-- [العربية – Arabic](https://ultar.code-craft.tech/): Ultar OS – نظام تشغيل مستقل بنواة خاصة بلغة Rust، ليس مبنياً على Linux، من KM Code Craft: تطبيقات وتعريفات معزولة، وسلسلة إقلاع وتحديثات موقّعة، وذكاء اصطناعي محلي.
-- [Deutsch – German](https://ultar.code-craft.tech/de/): Ultar OS – ein unabhängiges Betriebssystem mit eigenem Kern in Rust, nicht auf Linux aufgebaut, von KM Code Craft: abgeschottete Apps und Treiber, signierte Startkette und Updates, lokale KI.
+- [العربية – Arabic](https://ultar.code-craft.tech/): Ultar OS: نظام تشغيل مستقل بنواة خاصة بلغة Rust، من KM Code Craft. لا إعلانات ولا تتبّع، وتطبيقات لا ترى إلا ما تعطيها، وتحديثات تتراجع وحدها إن فشلت، ومساعد يفكّر على جهازك.
+- [Deutsch – German](https://ultar.code-craft.tech/de/): Ultar OS ist ein eigenständiges Betriebssystem mit eigenem Kern in Rust, von KM Code Craft. Keine Werbung, kein Tracking, Apps, die nur sehen, was Sie ihnen geben, Updates, die sich bei einem Fehler selbst zurücknehmen, und ein Helfer, der auf Ihrem Gerät denkt.
 
 ## Optional
 

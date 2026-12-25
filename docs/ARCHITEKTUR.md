@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler, Architekten, technische Prüfer
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: Entwickler, Architekten, technische Prüfer
 
 Dieses Dokument zeigt das Ganze. Einzelheiten je Bereich stehen unter [technik/](technik/), Gründe für die Bauweise in
 [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).

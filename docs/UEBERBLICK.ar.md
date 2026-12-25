@@ -1,6 +1,6 @@
 # Ultar OS – نظرة عامة
 
-Status: 2026-12-25 · Based on: `main` 14af5f05 · For: investors, partners, customers, new staff
+Status: 2026-12-25 · Based on: `main` 1a8748b6 · For: investors, partners, customers, new staff
 
 <div dir="rtl">
 

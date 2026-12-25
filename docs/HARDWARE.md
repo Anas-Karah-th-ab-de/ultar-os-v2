@@ -1,6 +1,6 @@
 # Hardware und Treiber
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Kunden, Tester, Treiberentwickler
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: Kunden, Tester, Treiberentwickler
 
 **Freigegeben ist nur das Referenzgerät Beelink GTi15 Ultra** (Intel Core Ultra 9 285H, intern „G1“). Andere PCs können starten,
 sind aber nicht geprüft.
