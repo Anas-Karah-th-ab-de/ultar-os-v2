@@ -355,6 +355,7 @@ pub fn all(run: &Run, packages: &Packages, admin: &Client, dir: &Path) -> Result
     let seen = Arc::new(Seen::default());
     stand_ins(run, &seen)?;
     super::checks::wait_ready(admin)?;
+    super::people::first(run, admin)?;
     let mut uids = Vec::new();
     for id in APPS {
         let manifest = run.at(&format!("{id}.toml"));

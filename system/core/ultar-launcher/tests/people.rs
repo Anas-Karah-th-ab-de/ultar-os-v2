@@ -4,12 +4,10 @@
 
 mod common;
 
-use common::{wait_state, Collector, World};
+use common::{Collector, World};
 use std::sync::Arc;
 use ultar_bus::messages::account_local::RemoveData;
-use ultar_bus::messages::launcher::{
-    InstanceState as S, PersonFront, PersonOutcome as P, PersonRemove, Role,
-};
+use ultar_bus::messages::launcher::{PersonFront, PersonOutcome as P, PersonRemove, Role};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_launcher::error::LaunchError;
 use ultar_launcher::open::Opening;
@@ -151,14 +149,40 @@ fn what_one_person_leaves_the_next_never_sees() {
 fn what_lay_there_before_belongs_to_the_first_administrator() {
     let mut seat = Seat::new("people-old");
     // a device from before: nobody told apart, files and data of its one person
+    assert_eq!(seat.launcher.person_none(), P::Done);
     assert_eq!(seat.notes("note-old"), Seat::both("note-old"));
-    seat.launcher.stop("viewer", Role::Ui).unwrap();
-    wait_state(&seat.launcher, "viewer", Role::Ui, &[S::Stopped]);
-    // the second account signs in first after the update
+    // the second account signs in first after the update (what still runs is ended)
     assert_eq!(seat.launcher.person_front(&leila()), P::Done);
     assert_eq!(seat.notes(""), Seat::both(""));
     assert_eq!(seat.launcher.person_front(&anas()), P::Done);
     assert_eq!(seat.notes(""), Seat::both("note-old"));
+}
+
+/// Found on the device (25.12.2026): apps started at the sign-in screen of a new installation,
+/// on whatever lay there. They belong to somebody's session: until the first person signed in
+/// none starts, whoever asks – unless nobody has an account and could.
+#[test]
+fn a_new_device_starts_nothing_before_the_first_person_signed_in() {
+    let mut seat = Seat::new("people-new");
+    let start = |seat: &Seat| seat.launcher.start("viewer", Role::Ui, None);
+    assert_eq!(start(&seat), Err(LaunchError::Nobody));
+    // no account at all: apps start, until somebody signs in and has what lies there
+    assert_eq!(seat.launcher.person_none(), P::Done);
+    assert_eq!(seat.notes("note-x"), Seat::both("note-x"));
+    seat.restart();
+    assert_eq!(start(&seat), Err(LaunchError::Nobody), "it is said anew");
+    assert_eq!(seat.launcher.person_none(), P::Done);
+    assert_eq!(seat.notes(""), Seat::both("note-x"));
+    assert_eq!(seat.launcher.person_front(&anas()), P::Done);
+    assert_eq!(seat.notes(""), Seat::both("note-x"));
+    // now it is somebody's: signed out or after a new start nothing starts without a person
+    assert_eq!(seat.launcher.person_none(), P::Unknown);
+    seat.launcher.person_end();
+    assert_eq!(seat.launcher.person_none(), P::Unknown);
+    assert_eq!(start(&seat), Err(LaunchError::Nobody));
+    seat.restart();
+    assert_eq!(seat.launcher.person_none(), P::Unknown);
+    assert_eq!(start(&seat), Err(LaunchError::Nobody));
 }
 
 #[test]

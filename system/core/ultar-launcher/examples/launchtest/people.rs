@@ -157,7 +157,8 @@ fn killed(run: &Run, sessiond: &Client, notes: &mut Notes) -> Result<(), String>
         let done = change.join().unwrap_or_default();
         super::checks::wait_ready(notes.admin)?;
         let lies = places(run)?;
-        println!("LAUNCHER: killed {} ms into a change (done {done}): {lies} lies there", 3 * round * round);
+        let after = 3 * round * round;
+        println!("LAUNCHER: killed {after} ms into a change (done {done}): {lies} lies there");
         // the new launcher knows nobody in front: no app starts on anybody's files
         match notes.open("") {
             Err(BusError::Remote(ErrorCode::Service(ERROR_NOBODY))) => {}
@@ -181,6 +182,18 @@ fn places(run: &Run) -> Result<String, String> {
         return Ok(data);
     }
     Err(format!("people: mixed up: {data:?} and {documents:?}"))
+}
+
+/// Apps belong to somebody's session: before the first sign-in none starts, whoever asks. Then
+/// the first person of the run is in front.
+pub fn first(run: &Run, admin: &Client) -> Result<(), String> {
+    let notes = Notes { admin, read: 0 };
+    match notes.open("") {
+        Err(BusError::Remote(ErrorCode::Service(ERROR_NOBODY))) => {}
+        other => return Err(format!("people: nobody signed in yet, and an app: {other:?}")),
+    }
+    println!("LAUNCHER: people: nothing starts before the first sign-in");
+    front(&sessiond(run)?, PEOPLE[0])
 }
 
 /// The part of every run.
