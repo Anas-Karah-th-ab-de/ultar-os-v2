@@ -308,7 +308,7 @@ Excel-Dateien: Enthält eine Datei Diagramme, Bilder, Kommentare, verbundene Zel
 Bekannte Grenze: Nicht jede Funktion von Excel ist da; eine unbekannte zeigt #NAME?, die Formel selbst bleibt beim Speichern erhalten.
 
 ## app-pdf · PDF-Leser
-<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel, text erkennen, gescanntes pdf, durchsuchbar, schwärzen, unkenntlich machen -->
+<!-- such: pdf, pdf lesen, pdf öffnen, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel, text erkennen, gescanntes pdf, durchsuchbar, schwärzen, unkenntlich machen -->
 
 Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen. Mit „Bearbeiten“ markierst du Text, schreibst Notizen, unterschreibst, signierst digital und füllst Formulare aus. Drucken geht mit Strg+P.
 

@@ -95,7 +95,7 @@ aufraeumen() { # die Dateien gehören einer App, nicht der Person: genau das bli
 
 stick() {
   n=0
-  for s in "$R"/media/*/Ultar-Backup*; do
+  for s in "$R"/media/*/Ultar-Backup/*; do # der Ordner je Sicherung
     [ -f "$s/config" ] || continue
     n=$((n + 1)); v=$(find "$s/snapshots" -type f | wc -l)
     ok "$s: $v Fassungen, $(du -sh "$s" | cut -f1)"

@@ -1,6 +1,7 @@
 //! The stack thread on a scripted controller: a scan's devices reach the service's snapshot
 //! while the scan runs (the service publishes `devices_revision` from it), one entry per
-//! address with the latest signal.
+//! address with the signal it was found with: another signal alone is no news, so the lists
+//! sorted by it stay as they are while the person aims at a row.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -102,6 +103,7 @@ fn found_devices_reach_the_snapshot_while_the_scan_runs() {
         inbox: Arc::default(),
         later: Arc::default(),
     };
+    let later = Arc::clone(&script.later);
     let dir = std::env::temp_dir().join(format!("btd-live-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let stack = Stack::spawn(
@@ -118,10 +120,11 @@ fn found_devices_reach_the_snapshot_while_the_scan_runs() {
     let snap = stack.snapshot();
     assert!(snap.scanning, "found while the scan runs");
     assert_ne!(snap.revision, before, "the list changed");
-    until("latest signal", || {
-        let s = stack.snapshot();
-        let rssi: Vec<_> = s.devices.iter().map(|d| (d.name.clone(), d.rssi)).collect();
-        rssi.contains(&("K380".into(), Some(-52))) && rssi.contains(&("Mouse".into(), Some(-66)))
-    });
+    until("every packet read", || later.lock().unwrap().is_empty());
+    std::thread::sleep(Duration::from_millis(100));
+    let after = stack.snapshot();
+    let rssi: Vec<_> = after.devices.iter().map(|d| (&*d.name, d.rssi)).collect();
+    assert!(rssi.contains(&("K380", Some(-60))) && rssi.contains(&("Mouse", Some(-70))));
+    assert_eq!(after.revision, snap.revision, "another signal is no news");
     let _ = std::fs::remove_dir_all(&dir);
 }
