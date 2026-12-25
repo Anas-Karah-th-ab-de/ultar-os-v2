@@ -9,7 +9,7 @@ use ultar_bus::messages::agent_words;
 use ultar_bus::Text;
 
 /// The shell as the sender of its own notifications.
-const SHELL: &str = "org.ultar.shell";
+pub(crate) const SHELL: &str = "org.ultar.shell";
 
 /// What the shell says itself when the person stopped waiting, and when no answer came.
 const STOPPED: &str = "desk.helper.stopped";
@@ -71,6 +71,8 @@ pub struct Helper {
     /// The handbook asked about this section (`shell.ask_about`): the sheet opens with the
     /// question in the field, the person sends it.
     pub about: Option<String>,
+    /// The number of what the helper proposes now (`agent.suggestion`, `model/suggest.rs`).
+    pub suggestion: Option<u64>,
 }
 
 /// The model card of the sheet: the packs as the model-pack service reports them, the size

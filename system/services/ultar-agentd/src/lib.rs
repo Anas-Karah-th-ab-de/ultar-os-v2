@@ -34,6 +34,7 @@ pub mod bus_thinker;
 pub mod calc;
 pub mod flows;
 pub mod grant;
+pub mod habits;
 pub mod help;
 pub mod links;
 pub mod manual;

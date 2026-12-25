@@ -59,6 +59,7 @@ impl AgentService {
             request,
             asked,
             voice: voice.is_some(),
+            here: origin != Origin::Mesh,
             quiet,
             stop,
         };

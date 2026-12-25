@@ -128,6 +128,8 @@
 //! | `agent.clear_activity` | call | – | local helper (the Settings app only) |
 //! | `agent.cancel` | call | – | local helper: stop what it is doing now |
 //! | `agent.card` | topic | – | each request as a card (working, needs you, done, stopped) |
+//! | `agent.suggestion` | topic | no | local helper: one thing it proposes by itself, off until the person switches it on ([`agent_suggest`]) |
+//! | `agent.suggestion_answer` | call | – | local helper: "Do it" or "Not now" (the shell only) |
 //! | `agent.undo` | call | – | local helper: take back the changes of one request (the shell and Settings only, see [`agent_undo`]) |
 //! | `agent.memory` / `memory_forget` / `memory_edit` | calls | – | local helper: the person reads, changes and removes the notes and tasks it keeps (Settings only, see [`agent_memory`]) |
 //! | `agent.flows` / `flow_put` / `flow_switch` / `flow_delete` | calls | – | local helper: the person's routines – list, keep (agreed to in the system dialog), on/off, delete (Settings only, see [`agent_flows`]) |
@@ -153,6 +155,7 @@ pub mod agent_flows;
 pub mod agent_marks;
 pub mod agent_memory;
 pub mod agent_reach;
+pub mod agent_suggest;
 pub mod agent_undo;
 pub mod agent_words;
 pub mod app_set;
@@ -251,6 +254,8 @@ mod tests {
     fn the_lock_state_and_the_helpers_undo_have_valid_names() {
         check_topic::<super::lock::LockStatus>();
         check_call::<super::agent_undo::Undo>();
+        check_call::<super::agent_suggest::SuggestionAnswer>();
+        check_topic::<super::agent_suggest::Suggestion>();
         check_call::<super::agent_memory::Memory>();
         check_call::<super::agent_memory::MemoryForget>();
         check_call::<super::agent_memory::MemoryEdit>();

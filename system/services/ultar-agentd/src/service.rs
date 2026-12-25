@@ -4,6 +4,7 @@ use crate::activity::Log;
 use crate::audit::{self, Audit};
 use crate::brain;
 use crate::flows::{self, Store};
+use crate::habits::Habits;
 use crate::memory::Book;
 use crate::tools::{self, Limits};
 use std::collections::BTreeMap;
@@ -16,6 +17,7 @@ use ultar_bus::messages::agent::{
     AgentState, Answer, Area, Ask, AskVoice, Brain, Cancel, Cancelled, Card, CardState,
     ClearActivity, Cleared, Reach, Undo, ACT_KEY, INCOGNITO_KEY, MAX_ATTACH, MAX_REQUEST, SERVICE,
 };
+use ultar_bus::messages::agent_suggest::SUGGEST_KEY;
 use ultar_bus::messages::folder_watch::FolderAdded;
 use ultar_bus::messages::llm::{CancelAnswers, LlmState};
 use ultar_bus::messages::llm_cloud::CloudState;
@@ -50,6 +52,10 @@ mod flows_side;
 #[path = "service_person.rs"]
 mod person_side;
 
+// what the helper proposes by itself (OFFEN-PLAN 5.3b)
+#[path = "service_suggest.rs"]
+mod suggest_side;
+
 /// The helper service.
 #[derive(Default)]
 pub struct AgentService {
@@ -58,14 +64,13 @@ pub struct AgentService {
     local: LlmState,
     cloud: CloudState,
     mesh: Paired,
-    last: Option<AgentState>,
+    told: Told,
     next: u64,
     asking: BTreeMap<u64, Asking>,
     /// Incognito (`assistant.incognito`): nothing is written down, nothing is seen.
     incognito: Incognito,
     /// What the person closed.
     limits: Limits,
-    reach: Option<Reach>,
     log: Log,
     /// What is kept for the person in front (nothing without a folder or a person).
     kept: Option<Kept>,
@@ -73,8 +78,17 @@ pub struct AgentService {
     zone: String,
     /// The events that start flows, the flows they started that wait, and whether one runs.
     triggers: flows_side::Triggers,
+    /// What it proposes by itself.
+    suggest: suggest_side::Suggest,
     /// The audit log, whether the session is locked, and what can be taken back.
     guard: guard::Guard,
+}
+
+/// What the retained topics said last.
+#[derive(Default)]
+struct Told {
+    state: Option<AgentState>,
+    reach: Option<Reach>,
 }
 
 /// The person in front, and the folder of what is kept for each.
@@ -114,6 +128,8 @@ struct Kept {
     flows: Store,
     /// Their notes and tasks.
     memory: Book,
+    /// What they often ask for (counters; `assistant.suggest`).
+    habits: Habits,
 }
 
 /// A request being answered.
@@ -121,6 +137,8 @@ struct Asking {
     request: IncomingRequest,
     asked: String,
     voice: bool,
+    /// The person at this device asked, not a paired one.
+    here: bool,
     /// Incognito was on when it came in: it is not written down.
     quiet: bool,
     stop: Arc<AtomicBool>,
@@ -166,9 +184,9 @@ impl AgentService {
 
     fn publish_reach(&mut self, bus: &Bus<'_, Self>) {
         let now = tools::reach(&self.limits);
-        if self.reach.as_ref() != Some(&now) {
+        if self.told.reach.as_ref() != Some(&now) {
             bus.retain(&now);
-            self.reach = Some(now);
+            self.told.reach = Some(now);
         }
     }
 
@@ -201,7 +219,15 @@ impl AgentService {
             (None, SettingValue::Flag(on)) if key == CHECK_LINKS_KEY => {
                 self.limits.check_links = *on;
             }
-            (None, SettingValue::Flag(on)) if key == INCOGNITO_KEY => self.incognito.on = *on,
+            (None, SettingValue::Flag(on)) if key == SUGGEST_KEY => {
+                self.suggest_switched(*on, bus);
+            }
+            (None, SettingValue::Flag(on)) if key == INCOGNITO_KEY => {
+                self.incognito.on = *on;
+                if *on {
+                    self.take_suggestion_back(bus);
+                }
+            }
             (None, SettingValue::Text(zone)) if key == ZONE_KEY => self.zone.clone_from(zone),
             _ => {}
         }
@@ -224,6 +250,7 @@ impl AgentService {
                 SEE_SCREEN_KEY.to_owned(),
                 CHECK_LINKS_KEY.to_owned(),
                 ZONE_KEY.to_owned(),
+                SUGGEST_KEY.to_owned(),
             ]);
             if hidden {
                 keys.push(INCOGNITO_KEY.to_owned());
@@ -292,9 +319,9 @@ impl AgentService {
 
     fn publish(&mut self, bus: &Bus<'_, Self>) {
         let now = self.state();
-        if self.last.as_ref() != Some(&now) {
+        if self.told.state.as_ref() != Some(&now) {
             bus.retain(&now);
-            self.last = Some(now);
+            self.told.state = Some(now);
         }
     }
 
@@ -357,6 +384,7 @@ impl AgentService {
             return;
         };
         let _ = a.request.reply(answer);
+        let done = state == CardState::Done;
         bus.publish(&Card {
             id,
             state,
@@ -367,6 +395,9 @@ impl AgentService {
             },
             text: answer.text.clone(),
         });
+        if a.here && done {
+            self.count_habits(&answer.steps);
+        }
         if !a.quiet {
             self.log.note(&a.asked, answer, now(), a.voice);
             bus.retain(self.log.list());
@@ -471,6 +502,9 @@ impl Service for AgentService {
         let Some(request) = self.flows_request(request, bus) else {
             return;
         };
+        let Some(request) = self.suggestion_request(request, bus) else {
+            return;
+        };
         if request.method() == ClearActivity::METHOD {
             let ok = self.log.clear();
             // the list goes, the audit log keeps every step – and that the list was cleared
@@ -521,6 +555,9 @@ impl Service for AgentService {
             self.follow_person(&event, bus);
         } else if event.topic == LockStatus::TOPIC {
             self.follow_lock(&event);
+            if !self.guard.session_open() {
+                self.take_suggestion_back(bus);
+            }
             // a flow that waited for the person to be back may start now
             self.run_waiting_flow(bus);
         } else if [Posted::TOPIC, VolumesState::TOPIC, FolderAdded::TOPIC]
@@ -550,5 +587,6 @@ impl Service for AgentService {
         self.run_due_flow(bus);
         self.run_waiting_flow(bus);
         self.remind_due(bus);
+        self.suggest_due(bus);
     }
 }

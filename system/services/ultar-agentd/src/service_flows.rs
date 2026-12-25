@@ -90,7 +90,7 @@ pub(super) fn event_of(triggers: &mut Triggers, event: &RawEvent) -> Option<Even
 impl AgentService {
     /// Whether a flow may start by itself now: none runs, the person lets the helper act, the
     /// settings are known and the lock screen told that the session is open.
-    fn flow_may_start(&self) -> bool {
+    pub(super) fn flow_may_start(&self) -> bool {
         !self.triggers.running
             && !self.limits.read_only
             && self.front.settings_known

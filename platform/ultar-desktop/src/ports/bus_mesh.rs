@@ -76,6 +76,15 @@ impl BusPorts {
                     .map(|_| Answer::Done)
                     .map_err(|_| PortError::Unavailable)
             }
+            Call::AnswerSuggestion(id, yes) => {
+                let answer = ultar_bus::messages::agent_suggest::SuggestionAnswer {
+                    id: *id,
+                    yes: *yes,
+                };
+                let reply = self.client().call(&answer, crate::ports::bus::CALL_TIMEOUT);
+                let taken = reply.map_err(|_| PortError::Unavailable)?.taken;
+                Ok(if taken { Answer::Done } else { Answer::NotDone })
+            }
             Call::AskHelper(text, _) | Call::AskPassage(text, _) => {
                 let mut ask = ultar_bus::messages::agent::Ask::new(text.clone());
                 match call {

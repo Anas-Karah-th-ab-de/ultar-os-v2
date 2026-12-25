@@ -1,7 +1,8 @@
 //! "Your usual" (OFFEN-PLAN 5.3b), the compositor's part: the shell learns where the windows
 //! stand, and the next window of an app opens at the place the person kept – docked, over the
-//! whole screen, free to the point, on its display and workspace. Only the shell may ask, never
-//! while the session is locked; a place is for one window and for a minute.
+//! whole screen, free to the point, on its display and workspace. Only the shell may ask, and
+//! while the session is locked it learns and moves nothing; a place is for one window and for a
+//! minute.
 
 mod common;
 
@@ -218,15 +219,16 @@ fn only_the_shell_asks_never_while_locked_and_a_system_dialog_has_no_place() {
     let (mut comp, mut shell, _) = setup();
     let mut system = Peer::hello_as(&mut comp, LOCK_UID);
     system.window_role(&mut comp, 1, Role::SystemDialog, 0x20_4060);
-    let mut files = open(&mut comp, FILES);
+    let _files = open(&mut comp, FILES);
     let told = places(&mut comp, &mut shell);
     assert_eq!(told.len(), 1, "{told:?}");
     let wish = at(FILES, Spot::Full, 0, 0);
     for ask in [PlacesRequest::Ask, PlacesRequest::Put(vec![wish.clone()])] {
-        files.events.clear();
-        files.send(&Request::Places(ask));
-        files.pump(&mut comp);
-        assert_eq!(files.error(), Some(ErrorCode::Permission));
+        let mut app = Peer::hello_app(&mut comp, APP_UID, EDITOR);
+        app.send(&Request::Places(ask));
+        app.pump(&mut comp);
+        assert_eq!(app.error(), Some(ErrorCode::Permission));
+        assert!(!app.events.iter().any(|e| matches!(e, Event::Places(_))));
     }
     system.send(&Request::CreateSurface {
         surface: SurfaceId(2),
@@ -234,12 +236,11 @@ fn only_the_shell_asks_never_while_locked_and_a_system_dialog_has_no_place() {
     });
     system.pump(&mut comp);
     assert!(comp.state.locked());
-    for ask in [PlacesRequest::Ask, PlacesRequest::Put(vec![wish])] {
-        shell.events.clear();
-        shell.send(&Request::Places(ask));
-        shell.pump(&mut comp);
-        assert_eq!(shell.error(), Some(ErrorCode::Permission));
-    }
+    put(&mut comp, &mut shell, wish);
+    put(&mut comp, &mut shell, at(EDITOR, Spot::Full, 0, 0));
+    assert!(places(&mut comp, &mut shell).is_empty());
+    let _editor = open(&mut comp, EDITOR);
+    assert_eq!(last(&comp).1, WindowState::Normal, "nothing waits either");
     let state = comp.state.windows.iter().find(|w| !w.secure).unwrap().state;
     assert_eq!(state, WindowState::Normal, "nothing moved");
 }

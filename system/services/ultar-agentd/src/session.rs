@@ -22,7 +22,7 @@ pub(crate) fn says(key: &str) -> Text {
     Text::key(key)
 }
 
-fn outcome_key(outcome: StepOutcome) -> &'static str {
+pub(crate) fn outcome_key(outcome: StepOutcome) -> &'static str {
     match outcome {
         StepOutcome::Done => "agent.done",
         StepOutcome::Failed => "agent.failed",

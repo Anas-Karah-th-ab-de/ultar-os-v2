@@ -101,6 +101,8 @@ struct AgentTopics {
     models: Option<TypedSubscription<ultar_bus::messages::model::ModelState>>,
     /// The handbook asks about a section (`shell.ask_about`, board ManualReader).
     about: Option<TypedSubscription<ultar_bus::messages::shell::AskAbout>>,
+    /// What the helper proposes by itself (board HelperSuggestion).
+    proposed: Option<TypedSubscription<ultar_bus::messages::agent_suggest::Suggestion>>,
 }
 
 /// The calls of the person's other devices.
@@ -163,6 +165,7 @@ impl ServiceTopics {
                 cards: client.subscribe().ok(),
                 models: client.subscribe().ok(),
                 about: client.subscribe().ok(),
+                proposed: client.subscribe().ok(),
             },
             phone: CallTopics {
                 ringing: client.subscribe().ok(),
@@ -248,6 +251,7 @@ impl ServiceTopics {
         for card in cards {
             crate::model::helper::show(d, card, now);
         }
+        any |= drain(&self.agent.proposed, |m| crate::model::suggest::show(d, m, now));
         let notes = &mut d.notes;
         any |= drain(&self.dismissed, |m| {
             notes.dismiss(m.id);

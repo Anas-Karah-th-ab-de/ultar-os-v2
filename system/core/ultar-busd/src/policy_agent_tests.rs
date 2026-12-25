@@ -420,3 +420,19 @@ fn only_the_helper_asks_where_the_windows_stand() {
         assert_eq!(offers, who.as_str() == "system.shell", "{who}");
     }
 }
+
+/// What the helper proposes by itself (OFFEN-PLAN 5.3b): it alone proposes, and only the shell
+/// shows it and answers "Do it" – no app and no paired device can say yes for the person.
+#[test]
+fn only_the_shell_shows_and_answers_what_the_helper_proposes() {
+    let policy = policy();
+    let topic = "agent.suggestion";
+    let pattern = Pattern::parse(topic).unwrap();
+    for who in crate::policy_launcher_tests::everyone() {
+        let (helper, shell) = (who.as_str() == "system.agentd", who.as_str() == "system.shell");
+        assert_eq!(policy.may_publish(&who, topic), helper, "{who}");
+        assert_eq!(policy.may_subscribe(&who, &pattern), shell, "{who}");
+        let answers = policy.may_call(&who, "agent", "suggestion_answer");
+        assert_eq!(answers, shell, "{who}");
+    }
+}

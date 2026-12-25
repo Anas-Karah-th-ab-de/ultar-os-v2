@@ -539,6 +539,9 @@ desk.helper.incognito.off = Incognito
 desk.helper.incognito.note = Incognito: nothing of your questions is kept, and the helper does not see the screen.
 desk.helper.needs_you = The helper is waiting for you
 desk.helper.needs_you.body = The system asks you in its own window. Nothing happens without your confirmation.
+desk.helper.suggestion = Suggestion
+desk.helper.suggestion.no = Not now
+desk.helper.suggestion.yes = Do it
 
 # The volume service's notifications (removable drives, low space).
 volumed.low_space.title = Storage is almost full

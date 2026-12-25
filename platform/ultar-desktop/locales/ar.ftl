@@ -543,6 +543,9 @@ desk.helper.incognito.off = التخفّي
 desk.helper.incognito.note = التخفّي: لا يُحفظ شيء من أسئلتك، والمساعد لا يرى الشاشة.
 desk.helper.needs_you = المساعد ينتظرك
 desk.helper.needs_you.body = النظام يسألك في نافذته الخاصة. لا يحدث شيء دون تأكيدك.
+desk.helper.suggestion = اقتراح
+desk.helper.suggestion.no = ليس الآن
+desk.helper.suggestion.yes = نفّذ
 
 # إشعارات خدمة الأقراص (الأقراص القابلة للإزالة، المساحة المنخفضة).
 volumed.low_space.title = مساحة التخزين على وشك الامتلاء

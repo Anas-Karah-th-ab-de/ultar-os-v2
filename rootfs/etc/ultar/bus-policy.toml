@@ -1000,6 +1000,17 @@ subscribe = ["lock.state"]
 identity  = "system.shell"
 call      = ["agent.undo"]
 
+# What the helper proposes by itself (OFFEN-PLAN 5.3b, `assistant.suggest`, off until the person
+# switches it on): one card, answered only on the shell with "Do it" or "Not now".
+[[rule]]
+identity  = "system.agentd"
+publish   = ["agent.suggestion"]
+
+[[rule]]
+identity  = "system.shell"
+call      = ["agent.suggestion_answer"]
+subscribe = ["agent.suggestion"]
+
 [[rule]]
 identity  = "app.settings"
 call      = ["agent.undo"]

@@ -539,6 +539,9 @@ desk.helper.incognito.off = Inkognito
 desk.helper.incognito.note = Inkognito: Von deinen Fragen bleibt nichts gespeichert, und der Helfer sieht den Bildschirm nicht.
 desk.helper.needs_you = Der Helfer wartet auf dich
 desk.helper.needs_you.body = Das System fragt dich in seinem eigenen Fenster. Ohne deine Bestätigung geschieht nichts.
+desk.helper.suggestion = Vorschlag
+desk.helper.suggestion.no = Nicht jetzt
+desk.helper.suggestion.yes = Machen
 
 # Die Benachrichtigungen des Volumedienstes (Wechseldatenträger, wenig Speicher).
 volumed.low_space.title = Speicher fast voll

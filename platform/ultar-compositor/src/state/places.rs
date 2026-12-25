@@ -1,15 +1,16 @@
 //! The places of the windows (`proto::places`, OFFEN-PLAN 5.3b): the shell learns where each
 //! window stands, and puts the windows of apps where the person kept them. A place whose app
 //! has no window yet waits for its next one – for a minute; the window then opens there, not
-//! first in the middle. Nothing of it works while the session is locked, a system dialog or a
-//! choice of a file has no place, and on the phone every window fills the screen anyway.
+//! first in the middle. While the session is locked nothing is told and nothing moves, a system
+//! dialog or a choice of a file has no place, and on the phone every window fills the screen
+//! anyway.
 
 use super::{ClientId, State, SurfaceKey, Window};
 use crate::decor::TITLEBAR;
 use crate::geom::Rect;
 use crate::wm::{self, Snap};
 use ultar_surface::proto::{
-    Dock, ErrorCode, Event, OutputId, PlacesRequest, Spot, WindowPlace, WindowState,
+    Dock, ErrorCode, Event, OutputId, PlacesRequest, Rights, Spot, WindowPlace, WindowState,
     ALL_WORKSPACES, MAX_PLACES, MAX_PLACE_DISPLAYS, MAX_WORKSPACES, WHOLE,
 };
 
@@ -64,13 +65,16 @@ impl State {
         client: ClientId,
         request: PlacesRequest,
     ) -> Result<(), ErrorCode> {
-        self.shell_only(client)?;
+        self.require(client, Rights::SHELL)?;
+        // (the lock may be newer than what the shell knows: it is not cut off for asking)
+        let open = !self.locked();
         match request {
             PlacesRequest::Ask => {
-                let places = self.places();
+                let places = if open { self.places() } else { Vec::new() };
                 self.send(client, Event::Places(places));
             }
-            PlacesRequest::Put(places) => places.into_iter().for_each(|p| self.put(p)),
+            PlacesRequest::Put(places) if open => places.into_iter().for_each(|p| self.put(p)),
+            PlacesRequest::Put(_) => {}
         }
         Ok(())
     }

@@ -110,6 +110,8 @@ pub enum Call {
     AskPassage(String, String),
     /// `agent.cancel`: the helper stops what it is doing (Esc, "Stop").
     StopHelper,
+    /// `agent.suggestion_answer`: "Do it" (`true`) or "Not now" to what the helper proposed.
+    AnswerSuggestion(u64, bool),
     /// `model.install {id}`: install the helper's language model (the model-pack service
     /// asks an administrator first; board HelperModelSheet).
     ModelInstall(String),
