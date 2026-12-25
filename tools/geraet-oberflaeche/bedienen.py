@@ -147,10 +147,11 @@ def funde(phrase, zl=None):
     b = None if f or zl is not None else geraet() if LESER[0] == "tesseract" else tesseract_zeilen(foto(None))
     return f or suche(phrase, b or []) or suche(phrase, a, True) or suche(phrase, b or [], True)
 def warte(phrase, s=15, weg=False):
-    t = time.time()
+    t, frei = time.time(), weg
     while True:
         f = funde(phrase)
         if bool(f) != weg: return f
+        if not frei and time.time() - t > 4: bef("rollen 0.5 0.002 0"); frei = True   # der Zeiger steht vom letzten Klick vielleicht darauf
         if time.time() - t > s: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
         time.sleep(0.5)
 def klick(arg, art="links"):
