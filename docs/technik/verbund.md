@@ -33,7 +33,7 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 |---|---|
 | Dort weitermachen | Datei, Stelle und Ungespeichertes gehen mit. Ungespeichertes reist nur im Speicher und heißt im Dialog „Entwurf“; auf keiner Platte liegt etwas, bevor drüben jemand Ja sagt |
 | Zwischenablage | erscheint auf dem anderen Gerät mit Herkunft und verschwindet nach zwei Minuten |
-| Fernansicht | ganzer Bildschirm oder ein einzelnes Fenster; Getipptes kommt in jeder Schrift an |
+| Fernansicht | ganzer Bildschirm oder ein einzelnes Fenster; Getipptes kommt in jeder Schrift an. Endet der Betrachter ohne ein Wort (Absturz), endet die Sitzung auch drüben: Er hält auf dem Bus das Thema `mesh.viewing`, und das geht mit seiner Verbindung |
 | Anrufe | Sprache als Opus (rund 32 kbit/s). Ein Videoanruf am anderen Gerät schaltet die Kamera des Telefons nicht ein |
 
 ## Belegt und offen

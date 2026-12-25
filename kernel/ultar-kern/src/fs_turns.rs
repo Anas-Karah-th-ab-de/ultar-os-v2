@@ -1,4 +1,5 @@
-//! The lock of all file systems, and who goes first.
+//! The lock of all file systems, and who goes first. The lock of the disks (`driver::BLOCK`) is one of these too: a drive
+//! that is written as a whole (`rawpart.rs`) gives way between two pieces.
 //!
 //! One lock covers the mounted file systems (`MOUNTS`): whoever opens, reads or stores a file has it while the disk
 //! works. A spin lock is not fair: a core that gives it back and takes it again at once wins against those that

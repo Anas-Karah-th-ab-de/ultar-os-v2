@@ -22,7 +22,7 @@ Erzeugt von `tools/doku-generieren.py` aus `apps/*/ultar-app.toml` und `tools/vm
 | `media` | `ultar-media` | ja | none | `home`, `documents`, `downloads`, `media:music`, `media:videos`, `desktop`, `removable` | 4 |
 | `pdf` | `ultar-pdf` | ja | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 18 |
 | `phone` | `ultar-phone` | ja | none | – | 12 |
-| `remote` | `ultar-remote` | ja | none | – | 5 |
+| `remote` | `ultar-remote` | ja | none | – | 6 |
 | `settings` | `ultar-settings` | ja | none | `documents`, `home`, `downloads`, `media:pictures`, `desktop` | 178 |
 | `sheet` | `ultar-sheet` | nein | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 16 |
 | `store` | `ultar-store` | ja | allowed | `app:data:rw`, `downloads:rw`, `removable` | 21 |

@@ -238,8 +238,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("pointer.natural_scroll", "compositor"),
     // displayd passes these to the compositor too (`Request::ConfigurePointer`): the
     // button swap, the acceleration profile, the cursor size (a large pointer forces at
-    // least `large`) and the double-click time, which the shell and this window follow
-    // in their own widgets as well.
+    // least `large`) and the double-click time, which the shell and every window follow
+    // in their own widgets as well (`Request::ConfigureAppEase`).
     ("pointer.primary_button", "compositor"),
     ("pointer.acceleration", "compositor"),
     ("pointer.size", "compositor"),
@@ -274,7 +274,8 @@ pub const WIRED: &[(&str, &str)] = &[
     // The shell gives the compositor the input languages of the Keyboard page (they win
     // over the region's layouts when there are any); the sign-in reads the same list.
     ("keyboard.input_languages", "shell"),
-    // The shell (bar, sheets, lock screen) and this window follow these.
+    // The shell (bar, sheets, lock screen), this window and every app window follow these
+    // (displayd: `Request::ConfigureAppLook` and `ConfigureAppEase`).
     ("accessibility.large_text", "shell"),
     ("accessibility.high_contrast", "shell"),
     ("accessibility.reduce_motion", "shell"),

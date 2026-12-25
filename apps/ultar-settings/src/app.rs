@@ -18,8 +18,6 @@ mod address;
 
 /// The window speaks the system language (`region.language`) and changes it at once.
 const LANG_KEY: &str = "region.language";
-/// Text factor of `accessibility.large_text` (the shell's).
-pub const LARGE_TEXT: f32 = 1.25;
 
 /// The Settings app.
 pub struct App {
@@ -482,9 +480,7 @@ impl App {
         if let Some(on) = large {
             self.large = on;
         }
-        let _ = self
-            .ui
-            .set_text_scale(if self.large { LARGE_TEXT } else { 1.0 } * self.font);
+        let _ = (self.ui).set_text_scale(ultar_look::text_scale(self.font, self.large));
         if let Some(on) = contrast {
             self.ui.set_high_contrast(on);
         }

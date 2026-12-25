@@ -87,6 +87,13 @@ pub(crate) fn drive_of(disks: &KernelDisks, name: &str) -> (DriveKind, bool) {
 }
 
 impl VolumeService {
+    /// This service changed what lies on a drive: what was learned of the places is read anew, also
+    /// where none was ever seen to be gone (a quick format is back before the next look, and the
+    /// drive kept its old name; QEMU, 25.12.2026).
+    pub(crate) fn learn_places_anew(&mut self) {
+        self.memory.places = Places::default();
+    }
+
     /// The drives the Ultar kernel mounted itself: the person's, and the partitions a computer
     /// starts from.
     pub(crate) fn kernel_state(&self) -> (Vec<Mounted>, Vec<Mounted>) {

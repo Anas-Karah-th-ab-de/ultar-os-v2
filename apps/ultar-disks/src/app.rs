@@ -12,10 +12,11 @@ use crate::port::Drives;
 mod cards;
 mod plates;
 mod question;
+mod service;
 mod whole;
 use ultar_bus::messages::volumes::{
     DriveKind, Ejected, FileSystem, Format, Formatting, MountOutcome, Mounted, Space as Usage,
-    VolumesState, INTERNAL,
+    INTERNAL,
 };
 use ultar_bus::messages::volumes_crypt::{Encrypted, UnlockOutcome};
 use ultar_ui::event::{Action, ActionKind};
@@ -72,6 +73,8 @@ pub enum Target {
     Background,
 }
 
+/// The notice while a drive is formatted.
+const FORMATTING: &str = "disks.notice.formatting";
 /// Below this width the question is laid out for a phone.
 const COMPACT: f32 = 600.0;
 /// What the question needs besides its scrolling part: title, buttons, margins.
@@ -154,6 +157,7 @@ pub struct DisksApp {
     ejected: Vec<Ejected>,
     encrypted: Vec<Encrypted>,
     spaces: Option<Vec<Usage>>,
+    measure: service::Measure,
     /// The question about formatting a drive.
     asking: Option<Ask>,
     /// Drives being formatted (from the service) and those whose dialog was sent to the
@@ -164,8 +168,8 @@ pub struct DisksApp {
     buttons: Vec<(NodeId, Target)>,
     /// The disks as a whole, the second page.
     plates: plates::Plates,
-    /// The scrolling list of the page shown.
-    list: NodeId,
+    /// The scrolling list of the page shown (none in the empty window).
+    list: Option<NodeId>,
     /// The choices of the open question, where they scroll.
     choices: Option<NodeId>,
 }
@@ -174,7 +178,7 @@ impl DisksApp {
     /// A window on the drive service `port`.
     pub fn new(ui: Ui, port: Box<dyn Drives>) -> Result<DisksApp, UiError> {
         let mut app = DisksApp {
-            list: ui.root(),
+            list: None,
             choices: None,
             plates: plates::Plates::default(),
             ui,
@@ -183,6 +187,7 @@ impl DisksApp {
             ejected: Vec::new(),
             encrypted: Vec::new(),
             spaces: None,
+            measure: service::Measure::default(),
             asking: None,
             formatting: Vec::new(),
             background: Vec::new(),
@@ -261,73 +266,10 @@ impl DisksApp {
         self.encrypted.iter().filter(|e| !e.open).filter(ejected)
     }
 
-    /// Takes the service's drive lists.
-    fn take(&mut self, state: VolumesState) {
-        self.drives = state.mounted;
-        self.ejected = state.ejected;
-        self.encrypted = state.encrypted;
-        self.formatting = state.formatting;
-        // (a change of a disk that goes on or ended: the disks are looked at again)
-        self.plates.work = state.work;
-        self.ask_plates();
-        let running: Vec<String> = self.formatting.iter().map(|f| f.id.clone()).collect();
-        self.background.retain(|id| running.contains(id));
-    }
-
-    /// Asks the service how things stand; `true` when something the window shows changed.
-    fn ask(&mut self) -> bool {
-        let before = self.shown();
-        if let Some(state) = self.port.changed() {
-            self.take(state);
-        }
-        self.spaces = self.port.usage();
-        self.ask_plates();
-        // a question about a drive that is gone is gone too
-        if self.asking.as_ref().is_some_and(|a| !self.formats(&a.id)) {
-            self.asking = None;
-        }
-        self.shown() != before
-    }
-
-    /// Everything of the service the window shows.
-    fn shown(&self) -> (VolumesState, Option<Vec<Usage>>, Option<Ask>) {
-        let state = VolumesState {
-            mounted: self.drives.clone(),
-            ejected: self.ejected.clone(),
-            formatting: self.formatting.clone(),
-            encrypted: self.encrypted.clone(),
-            ..VolumesState::default()
-        };
-        (state, self.spaces.clone(), self.asking.clone())
-    }
-
     /// Whether the drive `id` can be formatted here: one that can be pulled, mounted or closed.
     fn formats(&self, id: &str) -> bool {
         let mounted = self.drives.iter().any(|d| d.id == id && !d.internal);
         mounted || self.closed().any(|e| e.id == id && !e.internal)
-    }
-
-    /// Asks the service how things stand and builds the window anew when that changed
-    /// anything (the binary does this every few seconds: the focus must not get lost).
-    pub fn refresh(&mut self) -> Result<(), UiError> {
-        if self.ask() {
-            self.rebuild()?;
-        }
-        Ok(())
-    }
-
-    /// Takes a new drive list when the service sent one; `true`: the window changed.
-    pub fn poll(&mut self) -> Result<bool, UiError> {
-        match self.port.changed() {
-            Some(state) => {
-                self.take(state);
-                self.ask();
-                self.take_plates();
-                self.rebuild().map(|()| true)
-            }
-            None if self.take_plates() => self.rebuild().map(|()| true),
-            None => Ok(false),
-        }
     }
 
     /// Handles the actions of one input event.
@@ -382,7 +324,7 @@ impl DisksApp {
         self.ask_plates();
         self.take_plates();
         self.rebuild()?;
-        self.ui.set_scroll_offset(self.list, 0.0)
+        self.roll(self.list, Some(0.0))
     }
 
     /// The name was typed: kept, and what does not fit is said under the field (no rebuild:
@@ -463,24 +405,6 @@ impl DisksApp {
         self.rebuild()
     }
 
-    /// "Format…": only a removable drive is ever asked about (the service refuses others too).
-    /// One that has a password now is offered one again.
-    fn ask_format(&mut self, id: String) {
-        let locked = self.encrypted.iter().any(|e| e.id == id);
-        // it keeps its label, when it has one that can be read
-        let drive = self.drives.iter().find(|d| d.id == id);
-        let name = drive.map(|d| d.label.clone()).unwrap_or_default();
-        self.asking = self.formats(&id).then_some(Ask {
-            id,
-            name,
-            fs: FileSystem::ExFat,
-            wipe: false,
-            encrypt: locked,
-            locked,
-        });
-        self.notice = None;
-    }
-
     /// The drive `id` was ejected: its card stays, with "Mount" where "Eject" was, until the
     /// service's next list says the same (or that it was pulled out).
     fn ejected_here(&mut self, id: &str) {
@@ -511,13 +435,11 @@ impl DisksApp {
             let hit = self.buttons.iter().find(|(n, _)| *n == node);
             hit.map(|(_, target)| target.clone())
         });
-        let offset = self.ui.scroll_offset(self.list).ok();
-        let choices = self.choices.take();
+        let (list, choices) = (self.list.take(), self.choices.take());
+        let offset = list.and_then(|l| self.ui.scroll_offset(l).ok());
         let rolled = choices.and_then(|c| self.ui.scroll_offset(c).ok());
         self.build()?;
-        if let Some(offset) = offset {
-            self.ui.set_scroll_offset(self.list, offset)?;
-        }
+        self.roll(self.list, offset)?;
         // after "Eject" the focus goes to "Mount" of the same drive, and back
         let swapped = |target: &Target| match target {
             Target::Eject(id) => Some(Target::Mount(id.clone())),
@@ -534,10 +456,15 @@ impl DisksApp {
             let _ = self.ui.focus(node);
         }
         // the person stays at the choice just made: the question is built anew with each
-        if let (Some(choices), Some(offset)) = (self.choices, rolled) {
-            self.ui.set_scroll_offset(choices, offset)?;
+        self.roll(self.choices, rolled)
+    }
+
+    /// Rolls a part of the window to `offset`, when it is shown.
+    fn roll(&mut self, part: Option<NodeId>, offset: Option<f32>) -> Result<(), UiError> {
+        match (part, offset) {
+            (Some(part), Some(offset)) => self.ui.set_scroll_offset(part, offset),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     fn build(&mut self) -> Result<(), UiError> {
@@ -546,9 +473,15 @@ impl DisksApp {
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
         let nothing = self.drives.is_empty() && self.ejected.is_empty();
+        // (the only drive is not listed while it is formatted, and nobody measures it then)
+        let nothing = nothing && self.formatting.is_empty();
         if self.spaces.is_none() && nothing && self.encrypted.is_empty() {
-            let empty = EmptyState::new(IconId::Disk, Label::key("disks.empty.title"))
-                .message(Label::key("disks.empty.message"));
+            let (title, message) = match self.measure.known {
+                true => ("disks.empty.title", "disks.empty.message"),
+                false => ("disks.disks.waiting", "disks.disks.waiting_what"),
+            };
+            let empty = EmptyState::new(IconId::Disk, Label::key(title));
+            let empty = empty.message(Label::key(message));
             let root = self.ui.root();
             self.ui.add_sized(root, empty, Sizing::grow(1))?;
             return Ok(());
@@ -577,9 +510,10 @@ impl DisksApp {
             false => content,
         };
         let scroll = Scroll::new().flex(content.cross(CrossAlign::Stretch));
-        self.list = self.ui.add_sized(root, scroll, Sizing::grow(1))?;
+        let list = self.ui.add_sized(root, scroll, Sizing::grow(1))?;
+        self.list = Some(list);
         match self.plates.open {
-            true => self.plates_page(self.list)?,
+            true => self.plates_page(list)?,
             false => self.drives_page()?,
         }
         self.notice_line()

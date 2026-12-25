@@ -492,8 +492,7 @@ impl LockApp {
         }
         self.look.accent = ultar_ui::tokens::Accent::parse(&p.accent).unwrap_or_default();
         let large = self.state.access.values.is_some_and(|v| v[0]);
-        self.look.text_scale =
-            if large { crate::view::LARGE_TEXT } else { 1.0 } * f32::from(p.font_percent) / 100.0;
+        self.look.text_scale = ultar_look::text_scale(f32::from(p.font_percent) / 100.0, large);
     }
 
     /// Offset of the local time: the time zone of the settings, the clock's own until then.
