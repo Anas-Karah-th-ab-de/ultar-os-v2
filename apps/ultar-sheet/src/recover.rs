@@ -88,7 +88,8 @@ impl Recovery {
             self.slot = slots::free(&self.dir, self.of.as_deref(), DATA);
         }
         let slot = self.slot.as_ref().ok_or(DocError::Io)?;
-        let (bytes, _) = file::write_bytes(&book.wb, file::Format::Xlsx, book.active)?;
+        // (not [`file::write_bytes`]: a list longer than a workbook has its copy as well)
+        let bytes = ultar_office::xlsx::write(&book.wb).map_err(|_| DocError::Io)?;
         file::write_atomic(&slot.file(DATA), &bytes)?;
         if let Some(p) = &self.of {
             let _ = std::fs::write(slot.file(META), p.to_string_lossy().as_bytes());
@@ -210,6 +211,19 @@ mod tests {
         // and it takes no place any more
         let left = std::fs::read_dir(d.join("rec")).unwrap().count();
         assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn a_list_longer_than_a_workbook_comes_back_in_its_columns() {
+        let last = ultar_office::sheet_refs::MAX_ROWS;
+        let mut r = Recovery::new(&dir("long"), None);
+        let mut b = Book::new();
+        b.set(last, 0, "first");
+        b.set(last, 2, "third");
+        r.save(&b).unwrap();
+        r.leave();
+        let back = Recovery::load(&r.find().unwrap()).unwrap();
+        assert_eq!(back.sheets[0].cells, b.wb.sheets[0].cells);
     }
 
     #[test]

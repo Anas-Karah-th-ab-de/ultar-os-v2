@@ -23,6 +23,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -124,6 +125,30 @@ static void locks(void) {
     check(flock(e, LOCK_EX | LOCK_NB) == 0, "flock: the directory is free after the close");
     close(e);
     unlink("umbenannt"), unlink("sperre");
+}
+
+// the table of the locks is everybody's: one user cannot take every place of it (until 25.12.2026 an app could, and the
+// updater, which needs one, did not run)
+static void lock_shares(void) {
+    int to[2], from[2], got[2] = {0, 0}, a = made("anteil", "x", 1), b = made("anderes", "x", 1);
+    if (geteuid() != 0 || pipe(to) || pipe(from) || chmod(".", 0755)) return;
+    pid_t p = fork();
+    if (p == 0) {
+        struct rlimit r = {4096, 4096};
+        int n = 0, fd = -1;
+        if (setrlimit(RLIMIT_NOFILE, &r) || setresuid(20077, 20077, 20077)) _exit(1);
+        while (n < 3000 && (fd = open("anteil", O_RDONLY)) >= 0 && flock(fd, LOCK_SH | LOCK_NB) == 0) n++;
+        got[0] = n, got[1] = fd < 0 ? 0 : errno;
+        n = write(from[1], got, sizeof got) + read(to[0], &r, 1);
+        _exit(0);
+    }
+    int ok = read(from[0], got, sizeof got) == sizeof got;
+    check(ok && got[0] >= 512 && got[1] == ENOLCK, "flock: a user has a bounded number of locks");
+    check(flock(b, LOCK_EX | LOCK_NB) == 0, "flock: somebody else still gets one then");
+    ok = write(to[1], "x", 1);
+    waitpid(p, NULL, 0);
+    for (int i = 0; i < 2; i++) close(to[i]), close(from[i]);
+    close(a), close(b), unlink("anteil"), unlink("anderes");
 }
 
 static char *map(int fd, size_t n, int prot, int flags) {
@@ -428,6 +453,7 @@ static void at_once(void) {
 void files(const char *dir) {
     if (chdir(dir) != 0) return check(0, "the working directory of part 8");
     locks();
+    lock_shares();
     record_locks();
     mappings();
     file_systems(dir);

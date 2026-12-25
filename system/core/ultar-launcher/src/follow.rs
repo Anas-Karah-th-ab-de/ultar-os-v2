@@ -71,7 +71,7 @@ impl Unread {
                         launcher.follow_setting(&key, &value);
                     }
                 }
-                Err(BusError::Remote(code)) if code != ErrorCode::UnknownService => {}
+                Err(BusError::Remote(code)) if !comes_later(code) => {}
                 Err(_) => {
                     self.again = Instant::now() + RETRY;
                     return false;
@@ -81,6 +81,15 @@ impl Unread {
         }
         true
     }
+}
+
+/// Not up yet, more questions than its queue holds (at the start every service asks it) or gone
+/// in mid-answer: it is asked again. Any other refusal stays the same.
+fn comes_later(code: ErrorCode) -> bool {
+    matches!(
+        code,
+        ErrorCode::UnknownService | ErrorCode::ServiceBusy | ErrorCode::ServiceGone
+    )
 }
 
 /// Starts what a sign-in makes due: the autostart apps (each once; the launcher refuses any

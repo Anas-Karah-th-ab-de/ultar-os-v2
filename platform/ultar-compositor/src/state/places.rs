@@ -260,7 +260,7 @@ impl State {
     }
 
     /// The window stands at (`x`, `y`) from now on, in the size it has.
-    fn move_frame(&mut self, i: usize, x: i32, y: i32) {
+    pub(super) fn move_frame(&mut self, i: usize, x: i32, y: i32) {
         let before = self.windows[i].painted_area();
         let w = &mut self.windows[i];
         (w.frame.x, w.frame.y) = (x, y);

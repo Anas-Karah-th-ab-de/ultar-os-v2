@@ -7,7 +7,8 @@
 //! * 1 – acknowledgements of a peer that says whatever it likes: the sender only ever repeats bytes
 //!   that are in flight, in order, and finds an end;
 //! * 2 – a whole transfer (`drivers/kernel/tcp/tests/way`): the bytes decide what happens to each
-//!   packet; once they are used up everything arrives, so the transfer has to end;
+//!   packet; once they are used up everything arrives, so the transfer has to end, in the time that
+//!   what was missing then takes at most;
 //! * 3 – segments at a receiver: what it reports are ranges it holds.
 
 #[path = "../../../drivers/kernel/tcp/tests/way/mod.rs"]

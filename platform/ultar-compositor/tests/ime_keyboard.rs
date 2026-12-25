@@ -180,3 +180,75 @@ fn typing_on_it_leaves_a_sheet_of_the_shell_its_keyboard() {
     assert!(shell.events.iter().any(lost));
     assert_eq!(ime_state(&osk).map(|s| s.0), Some(false));
 }
+
+/// Where the window `s` begins and ends after its app `p` answered what it was asked for (each
+/// window here has a number of its own).
+fn follow(p: &mut Peer, comp: &mut Compositor, s: SurfaceId) -> (i32, i32) {
+    p.pump(comp);
+    p.draw(comp, s, 0xff0000);
+    let mut windows = comp.state.windows.iter();
+    let frame = windows.find(|w| w.key.surface == s).unwrap().frame;
+    (frame.y, frame.max_y())
+}
+
+/// The keyboard on the screen takes its room from what is under it: on the phone the app and the
+/// question of the system (its PIN stands at the bottom edge) end above it and get the room back
+/// when it goes. What the person types into is never behind the keys they type with.
+#[test]
+fn on_the_phone_the_app_and_the_systems_question_end_above_it() {
+    let mut comp = compositor(config_with(Rights::ALL), &[(400, 800)]);
+    let mut shell = Peer::hello(&mut comp);
+    shell.send(&Request::SetPhoneMode { on: true });
+    shell.pump(&mut comp);
+    let (mut app, mut system) = (Peer::hello(&mut comp), Peer::hello(&mut comp));
+    let s = app.window(&mut comp, 1, 0xff0000);
+    let d = system.window_role(&mut comp, 5, Role::SystemDialog, 0xffffff);
+    assert_eq!(follow(&mut app, &mut comp, s), (0, 800));
+    let ring = ultar_compositor::decor_marks::FRAME.ceil() as i32;
+    let whole = (ring, 800 - ring);
+    assert_eq!(follow(&mut system, &mut comp, d), whole);
+
+    let mut osk = Peer::hello(&mut comp);
+    surface(&mut osk, &mut comp, (2, Role::InputPanel), (400, 320));
+    assert_eq!(follow(&mut app, &mut comp, s), (0, 480));
+    assert_eq!(follow(&mut system, &mut comp, d), (ring, 480 - ring));
+    // an app opened meanwhile as well
+    let mut late = Peer::hello(&mut comp);
+    let l = late.window(&mut comp, 7, 0x00ff00);
+    assert_eq!(follow(&mut late, &mut comp, l), (0, 480));
+
+    let surface = SurfaceId(2);
+    osk.send(&Request::DestroySurface { surface });
+    osk.pump(&mut comp);
+    assert_eq!(follow(&mut app, &mut comp, s), (0, 800));
+    assert_eq!(follow(&mut late, &mut comp, l), (0, 800));
+    assert_eq!(follow(&mut system, &mut comp, d), whole);
+    // one that covers nearly everything does not leave the apps a strip
+    let panel = (3, Role::InputPanel);
+    self::surface(&mut osk, &mut comp, panel, (400, 700));
+    assert_eq!(follow(&mut app, &mut comp, s), (0, 800));
+}
+
+/// On a desktop with a touch screen: a window over the whole screen ends above the keyboard, a
+/// question of the system goes up until nothing of it is covered; other windows stay.
+#[test]
+fn on_the_desktop_a_question_goes_up_above_it() {
+    let mut comp = compositor(config_with(Rights::ALL), &[(1000, 800)]);
+    let (mut app, mut system) = (Peer::hello(&mut comp), Peer::hello(&mut comp));
+    let s = app.window(&mut comp, 1, 0xff0000);
+    let d = system.window_role(&mut comp, 5, Role::SystemDialog, 0xffffff);
+    let own = follow(&mut app, &mut comp, s);
+    let (top, bottom) = follow(&mut system, &mut comp, d);
+    assert!(bottom > 480, "the keyboard would cover its answers");
+
+    let mut osk = Peer::hello(&mut comp);
+    surface(&mut osk, &mut comp, (2, Role::InputPanel), (1000, 320));
+    let high = bottom - top;
+    assert_eq!(follow(&mut system, &mut comp, d), (480 - high, 480));
+    assert_eq!(follow(&mut app, &mut comp, s), own);
+    app.send(&Request::SetState {
+        surface: s,
+        state: ultar_surface::proto::WindowState::Maximized,
+    });
+    assert_eq!(follow(&mut app, &mut comp, s), (0, 480));
+}

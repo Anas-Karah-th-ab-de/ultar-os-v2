@@ -27,6 +27,11 @@ name = "agent"
 path = "tests/agent.rs"
 required-features = ["bus"]
 
+# An app from a template without the helper, for a device test (needs the launcher: `--features bus`).
+[[example]]
+name = "made_app"
+required-features = ["bus"]
+
 [features]
 default = []
 # Local test installation through the launcher (`launcher.install`).

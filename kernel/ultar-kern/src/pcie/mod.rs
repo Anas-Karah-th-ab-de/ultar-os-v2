@@ -156,6 +156,16 @@ fn watch(at: Bdf) {
     PORTS.lock().push(Port { cap, aer, slot, vector, leaving: None });
 }
 
+/// Before a driver works: every port among `ats` looks who sends what comes up from behind it, so that the IOMMU can go
+/// by the names. Without an IOMMU nothing goes by them, and the ports stay as they were.
+pub fn separate(ats: impl Iterator<Item = Bdf>) {
+    use crate::iommu::State;
+    if matches!(crate::iommu::state(), State::Partial | State::Complete) {
+        let ports = ats.filter(|&at| Cap::of(&mut Raum, at).is_some_and(|p| p.leads_down()));
+        ports.for_each(|at| ultar_pcie::cap::separate(&mut Raum, at));
+    }
+}
+
 /// After the drivers are bound: every function reports its errors, every port is watched.
 pub fn start() {
     let bridges: Vec<Bdf> = DEVICES.lock().iter().filter(|b| b.dev.class == 0x06).map(|b| Bdf::new(b.dev.bus, b.dev.dev, b.dev.func)).collect();
@@ -225,6 +235,7 @@ pub fn text() -> String {
     for p in PORTS.lock().iter() {
         let a = p.cap.at;
         let _ = write!(s, "anschluss {:02x}:{:02x}.{} fehlermeldung {} meldung {}", a.bus, a.dev, a.func, if p.aer != 0 { "an" } else { "-" }, if p.vector != 0 { "unterbrechung" } else { "nachfrage" });
+        let _ = write!(s, " absender {}", if ultar_pcie::cap::separates(&mut Raum, a) { "geprueft" } else { "-" });
         if let Some(slot) = &p.slot {
             let word = match slot.state {
                 _ if p.leaving.is_some() => "geht",

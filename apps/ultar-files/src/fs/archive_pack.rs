@@ -5,7 +5,7 @@
 
 use super::archive::{CHUNK, MAX_ENTRIES, ZIP_LARGE};
 use super::copy::{Job, Report};
-use super::volumes::{Volumes, FIRST};
+use super::volumes::Volumes;
 use super::zst::Packed;
 use super::{Entry, Fs, FsError, Kind, Loc, MAX_DEPTH};
 use flate2::{read::DeflateEncoder, Compression};
@@ -414,17 +414,6 @@ pub fn zip_name(sources: &[Loc], fallback: &str) -> String {
     format!("{}.zip", stem(sources, fallback))
 }
 
-/// `name`, or the first free one with a number before the archive's ending.
-fn free(fs: &Fs, folder: &Loc, name: &str, ending: &str) -> Option<String> {
-    let there = |n: &str| folder.child(n).map_or(true, |l| fs.exists(&l));
-    let taken = |n: &str| there(n) || there(&format!("{n}{FIRST}"));
-    if !taken(name) {
-        return Some(name.to_owned());
-    }
-    let stem = name.strip_suffix(ending);
-    super::name::numbered(stem.unwrap_or(name), ending, taken)
-}
-
 /// Packs `sources` into the new archive `name` (a free name is taken) in the folder `folder`.
 /// Written beside it under hidden names that go when it fails or is cancelled. `done` names the
 /// first source and the archive – each part of one in parts (undo moves them to the trash).
@@ -441,8 +430,7 @@ pub fn pack(
     };
     job.measure(sources);
     let result = (|| {
-        let name = free(fs, folder, name, how.format.ending()).ok_or(FsError::Exists)?;
-        let to = Volumes::new(fs.dir(folder)?, &name, how.part);
+        let to = Volumes::new(fs.dir(folder)?, (name, how.format.ending()), how.part)?;
         let mut pack = Pack {
             job,
             fs,

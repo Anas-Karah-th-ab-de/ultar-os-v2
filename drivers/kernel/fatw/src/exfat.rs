@@ -1,7 +1,7 @@
 //! exFAT: the volume, its allocation bitmap and dirty flag, and the changes a person makes.
 
 use crate::common::{
-    flush, le16, le32, le64, read_bytes, split, write_bytes, write_chain, Dev, Error, R,
+    flush, le16, le32, le64, read_bytes, room, split, write_bytes, write_chain, Dev, Error, R,
 };
 use crate::exfat_dir::{entry_set, set_stream, Stream, XEnt, XListing, BITMAP, MAX_SLOTS, UPCASE};
 use crate::grow::Growing;
@@ -220,7 +220,10 @@ impl ExFat {
             if n == 0 || last > u64::from(self.table.clusters) + 2 || !self.table.valid(first) {
                 return Err(Error::Damaged);
             }
-            return Ok((first..last as u32).collect());
+            let mut all = Vec::new();
+            room(&mut all, n as usize)?;
+            all.extend(first..last as u32);
+            return Ok(all);
         }
         let chain = self.table.chain(first)?;
         if bytes == 0 {
@@ -234,7 +237,8 @@ impl ExFat {
 
     fn load_bitmap(&mut self, dev: &mut impl Dev, first: u32, len: u64) -> R<()> {
         let need = u64::from(self.table.clusters).div_ceil(8);
-        if len < need {
+        // (as many clusters as it takes: a list of what a longer one names could be larger than the memory)
+        if len < need || len.div_ceil(self.g.cluster) != need.div_ceil(self.g.cluster) {
             return Err(Error::Damaged);
         }
         let contiguous = self.table.get(first) == 0;
@@ -245,6 +249,7 @@ impl ExFat {
         }
         sectors.truncate(need.div_ceil(512) as usize);
         let mut bits = Vec::new();
+        room(&mut bits, sectors.len() * 512)?;
         for s in &sectors {
             bits.extend(read_bytes(dev, *s, 512)?);
         }
@@ -265,9 +270,9 @@ impl ExFat {
         let contiguous = self.table.get(first) == 0;
         let mut raw = Vec::new();
         for c in self.clusters_of(first, len, contiguous)? {
-            raw.extend(read_bytes(dev, self.offset(c), self.g.cluster as usize)?);
+            let take = (len - raw.len() as u64).min(self.g.cluster);
+            raw.extend(read_bytes(dev, self.offset(c), take as usize)?);
         }
-        raw.truncate(len as usize);
         let mut map: Vec<u16> = (0..=u16::MAX).collect();
         let (mut ch, mut i) = (0usize, 0usize);
         while i + 1 < raw.len() && ch < map.len() {
@@ -292,8 +297,12 @@ impl ExFat {
                 break;
             }
             let off = self.offset(c);
-            raw.extend(read_bytes(dev, off, self.g.cluster as usize)?);
-            at.extend((0..self.g.cluster / 32).map(|i| off + i * 32));
+            let slots = read_bytes(dev, off, self.g.cluster as usize)?;
+            raw.try_reserve(slots.len()).map_err(|_| Error::NoMemory)?;
+            raw.extend(slots);
+            let more = self.g.cluster / 32;
+            at.try_reserve(more as usize).map_err(|_| Error::NoMemory)?;
+            at.extend((0..more).map(|i| off + i * 32));
         }
         Ok(XListing::parse(raw, at))
     }

@@ -225,6 +225,7 @@ pub(super) fn let_go(cap: &Cap, ats: Vec<Bdf>, then: Then, now: u64) {
 fn bring_up(cap: &Cap) -> Result<(), Fail> {
     aussen::opened(cap.at);
     let found = baum::bring_up(&mut Raum, cap)?;
+    super::separate(found.iter().map(|f| f.at));
     let devs = found.iter().filter_map(|f| crate::pci::function(f.at.bus, f.at.dev, f.at.func)).collect();
     found.iter().for_each(|f| fehler::report_on(f.at));
     crate::devices::hotplug::arrive(devs);

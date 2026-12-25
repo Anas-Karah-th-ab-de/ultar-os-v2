@@ -61,10 +61,13 @@ sprache() { # die Sprachausgabe läuft genau so lange, wie sie zu hören ist (de
   if [ -n "$(find "$R/usr/share/ultar/fonts/Zsye" -type f -size +100 2>/dev/null)" ]; then ok "1.5 farbige Emoji im Abbild"
   else nein "1.5 farbige Emoji fehlen (fonts/Zsye)"; fi
   usettings set accessibility.screen_reader true >/dev/null || { nein "1.5 der Bildschirmleser lässt sich nicht einschalten"; return; }
-  n=0; i=0
-  while [ $i -lt 10 ]; do pidof espeak-ng >/dev/null && n=$((n + 1)); i=$((i + 1)); sleep 1; done
+  n=0; i=0; g= # jede Ansage ist ein eigener Prozess; fünfmal in der Sekunde nachsehen, eine Ansage dauert oft nur eine
+  while [ $i -lt 50 ]; do
+    for p in $(pidof espeak-ng); do case "$g " in *" $p "*) ;; *) g="$g $p"; n=$((n + 1)) ;; esac; done
+    i=$((i + 1)); sleep 0.2
+  done
   usettings reset accessibility.screen_reader >/dev/null
-  if [ $n -ge 2 ]; then ok "1.5 gesprochen: in $n von 10 Sekunden"; else nein "1.5 in $n von 10 Sekunden gesprochen"; fi
+  if [ $n -ge 1 ]; then ok "1.5 gesprochen: $n Ansagen in 10 Sekunden"; else nein "1.5 nichts gesprochen"; fi
   i=0; while pidof espeak-ng >/dev/null && [ $i -lt 10 ]; do i=$((i + 1)); sleep 1; done
   if pidof espeak-ng >/dev/null; then nein "1.5 die Sprachausgabe bleibt übrig"; else ok "1.5 danach still"; fi
 }

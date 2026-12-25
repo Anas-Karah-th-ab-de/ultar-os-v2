@@ -11657,6 +11657,7 @@ dependencies = [
  "ultar-compositor",
  "ultar-hal",
  "ultar-hal-gfx",
+ "ultar-hal-linux",
  "ultar-surface",
  "ultar-ui",
  "wayland-protocols",

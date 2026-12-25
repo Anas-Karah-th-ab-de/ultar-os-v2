@@ -28,8 +28,10 @@ const LOCK_SH: u64 = 1;
 const LOCK_EX: u64 = 2;
 const LOCK_NB: u64 = 4;
 const LOCK_UN: u64 = 8;
-/// Upper bound of locks held at once.
-const MAX_LOCKS: usize = 1024;
+/// Upper bounds: all locks held at once, and those of one user – no app takes the table away from the rest (the
+/// updater does not run without its lock).
+const MAX_LOCKS: usize = 8192;
+const MAX_USER: usize = 1024;
 
 /// What a lock lies on (also a record lock, `reclock.rs`).
 #[derive(Clone)]
@@ -79,6 +81,7 @@ impl By {
 struct Lock {
     on: On,
     by: By,
+    user: u32,
     shared: bool,
 }
 
@@ -127,17 +130,23 @@ pub fn target_of(kind: &FdKind) -> Option<(On, By)> {
     }
 }
 
-fn target(fd: u64) -> Result<(On, By), i64> {
+/// The same of a descriptor of the caller, and its user.
+fn target(fd: u64) -> Result<(On, By, u32), i64> {
     with(|p| match p.fd(fd) {
-        Some(d) => target_of(&d.kind).ok_or(-EINVAL),
+        Some(d) => target_of(&d.kind).map(|(on, by)| (on, by, p.g.iso.cred.euid())).ok_or(-EINVAL),
         None => Err(-EBADF),
     })
     .unwrap_or(Err(-EBADF))
 }
 
+/// Whether `user` gets no further lock.
+fn full(locks: &[Lock], user: u32) -> bool {
+    locks.len() >= MAX_LOCKS || user != 0 && locks.iter().filter(|l| l.user == user).count() >= MAX_USER
+}
+
 /// The `flock` system call.
 pub fn sys_flock(fd: u64, op: u64) -> Answer {
-    let (on, by) = match target(fd) {
+    let (on, by, user) = match target(fd) {
         Ok(t) => t,
         Err(e) => return Answer::Val(e),
     };
@@ -173,11 +182,11 @@ pub fn sys_flock(fd: u64, op: u64) -> Answer {
                 Answer::Wait(seen)
             }
         }
-        Some(_) if locks.len() >= MAX_LOCKS => Answer::Val(-ENOLCK),
+        Some(_) if full(&locks, user) => Answer::Val(-ENOLCK),
         Some(shared) => {
             // the table is shared by all processes: its room belongs to the kernel (GRENZTEST
             // OFFEN-PLAN 3.24: a node grown in a cell stayed charged to the removed cell)
-            crate::heap::kernel(|| locks.push(Lock { on, by, shared }));
+            crate::heap::kernel(|| locks.push(Lock { on, by, user, shared }));
             Answer::Val(0)
         }
     };

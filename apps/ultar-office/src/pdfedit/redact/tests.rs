@@ -167,3 +167,116 @@ fn a_signature_does_not_survive_and_a_wrong_page_is_refused() {
     assert!(holds(&all, "/Sig"), "the empty field stays on its page");
     assert_eq!(redact(&base, &on(2)), Err(EditError::Missing));
 }
+
+fn image(pixels: &str) -> String {
+    format!(
+        "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 \
+         /ColorSpace /DeviceRGB /Length {} >>\nstream\n{pixels}\nendstream",
+        pixels.len()
+    )
+}
+
+fn form(more: &str, ops: &str) -> String {
+    format!(
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 300 200] {more} /Length {} >>\nstream\n\
+         {ops}\nendstream",
+        ops.len()
+    )
+}
+
+/// Two pages with one dictionary of resources between them, as LibreOffice writes it. Each draws
+/// a picture, a font and a form with a picture in it. The catalog repeats what the first page says.
+fn shared() -> Vec<u8> {
+    let page = |contents: usize| {
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents {contents} 0 R \
+             /Resources 7 0 R >>"
+        )
+    };
+    let one = "q 90 0 0 90 200 10 cm /Im1 Do Q /Fm1 Do \
+               BT /F1 20 Tf 20 150 Td (Name Geheimnis) Tj 0 -60 Td (Betrag 4711) Tj ET";
+    let two = "q 90 0 0 90 200 10 cm /Im2 Do Q /Fm2 Do BT /F2 20 Tf 20 150 Td (Seite zwei) Tj ET";
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /Outlines 14 0 R /AF [17 0 R] /Metadata 19 0 R \
+         /Names << /EmbeddedFiles << /Names [(r.xml) 17 0 R] >> >> \
+         /PieceInfo << /App << /Private (Betrag 4711) >> >> >>"
+            .to_owned(),
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_owned(),
+        page(5),
+        page(6),
+        stream(one),
+        stream(two),
+        "<< /Font << /F1 8 0 R /F2 9 0 R >> /XObject << /Im1 10 0 R /Im2 11 0 R /Fm1 12 0 R \
+         /Fm2 13 0 R /Im3 21 0 R >> >>"
+            .to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>".to_owned(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        image("GEHEIMBILD12"),
+        image("BLEIBTBILD12"),
+        form("/Resources << /XObject << /In 20 0 R >> >>", "/In Do"),
+        // (a form without resources of its own draws with those of the page)
+        form("", "q 40 0 0 40 20 20 cm /Im3 Do Q"),
+        "<< /Type /Outlines /First 15 0 R /Last 16 0 R /Count 2 >>".to_owned(),
+        "<< /Title (Name Geheimnis) /Parent 14 0 R /Next 16 0 R /Dest [3 0 R /Fit] >>".to_owned(),
+        "<< /Title (Name im Anhang) /Parent 14 0 R /Prev 15 0 R /Dest [4 0 R /Fit] >>".to_owned(),
+        "<< /Type /Filespec /F (r.xml) /EF << /F 18 0 R >> >>".to_owned(),
+        stream("<Betrag>4711</Betrag>"),
+        stream("<x:xmpmeta>Geheimnis</x:xmpmeta>"),
+        image("INNENGEHEIM1"),
+        image("OHNEEIGENES1"),
+        "<< /Title (Rechnung Geheimnis) /Subject (4711) /Author (Erika) >>".to_owned(),
+    ];
+    let objects: Vec<&str> = objects.iter().map(String::as_str).collect();
+    let mut file = classic(&objects);
+    let root = raw::rfind(&file, b"/Root").expect("a trailer");
+    file.splice(root..root, *b"/Info 22 0 R ");
+    file
+}
+
+/// [`shared`] with the name and the amount of its first page blacked out.
+fn shared_and_blacked() -> Vec<u8> {
+    let base = shared();
+    let before = everything(&base);
+    for word in ["Geheimnis", "4711", "GEHEIMBILD12", "INNENGEHEIM1"] {
+        assert!(holds(&before, word), "{word} is there before");
+    }
+    let boxes = ["Geheimnis", "4711"].map(|w| box_of(&base, 0, w)).to_vec();
+    redact(&arc(base), &[Blackout { page: 0, boxes }]).expect("written")
+}
+
+#[test]
+fn a_picture_of_a_blacked_page_is_gone_also_where_the_pages_share_their_resources() {
+    let new = shared_and_blacked();
+    let all = everything(&new);
+    for old in ["GEHEIMBILD12", "INNENGEHEIM1", "/Courier"] {
+        assert!(!holds(&all, old), "{old} is still in the file");
+    }
+    for other in ["BLEIBTBILD12", "OHNEEIGENES1", "/Helvetica"] {
+        assert!(holds(&all, other), "{other} belongs to the other page");
+    }
+    let doc = PdfDoc::open(new.clone()).expect("opens");
+    assert_eq!(doc.page_text(1), "Seite zwei\n");
+    for (x, y) in [(220, 80), (40, 40), (5, 5)] {
+        let (before, after) = (colour(&shared(), 1, x, y), colour(&new, 1, x, y));
+        assert_eq!(before, after, "the other page looks as before at {x}, {y}");
+    }
+}
+
+#[test]
+fn files_and_descriptions_that_say_it_again_go_with_a_blacked_document() {
+    let all = everything(&shared_and_blacked());
+    for word in ["4711", "Geheimnis", "/Filespec", "/PieceInfo", "/Metadata"] {
+        assert!(!holds(&all, word), "{word} is still in the file");
+    }
+}
+
+#[test]
+fn a_bookmark_and_the_properties_say_a_blacked_word_no_more() {
+    let new = shared_and_blacked();
+    let doc = PdfDoc::open(new.clone()).expect("opens");
+    let titles: Vec<String> = doc.outline().into_iter().map(|b| b.title).collect();
+    // (the second leads to the other page: its words are not the blacked ones)
+    assert_eq!(titles, ["███", "Name im Anhang"]);
+    assert!(!holds(&new, "Rechnung"), "the document's title repeats it");
+    assert!(holds(&new, "Erika"), "what repeats nothing stays");
+}

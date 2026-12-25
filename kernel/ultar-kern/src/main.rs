@@ -369,6 +369,7 @@ fn treiber_binden(boot: &'static efi::Boot) {
     } else {
         iommu::init(boot.rsdp, boot, &devs);
     }
+    pcie::separate(devs.iter().map(|d| ultar_pcie::Bdf::new(d.bus, d.dev, d.func)));
     driver::bind_all(devs);
     pcie::start();
     grafik::ersatz_einrichten();

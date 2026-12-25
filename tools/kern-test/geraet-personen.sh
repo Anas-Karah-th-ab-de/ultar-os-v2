@@ -55,7 +55,8 @@ vorher() {
   rm -f "$W/stick"
   for m in "$R"/media/*/; do
     yes "Zeile auf dem Stick" 2>/dev/null | head -c "$GROSS" 2>/dev/null >"${m}personen-gross.txt"
-    [ "$(wc -c <"${m}personen-gross.txt")" = "$GROSS" ] && { echo "$m" >"$W/stick"; break; }
+    # FAT und exFAT kennen keine Besitzer, der Kern merkt sie sich bis zum Abziehen: was root anlegt, wäre sonst schreibgeschützt
+    [ "$(wc -c <"${m}personen-gross.txt")" = "$GROSS" ] && { eigen "${m}personen-gross.txt"; echo "$m" >"$W/stick"; break; }
   done 2>/dev/null
   if [ -s "$W/stick" ]; then ok "Stick: $(cat "$W/stick")"; else nein "kein beschreibbarer Stick unter /media (für 9.15 und 11.23)"; fi
 }

@@ -8,7 +8,7 @@ use ultar_tcp::loss::{Flight, Loss};
 use ultar_tcp::options::{self, Offer, Options, MAX_BLOCKS};
 use ultar_tcp::ranges::{size, Block};
 use ultar_tcp::report::Report;
-use ultar_tcp::stamp::{RoundTrip, Stamps};
+use ultar_tcp::stamp::{RoundTrip, Stamps, RTO_MAX};
 use ultar_tcp::before;
 
 /// What happens to a packet on the way.
@@ -67,6 +67,13 @@ pub struct Outcome {
 
 const MSS: u32 = 1460;
 const WINDOW: u32 = 1 << 20;
+/// Longest wait of the retransmission timer in microseconds, backed off (`RTO_BACKOFF_MAX` in the
+/// kernel).
+const LONGEST: u64 = 20_000_000;
+/// Segments a transfer may send: one over a way that loses every packet has to come to an end too.
+/// (No time says that: each lost packet may cost [`LONGEST`], and the longest input of the fuzzer
+/// decides about 2^18 of them.)
+const MOST: u32 = 1 << 20;
 
 enum Packet {
     Data { seq: u32, len: u32, opts: Vec<u8> },
@@ -98,7 +105,10 @@ struct Receiver {
 }
 
 /// Sends `bytes` over `way`; `fate` is asked for every packet in the order they are sent (`true`: a
-/// data segment). `None`: it did not end within an hour of its own time – a stall.
+/// data segment). `None`: a stall – once the way let everything through, the transfer went on for
+/// longer than what was missing then takes at most ([`Sender::patience`]), or it never ends
+/// ([`MOST`]). (An hour from the start on was no measure: each packet that is lost may cost a wait
+/// of the timer, and an input of the fuzzer that lost four of five came to 67 minutes.)
 pub fn transfer(way: Way, bytes: u32, mut fate: impl FnMut(bool, u32) -> Fate) -> Option<Outcome> {
     let mut run = Run::new(way, bytes);
     run.fill(&mut fate);
@@ -116,7 +126,7 @@ pub fn transfer(way: Way, bytes: u32, mut fate: impl FnMut(bool, u32) -> Fate) -
                 run.timeout(&mut fate);
             }
         }
-        if run.now > 3_600_000_000 {
+        if run.now > run.until || run.out.sent > MOST {
             return None;
         }
     }
@@ -134,6 +144,8 @@ struct Run {
     count: u64,
     /// until when the line is busy
     busy: u64,
+    /// when the transfer has to be over, if nothing happens to a packet any more
+    until: u64,
     out: Outcome,
     /// highest byte sent so far
     high: u32,
@@ -147,6 +159,14 @@ impl Sender {
 
     fn rto(&self) -> u64 {
         self.trip.timeout() * 1000
+    }
+
+    /// Until when the transfer is over at the latest if every packet from `now` on arrives (a full
+    /// queue in front of the line aside): the timer that runs may be the longest, and after that
+    /// each wait brings a missing segment across and is the first one of the next.
+    fn patience(&self, now: u64) -> u64 {
+        let missing = size((self.una, self.stop)).div_ceil(self.smss);
+        now + LONGEST + u64::from(missing) * RTO_MAX * 1000
     }
 }
 
@@ -172,22 +192,24 @@ impl Run {
         };
         let smss = MSS - heard.stamp.map_or(0, |_| options::STAMP_LEN);
         let (una, stop) = (way.start, way.start.wrapping_add(bytes));
+        let tx = Sender {
+            una,
+            end: una,
+            stop,
+            smss,
+            loss,
+            stamps: start(heard.stamp),
+            trip: RoundTrip::default(),
+            timed: None,
+            window: WINDOW,
+            tick: 0,
+            tries: 0,
+        };
         Run {
             way,
             now: 0,
-            tx: Sender {
-                una,
-                end: una,
-                stop,
-                smss,
-                loss,
-                stamps: start(heard.stamp),
-                trip: RoundTrip::default(),
-                timed: None,
-                window: WINDOW,
-                tick: 0,
-                tries: 0,
-            },
+            until: tx.patience(0),
+            tx,
             rx: Receiver {
                 nxt: una,
                 told: una,
@@ -229,6 +251,9 @@ impl Run {
             at = self.busy;
         }
         let what = fate(data, seq);
+        if what != Fate::Arrives {
+            self.until = self.tx.patience(self.now);
+        }
         let mut arrive = |late: u64| {
             self.count += 1;
             self.wire.insert((at + self.way.delay + late, self.count), p());
@@ -340,12 +365,13 @@ impl Run {
             if s.old(v.value, now) {
                 return false;
             }
-            s.take(v.value, seq, rx.told, now);
+            s.take(v.value, (seq, seq.wrapping_add(len)), rx.told, now);
         }
         if self.forget.front().is_some_and(|&t| self.now >= t) {
             self.forget.pop_front();
             rx.ahead.clear();
             rx.report = Report::default();
+            self.until = self.tx.patience(self.now);
         }
         // positions as 64-bit numbers, so that the map stays in order across the wrap
         let base = self.way.start;

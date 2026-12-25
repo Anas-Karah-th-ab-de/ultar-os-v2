@@ -11,6 +11,11 @@ use ultar_ical::rule::counts_far;
 use ultar_ical::zone::Zone;
 use ultar_ical::{check, day_of, occurrences, part, reminder_due, When, DAY};
 
+/// An event without a length counts as going on for so long after its start, in seconds.
+const FRESH: i64 = 15 * 60;
+/// So many occurrences are held before those that are not asked for go. What is in the book may be
+/// the file of somebody else: thousands of daily events have a quarter of a million in two months.
+const HELD: usize = 8192;
 /// So many series may count far ([`counts_far`]): a file full of them would keep everybody waiting.
 const MOST_FAR: usize = 256;
 
@@ -19,6 +24,21 @@ const MOST_FAR: usize = 256;
 pub struct Book {
     next_id: u64,
     events: Vec<(u64, Entry)>,
+}
+
+/// An occurrence on its way into a reply: when, whole days first, the event's id and place.
+type Place = (i64, bool, u64, usize, When);
+
+/// Sorts `all` and keeps the first `most`.
+fn first(all: &mut Vec<Place>, most: usize) {
+    all.sort_by_key(|(unix, timed, id, ..)| (*unix, *timed, *id));
+    all.truncate(most);
+}
+
+/// Sorts `all` (by when the reminder is due and the event begins) and keeps the last `most`.
+fn last(all: &mut Vec<(i64, When, usize)>, most: usize) {
+    all.sort_by_key(|(at, when, _)| (*at, when.unix));
+    all.drain(..all.len().saturating_sub(most));
 }
 
 /// A reminder that is due.
@@ -78,20 +98,20 @@ impl Book {
     /// What takes place on `days` days from `from` on, for somebody in `here`.
     pub fn range(&self, from: Date, days: u16, here: Zone) -> RangeReply {
         let days = u32::from(days.min(MAX_RANGE_DAYS));
-        let mut all: Vec<(i64, Occurrence)> = Vec::new();
-        let mut more = false;
-        for (id, e) in &self.events {
+        let mut all: Vec<Place> = Vec::new();
+        for (n, (id, e)) in self.events.iter().enumerate() {
             let there = occurrences(e, from, days, here).into_iter();
-            all.extend(there.map(|w| (w.unix, occurrence(*id, e, &w))));
-            // (series that last a year have hundreds each: never all of them at once)
-            if all.len() > 2 * MAX_RANGE_EVENTS {
-                more |= first_ones(&mut all);
+            all.extend(there.map(|w| (w.unix, !e.all_day, *id, n, w)));
+            if all.len() > HELD {
+                first(&mut all, MAX_RANGE_EVENTS + 1);
             }
         }
-        more |= first_ones(&mut all);
+        first(&mut all, MAX_RANGE_EVENTS + 1);
+        let shown = all.iter().take(MAX_RANGE_EVENTS);
+        let events = shown.map(|(_, _, id, n, w)| occurrence(*id, &self.events[*n].1, w));
         RangeReply {
-            more,
-            events: all.into_iter().map(|(_, o)| o).collect(),
+            more: all.len() > MAX_RANGE_EVENTS,
+            events: events.collect(),
         }
     }
 
@@ -283,42 +303,62 @@ impl Book {
 
     /// The reminders due after `from` and up to `to` (seconds since 1970), the first one first.
     pub fn reminders(&self, from: i64, to: i64, here: Zone) -> Vec<Due> {
+        self.due((from, to), here, usize::MAX, |_, _| true)
+    }
+
+    /// The last `most` of the reminders due after `from` and up to `now` whose event is not over
+    /// yet, the first one first.
+    pub fn missed(&self, from: i64, now: i64, here: Zone, most: usize) -> Vec<Due> {
+        let going_on = |e: &Entry, when: &When| ends(e, when).max(when.unix + FRESH) > now;
+        self.due((from, now), here, most, going_on)
+    }
+
+    fn due(
+        &self,
+        (from, to): (i64, i64),
+        here: Zone,
+        most: usize,
+        wanted: impl Fn(&Entry, &When) -> bool,
+    ) -> Vec<Due> {
         let mut out = Vec::new();
         let span = u32::try_from((to - from) / 86_400).unwrap_or(0);
-        let first = here.wall(from).0.pred_opt().and_then(ultar_ical::date_of);
-        let Some(first) = first else {
-            return out;
+        let begin = here.wall(from).0.pred_opt().and_then(ultar_ical::date_of);
+        let Some(begin) = begin else {
+            return Vec::new();
         };
-        for (_, e) in &self.events {
+        for (n, (_, e)) in self.events.iter().enumerate() {
             let Some(before) = e.reminder else {
                 continue;
             };
-            for when in occurrences(e, first, span + before / DAY + 4, here) {
-                let at = reminder_due(e, &when);
-                let Some(at) = at.filter(|at| (from + 1..=to).contains(at)) else {
-                    continue;
-                };
-                out.push(Due {
-                    at,
-                    ends: when.unix + i64::from(e.duration_minutes) * 60,
-                    when,
-                    all_day: e.all_day,
-                    title: e.title.clone(),
-                    place: e.place.clone(),
-                });
+            for when in occurrences(e, begin, span + before / DAY + 4, here) {
+                let at = reminder_due(e, &when).filter(|at| (from + 1..=to).contains(at));
+                out.extend(at.filter(|_| wanted(e, &when)).map(|at| (at, when, n)));
+            }
+            if out.len() > most.max(HELD) {
+                last(&mut out, most);
             }
         }
-        out.sort_by_key(|d| (d.at, d.when.unix));
-        out
+        last(&mut out, most);
+        let due = |(at, when, n)| self.reminder(at, when, n);
+        out.into_iter().map(due).collect()
+    }
+
+    fn reminder(&self, at: i64, when: When, n: usize) -> Due {
+        let e = &self.events[n].1;
+        Due {
+            at,
+            ends: ends(e, &when),
+            when,
+            all_day: e.all_day,
+            title: e.title.clone(),
+            place: e.place.clone(),
+        }
     }
 }
 
-/// Leaves the first [`MAX_RANGE_EVENTS`] of `all` by their start; whether there were more.
-fn first_ones(all: &mut Vec<(i64, Occurrence)>) -> bool {
-    all.sort_by_key(|(unix, o)| (*unix, !o.all_day, o.id));
-    let more = all.len() > MAX_RANGE_EVENTS;
-    all.truncate(MAX_RANGE_EVENTS);
-    more
+/// When the occurrence `when` of `e` is over, in seconds since 1970.
+fn ends(e: &Entry, when: &When) -> i64 {
+    when.unix + i64::from(e.duration_minutes) * 60
 }
 
 fn occurrence(id: u64, e: &Entry, w: &When) -> Occurrence {
@@ -337,4 +377,4 @@ fn occurrence(id: u64, e: &Entry, w: &When) -> Occurrence {
 
 #[cfg(test)]
 #[path = "book_tests.rs"]
-mod tests;
+pub(crate) mod tests;

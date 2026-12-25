@@ -16,6 +16,10 @@
 //                             mke2fs -d), ends with "GROSSDATEI: LUECKEN OK"; verify-luecken: read back
 //   grossdatei neu <dir>      opens the existing file with O_TRUNC and writes a few bytes: it is not read before that
 //                             (refused with ENOMEM until 25.12.2026); ends with "GROSSDATEI: NEU OK"
+//   grossdatei warten <dir>   two threads on two processors: the one that is not on the first stores 48 MiB with one
+//                             fsync, the other one computes there, comes into the kernel at the next tick and waits
+//                             until the fsync is over (panik-test.sh, a slow disk); ends with "GROSSDATEI: GEWARTET
+//                             <seconds>", or with FEHLER when the other one did not wait
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
 //                             ended or slowed down for them (OFFEN-PLAN 7.7); a file that would fit in memory as a
 //                             whole is read by a group that has less than its size; ends with "GROSSDATEI: KNAPP OK"
@@ -23,6 +27,7 @@
 // such a file work (refused before 23.12.2026: ESPIPE, EINVAL, ENOMEM).
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -553,6 +558,46 @@ static int do_tight(const char *path, const char *dir) {
   return !ok;
 }
 
+// two threads, each on a processor of its own: the one that is not on the first stores, the other one computes there
+static int store_fd;
+static volatile int at[2] = {-1, -1}, taken;
+// what each computed, ms the storing took (-2: it failed), how much of that time the other one computed (percent)
+static volatile long rounds[2], took = -1, meanwhile;
+// the processor this thread is on right now (its APIC id; the first one has 0)
+static int here(void) {
+  unsigned a = 1, b, c = 0, d;
+  __asm__ volatile("cpuid" : "+a"(a), "=b"(b), "+c"(c), "=d"(d));
+  return b >> 24;
+}
+static void *one_of_two(void *which) {
+  long me = (long)which, other = 1 - me;
+  while (took == -1) {
+    at[me] = here(), rounds[me]++;
+    if (at[me] == 0 || at[other] != 0 || taken) continue;
+    long from = ms_now(), before = rounds[other];
+    while (ms_now() < from + 100) rounds[me]++;
+    long rate = (rounds[other] - before) / (ms_now() - from);
+    if (here() == 0 || at[other] != 0 || rate == 0 || __sync_lock_test_and_set(&taken, 1)) continue;
+    from = ms_now(), before = rounds[other];
+    int ok = fsync(store_fd) == 0;
+    long ms = ms_now() - from;
+    meanwhile = (rounds[other] - before) / rate * 100 / (ms + 1);
+    took = ok ? ms : -2;
+  }
+  return 0;
+}
+static int do_wait(const char *path) {
+  pthread_t t;
+  int ok = (store_fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644)) >= 0;
+  for (int i = 0; i < 48; i++) fill(i), ok &= write(store_fd, buf, MB) == MB;
+  if (!ok || pthread_create(&t, 0, one_of_two, (void *)1)) return printf("GROSSDATEI: FEHLER %s\n", strerror(errno)), 1;
+  one_of_two(0);
+  pthread_join(t, 0);
+  if (took < 0 || meanwhile > 5) return printf("GROSSDATEI: FEHLER fsync %ld, the other thread computed %ld %% of the time\n", took, meanwhile), 1;
+  printf("GROSSDATEI: GEWARTET %ld\n", took / 1000);
+  return 0;
+}
+
 static int do_anew(const char *path) {
   int ok = line(size_of(-1, path) > BASE, "a file larger than memory may hold is there");
   int fd = open(path, O_WRONLY | O_TRUNC);
@@ -564,7 +609,7 @@ static int do_anew(const char *path) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|neu <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|neu|warten <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
   if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
@@ -576,6 +621,7 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
   if (strcmp(argv[1], "knapp") == 0) return do_tight(path, argv[2]);
   if (strcmp(argv[1], "neu") == 0) return do_anew(path);
+  if (strcmp(argv[1], "warten") == 0) return do_wait(path);
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
   if (strcmp(argv[1], "sync") == 0) return do_sync(path);

@@ -53,7 +53,7 @@ fn words(b: &[u8]) -> Option<String> {
         return None;
     }
     // revision 3 (USB4) has no vendor and model numbers in front of the entries
-    let mut rest = b.get(if b[DATA] == 3 { 16 } else { 22 }..)?;
+    let mut rest = b.get(if *b.get(DATA)? == 3 { 16 } else { 22 }..)?;
     let mut said = [None, None];
     while let [len, what, ..] = *rest {
         let entry = rest.get(..len as usize).filter(|e| e.len() >= 2)?;
@@ -137,6 +137,8 @@ mod t {
             assert_eq!(words(&b), None, "byte {i}");
         }
         (0..good.len()).for_each(|n| assert_eq!(words(&good[..n]), None, "{n} bytes"));
+        // an empty memory: it names length 0, and the checksum of nothing is 0
+        assert_eq!(words(&[0; DATA]), None);
         // entries that end nowhere: length 0, longer than what is there
         for e in [&[0u8, 1, 1, 1][..], &[9, 1, b'a']] {
             let mut b = made(3, &[]);
