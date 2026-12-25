@@ -161,7 +161,8 @@ def summe(p):
     with open(p, "rb") as f:
         for b in iter(lambda: f.read(1 << 22), b""): h.update(b)
     return h.hexdigest()
-json.dump({"fassung": int(n), "commit": commit, "sha256": {x: summe(os.path.join(out, x)) for x in sorted(os.listdir(out))}},
+dateien = sorted(os.path.relpath(os.path.join(d, x), out) for d, _, namen in os.walk(out) for x in namen)
+json.dump({"fassung": int(n), "commit": commit, "sha256": {x: summe(os.path.join(out, x)) for x in dateien}},
           open(os.path.join(out, "paket.json"), "w"), indent=1)
 PY
 echo "GERAET-PAKET: OK ($OUT, Fassung $N, $((N + 1)), defekt $((N + 2)); $(du -sh "$OUT" | cut -f1))"

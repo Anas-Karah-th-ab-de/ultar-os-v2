@@ -188,7 +188,7 @@ fn report(s: &mut Session) {
         uri: r.uri.clone(),
         file: file.clone(),
     });
-    let _ = bus.call(&SetActivity { activity }, Duration::from_millis(300));
+    let _ = bus.tell(&SetActivity { activity });
     s.reported = Some(shown);
 }
 

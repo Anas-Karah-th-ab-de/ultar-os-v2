@@ -43,6 +43,8 @@ BAU = 'echo "$(date +%s%N) an bau-$1" >> "$ORT/zeiten"; sleep 0.3; echo "$(date 
 OHNE_TOR = {
     "dauerlast.sh": "hours of load, by hand",
     "foreign-gtk-kern.sh": "screenshot by hand; FOREIGN-APP-KERN is the gate",
+    "geraet-faeden.sh": "runs on a device, OFFEN-PLAN 3.8",
+    "geraet-schlaf.sh": "runs on a device, OFFEN-PLAN 3.2 f",
     "gfx-capture.sh": "reads a real Intel display",
     "hw-inventur.sh": "reads a real computer",
     "medien-fuzz.sh": "random media, by hand",

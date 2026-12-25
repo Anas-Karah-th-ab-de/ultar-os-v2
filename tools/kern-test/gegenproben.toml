@@ -419,6 +419,14 @@ neu = 'if f.rip == u64::MAX {'
 rot = 'FAIL  '
 
 [[probe]]
+tor = ["FORK-KOPIE"]
+fehler = "the child of a fork writes into the pages its parent still reads"
+datei = "kernel/ultar-kern/src/paging/cow.rs"
+alt = '*t = *e;'
+neu = '*t = alone(*e);'
+rot = 'FAIL  fork-kopie: '
+
+[[probe]]
 tor = ["ZUTEILFEHLER"]
 fehler = "a pipe without memory reports a broken device"
 datei = "kernel/ultar-kern/src/syscall.rs"
@@ -546,7 +554,7 @@ rot = 'FEHLER: falsches Passwort angenommen'
 tor = ["CRYPTTEST"]
 fehler = "the data goes to the encrypted partition as it is"
 datei = "kernel/ultar-kern/src/crypt.rs"
-alt = 'xts.encrypt_area(&mut sealed, SECTOR as usize, u128::from(lba), get_tweak_default);'
+alt = 'xts.verschluesseln(lba, &mut sealed);'
 neu = 'let _ = (xts, lba);'
 rot = 'FAIL  (CRYPTTEST|plain text on the disk|e2fsck in the volume)'
 
@@ -578,8 +586,8 @@ rot = 'FAIL  fsck.fat -n'
 tor = ["STICK-WECHSEL"]
 fehler = "a stick is ejected while a file on it is open"
 datei = "kernel/ultar-kern/src/fs_late.rs"
-alt = 'if crate::ofile::open_below(at) || crate::bigfile::open_below(at) || crate::filemap::mapped_below(at) {'
-neu = 'if crate::bigfile::open_below(at) && crate::filemap::mapped_below(at) {'
+alt = 'if crate::ofile::open_below(at) {'
+neu = 'if crate::ofile::open_below(at) && at.is_empty() {'
 rot = 'FAIL  .*umount refused while a file is open'
 
 [[probe]]

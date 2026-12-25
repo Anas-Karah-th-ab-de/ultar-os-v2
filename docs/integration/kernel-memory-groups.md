@@ -1,6 +1,6 @@
 # Ultar kernel – no panic without memory, resource groups with limits
 
-Status: 2026-12-24 · cause of the refused `clone` (7.7, branch `offen/w3-kern`, QEMU/KVM) · before: 2026-12-21 · `execve` strings up to 128 KiB (branch `offen/hw13-geraet-teil2`, QEMU and device G1) · before: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (guard pages: only own tables merged, retired list shrinks; ext4 cache and pid number table charged to the kernel; device report HW-9) and `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
+Status: 2026-12-24 · processor shares and bounds, `memory.high`, taking back, lists that can be refused (7.7), pages shared after `fork` (3.16; branch `offen/w4-kern`, QEMU/KVM) · before: cause of the refused `clone` (7.7, branch `offen/w3-kern`, QEMU/KVM) · before: 2026-12-21 · `execve` strings up to 128 KiB (branch `offen/hw13-geraet-teil2`, QEMU and device G1) · before: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (guard pages: only own tables merged, retired list shrinks; ext4 cache and pid number table charged to the kernel; device report HW-9) and `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
 
 ## Purpose
 
@@ -20,6 +20,10 @@ faster (numbers: Design, 9).
 | `src/mem.rs`, `src/buddy.rs` (rewritten, English) | page allocator: buddy with merge, two zones (DMA below 4 GiB), single-page cache, per-page owner; kernel reserve; `alloc_page` with policy |
 | `src/slab.rs`, `src/heap.rs`, `src/trybuf.rs` | kernel heap on the page allocator: slabs (≤ 2 KiB), chunks (< 64 KiB), page runs; emergency heap; owner header; charge context, `scope`, `kernel`, `fallible`; `mem::try_vec`/`try_with_capacity`/`try_reserve`/`try_copy` |
 | `src/groups/` (`mod`, `tree`, `pids`, `stats`, `policy`, `files`) | group tree, counters, explicit limits, dynamic rules, choice of the victim, the `cgroup2`-style file tree |
+| `src/groups/share.rs`, `src/prio.rs` | `cpu.weight`, `cpu.max`: whose thread the scheduler takes next, who stands still (Design 10) |
+| `src/groups/high.rs`, `src/groups/reclaim.rs`, `src/memfd/clean.rs` | `memory.high`; taking back clean file pages and the ext4 cache before anybody is slowed down, refused or ended (Design 11) |
+| `src/paging/cow.rs`, `src/mem.rs` (`share_page`, `release_page`) | pages shared after `fork`, copied at the first write (Design 12) |
+| `src/proc/list.rs`, `src/trybuf.rs` (`Text`) | what `/proc` and the scheduler ask of all processes, without copying what they do not show; text that can be refused |
 | `src/oom.rs` | what happens on a refused page fault, the watch at scheduling points, end of a process over its limit |
 | `src/pipe.rs` | bounded pipe (moved out of `proc.rs`), `F_SETPIPE_SZ`, largest size |
 | `src/paging.rs` | every mapping function can fail (`Option`/`Fault`); resident counter; at most 65530 reserved ranges; `unreserve` without a temporary copy |
@@ -30,7 +34,8 @@ faster (numbers: Design, 9).
 | `src/isolation/{calls,rights,mount,pid}.rs` | `mount` data argument, type `cgroup2`; right `MANAGE_GROUPS`; initial namespaces charged to the kernel |
 | `src/socket.rs` | socket buffers charged to the creator's group and fallible; per-group share of the socket table; bounded send queue and datagram backlog; network tables charged to the kernel |
 | `src/procfs.rs`, `src/shell.rs`, `src/signal.rs`, `src/percpu.rs`, `src/main.rs`, `src/selftest.rs` | `/proc/ultar/gruppen`, `/proc/<pid>/cgroup`, `/proc/sys/fs/pipe-max-size`; console command `gruppen`; partial write and signals; per-processor context; modules; `grenztest` in the hardware self test |
-| `user/grenztest*.c/.h`, `user/Makefile`, `scripts/build-kern.sh` | the tests (130 checks); `grenztest` and the reviewer's `ausbruch` are built and copied to the image |
+| `user/forktest*.c/.h`, `tools/kern-test/fork-kopie.sh` | the tests of Design 12, on this kernel and on Linux |
+| `user/grenztest*.c/.h`, `user/Makefile`, `scripts/build-kern.sh` | the tests (130 checks and those of `anteile` and `listen`); `grenztest` and the reviewer's `ausbruch` are built and copied to the image |
 | `user/zelltest.h`, `tools/kern-test/attacks/ausbruch.c` | `R_ALL` is `0xff` now (the new right; `0x3ff` since R3-K1); nothing else |
 | `tools/kern-test/ci.sh` | gates `GRENZTEST` with 512 MiB and 2 GiB (`GRENZ_MEM`) and `ZUTEILFEHLER` |
 | `src/zuteilfehler.rs`, `src/shell.rs` (console command `zuteilfehler`), `src/percpu.rs` (`zuteilfehler`, `undo`), `Proc.zuteilfehler` | allocation failure injection for tests (2026-12-06, OFFEN-PLAN P4.5), see "Allocation failure injection" below |
@@ -46,6 +51,8 @@ victim (design §4, §6). Nothing below panics.
 | Call | Change |
 |---|---|
 | `read`, `pread64`, `readv` | no kernel buffer of the caller's size for files, `/dev/zero`, `/dev/urandom`; pipe: `ENOMEM` possible |
+| everything that takes something out of a queue (`read` of a pipe, socket, eventfd, timerfd, signalfd; `recvmsg` with descriptors; `wait4`, `waitid`) and everything that makes descriptors and then writes their numbers (`pipe`, `socketpair`) | the target pages are put in place first (`AddrSpace::ready_to_write`): refused memory or a bad address leaves the data, the child or the descriptor table as it was (2026-12-24; before, the bytes were gone) |
+| any call with a buffer in a part of the main stack the program never touched | the stack grows as at an access of the program (2026-12-24; before `EFAULT`) |
 | `write`, `writev`, `sendto`, `sendmsg`, `sendmmsg` on a pipe / Unix socket | bounded buffer (64 KiB pipe, 256 KiB per socket direction). Blocking: waits for room, delivers everything (`writev`/`sendmsg`: a short count when the buffer fills). `O_NONBLOCK`: `EAGAIN` when full, short count when only part fits. ≤ 4096 bytes: all or nothing. `EPIPE` after part was delivered returns the count. `sendmsg`: one message is at most 1 MiB in total |
 | `write`, `pwrite64`, `ftruncate` on a file | `ENOSPC`: quota of the tmpfs / RAM layer; `ENOMEM`: group limit or memory; `EFBIG` (64 MiB per file) as before. A buffer shared with the stored file is copied on the first write |
 | `write` to a file of the group tree or `/proc/sys/fs/pipe-max-size` | takes effect at once and reports its error: `EPERM` (no right), `EINVAL`, `EBUSY`, `ESRCH`, `EAGAIN`, `EACCES` (read-only file) |
@@ -58,7 +65,7 @@ victim (design §4, §6). Nothing below panics.
 | `brk` | growth that is refused leaves the break unchanged (glibc: `ENOMEM`) |
 | `mmap` | `ENOMEM`: more than 65530 reserved ranges, or (file mappings, populated at once) a refused page – what the call mapped is taken back. Anonymous mappings stay lazy |
 | `munmap` | `ENOMEM` if a range would have to be split beyond 65530 |
-| `fork`, `vfork`, `clone` | `EAGAIN`: `pids.max` (explicit or dynamic) of the group or an ancestor; `ENOMEM`: no memory for the copy (nothing stays behind); with `CLONE_NEWNS`/`CLONE_NEWPID` the child gets its own group (`ENOSPC` if no group slot is free) |
+| `fork`, `vfork`, `clone` | the child shares the pages until one side writes (Design 12). `EAGAIN`: `pids.max` (explicit or dynamic) of the group or an ancestor; `ENOMEM`: no memory for the tables of the child (nothing stays behind); with `CLONE_NEWNS`/`CLONE_NEWPID` the child gets its own group (`ENOSPC` if no group slot is free) |
 | `execve` | `ENOMEM` if the image cannot be loaded (the caller keeps running); `E2BIG` for more than 192 KiB per vector or more than 128 KiB in one string (`MAX_ARG_STRLEN`, as Linux; before 2026-12-21 one string over 4096 bytes gave `EFAULT`, HW-13 part 2); `ENOEXEC` for segment addresses outside the user area |
 | `mount` | 5th argument is read: tmpfs option `size=<bytes>[k|m|g]` or `size=<n>%`, `EINVAL` if malformed; new type `cgroup2` (the group tree, inside a mount namespace) |
 | `mkdir`, `rmdir`, `unlink` | in the group tree: create / remove a group (`EPERM`, `EEXIST`, `EINVAL`, `EBUSY`, `ENOSPC`); in a full tmpfs: `ENOSPC` |
@@ -81,10 +88,15 @@ New files: `/sys/fs/cgroup/**` (below), `/proc/ultar/gruppen` (tree + rules + co
 Directories `system`, `session`, `apps`, `cells`; `mkdir`/`rmdir` below them. Files per group:
 `cgroup.procs` (read: pids; write a pid or `0` = self to move), `cgroup.controllers`, `cgroup.events`,
 `memory.current`, `memory.peak`, `memory.max` (write bytes, `K`/`M`/`G`, or `max`), `memory.min` (read: the
-protected minimum of the dynamic rules), `memory.events` (`max`, `oom_kill`), `pids.current`, `pids.peak`,
-`pids.max` (write a number or `max`), `pids.events`, `ultar.pids.effective`, `ultar.memory.pressure`.
+protected minimum of the dynamic rules), `memory.high` (as `memory.max`), `memory.events` (`high`, `max`, `oom_kill`),
+`pids.current`, `pids.peak`, `pids.max` (write a number or `max`), `pids.events`, `cpu.weight` (1–10000, first 100),
+`cpu.max` (`<µs>|max [<period µs>]`, first `max 100000`), `cpu.stat` (`usage_usec`, `user_usec`, `system_usec`,
+`nr_periods`, `nr_throttled`, `throttled_usec`), `cgroup.freeze`, `cgroup.kill`, `ultar.wake`
+(`docs/architecture/adr-wecken-und-ruhe.md`), `ultar.pids.effective`, `ultar.memory.pressure`.
 Not Linux: `memory.max` below the current use → `EBUSY`; no process directly in `/`, `apps`, `cells` → `EBUSY`;
-no `cgroup.subtree_control` (both controllers are always on), no `memory.high`/`memory.low`/`swap`, no CPU or IO files.
+`cpu.max` not on the four branches and not on `/` → `EINVAL`; no `cgroup.subtree_control` (the controllers are always
+on), no `memory.low`/`swap`, no IO files. A service names the keys in its `[cgroup]` table (`ultar-init.md`), an app
+gets them from the launcher (`ultar-launcher.md`).
 
 ### Design
 
@@ -234,11 +246,10 @@ another group (at most 6 levels, 1024 groups).
 
 **Explicit limits** are exact for everything with policy: `memory.current` never exceeds `memory.max` through
 pages or buffers. Small forced objects are charged too; a process whose system call leaves its group above
-`memory.max` is ended at the end of that call. `memory.max` below the current use is refused (`EBUSY`) – the
-kernel cannot take memory back. `pids.max`: the fork that would exceed it gets `EAGAIN`.
+`memory.max` is ended at the end of that call. `memory.max` below the current use is refused (`EBUSY`): what programs
+use the kernel cannot take back, only what passed through (§11). `pids.max`: the fork that would exceed it gets `EAGAIN`.
 
-**CPU** is not part of this stage: the scheduler is a plain round-robin over all threads and has no notion of
-weight; adding one is a scheduler change of its own (plan: "the scheduler knows the branches").
+**Processor time** is divided by the same tree: §10.
 
 #### 6. Dynamic rules (nothing configured)
 
@@ -321,10 +332,10 @@ machine can use everything down to that line.
 
 An allocation can still fail for good only if the emergency heap is exhausted as well, or if a *forced* request
 needs a contiguous block that fragmented memory cannot supply (the emergency heap serves it if it fits).
-Known forced sites that can be large: the copy of the epoll list in `epoll_wait` (≤ 1 MiB), reads of the frame
-buffer (≤ 16 MiB, needs `RAW_DEVICE`), listings in `/proc` and the scheduler's wake-up table (proportional to
-the number of threads, ≤ 65536), the process table itself, ext4/FAT metadata of the host's disks. None of them
-can be driven by a cell beyond the bounds named. They are listed under "Not done".
+Since 2026-12-24 the lists that grow with the number of entries or processes can be refused as well: the epoll list of a
+child, reads of the frame buffer, the listings and texts of `/proc`, the process table itself (`fork` answers `ENOMEM`).
+The scheduler and the end of a process walk the table instead of collecting it. Left are metadata blocks of the host's
+disks up to 64 KiB (forced on purpose, see "Limits").
 
 #### 9. Cost
 
@@ -346,12 +357,79 @@ The price of accounting and of a page allocator that merges is 5–15 % on the b
 merged now); files and pipes are faster by orders of magnitude because small objects are constant-time (slabs),
 `stat` of a directory no longer builds its listing, and pipe data is copied in bulk.
 
+#### 10. Processor time: `cpu.weight` and `cpu.max` (OFFEN-PLAN 7.7, 2026-12-24)
+
+`groups/share.rs`, `prio.rs`. Real-time threads come first and background threads (nice 10 and more) last, as before;
+within the two other classes the scheduler divides the time by the group tree.
+
+* **Weight.** Every group has a clock per class that moves with the time of its threads and of the groups below it,
+  the slower the heavier it is (`time × 100 / weight`). Where threads of several groups are ready, the scheduler goes
+  down from the root and takes at each level the child whose clock is furthest behind; the threads directly in a group
+  stand beside its child groups like one child of weight 100. Within one group, and between groups that stand alike,
+  the thread goes first that had a processor longest ago. So the four branches get equal parts of a busy machine, and
+  so do two apps – however many threads each of them starts.
+* **The clocks compare only who wants a processor at the same time.** At each look the scheduler notes which groups have
+  a thread running or ready. One that comes back is placed where the others are: what it did not use it did not save.
+  And nobody stands further from the others than one second of its own processor time – a group that had the machine
+  for itself for an hour owes nothing for it, and a single thread that cannot use its group's share collects nothing.
+  (The first version lacked this: with one processor a group that had computed alone got next to nothing for seconds
+  after a second one began. With several processors the test did not see it.)
+* **Nobody waits for ever.** Every 16th pick of a core takes the thread that had no processor for the longest time,
+  whatever its class and group. Before, that pick could fall on the same thread each time when two threads took turns,
+  and a background thread never ran.
+* **Bound.** `cpu.max` gives a group so many µs of processor time – of all cores together – in every period. Who used
+  it up stands still until the next period; what a thread took beyond it (it runs to its next timer tick) is taken off
+  the next periods, so the bound holds on average however many cores there are. A thread of a group that stands still
+  can be ended at once. Not on `/` and the four branches: a bound on `system` could stand in the way of whoever would
+  take it off again.
+* **Cost.** The scheduler looked at every thread already (which address spaces run elsewhere); the clocks are kept in
+  the same pass, all of it in fixed tables under the lock of the process table.
+
+#### 11. `memory.high`, and taking back before refusing (OFFEN-PLAN 7.7, 2026-12-24)
+
+* **`memory.high`** (`groups/high.rs`) slows a group down instead of ending somebody: a thread whose system call or page
+  fault needed memory while its group is above the bound waits before it goes on – 64 s × (over ÷ bound)² for each
+  256 KiB the group grew, at most 2 s at a time (6 ms at one per cent, 640 ms at ten). Its call is done and has its
+  result; a signal does not cut the wait short and is delivered after it, `SIGKILL` ends the thread at once. Any value is
+  taken, also below what the group uses. `memory.events` counts it as `high`.
+* **Taking back** (`groups/reclaim.rs`, `memfd/clean.rs`): the pages of a large file that is open for reading only and
+  that no program has mapped – the disk still holds them – go before a thread is slowed down at `memory.high`, before a
+  system call that starts close below a `memory.max` or below the low mark of the machine (§6), before a page fault is
+  refused, and before a victim is chosen; before the last one the ext4 metadata cache goes too. Pages are found by the
+  group they are charged to. Nothing is taken back while a core works on loan for a driver (`proc/lend.rs`): it holds
+  locks of the file system. `/proc/ultar/gruppen`: `zurueckgeholt <bytes> bytes in <times> malen`.
+* What a program has mapped, wrote, or keeps in a RAM file is in use and stays. There is no swap.
+
+#### 12. Pages shared after `fork` (OFFEN-PLAN 3.16, 2026-12-24)
+
+`paging/cow.rs`, counted per page in `mem.rs`. The child of `fork` gets tables of its own over the **same** pages. A page
+the parent may write loses the right in both and carries bit 53 (`COW`); the first write – a page fault, or the kernel
+writing for a system call – gives the writer a page of its own: a copy, or the page itself once nobody else maps it.
+Before, `fork` copied every page: a process of 500 MiB took 327 ms (now 1.1 ms, 9.2 ms with KPTI; QEMU/KVM), and Wine with
+1.9 GiB got `ENOMEM`.
+
+* **A right that is taken away is gone on every core before somebody relies on it.** `fork` waits for the other cores
+  (`rights_gone`) before the child exists, else a thread of the parent on another core would go on writing what the child
+  already reads; the old page of a copy is given back only after their flush.
+* **Every way to write goes through the same door.** Page faults, `copy_to_user`, signal frames, `clear_tid`, futex words
+  and `read` into mapped pages use `writable_page`; `mprotect` gives the right back as `COW` while the page is shared;
+  `munmap`, `mremap`, `MADV_DONTNEED` and the end of a process release their share (`release_page`), the last one frees.
+* **A futex is named by its address space and address** for private pages, by the place in memory for shared ones. By the
+  place alone, two processes that share a page after `fork` woke each other's waiters – and lost the wake-up of their own.
+* **Never shared this way:** memory objects, `MAP_SHARED` files, device memory and the frame buffer (no ownership bit): the
+  child maps them as the parent does. A page mapped 256 times is copied at once.
+* **Who pays.** A shared page stays charged to the group that made it, as on Linux; a copy is charged to the writer. A copy
+  that is refused ends the writer (page fault) or its call (`ENOMEM`), never the kernel.
+
+`/proc/ultar/gruppen`: `fork-seiten kopiert <pages> allein <writes that found the page alone again> sofort <pages fork copied at once>`.
+
 ## Behaviour and limits
 
 **Shared pages of libraries (16.12.2026).** A private read-only file mapping (`MAP_PRIVATE` without `PROT_WRITE`,
 64 KiB or more – a library's code and read-only data) maps the pages of the file's object (`filemap::object_same`)
 instead of a copy per process; the object serves only while its bytes equal the file (a replaced file gets a copy
-as before). The pages carry `PRIVATE_FILE` (bit 52), are never writable and executable only with `PROT_EXEC`;
+as before; since 2026-12-24 the object belongs to the file, not to its path, and lets go of its private readers when the
+file changes: `kernel-ext4.md`). The pages carry `PRIVATE_FILE` (bit 52), are never writable and executable only with `PROT_EXEC`;
 `mprotect` with a write right copies them to own pages first (`copy_private_file`). Their memory is charged once,
 to the group that filled the object. Before, each WebKit process held its own 118 MiB of `libWPEWebKit` (G1). Belegt:
 QEMU `CI-KERN: ALLES OK` (175) and `APPS: ALLES OK` on `offen/2.5d-labor-autologin` e831675; not yet measured on a device.
@@ -375,22 +453,20 @@ QEMU `CI-KERN: ALLES OK` (175) and `APPS: ALLES OK` on `offen/2.5d-labor-autolog
 
 ### Limits
 
-* **CPU weight** is not implemented: the scheduler is a round-robin without weights. CPU time per group is counted
-  (`cpu.stat`, since 2026-12-03); there are no CPU limits. Per process the kernel also books the time a thread
+* **Processor time**: a thread keeps its core for its slice of 20 ms; a group that is behind is chosen next, it does not
+  interrupt. `nice` within a class changes nothing but the class. Per process the kernel also books the time a thread
   waited for a processor (`/proc/<pid>/schedstat` field 2) and gives a taken child's `rusage` in `wait4`
   (2026-12-05, `kernel-process-wakeups.md`).
   IO, network and GPU limits of §3.7: not part of this stage.
 * **Not every large allocation is fallible.** Converted are the paths a process drives by a size it chooses
-  (design §4). Still forced (served from the reserve / emergency heap, a panic only if those are exhausted or
-  too fragmented for the block): copy of the epoll list in `epoll_wait` (≤ 1 MiB), frame-buffer reads
-  (≤ 16 MiB, needs `RAW_DEVICE`), `/proc` listings and the scheduler's wake-up table (grow with the number of
-  threads), the process table, FAT/ext4 metadata reads up to 64 KiB (one block, a superblock, a group
+  (design §4) and, since 2026-12-24, the lists that grow with the number of processes or epoll entries (§8). Still
+  forced (served from the reserve / emergency heap, a panic only if those are exhausted or
+  too fragmented for the block): FAT/ext4 metadata reads up to 64 KiB (one block, a superblock, a group
   descriptor or inode table block – forced on purpose since 2026-12-06, see below), the dynamic loader's file.
   Larger FAT/ext4 reads (file data, whole directories) can be refused. The panic handler itself is unchanged.
 * Memory is **not moved** with a process between groups (charged where it was allocated, like Linux).
   `unshare()` of namespaces does not create a group – only `clone` does.
-* `memory.max` cannot be set below the current use (`EBUSY`); there is no reclaim, no swap, no
-  `memory.high`. At an explicit limit the kernel ends the process that faults, not "the largest of the group".
+* `memory.max` cannot be set below the current use (`EBUSY`); there is no swap. At an explicit limit the kernel ends the process that faults, not "the largest of the group".
 * A file written by a process that is **not confined** into the host's RAM layer stays charged to the writer's
   group after that group is removed (shown as `reste` in `/proc/ultar/gruppen`); a confined cell cannot do that.
 * The quota of the host's RAM layer is `T/4` for all hosts' writers together; no per-directory quota.
@@ -422,7 +498,7 @@ through a per-core hint (`proc::my_index`) instead of a linear search of the pro
 
 ## Verification
 
-### What the tests cover (`grenztest`, sections `positiv | stuecke | grenzen | angriffe | dynamik`)
+### What the tests cover (`grenztest`, sections `positiv | stuecke | grenzen | anteile | listen | angriffe | dynamik`)
 
 * **Normal work is not disturbed**: 40 % of free memory (≤ 512 MiB) allocated, checked, freed, and free again;
   200 processes in sequence, 3 × 40 at once; pipe rules (64 KiB, `EAGAIN`, atomic ≤ 4096, short counts,
@@ -441,6 +517,20 @@ through a per-core hint (`proc::my_index`) instead of a linear search of the pro
   session program still gets that minimum; with the minimums in use the largest cell is refused at the low
   watermark while a small one still gets memory; at the critical line the kernel ends the larger cell, then
   the smaller, then the largest session program, never the `system` process that took the memory.
+* **Shares and bounds** (`anteile`, 2026-12-24): equal weight gives equal time however many processes a group has, 100
+  against 300 a quarter and three quarters with no core idle, who computed alone before keeps its part, weight 1 beside
+  10000 still runs; `cpu.max` 20 % of a core with more processes than cores, `cpu.stat`, a bound on the group above, a
+  stopped group ends at once; `memory.high` 16 MiB slows a program down that takes 40, nobody is refused or ended, a
+  slowed call has its result although signals come; nonsense is `EINVAL`; a new group inherits nothing from its slot.
+* **Lists** (`listen`): in a group filled to the last page, beside 24 programs with 100 KB of command line, a process with
+  20000 epoll entries makes twelve calls that gather something (`fork`, `epoll_wait`, `poll`, `F_DUPFD`, `/proc` …): each works
+  or answers `ENOMEM`, the program goes on, the group stays below its limit, and with room again all of them work.
+* `grossdatei knapp` (in `ext4-gross.sh`): the pages of a 300 MiB file that was read go before its reader is ended at
+  `memory.max`, slowed down at `memory.high`, or refused because the whole machine is short.
+* `forktest` (`fork-kopie.sh`, with and without KPTI): both directions, nested children, threads, every system call that
+  writes, `mprotect`/`mremap`/`madvise`, shared and file mappings, futex, 300 children, memory short in the copy, and that
+  nothing stays charged. `spawntest`: a chain of 400 processes that each end with their parent. `stapeltest`: a call names a
+  part of the stack nobody touched.
 * At the end: no bad free in the page allocator, the kernel's own memory as at the start.
 
 Machines with much memory (2026-12-11, remote test on the Beelink stood in `grenztest` until its 15-minute
@@ -592,13 +682,8 @@ data and no group limit and did not see it.
 
 ## Open
 
-* A pipe or Unix-socket `read` takes the bytes out of the buffer before it copies them to the caller; if the
-  caller's page cannot be made present then (memory short), the bytes are gone and the call ends with
-  `EFAULT`/`ENOMEM` (code finding 2026-12-11, not seen in a test). Remedy: make the target pages present
-  before taking.
-
 * OFFEN-PLAN 6.5a – `jobs` in parallel on the device fail with `Platform(Groups)`, cause unknown.
-* see OFFEN-PLAN 7.7.
+* OFFEN-PLAN 7.7: measured in QEMU/KVM only; IO, network and GPU limits do not exist.
 * OFFEN-PLAN 3.28 – a refused free in the page allocator under KVM with 16 cores (HW-7 D1), cause unknown;
   the next run names the caller.
 * OFFEN-PLAN P4.5 – allocation failure injection: what is not covered yet (see there).

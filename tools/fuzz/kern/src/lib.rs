@@ -41,6 +41,12 @@ mod hold_tests;
 /// Files with holes written in place (3.9).
 #[cfg(test)]
 mod sparse_tests;
+/// ext2, ext3 and what an ext4 has from there (3.9).
+#[cfg(test)]
+mod old_tests;
+/// Content in the inode, and features the writer does not know (3.9).
+#[cfg(test)]
+mod inline_tests;
 #[cfg(test)]
 mod journal_tests;
 
@@ -118,6 +124,8 @@ pub mod driver {
     pub enum Told {
         /// Sectors from this one on were written.
         Write(u64, Vec<u8>),
+        /// The same with [`write_new`].
+        New(u64, Vec<u8>),
         /// Everything before is on the medium.
         Flush,
         /// The test's own mark.
@@ -161,6 +169,24 @@ pub mod driver {
 
     /// Writes whole sectors from `lba` on; drops the cached ext4 blocks they touch, as the kernel.
     pub fn write_dev(bl: &mut [Vec<u8>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+        write_as(bl, disk, lba, data, Told::Write)
+    }
+
+    /// The same for sectors nothing names before the next flush: a cut until then may leave them unreadable.
+    pub fn write_new(bl: &mut [Vec<u8>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+        write_as(bl, disk, lba, data, Told::New)
+    }
+
+    /// [`write_dev`] or [`write_new`].
+    pub type Way = fn(&mut [Vec<u8>], usize, u64, &[u8]) -> Result<()>;
+
+    fn write_as(
+        bl: &mut [Vec<u8>],
+        disk: usize,
+        lba: u64,
+        data: &[u8],
+        how: fn(u64, Vec<u8>) -> Told,
+    ) -> Result<()> {
         let dev = bl
             .get_mut(disk)
             .ok_or_else(|| String::from("no such device"))?;
@@ -168,7 +194,7 @@ pub mod driver {
         crate::kern::ext4::disk_written(disk, lba, data.len(), 512);
         dev[r].copy_from_slice(data);
         if let Some(t) = TOLD.lock().as_mut() {
-            t.push(Told::Write(lba, data.to_vec()));
+            t.push(how(lba, data.to_vec()));
         }
         Ok(())
     }
@@ -247,13 +273,18 @@ pub mod msg {
     pub const EXT4_IS_DIR: &str = "is a directory";
     pub const EXT4_NOT_EMPTY: &str = "directory not empty";
     pub const EXT4_FRAGMENTED: &str = "fragmented";
-    pub const EXT4_INLINE: &str = "inline data";
+    pub const EXT4_TOO_BIG: &str = "too big";
     pub const EXT4_BAD_NAME: &str = "bad name";
-    pub const EXT4_NOT_DENSE: &str = "not dense";
+    pub const EXT4_SEALED: &str = "sealed";
+    pub const EXT4_NOT_FILE: &str = "no file";
     pub const EXT4_CHANGED: &str = "changed";
     pub const EXT4_READ: &str = "read error";
     pub const EXT4_ENCRYPTED: &str = "encrypted directory";
 
+    /// A feature the writer does not know.
+    pub fn ext4_feature_refused(disk: usize, what: &str) -> alloc::string::String {
+        alloc::format!("disk {disk}: {what}")
+    }
     /// The journal cannot be used.
     pub fn ext4_journal_refused(disk: usize, why: &str) -> alloc::string::String {
         alloc::format!("journal {disk}: {why}")

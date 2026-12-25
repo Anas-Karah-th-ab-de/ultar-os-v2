@@ -37,6 +37,8 @@ impl RawEvent {
 /// What travels from the reader thread to a [`Subscription`].
 pub(crate) enum SubscriptionItem {
     Event(RawEvent),
+    /// The kept value of this topic ended with its sender.
+    Ended(String),
     Lagged,
     Failed(ErrorCode),
 }
@@ -83,6 +85,7 @@ impl Subscription {
     fn unpack(&self, item: SubscriptionItem) -> Result<RawEvent, BusError> {
         match item {
             SubscriptionItem::Event(event) => Ok(event),
+            SubscriptionItem::Ended(topic) => Err(BusError::SenderGone(topic)),
             SubscriptionItem::Lagged => {
                 Err(BusError::Lagged(self.lost.swap(0, Ordering::SeqCst).max(1)))
             }

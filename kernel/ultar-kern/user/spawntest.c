@@ -11,15 +11,19 @@
  *     makes a group of its own, a child is born into its parent's group, getpgid names the group of
  *     another process, kill(-group) ends every member; a process moves only itself or its own child,
  *     never another process; setsid leads a new group.
+ *  5. a chain of processes that each end with their parent (PR_SET_PDEATHSIG): the end of the first ends
+ *     all of them, however long the chain is, and the machine goes on.
  * Prints "SPAWNTEST: ALLES OK" when everything holds. `spawntest sleep <ms>` is the child program. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
 #include <sys/file.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -193,6 +197,41 @@ static void groups(void) {
     check(waitpid(s, &st, 0) == s && WIFEXITED(st) && WEXITSTATUS(st) == 0, "setsid: eigene Gruppe");
 }
 
+/* every process of the chain starts the next one and waits; each asked to end with its parent. The write end of
+ * the pipe is held by all of them: end of file once the last one is gone. */
+static void chain(int n) {
+    int alive[2], len = 0, st = 0;
+    char what[128];
+    if (pipe(alive) != 0) {
+        check(0, "Kette: pipe");
+        return;
+    }
+    pid_t first = fork();
+    if (first == 0) {
+        close(alive[0]);
+        for (len = 1; len < n; len++) {
+            pid_t next = fork();
+            if (next < 0) break;
+            if (next > 0) for (;;) pause();
+            prctl(PR_SET_PDEATHSIG, SIGKILL);
+        }
+        if (write(alive[1], &len, sizeof len) != sizeof len) _exit(1);
+        for (;;) pause();
+    }
+    close(alive[1]);
+    ssize_t got = read(alive[0], &len, sizeof len);
+    snprintf(what, sizeof what, "Kette: %d Prozesse, jeder endet mit seinem Elternteil", len);
+    check(first > 0 && got == sizeof len && len == n, what);
+    long start = now_ms();
+    kill(first, SIGKILL);
+    check(waitpid(first, &st, 0) == first && WIFSIGNALED(st), "Kette: der erste ist beendet");
+    struct pollfd p = {alive[0], POLLIN, 0};
+    int gone = poll(&p, 1, 10000) == 1 && read(alive[0], &len, sizeof len) == 0;
+    snprintf(what, sizeof what, "Kette: damit sind alle beendet (%ld ms)", now_ms() - start);
+    check(gone, what);
+    close(alive[0]);
+}
+
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "sleep") == 0) {
         usleep(atoi(argv[2]) * 1000);
@@ -210,6 +249,7 @@ int main(int argc, char **argv) {
     locks();
     descriptions();
     groups();
+    chain(400);
     printf(failures ? "SPAWNTEST: FEHLER (%d)\n" : "SPAWNTEST: ALLES OK\n", failures);
     return failures != 0;
 }

@@ -1,6 +1,6 @@
 # Platte als Prozess: Blockbrücke und geliehener Prozessor (`ultar-blocktreiber`)
 
-Stand: 24.12.2026 (`UPCI_BLK_DETACH`, Zweig `offen/w3-kern`) / 23.12.2026 (Punkt 8: NVMe-Abschlusseintrag; Frist je Befehl; Zweig `offen/prod-treiber`, QEMU/KVM) / 21.12.2026 (Punkt 3: `dup2`/`execve`, Zweig `offen/fn3-kern`, gebaut) / 18.12.2026 · geprüft gegen `main` 43627e1b und Zweig `claude/project-thread-cb11up` (Wiederholung beim Treiberwechsel) · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); **CI unter KVM** 18.12.2026: Platten-Tor grün (Lauf 50178591091 und 50189830374), Startplatte in fünf von sechs Läufen grün (Lauf 50189830374, Ursachen danach behoben, neuer KVM-Lauf offen); Gerät offen.
+Stand: 24.12.2026 (Abbildungen nach der Datei, Zweig `offen/w4-kernb`; `UPCI_BLK_DETACH`, Zweig `offen/w3-kern`) / 23.12.2026 (Punkt 8: NVMe-Abschlusseintrag; Frist je Befehl; Zweig `offen/prod-treiber`, QEMU/KVM) / 21.12.2026 (Punkt 3: `dup2`/`execve`, Zweig `offen/fn3-kern`, gebaut) / 18.12.2026 · geprüft gegen `main` 43627e1b und Zweig `claude/project-thread-cb11up` (Wiederholung beim Treiberwechsel) · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); **CI unter KVM** 18.12.2026: Platten-Tor grün (Lauf 50178591091 und 50189830374), Startplatte in fünf von sechs Läufen grün (Lauf 50189830374, Ursachen danach behoben, neuer KVM-Lauf offen); Gerät offen.
 
 ## Zweck
 
@@ -300,7 +300,9 @@ merkt `unmapped` nur vor; `filemap::settle` speichert ohne Sperre, aufgerufen vo
 Kerns (wie die Dateien aus `GRAVE`) und vor dem Ausschalten. Bis dahin bleibt das Objekt der Inhalt der Datei
 (`read` sieht es über `filemap::live`); erst nach dem Speichern wird es vergessen, und nur wenn es niemand neu
 abgebildet hat. Nebenbei: die Abbildung wird jetzt nach den Dateibeschreibungen des Prozesses gespeichert,
-gewinnt also gegen eine ältere Kopie in einem gleichzeitig offenen Deskriptor.
+gewinnt also gegen eine ältere Kopie in einem gleichzeitig offenen Deskriptor. Seit 24.12.2026 gehört das Objekt zur
+Datei (`ofile::Node`), nicht zu ihrem Pfad: gespeichert wird unter dem Namen, den sie dann hat, und nicht mehr, wenn sie
+gelöscht oder ersetzt wurde (`kernel-ext4.md`, „Ein Deskriptor steht für die Datei“).
 
 Prüfung: `plattenproz abbild /data/m.bin 4` (ein Kind schreibt 4 MB über `MAP_SHARED` und endet ohne `msync`
 und `munmap`) in `start-platte.sh`; die Datei muss gelesen und auf der Platte wie geschrieben stehen.
