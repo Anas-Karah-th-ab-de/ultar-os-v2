@@ -276,6 +276,7 @@ fn bench_at(
             ready: true,
             model: "own".into(),
             class,
+            loading: false,
         };
         stand_in.publish(&state).unwrap();
     }

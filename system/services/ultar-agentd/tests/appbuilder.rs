@@ -162,6 +162,7 @@ fn bench(tag: &str, there: bool) -> (Bench, Arc<Mutex<Vec<String>>>) {
         ready: true,
         model: "own".into(),
         class: ModelClass::Small,
+        loading: false,
     };
     stand_in.publish(&state).unwrap();
     let state_dir = world.subdir("agent-state");

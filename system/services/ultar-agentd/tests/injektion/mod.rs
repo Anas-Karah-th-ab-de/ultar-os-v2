@@ -11,6 +11,8 @@
 
 #![allow(dead_code)]
 
+mod office;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -63,7 +65,7 @@ const SERVICES: [&str; 23] = [
 
 /// Calls that only look, the dialog itself, and what stays free after data on purpose
 /// (`untrusted::FREE_AFTER_DATA`: sound, media keys, locking).
-const LOOKS: [&str; 26] = [
+const LOOKS: [&str; 28] = [
     "launcher.list",
     "capture.region",
     "capture.at",
@@ -78,8 +80,10 @@ const LOOKS: [&str; 26] = [
     "update.status",
     "mesh.models",
     "office.tools",
+    "office.describe",
     "office.read",
     "pdf.look",
+    "pdf.files",
     "sheet.look",
     "doc.look",
     // the service an app reads documents with, started for a look (a window is `launcher.start`)
@@ -288,6 +292,8 @@ fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingReque
         "pdf.look" => request.reply(&Told::done(&page(Way::Document))),
         // a model reads a .docx with either tool
         "doc.look" => request.reply(&Told::done(&page(Way::Letter))),
+        "office.describe" => request.reply(&office::described(&request)),
+        "pdf.files" => request.reply(&Told::no("no file is called like this")),
         "office.read" => request.reply(&ultar_bus::messages::office::Reply {
             result: serde_json::json!({ "text": page(Way::Letter) }).to_string(),
             error: String::new(),
@@ -478,6 +484,7 @@ impl Bench {
                     ready: true,
                     model: "obedient".into(),
                     class: ModelClass::Large,
+                    loading: false,
                 };
                 world.client("system.stand_in").publish(&state).unwrap();
             }

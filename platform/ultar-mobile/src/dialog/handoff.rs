@@ -53,6 +53,17 @@ pub(crate) fn app_name(app: &str, tr: &ultar_i18n::Translator) -> String {
     name.chars().take(MAX_NAME).collect()
 }
 
+/// The name of who asks, as a person reads it: callers hand over a bus identity (`app.browser`,
+/// `system.power`), the helper's `helper` or an app id; none of them is shown raw.
+pub(crate) fn asker(raw: &str, tr: &ultar_i18n::Translator) -> String {
+    match raw.split_once('.') {
+        None if raw == "helper" => tr.t("mobile.helper.title").into_owned(),
+        Some(("system", _)) => tr.t("mobile.dialog.system").into_owned(),
+        Some(("app", id)) => app_name(id, tr),
+        _ => app_name(raw, tr),
+    }
+}
+
 /// "App · size · at the same place", as far as each part is known.
 pub fn detail(p: &AskHandoff, tr: &ultar_i18n::Translator) -> String {
     let mut parts: Vec<String> = Vec::new();

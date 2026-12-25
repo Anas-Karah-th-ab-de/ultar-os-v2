@@ -2,12 +2,16 @@
 //! on standard input and output, one JSON message a line – as far as the helper's door needs
 //! it. A "document" is a text file; it keeps to the real program's rules that matter here:
 //! files only below `--allow-dir`, no changing tool with `--read-only`, a document must be
-//! opened in the same run, nothing is written before `app_save_document`.
+//! opened in the same run, nothing is written before `app_save_document`; `tools/list` names
+//! the tools with the arguments the real program gives them (0.8.10). A "workbook" (`.xlsx`) is
+//! a text file too: a line `[Name]` for each sheet, and a line `Name!A1=value` for each change.
 //!
 //! For the tests: `FAKE_OFFICE_LOG` (file) gets one line with the arguments of each run;
 //! `FAKE_OFFICE_MODE` = `silent` (never answers), `garbage` (answers with no JSON) or `exit`
 //! (ends at once); the tool arguments `fake_sleep_ms` (wait, then write `<document>.late`)
-//! and `fake_big` (a result of that many bytes).
+//! and `fake_big` (a result of that many bytes); a document whose name starts with `slow`
+//! (every tool waits 4 s, then writes `<document>.late`); the text `fake_refuse` to replace
+//! (the program says no although the arguments fit).
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -15,13 +19,15 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-const READS: [&str; 4] = [
+const READS: [&str; 6] = [
     "app_get_version",
     "app_open_document",
+    "app_get_document_info",
     "docx_get_text",
     "docx_find_text",
+    "xlsx_list_sheets",
 ];
-const CHANGES: [&str; 2] = ["docx_replace_text", "app_save_document"];
+const CHANGES: [&str; 3] = ["docx_replace_text", "xlsx_set_cells", "app_save_document"];
 
 struct Fake {
     read_only: bool,
@@ -31,10 +37,52 @@ struct Fake {
 
 type Outcome = Result<Value, (&'static str, String)>;
 
+/// The arguments of `tool` as the real program describes them: the handle of the document, then
+/// the tool's own; the names in the second list are required.
+fn schema(tool: &str) -> Value {
+    let text = json!({ "type": "string" });
+    let flag = json!({ "type": "boolean" });
+    let (mut properties, mut required) = match tool {
+        "app_get_version" => return json!({ "type": "object", "additionalProperties": false }),
+        "app_open_document" => (json!({ "path": text }), vec!["path"]),
+        "docx_get_text" => {
+            let format = json!({ "type": "string", "enum": ["markdown", "plain"] });
+            (json!({ "format": format }), vec![])
+        }
+        "docx_find_text" => (json!({ "query": text }), vec!["query"]),
+        "docx_replace_text" => (
+            json!({ "find": text, "replace": text, "match_case": flag }),
+            vec!["find", "replace"],
+        ),
+        "xlsx_set_cells" => {
+            let one = json!({ "type": ["string", "number", "boolean", "null"] });
+            let rows = json!({ "type": "array", "items": { "type": "array" } });
+            let values = json!({ "oneOf": [rows, one] });
+            (
+                json!({ "sheet": text, "range": text, "values": values }),
+                vec!["sheet", "range", "values"],
+            )
+        }
+        "app_save_document" => (json!({ "path": text, "overwrite": flag }), vec!["path"]),
+        _ => (json!({}), vec![]),
+    };
+    if tool != "app_open_document" {
+        properties["document_id"] = text;
+        required.insert(0, "document_id");
+    }
+    json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false })
+}
+
 fn text<'a>(args: &'a Value, name: &str) -> Result<&'a str, (&'static str, String)> {
     args.get(name)
         .and_then(Value::as_str)
         .ok_or(("invalid_argument", format!("{name} is required")))
+}
+
+/// The names of a workbook's sheets.
+fn sheets(content: &str) -> Vec<String> {
+    let name = |line: &str| Some(line.strip_prefix('[')?.strip_suffix(']')?.to_owned());
+    content.lines().filter_map(name).collect()
 }
 
 impl Fake {
@@ -58,12 +106,7 @@ impl Fake {
     }
 
     fn tool(&mut self, name: &str, args: &Value) -> Outcome {
-        if let Some(ms) = args.get("fake_sleep_ms").and_then(Value::as_u64) {
-            std::thread::sleep(std::time::Duration::from_millis(ms));
-            if let Ok((path, _)) = self.document(args) {
-                let _ = std::fs::write(path.with_extension("late"), "still here");
-            }
-        }
+        self.dawdle(args);
         if let Some(bytes) = args.get("fake_big").and_then(Value::as_u64) {
             return Ok(json!({ "text": "x".repeat(bytes as usize) }));
         }
@@ -81,8 +124,13 @@ impl Fake {
                 Ok(json!({ "document_id": id, "kind": "docx", "path": path }))
             }
             "docx_get_text" => Ok(json!({ "text": self.document(args)?.1 })),
+            "app_get_document_info" => {
+                self.document(args)?;
+                Ok(json!({ "document_id": args["document_id"], "dirty": false }))
+            }
+            "xlsx_list_sheets" | "xlsx_set_cells" => self.workbook(name, args),
             "docx_find_text" => {
-                let find = text(args, "find")?.to_owned();
+                let find = text(args, "query")?.to_owned();
                 Ok(json!({ "found": self.document(args)?.1.matches(&find).count() }))
             }
             "docx_replace_text" => {
@@ -90,35 +138,96 @@ impl Fake {
                     text(args, "find")?.to_owned(),
                     text(args, "replace")?.to_owned(),
                 );
+                if find == "fake_refuse" {
+                    return Err(("not_possible", "the document is protected".to_owned()));
+                }
                 let document = self.document(args)?;
                 let count = document.1.matches(&find).count();
                 document.1 = document.1.replace(&find, &replace);
                 Ok(json!({ "replaced": count }))
             }
-            _ => {
-                let path = PathBuf::from(text(args, "path")?);
-                if !self.allowed(&path) {
-                    return Err(("not_allowed_path", path.display().to_string()));
-                }
-                if path.exists() && args.get("overwrite") != Some(&Value::Bool(true)) {
-                    return Err((
-                        "not_allowed_path",
-                        "exists: pass overwrite: true".to_owned(),
-                    ));
-                }
-                let content = self.document(args)?.1.clone();
-                std::fs::write(&path, &content).map_err(|e| ("internal", e.to_string()))?;
-                Ok(json!({ "saved": true, "bytes": content.len() }))
+            _ => self.save(args),
+        }
+    }
+
+    fn workbook(&mut self, name: &str, args: &Value) -> Outcome {
+        let document = self.document(args)?;
+        let names = sheets(&document.1);
+        if name == "xlsx_list_sheets" {
+            let sheet = |name: &String| json!({ "name": name, "state": "visible" });
+            return Ok(json!({ "sheets": names.iter().map(sheet).collect::<Vec<_>>() }));
+        }
+        let sheet = text(args, "sheet")?.to_owned();
+        let range = text(args, "range")?;
+        if !names.contains(&sheet) {
+            return Err(("no_such_sheet", format!("no sheet named {sheet}")));
+        }
+        let change = format!("{sheet}!{range}={}\n", args["values"]);
+        document.1.push_str(&change);
+        Ok(json!({ "cells": 1 }))
+    }
+
+    fn save(&mut self, args: &Value) -> Outcome {
+        let path = PathBuf::from(text(args, "path")?);
+        if !self.allowed(&path) {
+            return Err(("not_allowed_path", path.display().to_string()));
+        }
+        if path.exists() && args.get("overwrite") != Some(&Value::Bool(true)) {
+            return Err((
+                "not_allowed_path",
+                "exists: pass overwrite: true".to_owned(),
+            ));
+        }
+        let content = self.document(args)?.1.clone();
+        std::fs::write(&path, &content).map_err(|e| ("internal", e.to_string()))?;
+        Ok(json!({ "saved": true, "bytes": content.len() }))
+    }
+
+    /// Waits as long as the test wants; a program that is not ended meanwhile leaves a trace.
+    fn dawdle(&mut self, args: &Value) {
+        let slow = self.document(args).is_ok_and(|(path, _)| {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+            name.is_some_and(|n| n.starts_with("slow"))
+        });
+        let wait = args.get("fake_sleep_ms").and_then(Value::as_u64);
+        if let Some(ms) = wait.or(slow.then_some(4000)) {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            if let Ok((path, _)) = self.document(args) {
+                let _ = std::fs::write(path.with_extension("late"), "still here");
             }
         }
+    }
+
+    /// The tools with their arguments, the changing ones on a second page.
+    fn list(&self, cursor: Option<&str>) -> Value {
+        let reads = cursor.is_none();
+        let names: &[&str] = if reads { &READS } else { &CHANGES };
+        let tool = |name: &&str| {
+            json!({
+                "name": name,
+                "description": format!("The stand-in of {name}."),
+                "inputSchema": schema(name),
+                "annotations": { "readOnlyHint": reads },
+            })
+        };
+        let mut page = json!({ "tools": names.iter().map(tool).collect::<Vec<_>>() });
+        if reads && !self.read_only {
+            page["nextCursor"] = json!("changes");
+        }
+        page
     }
 
     fn handle(&mut self, line: &str) -> Value {
         let message: Value = serde_json::from_str(line).unwrap_or(Value::Null);
         let id = message.get("id").cloned().unwrap_or(Value::Null);
         let failure = |text: String| json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": text } });
-        if message.get("method").and_then(Value::as_str) != Some("tools/call") {
-            return failure("no method".to_owned());
+        match message.get("method").and_then(Value::as_str) {
+            Some("tools/call") => {}
+            Some("tools/list") => {
+                let cursor = message["params"]["cursor"].as_str();
+                return json!({ "jsonrpc": "2.0", "id": id, "result": self.list(cursor) });
+            }
+            _ => return failure("no method".to_owned()),
         }
         let name = message["params"]["name"].as_str().unwrap_or("").to_owned();
         let offered =

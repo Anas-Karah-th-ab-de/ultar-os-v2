@@ -3,6 +3,7 @@
 //! "Later". Installing asks in the system dialog of the model-pack service.
 
 use ultar_bus::messages::agent::Progress;
+use ultar_bus::messages::agent_words::Block;
 use ultar_bus::messages::model::{Fit, ModelState, Pack, Phase};
 
 /// The card's state.
@@ -31,8 +32,8 @@ pub struct Question {
     pub sent: bool,
     /// What the helper says so far, while its model still writes (OFFEN-PLAN 5.1b).
     pub saying: Option<String>,
-    /// The helper's answer (`Some(None)`: it could not be asked).
-    pub answer: Option<Option<String>>,
+    /// The helper's answer in its parts (`Some(None)`: it could not be asked).
+    pub answer: Option<Option<Vec<Block>>>,
 }
 
 impl Question {

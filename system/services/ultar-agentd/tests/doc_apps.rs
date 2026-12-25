@@ -145,6 +145,7 @@ fn bench(tag: &str, installed: bool) -> Bench {
         ready: true,
         model: "own".into(),
         class: ModelClass::Small,
+        loading: false,
     };
     let stand_in = world.client("system.stand_in");
     stand_in.publish(&state).unwrap();

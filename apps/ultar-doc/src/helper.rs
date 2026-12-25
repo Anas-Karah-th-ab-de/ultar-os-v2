@@ -19,6 +19,7 @@ pub const ACTIONS: Actions = Actions {
     look,
     change: Some(change),
     find: None,
+    files: None,
 };
 
 fn open(path: &Path) -> Result<Doc, u32> {

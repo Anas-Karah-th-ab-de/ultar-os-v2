@@ -316,6 +316,7 @@ fn model(d: &Device) -> Client {
         ready: true,
         model: "test".into(),
         class: ModelClass::Medium,
+        loading: false,
     };
     llm.publish(&state).unwrap();
     llm

@@ -85,8 +85,7 @@ fn bench(tag: &str) -> Bench {
     });
     let state = LlmState {
         ready: true,
-        model: "own".into(),
-        class: ModelClass::Small,
+        ..LlmState::default()
     };
     world.client("system.stand_in").publish(&state).unwrap();
     let log = log_sink::LogSink::new(&world.dir);
@@ -207,6 +206,7 @@ fn the_model_is_told_only_of_tools_that_can_work_here() {
         ready: true,
         model: "own".into(),
         class: ModelClass::Small,
+        loading: false,
     };
     stand_in.publish(&state).unwrap();
     // a computer with a cable and no Wi-Fi radio

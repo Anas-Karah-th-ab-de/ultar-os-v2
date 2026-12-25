@@ -229,6 +229,7 @@ impl ServiceTopics {
         let (sources, helper) = (&mut overview.sources, &mut overview.helper);
         any |= drain(&self.agent.helper, |m| {
             sources.helper = true;
+            helper.loading = m.loading;
             helper.brain = Some(m.brain);
             helper.lender = m.lender.chars().take(64).collect();
         });

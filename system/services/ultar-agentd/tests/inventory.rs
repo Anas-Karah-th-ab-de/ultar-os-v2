@@ -15,6 +15,7 @@ use ultar_agentd::tools::{Call, Limits, Risk, Toolbox, TOOLS};
 use ultar_agentd::untrusted::confirm_reason;
 use ultar_bus::messages::agent::StepOutcome;
 use ultar_bus::messages::doc_actions::Told;
+use ultar_bus::messages::office::{Describe, Described, Description, Reply, ToolList};
 use ultar_bus::messages::settings::{
     ItemInfo, ItemKind, ListReply, PanelInfo, RiskInfo, ScopeInfo, SettingValue,
 };
@@ -47,7 +48,7 @@ const APP: &str = "files://documents/Apps/x";
 const EXE: &str = "files://documents/x.exe";
 
 /// Every tool with arguments that are right in form, and how it reaches the system.
-const LINES: [Line; 91] = [
+const LINES: [Line; 92] = [
     ("list_apps", &[], C("launcher.list")),
     ("open_app", &[("app", "files")], C("launcher.start")),
     ("store_search", &[("words", "x")], C("store.search")),
@@ -220,6 +221,7 @@ const LINES: [Line; 91] = [
         C("pdf.look"),
     ),
     ("find_documents", &[("words", "x")], C("pdf.find")),
+    ("find_files", &[("name", "a.pdf")], C("pdf.files")),
     (
         "sheet_write",
         &[("place", XLSX), ("range", "A1"), ("values", "[[1]]")],
@@ -327,6 +329,20 @@ fn panels() -> ListReply {
     }
 }
 
+/// The office suite's tools as it describes them: what replaces changes, everything fits.
+fn described(asked: &Describe) -> Description {
+    let one = |name: &String| Described {
+        name: name.clone(),
+        changes: name.contains("replace"),
+        document: true,
+        about: String::new(),
+        schema: "{}".to_owned(),
+    };
+    Description {
+        tools: asked.tools.iter().map(one).collect(),
+    }
+}
+
 /// The stand-ins: every call is noted; what a tool needs an answer to for going on is answered,
 /// everything else is refused (the tool then fails – it got through, that is what counts here).
 fn serve(world: &World, seen: &Arc<Seen>) {
@@ -353,7 +369,9 @@ fn serve(world: &World, seen: &Arc<Seen>) {
             let _ = match call.as_str() {
                 "settings.list" => request.reply(&panels()),
                 "pdf.look" | "sheet.look" | "doc.look" => request.reply(&Told::done("text")),
-                "office.tools" => request.reply(&ultar_bus::messages::office::ToolList::default()),
+                "office.tools" => request.reply(&ToolList::default()),
+                "office.describe" => request.reply(&described(&request.decode().unwrap())),
+                "office.read" => request.reply(&Reply::default()),
                 "appbuilder.check_project" => {
                     request.reply(&ultar_bus::messages::appbuilder::ProjectReport::default())
                 }
@@ -385,6 +403,7 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
         stop: Arc::new(AtomicBool::new(false)),
         audit: ultar_agentd::audit::Audit::to_logd(&log.path),
         undo: None,
+        vain: Default::default(),
     };
     check(&tools, &seen);
 }
@@ -414,6 +433,8 @@ fn every_tool_is_connected_and_allowed_by_the_shipped_policy() {
         seen.yes.store(true, Ordering::SeqCst);
         for line in &LINES {
             seen.calls.lock().unwrap().clear();
+            // (the stand-ins fail most of them; each is a request of its own)
+            tools.vain.store(0, Ordering::SeqCst);
             let done = match line.2 {
                 Loop | T(_) => None,
                 _ => Some(tools.run(&call_of(line))),

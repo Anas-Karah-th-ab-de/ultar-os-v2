@@ -4,6 +4,7 @@
 
 use std::f32::consts::PI;
 use ultar_bus::messages::agent::PART as AGENT_PART;
+use ultar_bus::messages::agent_words;
 use ultar_bus::messages::voice::{Play, SAMPLE_RATE};
 use ultar_bus::{Text, TextArg};
 use ultar_i18n::{Arg, Lang, Part, Translator};
@@ -36,8 +37,10 @@ pub fn translator(language: &str) -> Translator {
 }
 
 /// The words of a text in the speech language (arguments as the catalogue expects them:
-/// `arg0`, `arg1`, ...; key arguments are translated first).
+/// `arg0`, `arg1`, ...; key arguments are translated first; the words of a model without the
+/// signs of Markdown, which nobody wants read aloud).
 pub fn say(tr: &Translator, text: &Text) -> String {
+    let text = &agent_words::plain_text(text);
     let values: Vec<(String, String)> = text
         .args
         .iter()

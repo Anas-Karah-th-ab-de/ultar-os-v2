@@ -30,13 +30,16 @@ pub enum Brain {
     Cloud,
 }
 
-/// `agent.state` – what the helper can do right now (retained).
+/// `agent.state` – what the helper can do right now (retained). Version 2: with `loading`.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct AgentState {
     /// Where it thinks.
     pub brain: Brain,
     /// Name of the lending device while [`Brain::Mesh`] (data).
     pub lender: String,
+    /// The model of this device is being loaded: the next answer comes when that is done
+    /// (only with [`Brain::Local`]).
+    pub loading: bool,
 }
 
 /// How a request is meant (the tabs of the quick question).
@@ -185,7 +188,7 @@ pub struct Answer {
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
-version_one!(AgentState, AskVoice, Cancel, Cancelled, Card);
+version_one!(AskVoice, Cancel, Cancelled, Card);
 
 // Version 2: a request says how it is meant and may bring a passage along.
 impl Message for Ask {
@@ -203,6 +206,10 @@ impl Message for Answer {
 pub use super::agent_memory::*;
 pub use super::agent_reach::*;
 pub use super::agent_undo::*;
+
+impl Message for AgentState {
+    const VERSION: u16 = 2;
+}
 
 impl Topic for AgentState {
     const TOPIC: &'static str = "agent.state";

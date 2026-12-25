@@ -134,6 +134,7 @@ impl AgentService {
                 stop: Arc::new(AtomicBool::new(false)),
                 audit: audit_log,
                 undo: None,
+                vain: Default::default(),
             };
             let (of, changes) = journal.take(asked.request).unwrap_or_default();
             let _ = request.reply(&undone(of, tools.take_back(&changes, &limits)));

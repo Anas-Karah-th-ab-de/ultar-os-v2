@@ -136,6 +136,7 @@ fn bench(tag: &str) -> Bench {
         ready: true,
         model: "own".into(),
         class: ModelClass::Small,
+        loading: false,
     };
     stand_in.publish(&ready).unwrap();
     let state = world.subdir("agent-state");

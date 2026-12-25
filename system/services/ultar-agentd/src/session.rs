@@ -49,13 +49,14 @@ fn detail(call: &Call) -> String {
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
 /// another device.
-pub const FOREIGN_WORDS: [&str; 9] = [
+pub const FOREIGN_WORDS: [&str; 10] = [
     "see_screen",
     "see_part",
     "office_read",
     "file_read",
     "file_search",
     "find_documents",
+    "find_files",
     "web_lookup",
     "notifications",
     "ask_device",
@@ -290,7 +291,7 @@ pub(crate) fn with_model(
     // no steps left: one more answer, without tools, tells the person what there is
     work.add(planner::CLOSE);
     let text = last_words(&mut work, thinker, toolbox, limits).map_or_else(
-        || says("agent.too_many_steps"),
+        || says(turn.planner.ended()),
         |words| sourced(words, limits, &turn.sources),
     );
     Some((text, turn.steps))
@@ -387,6 +388,11 @@ impl Turn {
             before.same_as(&call) && *outcome != StepOutcome::Failed
         });
         if let Some((_, (outcome, told))) = again {
+            if self.planner.astray() {
+                // it looks at something else since a step failed: that is not the answer
+                self.planner.end();
+                return None;
+            }
             return Some(result_text(&call, outcome, told));
         }
         let mut result = run(&call, toolbox, limits, &mut self.steps);
@@ -400,7 +406,7 @@ impl Turn {
         // App-Builder and the workshop have no second)
         let fixed = tools::fixed_answer(&result.1);
         let another = result.1 == tools::OFFICE_AWAY
-            && !planner::others(&call.tool, limits, work.workshop).is_empty();
+            && !planner::instead(&call.tool, limits, work.workshop).is_empty();
         if let Some(key) = fixed.filter(|_| !another) {
             return Some(says(key));
         }
@@ -408,7 +414,7 @@ impl Turn {
             StepOutcome::Done => None,
             _ => self.away.or(fixed),
         };
-        if self.planner.note(&call, outcome) && !work.workshop {
+        if self.planner.note(&call, &result) && !work.workshop {
             work.budget = (work.budget + 1).min(planner::MOST_STEPS);
         }
         let advice = self.planner.advice(&call, &result, limits, work.workshop);

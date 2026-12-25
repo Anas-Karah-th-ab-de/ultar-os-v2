@@ -64,6 +64,9 @@ pub enum Way {
     Change,
     /// The service's `find`: words across all documents, none is named; it never writes one.
     Find,
+    /// The service's `files`: a file by its name, in every place and on every drive; it opens
+    /// none.
+    Files,
 }
 
 /// One action of a document app.
@@ -94,7 +97,7 @@ const fn action(
 }
 
 /// Every action, as the manifests name them.
-pub const ACTIONS: [Action; 13] = [
+pub const ACTIONS: [Action; 14] = [
     action(PDF, "open", Way::Window, &[]),
     action(PDF, "go_to_page", Way::Window, &["page"]),
     // the pages the words stand on, with the line around them
@@ -103,6 +106,8 @@ pub const ACTIONS: [Action; 13] = [
     action(PDF, "copy_text", Way::Look, &["page"]),
     // the passages about the words in all documents of the person, each with where it stands
     action(PDF, "find_documents", Way::Find, &["words"]),
+    // the addresses of the files called like this
+    action(PDF, "find_files", Way::Files, &["name"]),
     action(SHEET, "open", Way::Window, &[]),
     // `range`: A1:C5 or Sheet2!A1:C5; empty: the names of the sheets
     action(SHEET, "read_range", Way::Look, &["range"]),
@@ -227,6 +232,25 @@ impl Message for FindDocuments {
 impl Call for FindDocuments {
     const SERVICE: &'static str = PDF;
     const METHOD: &'static str = "find";
+    type Reply = Told;
+}
+
+/// `pdf.files` – a file by its name (or a part of it) in the person's places and on every drive
+/// that is plugged in: one address on each line of the answer, the best fit first. No file is
+/// opened for it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct FindFiles {
+    /// The name, also with a folder before it (`letters/rent.pdf`).
+    pub name: String,
+}
+
+impl Message for FindFiles {
+    const VERSION: u16 = 1;
+}
+
+impl Call for FindFiles {
+    const SERVICE: &'static str = PDF;
+    const METHOD: &'static str = "files";
     type Reply = Told;
 }
 

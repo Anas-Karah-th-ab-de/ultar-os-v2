@@ -6,7 +6,7 @@
 //! request whose form was checked and the file's path; they never see the areas or the bus.
 
 use crate::messages::doc_actions::{
-    FindDocuments, Request, Told, Way, ERROR_ACTION, ERROR_ARGS, ERROR_PLACE, MAX_ARG,
+    FindDocuments, FindFiles, Request, Told, Way, ERROR_ACTION, ERROR_ARGS, ERROR_PLACE, MAX_ARG,
 };
 use crate::{BusError, Client, ClientOptions, ErrorCode, IncomingRequest, Message};
 use serde::de::DeserializeOwned;
@@ -22,7 +22,7 @@ const DRAIN: Duration = Duration::from_millis(150);
 /// One action on the document at a path: what there is to tell, or an `ERROR_…` code.
 pub type Work = fn(&Request, &Path) -> Result<Told, u32>;
 
-/// Looks for words across all documents below the areas.
+/// Looks for words across all documents below the areas, or for files by their name.
 pub type Search = fn(&str, &Path) -> Result<Told, u32>;
 
 /// What an app does for the helper.
@@ -36,6 +36,8 @@ pub struct Actions {
     pub change: Option<Work>,
     /// Words across all documents below the areas (`None`: the app does not offer it).
     pub find: Option<Search>,
+    /// Files by their name below the areas (`None`: the app does not offer it).
+    pub files: Option<Search>,
 }
 
 /// The file `place` names below `areas`, when it is a plain file and nothing on the way to it
@@ -58,7 +60,8 @@ pub fn document(areas: &Path, place: &str) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-fn decoded(part: &str) -> Option<String> {
+/// One part of an address with its `%XX` resolved; `None`: an escape that is none, or no text.
+pub fn decoded(part: &str) -> Option<String> {
     let mut out = Vec::with_capacity(part.len());
     let mut bytes = part.bytes();
     while let Some(b) = bytes.next() {
@@ -81,7 +84,7 @@ pub fn act(actions: &Actions, areas: &Path, way: Way, request: &Request) -> Resu
     let work = match way {
         Way::Look => actions.look,
         Way::Change => actions.change.ok_or(ERROR_ACTION)?,
-        Way::Window | Way::Find => return Err(ERROR_ACTION),
+        Way::Window | Way::Find | Way::Files => return Err(ERROR_ACTION),
     };
     work(
         request,
@@ -93,17 +96,28 @@ pub fn act(actions: &Actions, areas: &Path, way: Way, request: &Request) -> Resu
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Asked(Request);
 
+/// Answers a search: `words` is what the request asks for (`None`: it cannot be read).
+fn searched(search: Search, areas: &Path, words: Option<String>, incoming: IncomingRequest) {
+    let _ = match words {
+        Some(words) if words.len() <= MAX_ARG => match search(&words, areas) {
+            Ok(told) => incoming.reply(&told),
+            Err(code) => incoming.fail(ErrorCode::Service(code)),
+        },
+        Some(_) => incoming.fail(ErrorCode::Service(ERROR_ARGS)),
+        None => incoming.fail(ErrorCode::BadPayload),
+    };
+}
+
 fn answer(actions: &Actions, areas: &Path, incoming: IncomingRequest) {
     if let Some(find) = actions.find.filter(|_| incoming.method() == "find") {
         let asked = incoming.decode_raw::<FindDocuments>().ok();
         let asked = asked.filter(|_| incoming.version() == FindDocuments::VERSION);
-        let _ = match asked.map(|a| (a.words.len() <= MAX_ARG).then(|| find(&a.words, areas))) {
-            Some(Some(Ok(told))) => incoming.reply(&told),
-            Some(Some(Err(code))) => incoming.fail(ErrorCode::Service(code)),
-            Some(None) => incoming.fail(ErrorCode::Service(ERROR_ARGS)),
-            None => incoming.fail(ErrorCode::BadPayload),
-        };
-        return;
+        return searched(find, areas, asked.map(|a| a.words), incoming);
+    }
+    if let Some(files) = actions.files.filter(|_| incoming.method() == "files") {
+        let asked = incoming.decode_raw::<FindFiles>().ok();
+        let asked = asked.filter(|_| incoming.version() == FindFiles::VERSION);
+        return searched(files, areas, asked.map(|a| a.name), incoming);
     }
     let way = match incoming.method() {
         "look" => Way::Look,
@@ -262,6 +276,7 @@ mod tests {
         look: seen,
         change: None,
         find: None,
+        files: None,
     };
 
     #[test]

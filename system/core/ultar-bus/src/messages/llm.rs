@@ -50,15 +50,17 @@ pub enum ModelClass {
     Large,
 }
 
-/// `llm.state` – the model of this device (retained).
+/// `llm.state` – the model of this device (retained). Version 2: with `loading`.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct LlmState {
-    /// A model is installed and the device can run it now.
+    /// A model is installed and the device can run it now (also while it is loaded for that).
     pub ready: bool,
     /// Its name (data).
     pub model: String,
     /// Its class.
     pub class: ModelClass,
+    /// It is being loaded right now: an answer comes when that is done ([`LOAD_TIME`]).
+    pub loading: bool,
 }
 
 /// `llm.complete` – let the model answer one prompt.
@@ -228,7 +230,7 @@ impl Call for See {
 }
 
 impl Message for LlmState {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 impl Message for Complete {
     const VERSION: u16 = 1;

@@ -103,16 +103,17 @@ pub fn choose(d: &mut Dialogs, click: DialogClick, now_ms: u64) -> Choice {
     Choice::Effects(d.answer(answer))
 }
 
-/// The title of the compositor's trusted frame: the app that asks (data), or the system.
+/// The title of the compositor's trusted frame: the app that asks, or the system.
 pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
-    match d.current().map(|e| &e.question) {
-        Some(Question::Permission(p)) => p.app_name.clone(),
-        Some(Question::Authenticate(a)) => a.app_name.clone(),
-        Some(Question::Consent(a)) => a.app_name.clone(),
-        Some(Question::DocSign(a)) => a.app_name.clone(),
-        Some(Question::Print(a)) => a.app_name.clone(),
-        _ => tr.t("mobile.dialog.system").into_owned(),
-    }
+    let asks = match d.current().map(|e| &e.question) {
+        Some(Question::Permission(p)) => &p.app_name,
+        Some(Question::Authenticate(a)) => &a.app_name,
+        Some(Question::Consent(a)) => &a.app_name,
+        Some(Question::DocSign(a)) => &a.app_name,
+        Some(Question::Print(a)) => &a.app_name,
+        _ => return tr.t("mobile.dialog.system").into_owned(),
+    };
+    handoff::asker(asks, tr)
 }
 
 /// Builds the current question into `ui` (cleared first); `None` when nothing is asked.

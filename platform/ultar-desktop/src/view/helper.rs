@@ -61,6 +61,10 @@ pub fn brain(brain: &Brain) -> (&'static str, Tone) {
 /// name the mesh knows for its id).
 fn brain_label(d: &Desktop, now: &Brain) -> Label {
     let (key, _) = brain(now);
+    if *now == Brain::Local && d.overview.helper.loading {
+        // (it takes a minute or two; "fixed commands only" would be wrong)
+        return Label::key("desk.helper.brain.loading");
+    }
     let Brain::Mesh(id) = now else {
         return Label::key(key);
     };
@@ -228,7 +232,8 @@ fn assemble(
         }
         let from = helper.turns.len().saturating_sub(shown);
         for t in &helper.turns[from..] {
-            helper_steps::turn(view, card, t, tr)?;
+            let loading = helper.loading && helper.brain == Some(Brain::Local);
+            helper_steps::turn(view, card, t, loading, tr)?;
         }
         if !helper.may_act() {
             let bar = InfoBar::new(Tone::Neutral, Label::key("desk.helper.acts.off"))

@@ -202,6 +202,7 @@ impl AgentService {
                 stop: Arc::new(AtomicBool::new(false)),
                 audit: audit_log,
                 undo: Some(undo),
+                vain: Default::default(),
             };
             let report = flows::run(&flow, &tools, &limits);
             store.ran(&flow.name, super::now());

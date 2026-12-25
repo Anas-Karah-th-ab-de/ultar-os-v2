@@ -78,7 +78,7 @@
 //! | `sysdialog.memory_forget` | call | – | `ultar-sysdialog`, asked by Settings before it forgets what the helper keeps ([`agent_memory`]) |
 //! | `print.printers` / `add` / `remove` / `print` | calls | – | print service (`ultar-printd`, see [`print`]) |
 //! | `sysdialog.print` | call | – | `ultar-sysdialog`, asked by the print service |
-//! | `office.tools` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
+//! | `office.tools` / `describe` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
 //! | `appbuilder.check_project` / `build_package` / `install_package` / `app_templates` / `app_start` / `app_change` / `app_show` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
 //! | `codewerk.act` | call | – | the Code-Werkstatt's service for the helper: programming an app in Rust and rebuilding a Windows program (`ultar-codewerk-agent` in the cell of the app `km-code-craft.codewerk`, see [`codewerk`]) |
 //! | `update.progress` | topic | yes | update service (`ultar-updated`, see [`update`]) |
@@ -153,6 +153,7 @@ pub mod agent_marks;
 pub mod agent_memory;
 pub mod agent_reach;
 pub mod agent_undo;
+pub mod agent_words;
 pub mod app_set;
 pub mod appbuilder;
 pub mod audio;

@@ -265,6 +265,7 @@ impl AgentService {
                 stop: Arc::new(AtomicBool::new(false)),
                 audit: audit_log.clone(),
                 undo: None,
+                vain: Default::default(),
             };
             let reply = agree_and_keep(&tools, flow, &store, &audit_log);
             let _ = request.reply(&reply);

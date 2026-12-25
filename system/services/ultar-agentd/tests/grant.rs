@@ -154,6 +154,7 @@ fn a_confirmation_counts_only_for_the_action_shown_and_only_once() {
         ready: true,
         model: "own".into(),
         class: ModelClass::Medium,
+        loading: false,
     };
     stand_in.publish(&state).unwrap();
     let log = log_sink::LogSink::new(&world.dir);

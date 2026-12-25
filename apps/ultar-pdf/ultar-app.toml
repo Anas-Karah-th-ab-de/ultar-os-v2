@@ -41,8 +41,9 @@ cpu         = "foreground"
 [agent]
 # What the helper may do with the app (APP-RULES §9), all free (open, look, search). open and
 # go_to_page: the launcher opens the document at that page; search and copy_text: `pdf.look`;
-# find_documents: words across all documents of the areas below, `pdf.find` (src/library.rs).
-actions     = ["open", "go_to_page", "search", "copy_text", "find_documents"]
+# find_documents: words across all documents of the areas above, `pdf.find` (src/library.rs);
+# find_files: a file by its name there and on the drives, `pdf.files` (src/names.rs).
+actions     = ["open", "go_to_page", "search", "copy_text", "find_documents", "find_files"]
 confirm     = []
 
 # The helper's door (OFFEN-PLAN 5.11, contract ultar_bus::messages::doc_actions): the same

@@ -44,12 +44,19 @@ fn the_helper_reads_documents_freely() {
     assert_eq!(list.steps[0].outcome, StepOutcome::Done);
     assert!(told(&b).contains("docx_get_text") && told(&b).contains("docx_replace_text"));
 
-    // A changing tool through the reading door: the office program has no such tool there.
+    assert!(
+        told(&b).contains("docx_replace_text(find, replace, match_case?)"),
+        "with the arguments: {}",
+        told(&b)
+    );
+
+    // A changing tool through the reading door is told its own; the program is not run for it.
     let sneaky = ask(
         &b,
         &use_tool("office_read", "docx_replace_text", PLACE, REPLACE),
     );
     assert_eq!(sneaky.steps[0].outcome, StepOutcome::Failed);
+    assert!(told(&b).contains("use it with office_change"), "{}", told(&b));
     assert_eq!(document(&b), TEXT);
     // every run: the program's server on its input, limited to the areas, read-only
     let documents = b.world.dir.join("areas/documents");
@@ -60,7 +67,7 @@ fn the_helper_reads_documents_freely() {
         documents.to_str().unwrap(),
     ];
     let runs = runs(&b);
-    assert_eq!(runs.len(), 2);
+    assert_eq!(runs.len(), 1);
     for run in &runs {
         assert_eq!(*run, expected);
     }
@@ -70,11 +77,12 @@ fn the_helper_reads_documents_freely() {
 fn the_helper_changes_a_document_only_after_the_person_confirmed() {
     let b = bench("agent-office-change", true, 120, 60_000);
     let change = use_tool("office_change", "docx_replace_text", PLACE, REPLACE);
-    // The person is asked; "no" changes nothing, and the program is not even run.
+    // The person is asked; "no" changes nothing, and the program only looked whether the
+    // document is there.
     let refused = ask(&b, &change);
     assert_eq!(refused.steps[0].outcome, StepOutcome::NotConfirmed);
     assert_eq!(document(&b), TEXT);
-    assert!(runs(&b).is_empty());
+    assert!(changing(&b).is_empty() && runs(&b).len() == 1);
     {
         let asked = b.seen.asked_to_confirm.lock().unwrap();
         assert_eq!(asked.len(), 1);
@@ -97,12 +105,10 @@ fn the_helper_changes_a_document_only_after_the_person_confirmed() {
     );
     assert_eq!(document(&b), CHANGED);
     assert_eq!(asked(&b), 2);
-    // only that run could change; it had no network door
-    let runs = runs(&b);
+    // one run could change; it had no network door
+    let runs = changing(&b);
     assert_eq!(runs.len(), 1);
-    assert!(!runs[0]
-        .iter()
-        .any(|a| a == "--read-only" || a == "--http" || a == "--call"));
+    assert!(!runs[0].iter().any(|a| a == "--http" || a == "--call"));
     assert_eq!(runs[0][0], "--mcp");
 }
 
@@ -182,9 +188,7 @@ fn the_office_service_checks_every_call_itself() {
     );
     assert_eq!(document(&b), TEXT);
     // none of the refused changes ran the program
-    assert!(runs(&b)
-        .iter()
-        .all(|run| run.contains(&"--read-only".to_owned())));
+    assert!(changing(&b).is_empty());
 }
 
 /// The badge "Helper": while a step works in the office suite the helper names the app

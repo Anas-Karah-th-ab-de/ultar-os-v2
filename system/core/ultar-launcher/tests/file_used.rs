@@ -45,7 +45,7 @@ fn launcher(world: &mut common::World) -> Arc<ultar_launcher::launcher::Launcher
     std::fs::write(areas.join("documents/Bericht 1.txt"), b"x").unwrap();
     let launcher = world.open(&text);
     let opens = "[open]\nschemes = [\"files\"]\n";
-    let asks = "bus = [\"launcher.pick\"]\n";
+    let asks = "[permissions]\nbus = [\"launcher.pick\"]\n";
     let both = format!("{asks}{opens}");
     for (id, args, extra) in [
         ("viewer", "info", opens),

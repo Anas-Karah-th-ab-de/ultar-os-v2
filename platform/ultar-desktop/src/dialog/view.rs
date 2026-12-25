@@ -45,6 +45,11 @@ pub fn asker_name(raw: &str, tr: &Translator) -> String {
     name
 }
 
+/// A text of another service in the person's language.
+pub(super) fn said(text: &ultar_bus::Text, tr: &Translator) -> String {
+    label_of(text, tr).resolve(tr).into_owned()
+}
+
 /// Whether `raw` has the shape of an app id (`org.ultar.camera`): lowercase parts with dots.
 fn is_app_id(raw: &str) -> bool {
     raw.split('.').count() >= 3
@@ -414,7 +419,8 @@ fn auth(
     tr: &Translator,
 ) -> Result<NodeId, UiError> {
     let root = view.ui.root();
-    let action = label_of(&a.shown(), tr).resolve(tr).into_owned();
+    let say = |text: &ultar_bus::Text| said(text, tr);
+    let action = say(&ultar_dialog_core::shown::asked(a, &say));
     let app = asker_name(&a.app_name, tr);
     let text = Label::key_with("dialog.auth.text", &[("app", &app), ("action", &action)]);
     texts(view, Label::key("dialog.auth.title"), text)?;

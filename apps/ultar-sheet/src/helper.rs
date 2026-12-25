@@ -22,6 +22,7 @@ pub const ACTIONS: Actions = Actions {
     look,
     change: Some(change),
     find: None,
+    files: None,
 };
 
 fn code(error: DocError) -> u32 {

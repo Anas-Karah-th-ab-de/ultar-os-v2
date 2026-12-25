@@ -119,7 +119,7 @@ fn a_failed_tool_names_the_other_ways_and_the_work_goes_on() {
     let a = ask(&model, &device, &Limits::default());
     assert_eq!(*device.used.borrow(), ["office_read", "file_read"]);
     assert!(words(&a).contains("letter"));
-    assert!(model.told.borrow()[1].contains("Other tools for the same: file_read"));
+    assert!(model.told.borrow()[1].contains("Other tools for the same: find_files, file_read"));
 }
 
 /// The rule of the module: refused or closed is not a failure, no way around is named.
@@ -162,7 +162,70 @@ fn no_way_around_the_person_is_ever_named() {
         missing: vec!["file_read", "file_search", "file_open"],
         ..Limits::default()
     };
-    assert!(others("office_read", &gone, false).is_empty());
+    assert_eq!(others("office_read", &gone, false), ["find_files"]);
+    assert!(instead("office_read", &gone, false).is_empty());
+    assert!(!instead("office_change", &Limits::default(), false).contains(&"office_tools"));
+}
+
+/// Gerätelauf 24.12.2026: "read plain3.pdf from the USB drive" – two reads failed, then the model
+/// looked at the storage twice, and its free space was the answer.
+#[test]
+fn what_was_looked_at_after_a_failure_is_not_the_answer() {
+    let device = Device {
+        fails: vec!["office_read"],
+        ..Device::default()
+    };
+    let read = |place: &str| {
+        format!(r#"{{"tool":"office_read","args":{{"tool":"docx_get_text","place":"{place}"}}}}"#)
+    };
+    let (one, two) = (read("files://home/usb/a.pdf"), read("files://home/USB/a.pdf"));
+    let storage = r#"{"tool":"storage","args":{}}"#;
+    let lost = [one.as_str(), two.as_str(), storage, storage];
+    let model = script(&[&lost[..], &[r#"{"say":"I did not find a.pdf on the drive."}"#]].concat());
+    let a = ask(&model, &device, &Limits::default());
+    assert!(words(&a).contains("did not find"), "{a:?}");
+    assert_eq!(*device.used.borrow(), ["office_read", "office_read", "storage"]);
+    assert!(model.told.borrow().last().unwrap().contains(CLOSE));
+    // a model that has no words then: the helper says itself that it did not work
+    let b = ask(&script(&lost), &device, &Limits::default());
+    assert_eq!(b.text.key, "agent.tried");
+    // another reader that worked is the way: what it read is the answer, as before
+    let file = r#"{"tool":"file_read","args":{"place":"files://documents/a.docx"}}"#;
+    let c = ask(&script(&[one.as_str(), file, file]), &device, &Limits::default());
+    assert_eq!(c.text.key, "agent.says");
+}
+
+/// The person agreed twice in vain: no tool is tried any more, whatever the model still wants.
+#[test]
+fn asked_enough_ends_the_work() {
+    struct Vain;
+    impl Toolbox for Vain {
+        fn run(&self, _: &Call) -> Outcome {
+            (StepOutcome::Failed, tools::ASKED_ENOUGH.to_owned())
+        }
+        fn audit(&self, _: &crate::audit::Entry) -> bool {
+            true
+        }
+    }
+    let change = r#"{"tool":"sheet_write","args":{"place":"files://documents/a.csv"}}"#;
+    let model = script(&[change, r#"{"say":"It did not work."}"#, change]);
+    let a = answer("do it", Brain::Local, &model, &Vain, &Limits::default());
+    assert_eq!((a.steps.len(), words(&a).contains("did not work")), (1, true));
+    let told = model.told.borrow()[1].clone();
+    assert!(told.contains(CLOSE) && !told.contains("Other tools"), "{told}");
+}
+
+/// The helper installs nothing (OFFEN-PLAN 5.5a): the model offers the page, not the installing.
+#[test]
+fn what_the_store_found_is_offered_as_a_page_of_the_store() {
+    let model = script(&[
+        r#"{"tool":"store_search","args":{"words":"tables"}}"#,
+        r#"{"say":"There is the app sheet. Shall I open its page in the Store?"}"#,
+    ]);
+    ask(&model, &Device::default(), &Limits::default());
+    assert!(model.told.borrow()[1].contains(STORE));
+    let rules = crate::model::system_prompt(&Limits::default());
+    assert!(rules.contains("offer to open its page there"));
 }
 
 #[test]

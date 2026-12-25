@@ -2,6 +2,7 @@
 //! pairing and "keep these display settings?" – the same texts and answers as the desktop's
 //! dialogs, under `mobile.dialog.*`.
 
+use super::handoff::asker;
 use super::sheet::{heading, Sheet};
 use super::{DialogClick, Dialogs};
 use ultar_bus::messages::agent_memory::{AskForget, MAX_ENTRY};
@@ -11,6 +12,7 @@ use ultar_bus::messages::print::AskPrint;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskConsent, AskPermission, Authenticate};
 use ultar_bus::{Text as BusText, TextArg};
+use ultar_dialog_core::shown::{asked, shown};
 use ultar_dialog_core::KEEP_SECONDS;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
@@ -46,14 +48,17 @@ pub fn label_of(text: &BusText, tr: &Translator) -> Label {
     Label::key_with(text.key.clone(), &args)
 }
 
+/// The same as words.
+fn said(text: &BusText, tr: &Translator) -> String {
+    label_of(text, tr).resolve(tr).into_owned()
+}
+
 /// What the app wants and why: always allow, allow once, deny.
 pub fn permission(b: &mut Sheet<'_>, _body: NodeId, p: &AskPermission) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
     let word = format!("mobile.dialog.permission.{}", p.permission.word());
     let what = tr.t(&word).into_owned();
-    // an app named by its bus identity (`app.browser`) shows with its own name
-    let raw = p.app_name.strip_prefix("app.").unwrap_or(&p.app_name);
-    let app = super::handoff::app_name(raw, &tr);
+    let app = asker(&p.app_name, &tr);
     let title = Label::key_with(
         "mobile.dialog.permission.title",
         &[("app", &app), ("what", &what)],
@@ -180,12 +185,10 @@ fn bt_type(b: &mut Sheet<'_>, body: NodeId, who: &[(&str, &str)]) -> Result<(), 
 /// `sysdialog.doc_sign` (OFFEN-PLAN 11.3): may the app sign the document with the person's
 /// signature? Names are data, shown as plain text; "Cancel" has the focus.
 pub fn doc_sign(b: &mut Sheet<'_>, a: &AskDocSign) -> Result<(), UiError> {
+    let app = asker(&a.app_name, b.ui.translator());
     let document: String = a.document.chars().take(MAX_DOCUMENT_NAME).collect();
     let signer: String = a.signer.chars().take(64).collect();
-    let args = [
-        ("app", a.app_name.as_str()),
-        ("document", document.as_str()),
-    ];
+    let args = [("app", app.as_str()), ("document", document.as_str())];
     let title = Label::key_with("mobile.dialog.docsign.title", &args);
     let text = Label::key_with("mobile.dialog.docsign.text", &[("signer", signer.as_str())]);
     b.texts(title, text)?;
@@ -199,11 +202,12 @@ pub fn doc_sign(b: &mut Sheet<'_>, a: &AskDocSign) -> Result<(), UiError> {
 /// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
 /// print the document there? Names are data, shown as plain text; "Cancel" has the focus.
 pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
+    let app = asker(&a.app_name, b.ui.translator());
     let address: String = a.address.chars().take(64).collect();
     let printer: String = a.printer.chars().take(64).collect();
     let (title, text, yes) = match &a.document {
         None => {
-            let args = [("app", a.app_name.as_str()), ("address", address.as_str())];
+            let args = [("app", app.as_str()), ("address", address.as_str())];
             (
                 Label::key_with("mobile.dialog.print.add_title", &args),
                 Label::key("mobile.dialog.print.add_text"),
@@ -213,10 +217,7 @@ pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
         Some(document) => {
             let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
             let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
-            let args = [
-                ("app", a.app_name.as_str()),
-                ("document", document.as_str()),
-            ];
+            let args = [("app", app.as_str()), ("document", document.as_str())];
             let details = [
                 ("printer", printer.as_str()),
                 ("address", address.as_str()),
@@ -252,8 +253,9 @@ fn auth_error(d: &Dialogs, now_ms: u64) -> Option<Label> {
 /// `sysdialog.consent`: may the helper do this one thing? No password; "Deny" has the focus.
 pub fn consent(b: &mut Sheet<'_>, a: &AskConsent) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
-    let action = label_of(&a.subject.text(), &tr).resolve(&tr).into_owned();
-    let app = super::handoff::app_name(&a.app_name, &tr);
+    let say = |text: &BusText| said(text, &tr);
+    let action = say(&shown(&a.subject, &say));
+    let app = asker(&a.app_name, &tr);
     let args = [("app", app.as_str()), ("action", action.as_str())];
     let text = Label::key_with("mobile.dialog.auth.text", &args);
     b.texts(Label::key("mobile.dialog.consent.title"), text)?;
@@ -276,8 +278,10 @@ pub fn auth(
     now_ms: u64,
 ) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
-    let action = label_of(&a.shown(), &tr).resolve(&tr).into_owned();
-    let args = [("app", a.app_name.as_str()), ("action", action.as_str())];
+    let say = |text: &BusText| said(text, &tr);
+    let action = say(&asked(a, &say));
+    let app = asker(&a.app_name, &tr);
+    let args = [("app", app.as_str()), ("action", action.as_str())];
     let text = Label::key_with("mobile.dialog.auth.text", &args);
     b.texts(Label::key("mobile.dialog.auth.title"), text)?;
     let name = d

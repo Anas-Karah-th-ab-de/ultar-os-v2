@@ -38,7 +38,11 @@ fn seen(lang: Lang) -> (Vec<Target>, Vec<String>, bool) {
     let known = tree.iter().filter_map(|n| view.target(n.id).cloned());
     let targets: Vec<Target> = known.collect();
     let names = tree.iter().filter_map(|n| n.name.as_ref());
-    let names = names.map(|l| l.resolve(&tr).into_owned()).collect();
+    // (names inside a sentence stand between marks of their own direction)
+    let plain = |l: String| l.replace(['\u{2068}', '\u{2069}'], "");
+    let names = names
+        .map(|l| plain(l.resolve(&tr).into_owned()))
+        .collect();
     let deny = view.node(&Target::Deny);
     (targets, names, deny.is_some() && view.ui.focused() == deny)
 }

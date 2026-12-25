@@ -2,6 +2,7 @@
 //! the helper's own identity. What the bus policy does not allow the helper, it cannot do.
 
 use crate::tools::{self, Call, Outcome, Toolbox};
+use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
 use ultar_bus::messages::agent::{Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
@@ -49,6 +50,8 @@ pub struct BusTools<'a> {
     /// Where the ways back of its changes are kept (S-13; `None`: they are not kept – the
     /// ways back themselves).
     pub undo: Option<crate::undo::Journal>,
+    /// Steps in a row that failed although the person had agreed to them ([`tools::IN_VAIN`]).
+    pub vain: std::sync::atomic::AtomicU8,
 }
 
 pub(crate) fn done(ok: bool, told: &str) -> Outcome {
@@ -234,17 +237,14 @@ pub(crate) fn subject_of(tool: &tools::Tool, call: &Call) -> ActionSubject {
 
 impl BusTools<'_> {
     /// The refusal before any dialog (`Err`: the step cannot happen, so nobody is asked to
-    /// confirm it): a change of a document needs Ultar Office and a valid change, a message a
-    /// number and words. What the dialog then names is [`subject_of`]: every argument of the
+    /// confirm it): a change of a document needs Ultar Office, arguments that fit its tool and a
+    /// document that opens, a message a number and words. What the dialog then names is [`subject_of`]: every argument of the
     /// tool, in declared order – the receiver and the words of a message, the app, the
     /// document – not only the kind of action.
     fn refused_before_dialog(&self, tool: &tools::Tool, call: &Call) -> Result<(), Outcome> {
         if tool.name == "office_change" {
-            if let Some(why) = crate::toolbox_office::refused(call) {
-                return Err(done(false, why));
-            }
-            if !self.office_there() {
-                return Err(done(false, tools::OFFICE_AWAY));
+            if let Some(why) = self.office_refuses(call, true) {
+                return Err(done(false, &why));
             }
         }
         if let Some(refused) = self.appbuilder_before_dialog(tool.name, call) {
@@ -281,7 +281,7 @@ impl Toolbox for BusTools<'_> {
     }
 
     fn stopped(&self) -> bool {
-        self.stop.load(std::sync::atomic::Ordering::SeqCst)
+        self.stop.load(SeqCst)
     }
 
     fn audit(&self, entry: &crate::audit::Entry) -> bool {
@@ -304,28 +304,46 @@ impl Toolbox for BusTools<'_> {
             return refused;
         }
         // dangerous in itself, or a change after the request read data from outside (P6.7)
-        if let Some(reason) = crate::untrusted::confirm_reason(tool, call) {
-            let approval = self.confirmed_for(&subject_of(tool, call), reason.why());
-            // a confirmation that arrives after the person stopped the request counts for
-            // nothing; one for another action (or a used one) neither
-            let Some(approval) = approval.filter(|_| !self.stopped()) else {
-                return (
-                    StepOutcome::NotConfirmed,
-                    "the person did not confirm".to_owned(),
-                );
-            };
-            if !approval.spend(&subject_of(tool, call)) {
-                return (
-                    StepOutcome::NotConfirmed,
-                    "the confirmation does not fit this action".to_owned(),
-                );
+        let reason = crate::untrusted::confirm_reason(tool, call);
+        if let Some(reason) = reason {
+            if self.vain.load(SeqCst) >= tools::IN_VAIN {
+                return done(false, tools::ASKED_ENOUGH);
+            }
+            if let Err(refused) = self.agreed(&subject_of(tool, call), reason) {
+                return refused;
             }
         }
         // a change that is done is kept with its way back (S-13)
         let before = self.before_change(tool, call);
         let outcome = self.dispatch(tool.name, call);
         self.after_change(tool, call, before, &outcome);
+        if reason.is_some() {
+            let failed = outcome.0 == StepOutcome::Failed;
+            let vain = if failed { self.vain.load(SeqCst) + 1 } else { 0 };
+            self.vain.store(vain, SeqCst);
+        }
         outcome
+    }
+}
+
+impl BusTools<'_> {
+    /// The person agrees to exactly `action`; `Err`: they did not.
+    fn agreed(
+        &self,
+        action: &ActionSubject,
+        reason: crate::untrusted::Confirm,
+    ) -> Result<(), Outcome> {
+        let no = |told: &str| Err((StepOutcome::NotConfirmed, told.to_owned()));
+        // a confirmation that arrives after the person stopped the request counts for
+        // nothing; one for another action (or a used one) neither
+        let approval = self.confirmed_for(action, reason.why());
+        let Some(approval) = approval.filter(|_| !self.stopped()) else {
+            return no("the person did not confirm");
+        };
+        if !approval.spend(action) {
+            return no("the confirmation does not fit this action");
+        }
+        Ok(())
     }
 }
 

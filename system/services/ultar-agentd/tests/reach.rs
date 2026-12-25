@@ -165,6 +165,7 @@ fn own_model() -> LlmState {
         ready: true,
         model: "own".into(),
         class: ModelClass::Small,
+        loading: false,
     }
 }
 

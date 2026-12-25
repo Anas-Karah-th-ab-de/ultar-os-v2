@@ -282,7 +282,12 @@ impl AgentService {
         let helper_key = self.cloud.helper_until > now;
         let (brain, lender) =
             brain::choose_with_cloud(&self.local, &self.mesh.lenders, &self.cloud, helper_key);
-        AgentState { brain, lender }
+        let loading = brain == Brain::Local && self.local.loading;
+        AgentState {
+            brain,
+            lender,
+            loading,
+        }
     }
 
     fn publish(&mut self, bus: &Bus<'_, Self>) {

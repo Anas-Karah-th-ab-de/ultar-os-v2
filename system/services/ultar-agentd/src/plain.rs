@@ -35,17 +35,69 @@ fn battery(told: &str) -> Option<Text> {
     Some(text(key, vec![percent.to_string()]))
 }
 
-/// `<id> <name>: <free> of <total> GB free`, by `; `.
-fn storage(told: &str) -> Option<Text> {
-    let place = |one: &str| {
-        let (which, room) = one.rsplit_once(": ")?;
-        let (_, name) = which.split_once(' ')?;
-        let (free, total) = room.strip_suffix(" GB free")?.split_once(" of ")?;
-        let (free, total): (u64, u64) = (free.parse().ok()?, total.parse().ok()?);
-        Some(format!("{name}: {free} / {total} GB"))
+/// How the device's own storage begins in what `storage` tells the model.
+const OWN: &str = "this device: ";
+
+/// One place of the storage, as the volume service and the drive's mount name it.
+pub struct Place {
+    /// The drive's id (`usb-1`), empty for the device's own storage.
+    pub id: String,
+    /// The drive's name.
+    pub name: String,
+    /// Where its files are, for the tools that open them (`files://removable/…`; may be empty).
+    pub address: String,
+    /// Free and whole size in GB.
+    pub room: (u64, u64),
+}
+
+/// What `storage` tells the model about `places`: the device itself, then each drive with its id
+/// (for `eject`), its name and the address of its files.
+pub fn storage_told(places: &[Place]) -> String {
+    let line = |place: &Place| {
+        let (free, total) = place.room;
+        let room = format!("{free} of {total} GB free");
+        if place.id.is_empty() {
+            return format!("{OWN}{room}");
+        }
+        let files = match place.address.as_str() {
+            "" => String::new(),
+            address => format!(", its files: {address}"),
+        };
+        // (a `;` in a name would end the place)
+        let name = place.name.replace(';', ",");
+        format!("drive {} {name}{files}: {room}", place.id)
     };
-    let places: Option<Vec<String>> = told.split("; ").map(place).collect();
-    Some(text("agent.tells.storage", vec![places?.join("\n")]))
+    places.iter().map(line).collect::<Vec<_>>().join("; ")
+}
+
+/// [`storage_told`] for the person.
+fn storage(told: &str) -> Option<Text> {
+    let room = |text: &str| {
+        let (free, total) = text.strip_suffix(" GB free")?.split_once(" of ")?;
+        let (free, total): (u64, u64) = (free.parse().ok()?, total.parse().ok()?);
+        Some(vec![free.to_string(), total.to_string()])
+    };
+    let (mut own, mut drives) = (None, Vec::new());
+    for place in told.split("; ") {
+        if let Some(text) = place.strip_prefix(OWN) {
+            own = Some(room(text)?);
+            continue;
+        }
+        let (which, text) = place.strip_prefix("drive ")?.rsplit_once(": ")?;
+        let which = which.split(", its files: ").next()?;
+        let (_, name) = which.split_once(' ')?;
+        drives.push(format!("{name}: {} / {} GB", room(text)?[0], room(text)?[1]));
+    }
+    let drives = drives.join("\n");
+    Some(match (own, drives.is_empty()) {
+        (Some(own), true) => text("agent.tells.storage_own", own),
+        (Some(mut own), false) => {
+            own.push(drives);
+            text("agent.tells.storage_all", own)
+        }
+        (None, false) => text("agent.tells.storage", vec![drives]),
+        (None, true) => return None,
+    })
 }
 
 /// `<id> = <name> (connected)`, by `; `.
@@ -105,15 +157,34 @@ mod tests {
         assert_eq!(one("80 percent, charging false"), expect("battery", &["80"]));
         assert_eq!(one("5 percent, charging true"), expect("battery_charging", &["5"]));
         assert_eq!(one("this device has no battery"), expect("no_battery", &[]));
-        let told = "data Daten: 12 of 100 GB free; usb-1 STICK A: 3 of 8 GB free";
-        let shown = "Daten: 12 / 100 GB\nSTICK A: 3 / 8 GB";
-        assert_eq!(read("storage", told), expect("storage", &[shown]));
         let one = |told| read("devices", told);
         assert_eq!(one(""), expect("no_devices", &[]));
         assert_eq!(one("a = Phone (connected)"), expect("devices_here", &["Phone"]));
         assert_eq!(one("a = PC (1) (not connected)"), expect("devices_away", &["PC (1)"]));
         let both = "a = Phone (connected); b = PC (not connected); c = TV (connected)";
         assert_eq!(one(both), expect("devices", &["Phone, TV", "PC"]));
+    }
+
+    #[test]
+    fn the_free_space_names_this_device_and_every_drive() {
+        let place = |id: &str, name: &str, address: &str, room| Place {
+            id: id.into(),
+            name: name.into(),
+            address: address.into(),
+            room,
+        };
+        // (the device's own storage has no name of its own – Gerätelauf 24.12.2026)
+        let own = place("", "", "", (851, 936));
+        let stick = place("sdb1", "MEIN: STICK", "files://removable/MEIN%3A%20STICK/", (3, 8));
+        let card = place("mmc1", "KARTE", "", (1, 2));
+        let told = storage_told(std::slice::from_ref(&own));
+        assert_eq!(told, "this device: 851 of 936 GB free");
+        assert_eq!(read("storage", &told), expect("storage_own", &["851", "936"]));
+        let told = storage_told(&[own, stick, card]);
+        assert!(told.contains("sdb1") && told.contains("files://removable/MEIN%3A%20STICK/"));
+        let shown = "MEIN: STICK: 3 / 8 GB\nKARTE: 1 / 2 GB";
+        assert_eq!(read("storage", &told), expect("storage_all", &["851", "936", shown]));
+        assert_eq!(said("storage", ""), None);
     }
 
     #[test]
