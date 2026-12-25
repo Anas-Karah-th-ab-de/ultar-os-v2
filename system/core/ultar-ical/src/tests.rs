@@ -117,6 +117,31 @@ fn a_rule_that_never_comes_is_seen_and_costs_little() {
 }
 
 #[test]
+fn an_old_series_has_the_same_days_from_wherever_it_is_looked_at() {
+    for (first, rule) in [
+        (date(1999, 1, 31), "FREQ=MONTHLY"),
+        (date(1999, 8, 31), "FREQ=MONTHLY;INTERVAL=5"),
+        (date(1988, 2, 29), "FREQ=MONTHLY;INTERVAL=12"),
+        (date(1988, 2, 29), "FREQ=YEARLY;INTERVAL=3"),
+        (date(1988, 2, 29), "FREQ=YEARLY;BYDAY=1MO,-1SU"),
+        (date(2001, 12, 30), "FREQ=YEARLY;BYWEEKNO=1,53"),
+        (date(2001, 6, 5), "FREQ=MONTHLY;BYDAY=MO,TU,WE;BYSETPOS=-1"),
+        (date(2001, 6, 5), "FREQ=MONTHLY;INTERVAL=7;BYMONTHDAY=-1,1"),
+        (date(2001, 6, 5), "FREQ=YEARLY;INTERVAL=4;BYYEARDAY=-1,60"),
+    ] {
+        let known = Rule::parse(rule, first).unwrap();
+        let (begin, end) = (day(first), day(date(2031, 1, 1)));
+        let all = known.days(begin, end);
+        assert!(all.len() > 5, "{rule}");
+        for from in [date(2001, 6, 6), date(2015, 3, 1), date(2024, 2, 29)] {
+            let from = day(from);
+            let later: Vec<_> = all.iter().filter(|d| **d >= from).copied().collect();
+            assert_eq!(known.days(from, end), later, "{rule} from {from}");
+        }
+    }
+}
+
+#[test]
 fn a_weekly_event_stays_at_its_hour_in_its_own_zone() {
     // Mondays 10:00 in New York, seen from Berlin: 16:00, and 15:00 while only New York has
     // summer time (8–28 March 2026)

@@ -5,11 +5,16 @@
 //! making the whole file unreadable. An event that says something this calendar cannot keep
 //! (a rule within a day, no start) is counted, never guessed at. A changed occurrence of a
 //! series becomes an event of its own, called `<uid>#<day>`, and the series skips that day.
+//!
+//! The rules of a file may cost only so much work ([`Patience`]): some take the library long to
+//! find a day, and a file has room for tens of thousands.
 
+use crate::rule::{Rule, LOST};
 use crate::zone::Zone;
 use crate::{check, clip, date_of, day_of, foreign_zone::Zones, part_of, MORNING};
 use chrono::{Days, NaiveDate};
 use icalendar::parser::{unfold, Component, Property};
+use std::cell::Cell;
 use ultar_bus::messages::calendar::{
     Date, Entry, MAX_EVENTS, MAX_NOTE, MAX_PLACE, MAX_REMINDER, MAX_TITLE, MAX_UID,
 };
@@ -18,6 +23,31 @@ use ultar_bus::messages::calendar::{
 pub const MAX_FILE: usize = 4 << 20;
 /// Deepest nesting of components (calendar, event, alarm; one more for others' extensions).
 const DEPTH: usize = 4;
+/// Steps the library may go over the rules of one file: about a second.
+const STEPS: u64 = 8 * LOST;
+/// A rule that counts over more steps than this becomes one with a last day: the calendar counts
+/// anew each time it is looked at.
+const FAR: u64 = 400;
+
+/// What the rules of a file may still cost, in steps of the library.
+pub(crate) struct Patience(Cell<u64>);
+
+impl Patience {
+    /// Takes `steps` away; `false`: nothing is left.
+    pub(crate) fn spend(&self, steps: u64) -> bool {
+        self.0.set(self.0.get().saturating_sub(steps));
+        self.0.get() > 0
+    }
+
+    /// Whether `rule` names a day in the coming years. When nothing is left, none does.
+    pub(crate) fn comes(&self, rule: &Rule) -> bool {
+        let comes = self.0.get() > 0 && rule.comes();
+        if !comes {
+            self.spend(LOST);
+        }
+        comes
+    }
+}
 
 /// What a file holds.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -42,15 +72,16 @@ pub fn read(data: &[u8], here: Zone, untitled: &str) -> Option<Found> {
     let text = unfold(text.trim_start_matches('\u{feff}'));
     let calendars = components(&text)?;
     let mut found = Found::default();
+    let patience = Patience(Cell::new(STEPS));
     for calendar in &calendars {
         let off = is(calendar, "METHOD", "CANCEL");
-        let zones = Zones::of(calendar, here);
+        let zones = Zones::of(calendar, here, &patience);
         for c in calendar.components.iter().filter(|c| c.name == "VEVENT") {
             if found.events.len() >= MAX_EVENTS {
                 found.refused += 1;
                 continue;
             }
-            take(&mut found, c, &zones, (off, untitled));
+            take(&mut found, c, (&zones, &patience), (off, untitled));
         }
     }
     Some(found)
@@ -107,7 +138,12 @@ fn components(text: &str) -> Option<Vec<Component<'_>>> {
 }
 
 /// Takes the event `c` into `found`. `off`: the whole file calls its events off.
-fn take(found: &mut Found, c: &Component<'_>, zones: &Zones, (off, untitled): (bool, &str)) {
+fn take(
+    found: &mut Found,
+    c: &Component<'_>,
+    (zones, patience): (&Zones, &Patience),
+    (off, untitled): (bool, &str),
+) {
     if found.from.is_empty() {
         found.from = prop(c, "ORGANIZER").map(organizer).unwrap_or_default();
     }
@@ -131,7 +167,7 @@ fn take(found: &mut Found, c: &Component<'_>, zones: &Zones, (off, untitled): (b
         found.cancelled.push(e.uid);
         return;
     }
-    if !check(&e) {
+    if !settled(&mut e, patience) || !check(&e) {
         found.refused += 1;
         return;
     }
@@ -146,6 +182,26 @@ fn take(found: &mut Found, c: &Component<'_>, zones: &Zones, (off, untitled): (b
             ..e.clone()
         });
     }
+}
+
+/// Whether the rule of `e` can be kept; one that counts far gets a last day instead.
+fn settled(e: &mut Entry, patience: &Patience) -> bool {
+    if e.rule.is_empty() {
+        return true;
+    }
+    let rule = Rule::parse(&e.rule, e.date).filter(|r| patience.comes(r));
+    let Some(rule) = rule else {
+        return false;
+    };
+    if let Some((last, steps)) = rule.last() {
+        patience.spend(steps);
+        if steps > FAR {
+            let parts = e.rule.split(';').filter(|p| !p.starts_with("COUNT="));
+            e.rule = parts.collect::<Vec<_>>().join(";");
+            e.until = e.until.into_iter().chain(date_of(last)).min();
+        }
+    }
+    true
 }
 
 fn organizer(p: &Property<'_>) -> String {
@@ -399,7 +455,8 @@ fn reminder(c: &Component<'_>, e: &Entry, start: Stamp, zones: &Zones) -> Option
             Some(minutes) => minutes,
             None => (stamp(p, zones)?.unix(zones.here) - start.unix(zones.here)) / 60,
         };
-        u32::try_from(base - at).ok().filter(|m| *m <= MAX_REMINDER)
+        let minutes = u32::try_from(base.checked_sub(at)?).ok();
+        minutes.filter(|m| *m <= MAX_REMINDER)
     });
     before.max()
 }

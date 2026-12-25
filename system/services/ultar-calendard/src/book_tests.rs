@@ -260,3 +260,34 @@ fn the_book_of_the_version_before_is_taken_over() {
     // ids larger than the last one given: the file is not in order
     assert!(Book::from_old(old::Book { next_id: 5, ..book }, uid).is_none());
 }
+
+/// The most memory this process ever held, in MiB.
+pub(crate) fn peak() -> usize {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let most = status.lines().find_map(|l| l.strip_prefix("VmHWM:"));
+    let most = most.unwrap().trim().trim_end_matches("kB").trim();
+    most.parse::<usize>().unwrap() / 1024
+}
+
+#[test]
+fn thousands_of_daily_events_do_not_fill_the_memory() {
+    // the file of somebody else: a quarter of a million occurrences in two months, for a
+    // service that may hold 32 MiB (`calendard.toml`)
+    let mut b = Book::default();
+    for _ in 0..MAX_EVENTS {
+        b.insert(Entry {
+            rule: "FREQ=DAILY".into(),
+            place: "y".repeat(256),
+            ..as_entry(add(date(2025, 1, 1), 600, &"x".repeat(MAX_TITLE)))
+        });
+    }
+    let before = peak();
+    let range = b.range(date(2026, 1, 1), MAX_RANGE_DAYS, berlin());
+    let more = peak() - before;
+    assert!(more < 16, "{more} MiB more");
+    assert!(range.more && range.events.len() == MAX_RANGE_EVENTS);
+    // the first ones, by their time and their id
+    let first = range.events.iter().zip(1..);
+    let right = |(o, id): (&Occurrence, u64)| o.date == date(2026, 1, 1) && o.id == id;
+    assert!(first.into_iter().all(right));
+}
