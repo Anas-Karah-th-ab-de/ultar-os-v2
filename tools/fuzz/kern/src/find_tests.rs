@@ -38,7 +38,11 @@ fn volume(dir: &Path, indexed: bool) -> PathBuf {
     for i in 0..HUGE {
         std::fs::write(huge.join(huge_name(i)), "").unwrap();
     }
-    let img = mkfs(dir, &["-b", "4096", "-N", "24000"], "64M", Some(&src));
+    // Drawn by chance otherwise, and with it the place of every name in an indexed folder. The cache notes each block as
+    // used last, and every sixth note or so asks for memory: a name in the last of 32 blocks costs five requests more.
+    let seed = "hash_seed=6b5c1f04-8a53-4c0e-9d59-2f1d3a7e4b10";
+    let opts = ["-b", "4096", "-N", "24000", "-E", seed];
+    let img = mkfs(dir, &opts, "64M", Some(&src));
     if indexed {
         e2fsck(&img, &["-fyD"]);
     }
