@@ -23,20 +23,29 @@ pub struct PidNs {
     next: AtomicU64,
     init: AtomicU64,
     dead: AtomicBool,
+    /// Programs of one user may signal each other here (`signals::PR_ULTAR_CELL_SIGNALS`).
+    peers: AtomicBool,
     map: Mutex<Vec<(u64, u64)>>,
 }
 
 impl PidNs {
+    fn empty(level: u32, parent: Option<Arc<PidNs>>) -> Arc<PidNs> {
+        Arc::new(PidNs {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            level,
+            parent,
+            next: AtomicU64::new(1),
+            init: AtomicU64::new(0),
+            dead: AtomicBool::new(false),
+            peers: AtomicBool::new(false),
+            map: Mutex::new(Vec::new()),
+        })
+    }
+
     /// The initial namespace (global numbers).
     pub fn initial() -> Arc<PidNs> {
-        INITIAL
-            .call_once(|| {
-                // lives as long as the machine: it belongs to the kernel, not to whoever asks first
-                crate::heap::kernel(|| {
-                    Arc::new(PidNs { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), level: 0, parent: None, next: AtomicU64::new(1), init: AtomicU64::new(0), dead: AtomicBool::new(false), map: Mutex::new(Vec::new()) })
-                })
-            })
-            .clone()
+        // lives as long as the machine: it belongs to the kernel, not to whoever asks first
+        INITIAL.call_once(|| crate::heap::kernel(|| PidNs::empty(0, None))).clone()
     }
 
     /// New empty namespace below `parent`; `None` when the nesting limit is reached.
@@ -44,15 +53,7 @@ impl PidNs {
         if parent.level >= MAX_LEVEL {
             return None;
         }
-        Some(Arc::new(PidNs {
-            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
-            level: parent.level + 1,
-            parent: Some(parent.clone()),
-            next: AtomicU64::new(1),
-            init: AtomicU64::new(0),
-            dead: AtomicBool::new(false),
-            map: Mutex::new(Vec::new()),
-        }))
+        Some(PidNs::empty(parent.level + 1, Some(parent.clone())))
     }
 
     /// Identity of the namespace (shown by `/proc/<pid>/ns/pid`).
@@ -107,6 +108,21 @@ impl PidNs {
     /// Close the namespace after its pid 1 ended.
     pub fn mark_dead(&self) {
         self.dead.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether programs of one user may signal each other here.
+    pub fn peers(&self) -> bool {
+        self.peers.load(Ordering::Relaxed)
+    }
+
+    /// Let programs of one user signal each other here from now on; a namespace made inside begins without it. Only
+    /// `caller`, the first process of a cell, while there has never been another: a finished cell stays as it is.
+    pub fn allow_peers(&self, caller: u64) -> bool {
+        let alone = self.level > 0 && self.init_global() == caller && self.next.load(Ordering::Relaxed) == 2;
+        if alone {
+            self.peers.store(true, Ordering::Relaxed);
+        }
+        alone
     }
 
     fn register(&self, global: u64) {

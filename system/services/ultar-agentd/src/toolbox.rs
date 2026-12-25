@@ -24,6 +24,8 @@ const MESH_IDENTITY: &str = "system.mesh";
 const SEND_FILE: &str = "send_file";
 /// The helper's app id in the trusted dialog.
 pub const APP_ID: &str = "org.ultar.helper";
+/// What `open_app` tells for an id nobody has; the ids there are follow.
+pub const NO_SUCH_APP: &str = "no app with this id could be opened; the installed ids: ";
 
 /// The tools on the bus.
 pub struct BusTools<'a> {
@@ -101,6 +103,18 @@ impl BusTools<'_> {
             start.signed(self.client)
         };
         self.client.call(&start, CALL_TIME).is_ok()
+    }
+
+    /// `open_app`. An id the launcher does not start is answered with those there are: a small
+    /// model made one up („open the camera“ → "12345", 25.12.2026) and would stop there.
+    fn open_app(&self, app: &str) -> Outcome {
+        if self.show(app, None) {
+            return done(true, "");
+        }
+        match self.apps() {
+            (StepOutcome::Done, ids) => done(false, &format!("{NO_SUCH_APP}{ids}")),
+            _ => done(false, ""),
+        }
     }
 
     fn volume(&self, percent: &str) -> Outcome {
@@ -385,7 +399,7 @@ impl BusTools<'_> {
     fn run_here(&self, name: &str, call: &Call) -> Outcome {
         match name {
             "list_apps" => self.apps(),
-            "open_app" => done(self.show(call.arg("app"), None), ""),
+            "open_app" => self.open_app(call.arg("app")),
             "set_volume" => self.volume(call.arg("percent")),
             "mute" => self.mute(call.arg("on")),
             "wifi" => self.wifi(call.arg("on")),

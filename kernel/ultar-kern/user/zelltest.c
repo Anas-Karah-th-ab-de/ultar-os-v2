@@ -132,6 +132,7 @@ static int host_rights(void) {
     check("Rechte: NET_ADMIN und MOUNT abgeben", prctl(PR_ULTAR_RIGHTS_DROP, R_NET_ADMIN | R_MOUNT, 0, 0, 0) == 0 && rights() == (R_ALL & ~(R_NET_ADMIN | R_MOUNT)));
     denied("Rechte: Brandmauer schreiben ohne NET_ADMIN", open("/proc/ultar/firewall", O_WRONLY), EACCES);
     denied("Rechte: mount im Ausgangs-Namensraum ohne Recht", mount("proc", "/proc", "proc", 0, NULL), EPERM);
+    denied("Rechte: Signale unter Nachbarn gibt es nur in einer Zelle", prctl(PR_ULTAR_CELL_SIGNALS, 0, 0, 0, 0), EPERM);
     return 0;
 }
 
@@ -255,6 +256,7 @@ int main(int argc, char **argv) {
     char mnt_before[64] = "";
     if (argc > 1 && !strcmp(argv[1], "--rechte")) return after_exec();
     if (argc > 1 && !strcmp(argv[1], "--ext4")) return ext4_main();
+    if (argc > 1 && !strcmp(argv[1], "--nachbarn")) return neighbours_after_exec();
     if (access("/bin/kerntest", F_OK) != 0 && access("/boot/efi/bin/kerntest", F_OK) == 0) {
         bin_dir = "/boot/efi/bin"; /* a disk system is the root, the test programs are on the start partition */
         outside_path = "/boot/efi/liesmich.txt";
@@ -286,6 +288,7 @@ int main(int argc, char **argv) {
     check("Wirt: Zelle gestartet (clone mit CLONE_NEWNS|CLONE_NEWPID)", cell_pid > 1);
     host_serve_cell();
     host_parallel_cells();
+    neighbours();
     host_after_cell(mnt_before);
     say("ZELLTEST: %s\n", fails == 0 ? "ALLES OK" : "FEHLER");
     return fails != 0;

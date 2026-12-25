@@ -20,6 +20,7 @@ use crate::vk::kernels_seq::SeqKernels;
 use crate::vk::{Buffer, CopyRegion, Ctx, MemKind, Recorder, VkError, VkResult, WRef, Weights};
 use ple::{PleGpu, PleW};
 use qsa::QsaBufs;
+use std::ops::Range;
 
 /// Abstand der Spalten im Puffer lo (Rang 256 + Einspeisung, aufgerundet)
 const LS: u32 = 264;
@@ -41,9 +42,9 @@ pub(crate) fn wr(w: &Weights, t: &TensorRef) -> VkResult<WRef> {
     })
 }
 
-/// Geraetepuffer fuer `floats` f32 je Spalte (MAXN Spalten)
-fn dev(ctx: &Ctx, floats: u64) -> VkResult<Buffer> {
-    ctx.buffer(floats * 4 * MAXN as u64, MemKind::Device)
+/// Geraetepuffer fuer `floats` f32 je Spalte
+fn dev(ctx: &Ctx, floats: u64, cols: u32) -> VkResult<Buffer> {
+    ctx.buffer(floats * 4 * cols as u64, MemKind::Device)
 }
 
 /// Gewichte eines HC-Mischers; `di` = down und (falls vorhanden) die Einspeisung direkt dahinter
@@ -85,12 +86,12 @@ struct HcBufs {
 }
 
 impl HcBufs {
-    fn new(ctx: &Ctx, wd: u64) -> VkResult<HcBufs> {
+    fn new(ctx: &Ctx, wd: u64, cols: u32) -> VkResult<HcBufs> {
         Ok(HcBufs {
-            res: dev(ctx, wd)?,
-            hxn: dev(ctx, wd)?,
-            lo: dev(ctx, LS as u64)?,
-            gate: dev(ctx, wd)?,
+            res: dev(ctx, wd, cols)?,
+            hxn: dev(ctx, wd, cols)?,
+            lo: dev(ctx, LS as u64, cols)?,
+            gate: dev(ctx, wd, cols)?,
         })
     }
 }
@@ -110,13 +111,14 @@ pub(crate) struct Q4Gpu {
 }
 
 impl Q4Gpu {
-    /// Teile von Qwen4, falls die Beschreibung sie hat
+    /// Teile von Qwen4, falls die Beschreibung sie hat; Arbeitspuffer fuer `cols` Spalten
     pub(crate) fn for_model(
         ctx: &Ctx,
         g: &Gguf,
         w: &Weights,
         desc: &ModelDesc,
         opts: &Opts,
+        cols: u32,
     ) -> VkResult<Option<Q4Gpu>> {
         let Some(q) = &desc.q4 else {
             return Ok(None);
@@ -136,9 +138,9 @@ impl Q4Gpu {
             hc,
             layers,
             head: HcW::new(w, &q.head)?,
-            bufs: HcBufs::new(ctx, hc as u64 * D as u64)?,
-            ple: PleGpu::new(ctx, g, q, opts)?,
-            qsa: QsaBufs::for_model(ctx, desc, q, opts)?,
+            bufs: HcBufs::new(ctx, hc as u64 * D as u64, cols)?,
+            ple: PleGpu::new(ctx, g, q, opts, cols)?,
+            qsa: QsaBufs::for_model(ctx, desc, q, opts, cols)?,
         }))
     }
 
@@ -288,6 +290,10 @@ impl GpuModel<'_> {
         let (wd, hb) = (q.hc * D, &q.bufs);
         let dm = Self::hc_dims(q, h, nc);
         let f = 1.0 / q.hc as f32;
+        if nc > MAXN && SeqKernels::has_mm(&h.di) {
+            self.wide_mul(rec, &h.di, (hb.hxn.addr, wd), (hb.lo.addr, LS), nc)?;
+            return self.k.hc(rec, HcOp::Act, hb.lo.addr, 0, 0, dm, f);
+        }
         if SeqKernels::has_f(&h.di) && h.di.ty == GgmlType::Q8_0 && q.hc < 256 && h.lr < 65536 {
             // Rang-Aktivierung im Matvec (ein Auftrag und eine Barriere weniger je Mischer)
             let fl = 2 | (q.hc << 8) | (h.lr << 16);
@@ -314,37 +320,21 @@ impl GpuModel<'_> {
         let (wd, hb) = (q.hc * D, &q.bufs);
         let dm = Self::hc_dims(q, h, nc);
         let f = 1.0 / q.hc as f32;
+        let (lo, xn, g) = (hb.lo.addr, hb.hxn.addr, hb.gate.addr);
+        if nc > MAXN && SeqKernels::has_mm(&h.up) {
+            self.wide_mul(rec, &h.up, (lo, LS), (g, wd), nc)?;
+            return self.k.hc(rec, HcOp::Pre, xn, g, out, dm, f);
+        }
         if self.s.hc_mix_fits(&h.up, q.hc) {
             // Mischen im Matvec: die hc Zeilen eines i rechnet eine Subgruppe (kein Puffer g, eine Barriere weniger)
             let fl = 4 | (q.hc << 8);
             let rows = h.up.rows();
-            self.s.matvec_f_aux(
-                rec,
-                &h.up,
-                rows,
-                hb.lo.addr,
-                LS,
-                out,
-                D,
-                nc,
-                fl,
-                hb.hxn.addr,
-            )?;
+            self.s
+                .matvec_f_aux(rec, &h.up, rows, lo, LS, out, D, nc, fl, xn)?;
         } else {
-            self.mv(
-                rec,
-                &h.up,
-                hb.lo.addr,
-                LS,
-                None,
-                hb.gate.addr,
-                wd,
-                nc,
-                false,
-            )?;
+            self.mv(rec, &h.up, lo, LS, None, g, wd, nc, false)?;
             rec.barrier();
-            self.k
-                .hc(rec, HcOp::Pre, hb.hxn.addr, hb.gate.addr, out, dm, f)?;
+            self.k.hc(rec, HcOp::Pre, xn, g, out, dm, f)?;
         }
         Ok(())
     }
@@ -390,15 +380,34 @@ impl GpuModel<'_> {
             )));
         }
         self.rec_q4_rows(rec, q, key.n)?;
-        // die Einspeisung des MoE verschmilzt mit der Norm des naechsten Mischers
-        let mut pend: Option<&HcW> = None;
+        self.rec_q4_layers(rec, q, 0..self.layers.len(), key.n, snap)?;
+        self.rec_q4_end(rec, q, key)
+    }
+
+    /// Die Schichten `part` eines Blocks. Die Einspeisung des MoE verschmilzt mit der Norm des naechsten Mischers
+    /// (auch ueber einen Teil hinweg: sie liegt bis dahin in lo)
+    pub(super) fn rec_q4_layers(
+        &self,
+        rec: &mut Recorder,
+        q: &Q4Gpu,
+        part: Range<usize>,
+        n: u32,
+        snap: bool,
+    ) -> VkResult<()> {
         let pos = self.b.io.st.addr;
-        for (l, lw) in self.layers.iter().zip(&q.layers) {
-            self.rec_q4_layer(rec, q, l, lw, key.n, pend, pos, snap)?;
+        let mut pend = part.start.checked_sub(1).map(|i| &q.layers[i].1);
+        for i in part {
+            let (l, lw) = (&self.layers[i], &q.layers[i]);
+            self.rec_q4_layer(rec, q, l, lw, n, pend, pos, snap)?;
             pend = Some(&lw.1);
         }
-        if let Some(h) = pend {
-            self.rec_hc_post(rec, q, h, key.n)?;
+        Ok(())
+    }
+
+    /// Was nach den Schichten kommt: letzte Einspeisung, Endzustaende, Ausgabekopf, Schrittzaehler
+    pub(super) fn rec_q4_end(&self, rec: &mut Recorder, q: &Q4Gpu, key: Key) -> VkResult<()> {
+        if let Some(lw) = q.layers.last() {
+            self.rec_hc_post(rec, q, &lw.1, key.n)?;
         }
         if key.adv & ADV_HM != 0 {
             // breiter Endzustand aller Spalten: Eingang h des MTP-Blocks
@@ -458,12 +467,10 @@ impl GpuModel<'_> {
         rec.fill(&b.act.x, 0, xbytes, 0);
         rec.barrier();
         match &l.mix {
+            _ if n > MAXN => self.wide_mix(rec, l, n, pos)?,
             Mix::Lin(m) => self.rec_lin(rec, m, None, n, snap)?,
             Mix::Full(m) => {
-                let mask = match (&q.qsa, &m.idx) {
-                    (Some(qs), Some(ix)) => self.rec_qsa(rec, qs, ix, m.slot, n, pos)?,
-                    _ => (0, 0),
-                };
+                let mask = self.rec_mask(rec, m, n, pos)?;
                 self.rec_full(rec, m, None, n, pos, mask)?
             }
         }
@@ -472,7 +479,25 @@ impl GpuModel<'_> {
         self.rec_hc_mix(rec, q, hf, res, n, b.act.xn.addr, Some(ha))?;
         rec.fill(&b.act.x, 0, xbytes, 0);
         rec.barrier();
-        self.rec_moe(rec, l, n)
+        match n > MAXN {
+            true => self.wide_moe(rec, l, n),
+            false => self.rec_moe(rec, l, n),
+        }
+    }
+
+    /// Auswahlmaske einer vollen Schicht (Adresse, Woerter je Spalte); (0, 0): dicht
+    pub(super) fn rec_mask(
+        &self,
+        rec: &mut Recorder,
+        m: &FullW,
+        n: u32,
+        pos: u64,
+    ) -> VkResult<(u64, u32)> {
+        let qsa = self.io.q4.as_ref().and_then(|q| q.qsa.as_ref());
+        match (qsa, &m.idx) {
+            (Some(qs), Some(ix)) => self.rec_qsa(rec, qs, ix, m.slot, n, pos),
+            _ => Ok((0, 0)),
+        }
     }
 
     /// Letzter Mischer (Ausgangsnorm), Logits, Argmax der gewuenschten Spalten

@@ -1,0 +1,5 @@
+#version 460
+// Erzeugt von tools/gen-shaders.sh – nicht von Hand aendern. Format q8_0, Teil mm.
+#include "mm_head.glsl"
+#include "mm_w_q8_0.glsl"
+#include "mm_main.glsl"

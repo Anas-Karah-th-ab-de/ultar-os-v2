@@ -109,12 +109,17 @@ mobile.power.off = Power off
 mobile.power.lock = Lock screen
 mobile.power.sign_out = Sign out
 mobile.power.sign_out.title = Sign out?
-mobile.power.sign_out.text = These apps will close. Save what you want to keep first.
+mobile.power.sign_out.text = These apps will close. An app with unsaved work asks first.
 mobile.power.sign_out.more = {count ->
     [one] and one more app
    *[other] and {count} more apps
 }
 mobile.power.cancel = Cancel
+mobile.leaving.open = "{name}" is still open
+mobile.leaving.stay = Stay
+mobile.leaving.sign_out = Sign out anyway
+mobile.leaving.restart = Restart anyway
+mobile.leaving.off = Power off anyway
 mobile.mesh.choose = Continue on another device
 mobile.mesh.choose.hint = Press and hold an app in recent apps, then swipe up to open this list. The person there is asked before it opens.
 mobile.mesh.target.state = opens at the same place

@@ -38,12 +38,13 @@ pub const IOCTL_VERBOTEN: [u64; 2] = [
 ];
 
 /// Verbotene `prctl`-Optionen.
-pub const PRCTL_VERBOTEN: [u64; 7] = [
+pub const PRCTL_VERBOTEN: [u64; 8] = [
     35,          // PR_SET_MM
     0x554c_5208, // PR_ULTAR_ID_WINDOW
     0x554c_520a, // PR_ULTAR_DEVICE_WINDOW
     0x554c_520c, // PR_ULTAR_ID_WINDOW_CELL_ROOT
     0x554c_520e, // PR_ULTAR_ID_WINDOW_FILES
+    0x554c_5213, // PR_ULTAR_CELL_SIGNALS
     0x554c_5220, // PR_ULTAR_PROBE_SMAP
     0x554c_5221, // PR_ULTAR_PROBE_SMEP
 ];

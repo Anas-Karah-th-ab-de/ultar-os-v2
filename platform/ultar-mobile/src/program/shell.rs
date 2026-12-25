@@ -3,8 +3,8 @@
 //! the quick settings, recent apps or search as a sheet over the home screen. Apps open as
 //! windows between the bars; the bars stay.
 
+mod pills;
 mod starts;
-mod watched;
 
 use super::bus::Link;
 use super::figure::Shape;
@@ -48,8 +48,8 @@ pub(super) struct Surfaces {
     pub(super) sheet: Option<Sheet>,
     /// The helper's figure.
     pub(super) figure: Option<Shape>,
-    /// The pill while another device sees this screen, and where it begins (x).
-    watched: Option<(SurfaceId, i32)>,
+    /// The small surfaces below the status bar (`shell/pills.rs`).
+    pills: pills::Pills,
 }
 
 /// The running phone shell.
@@ -126,7 +126,7 @@ impl ShellProgram {
                 home,
                 sheet: None,
                 figure: None,
-                watched: None,
+                pills: Default::default(),
             },
             built: BTreeMap::new(),
             screen,
@@ -163,6 +163,9 @@ impl ShellProgram {
         }
         self.serve_starts();
         self.send_signs();
+        let next = crate::app_leave::look(&mut self.model);
+        self.effects(&next);
+        changed |= !next.is_empty();
         // A notice of the mesh ends by itself.
         let shown = self.model.mesh.notice_at(self.model.now_ms);
         self.model.now_ms = super::now_ms();
@@ -400,7 +403,7 @@ impl ShellProgram {
     /// Where the node of `click` is on the screen (points): the sheet first, then the bars,
     /// then the home screen (tests drive the touch screen with it).
     pub fn locate(&mut self, click: &Click) -> Option<ultar_ui::geom::Rect> {
-        if let Some(rect) = self.locate_watched(click) {
+        if let Some(rect) = self.locate_pill(click) {
             return Some(rect);
         }
         // A device of the choice is a card of the radio group, not a node of its own.
@@ -538,7 +541,7 @@ impl ShellProgram {
     }
 
     /// Builds every surface again; opens or closes the sheet.
-    fn show(&mut self) -> Result<(), ProgramError> {
+    pub(super) fn show(&mut self) -> Result<(), ProgramError> {
         self.follow_look();
         let w = self.screen.w;
         let mut home = self.model.clone();
@@ -555,7 +558,7 @@ impl ShellProgram {
         };
         self.put(self.s.home, bg, b);
         self.show_sheet()?;
-        self.show_watched()
+        self.show_pills()
     }
 
     /// Apps on a page of the home screen's grid, as it was built last.
@@ -570,14 +573,19 @@ impl ShellProgram {
     }
 }
 
+/// What the person kept: the arrangement of the home screen, and where the helper's figure stands.
+pub(super) fn restore(model: &mut Mobile, file: Option<&std::path::Path>) {
+    model.restore_home(file);
+    let figure = crate::model::helper::figure_file(file);
+    model.status.helper.figure.at = figure.and_then(|f| crate::model::helper::load_figure(&f));
+}
+
 /// The model at the start: unlocked, the person's arrangement of the home screen (and where it
 /// is kept), no torch until the power service says.
 fn first_model(options: &Options) -> (Mobile, Option<std::path::PathBuf>) {
     let mut model = Mobile::default();
     let file = crate::model::home::file(options.state.as_deref(), options.user.as_deref());
-    model.restore_home(file.as_deref());
-    let figure = crate::model::helper::figure_file(file.as_deref());
-    model.status.helper.figure.at = figure.and_then(|f| crate::model::helper::load_figure(&f));
+    restore(&mut model, file.as_deref());
     model.unlocked();
     model.hardware.torch = false;
     (model, file)

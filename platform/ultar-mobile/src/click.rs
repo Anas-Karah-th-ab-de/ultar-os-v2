@@ -85,6 +85,10 @@ pub enum Click {
     SignOut,
     /// Power menu: close it.
     PowerCancel,
+    /// The strip while an ending waits for the apps: nothing ends.
+    Stay,
+    /// The strip: end it with the apps still open.
+    Anyway,
     /// Sign-in: check the typed password or PIN.
     Submit,
     /// Sign-in: password ↔ PIN.

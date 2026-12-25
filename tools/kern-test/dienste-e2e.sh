@@ -9,6 +9,7 @@
 # watch telling a new file by the folder's id (OFFEN-PLAN 5.10); the test mode for one's own applications
 # against the practice target, its tool without right and network (OFFEN-PLAN 5.16); the cell the Code-Werkstatt runs tests
 # in, which may only compute (OFFEN-PLAN 11.21); the task service woken with the load of every processor (OFFEN-PLAN 11.22).
+# Services that nobody needs go to rest by themselves and come back with the next call (OFFEN-PLAN 3.6; 10 s instead of a minute).
 # On the Ultar kernel /proc/ultar/rechte shows no root process but dienstetest and ultar-init, and every service with the user,
 # kernel rights and system call filter of its shipped file (SECURITY-AUDIT S-09, plan 5.6). Verdict line: "DIENSTE: ALLES OK".
 # IMG=<esp image> to use a built kernel image (else scripts/build-kern.sh builds one);

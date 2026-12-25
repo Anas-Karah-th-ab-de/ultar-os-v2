@@ -5104,8 +5104,11 @@ version = "0.9.10"
 dependencies = [
  "png 0.17.16",
  "ultar-bus",
+ "ultar-camera",
  "ultar-i18n",
  "ultar-ocr",
+ "ultar-office",
+ "ultar-textscan",
  "ultar-ui",
 ]
 
@@ -9970,7 +9973,9 @@ dependencies = [
  "ultar-codes",
  "ultar-i18n",
  "ultar-mjpeg",
+ "ultar-office",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
  "zune-jpeg",
 ]
@@ -12287,6 +12292,7 @@ dependencies = [
  "ultar-hal",
  "ultar-launcher",
  "ultar-office",
+ "ultar-service",
  "ultar-surface",
  "ultar-ui",
 ]

@@ -23,6 +23,12 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
 - **Eine Person, ein Bestand.** Ohne angemeldete Person startet keine App. Dateien, App-Daten und Rechte gehören der Person, die vorn ist;
   die der anderen liegen unter `/data/ultar/people/`, wo nur der Starter hinkommt. Beim Wechsel tauscht er sie aus. Bricht der Tausch ab,
   liegt danach trotzdem genau eine Person ganz vorn (Linux, 25.12.2026; Wechsel am Gerät, 25.12.2026).
+- **Abmelden, Neustart, Ausschalten** warten auf die offenen Apps, am Rechner (`ultar-desktop`, `model/leave.rs`) wie am Handy (`ultar-mobile`,
+  `app_leave.rs`): Jede wird gebeten zu schließen, eine mit Ungespeichertem fragt selbst. Am Handy kommt sie dafür nach vorn, eine nach der
+  anderen; „Trotzdem“ beendet ohne Warten, „Bleiben“ gar nicht (Linux mit echtem Compositor, 25.12.2026).
+- **Was vor der Trennung da war, gehört dem ersten Verwalter:** Dateien und App-Daten (Starter) ebenso wie die Anordnung des Startbildschirms am
+  Handy, die bis dahin unter `default` lag (`model::home::adopt`). Meldet sich zuerst jemand anderes an, bleibt sie liegen und wird niemandem
+  gezeigt. Ein Gerät ohne Konto schreibt weiter dorthin (Linux, 25.12.2026).
 - **Aufräumen** (Einstellungen: Downloads, Papierkorb, Zwischenspeicher; ab Werk aus) nimmt alte Dateien der Person, die vorn ist, gleich welche
   App sie schrieb, höchstens einmal am Tag. Was keine glaubwürdige Zeit trägt (Uhr noch nicht gestellt), bleibt (Linux, 25.12.2026).
 - **Zweite Datei.** Ist eine App schon offen, öffnet die nächste Datei ein weiteres Fenster oder das vorhandene nimmt sie an.
@@ -72,6 +78,11 @@ Installiert wird über `launcher.install_made`, das nur der App-Builder rufen da
 dessen Name mit `local.` beginnen muss, und ein Verwalter bestätigt es im Systemdialog („Diese App hat dieses Gerät selbst gebaut“).
 Vertraut wird dem Schlüssel danach nirgends; eine neue Fassung kommt nur mit demselben. Andere Geräte nehmen das Paket nicht an.
 
+**Gleiche Namen.** Installierte Apps teilen sich alle Personen eines Geräts, jede signiert mit ihrem eigenen Schlüssel. Bauen zwei eine App „Lager“,
+lehnt der Starter die zweite ab, bevor er jemanden fragt (`ERROR_NAME_TAKEN`), auch wenn die erste entfernt ist und ihre Daten noch da sind. Der
+App-Builder sagt, dass der Name jemand anderem gehört, und bietet „Lager 2“ an; mit dem neuen Namen bekommt das Projekt eine eigene Kennung, und
+beide Apps liegen nebeneinander. Der Helfer hört denselben Grund und schlägt einen Namen vor (Linux mit echtem Starter, 25.12.2026).
+
 Die Rechte leitet `kit.rs` aus dem Bauplan ab: Kamera und Dateiauswahl bekommt nur, wer den Baustein hat. Die Kamera darf im
 Standardprofil nur eine App dieses Geräts anmelden (`Profile::of`), keine aus dem Store.
 
@@ -103,8 +114,25 @@ Netzfreigabe und Ultar-Konto als Ziel fehlen.
 | Webadresse | Frage mit dem Namen der Seite, dann `launcher.resolve` und `launcher.start`; Warnung ohne Verschlüsselung, bei einem Namen vor „@“ und bei fremden Buchstaben |
 | WLAN-Code | `settings://wifi/join?…` (`ultar-bus`, `NetCode`): Die Einstellungen fragen, erst dann wird verbunden. Das Kennwort steht im Aufruf und im Feld des Dialogs, nie im Bild, in der Zwischenablage oder im Protokoll |
 
+Im Reiter „Dokument“ liest „Text erkennen“ das Blatt, das die Kamera zeigt, geradegerückt wie eine Seite, und bietet den Text zum
+Kopieren an. Die gescannten Seiten liest der Dienst nebenher; ihre Worte liegen im PDF unsichtbar über dem Bild. Wer speichert, bevor
+alles gelesen ist, wartet kurz oder nimmt „Ohne Text speichern“ (`app_text.rs`; Linux, 25.12.2026).
+
 Anordnung: Fenster ab 760 Punkten in einer Zeile, darunter eine eigene Zeile für Zoom und Selbstauslöser, unter 480 Punkten Höhe
 alles neben dem Bild (`apps/ultar-camera/src/app_bar.rs`). Eine Kamera mit beweglichem Objektiv wird noch nicht gesteuert.
+
+## Schwärzen
+
+Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wörter an oder zieht Bereiche auf.
+
+| App | Was geschieht | Code |
+|---|---|---|
+| PDF-Leser | Die Seite wird gezeichnet, geschwärzt und als Bild an ihre Stelle gesetzt; die Worte außerhalb der Flächen bleiben als unsichtbarer Text. Die Datei entsteht neu, nur aus dem, was noch gebraucht wird: ohne frühere Fassungen, alte Seite, Links, Notizen und Felder dieser Seite, Strukturbaum und Signaturen | `ultar-office` `pdfedit/redact.rs`, `ultar-pdf` `edit_black.rs` |
+| Bilder | Die Bildpunkte werden übermalt; gespeichert wird eine neue Datei | `ultar-images` `app_black.rs` |
+
+Bevor der PDF-Leser die neue Datei nimmt, öffnet er sie wieder: Ist eine Fläche nicht schwarz oder ein Wort darin noch lesbar, gibt es
+keine Datei. Bis zum Speichern bringt „Rückgängig“ alles zurück. Beleg: Linux, 25.12.2026, auch an Dateien aus Chrome und LibreOffice.
+Die Tafeln sind Entwürfe (`design/entwuerfe/texterkennung.py`); die Freigabe des Inhabers steht aus.
 
 ## Programme anderer Systeme
 
@@ -125,6 +153,7 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | `/data` | sein eigener Ordner. Verknüpfungen darin legt es selbst an, und nur es selbst folgt ihnen (Entscheidung E-11) |
 | `/dev` | `null`, `zero`, `random`, `urandom`, eigene Terminals; `stdin`, `stdout`, `stderr`, `fd`; `shm` ist sein eigenes `/tmp` |
 | Fenster | die Brücke `ultar-wayland`; zieht die Person am Rand, erfährt das Programm „wird gezogen“, sonst bliebe Wine bei seiner Größe |
+| Signale | Prozesse derselben Kennung dürfen einander wecken und beenden, wie unter Linux (Entscheidung E-12); Wines Server braucht das |
 | Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
 
 Der Dienst läuft als eigener Benutzer, nicht als root. In seinen Zellen richtet er Geräteknoten und Rechte so ein, dass die App sie
@@ -161,6 +190,7 @@ tools/kern-test/foreign-app-kern.sh   # ihr Fenster auf dem Kern
 tools/foreign/geraet-fremd.sh         # am Gerät
 tools/kern-test/kamera-e2e.sh         # Kamera am Kern, auch zwei zugleich
 cargo test -p ultar-camera            # Fenster mit gespielter Kamera
+cargo test -p ultar-pdf -p ultar-images --test black   # Schwärzen; geprüft an der geschriebenen Datei
 ```
 
 ## Vertiefung im Archiv

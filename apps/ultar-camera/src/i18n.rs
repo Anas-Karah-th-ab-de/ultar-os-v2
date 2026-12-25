@@ -1,4 +1,5 @@
-//! The app's texts (`locales/*.ftl`, Arabic first) and the toolkit's, in one translator.
+//! The app's texts (`locales/*.ftl`, Arabic first), those of the text card and the toolkit's, in
+//! one translator.
 
 use ultar_i18n::{Lang, Part, Translator};
 
@@ -17,5 +18,6 @@ pub fn translator(lang: Lang) -> Translator {
     let mut tr = Translator::new(lang);
     // The catalogs are part of the binary and tested; a parse error leaves keys visible.
     let _ = tr.add_part(&PART);
+    ultar_textscan::i18n::add_to(&mut tr);
     tr
 }

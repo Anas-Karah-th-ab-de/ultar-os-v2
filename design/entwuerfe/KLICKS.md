@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **110 Tafeln, 2177 klickbare Elemente**, davon 240 neue Aktionen.
+Gesamt: **122 Tafeln, 2360 klickbare Elemente**, davon 269 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -29,6 +29,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [LoginOpening](vorschau/LoginOpening.png) | 1.6 | Anmeldebildschirm · dunkel · Arabisch: nach dem Abmelden stehen alle Konten da; erst wenn Dateien und App-Daten der neuen Person liegen, geht der Schirm auf – misslingt das, bleibt er mit dem Grund stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [LoginByName](vorschau/LoginByName.png) | 1.6 | Anmeldebildschirm · hell · Arabisch: sind die Konten nicht gelistet (Einstellung „Benutzer bei der Anmeldung zeigen“ aus), tippt man den Namen; „PIN“ steht immer da und verrät nichts (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CompactSignOut](vorschau/CompactSignOut.png) | 1.6 | Kompakt · dunkel · Arabisch: „Abmelden“ im Menü Ein/Aus (nur, wenn noch jemand ein Konto hat) nennt die offenen Apps und fragt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactLeaving](vorschau/CompactLeaving.png) | 1.6 | Kompakt · dunkel · Arabisch: Abmelden, Neustart und Ausschalten warten auf die Apps. Die mit Ungespeichertem kommt nach vorn und fragt selbst, eine nach der anderen; der Streifen sagt, was wartet (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CompactSignIn](vorschau/CompactSignIn.png) | 1.6 | Kompakt · hell · Englisch: nach dem Abmelden wählt man, wer sich anmeldet; an einer gesperrten Sitzung stehen die anderen nicht (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [TasksPerformance](vorschau/TasksPerformance.png) | 11.22 | Aufgaben, Leistung · dunkel · Arabisch: je Messwert eine Karte mit den letzten zwei Minuten; zwei Ströme (Netz, Platte) stehen über und unter der Grundlinie, die Seite unterscheidet sie, nicht nur die Farbe (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [TasksPerformancePhone](vorschau/TasksPerformancePhone.png) | 11.22 | Aufgaben, Leistung am Handy · hell · Englisch: die Karten untereinander, die Prozessoren in drei Spalten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -88,6 +89,16 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [CameraCodeBar](vorschau/CameraCodeBar.png) | 9.11 | Kamera, Code · hell · Englisch: Ein Strichcode nennt seine Art und seine Nummer; sie lässt sich kopieren (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 11 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsWifiCode](vorschau/SettingsWifiCode.png) | 9.11 | Einstellungen, WLAN · hell · Englisch: Das Netz aus einem gescannten Code; verbunden wird erst nach „Verbinden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 40 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsWifiOpen](vorschau/SettingsWifiOpen.png) | 9.11 | Einstellungen, WLAN · dunkel · Arabisch: Ein offenes Netz aus einem Code ist eine Frage ohne Eingabe; „Abbrechen“ hat die Tastatur (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 39 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [FilesText](vorschau/FilesText.png) | 5.2b | Dateien · „Text scannen“ im Menü eines Bildes · dunkel · Arabisch: die erkannten Zeilen, einzeln, alle oder als Tabelle zu kopieren; gelesen wird auf dem Gerät (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 30 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [FilesTextMenu](vorschau/FilesTextMenu.png) | 5.2b | Dateien · hell · Englisch: „Text scannen“ steht im Menü eines einzelnen Bildes; bei anderen Dateien und bei mehreren fehlt der Eintrag (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 28 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [PdfText](vorschau/PdfText.png) | 5.7 | PDF · dunkel · Arabisch: Wörter einer gescannten Seite sind markiert; „Als Tabelle kopieren“ hält Zeilen und Spalten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [PdfTextReading](vorschau/PdfTextReading.png) | 5.2b | PDF · hell · Englisch: „Text erkennen“ liest Seite für Seite neben dem Fenster; „Anhalten“ behält, was schon gelesen ist (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [PdfBlack](vorschau/PdfBlack.png) | 5.7 | PDF · hell · Englisch: Schwärzen – Wörter antippen oder Bereiche aufziehen; bis zur Bestätigung scheint das Wort durch (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [PdfBlackAsk](vorschau/PdfBlackAsk.png) | 5.7 | PDF · dunkel · Arabisch: die Frage sagt, was endgültig weg ist – Text, Bildpunkte, frühere Fassungen; „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ImagesText](vorschau/ImagesText.png) | 5.7 | Bilder · dunkel · Englisch: jede erkannte Zeile ist im Bild umrandet, auch eine schräge, und lässt sich antippen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 12 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactImagesBlack](vorschau/CompactImagesBlack.png) | 5.7 | Bilder am Handy · hell · Arabisch: die Leiste bricht um; geschwärzt werden die Bildpunkte, gespeichert wird eine neue Datei (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraDocument](vorschau/CameraDocument.png) | 5.2b, 5.7 | Kamera, Dokument · hell · Englisch: nach „Als PDF speichern“ wartet die Datei auf den Text ihrer Seiten; wer nicht warten will, speichert ohne ihn (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 15 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactCameraText](vorschau/CompactCameraText.png) | 5.2b | Kamera am Handy, Dokument · dunkel · Arabisch: „Text erkennen“ liest das Blatt, das die Kamera gerade zeigt, und legt den Text in ein Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 20 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsDeveloper](vorschau/SettingsDeveloper.png) | 7.6a | Einstellungen › Freigaben › Entwicklerzugang · dunkel · Arabisch: Schalter, erlaubte Schlüssel mit Fingerabdruck; Hinzufügen und Entfernen bestätigt ein Verwalter im Systemdialog; der Sperrbildschirm zeigt den offenen Zugang (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 41 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [AssistantCloudLimits](vorschau/AssistantCloudLimits.png) | 5.8 | Einstellungen › Assistent, Karte „Cloud-Modell“ · hell · Englisch: Anfragen des Tages und Tokens des Monats mit eigener Grenze; darüber der Hinweis, wenn eine erreicht ist; der gekaufte Helfer-Schlüssel zählt für sich (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 38 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsSoundRoutes](vorschau/SettingsSoundRoutes.png) | 8.2c | Einstellungen › Ton · dunkel · Arabisch: je App, die spielt, Lautstärke und Ausgang; für Anrufe eigener Ausgang und eigenes Mikrofon. Nur mit mehr als einem Gerät (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -118,6 +129,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [SheetSpell](vorschau/SheetSpell.png) | 11.23 | Tabelle · hell · Englisch: dieselbe Frage nennt Blatt und Zelle; Formeln und Zahlen werden nicht geprüft (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [KitImport](vorschau/KitImport.png) | 11.13 | Gebaute App (Vorlage Lager) · dunkel · Arabisch: die gewählte Tabelle ist gelesen; nichts ist übernommen, bevor die Person es sagt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [KitScan](vorschau/KitScan.png) | 11.13 | Gebaute App · hell · Englisch: die Kamera liest einen Strich- oder QR-Code; er zählt, wenn ihn zwei Bilder nacheinander zeigen, dann ist sie wieder frei (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BuilderNameTaken](vorschau/BuilderNameTaken.png) | 11.13 | App-Builder · hell · Englisch: der Name gehört auf diesem Gerät schon der App einer anderen Person; angeboten wird ein anderer, unter dem sie daneben eingebaut wird (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupStart](vorschau/BackupStart.png) | 11.23 | Datensicherung · dunkel · Arabisch: noch keine; einrichten oder eine öffnen, die schon auf einem Laufwerk liegt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupSetup](vorschau/BackupSetup.png) | 11.23 | Datensicherung · hell · Englisch: Laufwerk und Passphrase, zweimal; ein eben eingestecktes Laufwerk erscheint von selbst (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupHome](vorschau/BackupHome.png) | 11.23 | Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; ohne Laufwerk sind die drei Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -401,7 +413,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | تسجيل الخروج | `mobile.power.signout` | In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press they end and the sign-in offers everybody with an account. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
+| 1 | تسجيل الخروج | `mobile.power.signout` | In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press each is asked to close, one with unsaved work asks its own question first; then the sign-in offers everybody with an account. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
 | 2 | إلغاء | `mobile.power.cancel` | Closes the question; nothing ends. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
 | 3 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 4 | ابحث في الهاتف | `mobile.search` | Opens the search of the phone (apps, settings, files, Store) with the keyboard up; same sources as the Overview search. | vorhanden |
@@ -414,6 +426,18 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 11 | الإعدادات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
 | 12 | المساعد | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
 | 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CompactLeaving (7)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | البقاء | `mobile.leaving.stay` | Signing out, the restart or switching off is given up; the app stays open as it is. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
+| 2 | تسجيل الخروج على أي حال | `mobile.leaving.anyway` | Ends the apps that are still open without waiting any longer; what they did not save is lost. | NEU (1.6, Definition im Entwurf, Freigabe offen) |
+| 3 | حفظ | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 4 | عدم الحفظ | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 5 | إلغاء | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 6 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 7 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
 ## CompactSignIn (7)
 
@@ -1642,6 +1666,224 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 38 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 39 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
+## FilesText (30)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إيصال.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 2 | رسالة.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 3 | إغلاق | `text.close` | Puts the text away (Escape). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 4 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 5 | نسخ الكل | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 6 | شاي | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 7 | 3.50 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 8 | قهوة | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 9 | 4.20 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 10 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 11 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
+| 12 | ابحث هنا | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
+| 13 | أين يُبحث | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | vorhanden |
+| 14 | عرض كقائمة | `files.view` | Switches the folder between grid and list. | vorhanden |
+| 15 | جزء المعاينة | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | vorhanden |
+| 16 | جهتان متجاورتان | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | vorhanden |
+| 17 | المجلد الرئيسي | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | vorhanden |
+| 18 | المستندات | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | vorhanden |
+| 19 | البداية | `files.start` | Opens the start page: pinned folders and recently used files. | vorhanden |
+| 20 | هذا الجهاز | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | vorhanden |
+| 21 | المجلد الرئيسي | `files.place` | Opens the place in this window. | vorhanden |
+| 22 | المستندات | `files.place` | Opens the place in this window. | vorhanden |
+| 23 | التنزيلات | `files.place` | Opens the place in this window. | vorhanden |
+| 24 | الصور | `files.place` | Opens the place in this window. | vorhanden |
+| 25 | إخراج ذاكرة KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
+| 26 | ذاكرة KINGSTON | `files.drive` | Opens the mounted drive in this window. | vorhanden |
+| 27 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
+| 28 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 29 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 30 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## FilesTextMenu (28)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Open | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 2 | Scan text | `text.scan` | Reads the text in the selected picture on this device; the window shows what was found, line by line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | Copy | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 4 | Rename | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 5 | Move to trash | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 6 | Receipt.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 7 | Letter.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 8 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 9 | Forward | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
+| 10 | Search here | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
+| 11 | Search where | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | vorhanden |
+| 12 | Show as list | `files.view` | Switches the folder between grid and list. | vorhanden |
+| 13 | Preview pane | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | vorhanden |
+| 14 | Two sides | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | vorhanden |
+| 15 | Home | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | vorhanden |
+| 16 | Documents | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | vorhanden |
+| 17 | Start | `files.start` | Opens the start page: pinned folders and recently used files. | vorhanden |
+| 18 | This device | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | vorhanden |
+| 19 | Home folder | `files.place` | Opens the place in this window. | vorhanden |
+| 20 | Documents | `files.place` | Opens the place in this window. | vorhanden |
+| 21 | Downloads | `files.place` | Opens the place in this window. | vorhanden |
+| 22 | Pictures | `files.place` | Opens the place in this window. | vorhanden |
+| 23 | Eject KINGSTON drive | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
+| 24 | KINGSTON drive | `files.drive` | Opens the mounted drive in this window. | vorhanden |
+| 25 | Trash | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
+| 26 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 27 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 28 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## PdfText (16)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | التعرّف على النص | `pdf.text.scan` | Reads every page that is a picture. The words then lie invisibly over the picture: the document can be searched, marked and copied. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | نسخ | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 4 | حفظ | `pdf.text.save` | Saves the recognised words into the file (Ctrl+S); every other program finds them there. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 5 | إغلاق | `text.close` | Puts the text away (Escape). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 6 | شاي | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 7 | 3.50 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 8 | قهوة | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 9 | 4.20 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 10 | المجموع | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 11 | 7.70 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 12 | نص | `pdf.text` | Shows or hides the text bar; while it is shown, dragging marks words. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 13 | تعديل | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | NEU (11.3, Definition im Entwurf, Freigabe offen) |
+| 14 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## PdfTextReading (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Stop | `text.stop` | Stops the reading; what was read so far stays. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | Copy | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | Copy as table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 4 | Save | `pdf.text.save` | Saves the recognised words into the file (Ctrl+S); every other program finds them there. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 5 | Close | `text.close` | Puts the text away (Escape). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 6 | Tee | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 7 | 3.50 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 8 | Coffee | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 9 | 4.20 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 10 | Text | `pdf.text` | Shows or hides the text bar; while it is shown, dragging marks words. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 11 | Edit | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | NEU (11.3, Definition im Entwurf, Freigabe offen) |
+| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## PdfBlack (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Black out | `black.go` | Blacks out for good. In a document it asks first; in a picture the pixels are painted over, and undo brings them back until the picture is saved. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 2 | Discard | `black.discard` | Takes all marks back; nothing was changed. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 3 | Tenant: | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 4 | Anna | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 5 | Berger | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 6 | Rent: | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 7 | 850 | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 8 | EUR | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 9 | Text | `pdf.text` | Shows or hides the text bar; while it is shown, dragging marks words. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 10 | Edit | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | NEU (11.3, Definition im Entwurf, Freigabe offen) |
+| 11 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## PdfBlackAsk (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إلغاء | `black.no` | Changes nothing (has the focus). | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 2 | حجب | `black.yes` | The text under the marks leaves the document – also its hidden text, its picture parts and its earlier versions. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 3 | حجب | `black.go` | Blacks out for good. In a document it asks first; in a picture the pixels are painted over, and undo brings them back until the picture is saved. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 4 | تجاهل | `black.discard` | Takes all marks back; nothing was changed. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 5 | المستأجر: | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 6 | أنس | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 7 | الإيجار: | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 8 | 850 | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 9 | نص | `pdf.text` | Shows or hides the text bar; while it is shown, dragging marks words. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 10 | تعديل | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | NEU (11.3, Definition im Entwurf, Freigabe offen) |
+| 11 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 12 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## ImagesText (12)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Text | `images.text` | Reads the text in the picture and shows or hides the text bar. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 2 | Copy all | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | Copy as table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 4 | Black out | `black.start` | Marks what is to be blacked out: tap words, or drag a box over anything. Marked words are taken over at once. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 5 | Close | `text.close` | Puts the text away (Escape). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 6 | Tee | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 7 | 3.50 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 8 | Coffee | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 9 | 4.20 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 10 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 11 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 12 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactImagesBlack (7)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | نص | `images.text` | Reads the text in the picture and shows or hides the text bar. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 2 | حجب | `black.go` | Blacks out for good. In a document it asks first; in a picture the pixels are painted over, and undo brings them back until the picture is saved. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 3 | تجاهل | `black.discard` | Takes all marks back; nothing was changed. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 4 | شاي | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 5 | 3.50 | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 6 | قهوة | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 7 | 4.20 | `black.mark` | Marks this word, or takes the mark back. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+
+## CameraDocument (15)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Read text | `camera.text` | Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | Discard pages | `camera.discard` | Throws the scanned pages away. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | Save without the text | `camera.finish.now` | Shown while pages are still being read: saves at once, without the text that is missing. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 4 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 5 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 6 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | Scan page | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | How pages are stored | `camera.tone` | How the pages are stored: in colour, in grey, or black writing on white paper. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 10 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 11 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 12 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 13 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 14 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 15 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactCameraText (20)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | التعرّف على النص | `camera.text` | Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | حفظ كملف PDF | `camera.finish` | Saves the pages as one PDF; their words lie invisibly over the pictures. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 3 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 7 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 10 | كيف تُحفظ الصفحات | `camera.tone` | How the pages are stored: in colour, in grey, or black writing on white paper. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 11 | مسح الصفحة | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 12 | شاي | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 13 | 3.50 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 14 | قهوة | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 15 | 4.20 | `text.line` | Copies this one line. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 16 | نسخ الكل | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 17 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 18 | إغلاق | `text.close` | Puts the text away (Escape). | NEU (5.2b, Definition im Entwurf, Freigabe offen) |
+| 19 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 20 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
 ## SettingsDeveloper (41)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
@@ -2772,6 +3014,19 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 2 | Minimize | `win.min` | Minimises the window. | vorhanden |
 | 3 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 4 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BuilderNameTaken (8)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Check | `appbuilder.check` | Checks the project and lists what is missing. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 2 | Build package | `appbuilder.build` | Checks the project, packs it and signs it with the key of this device. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 3 | Install for testing | `appbuilder.install` | Hands the built package to the launcher; an administrator agrees in the system dialog. Off until a package is built. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 4 | Project folder | `appbuilder.project` | The folder of the app project, typed; Enter checks it. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 5 | Install as “Lager 2” | `appbuilder.rename` | Only when somebody else built an app of this name on this device: gives the app the name offered, builds it and installs it beside the other one. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 6 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 7 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 8 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 ## BackupStart (5)
 

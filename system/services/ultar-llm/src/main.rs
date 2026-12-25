@@ -72,11 +72,11 @@ fn main() {
                 println!("{}", serde_json::to_string_pretty(&json!({"recommend": r, "catalog": ultar_llm::models::CATALOG})).unwrap());
             } else {
                 println!("Gerät: {} · {} · GPU {}", r.why, r.cpu, r.gpu.clone().unwrap_or_else(|| "–".into()));
-                println!("Empfohlen: Gespräch/Werkzeuge = {}, Bilder = {}", r.chat, r.vision.unwrap_or("– (zu wenig Speicher)"));
+                println!("Empfohlen: Gespräch/Werkzeuge = {}, Bilder = {}", r.chat.unwrap_or("– (feste Befehle oder ein anderes eigenes Gerät)"), r.vision.unwrap_or("– (zu wenig Speicher)"));
                 if cmd == "catalog" {
                     println!();
                     for e in ultar_llm::models::CATALOG {
-                        let mark = if e.id == r.chat || Some(e.id) == r.vision { "★" } else { " " };
+                        let mark = if [r.chat, r.vision].contains(&Some(e.id)) { "★" } else { " " };
                         println!("{mark} {:<16} {:<26} {:>6} MB Datei, {:>6} MB RAM  {}  HF {}{}", e.id, e.name, e.size_mb, e.ram_mb, e.langs, e.hf_repo, if e.ollama.is_empty() { String::new() } else { format!(" · Ollama {}", e.ollama) });
                     }
                     println!("\nLaden: ultar-llm pull <id>   (Ollama: <id>@ollama)");

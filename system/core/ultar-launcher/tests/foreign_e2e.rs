@@ -92,7 +92,7 @@ r end ok
 shift
 exec "$@"
 "#,
-        folders = [foreign::folders::PROBE, foreign::devnames::PROBE].concat(),
+        folders = [foreign::folders::PROBE, foreign::devnames::PROBE].join("\n"),
         secret = secret.display()
     )
 }

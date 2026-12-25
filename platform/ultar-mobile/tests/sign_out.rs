@@ -1,15 +1,17 @@
 //! Signing out on the phone (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`): one person at a
-//! time, so the person's apps end – the open ones are named first; whoever signs in next gets a
-//! phone shell of their own. And the sign-in's choice of people.
+//! time, so the person's apps end – the open ones are named first and then asked one by one, as
+//! before a restart and switching off; whoever signs in next gets a phone shell of their own. And
+//! the sign-in's choice of people.
 
 mod common;
 
 use common::*;
 use ultar_bus::messages::auth::UserInfo;
 use ultar_lock_core::{LockState, Stage};
+use ultar_mobile::app_leave::{self, look, CLOSE_MS};
 use ultar_mobile::click::Click;
-use ultar_mobile::model::{Mobile, Screen};
-use ultar_mobile::view::{build_lock, lock::Cover, Built};
+use ultar_mobile::model::{Mobile, Screen, WinAction, Window};
+use ultar_mobile::view::{self, build_lock, lock::Cover, Built, Part};
 use ultar_mobile::{Effect, MobileApp};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::widgets::Label;
@@ -42,7 +44,6 @@ fn signing_out_is_offered_where_somebody_else_has_an_account() {
 
 #[test]
 fn the_open_apps_are_named_before_they_end() {
-    use ultar_mobile::model::Window;
     for lang in [Lang::Ar, Lang::De, Lang::En] {
         let mut a = menu(2, true, lang);
         a.model.windows = ["org.ultar.files", "org.ultar.browser", "org.ultar.files"]
@@ -69,8 +70,102 @@ fn the_open_apps_are_named_before_they_end() {
         assert!(!a.model.power_menu && !a.model.status.session.asks);
         tap(&mut a, &Click::Power);
         tap(&mut a, &Click::SignOut);
-        assert_eq!(tap(&mut a, &Click::SignOut), vec![Effect::SignOut]);
+        let close = |id: u32| Effect::Window(id, WinAction::Close);
+        let asked = tap(&mut a, &Click::SignOut);
+        assert_eq!(asked, [close(1), close(2), close(3)], "nothing ends yet");
         assert!(!a.model.power_menu && !a.model.status.session.asks);
+    }
+}
+
+fn window(id: u32, app: &str) -> Window {
+    Window {
+        id,
+        app: app.into(),
+        title: String::new(),
+        minimized: true,
+        focused: false,
+        waiting: false,
+    }
+}
+
+/// A restart, switching off and signing out: each waits for the apps, shows the ones that stay one
+/// after the other, and happens once.
+#[test]
+fn what_ends_the_apps_waits_for_each_of_them() {
+    let shown = |id: u32| vec![Effect::Window(id, WinAction::Activate)];
+    for (click, happens) in [
+        (Click::PowerRestart, Effect::Restart),
+        (Click::PowerOff, Effect::PowerOff),
+        (Click::SignOut, Effect::SignOut),
+    ] {
+        let mut a = menu(2, false, Lang::De);
+        a.model.windows = vec![window(4, "org.ultar.files"), window(7, "org.ultar.editor")];
+        a.model.now_ms = 50_000;
+        a.rebuild().unwrap();
+        if click == Click::SignOut {
+            tap(&mut a, &click);
+        }
+        assert_eq!(tap(&mut a, &click).len(), 2, "{click:?}: both are asked");
+        let m = &mut a.model;
+        assert_eq!((m.screen, m.power_menu), (Screen::Home, false));
+        m.now_ms += CLOSE_MS - 1;
+        assert!(look(m).is_empty(), "they may close by themselves");
+        assert!(app_leave::shown(m).is_none());
+        m.now_ms += 1;
+        assert_eq!(look(m), shown(7), "the topmost that stays");
+        assert!(look(m).is_empty(), "once");
+        assert_eq!(app_leave::shown(m).unwrap().1.id, 7);
+        m.windows.pop();
+        assert_eq!(look(m), shown(4), "then the next, at once");
+        // one that opened meanwhile is asked too
+        m.windows = vec![window(9, "org.ultar.sheet")];
+        let also = Effect::Window(9, WinAction::Close);
+        assert_eq!(look(m), [shown(9), vec![also]].concat());
+        m.windows.clear();
+        assert_eq!(look(m), [happens]);
+        assert!(look(m).is_empty() && m.status.session.waiting.is_none());
+    }
+}
+
+/// The strip names the app that is still open, in every language, fits the narrowest phone and
+/// offers both ways; staying ends nothing, "anyway" does.
+#[test]
+fn the_strip_names_the_app_and_offers_both_ways() {
+    use ultar_ui::{audit, paint::PaintEnv, tokens::InputMode, ui::Ui, Size};
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        let mut a = menu(2, false, lang);
+        a.model.windows = vec![window(1, "org.ultar.editor")];
+        a.model.now_ms = 1_000;
+        a.rebuild().unwrap();
+        tap(&mut a, &Click::PowerOff);
+        a.model.now_ms += CLOSE_MS;
+        look(&mut a.model);
+        for (width, theme) in [(320.0, ThemeKind::Light), (360.0, ThemeKind::Dark)] {
+            let env = PaintEnv::new(lang, theme);
+            let tr = ultar_mobile::i18n::translator(lang).unwrap();
+            let screen = Size::new(width, 640.0);
+            let mut ui = Ui::new(env, InputMode::Touch, screen, tr).unwrap();
+            let built = view::build(&mut ui, &a.model, Part::Leaving).unwrap();
+            let size = ui.content_size();
+            assert!(size.w <= width && size.h < 160.0, "{lang:?}: {size:?}");
+            ui.set_size(size).unwrap();
+            let (canvas, drawn) = audit::record(|| ultar_ui::snapshot::render(&mut ui).unwrap());
+            keep(&canvas, &format!("personen-streifen-{lang:?}-{width}").to_lowercase());
+            let problems = audit::problems(&drawn);
+            assert!(problems.is_empty(), "{lang:?} {width}: {problems:?}");
+            assert!(drawn.texts.iter().all(|t| !t.text.contains('…')), "{lang:?} {width}");
+            for click in [Click::Stay, Click::Anyway] {
+                let node = built.node(&click).unwrap();
+                assert!(ui.rect(node).unwrap().h >= 44.0, "a finger hits it");
+            }
+        }
+        let mut stays = a.model.clone();
+        let mut effects = Vec::new();
+        ultar_mobile::app::apply_click(&mut stays, Click::Stay, 8, &mut effects);
+        stays.windows.clear();
+        assert!(effects.is_empty() && look(&mut stays).is_empty());
+        ultar_mobile::app::apply_click(&mut a.model, Click::Anyway, 8, &mut effects);
+        assert_eq!(effects, [Effect::PowerOff]);
     }
 }
 

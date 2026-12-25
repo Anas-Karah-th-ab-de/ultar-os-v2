@@ -60,9 +60,28 @@ Die Tafeln dieser Teile sind Entwürfe (`design/entwuerfe/ayo.py`, 25.12.2026); 
 
 ## Text aus Bildern
 
-`ultar-ocrd` liest Arabisch, Deutsch und Englisch aus Bildern, auf dem Gerät und ohne Netz (Linux mit den echten Modellen, 02.12.2026; am Gerät
-offen). Fragen darf ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert wird nichts. Apps nehmen dafür die gemeinsame Karte
-`apps/ultar-textscan`: Zeilen einzeln, alles oder als Tabelle kopieren. Welche Apps den Befehl schon haben, steht unter OFFEN-PLAN 5.2b.
+`ultar-ocrd` (`system/services/ultar-ocr`) liest arabische und lateinische Schrift aus Bildern, auf dem Gerät und ohne Netz. Fragen darf
+ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert und protokolliert wird nichts. Er läuft nur bei Bedarf.
+
+| Schritt | Was geschieht | Code |
+|---|---|---|
+| Zeilen finden | Ein Modell zeigt, wo Text steht. Jede Zeile wird gelesen, wie sie liegt: schräg, auf der Seite, auf dem Kopf | `find.rs`, `lay.rs` |
+| Lesen | ein Modell für Arabisch, eines für lateinische Zeilen mit ß und Akzenten (PP-OCRv5, Herkunft in `ocr/README.md`) | `read.rs` |
+| Zahlen in arabischen Zeilen | Jede Zahl wird ausgeschnitten und von beiden Modellen noch einmal gelesen. Punkte, Doppelpunkte und Nullen zwischen arabisch-indischen Ziffern erkennt der Dienst an der Form der Tinte. Die Ziffern bleiben, wie sie dastehen | `numbers.rs`, `signs.rs` |
+| Antwort | je Zeile Text, Ort, Drehung, Sicherheit und der Platz jedes Zeichens | `ultar_bus::messages::ocr` |
+
+Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz.
+
+Die Apps teilen sich `apps/ultar-textscan`: die Frage an den Dienst, die Karte mit den Zeilen, die Worte mit ihrem Platz.
+
+| App | Was die Person damit kann |
+|---|---|
+| Dateien | „Text scannen“ im Menü eines Bildes |
+| Kamera | „Text erkennen“ liest das Blatt vor der Kamera; gescannte Seiten werden ein durchsuchbares PDF |
+| PDF-Leser | „Text erkennen“ liest Seiten, die nur ein Bild sind; danach lassen sie sich durchsuchen und markieren, „Speichern“ legt die Worte unsichtbar über das Bild |
+| Bilder | erkannte Zeilen antippen; [Schwärzen](apps.md#schwärzen) |
+
+„Als Tabelle kopieren“ macht aus Zeilen gleicher Höhe eine Reihe und trennt die Spalten mit Tabulatoren (`table`).
 
 ## Modelle
 
@@ -75,7 +94,67 @@ Marken von Qwen, DeepSeek, GLM, Mistral, gpt-oss, Gemma 4, Cohere und weiteren. 
 Antwort, und Gedachtes kommt nie als Antwort an.
 
 Ein Modellpaket ist ein signiertes Manifest mit geprüften Teilen und enthält nur Daten, nie Programme. Ohne Modell versteht der
-Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch nicht festgelegt (OFFEN-PLAN 5.1a).
+Helfer feste Befehle und antwortet aus dem Handbuch.
+
+### Welches Modell
+
+Empfohlen wird nur, was mit den Anfragen des Helfers gemessen ist und unter Apache-2.0 oder MIT steht (`ultar-llm`
+`models/catalog.rs`); jedes andere Modell kann man selbst wählen. Geladen wird genau die gemessene Datei (SHA-256 im Katalog).
+
+| Gerät | Modell |
+|---|---|
+| PC ab 40 GB, auf dem eine Grafikeinheit rechnet | Qwen3.6 35B-A3B (als Paket: Qwen4 35B-A3B) |
+| PC ab 8 GB, Handy ab 12 GB | Ministral 3 3B |
+| PC ab 5 GB, Handy ab 8 GB | Qwen3 1,7B |
+| weniger Speicher, oder ein Prozessor ohne AVX2 bzw. dotprod | keins: feste Befehle, oder das Modell eines anderen eigenen Geräts |
+
+Gemessen wird mit `modelltest` im JSON-Modus, wie der Helfer fragt; richtig heißt: das passende Werkzeug mit dem passenden Wert.
+
+| Modell | Datei | Speicher | 18 einfache Anfragen (ar · de · en) | 28 schwerere (ar · de · en) | Zeit je Anfrage |
+|---|---|---|---|---|---|
+| Qwen3.6 35B-A3B Q4_K_XL | 22,9 GB | Grafik | 36 von 36 in zwei Läufen | 54 von 56 | 3–7 s |
+| Ministral 3 3B Q4_K_M | 2,1 GB | 4,6 GB | 18 (6 von 6 · 6 von 6 · 6 von 6) | 26 (8 von 10 · 8 von 8 · 10 von 10) | 13–17 s |
+| Qwen3 1,7B Q4_K_M | 1,1 GB | 2,9 GB | 15 (6 von 6 · 3 von 6 · 6 von 6) | nicht zu Ende | 16 s |
+| Qwen2.5 0,5B Q4_K_M | 0,4 GB | – | 9 | – | 19 s |
+
+Die beiden kleinen: G1 unter Linux, Prozessor mit AVX2, 4 Fäden neben anderen Bauten, 25.12.2026; Speicher mit 8192 Token Kontext. Das
+große: Grafikeinheit, 14.12.2026. Qwen2.5: 02.12.2026. Bei den schwereren Anfragen verlor sich Qwen3 1,7B in langen Ketten von
+Schritten; neben den Bauten lief dabei die Zeit ab.
+
+- **Arabisch:** Ministral trifft die Werkzeuge besser, schreibt aber holprig, mischt Schriften und gab einmal eine richtige Fundstelle
+  falsch wieder. Qwen3 1,7B schreibt sauberer, trifft deutsche Befehle aber nur zur Hälfte. Vorgabe ist Ministral: Ein falsches
+  Werkzeug wiegt schwerer als ein holpriger Satz, und Handlungen und Zustände sagt der Helfer dann mit eigenen Worten an.
+- **Zeit:** Ohne Grafikeinheit bleibt es bei 3 Milliarden Parametern, egal wie viel Speicher da ist: Qwen2.5 7B brauchte auf dem
+  Prozessor rund 2 Minuten je Anfrage. Ohne AVX2 liest ein Prozessor vier- bis sechsmal so langsam ein, das wäre über eine Minute.
+- **Größe:** Unter 1,7 Milliarden Parametern reicht es nicht; Ungemessenes wird nicht empfohlen.
+- **Kontext:** Die Regeln des Helfers mit allen Werkzeugen sind rund 3900 Token lang. Wo ein Modell empfohlen wird, hat der Dienst
+  mindestens 8192 Token (Handys ab 5 GB; `auto_ctx`).
+- **Sprache:** Kleine Modelle erzählen das Ergebnis gern englisch oder mischen zwei Schriften in einem arabischen Satz. Jede
+  Aufforderung nennt deshalb die Sprache der Anfrage; kommt die Antwort trotzdem in einer anderen, nimmt der Helfer seinen eigenen
+  Satz („Erledigt“, Akkustand, Speicher) oder lässt es das Modell einmal wiederholen (`tongue.rs`).
+
+### Einlesen auf der Grafikeinheit
+
+`ultar-infer` rechnet einen Prompt in Blöcken zu 256 Token, den Rest in einem Block (`gpu/model/wide.rs`, auch für Qwen4). In breiten
+Blöcken liest ein Kern (`shaders/mm_*`) jede dichte Matrix einmal für alle Spalten und jeden Experten einmal für alle Spalten, die
+ihn wählen (`mm_group`, `mm_pack`). Ein Block geht in Teilen zu 10 Schichten an die Grafik, dazwischen kann sie die Oberfläche
+zeichnen. Bis 16 Spalten, also auch beim Erzeugen, bleibt es bei den Kernen je Spalte; `ULTAR_WIDE=0` schaltet die breiten Blöcke ab.
+
+| Messung (G1 unter Linux, Arc 140T, neben laufenden Bauten, 25.12.2026) | Blöcke zu 16 | breite Blöcke |
+|---|---|---|
+| Qwen3.6 35B-A3B, Prompt mit 512 Token (`bench`) | 69 Token/s | 245 Token/s |
+| Qwen3.6, deutscher Text mit 767 Token (`gen`), mit Vorhersage | 66 Token/s | 237, 211 Token/s |
+| Qwen3.6, 51 und 96 Token (so viel kommt je Schritt des Helfers dazu) | 1,10 s, 1,96 s | 0,41 s, 0,62 s |
+| Qwen4 35B-A3B, Prompt mit 512 Token | 60 Token/s | 209 Token/s |
+| Fehler der Logits gegen die CPU-Referenz (`gcheck --kv32`): Qwen3.6 mit 767, Qwen4 mit 128 Token | 1,2e-6, 1,3e-6 | 1,3e-6, 1,3e-6 |
+
+Bei Qwen4 lagen breite und schmale Blöcke nach 767 Token um höchstens 3,8 % des größten Logits auseinander; das wahrscheinlichste
+Token war in 8 von 8 Schritten gleich, ebenso 48 erzeugte Token, mit und ohne Vorhersage.
+
+**Zwei bis fünf Spalten** (der Prüfschritt der Vorhersage, 5.1g c2): Mit denselben Kernen gewinnt nur eine der drei großen
+Q8_0-Matrizen je Schicht (`qkv`, 4 % bei zwei, 50–63 % bei fünf Spalten), `ssm_out` und der geteilte Experte werden langsamer.
+Zusammen sind das 1–4 ms von rund 100 ms je Schritt. Es bleibt deshalb bei den Kernen je Spalte: Sonst müsste auch der Schritt mit
+einer Spalte so rechnen, damit die Vorhersage die Ausgabe nie ändert, und der würde langsamer.
 
 ## Belegt und offen
 
@@ -86,6 +165,7 @@ Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch
 | Ändert eine Tabelle | am Gerät am 24.12.2026 gescheitert; berichtigt und mit echtem Ultar Office unter Linux geprüft (25.12.2026), am Gerät zu wiederholen (OFFEN-PLAN 5.9) |
 | 84 Fälle mit eingeschleusten Anweisungen: keine bestätigungspflichtige Handlung ohne Ja | Linux, 23.12.2026, ein Modell |
 | Großes Modell (35 Milliarden Parameter): 23,5 Token je Sekunde auf der Grafikeinheit, 14 auf dem Prozessor | Gerät, 24. und 25.12.2026; Ziel sind über 50 |
+| Es liest 210–245 Token je Sekunde ein (vorher 51–69) | Linux, G1, 25.12.2026; am Gerät offen (`geraet-modell.sh`) |
 | Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
 | Zelle für Tests programmierter Apps | Linux, 25.12.2026; am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
@@ -96,6 +176,8 @@ Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch
 cargo test -p ultar-agentd
 tools/kern-test/helfer-e2e.sh
 cargo run --release -p ultar-agentd --example modelltest -- 127.0.0.1:8090 name json   # ein echtes Modell, 18 Anfragen
+ULTAR_OCR_MODELS=$PWD/ocr cargo test --release -p ocr-e2e   # Texterkennung mit ihren Modellen: Seiten, Reihen, vom Blatt zum PDF
+tools/kern-test/geraet-text.sh        # am Gerät: Tempo und Speicher der Texterkennung
 ```
 
 Wo in der Liste der Anfragen (`examples/modelltest-cases.tsv`) zwei Wege richtig sind, stehen beide: rechnen mit dem Werkzeug oder im

@@ -21,7 +21,8 @@ const APART: u32 = 100;
 /// counted is missing in every reading.
 const READINGS: u32 = 4;
 
-fn ask(app: &Client) -> Result<SnapshotReply, String> {
+/// The question of the task manager.
+pub fn ask(app: &Client) -> Result<SnapshotReply, String> {
     wait("tasks.snapshot", || app.call(&Snapshot {}, CALL).ok())
 }
 

@@ -4,7 +4,7 @@
 //! own: a slow or missing settingsd never holds up the launcher.
 
 use crate::confirm::Change;
-use crate::error::LaunchError;
+use crate::error::{LaunchError, PackageError};
 use crate::install::OwnKey;
 use crate::launcher::{lock, Launcher};
 use crate::service::code;
@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
     Grant, Install, InstallForeign, InstallMade, InstallReply, PermissionReply, Revoke, Rollback,
-    Uninstall, UninstallReply,
+    Uninstall, UninstallReply, ERROR_NAME_TAKEN,
 };
 use ultar_bus::messages::settings_history::{Record, Recorded};
 use ultar_bus::{BusError, ErrorCode, IncomingRequest};
@@ -85,7 +85,13 @@ pub(crate) fn install(
     let by = request.caller().to_owned();
     let mut done = None;
     let mut native = |package: &str, own: Option<&OwnKey>| -> Result<InstallReply, ErrorCode> {
-        let reply = launcher.install_for(&by, package, own, ask).map_err(code)?;
+        let refused = |e| match (own, e) {
+            (Some(_), LaunchError::Package(PackageError::Signer)) => {
+                ErrorCode::Service(ERROR_NAME_TAKEN)
+            }
+            _ => code(e),
+        };
+        let reply = launcher.install_for(&by, package, own, ask).map_err(refused)?;
         // a service that runs the version before is renewed – not the caller's own (the
         // Store's service waits for this answer; it ends by itself after its update)
         let caller = crate::rightsfile::bus_identity(&reply.app) == by;

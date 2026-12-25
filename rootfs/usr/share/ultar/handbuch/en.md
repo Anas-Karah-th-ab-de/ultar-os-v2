@@ -64,7 +64,7 @@ One person is signed in at a time, and everybody has their own: files, app data,
 
 Adding: Settings › Users › "Add user"; an administrator confirms it.
 
-Switching: quick settings › "Power options" › "Switch user" or "Sign out". The system names the open apps and closes them; an app with unsaved work asks first. Then the sign-in screen shows every account. On the phone "Sign out" stands under "Power" as soon as there is a second account; save there first.
+Switching: quick settings › "Power options" › "Switch user" or "Sign out". The system names the open apps and closes them; an app with unsaved work asks first. Then the sign-in screen shows every account. On the phone "Sign out" stands under "Power" as soon as there is a second account. There, apps with unsaved work come to the front one after the other and ask, also before a restart and before switching off; at the top you can choose "Stay" or "Sign out anyway".
 
 Locking is something else: your apps stay open, and only you can unlock. Others sign in after you have signed out.
 
@@ -199,7 +199,7 @@ Settings (Super+I) has a start page and 36 areas in six groups: Connections, Dev
 Settings the system does not put into effect yet are not shown.
 
 ## app-files · Files
-<!-- such: files, explorer, folder, file, trash, copy, move, rename, delete, zip, archive, extract, unzip, usb stick -->
+<!-- such: files, explorer, folder, file, trash, copy, move, rename, delete, zip, archive, extract, unzip, usb stick, text from picture, scan text, text recognition -->
 
 The Files app (Super+E) shows your places (Documents, Pictures, Downloads …), drives and the trash.
 
@@ -211,6 +211,7 @@ The Files app (Super+E) shows your places (Documents, Pictures, Downloads …), 
 - Archives (zip, tar, 7z): extract, pack, view the content, also with a password.
 - Open and eject drives.
 - Right click › "Send to device ▸" sends a file to a paired device.
+- Right click on a picture › "Scan text" reads the text in it on this device. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns for a sheet.
 
 Full disk, missing permissions and taken names are told in plain words.
 
@@ -301,18 +302,20 @@ The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is r
 Known limits: italic is saved but not shown. Files from Excel or LibreOffice are only tested with rebuilt samples. A file changed outside is overwritten on saving without asking.
 
 ## app-pdf · PDF reader
-<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark -->
+<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark, read text, scanned pdf, searchable, black out, redact -->
 
 The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch. With "Edit" you highlight text, write notes, sign, sign digitally and fill in forms. Ctrl+P prints.
 
 - Search (Ctrl+F) in Latin and Arabic script, with or without vowel marks, with "n of m".
-- Select text and copy it with Ctrl+C.
+- Copy text: "Text" in the bar, drag over the words, then "Copy" (or Ctrl+C). "Copy as table" keeps rows and columns.
+- Scanned pages: "Text" › "Read text" reads them on this device. After that the document can be searched and its words selected; "Save" keeps the text invisibly in the file.
 - A protected PDF asks for the password; damaged or missing files name the reason.
 - Print with Ctrl+P: see "Printing".
 
 Editing (the "Edit" button in the bar):
 
 - Highlight: select text, then "Highlight"; it gets a yellow background.
+- Black out: "Black out", tap words or drag over an area, "Black out" once more and confirm. The content is then removed from the document, not just covered, from its earlier versions as well. Links, notes and form fields on these pages go with it. Until you save, Ctrl+Z brings it back; after that nothing does.
 - Note: "Note", then tap the place and write the text. A tap on a note shows it.
 - Sign: "Sign", draw on the page with the mouse or a finger, then "Done" (or "Discard").
 - Move: click a drawing, note or stamp and drag it; its corners make it larger or smaller. On a phone tap it first, then drag. With the keyboard: "Next element", then the arrow keys (with Shift in small steps), + and −, Delete removes it, Escape lets go.
@@ -340,11 +343,11 @@ The text editor edits plain text files. It keeps encoding (UTF-8, UTF-16, Window
 - Files that are too big or outside your places are refused with the reason.
 
 ## app-images · Pictures
-<!-- such: pictures, photos, image viewer, view photo, zoom, rotate, recognise text, scan text, ocr -->
+<!-- such: pictures, photos, image viewer, view photo, zoom, rotate, recognise text, scan text, ocr, black out, redact -->
 
 Pictures shows a photo together with the other pictures of its folder. Next and previous with the arrow keys (in Arabic the arrow towards the end of the line is "next"), zoom with buttons, mouse wheel or keys, rotate and move.
 
-The "Text" button recognises text in the picture (Arabic and Latin script), outlines it and copies all of it with one click. Files that cannot be shown name the reason.
+The "Text" button recognises text in the picture (Arabic and Latin script) and outlines it, slanted lines too. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns. "Black out" paints over words you tap or areas you drag; once saved, they are gone. Files that cannot be shown name the reason.
 
 Known limit: text recognition is tested with test data, not yet on real hardware.
 
@@ -356,7 +359,7 @@ Media plays music and videos: play, pause, seek with the slider, jumps and keys.
 Below are the volume and mute (M) of this app, subtitles, full screen (F) and the playlist with shuffle, repeat and “Save list”. Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. What cannot be played names the reason.
 
 ## app-camera · Camera
-<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos, zoom, self-timer, timer, second camera, switch camera, bar code, barcode, scan wifi code -->
+<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos, copy text from paper, searchable pdf, zoom, self-timer, timer, second camera, switch camera, bar code, barcode, scan wifi code -->
 
 The camera shows the live picture and has tabs for photo, video, document and code. You see your shots in the camera's gallery.
 
@@ -364,13 +367,14 @@ The camera shows the live picture and has tabs for photo, video, document and co
 - Zoom: 1×, 2× or 4× below the picture, with + and −, the mouse wheel or two fingers. The middle of the picture is shown and saved. While a video is recorded the zoom stays as it is.
 - Self-timer: choose "Timer 3 s" or "10 s" and press the round button; the seconds stand large in the picture. Esc or the button stops it.
 - Several cameras: the button with the two arrows turns to the next one. It appears only with more than one camera connected.
-- Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF.
+- Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF. Their text is read on the way and lies invisibly in it, so that you can search the PDF. If you do not want to wait, choose "Save without the text".
+- Take over text: in the "Document" tab "Read text" reads the sheet the camera shows. A tap copies one line, "Copy all" all of them; nothing is stored.
 - Code: hold a QR code or a bar code into the picture. A web address opens only after you confirmed the name of the site. A Wi-Fi code opens Settings; you connect there. Texts and numbers can be copied.
 - Gallery: beside the shutter a small picture shows the latest shot; a tap on it or on "Gallery" shows all photos and videos of the camera, newest first. A photo opens in Pictures, a video in Media. "Back to camera" (or Esc) returns.
 
 Without a camera the app says so and tries again. If the camera is unplugged while in use, nothing recorded is lost; "Try again" connects again.
 
-> Planned: taking text out of the camera picture, and driving a camera whose lens moves.
+> Planned: driving a camera whose lens moves.
 
 ## app-calendar · Calendar
 <!-- such: calendar, event, events, appointment, create event, series, repeat, reminder, invitation, ics, icalendar, birthday, month -->
@@ -617,7 +621,7 @@ Reminders: "Remind me in 30 minutes to call the bank" adds a task with a due tim
 
 With the App-Builder you check an app project (a folder with `ultar-app.toml` and a folder `payload`), build from it a .uap package signed with your own developer key, and install it for testing on this device. "Check" names every fault of the project in words before anything is built.
 
-Known limit: the window of the App-Builder is built but not yet started on real hardware; "Install for testing" is only tested against a stand-in launcher.
+Known limit: the window of the App-Builder is built but not yet started on real hardware; "Install for testing" is tested under Linux with the real launcher.
 
 Apps to your wish are built for you by the helper from templates; see the section "The helper builds an app for you".
 
@@ -630,7 +634,7 @@ Tell the helper which app you need, for example "an app for my customer appointm
 
 1. Say what you want, for example "Build me an app for my tasks with costs". The helper makes the project in Documents/Apps and tells you its tables, fields and screens.
 2. If something is missing, say so: the helper extends the app step by step. Every step is checked; if it does not fit, nothing changes and the helper tells you why. "Take that back" undoes the last change.
-3. Build and install for testing: both ask you first in the system dialog.
+3. Build and install for testing: both ask you first in the system dialog. When somebody else on this device already built an app of the same name, it tells you so and suggests another name; both apps stay side by side.
 
 The app runs like any other in its own cell, without network; its entries stay in its own data area, and it saves documents (PDF, spreadsheet) where you choose in the Files window. The helper puts apps together only from finished, tested parts: lists, tables, forms, search, filters, sums, stock movements, calendar, documents. What no part can do, it tells you honestly.
 

@@ -1,6 +1,6 @@
 [package]
 name = "ocr-e2e"
-description = "Ultar OS: the text recognition with its real models on pages drawn by the system's text renderer"
+description = "Ultar OS: the text recognition with its real models on pages drawn by the system's text renderer, up to the PDF of a scan"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,4 +14,7 @@ ultar-ocr = { path = "../../system/services/ultar-ocr" }
 ultar-ui = { path = "../../platform/ultar-ui" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-camera = { path = "../../apps/ultar-camera" }
+ultar-office = { path = "../../apps/ultar-office" }
+ultar-textscan = { path = "../../apps/ultar-textscan" }
 png = "0.17"

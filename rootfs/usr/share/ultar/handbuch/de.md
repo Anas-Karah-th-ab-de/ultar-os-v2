@@ -64,7 +64,7 @@ Es ist immer eine Person angemeldet, und jede hat ihr Eigenes: Dateien, App-Date
 
 Anlegen: Einstellungen › Benutzer › „Benutzer hinzufügen“; das bestätigt ein Verwalter.
 
-Wechseln: Schnelleinstellungen › „Ein/Aus“ › „Benutzer wechseln“ oder „Abmelden“. Das System nennt die offenen Apps und beendet sie; eine App mit Ungespeichertem fragt vorher. Danach stehen am Anmeldebildschirm alle Konten. Am Handy steht „Abmelden“ unter „Ein/Aus“, sobald es ein zweites Konto gibt; speichere dort vorher.
+Wechseln: Schnelleinstellungen › „Ein/Aus“ › „Benutzer wechseln“ oder „Abmelden“. Das System nennt die offenen Apps und beendet sie; eine App mit Ungespeichertem fragt vorher. Danach stehen am Anmeldebildschirm alle Konten. Am Handy steht „Abmelden“ unter „Ein/Aus“, sobald es ein zweites Konto gibt. Apps mit Ungespeichertem kommen dort eine nach der anderen nach vorn und fragen, auch vor Neustart und Ausschalten; oben kannst du „Bleiben“ oder „Trotzdem abmelden“ wählen.
 
 Sperren ist etwas anderes: Deine Apps bleiben offen, und nur du kannst entsperren. Andere melden sich an, nachdem du dich abgemeldet hast.
 
@@ -199,7 +199,7 @@ Einstellungen (Super+I) hat eine Startseite und 36 Bereiche in sechs Gruppen: Ve
 Einstellungen, die das System noch nicht umsetzt, werden nicht gezeigt.
 
 ## app-files · Dateien
-<!-- such: dateien, explorer, ordner, datei, papierkorb, kopieren, verschieben, umbenennen, löschen, zip, archiv, entpacken, usb-stick -->
+<!-- such: dateien, explorer, ordner, datei, papierkorb, kopieren, verschieben, umbenennen, löschen, zip, archiv, entpacken, usb-stick, text aus bild, text scannen, texterkennung -->
 
 Die App Dateien (Super+E) zeigt deine Orte (Dokumente, Bilder, Downloads …), Laufwerke und den Papierkorb.
 
@@ -211,6 +211,7 @@ Die App Dateien (Super+E) zeigt deine Orte (Dokumente, Bilder, Downloads …), L
 - Archive (zip, tar, 7z) entpacken, packen, Inhalt ansehen, auch mit Kennwort.
 - Laufwerke öffnen und auswerfen.
 - Rechtsklick › „An Gerät senden ▸“ schickt eine Datei an ein gekoppeltes Gerät.
+- Rechtsklick auf ein Bild › „Text scannen“ liest den Text darin auf diesem Gerät. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle, „Als Tabelle kopieren“ Zeilen und Spalten für eine Tabelle.
 
 Volle Platte, fehlende Rechte und belegte Namen nennt Dateien in klaren Worten.
 
@@ -301,18 +302,20 @@ Die Tabellenkalkulation öffnet .xlsx und .csv (UTF-8 und Windows-1256, Trennzei
 Bekannte Grenzen: Kursiv wird gespeichert, aber nicht angezeigt. Dateien aus Excel oder LibreOffice sind nur mit nachgebauten Beispielen geprüft. Eine außerhalb geänderte Datei wird beim Speichern ohne Rückfrage überschrieben.
 
 ## app-pdf · PDF-Leser
-<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel -->
+<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel, text erkennen, gescanntes pdf, durchsuchbar, schwärzen, unkenntlich machen -->
 
 Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen. Mit „Bearbeiten“ markierst du Text, schreibst Notizen, unterschreibst, signierst digital und füllst Formulare aus. Drucken geht mit Strg+P.
 
 - Suchen (Strg+F) in lateinischer und arabischer Schrift, mit oder ohne Vokalzeichen, mit „n von m“.
-- Text markieren und mit Strg+C kopieren.
+- Text kopieren: „Text“ in der Leiste, Wörter aufziehen, dann „Kopieren“ (oder Strg+C). „Als Tabelle kopieren“ hält Zeilen und Spalten.
+- Gescannte Seiten: „Text“ › „Text erkennen“ liest sie auf diesem Gerät. Danach lässt sich das Dokument durchsuchen und markieren; „Speichern“ behält den Text unsichtbar in der Datei.
 - Ein geschütztes PDF fragt nach dem Kennwort; beschädigte oder fehlende Dateien nennen den Grund.
 - Drucken mit Strg+P: siehe „Drucken“.
 
 Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 
 - Markieren: Text auswählen, dann „Markieren“ (gelb hinterlegt).
+- Schwärzen: „Schwärzen“, Wörter antippen oder einen Bereich aufziehen, noch einmal „Schwärzen“ und bestätigen. Der Inhalt ist dann aus dem Dokument entfernt, nicht nur verdeckt, auch aus früheren Fassungen. Links, Notizen und Formularfelder dieser Seiten gehen mit. Bis zum Speichern holt Strg+Z ihn zurück, danach nichts mehr.
 - Notiz: „Notiz“, auf die Stelle tippen, Text schreiben; ein Tipp auf eine Notiz zeigt sie.
 - Unterschreiben: mit Maus oder Finger auf der Seite zeichnen, dann „Fertig“ oder „Verwerfen“.
 - Verschieben: eine Zeichnung, Notiz oder einen Stempel anklicken und ziehen; an den Ecken wird sie größer oder kleiner. Am Handy zuerst antippen, dann ziehen. Mit der Tastatur: „Nächstes Element“, dann Pfeiltasten (mit Umschalt fein), + und −, Entf löscht, Esc lässt los.
@@ -340,11 +343,11 @@ Der Texteditor bearbeitet einfache Textdateien. Er behält Kodierung (UTF-8, UTF
 - Zu große Dateien oder Dateien außerhalb deiner Orte werden mit Grund abgelehnt.
 
 ## app-images · Bilder
-<!-- such: bilder, fotos, bildbetrachter, foto ansehen, zoomen, drehen, text erkennen, text scannen, ocr -->
+<!-- such: bilder, fotos, bildbetrachter, foto ansehen, zoomen, drehen, text erkennen, text scannen, ocr, schwärzen -->
 
 Bilder zeigt ein Foto zusammen mit den anderen Bildern seines Ordners. Weiter und zurück mit Pfeiltasten (in Arabisch ist der Pfeil zum Zeilenende „weiter“), zoomen mit Knöpfen, Mausrad oder Tasten, drehen und verschieben.
 
-Der Knopf „Text“ erkennt Text im Bild (Arabisch und lateinische Schrift), umrandet ihn und kopiert alles mit einem Klick. Dateien, die sich nicht zeigen lassen, nennen den Grund.
+Der Knopf „Text“ erkennt Text im Bild (Arabisch und lateinische Schrift) und umrandet ihn, auch schräg liegenden. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle, „Als Tabelle kopieren“ Zeilen und Spalten. „Schwärzen“ übermalt Wörter, die du antippst, oder Bereiche, die du aufziehst; nach dem Speichern sind sie weg. Dateien, die sich nicht zeigen lassen, nennen den Grund.
 
 Bekannte Grenze: Die Texterkennung ist mit Testdaten geprüft, auf echter Hardware noch nicht.
 
@@ -356,7 +359,7 @@ Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen u
 Unten stehen Lautstärke und Stumm (M) dieser App, Untertitel, Vollbild (F) und die Wiedergabeliste mit Zufall, Wiederholen und „Liste speichern“. Video spielt Medien als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Was sich nicht abspielen lässt, nennt den Grund.
 
 ## app-camera · Kamera
-<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen, zoom, selbstauslöser, zweite kamera, kamera wechseln, strichcode, barcode, wlan code scannen -->
+<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen, text vom blatt kopieren, durchsuchbares pdf, zoom, selbstauslöser, zweite kamera, kamera wechseln, strichcode, barcode, wlan code scannen -->
 
 Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument und Code. Deine Aufnahmen siehst du in der Galerie der Kamera.
 
@@ -364,13 +367,14 @@ Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument und Code
 - Zoom: 1×, 2× oder 4× unter dem Bild, mit + und −, dem Mausrad oder zwei Fingern. Gezeigt und gespeichert wird die Mitte des Bildes. Während einer Aufnahme bleibt der Zoom, wie er ist.
 - Selbstauslöser: „Auslöser 3 s“ oder „10 s“ wählen und den runden Knopf drücken; die Sekunden stehen groß im Bild. Esc oder der Knopf hält an.
 - Mehrere Kameras: Der Knopf mit den zwei Pfeilen wechselt zur nächsten. Er erscheint nur, wenn mehr als eine angeschlossen ist.
-- Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF.
+- Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF. Ihr Text wird dabei gelesen und liegt unsichtbar darin, sodass du das PDF durchsuchen kannst. Wer nicht warten will, wählt „Ohne Text speichern“.
+- Text übernehmen: Im Reiter „Dokument“ liest „Text erkennen“ das Blatt, das die Kamera zeigt. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle; gespeichert wird nichts.
 - Code: Halte einen QR-Code oder Strichcode ins Bild. Eine Webadresse öffnet sich erst, nachdem du den Namen der Seite bestätigt hast. Ein WLAN-Code öffnet die Einstellungen; dort verbindest du. Texte und Nummern lassen sich kopieren.
 - Galerie: Neben dem Auslöser zeigt ein kleines Bild die letzte Aufnahme; ein Tipp darauf oder auf „Galerie“ zeigt alle Fotos und Videos der Kamera, neueste zuerst. Ein Foto öffnet sich in Bilder, ein Video in Medien. „Zurück zur Kamera“ (oder Esc) kehrt zurück.
 
 Ohne Kamera sagt die App das und versucht es erneut. Wird die Kamera im Betrieb abgezogen, geht nichts Aufgenommenes verloren; „Erneut versuchen“ verbindet wieder.
 
-> Ziel: Text aus dem Kamerabild übernehmen und eine Kamera mit beweglichem Objektiv steuern.
+> Ziel: eine Kamera mit beweglichem Objektiv steuern.
 
 ## app-calendar · Kalender
 <!-- such: kalender, termin, termine, termin anlegen, serie, wiederholen, erinnerung, erinnern, einladung, ics, icalendar, geburtstag, monat -->
@@ -617,7 +621,7 @@ Erinnerung: „Erinnere mich in 30 Minuten an den Anruf bei der Bank“ legt ein
 
 Mit dem App-Builder prüfst du ein App-Projekt (Ordner mit `ultar-app.toml` und einem Ordner `payload`), baust daraus ein mit deinem eigenen Entwicklerschlüssel signiertes .uap-Paket und installierst es zum Testen auf diesem Gerät. „Prüfen“ nennt jeden Fehler des Projekts in Worten, bevor etwas gebaut wird.
 
-Bekannte Grenze: Das Fenster des App-Builders ist gebaut, aber noch nicht auf echter Hardware gestartet; „Zum Testen installieren“ ist nur gegen einen nachgestellten Starter geprüft.
+Bekannte Grenze: Das Fenster des App-Builders ist gebaut, aber noch nicht auf echter Hardware gestartet; „Zum Testen installieren“ ist unter Linux mit dem echten Starter geprüft.
 
 Apps nach deinem Wunsch baut der Helfer für dich aus Vorlagen; das steht im Abschnitt „Der Helfer baut dir eine App“.
 
@@ -630,7 +634,7 @@ Sag dem Helfer, welche App du brauchst, etwa „eine App für meine Kundentermin
 
 1. Wunsch nennen, zum Beispiel „Bau mir eine App für meine Aufgaben mit Kosten“. Der Helfer legt das Projekt in Dokumente/Apps an und sagt dir, welche Tabellen, Felder und Bildschirme es hat.
 2. Fehlt etwas, sag es: Der Helfer erweitert die App Schritt für Schritt. Jeder Schritt wird geprüft; passt er nicht, ändert sich nichts und der Helfer sagt dir den Grund. „Nimm das zurück“ macht die letzte Änderung rückgängig.
-3. Bauen und zum Testen installieren: beides fragt dich vorher im Systemdialog.
+3. Bauen und zum Testen installieren: beides fragt dich vorher im Systemdialog. Hat an diesem Gerät schon jemand anderes eine App mit demselben Namen gebaut, sagt er dir das und schlägt einen anderen Namen vor; beide Apps bleiben nebeneinander.
 
 Die App läuft wie jede andere in ihrer eigenen Zelle, ohne Netz; ihre Einträge bleiben in ihrem eigenen Datenbereich, und Dokumente (PDF, Tabelle) speichert sie dort, wo du es im Fenster „Dateien“ auswählst. Der Helfer setzt Apps nur aus fertigen, geprüften Bausteinen zusammen: Listen, Tabellen, Formulare, Suche, Filter, Summen, Lagerbuchungen, Kalender, Dokumente. Was kein Baustein kann, sagt er dir ehrlich.
 
