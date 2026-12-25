@@ -1,6 +1,6 @@
 # ultar-media – the media player (app id `media`)
 
-Status: 2026-12-23 (Matroska, B pictures, lists with subfolders; branch `offen/prod-apps2`, Linux) / 2026-12-21 (sound of camera videos, OFFEN-PLAN 4.1c, branch `offen/ent1-entscheidungen`; Linux) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server; 2026-12-21: `ultar-playback` with the AVI sound tests, server 192.168.10.163)
+Status: 2026-12-24 ("Open…" in the window; branch `offen/w4-medien`, Linux) / 2026-12-23 (Matroska, B pictures, lists with subfolders; branch `offen/prod-apps2`, Linux) / 2026-12-21 (sound of camera videos, OFFEN-PLAN 4.1c, branch `offen/ent1-entscheidungen`; Linux) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server; 2026-12-21: `ultar-playback` with the AVI sound tests, server 192.168.10.163)
 
 ## Purpose
 
@@ -44,6 +44,7 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
   100 ms, 15 ms while pictures come). A sound file that ended is followed by the next file.
 - `app_bar.rs`: name and count above; below, in thumb reach, time + slider, then the commands,
   centred, play/pause as the one main action (gold), the rest quiet (DESKTOP-SPEC §3/§4).
+- `app_open.rs`: opening a file by its place, and one the person chose in the system's picker.
 - `app_subs.rs`: the subtitle tracks found inside a Matroska file and the line shown now.
 - `frame.rs`: the video picture fitted into the window (letterbox, nearest pixel).
 - `files.rs`: which endings the app takes (what the launcher sends as music/video).
@@ -104,6 +105,28 @@ right); whether media controls should rather stay left-to-right is the owner's c
   owner's decision.
 A decoder parses hostile input inside the app's cell; an unreviewed one is not put into the system.
 
+### "Open…" (board MediaEmpty, 2026-12-24, finding on the device)
+
+The empty window only said to open a file from "Files" – started from the overview it was a dead end. Now the
+empty window, and one whose file cannot be played, has the button "Open…"; Ctrl+O asks at any time (`media.open`).
+Both ask the launcher's picker (`launcher.pick`, purpose File), which opens in the folder of the file that plays.
+The picker hands the file over open, with its name and without its place: it plays at once, and a thread looks for
+it among the app's own places by device and inode (`ultar_place::locate`, shared with the editor; at most 50 000
+entries, no link followed). When it lies there, its folder becomes the list and the subtitle files beside it can be
+chosen, as if it had been opened in "Files"; when it does not, it plays alone and no list can be saved. Without a
+bus there is no button and the window says where files come from. Board: draft of wave 4, the owner's approval is
+pending (`design/entwuerfe/medien.py`).
+
+### Continue on another device (OFFEN-PLAN 6.4, 2026-12-25)
+
+`continued.rs` tells the device mesh what plays: name, file and second, `files://media-music/a.mp3#t=83` (a file from
+the picker that lies in none of the app's places: `files:///#t=83`). While it plays the address also says when that
+second was reached (`&since=<unix time>`), and the other device counts on from there – so the mesh hears only of a
+start, a pause, a jump and the next file, not of every second. With a longer gap than 12 hours, a clock that is behind
+or a place past the end the second itself counts. A window started with such an address moves there as soon as the file
+plays. The file is offered to the launcher, the next song of the folder too, although nobody chose it one by one: the
+app says where it lies and holds it open (`file-picker.md`, "Offering takes two more cases").
+
 ### Boards MediaVideo and MediaMusic (UI-9, 2026-12-21)
 
 - **Volume of the app** (`app_more.rs`, `ultar-playback` `gain.rs`): a slider 0–100 % and Mute (key M)
@@ -123,6 +146,13 @@ A decoder parses hostile input inside the app's cell; an unreviewed one is not p
 
 ## Verification
 
+- "Continue on another device": `tests/continue_at.rs` (starts at the second, what is told and offered while it plays,
+  is paused and goes on to the next song; launcher and mesh are stand-ins on a real broker) and a unit test of the place.
+- 2026-12-24 ("Open…"): `cargo test --locked -p ultar-media --test open` (5: button of the empty window and Ctrl+O
+  against a stand-in for the launcher on a real broker, the folder and the subtitles follow, a file from elsewhere plays
+  alone, cancelling changes nothing, without a launcher no button, button inside the window in ar/de/en on a phone and
+  wide); counter-checks (7) red: button without a picker, no button, no Ctrl+O, folder not looked for, subtitles beside
+  it missing, list saved without a folder, picker not in the folder. On the device: not yet run.
 - 2026-12-21 (OFFEN 9.7c): subtitle files `.srt`, `.vtt`, `.ass`/`.ssa` beside the video (first found in that order; `subtitles::parse_named`, `parse_ass`), else the first timed text track (`tx3g`) of an MP4/M4V/MOV file (`ultar_playback::text::mp4_tracks`: samples over 16 KiB, more than 4 MiB or 20 000 lines and fragmented tracks are not read). Tests: `subtitles` unit tests (WebVTT, ASS incl. drawings and hostile input), `ultar-playback` `text::tests`, `tests/window.rs` `a_video_without_a_file_beside_it_shows_its_own_text_track_and_a_vtt_file_wins`; fixture `fixtures::mp4_file_with_text`. Not read: subtitles inside MKV/WebM.
 
 - `cargo test --locked -p ultar-playback` (24 tests, green on 2026-12-10: clock, sink, WAV → 48 kHz, an Ogg

@@ -17,12 +17,14 @@ use crate::model::Mobile;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
+use ultar_bus::messages::agent::Answer;
+use ultar_bus::messages::agent_words;
 use ultar_bus::messages::audio::MicState;
-use ultar_bus::messages::mesh_view::ViewState;
+use ultar_bus::messages::mesh_view::{ViewState, ViewStop};
 use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink};
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
-use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::messages::shell::{ShellPerson, ShellWindows};
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{
     audio, bluetooth, calendar, launcher, lock, mesh, modem, net, notify, power, settings,
@@ -105,8 +107,8 @@ enum NetAnswer {
     Networks(Option<Vec<NetworkInfo>>, Vec<String>),
     /// `net.join` for a network (`None`: no answer).
     Joined(String, Option<JoinOutcome>),
-    /// The helper's answer to the handbook's question (`None`: it could not be asked).
-    Helper(Option<ultar_bus::Text>),
+    /// The helper's answer to this request (`None`: it could not be asked).
+    Helper(String, Option<Answer>),
 }
 
 /// The shell's bus connection.
@@ -119,6 +121,8 @@ pub struct Link {
     zone: String,
     /// `shell.windows` as last told: the apps that show a window (the launcher's light sleep).
     shown: Kept<ShellWindows>,
+    /// `shell.person` as last told: whose home screen this is (the lock screen waits for it).
+    person: Kept<ShellPerson>,
     /// The person's look (`ultar-look`: theme in effect, accent, text size, theme pack).
     look: super::look::Follow,
     /// Answers of the network service that took their time.
@@ -165,6 +169,7 @@ impl Link {
             brightness: None,
             zone: super::tz::DEFAULT.into(),
             shown: Kept::default(),
+            person: Kept::default(),
             look: super::look::Follow::default(),
             net_tx,
             net_rx,
@@ -177,6 +182,17 @@ impl Link {
     pub fn show(&mut self, windows: &[ShellWindow]) {
         self.shown
             .set(&self.client, super::bus_map::shown_apps(windows));
+    }
+
+    /// The first picture for `user` (`None`: nobody) is drawn: the lock may lift for them.
+    pub fn drawn_for(&mut self, user: &Option<String>) {
+        let user = user.clone();
+        self.person.set(&self.client, ShellPerson { user });
+    }
+
+    /// The accounts that were removed, when that was said anew.
+    pub fn removed(&self) -> Vec<String> {
+        self.topics.others.removed()
     }
 
     /// The time zone's name.
@@ -215,6 +231,7 @@ impl Link {
     pub fn poll(&mut self, m: &mut Mobile, tr: &Translator) -> bool {
         // told again where a restarted broker does not have it (one comparison otherwise)
         self.shown.flush(&self.client);
+        self.person.flush(&self.client);
         let mut changed = self.ask_again(m, tr);
         let t = &self.topics;
         while let Some(n) = next(&t.net) {
@@ -275,9 +292,17 @@ impl Link {
                 NetAnswer::Joined(ssid, outcome) => {
                     m.wifi.joined(&ssid, outcome);
                 }
-                NetAnswer::Helper(text) => {
-                    let words = text.and_then(|t| super::bus_map::text_of(&t, tr));
-                    m.status.assistant.question.answer = Some(words);
+                NetAnswer::Helper(asked, answer) => {
+                    let question = &mut m.status.assistant.question;
+                    if question.sent && question.answer.is_none() && question.text == asked {
+                        let say = |t: &ultar_bus::Text| {
+                            super::bus_map::text_of(t, tr).unwrap_or_default()
+                        };
+                        let parts = answer.map(|a| agent_words::parts(&a.text, &say));
+                        question.answer = Some(parts);
+                    } else {
+                        m.status.helper.answered(&asked, answer);
+                    }
                 }
             }
         }
@@ -318,7 +343,7 @@ impl Link {
                 {
                     m.quick.brightness = (*v).clamp(0, 100) as u8;
                 }
-                _ => changed = false,
+                (k, v) => changed = m.status.helper.setting(k, v),
             }
         }
         changed
@@ -381,15 +406,7 @@ impl Link {
                 let uri = page.map(|p| format!("settings://{p}"));
                 self.start("org.ultar.settings", uri)
             }
-            Effect::Close(id) => c
-                .call(
-                    &launcher::Stop {
-                        app: launcher_id(id).into(),
-                        role: launcher::Role::Ui,
-                    },
-                    CALL,
-                )
-                .map(|_| ()),
+            Effect::Close(id) => self.close(id),
             Effect::Camera => self.start("org.ultar.camera", None),
             Effect::MeshCancel(offer) => c
                 .call(&mesh::OfferCancel { offer: *offer }, MESH_CALL)
@@ -402,6 +419,10 @@ impl Link {
             Effect::Voice => self.start(crate::model::apps::ASSISTANT, None),
             Effect::ModelInstall(id) => super::bus_topics::install_model(c, id),
             Effect::AskHelper(text) => self.ask(text),
+            e @ (Effect::StopHelper | Effect::AnswerProposal(..)) => {
+                super::bus_helper::run(c, e);
+                Ok(())
+            }
             Effect::Set(t, on) => self.switch(*t, *on),
             Effect::Brightness(v) => match &self.brightness {
                 Some(key) => self.set(key, settings::SettingValue::Integer(i64::from(*v))),
@@ -426,12 +447,36 @@ impl Link {
             | Effect::WifiJoin { .. }
             | Effect::WifiDisconnect
             | Effect::Theme(_)) => self.run_quick(e),
-            Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
-            Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
-            Effect::LockNow => c.call(&lock::Lock {}, CALL).map(|_| ()),
+            Effect::ViewStop => c.call(&ViewStop {}, MESH_CALL).map(|_| ()),
+            e @ (Effect::Restart | Effect::PowerOff | Effect::LockNow | Effect::SignOut) => {
+                self.leave(e)
+            }
             // Sent by the shell itself (`send`): its answer changes the model.
             Effect::Unlock | Effect::MeshSend { .. } | Effect::Window(..) => Ok(()),
         };
+    }
+
+    /// The person closed an app in the overview.
+    fn close(&self, id: &str) -> Result<(), ultar_bus::BusError> {
+        let stop = launcher::Stop {
+            app: launcher_id(id).into(),
+            role: launcher::Role::Ui,
+        };
+        self.client.call(&stop, CALL).map(|_| ())
+    }
+
+    /// The effects of the power menu.
+    fn leave(&self, effect: &Effect) -> Result<(), ultar_bus::BusError> {
+        let c = &self.client;
+        match effect {
+            Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
+            Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
+            Effect::SignOut => {
+                super::bus_topics::sign_out(c.clone());
+                Ok(())
+            }
+            _ => c.call(&lock::Lock {}, CALL).map(|_| ()),
+        }
     }
 
     /// The effects of the Wi-Fi list and the theme tile.
@@ -471,6 +516,7 @@ impl Link {
         };
         let set = mesh::SetActivity {
             activity: Some(activity),
+            window: None,
         };
         self.client.call(&set, MESH_CALL).ok()?;
         // the person asked to hand over: the launcher lets an offered file go, once
@@ -499,11 +545,11 @@ impl Link {
         self.client.call(&set, CALL).map(|_| ())
     }
 
-    /// The handbook's question to the helper, off the loop; the answer comes as a [`NetAnswer`].
+    /// A request to the helper, off the loop; the answer comes as a [`NetAnswer`].
     fn ask(&self, text: &str) -> Result<(), ultar_bus::BusError> {
-        let tx = self.net_tx.clone();
-        let done = move |a| {
-            let _ = tx.send(NetAnswer::Helper(a));
+        let (tx, asked) = (self.net_tx.clone(), text.to_owned());
+        let done = move |answer| {
+            let _ = tx.send(NetAnswer::Helper(asked, answer));
         };
         super::bus_topics::ask(self.client.clone(), text.to_owned(), done);
         Ok(())

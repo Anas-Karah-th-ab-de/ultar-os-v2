@@ -21,6 +21,7 @@ mod checkbox;
 mod containers;
 mod day_grid;
 mod dialog;
+mod graph;
 mod header_bar;
 mod info_bar;
 mod label;
@@ -58,13 +59,14 @@ pub use checkbox::Checkbox;
 pub use containers::{BarEdge, Card, CardTone, Icon, Row, Text};
 pub use day_grid::{DayCell, DayGrid, MAX_DAY_CELLS, WEEK};
 pub use dialog::{Dialog, DialogKind};
+pub use graph::{Graph, Readings};
 pub use header_bar::HeaderBar;
 pub use info_bar::{EmptyState, InfoBar};
 pub use label::{Label, LabelArg};
 pub use list::{List, ListItem};
 pub use list_tile::TILE_WIDTH;
 pub use menu::{Menu, MenuItem, MAX_MENU_DEPTH, MAX_MENU_ITEMS, MAX_ROW_PARTS};
-pub use picture::PixelArea;
+pub use picture::{PictureLine, PictureText, PixelArea};
 pub use progress::Progress;
 pub use qr::{QrCode, QrCodeError, MAX_QR_BYTES};
 pub use radio::{Pictogram, RadioGroup, RadioLayout};
@@ -161,6 +163,8 @@ pub enum Widget {
     Badge(Badge),
     /// A progress bar.
     Progress(Progress),
+    /// What a value was over the last readings.
+    Graph(Graph),
     /// A yes/no choice with its label.
     Checkbox(Checkbox),
     /// One of a few visible options.
@@ -221,6 +225,7 @@ widget_from!(
     Card,
     Badge,
     Progress,
+    Graph,
     Checkbox,
     RadioGroup,
     Tabs,

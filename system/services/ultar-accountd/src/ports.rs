@@ -1,7 +1,8 @@
 //! What the account logic needs from outside, as traits, and their real
 //! implementations: the credential store (`auth.*` of `ultar-authd`, the
 //! single store of password hashes), the system authentication dialog
-//! (`sysdialog.authenticate`) and the home folders on disk.
+//! (`sysdialog.authenticate`), the launcher (`launcher.person_remove`), which keeps the files
+//! of people apart, and the home folders on disk.
 
 use std::fs;
 use std::io;
@@ -10,6 +11,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 use ultar_bus::messages::auth::{Method, Outcome, Secret, SetOutcome, SetSecret, Users, Verify};
 use ultar_bus::messages::auth_admin::{ManageOutcome, RemoveUser, UpdateUser};
+use ultar_bus::messages::launcher::{PersonOutcome, PersonRemove, PERSON_CALL_SECONDS};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, CALL_TIMEOUT_MS};
 use ultar_bus::{Client, Text};
 
@@ -75,6 +77,13 @@ pub trait Credentials {
 pub trait Dialog {
     /// Asks for an administrator's password; names the asking app and the action.
     fn authenticate(&self, caller: &str, action: Text) -> AuthResult;
+}
+
+/// What the launcher keeps for a person: their files and the data of their apps.
+pub trait Belongings {
+    /// The account is removed: its app data goes, its files are deleted or handed on. An error:
+    /// not all of it is done; asked for again, it goes on.
+    fn remove(&self, who: &PersonRemove) -> Result<(), PersonOutcome>;
 }
 
 /// Home folders.
@@ -170,6 +179,21 @@ impl Credentials for BusCredentials {
             .call(&call, AUTH_TIMEOUT)
             .map_err(|_| CredError::Unavailable)?;
         manage(reply.outcome)
+    }
+}
+
+/// The launcher on the bus.
+#[derive(Clone)]
+pub struct BusLauncher(pub Client);
+
+impl Belongings for BusLauncher {
+    fn remove(&self, who: &PersonRemove) -> Result<(), PersonOutcome> {
+        let wait = Duration::from_secs(PERSON_CALL_SECONDS);
+        match self.0.call(who, wait).map(|r| r.outcome) {
+            Ok(PersonOutcome::Done) => Ok(()),
+            Ok(other) => Err(other),
+            Err(_) => Err(PersonOutcome::Failed),
+        }
     }
 }
 

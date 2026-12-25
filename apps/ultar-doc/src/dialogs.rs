@@ -6,7 +6,7 @@
 
 use crate::action::AgentAction;
 use crate::app::App;
-use crate::commands::{self, Class, Cmd};
+use crate::commands::Cmd;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::{ColorRole, Space};
@@ -91,6 +91,18 @@ pub const MARKS: [(&str, Option<&str>); 6] = [
     ("doc.c.amber", Some("FFC000")),
 ];
 
+/// The nodes of "Find and replace".
+#[derive(Default)]
+pub struct FindNodes {
+    pub field: Option<NodeId>,
+    pub replace_field: Option<NodeId>,
+    pub case_box: Option<NodeId>,
+    pub hits: Option<NodeId>,
+    pub prev: Option<NodeId>,
+    pub replace: Option<NodeId>,
+    pub replace_all: Option<NodeId>,
+}
+
 /// The nodes of the window that the app addresses.
 #[derive(Default)]
 pub struct Nodes {
@@ -98,17 +110,13 @@ pub struct Nodes {
     pub status: Option<NodeId>,
     pub dialog: Option<NodeId>,
     pub name_field: Option<NodeId>,
-    pub find_field: Option<NodeId>,
-    pub replace_field: Option<NodeId>,
-    pub case_box: Option<NodeId>,
-    pub hits: Option<NodeId>,
+    pub find: FindNodes,
     pub ok: Option<NodeId>,
     pub cancel: Option<NodeId>,
     pub discard: Option<NodeId>,
-    pub prev: Option<NodeId>,
-    pub replace: Option<NodeId>,
-    pub replace_all: Option<NodeId>,
     pub picks: Vec<(NodeId, Pick)>,
+    /// The commands of "More"; in a low window they scroll.
+    pub rows: Option<NodeId>,
 }
 
 fn preview(s: &str) -> String {
@@ -117,6 +125,20 @@ fn preview(s: &str) -> String {
         format!("{t}...")
     } else {
         t
+    }
+}
+
+/// What the assistant wants to change, as the question says it.
+fn agent_words(action: &AgentAction) -> Label {
+    match action {
+        AgentAction::InsertText { text } => {
+            Label::key_with("doc.agent.insert", &[("text", &preview(text))])
+        }
+        AgentAction::Replace { find, repl } => Label::key_with(
+            "doc.agent.replace",
+            &[("find", &preview(find)), ("repl", &preview(repl))],
+        ),
+        _ => Label::key("doc.agent.other"),
     }
 }
 
@@ -138,11 +160,27 @@ impl App {
         let Some(ask) = self.ask.clone() else {
             return Ok(());
         };
+        self.lay_dialog(&ask, None)?;
+        if let Some(high) = self.low_window() {
+            if let Some(dialog) = self.nodes.dialog.take() {
+                self.ui.remove(dialog)?;
+            }
+            self.nodes.picks.clear();
+            self.lay_dialog(&ask, Some(high))?;
+        }
+        if let Some(field) = self.nodes.name_field.or(self.nodes.find.field) {
+            self.ui.focus(field)?;
+        }
+        Ok(())
+    }
+
+    /// Lays the question out; `high`: the height of the commands of "More" in a low window.
+    fn lay_dialog(&mut self, ask: &Ask, high: Option<f32>) -> Result<(), UiError> {
         let name = self
             .doc
             .name()
             .unwrap_or_else(|| self.ui.translator().t("doc.untitled").into_owned());
-        let title = match &ask {
+        let title = match ask {
             Ask::Unsaved { .. } => Label::key_with("doc.ask.title", &[("name", &name)]),
             Ask::Outside { .. } => Label::key_with("doc.outside.title", &[("name", &name)]),
             Ask::Name {
@@ -168,13 +206,9 @@ impl App {
         let root = self.ui.root();
         let dialog = self.ui.add(root, Dialog::new(title))?;
         self.nodes.dialog = Some(dialog);
-        self.dialog_body(dialog, &ask)?;
-        self.dialog_buttons(dialog, &ask)?;
-        self.ui.open_dialog(dialog)?;
-        if let Some(field) = self.nodes.name_field.or(self.nodes.find_field) {
-            self.ui.focus(field)?;
-        }
-        Ok(())
+        self.dialog_body(dialog, ask, high)?;
+        self.dialog_buttons(dialog, ask)?;
+        self.ui.open_dialog(dialog)
     }
 
     fn muted(&mut self, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
@@ -182,7 +216,12 @@ impl App {
             .add(parent, Text::new(label).color(ColorRole::TextMuted))
     }
 
-    fn dialog_body(&mut self, dialog: NodeId, ask: &Ask) -> Result<(), UiError> {
+    fn dialog_body(
+        &mut self,
+        dialog: NodeId,
+        ask: &Ask,
+        high: Option<f32>,
+    ) -> Result<(), UiError> {
         match ask {
             Ask::Unsaved { .. } => {
                 self.muted(dialog, Label::key("doc.ask.message"))?;
@@ -211,7 +250,7 @@ impl App {
             Ask::Find => self.find_body(dialog)?,
             Ask::Color => self.picks(dialog, &TEXT_COLORS, Pick::Text)?,
             Ask::Highlight => self.picks(dialog, &MARKS, Pick::Mark)?,
-            Ask::More => self.more_body(dialog)?,
+            Ask::More => self.more_body(dialog, high)?,
             Ask::Recover { .. } => {
                 self.muted(dialog, Label::key("doc.recover.message"))?;
             }
@@ -223,17 +262,7 @@ impl App {
                 )?;
             }
             Ask::Agent(a) => {
-                let label = match a {
-                    AgentAction::InsertText { text } => {
-                        Label::key_with("doc.agent.insert", &[("text", &preview(text))])
-                    }
-                    AgentAction::Replace { find, repl } => Label::key_with(
-                        "doc.agent.replace",
-                        &[("find", &preview(find)), ("repl", &preview(repl))],
-                    ),
-                    _ => Label::key("doc.agent.other"),
-                };
-                self.muted(dialog, label)?;
+                self.muted(dialog, agent_words(a))?;
             }
         }
         Ok(())
@@ -272,10 +301,10 @@ impl App {
                 &[("n", &self.find.hits.len().to_string())],
             ),
         )?;
-        self.nodes.find_field = Some(find);
-        self.nodes.replace_field = Some(repl);
-        self.nodes.case_box = Some(case);
-        self.nodes.hits = Some(hits);
+        self.nodes.find.field = Some(find);
+        self.nodes.find.replace_field = Some(repl);
+        self.nodes.find.case_box = Some(case);
+        self.nodes.find.hits = Some(hits);
         Ok(())
     }
 
@@ -292,18 +321,6 @@ impl App {
                 Button::new(Label::key(*key)).variant(ButtonVariant::Plain),
             )?;
             self.nodes.picks.push((id, make(*hex)));
-        }
-        Ok(())
-    }
-
-    fn more_body(&mut self, dialog: NodeId) -> Result<(), UiError> {
-        let row = self.ui.add(dialog, Flex::row().gap(Space::S8).wrap())?;
-        for cmd in commands::more(Class::of(self.ui.size().w)) {
-            let id = self.ui.add(
-                row,
-                Button::new(Label::key(commands::key(cmd))).variant(ButtonVariant::Plain),
-            )?;
-            self.nodes.picks.push((id, Pick::Command(cmd)));
         }
         Ok(())
     }
@@ -335,9 +352,10 @@ impl App {
             self.nodes.discard = Some(button(&mut self.ui, key, ButtonVariant::Danger)?);
         }
         if *ask == Ask::Find {
-            self.nodes.prev = Some(button(&mut self.ui, "doc.find.prev", plain)?);
-            self.nodes.replace = Some(button(&mut self.ui, "doc.find.replace", plain)?);
-            self.nodes.replace_all = Some(button(&mut self.ui, "doc.find.replace_all", plain)?);
+            self.nodes.find.prev = Some(button(&mut self.ui, "doc.find.prev", plain)?);
+            self.nodes.find.replace = Some(button(&mut self.ui, "doc.find.replace", plain)?);
+            let all = button(&mut self.ui, "doc.find.replace_all", plain)?;
+            self.nodes.find.replace_all = Some(all);
         }
         // Escape is "cancel" or "close" (never one of the other answers)
         self.ui.set_cancel_action(dialog, self.nodes.cancel)?;
@@ -364,16 +382,16 @@ impl App {
 
     /// Reads the find fields into the search state and searches again.
     fn sync_find(&mut self) {
-        self.find.needle = self.field(self.nodes.find_field);
-        self.find.repl = self.field(self.nodes.replace_field);
-        if let Some(c) = self.nodes.case_box {
+        self.find.needle = self.field(self.nodes.find.field);
+        self.find.repl = self.field(self.nodes.find.replace_field);
+        if let Some(c) = self.nodes.find.case_box {
             self.find.match_case = self.ui.is_checked(c).unwrap_or(false);
         }
         self.find.run(&self.doc);
     }
 
     fn show_hits(&mut self) -> Result<(), UiError> {
-        if let Some(n) = self.nodes.hits {
+        if let Some(n) = self.nodes.find.hits {
             self.ui.set_label(
                 n,
                 Label::key_with(
@@ -387,9 +405,8 @@ impl App {
     }
 
     fn find_action(&mut self, node: NodeId) -> Result<bool, UiError> {
-        let n = &self.nodes;
-        let (next, prev, repl, all) = (
-            n.ok == Some(node),
+        let (next, n) = (self.nodes.ok == Some(node), &self.nodes.find);
+        let (prev, repl, all) = (
             n.prev == Some(node),
             n.replace == Some(node),
             n.replace_all == Some(node),
@@ -424,7 +441,7 @@ impl App {
         if a.kind == ActionKind::Closed && self.ask == Some(Ask::Lossy) {
             return self.close_ask();
         }
-        if matches!(a.kind, ActionKind::TextChanged) && Some(node) == self.nodes.find_field {
+        if matches!(a.kind, ActionKind::TextChanged) && Some(node) == self.nodes.find.field {
             self.sync_find();
             return self.show_hits();
         }
@@ -434,7 +451,7 @@ impl App {
         ) {
             return Ok(());
         }
-        if matches!(a.kind, ActionKind::Toggled(_)) && Some(node) == self.nodes.case_box {
+        if matches!(a.kind, ActionKind::Toggled(_)) && Some(node) == self.nodes.find.case_box {
             self.sync_find();
             return self.show_hits();
         }
@@ -442,13 +459,12 @@ impl App {
             return Ok(());
         }
         let field_submit = matches!(a.kind, ActionKind::Submitted)
-            && (Some(node) == self.nodes.name_field || Some(node) == self.nodes.find_field);
+            && (Some(node) == self.nodes.name_field || Some(node) == self.nodes.find.field);
         let ok = self.nodes.ok == Some(node) || field_submit;
+        let find = &self.nodes.find;
+        let steps = [find.prev, find.replace, find.replace_all];
         if self.ask == Some(Ask::Find)
-            && (field_submit
-                || self.nodes.ok == Some(node)
-                || [self.nodes.prev, self.nodes.replace, self.nodes.replace_all]
-                    .contains(&Some(node)))
+            && (field_submit || self.nodes.ok == Some(node) || steps.contains(&Some(node)))
         {
             let target = if field_submit {
                 self.nodes.ok.unwrap_or(node)
@@ -488,8 +504,11 @@ impl App {
     }
 
     fn cancel_ask(&mut self) -> Result<(), UiError> {
-        if let Some(Ask::Agent(a)) = self.ask.clone() {
-            self.agent_declined(&a);
+        match self.ask.clone() {
+            Some(Ask::Agent(a)) => self.agent_declined(&a),
+            // the copy is offered again at the next start
+            Some(Ask::Recover { .. }) => self.io.recovery.leave(),
+            _ => {}
         }
         self.close_ask()
     }
@@ -504,15 +523,15 @@ impl App {
                     return self.ask_open();
                 }
                 self.doc.dirty = false;
-                crate::recovery::remove(self.doc.path.as_deref(), &self.areas);
+                self.io.recovery.clear();
                 if then == Then::Close {
                     self.io.out.push(crate::action::Out::Close);
                     return Ok(());
                 }
                 self.reset_doc()
             }
-            Some(Ask::Recover { copy }) => {
-                let _ = std::fs::remove_file(copy);
+            Some(Ask::Recover { .. }) => {
+                self.io.recovery.clear();
                 self.close_ask()
             }
             Some(Ask::Outside { then }) => {
@@ -537,7 +556,10 @@ impl App {
             }
             Some(Ask::Recover { copy }) => {
                 let message = match crate::recovery::restore(&mut self.doc, &copy) {
-                    Ok(()) => Label::key("doc.recover.done"),
+                    Ok(()) => {
+                        self.io.recovery.taken(&self.doc);
+                        Label::key("doc.recover.done")
+                    }
                     Err(e) => Label::key_with(
                         "doc.open_failed",
                         &[("reason", &self.ui.translator().t(e.key()))],

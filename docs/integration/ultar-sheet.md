@@ -1,6 +1,6 @@
 # ultar-sheet – die Tabellenkalkulation
 
-Stand: 24.12.2026 (Verluste nennen und Original behalten, gemeinsame Formeln, Farben des Designs, Speichern im Hintergrund; Zweig `offen/w3-datei`, Linux) / 23.12.2026 (Kursiv, Lesen im Hintergrund, LibreOffice; Zweig `offen/prod-apps2`, Linux) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
+Stand: 24.12.2026 (Drucken; Zweig `offen/w4-medien`, Linux) / 24.12.2026 (Verluste nennen und Original behalten, gemeinsame Formeln, Farben des Designs, Speichern im Hintergrund; Zweig `offen/w3-datei`, Linux) / 23.12.2026 (Kursiv, Lesen im Hintergrund, LibreOffice; Zweig `offen/prod-apps2`, Linux) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -44,11 +44,12 @@ bestätigt hat; ganz oder gar nicht, nicht über eine Datei, die ein anderes Pro
 
 ### Verbund
 
-Die App meldet über `mesh.set_activity` (`Activity{app, title, uri, file}`) die offene Arbeitsmappe,
-das aktive Blatt und die aktive Zelle: `files://<bereich>/<pfad>#sheet=<NAME>&cell=<B7>`. Gemeldet
-wird bei Dateiwechsel, Blattwechsel und Zellwechsel (nur wenn sich Datei, Blatt oder Zelle
-gegenüber der letzten Meldung geändert haben). Die Gegenseite öffnet dieselbe URI und springt an die Stelle. Dateien außerhalb eines
-Bereichs (nur lokal) werden nicht gemeldet.
+Die App meldet über `ultar_pick::Continued` (`continued.rs`) die offene Arbeitsmappe, das aktive Blatt und die
+aktive Zelle: `files://<bereich>/<pfad>#sheet=<NAME>&cell=<B7>`, für eine Mappe aus der Systemauswahl ohne Ort
+`files:///#sheet=…&cell=…`. Gemeldet wird, wenn sich etwas geändert hat und die Person 0,7 s an der Zelle ist. Die
+Gegenseite öffnet die Mappe und springt an die Stelle. Ungespeicherte Änderungen gehen nach 1,5 s Ruhe als **Entwurf**
+mit (die `.xlsx`, die ein Speichern schriebe; bis zum 25.12.2026 bot die App mit Änderungen gar nichts an); auf dem
+anderen Gerät entsteht die Datei erst nach „Annehmen“ (`ultar-mesh.md`, „Unsaved changes travel as a draft“).
 
 ### Einbindung
 
@@ -59,6 +60,9 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
 
 ## Verhalten und Grenzen
 
+- **Bildschirmleser und Helfer** (seit 24.12.2026): das Fenster sagt die sichtbaren Zellen mit Inhalt,
+  jede mit ihrer Adresse, und die Schreibmarke in der gewählten (`Ui::set_picture_text`, `docs/COMPOSITOR.md` §2a); Test
+  `tests/said.rs`.
 - **Dateien**: `.xlsx` und `.csv` (UTF-8 und Windows-1256; Trennzeichen und Zeilenende werden beim
   Öffnen erkannt und beim Speichern beibehalten), Neu, Speichern, Speichern unter, Frage bei
   ungespeicherten Änderungen, atomares Speichern (Temp-Datei + Umbenennen), Grenze 64 MiB
@@ -115,6 +119,11 @@ Währungszeichen).
 Läuft auf einem eigenen Faden (`ultar_pick::Saves`, `file-picker.md`): was währenddessen eingegeben wird, bleibt ungespeichert;
 Schließen wartet auf das Speichern. „Nicht speichern“ vor „Öffnen“ gibt die Änderungen erst auf, wenn eine andere Mappe kommt.
 
+### Mehrere Mappen zugleich (OFFEN-PLAN 2.7, seit 24.12.2026)
+
+Eine zweite Mappe öffnet ein zweites Fenster, einen eigenen Prozess in derselben Zelle (`[open] extra_process`). Jeder Prozess
+hält seine Wiederherstellungskopie unter eigener Sperre; vorher überschrieb eine zweite unbenannte Mappe die Kopie der ersten.
+
 ### Sicherheit (Zelle)
 
 - Die App sieht nur ihre Bereiche unter `/areas/<name>` (`--areas` / `ULTAR_AREAS`); Dateinamen werden
@@ -138,6 +147,9 @@ Schließen wartet auf das Speichern. „Nicht speichern“ vor „Öffnen“ gib
    `make_rich.py`). Keine wurde von Excel selbst gespeichert.
 - Leistung nur im Debug-Build gemessen (Kopfzeile des Tests), kein Lauf auf echtem Gerät.
 - Jede Arbeitsmappe wird in einem eigenen Faden gelesen, auch die aus der Systemauswahl (`take_picked`).
+- **Drucken** (Strg+P, „Drucken“; am Handy unter „Werkzeuge“): der benutzte Teil des gezeigten Blatts, auch ungespeichert und mit
+  der laufenden Eingabe (`paper.rs`, `print.rs`). Zu breit: quer, dann verkleinert bis 60 %, dann auf weiteren Seiten; fixierte
+  Zeilen und Spalten auf jeder Seite; eine Zahl, die nicht passt, als `###`. Dialog und Grenzen: `ultar-print.md`.
 - `HEUTE()` und `JETZT()` rechnen in der Zeitzone der Person (`ULTAR_ZONE` vom Starter), gelesen beim Start.
 
 ## Prüfung
@@ -180,6 +192,6 @@ ist nichts geprüft.
 ## Offen
 
 - siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
-- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
+- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“ zwischen zwei Geräten.
 - siehe OFFEN-PLAN 5.11 – Handlungen des Helfers: Lauf unter dem echten Starter und am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

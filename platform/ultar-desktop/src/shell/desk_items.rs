@@ -48,10 +48,14 @@ pub(super) fn menu(s: &Shell, it: DeskItem) -> Menu {
             entry(item::OPEN, "desk.menu.open"),
             entry(item::PROPERTIES, "desk.desk.properties").separated(),
         ]),
-        DeskItem::Drive(_) => Menu::new(vec![
-            entry(item::OPEN, "desk.menu.open"),
-            MenuItem::new(item::EJECT, Label::key("desk.menu.eject")).separated(),
-        ]),
+        DeskItem::Drive(i) => {
+            let mut items = vec![entry(item::OPEN, "desk.menu.open")];
+            if ejects(s, i) {
+                let eject = MenuItem::new(item::EJECT, Label::key("desk.menu.eject"));
+                items.push(eject.separated());
+            }
+            Menu::new(items)
+        }
         _ => {
             let mut items = vec![
                 entry(item::OPEN, "desk.menu.open"),
@@ -68,6 +72,12 @@ pub(super) fn menu(s: &Shell, it: DeskItem) -> Menu {
             Menu::new(items)
         }
     }
+}
+
+/// Whether drive `i` can be ejected: not a partition of the stick the system runs from.
+pub(super) fn ejects(s: &Shell, i: usize) -> bool {
+    let drives = s.d.svc.drives.as_deref().unwrap_or_default();
+    drives.get(i).is_some_and(|d| !d.internal)
 }
 
 /// A drive that can be pulled out, or a paired device that takes files (as in Files: with

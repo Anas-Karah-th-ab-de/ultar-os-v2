@@ -11,9 +11,9 @@ use std::path::Path;
 use ultar_bus::messages::notify::{Body, Category, Post, Urgency};
 use ultar_bus::{Text, TextArg};
 
-/// Where the kernel says how many MiB of a process fit below 2 GiB. A kernel without this
-/// file has no such limit.
-pub const ROOM: &str = "/proc/ultar_low_mb";
+/// Where the kernel says how many MiB of a process fit below 2 GiB (below `/`). A kernel
+/// without this file has no such limit.
+pub const ROOM: &str = "proc/ultar_low_mb";
 /// From here on an app gets the usual heap (the number in `ultar-apk-run`).
 const USUAL_FROM_MB: u64 = 1024;
 

@@ -4,7 +4,9 @@
 
 use crate::toolbox::{done, BusTools, CALL_TIME};
 use crate::tools::Outcome;
-use ultar_bus::messages::tasks::{Owner, Services, ServicesReply, Snapshot, SnapshotReply, Start};
+use ultar_bus::messages::tasks::{
+    Owner, Service, Services, ServicesReply, Snapshot, SnapshotReply, Start,
+};
 
 /// Most processes and services told in one answer.
 const SHOWN: usize = 12;
@@ -58,15 +60,20 @@ fn load_words(s: &SnapshotReply) -> String {
     text
 }
 
-/// How many services run, and each one that does not although it starts with the system, or that
-/// was started again.
+/// How many services run and how many rest until something wakes them, and each one that does
+/// neither although it starts with the system, or that was started again.
 fn service_words(r: &ServicesReply) -> String {
-    let running = r.services.iter().filter(|s| s.state == "running").count();
-    let mut text = format!("{running} of {} services run\n", r.services.len());
+    let count = |state: &str| r.services.iter().filter(|s| s.state == state).count();
+    let (running, resting) = (count("running"), count("resting"));
+    let mut text = format!(
+        "{running} of {} services run, {resting} rest until they are needed\n",
+        r.services.len()
+    );
+    let well = |s: &Service| matches!(s.state.as_str(), "running" | "resting");
     let odd: Vec<String> = r
         .services
         .iter()
-        .filter(|s| s.restarts > 0 || (s.start == Start::Boot && s.state != "running"))
+        .filter(|s| s.restarts > 0 || (s.start == Start::Boot && !well(s)))
         .map(|s| {
             format!(
                 "{}: {}, started again {} times",
@@ -123,7 +130,7 @@ impl BusTools<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ultar_bus::messages::tasks::{Process, Service};
+    use ultar_bus::messages::tasks::Process;
 
     fn process(pid: u32, name: &str, cpu_permille: u32, mib: u64) -> Process {
         Process {
@@ -136,6 +143,8 @@ mod tests {
             memory_bytes: mib << 20,
             threads: 1,
             main: true,
+            read_per_s: 0,
+            written_per_s: 0,
         }
     }
 
@@ -172,15 +181,19 @@ mod tests {
         let mut r = ServicesReply {
             services: vec![
                 service("netd", "running", 0, Start::Boot),
-                service("printd", "stopped", 0, Start::OnDemand),
+                service("printd", "resting", 0, Start::OnDemand),
+                // no drive is there: it looked once and went to rest
+                service("volumed", "resting", 0, Start::Boot),
             ],
             ..Default::default()
         };
-        assert!(service_words(&r).contains("none that starts with the system is missing"));
+        let text = service_words(&r);
+        assert!(text.contains("none that starts with the system is missing"));
+        assert!(text.starts_with("1 of 3 services run, 2 rest"), "{text}");
         r.services
             .push(service("audiod", "stopped", 5, Start::Boot));
         let text = service_words(&r);
         assert!(text.contains("audiod: stopped, started again 5 times"));
-        assert!(!text.contains("printd") && !text.contains("netd:"));
+        assert!(!text.contains("printd") && !text.contains("netd:") && !text.contains("volumed"));
     }
 }

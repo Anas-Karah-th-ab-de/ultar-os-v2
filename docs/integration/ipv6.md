@@ -1,24 +1,27 @@
 # IPv6 im Ultar-Kern
 
-Stand: 24.12.2026 · geprüft gegen `main` 2fa720c9e + Zweig `offen/w3-netz` · Beleg: Linux (Host-Tests `ultar-ip6`, `ultar-firewall`, `ultar-tcp`); QEMU/KVM (`ipv6-e2e.sh` mit virtio-net und e1000e, 24.12.2026); Gerät unbelegt
+Stand: 25.12.2026 (DHCPv6, feste Adressen, Netzdienst: Zweig `offen/w4-netz`) · geprüft gegen `main` 2fa720c9e + Zweig `offen/w3-netz` · Beleg: Linux (Host-Tests `ultar-ip6`, `ultar-firewall`, `ultar-tcp`, `ultar-netd`); QEMU/KVM (`ipv6-e2e.sh` mit virtio-net und e1000e, 25.12.2026); Gerät unbelegt
 
 ## Zweck
 
 Beschreibt, wie der Kern IPv6 spricht und warum keine Schutzmaßnahme, die für IPv4 gilt, über IPv6 umgangen werden
 kann. **IPv6 ist ausgeschaltet**, solange `/etc/ultar/firewall` (oder `/proc/ultar/firewall`) nicht `ipv6 an` sagt:
 dann gibt es keinen Socket (`socket(AF_INET6)` → `EAFNOSUPPORT` wie bisher), keine Adresse, und kein Rahmen wird
-angesehen. Die ausgelieferte Datei schaltet es nicht ein; das ist eine Entscheidung nach dem ersten Gerätelauf.
+angesehen. Die ausgelieferte Datei schaltet es nicht ein. Schalter ist die Einstellung `network.ipv6` (Verwalter, ab Werk
+aus; Entscheidung der Sitzung vom 24.12.2026, vom Inhaber änderbar: aus, bis der Gerätelauf bestanden ist): der
+Netzdienst schreibt die Zeile für sie.
 
 ## Aufbau
 
 | Teil | Ort |
 |---|---|
-| Reine Logik (`ultar-ip6`, `no_std`, ohne `unsafe`): Adresstyp `Ip`, Kopf und Erweiterungsköpfe, Nachbarsuche, Autokonfiguration, Nachbartabelle, „wo liegt das Ziel“ für die Sperre | `drivers/kernel/ip6` |
+| Reine Logik (`ultar-ip6`, `no_std`, ohne `unsafe`): Adresstyp `Ip`, Kopf und Erweiterungsköpfe, Nachbarsuche, Autokonfiguration, DHCPv6-Client (`dhcp6.rs`), feste Adresse (`iface/given.rs`), Nachbartabelle, „wo liegt das Ziel“ für die Sperre | `drivers/kernel/ip6` |
 | Regeln der Brandmauer für IPv6 | `drivers/kernel/firewall` (`eingehend6`, `ausgehend`, `Sperre::Ziel6`) |
 | Eine Schnittstelle je Netzkarte, Wegewahl, ICMPv6, Senden und Empfangen | `kernel/ultar-kern/src/ip6.rs` |
 | Was `AF_INET6` von `AF_INET` unterscheidet: Socketadressen, `bind`, `IPV6_V6ONLY`, Segmentgröße | `kernel/ultar-kern/src/socket/family.rs` |
 | Sockets, UDP, TCP | dieselben wie für IPv4: `socket.rs` rechnet überall mit `Ip` |
 | Namensräume und Sperre „nur Internet“ | `isolation/net.rs` (`may_reach6`) |
+| Schalter, feste Adressen nach einem Neustart, Namensserver in `resolv.conf`, Thema `net.ipv6`, Aufruf `net.set_ipv6` | `system/services/ultar-netd/src/ipv6.rs`; HAL `ultar-hal-linux/src/net_ipv6.rs` |
 
 Der Adresstyp ist die eigentliche Absicherung: `Sock`, Sperre und Brandmauer nehmen nur `Ip`. Eine Stelle, die für
 IPv6 keine Antwort hat, übersetzt nicht.
@@ -29,6 +32,18 @@ IPv6 keine Antwort hat, übersetzt nicht.
   immer zufällig – nie aus der Netzkarten-Adresse –, nach jedem Netzwechsel neu, die öffentliche nach einem Tag
   ersetzt (die alte gilt noch einen Tag). Vor dem Gebrauch wird nach einem Doppelten gesucht; nach drei Doppelten in
   Folge gibt die Karte auf. Ein kurzer Ablauf in einer Ankündigung beendet eine Adresse frühestens nach zwei Stunden.
+* **DHCPv6** (RFC 8415): fragt nur, wenn ein Router es sagt – Kennzeichen `M`: eine Adresse und die Namensserver, `O`: nur
+  die Namensserver. Eine Adresse je Karte (`/128`: was am Kabel liegt, sagen nur die Router), vor dem Gebrauch gesucht wie
+  jede andere, bei einem Doppelten abgelehnt (DECLINE), erneuert bei T1, von jedem Server bei T2. Die Kennung des Clients
+  (DUID) ist zufällig und gilt bis zum nächsten Start des Kerns oder Wechsel der Netzkarten-Adresse; kein Name, kein Hersteller.
+  Eine Antwort zählt nur mit der Nummer der Frage, der eigenen Kennung, einem Server und einem link-lokalen Absender; sie wird wie bei
+  IPv4 vor der Brandmauer gelesen. Nicht gebaut: Reconfigure, Präfix-Zuteilung (IA_PD), Rapid Commit.
+* **Feste Adresse:** `static <adresse>/<nn> [router|-] [dns[,…]]` nach `/sys/class/net/<if>/ultar_ipv6`, `auto` zurück. Mit ihr
+  sagen die Ankündigungen der Router nur noch die MTU, und kein DHCPv6-Server wird gefragt; sie bleibt über
+  Kabel aus/ein und solange IPv6 aus ist. Hat ein anderes Gerät sie, steht sie als `duplicate` da, wird nicht benutzt und
+  jede Minute neu gesucht. Über den Bus nur für Kabel (`net.set_ipv6`), wie bei IPv4.
+* **Namensserver:** der Netzdienst schreibt sie hinter die von IPv4 (höchstens drei Zeilen, eine davon IPv4, wenn es eine
+  gibt); ein link-lokaler steht mit seiner Karte da (`fe80::1%eth0`).
 * **Nachbarn und Router:** jede Nachricht muss alle Prüfungen von RFC 4861 bestehen (Sprungzahl 255: niemand hinter
   einem Router kommt herein). Eine ungefragte Behauptung ändert keinen Eintrag, sie löst nur eine Nachfrage aus. Ein
   Router, der nicht antwortet, wird 60 s übergangen. Umleitungen (Redirect) werden nie befolgt. Grenzen: 16 Adressen,
@@ -51,18 +66,21 @@ IPv6 keine Antwort hat, übersetzt nicht.
 * **Netzkarten:** Nachbarsuche geht an Gruppen. Bis 24.12.2026 nahmen Intel- (e1000/igb/ixgbe/E610) und
   Realtek-Karten (RTL8139/8168) keine Gruppenrahmen an, im Kern und in den Treiberprozessen – auch die mDNS-Antworten
   für die Druckersuche kamen dort nicht an. Jetzt nehmen sie alle Gruppen.
-* Sichtbar: `/sys/class/net/<if>/ultar_ipv6`, `/proc/net/tcp6`, `ip -6 addr` und `ip -6 route` (nur lesen).
+* **Vom Gerät selbst** ist ein Dienst auf der eigenen Adresse auch ohne geöffneten Port zu erreichen (`zell-netz.md`, „Limits“).
+* Sichtbar: `/sys/class/net/<if>/ultar_ipv6` (je Adresse Zustand und Herkunft `auto`, `dhcp`, `static`), `/proc/net/tcp6`,
+  `ip -6 addr` und `ip -6 route` (nur lesen); am Bus `net.ipv6` und `NetLink.ipv6` in `net.state`.
 
-Nicht gebaut: DHCPv6 (`managed=1` wird nur angezeigt), feste IPv6-Adressen, Fragmente, `ultar-netd` (schreibt keine
-IPv6-Namensserver in `resolv.conf`, zeigt keine IPv6-Adresse), IPv6 im VPN-Tunnel, Verteilung über mehrere Karten.
+IPv6 im VPN-Tunnel: `vpn-sperre.md`. Nicht gebaut: Fragmente, Verteilung über mehrere Karten.
 
 ## Prüfung
 
-* Linux: `cargo test` in `drivers/kernel/ip6` (29: Textform, Zonen, Nachrichten, Autokonfiguration gegen einen
-  gespielten Router, Nachbarn, 200 000 zufällige Pakete), `firewall` (`tests/ipv6.rs`), `tcp`; alle in `ci.sh`.
+* Linux: `cargo test` in `drivers/kernel/ip6` (46: Textform, Zonen, Nachrichten, Autokonfiguration gegen einen
+  gespielten Router, DHCPv6 gegen einen gespielten Server, feste Adressen, Nachbarn, 200 000 zufällige Pakete, 100 000
+  zufällige Serverantworten), `firewall` (`tests/ipv6.rs`), `tcp`; alle in `ci.sh`. `ultar-netd` `ipv6_tests.rs`, `dns.rs`.
 * QEMU: `tools/kern-test/ipv6-e2e.sh` (Urteil `IPV6-E2E: ALLES OK`, in `ci.sh`, ohne root). `ipv6-netz.py` ist das ganze Netz der
-  Maschine (24.12.2026 mit virtio-net und e1000e, je 95 Prüfungen im Gast): Router, Nachbarn, ein Stück Internet hinter einer MTU von 1280, ein Angreifer. `ip6test.c` prüft im Gast
-  Sockets, beide Familien, große Übertragungen, Sperren, Namensräume, beide Formen der Sperre, „kein Netz“.
+  Maschine (25.12.2026 mit virtio-net und e1000e, je 112 Prüfungen im Gast): Router, Nachbarn, ein Stück Internet hinter einer MTU von 1280, ein Angreifer. `ip6test.c` prüft im Gast
+  Sockets, beide Familien, große Übertragungen, Sperren, Namensräume, beide Formen der Sperre, „kein Netz“; danach eine Adresse
+  vom DHCPv6-Server samt Erneuerung, während ein Angreifer mit geratener Nummer schneller antwortet, und eine feste Adresse.
   Gegenprobe: ohne die Regel „eigenes Netz“ in Sperre und Brandmauer und ohne „zu groß“ fallen genau diese Prüfungen.
 * Gerät: nie gelaufen. WLAN: der Treiber lässt Gruppen durch (`MCAST_FILTER`), IPv6 darüber ist unbelegt.
 
@@ -73,3 +91,4 @@ IPv6-Namensserver in `resolv.conf`, zeigt keine IPv6-Adresse), IPv6 im VPN-Tunne
 ## Verlauf
 
 * 24.12.2026: gebaut (Zweig `offen/w3-netz`).
+* 24.12.2026: DHCPv6, feste Adressen, Schalter und Anzeige im Netzdienst (Zweig `offen/w4-netz`).

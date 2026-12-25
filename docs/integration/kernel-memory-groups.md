@@ -38,7 +38,7 @@ faster (numbers: Design, 9).
 | `user/forktest*.c/.h`, `tools/kern-test/fork-kopie.sh` | the tests of Design 12, on this kernel and on Linux |
 | `user/grenztest*.c/.h`, `user/Makefile`, `scripts/build-kern.sh` | the tests (130 checks and those of `anteile` and `listen`); `grenztest` and the reviewer's `ausbruch` are built and copied to the image |
 | `user/zelltest.h`, `tools/kern-test/attacks/ausbruch.c` | `R_ALL` is `0xff` now (the new right; `0x3ff` since R3-K1); nothing else |
-| `tools/kern-test/ci.sh` | step 6: `grenztest` with 512 MiB and 2 GiB (`GRENZ_MEM`, `GRENZ_LOG`), its part `anteile` also with one processor; step 5p: `zuteilfehler.sh` |
+| `tools/kern-test/ci.sh` | gates `GRENZTEST` with 512 MiB and 2 GiB (`GRENZ_MEM`), its part `anteile` also with one processor, and `ZUTEILFEHLER` |
 | `src/zuteilfehler.rs`, `src/shell.rs` (console command `zuteilfehler`), `src/percpu.rs` (`zuteilfehler`, `undo`), `Proc.zuteilfehler` | allocation failure injection for tests (2026-12-06, OFFEN-PLAN P4.5), see "Allocation failure injection" below |
 | `user/zuteiltest.c`, `tools/kern-test/zuteilfehler.sh` | the load run under injection and the test around it (`ZUTEILFEHLER: ALLES OK`) |
 
@@ -635,7 +635,7 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
 * **Who can switch it on.** Only the console of the test kernel (cargo feature `konsole`, since 23.12.2026); the shipped
   kernel has neither the console nor the command, no ring-3 code can reach it, and it only makes the marked
   processes' own calls fail.
-* **The test** (`tools/kern-test/zuteilfehler.sh`, step 5p of `ci.sh`, QEMU TCG 2026-12-06, about 20 s):
+* **The test** (`tools/kern-test/zuteilfehler.sh`, gate `ZUTEILFEHLER` of `ci.sh`, QEMU TCG 2026-12-06, about 20 s):
   `zuteiltest` (mmap with `MAP_POPULATE`, `mremap`, fork, posix_spawn, execve with 64 KiB of arguments, pipe, Unix
   stream and datagram pairs, UDP and TCP on the loopback, a 256 KiB file, memfd + shared mapping, a thread, epoll
   + eventfd, `/proc` files, `getdents64`, `readv`/`writev`) twice without injection, then with 1/9, 1/4 and 1/2
@@ -686,6 +686,11 @@ A file of 32 MiB or more written at its end while the group has less than 32 MiB
 (`ROOM_KEEP`, `syscall.rs::write_file`), not only once the group is full: otherwise the file took the last of the
 group and the writer's next read failed with `ENOMEM`. Found on G1 18.12.2026: the Store downloaded the Windows
 component (659 MB) in 8-MiB pieces at 2.3–3.3 MB/s and failed joining them with „file not readable/writable“.
+Since 2026-12-24 a file of 4 MiB or more that grows goes to its disk as soon as its buffer's next doubling would leave
+the group less than 16 MiB (`crowds`, `syscall.rs`), and a run of new blocks is written from where it is (`put_run`,
+`ext4.rs`): its copy, up to 32 MiB, was charged without being asked for. Found while the launcher (64 MiB) unpacked a
+package of 160 MiB (`tools/kern-test/launcher-e2e.sh`): its group stood at 82 MiB, without the copy still 0.5 MiB below
+the limit – a page touched by another thread at that moment could have ended the launcher and with it every app.
 The buffer that encrypts a write to `ultar-data` (`crypt.rs`, `buffer`) is charged to the kernel, one at a time and as
 large as one transfer. Until 2026-12-23 it was the writer's: `ultar-updated` (`memory.max` 96 MiB) held a 64 MiB piece
 of the bundle, was refused 1 to 2 MiB more and got `EIO` (`[ext4] … no memory`): on an encrypted device no update could

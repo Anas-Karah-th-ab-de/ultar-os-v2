@@ -9,12 +9,21 @@ pub const MAX_URI: usize = 4096;
 /// The area new documents are saved in.
 pub const NEW_IN: &str = "documents";
 
-/// The path of the file a `files://` URI names below `areas`; `None` for anything else.
+/// The block (from 0) an address names behind the file (`…#b12`): where the person was when they
+/// handed the document over from another device. `None`: none.
+pub fn block_of(uri: &str) -> Option<usize> {
+    let (_, place) = uri.split_once('#')?;
+    place.strip_prefix('b')?.parse().ok()
+}
+
+/// The path of the file a `files://` URI names below `areas`, whatever place in it follows (`#…`;
+/// a `#` of a name is written `%23`); `None` for anything else.
 pub fn path_of(uri: &str, areas: &Path) -> Option<PathBuf> {
     if uri.len() > MAX_URI || uri.chars().any(char::is_control) {
         return None;
     }
     let rest = uri.strip_prefix("files://")?;
+    let rest = rest.split_once('#').map_or(rest, |(file, _)| file);
     let mut path = areas.to_path_buf();
     let mut parts = 0;
     for raw in rest.split('/').filter(|p| !p.is_empty()) {

@@ -4,8 +4,17 @@
 use super::{AppError, Browser};
 use crate::engine::{DownloadId, FrameDamage, TabId, WebEngine};
 use crate::model::downloads::State;
+use std::time::Instant;
 use ultar_ui::canvas::Canvas;
 use ultar_ui::geom::PixelRect;
+
+/// The page area: what the engine was told about it and what came from it.
+#[derive(Debug, Default)]
+pub(super) struct PageView {
+    /// The tab and the size the engine was told last (device pixels).
+    pub(super) size: Option<(TabId, u32, u32)>,
+    film: super::film::Film,
+}
 
 impl<E: WebEngine> Browser<E> {
     fn shown(&self) -> Option<TabId> {
@@ -53,6 +62,10 @@ impl<E: WebEngine> Browser<E> {
         let Some(frame) = self.engine.frame(tab) else {
             return Ok(());
         };
+        let pixels = |w: u32, h: u32| u64::from(w) * u64::from(h);
+        let changed = pixels(d.x1.saturating_sub(d.x0), d.y1.saturating_sub(d.y0));
+        let page_pixels = pixels(frame.width, frame.height);
+        self.page.film.frame(Instant::now(), changed, page_pixels);
         let start = d.y0 as usize * frame.stride + d.x0 as usize * 4;
         let Some(rows) = frame.pixels.get(start..) else {
             return Ok(());
@@ -62,6 +75,11 @@ impl<E: WebEngine> Browser<E> {
         let rows = rows.to_vec();
         self.ui.write_picture(page, area, &rows, stride)?;
         Ok(())
+    }
+
+    /// The page in front shows a film (`film.rs`).
+    pub fn film(&self) -> bool {
+        self.shown().is_some() && self.page.film.plays(Instant::now())
     }
 
     /// Tells the engine the size of the page area (device pixels) when it changed.
@@ -78,8 +96,8 @@ impl<E: WebEngine> Browser<E> {
             (rect.w * scale).round().max(1.0) as u32,
             (rect.h * scale).round().max(1.0) as u32,
         );
-        if self.page_size != Some((tab, w, h)) {
-            self.page_size = Some((tab, w, h));
+        if self.page.size != Some((tab, w, h)) {
+            self.page.size = Some((tab, w, h));
             self.engine.resize(tab, w, h, scale)?;
         }
         Ok(())
@@ -126,8 +144,8 @@ impl<E: WebEngine> Browser<E> {
             return Ok(());
         };
         if let Some(path) = self.state.downloads.path(&paths.downloads, id) {
-            if self.handoff.show_in_folder(&path).is_err() {
-                self.notify("web.handoff.missing");
+            if let Err(e) = self.handoff.show_in_folder(&path) {
+                self.notify(e.key());
             }
         }
         Ok(())

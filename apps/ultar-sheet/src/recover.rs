@@ -2,16 +2,26 @@
 //! writes the workbook, now and then, to a file in the recovery folder; a save or a closed
 //! window without changes removes it. On the next start of the same file (or of a new
 //! workbook) the window finds the copy and offers it.
+//!
+//! Every window has a copy of its own ([`ultar_office::slots`]), also when two windows show the
+//! same workbook or two new ones: the copy of a window that still runs is never offered.
 
 use crate::book::Book;
 use crate::file::{self, DocError};
 use std::path::{Path, PathBuf};
+use ultar_office::slots::{self, Slot};
 
-/// The recovery folder and the name this window's copy has in it.
-#[derive(Debug, Clone)]
+/// The endings of a slot's files: the workbook, and the path it belongs to.
+const DATA: &str = "xlsx";
+const META: &str = "path";
+
+/// The recovery folder and this window's copy in it.
+#[derive(Debug)]
 pub struct Recovery {
     dir: PathBuf,
-    id: String,
+    /// The workbook the copies are of (none: a new, never saved workbook).
+    of: Option<PathBuf>,
+    slot: Option<Slot>,
     last: u64,
 }
 
@@ -24,27 +34,26 @@ pub struct Found {
     pub of: Option<PathBuf>,
 }
 
-/// 64-bit FNV-1a of a path, in hex: the name of a copy.
-fn id_of(path: Option<&Path>) -> String {
-    match path {
-        None => "untitled".to_owned(),
-        Some(p) => {
-            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-            for b in p.to_string_lossy().bytes() {
-                h ^= u64::from(b);
-                h = h.wrapping_mul(0x0000_0100_0000_01b3);
-            }
-            format!("{h:016x}")
-        }
+/// Whether the copy in `slot` holds something the saved workbook does not.
+fn newer(slot: &Slot, of: Option<&Path>) -> bool {
+    let Ok(copy) = std::fs::metadata(slot.file(DATA)) else {
+        return false;
+    };
+    let saved = of.and_then(|p| std::fs::metadata(p).ok());
+    match (copy.modified(), saved.map(|s| s.modified())) {
+        _ if copy.len() == 0 => false,
+        (Ok(copy), Some(Ok(saved))) => copy > saved,
+        _ => true,
     }
 }
 
 impl Recovery {
-    /// The copy of `path` (or of a new workbook) in `dir`.
+    /// The copies of `path` (or of a new workbook) in `dir`.
     pub fn new(dir: &Path, path: Option<&Path>) -> Recovery {
         Recovery {
             dir: dir.to_owned(),
-            id: id_of(path),
+            of: path.map(Path::to_owned),
+            slot: None,
             last: 0,
         }
     }
@@ -54,44 +63,35 @@ impl Recovery {
         &self.dir
     }
 
-    fn data(&self) -> PathBuf {
-        self.dir.join(format!("{}.xlsx", self.id))
-    }
-
-    fn meta(&self) -> PathBuf {
-        self.dir.join(format!("{}.path", self.id))
-    }
-
-    /// A copy left by an earlier run (a crash), when it is newer than the saved file.
-    pub fn find(&self, of: Option<&Path>) -> Option<Found> {
-        let data = self.data();
-        let copy = std::fs::metadata(&data).ok()?;
-        if copy.len() == 0 {
-            return None;
-        }
-        if let Some(saved) = of.and_then(|p| std::fs::metadata(p).ok()) {
-            if let (Ok(a), Ok(b)) = (copy.modified(), saved.modified()) {
-                if a <= b {
-                    return None;
-                }
+    /// A copy left by a window that did not end in order (a crash), when it is newer than the
+    /// saved file. It is this window's from now on; copies older than the file go.
+    pub fn find(&mut self) -> Option<Found> {
+        self.slot = None;
+        for slot in slots::orphans(&self.dir, self.of.as_deref(), DATA) {
+            if newer(&slot, self.of.as_deref()) {
+                let file = slot.file(DATA);
+                self.slot = Some(slot);
+                let of = self.of.clone();
+                return Some(Found { file, of });
             }
+            slot.remove(&[DATA, META]);
         }
-        Some(Found {
-            file: data,
-            of: of.map(Path::to_owned),
-        })
+        None
     }
 
     /// Writes the copy when the workbook changed since the last copy.
-    pub fn save(&mut self, book: &Book, of: Option<&Path>) -> Result<bool, DocError> {
+    pub fn save(&mut self, book: &Book) -> Result<bool, DocError> {
         if !book.dirty() || book.version == self.last {
             return Ok(false);
         }
-        std::fs::create_dir_all(&self.dir).map_err(|_| DocError::Io)?;
+        if self.slot.is_none() {
+            self.slot = slots::free(&self.dir, self.of.as_deref(), DATA);
+        }
+        let slot = self.slot.as_ref().ok_or(DocError::Io)?;
         let (bytes, _) = file::write_bytes(&book.wb, file::Format::Xlsx, book.active)?;
-        file::write_atomic(&self.data(), &bytes)?;
-        if let Some(p) = of {
-            let _ = std::fs::write(self.meta(), p.to_string_lossy().as_bytes());
+        file::write_atomic(&slot.file(DATA), &bytes)?;
+        if let Some(p) = &self.of {
+            let _ = std::fs::write(slot.file(META), p.to_string_lossy().as_bytes());
         }
         self.last = book.version;
         Ok(true)
@@ -99,9 +99,16 @@ impl Recovery {
 
     /// Removes the copy (the workbook was saved, or the changes were given up).
     pub fn clear(&mut self) {
-        let _ = std::fs::remove_file(self.data());
-        let _ = std::fs::remove_file(self.meta());
+        if let Some(slot) = self.slot.take() {
+            slot.remove(&[DATA, META]);
+        }
         self.last = 0;
+    }
+
+    /// The found copy stays where it is for the next start (the window closes before the
+    /// person answered).
+    pub fn leave(&mut self) {
+        self.slot = None;
     }
 
     /// Reads a found copy.
@@ -127,25 +134,69 @@ mod tests {
         let mut r = Recovery::new(&d.join("rec"), Some(&doc));
         let mut b = Book::new();
         // nothing changed: nothing written
-        assert!(!r.save(&b, Some(&doc)).unwrap());
+        assert!(!r.save(&b).unwrap());
         b.set(0, 0, "unsaved");
         b.set(1, 0, "=1+2");
-        assert!(r.save(&b, Some(&doc)).unwrap());
+        assert!(r.save(&b).unwrap());
         // no change since: nothing again
-        assert!(!r.save(&b, Some(&doc)).unwrap());
-        // "restart": a new Recovery of the same file finds it
-        let again = Recovery::new(&d.join("rec"), Some(&doc));
-        let found = again.find(Some(&doc)).expect("copy");
+        assert!(!r.save(&b).unwrap());
+        // the window that wrote it runs: another one of the same file is not offered it
+        let mut again = Recovery::new(&d.join("rec"), Some(&doc));
+        assert!(again.find().is_none());
+        // "restart": the window is gone, a new one of the same file finds the copy
+        drop(r);
+        let found = again.find().expect("copy");
         let wb = Recovery::load(&found).unwrap();
         assert_eq!(wb.sheets[0].get(0, 0), "unsaved");
         assert_eq!(wb.sheets[0].get(1, 0), "=1+2");
         // another file has its own copy
-        assert!(Recovery::new(&d.join("rec"), Some(&d.join("b.xlsx")))
-            .find(None)
-            .is_none());
+        assert!(
+            Recovery::new(&d.join("rec"), Some(&d.join("b.xlsx")))
+                .find()
+                .is_none()
+        );
+        // not answered: it is there for the next start
+        again.leave();
+        assert_eq!(again.find(), Some(found));
         // saving removes it
-        r.clear();
-        assert!(again.find(Some(&doc)).is_none());
+        again.clear();
+        assert!(again.find().is_none());
+    }
+
+    #[test]
+    fn two_windows_of_the_same_workbook_have_a_copy_each() {
+        let d = dir("two");
+        let (mut one, mut two) = (Recovery::new(&d, None), Recovery::new(&d, None));
+        let mut b = Book::new();
+        b.set(0, 0, "one");
+        assert!(one.save(&b).unwrap());
+        let mut c = Book::new();
+        c.set(0, 0, "two");
+        assert!(two.save(&c).unwrap());
+        // the second one is saved: the first one's copy stays as it was
+        two.clear();
+        drop(one);
+        let found = Recovery::new(&d, None).find().expect("the first one's");
+        assert_eq!(
+            Recovery::load(&found).unwrap().sheets[0].get(0, 0),
+            "one"
+        );
+    }
+
+    #[test]
+    fn a_copy_of_an_older_version_of_the_app_is_offered_too() {
+        let d = dir("before");
+        let mut r = Recovery::new(&d, None);
+        let mut b = Book::new();
+        b.set(0, 0, "kept");
+        r.save(&b).unwrap();
+        let file = r.slot.as_ref().unwrap().file(DATA);
+        r.leave();
+        std::fs::rename(file, d.join("untitled.xlsx")).unwrap();
+        let mut now = Recovery::new(&d, None);
+        assert_eq!(now.find().unwrap().file, d.join("untitled.xlsx"));
+        now.clear();
+        assert!(!d.join("untitled.xlsx").exists());
     }
 
     #[test]
@@ -156,10 +207,14 @@ mod tests {
         let mut r = Recovery::new(&d.join("rec"), Some(&doc));
         let mut b = Book::new();
         b.set(0, 0, "x");
-        r.save(&b, Some(&doc)).unwrap();
+        r.save(&b).unwrap();
+        r.leave();
         std::thread::sleep(std::time::Duration::from_millis(1100));
         std::fs::write(&doc, b"saved later").unwrap();
-        assert!(r.find(Some(&doc)).is_none());
+        assert!(r.find().is_none());
+        // and it takes no place any more
+        let left = std::fs::read_dir(d.join("rec")).unwrap().count();
+        assert_eq!(left, 0);
     }
 
     #[test]
@@ -168,8 +223,9 @@ mod tests {
         let mut r = Recovery::new(&d, None);
         let mut b = Book::new();
         b.set(2, 2, "kept");
-        r.save(&b, None).unwrap();
-        let f = Recovery::new(&d, None).find(None).unwrap();
+        r.save(&b).unwrap();
+        r.leave();
+        let f = r.find().unwrap();
         assert_eq!(f.of, None);
         assert_eq!(Recovery::load(&f).unwrap().sheets[0].get(2, 2), "kept");
     }

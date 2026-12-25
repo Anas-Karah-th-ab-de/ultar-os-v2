@@ -6,8 +6,8 @@ use crate::action::{Effect, Target};
 use crate::fs::copy::Cancel;
 use crate::fs::{trash, AreaId, Fs, FsError, Loc};
 use crate::jobs::{self, JobMsg, ThumbMsg};
-use crate::model::{Dialog, Drive, Item, Offer, Running, State};
-use crate::service::{ForeignPort, LauncherPort, Mounted, PickPort, VolumesPort};
+use crate::model::{Dialog, Item, Offer, Running, State};
+use crate::service::{ForeignPort, LauncherPort, PickPort, VolumesPort};
 use crate::update;
 use crate::view::{self, Built};
 use std::sync::mpsc::Receiver;
@@ -16,6 +16,8 @@ use ultar_ui::event::{Action, ActionKind, Event, Key};
 use ultar_ui::ui::{Ui, UiError};
 use ultar_ui::widgets::{Label, Preview, Toast, Tone};
 
+mod carry;
+mod drives;
 mod outer;
 mod pages;
 mod selection;
@@ -71,8 +73,8 @@ pub struct App {
     pub(crate) shown: Option<(Loc, crate::model::ViewMode)>,
     /// A picker gave its answer: the window closes.
     pub(crate) done: bool,
-    /// A copy out of a separated area whose bytes are under way (`crate::outer`).
-    pub(crate) imports: outer::Imports,
+    /// Copies out of separated areas, drags between windows, the look at the folder.
+    pub(crate) between: carry::Between,
 }
 
 /// Seconds since 1970 from the system clock.
@@ -122,13 +124,15 @@ impl App {
             builds: 0,
             shown: None,
             done: false,
-            imports: None,
+            between: carry::Between::default(),
         };
         app.poll_drives();
         app.state.outside.devices = app.ports.mesh.devices();
         // a picker shows the person's own places only
         if app.state.outside.pick.is_none() && mode == Mode::Window {
             app.state.outside.outer.areas = app.ports.places.areas();
+            // "Share with ▸" ticks who has an item already
+            app.read_shares();
         }
         app.state.sides.over.start = crate::start::Start::load(&app.fs);
         let action = uri.and_then(|u| app.take_uri(u));
@@ -155,16 +159,20 @@ impl App {
     /// (`?pick=…&ticket=…`: a window becomes the picker, without trash) or an action of the
     /// desktop's menus (returned; never together with a request).
     fn take_uri(&mut self, uri: &str) -> Option<crate::uri::UriAction> {
-        let (uri, _) = ultar_bus::messages::filepick::split_asker(uri);
+        let (uri, within) = ultar_bus::messages::filepick::split_places(uri);
+        let (uri, asker) = ultar_bus::messages::filepick::split_asker(uri);
         let (uri, pick) = ultar_bus::messages::filepick::split_request(uri);
         if let (Mode::Window, Some((purpose, ticket))) = (self.mode, pick) {
             self.state.places.trash = false;
             self.state.outside.pick = Some(crate::pick::Pick {
                 purpose,
                 ticket: ticket.to_owned(),
+                asker: asker.map(str::to_owned),
                 name: String::new(),
                 local: None,
+                within: within.map(|w| w.into_iter().map(str::to_owned).collect()),
             });
+            self.only_offered();
         }
         let (uri, action) = crate::uri::split_action(uri);
         if let Some(mut loc) = crate::uri::parse(uri, &self.state.drives) {
@@ -174,9 +182,33 @@ impl App {
                     pick.name = loc.parts.pop().unwrap_or_default();
                 }
             }
-            self.state.folder = loc;
+            if (self.state.outside.pick.as_ref()).is_none_or(|p| p.offers(&loc.area)) {
+                self.state.folder = loc;
+            }
         }
-        action.filter(|_| pick.is_none())
+        if pick.is_some() {
+            self.start_beside_a_file();
+            return None;
+        }
+        // the address of a file shows its folder with the file selected
+        let file = self.is_file(&self.state.folder);
+        action.or(file.then_some(crate::uri::UriAction::Show))
+    }
+
+    /// A choice that takes only some places shows only those, and starts in one of them.
+    fn only_offered(&mut self) {
+        let Some(pick) = &self.state.outside.pick else {
+            return;
+        };
+        self.state.places.areas.retain(|a| pick.offers(a));
+        self.state.drives.retain(|d| pick.offers(&d.area));
+        if !pick.offers(&self.state.folder.area) {
+            let first = (self.state.places.areas.first().cloned())
+                .or_else(|| self.state.drives.first().map(|d| d.area.clone()));
+            if let Some(area) = first {
+                self.state.folder = Loc::root(area);
+            }
+        }
     }
 
     /// Uses `clock` instead of the system clock (tests).
@@ -226,16 +258,19 @@ impl App {
 
     /// Lists the folder again (search and thumbnails included).
     pub fn reload(&mut self) {
+        self.looked_at();
+        let mut unseen = Vec::new();
+        let hidden = self.state.sides.over.hidden;
         let listed = if self.state.folder.area.is_outer() {
             self.list_outer().map(|v| v.into_iter().map(item).collect())
         } else if self.state.in_trash() {
             list_trash(&self.fs)
         } else {
-            self.fs
-                .list(&self.state.folder)
-                .map(|v| v.into_iter().map(item).collect())
+            let all = self.fs.list(&self.state.folder);
+            all.map(|v| pages::shown_items(v, hidden, &mut unseen))
         };
         let s = &mut self.state;
+        s.sides.over.unseen = unseen;
         match listed {
             Ok(items) => {
                 // pictures made before stay with their unchanged item: looked up by name (one
@@ -325,7 +360,8 @@ impl App {
             (Some(shown), Some(scroll)) if *shown == here => self.ui.scroll_offset(scroll).ok(),
             _ => None,
         };
-        let sheet = self.built.sheet.and_then(|n| self.ui.scroll_offset(n).ok());
+        let [sheet, side] =
+            [self.built.sheet, self.built.side].map(|n| self.ui.scroll_offset(n?).ok());
         let menu_open = self.ui.menu_owner().is_some();
         self.builds += 1;
         self.built = match self.mode {
@@ -337,23 +373,23 @@ impl App {
         };
         self.built.menus_for = self.state.selected.clone();
         self.shown = Some(here);
-        // the install sheet keeps the focus on the choice just changed (keyboard)
-        let choice = matches!(
-            focus,
-            Some(Target::ForeignInternet | Target::ForeignLan | Target::ForeignFolder(_))
-        );
+        // a dialog with choices keeps the focus on the one just changed (keyboard)
+        let choice = focus.as_ref().is_some_and(selection::keeps_focus);
         if let Some(n) = focus.and_then(|t| self.built.node(&t)) {
             if self.state.dialog.is_none() || choice {
                 let _ = self.ui.focus(n);
             }
         }
-        if let (Some(n), Some(offset)) = (self.built.sheet, sheet) {
-            let _ = self.ui.set_scroll_offset(n, offset);
+        for (node, offset) in [(self.built.sheet, sheet), (self.built.side, side)] {
+            if let (Some(n), Some(offset)) = (node, offset) {
+                let _ = self.ui.set_scroll_offset(n, offset);
+            }
         }
         // after the focus (focusing the tall table would show its top)
         if let (Some(scroll), Some(offset)) = (self.built.scroll, offset) {
             let _ = self.ui.set_scroll_offset(scroll, offset);
         }
+        self.reveal_selected();
         self.sync_pick();
         self.show_notice()?;
         self.show_offer(menu_open)
@@ -401,10 +437,7 @@ impl App {
                 {
                     self.read_selection()
                 }
-                (Some(Target::PickName), ActionKind::TextChanged) => self.pick_name(a.node),
-                (Some(Target::Search), ActionKind::TextChanged) => {
-                    effects.extend(self.searched(a.node));
-                }
+                (Some(t), ActionKind::TextChanged) => effects.extend(self.typed(t, a.node)),
                 (Some(Target::RenameField), ActionKind::Submitted)
                 | (Some(Target::DialogOk), ActionKind::Activated)
                     if self.asks_text() =>
@@ -417,10 +450,12 @@ impl App {
                 }
                 (
                     Some(t @ (Target::Items | Target::OtherSide)),
-                    kind @ (ActionKind::Selected(_) | ActionKind::RowActivated(_)),
+                    kind @ (ActionKind::Selected(_)
+                    | ActionKind::RowActivated(_)
+                    | ActionKind::DoubleActivated),
                 ) => effects.extend(self.row_action(t, kind)),
                 (
-                    Some(Target::Item(_)),
+                    Some(Target::Item(_) | Target::Items),
                     ActionKind::DragEnded {
                         target: Some(to), ..
                     },
@@ -548,18 +583,6 @@ fn list_trash(fs: &Fs) -> Result<Vec<Item>, FsError> {
             thumb: None,
         })
         .collect())
-}
-
-pub(crate) fn drive_of(m: &Mounted) -> Option<Drive> {
-    let last = m.uri.trim_end_matches('/').rsplit('/').next()?;
-    crate::fs::check_name(last).ok()?;
-    Some(Drive {
-        id: m.id.clone(),
-        name: m.name.clone(),
-        uri: m.uri.trim_end_matches('/').to_owned(),
-        area: AreaId::Drive(last.to_owned()),
-        internal: m.internal,
-    })
 }
 
 /// Marks the running job (used by [`App::apply`]).

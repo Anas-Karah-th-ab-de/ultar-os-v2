@@ -11,6 +11,7 @@ use common::*;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use ultar_bus::messages::auth::UserInfo;
+use ultar_bus::messages::print::Connection;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Permission};
 use ultar_desktop::dialog::{self, Dialogs, Question};
@@ -20,6 +21,7 @@ use ultar_desktop::model::{Open, QuickPage, Shape, StartView};
 use ultar_desktop::shell::Outcome;
 use ultar_desktop::view::{Look, Target, View};
 use ultar_i18n::Lang;
+use ultar_lock_core::notes::Waiting;
 use ultar_ui::audit;
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
@@ -167,7 +169,9 @@ fn lock_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
     let t = LocalTime::at(BOARD_MS, 0);
     let mut s = LockState {
         user: Some(user()),
-        notes: vec![("org.ultar.phone".into(), 1), ("org.ultar.store".into(), 1)],
+        notes: ["org.ultar.phone", "org.ultar.store"]
+            .map(|app| Waiting::of(app, 1))
+            .into(),
         ..LockState::default()
     };
     s.locked();
@@ -210,6 +214,12 @@ fn system_questions() -> Vec<(&'static str, Question)> {
             }),
         ),
         (
+            "dialog-owner",
+            Question::Owner(ultar_bus::messages::sysdialog::AskOwner {
+                doubt: ultar_bus::messages::sysdialog::Doubt::Voice,
+            }),
+        ),
+        (
             "dialog-keep",
             Question::Keep {
                 key: "display.mode".into(),
@@ -247,14 +257,42 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 document: Some("Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into()),
                 pages: 12,
                 copies: 2,
+                connection: Connection::Open,
             }),
         ),
+        (
+            "dialog-print-key",
+            Question::Print(ultar_bus::messages::print::AskPrint {
+                printer: "Brother MFC-L2750DW series".into(),
+                address: "192.168.178.20:631".into(),
+                connection: Connection::NewKey,
+                ..Default::default()
+            }),
+        ),
+    ]
+}
+
+/// The questions of the helper: one step of it, and forgetting what it keeps.
+fn helper_questions() -> Vec<(&'static str, Question)> {
+    vec![
         (
             "dialog-forget-one",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget {
                 entry: Some(
                     "سامر يفضّل الاتصال بعد الساعة 17:00 – call him about the contract".into(),
                 ),
+            }),
+        ),
+        (
+            "dialog-consent",
+            Question::Consent(ultar_bus::messages::sysdialog::AskConsent {
+                app_id: "org.ultar.helper".into(),
+                app_name: "helper".into(),
+                subject: ultar_bus::messages::sysdialog::ActionSubject::new(
+                    "send_text",
+                    &[("number", "+49 30 1234567"), ("text", "Bin in zehn Minuten da")],
+                ),
+                why: Some(ultar_bus::Text::key("agent.confirm.data")),
             }),
         ),
         (
@@ -268,9 +306,11 @@ fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
     let tr = ultar_desktop::i18n::translator(lang).expect("catalogs");
     let look = Look::new(lang, ThemeKind::Dark);
     let questions = system_questions().into_iter().chain(document_questions());
+    let questions = questions.chain(helper_questions());
     for (name, q) in questions {
         let mut d = Dialogs {
             admin: Some(user()),
+            owner: Some(user()),
             ..Dialogs::default()
         };
         d.ask(1, q, 0);

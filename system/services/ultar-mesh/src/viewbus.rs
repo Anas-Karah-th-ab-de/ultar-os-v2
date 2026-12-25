@@ -9,9 +9,10 @@
 use crate::node::Effect;
 use crate::service::MeshService;
 use crate::view::ViewEnd;
+use crate::wire::Frame;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::Stage;
-use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::mesh_view::{
     EndReason, PictureTaken, RemoteInput, ServeEvent, ViewDone, ViewEvent, ViewInput, ViewLocked,
     ViewPicture, ViewReady, ViewStart, ViewStarted, ViewState, ViewStop,
@@ -28,13 +29,25 @@ pub const SHELL: &str = "system.shell";
 /// How long the screen service has to answer a begun session before it is refused.
 pub const READY_TIME: Duration = Duration::from_secs(8);
 
+/// How far a session this device serves is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    /// The person is asked.
+    Asked,
+    /// The screen service must have answered by then.
+    Begun(Instant),
+    /// The picture streams.
+    Shown,
+}
+
 /// A session this device is asked to serve.
 #[derive(Debug)]
 struct Serving {
     peer: String,
     id: u64,
-    /// When the screen service must have answered (`None` while the person is asked).
-    deadline: Option<Instant>,
+    phase: Phase,
+    /// The person chose one window, not the whole screen.
+    one_window: bool,
 }
 
 /// What the bus side remembers about remote view.
@@ -77,6 +90,8 @@ impl MeshService {
     fn view_state(&mut self, bus: &Bus<'_, Self>) {
         let now = self.runtime.node.view_now();
         let state = ViewState {
+            one_window: now.watched_by.is_some()
+                && self.view.serving.as_ref().is_some_and(|s| s.one_window),
             watched_by: now.watched_by.map(|id| self.peer_name(&id)),
             watching: now.watching.map(|id| self.peer_name(&id)),
         };
@@ -144,7 +159,7 @@ impl MeshService {
         done(request, ended);
     }
 
-    /// The screen service is ready: the screen has this size.
+    /// The screen service is ready, or its picture has a new size.
     fn view_ready_call(
         &mut self,
         request: IncomingRequest,
@@ -159,9 +174,11 @@ impl MeshService {
         let effects = peer.map_or_else(Vec::new, |p| {
             self.runtime.node.view_accept(&p, c.id, c.width, c.height)
         });
-        let ok = effects
-            .iter()
-            .any(|e| matches!(e, Effect::ViewStarted { .. }));
+        let accepts = |e: &Effect| matches!(e, Effect::Send(_, Frame::ViewAccept { .. }));
+        let ok = effects.iter().any(accepts);
+        if let Some(s) = self.view.serving.as_mut().filter(|_| ok) {
+            s.phase = Phase::Shown;
+        }
         self.act(effects, bus);
         done(request, ok);
         None
@@ -211,7 +228,8 @@ impl MeshService {
         self.view.serving = Some(Serving {
             peer: peer.clone(),
             id,
-            deadline: None,
+            phase: Phase::Asked,
+            one_window: false,
         });
         // The dialog of the system has its own text for this stage ("<device> wants to see
         // and operate this screen", Allow / Deny).
@@ -229,40 +247,43 @@ impl MeshService {
             app: String::new(),
             size: None,
             stage: Stage::RemoteView,
+            draft: false,
         };
         let to = peer.clone();
         let started = bus.later(move |client| {
             let wait = Duration::from_millis(sysdialog::CALL_TIMEOUT_MS);
-            let allowed = client.call(&question, wait).is_ok_and(|r| r.accept);
+            let answer = client.call(&question, wait).unwrap_or_default();
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                service.view_decided(&to, id, allowed, bus);
+                service.view_decided(&to, id, answer, bus);
             })
         });
         if !started {
-            self.view_decided(&peer, id, false, bus);
+            self.view_decided(&peer, id, HandoffDecision::default(), bus);
         }
     }
 
-    fn view_decided(&mut self, peer: &str, id: u64, allowed: bool, bus: &Bus<'_, Self>) {
+    fn view_decided(&mut self, peer: &str, id: u64, answer: HandoffDecision, bus: &Bus<'_, Self>) {
         let waiting = self
             .view
             .serving
             .as_ref()
-            .is_some_and(|s| s.peer == peer && s.id == id && s.deadline.is_none());
+            .is_some_and(|s| s.peer == peer && s.id == id && s.phase == Phase::Asked);
         if !waiting {
             return;
         }
-        if !allowed {
+        if !answer.accept {
             self.view.serving = None;
             let effects = self.runtime.node.view_refuse(peer, id);
             self.act(effects, bus);
             return;
         }
         if let Some(s) = self.view.serving.as_mut() {
-            s.deadline = Some(Instant::now() + READY_TIME);
+            s.phase = Phase::Begun(Instant::now() + READY_TIME);
+            s.one_window = answer.window.is_some();
         }
         let viewer = self.peer_name(peer);
-        bus.publish(&ServeEvent::Begin { id, viewer });
+        let window = answer.window;
+        bus.publish(&ServeEvent::Begin { id, viewer, window });
     }
 
     /// A session whose screen service never answered is refused.
@@ -271,7 +292,7 @@ impl MeshService {
             .view
             .serving
             .as_ref()
-            .filter(|s| s.deadline.is_some_and(|d| now >= d))
+            .filter(|s| matches!(s.phase, Phase::Begun(until) if now >= until))
             .map(|s| (s.peer.clone(), s.id));
         if let Some((peer, id)) = late {
             self.view.serving = None;

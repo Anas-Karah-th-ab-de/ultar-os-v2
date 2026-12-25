@@ -8,7 +8,7 @@ use crate::place::ReadError;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::tokens::{ColorRole, SizeClass, Space};
-use ultar_ui::ui::{NodeId, UiError};
+use ultar_ui::ui::{NodeId, Role, UiError};
 use ultar_ui::widgets::{
     Button, ButtonVariant, Dialog, EmptyState, Label, List, ListItem, PixelArea, Scroll,
     SearchField, Text, TextField,
@@ -22,8 +22,25 @@ fn plain(key: &str) -> Button {
 }
 
 impl App {
+    /// The button that has the keyboard, or – given its name – the one called so: a button
+    /// keeps the keyboard when the tree is made anew.
+    fn keyboard_button(&mut self, name: Option<&Label>) -> Option<(NodeId, Label)> {
+        let focus = self.ui.focused();
+        let mut buttons = self.ui.a11y_tree().into_iter();
+        let here = buttons.find(|n| {
+            let this = match name {
+                Some(name) => n.name.as_ref() == Some(name),
+                None => focus == Some(n.id),
+            };
+            n.role == Role::Button && this
+        });
+        here.and_then(|n| Some((n.id, n.name?)))
+    }
+
     /// Builds the whole tree again and paints it.
     pub fn rebuild(&mut self) -> Result<(), UiError> {
+        let focused = self.ui.focused().is_some();
+        let button = focused.then(|| self.keyboard_button(None)).flatten();
         self.nodes = Nodes::default();
         self.ui.clear();
         self.ui
@@ -39,9 +56,14 @@ impl App {
         } else {
             self.build_state(root)?;
         }
+        let button = button.filter(|_| self.ui.focused().is_none());
+        if let Some((id, _)) = button.and_then(|(_, name)| self.keyboard_button(Some(&name))) {
+            // (it may be switched off now: then nothing has the keyboard)
+            let _ = self.ui.focus(id);
+        }
         self.build_dialog()?;
         self.build_edit_dialog()?;
-        self.build_print_dialog()?;
+        self.system.print.rebuilt(&mut self.ui)?;
         self.refresh()
     }
 

@@ -27,7 +27,7 @@ daemon crate `system/core/ultar-busd` (arguments, shipped policy, app identities
 | Client | `src/client/` (`mod.rs`, `link.rs`, `subscription.rs`, `service.rs`, `kept.rs`) |
 | Frames with descriptors | `src/fds.rs` |
 | Daemon `ultar-busd` | `system/core/ultar-busd/src/` (`main.rs`, `args.rs`, `apps.rs`, `budget.rs`, `enforce.rs`, `tokens.rs`); message table ar/en/de in `ultar-bus/src/msg.rs` |
-| Shipped policy | `rootfs/etc/ultar/bus-policy.toml` |
+| Shipped policy | `rootfs/etc/ultar/bus-policy.toml`; the rules of apps with a manifest are made by `tools/bus-regeln.py` ([ultar-launcher.md](ultar-launcher.md), "Bus identity per app") |
 
 Dependencies: `serde` (derive), `postcard` (`alloc` only; pulls `cobs` → `thiserror`, all pure Rust). Dev only: `toml`.
 No tokio, no libc, no `unsafe` (`#![forbid(unsafe_code)]`). Static build verified:
@@ -184,10 +184,12 @@ person's file areas (`ultar-launcher/src/handover.rs`, contract `messages/launch
 
 Shipped rule: `system.launcher` has `pass_fd = ["launcher.file_send", "launcher.file_receive",
 "launcher.pick", "launcher.save_begin"]` (test `ultar-busd` `policy_tests.rs`,
-`open_files_come_from_the_launcher_alone_and_only_with_four_answers`). Four apps pass a
-descriptor **in**, to the launcher only and only as the proof of which file they mean:
+`open_files_come_from_the_launcher_alone_and_only_with_four_answers`). Six apps pass a
+descriptor **in**, to the launcher only and only as the proof of which file they mean (or, for `file_offer`, as a
+sealed draft in memory of what they have not saved):
 `pass_fd = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]` for `app.editor`,
-`app.doc`, `app.sheet`, and `["launcher.file_offer"]` for `app.pdf` (test
+`app.doc`, `app.sheet`, `app.pdf`, and since 2026-12-25 `["launcher.file_offer"]` for `app.media` and
+`app.office-suite`, which only show files and save by path (test
 `an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go`;
 [file-picker.md](file-picker.md), last section). Nobody else has any `pass_fd`.
 Never a folder, never through a link (`O_NOFOLLOW` for every name below the area), never an existing file

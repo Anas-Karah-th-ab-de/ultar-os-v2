@@ -313,9 +313,9 @@ fn the_app_in_front_is_offered_with_what_it_reported_itself() {
     };
     let node = &mut w.nodes[0];
     // an app cannot report for another one
-    assert!(!node.report("web", Some(place("org.ultar.files"))));
+    assert!(!node.report("web", Some(1), Some(place("org.ultar.files"))));
     assert_eq!(node.in_front(), None);
-    assert!(node.report("files", Some(place("org.ultar.files"))));
+    assert!(node.report("files", Some(1), Some(place("org.ultar.files"))));
     assert_eq!(node.in_front(), Some(&place("files")));
     // the shell names another app in front: that one reported nothing
     node.set_front(Some(bare("org.ultar.web")));
@@ -323,8 +323,113 @@ fn the_app_in_front_is_offered_with_what_it_reported_itself() {
     // back to Files: its own report counts, not the bare window
     node.set_front(Some(bare("org.ultar.files")));
     assert_eq!(node.in_front(), Some(&place("files")));
-    assert!(node.report("files", None));
+    assert!(node.report("files", Some(1), None));
     assert_eq!(node.in_front(), None);
     node.set_front(Some(bare("org.ultar.files")));
     assert_eq!(node.in_front(), Some(&bare("files")));
+}
+
+/// An app with several windows – each a program of its own – says of each what it shows; the title
+/// of the window in front decides which one goes on elsewhere, not who spoke last. A program that
+/// cannot tell its windows apart (Ultar Office) is only believed about a file the title names.
+#[test]
+fn the_window_in_front_goes_on_not_the_one_that_spoke_last() {
+    let mut w = World::new("windows", &[PHONE, PC]);
+    let shows = |app: &str, title: &str| Activity {
+        app: app.into(),
+        title: title.into(),
+        uri: Some(format!("files://documents/{title}")),
+        file: None,
+    };
+    let front = |app: &str, title: &str| {
+        Some(Activity {
+            app: app.into(),
+            title: title.into(),
+            uri: None,
+            file: None,
+        })
+    };
+    let node = &mut w.nodes[0];
+    for (window, title) in [(7, "a.pdf"), (9, "b.pdf")] {
+        assert!(node.report("pdf", Some(window), Some(shows("pdf", title))));
+    }
+    node.set_front(front("pdf", "a.pdf – PDF"));
+    assert_eq!(node.in_front(), Some(&shows("pdf", "a.pdf")));
+    // a title that names neither (a browser has one for every page): who spoke last
+    node.set_front(front("pdf", "PDF"));
+    assert_eq!(node.in_front(), Some(&shows("pdf", "b.pdf")));
+    // a window that closed takes its word along and no other's
+    assert!(node.report("pdf", Some(9), None));
+    assert_eq!(node.in_front(), Some(&shows("pdf", "a.pdf")));
+    // the office: what it opened, by the title of the window alone
+    for title in ["Brief.docx", "Kasse.xlsx", "Brief.docx"] {
+        let opened = shows("office-suite", title);
+        assert!(node.report("office-suite", None, Some(opened)));
+    }
+    node.set_front(front("office-suite", "Kasse.xlsx - Ultar Office"));
+    assert_eq!(node.in_front(), Some(&shows("office-suite", "Kasse.xlsx")));
+    let new = front("office-suite", "Untitled 1 - Ultar Office");
+    node.set_front(new.clone());
+    assert_eq!(node.in_front(), new.as_ref(), "not the last file");
+}
+
+/// The service ends while the mesh is off; what the apps said is there for its next run, for
+/// this user alone, and only once.
+#[test]
+fn what_the_apps_said_is_there_for_the_next_run() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut w = World::new("kept", &[PHONE, PC]);
+    let file = w.dir.join("activities");
+    let place = Activity {
+        app: "files".into(),
+        title: "Documents".into(),
+        uri: Some("files://documents/".into()),
+        file: None,
+    };
+    w.nodes[0].activities_in(&file);
+    assert_eq!(w.nodes[0].in_front(), None);
+    assert!(w.nodes[0].report("files", Some(1), Some(place.clone())));
+    w.nodes[0].keep_activities();
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    // the next run has it, and takes the file away
+    let next = &mut w.nodes[1];
+    next.activities_in(&file);
+    assert_eq!(next.in_front(), Some(&place));
+    assert!(!file.exists());
+    // a file that is not one of these is nothing
+    std::fs::write(&file, b"{").unwrap();
+    next.activities_in(&file);
+    assert_eq!(next.in_front(), None);
+}
+
+/// What was open in one person's apps is not handed on by the next (OFFEN-PLAN 1.6), also when
+/// this service slept while the person changed.
+#[test]
+fn what_was_open_goes_with_its_person() {
+    let mut w = meshed("ho-person", &[PC, PC]);
+    let file = w.dir.join("activities");
+    let place = Activity {
+        app: "files".into(),
+        title: "Her folder".into(),
+        uri: Some("files://documents/".into()),
+        file: None,
+    };
+    let node = &mut w.nodes[0];
+    node.activities_in(&file);
+    assert!(node.person(Some("anna")));
+    assert!(node.report("files", Some(1), Some(place.clone())));
+    assert!(!node.person(Some("anna")), "still she");
+    assert_eq!(node.in_front(), Some(&place));
+    node.keep_activities();
+    // the next run: with her in front it goes on, with somebody else nothing is there
+    w.nodes[1].activities_in(&file);
+    assert!(!w.nodes[1].person(Some("anna")));
+    assert_eq!(w.nodes[1].in_front(), Some(&place));
+    w.nodes[1].keep_activities();
+    w.nodes[0].activities_in(&file);
+    assert!(w.nodes[0].person(Some("bert")));
+    assert_eq!(w.nodes[0].in_front(), None);
+    assert!(w.nodes[1].person(None));
+    assert_eq!(w.nodes[1].in_front(), None, "she signed out");
 }

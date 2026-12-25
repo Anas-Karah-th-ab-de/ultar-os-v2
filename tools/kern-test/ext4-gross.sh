@@ -45,7 +45,7 @@ e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  GROSSDATEI (the prepared file s
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
 run() { # log, command, [text that ends the run instead of the prompt]
   QARGS="-drive file=$DISK,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" UNTIL="${3:-PROMPT}" \
-    timeout 900 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "$2" > "$LOGS/$1" 2>&1 || true
+    timeout 900 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" "$2" > "$LOGS/$1" 2>&1 || true
 }
 fail=0
 step() { # log, command, expected line, name, [text that ends the run]
@@ -59,7 +59,10 @@ from_disk() { # the partition as the hard stop left it; its journal first, as at
 # what rename answers, in memory; on the ext4 the same is part of step 1
 step 0 "/bin/grossdatei names /tmp" "GROSSDATEI: NAMEN OK" "names in memory"
 # a descriptor, a mapping and a lock stand for the file, whatever its name is by then: on the ext4 (in memory: ci.sh)
-step 0b "/bin/fdtest datei /data" "FDTEST: ALLES OK" "files behind descriptors, mappings and locks"
+# (then `sync`: files removed right before the hard stop would come back and keep the single free blocks)
+step 0b "/bin/busybox sh -c '/bin/fdtest datei /data; /bin/busybox sync'" "FDTEST: ALLES OK" "files behind descriptors, mappings and locks"
+# the numbers of the task manager: load per processor, what the disks move per disk, process and group (11.22)
+step 0c "/bin/busybox sh -c '/bin/messtest /data; /bin/busybox sync'" "MESSTEST: ALLES OK" "load per processor, bytes per disk, process and group"
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
 step 16 "/bin/grossdatei knapp /data" "GROSSDATEI: KNAPP OK" "its pages go when memory is short"

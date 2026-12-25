@@ -52,6 +52,15 @@ const RUN_PAGES: usize = 512;
 /// A page of an object that has no memory yet.
 const HOLE: u64 = 0;
 
+/// Pages the buffers of all programs that use the GPU hold now.
+static GPU_PAGES: AtomicU64 = AtomicU64::new(0);
+
+/// Memory in GPU buffers, bytes (`/proc/ultar/gpu_bytes`). The graphics unit has none of its own: its
+/// buffers lie in the machine's memory.
+pub fn gpu_bytes() -> u64 {
+    GPU_PAGES.load(Ordering::Relaxed) * 4096
+}
+
 /// One memory object. It is sparse like Linux' memory files: a page gets memory when it is first
 /// written or mapped; until then it is a hole that reads as zero and costs nothing (Mesa makes
 /// 1 GiB objects and uses a few megabytes of them).
@@ -135,6 +144,18 @@ impl MemObj {
         Some((first, n))
     }
 
+    /// This object took (or, `false`, gave back) `n` pages: counted for a GPU buffer.
+    fn count_gpu(&self, n: usize, took: bool) {
+        if self.runs.is_none() {
+            return;
+        }
+        if took {
+            GPU_PAGES.fetch_add(n as u64, Ordering::Relaxed);
+        } else {
+            GPU_PAGES.fetch_sub(n as u64, Ordering::Relaxed);
+        }
+    }
+
     /// An empty GPU buffer: memory in 2 MiB runs where it can; `write_combining` as the field says.
     pub fn new_gpu(write_combining: bool) -> MemObj {
         MemObj {
@@ -195,6 +216,7 @@ impl MemObj {
                     flush_page(p);
                 }
                 pages[i] = p;
+                self.count_gpu(1, true);
                 i += 1;
             }
             if self.write_combining {
@@ -243,6 +265,7 @@ impl MemObj {
             *slot = base + k as u64 * 4096;
         }
         runs.lock().insert(i, base);
+        self.count_gpu(RUN_PAGES, true);
         true
     }
 
@@ -377,6 +400,7 @@ impl MemObj {
 impl Drop for MemObj {
     fn drop(&mut self) {
         self.gone(self.read_ahead.load(Ordering::Relaxed));
+        self.count_gpu(self.pages.lock().iter().filter(|p| **p != HOLE).count(), false);
         let pages = self.pages.get_mut();
         if let Some(runs) = self.runs.as_mut() {
             for (start, base) in core::mem::take(runs.get_mut()) {

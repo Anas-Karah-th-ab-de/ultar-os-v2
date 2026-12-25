@@ -499,23 +499,25 @@ impl Ext4 {
         String::from_utf8_lossy(&d).into_owned()
     }
 
-    /// Target of the symbolic link at `path` (relative to this file system's root) without following
-    /// it; `None` if the last component is not a link.
-    pub fn link_at(&self, path: &str) -> Option<String> {
+    /// The entry at `path` (relative to this file system's root) itself: a link in its last component is not
+    /// followed.
+    fn entry(&self, path: &str) -> Option<(u64, Inode)> {
         let path = path.trim_matches('/');
-        let (dir, name) = match path.rfind('/') {
-            Some(i) => (&path[..i], &path[i + 1..]),
-            None => ("", path),
-        };
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
         if name.is_empty() {
-            return None;
+            return self.lookup("");
         }
         let (_, parent) = self.lookup(dir)?;
         if !parent.is_dir() {
             return None;
         }
-        let entry = self.list(&parent).into_iter().find(|e| e.0 == name)?;
-        let node = self.inode(entry.1)?;
+        let (_, ino, _) = self.list(&parent).into_iter().find(|e| e.0 == name)?;
+        Some((ino, self.inode(ino)?))
+    }
+
+    /// Target of the symbolic link at `path`; `None` if its last component is not a link.
+    pub fn link_at(&self, path: &str) -> Option<String> {
+        let (_, node) = self.entry(path)?;
         node.is_link().then(|| self.link_target(&node))
     }
 
@@ -1226,9 +1228,7 @@ impl Ext4 {
         for &(start, len) in &runs {
             let s = (logical * self.bs) as usize;
             let e = ((logical + len) * self.bs) as usize;
-            let mut chunk = data[s.min(data.len())..e.min(data.len())].to_vec();
-            chunk.resize((len * self.bs) as usize, 0);
-            if let Err(e) = self.put_new(start, &chunk) {
+            if let Err(e) = self.put_run(start, &data[s.min(data.len())..e.min(data.len())]) {
                 if mark {
                     let _ = self.free_new(&runs);
                 } else {
@@ -1239,6 +1239,23 @@ impl Ext4 {
             logical += len;
         }
         Ok(runs)
+    }
+
+    /// Writes `bytes` into the new blocks from `start` on; what they leave of the last block is zero.
+    /// Whole blocks go to the disk from where they are: a copy of the run was up to 32 MiB that the
+    /// writer's resource group was charged for without being asked – the launcher stood at 82 of its
+    /// 64 MiB while it unpacked a package of 160 MiB, and any other thread of the group whose system
+    /// call ended just then would have been ended (`oom::after_syscall`, OFFEN-PLAN 2.4).
+    fn put_run(&self, start: u64, bytes: &[u8]) -> WResult<()> {
+        let bs = self.bs as usize;
+        let (whole, rest) = bytes.split_at(bytes.len() / bs * bs);
+        self.put_new(start, whole)?;
+        if rest.is_empty() {
+            return Ok(());
+        }
+        let mut last = rest.to_vec();
+        last.resize(bs, 0);
+        self.put_new(start + (whole.len() / bs) as u64, &last)
     }
 
     /// Like [`Ext4::set_data`] when the free space cannot hold a second copy of the file: the data goes
@@ -1718,9 +1735,9 @@ impl Ext4 {
         self.put_inode(ino, &mut raw)
     }
 
-    /// Inode number and link count of the entry at `path`.
+    /// Inode number and link count of the entry at `path` (of a link itself, not of what it names).
     pub fn ino_links(&self, path: &str) -> Option<(u64, u64)> {
-        let (ino, _) = self.lookup(path)?;
+        let (ino, _) = self.entry(path)?;
         let raw = self.get_raw(ino).ok()?;
         Some((ino, le16(&raw, 0x1A)))
     }

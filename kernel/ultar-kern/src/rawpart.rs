@@ -20,7 +20,8 @@
 //! * open: the raw-device right **and** the installer's identity (user or group
 //!   [`INSTALLER_ID`], `rootfs/etc/ultar/ids.toml`) – root without that group is refused.
 //!
-//! Ejected drives (`/dev/ultar/wechsel/<name>`, `rawpart/wechsel.rs`): for the drive service only, to format them.
+//! For the drive service only: the partitions behind the places below `/media` (`/dev/ultar/wechsel/<name>`,
+//! `rawpart/wechsel.rs`) and the disks as a whole (`/dev/ultar/platte/<name>`, `rawpart/platte.rs`).
 
 use crate::driver::BLOCK;
 use crate::proc::{self, FdKind};
@@ -32,7 +33,11 @@ use spin::Mutex;
 use ultar_slots::gpt::Header;
 use ultar_slots::layout::{self, RAW_PARTS};
 
+mod discard;
+pub mod platte;
 pub mod wechsel;
+
+pub use discard::ioctl;
 
 const EIO: i64 = 5;
 const EBADF: i64 = 9;
@@ -77,6 +82,8 @@ impl Part {
 pub struct RawFd {
     part: Part,
     write: bool,
+    /// A whole disk of the drive service (`rawpart/platte.rs`).
+    whole: bool,
     pos: Mutex<u64>,
 }
 
@@ -106,7 +113,7 @@ static INSTALLER: Mutex<Option<(usize, Vec<(String, Part)>)>> = Mutex::new(None)
 
 fn read_sectors(disk: usize, lba: u64, count: usize, ss: usize) -> Option<Vec<u8>> {
     let mut buf = crate::trybuf::try_vec(count * ss)?;
-    BLOCK.lock().get_mut(disk)?.read(lba, &mut buf).ok()?;
+    crate::diskstat::read(BLOCK.lock().get_mut(disk)?.as_mut(), disk, lba, &mut buf).ok()?;
     Some(buf)
 }
 
@@ -216,7 +223,7 @@ pub fn open_installer(dev: &str, write: bool, raw_right: bool) -> Result<FdKind,
         let name = dev.strip_prefix(DISK_DIR).and_then(|r| r.strip_prefix('/')).ok_or(-EINVAL)?;
         targets.iter().find(|(n, _)| n == name).map(|(_, p)| *p).ok_or(-ENOENT)?
     };
-    Ok(FdKind::RawPart(Arc::new(RawFd { part, write, pos: Mutex::new(0) })))
+    Ok(FdKind::RawPart(Arc::new(RawFd { part, write, whole: false, pos: Mutex::new(0) })))
 }
 
 /// Index of the boot disk in the block device list (A/B start only).
@@ -298,7 +305,7 @@ pub fn open(dev: &str, write: bool, raw_right: bool) -> Result<FdKind, i64> {
             _ => return Err(-EBUSY),
         }
     }
-    Ok(FdKind::RawPart(Arc::new(RawFd { part, write, pos: Mutex::new(0) })))
+    Ok(FdKind::RawPart(Arc::new(RawFd { part, write, whole: false, pos: Mutex::new(0) })))
 }
 
 fn handle(fd: u64) -> Option<Arc<RawFd>> {
@@ -345,15 +352,15 @@ fn write_at(part: &Part, off: u64, data: &[u8]) -> Result<usize, i64> {
         return Err(-EIO);
     }
     if skip != 0 || len % ss != 0 {
-        dev.read(part.first + first, &mut buf[..ss]).map_err(|_| -EIO)?;
+        crate::diskstat::read(dev.as_mut(), part.disk, part.first + first, &mut buf[..ss]).map_err(|_| -EIO)?;
         let tail = (count - 1) * ss;
-        dev.read(part.first + first + count as u64 - 1, &mut buf[tail..]).map_err(|_| -EIO)?;
+        crate::diskstat::read(dev.as_mut(), part.disk, part.first + first + count as u64 - 1, &mut buf[tail..]).map_err(|_| -EIO)?;
     }
     buf[skip..skip + len].copy_from_slice(&data[..len]);
     // a raw write may lie beneath an encrypted or logical volume: the ext4 metadata cache is
     // dropped whole (under the lock of the block devices, see `ext4::CACHE`)
     crate::ext4::cache_clear();
-    dev.write(part.first + first, &buf).map_err(|_| -EIO)?;
+    crate::diskstat::write(dev.as_mut(), part.disk, part.first + first, &buf).map_err(|_| -EIO)?;
     drop(bl);
     // the updater confirms a trial by writing the slot table: the trial's watchdog deadline ends
     if part.name == layout::BOOTCTL_PART {

@@ -51,19 +51,6 @@ pub enum State {
     TooBig,
 }
 
-/// What the mesh is told: the open workbook, sheet and cell.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Report {
-    /// `files://` URI of the workbook, with sheet and cell as fragment.
-    pub uri: Option<String>,
-    /// File name (or the name of a new workbook).
-    pub name: String,
-    /// Sheet name.
-    pub sheet: String,
-    /// Cell, like `B7`.
-    pub cell: String,
-}
-
 #[derive(Default)]
 pub(crate) struct Nodes {
     pub grid: Option<NodeId>,
@@ -98,6 +85,8 @@ pub struct SheetApp {
     pub(crate) pointer: Pointer,
     pub(crate) upkeep: Upkeep,
     pub(crate) waiting: Waiting,
+    /// The print dialog (`crate::print`).
+    pub(crate) print: ultar_printing::Printing,
 }
 
 /// The mouse and the modifier keys.
@@ -173,6 +162,7 @@ impl SheetApp {
                 title_version: 0,
             },
             waiting: Waiting::default(),
+            print: ultar_printing::Printing::default(),
         };
         app.rebuild().map_err(|e| format!("{e:?}"))?;
         let title = app.title();
@@ -199,44 +189,6 @@ impl SheetApp {
             .unwrap_or_else(|| self.t("sheet.untitled"));
         let dot = if self.core.book.dirty() { "• " } else { "" };
         format!("{dot}{name} – {}", self.t("app.sheet.name"))
-    }
-
-    /// What the mesh is told.
-    pub fn report(&self) -> Report {
-        let b = &self.core.book;
-        let sheet = b.sheet().name.clone();
-        let (r, c) = self.core.sel.active;
-        let uri = b
-            .path
-            .as_deref()
-            .and_then(|p| crate::place::uri_of(p, &self.areas))
-            .map(|u| crate::place::with_spot(&u, &sheet, r, c));
-        Report {
-            uri,
-            name: b.name().unwrap_or_else(|| self.t("sheet.untitled")),
-            sheet,
-            cell: ultar_office::sheet::cell_name(r, c),
-        }
-    }
-
-    /// The saved file of the workbook (it travels with the activity to another device);
-    /// `None` while there are unsaved changes, because the file would not show them.
-    pub fn shared_file(&self) -> Option<std::fs::File> {
-        let b = &self.core.book;
-        b.shared_file().filter(|_| !b.dirty())
-    }
-
-    /// Names the file [`SheetApp::shared_file`] opens (`None`: nothing to offer now).
-    pub fn shared_key(&self) -> Option<String> {
-        let b = &self.core.book;
-        b.shared_key().filter(|_| !b.dirty())
-    }
-
-    /// The path of the saved workbook, when the app opened it by its path; `None` while
-    /// there are unsaved changes.
-    pub fn file_on_this_device(&self) -> Option<PathBuf> {
-        let b = &self.core.book;
-        b.path.clone().filter(|_| !b.dirty())
     }
 
     /// The node of a command's button (tests and the window).
@@ -311,7 +263,7 @@ impl SheetApp {
                     }
                 }
                 self.warn_lossy();
-                self.offer_recovery(&path);
+                self.offer_recovery();
             }
             Err(DocError::TooBig) => self.state = State::TooBig,
             Err(e) => self.state = State::Damaged(e),
@@ -362,6 +314,7 @@ impl SheetApp {
                 _ => self.focus_grid(),
             }
         }
+        self.print.rebuilt(&mut self.ui)?;
         self.toggles = self.toggle_signature();
         self.refresh()
     }
@@ -399,6 +352,8 @@ impl SheetApp {
                 px,
             )
             .map_err(|_| UiError::InvalidSize)?;
+        let said = crate::said::said(&mut self.core, &frame);
+        self.ui.set_picture_text(node, Some(said))?;
         self.ui.set_picture(node, canvas)
     }
 
@@ -407,7 +362,7 @@ impl SheetApp {
         if self.state != State::Ready {
             return Ok(());
         }
-        if self.toggle_signature() != self.toggles && self.ask.is_none() {
+        if self.toggle_signature() != self.toggles && !self.asking() {
             return self.rebuild();
         }
         self.sync_bars()?;
@@ -476,8 +431,15 @@ impl SheetApp {
 impl SheetApp {
     /// The window asked to close: `Out::Close` now, or after the answer to "save changes?".
     pub fn close_requested(&mut self) -> Result<(), UiError> {
+        if self.leave_print()? {
+            return Ok(());
+        }
         if !self.core.book.dirty() {
-            self.upkeep.recovery.clear();
+            // a copy that was offered and not answered waits for the next start
+            match self.ask {
+                Some(crate::ask::Ask::Recover(_)) => self.upkeep.recovery.leave(),
+                _ => self.upkeep.recovery.clear(),
+            }
             self.out.push(Out::Close);
             return Ok(());
         }
@@ -492,8 +454,7 @@ impl SheetApp {
     pub fn tick(&mut self, now: Instant) {
         if now.duration_since(self.upkeep.last_copy).as_secs() >= AUTOSAVE_SECS {
             self.upkeep.last_copy = now;
-            let path = self.core.book.path.clone();
-            let _ = self.upkeep.recovery.save(&self.core.book, path.as_deref());
+            let _ = self.upkeep.recovery.save(&self.core.book);
         }
     }
 

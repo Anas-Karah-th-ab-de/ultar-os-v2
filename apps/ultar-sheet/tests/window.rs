@@ -154,8 +154,8 @@ fn a_real_damaged_file_and_a_real_workbook_open_from_a_uri() {
     assert_eq!(rep.sheet, "Sheet2");
     assert_eq!(rep.cell, "C5");
     assert_eq!(
-        rep.uri.as_deref(),
-        Some("files://documents/%D8%AD%D8%B3%D8%A7%D8%A8%D8%A7%D8%AA.xlsx#sheet=Sheet2&cell=C5")
+        rep.uri,
+        "files://documents/%D8%AD%D8%B3%D8%A7%D8%A8%D8%A7%D8%AA.xlsx#sheet=Sheet2&cell=C5"
     );
     // formulas of the file are calculated
     a.core.show_sheet(0);
@@ -196,6 +196,12 @@ fn typing_saving_and_closing_with_changes() {
     assert!(!a.core.book.dirty());
     let back = file::open(&saved).unwrap();
     assert_eq!(back.book.sheets[0].get(1, 0), "=A1+8");
+    // Ctrl+S in the middle of typing saves what is typed so far
+    type_text(&mut a, "7");
+    ctrl(&mut a, 's');
+    let back = file::open(&saved).unwrap();
+    assert_eq!(back.book.sheets[0].get(2, 0), "7");
+    assert!(!a.core.book.dirty());
     // closing without changes closes at once
     a.close_requested().unwrap();
     assert!(outs(&mut a).contains(&Out::Close));

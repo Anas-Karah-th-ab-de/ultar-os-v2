@@ -1,6 +1,6 @@
 # Device identity (finding S15)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: decision · In force: yes
+Status: 2026-12-24 (§12: secret under the TPM, manufacturer certificate; branch `offen/w4-kette` on `main` d4c4d61d8) · 2026-12-05 · checked against `main` 4eee87dd · Kind: decision · In force: yes
 
 Implemented in `server/ultraos-server` (schema 4) and `system/services/ultar-cloud`; device code, per-app ids and hardware anchors in `system/core/ultar-ident` (§12);
 revised after security review round 3 (`review report identity-runde-3 (git history up to b9056da5)`). §10 says in one place
@@ -212,7 +212,9 @@ C = "ultar-device-mesh-channel-v1" ‖ 0x00
   ‖ handshake_hash                      32 bytes, the Noise XX handshake hash of this channel
 ```
 
-and sends it as `Frame::Fresh { proof }` inside that channel. The handshake hash is new for every
+and sends it as `Frame::Fresh { proof }` inside that channel (base64 in the standard alphabet, as every
+value of the mesh's frames; the account service answers in base64url, and a device before 2026-12-25 sent
+that text on: a receiver reads both). The handshake hash is new for every
 channel and depends on the ephemeral keys of both sides – it is the challenge; nothing extra goes
 over the wire. The receiver checks it against the device key the statement proved on that link
 (`ultar_mesh::binding::channel_holds`, `verify_strict`). Once a paired device has sent **one** valid
@@ -675,9 +677,8 @@ the device is removed or replaced. People and apps also need a **name** for the 
 there from the first start, needs no account and does not reveal hardware data. That is
 `system/core/ultar-ident` (no network, no bus).
 
-**Secret.** 32 random bytes per installation, `/data/ultar/ident/secret`, created at the first
-start (exclusive create, never readable by others). Wiping `/data` (reset "erase everything",
-new installation) creates a new one. Every value below is `HMAC-SHA256(secret, label ‖ 0x00 ‖ data)`
+**Secret.** 32 random bytes per installation, created at the first start in `/data/ultar/ident` (how it lies
+there: "At rest" below). Wiping `/data` (reset "erase everything", new installation) creates a new one. Every value below is `HMAC-SHA256(secret, label ‖ 0x00 ‖ data)`
 with its own label – the secret itself never leaves the device.
 
 | Value | Label | Form | Who sees it |
@@ -693,8 +694,10 @@ Typing is lenient: case, dashes, spaces and the `UGK` prefix are optional; `I`/`
 signed with the device key (§4).
 
 **Hardware anchors.** The kernel lists raw properties in `/proc/ultar/ident` (root only):
-`smbios_uuid`, `product_serial`, `board_serial`, `mac` (one line per card), and `disk` / `imei`
-where the kernel knows them. Placeholders of cheap firmware (`Default string`, all zeros …) are
+`smbios_uuid`, `product_serial`, `board_serial`, `mac` (one line per card), and `disk` for the disks built into the
+machine (NVMe, SATA). **`disk` leaves out USB, SD and virtio-blk on purpose** (decision of the session of 2026-12-24, the owner
+can change it): a stick or a card moves from one machine to another, and the number of a virtual disk is what the
+host makes up; counted as an anchor they would report "other hardware" after an everyday step, or never. Placeholders of cheap firmware (`Default string`, all zeros …) are
 dropped. Only keyed hashes are stored (A8: a dump of `/data` does not reveal serial numbers).
 At every start `ultar-ident publish` compares stored and current anchors per kind:
 
@@ -706,8 +709,27 @@ At every start `ultar-ident publish` compares stored and current anchors per kin
 | `foreign <kinds>` | two or more kinds changed: the installation was most likely copied onto other hardware | **kept**; Settings → About shows a warning; `ultar-ident publish --accept` takes the new hardware |
 
 The result is published (not secret) in `/run/ultar/ident/anchors`, the code in
-`/run/ultar/ident/code`. A copy of `/data` copies secret and anchors together, so the code stays
-the same on the copy – the anchor check is what notices it.
+`/run/ultar/ident/code`. On a machine without a TPM a copy of `/data` copies secret and anchors together, so the code
+stays the same on the copy – the anchor check is what notices it. With a TPM the copy cannot open the secret (next section).
+
+**At rest (OFFEN-PLAN 7.17, 2026-12-24).** The secret on the disk is encrypted under a key that only the TPM of this machine holds;
+the file system's own protection (`/data` encrypted, its key sealed to TPM and PIN, `installer-boot.md`) stays as it is and is
+what protects against another system started on the same machine.
+
+| Step | Where |
+|---|---|
+| 32 random bytes of the TPM itself in NV index `0x0180554F` (owner hierarchy, empty authorization, written once, then write-locked for good; no PCR, so a new firmware does not end the identity), defined at the first start, read at every start while the firmware still runs; never from an installation medium. A cut between two commands is made good at the next start; a foreign index at that number is left alone | `kernel/ultar-loader/src/idkey.rs`, `kernel/ultar-kern/src/efi/idkey.rs` |
+| handed to root alone in `/proc/ultar/ident_key` (`0400`, empty without a TPM); the log only says that there is one | `procfs.rs`, `perm.rs` |
+| `/data/ultar/ident/secret.<tpm>.tpm` (`0600`, folder `0700`): XChaCha20-Poly1305 under `HMAC-SHA256(key, "ultar-ident-seal-v1")`, `<tpm>` = 16 hexadecimal digits of `HMAC-SHA256(key, "ultar-ident-tpm-v1")`; beside it `anchors.<tpm>` | `system/core/ultar-ident/src/rest.rs` |
+| this start's copy `/run/ultar/ident/secret` (`0640 root:ident`, tmpfs) for the launcher | `ultar-ident publish --group 849` |
+
+| Case | What happens |
+|---|---|
+| installation from before 2026-12-24 | the plain secret is taken over and sealed (same device code, same per-app ids); the plain file goes at the next start, when the sealed one was opened – until then the older system in the other slot still finds it. After a later step back to an older version that version makes a new plain secret: another code while it runs, the first one again after the update |
+| no TPM | the plain file, now `0600 root` in a folder `0700` (until then `0640 root:ident`) |
+| disk in another machine, new mainboard, TPM cleared in the firmware | nothing opens the old file; the machine gets an identity of its own (new code, new per-app ids, `sealed for another TPM` in the log). The old file stays: back in the first machine it has its first identity again |
+| TPM switched off, or it refuses | no code and no per-app ids at this start (`secret: sealed for a TPM that does not answer`), nothing is replaced; with the TPM back everything is as before |
+| sealed file damaged | an error at every start, never a silent new identity |
 
 **Reading it.** Apps run in cells that see only `/usr`, so they never open these files. The
 device service answers `devices.identity` (`ultar-devd`: code, serial number, `hardware_changed`
@@ -719,24 +741,61 @@ IMEI (15 digits, Luhn check digit: `ultar_ident::imei_valid`), also with the rad
 About shows it with a copy button, `*#06#` as the first line; without one the line is left out.
 
 **Manufacturer serial number (KM devices only).** `KM1-A0-000123-7`: model (`KM` + 1–3
-symbols), revision (2), running number (6 digits), Luhn mod 36 check symbol. Written at the
-factory to `/etc/ultar/serial`; the factory tool (eFuse/RPMB, device certificate of a KM CA) is
-not built yet. **IMEI** is a different thing: numbers of the mobile radio come from ranges the
+symbols), revision (2), running number (6 digits), Luhn mod 36 check symbol. It counts only from a certificate that comes from a KM
+root of the image (next section); the boot step then publishes it in `/run/ultar/ident/serial`. (Until 2026-12-24 it was to be written
+to `/etc/ultar/serial`; that place is part of the verified system partition, the same on every device, and replaced by every
+update.) **IMEI** is a different thing: numbers of the mobile radio come from ranges the
 GSMA assigns to manufacturers (TAC); Ultar only reads the modem's IMEI and shows it in About and
 with `*#06#` (see "Reading it"), it never makes one up and never uses it as an identifier.
 
-**Command line.** `ultar-ident publish [--accept] [--group <gid>] [--boot] | show | app <package-id> | check <text>`;
-exit code 3 = anchors say other hardware.
+**Manufacturer certificate (OFFEN-PLAN 7.17, 2026-12-24).** Three Ed25519 signatures over statements in the layout of §4 (label ‖ `0x00` ‖
+fields), `system/core/ultar-ident/src/maker.rs`:
+
+| Statement | Signed by | Says |
+|---|---|---|
+| `ultar-km-line-v1` | the KM root, offline | this key is a production line for one model, the numbers `from..until`, from `begins` to `ends` |
+| `ultar-km-device-v1` | the line | this device key has this serial number, made then |
+| `ultar-km-request-v1`, `ultar-km-proof-v1` | the device | "certify this key", and the answer to a buyer's question |
+
+The device key is `HMAC-SHA256(TPM key, "ultar-km-device-key-v1")` as an Ed25519 seed: nothing is stored for it, it survives "erase
+everything", and the certificate (public, `/data/ultar/ident/device.km`) is worth nothing on another machine. After the disk was
+erased the certificate is taken again from the copy in the line's book; after the TPM was cleared the line has to certify the machine
+anew. A certificate that does not hold is named in the log and never stops a start.
+
+*Way of a device* (`tools/fertigung`, `ultar-fertigung`; keys as files or through `ext:<name>` for a token or key service):
+
+1. Owner, computer without a network, once: `tools/release/key-ceremony.sh geraete-wurzel <offline-dir>` – the root's secret stays there, its public
+   half goes into `rootfs/etc/ultar/km-roots/ultar.ed25519` (never a key of the start chain or the delivery). As long as the folder
+   holds only its README no device shows a serial number.
+2. At the line, once: `ultar-fertigung keygen --out line.secret`; the owner, offline: `key-ceremony.sh geraete-linie <offline-dir> <public key> KM1 1 500 90`.
+3. Per device: `ultar-ident request` on it → `ultar-fertigung device …` at the line → `ultar-ident accept <file>` on it. The book (`book.txt`) gets
+   the number before the certificate exists; every entry carries the digest of all before it; a device that comes twice gets its old number.
+4. Anybody: `ultar-fertigung check --roots … --certificate … --question "<text>" --proof "$(ultar-ident prove "<text>")"`; the maker: `ultar-fertigung book`.
+
+Limits: a line whose key is stolen can certify devices within its numbers and its time – keep both short; there is no list of revoked
+lines yet, a new image without the root is the only recall. The real root and the first line are the owner's.
+
+**Command line.** `ultar-ident publish [--accept] [--group <gid>] [--boot] | show | app <package-id> | check <text> | request | accept <file> |
+prove <text>`; exit code 3 = anchors say other hardware.
 
 **Boot step.** `rootfs/etc/ultar/services/ident.toml` runs `ultar-ident publish --boot --group 849`
-once at every start, as root (it reads the root-only `/proc/ultar/ident`, owns the secret and ends;
-no kernel right kept). `--group`: the secret becomes `0640 root:ident` (folder `0750`; `ids.toml`
+once at every start, as root (it reads the root-only `/proc/ultar/ident` and `ident_key`, owns the secret and ends;
+no kernel right kept). `--group`: this start's copy in `/run/ultar/ident/secret` is `0640 root:ident` (`ids.toml`
 group `ident` = 849, member: the launcher, 805) – never writable by the group, never readable by
 others (`Secret::load` refuses both). `--boot`: other hardware and errors are only reported, the
 exit code stays 0, so the launcher (`after = [..., "ident"]`) is never held back. The launcher reads
 the secret once when it opens (`launcher.toml [paths] ident_secret`); without a usable one apps start
 without `ULTAR_APP_DEVICE_ID` and the log says `launcher.ident_secret reason=…`.
 
-**Not built (2026-12-05).** Secret sealed in TPM / TrustZone (today a plain file, `0640 root:ident`, like the file key
-store of §3); factory tool and KM CA; binding of the device code to the device key of §3 (two
-names for one device, on purpose: the code survives sign-out and removal from an account).
+**Evidence (2026-12-24/25).** Linux: `cargo test -p ultar-ident` (36), `-p ultar-fertigung` (3), the loader's reading of the TPM key
+against swtpm (3), `tools/fertigung/test-fertigung.sh` (37 checks: ceremony, line, device, buyer; foreign root, foreign line, number
+outside the range, expired line, changed book, copied certificate refused). QEMU/KVM with swtpm: gate `IDENT-TPM`
+(`tools/kern-test/ident-tpm.sh`), 21 checks over nine starts of one data disk in two machines, on a computer with QEMU 11.0.3 (commit
+26ef44549). Its first run found a loss: after a hard stop right behind the first start the renamed secret was gone and the device had
+another code – files and their folders are stored now before the step ends (`durable.rs`). Counter-checks: a certificate copied to
+another machine and a plain secret beside the sealed one are seen as such by the gate; a fault for it stands in `gegenproben.toml`.
+Not run: a real TPM (`tools/fertigung/geraet-ablesen.sh` reads one), a device made by KM.
+
+**Not built.** The secret in a TrustZone (phones: no such device yet); the device key of §3 stays in its file key store;
+binding of the device code to the device key of §3 (two names for one device, on purpose: the code survives sign-out
+and removal from an account). OFFEN-PLAN 7.17.

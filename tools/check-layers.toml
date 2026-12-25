@@ -189,7 +189,8 @@ to = "system-services"
 crates = ["system/services/ultar-vpnd"]
 
 # ultar-screend (remote view): reads the screen like the screenshot service, through the
-# compositor's client library (compositor right ui.capture for its own user only); its
+# compositor's client library (compositor rights ui.capture and ui.remote-input for its own
+# user only); its
 # end-to-end tests run the real headless compositor and two mesh nodes (dev-dependencies).
 [[allow]]
 from = "system-services"
@@ -340,6 +341,22 @@ from = "apps"
 to = "apps"
 crates = ["apps/ultar-appkit"]
 
+# The print dialog (printer, copies, pages, sides, colour) and the way to the print service are the
+# same in the PDF reader, the editor, the office apps and the picture viewer: one library, no window
+# and no process of its own (docs/integration/ultar-print.md).
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-printing"]
+
+# Hostile input that may ask for endless work or is best kept away from the app's rights is read in a
+# process apart (the app's own program once more, without rights): drawings in the picture viewer,
+# picture subtitles in the media player. One library, no window (docs/integration/ultar-images.md).
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-apart"]
+
 # The Code-Werkstatt's tests hand a project it built to the App-Builder's own check (the
 # App-Builder packs and signs what the workshop builds; WERKSTATT-PLAN W3). Test only.
 [[allow]]
@@ -396,6 +413,13 @@ crates = ["platform/ultar-pick"]
 
 [[allow]]
 from = "system-services"
+to = "platform"
+crates = ["platform/ultar-pick"]
+
+# Ultar Office's starter and its file window say with it which document the office shows
+# (`ultar_pick::opened`, "continue on another device"): the office itself says nothing.
+[[allow]]
+from = "external"
 to = "platform"
 crates = ["platform/ultar-pick"]
 

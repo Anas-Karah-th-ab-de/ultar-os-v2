@@ -84,7 +84,7 @@ fn desk_mark(d: &crate::model::Desktop) -> u64 {
     // the room the background leaves for the dock
     d.prefs.dock_size.hash(&mut h);
     for app in &d.catalog {
-        (&app.id, app.icon as u32).hash(&mut h);
+        (&app.id, app.icon, &app.name).hash(&mut h);
     }
     h.finish()
 }
@@ -179,7 +179,11 @@ impl DesktopApp {
         let banners = self.banners.surface.take().map(|b| b.0);
         let toasts = self.banners.toasts.surface.take().map(|b| b.0);
         self.banners.toasts = Default::default();
-        for id in [popup, banners, toasts, self.side.dock.take()]
+        // (popups of the old bar: without it they are never shown again)
+        let figure = self.banners.figure.surface.take().map(|f| f.0);
+        let watched = self.banners.watched.surface.take().map(|w| w.0);
+        let dock = self.side.dock.take();
+        for id in [popup, banners, toasts, figure, watched, dock]
             .into_iter()
             .flatten()
         {
@@ -194,6 +198,7 @@ impl DesktopApp {
         self.sync_background()?;
         self.sync_banners()?;
         self.sync_figure()?;
+        self.sync_watched()?;
         self.sync_mesh_toasts()
     }
 

@@ -3026,6 +3026,280 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
 | 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
 
+<!-- medien-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
+
+Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`medien.py`), gebaut am 24.12.2026.
+
+## EditorTabs (23)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Einkauf.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 2 | • notizen.md | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 3 | رسالة إلى البلدية.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 4 | • مستند جديد | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 5 | Einkauf.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 6 | إغلاق Einkauf.txt | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 7 | notizen.md، غير محفوظ | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 8 | إغلاق notizen.md | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 9 | رسالة إلى البلدية.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 10 | إغلاق رسالة إلى البلدية.txt | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 11 | علامة تبويب جديدة | `editor.newtab` | A new, empty document in a tab of its own (Ctrl+T, Ctrl+N). | Entwurf Welle 4 |
+| 12 | كل علامات التبويب | `editor.alltabs` | Shown only when the strip has no room for every tab: the list of all documents, the shown one checked. | Entwurf Welle 4 |
+| 13 | جديد | `editor.new` | A new, empty document in a tab of its own (Ctrl+N). | Entwurf Welle 4 |
+| 14 | فتح | `editor.open` | Opens the file chosen in the system picker in a tab of its own (Ctrl+O); one that is open already is shown. | Entwurf Welle 4 |
+| 15 | حفظ | `editor.save` | Saves into the file (Ctrl+S); a new document asks for its name. | Entwurf Welle 4 |
+| 16 | حفظ باسم | `editor.save.as` | Saves into a new file chosen in the system picker (Ctrl+Shift+S); the document lives there from then on. | Entwurf Welle 4 |
+| 17 | تراجع | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | Entwurf Welle 4 |
+| 18 | إعادة | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | Entwurf Welle 4 |
+| 19 | بحث | `editor.find` | Find and replace (Ctrl+F, Ctrl+H), also with regular expressions. | Entwurf Welle 4 |
+| 20 | الإملاء | `editor.spell` | Checks the spelling from the caret on (F7). | Entwurf Welle 4 |
+| 21 | تصغير | `win.min` | Minimises the window. | board |
+| 22 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 23 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## EditorClosing (21)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 2 | Don't save | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 3 | Save all | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 4 | Einkauf.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 5 | Close Einkauf.txt | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 6 | notizen.md, not saved | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 7 | Close notizen.md | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 8 | New document, not saved | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 9 | Close New document | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 10 | New tab | `editor.newtab` | A new, empty document in a tab of its own (Ctrl+T, Ctrl+N). | Entwurf Welle 4 |
+| 11 | New | `editor.new` | A new, empty document in a tab of its own (Ctrl+N). | Entwurf Welle 4 |
+| 12 | Open | `editor.open` | Opens the file chosen in the system picker in a tab of its own (Ctrl+O); one that is open already is shown. | Entwurf Welle 4 |
+| 13 | Save | `editor.save` | Saves into the file (Ctrl+S); a new document asks for its name. | Entwurf Welle 4 |
+| 14 | Save as | `editor.save.as` | Saves into a new file chosen in the system picker (Ctrl+Shift+S); the document lives there from then on. | Entwurf Welle 4 |
+| 15 | Undo | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | Entwurf Welle 4 |
+| 16 | Redo | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | Entwurf Welle 4 |
+| 17 | Find | `editor.find` | Find and replace (Ctrl+F, Ctrl+H), also with regular expressions. | Entwurf Welle 4 |
+| 18 | Spelling | `editor.spell` | Checks the spelling from the caret on (F7). | Entwurf Welle 4 |
+| 19 | Minimize | `win.min` | Minimises the window. | board |
+| 20 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 21 | Close | `win.close` | Closes the window (Alt+F4). | board |
+
+## PrintDialog (16)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | نسخة أقل | `print.copies` | One copy fewer or more, 1 to 99. | Entwurf Welle 4 |
+| 2 | نسخة أكثر | `print.copies` | One copy fewer or more, 1 to 99. | Entwurf Welle 4 |
+| 3 | الطابعة | `print.printer` | The printer, one of those the person added. A printer that cannot encrypt is named as such below. | Entwurf Welle 4 |
+| 4 | الصفحات | `print.pages` | All pages, the one the window shows, or a selection; hidden for a document of one page. | Entwurf Welle 4 |
+| 5 | الصفحات، مثلًا 1-3, 5 | `print.range` | The pages of the selection as people write them (1-3, 5); pages that are not there are said below the field and nothing is printed. | Entwurf Welle 4 |
+| 6 | على الوجهين | `print.sides` | Off, turned over the long edge (as a book) or the short edge (as a pad). What the printer cannot do is greyed with the reason. | Entwurf Welle 4 |
+| 7 | اللون | `print.color` | In colour, or black and white; a printer without colour has only the second. | Entwurf Welle 4 |
+| 8 | أضف طابعة | `print.add` | Shows the field for the address and searches the home network; the system dialog asks before a printer is added. | Entwurf Welle 4 |
+| 9 | أزل الطابعة | `print.remove` | Forgets the chosen printer. | Entwurf Welle 4 |
+| 10 | إلغاء | `print.cancel` | Closes the dialog; nothing is printed. | Entwurf Welle 4 |
+| 11 | اطبع | `print.send` | Sends the job; the system dialog asks first and names the app, document, printer, pages and copies. | Entwurf Welle 4 |
+| 12 | حفظ | `editor.save` | Saves into the file (Ctrl+S); a new document asks for its name. | Entwurf Welle 4 |
+| 13 | طباعة | `print.open` | Opens the print dialog for the document as it is shown, changes included (Ctrl+P). Only where the print service is there. | Entwurf Welle 4 |
+| 14 | تصغير | `win.min` | Minimises the window. | board |
+| 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## PrintDialogPhone (11)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | One copy fewer | `print.copies` | One copy fewer or more, 1 to 99. | Entwurf Welle 4 |
+| 2 | One copy more | `print.copies` | One copy fewer or more, 1 to 99. | Entwurf Welle 4 |
+| 3 | Printer | `print.printer` | The printer, one of those the person added. A printer that cannot encrypt is named as such below. | Entwurf Welle 4 |
+| 4 | Pages | `print.pages` | All pages, the one the window shows, or a selection; hidden for a document of one page. | Entwurf Welle 4 |
+| 5 | Pages, for example 1-3, 5 | `print.range` | The pages of the selection as people write them (1-3, 5); pages that are not there are said below the field and nothing is printed. | Entwurf Welle 4 |
+| 6 | Both sides | `print.sides` | Off, turned over the long edge (as a book) or the short edge (as a pad). What the printer cannot do is greyed with the reason. | Entwurf Welle 4 |
+| 7 | Colour | `print.color` | In colour, or black and white; a printer without colour has only the second. | Entwurf Welle 4 |
+| 8 | Add printer | `print.add` | Shows the field for the address and searches the home network; the system dialog asks before a printer is added. | Entwurf Welle 4 |
+| 9 | Remove printer | `print.remove` | Forgets the chosen printer. | Entwurf Welle 4 |
+| 10 | Cancel | `print.cancel` | Closes the dialog; nothing is printed. | Entwurf Welle 4 |
+| 11 | Print | `print.send` | Sends the job; the system dialog asks first and names the app, document, printer, pages and copies. | Entwurf Welle 4 |
+
+## PrintKey (2)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel | `print.refuse` | System dialog: nothing is sent, the kept key stays (has the focus; no answer counts as this). | Entwurf Welle 4 |
+| 2 | Trust the new key | `print.trust` | System dialog: the printer shows another key than when it was added. Only after this is anything sent, and the new key is kept. | Entwurf Welle 4 |
+
+## PdfHeld (16)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | الزاوية العليا | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 2 | الزاوية العليا الأخرى | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 3 | الزاوية السفلى | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 4 | الزاوية السفلى الأخرى | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 5 | رسم | `pdf.hold` | A press picks the annotation; dragging moves it on its page (at the edge the pages scroll on). Arrow keys: 8 points, with Shift 1. Escape lets go. | Entwurf Welle 4 |
+| 6 | تعديل | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 7 | تصغير | `pdf.hold.size` | Larger or smaller by a tenth around the middle (keys + and −). | Entwurf Welle 4 |
+| 8 | تكبير | `pdf.hold.size` | Larger or smaller by a tenth around the middle (keys + and −). | Entwurf Welle 4 |
+| 9 | حذف | `pdf.hold.delete` | Takes the annotation off its page (Delete); undo brings it back. | Entwurf Welle 4 |
+| 10 | تم | `pdf.hold.done` | Lets go; the edit bar shows its tools again. | Entwurf Welle 4 |
+| 11 | العنصر التالي | `pdf.hold.next` | Picks the next field or annotation in reading order and scrolls to it; the way there without a pointer. | Entwurf Welle 4 |
+| 12 | تراجع | `pdf.undo` | Takes the last change back (Ctrl+Z); all moves of one annotation in a row are one change. | Entwurf Welle 4 |
+| 13 | حفظ | `pdf.save` | Saves into the file (Ctrl+S). | Entwurf Welle 4 |
+| 14 | تصغير | `win.min` | Minimises the window. | board |
+| 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## PdfHeldPhone (13)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Upper corner | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 2 | Other upper corner | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 3 | Lower corner | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 4 | Other lower corner | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 5 | Drawing | `pdf.hold` | A press picks the annotation; dragging moves it on its page (at the edge the pages scroll on). Arrow keys: 8 points, with Shift 1. Escape lets go. | Entwurf Welle 4 |
+| 6 | Edit | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 7 | Smaller | `pdf.hold.size` | Larger or smaller by a tenth around the middle (keys + and −). | Entwurf Welle 4 |
+| 8 | Larger | `pdf.hold.size` | Larger or smaller by a tenth around the middle (keys + and −). | Entwurf Welle 4 |
+| 9 | Delete | `pdf.hold.delete` | Takes the annotation off its page (Delete); undo brings it back. | Entwurf Welle 4 |
+| 10 | Done | `pdf.hold.done` | Lets go; the edit bar shows its tools again. | Entwurf Welle 4 |
+| 11 | Next element | `pdf.hold.next` | Picks the next field or annotation in reading order and scrolls to it; the way there without a pointer. | Entwurf Welle 4 |
+| 12 | Undo | `pdf.undo` | Takes the last change back (Ctrl+Z); all moves of one annotation in a row are one change. | Entwurf Welle 4 |
+| 13 | Save | `pdf.save` | Saves into the file (Ctrl+S). | Entwurf Welle 4 |
+
+## PdfSignField (8)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel | `pdf.sign.cancel` | Nothing is signed. | Entwurf Welle 4 |
+| 2 | Sign digitally | `pdf.sign.go` | Signs digitally: the system dialog asks first, the key stays in the signing service. | Entwurf Welle 4 |
+| 3 | Name in the field | `pdf.sign.name` | The name the field shows; it may stay empty. The certificate names the person anyway. | Entwurf Welle 4 |
+| 4 | Tenant | `pdf.sign.field` | An empty signature field of the document: asks for the name to be shown in it. | Entwurf Welle 4 |
+| 5 | Edit | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 6 | Minimize | `win.min` | Minimises the window. | board |
+| 7 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 8 | Close | `win.close` | Closes the window (Alt+F4). | board |
+
+## MediaEmpty (4)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | فتح… | `media.open` | Asks for a file to play in the system picker, starting in the folder of the file that plays (Ctrl+O at any time). The button stands in the empty window and where a file cannot be played. | Entwurf Welle 4 |
+| 2 | تصغير | `win.min` | Minimises the window. | board |
+| 3 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 4 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+<!-- medien-w4: Ende -->
+
+<!-- personen-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
+
+Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`personen.py`, OFFEN-PLAN 1.6), gebaut am 24.12.2026.
+
+## LeaveSession (42)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | إلغاء | `desk.leave.cancel` | Nothing ends and the session stays (has the focus; Escape does the same). | Entwurf Welle 4 |
+| 2 | تبديل المستخدم | `desk.leave.confirm` | Every app is asked to close its windows, one with unsaved work asks its own question first. Then the session ends; whoever signs in next finds only their own files, app data, settings and notifications. | Entwurf Welle 4 |
+| 3 | المجلد الرئيسي | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 4 | المستندات | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 5 | التنزيلات | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 6 | الصور | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 7 | الموسيقى | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 8 | إخراج ذاكرة USB | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | NEW |
+| 9 | ذاكرة USB | `files.drive` | Opens the mounted drive in this window. | §9 (click: NEW) |
+| 10 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | §9 |
+| 11 | ابحث في المستندات | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | §9 (field in the toolbar: NEW) |
+| 12 | مجلد جديد | `files.newfolder` | Creates a folder in the current folder with the name selected for typing (Ctrl+Shift+N). | NEW |
+| 13 | مشاريع | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 14 | عقود | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 15 | فواتير | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 16 | تقرير.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 17 | ميزانية.xlsx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 18 | مخطط.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 19 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | NEW |
+| 20 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | NEW |
+| 21 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 22 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 23 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+| 24 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 25 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 26 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+| 27 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | NEW |
+| 28 | ذاكرة USB | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | NEW |
+| 29 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | NEW |
+| 30 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | NEW |
+| 31 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | §5.1 |
+| 32 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | §5.1 |
+| 33 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | NEW |
+| 34 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 35 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 36 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 37 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 38 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 39 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 40 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | NEW |
+| 41 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
+| 42 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
+
+## LockedOthers (7)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Show password | `login.show` | Shows or hides the typed password while pressed. | NEW |
+| 2 | Password of Anas | `login.password` | Password of the selected user; Enter signs in. A wrong password shows the error text under the field and keeps the field. | §5.3 |
+| 3 | Sign in | `login.submit` | Signs in. | §5.3 |
+| 4 | Use PIN | `login.method` | Switches the field to the other sign-in method the user has set up (PIN; fingerprint, face, voice only with the hardware). | §5.3, §12.3 |
+| 5 | Input language: English | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | NEW |
+| 6 | Accessibility | `login.access` | Opens the accessibility menu (large text, high contrast, screen reader, on-screen keyboard); takes effect at once. | §5.3 |
+| 7 | Power options | `qs.power` | Opens the power menu: Suspend, Restart, Power off, Sign out, Switch user. | §5.1 |
+
+## LoginOpening (9)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | أنس | `login.user` | Selects the user; the password field belongs to the selected user. Arrow keys move, the list is one Tab stop. | §5.3 |
+| 2 | ليلى | `login.user` | Selects the user; the password field belongs to the selected user. Arrow keys move, the list is one Tab stop. | §5.3 |
+| 3 | سامر | `login.user` | Selects the user; the password field belongs to the selected user. Arrow keys move, the list is one Tab stop. | §5.3 |
+| 4 | إظهار كلمة المرور | `login.show` | Shows or hides the typed password while pressed. | NEW |
+| 5 | كلمة مرور ليلى | `login.password` | Password of the selected user; Enter signs in. A wrong password shows the error text under the field and keeps the field. | §5.3 |
+| 6 | تسجيل الدخول | `login.submit` | Signs in. | §5.3 |
+| 7 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | NEW |
+| 8 | تسهيلات الاستخدام | `login.access` | Opens the accessibility menu (large text, high contrast, screen reader, on-screen keyboard); takes effect at once. | §5.3 |
+| 9 | خيارات الطاقة | `qs.power` | Opens the power menu: Suspend, Restart, Power off, Sign out, Switch user. | §5.1 |
+
+## CompactSignOut (13)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | تسجيل الخروج | `mobile.power.signout` | In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press they end and the sign-in offers everybody with an account. | Entwurf Welle 4 |
+| 2 | إلغاء | `mobile.power.cancel` | Closes the question; nothing ends. | Entwurf Welle 4 |
+| 3 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 4 | ابحث في الهاتف | `mobile.search` | Opens the search of the phone (apps, settings, files, Store) with the keyboard up; same sources as the Overview search. | §5.1/§5.5 |
+| 5 | كل التطبيقات | `mobile.apps` | Opens all apps (a swipe up on the home screen does the same). | §5.5 |
+| 6 | المتصفح | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | §5.5 |
+| 7 | متجر Ultar | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | §5.5 |
+| 8 | الهاتف | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | §5.5 |
+| 9 | الملفات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | §5.5 |
+| 10 | محرر النصوص | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | §5.5 |
+| 11 | الإعدادات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | §5.5 |
+| 12 | المساعد | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | §5.5 |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
+## CompactSignIn (7)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Anas | `mobile.signin.user` | Chooses who signs in. Offered only while nobody is signed in: a locked session belongs to its owner until they sign out. | Entwurf Welle 4 |
+| 2 | Samer | `mobile.signin.user` | Chooses who signs in. Offered only while nobody is signed in: a locked session belongs to its owner until they sign out. | Entwurf Welle 4 |
+| 3 | Back | `mobile.signin.back` | Back to the lock screen; what was typed is forgotten. | Entwurf Welle 4 |
+| 4 | Show password | `login.show` | Shows or hides the typed password while pressed. | NEW |
+| 5 | Password of Layla | `login.password` | Password of the selected user; Enter signs in. A wrong password shows the error text under the field and keeps the field. | §5.3 |
+| 6 | Sign in | `login.submit` | Signs in. | §5.3 |
+| 7 | Use PIN | `login.method` | Switches the field to the other sign-in method the user has set up (PIN; fingerprint, face, voice only with the hardware). | §5.3, §12.3 |
+
+<!-- personen-w4: Ende -->
+
 ## Spec additions needed
 
 Behaviour the specification does not define yet. Each line is the definition the artboards assume; add it to `docs/DESKTOP-SPEC.md` (section in brackets) or change the board.

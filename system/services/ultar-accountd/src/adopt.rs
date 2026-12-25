@@ -70,7 +70,10 @@ impl Accounts {
         for k in known {
             if let Some(u) = next.users.iter_mut().find(|u| u.name == k.name) {
                 out.aligned += usize::from(align(u, k));
-            } else if self.admissible(&k.name) && next.users.len() < MAX_LOCAL_USERS {
+            } else if self.admissible(&k.name)
+                && !next.removed.contains(&k.name)
+                && next.users.len() < MAX_LOCAL_USERS
+            {
                 match self.free_uid_in(&next) {
                     Some(uid) => {
                         next.users.push(record(k, uid));

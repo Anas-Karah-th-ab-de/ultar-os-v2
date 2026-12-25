@@ -22,7 +22,7 @@ const BASE: &str = r#"
 identity = "system.audiod"
 register = ["audio"]
 publish = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams"]
-subscribe = ["settings.changed"]
+subscribe = ["settings.changed", "session.state", "account.removed"]
 call = ["settings.get", "launcher.list", "sysdialog.permission"]
 
 [[rule]]

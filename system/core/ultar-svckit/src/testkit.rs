@@ -10,7 +10,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_bus::{Broker, Client, ClientOptions, Identity, IncomingRequest, Policy, TokenIdentity};
+use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity};
+use ultar_bus::{IncomingRequest, Policy, TokenIdentity};
 
 /// Longest wait of a test step.
 pub const WAIT: Duration = Duration::from_secs(20);
@@ -89,6 +90,14 @@ impl Daemon {
         None
     }
 
+    /// The most memory it has had so far (KiB; its program file counts as far as it was read):
+    /// it has to fit the `memory.max` of the service file.
+    pub fn peak_kib(&self) -> Option<u64> {
+        let status = std::fs::read_to_string(format!("/proc/{}/status", self.0.id())).ok()?;
+        let line = status.lines().find_map(|l| l.strip_prefix("VmHWM:"))?;
+        line.trim().strip_suffix(" kB")?.trim().parse().ok()
+    }
+
     /// Ends it at once (`SIGKILL`), like a crash.
     pub fn crash(&mut self) {
         let _ = self.0.kill();
@@ -120,20 +129,35 @@ pub fn is_root() -> bool {
 impl World {
     /// A broker with `policy`; every name in `identities` is its own token.
     pub fn new(tag: &str, policy: &str, identities: &[&str]) -> World {
+        World::with_programs(tag, policy, identities, &[])
+    }
+
+    /// Like [`World::new`], for programs that show no token (an app, the system dialog: on a
+    /// device the broker knows them by their user): each of `programs` has a socket of its own
+    /// ([`World::socket_of`]), and whoever connects there is that identity.
+    pub fn with_programs(
+        tag: &str,
+        policy: &str,
+        identities: &[&str],
+        programs: &[&str],
+    ) -> World {
         let dir = std::env::temp_dir().join(format!("ultar-svc-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
         let socket = dir.join("bus.sock");
         let mut auth = TokenIdentity::new();
-        // (whoever tells who is in front, [`World::person_in_front`])
-        for name in identities.iter().chain(&["system.sessiond"]) {
+        // (whoever tells who is in front, and whose account was removed)
+        for name in identities.iter().chain(&["system.sessiond", "system.accountd"]) {
             auth = auth.with_token(name, Identity::new(name).unwrap());
         }
-        let broker = Broker::builder(Policy::from_toml_str(policy).unwrap())
-            .listen(&socket, Arc::new(auth))
-            .start()
-            .unwrap();
+        let mut broker = Broker::builder(Policy::from_toml_str(policy).unwrap())
+            .listen(&socket, Arc::new(auth));
+        for name in programs {
+            let who = FixedIdentity::new(Identity::new(name).unwrap());
+            broker = broker.listen(&dir.join(format!("{name}.sock")), Arc::new(who));
+        }
+        let broker = broker.start().unwrap();
         std::fs::write(dir.join("policy.toml"), policy).unwrap();
         World {
             broker: Some(broker),
@@ -141,6 +165,11 @@ impl World {
             dir,
             stop: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// The socket of `program` ([`World::with_programs`]).
+    pub fn socket_of(&self, program: &str) -> PathBuf {
+        self.dir.join(format!("{program}.sock"))
     }
 
     /// The policy file of this world.
@@ -172,6 +201,17 @@ impl World {
         let client = self.client("system.sessiond");
         client.publish(&state).unwrap();
         // (the topic is kept as long as its publisher is on the bus)
+        std::mem::forget(client);
+    }
+
+    /// The accounts `names` were removed (`account.removed`), told as the account service does.
+    /// The world's policy lets `system.accountd` publish the topic (the shipped one does).
+    pub fn accounts_removed(&self, names: &[&str]) {
+        let removed = ultar_bus::messages::account_local::RemovedAccounts {
+            names: names.iter().map(|n| (*n).to_owned()).collect(),
+        };
+        let client = self.client("system.accountd");
+        client.publish(&removed).unwrap();
         std::mem::forget(client);
     }
 
@@ -238,6 +278,25 @@ pub fn dialog_answer(
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
     ultar_bus::messages::sysdialog::AuthenticateReply::to(ask, result, nonce, issued_ms)
+}
+
+/// What the system dialog is asked about an action of the helper: with an administrator's
+/// password, or for the person to allow (`sysdialog.consent`) – read alike, with the same
+/// subject, so a stand-in answers both with [`dialog_answer`]. Which one it was says
+/// `request.method()`.
+pub fn dialog_asked(
+    request: &IncomingRequest,
+) -> Result<ultar_bus::messages::sysdialog::Authenticate, ultar_bus::BusError> {
+    use ultar_bus::messages::sysdialog::{AskConsent, Authenticate};
+    request.decode::<Authenticate>().or_else(|_| {
+        let ask = request.decode::<AskConsent>()?;
+        Ok(Authenticate {
+            app_id: ask.app_id,
+            app_name: ask.app_name,
+            action: ask.subject.text(),
+            subject: Some(ask.subject),
+        })
+    })
 }
 
 /// What a stand-in for the model is asked, whole (`llm.complete`) or piece by piece

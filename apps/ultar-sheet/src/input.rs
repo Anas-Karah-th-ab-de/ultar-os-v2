@@ -37,7 +37,7 @@ pub enum Drag {
 impl SheetApp {
     /// `true` while the grid has the keyboard (keys then bypass the widgets).
     pub fn grid_focused(&self) -> bool {
-        self.ask.is_none()
+        !self.asking()
             && self.state == State::Ready
             && self.ui.focused().is_some()
             && self.ui.focused() == self.nodes.grid
@@ -51,7 +51,7 @@ impl SheetApp {
             return Ok(());
         };
         self.pointer.mods = modifiers;
-        if self.ask.is_some() || self.state != State::Ready {
+        if self.asking() || self.state != State::Ready {
             return Ok(());
         }
         let ctrl = modifiers.ctrl || modifiers.meta;
@@ -72,6 +72,9 @@ impl SheetApp {
                 Key::Char(c) if ctrl && c.eq_ignore_ascii_case(&'h') => {
                     return self.open_find(true)
                 }
+                Key::Char(c) if ctrl && c.eq_ignore_ascii_case(&'p') => {
+                    return self.open_print()
+                }
                 _ => return Ok(()),
             }
         }
@@ -91,6 +94,7 @@ impl SheetApp {
             Fx::Save => return self.save(crate::ask::Then::Nothing),
             Fx::Find => return self.open_find(false),
             Fx::Replace => return self.open_find(true),
+            Fx::Print => return self.open_print(),
             Fx::FormulaBar => {
                 if let Some(f) = self.nodes.formula {
                     self.ui.focus(f)?;
@@ -102,7 +106,7 @@ impl SheetApp {
 
     /// Clipboard text that arrived.
     pub fn pasted(&mut self, text: &str) -> Result<(), UiError> {
-        if self.ask.is_some() || self.state != State::Ready {
+        if self.asking() || self.state != State::Ready {
             return Ok(());
         }
         self.core.paste(text);
@@ -135,7 +139,7 @@ impl SheetApp {
 
     /// A pointer event (the widgets saw it too): selection, resizing and scrolling.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
-        if self.ask.is_some() || self.state != State::Ready {
+        if self.asking() || self.state != State::Ready {
             return Ok(());
         }
         match event {

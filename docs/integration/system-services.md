@@ -23,19 +23,21 @@ with a document of their own: `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-se
 | calendar | `system/services/ultar-calendard` | 822 | `calendar` | events per person (checked file, atomic), day view for the shell, add/edit/remove for `app.calendar` (`calendar.edit` keeps the id; no such app is shipped yet) | – |
 | contacts | `system/services/ultar-contactsd` | 847 | `contacts` | contacts per person (checked file, atomic), list/get/add/update/remove for `app.phone`, list only for `system.foreign`; `docs/integration/ultar-contactsd.md` | – |
 | document signing | `system/services/ultar-docsign` (`ultar-docsignd`) | 853 | `docsign` | each person's signing key (ECDSA P-256, made at their first yes), PAdES signature over a hash from `app.pdf` only after `sysdialog.doc_sign`; `docs/integration/ultar-docsign.md` | – |
+| time stamps | `system/services/ultar-docsign` (`ultar-stampd`) | 879 | `timestamp` | the way of a time stamp request (RFC 3161) from `docsignd` to the provider entered in `timestamp.toml` (delivered empty: never started); judges nothing, holds nothing; `docs/integration/ultar-docsign.md` | – (network to the provider) |
 | printing | `system/services/ultar-print` (`ultar-printd`) | 854 | `print` | printers the person added (IPP Everywhere, home network only), jobs from `app.pdf` as a pipe, each after `sysdialog.print`; `docs/integration/ultar-print.md` | – (network to the home network) |
 | developer access switch | `system/services/ultar-sshd` (`ultar-sshd schalter`) | 850 | `ssh` | follows `sharing.ssh`; switching on and every change of the key list only after `sysdialog.authenticate` V2 with a checked grant, switching off without a question; `ssh.state` → `security.state` → lock screen; `docs/integration/ssh.md` (OFFEN-PLAN 7.6) | – |
 | audio | `system/services/ultar-audiod` | 823 | `audio` | the sound server (mixer, streams, microphone, outputs): `docs/integration/ultar-audiod.md` | `sound`, group 830 |
 | media | `system/services/ultar-mediad` | 824 | `media` | media session (heartbeat 30 s), lock-screen buttons to the player | – |
 | screenshot | `platform/ultar-captured` | 825 | `capture` | reads an output from the compositor (`ui.capture`), PNG into the person's `Pictures`, owned by them, links never followed | `file_admin` |
-| network | `system/services/ultar-netd` | 826 | `net`, `vpn` | wired link + speed, Wi-Fi radio, airplane mode (rfkill), wish restored; Wi-Fi networks (WPA2-Personal supplicant, DHCP, DNS, saved, reconnect) and the WireGuard VPN: section 3 | `net_admin`, group 831 |
+| network | `system/services/ultar-netd` | 826 | `net`, `vpn` | wired link + speed, Wi-Fi radio, airplane mode (rfkill), wish restored; Wi-Fi networks (WPA2-Personal supplicant, DHCP, DNS, saved, reconnect) and the WireGuard VPN: section 3; rules per network and per app, names per network (`netz-ton-mehrfach.md`) | `net_admin`, group 831 |
+| network sign-in | `system/services/ultar-eapd` | 877 | `eap` | 802.1X: speaks EAP and TLS with the server behind the access point or switch; sleeps until the network service asks: `docs/integration/netz-anmeldung.md` | – (`netz = "aus"`) |
 | Bluetooth | `system/services/ultar-btd` | 827 | `bluetooth` | presence, radio switch (rfkill), wish restored; own host stack: scan, pair (system dialog), bonds, connect, HID keyboards/mice (section 3) | `net_admin`, group 831 |
 | removable drives | `system/services/ultar-volumed` | 828 | `volumes` | FAT/exFAT/ext4 of removable disks mounted for the person in front (`nosuid,nodev,noexec`, FAT files owner-only), eject (refused while busy), mount an ejected drive again (`volumes.mount`, only one it ejected for the person in front), pulled drives detached | `mount`, group 832 |
 | display | `platform/ultar-displayd` | 817 | `display` | see below (w5/svc) | – |
 | accounts | `system/services/ultar-accountd` | 818 | `account` | see below (w5/svc) | `file_admin` |
 | credentials | `system/services/ultar-auth` (`ultar-authd`) | 813 | `auth` | shell work + `update_user`/`remove_user` | – |
 
-Start on demand (`wake`, `idle_stop = 60`): `calendard`, `captured`, `contactsd`, `docsignd`; `printd` with `idle_stop = 120`; the others run all the time.
+Start on demand (`wake`, `idle_stop = 60`): `calendard`, `captured`, `contactsd`, `docsignd`, `stampd`; `printd` with `idle_stop = 120`; the others run all the time.
 
 Accessibility: settings keys `accessibility.*` (20 keys in the schema, among them `large_text`, `high_contrast`,
 `screen_reader`, `on_screen_keyboard`, `mono_audio`, `reduce_motion`, `zoom`) – read/written with `settings.*`,
@@ -391,7 +393,9 @@ Network:
 - A new DHCP address is looked for in the network before use (since 2026-12-23, kernel DHCP client `dhcp.rs`, RFC 5227:
   three ARP questions, 200 ms apart); another device's address is declined (`DHCPDECLINE`) and asked for anew after
   10 s. State word `checking`. On a Linux base the service's own client (`ultar-netproto`) does not check.
-- Not built: enterprise (802.1X), WEP/WPA1 (refused); IPv6 in this service (the kernel has it, off by default: `ipv6.md`).
+- Enterprise networks (802.1X) on Wi-Fi and cable are built since 2026-12-25: `netz-anmeldung.md`. IPv6 in this service
+  (switch, fixed addresses, name servers) since 2026-12-24: `ipv6.md`. Several Wi-Fi cards since 2026-12-25:
+  `netz-ton-mehrfach.md`. Not built: WEP/WPA1 (refused).
   Drivers without `CONTROL_PORT_OVER_NL80211` cannot run the handshake: join answers `Failed`.
 - VPN: one peer per tunnel, server names are resolved at switch-on (tried again every 10 s while not found), no live
   reconfiguration. Without a TUN device `vpn.state` says `available = false, NoTun`. The Ultar kernel has one since

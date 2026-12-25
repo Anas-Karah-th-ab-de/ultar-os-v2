@@ -15,6 +15,10 @@ pub const UNDO_MS: u64 = 5_000;
 pub const BANNER_MS: u64 = 4_000;
 /// Highest id of the shell's own notices ([`Notes::post_local`]).
 pub const LOCAL_IDS: u64 = u64::MAX;
+/// Title of the notice that changed settings could not be written ([`Notes::unsaved`]).
+pub const UNSAVED: &str = "desk.settings.unsaved";
+/// The notice of [`Notes::reader_without_voice`].
+pub const MUTE_READER: &str = "desk.reader.no_voice";
 /// Most banners at once.
 pub const MAX_BANNERS: usize = 3;
 
@@ -105,8 +109,42 @@ impl Notes {
                 body: Body::Localized(body),
                 actions: Vec::new(),
             },
+            show: Default::default(),
         });
         self.show_banner(id, now);
+    }
+
+    /// The settings service cannot write what was changed (`settings.write_state`): said once,
+    /// and it stays until it can again – then it goes, whoever closed it before.
+    pub fn unsaved(&mut self, failed: bool, now: u64) {
+        self.standing(UNSAVED, failed, now);
+    }
+
+    /// The screen reader is on and has no voice (`reader.state`): whoever sees the screen reads
+    /// why nothing is heard.
+    pub fn reader_without_voice(&mut self, mute: bool, now: u64) {
+        self.standing(MUTE_READER, mute, now);
+    }
+
+    /// The notice `key` of the Settings app stands as long as `on` says so.
+    fn standing(&mut self, key: &str, on: bool, now: u64) {
+        if self.list.iter().any(|n| n.title.key == key) {
+            if !on {
+                let gone = |n: &Note| n.title.key == key;
+                let ids: Vec<u64> = self.list.iter().filter(|n| gone(n)).map(|n| n.id).collect();
+                self.banners.retain(|(id, _)| !ids.contains(id));
+                self.list.retain(|n| !gone(n));
+            }
+            return;
+        }
+        if on {
+            self.post_notice("org.ultar.settings", key, now);
+            if let Some(note) = self.list.first_mut() {
+                note.urgency = Urgency::High;
+                let id = note.id;
+                self.show_banner(id, now);
+            }
+        }
     }
 
     /// The shell's own notice that a drive with media was plugged in (`apps.removable_media`
@@ -133,6 +171,7 @@ impl Notes {
                     label: Text::key("desk.media.open"),
                 }],
             },
+            show: Default::default(),
         });
         self.show_banner(id, now);
     }
@@ -162,6 +201,7 @@ impl Notes {
                 body: Body::Localized(body),
                 actions,
             },
+            show: Default::default(),
         });
         self.show_banner(id, now);
     }
@@ -297,18 +337,6 @@ impl Notes {
     pub fn can_undo(&self, now: u64) -> bool {
         self.undo.as_ref().is_some_and(|(_, until)| now < *until)
     }
-
-    /// For the lock screen: per app the number of notifications, no content.
-    pub fn counts_by_app(&self) -> Vec<(String, usize)> {
-        let mut out: Vec<(String, usize)> = Vec::new();
-        for n in &self.list {
-            match out.iter_mut().find(|(a, _)| *a == n.app_id) {
-                Some((_, c)) => *c += 1,
-                None => out.push((n.app_id.clone(), 1)),
-            }
-        }
-        out
-    }
 }
 
 #[cfg(test)]
@@ -329,6 +357,7 @@ mod tests {
                 actions: Vec::new(),
             },
             sender: format!("app.{app}"),
+            show: Default::default(),
         }
     }
 
@@ -343,8 +372,6 @@ mod tests {
         n.add(posted(69, "a"));
         assert_eq!(n.list().len(), MAX_NOTES);
         assert!(n.dismiss(69) && !n.dismiss(69));
-        let counts = n.counts_by_app();
-        assert_eq!(counts.iter().map(|c| c.1).sum::<usize>(), MAX_NOTES - 1);
         n.clear(100);
         assert!(n.list().is_empty() && n.can_undo(100));
         assert!(!n.undo(100 + UNDO_MS));
@@ -413,5 +440,27 @@ mod tests {
         // The shell's own notice flashes too (it shows a banner).
         n.post_notice("org.ultar.shell", "desk.service.failed", 10);
         assert!(n.take_flash());
+    }
+
+    #[test]
+    fn settings_that_cannot_be_written_are_said_once_until_they_can() {
+        let mut n = Notes::default();
+        n.unsaved(false, 5);
+        assert!(n.banners(5).is_empty(), "nothing was wrong");
+        n.unsaved(true, 10);
+        n.unsaved(true, 20);
+        assert_eq!(n.banners(10_000_000).len(), 1, "it stays, and once");
+        assert_eq!(n.banners(20)[0].title.key, UNSAVED);
+        n.unsaved(false, 30);
+        assert!(n.banners(30).is_empty());
+        n.unsaved(true, 40);
+        assert_eq!(n.banners(40).len(), 1, "said again the next time");
+        // the other standing notice is its own
+        n.reader_without_voice(true, 50);
+        assert_eq!(n.banners(50).len(), 2);
+        n.unsaved(false, 60);
+        assert_eq!(n.banners(60)[0].title.key, MUTE_READER);
+        n.reader_without_voice(false, 70);
+        assert!(n.banners(70).is_empty());
     }
 }

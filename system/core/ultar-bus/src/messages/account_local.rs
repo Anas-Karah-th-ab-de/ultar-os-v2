@@ -109,6 +109,24 @@ impl Topic for LocalUsers {
     const RETAINED: bool = true;
 }
 
+/// `account.removed` – the names of the accounts that were removed from this device
+/// (retained). Such a name is never given to another account; a service that keeps something
+/// for a person under their name deletes it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct RemovedAccounts {
+    /// Their account names.
+    pub names: Vec<String>,
+}
+
+impl Message for RemovedAccounts {
+    const VERSION: u16 = 1;
+}
+
+impl Topic for RemovedAccounts {
+    const TOPIC: &'static str = "account.removed";
+    const RETAINED: bool = true;
+}
+
 /// Answer of every call that changes users.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct UsersReply {
@@ -188,7 +206,8 @@ pub struct SetAutoLogin {
 /// What happens to the files of a removed user.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum RemoveData {
-    /// Kept in a folder only administrators can open.
+    /// Handed on to an administrator: a folder named after the user in their documents. What
+    /// is no file of the user (app data, settings, contacts, calendar) goes all the same.
     #[default]
     Keep,
     /// Deleted.

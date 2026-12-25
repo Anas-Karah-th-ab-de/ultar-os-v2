@@ -1,14 +1,14 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.5b, image without the mesh 6.6; branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-25 (one channel per device, the channel's signature is asked for again; branch `offen/w4-verbund`, Linux) · 2026-12-24 (the switch stays, v1 removed, fault test against today's mesh 11.16; branch `offen/w4-verbund`, Linux) · 2026-12-24 (waiting for a model that loads on another device 11.24 a, branch `offen/w4-ayo`, Linux tests) · 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.5b, image without the mesh 6.6; branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
 The device mesh: the person's own devices find each other, are paired once with a six-digit code and hand
 work over – an activity ("continue on the other device"), files, the clipboard, computing jobs.
 Mining is not part of it.
-It replaces `system/services/ultar-verbund` (v1), which is still in the tree for the kernel's test disk only
-and is in no release image.
+It replaced `ultar-verbund` (v1), which was removed on 2026-12-24 with its kernel part, its user (852), its ports
+(47800/47801) and its pages in the legacy surface (`docs/legacy/VERBUND.md`).
 
 ## Structure
 
@@ -50,6 +50,7 @@ it can take. What is missing for them is a *stage* ("continue playing there"), n
 | What a job may run: only a program by bare name inside the jobs folder (`--jobs`); without the folder no job runs | `src/runtime.rs` | 1 |
 | Where a job of another device runs: in a cell the launcher builds, or not at all; its cell is ended when the asking device leaves; a job that runs is not started twice ("Jobs in a cell" below) | `src/job_cell.rs`, `src/runtime.rs` | 1 + `tests/job_cell.rs` 2 |
 | Service on the bus (`ultar-svckit`), binary `ultar-mesh` | `src/service.rs`, `src/bin/ultar-mesh.rs` | 1 (two real services) |
+| The switch: off until the person switches the mesh on, then kept (`<state>/switch`), so it is on again after a restart of the device or of the service; a port that is taken is tried again every 10 s. Until 2026-12-24 nobody kept it and the mesh was off after every start | `src/switch.rs` | `tests/process.rs` `the_switch_and_the_pairing_stand_after_a_restart` |
 
 `tests/network.rs` runs two runtimes over real sockets (pairing, a 1.5 MB document, restart
 without a new code, jobs with and without permission, finding each other by announcements, meeting through
@@ -95,7 +96,11 @@ answers). The build ends with an error when anything of it is left (`tools/vm/oh
 An update brings what **its** image holds: such a device needs its updates built with the same switch, from a channel
 of its own. "Off" in Settings › Mesh remains the ordinary way: the service is there and listens to nothing.
 Test: `tools/vm/test-ohne-verbund.sh` (lists, configuration, manifest), `ultar-settings` `tests/groups.rs`
-`an_image_without_the_mesh_offers_no_page_for_it`. No such image has been built or started yet.
+`an_image_without_the_mesh_offers_no_page_for_it`. Such an image is built and started by
+`tools/vm/abbild-ohne-verbund.sh`: the build itself with the switch, then the image in QEMU up to the desktop and
+Settings, whose window is read (no mesh page), and a look into the image (no program, no service file, no port rule).
+First green on server1 on 2026-12-25; since then a gate of `tools/kern-test/ci.sh` (`ABBILD-OHNE-VERBUND`, run
+`eingabe`) with a fault of its own in `gegenproben.toml`.
 
 ### The mesh key is bound to the device identity
 
@@ -123,7 +128,20 @@ Format, files and bounds are in `docs/DEVICE-IDENTITY.md` §4.1; here, what the 
   (`Node::fresh_frame`). The receiver checks it against the device key proved on that link (`on_fresh`); after the
   first valid one, every channel of that device must carry one (`<state>/peers.fresh`; damaged → all must) or it
   counts as not paired. A copied mesh key and binding file cannot sign a new handshake hash: the copy is refused
-  by every device that saw a proof. `DEVICE-IDENTITY.md` §4.1.
+  by every device that saw a proof. `DEVICE-IDENTITY.md` §4.1. The signature is asked for again every 6 s until it
+  went out (`src/channel.rs`, since 2026-12-24): before, one question while the account service was busy or away left the
+  device refused until the channel ended (test `tests/binding_fresh.rs`
+  `a_channel_that_is_not_signed_yet_is_asked_for_again`). **Repaired on 2026-12-25:** the account service writes the
+  signature in base64url, the receiver read it in the standard alphabet of the mesh's frames, so 14 of 15 signatures were
+  refused; from the first one that happened to hold neither `-` nor `_`, the device was a stranger on nearly every later
+  channel, whatever was restarted (found by the restarts of the fault test, 11.16). The proof now travels like every value
+  of the frames, which a device of the version before reads as well, and both spellings are read (test
+  `every_signature_of_the_account_service_counts`).
+- **One channel per device.** Two devices that dial each other at the same moment both keep the channel the one with
+  the smaller id opened (`Runtime::handle`). A later dial to a device whose channel has stood for a second is given up
+  in the handshake, before that device learns who called (`secure::open_new`, since 2026-12-25): before, the second channel
+  replaced the first, and a running call or remote view ended as "connection lost". Test `tests/network.rs`
+  `a_late_dial_to_a_linked_device_leaves_the_channel_alone`.
 - **Keeping.** The first valid device key of a paired device is kept (`<state>/peers.bound`). The anchor is
   the pairing with the six-digit code, not the account server.
 - **Required from then on.** Once a device key is kept for a peer, the peer counts as not paired on every
@@ -179,8 +197,7 @@ could enter any key of their own under the account.
   whoever is signed in has a device key – so the statement is required, without a grace period. The
   protocol between mesh and relay has no version number; the versions differ by the field: an old mesh does
   not send it, gets `binding_required` and keeps trying with its pauses (every 30 s at most) until it is
-  updated. A new mesh at an old server is accepted (the server passes over the field). The old service
-  `ultar-verbund` (v1) sends no statement and is refused by the new server.
+  updated. A new mesh at an old server is accepted (the server passes over the field).
 - **One check, three places.** Signed in `ultar-cloud`, checked in the mesh and in the server. The server
   is a workspace of its own without shared code with the device crates (as with the transcripts in
   `identity.rs`), so the order of the bytes is written there once more. A reference value in the tests of
@@ -293,12 +310,12 @@ Bus policy: `app.files` – `launcher.file_ticket`, `launcher.choice`, `mesh.sen
 "Continue on another device" for a document is the person's gesture on a file they already chose – it is
 open in the app. The mesh still names no file, and neither does the app:
 
-1. **The app offers** the saved file it shows: `launcher.file_offer` with its open descriptor as the proof
+1. **The app offers** what it shows: `launcher.file_offer` with its open descriptor as the proof
    (`docs/integration/file-picker.md`). The answer is an offer id; the app reports it as the
-   activity's file: `mesh.set_activity { app, title, uri, file: <offer> }`. `editor`, `doc`, `sheet`, `pdf`
-   do this (the editor reports an activity for the first time; `sheet` offers only while there are no
-   unsaved changes, the others offer the saved state). Files reports the folder it shows, without a file,
-   as before.
+   activity's file: `mesh.set_activity { activity { app, title, uri, file: <offer> }, window }`. `editor`, `doc`,
+   `sheet`, `pdf` and `media` do this through one building block, `ultar_pick::Continued`: the saved file, or – when
+   there are unsaved changes that rested for 1.5 s – a **draft** of them (below). Files reports the folder it shows
+   and the browser its page, both without a file.
 2. **The person hands over**: the shell (desktop and phone) and the helper's `continue_on` call
    `launcher.file_offer_arm` and then `mesh.handoff_send` as before.
 3. **The mesh** passes the activity's file to its gate, `launcher.file_send { ticket: <offer> }`. The
@@ -307,14 +324,33 @@ open in the app. The mesh still names no file, and neither does the app:
    a free name, opened with `launcher.start` in the same app or the opener.
 
 What the mesh can reach now: a file an app shows and offered, in the minute after the person's gesture, once.
-What an app can make travel: a file the person chose for it, never another. A place or a made-up id as the
-activity's file sends nothing (`NoActivity`), with or without the gesture.
+What an app can make travel: a file the person chose for it, one in an area its signed manifest gives it (the next
+song of an album: `FileOffer::place`, checked against the open descriptor), or its own draft – never another. A
+place or a made-up id as the activity's file sends nothing (`NoActivity`), with or without the gesture.
+
+**Unsaved changes travel as a draft** (OFFEN-PLAN 6.4, 2026-12-25). The app hands the launcher a sealed copy in
+memory of what a save would write (at most 32 MiB; `launcher.file_offer { draft: <name> }`); nothing of it is written
+on this device. When the person hands over, the draft goes like a file, marked as one (`Frame::Offer.draft`; a device
+with an older version ignores the mark and takes it as a file). The question on the other device says so ("Draft: the
+changes are not saved on … yet"), and only after "Accept" it is stored there, under a free name in the folder for
+received files. The file here stays as it was last saved, and the app here keeps its unsaved changes.
+
+**The window in front decides** (2026-12-25). Every window of an app is a program of its own; `window` names it (its
+process id) and the mesh keeps the last word of each (at most 8 per app). When the shell names the app and the title
+in front, the report whose title the window's title contains counts, else the newest one. Before, the last window that
+spoke won: with two PDF windows open, "continue" on the first handed over the second one's file. A program from
+another system (Ultar Office) can only say which file it opened, not where it shows it or when it closed it: it names
+no window, and its word counts only for a window whose title names the file.
+
+**The place** travels behind `#`: `#line=N` (editor), `#bN` (block of a document), `#sheet=…&cell=…` (workbook),
+`#page=N` (PDF), `#t=<second>` with `&since=<unix time>` while it plays (media: the other device counts on from there,
+so nothing has to be said while a film runs). The app there goes to it when it opens the file.
 
 ## Behaviour and limits
 
 ### Handoff, step by step
 
-1. An app (or the shell for it) reports what is in front: `mesh.set_activity { app, title, uri, file }`.
+1. An app (or the shell for it) reports what is in front: `mesh.set_activity { activity, window }`.
    An app may only speak for itself.
 2. The shell asks `mesh.handoff_targets` or sends at once with `mesh.handoff_send`.
 3. Stage per target: same app installed → `State` (the file travels if there is one, the place in it –
@@ -322,9 +358,11 @@ activity's file sends nothing (`NoActivity`), with or without the gesture.
    show its windows, a device with a screen → `RemoteView`.
 4. Receiver: right `Handoff` (plain file: `Files`) is checked first; without it the offer is declined
    without bothering the person. Then `mesh.handoff_incoming`.
-5. Accepted → pieces → verified file in the inbox → `launcher.start { app, uri }` (`File` stage: the
-   opener app, default `files`). `mesh.handoff_progress` on both devices: Asked → Accepted → Opened, or
-   Declined / Expired (60 s) / Failed.
+5. Accepted → pieces → verified file in the inbox → `launcher.start { app, uri }`, with the activation token of the
+   press on "Accept", so the window takes the keyboard. `File` stage: what the person went on with in an app this
+   device lacks opens in the app that opens such files here (`launcher.resolve`: a letter of the phone's word
+   processor in Ultar Office); a file sent as such is shown by the opener app (default `files`).
+   `mesh.handoff_progress` on both devices: Asked → Accepted → Opened, or Declined / Expired (60 s) / Failed.
 
 **The apps a device has** travel in its `hello`. Since 2026-12-24 the mesh asks its launcher while it is switched on
 (every 60 s, every 3 s while the launcher knows none) and tells the linked devices when the list changed
@@ -348,7 +386,8 @@ field; a device that is not in reach or a mesh that is off is said on the page, 
 minutes. Reading a code pairs nothing – the person confirms in the dialog, and the protocol (SPAKE2 over the
 code, 5 attempts, 5 min) is unchanged. Settings that already run
 get the address too (2026-12-24, `launcher.opening`, `ultar-launcher.md` "An address for an app that runs"): the page
-opens and the offer waits as above; the camera sends no activation token yet, so the window may stay behind it. Tests (Linux, 2026-12-11): `ultar-bus` `a_pairing_link_is_read_back_and_nothing_else_is_taken`;
+opens and the offer waits as above; the camera hands on the activation token of the click (since 2026-12-24), so the window comes to
+the front with the keyboard. Tests (Linux, 2026-12-11): `ultar-bus` `a_pairing_link_is_read_back_and_nothing_else_is_taken`;
 `ultar-settings --test mesh` 13, new `a_scanned_code_fills_the_dialog_and_pairs_only_when_the_person_confirms`
 and `a_scanned_code_waits_for_its_device_and_ends_by_itself`; `ultar-camera` 37.
 
@@ -357,14 +396,23 @@ and `a_scanned_code_waits_for_its_device_and_ends_by_itself`; `ultar-camera` 37.
 `mesh.act { device, text }` → `{ ok, steps, by }` (`ultar_bus::messages::mesh_remote`): the helper here asks
 the helper of a paired device. The other device accepts only if it gave this device the right "control this
 device"; it then calls its own helper (`agent.ask`). While it carries out such a request it accepts no second
-one and passes none on. Waiting time 150 s.
+one and passes none on. Waiting time 150 s, and `LOAD_TIME` (300 s) more because the other helper's model may have
+to load first (`ACT_TIME`).
+
+**Waiting for another device** (since 2026-12-24, OFFEN-PLAN 11.24 a, `src/lending.rs` `Awaited`): loading a model is
+not thinking. The lending device waits for its own model `llm::answer_time(max_tokens)` (thinking 110 s, a long answer
+longer, loading at most 300 s), the asking one a little longer (`mesh_model::answer_time`), the helper a little longer
+than that. A device that is not reachable (or not paired any more) for 15 s (`GONE_TIME`) is not waited for: the answer
+is "no". A lender with an older version still says "no" after 120 s. Test `tests/process.rs`
+`a_lender_that_goes_away_while_it_loads_is_not_waited_for`.
 
 ### What is open, per app
 
-- An app reports with `mesh.set_activity` what is open in it; the mesh remembers it per app (at most 16).
+- An app reports with `mesh.set_activity` what is open in it; the mesh remembers it per app (at most 16) and
+  window (at most 8 of an app).
 - The shell names the app in front with the same call (app and title). If that app reported something
-  itself, its report counts (place or file); otherwise the app is simply opened on the other device, if it
-  is installed there.
+  itself about that window, its report counts (place or file); otherwise the app is simply opened on the other
+  device, if it is installed there.
 - An activity is kept under the id the launcher knows (`launcher_id`: `org.ultar.files` → `files`). An app's
   bus name is the same id; only under it may it report.
 - In the contract (`messages/mesh.rs`): `Grant` (another name for `Right`, for surface code), `Peer::new`,
@@ -421,18 +469,19 @@ confirmation on the joining device.
   make a ticket for itself.
 * If the broker drops the launcher's answer (a policy without `pass_fd`), the hidden part file stays until the
   mesh's or the launcher's next start or 24 hours.
-* The phone shell sets its own activity (app and title, no file) right before it hands over
-  (`ultar-mobile/src/program/bus.rs`, as before): from the phone the app's offered file does not travel
-  until the phone shell passes the app's activity on. Not changed here.
-* Ultar Office reports nothing itself (6.4); the browser does since 2026-12-23 (`ultar-web.md`). The receiving
-  dialog is built (boards MeshIncoming, CompactMeshIncoming; `dialog/handoff.rs` of the desktop and the phone).
-* Unsaved changes do not travel (`editor`, `doc`, `pdf` offer the saved file; `sheet` offers nothing
-  while there are changes).
+* The phone shell names its app in front right before it hands over, as the desktop does; what the app itself
+  reported counts, so its file and its draft travel from the phone too (`ultar-mobile/tests/handoff_flow.rs`).
+* Ultar Office says nothing itself: its starter and its file window tell the mesh which document it opens or saves
+  and offer the file (`ultar_pick::opened`, `external/ibis-office/README.md`, "Continue on another device"). Its
+  unsaved changes and the place in the document stay on the device – the program gives them to nobody. The browser
+  reports its page since 2026-12-23 (`ultar-web.md`).
+* A draft is what a save would write. A workbook or document whose format cannot be written, and one of more than
+  32 MiB, has none: then the saved file goes, as it is.
 * The gesture arms the next offer the mesh redeems, whichever app made it; the mesh redeems the one of the
   activity in front. An offer stays until the launcher restarts (it is a place, no open file).
-* The place in the file: `doc` reports the block, `sheet` sheet and cell, `pdf` the page, the editor since 2026-12-24
-  the line (`files:///#line=N`, said when the caret stayed 0.7 s in it; `ultar-editor` `src/place.rs`,
-  `tests/continue_at.rs`). Before that the editor would not even have opened a file with a place behind its name.
+* The place in the file is said when the person stayed 0.7 s at it. Until 2026-12-24 the editor would not have opened
+  a file with a place behind its name, until 2026-12-25 the word processor would not: `#b12` counted as part of the
+  name, so a document that was handed over did not open at all.
 * An app asks the launcher on its window's thread when it shows another file (at most 300 ms).
 - A speaker or TV is found and paired but has nothing it can be handed. Remote view:
   `docs/integration/remote-view.md` (whether `Config::remote_view` is still off: unchecked at 4eee87dd).
@@ -517,9 +566,12 @@ a folder, a device; a named place or a made-up id as the activity's file). `carg
 -p ultar-desktop -p ultar-agentd`: green.
 - Surfaces, 2026-12-10 (Linux): `ultar-verbund` 4; shell `ultar-desktop` `tests/mesh.rs` 3 and `mesh_clicks.rs` 7;
   Settings `tests/mesh.rs` 11; phone `ultar-mobile` `mesh_e2e` 1, `clicks` 17, `handoff_flow` 1, `dialog_clicks` 5,
-  `mesh_conformance` 3 – all green. `tools/verbund-chaos` (v1) did not run then (no `ip`);
-  2026-12-24 on a Linux machine as root 13 of 17: the four that need account and relay fail, because the server asks
-  for the binding v1 does not send (`tools/verbund-chaos/ERGEBNIS.md`).
+  `mesh_conformance` 3 – all green.
+- Under faults (OFFEN-PLAN 11.16): `tools/verbund-chaos/chaos.sh` drives today's mesh since 2026-12-24 – five devices
+  in network spaces of their own (four at home, one away), each with the program `ultar-mesh` and a bus with the
+  image's rules, and the real account server with its relay. Distributed jobs are computed while devices are killed,
+  a cable is pulled, the relay dies, lines lose and corrupt packets, devices are switched off; pairing, rights and
+  attacks besides. Results by date: `tools/verbund-chaos/ERGEBNIS.md`.
 
 Counter-checks (each fault built in, the named test red, then taken back):
 
@@ -588,9 +640,8 @@ Not run: Files, helper, shells and apps together as processes; two real devices.
 - see OFFEN-PLAN 6.1c – launcher and mesh together as real services on the device (Linux: `tests/real_launcher/`).
 - see OFFEN-PLAN 6.2 – two real devices.
 - see OFFEN-PLAN 6.3a–6.3e – roll out the statement on the real server; freshness; relay state in Settings.
-- see OFFEN-PLAN 6.4 – "continue there": Ultar Office, unsaved changes, the place in the file (the dialog is built, the browser reports).
+- see OFFEN-PLAN 6.4 – "continue there" on two devices (Linux: two services, the launcher's code, the apps).
 - see OFFEN-PLAN 6.5a–6.5c – `jobs` in parallel and a lent job on the device; nothing is lent in the image.
-- see OFFEN-PLAN 6.6 – no image was built with `OHNE_VERBUND=1` yet.
 - see OFFEN-PLAN 5.12.
 - see OFFEN-PLAN 6.13 – pairing by a QR code: remainders.
 - see OFFEN-PLAN Abschnitt D.

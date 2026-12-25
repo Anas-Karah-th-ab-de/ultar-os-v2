@@ -178,15 +178,15 @@ impl Device for BusDevice {
         self.bridge.audio(card)
     }
     fn video(&self) -> Option<Box<dyn VideoIo>> {
+        let (client, path) = (self.client.clone(), self.camera.clone());
         // the camera service runs only while it is needed: asked to be there first; without a
         // camera the call still shows the other side
-        let _ = self
-            .client
-            .call(&ultar_bus::messages::camera::Prepare {}, PREPARE_WAIT);
-        Some(Box::new(CallVideo {
-            camera: Camera::open(&self.camera).ok(),
-            sink: Box::new(BusPictures(self.client.clone())),
-        }))
+        let open = move || {
+            let _ = client.call(&ultar_bus::messages::camera::Prepare {}, PREPARE_WAIT);
+            Camera::open(&path).ok()
+        };
+        let sink = Box::new(BusPictures(self.client.clone()));
+        Some(Box::new(CallVideo::new(open, sink)))
     }
     fn pins(&self) -> Pins {
         Pins::open(self.dir.join("pins"))

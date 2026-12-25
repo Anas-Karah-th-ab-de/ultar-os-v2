@@ -8,7 +8,9 @@
 //! - **More steps for progress.** A request starts with [`START_STEPS`]; each new thing that
 //!   worked adds one, up to [`MOST_STEPS`]. [`STUCK`] failures in a row end the search.
 //! - **An answer at the end.** When the steps are used up the model is asked once to say what was
-//!   found, what was done and what is left.
+//!   found, what was done and what is left. So it is when it goes round in circles after a
+//!   failure ([`Planner::astray`]), and when the person agreed twice in vain
+//!   ([`tools::ASKED_ENOUGH`]): nobody is asked a third time.
 //! - **No empty no.** A first answer that only declines, before any tool was used, is sent back
 //!   once ([`gives_up`]). The second answer stands, whatever it is: a model that has a reason to
 //!   say no keeps it.
@@ -20,6 +22,7 @@
 //! the model is told to leave it. Rights, confirmation and the audit log are checked for every
 //! step in [`crate::session::run`] and the toolbox, outside of the model and of this planner.
 
+use crate::toolbox_store::STORE_SEARCH;
 use crate::tools::{self, Call, Limits, Outcome, Risk, TOOLS};
 use ultar_bus::messages::agent::StepOutcome;
 
@@ -47,6 +50,11 @@ say why and what you can do instead.";
 pub const GO: &str = "The plan stands. Do not plan again: answer now with the tool of its first \
 step that is not done, {\"tool\":\"name\",\"args\":{}}. What the person asks for beside the plan is \
 done too.";
+
+/// Said beside what the Store found: the real model offered to install the app itself, which it
+/// cannot (Gerätelauf 24.12.2026; the helper installs nothing, OFFEN-PLAN 5.5a).
+pub const STORE: &str = "You cannot install an app. Do not offer it: offer to open the app's \
+     page in the Store (store_show with its id), where the person installs it.\n";
 
 /// Sent when no steps are left.
 pub const CLOSE: &str = "No more tools for this request. Tell the person now with \
@@ -78,15 +86,18 @@ impl Planner {
     }
 
     /// Notes how a step went; whether it earns the request one more step.
-    pub fn note(&mut self, call: &Call, outcome: StepOutcome) -> bool {
+    pub fn note(&mut self, call: &Call, (outcome, told): &Outcome) -> bool {
         let new = !self.tried.iter().any(|(c, _)| c.same_as(call));
-        self.tried.push((call.clone(), outcome));
-        if outcome == StepOutcome::Done {
+        self.tried.push((call.clone(), *outcome));
+        if *outcome == StepOutcome::Done {
             self.in_a_row = 0;
         } else {
             self.in_a_row += 1;
         }
-        new && outcome == StepOutcome::Done
+        if told == tools::ASKED_ENOUGH {
+            self.end();
+        }
+        new && *outcome == StepOutcome::Done
     }
 
     /// Too many failures in a row: no further tool is tried.
@@ -94,15 +105,48 @@ impl Planner {
         self.in_a_row >= STUCK
     }
 
+    /// No further tool is tried, whatever worked: the model tells the person how far it came.
+    pub fn end(&mut self) {
+        self.in_a_row = STUCK;
+    }
+
+    /// The sentence for the person when the model has no last words of its own.
+    pub fn ended(&self) -> &'static str {
+        if self.stuck() {
+            "agent.tried"
+        } else {
+            "agent.too_many_steps"
+        }
+    }
+
+    /// Whether something failed and nothing that does the same worked after it: what was looked
+    /// at then is not what the person asked for. ("Read the file on the USB drive": two reads
+    /// failed, then the storage was looked at, and its free space was the answer – Gerätelauf
+    /// 24.12.2026.)
+    pub fn astray(&self) -> bool {
+        let open = Limits::default();
+        let after = |i: usize, tool: &str| {
+            let same = others(tool, &open, false);
+            self.tried[i + 1..].iter().any(|(call, outcome)| {
+                let does = call.tool == tool || same.contains(&call.tool.as_str());
+                // (finding a file is not reading it)
+                *outcome == StepOutcome::Done && does && call.tool != "find_files"
+            })
+        };
+        let failed = |i: usize| self.tried[i].1 == StepOutcome::Failed;
+        (0..self.tried.len()).any(|i| failed(i) && !after(i, &self.tried[i].0.tool))
+    }
+
     /// What the model is told after a step, beside its result.
     pub fn advice(
         &self,
         call: &Call,
-        (outcome, _): &Outcome,
+        (outcome, told): &Outcome,
         limits: &Limits,
         workshop: bool,
     ) -> String {
         let mut text = match (outcome, tools::find(&call.tool)) {
+            (StepOutcome::Done, _) if call.tool == STORE_SEARCH => STORE.to_owned(),
             (StepOutcome::Done, _) => String::new(),
             (StepOutcome::NotConfirmed, _) => "The person did not agree to this step. Leave it: \
                 do not ask for it again and do not reach the same by another tool.\n"
@@ -115,6 +159,7 @@ impl Planner {
                 the state of the device. Do not look for a way around it: tell the person what is \
                 closed, and go on with what is open.\n"
                 .to_owned(),
+            (StepOutcome::Failed, _) if told == tools::ASKED_ENOUGH => String::new(),
             (StepOutcome::Failed, Some(tool)) => format!(
                 "{}Read why it failed; correct the arguments or try another way before you tell \
                  the person it cannot be done.\n",
@@ -218,11 +263,12 @@ fn open(name: &str, limits: &Limits, workshop: bool) -> bool {
 /// Other tools that reach what `tool` was used for, best first – only those open now.
 pub fn others(tool: &str, limits: &Limits, workshop: bool) -> Vec<&'static str> {
     let all: &[&'static str] = match tool {
-        "office_read" => &["file_read", "file_search", "file_open"],
-        "file_read" => &["file_search", "office_read", "file_open"],
-        "file_search" => &["file_read", "office_read"],
-        "file_open" => &["file_read", "open_app"],
-        "office_change" => &["sheet_write", "doc_replace", "doc_insert"],
+        "office_read" => &["find_files", "file_read", "file_search"],
+        "file_read" => &["find_files", "office_read", "file_search"],
+        "file_search" => &["find_files", "file_read", "office_read"],
+        "file_open" => &["find_files", "file_read", "open_app"],
+        "find_files" => &["find_documents"],
+        "office_change" => &["office_tools", "sheet_write", "doc_replace", "doc_insert"],
         "sheet_write" | "sheet_add" | "doc_insert" | "doc_replace" => {
             &["file_read", "office_change"]
         }
@@ -255,6 +301,14 @@ pub fn others(tool: &str, limits: &Limits, workshop: bool) -> Vec<&'static str> 
         .copied()
         .filter(|n| *n != tool && open(n, limits, workshop))
         .collect()
+}
+
+/// The [`others`] that do the work of `tool` themselves and without Ultar Office: with one of
+/// them a request goes on when the office suite is not there.
+pub fn instead(tool: &str, limits: &Limits, workshop: bool) -> Vec<&'static str> {
+    let mut others = others(tool, limits, workshop);
+    others.retain(|other| *other != "find_files" && !other.starts_with("office_"));
+    others
 }
 
 /// The open tools whose names are nearest to `name`: a word in common counts most, then the

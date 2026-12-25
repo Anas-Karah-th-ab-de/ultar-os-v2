@@ -83,6 +83,18 @@ fn a_page_question_goes_to_the_browser_and_its_answer_to_webkit() {
     assert_eq!(b.turn(), ["edit 1 Copy"]);
 }
 
+/// OFFEN-PLAN 2.10b: a text of another program reaches the field as a whole, with its lines; a
+/// tab the host does not know gets none.
+#[test]
+fn a_pasted_text_goes_to_webkit_as_a_whole() {
+    let mut b = Bench::new(None);
+    let tab = b.shown_tab();
+    assert!(b.browser.insert_text(tab, "Zeile 1\nسطر").unwrap());
+    assert_eq!(b.turn(), ["insert 1 \"Zeile 1\\nسطر\""]);
+    b.send_raw(&ultar_web::ipc::Command::Insert(TabId(9), "x".into()));
+    assert!(b.turn().is_empty());
+}
+
 #[test]
 fn a_question_of_a_closed_tab_is_answered_no_by_the_host() {
     let mut b = Bench::new(None);

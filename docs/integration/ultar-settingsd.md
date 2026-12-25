@@ -256,8 +256,11 @@ resolution, scale, refresh rate.
   the derived theme included, and keeps the file of the person before in memory until its changes are written
   (`MAX_PARKED` = 16). A name that cannot be a file name counts as nobody. The history (`history.bin` format 2,
   format 1 still read) notes whose own value a change was; `settings.history` and `undo` show a person only their
-  own and the shared changes. Changes kept before 1.6 count as shared. Apps of a person who is signed in but not
-  in front see the values of the person in front (the same model as the other per-person services). QEMU 21.12.2026:
+  own and the shared changes. Changes kept before 1.6 count as shared. No app runs behind the
+  person in front: one person at a time, and signing out or switching ends the apps
+  (`architecture/adr-personen.md`). The retained topic `settings.person` says whose values are in effect
+  (`PersonValues`).
+  QEMU 21.12.2026:
   `tools/kern-test/settings-e2e.sh` step "values per person" (settingstest publishes `session.state` on the session
   service's socket, Anna/Bert/nobody). Not run on the device.
 - **Display geometry is not stored**: after a restart, until the display service calls `set_displays`, computed

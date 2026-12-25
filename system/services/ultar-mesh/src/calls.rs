@@ -5,6 +5,7 @@
 use crate::audio_link;
 use crate::device;
 use crate::node::{Effect, Node};
+use crate::voice::{Codec, OPUS};
 use crate::wire::Frame;
 use std::collections::BTreeMap;
 use ultar_bus::messages::mesh::{Capability, Right};
@@ -48,6 +49,8 @@ fn urgency_from(word: u8) -> Urgency {
 struct Incoming {
     peer: String,
     active: bool,
+    /// The offering device hears Opus.
+    opus: bool,
 }
 
 /// The calls a node is involved in and its notification counter.
@@ -56,6 +59,10 @@ pub(crate) struct Calls {
     next: u64,
     out: BTreeMap<u64, String>,
     incoming: BTreeMap<u64, Incoming>,
+    /// The coder of the calls whose voice travels as Opus (the others: PCM).
+    voices: BTreeMap<u64, Codec>,
+    /// This device speaks and hears PCM only ([`Node::set_opus`]).
+    pcm_only: bool,
     note_seq: u64,
     pub(crate) media: crate::media_link::Media,
 }
@@ -72,6 +79,27 @@ impl Calls {
             media: crate::media_link::Media::salted(device_id),
             ..Calls::default()
         }
+    }
+
+    /// The call `id` runs with `peer` (offered by this device, or answered here).
+    fn runs(&self, id: u64, peer: &str) -> bool {
+        let answered = |c: &Incoming| c.peer == peer && c.active;
+        self.out.get(&id).is_some_and(|p| p == peer) || self.incoming.get(&id).is_some_and(answered)
+    }
+
+    /// The voice of call `id` travels as Opus from now on; `false`: PCM.
+    fn begin_opus(&mut self, id: u64) -> bool {
+        let codec = Codec::new().filter(|_| !self.pcm_only);
+        let ready = codec.is_some();
+        self.voices.extend(codec.map(|c| (id, c)));
+        ready
+    }
+
+    /// The coders of calls that are over go.
+    fn tidy(&mut self) {
+        let (out, incoming) = (&self.out, &self.incoming);
+        let open = |id: &u64| out.contains_key(id) || incoming.contains_key(id);
+        self.voices.retain(|id, _| open(id));
     }
 
     /// Removes every call with `peer` and reports them failed (the link is gone).
@@ -105,11 +133,18 @@ impl Calls {
                 phase: CallPhase::Failed,
             }));
         }
+        self.tidy();
         effects
     }
 }
 
 impl Node {
+    /// Whether calls of this device may use Opus (standard: yes). Without it they travel as
+    /// PCM, as with a device of an older version.
+    pub fn set_opus(&mut self, on: bool) {
+        self.calls.pcm_only = !on;
+    }
+
     /// Offers the call that rings here to one paired device; `0` when no offer went out.
     pub fn call_offer(&mut self, device: &str, caller: &str, video: bool) -> (u64, Vec<Effect>) {
         let can = self.links.get(device).is_some_and(|l| {
@@ -124,6 +159,7 @@ impl Node {
         self.calls.next += 1;
         let id = self.calls.next;
         self.calls.out.insert(id, device.to_owned());
+        let opus = (!self.calls.pcm_only).then(|| OPUS.to_owned());
         let effects = vec![
             Effect::Send(
                 device.to_owned(),
@@ -131,6 +167,7 @@ impl Node {
                     id,
                     caller: device::clean_name(caller),
                     video,
+                    voices: opus.into_iter().collect(),
                 },
             ),
             Effect::CallProgress(CallProgress {
@@ -153,8 +190,13 @@ impl Node {
         let peer = offered.peer.clone();
         if !accept {
             self.calls.incoming.remove(&id);
+            let answer = Frame::CallAnswer {
+                id,
+                accept,
+                voice: None,
+            };
             return vec![
-                Effect::Send(peer.clone(), Frame::CallAnswer { id, accept: false }),
+                Effect::Send(peer.clone(), answer),
                 Effect::CallProgress(CallProgress {
                     id,
                     device: peer,
@@ -162,11 +204,18 @@ impl Node {
                 }),
             ];
         }
+        let opus = offered.opus;
         if let Some(offered) = self.calls.incoming.get_mut(&id) {
             offered.active = true;
         }
+        let opus = opus && self.calls.begin_opus(id);
+        let answer = Frame::CallAnswer {
+            id,
+            accept,
+            voice: opus.then(|| OPUS.to_owned()),
+        };
         vec![
-            Effect::Send(peer.clone(), Frame::CallAnswer { id, accept: true }),
+            Effect::Send(peer.clone(), answer),
             Effect::CallProgress(CallProgress {
                 id,
                 device: peer,
@@ -177,6 +226,7 @@ impl Node {
 
     /// Hangs up from this side; nothing when no such call is open here.
     pub fn call_end(&mut self, id: u64) -> Vec<Effect> {
+        self.calls.voices.remove(&id);
         if let Some(peer) = self.calls.out.remove(&id) {
             return vec![
                 Effect::Send(peer.clone(), Frame::CallEnd { id }),
@@ -200,30 +250,28 @@ impl Node {
         Vec::new()
     }
 
-    /// Sends one voice frame toward the paired device `device`; refused for bytes of the
-    /// wrong size, an unknown call, or a device that is not paired.
+    /// Sends one voice frame (20 ms of PCM) toward the paired device `device`, coded as the
+    /// two agreed; refused for bytes of the wrong size, an unknown call, or a device that is
+    /// not paired.
     pub fn call_audio(&mut self, device: &str, id: u64, seq: u64, pcm: &[u8]) -> Vec<Effect> {
-        if !audio_link::is_frame(pcm) {
+        let may = self.calls.runs(id, device) && self.paired(device);
+        if !may || !audio_link::is_frame(pcm) {
             return Vec::new();
         }
-        let known = self.calls.out.get(&id).is_some_and(|p| p == device)
-            || self
-                .calls
-                .incoming
-                .get(&id)
-                .is_some_and(|c| c.peer == device && c.active);
-        let paired = self.paired(device);
-        if !known || !paired {
-            return Vec::new();
-        }
-        vec![Effect::Send(
-            device.to_owned(),
-            Frame::CallAudio {
-                id,
-                seq,
-                pcm: device::encode(pcm),
-            },
-        )]
+        let frame = match self.calls.voices.get_mut(&id) {
+            Some(codec) => {
+                let Some(packet) = codec.pack(pcm) else {
+                    return Vec::new();
+                };
+                let opus = device::encode(&packet);
+                Frame::CallVoice { id, seq, opus }
+            }
+            None => {
+                let pcm = device::encode(pcm);
+                Frame::CallAudio { id, seq, pcm }
+            }
+        };
+        vec![Effect::Send(device.to_owned(), frame)]
     }
 
     /// The local notifyd reports a notification to mirror; a confidential one (a password,
@@ -265,10 +313,22 @@ impl Node {
 
     pub(crate) fn on_call_frame(&mut self, peer: &str, frame: Frame) -> Vec<Effect> {
         match frame {
-            Frame::Call { id, caller, video } => self.on_call(peer, id, caller, video),
-            Frame::CallAnswer { id, accept } => self.on_call_answer(peer, id, accept),
+            Frame::Call {
+                id,
+                caller,
+                video,
+                voices,
+            } => {
+                let opus = voices.iter().any(|v| v == OPUS);
+                self.on_call(peer, id, caller, (video, opus))
+            }
+            Frame::CallAnswer { id, accept, voice } => {
+                let opus = voice.as_deref() == Some(OPUS);
+                self.on_call_answer(peer, id, accept, opus)
+            }
             Frame::CallEnd { id } => self.on_call_end(peer, id),
             Frame::CallAudio { id, seq, pcm } => self.on_call_audio(peer, id, seq, pcm),
+            Frame::CallVoice { id, seq, opus } => self.on_call_voice(peer, id, seq, &opus),
             Frame::Note {
                 title,
                 text,
@@ -281,7 +341,13 @@ impl Node {
         }
     }
 
-    fn on_call(&mut self, peer: &str, id: u64, caller: String, video: bool) -> Vec<Effect> {
+    fn on_call(
+        &mut self,
+        peer: &str,
+        id: u64,
+        caller: String,
+        (video, opus): (bool, bool),
+    ) -> Vec<Effect> {
         let can = self.config.capabilities.contains(&Capability::AudioIn)
             && self.config.capabilities.contains(&Capability::AudioOut);
         // No right: nothing rings here (the offering device learns nothing).
@@ -298,6 +364,7 @@ impl Node {
             Incoming {
                 peer: peer.to_owned(),
                 active: false,
+                opus,
             },
         );
         vec![Effect::CallIncoming(CallIncoming {
@@ -309,7 +376,13 @@ impl Node {
         })]
     }
 
-    fn on_call_answer(&mut self, peer: &str, id: u64, accept: bool) -> Vec<Effect> {
+    fn on_call_answer(
+        &mut self,
+        peer: &str,
+        id: u64,
+        accept: bool,
+        opus: bool,
+    ) -> Vec<Effect> {
         let Some(out) = self.calls.out.get(&id) else {
             return Vec::new();
         };
@@ -317,6 +390,9 @@ impl Node {
             return Vec::new();
         }
         let phase = if accept {
+            if opus {
+                self.calls.begin_opus(id);
+            }
             CallPhase::Accepted
         } else {
             self.calls.out.remove(&id);
@@ -335,6 +411,7 @@ impl Node {
                 return Vec::new();
             }
             self.calls.out.remove(&id);
+            self.calls.tidy();
             return vec![Effect::CallProgress(CallProgress {
                 id,
                 device: peer.to_owned(),
@@ -346,6 +423,7 @@ impl Node {
                 return Vec::new();
             }
             self.calls.incoming.remove(&id);
+            self.calls.tidy();
             return vec![Effect::CallProgress(CallProgress {
                 id,
                 device: peer.to_owned(),
@@ -355,20 +433,14 @@ impl Node {
         Vec::new()
     }
 
+    /// The voice of call `id` is taken from `peer`.
+    fn hears(&self, peer: &str, id: u64) -> bool {
+        self.calls.runs(id, peer) && self.allows(peer, Right::Call)
+    }
+
     fn on_call_audio(&mut self, peer: &str, id: u64, seq: u64, pcm: String) -> Vec<Effect> {
-        let Some(bytes) = device::decode(&pcm) else {
-            return Vec::new();
-        };
-        if !audio_link::is_frame(&bytes) {
-            return Vec::new();
-        }
-        let known = self.calls.out.get(&id).is_some_and(|p| p == peer)
-            || self
-                .calls
-                .incoming
-                .get(&id)
-                .is_some_and(|c| c.peer == peer && c.active);
-        if !known || !self.allows(peer, Right::Call) {
+        let fits = device::decode(&pcm).is_some_and(|bytes| audio_link::is_frame(&bytes));
+        if !fits || !self.hears(peer, id) {
             return Vec::new();
         }
         vec![Effect::CallAudio(CallAudio {
@@ -377,6 +449,26 @@ impl Node {
             pcm,
             device: peer.to_owned(),
         })]
+    }
+
+    fn on_call_voice(&mut self, peer: &str, id: u64, seq: u64, opus: &str) -> Vec<Effect> {
+        if !self.hears(peer, id) {
+            return Vec::new();
+        }
+        let codec = self.calls.voices.get_mut(&id);
+        let Some((codec, packet)) = codec.zip(device::decode(opus)) else {
+            return Vec::new();
+        };
+        let heard = codec.unpack(seq, &packet).into_iter();
+        let audio = |(seq, pcm): (u64, Vec<u8>)| {
+            Effect::CallAudio(CallAudio {
+                id,
+                seq,
+                pcm: device::encode(&pcm),
+                device: peer.to_owned(),
+            })
+        };
+        heard.map(audio).collect()
     }
 
     fn on_note(

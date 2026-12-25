@@ -3,7 +3,6 @@
 
 use super::{dialogs, items, place_icon, sides, Built, SEARCH, SIDEBAR, TOOLBAR};
 use crate::action::Target;
-use crate::fs::{AreaId, Loc};
 use crate::model::State;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
@@ -12,8 +11,8 @@ use ultar_ui::text::Weight;
 use ultar_ui::tokens::{typography, ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    BarEdge, Button, ButtonVariant, Card, IconButton, Label, List, ListItem, Progress, SearchField,
-    Select, Text, TextField,
+    BarEdge, Button, ButtonVariant, Card, IconButton, Label, List, ListItem, Progress, Scroll,
+    SearchField, Select, Text, TextField,
 };
 
 /// Builds the whole window for `s` (`compact`: phone layout).
@@ -37,6 +36,9 @@ pub fn build(ui: &mut Ui, s: &State, compact: bool, fs: &crate::fs::Fs) -> Resul
         Sizing::AUTO.with_height(ultar_ui::tokens::size::BORDER),
     )?;
     let page = s.sides.over.page != crate::overview::Page::Folder;
+    if !page && s.sides.other.is_none() {
+        b.drop_area(ui, main, Target::Side(false))?;
+    }
     match &s.sides.other {
         _ if page => super::overview::build(ui, &mut b, main, s, compact)?,
         Some(d) if !compact => two_sides(ui, &mut b, main, s, d)?,
@@ -57,7 +59,7 @@ pub fn build(ui: &mut Ui, s: &State, compact: bool, fs: &crate::fs::Fs) -> Resul
         job_bar(ui, &mut b, main, job.progress.fraction())?;
     }
     if let Some(pick) = &s.outside.pick {
-        pick_bar(ui, &mut b, main, s, pick.purpose)?;
+        pick_bar(ui, &mut b, main, s, (pick, compact))?;
     }
     dialogs::build(ui, &mut b, s, fs)?;
     Ok(b)
@@ -69,14 +71,15 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
         .gap(Space::S4);
     let nav = ui.add_sized(
         root,
-        Card::bar(BarEdge::End).flex(flex),
+        Card::bar(BarEdge::End).flex(Flex::column()),
         Sizing::width(SIDEBAR),
     )?;
-    let list = ui.add_sized(
-        nav,
-        List::navigation().name(Label::key("files.places")),
-        Sizing::grow(1),
-    )?;
+    // more places than the window is high (areas, devices, drives): the list scrolls
+    let places = || Label::key("files.places");
+    let scroll = Scroll::new().flex(flex).name(places());
+    let scroll = ui.add_sized(nav, scroll, Sizing::grow(1))?;
+    b.side = Some(scroll);
+    let list = ui.add(scroll, List::navigation().name(places()))?;
     let page = s.sides.over.page;
     let in_folder = page == crate::overview::Page::Folder;
     let last = s.places.len().saturating_sub(1);
@@ -89,7 +92,7 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
             item = item.separator();
         }
         let id = ui.add(list, item)?;
-        b.mark(id, Target::Place(i));
+        b.drop_area(ui, id, Target::Place(i))?;
     }
     for (i, d) in s.drives.iter().enumerate() {
         let mut item = ListItem::new(super::drive_label(d)).icon(super::drive_icon(d));
@@ -97,12 +100,21 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
             item = item.selected();
         }
         let id = ui.add(list, item)?;
-        b.mark(id, Target::Drive(i));
+        b.drop_area(ui, id, Target::Drive(i))?;
         // a disk built into the computer is not ejected
         if !d.internal {
             let name = Label::key_with("files.eject", &[("name", &d.name)]);
             let eject = ui.add(id, IconButton::new(IconId::Eject, name))?;
             b.mark(eject, Target::Eject(i));
+        }
+    }
+    // an encrypted drive that is closed: a click opens it with its password; a partition of
+    // another system is on "This device" only
+    for (i, d) in s.sides.over.closed.iter().enumerate() {
+        if !d.internal {
+            let item = ListItem::new(super::closed_label(ui, d)).icon(IconId::Lock);
+            let id = ui.add(list, item)?;
+            b.mark(id, Target::Locked(i));
         }
     }
     pages(ui, b, list, s)
@@ -121,7 +133,7 @@ fn pages(ui: &mut Ui, b: &mut Built, list: NodeId, s: &State) -> Result<(), UiEr
             item = item.selected();
         }
         let id = ui.add(list, item)?;
-        b.mark(id, Target::TrashPlace);
+        b.drop_area(ui, id, Target::TrashPlace)?;
     }
     if s.outside.pick.is_none() {
         use crate::overview::Page;
@@ -177,11 +189,12 @@ fn two_sides(
     };
     for first in [true, false] {
         let side = column(ui, first)?;
+        b.drop_area(ui, side, Target::Side(first == d.at_start))?;
         if first == d.at_start {
-            sides::head(ui, b, side, &d.pane.folder, false)?;
+            sides::head(ui, b, side, (s, &d.pane.folder), false)?;
             sides::other(ui, b, side, d, s.outside.date_order)?;
         } else {
-            sides::head(ui, b, side, &s.folder, true)?;
+            sides::head(ui, b, side, (s, &s.folder), true)?;
             items::build(ui, b, side, s)?;
         }
     }
@@ -192,14 +205,7 @@ fn two_sides(
 /// starts with "…"); each part above is a button that goes there.
 fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Result<(), UiError> {
     let heading = TextSpec::new(typography::BODY).weight(Weight::Semibold);
-    let title = match s.sides.over.page {
-        crate::overview::Page::Start => Some("files.start"),
-        crate::overview::Page::Device => Some("files.device"),
-        crate::overview::Page::Found => Some("files.found"),
-        crate::overview::Page::Shared => Some("files.shared"),
-        crate::overview::Page::Folder => None,
-    };
-    if let Some(key) = title {
+    if let Some(key) = s.sides.over.page.title() {
         ui.add(bar, Text::new(Label::key(key)).spec(heading))?;
         return Ok(());
     }
@@ -214,7 +220,7 @@ fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Re
         };
         part(
             ui,
-            sides::folder_label(&Loc::root(s.folder.area.clone())),
+            super::area_label(s, &s.folder.area),
             0,
         )?;
         if first > 0 {
@@ -224,7 +230,8 @@ fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Re
             part(ui, Label::data(&s.folder.parts[to]), to + 1)?;
         }
     }
-    ui.add(bar, Text::new(sides::folder_label(&s.folder)).spec(heading))?;
+    let title = Text::new(sides::folder_label(s, &s.folder));
+    ui.add(bar, title.spec(heading))?;
     Ok(())
 }
 
@@ -298,10 +305,8 @@ fn tools(
     if !narrow {
         ui.add_sized(bar, Flex::row(), Sizing::grow(1))?;
     }
-    let name = Label::key_with(
-        "files.search",
-        &[("place", &ui.translator().t(title_key(s)))],
-    );
+    let place = super::area_name(s, &s.folder.area, ui.translator());
+    let name = Label::key_with("files.search", &[("place", &place)]);
     let field = SearchField::new(name.clone())
         .placeholder(name)
         .text(&s.search.query);
@@ -379,41 +384,37 @@ fn wide_tools(
     Ok(())
 }
 
-fn title_key(s: &State) -> &'static str {
-    s.folder.area.label_key()
-}
-
-/// The picker's bar: what is asked for and where the person is, Cancel, Choose.
+/// The picker's bar: what is asked for and where the person is, what the asking app gets,
+/// Cancel, Choose. On a phone the text, the name and the buttons stand below each other.
 fn pick_bar(
     ui: &mut Ui,
     b: &mut Built,
     main: NodeId,
     s: &State,
-    purpose: ultar_bus::messages::filepick::Purpose,
+    (pick, compact): (&crate::pick::Pick, bool),
 ) -> Result<(), UiError> {
-    let flex = Flex::row()
-        .padding(Padding::all(Space::S12))
-        .gap(Space::S12)
-        .cross(CrossAlign::Center);
-    let row = ui.add_sized(main, Card::bar(BarEdge::Top).flex(flex), Sizing::AUTO)?;
-    let place = match (&s.folder.area, s.folder.name()) {
-        (_, Some(name)) => name.to_owned(),
-        (AreaId::Drive(d), None) => d.clone(),
-        (area, None) => ui.translator().t(area.label_key()).into_owned(),
+    let flex = match compact {
+        true => Flex::column().gap(Space::S8).cross(CrossAlign::Stretch),
+        false => Flex::row().gap(Space::S12).cross(CrossAlign::Center),
     };
-    let ask = Label::key_with(crate::pick::title_key(purpose), &[("place", &place)]);
-    let save = purpose == ultar_bus::messages::filepick::Purpose::Save;
+    let bar = Card::bar(BarEdge::Top).flex(flex.padding(Padding::all(Space::S12)));
+    let bar = ui.add_sized(main, bar, Sizing::AUTO)?;
+    let save = pick.purpose == ultar_bus::messages::filepick::Purpose::Save;
+    let fill = |yes: bool| if yes { Sizing::grow(1) } else { Sizing::AUTO };
+    // beside the field of "Save as" the words take the room they need, else all there is
+    let words = ui.add_sized(bar, Flex::column().gap(Space::S4), fill(!save && !compact))?;
+    pick_words(ui, words, s, pick)?;
     if save {
-        // "Save as": the place in words, then the name to type
-        ui.add(row, Text::new(ask))?;
-        let name = s.outside.pick.as_ref().map_or("", |p| p.name.as_str());
-        let field = TextField::new(Label::key("files.pick.name")).text(name);
-        let field = ui.add_sized(row, field, Sizing::grow(1))?;
+        let field = TextField::new(Label::key("files.pick.name")).text(&pick.name);
+        let field = ui.add_sized(bar, field, fill(!compact))?;
         b.mark(field, Target::PickName);
-    } else {
-        ui.add_sized(row, Text::new(ask), Sizing::grow(1))?;
     }
-    let cancel = ui.add(row, Button::new(Label::key("files.pick.cancel")))?;
+    let row = match compact {
+        true => ui.add(bar, Flex::row().gap(Space::S8))?,
+        false => bar,
+    };
+    let cancel = Button::new(Label::key("files.pick.cancel"));
+    let cancel = ui.add_sized(row, cancel, fill(compact))?;
     b.mark(cancel, Target::PickCancel);
     let key = if save {
         "files.pick.save_here"
@@ -421,11 +422,31 @@ fn pick_bar(
         "files.pick.choose"
     };
     let choose = Button::new(Label::key(key)).variant(ButtonVariant::Primary);
-    let ok = ui.add(row, choose)?;
+    let ok = ui.add_sized(row, choose, fill(compact))?;
     // usable exactly while there is something to hand over ("Save as": a free, usable name;
     // the app keeps this up to date while the name is typed, without rebuilding)
     ui.set_disabled(ok, crate::pick::target(s).is_none())?;
     b.pick_ok = Some(b.mark(ok, Target::PickOk));
+    Ok(())
+}
+
+/// What the picker asks for and where the person is, and what the asking app gets.
+fn pick_words(
+    ui: &mut Ui,
+    words: NodeId,
+    s: &State,
+    pick: &crate::pick::Pick,
+) -> Result<(), UiError> {
+    let place = sides::folder_label(s, &s.folder);
+    let place = place.resolve(ui.translator()).into_owned();
+    let ask = Label::key_with(crate::pick::title_key(pick.purpose), &[("place", &place)]);
+    ui.add(words, Text::new(ask))?;
+    if let Some((key, app)) = crate::pick::said_for(pick) {
+        let app = crate::pick::asker_name(ui.translator(), app);
+        let note = Text::new(Label::key_with(key, &[("app", &app)]));
+        let small = TextSpec::new(TypeSize::S13);
+        ui.add(words, note.spec(small).color(ColorRole::TextMuted))?;
+    }
     Ok(())
 }
 

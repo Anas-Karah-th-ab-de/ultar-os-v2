@@ -6,6 +6,7 @@ use core::ffi::c_void;
 
 mod datei;
 pub mod floor;
+pub mod idkey;
 mod text;
 pub use text::print;
 pub use datei::{datei_lesen, datei_schreiben, load_options, sprache_lesen};
@@ -387,7 +388,7 @@ unsafe fn gleiche_platte(st: *mut SystemTable, a: Handle, b: Handle) -> bool {
 pub static VOM_INSTALLER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// Started from an installation medium: notes that, reads the loader's rollback floor ([`floor`]) and offers an
-/// installed disk ([`kettenstart`]).
+/// installed disk ([`kettenstart`]). Any other start asks the TPM for its device key ([`idkey`]).
 ///
 /// # Safety
 /// As for [`take_over`], but before it: boot services are still valid.
@@ -400,6 +401,7 @@ pub unsafe fn medium(image: Handle, st: *mut SystemTable) {
     let eigenes = *((li as *const u8).add(24) as *const Handle);
     let marke = datei_da(st, eigenes, "\\ultar-installer");
     if !marke {
+        idkey::firmware_phase(st);
         return;
     }
     VOM_INSTALLER.store(true, core::sync::atomic::Ordering::Relaxed);
@@ -552,19 +554,30 @@ pub unsafe fn set_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, da
 /// Reads the firmware variable `name` into `buf`; the number of bytes, `None` if it is missing.
 // SAFETY: (caller) with the kernel's page table and interrupts off, as for `reset`.
 pub unsafe fn get_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, buf: &mut [u8]) -> Option<usize> {
-    if rt.is_null() {
-        return None;
-    }
-    let p = (*rt).f[RT_GET_VARIABLE];
+    read_variable(rt, name, guid, buf).ok()
+}
+
+/// `EFI_NOT_FOUND`: there is no such variable.
+pub const NOT_FOUND: Status = 1 << 63 | 14;
+/// `EFI_UNSUPPORTED`: the firmware keeps none.
+const UNSUPPORTED: Status = 1 << 63 | 3;
+
+/// [`get_variable`] that says why there is no answer ([`NOT_FOUND`], or the firmware failed).
+// SAFETY: (caller) with the kernel's page table and interrupts off, as for `reset`.
+pub unsafe fn read_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, buf: &mut [u8]) -> Result<usize, Status> {
+    let p = if rt.is_null() { 0 } else { (*rt).f[RT_GET_VARIABLE] };
     if p == 0 {
-        return None;
+        return Err(UNSUPPORTED);
     }
     let mut b = [0u16; 64];
     let n = u16z(name, &mut b);
     let mut attr = 0u32;
     let mut len = buf.len();
     let f: extern "efiapi" fn(*const u16, *const Guid, *mut u32, *mut usize, *mut c_void) -> Status = core::mem::transmute(p);
-    (crate::paging::wx::firmware::call(|| f(n, guid, &mut attr, &mut len, buf.as_mut_ptr() as *mut c_void)) == 0).then_some(len)
+    match crate::paging::wx::firmware::call(|| f(n, guid, &mut attr, &mut len, buf.as_mut_ptr() as *mut c_void)) {
+        0 => Ok(len),
+        e => Err(e),
+    }
 }
 
 pub fn _unused() -> usize {

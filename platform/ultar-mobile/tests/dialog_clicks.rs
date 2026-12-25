@@ -4,8 +4,8 @@
 
 use ultar_bus::messages::docsign::AskDocSign;
 use ultar_bus::messages::mesh::{DeviceKind, Stage};
-use ultar_bus::messages::mesh_dialog::AskHandoff;
-use ultar_bus::messages::print::AskPrint;
+use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
+use ultar_bus::messages::print::{AskPrint, Connection};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, ANSWER_WITHIN_MS};
 use ultar_dialog_core::{Answer, DialogEffect, Dialogs, Question};
@@ -17,6 +17,11 @@ use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
 use ultar_ui::Lang;
 
+/// "Yes" or "no" to an offer of another device.
+fn offer_answer(accept: bool) -> Answer {
+    Answer::Handoff(HandoffDecision::plain(accept))
+}
+
 fn offer() -> Question {
     Question::Handoff(AskHandoff {
         from_name: "ultar-pc".into(),
@@ -25,6 +30,7 @@ fn offer() -> Question {
         app: "editor".into(),
         size: Some(1_200_000),
         stage: Stage::State,
+        draft: false,
     })
 }
 
@@ -77,12 +83,12 @@ fn accept_and_decline_answer_the_offer() {
     d.ask(1, offer(), 0);
     assert_eq!(
         tap(&mut d, DialogClick::Accept),
-        vec![DialogEffect::Reply(1, Answer::Handoff(true))]
+        vec![DialogEffect::Reply(1, offer_answer(true))]
     );
     d.ask(2, offer(), 0);
     assert_eq!(
         tap(&mut d, DialogClick::Safe),
-        vec![DialogEffect::Reply(2, Answer::Handoff(false))]
+        vec![DialogEffect::Reply(2, offer_answer(false))]
     );
     assert!(d.current().is_none());
 }
@@ -97,7 +103,7 @@ fn an_unanswered_offer_is_declined_and_the_dimmed_part_answers_nothing() {
     assert!(d.tick(ANSWER_WITHIN_MS - 1).is_empty());
     assert_eq!(
         d.tick(ANSWER_WITHIN_MS),
-        vec![DialogEffect::Reply(3, Answer::Handoff(false))],
+        vec![DialogEffect::Reply(3, offer_answer(false))],
         "nobody answered: nothing is taken"
     );
 }
@@ -212,6 +218,7 @@ fn adding_a_printer_and_printing_need_the_tap_and_nobody_answering_is_no() {
             document: Some("Brief.pdf".into()),
             pages: 2,
             copies: 1,
+            connection: Connection::Encrypted,
         })
     };
     let mut d = Dialogs::default();
@@ -230,6 +237,21 @@ fn adding_a_printer_and_printing_need_the_tap_and_nobody_answering_is_no() {
         d.tick(ANSWER_WITHIN_MS),
         vec![DialogEffect::Reply(3, Answer::Print(false))]
     );
+    // a printer that shows another key: the same two answers
+    let key = || {
+        Question::Print(AskPrint {
+            printer: "Büro".into(),
+            connection: Connection::NewKey,
+            ..AskPrint::default()
+        })
+    };
+    for (id, click, trusted) in [(4, DialogClick::Safe, false), (5, DialogClick::Accept, true)] {
+        d.ask(id, key(), 0);
+        assert_eq!(
+            tap(&mut d, click),
+            vec![DialogEffect::Reply(id, Answer::Print(trusted))]
+        );
+    }
 }
 
 /// Board CompactCameraMic (OFFEN-PLAN 4.1c): the microphone for the sound of a video has two
@@ -317,4 +339,78 @@ fn forgetting_needs_the_tap_and_only_settings_may_ask() {
     for other in ["system.agentd", "system.mesh", "app.notes", "system.shell"] {
         assert!(!ultar_dialog_core::may_ask_forget(other), "{other}");
     }
+}
+
+/// An ordinary step of the helper (`sysdialog.consent`): "Allow" is a yes with a grant for it,
+/// "Deny" and the dimmed part are none, and there is no password field.
+#[test]
+fn the_helpers_step_is_allowed_or_denied_with_a_tap() {
+    use ultar_bus::messages::sysdialog::{ActionSubject, AskConsent, AuthResult};
+    let step = ActionSubject::new("open_app", &[("app", "editor")]);
+    let ask = Question::Consent(AskConsent {
+        app_id: "org.ultar.helper".into(),
+        app_name: "helper".into(),
+        subject: step.clone(),
+        why: None,
+    });
+    let mut d = Dialogs::default();
+    for (click, result) in [
+        (DialogClick::Accept, AuthResult::Authorized),
+        (DialogClick::Safe, AuthResult::Cancelled),
+    ] {
+        d.ask(1, ask.clone(), 0);
+        let effects = tap(&mut d, click);
+        let [DialogEffect::Reply(1, Answer::Authenticate(reply))] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(reply.result, result);
+        let digest = reply.grant.map(|g| g.digest);
+        assert_eq!(digest, (click == DialogClick::Accept).then(|| step.digest()));
+    }
+}
+
+/// "Was that you?" (`sysdialog.owner`): "Confirm" hands over what was typed as the PIN of the
+/// person in front, the rest of the sheet says that nobody was there.
+#[test]
+fn was_that_you_checks_the_pin_of_the_person_in_front() {
+    use ultar_bus::messages::auth::{Method, Outcome, Secret, UserInfo};
+    use ultar_bus::messages::sysdialog::{AskOwner, AuthResult, AuthenticateReply, Doubt};
+    let ask = || {
+        Question::Owner(AskOwner {
+            doubt: Doubt::Voice,
+        })
+    };
+    let answer = |id, result| {
+        let reply = AuthenticateReply::plain(result);
+        vec![DialogEffect::Reply(id, Answer::Authenticate(reply))]
+    };
+    let mut d = Dialogs {
+        owner: Some(UserInfo {
+            name: "sara".into(),
+            display_name: "Sara".into(),
+            has_pin: true,
+            admin: false,
+        }),
+        ..Dialogs::default()
+    };
+    d.ask(1, ask(), 0);
+    assert_eq!(
+        choose(&mut d, DialogClick::Authenticate, 0),
+        Choice::Submit,
+        "the program takes the PIN out of the field"
+    );
+    let effects = d.submit_password(Secret::new("4711".into()), 0);
+    assert!(matches!(
+        effects.as_slice(),
+        [DialogEffect::Verify { user, method: Method::Pin, .. }] if user == "sara"
+    ));
+    assert_eq!(
+        d.verified(Some(Outcome::Granted), 0),
+        answer(1, AuthResult::Authorized)
+    );
+    d.ask(2, ask(), 0);
+    assert_eq!(
+        tap(&mut d, DialogClick::Safe),
+        answer(2, AuthResult::Cancelled)
+    );
 }

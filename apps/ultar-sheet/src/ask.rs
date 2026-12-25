@@ -234,16 +234,16 @@ impl SheetApp {
     }
 
     /// Offers the copy of an earlier run of this workbook, when there is one.
-    pub fn offer_recovery(&mut self, path: &std::path::Path) {
-        if let Some(found) = self.upkeep.recovery.find(Some(path)) {
+    pub fn offer_recovery(&mut self) {
+        if let Some(found) = self.upkeep.recovery.find() {
             self.ask = Some(Ask::Recover(found));
         }
     }
 
     /// Offers the copy of a new workbook of an earlier run (start without a file).
     pub fn offer_recovery_new(&mut self) -> Result<(), UiError> {
-        if let Some(found) = self.upkeep.recovery.find(None) {
-            self.ask = Some(Ask::Recover(found));
+        self.offer_recovery();
+        if self.ask.is_some() {
             self.rebuild()?;
         }
         Ok(())
@@ -526,6 +526,10 @@ impl SheetApp {
     /// The actions of the widget tree.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for a in actions {
+            // (it lies above a question that came up meanwhile)
+            if self.print_action(&a)? {
+                continue;
+            }
             let node = Some(a.node);
             match a.kind {
                 ActionKind::Activated | ActionKind::Submitted => {

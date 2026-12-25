@@ -21,13 +21,22 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Opt
             s.d.open = Open::Quick(QuickPage::Sound);
             service(Some(Call::Outputs))
         }
-        (Target::OutputChoice(id), ActionKind::Activated) => {
-            let mut out = service(Some(Call::SetOutput(id.clone())));
-            out.effects.push(Effect::Service(Call::Outputs));
-            out
-        }
+        (Target::OutputChoice(id), ActionKind::Activated) => use_output(id),
         _ => return None,
     })
+}
+
+/// The sound goes to the output `id`; the list is asked for again.
+fn use_output(id: &str) -> Outcome {
+    let mut out = service(Some(Call::SetOutput(id.to_owned())));
+    out.effects.push(Effect::Service(Call::Outputs));
+    out
+}
+
+/// The button of the call's banner: the output after the one in use.
+pub(super) fn next_output(s: &Shell) -> Outcome {
+    let other = crate::model::calls::other_output(&s.d.svc.more.outputs);
+    other.map_or_else(Outcome::none, |(_, next)| use_output(next))
 }
 
 impl Shell {

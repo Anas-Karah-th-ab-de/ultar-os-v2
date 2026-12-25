@@ -44,6 +44,7 @@ args = [
     "--public-key-file", "/run/ultar/mesh/key.pub",
     "--binding-file", "/data/ultar/account-relay/mesh.binding",
     "--compositor", "/run/ultar/ui/compositor.sock",
+    "--activities", "/run/ultar/mesh/activities",
 ]
 # Its own user (833) without kernel rights: ports above 1024 and its own folders; group
 # accountrelay (838) to read the relay token and the binding. /run/ultar/mesh holds the
@@ -58,7 +59,13 @@ dirs = ["/data/ultar/mesh", "/data/ultar/mesh/state", "/data/ultar/mesh/inbox"]
 public_dirs = ["/run/ultar/mesh"]
 notify = true
 after = ["bus"]
-restart = "always"
+# Runs while the mesh is on: the other devices reach it at any moment. Off, it has nothing to do and
+# ends (docs/architecture/dienste-bei-bedarf.md); it starts with the system to write its public key
+# and to say that it is off. A call (the switch, an app that says what is open in it) wakes it; what
+# the apps said is kept in --activities, readable for this user only.
+wake = ["call:mesh", "topic:account.removed"]
+idle_stop = 60
+restart = "on-failure"
 
 [cgroup]
 "memory.max" = "48M"

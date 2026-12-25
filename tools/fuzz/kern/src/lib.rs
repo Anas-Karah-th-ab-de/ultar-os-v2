@@ -24,6 +24,11 @@ mod kern {
 #[rustfmt::skip]
 pub mod devnum;
 
+/// How the kernel reads the first line of a script (`script.rs`, pure), unchanged – with its tests.
+#[path = "../../../../kernel/ultar-kern/src/script.rs"]
+#[rustfmt::skip]
+pub mod script;
+
 /// The kernel's little-endian readers, unchanged.
 #[path = "../../../../kernel/ultar-kern/src/le.rs"]
 #[allow(dead_code)]
@@ -73,6 +78,12 @@ pub mod hid;
 #[cfg(test)]
 mod hid_tests;
 
+/// Device modules of the kernel with tests of their own.
+#[cfg(test)]
+mod devices;
+#[cfg(test)]
+pub use devices::{iommu, pci};
+
 /// Most bytes one refusable allocation may take (the kernel refuses what it cannot hold).
 pub const MEMORY_LIMIT: usize = 64 << 20;
 
@@ -97,6 +108,15 @@ pub mod driver {
         fn name(&self) -> String;
         fn mac(&self) -> [u8; 6];
         fn link(&self) -> Option<bool>;
+    }
+
+    /// A driver of the kernel (`driver.rs` `Driver`, the part the modules in devices.rs use).
+    #[cfg(test)]
+    pub trait Driver: Sync {
+        fn name(&self) -> &'static str;
+        fn origin(&self) -> &'static str;
+        fn matches(&self, d: &crate::pci::PciDev) -> bool;
+        fn probe(&self, d: &crate::pci::PciDev) -> Result<()>;
     }
 
     /// The network cards (index + 2 = interface index).
@@ -206,6 +226,10 @@ pub mod arch {
     pub fn set_rdtsc(t: u64) {
         TSC.store(t, Relaxed);
     }
+
+    /// Waits: nothing to wait for here.
+    #[cfg(test)]
+    pub fn sleep_us(_us: u64) {}
 }
 /// Bookkeeping of processor time (`acct.rs`).
 pub mod acct {
@@ -224,6 +248,10 @@ pub mod bootslot {
 
 /// Memory the kernel may refuse.
 pub mod mem {
+    /// Bytes of a page.
+    #[cfg(test)]
+    pub const PAGE: u64 = 4096;
+
     /// `n` zero bytes, or `None` above [`crate::MEMORY_LIMIT`].
     pub fn try_vec(n: usize) -> Option<alloc::vec::Vec<u8>> {
         (n <= crate::MEMORY_LIMIT).then(|| alloc::vec![0u8; n])

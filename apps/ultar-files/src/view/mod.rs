@@ -8,6 +8,8 @@ mod glance;
 mod items;
 mod outer;
 mod overview;
+mod packing;
+mod shared;
 mod sides;
 mod window;
 
@@ -21,7 +23,7 @@ use crate::model::{file_kind, FileKind, Item};
 use std::collections::HashMap;
 use ultar_ui::icon::IconId;
 use ultar_ui::tokens::Space;
-use ultar_ui::ui::NodeId;
+use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::Label;
 
 /// Width of the sidebar (boards: 208 = 4 × 48 + 16).
@@ -67,6 +69,8 @@ pub struct Built {
     /// The scrolling list of the install sheet (its offset is kept across rebuilds, so a
     /// choice far down stays in view after it is clicked).
     pub sheet: Option<NodeId>,
+    /// The sidebar's scroll container (its offset is kept as well).
+    pub side: Option<NodeId>,
     /// A picker's "Choose" button.
     pub pick_ok: Option<NodeId>,
     /// Names in the order of the other side's rows.
@@ -77,6 +81,17 @@ impl Built {
     pub(crate) fn mark(&mut self, id: NodeId, target: Target) -> NodeId {
         self.targets.insert(id, target);
         id
+    }
+
+    /// Marks `id` as `target`, where dragged items can be let go ([`crate::carry`]).
+    pub(crate) fn drop_area(
+        &mut self,
+        ui: &mut Ui,
+        id: NodeId,
+        target: Target,
+    ) -> Result<(), UiError> {
+        self.mark(id, target);
+        ui.set_drop_target(id, true)
     }
 
     /// The node of `target`.
@@ -107,22 +122,47 @@ pub fn place_icon(area: &AreaId) -> IconId {
 
 /// The icon of a drive: a stick or card that can be pulled, or a disk built into the computer.
 pub fn drive_icon(drive: &crate::model::Drive) -> IconId {
-    if drive.internal {
-        IconId::Disk
-    } else {
+    if drive.kind.removable() {
         IconId::Usb
+    } else {
+        IconId::Disk
     }
 }
 
-/// The name of a drive in the lists; a built-in disk of another system says that it is only
-/// read.
+/// The name of a drive in the lists; one that is only read says so.
 pub fn drive_label(drive: &crate::model::Drive) -> Label {
-    let key = if drive.internal {
-        "files.place.disk"
-    } else {
-        "files.place.drive"
-    };
-    Label::key_with(key, &[("name", &drive.name)])
+    match drive.read_only {
+        true => Label::key_with("files.place.read_only", &[("name", &drive.name)]),
+        false => Label::data(&drive.name),
+    }
+}
+
+/// The name of an area as the window shows it: a drive has the name of its place in the
+/// sidebar, never that of its folder (`usb0-2048`).
+pub fn area_label(s: &crate::model::State, area: &AreaId) -> Label {
+    match area {
+        AreaId::Drive(folder) => {
+            let drive = s.drives.iter().find(|d| d.area == *area);
+            Label::data(drive.map_or(folder, |d| &d.name))
+        }
+        AreaId::Separate(app) => Label::data(&crate::outer::app_name(app)),
+        area => Label::key(area.label_key()),
+    }
+}
+
+/// The same as plain text, without the marks that keep its direction: for a sentence and for
+/// another app.
+pub fn area_name(s: &crate::model::State, area: &AreaId, tr: &ultar_i18n::Translator) -> String {
+    let label = area_label(s, area);
+    let name = label.resolve(tr);
+    name.replace(['\u{2068}', '\u{2069}'], "")
+}
+
+/// What an encrypted drive that is closed is called: its kind and how big it is.
+pub fn closed_label(ui: &Ui, drive: &crate::service::Closed) -> Label {
+    let (kind, tr) = (drive.kind.word(), ui.translator());
+    let name = ultar_i18n::units::drive_name(kind, "", drive.size_bytes, tr);
+    Label::data(&name)
 }
 
 /// The icon of an item (by kind and name).
@@ -146,22 +186,23 @@ mod drive_tests {
 
     #[test]
     fn a_built_in_disk_is_told_apart_from_a_stick() {
-        let drive = |internal| Drive {
-            id: "sda3".into(),
+        use ultar_bus::messages::volumes::DriveKind;
+        let drive = |kind, read_only| Drive {
             name: "home".into(),
-            uri: "file:///run/ultar/media/amal/home".into(),
-            area: AreaId::Drive("home".into()),
-            internal,
+            area: AreaId::Drive("nvme0n1-2048".into()),
+            kind,
+            read_only,
+            ..Drive::default()
         };
-        assert_eq!(drive_icon(&drive(true)), IconId::Disk);
-        assert_eq!(drive_icon(&drive(false)), IconId::Usb);
-        assert_eq!(
-            drive_label(&drive(true)).key_name(),
-            Some("files.place.disk")
-        );
-        assert_eq!(
-            drive_label(&drive(false)).key_name(),
-            Some("files.place.drive")
-        );
+        assert_eq!(drive_icon(&drive(DriveKind::Disk, true)), IconId::Disk);
+        assert_eq!(drive_icon(&drive(DriveKind::Usb, true)), IconId::Usb);
+        let read_only = drive_label(&drive(DriveKind::Usb, true));
+        assert_eq!(read_only.key_name(), Some("files.place.read_only"));
+        assert_eq!(drive_label(&drive(DriveKind::Usb, false)), Label::data("home"));
+        // the title of its folder is its name, never the kernel's (befund G1, 24.12.2026)
+        let folder = crate::fs::Loc::root(AreaId::Home);
+        let mut s = crate::model::State::new(vec![AreaId::Home], false, folder);
+        s.drives = vec![drive(DriveKind::Disk, true)];
+        assert_eq!(area_label(&s, &s.drives[0].area), Label::data("home"));
     }
 }

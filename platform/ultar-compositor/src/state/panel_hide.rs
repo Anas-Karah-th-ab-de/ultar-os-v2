@@ -4,7 +4,8 @@
 //! A hidden panel keeps its surface and its place but is not drawn and reserves no room:
 //! the work area grows to the screen edge. Its popups (sheets, menus, banners) are hidden
 //! with it and take no input, and the keyboard is taken back from them – nothing invisible
-//! may hold the pointer or the keys. Only a line [`HIDDEN_EDGE`] thick at the panel's screen
+//! may hold the pointer or the keys; only the helper's figure stays (`helper_sign.rs`,
+//! OFFEN-PLAN 5.4). Only a line [`HIDDEN_EDGE`] thick at the panel's screen
 //! edge still takes the pointer, at the panel's place in the stack (below system dialogs,
 //! the lock screen and everything else above panels), so the usual `PointerEnter` tells the
 //! shell to show the panel again.
@@ -38,6 +39,15 @@ impl State {
 
     /// True for a hidden panel and for the popups attached to one.
     pub(super) fn hidden_with_panel(&self, key: SurfaceKey) -> bool {
+        self.session.shell.figure != Some(key) && self.of_hidden_panel(key)
+    }
+
+    /// True for the helper's figure while the panel it is attached to is hidden.
+    pub(super) fn figure_alone(&self, key: SurfaceKey) -> bool {
+        self.session.shell.figure == Some(key) && self.of_hidden_panel(key)
+    }
+
+    fn of_hidden_panel(&self, key: SurfaceKey) -> bool {
         if self.session.shell.hide.panels.is_empty() {
             return false;
         }
@@ -154,7 +164,7 @@ impl State {
                 continue;
             };
             let target = match (state, snap) {
-                (WindowState::Maximized, _) => self.work_area(output),
+                (WindowState::Maximized, _) => self.maximized_area(i, output),
                 (WindowState::Normal, Some(s)) => wm::snap_rect(s, self.work_area(output)),
                 _ => continue,
             };

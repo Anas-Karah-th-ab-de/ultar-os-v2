@@ -1,6 +1,6 @@
 # ultar-doc – die Textverarbeitung
 
-Stand: 24.12.2026 (Speichern im Hintergrund, Zweig `offen/w3-datei`, Linux) · 23.12.2026 (Zeilenumbruch, Speichern, LibreOffice; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 („Öffnen…“ über die Systemauswahl, Zweig `offen/prod-datei`, Linux) · 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 24.12.2026 (Drucken, „Mehr“ am Handy; Zweig `offen/w4-medien`, Linux) · 24.12.2026 (Speichern im Hintergrund, Zweig `offen/w3-datei`, Linux) · 23.12.2026 (Zeilenumbruch, Speichern, LibreOffice; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 („Öffnen…“ über die Systemauswahl, Zweig `offen/prod-datei`, Linux) · 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -25,9 +25,11 @@ Crate `apps/ultar-doc` (Bibliothek plus Binärdatei `ultar-doc`, App-Kennung `do
 | `dialogs`, `files`, `place` | Fragen (Speichern, Wiederherstellen, Warnung, Suchen, Farbe), Dateinamen |
 | `search` | Suchen und Ersetzen mit arabischer Faltung |
 | `recovery` | Kopie für den Absturz (Autospeichern) |
-| `export` | PDF-Export über `ultar_office::pdfout` |
+| `export` | PDF-Export über `ultar_office::pdfout` (gesetzter Text über `ultar_printing::ink`: auch der zweite Buchstabe einer Ligatur lässt sich kopieren und suchen) |
+| `print` | Drucken (Strg+P, „Drucken“): dieselben Seiten wie der Export, auch ungespeichert; Dialog und Grenzen: `ultar-print.md` |
+| `more` | „Mehr“: die Befehle, die die Leiste nicht zeigt; am Handy rollen sie, „Schließen“ bleibt sichtbar |
 | `action` | Aktionen für den Assistenten |
-| `service` | Meldung des offenen Dokuments an den Verbund |
+| `place`, `continued` | die Stelle im Dokument (`#b12`: der Block) und was der Verbund für „Auf anderem Gerät weitermachen“ erfährt |
 
 Das Dokumentmodell, der docx-Leser und -Schreiber und der PDF-Schreiber liegen in
 `apps/ultar-office/src` (`doc.rs`, `doc/edit.rs`, `docx.rs`, `docx/write.rs`, `docx/lossy.rs`,
@@ -36,6 +38,16 @@ Das Dokumentmodell, der docx-Leser und -Schreiber und der PDF-Schreiber liegen i
 Bus-Regel `app.doc` (`rootfs/etc/ultar/bus-policy.toml`): `launcher.pick`, `launcher.file_offer`,
 `launcher.file_discard`, `launcher.save_begin`, `launcher.save_end` (`pass_fd` für `file_offer`, `file_discard`,
 `save_begin`); dazu wie jede App `mesh.set_activity`. In `tools/release/apps.list` (`ultar-doc`, Profil `system`).
+
+### Verbund
+
+Das Fenster meldet über `ultar_pick::Continued` Titel, Datei und den Block, in dem die Schreibmarke steht
+(`files://<ort>/<pfad>#b12`; eine Datei aus der Systemauswahl ohne Ort: `files:///#b12`). Eine Stelle zählt, wenn die
+Person 0,7 s dort ist. Ist etwas nicht gespeichert, geht nach 1,5 s Ruhe ein **Entwurf** mit: die `.docx`, die ein
+Speichern schriebe; auf dem anderen Gerät entsteht sie erst nach „Annehmen“ (`ultar-mesh.md`, „Unsaved changes
+travel as a draft“). Ein neues, nie gespeichertes Dokument reist so unter dem Namen, den „Speichern unter“
+vorschlägt. Beim Öffnen mit einer Stelle rollt das Fenster dorthin. Bis zum 25.12.2026 zählte `#b12` zum Dateinamen:
+Ein übergebenes Dokument öffnete sich gar nicht. Test: `tests/continue_at.rs`.
 
 ### Eigener Renderer
 
@@ -82,6 +94,10 @@ geschrieben, weil es keine Kursivschrift gibt.
 - Mausrad scrollt, Umschalt+Rad scrollt seitwärts, Strg+Rad zoomt.
 - Touch: Tippen setzt den Cursor, Doppeltippen wählt ein Wort, Ziehen scrollt, langes Halten
   (450 ms) wählt ein Wort und beginnt eine Auswahl.
+
+- **Bildschirmleser und Helfer** (seit 24.12.2026): das Fenster sagt die sichtbaren Zeilen der Seite mit
+  Schreibmarke (`Ui::set_picture_text`, `docs/COMPOSITOR.md` §2a); Test
+  `tests/said.rs`.
 
 ### Layoutklassen
 
@@ -142,6 +158,11 @@ neuer ist als die Datei. Beim Schließen mit ungespeicherten Änderungen fragt d
 Verwerfen, Abbrechen), ebenso bei „Neu“; nach „Speichern“ (auch nach der Namensfrage oder der
 Systemauswahl) folgt, was gewählt war (`dialogs::Then`: schließen oder neues Dokument). Nach dem
 Speichern verschwindet die Kopie.
+
+**Mehrere Dokumente zugleich** (OFFEN-PLAN 2.7, seit 24.12.2026): ein zweites Dokument aus „Dateien“, aus der Suche oder von
+einem anderen Gerät öffnet ein zweites Fenster, einen eigenen Prozess in derselben Zelle (`[open] extra_process`). Jeder
+Prozess hält seine Wiederherstellungskopie unter eigener Sperre; vorher überschrieb ein zweites unbenanntes Dokument die Kopie des
+ersten.
 
 ### Änderung von außen
 
@@ -263,6 +284,6 @@ schreibgeschützte Datei wird nicht überschrieben, eine ausführbare bleibt es 
 
 ## Offen
 
-- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
+- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“ zwischen zwei Geräten.
 - siehe OFFEN-PLAN 5.11 – Handlungen des Helfers: Lauf unter dem echten Starter und am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

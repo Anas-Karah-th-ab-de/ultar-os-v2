@@ -28,6 +28,7 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Privacy, 14),
             (Panel::Account, 6),
             (Panel::Mobile, 9),
+            (Panel::Network, 1),
             (Panel::Search, 10),
             (Panel::Apps, 16),
             (Panel::Pointer, 10),
@@ -41,12 +42,12 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Updates, 8),
             (Panel::Backup, 8),
             (Panel::Mesh, 10),
-            (Panel::Assistant, 22),
+            (Panel::Assistant, 24),
             (Panel::Cells, 6),
             (Panel::Emergency, 8),
         ]
     );
-    assert_eq!(registry.defs().len(), 289);
+    assert_eq!(registry.defs().len(), 292);
 }
 
 #[test]
@@ -201,6 +202,7 @@ fn scopes_and_admin_settings() {
             "privacy.allow_unsigned_packages",
             "account.server",
             "mobile.sim_pin",
+            "network.ipv6",
             "sharing.ssh",
             "sharing.remote_control",
             "users.guest",
@@ -307,6 +309,7 @@ fn personal_values_per_person_device_values_shared() {
         Panel::Sharing,
         Panel::Users,
         Panel::Mobile,
+        Panel::Network,
         Panel::Storage,
         Panel::Printers,
         Panel::Cells,

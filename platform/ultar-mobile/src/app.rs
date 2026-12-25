@@ -5,6 +5,7 @@
 
 use crate::app_home as home;
 use crate::click::Click;
+use crate::look::Look;
 use crate::model::quick::Toggle;
 use crate::model::time::LocalTime;
 use crate::model::{Mobile, Screen, WinAction};
@@ -12,34 +13,7 @@ use crate::view::{self, Built};
 use ultar_ui::event::{ActionKind, Event, Response};
 use ultar_ui::geom::{Point, Size};
 use ultar_ui::paint::PaintEnv;
-use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::Lang;
-
-/// How the shell looks.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Look {
-    /// Language (direction follows).
-    pub lang: Lang,
-    /// Theme.
-    pub theme: ThemeKind,
-    /// Device pixels per point.
-    pub scale: f32,
-    /// Finger or pointer.
-    pub mode: InputMode,
-}
-
-impl Look {
-    /// A phone: touch, scale 1.
-    pub fn phone(lang: Lang, theme: ThemeKind) -> Look {
-        Look {
-            lang,
-            theme,
-            scale: 1.0,
-            mode: InputMode::Touch,
-        }
-    }
-}
 
 /// What the platform has to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,8 +32,13 @@ pub enum Effect {
     Voice,
     /// Install the helper's language model (`model.install`; the service asks first).
     ModelInstall(String),
-    /// Ask the helper (`agent.ask`): the handbook's question, sent by the person's tap.
+    /// Ask the helper (`agent.ask`): what the person typed on its page, or the handbook's
+    /// question – sent by the person's tap.
     AskHelper(String),
+    /// The person stopped the request that runs (`agent.cancel`).
+    StopHelper,
+    /// The answer to what the helper proposed (`agent.suggestion_answer`): its number, yes or no.
+    AnswerProposal(u64, bool),
     /// Switch a radio or mode.
     Set(Toggle, bool),
     /// Screen brightness in percent.
@@ -80,6 +59,10 @@ pub enum Effect {
     PowerOff,
     /// Lock the screen now (`lock.lock`).
     LockNow,
+    /// End the view another device has of this screen (`mesh.view_stop`).
+    ViewStop,
+    /// Sign out (`session.sign_out`): the person's apps end, the sign-in shows.
+    SignOut,
     /// Act on an app's window.
     Window(u32, crate::model::WinAction),
     /// Continue `app` on another device: `device` chosen, or `None` – wherever it can go
@@ -126,6 +109,8 @@ pub struct MobileApp {
     pub model: Mobile,
     pub(crate) ui: Ui,
     pub(crate) built: Built,
+    /// The rows of the home screen's grid, also while another screen is shown.
+    fit: view::Fit,
 }
 
 impl MobileApp {
@@ -136,7 +121,18 @@ impl MobileApp {
         let tr = crate::i18n::translator_or_keys(look.lang);
         let mut ui = Ui::new(env, look.mode, size, tr)?;
         let built = view::build(&mut ui, &model, view::Part::Full)?;
-        Ok(MobileApp { model, ui, built })
+        let fit = built.fit;
+        Ok(MobileApp {
+            model,
+            ui,
+            built,
+            fit,
+        })
+    }
+
+    /// Apps on a page of the home screen's grid.
+    pub fn per_page(&self) -> usize {
+        self.fit.per_page()
     }
 
     /// The tree (painting, tests).
@@ -152,6 +148,9 @@ impl MobileApp {
     /// Builds the tree again after the model changed.
     pub fn rebuild(&mut self) -> Result<(), AppError> {
         self.built = view::build(&mut self.ui, &self.model, view::Part::Full)?;
+        if self.built.dock.is_some() {
+            self.fit = self.built.fit;
+        }
         if self.model.screen == Screen::Search {
             if let Some(id) = self.built.search {
                 self.ui.focus(id)?;
@@ -198,7 +197,7 @@ impl MobileApp {
     pub fn swipe(&mut self, from: Point, delta: Point) -> Result<Vec<Effect>, AppError> {
         let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
         let size = self.ui.size();
-        let per = view::per_page(size.h);
+        let per = self.per_page();
         let (changed, effects) = apply_swipe(&mut self.model, (from, size.h), delta, rtl, per);
         if changed {
             self.rebuild()?;
@@ -237,6 +236,13 @@ impl MobileApp {
                 ActionKind::Selected(i) if Some(node) == self.built.tiers => {
                     changed |= self.click(Click::ModelTier(i), &mut effects);
                 }
+                ActionKind::TextChanged if Some(node) == self.built.ask => {
+                    let text = self.ui.text(node)?.to_owned();
+                    self.model.status.helper.typed(&text);
+                }
+                ActionKind::Submitted if Some(node) == self.built.ask => {
+                    changed |= self.click(Click::HelperSend, &mut effects);
+                }
                 ActionKind::Submitted if Some(node) == self.built.wifi_password => {
                     changed |= self.join(&mut effects)?;
                 }
@@ -255,22 +261,28 @@ impl MobileApp {
             }
         }
         if changed {
-            let focus = self.ui.focused();
-            self.rebuild()?;
-            if self.model.screen == Screen::Search {
-                if let (Some(id), Some(_)) = (self.built.search, focus) {
-                    self.ui.focus(id)?;
-                }
-            }
+            self.rebuild_typing()?;
         }
         Ok(effects)
+    }
+
+    /// Builds the screen again; who types in the search goes on typing.
+    fn rebuild_typing(&mut self) -> Result<(), AppError> {
+        let focus = self.ui.focused();
+        self.rebuild()?;
+        if self.model.screen == Screen::Search {
+            if let (Some(id), Some(_)) = (self.built.search, focus) {
+                self.ui.focus(id)?;
+            }
+        }
+        Ok(())
     }
 
     /// A drag ended: an app dropped on the home screen moves, else a drag that means a click
     /// (an app swiped up) is that click.
     fn drag_ended(&mut self, drag: (NodeId, Point, Option<NodeId>), fx: &mut Vec<Effect>) -> bool {
         let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
-        let per = view::per_page(self.ui.size().h);
+        let per = self.per_page();
         home::drop(&mut self.model, &self.built, drag, rtl, per).unwrap_or_else(|| {
             drag_click(self.built.click(drag.0), drag.1).is_some_and(|c| self.click(c, fx))
         })
@@ -289,7 +301,10 @@ impl MobileApp {
 
     /// Carries out `click`; `true` when the model changed.
     pub fn click(&mut self, click: Click, effects: &mut Vec<Effect>) -> bool {
-        let per = view::per_page(self.ui.size().h);
+        if let Click::HelperExample(i) = click {
+            return crate::app_helper::example(&mut self.model, i, self.ui.translator());
+        }
+        let per = self.per_page();
         apply_click(&mut self.model, click, per, effects)
     }
 }
@@ -334,7 +349,7 @@ pub fn apply_click(
     per_page: usize,
     effects: &mut Vec<Effect>,
 ) -> bool {
-    if let Some(changed) = crate::app_mesh::assistant(m, &click, effects) {
+    if let Some(changed) = crate::app_helper::click(m, &click, effects) {
         return changed;
     }
     if let Some(effect) = platform_only(&click) {
@@ -362,9 +377,20 @@ pub fn apply_click(
         }
         Click::App(id) => open_app(m, &id, effects),
         c if home::owns(&c) => return home::click(m, c, per_page, effects),
-        Click::Power => m.power_menu = true,
+        Click::Power => {
+            m.power_menu = true;
+            m.status.session.asks = false;
+        }
         c if crate::app_mesh::owns(&c) => crate::app_mesh::click(m, c, effects),
-        Click::PowerCancel => m.power_menu = false,
+        Click::PowerCancel => {
+            m.power_menu = false;
+            m.status.session.asks = false;
+        }
+        Click::SignOut => {
+            if crate::model::session::sign_out(m) {
+                effects.push(Effect::SignOut);
+            }
+        }
         c if is_quick(&c) => quick_click(m, c, effects),
         other => navigate(m, other, per_page, effects),
     }
@@ -396,6 +422,7 @@ fn is_quick(click: &Click) -> bool {
     matches!(
         click,
         Click::StopSensor(_)
+            | Click::ViewStop
             | Click::Security
             | Click::ToggleMore(Toggle::Wifi)
             | Click::PanelBack
@@ -417,6 +444,7 @@ fn quick_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
                 close_app(m, &app, effects);
             }
         }
+        Click::ViewStop => effects.push(Effect::ViewStop),
         Click::Security => effects.push(Effect::Settings(Some("security"))),
         Click::ToggleMore(Toggle::Wifi) => {
             m.quick.panel = Some(crate::model::Panel::Wifi);

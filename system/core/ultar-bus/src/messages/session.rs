@@ -1,19 +1,25 @@
 //! Contract of the session service: who is signed in on the seat, who is in front,
 //! signing out and switching users.
 //!
-//! The sign-in screen (lock screen) checks the password with the authentication
-//! service and then reports the person with [`SignedIn`]; nobody else may. Switching
-//! users locks the screen and shows the sign-in for the chosen person
-//! ([`SwitchUser`]); signing out ends that person's session ([`SignOut`]): the launcher
-//! follows [`SessionState`] and ends the person's apps.
+//! One person at a time (`docs/architecture/adr-personen.md`). The sign-in screen (lock
+//! screen) checks the password with the authentication service and then reports the person
+//! with [`SignedIn`]; nobody else may. While somebody's session is in front only that person
+//! comes back to it ([`SessionOutcome::Occupied`] for everybody else). Signing out
+//! ([`SignOut`]) and switching users ([`SwitchUser`]) both lock the screen and end the session
+//! of the person in front: the launcher ends their apps in order; after that anybody with an
+//! account may sign in. [`SessionState`] names a new person only once the launcher has put
+//! their files and app data in place ([`super::launcher::PersonFront`]).
 
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};
 
 /// Name of the service on the bus.
 pub const SERVICE: &str = "session";
-/// Most people signed in at the same time.
-pub const MAX_SIGNED_IN: usize = 8;
+/// Most people signed in at the same time (one person at a time).
+pub const MAX_SIGNED_IN: usize = 1;
+/// How long a caller waits for [`SignedIn`], [`SignOut`] and [`SwitchUser`]: the apps of the
+/// person who leaves get their time to save, the files of the one who comes are put in place.
+pub const SESSION_CALL_SECONDS: u64 = 45;
 
 /// One signed-in person.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -46,17 +52,19 @@ pub struct UsersReply {
     pub users: Vec<SessionUser>,
 }
 
-/// `session.signed_in` – the sign-in screen checked `user`'s password (lock screen only).
+/// `session.signed_in` – the sign-in screen checked `user`'s password (lock screen only). The
+/// screen is unlocked only after [`SessionOutcome::Done`].
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct SignedIn {
     /// Account name.
     pub user: String,
 }
 
-/// `session.switch_user` – lock the screen and show the sign-in for `user`.
+/// `session.switch_user` – ends the session of the person in front like [`SignOut`], so that
+/// `user` can sign in.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct SwitchUser {
-    /// Account name.
+    /// Account name; empty: whoever signs in next (the sign-in screen offers the accounts).
     pub user: String,
 }
 
@@ -77,6 +85,11 @@ pub enum SessionOutcome {
     Invalid,
     /// The lock screen or the account service did not answer.
     Unavailable,
+    /// Another person's session is in front: only that person comes back to it.
+    Occupied,
+    /// The person's files could not be put in place (or an app of the person before did not
+    /// end): nobody is signed in.
+    Files,
 }
 
 /// Answer to [`SignedIn`], [`SwitchUser`] and [`SignOut`].
@@ -95,9 +108,13 @@ version_one!(
     UsersReply,
     SignedIn,
     SwitchUser,
-    SignOut,
-    SessionReply
+    SignOut
 );
+
+/// Version 2: the outcomes [`SessionOutcome::Occupied`] and [`SessionOutcome::Files`].
+impl Message for SessionReply {
+    const VERSION: u16 = 2;
+}
 
 impl Topic for SessionState {
     const TOPIC: &'static str = "session.state";
@@ -127,7 +144,7 @@ mod tests {
     fn messages_round_trip() {
         let state = SessionState {
             user: Some("amal".into()),
-            signed_in: vec!["amal".into(), "badr".into()],
+            signed_in: vec!["amal".into()],
         };
         assert_eq!(
             decode::<SessionState>(&encode(&state).unwrap()).unwrap(),
@@ -144,10 +161,14 @@ mod tests {
             decode::<UsersReply>(&encode(&users).unwrap()).unwrap(),
             users
         );
-        let r = SessionReply {
-            outcome: SessionOutcome::Unavailable,
-        };
-        assert_eq!(decode::<SessionReply>(&encode(&r).unwrap()).unwrap(), r);
+        for outcome in [
+            SessionOutcome::Unavailable,
+            SessionOutcome::Occupied,
+            SessionOutcome::Files,
+        ] {
+            let r = SessionReply { outcome };
+            assert_eq!(decode::<SessionReply>(&encode(&r).unwrap()).unwrap(), r);
+        }
         assert_eq!(<SignOut as Call>::METHOD, "sign_out");
     }
 }

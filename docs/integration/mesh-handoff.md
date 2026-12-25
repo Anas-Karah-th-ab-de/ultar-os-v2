@@ -1,6 +1,6 @@
 # „Auf anderem Gerät weitermachen“ (Verbund-Übergabe, A5/A6)
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (zwei echte `ultar-mesh`-Dienste mit je einem Bus, echter Compositor; auf einem Gerät nicht gelaufen)
+Stand: 25.12.2026 (Entwürfe, Stelle, Fenster vorn, Ultar Office; Zweig `offen/w4-verbund`, Linux) · 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (zwei echte `ultar-mesh`-Dienste mit je einem Bus, echter Compositor; auf einem Gerät nicht gelaufen)
 
 ## Zweck
 
@@ -25,7 +25,16 @@ Shell  <-- mesh.handoff_progress (Asked, Accepted, Opened | Declined | Expired |
 * Mit einem Ziel (`HandoffSend { target: Some(..) }`) geht das Angebot sofort ab; ohne Ziel antwortet der
   Dienst mit `Offered`, `Choose(Liste)`, `NoTarget` oder `NoActivity`.
 * Die empfangende Seite fragt über den Systemdialog (`sysdialog.handoff`, `AskHandoff`); der Dialog
-  antwortet mit `HandoffDecision { accept }`.
+  antwortet mit `HandoffDecision { accept, activation_token }` – mit dem Token des Druckes auf „Annehmen“ bekommt
+  das Fenster, das sich öffnet, die Tastatur.
+* **Ungespeichertes reist als Entwurf.** Dann steht in der Frage eine Zeile mehr (`dialog.handoff.draft`: „Entwurf: Die
+  Änderungen sind auf … noch nicht gespeichert.“). Gespeichert wird er beim Empfänger erst nach „Annehmen“, unter
+  freiem Namen im Ordner für empfangene Dateien; das eigene Gerät behält Datei und offene Änderungen, wie sie sind.
+* **Das Fenster vorn entscheidet**, nicht die App, die zuletzt etwas gemeldet hat: Die Hülle nennt App und
+  Fenstertitel, der Verbund nimmt die Meldung, deren Titel darin steht.
+* Hat das andere Gerät die App nicht, öffnet dort die App, die solche Dateien öffnet (ein Brief des Telefons in Ultar
+  Office und umgekehrt). Einzelheiten zu allem: `docs/integration/ultar-mesh.md`, „The open file travels with the
+  activity“.
 
 ### Oberflächen
 
@@ -77,19 +86,33 @@ Das Wartehinweis-Fenster am Telefon dauert 65 s (die Frage dort endet nach 60 s)
 
 ### Benannte Abweichungen von den Tafeln
 
-1. **Gerätekarten:** `ultar-ui` hat kein Karten-Layout mit Gerätesymbol (Polster 8, Haken am Ende); die Karten
-   sind 69/67/67 statt 61,6/59,6/59,6 px hoch. Die Tests nennen genau diese Kästen (Rechner 5, Telefon 4).
-   Behebung: kleines, rein additives Layout im Werkzeugkasten – Entscheidung steht aus.
-2. **Touch-Ziele:** die Knöpfe am Telefon sind ≥ 44 px hoch (Tafel: 32 px in 44-px-Zeile).
-3. **Einstellungsseite** der Tafel `MeshStates` (`mesh.toggle`, `mesh.pair`, „Port nicht zu öffnen“ → Erneut):
+1. **Gerätekarten und Touch-Ziele: keine Abweichung mehr** (24.12.2026). Die Tafeln `MeshSend`, `CompactMeshSend`
+   und `CompactMeshIncoming` zeigen die Karten des Werkzeugkastens, wie sie gebaut sind (69/67/67 px, ohne
+   Gerätesymbol), und die 44-px-Knöpfe des Telefons; die Konformanztests vergleichen jeden Kasten und kennen keine
+   Ausnahme. Entscheidung der Sitzung vom 24.12.2026, vom Inhaber änderbar: Die gebauten Maße gelten, die Tafel folgt.
+2. **Einstellungsseite** der Tafel `MeshStates` (`mesh.toggle`, `mesh.pair`, „Port nicht zu öffnen“ → Erneut):
    gehört `apps/ultar-settings`, nicht diesem Paket.
-4. Das Telefon hat noch kein App-Menü auf dem Startbildschirm (langes Drücken, `mobile.app`); die Geste und der
+3. Das Telefon hat noch kein App-Menü auf dem Startbildschirm (langes Drücken, `mobile.app`); die Geste und der
    Knopf der Karte in den letzten Apps decken den Eintritt ab.
 
 Eine Aktivität mit Datei geht nur über das Angebot der App und die Geste der Person
 (`launcher.file_offer`, `launcher.file_offer_arm`; `docs/integration/ultar-mesh.md`, „The open file travels with the
-activity“). Vom Telefon aus reist die angebotene Datei der App nicht mit: die Telefon-Hülle setzt vor der Übergabe
-ihre eigene Aktivität (App und Titel, ohne Datei).
+activity“). Das gilt am Telefon wie am Rechner: Beide Hüllen nennen vor der Übergabe nur App und Titel, und was die
+App selbst gemeldet hat, zählt.
+
+### Was welche App mitgibt
+
+| App | Datei | Ungespeichertes | Stelle |
+|---|---|---|---|
+| Texteditor | ja | Entwurf | Zeile `#line=N` |
+| Dokument | ja | Entwurf (`.docx`) | Block `#bN` |
+| Tabelle | ja | Entwurf (`.xlsx`) | Blatt und Zelle `#sheet=…&cell=…` |
+| PDF | ja | Entwurf (Markierungen, Notizen, Formularwerte) | Seite `#page=N` |
+| Medien | ja, auch der nächste Titel des Ordners | – | Sekunde `#t=N`, beim Abspielen läuft sie mit |
+| Browser | – (Adresse der Seite; private Tabs nie) | – | – |
+| Dateien | – (der gezeigte Ordner) | – | – |
+| Ultar Office | ja, wie zuletzt gespeichert (Starter und Dateifenster melden es) | nein | nein |
+| andere Apps | nein: die App öffnet sich dort | nein | nein |
 
 ## Prüfung
 
@@ -101,7 +124,13 @@ ihre eigene Aktivität (App und Titel, ohne Datei).
 | `platform/ultar-mobile/tests/clicks.rs` | Kachel, Karte, Halten + Wischen, Auswahl, Zurück, jeder Hinweis-Knopf |
 | `platform/ultar-mobile/tests/mesh_conformance.rs` | Tafeln `CompactMeshSend`, `CompactMeshIncoming` |
 | `platform/ultar-mobile/tests/mesh_e2e.rs` | echter Compositor + Bus mit Stellvertreter-Mesh |
-| `system/services/ultar-mesh/tests/handoff.rs` | `mesh.received` für eine angekommene Datei |
+| `system/services/ultar-mesh/tests/handoff.rs` | `mesh.received` für eine angekommene Datei; das Fenster vorn entscheidet |
+| `system/services/ultar-mesh/tests/files_gate.rs` | die offene Datei und der Entwurf reisen über den echten Starter-Code |
+| `system/services/ultar-mesh/tests/process.rs` | zwei Dienste als Prozesse: annehmen, ablehnen, Token, die hier passende App |
+| `system/core/ultar-launcher/tests/drafts.rs`, `handover_apps.rs`, `from_window.rs` | Entwurf nur versiegelt und nach der Geste; eigene Bereiche; gewählter Speicherort |
+| `platform/ultar-pick/tests/continued.rs` | was ein Fenster meldet: Datei, Stelle, Entwurf, nichts, Ende |
+| `tests/continue_at.rs` in `ultar-editor`, `ultar-doc`, `ultar-media`; `tests/pick.rs` in `ultar-sheet`, `ultar-pdf` | jede App: öffnen an der Stelle, Entwurf |
+| `external/ibis-office/pick/tests/shown.rs`, `host/tests/refusal.rs` | Ultar Office: Dateifenster und Starter melden das Dokument |
 | `platform/ultar-mobile/tests/handoff_flow.rs` | zwei echte `ultar-mesh`-Dienste, je ein Bus: Geste am Telefon → Angebot → echte Dialog-Ansicht des Rechners, Annehmen gedrückt → Start derselben App an derselben Stelle (`#line=3`) → Hinweis „geöffnet“ am Telefon |
 
 Die Konformanz-Tests sind in `tools/design-conformance/run.sh` eingetragen; die Tafel-Listen kommen aus
@@ -111,8 +140,5 @@ Nicht gelaufen: auf einem Gerät; zwischen zwei echten Geräten.
 
 ## Offen
 
-* siehe OFFEN-PLAN 6.4 – „Dort weitermachen“: Dialog der empfangenden Seite nach Tafel, Browser, Ultar Office,
-  ungespeicherte Änderungen.
-* siehe OFFEN-PLAN 6.2 – zwei echte Geräte.
-* siehe OFFEN-PLAN Abschnitt D – Vom Telefon aus reist die angebotene Datei der App nicht mit.
+* siehe OFFEN-PLAN 6.4, 6.2 – zwei echte Geräte.
 * siehe OFFEN-PLAN 6.12 – Übergabe: benannte Abweichungen von den Tafeln.

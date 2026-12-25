@@ -74,9 +74,19 @@ pub struct Rw {
 /// kernel's own drivers give them (`usb<n>`, `sd<n>`; as `ultar-hal-linux`
 /// `Medium::of_kernel_mount`), or a driver process's disk behind a USB or SD host controller.
 pub fn removable(disk: usize) -> bool {
-    let name = BLOCK.lock().get(disk).map(|d| d.name()).unwrap_or_default();
+    let (name, view) = BLOCK.lock().get(disk).map(|d| (d.name(), d.laufwerk())).unwrap_or_default();
+    // an opened encrypted drive: as the disk it lies on
+    if let Some(v) = view {
+        return v.writable();
+    }
     let numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     name.strip_prefix("usb").is_some_and(numeric) || name.strip_prefix("sd").is_some_and(numeric) || crate::svcdev::pci::block::removable(disk)
+}
+
+/// Whether the file system at sector `start` of `disk` is written: on a removable disk, or in a partition this system
+/// made on a built-in one (`fs_late::own`). What other systems made there is only read.
+pub fn writable(disk: usize, start: u64) -> bool {
+    removable(disk) || super::fs_late::own(disk, start)
 }
 
 impl Rw {
@@ -84,10 +94,10 @@ impl Rw {
     pub fn disk(&self) -> usize {
         self.disk
     }
-    /// The writable FAT or exFAT volume at sector `start` of a removable `disk` (repaired first
+    /// The writable FAT or exFAT volume at sector `start` of `disk` ([`writable`]; repaired first
     /// when it is marked dirty); the line for the log.
     pub fn probe(disk: usize, start: u64) -> Option<(Rw, &'static str, bool)> {
-        if !removable(disk) {
+        if !writable(disk, start) {
             return None;
         }
         let mut part = Part { disk, start };

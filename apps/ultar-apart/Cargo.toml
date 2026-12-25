@@ -1,0 +1,18 @@
+[package]
+name = "ultar-apart"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "An app reads hostile input in a process apart: a helper without rights that can be stopped at any moment"
+
+[dependencies]
+# the safe calls with which the helper gives up its rights: no new privileges, the system call
+# filter, resource limits (as Files' RAR unpacker does)
+ultar-sys = { path = "../../system/hal/ultar-sys" }
+
+# The helper of the tests: what a program does that was started with its flag.
+[[bin]]
+name = "ultar-apart-probe"
+path = "tests/helpers/probe.rs"
+test = false

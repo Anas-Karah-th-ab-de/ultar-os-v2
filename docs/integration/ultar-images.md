@@ -1,6 +1,6 @@
 # ultar-images – the picture viewer (app id `images`)
 
-Status: 2026-12-24 (SVG, TIFF; branch `offen/w3-datei`, Linux) / 2026-12-23 (animations, pinch; branch `offen/prod-apps2`, Linux) / 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 24 unit and window tests green, text recognition with a stand-in)
+Status: 2026-12-24 (printing; branch `offen/w4-medien`, Linux) / 2026-12-24 (SVG, TIFF; branch `offen/w3-datei`, Linux) / 2026-12-23 (animations, pinch; branch `offen/prod-apps2`, Linux) / 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 24 unit and window tests green, text recognition with a stand-in)
 
 ## Purpose
 
@@ -34,7 +34,8 @@ buttons in thumb reach (before: four buttons in one bar, the German words were c
 ## Behaviour and limits
 
 - Opens the picture Files hands over (`files://<area>/<path>`, `ULTAR_OPEN_URI`): PNG, JPEG, GIF, WebP, BMP, ICO,
-  TIFF (its first page) and SVG (UTF-8; not `.svgz`).
+  TIFF (its first page) and SVG (UTF-8; not `.svgz`). While it runs another picture opens in a second window, a process of
+  its own in the same cell (`[open] extra_process`, OFFEN-PLAN 2.7, since 2026-12-24); the app stores nothing the two could spoil.
 - Animations (GIF, WebP, APNG) play as often as the file says (`decode::film`; at most 128 MiB of pictures and 2000 of
   them, else the first picture stands); with "less motion" (`accessibility.reduce_motion`) they stand still.
 - Touch: one finger moves the picture, two pinch it; the point between the fingers stays between them.
@@ -53,10 +54,18 @@ buttons in thumb reach (before: four buttons in one bar, the German words were c
 woken by the call) and marks the lines found on the picture. A click on a line copies it; the text
 bar copies everything, or everything as a table (`ReadOutcome::plain()` / `table()`).
 
+### Printing (2026-12-24, OFFEN-PLAN 11.20)
+
+"More" › "Print" and Ctrl+P (`app_print.rs`, `paper.rs`) print the picture as it is turned in the window, an
+animation with the picture shown: one A4 page, upright or lying as the picture is, as large as the page allows and
+never larger than 96 pixels per inch; what shines through is white. The dialog is the shared one
+(`apps/ultar-printing`, `ultar-print.md`).
+
 ### Security
 
 - The app only reads: its manifest asks for the places read-only, without network; on the bus it may
-  only call `ocr.read` (policy rule `app.images`, asserted in `ultar-busd/src/policy_tests.rs`).
+  only call `ocr.read` and `print.*` (policy rule `app.images`, asserted in `ultar-busd/src/policy_tests.rs` and
+  `policy_documents_tests.rs`).
 - The picture and its folder are opened below `$ULTAR_AREAS` one name at a time with
   `openat(O_NOFOLLOW)`; a link (to a file, a folder, or as an area) is never followed, a pipe or device
   is not opened. Every URI is hostile input (`..`, encoded `/`, control characters, other schemes).
@@ -70,7 +79,7 @@ bar copies everything, or everything as a table (`ReadOutcome::plain()` / `table
 
 ### Not there
 
-HEIC/AVIF, printing, "set as background", editing (crop, turn the file), a slide show.
+HEIC/AVIF, "set as background", editing (crop, turn the file), a slide show.
 
 ## Verification
 

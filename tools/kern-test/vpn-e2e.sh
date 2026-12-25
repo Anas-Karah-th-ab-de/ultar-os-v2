@@ -6,8 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
-RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release -p ultar-vpnd --example vpnprobe --target x86_64-unknown-linux-gnu
-BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/examples/vpnprobe"
+source tools/kern-test/gate-bin.sh; gate_bin VPN-E2E "${CARGO_TARGET_DIR:-target}" -p ultar-vpnd --example vpnprobe
+BIN="$BIN/examples/vpnprobe"
 WORK=$(mktemp -d); trap 'kill "${FAR:-}" 2>/dev/null; rm -rf "$WORK"' EXIT
 cp "$IMG" "$WORK/esp.img"; strip -o "$WORK/vpnprobe" "$BIN"; mcopy -o -i "$WORK/esp.img" "$WORK/vpnprobe" ::/bin/
 PORT=$((20000 + RANDOM % 20000)); "$BIN" server "$PORT" > "$WORK/far.log" 2>&1 & FAR=$!

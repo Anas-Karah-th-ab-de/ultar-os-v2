@@ -190,6 +190,11 @@ pub struct Activity {
 pub struct SetActivity {
     /// The activity.
     pub activity: Option<Activity>,
+    /// Which window of the app says so: a number of the app's own (its process id). What each
+    /// window said is kept apart. `None`: a program from another system can only say which file
+    /// it opened, not where it shows it or when it closed it (Ultar Office): its word counts for
+    /// a window whose title names the file. (Version 2; the shell names no window)
+    pub window: Option<u32>,
 }
 
 /// How an activity arrives on the other device.
@@ -269,6 +274,8 @@ pub struct HandoffIncoming {
     pub from_kind: DeviceKind,
     /// Size of the file that would arrive, in bytes.
     pub size: Option<u64>,
+    /// The file is a draft: changes the other device has not saved. (Version 2)
+    pub draft: bool,
 }
 
 /// `mesh.handoff_answer` – the person's answer to a [`HandoffIncoming`].
@@ -364,12 +371,10 @@ version_one!(
     Unpair,
     SetRights,
     Activity,
-    SetActivity,
     Target,
     HandoffSend,
     OfferCancel,
     SendOutcome,
-    HandoffIncoming,
     HandoffAnswer,
     HandoffProgress,
     HandoffTargets,
@@ -384,6 +389,14 @@ impl Topic for MeshState {
     const RETAINED: bool = true;
 }
 
+impl Message for SetActivity {
+    // 2: which window says it (25.12.2026)
+    const VERSION: u16 = 2;
+}
+impl Message for HandoffIncoming {
+    // 2: whether the file is a draft (25.12.2026)
+    const VERSION: u16 = 2;
+}
 impl Topic for HandoffIncoming {
     const TOPIC: &'static str = "mesh.handoff_incoming";
     const RETAINED: bool = false;

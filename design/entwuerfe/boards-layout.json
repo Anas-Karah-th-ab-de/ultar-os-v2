@@ -5,5 +5,103 @@
   "w": 1280,
   "h": 800,
   "title": "ENTWURF (Freigabe offen) · Installer · Schritt Platte: „Ultar OS reparieren“ – vorhandenes Ultar erkannt, System neu, Daten und Partitionstabelle bleiben; Bestätigung durch Eintippen des Plattennamens; Hinweis Wiederherstellungsschlüssel (ENTWURF, Freigabe offen)"
+ },
+ "EditorTabs.dc.html": {
+  "x": 0,
+  "y": 920,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Texteditor · dunkel · Arabisch: ein Reiter je Dokument (Punkt = ungespeichert, Schließen am Reiter), „+“, „Alle Reiter“ mit der Liste, wenn die Leiste zu schmal ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "EditorClosing.dc.html": {
+  "x": 1040,
+  "y": 920,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Texteditor · hell · Englisch: Schließen des Fensters mit mehreren ungespeicherten Dokumenten, eine Frage für alle (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintDialog.dc.html": {
+  "x": 0,
+  "y": 1680,
+  "w": 960,
+  "h": 688,
+  "title": "ENTWURF (Freigabe offen) · Druckdialog · dunkel · Arabisch: Drucker, Exemplare, Seiten mit Auswahl, beidseitig, Farbe; Hinweis, wenn der Drucker nicht verschlüsseln kann (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintDialogPhone.dc.html": {
+  "x": 1040,
+  "y": 1680,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Druckdialog am Handy · hell · Englisch: verschlüsselter Drucker (kein Hinweis), Seiten, die es nicht gibt, werden am Feld gesagt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PrintKey.dc.html": {
+  "x": 1480,
+  "y": 1680,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · dunkel · Englisch: der Drucker zeigt einen anderen Schlüssel als beim Hinzufügen – erst nach dem Ja wird gesendet; „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfHeld.dc.html": {
+  "x": 0,
+  "y": 2600,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · dunkel · Arabisch: gegriffene Anmerkung mit Rahmen und vier Ecken; die Bearbeiten-Leiste zeigt, was damit geht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfHeldPhone.dc.html": {
+  "x": 1040,
+  "y": 2600,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · PDF am Handy · hell · Englisch: ein Tippen greift, das nächste Ziehen verschiebt statt zu blättern; Griffweite 44 Punkte je Ecke (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfSignField.dc.html": {
+  "x": 1480,
+  "y": 2600,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · hell · Englisch: ein leeres Unterschriftsfeld des Dokuments fragt nach dem Namen, der darin stehen soll; danach fragt der Systemdialog (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "MediaEmpty.dc.html": {
+  "x": 0,
+  "y": 3520,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "LeaveSession.dc.html": {
+  "x": 0,
+  "y": 4280,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Desktop · dunkel · Arabisch: „Abmelden“ und „Benutzer wechseln“ (Menü Ein/Aus) beenden die Apps – die Frage nennt die offenen; ohne offene App entfällt sie. „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "LockedOthers.dc.html": {
+  "x": 1520,
+  "y": 4280,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anmeldebildschirm · hell · Englisch: die gesperrte Sitzung gehört Anas; andere Konten werden nicht angeboten, eine Zeile sagt warum (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "LoginOpening.dc.html": {
+  "x": 3040,
+  "y": 4280,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anmeldebildschirm · dunkel · Arabisch: nach dem Abmelden stehen alle Konten da; erst wenn Dateien und App-Daten der neuen Person liegen, geht der Schirm auf – misslingt das, bleibt er mit dem Grund stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactSignOut.dc.html": {
+  "x": 4560,
+  "y": 4280,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: „Abmelden“ im Menü Ein/Aus (nur, wenn noch jemand ein Konto hat) nennt die offenen Apps und fragt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactSignIn.dc.html": {
+  "x": 5000,
+  "y": 4280,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Englisch: nach dem Abmelden wählt man, wer sich anmeldet; an einer gesperrten Sitzung stehen die anderen nicht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  }
 }

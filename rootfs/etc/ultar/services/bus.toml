@@ -39,6 +39,7 @@ args = [
     "--listen", "/run/ultar/bus/calendard.sock=system.calendard", "--mode", "0660", "--group", "822", "--max-connections", "4",
     "--listen", "/run/ultar/bus/audiod.sock=system.audiod", "--mode", "0660", "--group", "823", "--max-connections", "4",
     "--listen", "/run/ultar/bus/mediad.sock=system.mediad", "--mode", "0660", "--group", "824", "--max-connections", "4",
+    "--listen", "/run/ultar/bus/reader.sock=system.reader", "--mode", "0660", "--group", "878", "--max-connections", "2",
     "--listen", "/run/ultar/bus/captured.sock=system.captured", "--mode", "0660", "--group", "825", "--max-connections", "4",
     "--listen", "/run/ultar/bus/ocrd.sock=system.ocrd", "--mode", "0660", "--group", "845", "--max-connections", "2",
     "--listen", "/run/ultar/bus/netd.sock=system.netd", "--mode", "0660", "--group", "826", "--max-connections", "4",
@@ -52,11 +53,16 @@ args = [
     "--listen", "/run/ultar/bus/contactsd.sock=system.contactsd", "--mode", "0660", "--group", "847", "--max-connections", "2",
     # Document signing (853): the signing keys of the people.
     "--listen", "/run/ultar/bus/docsignd.sock=system.docsignd", "--mode", "0660", "--group", "853", "--max-connections", "2",
+    # Time stamps for signatures (879): the way to the provider, asked by the signing service.
+    "--listen", "/run/ultar/bus/stampd.sock=system.stampd", "--mode", "0660", "--group", "879", "--max-connections", "2",
     # Printing (854): the printers the person added.
     "--listen", "/run/ultar/bus/printd.sock=system.printd", "--mode", "0660", "--group", "854", "--max-connections", "2",
     "--listen", "/run/ultar/bus/taskd.sock=system.taskd", "--mode", "0660", "--group", "860", "--max-connections", "2",
     # Folder watch (864, OFFEN-PLAN 5.10): the ids of watched folders with something new.
     "--listen", "/run/ultar/bus/folderwatch.sock=system.folderwatch", "--mode", "0660", "--group", "864", "--max-connections", "2",
+    # Sign-in to a network with 802.1X (877, OFFEN-PLAN 8.5): only the network service calls it.
+    "--listen", "/run/ultar/bus/eapd.sock=system.eapd", "--mode", "0660", "--group", "877", "--max-connections", "2",
+    "--listen", "/run/ultar/bus/apptestd.sock=system.apptestd", "--mode", "0660", "--group", "880", "--max-connections", "2",
     # The developer access's switch (850, ultar-sshd schalter; OFFEN-PLAN 7.6).
     "--listen", "/run/ultar/bus/sshd.sock=system.sshd", "--mode", "0660", "--group", "850", "--max-connections", "2",
     # Device mesh (833), helper (834), the language model's bus face (835).
@@ -96,7 +102,7 @@ user = 801
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-groups = [802, 803, 804, 805, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 829, 833, 834, 835, 859, 837, 839, 840, 841, 842, 843, 844, 845, 846, 847, 850, 853, 854, 860, 864]
+groups = [802, 803, 804, 805, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 829, 833, 834, 835, 859, 837, 839, 840, 841, 842, 843, 844, 845, 846, 847, 850, 853, 854, 860, 864, 877, 878, 879, 880]
 public_dirs = ["/run/ultar/bus", "/run/ultar/appbus"]
 notify = true
 after = ["logd"]

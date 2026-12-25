@@ -10,18 +10,20 @@ mod jobs;
 
 use device::{call, pair, Device, Setup};
 use std::os::fd::AsFd;
-use ultar_bus::messages::launcher::{FileOffer, FileOfferArm, FileTicket, Role, Start};
+use ultar_bus::messages::launcher::{
+    FileOffer, FileOfferArm, FileTicket, OpeningWaits, TakeOpening,
+};
 use ultar_bus::messages::mesh::{
     Activity, HandoffIncoming, HandoffProgress, HandoffSend, HandoffTargets, OfferState, SendFile,
     SendOutcome, SetActivity, Stage,
 };
+use ultar_bus::TypedSubscription;
 use ultar_svckit::testkit::{free_port, wait_until, WAIT};
 
 const MESH: &str = "system.mesh";
 
-/// Two paired devices. Their launchers know no app when the meshes start, as on a device: there
-/// the image's apps are registered after the launcher, and the mesh starts with the bus.
-fn two(tag: &str) -> (Device, Device, String) {
+/// Two paired devices on which nothing is installed yet.
+fn met(tag: &str) -> (Device, Device, String) {
     let (port_a, port_b) = (free_port(), free_port());
     let b = Device::new(&format!("{tag}-b"), "Desk", port_b, &Setup::default());
     let to_b = Setup {
@@ -30,6 +32,13 @@ fn two(tag: &str) -> (Device, Device, String) {
     };
     let a = Device::new(&format!("{tag}-a"), "Lap", port_a, &to_b);
     let id = pair(&a, &b, "Desk");
+    (a, b, id)
+}
+
+/// Two paired devices. Their launchers know no app when the meshes start, as on a device: there
+/// the image's apps are registered after the launcher, and the mesh starts with the bus.
+fn two(tag: &str) -> (Device, Device, String) {
+    let (a, b, id) = met(tag);
     for device in [&a, &b] {
         device.install("editor");
         device.install("files");
@@ -97,62 +106,121 @@ fn a_file_chosen_in_files_arrives_through_both_launchers_also_after_one_crashed(
     arrives(&b, "bericht.pdf", &bytes);
 }
 
-#[test]
-fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
-    let (a, b, desk) = two("weiter");
-    let letter = a.write("documents/brief.txt", b"Liebe Leserin,\nzweite Zeile\n");
-    let uri = "files://documents/brief.txt#line=2".to_owned();
-    let start = Start {
-        app: "editor".into(),
-        role: Role::Ui,
-        activation_token: None,
-        uri: Some(uri.clone()),
-        new_window: false,
-    };
-    assert!(call(&a.shell, &start).unwrap().opened);
-    assert_eq!(a.opened("editor"), uri);
-    // the editor shows it: offers the open file and reports it
-    let open = std::fs::File::open(&letter).unwrap();
-    let offer = FileOffer {
-        service: MESH.to_owned(),
-    };
-    let offered = a.editor.call_with_fds(&offer, &[open.as_fd()], WAIT);
-    let report = SetActivity {
-        activity: Some(Activity {
-            app: "editor".into(),
-            title: "brief.txt".into(),
-            uri: Some(uri),
-            file: Some(offered.unwrap().0.offer),
-        }),
-    };
-    assert!(call(&a.editor, &report).unwrap().ok);
-    let incoming = b.shell.subscribe::<HandoffIncoming>().unwrap();
-    let progress = a.shell.subscribe::<HandoffProgress>().unwrap();
-    let over = HandoffSend {
-        target: Some(desk.clone()),
-    };
-    // this device hears that the other one has the editor now, over the channel that stands
+/// The other device `desk` can be offered what is open here.
+fn offers(a: &Device, desk: &str) -> HandoffSend {
+    // this device hears that the other one has the app now, over the channel that stands
     assert!(wait_until(WAIT, || {
         let known = call(&a.shell, &HandoffTargets).unwrap().targets;
         known
             .iter()
             .any(|t| t.device == desk && t.stage == Stage::State)
     }));
+    HandoffSend {
+        target: Some(desk.to_owned()),
+    }
+}
+
+/// The person of `a` writes a letter in the editor and goes on with it on `desk`, where the
+/// person says yes; the address the letter has here.
+fn goes_on(a: &Device, b: &Device, desk: &str) -> String {
+    let letter = a.write("documents/brief.txt", b"Liebe Leserin,\nzweite Zeile\n");
+    let uri = "files://documents/brief.txt#line=2".to_owned();
+    a.start("editor", Some(&uri));
+    assert_eq!(a.opened("editor"), uri);
+    // the editor shows it: offers the open file and reports it
+    let open = std::fs::File::open(&letter).unwrap();
+    let offer = FileOffer {
+        service: MESH.to_owned(),
+        draft: None,
+        place: None,
+    };
+    let offered = a.editor.call_with_fds(&offer, &[open.as_fd()], WAIT);
+    let report = SetActivity {
+        activity: Some(Activity {
+            app: "editor".into(),
+            title: "brief.txt".into(),
+            uri: Some(uri.clone()),
+            file: Some(offered.unwrap().0.offer),
+        }),
+        window: Some(1),
+    };
+    assert!(call(&a.editor, &report).unwrap().ok);
+    let incoming = b.shell.subscribe::<HandoffIncoming>().unwrap();
+    let over = offers(a, desk);
     // without the person's gesture the launcher hands nothing over
     assert_eq!(call(&a.shell, &over).unwrap(), SendOutcome::NoActivity);
     call(&a.shell, &FileOfferArm).unwrap();
     let SendOutcome::Offered { target, .. } = call(&a.shell, &over).unwrap() else {
         panic!("not offered");
     };
-    assert_eq!((target.device, target.stage), (desk, Stage::State));
+    assert_eq!((target.device.as_str(), target.stage), (desk, Stage::State));
     let asked = b.accept(&incoming);
     assert_eq!(
         (asked.app.as_str(), asked.title.as_str()),
         ("editor", "brief.txt")
     );
+    uri
+}
+
+/// What this device hears of a hand-over in the end.
+fn ends(progress: &TypedSubscription<HandoffProgress>) -> OfferState {
+    loop {
+        let state = progress.recv_timeout(WAIT).unwrap().state;
+        if matches!(state, OfferState::Opened | OfferState::Failed) {
+            return state;
+        }
+    }
+}
+
+#[test]
+fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
+    let (a, b, desk) = two("weiter");
+    let progress = a.shell.subscribe::<HandoffProgress>().unwrap();
+    goes_on(&a, &b, &desk);
     assert_eq!(b.opened("editor"), "files://downloads/brief.txt#line=2");
     arrives(&b, "brief.txt", b"Liebe Leserin,\nzweite Zeile\n");
-    assert!(wait_until(WAIT, || {
-        matches!(progress.try_recv(), Ok(Some(p)) if p.state == OfferState::Opened)
-    }));
+    assert_eq!(ends(&progress), OfferState::Opened);
+}
+
+/// OFFEN-PLAN 2.7: until 2026-12-24 a hand-over to an app that runs there ended as "failed" here.
+#[test]
+fn what_is_handed_over_opens_also_in_an_app_that_runs_there_already() {
+    let (a, b, desk) = met("laeuft");
+    // as the editor's and the browser's manifests say it
+    let window = "schemes = [\"files\"]\nmulti_window = true\nextra_process = true\n";
+    let tab = "schemes = [\"https\"]\nmulti_window = true\nrunning = true\n";
+    for device in [&a, &b] {
+        device.install_with("editor", window);
+        device.install_with("browser", tab);
+    }
+    let progress = a.shell.subscribe::<HandoffProgress>().unwrap();
+    b.start("editor", None);
+    b.start("browser", None);
+    // the editor there gets another window
+    goes_on(&a, &b, &desk);
+    assert_eq!(b.opened("editor"), "files://downloads/brief.txt#line=2");
+    assert_eq!(ends(&progress), OfferState::Opened);
+    // the browser there keeps its one process and fetches the page
+    let page = "https://example.org/seite?a=1";
+    let shows = |uri: Option<&str>| SetActivity {
+        activity: Some(Activity {
+            app: "browser".into(),
+            title: "Seite".into(),
+            uri: uri.map(str::to_owned),
+            file: None,
+        }),
+        window: Some(1),
+    };
+    assert!(call(&a.browser, &shows(Some(page))).unwrap().ok);
+    // the person has it in front now
+    assert!(call(&a.shell, &shows(None)).unwrap().ok);
+    let waits = b.browser.subscribe::<OpeningWaits>().unwrap();
+    let incoming = b.shell.subscribe::<HandoffIncoming>().unwrap();
+    let sent = call(&a.shell, &offers(&a, &desk)).unwrap();
+    assert!(matches!(sent, SendOutcome::Offered { .. }), "{sent:?}");
+    assert_eq!(b.accept(&incoming).app, "browser");
+    assert_eq!(waits.recv_timeout(WAIT).unwrap().app, "browser");
+    let taken = call(&b.browser, &TakeOpening {}).unwrap();
+    assert_eq!(taken.uri.as_deref(), Some(page));
+    assert_eq!(ends(&progress), OfferState::Opened);
 }

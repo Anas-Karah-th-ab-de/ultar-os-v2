@@ -1,10 +1,14 @@
-//! Reading the screen from the compositor (right `ui.capture`), one connection for the
-//! whole session. While the session is locked the compositor sends nothing: that is how a
-//! lock is noticed, and the gate (injecting the viewer's input) opens only after the first
-//! piece of a fresh picture arrived, so nothing is ever typed into a lock screen.
+//! The screen (right `ui.capture`) or the one window the person chose (right
+//! `ui.remote-input`) as the compositor shows it, and the viewer's hand on it: one connection
+//! for the whole session, its end lets go of everything held. While the session is locked
+//! the compositor sends no picture: that is how a lock is noticed. The viewer's input goes
+//! out only after the first piece of a fresh picture arrived, and the compositor takes none
+//! while locked, so nothing is ever typed into a lock screen.
 
+use crate::input;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use ultar_bus::messages::mesh_view::RemoteInput;
 use ultar_surface::client::Client;
 use ultar_surface::proto::{Event, OutputId, Request};
 
@@ -15,7 +19,7 @@ pub const NEXT_PIECE: Duration = Duration::from_secs(5);
 /// Largest picture accepted (8K).
 pub const MAX_SIDE: u32 = 8192;
 
-/// A picture of the whole screen: `width * height` pixels `B, G, R, X`.
+/// A picture: `width * height` pixels `B, G, R, X`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     /// Width.
@@ -31,15 +35,18 @@ pub struct Frame {
 pub enum ScreenError {
     /// The compositor sent nothing in time: the session is locked.
     Locked,
-    /// No compositor, no output, or something malformed.
+    /// No compositor, no output, the window closed, or something malformed.
     Gone,
 }
 
-/// A screen that can be looked at.
+/// A screen that can be looked at and operated.
 pub trait Screen: Send {
-    /// Takes a picture. `gate` is called once the picture has begun to arrive (so the
-    /// screen is not locked) and before it is complete: the caller injects input there.
-    fn grab(&mut self, gate: &mut dyn FnMut()) -> Result<Frame, ScreenError>;
+    /// Takes a picture. Once it has begun to arrive (so the session is not locked) and
+    /// before it is complete, everything `inputs` has is carried out, in order.
+    fn grab(
+        &mut self,
+        inputs: &mut dyn FnMut() -> Option<RemoteInput>,
+    ) -> Result<Frame, ScreenError>;
 }
 
 /// Puts the chunks of one picture together, checking every one.
@@ -87,15 +94,19 @@ impl Assembler {
     }
 }
 
-/// The compositor's primary output.
+/// The compositor's primary output, or one window of it.
 pub struct Compositor {
     client: Client,
     output: OutputId,
+    /// The window the person chose; 0: the whole output.
+    window: u32,
+    /// The window was brought to the front (once, when the view begins).
+    raised: bool,
 }
 
 impl Compositor {
-    /// Connects to the compositor at `socket` and picks the primary output.
-    pub fn open(socket: &Path) -> Result<Self, ScreenError> {
+    /// Connects to the compositor at `socket` for `window`, or for the primary output.
+    pub fn open(socket: &Path, window: Option<u32>) -> Result<Self, ScreenError> {
         let mut client = Client::connect(socket, "ultar-screend").map_err(|_| ScreenError::Gone)?;
         let mut outputs = Vec::new();
         // The outputs arrive right after the connection.
@@ -106,17 +117,43 @@ impl Compositor {
         }
         let chosen = outputs.iter().find(|o| o.primary).or(outputs.first());
         let output = chosen.ok_or(ScreenError::Gone)?.id;
-        Ok(Self { client, output })
+        Ok(Self {
+            client,
+            output,
+            window: window.unwrap_or(0),
+            raised: false,
+        })
+    }
+
+    /// Asks for the next picture; its number in the answers.
+    fn ask(&mut self) -> Result<u32, ScreenError> {
+        let (request, id) = if self.window == 0 {
+            let output = self.output;
+            (Request::Capture { output }, output.0)
+        } else {
+            let (window, raise) = (self.window, !self.raised);
+            self.raised = true;
+            (Request::CaptureWindow { window, raise }, window)
+        };
+        self.client.send(&request).map_err(|_| ScreenError::Gone)?;
+        Ok(id)
+    }
+
+    fn carry_out(&mut self, input: RemoteInput) {
+        let window = self.window;
+        for input in input::steps(input).into_iter().flatten() {
+            // A compositor that is gone is noticed at the next piece of the picture.
+            let _ = self.client.send(&Request::ViewerInput { window, input });
+        }
     }
 }
 
 impl Screen for Compositor {
-    fn grab(&mut self, gate: &mut dyn FnMut()) -> Result<Frame, ScreenError> {
-        self.client
-            .send(&Request::Capture {
-                output: self.output,
-            })
-            .map_err(|_| ScreenError::Gone)?;
+    fn grab(
+        &mut self,
+        inputs: &mut dyn FnMut() -> Option<RemoteInput>,
+    ) -> Result<Frame, ScreenError> {
+        let id = self.ask()?;
         let mut picture = Assembler::default();
         let mut first = true;
         loop {
@@ -129,11 +166,13 @@ impl Screen for Compositor {
                     row,
                     data,
                     last,
-                })) if o == self.output.0 => {
+                })) if o == id => {
                     picture.add(width, height, row, &data)?;
                     if first {
                         first = false;
-                        gate();
+                        while let Some(input) = inputs() {
+                            self.carry_out(input);
+                        }
                     }
                     if last {
                         return picture.finish();
@@ -195,7 +234,7 @@ mod tests {
     #[test]
     fn no_compositor_is_gone() {
         assert!(matches!(
-            Compositor::open(Path::new("/nonexistent/ultar.sock")),
+            Compositor::open(Path::new("/nonexistent/ultar.sock"), None),
             Err(ScreenError::Gone)
         ));
     }

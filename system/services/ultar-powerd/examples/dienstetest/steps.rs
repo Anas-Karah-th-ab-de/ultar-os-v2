@@ -66,6 +66,7 @@ fn lock_screen(run: &Run) -> Result<(Client, Arc<AtomicU32>), String> {
 }
 
 fn sign_in(run: &Run, lock: &Client, shell: &Client) -> Result<(), String> {
+    crate::launcher::play(run)?;
     let installer = run.client("system.installer")?;
     let first = SetSecret {
         user: "amal".into(),
@@ -396,13 +397,23 @@ pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
     wifi_and_vpn(&shell)?;
     restart_after_kill(admin, &shell)?;
     crate::helper::all(run)?;
+    crate::test_mode::all(run)?;
     let out = call(&shell, &SignOut {}, "session.sign_out")?;
     if out.outcome != SessionOutcome::Done || locks.load(Ordering::SeqCst) == 0 {
         return Err(format!("sign out {:?}", out.outcome));
     }
     latest::<SessionState>(&shell, "signed out", |s| s.user.is_none())?;
     println!("DIENSTE: signed out behind the lock screen");
-    let off = call(&shell, &PowerOff {}, "power.off")?;
+    off(&shell)
+}
+
+/// The end of a run that signs nobody in (`--cable`).
+pub fn end(run: &Run) -> Result<(), String> {
+    off(&run.client("system.shell")?)
+}
+
+fn off(shell: &Client) -> Result<(), String> {
+    let off = call(shell, &PowerOff {}, "power.off")?;
     if off.outcome != ActionOutcome::Done {
         return Err(format!("power off {:?}", off.outcome));
     }

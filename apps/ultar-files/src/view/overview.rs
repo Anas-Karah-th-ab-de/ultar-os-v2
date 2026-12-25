@@ -25,16 +25,17 @@ const TILE_COMPACT: f32 = 3.0 * Space::S48.points();
 /// Width of the preview pane (boards: 288 = 6 × 48).
 pub const PREVIEW: f32 = 6.0 * Space::S48.points();
 
-fn heading(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
+pub(super) fn heading(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
     let spec = TextSpec::new(typography::BODY).weight(Weight::Semibold);
     ui.add(parent, Text::new(label).spec(spec))
 }
 
-fn muted(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
+pub(super) fn muted(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
     ui.add(parent, Text::new(label).color(ColorRole::TextMuted))
 }
 
-fn page(ui: &mut Ui, main: NodeId) -> Result<NodeId, UiError> {
+/// The scrolling body of a page.
+pub(super) fn page(ui: &mut Ui, main: NodeId) -> Result<NodeId, UiError> {
     let scroll = ui.add_sized(main, Scroll::new(), Sizing::grow(1))?;
     let flex = Flex::column()
         .gap(Space::S16)
@@ -43,7 +44,7 @@ fn page(ui: &mut Ui, main: NodeId) -> Result<NodeId, UiError> {
 }
 
 /// The icon of a file or folder by its place.
-fn loc_icon(loc: &Loc, folder: bool) -> IconId {
+pub(super) fn loc_icon(loc: &Loc, folder: bool) -> IconId {
     if folder {
         return IconId::KindFolder;
     }
@@ -65,8 +66,9 @@ fn loc_icon(loc: &Loc, folder: bool) -> IconId {
 }
 
 /// Where a place lies, in words: the area and the folders above it.
-fn where_of(ui: &Ui, loc: &Loc) -> String {
-    let mut parts = vec![ui.translator().t(loc.area.label_key()).into_owned()];
+pub(super) fn where_of(ui: &Ui, s: &State, loc: &Loc) -> String {
+    let area = super::area_label(s, &loc.area);
+    let mut parts = vec![area.resolve(ui.translator()).into_owned()];
     if let Some(parent) = loc.parent() {
         parts.extend(parent.parts.iter().cloned());
     }
@@ -83,9 +85,9 @@ pub fn build(
 ) -> Result<(), UiError> {
     match s.sides.over.page {
         Page::Start => start(ui, b, main, s, compact),
-        Page::Device => device(ui, b, main, s),
+        Page::Device => device(ui, b, main, s, compact),
         Page::Found => found(ui, b, main, s),
-        Page::Shared => super::outer::shared(ui, b, main, s),
+        Page::Shared => super::shared::build(ui, b, main, s),
         Page::Folder => Ok(()),
     }
 }
@@ -107,8 +109,8 @@ fn start(
         heading(ui, body, Label::key("files.start.pinned"))?;
         let row = ui.add(body, Flex::row().wrap().gap(Space::S8))?;
         for (i, pin) in s.sides.over.start.pins.iter().enumerate() {
-            let name = pin.name().map_or_else(|| pin.area.name(), str::to_owned);
-            let button = Button::new(Label::data(&name)).icon(IconId::KindFolder);
+            let label = super::sides::folder_label(s, pin);
+            let button = Button::new(label).icon(IconId::KindFolder);
             let id = ui.add(row, button)?;
             b.mark(id, Target::Pin(i));
         }
@@ -126,7 +128,7 @@ fn start(
             let tr = ui.translator();
             let sub = format!(
                 "{} · {}",
-                where_of(ui, loc),
+                where_of(ui, s, loc),
                 items::date(*when, s.outside.date_order, tr)
             );
             let item = ListItem::new(Label::data(name))
@@ -146,12 +148,44 @@ fn start(
 
 /// "This device": a tile per storage with how full it is; a drive that can be pulled has
 /// "Eject" beside its name. No drive letters.
-fn device(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
+fn device(
+    ui: &mut Ui,
+    b: &mut Built,
+    main: NodeId,
+    s: &State,
+    compact: bool,
+) -> Result<(), UiError> {
     let body = page(ui, main)?;
     heading(ui, body, Label::key("files.device"))?;
     muted(ui, body, Label::key("files.device.hint"))?;
-    tiles(ui, b, body, s, 3)?;
-    super::outer::device_areas(ui, b, body, s)
+    tiles(ui, b, body, s, if compact { 2 } else { 3 })?;
+    super::outer::device_areas(ui, b, body, s, compact)
+}
+
+/// The tile of an encrypted drive that is closed: what it is and how big, "Unlock…".
+fn closed_tile(
+    ui: &mut Ui,
+    b: &mut Built,
+    card: NodeId,
+    (i, drive): (usize, &crate::service::Closed),
+) -> Result<(), UiError> {
+    let head = ui.add(card, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+    ui.add(head, Icon::new(IconId::Lock))?;
+    let name = Text::new(super::closed_label(ui, drive));
+    ui.add_sized(head, name, Sizing::grow(1))?;
+    muted(ui, card, Label::key("files.locked"))?;
+    let button = Button::new(Label::key("files.unlock")).variant(ButtonVariant::Plain);
+    let unlock = ui.add(card, button)?;
+    b.mark(unlock, Target::Locked(i));
+    Ok(())
+}
+
+/// An empty storage tile in `grid`.
+fn tile(ui: &mut Ui, grid: NodeId, columns: usize) -> Result<NodeId, UiError> {
+    let flex = Flex::column().gap(Space::S8);
+    let card = Card::new().flex(flex.padding(Padding::all(Space::S12)));
+    let width = if columns > 2 { TILE } else { TILE_COMPACT };
+    ui.add_sized(grid, card, Sizing::width(width))
 }
 
 /// The storage tiles, `columns` in a row.
@@ -164,15 +198,7 @@ fn tiles(
 ) -> Result<(), UiError> {
     let grid = ui.add(body, Flex::row().wrap().gap(Space::S12))?;
     for (i, st) in s.sides.over.storages.iter().enumerate() {
-        let card = ui.add_sized(
-            grid,
-            Card::new().flex(
-                Flex::column()
-                    .gap(Space::S8)
-                    .padding(Padding::all(Space::S12)),
-            ),
-            Sizing::width(if columns > 2 { TILE } else { TILE_COMPACT }),
-        )?;
+        let card = tile(ui, grid, columns)?;
         let head = ui.add(card, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
         let drive = s.drives.iter().position(|d| d.area == st.root);
         let (icon, name) = match drive.and_then(|d| s.drives.get(d)) {
@@ -202,6 +228,10 @@ fn tiles(
             muted(ui, card, text)?;
         }
     }
+    for closed in s.sides.over.closed.iter().enumerate() {
+        let card = tile(ui, grid, columns)?;
+        closed_tile(ui, b, card, closed)?;
+    }
     Ok(())
 }
 
@@ -223,7 +253,7 @@ fn found(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiEr
     for (i, (loc, folder)) in s.sides.over.found.iter().enumerate() {
         let item = ListItem::new(Label::data(loc.name().unwrap_or_default()))
             .icon(loc_icon(loc, *folder))
-            .sublabel(Label::data(&where_of(ui, loc)));
+            .sublabel(Label::data(&where_of(ui, s, loc)));
         let id = ui.add(list, item)?;
         b.mark(id, Target::Hit(i));
     }
@@ -269,7 +299,7 @@ pub fn preview(ui: &mut Ui, b: &mut Built, row: NodeId, s: &State) -> Result<(),
             .folder
             .child(&item.entry.name)
             .unwrap_or_else(|_| s.folder.clone());
-        facts.push(("files.prop.place", where_of(ui, &loc)));
+        facts.push(("files.prop.place", where_of(ui, s, &loc)));
     }
     for (key, value) in facts {
         ui.add(

@@ -103,9 +103,15 @@ impl Dialog {
         }
     }
 
-    /// The same dialog with another layout of its content.
+    /// The same dialog with another arrangement of its content. The space inside its card stays
+    /// unless `flex` brings one of its own: an arrangement that only named the gap took it
+    /// away, and title, fields and buttons stuck to the card's edge (G1, 24.12.2026).
     pub fn flex(mut self, flex: Flex) -> Dialog {
+        let inside = self.flex.padding;
         self.flex = flex;
+        if self.flex.padding == Padding::NONE {
+            self.flex.padding = inside;
+        }
         self
     }
 

@@ -12,7 +12,6 @@
 use crate::action::Out;
 use crate::app::App;
 use crate::dialogs::{Ask, Purpose, Then};
-use crate::recovery;
 use crate::state::{is_docx, Doc, DocError};
 use std::path::Path;
 use ultar_office::stamp::{self, Stamp};
@@ -86,8 +85,7 @@ impl App {
         let kept = !self.doc.lossy.is_empty();
         match self.doc.save() {
             Ok(()) => {
-                recovery::remove(self.doc.path.as_deref(), &self.areas);
-                self.io.timer.reset();
+                self.io.recovery.clear();
                 self.message = Some(if kept {
                     Label::key_with("doc.saved_kept", &[("name", &name)])
                 } else {
@@ -113,8 +111,7 @@ impl App {
         let copy = stamp::copy_path(&old).ok_or(DocError::BadName);
         match copy.and_then(|p| self.doc.save_as(&p).map(|()| p)) {
             Ok(path) => {
-                recovery::remove(Some(&old), &self.areas);
-                self.io.timer.reset();
+                self.io.recovery.clear();
                 self.open_uri = crate::place::uri_of(&path, &self.areas);
                 let shown = self.doc.name().unwrap_or_default();
                 self.message = Some(Label::key_with("doc.outside.copied", &[("name", &shown)]));
@@ -254,7 +251,6 @@ impl App {
         match (ended.result, ended.kept) {
             (Ok(()), Some(kept)) => {
                 if ended.new {
-                    recovery::remove(self.doc.path.as_deref(), &self.areas);
                     self.doc.lives_in(kept, &ended.name);
                     // the app has no address for the place the person chose
                     self.open_uri = None;
@@ -263,8 +259,7 @@ impl App {
                 }
                 self.doc.landed(ended.revision);
                 if !self.doc.dirty() {
-                    recovery::remove(None, &self.areas);
-                    self.io.timer.reset();
+                    self.io.recovery.clear();
                 }
                 self.message = Some(Label::key_with("doc.saved", &[("name", &ended.name)]));
                 true

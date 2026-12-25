@@ -22,13 +22,31 @@ pub struct AskHandoff {
     pub size: Option<u64>,
     /// How it would arrive.
     pub stage: Stage,
+    /// The file is a draft: changes the other device has not saved. (Version 2)
+    pub draft: bool,
 }
 
 /// Answer to [`AskHandoff`].
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct HandoffDecision {
     /// The person accepted.
     pub accept: bool,
+    /// [`Stage::RemoteView`]: the one window the other device may see and operate (its id in
+    /// the compositor); `None`: the whole screen.
+    pub window: Option<u32>,
+    /// The compositor's token for the press on Accept: the app that opens what arrived takes
+    /// the keyboard with it.
+    pub activation_token: Option<u64>,
+}
+
+impl HandoffDecision {
+    /// A plain yes or no.
+    pub fn plain(accept: bool) -> HandoffDecision {
+        HandoffDecision {
+            accept,
+            ..HandoffDecision::default()
+        }
+    }
 }
 
 impl Call for AskHandoff {
@@ -38,8 +56,8 @@ impl Call for AskHandoff {
 }
 
 impl Message for AskHandoff {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 impl Message for HandoffDecision {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }

@@ -22,6 +22,10 @@ pub const SERVICE: &str = "tasks";
 pub const MAX_PROCESSES: usize = 2048;
 /// Most network interfaces one [`SnapshotReply`] lists.
 pub const MAX_INTERFACES: usize = 16;
+/// Most processors whose own load one [`SnapshotReply`] lists.
+pub const MAX_CORES: usize = 256;
+/// Most disks one [`SnapshotReply`] lists.
+pub const MAX_DISKS: usize = 16;
 /// Most services one [`ServicesReply`] lists.
 pub const MAX_SERVICES: usize = 256;
 /// Longest process or service name carried (bytes; longer ones are cut on a char boundary).
@@ -105,6 +109,10 @@ pub struct Process {
     pub memory_bytes: u64,
     /// Threads.
     pub threads: u32,
+    /// Bytes per second the disks read for it since the last snapshot.
+    pub read_per_s: u64,
+    /// Bytes per second the disks wrote for it.
+    pub written_per_s: u64,
     /// `true` when this is the process the owner's [`End`] or [`ServiceControl`] acts on
     /// (an app's first process, a service's main process).
     pub main: bool,
@@ -125,6 +133,23 @@ pub struct Interface {
     pub tx_total: u64,
 }
 
+/// What one disk does.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Disk {
+    /// Name the kernel gives it (`nvme0`, `usb0-0`).
+    pub name: String,
+    /// Bytes per second read since the last snapshot.
+    pub read_per_s: u64,
+    /// Bytes per second written.
+    pub written_per_s: u64,
+    /// Bytes read since the start.
+    pub read_total: u64,
+    /// Bytes written since the start.
+    pub written_total: u64,
+    /// Share of the time it worked, tenths of a percent.
+    pub busy_permille: u32,
+}
+
 /// `tasks.snapshot` – how busy the machine is and what runs on it.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Snapshot {}
@@ -139,6 +164,9 @@ pub struct SnapshotReply {
     pub processors: u32,
     /// Load of all processors together in tenths of a percent (`None`: not measured yet).
     pub cpu_permille: Option<u32>,
+    /// Load of each processor in tenths of a percent, in their order (at most [`MAX_CORES`];
+    /// empty: not measured yet).
+    pub cores: Vec<u32>,
     /// Memory of the machine, bytes.
     pub memory_total: u64,
     /// Memory still to be had, bytes.
@@ -146,8 +174,13 @@ pub struct SnapshotReply {
     /// Share of time the graphics unit worked, tenths of a percent (`None`: the kernel
     /// measures none, or not measured yet).
     pub gpu_permille: Option<u32>,
+    /// Memory the programs' graphics buffers hold, bytes (`None`: no graphics unit computes
+    /// here). It is part of the machine's memory: the unit has none of its own.
+    pub gpu_memory_bytes: Option<u64>,
     /// Network interfaces (at most [`MAX_INTERFACES`]; the loopback left out).
     pub interfaces: Vec<Interface>,
+    /// Disks (at most [`MAX_DISKS`]).
+    pub disks: Vec<Disk>,
     /// Processes, the busiest first (at most [`MAX_PROCESSES`]).
     pub processes: Vec<Process>,
 }
@@ -168,14 +201,14 @@ pub enum Start {
 pub struct Service {
     /// Name in the service files.
     pub name: String,
-    /// State word of the service manager (`running`, `stopped`, …;
+    /// State word of the service manager (`running`, `resting`, `stopped`, …;
     /// `crate::messages::init::ServiceState::word`).
     pub state: String,
     /// Main process while it runs (0 otherwise).
     pub pid: u32,
     /// User id it runs as.
     pub uid: u32,
-    /// Starts after the first one.
+    /// Starts after the first one that were not a wake from its rest.
     pub restarts: u32,
     /// How it is started.
     pub start: Start,
@@ -293,12 +326,16 @@ pub struct ServiceControl {
     pub app: bool,
 }
 
+/// 2: load of each processor, disks, graphics memory (2026-12-25).
+impl Message for SnapshotReply {
+    const VERSION: u16 = 2;
+}
+
 macro_rules! messages {
     ($($t:ty),*) => {$(impl Message for $t { const VERSION: u16 = 1; })*};
 }
 messages!(
     Snapshot,
-    SnapshotReply,
     Services,
     ServicesReply,
     End,
@@ -346,7 +383,17 @@ mod tests {
             cpu_permille: u32::MAX,
             memory_bytes: u64::MAX,
             threads: u32::MAX,
+            read_per_s: u64::MAX,
+            written_per_s: u64::MAX,
             main: true,
+        };
+        let disk = Disk {
+            name: "x".repeat(MAX_NAME),
+            read_per_s: u64::MAX,
+            written_per_s: u64::MAX,
+            read_total: u64::MAX,
+            written_total: u64::MAX,
+            busy_permille: u32::MAX,
         };
         let iface = Interface {
             name: "x".repeat(MAX_NAME),
@@ -358,6 +405,8 @@ mod tests {
         let reply = SnapshotReply {
             processes: vec![process; MAX_PROCESSES],
             interfaces: vec![iface; MAX_INTERFACES],
+            cores: vec![u32::MAX; MAX_CORES],
+            disks: vec![disk; MAX_DISKS],
             ..SnapshotReply::default()
         };
         let bytes = encode(&reply).unwrap();

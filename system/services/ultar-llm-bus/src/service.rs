@@ -7,14 +7,15 @@
 use crate::backend::{Asked, Backend, Until};
 use crate::choice::{self, MODEL_KEY};
 use crate::place::{self, PLACE_KEY};
+use crate::seen::Known;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::init::{Switch, ERROR_UNKNOWN_SERVICE};
 use ultar_bus::messages::llm::{
-    AnswersCancelled, CancelAnswers, Complete, CompleteStream, Completion, LlmState, ModelClass,
-    Piece, See, Trouble, MAX_PIECE, MAX_PROMPT, PIECE_EVERY_MS, SERVICE,
+    think_time, AnswersCancelled, CancelAnswers, Complete, CompleteStream, Completion, LlmState,
+    ModelClass, Piece, See, Trouble, MAX_PIECE, MAX_PROMPT, PIECE_EVERY_MS, SERVICE,
 };
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::Topic;
@@ -25,16 +26,9 @@ use ultar_svckit::{Bus, Service};
 pub const TICK: Duration = Duration::from_secs(10);
 /// How long after switching the model service on its first answer is waited for.
 const UP_TIME: Duration = Duration::from_secs(10);
-/// How long the model may take for one short answer, once it is loaded (loading:
-/// `ultar_bus::messages::llm::LOAD_TIME`).
-pub const THINK_TIME: Duration = Duration::from_secs(110);
-
-/// How long the model may take for an answer of `max_tokens`: [`THINK_TIME`], longer for a long
-/// answer (a source file in the workshop) at a tenth of a second per token (the device makes
-/// 14–17 tokens/s with the 35B model).
-pub fn think_time(max_tokens: u32) -> Duration {
-    THINK_TIME.max(Duration::from_millis(u64::from(max_tokens) * 100))
-}
+/// How soon after a question, and how often while a model loads, it is looked at again: whoever
+/// shows where the helper thinks says "the model is loading", and no longer than it does.
+const SOON: Duration = Duration::from_secs(1);
 
 /// The setting the model service follows: the person switched the assistant on.
 pub const ENABLED_KEY: &str = "assistant.enabled";
@@ -46,6 +40,10 @@ const CALL_TIME: Duration = Duration::from_secs(5);
 pub struct LlmBus {
     backend: Backend,
     last: Option<LlmState>,
+    /// What the model service was at the last looks.
+    known: Known,
+    /// It is looked at again in a moment.
+    soon: bool,
     next: u64,
     waiting: Vec<Waiting>,
     /// What the service manager was last told (`None`: nothing yet).
@@ -66,6 +64,8 @@ impl LlmBus {
         Self {
             backend,
             last: None,
+            known: Known::default(),
+            soon: false,
             next: 0,
             waiting: Vec::new(),
             switched: None,
@@ -114,12 +114,30 @@ impl LlmBus {
         let backend = self.backend.clone();
         let choice = self.choice;
         let _ = bus.later(move |_| {
-            let state = backend.state_with(Some(choice));
+            let seen = backend.look(Some(choice));
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
+                let state = service.known.after(seen);
+                if state.loading {
+                    service.look_soon(bus);
+                }
                 if service.last.as_ref() != Some(&state) {
                     bus.retain(&state);
                     service.last = Some(state);
                 }
+            })
+        });
+    }
+
+    /// Looks again in a moment, not only with the next tick (once, however often it is asked).
+    fn look_soon(&mut self, bus: &Bus<'_, Self>) {
+        if self.soon {
+            return;
+        }
+        self.soon = bus.later(move |_| {
+            std::thread::sleep(SOON);
+            Box::new(|service: &mut Self, bus: &Bus<'_, Self>| {
+                service.soon = false;
+                service.look(bus);
             })
         });
     }
@@ -234,6 +252,8 @@ impl LlmBus {
         });
         if started {
             self.waiting.push(Waiting { id, request, stop });
+            // a model that is not in memory is loaded for it
+            self.look_soon(bus);
         } else {
             let _ = request.fail(ErrorCode::ServiceBusy);
         }

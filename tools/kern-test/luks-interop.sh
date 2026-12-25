@@ -6,8 +6,11 @@
 #  2. cryptsetup formats, dm-crypt encrypts -> ultar-luks opens and decrypts the same bytes.
 set -eu
 cd "$(dirname "$0")/../.."
-cargo build --release -q -p ultar-luks
-TOOL="$PWD/target/release/ultar-luks"
+# HOST_BIN=<folder> (vorbau.sh programme): already built
+if [ -n "${HOST_BIN:-}" ]; then TOOL=$(cd "$HOST_BIN" && pwd)/ultar-luks; else cargo build --release -q -p ultar-luks; TOOL="$PWD/target/release/ultar-luks"; fi
+# the mappings are named once for the whole computer: a gate of another runner on it waits (crypt-data.sh)
+exec 7<"$(command -v cryptsetup)"
+flock -w 900 7 || { echo "UMGEBUNG: another gate of this computer has kept the LUKS test mapping for 15 minutes"; exit 75; }
 W=$(mktemp -d)
 trap 'sudo -n cryptsetup close ultar-luks-t1 2>/dev/null || true; sudo -n cryptsetup close ultar-luks-t2 2>/dev/null || true; rm -rf "$W"' EXIT
 PASS="interop-passwort-1"
@@ -45,4 +48,17 @@ if echo falsch | "$TOOL" check "$W/b.img" 2>/dev/null; then
   echo "FEHLER: falsches Passwort angenommen"; exit 1
 fi
 echo "ok 2"
+
+echo "== 3: drives and partitions of other systems (OFFEN-PLAN 9.9b, 9.6a), their data through dm-crypt"
+cat > "$W/dm.sh" <<'E'
+#!/bin/sh
+# <image> <passphrase file> <data>: writes the data through dm-crypt
+set -eu
+name="ultar-luks-l$$"
+sudo -n cryptsetup open --key-file "$2" "$1" "$name"
+sudo -n tee "/dev/mapper/$name" < "$3" > /dev/null || { sudo -n cryptsetup close "$name"; exit 1; }
+sudo -n cryptsetup close "$name"
+E
+chmod +x "$W/dm.sh"
+DM="$W/dm.sh" bash tools/kern-test/luks-laufwerke.sh
 echo "LUKS2-Interop: bestanden"

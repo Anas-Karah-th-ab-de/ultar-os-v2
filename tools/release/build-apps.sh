@@ -4,6 +4,8 @@
 #   <out>/<id>-<version>.manifest.toml   the app's ultar-app.toml + arch + exec (signed bytes later)
 #   <out>/<id>-<version>.payload.tar.gz  <binary> (+ assets): the app's own directory, which the launcher
 #                                        unpacks below its programs root and the app sees at /app
+#   <out>/<id>-<version>.cdx.json        what is in it: SBOM of this one package (tools/ci/paket_sbom.py, OFFEN-PLAN 7.34 e);
+#                                        the licence texts of what is linked into it travel in the payload (lizenzen/)
 #   <out>/apps.tsv                       id, version, key role, file stem
 #   <out>/ultar-catalog.in.toml          the catalogue with @SIZE:/@SHA256: placeholders
 # Signing happens only on the release server (tools/release/vps/publish-store.sh through the
@@ -56,6 +58,7 @@ FEATURE_ARG=()
 RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked --target $TARGET \
   "${PKGS[@]}" "${FEATURE_ARG[@]}" --bins >"$W/build.log" 2>&1 || { tail -30 "$W/build.log"; fail "cargo build"; }
 BIN="${CARGO_TARGET_DIR:-target}/$TARGET/release"
+python3 -I tools/ci/paket_sbom.py baum "$LIST" "$W/baum.txt" >/dev/null || fail "the dependency tree of the apps"
 
 # 2) per app: manifest + payload + catalogue entry
 cat tools/release/catalog/header.toml | sed "s/@DATE@/$(date -u +%F)/" >"$OUT/ultar-catalog.in.toml"
@@ -76,8 +79,9 @@ print(os.path.dirname(p["manifest_path"]))' "$crate")
   [ -n "$id" ] && [ -n "$ver" ] || fail "$man: id/version"
   stem="$id-$ver"
   exec_path="/app/$bin"
-  # Manifest: arch and exec go before the first [table] (TOML: keys after a table belong to it).
-  python3 - "$man" "$ARCH" "$exec_path" >"$OUT/$stem.manifest.toml" <<'PY'
+  # Manifest: arch and exec go before the first [table] (TOML: keys after a table belong to it); the app's names from
+  # its catalogues into [form] (the launcher names it with them when it asks before a change).
+  python3 - "$man" "$ARCH" "$exec_path" <<'PY' | python3 -I tools/release/app-names.py "$dir" >"$OUT/$stem.manifest.toml"
 import sys,re
 text=open(sys.argv[1],encoding="utf-8").read()
 arch,exe=sys.argv[2],sys.argv[3]
@@ -103,6 +107,9 @@ PY
     fi
     [ "$rc" = 0 ] || { tail -20 "$W/payload-$id.log"; fail "$id: prepare-payload.sh"; }
   fi
+  extras=(); for extra in ${more//,/ }; do extras+=("${extra%%/*}"); done
+  python3 -I tools/ci/paket_sbom.py texte "$W/baum.txt" "$P" "$crate" "${extras[@]}" >"$W/texte-$id.log" 2>&1 \
+    || { tail -5 "$W/texte-$id.log"; fail "$id: licence texts"; }
   tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$P" -cf - . | gzip -9n >"$OUT/$stem.payload.tar.gz"
   entry="tools/release/catalog/$id.toml"
   [ -f "$entry" ] || fail "no catalogue entry $entry"
@@ -124,5 +131,6 @@ if [ -n "${ULTAR_STORE_REMOVE:-}" ]; then
   sort -u "$W/remove.list" >"$OUT/remove.list"
   echo "BUILD-APPS: removes $(tr '\n' ' ' <"$OUT/remove.list")"
 fi
+python3 -I tools/ci/paket_sbom.py apps "$LIST" "$W/baum.txt" "$OUT" || fail "the SBOM of a package"
 (cd "$OUT" && sha256sum ./* >SHA256SUMS)
 echo "BUILD-APPS: OK $(wc -l <"$OUT/apps.tsv") apps in $OUT"

@@ -3,15 +3,19 @@
 //! data, and when the app has saved there, the content goes back into the person's file – whole,
 //! through the launcher's `save_begin`/`save_end` (the person's file is never half written).
 
-use rustix::fs::{fcntl_getfl, OFlags};
+use rustix::fs::{copy_file_range, fcntl_getfl, statvfs, OFlags};
 use std::fs::{DirBuilder, File, OpenOptions, Permissions};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Largest file that is copied for the app.
-pub const MAX_FILE: u64 = 1 << 30;
+/// Bytes copied at a time: a file of any size needs no more memory than this.
+const PIECE: usize = 1 << 20;
+/// Room on the disk that a copy leaves free.
+const RESERVE: u64 = 256 << 20;
 /// The copy must have stayed the same for this long before it goes back.
 const CALM: Duration = Duration::from_millis(800);
 /// Pause after a save that failed.
@@ -56,22 +60,38 @@ pub struct Copies {
     root: PathBuf,
     kept: Vec<Kept>,
     last: u32,
+    /// The program ended: a copy that is still being made for it is given up.
+    stop: Arc<AtomicBool>,
 }
 
-fn copy(from: &mut dyn Read, to: &mut File) -> std::io::Result<u64> {
-    let mut buffer = vec![0u8; 256 * 1024];
-    let mut total = 0;
+/// Copies the rest of `from` to `to`, by the kernel itself where it can; `stop` breaks it off.
+fn copy(from: &mut File, to: &mut File, stop: Option<&AtomicBool>) -> std::io::Result<()> {
+    let mut piece = Vec::new();
     loop {
-        let n = from.read(&mut buffer)?;
-        if n == 0 {
-            return Ok(total);
+        if stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
+            return Err(ErrorKind::ConnectionAborted.into());
         }
-        to.write_all(&buffer[..n])?;
-        total += n as u64;
-        if total > MAX_FILE {
-            return Err(std::io::ErrorKind::FileTooLarge.into());
+        if piece.is_empty() {
+            match copy_file_range(&*from, None, &*to, None, 64 * PIECE) {
+                Ok(n) if n > 0 => continue,
+                // the end, or the kernel cannot: the plain way goes on from here
+                _ => piece = vec![0; PIECE],
+            }
+        }
+        match from.read(&mut piece) {
+            Ok(0) => return Ok(()),
+            Ok(n) => to.write_all(&piece[..n])?,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
         }
     }
+}
+
+/// Whether a copy of `size` bytes fits below `folder` and leaves the disk some room.
+fn fits(folder: &Path, size: u64) -> bool {
+    statvfs(folder).map_or(true, |disk| {
+        disk.f_bavail.saturating_mul(disk.f_frsize) >= size.saturating_add(RESERVE)
+    })
 }
 
 /// Removes `folder` also when it was made read-only.
@@ -94,6 +114,7 @@ impl Copies {
             root,
             kept: Vec::new(),
             last: 0,
+            stop: Arc::default(),
         };
         for entry in std::fs::read_dir(&copies.root)
             .into_iter()
@@ -101,7 +122,9 @@ impl Copies {
             .flatten()
         {
             let folder = entry.path();
-            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            // each copy has a folder with a number (the questions of Windows programs have none)
+            let numbered = entry.file_name().to_str().is_some_and(|n| n.parse::<u32>().is_ok());
+            if !numbered || !entry.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
             let known = std::fs::read_to_string(mark(&folder)).unwrap_or_default();
@@ -139,6 +162,16 @@ impl Copies {
         }
     }
 
+    /// The folder they lie in.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Set, it breaks off the copy that is being made.
+    pub fn stop(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.stop)
+    }
+
     /// Whether any copy is watched.
     pub fn any(&self) -> bool {
         !self.kept.is_empty()
@@ -156,7 +189,7 @@ impl Copies {
         let filled = if new {
             Ok(())
         } else {
-            Self::fill(&mut file, &path)
+            Self::fill(&mut file, &path, &self.stop)
         };
         if let Err(e) = filled {
             remove(&folder);
@@ -185,9 +218,9 @@ impl Copies {
         Ok(path)
     }
 
-    fn fill(file: &mut File, path: &Path) -> std::io::Result<()> {
-        if file.metadata()?.len() > MAX_FILE {
-            return Err(std::io::ErrorKind::FileTooLarge.into());
+    fn fill(file: &mut File, path: &Path, stop: &AtomicBool) -> std::io::Result<()> {
+        if !fits(path.parent().unwrap_or(path), file.metadata()?.len()) {
+            return Err(ErrorKind::StorageFull.into());
         }
         let mut options = OpenOptions::new();
         let mut own = options
@@ -195,7 +228,7 @@ impl Copies {
             .create_new(true)
             .mode(0o600)
             .open(path)?;
-        copy(file, &mut own).map(drop)
+        copy(file, &mut own, Some(stop))
     }
 
     /// Takes what the app saved into the person's files. `all`: at once (the app ended).
@@ -240,7 +273,7 @@ impl Kept {
         let path = &self.path;
         let mut write = |to: &mut File| {
             let from = File::open(path);
-            let copied = from.is_ok_and(|mut from| copy(&mut from, to).is_ok());
+            let copied = from.is_ok_and(|mut from| copy(&mut from, to, None).is_ok());
             // changed meanwhile: not whole, the next round takes it
             copied && to.sync_all().is_ok() && stamp(path) == state
         };

@@ -38,6 +38,7 @@ fn desk(shown: bool) -> Harness {
             body: Body::Verbatim("x".into()),
             actions: vec![action(OPEN_APP), action("reply")],
         },
+        show: Default::default(),
     });
     Harness::with(d, Lang::Ar, ThemeKind::Dark)
 }

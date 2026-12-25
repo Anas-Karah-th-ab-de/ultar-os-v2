@@ -150,7 +150,8 @@ fn the_owner_is_told_about_a_pending_move_and_stops_it() {
     // He floods the notice list with throw-away devices; the state is reported all the same.
     for round in 0..5 {
         let home = s.device_home(&format!("throwaway-{round}"));
-        home.register_number(&thief, "", None).unwrap();
+        let own = password_only(&s, "anna");
+        home.register_number(&own, "", None).unwrap();
         thief
             .remove_device(&home.key_store().unwrap(), &home.device_id().unwrap())
             .unwrap();

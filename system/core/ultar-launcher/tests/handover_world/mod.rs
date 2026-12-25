@@ -134,7 +134,7 @@ pub fn world_with(tag: &str, pass: &str, life: Option<Duration>) -> World {
     let (follower, kept) = (Arc::clone(&handover), Arc::clone(&handover));
     std::thread::spawn(move || {
         while let Ok(picked) = picks.recv() {
-            follower.picked(&picked);
+            follower.picked(&picked, &|_, _| None);
         }
     });
     let started: Arc<Mutex<Vec<String>>> = Arc::default();
@@ -143,7 +143,7 @@ pub fn world_with(tag: &str, pass: &str, life: Option<Duration>) -> World {
     let (uris, starts) = (Arc::clone(&started), Arc::clone(&picker_starts));
     std::thread::spawn(move || {
         endpoint.run(|request| {
-            handover.answer(request, &|uri| {
+            handover.answer(request, &|uri, _| {
                 uris.lock().unwrap().push(uri.to_owned());
                 starts.load(Ordering::SeqCst)
             })
@@ -227,6 +227,8 @@ impl World {
     pub fn offer(&self, fd: &impl std::os::fd::AsFd) -> Result<Offer, BusError> {
         let call = FileOffer {
             service: "system.mesh".into(),
+            draft: None,
+            place: None,
         };
         let (offer, _) = self.editor.call_with_fds(&call, &[fd.as_fd()], WAIT)?;
         Ok(offer)
@@ -295,6 +297,7 @@ impl World {
         let call = Pick {
             purpose,
             start: start.to_owned(),
+            by_path: false,
         };
         self.ask(call, purpose, choose)
     }

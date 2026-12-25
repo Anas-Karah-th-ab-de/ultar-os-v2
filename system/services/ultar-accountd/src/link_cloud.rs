@@ -8,7 +8,7 @@ use crate::link::{
     Enrolled, LinkError, PortalAnswer, PortalCode, RemoteCommand, RemoteDevice, Server,
 };
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use ultar_cloud::{Client, CloudError, DeviceHome, KeyStore, OlderAccount, PortalPoll};
 
 /// `ultraos-server` reached with `ultar-cloud`.
@@ -67,6 +67,10 @@ fn map(e: CloudError) -> LinkError {
 }
 
 impl CloudServer {
+    fn kept(&self) -> MutexGuard<'_, Option<String>> {
+        self.device_token.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
     /// Runs `ask` as this device: with the kept device token, or a fresh one when there is none or
     /// the server no longer takes it.
     fn as_device<T>(
@@ -75,7 +79,7 @@ impl CloudServer {
         token: &str,
         ask: impl Fn(&Client) -> Result<T, CloudError>,
     ) -> Result<T, LinkError> {
-        let mut kept = self.device_token.lock().unwrap_or_else(|p| p.into_inner());
+        let mut kept = self.kept();
         if let Some(device_token) = kept.clone() {
             match ask(&Client::new(&base(server), Some(device_token))) {
                 Err(CloudError::AuthRequired) => {}
@@ -134,6 +138,7 @@ impl Server for CloudServer {
             self.forget_retired(&e);
             map(e)
         })?;
+        *self.kept() = Some(session.token.clone());
         Ok(Enrolled {
             number,
             device_token: session.token,
@@ -173,6 +178,17 @@ impl Server for CloudServer {
         account(server, token)
             .remove_device(&key, device)
             .map_err(map)
+    }
+
+    fn end_session(&self, server: &str, token: &str) {
+        let own = self.kept().take();
+        let tokens = own.iter().map(String::as_str).chain([token]);
+        let clients: Vec<Client> = tokens.map(|t| account(server, t)).collect();
+        std::thread::spawn(move || {
+            for client in clients {
+                let _ = client.end_session();
+            }
+        });
     }
 
     fn signal_hello(&self, server: &str) -> Result<String, LinkError> {

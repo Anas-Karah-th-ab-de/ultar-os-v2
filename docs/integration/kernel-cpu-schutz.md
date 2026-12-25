@@ -207,7 +207,7 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
   (512 MiB) mit erzwungenem KPTI `GRENZTEST: ALLES OK`. `schutztest` liest `/proc/ultar/kpti` vor und nach mmap
   (64 MiB und `MAP_32BIT` im niedrigen Fenster), Fäden, `fork` und `munmap`: `fremde-kernseiten 0`, alle Stichproben
   wie verlangt, `selbstpruefung ok`; dazu die grobe Dauer eines Systemaufrufs (Zahlen oben).
-- Auf der CPU des Rechners unter KVM (`tools/kern-test/cpu-schutz-kvm.sh`, seit 24.12.2026 in `ci.sh`, Teil 1): QEMUs
+- Auf der CPU des Rechners unter KVM (`tools/kern-test/cpu-schutz-kvm.sh`, seit 24.12.2026 in `ci.sh`): QEMUs
   eigene Emulation (TCG) kennt PCID, INVPCID, `SPEC_CTRL`, `PRED_CMD` und `ARCH_CAPABILITIES` nicht. Drei Starts mit
   `-cpu host` (ohne Schalter; `\ultar\kpti` = `an`; `an-ohne-pcid`), je mit zwölf Prüfprogrammen, darunter `schutztest`,
   `schlaftest`, `fenstertest`, `weckziel`. **24.12.2026, Intel Core Ultra 9 285H (Arrow Lake, wie der Beelink G1), QEMU/KVM,

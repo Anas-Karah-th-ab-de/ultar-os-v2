@@ -7,7 +7,7 @@ use common::*;
 use ultar_bus::messages::mesh::{
     DeviceKind, HandoffProgress, MeshState, OfferState, Peer, SendOutcome, Stage, Target as Device,
 };
-use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_desktop::dialog::{Answer, DialogEffect, Dialogs, Question};
 use ultar_desktop::model::mesh::{self, Act, Kind};
 use ultar_desktop::model::services::Call;
@@ -15,6 +15,11 @@ use ultar_desktop::model::Open;
 use ultar_desktop::shell::Effect;
 use ultar_desktop::view::{Look, Target};
 use ultar_ui::event::{ActionKind, Event, PointerButton};
+
+/// "Yes" or "no" to an offer of another device.
+fn offer_answer(accept: bool) -> Answer {
+    Answer::Handoff(HandoffDecision::plain(accept))
+}
 
 fn peer(id: &str, name: &str, reachable: bool) -> Peer {
     Peer {
@@ -196,6 +201,7 @@ fn the_question_is_answered_with_accept_or_decline() {
                 app: "org.ultar.editor".into(),
                 size: None,
                 stage: Stage::State,
+                draft: false,
             }),
             0,
         );
@@ -229,13 +235,13 @@ fn the_question_is_answered_with_accept_or_decline() {
         );
         // what the compositor does with the two buttons (app/sysdialog.rs)
         let effects = if accepted {
-            dialogs.answer(Answer::Handoff(true))
+            dialogs.answer(offer_answer(true))
         } else {
             dialogs.dismiss()
         };
         assert_eq!(
             effects,
-            vec![DialogEffect::Reply(1, Answer::Handoff(accepted))]
+            vec![DialogEffect::Reply(1, offer_answer(accepted))]
         );
     }
 }

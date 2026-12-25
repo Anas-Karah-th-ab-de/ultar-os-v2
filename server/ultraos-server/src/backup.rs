@@ -3,7 +3,9 @@
 //! `ultraos-server admin backup <new-dir>` works while the service runs: SQLite writes one
 //! consistent copy (`VACUUM INTO`), then every file the copy names is copied and its digest
 //! checked on the way. [`MARKER`] is written last; a directory without it is no backup.
-//! `backup-check` reads a backup as a restore would – the digests, SQLite's own check, the
+//! With the backup before it named as well (`backup <new-dir> <before>`), a file both hold is
+//! linked, not copied: daily backups cost the images once, not every day, and none of them hangs
+//! on the running store. `backup-check` reads a backup as a restore would – the digests, SQLite's own check, the
 //! schema – and `restore` does the same and then puts it in place, only where no database is.
 //!
 //! None of these opens the running database through [`crate::db::Db`]: that would migrate it, and
@@ -170,9 +172,30 @@ fn copy_file(from: &FileStore, to: &FileStore, sha256: &str) -> Result<bool, Bac
     Ok(false)
 }
 
-/// Writes a backup of `database` and `files` into the new directory `target`. A file the store
-/// lost is named in [`Summary::missing`] – the accounts are worth more than a complete store.
-pub fn create(database: &Path, files: &FileStore, target: &Path) -> Result<Summary, BackupError> {
+/// Gives the file `sha256` of the earlier backup `before` a second name in `to`. `false`: it is
+/// not there or damaged, or the two are on different disks; then it has to be copied.
+fn link_file(before: &FileStore, to: &FileStore, sha256: &str) -> Result<bool, BackupError> {
+    let (old, new) = (before.path_for(sha256)?, to.path_for(sha256)?);
+    std::fs::create_dir_all(to.dir())?;
+    if std::fs::hard_link(&old, &new).is_err() {
+        return Ok(false);
+    }
+    if digest(&new)? == sha256 {
+        return Ok(true);
+    }
+    std::fs::remove_file(&new)?;
+    Ok(false)
+}
+
+/// Writes a backup of `database` and `files` into the new directory `target`; what the backup in
+/// `before` holds already is linked. A file the store lost is named in [`Summary::missing`] –
+/// the accounts are worth more than a complete store.
+pub fn create(
+    database: &Path,
+    files: &FileStore,
+    target: &Path,
+    before: Option<&Path>,
+) -> Result<Summary, BackupError> {
     let source = open(database)?;
     match std::fs::create_dir(target) {
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
@@ -188,9 +211,14 @@ pub fn create(database: &Path, files: &FileStore, target: &Path) -> Result<Summa
     sync(&copy)?;
     let conn = open(&copy)?;
     let store = FileStore::new(target.join(FILES));
+    let before = before.map(|dir| FileStore::new(dir.join(FILES)));
     let (mut held, mut missing) = (0, Vec::new());
     for sha256 in named_files(&conn)? {
-        if copy_file(files, &store, &sha256)? {
+        let linked = match &before {
+            Some(before) => link_file(before, &store, &sha256)?,
+            None => false,
+        };
+        if linked || copy_file(files, &store, &sha256)? {
             held += 1;
         } else {
             missing.push(sha256);

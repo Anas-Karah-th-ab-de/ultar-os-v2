@@ -12,7 +12,8 @@
 #      record kept, machine restarts; the same in a system call of a program, in its address space,
 #   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine; counter-check: with the watchdog's
 #      action switched off in QEMU (-action watchdog=none) the same hang is never ended – the restart came from it.
-# IMG=<esp image of the shipped kernel> (default out/ultar-kern-esp.img, built by build-kern.sh IMG=1).
+# IMG=<esp image of the shipped kernel> (default out/ultar-kern-esp.img, built by build-kern.sh IMG=1); TESTKERN=<efi>
+# (vorbau.sh kern-panik): the test kernel already built.
 # Ends with "PANIK-TEST: ALLES OK (<n> checks)" or "PANIK-TEST: FEHLER".
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -36,11 +37,15 @@ check "user stacks: STAPELTEST: ALLES OK (main and thread stack, with counter-ch
 grep -aE "^(ok  |FAIL) " "$W/aus.log" | sed 's/^/      stapeltest: /'
 check "shipped kernel: no stop" "$(hasnt "$W/aus.log" "[panik]")"
 
-# --- the test kernel: the same source with the faults on order, a short restart wait and watchdog
-( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_WDT_S=10 \
-  RUSTC_BOOTSTRAP=1 baupfad_cargo kernel/ultar-kern build --locked --release --features konsole ) > "$W/build.log" 2>&1 \
-  || { tail -20 "$W/build.log"; echo "PANIK-TEST: FEHLER (test kernel build)"; exit 1; }
-cp kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi "$W/test.efi"
+# --- the test kernel: the same source with the faults on order, a short restart wait and watchdog; in a target directory
+# of its own, so that the shipped kernel's file stays as it is
+if [ -z "${TESTKERN:-}" ]; then
+  ( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_WDT_S=10 RUSTC_BOOTSTRAP=1 \
+    baupfad_cargo kernel/ultar-kern build --locked --release --features konsole --target-dir "$PWD/target/panik" ) > "$W/build.log" 2>&1 \
+    || { tail -20 "$W/build.log"; echo "PANIK-TEST: FEHLER (test kernel build)"; exit 1; }
+  TESTKERN=kernel/ultar-kern/target/panik/x86_64-unknown-uefi/release/ultar-kern.efi
+fi
+cp "$TESTKERN" "$W/test.efi"
 check "the release gate refuses the test kernel" "$(FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$W/test.efi" >/dev/null 2>&1 && echo 1 || echo 0)"
 check "the test kernel carries its mark TESTFEHLER=AN" "$(TESTFEHLER_LABOR=1 bash tools/release/check-kern-ferntest.sh "$W/test.efi" >/dev/null 2>&1; echo $?)"
 cp "$IMG" "$W/test.img"
@@ -94,10 +99,8 @@ check "watchdog: the machine was restarted ($((t1 - t0)) s for start + hang)" "$
 QARGS="-global ICH9-LPC.noreboot=false -action watchdog=none" SMP=2 WAIT=60 q "$W/test.img" "testfehler wachhund" > "$W/wdt-aus.log" 2>&1
 check "watchdog counter-check: without its restart the hang is never ended (it was the watchdog)" "$(grep -aq "haengt mit gesperrten Unterbrechungen" "$W/wdt-aus.log" && grep -aq "QEMU-ENDE: lief noch" "$W/wdt-aus.log"; echo $?)"
 
-# the shipped kernel back into the target directory (the test kernel must not stay there; its mark would be
-# refused by every gate anyway)
-( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && RUSTC_BOOTSTRAP=1 baupfad_cargo kernel/ultar-kern build --locked --release ) >> "$W/build.log" 2>&1
-check "the shipped kernel rebuilt in the target directory (FERNTEST=AUS, no TESTFEHLER)" "$(FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi >/dev/null 2>&1; echo $?)"
+# the test kernel must never lie where the shipped one is looked for
+check "the shipped kernel is still the one in the target directory (FERNTEST=AUS, no TESTFEHLER)" "$(FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi >/dev/null 2>&1; echo $?)"
 
 if [ "$fail" = 0 ]; then echo "PANIK-TEST: ALLES OK ($n checks)"; else
   for f in "$W"/*.log; do echo "--- $f"; tail -25 "$f"; done

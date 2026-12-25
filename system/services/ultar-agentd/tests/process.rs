@@ -158,6 +158,7 @@ fn an_own_model_is_used_unless_the_mesh_has_a_better_one() {
         ready: false,
         model: "own".into(),
         class: ModelClass::Medium,
+        loading: false,
     };
     b.stand_in.publish(&gone).unwrap();
     brain(&b, &Brain::Mesh("desk".into()));
@@ -258,6 +259,7 @@ fn the_cloud_model_is_used_only_while_no_model_is_on_the_persons_devices() {
         ready: true,
         model: "own".into(),
         class: ModelClass::Small,
+        loading: false,
     };
     b.stand_in.publish(&own).unwrap();
     brain(&b, &Brain::Local);

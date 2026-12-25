@@ -5,12 +5,14 @@
 mod accel;
 mod bounce_keys;
 mod budget;
+mod capture;
 pub mod capture_mask;
 mod clipboard_bridge;
 mod compose;
 mod compose_table;
 mod cursor;
 mod grabs;
+pub(crate) mod helper_sign;
 pub mod idle;
 mod input;
 mod key_helpers;
@@ -25,7 +27,10 @@ mod outputs;
 pub mod panel_hide;
 pub mod phone;
 mod picker;
+mod places;
+mod reader;
 mod requests;
+pub mod resting;
 mod session;
 mod shell;
 mod shortcuts;
@@ -34,12 +39,15 @@ mod sticky_keys;
 mod tags;
 mod text;
 mod transfer;
+mod tree;
+mod viewer;
 mod visual;
 mod window;
 mod windows;
 mod workspaces;
 
 pub use accel::Acceleration;
+pub use capture::{rows_per_piece, CaptureJob, Captured};
 pub use cursor::CursorShapes;
 pub use input::PointerGrab;
 pub use key_helpers::KeyHelpers;
@@ -47,9 +55,12 @@ pub use key_repeat::KeyRepeat;
 pub use layers::{Placed, CALL_BAND_PERCENT};
 pub use output_config::{Identify, OutputManagement, Provisional, MAX_QUEUED_SETUPS};
 pub use picker::Picker;
+pub use reader::READER_MS;
 pub use session::{Grant, Session, INDICATOR_MS};
 pub use shell::ShellSession;
 pub use transfer::Transfers;
+pub use tree::{Trees, ANSWER_MS};
+pub use viewer::{Shown, Viewer};
 pub use visual::Visual;
 pub use window::Window;
 pub use workspaces::{fit as thumbnail_fit, Workspaces};
@@ -115,13 +126,14 @@ pub struct Client {
     pub ping: Option<(u32, u64)>,
     /// Set when the client must be dropped (error code to send, if any).
     pub doomed: Option<Option<ErrorCode>>,
-    /// A capture in progress (output, next row).
-    pub capture: Option<(OutputId, u32)>,
-    /// The capture in progress is the helper's: what is not its to see comes black
-    /// (`Request::CaptureMasked`, `capture_mask.rs`).
-    pub capture_masked: bool,
+    /// A capture in progress.
+    pub capture: Option<CaptureJob>,
+    /// What it shows to another device and holds down for the viewer there.
+    pub viewer: Viewer,
     /// Where its app comes from (the launcher's file by uid, at connect; never the client).
     pub origin: Option<crate::decor_marks::Badge>,
+    /// It answers questions for its operating trees (`TreeRequest::Tell`).
+    pub tells_trees: bool,
 }
 
 impl Client {
@@ -138,8 +150,9 @@ impl Client {
             ping: None,
             doomed: None,
             capture: None,
-            capture_masked: false,
+            viewer: Viewer::default(),
             origin: None,
+            tells_trees: false,
         }
     }
 
@@ -183,6 +196,9 @@ pub struct Keyboard {
     pub repeat: KeyRepeat,
     /// The keyboard helpers and the compose key (`Request::ConfigureKeyHelpers`).
     pub helpers: KeyHelpers,
+    /// The key now read is a viewer's: its code is a place on a US keyboard
+    /// (`State::viewer_input`), whatever layout this device has.
+    pub far_key: bool,
 }
 
 /// Number sources.
@@ -365,7 +381,7 @@ impl State {
         let event = Event::Welcome {
             version: PROTOCOL_VERSION,
             transport,
-            rights: c.rights,
+            rights: c.rights.union(Rights::TREES),
             max_buffer_bytes: self.config.limits.client_bytes,
         };
         self.send(client, event);
@@ -381,6 +397,7 @@ impl State {
     /// Removes a client and everything it owned. Safe at any time (a client
     /// killed mid-frame leaves no trace but damage).
     pub fn remove_client(&mut self, client: ClientId) {
+        self.viewer_gone(client);
         let keys: Vec<SurfaceKey> = match self.clients.get(&client) {
             Some(c) => c
                 .surfaces
@@ -389,10 +406,12 @@ impl State {
                 .collect(),
             None => return,
         };
+        self.drag_client_gone(client);
         for key in keys {
             self.destroy_surface(key);
         }
         self.transfers.client_gone(client);
+        self.trees_forget(client);
         self.forget_thumbnail_budget(client);
         let cancelled = self.transfers.take_cancelled();
         for (to, id) in cancelled {
@@ -502,7 +521,9 @@ impl State {
             self.output_deadline(),
             self.session.manage.idle.deadline(),
             self.slow_keys_deadline(),
+            self.resting_deadline(),
             self.tags_deadline(),
+            self.trees_deadline(),
         ]
         .into_iter()
         .flatten()

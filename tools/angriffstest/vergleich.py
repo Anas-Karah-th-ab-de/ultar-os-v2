@@ -6,14 +6,17 @@ Ubuntu's own measurement and the comparison table (tools/angriffstest/README.md,
   vergleich.py banner  <target> <port>...     first line each open TCP port sends (names the service)
   vergleich.py arp     <target> <iface>       does the target still answer ARP (it lives, firewall or not)
   vergleich.py innen   <serial.log>           Ubuntu's own measurement between VERGLEICH-INNEN-BEGIN/END
+  vergleich.py desktop-antworten <ubuntu-innen.py> <password hash>  the answers for Ubuntu Desktop's installer
   vergleich.py ultar-innen <serial.log> <service files>  Ultar's services after the start and what each may do
   vergleich.py selbsttest
   vergleich.py app     <log>                  the lines of the same attacking program (ultar-launcher-testapp
-                                              attack): Ultar's app cell (launcher-e2e.sh) or Ubuntu's user
-  vergleich.py bericht <ultar.json> <ubuntu.json> <out.json> <out.md>   both runs side by side
+                                              attack): Ultar's app cell (launcher-e2e.sh), the cell of a Linux
+                                              program there (foreign-app-kern.sh ATTACK=1) or Ubuntu's user
+  vergleich.py bericht <ultar.json> <ubuntu.json> <out.json> <out.md> [<ubuntu-desktop.json>]   side by side
 
 The attacker side runs in the attacker's network namespace as root and prints one JSON line, like angriff.py.
 """
+import base64
 import json
 import os
 import random
@@ -36,7 +39,6 @@ UDP_PROBES = (
     # mDNS answers a "legacy unicast" question (source port not 5353) with a unicast reply (RFC 6762 6.7)
     (5353, "mDNS", bytes.fromhex("000000000001000000000000" "095f7365727669636573" "075f646e732d7364" "045f756470" "056c6f63616c00" "000c0001")),
     (5355, "LLMNR", bytes.fromhex("43210000000100000000000005756c7461720000010001")),
-    (47800, "Ultar-Verbund (alt)", b"probe"),
     (47810, "Ultar-Verbund", b"probe"),
 )
 # closed UDP ports that a host without a filter answers with ICMP "port unreachable"
@@ -171,6 +173,37 @@ def innen(path):
     return {"innen": d}
 
 
+INNEN_DIENST = """[Unit]
+Description=Measurement of tools/angriffstest (reads only)
+After=multi-user.target graphical.target
+[Service]
+Type=oneshot
+Environment=WARTE=90
+ExecStart=/usr/bin/python3 /var/tmp/ubuntu-innen.py
+"""
+
+
+def desktop_antworten(skript, passwort):
+    """The answers for Ubuntu Desktop's installer (autoinstall, as cloud-config; JSON is YAML): everything as it offers it, one
+    person, no network. The installed system gets the measurement as a service of the first start, and the kernel's
+    messages on the serial port (the server image has them there by default)."""
+    def ablegen(ziel, inhalt):
+        return f"echo {base64.b64encode(inhalt).decode()} | base64 -d > /target{ziel}"
+    with open(skript, "rb") as f:
+        innen_skript = f.read()
+    wants = "/etc/systemd/system/graphical.target.wants"
+    return "#cloud-config\n" + json.dumps({"autoinstall": {
+        "version": 1, "locale": "en_US.UTF-8", "keyboard": {"layout": "us"}, "source": {"id": "ubuntu-desktop-minimal"},
+        "identity": {"hostname": "ubuntu", "realname": "Person", "username": "person", "password": passwort},
+        "late-commands": [
+            ablegen("/var/tmp/ubuntu-innen.py", innen_skript),
+            ablegen("/etc/systemd/system/vergleich-innen.service", INNEN_DIENST.encode()),
+            f"mkdir -p /target{wants} && ln -sf ../vergleich-innen.service /target{wants}/vergleich-innen.service",
+            "sed -i 's/^GRUB_CMDLINE_LINUX=.*/GRUB_CMDLINE_LINUX=\"console=tty0 console=ttyS0\"/' /target/etc/default/grub",
+            "curtin in-target --target=/target -- update-grub"],
+        "shutdown": "poweroff"}}, indent=1) + "\n"
+
+
 def ultar_innen(path, dienste):
     """Ultar's inside view of the same start, without touching the system under test (its console is closed and its data
     partition encrypted): which services ultar-init started and which of them had ended when the measurement ended
@@ -239,76 +272,122 @@ def app(path):
     return {"app": {"angriffe": res, "forks": int(forks[-1]) if forks else None} if res else None}
 
 
-def bericht(ultar_path, ubuntu_path, out_json, out_md):
-    a, b = json.load(open(ultar_path)), json.load(open(ubuntu_path))
+def kurz(r):
+    """what the table and the website show of one side's results"""
+    s1, s2 = r.get("scan_vorher", {}), r.get("scan_nachher", {})
+    u = r.get("udp", {})
+    return {
+        "tcp_offen": s1.get("tcp_offen", []),
+        "tcp_rst": s1.get("tcp_geschlossen_rst", 0),
+        "ping": s1.get("ping", False),
+        "udp_antwort": [x["dienst"] for x in u.get("udp_antwort", [])],
+        # every ICMP "unreachable" (closed ports and service ports without a service): the host shows itself;
+        # how many come back is Linux's rate limit, not the system's choice
+        "udp_unerreichbar": u.get("udp_unerreichbar_gemeldet", 0) + len(u.get("udp_unerreichbar_auf_dienstports", [])),
+        "udp_geprobt": u.get("udp_geschlossen_geprobt", 0) + len(UDP_PROBES),
+        "banner": [x["zeile"] for x in r.get("banner", {}).get("banner", [])],
+        "angriffe": r.get("angriffe", {}),
+        "lebt": bool(r.get("arp_nachher", {}).get("arp_antwort")) and not r.get("absturz", True),
+        "absturz": r.get("absturz", True),
+        "offen_nachher": s2.get("tcp_offen", []),
+        "innen": r.get("innen"),
+        "app": r.get("app"),
+        "app_fremd": r.get("app_fremd"),
+        "system": r.get("system", ""),
+    }
 
-    def ext(r):
-        s1, s2 = r.get("scan_vorher", {}), r.get("scan_nachher", {})
-        u = r.get("udp", {})
-        return {
-            "tcp_offen": s1.get("tcp_offen", []),
-            "tcp_rst": s1.get("tcp_geschlossen_rst", 0),
-            "ping": s1.get("ping", False),
-            "udp_antwort": [x["dienst"] for x in u.get("udp_antwort", [])],
-            # every ICMP "unreachable" (closed ports and service ports without a service): the host shows itself;
-            # how many come back is Linux's rate limit, not the system's choice
-            "udp_unerreichbar": u.get("udp_unerreichbar_gemeldet", 0) + len(u.get("udp_unerreichbar_auf_dienstports", [])),
-            "udp_geprobt": u.get("udp_geschlossen_geprobt", 0) + len(UDP_PROBES),
-            "banner": [x["zeile"] for x in r.get("banner", {}).get("banner", [])],
-            "angriffe": r.get("angriffe", {}),
-            "lebt": bool(r.get("arp_nachher", {}).get("arp_antwort")) and not r.get("absturz", True),
-            "absturz": r.get("absturz", True),
-            "offen_nachher": s2.get("tcp_offen", []),
-            "innen": r.get("innen"),
-            "app": r.get("app"),
-            "system": r.get("system", ""),
-        }
-    U, B = ext(a), ext(b)
-    res = {"datum": time.strftime("%Y-%m-%d", time.gmtime()), "lauf": os.environ.get("GITHUB_RUN_ID", "lokal"),
-           "commit": os.environ.get("GITHUB_SHA", "")[:8], "ultar": U, "ubuntu": B}
-    json.dump(res, open(out_json, "w"), indent=1, ensure_ascii=False)
 
-    def yn(x):
-        return "ja" if x else "nein"
-    rows = [
-        ("System", U["system"], B["system"]),
-        ("TCP-Ports offen (65535 geprüft)", ", ".join(map(str, U["tcp_offen"])) or "keiner", ", ".join(map(str, B["tcp_offen"])) or "keiner"),
-        ("Dienst am offenen Port", "; ".join(U["banner"]) or "–", "; ".join(B["banner"]) or "–"),
-        ("geschlossene TCP-Ports antworten mit RST", str(U["tcp_rst"]), str(B["tcp_rst"])),
-        ("antwortet auf Ping", yn(U["ping"]), yn(B["ping"])),
-        ("UDP-Dienste antworten", ", ".join(U["udp_antwort"]) or "keiner", ", ".join(B["udp_antwort"]) or "keiner"),
-        ("UDP-Proben mit ICMP „unerreichbar“ beantwortet", f"{U['udp_unerreichbar']} von {U['udp_geprobt']}", f"{B['udp_unerreichbar']} von {B['udp_geprobt']}"),
-        ("15 000 kaputte Rahmen, ARP- und SYN-Flut überstanden", yn(U["lebt"]), yn(B["lebt"])),
+def netz_zeilen(seiten):
+    """[row name, one value per side]: what an attacker sees from outside"""
+    def liste(k):
+        return [", ".join(map(str, s[k])) or "keiner" for s in seiten]
+    return [
+        ["System", *(s["system"] for s in seiten)],
+        ["TCP-Ports offen (65535 geprüft)", *liste("tcp_offen")],
+        ["Dienst am offenen Port", *("; ".join(s["banner"]) or "–" for s in seiten)],
+        ["geschlossene TCP-Ports antworten mit RST", *(str(s["tcp_rst"]) for s in seiten)],
+        ["antwortet auf Ping", *("ja" if s["ping"] else "nein" for s in seiten)],
+        ["UDP-Dienste antworten", *liste("udp_antwort")],
+        ["UDP-Proben mit ICMP „unerreichbar“ beantwortet", *(f"{s['udp_unerreichbar']} von {s['udp_geprobt']}" for s in seiten)],
+        ["15 000 kaputte Rahmen, ARP- und SYN-Flut überstanden", *("ja" if s["lebt"] else "nein" for s in seiten)],
     ]
-    ui = U.get("innen") or {}
+
+
+def innen_zeilen(ultar, linux):
+    """the inside views: Ultar counts services, Ubuntu processes - rows of their own, a dash on the other side"""
+    zeilen, ui = [], ultar.get("innen") or {}
     if ui:
         def namen(k):
             return f"{len(ui[k])}" + (f" ({', '.join(ui[k])})" if ui[k] else "")
-        rows += [
-            ("Ultar innen: Dienste nach dem Start / davon als root", f"{ui['dienste_gesamt']} / {namen('dienste_root')}", "–"),
-            ("Ultar innen: Dienste mit einem Recht des Kerns", namen("dienste_mit_rechten"), "–"),
-            ("Ultar innen: Dienste ohne Systemaufruf-Filter", namen("dienste_ohne_filter"), "–"),
-            ("Ultar innen: Dienste, die das Netz benutzen dürfen", namen("dienste_mit_netz"), "–"),
+        for name, wert in (("Dienste nach dem Start / davon als root", f"{ui['dienste_gesamt']} / {namen('dienste_root')}"),
+                           ("Dienste mit einem Recht des Kerns", namen("dienste_mit_rechten")),
+                           ("Dienste ohne Systemaufruf-Filter", namen("dienste_ohne_filter")),
+                           ("Dienste, die das Netz benutzen dürfen", namen("dienste_mit_netz"))):
+            zeilen.append([f"Ultar innen: {name}", wert, *("–" for _ in linux)])
+    if any(s.get("innen") for s in linux):
+        def je(f):
+            return ["–", *(f(s["innen"]) if s.get("innen") else "nicht gemessen" for s in linux)]
+        zeilen += [
+            ["Ubuntu innen: Prozesse / davon root", *je(lambda i: f"{i.get('prozesse_gesamt')} / {i.get('prozesse_root')}")],
+            ["Ubuntu innen: lauscht nach außen", *je(lambda i: "; ".join(i.get("lauscht_aussen", [])) or "nichts")],
+            ["Ubuntu innen: Setuid-Programme", *je(lambda i: str(len(i.get("setuid_dateien", []))))],
+            ["Ubuntu innen: Systemaufruf-Filter für Nutzerprogramme (Seccomp)", *je(lambda i: i.get("seccomp_nutzer", "?"))],
         ]
-    bi = B.get("innen") or {}
-    if bi:
-        rows += [
-            ("Ubuntu innen: Prozesse / davon root", "–", f"{bi.get('prozesse_gesamt')} / {bi.get('prozesse_root')}"),
-            ("Ubuntu innen: lauscht nach außen", "–", "; ".join(bi.get("lauscht_aussen", [])) or "nichts"),
-            ("Ubuntu innen: Setuid-Programme", "–", str(len(bi.get("setuid_dateien", [])))),
-            ("Ubuntu innen: Systemaufruf-Filter für Nutzerprogramme (Seccomp)", "–", bi.get("seccomp_nutzer", "?")),
-        ]
-    ua, ba = (U.get("app") or {}).get("angriffe", {}), (B.get("app") or {}).get("angriffe", {})
+    return zeilen
 
-    def att(d, name):
-        r = d.get(name)
+
+def app_zeilen(spalten):
+    """the same attacking program, one column per way it runs; [] when nobody ran it"""
+    def att(app, name):
+        r = ((app or {}).get("angriffe") or {}).get(name)
         if r is None:
             return "–"
         return "abgewehrt" if r["blockiert"] else "gelungen" + (f" ({', '.join(r['was'])})" if r["was"] else "")
-    rows += [(f"App-Angriff: {label}", att(ua, name), att(ba, name)) for name, label in APP_ROWS if name in ua or name in ba]
-    md = ["| Prüfung | Ultar | Ubuntu |", "|---|---|---|"] + [f"| {r[0]} | {r[1]} | {r[2]} |" for r in rows]
+    return [[label, *(att(a, name) for a in spalten)] for name, label in APP_ROWS if any(att(a, name) != "–" for a in spalten)]
+
+
+def tabelle(kopf, zeilen):
+    return ["| " + " | ".join(kopf) + " |", "|" + "---|" * len(kopf)] + ["| " + " | ".join(z) + " |" for z in zeilen]
+
+
+def bericht(ultar_path, ubuntu_path, out_json, out_md, desktop_path=None):
+    """The table and the file for the website. Ubuntu Desktop only when it was measured (its ISO lies on few computers)."""
+    U, B = kurz(json.load(open(ultar_path))), kurz(json.load(open(ubuntu_path)))
+    D = kurz(json.load(open(desktop_path))) if desktop_path and os.path.exists(desktop_path) else None
+    res = {"datum": time.strftime("%Y-%m-%d", time.gmtime()), "lauf": os.environ.get("GITHUB_RUN_ID", "lokal"),
+           "commit": os.environ.get("GITHUB_SHA", "")[:8], "ultar": U, "ubuntu": B, "ubuntu_desktop": D}
+    json.dump(res, open(out_json, "w"), indent=1, ensure_ascii=False)
+    linux = [B] + ([D] if D else [])
+    namen = ["Ubuntu Server"] + (["Ubuntu Desktop"] if D else [])
+    md = tabelle(["Prüfung", "Ultar", *namen], netz_zeilen([U, *linux]) + innen_zeilen(U, linux))
+    if not D:
+        md += ["", "Ubuntu Desktop: in diesem Lauf nicht gemessen (kein Abbild auf dem Rechner, docs/integration/angriffstest.md)."]
+    # the foreign app only when a run made it: tools/angriffstest/vergleich.sh reads out/vergleich/ultar-fremd-app.log
+    wege = [("Ultar, Store-App", U["app"])] + ([("Ultar, Linux-Programm", U["app_fremd"])] if U["app_fremd"] else [])
+    wege += [(f"{n}, Programm der Person", s["app"]) for n, s in zip(namen, linux)]
+    zeilen = app_zeilen([a for _, a in wege])
+    if zeilen:
+        md += ["", *tabelle(["Dasselbe angreifende Programm", *(n for n, _ in wege)], zeilen)]
     open(out_md, "w").write("\n".join(md) + "\n")
     print("\n".join(md))
+
+
+def selbsttest_app():
+    """the attacking program's lines from three logs in one table"""
+    with tempfile.TemporaryDirectory() as t:
+        def seite(text):
+            log = os.path.join(t, "app.log")
+            open(log, "w").write(text)
+            return app(log)["app"]
+        eigene = seite("LAUNCHER: evil: ATTACK mount blocked\r\nLAUNCHER: evil: ATTACK fork_bomb blocked\r\nx FORKS 9\r\n")
+        fremd = seite("FREMD: ATTACK mount blocked\r\nFREMD: ATTACK fork_bomb ESCAPED 64\r\nFREMD: FORKS 64\r\n")
+        ubuntu = seite("VI app ATTACK mount blocked\nVI app ATTACK network ESCAPED 4711\n")
+    assert (eigene["forks"], fremd["forks"], ubuntu["forks"]) == (9, 64, None)
+    zeilen = app_zeilen([eigene, fremd, ubuntu])
+    assert zeilen == [["Netzdienst ohne Erlaubnis erreichen", "–", "–", "gelungen (4711)"],
+                      ["64 Prozesse starten", "abgewehrt", "gelungen (64)", "–"],
+                      ["Dateisystem einhängen", "abgewehrt", "abgewehrt", "abgewehrt"]], zeilen
+    assert app_zeilen([None, None, None]) == []
 
 
 def selbsttest():
@@ -335,7 +414,56 @@ def selbsttest():
             raise AssertionError("a service without its file was counted")
         open(log, "w").write("nothing")
         assert ultar_innen(log, dienste) == {"innen": None}
+    selbsttest_app()
+    selbsttest_bericht()
+    selbsttest_desktop()
     print("VERGLEICH-SELBSTTEST: ALLES OK")
+
+
+def selbsttest_bericht():
+    """two, three sides and the foreign app: every row as many cells as the head, what is missing says so"""
+    def angriff(**a):
+        return {"angriffe": {k: {"blockiert": v == "", "was": [v] if v else []} for k, v in a.items()}, "forks": 1}
+    seite = {"system": "S", "scan_vorher": {"tcp_offen": [22], "ping": True}, "arp_nachher": {"arp_antwort": True}, "absturz": False,
+             "innen": {"prozesse_gesamt": 9, "prozesse_root": 4, "lauscht_aussen": ["udp 0.0.0.0:5353"], "seccomp_nutzer": "0"},
+             "app": angriff(network="127.0.0.1:631", mount="")}
+    ultar = {**seite, "innen": None, "scan_vorher": {}, "app": angriff(network="", mount="")}
+    with tempfile.TemporaryDirectory() as t:
+        def lauf(u, desktop):
+            for n, d in (("u", u), ("b", seite), ("d", desktop)):
+                if d:
+                    json.dump(d, open(os.path.join(t, n), "w"))
+                elif os.path.exists(os.path.join(t, n)):
+                    os.remove(os.path.join(t, n))
+            with open(os.devnull, "w") as leer:
+                aus, sys.stdout = sys.stdout, leer
+                try:
+                    bericht(*(os.path.join(t, n) for n in ("u", "b", "out.json", "out.md", "d")))
+                finally:
+                    sys.stdout = aus
+            md = open(os.path.join(t, "out.md")).read()
+            for teil in md.split("\n\n"):
+                breite = {z.count("|") for z in teil.splitlines() if z.startswith("|")}
+                assert len(breite) <= 1, md
+            return md, json.load(open(os.path.join(t, "out.json")))
+        md, d = lauf(ultar, None)
+        assert "Ubuntu Desktop: in diesem Lauf nicht gemessen" in md and d["ubuntu_desktop"] is None, md
+        assert "| Netzdienst ohne Erlaubnis erreichen | abgewehrt | gelungen (127.0.0.1:631) |" in md, md
+        md, d = lauf({**ultar, "app_fremd": angriff(network="", read_person_files="x")}, seite)
+        assert "| Prüfung | Ultar | Ubuntu Server | Ubuntu Desktop |" in md and d["ubuntu_desktop"]["tcp_offen"] == [22], md
+        assert "| Ultar, Store-App | Ultar, Linux-Programm | Ubuntu Server, Programm der Person | Ubuntu Desktop," in md, md
+        assert "| Dateien der Person lesen | – | gelungen (x) | – | – |" in md, md
+
+
+def selbsttest_desktop():
+    """the answers are cloud-config, carry the measurement unchanged and ask for no network"""
+    skript = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ubuntu-innen.py")
+    text = desktop_antworten(skript, "$6$x$y")
+    kopf, _, rest = text.partition("\n")
+    a = json.loads(rest)["autoinstall"]
+    assert kopf == "#cloud-config" and a["version"] == 1 and a["identity"]["password"] == "$6$x$y" and "network" not in a and "packages" not in a
+    b64 = re.match(r"echo (\S+) \| base64 -d > /target/var/tmp/ubuntu-innen.py$", a["late-commands"][0]).group(1)
+    assert base64.b64decode(b64) == open(skript, "rb").read()
 
 
 if __name__ == "__main__":
@@ -343,10 +471,14 @@ if __name__ == "__main__":
     if not a:
         sys.exit(__doc__)
     if a[0] == "selbsttest":
+        selbsttest_app()
         selbsttest()
         sys.exit(0)
     if a[0] == "bericht":
-        bericht(*a[1:5])
+        bericht(*a[1:6])
+        sys.exit(0)
+    if a[0] == "desktop-antworten":
+        sys.stdout.write(desktop_antworten(a[1], a[2]))
         sys.exit(0)
     f = {"udp": lambda: udp(a[1]), "banner": lambda: banner(a[1], [int(x) for x in a[2:]]),
          "arp": lambda: arp(a[1], a[2]), "innen": lambda: innen(a[1]),

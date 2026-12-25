@@ -36,3 +36,7 @@ path = "src/bin/upkg_sign.rs"
 [[bin]]
 name = "upkg-keygen"
 path = "src/bin/upkg_keygen.rs"
+
+[[bin]]
+name = "upkg-handover"
+path = "src/bin/upkg_handover.rs"

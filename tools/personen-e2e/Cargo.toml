@@ -1,0 +1,18 @@
+[package]
+name = "personen-e2e"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "End-to-end test of the change of persons: the real broker, credential, account, session, settings and launcher services as processes, and the state machine of the lock screens (tools: may join services and platform)."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dev-dependencies]
+ultar-lock-core = { path = "../../platform/ultar-lock-core" }
+ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-pkg = { path = "../../system/core/ultar-pkg" }
+ultar-service = { path = "../../system/core/ultar-service" }
+ultar-sys = { path = "../../system/hal/ultar-sys" }

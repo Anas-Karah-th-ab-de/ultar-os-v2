@@ -4,9 +4,11 @@
 pub mod apps;
 pub mod assistant;
 pub mod drag;
+pub mod helper;
 pub mod home;
 pub mod mesh;
 pub mod quick;
+pub mod session;
 pub mod signs;
 pub mod time;
 
@@ -53,6 +55,8 @@ pub type Bars = Option<u8>;
 pub struct Status {
     /// The language model of the helper's sheet (`model.state`, board CompactHelperModel).
     pub assistant: assistant::ModelCard,
+    /// The helper: the conversation, what it proposes, its figure (board CompactHelper).
+    pub helper: helper::Helper,
     /// Battery level in percent, if there is a battery.
     pub battery: Option<u8>,
     /// The battery is charging.
@@ -71,6 +75,8 @@ pub struct Status {
     pub net: Option<ultar_bus::messages::net::NetState>,
     /// The next appointment (`14:00 · Dentist`), if any today.
     pub next: Option<String>,
+    /// Whose session this is, and the question before signing out.
+    pub session: session::Session,
 }
 
 /// A notification.

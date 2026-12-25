@@ -1,11 +1,11 @@
 //! The phone lock screen on the bus: it offers `lock.lock`, asks the authentication service
-//! (`auth.users`, `auth.verify`), tells the session service who signed in, and counts the
-//! waiting notifications per app (never their content). It follows the person's look
+//! (`auth.users`, `auth.verify`), asks the session service to let the person in, follows who
+//! is in front (`session.state`) and whose home screen the shell shows (`shell.person`), and
+//! counts the waiting notifications per app (never their content). It follows the person's look
 //! (`settings.changed`), what the start proved (`security.state`, for the line "encrypted")
 //! and whether the mobile network can carry an emergency call (`call.state`); the emergency
 //! call itself carries no number (`call.emergency`).
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 use ultar_bus::messages::auth::{self, Method, Outcome, Secret, UserInfo};
@@ -13,8 +13,11 @@ use ultar_bus::messages::call::{CallState, Cellular, Emergency};
 use ultar_bus::messages::lock::{Lock, SERVICE};
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::settings::Changed;
-use ultar_bus::messages::{notify, power, session};
+use ultar_bus::messages::session::SessionOutcome;
+use ultar_bus::messages::shell::ShellPerson;
+use ultar_bus::messages::{power, session};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
+use ultar_lock_core::notes::{Follow, Waiting};
 
 /// How long one call may take.
 const CALL: Duration = Duration::from_secs(3);
@@ -25,13 +28,12 @@ const VERIFY: Duration = Duration::from_secs(10);
 pub struct LockLink {
     client: Client,
     endpoint: Option<ServiceEndpoint>,
-    posted: Option<TypedSubscription<notify::Posted>>,
-    dismissed: Option<TypedSubscription<notify::Dismissed>>,
-    /// Waiting notifications: id → app.
-    notes: BTreeMap<u64, String>,
+    notes: Follow,
     changed: Option<TypedSubscription<Changed>>,
     facts: Option<TypedSubscription<SecurityFacts>>,
     calls: Option<TypedSubscription<CallState>>,
+    sessions: Option<TypedSubscription<session::SessionState>>,
+    shell: Option<TypedSubscription<ShellPerson>>,
 }
 
 impl std::fmt::Debug for LockLink {
@@ -53,44 +55,30 @@ impl LockLink {
     pub fn connect(path: &Path, name: &str) -> Option<LockLink> {
         let client = Client::connect(path, ClientOptions::named(name)).ok()?;
         let endpoint = client.register(SERVICE).ok();
-        // Like the desktop's lock screen: only what is posted while it runs is counted
-        // (its rights allow no list of notifications and no content).
-        let posted = client.subscribe().ok();
-        let dismissed = client.subscribe().ok();
-        let notes = BTreeMap::new();
         Some(LockLink {
             endpoint,
-            posted,
-            dismissed,
-            notes,
+            notes: Follow::new(Some(&client)),
             changed: client.subscribe().ok(),
             facts: client.subscribe().ok(),
             calls: client.subscribe().ok(),
+            sessions: client.subscribe().ok(),
+            shell: client.subscribe().ok(),
             client,
         })
     }
 
-    /// Waiting notifications per app, by app id.
-    pub fn counts(&self) -> Vec<(String, usize)> {
-        let mut by_app: BTreeMap<&str, usize> = BTreeMap::new();
-        for app in self.notes.values() {
-            *by_app.entry(app.as_str()).or_default() += 1;
+    /// Waiting notifications per app.
+    pub fn waiting(&self) -> Vec<Waiting> {
+        let mut all = self.notes.waiting();
+        for w in &mut all {
+            w.app_id = super::bus::shell_id(&w.app_id);
         }
-        by_app.into_iter().map(|(a, n)| (a.to_owned(), n)).collect()
+        all
     }
 
     /// Takes new and dismissed notifications; `true` when the counts changed.
     pub fn poll_notes(&mut self) -> bool {
-        let mut changed = false;
-        while let Some(Ok(Some(p))) = self.posted.as_ref().map(|s| s.try_recv()) {
-            self.notes
-                .insert(p.id, super::bus::shell_id(&p.post.app_id));
-            changed = true;
-        }
-        while let Some(Ok(Some(d))) = self.dismissed.as_ref().map(|s| s.try_recv()) {
-            changed |= self.notes.remove(&d.id).is_some();
-        }
-        changed
+        self.notes.poll()
     }
 
     /// Reads the look once (start).
@@ -152,14 +140,33 @@ impl LockLink {
         r.present.then_some(r.on)
     }
 
-    /// The person who signed in (the session service keeps them in front).
-    pub fn signed_in(&self, user: &str) {
-        let _ = self.client.call(
-            &session::SignedIn {
-                user: user.to_owned(),
-            },
-            CALL,
-        );
+    /// Who is in front, when a new state came (every one of them: a session may have ended and
+    /// the next begun since the last look).
+    pub fn poll_session(&self) -> Option<Option<String>> {
+        let state = self.sessions.as_ref()?.try_recv().ok()??;
+        Some(state.user)
+    }
+
+    /// Whose home screen the shell shows, when it said so anew.
+    pub fn poll_shell(&self) -> Option<Option<String>> {
+        let shown = self.shell.as_ref()?.try_recv().ok()??;
+        Some(shown.user)
+    }
+
+    /// The person whose session ended leaves nothing here: no count of their notifications.
+    pub fn forget_notes(&mut self) {
+        self.notes.clear();
+    }
+
+    /// Asks the session service off the loop to let the person in: the answer comes once their
+    /// files are in place; `None`: it did not answer.
+    pub fn session_opener(&self) -> impl FnOnce(String) -> Option<SessionOutcome> + Send {
+        let client = self.client.clone();
+        move |user| {
+            let wait = Duration::from_secs(session::SESSION_CALL_SECONDS);
+            let reply = client.call(&session::SignedIn { user }, wait);
+            reply.ok().map(|r| r.outcome)
+        }
     }
 
     /// One check off the loop over the same connection (the hash takes its time).

@@ -61,6 +61,8 @@ pub struct Native {
     surfaces: HashMap<SurfaceId, Surf>,
     /// Bytes of all native buffers.
     bytes: u64,
+    /// The first window is in the log ([`Native::note_window`]).
+    noted: bool,
 }
 
 impl Native {
@@ -70,6 +72,7 @@ impl Native {
             client,
             surfaces: HashMap::new(),
             bytes: 0,
+            noted: false,
         }
     }
 
@@ -232,7 +235,17 @@ impl Native {
             rects: damage,
         })?;
         self.client.send(&Request::Frame { surface })?;
+        self.note_window(surface, image);
         self.client.send(&Request::Commit { surface, configure })
+    }
+
+    /// Says once that the program has a window, and its size: seen from outside the cell, the log is
+    /// the only place that shows it (`tools/foreign/geraet-fremd.sh`).
+    fn note_window(&mut self, surface: SurfaceId, image: &Image) {
+        let window = self.surfaces.get(&surface).is_some_and(|s| !s.popup);
+        if window && !std::mem::replace(&mut self.noted, true) {
+            eprintln!("ultar-wayland: window {}x{}", image.width, image.height);
+        }
     }
 
     /// Index of a free buffer of the size, making or remaking one

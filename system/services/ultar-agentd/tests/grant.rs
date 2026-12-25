@@ -12,7 +12,7 @@ use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::mesh_model::{ModelList, Models};
 use ultar_bus::messages::power::{ActionOutcome, ActionReply, PowerOff};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{ActionSubject, AuthResult, Authenticate, Grant};
+use ultar_bus::messages::sysdialog::{ActionSubject, AuthResult, Grant};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{dialog_answer, wait_until, World, WAIT};
 
@@ -21,9 +21,10 @@ const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "settings.person", "account.removed", "llm.state", "mesh.state",
+             "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["mesh.models", "llm.complete", "llm.complete_stream", "sysdialog.authenticate", "power.off", "settings.get"]
+call = ["mesh.models", "llm.complete", "llm.complete_stream", "sysdialog.authenticate", "sysdialog.consent", "power.off", "settings.get"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -109,7 +110,7 @@ fn serve(world: &World, seen: &Arc<Seen>) {
 fn serve_dialog(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
-        let Ok(asked) = request.decode::<Authenticate>() else {
+        let Ok(asked) = ultar_svckit::testkit::dialog_asked(&request) else {
             return;
         };
         s.shown
@@ -154,6 +155,7 @@ fn a_confirmation_counts_only_for_the_action_shown_and_only_once() {
         ready: true,
         model: "own".into(),
         class: ModelClass::Medium,
+        loading: false,
     };
     stand_in.publish(&state).unwrap();
     let log = log_sink::LogSink::new(&world.dir);

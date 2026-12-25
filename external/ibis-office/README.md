@@ -88,6 +88,21 @@ fails when they are missing. `nachweis.sh` runs it that way and wants "1 passed"
 - **Linked in from this repository:** `ultar-surface`, `ultar-hal-gfx`, `ultar-hal`, `ultar-profile`. They become part
   of an AGPL-3.0 program: wherever the binary is offered, their source is offered under terms the AGPL accepts.
 
+## Continue on another device (OFFEN-PLAN 6.4)
+
+The program itself tells nobody what it shows. Two of our programs beside it do, without a change to it
+(`ultar_pick::opened`):
+
+- the starter, for the document a start opens (`host/src/main.rs`, before the office takes the process over);
+- the file window, for the document the person opens or names to save (`pick/src/shown.rs`).
+
+Each tells the device mesh the name and the address (`mesh.set_activity`) and offers the file to the launcher
+(`launcher.file_offer`; "Save as" names the place, the office makes the file). Nobody hears when the office closes a
+document: the mesh believes the word only of a window whose title names the file (`docs/integration/ultar-mesh.md`,
+"The window in front decides"). What goes is the file as it was last saved – unsaved changes and the place in the
+document stay here. A document the person took from a place the office does not have (a copy for reading only) is not
+offered. In the other direction a document of the phone's `doc` or `sheet` opens here in the office at its beginning.
+
 ## Known limits
 
 - Drawing is in software: an app's cell has no graphics device. Large documents scroll slower than with a GPU.
@@ -109,8 +124,8 @@ confirmed in the system dialog (`docs/integration/ultar-agentd.md`, Nachtrag 03.
 the app's package brings the door with it.
 
 - `host/src/agent_main.rs` → `ultar-office-agent`, the manifest's `[service]` program. It connects to the bus as
-  `app.office-suite`, offers the service `office` (`ultar_bus::messages::office`: `office.tools`, `office.read`,
-  `office.change`) and handles one call at a time. Only the helper may call it (bus policy).
+  `app.office-suite`, offers the service `office` (`ultar_bus::messages::office`: `office.tools`, `office.describe`,
+  `office.read`, `office.change`) and handles one call at a time. Only the helper may call it (bus policy).
 - One call is one run of `/app/assets/libexec/ibisOffice --mcp [--read-only] --allow-dir <area>…` (`ULTAR_OFFICE_PROGRAM`
   names another program; one `--allow-dir` per real sub-folder of `$ULTAR_AREAS`). The arguments are a list, never a
   shell line; `office.read` always runs with `--read-only`; `--http` is never used. The run ends after at most 60 s
@@ -124,8 +139,13 @@ the app's package brings the door with it.
 - It does not stay (`restart = "never"`): the helper asks the launcher to start it when a call finds nobody; after
   120 s without a call it gives its name back and ends. The launcher knows `[service] start = "on-call"` (no start
   with the session); the package does not set it yet, so that a system from before 04.12.2026 still installs it.
-- Before a change is saved over a document, a copy of the document goes to the app's data (`backups`, the newest
-  20 are kept).
+- `office.describe` (since 2026-12-25, `host/src/describe.rs`) answers with what the program says of its own tools
+  (`tools/list`): whether a tool changes, whether it needs a document, and the JSON Schema of its arguments without
+  `document_id`. That run gets no `--allow-dir`, so it reaches no file; the list is asked once and kept. The helper checks a
+  call against it before the person is asked.
+- Right before a change is saved over a document, a copy of the document goes to the app's data (`backups`, the newest
+  20 are kept) – also of a file `app_save_document`/`app_export_document` writes over. A call the program refuses leaves
+  no copy (until 2026-12-24 every try left one).
 
 Tests: `cargo test -p ultar-office-suite` (`tests/agent.rs` with the stand-in `tests/helpers/fake_office.rs`;
 `tests/refusal.rs`: a refused start posts its reason on a real bus, also without a bus it ends at once, the shell's
@@ -133,7 +153,7 @@ catalogs have the texts in ar/en/de – 22 passed, 1 ignored, Linux, 2026-12-10;
 was not run),
 `cargo test -p ultar-agentd --test office` (real bus, real helper, real `ultar-office-agent`, stand-in program).
 
-**Not checked:** anything against the real ibisOffice (it is not built here): the conversation, the tool names and the
-shape of the answers are read from the source of 0.8.10, and whether `ibisOffice --mcp` starts in the cell without a
-display is unknown. Not checked on a device or under the real launcher either. The release packer
+**Against the real ibisOffice:** `tests/real_office.rs` (see above; the conversation, the tool names and the shape of the
+answers) and the runs on the device (server3, 2026-12-24: the helper read .docx, .xlsx and .pdf through the packaged
+app in its cell). The release packer
 (`tools/release/build-apps.sh`) ships one program per app and must also put `ultar-office-agent` into the package.

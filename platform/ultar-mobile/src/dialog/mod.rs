@@ -7,8 +7,10 @@
 //! [`build`] makes the tree, [`choose`] says what a tap means for the dialog state (no
 //! drawing, no bus).
 
+pub mod drive;
 pub mod handoff;
 pub mod questions;
+pub mod secret;
 pub mod sheet;
 
 use ultar_bus::messages::sysdialog::Decision;
@@ -40,8 +42,10 @@ pub enum DialogClick {
 pub struct DialogBuilt {
     /// Operable nodes and what they mean.
     pub clicks: Vec<(NodeId, DialogClick)>,
-    /// The password field (authentication).
+    /// The password field (authentication, a drive's password).
     pub password: Option<NodeId>,
+    /// The repetition of a new password (a new encrypted drive).
+    pub again: Option<NodeId>,
     /// The node with the focus when the dialog opens (the safe answer, or the field).
     pub focus: Option<NodeId>,
 }
@@ -70,7 +74,7 @@ pub enum Choice {
     /// Run these effects.
     Effects(Vec<DialogEffect>),
     /// Take the password out of the field and check it (or the number typed for a Bluetooth
-    /// device: `Dialogs::passkey_wanted`).
+    /// device: `Dialogs::passkey_wanted`, or a drive's password: `drive_password_wanted`).
     Submit,
 }
 
@@ -80,10 +84,11 @@ pub fn choose(d: &mut Dialogs, click: DialogClick, now_ms: u64) -> Choice {
     let answer = match (click, question) {
         (DialogClick::Safe, Some(_)) => return Choice::Effects(d.dismiss()),
         (DialogClick::Accept, Some(Question::BtPair(_))) => Answer::BtPair(true),
-        (DialogClick::Accept, Some(Question::Handoff(_))) => Answer::Handoff(true),
+        (DialogClick::Accept, Some(Question::Handoff(_))) => d.accept_offer(),
         (DialogClick::Accept, Some(Question::DocSign(_))) => Answer::DocSign(true),
         (DialogClick::Accept, Some(Question::Print(_))) => Answer::Print(true),
         (DialogClick::Accept, Some(Question::Forget(_))) => Answer::Forget(true),
+        (DialogClick::Accept, Some(Question::Consent(_))) => Answer::Consent(true),
         (DialogClick::AllowOnce, Some(Question::Permission(_))) => {
             Answer::Permission(Decision::AllowOnce)
         }
@@ -94,23 +99,31 @@ pub fn choose(d: &mut Dialogs, click: DialogClick, now_ms: u64) -> Choice {
         (DialogClick::MoreTime, Some(Question::Keep { .. })) => {
             return Choice::Effects(d.more_time(now_ms))
         }
-        (DialogClick::Authenticate, Some(Question::Authenticate(_) | Question::BtPair(_))) => {
-            return Choice::Submit
-        }
+        (
+            DialogClick::Authenticate,
+            Some(
+                Question::Authenticate(_)
+                | Question::Owner(_)
+                | Question::BtPair(_)
+                | Question::DrivePassword(_),
+            ),
+        ) => return Choice::Submit,
         _ => return Choice::Effects(Vec::new()),
     };
     Choice::Effects(d.answer(answer))
 }
 
-/// The title of the compositor's trusted frame: the app that asks (data), or the system.
+/// The title of the compositor's trusted frame: the app that asks, or the system.
 pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
-    match d.current().map(|e| &e.question) {
-        Some(Question::Permission(p)) => p.app_name.clone(),
-        Some(Question::Authenticate(a)) => a.app_name.clone(),
-        Some(Question::DocSign(a)) => a.app_name.clone(),
-        Some(Question::Print(a)) => a.app_name.clone(),
-        _ => tr.t("mobile.dialog.system").into_owned(),
-    }
+    let asks = match d.current().map(|e| &e.question) {
+        Some(Question::Permission(p)) => &p.app_name,
+        Some(Question::Authenticate(a)) => &a.app_name,
+        Some(Question::Consent(a)) => &a.app_name,
+        Some(Question::DocSign(a)) => &a.app_name,
+        Some(Question::Print(a)) => &a.app_name,
+        _ => return tr.t("mobile.dialog.system").into_owned(),
+    };
+    handoff::asker(asks, tr)
 }
 
 /// Builds the current question into `ui` (cleared first); `None` when nothing is asked.
@@ -129,7 +142,10 @@ pub fn build(ui: &mut Ui, d: &Dialogs, now_ms: u64) -> Result<Option<DialogBuilt
         Question::DocSign(a) => questions::doc_sign(&mut b, a)?,
         Question::Print(a) => questions::print(&mut b, a)?,
         Question::Forget(a) => questions::forget(&mut b, a)?,
-        Question::Authenticate(a) => questions::auth(&mut b, body, d, a, now_ms)?,
+        Question::Consent(a) => questions::consent(&mut b, a)?,
+        Question::Authenticate(a) => secret::auth(&mut b, d, a, now_ms)?,
+        Question::Owner(a) => secret::owner(&mut b, d, a, now_ms)?,
+        Question::DrivePassword(a) => drive::ask(&mut b, d, a)?,
         Question::Keep { value, .. } => {
             let remaining = entry.deadline_ms.saturating_sub(now_ms);
             questions::keep(&mut b, body, value, remaining)?;

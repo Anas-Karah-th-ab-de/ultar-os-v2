@@ -8,7 +8,7 @@ use crate::view::{new_ui, Look, Target, View};
 use ultar_bus::messages::agent_memory::{AskForget, MAX_ENTRY};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
-use ultar_bus::messages::print::AskPrint;
+use ultar_bus::messages::print::{AskPrint, Connection};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::AskPermission;
 use ultar_i18n::Translator;
@@ -18,7 +18,7 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, Label, Progress, Text, TextField};
+use ultar_ui::widgets::{Button, ButtonVariant, InfoBar, Label, Progress, Text, TextField, Tone};
 
 /// Width of a system dialog (`g(120)`).
 pub const WIDTH: f32 = 120.0 * Space::S4.points();
@@ -45,6 +45,11 @@ pub fn asker_name(raw: &str, tr: &Translator) -> String {
     name
 }
 
+/// A text of another service in the person's language.
+pub(super) fn said(text: &ultar_bus::Text, tr: &Translator) -> String {
+    label_of(text, tr).resolve(tr).into_owned()
+}
+
 /// Whether `raw` has the shape of an app id (`org.ultar.camera`): lowercase parts with dots.
 fn is_app_id(raw: &str) -> bool {
     raw.split('.').count() >= 3
@@ -58,13 +63,16 @@ pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
     match d.current().map(|e| &e.question) {
         Some(Question::Permission(p)) => asker_name(&p.app_name, tr),
         Some(Question::Authenticate(a)) => asker_name(&a.app_name, tr),
+        Some(Question::Consent(a)) => asker_name(&a.app_name, tr),
         Some(Question::DocSign(a)) => asker_name(&a.app_name, tr),
         Some(Question::Print(a)) => asker_name(&a.app_name, tr),
         Some(
             Question::Keep { .. }
             | Question::BtPair(_)
             | Question::Handoff(_)
-            | Question::Forget(_),
+            | Question::Owner(_)
+            | Question::Forget(_)
+            | Question::DrivePassword(_),
         )
         | None => tr.t("dialog.system").into_owned(),
     }
@@ -314,41 +322,54 @@ fn forget(view: &mut View, root: NodeId, a: &AskForget) -> Result<NodeId, UiErro
     Ok(cancel)
 }
 
-/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
-/// print the document there? Names are data, shown as plain text; "Cancel" has the focus.
-fn print(view: &mut View, root: NodeId, a: &AskPrint, tr: &Translator) -> Result<NodeId, UiError> {
+/// The words of `sysdialog.print`: title, text and the button that says yes.
+fn print_words(a: &AskPrint, tr: &Translator) -> (Label, Label, &'static str) {
     let app = asker_name(&a.app_name, tr);
     let address: String = a.address.chars().take(64).collect();
     let printer: String = a.printer.chars().take(64).collect();
-    let (title, text, yes) = match &a.document {
-        None => (
-            Label::key_with(
-                "dialog.print.add_title",
-                &[("app", &app), ("address", &address)],
-            ),
+    if a.connection == Connection::NewKey {
+        return (
+            Label::key_with("dialog.print.key_title", &[("printer", &printer)]),
+            Label::key_with("dialog.print.key_text", &[("address", &address)]),
+            "dialog.print.trust",
+        );
+    }
+    let Some(document) = &a.document else {
+        let args = [("app", app.as_str()), ("address", address.as_str())];
+        return (
+            Label::key_with("dialog.print.add_title", &args),
             Label::key("dialog.print.add_text"),
             "dialog.print.add",
-        ),
-        Some(document) => {
-            let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
-            let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
-            let args = [
-                ("printer", printer.as_str()),
-                ("address", address.as_str()),
-                ("pages", pages.as_str()),
-                ("copies", copies.as_str()),
-            ];
-            (
-                Label::key_with(
-                    "dialog.print.title",
-                    &[("app", &app), ("document", &document)],
-                ),
-                Label::key_with("dialog.print.text", &args),
-                "dialog.print.print",
-            )
-        }
+        );
     };
+    let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
+    let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
+    let args = [
+        ("printer", printer.as_str()),
+        ("address", address.as_str()),
+        ("pages", pages.as_str()),
+        ("copies", copies.as_str()),
+    ];
+    let title = [("app", app.as_str()), ("document", document.as_str())];
+    (
+        Label::key_with("dialog.print.title", &title),
+        Label::key_with("dialog.print.text", &args),
+        "dialog.print.print",
+    )
+}
+
+/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
+/// print the document there – named as unencrypted when the printer can do nothing else –, or
+/// is a printer that shows another key still that printer? Names are data, shown as plain
+/// text; "Cancel" has the focus.
+fn print(view: &mut View, root: NodeId, a: &AskPrint, tr: &Translator) -> Result<NodeId, UiError> {
+    let (title, text, yes) = print_words(a, tr);
     texts(view, title, text)?;
+    if a.connection == Connection::Open {
+        let open = InfoBar::new(Tone::Warning, Label::key("dialog.print.open_title"))
+            .message(Label::key("dialog.print.open_text"));
+        view.ui.add(root, open)?;
+    }
     let row = view
         .ui
         .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
@@ -359,7 +380,11 @@ fn print(view: &mut View, root: NodeId, a: &AskPrint, tr: &Translator) -> Result
         ButtonVariant::Plain,
         Target::Deny,
     )?;
-    button(view, row, yes, ButtonVariant::Primary, Target::AllowOnce)?;
+    let variant = match a.connection {
+        Connection::NewKey => ButtonVariant::Danger,
+        _ => ButtonVariant::Primary,
+    };
+    button(view, row, yes, variant, Target::AllowOnce)?;
     Ok(cancel)
 }
 
@@ -389,8 +414,11 @@ pub fn build(
         Question::DocSign(a) => doc_sign(&mut view, root, a, tr)?,
         Question::Print(a) => print(&mut view, root, a, tr)?,
         Question::Forget(a) => forget(&mut view, root, a)?,
-        Question::Handoff(p) => super::handoff::handoff(&mut view, root, p, tr)?,
-        Question::Authenticate(a) => auth(&mut view, d, a, now_ms, tr)?,
+        Question::Handoff(p) => super::handoff::handoff(&mut view, root, (p, &d.share), tr)?,
+        Question::Authenticate(a) => super::secret::auth(&mut view, d, a, now_ms, tr)?,
+        Question::Owner(a) => super::secret::owner(&mut view, d, a, now_ms)?,
+        Question::Consent(a) => super::consent::consent(&mut view, root, a, tr)?,
+        Question::DrivePassword(a) => super::drive::ask(&mut view, d, a, tr)?,
         Question::Keep { value, .. } => keep(
             &mut view,
             value,
@@ -402,62 +430,6 @@ pub fn build(
     let height = view.ui.content_size().h;
     view.ui.set_size(Size::new(WIDTH, height))?;
     Ok(Some(view))
-}
-
-fn auth(
-    view: &mut View,
-    d: &Dialogs,
-    a: &ultar_bus::messages::sysdialog::Authenticate,
-    now_ms: u64,
-    tr: &Translator,
-) -> Result<NodeId, UiError> {
-    let root = view.ui.root();
-    let action = label_of(&a.shown(), tr).resolve(tr).into_owned();
-    let app = asker_name(&a.app_name, tr);
-    let text = Label::key_with("dialog.auth.text", &[("app", &app), ("action", &action)]);
-    texts(view, Label::key("dialog.auth.title"), text)?;
-    let name = d
-        .admin
-        .as_ref()
-        .map_or(String::new(), |u| u.display_name.clone());
-    let field = TextField::password(Label::key_with("dialog.auth.password", &[("user", &name)]))
-        .max_len(ultar_bus::messages::auth::MAX_SECRET)
-        .labelled();
-    let field = view.ui.add(root, field)?;
-    view.mark(field, Target::Password);
-    let waiting = d.wrong_until.map_or(0, |t| t.saturating_sub(now_ms));
-    let error = match (d.admin.is_none(), d.wrong_until) {
-        (true, _) => Some(Label::key("dialog.auth.no_admin")),
-        (false, Some(_)) if waiting > 0 => Some(Label::key_with(
-            "lock.error.wait",
-            &[("seconds", &waiting.div_ceil(1000).to_string())],
-        )),
-        (false, Some(_)) => Some(Label::key("lock.error.wrong")),
-        _ => None,
-    };
-    view.ui.set_error(field, error)?;
-    let blocked = d.checking || waiting > 0 || d.admin.is_none();
-    view.ui.set_disabled(field, blocked)?;
-    let row = view
-        .ui
-        .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
-    let cancel = button(
-        view,
-        row,
-        "dialog.cancel",
-        ButtonVariant::Plain,
-        Target::Deny,
-    )?;
-    let ok = button(
-        view,
-        row,
-        "dialog.auth.confirm",
-        ButtonVariant::Primary,
-        Target::Confirm,
-    )?;
-    view.ui.set_disabled(ok, blocked)?;
-    view.ui.set_loading(ok, d.checking)?;
-    Ok(if blocked { cancel } else { field })
 }
 
 fn keep(

@@ -17,7 +17,7 @@ use ultar_bus::messages::mesh_model::{Lender, ModelList, Models, Think, Thought}
 use ultar_bus::messages::mesh_remote::{Act, Acted};
 use ultar_bus::messages::power::{ActionOutcome, ActionReply, PowerOff};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -26,12 +26,13 @@ pub const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "settings.person", "account.removed", "llm.state", "mesh.state",
+             "llmcloud.state", "settings.changed", "lock.state",
              "audio.state", "net.state", "notify.posted", "volumes.state", "folders.added"]
 call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute", "net.set_wifi",
         "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act",
         "llm.complete", "llm.complete_stream", "llmcloud.complete",
-        "sysdialog.authenticate", "power.restart", "power.off", "settings.get", "settings.set"]
+        "sysdialog.authenticate", "sysdialog.consent", "power.restart", "power.off", "settings.get", "settings.set"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -175,7 +176,7 @@ pub fn serve_actions(world: &World, seen: &Arc<Seen>) {
     });
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
-        if let Ok(asked) = request.decode::<Authenticate>() {
+        if let Ok(asked) = ultar_svckit::testkit::dialog_asked(&request) {
             if let Some(subject) = &asked.subject {
                 s.dialogs.lock().unwrap().push(subject.tool.clone());
             }
@@ -276,6 +277,7 @@ fn bench_at(
             ready: true,
             model: "own".into(),
             class,
+            loading: false,
         };
         stand_in.publish(&state).unwrap();
     }

@@ -14,11 +14,12 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_doc::service::Mesh;
 use ultar_doc::{App, Out};
 use ultar_i18n::Lang;
-use ultar_pick::{Offering, Picked, Picker, Purpose};
+use ultar_pick::{Continued, Picked, Picker, Purpose};
+use ultar_printing::{BusPrinter, PrintPort};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -77,10 +78,6 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
     Some(o)
 }
 
-fn block_fragment(uri: &str) -> Option<usize> {
-    uri.split('#').nth(1)?.strip_prefix('b')?.parse().ok()
-}
-
 fn open(o: &Options) -> Result<(UiWindow, App, Option<ultar_bus::Client>), String> {
     let socket = o.compositor.clone().ok_or("compositor")?;
     let theme = if o.light {
@@ -99,14 +96,13 @@ fn open(o: &Options) -> Result<(UiWindow, App, Option<ultar_bus::Client>), Strin
     let mut window = UiWindow::new(client, &config, ui(o.lang)?).map_err(|e| e.to_string())?;
     window.set_shortcuts(Some(shortcut));
     let uri = o.uri.as_deref();
-    let (mut doc, failed) = App::open(uri, &o.areas);
-    // Jump to the place a handoff gave (`#b<block>`).
-    if let Some(place) = uri.and_then(block_fragment) {
-        doc.cursor.block = place.min(doc.document.blocks.len().saturating_sub(1));
-        doc.clamp();
-    }
+    let (doc, failed) = App::open(uri, &o.areas);
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let mut app = App::new(tree, doc, o.areas.clone(), uri.map(str::to_owned))?;
+    // the copies of unsaved changes; a file that did not open says so first
+    if let Some(dir) = ultar_doc::recovery::default_dir() {
+        app.set_recovery(dir).map_err(|e| format!("{e:?}"))?;
+    }
     if let Some(e) = failed {
         app.open_failed(e).map_err(|e| format!("{e:?}"))?;
     }
@@ -122,23 +118,20 @@ fn turn(
     window: &mut UiWindow,
     app: &mut App,
     size: &mut Size,
-    mesh: &mut Option<(Mesh, Offering)>,
+    mesh: &mut Continued,
     picker: &Picker,
     started: Instant,
 ) -> Result<bool, String> {
     let poll = if app.saving() { POLL_SAVING } else { POLL };
     let actions = window.dispatch(Some(poll)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
-    let keys = window.take_unhandled_keys();
-    let pointer = window.take_pointer_events();
+    let (keys, pointer) = (window.take_unhandled_keys(), window.take_pointer_events());
     let pasted = window.take_pasted();
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let result = (|| {
-        if app.ui.size() != *size {
-            *size = app.ui.size();
-            app.rebuild()?;
-        }
+        app.sized(size)?;
         app.poll_saves()?;
+        app.poll_print()?;
         deliver(picker, app)?;
         // Pointer first: a click that closes a dialog must not also land on the text below.
         for event in pointer {
@@ -157,6 +150,7 @@ fn turn(
         Ok::<(), ultar_ui::ui::UiError>(())
     })();
     TEXT_FOCUSED.store(app.text_focused(), Ordering::Relaxed);
+    window.set_typing(app.text_focused()); // the on-screen keyboard, once a finger was there
     app.tick(started.elapsed());
     let out = app.take_out();
     std::mem::swap(window.ui_mut(), &mut app.ui);
@@ -166,23 +160,14 @@ fn turn(
             return Ok(false);
         }
     }
-    if let Some((m, offering)) = mesh {
-        report(app, m, offering);
+    if let Some(bus) = picker.bus() {
+        app.tell(bus, mesh, started.elapsed());
     }
     if closing {
         window.keep_open();
     }
     window.draw().map_err(|e| e.to_string())?;
     Ok(true)
-}
-
-/// Tells the mesh what is open, for "Continue there".
-fn report(app: &App, mesh: &mut Mesh, offering: &mut Offering) {
-    let title = app.title();
-    // the saved file travels with the activity: offered by descriptor, never by place
-    let key = app.doc.shared_key();
-    let file = offering.id(mesh.bus(), key.as_deref(), || app.doc.shared_file());
-    mesh.report(APP_ID, &title, app.mesh_uri().as_deref(), file.as_deref());
 }
 
 /// Hands what the picker brought (`launcher.pick`: the chosen file, open – the app gets no
@@ -223,7 +208,12 @@ fn run(o: Options) -> Result<(), String> {
     // "save as", "export as PDF" and "insert picture" ask the person in the Files window
     let picker = Picker::new(bus.clone());
     app.set_picker(picker.available());
-    let mut mesh = bus.map(|bus| (Mesh::new(bus), Offering::default()));
+    let printer = bus.clone().map(BusPrinter);
+    std::mem::swap(window.ui_mut(), &mut app.ui);
+    let offered = app.set_printer(printer.map(|p| Arc::new(p) as Arc<dyn PrintPort>));
+    std::mem::swap(window.ui_mut(), &mut app.ui);
+    offered.map_err(|e| format!("{e:?}"))?;
+    let mut mesh = Continued::new(APP_ID);
     let mut size = Size::new(0.0, 0.0);
     let started = Instant::now();
     while turn(

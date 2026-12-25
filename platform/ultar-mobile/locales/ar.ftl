@@ -31,6 +31,14 @@ mobile.date = {weekday}، {day}.{month}.
 mobile.hijri = {day} {month} {year} هـ
 mobile.lock.camera = الكاميرا
 mobile.lock.emergency = طوارئ
+mobile.lock.count = {count ->
+    [zero] لا إشعارات
+    [one] إشعار واحد
+    [two] إشعاران
+    [few] {count} إشعارات
+    [many] {count} إشعارًا
+   *[other] {count} إشعار
+}
 mobile.lock.hidden = {count ->
     [zero] لا إشعارات
     [one] إشعار واحد · المحتوى مخفي
@@ -81,9 +89,12 @@ mobile.status = الإعدادات السريعة
 mobile.voice = بحث صوتي
 mobile.signin.back = رجوع
 mobile.signin.caps = مفتاح الأحرف الكبيرة مفعّل
+mobile.signin.files = تعذّر تجهيز ملفات هذا الشخص. أعد تشغيل الجهاز ثم سجّل الدخول من جديد.
 mobile.signin.no_service = خدمة التحقق لا تستجيب. حاول مجدداً.
 mobile.signin.no_user = لا يوجد مستخدم على هذا الجهاز.
-mobile.signin.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها.
+mobile.signin.opening = يجري تجهيز الملفات …
+mobile.signin.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها. يسجّل غيره الدخول بعد أن يسجّل صاحبها الخروج.
+mobile.signin.others_wait = يسجّل الآخرون الدخول بعد أن يسجّل {user} الخروج.
 mobile.signin.outside_hours = يُسمح بتسجيل الدخول بين {from} و{until}.
 mobile.signin.password = كلمة مرور {user}
 mobile.signin.password_hint = كلمة المرور
@@ -100,6 +111,17 @@ mobile.power.title = التشغيل
 mobile.power.restart = إعادة التشغيل
 mobile.power.off = إيقاف التشغيل
 mobile.power.lock = قفل الشاشة
+mobile.power.sign_out = تسجيل الخروج
+mobile.power.sign_out.title = تسجيل الخروج؟
+mobile.power.sign_out.text = ستُغلق هذه التطبيقات. احفظ أولاً ما تريد الاحتفاظ به.
+mobile.power.sign_out.more = {count ->
+    [zero] ولا تطبيقات أخرى
+    [one] وتطبيق واحد آخر
+    [two] وتطبيقان آخران
+    [few] و{count} تطبيقات أخرى
+    [many] و{count} تطبيقًا آخر
+   *[other] و{count} تطبيق آخر
+}
 mobile.power.cancel = إلغاء
 mobile.mesh.choose = المتابعة على جهاز آخر
 mobile.mesh.choose.hint = اضغط مطوّلاً على تطبيق في التطبيقات الأخيرة ثم اسحب للأعلى لفتح هذه القائمة. يُسأل صاحب الجهاز هناك قبل الفتح.
@@ -150,6 +172,13 @@ mobile.dialog.permission.background = العمل في الخلفية
 mobile.dialog.permission.notifications = الإشعارات
 mobile.dialog.permission.phone = الهاتف
 mobile.dialog.permission.contacts = جهات الاتصال
+mobile.dialog.consent.title = هل تسمح بذلك؟
+mobile.dialog.owner.title = هل كنت أنت؟
+mobile.dialog.owner.voice = سمع التحكم الصوتي طلبًا بصوت آخر ولم ينفّذ منه شيئًا. إن كنت أنت المتحدث، فأكّد ذلك هنا، وبعدها يُقبل طلبك التالي.
+mobile.dialog.owner.pin = الرمز PIN لـ {user}
+mobile.dialog.owner.nobody = لا يوجد مستخدم مسجّل الدخول يمكن سؤاله.
+mobile.dialog.owner.wrong = الرمز PIN غير صحيح.
+mobile.dialog.owner.wait = الرمز PIN غير صحيح. حاول مجدداً بعد {seconds} ث.
 mobile.dialog.auth.title = مطلوب إذن المسؤول
 mobile.dialog.auth.text = «{app}» يريد: {action}
 mobile.dialog.auth.password = كلمة مرور {user}
@@ -179,6 +208,11 @@ mobile.dialog.print.add = إضافة
 mobile.dialog.print.title = يريد {app} طباعة «{document}»
 mobile.dialog.print.text = الطابعة: {printer} ({address}). الصفحات: {pages}، النسخ: {copies}.
 mobile.dialog.print.print = طباعة
+mobile.dialog.print.key_title = تعرّف «{printer}» نفسها بهوية تختلف عن السابق
+mobile.dialog.print.key_text = للطابعة على العنوان {address} مفتاح غير الذي كان عند إضافتها. هذا طبيعي بعد إعادة ضبطها أو استبدالها، لكنه قد يكون جهازًا غريبًا. لم يُرسل شيء حتى الآن.
+mobile.dialog.print.trust = الوثوق بالمفتاح الجديد
+mobile.dialog.print.open_title = غير مشفّر
+mobile.dialog.print.open_text = لا تستطيع هذه الطابعة التشفير. قد تقرأ أجهزة أخرى في شبكتك ما يُرسل.
 mobile.dialog.bt.pair = إقران
 mobile.dialog.bt.compare = هل يعرض {name} هذا الرقم؟
 mobile.dialog.bt.yes = نعم
@@ -191,6 +225,7 @@ mobile.dialog.handoff.text = يريد جهازك {name} أن تكمل هنا م�
 mobile.dialog.handoff.file = استلام ملف من {name}؟
 mobile.dialog.handoff.file.text = يريد جهازك {name} أن يرسل إليك هذا الملف. لا يُحفظ شيء قبل قبولك.
 mobile.dialog.handoff.same_place = في الموضع نفسه
+mobile.dialog.handoff.draft = مسودة: لم تُحفظ التغييرات على {name} بعد.
 mobile.dialog.handoff.paired = جهاز مقترن
 mobile.dialog.handoff.encrypted = مشفّر من طرف إلى طرف
 mobile.dialog.handoff.system = سؤال من النظام · يُرفض تلقائياً إن لم تُجب خلال دقيقة
@@ -216,6 +251,8 @@ mobile.signs.camera = الكاميرا: {who}
 mobile.signs.microphone = الميكروفون: {who}
 mobile.signs.screen = الشاشة: يراها {who}
 mobile.signs.stop = إيقاف
+mobile.watched.title = يشاهد {who} الآن
+mobile.watched.stop = إيقاف
 mobile.signs.an_app = تطبيق
 mobile.signs.attention = الأمان يحتاج انتباهك
 mobile.signs.attention_hint = افتح صفحة الأمان لترى السبب والخطوة التالية.
@@ -289,6 +326,17 @@ mobile.dialog.forget.one.text = «{ $entry }» — يُحذف من هذا الج
 mobile.dialog.forget.all = نسيان كل الملاحظات والمهامّ؟
 mobile.dialog.forget.all.text = تُحذف كل ما يعرفه المساعد من هذا الجهاز. لا يمكن التراجع عن ذلك.
 mobile.dialog.forget.yes = نسيان
+mobile.dialog.drive.open = فتح قفل «{drive}»
+mobile.dialog.drive.open.text = هذه الذاكرة مشفّرة، وتُفتح بكلمة مرورها.
+mobile.dialog.drive.password = كلمة مرور الذاكرة
+mobile.dialog.drive.unlock = فتح القفل
+mobile.dialog.drive.new = تعيين كلمة مرور لـ«{drive}»
+mobile.dialog.drive.new.text = سيُشفَّر كل ما على الذاكرة. بدون كلمة المرور لا يستطيع أحد قراءته، ولا أنت.
+mobile.dialog.drive.new_password = كلمة المرور الجديدة
+mobile.dialog.drive.repeat = أعد كتابة كلمة المرور
+mobile.dialog.drive.encrypt = تشفير
+mobile.dialog.drive.short = {count} أحرف على الأقل
+mobile.dialog.drive.different = كلمتا المرور مختلفتان
 
 # The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
 mobile.helper.title = المساعد
@@ -296,6 +344,50 @@ mobile.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
 mobile.helper.send = إرسال
 mobile.helper.thinking = المساعد يفكّر…
 mobile.helper.failed = تعذّر الوصول إلى المساعد الآن.
+mobile.helper.stop = إيقاف
+mobile.helper.stopped = توقّف الانتظار. ما أُنجز يبقى مُنجَزًا.
+mobile.helper.talk = المحادثة مع المساعد
+mobile.helper.field = اسأل بكلماتك
+mobile.helper.settings = إعدادات المساعد
+mobile.helper.empty = اسأل عن أي شيء في هذا الهاتف: فتح تطبيق، تغيير إعداد، مقدار شحن البطارية. وما فيه خطر يسألك المساعد عنه أولًا.
+mobile.helper.example.open = افتح الإعدادات
+mobile.helper.example.battery = كم بقي من شحن البطارية؟
+mobile.helper.example.dark = شغّل النمط الداكن
+mobile.helper.thinking.loading = يُحمَّل النموذج اللغوي، ثم يفكّر المساعد …
+mobile.helper.waiting = يسألك النظام الآن في نافذته الخاصة
+mobile.helper.waiting.text = لا يحدث شيء من دون تأكيدك.
+mobile.helper.acts_off = المساعد يشرح فقط. شغّل التنفيذ من الإعدادات › المساعد.
+mobile.helper.incognito = التخفّي: لا يُحفظ شيء من أسئلتك، ولا يرى المساعد الشاشة.
+mobile.helper.off = المساعد متوقف
+mobile.helper.off.text = شغّله من الإعدادات. وهناك تحدد أيضًا ما يمكنه الوصول إليه.
+mobile.helper.off.open = افتح الإعدادات › المساعد
+mobile.helper.brain.local = محليًا · على هذا الهاتف
+mobile.helper.brain.loading = يجري تحميل النموذج…
+mobile.helper.brain.mesh = عبر جهاز الترابط { $device }
+mobile.helper.brain.cloud = السحابة · بمفتاحك
+mobile.helper.brain.minimal = أوامر ثابتة فقط
+mobile.helper.step.done = تمّ
+mobile.helper.step.failed = فشل
+mobile.helper.step.unconfirmed = لم يُؤكَّد
+mobile.helper.step.refused = غير مسموح
+mobile.helper.area.help = المساعدة
+mobile.helper.area.apps = التطبيقات
+mobile.helper.area.sound = الصوت
+mobile.helper.area.network = الشبكة
+mobile.helper.area.screen = الشاشة
+mobile.helper.area.settings = الإعدادات
+mobile.helper.area.notifications = الإشعارات
+mobile.helper.area.storage = التخزين
+mobile.helper.area.documents = المستندات
+mobile.helper.area.devices = الأجهزة الأخرى
+mobile.helper.area.power = الطاقة
+mobile.helper.proposal = اقتراح المساعد
+mobile.helper.proposal.yes = نفّذ
+mobile.helper.proposal.no = ليس الآن
+mobile.helper.figure = المساعد
+mobile.helper.figure.working = المساعد يعمل
+mobile.helper.figure.waiting = المساعد ينتظرك
+mobile.helper.figure.incognito = المساعد، تصفح خفي
 mobile.model.title = المساعد يفكّر على هذا الجهاز
 mobile.model.device = { $ram } ذاكرة · { $free } متاحة
 mobile.model.tiers = حجم النموذج

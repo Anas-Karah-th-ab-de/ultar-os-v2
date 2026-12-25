@@ -15,8 +15,17 @@
 # QEMU job; a train (branch offen/zug-…) runs every job its change needs in full depth, and its merge finds the same tree
 # already passed. With the label `ci-qemu` a single pull request runs the fast lane of the QEMU jobs – the
 # kernel gate without the long chains (A/B start chain, kernel stop, Secure Boot, start-image signature, sealing,
-# network attacks, foreign programs, Wine, USB network, VMware-like hardware), one VMware input run, short fuzzing;
+# network attacks, foreign programs, Wine, USB network, VMware-like hardware), short fuzzing;
 # main, the nightly run, "Run workflow" and a pull request with the label `ci-voll` run everything.
+# The QEMU jobs (kernel-teile, installer, apps-kern, vmware-input) are runs of one table, tools/kern-test/ci.sh: its gates
+# run side by side in each job, everything they need is built once per computer (tools/kern-test/vorbau.sh, the store
+# ~/.cache/ultar-ci-vorbau), and a gate that did not run is red (docs/integration/ci.md "Tore", OFFEN-PLAN 1.11, 7.28).
+# Two places for the jobs without QEMU on the owner's computers (docs/integration/ci.md "Kleiner Platz"; 24.12.2026: `changes`
+# had waited up to 12 minutes, the summary `kernel` up to 84, behind long builds). The short jobs (a minute or two: gate, changes,
+# supply-chain, static, the comparing and summing ones, result) take ULTAR_KLEIN_RUNNER, or the build runners when there is no
+# small one, and then nothing long runs there: the long builds take the build runners only when the short jobs have a place of
+# their own, else ULTAR_NETZ_RUNNER (the QEMU runners beside them, not the signing computer). tools/ci/binaerdateien.py
+# holds the list of the short jobs.
 name: CI
 
 on:
@@ -49,7 +58,7 @@ env:
   STATIC_PACKAGES: ultar-bus ultar-driverpkg ultar-i18n ultar-service ultar-sys ultar-busd ultar-logd ultar-update
   # Crates written under the v2 rules: linted with -D warnings. Code carried over from the old
   # repository is held by the ratchet in tools/check-baseline.toml until it is rebuilt.
-  STRICT_PACKAGES: -p ultar-i18n -p ultar-profile -p ultar-hal -p ultar-hal-system -p ultar-bus -p ultar-driverpkg -p ultar-devd -p ultar-settingsd -p ultar-ui -p ultar-update -p ultar-slots -p ultar-zufall -p ab-agent -p ultar-service -p ultar-sys -p ultar-busd -p ultar-logd -p ultar-init -p ultar-launcher -p ultar-compositor -p ultar-surface -p ultar-hal-gfx -p ultar-check -p ultar-store -p ultar-agentd -p ultar-sshd -p ultar-netd -p ultar-mesh -p ultar-verbund -p ultar-signer -p ultar-sb-sign -p ultar-hal-pci -p ultar-zufallsquelle -p ultar-netztreiber -p ultar-usbtreiber -p ultar-blocktreiber -p ultar-tontreiber -p ultar-anzeigetreiber -p ultar-usb4treiber -p ultar-wlantreiber -p ultar-npu-treiber
+  STRICT_PACKAGES: -p ultar-i18n -p ultar-profile -p ultar-hal -p ultar-hal-system -p ultar-bus -p ultar-driverpkg -p ultar-devd -p ultar-settingsd -p ultar-ui -p ultar-update -p ultar-slots -p ultar-zufall -p ab-agent -p ultar-service -p ultar-sys -p ultar-busd -p ultar-logd -p ultar-init -p ultar-launcher -p ultar-compositor -p ultar-surface -p ultar-hal-gfx -p ultar-check -p ultar-store -p ultar-agentd -p ultar-sshd -p ultar-netd -p ultar-mesh -p ultar-signer -p ultar-sb-sign -p ultar-hal-pci -p ultar-zufallsquelle -p ultar-netztreiber -p ultar-usbtreiber -p ultar-blocktreiber -p ultar-tontreiber -p ultar-anzeigetreiber -p ultar-usb4treiber -p ultar-wlantreiber -p ultar-npu-treiber
   # The UI toolkit checks its token copy against the one source of design values.
   ULTAR_TOKENS: ${{ github.workspace }}/design/tokens.toml
   # ultar-llm builds llama.cpp (C++) and has its own workflow.
@@ -58,7 +67,7 @@ env:
 jobs:
   gate:
     name: Format and repository rules
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -81,9 +90,7 @@ jobs:
           if [ -n "$bad" ]; then echo "reserved or invalid Windows file names:"; echo "$bad"; exit 1; fi
 
       - name: Rust toolchain
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal --component rustfmt
-          rustup default 1.97.0
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 rustfmt
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -115,19 +122,41 @@ jobs:
 
       - name: Release gate of release.yml and deliver.yml, change log (P4.10, P7.11)
         if: ${{ !cancelled() }}
-        run: python3 -I tools/release/release-tor.py --selbsttest && python3 -I tools/ci/zug_bestanden.py --selbsttest && python3 -I tools/release/quellen.py --selbsttest
+        run: python3 -I tools/release/release-tor.py --selbsttest && python3 -I tools/ci/zug_bestanden.py --selbsttest && python3 -I tools/release/quellen.py --selbsttest && python3 -I tools/release/lizenzpflichten.py --selbsttest
+
+      - name: App names in the signed manifests, language packs whole
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/release/app-names.py --selbsttest && sh scripts/locale-packs.sh "$RUNNER_TEMP/locale-packs"
 
       - name: Programs without source, workflow form (SA-3 N-07, V-10)
         if: ${{ !cancelled() }}
-        run: python3 -I tools/ci/binaerdateien.py
+        run: python3 -I tools/ci/binaerdateien.py --selbsttest && python3 -I tools/ci/binaerdateien.py
+
+      - name: Every `unsafe` with its risk class, read by a second person or counted as unread (OFFEN-PLAN 7.23, R-07)
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/unsafe_liste.py --selbsttest && python3 -I tools/ci/unsafe_liste.py --pruefen
+
+      - name: Every test of the repository belongs to a job (OFFEN-PLAN 7.28)
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/testdeckung.py --selbsttest && python3 -I tools/ci/testdeckung.py
 
       - name: Parts of others have an entry, firmware has its licence text
         if: ${{ !cancelled() }}
-        run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && bash tools/vm/test-firmware.sh && bash tools/vm/test-ohne-verbund.sh
+        run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && python3 -I tools/ci/paket_sbom.py --selbsttest && bash tools/vm/test-firmware.sh && bash tools/vm/test-ohne-verbund.sh
 
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
         if: ${{ !cancelled() }}
         run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/letzter_erfolg.py --selbsttest && python3 -I tools/ci/minuten.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest && python3 -I tools/ci/nachweise.py --selbsttest && python3 -I tools/ci/nachweise.py && bash tools/ci/test-reste-beenden.sh && python3 -I tools/angriffstest/vergleich.py selbsttest
+
+      - name: Scripts of the jobs (gates side by side, builds of one computer, network or code, tests and fuzz targets side by side)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -I tools/kern-test/tore.py --selbsttest
+          # the fault of every gate still fits the sources (built and run by gegenprobe.yml): a warning, mended for that run
+          python3 -I tools/kern-test/gegenprobe.py --selbsttest && python3 -I tools/kern-test/gegenprobe.py --pruefen
+          bash tools/kern-test/test-vorbau.sh
+          bash tools/ci/test-baupfad.sh && bash tools/ci/test-umgebung.sh && bash tools/kern-test/runner-prep.sh --selbsttest
+          bash tools/ci/testlauf.sh --selbsttest && bash tools/fuzz/test-run.sh
 
       - name: Fixed .vmdk content id (short ids of qemu-img, vmware-vm.py selftest)
         if: ${{ !cancelled() }}
@@ -157,7 +186,7 @@ jobs:
   # output; an output that is missing counts as "run" (`!= 'false'`), and if this job fails, `CI result` fails.
   changes:
     name: Choose the jobs from the change
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -179,6 +208,7 @@ jobs:
       vmware: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.vmware }}
       apps_kern: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.apps_kern }}
       fuzz: ${{ steps.choose.outputs.fuzz }}
+      own: ${{ steps.choose.outputs.own }}
       # true: this run builds the image also on GitHub's own computers (Sunday night), see reproducible-image
       fremd: ${{ steps.choose.outputs.fremd }}
       # schnell: a single pull request; voll: a train (offen/zug-…), a pull request labelled ci-voll, everything else
@@ -275,7 +305,7 @@ jobs:
     name: Signing chain (staging run, throw-away keys)
     needs: changes
     if: needs.changes.outputs.sign_chain != 'false'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 50
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -293,9 +323,7 @@ jobs:
         run: bash tools/ci/bau-rechner.sh mtools dosfstools qemu-utils e2fsprogs xz-utils unzip python3-cryptography sbsigntool openssl osslsigncode build-essential
 
       - name: Rust toolchain
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal --component rustfmt,clippy
-          rustup default 1.97.0
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 rustfmt clippy
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -341,6 +369,8 @@ jobs:
         run: bash tools/release/test-freigabe.sh
       - name: Offline-root ceremony of the start chain (throw-away keys; OFFEN-PLAN 7.26 a)
         run: ULTAR_TOOLS=$RUNNER_TEMP/dtools bash tools/release/test-wurzel.sh
+      - name: Production line of KM devices (root, line, certificates, book; throw-away keys; OFFEN-PLAN 7.17)
+        run: bash tools/fertigung/test-fertigung.sh
       - name: Signing service of the GitHub delivery (approval, window, refusals; throw-away keys)
         run: bash tools/release/test-sign-dienst.sh
 
@@ -351,9 +381,9 @@ jobs:
     name: Clippy, tests, i18n
     needs: changes
     if: needs.changes.outputs.test != 'false'
-    # the owner's runners (ULTAR_QEMU_RUNNER): target/ stays between runs, 12 processors instead of 2, no hosted
-    # minutes; without the variable a hosted runner as before
-    runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
+    # the owner's build runners: target/ stays between runs, 16 processors instead of 2, no hosted minutes; needs no QEMU
+    # and held one of the QEMU runners for 20 to 33 minutes until 24.12.2026. Without the variable a hosted runner
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     env:
       # The workspace's debug test binaries outgrew the hosted runner's disk (rustc/ld: "No space left on
@@ -372,11 +402,9 @@ jobs:
           [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          clean: false   # keep target/ on the owner's runners (cleaned below)
-      - name: Leftovers of the last run on the owner's runner (target/ stays)
-        if: runner.environment != 'github-hosted'
-        # as runner-prep.sh: what the QEMU jobs made as root (out/foreign-linux) stays, it is no input of the tests
-        run: git clean -ffdxq -e target -e '/kernel/ultar-kern/target' 2>/dev/null || true
+          clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential pkg-config patchelf
 
       - name: Room on a hosted runner (preinstalled SDKs the build does not use)
         if: runner.environment == 'github-hosted'
@@ -389,9 +417,7 @@ jobs:
           df -h "$GITHUB_WORKSPACE"
 
       - name: Rust toolchain
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal --component clippy
-          rustup default 1.97.0
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -405,12 +431,18 @@ jobs:
           key: test-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: test-${{ runner.os }}-
 
+      # Every step from here on runs although one before it was red: a run says everything that is wrong, not the first of it
+      # (a second run costs the train an hour). Clippy the same: `-D warnings` stopped at the first crates with a finding and
+      # everything that needs them; `build.warnings = deny` looks at all of them and is red at the end.
       - name: Clippy
         run: |
-          cargo clippy --locked $STRICT_PACKAGES --all-targets -- -D warnings
-          cargo check --locked $WORKSPACE --all-targets
+          rc=0
+          CARGO_BUILD_WARNINGS=deny cargo clippy --locked --keep-going $STRICT_PACKAGES --all-targets || rc=$?
+          cargo check --locked --keep-going $WORKSPACE --all-targets || rc=$?
+          exit "$rc"
 
       - name: Store window + launcher backend (Linux-only features)
+        if: ${{ !cancelled() }}
         run: |
           # The store binary and its `launcher.*` bus backend need the
           # compositor client and the bus (both Linux-only), so they are behind
@@ -427,7 +459,7 @@ jobs:
           cargo test --locked -p ultar-codewerk --features bus
 
       - name: i18n check (every key in every language)
-        # seconds, so before the long steps
+        if: ${{ !cancelled() }}
         run: |
           cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- system/core/ultar-i18n/locales
           # Settings and the catalogs of the services whose texts its pages show (built into the app:
@@ -440,12 +472,10 @@ jobs:
 
       - name: Code-Werkstatt with its real Rust toolchain (W3, docs/integration/ultar-codewerk.md)
         # a few GiB of downloads: main, the nightly run and ci-voll (the Code-Werkstatt's own tests run below)
-        if: needs.changes.outputs.tiefe == 'voll'
+        if: ${{ !cancelled() && needs.changes.outputs.tiefe == 'voll' }}
         run: |
           # The toolchain the package carries (pinned downloads, SDK vendored), then a project from the
           # template: tested, built offline without a C compiler, checked by the App-Builder, errors answered.
-          # the owner's runners have it; apt there can be busy (exit 100, 17.12.2026)
-          command -v patchelf >/dev/null || sudo apt-get install -y -q patchelf >/dev/null
           # the pinned files stay on the runner (checksum compared on every use)
           export ULTAR_DL_CACHE="$HOME/.cache/ultar-werkstatt-dl"
           bash tools/werkstatt/make-rust-toolchain.sh "$RUNNER_TEMP/werkstatt-rust" "$RUNNER_TEMP/werkstatt-rust"
@@ -456,18 +486,37 @@ jobs:
       # A single pull request: the tests of the crates its change reaches (betroffen.py `test_packages`, OFFEN-PLAN 1.11); its
       # train, main and the nightly run test the whole workspace. Clippy and `cargo check` above always see all of it.
       - name: Tests
+        if: ${{ !cancelled() }}
         env:
           PAKETE: ${{ needs.changes.outputs.tiefe != 'voll' && needs.changes.outputs.pakete || '' }}
         run: |
           wahl=$(printf ' %s ' "$PAKETE" | sed 's/ -p ultar-llm / /; s/ -p ultar-shell / /')
+          # testlauf.sh: cargo test, with the test programs side by side (one after the other they took 18 to 25 minutes)
+          rc=0
           if [ -z "$PAKETE" ]; then
-            cargo test --locked $WORKSPACE --exclude ultar-shell
+            bash tools/ci/testlauf.sh --locked $WORKSPACE --exclude ultar-shell || rc=$?
           elif [ -n "${wahl// /}" ]; then
             echo "tests of the crates this change reaches:$wahl"
-            cargo test --locked $wahl
+            bash tools/ci/testlauf.sh --locked $wahl || rc=$?
           fi
           # The old shell (to be replaced in P5) has tests that share process-wide state: run them one at a time.
-          case " ${PAKETE:--p ultar-shell} " in *" -p ultar-shell "*) cargo test --locked -p ultar-shell -- --test-threads=1 ;; esac
+          case " ${PAKETE:--p ultar-shell} " in *" -p ultar-shell "*) cargo test --locked -p ultar-shell -- --test-threads=1 || rc=$? ;; esac
+          exit "$rc"
+
+      # the gate of the table that needs the workspace's test build and no machine: here it costs seconds
+      - name: Regressions of reported faults (UI-REGRESS)
+        if: ${{ !cancelled() && needs.changes.outputs.tiefe == 'voll' }}
+        run: tools/kern-test/ci.sh --lauf test
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: test-logs
+          path: |
+            out/testlauf/*.log
+            out/tore
+          retention-days: 14
+          if-no-files-found: ignore
 
   supply-chain:
     # PRE-PRODUCTION-READY P7.6/P7.7 (docs/integration/release.md, "Supply chain"): known vulnerabilities,
@@ -476,7 +525,7 @@ jobs:
     name: Supply chain (advisories, licences, SBOM)
     needs: changes
     if: needs.changes.outputs.supply_chain != 'false'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -493,9 +542,7 @@ jobs:
       - name: Computer of this job (own build runner or hosted; packages)
         run: bash tools/ci/bau-rechner.sh build-essential pkg-config
       - name: Rust toolchain
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal
-          rustup default 1.97.0
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -516,6 +563,7 @@ jobs:
             cargo deny --locked check advisories bans sources; exit 1; }
           cargo deny --locked check advisories bans sources
       - name: Licences and SBOM
+        if: ${{ !cancelled() }}
         # pipefail: without it `tee` hid a failed run (an outdated Cargo.lock of external/wpe-host, 23.12.2026)
         run: |
           set -o pipefail
@@ -532,14 +580,15 @@ jobs:
   # Reproducible builds (PRE-PRODUCTION-READY P7.1, docs/integration/release.md "Reproducible builds"): the release
   # kernel, the release loader and a set of static programs (with a signed .uap) are built twice from this commit,
   # in two directories with another umask, time zone, language and CARGO_HOME path; every SHA-256 must match and no
-  # build path may be inside. The whole system image on two runners: reproducible-image below.
+  # build path may be inside. In a train also the steps of the system image twice, from one set of its programs (what a
+  # change of tools/vm can break; tools/ci/betroffen.py). The whole image on two computers: reproducible-image below.
   reproducible:
     name: Reproducible builds (kernel, loader, programs)
     needs: changes
     # not when reproducible-image runs: its builders build kernel, loader and every program of the image on two
     # runners and compare every file – this job's check and more
     if: needs.changes.outputs.reproducible != 'false' && needs.changes.outputs.repro_image != 'true'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -554,12 +603,12 @@ jobs:
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
       - name: Computer of this job (own build runner or hosted; packages)
-        run: bash tools/ci/bau-rechner.sh build-essential binutils
+        run: >-
+          bash tools/ci/bau-rechner.sh build-essential binutils
+          ${{ needs.changes.outputs.tiefe == 'voll' && 'mtools dosfstools qemu-utils e2fsprogs xz-utils zip cmake clang libclang-dev pkg-config' || '' }}
 
       - name: Rust toolchain (rust-src for the UEFI builds)
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal --component rust-src
-          rustup default 1.97.0
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 rust-src
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -573,7 +622,15 @@ jobs:
           restore-keys: repro-${{ runner.os }}-
 
       - name: Build twice and compare
-        run: JOBS=4 bash tools/ci/reproduzierbar.sh kern lader programme
+        run: |
+          JOBS=$(( $(nproc) > 8 ? 8 : $(nproc) )) bash tools/ci/reproduzierbar.sh kern lader programme
+
+      - name: The steps of the system image twice, from the programs the QEMU jobs test
+        if: needs.changes.outputs.tiefe == 'voll'
+        run: |
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ] || export ULTAR_VORBAU_LAGER=$HOME/.cache/ultar-ci-vorbau
+          PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/kern-test/vorbau.sh programme
+          JOBS=$(( $(nproc) > 8 ? 8 : $(nproc) )) BIN=$PWD/out/vorbau/programme/bin bash tools/ci/reproduzierbar.sh abbild
 
   # The system image on two builders (PRE-PRODUCTION-REMEDIATION-PLAN 6.2, SECURITY-AUDIT S-14; docs/integration/
   # release.md "Reproducible builds"): builders a and b, each on its own runner of the release environment (Ubuntu
@@ -596,12 +653,12 @@ jobs:
           - { builder: a, variante: a, teile: kern lader abbild, minuten: 150 }
           - { builder: b, variante: b, teile: kern lader abbild, minuten: 150 }
           - { builder: c, variante: b, teile: kern lader, minuten: 60 }
-    # a: the owner's build runner. b: a second computer of the owner (ULTAR_BAU2_RUNNER); without one, and every Sunday
+    # a: a place for long builds. b: a second computer of the owner (ULTAR_BAU2_RUNNER); without one, and every Sunday
     # night (`fremd`), GitHub's: a computer nobody here administers. c: kernel and loader on another Ubuntu.
     runs-on: >-
-      ${{ fromJSON(matrix.builder == 'a' && (vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"')
+      ${{ fromJSON(matrix.builder == 'a' && (vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"')
       || matrix.builder == 'b' && (needs.changes.outputs.fremd != 'true' && vars.ULTAR_BAU2_RUNNER || '"ubuntu-24.04"')
-      || (needs.changes.outputs.fremd != 'true' && vars.ULTAR_BAU_RUNNER || '"ubuntu-22.04"')) }}
+      || (needs.changes.outputs.fremd != 'true' && (vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER) || '"ubuntu-22.04"')) }}
     # one cold build of every program of the image: about 40 minutes on 4 processors, more on a hosted runner's 2
     timeout-minutes: ${{ matrix.minuten }}
     steps:
@@ -624,9 +681,7 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE" /tmp
 
       - name: Rust toolchain (rust-src for the UEFI builds)
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal --component rust-src
-          rustup default 1.97.0
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 rust-src
 
       - name: Cargo cache (sources only; every build is cold)
         if: runner.environment == 'github-hosted'
@@ -638,6 +693,15 @@ jobs:
             ~/.cargo/git/db
           key: repro-image-${{ matrix.builder }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: repro-image-${{ matrix.builder }}-
+
+      # the build root is pinned to one state of the archive: made once (11 minutes here), then unpacked; an own runner
+      # keeps it as a folder
+      - name: Build root of an earlier run (hosted runner)
+        if: runner.environment == 'github-hosted' && matrix.builder != 'c'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/bau-wurzel.tar
+          key: bau-wurzel-${{ hashFiles('tools/ci/bau-wurzel.sh') }}
 
       # a and b in the same pinned Ubuntu 24.04 (tools/ci/bau-wurzel.sh), whatever Ubuntu their computers run; c in the
       # Ubuntu of its computer
@@ -658,7 +722,8 @@ jobs:
           if [ "$BUILDER" = c ]; then bash tools/ci/reproduzierbar.sh $TEILE | tee out/repro-image.log
           else
             W=$HOME/.cache/ultar-bau-wurzel
-            bash tools/ci/bau-wurzel.sh bauen "$W"
+            if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then bash tools/ci/bau-wurzel.sh bauen "$W" "$HOME/bau-wurzel.tar"
+            else bash tools/ci/bau-wurzel.sh bauen "$W"; fi
             bash tools/ci/bau-wurzel.sh starten "$W" bash tools/ci/reproduzierbar.sh $TEILE | tee out/repro-image.log
           fi
           grep -q "^REPRODUZIERBAR: BAU OK" out/repro-image.log
@@ -694,7 +759,7 @@ jobs:
     needs: [changes, reproducible-image]
     # also after a failed builder: its list tells how far it came
     if: ${{ !cancelled() && needs.reproducible-image.result != 'skipped' }}
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -758,7 +823,7 @@ jobs:
     name: Design conformance (artboards vs. implementation)
     needs: changes
     if: needs.changes.outputs.design != 'false'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - name: Files of root left by an earlier run (checkout could not remove them)
@@ -781,9 +846,7 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
 
       - name: Rust toolchain
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal
-          rustup default 1.97.0
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -804,10 +867,11 @@ jobs:
         # user's packages, and an own runner's system packages stay as they are
         run: |
           python3 -m venv "$RUNNER_TEMP/tafeln"
-          "$RUNNER_TEMP/tafeln/bin/pip" install -q playwright==1.66.1 pillow
+          source tools/ci/umgebung.sh
+          mit_wiederholung "playwright und Pillow (pypi.org)" https://pypi.org/simple/playwright/ "$RUNNER_TEMP/tafeln/bin/pip" install -q playwright==1.66.1 pillow
           chrome=$(command -v google-chrome || true)
           if [ -z "$chrome" ]; then
-            "$RUNNER_TEMP/tafeln/bin/playwright" install chromium
+            mit_wiederholung "Chromium von playwright" - "$RUNNER_TEMP/tafeln/bin/playwright" install chromium
             chrome=$("$RUNNER_TEMP/tafeln/bin/python" -I -c 'from playwright.sync_api import sync_playwright as p; q = p().start(); print(q.chromium.executable_path); q.stop()')
           fi
           echo "CHROME=$chrome" >> "$GITHUB_ENV"
@@ -830,7 +894,7 @@ jobs:
     name: Static aarch64 build
     needs: changes
     if: needs.changes.outputs.static != 'false'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     env:
       TARGET: aarch64-unknown-linux-musl
@@ -854,10 +918,7 @@ jobs:
         run: bash tools/ci/bau-rechner.sh build-essential file
 
       - name: Rust toolchain and target
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal
-          rustup default 1.97.0
-          rustup target add "$TARGET"
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 "$TARGET"
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -910,14 +971,14 @@ jobs:
           RUSTFLAGS: ""   # the checker itself is a host program
         run: cargo run --locked -p ultar-check -- budget --target-dir "target/$TARGET"
 
-  # Where the two QEMU jobs run: GitHub's hosted runner (ubuntu-24.04, KVM through runner-prep.sh) unless
+  # Where the QEMU jobs run: GitHub's hosted runner (ubuntu-24.04, KVM through runner-prep.sh) unless
   # the repository variable ULTAR_QEMU_RUNNER names other labels as JSON, e.g. ["self-hosted","ultar-kvm"]
   # for the owner's permanent runners (what they need: top of tools/kern-test/runner-prep.sh; they keep
-  # their build directories between runs). runner-prep.sh clears the leftovers of the last run at the start
-  # (out/ stays after a failed run for reading), installs only missing packages and stops with a clear
-  # message when a tool or KVM is missing. Cancelling older runs of a branch: the workflow's concurrency above.
-  # the gates of tools/kern-test/ci.sh in five shares side by side (KERN_TEIL; 95 minutes in a row before 23.12.2026,
-  # with the machines nearly idle); the job `kernel` below sums them up under the name the other tools look for
+  # their build directories between runs). runner-prep.sh first says when a job landed on a computer that cannot do it,
+  # clears the leftovers of the last run (out/ stays after a failed run for reading), installs only missing packages and
+  # stops with a clear message when a tool is missing. Cancelling older runs of a branch: the workflow's concurrency above.
+  # The gates of tools/kern-test/ci.sh in five shares of about the same length (KERN_TEIL; the table gives each gate's
+  # seconds), in each share several gates at once; the job `kernel` below sums them up under the name the other tools look for
   kernel-teile:
     name: Kernel gates in QEMU (part ${{ matrix.teil }} of 5)
     needs: changes
@@ -926,9 +987,7 @@ jobs:
     permissions:
       contents: read
       actions: read   # tools/ci/bestanden.sh: is this run still wanted?
-    # with KVM about 35 minutes on the owner's runner. A hosted runner has had 2 processors since 12.12.2026 and
-    # builds cold: 101 min on 13.12. (3d8324a0), and after TR-1/VS-1 (PCI-GRIFF, NETZ-TREIBER, sealing) the run
-    # reached PANIK-TEST, the last step, at the 120-minute limit
+    # on the owner's runners about 15 minutes; a hosted runner has 2 processors and builds cold
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -947,7 +1006,7 @@ jobs:
           [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          clean: false   # keep target/ between runs; runner-prep.sh removes the rest
+          clean: false   # target/ stays on the owner's runners; runner-prep.sh removes the rest
       - name: Already passed with this tree and these tools on this runner? (tools/ci/bestanden.sh)
         id: bestanden
         env:
@@ -961,16 +1020,16 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
-      - name: Runner check (tools, KVM, packages, leftovers)
+      - name: Runner check (is it the right computer, leftovers, packages, tools)
         if: steps.bestanden.outputs.treffer != 'true'
-        # no packages named: the kernel job's list in runner-prep.sh (one place, also the device check list's A3)
+        # no packages named: one list for every QEMU job, in runner-prep.sh (also the device check list's A3)
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh
-      - name: Build, boot and test
+      - name: Build once, then the gates of this share
         if: steps.bestanden.outputs.treffer != 'true'
-        # the graphical installation, the VMware input gate and the system apps run in their own jobs (below):
-        # the whole chain in one job passed the 120 minutes of a hosted runner
-        # fast lane (pull request): without the long chains; main and the nightly run run every test
+        # fast lane (pull request): without the long chains; a train, main and the nightly run run every gate
         env:
+          KERN_TIEFE: ${{ needs.changes.outputs.tiefe }}
+          KERN_NEBEN: ${{ vars.ULTAR_KERN_NEBEN }}   # gates at once; unset: from the processors and the memory of the computer
           KERN_TEIL: ${{ matrix.teil }}
           AB_TEST: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           PANIK_TEST: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
@@ -989,21 +1048,15 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p out
-          PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 VMWARE_INPUT=0 APPS_E2E=0 tools/kern-test/ci.sh 2>&1 | tee out/ci-kern.log
-      # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
-      # each cut to its last 4 MiB, no images)
+          # what the gates need is built once per computer and shared by its runners (tools/kern-test/vorbau.sh)
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ] || export ULTAR_VORBAU_LAGER=$HOME/.cache/ultar-ci-vorbau
+          PATH=/usr/lib/rust-1.97/bin:$PATH tools/kern-test/ci.sh 2>&1 | tee out/ci-kern.log
+      # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10): those of a red gate whole
       - name: Collect the protocols
         if: (always()) && steps.bestanden.outputs.treffer != 'true'
-        run: |
-          rm -rf out/ci-logs; mkdir -p out/ci-logs
-          find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name '*.log.*' -o -name 'tmp.*' -o -name 'installer-e2e*' \) -print |
-            while read -r f; do
-              grep -Iq . "$f" 2>/dev/null || continue
-              mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
-            done || true
-          du -sh out/ci-logs
+        run: bash tools/ci/protokolle.sh ${{ job.status }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: (always()) && steps.bestanden.outputs.treffer != 'true'
+        if: always()
         with:
           name: kernel-logs-${{ matrix.teil }}
           path: out/ci-logs
@@ -1017,7 +1070,7 @@ jobs:
     name: Ultar kernel in QEMU (drivers, ring 3, bus)
     needs: [changes, kernel-teile]
     if: always() && needs.changes.outputs.kernel != 'false' && needs.changes.result == 'success'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     steps:
       - name: Every share passed
@@ -1036,30 +1089,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # an own runner may hold root-owned files of the nightly chain
-      - name: Every PASS of the readiness table backed by its gate in this run (OFFEN-PLAN 7.30 a)
-        # only with the protocols of all five shares: a share taken from the result cache leaves none
-        if: needs.changes.outputs.tiefe == 'voll'
+      # every gate of the table ran in exactly one share and is green (OFFEN-PLAN 7.28 d), every PASS of the readiness
+      # table has its gate in this run (7.30 a)
+      - name: Every gate ran once, every PASS of the readiness table backed by its gate
         env:
           GH_TOKEN: ${{ github.token }}
+          NACHWEISE: ${{ needs.changes.outputs.tiefe == 'voll' && '1' || '0' }}
         run: |
-          rm -rf teile ci-kern.log; mkdir -p teile
-          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -p 'kernel-logs-*' -D teile || true
-          n=0; : > ci-kern.log
-          for t in 1 2 3 4 5; do
-            f=$(find "teile/kernel-logs-$t" -name ci-kern.log 2>/dev/null | head -1)
-            [ -n "$f" ] || continue
-            cat "$f" >> ci-kern.log; n=$((n + 1))
-          done
-          if [ "$n" = 5 ]; then
-            for t in 1 2 3 4 5; do grep -q "^CI-KERN-TEIL $t: ALLES OK" ci-kern.log || { echo "::error::share $t without its verdict"; exit 1; }; done
-            python3 -I tools/ci/nachweise.py --lauf ci-kern.log
-          else
-            echo "protocols of $n of 5 shares: the others were taken from the result cache, checked in their own run"
-          fi
+          bash tools/ci/kern-teile.sh --holen teile
+          bash tools/ci/kern-teile.sh teile 5
     permissions:
       contents: read
       actions: read   # the shares' protocols
 
+  # the graphical installation from A to Z and the ways it can go wrong, on one build side by side (the table of ci.sh,
+  # section "installation"): a spec that cannot be carried out, the installer killed while it writes, a used target disk,
+  # a medium that is too old (OFFEN-PLAN 7.35 i, l)
   installer:
     name: Graphical installation on the Ultar kernel (QEMU, A to Z)
     needs: changes
@@ -1068,7 +1113,6 @@ jobs:
     permissions:
       contents: read
       actions: read   # tools/ci/bestanden.sh: is this run still wanted?
-    # with KVM about 15 minutes on the owner's runner; a hosted runner builds cold
     timeout-minutes: 75
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
@@ -1083,7 +1127,7 @@ jobs:
           [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          clean: false
+          clean: false   # target/ stays on the owner's runners; runner-prep.sh removes the rest
       - name: Already passed with this tree and these tools on this runner? (tools/ci/bestanden.sh)
         id: bestanden
         env:
@@ -1097,61 +1141,27 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
-      - name: Runner check (tools, KVM, packages, leftovers)
+      - name: Runner check (is it the right computer, leftovers, packages, tools)
         if: steps.bestanden.outputs.treffer != 'true'
-        run: bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs build-essential acl swtpm
-      - name: Install from the medium, restart, first start of the installed disk
+        # no packages named: one list for every QEMU job, in runner-prep.sh (also the device check list's A3)
+        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh
+      - name: Install from the medium, restart, first start of the installed disk; the ways it can fail
         if: steps.bestanden.outputs.treffer != 'true'
+        env:
+          KERN_TIEFE: ${{ needs.changes.outputs.tiefe }}
+          KERN_NEBEN: ${{ vars.ULTAR_KERN_NEBEN }}   # gates at once; unset: from the processors and the memory of the computer
         run: |
-          mkdir -p out/installer-logs
-          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs \
-            bash tools/kern-test/installer-e2e.sh | tee out/installer.log
-          grep -q "^INSTALLER: ALLES OK" out/installer.log
-      # a remote installation that cannot be carried out: reason on console, medium and step 1; Ctrl+Alt+Del and Cancel
-      # (mouse and keys of a combined USB device) restart; no disk written. About 75 s with KVM, everything is built
-      - name: A spec that cannot be carried out, and the ways out of the installer
-        if: steps.bestanden.outputs.treffer != 'true'
-        run: |
-          mkdir -p out/installer-logs/fehlt
-          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs/fehlt \
-            FEHLT=1 FERN=1 G1=1 bash tools/kern-test/installer-e2e.sh | tee out/installer-fehlt.log
-          grep -q "^INSTALLER: ALLES OK" out/installer-fehlt.log
-      # the installer killed while it writes: init starts it again, Cancel says that the target is partly written
-      - name: The installer ended while writing
-        if: steps.bestanden.outputs.treffer != 'true'
-        run: |
-          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs/absturz \
-            ABSTURZ=1 FERN=1 G1=1 bash tools/kern-test/installer-e2e.sh | tee out/installer-absturz.log
-          grep -q "^INSTALLER: ALLES OK" out/installer-absturz.log
-      # a target full of old bytes, as a used device has: the block marks must not take them for their own (OFFEN-PLAN 7.35 i)
-      - name: Installation onto a used disk
-        if: steps.bestanden.outputs.treffer != 'true'
-        run: |
-          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs/used \
-            USED=1 DISK_MIB=4096 FERN=1 G1=1 bash tools/kern-test/installer-e2e.sh | tee out/installer-used.log
-          grep -q "^INSTALLER: ALLES OK" out/installer-used.log
-      # a medium below the rollback floor is refused before anything is erased (OFFEN-PLAN 7.35 l)
-      - name: A medium that is too old
-        if: steps.bestanden.outputs.treffer != 'true'
-        run: |
-          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs/unter \
-            UNTER=1 FERN=1 bash tools/kern-test/installer-e2e.sh | tee out/installer-unter.log
-          grep -q "^INSTALLER: ALLES OK" out/installer-unter.log
-
-      # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
-      # each cut to its last 4 MiB, no images)
+          set -o pipefail
+          mkdir -p out
+          # what the gates need is built once per computer and shared by its runners (tools/kern-test/vorbau.sh)
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ] || export ULTAR_VORBAU_LAGER=$HOME/.cache/ultar-ci-vorbau
+          PATH=/usr/lib/rust-1.97/bin:$PATH tools/kern-test/ci.sh --lauf installer 2>&1 | tee out/installer.log
+      # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10): those of a red gate whole
       - name: Collect the protocols
         if: (always()) && steps.bestanden.outputs.treffer != 'true'
-        run: |
-          rm -rf out/ci-logs; mkdir -p out/ci-logs
-          find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name '*.log.*' -o -name 'tmp.*' -o -name 'installer-e2e*' \) -print |
-            while read -r f; do
-              grep -Iq . "$f" 2>/dev/null || continue
-              mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
-            done || true
-          du -sh out/ci-logs
+        run: bash tools/ci/protokolle.sh ${{ job.status }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: (always()) && steps.bestanden.outputs.treffer != 'true'
+        if: always()
         with:
           name: installer-logs
           path: out/ci-logs
@@ -1162,23 +1172,17 @@ jobs:
         run: bash tools/ci/bestanden.sh merken installer${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
 
   vmware-input:
-    name: VMware disk driven by emulated input (QEMU, lock screen to apps; ${{ matrix.teil.runs }})
+    name: VMware disk driven by emulated input (QEMU, lock screen to apps)
     needs: changes
-    # the shipped image end to end: main, the nightly run, "Run workflow" and ci-voll – not in the fast lane of a
-    # pull request (about 45 minutes of one runner; the app and installer jobs cover the pull request)
+    # the shipped image end to end: a train, main, the nightly run, "Run workflow" and ci-voll – not in the fast lane of a
+    # pull request (the app and installer jobs cover it)
     if: needs.changes.outputs.vmware != 'false' && needs.changes.outputs.tiefe == 'voll'
     runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     permissions:
       contents: read
       actions: read   # tools/ci/bestanden.sh: is this run still wanted?
-    # builds the VMware disk, then its share of the five runs (usb, ps2, usb-hd, usb-xga, bt): two jobs side by side
-    # instead of one with all five (OFFEN-PLAN 1.11; one job took 75 minutes, about 35 of them the build)
-    strategy:
-      fail-fast: false
-      matrix:
-        teil:
-          - { nr: 1, runs: "usb ps2 usb-hd" }
-          - { nr: 2, runs: "usb-xga bt" }
+    # the VMware disk built once, then its five runs (usb, ps2, usb-hd, usb-xga, bt) side by side; from 21.12. to
+    # 24.12.2026 two jobs, each built the disk and drove its runs one after the other (72 minutes together)
     timeout-minutes: 90
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
@@ -1193,12 +1197,12 @@ jobs:
           [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          clean: false
+          clean: false   # target/ stays on the owner's runners; runner-prep.sh removes the rest
       - name: Already passed with this tree and these tools on this runner? (tools/ci/bestanden.sh)
         id: bestanden
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/ci/bestanden.sh pruefen vmware-${{ matrix.teil.nr }}${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
+        run: bash tools/ci/bestanden.sh pruefen vmware${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -1207,46 +1211,36 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
-      - name: Runner check (tools, KVM, packages, leftovers)
+      - name: Runner check (is it the right computer, leftovers, packages, tools)
         if: steps.bestanden.outputs.treffer != 'true'
-        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl
+        # no packages named: one list for every QEMU job, in runner-prep.sh (also the device check list's A3)
+        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh
       - name: Lock screen, unlock, start menu, system apps, settings pages
-        env:
-          INPUT_RUNS: ${{ matrix.teil.runs }}
         if: steps.bestanden.outputs.treffer != 'true'
+        env:
+          KERN_TIEFE: ${{ needs.changes.outputs.tiefe }}
+          KERN_NEBEN: ${{ vars.ULTAR_KERN_NEBEN }}   # gates at once; unset: from the processors and the memory of the computer
         run: |
-          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/vm/vmware-input-e2e.sh | tee out/vmware-input.log
-          grep -q "^VMWARE-INPUT-E2E: ALLES OK" out/vmware-input.log
-
-      # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text cut to its
-      # last 4 MiB); the screenshots of the gate only when the job did not succeed
+          set -o pipefail
+          mkdir -p out
+          # what the gates need is built once per computer and shared by its runners (tools/kern-test/vorbau.sh)
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ] || export ULTAR_VORBAU_LAGER=$HOME/.cache/ultar-ci-vorbau
+          PATH=/usr/lib/rust-1.97/bin:$PATH tools/kern-test/ci.sh --lauf eingabe 2>&1 | tee out/vmware-input.log
+      # the screenshots of the gate only when the job did not succeed
+      # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10): those of a red gate whole
       - name: Collect the protocols
         if: (always()) && steps.bestanden.outputs.treffer != 'true'
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          rm -rf out/ci-logs; mkdir -p out/ci-logs
-          find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name '*.txt' -o -name 'tmp.*' \) -print |
-            while read -r f; do
-              grep -Iq . "$f" 2>/dev/null || continue
-              mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
-            done || true
-          if [ "$JOB_STATUS" != success ]; then
-            find out/vmware -type f -name '*.png' -size -2M 2>/dev/null | head -1500 | while read -r f; do
-              mkdir -p "out/ci-logs/$(dirname "$f")"; cp "$f" "out/ci-logs/$f"
-            done || true
-          fi
-          du -sh out/ci-logs
+        run: bash tools/ci/protokolle.sh ${{ job.status }}${{ job.status != 'success' && ' out/vmware' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: (always()) && steps.bestanden.outputs.treffer != 'true'
+        if: always()
         with:
-          name: vmware-input-logs-${{ matrix.teil.nr }}
+          name: vmware-input-logs
           path: out/ci-logs
           retention-days: 14
           if-no-files-found: ignore
       - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
         if: success() && steps.bestanden.outputs.treffer != 'true'
-        run: bash tools/ci/bestanden.sh merken vmware-${{ matrix.teil.nr }}${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
+        run: bash tools/ci/bestanden.sh merken vmware${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
 
   apps-kern:
     name: Every system app on the Ultar kernel (QEMU, launcher to window)
@@ -1256,8 +1250,9 @@ jobs:
     permissions:
       contents: read
       actions: read   # tools/ci/bestanden.sh: is this run still wanted?
-    # the kernel and the static programs of the image's 15 system apps built cold, then each app started through the
-    # launcher and its window judged; with KVM the run itself takes a few minutes (tools/kern-test/apps-e2e.sh)
+    # each of the image's system apps started through the launcher and its window judged (apps-e2e.sh), and used as a
+    # person uses them: opened and saved, a crash, a full disk, a restart, camera and sound (apps-funktion.sh; written on
+    # 21.12.2026 and until 24.12.2026 run by no job)
     timeout-minutes: 60
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
@@ -1272,7 +1267,7 @@ jobs:
           [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          clean: false
+          clean: false   # target/ stays on the owner's runners; runner-prep.sh removes the rest
       - name: Already passed with this tree and these tools on this runner? (tools/ci/bestanden.sh)
         id: bestanden
         env:
@@ -1286,33 +1281,28 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
-      - name: Runner check (tools, KVM, packages, leftovers)
+      - name: Runner check (is it the right computer, leftovers, packages, tools)
         if: steps.bestanden.outputs.treffer != 'true'
-        # runner-prep.sh checks every tool of the QEMU jobs (qemu-img and mke2fs among them): their packages too
-        run: bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs build-essential
-      - name: Each system app through the launcher, its window on the screen
+        # no packages named: one list for every QEMU job, in runner-prep.sh (also the device check list's A3)
+        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh
+      - name: Each system app through the launcher, its window on the screen; the apps in use
         if: steps.bestanden.outputs.treffer != 'true'
+        env:
+          KERN_TIEFE: ${{ needs.changes.outputs.tiefe }}
+          KERN_NEBEN: ${{ vars.ULTAR_KERN_NEBEN }}   # gates at once; unset: from the processors and the memory of the computer
         run: |
-          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH LOG=$PWD/out/apps-kern.log SHOTS=out/apps-kern/shot \
-            bash tools/kern-test/apps-e2e.sh | tee out/apps-kern-summary.log
-          grep -q "^ok    APPS: ALLES OK" out/apps-kern-summary.log
-
-      # The protocol and the screenshot of every app's window (the evidence), kept for every run
-      - name: Collect the protocols and the windows
+          set -o pipefail
+          mkdir -p out
+          # what the gates need is built once per computer and shared by its runners (tools/kern-test/vorbau.sh)
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ] || export ULTAR_VORBAU_LAGER=$HOME/.cache/ultar-ci-vorbau
+          PATH=/usr/lib/rust-1.97/bin:$PATH tools/kern-test/ci.sh --lauf apps 2>&1 | tee out/apps-kern-summary.log
+      # with the screenshot of every app's window (the evidence), kept for every run
+      # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10): those of a red gate whole
+      - name: Collect the protocols
         if: (always()) && steps.bestanden.outputs.treffer != 'true'
-        run: |
-          rm -rf out/ci-logs; mkdir -p out/ci-logs
-          find out -path out/ci-logs -prune -o -type f -size -64M -name '*.log' -print |
-            while read -r f; do
-              grep -Iq . "$f" 2>/dev/null || continue
-              mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
-            done || true
-          find out/apps-kern -type f -name '*.png' -size -2M 2>/dev/null | while read -r f; do
-            mkdir -p "out/ci-logs/$(dirname "$f")"; cp "$f" "out/ci-logs/$f"
-          done || true
-          du -sh out/ci-logs
+        run: bash tools/ci/protokolle.sh ${{ job.status }} out/apps-kern out/apps-funktion
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: (always()) && steps.bestanden.outputs.treffer != 'true'
+        if: always()
         with:
           name: apps-kern-logs
           path: out/ci-logs
@@ -1321,6 +1311,60 @@ jobs:
       - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
         if: success() && steps.bestanden.outputs.treffer != 'true'
         run: bash tools/ci/bestanden.sh merken apps_kern${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
+
+  # What neither the workspace's run (job `test`) nor a gate of tools/kern-test/ci.sh tests, listed in
+  # tools/ci/eigene-kisten.sh: the server (accounts, store, signalling, updates) and its test with the device's client, the
+  # host of the browser engine, the recipes of the runtime packages, the model service without llama.cpp, the transfer of
+  # model packs. No job ran these about 450 tests until 25.12.2026; tools/ci/testdeckung.py (job `gate`) keeps every test
+  # in one of the lists (OFFEN-PLAN 7.28)
+  own-crates:
+    name: Crates outside the workspace (server, browser engine host, package builder, model service)
+    needs: changes
+    if: needs.changes.outputs.own != 'false'
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          # a cancelled job ends its root build (make-linux-runtime.sh) a little later: wait, then unmount what it left
+          for _ in $(seq 60); do grep -q " $PWD/out/" /proc/self/mounts || break; sleep 2; done
+          awk -v d="$PWD/out/" 'index($2, d) == 1 {print $2}' /proc/self/mounts | sort -r | while read -r m; do sudo -n umount "$m" || true; done
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential pkg-config
+
+      - name: Rust toolchain
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0
+
+      - name: Cargo cache
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/eigene
+          key: own-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: own-${{ runner.os }}-
+
+      - name: Tests
+        run: bash tools/ci/eigene-kisten.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: own-crates-logs
+          path: out/eigene-kisten
+          retention-days: 14
+          if-no-files-found: ignore
 
   # Coverage-guided fuzzing (PRE-PRODUCTION-REMEDIATION-PLAN 6.1, SECURITY-AUDIT K-10): libFuzzer through cargo-fuzz on
   # the parsers of hostile bytes (tools/fuzz: the kernel's ext4 code, exFAT, NTFS, LVM, the loader's GPT and slot
@@ -1335,7 +1379,7 @@ jobs:
     name: Fuzzing (cargo-fuzz, coverage-guided)
     needs: changes
     if: needs.changes.outputs.fuzz != 'false'
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 85
     env:
       # cargo-fuzz needs a nightly compiler (-Zsanitizer); pinned like the stable one
@@ -1359,7 +1403,7 @@ jobs:
         run: bash tools/ci/bau-rechner.sh build-essential clang
 
       - name: Nightly toolchain
-        run: rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+        run: bash tools/ci/umgebung.sh werkzeugkette "$FUZZ_TOOLCHAIN"
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -1415,9 +1459,10 @@ jobs:
   result:
     name: CI result
     needs: [gate, changes, sign-chain-staging, test, supply-chain, reproducible, reproducible-image,
-            reproducible-image-compare, design-conformance, static-aarch64, kernel, installer, vmware-input, apps-kern, fuzz]
+            reproducible-image-compare, design-conformance, static-aarch64, kernel, installer, vmware-input, apps-kern, fuzz,
+            own-crates]
     if: always()
-    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       - name: Every job that had to run passed

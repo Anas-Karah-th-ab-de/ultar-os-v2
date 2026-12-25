@@ -67,6 +67,16 @@ pub trait BlockDev: Send {
     fn flush(&mut self) -> Result<()> {
         Err("no cache flush".into())
     }
+    /// Most sectors one [`discard`](BlockDev::discard) names; 0: the device has no such command. May ask the device.
+    fn discards(&mut self) -> u64 {
+        0
+    }
+    /// Tells the device that the `count` sectors from `lba` on hold nothing any more (a stick: UNMAP, a card:
+    /// erase): it may use them as it likes, and what is read there afterwards is anything. A hint - who needs the
+    /// old content gone writes over it as well.
+    fn discard(&mut self, _lba: u64, _count: u64) -> Result<()> {
+        Err("no discard".into())
+    }
     /// An encrypted view of a partition of another device (`crypt.rs`): its sectors are read
     /// and written only through [`read_dev`], [`write_dev`] and [`flush_dev`].
     fn mapping(&self) -> Option<alloc::sync::Arc<crate::crypt::Mapping>> {
@@ -82,6 +92,11 @@ pub trait BlockDev: Send {
     fn verity(&self) -> Option<alloc::sync::Arc<crate::verity::Mapping>> {
         None
     }
+    /// The decrypted view of an encrypted drive (`crypt_laufwerk.rs`): its sectors are read and written only
+    /// through [`read_dev`], [`write_dev`] and [`flush_dev`].
+    fn laufwerk(&self) -> Option<alloc::sync::Arc<crate::crypt_laufwerk::View>> {
+        None
+    }
     /// A disk that is [`gone`](BlockDev::gone) gives its buffers back (its place in the list stays).
     fn release(&mut self) {}
     /// Whether the device was pulled out for good (a USB stick): the file systems on it go
@@ -89,8 +104,15 @@ pub trait BlockDev: Send {
     fn gone(&self) -> bool {
         false
     }
-    /// Serial number the device reported at its start (NVMe Identify Controller, ATA IDENTIFY);
-    /// `None` where the driver does not know one (`/proc/ultar/ident`).
+    /// Answers one of the few maintenance commands of `rawpart/platte.rs` – what the drive says about itself, erasing
+    /// itself – into `data` (4096 bytes); the bytes put there. `None`: this kind of drive or driver has none.
+    fn pflege(&mut self, _what: crate::rawpart::platte::Pflege, _data: &mut [u8]) -> Option<Result<usize>> {
+        None
+    }
+    /// Serial number of a disk built into this machine, as it reported it at its start (NVMe
+    /// Identify Controller, ATA IDENTIFY), for `/proc/ultar/ident`. `None` on purpose for USB and
+    /// SD, which move from one machine to another, and for virtio-blk, whose number the host makes
+    /// up: none of them says which machine this is.
     fn serial(&self) -> Option<String> {
         None
     }
@@ -117,8 +139,11 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
     if let Some(v) = dev.verity() {
         return v.read(bl, lba, buf);
     }
+    if let Some(v) = dev.laufwerk() {
+        return v.read(bl, lba, buf);
+    }
     match dev.mapping() {
-        None => dev.read(lba, buf),
+        None => crate::diskstat::read(dev.as_mut(), disk, lba, buf),
         Some(m) => m.read(bl, lba, buf),
     }
 }
@@ -143,8 +168,11 @@ fn write_as(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8], ne
     // the ext4 metadata cache drops what this write changes (before it, under this lock: a
     // reader cannot put the old content back in between, `ext4::CACHE`)
     crate::ext4::disk_written(disk, lba, data.len(), dev.sector_size());
+    if let Some(v) = dev.laufwerk() {
+        return v.write(bl, lba, data);
+    }
     match dev.mapping() {
-        None => dev.write(lba, data),
+        None => crate::diskstat::write(dev.as_mut(), disk, lba, data),
         Some(m) => m.write(bl, lba, data, new),
     }
 }
@@ -152,6 +180,9 @@ fn write_as(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8], ne
 /// Flushes device `disk` (a mapped device flushes the device beneath).
 pub fn flush_dev(bl: &mut [Box<dyn BlockDev>], disk: usize) -> Result<()> {
     let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
+    if let Some(v) = dev.laufwerk() {
+        return v.flush(bl);
+    }
     match dev.mapping() {
         None => dev.flush(),
         Some(m) => m.flush(bl),
@@ -254,7 +285,7 @@ pub fn remove_net(name: &str) -> Option<Box<dyn NetDev>> {
 /// Adds an interface in the place one of the same name left (its number stays), else at the end; its number.
 pub fn add_net(dev: Box<dyn NetDev>) -> usize {
     let mut nl = NET.lock();
-    match nl.iter().position(|d| d.detached() && d.name() == dev.name()) {
+    let n = match nl.iter().position(|d| d.detached() && d.name() == dev.name()) {
         Some(i) => {
             nl[i] = dev;
             i
@@ -263,7 +294,10 @@ pub fn add_net(dev: Box<dyn NetDev>) -> usize {
             nl.push(dev);
             nl.len() - 1
         }
-    }
+    };
+    drop(nl);
+    crate::firewall::karten_neu(); // the rules that name it hold before it has an address
+    n
 }
 
 /// Ergebnis der Treibersuche je Gerät (für Anzeige und Werkstatt)

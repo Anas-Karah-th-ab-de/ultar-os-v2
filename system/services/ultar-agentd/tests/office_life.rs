@@ -33,6 +33,7 @@ fn what_the_helper_reaches_names_the_documents_and_marks_the_change() {
         ("file_read", ToolRisk::Reads),
         ("file_search", ToolRisk::Reads),
         ("find_documents", ToolRisk::Reads),
+        ("find_files", ToolRisk::Reads),
         ("sheet_write", ToolRisk::Confirms),
         ("sheet_add", ToolRisk::Confirms),
         ("doc_insert", ToolRisk::Confirms),
@@ -45,16 +46,11 @@ fn what_the_helper_reaches_names_the_documents_and_marks_the_change() {
 #[test]
 fn a_slow_office_program_is_ended_and_the_helper_says_so() {
     let b = bench("agent-office-slow", true, 120, 400);
+    // (the stand-in waits 4 s with every tool on a document of this name)
+    std::fs::write(b.world.dir.join("areas/documents/slow.docx"), TEXT).unwrap();
     let began = Instant::now();
-    let slow = ask(
-        &b,
-        &use_tool(
-            "office_read",
-            "docx_get_text",
-            PLACE,
-            "{\"fake_sleep_ms\":4000}",
-        ),
-    );
+    let place = "files://documents/slow.docx";
+    let slow = ask(&b, &use_tool("office_read", "docx_get_text", place, "{}"));
     assert_eq!(slow.steps[0].outcome, StepOutcome::Failed);
     assert!(
         began.elapsed() < Duration::from_secs(3),
@@ -67,7 +63,7 @@ fn a_slow_office_program_is_ended_and_the_helper_says_so() {
     assert_eq!(read.steps[0].outcome, StepOutcome::Done);
     // the program was ended: what it would have done after its wait never happens
     std::thread::sleep(Duration::from_millis(4500).saturating_sub(began.elapsed()));
-    assert!(!b.world.dir.join("areas/documents/a.late").exists());
+    assert!(!b.world.dir.join("areas/documents/slow.late").exists());
 }
 
 #[test]

@@ -308,25 +308,24 @@ impl Pipe {
 
     fn push_locked(&self, b: &mut VecDeque<u8>, data: &[u8]) -> Result<usize, PushError> {
         // packet mode (a SOCK_SEQPACKET or SOCK_DGRAM pair): every write is one whole message
-        {
-            let mut lens = self.lens.lock();
-            if let Some(lens) = lens.as_mut() {
-                if data.len() as u64 > self.capacity() || data.len() > u32::MAX as usize {
-                    return Err(PushError::TooBig);
-                }
-                if b.len() as u64 + data.len() as u64 > self.capacity() {
-                    return Err(PushError::Full);
-                }
-                if crate::heap::fallible(|| b.try_reserve(data.len()).and(lens.try_reserve(1))).is_err() {
-                    return Err(PushError::NoMemory);
-                }
-                b.extend(data);
-                lens.push_back(data.len() as u32);
-                drop(lens);
-                self.changed(crate::kernspeed::Src::PipeIn);
-                return Ok(data.len());
+        let mut lens = self.lens.lock();
+        if let Some(sizes) = lens.as_mut() {
+            if data.len() as u64 > self.capacity() || data.len() > u32::MAX as usize {
+                return Err(PushError::TooBig);
             }
+            if b.len() as u64 + data.len() as u64 > self.capacity() {
+                return Err(PushError::Full);
+            }
+            if crate::heap::fallible(|| b.try_reserve(data.len()).and(sizes.try_reserve(1))).is_err() {
+                return Err(PushError::NoMemory);
+            }
+            b.extend(data);
+            sizes.push_back(data.len() as u32);
+            drop(lens);
+            self.changed(crate::kernspeed::Src::PipeIn);
+            return Ok(data.len());
         }
+        drop(lens);
         let room = self.capacity().saturating_sub(b.len() as u64) as usize;
         let n = room.min(data.len());
         if n == 0 && !data.is_empty() || data.len() <= PIPE_BUF && n < data.len() {

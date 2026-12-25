@@ -115,7 +115,7 @@ pub fn launcher(tag: &str, pass: &str) -> Launcher {
         let follower = Arc::clone(&handover);
         std::thread::spawn(move || {
             while let Ok(picked) = picks.recv() {
-                follower.picked(&picked);
+                follower.picked(&picked, &|_, _| None);
             }
         });
     }
@@ -123,7 +123,7 @@ pub fn launcher(tag: &str, pass: &str) -> Launcher {
     let requests = Arc::clone(&started);
     std::thread::spawn(move || {
         endpoint.run(|request| {
-            handover.answer(request, &|uri| {
+            handover.answer(request, &|uri, _| {
                 requests.lock().unwrap().push(uri.to_owned());
                 true
             })
@@ -173,6 +173,7 @@ impl Launcher {
             Pick {
                 purpose: Purpose::File,
                 start: String::new(),
+                by_path: false,
             },
         );
         let asking = std::thread::spawn(move || editor.call_with_fds(&call, &[], wait));

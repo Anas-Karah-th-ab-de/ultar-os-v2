@@ -1,6 +1,6 @@
 # Release and distribution
 
-Status: 2026-12-23 · stages, source package, licence check of the image, `release.yml` in a private repository: branch `offen/prod-ci` on `main` 3d00280d3, evidence Linux (steps of `release.yml` run one by one on server3 without a tag) · 2026-12-22 · "Chain of trust", ceremony step `zertifikate` and the release gate: branch `offen/inv-boot` on `main` 7801fe52d, evidence Linux (`test-wurzel.sh`, `release-tor.py --selbsttest`) · before: 2026-12-12 · checked against `main` fac2087 (delivery through GitHub and the portal: branch `claude/project-thread-jorqdj`, `delivery.md`); before: 2026-12-10 against `main` 1b79a82d ("Reproducible builds": branch `claude/project-thread-xyrk2o`, remediation plan 6.2 – double build with stand-in programs 223/223 equal on Linux 2026-12-10, the two-builder jobs pending their first CI run) (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
+Status: 2026-12-24 (dry run, licence duties, SBOM per package: branch `offen/w4-kette` on `main` d4c4d61d8, evidence Linux) · 2026-12-23 · stages, source package, licence check of the image, `release.yml` in a private repository: branch `offen/prod-ci` on `main` 3d00280d3, evidence Linux (steps of `release.yml` run one by one on server3 without a tag) · 2026-12-22 · "Chain of trust", ceremony step `zertifikate` and the release gate: branch `offen/inv-boot` on `main` 7801fe52d, evidence Linux (`test-wurzel.sh`, `release-tor.py --selbsttest`) · before: 2026-12-12 · checked against `main` fac2087 (delivery through GitHub and the portal: branch `claude/project-thread-jorqdj`, `delivery.md`); before: 2026-12-10 against `main` 1b79a82d ("Reproducible builds": branch `claude/project-thread-xyrk2o`, remediation plan 6.2 – double build with stand-in programs 223/223 equal on Linux 2026-12-10, the two-builder jobs pending their first CI run) (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
 
 ## Purpose
 
@@ -265,10 +265,11 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
 (PRE-PRODUCTION-READY P7.6, P7.7, P4.10):
 
 * `cargo deny check advisories bans sources` with `deny.toml`: known security advisories and yanked
-  crates fail the job; only registries and git sources named there are allowed. Three advisories are
+  crates fail the job; only registries and git sources named there are allowed. Five advisories are
   ignored with a written reason each (RUSTSEC-2023-0071 `rsa` via `tor`, no fix upstream;
   RUSTSEC-2026-0620 `curve25519-dalek` 4.x, AVX-512 path only on nightly; RUSTSEC-2026-0206
-  `rustybuzz` unmaintained). Remove an entry as soon as a fixed version can be used.
+  `rustybuzz` unmaintained; since 2026-12-25 RUSTSEC-2026-0543 `chrono` and RUSTSEC-2026-0555 `chrono-tz`, unmaintained,
+  the types of `rrule` and `icalendar` in the calendar). Remove an entry as soon as a fixed version can be used.
 * `tools/ci/lieferkette.py`: checks the SPDX licence of every third-party crate of the workspace, the kernel, the
   loader and the browser's engine host against the allowed list (our own crates are skipped, except that the kernel
   and the loader refuse a GPL crate of ours too) and writes a CycloneDX 1.5 SBOM (`out/supply-chain/ultar-os.cdx.json`).
@@ -302,6 +303,19 @@ sorted and without times and carries `SHA256SUMS`. Two things it names as missin
 packages of a runtime area it holds only the list with addresses; and **the seven crates of ours that are linked into
 ibisOffice (AGPL-3.0)**, which belong to that program's source: they go in only with the variable
 `ULTAR_QUELLEN_EIGENE=ja` (the owner's decision; while the repository was public they were published anyway).
+
+**Licence duties of a delivery** (OFFEN-PLAN 7.34 f, 2026-12-24). `tools/release/lizenzpflichten.py <delivery-in>` is the last step of the job `build`: it
+names every duty that is still open, one line each (`OFFEN <duty> [<licence>]: <what is missing> - <who>`), as warnings and as a table in the run's
+summary; the last line says `LIZENZPFLICHTEN: n OFFEN` or `KEINE OFFEN`. It signs and stops nothing by itself (`--streng` ends with 1 while one is open);
+a delivery it cannot judge (no SBOM, a package without its own) ends with 2 and stops the job. No legal advice: nobody checked the list with a lawyer.
+
+* **Read from the files:** the source of every copyleft part is in the source package (when a licence offers a choice, the free side counts); the
+  licence texts travel in every store package; a part without a known licence; for a runtime area how many copyleft packages have only an address.
+* **By hand** (`tools/release/lizenzpflichten.toml`, until somebody enters `erledigt` with date and proof there): the portal does not offer the source
+  package to anybody; our programs contain glibc linked statically, and the recipient must be able to link them again with a changed glibc (LGPL-2.1 § 6);
+  a way for a changed version of a GPL-3.0/AGPL part onto a device with a verified start; our own crates in ibisOffice (decided 2026-12-24: not
+  pursued); passing on Ubuntu's packages; the texts of the browser bundle, which no delivery carries yet.
+
 * `tools/release/check-kern-gpl.sh`: the shipped kernel carries the mark `ULTAR-KENNUNG:DISPLAYLINK=AUS`. The
   DisplayLink driver (`drivers/kernel/dl3`, GPL-2.0-only) is compiled only with the cargo feature `displaylink`,
   for a laboratory kernel that is not given to others (`KERN_FEATURES=displaylink scripts/build-kern.sh`).
@@ -417,7 +431,8 @@ their own, offline after the download:
 3. **Digests:** `sha256sum -c SHA256SUMS` in the download directory: every line `OK`, no file missing or extra.
 4. **Origin:** `python3 pruefe-lieferung.py <folder> --signierer ultar-allowed-signers --fingerabdruck SHA256:…` (one file,
    `tools/release/pruefe-lieferung.py`, no network) checks steps 1–3 and the signed SLSA provenance and SBOM in one go: every file
-   is the one that was built from the named commit, nothing was added (`--teil` when only the image was downloaded). The
+   is the one that was built from the named commit, nothing was added (`--teil` when only the image was downloaded). One store package alone:
+   `pruefe-lieferung.py <package.uap> …` with its two `nachweise--<package>.*` files beside it. The
    assets of `release.yml` (Ultar Flash, programs) have an unsigned provenance only (above).
    A release marked as pre-release with the note "not for production" (`freigabe.sh wurzel` failed: the start
    chain's root is still an online key, 7.26 a) is not installed on a production device.
@@ -427,6 +442,27 @@ their own, offline after the download:
    `integration/installer-boot.md`); the firmware then starts only the db-signed loader, the loader only start
    images of the built-in roots. Recovery after a failed start: the device returns to the other slot by itself,
    then to `RESCUE.EFI`; the data partition opens with the 48-digit recovery key (`installer-boot.md`, "Sealed data key").
+
+### Dry run (OFFEN-PLAN 7.29, 2026-12-24)
+
+`tools/release/trockenlauf.py` runs the way of a release up to just before the tag: no tag, no real key, nothing published. The steps are not copied: it
+reads `release.yml`, `deliver.yml` and the CI job "Signing chain" and runs their own `run:` texts in a clean clone of the commit, `release.yml` in the
+pinned Ubuntu 24.04 tree (`bau-wurzel.sh`) with exactly the packages the workflow installs. A step, action, condition or expression it does not know is a
+finding (`--selbsttest` in every CI run), so a changed workflow cannot slip past it. The owner's page: `docs/RELEASE-ANLEITUNG.md`.
+
+| Stage | Evidence |
+|---|---|
+| `nummer` | one version number everywhere, the next free candidate tag |
+| `tor` | the release gate and its counters (needs a token that may read; else OFFEN) |
+| `release` | every step of `release.yml` as for the tag; a stand-in `gh` checks the files, their size and the length of the text; candidate, version for production, version that exists |
+| `signierkette` | every step of the CI job: update and media, store, approvals, both ceremonies, signing service; the publication lock |
+| `lieferung` | one real app through the job `build` of `deliver.yml`, signed with throw-away keys, checked as a recipient does, as a delivery and alone |
+| `pflichten` | the open licence duties of an image with Ultar Office |
+| `abnahme` | the life cycle in QEMU with Secure Boot and TPM (`lebenszyklus.sh`, `TEIL=alles`) |
+| `tag` | nothing runs; the owner's one command |
+
+Each stage writes `out/trockenlauf/<stage>.txt`, all together `ergebnis.json`; the last line says `TROCKENLAUF: ALLES OK`, `OFFEN (…)` or `FEHLER (…)`.
+@@TROCKEN@@
 
 ### Release and recall (OFFEN-PLAN 7.29 f)
 
@@ -484,8 +520,9 @@ Each recall is an entry under History here and a line in `STAND.md` with the ver
   exist.
 * The VMware zip is not public (preset account with a random per-build password).
 * Installations of 0.8.0 have no updater: they need one reinstall from a later release.
-* `ultar-netd` does not report metered/unmetered to the updater (`update.network`), so the automatic
-  run (window 02:00–05:00 UTC) waits; the Settings page downloads with the person's consent.
+* The automatic run (window 02:00–05:00 UTC) works since 2026-12-25: the updater hears `net.state` itself
+  (`docs/SYSTEM-UPDATE.md` §8). Before, nobody told it whether the network is metered, and it waited for ever;
+  devices with an older release are updated once by hand (Settings → System update).
 * Reproducible builds: bit for bit only with the same tool versions (the reference is rustup 1.97.0 with
   `rust-src` as in the CI job; the Ubuntu packages `rustc-1.97` of the kernel jobs are another build of the
   compiler) and, for the images, the same `e2fsprogs`, `dosfstools`, `mtools`, `qemu-img` and the host files that

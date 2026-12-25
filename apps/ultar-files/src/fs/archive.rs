@@ -12,7 +12,8 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::rc::Rc;
 
 pub use super::archive_one::{extract_one, extract_one_into};
-pub use super::archive_pack::{pack, zip_name};
+pub use super::archive_pack::{pack, stem, zip_name, How, PackFormat};
+use super::volumes::{Source, FIRST};
 
 /// Most entries unpacked from or packed into one archive.
 pub const MAX_ENTRIES: u64 = 200_000;
@@ -61,8 +62,12 @@ const ENDINGS: [(&str, Format); 13] = [
     (".rar", Format::Rar),
 ];
 
-/// The format a file name says, with the name without that ending (the new folder's name).
+/// The format a file name says, with the name without that ending (the new folder's name). The
+/// first part of a set (`Reise.7z.001`) stands for all of it; a RAR set has names of its own.
 pub fn format_of(name: &str) -> Option<(Format, &str)> {
+    if let Some(set) = name.strip_suffix(FIRST) {
+        return format_of(set).filter(|(format, _)| *format != Format::Rar);
+    }
     let lower = name.to_lowercase();
     ENDINGS.iter().find_map(|(end, format)| {
         let stem = name.len().checked_sub(end.len())?;
@@ -143,9 +148,9 @@ impl<'a, 'j> Unpack<'a, 'j> {
         job: &'a mut Job<'j>,
         fs: &'a Fs,
         dest: Loc,
-        file: std::fs::File,
+        file: Source,
         only: Option<Only>,
-    ) -> (Self, Counted<std::fs::File>) {
+    ) -> (Self, Counted<Source>) {
         let read = Rc::new(Cell::new(0));
         let input = Counted {
             inner: file,
@@ -295,7 +300,7 @@ fn ends_all(e: FsError) -> bool {
 
 /// Opens `archive` and makes the folder it unpacks into: beside it, named like the archive
 /// without its ending (a taken name gets a number).
-fn new_folder(fs: &Fs, archive: &Loc) -> Result<(Format, Loc, std::fs::File, u64), FsError> {
+fn new_folder(fs: &Fs, archive: &Loc) -> Result<(Format, Loc, Source, u64), FsError> {
     let (format, stem) = archive
         .name()
         .and_then(format_of)
@@ -309,8 +314,8 @@ fn new_folder(fs: &Fs, archive: &Loc) -> Result<(Format, Loc, std::fs::File, u64
     let taken = |n: &str| parent.child(n).map_or(true, |l| fs.exists(&l));
     let name = free_name(stem, taken).ok_or(FsError::Exists)?;
     let dest = parent.child(&name)?;
-    let file = fs.open_read(archive)?;
-    let size = file.metadata().map_or(0, |m| m.len());
+    let file = Source::open(fs, archive)?;
+    let size = file.len();
     fs.mkdir(&dest)?;
     Ok((format, dest, file, size))
 }
@@ -371,7 +376,7 @@ pub(super) fn walk(
     format: Format,
     fs: &Fs,
     archive: &Loc,
-    input: Counted<std::fs::File>,
+    input: Counted<Source>,
     password: Option<&str>,
     failed: &mut Vec<FsError>,
 ) -> Result<(), FsError> {
@@ -381,7 +386,8 @@ pub(super) fn walk(
         Format::SevenZ => super::archive_more::un7z(unpack, input, password, failed),
         Format::Rar => {
             let set = super::rar_set::of(fs, archive);
-            super::rar::unrar(unpack, input.inner, set, password, failed)
+            let file = input.inner.into_file().ok_or(FsError::BadRecord)?;
+            super::rar::unrar(unpack, file, set, password, failed)
         }
         packed => match super::archive_more::unpacked(packed, input) {
             Ok(mut plain) => untar(unpack, &mut plain, failed),
@@ -481,10 +487,13 @@ mod tests {
             ("d.TGZ", Format::TarGz, "d"),
             ("e.v2.tar.gz", Format::TarGz, "e.v2"),
             ("f.rar", Format::Rar, "f"),
+            ("g.7z.001", Format::SevenZ, "g"),
+            ("h.tar.zst.001", Format::TarZst, "h"),
         ] {
             assert_eq!(format_of(name), Some((format, stem)), "{name}");
         }
-        for name in [".zip", "a.gz", ".rar", "zip", "a.zip.txt", ""] {
+        let none = [".zip", "a.gz", ".rar", "zip", "a.zip.txt", "", "a.001", "a.zip.002"];
+        for name in none.into_iter().chain(["a.rar.001"]) {
             assert_eq!(format_of(name), None, "{name}");
         }
     }

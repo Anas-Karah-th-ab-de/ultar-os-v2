@@ -129,7 +129,7 @@ impl Doc {
             lossy: Vec::new(),
             look: None,
             hist: History::default(),
-            rev: 0,
+            rev: ultar_pick::first_change(),
         };
         d.clamp();
         d
@@ -292,7 +292,7 @@ impl Doc {
     }
 
     /// The saved file of the document, open: what is offered for handing over to another
-    /// device (unsaved changes do not travel).
+    /// device while nothing is unsaved.
     pub fn shared_file(&self) -> Option<std::fs::File> {
         match (&self.kept, &self.path) {
             (Some(kept), _) => kept.file().try_clone().ok(),
@@ -550,7 +550,7 @@ impl Doc {
         ok
     }
 
-    /// The counter of changes (a cache key for the layout).
+    /// The counter of changes (a cache key for the layout); no other document has its numbers.
     pub fn revision(&self) -> u64 {
         self.rev
     }

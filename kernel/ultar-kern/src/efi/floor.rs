@@ -4,7 +4,7 @@
 //! `/sys/kernel/ultar/floor` and refuses a medium below it before it erases anything – the loader would refuse the
 //! installed kernel afterwards.
 
-use super::{bs, Guid, Status, SystemTable, BS_LOCATE_PROTOCOL, RT_GET_VARIABLE};
+use super::{bs, Guid, Status, SystemTable, BS_LOCATE_PROTOCOL, NOT_FOUND, RT_GET_VARIABLE};
 use alloc::string::{String, ToString};
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -17,8 +17,6 @@ static FLOOR: AtomicU64 = AtomicU64::new(0);
 static KNOWN: AtomicBool = AtomicBool::new(false);
 
 const TCG2: Guid = Guid(0x607f766c, 0x7455, 0x42be, [0x93, 0x0b, 0xe4, 0xd7, 0x6d, 0xb2, 0x72, 0x0f]);
-/// `EFI_NOT_FOUND`.
-const NOT_FOUND: Status = 1 << 63 | 14;
 
 /// `EFI_TCG2_PROTOCOL` up to `SubmitCommand` (TCG EFI Protocol Specification 2.0 §6).
 #[repr(C)]
@@ -98,5 +96,34 @@ unsafe fn index(tcg: *mut Tcg2, nv: u32, kind: Kind) -> Option<Index> {
     match tpm::classify(kind, public) {
         Seen::State(state) => Some(state),
         Seen::ReadValue => tpm::parse_read(submit(tcg, tpm::read(nv), &mut out)?).ok().map(Index::Value),
+    }
+}
+
+/// The firmware's TPM for the commands of `ultar_loader::idkey`, while boot services are valid.
+pub(super) struct FirmwareTpm(*mut Tcg2);
+
+/// The firmware's TPM; `None`: it has none.
+///
+/// # Safety
+/// Firmware phase; `st` as the firmware passed it. The answer is valid until ExitBootServices.
+// SAFETY: (contract) see `# Safety`; LocateProtocol per UEFI 2.10 §7.3.16, its pointer is checked
+// for null.
+pub(super) unsafe fn firmware_tpm(st: *mut SystemTable) -> Option<FirmwareTpm> {
+    let locate: extern "efiapi" fn(*const Guid, *mut c_void, *mut *mut c_void) -> Status =
+        core::mem::transmute(bs(st, BS_LOCATE_PROTOCOL));
+    let mut p: *mut c_void = core::ptr::null_mut();
+    let found = locate(&TCG2, core::ptr::null_mut(), &mut p) == 0 && !p.is_null();
+    found.then_some(FirmwareTpm(p as *mut Tcg2))
+}
+
+impl ultar_loader::seal::Tpm for FirmwareTpm {
+    fn submit(&mut self, cmd: &[u8], out: &mut [u8; ultar_loader::seal::BUF]) -> Option<usize> {
+        let (sent, room) = (cmd.len() as u32, out.len() as u32);
+        // SAFETY: the protocol pointer comes from `firmware_tpm`, whose caller keeps it to the
+        // firmware phase; both sizes are the buffers' own.
+        let status =
+            unsafe { ((*self.0).submit)(self.0, sent, cmd.as_ptr(), room, out.as_mut_ptr()) };
+        let n = u32::from_be_bytes([out[2], out[3], out[4], out[5]]) as usize;
+        (status == 0 && (10..=out.len()).contains(&n)).then_some(n)
     }
 }

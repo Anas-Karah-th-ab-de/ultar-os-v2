@@ -20,15 +20,18 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod app;
+pub mod app_helper;
 pub mod app_home;
 pub mod app_mesh;
 pub mod click;
 pub mod dialog;
 pub mod i18n;
+pub mod look;
 pub mod model;
 pub mod program;
 pub mod view;
 
-pub use app::{Effect, Look, MobileApp};
+pub use app::{Effect, MobileApp};
 pub use click::Click;
+pub use look::Look;
 pub use model::{Mobile, Screen};

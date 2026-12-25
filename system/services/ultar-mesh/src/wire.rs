@@ -57,7 +57,8 @@ pub enum Frame {
     /// The sender's device key signed this channel's handshake hash ([`crate::binding`]): the
     /// channel is the device's own, not one of a copy of its keys. Sent after [`Frame::Bind`].
     Fresh {
-        /// The signature (base64url).
+        /// The signature (base64 as every value of these frames; base64url from a device before
+        /// 25.12.2026).
         proof: String,
     },
     /// Pairing, step 1 (the device that typed the code).
@@ -93,6 +94,10 @@ pub enum Frame {
         uri: Option<String>,
         /// The file that follows once accepted.
         file: Option<FileMeta>,
+        /// That file is a draft: changes this device has not saved (a device before 25.12.2026
+        /// does not say it).
+        #[serde(default)]
+        draft: bool,
     },
     /// The person's answer to an offer.
     Answer {
@@ -264,6 +269,9 @@ pub enum Frame {
         caller: String,
         /// Video call.
         video: bool,
+        /// What its device can hear besides PCM ([`crate::voice`]); older versions say nothing.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        voices: Vec<String>,
     },
     /// The person's answer to a [`Frame::Call`].
     CallAnswer {
@@ -271,6 +279,9 @@ pub enum Frame {
         id: u64,
         /// Accepted.
         accept: bool,
+        /// What both send from now on, one of the offer's `voices` (missing: PCM).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        voice: Option<String>,
     },
     /// Hang up (either side).
     CallEnd {
@@ -285,6 +296,15 @@ pub enum Frame {
         seq: u64,
         /// The PCM bytes.
         pcm: String,
+    },
+    /// The same as [`Frame::CallAudio`] as an Opus packet, where both devices have it.
+    CallVoice {
+        /// The call.
+        id: u64,
+        /// Frame counter.
+        seq: u64,
+        /// The packet, base64.
+        opus: String,
     },
     /// A notification of this device to mirror on the other.
     Note {
@@ -388,9 +408,15 @@ mod tests {
             stage: "state".into(),
             uri: Some("file:///home/a/notes.txt#line=12".into()),
             file: None,
+            draft: false,
         };
         let bytes = pack(&frame).unwrap();
         assert_eq!(unpack(&bytes), Some(frame));
+        // an offer of a device that knows no drafts
+        let head = r#"{"t":"offer","id":7,"title":"n","app":"""#;
+        let older = format!(r#"{head},"stage":"file","uri":null,"file":null}}"#);
+        let read = unpack(older.as_bytes());
+        assert!(matches!(read, Some(Frame::Offer { draft: false, .. })));
     }
 
     #[test]
@@ -436,8 +462,23 @@ mod tests {
             id: 9,
             caller: "+963 000".into(),
             video: false,
+            voices: vec!["opus".into()],
         };
         assert_eq!(unpack(&pack(&call).unwrap()), Some(call));
+        // an older device: no word about codecs, in the offer and in the answer
+        let old = r#"{"t":"call","id":9,"caller":"a","video":true}"#;
+        let Some(Frame::Call { voices, .. }) = unpack(old.as_bytes()) else {
+            panic!("an older offer is read");
+        };
+        assert!(voices.is_empty());
+        let old = r#"{"t":"call_answer","id":9,"accept":true}"#;
+        let answer = Frame::CallAnswer {
+            id: 9,
+            accept: true,
+            voice: None,
+        };
+        assert_eq!(pack(&answer).unwrap(), old.as_bytes());
+        assert_eq!(unpack(old.as_bytes()), Some(answer));
         let audio = Frame::CallAudio {
             id: 9,
             seq: 0xCAFE,

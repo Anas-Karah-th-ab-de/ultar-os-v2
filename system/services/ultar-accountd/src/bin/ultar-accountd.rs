@@ -11,7 +11,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 use std::process::ExitCode;
-use ultar_accountd::daemon::{parse, run, SOCKET_ENV};
+use ultar_accountd::args::parse;
+use ultar_accountd::daemon::{run, SOCKET_ENV};
 use ultar_accountd::msg::{text, Lang, Msg};
 use ultar_service::harden::{Right, RightSet};
 use ultar_service::log::{LogTarget, LoggerConfig};

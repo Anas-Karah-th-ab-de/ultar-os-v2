@@ -8,7 +8,9 @@
 //!   publisher part – so no store package can name a system app;
 //! * an id the launcher knows (installed, or removed with its user id and
 //!   possibly its data kept) is only ever given to a package of the same
-//!   signer, and never in a lower version than the one installed last.
+//!   signer, and never in a lower version than the one installed last. A publisher's
+//!   new key is the same signer only when the old one signed so
+//!   ([`ultar_pkg::handover`], OFFEN-PLAN 2.7).
 
 mod staging;
 
@@ -111,6 +113,17 @@ pub fn may_replace(previous: &Entry, fingerprint: &str, version: &str) -> Result
         return Err(PackageError::Signer);
     }
     not_downwards(previous, version)
+}
+
+/// Whether the hand-overs beside the store keys lead from the key `old` to the key `new` for the
+/// publisher of the app `id` (`acme` of `acme.game`; a system app has none: its key changes with
+/// the image, [`may_replace_system`]).
+pub(crate) fn handed_over(config: &Config, id: &AppId, old: &str, new: &str) -> bool {
+    let Some((publisher, _)) = id.as_str().split_once('.') else {
+        return false;
+    };
+    let all = ultar_pkg::handover::in_dir(&config.paths.store_keys);
+    ultar_pkg::handover::leads(&all, publisher, old, new)
 }
 
 /// Whether a system app (verified with a key of the system's own key directory) signed by
@@ -256,7 +269,10 @@ impl Launcher {
         match (locale, manifest) {
             (Some(pack), _) => (!crate::locale::has_locale(config, &pack.tag)).then(|| {
                 crate::confirm::Change::Install {
-                    app: pack.tag.clone(),
+                    app: crate::names::Named {
+                        name: pack.name.clone(),
+                        id: pack.tag.clone(),
+                    },
                     version: pack.version.clone(),
                 }
             }),
@@ -270,7 +286,9 @@ impl Launcher {
     /// an update without new rights.
     fn change_of(&self, manifest: &Manifest) -> Option<crate::confirm::Change> {
         let core = lock(&self.core);
-        let app = manifest.id.to_string();
+        let app = manifest
+            .names
+            .named(core.look.lang(), manifest.id.as_str());
         let version = manifest.version.clone();
         if core.installed(&manifest.id).is_err() {
             return Some(crate::confirm::Change::Install { app, version });
@@ -387,7 +405,11 @@ impl Launcher {
                 let trusted = ultar_pkg::trusted_fingerprints(&core.config.paths.system_keys);
                 may_replace_system(previous, &signed.key_fingerprint, version, &trusted)
             } else {
-                may_replace(previous, &signed.key_fingerprint, version)
+                let (old, new) = (&previous.signer, &signed.key_fingerprint);
+                match handed_over(&core.config, &manifest.id, old, new) {
+                    true => not_downwards(previous, version),
+                    false => may_replace(previous, new, version),
+                }
             };
             allowed.map_err(LaunchError::Package)?;
         }

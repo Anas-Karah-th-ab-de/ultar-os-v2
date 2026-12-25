@@ -22,10 +22,18 @@ optional    = []
 # .tif, .svg with it: the default app of the kind "photos").
 schemes      = ["files"]
 multi_window = true
+# a further window is a further process in the same cell (docs/integration/ultar-launcher.md)
+extra_process = true
 
 [permissions]
 # ocr.read: "Text" reads the text in the open picture (on the device; the service keeps nothing).
-bus         = ["ocr.read"]
+# launcher.pick: "Open…" and "Save as…" are chosen in the Files window; save_*, file_discard: a cropped
+# or turned picture goes whole into the new file the person named, its open descriptor as the proof
+# (fd:, see apps/ultar-editor/ultar-app.toml). The places below stay read-only.
+# print.*: the print dialog; the job's data goes over as the read end of a pipe (fd:).
+bus         = ["ocr.read", "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.file_discard",
+               "fd:launcher.save_begin", "fd:launcher.file_discard",
+               "print.printers", "print.add", "print.remove", "print.print", "print.discover", "fd:print.print"]
 # The user's places, to look only (the cell binds each at /areas/<name>).
 files       = ["home", "documents", "downloads", "media:pictures", "desktop", "removable"]
 network     = "none"

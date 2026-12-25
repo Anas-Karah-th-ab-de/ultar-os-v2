@@ -6,60 +6,49 @@ use super::*;
 use ultar_pick::Next;
 
 impl Editor {
-    /// Ctrl+O: unsaved changes are asked about first (as for a new document); otherwise
-    /// the window asks the person for a file.
+    /// Ctrl+O: the window asks the person for a file; it opens in a tab of its own, so nothing
+    /// that is unsaved here has to be asked about.
     pub(super) fn ask_open(&mut self) -> Result<(), UiError> {
-        if self.flow.saves.covers(self.doc.revision(), Then::Open) {
-            return Ok(());
+        if self.room()? {
+            self.out.push(Out::PickOpen);
         }
-        if self.doc.dirty() {
-            self.ask = Some(Ask::Unsaved(Then::Open));
-            return self.rebuild();
-        }
-        self.out.push(Out::PickOpen);
         Ok(())
     }
 
     /// Goes on with what the person asked for once the document is saved.
     pub(super) fn go_on(&mut self, then: Then) -> Result<(), UiError> {
         match then {
-            Then::Stay => {}
-            Then::Close => self.out.push(Out::Close),
-            Then::New => return self.reset_doc(),
-            Then::Open => self.out.push(Out::PickOpen),
+            Then::Stay => Ok(()),
+            Then::CloseTab => self.drop_shown(),
+            Then::Close => self.close_on(),
         }
-        Ok(())
     }
 
-    /// "Don't save" in the question about unsaved changes: closing and a new document
-    /// give the changes up; for another file the picker is asked (the text stays until a
-    /// file comes, so a cancelled picker loses nothing).
+    /// "Don't save" in the question about unsaved changes: they are given up.
     pub(super) fn discarded(&mut self, then: Then) -> Result<(), UiError> {
-        self.rebuild()?;
-        if then == Then::New {
-            self.doc.buffer.dirty = false;
+        match then {
+            Then::Stay => self.rebuild(),
+            Then::CloseTab => self.drop_shown(),
+            Then::Close => self.give_up(),
         }
-        self.go_on(then)
     }
 
     /// The file the person chose in the picker to edit, handed over open: later saves go
-    /// into it.
+    /// into it. One that is open already is shown, not opened twice.
     pub fn picked_open(
         &mut self,
         file: impl Into<ultar_pick::Kept>,
         name: &str,
     ) -> Result<(), UiError> {
         match Doc::open_from(file, name) {
-            Ok(doc) => {
-                self.flow.saves.forget();
-                self.recovery.clear();
-                self.doc = doc;
-                self.view.first = 0;
-                self.message = None;
-                let title = self.title();
-                self.out.push(Out::Title(title));
-                self.rebuild()
-            }
+            Ok(doc) => match self.tab_with(&doc) {
+                Some(tab) => self.show_tab(tab),
+                None => {
+                    self.add_doc(doc)?;
+                    self.doc.look_for_place(&self.areas);
+                    Ok(())
+                }
+            },
             Err(e) => self.open_failed(e),
         }
     }
@@ -84,28 +73,6 @@ impl Editor {
     pub fn pick_failed(&mut self) -> Result<(), UiError> {
         self.flow.pick_then = None;
         self.open_failed(DocError::Denied)
-    }
-
-    pub(super) fn new_doc(&mut self) -> Result<(), UiError> {
-        if self.flow.saves.covers(self.doc.revision(), Then::New) {
-            return Ok(());
-        }
-        if self.doc.dirty() {
-            self.ask = Some(Ask::Unsaved(Then::New));
-            return self.rebuild();
-        }
-        self.reset_doc()
-    }
-
-    pub(super) fn reset_doc(&mut self) -> Result<(), UiError> {
-        self.flow.saves.forget();
-        self.recovery.clear();
-        self.doc = Doc::new();
-        self.view.first = 0;
-        self.message = None;
-        let title = self.title();
-        self.out.push(Out::Title(title));
-        self.rebuild()
     }
 
     pub(super) fn save(&mut self, then: Then) -> Result<(), UiError> {
@@ -133,16 +100,27 @@ impl Editor {
         match self.doc.save() {
             Ok(()) => {
                 self.message = Some(Label::key_with("editor.saved", &[("name", &name)]));
-                let title = self.title();
-                self.out.push(Out::Title(title));
+                self.titled()?;
                 self.status()?;
                 self.go_on(then)
             }
             Err(e) => {
-                self.message = Some(self.reason("editor.save_failed", &name, e));
-                self.status()
+                self.stay();
+                self.say(self.reason("editor.save_failed", &name, e))
             }
         }
+    }
+
+    /// The name of the document: its file's, or the one a new document gets.
+    pub fn document_name(&self) -> String {
+        let new = || format!("{}.txt", self.ui.translator().t("editor.untitled"));
+        self.doc.name().unwrap_or_else(new)
+    }
+
+    /// What a save would write now, and under which name: it goes to another device as a draft
+    /// when the person continues there before saving here.
+    pub fn draft(&self) -> Option<(String, Vec<u8>)> {
+        Some((self.document_name(), self.doc.buffer.to_bytes()))
     }
 
     /// "Save as copy" after the question about a change from outside: beside the file under
@@ -161,12 +139,12 @@ impl Editor {
                 let copy = self.doc.name().unwrap_or_default();
                 let said = Label::key_with("editor.outside.copied", &[("name", &copy)]);
                 self.message = Some(said);
-                let title = self.title();
-                self.out.push(Out::Title(title));
+                self.titled()?;
                 self.rebuild()?;
                 self.go_on(then)
             }
             Err(e) => {
+                self.stay();
                 self.message = Some(self.reason("editor.save_failed", &name, e));
                 self.rebuild()
             }
@@ -188,12 +166,12 @@ impl Editor {
             Ok(()) => {
                 let shown = self.doc.name().unwrap_or_default();
                 self.message = Some(Label::key_with("editor.saved", &[("name", &shown)]));
-                let title = self.title();
-                self.out.push(Out::Title(title));
+                self.titled()?;
                 self.rebuild()?;
                 self.go_on(then)
             }
             Err(e) => {
+                self.stay();
                 self.message = Some(self.reason("editor.save_failed", &name, e));
                 self.rebuild()
             }
