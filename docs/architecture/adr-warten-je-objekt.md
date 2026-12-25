@@ -20,7 +20,7 @@ Geräts zu erzeugen (Tabelle unten).
 
 ## Entscheidung
 
-1. **Tabelle von Generationen** (`waitkey::GENS`, 65536 Zähler; bis 25.12.2026 4096: am G1 teilte sich ein ruhender Dienst seinen mit einem oft bewegten und lief 23-mal je Sekunde umsonst) und ein **Schlüssel** (`Key`) je Ereignisquelle:
+1. **Tabelle von Generationen** (`waitkey::GENS`, 32768 Zähler; bis 25.12.2026 4096: am G1 teilte sich ein ruhender Dienst seinen mit einem oft bewegten und lief 23-mal je Sekunde umsonst) und ein **Schlüssel** (`Key`) je Ereignisquelle:
    - Objekt: Schlüssel = Hash seiner Adresse (`Key::of`). Rohr (damit beide Richtungen eines Unix-Sockets, Pty,
      netlink- und uevent-Warteschlangen), lauschender Unix-Socket, eventfd, timerfd, epoll-Liste. Teilen zwei Objekte
      einen Schlüssel, schaut ein Wartender einmal vergeblich nach – mehr nicht.
