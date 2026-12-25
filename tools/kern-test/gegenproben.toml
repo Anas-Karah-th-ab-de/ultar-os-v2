@@ -597,15 +597,11 @@ rot = 'FAIL  '
 tor = ["RECHTETEST-EXT4"]
 fehler = "the owner of a file is not written to the disk"
 datei = "kernel/ultar-kern/src/ext4.rs"
-alt = '''        put16(&mut raw, 2, uid as u64 & 0xffff);
-        put16(&mut raw, 0x78, uid as u64 >> 16);
-        put16(&mut raw, 24, gid as u64 & 0xffff);
-        put16(&mut raw, 0x7A, gid as u64 >> 16);
-        put32(&mut raw, 0x0C, now_secs());'''
-neu = '''        put16(&mut raw, 0x78, uid as u64 >> 16);
-        put16(&mut raw, 24, gid as u64 & 0xffff);
-        put16(&mut raw, 0x7A, gid as u64 >> 16);
-        put32(&mut raw, 0x0C, now_secs());'''
+alt = '''    put16(raw, 2, uid as u64 & 0xffff);
+    put16(raw, 0x78, uid as u64 >> 16);
+    put16(raw, 24, gid as u64 & 0xffff);'''
+neu = '''    let _ = uid;
+    put16(raw, 24, gid as u64 & 0xffff);'''
 rot = 'FAIL  '
 
 [[probe]]
@@ -715,6 +711,14 @@ datei = "system/core/ultar-launcher/src/plan.rs"
 alt = 'return Ok((own, None));'
 neu = 'return Ok((own && entry.granted.has(Permission::Network), None));'
 rot = 'LAUNCHER: FEHLER'
+
+[[probe]]
+tor = ["PERSONEN"]
+fehler = "what lies in place counts as the next person's before the things of the person before are away"
+datei = "system/core/ultar-launcher/src/people/mod.rs"
+alt = 'journal::write(root, &Phase::Out(from.clone(), to.clone())).map_err(io)?;'
+neu = 'journal::write(root, &Phase::In(to.clone())).map_err(io)?;'
+rot = 'FAIL  PERSONEN: a power cut mixes two people'
 
 [[probe]]
 tor = ["HELFER"]

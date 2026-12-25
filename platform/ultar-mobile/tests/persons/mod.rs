@@ -37,6 +37,12 @@ fn the_lock_lifts_for_the_next_person_once_their_files_are_in_place() {
     assert!(w.comp.state.locked(), "the password alone lifts nothing");
     w.sign_in(&GEHEIM1);
     w.until("anas is in", |w| !w.comp.state.locked());
+    let shell = Client::connect(&w.bus, ClientOptions::named("shell")).unwrap();
+    let shows = |user: &str| {
+        let user = Some(user.to_owned());
+        shell.publish(&ShellPerson { user }).unwrap();
+    };
+    shows("anas");
     // he signed out: no tap on the cover, the other person's name stands there
     assert_eq!(w.lock(), Some(true));
     sessiond.publish(&SessionState::default()).unwrap();
@@ -44,14 +50,11 @@ fn the_lock_lifts_for_the_next_person_once_their_files_are_in_place() {
     w.until("leila's files are there", |_| {
         session.asked.lock().unwrap().len() == 3
     });
-    // the shell still shows his home screen: nothing of it is seen before hers is there
-    let start = Instant::now();
-    w.pump(600);
-    let early = start.elapsed() < Duration::from_secs(2);
-    assert!(w.comp.state.locked() || !early, "her own home screen first");
-    let shell = Client::connect(&w.bus, ClientOptions::named("shell")).unwrap();
-    let user = Some("leila".to_owned());
-    shell.publish(&ShellPerson { user }).unwrap();
+    // the shell still shows his home screen: nothing of it is seen before hers is there, however
+    // long that takes (longer than the lock waits for a shell that does not come)
+    w.pump(4000);
+    assert!(w.comp.state.locked(), "her own home screen first");
+    shows("leila");
     w.until("leila is in", |w| !w.comp.state.locked());
     assert_eq!(*session.asked.lock().unwrap(), ["anas", "anas", "leila"]);
 }

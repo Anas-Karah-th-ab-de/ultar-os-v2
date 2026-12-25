@@ -381,6 +381,8 @@ tor PLATTEN 120 werkzeug=sgdisk,cryptsetup,debugfs,e2fsck,fsck.exfat braucht=ker
 # and permissions, a malicious app stays in its cell; the helper changes documents only after a yes
 tor INIT 25 braucht=kern,programme -- bash tools/kern-test/init-e2e.sh
 tor LAUNCHER 30 braucht=kern,programme -- bash tools/kern-test/launcher-e2e.sh
+# One person at a time: after a power cut in the middle of a change of persons exactly one person's things lie in place, whole
+tor PERSONEN 150 werkzeug=mke2fs,debugfs,e2fsck braucht=kern,programme -- bash tools/kern-test/personen.sh
 tor HELFER 200 braucht=kern,programme -- bash tools/kern-test/helfer-e2e.sh
 # The desktop session: compositor, authd, lock screen, system dialogs and the shell as their own users; locked with Super+L and
 # unlocked with the test password through the virtual keyboard

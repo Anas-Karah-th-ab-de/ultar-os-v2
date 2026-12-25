@@ -2350,17 +2350,7 @@ pub fn on_syscall(f: &mut TrapFrame) {
     if !allowed {
         crate::isolation::sysfilter::refused(me, nr);
     }
-    // allocation failures are injected only inside this call (never in page faults, never for another
-    // process): the scheduler clears the mark when the call blocks or the thread ends
-    crate::percpu::me().zuteilfehler = inject as u64;
-    lend::note_call(nr);
-    crate::testfehler::im_aufruf();
-    crate::syscall::dispatch(f, allowed);
-    if !lend::active() {
-        crate::pipe::settle();
-    }
-    lend::note_call(u64::MAX);
-    crate::percpu::me().zuteilfehler = 0;
+    carry_out(f, allowed, inject);
     let run = crate::arch::rdtsc().wrapping_sub(t2);
     crate::kernspeed::syscall_time(t1.wrapping_sub(t0), nr, run);
     crate::oom::after_syscall(res, before);
@@ -2379,6 +2369,20 @@ pub fn on_syscall(f: &mut TrapFrame) {
     if before != u64::MAX && crate::groups::memory(res) > before {
         brake(f, res);
     }
+}
+
+/// The call itself. Allocation failures are injected only inside it (never in page faults, never for another
+/// process): the scheduler clears the mark when the call blocks or the thread ends.
+fn carry_out(f: &mut TrapFrame, allowed: bool, inject: bool) {
+    crate::percpu::me().zuteilfehler = inject as u64;
+    lend::note_call(f.rax);
+    crate::testfehler::im_aufruf();
+    crate::syscall::dispatch(f, allowed);
+    if !lend::active() {
+        crate::pipe::settle();
+    }
+    lend::note_call(u64::MAX);
+    crate::percpu::me().zuteilfehler = 0;
 }
 
 /// Before a system call of a thread of group `g`: what can be taken back goes if memory is short

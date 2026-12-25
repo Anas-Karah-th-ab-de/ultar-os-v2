@@ -645,9 +645,10 @@ while the person allows exactly this app. The cell stays as it is: no device nod
 * **One way in for everybody (OFFEN-PLAN 7.10):** the camera app (manifest `devices = ["camera"]`, socket
   `/run/ultar/camera/app.system`, `ULTAR_CAMERA`) and video calls (`ultar-calld`, `--allow-service 829:phone`)
   read the pictures here as well; nobody else holds the kernel right. A system app gets pictures only after the
-  person allowed it in the system dialog (`sysdialog.permission`, asked at its `camera.prepare`; "always" kept in
-  `/data/ultar/camerad/apps`, "this time" until its last stream ends). **One size at a time, nobody is
-  interrupted:** readers of the same size share the pictures; a reader of the other size is answered `busy`.
+  person allowed it in the system dialog (`sysdialog.permission`, asked at its `camera.prepare`; "always" is that
+  person's answer and kept in `/data/ultar/camerad/people/<account>/apps`, "this time" until its last stream ends).
+  **One size at a time, nobody is interrupted:** readers of the same size share the pictures; a reader of the
+  other size is answered `busy`.
 * **Protocol** (`src/proto.rs`): hello `"UCAM" 1 <mode> 0 0` (mode 0: the small picture, 320×240 on the
   Ultar kernel; 1: the full one, up to 1280×720), answer `"UCAM" 1 <status> 0 0` (0 ok, 1 denied, 2 busy,
   3 no camera, 4 failed; not 0: closed), then pictures `<length, u32 little endian> <JPEG>` at the pace
@@ -655,8 +656,8 @@ while the person allows exactly this app. The cell stays as it is: no device nod
   `0 0 0 0 <status>`. A reader that falls behind loses pictures, never a part and never the newest. At
   most 8 connections, 2 per user; no hello within 2 s, anything that is not the protocol, or a word
   after the hello: closed without an answer.
-* **Only while needed** (`docs/architecture/dienste-bei-bedarf.md`): `manual`, `wake = ["call:camera"]`,
-  `idle_stop = 30`. The one bus call `camera.prepare` is made by `ultar-foreign` when an app writes the
+* **Only while needed** (`docs/architecture/dienste-bei-bedarf.md`): `manual`,
+  `wake = ["call:camera", "topic:account.removed"]` (a removed account's answers are deleted), `idle_stop = 30`. The one bus call `camera.prepare` is made by `ultar-foreign` when an app writes the
   line `camera` **and the person allows that app** (declared, available, yes) – a refused app can
   neither start the service nor learn from this line whether a camera exists. Answers of the line:
   `ready`, `none` (allowed, but no camera), `denied`, `unavailable` (no camera service). The line is a
