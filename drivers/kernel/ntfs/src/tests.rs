@@ -140,6 +140,26 @@ fn what_is_no_ntfs_volume_is_refused_and_damage_never_panics() {
     }
 }
 
+/// 17 clusters of 4 KiB for a file record: refused before memory is taken for one.
+#[test]
+fn a_file_record_of_many_clusters_is_refused() {
+    struct Longest(Image, usize);
+    impl Disk for Longest {
+        fn read(&mut self, offset: u64, buf: &mut [u8]) -> bool {
+            self.1 = self.1.max(buf.len());
+            self.0.read(offset, buf)
+        }
+        fn size(&self) -> u64 {
+            self.0.size()
+        }
+    }
+    let mut disk = Longest(volume(), 0);
+    // sectors in a cluster, first cluster of the file table, clusters in a file record
+    (disk.0 .0[0x0D], disk.0 .0[0x30], disk.0 .0[0x40]) = (8, 1, 17);
+    assert!(matches!(Volume::open(&mut disk), Err(Error::Damaged)));
+    assert!(disk.1 <= 4096, "{} bytes in one read", disk.1);
+}
+
 #[test]
 fn an_index_root_whose_entries_end_before_they_start_is_an_error() {
     // Found by the coverage-guided fuzzer (tools/fuzz, target `ntfs`): after this change the root
