@@ -56,6 +56,23 @@ fn peak() -> u64 {
     kib.parse::<u64>().unwrap() / 1024
 }
 
+/// Begins something a thread of its own goes on with, as the window does, and waits until it no
+/// longer `runs`. The window waited for less than one part in `parts` of all the time.
+fn beside<S>(what: &str, s: &mut S, parts: u32, begin: fn(&mut S), runs: fn(&mut S) -> bool) {
+    let start = Instant::now();
+    begin(s);
+    let held = start.elapsed();
+    while runs(s) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let took = start.elapsed();
+    println!(
+        "{what} in {took:.1?}, the window waited {held:.1?}, {} MB so far",
+        peak()
+    );
+    assert!(held * parts < took, "{what}: {held:?} of {took:?}");
+}
+
 #[test]
 fn the_largest_list_comes_back_after_a_crash() {
     let d = dirs("large");
@@ -68,24 +85,17 @@ fn the_largest_list_comes_back_after_a_crash() {
     assert_eq!(cells, 4 * ROWS as usize);
     let mut book = Book::of(opened.book, None, opened.format);
     book.set(MAX_ROWS - 1, 0, "changed");
-    // the window ends without a word
-    let mut recovery = Recovery::new(&d.recover, None);
     let before = book.wb.sheets[0].cells.clone();
-    let start = Instant::now();
-    assert!(recovery.save(&book).unwrap());
-    book.set(MAX_ROWS - 1, 1, "entered meanwhile");
-    let held = start.elapsed();
-    while recovery.writing() {
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    let took = start.elapsed();
-    println!(
-        "copy written in {took:.1?}, the window waited {held:.1?}, {} MB so far",
-        peak()
-    );
-    assert!(held * 20 < took, "{held:?} of {took:?}");
+    let mut s = (Recovery::new(&d.recover, None), book);
+    let begin = |(recovery, book): &mut (Recovery, Book)| {
+        assert!(recovery.save(book).unwrap());
+        book.set(MAX_ROWS - 1, 1, "entered meanwhile");
+    };
+    beside("copy written", &mut s, 20, begin, |s| s.0.writing());
     // (up to here the test does what the app does; its window needs some of the frame, too)
     assert!(peak() < frame() * 3 / 4, "{} MB", peak());
+    // the window ends without a word
+    let (mut recovery, book) = s;
     recovery.leave();
     let found = recovery.find().unwrap();
     let start = Instant::now();
@@ -97,6 +107,8 @@ fn the_largest_list_comes_back_after_a_crash() {
     );
     // (not compared with `assert_eq!`: it would print millions of cells)
     assert!(back.sheets[0].cells == before);
+    drop((back, before));
+    saved_beside_the_window(&d, book);
     let file = std::fs::read(&found.file).unwrap();
     println!("{cells} cells are {} MB as .xlsx", file.len() >> 20);
     // no part grows beyond what is read, with as many cells as are opened
@@ -105,6 +117,20 @@ fn the_largest_list_comes_back_after_a_crash() {
         let whole = part * MAX_CELLS as u64 / cells as u64;
         assert!(whole <= MAX_PART_BYTES, "{name}: {} MB", whole >> 20);
     }
+}
+
+/// The same list, saved with Ctrl+S.
+fn saved_beside_the_window(d: &Dirs, book: Book) {
+    let mut a = app(d, Lang::De, ThemeKind::Dark, WIDE);
+    a.core.book = book;
+    let path = d.areas.join("documents/list.xlsx");
+    a.core.book.set_path(path.clone());
+    let runs = |a: &mut SheetApp| {
+        a.poll_save().unwrap();
+        a.saving()
+    };
+    beside("saved", &mut a, 5, |a| ctrl(a, 's'), runs);
+    assert!(!a.core.book.dirty() && path.exists());
 }
 
 /// The window with the list `text`, opened from `path`.
