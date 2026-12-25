@@ -389,6 +389,12 @@ impl<E: WebEngine> Browser<E> {
         home.gates.get(&key).map(|gate| gate.addr().port())
     }
 
+    /// The ports of 127.0.0.1 the gates to the home network listen on.
+    pub fn home_gates(&self) -> Vec<u16> {
+        let gates = self.outside.home.gates.values();
+        gates.map(|gate| gate.addr().port()).collect()
+    }
+
     /// Whether `url` is another page of the device the shown tab has open, or the one that did
     /// not come: what the device's pages stored (that the person signed in there) stays.
     pub(super) fn stays_home(&self, url: &str) -> bool {
