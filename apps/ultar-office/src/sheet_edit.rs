@@ -4,14 +4,14 @@
 //! [`crate::sheet_find`].)
 
 use crate::calc::Calc;
-use crate::sheet::{excel_now, Sheet, Value, Workbook};
+use crate::cells::{At, Cells};
+use crate::sheet::{excel_now, number, Sheet, Value, Workbook};
 use crate::sheet_blocks::used;
 use crate::sheet_refs::{
     delete_refs, insert_refs, map_refs, relocate, rename_refs, Axis, MAX_COLS, MAX_ROWS,
 };
 use crate::style::CellStyle;
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 
 /// Why a sheet could not be renamed, added or deleted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,28 +34,10 @@ pub fn valid_sheet_name(name: &str) -> bool {
 }
 
 fn remap(sh: &mut Sheet, axis: Axis, f: &dyn Fn(u32) -> Option<u32>) {
-    let at = |k: (u32, u32)| match axis {
-        Axis::Rows => (k.0, k.1),
-        Axis::Cols => (k.1, k.0),
-    };
-    let put = |along: u32, across: u32| match axis {
-        Axis::Rows => (along, across),
-        Axis::Cols => (across, along),
-    };
-    let cells = std::mem::take(&mut sh.cells);
-    for (k, v) in cells {
-        let (along, across) = at(k);
-        if let Some(n) = f(along) {
-            sh.cells.insert(put(n, across), v);
-        }
-    }
-    let styles = std::mem::take(&mut sh.styles);
-    for (k, v) in styles {
-        let (along, across) = at(k);
-        if let Some(n) = f(along) {
-            sh.styles.insert(put(n, across), v);
-        }
-    }
+    sh.move_cells(|(r, c)| match axis {
+        Axis::Rows => Some((f(r)?, c)),
+        Axis::Cols => Some((r, f(c)?)),
+    });
     let dims = match axis {
         Axis::Rows => &mut sh.heights,
         Axis::Cols => &mut sh.widths,
@@ -72,14 +54,11 @@ impl Workbook {
     fn rewrite_formulas(&mut self, f: &dyn Fn(&str, &str) -> String) {
         let names: Vec<String> = self.sheets.iter().map(|s| s.name.clone()).collect();
         for (sh, home) in self.sheets.iter_mut().zip(&names) {
-            for raw in sh.cells.values_mut() {
-                if let Some(formula) = raw.strip_prefix('=') {
-                    let new = f(formula, home);
-                    if new != formula {
-                        *raw = format!("={new}");
-                    }
-                }
-            }
+            sh.cells.change(|_, raw| {
+                let formula = raw.strip_prefix('=')?;
+                let new = f(formula, home);
+                (new != formula).then(|| format!("={new}"))
+            });
         }
     }
 
@@ -212,9 +191,9 @@ impl Workbook {
     }
 
     /// Sorts the rows `r0..=r1` of the columns `c0..=c1` by column `key`. Numbers come before
-    /// text, then truth values, errors; empty cells stay last in either direction. Formulas
-    /// move their relative references with their row. `text` compares two texts (the app
-    /// passes the locale's collation).
+    /// text – digits that are text (`01067`) stand among them –, then truth values, errors;
+    /// empty cells stay last in either direction. Formulas move their relative references with
+    /// their row. `text` compares two texts (the app passes the locale's collation).
     pub fn sort_rows(
         &mut self,
         sheet: usize,
@@ -236,12 +215,8 @@ impl Workbook {
         let sh = &self.sheets[sheet];
         for ((r, c), raw) in used(&sh.cells, (r0, c0), (r1, c1)) {
             if rows.last().is_none_or(|line| line.from != r) {
-                rows.push(Line {
-                    from: r,
-                    to: r,
-                    key: calc.value(self, sheet, r, key),
-                    cells: Vec::new(),
-                });
+                let key = calc.value(self, sheet, r, key);
+                rows.push(Line::new(r, key));
             }
             if let Some(line) = rows.last_mut() {
                 line.cells.push((c, raw.clone(), sh.style(r, c)));
@@ -314,11 +289,27 @@ struct Line {
     cells: Vec<(u32, String, CellStyle)>,
 }
 
-/// Takes everything between `from` and `to` out of `map`.
-fn clear<T>(map: &mut BTreeMap<(u32, u32), T>, from: (u32, u32), to: (u32, u32)) {
-    let there: Vec<_> = used(map, from, to).map(|(at, _)| at).collect();
+impl Line {
+    /// The row `r`, sorted by `key`: digits that are text as the number they are.
+    fn new(r: u32, key: Value) -> Line {
+        let digits = match &key {
+            Value::Text(t) => number(t.trim()),
+            _ => None,
+        };
+        Line {
+            from: r,
+            to: r,
+            key: digits.map_or(key, Value::Num),
+            cells: Vec::new(),
+        }
+    }
+}
+
+/// Takes everything between `from` and `to` out of `cells`.
+fn clear<T: Clone>(cells: &mut Cells<T>, from: At, to: At) {
+    let there: Vec<_> = used(cells, from, to).map(|(at, _)| at).collect();
     for at in there {
-        map.remove(&at);
+        cells.remove(&at);
     }
 }
 

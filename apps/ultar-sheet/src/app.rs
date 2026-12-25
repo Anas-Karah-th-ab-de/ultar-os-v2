@@ -477,6 +477,11 @@ impl SheetApp {
         }
     }
 
+    /// Whether that copy is being written now (on a thread of its own).
+    pub fn copying(&mut self) -> bool {
+        self.upkeep.recovery.writing()
+    }
+
     /// The layout class of the window.
     pub fn class(&self) -> SizeClass {
         self.ui.size_class()

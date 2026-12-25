@@ -144,13 +144,14 @@ pub fn read(bytes: &[u8]) -> Result<Workbook, String> {
             Some(part) => read_sheet(part, name, (&texts, &styles), &mut room)?,
             None => Sheet::new(name),
         };
-        for ((row, _), raw) in &mut sheet.cells {
-            if let Some(formula) = raw.strip_prefix('=') {
-                let plain = format!("={}", names.plain(formula, i, *row));
-                room.more(plain.len().saturating_sub(raw.len()))?;
-                *raw = plain;
-            }
-        }
+        let mut more = Ok(());
+        sheet.cells.change(|(row, _), raw| {
+            let formula = raw.strip_prefix('=').filter(|_| more.is_ok())?;
+            let plain = format!("={}", names.plain(formula, i, row));
+            more = room.more(plain.len().saturating_sub(raw.len()));
+            Some(plain)
+        });
+        more?;
         wb.sheets.push(sheet);
     }
     if wb.sheets.is_empty() {
@@ -257,7 +258,8 @@ mod tests {
         wb.set_ref(0, "B3", "800").unwrap();
         wb.set_ref(0, "B4", "=SUM(B2:B3)").unwrap();
         wb.set_ref(0, "C1", "TRUE").unwrap();
-        wb.set_ref(0, "D1", "'00123").unwrap();
+        wb.set_ref(0, "D1", "'123").unwrap();
+        wb.set_ref(0, "E1", "00123").unwrap();
         wb.set_ref(0, "Kosten!A1", "=Umsatz!B4/2").unwrap();
         wb.sheets[0].rtl = true;
         let bytes = write(&wb).unwrap();
@@ -267,7 +269,9 @@ mod tests {
         assert_eq!(back.sheets[0].get(1, 0), "يناير");
         assert_eq!(back.sheets[0].get(2, 0), "Feb & <März>");
         assert_eq!(back.sheets[0].get(3, 1), "=SUM(B2:B3)");
-        assert_eq!(back.sheets[0].get(0, 3), "'00123");
+        assert_eq!(back.sheets[0].get(0, 3), "'123");
+        assert_eq!(back.sheets[0].get(0, 4), "00123");
+        assert_eq!(back.value(0, 0, 4), Value::Text("00123".into()));
         assert_eq!(back.value(0, 3, 1), Value::Num(2000.5));
         assert_eq!(back.value(1, 0, 0), Value::Num(1000.25));
         assert_eq!(back.value(0, 0, 2), Value::Bool(true));

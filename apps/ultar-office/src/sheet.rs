@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
+use crate::cells::{At, Cells};
 pub use crate::csv::{read_csv, write_csv};
 use crate::sheet_blocks::{area, sum_of_products, too_large, used, Arg, MOST};
 use crate::style::CellStyle;
@@ -188,13 +189,13 @@ pub fn parse_range(s: &str) -> Option<RangeRef> {
 pub struct Sheet {
     pub name: String,
     /// (Zeile, Spalte) → Rohinhalt
-    pub cells: BTreeMap<(u32, u32), String>,
+    pub cells: Cells<String>,
     /// Spaltenbreiten in Zeichen (optional)
     pub widths: BTreeMap<u32, f32>,
     /// Zeilenhöhen in Punkten (optional)
     pub heights: BTreeMap<u32, f32>,
     /// Formatierung je Zelle
-    pub styles: BTreeMap<(u32, u32), CellStyle>,
+    pub styles: Cells<CellStyle>,
     /// Blatt läuft von rechts nach links (Spalte A rechts)
     pub rtl: bool,
     /// Frozen header rows (stay visible while scrolling).
@@ -251,78 +252,33 @@ impl Sheet {
         (rows, cols)
     }
     pub fn insert_row(&mut self, at: u32) {
-        let old = std::mem::take(&mut self.cells);
-        for ((r, c), v) in old {
-            self.cells.insert((if r >= at { r + 1 } else { r }, c), v);
-        }
-        let old = std::mem::take(&mut self.styles);
-        for ((r, c), v) in old {
-            self.styles.insert((if r >= at { r + 1 } else { r }, c), v);
-        }
+        let below = |r: u32| if r >= at { r + 1 } else { r };
+        self.move_cells(|(r, c)| Some((below(r), c)));
         let old = std::mem::take(&mut self.heights);
-        for (r, v) in old {
-            self.heights.insert(if r >= at { r + 1 } else { r }, v);
-        }
+        self.heights = old.into_iter().map(|(r, v)| (below(r), v)).collect();
     }
     pub fn delete_row(&mut self, at: u32) {
-        let old = std::mem::take(&mut self.cells);
-        for ((r, c), v) in old {
-            if r == at {
-                continue;
-            }
-            self.cells.insert((if r > at { r - 1 } else { r }, c), v);
-        }
-        let old = std::mem::take(&mut self.styles);
-        for ((r, c), v) in old {
-            if r == at {
-                continue;
-            }
-            self.styles.insert((if r > at { r - 1 } else { r }, c), v);
-        }
-        let old = std::mem::take(&mut self.heights);
-        for (r, v) in old {
-            if r == at {
-                continue;
-            }
-            self.heights.insert(if r > at { r - 1 } else { r }, v);
-        }
+        let above = |r: u32| (r != at).then_some(if r > at { r - 1 } else { r });
+        self.move_cells(|(r, c)| Some((above(r)?, c)));
+        let old = std::mem::take(&mut self.heights).into_iter();
+        self.heights = old.filter_map(|(r, v)| Some((above(r)?, v))).collect();
     }
     pub fn insert_col(&mut self, at: u32) {
-        let old = std::mem::take(&mut self.cells);
-        for ((r, c), v) in old {
-            self.cells.insert((r, if c >= at { c + 1 } else { c }), v);
-        }
-        let old = std::mem::take(&mut self.styles);
-        for ((r, c), v) in old {
-            self.styles.insert((r, if c >= at { c + 1 } else { c }), v);
-        }
+        let behind = |c: u32| if c >= at { c + 1 } else { c };
+        self.move_cells(|(r, c)| Some((r, behind(c))));
         let old = std::mem::take(&mut self.widths);
-        for (c, v) in old {
-            self.widths.insert(if c >= at { c + 1 } else { c }, v);
-        }
+        self.widths = old.into_iter().map(|(c, v)| (behind(c), v)).collect();
     }
     pub fn delete_col(&mut self, at: u32) {
-        let old = std::mem::take(&mut self.cells);
-        for ((r, c), v) in old {
-            if c == at {
-                continue;
-            }
-            self.cells.insert((r, if c > at { c - 1 } else { c }), v);
-        }
-        let old = std::mem::take(&mut self.styles);
-        for ((r, c), v) in old {
-            if c == at {
-                continue;
-            }
-            self.styles.insert((r, if c > at { c - 1 } else { c }), v);
-        }
-        let old = std::mem::take(&mut self.widths);
-        for (c, v) in old {
-            if c == at {
-                continue;
-            }
-            self.widths.insert(if c > at { c - 1 } else { c }, v);
-        }
+        let before = |c: u32| (c != at).then_some(if c > at { c - 1 } else { c });
+        self.move_cells(|(r, c)| Some((r, before(c)?)));
+        let old = std::mem::take(&mut self.widths).into_iter();
+        self.widths = old.filter_map(|(c, v)| Some((before(c)?, v))).collect();
+    }
+    /// The cells and their formatting go to the places `to` gives them; one it gives none goes.
+    pub(crate) fn move_cells(&mut self, to: impl Fn(At) -> Option<At>) {
+        self.cells = std::mem::take(&mut self.cells).moved(&to);
+        self.styles = std::mem::take(&mut self.styles).moved(&to);
     }
 }
 
@@ -1638,20 +1594,32 @@ fn binop(o: &str, l: &Value, r: &Value) -> Value {
 }
 
 /// The number `t` is. `inf` is a word, and so is what is larger than any number (`1e999`).
-fn number(t: &str) -> Option<f64> {
+pub(crate) fn number(t: &str) -> Option<f64> {
     let written = t.chars().all(|c| c.is_ascii_digit() || ".-+eE".contains(c));
     t.parse().ok().filter(|n: &f64| written && n.is_finite())
+}
+
+/// Whether `t` would lose digits as a number: zeros in front (`01067`, a postal code) or those a
+/// number has no room for (`12345678901234567890`, a parcel). Then it is a name, not an amount.
+fn loses_digits(t: &str) -> bool {
+    let digit = |c: char| c.is_ascii_digit();
+    let zero = t.trim_start_matches(['+', '-']).strip_prefix('0');
+    let long = t.len() > 15 && t.chars().all(digit);
+    zero.is_some_and(|t| t.starts_with(digit)) || long && number(t).is_none_or(|n| exact(n) != t)
 }
 
 /// Rohtext einer Zelle (keine Formel) als Wert: Zahl, Wahrheitswert oder Text
 pub fn literal(raw: &str) -> Value {
     if let Some(t) = raw.strip_prefix('\'') {
-        // 'Text erzwingt Text (z. B. führende Nullen)
+        // 'Text erzwingt Text (z. B. `'007`)
         return Value::Text(t.to_string());
     }
     let t = raw.trim();
     if t.is_empty() {
         return Value::Empty;
+    }
+    if loses_digits(t) {
+        return Value::Text(raw.to_string());
     }
     if let Some(n) = number(t) {
         return Value::Num(n);

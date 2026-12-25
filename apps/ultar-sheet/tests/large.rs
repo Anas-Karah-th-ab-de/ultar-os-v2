@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use std::fmt::Write;
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_office::docx::read_zip_entry;
 use ultar_office::sheet::Sheet;
@@ -70,13 +70,20 @@ fn the_largest_list_comes_back_after_a_crash() {
     book.set(MAX_ROWS - 1, 0, "changed");
     // the window ends without a word
     let mut recovery = Recovery::new(&d.recover, None);
+    let before = book.wb.sheets[0].cells.clone();
     let start = Instant::now();
     assert!(recovery.save(&book).unwrap());
+    book.set(MAX_ROWS - 1, 1, "entered meanwhile");
+    let held = start.elapsed();
+    while recovery.writing() {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let took = start.elapsed();
     println!(
-        "copy written in {:.1?}, {} MB so far",
-        start.elapsed(),
+        "copy written in {took:.1?}, the window waited {held:.1?}, {} MB so far",
         peak()
     );
+    assert!(held * 20 < took, "{held:?} of {took:?}");
     // (up to here the test does what the app does; its window needs some of the frame, too)
     assert!(peak() < frame() * 3 / 4, "{} MB", peak());
     recovery.leave();
@@ -89,7 +96,7 @@ fn the_largest_list_comes_back_after_a_crash() {
         peak()
     );
     // (not compared with `assert_eq!`: it would print millions of cells)
-    assert!(back.sheets[0].cells == book.wb.sheets[0].cells);
+    assert!(back.sheets[0].cells == before);
     let file = std::fs::read(&found.file).unwrap();
     println!("{cells} cells are {} MB as .xlsx", file.len() >> 20);
     // no part grows beyond what is read, with as many cells as are opened
