@@ -58,8 +58,6 @@ pub struct DialogApp {
     call_band: CallSurface,
     calls: BTreeMap<u64, IncomingRequest>,
     next_id: u64,
-    /// The person in front, as the session service names them.
-    in_front: Option<String>,
     verify: Option<Receiver<Option<AuthOutcome>>>,
     clock: Arc<dyn Clock>,
     shown_as: Option<(u64, u64, bool, u64)>,
@@ -75,7 +73,7 @@ struct Topics {
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     /// `settings.changed`: the dialogs follow the language and the look of the settings.
     settings: Option<TypedSubscription<Changed>>,
-    /// `session.state`: who is in front ("is it you?").
+    /// `session.state`: who is in front ("is it you?"); a question ends when they leave.
     session: Option<TypedSubscription<SessionState>>,
 }
 
@@ -130,7 +128,6 @@ impl DialogApp {
             ports: client.map(BusPorts::new),
             calls: BTreeMap::new(),
             next_id: 1,
-            in_front: None,
             verify: None,
             clock,
             shown_as: None,
@@ -212,6 +209,10 @@ impl DialogApp {
             }
         }
         self.call_band.read();
+        while let Some(Ok(Some(state))) = self.topics.session.as_ref().map(|s| s.try_recv()) {
+            let effects = self.dialogs.person(state.user);
+            self.run_effects(effects);
+        }
         // before the questions: a pairing that ended closes the question about it, not the
         // next one
         while let Some(Ok(Some(b))) = self.topics.bluetooth.as_ref().map(|s| s.try_recv()) {
@@ -223,6 +224,25 @@ impl DialogApp {
                 self.run_effects(effects);
             }
         }
+        self.questions();
+        while let Some(Ok(Some(p))) = self.topics.pending.as_ref().map(|s| s.try_recv()) {
+            if p.key.starts_with("display.") {
+                self.ask(
+                    Question::Keep {
+                        key: p.key,
+                        value: p.value,
+                    },
+                    None,
+                );
+            }
+        }
+        while let Some(Ok(Some(r))) = self.topics.resolved.as_ref().map(|s| s.try_recv()) {
+            self.dialogs.resolved(&r.key);
+        }
+    }
+
+    /// The questions of the services and the apps.
+    fn questions(&mut self) {
         while let Some(request) = self.offer.as_mut().and_then(Offer::next) {
             let caller = request.caller().to_owned();
             if let Ok(p) = request.decode::<AskPermission>() {
@@ -253,20 +273,6 @@ impl DialogApp {
             } else {
                 let _ = request.fail(ultar_bus::ErrorCode::UnknownMethod);
             }
-        }
-        while let Some(Ok(Some(p))) = self.topics.pending.as_ref().map(|s| s.try_recv()) {
-            if p.key.starts_with("display.") {
-                self.ask(
-                    Question::Keep {
-                        key: p.key,
-                        value: p.value,
-                    },
-                    None,
-                );
-            }
-        }
-        while let Some(Ok(Some(r))) = self.topics.resolved.as_ref().map(|s| s.try_recv()) {
-            self.dialogs.resolved(&r.key);
         }
     }
 
@@ -322,12 +328,9 @@ impl DialogApp {
             let _ = request.fail(ultar_bus::ErrorCode::PermissionDenied);
             return;
         }
-        while let Some(Ok(Some(state))) = self.topics.session.as_ref().map(|s| s.try_recv()) {
-            self.in_front = state.user;
-        }
         let users = self.ports.as_ref().and_then(|p| p.users().ok());
         let users = users.unwrap_or_default();
-        self.dialogs.owner = ultar_dialog_core::owner_of(users, self.in_front.as_deref());
+        self.dialogs.owner = ultar_dialog_core::owner_of(users, self.dialogs.in_front.as_deref());
         self.ask(Question::Owner(a), Some(request));
     }
 

@@ -20,6 +20,8 @@ const WAIT_MS: u64 = 60_000;
 /// A place that waits for a window of its app.
 #[derive(Debug)]
 pub(super) struct Expected {
+    /// Who asked for it: it goes with them (each person has a shell of their own).
+    pub(super) by: ClientId,
     place: WindowPlace,
     until: u64,
 }
@@ -73,7 +75,9 @@ impl State {
                 let places = if open { self.places() } else { Vec::new() };
                 self.send(client, Event::Places(places));
             }
-            PlacesRequest::Put(places) if open => places.into_iter().for_each(|p| self.put(p)),
+            PlacesRequest::Put(places) if open => {
+                places.into_iter().for_each(|p| self.put(client, p));
+            }
             PlacesRequest::Put(_) => {}
         }
         Ok(())
@@ -122,7 +126,7 @@ impl State {
     }
 
     /// Puts the window of an app that is in front there, or remembers the place for its next.
-    fn put(&mut self, place: WindowPlace) {
+    fn put(&mut self, by: ClientId, place: WindowPlace) {
         let of_app = |w: &Window| {
             let client = self.clients.get(&w.key.client);
             w.mapped && Self::has_place(w) && client.is_some_and(|c| c.app_id == place.app_id)
@@ -135,7 +139,7 @@ impl State {
         let expected = &mut self.session.shell.expected;
         expected.retain(|e| e.place.app_id != place.app_id);
         if expected.len() < MAX_PLACES {
-            expected.push(Expected { place, until });
+            expected.push(Expected { by, place, until });
         }
     }
 

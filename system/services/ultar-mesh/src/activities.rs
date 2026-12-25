@@ -20,6 +20,8 @@ pub const MAX_REPORTED: usize = 16;
 /// What was said.
 #[derive(Serialize, Deserialize, Default)]
 struct Said {
+    /// Whose apps said it.
+    person: Option<String>,
     front: Option<Activity>,
     reported: BTreeMap<String, Activity>,
 }
@@ -29,6 +31,20 @@ struct Said {
 pub(crate) struct Activities {
     said: Said,
     file: Option<PathBuf>,
+}
+
+impl Activities {
+    /// `user` is in front; `true` when somebody else was: what their apps said is forgotten.
+    pub(crate) fn whose(&mut self, user: Option<&str>) -> bool {
+        if self.said.person.as_deref() == user {
+            return false;
+        }
+        self.said = Said {
+            person: user.map(str::to_owned),
+            ..Said::default()
+        };
+        true
+    }
 }
 
 /// The activity under the id the launcher knows the app by (surfaces say

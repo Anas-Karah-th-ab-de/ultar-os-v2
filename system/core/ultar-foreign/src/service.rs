@@ -13,8 +13,10 @@ use ultar_bus::messages::foreign::{
     InstallOutcome, InstallReply, List, Microphones, Outcome, OutcomeReply, Remove, RuntimeState,
     RuntimeStateReply, RuntimeUpdate, SetChoices, Source, Step, SERVICE,
 };
-use ultar_bus::{Call, Client, ErrorCode, IncomingRequest};
+use ultar_bus::messages::session::SessionState;
+use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
+use ultar_svckit::person::InFront;
 use ultar_svckit::{Bus, Service};
 
 mod android;
@@ -25,7 +27,7 @@ type Work = fn(&Ctx, &Client, &State, &Request) -> Result<Option<Vec<AppRecord>>
 /// The service.
 pub struct ForeignService {
     ctx: Ctx,
-    state: State,
+    pub(crate) state: State,
     /// A job runs.
     busy: bool,
     next_job: u64,
@@ -38,15 +40,17 @@ pub struct ForeignService {
     /// Raised whenever the area changes: a count started before is not kept.
     size_gen: std::cell::Cell<u64>,
     /// Android permissions granted "this time only": (app, word), until the app ends.
-    once: Vec<(String, String)>,
+    pub(crate) once: Vec<(String, String)>,
     /// Apps the person is being asked about right now (one question per app).
     asking: Vec<String>,
     /// Notifications of Android apps: (app, the app's number, the notification's id).
-    notes: Vec<(String, u32, u64)>,
+    pub(crate) notes: Vec<(String, u32, u64)>,
     /// The system's providers for Android apps: the contacts service (set when the
     /// service starts: the provider reads over the service's own bus connection); no
     /// provider of positions yet.
     devices: crate::devices::Devices,
+    /// Whose answers count ([`crate::people`]).
+    pub(crate) front: InFront,
 }
 
 impl ForeignService {
@@ -79,6 +83,7 @@ impl ForeignService {
             asking: Vec::new(),
             notes: Vec::new(),
             devices: crate::devices::Devices::default(),
+            front: InFront::default(),
         }
     }
 
@@ -149,7 +154,7 @@ impl ForeignService {
         id
     }
 
-    fn save(&self, bus: &Bus<'_, Self>) -> bool {
+    pub(crate) fn save(&self, bus: &Bus<'_, Self>) -> bool {
         self.forget_size();
         let saved = self.state.save(&self.ctx.layout.state()).is_ok();
         if !saved {
@@ -306,7 +311,7 @@ impl ForeignService {
         if gone.is_err() {
             return Outcome::Failed;
         }
-        self.state.apps.retain(|a| a.id != record.id);
+        self.state.forget(&record.id);
         self.once.retain(|(id, _)| id != &record.id);
         self.withdraw_notes(&record.id, bus);
         if !record.icon.is_empty() {
@@ -408,6 +413,14 @@ fn answer<C: Call>(request: IncomingRequest, reply: impl FnOnce(C) -> C::Reply) 
 impl Service for ForeignService {
     fn name(&self) -> &'static str {
         SERVICE
+    }
+
+    fn subscriptions(&self) -> Vec<&'static str> {
+        vec![SessionState::TOPIC]
+    }
+
+    fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        self.follow_person(&event, bus);
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
