@@ -256,7 +256,7 @@ fn lit_changed(dev: &mut Device) -> bool {
         .second
         .as_ref()
         .map(|s| s.port)
-        .filter(|_| !super::sleep::is_asleep(1));
+        .filter(|p| !super::sleep::is_asleep(1) && !dev.is_panel(*p));
     if let Some(p) = lit {
         let wiring = dev.wiring_of(p);
         match tc::lit_fate(&mut dev.mmio, p, wiring) {

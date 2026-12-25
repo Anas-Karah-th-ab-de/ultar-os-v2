@@ -27,6 +27,8 @@ pub struct Output {
     /// Fixed socket or USB-C socket (from the VBT; whether the PCH pin counts for the mode of
     /// a Type-C port).
     pub wiring: tc::Wiring,
+    /// The panel built into the device (`panel.rs`).
+    pub panel: bool,
 }
 
 /// Runtime state of one pipe.
@@ -158,6 +160,7 @@ fn fallback_outputs(plat: &Platform) -> Vec<Output> {
             hdmi: false,
             ddc_pin: 0,
             wiring: tc::Wiring::Unknown,
+            panel: false,
         })
         .collect()
 }
@@ -190,6 +193,7 @@ fn outputs_of(vbt_img: Option<&[u8]>, plat: &Platform) -> (Vec<Output>, bool) {
                 hdmi: v.hdmi,
                 ddc_pin: v.ddc_pin,
                 wiring: v.wiring,
+                panel: v.panel,
             });
             (v.collect(), true)
         }
@@ -333,7 +337,7 @@ impl Device {
         }
         dev.irq_setup();
         if plat.is_xelpdp() {
-            let ports: Vec<u8> = dev.outputs.iter().map(|o| o.port).collect();
+            let ports = dev.sockets();
             hotplug::enable(&mut dev.mmio, &ports);
             let mask = hotplug::live_mask(&mut dev.mmio, &ports);
             let wired = dev.tc_ports();

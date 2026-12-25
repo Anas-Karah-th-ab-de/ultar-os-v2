@@ -113,6 +113,9 @@ pub(super) fn sleep(dev: &mut Device, idx: u8) -> Result<(), String> {
         return Err(String::from("the last running screen stays on"));
     }
     let rt = dev.pipes[p as usize];
+    if dev.keeps(rt.port) {
+        return Err(String::from("the built-in panel stays on (word licht)"));
+    }
     let plane = rt.plane.ok_or("the plane of the screen is not known")?;
     ASLEEP.lock().push(Asleep {
         idx,

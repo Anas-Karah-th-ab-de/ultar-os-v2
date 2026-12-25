@@ -1,5 +1,6 @@
 //! Brightness of the monitors (DDC/CI, `ultar_intel_display::ddcci`; OFFEN-PLAN 4.15): over the AUX channel of a
-//! DisplayPort output, over GMBUS of an HDMI one – the wires their EDID came from. Programs ask and set it at their
+//! DisplayPort output, over GMBUS of an HDMI one – the wires their EDID came from. A built-in panel (`panel.rs`) has
+//! its light at a register instead (4.12). Programs ask and set it at their
 //! frame buffer (`/dev/fb0`, `/dev/fb1`: `FBIO_ULTAR_BRIGHTNESS_*`, `eingabe.rs`): whoever may draw on a screen may
 //! dim it, nobody else.
 //!
@@ -9,7 +10,7 @@
 
 use super::device::{Device, Output};
 use super::mmio::Mmio;
-use super::{sleep, DEVICE};
+use super::{panel, sleep, DEVICE};
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 use ultar_intel_display::ddcci::{Brightness, Line, ADDRESS};
@@ -26,7 +27,16 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 #[derive(Clone, Copy)]
 struct Monitor {
     port: u8,
-    state: Brightness,
+    state: State,
+}
+
+/// What makes its brightness.
+#[derive(Clone, Copy)]
+enum State {
+    /// The monitor itself, asked over its wires.
+    Wire(Brightness),
+    /// The light of the built-in panel: as it is now (`None`: not offered), and a wish not done yet.
+    Panel(Option<u16>, Option<u16>),
 }
 
 static MONITORS: Mutex<[Option<Monitor>; SCREENS]> = Mutex::new([None; SCREENS]);
@@ -61,7 +71,10 @@ pub fn value(idx: u8) -> Option<(u16, u16)> {
     if let Some(b) = test::monitor(idx) {
         return b;
     }
-    MONITORS.lock().get(usize::from(idx))?.and_then(|m| m.state.value())
+    match MONITORS.lock().get(usize::from(idx)).copied()??.state {
+        State::Wire(b) => b.value(),
+        State::Panel(now, _) => now.map(|n| (n, panel::STEPS)),
+    }
 }
 
 /// The brightness of screen `idx` shall be `value`; `false`: it cannot be set.
@@ -69,7 +82,16 @@ pub fn want(idx: u8, value: u16) -> bool {
     if let Some(done) = test::want(idx, value) {
         return done;
     }
-    MONITORS.lock().get_mut(usize::from(idx)).and_then(|m| m.as_mut()).is_some_and(|m| m.state.want(value))
+    let mut monitors = MONITORS.lock();
+    match monitors.get_mut(usize::from(idx)).and_then(|m| m.as_mut()).map(|m| &mut m.state) {
+        Some(State::Wire(b)) => b.want(value),
+        Some(State::Panel(now @ Some(_), wish)) => {
+            let v = value.min(panel::STEPS);
+            (*now, *wish) = (Some(v), Some(v));
+            true
+        }
+        _ => false,
+    }
 }
 
 /// The output that lights screen `idx`, while it is on.
@@ -85,6 +107,19 @@ fn lit(dev: &Device, idx: usize) -> Option<Output> {
     dev.outputs.iter().copied().find(|o| o.port == rt.port && (o.dp || o.ddc_pin != 0))
 }
 
+/// The light of the built-in panel behind screen `idx`: offered once the driver has it, a wish done at once.
+fn turn_panel(dev: &mut Device, idx: usize, port: u8, now: &mut Option<u16>, wish: &mut Option<u16>) {
+    if let Some(v) = wish.take() {
+        dev.panel_set(port, v);
+    }
+    // (the word `licht` may come and go while the system runs)
+    let is = dev.panel_value(port);
+    if is.is_some() != now.is_some() {
+        *now = is;
+        crate::grafik::bildschirm_ereignis(idx as u8);
+    }
+}
+
 /// From `devices::poll`: at most one short transfer, never while a mode set runs.
 pub fn poll() {
     test::poll();
@@ -94,7 +129,7 @@ pub fn poll() {
     }
     NEXT.store(now + TURN_MS, Ordering::Relaxed);
     let Some(mut g) = DEVICE.try_lock() else { return };
-    let Some(dev) = g.as_mut().filter(|d| d.plat.is_xelpdp()) else { return };
+    let Some(dev) = g.as_mut() else { return };
     let Some(mut monitors) = MONITORS.try_lock() else { return };
     for (idx, place) in monitors.iter_mut().enumerate() {
         let Some(out) = lit(dev, idx) else {
@@ -106,15 +141,25 @@ pub fn poll() {
         };
         let m = match place {
             Some(m) if m.port == out.port => m,
-            _ => place.insert(Monitor { port: out.port, state: Brightness::default() }),
+            _ => {
+                let state = if out.panel { State::Panel(None, None) } else { State::Wire(Brightness::default()) };
+                place.insert(Monitor { port: out.port, state })
+            }
         };
-        if !m.state.busy() {
+        let state = match &mut m.state {
+            State::Wire(b) => b,
+            State::Panel(is, wish) => {
+                turn_panel(dev, idx, out.port, is, wish);
+                continue;
+            }
+        };
+        if !dev.plat.is_xelpdp() || !state.busy() {
             continue;
         }
-        let first = m.state.value().is_none();
+        let first = state.value().is_none();
         let ver = dev.plat.display_ver;
-        m.state.turn(now, &mut Wires { hw: &mut dev.mmio, out, ver });
-        if let (true, Some((is, most))) = (first, m.state.value()) {
+        state.turn(now, &mut Wires { hw: &mut dev.mmio, out, ver });
+        if let (true, Some((is, most))) = (first, state.value()) {
             crate::kprintln!("[intel-display] screen {idx}: brightness {is} of {most} (DDC/CI, port {})", out.port);
             crate::grafik::bildschirm_ereignis(idx as u8);
         }

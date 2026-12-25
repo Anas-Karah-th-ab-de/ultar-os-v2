@@ -48,6 +48,7 @@ pub mod modelist;
 pub mod modeset;
 pub mod modeset_hdmi;
 pub mod optin;
+pub mod panel;
 pub mod phy;
 pub mod plane;
 pub mod platform;

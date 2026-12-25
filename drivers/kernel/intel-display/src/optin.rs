@@ -228,7 +228,7 @@ pub struct More(u8);
 impl More {
     /// Sound over HDMI and DisplayPort (`audio.rs`).
     pub const SOUND: More = More(1);
-    /// The light of a built-in panel (`backlight.rs`).
+    /// The built-in panel: its power around its picture, and its light (`panel.rs`).
     pub const LIGHT: More = More(2);
     /// The pointer in a plane of its own (`cursor.rs`).
     pub const POINTER: More = More(4);

@@ -38,6 +38,7 @@ pub mod ton;
 mod leave;
 pub mod mmio;
 pub mod opregion;
+mod panel;
 pub mod second;
 pub mod selftest;
 pub mod sleep;
