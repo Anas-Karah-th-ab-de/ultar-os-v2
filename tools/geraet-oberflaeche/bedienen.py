@@ -118,7 +118,7 @@ def kennwort():
 def anmelden():
     rc, o = root("ulaunch list >/dev/null 2>&1; cat /run/ultar/session/front 2>/dev/null; true"); bef("taste esc"); time.sleep(0.5); kennwort(); time.sleep(4)
 def neu():
-    root("for a in $(ulaunch running 2>/dev/null | awk '{print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
+    root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def lauf(datei, marken):
     ab, erg = None, {}
     for z in open(datei, encoding="utf-8"):
