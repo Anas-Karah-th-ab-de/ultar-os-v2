@@ -4,7 +4,8 @@
 # classes `ton zufall usb`; QEMU has an HDA card, virtio-rng, xHCI and an e1000e (a process by default).
 #  - ton: its service works, then its process is killed for good: told once, the kernel never takes the card (whoever
 #    can crash a driver from outside must not bring its device into ring 0);
-#  - zufall: its process dies at every start (DMA faults): after a minute the kernel's driver has the device;
+#  - zufall: its process dies 2.5 s after every start (DMA faults; the kernel looks once a second who has the device):
+#    after a minute the kernel's driver has the device;
 #  - e1000e: no service is there: the same;
 #  - usb: its service works to the end.
 # ZEITEN=1 prints when each process had its device, against the start of the service manager and of the kernel.
@@ -26,7 +27,7 @@ mkdir "$W/d"
 # the shipped service files (their rights, windows and users); only where the program lies is the test's
 for s in tontreiber usbtreiber zufallsquelle; do sed 's#^exec = "/usr/bin/#exec = "/bin/#' "rootfs/etc/ultar/services/$s.toml" > "$W/d/$s.toml"; done
 sed -i 's/^restart = .*/restart = "never"/' "$W/d/tontreiber.toml"
-sed -i '1i args = ["--dma-fehler", "2000"]' "$W/d/zufallsquelle.toml"
+sed -i '1i args = ["--dma-fehler", "2000", "--pause-ms", "2500"]' "$W/d/zufallsquelle.toml"
 cat > "$W/d/pruefer.toml" <<'T'
 exec = "/bin/busybox"
 args = ["sh", "-c", "/bin/busybox sleep 140; /bin/busybox cat /proc/ultar/pci-griffe /sys/kernel/ultar/devices > /dev/console; echo PRUEFER-ENDE > /dev/console"]
