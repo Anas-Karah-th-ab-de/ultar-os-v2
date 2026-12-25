@@ -1,0 +1,5 @@
+# nur zum Suchen (wird wieder entfernt)
+== btd neuer Dienst von Hand
+root ls -la /data/ultar/entwickler-heim/geraet; id; ps | grep -i btd | head; cat /proc/self/status | head -40
+root ls -la /run/ultar/bus/ | grep -i btd; ls -la /data/ultar/bluetooth; ls -la /dev/ultar/hci0
+root uinit stop btd; sleep 2; uinit status | grep btd
