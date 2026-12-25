@@ -1247,6 +1247,7 @@ app.settings.flows.new = إجراء جديد
 app.settings.flows.none = لا توجد إجراءات بعد.
 app.settings.flows.open = فتح: { $name }
 app.settings.flows.not_agreed.short = بانتظار موافقتك
+app.settings.flows.stuck = توقّف عند الخطوة { $step } في { $when }:
 app.settings.flows.when.manual = عند طلبك فقط
 app.settings.flows.when.every = كل { $arg } دقيقة
 app.settings.flows.when.daily = كل يوم { $arg }

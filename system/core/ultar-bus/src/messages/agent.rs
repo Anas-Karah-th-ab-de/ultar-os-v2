@@ -119,8 +119,9 @@ pub struct Card {
     pub state: CardState,
     /// What was asked (data; empty while incognito).
     pub request: String,
-    /// What the helper says ([`CardState::Done`], [`CardState::Stopped`]), or the tool that
-    /// waits as its one verbatim argument ([`CardState::NeedsYou`]).
+    /// What the helper says ([`CardState::Done`], [`CardState::Stopped`]; without a key there is
+    /// nothing to say and nothing is shown), or the tool that waits as its one verbatim argument
+    /// ([`CardState::NeedsYou`]).
     pub text: Text,
 }
 

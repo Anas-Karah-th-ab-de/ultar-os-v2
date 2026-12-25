@@ -1,5 +1,6 @@
 use super::*;
 use std::cell::RefCell;
+use std::path::PathBuf;
 
 struct Fake {
     used: RefCell<Vec<String>>,
@@ -43,6 +44,7 @@ fn flow(steps: &str, when: &str) -> Flow {
         steps: parse_steps(steps).unwrap(),
         consent: None,
         enabled: true,
+        shown: Vec::new(),
     }
 }
 
@@ -370,4 +372,68 @@ fn a_flow_switched_off_does_not_start_by_itself() {
     assert_eq!(store.fired(&Event::Message).len(), 1, "on again");
     assert!(!store.switch("no-such-flow", true));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The person hears of a stand once: until the flow goes well again, is kept anew or switched on.
+#[test]
+fn a_stand_is_told_once_until_it_goes_well_or_is_changed() {
+    let dir = folder("stuck");
+    let store = Store::open(&dir);
+    let f = flow("mute on=true; lock", "every 5m");
+    store.save(&f, 1).unwrap();
+    let failed = run(&f, &fake("lock"), &Limits::default());
+    let stuck = Stuck::of(&failed, 7).unwrap();
+    assert_eq!((stuck.at, stuck.step), (7, 2));
+    assert_eq!(stuck.why, "agent.flow.why.failed");
+    assert!(store.stands(&f.name, &stuck), "never told");
+    assert!(!store.stands(&f.name, &stuck), "told twice");
+    assert_eq!(store.stuck(&f.name).as_ref(), Some(&stuck));
+    // counter-check: a run that went through is no stand, and after it the next one is told
+    let well = run(&f, &fake(""), &Limits::default());
+    assert_eq!(Stuck::of(&well, 8), None);
+    store.went_well(&f.name);
+    assert_eq!(store.stuck(&f.name), None);
+    assert!(store.stands(&f.name, &stuck));
+    store.save(&f, 2).unwrap();
+    assert_eq!(store.stuck(&f.name), None, "kept anew");
+    assert!(store.stands(&f.name, &stuck));
+    let id = id_of(&f.name);
+    assert!(store.switch(&id, false) && store.stuck(&f.name).is_some());
+    assert!(store.switch(&id, true) && store.stuck(&f.name).is_none());
+    assert_eq!(store.list().len(), 1, "the note beside it is no flow");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn why_a_flow_stands_is_a_sentence_for_the_person() {
+    let why = |report: &Report| Stuck::of(report, 1).unwrap().why;
+    let closed = Limits {
+        read_only: true,
+        ..Limits::default()
+    };
+    let f = flow("mute on=true", "manual");
+    let refused = run(&f, &fake(""), &closed);
+    assert_eq!(why(&refused), "agent.flow.why.closed");
+    let mut report = run(&f, &fake("mute"), &Limits::default());
+    assert_eq!(why(&report), "agent.flow.why.failed");
+    report.told = crate::tools::OFFICE_AWAY.to_owned();
+    assert_eq!(why(&report), "agent.office.unavailable");
+    report.steps[0].outcome = StepOutcome::NotConfirmed;
+    assert_eq!(why(&report), "agent.flow.why.unconfirmed");
+    for (lang, catalogue) in ultar_bus::messages::agent::LOCALES {
+        for key in ["unconfirmed", "closed", "failed"] {
+            let key = format!("agent.flow.why.{key} = ");
+            assert!(catalogue.lines().any(|l| l.starts_with(&key)), "{lang}");
+        }
+    }
+}
+
+/// A flow from before 25.12.2026 has no steps as they were shown: it is read, and its page names
+/// the tools with their arguments.
+#[test]
+fn a_flow_from_before_is_still_read() {
+    let old = r#"{"name":"Old","trigger":{"Every":5},"steps":[{"tool":"mute","args":{"on":"true"}}]}"#;
+    let old: Flow = serde_json::from_str(old).unwrap();
+    assert!(old.enabled && old.shown.is_empty());
+    assert_eq!(old.as_shown(), [ActionSubject::new("mute", &[("on", "true")])]);
 }

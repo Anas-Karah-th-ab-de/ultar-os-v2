@@ -323,6 +323,25 @@ pub fn reach(limits: &Limits) -> Reach {
     }
 }
 
+/// [`reach`] in words, for the model.
+pub fn reach_told(limits: &Limits) -> String {
+    let ids = |open: bool| -> String {
+        let kept = Area::ALL.into_iter().filter(|a| limits.off.contains(a) != open);
+        kept.map(Area::id).collect::<Vec<_>>().join(", ")
+    };
+    let acts = if limits.read_only {
+        "you may only look, not act"
+    } else {
+        "you may act"
+    };
+    // (an empty list at the end was read as "all of these are switched off", G1, 25.12.2026)
+    let closed = match ids(false).as_str() {
+        "" => "the person switched none of them off".to_owned(),
+        closed => format!("switched off by the person, closed to you: {closed}"),
+    };
+    format!("{acts}; areas open to you: {}; {closed}", ids(true))
+}
+
 /// The tool called `name`.
 pub fn find(name: &str) -> Option<&'static Tool> {
     TOOLS.iter().find(|t| t.name == name)

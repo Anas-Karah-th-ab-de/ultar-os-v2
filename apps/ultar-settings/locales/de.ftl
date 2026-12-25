@@ -1224,6 +1224,7 @@ app.settings.flows.new = Neuer Ablauf
 app.settings.flows.none = Noch keine Abläufe.
 app.settings.flows.open = Öffnen: { $name }
 app.settings.flows.not_agreed.short = wartet auf dein Ja
+app.settings.flows.stuck = Am { $when } bei Schritt { $step } stehen geblieben:
 app.settings.flows.when.manual = Nur auf deine Bitte
 app.settings.flows.when.every = Alle { $arg } Minuten
 app.settings.flows.when.daily = Täglich um { $arg }

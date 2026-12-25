@@ -19,12 +19,17 @@
 //! it runs only when the person asks. What started it never enters it: a message's words, a
 //! device's name or a file's name or content are not handed to the flow, whose steps stay what
 //! was kept.
+//!
+//! No flow is kept that cannot work: each step is looked at as a call of its own would be before
+//! the person is asked ([`crate::toolbox_check`]). One that started by itself and comes to a stand
+//! all the same is told once and shown on its page until it goes well ([`Stuck`]).
 
-use crate::tools::{self, Call, Limits, Outcome, Toolbox};
+use crate::tools::{self, Call, Limits, Outcome, Risk, Tool, Toolbox};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use ultar_bus::messages::agent::StepOutcome;
+use ultar_bus::messages::agent::{Area, Step as Taken, StepOutcome};
+use ultar_bus::messages::agent_flows::FlowTrigger;
+use ultar_bus::messages::sysdialog::ActionSubject;
 
 /// Most steps of one flow.
 pub const MAX_STEPS: usize = 20;
@@ -35,6 +40,17 @@ pub const MIN_EVERY: u32 = 5;
 const DAY: i64 = 24 * 60 * 60;
 /// The tools that manage flows; a flow cannot use them (no flow starts or changes a flow).
 pub const OWN_TOOLS: [&str; 4] = ["flows", "flow_save", "flow_run", "flow_delete"];
+/// The tools that only look and yet make a step: the system tells the person what they find
+/// ([`crate::plain::said`]). What the others find is for a model, and in a flow there is none.
+pub const TELLING: [&str; 7] = [
+    "battery",
+    "storage",
+    "sound_status",
+    "devices",
+    "updates",
+    "recall",
+    "tasks",
+];
 
 /// When a flow runs.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -94,6 +110,21 @@ pub enum Event {
     Folder(String),
 }
 
+/// The trigger as the bus and the system dialog say it.
+pub fn on_bus(trigger: &Trigger) -> FlowTrigger {
+    match trigger {
+        Trigger::Manual => FlowTrigger::Manual,
+        Trigger::Every(minutes) => FlowTrigger::Every { minutes: *minutes },
+        Trigger::Daily(minute) => FlowTrigger::Daily { minute: *minute },
+        Trigger::Message => FlowTrigger::Message,
+        Trigger::Device => FlowTrigger::Device,
+        Trigger::Folder { id, name } => FlowTrigger::Folder {
+            id: id.clone(),
+            name: name.clone(),
+        },
+    }
+}
+
 /// Whether `event` starts a flow with `trigger`.
 pub fn fires(trigger: &Trigger, event: &Event) -> bool {
     match (trigger, event) {
@@ -124,6 +155,14 @@ pub struct Step {
     pub args: BTreeMap<String, String>,
 }
 
+impl Step {
+    /// The step as it is written: `tool arg=value …`.
+    pub fn line(&self) -> String {
+        let args: Vec<String> = self.args.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        format!("{} {}", self.tool, args.join(" ")).trim().to_owned()
+    }
+}
+
 /// One flow.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Flow {
@@ -140,6 +179,9 @@ pub struct Flow {
     /// Switched on by the person (Settings); off it never starts by itself.
     #[serde(default = "on")]
     pub enabled: bool,
+    /// The steps as the person agreed to them in the dialog (empty in flows kept before 25.12.2026).
+    #[serde(default)]
+    pub shown: Vec<ActionSubject>,
 }
 
 fn on() -> bool {
@@ -157,6 +199,28 @@ impl Flow {
                 .as_ref()
                 .is_some_and(|c| c.trigger == self.trigger)
     }
+
+    /// Its steps as the dialog named them; of a flow from before, the tools with their arguments.
+    pub fn as_shown(&self) -> Vec<ActionSubject> {
+        if self.shown.len() == self.steps.len() {
+            return self.shown.clone();
+        }
+        let plain = |step: &Step| {
+            let args: Vec<(&str, &str)> = (step.args.iter())
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .collect();
+            ActionSubject::new(&step.tool, &args)
+        };
+        self.steps.iter().map(plain).collect()
+    }
+}
+
+/// Whether a new flow may use `tool`: it changes something, or the person is told what it finds.
+/// The small steps of the workshop belong to a talk.
+pub fn fits(tool: &Tool) -> bool {
+    let part_of_a_talk = crate::untrusted::CONFINED_AFTER_DATA.contains(&tool.name)
+        || (tool.risk == Risk::Reads && !TELLING.contains(&tool.name));
+    !part_of_a_talk && !OWN_TOOLS.contains(&tool.name)
 }
 
 /// The file name part of `name`: lower-case letters and digits, the rest becomes `-`.
@@ -285,7 +349,8 @@ pub fn fault(flow: &Flow) -> Option<String> {
     }
     for step in &flow.steps {
         let Some(tool) = tools::find(&step.tool) else {
-            return Some(format!("no such tool: {}; {STEPS_FORM}", step.tool));
+            let near = tools::unknown(&step.tool);
+            return Some(format!("{}: {near}; {STEPS_FORM}", step.tool));
         };
         if OWN_TOOLS.contains(&tool.name) {
             return Some(format!("a flow cannot use {}", tool.name));
@@ -325,6 +390,16 @@ pub struct Report {
     pub ok: bool,
     /// What the last step used said (the reason, when a step failed).
     pub told: String,
+    /// Each step that was used, as the list of what the helper did shows it.
+    pub steps: Vec<Taken>,
+}
+
+impl Report {
+    /// How the last step went (a flow that was stopped before one: not confirmed).
+    pub fn outcome(&self) -> StepOutcome {
+        let last = self.steps.last().map(|step| step.outcome);
+        last.unwrap_or(StepOutcome::NotConfirmed)
+    }
 }
 
 /// Runs `flow` with `toolbox`: step after step, ending at the first one that is not done.
@@ -334,6 +409,7 @@ pub fn run(flow: &Flow, toolbox: &dyn Toolbox, limits: &Limits) -> Report {
         done: 0,
         ok: true,
         told: String::new(),
+        steps: Vec::new(),
     };
     for step in &flow.steps {
         if toolbox.stopped() {
@@ -355,6 +431,11 @@ pub fn run(flow: &Flow, toolbox: &dyn Toolbox, limits: &Limits) -> Report {
         };
         // the audit log gets every step of a flow as of a request (P6.8)
         toolbox.audit(&crate::audit::Entry::step(&call, outcome, &told));
+        let area = tool.map_or(Area::Help, |t| t.area);
+        report.steps.push(Taken {
+            detail: crate::plain::used_on(&call),
+            ..Taken::new(&step.tool, outcome, area)
+        });
         report.told = told;
         if outcome != StepOutcome::Done {
             report.ok = false;
@@ -368,121 +449,9 @@ pub fn run(flow: &Flow, toolbox: &dyn Toolbox, limits: &Limits) -> Report {
     report
 }
 
-/// The flows on disk.
-#[derive(Clone, Debug)]
-pub struct Store {
-    dir: PathBuf,
-}
-
-impl Store {
-    /// The flows kept in `dir/flows`.
-    pub fn open(dir: &Path) -> Self {
-        Self {
-            dir: dir.join("flows"),
-        }
-    }
-
-    /// The sets of apps the same person keeps ([`crate::usual`]), next to their flows.
-    pub fn usual(&self) -> crate::usual::Shelf {
-        crate::usual::Shelf::open(self.dir.parent().unwrap_or(&self.dir))
-    }
-
-    fn file(&self, id: &str, ext: &str) -> PathBuf {
-        self.dir.join(format!("{id}.{ext}"))
-    }
-
-    /// Every flow, by name.
-    pub fn list(&self) -> Vec<Flow> {
-        let Ok(dir) = std::fs::read_dir(&self.dir) else {
-            return Vec::new();
-        };
-        let mut flows: Vec<Flow> = dir
-            .filter_map(Result::ok)
-            .filter(|e| e.path().extension().is_some_and(|x| x == "uflow"))
-            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
-            .filter_map(|t| serde_json::from_str::<Flow>(&t).ok())
-            .filter(|f| fault(f).is_none())
-            .collect();
-        flows.sort_by(|a, b| a.name.cmp(&b.name));
-        flows
-    }
-
-    /// The flow called `name`.
-    pub fn get(&self, name: &str) -> Option<Flow> {
-        let text = std::fs::read_to_string(self.file(&id_of(name), "uflow")).ok()?;
-        serde_json::from_str::<Flow>(&text)
-            .ok()
-            .filter(|f| fault(f).is_none())
-    }
-
-    /// Keeps `flow` (replacing the one of the same name) and counts it as run at `now`.
-    pub fn save(&self, flow: &Flow, now: u64) -> Result<(), String> {
-        if let Some(why) = fault(flow) {
-            return Err(why);
-        }
-        let id = id_of(&flow.name);
-        if self.get(&flow.name).is_none() && self.list().len() >= MAX_FLOWS {
-            return Err(format!("there are already {MAX_FLOWS} flows"));
-        }
-        let text = serde_json::to_string_pretty(flow).map_err(|_| "not writable".to_owned())?;
-        let part = self.file(&id, "part");
-        let kept = std::fs::create_dir_all(&self.dir).is_ok()
-            && std::fs::write(&part, text).is_ok()
-            && std::fs::rename(&part, self.file(&id, "uflow")).is_ok();
-        if !kept {
-            return Err("the flow could not be written".to_owned());
-        }
-        self.ran(&flow.name, now);
-        Ok(())
-    }
-
-    /// Removes the flow called `name`; whether there was one.
-    pub fn delete(&self, name: &str) -> bool {
-        let id = id_of(name);
-        let _ = std::fs::remove_file(self.file(&id, "last"));
-        !id.is_empty() && std::fs::remove_file(self.file(&id, "uflow")).is_ok()
-    }
-
-    /// When the flow called `name` last ran (0: never).
-    pub fn last(&self, name: &str) -> u64 {
-        let text = std::fs::read_to_string(self.file(&id_of(name), "last"));
-        text.ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0)
-    }
-
-    /// Notes that the flow called `name` ran at `now`.
-    pub fn ran(&self, name: &str, now: u64) {
-        let _ = std::fs::write(self.file(&id_of(name), "last"), now.to_string());
-    }
-
-    /// The flows due at `now`, `offset_s` seconds east of UTC – of those the person agreed
-    /// to start by themselves.
-    pub fn due(&self, now: u64, offset_s: i32) -> Vec<Flow> {
-        let mut flows = self.list();
-        flows.retain(|f| f.starts_itself() && due(&f.trigger, self.last(&f.name), now, offset_s));
-        flows
-    }
-
-    /// Switches the flow with `id` on or off; whether there is one and it was written.
-    pub fn switch(&self, id: &str, on: bool) -> bool {
-        let Some(mut flow) = self.get(id).filter(|f| id_of(&f.name) == id) else {
-            return false;
-        };
-        flow.enabled = on;
-        let Ok(text) = serde_json::to_string_pretty(&flow) else {
-            return false;
-        };
-        let part = self.file(id, "part");
-        std::fs::write(&part, text).is_ok()
-            && std::fs::rename(&part, self.file(id, "uflow")).is_ok()
-    }
-
-    /// The flows `event` starts – of those the person agreed to start by themselves.
-    pub fn fired(&self, event: &Event) -> Vec<Flow> {
-        let mut flows = self.list();
-        flows.retain(|f| f.starts_itself() && fires(&f.trigger, event));
-        flows
-    }
-}
+#[path = "flows_store.rs"]
+mod store;
+pub use store::{Store, Stuck};
 
 #[cfg(test)]
 #[path = "flows_tests.rs"]

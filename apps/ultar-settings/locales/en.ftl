@@ -1224,6 +1224,7 @@ app.settings.flows.new = New routine
 app.settings.flows.none = No routines yet.
 app.settings.flows.open = Open: { $name }
 app.settings.flows.not_agreed.short = waits for your yes
+app.settings.flows.stuck = Stopped at step { $step } on { $when }:
 app.settings.flows.when.manual = Only when you ask
 app.settings.flows.when.every = Every { $arg } minutes
 app.settings.flows.when.daily = Every day at { $arg }

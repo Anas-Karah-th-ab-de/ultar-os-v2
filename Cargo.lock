@@ -10175,6 +10175,7 @@ dependencies = [
  "getrandom 0.2.17",
  "serde_json",
  "ultar-bus",
+ "ultar-i18n",
  "ultar-svckit",
 ]
 
@@ -11216,6 +11217,7 @@ dependencies = [
  "serde",
  "ultar-brand",
  "ultar-bus",
+ "ultar-dialog-core",
  "ultar-i18n",
  "ultar-look",
  "ultar-netui",

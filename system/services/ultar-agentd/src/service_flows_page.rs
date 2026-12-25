@@ -2,21 +2,22 @@
 //! OFFEN-PLAN 5.10): `agent.flows` lists them, `agent.flow_put` keeps one, `agent.flow_switch`
 //! switches one on or off, `agent.flow_delete` removes one. Only Settings asks (bus policy).
 //!
-//! A routine that starts by itself is kept only after the person agreed in the system dialog:
-//! the dialog shows its name, its trigger and every step verbatim, and the agreement is kept
-//! with the routine for exactly that trigger. Keeping, switching and deleting are written to the
-//! audit log (`agent.audit.flow`: what, whether it was agreed, whether it went; no name, no words).
+//! A routine is kept only when each of its steps can work ([`crate::toolbox_check`]); one that
+//! starts by itself only after the person agreed in the system dialog as well: the dialog says its
+//! name, when it runs and what every step does, and the agreement is kept with the routine for
+//! exactly that trigger. Keeping, switching and deleting are written to the audit log
+//! (`agent.audit.flow`: what, whether it was agreed, whether it went; no name, no words).
 
 use super::super::AgentService;
-use crate::flows::{self, Consent, Flow, Store, Trigger};
+use crate::flows::{self, Consent, Flow, Store, Stuck, Trigger};
 use crate::toolbox::BusTools;
+use crate::toolbox_check::{flow_subject, Faulty};
 use ultar_bus::messages::agent_flows::{
-    FlowDelete, FlowDone, FlowInfo, FlowList, FlowPut, FlowPutOutcome, FlowPutReply, FlowSwitch,
-    FlowTrigger, Flows, MAX_NAME, MAX_WORDS,
+    FlowDelete, FlowDone, FlowInfo, FlowList, FlowPut, FlowPutOutcome, FlowPutReply, FlowStuck,
+    FlowSwitch, FlowTrigger, Flows, MAX_NAME, MAX_WORDS,
 };
 use ultar_bus::messages::folder_watch::is_id;
-use ultar_bus::messages::sysdialog::ActionSubject;
-use ultar_bus::{Call, ErrorCode, IncomingRequest};
+use ultar_bus::{Call, ErrorCode, IncomingRequest, Text};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::Bus;
 
@@ -42,27 +43,13 @@ pub(crate) fn trigger_of(t: &FlowTrigger) -> Option<Trigger> {
     })
 }
 
-/// The trigger as the bus says it.
-pub(crate) fn bus_trigger(t: &Trigger) -> FlowTrigger {
-    match t {
-        Trigger::Manual => FlowTrigger::Manual,
-        Trigger::Every(minutes) => FlowTrigger::Every { minutes: *minutes },
-        Trigger::Daily(minute) => FlowTrigger::Daily { minute: *minute },
-        Trigger::Message => FlowTrigger::Message,
-        Trigger::Device => FlowTrigger::Device,
-        Trigger::Folder { id, name } => FlowTrigger::Folder {
-            id: id.clone(),
-            name: name.clone(),
-        },
+/// Where a routine came to a stand, as the page shows it.
+fn stuck(at: Stuck) -> FlowStuck {
+    FlowStuck {
+        at: at.at,
+        step: u32::try_from(at.step).unwrap_or(u32::MAX),
+        why: Text::key(&at.why),
     }
-}
-
-/// One step as a line: `tool arg=value …`.
-fn step_line(step: &flows::Step) -> String {
-    let args: Vec<String> = step.args.iter().map(|(k, v)| format!("{k}={v}")).collect();
-    format!("{} {}", step.tool, args.join(" "))
-        .trim()
-        .to_owned()
 }
 
 /// Every routine, as the page shows it.
@@ -72,9 +59,10 @@ pub(crate) fn list(store: &Store) -> FlowList {
         agreed: f.trigger == Trigger::Manual
             || f.consent.as_ref().is_some_and(|c| c.trigger == f.trigger),
         on: f.enabled,
-        trigger: bus_trigger(&f.trigger),
-        steps: f.steps.iter().map(step_line).collect(),
+        trigger: flows::on_bus(&f.trigger),
+        steps: f.as_shown(),
         last: store.last(&f.name),
+        stuck: store.stuck(&f.name).map(stuck),
         name: f.name,
     });
     FlowList {
@@ -83,12 +71,16 @@ pub(crate) fn list(store: &Store) -> FlowList {
     }
 }
 
-/// The routine `put` asks for, or why not.
-pub(crate) fn flow_of(put: &FlowPut) -> Result<Flow, FlowPutReply> {
-    let refused = |why: &str, part: Option<String>| FlowPutReply {
+/// "Nothing was kept": why, and the step it lies at.
+fn refused(why: &str, part: Option<String>) -> FlowPutReply {
+    FlowPutReply {
         outcome: FlowPutOutcome::Refused(why.to_owned()),
         not_understood: part,
-    };
+    }
+}
+
+/// The routine `put` asks for, or why not.
+pub(crate) fn flow_of(put: &FlowPut) -> Result<Flow, FlowPutReply> {
     if put.name.trim().is_empty() || put.name.len() > MAX_NAME || put.words.len() > MAX_WORDS {
         return Err(refused("name or words too long or empty", None));
     }
@@ -101,22 +93,12 @@ pub(crate) fn flow_of(put: &FlowPut) -> Result<Flow, FlowPutReply> {
         steps,
         consent: None,
         enabled: true,
+        shown: Vec::new(),
     };
     match flows::fault(&flow) {
         Some(why) => Err(refused(&why, None)),
         None => Ok(flow),
     }
-}
-
-/// What the system dialog shows for keeping `flow`: its name, its trigger and every step.
-pub(crate) fn subject(flow: &Flow) -> ActionSubject {
-    let when = flows::trigger_words(&flow.trigger);
-    let steps: Vec<String> = flow.steps.iter().map(step_line).collect();
-    let steps = steps.join("; ");
-    ActionSubject::new(
-        "flow_save",
-        &[("name", &flow.name), ("when", &when), ("steps", &steps)],
-    )
 }
 
 fn kept(flow: &Flow, store: &Store) -> FlowPutReply {
@@ -130,29 +112,18 @@ fn kept(flow: &Flow, store: &Store) -> FlowPutReply {
     }
 }
 
-/// Asks the person in the system dialog to agree to `flow` starting by itself and keeps it with
-/// that agreement – or keeps nothing. Written to the audit log either way.
-fn agree_and_keep(
+/// Looks each step of `flow` through and keeps it – one that starts by itself after the person
+/// agreed to that in the system dialog – or keeps nothing. Written to the audit log either way.
+fn look_and_keep(
     tools: &BusTools<'_>,
-    mut flow: Flow,
+    flow: Flow,
     store: &Store,
     audit_log: &crate::audit::Audit,
 ) -> FlowPutReply {
-    let action = subject(&flow);
-    let agreed = tools
-        .confirmed_by_administrator(&action)
-        .is_some_and(|approval| approval.spend(&action));
-    let reply = if agreed {
-        flow.consent = Some(Consent {
-            trigger: flow.trigger.clone(),
-            at: super::super::now(),
-        });
-        kept(&flow, store)
-    } else {
-        FlowPutReply {
-            outcome: FlowPutOutcome::NotConfirmed,
-            not_understood: None,
-        }
+    let (agreed, reply) = match tools.checked(flow, false) {
+        Err(Faulty { step, why }) => (false, refused(&why, Some(step.line()))),
+        Ok(flow) if flow.trigger == Trigger::Manual => (false, kept(&flow, store)),
+        Ok(flow) => agree_and_keep(tools, flow, store),
     };
     let ok = reply.outcome == FlowPutOutcome::Kept;
     audit_log.write(
@@ -162,6 +133,26 @@ fn agree_and_keep(
             .flag("ok", ok),
     );
     reply
+}
+
+/// Whether the person agreed to `flow` starting by itself, and what became of it.
+fn agree_and_keep(tools: &BusTools<'_>, mut flow: Flow, store: &Store) -> (bool, FlowPutReply) {
+    let action = flow_subject(&flow);
+    let agreed = tools
+        .confirmed_by_administrator(&action)
+        .is_some_and(|approval| approval.spend(&action));
+    if !agreed {
+        let no = FlowPutReply {
+            outcome: FlowPutOutcome::NotConfirmed,
+            not_understood: None,
+        };
+        return (false, no);
+    }
+    flow.consent = Some(Consent {
+        trigger: flow.trigger.clone(),
+        at: super::super::now(),
+    });
+    (true, kept(&flow, store))
 }
 
 impl AgentService {
@@ -219,18 +210,16 @@ impl AgentService {
         None
     }
 
-    /// `agent.flow_put`: a manual routine is kept at once; one that starts by itself only after
-    /// the person agreed in the system dialog (asked in a worker: the dialog waits for them).
+    /// `agent.flow_put`: a routine is kept once its steps were looked at, one that starts by
+    /// itself only after the person agreed in the system dialog (both in a worker: the services
+    /// are asked, and the dialog waits for the person).
     fn flow_put(&mut self, request: IncomingRequest, store: Option<Store>, bus: &Bus<'_, Self>) {
         let Ok(put) = request.decode::<FlowPut>() else {
             let _ = request.fail(ErrorCode::BadPayload);
             return;
         };
         let Some(store) = store else {
-            let _ = request.reply(&FlowPutReply {
-                outcome: FlowPutOutcome::Refused("nothing is kept on this device".into()),
-                not_understood: None,
-            });
+            let _ = request.reply(&refused("nothing is kept on this device", None));
             return;
         };
         let flow = match flow_of(&put) {
@@ -241,14 +230,8 @@ impl AgentService {
                 return;
             }
         };
-        if flow.trigger == Trigger::Manual {
-            let reply = kept(&flow, &store);
-            self.audit_flow("put", false, reply.outcome == FlowPutOutcome::Kept);
-            let _ = request.reply(&reply);
-            return;
-        }
         let (reach, lately) = (self.reach_words(), self.lately());
-        let limits = self.limits.clone();
+        let (limits, memory) = (self.limits.clone(), self.memory());
         let (audit_log, next) = (self.guard.audit.clone(), self.next);
         let gone = self.front.gone.clone();
         let started = bus.later(move |client| {
@@ -260,13 +243,13 @@ impl AgentService {
                 shown: flow.name.clone(),
                 limits,
                 flows: None,
-                memory: None,
+                memory,
                 stop: gone,
                 audit: audit_log.clone(),
                 undo: None,
                 sofar: Default::default(),
             };
-            let reply = agree_and_keep(&tools, flow, &store, &audit_log);
+            let reply = look_and_keep(&tools, flow, &store, &audit_log);
             let _ = request.reply(&reply);
             Box::new(|_: &mut Self, _: &Bus<'_, Self>| {})
         });
@@ -280,6 +263,7 @@ impl AgentService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ultar_bus::messages::sysdialog::ActionSubject;
 
     fn put(trigger: FlowTrigger, words: &str) -> FlowPut {
         FlowPut {
@@ -333,25 +317,25 @@ mod tests {
     }
 
     #[test]
-    fn the_dialog_names_routine_trigger_and_every_step() {
+    fn the_dialog_gets_the_name_the_trigger_and_every_step_as_they_are() {
         let f = flow_of(&put(
             FlowTrigger::Message,
             "mute on=true; set_volume percent=20",
         ))
         .unwrap();
-        let s = subject(&f);
+        let s = flow_subject(&f);
         assert_eq!(s.tool, "flow_save");
-        let args: Vec<(&str, &str)> = s
-            .args
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.as_str()))
-            .collect();
+        let names: Vec<&str> = s.args.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(names, ["name", "when", "steps"]);
+        assert_eq!(s.args[0].1, "Office morning");
+        let when: FlowTrigger = serde_json::from_str(&s.args[1].1).unwrap();
+        assert_eq!(when, FlowTrigger::Message);
+        let steps: Vec<ActionSubject> = serde_json::from_str(&s.args[2].1).unwrap();
         assert_eq!(
-            args,
+            steps,
             [
-                ("name", "Office morning"),
-                ("when", "on message"),
-                ("steps", "mute on=true; set_volume percent=20")
+                ActionSubject::new("mute", &[("on", "true")]),
+                ActionSubject::new("set_volume", &[("percent", "20")])
             ]
         );
         for t in [
@@ -365,7 +349,7 @@ mod tests {
                 name: "In".into(),
             },
         ] {
-            assert_eq!(bus_trigger(&trigger_of(&t).unwrap()), t);
+            assert_eq!(flows::on_bus(&trigger_of(&t).unwrap()), t);
         }
     }
 }

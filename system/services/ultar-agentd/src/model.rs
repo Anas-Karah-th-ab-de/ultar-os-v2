@@ -67,7 +67,8 @@ pub fn workshop_prompt(limits: &Limits) -> String {
 fn prompt_for(limits: &Limits, workshop: bool) -> String {
     let mut text = String::from(
         "You are the helper of this device. You answer in the language the person wrote in \
-         (Arabic when unsure). You can only act through these tools:\n",
+         (Arabic when unsure): in German with du, never Sie, in Arabic to one person. \
+         You can only act through these tools:\n",
     );
     let open = |t: &&crate::tools::Tool| {
         let there = !limits.missing.contains(&t.name);

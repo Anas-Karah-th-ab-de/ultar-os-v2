@@ -7,6 +7,7 @@
 
 use crate::plain::{storage_told, Place};
 use crate::toolbox::{done, BusTools, BAD, CALL_TIME};
+use crate::toolbox_check::{no_setting, Setting};
 use crate::tools::Outcome;
 use ultar_bus::messages::agent::{StepOutcome, OWN_SETTINGS};
 use ultar_bus::messages::audio::AudioState;
@@ -19,7 +20,6 @@ use ultar_bus::messages::session::{SessionOutcome, SignOut};
 use ultar_bus::messages::settings::{
     ItemInfo, ItemKind, ListRequest, PanelInfo, RiskInfo, Set, SettingValue,
 };
-use ultar_bus::messages::sysdialog::ActionSubject;
 use ultar_bus::messages::volumes::{
     DriveKind, Eject, EjectOutcome, Mounted, Space, Usage, VolumesState, INTERNAL,
 };
@@ -61,7 +61,7 @@ pub(crate) fn shown(value: &SettingValue) -> String {
     }
 }
 
-fn accepted(kind: &ItemKind) -> String {
+pub(crate) fn accepted(kind: &ItemKind) -> String {
     match kind {
         ItemKind::Toggle => "true|false".to_owned(),
         ItemKind::Integer { min, max, .. } => format!("{min}..{max}"),
@@ -79,11 +79,10 @@ fn accepted(kind: &ItemKind) -> String {
 pub fn value_of(kind: &ItemKind, text: &str) -> Option<SettingValue> {
     match kind {
         ItemKind::Toggle => crate::toolbox::flag(text).map(SettingValue::Flag),
-        ItemKind::Integer { min, max, .. } => {
+        ItemKind::Integer { min, max, step } => {
             let n = text.parse::<i64>().ok()?;
-            (*min..=*max)
-                .contains(&n)
-                .then_some(SettingValue::Integer(n))
+            let fits = (*min..=*max).contains(&n) && (n - *min) % (*step).max(1) == 0;
+            fits.then_some(SettingValue::Integer(n))
         }
         ItemKind::Decimal { min, max, .. } => {
             let n = text.parse::<f64>().ok()?;
@@ -128,7 +127,7 @@ impl BusTools<'_> {
         state.recv_timeout(CALL_TIME).ok()
     }
 
-    fn panels(&self) -> Option<Vec<PanelInfo>> {
+    pub(crate) fn panels(&self) -> Option<Vec<PanelInfo>> {
         let list = self.client.call(&ListRequest { panel: None }, CALL_TIME);
         list.ok().map(|l| l.panels)
     }
@@ -171,27 +170,24 @@ impl BusTools<'_> {
                 true,
                 &format!("{} [{}]", shown(&item.value), accepted(&item.kind)),
             ),
-            None => done(false, "no such setting; use settings_list"),
+            None => {
+                let panels = self.panels().unwrap_or_default();
+                done(false, &no_setting(&panels, key, ""))
+            }
         }
     }
 
     /// `confirmed`: the person confirmed exactly this key and value in the system dialog
     /// already (a change after data from outside, `Toolbox::run`); they are not asked twice.
     pub(crate) fn setting_set(&self, key: &str, value: &str, confirmed: bool) -> Outcome {
-        let Some((panel, item)) = self.item(key) else {
-            return done(false, "no such setting; use settings_list");
-        };
-        if let Some(why) = closed(&panel, &item) {
-            return (StepOutcome::NotAllowed, why.to_owned());
-        }
-        let shown_value = value;
-        let Some(value) = value_of(&item.kind, value) else {
-            return done(false, &format!("accepted: {}", accepted(&item.kind)));
+        let setting = match self.meant_setting(key, value) {
+            Ok(setting) => setting,
+            Err(refused) => return refused,
         };
         // the person sees which setting gets which value, not only that "a setting" changes;
         // the grant is spent for exactly that key and value
-        if SENSITIVE_PANELS.contains(&panel.as_str()) && !confirmed {
-            let action = ActionSubject::new("setting_set", &[("key", key), ("value", shown_value)]);
+        if SENSITIVE_PANELS.contains(&setting.panel.as_str()) && !confirmed {
+            let action = setting.subject();
             if !self
                 .confirmed_for(&action, None)
                 .is_some_and(|approval| approval.spend(&action))
@@ -202,6 +198,7 @@ impl BusTools<'_> {
                 );
             }
         }
+        let Setting { item, value, .. } = setting;
         let set = Set {
             key: key.to_owned(),
             value,

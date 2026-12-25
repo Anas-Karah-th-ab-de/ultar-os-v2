@@ -1,0 +1,167 @@
+//! A setting, a switch and a flow in the words of their question; what has no name stays as it is.
+
+use super::*;
+use ultar_bus::messages::sysdialog::QUESTION_PARTS;
+
+/// The Arabic, English or (from the source tree) German sentence, as the shells say it.
+fn say_in(lang: ultar_i18n::Lang) -> impl Fn(&Text) -> String {
+    let mut tr = ultar_i18n::Translator::new(lang);
+    for part in &QUESTION_PARTS {
+        tr.add_part(part).unwrap();
+    }
+    move |text: &Text| {
+        let values: Vec<String> = (text.args.iter())
+            .map(|arg| match arg {
+                TextArg::Verbatim(text) => text.clone(),
+                TextArg::Number(number) => number.to_string(),
+                TextArg::Key(key) => tr.t(key).into_owned(),
+            })
+            .collect();
+        let names: Vec<String> = (0..values.len()).map(|i| format!("arg{i}")).collect();
+        let args: Vec<(&str, ultar_i18n::Arg<'_>)> = names
+            .iter()
+            .zip(&values)
+            .map(|(name, value)| (name.as_str(), ultar_i18n::Arg::Str(value)))
+            .collect();
+        tr.t_args(&text.key, &args)
+    }
+}
+
+fn told(subject: &ActionSubject) -> String {
+    let say = say_in(ultar_i18n::Lang::De);
+    say(&shown(subject, &say))
+}
+
+fn theme(value: &str) -> ActionSubject {
+    let args = [
+        ("key", "appearance.theme"),
+        ("value", value),
+        ("panel", "appearance"),
+    ];
+    ActionSubject::new(SETTING, &args)
+}
+
+fn json(value: &impl serde::Serialize) -> String {
+    serde_json::to_string(value).unwrap()
+}
+
+fn kept(trigger: &FlowTrigger, steps: &[ActionSubject]) -> ActionSubject {
+    let (when, steps) = (json(trigger), json(&steps));
+    let args = [("name", "Hell"), ("when", &when), ("steps", &steps)];
+    ActionSubject::new(FLOW, &args)
+}
+
+/// What stood in the dialog on 25.12.2026 was `setting_set key=ui_theme value=light`.
+#[test]
+fn a_setting_is_named_as_the_settings_app_names_it() {
+    assert_eq!(told(&theme("light")), "Aussehen › Farbwelt auf „Hell“ stellen");
+    let switch = |on: &str| {
+        let args = [
+            ("key", "display.night_light.enabled"),
+            ("on", on),
+            ("panel", "display"),
+        ];
+        told(&ActionSubject::new(SETTING, &args))
+    };
+    assert_eq!(switch("true"), "Anzeige › Nachtlicht einschalten");
+    assert_eq!(switch("false"), "Anzeige › Nachtlicht ausschalten");
+    // one for each screen: which one is said; no panel: the name alone
+    let screen = [("key", "display.eDP-1.orientation"), ("value", "portrait")];
+    assert_eq!(
+        told(&ActionSubject::new(SETTING, &screen)),
+        "Ausrichtung (eDP-1) auf „Hochformat“ stellen"
+    );
+    // counter-check: no such setting, no such choice, a text that only looks like a switch
+    let odd = [("key", "ui_theme"), ("value", "light")];
+    assert_eq!(
+        told(&ActionSubject::new(SETTING, &odd)),
+        "Die Einstellung ui_theme auf „light“ ändern"
+    );
+    assert_eq!(told(&theme("pink")), "Aussehen › Farbwelt auf „pink“ stellen");
+    assert_eq!(told(&theme("true")), "Aussehen › Farbwelt auf „true“ stellen");
+}
+
+/// The settings service asks in its own words, with the same names.
+#[test]
+fn the_question_of_the_settings_service_names_the_setting() {
+    let args = [
+        ("key", "display.night_light.enabled"),
+        ("on", "true"),
+        ("panel", "display"),
+    ];
+    assert_eq!(
+        told(&ActionSubject::new(ACTION_SET, &args)),
+        "Die Einstellung „Anzeige › Nachtlicht“ auf „An“ ändern. Nur ein Verwalter dieses \
+         Geräts darf sie ändern."
+    );
+    let reset = [("key", "appearance.theme")];
+    let reset = told(&ActionSubject::new(ACTION_RESET, &reset));
+    assert!(reset.starts_with("Die Einstellung „Farbwelt“ auf ihren Standard"));
+}
+
+#[test]
+fn a_flow_says_when_it_runs_and_what_each_step_does() {
+    let every = |minutes| FlowTrigger::Every { minutes };
+    assert_eq!(
+        told(&kept(&every(5), &[theme("light")])),
+        "Den Ablauf „Hell“ aufbewahren. Er läuft alle 5 Minuten: Aussehen › Farbwelt auf „Hell“ \
+         stellen"
+    );
+    let two = [
+        ActionSubject::new("wifi", &[("on", "false")]),
+        ActionSubject::new("set_volume", &[("percent", "20")]),
+    ];
+    let daily = FlowTrigger::Daily { minute: 450 };
+    let words = told(&kept(&daily, &two));
+    let wanted = "täglich um 07:30: \n1. Das WLAN ausschalten\n2. Die Lautstärke auf 20 % stellen";
+    assert!(words.ends_with(wanted), "{words}");
+    let folder = FlowTrigger::Folder {
+        id: "0123456789abcdef".into(),
+        name: "Dokumente › Rechnungen".into(),
+    };
+    for (trigger, wanted) in [
+        (every(60), "läuft jede Stunde:"),
+        (every(120), "läuft alle 2 Stunden:"),
+        (every(90), "läuft alle 90 Minuten:"),
+        (FlowTrigger::Message, "wenn eine Nachricht kommt:"),
+        (FlowTrigger::Device, "wenn ein Gerät verbunden wird:"),
+        (folder, "wenn in „Dokumente › Rechnungen“ eine neue Datei liegt:"),
+        (FlowTrigger::Manual, "nur auf deine Bitte:"),
+    ] {
+        let words = told(&kept(&trigger, &two));
+        assert!(words.contains(wanted), "{words}");
+    }
+}
+
+/// Counter-check: a flow that cannot be read, is empty or holds a flow is shown as it is.
+#[test]
+fn a_flow_that_is_not_understood_is_shown_as_it_is() {
+    let raw = |when: &str, steps: &str| {
+        let args = [("name", "X"), ("when", when), ("steps", steps)];
+        told(&ActionSubject::new(FLOW, &args))
+    };
+    let device = json(&FlowTrigger::Device);
+    let inner = json(&[kept(&FlowTrigger::Device, &[theme("light")])]);
+    for (when, steps) in [
+        ("every 5m", "setting_set key=ui_theme value=light"),
+        (device.as_str(), "setting_set key=ui_theme value=light"),
+        (device.as_str(), "[]"),
+        (device.as_str(), inner.as_str()),
+    ] {
+        let words = raw(when, steps);
+        assert!(words.contains(when) && words.contains(steps), "{words}");
+    }
+}
+
+/// A switch says what it does; a value that is none stays visible.
+#[test]
+fn a_switch_is_switched_on_or_off() {
+    let one = |tool: &str, name: &str, value: &str| {
+        told(&ActionSubject::new(tool, &[(name, value)]))
+    };
+    assert_eq!(one("wifi", "on", "true"), "Das WLAN einschalten");
+    assert_eq!(one("mute", "on", "on"), "Den Ton ausschalten");
+    assert_eq!(one("media", "button", "next"), "Zum nächsten Titel springen");
+    assert!(one("wifi", "on", "maybe").contains("maybe"));
+    assert!(one("media", "button", "eject").contains("eject"));
+}
