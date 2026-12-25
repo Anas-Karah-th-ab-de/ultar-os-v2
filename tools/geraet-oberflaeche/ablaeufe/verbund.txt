@@ -8,20 +8,26 @@ wenn Der Verbund ist aus :: klick Deine eigenen Geräte finden sich @640,-12
 warte Dieses Gerät :: 15
 foto an
 root? sieht .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh an /boot/efi/ultar/geraet
-== 6.3c Seite „Verbund“: Weg über das Internet, Gerät in der Nähe, koppeln
+== 6.3c Seite „Verbund“: Gerät in der Nähe, Weg über das Internet, koppeln
 app settings settings://mesh
-warte Pruefhandy :: 30
+warte Dieses Gerät :: 20
 foto seite
+rolle 0.58 0.6 20
+warte Pruefhandy
+da Kein Konto
+foto weg
 lies
+rolle 0.58 0.6 -20
 klick =Gerät koppeln
-pause 2
+warte Zahl eintippen
 merke code (\d{3} \d{3})$
 foto code
 root? gekoppelt mit .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh koppeln $(echo {code} | tr -d ' ')
-pause 2
+pause 3
 foto gekoppelt
 lies
+app settings settings://mesh
 klick Pruefhandy
-pause 2
+warte Zwischenablage teilen
 foto geraet
 lies
