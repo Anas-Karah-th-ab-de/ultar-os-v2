@@ -4,7 +4,7 @@
 //   - utimensat, futimens, futimesat, utimes, utime: to the nanosecond, one kept, now, before 1970; the file's own
 //     change is now; what no clock says is refused,
 //   - a time given while the file is open and written is there after it is closed (so do cp, tar and a restore); what
-//     is written later has a time of its own,
+//     is written later has a time of its own; the same of what a mapping changed before and after,
 //   - it goes along with a rename; a link has times of its own,
 //   - a folder is of the time a name in it was last made, renamed or removed – or of the one it was given,
 //   - who may: the owner any time, who may write the file "now", nobody on a mount that is only read.
@@ -123,6 +123,50 @@ static void while_it_is_open(void) {
     unlink("z");
 }
 
+// The kernel looks at a mapped file when a mapping goes, and on any processor once more a moment after the last one has
+// gone – the file may be closed by then. What was stored before the time was given is no change any more. (Until
+// 25.12.2026 a store after the close gave the file the time of now: seen once in a while in the line above.)
+// `first`: the file is closed before the mapping changes it.
+static int keeps_its_time(int first) {
+    struct timespec t[2] = {{THEN, PART}, {THEN, PART}};
+    int fd = made("z", "eins"), ok = 0;
+    char *m = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (first) close(fd);
+    if (m != MAP_FAILED) {
+        m[0] = 'E';
+        ok = (first ? old("z") : futimens(fd, t) == 0) && munmap(m, 4096) == 0;
+    }
+    if (!first) close(fd);
+    ok = ok && still_old("z");
+    usleep(2000);
+    return ok && still_old("z");
+}
+
+// and what a mapping changes after the time was given is a change
+static int is_a_change(int first) {
+    char got[5] = "";
+    int fd = made("z", "eins");
+    char *m = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (first) close(fd);
+    if (m != MAP_FAILED && old("z")) m[0] = 'E', munmap(m, 4096);
+    if (!first) close(fd);
+    usleep(2000);
+    fd = open("z", O_RDONLY);
+    int ok = read(fd, got, 5) == 4 && !memcmp(got, "Eins", 4);
+    return close(fd) == 0 && ok && fresh("z");
+}
+
+#define ROUNDS 40
+static void while_it_is_mapped(void) {
+    int kept[2] = {0, 0}, changed[2] = {0, 0};
+    for (int i = 0; i < 2 * ROUNDS; i++) kept[i % 2] += keeps_its_time(i % 2), changed[i % 2] += is_a_change(i % 2);
+    printf("       a time given after a mapping changed the file: kept %d and %d times of %d\n", kept[0], kept[1], ROUNDS);
+    check(kept[0] == ROUNDS, "it stays when the mapping goes and the file is closed after it");
+    check(kept[1] == ROUNDS, "and when only the mapping held the file");
+    check(changed[0] == ROUNDS && changed[1] == ROUNDS, "what the mapping changes after it has a time of its own");
+    unlink("z");
+}
+
 static void renamed(void) {
     close(made("a", "eins")), close(made("b", "zwei"));
     check(old("a") && rename("a", "b") == 0 && still_old("b"), "a file renamed onto another one keeps its time");
@@ -211,6 +255,7 @@ void times(const char *dir) {
     if (chdir(dir) != 0) return check(0, "the working directory of part 12");
     calls();
     while_it_is_open();
+    while_it_is_mapped();
     renamed();
     folders();
     who_may();
