@@ -1,7 +1,7 @@
 //! Breite Prompt-Blöcke (OFFEN-PLAN 5.1g d): eine Schicht für bis zu [`WIDE`] Spalten auf einmal.
 //!
-//! Gerechnet wird dasselbe wie in `layer.rs` und `moe.rs`, mit denselben Gewichten und f32-Aktivierungen; anders ist
-//! nur, wie oft ein Gewicht gelesen wird: dichte Matrizen einmal für den ganzen Block, ein Experte einmal für alle
+//! Gerechnet wird dasselbe wie in `layer.rs`, `moe.rs` und `q4.rs`, mit denselben Gewichten und f32-Aktivierungen; anders
+//! ist nur, wie oft ein Gewicht gelesen wird: dichte Matrizen einmal für den ganzen Block, ein Experte einmal für alle
 //! Spalten, die ihn wählen (`kernels_seq/mm.rs`). Beim Einlesen eines Prompts ist das der größte Teil der Zeit, beim
 //! Erzeugen (eine bis fünf Spalten) bleibt es bei den Kernen je Spalte.
 //!
@@ -10,7 +10,6 @@
 
 use super::layer::{FullW, LayerW, LinW, Mix};
 use super::{patience, GpuModel, Key, Opts, D, HD, MAXN, NKV, QG, QKV, ZD};
-use crate::model::ModelDesc;
 use crate::vk::kernels_seq::{MmRows, MmSrc, MmSum, SeqKernels, MM_COLS, MM_PAIRS, MM_SPOTS};
 use crate::vk::{Buffer, Ctx, EltOp, MemKind, Recorder, VkError, VkResult, WRef};
 
@@ -52,11 +51,11 @@ fn fits(l: &LayerW) -> bool {
         && l.sh_gate.ne[1] == f
 }
 
-/// Spalten, für die die Arbeitspuffer reichen: [`WIDE`], wenn jede Schicht breit gerechnet werden kann (bei Qwen4
-/// nicht), sonst [`MAXN`]. `ULTAR_WIDE=0` schaltet die breiten Blöcke ab.
-pub(super) fn cols(desc: &ModelDesc, layers: &[LayerW], opts: &Opts) -> u32 {
+/// Spalten, für die die Arbeitspuffer reichen: [`WIDE`], wenn jede Schicht breit gerechnet werden kann, sonst
+/// [`MAXN`]. `ULTAR_WIDE=0` schaltet die breiten Blöcke ab.
+pub(super) fn cols(layers: &[LayerW], opts: &Opts) -> u32 {
     let off = std::env::var("ULTAR_WIDE").is_ok_and(|v| v == "0");
-    if off || desc.q4.is_some() || opts.q8 || opts.q8moe || !layers.iter().all(fits) {
+    if off || opts.q8 || opts.q8moe || !layers.iter().all(fits) {
         return MAXN;
     }
     WIDE
@@ -66,7 +65,7 @@ pub(super) fn cols(desc: &ModelDesc, layers: &[LayerW], opts: &Opts) -> u32 {
 /// Expertenplatz) in der Tabelle der Experten.
 pub struct WideBufs {
     _buf: Buffer,
-    /// x der dichten Matrizen, gepackt [WIDE][4096]
+    /// x der dichten Matrizen, gepackt [WIDE][längste Zeile]
     xp: u64,
     /// x je Stelle, gepackt [Stelle][2048]
     xq: u64,
@@ -89,7 +88,8 @@ pub struct WideBufs {
 }
 
 impl WideBufs {
-    pub(super) fn new(ctx: &Ctx) -> VkResult<WideBufs> {
+    /// `long`: Zeilenlänge der breitesten dichten Matrix
+    pub(super) fn new(ctx: &Ctx, long: u32) -> VkResult<WideBufs> {
         let (w, p) = (WIDE as u64 * 4, MM_SPOTS as u64 * 4);
         let (d, f) = (D as u64, FF as u64);
         let mut end = 0u64;
@@ -99,7 +99,7 @@ impl WideBufs {
             at
         };
         let mut b = WideBufs {
-            xp: take(w * ZD as u64),
+            xp: take(w * long as u64),
             xq: take(p * d),
             g: take(p * f),
             u: take(p * f),
@@ -185,15 +185,29 @@ impl GpuModel<'_> {
         r.profiling = self.opts.profile;
         r.begin()?;
         r.timestamp();
-        if part == 0 {
-            self.rec_embedding(&mut r, key.n)?;
-        }
-        let mine = self.layers.chunks(PART).nth(part).unwrap_or_default();
-        for l in mine {
-            self.rec_layer_wide(&mut r, l, key.n, self.b.io.st.addr)?;
-        }
-        if (part + 1) * PART >= self.layers.len() {
-            self.rec_block_end(&mut r, key)?;
+        let all = self.layers.len();
+        let (from, to) = (part * PART, ((part + 1) * PART).min(all));
+        match &self.io.q4 {
+            Some(q) => {
+                if part == 0 {
+                    self.rec_q4_rows(&mut r, q, key.n)?;
+                }
+                self.rec_q4_layers(&mut r, q, from..to, key.n, false)?;
+                if to == all {
+                    self.rec_q4_end(&mut r, q, key)?;
+                }
+            }
+            None => {
+                if part == 0 {
+                    self.rec_embedding(&mut r, key.n)?;
+                }
+                for l in &self.layers[from..to] {
+                    self.rec_layer_wide(&mut r, l, key.n, self.b.io.st.addr)?;
+                }
+                if to == all {
+                    self.rec_block_end(&mut r, key)?;
+                }
+            }
         }
         r.mark("Ende");
         r.timestamp();
@@ -201,15 +215,57 @@ impl GpuModel<'_> {
         Ok(r)
     }
 
-    /// x (Spalten der Länge `k`, dicht) für die dichten Kerne packen
-    fn wide_pack(&self, rec: &mut Recorder, x: u64, k: u32, n: u32) -> VkResult<()> {
+    /// Spalten von x (Adresse, Abstand) mit `k` Werten für die dichten Kerne packen, mit Barriere; nichts zu tun,
+    /// wenn der Block nicht breit ist
+    pub(super) fn wide_ready(
+        &self,
+        rec: &mut Recorder,
+        (x, stride): (u64, u32),
+        k: u32,
+        n: u32,
+    ) -> VkResult<()> {
+        if n <= MAXN {
+            return Ok(());
+        }
         let w = self.b.wide.as_ref().ok_or_else(no_bufs)?;
         let src = MmSrc {
             a: x,
             b: None,
-            stride: k,
+            stride,
         };
-        self.s.mm_pack(rec, src, MmRows::Cols(n), k, w.xp)
+        self.s.mm_pack(rec, src, MmRows::Cols(n), k, w.xp)?;
+        rec.barrier();
+        Ok(())
+    }
+
+    /// y[c] = W·x[c] für jede Blockbreite; bei einem breiten Block hat [`Self::wide_ready`] x schon gepackt
+    pub(super) fn mv_cols(
+        &self,
+        rec: &mut Recorder,
+        w: &WRef,
+        x: u64,
+        y: (u64, u32),
+        n: u32,
+    ) -> VkResult<()> {
+        if n > MAXN {
+            return self.wide_mv(rec, w, x, y, n, false);
+        }
+        self.mv(rec, w, x, w.ne[0] as u32, None, y.0, y.1, n, false)
+    }
+
+    /// Packen und y[c] = W·x[c] in einem breiten Block (mit Barriere am Ende)
+    pub(super) fn wide_mul(
+        &self,
+        rec: &mut Recorder,
+        w: &WRef,
+        x: (u64, u32),
+        y: (u64, u32),
+        n: u32,
+    ) -> VkResult<()> {
+        self.wide_ready(rec, x, w.ne[0] as u32, n)?;
+        self.wide_mv(rec, w, x.0, y, n, false)?;
+        rec.barrier();
+        Ok(())
     }
 
     /// y[c] (+)= W·x[c]: breiter Kern über das gepackte x, für F32 und BF16 (klein) der Kern je Spalte über `x`
@@ -230,7 +286,8 @@ impl GpuModel<'_> {
         self.k.matvec_ex(rec, w, w.rows(), x, k, y, ys, n, acc)
     }
 
-    /// Eine Schicht für `n` Spalten (Vielfaches von [`MM_COLS`]); `pos` = Geräteadresse der Position
+    /// Eine Schicht (Qwen4: `rec_q4_layer`) für `n` Spalten (Vielfaches von [`MM_COLS`]); `pos` = Geräteadresse der
+    /// Position
     pub(super) fn rec_layer_wide(
         &self,
         rec: &mut Recorder,
@@ -242,24 +299,43 @@ impl GpuModel<'_> {
             return Err(VkError(format!("{n} Spalten sind kein breiter Block")));
         }
         rec.mark("Normen/Elementweise");
-        let (x, xn) = (self.b.act.x.addr, self.b.act.xn.addr);
+        let x = self.b.act.x.addr;
         self.norm_q(rec, x, l.attn_norm.addr, n, false)?;
-        self.wide_pack(rec, xn, D, n)?;
+        self.wide_mix(rec, l, n, pos)?;
         rec.barrier();
-        match &l.mix {
-            Mix::Lin(m) => self.wide_lin(rec, m, n)?,
-            Mix::Full(m) => self.wide_full(rec, m, n, pos)?,
-        }
+        rec.mark("Normen/Elementweise");
+        self.norm_q(rec, x, l.post_norm.addr, n, false)?;
+        self.wide_moe(rec, l, n)
+    }
+
+    /// Mischer einer Schicht: x += Ausgang von DeltaNet bzw. Attention über xn (ohne Barriere am Ende)
+    pub(super) fn wide_mix(
+        &self,
+        rec: &mut Recorder,
+        l: &LayerW,
+        n: u32,
+        pos: u64,
+    ) -> VkResult<()> {
+        let a = &self.b.act;
+        self.wide_ready(rec, (a.xn.addr, D), D, n)?;
+        let out = match &l.mix {
+            Mix::Lin(m) => {
+                self.wide_lin(rec, m, n)?;
+                &m.out
+            }
+            Mix::Full(m) => {
+                self.wide_full(rec, m, n, pos)?;
+                &m.o
+            }
+        };
         rec.barrier();
         rec.mark("Matvec ssm_out/attn_output");
-        self.wide_pack(rec, self.b.act.o.addr, ZD, n)?;
-        rec.barrier();
-        let out = match &l.mix {
-            Mix::Lin(m) => &m.out,
-            Mix::Full(m) => &m.o,
-        };
-        self.wide_mv(rec, out, self.b.act.o.addr, (x, D), n, true)?;
-        rec.barrier();
+        self.wide_ready(rec, (a.o.addr, ZD), ZD, n)?;
+        self.wide_mv(rec, out, a.o.addr, (a.x.addr, D), n, true)
+    }
+
+    /// MoE mit geteiltem Experten: x += Ausgang über xn (mit Barriere am Ende)
+    pub(super) fn wide_moe(&self, rec: &mut Recorder, l: &LayerW, n: u32) -> VkResult<()> {
         self.wide_router(rec, l, n)?;
         self.wide_experts(rec, l, n)
     }
@@ -282,6 +358,7 @@ impl GpuModel<'_> {
     fn wide_full(&self, rec: &mut Recorder, m: &FullW, n: u32, pos: u64) -> VkResult<()> {
         let a = &self.b.act;
         let (xn, kv) = (a.xn.addr, NKV * HD);
+        let (mask, words) = self.rec_mask(rec, m, n, pos)?;
         rec.mark("Matvec q/k/v");
         self.wide_mv(rec, &m.q, xn, (a.big.addr, QG), n, false)?;
         self.wide_mv(rec, &m.k, xn, (a.kk.addr, kv), n, false)?;
@@ -291,21 +368,23 @@ impl GpuModel<'_> {
         self.rec_attn_prep(rec, m, n, pos)?;
         rec.barrier();
         for c0 in (0..n).step_by(MAXN as usize) {
-            self.rec_attn_cols(rec, m, (c0, MAXN.min(n - c0)), pos, (0, 0))?;
+            let mine = match mask {
+                0 => 0,
+                all => all + (c0 * words) as u64 * 4,
+            };
+            self.rec_attn_cols(rec, m, (c0, MAXN.min(n - c0)), pos, (mine, words))?;
             rec.barrier();
         }
         Ok(())
     }
 
-    /// Norm vor dem MoE, Router und geteilter Experte bis zu seinem down → ids, wts, gw, sy (mit Barriere)
+    /// Router und geteilter Experte bis zu seinem down → ids, wts, gw, sy (mit Barriere)
     fn wide_router(&self, rec: &mut Recorder, l: &LayerW, n: u32) -> VkResult<()> {
         let w = self.b.wide.as_ref().ok_or_else(no_bufs)?;
-        let (k, x, xn) = (&self.k, self.b.act.x.addr, self.b.act.xn.addr);
-        rec.mark("Normen/Elementweise");
-        self.norm_q(rec, x, l.post_norm.addr, n, false)?;
+        let (k, xn) = (&self.k, self.b.act.xn.addr);
         rec.mark("Router + geteilter Experte");
         let n_exp = l.router.ne[1] as u32;
-        self.wide_pack(rec, xn, D, n)?;
+        self.wide_ready(rec, (xn, D), D, n)?;
         k.matvec_ex(rec, &l.router, n_exp as u64, xn, D, w.rl, n_exp, n, false)?;
         k.matvec_ex(rec, &l.sh_inp, 1, xn, D, w.gs, 1, n, false)?;
         rec.barrier();

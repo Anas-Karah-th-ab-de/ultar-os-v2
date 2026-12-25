@@ -137,7 +137,7 @@ impl Mtp {
         };
         let cols = match &blk {
             Block::Std(b) => m.cols_with(&b.layer),
-            Block::Q4(_) => MAXN,
+            Block::Q4(q) => m.cols_with(q.layer()),
         };
         Ok(Mtp {
             blk,

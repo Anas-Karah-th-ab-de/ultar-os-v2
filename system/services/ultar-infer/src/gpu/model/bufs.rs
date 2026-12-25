@@ -93,6 +93,8 @@ pub(super) struct Sizes {
     pub n_rot: u64,
     /// Spalten der Aktivierungen und Token
     pub cols: u32,
+    /// Residualstroeme je Spalte (Qwen4, sonst einer)
+    pub streams: u32,
 }
 
 /// Geraetepuffer fuer `len` f32 je Spalte (MAXN Spalten)
@@ -107,12 +109,12 @@ fn buf(ctx: &Ctx, bytes: u64) -> VkResult<Buffer> {
 impl Bufs {
     pub(super) fn new(ctx: &Ctx, opts: &Opts, sz: &Sizes) -> VkResult<Bufs> {
         let b = Bufs {
-            act: ActBufs::new(ctx, sz.cols)?,
+            act: ActBufs::new(ctx, sz.cols, sz.streams)?,
             moe: MoeBufs::new(ctx)?,
             io: IoBufs::new(ctx, opts, sz)?,
             mem: StateBufs::new(ctx, opts, sz)?,
             wide: match sz.cols > MAXN {
-                true => Some(WideBufs::new(ctx)?),
+                true => Some(WideBufs::new(ctx, ZD.max(sz.streams * D))?),
                 false => None,
             },
         };
@@ -122,7 +124,7 @@ impl Bufs {
 }
 
 impl ActBufs {
-    fn new(ctx: &Ctx, cols: u32) -> VkResult<ActBufs> {
+    fn new(ctx: &Ctx, cols: u32, streams: u32) -> VkResult<ActBufs> {
         let act = |len: u32| buf(ctx, len as u64 * 4 * cols as u64);
         Ok(ActBufs {
             x: act(D)?,
@@ -136,8 +138,7 @@ impl ActBufs {
             vv: act(NKV * HD)?,
             qr: act(NH * HD)?,
             y: dev(ctx, D as u64)?,
-            // breit genug fuer den Residualstrom von Qwen4 (4 Stroeme; rechnet keine breiten Bloecke)
-            hm: act(if cols > MAXN { D } else { 4 * D })?,
+            hm: act(streams * D)?,
             qx: buf(ctx, QAct::bytes(D, MAXN))?,
             qo: buf(ctx, QAct::bytes(ZD, MAXN))?,
         })

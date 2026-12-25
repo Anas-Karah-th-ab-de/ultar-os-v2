@@ -196,7 +196,7 @@ impl<'a> GpuModel<'a> {
             n_lin,
             n_full,
             max_chunks: opts.ctx.div_ceil(ATTN_CHUNK),
-            cols: wide::cols(&desc, &layers, &opts),
+            cols: wide::cols(&layers, &opts),
         };
         let sizes = Sizes {
             n_lin,
@@ -205,13 +205,14 @@ impl<'a> GpuModel<'a> {
             max_chunks: shape.max_chunks,
             n_rot: desc.rope.n_rot as u64,
             cols: shape.cols,
+            streams: desc.q4.as_ref().map_or(1, |q| q.hc as u32),
         };
         let b = Bufs::new(ctx, &opts, &sizes)?;
         b.mem.rope.write(0, &rope_table(&desc, opts.ctx))?;
         let output = wget(g, w, "output.weight")?;
         let mut s = SeqKernels::new(ctx)?;
         s.kv32 = opts.kv32;
-        let m = GpuModel {
+        Ok(GpuModel {
             ctx,
             g,
             k: Kernels::new(ctx)?,
@@ -220,7 +221,7 @@ impl<'a> GpuModel<'a> {
             io: Io {
                 out_norm: q4::wr(w, &desc.output_norm)?,
                 emb: wget(g, w, "token_embd.weight")?,
-                q4: q4::Q4Gpu::for_model(ctx, g, w, &desc, &opts)?,
+                q4: q4::Q4Gpu::for_model(ctx, g, w, &desc, &opts, shape.cols)?,
                 kopf: Kopf::for_model(ctx, g, &output, &desc, &opts)?,
             },
             output,
@@ -232,8 +233,7 @@ impl<'a> GpuModel<'a> {
             cache: Cache::default(),
             last_profile: vec![],
             last_gpu_ms: 0.0,
-        };
-        Ok(m)
+        })
     }
 
     /// Gelesene Gewichtsbytes je Decode-Token (dicht + 8 Experten je Schicht + Ausgabekopf)

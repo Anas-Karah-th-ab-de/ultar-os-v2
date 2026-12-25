@@ -109,7 +109,16 @@ Gemessen wird mit `modelltest` im JSON-Modus, wie der Helfer fragt; richtig hei�
 Beim Erzeugen (eine bis fünf Spalten) bleibt es bei den Kernen je Spalte. Qwen4 rechnet weiter mit 16 Spalten; `ULTAR_WIDE=0`
 schaltet die breiten Blöcke ab.
 
-@TEMPO@
+| Messung (Qwen3.6 35B-A3B, G1 unter Linux, Arc 140T, neben laufenden Bauten, 25.12.2026) | Blöcke zu 16 | breite Blöcke |
+|---|---|---|
+| Prompt mit 512 Token (`bench`) | 51 Token/s | 245 Token/s |
+| deutscher Text mit 767 Token (`gen`) | 66 Token/s | 220 Token/s |
+| gegen die CPU-Referenz, 767 Token (`gcheck --kv32`) | – | wahrscheinlichstes Token 8/8 gleich, größter Fehler der Logits 1,2e-6 |
+
+**Zwei bis fünf Spalten** (der Prüfschritt der Vorhersage, 5.1g c2): Mit denselben Kernen gewinnt nur eine der drei großen
+Q8_0-Matrizen je Schicht (`qkv`, 4 % bei zwei, 50–63 % bei fünf Spalten), `ssm_out` und der geteilte Experte werden langsamer.
+Zusammen sind das 1–4 ms von rund 100 ms je Schritt. Es bleibt deshalb bei den Kernen je Spalte: Sonst müsste auch der Schritt mit
+einer Spalte so rechnen, damit die Vorhersage die Ausgabe nie ändert, und der würde langsamer.
 
 ## Belegt und offen
 
