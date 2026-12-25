@@ -264,6 +264,36 @@ mod tests {
         assert_eq!((n.body.as_str(), n.time.as_str()), ("Layla", "19:56"));
     }
 
+    /// An app ended without anybody having asked it to (`ultar-launcher`, `unexpected.rs`).
+    #[test]
+    fn the_launchers_notice_names_the_app_and_its_button_opens_it() {
+        let key = |word: &str| Text::key(&format!("launcher.fell.{word}"));
+        let posted = notify::Posted {
+            id: 8,
+            timestamp_ms: 0,
+            sender: "system.launcher".into(),
+            post: notify::Post {
+                app_id: "camera".into(),
+                title: key("crashed").with(TextArg::Verbatim("Camera".into())),
+                body: notify::Body::Localized(key("crashed.why")),
+                urgency: notify::Urgency::Normal,
+                category: notify::Category::System,
+                actions: vec![notify::Action {
+                    id: notify::OPEN_APP.into(),
+                    label: key("again"),
+                }],
+            },
+            show: Default::default(),
+        };
+        for lang in Lang::ALL {
+            let n = note_from(&posted, &crate::i18n::translator(lang).unwrap(), 0);
+            assert_eq!(n.app, "org.ultar.camera");
+            assert!(n.title.contains("Camera") && !n.body.is_empty(), "{lang:?}");
+            assert_eq!(n.actions.len(), 1, "{lang:?}: the button has its words");
+            assert_eq!(n.actions[0].0, notify::OPEN_APP);
+        }
+    }
+
     #[test]
     fn the_network_state_sets_tiles_and_bars() {
         let mut m = Mobile::default();

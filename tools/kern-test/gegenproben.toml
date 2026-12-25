@@ -1080,6 +1080,14 @@ neu = "if self.locked() || own || !self.user_action(client, serial) {"
 rot = 'FUNKTION huelle verlauf: FEHLER not pasted'
 
 [[probe]]
+tor = ["APPS-FUNKTION (huelle)"]
+fehler = "nobody hears that an app fell"
+datei = "system/core/ultar-launcher/src/unexpected.rs"
+alt = "if key.1 != Role::Ui || !fell(exit) {"
+neu = "if key.1 == Role::Ui || !fell(exit) {"
+rot = 'FUNKTION huelle absturz: FEHLER not on the screen'
+
+[[probe]]
 tor = ["APPS-FUNKTION (fern)"]
 fehler = "no frame at the shown screen says that somebody watches"
 datei = "platform/ultar-compositor/src/viewed_frame.rs"
