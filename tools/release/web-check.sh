@@ -11,11 +11,12 @@
 # and a second device, and nothing leaves the machine. It is gone with the script.
 #
 # Usage: tools/release/web-check.sh BUNDLE    e.g. out/web-x86_64/ultar-web-bundle-x86_64.tar.zst
-# Every step on standard output, "WEB-CHECK: OK" at the end, else exit code 1. Needs: cargo, bwrap, ip, openssl, unshare.
+# Every step on standard output, "WEB-CHECK: OK" at the end, else exit code 1. Needs: cargo, bwrap, ip, openssl, python3,
+# unshare.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
 bundle=$(realpath "${1:?ultar-web-bundle-x86_64.tar.zst}")
-for tool in cargo bwrap ip openssl unshare; do command -v "$tool" >/dev/null || { echo "web-check: $tool is missing" >&2; exit 1; }; done
+for tool in cargo bwrap ip openssl python3 unshare; do command -v "$tool" >/dev/null || { echo "web-check: $tool is missing" >&2; exit 1; }; done
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir "$work/tree" "$work/bin"
 tar --zstd -xf "$bundle" -C "$work/tree" --no-same-owner
@@ -29,8 +30,19 @@ for step in "${steps[@]}"; do cp "$here/external/wpe-host/target/$target/debug/e
 # the names of the last two; home_network writes its own anew
 echo 'hosts: files' > "$work/nsswitch.conf"; : > "$work/hosts"
 echo '93.184.215.14 internet.example ad.doubleclick.net sb.scorecardresearch.com www.google-analytics.com' > "$work/hosts-filter"
-# a certificate nobody vouches for, shown by the router and by the internet
-mkdir "$work/tls"; echo '<!doctype html><title>geraet</title>geraet' > "$work/tls/seite.html"
+# a certificate nobody vouches for, shown by the router and by the internet: a server for many connections at a time, since
+# WebKit opens one ahead and says nothing on it yet (openssl s_server serves one after the other, and the page waited)
+mkdir -p "$work/tls/www"; echo '<!doctype html><title>geraet</title>geraet' > "$work/tls/www/seite.html"
+cat > "$work/tls.py" <<'TLS'
+import functools, http.server, ssl, sys, threading
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain("c.pem", "k.pem")
+page = functools.partial(http.server.SimpleHTTPRequestHandler, directory="www")
+for address in sys.argv[1:]:
+    server = http.server.ThreadingHTTPServer((address, 8443), page)
+    server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    threading.Thread(target=server.serve_forever).start()
+TLS
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$work/tls/k.pem" -out "$work/tls/c.pem" -subj /CN=geraet \
   -addext "subjectAltName=IP:192.168.77.1,DNS:internet.example" 2>/dev/null
 
@@ -41,9 +53,7 @@ cell=(timeout 900 bwrap --unshare-user --uid 65534 --gid 65534 --die-with-parent
 ip link set lo up
 for a in 93.184.215.14 192.168.77.1 192.168.77.2; do ip addr add "$a/32" dev lo; done
 cd "$work/tls"
-for a in 93.184.215.14 192.168.77.1; do
-  openssl s_server -accept "$a:8443" -cert c.pem -key k.pem -WWW -quiet </dev/null >/dev/null 2>&1 &
-done
+python3 -I "$work/tls.py" 93.184.215.14 192.168.77.1 </dev/null >/dev/null 2>&1 &
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 step() { # <example> <arguments of bwrap> -- <arguments of the example>
   name=$1; shift; own=(); while [ "$1" != -- ]; do own+=("$1"); shift; done; shift

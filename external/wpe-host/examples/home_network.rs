@@ -16,7 +16,7 @@
 //! `home_network <ultar-web-engine> <hosts file>` – prints every step and `WPE-HOME: OK`, or ends
 //! with exit code 1 naming the step that failed. A third argument is the port of TLS servers on
 //! the router and in the internet, both with a certificate nobody vouches for and a page
-//! `/seite.html` with the title `geraet` (`openssl s_server -WWW`).
+//! `/seite.html` with the title `geraet`.
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -415,9 +415,11 @@ fn certificates(w: &mut Window, port: &str) -> Result<(), Failure> {
     let step = "a certificate of its own at home";
     // (the router is allowed since the step above: it opens without a question)
     until(w, step, shown)?;
-    println!("  title {:?}, secure {}", front(w)?.title, front(w)?.secure);
-    if front(w)?.secure || w.at_home(&front(w)?) != Some(ROUTER.into()) {
-        return Err(format!("step {step}: {:?}", front(w)?).into());
+    let tab = front(w)?;
+    println!("  title {:?}, secure {}", tab.title, tab.secure);
+    // (crashed: the window told the person that the page had ended, before it stood there)
+    if tab.secure || tab.crashed || w.at_home(&tab) != Some(ROUTER.into()) {
+        return Err(format!("step {step}: {tab:?}").into());
     }
     w.new_tab(false).map_err(|e| format!("{e:?}"))?;
     let step = "the same in the internet";

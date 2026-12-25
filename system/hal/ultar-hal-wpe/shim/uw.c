@@ -21,6 +21,7 @@
 typedef struct {
     uint32_t id;
     uint32_t home;                     /* port of its gate for a page of the home network, else 0 */
+    char *again;                       /* its load failed and is made anew in a moment (home_certificate) */
     WebKitWebView *web_view;
     WPEView *view;                     /* owned by web_view */
     WebKitUserContentManager *content;
@@ -175,9 +176,11 @@ static void emit_security(UwTab *tab)
 
 static void on_uri(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
 {
+    UwTab *tab = data;
     (void)web_view;
     (void)pspec;
-    emit_navigated(data);
+    if (!tab->again)
+        emit_navigated(tab);
 }
 
 static void on_title(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
@@ -190,15 +193,19 @@ static void on_title(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
 
 static void on_progress(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
 {
+    UwTab *tab = data;
     (void)web_view;
     (void)pspec;
-    emit_progress(data);
+    if (!tab->again)
+        emit_progress(tab);
 }
 
 static void on_load_changed(WebKitWebView *web_view, WebKitLoadEvent load_event, gpointer data)
 {
     UwTab *tab = data;
     (void)web_view;
+    if (tab->again)
+        return;
     if (load_event == WEBKIT_LOAD_COMMITTED || load_event == WEBKIT_LOAD_FINISHED) {
         /* the history behind and ahead is known now */
         emit_navigated(tab);
@@ -207,18 +214,32 @@ static void on_load_changed(WebKitWebView *web_view, WebKitLoadEvent load_event,
     emit_progress(tab);
 }
 
-typedef struct {
-    uint32_t tab;
-    char *address;
-} UwAgain;
-
-static gboolean load_again(gpointer data)
+static gboolean load_again(gpointer id)
 {
-    UwAgain *again = data;
-    uw_tab_load(again->tab, again->address);
-    g_free(again->address);
-    g_free(again);
+    UwTab *tab = tab_of(GPOINTER_TO_UINT(id));
+    char *address = tab ? g_steal_pointer(&tab->again) : NULL;
+    if (address)
+        webkit_web_view_load_uri(tab->web_view, address);
+    g_free(address);
     return G_SOURCE_REMOVE;
+}
+
+/* The load of `tab` that has just failed is made anew at `address`. What the queue says of it already, that
+ * the tab has no address any more, is taken back: the browser would tell the person that the page crashed. */
+static void load_anew(UwTab *tab, const char *address)
+{
+    for (GList *at = uw.events.head, *next; at; at = next) {
+        UwEvent *event = at->data;
+        next = at->next;
+        if (event->kind == UW_EVENT_NAVIGATED && event->tab == tab->id && !*event->text) {
+            uw_event_clear(event);
+            g_free(event);
+            g_queue_delete_link(&uw.events, at);
+        }
+    }
+    g_free(tab->again);
+    tab->again = g_strdup(address);
+    g_idle_add(load_again, GUINT_TO_POINTER(tab->id));
 }
 
 /* A device at home has a certificate it made itself: nobody vouches for it, and without it the browser
@@ -238,10 +259,7 @@ static gboolean home_certificate(UwTab *tab, const char *address, GTlsCertificat
     if (first) {
         g_object_set_data_full(G_OBJECT(session), name, g_object_ref(certificate), g_object_unref);
         webkit_network_session_allow_tls_certificate_for_host(session, certificate, host);
-        UwAgain *again = g_new0(UwAgain, 1);
-        again->tab = tab->id;
-        again->address = g_strdup(address);
-        g_idle_add(load_again, again);
+        load_anew(tab, address);
     }
     g_free(name);
     g_clear_pointer(&parsed, g_uri_unref);
@@ -811,6 +829,7 @@ static void tab_free(gpointer data)
     g_clear_object(&tab->committed);
     g_clear_object(&tab->web_view);
     g_clear_object(&tab->content);
+    g_free(tab->again);
     g_free(tab);
 }
 
@@ -898,8 +917,10 @@ void uw_tab_close(uint32_t id)
 void uw_tab_load(uint32_t id, const char *address)
 {
     UwTab *tab = tab_of(id);
-    if (tab && address)
-        webkit_web_view_load_uri(tab->web_view, address);
+    if (!tab || !address)
+        return;
+    g_clear_pointer(&tab->again, g_free);
+    webkit_web_view_load_uri(tab->web_view, address);
 }
 
 void uw_tab_back(uint32_t id)
