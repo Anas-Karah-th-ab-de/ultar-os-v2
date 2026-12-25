@@ -432,7 +432,8 @@ Before, `fork` copied every page: a process of 500 MiB took 327 ms (now 1.1 ms, 
 **Shared pages of libraries (16.12.2026).** A private read-only file mapping (`MAP_PRIVATE` without `PROT_WRITE`,
 64 KiB or more – a library's code and read-only data) maps the pages of the file's object (`filemap::object_same`)
 instead of a copy per process; the object serves only while its bytes equal the file (a replaced file gets a copy
-as before). The pages carry `PRIVATE_FILE` (bit 52), are never writable and executable only with `PROT_EXEC`;
+as before; since 2026-12-24 the object belongs to the file, not to its path, and lets go of its private readers when the
+file changes: `kernel-ext4.md`). The pages carry `PRIVATE_FILE` (bit 52), are never writable and executable only with `PROT_EXEC`;
 `mprotect` with a write right copies them to own pages first (`copy_private_file`). Their memory is charged once,
 to the group that filled the object. Before, each WebKit process held its own 118 MiB of `libWPEWebKit` (G1). Belegt:
 QEMU `CI-KERN: ALLES OK` (175) and `APPS: ALLES OK` on `offen/2.5d-labor-autologin` e831675; not yet measured on a device.
@@ -532,7 +533,7 @@ through a per-core hint (`proc::my_index`) instead of a linear search of the pro
   its limit is ended, §4.)
 * The division of processor time also on the host, under a model of the scheduler with one, two and four processors:
   `cargo test -p ultar-fuzz-kern share` in `tools/fuzz` (`share_tests.rs` around the unchanged `groups/share.rs`).
-* `fdtest`, part 8 (`fdtest-warten.c`, the same on Linux): `poll` and `select` with 900 entries, entries switched off, closed
+* `fdtest`, part 9 (`fdtest-warten.c`, the same on Linux): `poll` and `select` with 900 entries, entries switched off, closed
   descriptors, numbers above 1023.
 * `grossdatei knapp` (in `ext4-gross.sh`): the pages of a 300 MiB file that was read go before its reader is ended at
   `memory.max`, slowed down at `memory.high`, or refused because the whole machine is short.

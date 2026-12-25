@@ -18,7 +18,8 @@
 //  6. a written file whose descriptor dup2 replaces or execve closes (close-on-exec) is stored, as at
 //     close (the kernel lets it go after the process table is released, OFFEN-PLAN 3.9 (d)).
 //  7. SO_PASSCRED (fdtest-absender.c).
-//  8. poll and select look at every descriptor of their list (fdtest-warten.c).
+//  8. a descriptor, a mapping, a lock stand for the file, whatever its name is by then (fdtest-datei.c).
+//  9. poll and select look at every descriptor of their list (fdtest-warten.c).
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
 #include "fdtest.h"
@@ -554,11 +555,20 @@ static void stored_when_replaced(void) {
     check(holds("beiexec", "exec\n"), "the file execve closed is stored");
 }
 
+static int verdict(void) {
+    if (failures == 0)
+        printf("FDTEST: ALLES OK\n");
+    else
+        printf("FDTEST: %d FEHLER\n", failures);
+    return failures != 0;
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--leer")) return 0;
     char dir[64];
     setvbuf(stdout, NULL, _IONBF, 0);
     umask(0);
+    if (argc > 2 && !strcmp(argv[1], "datei")) return files(argv[2]), verdict();
     snprintf(dir, sizeof dir, "/tmp/fdtest-%d", (int)getpid());
     if (mkdir(dir, 0755) != 0 || chdir(dir) != 0) {
         printf("FDTEST: no working directory %s (%s)\n", dir, strerror(errno));
@@ -579,15 +589,12 @@ int main(int argc, char **argv) {
     seqpacket();
     stored_when_replaced();
     senders();
+    files(dir);
     waits();
     static const char *const made[] = {"ersetzt", "beiexec", "sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};
     for (unsigned i = 0; i < sizeof made / sizeof *made; i++) unlink(made[i]);
     rmdir("d");
     rmdir("new");
     if (chdir("/") == 0) rmdir(dir);
-    if (failures == 0)
-        printf("FDTEST: ALLES OK\n");
-    else
-        printf("FDTEST: %d FEHLER\n", failures);
-    return failures != 0;
+    return verdict();
 }

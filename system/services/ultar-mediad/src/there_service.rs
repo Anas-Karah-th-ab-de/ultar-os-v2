@@ -47,6 +47,8 @@ pub struct ThereRt {
     paused: bool,
     volume: u8,
     playback: Option<Playback>,
+    /// A paired device may begin a session here at any moment ([`there::may_come`]).
+    may_come: bool,
     run: Arc<AtomicBool>,
     wake: Option<Sender<()>>,
     published: Option<ThereState>,
@@ -60,6 +62,12 @@ impl ThereRt {
             volume: 100,
             ..Self::default()
         }
+    }
+
+    /// Sound goes to another device or comes from one, or could begin to come: a device asks
+    /// with an event that a service asleep would not hear.
+    pub(crate) fn in_use(&self) -> bool {
+        self.active.is_some() || self.playback.is_some() || (self.may_come && self.sink.is_some())
     }
 
     fn state(&self) -> ThereState {
@@ -307,6 +315,7 @@ impl MediaService {
         if event.topic == MeshState::TOPIC {
             if let Ok(state) = event.decode::<MeshState>() {
                 self.there.outputs = there::outputs(&state);
+                self.there.may_come = there::may_come(&state);
                 let gone = self
                     .there
                     .active

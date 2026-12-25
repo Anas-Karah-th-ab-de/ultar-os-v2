@@ -243,6 +243,17 @@ impl Client {
             .map(|(reply, _)| reply)
     }
 
+    /// Makes the typed call `C` without waiting: its answer, also a refusal, is thrown away.
+    /// For a report nobody depends on – a window must not stand still for a service that is
+    /// asleep and is started by the call.
+    pub fn tell<C: Call>(&self, call: &C) -> Result<(), BusError> {
+        let mut request =
+            Envelope::new(Kind::Request, self.inner.next_id()).with_target(C::SERVICE);
+        request.method = C::METHOD.to_owned();
+        let request = request.with_payload(C::VERSION, encode(call)?);
+        self.inner.send(&request, None).map(|_| ())
+    }
+
     /// Makes the typed call `C` like [`Client::call`] and hands over open
     /// descriptors as [`Client::request_with_fds`] does.
     pub fn call_with_fds<C: Call>(

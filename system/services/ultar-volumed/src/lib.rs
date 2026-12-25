@@ -16,6 +16,9 @@
 //! always **read-only** and without asking, and listed as `internal`; "eject" takes such a
 //! partition out of the list until it is mounted again or the service starts again.
 //!
+//! It runs only while it is needed ([`rest`]): a drive that can be pulled out is there, or
+//! somebody just called, signed in or put a drive in.
+//!
 //! It follows the Storage page settings (`settings.get` at start, `settings.changed` at
 //! runtime): `storage.low_space_percent` warns once when the data partition runs low and
 //! `storage.automount` off offers a drive with a "Mount" button instead of mounting it.
@@ -37,6 +40,7 @@ mod kernel_drives;
 mod offer;
 mod present;
 mod remount;
+mod rest;
 pub mod service;
 pub mod settings;
 mod state;

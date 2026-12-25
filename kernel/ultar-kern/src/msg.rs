@@ -17,18 +17,24 @@ pub const EXT4_IS_DIR: &str = "ist ein Verzeichnis";
 pub const EXT4_NOT_EMPTY: &str = "Verzeichnis nicht leer";
 /// A file whose blocks need more extent leaves than the writer builds.
 pub const EXT4_FRAGMENTED: &str = "Datei zu zerstückelt";
-/// Inline data (EXT4_INLINE_DATA_FL) is read, never written.
-pub const EXT4_INLINE: &str = "Inline-Daten nicht unterstützt";
+/// A file without extents (ext2, ext3) with more blocks than block numbers can name.
+pub const EXT4_TOO_BIG: &str = "Datei zu groß für dieses Dateisystem";
 /// An empty name, one over 255 bytes or a symbolic link target that does not fit.
 pub const EXT4_BAD_NAME: &str = "ungültiger Name";
-/// A large file that cannot grow piece by piece: no extents, a hole, blocks not written yet.
-pub const EXT4_NOT_DENSE: &str = "große Datei ohne Extents (oder verschlüsselt): wird nicht stückweise geschrieben";
+/// The content of an encrypted file, or of one sealed with hashes (verity), is not written.
+pub const EXT4_SEALED: &str = "verschlüsselte oder versiegelte Datei";
+/// Content for what is no file (a link, a device, a pipe).
+pub const EXT4_NOT_FILE: &str = "keine gewöhnliche Datei";
 /// A large file was changed on the disk by another writer while it was open piece by piece.
 pub const EXT4_CHANGED: &str = "Datei wurde inzwischen ersetzt";
 /// A block of a file could not be read.
 pub const EXT4_READ: &str = "Lesefehler";
 /// A new name in an encrypted directory (the writer does not encrypt names).
 pub const EXT4_ENCRYPTED: &str = "verschlüsseltes Verzeichnis";
+/// A file system with a feature the writer does not know (named as `mke2fs -O` calls it) stays read-only.
+pub fn ext4_feature_refused(disk: usize, what: &str) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Merkmal {what} – nur lesen")
+}
 /// The journal of an ext4 cannot be used and holds changes: the file system stays read-only.
 pub fn ext4_journal_refused(disk: usize, why: &str) -> alloc::string::String {
     alloc::format!("Datenträger {disk}: Journal nicht verwendbar ({why}) – nur lesen")

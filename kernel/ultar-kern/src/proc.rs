@@ -17,6 +17,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
 pub mod alarms;
+pub mod between;
 pub mod carried;
 pub mod lend;
 pub mod list;
@@ -48,12 +49,11 @@ pub enum FdKind {
     Zero,
     Random,
     /// `no_exec`: opened below a `noexec` mount – may not be mapped executable
-    /// `of`: the open file description (content and position), shared by `dup` and `fork` (ofile.rs)
-    File { of: Arc<crate::ofile::OpenFile>, path: String, append: bool, write: bool, no_exec: bool },
-    /// `path` ist der Pfad im Dateibaum des Kerns; `view`/`tag`: path as the opening process saw it and the
-    /// view it was opened in (base for *at calls, see isolation::path)
-    /// (the listing is shared between duplicates of the descriptor – a directory can be large)
-    Dir { ents: Arc<Vec<fs::DirEnt>>, pos: usize, path: String, view: String, tag: crate::isolation::ViewTag },
+    /// `of`: the open file description (content and position), shared by `dup` and `fork` (ofile.rs). It knows
+    /// where the file is now; the path of the `open` is not kept (after a rename it names something else)
+    File { of: Arc<crate::ofile::OpenFile>, append: bool, write: bool, no_exec: bool },
+    /// A directory: its description (listing, position, base for *at calls), shared like a file's (ofile/dir.rs)
+    Dir(Arc<crate::ofile::OpenDir>),
     PipeR(Arc<Pipe>),
     PipeW(Arc<Pipe>),
     Sock(Arc<crate::socket::Handle>),
@@ -81,7 +81,7 @@ pub enum FdKind {
     RawPart(Arc<crate::rawpart::RawFd>),
     /// Anonymous memory object (`memfd_create`) or large file of a disk (bigfile.rs), and the position, shared by
     /// `dup` and `fork` like a file's (until 23.12.2026 every copy had its own: `(head -c 5; cat) < file` read from 0)
-    Mem(Arc<crate::memfd::MemObj>, Arc<AtomicU64>),
+    Mem(Arc<crate::memfd::MemObj>, Arc<crate::ofile::MemFile>),
     /// Raw HCI node of a Bluetooth controller `/dev/ultar/hciN` (svcdev/hci.rs)
     Hci(Arc<crate::svcdev::hci::HciFd>),
     /// Tunnel interface `/dev/net/tun` (svcdev/tun.rs)
@@ -179,8 +179,8 @@ impl Fd {
             FdKind::Null => FdKind::Null,
             FdKind::Zero => FdKind::Zero,
             FdKind::Random => FdKind::Random,
-            FdKind::File { of, path, append, write, no_exec } => FdKind::File { of: of.clone(), path: path.clone(), append: *append, write: *write, no_exec: *no_exec },
-            FdKind::Dir { ents, pos, path, view, tag } => FdKind::Dir { ents: ents.clone(), pos: *pos, path: path.clone(), view: view.clone(), tag: *tag },
+            FdKind::File { of, append, write, no_exec } => FdKind::File { of: of.clone(), append: *append, write: *write, no_exec: *no_exec },
+            FdKind::Dir(d) => FdKind::Dir(d.clone()),
             FdKind::PipeR(p) => {
                 p.readers.fetch_add(1, Ordering::SeqCst);
                 FdKind::PipeR(p.clone())
@@ -209,7 +209,7 @@ impl Fd {
             FdKind::Fb(f) => FdKind::Fb(f.clone()),
             FdKind::Eingabe(e) => FdKind::Eingabe(e.clone()),
             FdKind::Ns(n) => FdKind::Ns(n.clone()),
-            FdKind::Mem(m, pos) => FdKind::Mem(m.clone(), pos.clone()),
+            FdKind::Mem(m, d) => FdKind::Mem(m.clone(), d.clone()),
             FdKind::Hci(h) => FdKind::Hci(h.clone()),
             FdKind::Tun(t) => FdKind::Tun(t.clone()),
             FdKind::Pci(h) => FdKind::Pci(h.clone()),
@@ -248,16 +248,14 @@ impl Drop for Fd {
             }
             // a thread of the same process may wait for the descriptor that closes: it looks again
             // (and finds the number closed), as with the pipes and sockets above
-            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) => crate::waitkey::keys_of(&self.kind, |k| k.changed(crate::kernspeed::Src::Close)),
+            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) => crate::waitkey::keys_of(&self.kind, 0, |k| k.changed(crate::kernspeed::Src::Close)),
             // a writer closes, or the last description of the path: what was written is stored
             // (the content is shared, so no older copy can be put back)
             FdKind::File { of, write, .. } if *write || of.last() => {
                 if of.last() && !of.finish_spool() {
                     crate::kprintln!("[fs] a large file could not be finished on its disk (no room, or the file system refused)");
                 }
-                if let Some((path, bytes)) = of.take_written() {
-                    fs::store_file(&path, bytes);
-                }
+                let _ = of.store();
             }
             _ => {}
         }
@@ -285,6 +283,13 @@ pub enum Wait {
     Tick(u64),
     /// Above its group's `memory.high`: until this time (ms since start); its call is done (`brake`)
     Brake(u64),
+}
+
+impl Wait {
+    /// Whether the thread makes its system call again when it goes on (else the call is done and has its result).
+    pub fn again(self) -> bool {
+        matches!(self, Wait::Input | Wait::Child(_) | Wait::Pipe | Wait::Net(_) | Wait::Poll(..) | Wait::Tick(_))
+    }
 }
 
 /// Gemeinsam genutzter Zustand (Fäden einer Gruppe teilen ihn). Zugriff nur unter der Sperre `PROCS`.
@@ -452,6 +457,12 @@ pub struct Proc {
     pub watch: Vec<u16>,
     /// When this thread blocked last (ms since start): a long wait is looked at again (`RECHECK_MS`)
     pub blocked_at: u64,
+    /// The looks in a row of this one system call that found nothing (`recheck`), and whether the last
+    /// thing that woke it was such a look; both end with the system call (`syscall_done`)
+    pub looks: (u8, bool),
+    /// It stands before the system call it waited in and makes it again: first that look, then a signal
+    /// that came meanwhile (`signal::came_meanwhile`)
+    pub again: bool,
     /// When this thread became ready to run (time stamp ticks; 0: it is not waiting for a
     /// processor): the time until a processor takes it is booked as its delay (`acct`,
     /// `/proc/<pid>/schedstat` field 2)
@@ -1229,7 +1240,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         pids,
         io_done: 0,
         watch: Vec::new(),
-        blocked_at: 0,
+        blocked_at: 0, looks: (0, false), again: false,
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
         sysfilter: None, sysfilter_args: false, zuteilfehler: false,
@@ -1353,7 +1364,7 @@ fn run_one() -> Option<bool> {
         let p = &mut ps[i];
         let mut fr = (*p.frame).clone();
         // (the pages its signal frame needs are its group's)
-        match crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) {
+        match if p.again { Ok(false) } else { crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) } {
             Ok(_) => *p.frame = fr,
             Err(sig) => {
                 let t = p.tgid;
@@ -1705,15 +1716,40 @@ fn vfork_done(c: u64, alive: bool) -> bool {
 }
 
 /// A wait that an event ends is looked at again after this time (ms) even without one: a change
-/// that no source reported costs a second then, not the program (`waitkey`).
+/// that no source reported costs a second then, not the program (`waitkey`). While the looks find nothing,
+/// each waits twice as long as the one before, up to 32 s: the 600 waiting threads of a desktop at rest
+/// woke 210 times a second for them (G1, 24.12.2026, OFFEN-PLAN 3.10).
 const RECHECK_MS: u64 = 1000;
+const RECHECK_DOUBLED: u8 = 5;
+
+/// Whether the wait of `p` is looked at again now.
+fn recheck(p: &mut Proc, now: u64) -> bool {
+    let late = now.saturating_sub(p.blocked_at) >= RECHECK_MS << p.looks.0.min(RECHECK_DOUBLED);
+    p.looks.0 = p.looks.0.saturating_add(late as u8);
+    p.looks.1 = late;
+    late
+}
+
+/// A system call of `p` is over: the next wait is a new one. One that only such a look ended has met a
+/// change that no source reported – or one of this very moment (counted, `kernspeed`).
+pub fn syscall_done(p: &mut Proc) {
+    p.again = false;
+    // the mask of the wait ends with it (`signal::mask_for_wait`)
+    if let Some(m) = p.sus_mask.take() {
+        p.sigmask = m;
+    }
+    if core::mem::take(&mut p.looks).1 {
+        crate::kernspeed::woke(13);
+    }
+}
 
 /// Whether a thread in a blocking read, write, accept or connect goes on.
-fn net_wakes(p: &Proc, seen: crate::waitkey::Seen, now: u64) -> bool {
+fn net_wakes(p: &mut Proc, seen: crate::waitkey::Seen, now: u64) -> bool {
     if seen.moved(&p.watch) {
+        p.looks.1 = false;
         return true;
     }
-    let late = now.saturating_sub(p.blocked_at) >= RECHECK_MS;
+    let late = recheck(p, now);
     if late {
         crate::kernspeed::woke(12);
     }
@@ -1721,12 +1757,13 @@ fn net_wakes(p: &Proc, seen: crate::waitkey::Seen, now: u64) -> bool {
 }
 
 /// Whether a thread waiting in poll/select/epoll goes on, and why (counted, see `kernspeed`).
-fn poll_wakes(p: &Proc, seen: crate::waitkey::Seen, t: u64, now: u64, input: bool) -> bool {
-    let late = now.saturating_sub(p.blocked_at) >= RECHECK_MS;
+fn poll_wakes(p: &mut Proc, seen: crate::waitkey::Seen, t: u64, now: u64, input: bool) -> bool {
+    let late = recheck(p, now);
     // unread terminal input ends only a wait that watches the console (`waitkey::Key::CONSOLE`)
     let input = input && seen.covers(crate::waitkey::Key::CONSOLE, &p.watch);
     let why = [seen.moved(&p.watch), input, t != 0 && now >= t, p.pending & !p.sigmask != 0, p.pending & p.sigmask != 0 && has_sigfd(p), late];
     let Some(i) = why.iter().position(|w| *w) else { return false };
+    p.looks.1 = i == 5;
     crate::kernspeed::woke(6 + i);
     crate::kernspeed::poll_waker(p.tgid, &p.name);
     true
@@ -1817,6 +1854,11 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
                 // a wake call since this thread looked at the word (of another process that shares it):
                 // it may have been the one it is about to wait for
                 Some(State::Blocked(Wait::Futex(key, _, seen))) if seen != futex_wakes(key) => p.make_ready(),
+                Some(State::Blocked(w)) => {
+                    p.state = State::Blocked(w);
+                    p.again = w.again();
+                    crate::signal::came_meanwhile(p);
+                }
                 Some(s) => p.state = s,
                 None => p.make_ready(),
             }

@@ -1,4 +1,4 @@
-// fdtest, part 8: poll and select look at every descriptor of their list. More than 256 entries (the kernel looked at
+// fdtest, part 9: poll and select look at every descriptor of their list. More than 256 entries (the kernel looked at
 // the first 256 only until 2026-12-25 and never told an event of the others), entries with a negative number (passed
 // over: programs switch an entry off that way), closed descriptors, a list longer than RLIMIT_NOFILE; select answers
 // its three sets each for itself, also for numbers above 1023, and refuses a closed descriptor.

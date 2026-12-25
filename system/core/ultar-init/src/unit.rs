@@ -241,6 +241,9 @@ pub struct Unit {
     pub start_after_stop: bool,
     /// A call arrived while it ran without offering its name: start again once it ended.
     pub wake_again: bool,
+    /// When a topic, a path or a timer last wanted it while it was running: one that ends
+    /// right afterwards was already leaving and never heard of it.
+    pub wanted: Option<Instant>,
     /// The process was ended because it failed (ready timeout, gave up
     /// before ready): its end counts as a failure, not as a stop.
     pub failing: bool,
@@ -267,6 +270,7 @@ impl Unit {
             run: None,
             start_after_stop: false,
             wake_again: false,
+            wanted: None,
             failing: false,
             short_failures: VecDeque::new(),
             started: 0,

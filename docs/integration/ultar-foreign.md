@@ -955,8 +955,8 @@ This weakens nothing: the program
 already runs in the app's cell (own uid, read-only area, no bus, no capabilities, `NoNewPrivs`), which is the
 sandbox bwrap would have built, and the shim cannot grant more than the cell has.
 
-Known approximations: file mappings with `MAP_SHARED` are copies (apt's binary cache is rebuilt each run);
-the byte count of a partial terminal write after `ONLCR` is approximate.
+Known approximations: the byte count of a partial terminal write after `ONLCR` is approximate; record locks (`fcntl`)
+have no effect. (File mappings with `MAP_SHARED` were copies until 2026-11-28, see `kern-wine.md`.)
 
 ### The way a person gets a program, on the Ultar kernel (`foreign-app-kern.sh`)
 

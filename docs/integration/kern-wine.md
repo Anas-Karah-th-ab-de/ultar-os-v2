@@ -1,6 +1,6 @@
 # What Wine, ART and other Linux programs need from the Ultar kernel (stage K2)
 
-Status: 2026-12-24 (Wine on the kernel, runs in QEMU) / 2026-12-21 (HTree entries: branch `offen/fn3-kern`, Linux) / 2026-12-05 · checked against `main` 93c369e (HTree paragraph) / 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
+Status: 2026-12-24 (shared mappings by file, branch `offen/w4-kernb`; Wine on the kernel, runs in QEMU) / 2026-12-21 (HTree entries: branch `offen/fn3-kern`, Linux) / 2026-12-05 · checked against `main` 93c369e (HTree paragraph) / 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
 
 ## Purpose
 
@@ -44,7 +44,7 @@ Each part has a check in `kernel/ultar-kern/user/winetest.c` (`tools/kern-test/w
 
 | Part | Behaviour | Check |
 |---|---|---|
-| `MAP_SHARED` of files | one memory object per file while it is mapped: two mappings, `read`/`pread` and `write`/`pwrite` of that file and a forked child see each other's bytes; `msync` (and `munmap`, the last unmap) writes the file back; `EACCES` for a writable mapping of a read-only descriptor, `EPERM` for executable on `noexec`. apt's cache is no longer rebuilt on every run | winetest (`/tmp`, `/data` when writable) |
+| `MAP_SHARED` of files | one memory object per file while it is mapped: two mappings, `read`/`pread` and `write`/`pwrite` of that file and a forked child see each other's bytes; `msync` (and `munmap`, the last unmap) writes the file back – to the name it has by then, nowhere when it was removed or replaced; `fsync` stores what a mapping changed and `msync` reports `EIO` (since 2026-12-24, `kernel-ext4.md` "Ein Deskriptor steht für die Datei"); `EACCES` for a writable mapping of a read-only descriptor, `EPERM` for executable on `noexec`. apt's cache is no longer rebuilt on every run | winetest (`/tmp`, `/data` when writable) |
 | `statfs` on an ext4 | the file system's own block size, blocks, free and available blocks, inodes and free inodes (it showed the machine's memory: a program checking for room before it writes saw the wrong numbers) | ext4test |
 | `ENOSPC` on a half-empty disk | the ext4 writer stores a file as a whole and copies it (new blocks, then the old ones are freed) – a file larger than the free space could never be changed again. Without room for the copy it now writes into the file's own blocks (more only for growth, the rest freed; the inode changes last – a stop while it writes leaves a mix of old and new bytes, the file system stays consistent). A failed allocation no longer counts its blocks free twice in the superblock | ext4test (64 MiB file changed with less free space), e2fsck clean |
 

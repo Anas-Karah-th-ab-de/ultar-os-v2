@@ -436,3 +436,37 @@ fn a_call_a_person_answers_outlives_the_purge_of_forgotten_ones() {
     assert_eq!(asking.join().unwrap().unwrap(), "gewählt");
     drop(mute);
 }
+
+/// A report nobody waits for reaches its service, and what the service answers (late, or not
+/// at all) disturbs nothing that comes after it.
+#[test]
+fn a_call_that_waits_for_nothing_reaches_its_service() {
+    let (_broker, path) = open_broker("tell");
+    let service = client(&path, "settingsd");
+    let endpoint = service.register("settings").unwrap();
+    let app = client(&path, "app");
+    let get = |key: &str| Get { key: key.into() };
+    let started = Instant::now();
+    for key in ["a", "bb", "ccc"] {
+        app.tell(&get(key)).unwrap();
+    }
+    // nobody offers this one: nobody hears of it either
+    app.tell(&ultar_bus::messages::mesh::SetActivity { activity: None })
+        .unwrap();
+    assert!(started.elapsed() < Duration::from_millis(500), "it waited");
+    for wanted in ["a", "bb"] {
+        let request = endpoint.recv_timeout(WAIT).unwrap();
+        assert_eq!(request.decode::<Get>().unwrap().key, wanted);
+        let _ = request.reply(&GetReply { value: None });
+    }
+    // the third is dropped without an answer; the next call gets its own
+    drop(endpoint.recv_timeout(WAIT).unwrap());
+    let worker = thread::spawn(move || {
+        let request = endpoint.recv_timeout(WAIT).unwrap();
+        let value = Some(SettingValue::Integer(7));
+        let _ = request.reply(&GetReply { value });
+    });
+    let reply = app.call(&get("dddd"), WAIT).unwrap();
+    assert_eq!(reply.value, Some(SettingValue::Integer(7)));
+    worker.join().unwrap();
+}

@@ -1,6 +1,6 @@
 //! /proc – Prozess- und Systemangaben im Linux-Format (für ps, free, uptime, top …)
 
-use crate::fs::{DirEnt, Node};
+use crate::fs::{DirEnt, Kind, Node};
 use crate::proc::list::{self, Which};
 use crate::proc::{self, State};
 use crate::trybuf::Text;
@@ -15,12 +15,12 @@ fn file(s: String) -> Option<Node> {
 }
 
 /// A directory whose entries are the numbers `n`, or nothing if there is no memory for that many.
-fn numbers(mut v: Vec<DirEnt>, n: impl ExactSizeIterator<Item = u64>, dir: bool) -> Option<Node> {
+fn numbers(mut v: Vec<DirEnt>, n: impl ExactSizeIterator<Item = u64>, kind: Kind) -> Option<Node> {
     // (an entry's name is a small object of its own)
     if !crate::mem::try_reserve(&mut v, n.len()) || !crate::trybuf::room_for(64 * n.len()) {
         return None;
     }
-    v.extend(n.map(|i| DirEnt { name: format!("{i}"), dir, size: 0 }));
+    v.extend(n.map(|i| DirEnt { name: format!("{i}"), kind, size: 0 }));
     Some(Node::Dir(v))
 }
 
@@ -47,13 +47,13 @@ pub fn open(path: &str) -> Option<Node> {
             let v: Vec<DirEnt> = ["meminfo", "uptime", "cpuinfo", "version", "loadavg", "mounts", "stat", "net", "cmdline", "self", "sys", "ultar"]
                 .iter()
                 .filter(|n| host_reader || **n != "ultar")
-                .map(|n| DirEnt { name: String::from(*n), dir: matches!(*n, "self" | "ultar" | "sys" | "net"), size: 0 })
+                .map(|n| DirEnt { name: String::from(*n), kind: if *n == "self" { Kind::Link } else { Kind::of(matches!(*n, "ultar" | "sys" | "net")) }, size: 0 })
                 .collect();
-            numbers(v, list::pids()?.into_iter(), true)
+            numbers(v, list::pids()?.into_iter(), Kind::Dir)
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().map(|n| DirEnt { name: String::from(*n), kind: Kind::File, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
@@ -101,8 +101,8 @@ pub fn open(path: &str) -> Option<Node> {
         },
         // kernel settings in the Linux layout: only the largest pipe size (see pipe.rs)
         "sys" => match sub {
-            "" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("fs"), dir: true, size: 0 }])),
-            "fs" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("pipe-max-size"), dir: false, size: 0 }])),
+            "" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("fs"), kind: Kind::Dir, size: 0 }])),
+            "fs" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("pipe-max-size"), kind: Kind::File, size: 0 }])),
             "fs/pipe-max-size" => file(format!("{}\n", crate::pipe::max_size())),
             _ => None,
         },
@@ -161,8 +161,8 @@ pub fn open(path: &str) -> Option<Node> {
             let ns = crate::isolation::net::NetView::current().ns;
             match sub {
                 "" => Some(Node::Dir(alloc::vec![
-                    DirEnt { name: String::from("dev"), dir: false, size: 0 },
-                    DirEnt { name: String::from("tcp"), dir: false, size: 0 },
+                    DirEnt { name: String::from("dev"), kind: Kind::File, size: 0 },
+                    DirEnt { name: String::from("tcp"), kind: Kind::File, size: 0 },
                 ])),
                 "dev" => file(crate::net::dev_text(ns)),
                 // TCP sockets of the reader's namespace with their owners (Linux layout)
@@ -186,19 +186,19 @@ pub fn open(path: &str) -> Option<Node> {
             // numbers are those of the reader's pid namespace; processes outside it do not exist here
             let p = list::one(which(pid)?)?;
             match sub {
-                "ns" => Some(Node::Dir(["mnt", "pid"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+                "ns" => Some(Node::Dir(["mnt", "pid"].iter().map(|n| DirEnt { name: String::from(*n), kind: Kind::Link, size: 0 }).collect())),
                 "ns/mnt" | "ns/pid" => file(ns_name(p.global, &sub[3..])?),
                 "auxv" => Some(Node::File(Arc::new(list::auxv(p.global)?))),
                 // resource group in the Linux form; a reader inside a pid namespace (a cell) only learns
                 // that it is in "its" group, not where that lies in the machine's tree
                 "cgroup" => file(if host_reader { format!("0::{}\n", crate::groups::files::path_of(p.res)) } else { String::from("0::/\n") }),
-                "" => Some(Node::Dir(["stat", "schedstat", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps", "uid_map", "gid_map", "setgroups"].iter().map(|n| DirEnt { name: String::from(*n), dir: matches!(*n, "ns" | "fd"), size: 0 }).collect())),
+                "" => Some(Node::Dir(["stat", "schedstat", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps", "uid_map", "gid_map", "setgroups"].iter().map(|n| DirEnt { name: String::from(*n), kind: if is_link(n) { Kind::Link } else { Kind::of(matches!(*n, "ns" | "fd")) }, size: 0 }).collect())),
                 // the own group's descriptors and address space; other processes keep theirs
                 "fd" if p.global == proc::current_group() => {
                     let room = crate::syscall::with(|q| q.g.fds.len())?;
                     let mut n = crate::mem::try_with_capacity(room)?;
                     crate::syscall::with(|q| n.extend(q.g.fds.iter().take(room).enumerate().filter(|(_, d)| d.is_some()).map(|(i, _)| i as u64)));
-                    numbers(Vec::new(), n.into_iter(), false)
+                    numbers(Vec::new(), n.into_iter(), Kind::Link)
                 }
                 "maps" if p.global == proc::current_group() => file(maps()?),
                 "maps" => file(String::new()),
@@ -332,12 +332,19 @@ fn obj_id<T: ?Sized>(a: &Arc<T>) -> u64 {
     (Arc::as_ptr(a) as *const u8 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40
 }
 
+/// Where the open file `node` is in `view`, as Linux shows it: the name it has now, or the last one it had.
+fn file_link(node: &crate::ofile::Node, view: &crate::isolation::path::View) -> String {
+    let last = node.last();
+    let shown = view.view_of(&last).unwrap_or(last);
+    if node.path().is_some() { shown } else { format!("{shown} (deleted)") }
+}
+
 /// What `readlink("/proc/self/fd/N")` shows for a descriptor, in the view `view` of the reader.
 pub fn fd_link(d: &crate::proc::Fd, view: &crate::isolation::path::View) -> String {
     use crate::proc::FdKind as K;
     match &d.kind {
-        K::File { path, .. } => view.view_of(path).unwrap_or_else(|| path.clone()),
-        K::Dir { view: v, .. } => v.clone(),
+        K::File { of, .. } => file_link(of.node(), view),
+        K::Dir(d) => d.shown(view),
         K::PipeR(p) | K::PipeW(p) => format!("pipe:[{}]", obj_id(p)),
         K::UnixConn(r, _) => format!("socket:[{}]", obj_id(r)),
         K::UnixSock(u) => format!("socket:[{}]", obj_id(u)),
@@ -351,7 +358,7 @@ pub fn fd_link(d: &crate::proc::Fd, view: &crate::isolation::path::View) -> Stri
         K::Epoll(..) => String::from("anon_inode:[eventpoll]"),
         K::TimerFd(..) => String::from("anon_inode:[timerfd]"),
         K::SigFd(..) => String::from("anon_inode:[signalfd]"),
-        K::Mem(..) => String::from("/memfd: (deleted)"),
+        K::Mem(_, d) => d.file.as_ref().map_or_else(|| String::from("/memfd: (deleted)"), |n| file_link(n, view)),
         K::Ns(..) => String::from("anon_inode:[ns]"),
         K::Fb(f) => alloc::format!("/dev/fb{}", f.1),
         _ => String::from("anon_inode:[ultar]"),
@@ -417,6 +424,12 @@ pub fn exe_file(path: &str) -> Option<String> {
         at = next;
     }
     None
+}
+
+/// Whether the entry `entry` of `/proc/<pid>` is a link: its program, its places, what is behind a
+/// descriptor or a namespace handle.
+pub fn is_link(entry: &str) -> bool {
+    matches!(entry, "exe" | "cwd" | "root") || ["fd/", "ns/"].iter().any(|d| entry.strip_prefix(d).is_some_and(|n| !n.is_empty() && !n.contains('/')))
 }
 
 /// If the host path is `/proc/<pid>/ns/<kind>` or `/proc/<pid>/exe` of a process the reader can see:

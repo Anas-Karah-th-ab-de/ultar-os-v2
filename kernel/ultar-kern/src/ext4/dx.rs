@@ -73,7 +73,7 @@ impl Ext4 {
     }
 
     /// The checksum tail of a directory block made here (records end before it).
-    fn with_tail(&self, sb: &[u8], dino: u64, draw: &[u8], mut blk: Vec<u8>) -> Vec<u8> {
+    pub(super) fn with_tail(&self, sb: &[u8], dino: u64, draw: &[u8], mut blk: Vec<u8>) -> Vec<u8> {
         if self.csum(sb) {
             let t = blk.len() - 12;
             blk[t..].fill(0);
