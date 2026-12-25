@@ -73,13 +73,20 @@ bekommt stattdessen
 | Das Gerät hat ein selbst ausgestelltes Zertifikat | gilt nur, wo die IP-Adresse selbst steht, und bis der letzte Tab dieses Geräts schließt; das Blatt der Seite sagt, dass niemand dafür bürgt |
 | Der Browser geht über Tor | nur IP-Adressen, keine Namen: Die Frage nach dem Namen ginge an Tor vorbei |
 
+„Immer“ gilt für die Adresse, nicht für das Netz: In einem fremden WLAN steht hinter derselben Adresse ein anderes Gerät, und wenn die Person
+sie eintippt, öffnet es sich ohne Frage.
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/local.rs`; mit dem echten WebKit `tools/release/web-check.sh`: Eine Internet-Seite versucht es
+vor und nach der Freigabe mit Bild, `fetch`, Rahmen, Formular, WebSocket, Weiterleitung und umgebogenem Namen, und weder im Heimnetz noch an
+diesem Gerät kommt etwas an); am Gerät offen (OFFEN-PLAN 2.10b).
+
 **Tracking-Schutz.** WebKit blockiert nach den Regeln aus EasyList und EasyPrivacy, die das Bündel der Engine mitbringt. Der Engine-Prozess
 sagt dem Fenster beim Start und bei jeder Änderung, ob seine Liste wirkt (`engine::Filter`, Ereignis 121 des Protokolls). Nur dann steht da
 „an“. Fehlt sie, sagen Startseite, Schild, Einstellung und Seitenblatt „keine Filterliste vorhanden“, und der Schalter ist aus und gesperrt
 (Tafeln `BrowserNoFilter`, `BrowserNoFilterSetting`). Die Reader-Engine hat keine Liste. Übersetzt ist die Liste schon im Bündel; sie wirkt,
 bevor die erste Seite lädt. Passt die Übersetzung nicht zur Liste, übersetzt das Gerät sie beim Start, und das Fenster sagt so lange „wird
 vorbereitet“. Wie die Listen ins Bündel kommen: [LIEFERUNG.md](../LIEFERUNG.md).
-Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/protection.rs`); am Gerät offen.
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/protection.rs`; mit dem echten WebKit `web-check.sh`: Von drei Trackern einer Seite wird mit
+Liste keiner gefragt, ohne Schutz jeder); am Gerät offen (OFFEN-PLAN 2.10b).
 
 ### Kalender
 
@@ -139,7 +146,8 @@ Der PDF-Leser hält keinen Schlüssel: Er schickt `ultar-docsignd` nur die Prüf
 | Zeitstempel | Einstellung `privacy.time_stamp` je Person, ausgeliefert leer: dann ohne Zeitstempel, und der Leser sagt es. Den Weg ins Netz hat `ultar-stampd`; hinaus geht nur eine Anfrage nach RFC 3161 |
 | Wem geglaubt wird | Die Person trägt nur die Adresse ein. Die Stelle, zu der die erste Antwort führt, merkt sich der Dienst; führt eine spätere woandershin, bleibt die Signatur ohne Zeitstempel, bis die Adresse neu eingetragen ist (`docsign.forget_provider`). Mit `http://` kann schon die erste Antwort von jemand anderem kommen; das steht dann unter dem Feld (Tafel `SettingsTimeStampPlain`) |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-docsign`, Prüfpartner und eine Antwort von OpenSSL); gegen einen echten Anbieter noch nicht gelaufen.
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-docsign`, Prüfpartner und eine Antwort von OpenSSL; der Hinweis `ultar-settings --test
+security_page`); gegen einen echten Anbieter noch nicht gelaufen.
 
 ### Dokument und Tabelle
 
