@@ -1232,4 +1232,12 @@ alt = 'self.chain(c, 65_536 * 32).unwrap_or_default()'
 neu = 'self.chain(c, u64::MAX).unwrap_or_default()'
 rot = 'FAIL  folders whose chains run in a circle'
 
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a stick that names blocks of 256 bytes stops the kernel (it divides by the sectors in one)"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/disk.rs"
+alt = 'if !matches!(d.bsize, 512 | 1024 | 2048 | 4096) {'
+neu = 'if d.bsize == 0 || d.bsize > 4096 {'
+rot = 'FAIL  a stick with blocks of 256 bytes'
+
 [ohne]
