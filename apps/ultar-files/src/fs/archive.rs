@@ -3,13 +3,14 @@
 //! is taken apart and walked one checked name at a time below the new folder (nothing can
 //! land outside it), links and device entries are never created, nothing is made
 //! executable, and the number of entries and the unpacked size are bounded (a small archive
-//! cannot fill the disk unnoticed).
+//! cannot fill the disk unnoticed). Files and folders keep their dates (`dates.rs`).
 
 use super::copy::{Job, Report};
-use super::{free_name, Fs, FsError, Kind, Loc, MAX_DEPTH};
+use super::{dates, free_name, Fs, FsError, Kind, Loc, MAX_DEPTH};
 use std::cell::Cell;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::rc::Rc;
+use std::time::SystemTime;
 
 pub use super::archive_one::{extract_one, extract_one_into};
 pub use super::archive_pack::{pack, stem, zip_name, How, PackFormat};
@@ -128,6 +129,8 @@ pub(super) struct Unpack<'a, 'j> {
     seen: u64,
     entries: u64,
     bytes: u64,
+    /// The folders whose date the archive says: they get it when everything is in them.
+    dated: Vec<(Loc, SystemTime)>,
     /// Only this one entry is wanted ([`extract_one`]): it lands in `dest` itself under a free
     /// name, every other entry is read past, and the walk ends once it is written.
     pub(super) only: Option<Only>,
@@ -164,6 +167,7 @@ impl<'a, 'j> Unpack<'a, 'j> {
             seen: 0,
             entries: 0,
             bytes: 0,
+            dated: Vec::new(),
             only,
         };
         (unpack, input)
@@ -223,8 +227,33 @@ impl Unpack<'_, '_> {
         Ok(loc)
     }
 
-    /// Writes the file `parts` from `input`; a file that fails leaves nothing behind.
-    pub(super) fn file(&mut self, parts: &[String], input: &mut dyn Read) -> Result<(), FsError> {
+    /// The entry `parts` is a folder of the date `date`.
+    pub(super) fn made(&mut self, parts: &[String], date: Option<SystemTime>) -> Result<(), FsError> {
+        let folder = self.folder(parts)?;
+        // (the new folder itself, and one file taken out: of today)
+        if let Some(date) = date.filter(|_| self.only.is_none() && !parts.is_empty()) {
+            self.dated.push((folder, date));
+        }
+        Ok(())
+    }
+
+    /// Everything is unpacked: the folders get their dates.
+    fn date_folders(&mut self) {
+        for (folder, date) in std::mem::take(&mut self.dated) {
+            if let Ok(open) = self.fs.dir(&folder) {
+                dates::set(&open.into(), Some(date));
+            }
+        }
+    }
+
+    /// Writes the file `parts` of the date `date` from `input`; a file that fails leaves nothing
+    /// behind.
+    pub(super) fn file(
+        &mut self,
+        parts: &[String],
+        date: Option<SystemTime>,
+        input: &mut dyn Read,
+    ) -> Result<(), FsError> {
         let Some((name, folders)) = parts.split_last() else {
             return Err(FsError::BadName);
         };
@@ -242,6 +271,7 @@ impl Unpack<'_, '_> {
         let (dir, name) = self.fs.parent(&loc)?;
         let mut output = Fs::create_in(&dir, &name, 0o664)?;
         let result = self.pump(input, &mut output);
+        dates::set(&output, date);
         match (&result, &mut self.only) {
             (Err(e), only) => {
                 drop(output);
@@ -350,6 +380,7 @@ pub fn extract_with(job: &mut Job<'_>, fs: &Fs, archive: &Loc, password: Option<
         password,
         &mut failed,
     );
+    unpack.date_folders();
     // an archive of which nothing could be read (damaged, or locked without the right
     // password) leaves no empty folder behind
     let unread = end.is_err() || !failed.is_empty();
@@ -428,13 +459,14 @@ fn unzip(
                 _ => FsError::BadRecord,
             })?;
             let parts = parts_of(entry.name_raw())?;
+            let date = dates::of_zip(&entry);
             if entry.is_dir() {
-                return unpack.folder(&parts).map(|_| ());
+                return unpack.made(&parts, date);
             }
             if entry.is_symlink() || !entry.is_file() {
                 return Err(FsError::Link);
             }
-            unpack.file(&parts, &mut entry)
+            unpack.file(&parts, date, &mut entry)
         })();
         note(one, failed)?;
     }
@@ -459,14 +491,15 @@ fn untar(
                 return Ok(());
             }
             let parts = parts_of(&entry.path_bytes())?;
+            let date = dates::of_tar(entry.header());
             if kind.is_dir() {
-                return unpack.folder(&parts).map(|_| ());
+                return unpack.made(&parts, date);
             }
             if !kind.is_file() {
                 // links (symbolic and hard), devices, pipes: never made
                 return Err(FsError::Link);
             }
-            unpack.file(&parts, &mut entry)
+            unpack.file(&parts, date, &mut entry)
         })();
         note(one, failed)?;
     }

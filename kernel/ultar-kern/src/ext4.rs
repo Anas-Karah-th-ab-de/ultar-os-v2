@@ -1714,6 +1714,7 @@ impl Ext4 {
             let _ = crate::heap::undo(|| self.dir_remove(ndino, nname));
             return Err(e);
         }
+        self.renamed(ino);
         if odino != ndino {
             self.set_dotdot(ino, ndino)?;
             for (dino, step) in [(odino, -1i64), (ndino, 1)] {
@@ -1851,6 +1852,7 @@ impl Ext4 {
         self.can_add(ndino)?;
         self.dir_add(ndino, nname, ino, kind)?;
         self.dir_remove(odino, oname)?;
+        self.renamed(ino);
         Ok(())
     }
 

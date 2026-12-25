@@ -115,14 +115,21 @@ fn a_change_notes_its_time() {
             }
             has("a/f", THEN, written, written);
         }
-        // what a folder holds: made, moved out and in, removed
+        // what a folder holds: made, moved out and in, removed; what moves is as old as before and came now
+        let before = fs.times("a/f").unwrap();
         let moved = later();
         fs.rename_file("a/f", "b/f").expect("journal").unwrap();
+        has("b/f", before.accessed, before.modified, moved);
         assert_eq!([fs.times("a").unwrap().modified, fs.times("b").unwrap().modified], [moved; 2]);
         let gone = later();
         fs.unlink("b/f").unwrap();
         has("b", made, gone, gone);
         assert_eq!(fs.times("a").unwrap().modified, moved);
+        fs.mkdir("a/ordner").unwrap();
+        give(fs, "a/ordner", THEN, THEN);
+        let moved = later();
+        fs.rename_dir("a/ordner", "b/ordner").unwrap();
+        has("b/ordner", THEN, THEN, moved);
     });
     e2fsck(&img, &["-fn"]);
     let _ = std::fs::remove_dir_all(dir);

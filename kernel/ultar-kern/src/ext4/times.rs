@@ -125,11 +125,21 @@ impl Ext4 {
         Ok(ino)
     }
 
-    /// The time of the folder `dino` is now. (Not worth failing for: the entry is on the disk already.)
+    /// The inode `ino` has another name now: its content is as old as before, it itself changed.
+    pub(super) fn renamed(&self, ino: u64) {
+        self.note(ino, touched);
+    }
+
+    /// The time of the folder `dino` is now.
     fn names_changed(&self, dino: u64) {
-        if let Ok(mut raw) = self.get_raw(dino) {
-            written(&mut raw);
-            let _ = self.put_inode(dino, &mut raw);
+        self.note(dino, written);
+    }
+
+    /// Notes a time in the inode `ino`. (Not worth failing for: what it is of is on the disk already.)
+    fn note(&self, ino: u64, how: fn(&mut [u8])) {
+        if let Ok(mut raw) = self.get_raw(ino) {
+            how(&mut raw);
+            let _ = self.put_inode(ino, &mut raw);
         }
     }
 }

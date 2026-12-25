@@ -64,13 +64,14 @@ pub(super) fn un7z(
     let walked = archive.for_each_entries(|entry, data| {
         let one = unpack.entry().and_then(|()| {
             let parts = parts_of(entry.name().as_bytes());
+            let date = super::dates::of_7z(entry);
             let one = parts.and_then(|parts| {
                 if entry.is_directory() {
-                    unpack.folder(&parts).map(|_| ())
+                    unpack.made(&parts, date)
                 } else if entry.is_anti_item() {
                     Err(FsError::Link)
                 } else {
-                    unpack.file(&parts, data)
+                    unpack.file(&parts, date, data)
                 }
             });
             note(one, failed)

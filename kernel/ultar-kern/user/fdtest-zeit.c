@@ -198,9 +198,8 @@ static void only_read(void) {
         // (Linux makes a bind mount read-only with a second call)
         if (mount("quelle", "sicht", NULL, MS_BIND | MS_RDONLY, NULL) != 0) _exit(0);
         mount(NULL, "sicht", NULL, MS_BIND | MS_REMOUNT | MS_RDONLY, NULL);
-        int fd = open("sicht/f", O_RDONLY);
-        int ok = got(old("sicht/f") - 1) == EROFS && got(utimensat(AT_FDCWD, "sicht/f", NULL, 0)) == EROFS && got(futimens(fd, NULL)) == EROFS;
-        _exit(ok ? 1 : 2);
+        // (through a descriptor: zelltest-zelle.c, where the file is in no other place of the view)
+        _exit(got(old("sicht/f") - 1) == EROFS && got(utimensat(AT_FDCWD, "sicht/f", NULL, 0)) == EROFS ? 1 : 2);
     }
     waitpid(pid, &st, 0);
     int ok = WIFEXITED(st) ? WEXITSTATUS(st) : 2;
