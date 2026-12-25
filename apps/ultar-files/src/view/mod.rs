@@ -14,8 +14,8 @@ mod sides;
 mod toolbar;
 mod window;
 
-pub use items::{item_menu, more_menu};
 pub(crate) use items::send_entry;
+pub use items::{item_menu, more_menu};
 pub use window::build;
 
 use crate::action::Target;
@@ -205,7 +205,10 @@ mod drive_tests {
         assert_eq!(drive_icon(&drive(DriveKind::Usb, true)), IconId::Usb);
         let read_only = drive_label(&drive(DriveKind::Usb, true));
         assert_eq!(read_only.key_name(), Some("files.place.read_only"));
-        assert_eq!(drive_label(&drive(DriveKind::Usb, false)), Label::data("home"));
+        assert_eq!(
+            drive_label(&drive(DriveKind::Usb, false)),
+            Label::data("home")
+        );
         // the title of its folder is its name, never the kernel's (befund G1, 24.12.2026)
         let folder = crate::fs::Loc::root(AreaId::Home);
         let mut s = crate::model::State::new(vec![AreaId::Home], false, folder);

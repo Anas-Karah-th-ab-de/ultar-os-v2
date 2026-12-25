@@ -80,7 +80,12 @@ impl State {
         let others = &mut self.people.others;
         let before = others.len();
         others.retain(|name, _| !names.contains(name));
-        if self.people.whose.as_ref().is_some_and(|w| names.contains(w)) {
+        if self
+            .people
+            .whose
+            .as_ref()
+            .is_some_and(|w| names.contains(w))
+        {
             // they were in front last: whoever comes next starts without answers
             for app in &mut self.apps {
                 app.answer(Answers::default());
@@ -155,7 +160,11 @@ mod tests {
         assert!(state.person("anna") && !state.person("anna"));
         assert_eq!(may(&state, "foreign.apk-scan"), (true, false));
         assert!(state.person("bert"));
-        assert_eq!(may(&state, "foreign.apk-scan"), (false, false), "never asked");
+        assert_eq!(
+            may(&state, "foreign.apk-scan"),
+            (false, false),
+            "never asked"
+        );
         let mut scan = state.get("foreign.apk-scan").cloned().unwrap();
         scan.apk.android.set("microphone", true);
         scan.apk.android.set("camera", false);

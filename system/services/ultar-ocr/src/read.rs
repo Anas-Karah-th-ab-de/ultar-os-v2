@@ -337,7 +337,14 @@ mod tests {
         let line = format!("Ultar OS {}", seen(word));
         assert_eq!(reading_order(&line), format!("{word} Ultar OS"));
         // numbers of either script are written from the left, with what stands inside them
-        for number in ["19,90", "02.12.2026", "14:30", "٢٠٢٦", "١٩٫٩٠", "0151 2345678"] {
+        for number in [
+            "19,90",
+            "02.12.2026",
+            "14:30",
+            "٢٠٢٦",
+            "١٩٫٩٠",
+            "0151 2345678",
+        ] {
             let line = format!("{number} {}", seen(release));
             assert_eq!(reading_order(&line), format!("{release} {number}"));
         }
@@ -354,16 +361,35 @@ mod tests {
         let seen = |logical: &str| logical.chars().rev().collect::<String>();
         let word = "\u{633}\u{644}\u{627}\u{645}";
         // a colon behind the word and the full stop at the end are no part of the number
-        assert_eq!(reading_order(&format!("15 :{}", seen(word))), format!("{word}: 15"));
-        assert_eq!(reading_order(&format!("15:{}", seen(word))), format!("{word}:15"));
-        assert_eq!(reading_order(&format!(".15 {}", seen(word))), format!("{word} 15."));
+        assert_eq!(
+            reading_order(&format!("15 :{}", seen(word))),
+            format!("{word}: 15")
+        );
+        assert_eq!(
+            reading_order(&format!("15:{}", seen(word))),
+            format!("{word}:15")
+        );
+        assert_eq!(
+            reading_order(&format!(".15 {}", seen(word))),
+            format!("{word} 15.")
+        );
         // what joins two words or numbers, a sign before a number and its unit stay with them
-        for part in ["info@ultar.example", "http://a.b/c", "+49 151 23", "15%", "19€", "25/12/2026"] {
+        for part in [
+            "info@ultar.example",
+            "http://a.b/c",
+            "+49 151 23",
+            "15%",
+            "19€",
+            "25/12/2026",
+        ] {
             let line = format!("{part} {}", seen(word));
             assert_eq!(reading_order(&line), format!("{word} {part}"));
         }
         // a pair of numbers with a dash and blanks between them runs from the right
-        assert_eq!(reading_order(&format!("20 - 10 {}", seen(word))), format!("{word} 10 - 20"));
+        assert_eq!(
+            reading_order(&format!("20 - 10 {}", seen(word))),
+            format!("{word} 10 - 20")
+        );
         // brackets are seen as they are printed: the one that opens stands on the right
         let line = format!("(2.0) {}", seen(word));
         assert_eq!(reading_order(&line), format!("{word} (2.0)"));

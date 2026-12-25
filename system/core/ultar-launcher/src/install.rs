@@ -286,9 +286,7 @@ impl Launcher {
     /// an update without new rights.
     fn change_of(&self, manifest: &Manifest) -> Option<crate::confirm::Change> {
         let core = lock(&self.core);
-        let app = manifest
-            .names
-            .named(core.look.lang(), manifest.id.as_str());
+        let app = manifest.names.named(core.look.lang(), manifest.id.as_str());
         let version = manifest.version.clone();
         if core.installed(&manifest.id).is_err() {
             return Some(crate::confirm::Change::Install { app, version });

@@ -221,8 +221,10 @@ fn what_comes_in_is_held_to_its_sender_and_its_key() {
     card.hears(&again, Some(4));
     dev::poll();
     assert_eq!((events(), received()), (vec![], vec![mine.clone(), eth(ALL, PHONE, 0x806), mine]));
+    card.says(ap::BEACON_SENT, &[0; 24]);
+    dev::poll();
     let t = dev::text();
-    assert!(t.contains("guest data in 3 out 0 refused 4 replayed 1"), "{t}");
+    assert!(t.contains("guests 2 beacons 1\nguest data in 3 out 0 refused 4 replayed 1"), "{t}");
     assert_eq!(card.sent(), [], "nothing goes on to another guest");
     let seen = guests();
     assert_eq!((seen.len(), seen[1].mac, seen[1].signal_dbm, seen[1].open), (2, PHONE, -48, true));

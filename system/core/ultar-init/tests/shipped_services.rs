@@ -99,7 +99,10 @@ const NETWORK_KEPT: [(&str, &str); 6] = [
     ),
     ("foreign", "the cells of foreign programs inherit its state"),
     ("printd", "sends print jobs to printers over IPP"),
-    ("stampd", "asks the time stamp provider the owner has entered"),
+    (
+        "stampd",
+        "asks the time stamp provider the owner has entered",
+    ),
     ("voiced", "talks to its own whisper server on 127.0.0.1"),
 ];
 

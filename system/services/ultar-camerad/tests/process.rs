@@ -4,17 +4,22 @@
 //! writes pictures into (no real camera here), the launcher and the service for apps from
 //! other systems are stand-ins.
 
+mod rules;
+
+use rules::{NATIVE_POLICY, SWITCH_POLICY};
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::camera::{Apps, Forget, Prepare};
 use ultar_bus::messages::foreign::{Cameras, CamerasReply, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
 use ultar_bus::messages::sensor::CameraUse;
+use ultar_bus::messages::sysdialog::{AskPermission, Decision, PermissionReply};
 use ultar_bus::Client;
 use ultar_camerad::proto::{self, Item, Mode, Status};
 use ultar_svckit::testkit::{is_root, wait_until, Daemon, World, WAIT};
@@ -222,39 +227,6 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     assert!(code.unwrap().success());
 }
 
-const NATIVE_POLICY: &str = r#"
-[[rule]]
-identity = "system.camerad"
-register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed", "session.state", "account.removed"]
-call = ["launcher.list", "foreign.cameras", "sysdialog.permission"]
-publish = ["sensor.camera"]
-
-[[rule]]
-identity = "system.launcher"
-register = ["launcher"]
-
-[[rule]]
-identity = "system.foreign"
-register = ["foreign"]
-
-[[rule]]
-identity = "system.sysdialog"
-register = ["sysdialog"]
-
-[[rule]]
-identity = "app.camera"
-call = ["camera.prepare"]
-
-[[rule]]
-identity = "app.settings"
-call = ["camera.apps", "camera.forget"]
-
-[[rule]]
-identity = "system.sessiond"
-publish = ["session.state"]
-"#;
-
 /// The launcher and the service for apps from other systems as the camera service asks them:
 /// the camera app is a system app with this process's user id; no app from another system.
 fn serve_launcher_and_foreign(world: &World) {
@@ -388,13 +360,27 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
     assert_eq!(asked.lock().unwrap().len(), 3, "asked again");
 }
 
+/// The system dialog: every question gets "always", as soon as it is not held back. How many came,
+/// and whether the answers wait.
+fn always(world: &World) -> (Arc<AtomicUsize>, Arc<AtomicBool>) {
+    let (asked, hold) = (Arc::default(), Arc::default());
+    let (count, held): (Arc<AtomicUsize>, Arc<AtomicBool>) = (Arc::clone(&asked), Arc::clone(&hold));
+    world.serve("system.sysdialog", "sysdialog", move |request| {
+        count.fetch_add(1, Ordering::SeqCst);
+        while held.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let decision = Decision::AllowAlways;
+        let _ = request.respond::<AskPermission>(|_| Ok(PermissionReply { decision }));
+    });
+    (asked, hold)
+}
+
 /// OFFEN-PLAN 1.6: "always" is the word of the person who said it. In another person's session
 /// the camera app gets no picture before that person was asked; back with the first, nobody is
 /// asked again. An answer that comes when somebody else is in front is nobody's.
 #[test]
 fn another_person_is_asked_anew() {
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use ultar_bus::messages::sysdialog::{AskPermission, Decision, PermissionReply};
     let ids = [
         "system.camerad",
         "system.launcher",
@@ -405,16 +391,7 @@ fn another_person_is_asked_anew() {
     let world = World::new("camerad-people", NATIVE_POLICY, &ids);
     let (socket, node) = camera_files(&world);
     serve_launcher_and_foreign(&world);
-    let (asked, hold) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
-    let (count, held) = (asked.clone(), hold.clone());
-    world.serve("system.sysdialog", "sysdialog", move |request| {
-        count.fetch_add(1, Ordering::SeqCst);
-        while held.load(Ordering::SeqCst) {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let decision = Decision::AllowAlways;
-        let _ = request.respond::<AskPermission>(|_| Ok(PermissionReply { decision }));
-    });
+    let (asked, hold) = always(&world);
     world.person_in_front(Some("anna"));
     let _service = spawn_with_grants(&world, &socket, &node, &world.dir.join("grants"));
     let app = world.client("app.camera");
@@ -425,7 +402,10 @@ fn another_person_is_asked_anew() {
     };
     let in_front = |user: Option<&str>| {
         world.person_in_front(user);
-        assert!(wait_until(WAIT, || connect(&socket).1 == Status::Denied), "{user:?}");
+        assert!(
+            wait_until(WAIT, || connect(&socket).1 == Status::Denied),
+            "{user:?}"
+        );
     };
     questions(1, "anna, asked");
     in_front(None);
@@ -470,29 +450,6 @@ fn settings_take_the_camera_back(world: &World, files: (&Path, &Path), app: &ult
     assert!(wait_until(WAIT, || connect(socket).1 == Status::Denied));
     assert!(prepared(&app));
 }
-
-const SWITCH_POLICY: &str = r#"
-[[rule]]
-identity = "system.camerad"
-register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed", "session.state", "account.removed"]
-call = ["launcher.list", "foreign.cameras", "settings.get"]
-publish = ["sensor.camera"]
-
-[[rule]]
-identity = "system.launcher"
-register = ["launcher"]
-
-[[rule]]
-identity = "system.foreign"
-register = ["foreign"]
-call = ["camera.prepare"]
-
-[[rule]]
-identity = "system.settingsd"
-register = ["settings"]
-publish = ["settings.changed"]
-"#;
 
 /// The global switch of the Privacy page (`privacy.camera`, OFFEN-PLAN 11.12): off, an app
 /// the person allowed loses its pictures at once, a new one is refused and `camera.prepare`
@@ -588,5 +545,8 @@ fn a_failed_test_leaves_no_service_behind() {
     assert!(failed.is_err());
     let pid = pid.into_inner();
     assert_ne!(pid, 0, "the service ran");
-    assert!(!Path::new(&format!("/proc/{pid}")).exists(), "{pid} is left");
+    assert!(
+        !Path::new(&format!("/proc/{pid}")).exists(),
+        "{pid} is left"
+    );
 }

@@ -122,15 +122,24 @@ fn the_wish_goes_to_the_service_and_the_page_follows_the_test() {
     assert!(said(&mut app).contains("Wartet auf die Bestätigung im Systemdialog"));
     told(&world, &mut app, Phase::Running);
     let running = said(&mut app);
-    assert!(running.contains("12 von höchstens 2.000 Anfragen · 3 Funde"), "{running}");
+    assert!(
+        running.contains("12 von höchstens 2.000 Anfragen · 3 Funde"),
+        "{running}"
+    );
     shot(&mut app, "ayo-pruefmodus-laeuft-de");
     press(&mut app, Act::TestStop);
     assert_eq!(last(&world), "apptest.stop");
     world.borrow_mut().system.accounts.app_test.report = Some(report());
     told(&world, &mut app, Phase::Ended(End::Done));
     let ended = said(&mut app);
-    assert!(ended.contains("Jeder kann ") && ended.contains("Dringend"), "{ended}");
-    assert_eq!(app.state.more.developer.test.address, "https://shop.example");
+    assert!(
+        ended.contains("Jeder kann ") && ended.contains("Dringend"),
+        "{ended}"
+    );
+    assert_eq!(
+        app.state.more.developer.test.address,
+        "https://shop.example"
+    );
     press(&mut app, Act::TestStart);
     assert_eq!(log(&world).len(), calls + 2, "the next test may begin");
 }
@@ -145,7 +154,10 @@ fn a_wish_that_cannot_be_asked_for_says_why() {
     world.borrow_mut().system.accounts.app_test.answer = Some(Started::Refused(why));
     app.poll().unwrap();
     let said = said(&mut app).replace(['\u{2068}', '\u{2069}'], "");
-    assert!(said.contains("“ftp://shop” is no address of an application"), "{said}");
+    assert!(
+        said.contains("“ftp://shop” is no address of an application"),
+        "{said}"
+    );
     assert!(!app.state.more.developer.test.busy());
 }
 
@@ -155,10 +167,18 @@ fn what_was_found_is_told_in_every_language() {
         let mut app = page(&world(report()), lang);
         press(&mut app, Act::TestJournal);
         let said = said(&mut app).replace(['\u{2068}', '\u{2069}'], "");
-        for shown in ["/.env", "nginx/1.25.3", "HttpOnly, SameSite", "203.0.113.7:443"] {
+        for shown in [
+            "/.env",
+            "nginx/1.25.3",
+            "HttpOnly, SameSite",
+            "203.0.113.7:443",
+        ] {
             assert!(said.contains(shown), "{lang:?}: {shown}\n{said}");
         }
-        assert!(!said.contains("{arg") && !said.contains("apptest."), "{lang:?}\n{said}");
+        assert!(
+            !said.contains("{arg") && !said.contains("apptest."),
+            "{lang:?}\n{said}"
+        );
         assert_eq!(untranslated(&mut app), Vec::<String>::new(), "{lang:?}");
         shot(&mut app, &format!("ayo-pruefmodus-{}", lang.code()));
         press(&mut app, Act::TestJournal);
@@ -175,7 +195,8 @@ fn what_was_found_is_told_in_every_language() {
 fn the_page_has_its_address_its_way_back_and_fits_a_phone() {
     let world = world(report());
     let mut app = tall(&world, Lang::Ar, "displays", 900.0);
-    app.open_address(Some("settings://sharing/app-test")).unwrap();
+    app.open_address(Some("settings://sharing/app-test"))
+        .unwrap();
     assert_eq!(app.state.sub, SubPage::AppTest);
     press(&mut app, Act::PageBack);
     assert!(app.view.node(PAGE).is_some());
@@ -183,8 +204,17 @@ fn the_page_has_its_address_its_way_back_and_fits_a_phone() {
     press(&mut app, PAGE);
     assert!(app.view.node(Act::TestStart).is_some());
     let width = app.ui.size().w;
-    let outside = |id| app.ui.rect(id).is_none_or(|r| r.x < -0.5 || r.right() > width + 0.5);
-    for act in [Act::TestAddress, Act::TestPorts, Act::TestStart, Act::TestJournal] {
+    let outside = |id| {
+        app.ui
+            .rect(id)
+            .is_none_or(|r| r.x < -0.5 || r.right() > width + 0.5)
+    };
+    for act in [
+        Act::TestAddress,
+        Act::TestPorts,
+        Act::TestStart,
+        Act::TestJournal,
+    ] {
         assert!(!outside(node(&app, act)), "{act:?}");
     }
     shot(&mut app, "ayo-pruefmodus-handy-ar");

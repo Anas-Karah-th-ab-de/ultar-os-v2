@@ -64,7 +64,8 @@ impl AppTestPort for BusAppTest {
             return Err(PortError::Failed);
         }
         let client = self.client.clone();
-        self.asking.begin("app-test", move || call(&client, &wish, LOOK_UP))
+        self.asking
+            .begin("app-test", move || call(&client, &wish, LOOK_UP))
     }
 
     fn started(&mut self) -> Option<PortResult<Started>> {

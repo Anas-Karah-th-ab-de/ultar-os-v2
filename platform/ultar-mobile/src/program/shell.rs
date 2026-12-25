@@ -7,8 +7,8 @@ mod starts;
 mod watched;
 
 use super::bus::Link;
-pub use super::person::run;
 use super::figure::Shape;
+pub use super::person::run;
 use super::sheet::Sheet;
 use super::shown::Shown;
 use super::{local_now, ms_to_minute, screen_size, zone_offset, Options, ProgramError};
@@ -150,7 +150,10 @@ impl ShellProgram {
 
     /// One turn: compositor events, the bus, the clock.
     pub fn turn(&mut self) -> Result<(), ProgramError> {
-        let wait = self.starts.signs.rest(Duration::from_millis(ms_to_minute()).min(TURN));
+        let wait = self
+            .starts
+            .signs
+            .rest(Duration::from_millis(ms_to_minute()).min(TURN));
         let mut changed = false;
         for event in self.host.dispatch(Some(wait))? {
             changed |= self.event(event)?;

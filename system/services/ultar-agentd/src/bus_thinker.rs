@@ -199,6 +199,9 @@ mod tests {
             assert!(lent > mesh_model::answer_time(tokens));
         }
         assert!(wait(&Brain::Local, WORKSHOP_TOKENS) > wait(&Brain::Local, MAX_TOKENS));
-        assert!(wait(&Brain::Cloud, MAX_TOKENS) < llm::LOAD_TIME, "nothing loads there");
+        assert!(
+            wait(&Brain::Cloud, MAX_TOKENS) < llm::LOAD_TIME,
+            "nothing loads there"
+        );
     }
 }

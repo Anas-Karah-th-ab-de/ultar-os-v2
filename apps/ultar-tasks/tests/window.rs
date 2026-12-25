@@ -455,7 +455,11 @@ fn two_minutes(app: &mut TasksApp, fake: &Rc<RefCell<Fake>>) {
         s.interfaces[0].rx_per_s = u64::from(wave(13)) * 14_000;
         s.interfaces[0].tx_per_s = u64::from(wave(17)) * 3_000;
         s.disks[0].read_per_s = if step == 20 { 480_000_000 } else { 0 };
-        s.disks[0].written_per_s = if busy { 1_500_000 * u64::from(wave(19)) } else { 0 };
+        s.disks[0].written_per_s = if busy {
+            1_500_000 * u64::from(wave(19))
+        } else {
+            0
+        };
         fake.borrow_mut().snapshots = [s].into();
         app.refresh().unwrap();
     }
@@ -479,7 +483,11 @@ fn the_performance_tab_shows_two_minutes_and_stays_where_it_was_scrolled() {
         (Lang::En, WIDE, "performance-en.png"),
         (Lang::De, WIDE, "performance-de.png"),
         (Lang::Ar, WIDE, "performance-ar.png"),
-        (Lang::Ar, Size::new(360.0, 640.0), "performance-ar-phone.png"),
+        (
+            Lang::Ar,
+            Size::new(360.0, 640.0),
+            "performance-ar-phone.png",
+        ),
     ] {
         let (mut app, fake) = open(lang, size);
         tab(&mut app, Tab::Performance);

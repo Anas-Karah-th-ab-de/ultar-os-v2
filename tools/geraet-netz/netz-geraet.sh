@@ -3,6 +3,8 @@
 #   netz-geraet.sh lesen                 Zähler und Verbindungen (4.3b, 4.3c, 4.3l, 4.3m, 8.2a); ändert nichts, 40 s
 #   netz-geraet.sh tempo <url> [karte]   Datei laden, MB/s und WLAN-Zähler davor und danach (4.3d, 8.3), je nach Datei
 #   netz-geraet.sh ipv6                  IPv6 an, 20 s warten, Adressen, Ping zum Router, wieder aus (3.18), 40 s
+#   netz-geraet.sh hotspot [s] [programm] eigenes WLAN „Ultar-Probe“ s Sekunden (60) in die Luft (4.3f); braucht das Programm
+#                                        zugangspunkt (ultar-netd --example, statisch) neben dem Skript; Kabel bleibt unberührt
 #   netz-geraet.sh sperre <server-ip>    VPN-Sperre ohne Tunnel 5 s an und wieder aus (8.5): in der Zeit geht nichts hinaus
 #                                        als ins eigene Netz – nicht über eine SSH-Sitzung von weiter weg starten
 # Jede Zeile „netz-geraet: …“ ist ein Ergebnis; am Ende steht „netz-geraet: FERTIG <teil>“.
@@ -44,6 +46,13 @@ ipv6() {
   sag "wieder $war"
 }
 
+hotspot() {
+  p=${2:-$(dirname "$0")/zugangspunkt}; [ -x "$p" ] || { sag "hotspot: $p fehlt FEHLER"; return 1; }
+  sag "vorher $(grep -h '^state' /sys/kernel/ultar/wlan)"
+  "$p" wlan0 "${1:-60}" | sed 's/^/netz-geraet: /'
+  sag "nachher $(grep -h '^state' /sys/kernel/ultar/wlan)"
+}
+
 sperre() {
   vor=$(head -1 $V); echo "nur $1 51820" > $V; sag "Stand $(head -1 $V)"
   busybox wget -q -T 3 -O /dev/null http://1.1.1.1/ && sag "Internet trotz Sperre FEHLER" || sag "Internet gesperrt OK"
@@ -55,6 +64,7 @@ case "${1:-}" in
   lesen | ipv6) "$1" ;;
   tempo) [ $# -ge 2 ] || exit 2; tempo "$2" "${3:-}" ;;
   sperre) [ $# = 2 ] || exit 2; sperre "$2" ;;
-  *) sed -n '2,10p' "$0"; exit 2 ;;
+  hotspot) hotspot "${2:-60}" "${3:-}" ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
 esac
 sag "FERTIG $1"

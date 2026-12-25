@@ -190,7 +190,11 @@ impl Host {
     /// The stations whose data goes through.
     pub fn open(&self) -> Vec<Mac> {
         let open = |g: &Guest| g.member.as_ref().is_some_and(|m| m.keys.is_open());
-        self.guests.iter().filter(|(_, g)| open(g)).map(|(m, _)| *m).collect()
+        self.guests
+            .iter()
+            .filter(|(_, g)| open(g))
+            .map(|(m, _)| *m)
+            .collect()
     }
 
     fn frame(&self, frame: Vec<u8>) -> Act {
@@ -269,7 +273,9 @@ impl Host {
                 vec![self.frame(self.network.auth(mac, [0, 2, 0], &[]))]
             }
             SAE if self.rules.offer != Offer::Wpa2 => {
-                let step = self.sae.receive(mac, (transaction, code), body, &fresh(random), now);
+                let step = self
+                    .sae
+                    .receive(mac, (transaction, code), body, &fresh(random), now);
                 let (fields, body) = match step {
                     HostStep::Quiet => return Vec::new(),
                     HostStep::Send {
@@ -320,7 +326,11 @@ impl Host {
         if !known && self.members() >= self.rules.most {
             return answer(self, status::FULL, None);
         }
-        let mut acts = if known { self.leave_room(mac) } else { Vec::new() };
+        let mut acts = if known {
+            self.leave_room(mac)
+        } else {
+            Vec::new()
+        };
         let station = Station {
             aa: self.network.bssid,
             spa: mac,
@@ -475,7 +485,8 @@ impl Host {
         for g in self.guests.values_mut() {
             g.ready.take_if(|r| r.0 <= now);
         }
-        self.guests.retain(|_, g| g.ready.is_some() || g.member.is_some());
+        self.guests
+            .retain(|_, g| g.ready.is_some() || g.member.is_some());
         if now >= self.change && self.next.is_none() {
             acts.extend(self.change_keys(random, now));
         }
@@ -553,7 +564,11 @@ impl Host {
                 at = now + 1;
             }
             Due::GiveUp => {
-                let reason = if open { reason::GROUP } else { reason::HANDSHAKE };
+                let reason = if open {
+                    reason::GROUP
+                } else {
+                    reason::HANDSHAKE
+                };
                 return (self.away(mac, reason, now), now + 1);
             }
         }

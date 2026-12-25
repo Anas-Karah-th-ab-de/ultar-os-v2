@@ -2,8 +2,9 @@
 //! energy, the mobile line, the address on trial; the sound devices and the apps that play.
 
 use ultar_bus::messages::audio::{AppVolume, Output, RoutesReply};
+use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::modem::ModemSummary;
-use ultar_bus::messages::net::{Ipv4Trial, Ipv6State};
+use ultar_bus::messages::net::{Hotspot, Ipv4Trial, Ipv6State};
 use ultar_bus::messages::power::PowerState;
 use ultar_bus::messages::reader::ReaderState;
 
@@ -18,6 +19,10 @@ pub struct Lines {
     pub trial: Option<Ipv4Trial>,
     /// `net.ipv6` (Network page; `None`: the service does not tell it).
     pub ipv6: Option<Ipv6State>,
+    /// `net.hotspot` (Network page; `None`: the service does not tell it).
+    pub hotspot: Option<Hotspot>,
+    /// `net.hotspot_password`, while the person looks at it.
+    pub hotspot_password: Option<Secret>,
     /// `reader.state` (Accessibility page; `None`: no screen reader on this device).
     pub reader: Option<ReaderState>,
 }

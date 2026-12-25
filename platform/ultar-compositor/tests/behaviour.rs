@@ -311,9 +311,9 @@ fn a_resting_pointer_clicks_what_it_rests_on() {
     let clicks = |w: &mut World| {
         w.app.pump(&mut w.comp);
         let events = w.app.take();
-        let of_window = events.iter().filter(|e| {
-            matches!(e, Event::PointerButton { surface, .. } if *surface == window)
-        });
+        let of_window = events
+            .iter()
+            .filter(|e| matches!(e, Event::PointerButton { surface, .. } if *surface == window));
         of_window.count()
     };
     move_to(&mut w.comp, 400.0, 300.0);

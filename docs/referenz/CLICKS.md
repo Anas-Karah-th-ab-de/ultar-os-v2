@@ -3313,6 +3313,105 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 
 <!-- personen-w4: Ende -->
 
+<!-- netz-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
+
+Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`netz.py`, OFFEN-PLAN 8.1), gebaut am 25.12.2026.
+
+## SettingsNetworkShare (40)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | المشاركة | `network.share` | Shares this device's internet at the chosen port, or ends it. The row says how it stands, or what is in the way (a router at that cable, no cable, Wi-Fi off, the port carries this device's own internet) – it goes on by itself once that is over. | Entwurf Welle 4 |
+| 2 | منفذ الضيوف | `network.share.port` | The port the guests are at: every wired port but the one with the internet, and Wi-Fi cards that can be an access point. | Entwurf Welle 4 |
+| 3 | افتح شبكتك أيضًا | `network.share.lan` | Guests may also reach the networks this device is in (the printer at home). Off: only the internet. This device itself they never reach. | Entwurf Welle 4 |
+| 4 | التشغيل عند بدء الجهاز | `network.share.start` | Sharing starts with the device. Off: it ends when the device goes off. | Entwurf Welle 4 |
+| 5 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | §8 |
+| 6 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 7 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 8 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 9 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 10 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 11 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 12 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 13 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 14 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 15 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 16 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 17 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 18 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 19 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 20 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 21 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 22 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 23 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 24 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 25 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 26 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 27 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 28 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 29 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 30 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 31 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 32 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 33 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 34 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 35 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 36 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 37 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 38 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 39 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 40 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## SettingsNetworkShareWifi (43)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Hide password | `network.share.password` | Shows the password a guest types, or hides it again. It is never shown unasked. | Entwurf Welle 4 |
+| 2 | Change… | `network.share.wifi` | Asks for another name and password of the guests' Wi-Fi; what is left empty stays as it is. | Entwurf Welle 4 |
+| 3 | Frequency band | `network.share.band` | Automatic, 2.4 GHz or 5 GHz. | Entwurf Welle 4 |
+| 4 | Sharing | `network.share` | Shares this device's internet at the chosen port, or ends it. The row says how it stands, or what is in the way (a router at that cable, no cable, Wi-Fi off, the port carries this device's own internet) – it goes on by itself once that is over. | Entwurf Welle 4 |
+| 5 | Port for the guests | `network.share.port` | The port the guests are at: every wired port but the one with the internet, and Wi-Fi cards that can be an access point. | Entwurf Welle 4 |
+| 6 | Open your network as well | `network.share.lan` | Guests may also reach the networks this device is in (the printer at home). Off: only the internet. This device itself they never reach. | Entwurf Welle 4 |
+| 7 | Turn on at start | `network.share.start` | Sharing starts with the device. Off: it ends when the device goes off. | Entwurf Welle 4 |
+| 8 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | §8 |
+| 9 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 10 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 11 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 12 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 13 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 14 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 15 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 16 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 17 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 18 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 19 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 20 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 21 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 22 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 23 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 24 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 25 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 26 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 27 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 28 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 29 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 30 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 31 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 32 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 33 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 34 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 35 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 36 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 37 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 38 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 39 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 40 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 41 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 42 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 43 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+<!-- netz-w4: Ende -->
+
 ## TasksPerformance (7)
 
 | # | Element (accessible name) | Action | What it does | Ref |

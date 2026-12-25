@@ -39,7 +39,7 @@ impl WifiCore {
             self.end_scan(Err(NetOutcome::NoDevice));
             self.scan = ScanState::default();
             self.iface = card;
-            self.reconnect_at = Some(0);
+            self.again.at = Some(0);
         }
     }
 

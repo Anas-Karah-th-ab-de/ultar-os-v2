@@ -14,6 +14,7 @@ use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
 use ultar_ui::event::{ActionKind, Key, Modifiers, PointerButton};
 use ultar_ui::snapshot::{render, write_atomic, Image};
+use ultar_ui::ui::NodeId;
 use ultar_ui::widgets::MenuItem;
 use ultar_ui::Size;
 
@@ -76,7 +77,9 @@ fn share_with(app: &mut App, name: &str) -> Vec<MenuItem> {
     app.state.selected = vec![name.into()];
     let menu = ultar_files::view::item_menu(&app.state);
     let entry = (menu.items.into_iter()).find(|i| i.id == Command::ShareWith.id());
-    entry.and_then(|e| e.submenu).map_or_else(Vec::new, |m| m.items)
+    entry
+        .and_then(|e| e.submenu)
+        .map_or_else(Vec::new, |m| m.items)
 }
 
 fn ticks(app: &mut App, name: &str) -> Vec<(u32, bool)> {
@@ -105,10 +108,17 @@ fn share_with_ticks_who_has_the_item_and_ends_it_there() {
     assert_eq!(ticks(&mut app, "Verträge"), nobody);
     choose(&mut app, "Verträge", to_app);
     assert_eq!(notice(&app), Some("files.notice.shared"));
-    let one = [(to_app, true), (to_phone, false), (to_laptop, false), (SHARE_PAGE, false)];
+    let one = [
+        (to_app, true),
+        (to_phone, false),
+        (to_laptop, false),
+        (SHARE_PAGE, false),
+    ];
     assert_eq!(ticks(&mut app, "Verträge"), one);
     // the other item is shared with nobody
-    assert!(ticks(&mut app, "Budget 2027.xlsx").iter().all(|(_, on)| !on));
+    assert!(ticks(&mut app, "Budget 2027.xlsx")
+        .iter()
+        .all(|(_, on)| !on));
     // chosen again: the share ends, it is not made twice
     choose(&mut app, "Verträge", to_app);
     assert_eq!(notice(&app), Some("files.notice.unshared"));
@@ -123,6 +133,15 @@ fn share_with_ticks_who_has_the_item_and_ends_it_there() {
     assert_eq!(later.state.sides.over.page, Page::Shared);
 }
 
+/// The nodes of `target`, the first from the start of the window first.
+fn nodes_of(app: &App, target: &Target) -> Vec<NodeId> {
+    let all = app.built().targets.iter().filter(|(_, t)| *t == target);
+    let mut nodes: Vec<_> = all.map(|(n, _)| *n).collect();
+    let x = |node: &NodeId| app.ui.rect(*node).unwrap().x;
+    nodes.sort_by(|a, b| x(a).total_cmp(&x(b)));
+    nodes
+}
+
 #[test]
 fn the_page_says_who_has_what_copies_anew_and_ends_it() {
     let (r, places) = world();
@@ -130,8 +149,14 @@ fn the_page_says_who_has_what_copies_anew_and_ends_it() {
     choose(&mut app, "Verträge", SHARE_APP);
     choose(&mut app, "Verträge", SHARE_DEVICE);
     press(&mut app, Target::SharedPage);
-    assert_eq!(said(&app, &Target::Share(0)), "mousepad · Dokumente · seit 24.12.2026");
-    assert_eq!(said(&app, &Target::Share(1)), "KM One · Dokumente · seit 24.12.2026");
+    assert_eq!(
+        said(&app, &Target::Share(0)),
+        "mousepad · Dokumente · seit 24.12.2026"
+    );
+    assert_eq!(
+        said(&app, &Target::Share(1)),
+        "KM One · Dokumente · seit 24.12.2026"
+    );
     // a copy is made anew; what a device reads itself needs none
     assert!(app.built().node(&Target::ShareAgain(1)).is_none());
     places.borrow_mut().now = DAY + 3 * 86_400;
@@ -139,11 +164,17 @@ fn the_page_says_who_has_what_copies_anew_and_ends_it() {
     app.poll().unwrap();
     app.ui.layout();
     assert_eq!(places.borrow().shares.len(), 2);
-    assert_eq!(said(&app, &Target::Share(0)), "mousepad · Dokumente · seit 27.12.2026");
+    assert_eq!(
+        said(&app, &Target::Share(0)),
+        "mousepad · Dokumente · seit 27.12.2026"
+    );
     // the item is gone: the row says so, and shows the folder it lay in
     std::fs::remove_dir_all(r.path("documents/Verträge")).unwrap();
     press(&mut app, Target::SharedPage);
-    assert_eq!(said(&app, &Target::Share(1)), "KM One · Original nicht mehr da");
+    assert_eq!(
+        said(&app, &Target::Share(1)),
+        "KM One · Original nicht mehr da"
+    );
     assert!(app.built().node(&Target::ShareAgain(0)).is_none());
     press(&mut app, Target::Share(0));
     assert_eq!(app.state.folder, Loc::root(AreaId::Documents));
@@ -152,18 +183,22 @@ fn the_page_says_who_has_what_copies_anew_and_ends_it() {
     press(&mut app, Target::SharedPage);
     press(&mut app, Target::Unshare(0));
     assert_eq!(notice(&app), Some("files.notice.unshared"));
-    let left: Vec<String> = (places.borrow().shares.iter()).map(|s| s.target.clone()).collect();
+    let left: Vec<String> = (places.borrow().shares.iter())
+        .map(|s| s.target.clone())
+        .collect();
     assert_eq!(left, ["mesh:km1"]);
     press(&mut app, Target::Unshare(0));
     // nothing left: how it is done, and the way to a folder
     assert!(app.built().node(&Target::Share(0)).is_none());
     app.state.folder = Loc::root(AreaId::Home);
-    let places_of = app.state.places.iter().position(|a| *a == AreaId::Documents);
-    let start = Target::Place(places_of.unwrap());
-    let all = app.built().targets.iter().filter(|(_, t)| **t == start);
-    let mut nodes: Vec<_> = all.map(|(n, _)| *n).collect();
-    nodes.sort_by(|a, b| app.ui.rect(*a).unwrap().x.total_cmp(&app.ui.rect(*b).unwrap().x));
-    assert_eq!(nodes.len(), 2, "the sidebar and the button of the empty page");
+    let mut listed = app.state.places.iter();
+    let start = Target::Place(listed.position(|a| *a == AreaId::Documents).unwrap());
+    let nodes = nodes_of(&app, &start);
+    assert_eq!(
+        nodes.len(),
+        2,
+        "the sidebar and the button of the empty page"
+    );
     click(&mut app, nodes[1]);
     assert_eq!(app.state.folder, Loc::root(AreaId::Documents));
     assert_eq!(app.state.sides.over.page, Page::Folder);
@@ -182,7 +217,10 @@ fn go(app: &mut App, at: u32) {
 fn a_phone_reaches_the_areas_the_shares_and_the_devices() {
     let (r, places) = world();
     let mut app = start(&r, &places, Lang::De, PHONE);
-    assert!(app.built().node(&Target::SharedPage).is_none(), "no sidebar");
+    assert!(
+        app.built().node(&Target::SharedPage).is_none(),
+        "no sidebar"
+    );
     // (after the places, the drives, the trash and the start page)
     let first = (app.state.places.len() + app.state.drives.len()) as u32 + 2;
     go(&mut app, first);
@@ -253,7 +291,10 @@ fn the_page_and_the_menu_fit_in_every_language() {
             choose(&mut app, "Verträge", SHARE_DEVICE);
             choose(&mut app, "Budget 2027.xlsx", SHARE_DEVICE + 1);
             app.state.notice = None;
-            app.ui.toasts().into_iter().for_each(|t| app.ui.hide_toast(t));
+            app.ui
+                .toasts()
+                .into_iter()
+                .for_each(|t| app.ui.hide_toast(t));
             open_share_with(&mut app, "Verträge");
             for level in 0..2 {
                 let m = app.ui.menu_rect(level).unwrap();
@@ -267,7 +308,10 @@ fn the_page_and_the_menu_fit_in_every_language() {
                 let row = app.ui.rect(node(&app, &Target::Share(i))).unwrap();
                 let stop = app.ui.rect(node(&app, &Target::Unshare(i))).unwrap();
                 assert!(row.x >= 0.0 && row.x + row.w <= size.w, "{tag}: {row:?}");
-                assert!(stop.x >= row.x && stop.x + stop.w <= row.x + row.w, "{tag}: {stop:?}");
+                assert!(
+                    stop.x >= row.x && stop.x + stop.w <= row.x + row.w,
+                    "{tag}: {stop:?}"
+                );
             }
             shot(&mut app, to, &format!("SharedFolders-{tag}"));
             app.state.sides.over.page = Page::Device;

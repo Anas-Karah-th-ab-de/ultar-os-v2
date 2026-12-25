@@ -183,7 +183,10 @@ fn the_persons_wishes_reach_the_dialog_and_the_printer() {
     let (_, request, _) = got.recv_timeout(WAIT).unwrap();
     let media = request.get("media").unwrap();
     assert_eq!(media.strings().next(), Some("na_letter_8.5x11in"));
-    assert_eq!(request.get("print-quality").unwrap().values[0].1, [0, 0, 0, 5]);
+    assert_eq!(
+        request.get("print-quality").unwrap().values[0].1,
+        [0, 0, 0, 5]
+    );
     let now = call(&pdf, &Printers).unwrap().defaults;
     assert_eq!(now.printer, Some(added.id), "the one used last");
 }

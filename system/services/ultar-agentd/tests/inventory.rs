@@ -499,7 +499,12 @@ fn without_a_yes_no_confirmed_tool_reaches_its_service() {
                 assert_eq!(*seen.dialogs.lock().unwrap(), [tool.name]);
                 // a password only for what an administrator decides
                 let password = !seen.passwords.lock().unwrap().is_empty();
-                assert_eq!(password, ADMINISTRATIVE.contains(&tool.name), "{}", tool.name);
+                assert_eq!(
+                    password,
+                    ADMINISTRATIVE.contains(&tool.name),
+                    "{}",
+                    tool.name
+                );
                 let calls = seen.calls.lock().unwrap();
                 assert!(
                     !calls.iter().any(|c| c == wanted),
@@ -530,7 +535,13 @@ fn two_questions_are_the_only_ways_to_the_dialog() {
     let helper = Identity::new("system.agentd").unwrap();
     let may = |method: &str| shipped.may_call(&helper, Authenticate::SERVICE, method);
     assert!(may(Authenticate::METHOD) && may(AskConsent::METHOD));
-    for other in ["permission", "memory_forget", "doc_sign", "print", "handoff"] {
+    for other in [
+        "permission",
+        "memory_forget",
+        "doc_sign",
+        "print",
+        "handoff",
+    ] {
         assert!(!may(other), "{other}");
     }
     assert!(!shipped.may_register(&helper, Authenticate::SERVICE));

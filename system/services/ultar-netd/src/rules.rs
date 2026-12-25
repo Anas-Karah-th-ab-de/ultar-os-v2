@@ -6,7 +6,8 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use ultar_bus::messages::net::{
-    AppNetworks, AppRule, NetworkId, NetworkRole, NetworkRule, NetworkTrust, DOMAINS_MAX, METRIC_MAX,
+    AppNetworks, AppRule, NetworkId, NetworkRole, NetworkRule, NetworkTrust, DOMAINS_MAX,
+    METRIC_MAX,
 };
 use ultar_netproto::names::valid_ending;
 use ultar_svckit::store::{self, StoreError};
@@ -72,7 +73,10 @@ fn named(id: &NetworkId) -> bool {
 /// An ending as people write it (`*.Firma.example`, `.firma.example`, `firma.example.`).
 fn as_ending(typed: &str) -> String {
     let t = typed.trim();
-    let t = t.strip_prefix("*.").or_else(|| t.strip_prefix('.')).unwrap_or(t);
+    let t = t
+        .strip_prefix("*.")
+        .or_else(|| t.strip_prefix('.'))
+        .unwrap_or(t);
     t.strip_suffix('.').unwrap_or(t).to_ascii_lowercase()
 }
 
@@ -80,7 +84,11 @@ fn valid(rule: &NetworkRule) -> bool {
     let only_names = || {
         let automatic = NetworkRule::automatic(NetworkId::Vpn);
         let domains = rule.domains.clone();
-        *rule == NetworkRule { domains, ..automatic }
+        *rule
+            == NetworkRule {
+                domains,
+                ..automatic
+            }
     };
     named(&rule.network)
         && rule.metric.is_none_or(|m| (1..=METRIC_MAX).contains(&m))
@@ -234,7 +242,10 @@ pub fn installed(text: &str) -> Vec<(u32, String)> {
     let line = |l: &str| {
         let (uid, app) = l.split('#').next()?.split_once('=')?;
         let app = app.trim().strip_prefix('"')?.strip_suffix('"')?;
-        Some((uid.trim().parse().ok()?, plain(app).then(|| app.to_owned())?))
+        Some((
+            uid.trim().parse().ok()?,
+            plain(app).then(|| app.to_owned())?,
+        ))
     };
     text.lines().filter_map(line).collect()
 }

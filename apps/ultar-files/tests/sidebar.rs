@@ -50,12 +50,18 @@ fn names_of_the_places_and_drives_stand_in_full() {
         for size in [Size::new(832.0, 456.0), Size::new(1280.0, 800.0)] {
             let mut app = start(&r, &places, lang, size, &drives);
             let (side, row) = width(&app, &Target::Place(0));
-            assert!((SIDEBAR - 1.5..=SIDEBAR_MAX).contains(&side), "{lang:?}: {side}");
+            assert!(
+                (SIDEBAR - 1.5..=SIDEBAR_MAX).contains(&side),
+                "{lang:?}: {side}"
+            );
             let list = app.ui.parent(node(&app, &Target::Place(0))).unwrap();
             for (item, needs) in app.ui.item_widths(list).unwrap() {
                 let name = app.ui.a11y_node(item).unwrap().name;
                 assert!(needs <= row + 0.5, "{lang:?} {name:?}: {needs} of {row}");
-                assert!(app.ui.tooltip(item).is_none(), "said in full, nothing to add");
+                assert!(
+                    app.ui.tooltip(item).is_none(),
+                    "said in full, nothing to add"
+                );
             }
         }
     }
@@ -69,13 +75,25 @@ fn short_names_keep_the_width_of_the_boards_and_a_very_long_one_has_a_tooltip() 
     let app = start(&r, &places, Lang::Ar, size, &[]);
     assert!((width(&app, &Target::Place(0)).0 - SIDEBAR).abs() < 1.5);
     let long = "Sicherung der Familienfotos von 2009 bis 2026";
-    let app = start(&r, &places, Lang::De, size, &[(long, false), ("KURZ", false)]);
+    let app = start(
+        &r,
+        &places,
+        Lang::De,
+        size,
+        &[(long, false), ("KURZ", false)],
+    );
     assert!((width(&app, &Target::Drive(0)).0 - SIDEBAR_MAX).abs() < 1.5);
     let said = app.ui.tooltip(node(&app, &Target::Drive(0))).unwrap();
     assert!(said.resolve(app.ui.translator()).contains(long));
     assert!(app.ui.tooltip(node(&app, &Target::Drive(1))).is_none());
     // in a narrow window the items keep their room
-    let app = start(&r, &places, Lang::De, Size::new(660.0, 456.0), &[(long, false)]);
+    let app = start(
+        &r,
+        &places,
+        Lang::De,
+        Size::new(660.0, 456.0),
+        &[(long, false)],
+    );
     assert!(width(&app, &Target::Drive(0)).0 <= 660.0 * 0.35);
 }
 

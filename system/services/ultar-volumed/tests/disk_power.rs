@@ -94,7 +94,11 @@ fn cut_everywhere(disk: &Memory, steps: &[Step], old: Option<&[Part]>, new: &[Pa
             tried += 1;
         }
     }
-    assert_eq!(parts(&safe).as_deref(), Some(new), "all was flushed at the end");
+    assert_eq!(
+        parts(&safe).as_deref(),
+        Some(new),
+        "all was flushed at the end"
+    );
     tried
 }
 

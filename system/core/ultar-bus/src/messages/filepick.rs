@@ -253,7 +253,10 @@ mod tests {
         assert_eq!(split_places(&own), (own.as_str(), None));
         let odd = with_places(&asked, &["../x".to_owned(), "Trash".to_owned()]);
         assert_eq!(split_places(&odd), (asked.as_str(), Some(Vec::new())));
-        assert_eq!(split_places("files://home/a&in=b"), ("files://home/a&in=b", None));
+        assert_eq!(
+            split_places("files://home/a&in=b"),
+            ("files://home/a&in=b", None)
+        );
     }
 
     #[test]

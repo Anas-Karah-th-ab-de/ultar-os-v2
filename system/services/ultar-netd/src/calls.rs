@@ -6,16 +6,16 @@ use crate::dns;
 use crate::service::NetService;
 use crate::wifi::core::{Command, Reply, ScanAnswer, Seen};
 use crate::wifi::driver::{IpLayer, LinuxIp, UltarIp, WifiDriver};
-use crate::wifi::saved::Saved;
 use crate::wifi::host::HostDriver;
+use crate::wifi::saved::Saved;
 use crate::wifi::{worker, Card, Cards, Hosting, WifiCore};
 use crate::wifi_cards::Several;
 use serde::Serialize;
 use std::path::PathBuf;
 use ultar_bus::messages::net::{
-    Connect, Disconnect, Forget, Join, JoinOutcome, JoinReply, Known, KnownReply, Leave, NetOutcome,
-    NetReply, Network, NetworkInfo, Networks, NetworksReply, Scan, ScanReply, WifiLink, WifiPhase,
-    WifiSecurity,
+    Connect, Disconnect, Forget, Join, JoinOutcome, JoinReply, Known, KnownReply, Leave,
+    NetOutcome, NetReply, Network, NetworkInfo, Networks, NetworksReply, Scan, ScanReply, WifiLink,
+    WifiPhase, WifiSecurity,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_hal_netlink::nl80211::Nl80211;

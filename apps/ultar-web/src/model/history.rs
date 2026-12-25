@@ -179,7 +179,10 @@ mod tests {
         let path = dir.join("h.tsv");
         std::fs::write(&path, "https://old.example/\tAlt\t3\n").unwrap();
         let mut h = History::load(&path).unwrap();
-        assert_eq!((h.recent().next().unwrap().visits, h.entries[0].when), (3, 0));
+        assert_eq!(
+            (h.recent().next().unwrap().visits, h.entries[0].when),
+            (3, 0)
+        );
         h.visit_at("https://a.example/", "A", 1_000);
         h.visit_at("https://b.example/", "B", 5_000);
         h.save(&path).unwrap();

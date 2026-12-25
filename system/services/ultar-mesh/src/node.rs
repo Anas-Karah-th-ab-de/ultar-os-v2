@@ -13,8 +13,8 @@ use std::path::PathBuf;
 use std::time::Instant;
 use ultar_bus::messages::agent::Step;
 use ultar_bus::messages::mesh::{
-    Capability, ClipboardRemote, DeviceKind, HandoffIncoming, HandoffProgress, MeshState,
-    Peer, RefusalReason, Right,
+    Capability, ClipboardRemote, DeviceKind, HandoffIncoming, HandoffProgress, MeshState, Peer,
+    RefusalReason, Right,
 };
 
 /// What this device is.

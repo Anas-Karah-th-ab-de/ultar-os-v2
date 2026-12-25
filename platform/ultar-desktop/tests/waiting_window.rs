@@ -53,7 +53,10 @@ fn the_tile_carries_the_mark_and_says_it() {
         h.apply(Outcome::surfaces());
         let (marked, runs) = tile(&h.bar, &TERMINAL, lang);
         assert!(!marked, "{lang:?}");
-        assert!(name != runs && !name.contains("desk."), "{lang:?}: {name} / {runs}");
+        assert!(
+            name != runs && !name.contains("desk."),
+            "{lang:?}: {name} / {runs}"
+        );
     }
 }
 

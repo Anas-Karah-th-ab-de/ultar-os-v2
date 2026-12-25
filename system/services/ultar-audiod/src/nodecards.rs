@@ -69,7 +69,8 @@ fn other_name(id: &str) -> String {
     match id.strip_prefix("usb") {
         Some(number) => format!("USB Audio {number}"),
         None => {
-            let state = std::fs::read_to_string(ultar_hal_linux::sound::node::DISPLAY_STATE).unwrap_or_default();
+            let state = std::fs::read_to_string(ultar_hal_linux::sound::node::DISPLAY_STATE)
+                .unwrap_or_default();
             monitor_name(&state).to_owned()
         }
     }

@@ -136,7 +136,10 @@ impl BusTools<'_> {
             if office::tool_name_ok(kind) {
                 return self.office_tool(kind);
             }
-            return done(false, "kind is docx, xlsx, pptx or app, or the name of one tool");
+            return done(
+                false,
+                "kind is docx, xlsx, pptx or app, or the name of one tool",
+            );
         };
         let list = match self.office(&Tools { kind: family }, CALL_TIME) {
             Ok(list) => list.tools,
@@ -165,7 +168,11 @@ impl BusTools<'_> {
         match self.office_describes(name) {
             Ok(Some(tool)) => {
                 let schema = serde_json::from_str(&tool.schema).unwrap_or_default();
-                let door = if tool.changes { "office_change" } else { "office_read" };
+                let door = if tool.changes {
+                    "office_change"
+                } else {
+                    "office_read"
+                };
                 let about = &tool.about;
                 let told = schema::told(&schema);
                 done(true, &format!("{name} ({door}): {about} args: {told}"))
@@ -185,12 +192,7 @@ impl BusTools<'_> {
         told
     }
 
-    fn office_result(
-        &self,
-        place: &str,
-        reply: Result<Reply, BusError>,
-        reads: bool,
-    ) -> Outcome {
+    fn office_result(&self, place: &str, reply: Result<Reply, BusError>, reads: bool) -> Outcome {
         match reply {
             Ok(reply) if !reply.error.is_empty() => {
                 done(false, &self.office_says_no(place, &reply.error))

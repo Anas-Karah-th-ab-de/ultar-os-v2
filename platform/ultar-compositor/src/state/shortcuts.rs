@@ -161,8 +161,7 @@ impl State {
     fn cycle_windows(&mut self, back: bool) {
         let focus = self.focus;
         let all = !self.config.rules.cycle_here;
-        let other =
-            |w: &super::Window| Some(w.key) != focus && w.mapped && (all || w.place.shown);
+        let other = |w: &super::Window| Some(w.key) != focus && w.mapped && (all || w.place.shown);
         let found = if back {
             self.windows.iter().position(other)
         } else {

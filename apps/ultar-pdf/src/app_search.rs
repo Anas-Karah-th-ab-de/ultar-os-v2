@@ -70,11 +70,7 @@ impl App {
     }
 
     /// Scrolls so that the box `r` of `page` is in view (a third from the top).
-    pub(crate) fn reveal(
-        &mut self,
-        page: usize,
-        r: (f32, f32, f32, f32),
-    ) -> Result<(), UiError> {
+    pub(crate) fn reveal(&mut self, page: usize, r: (f32, f32, f32, f32)) -> Result<(), UiError> {
         let (vw, vh) = self.view_px();
         let (Some(row), Some(size)) = (
             self.view.layout.rows.get(page).copied(),

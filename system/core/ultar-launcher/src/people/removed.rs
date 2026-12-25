@@ -165,7 +165,11 @@ fn folder_name(
             return Ok(kept);
         }
     }
-    let title = format!("{} {}", words(lang, "launcher.people.files_of"), plain(name));
+    let title = format!(
+        "{} {}",
+        words(lang, "launcher.people.files_of"),
+        plain(name)
+    );
     let free = (1..MAX_FOLDERS)
         .map(|n| numbered(title.trim(), n))
         .find(|n| std::fs::symlink_metadata(documents.join(n)).is_err())

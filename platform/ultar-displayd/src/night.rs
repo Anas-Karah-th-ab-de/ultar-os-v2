@@ -95,11 +95,7 @@ impl Night {
             let (from, to) = self.night(of);
             if (from..to).contains(&now) {
                 let part = (now - from).min(to - now).min(SLOWLY);
-                let wait = if part < SLOWLY {
-                    60
-                } else {
-                    to - SLOWLY - now
-                };
+                let wait = if part < SLOWLY { 60 } else { to - SLOWLY - now };
                 return (self.kelvin_at(part), Some(wait.max(60) as u64));
             }
             if from > now {
@@ -176,7 +172,10 @@ mod tests {
         let warm = SettingValue::Integer(2700);
         n.take("display.night_light.temperature", &warm);
         assert_eq!(n.at(june(12, 0)), (2700, None));
-        n.take("display.night_light.temperature", &SettingValue::Integer(6500));
+        n.take(
+            "display.night_light.temperature",
+            &SettingValue::Integer(6500),
+        );
         assert_eq!(n.at(june(12, 0)), (6500, None));
     }
 
@@ -191,7 +190,10 @@ mod tests {
         // it comes slowly: a step a minute
         let (first, wait) = n.at(june(19, 38));
         let (later, _) = n.at(june(19, 53));
-        assert!(6500 > first && first > later && later > 4000, "{first} {later}");
+        assert!(
+            6500 > first && first > later && later > 4000,
+            "{first} {later}"
+        );
         assert_eq!(wait, Some(60));
         let (full, wait) = n.at(june(22, 0));
         assert_eq!(full, 4000);
@@ -234,7 +236,12 @@ mod tests {
     /// through a whole day without missing a change.
     #[test]
     fn a_day_goes_by_without_a_jump() {
-        for zone in ["Asia/Damascus", "Europe/Berlin", "Australia/Sydney", "Etc/UTC"] {
+        for zone in [
+            "Asia/Damascus",
+            "Europe/Berlin",
+            "Australia/Sydney",
+            "Etc/UTC",
+        ] {
             let n = night("sunset_to_sunrise", zone);
             let (mut now, end) = (june(0, 0), june(48, 0));
             let (mut before, mut looks) = (n.at(now).0, 0);

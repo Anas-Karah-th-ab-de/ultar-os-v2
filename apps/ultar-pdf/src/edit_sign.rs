@@ -71,7 +71,9 @@ impl App {
     fn sign_with(
         &mut self,
         page: usize,
-        prepare: impl FnOnce(&Arc<Vec<u8>>, &Signing<'_>) -> Result<Prepared, EditError> + Send + 'static,
+        prepare: impl FnOnce(&Arc<Vec<u8>>, &Signing<'_>) -> Result<Prepared, EditError>
+            + Send
+            + 'static,
     ) -> Result<(), UiError> {
         let Some(port) = self.system.signer.clone() else {
             return Ok(());

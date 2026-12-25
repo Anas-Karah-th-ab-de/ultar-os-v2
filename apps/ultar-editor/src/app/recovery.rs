@@ -95,7 +95,10 @@ impl Editor {
             let up = p.components().any(|c| c == Component::ParentDir);
             p.starts_with(&self.areas) && !up
         };
-        let here = entry.path.as_deref().is_some_and(|p| inside(p) && p.is_file());
+        let here = entry
+            .path
+            .as_deref()
+            .is_some_and(|p| inside(p) && p.is_file());
         let tab = tabs::Tab {
             recovery,
             waiting: Some(entry),

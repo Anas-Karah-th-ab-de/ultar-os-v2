@@ -327,7 +327,11 @@ impl Toolbox for BusTools<'_> {
         self.after_change(tool, call, before, &outcome);
         if reason.is_some() {
             let failed = outcome.0 == StepOutcome::Failed;
-            let vain = if failed { self.vain.load(SeqCst) + 1 } else { 0 };
+            let vain = if failed {
+                self.vain.load(SeqCst) + 1
+            } else {
+                0
+            };
             self.vain.store(vain, SeqCst);
         }
         outcome

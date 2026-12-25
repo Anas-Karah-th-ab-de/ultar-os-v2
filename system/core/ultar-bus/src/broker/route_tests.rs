@@ -255,7 +255,9 @@ fn a_value_kept_with_its_sender_ends_with_that_connection() {
         .feed(2, envelope(Kind::Subscribe, 7, "shell.*"))
         .unwrap();
     expect_ack(&launcher, 7);
-    bench.feed(1, event(1, "shell.windows", kept, &[1])).unwrap();
+    bench
+        .feed(1, event(1, "shell.windows", kept, &[1]))
+        .unwrap();
     bench
         .feed(1, event(2, "shell.mode", FLAG_RETAIN | FLAG_ACK, &[2]))
         .unwrap();
@@ -281,7 +283,10 @@ fn a_value_kept_with_its_sender_ends_with_that_connection() {
         (Kind::Event, "shell.windows", FLAG_WITH_SENDER)
     );
     assert!(ended.payload.is_empty() && launcher.next().is_none());
-    assert!(other.next().is_none(), "only who follows the topic hears it");
+    assert!(
+        other.next().is_none(),
+        "only who follows the topic hears it"
+    );
     bench
         .feed(3, envelope(Kind::Subscribe, 9, "shell.*"))
         .unwrap();
@@ -296,8 +301,12 @@ fn a_new_sender_takes_the_value_over() {
     let mut bench = Bench::open();
     let (_old, _new) = (bench.join(1, "system.shell"), bench.join(2, "system.shell"));
     let launcher = bench.join(3, "system.launcher");
-    bench.feed(1, event(0, "shell.windows", kept, &[1])).unwrap();
-    bench.feed(2, event(0, "shell.windows", kept, &[2])).unwrap();
+    bench
+        .feed(1, event(0, "shell.windows", kept, &[1]))
+        .unwrap();
+    bench
+        .feed(2, event(0, "shell.windows", kept, &[2]))
+        .unwrap();
     bench.state.remove_conn(1);
     bench
         .feed(3, envelope(Kind::Subscribe, 5, "shell.windows"))

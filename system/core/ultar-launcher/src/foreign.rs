@@ -429,6 +429,9 @@ mod tests {
         assert!(env.contains(&("USER".into(), "app".into())));
         let env = environment("xx", "/usr/lib/ultar/wine/ultar-wine-app");
         assert!(env.contains(&("LANG".into(), "ar_SY.UTF-8".into())));
-        assert!(env.contains(&("USER".into(), "wine".into())), "C:\\users\\wine stays");
+        assert!(
+            env.contains(&("USER".into(), "wine".into())),
+            "C:\\users\\wine stays"
+        );
     }
 }

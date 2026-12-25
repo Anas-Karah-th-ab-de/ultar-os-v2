@@ -112,7 +112,10 @@ mod tests {
                 state: ExternalState::Waiting,
             }],
         };
-        assert_eq!(decode::<ExternalDevices>(&encode(&list).unwrap()).unwrap(), list);
+        assert_eq!(
+            decode::<ExternalDevices>(&encode(&list).unwrap()).unwrap(),
+            list
+        );
         let no = ExternalReply {
             refused: Some(Refusal {
                 kind: RefusalKind::WrongPhase,
@@ -120,7 +123,10 @@ mod tests {
             }),
         };
         assert_eq!(decode::<ExternalReply>(&encode(&no).unwrap()).unwrap(), no);
-        assert_eq!((External::SERVICE, External::METHOD), ("devices", "external"));
+        assert_eq!(
+            (External::SERVICE, External::METHOD),
+            ("devices", "external")
+        );
         assert_eq!(AllowExternal::METHOD, "allow_external");
         assert_eq!(ForbidExternal::METHOD, "forbid_external");
         assert_eq!(ExternalDevices::TOPIC, "devices.external_state");

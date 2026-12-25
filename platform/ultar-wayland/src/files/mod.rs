@@ -280,12 +280,7 @@ impl Askers {
 
 /// Everything between the program, the launcher and the worker, until the program ended and
 /// the worker has put the last save away.
-fn serve(
-    (bus, slips): (Bus, Option<Slips>),
-    mut line: Line,
-    worker: Worker,
-    ended: &UnixStream,
-) {
+fn serve((bus, slips): (Bus, Option<Slips>), mut line: Line, worker: Worker, ended: &UnixStream) {
     let (windows, mut late) = (slips.is_some(), false);
     let portal = Portal::default();
     let mut askers = Askers { bus, portal, slips };

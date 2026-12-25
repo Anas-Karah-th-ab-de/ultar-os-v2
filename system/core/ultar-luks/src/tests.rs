@@ -231,7 +231,9 @@ fn first_version(hash: Hash, len: usize) -> (Vec<u8>, Vec<u8>) {
 fn drive(bytes: &[u8], pass: &[u8]) -> Result<Volume, Error> {
     let mut read = |at: u64, buf: &mut [u8]| {
         let at = at as usize;
-        let from = bytes.get(at..at + buf.len()).ok_or(Error::Header("short"))?;
+        let from = bytes
+            .get(at..at + buf.len())
+            .ok_or(Error::Header("short"))?;
         buf.copy_from_slice(from);
         Ok(())
     };
@@ -261,7 +263,10 @@ fn a_volume_of_the_first_version_opens() {
 fn a_drive_of_ours_opens_as_a_drive_and_never_again_once_its_keys_are_gone() {
     let f = format(PASS, &Params::TEST).unwrap();
     let v = drive(&f.metadata, PASS).unwrap();
-    assert_eq!((&v.key[..], v.offset, v.block), (&f.key[..], DATA_OFFSET, 512));
+    assert_eq!(
+        (&v.key[..], v.offset, v.block),
+        (&f.key[..], DATA_OFFSET, 512)
+    );
     let path = std::env::temp_dir().join(format!("ultar-luks-keys-{}", std::process::id()));
     let mut whole = f.metadata.clone();
     whole.resize(DATA_OFFSET as usize, 0);
@@ -283,7 +288,11 @@ fn a_drive_of_ours_opens_as_a_drive_and_never_again_once_its_keys_are_gone() {
         buf.copy_from_slice(&f.metadata[at as usize..at as usize + buf.len()]);
         Ok(())
     };
-    assert_eq!(memory_needed(&mut read), Ok(1 << 20), "Params::TEST: 1024 KiB");
+    assert_eq!(
+        memory_needed(&mut read),
+        Ok(1 << 20),
+        "Params::TEST: 1024 KiB"
+    );
 }
 
 /// Blocks of 4096 bytes: the tweak is still the number of the 512-byte sector.

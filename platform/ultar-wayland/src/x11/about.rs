@@ -82,15 +82,21 @@ pub fn read(
     let above = AtomEnum::WM_TRANSIENT_FOR;
     let cookie = conn.get_property(false, window, above, AtomEnum::WINDOW, 0, 1)?;
     let first = |r: x11rb::protocol::xproto::GetPropertyReply| r.value32()?.next();
-    about.above = answered(cookie.reply())?.and_then(first).filter(|w| *w != 0);
+    about.above = answered(cookie.reply())?
+        .and_then(first)
+        .filter(|w| *w != 0);
     let motif = atoms._MOTIF_WM_HINTS;
     let cookie = conn.get_property(false, window, motif, motif, 0, 5)?;
     let motif = answered(cookie.reply())?;
-    let motif: Vec<u32> = motif.and_then(|r| Some(r.value32()?.collect())).unwrap_or_default();
+    let motif: Vec<u32> = motif
+        .and_then(|r| Some(r.value32()?.collect()))
+        .unwrap_or_default();
     about.bare = matches!(motif[..], [flags, _, 0, ..] if flags & MOTIF_DECORATIONS != 0);
     let cookie = conn.get_property(false, window, atoms.WM_PROTOCOLS, AtomEnum::ATOM, 0, 32)?;
     let known = answered(cookie.reply())?;
-    let known: Vec<u32> = known.and_then(|r| Some(r.value32()?.collect())).unwrap_or_default();
+    let known: Vec<u32> = known
+        .and_then(|r| Some(r.value32()?.collect()))
+        .unwrap_or_default();
     let hints = answered(WmHints::get(conn, window)?.reply())?.flatten();
     Ok(Manners {
         input: hints.and_then(|h| h.input).unwrap_or(true),

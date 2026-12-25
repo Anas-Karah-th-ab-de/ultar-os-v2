@@ -116,13 +116,17 @@ pub fn check(admin: &Client) -> Result<(), String> {
     let mut last = String::new();
     while !open.is_empty() {
         if Instant::now() > deadline {
-            return Err(format!("services not up as their files say: {open:?} {last}"));
+            return Err(format!(
+                "services not up as their files say: {open:?} {last}"
+            ));
         }
         let services = crate::running(admin);
         // services that run only while somebody needs them are not started with the system
         let woken = |name: &str| ASLEEP.contains(&name) && !may_wake(name, &services);
         if let Some((name, _, _)) = services.iter().find(|s| woken(&s.0)) {
-            return Err(format!("{name} should sleep and was started with the system"));
+            return Err(format!(
+                "{name} should sleep and was started with the system"
+            ));
         }
         let table = source.kernel_rights_table();
         match table.map_or(Ok(()), |table| check_once(&table, &services)) {

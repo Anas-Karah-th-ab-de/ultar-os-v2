@@ -367,11 +367,7 @@ impl Service for MeshService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![
-            LlmState::TOPIC,
-            SessionState::TOPIC,
-            RemovedAccounts::TOPIC,
-        ]
+        vec![LlmState::TOPIC, SessionState::TOPIC, RemovedAccounts::TOPIC]
     }
 
     fn tick_every(&self) -> Option<Duration> {

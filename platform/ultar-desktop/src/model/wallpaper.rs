@@ -55,9 +55,8 @@ impl Picture {
         let mut file = File::open(person_file(state, user, FILE)?).ok()?;
         let mut head = [0; HEAD];
         file.read_exact(&mut head).ok()?;
-        let number = |at: usize| {
-            u32::from_le_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]])
-        };
+        let number =
+            |at: usize| u32::from_le_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]]);
         let size = Wallpaper {
             width: number(4),
             height: number(8),
@@ -171,7 +170,10 @@ mod tests {
         let (reader, _writer) = std::io::pipe().unwrap();
         let pipe = File::from(std::os::fd::OwnedFd::from(reader));
         assert_eq!(Picture::receive(picture.size, pipe), None);
-        assert_eq!(Picture::receive(picture.size, File::open("/dev/zero").unwrap()), None);
+        assert_eq!(
+            Picture::receive(picture.size, File::open("/dev/zero").unwrap()),
+            None
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -326,7 +326,10 @@ fn an_ordinary_step_of_the_helper_needs_a_yes_and_no_password() {
     assert_eq!(reply(d.tick(ANSWER_WITHIN_MS)), denied);
     // an answer of another kind is no yes
     d.ask(4, ask(), 0);
-    assert_eq!(reply(d.answer(Answer::Permission(Decision::AllowAlways))), denied);
+    assert_eq!(
+        reply(d.answer(Answer::Permission(Decision::AllowAlways))),
+        denied
+    );
     assert!(may_ask_consent("system.agentd"));
     for other in ["system.mesh", "system.shell", "app.settings", "app.store"] {
         assert!(!may_ask_consent(other), "{other}");

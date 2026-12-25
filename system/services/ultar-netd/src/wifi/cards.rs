@@ -63,7 +63,10 @@ impl Cards {
         for core in &mut self.cores {
             // (one with a network of its own is no station's just now)
             let own = |i: &WifiInterface| self.own.card() == Some(i.name.as_str());
-            let still = core.interface().filter(|i| there.contains(i) || own(i)).cloned();
+            let still = core
+                .interface()
+                .filter(|i| there.contains(i) || own(i))
+                .cloned();
             core.hold(still);
         }
         for card in there {
@@ -75,6 +78,7 @@ impl Cards {
             } else if self.cores.len() < MOST {
                 if let Some(mut core) = self.maker.as_mut().and_then(|m| m()) {
                     core.hold(Some(card));
+                    core.roam.on = self.own.roaming;
                     self.cores.push(core);
                 }
             }
@@ -137,7 +141,9 @@ impl Cards {
             let c = &self.cores[*i];
             let seen = c.seen();
             let signal = seen.iter().filter(|s| s.ssid == ssid);
-            let best = signal.map(|s| choose::rank(s.bss.freq_mhz, s.bss.signal_mbm)).max();
+            let best = signal
+                .map(|s| choose::rank(s.bss.freq_mhz, s.bss.signal_mbm))
+                .max();
             // (one that has not looked around yet may see it)
             let can = best.is_some() || seen.is_empty();
             (c.present(), can, c.busy_with().is_none(), best, Reverse(*i))
@@ -164,9 +170,10 @@ impl Cards {
             Command::SetAuto(..) => 0,
             Command::Cards => return self.look(),
             Command::Host(..) => return self.for_several(command, now),
-            Command::Leave(..) | Command::Scan(_) | Command::Disconnect(_) | Command::Radio(_) => {
+            Command::Leave(..) | Command::Scan(_) | Command::Disconnect(_) => {
                 return self.for_several(command, now)
             }
+            Command::Radio(_) | Command::Roaming(_) => return self.for_several(command, now),
         };
         self.on(i, |c| c.command(command, now));
     }
@@ -203,6 +210,7 @@ impl Cards {
                 });
             }
             Command::Radio(on) => self.radio(on, now),
+            Command::Roaming(on) => self.roaming(on),
             Command::Host(order, plan) => self.host(order, plan, now),
             other => self.on(0, |c| c.command(other, now)),
         }

@@ -119,7 +119,11 @@ mod tests {
             assert_eq!(parse(typed, 10), None, "{typed}");
         }
         let many: Vec<String> = (0..=MAX_RANGES).map(|n| (2 * n + 1).to_string()).collect();
-        assert_eq!(parse(&many.join(","), 1_000), None, "more parts than a job may have");
+        assert_eq!(
+            parse(&many.join(","), 1_000),
+            None,
+            "more parts than a job may have"
+        );
         assert!(parse(&many[1..].join(","), 1_000).is_some());
     }
 }

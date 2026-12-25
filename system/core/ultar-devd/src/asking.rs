@@ -86,7 +86,13 @@ impl Asker {
         for topic in [SessionState::TOPIC, LockStatus::TOPIC, InvokedHint::TOPIC] {
             follow(&client, topic, out.clone(), bell.clone())?;
         }
-        Ok(Self { client, heard, bell, somebody: false, locked: false })
+        Ok(Self {
+            client,
+            heard,
+            bell,
+            somebody: false,
+            locked: false,
+        })
     }
 
     /// Rings when something was heard.
@@ -199,6 +205,9 @@ mod tests {
         let ids: Vec<&str> = post.actions.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(ids, [ALLOW, DENY]);
         device.name.clear();
-        assert_eq!(question(&device).title, Text::key("devd.external.title.unnamed"));
+        assert_eq!(
+            question(&device).title,
+            Text::key("devd.external.title.unnamed")
+        );
     }
 }

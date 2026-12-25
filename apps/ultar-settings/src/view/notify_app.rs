@@ -39,14 +39,16 @@ fn is_on(item: Option<&ItemInfo>) -> bool {
 /// What holds for an app, in one line.
 fn summary(state: &State, app: &str) -> Label {
     let on = |what: &str| is_on(item(state, app, what));
-    k(match (on("enabled"), on("banner"), on("sound"), on("important")) {
-        (false, ..) => "app.settings.notify.state.off",
-        (_, false, false, _) => "app.settings.notify.state.list",
-        (_, false, true, _) => "app.settings.notify.state.no_banner",
-        (_, true, false, _) => "app.settings.notify.state.silent",
-        (_, true, true, true) => "app.settings.notify.state.important",
-        _ => "app.settings.notify.state.on",
-    })
+    k(
+        match (on("enabled"), on("banner"), on("sound"), on("important")) {
+            (false, ..) => "app.settings.notify.state.off",
+            (_, false, false, _) => "app.settings.notify.state.list",
+            (_, false, true, _) => "app.settings.notify.state.no_banner",
+            (_, true, false, _) => "app.settings.notify.state.silent",
+            (_, true, true, true) => "app.settings.notify.state.important",
+            _ => "app.settings.notify.state.on",
+        },
+    )
 }
 
 /// The installed apps below the rows of the area's page, by name.

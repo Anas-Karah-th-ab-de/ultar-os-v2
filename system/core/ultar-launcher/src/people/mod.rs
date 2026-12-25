@@ -383,9 +383,12 @@ impl Launcher {
         let mut guard = lock(&self.core);
         let core = &mut *guard;
         let state_dir = core.config.paths.state_dir.clone();
-        let done = core
-            .people
-            .hand_over(&mut core.store, &state_dir, (&to, owner.unwrap_or(uid)), step);
+        let done = core.people.hand_over(
+            &mut core.store,
+            &state_dir,
+            (&to, owner.unwrap_or(uid)),
+            step,
+        );
         self.person_changed(core);
         if done.is_err() {
             return PersonOutcome::Failed;

@@ -326,7 +326,11 @@ fn on_a_phone_the_bar_names_the_asking_app_and_stays_inside() {
     for lang in [Lang::Ar, Lang::De, Lang::En] {
         for (purpose, start, who) in [
             (Purpose::Edit, "files://documents/", "editor"),
-            (Purpose::Save, "files://documents/Bericht.docx", "acme.notes"),
+            (
+                Purpose::Save,
+                "files://documents/Bericht.docx",
+                "acme.notes",
+            ),
         ] {
             let uri = with_asker(&request(start, purpose), who);
             let (mut app, _) = app(&root, Mode::Window, lang, Some(&uri));

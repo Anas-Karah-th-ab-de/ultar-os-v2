@@ -4,9 +4,10 @@
 use super::{AudioCall, ConnectPort, FakeConnect, JoinCall, NetCall};
 use crate::service::{PortError, PortResult};
 use ultar_bus::messages::audio::{AppOutput, AppVolume, Output, RoutesReply};
+use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::{
-    AddressMethod, Ipv4Config, Ipv4Trial, Ipv6Address, Ipv6Config, Ipv6Origin, Ipv6State,
-    JoinOutcome, LinkState, NetworkInfo, SavedNetwork,
+    AddressMethod, Hotspot, HotspotPhase, Ipv4Config, Ipv4Trial, Ipv6Address, Ipv6Config,
+    Ipv6Origin, Ipv6State, JoinOutcome, LinkState, NetworkInfo, SavedNetwork, SetHotspot,
 };
 
 impl FakeConnect {
@@ -73,7 +74,27 @@ impl FakeConnect {
                 self.end_trial(&interface);
             }
             NetCall::Ipv6(interface, config) => self.set_ipv6(interface, config)?,
+            NetCall::Hotspot(set) => self.set_hotspot(*set)?,
             _ => return Err(PortError::Failed),
+        }
+        Ok(())
+    }
+
+    fn set_hotspot(&self, set: SetHotspot) -> PortResult<()> {
+        let SetHotspot { on, settings, password } = set;
+        let named = settings.clone().unwrap_or_default();
+        let on_card = named.interface.unwrap_or_default();
+        let secret = if password.is_some() { " new password" } else { "" };
+        self.change(format!(
+            "net.set_hotspot {on} {on_card} {:?} {:?} lan={} start={}{secret}",
+            named.ssid, named.band, named.lan, named.at_start
+        ))?;
+        let rules = &mut self.0.borrow_mut().system.connect.rules;
+        rules.hotspot_password = password.or(rules.hotspot_password.take());
+        if let Some(h) = rules.hotspot.as_mut() {
+            h.settings = settings.unwrap_or_else(|| h.settings.clone());
+            h.phase = [HotspotPhase::Off, HotspotPhase::Starting][usize::from(on)];
+            h.problem = None;
         }
         Ok(())
     }
@@ -236,6 +257,16 @@ impl ConnectPort for FakeConnect {
         state.ok_or(PortError::Unavailable)
     }
 
+    fn hotspot(&mut self) -> PortResult<Hotspot> {
+        let state = self.0.borrow().system.connect.rules.hotspot.clone();
+        state.ok_or(PortError::Unavailable)
+    }
+
+    fn hotspot_password(&mut self) -> PortResult<Option<Secret>> {
+        self.change("net.hotspot_password".into())?;
+        Ok(self.0.borrow().system.connect.rules.hotspot_password.clone())
+    }
+
     fn sound_routes(&mut self) -> PortResult<RoutesReply> {
         let routes = self.0.borrow().system.connect.rules.sound.clone();
         routes.ok_or(PortError::Unavailable)
@@ -305,14 +336,9 @@ impl ConnectPort for FakeConnect {
                 self.change(format!("audio.set_output {id}"))?;
                 let mut w = self.0.borrow_mut();
                 Self::pick(&mut w.system.connect.outputs, &id);
-                let name = w
-                    .system
-                    .connect
-                    .outputs
-                    .iter()
-                    .flatten()
-                    .find(|o| o.id == id);
-                let name = name.map(|o| o.name.clone()).unwrap_or_default();
+                let mut known = w.system.connect.outputs.iter().flatten();
+                let name = known.find(|o| o.id == id).map(|o| o.name.clone());
+                let name = name.unwrap_or_default();
                 if let Some(a) = w.audio.as_mut() {
                     a.output_id = Some(id);
                     a.output_name = name;
@@ -341,7 +367,8 @@ impl ConnectPort for FakeConnect {
                 self.change(format!("audio.set_app_output {app} {output:?}"))?;
                 if let Some(r) = self.0.borrow_mut().system.connect.rules.sound.as_mut() {
                     r.apps.retain(|a| a.app != app);
-                    r.apps.extend(output.map(|output| AppOutput { app, output }));
+                    r.apps
+                        .extend(output.map(|output| AppOutput { app, output }));
                 }
             }
         }
@@ -377,6 +404,14 @@ impl ConnectPort for crate::service::fake::Fake {
 
     fn ipv6(&mut self) -> PortResult<Ipv6State> {
         FakeConnect(self.0.clone()).ipv6()
+    }
+
+    fn hotspot(&mut self) -> PortResult<Hotspot> {
+        FakeConnect(self.0.clone()).hotspot()
+    }
+
+    fn hotspot_password(&mut self) -> PortResult<Option<Secret>> {
+        FakeConnect(self.0.clone()).hotspot_password()
     }
 
     fn sound_routes(&mut self) -> PortResult<RoutesReply> {

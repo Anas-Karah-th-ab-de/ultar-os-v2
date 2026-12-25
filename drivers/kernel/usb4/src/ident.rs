@@ -110,7 +110,11 @@ const TUNNEL_PORTS: &[[u16; 4]] = &[
 /// Which USB4 port's PCIe tunnel ends at this root port, counted over the host interfaces.
 pub fn tunnel_port(vendor: u16, device: u16) -> Option<u8> {
     let of = |l: &[u16; 4]| l.iter().position(|d| *d == device);
-    TUNNEL_PORTS.iter().filter(|_| vendor == INTEL).find_map(of).map(|n| n as u8)
+    TUNNEL_PORTS
+        .iter()
+        .filter(|_| vendor == INTEL)
+        .find_map(of)
+        .map(|n| n as u8)
 }
 
 /// The model for a device id.
@@ -144,10 +148,16 @@ mod t {
 
     #[test]
     fn root_ports_behind_the_usb4_ports() {
-        assert_eq!([0x7ec2, 0x7ec3].map(|d| lookup(0x8086, d).unwrap().number), [0, 1]);
+        assert_eq!(
+            [0x7ec2, 0x7ec3].map(|d| lookup(0x8086, d).unwrap().number),
+            [0, 1]
+        );
         let ports = [0x7ec4, 0x7ec5, 0x7ec6, 0x7ec7].map(|d| tunnel_port(0x8086, d));
         assert_eq!(ports, [Some(0), Some(1), Some(2), Some(3)]);
         // an ordinary root port of the same machine, and the same number of somebody else
-        assert_eq!((tunnel_port(0x8086, 0x7e38), tunnel_port(0x1b36, 0x7ec4)), (None, None));
+        assert_eq!(
+            (tunnel_port(0x8086, 0x7e38), tunnel_port(0x1b36, 0x7ec4)),
+            (None, None)
+        );
     }
 }

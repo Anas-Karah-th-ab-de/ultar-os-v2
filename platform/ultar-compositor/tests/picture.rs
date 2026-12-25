@@ -168,12 +168,12 @@ fn colours_go_over_what_is_shown_and_not_over_what_is_captured() {
     assert_eq!(comp.presented(first).unwrap().data(), plain);
 
     let mut d = Peer::hello_as(&mut comp, UID_DISPLAYD);
+    bench.0.lock().unwrap().shown.clear();
     d.send(&Request::ConfigureColour {
         output: first,
         map: Some(swapped()),
     });
     d.pump(&mut comp);
-    bench.0.lock().unwrap().shown.clear();
     comp.render_now();
     let want: Vec<u32> = plain.iter().map(|px| swap(*px)).collect();
     assert_eq!(comp.frame(first).unwrap().data(), plain, "captured");

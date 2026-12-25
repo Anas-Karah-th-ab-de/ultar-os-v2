@@ -48,7 +48,9 @@ impl App {
         }
         let canvas = Canvas::from_bgrx(buf.w as u32, buf.h as u32, buf.data)
             .map_err(|_| UiError::InvalidSize)?;
-        let said = self.said((vw, vh)).filter(|_| self.doc.state == DocState::Open);
+        let said = self
+            .said((vw, vh))
+            .filter(|_| self.doc.state == DocState::Open);
         self.ui.set_picture_text(node, said)?;
         self.ui.set_picture(node, canvas)
     }

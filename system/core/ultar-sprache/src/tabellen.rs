@@ -106,9 +106,7 @@ pub const ZELLE_HILFE_AR: &str = "zelle – تطبيقات في خلايا مع�
 
 الأوامر تعمل أيضاً بالألمانية (neu, liste …) وبالإنجليزية (new, list, run …).";
 
-static HILFEN: &[(&str, &str, &str)] = &[
-    (ZELLE_HILFE_DE, ZELLE_HILFE_EN, ZELLE_HILFE_AR),
-];
+static HILFEN: &[(&str, &str, &str)] = &[(ZELLE_HILFE_DE, ZELLE_HILFE_EN, ZELLE_HILFE_AR)];
 
 static ZELLE: &[(&str, &str, &str)] = &[
     ("Zelle „", "Cell „", "الخلية „"),

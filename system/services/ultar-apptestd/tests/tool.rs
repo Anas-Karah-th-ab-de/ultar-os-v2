@@ -80,12 +80,22 @@ fn found(shared: &Shared) -> Vec<String> {
             TextArg::Number(n) => n.to_string(),
         });
         let words: Vec<String> = words.collect();
-        let path = f.place.split_once("//").and_then(|(_, p)| p.split_once('/'));
+        let path = f
+            .place
+            .split_once("//")
+            .and_then(|(_, p)| p.split_once('/'));
         let path = path.map_or(String::new(), |(_, path)| format!(" /{path}"));
         let key = f.what.key.trim_start_matches("apptest.found.");
-        format!("{key}{path} {}", words.join("; ")).trim_end().to_owned()
+        format!("{key}{path} {}", words.join("; "))
+            .trim_end()
+            .to_owned()
     };
-    shared.findings.iter().map(line).filter(|l| !l.starts_with("port ")).collect()
+    shared
+        .findings
+        .iter()
+        .map(line)
+        .filter(|l| !l.starts_with("port "))
+        .collect()
 }
 
 const ALL_HEADERS: &str = "Content-Security-Policy, X-Content-Type-Options, X-Frame-Options, \
@@ -113,11 +123,20 @@ fn it_finds_what_is_wrong_and_nothing_where_nothing_is() {
     let asked = weak.asked();
     let harmless = |l: &String| l.starts_with("GET ") || l == "TRACE / HTTP/1.1";
     assert!(asked.iter().all(harmless), "{asked:?}");
-    assert!(shared.sent as usize <= asked.len() + 2, "{} {}", shared.sent, asked.len());
+    assert!(
+        shared.sent as usize <= asked.len() + 2,
+        "{} {}",
+        shared.sent,
+        asked.len()
+    );
     // from another computer: the password field without encryption matters most
     let (_, shared) = run(order(weak.addr, &[], Reach::Private, (50, 200)));
     let plain = |f: &&Finding| f.what.key == "apptest.found.password_plain";
-    let plain = shared.findings.iter().find(plain).expect("the password field");
+    let plain = shared
+        .findings
+        .iter()
+        .find(plain)
+        .expect("the password field");
     assert_eq!(plain.weight, Weight::Medium);
 
     let good = Target::start((OWN, 0), Kind::Good);
@@ -129,18 +148,30 @@ fn it_finds_what_is_wrong_and_nothing_where_nothing_is() {
 fn it_names_what_answers_on_the_other_confirmed_ports() {
     let web = Target::start((OWN, 0), Kind::Good);
     let store = Target::start((OWN, 0), Kind::Greets(b"\x4a\0\0\0\x0a8.0.36"));
-    let free = std::net::TcpListener::bind((OWN, 0)).unwrap().local_addr().unwrap();
+    let free = std::net::TcpListener::bind((OWN, 0))
+        .unwrap()
+        .local_addr()
+        .unwrap();
     let more = [store.addr.port(), free.port()];
     let (end, shared) = run(order(web.addr, &more, Reach::Private, (50, 200)));
     assert_eq!(end, End::Done);
     let port = store.addr.port();
     let found = found(&shared);
-    assert!(found.contains(&format!("service {port}; MySQL/MariaDB")), "{found:?}");
+    assert!(
+        found.contains(&format!("service {port}; MySQL/MariaDB")),
+        "{found:?}"
+    );
     // the closed port is no finding, and the address' own that answers nothing is one
-    assert!(!found.iter().any(|l| l.contains(&free.port().to_string())), "{found:?}");
+    assert!(
+        !found.iter().any(|l| l.contains(&free.port().to_string())),
+        "{found:?}"
+    );
     let (_, shared) = run(order(free, &[], Reach::Own, (50, 200)));
     let silent = &shared.findings[0].what;
-    assert_eq!((shared.findings.len(), &*silent.key), (1, "apptest.found.silent"));
+    assert_eq!(
+        (shared.findings.len(), &*silent.key),
+        (1, "apptest.found.silent")
+    );
 }
 
 #[test]
@@ -152,7 +183,10 @@ fn it_never_leaves_what_was_confirmed() {
     let leads_out = format!("leads_out / {}", other.url());
     assert_eq!(found(&shared), [leads_out]);
     assert!(other.asked().is_empty(), "{:?}", other.asked());
-    let refused = shared.journal.iter().filter(|l| l.decision.key == "apptest.went.port");
+    let refused = shared
+        .journal
+        .iter()
+        .filter(|l| l.decision.key == "apptest.went.port");
     assert_eq!(refused.count(), 1, "the refusal is written down");
 }
 
@@ -163,15 +197,24 @@ fn on_the_internet_nothing_is_tested_before_the_code_is_there() {
     let ports = [more.addr.port()];
     let (end, shared) = run(order(foreign.addr, &ports, Reach::Internet, (50, 200)));
     assert_eq!(end, End::Done);
-    assert_eq!(foreign.asked(), ["GET /.well-known/ultar-test.txt HTTP/1.1"]);
-    assert_eq!((found(&shared), shared.sent), (vec!["unproven".to_owned()], 1));
+    assert_eq!(
+        foreign.asked(),
+        ["GET /.well-known/ultar-test.txt HTTP/1.1"]
+    );
+    assert_eq!(
+        (found(&shared), shared.sent),
+        (vec!["unproven".to_owned()], 1)
+    );
     let advice = &shared.findings[0].advice;
     let words = ["/.well-known/ultar-test.txt", CODE].map(|w| TextArg::Verbatim(w.into()));
     assert_eq!(advice.args, words, "the person learns what to put there");
     // the code of somebody else is none
     let wrong = Target::start((OWN, 0), Kind::Shows("ultar-9999".into()));
     let (_, shared) = run(order(wrong.addr, &[], Reach::Internet, (50, 200)));
-    assert_eq!((found(&shared), wrong.asked().len()), (vec!["unproven".to_owned()], 1));
+    assert_eq!(
+        (found(&shared), wrong.asked().len()),
+        (vec!["unproven".to_owned()], 1)
+    );
     let mine = Target::start((OWN, 0), Kind::Shows(CODE.into()));
     let (_, shared) = run(order(mine.addr, &[], Reach::Internet, (50, 200)));
     assert!(mine.asked().len() > 10, "{:?}", mine.asked());
@@ -189,7 +232,11 @@ fn it_ends_at_once_when_stopped_and_when_the_requests_are_used_up() {
     let began = Instant::now();
     let (end, _) = run(order(paced.addr, &[], Reach::Own, (5, 11)));
     assert_eq!(end, End::UsedUp);
-    assert!(began.elapsed() >= Duration::from_secs(2), "{:?}", began.elapsed());
+    assert!(
+        began.elapsed() >= Duration::from_secs(2),
+        "{:?}",
+        began.elapsed()
+    );
     // a server that never answers, and somebody presses "Stop"
     let mute = Target::start((OWN, 0), Kind::Mute);
     let order = order(mute.addr, &[], Reach::Own, (50, 200));
@@ -267,8 +314,16 @@ fn it_looks_inside_tls_and_judges_the_certificate() {
     }
     let headers = format!("headers / Strict-Transport-Security, {ALL_HEADERS}");
     assert!(found.contains(&headers), "{found:?}");
-    assert!(!found.iter().any(|l| l.contains("plain") || l == "tls"), "{found:?}");
-    let place = &shared.findings.iter().find(|f| f.weight == Weight::High).unwrap().place;
+    assert!(
+        !found.iter().any(|l| l.contains("plain") || l == "tls"),
+        "{found:?}"
+    );
+    let place = &shared
+        .findings
+        .iter()
+        .find(|f| f.weight == Weight::High)
+        .unwrap()
+        .place;
     assert!(place.starts_with("https://127.0.0.1:"), "{place}");
 }
 
@@ -279,5 +334,8 @@ fn an_address_for_https_without_tls_says_so() {
     order.apps[0].secure = true;
     let (_, shared) = run(order);
     let found = found(&shared);
-    assert!(found.contains(&"tls".to_owned()) && found.contains(&"plain /".to_owned()), "{found:?}");
+    assert!(
+        found.contains(&"tls".to_owned()) && found.contains(&"plain /".to_owned()),
+        "{found:?}"
+    );
 }

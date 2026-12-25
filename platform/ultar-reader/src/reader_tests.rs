@@ -45,7 +45,10 @@ fn form(number: u32, focus: u64) -> WholeTree {
         node(1, TreeRole::Group, ""),
         node(2, TreeRole::Text, "Your name"),
         with(node(3, TreeRole::TextField, "Name"), CAN),
-        with(node(4, TreeRole::Switch, "Remember"), CAN | TreeStates::UNCHECKED),
+        with(
+            node(4, TreeRole::Switch, "Remember"),
+            CAN | TreeStates::UNCHECKED,
+        ),
         with(node(5, TreeRole::Button, "Save"), CAN),
     ];
     let at = |n: TreeNode| match n.node == focus {
@@ -133,7 +136,8 @@ fn a_dialog_says_its_words_before_the_focus_and_a_message_comes_after() {
     r.tree(form(1, 5));
     let mut open = form(2, 11);
     open.nodes.push(node(9, TreeRole::AlertDialog, "Delete?"));
-    open.nodes.push(node(10, TreeRole::Text, "It cannot be undone."));
+    open.nodes
+        .push(node(10, TreeRole::Text, "It cannot be undone."));
     open.nodes
         .push(with(node(11, TreeRole::Button, "Cancel"), FOCUS));
     let said = lines(&r.tree(open));
@@ -172,7 +176,10 @@ fn the_keys_walk_in_reading_order_and_the_focus_goes_along() {
     assert_eq!(lines(&r.key(Command::Next)), ["End"]);
     // back over the group without a name, onto a text (no focus there)
     let out = r.key(Command::First);
-    assert_eq!((lines(&out), acts(&out)), (vec!["Your name".into()], vec![]));
+    assert_eq!(
+        (lines(&out), acts(&out)),
+        (vec!["Your name".into()], vec![])
+    );
     assert_eq!(lines(&r.key(Command::Previous)), ["Beginning"]);
     assert_eq!(lines(&r.key(Command::Last)), ["Save, button"]);
     let press = r.key(Command::Press);

@@ -162,7 +162,10 @@ mod tests {
         for what in [Ask::Identity, Ask::Space, Ask::Health, Ask::Sanitize] {
             assert_eq!(ask(&file, what), Err(HalError::NotSupported), "{what:?}");
         }
-        assert_eq!(erase(&file, SelfErase::FormatData), Err(HalError::NotSupported));
+        assert_eq!(
+            erase(&file, SelfErase::FormatData),
+            Err(HalError::NotSupported)
+        );
         assert_eq!(erasing(&file), Err(HalError::NotSupported));
         assert!(read_table_again(&file).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"content");

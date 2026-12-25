@@ -19,7 +19,11 @@ struct Fake(Arc<Mutex<Bench>>);
 
 impl Fake {
     fn plug(&self, id: &str, name: &str) {
-        self.0.lock().unwrap().plugged.push((id.into(), name.into()));
+        self.0
+            .lock()
+            .unwrap()
+            .plugged
+            .push((id.into(), name.into()));
     }
     fn pull(&self, id: &str) {
         self.0.lock().unwrap().plugged.retain(|p| p.0 != id);
@@ -31,7 +35,11 @@ impl Kernel for Fake {
         let b = self.0.lock().unwrap();
         let mut text = String::from("pcie ask\n");
         for (id, name) in &b.plugged {
-            let state = if b.allowed.contains(id) { "on" } else { "waits" };
+            let state = if b.allowed.contains(id) {
+                "on"
+            } else {
+                "waits"
+            };
             text += &match own_id(id) {
                 true => format!("device {id} {state} 8087:5786 1 {name}\n"),
                 false => format!("port {id} {state} \n"),
@@ -119,7 +127,10 @@ fn a_no_holds_until_the_device_is_pulled() {
     let id = e.answered(3).unwrap();
     e.ask_again(&id);
     assert_eq!(e.look().ask.len(), 1);
-    assert!(!dir.join(FILE).exists(), "nothing was allowed, nothing is kept");
+    assert!(
+        !dir.join(FILE).exists(),
+        "nothing was allowed, nothing is kept"
+    );
 }
 
 #[test]
@@ -170,11 +181,19 @@ fn a_port_is_allowed_only_for_what_is_there_now() {
 fn a_broken_file_allows_nobody_and_a_full_list_stays_full() {
     let dir = state_dir("full");
     std::fs::create_dir_all(&dir).unwrap();
-    for text in ["", "format = 1\n[[device]]\nid = \"zz\"\n", "\u{0}\u{1}", "format = \"x\""] {
+    for text in [
+        "",
+        "format = 1\n[[device]]\nid = \"zz\"\n",
+        "\u{0}\u{1}",
+        "format = \"x\"",
+    ] {
         std::fs::write(dir.join(FILE), text).unwrap();
         let kernel = Fake::default();
         let e = External::with(Box::new(kernel.clone()), &dir);
-        assert!(e.list().is_empty() && kernel.0.lock().unwrap().told.is_empty(), "{text:?}");
+        assert!(
+            e.list().is_empty() && kernel.0.lock().unwrap().told.is_empty(),
+            "{text:?}"
+        );
     }
     let kernel = Fake::default();
     let mut e = External::with(Box::new(kernel.clone()), &dir);
@@ -182,7 +201,9 @@ fn a_broken_file_allows_nobody_and_a_full_list_stays_full() {
         kernel.plug(&format!("{n:016x}"), "");
     }
     e.look();
-    let done = (1..=MOST + 1).filter(|n| e.allow(&format!("{n:016x}")).is_ok()).count();
+    let done = (1..=MOST + 1)
+        .filter(|n| e.allow(&format!("{n:016x}")).is_ok())
+        .count();
     assert_eq!(done, MOST);
 }
 
@@ -195,5 +216,8 @@ fn the_kernels_lines_are_read_and_nothing_else() {
     assert_eq!(d.len(), 2);
     assert_eq!(d[0].name, "A name  with  spaces");
     assert_eq!(d[0].hardware.as_deref(), Some("8087:5786"));
-    assert_eq!((d[1].id.as_str(), d[1].state), ("00:07.0", ExternalState::Waiting));
+    assert_eq!(
+        (d[1].id.as_str(), d[1].state),
+        ("00:07.0", ExternalState::Waiting)
+    );
 }

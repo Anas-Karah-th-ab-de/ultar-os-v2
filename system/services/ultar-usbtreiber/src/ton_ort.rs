@@ -69,7 +69,10 @@ impl Sound {
 /// frames were put into packets so far, those of `coming` are not done, `waiting` have no packet yet.
 fn place(moved: u64, coming: u64, waiting: u64, rate: u32) -> (u64, u64) {
     let system = |frames: u64| frames * u64::from(SYSTEM_RATE) / u64::from(rate.max(1));
-    (system(moved + waiting), system(moved.saturating_sub(coming)))
+    (
+        system(moved + waiting),
+        system(moved.saturating_sub(coming)),
+    )
 }
 
 #[cfg(test)]

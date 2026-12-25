@@ -128,7 +128,10 @@ fn moved(r: Box4, by: (f32, f32), size: (f32, f32)) -> Box4 {
         let free = room - (b - a);
         (a + by).clamp(free.min(0.0), free.max(0.0))
     };
-    let (x, y) = (along(r[0], r[2], by.0, size.0), along(r[1], r[3], by.1, size.1));
+    let (x, y) = (
+        along(r[0], r[2], by.0, size.0),
+        along(r[1], r[3], by.1, size.1),
+    );
     [x, y, x + r[2] - r[0], y + r[3] - r[1]]
 }
 
@@ -155,8 +158,16 @@ fn sized(r: Box4, corner: (bool, bool), p: (f32, f32), size: (f32, f32), ratio: 
         let fit = |v: f32, old: f32, room: f32| v.clamp(MIN_SIDE.min(old).min(room), room);
         (fit(w, w0, w_room), fit(h, h0, h_room))
     };
-    let (x0, x1) = if corner.0 { (r[0], r[0] + w) } else { (r[2] - w, r[2]) };
-    let (y0, y1) = if corner.1 { (r[1], r[1] + h) } else { (r[3] - h, r[3]) };
+    let (x0, x1) = if corner.0 {
+        (r[0], r[0] + w)
+    } else {
+        (r[2] - w, r[2])
+    };
+    let (y0, y1) = if corner.1 {
+        (r[1], r[1] + h)
+    } else {
+        (r[3] - h, r[3])
+    };
     [x0, y0, x1, y1]
 }
 
@@ -190,7 +201,11 @@ impl App {
 
     /// The part of the picked thing under a window point.
     pub(crate) fn part_at(&mut self, pos: Point, finger: bool) -> Option<Part> {
-        let h = self.edit.held.clone().filter(|h| self.edit.bar && h.movable())?;
+        let h = self
+            .edit
+            .held
+            .clone()
+            .filter(|h| self.edit.bar && h.movable())?;
         let body = self.rect_area(h.page, h.rect)?;
         if h.resizable() {
             let outer = if finger { OUTER_FINGER } else { OUTER };
@@ -246,7 +261,11 @@ impl App {
 
     /// The pointer moved while it holds the picked thing.
     pub(crate) fn hold_drag(&mut self, pos: Point) -> Result<bool, UiError> {
-        let Some((page, grab)) = self.edit.held.as_ref().and_then(|h| Some((h.page, h.grab?)))
+        let Some((page, grab)) = self
+            .edit
+            .held
+            .as_ref()
+            .and_then(|h| Some((h.page, h.grab?)))
         else {
             return Ok(false);
         };
@@ -435,7 +454,10 @@ impl App {
         let signatures = marks.signatures.iter().filter(|s| !s.signed);
         all.extend(signatures.map(|s| Held::new(s.id, What::Signature, s.page, s.rect)));
         all.sort_by(|a, b| {
-            let (a, b) = ((a.page, -a.rect[3], a.rect[0]), (b.page, -b.rect[3], b.rect[0]));
+            let (a, b) = (
+                (a.page, -a.rect[3], a.rect[0]),
+                (b.page, -b.rect[3], b.rect[0]),
+            );
             a.0.cmp(&b.0)
                 .then(a.1.total_cmp(&b.1))
                 .then(a.2.total_cmp(&b.2))
@@ -528,69 +550,5 @@ impl App {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const PAGE: (f32, f32) = (200.0, 100.0);
-
-    #[test]
-    fn a_moved_box_stays_on_the_page() {
-        let r = [20.0, 20.0, 60.0, 40.0];
-        assert_eq!(moved(r, (10.0, 5.0), PAGE), [30.0, 25.0, 70.0, 45.0]);
-        assert_eq!(moved(r, (999.0, -999.0), PAGE), [160.0, 0.0, 200.0, 20.0]);
-        // larger than the page: it may slide as far as it covers the page
-        let wide = [0.0, 0.0, 300.0, 50.0];
-        assert_eq!(moved(wide, (50.0, 0.0), PAGE)[0], 0.0);
-        assert_eq!(moved(wide, (-500.0, 0.0), PAGE)[0], -100.0);
-    }
-
-    #[test]
-    fn a_corner_keeps_the_opposite_one_and_the_ratio() {
-        let r = [20.0, 20.0, 60.0, 40.0];
-        let near = |a: Box4, b: Box4| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01);
-        // the upper corner with the larger x, pulled out by half: 40 × 20 becomes 60 × 30
-        let out = sized(r, (true, true), (80.0, 41.0), PAGE, true);
-        assert!(near(out, [20.0, 20.0, 80.0, 50.0]), "{out:?}");
-        // free: each side by itself
-        let free = sized(r, (true, true), (80.0, 41.0), PAGE, false);
-        assert!(near(free, [20.0, 20.0, 80.0, 41.0]), "{free:?}");
-        // the other corner: the far one stays
-        let low = sized(r, (false, false), (40.0, 30.0), PAGE, true);
-        assert!(near(low, [40.0, 30.0, 60.0, 40.0]), "{low:?}");
-        // not beyond the page, not to nothing, not turned over
-        let most = sized(r, (true, true), (999.0, 999.0), PAGE, true);
-        assert!(near(most, [20.0, 20.0, 180.0, 100.0]), "{most:?}");
-        let least = sized(r, (true, true), (-50.0, -50.0), PAGE, true);
-        assert!(near(least, [20.0, 20.0, 28.0, 24.0]), "{least:?}");
-        let least = sized(r, (true, false), (-50.0, 90.0), PAGE, false);
-        assert!(near(least, [20.0, 32.0, 28.0, 40.0]), "{least:?}");
-    }
-
-    #[test]
-    fn growing_goes_from_the_middle_and_ends_at_the_page() {
-        let r = [20.0, 20.0, 60.0, 40.0];
-        assert_eq!(grown(r, 1.5, PAGE), [10.0, 15.0, 70.0, 45.0]);
-        let mut big = r;
-        for _ in 0..60 {
-            big = grown(big, GROW, PAGE);
-        }
-        assert!(big[2] - big[0] <= 200.01 && big[0] >= -0.01 && big[3] <= 100.01);
-        let mut small = r;
-        for _ in 0..60 {
-            small = grown(small, 1.0 / GROW, PAGE);
-        }
-        assert!((small[2] - small[0] - MIN_SIDE).abs() < 0.01, "{small:?}");
-    }
-
-    #[test]
-    fn an_arrow_moves_as_the_screen_shows_it() {
-        use crate::state::page_to_px;
-        let step = (6.0, 3.0);
-        for rot in [Rot::None, Rot::Cw, Rot::Half, Rot::Ccw] {
-            let by = on_page(step, rot);
-            let from = page_to_px((50.0, 50.0), PAGE, 1.0, rot);
-            let to = page_to_px((50.0 + by.0, 50.0 + by.1), PAGE, 1.0, rot);
-            assert_eq!((to.0 - from.0, to.1 - from.1), step, "{rot:?}");
-        }
-    }
-}
+#[path = "hold_tests.rs"]
+mod tests;

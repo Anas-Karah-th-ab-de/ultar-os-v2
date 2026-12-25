@@ -196,10 +196,16 @@ fn the_toolbar_stays_inside_a_narrow_window() {
         // the name of a folder may be longer than the window is wide
         let long = "Sicherung der Familienfotos von 2009 bis 2026 und älter ".repeat(2);
         r.write(&format!("documents/{long}/readme.txt"), b"x");
-        let place = [loc(AreaId::Documents, &[]), loc(AreaId::Documents, &[&long])];
+        let place = [
+            loc(AreaId::Documents, &[]),
+            loc(AreaId::Documents, &[&long]),
+        ];
         let (mut app, _) = app(&r, Mode::Window, lang, None);
         let widths = [614.0_f32, 660.0, 832.0, 1152.0];
-        for (width, folder) in widths.iter().flat_map(|w| place.iter().map(move |f| (*w, f))) {
+        for (width, folder) in widths
+            .iter()
+            .flat_map(|w| place.iter().map(move |f| (*w, f)))
+        {
             app.state.folder = folder.clone();
             app.reload();
             app.ui.set_size(ultar_ui::Size::new(width, 443.0)).unwrap();

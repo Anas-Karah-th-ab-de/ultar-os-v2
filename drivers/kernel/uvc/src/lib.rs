@@ -27,11 +27,18 @@ pub use frames::{Frames, Payload};
 pub use layout::*;
 
 /// Largest picture there is, with its head: what a reader has to have room for.
-pub const PICTURE_MAX: usize = if frames::JPEG_MAX > raw::MOST { frames::JPEG_MAX } else { raw::MOST };
+pub const PICTURE_MAX: usize = if frames::JPEG_MAX > raw::MOST {
+    frames::JPEG_MAX
+} else {
+    raw::MOST
+};
 
 /// Whether `picture` is one a reader can use: a JPEG by its start, or an uncompressed one that is whole.
 pub fn usable(picture: &[u8]) -> bool {
-    raw::read(picture).is_some() || picture.len() > 4 && picture.len() <= frames::JPEG_MAX && picture.starts_with(&[0xFF, 0xD8])
+    raw::read(picture).is_some()
+        || picture.len() > 4
+            && picture.len() <= frames::JPEG_MAX
+            && picture.starts_with(&[0xFF, 0xD8])
 }
 
 #[cfg(test)]

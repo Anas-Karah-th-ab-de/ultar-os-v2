@@ -391,11 +391,17 @@ fn what_a_file_did_is_said_when_it_ended() {
     let mut app = open(&root, Some("b.wav"), Lang::En, WIDE);
     until(&mut app, |a| a.position().is_some_and(|p| p.0 == "c.mp4"));
     let song = app.take_played().expect("the song ended");
-    assert!(song.time >= Duration::from_millis(290) && song.pictures == 0, "{song:?}");
+    assert!(
+        song.time >= Duration::from_millis(290) && song.pictures == 0,
+        "{song:?}"
+    );
     assert_eq!(app.take_played(), None, "said once");
     until(&mut app, |a| a.status() == Some(Status::Ended));
     let film = app.take_played().expect("the film ended");
-    assert!(film.pictures > 0 && film.heard == Duration::ZERO, "{film:?}");
+    assert!(
+        film.pictures > 0 && film.heard == Duration::ZERO,
+        "{film:?}"
+    );
     let line = film.to_string();
     assert!(line.starts_with("played to its end: "), "{line}");
     assert!(line.ends_with(" pictures, 0.0 s of sound taken"), "{line}");

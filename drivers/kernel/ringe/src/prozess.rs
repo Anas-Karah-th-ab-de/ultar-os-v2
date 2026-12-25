@@ -43,7 +43,16 @@ pub enum Klasse {
 
 impl Klasse {
     /// Every class, in the order of the words.
-    pub const ALLE: [Klasse; 8] = [Klasse::Netz, Klasse::Wlan, Klasse::Ton, Klasse::Usb, Klasse::Usb4, Klasse::Npu, Klasse::Anzeige, Klasse::Zufall];
+    pub const ALLE: [Klasse; 8] = [
+        Klasse::Netz,
+        Klasse::Wlan,
+        Klasse::Ton,
+        Klasse::Usb,
+        Klasse::Usb4,
+        Klasse::Npu,
+        Klasse::Anzeige,
+        Klasse::Zufall,
+    ];
 
     /// Its word in the switch.
     pub fn wort(self) -> &'static str {
@@ -74,8 +83,9 @@ pub struct Geraet {
 }
 
 /// Intel's I225/I226: `gen-intel-eth` drives them, no process does (another register map).
-const OHNE_PROZESS: [u16; 12] =
-    [0x15f2, 0x15f3, 0x15f7, 0x15f8, 0x0d9f, 0x3100, 0x3101, 0x5502, 0x125b, 0x125c, 0x125d, 0x125f];
+const OHNE_PROZESS: [u16; 12] = [
+    0x15f2, 0x15f3, 0x15f7, 0x15f8, 0x0d9f, 0x3100, 0x3101, 0x5502, 0x125b, 0x125c, 0x125d, 0x125f,
+];
 
 /// The class whose driver service can take the device (`None`: the kernel alone drives it, or a disk controller, whose
 /// process is carried by the kernel itself).
@@ -118,14 +128,20 @@ impl Schalter {
     pub fn lesen(text: &[u8]) -> Schalter {
         let mut s = Schalter::default();
         let mut frei = s.ids.iter_mut();
-        for w in text.split(|b| b.is_ascii_whitespace() || *b == b',').filter_map(|w| core::str::from_utf8(w).ok()) {
+        for w in text
+            .split(|b| b.is_ascii_whitespace() || *b == b',')
+            .filter_map(|w| core::str::from_utf8(w).ok())
+        {
             if let Some(id) = kennung(w) {
                 frei.next().into_iter().for_each(|platz| *platz = id);
             }
             match w {
                 "kern" => s.kern = true,
                 "alle" => Klasse::ALLE.iter().for_each(|k| s.klassen |= k.bit()),
-                _ => Klasse::ALLE.iter().filter(|k| k.wort() == w).for_each(|k| s.klassen |= k.bit()),
+                _ => Klasse::ALLE
+                    .iter()
+                    .filter(|k| k.wort() == w)
+                    .for_each(|k| s.klassen |= k.bit()),
             }
         }
         s
@@ -134,14 +150,19 @@ impl Schalter {
     /// Whether it gives `g` to a process.
     pub fn nennt(&self, g: &Geraet) -> bool {
         let id = u32::from(g.id.0) << 16 | u32::from(g.id.1);
-        self.ids.contains(&id) || !self.kern && klasse(g).is_some_and(|k| self.klassen & k.bit() != 0)
+        self.ids.contains(&id)
+            || !self.kern && klasse(g).is_some_and(|k| self.klassen & k.bit() != 0)
     }
 }
 
 /// `vvvv:dddd` (hex).
 fn kennung(w: &str) -> Option<u32> {
     let (v, d) = w.split_once(':')?;
-    let teil = |t: &str| (t.len() == 4).then(|| u16::from_str_radix(t, 16).ok()).flatten();
+    let teil = |t: &str| {
+        (t.len() == 4)
+            .then(|| u16::from_str_radix(t, 16).ok())
+            .flatten()
+    };
     let id = u32::from(teil(v)?) << 16 | u32::from(teil(d)?);
     (id != 0).then_some(id)
 }
@@ -195,7 +216,11 @@ impl Warte {
             self.frei = jetzt;
         }
         // (a process that fails again and again is given its time once, not anew at every start)
-        let seit = if self.gearbeitet || self.erstmals == 0 { self.frei } else { self.erstmals };
+        let seit = if self.gearbeitet || self.erstmals == 0 {
+            self.frei
+        } else {
+            self.erstmals
+        };
         if jetzt - seit < FRIST_MS {
             Urteil::Gut
         } else if !self.gearbeitet {
@@ -222,8 +247,14 @@ mod tests {
         Geraet { id: (v, d), art }
     }
 
-    const E1000E: Geraet = Geraet { id: (0x8086, 0x10d3), art: (2, 0, 0) };
-    const HDA: Geraet = Geraet { id: (0x8086, 0x2668), art: (4, 3, 0) };
+    const E1000E: Geraet = Geraet {
+        id: (0x8086, 0x10d3),
+        art: (2, 0, 0),
+    };
+    const HDA: Geraet = Geraet {
+        id: (0x8086, 0x2668),
+        art: (4, 3, 0),
+    };
 
     #[test]
     fn eine_datei_des_inhabers_ersetzt_was_ab_werk_gilt() {
@@ -238,7 +269,10 @@ mod tests {
         }
         // every word that stands there names a class (a slip of the pen would switch nothing, without a word)
         for w in AB_WERK.split(|b| *b == b' ').filter(|w| !w.is_empty()) {
-            assert!(Klasse::ALLE.iter().any(|k| k.wort().as_bytes() == w), "{w:?}");
+            assert!(
+                Klasse::ALLE.iter().any(|k| k.wort().as_bytes() == w),
+                "{w:?}"
+            );
         }
     }
 
@@ -250,9 +284,17 @@ mod tests {
         let s = Schalter::lesen(b"netz ton\r\n");
         assert!(s.nennt(&HDA) && s.nennt(&E1000E) && !s.nennt(&g(0x8086, 0x7ae0, (0x0c, 3, 0x30))));
         let s = Schalter::lesen(b"alle");
-        assert!(s.nennt(&g(0x8086, 0x7ae0, (0x0c, 3, 0x30))) && s.nennt(&g(0x1af4, 0x1050, (3, 0x80, 0))));
+        assert!(
+            s.nennt(&g(0x8086, 0x7ae0, (0x0c, 3, 0x30)))
+                && s.nennt(&g(0x1af4, 0x1050, (3, 0x80, 0)))
+        );
         // what no process drives stays with the kernel, whatever the switch says
-        for d in [g(0x8086, 0x125c, (2, 0, 0)), g(0x8086, 0x7d51, (3, 0, 0)), g(0x10de, 0x2684, (3, 0, 0)), g(0x144d, 0xa80a, (1, 8, 2))] {
+        for d in [
+            g(0x8086, 0x125c, (2, 0, 0)),
+            g(0x8086, 0x7d51, (3, 0, 0)),
+            g(0x10de, 0x2684, (3, 0, 0)),
+            g(0x144d, 0xa80a, (1, 8, 2)),
+        ] {
             assert!(!s.nennt(&d) && klasse(&d).is_none(), "{d:x?}");
         }
         // `kern` wins over the classes; a single device named on purpose stays named
@@ -260,38 +302,82 @@ mod tests {
         assert!(s.nennt(&HDA) && !s.nennt(&E1000E));
         assert_eq!(Schalter::lesen(b"\xff\xfe \x00"), Schalter::default());
         // more single devices than there are places: the first ones count
-        assert_eq!(Schalter::lesen(b"0001:0001 0001:0002 0001:0003 0001:0004 0001:0005").ids[3], 0x0001_0004);
+        assert_eq!(
+            Schalter::lesen(b"0001:0001 0001:0002 0001:0003 0001:0004 0001:0005").ids[3],
+            0x0001_0004
+        );
+    }
+
+    /// (service, a device of the class, its entry in the window)
+    fn belegt() -> [(&'static str, Geraet, &'static str); 14] {
+        [
+            ("netztreiber", g(0x1af4, 0x1041, (2, 0, 0)), "1af4:1041"),
+            ("netztreiber-e1000", E1000E, "8086:fffc"),
+            ("netztreiber-igb", g(0x8086, 0x10c9, (2, 0, 0)), "8086:fffb"),
+            (
+                "netztreiber-ixgbe",
+                g(0x8086, 0x1528, (2, 0, 0)),
+                "8086:fffa",
+            ),
+            (
+                "netztreiber-rtl8168",
+                g(0x10ec, 0x8168, (2, 0, 0)),
+                "10ec:fff8",
+            ),
+            (
+                "netztreiber-rtl8139",
+                g(0x10ec, 0x8139, (2, 0, 0)),
+                "10ec:8139",
+            ),
+            (
+                "netztreiber-vmxnet3",
+                g(0x15ad, 0x07b0, (2, 0, 0)),
+                "15ad:07b0",
+            ),
+            ("wlantreiber", g(0x8086, 0x272b, (2, 0x80, 0)), "8086:fff9"),
+            ("tontreiber", HDA, "8086:fffd"),
+            (
+                "usbtreiber",
+                g(0x1b36, 0x000d, (0x0c, 3, 0x30)),
+                "1b36:000d",
+            ),
+            (
+                "usb4treiber",
+                g(0x8086, 0x7ec2, (0x0c, 3, 0x40)),
+                "8086:fffe",
+            ),
+            ("npu-treiber", g(0x8086, 0x7d1d, (0x12, 0, 0)), "8086:7d1d"),
+            ("anzeigetreiber", g(0x1234, 0x1111, (3, 0, 0)), "1234:1111"),
+            (
+                "zufallsquelle",
+                g(0x1af4, 0x1044, (0xff, 0, 0)),
+                "1af4:1044",
+            ),
+        ]
     }
 
     /// Every class has a driver service whose device window covers it (the shipped service files).
     #[test]
     fn jede_klasse_hat_einen_dienst_mit_fenster() {
-        let ordner = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../rootfs/etc/ultar/services");
-        // (service, a device of the class, its entry in the window)
-        let belegt = [
-            ("netztreiber", g(0x1af4, 0x1041, (2, 0, 0)), "1af4:1041"),
-            ("netztreiber-e1000", E1000E, "8086:fffc"),
-            ("netztreiber-igb", g(0x8086, 0x10c9, (2, 0, 0)), "8086:fffb"),
-            ("netztreiber-ixgbe", g(0x8086, 0x1528, (2, 0, 0)), "8086:fffa"),
-            ("netztreiber-rtl8168", g(0x10ec, 0x8168, (2, 0, 0)), "10ec:fff8"),
-            ("netztreiber-rtl8139", g(0x10ec, 0x8139, (2, 0, 0)), "10ec:8139"),
-            ("netztreiber-vmxnet3", g(0x15ad, 0x07b0, (2, 0, 0)), "15ad:07b0"),
-            ("wlantreiber", g(0x8086, 0x272b, (2, 0x80, 0)), "8086:fff9"),
-            ("tontreiber", HDA, "8086:fffd"),
-            ("usbtreiber", g(0x1b36, 0x000d, (0x0c, 3, 0x30)), "1b36:000d"),
-            ("usb4treiber", g(0x8086, 0x7ec2, (0x0c, 3, 0x40)), "8086:fffe"),
-            ("npu-treiber", g(0x8086, 0x7d1d, (0x12, 0, 0)), "8086:7d1d"),
-            ("anzeigetreiber", g(0x1234, 0x1111, (3, 0, 0)), "1234:1111"),
-            ("zufallsquelle", g(0x1af4, 0x1044, (0xff, 0, 0)), "1af4:1044"),
-        ];
+        let ordner = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../rootfs/etc/ultar/services"
+        );
         let mut gesehen = 0;
-        for (dienst, geraet, fenster) in belegt {
+        for (dienst, geraet, fenster) in belegt() {
             let datei = std::fs::read_to_string(format!("{ordner}/{dienst}.toml")).expect(dienst);
-            let zeile = datei.lines().find(|z| z.starts_with("geraete")).expect("geraete");
+            let zeile = datei
+                .lines()
+                .find(|z| z.starts_with("geraete"))
+                .expect("geraete");
             assert!(zeile.contains(fenster), "{dienst}: {zeile}");
             gesehen |= klasse(&geraet).unwrap_or_else(|| panic!("{dienst}")).bit();
         }
-        assert_eq!(gesehen, Schalter::lesen(b"alle").klassen, "every class is one of a service");
+        assert_eq!(
+            gesehen,
+            Schalter::lesen(b"alle").klassen,
+            "every class is one of a service"
+        );
     }
 
     #[test]
@@ -326,7 +412,9 @@ mod tests {
         w.blick(1_000 + GEARBEITET_MS, true);
         assert!(w.gearbeitet());
         // gone for good: told once, never taken
-        let gesagt: usize = (0..600).filter(|i| w.blick(20_000 + i * 1_000, false) == Urteil::Melden).count();
+        let gesagt: usize = (0..600)
+            .filter(|i| w.blick(20_000 + i * 1_000, false) == Urteil::Melden)
+            .count();
         assert_eq!(gesagt, 1);
         assert!((0..600).all(|i| w.blick(700_000 + i * 1_000, false) == Urteil::Gut));
         // it comes back, works, and goes again: told again

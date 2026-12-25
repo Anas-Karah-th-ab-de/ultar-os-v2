@@ -12,6 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use ultar_bus::messages::print::{AddOutcome, Connection, Format, PrintJob, PrintOutcome};
+use ultar_bus::Client;
 use ultar_svckit::testkit::WAIT;
 
 const PDF: &[u8] = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n";
@@ -93,6 +94,20 @@ fn folder(name: &str) -> PathBuf {
     dir
 }
 
+/// Adds the printer, which says what it can; its number.
+fn added(pdf: &Client, printer: &Printer) -> u32 {
+    let AddOutcome::Added(added) = add(pdf, &printer.address) else {
+        panic!("added");
+    };
+    assert!(added.secure && added.color && added.duplex && added.short_edge);
+    assert_eq!(
+        (added.name.as_str(), added.resolutions),
+        ("Ersatzdrucker Ultar", vec![300])
+    );
+    assert_eq!(added.formats, [Format::Pdf, Format::PwgRaster]);
+    added.id
+}
+
 #[test]
 fn the_printer_that_is_a_program_takes_jobs_and_says_what_it_got() {
     let dir = folder("ersatzdrucker");
@@ -100,16 +115,10 @@ fn the_printer_that_is_a_program_takes_jobs_and_says_what_it_got() {
     let r = rig("printd-ersatz");
     r.accept.store(true, Ordering::SeqCst);
     let pdf = r.world.client("app.pdf");
-    let AddOutcome::Added(added) = add(&pdf, &printer.address) else {
-        panic!("added");
-    };
-    assert!(added.secure && added.color && added.duplex && added.short_edge);
-    assert_eq!((added.name.as_str(), added.resolutions), ("Ersatzdrucker Ultar", vec![300]));
-    assert_eq!(added.formats, [Format::Pdf, Format::PwgRaster]);
     let job = PrintJob {
         ranges: vec![(1, 1)],
         color: false,
-        ..job(added.id)
+        ..job(added(&pdf, &printer))
     };
     assert_eq!(print(&pdf, &job, PDF), PrintOutcome::Sent { job: 1 });
     let got = printer.says("Auftrag 1 ");
@@ -123,12 +132,16 @@ fn the_printer_that_is_a_program_takes_jobs_and_says_what_it_got() {
 
     let drawn = PrintJob {
         format: Format::PwgRaster,
+        ranges: Vec::new(),
         ..job.clone()
     };
     let data: &'static [u8] = raster(2).leak();
     assert_eq!(print(&pdf, &drawn, data), PrintOutcome::Sent { job: 2 });
     let got = printer.says("Auftrag 2 ");
-    assert!(got.contains("Auftrag 2 OK") && got.contains("2 Seiten zu 16x4"), "{got}");
+    assert!(
+        got.contains("Auftrag 2 OK") && got.contains("2 Seiten zu 16x4"),
+        "{got}"
+    );
     let page = std::fs::read(dir.join("auftrag-2-seite-2.png")).unwrap();
     assert!(page.starts_with(b"\x89PNG\r\n\x1a\n"));
     // half a raster is no page

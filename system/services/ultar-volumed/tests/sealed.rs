@@ -101,7 +101,10 @@ fn every_file_system_is_whole_behind_its_password() {
         sealed.finish().unwrap();
         let data = opened(&file, PASSWORD).unwrap();
         let (found, label) = identify(&data[..4096]).expect("recognised");
-        assert_eq!((found, fs == FileSystem::ExFat || label == "REISE"), (kind, true));
+        assert_eq!(
+            (found, fs == FileSystem::ExFat || label == "REISE"),
+            (kind, true)
+        );
         let plain = path.with_extension("offen");
         std::fs::write(&plain, &data).unwrap();
         checked(checker, args, &plain);

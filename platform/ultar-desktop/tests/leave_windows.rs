@@ -261,7 +261,10 @@ fn app(
 #[test]
 fn signing_out_waits_for_a_window_with_unsaved_work() {
     let (mut w, shell) = World::new();
-    let (yes, saved) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let (yes, saved) = (
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(AtomicBool::new(false)),
+    );
     let asked = Arc::new(AtomicU32::new(0));
     let ready = app(&w, "a.txt", yes, asked.clone());
     let unsaved = app(&w, "b.txt", saved.clone(), asked.clone());
@@ -275,7 +278,11 @@ fn signing_out_waits_for_a_window_with_unsaved_work() {
     w.key(ENTER);
     // the shell names the open apps and asks; "Cancel" has the focus, "Sign out" is next to it
     w.until("the question", |s| matches!(s.open, Open::Leave(_)));
-    assert_eq!(asked.load(Ordering::SeqCst), 0, "no window is asked before the answer");
+    assert_eq!(
+        asked.load(Ordering::SeqCst),
+        0,
+        "no window is asked before the answer"
+    );
     w.key(TAB);
     w.key(ENTER);
 
@@ -283,7 +290,11 @@ fn signing_out_waits_for_a_window_with_unsaved_work() {
     w.until("one window left", |s| s.windows == 1);
     w.until("the notice", |s| s.notice.is_some());
     assert_eq!(asked.load(Ordering::SeqCst), 2, "each window asked once");
-    assert_eq!(w.signed_out.load(Ordering::SeqCst), 0, "signed out too early");
+    assert_eq!(
+        w.signed_out.load(Ordering::SeqCst),
+        0,
+        "signed out too early"
+    );
     w.pump(leave::CLOSE_MS / 2);
     assert_eq!(w.signed_out.load(Ordering::SeqCst), 0);
 

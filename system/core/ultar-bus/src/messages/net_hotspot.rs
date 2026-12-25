@@ -145,7 +145,13 @@ pub struct HotspotPasswordReply {
 macro_rules! version_one {
     ($($t:ty),*) => { $(impl Message for $t { const VERSION: u16 = 1; })* };
 }
-version_one!(HotspotSettings, Hotspot, SetHotspot, HotspotPassword, HotspotPasswordReply);
+version_one!(
+    HotspotSettings,
+    Hotspot,
+    SetHotspot,
+    HotspotPassword,
+    HotspotPasswordReply
+);
 
 impl Topic for Hotspot {
     const TOPIC: &'static str = "net.hotspot";
@@ -194,7 +200,10 @@ mod tests {
         };
         assert_eq!(decode::<SetHotspot>(&encode(&set).unwrap()).unwrap(), set);
         assert!(!format!("{set:?}").contains("Sesam"));
-        assert_eq!((Hotspot::TOPIC, SetHotspot::METHOD), ("net.hotspot", "set_hotspot"));
+        assert_eq!(
+            (Hotspot::TOPIC, SetHotspot::METHOD),
+            ("net.hotspot", "set_hotspot")
+        );
         assert_eq!(HotspotPassword::METHOD, "hotspot_password");
     }
 }

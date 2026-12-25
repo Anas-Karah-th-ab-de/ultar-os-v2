@@ -28,7 +28,8 @@ pub(crate) fn head(
     };
     cx.act_sized(row, back, sizing, Act::PageBack)?;
     let texts = cx.ui.add_sized(row, Flex::column(), Sizing::grow(1))?;
-    cx.ui.add(texts, Text::new(title).spec(spec::page_title()))?;
+    cx.ui
+        .add(texts, Text::new(title).spec(spec::page_title()))?;
     muted(cx.ui, texts, sub)?;
     Ok(())
 }

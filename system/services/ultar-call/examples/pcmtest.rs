@@ -50,7 +50,10 @@ impl Places {
         if p.written < sent || p.read < got || p.recorded < p.read {
             self.wrong = Some(format!("{p:?} with {sent} written and {got} read"));
         }
-        if self.first.is_some_and(|(at, _)| at.elapsed() > Duration::from_millis(500)) {
+        if self
+            .first
+            .is_some_and(|(at, _)| at.elapsed() > Duration::from_millis(500))
+        {
             let apart = p.played as i64 - p.recorded as i64;
             let (lo, hi) = self.apart.unwrap_or((apart, apart));
             self.apart = Some((lo.min(apart), hi.max(apart)));
@@ -242,7 +245,9 @@ fn records(f: &std::fs::File) -> bool {
     };
     let before = recorded();
     std::thread::sleep(Duration::from_millis(250));
-    recorded().zip(before).is_some_and(|(now, before)| now > before + 4_800)
+    recorded()
+        .zip(before)
+        .is_some_and(|(now, before)| now > before + 4_800)
 }
 
 /// Opens the streams without blocking; a second open must be refused (one opener).

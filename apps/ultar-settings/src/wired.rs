@@ -98,7 +98,10 @@ pub const WIRED: &[(&str, &str)] = &[
     // first day of the week, the order of day, month and year, the names of the months, the
     // Hijri date and the signs in numbers. The shells, the lock screens and this window follow
     // at once, the launcher hands it to every app it starts.
-    ("datetime.clock_format", "shell + lock + launcher + settings"),
+    (
+        "datetime.clock_format",
+        "shell + lock + launcher + settings",
+    ),
     ("region.first_weekday", "shell + launcher"),
     ("region.format.date", "launcher + settings"),
     ("region.month_names", "shell + lock + launcher + settings"),
@@ -126,7 +129,7 @@ pub const WIRED: &[(&str, &str)] = &[
     ("desktop.icons.start_corner", "shell"),
     // The background: the system's picture or the person's own, which the picture viewer hands
     // to the shell ("As background"; `shell.wallpaper`).
-    ("appearance.wallpaper.mode", "shell"),
+    (ultar_look::keys::WALLPAPER_MODE, "shell"),
     // The system display on the desktop background (processor, memory, GPU, network).
     ("desktop.metrics.enabled", "shell"),
     // The screens go dark after this long without input (displayd tells the compositor,
@@ -142,7 +145,10 @@ pub const WIRED: &[(&str, &str)] = &[
     ("windows.edge_snap", "displayd + compositor"),
     ("windows.focus_mode", "displayd + compositor"),
     ("windows.hot_corner", "displayd + compositor"),
-    ("windows.switch_current_workspace_only", "displayd + compositor"),
+    (
+        "windows.switch_current_workspace_only",
+        "displayd + compositor",
+    ),
     ("workspaces.mode", "displayd + compositor + shell"),
     ("workspaces.count", "displayd + compositor"),
     ("workspaces.primary_display_only", "displayd + compositor"),
@@ -153,6 +159,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("network.ipv6", "netd"),
     // The Wi-Fi card may be an access point of the hotspot (`ultar-netd` `hotspot/air.rs`).
     ("developer.wifi_hotspot", "netd"),
+    // A connection moves on to a better access point of its network (`ultar-netd` `wifi/roam.rs`).
+    ("developer.wifi_roaming", "netd"),
     // The energy mode: the power service puts the profile in effect into `power.state` (the
     // network service weighs its ways with it) and has init tell the kernel what the
     // processor's cores prefer. At a low battery it saves by itself.
@@ -360,7 +368,7 @@ pub const WIRED: &[(&str, &str)] = &[
 ];
 
 /// Choices of a row that takes effect which nothing follows yet: they are not offered.
-const WAITING: &[(&str, &str)] = &[("appearance.wallpaper.mode", "slideshow")];
+const WAITING: &[(&str, &str)] = &[(ultar_look::keys::WALLPAPER_MODE, "slideshow")];
 
 /// Leaves out of `panels` the choices nothing follows ([`WAITING`]).
 pub fn offer_what_works(panels: &mut [PanelInfo]) {

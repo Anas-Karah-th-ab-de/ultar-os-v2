@@ -125,7 +125,11 @@ mod tests {
              dns=2001:db8::53\ndns=fe80::53\n",
         );
         assert!(s.on && !s.fixed);
-        assert_eq!(s.gateway.as_deref(), Some("fe80::fe"), "the first is in use");
+        assert_eq!(
+            s.gateway.as_deref(),
+            Some("fe80::fe"),
+            "the first is in use"
+        );
         assert_eq!(s.dns, ["2001:db8::53", "fe80::53"]);
         let in_use: Vec<_> = s.addresses.iter().filter(|a| a.usable()).collect();
         assert_eq!(in_use.len(), 2);

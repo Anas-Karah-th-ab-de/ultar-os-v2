@@ -30,7 +30,11 @@ pub(super) struct Whose {
 /// The numbers that anybody here blocked.
 fn blocked_by_anybody(state: &Path) -> Vec<String> {
     let people = std::fs::read_dir(state.join(person::PEOPLE));
-    let logs = people.into_iter().flatten().flatten().map(|p| p.path().join(LOG));
+    let logs = people
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|p| p.path().join(LOG));
     let stored = logs.filter_map(|log| logstore::load(&log).ok());
     stored.flat_map(|s| s.blocked).collect()
 }

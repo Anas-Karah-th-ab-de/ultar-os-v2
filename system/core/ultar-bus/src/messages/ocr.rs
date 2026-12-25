@@ -138,7 +138,10 @@ impl TextLine {
 /// Whether the text of `lines` is written from the right: more of them Arabic than not.
 pub fn from_the_right(lines: &[TextLine]) -> bool {
     let sides = lines.iter().filter_map(TextLine::starts_right);
-    sides.map(|right| if right { 1i64 } else { -1 }).sum::<i64>() > 0
+    sides
+        .map(|right| if right { 1i64 } else { -1 })
+        .sum::<i64>()
+        > 0
 }
 
 /// How reading went.
@@ -282,7 +285,10 @@ mod tests {
             let page: Vec<TextLine> = level.iter().map(|l| turned(l, tenths)).collect();
             assert_eq!(table(&page), "Name\tPrice\nTea\t3,50", "{tenths}");
             let (long, high) = page[0].size();
-            assert!((long - 80.0).abs() < 2.5 && high == 20.0, "{tenths}: {long}");
+            assert!(
+                (long - 80.0).abs() < 2.5 && high == 20.0,
+                "{tenths}: {long}"
+            );
             // its own middle is on the line, that of the next row is not
             let (x, y) = page[0].middle();
             assert!(page[0].holds(x, y));

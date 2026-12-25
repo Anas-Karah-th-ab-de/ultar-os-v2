@@ -70,9 +70,8 @@ impl Many {
             Some(id) => hold(all.get(id).ok_or_else(missing)?),
         });
         let all = cards.clone();
-        r.eng.set_call_mic(Box::new(move |id| {
-            hold(all.get(id).ok_or_else(missing)?)
-        }));
+        r.eng
+            .set_call_mic(Box::new(move |id| hold(all.get(id).ok_or_else(missing)?)));
         r.step();
         assert!(r.eng.has_card());
         Many { r, cards }

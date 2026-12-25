@@ -49,7 +49,10 @@ impl ServerCertVerifier for Judge {
         ocsp: &[u8],
         now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
-        let at = |time| self.web.verify_server_cert(end_entity, intermediates, name, ocsp, time);
+        let at = |time| {
+            self.web
+                .verify_server_cert(end_entity, intermediates, name, ocsp, time)
+        };
         let later = Duration::from_secs(now.as_secs()).saturating_add(SOON);
         let verdict = match at(now) {
             Err(error) => Some(kind(&error)),
@@ -101,7 +104,10 @@ pub fn enter<'a, S: Read + Write>(
         return Err(way);
     };
     let name = ServerName::try_from(host.to_owned());
-    let Some(mut tls) = name.ok().and_then(|n| ClientConnection::new(config, n).ok()) else {
+    let Some(mut tls) = name
+        .ok()
+        .and_then(|n| ClientConnection::new(config, n).ok())
+    else {
         return Err(way);
     };
     while tls.is_handshaking() {

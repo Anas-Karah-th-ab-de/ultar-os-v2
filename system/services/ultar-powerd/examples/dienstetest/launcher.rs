@@ -17,7 +17,9 @@ pub fn play(run: &Run) -> Result<(), String> {
     };
     let bus = Client::connect(&run.at("run/bus/launcher.sock"), options);
     let bus = bus.map_err(|e| format!("launcher socket: {e}"))?;
-    let service = bus.register("launcher").map_err(|e| format!("launcher: {e}"))?;
+    let service = bus
+        .register("launcher")
+        .map_err(|e| format!("launcher: {e}"))?;
     std::thread::spawn(move || {
         let _connected = bus;
         while let Ok(request) = service.recv() {

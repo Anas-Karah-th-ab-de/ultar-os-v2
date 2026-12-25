@@ -187,9 +187,15 @@ mod tests {
             })
             .unwrap(),
         };
-        assert!(!forget_removed(Some(&dir), &event("account.users", &["amal"])));
+        assert!(!forget_removed(
+            Some(&dir),
+            &event("account.users", &["amal"])
+        ));
         assert!(dir.join("people/amal/apps").exists());
-        let gone = event(RemovedAccounts::TOPIC, &["amal", "..", "../people", "never"]);
+        let gone = event(
+            RemovedAccounts::TOPIC,
+            &["amal", "..", "../people", "never"],
+        );
         assert!(forget_removed(Some(&dir), &gone) && forget_removed(None, &gone));
         assert!(!dir.join("people/amal").exists());
         assert!(dir.join("people/omar/apps").exists());

@@ -111,10 +111,14 @@ mod tests {
         assert_eq!(q.name, "intern.firma.example");
         assert!(q.under("firma.example") && q.under("intern.firma.example") && q.under("example"));
         assert!(!q.under("rma.example") && !q.under("a.intern.firma.example") && !q.under("firma"));
-        assert!(!question(&ask("meinefirma.example")).unwrap().under("firma.example"));
+        assert!(!question(&ask("meinefirma.example"))
+            .unwrap()
+            .under("firma.example"));
         let root = question(&ask("")).unwrap();
         assert!(root.name.is_empty() && !root.under("example"));
-        assert!(question(&ask("_ldap._tcp.firma.example")).unwrap().under("firma.example"));
+        assert!(question(&ask("_ldap._tcp.firma.example"))
+            .unwrap()
+            .under("firma.example"));
     }
 
     #[test]
@@ -125,7 +129,10 @@ mod tests {
         (good[0], good[1], good[2]) = (0xab, 0xcd, 0x81);
         assert!(q.answered_by(&asked, 0xabcd, &good));
         assert!(!q.answered_by(&asked, 0xabce, &good), "another number");
-        assert!(!q.answered_by(&asked, 0x1234, &asked), "a question is no answer");
+        assert!(
+            !q.answered_by(&asked, 0x1234, &asked),
+            "a question is no answer"
+        );
         let mut other = good.clone();
         other[13] = b'b';
         assert!(!q.answered_by(&asked, 0xabcd, &other), "another name");
@@ -138,7 +145,16 @@ mod tests {
     #[test]
     fn what_is_no_single_question_is_not_read() {
         let good = ask("a.example");
-        for (at, byte) in [(2, 0x81), (2, 0x28), (5, 2), (5, 0), (7, 1), (12, 0xc0), (12, 64), (13, b' ')] {
+        for (at, byte) in [
+            (2, 0x81),
+            (2, 0x28),
+            (5, 2),
+            (5, 0),
+            (7, 1),
+            (12, 0xc0),
+            (12, 64),
+            (13, b' '),
+        ] {
             let mut m = good.clone();
             m[at] = byte;
             assert_eq!(question(&m), None, "{at}: {byte:#x}");
@@ -160,7 +176,11 @@ mod tests {
             m.truncate(1 + (x >> 4) as usize % m.len());
             if let Some(q) = question(&m) {
                 assert!(q.end <= m.len());
-                assert!(q.answered_by(&m, u16::from_be_bytes([m[0], m[1]]), &q.refusal(&m, SERVFAIL)));
+                assert!(q.answered_by(
+                    &m,
+                    u16::from_be_bytes([m[0], m[1]]),
+                    &q.refusal(&m, SERVFAIL)
+                ));
             }
         }
     }
@@ -170,7 +190,18 @@ mod tests {
         for good in ["firma.example", "local", "a-1.b2", "_tcp.x"] {
             assert!(valid_ending(good), "{good}");
         }
-        for bad in ["", ".", "firma.", ".firma", "a..b", "Firma", "a b", "ü.de", "*.x", &"a".repeat(64)] {
+        for bad in [
+            "",
+            ".",
+            "firma.",
+            ".firma",
+            "a..b",
+            "Firma",
+            "a b",
+            "ü.de",
+            "*.x",
+            &"a".repeat(64),
+        ] {
             assert!(!valid_ending(bad), "{bad}");
         }
     }

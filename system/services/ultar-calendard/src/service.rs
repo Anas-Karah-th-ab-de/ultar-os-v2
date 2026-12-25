@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::calendar::{
-    Add, All, AllReply, CalendarOutcome, CalendarReply, Changed, Day, DayReply, Edit, Get, GetReply,
-    Import, ImportReply, Put, Range, RangeReply, Remove, Skip, SERVICE,
+    Add, All, AllReply, CalendarOutcome, CalendarReply, Changed, Day, DayReply, Edit, Get,
+    GetReply, Import, ImportReply, Put, Range, RangeReply, Remove, Skip, SERVICE,
 };
 use ultar_bus::messages::notify::Post;
 use ultar_bus::messages::session::SessionState;
@@ -62,7 +62,9 @@ fn new_uid() -> String {
     let mut bytes = [0u8; 16];
     if getrandom::getrandom(&mut bytes).is_err() {
         // without random numbers: the time to the nanosecond
-        let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
         bytes = time.as_nanos().to_be_bytes();
     }
     let word: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
@@ -199,7 +201,10 @@ impl CalendarService {
             return;
         }
         self.keep_given(&user);
-        let posts: Vec<Post> = due.iter().map(|d| remind::post(d, now, self.here)).collect();
+        let posts: Vec<Post> = due
+            .iter()
+            .map(|d| remind::post(d, now, self.here))
+            .collect();
         bus.later(move |client| {
             for post in posts {
                 for _ in 0..TRIES {
@@ -253,7 +258,9 @@ impl CalendarService {
     ) -> CalendarReply {
         let kept = |o: &CalendarOutcome| matches!(o, CalendarOutcome::Done(_));
         CalendarReply {
-            outcome: self.change(bus, edit, kept).unwrap_or_else(|refused| refused),
+            outcome: self
+                .change(bus, edit, kept)
+                .unwrap_or_else(|refused| refused),
         }
     }
 
@@ -329,9 +336,9 @@ impl Service for CalendarService {
             m if m == Edit::METHOD => answer(request, |edit: Edit| {
                 self.single(bus, |b, here| b.edit(edit.id, edit.event, here))
             }),
-            m if m == Remove::METHOD => answer(request, |r: Remove| {
-                self.single(bus, |b, _| b.remove(r.id))
-            }),
+            m if m == Remove::METHOD => {
+                answer(request, |r: Remove| self.single(bus, |b, _| b.remove(r.id)))
+            }
             _ => self.whole(request, bus),
         }
     }
@@ -384,7 +391,10 @@ mod tests {
     #[test]
     fn a_zone_nobody_knows_is_the_default() {
         let text = |t: &str| Some(SettingValue::Text(t.into()));
-        assert_eq!(zone_of(text("Europe/Berlin").as_ref()).name(), "Europe/Berlin");
+        assert_eq!(
+            zone_of(text("Europe/Berlin").as_ref()).name(),
+            "Europe/Berlin"
+        );
         for unknown in [None, text("Atlantis/Mitte"), Some(SettingValue::Flag(true))] {
             assert_eq!(zone_of(unknown.as_ref()).name(), "Asia/Damascus");
         }
