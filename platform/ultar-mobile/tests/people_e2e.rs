@@ -19,7 +19,7 @@ use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, PointerButton};
 use ultar_mobile::click::Click;
 use ultar_mobile::program::{shell, shell::ShellProgram, Options};
 use ultar_surface::client::{Client as Screen, Window, WindowConfig};
-use ultar_surface::proto::{Event, Rights};
+use ultar_surface::proto::{Event, Rights, Role};
 use ultar_ui::geom::Rect;
 
 const W: u32 = 360;
@@ -40,6 +40,8 @@ struct World {
     dir: PathBuf,
     stop: Arc<AtomicBool>,
     strip: Arc<Mutex<Strip>>,
+    /// How many windows the shell knows.
+    known: Arc<AtomicUsize>,
     /// How often the session service was asked to end the session.
     ended: Arc<AtomicUsize>,
     threads: Vec<std::thread::JoinHandle<()>>,
@@ -75,6 +77,7 @@ impl World {
             dir,
             stop: Arc::default(),
             strip: Arc::default(),
+            known: Arc::default(),
             ended: Arc::default(),
             threads: Vec::new(),
             _broker: broker,
@@ -117,7 +120,8 @@ impl World {
 
     /// The shell on a thread of its own; what is sent is tapped.
     fn shell(&mut self) -> Sender<Click> {
-        let (options, stop, strip) = (self.options(), self.stop.clone(), self.strip.clone());
+        let (options, stop) = (self.options(), self.stop.clone());
+        let (strip, known) = (self.strip.clone(), self.known.clone());
         let (clicks, taps) = channel();
         self.threads.push(std::thread::spawn(move || {
             let mut app = ShellProgram::start(&options).unwrap();
@@ -126,6 +130,7 @@ impl World {
                     app.click(click);
                 }
                 app.turn().unwrap();
+                known.store(app.model.windows.len(), Ordering::SeqCst);
                 let stay = app.locate(&Click::Stay);
                 *strip.lock().unwrap() = stay.zip(app.locate(&Click::Anyway));
             }
@@ -170,8 +175,16 @@ impl World {
 
     /// The apps' windows from the bottom to the top.
     fn windows(&self) -> Vec<String> {
-        let windows = self.comp.state.windows.iter();
-        windows.map(|w| w.app_id.clone()).collect()
+        let state = &self.comp.state;
+        let surfaces = state.windows.iter().filter_map(|w| state.surface(w.key));
+        surfaces.map(|s| s.title.clone()).collect()
+    }
+
+    /// The app the person sees (its window has the keyboard).
+    fn in_front(&self) -> Option<String> {
+        let state = &self.comp.state;
+        let front = state.windows.iter().rev().find(|w| w.visible())?;
+        state.surface(front.key).map(|s| s.title.clone())
     }
 
     fn pump(&mut self, ms: u64) {
@@ -191,9 +204,27 @@ impl World {
         self.pump(60);
     }
 
-    /// The strip stands there; a tap on "Stay" or "anyway".
+    /// The shell knows every window there is.
+    fn until_known(&mut self) {
+        self.until("the shell knows them", |w| {
+            w.known.load(Ordering::SeqCst) == w.windows().len()
+        });
+    }
+
+    /// The strip stands in front of the app.
+    fn strip_shown(&self) -> bool {
+        let strip = *self.strip.lock().unwrap();
+        strip.is_some_and(|(stay, _)| {
+            let (state, at) = (&self.comp.state, stay.center());
+            let hit = state.hit_test(f64::from(at.x), f64::from(at.y));
+            let role = hit.and_then(|(key, ..)| state.surface(key).map(|s| s.role));
+            matches!(role, Some(Role::Popup { .. }))
+        })
+    }
+
+    /// A tap on "Stay" or "anyway".
     fn tap_strip(&mut self, anyway: bool) {
-        self.until("the strip", |w| w.strip.lock().unwrap().is_some());
+        self.until("the strip", |w| w.strip_shown());
         let (stay, go) = self.strip.lock().unwrap().unwrap();
         let at = if anyway { go } else { stay }.center();
         let abs = |v: f32, size: u32| ((v / size as f32) * 65536.0) as u16;
@@ -234,8 +265,9 @@ fn times(app: &App) -> usize {
     app.asked.load(Ordering::SeqCst)
 }
 
-fn sign_out(shell: &Sender<Click>) {
-    // the open apps are named first
+/// Taps "Sign out" and, as the open apps are named first, "Sign out" there.
+fn sign_out(w: &mut World, shell: &Sender<Click>) {
+    w.until_known();
     for click in [Click::Power, Click::SignOut, Click::SignOut] {
         shell.send(click).unwrap();
     }
@@ -249,28 +281,26 @@ fn signing_out_brings_the_person_to_each_app_with_unsaved_work() {
     let editor = w.app("org.ultar.editor", true);
     let sheet = w.app("org.ultar.sheet", true);
     let files = w.app("org.ultar.files", false);
-    sign_out(&shell);
+    sign_out(&mut w, &shell);
     // what has nothing to ask closes; the topmost of the others is in front, and nothing ended
     w.until("the files close", |w| w.windows().len() == 2);
-    w.until("the strip", |w| w.strip.lock().unwrap().is_some());
+    w.until("the strip", |w| w.strip_shown());
     assert_eq!((times(&files), times(&editor), times(&sheet)), (1, 1, 1));
-    assert_eq!(w.windows().last().map(String::as_str), Some("org.ultar.sheet"));
+    assert_eq!(w.in_front(), Some("org.ultar.editor".into()));
     assert_eq!(w.ended(), 0);
-    // that one is saved: the other question comes to the front
-    sheet.saved.store(true, Ordering::SeqCst);
-    w.until("the sheet closes", |w| w.windows() == ["org.ultar.editor"]);
-    w.until("the editor in front", |w| {
-        let mut windows = w.comp.state.windows.iter();
-        windows.all(|x| x.visible()) && w.strip.lock().unwrap().is_some()
+    // that one is saved: the other question comes to the front, though its window lay behind
+    editor.saved.store(true, Ordering::SeqCst);
+    w.until("the sheet in front", |w| {
+        w.windows() == ["org.ultar.sheet"] && w.in_front().is_some() && w.strip_shown()
     });
     // the person stays: nothing ends, however long it takes
     w.tap_strip(false);
     w.pump(1500);
-    assert_eq!((w.ended(), w.windows().len(), times(&editor)), (0, 1, 1));
+    assert_eq!((w.ended(), w.windows().len(), times(&sheet)), (0, 1, 1));
     // once more: asked again, saved, signed out – once
-    sign_out(&shell);
-    w.until("asked again", |_| times(&editor) == 2);
-    editor.saved.store(true, Ordering::SeqCst);
+    sign_out(&mut w, &shell);
+    w.until("asked again", |_| times(&sheet) == 2);
+    sheet.saved.store(true, Ordering::SeqCst);
     w.until("the session ends", |w| w.ended() == 1);
     w.pump(600);
     assert_eq!((w.ended(), w.windows().len()), (1, 0));
@@ -282,7 +312,13 @@ fn anyway_ends_the_session_with_the_app_still_open() {
     w.serve_session();
     let shell = w.shell();
     let editor = w.app("org.ultar.editor", true);
-    sign_out(&shell);
+    // it was put away: its question would stand where nobody looks
+    w.until_known();
+    shell.send(Click::Home).unwrap();
+    w.until("the home screen", |w| w.in_front().is_none());
+    sign_out(&mut w, &shell);
+    w.until("the editor in front", |w| w.in_front().is_some());
+    assert_eq!(w.ended(), 0);
     w.tap_strip(true);
     w.until("the session ends", |w| w.ended() == 1);
     assert_eq!((times(&editor), w.windows().len()), (1, 1), "it was asked once");
@@ -295,7 +331,9 @@ fn account(name: &str, uid: u32, kind: UserKind) -> LocalUser {
         display_name: name.into(),
         kind,
         picture: PictureInfo::default(),
-        ..LocalUser::default()
+        auto_login: false,
+        current: false,
+        can_sign_in: true,
     }
 }
 

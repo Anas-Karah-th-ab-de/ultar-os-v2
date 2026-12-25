@@ -104,8 +104,15 @@
   "h": 800,
   "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: „Abmelden“ im Menü Ein/Aus (nur, wenn noch jemand ein Konto hat) nennt die offenen Apps und fragt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
- "CompactSignIn.dc.html": {
+ "CompactLeaving.dc.html": {
   "x": 6520,
+  "y": 4280,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: Abmelden, Neustart und Ausschalten warten auf die Apps. Die mit Ungespeichertem kommt nach vorn und fragt selbst, eine nach der anderen; der Streifen sagt, was wartet (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactSignIn.dc.html": {
+  "x": 6960,
   "y": 4280,
   "w": 360,
   "h": 800,
@@ -727,43 +734,50 @@
   "h": 640,
   "title": "ENTWURF (Freigabe offen) · Gebaute App · hell · Englisch: die Kamera liest einen Strich- oder QR-Code; er zählt, wenn ihn zwei Bilder nacheinander zeigen, dann ist sie wieder frei (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
- "BackupStart.dc.html": {
+ "BuilderNameTaken.dc.html": {
   "x": 2080,
+  "y": 40684,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · App-Builder · hell · Englisch: der Name gehört auf diesem Gerät schon der App einer anderen Person; angeboten wird ein anderer, unter dem sie daneben eingebaut wird (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BackupStart.dc.html": {
+  "x": 3120,
   "y": 40684,
   "w": 960,
   "h": 640,
   "title": "ENTWURF (Freigabe offen) · Datensicherung · dunkel · Arabisch: noch keine; einrichten oder eine öffnen, die schon auf einem Laufwerk liegt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "BackupSetup.dc.html": {
-  "x": 3120,
+  "x": 4160,
   "y": 40684,
   "w": 960,
   "h": 760,
   "title": "ENTWURF (Freigabe offen) · Datensicherung · hell · Englisch: Laufwerk und Passphrase, zweimal; ein eben eingestecktes Laufwerk erscheint von selbst (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "BackupHome.dc.html": {
-  "x": 4160,
+  "x": 5200,
   "y": 40684,
   "w": 960,
   "h": 840,
   "title": "ENTWURF (Freigabe offen) · Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; ohne Laufwerk sind die drei Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "CompactBackup.dc.html": {
-  "x": 5200,
+  "x": 6240,
   "y": 40684,
   "w": 360,
   "h": 920,
   "title": "ENTWURF (Freigabe offen) · Handy · dunkel · Arabisch: dieselbe Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "BackupVersions.dc.html": {
-  "x": 5640,
+  "x": 6680,
   "y": 40684,
   "w": 960,
   "h": 700,
   "title": "ENTWURF (Freigabe offen) · Datensicherung · dunkel · Arabisch: Fassung und Bereich wählen; was zurückkommt, überschreibt nichts (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "BackupRunning.dc.html": {
-  "x": 6680,
+  "x": 7720,
   "y": 40684,
   "w": 960,
   "h": 640,

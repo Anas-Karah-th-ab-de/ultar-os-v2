@@ -25,6 +25,11 @@ NEW = {
     'kit.save': ('Keeps the row of the form.', '11.13'),
     'kit.code': ('The code to look for, typed.', '11.13'),
     'kit.field': ('A field of the row in the form.', '11.13'),
+    'appbuilder.project': ('The folder of the app project, typed; Enter checks it.', '11.13'),
+    'appbuilder.check': ('Checks the project and lists what is missing.', '11.13'),
+    'appbuilder.build': ('Checks the project, packs it and signs it with the key of this device.', '11.13'),
+    'appbuilder.install': ('Hands the built package to the launcher; an administrator agrees in the system dialog. Off until a package is built.', '11.13'),
+    'appbuilder.rename': ('Only when somebody else built an app of this name on this device: gives the app the name offered, builds it and installs it beside the other one.', '11.13'),
     'backup.setup': ('Leads to a new backup: the drive and the passphrase.', '11.23'),
     'backup.other': ('Leads to a backup that is on a drive already; its passphrase opens it on this device too.', '11.23'),
     'backup.back': ('Back to the first page; nothing is made.', '11.23'),
@@ -123,6 +128,15 @@ def KitScan():
     picture = f'<div role="img" aria-label="Camera picture" style="flex: 1; border-radius: {r_card}; background: {t.raised}; border: {HAIR} solid {t.line}; display: flex; align-items: center; justify-content: center; color: {t.mute}">{ic("video")}</div>'
     body = f'<main style="flex: 1; padding: {s4}; box-sizing: border-box; display: flex; flex-direction: column; gap: {s4}">{tx("Hold the code still in front of the camera.")}{picture}{end(button("Cancel", "kit.scan.stop", "primary"))}</main>'
     done_('Stock', MW, MH, appwindow('Stock', body), 'Gebaute App · hell · Englisch: die Kamera liest einen Strich- oder QR-Code; er zählt, wenn ihn zwei Bilder nacheinander zeigen, dann ist sie wieder frei')
+
+
+@board('11.13')
+def BuilderNameTaken():
+    begin_('BuilderNameTaken', 'light', False)
+    said = f'<span style="color: {t.danger}">{tx("Somebody else already built an app called “Lager” on this device. Your app needs another name.")}</span>'
+    steps = f'<div style="display: flex; gap: {s2}">{button("Check", "appbuilder.check")}{button("Build package", "appbuilder.build", "primary")}{button("Install for testing", "appbuilder.install")}</div>'
+    body = f'<main style="flex: 1; padding: {s5}; box-sizing: border-box; display: flex; flex-direction: column; gap: {s4}"><div>{field("Project folder", "appbuilder.project", "/documents/Apps/lager")}</div>{steps}{said}<div>{button("Install as “Lager 2”", "appbuilder.rename", "primary")}</div></main>'
+    done_('App Builder', MW, MH, appwindow('App Builder', body), 'App-Builder · hell · Englisch: der Name gehört auf diesem Gerät schon der App einer anderen Person; angeboten wird ein anderer, unter dem sie daneben eingebaut wird')
 
 
 # ---------- 11.23 b: Datensicherung ----------

@@ -64,7 +64,7 @@ One person is signed in at a time, and everybody has their own: files, app data,
 
 Adding: Settings › Users › "Add user"; an administrator confirms it.
 
-Switching: quick settings › "Power options" › "Switch user" or "Sign out". The system names the open apps and closes them; an app with unsaved work asks first. Then the sign-in screen shows every account. On the phone "Sign out" stands under "Power" as soon as there is a second account; save there first.
+Switching: quick settings › "Power options" › "Switch user" or "Sign out". The system names the open apps and closes them; an app with unsaved work asks first. Then the sign-in screen shows every account. On the phone "Sign out" stands under "Power" as soon as there is a second account. There, apps with unsaved work come to the front one after the other and ask, also before a restart and before switching off; at the top you can choose "Stay" or "Sign out anyway".
 
 Locking is something else: your apps stay open, and only you can unlock. Others sign in after you have signed out.
 
@@ -617,7 +617,7 @@ Reminders: "Remind me in 30 minutes to call the bank" adds a task with a due tim
 
 With the App-Builder you check an app project (a folder with `ultar-app.toml` and a folder `payload`), build from it a .uap package signed with your own developer key, and install it for testing on this device. "Check" names every fault of the project in words before anything is built.
 
-Known limit: the window of the App-Builder is built but not yet started on real hardware; "Install for testing" is only tested against a stand-in launcher.
+Known limit: the window of the App-Builder is built but not yet started on real hardware; "Install for testing" is tested under Linux with the real launcher.
 
 Apps to your wish are built for you by the helper from templates; see the section "The helper builds an app for you".
 
@@ -630,7 +630,7 @@ Tell the helper which app you need, for example "an app for my customer appointm
 
 1. Say what you want, for example "Build me an app for my tasks with costs". The helper makes the project in Documents/Apps and tells you its tables, fields and screens.
 2. If something is missing, say so: the helper extends the app step by step. Every step is checked; if it does not fit, nothing changes and the helper tells you why. "Take that back" undoes the last change.
-3. Build and install for testing: both ask you first in the system dialog.
+3. Build and install for testing: both ask you first in the system dialog. When somebody else on this device already built an app of the same name, it tells you so and suggests another name; both apps stay side by side.
 
 The app runs like any other in its own cell, without network; its entries stay in its own data area, and it saves documents (PDF, spreadsheet) where you choose in the Files window. The helper puts apps together only from finished, tested parts: lists, tables, forms, search, filters, sums, stock movements, calendar, documents. What no part can do, it tells you honestly.
 

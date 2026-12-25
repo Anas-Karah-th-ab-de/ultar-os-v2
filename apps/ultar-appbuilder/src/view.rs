@@ -5,7 +5,9 @@ use crate::error::AppError;
 use crate::state::{Phase, State, Target};
 use std::collections::HashMap;
 use ultar_ui::layout::{Flex, Padding};
-use ultar_ui::tokens::{ColorRole, Space};
+use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Card, Label, Text, TextField};
 
@@ -104,7 +106,8 @@ fn fill(ui: &mut Ui, s: &State) -> Result<Built, UiError> {
     } else {
         ColorRole::Text
     };
-    ui.add(root, Text::new(status_label(s)).color(tone))?;
+    let said = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+    ui.add(root, Text::new(status_label(s)).spec(said).color(tone))?;
     another_name(ui, root, s, &mut b)?;
     for issue in &s.issues {
         let label = match issue {
@@ -124,8 +127,9 @@ fn fill(ui: &mut Ui, s: &State) -> Result<Built, UiError> {
 fn another_name(ui: &mut Ui, root: NodeId, s: &State, b: &mut Built) -> Result<(), UiError> {
     if let Some(offer) = s.offer() {
         let label = Label::key_with("appbuilder.rename", &[("name", offer)]);
+        let row = ui.add(root, Flex::row())?;
         let button = Button::new(label).variant(ButtonVariant::Primary);
-        let button = ui.add(root, button)?;
+        let button = ui.add(row, button)?;
         b.targets.insert(button, Target::Rename);
     } else if matches!(s.phase, Phase::Failed(AppError::NameTaken { .. })) {
         let where_to = Label::key("appbuilder.error.name-taken.id");

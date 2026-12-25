@@ -3285,7 +3285,7 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 
 | # | Element (accessible name) | Action | What it does | Ref |
 |---|---|---|---|---|
-| 1 | تسجيل الخروج | `mobile.power.signout` | In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press they end and the sign-in offers everybody with an account. | Entwurf Welle 4 |
+| 1 | تسجيل الخروج | `mobile.power.signout` | In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press each is asked to close, one with unsaved work asks its own question first; then the sign-in offers everybody with an account. | Entwurf Welle 4 |
 | 2 | إلغاء | `mobile.power.cancel` | Closes the question; nothing ends. | Entwurf Welle 4 |
 | 3 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
 | 4 | ابحث في الهاتف | `mobile.search` | Opens the search of the phone (apps, settings, files, Store) with the keyboard up; same sources as the Overview search. | §5.1/§5.5 |
@@ -3299,6 +3299,18 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 12 | المساعد | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | §5.5 |
 | 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
 
+## CompactLeaving (7)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | البقاء | `mobile.leaving.stay` | Signing out, the restart or switching off is given up; the app stays open as it is. | Entwurf Welle 4 |
+| 2 | تسجيل الخروج على أي حال | `mobile.leaving.anyway` | Ends the apps that are still open without waiting any longer; what they did not save is lost. | Entwurf Welle 4 |
+| 3 | حفظ | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 4 | عدم الحفظ | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 5 | إلغاء | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 6 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 7 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
 ## CompactSignIn (7)
 
 | # | Element (accessible name) | Action | What it does | Ref |
@@ -3310,7 +3322,6 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 5 | Password of Layla | `login.password` | Password of the selected user; Enter signs in. A wrong password shows the error text under the field and keeps the field. | §5.3 |
 | 6 | Sign in | `login.submit` | Signs in. | §5.3 |
 | 7 | Use PIN | `login.method` | Switches the field to the other sign-in method the user has set up (PIN; fingerprint, face, voice only with the hardware). | §5.3, §12.3 |
-
 <!-- personen-w4: Ende -->
 
 <!-- werkstatt-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
@@ -3389,6 +3400,19 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 2 | Minimize | `win.min` | Minimises the window. | §5.2 |
 | 3 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
 | 4 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## BuilderNameTaken (8)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Check | `appbuilder.check` | Checks the project and lists what is missing. | Entwurf Welle 4 |
+| 2 | Build package | `appbuilder.build` | Checks the project, packs it and signs it with the key of this device. | Entwurf Welle 4 |
+| 3 | Install for testing | `appbuilder.install` | Hands the built package to the launcher; an administrator agrees in the system dialog. Off until a package is built. | Entwurf Welle 4 |
+| 4 | Project folder | `appbuilder.project` | The folder of the app project, typed; Enter checks it. | Entwurf Welle 4 |
+| 5 | Install as “Lager 2” | `appbuilder.rename` | Only when somebody else built an app of this name on this device: gives the app the name offered, builds it and installs it beside the other one. | Entwurf Welle 4 |
+| 6 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 7 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 8 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
 
 ## BackupStart (5)
 
@@ -3473,7 +3497,6 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 4 | Minimize | `win.min` | Minimises the window. | §5.2 |
 | 5 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
 | 6 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
-
 <!-- werkstatt-w4: Ende -->
 
 <!-- netz-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->

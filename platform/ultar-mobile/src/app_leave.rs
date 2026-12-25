@@ -1,8 +1,8 @@
-//! Signing out, restarting and switching off end the person's apps. Nothing typed is lost without a
-//! word: every app is asked to close first, as by its own button. One with unsaved work asks its own
-//! question; on a phone that window may lie behind another, so the person is brought to each app
-//! that stays, one after the other. What was asked for happens as soon as the last one is gone. A
-//! strip says what waits, with "Stay" and "anyway" (the desktop: `ultar-desktop`, `model/leave.rs`).
+//! Signing out, restarting and switching off end the person's apps. Nothing typed is lost without
+//! a word: every app is asked to close first, as by its own button. One with unsaved work asks its
+//! own question; on a phone that window may lie behind another, so the person is brought to each
+//! app that stays, one after the other. What was asked for happens as soon as the last one is gone.
+//! A strip says what waits, with "Stay" and "anyway" (the desktop: `model/leave.rs` there).
 
 use crate::app::Effect;
 use crate::click::Click;
