@@ -1,6 +1,7 @@
 //! Eine WLAN-Karte aus Registern und Speicher für die Tests: sie nimmt die Startfolge an, ihre Firmware meldet sich,
 //! beantwortet Befehle – oder tut das an einer gewählten Stelle nicht, stürzt ab oder wird abgezogen. QEMU hat kein Modell
 //! dieser Karte (OFFEN-PLAN 7.18, „Registerattrappe“).
+#![cfg(test)]
 
 use crate::boot::{CSR_GP_CNTRL, CSR_HW_REV, GP_BZ_MAC_ACCESS_REQ, GP_MAC_INIT, GP_MAC_STATUS, GP_ROM_START, GP_SW_RESET};
 use crate::halt::{GP_MASTER_IS_OFF, GP_MASTER_OFF};

@@ -15,8 +15,6 @@ use ultar_hal_linux::{Card, CardControls};
 pub const BUILT_IN: &str = "card0";
 /// Id of a monitor's speakers.
 pub const DISPLAY: &str = "bild";
-/// Where the kernel says what the monitor calls itself (line `ton-bild=<name>`).
-const DISPLAY_STATE: &str = "/proc/ultar/anzeige";
 /// Volume of a card nobody has set yet (percent).
 pub const FIRST_VOLUME: u8 = 70;
 /// Most cards listed.
@@ -71,7 +69,7 @@ fn other_name(id: &str) -> String {
     match id.strip_prefix("usb") {
         Some(number) => format!("USB Audio {number}"),
         None => {
-            let state = std::fs::read_to_string(DISPLAY_STATE).unwrap_or_default();
+            let state = std::fs::read_to_string(ultar_hal_linux::sound::node::DISPLAY_STATE).unwrap_or_default();
             monitor_name(&state).to_owned()
         }
     }
