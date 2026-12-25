@@ -42,10 +42,10 @@ pdf.error.missing = Die Datei oder der Ordner existiert nicht
 pdf.error.denied = Diese Datei darf nicht gelesen werden
 pdf.error.io = Die Datei konnte nicht gelesen werden
 pdf.error.hint = Prüfe Namen und Ort und versuche es noch einmal.
-pdf.agent.open = Der Helfer hat ein Dokument geöffnet
-pdf.agent.go_to_page = Der Helfer ist zu einer Seite gesprungen
-pdf.agent.search = Der Helfer hat das Dokument durchsucht
-pdf.agent.copy_text = Der Helfer hat Text kopiert
+pdf.agent.open = Helfer: Dokument geöffnet
+pdf.agent.go_to_page = Helfer: Seite gewechselt
+pdf.agent.search = Helfer: Text gesucht
+pdf.agent.copy_text = Helfer: Text kopiert
 
 # Bearbeiten (OFFEN-PLAN 11.3)
 pdf.edit = Bearbeiten

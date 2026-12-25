@@ -85,6 +85,7 @@
 //! | `sysdialog.doc_sign` | call | – | `ultar-sysdialog`, asked by the document signing service |
 //! | `shell.places` / `arrange` | calls | - | desktop shell; only the helper asks where the windows stand and puts them there again ([`shell_places`]) |
 //! | `shell.sign` | call | - | both shells; the sign that brings the window the person asked for to the front ([`shell_sign`]) |
+//! | `shell.wallpaper_room` / `wallpaper` | calls | – | desktop shell; the picture viewer hands over the person's own background as plain pixels ([`shell_wallpaper`]) |
 //! | `timestamp.stamp` | call | – | time stamp service (`ultar-stampd`, see [`timestamp`]), asked by the document signing service |
 //! | `shell.ask_about` | topic | no | the handbook app (`ultar-manual`); the shell opens the helper with a question about the section ([`shell`]) |
 //! | `sysdialog.memory_forget` | call | – | `ultar-sysdialog`, asked by Settings before it forgets what the helper keeps ([`agent_memory`]) |
@@ -257,6 +258,7 @@ pub mod settings_history;
 pub mod shell;
 pub mod shell_places;
 pub mod shell_sign;
+pub mod shell_wallpaper;
 pub mod ssh;
 pub mod store;
 pub mod sysdialog;

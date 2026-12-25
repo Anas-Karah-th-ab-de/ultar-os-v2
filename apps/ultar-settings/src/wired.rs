@@ -4,7 +4,7 @@
 //! yet available in this version"; why it waits stands in [`crate::not_offered`]
 //! (docs/integration/settings-wiring.md).
 
-use ultar_bus::messages::settings::{ItemInfo, PanelInfo, SettingValue};
+use ultar_bus::messages::settings::{ItemInfo, ItemKind, PanelInfo, SettingValue};
 
 /// The developer option (Sharing, beside the developer access) that also lists the planned
 /// settings nothing follows yet.
@@ -124,6 +124,9 @@ pub const WIRED: &[(&str, &str)] = &[
     ("desktop.icons.enabled", "shell"),
     ("desktop.icons.size", "shell"),
     ("desktop.icons.start_corner", "shell"),
+    // The background: the system's picture or the person's own, which the picture viewer hands
+    // to the shell ("As background"; `shell.wallpaper`).
+    ("appearance.wallpaper.mode", "shell"),
     // The system display on the desktop background (processor, memory, GPU, network).
     ("desktop.metrics.enabled", "shell"),
     // The screens go dark after this long without input (displayd tells the compositor,
@@ -353,6 +356,19 @@ pub const WIRED: &[(&str, &str)] = &[
     // This app lists the planned settings too while it is on.
     (SHOW_PLANNED, "settings"),
 ];
+
+/// Choices of a row that takes effect which nothing follows yet: they are not offered.
+const WAITING: &[(&str, &str)] = &[("appearance.wallpaper.mode", "slideshow")];
+
+/// Leaves out of `panels` the choices nothing follows ([`WAITING`]).
+pub fn offer_what_works(panels: &mut [PanelInfo]) {
+    for item in panels.iter_mut().flat_map(|p| p.items.iter_mut()) {
+        let key = item.key.clone();
+        if let ItemKind::Choice { choices } = &mut item.kind {
+            choices.retain(|c| !WAITING.contains(&(key.as_str(), c.id.as_str())));
+        }
+    }
+}
 
 /// `true` when changing `key` of `panel` has an effect in this version.
 pub fn takes_effect(panel: &str, key: &str) -> bool {

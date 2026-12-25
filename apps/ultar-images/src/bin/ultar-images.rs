@@ -14,8 +14,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
+use ultar_bus::messages::shell_wallpaper::{Wallpaper, WallpaperRoom};
 use ultar_i18n::Lang;
 use ultar_images::app::ImagesApp;
+use ultar_images::app_wall::WallPort;
 use ultar_images::drawing::{self, Painter};
 use ultar_pick::Picker;
 use ultar_printing::{BusPrinter, PrintPort};
@@ -94,11 +96,43 @@ fn bus_reader(bus: PathBuf) -> std::sync::Arc<ultar_images::text::Reader> {
     })
 }
 
-/// What the window can ask over the bus: the text in the picture, the picker, the printers.
+/// The desktop shell (`shell.wallpaper`): the pixels go over as a file in memory.
+struct BusDesktop(ultar_bus::Client);
+
+/// How long the desktop may take to keep a background (some 25 MB).
+const KEEP_TIMEOUT: Duration = Duration::from_secs(20);
+
+impl WallPort for BusDesktop {
+    fn room(&self) -> Option<(u32, u32)> {
+        let reply = self.0.call(&WallpaperRoom {}, Duration::from_secs(5)).ok()?;
+        Some((reply.width, reply.height))
+    }
+
+    fn set(&self, (width, height): (u32, u32), rgb: &[u8]) -> bool {
+        use std::io::Write;
+        use std::os::fd::AsFd;
+        let flags = rustix::fs::MemfdFlags::CLOEXEC;
+        let Ok(memory) = rustix::fs::memfd_create("ultar-wallpaper", flags) else {
+            return false;
+        };
+        let mut file = std::fs::File::from(memory);
+        if file.write_all(rgb).is_err() {
+            return false;
+        }
+        let ask = Wallpaper { width, height };
+        let reply = self.0.call_with_fds(&ask, &[file.as_fd()], KEEP_TIMEOUT);
+        reply.is_ok_and(|(r, _)| r.kept)
+    }
+}
+
+/// What the window can ask over the bus: the text in the picture, the picker, the desktop, the
+/// printers.
 fn services(app: &mut ImagesApp, bus: PathBuf) -> Result<(), ultar_ui::ui::UiError> {
     app.set_picker(Some(Picker::connect(Some(&bus), APP_ID)))?;
     let options = ultar_bus::ClientOptions::named(APP_ID);
     let printer = ultar_bus::Client::connect(&bus, options).ok();
+    let desktop = printer.clone();
+    app.set_desktop(desktop.map(|b| Arc::new(BusDesktop(b)) as Arc<dyn WallPort>));
     app.set_reader(bus_reader(bus))?;
     app.set_printer(printer.map(|b| Arc::new(BusPrinter(b)) as Arc<dyn PrintPort>))
 }
@@ -144,6 +178,7 @@ fn run(o: Options) -> Result<(), String> {
     let mut seen = Seen {
         size: Size::new(0.0, 0.0),
         full: false,
+        reading: false,
     };
     while turn(&mut window, &mut app, &mut seen)? {}
     Ok(())
@@ -153,6 +188,21 @@ fn run(o: Options) -> Result<(), String> {
 struct Seen {
     size: Size,
     full: bool,
+    reading: bool,
+}
+
+/// What the log of the device says of a picture whose text was read: how many lines, or why
+/// there are none – never the text or the name.
+fn tell_text(app: &ImagesApp, seen: &mut Seen) {
+    let reading = *app.text() == TextState::Reading;
+    if !std::mem::replace(&mut seen.reading, reading) || reading {
+        return;
+    }
+    match app.text() {
+        TextState::Lines(lines) => eprintln!("ultar-images: text read: {} lines", lines.len()),
+        TextState::Failed(why) => eprintln!("ultar-images: text not read: {why:?}"),
+        _ => {}
+    }
 }
 
 /// One event and what follows from it; `false` when the window closes.
@@ -184,6 +234,10 @@ fn turn(window: &mut UiWindow, app: &mut ImagesApp, seen: &mut Seen) -> Result<b
     if closing {
         window.keep_open();
     }
+    tell_text(app, seen);
+    window
+        .keep_awake(app.keeps_lit())
+        .map_err(|e| e.to_string())?;
     if app.showing() != seen.full {
         seen.full = app.showing();
         fill_screen(window, seen.full)?;

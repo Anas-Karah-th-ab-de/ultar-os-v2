@@ -33,6 +33,7 @@ pub use settings::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 
 pub(crate) use layers::{Drag, DragKind, Layers, MenuOrigin, MenuState, PaintStep, Tip};
 
+use crate::canvas::Canvas;
 use crate::geom::{Rect, Size};
 use crate::layout::{Flex, LogicalRect, Sizing};
 use crate::paint::{PaintEnv, Resources};
@@ -40,6 +41,7 @@ use crate::text::TextEngine;
 use crate::tokens::{ColorRole, InputMode, SizeClass, Space};
 use crate::widgets::{Label, Menu, Widget};
 use std::cell::RefCell;
+use std::rc::Rc;
 use ultar_i18n::Translator;
 
 /// Most nodes one tree may hold.
@@ -201,6 +203,15 @@ struct Access {
     double_click_ms: u16,
 }
 
+/// What lies behind the tree.
+#[derive(Debug)]
+struct Background {
+    /// The colour (`None`: nothing, the surface is transparent there).
+    role: Option<ColorRole>,
+    /// A picture over the colour ([`Ui::set_background_picture`]).
+    picture: Option<Rc<Canvas>>,
+}
+
 /// A widget tree, its layout, its interaction state and its drawing resources.
 pub struct Ui {
     pub(crate) nodes: Vec<Node>,
@@ -210,7 +221,7 @@ pub struct Ui {
     pub(crate) mode: InputMode,
     access: Access,
     size: Size,
-    background: Option<ColorRole>,
+    background: Background,
     pub(crate) tr: Translator,
     pub(crate) res: RefCell<Resources>,
     pub(crate) input: InputState,
@@ -271,7 +282,10 @@ impl Ui {
                 double_click_ms: crate::tokens::motion::DOUBLE_CLICK as u16,
             },
             size,
-            background: Some(ColorRole::Ground),
+            background: Background {
+                role: Some(ColorRole::Ground),
+                picture: None,
+            },
             tr: translator,
             res: RefCell::new(res),
             input: InputState::default(),

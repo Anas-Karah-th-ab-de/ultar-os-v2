@@ -132,6 +132,8 @@ pub(crate) struct PaintCx<'a> {
     pub(crate) mode: InputMode,
     /// Rotation of progress rings, 0..1.
     pub(crate) spin: f32,
+    /// A picture lies behind the tree (`Ui::set_background_picture`).
+    pub(crate) on_picture: bool,
 }
 
 /// Any node of a UI tree.
