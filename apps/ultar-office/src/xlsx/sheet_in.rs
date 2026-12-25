@@ -89,7 +89,7 @@ impl SheetReader<'_> {
     fn cols(&mut self, e: &BytesStart) {
         if let (Some(a), Some(b), Some(w)) = (attr(e, b"min"), attr(e, b"max"), attr(e, b"width")) {
             if let (Ok(a), Ok(b), Ok(w)) = (a.parse::<u32>(), b.parse::<u32>(), w.parse::<f32>()) {
-                for c in a..=b.min(a + 200) {
+                for c in a..=b.min(a.saturating_add(200)).min(MAX_COLS) {
                     self.sh.widths.insert(c.saturating_sub(1), w);
                 }
             }
@@ -105,13 +105,14 @@ impl SheetReader<'_> {
             let col = parse_cell(&format!("{letters}1")).map_or(self.next_col, |(_, c)| c);
             (self.row_no, col)
         });
-        self.next_col = pos.1 + 1;
+        self.next_col = pos.1.saturating_add(1);
         self.typ = attr(e, b"t").unwrap_or_default();
         self.style_idx = attr(e, b"s").and_then(|v| v.parse().ok());
         self.val.clear();
         self.formula = None;
         self.shared = None;
-        self.cur = if empty { None } else { Some(pos) };
+        // (one without a name beside the last column stands nowhere)
+        self.cur = Some(pos).filter(|(_, c)| !empty && *c < MAX_COLS);
     }
 
     fn open(&mut self, e: &BytesStart, empty: bool) {
@@ -227,7 +228,7 @@ impl SheetReader<'_> {
             b"v" => self.in_v = false,
             b"f" => self.in_f = false,
             b"t" => self.in_is_t = false,
-            b"row" => self.row_no += 1,
+            b"row" => self.row_no = self.row_no.saturating_add(1),
             b"c" => return self.end_cell(),
             _ => {}
         }
@@ -293,5 +294,13 @@ mod tests {
         let pane = read(r#"<pane state="frozen" xSplit="9e18" ySplit="9e18"/>"#);
         let frozen = (pane.frozen_rows, pane.frozen_cols);
         assert_eq!(frozen, (MAX_ROWS - 1, MAX_COLS - 1));
+        // the numbers end, and the sheet has a last column
+        let last = r#"<row r="4294967295"></row><row><c><v>1</v></c></row><row/>"#;
+        assert_eq!(read(last).cells.len(), 1);
+        let last = r#"<col min="4294967295" max="4294967295" width="9"/>"#;
+        let over = r#"<col min="16384" max="16390" width="8"/>"#;
+        assert_eq!(read(&format!("{last}{over}")).widths.len(), 1);
+        let beside = r#"<row r="1"><c r="XFD1"><v>1</v></c><c><v>2</v></c></row>"#;
+        assert_eq!(read(beside).cells.len(), 1);
     }
 }
