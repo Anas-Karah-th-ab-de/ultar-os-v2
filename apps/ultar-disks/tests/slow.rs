@@ -54,6 +54,7 @@ fn the_window_goes_on_while_the_drives_are_measured() {
 #[test]
 fn a_click_counts_although_the_service_tells_something_meanwhile() {
     let (mut app, fake) = open(Lang::En, WIDE);
+    app.ui.layout();
     let eject = app.button(&Target::Eject("sdb1".into())).unwrap();
     let r = app.ui.rect(eject).unwrap();
     let pos = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
