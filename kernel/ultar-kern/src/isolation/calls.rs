@@ -7,6 +7,7 @@ use super::net;
 use super::pid::PidNs;
 use super::rights::Rights;
 use super::tmpfs::{self, Tmpfs};
+use super::userns::Kind;
 use super::{Isolation, NsRef};
 use crate::fs;
 use crate::proc::{self, FdKind, Proc, Shared, State, PROCS};
@@ -266,11 +267,11 @@ fn mount_source(iso: &Isolation, source: u64, fstype: u64, flags: u64, data: u64
             let options = if data == 0 { String::new() } else { ustr(data).ok_or(-EFAULT)? };
             let quota = crate::isolation::tmpfs::parse_size(&options).map_err(|_| -EINVAL)?;
             let (mode, uid, gid) = crate::isolation::tmpfs::parse_root_attr(&options).map_err(|_| -EINVAL)?;
-            // (without an owner in the options: the root inside; where there is none, nobody inside
-            // owns the tree)
-            let said = options.contains("uid=") || options.contains("gid=");
-            let named = super::idmaps::named_in(iso.userns.as_ref(), uid, gid).or((!said).then_some((uid, gid)));
-            let (uid, gid) = named.ok_or(-EINVAL)?;
+            // Whose it is: an id in the options is one of the caller's namespace; without one it belongs to who mounts it
+            // (Linux). Until 25.12.2026 it was root's then, and who had mounted it could make nothing in it.
+            let ns = iso.userns.as_ref();
+            let whose = |kind: Kind, said: Option<u32>, own: u32| said.map_or(Some(own), |id| ns.map_or(Some(id), |n| n.named(kind, id))).ok_or(-EINVAL);
+            let (uid, gid) = (whose(Kind::User, uid, iso.cred.euid())?, whose(Kind::Group, gid, iso.cred.egid())?);
             let tree = Tmpfs::create(quota);
             crate::perm::store(&tree.host_root(), crate::perm::Attr { mode: crate::perm::S_IFDIR | mode, uid, gid });
             Ok((Source::Tmpfs(tree, String::new()), Opts::default(), "tmpfs", true))

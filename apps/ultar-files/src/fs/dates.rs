@@ -1,7 +1,7 @@
-//! The date of a file goes with it: what is unpacked has the one the archive says, what is copied or
-//! moved to another drive the one it had – as on every other system. A date without a time zone (zip,
-//! old RAR) is one of the clock here, as the packer writes it (`archive_pack.rs`). An archive may say
-//! any date it likes: it is only a number, and one the drive cannot hold leaves today's.
+//! The date of a file goes with it: what is unpacked has the one the archive says, what is copied
+//! or moved to another drive the one it had – as on every other system. A date without a time zone
+//! (zip, old RAR) is one of the clock here, as the packer writes it (`archive_pack.rs`). An archive
+//! may say any date it likes: it is only a number, and one the drive cannot hold leaves today's.
 
 use crate::unrar_wire::Written;
 use std::fs::File;

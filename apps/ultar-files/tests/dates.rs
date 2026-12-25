@@ -1,5 +1,5 @@
-//! The date of a file goes with it (`fs/dates.rs`): out of every kind of archive that Files packs or
-//! unpacks, into a copy, to another drive – and with it the dates of the folders.
+//! The date of a file goes with it (`fs/dates.rs`): out of every kind of archive that Files packs
+//! or unpacks, into a copy, to another drive – and with it the dates of the folders.
 mod common;
 
 use common::packing::{packed, run};
@@ -32,7 +32,7 @@ fn date(path: PathBuf) -> u64 {
     at.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs()
 }
 
-/// `documents/Reise` with a file of the winter, a folder and an empty one of the summer, and `c.txt`.
+/// `documents/Reise` with a file of the winter, a folder and an empty one, and `c.txt`.
 fn dated() -> Root {
     zone();
     let root = Root::new();
@@ -118,7 +118,8 @@ fn a_rar_brings_its_dates_too() {
         let mut b = rars::Builder::new(version).store(true);
         b.add_directory(b"o".to_vec(), Some(date_in), None).unwrap();
         let name = b"o/a.txt".to_vec();
-        b.add_bytes(name, b"alpha".to_vec(), Some(date_in), None).unwrap();
+        b.add_bytes(name, b"alpha".to_vec(), Some(date_in), None)
+            .unwrap();
         root.write("documents/r.rar", &b.to_bytes().unwrap());
         let archive = loc(AreaId::Documents, &["r.rar"]);
         let report = run(&root, |job, fs| extract(job, fs, &archive));

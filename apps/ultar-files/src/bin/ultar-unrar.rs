@@ -42,7 +42,8 @@ const BUDGET: u64 = 256 << 20;
 /// Open descriptors (the archive or each part of a set, re-opened once per reader thread, and
 /// the socket).
 const OPEN_FILES: u64 = 4096;
-/// The algorithms of RAR 1.5 to 4 have the numbers from this one on (`Entry::algo`), later ones 0 and 1.
+/// The algorithms of RAR 1.5 to 4 have the numbers from this one on (`Entry::algo`), later ones 0
+/// and 1.
 const OLDEST: u8 = 15;
 /// Longest name of a part.
 const MAX_PART_NAME: usize = 255;

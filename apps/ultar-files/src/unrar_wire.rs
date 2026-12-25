@@ -348,7 +348,8 @@ mod tests {
         let mut odd = vec![b'H', 0];
         odd.extend_from_slice(&[0u8; 16]);
         odd.extend_from_slice(&[4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        assert!(read_frame(&mut &odd[..]).is_err(), "a kind of date nobody knows");
+        // (a kind of date nobody knows)
+        assert!(read_frame(&mut &odd[..]).is_err());
         let mut long = vec![b'H', 0];
         long.extend_from_slice(&[0u8; 25]);
         long.extend_from_slice(&((MAX_NAME as u16) + 1).to_le_bytes());

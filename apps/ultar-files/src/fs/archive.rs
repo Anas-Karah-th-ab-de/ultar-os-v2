@@ -228,7 +228,11 @@ impl Unpack<'_, '_> {
     }
 
     /// The entry `parts` is a folder of the date `date`.
-    pub(super) fn made(&mut self, parts: &[String], date: Option<SystemTime>) -> Result<(), FsError> {
+    pub(super) fn made(
+        &mut self,
+        parts: &[String],
+        date: Option<SystemTime>,
+    ) -> Result<(), FsError> {
         let folder = self.folder(parts)?;
         // (the new folder itself, and one file taken out: of today)
         if let Some(date) = date.filter(|_| self.only.is_none() && !parts.is_empty()) {

@@ -70,6 +70,8 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   vorn (`ofile/made.rs`). Kein Programm sieht darin, was ein anderes gefragt hat, auch nicht über Zellen hinweg.
 - Gezählt werden die Last je Prozessor (`/proc/stat`) und Lesen, Schreiben und Zeit je Datenträger, Prozess und Gruppe
   (`/proc/diskstats`, `/proc/<pid>/io`, `io.stat`). Davon lebt die Seite „Leistung“ der App Aufgaben.
+- Ein `tmpfs` gehört dem, der es einhängt, wenn die Angaben keinen Besitzer nennen (seit 25.12.2026; davor root). Anders als unter Linux
+  hat seine Wurzel ohne `mode=` nicht `1777`, sondern `0755`. Prüfung: `rechtetest`, `zelltest`.
 - Anders als Linux: `epoll` in `epoll` meldet nichts, und `mprotect` macht eine nur lesend geteilte Dateiabbildung nicht nachträglich
   schreibbar (`EACCES`).
 

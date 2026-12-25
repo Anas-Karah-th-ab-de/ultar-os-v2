@@ -131,6 +131,14 @@ rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a tmpfs whose options name no owner is root's, not of the one who mounts it"
+datei = "kernel/ultar-kern/src/isolation/calls.rs"
+alt = 'whose(Kind::User, uid, iso.cred.euid())?, whose(Kind::Group, gid, iso.cred.egid())?'
+neu = 'whose(Kind::User, uid, 0)?, whose(Kind::Group, gid, 0)?'
+rot = 'FAIL  (RECHTETEST|ZELLTEST): ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "a record lock of one process does not stop another (two writers in one database)"
 datei = "kernel/ultar-kern/src/reclock/table.rs"
 alt = '.filter(|l| l.meets(ask.from, ask.to))'

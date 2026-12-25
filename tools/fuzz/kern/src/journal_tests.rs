@@ -144,7 +144,7 @@ fn contents_fit(fs: &Ext4, h: &History, synced: usize, reached: usize) -> Result
     Ok(())
 }
 
-/// A file has the time of its writing or the one it was given – that one, once a `sync` confirmed it.
+/// A file has the time of its writing or the one it was given: that one, once a `sync` said so.
 fn times_fit(fs: &Ext4, h: &History, rounds: usize, synced: usize) -> Result<(), String> {
     for i in (1..rounds).step_by(2) {
         let name = format!("ordner/f{}", i % 7);
@@ -324,11 +324,10 @@ fn cuts(
             found.own += 1;
             say("own replay", e);
         }
-        let fit = |f: Ext4| {
+        if let Some(Err(e)) = fs.map(|f| {
             contents_fit(&f, &h, medium.synced, medium.reached)?;
             times_fit(&f, &h, rounds, medium.synced)
-        };
-        if let Some(Err(e)) = fs.map(fit) {
+        }) {
             found.contents += 1;
             say("contents", e);
         }

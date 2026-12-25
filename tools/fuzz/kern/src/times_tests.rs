@@ -1,5 +1,6 @@
-//! The times in an inode (`ext4/times.rs`): given ones come back to the nanosecond, on every kind of volume, and
-//! `debugfs` reads the same; content, names and attributes note theirs; and nobody reaches a file through a link.
+//! The times in an inode (`ext4/times.rs`): given ones come back to the nanosecond, on every kind of
+//! volume, and `debugfs` reads the same; content, names and attributes note theirs; and nobody
+//! reaches a file through a link.
 
 use crate::syscall::{set_wall_ns, wall_ns};
 use crate::writer_tests::{debugfs, e2fsck, mkfs, mkfs_as, on_disk, scratch, ONE};
@@ -66,7 +67,8 @@ fn given_times_are_there_after_the_next_mount() {
                 assert_eq!((t.accessed, t.modified), (held(THEN), held(at)), "{kind} {opts:?} {i}");
             }
             let t = fs.times("ordner").unwrap();
-            assert_eq!((t.accessed, t.modified), (held(THEN + 1), held(THEN + 2)), "{kind} {opts:?}");
+            let own = (held(THEN + 1), held(THEN + 2));
+            assert_eq!((t.accessed, t.modified), own, "{kind} {opts:?}");
         });
         for (i, at) in all.into_iter().enumerate() {
             let (secs, nanos) = linux(&img, &format!("ordner/f{i}"), "mtime");
@@ -115,7 +117,7 @@ fn a_change_notes_its_time() {
             }
             has("a/f", THEN, written, written);
         }
-        // what a folder holds: made, moved out and in, removed; what moves is as old as before and came now
+        // what a folder holds: made, moved out and in, removed; what moves is as old as before
         let before = fs.times("a/f").unwrap();
         let moved = later();
         fs.rename_file("a/f", "b/f").expect("journal").unwrap();
