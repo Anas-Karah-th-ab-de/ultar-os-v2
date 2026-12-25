@@ -1,6 +1,7 @@
 //! Processes and signals: send a signal, prepare a child between `fork` and `exec`
 //! (group, namespaces, control group), fork a single-threaded process, CPU affinity, nice
-//! value, free space, the effective user id, and a terminate handler that removes a socket.
+//! value, free space, the effective user id, and terminate handlers: one removes a socket, one
+//! notes the request.
 //!
 //! The raw calls stay in this file, each with a `SAFETY` comment.
 #![allow(unsafe_code)]
@@ -9,6 +10,7 @@ use rustix::io::Errno;
 use std::ffi::CString;
 use std::io;
 use std::os::fd::OwnedFd;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Sends `signal` to the process `pid` (`kill(2)`). Only single processes: `pid` 0 or below
 /// (process groups, "every process") is `EINVAL`.
@@ -369,6 +371,35 @@ pub fn unlink_on_terminate(path: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Set by the handler of [`note_terminate`].
+static ASKED_TO_END: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_asked(_signal: libc::c_int) {
+    ASKED_TO_END.store(true, Ordering::Relaxed);
+}
+
+/// From now on `SIGTERM` does not end the process, it is noted ([`asked_to_end`]). A program it
+/// starts is ended by the signal as usual.
+pub fn note_terminate() -> io::Result<()> {
+    // SAFETY: `signal(2)` with `on_asked`, an `extern "C"` function that only sets a flag that no
+    // lock guards.
+    let r = unsafe {
+        libc::signal(
+            libc::SIGTERM,
+            on_asked as extern "C" fn(libc::c_int) as libc::sighandler_t,
+        )
+    };
+    if r == libc::SIG_ERR {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Whether a `SIGTERM` came since [`note_terminate`].
+pub fn asked_to_end() -> bool {
+    ASKED_TO_END.load(Ordering::Relaxed)
+}
+
 /// Ignores `SIGPIPE`: writing to a closed pipe or socket then fails with `EPIPE` instead of
 /// ending the process.
 pub fn ignore_sigpipe() -> io::Result<()> {
@@ -424,6 +455,25 @@ mod tests {
         let e = unlink_on_terminate("a\0b").unwrap_err();
         assert_eq!(e.raw_os_error(), Some(libc::EINVAL));
         assert!(TERM_UNLINK.get().is_none());
+    }
+
+    #[test]
+    fn a_terminate_that_is_noted_ends_nothing() {
+        note_terminate().unwrap();
+        assert!(!asked_to_end());
+        send_signal(std::process::id() as i32, libc::SIGTERM).unwrap();
+        let begin = std::time::Instant::now();
+        while !asked_to_end() {
+            assert!(begin.elapsed().as_secs() < 10, "it was not noted");
+            std::thread::yield_now();
+        }
+        // a program started now is ended by it
+        let mut child = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .unwrap();
+        send_signal(child.id() as i32, libc::SIGTERM).unwrap();
+        assert_eq!(child.wait().unwrap().code(), None);
     }
 
     #[test]

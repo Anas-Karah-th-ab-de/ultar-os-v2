@@ -64,6 +64,8 @@ pub struct Copies {
     stays: bool,
     /// The program ended: a copy that is still being made for it is given up.
     stop: Arc<AtomicBool>,
+    /// The program was ended in the middle of its work.
+    cut: Arc<AtomicBool>,
 }
 
 /// Copies the rest of `from` to `to`, by the kernel itself where it can; `stop` breaks it off.
@@ -119,6 +121,7 @@ impl Copies {
             last: 0,
             stays: false,
             stop: Arc::default(),
+            cut: Arc::default(),
         };
         for entry in std::fs::read_dir(&copies.root)
             .into_iter()
@@ -184,6 +187,11 @@ impl Copies {
     /// Set, it breaks off the copy that is being made.
     pub fn stop(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.stop)
+    }
+
+    /// Set before the end: what the program wrote last may be half a file.
+    pub fn cut(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.cut)
     }
 
     /// Whether any copy is watched.
@@ -264,9 +272,10 @@ impl Copies {
     }
 
     /// The app ended: the last saves, then the copies go. What could not be saved stays in the
-    /// app's data.
+    /// app's data, and so does what an app wrote in the moment in which it was ended: half a file
+    /// never takes the place of the person's.
     pub fn finish(&mut self, saver: &mut dyn Saver) {
-        self.save(saver, true);
+        self.save(saver, !self.cut.load(Ordering::Relaxed));
         for kept in std::mem::take(&mut self.kept) {
             let state = stamp(&kept.path);
             let unsaved = kept.writable && state.is_some() && state != kept.saved;

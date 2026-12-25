@@ -30,8 +30,9 @@ use std::io::Read;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use ultar_bus::cellfiles::{arrived, Answer, Ask, Channel, ARRIVES, CHANNEL_ENV};
 use worker::{Done, Job, Question, Worker, SAVE_MARK};
@@ -130,6 +131,10 @@ pub struct Files {
     socket: PathBuf,
     /// Closed to end the thread.
     stop: UnixStream,
+    /// The program got a file of the person.
+    given: Arc<AtomicBool>,
+    /// The program was ended in the middle of its work.
+    cut: Arc<AtomicBool>,
     thread: JoinHandle<()>,
 }
 
@@ -159,15 +164,20 @@ impl Files {
             open: true,
             waiting: BTreeMap::new(),
         };
+        let cut = copies.cut();
         let worker = Worker::start(copies).ok()?;
+        let given = Arc::<AtomicBool>::default();
+        let told = Arc::clone(&given);
         let thread = std::thread::Builder::new()
             .name("ultar-wayland-files".into())
-            .spawn(move || serve((bus, slips), line, worker, &ended))
+            .spawn(move || serve((bus, slips), line, worker, (&ended, &told)))
             .ok()?;
         Some(Self {
             takes_input: true,
             socket,
             stop,
+            given,
+            cut,
             thread,
         })
     }
@@ -183,8 +193,15 @@ impl Files {
         ]
     }
 
-    /// The program ended: what it saved goes into the person's files, then it is over.
-    pub fn finish(self) {
+    /// Whether the program got a file of the person.
+    pub fn given(&self) -> bool {
+        self.given.load(Ordering::Relaxed)
+    }
+
+    /// The program ended: what it saved goes into the person's files, then it is over. `cut`: it was
+    /// ended, what it wrote last may be half a file.
+    pub fn finish(self, cut: bool) {
+        self.cut.store(cut, Ordering::Relaxed);
         drop(self.stop);
         let _ = self.thread.join();
     }
@@ -280,7 +297,12 @@ impl Askers {
 
 /// Everything between the program, the launcher and the worker, until the program ended and
 /// the worker has put the last save away.
-fn serve((bus, slips): (Bus, Option<Slips>), mut line: Line, worker: Worker, ended: &UnixStream) {
+fn serve(
+    (bus, slips): (Bus, Option<Slips>),
+    mut line: Line,
+    worker: Worker,
+    (ended, given): (&UnixStream, &AtomicBool),
+) {
     let (windows, mut late) = (slips.is_some(), false);
     let portal = Portal::default();
     let mut askers = Askers { bus, portal, slips };
@@ -312,7 +334,10 @@ fn serve((bus, slips): (Bus, Option<Slips>), mut line: Line, worker: Worker, end
         }
         for done in worker.done.try_iter() {
             match done {
-                Done::File(id, path) => askers.file(id, path.as_deref()),
+                Done::File(id, path) => {
+                    given.fetch_or(path.is_some(), Ordering::Relaxed);
+                    askers.file(id, path.as_deref());
+                }
                 Done::End(id, refused) => askers.over(id, refused),
             }
         }
