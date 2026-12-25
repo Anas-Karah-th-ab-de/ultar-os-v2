@@ -11,9 +11,12 @@
           rettung       ein Byte in jedem der zwei Kerne geändert
           reparieren    Paket N+1 auf den Stick, System neu, Daten bleiben
           abschluss
-        danach auf Verlangen, beliebig oft:
+        nach „erststart“ oder am Ende, auf Verlangen und beliebig oft:
           dauer --stunden H   Dauerlauf unter Last (dauerlast, höchstens 78 h), alle 10 min ein Stand auf dem Stick
-          geraet              Messungen am Gerät (GERAETESKRIPTE): Kern, Schutz, Netz, Modell; rund 6 min
+          geraet              Messungen am Gerät (GERAETESKRIPTE): Kern, Schutz, Netz, Modell; rund 10 min
+          sitzung --stunden H --schluessel DATEI.pub
+                              Entwicklerzugang (SSH, Port 2222) mit genau diesem Schlüssel, Fernsteuerung und Aufträge als
+                              root über den Ordner auftrag im Heim der Sitzung (höchstens 6 h); danach ist alles wieder zu
         Ohne --neustart wird nur vorbereitet (BootNext gesetzt), dann selbst neu starten.
   vorbereiten.py wiederherstellen
         nur nach einem abgebrochenen Lauf von „installieren“ (Partitionstabelle der Zielplatte genullt, sonst nichts):
@@ -171,7 +174,7 @@ def ultar_start(z, phase):
     if auftrag:
         kopieren(z, auftrag, "::/ultar/pruefung.sh")
     kopieren(z, " " * (256 * 1024), "::/ultar/kernlog.txt")
-    kopieren(z, f"{min(FRIST.get(phase, 300), HOECHSTENS if phase != 'dauer' else FRIST[phase])} kalt\n", "::/ultar/ferntest")
+    kopieren(z, f"{min(FRIST.get(phase, 300), FRIST[phase] if phase in ('dauer', 'sitzung') else HOECHSTENS)} kalt\n", "::/ultar/ferntest")
     ziel, _ = g.waechter(z)
     g.eintrag_setzen(z, ziel, g.gpt(ziel)["ULTAR-EFI"][0][2])
 
@@ -197,7 +200,7 @@ def dauer_vorbereiten(z, stunden):
     z["dauer_minuten"] = minuten
 
 
-def geraet_vorbereiten(z):
+def geraet_vorbereiten(z, name="geraet"):
     """Skripte und, wenn das Paket sie hat (Ordner proben), die Messprogramme auf die Startpartition."""
     proben = os.path.join(z["paket"], "proben")
     dateien = [os.path.join(g.HIER, x) for x in GERAETESKRIPTE]
@@ -209,15 +212,36 @@ def geraet_vorbereiten(z):
     for d in dateien:
         g.fat(z, "mcopy", "-o", d, f"::/ultar/geraet/{os.path.basename(d)}")
     try:
-        g.fat(z, "mdel", "::/ultar-pruef/ergebnis-geraet.txt", stick="ULTAR-PRUEF")
+        g.fat(z, "mdel", f"::/ultar-pruef/ergebnis-{name}.txt", stick="ULTAR-PRUEF")
     except Abbruch:
         pass
 
 
-def phase(name, neustart, stunden=0):
+def sitzung_vorbereiten(z, stunden, schluessel):
+    if not 0 < stunden <= 6:
+        raise Abbruch("--stunden: bis 6")
+    with open(schluessel) as f:
+        zeile = f.read().strip()
+    if "\n" in zeile or not re.match(r"(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]+( |$)", zeile):
+        raise Abbruch("--schluessel: genau eine Zeile eines öffentlichen Schlüssels")
+    FRIST["sitzung"] = round(stunden * 3600)
+    geraet_vorbereiten(z, "sitzung")
+    kopieren(z, zeile + "\n", "::/ultar/geraet/schluessel.pub")
+
+
+def pruefkennwort():
+    """Zufallskennwort des Prüfkontos: gemerkt (0600, bis „aufraeumen“), damit „sitzung“ den Desktop entsperren kann."""
+    pw = "p" + os.urandom(9).hex() + "-Zx"
+    with open(os.open(os.path.join(g.ABLAGE, "kennwort"), os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w") as f:
+        f.write(pw)
+    return pw
+
+
+def phase(name, neustart, stunden=0, schluessel=None):
     z = g.lade()
-    fertig = z["erledigt"][:len(g.PHASEN)] == g.PHASEN
-    soll = name if fertig and name in g.WEITERE else g.PHASEN[len(z["erledigt"])] if len(z["erledigt"]) < len(g.PHASEN) else None
+    offen = [p for p in g.PHASEN if p not in z["erledigt"]]
+    bereit = z["erledigt"][-1:] in (["erststart"], ["abschluss"])
+    soll = name if bereit and name in g.WEITERE else offen[0] if offen else None
     if name != soll:
         raise Abbruch(f"als Nächstes ist {soll!r} dran, nicht {name!r} (vorher auswerten.py)")
     tpm = g.tpm_lesen()
@@ -225,7 +249,7 @@ def phase(name, neustart, stunden=0):
         raise Abbruch(f"TPM kurz vor der Sperre ({tpm['sperrzaehler']} von {tpm['sperre_ab']}): warten oder zurücksetzen")
     protokoll(f"PHASE {name}: vorbereiten; " + json.dumps(g.zustand(z)))
     if name == "installieren":
-        stick_schreiben(z, name, "stick-n.img", SPEC.format(pw="p" + os.urandom(9).hex() + "-Zx"))
+        stick_schreiben(z, name, "stick-n.img", SPEC.format(pw=pruefkennwort()))
     elif name == "reparieren":
         pruefdateien_weg(z)
         stick_schreiben(z, name, "stick-n1.img", REPARATUR)
@@ -236,6 +260,8 @@ def phase(name, neustart, stunden=0):
             dauer_vorbereiten(z, stunden)
         if name == "geraet":
             geraet_vorbereiten(z)
+        if name == "sitzung":
+            sitzung_vorbereiten(z, stunden, schluessel)
         ultar_start(z, name)
     z["vorbereitet"] = name
     g.sichere(z)
@@ -252,7 +278,7 @@ def aufraeumen():
         pruefdateien_weg(z)
     except Abbruch as e:
         protokoll(f"Prüfdateien: {e}")
-    for name in ("schluessel", "lauf.json"):
+    for name in ("schluessel", "kennwort", "lauf.json"):
         pfad = os.path.join(g.ABLAGE, name)
         if os.path.exists(pfad):
             os.unlink(pfad)
@@ -277,10 +303,11 @@ def main():
     p.add_argument("phase", choices=g.PHASEN + g.WEITERE + ["wiederherstellen", "aufraeumen"])
     p.add_argument("--neustart", action="store_true")
     p.add_argument("--stunden", type=float, default=0)
+    p.add_argument("--schluessel")
     a = p.parse_args()
     if a.phase == "wiederherstellen":
         return wiederherstellen()
-    return aufraeumen() if a.phase == "aufraeumen" else phase(a.phase, a.neustart, a.stunden)
+    return aufraeumen() if a.phase == "aufraeumen" else phase(a.phase, a.neustart, a.stunden, a.schluessel)
 
 
 if __name__ == "__main__":

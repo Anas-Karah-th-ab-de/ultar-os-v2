@@ -157,7 +157,8 @@ pub fn file_key(file: &File) -> Option<String> {
 
 /// Tells the device mesh what the app shows (`mesh.set_activity`), so the person can
 /// continue it on another device: `uri` is the place in the app, `file` the launcher's
-/// offer of the shown file ([`offer`]). Best effort; without the mesh nothing happens.
+/// offer of the shown file ([`offer`]). Best effort and without waiting (the mesh service may
+/// be asleep and is started by the call); without the mesh nothing happens.
 pub fn report(bus: &Client, app: &str, title: &str, uri: Option<&str>, file: Option<String>) {
     use ultar_bus::messages::mesh::{Activity, SetActivity};
     let activity = Activity {
@@ -169,7 +170,7 @@ pub fn report(bus: &Client, app: &str, title: &str, uri: Option<&str>, file: Opt
     let set = SetActivity {
         activity: Some(activity),
     };
-    let _ = bus.call(&set, OFFER_TIME);
+    let _ = bus.tell(&set);
 }
 
 /// Offers the app's open `file` for handing over to another device: the launcher checks

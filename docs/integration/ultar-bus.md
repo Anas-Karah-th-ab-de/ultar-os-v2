@@ -119,6 +119,10 @@ Peer credentials are behind traits (`src/identity.rs`):
   Max frame 1 MiB by default (`BrokerConfig::max_frame`), enforced on both sides. `PROTOCOL_VERSION = 1`.
 - **Order:** all routing runs under one lock → every subscriber sees the events of a topic in the same order.
 - **Retained:** last value per topic is replayed to a *new subscription only* (flag `RawEvent::retained`), also after a reconnect.
+- **Retained with its sender** (2026-12-24, `Topic::WITH_SENDER`, wire flag `0b100`): a value that says how things are only as
+  long as its sender lives (`shell.windows`, `audio.streams`). When the sender's connection ends the broker drops the value
+  and tells every subscriber: the subscription yields `BusError::SenderGone(topic)`, and a new subscriber gets nothing. A
+  service that keeps topics by hand uses `publish_kept`.
 - **Backpressure:** each connection has a bounded queue (`queue_capacity`, default 1024 frames). An overflowing
   subscriber is dropped with `Error(SlowConsumer)` as last frame; the broker and other clients never block.
   A full *service* queue is not dropped – the caller gets `ServiceBusy`. Client side: full local buffer

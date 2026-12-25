@@ -171,6 +171,73 @@ fn without_the_sound_report_every_app_counts_as_playing() {
 }
 
 #[test]
+fn a_shell_that_ends_wakes_every_app_and_the_next_shell_is_enough() {
+    let fake = FakeGroup::new("shell-gone");
+    let dir = fake.root().to_path_buf();
+    let _broker = broker(&dir);
+    let (shell, audiod) = (connect(&dir, "shell.sock"), connect(&dir, "audiod.sock"));
+    let launcher = open_launcher(&fake, true);
+    let stop = follow(&dir, &launcher);
+    audiod.publish(&AudioStreams::default()).unwrap();
+    show_and_put_away(&shell, &launcher);
+    heard(&launcher, BOTH);
+    tick(&launcher, 31);
+    assert_eq!(fake.freeze(), "1");
+    // the shell dies while the bus and the sound server go on
+    drop(shell);
+    eventually("the end of the shell did not wake it", || {
+        fake.freeze() == "0"
+    });
+    heard(&launcher, HEARD_SOUND);
+    tick(&launcher, 4000);
+    assert_eq!(fake.freeze(), "0", "nobody says which windows are shown");
+    // a launcher that listens only now is not told what the dead shell had said
+    let late = connect(&dir, "launcher.sock");
+    let old = late.subscribe::<ShellWindows>().unwrap();
+    assert!(matches!(old.try_recv(), Ok(None)));
+    // the next shell reports; the sound server has nothing new to say
+    let shell = connect(&dir, "shell.sock");
+    show_and_put_away(&shell, &launcher);
+    heard(&launcher, BOTH);
+    tick(&launcher, 31);
+    assert_eq!(fake.freeze(), "1");
+    stop();
+}
+
+#[test]
+fn a_sound_server_that_ends_wakes_every_app_until_the_next_one_reports() {
+    let fake = FakeGroup::new("sound-gone");
+    let dir = fake.root().to_path_buf();
+    let _broker = broker(&dir);
+    let (shell, audiod) = (connect(&dir, "shell.sock"), connect(&dir, "audiod.sock"));
+    let launcher = open_launcher(&fake, true);
+    let stop = follow(&dir, &launcher);
+    audiod.publish(&AudioStreams::default()).unwrap();
+    show_and_put_away(&shell, &launcher);
+    heard(&launcher, BOTH);
+    tick(&launcher, 31);
+    assert_eq!(fake.freeze(), "1");
+    drop(audiod);
+    eventually("the end of the sound server did not wake it", || {
+        fake.freeze() == "0"
+    });
+    heard(&launcher, HEARD_WINDOWS);
+    // the next one knows a stream of the app: it stays awake, and sleeps when that ended
+    let audiod = connect(&dir, "audiod.sock");
+    audiod.publish(&AudioStreams::of([CHAT])).unwrap();
+    heard(&launcher, BOTH);
+    tick(&launcher, 4000);
+    assert_eq!(fake.freeze(), "0");
+    audiod.publish(&AudioStreams::default()).unwrap();
+    eventually("the end of the stream never arrived", || {
+        put_away(&launcher)
+    });
+    tick(&launcher, 31);
+    assert_eq!(fake.freeze(), "1");
+    stop();
+}
+
+#[test]
 fn a_lost_broker_and_a_report_that_is_no_set_forget_everything() {
     let fake = FakeGroup::new("lost");
     let dir = fake.root().to_path_buf();

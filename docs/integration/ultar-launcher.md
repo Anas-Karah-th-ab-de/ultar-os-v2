@@ -630,13 +630,20 @@ The launcher can hold the cell of a program that is not looked at and let it go 
      connection to the broker is lost or a new one (a restarted broker forgot what it retained), a report is no
      checked set or cannot be read, messages were lost, the follow loop ends. After a forget an app sleeps again
      only once its window was shown and went away again.
-  4. **Not covered:** a shell that dies while the broker lives leaves its last `shell.windows` retained – the
-     launcher cannot see that the sender is gone (the broker has no "owner left" for retained topics). The new
-     shell says the set again at its start (the compositor sends it the list right after `Welcome`), so the gap
-     is the restart time; in it an app that is asleep and gets a window shown by the compositor alone would stay
-     held until data arrives or the shell is back. A dead sound server is harmless (no stream exists without
-     it; the stale set only keeps apps awake). On the phone only "home" minimises: an app left by opening
-     another one still counts as shown and stays awake.
+  4. **A sender that is gone (2026-12-24):** both topics end with their sender (`Topic::WITH_SENDER`,
+     `ultar-bus.md`): when the shell or the sound server loses its connection the broker drops the value and tells the
+     launcher (`BusError::SenderGone`). The launcher forgets that one report (`Launcher::sleep_lost`): without the
+     windows every cell wakes and nothing sleeps until the new shell has said its set; without the streams every app
+     counts as holding sound. On the phone only "home" minimises: an app left by opening another one still counts as
+     shown and stays awake.
+- **Told to the settings (2026-12-24):** `launcher.rests` (`messages/launcher_sleep.rs`) answers whether the light sleep
+  is on and, for each running app from another system, whether it is awake, asleep or throttled (kept awake because data
+  woke it too often) and how often data or its own alarm woke it since its start. Only `app.settings` may call it. Contract for the page
+  that shows it (OFFEN-PLAN 3.2 c).
+- **A notification of an Android app** carries the button `open_app` ("Open"); the shell opens the app as a tap on its icon
+  does, which wakes the cell, and tells the sender (`ultar-foreign.md`).
+- **Before switching on:** `tools/kern-test/geraet-schlaf.sh` on the device compares power, wake-ups and processor time of
+  the same apps awake and held (OFFEN-PLAN 3.2 f); power needs `/proc/ultar/energie` (root only; Meteor, Arrow and Lunar Lake).
   5. `Seen::Transfer` (not required for sleeping): a promise of the network service that a transfer may finish
      (decision record §4) – nobody delivers it. Until then an **upload** of a held app stands still until
      something arrives for it.

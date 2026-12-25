@@ -10,11 +10,13 @@
 //! * [`push_run`]: new blocks join the runs of the file (one extent holds [`EXTENT_MAX`] blocks);
 //! * [`map_blocks`], [`span`]: the disk blocks behind a range of bytes;
 //! * [`new_runs`]: the blocks that were added, to give them back when the file is not finished;
+//! * [`blockmap`]: files without extents (ext2, ext3): their block numbers read and written;
 //! * [`cache::BlockCache`]: the bounded cache of metadata blocks (inodes, directories) and how a
 //!   write drops what it touched;
 //! * [`dirent`]: where a new entry fits in a directory block and where a name lies, without an
 //!   index past a block that comes broken from the disk;
 //! * [`htree`]: the name hash and the index blocks of indexed (HTree) directories;
+//! * [`inline`]: files and folders whose bytes lie in their inode;
 //! * [`journal`]: the journal's layout (JBD2): writing a transaction, replaying after a power cut;
 //! * [`sparse`]: files with holes, blocks allocated but not written, or blocks beyond their end;
 //! * [`extent_levels`]: how deep an extent tree over a number of extents must be.
@@ -35,6 +37,9 @@ use alloc::vec::Vec;
 /// Runs of a file: `(first disk block, number of blocks)`, in file order.
 pub type Runs = Vec<(u64, u64)>;
 
+pub mod blockmap;
+#[cfg(test)]
+mod blockmap_tests;
 pub mod cache;
 #[cfg(test)]
 mod cache_tests;
@@ -44,6 +49,9 @@ mod dirent_tests;
 pub mod htree;
 #[cfg(test)]
 mod htree_tests;
+pub mod inline;
+#[cfg(test)]
+mod inline_tests;
 pub mod journal;
 #[cfg(test)]
 mod journal_tests;

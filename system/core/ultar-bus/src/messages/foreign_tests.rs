@@ -111,6 +111,7 @@ fn texts_exist_in_every_language_with_the_same_keys() {
     }
     for k in [
         "foreign.android.note",
+        "foreign.android.open",
         "foreign.android.asks",
         "foreign.android.unavailable",
     ] {

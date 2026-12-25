@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use ultar_audio_stream::{Class, Direction, Hello, Stream};
-use ultar_bus::messages::mesh::{Capability, MeshState};
+use ultar_bus::messages::mesh::{Capability, MeshState, Peer, Right};
 use ultar_bus::messages::mesh_media::{ThereOutput, MAX_OUTPUTS};
 
 /// Samples of one frame (20 ms at 48 kHz mono).
@@ -131,6 +131,13 @@ pub fn outputs(state: &MeshState) -> Vec<ThereOutput> {
             name: p.name.clone(),
         })
         .collect()
+}
+
+/// Whether a paired device may play its sound on this one: the mesh is on, and the person gave
+/// a device the right to calls and sound ([`Right::Call`], off after pairing).
+pub fn may_come(state: &MeshState) -> bool {
+    let may = |p: &Peer| p.paired && p.rights.contains(&Right::Call);
+    state.enabled && state.peers.iter().any(may)
 }
 
 /// One frame of base64 PCM as samples; `None` for a wrong size or bad encoding.

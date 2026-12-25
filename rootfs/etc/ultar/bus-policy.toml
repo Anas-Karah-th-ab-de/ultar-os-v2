@@ -39,11 +39,13 @@ publish  = ["devices.capabilities", "devices.driver_state"]
 # settings (settings.get, settings.changed) and maps them onto its policy under
 # the ceiling of update.conf; it notifies through notifyd (notify.post) and
 # watches the mounted drives (volumes.state) to offer an update from a stick.
+# net.state says whether the connection is metered: the automatic run waits on
+# a metered one.
 [[rule]]
 identity = "system.updated"
 register = ["update"]
 publish  = ["update.progress"]
-subscribe = ["settings.changed", "volumes.state"]
+subscribe = ["settings.changed", "volumes.state", "net.state"]
 call     = ["settings.ping", "devices.ping", "settings.get", "notify.post"]
 
 # Service manager (ultar-init): offers `init` (status and control of the
@@ -849,15 +851,15 @@ call      = ["settings.history", "settings.undo", "settings.list", "settings.get
              "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create",
              "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind",
              "account.user_auto_login", "account.user_remove", "account.user_picture_get", "launcher.list",
-             "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage",
-             "launcher.start", "launcher.take_opening", "launcher.pick_place", "foreign.list",
-             "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state",
-             "foreign.runtime_update", "voice.*", "agent.memory", "agent.memory_forget", "agent.memory_edit",
-             "sysdialog.memory_forget", "agent.undo", "folders.watch", "folders.unwatch", "agent.flows",
-             "agent.flow_put", "agent.flow_switch", "agent.flow_delete", "agent.clear_activity",
-             "llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure", "llmcloud.set_limits",
-             "model.install", "model.remove", "model.scan", "mesh.*", "ssh.keys", "ssh.add_key",
-             "ssh.remove_key"]
+             "launcher.permissions", "launcher.revoke", "launcher.candidates", "launcher.rests",
+             "volumes.usage", "launcher.start", "launcher.take_opening", "launcher.pick_place",
+             "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove",
+             "foreign.runtime_state", "foreign.runtime_update", "voice.*", "agent.memory",
+             "agent.memory_forget", "agent.memory_edit", "sysdialog.memory_forget", "agent.undo",
+             "folders.watch", "folders.unwatch", "agent.flows", "agent.flow_put", "agent.flow_switch",
+             "agent.flow_delete", "agent.clear_activity", "llmcloud.set_key", "llmcloud.clear_key",
+             "llmcloud.configure", "llmcloud.set_limits", "model.install", "model.remove", "model.scan",
+             "mesh.*", "ssh.keys", "ssh.add_key", "ssh.remove_key"]
 
 [[rule]]
 # apps/ultar-sheet/ultar-app.toml

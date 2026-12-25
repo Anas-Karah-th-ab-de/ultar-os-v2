@@ -120,6 +120,8 @@
 #   5q. fuzzing of the whole system call entry (sysfuzz.sh, SYSFUZZ: ALLES OK): random numbers and edge-case
 #       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed, and once
 #       as root with every right but MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT and DEVICE_NODES (on a copy of the image),
+#   5r. fork without a copy at once (fork-kopie.sh, FORK-KOPIE: ALLES OK; OFFEN-PLAN 3.16): forktest with and without
+#       KPTI, the time of a fork of 500 MiB,
 #   6. resource groups and memory shortage (grenztest: limits, dynamic protection, the attacks of the
 #      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB.
 #   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK); in
@@ -243,7 +245,7 @@ if [ "${SECUREBOOT:-1}" = 0 ]; then
   echo "skip  SECUREBOOT (SECUREBOOT=0)"
 else
   SECLOG=$(mktemp)
-  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1200 bash tools/kern-test/secureboot.sh >"$SECLOG" 2>&1 || true
+  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 2700 bash tools/kern-test/secureboot.sh >"$SECLOG" 2>&1 || { [ $? != 124 ] || echo "FAIL  secureboot.sh: 45 minutes were not enough" >>"$SECLOG"; }
   if grep -q "^SECUREBOOT: ALLES OK" "$SECLOG"; then
     echo "ok    $(grep '^SECUREBOOT:' "$SECLOG")$(grep -q '^skip' "$SECLOG" && echo ' (TPM part skipped: no swtpm)')"
   else
@@ -300,7 +302,8 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and IPv6: neighbour discovery, autoconfiguration, the barrier (drivers/kernel/ip6)
 # and USB networking: CDC-NCM blocks (NTB16/NTB32, gathering of sent frames), AX88179 and RTL8153 (drivers/kernel/usbnetz)
 # and writing FAT16/FAT32 and exFAT, with a hard stop after every sector, against fsck.fat/fsck.exfat (drivers/kernel/fatw)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp ip6 firewall usbnetz fatw; do
+# and AES-256-XTS and SHA-256 with the processor's instructions against the RustCrypto crates (drivers/kernel/krypto-ni)
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp ip6 firewall usbnetz fatw krypto-ni; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; gate_failed
   fi
@@ -744,6 +747,8 @@ if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/sysfuzz.sh > 
 else
   echo "FAIL  SYSFUZZ"; tail -40 "$FLOG" || true; gate_failed
 fi
+# fork shares its pages and copies them at the first write, with and without KPTI (forktest, OFFEN-PLAN 3.16)
+IMG=out/ultar-kern-esp.img bash tools/kern-test/fork-kopie.sh | brief || gate_failed
 # Resource groups: the test brings the machine to its memory limits on purpose, so it gets its own boots
 # (GRENZ_MEM: sizes in MiB; GRENZ_LOG: keep the logs as <GRENZ_LOG>-<size>.log).
 for mem in ${GRENZ_MEM:-512 2048}; do

@@ -19,7 +19,8 @@ for pack in "$SRC"/*/; do
   [ -f "$pack/lang.toml" ] || continue
   mkdir -p "$OUT/$tag"
   cp "$pack"/* "$OUT/$tag/"
-  n=0
+  n=0 missing=
+  # (every catalogue of the tree, wherever it lies)
   for ftl in $(git ls-files "*/$tag.ftl"); do
     crate=$(dirname "$(dirname "$ftl")")
     suffix=
@@ -29,12 +30,15 @@ for pack in "$SRC"/*/; do
       crate=$(dirname "$crate")
     fi
     case "$ftl" in */tests/*) continue ;; esac
-    [ -f "$crate/Cargo.toml" ] && [ -d "$crate/locales" ] || { echo "locale-packs: $ftl belongs to no crate" >&2; exit 1; }
-    name=$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)
-    [ -n "$name" ] || { echo "locale-packs: $crate has no package name" >&2; exit 1; }
+    name=
+    [ ! -d "$crate/locales" ] ||
+      name=$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$crate/Cargo.toml" 2>/dev/null | head -1)
+    # texts that would be left out: all of them are named, then the run ends
+    [ -n "$name" ] || { missing="$missing $ftl"; continue; }
     name=$name$suffix
     cp "$ftl" "$OUT/$tag/$name.ftl"
     n=$((n + 1))
   done
+  [ -z "$missing" ] || { echo "locale pack $tag: no crate for$missing" >&2; exit 1; }
   echo "locale pack $tag: $n parts"
 done

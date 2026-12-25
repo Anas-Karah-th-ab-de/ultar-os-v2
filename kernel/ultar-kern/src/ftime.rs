@@ -49,6 +49,19 @@ pub fn renamed(from: &str, to: &str) {
     }
 }
 
+/// The directory at `from` has the name `to` now: what is in it keeps its times.
+pub fn renamed_tree(from: &str, to: &str) {
+    let below = alloc::format!("{from}/");
+    let mut t = TIMES.lock();
+    t.remove(to);
+    let own: alloc::vec::Vec<String> = t.keys().filter(|k| k.as_str() == from || k.starts_with(&below)).cloned().collect();
+    for k in own {
+        if let Some(ns) = t.remove(&k) {
+            crate::heap::kernel(|| t.insert(alloc::format!("{to}{}", &k[from.len()..]), ns));
+        }
+    }
+}
+
 /// The modification time of `path` in ns of the wall clock.
 pub fn of(path: &str) -> u64 {
     if let Some(t) = TIMES.lock().get(path) {

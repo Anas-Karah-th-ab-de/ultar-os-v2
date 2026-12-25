@@ -1,6 +1,6 @@
 # Ultar-Kern – ext4 (Lesen, Schreiben, Zwischenspeicher für Metadaten)
 
-Stand: 24.12.2026 (große Dateien mit Lücken, Zweig `offen/w3-kern`) / 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (Journal, Umbenennen ohne Kopie, Schreiben in die Mitte, Kürzen: Beleg Linux und QEMU/KVM 23.12.2026, Gerät offen) · davor gegen `main` 93c369e (HTree-Einträge, Extent-Bäume jeder Tiefe, `meta_bg`/`sparse_super2`, `fsync` großer Dateien: Zweig `offen/fn3-kern`, Beleg Linux 21.12.2026, QEMU/Gerät offen) · davor gegen `main` eaf94e2a (Indizes aus der Platte, K-07: Zweig `offen/produktionsreife` auf `main` 871a2c57e; Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
+Stand: 24.12.2026 (ext2/ext3 schreiben, Inhalt im Inode, Merkmalssperre, Deskriptoren nach der Datei: Zweig `offen/w4-kernb`; große Dateien mit Lücken: Zweig `offen/w3-kern`) / 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (Journal, Umbenennen ohne Kopie, Schreiben in die Mitte, Kürzen: Beleg Linux und QEMU/KVM 23.12.2026, Gerät offen) · davor gegen `main` 93c369e (HTree-Einträge, Extent-Bäume jeder Tiefe, `meta_bg`/`sparse_super2`, `fsync` großer Dateien: Zweig `offen/fn3-kern`, Beleg Linux 21.12.2026, QEMU/Gerät offen) · davor gegen `main` eaf94e2a (Indizes aus der Platte, K-07: Zweig `offen/produktionsreife` auf `main` 871a2c57e; Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
 
 ## Zweck
 
@@ -13,13 +13,17 @@ ohne Plattenzugriff je Pfadteil erlaubt (`OFFEN-PLAN.md` 3.12: am Gerät 33 NVMe
 | Datei | Inhalt |
 |---|---|
 | `kernel/ultar-kern/src/ext4.rs` | Superblock, Gruppendeskriptoren, Inodes, Extent-Bäume und Blockzeiger, Verzeichnisse, Verknüpfungen; Schreiben mit allen Prüfsummen; der Zwischenspeicher `CACHE` und seine Anbindung (`meta_blocks`, `disk_written`, `cache_clear`, `cache_text`) |
+| `kernel/ultar-kern/src/ext4/map.rs`, `ext4/tree.rs` | wo die Blöcke einer Inode liegen: Extents oder Blocknummern (ext2, ext3); beides lesen, freigeben und neu schreiben |
+| `kernel/ultar-kern/src/ext4/inline.rs` | Dateien und Ordner, deren Bytes in der Inode liegen (`inline_data`) |
+| `kernel/ultar-kern/src/ext4/gate.rs` | welche Merkmale eines Dateisystems der Schreiber kennt; mit anderen bleibt es nur lesbar |
 | `kernel/ultar-kern/src/ext4/spool.rs` | große Dateien stückweise (siehe 3.9) |
 | `kernel/ultar-kern/src/ext4/hold.rs` | Blöcke, die gerade jemand liest, bekommt niemand sonst |
 | `kernel/ultar-kern/src/ext4/journal.rs` | jede Änderung als Transaktion im Journal, Nachholen beim Einhängen, Leeren nach Ruhe (7.35 (a)) |
+| `kernel/ultar-kern/src/ofile/node.rs`, `ofile/again.rs`, `ofile/dir.rs`, `filemap.rs`, `flock.rs` | Deskriptoren, Abbildungen und Sperren stehen für die Datei, nicht für ihren Pfad |
 | `kernel/ultar-kern/src/fs_sync.rs` | `sync`, `fsync` eines Verzeichnisses, Leeren der Journale nach Ruhe und vor dem Ausschalten |
 | `kernel/ultar-kern/src/ext4/dx.rs` | neue Namen in indizierten (HTree-)Verzeichnissen: Weg durch den Index, Blatt teilen, Indexblöcke, Index entfernen (3.15) |
-| `drivers/kernel/ext4` (Crate `ultar-ext4`, `no_std`) | reine Logik mit Host-Tests: Blockläufe großer Dateien, `cache::BlockCache` (begrenzter LRU-Speicher, Ungültigmachen beim Schreiben), `dirent` (Platz für einen neuen Eintrag und Suche eines Namens in einem Verzeichnisblock), `htree` (Namens-Hash `legacy`/`half_md4`/`tea`, Indexblöcke lesen, einfügen, teilen), `extent_levels` (Tiefe eines Extent-Baums), `Geometry` (Superblock-Kopien und Deskriptorblöcke mit `meta_bg`/`sparse_super2`), `journal` (Aufbau des Journals, JBD2: Transaktion schreiben, nachholen) |
-| `tools/fuzz/kern` (`writer_tests.rs`, `journal_tests.rs`, `hold_tests.rs`) | `ext4.rs` unverändert auf dem Host gegen Abbilder von `mke2fs`, geprüft mit `e2fsck -fn` und `debugfs`; Stromausfälle als Modell |
+| `drivers/kernel/ext4` (Crate `ultar-ext4`, `no_std`) | reine Logik mit Host-Tests: Blockläufe großer Dateien, `cache::BlockCache` (begrenzter LRU-Speicher, Ungültigmachen beim Schreiben), `blockmap` (Blocknummern bis drei Ebenen tief lesen und schreiben), `inline` (Inhalt im Inode finden und herausnehmen), `dirent` (Platz für einen neuen Eintrag und Suche eines Namens in einem Verzeichnisblock), `htree` (Namens-Hash `legacy`/`half_md4`/`tea`, Indexblöcke lesen, einfügen, teilen), `extent_levels` (Tiefe eines Extent-Baums), `Geometry` (Superblock-Kopien und Deskriptorblöcke mit `meta_bg`/`sparse_super2`), `journal` (Aufbau des Journals, JBD2: Transaktion schreiben, nachholen) |
+| `tools/fuzz/kern` (`writer_tests.rs`, `old_tests.rs`, `inline_tests.rs`, `sparse_tests.rs`, `journal_tests.rs`, `hold_tests.rs`) | `ext4.rs` unverändert auf dem Host gegen Abbilder von `mke2fs`, geprüft mit `e2fsck -fn` und `debugfs`; Stromausfälle als Modell |
 | `kernel/ultar-kern/src/driver.rs` | `write_dev` meldet jeden Schreibvorgang an `ext4::disk_written` |
 | `kernel/ultar-kern/src/rawpart.rs` | Schreiben über einen Geräteknoten leert den Zwischenspeicher ganz (`ext4::cache_clear`) |
 | `/proc/ultar/ext4` | Zähler des Zwischenspeichers; zweite Zeile: Aufrufe der Blockzuteilung und dabei angesehene Bitmaps |
@@ -132,7 +136,58 @@ es `ENOSPC`, wie unter Linux bei einer gelöschten offenen Datei; `df` zählt si
 (`spool_overwrite`; ein Stromausfall lässt je Sektor Altes oder Neues, wie Linux), Schreiben hinter das Ende füllt die Lücke
 mit Nullen (echte Blöcke, vorher Platz geprüft), `ftruncate` kürzt auf der Platte (`Ext4::truncate`) oder füllt auf;
 `mmap` nimmt die Seiten aus der Datei, wenn sie berührt werden, geänderte gehen mit `msync`/`munmap` zurück
-(`filemap.rs` `store_large`). Vorher `ESPIPE`, `EINVAL`, `ENOMEM`. Dateien ohne Extents, mit Inhalt im Inode oder verschlüsselte bleiben `EFBIG`.
+(`filemap.rs` `store_large`). Vorher `ESPIPE`, `EINVAL`, `ENOMEM`. Verschlüsselte und mit Prüfsummen versiegelte (`verity`) Dateien: `EPERM`.
+Eine Datei, die nur an ihrem Ort überschrieben wurde, behält ihren Baum; `fsync` schreibt dann eine Inode (vorher den ganzen Baum neu). Ob
+sie noch die geöffnete ist, sagen Größe und Wurzel der Inode (`Was`): die Blöcke des Baums sind wie die der Daten gehalten, ein
+inzwischen neu geschriebener Baum hat also eine andere Wurzel (vorher las jedes Überschreiben den ganzen Baum noch einmal).
+
+**Dateien ohne Extents: ext2, ext3 (3.9, seit 24.12.2026).** Gelesen wurden sie schon, das Schreiben war Schaden: eine überschriebene
+Datei bekam einen Extent-Baum auf einem Dateisystem ohne dieses Merkmal (e2fsck leert so eine Datei), ihre alten Blöcke der zweiten und
+dritten Ebene blieben belegt, neue Dateien und Namen gingen nicht, große waren `EFBIG`. Jetzt entscheidet das Merkmal `extent` des
+Dateisystems (`gate::Form`), was eine neu geschriebene Datei bekommt: `put_inode_runs` legt einen Extent-Baum an (`tree.rs`) oder
+Blocknummern (`ultar_ext4::blockmap`: 12 in der Inode, dann eine, zwei, drei Ebenen; eine Lücke braucht keinen Block). Alle Wege gehen
+darüber – ganz speichern, stückweise, in Lücken schreiben, kürzen, Verzeichnisse –, das Journal eines ext3 wird benutzt (seine Inode hat
+selbst Blocknummern; vorher blieb es liegen), Verzeichniseinträge haben ohne `filetype` keine Art. Alte Dateien eines ext4, das ein ext3 war,
+behalten ihre Nummern, bis sie geschrieben werden; danach haben sie Extents, wie unter Linux. Grenzen: höchstens so groß, wie die
+Nummern reichen (1 KiB Blöcke: 16 GiB), ohne `huge_file` 2 TiB, sonst `EFBIG`; ein Dateisystem der Revision 0 hält keine Datei ab 2 GiB; auf
+anderen setzt die erste solche `large_file` (e2fsck vermisst es sonst). Gelesen wird höchstens, was 131072 Blöcke voll Nummern nennen
+(512 GiB mit 4 KiB) – nie mehr Blöcke, als das Dateisystem hat, und nie mehr als 2^20 Stücke: ein gebauter Stick mit einer Karte, die
+auf sich selbst zeigt, endet mit `EIO` statt mit einem Kern ohne Speicher.
+
+**Inhalt im Inode (`inline_data`, seit 24.12.2026).** Vorher wurden nur die ersten 60 Bytes gelesen (der Rest war null), die Einträge eines
+Ordners ab der falschen Stelle, Schreiben endete mit `EIO`. Jetzt liest `ext4/inline.rs` beide Teile (die Stelle der Blockkarte und das Attribut
+`system.data` hinter den Feldern). Eine Datei, die neuen Inhalt bekommt, und ein Ordner, der einen neuen Namen bekommt, erhalten Blöcke; andere
+Attribute bleiben. Ein Name wird aus so einem Ordner dort entfernt, wo er steht: auf einem vollen Datenträger gäbe es keinen Block für den
+Ordner. Der Kern legt selbst keine solchen Inodes an.
+
+**Was keine Datei ist, bekommt keinen Inhalt.** Geräteknoten, Rohre, Sockel und Verknüpfungen auf einem fremden ext4: `ENXIO` statt über ihre Inode
+zu schreiben. Beim Löschen eines Geräteknotens wurde der Block mit der Nummer des Geräts freigegeben (`mknod b 8 1`: Block 2049) – belegte
+Blöcke einer anderen Datei; unter einem neuen Namen bekamen sie die Art einer Datei. Ob das Ziel einer Verknüpfung in der Inode steht,
+sagt `i_blocks` (wie Linux), nicht ihre Länge. Der Block mit den Attributen einer Inode (`i_file_acl`) zählt jetzt in `i_blocks` mit und wird mit der
+letzten Inode frei, die ihn nennt (vorher blieb er belegt ohne Besitzer).
+
+**Was der Schreiber nicht kennt, bleibt nur lesbar (`gate.rs`, seit 24.12.2026).** Vorher wurde jedes Dateisystem beschrieben, gleich was sein
+Superblock sagt. Mit `bigalloc`, `quota`, `ea_inode`, `mmp`, `shared_blocks`, `read-only`, `compression`, `dirdata`, einem unbekannten Bit oder einer
+Revision über 1 wird es jetzt nur gelesen, auch sein Journal bleibt liegen; eine Zeile nennt das Merkmal. Die Journalplatte eines anderen
+Dateisystems (`journal_dev`) wird gar nicht eingehängt. Ein Extent-Baum mit einem kaputten oder nicht lesbaren Knoten ist `EIO`; vorher fehlte
+der Teil darunter still (Nullen beim Lesen, und beim nächsten Schreiben war er weg).
+
+**Ein Deskriptor steht für die Datei, nicht für ihren Pfad (seit 24.12.2026).** `flock`, `filemap.rs` (gemeinsame Abbildungen), `fstatfs` und das
+Speichern beim Schließen gingen nach dem Pfad beim Öffnen: nach einem `rename` hielt eine Sperre die Datei, die den alten Namen
+bekam, eine Abbildung brachte eine gelöschte Datei zurück oder überschrieb ihre Nachfolgerin. Jetzt gibt es je offener Datei einen
+`Node` (`ofile/node.rs`): er kennt ihren jetzigen Namen, ihren Inhalt und ob es sie noch gibt. `rename`, `unlink` und das Umbenennen eines
+Ordners ziehen ihn nach und schließen dabei das Speichern aus (`still`), ein Speichern geht immer an den jetzigen Namen, ohne Namen
+nirgendwohin. Reihenfolge der Sperren: Inhalt, `Node::storing`, Tabelle `NODES`, Felder eines `Node`.
+Sperren (`flock.rs`) gehören der offenen Beschreibung wie unter Linux (`dup` und `fork` teilen sie, zwei `open` nicht), `LOCK_SH` neben `LOCK_SH`, ohne
+`LOCK_NB` wird gewartet. `/proc/self/fd/N` führt in Verzeichnisse hinein (`/proc/self/fd/N/name`), ist für `lstat` eine Verknüpfung und
+öffnet die Datei selbst noch einmal (`ofile/again.rs`) – nicht mit mehr Rechten: eine Datei, die eine Zelle nur lesend sieht, geht auch
+darüber nicht zum Schreiben auf (`EROFS`; vorher ja). `getdents64` nennt die Art jedes Eintrags. `noexec` gilt auch für
+Dateien, die nicht ganz im Speicher liegen (vorher nur unter 64 MiB). Offen bleibt wie bisher: Satzsperren (`fcntl`) wirken nicht.
+
+**Ordner im Speicher umbenennen (seit 24.12.2026).** `rename` eines Ordners mit Einträgen war in `/tmp`, `/run` und in jedem tmpfs `EXDEV`, als
+lägen zwei Dateisysteme dazwischen. Jetzt bekommen die Einträge ihre neuen Pfade (`tmpfs::rename_dir`), Rechte, Zeiten,
+Verknüpfungen, offene Deskriptoren und lauschende Sockel gehen mit; zwischen zwei Bäumen bleibt es `EXDEV`. Ein Ordner, in dem auf einem
+ext4 noch etwas nur im Speicher liegt (ein Sockel), wird weiter kopiert.
 
 **Große Dateien mit Lücken (3.9, seit 24.12.2026; vorher `EFBIG`).** `ultar_ext4::sparse::sparse_plan` macht aus den Extents
 Läufe, in denen eine Lücke ein Lauf ohne Platz auf der Platte ist (`HOLE`). Lesen gibt dort Nullen; Schreiben belegt nur die
@@ -226,6 +281,7 @@ prüft beides; G1 17.12.2026: mit dem Profil auf ext4 lädt YouTube (ohne Zelle,
 - 23.12.2026: Journal, Nachholen beim Einhängen, Superblock in einem Sektor (7.35 (a)); Änderungen bis zum nächsten `fsync` in einer Transaktion (7.35 (b)); Umbenennen ohne Kopie, Schreiben in
   die Mitte, Kürzen und Abbilden großer Dateien (3.9 (a)).
 - 24.12.2026: große Dateien mit Lücken beschreiben, abbilden, kürzen (3.9); `extent_tree` in `ext4/tree.rs`.
+- 24.12.2026: ext2 und ext3 schreiben (3.9), Inhalt im Inode, unbekannte Merkmale nur lesen; Deskriptoren, Abbildungen und Sperren nach der Datei; Ordner im Speicher umbenennen.
 - 05.12.2026: Zwischenspeicher für Metadaten-Blöcke (`CACHE`) und Zähler `/proc/ultar/ext4`; Dokument angelegt.
 - 11.12.2026: Spool-Blöcke nur reserviert, erst beim Abschluss markiert (HW-3 I2).
 - 11.12.2026: Extent-Bäume der Tiefe 2 beim Schreiben (HW-8d7b36cb I3); `/proc/mounts` nennt `rw`/`ro` je Einhängepunkt (ZB6).

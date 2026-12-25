@@ -1,11 +1,13 @@
 # Texts of the service for apps from other systems (ultar-foreign): the system dialog and the
 # surfaces that show its jobs load them. Arabic is the reference.
 foreign.confirm.install = „{arg0}“ ({arg1}) installieren. Dieses Programm stammt aus einem anderen System und wurde von KM Code Craft nicht geprüft. Es läuft abgeschottet in einer eigenen Zelle; Netz: {arg2}; Ordner: {arg3}.
+foreign.confirm.install.small = „{arg0}“ ({arg1}) installieren. Dieses Programm stammt aus einem anderen System und wurde von KM Code Craft nicht geprüft. Es läuft abgeschottet in einer eigenen Zelle; Netz: {arg2}; Ordner: {arg3}. Android-Apps brauchen 4 GB nutzbaren Arbeitsspeicher, dieses Gerät hat weniger: Kleine Apps laufen, große können sich beenden.
 foreign.confirm.archive = Das Paket „{arg0}“ aus den Quellen des Linux-Bereichs installieren. Das Programm läuft abgeschottet in einer eigenen Zelle; Netz: {arg2}; Ordner: {arg3}.
 foreign.confirm.update = Die Pakete des Linux-Bereichs aus seinen signierten Quellen aktualisieren.
 foreign.confirm.runtime = Die Komponente „Linux-Programme“ (Version {arg0}, signiert von {arg1}) als Linux-Bereich installieren. Darin laufen Linux-Programme, jedes abgeschottet in seiner eigenen Zelle.
 foreign.confirm.runtime.windows = Die Komponente „Windows-Programme“ (Linux-Bereich mit Wine, Version {arg0}, signiert von {arg1}) installieren. Darin laufen Linux- und Windows-Programme, jedes abgeschottet in seiner eigenen Zelle.
 foreign.confirm.runtime.android = Die Komponente „Android-Apps“ (Linux-Bereich mit der Android-Laufzeit, Version {arg0}, signiert von {arg1}) installieren. Darin laufen Android-Apps und die übrigen Programme des Bereichs, jedes abgeschottet in seiner eigenen Zelle.
+foreign.confirm.runtime.android.small = Die Komponente „Android-Apps“ (Linux-Bereich mit der Android-Laufzeit, Version {arg0}, signiert von {arg1}) installieren. Darin laufen Android-Apps und die übrigen Programme des Bereichs, jedes abgeschottet in seiner eigenen Zelle. Android-Apps brauchen 4 GB nutzbaren Arbeitsspeicher, dieses Gerät hat weniger: Kleine Apps laufen, große können sich beenden.
 foreign.confirm.change = „{arg0}“ mehr erlauben. Dieses Programm stammt aus einem anderen System und wurde von KM Code Craft nicht geprüft; Netz: {arg2}; Ordner: {arg3}.
 foreign.source.deb = Linux-Paket
 foreign.source.exe = Windows-Programm
@@ -52,5 +54,9 @@ foreign.android.sms = SMS
 foreign.android.sensors = Körpersensoren
 foreign.android.notifications = Benachrichtigungen
 foreign.android.note = {arg0}
+foreign.android.open = Öffnen
+foreign.android.memory = „{arg0}“ hat sich beendet: Der Arbeitsspeicher reichte nicht.
+foreign.android.memory.small = Android-Apps brauchen 4 GB nutzbaren Arbeitsspeicher. Dieses Gerät hat weniger, darum bekommt jede App nur 64 MB.
+foreign.android.memory.usual = Die App brauchte mehr als die 256 MB, die eine Android-App hier bekommt.
 foreign.android.asks = Darf beim Verwenden fragen: {arg0}.
 foreign.android.unavailable = In dieser Version für Android-Apps nicht verfügbar

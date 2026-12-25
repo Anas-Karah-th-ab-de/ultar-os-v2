@@ -17,7 +17,7 @@ TEILE = ["ULTAR-EFI", "ULTAR-BOOTCTL", "ultar-kernel-a", "ultar-kernel-b", "ulta
 # Reihenfolge der Phasen; vorbereiten.py verlangt, dass die vorige ausgewertet und gut ist
 PHASEN = ["installieren", "erststart", "update", "probe", "defekt", "defekt-1", "defekt-2", "defekt-3", "rueckkehr",
           "rettung", "reparieren", "abschluss"]
-WEITERE = ["dauer", "geraet"]  # nur auf Verlangen, nach „abschluss“
+WEITERE = ["dauer", "geraet", "sitzung"]  # nur auf Verlangen, nach „erststart“ oder „abschluss“
 
 
 class Abbruch(Exception):

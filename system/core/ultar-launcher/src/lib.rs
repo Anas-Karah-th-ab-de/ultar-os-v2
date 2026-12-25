@@ -79,6 +79,7 @@ pub mod profile;
 pub mod programs;
 mod progress;
 mod record;
+mod relay;
 pub mod revoked;
 pub mod rightsfile;
 pub mod service;

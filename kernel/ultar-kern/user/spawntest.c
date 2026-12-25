@@ -15,15 +15,19 @@
  *     script's name as it was called – through a link and relative too, a script sees it as $0 – and the
  *     caller's arguments; an interpreter may be a script itself; no name ENOEXEC, a circle ELOOP. The
  *     interpreter is this program (`spawntest --script …`), which only compares what it got.
+ *  6. a chain of processes that each end with their parent (PR_SET_PDEATHSIG): the end of the first ends
+ *     all of them, however long the chain is, and the machine goes on.
  * Prints "SPAWNTEST: ALLES OK" when everything holds. `spawntest sleep <ms>` is the child program. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
 #include <sys/file.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -260,6 +264,41 @@ static void scripts(const char *self) {
     unlink("/tmp/st-script"); unlink("/tmp/st-outer"); unlink("/tmp/st-none"); unlink("/tmp/st-circle"); unlink("/tmp/st-name");
 }
 
+/* every process of the chain starts the next one and waits; each asked to end with its parent. The write end of
+ * the pipe is held by all of them: end of file once the last one is gone. */
+static void chain(int n) {
+    int alive[2], len = 0, st = 0;
+    char what[128];
+    if (pipe(alive) != 0) {
+        check(0, "Kette: pipe");
+        return;
+    }
+    pid_t first = fork();
+    if (first == 0) {
+        close(alive[0]);
+        for (len = 1; len < n; len++) {
+            pid_t next = fork();
+            if (next < 0) break;
+            if (next > 0) for (;;) pause();
+            prctl(PR_SET_PDEATHSIG, SIGKILL);
+        }
+        if (write(alive[1], &len, sizeof len) != sizeof len) _exit(1);
+        for (;;) pause();
+    }
+    close(alive[1]);
+    ssize_t got = read(alive[0], &len, sizeof len);
+    snprintf(what, sizeof what, "Kette: %d Prozesse, jeder endet mit seinem Elternteil", len);
+    check(first > 0 && got == sizeof len && len == n, what);
+    long start = now_ms();
+    kill(first, SIGKILL);
+    check(waitpid(first, &st, 0) == first && WIFSIGNALED(st), "Kette: der erste ist beendet");
+    struct pollfd p = {alive[0], POLLIN, 0};
+    int gone = poll(&p, 1, 10000) == 1 && read(alive[0], &len, sizeof len) == 0;
+    snprintf(what, sizeof what, "Kette: damit sind alle beendet (%ld ms)", now_ms() - start);
+    check(gone, what);
+    close(alive[0]);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strncmp(argv[1], "--script", 8) == 0) return script_args(argc, argv);
     if (argc == 3 && strcmp(argv[1], "sleep") == 0) {
@@ -282,6 +321,7 @@ int main(int argc, char **argv) {
     descriptions();
     groups();
     scripts(self);
+    chain(400);
     printf(failures ? "SPAWNTEST: FEHLER (%d)\n" : "SPAWNTEST: ALLES OK\n", failures);
     return failures != 0;
 }
