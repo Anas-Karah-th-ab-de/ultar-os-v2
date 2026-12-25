@@ -24,6 +24,7 @@ pub mod lend;
 pub mod list;
 mod loader;
 pub mod nap;
+pub mod robust;
 
 pub const KSTACK: usize = 128 * 1024;
 /// Depth of the kernel stack (bytes from its top) beyond which [`run_one`] reports the thread: the
@@ -438,6 +439,8 @@ pub struct Proc {
     /// the processor exception the next fault signal reports: address (`si_addr`, `cr2`) and `si_code`
     pub fault: Option<(u64, i32)>,
     pub clear_tid: u64,
+    /// where its list of held locks begins (`set_robust_list`, `proc/robust.rs`); 0: none
+    pub robust: u64,
     pub sigmask: u64,
     pub pending: u64,
     /// Maske vor sigsuspend (wird nach dem Handler wiederhergestellt)
@@ -1253,7 +1256,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         gs_base: 0,
         altstack: AltStack::default(),
         fault: None,
-        clear_tid: 0,
+        clear_tid: 0, robust: 0,
         sigmask: 0,
         pending: 0,
         sus_mask: None,
@@ -1928,6 +1931,8 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     if tgid == 1 {
         INIT_WEG.store(true, Ordering::Relaxed);
     }
+    // (none of its own threads waits any more: who wakes now is another process)
+    robust::group(ps, tgid);
     if let Some(mut g) = g {
         // the memory it had at the end counts for `ru_maxrss` (a parent's `wait4`)
         crate::acct::note_rss(&mut g);
@@ -1993,6 +1998,7 @@ pub fn exit_thread(status: i32, group: bool) -> ! {
         let mut ps = PROCS.lock();
         let me = current();
         if let Some(i) = ps.iter().position(|p| p.pid == me) {
+            robust::let_go(&mut ps, i);
             let tgid = ps[i].tgid;
             // CLONE_CHILD_CLEARTID: 0 schreiben und einen Wartenden wecken (pthread_join)
             let ct = ps[i].clear_tid;
@@ -2212,6 +2218,8 @@ pub fn end_siblings() {
     let me = current();
     let mut ps = PROCS.lock();
     let Some((tgid, space)) = ps.iter().find(|p| p.pid == me).map(|p| (p.tgid, p.g.space.clone())) else { return };
+    // the program ends with all its threads, the caller's too: their lists lie in the memory that goes
+    robust::group(&mut ps, tgid);
     let mut running = false;
     for t in ps.iter_mut().filter(|t| t.tgid == tgid && t.pid != me && !matches!(t.state, State::Dead | State::Exiting | State::Zombie(_))) {
         t.clear_tid = 0;

@@ -7,7 +7,8 @@
  * Unix socket (EAGAIN after the time, a fresh limit for the next read). One line per check ("ok" / "FEHLER"); the last line is
  * "WECKERTEST: ALLES OK" when every check passed.
  *   weckertest              all checks
- *   weckertest --sleep <s>  helper: sleep, then exit 0 (the long-running child of the spawn checks) */
+ *   weckertest --sleep <s>  helper: sleep, then exit 0 (the long-running child of the spawn checks)
+ *   weckertest --dateien <s>  how long it waits at most for a file, while the kernel writes one (konsole-zu.sh) */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -546,11 +547,33 @@ void signals_at_look(void (*check)(const char *, int)); /* weckertest-signale.c 
 void signals_taken(void (*check)(const char *, int));   /* there too */
 void words(void (*check)(const char *, int));           /* weckertest-futex.c */
 
+/* One lock covers all file systems, /tmp too: while the kernel writes a file of its own (the log of the self test, every
+ * 10 s, in konsole-zu.sh onto a slow disk), nobody waits long for another one. For `seconds`: make a file, delete it. */
+static int file_waits(int seconds) {
+    const char *at = "/tmp/weckertest-datei";
+    long longest = 0;
+    int n = 0;
+    for (long end = ms() + seconds * 1000L; ms() < end; n++, usleep(5000)) {
+        long t = ms();
+        int fd = open(at, O_RDWR | O_CREAT, 0600);
+        if (fd < 0 || close(fd) != 0 || unlink(at) != 0) {
+            say("DATEIEN: SIEHE OBEN (%s)\n", strerror(errno));
+            return 1;
+        }
+        t = ms() - t;
+        if (t > longest) longest = t;
+    }
+    say("DATEIEN: %d Dateien in %d s angelegt und gelöscht, die langsamste brauchte %ld ms\n", n, seconds, longest);
+    say("DATEIEN: %s\n", longest < 1000 ? "ALLES OK" : "SIEHE OBEN");
+    return longest >= 1000;
+}
+
 int main(int argc, char **argv) {
     if (argc > 2 && strcmp(argv[1], "--sleep") == 0) {
         sleep(atoi(argv[2]));
         return 0;
     }
+    if (argc > 2 && strcmp(argv[1], "--dateien") == 0) return file_waits(atoi(argv[2]));
     ssize_t k = readlink("/proc/self/exe", self, sizeof self - 1);
     if (k > 0) self[k] = 0;
     say("WECKERTEST: posix_spawn/vfork, Unix-Sockel aufwecken, signalfd mit Fäden\n");

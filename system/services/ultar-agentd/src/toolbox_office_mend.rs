@@ -61,7 +61,10 @@ impl BusTools<'_> {
     fn with_the_only_sheet(&self, call: &Call) -> Option<String> {
         let mut args: Value = serde_json::from_str(&args_of(call)).ok()?;
         let fields = args.as_object_mut()?;
-        let named = fields.get(SHEET).and_then(Value::as_str).unwrap_or_default();
+        let named = fields
+            .get(SHEET)
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         // (while incognito nobody keeps what was asked: a name that is there stays)
         let sure = named.is_empty() || !self.shown.is_empty();
         if !sure || said(named, &self.shown, call.arg("place")) {
@@ -92,7 +95,11 @@ mod tests {
         let asked = "Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.";
         assert!(said("Januar", asked, place) && said("januar", asked, place));
         assert!(!said("Ausgaben", asked, place) && !said("", asked, place));
-        assert!(said("Ausgaben", "D5 im Blatt Ausgaben von ausgaben.xlsx", place));
+        assert!(said(
+            "Ausgaben",
+            "D5 im Blatt Ausgaben von ausgaben.xlsx",
+            place
+        ));
     }
 
     #[test]

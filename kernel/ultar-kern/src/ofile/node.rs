@@ -9,8 +9,8 @@
 //! What is written is stored under the name the file has at that moment; nobody renames, replaces or
 //! removes it meanwhile ([`still`]): otherwise a file came back under the name it had just lost.
 //!
-//! Order of the locks: a content (`ofile.rs`), then [`Node::storing`], then the table [`NODES`], then a
-//! node's own fields.
+//! Order of the locks: [`Node::bytes`], then a content (`ofile.rs`), then [`Node::storing`], then the table [`NODES`],
+//! then a node's own fields.
 
 use super::Content;
 use crate::perm::Attr;
@@ -29,6 +29,8 @@ pub struct Node {
     content: Mutex<Weak<Mutex<Content>>>,
     /// Held while it is stored under its name, and while that name changes.
     storing: Mutex<()>,
+    /// Held while its bytes change in two places ([`Node::hold_bytes`]).
+    bytes: Mutex<()>,
     dir: bool,
 }
 
@@ -84,20 +86,33 @@ impl Node {
         self.storing.lock()
     }
 
+    /// One at a time while the answer lives: a descriptor changes the file and then what is mapped of it, or what
+    /// mappings changed goes back into a file that is not held in memory. (Until 25.12.2026 both at once: a `write` right
+    /// after `munmap` was gone when the older bytes of the mapping went over it, `grossdatei append`.)
+    pub fn hold_bytes(&self) -> MutexGuard<'_, ()> {
+        self.bytes.lock()
+    }
+
     /// Stores `bytes` as the whole file (a mapping, `filemap.rs`); its open descriptions have them too then (or its
     /// `news`, [`Content::stored`]). Without a name only those: there is nowhere to store it, as on Linux.
     pub fn store_mapped(&self, bytes: Arc<Vec<u8>>, news: impl FnOnce() -> Option<Arc<Vec<u8>>>) -> Result<(), i64> {
-        // (a mapping that changed nothing writes nothing)
-        let same = self.content().is_some_and(|c| {
+        // A mapping that changed nothing writes nothing: a store gives the file the time of now. After the last close
+        // the file itself says what it has. (Until 25.12.2026 that was not asked, and a time given with `futimens`
+        // before `munmap` and `close` was lost: the scheduler stores once more when the last mapping has gone, and
+        // only when it came before the close it found the bytes unchanged)
+        let open = self.content().map(|c| {
             let c = c.lock();
             !c.dirty && c.spool.is_none() && *c.data == *bytes
         });
         let stored = {
             let _name = self.hold_name();
-            match self.path() {
-                None => Ok(()),
-                Some(p) if same => crate::fs::sync_path(&p).then_some(()).ok_or(-EIO),
+            let path = self.path();
+            let same = open.unwrap_or_else(|| path.as_deref().and_then(crate::fs::read_all).is_some_and(|had| *had == *bytes));
+            match path {
+                // (and who has it open keeps what they have: they may have emptied and written it since that look)
+                Some(p) if same => return crate::fs::sync_path(&p).then_some(()).ok_or(-EIO),
                 Some(p) => crate::fs::store_file_res(&p, bytes.clone()),
+                None => Ok(()),
             }
         };
         // Counted first, looked up after: whoever opened the file while it was being stored read the bytes of before from
@@ -154,6 +169,7 @@ fn at_locked(nodes: &mut Table, path: &str, dir: bool) -> Option<Arc<Node>> {
             place: Mutex::new(Place { path: String::from(path), named: true, left: None }),
             content: Mutex::new(Weak::new()),
             storing: Mutex::new(()),
+            bytes: Mutex::new(()),
             dir,
         });
         nodes.push((String::from(path), Arc::downgrade(&node)));

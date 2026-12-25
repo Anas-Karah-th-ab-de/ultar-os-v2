@@ -123,6 +123,22 @@ rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a mapped file is stored once more after its last close, whatever it has: a time it was given before is gone"
+datei = "kernel/ultar-kern/src/ofile/node.rs"
+alt = 'path.as_deref().and_then(crate::fs::read_all).is_some_and(|had| *had == *bytes)'
+neu = 'false'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a signal that comes while a thread is on its way into a wait ends nothing: an alarm around poll or flock hangs"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'crate::signal::came_meanwhile(p);'
+neu = 'let _ = crate::signal::came_meanwhile;'
+rot = 'FAIL  WECKERTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "who may write a file gives it any time, although it is somebody else's"
 datei = "kernel/ultar-kern/src/perm/times.rs"
 alt = 'let writes = !given || self.drive;'
@@ -241,6 +257,15 @@ alt = '!INSTALLED.load(core::sync::atomic::Ordering::Relaxed) || crate::fs::deve
 neu = '!INSTALLED.load(core::sync::atomic::Ordering::Relaxed) || crate::fs::developer() || CLOSED.len() > 1'
 voll = true
 rot = 'FAIL .*the console says it is closed'
+
+[[probe]]
+tor = ["KONSOLE-ZU"]
+fehler = "the kernel writes its log cluster by cluster while nobody else gets at a file"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'const RUN: usize = 64 << 10;'
+neu = 'const RUN: usize = 512;'
+voll = true
+rot = 'FAIL .*self test, slow disk: a program gets at its files'
 
 [[probe]]
 tor = ["LAUTER-START"]
@@ -864,6 +889,14 @@ datei = "kernel/ultar-kern/src/bigfile.rs"
 alt = 'let found = open_from(path, 1)?;'
 neu = 'let found = open_from(path, MIN_BYTES)?;'
 rot = 'GROSSDATEI: FAIL who has less memory than the file reads it all the same'
+
+[[probe]]
+tor = ["GROSSDATEI"]
+fehler = "what a program writes into a large file right after munmap is overwritten with what the mapping had before"
+datei = "kernel/ultar-kern/src/filemap.rs"
+alt = 'let _one = of.node().hold_bytes();'
+neu = ''
+rot = 'FAIL  GROSSDATEI \(read and append to the existing file\)'
 
 [[probe]]
 tor = ["GROSSDATEI"]

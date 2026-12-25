@@ -227,11 +227,13 @@ impl OpenFile {
         Some(out)
     }
 
-    /// Bytes a mapping changed go back into the file (no further than its end).
+    /// Bytes a mapping changed go back into the file (no further than its end). What it has already stays: written
+    /// again it would be a change, and the file of now ([`Node::store_mapped`]).
     pub fn put_back(&self, pos: u64, data: &[u8]) -> bool {
         let mut c = self.content.lock();
         let n = (c.size().saturating_sub(pos) as usize).min(data.len());
-        c.spool.is_some() && (n == 0 || c.overwrite(pos, &data[..n]).is_ok())
+        let has = matches!(c.read_at(pos, n), Some(Ok(had)) if had[..] == data[..n]);
+        c.spool.is_some() && (has || c.overwrite(pos, &data[..n]).is_ok())
     }
 }
 

@@ -146,6 +146,11 @@ fn just_works_with_a_device_without_display() {
 /// Pairs with a device of the address `on_air` that names itself `says`; the news of the
 /// encryption comes after `early` of the two messages it says it with.
 fn identity(on_air: Addr, says: Addr, early: usize) -> Keys {
+    identity_with(7, on_air, says, early)
+}
+
+/// The same with a key of bytes `irk`.
+fn identity_with(irk: u8, on_air: Addr, says: Addr, early: usize) -> Keys {
     let (mut a, mut b) = pair_with(on_air, Io::DisplayYesNo, Io::NoIo);
     let first = a.smp.start();
     run(&mut a, &mut b, first, &|p| {
@@ -156,7 +161,7 @@ fn identity(on_air: Addr, says: Addr, early: usize) -> Keys {
     answer(&mut a, &mut b, true, true);
     assert!(a.encrypt.is_some() && a.failed.is_none());
     let who = [&[0x09, u8::from(says.random)][..], &says.bytes].concat();
-    let messages = [[&[0x08][..], &[7; 16]].concat(), who];
+    let messages = [[&[0x08][..], &[irk; 16]].concat(), who];
     let mut outs = Vec::new();
     for (i, m) in messages.iter().enumerate() {
         if i == early {
@@ -190,8 +195,11 @@ fn a_device_with_a_fixed_address_is_that_address_whatever_it_says() {
     let mut fixed = addr(2, true);
     fixed.bytes[5] = 0xC5;
     for on_air in [addr(2, false), fixed] {
-        assert_eq!(identity(on_air, on_air, 0).identity, None);
         assert_eq!(identity(on_air, addr(9, false), 0).identity, None);
+        // the key of one that names its own address is kept: it may change it later
+        let keys = identity(on_air, on_air, 0);
+        assert_eq!(keys.identity.map(|i| (*i.0, i.1)), Some(([7; 16], on_air)));
+        assert_eq!(identity_with(0, on_air, on_air, 0).identity, None, "no key");
     }
     // nor is a private address an identity
     assert_eq!(identity(addr(2, true), addr(9, true), 0).identity, None);
