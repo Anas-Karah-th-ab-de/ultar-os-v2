@@ -233,7 +233,7 @@ impl Backend for ScriptedBackend {
                     send(StoreEvent::Runtime(area));
                 }
                 send(StoreEvent::Held(self.edit(|s| {
-                    let left = |(app, h): (&String, &AppHistory)| {
+                    let left = |(app, h): (&String, &crate::versions::AppHistory)| {
                         Some((app.clone(), h.held()?.to_owned()))
                     };
                     s.histories.iter().filter_map(left).collect()

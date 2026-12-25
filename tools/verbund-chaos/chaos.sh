@@ -162,7 +162,8 @@ echo "== 13 Ein Gerät verlässt das Haus und kommt zurück"
 zweiter_weg 3 && dienst_stop 3 && dienst_start 3 $UEBERALL:8080 && im_netz || aufbau "geraet3 mit zwei Anschlüssen"
 seit() { echo "$(($(date +%s) - $1)) s"; }
 getrennt() { grep -c verbund_disconnected "$T/srv/log"; }
-vorher=$(getrennt); von=$(date +%s); ip link set k3 down
+offen() { echo $(($(grep -c verbund_connected "$T/srv/log") - $(getrennt))); }
+vorher=$(offen); von=$(date +%s); ip link set k3 down
 a=$(warte 90 sieht 1 3 gekoppelt relais && warte 30 sieht 3 1 gekoppelt relais && seit $von)
 von=$(date +%s); ip link set k3 up
 b=$(warte 90 sieht 1 3 gekoppelt direkt && warte 30 sieht 3 1 gekoppelt direkt && seit $von)
@@ -170,10 +171,11 @@ b=$(warte 90 sieht 1 3 gekoppelt direkt && warte 30 sieht 3 1 gekoppelt direkt &
   || ergebnis unterwegs FEHLER "unterwegs: ${a:-nicht erreicht}, daheim: ${b:-nicht direkt}; $(sag 1 geraete; echo "von 3 aus:"; sag 3 geraete)"
 
 echo "== 14 Hundert Sekunden Stille"
-# der Server trennt, wen er 90 s lang nicht hört: ein Gerät, dem niemand schreibt, bleibt trotzdem am Relais. Vorher muss er
-# die Verbindung aufgegeben haben, die in Schritt 13 mit dem Anschluss starb: sonst zählt die Stille deren Ende mit
-aufgegeben() { [ "$(getrennt)" -gt "$vorher" ]; }
-warte 100 aufgegeben || echo "       die tote Verbindung aus Schritt 13 steht noch"
+# der Server trennt, wen er 90 s lang nicht hört: ein Gerät, dem niemand schreibt, bleibt trotzdem am Relais. In Schritt 13
+# starben zwei Verbindungen von geraet3, ohne sich abzumelden: beim Weggehen die übers Heimnetz, beim Heimkommen die von
+# draußen (der Rechner schickt sie nun übers Heimnetz). Gemessen wird erst, wenn der Server beide aufgegeben hat
+ruhig() { [ "$(offen)" -le "$vorher" ]; }
+von=$(date +%s); warte 200 ruhig && echo "       tote Verbindungen aufgegeben nach $(seit $von)" || echo "       $(($(offen) - vorher)) tote Verbindungen stehen noch"
 v=$(getrennt); sleep 100; n=$(getrennt)
 [ "$n" = "$v" ] && wieder_da && ergebnis stille OK "kein Gerät verlor das Relais, alle sind gekoppelt" || ergebnis stille FEHLER "$((n - v)) Verbindungen zum Relais endeten"
 
