@@ -3,14 +3,17 @@
 # (OFFEN-PLAN 1.5, 1.9, 2.10b, 7.6a, 7.10a, 11.1, 11.8, 11.12, 11.14). Zu den Klicks dazwischen: docs/archiv/integration/ultar-web.md, „On the device“.
 # Läuft in Ultar als root, nur busybox; die Person muss angemeldet sein (ihre Dateien liegen dann in /data/ultar/areas):
 #
-#   sh geraet-ober.sh vorher <konto>     Dateien, Probeseite http://127.0.0.1:8096/, Zuschauer
+#   sh geraet-ober.sh vorher <konto>     Dateien, Probeseite http://203.0.113.96:8096/, Zuschauer
 #   sh geraet-ober.sh aussen <konto>     ein anderes Programm schreibt in die offene Textdatei (11.1)
 #   sh geraet-ober.sh nachher <konto>    je Punkt OK oder FEHLER, letzte Zeile „OBER nachher: ALLES OK“
 #   sh geraet-ober.sh sprache <konto>    ohne Handgriff: spricht der Bildschirmleser, sind die farbigen Emoji da (1.5)
 #   sh geraet-ober.sh weg <konto>        räumt alles weg
 #
-# WURZEL=<ordner>: ein nachgebauter Baum statt des Geräts (Probe des Skripts).
-R=${WURZEL:-}; WAS=${1:-}; P=${2:-}; F=0; IP=127.0.0.1:8096
+# Der Browser öffnet nichts auf diesem Gerät und nichts im Heimnetz (apps/ultar-web, privacy/guard.rs). Darum bekommt das Gerät für die
+# Probe eine Adresse aus dem Bereich für Beispiele (RFC 5737) dazu; das Programm tuntest daneben hält sie, hinaus geht davon nichts.
+#
+# WURZEL=<ordner>: ein nachgebauter Baum statt des Geräts (Probe des Skripts), dort ADR=127.0.0.1.
+R=${WURZEL:-}; WAS=${1:-}; P=${2:-}; F=0; ADR=${ADR:-203.0.113.96}; IP=$ADR:8096
 A=$R/data/ultar/areas; D=$A/documents; W=$R/data/ultar/ober-probe; V=$W/verlauf
 SSH=$R/data/ultar/entwickler/authorized_keys; CAM=$R/data/ultar/camerad/people/$P/apps
 WEB=$R/data/ultar/appdata/browser; BAR=$R/data/ultar/desktop/$P/bar.json
@@ -64,9 +67,9 @@ sprache() { # die Sprachausgabe läuft genau so lange, wie sie zu hören ist (de
   if pidof espeak-ng >/dev/null; then nein "1.5 die Sprachausgabe bleibt übrig"; else ok "1.5 danach still"; fi
 }
 
-ende() { # Zuschauer und Probeserver eines früheren Laufs
+ende() { # Zuschauer, Probeserver und Adresse eines früheren Laufs
   [ -d "$W" ] || return 0
-  : >"$W/ende"; [ -s "$W/pid" ] && kill "$(cat "$W/pid")" 2>/dev/null; sleep 3
+  : >"$W/ende"; for p in $(cat "$W/pid" 2>/dev/null); do kill "$p" 2>/dev/null; done; sleep 3
 }
 
 vorher() {
@@ -133,15 +136,21 @@ window.onload=function(){ // fehlt eine Schrift, sind zwei verschiedene Zeichen 
 </script></body></html>
 E
   chmod 644 "$W"/www/*; cat "$0" >"$W/skript.sh"
-  setsid busybox httpd -f -vv -p $IP -h "$W/www" >"$W/seite.log" 2>&1 </dev/null &
-  echo $! >"$W/pid"; sleep 1
+  t=${0%/*}/tuntest # ein älteres kennt „adresse“ nicht und stellte die Netzkarte um
+  case $ADR in 127.*) ;; *)
+    grep -q TUNTEST-adresse "$t" || { nein "$t fehlt oder ist zu alt"; return; }
+    setsid "$t" adresse "$ADR" >"$W/adresse.log" 2>&1 </dev/null & echo $! >"$W/pid"; sleep 1
+    grep -q "$ADR ok" "$W/adresse.log" || nein "die Adresse $ADR: $(cat "$W/adresse.log") (läuft ein VPN?)" ;;
+  esac
+  setsid busybox httpd -f -vv -p "$IP" -h "$W/www" >"$W/seite.log" 2>&1 </dev/null &
+  echo $! >>"$W/pid"; sleep 1
   if busybox wget -q -O /dev/null http://$IP/; then ok "Probeseite http://$IP/"; else nein "Probeseite antwortet nicht"; fi
   setsid sh "$W/skript.sh" zuschauer "$P" >/dev/null 2>&1 </dev/null &
   sleep 3; if [ -s "$V" ]; then ok "Zuschauer läuft"; else nein "Zuschauer läuft nicht"; fi
 }
 
 seite() { # <nr> <worte>: der letzte Bericht der Probeseite dazu
-  z=$(grep -o "url:/m/$1/[^/]*" "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4)
+  z=$(grep -oE "(url:|GET )/m/$1/[^/ ]*" "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4) # „url:“ schreiben ältere busybox
   if [ "$z" = ok ]; then ok "2.10b $2"; else nein "2.10b $2: ${z:-nicht gemacht}"; fi
 }
 
@@ -184,7 +193,7 @@ nachher() {
   folge 11.14 "Termin angelegt und wieder gelöscht" "termin da" "termin weg"
   folge 11.12 "eigenes Hintergrundbild, danach wieder das des Systems" "hintergrund eigen" "hintergrund system"
   folge 1.9 "Leiste geändert und für die Person gespeichert" "leiste [0-9a-f]"
-  echo "Emoji auf der Probeseite: $(grep -o 'url:/m/emoji/[a-z]*' "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4)"
+  gleich 1.5 "Emoji auf der Probeseite in Farbe" farbig "$(grep -oE '(url:|GET )/m/emoji/[a-z]*' "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4)"
   echo "Leiste: $(cut -c1-200 "$BAR" 2>/dev/null)"
   echo "Verlauf:"; cat "$V"
 }

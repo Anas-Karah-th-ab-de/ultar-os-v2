@@ -8,10 +8,12 @@ gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222)
   app <name> [uri]       ulaunch start (als root)
   warte <text> [:: s]    bis der Text da ist (15 s), sonst Fehler       weg <text> [:: s]   bis er verschwunden ist
   klick <text> [#n]      auf den n-ten Fund (von oben) klicken; `klick <text> [#n] @dx,dy` versetzt in Pixeln; doppelklick, rechts ebenso
+                         `=text` (überall, wo Text gesucht wird): die ganze gelesene Zeile muss so lauten, z. B. `klick =OK`
   tippe x y              auf die Stelle (Anteile 0..1)    ziehe x1 y1 x2 y2 [ms]    rolle x y n
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
-  anmelden               am Sperrbildschirm mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll)
+  anmelden               ist der Bildschirm gesperrt, mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll); bis zum Ende der Liste
+                         dunkelt und sperrt er dann nicht mehr von selbst
   kennwort               dasselbe Kennwort in das offene Feld tippen, Eingabe
   neu                    alle Apps beenden, Startmenü zu"""
 import csv, difflib, io, json, os, re, shlex, subprocess, sys, time
@@ -79,9 +81,10 @@ def zeilen():
     return out
 def norm(s): return "".join(c.lower() for c in s if c.isalnum())
 def funde(phrase, zl=None):
-    p, out = norm(phrase), []
+    ganz = phrase.startswith("="); p, out = norm(phrase), []
     for x, y, b, h, t in zl if zl is not None else zeilen():
         idx = [i for i, c in enumerate(t) if c.isalnum()]; n = "".join(t[i].lower() for i in idx)
+        if ganz and abs(len(n) - len(p)) > len(p) // 6: continue
         a = n.find(p) if p else -1
         if a < 0 and len(p) >= 4:   # ein, zwei Zeichen falsch gelesen
             beste = max(((difflib.SequenceMatcher(None, p, n[i:i + len(p)]).ratio(), i) for i in range(max(1, len(n) - len(p) + 1))), default=(0, 0))
@@ -115,8 +118,11 @@ def kennwort():
     rc, o = roh("text " + pw)
     if rc: raise Fehler("Kennwort nicht getippt")
     time.sleep(0.3); bef("taste enter")
+WACH = ["privacy.lock.after", "power.screen_dim_after", "power.screen_off_after", "power.suspend_after_ac"]   # Sekunden, 0 = nie
 def anmelden():
-    rc, o = root("ulaunch list >/dev/null 2>&1; cat /run/ultar/session/front 2>/dev/null; true"); bef("taste esc"); time.sleep(0.5); kennwort(); time.sleep(4)
+    bef("taste esc"); time.sleep(1)
+    if funde("Notfall-Ausschalten"): kennwort(); warte("Notfall-Ausschalten", 40, weg=True); time.sleep(2)
+    if WACH[-1] != "an": root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACH.append("an")
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def lauf(datei, marken):
@@ -138,7 +144,7 @@ def lauf(datei, marken):
                 muster = None
                 if w == "root?": muster, _, r = r.partition(" :: ")
                 rc, o = root(r, 600 if "sleep" in r or ".sh" in r else 120); o = o.strip()
-                sag(f"   {w} {r[:90]} -> rc {rc}" + ("\n" + "\n".join("      " + l[:200] for l in o.splitlines()[-12:]) if o else ""))
+                sag(f"   {w} {r[:90]} -> rc {rc}" + ("\n" + "\n".join("      " + l[:200] for l in o.splitlines()[-(90 if ".sh" in r else 12):]) if o else ""))
                 if w == "root!" and rc: raise Fehler(f"rc {rc}: {r[:60]}")
                 if muster and not re.search(muster, o): erg[ab] = "FEHLER"; sag(f"   FEHLER nicht gefunden: {muster}")
                 elif muster: sag(f"   ok {muster}")
@@ -168,6 +174,7 @@ def lauf(datei, marken):
             erg[ab] = "ABBRUCH"; tot = True; sag(f"   ABBRUCH bei „{z.strip()[:80]}“: {e}")
             try: foto(f"{ab}-ABBRUCH")
             except Exception as x: sag("   kein Foto:", x)
+    if WACH[-1] == "an": root("".join(f"usettings reset {k}; " for k in WACH[:-1]) + "true")
     sag("\n" + "\n".join(f"{v:8} {k}" for k, v in erg.items())); json.dump(erg, open(os.path.join(AUS, "ergebnis.json"), "w"))
     sag("GUI: " + ("ALLES OK" if all(v == "OK" for v in erg.values()) else "SIEHE OBEN") + f" ({len(erg)} Abschnitte)")
 if __name__ == "__main__":
