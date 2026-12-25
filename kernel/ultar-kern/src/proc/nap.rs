@@ -163,16 +163,16 @@ pub(super) fn vain(raced: bool) -> bool {
     true
 }
 
-/// This core resumes `ps[i]` and holds its mark; interrupts are off. Siblings that are ready
-/// too follow when the mark comes back, and an address space this core gave back for another
-/// thread's sake gets a core of its own.
+/// This core resumes `ps[i]`; interrupts are off. Siblings that are ready too and need the mark follow
+/// when it comes back, and an address space this core gave back for another thread's sake gets a core
+/// of its own.
 pub(super) fn picked(ps: &[Box<Proc>], i: usize) {
     let c = cpu();
     VAIN_RUN[c].store(0, Ordering::Relaxed);
     let space = |p: &Proc| p.g.space.as_ref().map(|s| Arc::as_ptr(s) as usize).unwrap_or(0);
     let mine = space(&ps[i]);
     if let Some(sp) = ps[i].g.space.as_ref().filter(|s| s.is_multi()) {
-        if ps.iter().enumerate().any(|(k, p)| k != i && p.state == State::Ready && !p.on_cpu && space(p) == mine) {
+        if ps.iter().enumerate().any(|(k, p)| k != i && p.state == State::Ready && !p.on_cpu && space(p) == mine && p.needs_turn()) {
             crate::paging::mark::want(sp);
         }
     }

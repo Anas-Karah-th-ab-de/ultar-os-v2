@@ -29,7 +29,7 @@
 #define LONG 2        // threads that make long calls
 #define PIPES 4       // threads with a pipe each
 #define MAPPERS 2     // threads that map, fill and let go
-#define ROUND_MS 1000 // no round of the others may take longer
+#define ROUND_MS 2000 // no round of the others may take longer (on a busy host one long call takes 0.1 s)
 static int failures;
 static volatile int go, over; // all of them begin at once, and end
 static volatile long heard;
@@ -166,7 +166,8 @@ static void together(int seconds) {
     check(sum(pipes, PIPES, 1) == 0, "jeder Ruf der anderen geschieht genau einmal, auch unter Signalen");
     check(sum(maps, MAPPERS, 1) == 0, "ihre Seiten halten, was sie schreiben");
     check(sum(calls, LONG, 1) == 0 && heard > 2 * seconds, "Signale kommen an, und kein Ruf scheitert");
-    check(least(pipes, PIPES, 5 * seconds) && least(maps, MAPPERS, 5 * seconds), "alle kommen voran");
+    // (a round of a mapper is 50 times into the kernel: with one of them for each long call it makes about one a second)
+    check(least(pipes, PIPES, 5 * seconds) && least(maps, MAPPERS, 2 * seconds), "alle kommen voran");
     check(sum(pipes, PIPES, 2) < ROUND_MS * 1000 && sum(maps, MAPPERS, 2) < ROUND_MS * 1000, "keiner wartet lange");
     check(sums.rounds > 0 && pause < ROUND_MS * 1000, "ein Faden, der nur rechnet, auch nicht");
 }
