@@ -146,7 +146,7 @@ Jede weitere Runde kostet einen Zug rund eine Stunde; darum hört ein Lauf nicht
 ### Protokolle
 
 `tools/ci/protokolle.sh` sammelt sie für das Artefakt (14 Tage). Ein rotes Tor liegt vollständig unter `tore/<TOR>/`: `ausgabe.txt` und
-`protokolle/` mit allem, was sein Skript geschrieben hat, auch wenn es seinen Arbeitsordner löscht (`tor-shim/rm`) oder abgebrochen wurde. `tore/ergebnis.json` nennt je
+`protokolle/` mit allem, was sein Skript geschrieben hat, auch wenn es seinen Arbeitsordner löscht (`tor-shim/rm`), nur eine Datei aus `mktemp` ohne Endung hat oder abgebrochen wurde. `tore/ergebnis.json` nennt je
 Tor Zustand, Grund und Dauer. Ein grüner Job kürzt jede Datei auf ihre letzten 4 MiB.
 
 ### Kleiner Platz

@@ -3,7 +3,7 @@
 QEMU machine come over a Unix socket, go into a tap device of a network namespace of its own and back, each way with a delay;
 data segments are dropped by rule, always the same ones. Nothing of the computer's own network is touched (tcp-verlust.sh).
 
-   tcp-verlust.py <esp.img>          (inside `unshare -Urn`)
+   tcp-verlust.py <esp.img>          (inside `unshare -n` or `-Urn`)
 
 Measured per transfer: MB/s, segments lost on the way, segments sent again, pauses above 300 ms (a retransmission timeout).
 Right is: SACK, timestamps and the window scale are agreed; eight holes in one window cost less than four round trips; with one
