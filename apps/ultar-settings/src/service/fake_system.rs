@@ -208,6 +208,26 @@ impl SystemPort for Fake {
         Ok(false)
     }
 
+    fn app_ask(&mut self, app: &str, permission: &str) -> PortResult<()> {
+        self.call(format!("launcher.ask_right {app} {permission}"))?;
+        self.0.borrow_mut().system.connect.rules.asked = Some((app.to_owned(), permission.to_owned()));
+        Ok(())
+    }
+
+    fn app_asked(&mut self) -> Option<PortResult<ultar_bus::messages::launcher::AskRightReply>> {
+        let mut w = self.0.borrow_mut();
+        let rules = &mut w.system.connect.rules;
+        let reply = rules.right?;
+        let (app, permission) = rules.asked.take()?;
+        let apps = w.system.apps.iter_mut().flatten();
+        for entry in apps.filter(|a| a.id == app) {
+            for p in entry.permissions.iter_mut().filter(|p| p.0 == permission) {
+                p.1 = reply.granted;
+            }
+        }
+        Some(Ok(reply))
+    }
+
     fn drives(&mut self) -> PortResult<Vec<Drive>> {
         let drives = self.0.borrow().system.drives.clone();
         drives.ok_or(PortError::Unavailable)

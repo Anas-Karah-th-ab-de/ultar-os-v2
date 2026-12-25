@@ -157,6 +157,57 @@ fn an_app_started_from_the_bar_goes_into_recent() {
     );
 }
 
+/// Finding on the G1 (25.12.2026): "Recent" stayed empty although Settings, the editor and Files
+/// had been opened – from another device's screen and by other apps, not from the shell. The first
+/// window of an app puts it there, a second one or the return of a hidden one does not; what runs
+/// when the shell starts is no news.
+#[test]
+fn an_app_opened_from_anywhere_goes_into_recent_with_its_first_window() {
+    let mut h = harness();
+    let running = h.shell.d.windows.clone();
+    assert!(!running.is_empty());
+    h.shell.d.windows.clear();
+    let out = h.shell.on_windows(running.clone());
+    h.apply(out);
+    assert!(!h.take().contains(&Effect::History));
+    assert!(h.shell.d.overview.history.entries.is_empty(), "they ran before");
+
+    let another = |id: u32, app: &str| {
+        let mut w = running[0].clone();
+        (w.id, w.app_id) = (id, app.to_owned());
+        w
+    };
+    let apps = |h: &Harness| -> Vec<Record> { h.shell.d.overview.history.entries.clone() };
+    let named = |id: &str| Record::App(id.to_owned());
+    let mut windows = running.clone();
+    windows.push(another(91, "org.ultar.settings"));
+    windows.push(another(90, "org.ultar.pdf"));
+    let out = h.shell.on_windows(windows.clone());
+    h.apply(out);
+    assert!(h.take().contains(&Effect::History), "kept beside the shell");
+    let both = [named("org.ultar.settings"), named("org.ultar.pdf")];
+    assert_eq!(apps(&h), both, "the newest first");
+
+    // a second window of the same app, and one that goes: nothing new
+    windows.push(another(92, "org.ultar.pdf"));
+    let out = h.shell.on_windows(windows.clone());
+    h.apply(out);
+    windows.pop();
+    let out = h.shell.on_windows(windows);
+    h.apply(out);
+    assert!(!h.take().contains(&Effect::History));
+    assert_eq!(apps(&h), both);
+
+    // the history is off: nothing is written down
+    h.shell.d.overview.sources.history = false;
+    let mut windows = h.shell.d.windows.clone();
+    windows.push(another(93, "org.ultar.editor"));
+    let out = h.shell.on_windows(windows);
+    h.apply(out);
+    assert!(!h.take().contains(&Effect::History));
+    assert_eq!(apps(&h), both);
+}
+
 #[test]
 fn a_running_pinned_app_is_raised_not_started_twice() {
     let mut h = harness();

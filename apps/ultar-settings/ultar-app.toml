@@ -67,11 +67,12 @@ bus         = [
     "account.device_remove", "account.users_list", "account.user_create", "account.user_rename",
     "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login",
     "account.user_remove", "account.user_picture_get", "hears:account.users", "hears:account.state",
-    # Apps: what is installed, their permissions and taking one back (never launcher.grant: a permission is granted only
-    # in the shell's system dialog), who can be a default app (candidates), the storage. pick_place: a setting that names a
+    # Apps: what is installed, their permissions, taking one back and asking for one (never launcher.grant: ask_right has the
+    # launcher ask the person in the system dialog), who can be a default app (candidates), the storage. pick_place: a setting that names a
     # file or folder is never typed, Files opens as a picker and the launcher hears its answer (file-picker.md).
     # take_opening, launcher.opening: an address that comes while Settings is open.
-    "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "launcher.rests",
+    "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.ask_right", "launcher.candidates",
+    "launcher.rests",
     "volumes.usage",
     "launcher.start", "launcher.take_opening", "launcher.pick_place", "hears:launcher.locales",
     "hears:launcher.opening",

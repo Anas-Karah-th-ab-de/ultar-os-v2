@@ -55,4 +55,10 @@ pub struct RulesWorld {
     pub sound: Option<RoutesReply>,
     /// `net.ipv6` (`None`: no such topic).
     pub ipv6: Option<Ipv6State>,
+    /// The rules, the sign-in, the VPN and sharing the internet.
+    pub net: crate::service::net::NetWorld,
+    /// The app and the permission the launcher asks the person about.
+    pub asked: Option<(String, String)>,
+    /// What the person answers (`None`: nothing yet).
+    pub right: Option<ultar_bus::messages::launcher::AskRightReply>,
 }

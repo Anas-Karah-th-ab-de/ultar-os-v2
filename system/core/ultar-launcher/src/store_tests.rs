@@ -190,3 +190,50 @@ fn format_2_is_read_and_full_signers_round_trip() {
     let bad = text.replace(" 0123456789abcdef\n", " 0123456789abcdef0\n");
     assert!(State::parse(&bad, range).is_err());
 }
+
+/// The devices of the local network (OFFEN-PLAN 3.18) are a right the release before does not know:
+/// its launcher refuses a state file that names it, and after a return to that release (A/B) no app
+/// would be left. So the right stands beside the state.
+#[test]
+fn a_right_the_release_before_does_not_know_is_kept_beside_the_state() {
+    let dir = scratch("more");
+    let mut store = Store::open(&dir, RANGE).unwrap();
+    let lan = |s: &Store, app: &str| {
+        let entry = s.state.get(&id(app)).unwrap();
+        entry.granted.has(Permission::LocalNetwork)
+    };
+    for app in ["a", "b"] {
+        let uid = store.state.uid_for(&id(app)).unwrap();
+        store.state.put(id(app), entry(uid, true));
+    }
+    store.save().unwrap();
+    let more = dir.join(MORE_FILE);
+    assert!(!more.exists(), "nothing to say");
+
+    let a = store.state.get_mut(&id("a")).unwrap();
+    a.granted = a.granted.with(Permission::LocalNetwork);
+    store.save().unwrap();
+    let state = std::fs::read_to_string(dir.join(STATE_FILE)).unwrap();
+    assert!(state.contains(" network,ui.capture "), "{state}");
+    assert!(!state.contains("network.local"), "{state}");
+    let mut again = Store::open(&dir, RANGE).unwrap();
+    assert!(lan(&again, "a") && !lan(&again, "b"));
+    assert_eq!(again.state, store.state);
+
+    // taken back: gone after the next start as well
+    let a = again.state.get_mut(&id("a")).unwrap();
+    a.granted = a.granted.without(Permission::LocalNetwork);
+    again.save().unwrap();
+    assert!(!lan(&Store::open(&dir, RANGE).unwrap(), "a"));
+
+    // the second file gives nothing but such rights, and nothing to an app nobody installed
+    let lines = "app b background,network.local\napp c network.local\napp a root\nrubbish\n";
+    std::fs::write(&more, format!("{MORE_MAGIC}\n{lines}")).unwrap();
+    let store = Store::open(&dir, RANGE).unwrap();
+    let b = store.state.get(&id("b")).unwrap().granted;
+    assert_eq!(b.names(), "network,ui.capture,network.local");
+    assert!(!lan(&store, "a") && store.state.get(&id("c")).is_none());
+    std::fs::write(&more, "something else\napp b network.local\n").unwrap();
+    assert!(!lan(&Store::open(&dir, RANGE).unwrap(), "b"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

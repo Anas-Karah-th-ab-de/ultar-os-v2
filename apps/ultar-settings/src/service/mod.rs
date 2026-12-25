@@ -14,6 +14,7 @@ pub mod ident;
 pub mod memory;
 pub mod mesh;
 pub mod models;
+pub mod net;
 pub mod picker;
 pub mod ssh;
 pub mod system;
@@ -267,6 +268,8 @@ pub struct Ports {
     /// Network, Bluetooth, sound and power state, and the changes of the Wi-Fi, Network
     /// and Sound pages.
     pub status: Box<dyn StatusPort>,
+    /// The rules per network and app, the sign-in at a network, the VPN, sharing the internet.
+    pub net: Box<dyn net::NetPort>,
     /// The device mesh.
     pub mesh: Box<dyn mesh::MeshPort>,
     /// Apps from other systems.

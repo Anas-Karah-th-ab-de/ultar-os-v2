@@ -155,6 +155,8 @@ struct RawPermissions {
     files: Vec<String>,
     network: Option<String>,
     #[serde(default)]
+    local_network: bool,
+    #[serde(default)]
     background: bool,
     #[serde(default)]
     ui: Vec<String>,
@@ -342,6 +344,13 @@ fn declared(raw: &RawPermissions) -> Result<(PermissionSet, bool), ManifestError
         Some("vpn-only") => return Err(ManifestError::Unsupported),
         Some(_) => return Err(ManifestError::Permission),
     };
+    if raw.local_network {
+        // the devices nearby are a part of the network: nothing without it
+        if !set.has(Permission::Network) {
+            return Err(ManifestError::Permission);
+        }
+        set = set.with(Permission::LocalNetwork);
+    }
     if raw.background {
         set = set.with(Permission::Background);
     }

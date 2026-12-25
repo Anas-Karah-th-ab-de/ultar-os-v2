@@ -33,7 +33,7 @@ Starte den Rechner vom Installationsmedium und folge den Schritten: Sprache, Bar
 4. Komponenten (Büro-Apps, Entwickler, Medien …) lassen sich später im Ultar Store hinzufügen oder entfernen.
 5. Datenträger: „Ganzen Datenträger verwenden“ löscht alles darauf. „Neben dem vorhandenen System“ lässt andere Systeme stehen. „Manuell“ legt EFI, Slot A, Slot B und Daten selbst fest.
 6. Verschlüsselung: Deine Daten werden immer verschlüsselt. Hat der Rechner einen Gerätechip (TPM), wählst du eine PIN mit 6 bis 16 Zeichen; der Schlüssel liegt dann im Chip und wird nur diesem Gerät mit unverändertem Ultar-Start herausgegeben. Der Installer zeigt dazu einen Wiederherstellungsschlüssel aus 48 Ziffern: schreib ihn ab und bewahre ihn getrennt vom Gerät auf. Ohne Gerätechip oder auf Wunsch gilt eine Passphrase.
-7. Konto: Benutzername aus kleinen lateinischen Buchstaben, Ziffern und „-“; das Passwort braucht mindestens 8 Zeichen.
+7. Konto: Benutzername aus kleinen lateinischen Buchstaben, Ziffern und „-“; das Kennwort braucht mindestens 8 Zeichen.
 8. In der Zusammenfassung die Lösch-Zeile anhaken, dann „Installieren“. Das Gerät währenddessen nicht ausschalten.
 9. Am Ende das Medium entfernen und „Neu starten“.
 
@@ -46,7 +46,7 @@ Beim ersten Start übernimmt das System alles, was du bei der Installation gewä
 
 Vor allem anderen fragt das System nach der PIN des Gerätechips oder nach der Passphrase. Nach mehreren falschen PINs sperrt der Chip weitere Versuche für einige Zeit. Hat sich der Start geändert (Firmware-Update, anderes Startmedium zuerst gestartet), fragt das System einmal nach dem Wiederherstellungsschlüssel und danach nach einer neuen PIN. Die Eingabe wird in allen Tastaturbelegungen (Arabisch, Englisch, Deutsch) versucht, du musst also nicht auf die Belegung achten. Ist die Feststelltaste an, warnt der Bildschirm.
 
-Ein falsches Passwort am Sperrbildschirm wird abgelehnt; nach einer kurzen Wartezeit nimmt derselbe Bildschirm das richtige an. Solange gesperrt ist, erreicht keine Eingabe eine App.
+Ein falsches Kennwort am Sperrbildschirm wird abgelehnt; nach einer kurzen Wartezeit nimmt derselbe Bildschirm das richtige an. Solange gesperrt ist, erreicht keine Eingabe eine App.
 
 ## power · Sperren, Abmelden, Neustart und Ausschalten
 <!-- such: sperren, ausschalten, herunterfahren, neustart, neu starten, abmelden, bereitschaft, ruhezustand, energie, ein aus, benutzer wechseln -->
@@ -68,8 +68,6 @@ Unten (oder je nach Einstellung oben) liegt die Leiste mit angehefteten Apps, de
 - Aussehen der Leiste, Symbole auf dem Schreibtisch und Dock-Größe stellst du unter Einstellungen › Schreibtisch und Dock ein.
 
 In Arabisch läuft die ganze Oberfläche von rechts nach links.
-
-> Ziel: Die Anordnung der Apps (Reihenfolge, Favoriten, Ordner) und die angehefteten Apps der Leiste bleiben über einen Neustart erhalten. Heute leben sie nur bis zum Neustart.
 
 ## shortcuts · Tastenkürzel
 <!-- such: tastenkürzel, tastatur, shortcut, kurzbefehl, super taste, windows taste, tastenkombination, bildschirmfoto, screenshot -->
@@ -108,9 +106,7 @@ Zieh ein Fenster an den Bildschirmrand, legt es sich dort an (halb oder in eine 
 
 Ein Klick auf den Statusbereich der Leiste öffnet die Schnelleinstellungen: Kacheln für WLAN, Kabelnetz, Bluetooth, Flugmodus, VPN, Verbund, Nachtlicht, dunkler Stil, Nicht stören, Bildschirmfoto, Sperren, Assistent und Barrierefreiheit, dazu Regler für Lautstärke und Helligkeit. Der Pfeil einer Kachel öffnet ihre Liste (WLAN-Netze, Bluetooth-Geräte, Tonausgabe).
 
-Ein Klick auf die Uhr (oder Super+N) zeigt Kalender und Benachrichtigungen. Dort schaltest du „Nicht stören“, löschst einzelne oder alle Benachrichtigungen (mit Rückgängig) und siehst die Termine eines Tages. Banner bleiben stehen, solange der Zeiger darauf liegt; Esc schließt das neueste.
-
-> Ziel: Termine anlegen, ändern und löschen. Dafür fehlt noch eine Kalender-App; ein Klick auf einen Termin sagt das.
+Ein Klick auf die Uhr (oder Super+N) zeigt Kalender und Benachrichtigungen. Dort schaltest du „Nicht stören“, löschst einzelne oder alle Benachrichtigungen (mit Rückgängig) und siehst die Termine eines Tages. Banner bleiben stehen, solange der Zeiger darauf liegt; Esc schließt das neueste. Ein Klick auf einen Termin öffnet ihn in der App Kalender; dort legst du auch neue an.
 
 ## search · Suche, Rechner und Zeichen
 <!-- such: suche, suchen, finden, rechner, rechnen, taschenrechner, emoji, zeichen, symbol, befehl -->
@@ -130,7 +126,7 @@ Welche Quellen die Suche nutzt, stellst du unter Einstellungen › Suche ein.
 
 Strg+C kopiert, Strg+X schneidet aus, Strg+V fügt ein – auch von einer App in eine andere. Die Zwischenablage läuft über das System.
 
-Mit dem Verbund teilen gekoppelte Geräte die Zwischenablage (Text und Bilder bis 4 MiB), wenn du das für das Gerät erlaubt hast. Als vertraulich markierte Inhalte (zum Beispiel Passwörter) gehen nie hinüber.
+Mit dem Verbund teilen gekoppelte Geräte die Zwischenablage (Text und Bilder bis 4 MiB), wenn du das für das Gerät erlaubt hast. Als vertraulich markierte Inhalte (zum Beispiel Kennwörter) gehen nie hinüber.
 
 > Ziel: Verlauf der Zwischenablage mit Super+V.
 
@@ -194,7 +190,7 @@ Die App Dateien (Super+E) zeigt deine Orte (Dokumente, Bilder, Downloads …), L
 - Umbenennen mit F2 oder im Kontextmenü; neuer Ordner über das Menü.
 - Löschen legt in den Papierkorb; dort Wiederherstellen, endgültig löschen oder Papierkorb leeren (fragt vorher).
 - Suchen (Strg+F) nach Name und Inhalt, auch arabisch tolerant. Klick auf einen Spaltenkopf sortiert.
-- Archive (zip, tar, 7z) entpacken, packen, Inhalt ansehen, auch mit Passwort.
+- Archive (zip, tar, 7z) entpacken, packen, Inhalt ansehen, auch mit Kennwort.
 - Laufwerke öffnen und auswerfen.
 - Rechtsklick › „An Gerät senden ▸“ schickt eine Datei an ein gekoppeltes Gerät.
 
@@ -289,7 +285,7 @@ Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ 
 
 - Suchen (Strg+F) in lateinischer und arabischer Schrift, mit oder ohne Vokalzeichen, mit „n von m“.
 - Text markieren und mit Strg+C kopieren.
-- Ein geschütztes PDF fragt nach dem Passwort; beschädigte oder fehlende Dateien nennen den Grund.
+- Ein geschütztes PDF fragt nach dem Kennwort; beschädigte oder fehlende Dateien nennen den Grund.
 - Drucken mit Strg+P: siehe „Drucken“.
 
 Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
@@ -350,6 +346,18 @@ Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument scannen 
 Ohne Kamera sagt die App das und versucht es erneut. Wird die Kamera im Betrieb abgezogen, geht nichts Aufgenommenes verloren; „Erneut versuchen“ verbindet wieder.
 
 > Ziel: Ton im Video, eine zweite Kamera wählen und Zoom.
+
+## app-calendar · Kalender
+<!-- such: kalender, termin, termine, termin anlegen, serie, wiederholen, erinnerung, erinnern, einladung, ics, icalendar, geburtstag, monat -->
+
+Der Kalender zeigt den Monat und daneben die Termine des gewählten Tages. „Neuer Termin“ legt einen an: Titel, Beginn und Ende oder ganztägig, Wiederholung, Erinnerung, Ort und Notiz.
+
+- Ein Klick auf einen Termin öffnet ihn; dort bearbeitest oder löschst du ihn. Gelöschtes holt „Rückgängig“ zurück.
+- Serien: Beim Bearbeiten und Löschen fragt der Kalender, ob du nur diesen Termin meinst oder alle.
+- Erinnerungen kommen als Benachrichtigung, auch wenn der Kalender geschlossen ist.
+- Dateien: „Dateien“ › „Kalenderdatei öffnen …“ liest eine .ics-Datei, zum Beispiel eine Einladung aus einer E-Mail. Du siehst zuerst, was darin steht; in den Kalender kommt es erst mit „Übernehmen“. Einen Termin oder alle sicherst du ebenso als Datei.
+
+Die Termine liegen auf diesem Gerät und gehören der Person, die angemeldet ist. Uhrzeiten aus einer anderen Zeitzone zeigt der Kalender in deiner.
 
 ## app-disks · Datenträger
 <!-- such: datenträger, laufwerke, festplatte, usb, auswerfen, formatieren, speicherplatz, partition, einhängen -->
@@ -414,11 +422,14 @@ Bekannte Grenze: Startet Ultar Office nicht, nennt es dir noch keinen Grund. Ver
 ## wifi · WLAN, Kabelnetz und Flugmodus
 <!-- such: wlan, wifi, netzwerk, internet, verbinden, passwort wlan, kabel, lan, ethernet, flugmodus, ip adresse, vpn, verstecktes netz -->
 
-WLAN schaltest du in den Schnelleinstellungen; der Pfeil der Kachel zeigt die Netze. Netz wählen, Passwort eingeben, verbinden. Unter Einstellungen › WLAN kannst du außerdem trennen, ein Netz vergessen, ein verstecktes Netz eingeben und „automatisch verbinden“ wählen.
+WLAN schaltest du in den Schnelleinstellungen; der Pfeil der Kachel zeigt die Netze. Netz wählen, Kennwort eingeben, verbinden. Unter Einstellungen › WLAN kannst du außerdem trennen, ein Netz vergessen, ein verstecktes Netz eingeben und „automatisch verbinden“ wählen.
 
 - Kabelnetz: Kabel einstecken, die Adresse kommt vom Router (DHCP). Unter Einstellungen › Netzwerk lässt sich eine feste IPv4-Adresse setzen. Bestätigst du sie nicht binnen 15 Sekunden, kommt die vorige zurück – so sperrst du dich nicht aus.
 - Flugmodus schaltet WLAN, Bluetooth und Mobilfunk zusammen ab.
-- VPN: eine WireGuard-Datei (.conf) in den Einstellungen importieren.
+- VPN: Einstellungen › Netzwerk › VPN. „Aus einer Datei“ nimmt die WireGuard-Datei (.conf) deines Anbieters oder deiner Firma; einer der Tunnel kann eingeschaltet sein.
+- Firma oder Hochschule: Ein WLAN, das deinen Namen verlangt, fragt unter Einstellungen › WLAN nach Verfahren, Name, Kennwort und Server. Das Gerät meldet sich nur bei einem Server an, den es prüfen kann. Verlangt auch das Kabel eine Anmeldung, richtest du sie unter Einstellungen › Netzwerk ein.
+- Regeln je Netz: Wofür ein Netz da ist (Internet, nur eigene Geräte, Reserve), wem es gehört und ob es eine Datengrenze hat, stellst du unter Einstellungen › Netzwerk ein. Welche Netze eine App benutzen darf, steht unter Einstellungen › Apps.
+- Internet teilen: Einstellungen › Netzwerk › „Internet teilen“ macht ein eigenes WLAN für andere Geräte auf. Trägt die WLAN-Karte selbst das Internet, braucht das Gerät dafür ein Kabel.
 
 Der Helfer schaltet WLAN, Bluetooth und Flugmodus auf Zuruf („WLAN an“). Klappt etwas nicht: Abschnitt „Kein Internet oder WLAN verbindet nicht“.
 
@@ -458,7 +469,7 @@ Unter Einstellungen › Region und Sprache wählst du die Sprache des Systems; d
 
 Das Ultar-Konto ist freiwillig. Du brauchst es nur für Anrufe über die Ultar-Nummer, Ultar-VPN, Sicherung, Verbund über das Internet und bezahlte Apps; Store und Aktualisierungen gehen ohne.
 
-Unter Einstellungen › Konten › Ultar-Konto meldest du dich an oder legst ein Konto an. Danach kannst du Passwort ändern, Geräte abmelden oder entfernen, deine Käufe sehen, dich abmelden oder das Konto löschen.
+Unter Einstellungen › Konten › Ultar-Konto meldest du dich an oder legst ein Konto an. Danach kannst du Kennwort ändern, Geräte abmelden oder entfernen, deine Käufe sehen, dich abmelden oder das Konto löschen.
 
 Das Gerätekonto (mit dem du dich am Rechner anmeldest) ist davon getrennt; es entsteht bei der Installation.
 
@@ -509,7 +520,7 @@ Der Helfer ist der eingebaute Assistent. Super+H öffnet sein Blatt: Anfrage tip
 - Ein PDF liest und durchsucht er, ohne es zu öffnen („Worum geht es in files://documents/angebot.pdf?“), und öffnet es an einer Seite.
 - Er sucht in allen deinen Dokumenten („Was steht in meinem Mietvertrag zur Kündigung?“) und nennt unter der Antwort die Quellen mit Seite. Der Index bleibt auf dem Gerät.
 - Im Internet schlägt er nur nach, wenn du im Systemfenster zustimmst – jedes Mal, und du siehst dort genau die Worte, die hinausgehen. Gesucht wird anonym über Tor.
-- Reiter: „Auto“, „Antworten“, „Bildschirm“, „Erledigen“ und „Markierung“ – für den letzten kopierst du zuerst einen Text (Strg+C), dann fragst du dazu. Kopierte Passwörter bekommt er nicht.
+- Reiter: „Auto“, „Antworten“, „Bildschirm“, „Erledigen“ und „Markierung“ – für den letzten kopierst du zuerst einen Text (Strg+C), dann fragst du dazu. Kopierte Kennwörter bekommt er nicht.
 - Gefährliches (Neustart, Ausschalten, Abmelden, Löschen, ein Dokument ändern) bestätigst du vorher im Systemfenster.
 - Antwortet das Sprachmodell nicht, sagt er dir den Grund: Datei fehlt oder beschädigt, zu wenig Speicher, Akku fast leer, ausgefallen (dann startet es von selbst neu).
 - Er denkt mit dem Sprachmodell dieses Geräts, mit dem Modell eines gekoppelten Geräts oder mit einem Cloud-Modell, wenn du es einrichtest. Ohne Modell versteht er feste Befehle (eine App öffnen, Lautstärke, stumm, WLAN an/aus, Bildschirmfoto, sperren, meine Geräte) und beantwortet Fragen aus diesem Handbuch.
@@ -661,7 +672,7 @@ Sag dem Helfer dabei möglichst genau, was du getan hast und welche Meldung kam.
 
 Öffne Einstellungen › WLAN (oder Netzwerk beim Kabel) › „Problem lösen“. Es prüft der Reihe nach: gibt es einen Adapter, ist der Funk an (Flugmodus, Schalter am Gerät), ist das Gerät mit einem Netz verbunden, hat der Router eine Adresse gegeben, ist das Internet erreichbar – und bietet „WLAN einschalten“, „Flugmodus ausschalten“, „Netz wählen“ oder „Adresse neu anfordern“ an.
 
-- Falsches Passwort: Netz vergessen und neu verbinden.
+- Falsches Kennwort: Netz vergessen und neu verbinden.
 - „Das Netz läuft, aber das Internet ist nicht erreichbar“: Der Fehler liegt meist am Router oder Anbieter; Router neu starten.
 - Kein WLAN-Adapter: Netzwerkkabel nutzen.
 - Hast du eine feste IP-Adresse gesetzt, stelle unter Einstellungen › Netzwerk wieder automatisch (DHCP) ein.
@@ -765,7 +776,7 @@ Klappt Koppeln oder Senden nicht, müssen beide Geräte im selben Netz sein und 
 - „Kein Gerät kann das gerade annehmen“: Das gekoppelte Gerät ist nicht verbunden oder erlaubt es nicht – Rechte des Geräts unter Einstellungen › Verbund prüfen.
 - Die andere Person hat nicht innerhalb einer Minute angenommen: erneut senden.
 
-## fix-password · Passwort oder Passphrase vergessen
+## fix-password · Kennwort oder Passphrase vergessen
 <!-- such: passwort vergessen, kennwort vergessen, passphrase vergessen, gesperrt, anmelden geht nicht, konto gesperrt -->
 
 Hast du die PIN vergessen, öffnet der Wiederherstellungsschlüssel aus der Installation die Daten, danach vergibst du eine neue PIN. Passphrase oder Wiederherstellungsschlüssel selbst kann niemand wiederherstellen – das ist der Schutz. Ohne sie bleiben die Daten verschlossen; nur eine Neuinstallation macht das Gerät wieder nutzbar, die Daten sind dann verloren.
@@ -774,4 +785,4 @@ Hast du die PIN vergessen, öffnet der Wiederherstellungsschlüssel aus der Inst
 - Ultar-Konto: „Das Konto ist vorübergehend gesperrt“ heißt warten und erneut versuchen.
 - Beim Tippen auf die Feststelltaste und die Tastaturbelegung achten; der Sperrbildschirm warnt bei aktiver Feststelltaste.
 
-> Ziel: ein Weg, das Passwort des Gerätekontos zurückzusetzen.
+> Ziel: ein Weg, das Kennwort des Gerätekontos zurückzusetzen.

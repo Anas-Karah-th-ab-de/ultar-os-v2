@@ -131,6 +131,8 @@ fn network(s: &mut Shell, ssid: &str) -> Outcome {
             s.d.svc.wifi.ask_password(&ssid, security);
             show(s, QuickPage::WifiJoin, Vec::new())
         }
+        // a company's network asks for more than a password: Settings has the whole form
+        NetworkClick::AskSignIn(_) => launch(s, SETTINGS, Opening::settings_page("wifi")),
         NetworkClick::Disconnect => service(Some(Call::Disconnect)),
         NetworkClick::Nothing => Outcome::none(),
     }

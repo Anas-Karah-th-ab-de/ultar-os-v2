@@ -73,10 +73,14 @@ pub fn permission(b: &mut Sheet<'_>, _body: NodeId, p: &AskPermission) -> Result
     if ultar_bus::messages::sysdialog::two_choices(p) {
         // board CompactCameraMic: "Allow" (kept; taken back in Settings › Apps) and "Don't
         // allow: video without sound" – no "this time"
+        let (mic, no) = if ultar_bus::messages::sysdialog::video_sound(p) {
+            (Some(IconId::Mic), "mobile.dialog.deny_video_silent")
+        } else {
+            (None, "mobile.dialog.deny")
+        };
         let allow = "mobile.dialog.allow";
-        let mic = Some(IconId::Mic);
         b.button(allow, ButtonVariant::Primary, mic, DialogClick::AllowAlways)?;
-        b.yes_no(None, "mobile.dialog.deny_video_silent")?;
+        b.yes_no(None, no)?;
         return Ok(());
     }
     let always = "mobile.dialog.allow_always";

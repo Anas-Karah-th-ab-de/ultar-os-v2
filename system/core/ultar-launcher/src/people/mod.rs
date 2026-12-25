@@ -88,6 +88,8 @@ pub struct People {
     gate: Gate,
     /// Counts the persons who left: an answer that comes later is not for the next one.
     era: u64,
+    /// The rights the person in front refused apps that asked ([`crate::askright`]).
+    pub(crate) refused: crate::askright::Refused,
 }
 
 fn io(error: std::io::Error) -> LaunchError {
@@ -117,6 +119,7 @@ impl People {
             front: None,
             gate: Gate::Free,
             era: 0,
+            refused: crate::askright::Refused::default(),
         }
     }
 

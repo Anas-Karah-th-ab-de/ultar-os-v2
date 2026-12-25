@@ -212,7 +212,7 @@ impl std::fmt::Debug for BusConnect {
     }
 }
 
-fn net_done(reply: NetReply) -> PortResult<()> {
+pub(super) fn net_done(reply: NetReply) -> PortResult<()> {
     match reply.outcome {
         NetOutcome::Done => Ok(()),
         NetOutcome::NoDevice => Err(PortError::Unavailable),

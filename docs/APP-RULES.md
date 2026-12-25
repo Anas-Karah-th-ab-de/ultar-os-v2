@@ -87,6 +87,7 @@ optional    = ["flash", "gnss", "microphone"]
 bus         = ["camera.capture", "media.store", "notify.post"]
 files       = ["media:pictures:rw"]   # benannte Bereiche, nie rohe Pfade
 network     = "none"                  # none | ask | vpn-only | allowed
+local_network = false                 # auch Geräte im Heimnetz (Drucker, Netzspeicher)? nur mit network
 background  = false                   # darf im Hintergrund laufen?
 
 [agent]                               # was der Agent/Helfer mit der App tun darf (§9)
@@ -116,6 +117,12 @@ cpu         = "foreground"            # foreground | background | frozen-when-hi
   `rootfs/etc/ultar/bus-policy.toml` macht `python3 tools/bus-regeln.py` daraus; von Hand wird dort für eine App
   mit Manifest nichts geschrieben (Test `ultar-launcher/tests/app_manifests.rs`). Was jede App darf (Regel `app.*`:
   Benachrichtigungen, Stand der Aktualisierung …), braucht keinen Eintrag, ein leeres `bus` aber heißt: kein Bus.
+- **Rechte beim ersten Gebrauch** (seit 25.12.2026): Eine App aus dem Store hat nach der Installation kein Recht. Braucht sie
+  das Netz, die Geräte im Heimnetz oder den Hintergrund, ruft sie aus ihrem Fenster `launcher.ask_right { app: None,
+  permission: "network" | "network.local" | "background" }` (im Manifest unter `bus` eintragen). Der Starter fragt die
+  Person im Systemdialog; nur „Erlauben“ dort gibt das Recht. Die Antwort `next_start = true` heißt: Es gilt ab dem nächsten Start
+  der App, denn was eine Zelle erreicht, steht beim Start fest – die App sagt das der Person. Nach „Nicht erlauben“ wird dieselbe
+  App nicht noch einmal gefragt, solange dieselbe Person angemeldet ist; einschalten geht dann unter Einstellungen › Apps.
 - Profil der Zelle: System-Apps `app.system`, Fremd-Apps `app.standard` (UMBAU-PLAN §3.7). Eine App kann ihr Profil nie selbst erweitern.
 - Jedes Recht braucht im Store-Eintrag eine arabische Begründung „wofür“.
 - **Offen:** `ultar-pkg::Manifest` hat heute nur `permissions`/`services` als Liste. Die Felder `form`, `needs`, `agent`, `limits` müssen ergänzt werden, bevor die erste App nach diesen Regeln paketiert wird.

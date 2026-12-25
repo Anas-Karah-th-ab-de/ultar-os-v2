@@ -4,6 +4,7 @@
 //! | Permission | Enforced by |
 //! |---|---|
 //! | `network` | the cell: without it the app gets a network namespace of its own (only a loopback device) |
+//! | `network.local` | the cell: without it the way out leads to the internet only, never to the devices of the local network (profile `app.standard`; `zell-netz.md`) |
 //! | `background` | the launcher: the app's `[service]` starts only with it |
 //! | `ui.capture`, `ui.overlay`, `ui.client-header` | the compositor, through the app rights file the launcher writes (`crate::rightsfile`) |
 //!
@@ -42,11 +43,14 @@ pub enum Permission {
     /// system dialogs). Without it `ClientHeader` ends the app's connection: found in VMware, the
     /// phone closed at once.
     UiClientHeader,
+    /// Reach the devices of the local network as well: a printer, a store of files (goes with
+    /// `network`; asked for by itself, OFFEN-PLAN 3.18).
+    LocalNetwork,
 }
 
 impl Permission {
     /// Every permission, in bit order.
-    pub const ALL: [Permission; 9] = [
+    pub const ALL: [Permission; 10] = [
         Self::Network,
         Self::Background,
         Self::UiShell,
@@ -56,6 +60,7 @@ impl Permission {
         Self::UiOverlay,
         Self::UiSystemDialog,
         Self::UiClientHeader,
+        Self::LocalNetwork,
     ];
 
     /// The permission's name in manifests, on the bus and on the command line.
@@ -70,6 +75,7 @@ impl Permission {
             Self::UiOverlay => "ui.overlay",
             Self::UiSystemDialog => "ui.system-dialog",
             Self::UiClientHeader => "ui.client-header",
+            Self::LocalNetwork => "network.local",
         }
     }
 
@@ -80,7 +86,7 @@ impl Permission {
 
     /// Whether the compositor enforces it (it belongs in the rights file).
     pub const fn is_ui(self) -> bool {
-        !matches!(self, Self::Network | Self::Background)
+        !matches!(self, Self::Network | Self::Background | Self::LocalNetwork)
     }
 
     /// Whether it belongs to the system's own user interface (shell, keyboard,
@@ -155,6 +161,18 @@ impl PermissionSet {
     /// Whether every permission of `self` is in `other`.
     pub const fn within(self, other: Self) -> bool {
         self.0 & !other.0 == 0
+    }
+
+    /// The rights a launcher's state file of format 3 can name. A launcher from before the others
+    /// refuses a file that names one of them, and it reads this file after a return to the release
+    /// before: they are kept beside it ([`Self::later`]).
+    pub const fn format_3(self) -> Self {
+        self.without(Permission::LocalNetwork)
+    }
+
+    /// The rights added since ([`Self::format_3`]).
+    pub const fn later(self) -> Self {
+        Self(self.0 & Permission::LocalNetwork.bit())
     }
 
     /// Whether the set is empty.
@@ -250,7 +268,7 @@ mod tests {
         assert!(set.has(Permission::UiCapture) && !set.has(Permission::Background));
         assert!(set.without(Permission::Network).within(set));
         assert!(!PermissionSet::all().within(set));
-        assert_eq!(PermissionSet::all().iter().count(), 9);
+        assert_eq!(PermissionSet::all().iter().count(), 10);
         assert_eq!(
             set.and(PermissionSet::of(&[Permission::Network])).names(),
             "network"
@@ -267,7 +285,7 @@ mod tests {
         }
         assert_eq!(
             apps.names(),
-            "network,background,ui.capture,ui.overlay,ui.client-header"
+            "network,background,ui.capture,ui.overlay,ui.client-header,network.local"
         );
     }
 

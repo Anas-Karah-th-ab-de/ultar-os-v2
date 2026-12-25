@@ -61,6 +61,9 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, net: &NetState) -> Result<
         connected(cx, content, &net.ethernet[i], i)?;
     }
     super::net_ipv6::build(cx, content, net)?;
+    super::net_rules::entry(cx, content)?;
+    super::net_vpn::entry(cx, content)?;
+    super::net_share::entry(cx, content)?;
     let rest: Vec<usize> = order
         .into_iter()
         .filter(|&i| !up(&net.ethernet[i]))

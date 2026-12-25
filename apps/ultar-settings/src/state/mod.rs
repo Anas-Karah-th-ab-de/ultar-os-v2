@@ -8,6 +8,7 @@ pub mod foreign;
 pub mod lines;
 pub mod mesh;
 pub mod more;
+pub mod net;
 pub mod security;
 
 use crate::areas::{PageKind, AREAS};
@@ -43,6 +44,12 @@ pub enum SubPage {
     AppTest,
     /// Notifications › an app: what it may do (index into the installed apps).
     NotifyApp(usize),
+    /// Network › Rules per network (with the sign-in at a cable).
+    NetRules,
+    /// Network › VPN.
+    NetVpn,
+    /// Network › Share the internet.
+    NetShare,
 }
 
 /// A row the search led to: shown highlighted for a short while.
@@ -179,6 +186,16 @@ pub enum DialogPurpose {
     FlowOpen(usize),
     /// Developer access: the line of a public key.
     SshKey,
+    /// Network rules: rank and names of the network that is shown.
+    NetRuleMore,
+    /// Apps: the networks app `n` may use.
+    AppNetworks(usize),
+    /// The sign-in (802.1X) of `status.lines.more.sign_in`.
+    SignIn,
+    /// "Remove this tunnel?".
+    VpnRemove(usize),
+    /// Name and password of the hotspot.
+    ShareEdit,
 }
 
 /// An open dialog.

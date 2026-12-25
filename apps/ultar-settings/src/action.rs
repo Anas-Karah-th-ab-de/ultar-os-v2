@@ -1,6 +1,10 @@
 //! What a clickable element means (the action ids of `docs/ui/CLICKS.md`) and the registry
 //! that maps widget nodes to them.
 
+#[path = "action_net.rs"]
+mod net;
+pub use net::NetAct;
+
 use crate::state::SubPage;
 use ultar_bus::messages::account_service::AccountService;
 use ultar_ui::ui::NodeId;
@@ -349,6 +353,8 @@ pub enum Act {
     CloudTokens,
     /// Notifications of the open app: its switch `n` ([`crate::view::notify_app::KINDS`]).
     NotifyApp(usize),
+    /// Network: rules, sign-in, VPN, sharing; an app's networks.
+    Net(NetAct),
 }
 
 impl Act {
@@ -469,6 +475,11 @@ impl Act {
             Act::OpenPage(SubPage::Developer) => "sharing.developer",
             Act::OpenPage(SubPage::AppTest) => "sharing.apptest",
             Act::OpenPage(SubPage::NotifyApp(_)) => "notifications.app",
+            Act::OpenPage(SubPage::NetRules) => "network.rules",
+            Act::OpenPage(SubPage::NetVpn) => "network.vpn",
+            Act::OpenPage(SubPage::NetShare) => "network.sharing",
+            Act::Net(act) => act.id(),
+            Act::AppRevoke(..) => "apps.permission",
             Act::NotifyApp(_) => "notifications.app.set",
             Act::PageBack => "settings.page.back",
             Act::SshAdd => "sharing.key.add",

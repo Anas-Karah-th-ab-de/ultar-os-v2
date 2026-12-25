@@ -20,6 +20,8 @@ pub struct Lines {
     pub ipv6: Option<Ipv6State>,
     /// `reader.state` (Accessibility page; `None`: no screen reader on this device).
     pub reader: Option<ReaderState>,
+    /// The rules per network and app, the sign-in, the VPN and sharing the internet.
+    pub more: super::net::NetMore,
 }
 
 impl Lines {

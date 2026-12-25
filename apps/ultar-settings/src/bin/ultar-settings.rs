@@ -114,6 +114,7 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue, window: &Shar
         devices: Box::new(BusDevices(bus.clone())),
         update: Box::new(BusUpdate::new(bus.clone())),
         account: Box::new(BusAccount(bus.clone())),
+        net: Box::new(ultar_settings::service::net::BusNet::new(bus.clone())),
         mesh: Box::new(BusMesh::new(bus).brings_up(token)),
         foreign: Box::new(ultar_settings::service::foreign::BusForeign::new(bus)),
         cloud: Box::new(ultar_settings::service::cloud::BusCloud::new(bus)),

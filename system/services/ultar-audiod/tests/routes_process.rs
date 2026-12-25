@@ -94,10 +94,13 @@ impl Bench {
             let sock = self.sock(who);
             assert!(wait_until(WAIT, || sock.exists()), "no socket for {who}");
         }
-        assert!(
-            wait_until(WAIT, || self.ask(&Outputs {}).outputs.len() == 2),
-            "both cards"
-        );
+        // (its sockets may be there before it has registered at the bus)
+        let settings = self.world.client("app.settings");
+        let both = || {
+            let outputs = settings.call(&Outputs {}, Duration::from_secs(5));
+            outputs.is_ok_and(|o| o.outputs.len() == 2)
+        };
+        assert!(wait_until(WAIT, both), "both cards");
     }
 
     fn sock(&self, who: &str) -> PathBuf {

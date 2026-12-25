@@ -546,6 +546,7 @@ pub fn ports(world: &Shared) -> Ports {
         update: f(),
         account: f(),
         status: f(),
+        net: Box::new(super::net::FakeNet(world.clone())),
         mesh: Box::new(super::mesh::FakeMesh(world.clone())),
         foreign: Box::new(super::foreign::FakeForeign(world.clone())),
         cloud: Box::new(super::cloud::FakeCloud(world.clone())),

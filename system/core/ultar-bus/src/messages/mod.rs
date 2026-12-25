@@ -23,6 +23,7 @@
 //! | `log.query` / `log.stats` | calls | – | log service |
 //! | `init.status` / `init.control` | calls | – | `ultar-init` |
 //! | `launcher.list` / `start` / `stop` / `permissions` / `grant` / `revoke` / `install` / `uninstall` / `install_foreign` | calls | – | `ultar-launcher` |
+//! | `launcher.ask_right` | call | – | `ultar-launcher`: the person decides about a right of an app |
 //! | `launcher.free_items` / `free` | calls (installer only) | – | `ultar-launcher` |
 //! | `launcher.opening` / `take_opening` | topic / call | no | `ultar-launcher` (an address for an app that runs) |
 //! | `launcher.cache_items` / `cache_free` | calls (installer only) | – | `ultar-launcher` |
@@ -209,6 +210,7 @@ pub mod foreign_android;
 pub mod foreign_symbol;
 pub mod init;
 pub mod launcher;
+mod launcher_ask;
 mod launcher_files;
 mod launcher_history;
 mod launcher_jobs;

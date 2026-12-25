@@ -19,6 +19,9 @@ mod memory;
 mod mesh;
 pub(crate) mod models;
 mod more;
+pub mod net;
+pub mod net_sign_in;
+pub mod net_vpn;
 mod network;
 pub mod network_ipv6;
 mod notify_app;
@@ -125,6 +128,8 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
                 crate::areas::StatusKind::Network => {
                     network::load_trial(state, ports);
                     network_ipv6::load(state, ports);
+                    wifi::load_known(state, ports);
+                    net::load(state, ports);
                 }
                 _ => {}
             }
@@ -225,7 +230,10 @@ pub fn load_page_light(state: &mut State, ports: &mut Ports) {
             load_status(state, ports, kind);
             match kind {
                 crate::areas::StatusKind::Sound => sound::follow(state, ports),
-                crate::areas::StatusKind::Network => network_ipv6::load(state, ports),
+                crate::areas::StatusKind::Network => {
+                    network_ipv6::load(state, ports);
+                    net::follow(state, ports);
+                }
                 _ => {}
             }
         }
@@ -310,8 +318,9 @@ pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     let picture = users::picked(state, ports, &answers);
     let inbox = mesh::picked(state, ports, &answers);
     let folder = flows::picked(state, ports, &answers);
+    let network = net::picked(state, ports, &answers);
     // the later answer counts, a toast of an earlier one is kept when it has none
-    [setting, picture, inbox, folder]
+    [setting, picture, inbox, folder, network]
         .into_iter()
         .flatten()
         .reduce(|earlier, mut later| {
@@ -373,6 +382,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if wifi::owns(a) => wifi::handle(c, a, kind),
         a if network::owns(a) => network::handle(c, a, kind),
         a if network_ipv6::owns(a) => network_ipv6::handle(c, a, kind),
+        Act::Net(a) => net::handle(c, a, kind),
         a if sound::owns(a) => sound::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),
         a if flows::owns(a) => flows::handle(c, a, kind),
@@ -482,10 +492,12 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         DialogPurpose::WifiHidden => return wifi::hidden_dialog(c, act, kind),
         DialogPurpose::NetIpv4(n) => return network::ipv4_dialog(c, n, act, kind),
         DialogPurpose::Fix => return fix::dialog(c, act, kind),
+        DialogPurpose::SignIn => return net_sign_in::dialog(c, act, kind),
         _ => {}
     }
     if act == Act::DialogCancel || kind == ActionKind::Closed {
-        if let DialogPurpose::DriverSwitch { .. } = purpose {
+        // the list beside the dialog shows the choice that was not made
+        if let DialogPurpose::DriverSwitch { .. } | DialogPurpose::AppNetworks(_) = purpose {
             let out = close(c.state);
             return Outcome {
                 rebuild: true,
