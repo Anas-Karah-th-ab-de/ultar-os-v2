@@ -8,9 +8,6 @@ use super::{big_window, nx, tab, win_window, AddrSpace, Fault, ADDR, BIG_END, HU
 /// Lowest address a program gets with KPTI (as Linux' `vm.mmap_min_addr`): Windows programs map from 64 KiB on.
 const OWN_LOW: u64 = 0x1_0000;
 
-/// A range of an address space: start, end, writable, executable, shared.
-pub type Mapped = (u64, u64, bool, bool, bool);
-
 /// The low window (start, end) that holds all of `[va, end)`, if any. The first and the third lie side by side:
 /// while the third is open they are one, 1276 MiB in one piece (OFFEN-PLAN 3.16).
 /// With KPTI all of them are open, however much memory the machine has and whatever the firmware keeps there (only
@@ -351,3 +348,6 @@ impl AddrSpace {
         None
     }
 }
+
+/// A range of an address space: start, end, writable, executable, shared.
+pub type Mapped = (u64, u64, bool, bool, bool);
