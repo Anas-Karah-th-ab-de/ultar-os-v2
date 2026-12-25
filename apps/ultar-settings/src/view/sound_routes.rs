@@ -35,7 +35,7 @@ fn select(name: Label, first: &str, devices: &[Output], chosen: Option<&str>) ->
     let at = all.iter().position(|(id, _)| Some(id.as_str()) == chosen);
     let mut words = vec![k(first)];
     words.extend(all.iter().map(|(id, name)| match name {
-        Some(name) => Label::data(name),
+        Some(name) => Label::name(name),
         None => Label::key_with("app.settings.sound.unplugged", &[("device", id)]),
     }));
     Select::new(name, words).selected(at.map_or(0, |i| i + 1))

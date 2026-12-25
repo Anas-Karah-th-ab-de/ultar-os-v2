@@ -157,8 +157,14 @@ pub fn stop(why: core::fmt::Arguments) -> ! {
     panik::ende()
 }
 
+/// The entry of the kernel's image.
+///
+/// # Safety
+/// Called once by the firmware (or by `kaslr::verlegen` for the moved image), before ExitBootServices, with the image
+/// handle and the system table the firmware gave.
+// SAFETY: (contract) see `# Safety`; each step names what it relies on.
 #[no_mangle]
-pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -> efi::Status {
+pub unsafe extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -> efi::Status {
     // KASLR first: the kernel continues in a copy at a random place (kaslr.rs); nothing ran before
     // SAFETY: the first step of the first call, firmware phase, `image`/`st` as the firmware passed them.
     if let Some(status) = unsafe { kaslr::verlegen(image, st) } {
@@ -329,7 +335,7 @@ extern "sysv64" fn weiter(boot: &'static efi::Boot) -> ! {
     dienste_des_kerns();
     let installiert = bereit(ruhig);
     // keine Sitzung (mehr): zwei Tasten; ein Testkern hat hier seine Konsole
-    shell::nach_dem_start(boot.runtime, installiert)
+    shell::nach_dem_start(installiert)
 }
 
 /// What machine this is: the kernel's first lines, power, TPM and the screen of the firmware.

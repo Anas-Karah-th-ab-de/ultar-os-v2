@@ -5,15 +5,15 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 use ultar_bus::messages::call::{
-    Answer, CallError, CallState, Cellular, Dial, Emergency, Hangup, Hold, Log, Mute, Others,
-    Phase, Snapshot, Ultar, Way,
+    Answer, CallError, CallInfo, CallState, Cellular, Dial, Direction, Emergency, Hangup, Hold,
+    Log, Media, Mute, Others, Phase, Snapshot, Ultar, Way,
 };
 use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
 use ultar_bus::{
-    Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
+    Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy, TextArg,
 };
 use ultar_call::fake::{FakeAudio, FakeControl, FakeLine, ManualClock};
-use ultar_call::service::Service;
+use ultar_call::service::{share_question, Service};
 use ultar_call::session::Session;
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -305,4 +305,26 @@ fn sharing_the_screen_waits_for_the_system_dialog() {
             assert!(!st.calls[0].media.sharing, "no: not shared");
         }
     }
+}
+
+/// Who would see the screen is called by the name in a contact, which may be anybody's card.
+#[test]
+fn the_question_about_the_screen_hides_nothing_in_a_name() {
+    let call = |name: &str| CallInfo {
+        id: 1,
+        way: Way::Ultar,
+        direction: Direction::Outgoing,
+        number: "UOS-1".into(),
+        name: Some(name.into()),
+        phase: Phase::Active,
+        media: Media::default(),
+        encrypted: true,
+        active_since_ms: None,
+        safety: None,
+        key_changed: false,
+    };
+    let who = |name| share_question(&call(name)).reason.unwrap().args;
+    let strange = TextArg::Verbatim("Mama\u{FFFD}\u{FFFD}".into());
+    assert_eq!(who("Mama\u{200B}\u{202E}"), [strange]);
+    assert_eq!(who("أحمد"), [TextArg::Verbatim("أحمد".into())]);
 }

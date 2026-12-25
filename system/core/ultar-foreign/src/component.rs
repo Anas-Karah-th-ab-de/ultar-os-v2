@@ -27,8 +27,9 @@
 //!    `<root>/linux.new`; device nodes, fifos and the insides of `proc`/`sys`/`dev`/`run`/`tmp`
 //!    are left out, set-id bits are taken away. Its `etc/ultar-runtime` must name the signed
 //!    version and components.
-//! 5. The old area moves aside (`linux.old`, emptied in a cell at the service's next start,
-//!    when no app of it runs any more), the new one takes its place ([`place`]).
+//! 5. When all of it is on the disk, the old area moves aside (`linux.old`, emptied in a cell at
+//!    the service's next start, when no app of it runs any more) and the new one takes its place;
+//!    a power cut leaves the old or the whole new one (`component/place.rs`).
 //!
 //! What went wrong is told apart ([`crate::fault`]): the archive is damaged, there is no room, or
 //! the device could not write.
@@ -294,7 +295,7 @@ fn confirm_text(found: &Found, room: &Path) -> Text {
         .into(),
         args: vec![
             TextArg::Verbatim(found.manifest.version.clone()),
-            TextArg::Verbatim(found.signer.chars().take(64).collect()),
+            TextArg::name(&found.signer.chars().take(64).collect::<String>()),
         ],
     };
     crate::memory::asked(text, small)
@@ -408,6 +409,6 @@ mod archive;
 pub mod choose;
 mod place;
 pub use archive::{empty, entry_ok, unpack};
-pub use place::{clear, leftovers, put_in_place, settle, tidy};
+pub use place::{leftovers, put_in_place, recover, tidy};
 #[cfg(test)]
 mod tests;

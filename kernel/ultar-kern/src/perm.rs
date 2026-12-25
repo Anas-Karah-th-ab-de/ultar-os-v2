@@ -125,7 +125,7 @@ fn admin_reaches(path: &str, write: bool) -> bool {
 }
 
 /// The calling process's ids `cred` as they count for the entry at host path `path`: a cell's root is
-/// root on the cell's own mounts only (`Isolation::cred_at`, SA-3b N-10).
+/// root on the cell's own mounts only (SA-3b N-10).
 pub(crate) fn at(path: &str, cred: &Cred) -> Cred {
     with(|p| {
         let iso = &p.g.iso;

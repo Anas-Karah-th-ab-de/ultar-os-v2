@@ -435,15 +435,16 @@ impl Service for ForeignService {
         if self.ctx.layout.ensure().is_err() {
             bus.log(Record::new(Level::Error, "foreign.root_not_usable"));
         }
-        crate::component::settle(&self.ctx.layout);
         // apps installed before there were raw symbols
         crate::symbol::refresh(&self.state.apps);
-        // an area replaced before the last start is emptied now, before any app of it runs, and what
-        // an aborted unpacking left
-        if !crate::component::leftovers(&self.ctx.layout.root).is_empty() {
+        // a power cut in the middle of a replacement: the old area is there before anybody asks
+        crate::component::recover(&self.ctx.layout);
+        // an area replaced before the last start is emptied now, before any app of it runs
+        let left = crate::component::leftovers(&self.ctx.layout);
+        if !left.is_empty() {
             let ctx = self.ctx.clone();
             self.busy = bus.later(move |_client: &Client| {
-                crate::component::tidy(&ctx);
+                crate::component::tidy(&ctx, &left);
                 Box::new(|s: &mut ForeignService, _: &Bus<'_, ForeignService>| s.busy = false)
             });
         }

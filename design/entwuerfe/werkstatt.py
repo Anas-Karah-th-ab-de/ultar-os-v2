@@ -33,7 +33,7 @@ NEW = {
     'backup.setup': ('Leads to a new backup: the drive and the passphrase.', '11.23'),
     'backup.other': ('Leads to a backup that is on a drive already; its passphrase opens it on this device too.', '11.23'),
     'backup.back': ('Back to the first page; nothing is made.', '11.23'),
-    'backup.place': ('Chooses the drive the backup goes to. Only drives that can be written are listed; one that is put in appears by itself.', '11.23'),
+    'backup.place': ('Chooses the drive the backup goes to. Listed are the drives of the person that can be written: first the ones that can be pulled out, the one with the most room is chosen already; a built-in disk is chosen only by the person. One with too little room says so and cannot be chosen; one that is put in appears by itself.', '11.23'),
     'backup.words': ('The passphrase of the backup, at least 10 characters. The device keeps the key, never the passphrase.', '11.23'),
     'backup.again': ('The passphrase once more; a difference is said below the field.', '11.23'),
     'backup.go': ('Makes the backup and its first version.', '11.23'),
@@ -160,15 +160,22 @@ def BackupStart():
           'Datensicherung · dunkel · Arabisch: noch keine; einrichten oder eine öffnen, die schon auf einem Laufwerk liegt')
 
 
+def areas():
+    rows = ''.join(checkrow(x, 'backup.area', on) for x, on in ((L('المستندات', 'Documents'), True), (L('الصور', 'Pictures'), True), (L('الفيديو', 'Videos'), False), (L('المجلد الشخصي', 'Home folder'), True)))
+    return (h2(L('ما يُنسخ', 'What is backed up'), f14) + f'<div>{rows}</div>'
+            + sub(L('لا تشمل بيانات التطبيقات ولا البرامج ولا الإعدادات.', 'Data of apps, programs and settings are not part of it.')))
+
+
 @board('11.23')
 def BackupSetup():
     begin_('BackupSetup', 'light', False)
-    drives = radiogroup('Drive', radiocard('STICK', '27.4 GB free', True, 'backup.place', grow=False) + radiocard('USB drive 1.0 TB', '640.0 GB free', False, 'backup.place', grow=False), column=True)
-    done_('Backup', MW, 190, column(h2('Set up a backup', f20) + h2('Drive', f14) + drives + field('Passphrase', 'backup.words', value='••••', kind='password', state='error', error='At least 10 characters')
+    drives = radiogroup('Drive', radiocard('STICK', '27.4 GB free', True, 'backup.place', grow=False)
+                        + radiocard('USB drive 8.0 GB', 'Too small: 7.2 GB free, 12.6 GB needed', False, 'backup.place', grow=False, off=True), column=True)
+    done_('Backup', MW, 248, column(h2('Set up a backup', f20) + h2('Drive', f14) + drives + areas() + field('Passphrase', 'backup.words', value='••••', kind='password', state='error', error='At least 10 characters')
           + field('Passphrase again', 'backup.again', kind='password') + sub('A few words you can remember work best. You will not need them again on this device, but on any other one.')
           + hint('warn', 'Without the passphrase the backup is lost', 'Nobody can reset it. Write it down and keep it apart from the drive.')
           + end(button('Back', 'backup.back'), button('Create and back up', 'backup.go', 'primary'))),
-          'Datensicherung · hell · Englisch: Laufwerk und Passphrase, zweimal; ein eben eingestecktes Laufwerk erscheint von selbst')
+          'Datensicherung · hell · Englisch: Laufwerk, Bereiche und Passphrase, zweimal; erst was sich abziehen lässt, das mit dem meisten Platz ist gewählt; was nicht reicht, sagt es und ist nicht wählbar; Startpartitionen und Platten anderer Systeme stehen nicht da')
 
 
 def others():
@@ -181,13 +188,11 @@ def others():
 
 
 def standing():
-    areas = ''.join(checkrow(x, 'backup.area', on) for x, on in ((L('المستندات', 'Documents'), True), (L('الصور', 'Pictures'), True), (L('الفيديو', 'Videos'), False), (L('المجلد الشخصي', 'Home folder'), True)))
     return (h2(L('النسخ الاحتياطي', 'Backup'), f20)
             + lines(L('آخر نسخ: 25/12/2026 21:00', 'Last backed up: 25/12/2026 21:00'), L('1,204 ملفات', '1,204 files'), L('جديد على القرص: 38.2 ميغابايت', 'New on the drive: 38.2 MB'), L('القرص: STICK، موصول', 'Drive: STICK, connected'))
             + line(button(L('انسخ الآن', 'Back up now'), 'backup.now', 'primary'), button(L('استعادة ملفات', 'Bring files back'), 'backup.versions'), button(L('فحص', 'Check'), 'backup.check'), wrap=True)
             + h2(L('تلقائيًا', 'By itself'), f14) + lines(L('كل يوم عند 21:00. إن لم يكن القرص موصولًا حينها فعندما يعود.', 'Every day at 21:00. If the drive is not connected then, as soon as it is back.'), L('تبقى أحدث 10 إصدارات.', 'The newest 10 versions are kept.'))
-            + line(button(L('الإعدادات', 'Settings'), 'backup.settings')) + h2(L('ما يُنسخ', 'What is backed up'), f14) + f'<div>{areas}</div>'
-            + sub(L('لا تشمل بيانات التطبيقات ولا البرامج ولا الإعدادات.', 'Data of apps, programs and settings are not part of it.'))
+            + line(button(L('الإعدادات', 'Settings'), 'backup.settings')) + areas()
             + others() + line(button(L('إعداد نسخة أخرى', 'Set up another backup'), 'backup.setup', 'quiet'), button(L('فتح نسخة موجودة', 'Open an existing one'), 'backup.other', 'quiet'), wrap=True))
 
 

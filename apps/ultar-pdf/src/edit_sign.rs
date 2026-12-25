@@ -1,23 +1,26 @@
-//! Signing digitally (OFFEN-PLAN 11.3, `docs/archiv/integration/ultar-docsign.md`): the reader writes
-//! the signature update with an invisible signature field on the shown page
-//! (`ultar_office::pdfedit::sign`), sends only the SHA-256 of the covered bytes to the
-//! signing service (`docsign.sign_pdf`) and puts the CMS signature it gets into the room
-//! left for it. The person says yes in the system dialog, which the service opens; the key
-//! never comes into the reader, which reads untrusted files.
+//! Signing digitally (OFFEN-PLAN 11.3, `docs/archiv/integration/ultar-docsign.md`): the reader has the
+//! signature update written, with an invisible signature field on the shown page
+//! (`ultar_office::pdfedit::sign`, in the process that reads the document), sends only the
+//! SHA-256 of the covered bytes to the signing service (`docsign.sign_pdf`) and puts the CMS
+//! signature it gets into the room left for it. The person says yes in the system dialog, which
+//! the service opens; the key never comes into the reader, which reads untrusted files.
 //!
 //! The signature is the last change: like every change it is in the file once saved, and
 //! "undo" takes it back before that.
 
+use crate::apart;
 use crate::app::App;
 use crate::edit::{error_key, now, ChangeWork, Changed, EditAsk};
 use crate::look;
+use crate::wire::Work;
 use std::sync::Arc;
 use std::time::Duration;
+use ultar_apart::Kept;
 use ultar_bus::messages::docsign::{SignOutcome, SignPdf, SignPdfReply, TimeStamp};
 use ultar_bus::messages::{sysdialog, timestamp};
 use ultar_bus::Client;
-use ultar_office::pdfedit::sign::{self, Prepared, Signing};
-use ultar_office::pdfedit::{EditError, FieldId};
+use ultar_office::pdfedit::sign::Prepared;
+use ultar_office::pdfedit::FieldId;
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::Label;
 
@@ -68,42 +71,34 @@ impl App {
     /// The message `key`, with the name of who made the time stamp where it has one.
     pub(crate) fn status_label(&self, key: &str) -> Label {
         if key == STAMPED {
-            return Label::key_with(key, &[("by", &self.edit.stamped_by)]);
+            return Label::key_seen(key, &[("by", &self.edit.stamped_by)]);
         }
         Label::key(key)
     }
 
     /// "Sign digitally": the signature on the shown page, after the person's yes.
     pub(crate) fn digital_sign(&mut self) -> Result<(), UiError> {
-        let page = self.view.page;
-        self.sign_with(page, move |bytes, who| sign::prepare(bytes, page, who))
+        let (page, stamp) = (self.view.page, now());
+        self.sign_with(page, Work::Sign { page, stamp })
     }
 
-    /// Signs what `prepare` writes, after the person's yes.
-    fn sign_with(
-        &mut self,
-        page: usize,
-        prepare: impl FnOnce(&Arc<Vec<u8>>, &Signing<'_>) -> Result<Prepared, EditError>
-            + Send
-            + 'static,
-    ) -> Result<(), UiError> {
+    /// Signs the document with the room `prepare` makes on `page`, after the person's yes.
+    fn sign_with(&mut self, page: usize, prepare: Work) -> Result<(), UiError> {
         let Some(port) = self.system.signer.clone() else {
             return Ok(());
         };
         let document = self.title_name().unwrap_or_default();
-        let stamp = now();
         let work: ChangeWork = Box::new(move |bytes| {
-            let who = Signing {
-                name: "",
-                stamp: &stamp,
-            };
-            let prepared = prepare(&bytes, &who).map_err(error_key)?;
+            let made = apart::change(&bytes, prepare).map_err(error_key)?;
+            let whole = made.bytes.to_vec();
+            let room = made.hole.and_then(|hole| Prepared::of(whole, hole));
+            let prepared = room.ok_or("pdf.sign.failed")?;
             let reply = port.sign(prepared.digest(), &document);
             let SignOutcome::Signed(cms) = reply.outcome else {
                 return Err(refused_key(&reply.outcome));
             };
             let bytes = prepared.finish(&cms).ok_or("pdf.sign.failed")?;
-            let mut new = Changed::from(bytes);
+            let mut new = Changed::from(Arc::new(Kept::whole(&[&bytes])));
             new.say = match reply.time_stamp {
                 TimeStamp::None => None,
                 TimeStamp::Made { by } => {
@@ -156,9 +151,8 @@ impl App {
         };
         self.edit.held = None;
         self.edit.bar = true;
-        self.sign_with(page, move |bytes, who| {
-            sign::prepare_field(bytes, id, who, &look)
-        })
+        let (field, stamp) = (id, now());
+        self.sign_with(page, Work::SignField { field, look, stamp })
     }
 
     /// "Digitally signed", the date and the time as the person's locale writes them.

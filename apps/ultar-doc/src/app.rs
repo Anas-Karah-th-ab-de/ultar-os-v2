@@ -19,6 +19,7 @@ use std::time::Duration;
 use ultar_office::doc::Block;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Label, PixelArea, Text};
@@ -183,13 +184,17 @@ impl App {
 
     /// The window title: the document's name, with a dot while unsaved.
     pub fn title(&self) -> String {
-        let tr = self.ui.translator();
-        let name = self
-            .doc
-            .name()
-            .unwrap_or_else(|| tr.t("doc.untitled").into_owned());
+        let (tr, name) = (self.ui.translator(), self.shown_name());
         let dot = if self.doc.dirty() { "\u{2022} " } else { "" };
         format!("{dot}{name} \u{2013} {}", tr.t("app.doc.name"))
+    }
+
+    /// The document's name as the window shows it: everything in it is seen.
+    pub(crate) fn shown_name(&self) -> String {
+        match self.doc.name() {
+            Some(name) => plain_name(&name).into_owned(),
+            None => self.ui.translator().t("doc.untitled").into_owned(),
+        }
     }
 
     pub(crate) fn touch_title(&mut self) {
@@ -310,11 +315,7 @@ impl App {
             .and_then(|l| l.caret(&self.doc.cursor))
             .map_or(1, |c| c.page + 1);
         let pages = self.lay.as_ref().map_or(1, |l| l.pages.len());
-        let tr = self.ui.translator();
-        let name = self
-            .doc
-            .name()
-            .unwrap_or_else(|| tr.t("doc.untitled").into_owned());
+        let (tr, name) = (self.ui.translator(), self.shown_name());
         let zoom = (self.doc.zoom * 100.0).round() as u32;
         let words = i64::try_from(self.memo.words.1).unwrap_or(i64::MAX);
         let words = Label::key_count("doc.status.words", "count", words);
@@ -411,8 +412,8 @@ impl App {
     }
 
     pub(crate) fn reason(&self, key: &'static str, name: &str, e: DocError) -> Label {
-        let why = self.ui.translator().t(e.key()).into_owned();
-        Label::key_with(key, &[("name", name), ("reason", &why)])
+        let (name, why) = (plain_name(name), self.ui.translator().t(e.key()));
+        Label::key_with(key, &[("name", &name), ("reason", &why)])
     }
 
     /// The window was asked to close.

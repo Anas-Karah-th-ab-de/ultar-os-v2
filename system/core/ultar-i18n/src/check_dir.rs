@@ -2,6 +2,7 @@
 //!
 //! The Arabic file `ar.ftl` is the reference. Every other `<lang>.ftl` must have exactly the same
 //! keys with the same placeholders, and plural messages must carry the forms their language needs.
+//! `de.ftl` must say „du“ ([`crate::address`]).
 
 use std::fmt;
 use std::io;
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::string::{String, ToString};
 use std::vec::Vec;
 
+use crate::address::formal_messages;
 use crate::catalog::Catalog;
 use crate::check::{compare_catalogs, incomplete_plurals, PlaceholderMismatch, PluralGap};
 use crate::error::ParseError;
@@ -56,6 +58,15 @@ pub enum Problem {
         file: String,
         /// The missing forms.
         gap: PluralGap,
+    },
+    /// A German message uses a word of the formal address; the system says „du“.
+    Formal {
+        /// File name.
+        file: String,
+        /// The message key.
+        key: String,
+        /// The word.
+        word: String,
     },
 }
 
@@ -119,6 +130,14 @@ impl Problem {
                     ],
                 )
             }
+            Problem::Formal { file, key, word } => translator.t_args(
+                "check.formal",
+                &[
+                    ("file", Arg::Str(file)),
+                    ("key", Arg::Str(key)),
+                    ("word", Arg::Str(word)),
+                ],
+            ),
         }
     }
 }
@@ -210,6 +229,19 @@ fn check_plurals(file: &str, catalog: &Catalog, problems: &mut Vec<Problem>) {
     }
 }
 
+fn check_address(file: &str, source: &str, problems: &mut Vec<Problem>) {
+    if file.strip_suffix(".ftl").and_then(Lang::parse) != Some(Lang::De) {
+        return;
+    }
+    for (key, word) in formal_messages(source) {
+        problems.push(Problem::Formal {
+            file: file.to_string(),
+            key,
+            word,
+        });
+    }
+}
+
 fn check_against_reference(
     file: &str,
     reference: &Catalog,
@@ -276,6 +308,7 @@ pub fn check_sources(sources: &[(String, String)]) -> Option<Report> {
                     check_against_reference(file, reference, &catalog, &mut report.problems);
                 }
                 check_plurals(file, &catalog, &mut report.problems);
+                check_address(file, content, &mut report.problems);
             }
         }
     }

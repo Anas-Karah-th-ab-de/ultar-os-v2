@@ -19,7 +19,7 @@
 
 use crate::iommu::dma_alloc;
 use super::free_dma_page;
-use super::net_common::{rd16, rd32, rd8, wr32, InEp, RX_MAX, TD};
+use super::net_common::{controllers, rd16, rd32, rd8, wr32, InEp, RX_MAX, TD};
 use super::{config_ep, w32, Desc, Hc, TRB_NORMAL};
 use crate::driver::{NetDev, Result, NET};
 
@@ -69,6 +69,8 @@ struct EcmHandle {
     /// CDC-NCM: Rahmen in Bündeln; Folgenummer des nächsten Bündels.
     ncm: bool,
     seq: u16,
+    /// Der letzte Rahmen wartet auf den Controller.
+    full: bool,
 }
 
 impl NetDev for EcmHandle {
@@ -105,7 +107,9 @@ impl NetDev for EcmHandle {
             unsafe { core::ptr::copy_nonoverlapping(frame.as_ptr(), self.tx as *mut u8, n) };
             n
         };
-        let mut hcs = super::HC.lock();
+        let hcs = controllers();
+        self.full = hcs.is_none();
+        let mut hcs = hcs.ok_or("USB-Controller belegt")?;
         let hc = hcs.iter_mut().find(|h| h.index == self.hc_index).ok_or("USB-Controller weg")?;
         hc.transfer(self.slot, self.out_dci, self.tx, n, 100).ok_or("USB-Senden fehlgeschlagen")?;
         // endet auf einer Paketgrenze: erst ein Nullpaket schließt Rahmen oder Bündel ab (ECM 1.2 §3.3.1, NCM §3.8.2)
@@ -114,13 +118,13 @@ impl NetDev for EcmHandle {
         }
         Ok(())
     }
+    fn tx_full(&self) -> bool {
+        self.full
+    }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
-        {
-            let mut hcs = super::HC.lock();
-            if let Some(hc) = hcs.iter_mut().find(|h| h.index == self.hc_index) {
-                w32(hc.db + self.slot as u64 * 4, self.in_dci);
-                hc.pump();
-            }
+        if let Some(hc) = controllers().as_mut().and_then(|all| all.iter_mut().find(|h| h.index == self.hc_index)) {
+            w32(hc.db + self.slot as u64 * 4, self.in_dci);
+            hc.pump();
         }
         let mut list = NICS.lock();
         let nic = list.iter_mut().find(|n| n.hc_index == self.hc_index && n.slot == self.slot)?;
@@ -144,12 +148,8 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
             let t = rd8(nic.intr_buf, 1);
             match t {
                 0x00 => nic.link = rd16(nic.intr_buf, 2) != 0,
-                0x2a => {
-                    // 4 Byte Upstream + 4 Byte Downstream (Bit/s), Little-Endian
-                    if rd16(nic.intr_buf, 6) >= 8 {
-                        nic.speed = rd32(nic.intr_buf, 12) / 1_000_000;
-                    }
-                }
+                // 4 Byte Upstream + 4 Byte Downstream (Bit/s), Little-Endian
+                0x2a if rd16(nic.intr_buf, 6) >= 8 => nic.speed = rd32(nic.intr_buf, 12) / 1_000_000,
                 _ => {}
             }
         }
@@ -274,7 +274,7 @@ pub(super) fn attach(
     let m = mac;
     let kind = if ncm { "CDC-NCM" } else { "CDC-ECM" };
     crate::kprintln!("[usb-net] {name}: {kind} (slot {slot}) MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", m[0], m[1], m[2], m[3], m[4], m[5]);
-    nl.push(Box::new(EcmHandle { name: name.clone(), hc_index: hc.index, slot, in_dci, out_dci, out_mp: usize::from(outmp & 0x7ff), mac, tx, ncm, seq: 0 }));
+    nl.push(Box::new(EcmHandle { name: name.clone(), hc_index: hc.index, slot, in_dci, out_dci, out_mp: usize::from(outmp & 0x7ff), mac, tx, ncm, seq: 0, full: false }));
     drop(nl);
     arm_and_register(hc, Nic { hc_index: hc.index, slot, name: name.clone(), in_ep, tx, intr_dci, intr_buf, intr_mp, link: true, speed: 0, rx: VecDeque::new(), ncm, ntb_bad: 0 });
     Ok(Some(name))

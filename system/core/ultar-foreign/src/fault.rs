@@ -8,9 +8,12 @@
 
 use crate::cellrun::{Ran, WORK_FAILED};
 use std::error::Error;
+use std::io::ErrorKind;
 use std::path::Path;
 use ultar_bus::messages::foreign::Failure;
 
+/// `ENOENT`, `EEXIST`, `ENOTDIR`, `EISDIR`: names of an archive that do not fit together.
+const NAMES: [i32; 4] = [2, 17, 20, 21];
 /// `ENOSPC`.
 const NO_SPACE: i32 = 28;
 /// `EDQUOT`: the room of a user or a folder is used up.
@@ -18,6 +21,8 @@ const OVER_QUOTA: i32 = 122;
 /// With this much room left „no space“ means something else (the file system has no entry left, the
 /// disk has a fault): the person would delete files for nothing.
 const ROOMY: u64 = 256 << 20;
+/// With less than this, a cell that did not come about had no room for folders of its own.
+const FULL: u64 = 1 << 20;
 /// Most characters of a reason in the log.
 const MAX_SAID: usize = 300;
 
@@ -91,15 +96,22 @@ impl Fault {
 
     /// A write that failed.
     pub fn writing(e: &std::io::Error) -> Self {
-        Self::new(Cause::Device(number(e).unwrap_or(0)), &words(e))
+        let errno = number(e).unwrap_or(match e.kind() {
+            ErrorKind::StorageFull => NO_SPACE,
+            ErrorKind::QuotaExceeded => OVER_QUOTA,
+            _ => 0,
+        });
+        Self::new(Cause::Device(errno), &words(e))
     }
 
-    /// Unpacking failed: with an error number it was the kernel, without one the archive.
+    /// Unpacking failed. The digest of the archive was checked before: with an error number it was
+    /// the kernel, without one, or with one about names, the archive.
     pub fn unpacking(e: &std::io::Error) -> Self {
-        if number(e).is_some() {
-            Self::writing(e)
-        } else {
-            Self::reading(e)
+        let said = Self::writing(e);
+        match said.cause {
+            Cause::Device(0) => Self::reading(e),
+            Cause::Device(n) if NAMES.contains(&n) => Self::reading(e),
+            _ => said,
         }
     }
 
@@ -140,6 +152,7 @@ impl Fault {
             Cause::Device(OVER_QUOTA) => Failure::Space,
             Cause::Device(NO_SPACE) if free < ROOMY => Failure::Space,
             Cause::Device(_) => Failure::NotWritten,
+            Cause::Cell if free < FULL => Failure::Space,
             Cause::Cell => Failure::Internal,
         }
     }
@@ -192,7 +205,6 @@ pub fn free(root: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::ErrorKind;
 
     /// An error as the reader of archives makes them: its own words, the kernel's error inside.
     #[derive(Debug)]
@@ -237,6 +249,22 @@ mod tests {
         assert_eq!(Fault::unpacking(&gz).cause, Cause::Source);
         let torn = wrapped("failed to iterate", ErrorKind::UnexpectedEof.into());
         assert_eq!(Fault::unpacking(&torn).cause, Cause::Source);
+        for kind in [
+            ErrorKind::InvalidData,
+            ErrorKind::UnexpectedEof,
+            ErrorKind::Other,
+        ] {
+            assert_eq!(Fault::unpacking(&kind.into()).cause, Cause::Source);
+        }
+        // a file where a folder is to be: names of the archive, not the disk
+        for errno in NAMES {
+            assert_eq!(Fault::unpacking(&os(errno)).cause, Cause::Source);
+            assert_eq!(Fault::writing(&os(errno)).cause, Cause::Device(errno));
+        }
+        // an error that lost its number on the way
+        let full = Fault::unpacking(&ErrorKind::StorageFull.into());
+        assert_eq!(full.cause, Cause::Device(NO_SPACE));
+        assert_eq!(Fault::unpacking(&os(12)).cause, Cause::Device(12));
     }
 
     #[test]
@@ -251,7 +279,10 @@ mod tests {
             assert_eq!(device(n, 0), Failure::NotWritten, "errno {n}");
         }
         assert_eq!(Fault::new(Cause::Source, "").failure(0), Failure::Damaged);
-        assert_eq!(Fault::new(Cause::Cell, "").failure(0), Failure::Internal);
+        // a cell that did not start or ran out of time; on a full disk it had no room for its own
+        let cell = Fault::new(Cause::Cell, "");
+        assert_eq!(cell.failure(FULL), Failure::Internal);
+        assert_eq!(cell.failure(0), Failure::Space);
     }
 
     #[test]

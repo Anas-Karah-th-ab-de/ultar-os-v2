@@ -475,6 +475,8 @@ pub struct Proc {
     /// It stands before the system call it waited in and makes it again: first that look, then a signal
     /// that came meanwhile (`signal::came_meanwhile`)
     pub again: bool,
+    /// It stands before an entry into the kernel, for which it waits until its address space is its own ([`step_aside`])
+    pub aside: bool,
     /// When this thread became ready to run (time stamp ticks; 0: it is not waiting for a
     /// processor): the time until a processor takes it is booked as its delay (`acct`,
     /// `/proc/<pid>/schedstat` field 2)
@@ -531,6 +533,12 @@ impl Proc {
         // Deskriptoren sind `int`: obere Bits des Registers zählen nicht (glibc lässt sie stehen)
         self.g.fds.get_mut(n as u32 as usize)?.as_mut()
     }
+    /// Whether the thread needs its address space for itself when it goes on (`paging/mark.rs`): it ends, gets a signal, or
+    /// goes straight into the kernel. Else it was taken off its processor in user code and only goes on there.
+    pub fn needs_turn(&self) -> bool {
+        self.aside || self.again || self.quit || self.killed.is_some() || self.pending & !self.sigmask != 0
+    }
+
     /// The thread may run again: ready, waiting for a processor from now on (`ready_at`).
     pub fn make_ready(&mut self) {
         self.state = State::Ready;
@@ -575,7 +583,10 @@ impl Proc {
     }
 }
 
-pub static PROCS: Mutex<Vec<Box<Proc>>> = Mutex::new(Vec::new());
+/// The process table. Boxed on purpose: it grows and shrinks by thousands of entries ([`trim_table`]) and moves pointers
+/// then, not processes; one run of memory for all of them would be megabytes long.
+pub type Procs = Vec<Box<Proc>>;
+pub static PROCS: Mutex<Procs> = Mutex::new(Vec::new());
 /// Arbeitsverzeichnis der Kern-Konsole (`cd`); neue Programme starten dort. Leer = "/".
 pub static SHELL_CWD: Mutex<String> = Mutex::new(String::new());
 static NEXT_PID: AtomicU64 = AtomicU64::new(1);
@@ -1055,6 +1066,7 @@ pub fn spawn(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, St
 /// gets `Rights::DEVELOPER`, not every right).
 ///
 /// `ids`: the id window of the rights over other users (`cred::IdWindow`); `None`: all ids.
+#[cfg(feature = "ferntest")]
 pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>, rights: Rights, ids: Option<(u32, u32)>) -> Result<u64, String> {
     spawn_hintergrund_als(path, argv, envp, rights, ids, 0)
 }
@@ -1273,7 +1285,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         pids,
         io_done: 0,
         watch: Vec::new(),
-        blocked_at: 0, looks: (0, false), again: false,
+        blocked_at: 0, looks: (0, false), again: false, aside: false,
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
         sysfilter: None, sysfilter_args: false, zuteilfehler: false,
@@ -1355,7 +1367,7 @@ fn run_one() -> Option<bool> {
         };
         // the first ready thread of each class (`prio::ahead`); every 16th pick takes the one that had no
         // processor for the longest time, whatever its class and group, so nobody waits for ever
-        let fair = PICKS[cpu].fetch_add(1, Ordering::Relaxed) % 16 == 0;
+        let fair = PICKS[cpu].fetch_add(1, Ordering::Relaxed).is_multiple_of(16);
         let mut first: [Option<usize>; 3] = [None; 3];
         for i in 0..ps.len() {
             if ps[i].state != State::Ready || ps[i].on_cpu || is_busy(&ps[i]) {
@@ -1374,7 +1386,16 @@ fn run_one() -> Option<bool> {
         // taking the address space's mark: from here on this core must give it back. Only threads
         // behind a mark that a sibling holds inside the kernel on another core: a few short looks
         // without the process lock (the sibling needs it to finish its call), then this core sleeps.
-        let take = |i: &usize| ps[*i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(true);
+        let take = |i: &usize| {
+            let Some(sp) = ps[*i].g.space.as_ref() else { return true };
+            // (a thread that only goes on in user code does not have to have it)
+            let with = crate::paging::mark::try_take(sp);
+            if !with && !ps[*i].needs_turn() {
+                crate::paging::mark::join(sp);
+                return true;
+            }
+            with
+        };
         let Some(i) = first.iter().flatten().copied().find(take) else {
             let raced = first.iter().any(|c| c.is_some());
             drop(ps);
@@ -1396,9 +1417,16 @@ fn run_one() -> Option<bool> {
         // offene Signale vor dem Fortsetzen zustellen
         let p = &mut ps[i];
         let mut fr = (*p.frame).clone();
+        let aside = core::mem::take(&mut p.aside);
         // (the pages its signal frame needs are its group's)
         match if p.again { Ok(false) } else { crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) } {
-            Ok(_) => *p.frame = fr,
+            Ok(handler) => {
+                *p.frame = fr;
+                // straight into the kernel again: nobody gets in between
+                if p.again || aside && !handler {
+                    crate::paging::mark::first();
+                }
+            }
             Err(sig) => {
                 let t = p.tgid;
                 end_group(&mut ps, t, sig);
@@ -1530,6 +1558,7 @@ pub fn run_all() {
     INTERRUPT.store(false, Ordering::Relaxed);
     INIT_WEG.store(false, Ordering::Relaxed);
     VORDERGRUND_LAEUFT.store(true, Ordering::Relaxed);
+    between::run(true);
     let mut gemeldet = false;
     loop {
         TURN.store(crate::arch::uptime_ms(), Ordering::Relaxed);
@@ -1552,6 +1581,7 @@ pub fn run_all() {
         }
         crate::syscall::poll_input();
         crate::socket::poll();
+        between::done();
         crate::ferntest::tick();
         crate::selftest::tick();
         waechter();
@@ -1569,6 +1599,7 @@ pub fn run_all() {
             idle();
         }
     }
+    between::run(false);
     VORDERGRUND_LAEUFT.store(false, Ordering::Relaxed);
     crate::arch::kernel_cr3();
 }
@@ -1581,6 +1612,7 @@ fn idle() {
         // an NPU without jobs for a while is powered down (cheap check while it is off)
         crate::drivers::intel_npu::run::idle_tick();
     }
+    crate::devices::idle();
     let pictures = crate::percpu::id() != 0 && crate::drivers::gen_xhci::dl3::pictures_move();
     // a thread waits for the GPU or the NPU and no interrupt of it will come: the fast timer wakes it
     // (and the core stays in C1); with interrupts the cores sleep deep, so the NPU gets its full clock
@@ -1595,6 +1627,8 @@ fn idle() {
     crate::arch::cli();
     crate::drivers::gen_xhci::dl3::mirror(true);
     crate::irqwait::replay();
+    // core 0 is held up by a program's long call: keyboards, pointers and the network are this core's work
+    between::instead();
     crate::apic::set_idle(true);
     nap::halt(short);
     crate::apic::set_idle(false);
@@ -1908,7 +1942,7 @@ static ENDING: AtomicU64 = AtomicU64::new(0);
 const ENDING_MAX: u64 = 16;
 
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie
-fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
+fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
     let cpu = crate::percpu::id();
     let me = current();
     // An end that follows from an end that follows … (a chain of processes that asked to end with their parent):
@@ -1965,7 +1999,7 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
 
 /// The children of the group that ends have no parent any more; each that asked for it (`PR_SET_PDEATHSIG`) learns
 /// of the end.
-fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
+fn leave_children(ps: &mut Procs, tgid: u64) {
     for i in 0..ps.len() {
         if ps[i].ppid != tgid {
             continue;
@@ -1980,7 +2014,7 @@ fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
 
 /// If the group that just ended was pid 1 of a pid namespace: close the namespace and kill every
 /// other process in it (and in namespaces nested below).
-fn end_pid_namespace(ps: &mut Vec<Box<Proc>>, tgid: u64) {
+fn end_pid_namespace(ps: &mut Procs, tgid: u64) {
     let Some(ns) = ps.iter().find(|t| t.pid == tgid).map(|t| t.link.ns().clone()) else { return };
     if ns.is_initial() || ns.init_global() != tgid || ns.is_dead() {
         return;
@@ -2051,7 +2085,7 @@ pub fn kill_resource_group(g: u16) -> usize {
 }
 
 /// Gruppe von außen beenden (Signal)
-pub fn kill_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
+pub fn kill_group(ps: &mut Procs, tgid: u64, status: i32) {
     // trifft es die eigene Gruppe mitten in einem Systemaufruf (z. B. abort() → kill(getpid(), SIGABRT)),
     // nicht sofort freigeben: der laufende Aufruf braucht den Adressraum noch – beendet wird beim Rücksprung
     let me = current();
@@ -2135,27 +2169,30 @@ static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { co
 pub fn on_timer(f: &mut TrapFrame) {
     let me = current();
     let (killed, held) = book_lap(me);
-    if let Some(st) = killed {
-        exit_thread(st, true);
+    // (a sibling works in the kernel: it has the address space, and nothing here needs it, `paging/mark.rs`)
+    let alone = !crate::paging::mark::held();
+    match killed {
+        // the scheduler ends it when the sibling is done
+        Some(_) if alone => switch_out(f, None),
+        Some(st) => exit_thread(st, true),
+        None => {}
     }
     // its group was put to sleep or used up its time (groups/freeze.rs, share.rs): off until it goes on
     if held {
         switch_out(f, None);
     }
     let cpu = crate::percpu::id();
-    if cpu != 0 {
+    if cpu == 0 {
+        // keyboards, pointers and the network, also while a program runs on this core
+        between::tick(alone);
+    } else {
         // every core is busy: the dock's pictures still go out, late (dl3/mirror.rs)
         crate::drivers::gen_xhci::dl3::mirror(false);
+        between::instead();
     }
-    if cpu == 0 {
-        // keyboards and pointers at every tick, also while a program runs on this core
-        crate::drivers::gen_xhci::irq::timer_pump();
-        crate::eingabe::pumpen();
-    }
-    // Zeitscheibe 20 ms (jeder zweite Takt dieses Kerns); a fast timer (`apic::fast_timer`) ticks
-    // many times in those 10 ms: the first tick counts
+    // Zeitscheibe 20 ms (jeder zweite Takt); a fast timer (`apic::fast_timer`) ticks often in 10 ms: the first counts
     let window = crate::arch::uptime_ms() / 10;
-    if window % 2 != 0 || SLICE[cpu % SLICE.len()].swap(window, Ordering::Relaxed) == window {
+    if !window.is_multiple_of(2) || SLICE[cpu % SLICE.len()].swap(window, Ordering::Relaxed) == window {
         return;
     }
     let (others, sig) = {
@@ -2175,9 +2212,6 @@ pub fn on_timer(f: &mut TrapFrame) {
     if sig {
         switch_out(f, None);
     }
-    if crate::percpu::id() == 0 {
-        crate::socket::poll();
-    }
     crate::syscall::poll_input();
     if INTERRUPT.load(Ordering::Relaxed) {
         switch_out(f, None);
@@ -2191,6 +2225,20 @@ pub fn on_timer(f: &mut TrapFrame) {
     if others > 0 {
         switch_out(f, None);
     }
+}
+
+/// Entry into the kernel of a thread whose sibling has been at work there for a while (`paging/mark.rs`): it gives its
+/// processor up and stands before this entry again, until the scheduler has the address space for it. `call`: the entry
+/// is a system call, an instruction of two bytes; else it touched a page and touches it again.
+pub fn step_aside(f: &mut TrapFrame, call: bool) -> ! {
+    if call {
+        f.rip -= 2;
+    }
+    let me = current();
+    if let Some(p) = PROCS.lock().iter_mut().find(|p| p.pid == me) {
+        p.aside = true;
+    }
+    switch_out(f, None)
 }
 
 /// A parent took the end of its child `c` (`wait4`, `waitid`): the child's processor time and
@@ -2275,7 +2323,7 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
         }
     }
     fatal_log(f, v, cr2);
-    exit_current(sig as i32);
+    exit_current(sig);
 }
 
 /// The page the running thread needs at `cr2`: put in place in a reserved range or on the main stack
@@ -2478,7 +2526,7 @@ fn overrun_report(rsp: u64, lo: u64) {
         }
         a += 8;
     }
-    seen.sort_unstable_by(|x, y| y.1.cmp(&x.1));
+    seen.sort_unstable_by_key(|e| core::cmp::Reverse(e.1));
     for e in seen.iter().take(14).filter(|e| e.1 > 0) {
         crate::kprintln!("[mem]   {:#x} x{}", e.0, e.1);
     }

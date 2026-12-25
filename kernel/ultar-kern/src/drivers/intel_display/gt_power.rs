@@ -2,11 +2,14 @@
 //! unit and the uncore clock at every look of a queue (`gt_exec`), as one line at its end. Only
 //! read (`kernspeed::power_sample`), for comparing runs with Linux.
 
-/// Energy counters (package, cores, graphics) and the time (ns) at the first and the last look,
-/// their unit (2^-shift J), the sum of the uncore clocks seen (MHz) and how many looks had them.
+/// Energy counters (package, cores, graphics) and the time (ns).
+type Look = ([u64; 3], u64);
+
+/// The counters at the first and the last look, their unit (2^-shift J), the sum of the uncore
+/// clocks seen (MHz) and how many looks had them.
 #[derive(Default)]
 pub(super) struct Power {
-    energy: Option<(([u64; 3], u64), ([u64; 3], u64), u32)>,
+    energy: Option<(Look, Look, u32)>,
     uncore_sum: u64,
     looks: u64,
 }
@@ -30,7 +33,7 @@ impl Power {
         if ms < 1000 || (0..3).any(|i| b[i] < a[i]) {
             return "not measured".into();
         }
-        let mw = |i: usize| ((b[i] - a[i]) * 1000 >> shift) * 1000 / ms;
+        let mw = |i: usize| (((b[i] - a[i]) * 1000) >> shift) * 1000 / ms;
         alloc::format!(
             "package {} mW, cores {} mW, graphics {} mW, uncore mean {} MHz",
             mw(0),

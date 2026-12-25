@@ -39,7 +39,15 @@ enum {
     UW_EVENT_CONTEXT = 17,          /* tab, a = 1 editable | 2 selection, n0/n1 = where (device pixels),
                                        text = the link's address, text2 = the picture's address */
     UW_EVENT_COPIED = 18,           /* text = what a page copied ("Copy", Ctrl+C), at most 1000000 bytes */
-    UW_EVENT_FILTER = 19            /* a = whether the content filter is at work now (uw_filter) */
+    UW_EVENT_FILTER = 19,           /* a = whether the content filter is at work now (uw_filter) */
+    UW_EVENT_CERTIFICATE = 20,      /* tab: the page was not loaded, its certificate is not taken; text = address,
+                                       a = what is wrong with it (GTlsCertificateFlags), n0/n1 = since and until
+                                       when it counts (seconds since 1970, 0 unknown) */
+    UW_EVENT_FORM = 21              /* tab: a form was not sent, the field with the keyboard lacks something;
+                                       a = 1 empty, 2 not ticked, 3 none of the choices, 4 nothing from the list,
+                                       5 no file, 6 no e-mail address, 7 no web address, 8 another format, 9 too
+                                       short, 10 too long, 11 too small, 12 too large, 13 no number, 14 does not
+                                       fit, 15 the page's own words; text = the number or the page's words */
 };
 
 typedef struct {

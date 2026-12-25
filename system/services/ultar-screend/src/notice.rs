@@ -15,7 +15,7 @@ pub fn watched(viewer: &str) -> Post {
         urgency: Urgency::High,
         category: Category::System,
         app_id: APP_ID.to_owned(),
-        title: Text::key("desk.note.screend").with(TextArg::Verbatim(viewer.to_owned())),
+        title: Text::key("desk.note.screend").with(TextArg::name(viewer)),
         body: Body::Localized(Text::key("desk.note.screend.body")),
         actions: vec![Action {
             id: STOP.to_owned(),

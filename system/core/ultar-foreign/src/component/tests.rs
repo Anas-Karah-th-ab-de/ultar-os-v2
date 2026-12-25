@@ -307,7 +307,7 @@ fn a_damaged_archive_and_a_place_that_takes_no_files_are_different_faults() {
     let archive = work.join("a.tar.gz");
     write_test_archive(&archive);
     // the kernel takes no new entry there, whoever asks
-    let refused = unpack(&archive, Path::new("/proc"), false).unwrap_err();
+    let refused = unpack(&archive, Path::new("/sys"), false).unwrap_err();
     assert!(
         matches!(refused.cause, Cause::Device(n) if n != 0),
         "{refused}"
@@ -356,39 +356,6 @@ fn emptying_goes_on_past_an_entry_that_refuses() {
     assert_eq!(empty(&work), Ok(()));
     assert_eq!(std::fs::read_dir(&work).unwrap().count(), 0);
     assert!(Path::new("/etc").is_dir());
-    let _ = std::fs::remove_dir_all(&work);
-}
-
-/// An area, as far as [`area_ok`] looks.
-fn write_area(at: &Path, mark: &str) {
-    std::fs::create_dir_all(at.join("usr/bin")).unwrap();
-    std::fs::create_dir_all(at.join("var/lib/dpkg")).unwrap();
-    std::fs::write(at.join("var/lib/dpkg/status"), b"").unwrap();
-    std::fs::write(at.join("mark"), mark).unwrap();
-}
-
-#[test]
-fn an_exchange_cut_off_between_its_steps_brings_the_old_area_back() {
-    let work = std::env::temp_dir().join(format!("ultar-foreign-settle-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&work);
-    let layout = crate::layout::Layout::new(&work);
-    let mark = || std::fs::read_to_string(layout.runtime().join("mark")).unwrap_or_default();
-    write_area(&work.join("linux.old"), "old");
-    write_area(&work.join("linux.new"), "new");
-    settle(&layout);
-    assert_eq!(mark(), "old");
-    assert_eq!(leftovers(&work), [work.join("linux.new")]);
-    // an area in place stays, and a half emptied one is none
-    write_area(&work.join("linux.old"), "older");
-    settle(&layout);
-    assert_eq!(mark(), "old");
-    std::fs::remove_dir_all(layout.runtime()).unwrap();
-    std::fs::remove_dir_all(work.join("linux.old/usr")).unwrap();
-    settle(&layout);
-    assert!(!layout.runtime().exists());
-    // what did not go once is found again
-    std::fs::create_dir(work.join("linux.left-3")).unwrap();
-    assert_eq!(leftovers(&work).len(), 3);
     let _ = std::fs::remove_dir_all(&work);
 }
 

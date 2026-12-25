@@ -1,6 +1,6 @@
 # Stand
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: alle, die wissen wollen, was heute belegt ist
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: alle, die wissen wollen, was heute belegt ist
 
 Das **einzige** Dokument über den Stand. Offenes steht in [OFFEN-PLAN.md](OFFEN-PLAN.md). Jede Zeile nennt den höchsten Beleg mit
 Datum; die Stufen erklärt [ENTWICKLUNG.md](ENTWICKLUNG.md). Ein Beleg gilt für das genannte Abbild, nicht automatisch für `main`.
@@ -15,7 +15,7 @@ Datum; die Stufen erklärt [ENTWICKLUNG.md](ENTWICKLUNG.md). Ein Beleg gilt für
 | Kern | 6 | viele Prüfungen; mehrere schwere Fehler erst vom 23. bis 25.12.2026 gefunden und behoben |
 | Hardware und Treiber | 5 | ein Gerätetyp |
 | Installation, Update, Wiederherstellung | 7 | am Gerät zweimal vollständig bestanden |
-| Sicherheit | 6 | keine Prüfung von außen; die eigene Arbeit fand am 24. und 25.12.2026 noch 131 Fehler, 35 davon hoch |
+| Sicherheit | 6 | keine Prüfung von außen; die eigene Arbeit fand am 24. und 25.12.2026 noch 139 Fehler, 37 davon hoch |
 | Startkette und Schlüssel | 7 | Offline-Wurzel; am Gerät mit Prüfschlüssel |
 | Datensicherheit | 7 | 60 Stromausfälle ohne Verlust in QEMU |
 | Stabilität | 4 | 72 Stunden und Nachtläufe fehlen |
@@ -107,7 +107,7 @@ python3 tools/release/release-tor.py stand
 
 | Messgröße | Ziel | Lage am 25.12.2026 |
 |---|---|---|
-| Grüne Läufe auf `main` in Folge | 20 | 0; die längste Serie waren sechs |
+| Grüne Läufe auf `main` in Folge | 20 | 1 (bca20d3b8, PR #236); die längste Serie waren sechs |
 | Fehlerfreie Nächte in Folge | 14 | 0; alle sechs bisherigen Nachtläufe rot |
 
 Letzte bekannte Ursachen: Reste abgebrochener Läufe auf eigenen Läufern (Behebung mit PR #233) und unstete Prüfungen für Ton und Platten, für die

@@ -161,6 +161,7 @@ pub(super) fn present(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector:
 
 /// [`present`] with the time the dock gets to answer afterwards (0: only what is already there –
 /// the running picture must not hold the kernel up).
+#[allow(clippy::too_many_arguments)] // controller, link and channel are borrowed apart from the stream
 pub(super) fn present_then(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream: &mut Stream, header: &[u8; 26], records: &[u8], answer_ms: u64) -> Result<(), String> {
     let mut wire = Vec::with_capacity(records.len() + 128);
     if stream.frame >= 2 && stream.report_due {
@@ -177,6 +178,7 @@ pub(super) fn present_then(hc: &mut Hc, link: &mut Link, ch: &mut Channel, conne
 }
 
 /// Run the table that brings both connectors up (`black`: each connector's first frame).
+#[allow(clippy::too_many_arguments)] // as for `present_then`, with both connectors
 fn both_up(hc: &mut Hc, link: &mut Link, ch: &mut Channel, both: &mut [&mut Stream; 2], screens: [bool; 2], mode: &Timing, header: &[u8; 26], black: &[Vec<u8>; 2]) -> Result<(), String> {
     for (i, step) in BOTH_UP.into_iter().enumerate() {
         let done: Result<(), String> = (|| {

@@ -14,6 +14,8 @@
 //! * The person can go on at any moment: `stop` is asked ten times a second, and the helper is
 //!   ended at once. It also ends itself – when the app is gone, and when a question takes
 //!   longer than it may, whoever still waits for it.
+//! * A photo has a hundred megabytes of pixels: file and pixels lie in memory both share, and
+//!   each file gets a helper of its own ([`Readers`]).
 //!
 //! Wire, both ways: a length (four bytes, the lowest first) and so many bytes.
 
@@ -22,10 +24,13 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod helper;
+mod once;
 mod serve;
 
 pub use helper::{Helper, Lost};
-pub use serve::{serve, Limits};
+pub use once::{serve_once, Reader, Readers, Rooms};
+pub use serve::{serve, serve_sharing, Limits, Shared};
+pub use ultar_sys::memory::{Kept, Room};
 
 use std::io::{self, Read, Write};
 

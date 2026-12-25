@@ -4,8 +4,8 @@
 //! | Cell | Linux area | User | Network | Used for |
 //! |---|---|---|---|---|
 //! | `inspect` | read-only | `nobody` | none (own namespace) | `dpkg-deb --field` of a file |
-//! | `unpack` | new, writable | root of the cell, every kernel right dropped | none | the service unpacks a component; no program of the area runs, no `/proc`, no devices |
-//! | `clear` | writable, beside a root in memory | as `unpack` | none | the service empties an area |
+//! | `unpack` | new, writable | as `install` | none | the service unpacks a component itself |
+//! | `clear` | writable, beside a root in memory | as `install` | none | it empties an area |
 //! | `install` | writable | root of the cell, every kernel right dropped | none; with [`CellJob::net`] the kernel's barrier "internet only", to load packages, never to install them (`sources.rs`) | `apt-get install`/`remove`, `upgrade` |
 //!
 //! `inspect` and `install`: mount + pid namespaces, the area as `/` (`nosuid`, `nodev`),
@@ -305,6 +305,21 @@ pub fn install_caps() -> rustix::thread::CapabilitySet {
 /// cell keeps there.
 pub const CELL_CHOWN: u64 = 1 << 14;
 
+/// The Ultar kernel's right `late_files` (bit 19, `kernel/ultar-kern/src/ofile/late.rs`): `close`
+/// need not wait for the medium for the files made new in `linux.new`. Only the unpacking cell
+/// keeps it, in which nothing but this program runs; the service asks for all of them at once
+/// before the area gets its name (`component/place.rs`).
+pub const LATE_FILES: u64 = 1 << 19;
+
+/// The kernel rights the program in a cell keeps.
+const fn kept(mode: Mode) -> u64 {
+    match mode {
+        Mode::Inspect => 0,
+        Mode::Install | Mode::Clear => CELL_CHOWN,
+        Mode::Unpack => CELL_CHOWN | LATE_FILES,
+    }
+}
+
 /// Linux: cuts the bounding set (and with it what any program started here can ever
 /// get) to `keep`. The Ultar kernel has no capabilities (it answers `EINVAL`): its
 /// rights are dropped separately.
@@ -348,8 +363,7 @@ fn confine(mode: Mode) -> Result<(), SetupStep> {
         ultar_sys::switch_identity(&identity).map_err(|_| S::Identity)?;
     }
     if ultar {
-        // every right but `cell_chown` in the installation cell; none in the inspection cell
-        let keep = if mode == Mode::Inspect { 0 } else { CELL_CHOWN };
+        let keep = kept(mode);
         ultar_sys::ultar_drop_rights(!keep).map_err(|_| S::Rights)?;
         if ultar_sys::ultar_rights().map_err(|_| S::Rights)? & !keep != 0 {
             return Err(S::Rights);

@@ -54,10 +54,11 @@ struct Shown {
 }
 
 static STATE: spin::Mutex<Shown> = spin::Mutex::new(Shown { states: Vec::new(), plan: Vec::new() });
-/// The picture memory of the dock screens that are screens of their own: (dock, connector) and
-/// the number of its `/dev/fb<n>`. The memory stays for as long as the kernel runs – a program may
+/// A dock screen (dock, connector), the number of its `/dev/fb<n>` and its picture memory.
+type Own = ((u32, u8), u8, crate::efi::Framebuffer);
+/// The dock screens that are screens of their own. The memory stays for as long as the kernel runs – a program may
 /// still have it mapped when the dock is pulled.
-static OWN: spin::Mutex<Vec<((u32, u8), u8, crate::efi::Framebuffer)>> = spin::Mutex::new(Vec::new());
+static OWN: spin::Mutex<Vec<Own>> = spin::Mutex::new(Vec::new());
 static NEXT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// Why looks ended early, and frames sent (for the log): no dock lock, no screen, no picture memory, no controller lock, frames.
 static WHY: [core::sync::atomic::AtomicU32; 5] = [const { core::sync::atomic::AtomicU32::new(0) }; 5];
@@ -248,7 +249,7 @@ fn look_all(guard: &mut Shown, plan: &[((u32, u8), u8)]) {
     if guard.plan != plan {
         // a screen came or went, or shows another picture now: everything is owed again
         crate::heap::kernel(|| {
-            gone(&guard.plan, &plan);
+            gone(&guard.plan, plan);
             guard.states.clear();
             guard.plan = plan.to_vec();
         });

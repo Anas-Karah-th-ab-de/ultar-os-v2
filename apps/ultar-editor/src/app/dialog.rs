@@ -38,7 +38,7 @@ impl Editor {
             }
             Ask::Many => {
                 for name in self.unsaved_names() {
-                    self.ui.add(dialog, Text::new(Label::data(&name)))?;
+                    self.ui.add(dialog, Text::new(Label::name(&name)))?;
                 }
                 self.ui.add(dialog, muted("editor.ask.message"))?;
             }
@@ -53,7 +53,7 @@ impl Editor {
             Ask::Spell => {}
             Ask::Recover => {
                 let of = self.keep.found.as_ref().and_then(|f| f.name.clone());
-                let of = of.map_or_else(|| Label::key("editor.untitled"), |n| Label::data(&n));
+                let of = of.map_or_else(|| Label::key("editor.untitled"), |n| Label::name(&n));
                 self.ui.add(dialog, Text::new(of))?;
                 self.ui.add(dialog, muted("editor.recover.message"))?;
             }
@@ -77,10 +77,10 @@ impl Editor {
             .name()
             .unwrap_or_else(|| self.ui.translator().t("editor.untitled").into_owned());
         match ask {
-            Ask::Unsaved(_) => Label::key_with("editor.ask.title", &[("name", &name)]),
+            Ask::Unsaved(_) => Label::key_seen("editor.ask.title", &[("name", &name)]),
             Ask::Many => Label::key("editor.ask.many.title"),
             Ask::Name(_) => Label::key("editor.name.title"),
-            Ask::Outside(_) => Label::key_with("editor.outside.title", &[("name", &name)]),
+            Ask::Outside(_) => Label::key_seen("editor.outside.title", &[("name", &name)]),
             Ask::Find(_) => Label::key("editor.find.title"),
             Ask::Spell => Label::key("spell.title"),
             Ask::Recover => Label::key("editor.recover.title"),

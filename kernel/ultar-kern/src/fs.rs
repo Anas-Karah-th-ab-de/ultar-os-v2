@@ -3,6 +3,7 @@
 //! - FAT32/FAT16 lesen (lange Dateinamen) – Startpartition `ULTAR-EFI` oder ein ganzer FAT-Datenträger.
 //! - Arbeitsspeicher-Schicht: neue/geänderte Dateien landen im RAM (nicht dauerhaft) und überdecken FAT.
 //! - Geräte: /dev/null, /dev/zero, /dev/tty, /dev/console, /dev/urandom.
+//!
 //! Ein Dateibaum: Pfade werden zuerst im RAM, dann auf FAT gesucht.
 
 use crate::driver::BLOCK;
@@ -38,7 +39,7 @@ mod fs_turns;
 pub(crate) use fs_turns::Turns;
 #[path = "fs_long.rs"]
 mod fs_long;
-pub(crate) use fs_long::give_way;
+pub(crate) use fs_long::{give_way, one_piece};
 use fs_long::Long;
 
 /// What an entry of a directory is, as `d_type` of `getdents64` says it (the type bits of its mode, `mode >> 12`).
@@ -108,6 +109,7 @@ struct Fat {
     overwrite: bool,
 }
 
+#[allow(clippy::large_enum_variant)] // a handful of mounts at most; a box would cost every access a step
 enum Mnt {
     Fat(Fat),
     /// exFAT, read-only (`fs_exfat`)
@@ -1404,7 +1406,16 @@ pub fn store_file(path: &str, data: Arc<Vec<u8>>) -> bool {
 /// place is **not** kept in memory instead: `Err(-ENOSPC)` (no space) or `Err(-EIO)`, and the
 /// disk keeps the old content. RAM trees: `Err(-ENOSPC)` when their quota is exhausted.
 pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
-    let stored = store_file_inner(path, data, true);
+    store_whole(path, data, true)
+}
+
+/// Like [`store_file_res`], but an ext4 is not waited for (`ofile/late.rs`).
+pub fn store_file_late(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
+    store_whole(path, data, false)
+}
+
+fn store_whole(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(), i64> {
+    let stored = store_file_inner(path, data, durable);
     if stored.is_ok() {
         crate::ftime::touch(path);
         crate::bigfile::forget(path);
@@ -1421,11 +1432,7 @@ pub fn is_made(path: &str) -> bool {
 /// itself – that comes with what is written, with `fsync`, or a second later (`ext4/journal.rs`).
 /// The kernel's control files hold nothing to empty.
 pub fn store_empty(path: &str) -> Result<(), i64> {
-    let stored = store_file_inner(path, Arc::new(Vec::new()), false);
-    if stored.is_ok() {
-        crate::ftime::touch(path);
-        crate::bigfile::forget(path);
-    }
+    let stored = store_whole(path, Arc::new(Vec::new()), false);
     if is_made(path) { Ok(()) } else { stored }
 }
 

@@ -1,5 +1,6 @@
 //! The app's side: the helper process, one question at a time.
 
+use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
@@ -24,6 +25,7 @@ pub enum Lost {
 }
 
 /// The helper process. Dropping it ends it.
+#[derive(Debug)]
 pub struct Helper {
     child: Child,
     socket: UnixStream,
@@ -95,6 +97,21 @@ impl Helper {
     /// Starts `program` with the one argument `flag`, by which it knows that it is the helper
     /// (its `main` calls [`crate::serve`]).
     pub fn start(program: &Path, flag: &str) -> Result<Helper, Lost> {
+        Helper::sharing(program, flag, None, None)
+    }
+
+    /// As [`Helper::start`]; the helper shares memory with the app ([`crate::Shared`]): `question`
+    /// to read from, `answer` to write into. (They stand in for its standard error and output.)
+    pub fn sharing(
+        program: &Path,
+        flag: &str,
+        question: Option<&File>,
+        answer: Option<&File>,
+    ) -> Result<Helper, Lost> {
+        let handed = |memory: Option<&File>| match memory {
+            Some(memory) => memory.try_clone().map(Stdio::from),
+            None => Ok(Stdio::null()),
+        };
         let start = || {
             let (socket, theirs) = UnixStream::pair()?;
             socket.set_read_timeout(Some(TICK))?;
@@ -104,8 +121,8 @@ impl Helper {
                 .env_clear()
                 .current_dir("/")
                 .stdin(Stdio::from(OwnedFd::from(theirs)))
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
+                .stdout(handed(answer)?)
+                .stderr(handed(question)?)
                 .spawn()?;
             Ok::<_, io::Error>(Helper {
                 child,

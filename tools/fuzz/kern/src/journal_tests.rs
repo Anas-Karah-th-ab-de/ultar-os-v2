@@ -3,11 +3,11 @@
 //! Every such state must be whole – for e2fsck after it replayed the journal (as Linux does), and
 //! for the kernel's own replay – and hold what a `sync` had confirmed.
 //!
-//! Blocks that were taken for a change go out without an order of their own (`driver::write_new`): on a partition with
-//! checksums such a sector may be unreadable after a cut. Here it holds noise then: whoever read it would be found
-//! out.
+//! Blocks that were taken for a change, and the journal's own, go out without an order of their own
+//! (`driver::write_new`): on a partition with checksums such a sector may be unreadable after a cut. Here it holds
+//! noise for e2fsck, and the kernel gets an error like there: whoever counts on it is found out.
 
-use crate::driver::{mark, Told, TOLD};
+use crate::driver::{mark, Told, TOLD, TORN};
 use crate::writer_tests::{mkfs, mkfs_as, scratch, ONE};
 use crate::{disk, set_disk, Ext4, Ns, SECOND};
 use std::collections::{BTreeMap, BTreeSet};
@@ -162,15 +162,29 @@ fn times_fit(fs: &Ext4, h: &History, rounds: usize, synced: usize) -> Result<(),
     Ok(())
 }
 
+/// A disk after a power cut, and its sectors that cannot be read.
+struct Cut {
+    disk: Vec<u8>,
+    torn: BTreeSet<u64>,
+}
+
+impl Cut {
+    /// The kernel finds it so.
+    fn put_in(&self) {
+        set_disk(self.disk.clone());
+        TORN.lock().clone_from(&self.torn);
+    }
+}
+
 /// The disk after a power cut in the middle of the replay of `state`.
-fn replay_cut(state: &[u8], dice: &mut Dice) -> Vec<u8> {
-    set_disk(state.to_vec());
+fn replay_cut(state: &Cut, dice: &mut Dice) -> Cut {
+    state.put_in();
     *TOLD.lock() = Some(Vec::new());
     let opened = Ext4::probe(0, 0).is_some_and(|f| f.open_rw());
     let told = TOLD.lock().take().unwrap();
-    let mut out = state.to_vec();
+    let (mut out, mut torn) = (state.disk.clone(), state.torn.clone());
     if !opened {
-        return out;
+        return Cut { disk: out, torn };
     }
     let cut = dice.below(told.len() + 1);
     let safe = told[..cut].iter().rposition(|t| matches!(t, Told::Flush)).unwrap_or(0);
@@ -181,10 +195,11 @@ fn replay_cut(state: &[u8], dice: &mut Dice) -> Vec<u8> {
         for (k, s) in data.chunks(512).enumerate() {
             if i < safe || dice.below(2) == 0 {
                 out[(*lba as usize + k) * 512..][..512].copy_from_slice(s);
+                torn.remove(&(*lba + k as u64));
             }
         }
     }
-    out
+    Cut { disk: out, torn }
 }
 
 /// Counts of states with a finding: by e2fsck, by the kernel's own replay, by the contents.
@@ -240,13 +255,14 @@ impl<'a> Medium<'a> {
         }
     }
 
-    /// What a power cut may leave: of every sector not durable yet any version, or none.
-    fn cut(&self, dice: &mut Dice) -> Vec<u8> {
-        let mut state = self.fixed.clone();
+    /// What a power cut may leave: of every sector not durable yet any version, or none that can be read.
+    fn cut(&self, dice: &mut Dice) -> Cut {
+        let (mut state, mut torn) = (self.fixed.clone(), BTreeSet::new());
         for (s, v) in &self.open {
             let sector = &mut state[*s as usize * 512..][..512];
             if self.new.contains(s) && dice.below(2) == 0 {
                 sector.fill_with(|| dice.below(256) as u8);
+                torn.insert(*s);
                 continue;
             }
             let k = dice.below(v.len() + 1);
@@ -254,7 +270,7 @@ impl<'a> Medium<'a> {
                 sector.copy_from_slice(v[k - 1]);
             }
         }
-        state
+        Cut { disk: state, torn }
     }
 }
 
@@ -301,7 +317,7 @@ fn cuts(
         medium.take(&told[next..cut], flushes);
         next = cut;
         let state = medium.cut(&mut dice);
-        std::fs::write(&img, &state).unwrap();
+        std::fs::write(&img, &state.disk).unwrap();
         let mut say = |what: &str, e: String| {
             said += 1;
             if said <= 4 && flushes {
@@ -313,8 +329,7 @@ fn cuts(
             say("e2fsck", e);
         }
         // the kernel's own replay, itself cut somewhere and done again
-        let half = replay_cut(&state, &mut dice);
-        set_disk(half);
+        replay_cut(&state, &mut dice).put_in();
         let fs = Ext4::probe(0, 0).filter(|f| f.open_rw());
         let whole = fs.as_ref().ok_or("not opened".to_string()).and_then(|_| {
             std::fs::write(&img, disk()).unwrap();

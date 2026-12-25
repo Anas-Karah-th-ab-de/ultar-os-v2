@@ -329,7 +329,7 @@ pub fn ready(index: u8, reader: u32) -> bool {
         .iter()
         .find(|n| n.index == index)
         .and_then(|n| n.queues.iter().find(|(r, _)| *r == reader))
-        .map_or(true, |(_, q)| !q.is_empty())
+        .is_none_or(|(_, q)| !q.is_empty())
 }
 
 /// Events written to a USB node (remote control): queued like the keyboard's own.

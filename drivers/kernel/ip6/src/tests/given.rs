@@ -315,7 +315,7 @@ fn random_answers_do_no_harm() {
             let data: Vec<u8> = (0..next() % 60).map(|_| next() as u8).collect();
             m.extend(opt(kind, &data));
         }
-        if next() % 2 == 0 {
+        if next().is_multiple_of(2) {
             m.extend(ia(GIVEN, [next() as u32 >> 8, next() as u32 >> 8, next() as u32, next() as u32]));
         }
         m.truncate(m.len() - (next() % 3) as usize);

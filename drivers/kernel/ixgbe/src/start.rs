@@ -50,7 +50,7 @@ pub fn prepare(c: &mut impl Card) -> Result<[u8; 6], Fault> {
 
 /// Starts both rings; every receive descriptor but one belongs to the card.
 pub fn rings(c: &mut impl Card, r: &Rings) -> Result<(), Fault> {
-    c.write(SRRCTL, r.buffer / 1024 | SRRCTL_DROP);
+    c.write(SRRCTL, (r.buffer / 1024) | SRRCTL_DROP);
     queue(c, [RDBAL, RDBAH, RDLEN, RDH, RDT, RXDCTL], r.receive, r.entries, Fault::Receive)?;
     c.write(RDT, r.entries - 1);
     c.change(RXCTRL, 0, RXCTRL_ON);

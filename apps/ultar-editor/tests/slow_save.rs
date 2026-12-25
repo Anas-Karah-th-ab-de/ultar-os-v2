@@ -27,6 +27,15 @@ fn read(w: &World) -> String {
     std::fs::read_to_string(w.file()).unwrap()
 }
 
+/// Waits until the file is written: under load that takes longer.
+fn written(there: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !there() {
+        assert!(Instant::now() < end, "nothing was saved");
+        std::thread::sleep(SLOW);
+    }
+}
+
 /// The turns of the window until the save has ended.
 fn ended(e: &mut Editor) {
     let end = Instant::now() + Duration::from_secs(20);
@@ -239,9 +248,9 @@ fn a_button_that_is_held_outlives_the_end_of_the_save() {
     e.ui.layout();
     let (pos, button) = (e.ui.rect(undo).unwrap().center(), PointerButton::Primary);
     e.ui.handle(Event::PointerDown { pos, button });
-    std::thread::sleep(SLOW * 4);
+    written(|| read(&w) == "xold");
     e.poll_save().unwrap();
-    assert!(read(&w) == "xold" && e.saving(), "it ended, and that waits");
+    assert!(e.saving(), "it ended, and that waits");
     let actions = e.ui.handle(Event::PointerUp { pos, button }).actions;
     e.actions(actions).unwrap();
     assert_eq!(e.doc.buffer.text, "old");

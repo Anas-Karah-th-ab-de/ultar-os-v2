@@ -30,7 +30,7 @@ fn mark(user: &User) -> (IconId, ColorRole) {
 /// a device's name as the mesh reports it, else "an app".
 pub fn who(m: &Mobile, user: &User) -> Label {
     if !user.app {
-        return Label::data(&user.name);
+        return Label::name(&user.name);
     }
     let id = crate::program::bus_map::shell_id(&user.name);
     if let Some(app) = m.app(&id) {

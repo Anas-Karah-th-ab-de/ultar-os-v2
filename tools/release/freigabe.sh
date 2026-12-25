@@ -157,6 +157,7 @@ tore() {
   run doku python3 tools/doku-check.py
   run fmt cargo fmt --all --check
   run clippy cargo clippy --locked --workspace --all-targets -- -D warnings
+  run kern-clippy bash tools/ci/kern-clippy.sh
   run tests cargo test --locked --workspace
   run lizenzen python3 tools/ci/lieferkette.py
   run advisories cargo deny --locked check advisories bans sources

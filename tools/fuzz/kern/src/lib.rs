@@ -128,6 +128,7 @@ macro_rules! kprintln {
 
 /// Block devices: disks in memory, read and written in 512-byte sectors.
 pub mod driver {
+    use alloc::collections::BTreeSet;
     use alloc::string::String;
     use alloc::vec::Vec;
 
@@ -195,12 +196,30 @@ pub mod driver {
         }
     }
 
+    /// The sectors that were being written with [`write_new`] when the power went, on a partition with checksums:
+    /// none matches there until they are written again.
+    pub static TORN: spin::Mutex<BTreeSet<u64>> = spin::Mutex::new(BTreeSet::new());
+
+    /// Whether one of the sectors of `len` bytes from `lba` on is torn.
+    fn torn(lba: u64, len: usize) -> bool {
+        let sectors = lba..lba + len as u64 / 512;
+        TORN.lock().range(sectors).next().is_some()
+    }
+
     /// Reads whole sectors from `lba` on.
     pub fn read_dev(bl: &mut [Vec<u8>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<()> {
+        match read_torn(bl, disk, lba, buf)? {
+            true => Ok(()),
+            false => Err(String::from("integrity: block changed")),
+        }
+    }
+
+    /// The same where a torn sector is no damage: `Ok(false)`.
+    pub fn read_torn(bl: &mut [Vec<u8>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<bool> {
         let dev = bl.get(disk).ok_or_else(|| String::from("no such device"))?;
         let r = range(dev, lba, buf.len())?;
         buf.copy_from_slice(&dev[r]);
-        Ok(())
+        Ok(!torn(lba, buf.len()))
     }
 
     /// Writes whole sectors from `lba` on; drops the cached ext4 blocks they touch, as the kernel.
@@ -229,6 +248,8 @@ pub mod driver {
         let r = range(dev, lba, data.len())?;
         crate::kern::ext4::disk_written(disk, lba, data.len(), 512);
         dev[r].copy_from_slice(data);
+        let sectors = lba..lba + data.len() as u64 / 512;
+        TORN.lock().retain(|s| !sectors.contains(s));
         if let Some(t) = TOLD.lock().as_mut() {
             t.push(how(lba, data.to_vec()));
         }
@@ -381,6 +402,7 @@ pub mod msg {
 /// from the same state.
 pub fn set_disk(image: Vec<u8>) {
     kern::ext4::cache_clear();
+    driver::TORN.lock().clear();
     *driver::BLOCK.lock() = vec![image];
 }
 

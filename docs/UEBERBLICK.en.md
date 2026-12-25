@@ -1,6 +1,6 @@
 # Ultar OS – Overview
 
-Status: 2026-12-25 · Based on: `main` 1a8748b6 and PR #236 · For: investors, partners, customers, new staff
+Status: 2026-12-25 · Based on: `main` bca20d3b8 and PR #238 · For: investors, partners, customers, new staff
 
 Also in [German](UEBERBLICK.md) (reference version) and [Arabic](UEBERBLICK.ar.md). No prior knowledge needed.
 
@@ -73,7 +73,7 @@ Release 1 shipped as version 0.9.9 on 2026-12-20. The project rates its own prod
 |---|---|
 | Dependence on one person | The owner is solely responsible; there is no deputy |
 | One device type proven | Other PCs may start but are not approved |
-| No external review | All security audits so far are internal. Our own reviews on 24 and 25 December 2026 still found 131 defects, 35 of them rated high; the fixes ship with the next release |
+| No external review | All security audits so far are internal. Our own reviews on 24 and 25 December 2026 still found 139 defects, 37 of them rated high; the fixes ship with the next release |
 | Young project | This repository exists since 2026-11-22 and builds on a predecessor |
 | Licence of Ultar Office | The component is based on ibisOffice (AGPL-3.0); only this component is affected |
 

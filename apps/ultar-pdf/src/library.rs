@@ -8,7 +8,9 @@
 //! question reads for [`READ_FOR`] at most and says what it has not read yet; the next goes on.
 //! Nothing leaves the device here: the passages go to the caller, the helper alone (bus policy).
 
+use crate::apart::{self, Pdf};
 use crate::place::uri_of_entry;
+use crate::worker::{load, Source};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -17,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 use ultar_bus::messages::doc_actions::{Told, ERROR_ARGS};
 use ultar_i18n::arabic::normalize_for_search;
-use ultar_office::{code, docx, pdf::PdfDoc, sheet, xlsx};
+use ultar_office::{code, docx, sheet, xlsx};
 
 /// The areas looked through.
 const AREAS: [&str; 4] = ["documents", "downloads", "desktop", "home"];
@@ -42,7 +44,7 @@ const VERSION: u32 = 1;
 
 /// A passage and where it stands in its document: a page or paragraph number, a sheet's name.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-struct Passage {
+pub(crate) struct Passage {
     at: String,
     text: String,
 }
@@ -102,53 +104,66 @@ fn of_sheet(sheet: &sheet::Sheet, into: &mut Vec<Passage>) {
     cut(&sheet.name, &text.join(" ; "), into);
 }
 
-/// The passages of the document at `path`; none when it cannot be read.
+/// The passages of the document at `path`; none when it cannot be read. It is read in a process
+/// apart: a PDF that breaks its reader has those of the pages before.
 fn read(path: &Path, kind: &str) -> Vec<Passage> {
     let mut out = Vec::new();
-    let Ok(bytes) = std::fs::read(path) else {
+    let Ok(bytes) = load(Source::Path(path.to_path_buf())) else {
         return out;
     };
-    match kind {
-        "pdf" => {
-            let Ok(doc) = PdfDoc::open(bytes) else {
-                return out;
-            };
-            let mut len = 0;
-            for page in 0..doc.pages() {
-                let text = doc.page_text(page);
-                len += text.len();
-                cut(&(page + 1).to_string(), &text, &mut out);
-                if len > MAX_TEXT {
-                    break;
-                }
-            }
+    if kind != "pdf" {
+        return apart::passages(&bytes, kind);
+    }
+    let Ok(mut doc) = Pdf::open(bytes, "", &|| false) else {
+        return out;
+    };
+    let mut len = 0;
+    for page in 0..doc.sizes.len() {
+        let text = doc.text(page);
+        len += text.len();
+        cut(&(page + 1).to_string(), &text, &mut out);
+        if len > MAX_TEXT {
+            break;
         }
+    }
+    bounded(out)
+}
+
+/// The passages of the document `bytes`, which is no PDF (in the helper).
+pub(crate) fn passages(bytes: &[u8], kind: &str) -> Vec<Passage> {
+    let mut out = Vec::new();
+    match kind {
         "docx" => {
-            let doc = docx::read(&bytes).ok();
+            let doc = docx::read(bytes).ok();
             for (n, para) in doc.iter().flat_map(|d| d.paras()).enumerate() {
                 cut(&format!("¶{}", n + 1), &para.text(), &mut out);
             }
         }
         "xlsx" => {
-            let book = xlsx::read(&bytes).ok();
+            let book = xlsx::read(bytes).ok();
             for sheet in book.iter().flat_map(|b| &b.sheets) {
                 of_sheet(sheet, &mut out);
             }
         }
         _ => {
-            let (text, _, _) = code::decode(&bytes);
+            let (text, _, _) = code::decode(bytes);
             for (n, line) in text.lines().enumerate() {
                 cut(&format!("¶{}", n + 1), line, &mut out);
             }
         }
     }
+    bounded(out)
+}
+
+/// As many passages as are kept of one document.
+fn bounded(mut all: Vec<Passage>) -> Vec<Passage> {
     let mut room = MAX_TEXT;
-    out.retain(|p| {
+    all.retain(|p| {
         let fits = p.text.len() <= room;
         room -= if fits { p.text.len() } else { room };
         fits
     });
-    out
+    all
 }
 
 /// The documents below `areas`: address, path, kind and stamp.
@@ -237,11 +252,9 @@ impl Library {
                 rest += 1;
                 continue;
             }
-            // a damaged document must not end the service
-            let passages = std::panic::catch_unwind(|| read(path, kind)).unwrap_or_default();
             let document = Document {
                 stamp: *stamp,
-                passages,
+                passages: read(path, kind),
             };
             all += size(&document);
             self.documents.insert(uri.clone(), document);

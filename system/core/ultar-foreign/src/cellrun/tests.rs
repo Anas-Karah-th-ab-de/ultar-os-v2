@@ -10,6 +10,15 @@ fn the_cells_of_foreign_packages_are_filtered_on_the_ultar_kernel() {
 }
 
 #[test]
+fn only_the_cell_that_unpacks_keeps_the_right_to_later_files() {
+    assert_eq!(kept(Mode::Inspect), 0);
+    // what apt and dpkg close in the installation cell is on the medium, as everywhere
+    assert_eq!(kept(Mode::Install), CELL_CHOWN);
+    assert_eq!(kept(Mode::Clear), CELL_CHOWN);
+    assert_eq!(kept(Mode::Unpack), CELL_CHOWN | LATE_FILES);
+}
+
+#[test]
 fn mount_points_are_open_to_the_cell_whatever_the_umask() {
     use std::os::unix::fs::PermissionsExt;
     let root = std::env::temp_dir().join(format!("ultar-mp-{}", std::process::id()));

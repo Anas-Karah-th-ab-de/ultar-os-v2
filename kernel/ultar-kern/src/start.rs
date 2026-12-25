@@ -51,7 +51,9 @@ static SSH_BLICK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64:
 pub fn entwickler_nachsehen() {
     use core::sync::atomic::Ordering;
     let t = arch::uptime_ms();
-    if t.wrapping_sub(SSH_BLICK.load(Ordering::Relaxed)) < 2000 {
+    // (while somebody stores a large file the look waits: each lookup would stand behind a piece of it. Beside a slow
+    // stick that was up to 0.7 s of every two seconds until 25.12.2026)
+    if t.wrapping_sub(SSH_BLICK.load(Ordering::Relaxed)) < 2000 || !crate::fs::at_rest() {
         return;
     }
     SSH_BLICK.store(t, Ordering::Relaxed);
@@ -104,9 +106,9 @@ pub fn entwickler_starten() {
     }
     match crate::proc::spawn_hintergrund_als(prog, alloc::vec![String::from("ultar-sshd")], envp, crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER), LAUSCHER) {
         Ok(pid) => {
-            SSH_PID.store(pid as u64, core::sync::atomic::Ordering::Relaxed);
+            SSH_PID.store(pid, core::sync::atomic::Ordering::Relaxed);
             SSH_SEIT.store(arch::uptime_ms(), core::sync::atomic::Ordering::Relaxed);
-            kprintln!("{}", crate::msg::ssh_open(port, pid as u64, LAUSCHER, FENSTER));
+            kprintln!("{}", crate::msg::ssh_open(port, pid, LAUSCHER, FENSTER));
         }
         Err(e) => kprintln!("[entwickler] SSH-Zugang startet nicht: {e}"),
     }
@@ -314,6 +316,6 @@ pub fn partitions(n: usize) {
         let first = crate::le::u64_at(e, 32).unwrap_or(0);
         let last = crate::le::u64_at(e, 40).unwrap_or(0);
         let name: String = char::decode_utf16(e[56..128].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0)).map(|r| r.unwrap_or('?')).collect();
-        kprintln!("  {}  {:<16} {} MB", i + 1, name, (last - first + 1) * ss as u64 >> 20);
+        kprintln!("  {}  {:<16} {} MB", i + 1, name, ((last - first + 1) * ss as u64) >> 20);
     }
 }

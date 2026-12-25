@@ -6,7 +6,9 @@
 # A third disk is prepared to do harm: the chains of its folders run in a circle; it is read all the same, and soon.
 # So are two last sticks (stick_falsch.py): one names blocks of 256 bytes, one a configuration of 4 bytes; they are turned
 # away and the system goes on. In a second run with one processor a keyboard of 15 interfaces does not answer: it is waited for
-# seconds, not minutes. A hub of 120 ports stops answering: it is left alone.
+# seconds, not minutes. A hub of 120 ports stops answering: it is left alone. In a third run a stick is put in while a slow one is
+# written: it is mounted before the slow one is done, and the machine goes on. In a fourth, the keyboard that does not answer is set up by
+# a processor with nothing to do: a program that looks at its sockets all the time does not stand still for it (4.23).
 # Needs: mkfs.fat, mkfs.ext4, fsck.fat, e2fsck, mtools, debugfs, python3, the image from
 # `IMG=1 scripts/build-kern.sh`.
 set -uo pipefail
@@ -33,6 +35,7 @@ python3 tools/kern-test/stick_falsch.py "$T/falsch" 256 & sticks=$!
 python3 tools/kern-test/stick_falsch.py "$T/kurz" 512 4 & sticks="$sticks $!"
 python3 tools/kern-test/stick_falsch.py "$T/stumm" hub 120 > "$T/hub" & sticks="$sticks $!"
 python3 tools/kern-test/stick_falsch.py "$T/tasten" tastatur 15 > "$T/tastatur" & sticks="$sticks $!"
+python3 tools/kern-test/stick_falsch.py "$T/tasten2" tastatur 15 > "$T/tastatur2" & sticks="$sticks $!"
 trap 'kill $sticks 2>/dev/null; rm -rf "$T"' EXIT
 for _ in {1..50}; do [ -S "$T/falsch" ] && [ -S "$T/kurz" ] && [ -S "$T/stumm" ] && [ -S "$T/tasten" ] && break; sleep 0.1; done
 Q="-monitor unix:$T/mon,server,nowait -device qemu-xhci,id=xhci -drive file=$T/kreis.img,if=none,id=k,format=raw -device virtio-blk-pci,drive=k"
@@ -66,6 +69,12 @@ hub)
   echo "HUB $(($($b date +%s) - t))" ;;
 vorher) $b date +%s > /tmp/vorher ;;
 nachher) echo "STUMM $(($($b date +%s) - $($b cat /tmp/vorher)))" ;;
+doppelt)
+  $b dd if=/dev/zero of=$d/gross bs=1M count=24 conv=fsync 2> /dev/null &
+  $b sleep 2; echo "SCHREIBT"
+  for i in 1 2 3 4 5 6 7 8 9 10; do $b sleep 1; n=$($b grep -c " /media/usb" /proc/mounts); [ $n = 2 ] && break; done
+  $b kill -0 $! && echo "ZU-ZWEIT $n"
+  wait; echo "GROSS $($b wc -c < $d/gross) BEIDE-DA" ;;
 esac
 EOS
 cp "$IMG" "$T/esp.img"; mcopy -o -i "$T/esp.img" "$T/a.sh" ::/bin/wechsel.sh
@@ -84,6 +93,16 @@ MONITOR="$T/mon2" QARGS="$HUB" SMP=1 MEM=1024 WAIT="${WAIT:-60}" timeout 400 pyt
   "/bin/busybox sh /bin/wechsel.sh vorher" "!device_add usb-redir,id=ut,bus=xhci.0,chardev=tasten" "?device attached (Tastatur" \
   "/bin/busybox sh /bin/wechsel.sh nachher" \
   "!device_add usb-redir,id=uh,bus=xhci.0,chardev=stumm" "?Hub mit 120" "/bin/busybox sh /bin/wechsel.sh hub" >> "$LOG" 2>&1 || true
+truncate -s 64M "$T/langsam.img" "$T/zweiter.img"
+for k in langsam zweiter; do mkfs.fat -F 32 "$T/$k.img" > /dev/null; done
+ZWEI="-monitor unix:$T/mon3,server,nowait -device qemu-xhci,id=xhci -drive file=$T/zweiter.img,if=none,id=z,format=raw"
+ZWEI="$ZWEI -drive file=$T/langsam.img,if=none,id=l,format=raw,throttling.bps-write=1500000 -device usb-storage,bus=xhci.0,drive=l"
+MONITOR="$T/mon3" QARGS="$ZWEI" SMP=4 MEM=1024 WAIT="${WAIT:-60}" timeout 400 python3 tools/kern-test/qtest.py "$T/esp.img" \
+  "@/bin/busybox sh /bin/wechsel.sh doppelt" "?SCHREIBT" "!device_add usb-storage,id=u4,bus=xhci.0,drive=z" "?BEIDE-DA" >> "$LOG" 2>&1 || true
+FREI="-monitor unix:$T/mon4,server,nowait -device qemu-xhci,id=xhci -chardev socket,id=tasten,path=$T/tasten2"
+MONITOR="$T/mon4" QARGS="$FREI" SMP=2 MEM=1024 WAIT="${WAIT:-60}" timeout 400 python3 tools/kern-test/qtest.py "$T/esp.img" \
+  "@/bin/weckziel ruckfrei 20" "!device_add usb-redir,id=ut,bus=xhci.0,chardev=tasten" "?device attached (Tastatur" "?RUCKFREI" > "$T/frei" 2>&1 || true
+cat "$T/frei" >> "$LOG"
 fail=0
 want() { grep -aq -- "^$1" "$LOG" && echo "ok    $2" || { echo "FAIL  $2"; fail=1; }; }
 for k in fat ext4; do
@@ -107,6 +126,11 @@ n=$(grep -c ZURUECKGENOMMEN "$T/hub")
 [ "$n" -ge 3 ] && echo "ok    a request without an answer is taken back" || { echo "FAIL  a request without an answer is taken back ($n)"; fail=1; }
 want "HUB \([89]\|1[0-5]\)[^0-9]*$" "afterwards it is asked only now and then: eight seconds take $(grep -aoP '^HUB \K[0-9]+' "$LOG")"
 want "STUMM \(1\?[0-9]\|2[0-5]\)[^0-9]*$" "a keyboard of 15 interfaces that does not answer keeps the first processor seconds ($(grep -aoP '^STUMM \K[0-9]+' "$LOG"))"
+want "ZU-ZWEIT 2" "a stick that is put in while a slow one is written is mounted before that one is done"
+want "GROSS 25165824 BEIDE-DA" "the slow one is written to its end meanwhile"
+n=$(sed '/RUCKFREI/q' "$T/frei" | grep -ac "device attached (Tastatur") ms=$(grep -aoP 'WECKZIEL: \K[0-9]+(?= ms am laengsten)' "$T/frei")
+[ "$n" = 1 ] && [ "${ms:-99999}" -lt 2000 ] && echo "ok    a program that looks at its sockets does not set it up (longest look ${ms} ms)" \
+  || { echo "FAIL  a program that looks at its sockets does not set it up (longest look ${ms:-?} ms, $n set up)"; fail=1; }
 grep -aq "FALSCH" "$LOG" && { echo "FAIL  $(grep -a FALSCH "$LOG" | head -3)"; fail=1; }
 fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n" || { echo "FAIL  fsck.fat -n"; tail -5 "$T/f1"; fail=1; }
 # (no journal replay first: after a quiet moment the kernel has emptied it)

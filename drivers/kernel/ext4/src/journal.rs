@@ -321,12 +321,39 @@ impl Format {
     }
 }
 
+/// What was read at one place of the journal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Block {
+    /// Its bytes.
+    Read(Vec<u8>),
+    /// Something was being written there when the power went: a partition that keeps a checksum for
+    /// every sector has none that matches (the journal's blocks go to it without an order of their
+    /// own, `driver::write_new` of the kernel).
+    Torn,
+    /// The disk refused.
+    Failed,
+}
+
+impl Block {
+    /// The bytes of a block that must be there.
+    fn whole(self) -> Result<Vec<u8>, Refused> {
+        match self {
+            Block::Read(b) => Ok(b),
+            Block::Torn => Err(Refused::Damaged),
+            Block::Failed => Err(Refused::Device),
+        }
+    }
+}
+
+/// How far a walk that met a torn block looks for a commit block that must not be there.
+const LOOK: u32 = 4096;
+
 /// Why a journal was not replayed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
     /// A journal block could not be read, or a home block not written.
     Device,
-    /// A committed transaction holds a block whose checksum does not match.
+    /// A committed transaction holds a block whose checksum does not match, or that is torn.
     Damaged,
 }
 
@@ -341,8 +368,34 @@ struct Walk {
     sequence: u32,
 }
 
-/// Follows the transactions of the journal `s` from its start to the last committed one.
-fn walk(s: &Super, f: &Format, read: &mut dyn FnMut(u32) -> Option<Vec<u8>>) -> Result<Walk, Refused> {
+/// Whether transaction `sequence` or a later one has its commit block in one of the `rest` places from
+/// `at` on. It is written when all of its transaction is on the disk: a torn block before it is damage.
+fn committed(
+    s: &Super,
+    f: &Format,
+    read: &mut dyn FnMut(u32) -> Block,
+    at: u32,
+    rest: u32,
+    sequence: u32,
+) -> Result<bool, Refused> {
+    for k in 0..rest.min(LOOK) {
+        let b = match read(s.after(at, k)) {
+            Block::Read(b) => b,
+            Block::Torn => continue,
+            Block::Failed => return Err(Refused::Device),
+        };
+        let own = be32(&b, 8).unwrap_or(0);
+        if own.wrapping_sub(sequence) as i32 >= 0 && matches!(f.record(&b, own), Some(Record::Commit)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Follows the transactions of the journal `s` from its start to the last committed one. A torn block
+/// where the next record would stand ends it like one that holds something else: that transaction was
+/// being written.
+fn walk(s: &Super, f: &Format, read: &mut dyn FnMut(u32) -> Block) -> Result<Walk, Refused> {
     let mut out = Walk {
         sequence: s.sequence,
         ..Walk::default()
@@ -350,7 +403,16 @@ fn walk(s: &Super, f: &Format, read: &mut dyn FnMut(u32) -> Option<Vec<u8>>) -> 
     let (mut at, mut walked) = (s.start, 0u32);
     let (mut open, mut open_revoked) = (Vec::new(), Vec::new());
     while walked < s.maxlen - s.first {
-        let block = read(at).ok_or(Refused::Device)?;
+        let block = match read(at) {
+            Block::Torn => {
+                let rest = s.maxlen - s.first - walked;
+                match committed(s, f, read, at, rest, out.sequence)? {
+                    true => return Err(Refused::Damaged),
+                    false => break,
+                }
+            }
+            other => other.whole()?,
+        };
         let Some(record) = f.record(&block, out.sequence) else {
             break;
         };
@@ -386,7 +448,7 @@ fn walk(s: &Super, f: &Format, read: &mut dyn FnMut(u32) -> Option<Vec<u8>>) -> 
 pub fn replay(
     s: &Super,
     crc: Crc,
-    read: &mut dyn FnMut(u32) -> Option<Vec<u8>>,
+    read: &mut dyn FnMut(u32) -> Block,
     write: &mut dyn FnMut(u64, &[u8]) -> Option<()>,
 ) -> Result<(u32, u64), Refused> {
     let f = s.format(crc);
@@ -405,14 +467,14 @@ pub fn replay(
         if revoked.get(&tag.block).is_some_and(gone) {
             continue;
         }
-        let sum = f.data_sum(seq, &read(place).ok_or(Refused::Device)?);
+        let sum = f.data_sum(seq, &read(place).whole()?);
         if f.v3 && sum != tag.sum || !f.v3 && f.v2 && sum & 0xffff != tag.sum {
             return Err(Refused::Damaged);
         }
         last.insert(tag.block, (place, tag.flags));
     }
     for (block, (place, flags)) in &last {
-        let mut data = read(*place).ok_or(Refused::Device)?;
+        let mut data = read(*place).whole()?;
         if flags & ESCAPED != 0 {
             put(&mut data, 0, MAGIC);
         }
