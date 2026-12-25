@@ -359,11 +359,13 @@ Dateien, die sich nicht zeigen lassen, nennen den Grund; HEIC und AVIF gehören 
 Bekannte Grenze: Texterkennung, Zuschneiden und eigener Hintergrund sind unter Linux geprüft, auf echter Hardware noch nicht.
 
 ## app-media · Medien
-<!-- such: medien, musik, video, abspielen, player, film, untertitel, wiedergabeliste, lautstärke video, mp4 -->
+<!-- such: medien, musik, video, abspielen, player, film, untertitel, untertitel einschalten, wiedergabeliste, lautstärke video, mp4, srt, blu-ray, dvd -->
 
-Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Eine Datei öffnest du in Dateien oder mit „Öffnen…“ im leeren Fenster; Strg+O öffnet jederzeit eine andere. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Liegt neben einem Video eine .srt-Datei, erscheinen die Untertitel.
+Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Eine Datei öffnest du in Dateien oder mit „Öffnen…“ im leeren Fenster; Strg+O öffnet jederzeit eine andere. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Hat ein Video Untertitel, erscheinen sie von selbst.
 
 Unten stehen Lautstärke und Stumm (M) dieser App, Untertitel, Vollbild (F) und die Wiedergabeliste mit Zufall, Wiederholen und „Liste speichern“. Video spielt Medien als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Was sich nicht abspielen lässt, nennt den Grund.
+
+Untertitel nimmt Medien aus dem Film selbst (MP4, MKV) oder aus einer Datei mit demselben Namen daneben: .srt, .vtt, .ass, dazu die Untertitel von Blu-ray (.sup) und DVD (.idx und .sub zusammen). Text steht unter dem Film, die Bilder von Blu-ray und DVD liegen darüber. Der Knopf „Untertitel“ wählt die Sprache, schaltet sie aus oder nimmt eine andere Datei dazu. Sollen sie nie von selbst erscheinen, schalte in Einstellungen › Barrierefreiheit „Untertitel“ aus.
 
 ## app-camera · Kamera
 <!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen, zoom, selbstauslöser, zweite kamera, kamera wechseln, strichcode, barcode, wlan code scannen -->
@@ -770,7 +772,7 @@ Achtung: Hat ein anderes Programm die Datei geändert, während sie offen war, �
 ## fix-media · Video oder Musik spielt nicht
 <!-- such: video spielt nicht, film geht nicht, musik spielt nicht, kein bild video, kamera video abspielen, avi, format video -->
 
-Medien spielt Video als H.264 in MP4 und MKV und die AVI-Videos der Kamera; andere Formate (VP9, AV1, H.265) lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe den Regler der App und die Lautstärke des Systems (siehe „Kein Ton“). Untertitel kommen aus einer Datei neben dem Video (.srt, .vtt, .ass), aus der Videodatei selbst oder über „Untertiteldatei hinzufügen…“.
+Medien spielt Video als H.264 in MP4 und MKV und die AVI-Videos der Kamera; andere Formate (VP9, AV1, H.265) lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe den Regler der App und die Lautstärke des Systems (siehe „Kein Ton“). Fehlen Untertitel, hilft der Abschnitt „Medien“.
 
 ## fix-storage · Speicher voll
 <!-- such: speicher voll, platte voll, kein platz, festplatte voll, speicherplatz, aufräumen, platz schaffen -->

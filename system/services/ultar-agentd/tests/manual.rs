@@ -128,7 +128,7 @@ fn every_app_of_the_image_has_its_section() {
 }
 
 /// Typical questions of people, in their words, and the section that answers them.
-const GERMAN: [(&str, &str); 21] = [
+const GERMAN: [(&str, &str); 22] = [
     ("Wie lege ich einen zweiten Benutzer an?", "people"),
     (
         "Kannst du mir eine App für meine Kundentermine bauen?",
@@ -153,8 +153,9 @@ const GERMAN: [(&str, &str); 21] = [
     ("Was ist gerade auf meinem Bildschirm?", "helper-screen"),
     ("Wie ändere ich das Hintergrundbild?", "app-images"),
     ("Wie kann ich ein Foto zuschneiden?", "app-images"),
+    ("Wie schalte ich Untertitel ein?", "app-media"),
 ];
-const ENGLISH: [(&str, &str); 21] = [
+const ENGLISH: [(&str, &str); 22] = [
     ("how do I switch to another user", "people"),
     (
         "Can you build me an app for my customer appointments?",
@@ -179,8 +180,9 @@ const ENGLISH: [(&str, &str); 21] = [
     ("explain what is on my screen", "helper-screen"),
     ("how do I change the wallpaper", "app-images"),
     ("crop a photo", "app-images"),
+    ("the film has no subtitles", "app-media"),
 ];
-const ARABIC: [(&str, &str); 21] = [
+const ARABIC: [(&str, &str); 22] = [
     ("كيف أضيف مستخدمًا آخر", "people"),
     ("هل يمكنك بناء تطبيق لمواعيد عملائي؟", "workshop-wish"),
     ("لماذا لا يوجد صوت؟", "fix-sound"),
@@ -202,6 +204,7 @@ const ARABIC: [(&str, &str); 21] = [
     ("ماذا يوجد على شاشتي؟", "helper-screen"),
     ("كيف أغير الخلفية", "app-images"),
     ("كيف أقتص صورة", "app-images"),
+    ("كيف أظهر ترجمة الفيلم", "app-media"),
 ];
 
 #[test]

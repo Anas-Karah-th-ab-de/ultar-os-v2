@@ -53,6 +53,20 @@ Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart`, `ultar-desktop --test e2e_wallpaper`); am Gerät offen (OFFEN-PLAN 9.12).
 
+### Medien
+
+`ultar-media` spielt Musik, H.264 in MP4 und MKV und die AVI-Videos der Kamera (`platform/ultar-playback`, alles in Software).
+
+| Teil | Umsetzung |
+|---|---|
+| Untertitel als Text | Spuren in MP4 und MKV oder eine Datei daneben (`.srt`, `.vtt`, `.ass`, `.ssa`); die Zeile steht unter dem Film |
+| Untertitel als Bilder | Blu-ray (PGS: Spur in MKV oder `.sup`) und DVD (VobSub: Spur in MKV oder `.idx` mit `.sub`). `platform/ultar-subpictures` liest sie ohne fremden Code; ein Bild hat höchstens 4096 Punkte je Seite und 4 Millionen im Ganzen. Sie liegen an der Stelle der Scheibe über dem Film, in kleinen Fenstern größer. Suchen und Malen laufen neben dem Fenster |
+| Wiedergabeliste | rollt für sich: ab 640 Punkten Breite an der Seite, sonst unter dem Spieler. In einem Ordner mit Hunderten Dateien zeigt sie die 200 um die laufende |
+| Werkzeuge | unter 1024 Punkten nur die Zeichen; was an ist, hat ein zweites Zeichen daneben. Am Handy zwei Zeilen |
+
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-subpictures -p ultar-playback -p ultar-media`; ffmpeg liest die Prüfdateien und zeigt dasselbe Bild;
+Fuzz-Ziel `subpictures` in `tools/fuzz`); Film mit Ton am Gerät offen (OFFEN-PLAN 9.7a).
+
 ### Drucken
 
 Apps mit „Drucken“ setzen die Seiten selbst (`apps/ultar-printing`) und reichen PDF oder PWG-Raster über eine Pipe an `ultar-printd`.
@@ -133,7 +147,6 @@ Einen unsicheren Modus gibt es nicht. Die Laufzeiten sind signierte Komponenten 
 | Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
 | Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
 | Drucken: nur gegen einen Ersatzdrucker unter Linux geprüft | OFFEN-PLAN 11.20 |
-| Untertitel, die als Bilder im Film liegen | OFFEN-PLAN 9.7c |
 
 ## Prüfen
 

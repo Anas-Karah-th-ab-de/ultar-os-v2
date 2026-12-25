@@ -1,6 +1,7 @@
 # Tafeln Welle 4, Bereich Medien und Dokumente (Auftrag 24.12.2026): Editor, Drucken, PDF, Bilder, Kamera, Texterkennung,
 # Medien, App-Bausteine. Jede Tafel ist gebaut; „Entwurf Welle 4, Freigabe des Inhabers steht aus“ steht in jeder.
 # Bausteine und Werte wie die freigegebenen Tafeln (design/boards/gen.py); aufgerufen von entwuerfe.py.
+import re
 from gen import *
 from b7 import panel, mitem, msep
 from b8 import screen, apptitle, PW, PH
@@ -24,6 +25,7 @@ NEW = {
     'editor.spell': ('Checks the spelling from the caret on (F7).', '11.2'),
     'editor.closing': ('The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay.', '11.2'),
     'media.open': ('Asks for a file to play in the system picker, starting in the folder of the file that plays (Ctrl+O at any time). The button stands in the empty window and where a file cannot be played.', '9.7a'),
+    'media.jump': ('Ten seconds back or forward in the file (arrow keys; in Arabic the other way round).', '9.7c'),
     'images.prev': ('The picture before this one in its folder (arrow keys, Page Up).', '9.12'),
     'images.next': ('The picture after this one in its folder (arrow keys, Page Down).', '9.12'),
     'images.zoom': ('Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now.', '9.12'),
@@ -376,6 +378,73 @@ def DesktopOwnPicture():
 
 
 # ---------- Anschluss an entwuerfe.py ----------
+# ---------- 9.7c Medien: Untertitel, die als Bilder im Film liegen ----------
+def on_film(line, height):
+    """A line as the disc has it: its own letters, light with a dark edge in every theme, at its own place over the film."""
+    light, dark = sorted((str(t.text), str(t.raised)), key=lambda c: -int(c[1:3], 16))
+    edge = ', '.join(f'{x}em {y}em 0 {dark}' for x in (-.06, 0, .06) for y in (-.06, 0, .06) if x or y)
+    return f'<div style="position: absolute; inset-inline: 0; bottom: {height}; text-align: center; color: {light}; font-size: {f20}; font-weight: {w6}; text-shadow: {edge}">{tx(line)}</div>'
+
+
+def rail(name, percent, act_):
+    """A slider without its number (the time and the loudness stand beside it)."""
+    return re.sub(r'<span style="width: [^"]*text-align: end[^>]*>.*?</span></div>$', '</div>', slider(name, percent, act_))
+
+
+def player(line, width, height, narrow=False):
+    """The film with the line over it, the time, the commands and the tools; a phone has the tools in two rows."""
+    return column(stage(picture(on_film(line, '7%')), width, height), playback(narrow))
+
+
+def playback(narrow=False, subtitles=True):
+    seek = f'<div style="display: flex; align-items: center; gap: {s3}">{muted("0:41:12 / 1:48:30")}{rail(L("الموضع", "Position"), 38, "media.seek")}</div>'
+    steps = (ibtn(L('الملف السابق', 'Previous file'), 'prev', 'media.prev') + button('\u2066−10\u2069', 'media.jump', 'quiet', name=L('عشر ثوانٍ إلى الوراء', 'Ten seconds back'))
+             + button(L('إيقاف مؤقت', 'Pause'), 'media.play', 'primary', icon='pause') + button('\u2066+10\u2069', 'media.jump', 'quiet', name=L('عشر ثوانٍ إلى الأمام', 'Ten seconds forward'))
+             + ibtn(L('الملف التالي', 'Next file'), 'next', 'media.next'))
+    loud = f'<div style="display: flex; align-items: center; gap: {s2}; width: {g(48)}">{ibtn(L("كتم صوت الوسائط", "Mute media"), "volume", "media.mute")}{rail(L("صوت الوسائط", "Media volume"), 70, "media.volume")}</div>'
+    others = (ibtn(L('ترتيب عشوائي', 'Random order'), 'shuffle', 'media.shuffle') + ibtn(L('التكرار', 'Repeat'), 'repeat', 'media.repeat')
+              + ibtn(L('الترجمة', 'Subtitles'), 'subtitles', 'media.subtitles', active=subtitles) + ibtn(L('قائمة التشغيل', 'Play list'), 'apps', 'media.list', active=not subtitles) + ibtn(L('ملء الشاشة', 'Full screen'), 'max', 'media.fullscreen'))
+    row = lambda inner: f'<div style="display: flex; align-items: center; justify-content: center; gap: {s2}">{inner}</div>'
+    tools = row(loud) + row(others) if narrow else row(loud + others)
+    return f'<div role="toolbar" aria-label="{L("التحكّم بالتشغيل", "Playback")}" style="flex: none; padding: {s3}; display: flex; flex-direction: column; gap: {s3}">{seek}{row(steps)}{tools}</div>'
+
+
+def track_menu(*names):
+    items = ''.join(mitem(name, checkable=True, checked=on, a='media.subtitle.track') for name, on in names)
+    return panel(items + msep() + mitem(L('إضافة ملف ترجمة…', 'Add a subtitle file…'), 'plus', a='media.subtitle.track'), L('الترجمة', 'Subtitles'), width=70)
+
+
+@board('9.7c')
+def MediaPictures():
+    begin_('MediaPictures')
+    menu = track_menu(('بلا ترجمة', False), ('العربية · في الملف', True), ('Deutsch · في الملف', False), ('film.idx · English · بجانب الملف', False))
+    done_('الوسائط', MW, MH, appwindow('الوسائط', player('لا أحد يعرف إلى أين يمضي هذا الطريق.', '74%', '100%'), overlay=f'<div style="position: absolute; bottom: {g(14)}; inset-inline-end: {s3}; z-index: 6">{menu}</div>'),
+          'Medien · dunkel · Arabisch: Untertitel einer Blu-ray oder DVD liegen als Bild über dem Film, an der Stelle und in der Schrift der Scheibe; gewählt werden sie wie Text')
+
+
+@board('9.7c')
+def MediaPicturesPhone():
+    begin_('MediaPicturesPhone', 'light', False)
+    done_('Media', PW, PH, f'<div style="position: absolute; inset: 0; display: flex; background: {t.ground}">{player("Nobody knows where this road leads.", "100%", "34%", narrow=True)}</div>',
+          'Medien am Handy · hell · Englisch: im Hochformat wäre die Zeile zu klein zum Lesen; sie wird größer und bleibt am unteren Rand des Films')
+
+
+@board('9.7c')
+def MediaListPhone():
+    begin_('MediaListPhone')
+    def entry(name, now=False):
+        sign = f'<span style="width: {ic_s}; display: inline-flex; color: {t.acctext}">{ic("play", True) if now else ""}</span>'
+        return (f'<li><button{act("media.list.item", name)}{" aria-current=\"true\"" if now else ""} style="width: 100%; min-height: {tgt}; padding: {s1} {s3}; box-sizing: border-box; display: flex; align-items: center; gap: {s3}; '
+                f'border-radius: {r_ctl}; background: {t.hover if now else "transparent"}; font-weight: {w6}; text-align: start">{sign}{tx(name)}</button></li>')
+    head = f'<div style="display: flex; align-items: center; gap: {s2}">{select("هذا المجلد", "قائمة التشغيل", "media.list.choose")}<span style="flex: 1"></span>{button("حفظ القائمة", "media.list.save", "quiet")}</div>'
+    songs = ''.join(entry(name, name.startswith('لما')) for name in ('يا مال الشام.flac', 'لما بدا يتثنى.flac', 'زوروني.flac', 'البنت الشلبية.flac', 'نسم علينا الهوى.flac', 'قدك المياس.flac'))
+    pane = (f'<aside aria-label="قائمة التشغيل" style="flex: 2; min-height: 0; padding: {s3}; display: flex; flex-direction: column; gap: {s2}; background: {t.bar}; border-top: {HAIR} solid {t.line}">{head}'
+            f'<ul role="list" style="flex: 1; min-height: 0; margin: 0; padding: 0; overflow: hidden; list-style: none">{songs}</ul>{muted("24 ملفًا")}</aside>')
+    song = f'<div style="flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: {s2}; color: {t.mute}">{ic("media")}<span style="color: {t.text}; font-weight: {w6}">{tx("لما بدا يتثنى.flac")}</span></div>'
+    done_('الوسائط', PW, PH, f'<div style="position: absolute; inset: 0; display: flex; background: {t.ground}">{column(song, playback(True, subtitles=False), pane)}</div>',
+          'Medien am Handy · dunkel · Arabisch: die Wiedergabeliste steht unter dem Spieler und rollt für sich; ab 640 Punkten Breite steht sie an der Seite (Tafel MediaMusic)')
+
+
 # ---------- 9.14 Tabelle: was beim Speichern verloren geht ----------
 LOST = (('مخططات', 'charts'), ('صور', 'pictures'), ('تعليقات', 'comments'), ('قواعد الإدخال', 'rules for entries'), ('نطاقات مسمّاة', 'named areas'))
 LOOK = (('خلايا مدمجة', 'merged cells'), ('تنسيق شرطي', 'conditional formatting'), ('أجزاء مخفية (تصبح ظاهرة)', 'hidden parts (become visible)'), ('حدود', 'borders'), ('خطوط وأحجامها', 'fonts and sizes'))

@@ -3294,6 +3294,76 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 2 | الصور | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | board |
 | 3 | سلة المحذوفات | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | board |
 
+## MediaPictures (21)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | بلا ترجمة | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | board |
+| 2 | العربية · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | board |
+| 3 | Deutsch · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | board |
+| 4 | film.idx · English · بجانب الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | board |
+| 5 | إضافة ملف ترجمة… | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | board |
+| 6 | الموضع | `media.seek` | Position in the file; arrow keys step 10 s. | board |
+| 7 | الملف السابق | `media.prev` | Previous file of the list. | board |
+| 8 | عشر ثوانٍ إلى الوراء | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | Entwurf Welle 4 |
+| 9 | إيقاف مؤقت | `media.play` | Plays or pauses (Space). | board |
+| 10 | عشر ثوانٍ إلى الأمام | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | Entwurf Welle 4 |
+| 11 | الملف التالي | `media.next` | Next file of the list. | board |
+| 12 | كتم صوت الوسائط | `media.mute` | Mutes or unmutes this app. | board |
+| 13 | صوت الوسائط | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | board |
+| 14 | ترتيب عشوائي | `media.shuffle` | Switches random order on or off. | board |
+| 15 | التكرار | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | board |
+| 16 | الترجمة | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | board |
+| 17 | قائمة التشغيل | `media.list` | Shows or hides the play list at the end side. | board |
+| 18 | ملء الشاشة | `media.fullscreen` | Full screen (F); Esc leaves it. | board |
+| 19 | تصغير | `win.min` | Minimises the window. | board |
+| 20 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 21 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## MediaPicturesPhone (13)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Position | `media.seek` | Position in the file; arrow keys step 10 s. | board |
+| 2 | Previous file | `media.prev` | Previous file of the list. | board |
+| 3 | Ten seconds back | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | Entwurf Welle 4 |
+| 4 | Pause | `media.play` | Plays or pauses (Space). | board |
+| 5 | Ten seconds forward | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | Entwurf Welle 4 |
+| 6 | Next file | `media.next` | Next file of the list. | board |
+| 7 | Mute media | `media.mute` | Mutes or unmutes this app. | board |
+| 8 | Media volume | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | board |
+| 9 | Random order | `media.shuffle` | Switches random order on or off. | board |
+| 10 | Repeat | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | board |
+| 11 | Subtitles | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | board |
+| 12 | Play list | `media.list` | Shows or hides the play list at the end side. | board |
+| 13 | Full screen | `media.fullscreen` | Full screen (F); Esc leaves it. | board |
+
+## MediaListPhone (21)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | قائمة التشغيل | `media.list.choose` | Chooses a saved list or "This folder". | board |
+| 2 | حفظ القائمة | `media.list.save` | Saves the current list under a name (a file in Music). | board |
+| 3 | يا مال الشام.flac | `media.list.item` | Plays this entry; dragging changes the order. | board |
+| 4 | لما بدا يتثنى.flac | `media.list.item` | Plays this entry; dragging changes the order. | board |
+| 5 | زوروني.flac | `media.list.item` | Plays this entry; dragging changes the order. | board |
+| 6 | البنت الشلبية.flac | `media.list.item` | Plays this entry; dragging changes the order. | board |
+| 7 | نسم علينا الهوى.flac | `media.list.item` | Plays this entry; dragging changes the order. | board |
+| 8 | قدك المياس.flac | `media.list.item` | Plays this entry; dragging changes the order. | board |
+| 9 | الموضع | `media.seek` | Position in the file; arrow keys step 10 s. | board |
+| 10 | الملف السابق | `media.prev` | Previous file of the list. | board |
+| 11 | عشر ثوانٍ إلى الوراء | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | Entwurf Welle 4 |
+| 12 | إيقاف مؤقت | `media.play` | Plays or pauses (Space). | board |
+| 13 | عشر ثوانٍ إلى الأمام | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | Entwurf Welle 4 |
+| 14 | الملف التالي | `media.next` | Next file of the list. | board |
+| 15 | كتم صوت الوسائط | `media.mute` | Mutes or unmutes this app. | board |
+| 16 | صوت الوسائط | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | board |
+| 17 | ترتيب عشوائي | `media.shuffle` | Switches random order on or off. | board |
+| 18 | التكرار | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | board |
+| 19 | الترجمة | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | board |
+| 20 | قائمة التشغيل | `media.list` | Shows or hides the play list at the end side. | board |
+| 21 | ملء الشاشة | `media.fullscreen` | Full screen (F); Esc leaves it. | board |
+
 ## SheetLosses (5)
 
 | # | Element (accessible name) | Action | What it does | Ref |

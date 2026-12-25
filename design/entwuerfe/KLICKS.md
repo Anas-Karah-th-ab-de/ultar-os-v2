@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **108 Tafeln, 2127 klickbare Elemente**, davon 238 neue Aktionen.
+Gesamt: **111 Tafeln, 2182 klickbare Elemente**, davon 239 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -32,6 +32,9 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [ImagesOpening](vorschau/ImagesOpening.png) | 9.12 | Bilder · hell · Englisch: ein Bild braucht länger als eine Sekunde, zum Beispiel eine aufwendige Zeichnung – es lässt sich abbrechen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [ImagesEmpty](vorschau/ImagesEmpty.png) | 9.12 | Bilder ohne Bild · dunkel · Arabisch: „Öffnen…“ führt über die Systemauswahl weiter (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [DesktopOwnPicture](vorschau/DesktopOwnPicture.png) | 9.12 | Schreibtisch · dunkel · Arabisch: eigenes Bild als Hintergrund, auf den Bildschirm zugeschnitten; jeder Name steht auf einem eigenen Grund und bleibt lesbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 3 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [MediaPictures](vorschau/MediaPictures.png) | 9.7c | Medien · dunkel · Arabisch: Untertitel einer Blu-ray oder DVD liegen als Bild über dem Film, an der Stelle und in der Schrift der Scheibe; gewählt werden sie wie Text (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 21 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [MediaPicturesPhone](vorschau/MediaPicturesPhone.png) | 9.7c | Medien am Handy · hell · Englisch: im Hochformat wäre die Zeile zu klein zum Lesen; sie wird größer und bleibt am unteren Rand des Films (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [MediaListPhone](vorschau/MediaListPhone.png) | 9.7c | Medien am Handy · dunkel · Arabisch: die Wiedergabeliste steht unter dem Spieler und rollt für sich; ab 640 Punkten Breite steht sie an der Seite (Tafel MediaMusic) (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 21 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SheetLosses](vorschau/SheetLosses.png) | 9.14 | Tabelle · dunkel · Arabisch: beim Öffnen steht da, was ein Speichern verlieren würde – Inhalte, Aussehen, und was bleibt; aus der Leiste jederzeit wieder (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SheetLossesPhone](vorschau/SheetLossesPhone.png) | 9.14 | Tabelle am Handy · hell · Englisch: dieselbe Ansicht; was nicht hineinpasst, rollt, der Knopf bleibt stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 2 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [LeaveSession](vorschau/LeaveSession.png) | 1.6 | Desktop · dunkel · Arabisch: „Abmelden“ und „Benutzer wechseln“ (Menü Ein/Aus) beenden die Apps – die Frage nennt die offenen; ohne offene App entfällt sie. „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -413,6 +416,76 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 1 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
 | 2 | الصور | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
 | 3 | سلة المحذوفات | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+
+## MediaPictures (21)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | بلا ترجمة | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | vorhanden |
+| 2 | العربية · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | vorhanden |
+| 3 | Deutsch · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | vorhanden |
+| 4 | film.idx · English · بجانب الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | vorhanden |
+| 5 | إضافة ملف ترجمة… | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | vorhanden |
+| 6 | الموضع | `media.seek` | Position in the file; arrow keys step 10 s. | vorhanden |
+| 7 | الملف السابق | `media.prev` | Previous file of the list. | vorhanden |
+| 8 | عشر ثوانٍ إلى الوراء | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 9 | إيقاف مؤقت | `media.play` | Plays or pauses (Space). | vorhanden |
+| 10 | عشر ثوانٍ إلى الأمام | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 11 | الملف التالي | `media.next` | Next file of the list. | vorhanden |
+| 12 | كتم صوت الوسائط | `media.mute` | Mutes or unmutes this app. | vorhanden |
+| 13 | صوت الوسائط | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | vorhanden |
+| 14 | ترتيب عشوائي | `media.shuffle` | Switches random order on or off. | vorhanden |
+| 15 | التكرار | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | vorhanden |
+| 16 | الترجمة | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | vorhanden |
+| 17 | قائمة التشغيل | `media.list` | Shows or hides the play list at the end side. | vorhanden |
+| 18 | ملء الشاشة | `media.fullscreen` | Full screen (F); Esc leaves it. | vorhanden |
+| 19 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 20 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 21 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## MediaPicturesPhone (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Position | `media.seek` | Position in the file; arrow keys step 10 s. | vorhanden |
+| 2 | Previous file | `media.prev` | Previous file of the list. | vorhanden |
+| 3 | Ten seconds back | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 4 | Pause | `media.play` | Plays or pauses (Space). | vorhanden |
+| 5 | Ten seconds forward | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 6 | Next file | `media.next` | Next file of the list. | vorhanden |
+| 7 | Mute media | `media.mute` | Mutes or unmutes this app. | vorhanden |
+| 8 | Media volume | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | vorhanden |
+| 9 | Random order | `media.shuffle` | Switches random order on or off. | vorhanden |
+| 10 | Repeat | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | vorhanden |
+| 11 | Subtitles | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | vorhanden |
+| 12 | Play list | `media.list` | Shows or hides the play list at the end side. | vorhanden |
+| 13 | Full screen | `media.fullscreen` | Full screen (F); Esc leaves it. | vorhanden |
+
+## MediaListPhone (21)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | قائمة التشغيل | `media.list.choose` | Chooses a saved list or "This folder". | vorhanden |
+| 2 | حفظ القائمة | `media.list.save` | Saves the current list under a name (a file in Music). | vorhanden |
+| 3 | يا مال الشام.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 4 | لما بدا يتثنى.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 5 | زوروني.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 6 | البنت الشلبية.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 7 | نسم علينا الهوى.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 8 | قدك المياس.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 9 | الموضع | `media.seek` | Position in the file; arrow keys step 10 s. | vorhanden |
+| 10 | الملف السابق | `media.prev` | Previous file of the list. | vorhanden |
+| 11 | عشر ثوانٍ إلى الوراء | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 12 | إيقاف مؤقت | `media.play` | Plays or pauses (Space). | vorhanden |
+| 13 | عشر ثوانٍ إلى الأمام | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 14 | الملف التالي | `media.next` | Next file of the list. | vorhanden |
+| 15 | كتم صوت الوسائط | `media.mute` | Mutes or unmutes this app. | vorhanden |
+| 16 | صوت الوسائط | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | vorhanden |
+| 17 | ترتيب عشوائي | `media.shuffle` | Switches random order on or off. | vorhanden |
+| 18 | التكرار | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | vorhanden |
+| 19 | الترجمة | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | vorhanden |
+| 20 | قائمة التشغيل | `media.list` | Shows or hides the play list at the end side. | vorhanden |
+| 21 | ملء الشاشة | `media.fullscreen` | Full screen (F); Esc leaves it. | vorhanden |
 
 ## SheetLosses (5)
 

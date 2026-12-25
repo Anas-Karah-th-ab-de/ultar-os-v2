@@ -359,11 +359,13 @@ Files that cannot be shown name the reason; HEIC and AVIF are among them. When a
 Known limit: text recognition, cropping and your own background are tested under Linux, not yet on real hardware.
 
 ## app-media · Media
-<!-- such: media, music, video, play, player, movie, subtitles, playlist, video volume, mp4 -->
+<!-- such: media, music, video, play, player, movie, subtitles, turn on subtitles, playlist, video volume, mp4, srt, blu-ray, dvd -->
 
-Media plays music and videos: play, pause, seek with the slider, jumps and keys. You open a file in Files or with “Open…” in the empty window; Ctrl+O opens another one at any time. The other files of the folder make the playlist; after the end the next piece comes by itself. If an .srt file lies next to a video, the subtitles appear.
+Media plays music and videos: play, pause, seek with the slider, jumps and keys. You open a file in Files or with “Open…” in the empty window; Ctrl+O opens another one at any time. The other files of the folder make the playlist; after the end the next piece comes by itself. If a video has subtitles, they appear by themselves.
 
 Below are the volume and mute (M) of this app, subtitles, full screen (F) and the playlist with shuffle, repeat and “Save list”. Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. What cannot be played names the reason.
+
+Media takes subtitles from the film itself (MP4, MKV) or from a file of the same name next to it: .srt, .vtt, .ass, and the subtitles of a Blu-ray (.sup) or a DVD (.idx and .sub together). Text stands below the film, the pictures of a Blu-ray or DVD lie over it. The “Subtitles” button chooses the language, turns them off or adds another file. If they should never appear by themselves, turn off “Captions” in Settings › Accessibility.
 
 ## app-camera · Camera
 <!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos, zoom, self-timer, timer, second camera, switch camera, bar code, barcode, scan wifi code -->
@@ -770,7 +772,7 @@ Careful: if another program changed the file while it was open, "Save" overwrite
 ## fix-media · A video or music does not play
 <!-- such: video does not play, movie not working, music does not play, no picture video, play camera video, avi, video format -->
 
-Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera; other formats (VP9, AV1, H.265) it declines and names the reason. If there is no sound, check the slider of the app and the system volume (see "No sound"). Subtitles come from a file next to the video (.srt, .vtt, .ass), from the video file itself, or with “Add a subtitle file…”.
+Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera; other formats (VP9, AV1, H.265) it declines and names the reason. If there is no sound, check the slider of the app and the system volume (see "No sound"). If subtitles are missing, see the section “Media”.
 
 ## fix-storage · Storage full
 <!-- such: storage full, disk full, no space, hard disk full, storage space, clean up, free space -->

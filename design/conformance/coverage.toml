@@ -2800,6 +2800,13 @@ test = "apps/ultar-images/tests/window.rs"
 boards = "ImagesLeaving:2, ImagesMore:2"
 note = "Command::ZoomOut, Command::ZoomIn"
 
+[action."media.jump"]
+status = "ok"
+impl = "apps/ultar-media/src/app_bar.rs (jump), app.rs (seek_by)"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaListPhone:2, MediaPictures:2, MediaPicturesPhone:2"
+note = "Entwurf Welle 4; also the arrow keys"
+
 [action."media.open"]
 status = "ok"
 impl = "apps/ultar-media/src/app_open.rs (open_button, ask_file, open_handed)"
