@@ -102,7 +102,11 @@ mod tests {
         before.start(&mut c).unwrap();
         before.poll(&mut c);
         assert_eq!(before.tunnels.len(), 3, "{:?}", before.log);
-        // from now on it answers just in time, for any time it is given
+        // it names as many hop ids as there are, and from now on answers just in time, for any time it is given
+        for a in f.borrow_mut().routers[1].adapters.values_mut() {
+            a.space[5] |= 0x7ff;
+            a.path.resize(0x800 * 2, 0);
+        }
         let mut slow = |time, most| {
             late.set(time);
             let from = f.borrow().now;
