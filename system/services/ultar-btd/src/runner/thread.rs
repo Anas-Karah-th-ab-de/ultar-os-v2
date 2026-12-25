@@ -84,6 +84,10 @@ impl Thread {
     }
 
     pub(super) fn run(mut self, cfg: Config) {
+        // The first access may take seconds (an Intel controller gets its firmware). They are not
+        // taken from the time the controller has to answer the first command.
+        let _ = self.t.read(Duration::ZERO);
+        self.start = Instant::now();
         let mut host = Host::new(cfg, Bonds::load(&self.bonds_file));
         let over = loop {
             if let Err(over) = self.round(&mut host) {
