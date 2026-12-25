@@ -3167,6 +3167,8 @@ fn fd_events(p: &mut Proc, fd: i64, ev: u32, inp: bool, pending: u64) -> u32 {
         }
         FdKind::Kamera(k) => r(crate::svcdev::kamera::ready(k)),
         FdKind::Fb(_) => w(true),
+        // the kernel's log tells of new lines (POLLPRI; ofile/made.rs)
+        FdKind::File { of, .. } => ev & 5 | (ev & 2) * of.log_grew() as u32,
         _ => ev & 5,
     }
 }

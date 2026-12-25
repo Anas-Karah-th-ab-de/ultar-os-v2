@@ -66,7 +66,7 @@ pub enum Input {
     Delivery(Delivery),
     /// A bus request to the service `log`.
     Request(Box<IncomingRequest>),
-    /// Read the kernel log now (start, reload).
+    /// Read the kernel log now (start, reload, the kernel wrote into it).
     ReadKernel,
     /// Force the files to stable storage and answer when done.
     Sync(SyncSender<()>),

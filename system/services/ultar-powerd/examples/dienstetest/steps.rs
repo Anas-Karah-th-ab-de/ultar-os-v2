@@ -399,6 +399,7 @@ pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
     crate::helper::all(run)?;
     crate::test_mode::all(run)?;
     crate::load::check(run)?;
+    crate::journal::check(run)?;
     let out = call(&shell, &SignOut {}, "session.sign_out")?;
     if out.outcome != SessionOutcome::Done || locks.load(Ordering::SeqCst) == 0 {
         return Err(format!("sign out {:?}", out.outcome));

@@ -39,7 +39,7 @@ fail=0
 check() { grep -aq -- "$1" "$3" || { echo "FAIL  $2"; fail=1; }; }
 [ "$(grep -ac ' /media/usb[0-9-]* \(vfat\|exfat\|ext4\) rw ' "$LOG.1")" = 3 ] && echo "ok    three sticks mounted writable" || { echo "FAIL  /proc/mounts does not list three writable sticks"; grep -a "/media/" "$LOG.1" | head; fail=1; }
 [ "$(grep -ac '^GESCHRIEBEN ' "$LOG.1")" = 3 ] && echo "ok    written on all three" || { echo "FAIL  writing on the sticks"; grep -a "ORT\|GESCHRIEBEN\|Read-only\|error\|Fehler" "$LOG.1" | head -20; fail=1; }
-[ "$(grep -ac 'GROSSDATEI: GEHALTEN OK' "$LOG.1")" = 3 ] && echo "ok    a large file removed or replaced while it is read stays what the reader opened, on all three" || { echo "FAIL  a reader sees blocks of another file"; grep -a "GROSSDATEI" "$LOG.1" | head -15; fail=1; }
+[ "$(grep -ac 'GROSSDATEI: GEHALTEN OK' "$LOG.1")" = 3 ] && echo "ok    a large file removed or replaced while it is read stays what the reader opened, on all three" || { echo "FAIL  large files held open (removed, replaced, fstat)"; grep -a "GROSSDATEI: FAIL" "$LOG.1" || grep -a "GROSSDATEI" "$LOG.1" | tail -15; fail=1; }
 fstype() { case $1 in fat) echo vfat ;; *) echo "$1" ;; esac; }
 fsck_all() { # what
   fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n $1" || { echo "FAIL  fsck.fat -n $1"; tail -8 "$T/f1"; fail=1; }
