@@ -20,6 +20,7 @@ use ultar_desktop::shell::Outcome;
 use ultar_desktop::view::Look;
 use ultar_desktop::view::Target;
 use ultar_i18n::Lang;
+use ultar_lock_core::notes::Waiting;
 use ultar_ui::geom::Size;
 use ultar_ui::snapshot::Image;
 use ultar_ui::tokens::ThemeKind;
@@ -138,7 +139,9 @@ fn lock_screens(lang: Lang, theme: ThemeKind, problems: &mut Vec<String>) {
     let t = LocalTime::at(BOARD_MS, 0);
     let mut s = LockState {
         user: Some(user()),
-        notes: vec![("org.ultar.phone".into(), 1), ("org.ultar.store".into(), 1)],
+        notes: ["org.ultar.phone", "org.ultar.store"]
+            .map(|app| Waiting::of(app, 1))
+            .into(),
         ..LockState::default()
     };
     s.locked();

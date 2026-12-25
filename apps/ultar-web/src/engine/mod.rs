@@ -373,6 +373,12 @@ pub trait WebEngine {
     fn edit(&mut self, _tab: TabId, _command: page_ui::EditCommand) -> Result<(), EngineError> {
         Ok(())
     }
+    /// Puts `text` (at most [`page_ui::MAX_COPIED`] bytes) into the page's focused field as a
+    /// paste does: line breaks stay where the field has several lines and become spaces where it
+    /// has one; the page gets no key press, so nothing is sent by it. `false`: this engine cannot.
+    fn insert_text(&mut self, _tab: TabId, _text: &str) -> Result<bool, EngineError> {
+        Ok(false)
+    }
     /// Downloads an address of the tab's page (the context menu's "save picture"); it comes
     /// back as an ordinary download. `false`: this engine cannot.
     fn download(&mut self, _tab: TabId, _url: &str) -> Result<bool, EngineError> {

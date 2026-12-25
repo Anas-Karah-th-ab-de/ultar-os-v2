@@ -18,6 +18,9 @@ path = "src/bin/ultar-calendard.rs"
 ultar-bus = { path = "../../core/ultar-bus" }
 ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
+# time zones, repetition rules and occurrences (OFFEN-PLAN 11.23a: rrule, chrono-tz)
+ultar-ical = { path = "../../core/ultar-ical" }
+ultar-i18n = { path = "../../core/ultar-i18n" }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

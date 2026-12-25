@@ -156,6 +156,7 @@ impl ForeignService {
 
     pub(crate) fn save(&self, bus: &Bus<'_, Self>) -> bool {
         self.forget_size();
+        crate::symbol::refresh(&self.state.apps);
         let saved = self.state.save(&self.ctx.layout.state()).is_ok();
         if !saved {
             bus.log(Record::new(Level::Error, "foreign.state_not_saved"));
@@ -315,7 +316,7 @@ impl ForeignService {
         self.once.retain(|(id, _)| id != &record.id);
         self.withdraw_notes(&record.id, bus);
         if !record.icon.is_empty() {
-            let _ = std::fs::remove_file(&record.icon);
+            crate::symbol::remove(std::path::Path::new(&record.icon));
         }
         self.save(bus);
         let windows = matches!(
@@ -432,6 +433,8 @@ impl Service for ForeignService {
         if self.ctx.layout.ensure().is_err() {
             bus.log(Record::new(Level::Error, "foreign.root_not_usable"));
         }
+        // apps installed before there were raw symbols
+        crate::symbol::refresh(&self.state.apps);
         // an area replaced before the last start is emptied now, before any app of it runs
         let root = &self.ctx.layout.root;
         if ["linux.old", "linux.new"]

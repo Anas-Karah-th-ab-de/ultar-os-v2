@@ -201,4 +201,4 @@ phone.ring.unblock = Freigeben
 phone.ring.unblock.named = Freigeben: { $number }
 phone.ring.block.number = Nummer sperren
 phone.ring.block = Sperren
-phone.ring.rights = App-Rechte und Mitteilungen
+phone.ring.rights = App-Rechte und Benachrichtigungen

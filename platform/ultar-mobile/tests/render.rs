@@ -4,6 +4,7 @@
 mod common;
 
 use common::*;
+use ultar_lock_core::notes::Waiting;
 use ultar_mobile::click::Click;
 use ultar_mobile::model::Screen;
 use ultar_ui::snapshot::render;
@@ -164,7 +165,7 @@ fn the_lock_program_screens() {
             };
             let cover = Cover {
                 now: ultar_mobile::model::time::LocalTime::at(SAMPLE_MS, 0),
-                counts: vec![("org.ultar.phone".into(), 2)],
+                waiting: vec![Waiting::of("org.ultar.phone", 2)],
                 torch: None,
                 apps: &apps,
                 camera: false,

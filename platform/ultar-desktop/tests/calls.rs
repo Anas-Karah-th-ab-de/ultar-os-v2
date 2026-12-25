@@ -319,6 +319,7 @@ fn mirrored(h: &mut Harness) {
             timestamp_ms: BOARD_MS,
             sender: "mesh".into(),
             post,
+            show: Default::default(),
         };
         h.shell.d.notes.add(posted);
         h.shell.d.notes.show_banner(id, BOARD_MS);

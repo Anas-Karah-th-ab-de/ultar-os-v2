@@ -393,3 +393,52 @@ fn a_tooltip_stays_inside_the_surface_and_disappears_with_its_widget() {
         "a changed text is not shown stale"
     );
 }
+
+/// Found at the device (G1, 24.12.2026): "Add user" and "New contact" named their own gap, and
+/// title, fields and buttons stuck to the edge of the card.
+#[test]
+fn a_dialog_keeps_the_space_inside_its_card_with_another_arrangement() {
+    use ultar_ui::layout::{Flex, Padding};
+    use ultar_ui::tokens::Space;
+    let gap = Flex::column().gap(Space::S12);
+    for (dialog, inside) in [
+        (Dialog::new(Label::key("a")), Space::S24),
+        (Dialog::new(Label::key("a")).flex(gap), Space::S24),
+        (Dialog::sheet(Label::key("a")).flex(gap), Space::S24),
+        (Dialog::panel(Label::key("a")).flex(gap), Space::S16),
+        (
+            Dialog::new(Label::key("a")).flex(gap.padding(Padding::all(Space::S16))),
+            Space::S16,
+        ),
+    ] {
+        for lang in [Lang::Ar, Lang::En] {
+            let mut ui = common::ui(lang, ThemeKind::Dark, SURFACE);
+            let root = ui.root();
+            let anchor = ui.add(root, Button::new(Label::key("b"))).unwrap();
+            let id = ui.add(root, dialog.clone()).unwrap();
+            ui.add(id, TextField::new(Label::key("c"))).unwrap();
+            ui.add(id, Button::new(Label::key("d"))).unwrap();
+            match dialog.kind {
+                ultar_ui::widgets::DialogKind::Panel => ui.open_panel(id, anchor).unwrap(),
+                _ => ui.open_dialog(id).unwrap(),
+            }
+            let inset = ui.dialog_inset().unwrap();
+            assert!(inset >= inside.points() - 0.5, "{:?} {inset}", dialog.kind);
+        }
+    }
+}
+
+/// A title longer than a phone is wide stands on two lines instead of being cut at the edge.
+#[test]
+fn the_title_of_a_dialog_wraps_on_a_narrow_surface() {
+    let mut ui = common::ui(Lang::En, ThemeKind::Dark, Size::new(320.0, 560.0));
+    let root = ui.root();
+    let long = "Pair with a device that is near this one now";
+    let id = ui.add(root, Dialog::new(Label::data(long))).unwrap();
+    ui.add(id, Button::new(Label::key("d"))).unwrap();
+    ui.open_dialog(id).unwrap();
+    let (_, drawn) = ultar_ui::audit::record(|| ultar_ui::snapshot::render(&mut ui));
+    let title = drawn.texts.iter().find(|t| t.text.contains("Pair")).unwrap();
+    assert!(title.lines.len() == 2 && !title.truncated, "{title:?}");
+    assert!(ultar_ui::audit::problems(&drawn).is_empty());
+}

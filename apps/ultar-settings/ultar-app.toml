@@ -34,6 +34,9 @@ bus         = [
     "settings.history", "settings.undo", "settings.list", "settings.get", "settings.set", "settings.confirm",
     "settings.revert", "hears:security.state", "hears:settings.changed", "hears:settings.pending",
     "hears:settings.pending_resolved",
+    # write_state: a changed value that could not be written is said on every page (OFFEN-PLAN 1.6 c).
+    # reader.state: whether the screen reader has a voice for the language.
+    "hears:settings.write_state", "hears:reader.state",
     # Drivers and hardware (switch and rollback are confirmed by devd), firmware updates; devices.identity, modem.imei:
     # the device code, serial number and IMEI on the About page (docs/DEVICE-IDENTITY.md §12: only here and on *#06#
     # of the phone – every other app sees just its own per-app id).
@@ -44,7 +47,7 @@ bus         = [
     "display.identify", "display.detect", "display.apply", "display.keep", "display.revert",
     "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs",
     "audio.set_input", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps",
-    "audio.forget_mic", "camera.apps", "camera.forget", "hears:display.outputs", "hears:audio.state",
+    "audio.routes", "audio.set_call_device", "audio.set_app_output", "audio.forget_mic", "camera.apps", "camera.forget", "hears:display.outputs", "hears:audio.state",
     "hears:power.state", "hears:audio.level",
     # Network, Bluetooth, VPN; the rules per app and what each app moves (net.app_rules, net.rates), one Wi-Fi card's
     # connection (net.leave), IPv6, the sign-in to a network with 802.1X (join_sign_in, set_wired_sign_in).

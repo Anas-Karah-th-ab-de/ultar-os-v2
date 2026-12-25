@@ -4,7 +4,6 @@
 //! transparent background) and go out as `Argb8888`.
 
 use crate::Tree;
-use ultar_i18n::Direction;
 use ultar_surface::client::{Client, ClientError, Window};
 use ultar_surface::proto::{Configure, Event, Rect};
 use ultar_surface::ui::{device_size, Contacts};
@@ -88,11 +87,10 @@ impl<T: Tree> HostSurface<T> {
         let ui = self.view.ui_mut();
         ui.set_scale(scale).map_err(|_| ClientError::InvalidSize)?;
         ui.set_size(size).map_err(|_| ClientError::InvalidSize)?;
-        ui.set_direction(if c.rtl {
-            Direction::Rtl
-        } else {
-            Direction::Ltr
-        });
+        // the direction is the language's the tree speaks, never the compositor's (`c.rtl`):
+        // the last configure came before a language change (an English question read from
+        // right to left, found 24.12.2026 in QEMU)
+        ui.set_direction(ui.env().lang.direction());
         let sized = Configure {
             width: size.w.round() as u32,
             height: size.h.round() as u32,

@@ -17,7 +17,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::agent_memory::ForgetReply;
-use ultar_bus::messages::auth::{Outcome as AuthOutcome, Secret};
+use ultar_bus::messages::auth::Outcome as AuthOutcome;
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirmReply};
 use ultar_bus::messages::docsign::DocSignReply;
 use ultar_bus::messages::print::PrintAnswer;
@@ -34,6 +34,7 @@ use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
 
 mod asks;
+mod typed;
 
 /// Longest wait for the compositor's window list before a question that offers them shows.
 const WINDOWS_WITHIN_MS: u64 = 300;
@@ -186,6 +187,11 @@ impl DialogApp {
         self.call_band.show(&mut self.host, self.look)?;
         self.host.draw()?;
         Ok(())
+    }
+
+    /// The tree of the question on the screen (tests).
+    pub fn shown_view(&self) -> Option<&crate::view::View> {
+        self.host.view(self.shown?.0)
     }
 
     fn ask(&mut self, question: Question, call: Option<IncomingRequest>) {
@@ -383,50 +389,6 @@ impl DialogApp {
             | (Some(Target::Password), ActionKind::Submitted) => self.submit(id, now),
             _ => Vec::new(),
         }
-    }
-
-    /// The number typed for a Bluetooth device: six digits answer; anything else empties the
-    /// field and the question stays.
-    fn submit_passkey(&mut self, id: SurfaceId) -> Vec<DialogEffect> {
-        let Some(view) = self.host.view_mut(id) else {
-            return Vec::new();
-        };
-        let Some(field) = view.node(&Target::Password) else {
-            return Vec::new();
-        };
-        let text = view.ui.text(field).unwrap_or_default().to_owned();
-        let _ = view.ui.set_text(field, "");
-        self.dialogs.submit_passkey(&text).unwrap_or_default()
-    }
-
-    /// Takes what was typed for a drive out of the fields (wiped).
-    fn submit_drive_password(&mut self, id: SurfaceId) -> Vec<DialogEffect> {
-        let Some(view) = self.host.view_mut(id) else {
-            return Vec::new();
-        };
-        let mut take = |target: Target| {
-            let Some(field) = view.node(&target) else {
-                return Secret::default();
-            };
-            let text = view.ui.text(field).unwrap_or_default().to_owned();
-            let _ = view.ui.set_text(field, "");
-            Secret::new(text)
-        };
-        let (first, second) = (take(Target::Password), take(Target::PasswordAgain));
-        self.dialogs.submit_drive_password(first, &second)
-    }
-
-    /// Takes the password out of the field (wiped) for `auth.verify`.
-    fn submit(&mut self, id: SurfaceId, now: u64) -> Vec<DialogEffect> {
-        let Some(view) = self.host.view_mut(id) else {
-            return Vec::new();
-        };
-        let Some(field) = view.node(&Target::Password) else {
-            return Vec::new();
-        };
-        let secret = Secret::new(view.ui.text(field).unwrap_or_default().to_owned());
-        let _ = view.ui.set_text(field, "");
-        self.dialogs.submit_password(secret, now)
     }
 
     /// Shows the current question (a new surface for a new question: its frame title
