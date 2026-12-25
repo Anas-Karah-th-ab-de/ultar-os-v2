@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use ultar_bus::messages::docsign::{SignOutcome, SignPdf};
 use ultar_bus::{BusError, ErrorCode};
-use ultar_svckit::testkit::WAIT;
+use ultar_svckit::testkit::{wait_until, WAIT};
 
 #[test]
 fn nothing_is_signed_without_the_yes_and_the_yes_signs_in_the_persons_name() {

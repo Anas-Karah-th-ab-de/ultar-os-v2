@@ -28,6 +28,7 @@ identity = "system.notifyd"
 register = ["notify"]
 "#;
 
+const IDS: [&str; 3] = ["system.foreign", "system.launcher", "system.notifyd"];
 const GAME: &str = "foreign.apk-game";
 
 struct Scene {
@@ -39,11 +40,7 @@ struct Scene {
 
 /// A device whose kernel says that `room` MiB of a process fit below 2 GiB.
 fn device(tag: &str, room: &str) -> Scene {
-    let world = World::new(
-        tag,
-        POLICY,
-        &["system.foreign", "system.launcher", "system.notifyd"],
-    );
+    let world = World::new(tag, POLICY, &IDS);
     let root = world.subdir("foreign");
     let game = AppRecord {
         id: GAME.into(),

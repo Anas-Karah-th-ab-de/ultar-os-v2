@@ -435,12 +435,7 @@ impl Link {
                 };
                 c.call(&invoke, CALL).map(|_| ())
             }
-            Effect::ClearNotes(ids) => {
-                for id in ids {
-                    let _ = c.call(&notify::Dismiss { id: *id }, CALL);
-                }
-                Ok(())
-            }
+            Effect::ClearNotes(ids) => self.clear_notes(ids),
             e @ (Effect::WifiScan
             | Effect::WifiJoin { .. }
             | Effect::WifiDisconnect
@@ -452,6 +447,13 @@ impl Link {
             // Sent by the shell itself (`send`): its answer changes the model.
             Effect::Unlock | Effect::MeshSend { .. } | Effect::Window(..) => Ok(()),
         };
+    }
+
+    fn clear_notes(&self, ids: &[u64]) -> Result<(), ultar_bus::BusError> {
+        for id in ids {
+            let _ = self.client.call(&notify::Dismiss { id: *id }, CALL);
+        }
+        Ok(())
     }
 
     /// The effects of the power menu.
