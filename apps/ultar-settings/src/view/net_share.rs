@@ -38,7 +38,10 @@ pub fn state_key(h: &Hotspot) -> &'static str {
 /// The ports to choose from, and whether each is Wi-Fi: those the service names, and the chosen one
 /// when it is none of them just now (`None`: unplugged, or it carries the internet).
 pub fn ports(h: &Hotspot) -> Vec<(String, Option<bool>)> {
-    let named = h.cards.iter().map(|c| (c.interface.clone(), Some(c.wireless)));
+    let named = h
+        .cards
+        .iter()
+        .map(|c| (c.interface.clone(), Some(c.wireless)));
     let mut all: Vec<_> = named.collect();
     if let Some(name) = h.settings.interface.as_ref() {
         if !all.iter().any(|(n, _)| n == name) {
@@ -51,7 +54,10 @@ pub fn ports(h: &Hotspot) -> Vec<(String, Option<bool>)> {
 /// The place of the chosen port among [`ports`]: the first until the person has chosen.
 pub fn chosen(h: &Hotspot) -> usize {
     let name = h.settings.interface.as_deref();
-    ports(h).iter().position(|(n, _)| Some(n.as_str()) == name).unwrap_or(0)
+    ports(h)
+        .iter()
+        .position(|(n, _)| Some(n.as_str()) == name)
+        .unwrap_or(0)
 }
 
 fn port_label((name, wireless): &(String, Option<bool>)) -> Label {
@@ -76,7 +82,10 @@ fn wifi(cx: &mut Cx<'_>, card: NodeId, h: &Hotspot) -> Result<(), UiError> {
     let named = [h.network.as_deref(), Some(h.settings.ssid.as_str())];
     let name = named.into_iter().flatten().find(|n| !n.is_empty());
     let name = name.map_or_else(|| k("app.settings.net.share.wifi.default"), Label::data);
-    let row = cx.ui.add(card, Row::new(k("app.settings.net.share.wifi")).sublabel(name))?;
+    let row = cx.ui.add(
+        card,
+        Row::new(k("app.settings.net.share.wifi")).sublabel(name),
+    )?;
     let row = super::controls(cx, row)?;
     let shown = cx.state.status.lines.hotspot_password.clone();
     let show = match shown {
@@ -85,16 +94,32 @@ fn wifi(cx: &mut Cx<'_>, card: NodeId, h: &Hotspot) -> Result<(), UiError> {
     };
     let show = Button::new(k(show)).variant(ButtonVariant::Quiet);
     cx.act(row, show, Act::NetSharePassword)?;
-    cx.act(row, Button::new(k("app.settings.net.share.wifi.edit")), Act::NetShareWifi)?;
+    cx.act(
+        row,
+        Button::new(k("app.settings.net.share.wifi.edit")),
+        Act::NetShareWifi,
+    )?;
     if let Some(password) = shown {
-        let row = cx.ui.add(card, Row::new(k("app.settings.wifi.join.password")))?;
+        let row = cx
+            .ui
+            .add(card, Row::new(k("app.settings.wifi.join.password")))?;
         cx.ui.add(row, Text::new(Label::data(password.expose())))?;
     }
     let title = "app.settings.net.share.band";
-    let words = ["auto", "ghz24", "ghz5"].map(|b| k(&format!("{title}.{b}"))).to_vec();
-    let at = BANDS.iter().position(|b| *b == h.settings.band).unwrap_or(0);
+    let words = ["auto", "ghz24", "ghz5"]
+        .map(|b| k(&format!("{title}.{b}")))
+        .to_vec();
+    let at = BANDS
+        .iter()
+        .position(|b| *b == h.settings.band)
+        .unwrap_or(0);
     let row = cx.ui.add(card, Row::new(k(title)))?;
-    cx.act(row, Select::new(k(title), words).selected(at), Act::NetShareBand).map(|_| ())
+    cx.act(
+        row,
+        Select::new(k(title), words).selected(at),
+        Act::NetShareBand,
+    )
+    .map(|_| ())
 }
 
 fn guest(cx: &mut Cx<'_>, card: NodeId, g: &HotspotGuest, last: bool) -> Result<(), UiError> {
@@ -130,14 +155,22 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     if let Some(port) = ports.get(chosen(&h)) {
         let title = "app.settings.net.share.port";
         let words = ports.iter().map(port_label).collect();
-        let row = cx.ui.add(card, row_of(title, "app.settings.net.share.port.sub"))?;
-        cx.act(row, Select::new(k(title), words).selected(chosen(&h)), Act::NetSharePort)?;
+        let row = cx
+            .ui
+            .add(card, row_of(title, "app.settings.net.share.port.sub"))?;
+        cx.act(
+            row,
+            Select::new(k(title), words).selected(chosen(&h)),
+            Act::NetSharePort,
+        )?;
         if port.1 == Some(true) {
             wifi(cx, card, &h)?;
         }
     }
     let title = "app.settings.net.share.lan";
-    let row = cx.ui.add(card, row_of(title, "app.settings.net.share.lan.sub"))?;
+    let row = cx
+        .ui
+        .add(card, row_of(title, "app.settings.net.share.lan.sub"))?;
     switch(cx, row, title, h.settings.lan, Act::NetShareLan)?;
     let title = "app.settings.net.share.start";
     let row = row_of(title, "app.settings.net.share.start.sub");

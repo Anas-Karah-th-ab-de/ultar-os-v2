@@ -187,9 +187,7 @@ fn file() -> Vec<u8> {
     let mut maxp = words(&[1, 0, 2]);
     maxp.extend(words(&[0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]));
     // one segment, the one that ends the table: no character is mapped
-    let cmap = words(&[
-        0, 1, 3, 1, 0, 12, 4, 24, 0, 2, 2, 0, 0, -1, 0, -1, 1, 0,
-    ]);
+    let cmap = words(&[0, 1, 3, 1, 0, 12, 4, 24, 0, 2, 2, 0, 0, -1, 0, -1, 1, 0]);
     let mut post = words(&[3, 0, 0, 0, -100, 50, 0, 1]);
     post.extend_from_slice(&[0; 16]);
     let tables: [(&[u8; 4], Vec<u8>); 8] = [
