@@ -14,6 +14,8 @@
 //! | [`app`], [`build`], [`paint`], [`input`] | the window: state, tree, pictures, keys/pointer/touch |
 //! | [`keys`], [`touch`] | the shortcut map and the finger gestures |
 //! | [`edit`], [`edit_build`], [`look`] | changing the document: highlight, note, signature, form fields, night mode |
+//! | `edit_black` | parts of a page blacked out for good |
+//! | [`app_text`] | the text bar: copy (also as a table), read the text of scanned pages |
 //! | `hold`, `hold_build` | what is picked on the page: moved, sized, deleted, filled in |
 //! | [`action`] | what the helper may do in the window (APP-RULES §9) |
 //! | [`helper`] | what it may do with a file, over the bus (`--helper`) |
@@ -27,11 +29,13 @@ pub mod action;
 pub mod app;
 mod app_open;
 mod app_search;
+pub mod app_text;
 mod app_wants;
 pub mod build;
 pub mod cache;
 pub mod doc;
 pub mod edit;
+mod edit_black;
 pub mod edit_build;
 mod edit_fields;
 pub mod edit_save;

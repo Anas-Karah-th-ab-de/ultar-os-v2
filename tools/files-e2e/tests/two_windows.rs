@@ -213,22 +213,32 @@ struct Two {
     at: [Rect; 2],
 }
 
+/// How many windows stand on the screen.
+fn shown(screen: &Screen) -> usize {
+    screen.ask(|comp| {
+        let windows = comp.state.windows.iter();
+        windows.filter(|w| w.mapped).count()
+    })
+}
+
 fn two(places: &Places) -> Two {
     let screen = Screen::new();
+    let mut left = Files::new(&screen, &places.0, "files://documents/");
+    let from = Instant::now();
+    while shown(&screen) < 1 {
+        assert!(from.elapsed() < Duration::from_secs(30), "the first window");
+        left.turn();
+    }
+    // the person opens the second: it comes in front of the first
+    screen.ask(|comp| comp.state.set_focus(None));
     let mut two = Two {
-        left: Files::new(&screen, &places.0, "files://documents/"),
+        left,
         right: Files::new(&screen, &places.0, "files://downloads/"),
         screen,
         at: [Rect::default(); 2],
     };
     // each fills half of the screen, as with Super and an arrow
-    two.until("both windows are shown", |two| {
-        let shown = two.screen.ask(|comp| {
-            let windows = comp.state.windows.iter();
-            windows.filter(|w| w.mapped).count()
-        });
-        shown == 2
-    });
+    two.until("both windows are shown", |two| shown(&two.screen) == 2);
     two.screen.ask(|comp| {
         for (i, half) in [Snap::Left, Snap::Right].into_iter().enumerate() {
             let state = WindowState::Normal;

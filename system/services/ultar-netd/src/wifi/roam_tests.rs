@@ -29,7 +29,7 @@ fn at(r: &Rig) -> Option<u8> {
 }
 
 fn scans(r: &Rig) -> usize {
-    r.air.lock().unwrap().scans
+    r.air.lock().unwrap().scans.count
 }
 
 #[test]

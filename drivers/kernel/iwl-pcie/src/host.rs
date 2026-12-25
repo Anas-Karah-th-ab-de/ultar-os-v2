@@ -345,7 +345,7 @@ impl Wlan {
             _ => return Err(String::from("no such key number")),
         };
         if let Some(mac) = station {
-            self.send(cmd::SEC_KEY, &kind.add(key))?;
+            self.send(cmd::SEC_KEY, &kind.put(key))?;
             if let Some(r) = self.room(&mac) {
                 (r.keyed, r.pn) = (true, PnTrack::default());
             }
@@ -363,7 +363,7 @@ impl Wlan {
         if again {
             self.host_steps(old.iter().filter(|k| **k == kind).map(out).collect());
         }
-        self.send(cmd::SEC_KEY, &kind.add(key))?;
+        self.send(cmd::SEC_KEY, &kind.put(key))?;
         self.host_steps(old.iter().filter(|k| **k != kind).map(out).collect());
         Ok(())
     }

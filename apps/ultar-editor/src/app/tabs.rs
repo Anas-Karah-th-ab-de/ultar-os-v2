@@ -117,7 +117,7 @@ impl Editor {
             first: self.view.first,
             flow: std::mem::take(&mut self.flow),
             recovery: std::mem::take(&mut self.keep.recovery),
-            skip: std::mem::take(&mut self.tools.spell.skip),
+            skip: self.tools.spell.take_skipped(),
             waiting: None,
         }
     }
@@ -128,7 +128,7 @@ impl Editor {
         self.view.first = tab.first;
         self.flow = tab.flow;
         self.keep.recovery = tab.recovery;
-        self.tools.spell.skip = tab.skip;
+        self.tools.spell.set_skipped(tab.skip);
         self.message = None;
         self.selecting = false;
         if let Some(entry) = tab.waiting {

@@ -51,11 +51,11 @@ fn a_hidden_network_is_joined_by_name_and_probed_for_again() {
     // a broadcast scan does not see it
     let pass = Some("attic-password");
     assert_eq!(r.join("attic", pass, true), JoinOutcome::NotFound);
-    assert!(r.air.lock().unwrap().probed.is_empty());
+    assert!(r.air.lock().unwrap().scans.probed.is_empty());
     // by name: the scan probes for it, the handshake runs, it is saved as hidden
     let joined = join_hidden(&mut r, "attic", Security::Wpa2Personal, pass);
     assert_eq!(joined, JoinOutcome::Connected);
-    assert_eq!(r.air.lock().unwrap().probed, vec![b"attic".to_vec()]);
+    assert_eq!(r.air.lock().unwrap().scans.probed, vec![b"attic".to_vec()]);
     let hidden = Choice {
         auto_connect: true,
         hidden: true,
@@ -63,7 +63,7 @@ fn a_hidden_network_is_joined_by_name_and_probed_for_again() {
     assert_eq!(choices(&mut r), vec![(b"attic".to_vec(), hidden)]);
     // the link drops (the last scan is old by then): reconnecting probes for the name again
     r.run(11_000);
-    r.air.lock().unwrap().probed.clear();
+    r.air.lock().unwrap().scans.probed.clear();
     let gone = WifiEvent::Disconnected {
         ifindex: 3,
         reason: 4,
@@ -71,7 +71,7 @@ fn a_hidden_network_is_joined_by_name_and_probed_for_again() {
     r.air.lock().unwrap().events.push_back(gone);
     r.run(3_000);
     assert_eq!(r.core.status().phase, WifiPhase::Connected);
-    assert_eq!(r.air.lock().unwrap().probed, vec![b"attic".to_vec()]);
+    assert_eq!(r.air.lock().unwrap().scans.probed, vec![b"attic".to_vec()]);
 }
 
 #[test]

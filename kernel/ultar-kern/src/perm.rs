@@ -176,14 +176,22 @@ fn exempt(path: &str) -> bool {
 /// Files of the kernel's trees whose gate is a fixed mode, as on Linux: the raw hardware serials
 /// (`ident.rs`) and the key of this machine's TPM (`efi/idkey.rs`) are root's `0400`, like Linux'
 /// `/sys/class/dmi/id/product_serial`, and so is the record of the last kernel stop (`panik.rs`).
+/// What the WLAN card hears is root's as well: the networks around tell where the machine is. In the
+/// device tree root also commands the card with that file.
 fn kernel_file(path: &str) -> Option<Attr> {
     let closed = [
         crate::ident::PFAD,
         crate::efi::idkey::PFAD,
         crate::panik::PFAD,
         crate::kernspeed::ENERGY_PATH,
+        crate::drivers::gen_iwl::PATH,
     ];
-    closed.contains(&path).then_some(Attr { mode: S_IFREG | 0o400, uid: 0, gid: 0 })
+    let mode = match path {
+        crate::devices::sysfs::WLAN_CONTROL => 0o600,
+        _ if closed.contains(&path) => 0o400,
+        _ => return None,
+    };
+    Some(Attr { mode: S_IFREG | mode, uid: 0, gid: 0 })
 }
 
 /// No mode is checked at `path`: the kernel's trees, except their files with a fixed mode.

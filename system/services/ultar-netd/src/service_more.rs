@@ -5,6 +5,7 @@ use super::{outcome, NetService, FIXED6, RADIOS};
 use crate::cable::{CableSide, Wire};
 use crate::hotspot::air;
 use crate::sign_in::OverBus;
+use crate::wifi::care::{self, Care};
 use crate::wifi::{roam, Command};
 use crate::{chip, ipv6, time};
 use std::path::{Path, PathBuf};
@@ -42,6 +43,8 @@ impl Six {
 pub struct Follow {
     /// What the clock chip keeps.
     pub(super) chip: chip::Chip,
+    /// What the Wi-Fi cards do beside connecting.
+    care: Care,
     /// When the settings service may be asked again (`None`: at once).
     ask: Option<Instant>,
 }
@@ -163,7 +166,8 @@ impl NetService {
                 air::KEY,
                 roam::KEY,
             ];
-            let values: Vec<_> = keys.into_iter().filter_map(get).collect();
+            let all = keys.into_iter().chain(care::KEYS);
+            let values: Vec<_> = all.filter_map(get).collect();
             Box::new(move |svc: &mut NetService, bus: &Bus<'_, NetService>| {
                 for (key, value) in &values {
                     svc.on_setting(key, value, bus);
@@ -187,6 +191,9 @@ impl NetService {
         }
         if let (roam::KEY, SettingValue::Flag(on)) = (key, value) {
             self.wifi.send(Command::Roaming(*on));
+        }
+        if self.follow.care.on_setting(key, value) {
+            self.wifi.send(Command::Care(self.follow.care));
         }
     }
 

@@ -62,6 +62,7 @@ doc.more = المزيد
 doc.close = إغلاق
 doc.ok = حسناً
 doc.find = بحث
+doc.spell = الإملاء
 doc.find.title = بحث واستبدال
 doc.find.field = ابحث عن
 doc.replace.field = استبدل بـ

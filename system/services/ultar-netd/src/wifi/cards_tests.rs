@@ -73,6 +73,12 @@ impl WifiDriver for Radio {
     fn signal(&mut self, _: u32, peer: [u8; 6]) -> Result<Option<i8>, NetError> {
         self.air.signal(3, peer)
     }
+    fn save_power(&mut self, _: u32, on: bool) -> Result<(), NetError> {
+        self.air.save_power(3, on)
+    }
+    fn follow_country(&mut self, _: u32, on: bool) -> Result<(), NetError> {
+        self.air.follow_country(3, on)
+    }
     fn next_event(&mut self) -> Result<Option<WifiEvent>, NetError> {
         let i = self.index;
         let at = |e| match e {
@@ -128,7 +134,7 @@ impl IpLayer for Side {
 
 pub struct Desk {
     pub cards: Cards,
-    airs: Vec<Arc<Mutex<Air>>>,
+    pub airs: Vec<Arc<Mutex<Air>>>,
     pub there: There,
     dir: PathBuf,
     pub now: u64,

@@ -29,6 +29,7 @@ impl App {
                     let look = crate::glance::of(&self.fs, &loc);
                     self.state.dialog = Some(crate::model::Dialog::Glance(loc, Box::new(look)));
                 }
+                Effect::ScanText(loc) => self.scan_text(loc),
                 Effect::Job(kind) => self.start_job(kind),
                 Effect::Launch { app, uri } => self.launch(&app, &uri),
                 Effect::Open { uri, name } => self.open_default(&uri, &name),
@@ -388,6 +389,7 @@ impl App {
         changed |= self.poll_foreign();
         changed |= self.poll_outer();
         changed |= self.poll_folder();
+        changed |= self.poll_text();
         if let Some(rx) = self.thumbs.take() {
             let mut open = true;
             loop {

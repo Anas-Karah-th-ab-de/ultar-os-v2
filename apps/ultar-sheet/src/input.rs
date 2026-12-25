@@ -54,6 +54,9 @@ impl SheetApp {
         if self.asking() || self.state != State::Ready {
             return Ok(());
         }
+        if key == Key::F(7) {
+            return self.run(crate::cmd::Cmd::Spell);
+        }
         let ctrl = modifiers.ctrl || modifiers.meta;
         if !self.grid_focused() {
             // a field has the keyboard: only the shortcuts of the whole window

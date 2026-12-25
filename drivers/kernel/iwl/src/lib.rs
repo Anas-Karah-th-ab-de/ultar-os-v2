@@ -11,7 +11,8 @@
 //!   and block acknowledgements ([`rx`]); block acknowledgement on the receiving side - the ADDBA
 //!   answer and the reorder buffer - and the bookkeeping of the transmit queues ([`ba`]); the
 //!   replay and repetition checks of received data ([`guard`]); the station's power state
-//!   ([`power`]); the commands and frames of an access point ([`ap`]);
+//!   ([`power`]); the rules of the country ([`regulatory`]); the commands and frames of an access
+//!   point ([`ap`]);
 //! * the kernel module: PCI, DMA rings, firmware load, polling, the network interface and nl80211.
 //!
 //! Hardware: Intel BE200 (8086:272b, "gl" MAC with "fm" radio). Reference for every byte layout:
@@ -36,8 +37,10 @@ pub mod ba;
 pub mod cmd;
 pub mod frame;
 pub mod guard;
+pub mod he;
 pub mod ht;
 pub mod power;
+pub mod regulatory;
 pub mod rx;
 pub mod vht;
 

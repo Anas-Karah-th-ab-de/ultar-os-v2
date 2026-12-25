@@ -270,12 +270,28 @@ neu = 'while let Some(i) = self.devs.iter().position(|d| d.place.below(place) &&
 rot = 'FAIL  usb-treiber: geraet weg'
 
 [[probe]]
+tor = ["USB-TREIBER (ton)"]
+fehler = "the driver process sends silence to a USB sound card"
+datei = "system/services/ultar-usbtreiber/src/ton.rs"
+alt = 'conv::to_wire_as(&card, alt.channels, alt.subslot, &mut wire);'
+neu = 'conv::to_wire_as(&vec![Default::default(); card.len()], alt.channels, alt.subslot, &mut wire);'
+rot = 'FAIL  usb-treiber ton: (only|no 440 Hz)'
+
+[[probe]]
 tor = ["TON-TREIBER"]
 fehler = "the driver process plays silence"
 datei = "system/services/ultar-tontreiber/src/hda.rs"
 alt = 's.ring.write_bytes(at, &data[done..done + n]);'
 neu = 's.ring.write_bytes(at, &vec![0u8; n]);'
 rot = 'FAIL  ton-treiber: (only|no 440 Hz)'
+
+[[probe]]
+tor = ["TON-TREIBER"]
+fehler = "an AC'97 card behind the driver process records nothing"
+datei = "system/services/ultar-tontreiber/src/ac97.rs"
+alt = "        self.inn.turn(on);"
+neu = "        let _ = on;"
+rot = 'FAIL  ton-treiber: PCM: ALLES OK \(x0, erwartet 1\)'
 
 [[probe]]
 tor = ["ANZEIGE-TREIBER"]
@@ -300,7 +316,7 @@ fehler = "a driver process that does not answer costs its time for every request
 datei = "kernel/ultar-kern/src/svcdev/pci/block.rs"
 alt = 's.stuck.store(true, Ordering::Release);'
 neu = 's.stuck.store(false, Ordering::Release);'
-rot = 'FAIL  platten-treiber regelbruch-smp1'
+rot = 'FAIL  platten-treiber regelbruch-smp2: Fehler'
 
 [[probe]]
 tor = ["TREIBER-RECOVERY"]
@@ -906,8 +922,17 @@ tor = ["PCI-HOTPLUG"]
 fehler = "what is plugged in at a port to the outside gets PCI Express before anybody said yes"
 datei = "kernel/ultar-kern/src/pcie/aussen.rs"
 alt = 'with(at, |p| p.yes || crate::drivers::usb4_consent::open(p.nth)).unwrap_or(true)'
-neu = 'with(at, |p| p.yes || p.nth < usize::MAX).unwrap_or(true)'
+neu = 'with(at, |p| p.yes || p.nth != Some(u8::MAX)).unwrap_or(true)'
 rot = 'FAIL  .*outside'
+
+[[probe]]
+tor = ["PCI-HOTPLUG"]
+fehler = "a wait for a disk leaves the interrupts of core 0 off: its timer stands still, the watchdog restarts the machine"
+datei = "kernel/ultar-kern/src/irqwait.rs"
+alt = 'crate::apic::without_interrupts(|| halt_unless_off(line, done))'
+neu = """crate::arch::cli();
+    halt_unless_off(line, done)"""
+rot = 'FAIL  .*the timer of core 0 runs'
 
 [[probe]]
 tor = ["TREIBER-PROZESS"]

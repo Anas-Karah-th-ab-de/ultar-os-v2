@@ -6,7 +6,7 @@ mod common;
 use common::app::{op, App};
 use common::native::Peer;
 use common::wl::{Arg, Args};
-use common::{alt_tab, mapped, Harness};
+use common::{alt_tab, mapped, person_asks, Harness};
 use std::os::fd::{AsFd, OwnedFd};
 use std::time::Duration;
 use ultar_surface::proto::{Event, Request, CLIP_TEXT_MIME};
@@ -27,6 +27,7 @@ fn setup(name: &str) -> (Harness, App, Peer) {
     mapped(&mut h, &mut app, BLUE, 500 * 360 * 9 / 10);
     let mut peer = Peer::connect(&mut h.comp);
     peer.pump(&mut h.comp);
+    person_asks(&mut h);
     peer.window(&mut h.comp, (120, 80), GREEN);
     mapped(&mut h, &mut app, GREEN, 120 * 80 / 2);
     (h, app, peer)

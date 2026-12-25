@@ -11,7 +11,7 @@
 //! * 3 – segments at a receiver: what it reports are ranges it holds.
 
 #[path = "../../../drivers/kernel/tcp/tests/way/mod.rs"]
-mod way;
+pub(crate) mod way;
 
 use ultar_tcp::loss::{Flight, Loss};
 use ultar_tcp::options::{segment, syn, Offer, Options, MAX_BLOCKS};

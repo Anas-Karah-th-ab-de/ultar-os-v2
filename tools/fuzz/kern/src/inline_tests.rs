@@ -5,6 +5,7 @@
 use crate::writer_tests::{debugfs, e2fsck, free_blocks, mkfs, on_disk, run, scratch, ONE};
 use crate::{disk, set_disk, Ext4};
 use std::collections::BTreeSet;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -93,6 +94,9 @@ fn content_in_the_inode_is_read() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     for (isize, features) in FORMS {
         let (dir, img) = volume("inline-lesen", isize, features);
+        // mke2fs keeps the owner of what it takes in: whoever runs this
+        let me = std::fs::metadata(&dir).unwrap();
+        let (uid, gid) = (me.uid(), me.gid());
         on_disk(&img, |fs| {
             for n in SIZES {
                 let name = format!("datei{n}");
@@ -103,7 +107,7 @@ fn content_in_the_inode_is_read() {
             assert_eq!(names(fs, "ordner"), want.map(String::from).into());
             assert!(names(fs, "ordner/tief").is_empty());
             assert_eq!(content(fs, "ordner/noch-einer"), b"noch-einer");
-            assert_eq!(fs.link_at("zeiger"), Some(("x".repeat(80), 0, 0)));
+            assert_eq!(fs.link_at("zeiger"), Some(("x".repeat(80), uid, gid)));
         });
         let _ = std::fs::remove_dir_all(dir);
     }

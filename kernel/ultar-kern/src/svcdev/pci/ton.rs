@@ -340,10 +340,9 @@ fn announce(b: &Bound, i: usize, arg: u64) {
 }
 
 fn attach(b: &Bound, arg: u64, local: u8) -> i64 {
-    // HDA (04/03) and AC'97 (04/01, output only): the sound node; USB host (0c/03): its USB card
+    // HDA (04/03) and AC'97 (04/01): the sound node; USB host (0c/03): its USB card
     let (i, most) = match (b.dev.class, b.dev.subclass) {
-        (0x04, 0x03) => (HDA, ATTACH_RECORDS),
-        (0x04, 0x01) => (HDA, 0),
+        (0x04, 0x01 | 0x03) => (HDA, ATTACH_RECORDS),
         (0x0c, 0x03) => (USB, ATTACH_RECORDS | ATTACH_NO_OUTPUT),
         _ => return -EACCES,
     };

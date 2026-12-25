@@ -71,7 +71,7 @@ Verbindlich für Menschen und KI-Agenten.
    gültiger Teil beim nächsten Anfassen des Themas in das Kapitel übernommen.
 6. **Belegt statt behauptet.** „Läuft“ nur mit Belegstufe und Datum. Widerspricht ein Dokument dem Code, gilt der Code.
 7. **Nichts Geheimes.** Keine Schlüssel, Kennwörter oder internen Adressen in den gepflegten Dokumenten.
-8. **Das Archiv bleibt, wie es ist.**
+8. **Das Archiv bleibt, wie es ist.** Ausnahme: das Schwachstellenregister (`archiv/security/VULNERABILITY-REGISTER.md`) wird weitergeführt.
 
 ## Wann welches Dokument ändern
 

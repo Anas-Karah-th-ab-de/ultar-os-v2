@@ -5,7 +5,7 @@
 
 use crate::app::App;
 use crate::doc::DocState;
-use crate::edit::{EditAsk, Leaving, Tool, MAX_FIELD, MAX_NOTE};
+use crate::edit::{Drawn, EditAsk, Leaving, Tool, MAX_FIELD, MAX_NOTE};
 use crate::hold::Part;
 use crate::hold_build::HeldNodes;
 use crate::state::px_to_page;
@@ -29,14 +29,15 @@ pub(crate) struct EditNodes {
     pub sign: Option<NodeId>,
     /// "Sign digitally" (with the signing service).
     pub digital: Option<NodeId>,
+    pub black: Option<NodeId>,
     /// "Next": picks the next field or annotation, and the buttons of what is picked.
     pub next: Option<NodeId>,
     pub held: HeldNodes,
     pub undo: Option<NodeId>,
     pub save: Option<NodeId>,
-    /// "Done" of the sign mode.
+    /// "Done" of the sign mode, "Black out" of the mode of that name.
     pub done: Option<NodeId>,
-    /// "Discard" / "Cancel" of the sign and note modes.
+    /// "Discard" / "Cancel" of the modes.
     pub discard: Option<NodeId>,
     /// The open question.
     pub ask: AskNodes,
@@ -63,11 +64,11 @@ const MAX_NAME: usize = 80;
 const TAP_SLOP: f32 = 8.0;
 
 /// Text that breaks into lines.
-fn wrapped(label: Label) -> Text {
+pub(crate) fn wrapped(label: Label) -> Text {
     Text::new(label).spec(TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap))
 }
 
-fn plain(key: &str) -> Button {
+pub(crate) fn plain(key: &str) -> Button {
     Button::new(Label::key(key)).variant(ButtonVariant::Plain)
 }
 
@@ -105,10 +106,11 @@ impl App {
             Tool::Sign => {
                 self.hint(bar, "pdf.edit.sign_hint")?;
                 let done = self.ui.add(bar, Button::new(Label::key("pdf.edit.done")))?;
-                self.ui.set_disabled(done, self.edit.ink.is_empty())?;
+                self.ui.set_disabled(done, self.edit.drawn.ink.is_empty())?;
                 self.nodes.edit.done = Some(done);
                 self.nodes.edit.discard = Some(self.ui.add(bar, plain("pdf.edit.discard"))?);
             }
+            Tool::Black => self.black_buttons(bar)?,
         }
         // a picked annotation says how it is moved, until there is something to tell
         let held = self.edit.held.as_ref();
@@ -122,7 +124,7 @@ impl App {
         Ok(())
     }
 
-    fn hint(&mut self, bar: NodeId, key: &str) -> Result<(), UiError> {
+    pub(crate) fn hint(&mut self, bar: NodeId, key: &str) -> Result<(), UiError> {
         let text = Text::new(Label::key(key)).color(ColorRole::TextMuted);
         self.ui.add(bar, text)?;
         Ok(())
@@ -159,7 +161,8 @@ impl App {
         if self.system.signer.is_some() {
             n.digital = Some(ui.add(bar, plain("pdf.edit.digital"))?);
         }
-        let tools = [n.highlight, n.note, n.sign, n.digital];
+        n.black = Some(ui.add(bar, plain("pdf.black"))?);
+        let tools = [n.highlight, n.note, n.sign, n.digital, n.black];
         for id in tools.into_iter().flatten() {
             ui.set_disabled(id, busy)?;
         }
@@ -185,6 +188,7 @@ impl App {
             EditAsk::Note { .. } => (Some("pdf.edit.cancel"), "pdf.edit.add"),
             EditAsk::Field(_) => (Some("pdf.edit.cancel"), "pdf.edit.apply"),
             EditAsk::Signature(_) => (Some("pdf.edit.cancel"), "pdf.edit.digital"),
+            EditAsk::Black => (Some("pdf.edit.cancel"), "pdf.black"),
         };
         if let Some(c) = cancel {
             self.nodes.edit.ask.cancel = Some(self.ui.add(row, plain(c))?);
@@ -222,6 +226,7 @@ impl App {
                 named(field.map(|s| &s.name), "pdf.sign.field")
             }
             EditAsk::Leave => Label::key("pdf.edit.leave"),
+            EditAsk::Black => Label::key("pdf.black.ask"),
         }
     }
 
@@ -265,11 +270,8 @@ impl App {
                 self.ui.add(dialog, wrapped(Label::data(&text)))?;
                 return Ok(None);
             }
-            EditAsk::Leave => {
-                self.ui
-                    .add(dialog, wrapped(Label::key("pdf.edit.leave_hint")))?;
-                return Ok(None);
-            }
+            EditAsk::Black => return self.only_asked(dialog, "pdf.black.ask_hint"),
+            EditAsk::Leave => return self.only_asked(dialog, "pdf.edit.leave_hint"),
         };
         let field = TextField::new(Label::key(key))
             .labelled()
@@ -306,6 +308,7 @@ impl App {
                 Some(EditAsk::Note { .. }) => self.add_note(&typed)?,
                 Some(EditAsk::Field(_)) => self.set_field(&typed)?,
                 Some(EditAsk::Signature(_)) => self.sign_field(&typed)?,
+                Some(EditAsk::Black) => self.black_out()?,
                 Some(EditAsk::Leave) => {
                     self.edit.ask = None;
                     self.save_now()?;
@@ -342,7 +345,7 @@ impl App {
         if node == n.toggle {
             self.edit.bar = !self.edit.bar;
             self.edit.tool = Tool::Select;
-            self.edit.ink.clear();
+            self.edit.drawn = Drawn::default();
             self.hold_none();
             self.rebuild()?;
         } else if node == n.next {
@@ -360,10 +363,15 @@ impl App {
             self.sign_tool()?;
         } else if node == n.digital {
             self.digital_sign()?;
+        } else if node == n.black {
+            self.black_tool()?;
         } else if node == n.undo {
             self.undo_change()?;
         } else if node == n.save {
             self.save()?;
+        } else if node == n.done && self.edit.tool == Tool::Black {
+            self.edit.ask = Some(EditAsk::Black);
+            self.rebuild()?;
         } else if node == n.done {
             self.sign_done()?;
         } else if node == n.discard {
@@ -398,6 +406,7 @@ impl App {
                 self.rebuild()?;
                 Ok(true)
             }
+            Tool::Black => self.black_press(page, p),
             Tool::Select => self.select_press(pos, page, p),
         }
     }
@@ -440,10 +449,13 @@ impl App {
         if self.hold_drag(pos)? {
             return Ok(true);
         }
-        if self.edit.tool != Tool::Sign || !self.edit.drawing {
+        if self.edit.tool == Tool::Black {
+            return self.black_drag(pos);
+        }
+        if self.edit.tool != Tool::Sign || !self.edit.drawn.busy {
             return Ok(false);
         }
-        let Some(page) = self.edit.ink.last().map(|s| s.0) else {
+        let Some(page) = self.edit.drawn.ink.last().map(|s| s.0) else {
             return Ok(true);
         };
         if let Some(p) = self.point_on(page, pos) {
@@ -458,29 +470,32 @@ impl App {
         if self.hold_release()? {
             return Ok(true);
         }
+        if self.edit.tool == Tool::Black {
+            return self.black_release();
+        }
         if self.edit.tool != Tool::Sign {
             return Ok(false);
         }
-        let first = self.edit.drawing && self.edit.ink.len() == 1;
-        self.edit.drawing = false;
+        let first = self.edit.drawn.busy && self.edit.drawn.ink.len() == 1;
+        self.edit.drawn.busy = false;
         if first {
             self.rebuild()?;
         }
         Ok(true)
     }
 
-    /// A finger on the page: in sign mode it draws (and does not pan), on what is picked it
+    /// A finger on the page: where something is drawn it draws (and does not pan), on what is picked it
     /// moves that; elsewhere a tap that did not move opens a field or a note, picks an
     /// annotation or places a note. `true` when it was taken.
     pub(crate) fn edit_touch(&mut self, event: &Event) -> Result<bool, UiError> {
-        let sign = self.edit.tool == Tool::Sign;
+        let sign = matches!(self.edit.tool, Tool::Sign | Tool::Black);
         if let Some(taken) = self.held_touch(event)? {
             return Ok(taken);
         }
         match *event {
             Event::TouchDown { id, pos } => {
                 self.edit.tap = Some((id, (pos.x, pos.y)));
-                if sign && !self.edit.drawing {
+                if sign && !self.edit.drawn.busy {
                     return self.edit_press(pos);
                 }
                 Ok(sign)

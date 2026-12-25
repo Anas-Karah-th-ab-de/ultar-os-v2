@@ -89,6 +89,7 @@ members = [
     "apps/ultar-office",
     "apps/ultar-appkit",
     "apps/ultar-printing",
+    "apps/ultar-spelling",
     "apps/ultar-textscan",
     "apps/ultar-apart",
     "apps/ultar-settings",

@@ -2,7 +2,8 @@
 //! to the next letter, in a left-to-right line back. Up and down follow the layout (and keep
 //! their column), Home and End go to the start/end of the line. `Ctrl+B/I/U` toggle the
 //! formats, `Ctrl+S` saves, `Ctrl+N` starts a new document, `Ctrl+O` opens one, `Ctrl+A/C/X/V/Z/Y/F` as usual,
-//! `Ctrl+Enter` breaks the page, `Ctrl+Plus/Minus` zoom, `Ctrl+Arrow` moves by words.
+//! `Ctrl+Enter` breaks the page, `Ctrl+Plus/Minus` zoom, `Ctrl+Arrow` moves by words, `F7`
+//! checks the spelling.
 
 use crate::action::Out;
 use crate::app::App;
@@ -42,6 +43,7 @@ impl App {
             Key::Tab => self.typed("    "),
             Key::Backspace => self.edit(|d| d.backspace()),
             Key::Delete => self.edit(|d| d.delete()),
+            Key::F(7) => self.do_cmd(Cmd::Spell),
             _ => self.navigate(key, m.shift, false),
         }
     }

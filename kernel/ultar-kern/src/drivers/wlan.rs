@@ -10,8 +10,11 @@ pub use ultar_iwl_pcie::dev::{Event, ETH_P_PAE};
 use ultar_iwl_pcie::host::{Order, Seen};
 use ultar_iwl_pcie::{dev as kern, lauf};
 use ultar_iwl_pcie::wire::{Answer, Request};
+use ultar_iwl_pcie::wish::Wish;
 use ultar_iwl::frame::Bss;
+use ultar_iwl::regulatory::Rules;
 use ultar_iwl::Mac;
+use core::sync::atomic::{AtomicU8, Ordering};
 
 /// Treibt der Kern die Karte (sonst, wenn überhaupt, ein Prozess).
 fn in_kernel() -> bool {
@@ -128,9 +131,31 @@ pub fn guests() -> Vec<Seen> {
         _ => Vec::new(),
     }
 }
-/// Ob auf dem Kanal ein eigenes Netz erlaubt ist: überall auf der Welt sind es 1 bis 11.
-pub fn may_host(channel: u8) -> bool {
-    (1..=11).contains(&channel)
+/// Stromsparen und Länderregeln, wie `netd` sie zuletzt wollte: gilt auch für den nächsten
+/// Treiberprozess und für die Karte nach einem Neustart ihres Treibers.
+static WISH: AtomicU8 = AtomicU8::new(0);
+
+pub fn wished() -> Wish {
+    Wish::from_bits(WISH.load(Ordering::Relaxed)).unwrap_or_default()
+}
+/// Den Wunsch merken und der Karte sagen.
+pub fn wish(wish: Wish) -> Result<(), String> {
+    WISH.store(wish.bits(), Ordering::Relaxed);
+    if in_kernel() {
+        ultar_iwl_pcie::wish::wish(wish)
+    } else {
+        done(bridge::call(Request::Wish(wish)))
+    }
+}
+/// Die Regeln des Landes, wenn die Karte sich nach ihnen richtet.
+pub fn rules() -> Option<Rules> {
+    if in_kernel() {
+        return ultar_iwl_pcie::wish::rules();
+    }
+    match bridge::call(Request::Rules) {
+        Ok(Answer::Rules(r)) if wished().country => r,
+        _ => None,
+    }
 }
 /// Verbunden: BSSID, Kanal, Signal.
 pub fn link() -> Option<(Mac, u8, i8)> {

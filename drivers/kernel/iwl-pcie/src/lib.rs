@@ -35,6 +35,7 @@ pub mod trans;
 #[cfg(test)]
 mod sim;
 pub mod wire;
+pub mod wish;
 
 /// What the driver needs from where it runs.
 pub trait Platform: Sync {

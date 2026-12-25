@@ -35,6 +35,7 @@ pub mod recovery;
 mod said;
 pub mod saving;
 pub mod search;
+mod spell;
 pub mod state;
 pub mod tables;
 mod view;

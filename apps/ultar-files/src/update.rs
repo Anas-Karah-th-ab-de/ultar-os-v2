@@ -392,6 +392,24 @@ pub fn command(s: &mut State, cmd: Command) -> Vec<Effect> {
 }
 
 /// Properties, trash, new folder, selection, undo, eject.
+/// Whether the text of the selection can be read: one picture, in a window that shows files (a
+/// picker only chooses).
+pub fn scannable(s: &State) -> bool {
+    let picture = |n: &String| crate::fs::thumb::is_picture_name(n);
+    let own = !s.in_trash() && !s.folder.area.is_outer() && s.outside.pick.is_none();
+    own && matches!(s.selected.as_slice(), [one] if picture(one))
+}
+
+/// A quick look at the first item of the selection, or the text in the one picture that it is.
+fn look_into(s: &State, cmd: Command, sel: Vec<Loc>) -> Vec<Effect> {
+    let effect = match cmd {
+        Command::ScanText if scannable(s) => Effect::ScanText,
+        Command::Glance if !s.in_trash() => Effect::Glance,
+        _ => return Vec::new(),
+    };
+    sel.into_iter().next().map(effect).into_iter().collect()
+}
+
 fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<Effect> {
     match cmd {
         Command::Properties => {
@@ -422,10 +440,7 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
         }
         Command::Hidden => crate::panes::toggle_hidden(s),
         Command::List => other_view(s),
-        Command::Glance => match sel.into_iter().next() {
-            Some(loc) if !s.in_trash() => vec![Effect::Glance(loc)],
-            _ => Vec::new(),
-        },
+        Command::Glance | Command::ScanText => look_into(s, cmd, sel),
         Command::OpenInTab => match sel.into_iter().next() {
             Some(loc)
                 if s.item(loc.name().unwrap_or_default())

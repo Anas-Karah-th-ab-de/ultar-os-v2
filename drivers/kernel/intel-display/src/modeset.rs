@@ -1,5 +1,5 @@
-//! Full mode set of display 14 for DisplayPort single stream on a Type-C port (C20 PHY): Type-C
-//! PHY ownership, AUX power, PHY PLL, transcoder routing, link training, timings, M/N, DDB and
+//! Full mode set of display 14 for DisplayPort single stream on a Type-C port (C20 PHY) or on port A or B
+//! (C10 PHY, where a notebook's built-in panel hangs): Type-C PHY ownership, AUX power, PHY PLL, transcoder routing, link training, timings, M/N, DDB and
 //! watermarks, primary plane, transcoder enable – and the reverse. The order of the steps is that
 //! of Intel's "Enable sequence for DisplayPort" as implemented by Linux' `mtl_ddi_pre_enable_dp`
 //! and `intel_enable_ddi` (MIT).
@@ -19,7 +19,7 @@ use crate::{cdclk, clocks, init, power, wm};
 pub struct DpModeset {
     /// Pipe (= transcoder).
     pub pipe: u8,
-    /// Type-C port.
+    /// The port.
     pub port: u8,
     /// Timing.
     pub timing: Timing,
@@ -27,10 +27,12 @@ pub struct DpModeset {
     pub plane: PlaneConfig,
     /// Sink capabilities.
     pub caps: dpcd::Caps,
-    /// Bits per colour (8).
+    /// Bits per colour ([`dpcd::Caps::bpc`]).
     pub bpc: u8,
     /// How the board wires the port (whether the PCH pin counts for the port's mode).
     pub wiring: Wiring,
+    /// The panel built into the device hangs there, not a socket.
+    pub panel: bool,
 }
 
 /// `CHICKEN_TRANS` of display 14 (0x604e0 + transcoder) and its FEC jitter workaround bit.
@@ -51,6 +53,17 @@ pub fn read_caps<H: Hw>(hw: &mut H, p: u8, ver: u8) -> Result<dpcd::Caps> {
         }
     }
     dpcd::Caps::parse(&d)
+}
+
+/// As [`read_caps`] for the built-in panel: with the list of its own link rates (eDP 1.4).
+pub fn read_panel_caps<H: Hw>(hw: &mut H, p: u8, ver: u8) -> Result<dpcd::Caps> {
+    let (mut d, mut list, mut rev) = ([0u8; 16], [0u8; 16], [0u8]);
+    aux::dpcd_read(hw, p, ver, dpcd::DPCD_REV, &mut d)?;
+    aux::dpcd_read(hw, p, ver, dpcd::EDP_DPCD_REV, &mut rev)?;
+    if rev[0] >= dpcd::EDP_14 {
+        aux::dpcd_read(hw, p, ver, dpcd::SUPPORTED_LINK_RATES, &mut list)?;
+    }
+    dpcd::Caps::parse_panel(&d, rev[0], &list)
 }
 
 /// Takes the Type-C PHY of `p` for the display engine (TCSS power, PHY ready, ownership).
@@ -97,6 +110,8 @@ struct HwTrainer<'a, H: Hw> {
     lanes: u8,
     route: Route,
     ver: u8,
+    /// A socket at one of the two highest rates (`pll::set_level`).
+    strong: bool,
 }
 
 impl<H: Hw> training::Trainer for HwTrainer<'_, H> {
@@ -114,7 +129,9 @@ impl<H: Hw> training::Trainer for HwTrainer<'_, H> {
     }
     fn source_level(&mut self, level: training::Level) -> Result<()> {
         match self.route {
-            Route::Phy { owned } => pll::set_level(self.hw, self.port, owned, self.lanes, level),
+            Route::Phy { owned } => {
+                pll::set_level(self.hw, self.port, owned, self.lanes, level, self.strong)
+            }
             // the Thunderbolt controller drives the lanes; the levels only go to the DPCD
             Route::Tunnel => Ok(()),
         }
@@ -131,12 +148,12 @@ impl<H: Hw> training::Trainer for HwTrainer<'_, H> {
 }
 
 /// D2D link, drive level (on the PHY only), port width and DDI buffer of port `p` (6.f–6.j).
-fn enable_port<H: Hw>(hw: &mut H, p: u8, lanes: u8, route: Route) -> Result<()> {
+fn enable_port<H: Hw>(hw: &mut H, p: u8, lanes: u8, route: Route, strong: bool) -> Result<()> {
     hw.rmw(port::buf_ctl1(p), 0, port::BUF1_D2D_ENABLE);
     let d2d = hw.wait_set(port::buf_ctl1(p), port::BUF1_D2D_STATE, 100);
     if let Route::Phy { owned } = route {
         d2d?;
-        pll::set_level(hw, p, owned, lanes, (0, 0))?;
+        pll::set_level(hw, p, owned, lanes, (0, 0), strong)?;
     }
     // Through a tunnel a missing D2D state does not end the attempt (Linux only logs it in any
     // mode; ASSUMPTION: whether the state is reported in Thunderbolt mode is not known) – a
@@ -186,7 +203,8 @@ fn enable_link<H: Hw>(
         tp |= ddi::TP_ENHANCED_FRAMING;
     }
     hw.write(ddi::dp_tp_ctl(t), tp);
-    enable_port(hw, p, cfg.lanes, route)?;
+    let strong = !m.panel && cfg.rate >= 540_000;
+    enable_port(hw, p, cfg.lanes, route, strong)?;
     let mut tr = HwTrainer {
         hw,
         port: p,
@@ -194,6 +212,7 @@ fn enable_link<H: Hw>(
         lanes: cfg.lanes,
         route,
         ver: 14,
+        strong,
     };
     training::train(&mut tr, cfg, &m.caps)?;
     hw.rmw(
@@ -214,7 +233,7 @@ fn enable_pipe<H: Hw>(hw: &mut H, m: &DpModeset, cfg: link::LinkConfig) -> Resul
     hw.write(trans(t, regs::LINK_M1), mn.link_m);
     hw.write(trans(t, regs::LINK_N1), mn.link_n);
     hw.write(ddi::msa_misc(t), ddi::msa_misc_bits(m.bpc));
-    hw.write(pipe(t, regs::PIPE_MISC), 0);
+    hw.write(pipe(t, regs::PIPE_MISC), regs::pipe_misc(m.bpc));
     let lat = wm::read_latency(hw);
     let cpp = plane::bytes_per_pixel(m.plane.format).ok_or(Error::Invalid("pixel format"))?;
     let pw = wm::level0(
@@ -259,8 +278,8 @@ pub(crate) fn others_running<H: Hw>(hw: &mut H, p: u8) -> bool {
 pub fn precheck<H: Hw>(hw: &mut H, m: &DpModeset) -> Result<link::LinkConfig> {
     m.timing.validate()?;
     m.plane.validate()?;
-    if !port::is_tc(m.port) {
-        return Err(Error::NotSupported("mode set on ports A/B (C10 PHY)"));
+    if !port::is_tc(m.port) && !port::is_c10(m.port) {
+        return Err(Error::Invalid("port"));
     }
     let need = cdclk::needed(&[m.timing.clock], 14);
     init_choose_ok(need)?;
@@ -270,12 +289,11 @@ pub fn precheck<H: Hw>(hw: &mut H, m: &DpModeset) -> Result<link::LinkConfig> {
             return Err(Error::CdclkTooLow { have, need });
         }
     }
-    link::choose(
-        m.timing.clock,
-        m.bpc as u32 * 3,
-        m.caps.max_rate.min(810_000),
-        m.caps.max_lanes,
-    )
+    let limits = link::Limits {
+        max_rate: m.caps.max_rate.min(810_000),
+        max_lanes: m.caps.max_lanes,
+    };
+    link::choose(m.timing.clock, m.bpc as u32 * 3, limits, m.caps.offers())
 }
 
 pub(crate) fn init_choose_ok(need: u32) -> Result<()> {
@@ -321,7 +339,8 @@ fn train_with_fallback<H: Hw>(
             Ok(()) => return Ok(cfg),
             Err(e) => {
                 let _ = disable_port(hw, m.pipe, m.port);
-                match link::next_after_failure(cfg, &mut limits, sink, m.timing.clock, bpp) {
+                let mode = (m.timing.clock, bpp);
+                match link::next_after_failure(cfg, &mut limits, sink, mode, m.caps.offers()) {
                     Some(n) => cfg = n,
                     None => return Err(e),
                 }
@@ -416,6 +435,8 @@ pub fn disable<H: Hw>(hw: &mut H, t: u8, p: u8) -> Result<()> {
 pub(crate) mod tests;
 #[cfg(test)]
 mod tests_golden;
+#[cfg(test)]
+mod tests_panel;
 #[cfg(test)]
 mod tests_switch;
 #[cfg(test)]

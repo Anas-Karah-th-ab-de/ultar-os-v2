@@ -277,6 +277,24 @@ impl StopFilter {
     }
 }
 
+/// Das Gespräch für ein Modell, dessen Chat-Vorlage llama.cpp nicht in seiner Liste hat (es liest
+/// keine Jinja-Vorlagen): Gemma 4 mit ihren eigenen Marken, alle übrigen als ChatML.
+pub fn by_hand(msgs: &[Msg], template: &str) -> String {
+    if !template.contains("<|turn>") {
+        return chatml(msgs);
+    }
+    let mut s = String::new();
+    for m in msgs {
+        let role = match m.role.as_str() {
+            "assistant" => "model",
+            role => role,
+        };
+        s.push_str(&format!("<|turn>{role}\n{}<turn|>\n", m.content_mm()));
+    }
+    s.push_str("<|turn>model\n");
+    s
+}
+
 /// Einfache ChatML-Vorlage (Qwen, viele andere) als Rückfall, wenn das Modell keine eigene mitbringt.
 pub fn chatml(msgs: &[Msg]) -> String {
     let mut s = String::new();

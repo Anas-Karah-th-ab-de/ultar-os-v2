@@ -7,7 +7,7 @@ mod common;
 use common::app::{op, App};
 use common::native::Peer;
 use common::wl::{Arg, Args};
-use common::{mapped, Harness};
+use common::{mapped, person_asks, Harness};
 use std::os::fd::{AsFd, OwnedFd};
 use std::time::Duration;
 use ultar_hal::{InputEventKind, PointerButton};
@@ -239,6 +239,7 @@ fn with_peer(name: &str) -> (Lab, Peer, (f64, f64)) {
     let mut l = lab(name);
     let mut peer = Peer::connect(&mut l.h.comp);
     peer.pump(&mut l.h.comp);
+    person_asks(&mut l.h);
     peer.window(&mut l.h.comp, (400, 300), GREEN);
     let at = beside(&mut l.h);
     l.at = at[0];
@@ -284,13 +285,15 @@ fn text_of_the_app_is_dropped_on_another_app() {
     let serial = l.press();
     // the app's own names, one of them private
     let source = l.drag_types(serial, &["UTF8_STRING", TAB], COPY | MOVE);
+    // (it runs once the own window hears of it)
+    l.wait(l.app.device, ENTER);
     l.h.move_to(there.0, there.1);
     let heard = drags(&mut peer, &mut l);
     let Some(DragEvent::Enter { surface, mimes, .. }) = heard.first().cloned() else {
         panic!("the other window hears of it: {heard:?}");
     };
     assert_eq!(mimes, [CLIP_TEXT_MIME, TAB]);
-    assert!(l.has(l.app.device, LEAVE));
+    l.wait(l.app.device, LEAVE);
     let accept = true;
     peer.send(&Request::AcceptDrag { surface, accept });
     peer.pump(&mut l.h.comp);
@@ -469,11 +472,13 @@ fn a_tab_is_dragged_from_one_window_of_the_app_to_the_other() {
     let mut a = Args::of(&entered[0]);
     let (enter, surface, _, _, offer) = (a.u(), a.u(), a.f(), a.f(), a.u());
     assert_eq!(surface, second);
-    assert!(l.has(device, LEAVE));
+    l.wait(device, LEAVE);
     l.app.wl.send(offer, ACCEPT, &[Arg::U(enter), Arg::S(TAB)]);
     let wanted = [Arg::U(COPY | MOVE), Arg::U(MOVE)];
     l.app.wl.send(offer, OFFER_ACTIONS, &wanted);
     l.wait(source, ACTION);
+    // (the compositor hears of it from the bridge, a person lets go later)
+    l.h.pump(100);
     l.primary(false);
     l.wait(device, DROP);
     assert!(l.has(source, DROPPED));

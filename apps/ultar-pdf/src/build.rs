@@ -48,6 +48,7 @@ impl App {
         let root = self.ui.root();
         self.build_toolbar(root)?;
         self.build_edit_bar(root)?;
+        self.build_text_bar(root)?;
         if self.find.open && self.doc.state == DocState::Open {
             self.build_search_bar(root)?;
         }
@@ -109,6 +110,7 @@ impl App {
         {
             ui.set_disabled(id, !open)?;
         }
+        self.build_text_tool(bar)?;
         self.build_edit_tools(bar)?;
         self.build_print_tool(bar)
     }
