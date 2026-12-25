@@ -10,6 +10,7 @@
 //! tunnel's own packets never loop into it.
 
 use crate::conf::{Net, TunnelConf};
+use crate::ultar::Kernel;
 use boringtun::noise::{Tunn, TunnResult};
 use boringtun::x25519::{PublicKey, StaticSecret};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
@@ -66,7 +67,7 @@ impl From<NetError> for TunnelError {
     }
 }
 
-fn io(e: std::io::Error) -> TunnelError {
+pub(crate) fn io(e: std::io::Error) -> TunnelError {
     TunnelError::Kernel(NetError::Kernel(e.raw_os_error().unwrap_or(5)))
 }
 
@@ -119,7 +120,7 @@ fn resolve(conf: &TunnelConf) -> Result<SocketAddr, TunnelError> {
         .ok_or(TunnelError::Resolve)
 }
 
-fn halves(v6: bool) -> [Net; 2] {
+pub(crate) fn halves(v6: bool) -> [Net; 2] {
     if v6 {
         [
             (IpAddr::from([0u16; 8]), 1),
@@ -184,27 +185,39 @@ fn configure(
     Ok(server_route)
 }
 
+/// Where the tunnel's own packets are sent from: any address of the server's family.
+fn own_end(server: &SocketAddr, port: u16) -> SocketAddr {
+    if server.is_ipv6() {
+        (std::net::Ipv6Addr::UNSPECIFIED, port).into()
+    } else {
+        (std::net::Ipv4Addr::UNSPECIFIED, port).into()
+    }
+}
+
 impl Tunnel {
     /// Starts the tunnel of `conf` with the TUN device below `root`.
     pub fn start(root: &Path, conf: &TunnelConf, index: u32) -> Result<Tunnel, TunnelError> {
+        // on the Ultar kernel nothing goes around a full tunnel from here on, not even while the
+        // server's name is looked for
+        let kernel = Kernel::at(root, conf);
+        if let Some(k) = &kernel {
+            k.looking()?;
+        }
         let server = resolve(conf)?;
-        let bind: SocketAddr = if server.is_ipv6() {
-            (
-                std::net::Ipv6Addr::UNSPECIFIED,
-                conf.listen_port.unwrap_or(0),
-            )
-                .into()
-        } else {
-            (
-                std::net::Ipv4Addr::UNSPECIFIED,
-                conf.listen_port.unwrap_or(0),
-            )
-                .into()
-        };
+        if let Some(k) = &kernel {
+            k.server(&server)?;
+        }
+        let bind = own_end(&server, conf.listen_port.unwrap_or(0));
         let tun = Tun::open(root, IFNAME)?;
         let udp = UdpSocket::bind(bind).map_err(io)?;
         udp.set_nonblocking(true).map_err(io)?;
-        let server_route = configure(tun.name(), conf, &server)?;
+        let server_route = match &kernel {
+            Some(k) => {
+                k.configure(tun.name(), conf)?;
+                None
+            }
+            None => configure(tun.name(), conf, &server)?,
+        };
         let tunn = Tunn::new(
             StaticSecret::from(conf.private_key.0),
             PublicKey::from(conf.peer_key),
@@ -223,6 +236,7 @@ impl Tunnel {
             tunn,
             peer: server,
             allowed: conf.allowed.clone(),
+            kernel,
             wake: wake_rx,
             stop: stop.clone(),
             stats: stats.clone(),
@@ -265,6 +279,7 @@ struct Engine {
     tunn: Tunn,
     peer: SocketAddr,
     allowed: Vec<Net>,
+    kernel: Option<Kernel>,
     wake: UnixStream,
     stop: Arc<AtomicBool>,
     stats: Arc<Mutex<Stats>>,
@@ -356,7 +371,12 @@ impl Engine {
 
     fn deliver(&mut self, packet: &[u8], inner: IpAddr, from: SocketAddr) {
         // An authenticated packet: the server may have moved (roaming).
-        self.peer = from;
+        if self.peer != from {
+            if let Some(k) = &self.kernel {
+                let _ = k.server(&from);
+            }
+            self.peer = from;
+        }
         if self.allowed.iter().any(|n| contains(n, &inner)) {
             let _ = self.tun.write(packet);
         }

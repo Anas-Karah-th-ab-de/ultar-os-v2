@@ -224,10 +224,9 @@ impl Doc {
             // whole or not at all: the launcher moves a finished copy onto the file
             if let Some(kept) = self.kept.as_mut() {
                 kept.save(&bytes).map_err(|e| DocError::of(&e))?;
-                self.stamp = Stamp::of_file(kept.file());
             }
             self.hist.end(&self.document);
-            self.dirty = false;
+            self.landed(self.rev);
             return Ok(());
         }
         let path = self
@@ -277,13 +276,9 @@ impl Doc {
         }
         let bytes = self.docx_bytes()?;
         kept.save(&bytes).map_err(|e| DocError::of(&e))?;
-        self.stamp = Stamp::of_file(kept.file());
-        self.path = None;
-        self.label = Some(name.to_owned());
-        self.kept = Some(kept);
-        self.lossy.clear();
+        self.lives_in(kept, name);
         self.hist.end(&self.document);
-        self.dirty = false;
+        self.landed(self.rev);
         Ok(())
     }
 
@@ -561,7 +556,7 @@ impl Doc {
     }
 }
 
-fn is_docx(p: &Path) -> bool {
+pub(crate) fn is_docx(p: &Path) -> bool {
     p.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("docx"))

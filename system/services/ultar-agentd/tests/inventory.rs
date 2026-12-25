@@ -46,9 +46,10 @@ const APP: &str = "files://documents/Apps/x";
 const EXE: &str = "files://documents/x.exe";
 
 /// Every tool with arguments that are right in form, and how it reaches the system.
-const LINES: [Line; 86] = [
+const LINES: [Line; 90] = [
     ("list_apps", &[], C("launcher.list")),
     ("open_app", &[("app", "files")], C("launcher.start")),
+    ("store_search", &[("words", "x")], C("store.search")),
     ("store_show", &[("app", "updates")], C("launcher.start")),
     ("close_app", &[("app", "files")], C("launcher.stop")),
     (
@@ -69,6 +70,9 @@ const LINES: [Line; 86] = [
     // its one step (`mute`) reaches the sound service
     ("flow_run", &[("name", "Quiet")], C("audio.set_mute")),
     ("flow_delete", &[("name", "Quiet")], Own),
+    ("usual_save", &[("name", "Work")], C("launcher.list")),
+    ("start_usual", &[("name", "Work")], C("launcher.start")),
+    ("usual_delete", &[("name", "Work")], Own),
     (
         "check_project",
         &[("project", APP)],
@@ -358,6 +362,9 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
     serve(&world, &seen);
     let client = world.client("system.agentd");
     let dir = world.subdir("kept");
+    let files = vec!["files".to_owned()];
+    let shelf = ultar_agentd::usual::Shelf::open(&dir);
+    shelf.keep("Work", files).unwrap();
     let log = log_sink::LogSink::new(&world.dir);
     let tools = BusTools {
         client: &client,

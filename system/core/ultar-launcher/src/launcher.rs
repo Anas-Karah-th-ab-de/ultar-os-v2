@@ -66,10 +66,14 @@ pub struct Launcher {
     /// The open files handed to the device mesh and to apps that ask the person for a
     /// file ([`crate::handover`]).
     pub(crate) handover: crate::handover::Handover,
+    /// Addresses for apps that run already ([`crate::openings`]).
+    pub(crate) openings: crate::openings::Waiting,
     /// The installations that run, for `launcher.install_cancel` ([`crate::cancel`]).
     pub(crate) running: crate::cancel::Running,
     /// The Files windows the compositor shows as choices of a file ([`crate::picker_frame`]).
     pub(crate) frames: crate::picker_frame::Frames,
+    /// Starts the Files window for apps in cells without a bus ([`crate::cellfiles`]).
+    pub(crate) starter: crate::cellfiles::Starter,
     /// The file broker: the apps' separated areas and the person's shares ([`crate::places`]).
     pub(crate) places: crate::places::Places,
 }
@@ -305,15 +309,7 @@ impl Launcher {
         };
         core.write_rights_or_withdraw()?;
         let places = crate::places::Places::of(&core.config);
-        let record = Record::new(Level::Info, "launcher.platform")
-            .flag("ultar", platform.ultar)
-            .flag("ids", platform.ids)
-            .flag("cell", platform.cell)
-            .flag("groups", platform.groups)
-            .flag("net", platform.net)
-            .flag("net_guard", platform.net_guard)
-            .flag("file_binds", platform.file_binds);
-        logger.emit(record);
+        logger.emit(platform_record(&platform));
         Ok(std::sync::Arc::new(Self {
             core: Mutex::new(core),
             wake: Condvar::new(),
@@ -324,8 +320,10 @@ impl Launcher {
             programs: Mutex::new(()),
             jobs: Mutex::default(),
             handover,
+            openings: crate::openings::Waiting::default(),
             running: crate::cancel::Running::default(),
             frames: crate::picker_frame::Frames::default(),
+            starter: Default::default(),
             places,
         }))
     }
@@ -542,4 +540,16 @@ impl Launcher {
         self.note("launcher.uninstalled", id);
         Ok(())
     }
+}
+
+/// What this system offers the launcher, for the log.
+fn platform_record(platform: &Platform) -> Record {
+    Record::new(Level::Info, "launcher.platform")
+        .flag("ultar", platform.ultar)
+        .flag("ids", platform.ids)
+        .flag("cell", platform.cell)
+        .flag("groups", platform.groups)
+        .flag("net", platform.net)
+        .flag("net_guard", platform.net_guard)
+        .flag("file_binds", platform.file_binds)
 }

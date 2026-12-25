@@ -124,8 +124,14 @@ dialog or menu and answers (`src/engine/page_ui.rs` types, `src/ipc/page_ui.rs` 
 - What WebKit itself copies from the page ("Copy"/"Cut" of the context menu, Ctrl+C) comes as event 120 (`Copied`,
   at most 60 000 bytes) and goes the same way to the system's clipboard. The window offers only while it has the
   keyboard and a key or button press lies back at most 8 s (`window.rs` `Clip`; the compositor takes an offer only
-  then and would end the window otherwise): a page that copies on a timer puts nothing on the clipboard. Not built:
-  the other way, pasting the system's clipboard into the page (WebKit pastes only what it copied itself).
+  then and would end the window otherwise): a page that copies on a timer puts nothing on the clipboard.
+- Pasting from the system's clipboard (2026-12-24, `app/paste.rs`, Linux): Ctrl+V in a text field of the page and
+  "Paste" of the context menu read the clipboard (`ReadSelection`, at most 64 KiB, under the same rule of keyboard and
+  recent press). A text of another program is typed into the field like the on-screen keyboard's (at most 20 000
+  characters; line breaks become spaces, because a field of one line cannot be told from one of several and Enter
+  would send the form; the page gets no paste event). What the page copied last is pasted by the engine itself, with
+  its formatting. Ctrl+V, Ctrl+C and Ctrl+X in the address field use the system's clipboard too (before, they reached
+  nothing outside the window).
 - One question at a time: further questions of the window wait; the question of a closed tab is answered "no",
   in the browser and in the host.
 

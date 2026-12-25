@@ -1,8 +1,9 @@
-//! One installation at a time, on its own thread: copy and check the parts, then assemble and
-//! check the whole files. The service reads the progress on every tick.
+//! One installation at a time, on its own thread: copy (or fetch) and check the parts, then
+//! assemble and check the whole files. The service reads the progress on every tick.
 
 use std::sync::{Arc, Mutex};
 use ultar_bus::messages::model::{Failure, Phase};
+use ultar_modelpack::net::Server;
 use ultar_modelpack::source::{FolderSource, Found};
 use ultar_modelpack::store::Store;
 use ultar_modelpack::Error;
@@ -59,13 +60,19 @@ pub fn install(pack: &Found, store: &Store, shared: &Shared) -> Result<(), Error
             failure: Failure::None,
         }
     });
-    let source = FolderSource(pack.dir.clone());
-    store.fetch(m, &source, &mut |done, all| {
+    let mut progress = |done, all| {
         set(shared, |p| {
             p.done = done;
             p.total = all;
         })
-    })?;
+    };
+    match &pack.server {
+        None => store.fetch(m, &FolderSource(pack.dir.clone()), &mut progress)?,
+        Some(url) => {
+            let server = Server::new(url).ok_or(Error::Missing(url.clone()))?;
+            server.fetch(m, store, &mut progress)?;
+        }
+    }
     set(shared, |p| p.phase = Phase::Assembling);
     store.assemble(m)
 }

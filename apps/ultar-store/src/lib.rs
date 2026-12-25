@@ -25,6 +25,8 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod action;
+#[cfg(feature = "bus")]
+pub mod ask;
 pub mod backend;
 pub mod catalog;
 pub mod component;

@@ -309,11 +309,6 @@ impl Node {
         &self.id
     }
 
-    /// Sets the ids of the installed apps (told to devices linked from now on).
-    pub fn set_apps(&mut self, apps: Vec<String>) {
-        self.config.apps = apps;
-    }
-
     /// `true` while the mesh is switched on.
     pub fn enabled(&self) -> bool {
         self.enabled

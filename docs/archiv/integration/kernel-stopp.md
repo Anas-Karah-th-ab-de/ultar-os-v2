@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 09.12.2026 · geprüft gegen `main` 2e6f341ad + Zweig `offen/p3-panik` · Beleg: QEMU (`tools/kern-test/panik-test.sh`, 25 Prüfungen + 10 in `stapeltest`, QEMU 8.2 TCG, 09.12.2026; am Gerät nicht gelaufen)
+Stand: 24.12.2026 (lauter Start, QEMU `lauter-start.sh`) / 09.12.2026 · geprüft gegen `main` 2e6f341ad + Zweig `offen/p3-panik` · Beleg: QEMU (`tools/kern-test/panik-test.sh`, 25 Prüfungen + 10 in `stapeltest`, QEMU 8.2 TCG, 09.12.2026; am Gerät nicht gelaufen)
 
 ## Zweck
 
@@ -24,11 +24,18 @@ ohne in einer Neustart-Schleife zu enden, und ein neuer Systembereich gilt nach 
 | Protokoll-Auszug | `klog.rs::stand`, `auszug` | Position im Kernprotokoll, Auszug ohne Halde |
 | Konsole | `console.rs::panik_entsperren` | Ausgabesperre eines angehaltenen Kerns freigeben |
 | Lesen | `/proc/ultar/absturz` (`procfs.rs`, root `0400` in `perm.rs`), Konsolenbefehl `absturz` (`shell.rs`, nur Testkern) | Protokoll des letzten Stopps |
-| Fehler auf Bestellung | `testfehler.rs`, Konsolenbefehl `testfehler panik\|kstapel\|wachhund` | nur im Testkern (`ULTAR_TEST_FEHLER=1` beim Bau) |
+| Fehler auf Bestellung | `testfehler.rs`, Konsolenbefehl `testfehler panik\|kstapel\|wachhund\|schleife` | nur im Testkern (`ULTAR_TEST_FEHLER=1` beim Bau) |
 | Stapel-Lücke | `vmplace.rs::STACK_GAP` | 1 MiB unter dem Wachstumsbereich des Hauptstapels bleibt frei |
 | Tests | `tools/kern-test/panik-test.sh`, `kernel/ultar-kern/user/stapeltest.c` | in `tools/kern-test/ci.sh` als letzter Schritt (8c, `PANIK_TEST=0` überspringt) |
 
 ## Verhalten und Grenzen
+
+### Lauter Start: ein Rechner bleibt beim Start stehen
+
+Ein installiertes System zeigt beim Start nur das Startbild; das Protokoll geht an die serielle Leitung, die kaum ein Rechner hat.
+Liegt auf der Startpartition eine Datei `\ultar\laut` (Inhalt egal, z. B. von einem anderen System aus angelegt), zeigt der Kern bis
+zur Sitzung stattdessen sein Protokoll. Bleibt der Rechner stehen, nennt die letzte Zeile die Stelle (OFFEN-PLAN 1.2a). Sonst ändert
+sich nichts, kein Schutz wird abgeschaltet; Datei löschen = wieder ruhig. Prüfung: `tools/kern-test/lauter-start.sh`.
 
 **Andere Kerne anhalten.** Der erste Kern, der stoppt, übernimmt den Stopp (Unterbrechungen aus), schickt allen
 anderen Kernen einen NMI und wartet bis 200 ms auf ihre Antwort; jeder andere Kern parkt mit gesperrten

@@ -201,10 +201,13 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
   (512 MiB) mit erzwungenem KPTI `GRENZTEST: ALLES OK`. `schutztest` liest `/proc/ultar/kpti` vor und nach mmap
   (64 MiB und `MAP_32BIT` im niedrigen Fenster), Fäden, `fork` und `munmap`: `fremde-kernseiten 0`, alle Stichproben
   wie verlangt, `selbstpruefung ok`; dazu die grobe Dauer eines Systemaufrufs (Zahlen oben).
-- Nicht in QEMU prüfbar: KPTI **mit PCID/INVPCID** (TCG kennt beides nicht; der Weg mit NOFLUSH und `invpcid` ist nur
-  gebaut) – nur am Gerät mit einer betroffenen CPU oder unter KVM mit `\ultar\kpti` = `an`.
-- Nicht in QEMU prüfbar (TCG kennt `SPEC_CTRL`, `PRED_CMD`, `ARCH_CAPABILITIES` nicht, KVM fehlt auf der
-  Baumaschine): die `wrmsr`-Wege für eIBRS, BHI_DIS_S, altes IBRS beim Eintritt, IBPB, AutoIBRS – nur am Gerät.
+- Auf der CPU des Rechners unter KVM (`tools/kern-test/cpu-schutz-kvm.sh`, seit 24.12.2026 in `ci.sh`, Teil 1): QEMUs
+  eigene Emulation (TCG) kennt PCID, INVPCID, `SPEC_CTRL`, `PRED_CMD` und `ARCH_CAPABILITIES` nicht. Drei Starts mit
+  `-cpu host` (ohne Schalter; `\ultar\kpti` = `an`; `an-ohne-pcid`), je mit zwölf Prüfprogrammen, darunter `schutztest`,
+  `schlaftest`, `fenstertest`, `weckziel`. **24.12.2026, Intel Core Ultra 9 285H (Arrow Lake, wie der Beelink G1), QEMU/KVM,
+  4 Kerne:** `CPU-SCHUTZ-KVM: ALLES OK`; ohne Schalter `kpti nicht noetig (RDCL_NO)`, `spectre-v2-kern an (eIBRS)`,
+  `bhi an (BHI_DIS_S)`, `ibpb an`; erzwungen `pcid an`, `invpcid an`, `fremde-kernseiten 0`, `selbstpruefung ok`.
+- Weiter ohne Beleg: altes IBRS beim Eintritt, AutoIBRS und IBPB beim Eintritt (AMD), der Lauf ohne Hypervisor am Gerät.
 
 - W^X (06.12.2026, QEMU TCG, `-cpu max`): `sicherheit` → `w^x kern an (code 649, nur lesen 428, daten 470 seiten;
   pruefung ok)`; Programmliste aus `ci.sh` mit `SMP=4` (von `kerntest` bis `weckziel netz 48 300`) jeweils

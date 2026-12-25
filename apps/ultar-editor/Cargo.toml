@@ -25,5 +25,7 @@ ultar-pick = { path = "../../platform/ultar-pick" }
 ultar-office = { path = "../ultar-office" }
 
 [dev-dependencies]
+# (tests/slow_save.rs: a real broker with a slow launcher)
+ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-ui = { path = "../../platform/ultar-ui" }
 spellbook = "=0.4.2"

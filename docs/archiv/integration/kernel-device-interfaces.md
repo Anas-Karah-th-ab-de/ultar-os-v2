@@ -2,7 +2,7 @@
 
 > **Archive (as of 2026-12-24) – not maintained.** Current documents: [docs/README.md](../../README.md)
 
-Status: 2026-12-05 · checked against `integration/produktionsreife-1` d2e2224c · Evidence: QEMU (`geraetetest`, `geraete-hotplug.py`, `devd-qemu.sh` in `ci.sh`); Linux (`ultar-devd` serve loop without a time limit, 2026-12-05); teardown of block, sound and display drivers: QEMU (`treiber-abbau.sh`, 2026-12-23)
+Status: 2026-12-05 · checked against `integration/produktionsreife-1` d2e2224c · Evidence: QEMU (`geraetetest`, `geraete-hotplug.py`, `devd-qemu.sh` in `ci.sh`); Linux (`ultar-devd` serve loop without a time limit, 2026-12-05); teardown of block, sound and display drivers: QEMU (`treiber-abbau.sh`, 2026-12-23); teardown and recovery of the xHCI driver, SMBus: QEMU/KVM (`treiber-abbau.sh`, `xhci-kern.sh`, 2026-12-24)
 
 ## Purpose
 
@@ -65,7 +65,7 @@ is read-only for everybody (`EACCES`). Reading needs no right. Cells see `/sys` 
 | Write | Effect | Errors |
 |---|---|---|
 | `<dev>` → `/sys/bus/pci/drivers/<d>/bind` | probe `<d>` on the device (the device's earlier network slots are reused, so `NET` indices stay stable) | `ENODEV` unknown device/driver or `<d>` does not match it (Linux); `EBUSY` already bound; `EPERM` device or driver turned off; `EIO` probe failed (`ultar_probe` = `failed: <d> <text>`) |
-| `<dev>` → `/sys/bus/pci/drivers/<d>/unbind` | teardown (below) | `ENODEV` not bound to `<d>`; `EOPNOTSUPP` the driver has no teardown path (device untouched); `EBUSY` it is in use: a disk with a mounted file system, a mapping (LUKS, LVM, verity) or the running system on it, an open sound card, a screen a program draws on; `EIO` teardown reported an error (device stays off, `ultar_probe` = `failed: <d> teardown: …`) |
+| `<dev>` → `/sys/bus/pci/drivers/<d>/unbind` | teardown (below) | `ENODEV` not bound to `<d>`; `EOPNOTSUPP` the driver has no teardown path (device untouched); `EBUSY` it is in use: a disk with a mounted file system, a mapping (LUKS, LVM, verity) or the running system on it, an open sound card, a screen a program draws on, a USB controller with such a disk, camera, sound card or Bluetooth node behind it; `EIO` teardown reported an error (device stays off, `ultar_probe` = `failed: <d> teardown: …`) |
 | `<dev>` → `/sys/bus/pci/drivers_probe` | bind the first turned-on driver that matches (order of `drivers::ALL`) | `ENODEV` none matches |
 | `0`/`1` → `/sys/bus/pci/devices/<dev>/enable` | `0`: unbind (as above), turn decoding and bus mastering off, nothing may bind; `1`: allow binding again (no automatic bind) | as unbind; `EINVAL` other values |
 | `0`/`1` → `/sys/bus/pci/drivers/<d>/ultar_enabled` | `0`: unbind it from every device, then refuse binds; nothing changes if one device cannot be unbound (`EOPNOTSUPP`); `1`: turn on (no automatic bind) | `EINVAL` |
@@ -91,10 +91,24 @@ keeps its buffers for good (`EIO`). Drivers with a teardown path (OFFEN-PLAN 3.2
 | gen-hda | streams stopped, `CRST` |
 | gen-ac97 | bus master stopped and reset (`PO_CR`) |
 | gen-bochs-vga | as virtio-gpu, display mode off (no DMA) |
+| gen-smbus | controller switched off (no DMA; it only runs while a caller waits) |
+| gen-xhci | interrupt off, controller halted and reset; every device behind it leaves as if it had been pulled out (`remove` events, input nodes, network cards, disks), then all rings, contexts and buffers go back |
 
 A disk is refused while anything holds it (`driver::block_holder`: mounted file system, mapping, start disk, disk offered to
 the installer). Its `BLOCK` index stays as a placeholder that fails every access, and binding the same device again takes
 the same index and the same name (`driver::disk_name`). Every other driver answers `unsupported: no teardown path in this driver` and is never unbound. Boot binding is unchanged (first match in `drivers::ALL`); stage-A activation is now devd's job.
+
+**A controller that gave up** (`devices/recover.rs`, `Driver::failed`, OFFEN-PLAN 7.18): about once a second the kernel asks
+the bound drivers whether their device reports that it stopped for good. Today the xHCI driver answers (USBSTS host system error or
+host controller error, or a register that reads all ones). The kernel then takes the driver off **whatever uses the device** and
+binds it again: keyboard, mouse and network adapters come back by themselves, a mounted stick is taken out of the tree like a
+pulled one and mounted anew – never continued, it could be another one. Three times within ten minutes
+(`ultar_ringe::neustart`), then the driver is taken off and the device stays quiet. Before, such a controller was dead until the
+next start.
+
+**USB devices that leave** give everything back since 2026-12-24 (contexts, rings, buffers; a stick its 68 KiB with the next look
+of the file systems); before, each pull left about five to eight pages behind, and a device that failed on the way in kept its slot too. The
+controller lets go first (Disable Slot), then the memory goes back; without its confirmation contexts and rings are kept for good.
 
 ### Driver ABI number
 
@@ -139,10 +153,31 @@ configured and registered (`add`), a leaving one and everything behind it (hubs)
   in one `poll` (time limit: the next health check, `ultar-devd-daemon.md`) and rescans when events came (`kernel-process-wakeups.md`). Without the event
   socket it reads `/sys/kernel/uevent_seqnum` once a second between requests.
 
+### Interrupt of the xHCI driver (off)
+
+The shipped kernel polls the USB controllers. With the controller's interrupt the Beelink froze on 2026-12-04 as soon as the
+pointer moved. **Cause, found in the code on 2026-12-24:** that first handler took the input reports itself
+(`pump_input`). System calls run with interrupts off, but core 0 also runs kernel code with interrupts **on**: the drivers' probes
+at the start, and the main loop between two programs (`proc::run_all`: `run_one` ends with `sti`, then `syscall::poll_input`,
+`socket::poll` … until `idle` closes them). That code allocates all the time (received frames), and the heap's lock does not close
+interrupts; the handler needs it, too, as soon as a program reads the pointer (each report is queued in memory). An interrupt that met
+core 0 inside the heap waited, with interrupts off, for a lock its own core held – for good. That fits what was seen: only in a
+session, only while the pointer moved. This also explains the stop while the ports
+were attached. Checked in QEMU/KVM on 2026-12-24: with the old
+handler the system ran 60 to 90 s without a freeze (three runs); with the heap's lock held longer on purpose wherever interrupts are
+on (4000 pauses) it stopped within 60 s in two of two runs, and the second design with the same change did not in two of two. That the
+Beelink froze for this reason is therefore likely, not proven on the device.
+
+The second design (`gen_xhci/irq.rs`, 2026-12-21) takes no lock but `REGS`, and that only by trying; the reports are read by the
+timer. One place of the same kind remained and is closed: `msi::dispatch` takes the handler table's lock in the interrupt, so
+whoever takes it elsewhere now closes interrupts first (`msi.rs` `table`). Kernel feature `xhci-irq` switches the interrupt on
+for the run on the device (OFFEN-PLAN 4.7b); `/proc/ultar/geraet` `xhci-irq=<interrupts> <delivered> <missed>`. A few „missed“
+reports are normal: the timer read them just before their interrupt arrived.
+
 ### Limits
 
 - PCI hot-plug, ACPI device enumeration: not implemented (see above).
-- No teardown in the kernel drivers for xHCI, Intel graphics, ixgbe, WLAN, NPU, SMBus and bridges:
+- No teardown in the kernel drivers for Intel graphics, ixgbe, WLAN, NPU, USB4 and bridges:
   refused, the device is untouched. Where these classes run as a driver process, the kernel takes the device back at any time
   (`pci-griff.md`).
 - USB function drivers cannot be bound or unbound individually; a USB disk that leaves keeps its block entry, which
@@ -157,7 +192,8 @@ configured and registered (`add`), a leaving one and everything behind it (hubs)
 | `geraetetest` (in `ci.sh` with a second NIC `e1000`, and in the hardware self test) | ABI, list (table = PCI + USB + platform entries), register (origin, unbind support, bind files), event socket, rights (`EACCES` without `LOAD_DRIVER`, read without it, cell refused, wrong protocol), refusals (`EOPNOTSUPP` for virtio-blk and a bridge), full cycle on the e1000: unbind (state, link gone, `bus_master=off`, event), second unbind `ENODEV`, wrong driver `ENODEV`, driver off (`EPERM`, `drivers_probe` `ENODEV`), device off/on (`change` events), bind (event with `DRIVER`, `link=up`), `EBUSY`, unbind + `drivers_probe`, `SEQNUM` gap-free and equal to `uevent_seqnum`, history. Without an e1000 (e.g. stage 1 on real hardware) the cycle is skipped and said so. |
 | `geraete-hotplug.py` (in `ci.sh`) | QEMU with `qemu-xhci`: `device_add usb-kbd` → `add` event with `PRODUCT=627/1/…`, device and `usbhid` interface link in sysfs, table line; `device_del` → `remove` event, entry gone, no `SEQNUM` gap |
 | `devd-qemu.sh` (in `ci.sh`) | static `ultar-devd --once` on the kernel: e1000 unbound first, signed test package `qemu-e1000` (activation `gen-intel-eth`) → bound through sysfs, listed `[working]`, kernel reports `bound` |
-| `treiber-abbau.sh` (`geraetetest --abbau <driver> <rounds>`) | virtio-blk, NVMe, AHCI, SDHCI, IDE, HDA, AC'97, virtio-net, e1000, RTL8139, vmxnet3, virtio-gpu, bochs-vga behind VT-d: 40 times unbound, quiet (`bus_master=off`), bound again, healthy (a disk: sector 0 read), no memory left behind, no DMA fault; the start disk and a disk with a mounted file system answer `EBUSY` |
+| `treiber-abbau.sh` (`geraetetest --abbau <driver> <rounds>`) | virtio-blk, NVMe, AHCI, SDHCI, IDE, HDA, AC'97, virtio-net, e1000, RTL8139, vmxnet3, virtio-gpu, bochs-vga, SMBus and xHCI (keyboard, hub with mouse, stick, sound card, network adapter) behind VT-d: 40 times unbound, quiet (`bus_master=off`), bound again, healthy (a disk: sector 0 read), no memory left behind, no DMA fault; the start disk, a disk with a mounted file system and the USB controller of a mounted stick answer `EBUSY` |
+| `xhci-kern.sh` (test kernel with `xhci-irq` and `ULTAR_TEST_FEHLER=1`) | the controller's interrupt under a pointer that never stops moving, then a controller that gives up (`testfehler xhci`: a command whose context lies outside its domain) four times: three times back with keyboard, mouse and stick, the fourth time taken off |
 | `ultar-hal-system`, `ultar-devd` unit/integration tests | sysfs fixtures in the kernel's format; loader writes `bind`/`unbind`, refuses switching away from a driver without teardown, health from `ultar_health`, event counter triggers a new reading; `tests/service.rs`: the serving thread wakes at most once in 4 s of quiet (4 times with the one-second tick) and a netlink device event leads to a new reading at once (Linux 2026-12-05) |
 
 ## Open

@@ -1,6 +1,6 @@
 # Installation, Update und Wiederherstellung
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Anwender, Administratoren, Support
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Anwender, Administratoren, Support
 
 > **Vor der Installation Daten sichern.** Bei der Wahl „ganzer Datenträger“ wird die Zielplatte vollständig überschrieben.
 > Bewahren Sie den 48-stelligen Wiederherstellungsschlüssel getrennt vom Gerät auf. Ohne PIN oder Passphrase und ohne diesen Schlüssel

@@ -324,7 +324,7 @@ fn raw_checks(me: &Path, area: &Path, report: &mut Report) {
 
 /// Wine, when the area has the component „Windows programs“ (stage P4); the kernel's
 /// "noch nicht umgesetzt" lines between the two marks are what Wine asked for first.
-fn windows_check(me: &Path, area: &Path) {
+fn windows_check(me: &Path, area: &Path, report: &mut Report) {
     let runtime = std::fs::read_to_string(area.join("etc/ultar-runtime")).unwrap_or_default();
     let windows = runtime.lines().any(|l| {
         l.strip_prefix("components=")
@@ -342,16 +342,18 @@ fn windows_check(me: &Path, area: &Path) {
         .stdout(std::process::Stdio::inherit())
         .output();
     println!("FOREIGN-WINDOWS: end");
-    // reported on its own line: Wine on the Ultar kernel is the next kernel stage and does
-    // not decide `FOREIGN` (the Linux programs) – docs/archiv/integration/ultar-foreign.md
-    match out {
-        Ok(o) if o.status.success() => println!("FOREIGN-WINDOWS: ALLES OK"),
-        Ok(o) => println!(
-            "FOREIGN-WINDOWS: FEHLT (Wine: wine --version, wineboot, cmd): {}",
-            String::from_utf8_lossy(&o.stderr).trim()
-        ),
-        Err(e) => println!("FOREIGN-WINDOWS: FEHLT (Wine): {e}"),
+    // Wine's part decides like every other check: an area with Windows programs that do not run
+    // is no "ALLES OK" (until 2026-12-24 it was, and nobody saw them fail)
+    let result = match out {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_owned()),
+        Err(e) => Err(e.to_string()),
+    };
+    match &result {
+        Ok(()) => println!("FOREIGN-WINDOWS: ALLES OK"),
+        Err(why) => println!("FOREIGN-WINDOWS: FEHLT (Wine): {why}"),
     }
+    report.line("windows-programs", result);
 }
 
 /// The service's cells with the area's Ubuntu programs.
@@ -478,7 +480,7 @@ fn main() {
     let me = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("/bin/foreigntest"));
     let mut report = Report::default();
     raw_checks(&me, &area, &mut report);
-    windows_check(&me, &area);
+    windows_check(&me, &area, &mut report);
     // the Android runtime (stage P5), when the area has it
     if let Some(dex) = arg(&words, "--dex") {
         report.line("android-art", art::apart(&me, &area, &dex));

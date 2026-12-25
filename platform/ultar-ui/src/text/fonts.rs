@@ -42,6 +42,14 @@ macro_rules! fonts {
             Pack6,
             /// Font pack slot 8.
             Pack7,
+            /// Font pack slot 9.
+            Pack8,
+            /// Font pack slot 10.
+            Pack9,
+            /// Font pack slot 11.
+            Pack10,
+            /// Font pack slot 12.
+            Pack11,
         }
 
         impl FontId {
@@ -114,7 +122,7 @@ fonts! {
 
 impl FontId {
     /// The font pack slots, in order.
-    pub const PACKS: [FontId; 8] = [
+    pub const PACKS: [FontId; 12] = [
         FontId::Pack0,
         FontId::Pack1,
         FontId::Pack2,
@@ -123,6 +131,10 @@ impl FontId {
         FontId::Pack5,
         FontId::Pack6,
         FontId::Pack7,
+        FontId::Pack8,
+        FontId::Pack9,
+        FontId::Pack10,
+        FontId::Pack11,
     ];
     /// How many font pack files one process can use.
     pub const PACK_SLOTS: usize = FontId::PACKS.len();

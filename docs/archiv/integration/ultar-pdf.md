@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 23.12.2026 (Optionsfelder, Listen, Entfernen, 11.3; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 (OFFEN-PLAN 5.3c: Suche in allen Dokumenten; 5.11: Dienst in der Zelle unter dem echten Starter, QEMU; Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus, digitale Signatur, Drucken) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Druck-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 24.12.2026 (Verlassen ohne Verlust, Speichern im Hintergrund; Zweig `offen/w3-datei`, Linux) · 23.12.2026 (Optionsfelder, Listen, Entfernen, 11.3; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 (OFFEN-PLAN 5.3c: Suche in allen Dokumenten; 5.11: Dienst in der Zelle unter dem echten Starter, QEMU; Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus, digitale Signatur, Drucken) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Druck-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -171,7 +171,10 @@ Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhab
   Kopie daneben (Meldung). Ein Dokument, das die Systemauswahl nur zum Lesen übergeben hat, wird
   über „Speichern unter“ in eine neue Datei gespeichert; spätere Strg+S gehen in diese Datei.
 - **Nachfrage beim Schließen.** Mit ungespeicherten Änderungen steht „• “ vor dem Titel, und Schließen
-  fragt: Speichern, Verwerfen, Abbrechen.
+  fragt: Speichern, Verwerfen, Abbrechen. Seit 24.12.2026 fragt auch das Öffnen eines anderen Dokuments (Auswahl, Liste,
+  Helfer) – vorher gingen die Änderungen dabei still verloren –, und Schließen wartet auf eine Änderung oder ein Speichern,
+  das noch läuft (`App::leave_doc`). Ob etwas ungespeichert ist, sagt die Nummer des Zustands (`edit::Steps`), nicht mehr
+  die Länge der Datei: eine zurückgenommene und eine neue Notiz gleicher Länge sahen gleich aus.
 - **Unterschrift = Tinte, Signatur = Nachweis.** „Unterschreiben“ ist eine gezeichnete Anmerkung und
   beweist nichts. „Digital signieren“ ist eine PAdES-Signatur (B-B): der Leser schickt nur den
   SHA-256 der abgedeckten Bytes, der Dienst `ultar-docsignd` fragt die Person und signiert mit ihrem

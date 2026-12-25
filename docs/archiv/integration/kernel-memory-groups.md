@@ -2,7 +2,7 @@
 
 > **Archive (as of 2026-12-24) – not maintained.** Current documents: [docs/README.md](../../README.md)
 
-Status: 2026-12-21 · `execve` strings up to 128 KiB (branch `offen/hw13-geraet-teil2`, QEMU and device G1) · before: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (guard pages: only own tables merged, retired list shrinks; ext4 cache and pid number table charged to the kernel; device report HW-9) and `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
+Status: 2026-12-24 · cause of the refused `clone` (7.7, branch `offen/w3-kern`, QEMU/KVM) · before: 2026-12-21 · `execve` strings up to 128 KiB (branch `offen/hw13-geraet-teil2`, QEMU and device G1) · before: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (guard pages: only own tables merged, retired list shrinks; ext4 cache and pid number table charged to the kernel; device report HW-9) and `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
 
 ## Purpose
 
@@ -126,6 +126,12 @@ failed with `ENOMEM` although 700 MB were free. No limit was reached and nothing
 * the cache was refilled with a fresh block of 32 pages each time. One such long-lived page kept its block in pieces of
   1, 2, 4, 8 and 16 pages, and these were not used while a larger block was left: 5 900 pages in use broke up all of the
   700 MB. A kernel stack needs 33 pages in one run, a file buffer up to its size.
+
+**A small cell's `clone` failed although 21 MiB were free (OFFEN-PLAN 7.7, cause found 2026-12-24).** The same second cause: a
+cell that takes memory in pieces of 1 GiB fills it down to the reserve and gives it back with every refused piece; with the
+old refill the 21 MiB it left lay in blocks of at most 16 pages (`freie-bloecke 0 3 1 169 217 0 …`), and the child's
+kernel stack, 33 pages in one run, was refused – no limit and no protected minimum was involved. `grenztest dynamik` at
+512 MiB shows it with the refill of before 2026-12-23 and passes with the one above (QEMU/KVM).
 
 **Addresses are used again (K-7, 23.12.2026).** `mmap` without a wish only ever went upwards, and the mmap area ends 1 to 2 TiB
 above its start (ASLR draws the start): after that much mapping and unmapping in total every `mmap` failed with `ENOMEM` for
@@ -445,8 +451,7 @@ MiB and ran into the 65530 reserved ranges at 64 GiB before memory was short –
 the host waited 900 s for the victims. Reproduced in QEMU with a kernel whose `MAX_RANGES` is 1000 (2048 MiB):
 the old test stood until its 900-s limit and then reported 5 errors in „Reihenfolge“, the new one passed. Now the eater reserves 32 GiB at a time and touches it MiB by MiB;
 the cells of the protection and fair-share parts take pieces of at most a sixteenth of the free memory (halved
-after a refusal down to 1 MiB, never growing – pieces of 1 GiB first made a later `clone` of a small cell fail with
-`ENOMEM` at 512 MiB, see OFFEN-PLAN 7.7); the host waits at most 5 minutes and stops 3 s after the eater ended; a
+after a refusal down to 1 MiB, never growing; the fair-share part runs a second time with a first piece of 1 GiB, see below); the host waits at most 5 minutes and stops 3 s after the eater ended; a
 holder that ends instead of reporting is named (it used to leave the host in `read` for good). The hardware self
 test writes its log every 10 s while a test program runs (`selftest::tick` from `proc::run_all`), so the last
 line of a program that hangs is on the stick.

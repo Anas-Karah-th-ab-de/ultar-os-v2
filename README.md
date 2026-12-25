@@ -29,8 +29,8 @@ Ultar OS ist ein eigenständiges Betriebssystem mit eigenem Kern in Rust. Schlü
 
 Womit jede Fähigkeit belegt ist, steht in [docs/STAND.md](docs/STAND.md).
 
-**Nicht dabei:** Handy und ARM64, Bereitschaft und Akku-Steuerung, IPv6, VPN, NVIDIA-Grafik, Ton über Bluetooth. Eine unabhängige
-Sicherheitsprüfung gab es noch nicht. Vollständig: [docs/HARDWARE.md](docs/HARDWARE.md), [docs/SICHERHEIT.md](docs/SICHERHEIT.md).
+**Nicht dabei:** Handy und ARM64, Bereitschaft und Akku-Steuerung, NVIDIA-Grafik, Ton über Bluetooth. IPv6 ist gebaut, aber
+ausgeschaltet; WireGuard-VPN ist nur im Emulator belegt. Eine unabhängige Sicherheitsprüfung gab es noch nicht. Vollständig: [docs/HARDWARE.md](docs/HARDWARE.md), [docs/SICHERHEIT.md](docs/SICHERHEIT.md).
 
 ## Einstieg
 

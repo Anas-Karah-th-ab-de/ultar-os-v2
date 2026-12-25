@@ -1,6 +1,6 @@
 # Lieferung und Betrieb
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Verantwortliche für Releases, Betrieb und Schlüssel
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Verantwortliche für Releases, Betrieb und Schlüssel
 
 ## Der Weg einer Lieferung
 
@@ -65,7 +65,7 @@ informieren, Ursache in [SICHERHEIT.md](SICHERHEIT.md) und [OFFEN-PLAN.md](OFFEN
   Ersatz ist die Passphrase des Inhabers (`tools/release/sign-schluessel.sh`).
 - Der Dienst `sign-dienst.py` hat kein Netz und protokolliert jede Signatur in `/var/log/ultar-sign/audit.log`.
 - Es werden nur Lieferungen signiert, nie beliebige Daten. Private Schlüssel werden weder kopiert noch ausgegeben.
-- Auf diesem Rechner dürfen keine Prüfläufe der CI laufen.
+- Auf diesem Rechner sollen keine Prüfläufe der CI laufen. Zurzeit laufen sie dort; der Inhaber hat das Risiko am 24.12.2026 angenommen (PR-23).
 - Offline-Wurzel, PK und KEK kommen nie auf diesen Rechner.
 
 Einrichten: `tools/release/sign-dienst-einrichten.sh <freigabe-signers> 1`. Prüfen: `tools/release/test-sign-dienst.sh`.

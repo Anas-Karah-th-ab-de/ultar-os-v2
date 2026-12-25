@@ -26,6 +26,7 @@ agent.model.memory = الذاكرة المتاحة الآن لا تكفي للن
 agent.model.resting = النموذج اللغوي متوقف مؤقتاً لأن البطارية منخفضة أو لأن الجهاز ساخن جداً. وصّل الشاحن أو دع الجهاز يبرد ثم اسأل مرة أخرى.
 agent.model.too_long = هذا الطلب أطول مما يستوعبه النموذج اللغوي. اسأل عن جزء أصغر.
 agent.model.slow = استغرق النموذج اللغوي وقتاً طويلاً فأوقفته. اسأل مرة أخرى، ويفضَّل باختصار.
+agent.model.limit = بلغتَ حدّ استخدام النموذج السحابي، لذلك لم يُرسَل شيء. يبدأ العدّ من جديد مع اليوم أو الشهر التالي.
 agent.model.gone = توقّف النموذج اللغوي أثناء الإجابة. سيعمل من جديد تلقائياً؛ اسأل مرة أخرى بعد قليل.
 agent.action.restart = إعادة تشغيل هذا الجهاز
 agent.action.power_off = إيقاف تشغيل هذا الجهاز
@@ -50,6 +51,9 @@ agent.action.open_app = فتح التطبيق {arg0}
 agent.action.store_show = فتح المتجر عند {arg0}
 agent.action.flow_save = حفظ المهمة التلقائية "{arg0}" ({arg1}) بهذه الخطوات: {arg2}
 agent.action.flow_run = تشغيل المهمة التلقائية "{arg0}" الآن
+agent.action.usual_save = حفظ التطبيقات المفتوحة باسم "{arg0}"
+agent.action.start_usual = فتح التطبيقات المحفوظة باسم "{arg0}"
+agent.action.usual_delete = نسيان التطبيقات المحفوظة باسم "{arg0}"
 agent.action.wifi = تشغيل الواي فاي أو إيقافه (تشغيل = {arg0})
 agent.action.bluetooth = تشغيل البلوتوث أو إيقافه (تشغيل = {arg0})
 agent.action.airplane = تشغيل وضع الطيران أو إيقافه (تشغيل = {arg0})

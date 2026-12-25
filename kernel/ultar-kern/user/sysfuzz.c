@@ -33,6 +33,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -160,6 +161,9 @@ static void batch(uint64_t seed, int calls, enum mode mode) {
         if ((nr == SYS_exit || nr == SYS_exit_group || nr == SYS_rt_sigreturn) && next() % 8) continue;
         // pause-like waits only end by the deadline: rare as well
         if ((nr == SYS_pause || nr == SYS_rt_sigsuspend) && next() % 8) continue;
+        // root of the cell may give its pid 1 a CPU time limit, and the kernel then ends it, as Linux does: that ends
+        // the cell under test, not a finding (seed 1798116315, batch 122, CI 24.12.2026)
+        if (mode == RIGHTS && nr == SYS_prlimit64 && (unsigned)a[0] == 1 && a[1] == RLIMIT_CPU) continue;
         if (loud >= 0) {
             char line[200];
             snprintf(line, sizeof line, "[sysfuzz %llu/%d] %ld(%#lx, %#lx, %#lx, %#lx, %#lx, %#lx)\n", (unsigned long long)seed, i, nr,
@@ -407,7 +411,12 @@ int main(int argc, char **argv) {
         if (z < 0) _exit(3);
         if (z == 0) _exit(cell(seed, batches, calls, mode));
         int zs = 0;
-        _exit(waitpid(z, &zs, 0) == z && WIFEXITED(zs) ? WEXITSTATUS(zs) : 4);
+        pid_t w = waitpid(z, &zs, 0);
+        if (w == z && WIFEXITED(zs)) _exit(WEXITSTATUS(zs));
+        // which end pid 1 of the cell took: the exit code alone does not say it
+        printf("info   pid 1 der Zelle: waitpid %d (errno %d), Status %#x, Durchgang nach %ld Aufrufen\n", (int)w, w < 0 ? errno : 0, zs, progress[1]);
+        fflush(stdout);
+        _exit(4);
     }
     int st = 0, fail = 0;
     if (c < 0 || waitpid(c, &st, 0) != c) { printf("FEHLER Zelle nicht gestartet/abgewartet\n"); fail = 1; }

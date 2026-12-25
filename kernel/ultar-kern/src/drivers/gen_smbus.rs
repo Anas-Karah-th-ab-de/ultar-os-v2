@@ -74,11 +74,21 @@ impl Driver for Drv {
     fn matches(&self, d: &PciDev) -> bool {
         d.vendor == 0x8086 && d.class == 0x0c && d.subclass == 0x05
     }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    /// The controller runs only while `lies_byte` waits for it, and that holds `BUS`: nothing to stop, no DMA.
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let mut bus = BUS.lock();
+        d.w32(0x40, d.r32(0x40) & !0x01);
+        *bus = None;
+        Ok(())
+    }
     fn probe(&self, d: &PciDev) -> Result<()> {
         let bar = d.bars[4].filter(|b| b.io).ok_or("E/A-Bereich (BAR4) fehlt")?;
-        // E/A-Zugriff im Befehlsregister an, Unterbrechungen aus; HOSTC: Controller ein, kein SMI, kein I2C-Modus
+        // E/A-Zugriff im Befehlsregister an, Unterbrechungen aus, kein Bus-Master (der Controller macht keine DMA); HOSTC: Controller ein, kein SMI, kein I2C-Modus
         let cmd = d.r32(0x04) & 0xffff;
-        d.w32(0x04, cmd | 0x0401);
+        d.w32(0x04, cmd & !0x4 | 0x0401);
         let hostc = d.r32(0x40);
         d.w32(0x40, (hostc & !0x06) | 0x01);
         let b = bar.addr as u16;

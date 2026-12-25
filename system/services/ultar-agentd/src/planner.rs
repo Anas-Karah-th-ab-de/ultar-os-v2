@@ -226,8 +226,9 @@ pub fn others(tool: &str, limits: &Limits, workshop: bool) -> Vec<&'static str> 
         "sheet_write" | "sheet_add" | "doc_insert" | "doc_replace" => {
             &["file_read", "office_change"]
         }
-        "open_app" | "close_app" => &["list_apps", "store_show"],
-        "store_show" => &["open_app", "list_apps"],
+        "open_app" | "close_app" => &["list_apps", "store_search", "store_show"],
+        "store_show" => &["store_search", "open_app", "list_apps"],
+        "store_search" => &["list_apps", "store_show"],
         "app_start" | "app_change" => &["app_templates", "app_show", "workshop"],
         "workshop" => &["app_templates", "app_start"],
         "check_project" | "build_package" | "install_package" => &["app_show", "check_project"],
@@ -242,6 +243,7 @@ pub fn others(tool: &str, limits: &Limits, workshop: bool) -> Vec<&'static str> 
         "eject" => &["storage"],
         "continue_on" | "send_file" | "ask_device" => &["devices"],
         "flow_run" | "flow_save" | "flow_delete" => &["flows"],
+        "start_usual" => &["flows", "open_app"],
         "task_done" | "task_delete" => &["tasks"],
         "forget" => &["recall"],
         "dismiss_notification" => &["notifications"],

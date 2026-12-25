@@ -87,10 +87,12 @@ r xdg "$XDG_RUNTIME_DIR $WAYLAND_DISPLAY $GDK_BACKEND $QT_QPA_PLATFORM"
 r lang "$LANG"
 if unshare -U -r true 2>/dev/null; then r userns FAIL; else r userns refused; fi
 if mount -t tmpfs none /tmp 2>/dev/null; then r mount FAIL; else r mount refused; fi
+{folders}
 r end ok
 shift
 exec "$@"
 "#,
+        folders = foreign::folders::PROBE,
         secret = secret.display()
     )
 }
@@ -206,12 +208,14 @@ fn prepare(world: &World, area: &str, deb: &str) -> String {
     for app in [MOUSEPAD, "foreign.deb-ultar-evil"] {
         foreign::group_files(&tree, app);
     }
+    foreign::folders::prepare(world);
     format!(
-        "{}foreign_runtime = \"{}\"\nforeign_bridge = \"{}\"\n",
+        "{}{}foreign_runtime = \"{}\"\nforeign_bridge = \"{}\"\n",
+        foreign::folders::CONFIG,
         world.config_text(&[], Some(&tree)),
         runtime.display(),
         bridge.display()
-    )
+    ) + &foreign::folders::paths(world)
 }
 
 /// The device with the service, once it sees the area.
@@ -262,7 +266,7 @@ fn refusals(s: &Scene) {
     let link = text(&s.world.path("areas/downloads/shadow.deb"));
     assert_ne!(
         std::mem::discriminant(&inspect(&link)),
-        std::mem::discriminant(&InspectOutcome::Found(dummy()))
+        std::mem::discriminant(&InspectOutcome::Found(foreign::dummy()))
     );
     assert_eq!(
         call(&s.files, &install("/etc/passwd")).outcome,
@@ -443,6 +447,27 @@ fn permissions(s: &Scene) {
     println!("FOREIGN: permissions ok");
 }
 
+/// 5b. a folder of the person, granted and taken back (OFFEN-PLAN 2.20).
+fn folders(s: &Scene) {
+    let launcher = &s.device.launcher;
+    s.device.authorize(true);
+    for granted in [true, false] {
+        let choices = foreign::folders::choices(granted);
+        let id = MOUSEPAD.to_owned();
+        match call(&s.settings, &SetChoices { id, choices }).outcome {
+            Outcome::Asking(job) if granted => assert_eq!(s.end_of(job).step, Step::Done),
+            outcome => assert!(!granted && outcome == Outcome::Done, "{outcome:?}"),
+        }
+        foreign::folders::check(&s.world, MOUSEPAD, granted, || {
+            assert!(common::wait_until_ok(|| launcher
+                .start(MOUSEPAD, Role::Ui, None)
+                .is_ok_and(|r| !r.already)));
+        });
+        let _ = launcher.stop(MOUSEPAD, Role::Ui);
+    }
+    println!("FOREIGN: folders ok");
+}
+
 /// 6. what the hostile package's script did stays in the installation cell.
 fn hostile_scripts(s: &Scene, domainname: &str) {
     assert!(
@@ -564,27 +589,11 @@ fn a_linux_program_goes_in_runs_in_its_cell_and_leaves_without_trace() {
     let uid = confirmed(&scene);
     in_its_cell(&scene, uid);
     permissions(&scene);
+    folders(&scene);
     hostile(&scene, &domainname);
     removal(&scene);
     let Scene { device, .. } = scene;
     device.stop();
     let _ = std::fs::remove_file("/tmp/ultar-host-marker");
     println!("FOREIGN-LINUX-E2E: ALLES OK");
-}
-
-fn dummy() -> ultar_bus::messages::foreign::Inspected {
-    ultar_bus::messages::foreign::Inspected {
-        source: Source::Unknown,
-        name: String::new(),
-        version: String::new(),
-        publisher: String::new(),
-        size_bytes: 0,
-        verified: false,
-        installable: false,
-        suggested: Choices::default(),
-        signer: String::new(),
-        refusal: None,
-        not_granted: Vec::new(),
-        asks: Vec::new(),
-    }
 }

@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 23.12.2026 (Abbruch beim Einlesen auch im Rechenkern `infer`, Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d) / 23.12.2026 (Gründe statt Schweigen, `llm.cancel`, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 · geprüft gegen `main` 93c369e (Antwort Stück für Stück, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` 66d11fd0 (Wartezeit je Token und 32 KiB: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026) · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
+Stand: 24.12.2026 (Laden zählt nicht als Denkzeit, OFFEN-PLAN 11.24 a, Zweig `offen/w3-helfer`, Linux) / 23.12.2026 (Abbruch beim Einlesen auch im Rechenkern `infer`, Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d) / 23.12.2026 (Gründe statt Schweigen, `llm.cancel`, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 · geprüft gegen `main` 93c369e (Antwort Stück für Stück, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` 66d11fd0 (Wartezeit je Token und 32 KiB: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026) · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -18,7 +18,7 @@ Die Buchse hat Modus 0660 und Gruppe `llm`; nur dieser Dienst (Benutzer `llmbus`
 ## Aufbau
 
 Crate `system/services/ultar-llm-bus` (`src/backend.rs` Weg zum Modell-Dienst, `src/service.rs` Bus-Seite,
-`src/choice.rs` Modellwahl, `src/place.rs` Modellordner der Person).
+`src/until.rs` Wartezeit, `src/choice.rs` Modellwahl, `src/place.rs` Modellordner der Person).
 
 ### Vertrag (`ultar_bus::messages::llm`)
 
@@ -44,6 +44,13 @@ und seine Dienstdatei `llm` (`rootfs/etc/ultar/services/llm.toml`: Benutzer 810,
   und ein Modell ist da. Es zählt das geladene Modell, sonst das größte vorhandene.
 - Klasse nach Dateigröße: bis 1,7 GB klein, bis 5,8 GB mittel, darüber groß.
 - `llm.complete` geht als `/v1/chat/completions` weiter; Wartezeit `think_time(max_tokens)`: 110 s, bei vielen erbetenen Token 0,1 s je Token (die Werkstatt des Helfers bittet um 4096 Token → 410 s); Antwort höchstens 32 KiB (seit 13.12.2026, vorher 16 KiB).
+- **Laden zählt nicht als Denkzeit** (seit 24.12.2026, OFFEN-PLAN 11.24 a; `src/until.rs`, `tests/loading.rs`): solange
+  `/health` `"engine": "loading"` meldet, beginnt die Wartezeit nicht; sie läuft ab dem Ende des Ladens. Das Laden selbst hat
+  seine eigene Grenze (`ultar_bus::messages::llm::LOAD_TIME`, 300 s), die auch der Helfer und die Hüllen auf ihre Wartezeit
+  aufschlagen. Vorher verbrauchte ein großes Modell (über 100 s Laden) die 110 s, und die erste Frage blieb unbeantwortet.
+  Nicht verlängert: Sprache (`ultar-voiced`, 120 s) und ein verliehenes Modell (`ultar-mesh`, 120 s).
+- Nach dem Einschalten fragt der Dienst alle 0,1 s (höchstens 10 s), bis der Modell-Dienst antwortet; der Zustand
+  „bereit“ kommt damit gleich und nicht erst mit der nächsten 10-s-Runde.
 - Läuft der Modell-Dienst nicht, heißt der Zustand „kein Modell“ und jeder Aufruf endet mit `ok = false`.
 - **Warum es keine Antwort gibt** (`Trouble`, OFFEN-PLAN 5.1e): `Missing` (keine Modelldatei), `Damaged` (beschädigt
   oder nicht rechenbar), `Memory`, `Resting` (Akku, Hitze), `TooLong` – so nennt es `ultar-llm` in `error.reason`

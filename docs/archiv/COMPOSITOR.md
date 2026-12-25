@@ -2,7 +2,7 @@
 
 > **Archive (as of 2026-12-24) – not maintained.** Current documents: [docs/README.md](../README.md)
 
-Status: 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+Status: 2026-12-24 (§ `CaptureMasked`: password fields, `FrontWindow`) / 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
 
 Implemented as `platform/ultar-compositor` (service + library), `platform/ultar-surface`
 (client library, protocol, `ultar-ui` bridge) and `system/hal/ultar-hal-gfx` (display, input,
@@ -68,6 +68,14 @@ what the helper may not see comes black, from the scene as it is drawn at each c
 input panel, the lock, the call screen, overlays, secure windows with their frame and popups of shell
 panels (sheets, banners, the helper's figure); background, panels, app windows and app menus stay
 (`state/capture_mask.rs`, test `tests/helper_capture.rs`). The person's own screenshot stays whole.
+A window or panel whose password or PIN field is typed in (`TextInput` purpose 2 or 3) comes black as a whole, with its
+popups: the client does not say where the field stands. It stays black when the field only lost the keyboard to another
+window (the helper's own sheet) and is seen again when the client reports another field, or none while the surface has the
+keyboard (`surface::Field`). A client that never sends `TextInput` for its password field is not covered.
+
+`FrontWindow` (opcode 71, `ui.capture`) → event `FrontWindow(Option<{app_id, title}>)` (opcode 49): the window with the
+keyboard focus, for the helper's look at the screen. Empty while locked, while a system dialog is open, and for every
+window `CaptureMasked` would black out.
 
 `SetCursorShape{surface, shape}` (opcode 61): the pointer image over the **content** of an own
 window – `Default` (arrow), `Text`, `Hand`, `ResizeEw/Ns/Nwse/Nesw`, `Move`, `Crosshair`,
@@ -348,7 +356,7 @@ Guarantees and how they are tested:
 | Hostile full frame 1920×1080: 3 app uids × 2 connections, each a window + 8 translucent full-screen popups + 6 translucent full-screen toplevels (`tests/review_bench.rs`) | ≤ 16 ms p99 (thread CPU time) | see integration notes |
 | Hostile full frame 1920×1080: one uid, 8 connections × 63 thin opaque floating windows (`tests/review2_overdraw.rs`) | ≤ 16 ms median (thread CPU time) | see integration notes |
 | Idle | no frame composed, no timer | asserted |
-| Input → photon | ≤ 1 frame interval + app draw time (PC budget 30 ms, §3.6) | not measured on hardware (open) |
+| Input → photon | ≤ 1 frame interval + app draw time (PC budget 30 ms, §3.6) | 23.4 ms mean, 156 ms longest over 76 key presses (QEMU/KVM, loaded machine, 2026-12-24); not measured on hardware |
 
 ## 10. Crash isolation and restart
 

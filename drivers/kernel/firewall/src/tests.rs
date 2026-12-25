@@ -20,7 +20,9 @@ fn dienst(nutzer: u32) -> Ziel {
 }
 
 mod aus;
+mod ipv6;
 mod kopf;
+mod vpn;
 
 #[test]
 fn ohne_regel_ist_eingehend_alles_zu() {

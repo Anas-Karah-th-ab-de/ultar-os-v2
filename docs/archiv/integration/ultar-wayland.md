@@ -2,7 +2,7 @@
 
 > **Archive (as of 2026-12-24) – not maintained.** Current documents: [docs/README.md](../../README.md)
 
-Status: 2026-12-23 (drag and drop inside a window, text fields, branch `offen/prod-fremd`, Linux) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (static bridge on the Ultar kernel, 2026-11-28); Linux (six real Ubuntu apps, 2026-11-28)
+Status: 2026-12-24 (files of the person, assessment of dmabuf, Xwayland and drags between windows; branch `offen/w3-fremd`, Linux) / 2026-12-23 (drag and drop inside a window, text fields, branch `offen/prod-fremd`, Linux) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (static bridge on the Ultar kernel, 2026-11-28); Linux (six real Ubuntu apps, 2026-11-28)
 
 ## Purpose
 
@@ -53,6 +53,7 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
 | `zxdg_decoration_manager_v1` | 1 | server-side by default; an app may draw its own title bar only with the compositor right `CLIENT_HEADER` |
 | `xdg_activation_v1` | 1 | tokens accepted (focus stays the compositor's decision) |
 | `zwp_text_input_manager_v3` | 1 | the field with the keyboard and its kind reach the compositor (`Request::TextInput`), which shows its on-screen keyboard; that text and the compose key's come as `commit_string` + `done`, editing keys as keys. Hidden or sensitive fields count as passwords. Text around the cursor is not passed on, no preedit |
+| `wp_viewporter` | 1 | a part of the buffer shown at a size of its own (nearest scaling); Wine's Wayland driver needs it (since 2026-12-24) |
 | `wl_data_device_manager` | 3 | text clipboard both ways (MIME types "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", ≤ 16 MiB); drag and drop inside a window (below) |
 
 ## Behaviour and limits
@@ -85,6 +86,25 @@ pointer. The app's drag picture is not shown. Between two windows and to other a
 compositor's protocol tells a target only about the finished drop and the source nothing at all, and no system app
 reads such a drop yet.
 
+### Files of the person (`src/files`, since 2026-12-24)
+
+When the launcher gives the bridge the files channel (`ULTAR_FILES_FD=0`, a socket as standard input), it offers the
+program a session bus of its own with the file chooser portal and keeps the copies of the chosen files; the program gets
+`/dev/null` as standard input. Everything about it: `docs/integration/ultar-foreign.md`, "Files of the person". Without
+the channel nothing changes.
+
+### Assessed and not built (2026-12-24, OFFEN-PLAN 3.21)
+
+* **`zwp_linux_dmabuf`**: nobody could fill such a buffer. The cells have no render node (on purpose: it would open the
+  graphics driver to foreign code) and Mesa in them is set to its software renderer; the compositor has no import either.
+  It makes sense only together with a decision to give foreign apps a GPU.
+* **Xwayland**: possible without weakening the cell, since an X server per cell shows an app only its own windows. It
+  needs the package in the Linux area and, for windows of their own, a window manager in the bridge (`xwayland_shell_v1`,
+  placing, focus, clipboard). The other way, one X screen in one window, would work with the bridge as it is, but
+  without any window handling. Wine has its own Wayland driver, GTK, Qt, SDL, Firefox and Chromium as well.
+* **Drag between two windows of the app**: a client is told neither where its windows lie nor, during a drag, over which
+  one the pointer is. It needs an event of the compositor's protocol for drags of the same client.
+
 ### Not supported
 
 * GTK 4 draws its own header bar and does not negotiate xdg-decoration: without the compositor
@@ -93,7 +113,7 @@ reads such a drop yet.
 * No GPU buffers (`zwp_linux_dmabuf`): apps render in software (GTK with `GSK_RENDERER=cairo`,
   Qt/SDL fall back to shm by themselves).
 * No Xwayland (X11-only apps), no input method of the app's own system (ibus, fcitx),
-  no primary selection, no drag and drop between windows, no `wp_viewporter` / fractional scale (integer scale,
+  no primary selection, no drag and drop between windows, no fractional scale (integer scale,
   nearest scaling for odd scales).
 * No layer shell, on purpose: cells get no panels.
 * Popups: shown as native popups of their window, at most 8 per window, nested popups are placed
@@ -103,6 +123,10 @@ reads such a drop yet.
   connection (e.g. `wl-copy` serving the clipboard) end with it.
 
 ## Verification
+
+* 2026-12-24 (branch `offen/w3-fremd`): `cargo test -p ultar-wayland` green (Linux), new `viewport.rs`, `files.rs` (with a real
+  GTK 3 program; GTK 4 was not installed) and `wine.rs` (Notepad of the area's Wine, run by
+  `tools/foreign/windows-e2e.sh` on server1: `WINE-WAYLAND: ALLES OK`).
 
 * `cargo test -p ultar-wayland` – unit tests (args, keymap with real libxkbcommon semantics,
   pixels, popup placement) and end-to-end tests: the real compositor (headless, in-process), the

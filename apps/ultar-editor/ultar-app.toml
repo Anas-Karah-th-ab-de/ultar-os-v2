@@ -21,6 +21,8 @@ optional    = []
 # files://<area>/<path>  a text file of the user (Files opens .txt, .md, code with it)
 schemes      = ["files"]
 multi_window = true
+# a further window is a further process in the same cell (docs/archiv/integration/ultar-launcher.md)
+extra_process = true
 
 [permissions]
 # launcher.pick: "Open" and "Save as" in the Files window; save_*, file_*: what the app does with the file

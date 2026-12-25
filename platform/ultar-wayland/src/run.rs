@@ -45,13 +45,15 @@ pub fn run(args: Args, lang: Lang) -> i32 {
         eprintln!("ultar-wayland: {}", Msg::SocketFailed.text(lang));
         return EXIT_BRIDGE;
     };
-    let Ok(mut child) = spawn(&args, &dir) else {
+    let files = crate::files::Files::start(&dir);
+    let Ok(mut child) = spawn(&args, &dir, files.as_ref()) else {
         eprintln!("ultar-wayland: {}", Msg::StartFailed.text(lang));
         return EXIT_START;
     };
     loop {
         if let Ok(Some(status)) = child.try_wait() {
             let _ = display.flush_clients();
+            finish(files);
             return exit_code(status);
         }
         wait(&display, &listener, &state);
@@ -65,8 +67,16 @@ pub fn run(args: Args, lang: Lang) -> i32 {
             eprintln!("ultar-wayland: {}", Msg::CompositorGone.text(lang));
             let _ = child.kill();
             let _ = child.wait();
+            finish(files);
             return EXIT_BRIDGE;
         }
+    }
+}
+
+/// The program ended: what it saved goes into the person's files.
+fn finish(files: Option<crate::files::Files>) {
+    if let Some(files) = files {
+        files.finish();
     }
 }
 
@@ -117,7 +127,11 @@ fn setup(
     Some((display, listener, state))
 }
 
-fn spawn(args: &Args, dir: &std::path::Path) -> std::io::Result<Child> {
+fn spawn(
+    args: &Args,
+    dir: &std::path::Path,
+    files: Option<&crate::files::Files>,
+) -> std::io::Result<Child> {
     let mut cmd = Command::new(&args.program[0]);
     cmd.args(&args.program[1..])
         .env("XDG_RUNTIME_DIR", dir)
@@ -132,7 +146,12 @@ fn spawn(args: &Args, dir: &std::path::Path) -> std::io::Result<Child> {
         .env("_JAVA_AWT_WM_NONREPARENTING", "1")
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_SOCKET")
-        .env_remove(ultar_surface::client::ACTIVATION_ENV);
+        .env_remove(ultar_surface::client::ACTIVATION_ENV)
+        .env_remove(ultar_bus::cellfiles::CHANNEL_ENV);
+    if let Some(files) = files {
+        // the channel stays the bridge's; the program finds the portal on its own bus
+        cmd.stdin(std::process::Stdio::null()).envs(files.env());
+    }
     // Fork + exec instead of posix_spawn: the Ultar kernel releases a vfork
     // parent only when the child exits (kernel gap K10, docs/archiv/COMPOSITOR.md).
     // Setting the unchanged user id makes std take the fork path.

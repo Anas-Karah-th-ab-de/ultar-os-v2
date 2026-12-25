@@ -42,7 +42,7 @@ impl DocError {
         }
     }
 
-    fn of(e: &std::io::Error) -> DocError {
+    pub(crate) fn of(e: &std::io::Error) -> DocError {
         match e.kind() {
             std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => {
                 DocError::Denied
@@ -209,6 +209,11 @@ impl Doc {
         (p.line + 1, col + 1)
     }
 
+    /// Puts the caret at the start of `line` (from 0; behind the end: of the last one).
+    pub fn go_to_line(&mut self, line: usize) {
+        self.buffer.cur = self.offset_of(Pos::new(line, 0));
+    }
+
     /// Saves to its file: a temporary file next to it, synced, then renamed over it.
     pub fn save(&mut self) -> Result<(), DocError> {
         if let Some(kept) = self.kept.as_mut() {
@@ -318,13 +323,43 @@ impl Doc {
         let mut kept = file.into();
         let saved = kept.save(&self.buffer.to_bytes());
         saved.map_err(|e| DocError::of(&e))?;
+        self.lives_in(kept, name);
+        self.landed(self.revision);
+        Ok(())
+    }
+
+    /// Another handle on the open file the document lives in, to save on a thread of its own
+    /// (`app/saving.rs`).
+    pub(crate) fn kept_twin(&self) -> Result<ultar_pick::Kept, DocError> {
+        let kept = self.kept.as_ref().ok_or(DocError::BadName)?;
+        kept.twin().map_err(|e| DocError::of(&e))
+    }
+
+    /// The document lives in the open file `kept`, called `name`, from now on.
+    pub(crate) fn lives_in(&mut self, kept: ultar_pick::Kept, name: &str) {
         self.path = None;
         self.label = Some(name.to_owned());
-        self.stamp = Stamp::of_file(kept.file());
         self.kept = Some(kept);
-        self.buffer.dirty = false;
         self.named();
-        Ok(())
+    }
+
+    /// The handle a save ended with: a save replaces the file, the next one needs the new one.
+    /// Another file than before, though the save failed (the launcher's answer was lost after
+    /// it moved the copy), is this document's own text, not a change from outside.
+    pub(crate) fn refresh_kept(&mut self, kept: ultar_pick::Kept) {
+        if self.kept.as_ref().and_then(|k| k.key()) != kept.key() {
+            self.stamp = Stamp::of_file(kept.file());
+        }
+        self.kept = Some(kept);
+    }
+
+    /// The text as it was at `revision` is in the document's open file now; what was typed
+    /// since then stays unsaved.
+    pub(crate) fn landed(&mut self, revision: u64) {
+        self.stamp = self.kept.as_ref().and_then(|k| Stamp::of_file(k.file()));
+        if revision == self.revision {
+            self.buffer.dirty = false;
+        }
     }
 
     /// The document has another name: its ending says how the text is coloured.

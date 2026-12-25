@@ -177,9 +177,8 @@ impl Admins {
 fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
     let caller = request.caller();
     match request.method() {
-        "install" | "install_cancel" | "free_items" | "free" | "rollback" => {
-            admins.allows(caller) || admins.allows_store(caller)
-        }
+        "install" | "install_cancel" | "free_items" | "free" | "cache_items" | "cache_free"
+        | "rollback" => admins.allows(caller) || admins.allows_store(caller),
         "install_foreign" => admins.allows_foreign(caller),
         "job_run" | "job_stop" => admins.allows_jobs(caller),
         "file_send" | "file_receive" | "file_keep" | "peer_list" | "peer_ticket" => {
@@ -291,7 +290,7 @@ fn job_run(request: IncomingRequest, launcher: &Arc<Launcher>) {
 }
 
 /// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`).
-fn start_picker(launcher: &Arc<Launcher>, caller: &str, uri: &str) -> bool {
+pub(crate) fn start_picker(launcher: &Arc<Launcher>, caller: &str, uri: &str) -> bool {
     let opening = Opening {
         token: None,
         uri: Some(launcher.announce_picker(caller, PICKER_APP, uri)),
@@ -416,6 +415,8 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         }),
         "free_items" => request.respond::<FreeItems>(|_| Ok(launcher.free_items())),
         "free" => request.respond::<Free>(|f| launcher.free(&f.items).map_err(code)),
+        "cache_items" | "cache_free" => crate::caches::answer(request, launcher),
+        "take_opening" => crate::openings::answer(request, launcher),
         "uninstall" => crate::record::uninstall(request, launcher, None),
         _ => request.fail(ErrorCode::UnknownMethod),
     };

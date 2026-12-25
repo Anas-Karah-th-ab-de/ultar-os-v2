@@ -29,6 +29,11 @@ pub trait Driver: Sync {
     fn in_use(&self, _d: &PciDev) -> bool {
         false
     }
+    /// Whether the bound device reports that it gave up and works again only after a reset: the kernel then takes
+    /// the driver off it and binds it anew (`devices::recover`). Called about once a second, so it must not wait.
+    fn failed(&self, _d: &PciDev) -> bool {
+        false
+    }
     /// Quiesce the device after its class entries were detached: stop DMA and every activity of
     /// the hardware (reset it). The device layer then turns off bus mastering and decoding.
     fn remove(&self, _d: &PciDev) -> Result<()> {
@@ -72,6 +77,8 @@ pub trait BlockDev: Send {
     fn verity(&self) -> Option<alloc::sync::Arc<crate::verity::Mapping>> {
         None
     }
+    /// A disk that is [`gone`](BlockDev::gone) gives its buffers back (its place in the list stays).
+    fn release(&mut self) {}
     /// Whether the device was pulled out for good (a USB stick): the file systems on it go
     /// (`fs_late.rs`). It answers nothing any more; its place in the list stays.
     fn gone(&self) -> bool {
@@ -169,6 +176,13 @@ pub trait NetDev: Send {
     fn tx_full(&self) -> bool {
         false
     }
+    /// An interface without an Ethernet behind it (a tunnel, svcdev/tun.rs): no neighbours, no DHCP, no
+    /// IPv6 autoconfiguration.
+    fn tunnel(&self) -> bool {
+        false
+    }
+    /// The interface got its address (a tunnel has a link from then on).
+    fn set_up(&mut self) {}
 }
 
 pub static BLOCK: Mutex<Vec<Box<dyn BlockDev>>> = Mutex::new(Vec::new());
@@ -216,6 +230,21 @@ pub fn remove_net(name: &str) -> Option<Box<dyn NetDev>> {
     let mut nl = NET.lock();
     let i = nl.iter().position(|d| d.name() == name)?;
     Some(core::mem::replace(&mut nl[i], Box::new(NetGone(String::from(name)))))
+}
+
+/// Adds an interface in the place one of the same name left (its number stays), else at the end; its number.
+pub fn add_net(dev: Box<dyn NetDev>) -> usize {
+    let mut nl = NET.lock();
+    match nl.iter().position(|d| d.detached() && d.name() == dev.name()) {
+        Some(i) => {
+            nl[i] = dev;
+            i
+        }
+        None => {
+            nl.push(dev);
+            nl.len() - 1
+        }
+    }
 }
 
 /// Ergebnis der Treibersuche je Gerät (für Anzeige und Werkstatt)

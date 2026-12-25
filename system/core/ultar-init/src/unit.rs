@@ -113,6 +113,8 @@ pub struct Run {
     pub ready: Option<ReadyPipe>,
     /// Output pipes, while open.
     pub outputs: Vec<OutputPipe>,
+    /// The last line it wrote: why a one-time step failed.
+    pub last_line: Option<String>,
 }
 
 /// Makes the read end of a service's pipe non-blocking: init (PID 1) must never wait for a

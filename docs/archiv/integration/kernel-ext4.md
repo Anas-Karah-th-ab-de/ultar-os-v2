@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (Journal, Umbenennen ohne Kopie, Schreiben in die Mitte, Kürzen: Beleg Linux und QEMU/KVM 23.12.2026, Gerät offen) · davor gegen `main` 93c369e (HTree-Einträge, Extent-Bäume jeder Tiefe, `meta_bg`/`sparse_super2`, `fsync` großer Dateien: Zweig `offen/fn3-kern`, Beleg Linux 21.12.2026, QEMU/Gerät offen) · davor gegen `main` eaf94e2a (Indizes aus der Platte, K-07: Zweig `offen/produktionsreife` auf `main` 871a2c57e; Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
+Stand: 24.12.2026 (große Dateien mit Lücken, Zweig `offen/w3-kern`) / 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (Journal, Umbenennen ohne Kopie, Schreiben in die Mitte, Kürzen: Beleg Linux und QEMU/KVM 23.12.2026, Gerät offen) · davor gegen `main` 93c369e (HTree-Einträge, Extent-Bäume jeder Tiefe, `meta_bg`/`sparse_super2`, `fsync` großer Dateien: Zweig `offen/fn3-kern`, Beleg Linux 21.12.2026, QEMU/Gerät offen) · davor gegen `main` eaf94e2a (Indizes aus der Platte, K-07: Zweig `offen/produktionsreife` auf `main` 871a2c57e; Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
 
 ## Zweck
 
@@ -134,7 +134,18 @@ es `ENOSPC`, wie unter Linux bei einer gelöschten offenen Datei; `df` zählt si
 (`spool_overwrite`; ein Stromausfall lässt je Sektor Altes oder Neues, wie Linux), Schreiben hinter das Ende füllt die Lücke
 mit Nullen (echte Blöcke, vorher Platz geprüft), `ftruncate` kürzt auf der Platte (`Ext4::truncate`) oder füllt auf;
 `mmap` nimmt die Seiten aus der Datei, wenn sie berührt werden, geänderte gehen mit `msync`/`munmap` zurück
-(`filemap.rs` `store_large`). Vorher `ESPIPE`, `EINVAL`, `ENOMEM`. Dateien mit Lücken oder ohne Extents bleiben `EFBIG`.
+(`filemap.rs` `store_large`). Vorher `ESPIPE`, `EINVAL`, `ENOMEM`. Dateien ohne Extents, mit Inhalt im Inode oder verschlüsselte bleiben `EFBIG`.
+
+**Große Dateien mit Lücken (3.9, seit 24.12.2026; vorher `EFBIG`).** `ultar_ext4::sparse::sparse_plan` macht aus den Extents
+Läufe, in denen eine Lücke ein Lauf ohne Platz auf der Platte ist (`HOLE`). Lesen gibt dort Nullen; Schreiben belegt nur die
+Blöcke, in die etwas anderes als Nullen kommt (`fill_hole`: eine gemeinsame Abbildung schreibt auch Seiten zurück, die nur
+gelesen wurden), wie am Ende der Datei zuerst nur im Speicher reserviert und erst mit dem Extent-Baum auf der Platte
+markiert. Belegte, nie geschriebene Blöcke (`fallocate`) gelten als Lücke; sie und Blöcke hinter dem Ende gibt der nächste
+Abschluss zurück. Der Baum selbst (`ext4/tree.rs`) nennt je Eintrag den Ort in der Datei. Der Kern legt selbst keine Lücken an:
+Schreiben hinter das Ende und `ftruncate` füllen weiter mit Nullen.
+
+**`uninit_bg` ohne `metadata_csum` (seit 24.12.2026).** Die Prüfsumme der Gruppendeskriptoren ist dort CRC-16 statt CRC-32C
+(`gd_csum`, `ultar_ext4::crc16`); vorher wurde so ein Dateisystem – auch jedes, das `volumed` selbst anlegt – nur lesend eingehängt.
 
 **Was von der Platte kommt, hält den Kern nicht an (SECURITY-AUDIT K-07).** Satzlängen, Namenslängen, Extents und
 Gruppendeskriptoren sind Fremddaten (ein Stick, eine Karte). Beim Schreiben eines Verzeichnisses sucht
@@ -216,6 +227,7 @@ prüft beides; G1 17.12.2026: mit dem Profil auf ext4 lädt YouTube (ohne Zelle,
 
 - 23.12.2026: Journal, Nachholen beim Einhängen, Superblock in einem Sektor (7.35 (a)); Änderungen bis zum nächsten `fsync` in einer Transaktion (7.35 (b)); Umbenennen ohne Kopie, Schreiben in
   die Mitte, Kürzen und Abbilden großer Dateien (3.9 (a)).
+- 24.12.2026: große Dateien mit Lücken beschreiben, abbilden, kürzen (3.9); `extent_tree` in `ext4/tree.rs`.
 - 05.12.2026: Zwischenspeicher für Metadaten-Blöcke (`CACHE`) und Zähler `/proc/ultar/ext4`; Dokument angelegt.
 - 11.12.2026: Spool-Blöcke nur reserviert, erst beim Abschluss markiert (HW-3 I2).
 - 11.12.2026: Extent-Bäume der Tiefe 2 beim Schreiben (HW-8d7b36cb I3); `/proc/mounts` nennt `rw`/`ro` je Einhängepunkt (ZB6).

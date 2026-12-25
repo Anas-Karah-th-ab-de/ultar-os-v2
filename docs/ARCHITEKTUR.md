@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Entwickler, Architekten, technische Prüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler, Architekten, technische Prüfer
 
 Dieses Dokument zeigt das Ganze. Einzelheiten je Bereich stehen unter [technik/](technik/), Gründe für die Bauweise in
 [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).
@@ -108,4 +108,5 @@ Gezählt am 24.12.2026 mit `git ls-files '*.rs' | xargs cat | wc -l` und dem gle
 | Intel-Grafik läuft im Kern | ein Fehler dort hält das System an | OFFEN-PLAN 7.24, 7.31 |
 | USB, Ton, WLAN und Startplatte ab Werk im Kern | Prozessbetrieb ist gebaut, aber nur mit Schalter aktiv | OFFEN-PLAN 7.24 |
 | Alte Oberfläche `platform/ultar-shell` noch im Repository | rund zwei Drittel der geduldeten Regelverstöße | – |
-| Kein IPv6, kein Schlafzustand, keine Akku-Steuerung | nicht für Laptops geeignet | OFFEN-PLAN 3.18 |
+| Kein Schlafzustand, keine Akku-Steuerung | nicht für Laptops geeignet | – |
+| IPv6 gebaut, aber ausgeliefert ausgeschaltet | Geräte sind nur über IPv4 im Netz | OFFEN-PLAN 3.18 |

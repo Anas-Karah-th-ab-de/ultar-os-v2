@@ -17,8 +17,10 @@
 //! and `/proc/ultar/integritaet` counts it. A segment without the head is mapped as before; one with
 //! the mark of a head that does not verify is refused (`EKEYREJECTED`).
 //!
-//! Ciphers: RustCrypto `aes` (software, constant-time fixsliced: the kernel does not save
-//! SSE state, `--cfg aes_force_soft` in `.cargo/config.toml`) and `xts-mode`.
+//! Ciphers: the processor's own instructions where it has them (`ultar-krypto-ni`: AES-NI, SHA extensions, on
+//! XMM registers that the entries of the kernel save, trap.rs), else RustCrypto `aes` (software, constant-time
+//! fixsliced: `--cfg aes_force_soft` in `.cargo/config.toml`), `xts-mode` and `sha2`. In software one core did
+//! 24 MB/s writing and 31 MB/s reading on the G1 (24.12.2026).
 
 use crate::driver::{BlockDev, Result, BLOCK};
 use aes::cipher::{generic_array::GenericArray, KeyInit};
@@ -28,6 +30,7 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use spin::Mutex;
+use ultar_integritaet::Chiffre as _;
 use xts_mode::{get_tweak_default, Xts128};
 
 const SECTOR: u64 = 512;
@@ -52,7 +55,7 @@ pub struct Mapping {
     first: u64,
     sectors: u64,
     /// The key schedule; `None` after [`wipe_keys`] (power off, restart): every access fails.
-    xts: Mutex<Option<Xts128<Aes256>>>,
+    xts: Mutex<Option<Xts>>,
     /// Checksum per block (`ultar-integritaet`): `sectors` counts the usable sectors then, the data
     /// segment's own sector numbers are the crate's (head at 0).
     integ: Option<ultar_integritaet::Integritaet>,
@@ -101,14 +104,34 @@ impl ultar_integritaet::Platte for Segment<'_> {
 }
 
 /// The data sectors' cipher (`lba` is the tweak; `ultar-integritaet` adds its offset to the sector number).
-struct XtsChiffre<'a>(&'a Xts128<Aes256>);
+enum Xts {
+    /// With the processor's AES instructions.
+    Ni(Box<ultar_krypto_ni::Xts>),
+    Soft(Box<Xts128<Aes256>>),
+}
 
-impl ultar_integritaet::Chiffre for XtsChiffre<'_> {
+impl Xts {
+    fn new(key: &[u8; 64]) -> Xts {
+        if let Some(x) = ultar_krypto_ni::Xts::neu(key) {
+            return Xts::Ni(Box::new(x));
+        }
+        let aes = |k: &[u8]| Aes256::new(GenericArray::from_slice(k));
+        Xts::Soft(Box::new(Xts128::new(aes(&key[..32]), aes(&key[32..]))))
+    }
+}
+
+impl ultar_integritaet::Chiffre for Xts {
     fn verschluesseln(&self, lba: u64, buf: &mut [u8]) {
-        self.0.encrypt_area(buf, SECTOR as usize, u128::from(lba), get_tweak_default);
+        match self {
+            Xts::Ni(x) => x.verschluesseln(lba, buf),
+            Xts::Soft(x) => x.encrypt_area(buf, SECTOR as usize, u128::from(lba), get_tweak_default),
+        }
     }
     fn entschluesseln(&self, lba: u64, buf: &mut [u8]) {
-        self.0.decrypt_area(buf, SECTOR as usize, u128::from(lba), get_tweak_default);
+        match self {
+            Xts::Ni(x) => x.entschluesseln(lba, buf),
+            Xts::Soft(x) => x.decrypt_area(buf, SECTOR as usize, u128::from(lba), get_tweak_default),
+        }
     }
 }
 
@@ -130,8 +153,7 @@ fn integ_error(e: ultar_integritaet::Fehler) -> String {
 /// Every mapping made, for [`wipe_keys`].
 static MAPPINGS: Mutex<Vec<Arc<Mapping>>> = Mutex::new(Vec::new());
 
-/// Power off and restart: the key schedules are overwritten (RustCrypto `aes` with `zeroize`
-/// clears them on drop) before the machine goes down; a cold-boot reader finds no key.
+/// Power off and restart: the key schedules are overwritten (both ciphers clear them on drop) before the machine goes down; a cold-boot reader finds no key.
 pub fn wipe_keys() {
     // never wait at shutdown: a lock still held elsewhere is skipped
     if let Some(mut s) = SEALED.try_lock() {
@@ -186,13 +208,13 @@ impl Mapping {
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
             // room to read data and marks in one piece; refused memory only costs more commands
             let mut scratch = buffer(ultar_integritaet::platz_lesen(lba, buf.len() as u64 / SECTOR)).unwrap_or_default();
-            return integ.lesen(&mut Segment { dev: dev.as_mut(), first: self.first }, &XtsChiffre(xts), lba, buf, &mut scratch).map_err(integ_error);
+            return integ.lesen(&mut Segment { dev: dev.as_mut(), first: self.first }, xts, lba, buf, &mut scratch).map_err(integ_error);
         }
         let at = self.place(lba, buf.len())?;
         bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.read(at, buf)?;
         let xts = self.xts.lock();
         let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
-        xts.decrypt_area(buf, SECTOR as usize, u128::from(lba), get_tweak_default);
+        xts.entschluesseln(lba, buf);
         Ok(())
     }
 
@@ -205,7 +227,7 @@ impl Mapping {
             let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
-            let r = integ.schreiben(&mut Segment { dev: dev.as_mut(), first: self.first }, &XtsChiffre(xts), lba, data, &mut scratch, &mut self.stand.lock());
+            let r = integ.schreiben(&mut Segment { dev: dev.as_mut(), first: self.first }, xts, lba, data, &mut scratch, &mut self.stand.lock());
             wipe(&mut scratch);
             return r.map_err(integ_error);
         }
@@ -215,7 +237,7 @@ impl Mapping {
         {
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
-            xts.encrypt_area(&mut sealed, SECTOR as usize, u128::from(lba), get_tweak_default);
+            xts.verschluesseln(lba, &mut sealed);
         }
         bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.write(at, &sealed)
     }
@@ -411,8 +433,11 @@ fn open_key(l: Locked, off: u64, key: &mut [u8; 64]) -> core::result::Result<(),
         wipe(&mut key[..]);
         return Err(-EINVAL);
     }
-    let xts = Xts128::new(Aes256::new(GenericArray::from_slice(&key[..32])), Aes256::new(GenericArray::from_slice(&key[32..])));
+    let xts = Xts::new(key);
+    let sha = ultar_krypto_ni::sha256();
     let marken = ultar_integritaet::Schluessel::ableiten(&key[..]);
+    let marken = if let Some(f) = sha { marken.mit(f) } else { marken };
+    crate::kprintln!("[crypt] /data: AES {}, SHA-256 {}", if matches!(xts, Xts::Ni(_)) { "AES-NI" } else { "software" }, if sha.is_some() { "SHA-NI" } else { "software" });
     wipe(&mut key[..]);
     let (first, physical) = (l.first + off / SECTOR, l.sectors - off / SECTOR);
     // checksum per block: a valid head in the segment's first sector switches it on; the mark of a

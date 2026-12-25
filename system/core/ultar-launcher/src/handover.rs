@@ -45,12 +45,15 @@ use ultar_bus::messages::launcher::{
 use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest};
 
 mod answer;
+mod asker;
 mod ended;
 mod pick;
 mod place;
 mod receive;
 mod save;
 
+use asker::Asker;
+pub use asker::CellAsker;
 use place::percent_encode;
 pub use place::Place;
 
@@ -136,18 +139,14 @@ struct Waiting {
     caller: String,
     ticket: String,
     want: Want,
-    request: IncomingRequest,
+    asker: Asker,
     until: Instant,
 }
 
 impl Waiting {
     /// Tells the caller that nothing was chosen.
     fn cancel(self) {
-        let _ = match self.want {
-            Want::Descriptor(_) => self.request.reply(&PickReply { name: None }),
-            Want::Ticket(_) => self.request.reply(&PickTicketReply { chosen: None }),
-            Want::Place(_) => self.request.reply(&PickPlaceReply { choice: None }),
-        };
+        self.asker.cancel(&self.want);
     }
 }
 

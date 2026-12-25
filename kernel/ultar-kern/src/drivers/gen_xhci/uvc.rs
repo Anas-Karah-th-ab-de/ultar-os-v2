@@ -4,11 +4,12 @@
 //!
 //! * At attach only the descriptors are read: the video streaming interface, its MJPEG format and
 //!   the frame size used (exactly 320×240, else the smallest one at least as large, else the
-//!   largest), and the alternate settings with an isochronous IN endpoint.
+//!   largest), and the alternate settings with an isochronous IN endpoint, or without one the bulk
+//!   IN endpoint (`uvc_bulk.rs`: how its payloads end).
 //! * Opening the node negotiates the stream (VS_PROBE / VS_COMMIT, 15 pictures a second), picks the
 //!   smallest alternate setting that carries the camera's payload, configures the endpoint and
 //!   queues [`TDS`] isochronous transfers of one service interval each ("start as soon as
-//!   possible"). Closing selects alternate setting 0 again and drops the endpoint.
+//!   possible"). Closing stops and drops the endpoint, then selects alternate setting 0 again.
 //! * Every completed transfer carries one payload: a UVC header (frame id, end of frame, error)
 //!   and a piece of the JPEG. Pieces are put together until the end of the frame (or the frame id
 //!   changes); a frame with a lost piece or an error bit is dropped. Only the newest finished
@@ -19,7 +20,9 @@
 
 use crate::iommu::dma_alloc;
 use super::free_dma_page;
-use super::{config_ep, ictx, r32, w32, Hc, TRB_CONFIG_EP};
+use super::teardown::drop_ep;
+use super::uvc_bulk::{self, Payload, BULK_IN};
+use super::{config_ep, w32, Hc, TRB_NORMAL};
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
@@ -53,6 +56,7 @@ pub struct Alt {
     pub mps: u16,
     /// `bInterval`.
     pub interval: u8,
+    pub bulk: bool, // else isochronous
 }
 
 impl Alt {
@@ -77,7 +81,7 @@ pub struct Layout {
     pub frame: (u8, u16, u16),
     /// The frame of the full picture ([`WANT_FULL`]).
     pub full: (u8, u16, u16),
-    /// Alternate settings with an isochronous IN endpoint, smallest payload first.
+    /// Alternate settings with an isochronous IN endpoint (else bulk IN), smallest payload first.
     pub alts: Vec<Alt>,
 }
 
@@ -107,13 +111,17 @@ pub fn layout(cd: &[u8]) -> Option<Layout> {
             }
             0x24 if cur.2 == 0x0E => class_desc(&mut l, &mut frames, &mut mjpeg, cur, d),
             5 if n >= 7 && (cur.2, cur.3) == (0x0E, 2) && cur.0 == l.vs => {
-                if d[2] & 0x80 != 0 && d[3] & 3 == 1 && cur.1 != 0 {
-                    l.alts.push(Alt { alt: cur.1, ep: d[2], mps: u16::from_le_bytes([d[4], d[5]]), interval: d[6] });
+                let bulk = d[3] & 3 == 2;
+                if d[2] & 0x80 != 0 && (bulk || d[3] & 3 == 1 && cur.1 != 0) {
+                    l.alts.push(Alt { alt: cur.1, ep: d[2], mps: u16::from_le_bytes([d[4], d[5]]), interval: d[6], bulk });
                 }
             }
             _ => {}
         }
         o += n;
+    }
+    if l.alts.iter().any(|a| !a.bulk) {
+        l.alts.retain(|a| !a.bulk);
     }
     if l.vc == 0xff || l.vs == 0xff || l.format == 0 || l.alts.is_empty() {
         return None;
@@ -205,14 +213,14 @@ pub fn alt_order(alts: &[Alt], payload: usize) -> Vec<Alt> {
 /// not enough bandwidth on the bus.
 fn select(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), vs: u8, alt: Alt) -> bool {
     let dci = (alt.ep as u32 & 0xf) * 2 + 1;
-    if config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, 5, alt.mps as u32, alt.interval)]).is_err() {
+    if config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, if alt.bulk { BULK_IN } else { 5 }, alt.mps as u32, alt.interval)]).is_err() {
         if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
             let (_, _, ring) = hc.rings.remove(i);
             free_dma_page(ring.base);
         }
         return false;
     }
-    if hc.control(slot, 0x01, 11, alt.alt as u16, vs as u16, 0, 0).is_none() {
+    if !(alt.bulk && alt.alt == 0 /* selected already */) && hc.control(slot, 0x01, 11, alt.alt as u16, vs as u16, 0, 0).is_none() {
         drop_ep(hc, slot, ctx, dci);
         return false;
     }
@@ -295,6 +303,8 @@ struct Stream {
     td: u32,
     /// TRB address of each queued transfer.
     trb: [u64; TDS],
+    /// Of a bulk endpoint: the payload that arrives.
+    payload: Option<Payload>,
 }
 
 /// One camera.
@@ -339,6 +349,11 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), cd: &[u8]) ->
     Some(size)
 }
 
+/// Whether a program has one of controller `hc` open.
+pub(super) fn held(hc: usize) -> bool {
+    CAMS.lock().iter().any(|c| c.hc == hc && c.open)
+}
+
 /// The device in `slot` left: its camera goes away (an open descriptor reads `ENODEV`).
 pub(super) fn remove(hc: &mut Hc, slot: u32) {
     let mut list = CAMS.lock();
@@ -354,8 +369,9 @@ pub(super) fn remove(hc: &mut Hc, slot: u32) {
 fn arm(hc: &mut Hc, slot: u32, s: &mut Stream, page: u64, i: usize) {
     let burst = ((s.alt.mps >> 11) & 3) as u32;
     let Some(ring) = hc.ring(slot, s.dci) else { return };
-    // IOC, ISP, TLBPC = transactions - 1, start as soon as possible
-    s.trb[i] = ring.push(page, s.td, (TRB_ISOCH << 10) | (1 << 5) | (1 << 2) | (burst << 16) | (1 << 31));
+    // IOC, ISP; isochronous: TLBPC = transactions - 1, start as soon as possible
+    let kind = if s.alt.bulk { TRB_NORMAL << 10 } else { (TRB_ISOCH << 10) | (burst << 16) | (1 << 31) };
+    s.trb[i] = ring.push(page, s.td, kind | (1 << 5) | (1 << 2));
 }
 
 /// A transfer of endpoint `(slot, dci)` completed: if it is a camera's, take the payload, queue
@@ -387,7 +403,10 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         // SAFETY: the page belongs to this camera; the controller wrote at most `td` bytes into
         // it and the transfer is queued again only after the copy.
         let payload = unsafe { core::slice::from_raw_parts(c.pages[i] as *const u8, if ok { n } else { 0 }) };
-        c.frames.put(payload, ok);
+        match s.payload.as_mut() {
+            Some(p) => p.add(payload, n < s.td as usize, ok, &mut c.frames),
+            None => c.frames.put(payload, ok),
+        }
         arm(hc, slot, s, c.pages[i], i);
     }
     w32(hc.db + slot as u64 * 4, dci);
@@ -463,8 +482,8 @@ fn start(hc: &mut Hc, id: u64) -> Result<(), CamError> {
     }
     let alt = alt_order(&l.alts, payload).into_iter().find(|&a| select(hc, slot, ctx, l.vs, a)).ok_or(CamError::Io)?;
     let dci = (alt.ep as u32 & 0xf) * 2 + 1;
-    let td = alt.payload().min(4096) as u32;
-    let mut s = Stream { alt, dci, td, trb: [0; TDS] };
+    let td = if alt.bulk { 4096 } else { alt.payload().min(4096) as u32 };
+    let mut s = Stream { alt, dci, td, trb: [0; TDS], payload: alt.bulk.then(|| Payload::new(payload)) };
     let mut list = CAMS.lock();
     let c = list.iter_mut().find(|c| c.id == id).ok_or(CamError::Gone)?;
     if c.pages.len() < TDS {
@@ -508,24 +527,6 @@ fn negotiate(hc: &mut Hc, slot: u32, l: &Layout) -> Option<usize> {
     out
 }
 
-/// Drop endpoint `dci` of `slot` (Configure Endpoint with only its drop flag).
-fn drop_ep(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), dci: u32) {
-    let (inp, out) = (ctx.0, ctx.1);
-    // SAFETY: `inp` is the slot's input context page.
-    unsafe { core::ptr::write_bytes(inp as *mut u8, 0, 4096) };
-    w32(inp, 1 << dci);
-    w32(inp + 4, 1);
-    let sc = ictx(inp, hc.ctx, 1);
-    for i in 0..4 {
-        w32(sc + i * 4, r32(out + i * 4));
-    }
-    hc.command(inp, (TRB_CONFIG_EP << 10) | (slot << 24));
-    if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
-        let (_, _, ring) = hc.rings.remove(i);
-        free_dma_page(ring.base);
-    }
-}
-
 /// The descriptor of camera `id` was closed: stop the stream.
 pub fn close(id: u64) {
     let mut g = super::HC.lock();
@@ -537,12 +538,15 @@ pub fn close(id: u64) {
         let k = c.frames.counts;
         crate::kprintln!("[uvc] stopped: {} transfers, {} with errors (last {}), {} other events, last code {}; {} bytes, {} frames, {} dropped", c.seen[0], c.seen[1], c.seen[4], c.seen[2], c.seen[3], k[0], k[1], k[2]);
         c.frames.counts = [0; 3];
-        c.stream.take().map(|s| (c.hc, c.slot, c.ctx, c.layout.vs, s.dci))
+        c.stream.take().map(|s| (c.hc, c.slot, c.ctx, c.layout.vs, s.dci, s.alt))
     };
-    if let Some((hci, slot, ctx, vs, dci)) = stop {
+    if let Some((hci, slot, ctx, vs, dci, alt)) = stop {
         if let Some(hc) = g.iter_mut().find(|h| h.index == hci) {
-            hc.control(slot, 0x01, 11, 0, vs as u16, 0, 0);
             drop_ep(hc, slot, ctx, dci);
+            match alt.bulk {
+                true => uvc_bulk::stop(hc, slot, alt.ep),
+                false => _ = hc.control(slot, 0x01, 11, 0, vs as u16, 0, 0),
+            }
         }
     }
     STREAMING.store(CAMS.lock().iter().any(|c| c.stream.is_some()), Ordering::Relaxed);

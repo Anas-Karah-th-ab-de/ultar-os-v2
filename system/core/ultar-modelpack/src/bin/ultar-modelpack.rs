@@ -12,6 +12,8 @@
 //!                                                      sign with the delivery's signer program
 //! ultar-modelpack stick <signed manifest> --from DIR --to ROOT
 //!                                                      the pack onto a stick: ROOT/ultar-models/
+//! ultar-modelpack fetch ID --server URL --to ROOT [--trusted DIR]
+//!                                                      from the store server (feature `net`)
 //! ```
 //!
 //! `sign-ext` speaks the protocol of the delivery's signer (`ULTAR_SIGNER`, system/core/ultar-signer:
@@ -334,6 +336,32 @@ fn install(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Fetches the pack `ID` of a server and installs it, as `ultar-modeld` does.
+#[cfg(feature = "net")]
+fn fetch(args: &[String]) -> Result<(), String> {
+    let id = args.first().ok_or("fetch: <id> missing")?;
+    let url = opt(args, "--server").ok_or("fetch: --server missing")?;
+    let server = ultar_modelpack::net::Server::new(&url).ok_or("--server: https address")?;
+    let store = Store::new(opt(args, "--to").ok_or("fetch: --to missing")?);
+    let (found, bad) = server.packs(&trusted(args)).map_err(|e| e.to_string())?;
+    for (name, e) in bad {
+        eprintln!("refused {}: {e}", name.display());
+    }
+    let m = found.into_iter().map(|f| f.manifest).find(|m| m.id == *id);
+    let m = m.ok_or(format!("{id}: no signed pack of that name on the server"))?;
+    server
+        .fetch(&m, &store, &mut |_, _| {})
+        .map_err(|e| e.to_string())?;
+    store.assemble(&m).map_err(|e| e.to_string())?;
+    println!("installed {} {}", m.id, m.version);
+    Ok(())
+}
+
+#[cfg(not(feature = "net"))]
+fn fetch(_args: &[String]) -> Result<(), String> {
+    Err("fetch: this build has no network (feature `net`)".into())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let rest = args.get(1..).unwrap_or_default();
@@ -345,7 +373,10 @@ fn main() -> ExitCode {
         Some("install") => install(rest),
         Some("sign-ext") => sign_ext(rest),
         Some("stick") => stick(rest),
-        _ => Err("usage: ultar-modelpack make|sign|verify|find|install|sign-ext|stick …".into()),
+        Some("fetch") => fetch(rest),
+        _ => Err(
+            "usage: ultar-modelpack make|sign|verify|find|install|sign-ext|stick|fetch …".into(),
+        ),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

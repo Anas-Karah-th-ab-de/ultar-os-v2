@@ -236,8 +236,9 @@ impl State {
                 purpose,
             } => {
                 let key = self.own_surface(client, surface)?;
+                let typing = self.text_target() == Some(key);
                 if let Some(s) = self.surface_mut(key) {
-                    s.text_input = enabled.then_some(purpose);
+                    s.field.set(enabled.then_some(purpose), typing);
                 }
                 self.update_ime();
                 Ok(())
@@ -251,6 +252,7 @@ impl State {
             }
             Request::Activate { surface, token } => self.activate(client, surface, token),
             Request::ListWindows => self.list_windows(client),
+            Request::FrontWindow => self.tell_front_window(client),
             Request::ShellFocus { surface } => self.shell_focus(client, surface),
             Request::WindowAction { window, action } => self.window_action(client, window, action),
             Request::SetDisplayMode { mode } => self.set_display_mode(client, mode),

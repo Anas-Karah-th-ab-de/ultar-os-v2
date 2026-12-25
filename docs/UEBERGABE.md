@@ -1,6 +1,6 @@
 # Übergabe und Prüfung vor Übernahme
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: übernehmende Unternehmen, Prüfer, Investoren mit technischer Prüfung
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: übernehmende Unternehmen, Prüfer, Investoren mit technischer Prüfung
 
 Dieses Dokument sagt, was zum Projekt gehört, was außerhalb des Repositories übergeben werden muss und woran man erkennt, dass die
 Übergabe gelungen ist. Geheimnisse, Kontodaten und interne Adressen stehen hier bewusst nicht.
@@ -64,7 +64,7 @@ durch Menschen steht aus, und die Absicherung beruht vor allem auf automatischen
 |---|---|---|
 | Eine Person trägt Wissen, Freigabe und Schlüssel | hoch | zweite Person einarbeiten, Vier-Augen-Prinzip einschalten |
 | Hauptzweig darf von Verwaltern ohne Prüfung geändert werden | hoch | `enforce_admins` und Pflicht-Review in GitHub setzen |
-| Signierrechner führte nach letztem Stand auch Prüfläufe aus | hoch | Läufer dort entfernen und den Zustand belegen |
+| Signierrechner führt auch Prüfläufe aus; der Inhaber hat das Risiko am 24.12.2026 angenommen | hoch | Läufer dort entfernen und den Zustand belegen |
 | Keine unabhängige Sicherheitsprüfung | hoch | Prüfung beauftragen; Umfang in [SICHERHEIT.md](SICHERHEIT.md) |
 | Prüfläufe noch nicht dauerhaft stabil | mittel | Zähler in [STAND.md](STAND.md) verfolgen |
 | Nur ein Gerätetyp freigegeben | mittel | zweites Gerät aufnehmen |

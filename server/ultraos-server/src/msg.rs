@@ -63,7 +63,9 @@ const USAGE_AR: &str = "الاستخدام:
   ultraos-server admin premium <معرّف-التطبيق> <on|off>
   ultraos-server admin publish-app <وصف.json> <ملف-الحزمة>
   ultraos-server admin publish-release <وصف.json> <ملف-الصورة>
-  ultraos-server admin portal-status";
+  ultraos-server admin portal-status
+  ultraos-server admin sessions-end <مستخدم>
+  ultraos-server admin backup|backup-check|restore <مجلد>";
 const USAGE_EN: &str = "Usage:
   ultraos-server                                   run the server
   ultraos-server admin grant <username> <app|channel> <id>
@@ -74,7 +76,9 @@ const USAGE_EN: &str = "Usage:
   ultraos-server admin premium <app-id> <on|off>
   ultraos-server admin publish-app <meta.json> <package-file>
   ultraos-server admin publish-release <meta.json> <image-file>
-  ultraos-server admin portal-status";
+  ultraos-server admin portal-status
+  ultraos-server admin sessions-end <username>
+  ultraos-server admin backup|backup-check|restore <directory>";
 const USAGE_DE: &str = "Aufruf:
   ultraos-server                                   Server starten
   ultraos-server admin grant <Benutzer> <app|channel> <Kennung>
@@ -85,7 +89,9 @@ const USAGE_DE: &str = "Aufruf:
   ultraos-server admin premium <App-Kennung> <on|off>
   ultraos-server admin publish-app <meta.json> <Paketdatei>
   ultraos-server admin publish-release <meta.json> <Abbilddatei>
-  ultraos-server admin portal-status";
+  ultraos-server admin portal-status
+  ultraos-server admin sessions-end <Benutzer>
+  ultraos-server admin backup|backup-check|restore <Ordner>";
 
 /// All messages: key, then Arabic, English, German.
 pub const MESSAGES: &[(&str, [&str; 3])] = &[
@@ -97,6 +103,38 @@ pub const MESSAGES: &[(&str, [&str; 3])] = &[
             "Accounts: {0} · linked to the portal: {1} · not linked: {2}, of these used in the last 30 days: {3} (switched off by ULTRAOS_PORTAL_ENFORCE=1 until linked) · helper key running: {4} · device commands waiting: {5}",
             "Konten: {0} · mit dem Portal verbunden: {1} · nicht verbunden: {2}, davon in den letzten 30 Tagen benutzt: {3} (mit ULTRAOS_PORTAL_ENFORCE=1 abgeschaltet, bis verbunden) · Helfer-Schlüssel läuft: {4} · Geräte-Befehle warten: {5}",
         ],
+    ),
+    (
+        "admin.sessions_ended",
+        ["تم إنهاء جميع جلسات الحساب {0}.", "All sessions of account {0} have ended.", "Alle Sitzungen des Kontos {0} sind beendet."],
+    ),
+    (
+        "backup.made",
+        ["تم إنشاء نسخة احتياطية: الحسابات {0}، الملفات {1}.", "Backup made: {0} accounts, {1} files.", "Sicherung erstellt: {0} Konten, {1} Dateien."],
+    ),
+    (
+        "backup.whole",
+        ["النسخة الاحتياطية سليمة: الحسابات {0}، الملفات {1}.", "The backup is whole: {0} accounts, {1} files.", "Die Sicherung ist vollständig: {0} Konten, {1} Dateien."],
+    ),
+    (
+        "backup.restored",
+        ["تمت استعادة النسخة الاحتياطية: الحسابات {0}، الملفات {1}.", "Backup restored: {0} accounts, {1} files.", "Sicherung zurückgespielt: {0} Konten, {1} Dateien."],
+    ),
+    (
+        "backup.error.incomplete",
+        ["أُنشئت النسخة الاحتياطية، لكن ملفات من المخزن مفقودة أو تالفة: {0}", "The backup was made, but files of the store are missing or damaged: {0}", "Die Sicherung wurde erstellt, aber Dateien der Ablage fehlen oder sind beschädigt: {0}"],
+    ),
+    (
+        "backup.error.exists",
+        ["موجود من قبل، ولن يُستبدل: {0}", "Already there and not overwritten: {0}", "Schon vorhanden, wird nicht überschrieben: {0}"],
+    ),
+    (
+        "backup.error.damaged",
+        ["النسخة الاحتياطية ناقصة أو تالفة: {0}", "The backup is incomplete or damaged: {0}", "Die Sicherung ist unvollständig oder beschädigt: {0}"],
+    ),
+    (
+        "backup.error.io",
+        ["تعذّرت القراءة أو الكتابة: {0}", "Reading or writing failed: {0}", "Lesen oder Schreiben ist fehlgeschlagen: {0}"],
     ),
     (
         "admin.granted",

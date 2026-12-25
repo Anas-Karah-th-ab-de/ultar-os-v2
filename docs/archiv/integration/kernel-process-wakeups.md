@@ -2,7 +2,7 @@
 
 > **Archive (as of 2026-12-24) – not maintained.** Current documents: [docs/README.md](../../README.md)
 
-Status: 2026-12-21 · poll on a bridged Bluetooth controller without the 8-ms look (branch `offen/hw13-geraet-teil2`, device G1) · before: 2026-12-14 · MWAIT in deep C-states (branch `offen/4.5c-npu-takt`, Beelink remote test) · before: 2026-12-13 · free local ports never the device-group ports: `main` 5ba7aa657 (WECKZIEL-NETZ 200/200 runs under KVM on G1) · before: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
+Status: 2026-12-24 · input nodes without the 8-ms look, alarms of a held group (branch `offen/w3-kern`) · before: 2026-12-21 · poll on a bridged Bluetooth controller without the 8-ms look (branch `offen/hw13-geraet-teil2`, device G1) · before: 2026-12-14 · MWAIT in deep C-states (branch `offen/4.5c-npu-takt`, Beelink remote test) · before: 2026-12-13 · free local ports never the device-group ports: `main` 5ba7aa657 (WECKZIEL-NETZ 200/200 runs under KVM on G1) · before: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
 
 ## Purpose
 
@@ -92,7 +92,10 @@ Measured in QEMU (TCG, SMP=2, 2026-12-05, before = `integration/produktionsreife
 (48 threads on TCP connections and UDP sockets of their own, one message at a time) 14108 → 316 kernel wake-ups for
 300 messages (47.0 → 1.1 per message); `weckziel leerlauf 20 48 100` (48 threads wait in vain on TCP connections, one
 more connection gets 100 messages a second) 4356 → 128 wake-ups/s; the machine at rest (`leerlauf 20 0 0`) 1/s
-before and after. Still left: the 8-ms deadline of input-node reads and the recheck after 1 s (OFFEN-PLAN 3.10).
+before and after. Still left: the recheck after 1 s (OFFEN-PLAN 3.10).
+Since 2026-12-24 `read`, `poll`, `select` and `epoll_wait` on an input node wait for `Key::INPUT_NODES` alone (before: a
+look every 8 ms). Core 0 asks PS/2 and USB at every tick, busy or idle (`proc::on_timer`, `socket::poll`), and every queued
+event moves the key; a blocking `read` notes the key before it looks. Gate: `tools/kern-test/eingabe-warten.py` (`weckziel eingabe`).
 Since 2026-12-21 (HW-13 part 2, branch `offen/hw13-geraet-teil2`) a `poll`/`epoll` on a Bluetooth controller behind a
 driver process (`HciFd::bridged`) gets no 8-ms deadline: the bridge moves `waitkey::Key::BLUETOOTH` with every packet
 (`svcdev/pci/hci.rs` `wake_readers`). Device G1, 2026-12-21: `ultar-btd` idle 122 → 29 wake-ups/s (`/proc/ultar/rechenzeit`,

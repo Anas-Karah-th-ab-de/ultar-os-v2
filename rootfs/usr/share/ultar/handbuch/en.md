@@ -198,6 +198,7 @@ In the Ultar Store you find, install, update and remove apps. Areas: Discover, C
 - If an installation is already running, a second one waits, with the reason, until the first is done.
 - Update one or all; automatically only when you allow it under Settings › Updates and the device has nothing to do.
 - Remove asks: "Remove, keep the data" or "Remove and delete the data".
+- The helper finds apps in the catalogue too ("Is there an app for tables?") and opens their page; installing is your step there.
 - Without internet the Store works from offline sources (USB stick or folder with a signed catalogue).
 - If the space is not enough, the Store proposes what can be freed (trash, temporary files, old updates, leftovers); your files stay.
 
@@ -508,7 +509,7 @@ What it did is under Settings › Assistant › "What the assistant did".
 ## helper-screen · Asking the helper what is on the screen
 <!-- such: what is on the screen, what is on my screen, explain the screen, what am i looking at, explain this window, describe the picture, helper figure, figure, avatar, super shift h, floating, always there -->
 
-Press Super+Shift+H or tap "What is on the screen?" in the helper's sheet, and it explains what you are looking at. It looks only after you agreed in the system window, and then only once; system windows, secure windows and Ultar's own sheets come black to it, and nothing is stored.
+Press Super+Shift+H or tap "What is on the screen?" in the helper's sheet, and it explains what you are looking at. It looks only after you agreed in the system window, and then only once; system windows, secure windows, Ultar's own sheets and a window in which you are typing a password or PIN come black to it, and nothing is stored.
 
 - The figure: while the helper runs, a small figure floats above every window, at the bottom corner (on the left in Arabic). A click opens the sheet, dragging moves it, and it keeps its place. Its eyes show whether it is working or waiting for your confirmation; closed eyes mean incognito or off. To switch it off: Settings › Assistant › "Show the helper's figure".
 - If the input field holds a question, such as "Which button saves here?", it takes it; otherwise it asks in general what is to be seen.
@@ -537,6 +538,8 @@ Under Settings › Assistant you decide what the helper reaches. The helper itse
 What you need again and again the helper keeps as a routine, for example "every day at 7:30 volume 20 and Wi-Fi on". Triggers: by hand, every N minutes or hours (at least 5 minutes), daily at a time, or when a message, a file or a device arrives. A routine can only do what the helper can; dangerous steps ask at every run.
 
 Every run shows a card and is in the list of what the helper did.
+
+Your usual apps: "Remember the open apps as work" keeps which apps are open now; "Start work" opens them again. Only the apps are kept, no window places and no documents, each person has their own. Nothing starts by itself.
 
 Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself, and every person of the device has their own. You can also read, change and delete them under Settings › Assistant. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
 

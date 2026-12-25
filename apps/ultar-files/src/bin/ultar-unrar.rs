@@ -12,7 +12,8 @@
 //! * takes nothing from its environment or its arguments except the mode (`list` or `extract`),
 //! * opens nothing but its own standard input again (`ultar_sys::own_descriptor_path`, an own
 //!   read position) – or, for a set of parts (`name.part1.rar` …), the parts by name in the one
-//!   folder Files hands over as an open descriptor with the first byte on the socket (Files
+//!   folder Files hands over as an open descriptor with the first byte on the socket (its
+//!   working folder then; Files
 //!   checked that every part there is a plain file).
 //!
 //! It never writes a file: names and bytes go over the socket (`ultar_files::unrar_wire`), and
@@ -22,7 +23,7 @@
 
 use rarchive::{Archive, Entry, Error, Sink};
 use std::io::{BufWriter, Read, Write};
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use ultar_files::unrar_wire::{
     read_password, write_data, write_frame, Failure, Frame, Kind, MAX_NAME,
@@ -61,16 +62,15 @@ fn main() {
     let mut out = BufWriter::with_capacity(1 << 20, socket);
     let code = match (set(&mut reading), read_password(&mut reading)) {
         (Ok(set), Ok(password)) => {
-            let path = match &set {
-                Some((dir, name)) => {
-                    format!(
-                        "{}/{name}",
-                        ultar_sys::own_descriptor_path(dir.as_raw_fd() as u32)
-                    )
-                }
-                None => ultar_sys::own_descriptor_path(0),
+            // the parts are opened by their names in the folder Files handed over
+            let path = match set {
+                Some((dir, name)) => ultar_sys::enter_folder(dir.as_fd()).map(|()| name),
+                None => Ok(ultar_sys::own_descriptor_path(0)),
             };
-            run(&path, list, password.as_deref(), &mut out)
+            match path {
+                Ok(path) => run(&path, list, password.as_deref(), &mut out),
+                Err(_) => Err(Failure::Io),
+            }
         }
         _ => Err(Failure::Io),
     };

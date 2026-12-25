@@ -6,7 +6,9 @@
 #   resize           virtio-gpu-pci with a VNC viewer that asks for another size (vnc-resize.py, as when a
 #                    viewer's window is resized): the device's "display changed" event must reach the driver,
 #                    the new size must be the first of the modes, and setting it must give a picture of it
-# Each run must show: the driver bound, the console on it, a screenshot (QEMU monitor `screendump`) of the
+#   schaden          a program writes the picture a few lines at a time (ersatzbild schaden): the driver compares only
+#                    those, and the screenshot shows the four quarters it left
+# Each run (but schaden) must show: the driver bound, the console on it, a screenshot (QEMU monitor `screendump`) of the
 # mode's size that carries the console's picture (title bar colours and text), the same after a mode change
 # from the console (`anzeige 1024x768`), and `/proc/ultar/anzeige` naming the driver, the mode and frames.
 # (`!info version` before each screenshot only lets half a second pass: the driver sends what changed at
@@ -91,10 +93,30 @@ resize() {
     echo "FAIL  VIRTIO-GPU resize:$bad"; grep -aE "virtio-gpu|\[anzeige\]|anzeige=|modi=|FEHLER" "$log" | tail -20; fail=1
   fi
 }
-for r in ${RUNS:-virtio-gpu-pci virtio-vga resize}; do
+schaden() {
+  local log="$WORK/schaden.log" mon="$WORK/schaden.mon" shot="$WORK/schaden-1.ppm" bad="" seen
+  rm -f "$shot"
+  MONITOR="$mon" QARGS="-vga none -device virtio-gpu-pci -monitor unix:$mon,server,nowait" SMP="${SMP:-2}" WAIT="${WAIT:-60}" \
+    timeout 600 python3 tools/kern-test/qtest.py "$IMG" "@/bin/ersatzbild schaden" "?ERSATZBILD-SCHADEN: " "!info version" \
+    "!screendump $shot" "!info version" > "$log" 2>&1 || true
+  grep -aq "ERSATZBILD-SCHADEN: ALLES OK" "$log" || bad="$bad [program]"
+  seen=$(python3 - "$shot" <<'PY'
+import sys
+data = open(sys.argv[1], "rb").read().split(b"\n", 3)
+w, h = map(int, data[1].split())
+want = ["c02040", "20a050", "3060d0", "e0c030"]
+wrong = sum(data[3][(y * w + x) * 3:(y * w + x) * 3 + 3].hex() != want[(y >= h // 2) * 2 + (x >= w // 2)] for y in range(h) for x in range(0, w, 7))
+print(f"{w}x{h}, {wrong} wrong pixels")
+sys.exit(wrong != 0)
+PY
+  ) || bad="$bad [screenshot: $seen]"
+  if [ -z "$bad" ]; then echo "ok    VIRTIO-GPU schaden:$(grep -a "looks, " "$log" | tr -d '\r' | cut -c3- | tr -s ' '), screenshot $seen"
+  else echo "FAIL  VIRTIO-GPU schaden:$bad"; grep -aE "FEHLER|looks|virtio-gpu" "$log" | tail; fail=1; fi
+}
+for r in ${RUNS:-virtio-gpu-pci virtio-vga resize schaden}; do
   case "$r" in
     virtio-gpu-pci|virtio-vga) run "$r" "$r" ;;
-    resize) resize ;;
+    resize|schaden) "$r" ;;
     *) echo "FAIL  VIRTIO-GPU unknown run: $r"; fail=1 ;;
   esac
 done

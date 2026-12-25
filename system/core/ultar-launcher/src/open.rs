@@ -4,13 +4,13 @@
 //! interprets it.
 
 use crate::error::LaunchError;
-use crate::instances::Key;
-use crate::launcher::{app_id, Core, Launcher};
+use crate::instances::{Instance, Key};
+use crate::launcher::{app_id, lock, Core, Launcher};
 use crate::manifest::ManifestError;
 use std::fmt;
 use std::sync::Arc;
 use ultar_bus::messages::launcher::MAX_URI;
-use ultar_bus::messages::launcher::{Role, StartReply};
+use ultar_bus::messages::launcher::{InstanceState, Role, StartReply};
 
 /// Environment variable with the URI for a fresh instance (not the command
 /// line: other users can read command lines).
@@ -103,6 +103,12 @@ pub fn schemes(names: Vec<String>) -> Result<Vec<String>, ManifestError> {
     Ok(names)
 }
 
+/// Whether `uri` is one the launcher may have checked: short, no control character, a scheme.
+pub(crate) fn check_text(uri: &str) -> bool {
+    let schemes: Vec<String> = uri.split(':').take(1).map(str::to_owned).collect();
+    check(uri, &schemes).is_ok()
+}
+
 /// Checks `uri` against the app's declared `schemes`.
 pub fn check(uri: &str, schemes: &[String]) -> Result<(), UriError> {
     if uri.is_empty() || uri.len() > MAX_URI {
@@ -119,6 +125,28 @@ pub fn check(uri: &str, schemes: &[String]) -> Result<(), UriError> {
         return Err(UriError::Undeclared);
     }
     Ok(())
+}
+
+impl Instance {
+    /// Asks the running cell for a further window; `false`: it takes none.
+    pub(crate) fn open_more(&mut self, opening: &Opening) -> bool {
+        use std::io::Write;
+        let running = matches!(self.state, InstanceState::Starting | InstanceState::Running);
+        let Some(cell) = self.more.as_mut().filter(|_| running) else {
+            return false;
+        };
+        let more = crate::cell::more::More {
+            token: opening.token.unwrap_or(0),
+            uri: opening.uri.clone(),
+        };
+        let line = more.render();
+        let sent = cell.write(line.as_bytes()).is_ok_and(|n| n == line.len());
+        if !sent {
+            // half a line must not run into the next one
+            self.more = None;
+        }
+        sent
+    }
 }
 
 impl Core {
@@ -141,6 +169,20 @@ impl Core {
 }
 
 impl Launcher {
+    /// The cell of `key` takes further windows over `more`.
+    pub(crate) fn takes_more(
+        &self,
+        key: &Key,
+        generation: u64,
+        more: Option<std::os::unix::net::UnixStream>,
+    ) {
+        let mut core = lock(&self.core);
+        let instance = core.instances.get_mut(key);
+        if let Some(i) = instance.filter(|i| i.generation == generation) {
+            i.more = more;
+        }
+    }
+
     /// Starts `role` of `app`; a running instance is reported, not started
     /// twice. `token`: the compositor's activation token for the window.
     pub fn start(
@@ -164,7 +206,20 @@ impl Launcher {
         opening: &Opening,
     ) -> Result<StartReply, LaunchError> {
         let key = (app_id(app)?, role);
-        self.start_key(key, opening, false)
+        let started = self.start_key(key.clone(), opening, false);
+        if !matches!(started, Err(LaunchError::NoOpen)) || !self.hand_to_running(&key.0, opening) {
+            return started;
+        }
+        // it runs (or, ended this moment, starts and asks for what waits)
+        let running = Opening {
+            token: opening.token,
+            ..Opening::default()
+        };
+        let reply = self.start_key(key, &running, false)?;
+        Ok(StartReply {
+            opened: true,
+            ..reply
+        })
     }
 }
 

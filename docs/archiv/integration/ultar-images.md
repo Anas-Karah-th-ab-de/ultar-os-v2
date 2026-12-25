@@ -2,7 +2,7 @@
 
 > **Archive (as of 2026-12-24) – not maintained.** Current documents: [docs/README.md](../../README.md)
 
-Status: 2026-12-23 (animations, pinch; branch `offen/prod-apps2`, Linux) / 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 24 unit and window tests green, text recognition with a stand-in)
+Status: 2026-12-24 (SVG, TIFF; branch `offen/w3-datei`, Linux) / 2026-12-23 (animations, pinch; branch `offen/prod-apps2`, Linux) / 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 24 unit and window tests green, text recognition with a stand-in)
 
 ## Purpose
 
@@ -14,8 +14,9 @@ system's text recognition.
 ## Structure
 
 - Decoders: the `image` crate (0.25, MIT/Apache-2.0, pure Rust; already in the lock through the
-  shell) with `png`, `jpeg`, `gif`, `bmp`, `webp`, `ico`. The window is built from `ultar-ui`
+  shell) with `png`, `jpeg`, `gif`, `bmp`, `webp`, `ico`, `tiff`; drawings with `resvg` 0.50 (MIT/Apache-2.0, pure Rust). The window is built from `ultar-ui`
   (`PixelArea`, as the camera and the browser do).
+- `src/svg.rs`: drawings, painted once with 2048 pixels on the longer edge (sharp when a small one is made larger).
 - `src/decode.rs`, `src/view.rs`, `src/place.rs`, `src/app.rs`: decoding, the view (fit, zoom, turn),
   the way to the file, the window. `src/app_input.rs`: its fingers, keys and pointer.
 - `src/text.rs`: the picture is scaled to at most `MAX_SIDE` on its longer edge and coded as JPEG
@@ -34,7 +35,8 @@ buttons in thumb reach (before: four buttons in one bar, the German words were c
 
 ## Behaviour and limits
 
-- Opens the picture Files hands over (`files://<area>/<path>`, `ULTAR_OPEN_URI`): PNG, JPEG, GIF, WebP, BMP, ICO.
+- Opens the picture Files hands over (`files://<area>/<path>`, `ULTAR_OPEN_URI`): PNG, JPEG, GIF, WebP, BMP, ICO,
+  TIFF (its first page) and SVG (UTF-8; not `.svgz`).
 - Animations (GIF, WebP, APNG) play as often as the file says (`decode::film`; at most 128 MiB of pictures and 2000 of
   them, else the first picture stands); with "less motion" (`accessibility.reduce_motion`) they stand still.
 - Touch: one finger moves the picture, two pinch it; the point between the fingers stays between them.
@@ -64,9 +66,13 @@ bar copies everything, or everything as a table (`ReadOutcome::plain()` / `table
   read before anything is decoded; the decoder's memory is bounded; a damaged file gives an error
   (fixed-seed test with 300 damaged PNGs), never a panic.
 
+- A drawing reaches nothing outside itself: no address and no other file is opened, whatever it names (test); pictures
+  inside it only up to 16 megapixels, no drawing inside a drawing. At most 16 MiB and 256 levels deep, read on a thread
+  with a stack of its own; a reference that multiplies itself ends with an error. Its text is set in the system's fonts.
+
 ### Not there
 
-SVG, TIFF, HEIC/AVIF, printing, "set as background", editing (crop, turn the file), a slide show.
+HEIC/AVIF, printing, "set as background", editing (crop, turn the file), a slide show.
 
 ## Verification
 

@@ -10,7 +10,7 @@ mod display;
 use display::{App, Display, LockScreen};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::{
     ClipboardRemote, Done, MeshState, PairBegin, PairJoin, Right, SetEnabled, SetRights,
 };
@@ -286,4 +286,41 @@ fn copy_on_the_phone_paste_on_the_computer() {
         CLIP_TEXT_MIME,
         "من الحاسوب".as_bytes()
     ));
+}
+
+/// What came from the other device leaves the clipboard by itself after two minutes
+/// (`clip_share::LIFE`); what the person copied here since then stays (6.10). Runs in real
+/// time: the life is a constant of the service, not a setting a test could shorten.
+#[test]
+fn an_entry_of_the_other_device_goes_after_two_minutes_an_own_copy_stays() {
+    let (p, d) = (free_port(), free_port());
+    let mut phone = device("clip-life-phone", "Phone", "phone", (p, d));
+    let mut desk = device("clip-life-desk", "Desk", "desktop", (d, p));
+    let (phone_id, desk_id) = pair(&phone, &desk);
+    linked(&phone, &desk);
+    phone.share(&desk_id, true);
+    desk.share(&phone_id, true);
+    // The phone gets an entry first, then its person copies something else there.
+    assert!(arrives(&mut desk, &mut phone, CLIP_TEXT_MIME, b"from desk"));
+    let own = b"copied on the phone";
+    assert!(arrives(&mut phone, &mut desk, CLIP_TEXT_MIME, own));
+    let since = Instant::now();
+    std::thread::sleep(Duration::from_secs(100));
+    assert_eq!(
+        desk.app.paste(&desk.display, CLIP_TEXT_MIME).as_deref(),
+        Some(&own[..]),
+        "still there before the two minutes are over"
+    );
+    assert!(
+        wait_until(Duration::from_secs(40), || {
+            desk.app.paste(&desk.display, CLIP_TEXT_MIME).is_none()
+        }),
+        "the entry was not taken back"
+    );
+    assert!(since.elapsed() >= Duration::from_secs(105), "too early");
+    assert_eq!(
+        phone.app.paste(&phone.display, CLIP_TEXT_MIME).as_deref(),
+        Some(&own[..]),
+        "the person's own copy is not taken away"
+    );
 }

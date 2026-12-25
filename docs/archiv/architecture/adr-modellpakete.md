@@ -153,10 +153,10 @@ Ein klickbarer Entwurf in allen drei Sprachen liegt beim Inhaber (Projektablage,
 |---|---|---|
 | 1 | Baustein `system/core/ultar-modelpack`: Manifest, Signatur, Passung, Ablage mit Fortsetzen, Stick-Suche, Werkzeug `make/sign/verify/find/install` | **gebaut**, Linux (13.12.: 6 Einheiten- und 5 Ablauftests) |
 | 2 | Pfade: `ultar-llm` sucht `/data/ultar/models/llm`, `voiced.toml` nimmt `/data/ultar/models/voice` | **gebaut** (13.12.) |
-| 3 | Dienst `ultar-modeld` mit Bus-Vertrag `model.*`, Netzquelle mit `Range`, Systemdialog, Firewall-Regel, Benutzer 855 | offen – 5.14a |
+| 3 | Dienst `ultar-modeld` mit Bus-Vertrag `model.*`, Netzquelle mit `Range`, Systemdialog, Firewall-Regel, Benutzer 859 | **gebaut** (Dienst 15.12., Netzquelle 24.12.); ausgeliefert ohne Netz, bis das Portal `models` liefert – 5.14a |
 | 4 | Tafeln im Helfer-Blatt und in Einstellungen › Assistent, Texte `setup.models.*` ar/en/de, Handbuch-Abschnitt | offen – 5.14b |
 | 5 | Installer: `Component::Assistant` anbieten, Stufe in `selection.toml`, Stick-Ordner des Installations-Sticks | offen – 5.14c |
-| 6 | Lieferung: Pakete in GitHub Actions packen (Hugging Face → Teile, Lizenzprüfung), mit Store-Schlüssel signieren, Teile als Release-Anhänge, Portal-Durchreiche | offen – 5.14d |
+| 6 | Lieferung: Pakete in GitHub Actions packen (Hugging Face → Teile, Lizenzprüfung), mit Store-Schlüssel signieren, Teile als Release-Anhänge, Portal-Durchreiche | **Werkzeug und Workflow gebaut** (24.12., Probe mit Ersatzservern); offen: Quellen für `klein`/`standard` festlegen, erster Lauf, Portal – 5.14d |
 | 7 | „Hey KM“ fertig: `whisper-server` und `espeak-ng` ins Abbild, `voice.set_locked`/`owner_confirmed` anschließen | offen – 5.6 |
 
 ## Prüfung

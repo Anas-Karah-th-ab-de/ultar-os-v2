@@ -431,6 +431,8 @@ unsafe fn acpi_aus() {
 
 /// Ausschalten: ACPI S5, QEMU-/Bochs-/VirtualBox-Anschlüsse, Firmware; sonst Meldung und anhalten
 pub fn aus() -> ! {
+    // laboratory remote test: never off while its deadline runs; returns in a shipped kernel
+    crate::ferntest::statt_aus();
     // SAFETY: the machine is switched off: `vorbereiten` first, then S5 and the emulators' power-off
     // ports (0x604 QEMU, 0xB004 Bochs, 0x4004 VirtualBox); halted if all of them fail.
     unsafe {

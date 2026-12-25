@@ -1,6 +1,6 @@
 # Entwicklung
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Entwickler, Menschen wie KI-Agenten
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler, Menschen wie KI-Agenten
 
 ## In zehn Minuten arbeitsfähig
 

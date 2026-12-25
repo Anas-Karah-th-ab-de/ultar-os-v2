@@ -84,8 +84,9 @@ pub fn ask_about(m: &mut Mobile, about: AskAbout, tr: &Translator) -> bool {
 /// The question's words (`section`: the id as data).
 pub const ASK_ABOUT: &str = "mobile.helper.ask_about";
 
-/// How long the helper may think about the handbook's question.
-pub const HELPER: std::time::Duration = std::time::Duration::from_secs(120);
+/// How long the helper may think about the handbook's question, and its model load before.
+pub const HELPER: std::time::Duration =
+    std::time::Duration::from_secs(120).saturating_add(ultar_bus::messages::llm::LOAD_TIME);
 
 /// Sends the handbook's question to the helper off the loop (a model thinks for seconds);
 /// `done` gets the answer (`None`: it could not be asked).

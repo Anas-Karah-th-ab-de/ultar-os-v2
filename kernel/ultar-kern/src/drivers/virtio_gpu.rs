@@ -5,8 +5,8 @@
 //! (`/dev/fb0`, the console) is ordinary RAM attached to that resource as its backing; nothing
 //! reaches the screen until the driver tells the device which rectangle to copy
 //! (`TRANSFER_TO_HOST_2D`) and to show (`RESOURCE_FLUSH`). The display layer (`grafik.rs`) hands
-//! out a linear frame buffer and reports no damage, so [`tick`] finds it: the picture is compared
-//! in bands of [`BAND_ROWS`] lines and only the bands that changed are sent.
+//! out a linear frame buffer; [`tick`] compares it in bands of [`BAND_ROWS`] lines – only those a
+//! program wrote to where it says so ([`damage`]) – and sends the bands that changed.
 //!
 //! One buffer is allocated once, large enough for the biggest mode offered; every mode uses its
 //! first `width * height * 4` bytes (stride = width). A mode change makes a new resource of the
@@ -32,6 +32,8 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
 mod commands;
+mod damage;
+pub use damage::wrote;
 
 pub struct Drv;
 pub static DRV: Drv = Drv;
@@ -194,6 +196,9 @@ struct Sent {
 /// How often the driver looked at the picture and sent a frame.
 struct Counts {
     looks: u32,
+    /// Looks that compared the whole picture, and when the last one was (ms since start).
+    whole: u32,
+    whole_at: u64,
     frames: u64,
     /// Looks that ended with a refusal of the device (the first one is logged).
     refusals: u32,
@@ -291,10 +296,16 @@ impl Gpu {
         }
         let height = self.mode.1;
         let bands = (height.div_ceil(BAND_ROWS) as usize).min(BANDS_MAX);
+        let now = crate::arch::uptime_ms();
+        let (look_at, whole) = damage::take(self.sent.fresh || now >= self.counts.whole_at + damage::WHOLE_EVERY_MS);
+        if whole {
+            self.counts.whole = self.counts.whole.wrapping_add(1);
+            self.counts.whole_at = now;
+        }
         let mut seen = [0u64; BANDS_MAX];
         let mut changed = [false; BANDS_MAX];
         let (mut runs, mut first, mut last) = (0usize, usize::MAX, 0usize);
-        for band in 0..bands {
+        for band in (0..bands).filter(|b| look_at.has(*b)) {
             let y = band as u32 * BAND_ROWS;
             seen[band] = self.band_hash(y, BAND_ROWS.min(height - y));
             changed[band] = self.sent.fresh || seen[band] != self.sent.hashes[band];
@@ -310,6 +321,11 @@ impl Gpu {
             return Ok(false);
         }
         if runs > RUNS_MAX {
+            // one rectangle around all: the bands in between are sent, too, so their hashes are needed
+            for band in (first..=last).filter(|b| !look_at.has(*b)) {
+                let y = band as u32 * BAND_ROWS;
+                seen[band] = self.band_hash(y, BAND_ROWS.min(height - y));
+            }
             self.send_bands(first, last, &seen)?;
         } else {
             let mut band = first;
@@ -405,7 +421,7 @@ fn start(transport: Transport) -> Result<Gpu> {
         edid: Edid { bytes: [0; EDID_MAX], len: 0 },
         sent: Sent { hashes: [0; BANDS_MAX], fresh: true },
         stopped: false,
-        counts: Counts { looks: 0, frames: 0, refusals: 0 },
+        counts: Counts { looks: 0, whole: 0, whole_at: 0, frames: 0, refusals: 0 },
     };
     gpu.read_display(true).map_err(|e| format!("display info: {e}"))?;
     if let Err(e) = gpu.read_edid() {
@@ -566,7 +582,7 @@ pub fn text() -> Option<String> {
     let g = guard.as_ref()?;
     let state = if g.stopped { "stopped" } else { "ok" };
     Some(format!(
-        "scanout {} of {}, {}x{} (host wishes {}x{}), picture memory {} MB, frames {}, looks {} (longest {} ms), refused {}, {state}",
+        "scanout {} of {}, {}x{} (host wishes {}x{}), picture memory {} MB, frames {}, looks {} ({} of the whole picture, longest {} ms), refused {}, {state}",
         g.scanout,
         g.scanouts,
         g.mode.0,
@@ -576,6 +592,7 @@ pub fn text() -> Option<String> {
         g.backing.bytes >> 20,
         g.counts.frames,
         g.counts.looks,
+        g.counts.whole,
         LOOK_MAX_MS.load(Ordering::Relaxed),
         g.counts.refusals
     ))

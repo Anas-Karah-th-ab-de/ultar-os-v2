@@ -87,7 +87,23 @@ earlier store release (a store delivery uploads only what changed). An update in
 version, arch, edition, roothash, sig, file); an OS index adds `os` (version, date, channel, notes, files with their
 `.sig`). Asset names replace `/` by `--`; GitHub allows at most 2 GiB per asset.
 
-**Model packs** (`kind = models`, architecture/adr-modellpakete.md): the release holds only
+**Model packs** (`kind = models`, architecture/adr-modellpakete.md), two ways:
+
+* **With parts** (since 2026-12-24, OFFEN-PLAN 5.14d): `tools/release/models/<id>.quelle.toml` names per file the Hugging Face
+  repository, the commit, size, SHA-256, licence and role. The job `build` fetches exactly that (`modell-holen.py holen`: resumes,
+  checks size and SHA-256, compares the licence with the provider's statement and with `general.license` inside a GGUF, only
+  Apache-2.0 and MIT), cuts it (`ultar-modelpack make`) and hands manifest and parts over; the job `sign` signs the manifest
+  with the store key and `gh-deliver.py index models --parts` puts every part the manifest names into the release (all of them with their
+  own hash, or it stops). The index says `complete: true` and `size`. `modell-holen.py festlegen <file>` fills commit, size and
+  SHA-256 in once, by hand, before the pull request. At most 12 GB (`ULTAR_MODELL_MAX_GB`): files and parts lie side by side on
+  the hosted runner. No source file is committed yet – the hashes have to come from the provider.
+* **Manifest only** (below), for packs too large for the runner.
+
+What the portal has to serve for `ultar-modelpack fetch` and `ultar-modeld --server`: every path of the index below the store address
+(`…/ultar-models/<id>.modelpack.toml`, `.sig`, `<sha256>`, with `Range`, without a redirect) and `ultar-models/packs.txt`, the names of the manifests of
+all complete `models-*` releases, one a line (unsigned: only a hint).
+
+Manifest only: the release holds only
 `ultar-models/<id>.modelpack.toml` and its `.sig` – the manifest committed in `tools/release/models/`, signed in the
 job `sign` with the **store key** (`ultar-modelpack sign-ext` over the signer protocol, refused unless the key is
 `tools/release/keys/store.ed25519`); the index adds `models` (id, version, tier). The files themselves (Qwen4:
@@ -221,7 +237,8 @@ release (only `test-freigabe.sh`).
   sets `ULTAR_OFFICE_BIN`, `ULTAR_OFFICE_RUNTIME`, `ULTAR_OFFICE_RUNTIME_LICENSES`: `build-apps.sh` packs
   `office-suite`, `build-release.sh` puts it into the desktop image and stops without it. A failed `office` stops
   `build`; for `components`, `models` and the phone it is skipped.
-* **Taking an app out of the store** (OFFEN-PLAN 2.16): input `remove` (app ids) of an `apps` delivery → environment
+* **Taking an app out of the store** (OFFEN-PLAN 2.16): input `remove` (ids of apps, since 2026-12-24 also of
+  runtime components `foreign.…`) of an `apps` delivery → environment
   `ULTAR_STORE_REMOVE` of the build → `remove.list` in the staging and the upload, covered by its checksums and so by
   the owner's approval → `publish-store.sh` does not carry those apps over (`portal-publish.md`). Not run on GitHub yet.
 * **Paths the portal serves:** `/store/v1/<file>`, `/v1/update/latest?channel&arch&edition`,
@@ -279,6 +296,11 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   key not listed under an approver's name, a changed or added file after approval and a network are refused; two
   people approve → the real signer gets the call unchanged.
 
+* Model packs with parts (**Linux**, WSL, 2026-12-24, throw-away key, a 70 MB stand-in model, stand-in Hugging Face that breaks off every
+  9 MB): `test-models.sh` `TEST-MODELS: OK` – fixed, fetched, cut into three parts, signed, indexed, fetched again by `ultar-modelpack fetch` with
+  the same bytes; refused: no fixed version, another licence at the provider or in the model, a licence that is not allowed, a pack too large, plain
+  HTTP, a file replaced at the provider, a missing or changed part, an unknown key. `test-deliver.sh` takes a pack through `deliver.sh models` and
+  `publish`. Not run: the workflow, the real Hugging Face, a real model.
 * Model packs (**Linux**, server1, 2026-12-15): `bash tools/release/test-models.sh`: `TEST-MODELS: OK` – a
   throw-away store key through `secret-signer.sh` (`sign-ext` refuses a key other than the expected one), index
   `models-mini-1` with only manifest and signature, `model-stick.sh` + `find` + `install` give the same bytes, a

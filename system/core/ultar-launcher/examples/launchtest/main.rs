@@ -124,6 +124,11 @@ impl Run {
                     .replace("user = 805\n", "")
                     .replace("\"--config\",", "\"--allow-root\", \"--config\",");
             }
+            if name == "launcher" && self.helper.is_some() {
+                // here the installed apps lie in memory and count for the launcher that wrote them
+                // (some 40 MB for the document apps); on a device they lie on the data disk
+                text = text.replace("\"memory.max\" = \"64M\"", "\"memory.max\" = \"192M\"");
+            }
             std::fs::write(services.join(format!("{name}.toml")), text)?;
         }
         std::fs::write(self.at("etc/bus-policy.toml"), POLICY)?;
@@ -274,6 +279,7 @@ fn start(admin: &Client, app: &str) -> Result<u32, String> {
 
 mod checks;
 mod helper;
+mod office_send;
 mod own;
 
 fn stop_init(mut init: Child) -> Result<(), String> {
@@ -314,6 +320,10 @@ fn test(run: &Run) -> Result<(), String> {
 }
 
 fn main() {
+    // started by the launcher as the app `files` of the helper's run
+    if office_send::files_window() {
+        return;
+    }
     let words: Vec<String> = std::env::args().skip(1).collect();
     let value = |name: &str| {
         let index = words.iter().position(|word| word == name)?;

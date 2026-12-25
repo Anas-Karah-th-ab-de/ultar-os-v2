@@ -4,7 +4,7 @@
 mod common;
 
 use common::{wait_state, Collector, World};
-use ultar_bus::messages::launcher::{InstanceState as S, Role, MAX_URI};
+use ultar_bus::messages::launcher::{InstanceState as S, Role, TakeOpeningReply, MAX_URI};
 use ultar_launcher::error::LaunchError;
 use ultar_launcher::open::Opening;
 
@@ -176,4 +176,89 @@ fn a_running_instance_is_raised_or_the_open_is_refused() {
         launcher.stop(app, Role::Ui).unwrap();
         wait_state(&launcher, app, Role::Ui, &[S::Stopped]);
     }
+}
+
+/// OFFEN-PLAN 6.13 (b): an app that says so (`[open] running`) gets an address while it runs –
+/// it alone, once, with the token of the action; its process stays the same.
+#[test]
+fn a_running_app_that_takes_addresses_gets_them() {
+    let mut world = World::new("open-handed");
+    let launcher = world.open_default();
+    let open = format!("{SCHEMES}running = true\n");
+    launcher
+        .install(&world.package("viewer", "1.0.0", &open, true))
+        .unwrap();
+    let nothing = TakeOpeningReply::default();
+    let first = launcher.start("viewer", Role::Ui, None).unwrap();
+    assert_eq!(launcher.take_opening("app.viewer"), nothing);
+    let reply = launcher
+        .start_opening("viewer", Role::Ui, &uri("settings://wifi"))
+        .unwrap();
+    assert!(reply.opened && reply.already, "{reply:?}");
+    assert_eq!(reply.pid, first.pid);
+    for stranger in ["app.other", "system.shell", "viewer", "app."] {
+        assert_eq!(launcher.take_opening(stranger), nothing, "{stranger}");
+    }
+    let taken = launcher.take_opening("app.viewer");
+    assert_eq!(taken.uri.as_deref(), Some("settings://wifi"));
+    assert_eq!(taken.activation_token, Some(4));
+    assert_eq!(launcher.take_opening("app.viewer"), nothing, "once");
+    // an undeclared scheme stays refused, a second window too
+    let refused = launcher.start_opening("viewer", Role::Ui, &uri("http://x"));
+    assert!(matches!(refused, Err(LaunchError::Invalid)));
+    assert_eq!(launcher.take_opening("app.viewer"), nothing);
+    launcher.stop("viewer", Role::Ui).unwrap();
+    wait_state(&launcher, "viewer", Role::Ui, &[S::Stopped]);
+}
+
+/// `[open] extra_process`: a URI or another window reaches the app that runs, as a further
+/// process in its cell; the app runs as long as one of them does and stops as a whole.
+#[test]
+fn a_running_app_gets_further_windows_in_its_cell() {
+    let mut world = World::new("open-more");
+    let collector = Collector::listen(&world.path("out.sock"));
+    // a long grace: a window the stop does not reach would hold it up for all of it
+    let launcher = world.open_default_with_grace(20_000);
+    let open = format!("{SCHEMES}multi_window = true\nextra_process = true\n");
+    launcher
+        .install(&world.package_args("viewer", &["window"], &open, true))
+        .unwrap();
+    let line = |text: &str| {
+        let line = collector.wait_for("app-viewer", text);
+        line.unwrap_or_else(|| panic!("no line with {text}"))
+    };
+    // the first window closes after a second
+    let first = launcher.start_opening("viewer", Role::Ui, &uri("trash:///short"));
+    assert!(first.is_ok_and(|r| r.opened && !r.already));
+    line("uri=[trash:///short]");
+    let text = "settings://a b'$(true)";
+    let second = launcher
+        .start_opening("viewer", Role::Ui, &uri(text))
+        .unwrap();
+    assert!(second.opened && second.already, "{second:?}");
+    let second = line(&format!("uri=[{text}]"));
+    assert!(second.contains(" token=4 "), "{second}");
+    let third = launcher
+        .start_opening("viewer", Role::Ui, &new_window())
+        .unwrap();
+    assert!(third.opened && third.already, "{third:?}");
+    let third = line("uri=[]");
+    // neither the URI nor the token of an earlier window
+    assert!(third.contains(" token= "), "{third}");
+    // checked as before a fresh start
+    let undeclared = launcher.start_opening("viewer", Role::Ui, &uri("http://x"));
+    assert!(matches!(undeclared, Err(LaunchError::Invalid)));
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    wait_state(&launcher, "viewer", Role::Ui, &[S::Running]);
+    // raised as ever when nothing is to be opened
+    let raised = launcher.start("viewer", Role::Ui, None).unwrap();
+    assert!(raised.already && !raised.opened);
+    // a plain stop reaches every window at once, not only after the grace time
+    let begun = std::time::Instant::now();
+    launcher.stop("viewer", Role::Ui).unwrap();
+    wait_state(&launcher, "viewer", Role::Ui, &[S::Stopped]);
+    assert!(begun.elapsed() < std::time::Duration::from_secs(10));
+    // and the next start is a fresh one
+    let fresh = launcher.start_opening("viewer", Role::Ui, &uri("trash:///short"));
+    assert!(fresh.is_ok_and(|r| r.opened && !r.already));
 }

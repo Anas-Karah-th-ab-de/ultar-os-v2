@@ -2,7 +2,7 @@
 
 > **Archive (as of 2026-12-24) – not maintained.** Current documents: [docs/README.md](../../README.md)
 
-Status: 2026-12-23 (display bridge of the shell removed; branch `offen/prod-apps2`, Linux) / 2026-12-22 (`ultar-btd` report protocol, battery notifications, pairings in turn, passkey entry; branch `offen/hwx1-ohne-geraet`, Linux; device test dropped – no hardware with the owner, decision 2026-12-21) · 2026-12-21 (network limits re-checked against `main` 93c369e, branch `offen/fn6-verbund-netz`) · 2026-12-21 (`ultar-btd` sleeps without a poll, battery level; branch `offen/fn4-treiber`, Linux) / 2026-12-05 · checked against `main` 93c369e resp. 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
+Status: 2026-12-24 (VPN on the Ultar kernel, branch `offen/w3-netz`) / 2026-12-23 (display bridge of the shell removed; branch `offen/prod-apps2`, Linux) / 2026-12-22 (`ultar-btd` report protocol, battery notifications, pairings in turn, passkey entry; branch `offen/hwx1-ohne-geraet`, Linux; device test dropped – no hardware with the owner, decision 2026-12-21) · 2026-12-21 (network limits re-checked against `main` 93c369e, branch `offen/fn6-verbund-netz`) · 2026-12-21 (`ultar-btd` sleeps without a poll, battery level; branch `offen/fn4-treiber`, Linux) / 2026-12-05 · checked against `main` 93c369e resp. 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
 
 ## Purpose
 
@@ -393,11 +393,11 @@ Network:
 - A new DHCP address is looked for in the network before use (since 2026-12-23, kernel DHCP client `dhcp.rs`, RFC 5227:
   three ARP questions, 200 ms apart); another device's address is declined (`DHCPDECLINE`) and asked for anew after
   10 s. State word `checking`. On a Linux base the service's own client (`ultar-netproto`) does not check.
-- Not built: enterprise (802.1X), WEP/WPA1 (refused), IPv6.
+- Not built: enterprise (802.1X), WEP/WPA1 (refused); IPv6 in this service (the kernel has it, off by default: `ipv6.md`).
   Drivers without `CONTROL_PORT_OVER_NL80211` cannot run the handshake: join answers `Failed`.
-- VPN: one peer per tunnel, no kill switch, server names are resolved once at switch-on, no live reconfiguration.
-  Without a TUN device `vpn.state` says `available = false, NoTun`; the Ultar kernel has no TUN device (no
-  `/dev/net/tun` or `TUNSETIFF` in `kernel/`, 2026-12-21), so there the VPN reports `NoTun`.
+- VPN: one peer per tunnel, server names are resolved at switch-on (tried again every 10 s while not found), no live
+  reconfiguration. Without a TUN device `vpn.state` says `available = false, NoTun`. The Ultar kernel has one since
+  2026-12-24, and a full tunnel locks every way around it there (`vpn-sperre.md`); on a Linux base there is no lock.
 
 Bluetooth:
 - Audio devices are listed but not connected (`Device.audio_unsupported`; `pair`/`connect` answer `Unsupported`).

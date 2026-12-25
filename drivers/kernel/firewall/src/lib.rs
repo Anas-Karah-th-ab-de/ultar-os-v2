@@ -14,6 +14,13 @@
 //!   jeden Empfänger), `sperre ziel <a.b.c.d>[/<präfix>]` (jedes Protokoll, jeder Port). Die Loopback
 //!   ist nie gesperrt. Was eine Zelle erreichen darf, regelt ihr eigenes Netzrecht, nicht dieser Satz.
 //! * `ping an|aus`: Antwort auf Ping.
+//! * `ipv6 an|aus`: IPv6 überhaupt. Ohne die Zeile ist es aus: kein Socket, keine Adresse, kein Rahmen.
+//!
+//! **IPv6.** Jede Regel gilt für beide Familien. Zu Hause steht zwischen dem Internet und einem offenen
+//! IPv4-Port meist noch der Router (NAT); eine IPv6-Adresse ist dagegen weltweit erreichbar. Darum öffnet
+//! `offen` einen Port über IPv6 nur für Absender aus dem **eigenen Netz** ([`Regeln::eingehend6`]). Eine
+//! Sperre eines IPv4-Ziels trifft auch die IPv6-Adressen, die zu ihm führen (NAT64, 6to4); `sperre ziel
+//! 0.0.0.0/0` sperrt alles, auch IPv6.
 //!
 //! Eine Zeile, die nicht genau einer Regel entspricht, ändert nichts ([`Fehler`]): ein Tippfehler
 //! öffnet nie einen Port.
@@ -28,8 +35,11 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 mod kopf;
+pub mod vpn;
 mod zeile;
 pub use kopf::{ipv4, Kopf};
+use ultar_ip6::addr::{self, V6};
+pub use ultar_ip6::Ip;
 use zeile::proto_name;
 pub use zeile::{lesen, offen_zeile, sperre_zeile};
 
@@ -72,15 +82,32 @@ pub enum Sperre {
         /// Präfixlänge 0–32
         praefix: u8,
     },
+    /// alles an diese IPv6-Adresse oder dieses IPv6-Netz
+    Ziel6 {
+        /// Netzadresse (die Bits hinter dem Präfix sind 0)
+        netz: V6,
+        /// Präfixlänge 0–128
+        praefix: u8,
+    },
 }
 
 impl Sperre {
-    fn trifft(&self, proto: u8, an: [u8; 4], port: u16) -> bool {
-        match *self {
-            Sperre::Port { proto: p, port: q } => p == proto && q == port,
-            Sperre::Ziel { netz, praefix } => {
-                u32::from_be_bytes(an) & maske(praefix) == u32::from_be_bytes(netz)
+    fn trifft(&self, proto: u8, an: Ip, port: u16) -> bool {
+        // die IPv4-Adresse, die gemeint ist – auch hinter einer Übersetzung (NAT64) oder einem Tunnel
+        let v4 = match an {
+            Ip::V4(a) => Some(a),
+            Ip::V6(a) => addr::embedded_v4(a),
+        };
+        match (*self, an) {
+            (Sperre::Port { proto: p, port: q }, _) => p == proto && q == port,
+            (Sperre::Ziel { praefix: 0, .. }, _) => true,
+            (Sperre::Ziel { netz, praefix }, _) => {
+                v4.is_some_and(|a| u32::from_be_bytes(a) & maske(praefix) == u32::from_be_bytes(netz))
             }
+            (Sperre::Ziel6 { netz, praefix }, Ip::V6(a)) => {
+                addr::same_prefix(addr::unzoned(a), netz, praefix)
+            }
+            (Sperre::Ziel6 { .. }, Ip::V4(_)) => false,
         }
     }
 }
@@ -103,6 +130,8 @@ pub enum Befehl {
     Entsperre(Sperre),
     /// `ping an|aus`
     Ping(bool),
+    /// `ipv6 an|aus`
+    Ipv6(bool),
     /// leere Zeile: den Satz zeigen
     Zeigen,
 }
@@ -114,7 +143,7 @@ pub enum Fehler {
     Port,
     /// keine Benutzerkennung nach `nutzer`
     Nutzer,
-    /// keine Adresse `a.b.c.d` oder kein Präfix 0–32
+    /// keine Adresse oder kein Präfix (IPv4 0–32, IPv6 0–128)
     Ziel,
     /// schon [`MAX_OFFEN`] Ports offen
     ZuVieleOffen,
@@ -130,10 +159,10 @@ impl Fehler {
         match self {
             Fehler::Port => "Port? (1-65535)",
             Fehler::Nutzer => "Benutzer? (nutzer <uid>)",
-            Fehler::Ziel => "Ziel? (a.b.c.d oder a.b.c.d/0-32)",
+            Fehler::Ziel => "Ziel? (a.b.c.d[/0-32] oder IPv6-Adresse[/0-128])",
             Fehler::ZuVieleOffen => "zu viele offene Ports (hoechstens 64)",
             Fehler::ZuVieleSperren => "zu viele Sperren (hoechstens 64)",
-            Fehler::Unbekannt => "offen [tcp|udp] <port> [nutzer <uid>] | zu [tcp|udp] <port> | sperre|entsperre [tcp|udp] <port> | sperre|entsperre ziel <a.b.c.d>[/n] | ping an|aus",
+            Fehler::Unbekannt => "offen [tcp|udp] <port> [nutzer <uid>] | zu [tcp|udp] <port> | sperre|entsperre [tcp|udp] <port> | sperre|entsperre ziel <adresse>[/n] | ping an|aus | ipv6 an|aus",
         }
     }
 }
@@ -183,6 +212,20 @@ pub fn gebunden_fuer(gebunden: [u8; 4], ziel: [u8; 4]) -> bool {
     gebunden[0] != 127 || ziel[0] == 127
 }
 
+/// [`von_karte_gueltig`] für IPv6: nie `::1`, `::`, eine Gruppe oder eine abgebildete IPv4-Adresse als
+/// Absender, nie `::1` oder `::` als Empfänger. (Die Suche nach Doppelten kommt von `::`; sie geht an die
+/// Nachbarsuche, nie an einen Socket.)
+pub fn von_karte_gueltig6(quelle: V6, ziel: V6) -> bool {
+    let niemand = |a: V6| a == addr::ANY || a == addr::LOOPBACK;
+    let v4 = quelle[..10] == [0; 10] && matches!(quelle[10..12], [0, 0] | [0xff, 0xff]);
+    !niemand(quelle) && !niemand(ziel) && !addr::is_multicast(quelle) && !v4
+}
+
+/// [`gebunden_fuer`] für einen IPv6-Socket: `::` nimmt alles, jede andere Adresse nur, was an sie ging.
+pub fn gebunden_fuer6(gebunden: V6, ziel: V6) -> bool {
+    gebunden == addr::ANY || gebunden == ziel
+}
+
 pub(crate) fn maske(praefix: u8) -> u32 {
     if praefix == 0 {
         0
@@ -197,6 +240,7 @@ pub struct Regeln {
     offen: Vec<Offen>,
     sperren: Vec<Sperre>,
     ping: bool,
+    ipv6: bool,
 }
 
 impl Regeln {
@@ -206,6 +250,7 @@ impl Regeln {
             offen: Vec::new(),
             sperren: Vec::new(),
             ping: false,
+            ipv6: false,
         }
     }
 
@@ -253,6 +298,10 @@ impl Regeln {
                 self.ping = an;
                 Ok(String::from(if an { "ping an" } else { "ping aus" }))
             }
+            Befehl::Ipv6(an) => {
+                self.ipv6 = an;
+                Ok(String::from(if an { "ipv6 an" } else { "ipv6 aus" }))
+            }
             Befehl::Zeigen => Ok(self.text()),
         }
     }
@@ -288,14 +337,33 @@ impl Regeln {
         }
     }
 
+    /// [`Regeln::eingehend`] für IPv6. `nah`: `von` ist im eigenen Netz (am selben Kabel oder privat);
+    /// aus dem Internet kommt über IPv6 nur die Antwort auf eigene Verbindungen herein.
+    pub fn eingehend6(&self, proto: u8, von: V6, nah: bool, port: u16, ziel: Ziel) -> bool {
+        if von == addr::LOOPBACK {
+            return true;
+        }
+        match ziel {
+            Ziel::Antwort => true,
+            // ab hier entscheidet dieselbe Regel wie für IPv4
+            _ => nah && self.eingehend(proto, [0; 4], port, ziel),
+        }
+    }
+
     /// Darf ein Programm an `an`:`port` senden bzw. sich dorthin verbinden?
-    pub fn ausgehend(&self, proto: u8, an: [u8; 4], port: u16) -> bool {
-        an[0] == 127 || !self.sperren.iter().any(|s| s.trifft(proto, an, port))
+    pub fn ausgehend(&self, proto: u8, an: impl Into<Ip>, port: u16) -> bool {
+        let an = an.into();
+        an.is_loopback() || !self.sperren.iter().any(|s| s.trifft(proto, an, port))
     }
 
     /// Antwort auf Ping?
     pub fn ping(&self) -> bool {
         self.ping
+    }
+
+    /// IPv6 eingeschaltet?
+    pub fn ipv6(&self) -> bool {
+        self.ipv6
     }
 
     /// Die geöffneten Ports.
@@ -321,6 +389,9 @@ impl Regeln {
             s.push('\n');
         }
         s += if self.ping { "ping an\n" } else { "ping aus\n" };
+        if self.ipv6 {
+            s += "ipv6 an\n";
+        }
         s
     }
 }

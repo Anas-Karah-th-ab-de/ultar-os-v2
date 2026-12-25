@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 21.12.2026 · geprüft gegen `main` 93c369e (Entfernen, Zweig `offen/fn5-helfer`) · Beleg: Linux (Unit-Tests, Bau auf server1; Entfernen 21.12.2026 als Prozess am Testbus); am Gerät noch nicht gelaufen · gehört zu
+Stand: 24.12.2026 · geprüft gegen `main` 2fa720c9 (Netzquelle, Zweig `offen/w3-modell`) · Beleg: Linux (Unit-Tests, Bau auf server1; Entfernen 21.12.2026 als Prozess am Testbus); am Gerät noch nicht gelaufen · gehört zu
 [../architecture/adr-modellpakete.md](../architecture/adr-modellpakete.md) (Schritte 2 und 3), OFFEN-PLAN 5.14a/5.14b
 
 ## Zweck
@@ -28,13 +28,23 @@ Vertrag `model` (`system/core/ultar-bus/src/messages/model.rs`):
 Phasen: `Confirming` → `Copying` → `Assembling` → `Done` oder `Failed` (`Declined`, `Checksum`, `Missing`, `Space`,
 `Io`). Ein unsigniertes oder fremd signiertes Paket wird nie angeboten, nur gezählt.
 
+**Netzquelle (seit 24.12.2026, OFFEN-PLAN 5.14a) – gebaut, in der ausgelieferten Dienstdatei aus.** Mit `--server
+https://…` fragt der Dienst beim Start, jede Stunde und bei `model.scan` den Store-Server nach seinen Paketen
+(`ultar_modelpack::net::Server`: `ultar-models/packs.txt`, Manifest, `.sig`) und zeigt die mit bekanntem Schlüssel
+signierten als `Place::Server`; liegt dasselbe Paket auf einem Laufwerk, gilt das Laufwerk. Rückfrage, Prüfung und Ablage
+sind dieselben wie vom Stick, der Systemdialog nennt den Server statt des Laufwerks. Ein abgerissener Teil wird mit
+`Range` fortgesetzt; nach fünf Versuchen ohne neues Byte endet der Auftrag mit Grund und setzt später dort fort.
+Umleitungen werden nicht verfolgt. `source = net` aus dem Installer wird eingelöst, sobald der Server das Paket hat. Zum
+Einschalten fehlen: das Portal liefert `models` aus ([delivery.md](delivery.md)), dann in `modeld.toml` `--server` und
+`netz = "an"` samt Eintrag in `NETWORK_FACING` – ein neues Recht des Dienstes, das der Inhaber mit dem Portal freigibt.
+
 Kein Neustart der Modell-Dienste nötig: `ultar-llm` wählt sein Modell beim Laden (`resolve`/`pick_model` in
 `src/service.rs`, `src/config.rs`; ein geladenes Modell bleibt bis zum Entladen im Leerlauf), `ultar-voiced` sieht in
 jedem 1-s-Takt in seinen Modellordner (Test `choices_are_checked_and_a_missing_model_is_said` in
 `ultar-voiced/tests/process.rs`: ein Modell, das während des Laufs kommt, ist wählbar, eines, das geht, verschwindet –
 Linux 21.12.2026).
 
-Rechte: Benutzer `modeld` (859), Gruppe mit `busd` und `logd`, keine Kernrechte, Syscall-Profil `app`, kein Netz. Eigener
+Rechte: Benutzer `modeld` (859), Gruppe mit `busd` und `logd`, keine Kernrechte, Syscall-Profil `app`, kein Netz (`netz = "aus"`, vom Kern erzwungen). Eigener
 Ordner `/data/ultar/models` mit Modus `0755` (`public_dirs`), damit `ultar-llm` und `ultar-voiced` lesen. Bus-Regeln:
 `system.modeld` bietet `model`, veröffentlicht `model.state`, ruft nur `sysdialog.authenticate`; `app.settings` darf
 `model.install`, `model.remove` und `model.scan` rufen und `model.state` lesen; seit 21.12.2026 (UI-5) auch `system.shell` `model.install` und `model.remove` (nicht `model.scan`) und `model.state` – die Modellkarte im Helfer-Blatt; der Helfer selbst, der Verbund und Apps nie (Test `only_the_persons_surfaces_ask_to_install_or_remove_a_model_pack`). Dienstdatei `rootfs/etc/ultar/services/modeld.toml`.
@@ -56,7 +66,7 @@ Datei von root, für Gruppe und andere nicht schreibbar, höchstens 16 KiB (sons
 sobald der Stick mit dem signierten Paket da ist (beim Start und bei jedem Nachsehen), installiert der Dienst es
 **ohne neue Rückfrage** – die Person hat es beim Installieren gewählt, als die, die den Administrator anlegt;
 Signatur, jeder Teil und jede Datei werden wie bei jeder Installation geprüft. Einmal: danach steht die Marke
-`.installer-choice` im Modellordner (`src/choice.rs`). `net` wartet auf die Netzquelle (5.14a), `later` tut nichts.
+`.installer-choice` im Modellordner (`src/choice.rs`). `net` wartet auf einen Server (`--server`, oben), `later` tut nichts.
 `ultar-voiced --selection …` schaltet „Hey KM“ ein, wenn `voice = true` und der Dienst noch keine eigenen Einstellungen
 hat (eine spätere Wahl in den Einstellungen gewinnt). Belege Linux 21.12.2026 auf 192.168.10.163: `ultar-modelpack`
 `selection`-Tests, `ultar-modeld` `tests/install.rs` `the_installers_choice_installs_the_pack_from_the_stick_once`,

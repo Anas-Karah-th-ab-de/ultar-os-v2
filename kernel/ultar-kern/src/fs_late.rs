@@ -172,19 +172,34 @@ pub fn unmount(at: &str) -> Result<(), i64> {
     Ok(())
 }
 
+/// The partition behind the place `/media/<name>` (`<disk>-<sector>`): disk, first sector, sectors (0: the
+/// whole disk). Only what the drive's own table names.
+pub fn place(name: &str) -> Option<(usize, u64, u64)> {
+    let (disk, start) = name.rsplit_once('-')?;
+    let start: u64 = start.parse().ok()?;
+    let disks = BLOCK.lock().len();
+    // (a drive that was pulled keeps its number, and the next one of its driver may have its name)
+    let there = |d: &usize| BLOCK.lock().get(*d).is_some_and(|b| !b.gone());
+    let disk = (0..disks).find(|d| place_name(*d).as_deref() == Some(disk) && there(d))?;
+    let (first, sectors) = starts(disk).into_iter().find(|s| s.0 == start)?;
+    Some((disk, first, sectors))
+}
+
+/// Whether a file system of `disk` is mounted.
+pub fn mounted_on(disk: usize) -> bool {
+    MOUNTS.lock().iter().any(|(_, m)| disk_of(m) == Some(disk))
+}
+
 /// `mount` of a drive that was ejected and is still put in: `/media/<disk>-<sector>`, as it was.
 pub fn mount_again(at: &str) -> Result<(), i64> {
     const EBUSY: i64 = 16;
     const ENODEV: i64 = 19;
-    let (name, start) = at.strip_prefix("/media/").and_then(|n| n.rsplit_once('-')).ok_or(-ENODEV)?;
-    let start: u64 = start.parse().map_err(|_| -ENODEV)?;
-    if MOUNTS.lock().iter().any(|(p, _)| p == at) {
+    let name = at.strip_prefix("/media/").ok_or(-ENODEV)?;
+    // (its file system is being replaced, `rawpart/wechsel.rs`)
+    if MOUNTS.lock().iter().any(|(p, _)| p == at) || crate::rawpart::wechsel::held(name) {
         return Err(-EBUSY);
     }
-    let disks = BLOCK.lock().len();
-    let disk = (0..disks).find(|d| place_name(*d).as_deref() == Some(name)).ok_or(-ENODEV)?;
-    // only what the drive's own table names
-    let (p, sectors) = starts(disk).into_iter().find(|s| s.0 == start).ok_or(-ENODEV)?;
+    let (disk, p, sectors) = place(name).ok_or(-ENODEV)?;
     let (m, kind, how) = probe(disk, p, sectors).ok_or(-ENODEV)?;
     put(String::from(at), m);
     crate::kprintln!("[fs] {kind} als {at} ({how}, wieder eingehaengt)");
@@ -225,6 +240,7 @@ fn drop_pulled() {
             *p = String::from(NOWHERE);
         }
     }
+    bl.iter_mut().filter(|d| d.gone()).for_each(|d| d.release());
     drop(bl);
     drop(m);
     drop(gone);

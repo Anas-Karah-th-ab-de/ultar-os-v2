@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 23.12.2026 (Zahl der Dienste, `updated`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (Messung 02.12.2026, server3); Wecken und Schlafen der Dienste am Gerät ungeprüft (`docs/OFFEN-PLAN.md` 1.2b, 3.6)
+Stand: 24.12.2026 (`updated` merkt sich seinen Zustand, Zweig `offen/w3-kern`) / 23.12.2026 (Zahl der Dienste) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (Messung 02.12.2026, server3); Wecken und Schlafen der Dienste am Gerät ungeprüft (`docs/OFFEN-PLAN.md` 1.2b, 3.6)
 
 Vorgabe des Inhabers (02.12.2026): Das System hält nicht viele Dienste im Hintergrund bereit. Es startet, was die Person
 gerade braucht. Verwandte Dienste gehören in ein Bündel; ein **Hauptdienst** ruft seine **Unterdienste** – so geht das
@@ -43,10 +43,13 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 Neun der 68 Dienstdateien haben damit ein `wake` (23.12.2026), alle mit `call:`. Die Auslöser `topic:`, `path:` und `timer:`
 sind gebaut und geprüft, aber von keinem ausgelieferten Dienst benutzt.
 
-**Warum `updated` noch kein Zeitgeber-Dienst ist (geprüft am Code, 23.12.2026):** Er hält drei Dinge nur im Speicher, die nach
+**Warum `updated` noch kein Zeitgeber-Dienst ist (geprüft am Code, 23.12.2026):** Er hielt drei Dinge nur im Speicher, die nach
 dem Schlafen falsch wären: ob das Netz getaktet ist (`update.network`; unbekannt gilt als getaktet, die automatische
 Aktualisierung bliebe also aus), welche Datenträger er schon angeboten hat (jedes Wecken böte denselben Stick neu an) und
-dass eine Fassung bereitliegt. Zuerst müssen diese Zustände auf die Platte (`/data/ultar/update`), dann `wake =
+dass eine Fassung bereitliegt. **Seit 24.12.2026** legt er sie ab
+(`ultar-update/src/runstate.rs`, dazu die Zahl der Anfragen ohne Rechte): in `/run/ultar/updated` (`--run-dir`), nicht auf der
+Platte – nach einem Systemstart kann das Netz ein anderes sein. Fehlt noch: der Dienst selbst muss in Ruhe gehen können
+(er benutzt den Baukasten `ultar-svckit` nicht, also `Client::release` von Hand), dann `wake =
 ["call:update", "timer:1h", "topic:volumes.state"]` und Schlafen nur in der Ruhephase, nie während Laden, Schreiben oder
 Probestart. Gewinn: 4,9 MB.
 

@@ -214,10 +214,17 @@ takes less room and less input than a shown one.
 
 * Kernel side: on the Ultar kernel frames arrive over shared memory (`COMPOSITOR-CHECK: … transport=shared-memory`);
   the remaining kernel gaps are listed in `docs/integration/kernel-compositor-gaps.md` (not re-checked here).
-* Input-to-photon latency is not measured. The frame budgets are asserted on CPU time, not wall time.
+* Input to picture: `Stats::input` (`clock.rs` `InputLatency`) times every key press from the loop's reading it to the
+  next changed picture handed to the display, client drawing and pacing included; `--input-ack` (test builds) writes
+  count, sum and longest. Measured 2026-12-24 in QEMU/KVM on a loaded build machine: 76 presses at the lock screen
+  and desktop, mean 23.4 ms, longest 156 ms (budget 30 ms, `COMPOSITOR.md` §9). Not in it: the way from the device to
+  the loop and the panel; not measured on a device. The frame budgets are asserted on CPU time, not wall time.
 * No GPU renderer, no page flips, no direct scan-out; no XWayland (foreign apps come through
   `docs/integration/ultar-wayland.md`). No swipe gestures.
-* Whether a dead lock screen client is restarted after `SessionLocked{true}`: unchecked.
+* A lock screen that dies while the session is locked: `ultar-init` starts it again (`restart = "essential"`), the
+  session stays locked meanwhile and afterwards. `desktop-e2e.sh` (QEMU/KVM, 2026-12-24) ends it twice with SIGKILL:
+  back after 236 and 393 ms, no picture of the desktop in between, keys typed in the gap do nothing, a wrong password
+  does not unlock, the right one does.
 * The hidden panel (`SetPanelHidden`) was not seen on a device or in QEMU when it was written.
 
 ## Verification

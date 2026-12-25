@@ -77,8 +77,13 @@ statisch) und der Lizenz. Wurzeln: `/data/ultar/fonts` (Store/USB, Paketart `fon
 (`TextEngine::ensure_script`) und hängt seine Schnitte hinten an die Rückfallkette (nächstes Gewicht). Seit 23.12.2026
 lädt auch **Text einer anderen Schrift als der der Sprache** deren installiertes Paket (ein hebräischer Name in einer
 arabischen Liste, `font_packs::scripts_of`: Zeichen → Paketnamen; drei Plätze bleiben für die eigene Sprache frei). Ohne
-Paket steht weiter das Fehlzeichen. Emoji heißen `Zsye` (einfarbig in der Textfarbe); ein solches Paket liegt nicht bei.
-Mitgeliefert im Quellbaum: `assets/fonts/packs/Hebr` (Noto Sans Hebrew 3.001, OFL 1.1, Herkunft in `SOURCES.md`).
+Paket steht weiter das Fehlzeichen. Emoji heißen `Zsye` (einfarbig in der Textfarbe); ein solches Paket liegt nicht bei. Zeichen ohne Schrift bietet die
+Zeichensuche der Hülle nicht an (`font_packs::drawable`).
+Mitgeliefert (Quellbaum `assets/fonts/packs`, Abbild `/usr/share/ultar/fonts` über `scripts/font-packs.sh` in
+`make-vmware.sh`, seit 24.12.2026 – vorher lag im Abbild kein einziges Paket): `Hebr` (Noto Sans Hebrew 3.001), `Zsym`
+(DejaVu Sans 2.37: Pfeile, Zeichen, ältere Emoticons), `Thai` (Noto Sans Thai), `Hans` (Droid Sans Fallback: Han und
+Kana) und `Kore` (Nanum Gothic); Herkunft und Lizenz im jeweiligen Ordner und in `assets/fonts/web/SOURCES.md`.
+Höchstens 12 Schriftdateien je Programm.
 
 ### Store
 

@@ -116,39 +116,51 @@ impl Run {
         if self.over {
             return Err(FsError::BadRecord);
         }
+        let mut waiting = Waiting {
+            socket: &mut self.socket,
+            heard: &mut self.heard,
+            cancelled,
+            stopped: false,
+        };
+        let frame = read_frame(&mut waiting);
+        let stopped = waiting.stopped;
+        self.over = !matches!(&frame, Ok(f) if !matches!(f, Frame::Fail(_) | Frame::Done));
+        frame.map_err(|_| match stopped {
+            true => FsError::Cancelled,
+            false => FsError::BadRecord,
+        })
+    }
+}
+
+/// The socket as a frame is read from it: the time-out of one wait ([`TICK`]) is only the moment
+/// to look at the person's cancel. A frame may arrive in pieces with any pause between them (a
+/// busy computer, a full disk); what was read of it is never lost, and only [`SILENCE`] ends it.
+struct Waiting<'a> {
+    socket: &'a mut BufReader<UnixStream>,
+    heard: &'a mut Instant,
+    cancelled: &'a mut dyn FnMut() -> bool,
+    /// The person cancelled.
+    stopped: bool,
+}
+
+impl Read for Waiting<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         loop {
-            match read_frame(&mut self.socket) {
-                Ok(frame) => {
-                    self.heard = Instant::now();
-                    if matches!(frame, Frame::Fail(_) | Frame::Done) {
-                        self.over = true;
-                    }
-                    return Ok(frame);
-                }
+            match self.socket.read(buf) {
                 Err(e)
                     if matches!(
                         e.kind(),
                         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
                     ) =>
                 {
-                    // a frame read in part is lost with the time-out: only a whole silence
-                    // waits on, anything else ends the run
-                    if !self.socket.buffer().is_empty() {
-                        self.over = true;
-                        return Err(FsError::BadRecord);
-                    }
-                    if cancelled() {
-                        self.over = true;
-                        return Err(FsError::Cancelled);
-                    }
-                    if self.heard.elapsed() > SILENCE {
-                        self.over = true;
-                        return Err(FsError::BadRecord);
+                    self.stopped = (self.cancelled)();
+                    if self.stopped || self.heard.elapsed() > SILENCE {
+                        return Err(io::Error::other("unrar: stopped"));
                     }
                 }
-                Err(_) => {
-                    self.over = true;
-                    return Err(FsError::BadRecord);
+                read => {
+                    *self.heard = Instant::now();
+                    return read;
                 }
             }
         }
@@ -311,5 +323,58 @@ pub(super) fn locked(archive: std::fs::File, set: Option<Set>) -> bool {
             Ok(Frame::Fail(Failure::NeedPassword)) => return true,
             _ => return false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::unrar_wire::write_frame;
+    use std::io::Write;
+
+    /// A run whose program is the other end of the pair, held by the test.
+    fn run() -> (Run, UnixStream) {
+        let (mine, theirs) = UnixStream::pair().unwrap();
+        mine.set_read_timeout(Some(TICK)).unwrap();
+        let run = Run {
+            child: Command::new("/bin/true").spawn().unwrap(),
+            socket: BufReader::with_capacity(1 << 20, mine),
+            heard: Instant::now(),
+            over: false,
+        };
+        (run, theirs)
+    }
+
+    #[test]
+    fn a_frame_that_arrives_in_pieces_with_pauses_is_read_whole() {
+        let (mut run, mut program) = run();
+        // (the byte after the pause is a tag of its own when the frame's start was lost)
+        let frames = [Frame::Data(vec![b'E'; 3000]), Frame::End, Frame::Done];
+        let mut bytes = Vec::new();
+        for frame in &frames {
+            write_frame(&mut bytes, frame).unwrap();
+        }
+        let writing = std::thread::spawn(move || {
+            let mut from = 0;
+            // inside the head and inside the data
+            for to in [2, 1500, bytes.len()] {
+                program.write_all(&bytes[from..to]).unwrap();
+                std::thread::sleep(TICK * 2);
+                from = to;
+            }
+        });
+        for frame in &frames {
+            assert_eq!(run.next(&mut || false).as_ref(), Ok(frame));
+        }
+        writing.join().unwrap();
+        assert_eq!(run.next(&mut || false), Err(FsError::BadRecord), "over");
+    }
+
+    #[test]
+    fn a_cancel_is_seen_inside_a_frame() {
+        let (mut run, mut program) = run();
+        program.write_all(b"D\x10\0").unwrap();
+        assert_eq!(run.next(&mut || true), Err(FsError::Cancelled));
+        assert_eq!(run.next(&mut || false), Err(FsError::BadRecord));
     }
 }

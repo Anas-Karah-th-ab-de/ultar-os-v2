@@ -128,8 +128,8 @@ installer's confirmation screen; carrying `ultar-data` over is not implemented.
   `0x0180554D` (8 bytes, WRITEDEFINE\|AUTHWRITE\|AUTHREAD\|OWNERREAD\|NO_DA = `0x02062004`, written once and locked
   with `TPM2_NV_WriteLock` until it is undefined). TPM floor = counter − base (u64, wrapping, big endian in the
   TPM). An index counts only with exactly these attributes and 8 bytes. Floor in force = max(variable, TPM floor):
-  both there → the lower half is brought up (variable written; counter incremented, at most 64 times per start, the
-  rest at the next start with a line); variable missing → written from the TPM (`rollback floor restored from the
+  both there → the lower half is brought up (variable written; counter incremented when at most 64 are missing, otherwise
+  the base is replaced: undefined, defined, written, locked, while the variable holds the floor); variable missing → written from the TPM (`rollback floor restored from the
   TPM: <n>`); indices missing, foreign or half made and the variable there → made (again) from the variable:
   foreign/locked pieces undefined, counter defined and incremented once (the TPM picks its first value c), base =
   c − floor written and locked (`rollback floor anchored in the TPM: <n>`); nothing anywhere → new device: the
@@ -367,6 +367,15 @@ Since 2026-12-23 part I (OFFEN-PLAN 7.26 d): the start that confirms a release r
 selection – before and after every write to the slot table and to the updater's floor files and at places in between, and
 started again: the new release runs and is confirmed, the floor is never above what the table calls confirmed. On the host
 `ultar-update/tests/power_loss.rs` and `r3_crash_walk.rs` stop at every step of the same path.
+
+Since 2026-12-24 the cut inside the loader too (7.26, `secureboot.sh` part `floor_cut`): `tpmschnitt.py` stands between QEMU
+and the swtpm and ends the machine after the n-th TPM command that changes NV memory. A new device's first confirmed start
+(9 commands), the next release (2) and an anchor whose counter was removed (8), cut at every place (22 cuts, QEMU/KVM, server1): an
+older kernel is refused from the moment the variable is written, and the next start has the floor in both halves. The same order
+of commands runs in `anchor_tests.rs` as a model, each start cut at every command and the start after it again.
+Before that date the loader only counted up, 64 per start: release numbers begin at 9010, so a new device's TPM reached its
+floor after 141 starts, and until then a cleared variable store lowered it to what the TPM had. Devices with such a lag
+catch up in the first start with the new loader.
 
 Gate runs on 6e4854d, before the kernel's installer was removed (QEMU 8 TCG, OVMF 4M, 2 shared cores): `ab-test.sh` 3 of 3
 `AB-TEST: ALLES OK` (44 checks each; 46 when no cut of E lands after its apply), 23–24 QEMU starts

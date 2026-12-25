@@ -231,13 +231,15 @@ The root of the start-image signature is a separate offline key (`release.md`, "
   Ultar-signed programs run before the OS, so lowering the floor needs the firmware setup ("clear TPM" + "reset
   variables", or switching the TPM off + resetting variables) – physical access, closed only by a setup password.
   The anchor works without Secure Boot too, against a running system that clears only one half.
-* **Not done or not built:** enrolment with signed `.auth` files (the Beelink took `.esl` in setup mode and PK as
+* **Not done or not built:** enrolment with signed `.auth` files on a device (OVMF takes them, `secureboot.py` part `sb_auth`, 2026-12-24; the Beelink took `.esl` in setup mode and PK as
   `.cer` from its menu, 2026-12-19; the QEMU test enrols with `virt-fw-vars`); P-02, P-03 and P-07 on the Beelink; the real release keys
   (owner) and Authenticode of a real release (needs them); key rotation and `dbx` updates, so an old, genuinely
   signed medium or kernel keeps starting under Secure Boot (the loader's rollback floor bounds only what the loader
   starts); sealing anything to PCR 9 and remote attestation (the measurement is only recorded,
   OFFEN-PLAN P3.1). A device whose firmware keeps Microsoft's keys still starts any Microsoft-signed boot program (shim,
   GRUB) – own keys only help when the owner replaces PK/KEK/db.
+* A revocation in `dbx` names the image without its signature: the same loader signed by a new `db` key is blocked with the old
+  one. Rotating `db` and revoking a loader therefore needs a new build of the loader (`sb_auth`, 2026-12-24).
 * Clearing the keys in the firmware setup (physical access) turns Secure Boot off; that is outside this protection.
 
 ## Verification

@@ -119,8 +119,11 @@ start chain's revocation list, the signature. A kernel from 2026-12-23 on takes 
   long as a system partition comes with its own kernel (every update writes both into the same slot, the old slot keeps
   its pair). So the first delivery with `UVR2` must be a full system update or a medium.
 * **Switching on** (the owner's steps, in this order): a verity subkey in the signing service and its public half as
-  `tools/release/keys/verity.ed25519`; `wurzel-tresor.sh zertifikate` writes `verity.cert`; the delivery sets
-  `VERITY_KEY`/`VERITY_CERT` (`sign-verity.sh`). Only when that runs: kernels with the feature `verity-nur-wurzel`, which no
+  `tools/release/keys/verity.ed25519`; `wurzel-tresor.sh zertifikate` writes `verity.cert`. Since 2026-12-24 `deliver.sh`
+  takes the subkey as soon as both files are checked in (`VERITY_KEY`/`VERITY_CERT`, `sign-verity.sh`) and stops when one is
+  missing or the signing service holds another key; the service and `sign-schluessel.sh einlegen` know the name `verity`
+  (the service must run this version first). `VERITY_UNTER=1 CHAIN=delivery sign-chain-staging.sh` runs that delivery with
+  throw-away keys. Only when that runs: kernels with the feature `verity-nur-wurzel`, which no
   longer take the update key's own signature. Before that step the update key can still sign a system partition.
 * Tests: `ultar-verity` (`unter_der_wurzel`), `tools/release/test-wurzel.sh`.
 

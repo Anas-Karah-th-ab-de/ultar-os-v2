@@ -62,7 +62,7 @@ register = ["init"]
 [[rule]]
 identity  = "system.launcher"
 register  = ["launcher"]
-publish   = ["launcher.progress", "launcher.locales"]
+publish   = ["launcher.progress", "launcher.locales", "launcher.opening"]
 # sysdialog.authenticate: before a change the Store asks for (a new app, an update with new
 # rights, a removal) the launcher asks an administrator in the system dialog (OFFEN-PLAN 2.11).
 call      = ["settings.get", "foreign.android_line", "sysdialog.authenticate"]
@@ -220,15 +220,18 @@ call     = ["devices.identity", "modem.imei"]
 # follows that job (foreign.progress). Nothing else of the foreign service.
 # When an installation has no room it asks the launcher what the launcher itself can free
 # (launcher.free_items: leftovers of installations, never data) and has exactly the chosen
-# items freed (launcher.free); it follows the launcher's part of an installation
+# items freed (launcher.free), likewise the cache folders of apps that do not run
+# (launcher.cache_items, launcher.cache_free); it follows the launcher's part of an installation
 # (launcher.progress).
 # The app page shows the versions the launcher installed (launcher.history) and goes back to
 # the kept version before the last update (launcher.rollback) – the launcher asks an
 # administrator in the system dialog every time the Store does (OFFEN-PLAN 2.13).
 [[rule]]
 identity = "app.store"
+register = ["store"]
 call     = ["launcher.list", "launcher.start", "launcher.install", "launcher.install_cancel", "launcher.uninstall",
-            "launcher.free_items", "launcher.free", "launcher.history", "launcher.rollback",
+            "launcher.free_items", "launcher.free", "launcher.cache_items", "launcher.cache_free",
+            "launcher.history", "launcher.rollback",
             "launcher.store", "settings.get", "foreign.runtime_state", "foreign.runtime_update"]
 subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
 
@@ -288,8 +291,8 @@ call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", 
 # only the launcher hears (docs/archiv/integration/file-picker.md).
 [[rule]]
 identity  = "app.settings"
-call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "launcher.pick_place", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.forget_mic", "camera.apps", "camera.forget", "net.rules", "net.set_rule"]
-subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "net.ipv4_trial", "audio.level", "modem.summary", "launcher.locales"]
+call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "launcher.take_opening", "launcher.pick_place", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.forget_mic", "camera.apps", "camera.forget", "net.rules", "net.set_rule"]
+subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "net.ipv4_trial", "audio.level", "modem.summary", "launcher.locales", "launcher.opening"]
 
 # The Files app: a program file of another system (.deb, .exe, .msi, .apk) is inspected and
 # offered for installation (foreign.inspect, foreign.install: the service still asks for an
@@ -692,7 +695,7 @@ call      = ["account.helper_ticket"]
 
 [[rule]]
 identity  = "app.settings"
-call      = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure"]
+call      = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure", "llmcloud.set_limits"]
 subscribe = ["llmcloud.state", "agent.state"]
 
 # The helper (834): offers `agent`; its tools are exactly these calls
@@ -709,7 +712,7 @@ publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "
 # session.state: whose notes, flows and settings count (the person in front, OFFEN-PLAN 5.3a)
 subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "session.state",
              "net.state", "bluetooth.state", "audio.state", "power.state", "power.actions"]
-call      = ["capture.text", "capture.look", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
+call      = ["capture.text", "capture.look", "capture.focus", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
              "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.complete_stream", "llm.see", "llm.cancel", "llmcloud.complete",
              "bluetooth.set", "net.set_airplane", "media.play_pause", "media.next", "media.previous",
              "capture.screenshot", "lock.lock", "power.suspend",
@@ -827,10 +830,11 @@ call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "la
 pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
 # The media player asks for a subtitle file ("Add a subtitle file…", board MediaVideo): the
-# picker hands it over open; the player only reads it.
+# picker hands it over open; the player only reads it. Its sound goes to the sound server's
+# stream socket for this identity (audio.play); it never records.
 [[rule]]
 identity = "app.media"
-call     = ["launcher.pick"]
+call     = ["launcher.pick", "audio.play"]
 
 # The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
 # ("Open", "Save as") and the PDF reader ("Open"; it reads what the picker handed over and
@@ -881,7 +885,7 @@ register = ["web"]
 
 [[rule]]
 identity = "system.agentd"
-call     = ["web.lookup"]
+call     = ["web.lookup", "store.search"]
 
 [[rule]]
 identity = "system.agentd"

@@ -18,6 +18,10 @@ if LC_ALL=C grep -q -a -F "$AN" "$EFI"; then
   if [ "${FERNTEST_LABOR:-0}" = 1 ]; then echo "KERN-FERNTEST: Laborkern (FERNTEST_LABOR=1): $EFI"; exit 0; fi
   echo "KERN-FERNTEST: FEHLER ($EFI ist mit dem Feature ferntest gebaut – nur für das Labor)"; exit 1
 fi
+# the code itself, not only its mark: every message of ferntest.rs begins with this word
+if LC_ALL=C grep -q -a -F '[ferntest] ' "$EFI"; then
+  echo "KERN-FERNTEST: FEHLER ($EFI enthält Code des Ferntests)"; exit 1
+fi
 if LC_ALL=C grep -q -a -F 'ULTAR-KENNUNG:TESTFEHLER=AN' "$EFI" && [ "${TESTFEHLER_LABOR:-0}" != 1 ]; then
   echo "KERN-FERNTEST: FEHLER ($EFI ist ein Testkern mit Fehlern auf Bestellung (ULTAR_TEST_FEHLER) – nur für Tests)"; exit 1
 fi

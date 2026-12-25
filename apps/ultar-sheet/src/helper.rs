@@ -8,7 +8,7 @@
 use crate::agent::{Reply, Request as Ask};
 use crate::book::Book;
 use crate::core::Core;
-use crate::file::{self, DocError, Format};
+use crate::file::{self, DocError};
 use std::path::Path;
 use ultar_bus::doc_service::Actions;
 use ultar_bus::messages::doc_actions::{
@@ -24,16 +24,6 @@ pub const ACTIONS: Actions = Actions {
     find: None,
 };
 
-/// Parts of an `.xlsx` the workbook model does not keep: with one of them in the file, the
-/// original is kept beside it before the first change.
-const NOT_KEPT: [&[u8]; 5] = [
-    b"xl/charts/",
-    b"xl/drawings/",
-    b"xl/pivotTables/",
-    b"xl/media/",
-    b"xl/vbaProject.bin",
-];
-
 fn code(error: DocError) -> u32 {
     match error {
         DocError::TooBig => ERROR_SIZE,
@@ -46,6 +36,7 @@ fn open(path: &Path) -> Result<Core, u32> {
     let opened = file::open(path).map_err(code)?;
     let mut book = Book::of(opened.book, Some(path.to_path_buf()), opened.format);
     book.stamp = opened.stamp;
+    book.lossy = opened.lossy;
     Ok(Core::new(book))
 }
 
@@ -116,27 +107,12 @@ fn save(core: &Core, path: &Path) -> Result<(), u32> {
     if core.book.changed_outside() {
         return Err(ERROR_BUSY);
     }
-    if core.book.format == Format::Xlsx {
-        keep_original(path)?;
+    if !core.book.lossy.is_empty() {
+        file::keep_original(path).map_err(|_| ERROR_WRITE)?;
     }
     file::save(path, &core.book.wb, core.book.format, core.book.active)
         .map(|_| ())
         .map_err(|_| ERROR_WRITE)
-}
-
-/// Copies a workbook with parts the model does not keep to `<name>.original.xlsx` (once).
-fn keep_original(path: &Path) -> Result<(), u32> {
-    let bytes = std::fs::read(path).map_err(|_| ERROR_PLACE)?;
-    let holds = |part: &&[u8]| bytes.windows(part.len()).any(|w| w == *part);
-    if !NOT_KEPT.iter().any(holds) {
-        return Ok(());
-    }
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-    let copy = path.with_file_name(format!("{stem}.original.xlsx"));
-    if std::fs::symlink_metadata(&copy).is_ok() {
-        return Ok(());
-    }
-    file::write_atomic(&copy, &bytes).map_err(|_| ERROR_WRITE)
 }
 
 #[cfg(test)]

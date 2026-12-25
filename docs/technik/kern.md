@@ -1,6 +1,6 @@
 # Ultar-Kern
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Kernentwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Kernentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -16,8 +16,8 @@ eine Linux-kompatible Schnittstelle, damit vorhandene Programme laufen. Er stamm
 | Prozesse | `proc.rs`, `signal.rs`, `waitkey.rs` | Warten je Objekt statt eines Zählers für alles |
 | Rechte und Zellen | `isolation/` | 18 Rechte-Bits, Namensräume, Systemaufruf-Filter |
 | Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal; NTFS nur lesend |
-| Verschlüsselung | `crypt.rs`, `verity.rs` | `/data` verschlüsselt mit Prüfsumme je Block, System nur geprüft |
-| Netz | `socket.rs`, `net.rs`, `firewall.rs`; Logik in `drivers/kernel/tcp`, `firewall` | IPv4; IPv6 fehlt |
+| Verschlüsselung | `crypt.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft |
+| Netz | `socket.rs`, `net.rs`, `ip6.rs`, `vpn.rs`, `firewall.rs`; Logik in `drivers/kernel/tcp`, `ip6`, `firewall` | IPv4; IPv6 gebaut, ab Werk aus; Tunnel über `/dev/net/tun` |
 | Geräte | `pci.rs`, `iommu/`, `svcdev/`, `drivers/` | [treiber.md](treiber.md) |
 | Fehlerfall | `panik.rs`, `wachhund.rs` | anhalten, protokollieren, neu starten |
 
@@ -44,6 +44,13 @@ Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich a
 - SMEP, SMAP, UMIP und NX sind Pflicht, KPTI läuft nur auf betroffenen Prozessoren.
 - Zufall kommt aus einem ChaCha20-Generator, der erst nach ausreichender Entropie ausgibt.
 
+## IPv6 und VPN
+
+- **IPv6 ist aus**, bis `/etc/ultar/firewall` die Zeile `ipv6 an` enthält. Bis dahin gibt es keinen Socket und keine Adresse. Brandmauer
+  und Netzsperre der Zellen gelten für beide Protokolle, weil alle Stellen denselben Adresstyp `Ip` verlangen.
+- **VPN:** `ultar-vpnd` spricht WireGuard. Bei einem vollen Tunnel lässt der Kern nur den Tunnel, den Server und das eigene Netz hinaus.
+  Die Sperre bleibt, wenn der Dienst abstürzt; nur „VPN aus“ oder das Löschen des Tunnels öffnet sie. Vor dem Start des Netzdienstes gilt sie nicht.
+
 ## Verhalten bei einem Kernstopp
 
 Andere Kerne halten an, der Grund kommt in die UEFI-Variable `UltarAbsturz`, nach 10 Sekunden folgt der Neustart. Nach drei Stopps in
@@ -51,8 +58,8 @@ Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
 
 ## Grenzen
 
-Kein IPv6, keine ladbaren Module, kein ARM64, kein Schlafzustand, keine Dateien mit Lücken ab 64 MiB. Der ausgelieferte Kern enthält
-keine Konsole.
+Keine ladbaren Module, kein ARM64, kein Schlafzustand, bei IPv6 kein DHCPv6. Der ausgelieferte Kern enthält keine Konsole; die
+Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
 
 ## Prüfen
 
@@ -60,6 +67,8 @@ keine Konsole.
 tools/kern-test/ci.sh                 # alle Kernprüfungen
 tools/kern-test/angriff-test.sh       # Netzangriffe
 tools/kern-test/dauerlast.sh          # Dauerlast
+tools/kern-test/ipv6-e2e.sh           # IPv6
+tools/kern-test/vpn-sperre.sh         # Sperre am Tunnel vorbei
 bash tools/fuzz/run.sh                # Parser mit Zufallseingaben
 ```
 
@@ -71,4 +80,5 @@ Diagnose im laufenden System: `/proc/ultar/sicherheit`, `/proc/ultar/cpu-schutz`
 [Speichergruppen](../archiv/integration/kernel-memory-groups.md) · [ASLR](../archiv/integration/kernel-aslr.md) ·
 [CPU-Schutz](../archiv/integration/kernel-cpu-schutz.md) · [ext4](../archiv/integration/kernel-ext4.md) ·
 [TCP](../archiv/integration/kernel-tcp.md) · [Kernstopp](../archiv/integration/kernel-stopp.md) ·
-[Netz der Zellen](../archiv/integration/zell-netz.md) · [Wine auf dem Kern](../archiv/integration/kern-wine.md)
+[Netz der Zellen](../archiv/integration/zell-netz.md) · [IPv6](../archiv/integration/ipv6.md) ·
+[VPN-Sperre](../archiv/integration/vpn-sperre.md) · [Wine auf dem Kern](../archiv/integration/kern-wine.md)

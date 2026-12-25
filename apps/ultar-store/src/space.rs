@@ -10,7 +10,7 @@ use crate::state::FreeEntry;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{
-    FreeItem, FreeKind, FreeRef, Install, InstallCancel, InstallReply, Progress,
+    CacheItem, FreeItem, FreeKind, FreeRef, Install, InstallCancel, InstallReply, Progress,
 };
 use ultar_bus::{BusError, Client};
 
@@ -43,6 +43,20 @@ pub fn entries(items: &[FreeItem]) -> Vec<FreeEntry> {
             }
         })
         .collect()
+}
+
+/// The id of the line of the apps' cache folders (`store.free.item.temp`: "Temporary files").
+pub const CACHES_ID: &str = "temp";
+
+/// The line of the apps' cache folders, with the sum of the measured ones; none without one.
+pub fn caches(items: &[CacheItem]) -> Option<FreeEntry> {
+    let sizes: Vec<u64> = items.iter().filter_map(|item| item.bytes).collect();
+    let sum = || sizes.iter().fold(0u64, |a, b| a.saturating_add(*b));
+    (!items.is_empty()).then(|| FreeEntry {
+        id: CACHES_ID.to_string(),
+        size: (!sizes.is_empty()).then(sum),
+        selected: true,
+    })
 }
 
 /// The launcher's items of the kinds whose lines (`ids`) the person chose.

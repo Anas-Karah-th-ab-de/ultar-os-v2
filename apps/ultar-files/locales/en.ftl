@@ -269,6 +269,7 @@ files.contents.beside = Choose an entry to extract it alone, or extract all. The
 files.start = Start
 files.start.pinned = Pinned
 files.start.recent = Recently used
+files.start.show = Show in folder
 files.start.none = Files you open appear here.
 files.start.hint = Start is the first page of the window. No path is typed anywhere: the path is buttons; Ctrl+L turns it into a field only when needed.
 files.device = This device

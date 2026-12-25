@@ -1,6 +1,6 @@
 # Verbund
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Entwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -27,13 +27,15 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 
 ## Belegt und offen
 
-Alles ist mit echten Prozessen und Sockets unter Linux geprüft. **Zwischen zwei echten Geräten ist der Verbund nie gelaufen**
-(OFFEN-PLAN 6.2). Das Gerüst für die Beglaubigung ist auf dem Server noch nicht ausgerollt (OFFEN-PLAN 6.3a).
+Geprüft ist mit echten Prozessen unter Linux und mit zwei gekoppelten Maschinen in QEMU (Dateien, Neustart; 24.12.2026).
+**Zwischen zwei echten Geräten ist der Verbund nie gelaufen** (OFFEN-PLAN 6.2). `OHNE_VERBUND=1` baut ein Abbild ohne ihn; ein solches
+Abbild ist noch nicht gebaut (OFFEN-PLAN 6.6). Das Gerüst für die Beglaubigung ist auf dem Server noch nicht ausgerollt (OFFEN-PLAN 6.3a).
 
 ## Prüfen
 
 ```bash
 cargo test -p ultar-mesh
+tools/kern-test/verbund-zwei.sh       # zwei Maschinen in QEMU
 ```
 
 ## Vertiefung im Archiv

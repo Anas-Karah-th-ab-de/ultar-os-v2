@@ -73,6 +73,15 @@ fn files_start_files_pin_and_files_recent() {
         1,
         "files.recent opens the file with its app"
     );
+    // its menu: "Show in folder" shows the file selected in its folder, and opens nothing
+    press(&mut again, Target::StartPage);
+    let recent = node(&again, &Target::Recent(0));
+    let show = ActionKind::MenuChosen(ultar_files::action::SHOW_IN_FOLDER);
+    act(&mut again, recent, show);
+    assert_eq!(again.state.sides.over.page, Page::Folder);
+    assert_eq!(again.state.folder, loc(AreaId::Documents, &[]));
+    assert_eq!(again.state.selected, ["عقد.docx"]);
+    assert_eq!(fake2.borrow().opened.len(), 1);
     press(&mut again, Target::StartPage);
     press(&mut again, Target::Pin(0));
     assert_eq!(again.state.sides.over.page, Page::Folder);

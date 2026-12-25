@@ -38,6 +38,9 @@ mod writer_tests;
 /// Its journal: every state a power cut can leave (7.35 a).
 #[cfg(test)]
 mod hold_tests;
+/// Files with holes written in place (3.9).
+#[cfg(test)]
+mod sparse_tests;
 #[cfg(test)]
 mod journal_tests;
 
@@ -54,7 +57,7 @@ pub mod genl;
 
 /// What rtnl.rs and genl.rs take from the rest of the kernel.
 pub mod netlink;
-pub use netlink::{dhcp, drivers, isolation, pipe, proc, route};
+pub use netlink::{dhcp, drivers, ip6, isolation, net, pipe, proc, route};
 
 /// The kernel's HID report reader of pointing devices (`drivers/gen_xhci/hid.rs`), unchanged: its
 /// bytes come from a USB device.

@@ -31,7 +31,7 @@ impl State {
     /// The kind of the focused text field (`None`: focus is not in one).
     pub(super) fn focused_field_purpose(&self) -> Option<u8> {
         let key = self.focus?;
-        self.surface(key).and_then(|s| s.text_input)
+        self.surface(key).and_then(|s| s.field.kind)
     }
 
     /// The bridge offers a selection whose data it provides (copy came from

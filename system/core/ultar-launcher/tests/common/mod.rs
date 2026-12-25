@@ -136,12 +136,18 @@ impl World {
     /// The configuration a test usually wants: real cells as root (with a
     /// fake group tree), everything accepted as missing without root.
     pub fn open_default(&mut self) -> Arc<Launcher> {
+        self.open_default_with_grace(500)
+    }
+
+    /// The same with a grace time of `grace` milliseconds for a stop.
+    pub fn open_default_with_grace(&mut self, grace: u32) -> Arc<Launcher> {
         let text = if root() {
             let tree = self.fake_group_tree();
             self.config_text(&[], Some(&tree))
         } else {
             self.config_text(&["ids", "cell", "groups", "net"], None)
         };
+        let text = text.replace("grace_ms = 500", &format!("grace_ms = {grace}"));
         self.open(&text)
     }
 

@@ -22,10 +22,14 @@ optional    = ["audio"]
 # .m4a, .mp4 … with it: the default app of the kinds "music" and "video").
 schemes      = ["files"]
 multi_window = true
+# a further window is a further process in the same cell (docs/archiv/integration/ultar-launcher.md)
+extra_process = true
 
 [permissions]
 # launcher.pick: "Add a subtitle file…" is chosen in the Files window.
-bus         = ["launcher.pick"]
+# audio.play: sound through the sound server's socket for this app
+# (/run/ultar/audio/app.media.sock): no kernel right, the card belongs to ultar-audiod
+bus         = ["launcher.pick", "audio.play"]
 # The user's places, to look only (the cell binds each at /areas/<name>).
 files       = ["home", "documents", "downloads", "media:music", "media:videos", "desktop", "removable"]
 network     = "none"

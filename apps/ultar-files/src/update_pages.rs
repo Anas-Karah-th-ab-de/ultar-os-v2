@@ -106,6 +106,10 @@ pub(crate) fn page_action(
                 name: loc.name().unwrap_or_default().to_owned(),
             }]
         }
+        Target::Recent(i) if *kind == ActionKind::MenuChosen(crate::action::SHOW_IN_FOLDER) => {
+            let loc = s.sides.over.start.recent.get(*i)?.0.clone();
+            overview::reveal(s, &loc, false)
+        }
         Target::Volume(i) if activated => {
             let root = s.sides.over.storages.get(*i)?.root.clone();
             crate::update::go(s, Loc::root(root))

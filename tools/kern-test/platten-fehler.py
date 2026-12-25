@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Disks that fail under the kernel's own drivers (platten-fehler.sh, OFFEN-PLAN 7.18).
+   platten-fehler.py <esp.img> <work dir> <log>
+The start disk is on virtio-blk; beside it an NVMe and a SATA drive (every sector holds its own number). For each:
+1. one unreadable sector (QEMU blkdebug): the read fails, and every read after it is right – not only the next one;
+   (QEMU's AHCI goes on by itself after an error; real controllers stop the command list, AHCI 1.3.1 6.2.2.)
+2. a drive that does not answer (QEMU holds its requests back for longer than the driver waits): the controller or the
+   port is restarted, the command given again, and the data are those of the sector asked for. Not for SATA before
+   QEMU 11: QEMU 8.2 itself crashes when a port is stopped with a transfer under way (versions between were not tried)."""
+import re
+import subprocess
+import sys
+import threading
+import time
+from qemu_konsole import PROMPT, Checks, Vm
+
+IMG, WORK, LOG = sys.argv[1:4]
+BAD, SECTORS = 4096, 65536
+check = Checks()
+
+
+def image(name):
+    """A disk whose sectors carry their number, and QEMU's order to fail one of them."""
+    with open(f"{WORK}/{name}.img", "wb") as f:
+        f.write(b"".join(n.to_bytes(4, "big") * 128 for n in range(SECTORS)))
+    with open(f"{WORK}/{name}.conf", "w") as f:
+        f.write(f'[inject-error]\nevent = "read_aio"\nerrno = "5"\nsector = "{BAD}"\nonce = "off"\n')
+    return ["-drive", f"if=none,id={name},driver=raw,file.driver=blkdebug,file.config={WORK}/{name}.conf,file.image.filename={WORK}/{name}.img"]
+
+
+def qemu():
+    """The major version of QEMU."""
+    text = subprocess.run(["qemu-system-x86_64", "--version"], capture_output=True, text=True, check=True).stdout
+    return int(re.search(r"version (\d+)", text).group(1))
+
+
+def read(vm, disk, sector, seconds=40):
+    """Whether sector `sector` was read with its own content."""
+    out = vm.run(f"lesen {disk} {sector}", seconds) or ""
+    want = sector.to_bytes(4, "big").hex()
+    return want in re.sub(r"[^0-9a-f]", "", out.split("\n", 1)[-1].lower())
+
+
+def disk(vm, name, number, word, wait):
+    check(f"{name}: reads", all(read(vm, number, n) for n in (0, 7, 5000)))
+    check(f"{name}: the bad sector is an error", not read(vm, number, BAD))
+    good = [n for n in range(BAD + 100, BAD + 110) if read(vm, number, n, 15)]
+    check(f"{name}: every read after it is right", len(good) == 10, f"{len(good)} of 10")
+    if name == "ta" and qemu() < 11:
+        print(f"skip  {name}: a drive that does not answer (QEMU {qemu()} crashes when the port is stopped)", flush=True)
+        return
+    start = len(vm.all)
+    vm.monitor(f"block_set_io_throttle {name} 1 0 0 0 0 0")
+    time.sleep(0.5)
+    read(vm, number, 100, 60)  # fills the allowance: the next request is held back
+    release = threading.Timer(wait, lambda: vm.monitor(f"block_set_io_throttle {name} 0 0 0 0 0 0"))
+    release.start()
+    ok = read(vm, number, 20000, 90)
+    release.join()
+    check(f"{name}: a drive that did not answer is restarted", word.encode() in vm.all[start:])
+    check(f"{name}: and the command given again brings the right data", ok or read(vm, number, 20000))
+    check(f"{name}: reads go on", all(read(vm, number, n) for n in (1, 30000, 65535)))
+
+
+devices = image("tn") + ["-device", "nvme,drive=tn,serial=fehler"] + image("ta") + ["-device", "ide-hd,bus=ide.1,drive=ta"]
+vm = Vm(IMG, WORK, devices, boot=["virtio-blk-pci,drive=b,disable-legacy=on,iommu_platform=on"])
+try:
+    if check("the kernel starts", vm.read(90, PROMPT, 0)):
+        disks = {name[:4]: number for number, name in re.findall(r"(?m)^(\d+): (\S+)", vm.run("platten") or "")}
+        if check("both drives are there", {"nvme", "sata"} <= set(disks), str(disks)):
+            disk(vm, "tn", disks["nvme"], "controller restarted", 10)
+            disk(vm, "ta", disks["sata"], "Port neu gestartet", 12)
+    check("no kernel stop", not re.search(rb"kernel panic|PANIK|AUSNAHME", vm.all))
+finally:
+    vm.end(LOG)
+sys.exit(1 if check.failed else 0)

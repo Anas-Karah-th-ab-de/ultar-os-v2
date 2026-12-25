@@ -3,6 +3,7 @@
 use super::apps::{self, AppInfo};
 use super::notes::Notes;
 use super::quick::{Presence, QuickValues};
+use ultar_bus::messages::settings::SettingValue;
 use ultar_i18n::Lang;
 use ultar_surface::proto::{OutputInfo, ShellWindow};
 use ultar_ui::tokens::ThemeKind;
@@ -151,6 +152,8 @@ pub struct OverviewState {
     /// The names of the person's files from the last walk through the areas
     /// (`search.source.files`); empty while the source is off.
     pub files: super::file_search::FileIndex,
+    /// The folders the file search looks in (`search.file_places`); none: every area.
+    pub places: Vec<String>,
     /// The conversation with the helper (asked from the search or in its own sheet).
     pub helper: super::helper::Helper,
     /// Shown workspace and how many there are (`Event::Workspaces`); `None` until the
@@ -164,6 +167,23 @@ pub struct OverviewState {
 pub const MAX_THUMBS: usize = 12;
 
 impl OverviewState {
+    /// Takes a setting of the search (`search.source.*`, `search.arabic_variants`,
+    /// `search.file_places`); `false` for any other key or value.
+    pub fn follow(&mut self, key: &str, value: &SettingValue) -> bool {
+        match value {
+            SettingValue::Flag(on) => self.sources.set(key, *on),
+            SettingValue::List(places) if key == "search.file_places" => {
+                if self.places != *places {
+                    self.places.clone_from(places);
+                    // the names of the old places go; the open search walks again at once
+                    self.files = super::file_search::FileIndex::default();
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// The results of the search as typed, from every source that is on (the overview, the
     /// start surface and Enter show the same).
     pub fn hits(

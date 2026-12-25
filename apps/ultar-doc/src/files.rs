@@ -12,6 +12,7 @@ use crate::picture::{is_jpeg, is_png, jpeg_size, png_size};
 use crate::state::{write_replacing, Doc, DocError};
 use crate::{place, recovery};
 use ultar_office::doc::Picture;
+use ultar_pick::Next;
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::Label;
 
@@ -157,6 +158,9 @@ impl App {
 
     /// "Open": another document in place of this one; unsaved changes are asked about first.
     pub(crate) fn open_other(&mut self) -> Result<(), UiError> {
+        if self.io.saves.covers(self.doc.revision(), Then::Open) {
+            return Ok(());
+        }
         if self.doc.dirty() {
             return self.ask_for(Ask::Unsaved { then: Then::Open });
         }
@@ -237,30 +241,16 @@ impl App {
             Some((Purpose::Picture | Purpose::Open, _)) | None => return Ok(()),
             Some(asked) => asked,
         };
-        let saving = purpose == Purpose::Save;
-        let result = if saving {
-            self.save_into(file, name)
-        } else {
-            self.export_pdf_into(file.into(), name)
+        let next = Next {
+            kept: file.into(),
+            name: name.to_owned(),
+            then,
         };
-        match result {
-            Ok(label) => {
-                self.message = Some(label);
-                self.touch_title();
-                if saving {
-                    return self.after_save(then);
-                }
-            }
-            Err(e) => {
-                let key = if saving {
-                    "doc.save_failed"
-                } else {
-                    "doc.file_failed"
-                };
-                self.message = Some(self.reason(key, name, e));
-            }
+        if purpose == Purpose::Save {
+            self.save_new(next)
+        } else {
+            self.export_new(next)
         }
-        self.rebuild()
     }
 
     /// Goes on with what the person asked for once the document is saved: nothing, closing
@@ -269,7 +259,7 @@ impl App {
         match then {
             Then::Stay => self.rebuild(),
             Then::Close => {
-                self.io.out.push(Out::Close);
+                self.close_window();
                 self.rebuild()
             }
             Then::Open => self.ask_open(),
@@ -292,36 +282,5 @@ impl App {
         let name = self.doc.name().unwrap_or_default();
         self.message = Some(self.reason("doc.file_failed", &name, DocError::Denied));
         self.rebuild()
-    }
-
-    fn save_into(
-        &mut self,
-        file: impl Into<ultar_pick::Kept>,
-        name: &str,
-    ) -> Result<Label, DocError> {
-        let old = self.doc.path.clone();
-        self.doc.save_into(file, name)?;
-        recovery::remove(old.as_deref(), &self.areas);
-        recovery::remove(None, &self.areas);
-        self.io.timer.reset();
-        // the document now lives where the person chose: the app has no address for it
-        self.open_uri = None;
-        Ok(Label::key_with("doc.saved", &[("name", name)]))
-    }
-
-    fn export_pdf_into(
-        &mut self,
-        mut file: ultar_pick::Kept,
-        name: &str,
-    ) -> Result<Label, DocError> {
-        if !name.to_ascii_lowercase().ends_with(".pdf") {
-            // not a name this is written under: the new file does not stay behind empty
-            file.discard();
-            return Err(DocError::Unsupported);
-        }
-        let title = self.doc.name().unwrap_or_default();
-        let bytes = crate::export::to_pdf(&self.doc, &title).map_err(|_| DocError::Io)?;
-        file.save(&bytes).map_err(|e| DocError::of(&e))?;
-        Ok(Label::key_with("doc.pdf.done", &[("name", name)]))
     }
 }

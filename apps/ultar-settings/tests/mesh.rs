@@ -12,6 +12,7 @@ use ultar_settings::service::mesh::FAKE_CODE;
 use ultar_settings::state::{DialogPurpose, SubPage};
 use ultar_settings::App;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::Size;
 
 fn peer(id: &str, name: &str, kind: DeviceKind, paired: bool) -> Peer {
     let mut peer = Peer::new(id, name, kind);
@@ -567,4 +568,33 @@ fn a_scanned_code_waits_for_its_device_and_ends_by_itself() {
     assert!(out.is_some_and(|o| o.toast.is_some()));
     assert_eq!(app.state.status.mesh.offer, None);
     assert_eq!(joins(&world), 0);
+}
+
+/// OFFEN-PLAN 6.13 (b): the camera reads a pairing code while Settings is open on another page:
+/// the mesh page opens and asks about exactly that device; an unknown address changes nothing.
+#[test]
+fn an_address_asked_for_while_settings_runs_opens_its_page() {
+    let world = board_world(1, true);
+    world.borrow_mut().system.mesh.state = Some(mesh(true));
+    let size = Size::new(1180.0, 760.0);
+    let mut app = app(&world, Lang::En, ThemeKind::Dark, size, "sound");
+    let area = |id: &str| ultar_settings::areas::index_of(id).unwrap();
+    app.open_address(None).unwrap();
+    app.open_address(Some("settings://nowhere")).unwrap();
+    app.open_address(Some("https://example.org/")).unwrap();
+    assert_eq!(app.state.area, area("sound"));
+    app.open_address(Some("settings://wifi")).unwrap();
+    assert_eq!(app.state.area, area("wifi"));
+    let link = "settings://mesh/pair?device=abcd2345efgh6723ijkl&code=123456";
+    assert!(PairJoin::from_link(link).is_some());
+    app.open_address(Some(link)).unwrap();
+    assert_eq!(app.state.area, area("mesh"));
+    let offered = app
+        .state
+        .status
+        .mesh
+        .offer
+        .as_ref()
+        .map(|(join, _)| join.clone());
+    assert_eq!(offered, PairJoin::from_link(link));
 }

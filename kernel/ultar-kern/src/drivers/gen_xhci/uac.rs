@@ -21,7 +21,8 @@
 
 use crate::iommu::dma_alloc;
 use super::free_dma_page;
-use super::{config_ep, ictx, r32, w32, Hc, TRB_CONFIG_EP};
+use super::teardown::drop_ep;
+use super::{config_ep, w32, Hc};
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -133,6 +134,11 @@ pub(super) fn attach(
         open: false,
     });
     Some(what)
+}
+
+/// Whether a program has one of controller `hc` open.
+pub(super) fn held(hc: usize) -> bool {
+    CARDS.lock().iter().any(|c| c.hc == hc && c.open)
 }
 
 /// The device in `slot` left: its card goes away (an open descriptor reads `ENODEV`).
@@ -277,24 +283,6 @@ pub fn nodes() -> Vec<(usize, bool)> {
     CARDS.lock().iter().map(|c| (c.index, c.layout.play.is_some())).collect()
 }
 
-/// Drop endpoint `dci` of `slot` (Configure Endpoint with only its drop flag).
-fn drop_ep(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), dci: u32) {
-    let (inp, out) = (ctx.0, ctx.1);
-    // SAFETY: `inp` is the slot's input context page.
-    unsafe { core::ptr::write_bytes(inp as *mut u8, 0, 4096) };
-    w32(inp, 1 << dci);
-    w32(inp + 4, 1);
-    let sc = ictx(inp, hc.ctx, 1);
-    for i in 0..4 {
-        w32(sc + i * 4, r32(out + i * 4));
-    }
-    hc.command(inp, (TRB_CONFIG_EP << 10) | (slot << 24));
-    if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
-        let (_, _, ring) = hc.rings.remove(i);
-        free_dma_page(ring.base);
-    }
-}
-
 /// The state of a direction that was just configured.
 fn dir(ch: &Choice, dci: u32, pages: Vec<u64>, high_speed: bool) -> Dir {
     let records = ch.alt.records();
@@ -380,7 +368,7 @@ fn start_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), ch: &Choice) -> Optio
     Some(d)
 }
 
-/// Select alternate setting 0 of a direction again, drop its endpoint and free its pages.
+/// Stop and drop the endpoint of a direction, select alternate setting 0 again and free its pages.
 fn stop_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: Dir, what: &str) {
     crate::kprintln!(
         "[uac] {what} stopped: {} transfers, {} with errors, {} packets of silence",
@@ -388,12 +376,12 @@ fn stop_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: Dir, what: &str) {
         d.seen[1],
         d.seen[2]
     );
-    hc.control(slot, 0x01, 11, 0, u16::from(d.choice.alt.iface), 0, 0);
     if let Some(fb) = &d.fb {
         crate::kprintln!("[uac] {what} feedback: {} values, last rate {} Hz", fb.values, d.pacer.rate());
         drop_ep(hc, slot, ctx, fb.dci);
     }
     drop_ep(hc, slot, ctx, d.dci);
+    hc.control(slot, 0x01, 11, 0, u16::from(d.choice.alt.iface), 0, 0);
 }
 
 /// Opens card `index` and starts its streams: returns its serial number.

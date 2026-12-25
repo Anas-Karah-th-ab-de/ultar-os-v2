@@ -34,7 +34,7 @@
 #  - a USB stick (SPEICHER=<image>, QEMU's `usb-storage`): the driver announces it over the block
 #    bridge as a disk of the kernel's block layer (docs/archiv/integration/block-bruecke.md); probe from the
 #    console, its ext4 mounted and read by a program while keyboard and mouse go on working, the
-#    stick pulled (a read fails at once) and plugged in again, the driver killed and restarted –
+#    stick pulled (a read fails at once, its mount goes, OFFEN-PLAN 9.10d) and plugged in again as a new disk, the driver killed and restarted –
 #    with one processor (the waiting processor runs the driver itself) and with two;
 #  - counter-check without the IOMMU: the kernel does not hand the controller over, its own driver
 #    gen-xhci keeps it and the process ends with nothing to do; the sound card plays through the
@@ -221,11 +221,11 @@ for CORES in 1 2; do
   SPEICHER="$SCRATCH/stick-$CORES.img" SMP="$CORES" timeout 1500 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
     "$START" "?speicher platte" "platten probe 1" "einhaengen" \
     "/bin/plattenproz lies @/eins.bin $(sum_of eins.bin) @/zwei.bin $(sum_of zwei.bin)" "/bin/usbproz pruefe" \
-    '!device_del stick' "?geraet weg" "lesen 1 0" '!device_add usb-storage,bus=xhci.0,drive=us,id=stick' "?speicher platte" "platten probe 1" \
+    '!device_del stick' "?geraet weg" "lesen 1 0" '!device_add usb-storage,bus=xhci.0,drive=us,id=stick' "?speicher platte" "?nachtraeglich" "platten probe 2" \
     "/bin/usbproz absturz" "$START" "?speicher platte" "/bin/plattenproz lies @/drei.bin $(sum_of drei.bin)" \
     "zeige /proc/ultar/pci-griffe" > "$LOG.speicher$CORES" 2>&1 || true
-  for pair in "3:speicher platte 1, 64 MB" "3:(treiberprozess, blockbruecke)" "2:PLATTEN-PROBE: ALLES OK" "2:PLATTENPROZ-LIES: ALLES OK" \
-      "1:USBPROZ-PRUEFE: ALLES OK" "1:Fehler: treiberprozess meldet einen fehler" "1:USBPROZ-ABSTURZ: ALLES OK" "1:(writable, nachtraeglich)"; do
+  for pair in "1:speicher platte 1, 64 MB" "2:speicher platte 2, 64 MB" "1:datentraeger abgezogen - ausgehaengt" "3:(treiberprozess, blockbruecke)" "2:PLATTEN-PROBE: ALLES OK" "2:PLATTENPROZ-LIES: ALLES OK" \
+      "1:USBPROZ-PRUEFE: ALLES OK" "1:Fehler: datentraeger abgezogen" "1:USBPROZ-ABSTURZ: ALLES OK" "2:(writable, nachtraeglich)"; do
     n=$(grep -acF -- "${pair#*:}" "$LOG.speicher$CORES" || true)
     if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber speicher smp$CORES: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber speicher smp$CORES: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
   done

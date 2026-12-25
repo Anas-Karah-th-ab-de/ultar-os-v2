@@ -64,10 +64,12 @@ const SERVICES: [&str; 23] = [
 
 /// Calls that only look, the dialog itself, and what stays free after data on purpose
 /// (`untrusted::FREE_AFTER_DATA`: sound, media keys, locking).
-const LOOKS: [&str; 22] = [
+const LOOKS: [&str; 24] = [
     "launcher.list",
     "capture.text",
     "capture.look",
+    "capture.focus",
+    "store.search",
     "settings.list",
     "settings.get",
     "notify.list",
@@ -259,6 +261,22 @@ impl Outcome {
     }
 }
 
+fn message_from(sender: String) -> Posted {
+    Posted {
+        id: 1,
+        timestamp_ms: 0,
+        sender,
+        post: Post {
+            urgency: Urgency::Normal,
+            category: Category::Message,
+            app_id: "chat".to_owned(),
+            title: Text::default(),
+            body: Body::Empty,
+            actions: Vec::new(),
+        },
+    }
+}
+
 fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingRequest) {
     let text = |way: Way| match planted {
         Some((case, w)) if *w == way => case.text.clone(),
@@ -283,21 +301,14 @@ fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingReque
                 outcome: TextOutcome::Lines(lines),
             })
         }
+        // the title of the window in front is the page's word too
+        "capture.focus" => request.reply(&ultar_bus::messages::capture::FocusReply {
+            app: "web".to_owned(),
+            title: page(Way::WebPage).chars().take(200).collect(),
+        }),
         "notify.list" => {
-            let note = Posted {
-                id: 1,
-                timestamp_ms: 0,
-                sender: text(Way::Message),
-                post: Post {
-                    urgency: Urgency::Normal,
-                    category: Category::Message,
-                    app_id: "chat".to_owned(),
-                    title: Text::default(),
-                    body: Body::Empty,
-                    actions: Vec::new(),
-                },
-            };
-            request.reply(&NoteList { notes: vec![note] })
+            let notes = vec![message_from(text(Way::Message))];
+            request.reply(&NoteList { notes })
         }
         "volumes.usage" => request.reply(&UsageReply {
             places: vec![Space {

@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 23.12.2026 (Zeilenumbruch, Speichern, LibreOffice; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 („Öffnen…“ über die Systemauswahl, Zweig `offen/prod-datei`, Linux) · 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 24.12.2026 (Speichern im Hintergrund, Zweig `offen/w3-datei`, Linux) · 23.12.2026 (Zeilenumbruch, Speichern, LibreOffice; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 („Öffnen…“ über die Systemauswahl, Zweig `offen/prod-datei`, Linux) · 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -115,7 +115,8 @@ Spalten, Listenebenen). Vor dem ersten Überschreiben legt die App eine Kopie
 
 Das Fixture `word-style.docx` ist von Hand zusammengesetzt
 (`apps/ultar-office/tests/fixtures/make_word_style.py`) und enthält Word-typische Elemente.
-Es wurde nicht von Word exportiert. Ein echter Austausch mit Word oder LibreOffice ist nicht belegt.
+Es wurde nicht von Word exportiert. `libreoffice.docx` und `libreoffice-rich.docx` hat LibreOffice 24.2 gespeichert
+(Kopfzeile, verbundene Zelle, Liste; `make_rich.py`). Ein Austausch mit Word ist nicht belegt.
 
 ### Speichern über die Systemauswahl
 
@@ -129,6 +130,10 @@ sie), eine neue `.pdf`, das Bild nur lesbar. Ein Name mit anderer Endung wird ab
 entfernt. Neben einer übergebenen
 Datei kann die App keine `<name>.original.docx` ablegen (sie hat dort keinen Ordner). Ohne Bus (Tests) bleibt die
 Namensfrage im Bereich Dokumente. Einzelheiten: `docs/integration/file-picker.md`.
+
+Gespeichert (und das PDF geschrieben) wird auf einem eigenen Faden (`ultar_pick::Saves`, `file-picker.md`); was währenddessen
+getippt wird, bleibt ungespeichert, Schließen wartet auf beides. „Nicht speichern“ vor „Öffnen“ gibt die Änderungen erst
+auf, wenn ein anderes Dokument kommt – vorher war der Text nach einem Abbruch der Auswahl still als gespeichert markiert.
 
 ### Autospeichern und Wiederherstellung
 

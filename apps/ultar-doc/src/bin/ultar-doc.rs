@@ -32,6 +32,8 @@ use ultar_ui::Size;
 const APP_ID: &str = "org.ultar.doc";
 /// Longest wait for an event.
 const POLL: Duration = Duration::from_millis(250);
+/// The same while a file is being written (its end comes from another thread).
+const POLL_SAVING: Duration = Duration::from_millis(30);
 
 /// The text has the keyboard.
 static TEXT_FOCUSED: AtomicBool = AtomicBool::new(true);
@@ -124,7 +126,8 @@ fn turn(
     picker: &Picker,
     started: Instant,
 ) -> Result<bool, String> {
-    let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
+    let poll = if app.saving() { POLL_SAVING } else { POLL };
+    let actions = window.dispatch(Some(poll)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
     let keys = window.take_unhandled_keys();
     let pointer = window.take_pointer_events();
@@ -135,6 +138,7 @@ fn turn(
             *size = app.ui.size();
             app.rebuild()?;
         }
+        app.poll_saves()?;
         deliver(picker, app)?;
         // Pointer first: a click that closes a dialog must not also land on the text below.
         for event in pointer {
@@ -163,17 +167,22 @@ fn turn(
         }
     }
     if let Some((m, offering)) = mesh {
-        let title = app.title();
-        // the saved file travels with the activity: offered by descriptor, never by place
-        let key = app.doc.shared_key();
-        let file = offering.id(m.bus(), key.as_deref(), || app.doc.shared_file());
-        m.report(APP_ID, &title, app.mesh_uri().as_deref(), file.as_deref());
+        report(app, m, offering);
     }
     if closing {
         window.keep_open();
     }
     window.draw().map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+/// Tells the mesh what is open, for "Continue there".
+fn report(app: &App, mesh: &mut Mesh, offering: &mut Offering) {
+    let title = app.title();
+    // the saved file travels with the activity: offered by descriptor, never by place
+    let key = app.doc.shared_key();
+    let file = offering.id(mesh.bus(), key.as_deref(), || app.doc.shared_file());
+    mesh.report(APP_ID, &title, app.mesh_uri().as_deref(), file.as_deref());
 }
 
 /// Hands what the picker brought (`launcher.pick`: the chosen file, open – the app gets no

@@ -1,6 +1,6 @@
 # Hardware und Treiber
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Kunden, Tester, Treiberentwickler
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Kunden, Tester, Treiberentwickler
 
 **Freigegeben ist nur das Referenzgerät Beelink GTi15 Ultra** (Intel Core Ultra 9 285H, intern „G1“). Andere PCs können starten,
 sind aber nicht geprüft.
@@ -24,7 +24,7 @@ sind aber nicht geprüft.
 | Intel E610 (10 GbE) | Prozess | Gerät, auch Absturz und Neustart | Durchsatz bei 10 Gbit/s ohne Messwert |
 | Intel BE200 WLAN | Kern; Prozess mit Schalter | Gerät (WPA2, 5 GHz) | WPA3 im Prozess, eingehende Verbindungen, 802.11ax/be |
 | Intel BE200 Bluetooth | Dienst `ultar-btd` | Gerät (Firmware, eine Kopplung) | Tastatur und Maus über Funk; Ton nicht gebaut |
-| USB (xHCI) | Kern; Prozess mit Schalter | Gerät, Dauerlauf 2 h | Unterbrechung statt Abfrage |
+| USB (xHCI) | Kern; Prozess mit Schalter | Gerät, Dauerlauf 2 h | Unterbrechung statt Abfrage (gebaut, ab Werk aus) |
 | Ton Intel HDA | Kern; Prozess mit Schalter | Gerät | Wiedergabe über den Prozess |
 | USB-Ton, Kamera (UVC) | Kern; Prozess mit Schalter | Gerät | eine USB-Tonkarte je Prozess |
 | NVMe | Kern (Startplatte) | Gerät | Prozess als Vorgabe |
@@ -41,8 +41,8 @@ sind aber nicht geprüft.
 
 ## Nicht unterstützt
 
-Bereitschaft und Ruhezustand, Akku und Thermik, Touchpad über I2C, IPv6, VPN, Bluetooth-Ton, NVIDIA-Grafik, HDMI mit 4K60,
-Fingerabdruck, Realtek 2,5/5 GbE, PCIe-Hotplug. Drucken und USB4-Docks sind am Gerät unbelegt.
+Bereitschaft und Ruhezustand, Akku und Thermik, Touchpad über I2C, Bluetooth-Ton, NVIDIA-Grafik, HDMI mit 4K60,
+Fingerabdruck, Realtek 2,5/5 GbE, PCIe-Hotplug. IPv6 ist gebaut, aber ausgeschaltet. VPN, Drucken und USB4-Docks sind am Gerät unbelegt.
 
 ## Ein neues Gerät aufnehmen
 

@@ -1,6 +1,6 @@
 # Apps und Programme anderer Systeme
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: App-Entwickler, Prüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: App-Entwickler, Prüfer
 
 ## Zweck
 
@@ -13,6 +13,7 @@ Jede App läuft in einer eigenen Zelle. Sie sieht nur ihre Dateien, bekommt nur 
 | Eigene Kennung | Benutzernummer 20000–49999, dauerhaft an App und Unterzeichner gebunden |
 | Eigener Dateibaum | System nur lesend, eigene Daten unter `/data`, nichts Ausführbares dort |
 | Rechte | aus dem signierten Manifest; Kamera, Mikrofon und Ähnliches fragt das System nach |
+| Zwischenspeicher | eigener Cache-Ordner je App, im Store freigebbar |
 | Grenzen | Speicher und Prozesszahl aus `[limits]` |
 | Netz | nur mit dem Recht `network` |
 
@@ -39,7 +40,7 @@ Verbindliche Regeln: [referenz/APP-REGELN.md](../referenz/APP-REGELN.md).
 | Art | Weg | Beleg |
 |---|---|---|
 | Linux `.deb` | Linux-Bereich auf Basis von Ubuntu | QEMU |
-| Windows `.exe`, `.msi` | Wine im Linux-Bereich | QEMU, einzelne Programme |
+| Windows `.exe`, `.msi` | Wine im Linux-Bereich, gemeinsame Vorlage (rund 390 MB je App) | QEMU: `cmd`, 7-Zip, Installation von Notepad++; Fenster nur unter Linux |
 | Android `.apk` | Android-Laufzeit (ART) | QEMU, nur Laufzeit |
 
 `ultar-foreign` erkennt die Datei am Inhalt, ein Verwalter bestätigt die Installation, und jedes Programm bekommt seine eigene Zelle.
@@ -48,7 +49,8 @@ Einen unsicheren Modus gibt es nicht. Die Laufzeiten sind signierte Komponenten 
 ## Bekannte Lücken
 
 - „Im Ordner zeigen“ im Browser geht nicht: Er ruft `ultar-files --select`, das Dateien nicht kennt (OFFEN-PLAN 11.25).
-- Emoji und Bildschirmleser fehlen im Baukasten (OFFEN-PLAN 1.5).
+- `foreign-e2e.sh` ist rot, weil `wineboot -i` mit Fehler endet (OFFEN-PLAN 7.35); es läuft nicht in der CI.
+- Farbige Emoji und Bildschirmleser fehlen im Baukasten (OFFEN-PLAN 1.5).
 - Ein Test mit einer echten Android-App fehlt (OFFEN-PLAN 3.1).
 
 ## Prüfen

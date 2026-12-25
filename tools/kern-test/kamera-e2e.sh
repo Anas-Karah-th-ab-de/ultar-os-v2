@@ -3,8 +3,9 @@
 # USB Video Class MJPEG over isochronous transfers), reads 8 s of pictures and decodes them.
 # KAMERA_USB=<vid>:<pid> passes a real USB camera of the host into the machine (QEMU usb-host;
 # the host user needs access to /dev/bus/usb; KAMERA_HOSTOPTS adds usb-host options, e.g.
-# isobufs=32,isobsize=64 for a camera behind usbip); without it the machine has no camera and the
-# node must be absent ("KAMERA: KEINE KAMERA").
+# isobufs=32,isobsize=64 for a camera behind usbip); without it first the machine has no camera and the
+# node must be absent ("KAMERA: KEINE KAMERA"), then it has the scripted one of tools/kern-test/kamera-usb.py
+# (usb-redir) once for each of KAMERA_EMU ("iso bulk"; empty: not at all) and its pictures must arrive.
 # Verdict lines: "KAMERA: ALLES OK" (camera) / "KAMERA: KEINE KAMERA" (none), "KAMERA-E2E: ALLES OK".
 # IMG=<esp image> to use a built kernel image; KAMERA_BIN=<dir> with a static examples/kameratest.
 set -euo pipefail
@@ -22,17 +23,35 @@ mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
 mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
 cp "$KAMERA_BIN/examples/kameratest" "$WORK/kameratest"; strip "$WORK/kameratest" 2>/dev/null || true
 mcopy -o -i "$WORK/esp.img" "$WORK/kameratest" ::/bin/
-LOG="${LOG:-$WORK/kamera-e2e.log}"
+LOG="${LOG:-$WORK/kamera-e2e.log}"; EMU=""
+trap 'if [ -n "$EMU" ]; then kill "$EMU" 2>/dev/null || true; fi; rm -rf "$WORK"' EXIT
 QARGS="-device qemu-xhci,id=xhci ${KAMERA_QARGS:-}"
 WANT="KAMERA: KEINE KAMERA"
 if [ -n "${KAMERA_USB:-}" ]; then
   QARGS="$QARGS -device usb-host,bus=xhci.0,vendorid=0x${KAMERA_USB%%:*},productid=0x${KAMERA_USB##*:}${KAMERA_HOSTOPTS:+,$KAMERA_HOSTOPTS}"
   WANT="KAMERA: ALLES OK"
 fi
-QARGS="$QARGS" SMP="${SMP:-2}" MEM="${MEM:-512}" WAIT="${WAIT:-90}" timeout 300 python3 tools/kern-test/qtest.py \
-  "$WORK/esp.img" "/bin/kameratest" > "$LOG" 2>&1 || true
-if ! grep -q "$WANT" "$LOG" || grep -qiE "kernel panic|PANIK" "$LOG"; then
-  echo "FAIL  KAMERA (want: $WANT)"; grep -aE "KAMERA|uvc|xhci|FEHLER|PANIK" "$LOG" | tail -30; exit 1
+run() { # $1 more QEMU arguments, $2 the wanted line, $3… commands
+  local args=$1 want=$2; shift 2
+  QARGS="$QARGS $args" SMP="${SMP:-2}" MEM="${MEM:-512}" WAIT="${WAIT:-90}" timeout 300 python3 tools/kern-test/qtest.py \
+    "$WORK/esp.img" "$@" > "$LOG" 2>&1 || true
+  if [ "$(grep -c "$want" "$LOG")" -lt $# ] || grep -qiE "kernel panic|PANIK" "$LOG"; then
+    echo "FAIL  KAMERA (want: $want)"; grep -aE "KAMERA|uvc|xhci|FEHLER|PANIK" "$LOG" | tail -30
+    if [ -n "$EMU" ]; then tail -20 "$WORK/kamera.log"; fi
+    exit 1
+  fi
+  grep -aE "\[uvc\]|Kamera|KAMERA" "$LOG" | tail -6
+}
+run "" "$WANT" "/bin/kameratest"
+if [ -z "${KAMERA_USB:-}" ]; then
+  for way in ${KAMERA_EMU-iso bulk}; do
+    python3 tools/kern-test/kamera-usb.py "$WORK/kamera.sock" "$WORK/kamera.log" "$way" & EMU=$!
+    for _ in $(seq 50); do [ -S "$WORK/kamera.sock" ] && break; sleep 0.1; done
+    # the small picture of a call, then the full one, then the small one again: the stream stops and starts
+    run "-chardev socket,id=cam,path=$WORK/kamera.sock -device usb-redir,chardev=cam,bus=xhci.0" "KAMERA: ALLES OK" \
+      "/bin/kameratest" "/bin/kameratest /dev/ultar/kamera-voll" "/bin/kameratest"
+    kill "$EMU" 2>/dev/null || true; wait "$EMU" 2>/dev/null || true; EMU=""; rm -f "$WORK/kamera.sock"
+    echo "ok    KAMERA $way"
+  done
 fi
-grep -aE "\[uvc\]|Kamera|KAMERA" "$LOG" | tail -6
 echo "ok    KAMERA-E2E: ALLES OK ($WANT)"

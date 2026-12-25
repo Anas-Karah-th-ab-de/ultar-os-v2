@@ -125,8 +125,9 @@ pub fn sys_prlimit(pid: u64, r: u64, neu: u64, alt: u64) -> i64 {
             ti
         };
         // ein fremder Prozess: nur mit denselben Kennungen (wie Linux) oder mit MANAGE_GROUPS
-        if ps[ti].tgid != ps[si].tgid && !darf {
-            let t = ps[ti].g.iso.cred;
+        // (das Recht reicht mit einem Fenster, das alle Rechte begrenzt, nur an dessen Kennungen; V-06)
+        let t = ps[ti].g.iso.cred;
+        if ps[ti].tgid != ps[si].tgid && !(darf && crate::cred::reaches(ps[si].g.iso.ids.as_ref(), &t.uid)) {
             let ruid = ich.uid[0];
             let rgid = ich.gid[0];
             if t.uid.iter().any(|&u| u != ruid) || t.gid.iter().any(|&g| g != rgid) {

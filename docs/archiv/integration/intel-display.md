@@ -2,7 +2,7 @@
 
 > **Archive (as of 2026-12-24) – not maintained.** Current documents: [docs/README.md](../../README.md)
 
-Status: 2026-12-13 · checked against `main` 5ba7aa657 · Evidence: device (G1 2026-12-13: INTELTEST ALLES OK incl. pipe CRC A≠B; Beelink 2026-11-29/30: takeover, refresh switch 60–144 Hz; 2026-12-05: Type-C without dock `tc=…6:legacy`); HDMI, Thunderbolt mode and the second monitor: see Verification
+Status: 2026-12-24 (AVI infoframe for HDMI, host tests) / 2026-12-13 · checked against `main` 5ba7aa657 · Evidence: device (G1 2026-12-13: INTELTEST ALLES OK incl. pipe CRC A≠B; Beelink 2026-11-29/30: takeover, refresh switch 60–144 Hz; 2026-12-05: Type-C without dock `tc=…6:legacy`); HDMI, Thunderbolt mode and the second monitor: see Verification
 
 ## Purpose
 
@@ -230,7 +230,10 @@ space, then the flush can go. (b) `probe` of a DP output may take ownership of a
    computed configuration (Linux `intel_c20_compute_hdmi_tmds_pll`, MIT); vendor registers serdes 0 / HDMI rate 0;
    drive level 48/0/0. Order as Linux: PLL, transcoder clock, `TRANS_DDI_FUNC_CTL` HDMI (DVI when the EDID has no
    HDMI vendor block, `edid::has_hdmi_block`) ×4, timings, DDB/watermarks, plane, transcoder on, then D2D link,
-   drive level, port width, DDI buffer. No infoframes, no audio yet. Works as first (resolution/refresh switch with
+   drive level, port width, DDI buffer. An HDMI sink gets the **AVI infoframe** (`infoframe.rs`, 2026-12-24): RGB, underscan,
+   television mode code and aspect ratio, and full range where its EDID says that it follows the named range
+   (`edid::rgb_range_selectable`). A television without that bit may still take RGB in a television mode for limited range;
+   the picture is not converted. No audio yet. Works as first (resolution/refresh switch with
    rollback, `hdmi.rs`) and as second monitor. Tests: `modeset_hdmi_tests.rs` (simulated engine), PLL tables vs.
    computation. **No run on hardware is recorded here** (see Verification).
 0b3. **Screens off and on (Super+P, P2c):** `FBIOBLANK` on `/dev/fbN` (level 0 on, any other off) reaches
@@ -266,7 +269,7 @@ space, then the flush can go. (b) `probe` of a DP output may take ownership of a
    1920x1080, GGTT window around the GOP surface above the 256 MiB aperture). Never run: T1 (display 9), two monitors at once, HDMI/DP-alt/TBT outputs, resolution switch through `anzeige` (now with
    rollback, simulated: `failed_switch_restores_the_old_mode`, `refused_switch_touches_nothing`), the link-training
    fallback on real hardware (simulated: `failed_first_attempt_comes_up_on_the_fallback_link`).
-3. Not implemented: HDMI above 340 MHz (scrambling/SCDC), HDMI infoframes and audio, eDP outputs, ports A/B (C10 PHY), MST/DSC/FEC/UHBR, CDCLK change while another pipe
+3. Not implemented: HDMI above 340 MHz (scrambling/SCDC), HDMI audio, conversion to limited range, eDP outputs, ports A/B (C10 PHY), MST/DSC/FEC/UHBR, CDCLK change while another pipe
    runs (crawl), watermark levels 1–7 (power only), cursor plane, DMC/DC states, suspend/resume, display 9 mode set
    and hot-plug, DP-alt pin assignment read-out (the training fallback reaches 2 lanes). **Thunderbolt mode** of the
    Type-C ports (DP tunnel through a USB4/Thunderbolt dock): built 04.12.2026, host-tested, **never run on hardware

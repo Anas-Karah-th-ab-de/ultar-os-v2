@@ -27,8 +27,8 @@
 #   under Secure Boot with that test db enrolled: the db-signed RELEASE loader starts (and refuses the development-
 #   signed kernel itself), an unsigned and a foreign-db-signed release loader are refused by the firmware, the signed
 #   medium starts its kernel, the medium as built (no Authenticode) is refused.
-# KERN=<ultar-kern.efi> takes a kernel already built. SB_NUR=<part,…> (secure_boot, sb_lebenszyklus, release_chain, rollback,
-# system_floor, tpm, tpm_fault, tpm_anchor) runs only these parts – for a local run; the CI runs all. SB_KEYS=<dir>: laboratory keys (default
+# KERN=<ultar-kern.efi> takes a kernel already built. SB_NUR=<part,…> (secure_boot, sb_lebenszyklus, sb_auth, release_chain, rollback,
+# system_floor, tpm, tpm_fault, tpm_anchor, floor_cut) runs only these parts – for a local run; the CI runs all. SB_KEYS=<dir>: laboratory keys (default
 # target/secureboot-lab, sb.sh lab-keys, made on first use, never committed). SB_WORK=<dir>, SB_KEEP=1 as in startbild-signatur.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -71,10 +71,11 @@ cp "$OUT/ultar-loader.efi" "$W/loader-release.efi"
 LOADER_FEATURES=labor bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 \
   || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (laboratory loader build)"; exit 1; }
 cp "$OUT/ultar-loader.efi" "$W/loader-labor.efi"
-(cd kernel/ultar-loader && env -u CARGO_TARGET_DIR cargo build --release -q --features probe --bin tpm-probe --bin tpm-fault) \
+(cd kernel/ultar-loader && env -u CARGO_TARGET_DIR cargo build --release -q --features probe --bin tpm-probe --bin tpm-fault --bin sb-auth) \
   >>"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; echo "SECUREBOOT: FEHLER (tpm-probe build)"; exit 1; }
 cp "$OUT/tpm-probe.efi" "$W/tpm-probe.efi"
 cp "$OUT/tpm-fault.efi" "$W/tpm-fault.efi"
+cp "$OUT/sb-auth.efi" "$W/sb-auth.efi"
 cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk
 MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
 KEYS=${SB_KEYS:-target/secureboot-lab}

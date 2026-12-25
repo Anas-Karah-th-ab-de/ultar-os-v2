@@ -16,7 +16,7 @@ cmd=${1:-}; name=${2:-}
 fail() { echo "kms-signer: $*" >&2; exit 1; }
 [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || fail "bad key name '$name'"
 case "$name" in
-store|system|os|update|boot-kernel|boot-rescue|sb-db) ;;
+store|system|os|update|verity|boot-kernel|boot-rescue|sb-db) ;;
 *) fail "unknown key $name (online keys only; the roots stay offline)" ;;
 esac
 command -v aws >/dev/null || fail "aws CLI missing"

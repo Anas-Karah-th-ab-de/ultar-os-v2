@@ -1,0 +1,452 @@
+//! Files of the person for an app without a bus (`src/files`, OFFEN-PLAN 9.6d): a program that
+//! speaks D-Bus by hand, the cell's bus with the file chooser portal, and a stand-in for the
+//! launcher behind the channel (the real one: `ultar-launcher` `tests/handover_cell.rs`).
+
+use std::fs::File;
+use std::io::{Read, Write};
+use std::os::fd::AsFd;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use ultar_bus::cellfiles::{answer, Answer, Ask, Channel};
+use ultar_bus::messages::filepick::Purpose;
+use ultar_wayland::files::wire::{field, Msg, Reader, Writer, CALL, ERROR, RETURN, SIGNAL};
+use ultar_wayland::files::Files;
+
+const WAIT: Duration = Duration::from_secs(10);
+const DESKTOP: &str = "org.freedesktop.portal.Desktop";
+const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
+
+/// What the stand-in for the launcher does with a question.
+#[derive(Clone)]
+enum Choice {
+    /// Hands `path` over, to read only or to edit; a missing file is made.
+    File(PathBuf, bool),
+    Nothing,
+    Refuse,
+}
+
+struct Scene {
+    dir: PathBuf,
+    files: Option<Files>,
+    asked: Arc<Mutex<Vec<Ask>>>,
+}
+
+fn launcher(stream: UnixStream, choice: Choice, saves: bool, asked: &Mutex<Vec<Ask>>) {
+    let mut channel = Channel::new(stream);
+    let mut tickets = 0;
+    let copy_of = |path: &Path| path.with_extension("copy");
+    while let Ok(next) = channel.next_ask() {
+        let Some((ask, _fd)) = next else { continue };
+        asked.lock().unwrap().push(ask.clone());
+        let id = ask.id();
+        let say = |what: Answer, file: Option<&File>| {
+            answer(channel.stream(), id, &what, file.map(AsFd::as_fd)).unwrap();
+        };
+        match (ask, &choice) {
+            (Ask::Pick { .. }, Choice::Nothing) => say(Answer::Cancelled, None),
+            (Ask::Pick { purpose, .. }, Choice::File(path, edit)) => {
+                let new = purpose == Purpose::Save;
+                let mut options = File::options();
+                let file = options
+                    .read(!new)
+                    .write(*edit || new)
+                    .create(new)
+                    .open(path);
+                let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+                say(Answer::Chosen { name }, Some(&file.unwrap()));
+            }
+            (Ask::Begin { .. }, Choice::File(path, _)) if saves => {
+                tickets += 1;
+                let copy = File::create(copy_of(path)).unwrap();
+                say(Answer::Copy { ticket: tickets }, Some(&copy));
+            }
+            (Ask::End { ticket, keep, .. }, Choice::File(path, _)) => {
+                assert_eq!(ticket, tickets);
+                if keep {
+                    std::fs::rename(copy_of(path), path).unwrap();
+                }
+                say(Answer::Saved(keep), None);
+            }
+            _ => say(Answer::Refused, None),
+        }
+    }
+}
+
+impl Scene {
+    fn new(tag: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("uwl-files-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for sub in ["home", "run", "person"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        let asked = Arc::default();
+        let files = None;
+        Self { dir, files, asked }
+    }
+
+    fn serve(mut self, choice: Choice, saves: bool) -> Self {
+        let (own, bridge) = UnixStream::pair().unwrap();
+        let asked = Arc::clone(&self.asked);
+        std::thread::spawn(move || launcher(own, choice, saves, &asked));
+        self.files = Files::with(bridge, &self.dir.join("run"), &self.dir.join("home"));
+        assert!(self.files.is_some());
+        self
+    }
+
+    fn person(&self, name: &str, text: &str) -> PathBuf {
+        let path = self.dir.join("person").join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    fn program(&self) -> Program {
+        Program::connect(&self.dir.join("run/bus"))
+    }
+
+    fn unsaved(&self) -> Vec<String> {
+        let folder = std::fs::read_dir(self.dir.join("home/Ultar-unsaved"));
+        let entries = folder.into_iter().flatten().flatten();
+        entries
+            .map(|e| std::fs::read_to_string(e.path()).unwrap())
+            .collect()
+    }
+}
+
+/// A program on the cell's bus.
+struct Program {
+    stream: UnixStream,
+    input: Vec<u8>,
+    serial: u32,
+    name: String,
+}
+
+impl Program {
+    fn connect(socket: &Path) -> Self {
+        let mut stream = UnixStream::connect(socket).unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        // as GDBus greets
+        let greeting = [
+            ("\0AUTH\r\n", "REJECTED"),
+            ("AUTH EXTERNAL 30\r\n", "OK "),
+            ("NEGOTIATE_UNIX_FD\r\n", "ERROR"),
+        ];
+        for (say, hear) in greeting {
+            stream.write_all(say.as_bytes()).unwrap();
+            let mut line = Vec::new();
+            while !line.ends_with(b"\r\n") {
+                let mut byte = [0];
+                stream.read_exact(&mut byte).unwrap();
+                line.push(byte[0]);
+            }
+            assert!(line.starts_with(hear.as_bytes()), "{say}");
+        }
+        stream.write_all(b"BEGIN\r\n").unwrap();
+        let (input, name) = (Vec::new(), String::new());
+        let mut program = Self {
+            stream,
+            input,
+            serial: 0,
+            name,
+        };
+        let bus = "org.freedesktop.DBus";
+        let hello = program.call(bus, ["/", bus, "Hello"], "", Writer::default());
+        program.name = Reader::new(&hello.body).text().unwrap().to_owned();
+        program
+    }
+
+    fn next(&mut self) -> Msg {
+        loop {
+            if let Some((msg, used)) = Msg::parse(&self.input).unwrap() {
+                self.input.drain(..used);
+                return msg;
+            }
+            let mut buffer = [0; 4096];
+            let n = self.stream.read(&mut buffer).unwrap();
+            assert!(n > 0, "the bus closed the connection");
+            self.input.extend_from_slice(&buffer[..n]);
+        }
+    }
+
+    fn send(&mut self, to: &str, what: [&str; 3], sig: &str, body: Writer) -> u32 {
+        let [path, interface, member] = what;
+        self.serial += 1;
+        let mut msg = Msg::signal("", to, path, interface, member).body(sig, body);
+        (msg.kind, msg.flags, msg.serial) = (CALL, 0, self.serial);
+        self.stream.write_all(&msg.bytes()).unwrap();
+        self.serial
+    }
+
+    fn call(&mut self, to: &str, what: [&str; 3], sig: &str, body: Writer) -> Msg {
+        let serial = self.send(to, what, sig, body);
+        loop {
+            let msg = self.next();
+            if msg.reply_to == serial {
+                return msg;
+            }
+        }
+    }
+
+    /// Asks the chooser; the end of the request: its code and the path of the file.
+    fn choose(
+        &mut self,
+        member: &str,
+        name: Option<&str>,
+        directory: bool,
+    ) -> (u32, Option<PathBuf>) {
+        let body = Writer::default().text("").text("Open").array(8, |w| {
+            let w = w.entry().text("handle_token").signature("s").text("t1");
+            let w = w
+                .entry()
+                .text("directory")
+                .signature("b")
+                .u32(u32::from(directory));
+            match name {
+                Some(name) => w.entry().text("current_name").signature("s").text(name),
+                None => w,
+            }
+        });
+        let object = "/org/freedesktop/portal/desktop";
+        let answer = self.call(DESKTOP, [object, CHOOSER, member], "ssa{sv}", body);
+        assert_eq!(answer.kind, RETURN);
+        let handle = Reader::new(&answer.body).text().unwrap().to_owned();
+        let own = self.name.trim_start_matches(':').replace('.', "_");
+        assert_eq!(handle, format!("{object}/request/{own}/t1"));
+        let end = self.next();
+        assert_eq!((end.kind, end.get(field::MEMBER)), (SIGNAL, "Response"));
+        assert_eq!(end.get(field::PATH), handle);
+        assert_eq!(end.get(field::SENDER), ":1.0");
+        let mut body = Reader::new(&end.body);
+        let code = body.u32().unwrap();
+        let raw = String::from_utf8_lossy(&end.body).into_owned();
+        let uri = raw
+            .split("file://")
+            .nth(1)
+            .map(|u| u.trim_end_matches('\0'));
+        (code, uri.map(|u| PathBuf::from(u.replace("%20", " "))))
+    }
+}
+
+fn until(what: &str, mut ok: impl FnMut() -> bool) {
+    let deadline = Instant::now() + WAIT;
+    while !ok() {
+        assert!(Instant::now() < deadline, "{what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn text(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+#[test]
+fn a_program_opens_the_chosen_file_and_what_it_saves_reaches_it() {
+    let scene = Scene::new("open");
+    let person = scene.person("Mein Brief.txt", "dear reader");
+    let mut scene = scene.serve(Choice::File(person.clone(), true), true);
+    let mut program = scene.program();
+    let (code, path) = program.choose("OpenFile", None, false);
+    let path = path.unwrap();
+    assert_eq!(code, 0);
+    assert!(
+        path.starts_with(scene.dir.join("home/.ultar-files")),
+        "{path:?}"
+    );
+    assert_eq!(path.file_name(), person.file_name());
+    assert_eq!(text(&path), "dear reader");
+    // saved in place, and as most editors do: a new file moved onto the old name
+    std::fs::write(&path, "second").unwrap();
+    until("the first save", || text(&person) == "second");
+    let new = path.with_extension("tmp");
+    std::fs::write(&new, "third").unwrap();
+    std::fs::rename(&new, &path).unwrap();
+    until("the second save", || text(&person) == "third");
+    // the last save, right before the program ends
+    std::fs::write(&path, "fourth").unwrap();
+    scene.files.take().unwrap().finish();
+    assert_eq!(text(&person), "fourth");
+    assert!(
+        !scene.dir.join("home/.ultar-files").exists(),
+        "the copies are gone"
+    );
+    assert!(scene.unsaved().is_empty());
+}
+
+#[test]
+fn save_as_gives_a_place_whose_content_reaches_the_new_file() {
+    let scene = Scene::new("save");
+    let person = scene.dir.join("person/Neu.txt");
+    let mut scene = scene.serve(Choice::File(person.clone(), true), true);
+    let (code, path) = scene.program().choose("SaveFile", Some("a/Neu.txt"), false);
+    assert_eq!(code, 0);
+    let path = path.unwrap();
+    assert!(!path.exists(), "the program makes the file itself");
+    let first = scene.asked.lock().unwrap()[0].clone();
+    let (id, purpose, name) = (1, Purpose::Save, "a_Neu.txt".to_owned());
+    assert_eq!(first, Ask::Pick { id, purpose, name });
+    std::fs::write(&path, "new").unwrap();
+    scene.files.take().unwrap().finish();
+    assert_eq!(text(&person), "new");
+}
+
+#[test]
+fn a_file_only_to_read_cannot_be_saved_and_the_program_sees_that() {
+    let scene = Scene::new("readonly");
+    let person = scene.person("fest.txt", "fixed");
+    let mut scene = scene.serve(Choice::File(person.clone(), false), true);
+    let path = scene.program().choose("OpenFile", None, false).1.unwrap();
+    assert_eq!(text(&path), "fixed");
+    let mode = |p: &Path| std::os::unix::fs::MetadataExt::mode(&p.metadata().unwrap()) & 0o777;
+    assert_eq!((mode(&path), mode(path.parent().unwrap())), (0o400, 0o500));
+    scene.files.take().unwrap().finish();
+    assert_eq!(scene.asked.lock().unwrap().len(), 1, "no save was tried");
+    assert!(!scene.dir.join("home/.ultar-files").exists());
+}
+
+#[test]
+fn content_that_cannot_be_saved_is_kept_and_never_lost() {
+    let scene = Scene::new("lost");
+    let person = scene.person("a.txt", "old");
+    let mut scene = scene.serve(Choice::File(person.clone(), true), false);
+    let path = scene.program().choose("OpenFile", None, false).1.unwrap();
+    std::fs::write(&path, "work of an hour").unwrap();
+    scene.files.take().unwrap().finish();
+    assert_eq!(text(&person), "old");
+    assert_eq!(scene.unsaved(), ["work of an hour"]);
+    // and what a run left that was ended hard, but not a copy that was saved
+    let left = scene.dir.join("home/.ultar-files/1");
+    std::fs::create_dir_all(&left).unwrap();
+    std::fs::write(left.join("b.txt"), "left behind").unwrap();
+    let mut scene = scene.serve(Choice::Nothing, true);
+    scene.files.take().unwrap().finish();
+    let mut unsaved = scene.unsaved();
+    unsaved.sort();
+    assert_eq!(unsaved, ["left behind", "work of an hour"]);
+}
+
+#[test]
+fn cancelled_refused_and_folders_give_nothing() {
+    for (tag, choice, want) in [
+        ("cancel", Choice::Nothing, 1),
+        ("refuse", Choice::Refuse, 2),
+    ] {
+        let scene = Scene::new(tag).serve(choice, true);
+        assert_eq!(
+            scene.program().choose("OpenFile", None, false),
+            (want, None)
+        );
+        // a folder is never handed over: the launcher is not even asked
+        assert_eq!(scene.program().choose("OpenFile", None, true), (2, None));
+        assert_eq!(scene.asked.lock().unwrap().len(), 1);
+    }
+}
+
+#[test]
+fn the_programs_of_the_cell_find_each_other_and_no_other_portal() {
+    let scene = Scene::new("names").serve(Choice::Nothing, true);
+    let (mut first, mut second) = (scene.program(), scene.program());
+    let bus = "org.freedesktop.DBus";
+    let request = |p: &mut Program| {
+        let body = Writer::default().text("org.example.App").u32(4);
+        let answer = p.call(bus, ["/", bus, "RequestName"], "su", body);
+        Reader::new(&answer.body).u32().unwrap()
+    };
+    assert_eq!((request(&mut first), request(&mut second)), (1, 3));
+    // a call of the second reaches the first, and its answer comes back
+    let open = ["/a", "org.example", "Open"];
+    let serial = second.send("org.example.App", open, "s", Writer::default().text("x"));
+    let call = loop {
+        let msg = first.next();
+        if msg.kind == CALL {
+            break msg;
+        }
+    };
+    assert_eq!(call.get(field::SENDER), second.name);
+    let mut answer = call.answer("").body("s", Writer::default().text("y"));
+    answer.serial = 99;
+    first.stream.write_all(&answer.bytes()).unwrap();
+    let back = loop {
+        let msg = second.next();
+        if msg.reply_to == serial {
+            break msg;
+        }
+    };
+    assert_eq!(back.get(field::SENDER), first.name);
+    // the first ends: its name is free
+    drop(first);
+    until("the name is free", || request(&mut second) != 3);
+    let version = |p: &mut Program, of: &str| {
+        let body = Writer::default().text(of).text("version");
+        let what = [
+            "/org/freedesktop/portal/desktop",
+            "org.freedesktop.DBus.Properties",
+            "Get",
+        ];
+        p.call(DESKTOP, what, "ss", body).kind
+    };
+    assert_eq!(version(&mut second, CHOOSER), RETURN);
+    assert_eq!(
+        version(&mut second, "org.freedesktop.portal.OpenURI"),
+        ERROR
+    );
+    let other = "org.freedesktop.Notifications";
+    let gone = second.call(other, ["/", "x.y", "Z"], "", Writer::default());
+    assert_eq!(gone.kind, ERROR);
+}
+
+#[test]
+fn garbage_ends_only_its_own_connection() {
+    let scene = Scene::new("garbage").serve(Choice::Nothing, true);
+    let mut other = scene.program();
+    for junk in [
+        &b"\0AUTH EXTERNAL 30\r\nBEGIN\r\nxxxxxxxxxxxxxxxxxxxxxxxx"[..],
+        &[b'x'; 9000],
+    ] {
+        let mut bad = UnixStream::connect(scene.dir.join("run/bus")).unwrap();
+        bad.set_read_timeout(Some(WAIT)).unwrap();
+        let _ = bad.write_all(junk);
+        let mut rest = Vec::new();
+        assert!(bad.read_to_end(&mut rest).is_ok() || rest.is_empty());
+    }
+    assert_eq!(other.choose("OpenFile", None, false), (1, None));
+}
+
+/// Real toolkits (GTK 3 and 4 through PyGObject on Xvfb): their native chooser comes to the
+/// portal, opens the copy and saves into it as GIO does. Without them the test says so.
+#[test]
+fn gtk_programs_use_the_portal() {
+    let run = |program: &str, args: &[&str], env: &[(&str, String)]| {
+        let mut command = std::process::Command::new(program);
+        command.args(args).envs(env.iter().map(|(k, v)| (k, v)));
+        command.env("GDK_BACKEND", "x11").env("NO_AT_BRIDGE", "1");
+        let out = command.output().ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/files_gtk.py");
+    let mut checked = 0;
+    for version in ["3.0", "4.0"] {
+        let probe = format!(
+            "import gi; gi.require_version('Gtk', '{version}')\n\
+             from gi.repository import Gtk; print('there')"
+        );
+        let there = run("python3", &["-c", &probe], &[]).is_some_and(|o| o.contains("there"));
+        if !there || run("xvfb-run", &["--help"], &[]).is_none() {
+            eprintln!("skipped: GTK {version} (python3-gi, xvfb-run) not here");
+            continue;
+        }
+        let scene = Scene::new(&format!("gtk{version}"));
+        let person = scene.person("Mein Brief.txt", "dear reader");
+        let mut scene = scene.serve(Choice::File(person.clone(), true), true);
+        let env = scene.files.as_ref().unwrap().env();
+        let out = run("xvfb-run", &["-a", "python3", script, version], &env).unwrap();
+        assert!(
+            out.contains("Mein Brief.txt dear reader\nsaved"),
+            "GTK {version}: {out}"
+        );
+        scene.files.take().unwrap().finish();
+        assert_eq!(text(&person), "saved by GTK", "GTK {version}");
+        checked += 1;
+    }
+    println!("GTK programs checked: {checked}");
+}

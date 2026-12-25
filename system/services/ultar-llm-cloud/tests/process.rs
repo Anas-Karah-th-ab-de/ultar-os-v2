@@ -12,8 +12,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::account_service::{
     AccountFeatures, HelperTicket, HelperTicketReply, PaidFeature,
 };
+use ultar_bus::messages::llm::Trouble;
 use ultar_bus::messages::llm_cloud::{
-    ClearKey, CloudComplete, CloudState, Configure, Refusal, Saved, SetKey,
+    ClearKey, CloudComplete, CloudState, Configure, Limits, Refusal, Saved, SetKey, SetLimits,
 };
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, World, WAIT};
@@ -33,7 +34,7 @@ subscribe = ["llmcloud.state"]
 
 [[rule]]
 identity = "app.settings"
-call = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure"]
+call = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure", "llmcloud.set_limits"]
 subscribe = ["llmcloud.state"]
 
 [[rule]]
@@ -89,7 +90,8 @@ fn answer(request: &str) -> (&'static str, &'static str) {
         r#"{"data":[{"type":"model","id":"claude-opus-5-5","display_name":"Claude Opus 5.5"},
             {"type":"model","id":"claude-haiku-5-5","display_name":"Claude Haiku 5.5"}],"has_more":false}"#
     } else if path == "/v1/messages" {
-        r#"{"type":"message","content":[{"type":"text","text":"from messages"}]}"#
+        r#"{"type":"message","content":[{"type":"text","text":"from messages"}],
+            "usage":{"input_tokens":12,"output_tokens":3}}"#
     } else {
         r#"{"choices":[{"message":{"role":"assistant","content":"from chat"}}]}"#
     };
@@ -378,6 +380,8 @@ fn without_a_network_the_key_is_kept_unchecked_and_nothing_is_answered() {
         !said.ok && said.text.is_empty(),
         "no answer without a network"
     );
+    // what never reached the provider is not counted
+    assert_eq!(state(&b.helper, |_| true).usage.day_requests, 0);
     // a key that is not even one is refused offline as well
     assert_eq!(
         call(&b.settings, &set("two words")).unwrap(),
@@ -394,6 +398,65 @@ fn without_a_network_the_key_is_kept_unchecked_and_nothing_is_answered() {
         checked.models.iter().any(|m| m.id == "claude-opus-5-5"),
         "checked again: the models of the key are known now"
     );
+}
+
+fn limit(day_requests: u32, month_tokens: u64) -> SetLimits {
+    let limits = Limits {
+        day_requests,
+        month_tokens,
+    };
+    SetLimits { limits }
+}
+
+/// Every request with the person's key is counted with the tokens the provider states; at a
+/// limit nothing leaves the device any more, also after the service started again (5.8).
+#[test]
+fn requests_are_counted_and_stop_at_the_limits_the_person_set() {
+    let b = bench("llmcloud-limits");
+    let done = Saved::default_ok();
+    assert_eq!(call(&b.settings, &set("sk-good")).unwrap(), done);
+    assert!(
+        call(&b.helper, &limit(0, 0)).is_err(),
+        "the helper cannot raise its own limit"
+    );
+    assert_eq!(call(&b.settings, &limit(2, 0)).unwrap(), done);
+    for _ in 0..2 {
+        assert!(call(&b.helper, &ask()).unwrap().ok);
+    }
+    let used = state(&b.helper, |s| s.usage.month_output_tokens == 6).usage;
+    assert_eq!((used.day_requests, used.month_requests), (2, 2));
+    assert_eq!(used.month_input_tokens, 24);
+
+    let sent = b.claude.lock().unwrap().len();
+    let said = call(&b.helper, &ask()).unwrap();
+    assert_eq!((said.ok, said.trouble), (false, Trouble::Limit));
+    assert_eq!(b.claude.lock().unwrap().len(), sent, "nothing was sent");
+
+    // the tokens of the month have a limit of their own (30 read and written so far)
+    assert_eq!(call(&b.settings, &limit(0, 30)).unwrap(), done);
+    assert_eq!(call(&b.helper, &ask()).unwrap().trouble, Trouble::Limit);
+    assert_eq!(call(&b.settings, &limit(0, 31)).unwrap(), done);
+    assert!(call(&b.helper, &ask()).unwrap().ok);
+    // another model of the same provider changes neither limits nor counters
+    let big = choose("claude", "", "claude-opus-5-5");
+    assert_eq!(call(&b.settings, &big).unwrap(), done);
+    let kept = state(&b.helper, |s| s.model == "claude-opus-5-5");
+    assert_eq!(kept.limits.month_tokens, 31);
+    assert_eq!(kept.usage.month_requests, 3);
+
+    // a new process of the service knows what was used
+    let Bench {
+        _world: world,
+        _daemon: daemon,
+        helper,
+        ..
+    } = b;
+    drop(daemon);
+    let endpoint = provider(&Seen::default());
+    let _again = start_service(&world, &endpoint);
+    assert!(wait_until(WAIT, || {
+        call(&helper, &ask()).is_ok_and(|c| c.trouble == Trouble::Limit)
+    }));
 }
 
 fn unix_now() -> u64 {
@@ -493,11 +556,8 @@ fn the_bought_helper_key_answers_through_the_account_server_with_a_ticket_only()
         said.is_some()
     }));
     assert_eq!(said.unwrap().text, "from the helper");
-    assert_eq!(
-        tickets.load(Ordering::SeqCst),
-        2,
-        "a refused ticket is replaced once"
-    );
+    let asked = tickets.load(Ordering::SeqCst);
+    assert_eq!(asked, 2, "a refused ticket is replaced once");
     sent_as_asked(&account.lock().unwrap());
     // the ticket is kept while it lasts
     assert!(call(&agent, &ask()).unwrap().ok);
@@ -508,6 +568,10 @@ fn the_bought_helper_key_answers_through_the_account_server_with_a_ticket_only()
         ),
         (2, 3)
     );
+
+    // counted apart from the person's own key
+    let used = state(&agent, |s| s.usage.month_helper_requests == 2).usage;
+    assert_eq!(used.month_requests, 0);
 
     // the function ended: nothing leaves the device any more
     accountd.publish(&helper_until(unix_now() - 1)).unwrap();

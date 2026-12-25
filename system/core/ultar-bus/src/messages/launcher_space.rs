@@ -94,6 +94,36 @@ pub struct FreeReply {
     pub removed: u32,
 }
 
+/// `launcher.cache_items` – the cache folders of installed apps that do not run now (what an app
+/// keeps in the folder `XDG_CACHE_HOME` names, it can make again). A call of its own beside
+/// [`FreeItems`]: a Store or a launcher of an earlier version knows nothing of it.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct CacheItems {}
+
+/// One app's cache.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct CacheItem {
+    /// The app id.
+    pub app: String,
+    /// Bytes it takes; `None`: not measured within the launcher's bounds.
+    pub bytes: Option<u64>,
+}
+
+/// Answer to [`CacheItems`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct CacheItemsReply {
+    /// The caches (at most [`MAX_FREE_ITEMS`]).
+    pub items: Vec<CacheItem>,
+}
+
+/// `launcher.cache_free` – empties the caches of exactly these apps (at most
+/// [`MAX_FREE_ITEMS`]); one that runs meanwhile is passed over. Answered like [`Free`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct CacheFree {
+    /// The app ids.
+    pub apps: Vec<String>,
+}
+
 /// Topic `launcher.progress` – how far one `launcher.install` got. Published while the
 /// package is checked and unpacked, at most once per percent; the answer to the call says
 /// how it ended (there is no "done" or "failed" here).
@@ -144,6 +174,15 @@ impl Message for Free {
 impl Message for FreeReply {
     const VERSION: u16 = 1;
 }
+impl Message for CacheItems {
+    const VERSION: u16 = 1;
+}
+impl Message for CacheItemsReply {
+    const VERSION: u16 = 1;
+}
+impl Message for CacheFree {
+    const VERSION: u16 = 1;
+}
 impl Message for Progress {
     const VERSION: u16 = 1;
 }
@@ -163,6 +202,18 @@ impl Call for FreeItems {
 impl Call for Free {
     const SERVICE: &'static str = SERVICE;
     const METHOD: &'static str = "free";
+    type Reply = FreeReply;
+}
+
+impl Call for CacheItems {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "cache_items";
+    type Reply = CacheItemsReply;
+}
+
+impl Call for CacheFree {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "cache_free";
     type Reply = FreeReply;
 }
 
@@ -241,6 +292,15 @@ mod tests {
         round(&FreeReply {
             freed: 12_345,
             removed: 2,
+        });
+        round(&CacheItemsReply {
+            items: vec![CacheItem {
+                app: "browser".into(),
+                bytes: Some(9),
+            }],
+        });
+        round(&CacheFree {
+            apps: vec!["browser".into()],
         });
         round(&Progress {
             package: "/areas/downloads/game.uap".into(),

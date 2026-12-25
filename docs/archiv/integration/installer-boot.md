@@ -196,10 +196,11 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
    - Kernel (`kernel/ultar-kern/src/crypt.rs`): a data partition with a LUKS2 header stays locked,
      `/sys/kernel/ultar/crypt` reads `locked`, the header is readable (never writable) as
      `/dev/ultar/part/ultar-data`. The kernel never sees the passphrase: root with the raw-device right
-     writes `open <offset> <master key>`; the kernel maps the segment (software AES, the kernel keeps no
-     SSE state) and mounts it as `/data` only if an ext4 is behind it (wrong key: `EKEYREJECTED`).
+     writes `open <offset> <master key>`; the kernel maps the segment (AES-NI and the SHA extensions
+     where the processor has them, `drivers/kernel/krypto-ni`, on XMM registers that the entries of the kernel save;
+     software elsewhere; the kernel log says which) and mounts it as `/data` only if an ext4 is behind it (wrong key: `EKEYREJECTED`).
      Key hygiene: the key copy of the control write and the hex/raw key are overwritten right after
-     use; the AES key schedule is cleared when it is dropped (`aes` feature `zeroize`) and wiped
+     use; the AES key schedule is cleared when it is dropped and wiped
      before every power-off and restart, after which the mapping refuses every access.
      Speed: the ext4 code keeps the group descriptor blocks it has read (up to 1 MiB) and updates
      them on every write, so lookups and allocations no longer read them from the disk each time.
@@ -222,7 +223,7 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      layout it does not know is left as it is.
    - Tests: unit tests of ultar-luks; `tools/kern-test/luks-interop.sh` (cryptsetup 2.7 and dm-crypt read
      what ultar-luks writes and the reverse); `tools/kern-test/crypt-data.sh` (the kernel decrypts what
-     dm-crypt encrypted and the reverse, e2fsck clean, no plain text on the disk; `ultar-luks unlock` on
+     dm-crypt encrypted and the reverse, once with AES-NI and once on a processor without it, e2fsck clean, no plain text on the disk; `ultar-luks unlock` on
      the serial console: wrong passphrase refused, right one mounts `/data`, nothing echoed); installer
      `installs_encrypted_data_as_luks2`; the graphical screen in QEMU (crypt-data.sh part 3: drawn on
      the framebuffer, keys through the PS/2 keyboard, wrong passphrase refused, right one mounts
@@ -488,6 +489,24 @@ ended in `installieren`: everything was written, but the check after it met bloc
 fourth failed in `update` after 84 MiB of the bundle (7.35 m). **The fifth (package 9014 of 4f9594c70, Secure Boot off) passed
 all twelve phases, 64 checks: `GERAET-LEBENSZYKLUS: ALLES OK`** (2026-12-24). One check of `abschluss` was corrected and run again on
 the same disk: copies of the reserved descriptor blocks (inode 7) are never written and do not count as content.
+After `abschluss`, on demand: `dauer` (load run) and `geraet` (about 6 min): copies `geraet-kern.sh`, `netz-geraet.sh`,
+`geraet-modell.sh` and the package's `proben` to the start partition, runs them in Ultar, and judges the answers together with
+`geraet-ablesen.sh --datei`. Values outside the expectation are notes, errors fail the phase.
+`sitzung --stunden H --schluessel DATEI.pub` opens the developer access (SSH on port 2222, one key) with remote control for at most
+six hours, so that a person elsewhere, or a script, can use the desktop and look at it; scripts put into `auftrag` in the session's
+home run as root. The session ends with the file `ende` there or with the deadline; switch, key and remote control are taken back.
+The test account `pruefer` has a random password; it lies in `kennwort` beside the run's log (0600) until `aufraeumen`.
+
+**No hand at the machine** (`kernel/ultar-kern/src/ferntest.rs`, laboratory kernel only, while the deadline is armed): Ctrl+Alt+Del three times within
+5 s ends the run in order: record to `ultar/kernlog.txt`, `ende.txt` beside `pruefung.txt`, file systems settled, then the end the flag file asks
+for (`kalt`: cold restart). The kernel counts the keys where it receives them (i8042, USB boot reports, virtual keyboards), before any program, so a
+locked screen or a hanging compositor does not matter; a held key is one press. Power-off by a program (`reboot(2)`, also after the power key in the
+session) and a kernel stop take the same end instead of leaving the machine off. The timer interrupt of every core ends the test at once when the kernel's
+loops have not come by for 10 min, when the ordered end takes over 20 s, or when the firmware's restart hangs that long; it also looks while a core
+waits for a disk, where the deadline alone was blind. Not covered: a kernel that hangs on every core with interrupts off (there the
+TCO watchdog, 60 to 120 s, where the chipset has one), and the power button held for 4 s, which the hardware switches off by itself. While core 0
+itself hangs in the kernel nobody reads the keyboard: then the 10 min count. `check-kern-ferntest.sh` refuses a kernel with the mark or with any message
+of this code. Test with counter-check: `tools/kern-test/ferntest-ende.sh`.
 
 **Endurance run:** after `abschluss`, `vorbereiten.py dauer --stunden H` (up to 78) starts the installed system once more with the
 load of `dauerlast` (the program of `tools/kern-test/dauerlast.sh`); every ten minutes uptime, free memory, processes, hanging

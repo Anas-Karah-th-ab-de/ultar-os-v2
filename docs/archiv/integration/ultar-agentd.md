@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 23.12.2026 (wachsende Antwort, alles je Person, Reiter „Markierung“, Suche in allen Dokumenten, Quellen, Nachschlagen: Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d, Linux auf server1, `cargo test -p ultar-agentd` ganz grün; Dokument-Apps unter dem echten Starter: QEMU, `helfer-e2e.sh`) / 23.12.2026 (Werkzeug-Inventar, Dokument-Apps 5.11, Gründe ohne Modell-Antwort 5.1e, Injektionsprüfung mit echtem Modell, Datenschutz-Prüfung: Zweig `offen/prod-helfer` auf `main` e344c63c, Linux auf server3) / 21.12.2026 · geprüft gegen `main` 93c369e (FN-5, Zweig `offen/fn5-helfer`, Linux 21.12.2026: Gedächtnis über den Bus und Fälligkeit, `store_show`, `send_file` gegen den Übergabe-Code des Starters, Büro-Dienst `start = "on-call"`; `ultar-agentd` Unit-Tests, `tests/memory.rs`, `tests/send_file.rs` grün); davor 17.12.2026 `main` 5d2efbb (Werkzeug `calculate` mit fend-core, Zweig `claude/project-thread-4a93zy`, Linux 17.12.2026: `ultar-agentd` 99 Unit-Tests grün); davor `main` 8f224639 (Qwen4 im Helfer über llama.cpp, Zweig `doku/qwen4-helfer`, server3 .68; Helfer-Prüfung mit echtem Modell über den eigenen Rechenweg, Zweig `doku/helfer-pruefung`, server1 .17; vorher Code-Werkstatt – `workshop` und die Werkzeuge `code_*`, `win_inspect`, `rebuild_*`: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026, `ultar-agentd` 91 Unit-Tests grün; Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
+Stand: 24.12.2026 (Fenster vorn und Kennwortfelder 5.2a, `store_search` 5.5a, „Gewohnt“ 5.3b, Laden abwarten 11.24 a, Office und `send_file` unter dem Starter 5.9/5.12: Zweig `offen/w3-helfer`) / 23.12.2026 (wachsende Antwort, alles je Person, Reiter „Markierung“, Suche in allen Dokumenten, Quellen, Nachschlagen: Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d, Linux auf server1, `cargo test -p ultar-agentd` ganz grün; Dokument-Apps unter dem echten Starter: QEMU, `helfer-e2e.sh`) / 23.12.2026 (Werkzeug-Inventar, Dokument-Apps 5.11, Gründe ohne Modell-Antwort 5.1e, Injektionsprüfung mit echtem Modell, Datenschutz-Prüfung: Zweig `offen/prod-helfer` auf `main` e344c63c, Linux auf server3) / 21.12.2026 · geprüft gegen `main` 93c369e (FN-5, Zweig `offen/fn5-helfer`, Linux 21.12.2026: Gedächtnis über den Bus und Fälligkeit, `store_show`, `send_file` gegen den Übergabe-Code des Starters, Büro-Dienst `start = "on-call"`; `ultar-agentd` Unit-Tests, `tests/memory.rs`, `tests/send_file.rs` grün); davor 17.12.2026 `main` 5d2efbb (Werkzeug `calculate` mit fend-core, Zweig `claude/project-thread-4a93zy`, Linux 17.12.2026: `ultar-agentd` 99 Unit-Tests grün); davor `main` 8f224639 (Qwen4 im Helfer über llama.cpp, Zweig `doku/qwen4-helfer`, server3 .68; Helfer-Prüfung mit echtem Modell über den eigenen Rechenweg, Zweig `doku/helfer-pruefung`, server1 .17; vorher Code-Werkstatt – `workshop` und die Werkzeuge `code_*`, `win_inspect`, `rebuild_*`: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026, `ultar-agentd` 91 Unit-Tests grün; Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -50,7 +50,7 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 
 | Bereich | Werkzeuge (★ = die Person bestätigt vorher) |
 |---|---|
-| Apps | `list_apps`, `open_app`, `close_app`★, `store_show` (Store bei einer App oder den Aktualisierungen öffnen); App-Builder: `check_project`, `build_package`★, `install_package`★; Apps nach Wunsch aus Vorlagen: `app_start`, `app_change`, `app_templates`, `app_show`; `workshop` öffnet die Code-Werkstatt: `code_start`, `code_files`, `code_read`, `code_write`, `code_edit`, `code_search`, `code_test`, `code_build`, `win_inspect`, `win_analyze`, `rebuild_start`, `rebuild_note`, `rebuild_compare` (nur im Werkstatt-Modus in der Liste) |
+| Apps | `list_apps`, `open_app`, `close_app`★, `store_search` (im Katalog suchen), `store_show` (Store bei einer App oder den Aktualisierungen öffnen); App-Builder: `check_project`, `build_package`★, `install_package`★; Apps nach Wunsch aus Vorlagen: `app_start`, `app_change`, `app_templates`, `app_show`; `workshop` öffnet die Code-Werkstatt: `code_start`, `code_files`, `code_read`, `code_write`, `code_edit`, `code_search`, `code_test`, `code_build`, `win_inspect`, `win_analyze`, `rebuild_start`, `rebuild_note`, `rebuild_compare` (nur im Werkstatt-Modus in der Liste) |
 | Einstellungen | `settings_panels`, `settings_list`, `setting_get`, `setting_set` (heikle Bereiche ★) |
 | Netz | `network_status`, `wifi`, `bluetooth`, `airplane` |
 | Ton | `sound_status`, `set_volume`, `mute`, `media` |
@@ -62,17 +62,23 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 | Hilfe | `help`, `calculate`, `what_can_you_do`, `what_did_you_do` |
 | Bildschirm (dazu) | `see_screen` (Zustimmung je Blick) |
 | Dokumente | `office_tools`, `office_read`, `office_change`★ (Ultar Office); `file_open`, `file_read`, `file_search`, `sheet_write`★, `sheet_add`★, `doc_insert`★, `doc_replace`★ (Apps des Systems, seit 23.12.2026); `find_documents` (Suche in allen Dokumenten der Person), `web_lookup`★ (Nachschlagen im Netz) |
-| Abläufe | `flows`, `flow_save`, `flow_run`, `flow_delete`★ |
+| Abläufe | `flows`, `flow_save`, `flow_run`, `flow_delete`★; „Gewohnt“: `usual_save`, `start_usual`, `usual_delete`★ |
 | Gedächtnis und Aufgaben (Bereich Hilfe) | `remember`, `recall`, `forget`★, `task_add`, `tasks`, weitere (siehe unten) |
 | System | `updates`, `update_check`, `drivers`, `processes`, `services` (`src/toolbox_update.rs`, `toolbox_system.rs`, `toolbox_tasks.rs`) |
 
-Stand 23.12.2026: zusammen 85 Werkzeuge (`TOOLS` in `src/tools.rs`); Weg, Bestätigung und Bedingung je Werkzeug: „Werkzeug-Inventar“.
+Stand 24.12.2026: zusammen 90 Werkzeuge (`TOOLS` in `src/tools.rs`); Weg, Bestätigung und Bedingung je Werkzeug: „Werkzeug-Inventar“.
 
 `store_show app` (`src/toolbox_store.rs`, seit 21.12.2026, OFFEN-PLAN 5.5a) öffnet den Store über dessen eigenen
 Tiefenlink (`launcher.start store` mit `store://app/<id>` bzw. `store://updates`, wie „Details im Store“ der Hülle);
 die Kennung prüft die Regel des Katalogs (`valid_catalog_id`), sonst wird nichts geöffnet. Installieren,
 Aktualisieren und Entfernen bleiben Schritte der Person im Store (dessen Knöpfe, Bestätigung durch eine verwaltende
-Person); einen Katalog oder ein Paket erreicht der Helfer nicht.
+Person); ein Paket erreicht der Helfer nicht.
+
+`store_search words` (seit 24.12.2026, OFFEN-PLAN 5.5a) fragt den Hintergrunddienst des Stores (`store.search`,
+`ultar_bus::messages::store`, `apps/ultar-store/src/ask.rs`): höchstens acht Apps des signierten Katalogs, den der Dienst
+für die Aktualisierungen ohnehin geladen hat – mit Id, Name, Zweck, Herausgeber und (vom Starter) ob installiert. Eine
+Frage lädt nichts nach; vor dem ersten Laden (rund 90 s nach der Anmeldung) sagt der Dienst das. Der Vertrag hat keinen
+Aufruf zum Installieren. Was zurückkommt, sind Worte der Herausgeber, also Daten von außen.
 
 `calculate` (`src/calc.rs`, seit 17.12.2026) rechnet mit fend-core (MIT, github.com/printfn/fend,
 `#![forbid(unsafe_code)]`, ohne Abhängigkeiten, Version fest `=1.5.9`): Zahlen beliebiger Länge, Brüche, Prozent,
@@ -104,6 +110,7 @@ der Dienst lehnt dann nach der Bestätigung ab.
 |---|---|---|---|
 | `list_apps` | `launcher.list` | keine | – |
 | `open_app` | `launcher.start` | nach Daten von außen | – |
+| `store_search` | `store.search` | keine | Store |
 | `store_show` | `launcher.start` | nach Daten von außen | Store |
 | `close_app` | `launcher.stop` | immer | – |
 | `send_text` | `call.text` | immer | – |
@@ -111,6 +118,9 @@ der Dienst lehnt dann nach der Bestätigung ab.
 | `flow_save` | im Helfer | Auslöser außer „von Hand“, sonst nach Daten von außen | Ordner für Abläufe |
 | `flow_run` | im Helfer, dann die Wege seiner Schritte | nach Daten von außen | Ordner für Abläufe |
 | `flow_delete` | im Helfer | immer | Ordner für Abläufe |
+| `usual_save` | `launcher.list` | nach Daten von außen | Ordner für Abläufe |
+| `start_usual` | `launcher.start` | nach Daten von außen | Ordner für Abläufe |
+| `usual_delete` | im Helfer | immer | Ordner für Abläufe |
 | `check_project` | `appbuilder.check_project` | keine | App-Builder |
 | `build_package` | `appbuilder.build_package` | immer | App-Builder |
 | `install_package` | `appbuilder.install_package` | immer | App-Builder |
@@ -292,6 +302,14 @@ Die Handlungen, die PDF-Leser, Tabelle und Textverarbeitung im Manifest unter `[
 | `find_documents words` | `pdf.find`: der PDF-Leser hält in seinem eigenen Ordner einen Index über PDF, docx, xlsx, csv, txt und md in Dokumente, Downloads, Schreibtisch und Persönlicher Ordner (`docs/integration/ultar-pdf.md`). Der Helfer bekommt Ort, Stelle und einen Ausschnitt, als Daten von außen; ohne Frage, bei gesperrtem Bildschirm zu |
 | Quelle | `src/sources.rs` zählt, was in dieser Anfrage gelesen wurde. Die Liste unter der Antwort (`agent.says_sources`, mit Dokument und Seite, Blatt oder Adresse) schreibt der Helfer, nicht das Modell – eine erfundene Quelle kann dort nicht stehen. Dass der Satz davor stimmt, sagt sie nicht |
 | `web_lookup words` | gefährliches Werkzeug: **jedes Mal** fragt der Systemdialog mit den genauen Worten, die das Gerät verlassen; ohne Ja geht nichts hinaus. Der Browser (`ultar-web --helper`, Dienst `web`, Start auf Anfrage) sucht immer über Tor, nur https, nie an lokale Adressen; das Ergebnis ist Daten von außen |
+
+### „Gewohnt“ (`src/usual.rs`, seit 24.12.2026, OFFEN-PLAN 5.3b)
+
+`usual_save name` hält fest, welche Apps gerade ein Fenster offen haben (`launcher.list`, nur Ids, höchstens 20 je Name und
+20 Namen), `start_usual name` öffnet sie auf Bitte der Person wieder, `usual_delete`★ vergisst sie. Abgelegt je Person in
+`people/<name>/usual.json`. Nichts startet von selbst, und nach Daten von außen fragt wie bei jeder Änderung der
+Systemdialog. Nicht festgehalten werden Fensterplätze, Titel und Dokumente. Vorschläge („Machen / Nicht jetzt“) gibt es
+nicht: dafür fehlt die Tafel.
 
 ### Abläufe (`src/flows.rs`)
 
@@ -555,6 +573,15 @@ Dialog nur `Authorized`, ohne Bezug zur gezeigten Aktion).
   er zusätzlich `capture.look` (dieselbe Aufnahme als JPEG bis 512 KiB) und lässt sie mit `llm.see` beschreiben;
   das Bild geht nur an das lokale Modell, nie an ein Cloud-Modell, und wird nicht gespeichert. Ohne Text und ohne
   Bild-Modell: Fehler (das frühere Bildschirmfoto in „Bilder“ ist weg, seit 17.12.2026).
+- **Kennwörter in Apps** (seit 24.12.2026, OFFEN-PLAN 5.2a): ein Fenster, in dem ein Kennwort- oder PIN-Feld bedient wird,
+  ist in `CaptureMasked` ganz schwarz, samt seinen Popups – auch noch, wenn das Blatt des Helfers die Tastatur übernommen
+  hat, bis die Person in dem Fenster zu etwas anderem geht (`docs/COMPOSITOR.md`). Grundlage ist, was die App ohnehin
+  meldet (`TextInput`: Ultar-Apps, Browser-Seiten, Wayland-Apps); ein Geheimnis in einem gewöhnlichen Textfeld erkennt
+  das nicht.
+- **Fenster vorn** (`capture.focus`, das `sight.focus` des Plans H3): nach der Zustimmung bekommt das Modell zum Text auch
+  App und Titel des Fensters vorn. Der Compositor nennt nie ein Fenster, das er schwärzen würde; bei Sperre oder offenem
+  Systemdialog nennt er keines. `sight.tree`, `sight.at` und `sight.region` gibt es nicht: der Bedienbaum verlässt den
+  Prozess einer App heute nicht.
 - **Reiter Bildschirm** (`AskMode::Screen`, HL-1, 17.12.2026; `src/origin.rs`, `src/session_screen.rs`): fragt die
   Person am Gerät selbst (Super+Umschalt+H, Knopf „Was ist auf dem Bildschirm?“), öffnet der Dienst `see_screen`
   für diese eine Anfrage auch bei ausgeschaltetem `assistant.see_screen` – nie gesperrt, inkognito, per Sprache,
@@ -662,8 +689,8 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
 - **Dateien** suchen, auflisten, verschieben: die Bereiche der Person erreicht nur der Starter
   (`docs/integration/ultar-launcher.md`). Dokumente liest und ändert der Helfer über die Apps des Systems und Ultar
   Office; ohne Ort sucht `find_documents`.
-- **Store:** nur `store_show` (die Seite einer App oder die Aktualisierungen öffnen); suchen, installieren und
-  entfernen kann der Helfer nicht – dafür gibt es keinen Vertrag des Stores am Bus (OFFEN-PLAN 5.5a).
+- **Store:** `store_search` und `store_show`; installieren und entfernen kann der Helfer nicht, das bleibt ein Schritt der
+  Person im Store (OFFEN-PLAN 5.5a).
 - **Konten, Benutzer, WLAN-Netz mit Passwort beitreten, VPN**: bewusst nicht – Geheimnisse gehen nicht durch ein Modell.
 - Sprache: über `ultar-voiced` (`docs/integration/ultar-voiced.md`). Zwischenablage: nur über den Reiter „Markierung“, den die Person wählt.
 - Ohne Modell sagt der Helfer Zustände (Akku, Speicher, Geräte) als rohe englische Zeile.
@@ -708,6 +735,9 @@ Antwort wächst; nach „Stopp“ kommt nichts mehr), `tests/memory.rs` `each_pe
 Starter und Helfer; pdf, sheet und doc als signierte Pakete in ihren Zellen; Lesen fragt niemanden, geändert wird nur
 nach „Ja“, ein Weg nach oben aus den Orten wird abgelehnt, der Dienst endet nach 120 s und kommt wieder (`HELFER: ALLES OK`).
 Gegenprobe: ohne `bus` im Manifest rot. Ersatz sind dort Modell, Einstellungen und Systemdialog.
+Seit 24.12.2026 fährt derselbe Lauf (`examples/launchtest/office_send.rs`) auch den Dienst von Ultar Office mit seinem Manifest
+in der Zelle (5.9; ibisOffice ist ein Ersatzprogramm) und `send_file` über den Starter-Prozess (5.12; das Fenster „Dateien“
+und der Verbund sind Ersatz): Abbruch sendet nichts, sonst geht genau die gewählte Datei.
 
 Auslöser der Abläufe (OFFEN-PLAN 5.10; 21.12.2026, Linux auf server1, `cargo test -p ultar-agentd` ganz grün, 112
 Unit-Tests): `flows_tests.rs` (Lesen/Schreiben der Auslöser, Ordner genau – nicht darunter, nicht daneben; ohne
@@ -919,6 +949,8 @@ ohne diese Änderung scheitern (Programm des Office-Prüfstands fehlt im Bau auf
 
 ## Verlauf
 
+- 24.12.2026: Welle 3 – Laden des Modells abwarten (11.24 a), Kennwortfelder in Apps und `capture.focus` (5.2a),
+  `store_search` (5.5a), „Gewohnt“ ohne Oberfläche (5.3b), Office und `send_file` in `helfer-e2e.sh` (5.9, 5.12).
 - 23.12.2026: PROD-1, zweite Welle – wachsende Antwort (5.1b), alles Gemerkte je Person (5.3a), Reiter „Markierung“
   (5.2a), `find_documents`, `web_lookup` und Quellen unter der Antwort (5.3c), Platz der Figur (5.4),
   Dokument-Apps unter dem echten Starter in QEMU (5.11).

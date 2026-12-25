@@ -68,6 +68,28 @@ fn a_set_of_parts_unpacks_whole_from_any_part() {
     }
 }
 
+/// The set `tools/kern-test/rar_satz.py` makes for the run on the Ultar kernel is one
+/// this program reads (that script writes the parts itself, without a RAR program).
+#[test]
+fn the_set_of_the_kernel_run_is_whole() {
+    let root = Root::new();
+    let script =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/kern-test/rar_satz.py");
+    let made = std::process::Command::new("python3")
+        .arg(script)
+        .arg(root.path("documents"))
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    for chosen in ["satz.part1.rar", "satz.part3.rar"] {
+        let report = unpack(&root, chosen);
+        assert!(report.failed.is_empty(), "{chosen}: {:?}", report.failed);
+    }
+    let whole = std::fs::read(root.path("documents/satz/big.bin")).unwrap();
+    let want: Vec<u8> = (0..6144u32).map(|i| (i * 7 + i / 256) as u8).collect();
+    assert_eq!(whole, want);
+}
+
 #[test]
 fn an_old_style_set_unpacks_and_is_listed() {
     let data = noise(150 * 1024);

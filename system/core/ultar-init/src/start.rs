@@ -315,6 +315,7 @@ fn spawn(
         group: None,
         ready: ready.map(|(reader, _writer)| ReadyPipe::new(reader)),
         outputs,
+        last_line: None,
     })
 }
 

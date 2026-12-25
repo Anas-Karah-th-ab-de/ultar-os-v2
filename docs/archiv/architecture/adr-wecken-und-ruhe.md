@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Stufe 1, 02.12.2026); QEMU (Leichtschlaf im Kern, `schlaftest`); am Gerät ungeprüft
+Stand: 24.12.2026 (Wecker einer angehaltenen Gruppe, Zweig `offen/w3-kern`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Stufe 1, 02.12.2026); QEMU (Leichtschlaf im Kern, `schlaftest`); am Gerät ungeprüft
 
 Status: **angenommen; Stufe 1 gebaut; Leichtschlaf für Apps wird ausgeschaltet ausgeliefert (`rootfs/etc/ultar/launcher.toml`, `[sleep] enabled = false`) – `docs/OFFEN-PLAN.md` 3.2, 3.6, 1.2b** · gehört zu
 [dienste-bei-bedarf.md](dienste-bei-bedarf.md)
@@ -140,13 +140,17 @@ Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufe
     Starter sieht den Wegfall nicht (der Bus kennt kein „Sender weg“ für behaltene Themen). Die neue Oberfläche
     meldet beim Start neu; die Lücke ist die Dauer ihres Neustarts. Ein toter Tonserver ist unschädlich.
 - **Offen:**
-  - Halter „Ladevorgang“ (Netz-Zusage von `netd`, Abschnitt 4): der Eingang ist da (`Seen::Transfer`), niemand
-    liefert ihn. Bis dahin steht ein **Hochladen** eines angehaltenen Programms still, bis etwas für es ankommt
-    (ein Herunterladen weckt selbst und endet über die Drossel in „wach“).
+  - Halter „Ladevorgang“ (`Seen::Transfer`): niemand liefert ihn. **Seit 24.12.2026 steht ein Hochladen trotzdem nicht still:**
+    `ultar.wake` wird auch `1`, wenn eine Verbindung, die beim Anhalten nichts mehr annahm (64 KiB unterwegs), wieder
+    Platz hat (`groups/freeze.rs` `FULL`). Bei einem langen Hochladen greift danach die Drossel: das Programm bleibt wach.
   - Antippen der Benachrichtigung: kein eigener Weg im Starter. Erreicht das Antippen das Programm als
     Start-Anfrage oder als Daten auf seiner Verbindung, weckt es; ob der Dienst für fremde Programme es heute
     überhaupt weiterreicht, ist nicht geprüft.
-  - Wecken durch den gestellten Wecker des Programms; Meldung eines gedrosselten Programms in den Einstellungen
+  - *Gestellter Wecker (Kern gebaut 24.12.2026):* `ultar.wake` wird auch `1`, wenn ein Warten mit Frist oder ein `timerfd` der
+    Gruppe endet, das beim Anhalten noch mindestens 60 s vor sich hatte (`groups/freeze.rs` `ALARM_MS`, `proc/alarms.rs`);
+    kürzere Fristen sind Haushalt des Programms und wecken nicht. Der Starter behandelt das wie ankommende Daten (auch die Drossel).
+    `setitimer`/`alarm` zählen nicht mit.
+  - Meldung eines gedrosselten Programms in den Einstellungen
     (heute nur Journal); Messung am Gerät (auch: Signale an Stufe 1 in der angehaltenen Gruppe, Event-Socket als
     Nutzer 805, Verhalten von Wayland-Brücke und Compositor bei angehaltenem Programm).
   - Bis zum Einschalten bleibt ein fremdes Programm mit Hintergrund-Recht **wach** – es wird nicht behauptet,

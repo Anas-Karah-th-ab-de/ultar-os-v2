@@ -73,11 +73,61 @@ struct Job {
 /// A change made on a thread of its own: from the document's bytes to the new ones.
 pub(crate) type ChangeWork = Box<dyn FnOnce(Arc<Vec<u8>>) -> Result<Vec<u8>, &'static str> + Send>;
 
-/// The thread writing a change, and the signing service (`edit_sign.rs`).
+/// The thread writing a change, the one saving (`edit_save.rs`), and the signing service
+/// (`edit_sign.rs`).
 #[derive(Default)]
 pub(crate) struct Writing {
     job: Option<Receiver<Job>>,
+    pub saves: ultar_pick::Saves<()>,
     pub signer: Option<Arc<dyn crate::edit_sign::SignPort>>,
+}
+
+/// Where the person goes from the document shown.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) enum Leaving {
+    /// Nowhere.
+    #[default]
+    Stay,
+    /// The window closes.
+    Close,
+    /// Another document, which the person is asked for.
+    Open,
+    /// The document this entry names ([`App::open_entry`]).
+    Entry(String),
+}
+
+/// The states the document went through. Each change makes a state with a number of its own:
+/// the length of the bytes does not tell two of them apart (a note taken back after saving
+/// and another one of the same length look the same).
+#[derive(Default)]
+pub(crate) struct Steps {
+    /// The bytes' length and the state before each change (taken back from the end).
+    before: Vec<(usize, u64)>,
+    /// The state the window shows, the newest number given out, and the saved state.
+    pub now: u64,
+    last: u64,
+    pub saved: u64,
+}
+
+impl Steps {
+    /// A change was made to `base` bytes.
+    fn made(&mut self, base: usize) {
+        self.before.push((base, self.now));
+        self.last += 1;
+        self.now = self.last;
+    }
+
+    /// Takes the last change back: the length of the bytes before it.
+    fn back(&mut self) -> Option<usize> {
+        let (len, state) = self.before.pop()?;
+        self.now = state;
+        Some(len)
+    }
+
+    /// Whether there is nothing to take back.
+    pub fn is_empty(&self) -> bool {
+        self.before.is_empty()
+    }
 }
 
 /// The editing state of the window.
@@ -91,10 +141,7 @@ pub(crate) struct Edit {
     pub drawing: bool,
     /// The document's bytes with the changes so far (`None`: nothing changed yet).
     pub bytes: Option<Arc<Vec<u8>>>,
-    /// The bytes' length before each change (taken back from the end).
-    pub undo: Vec<usize>,
-    /// The length that is saved (the file's).
-    pub saved: usize,
+    pub steps: Steps,
     /// Where the document came from (where "save" writes) and how its file looked then.
     pub origin: Option<Origin>,
     pub writing: Writing,
@@ -104,7 +151,9 @@ pub(crate) struct Edit {
     /// Night mode.
     pub night: bool,
     engine: Option<TextEngine>,
-    pub close_after_save: bool,
+    /// Where the person wants to go from here, while a question, a change being written or a
+    /// save stands before it.
+    pub leave: Leaving,
     /// A finger that is down and has not moved yet (a tap on a field or a note).
     pub tap: Option<(u64, (f32, f32))>,
 }
@@ -120,7 +169,7 @@ impl Edit {
 
     /// There are changes that are not saved.
     pub fn dirty(&self) -> bool {
-        self.bytes.as_ref().is_some_and(|b| b.len() != self.saved)
+        self.steps.now != self.steps.saved
     }
 
     /// A change is being written.
@@ -246,14 +295,16 @@ impl App {
         self.edit.writing.job = None;
         match job.result {
             Ok(new) => {
-                if self.edit.bytes.is_none() {
-                    self.edit.saved = job.base;
-                }
-                self.edit.undo.push(job.base);
+                self.edit.steps.made(job.base);
                 self.show_bytes(Arc::new(new), job.page);
                 self.edit.status = Some(job.done);
             }
             Err(key) => self.edit.status = Some(key),
+        }
+        if self.edit.leave != Leaving::Stay && self.edit.ask.is_none() {
+            // asked to leave while the change was being written: it is not lost silently
+            let to = std::mem::take(&mut self.edit.leave);
+            return self.leave_doc(to);
         }
         self.rebuild()
     }
@@ -269,7 +320,10 @@ impl App {
         if self.edit.busy() {
             return Ok(());
         }
-        let (Some(len), Some(bytes)) = (self.edit.undo.pop(), self.edit.bytes.clone()) else {
+        let Some(bytes) = self.edit.bytes.clone() else {
+            return Ok(());
+        };
+        let Some(len) = self.edit.steps.back() else {
             return Ok(());
         };
         let cut = Arc::new(bytes.get(..len).unwrap_or(&bytes).to_vec());

@@ -1,6 +1,6 @@
 # Start, Update und Secure Boot
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Entwickler, Verantwortliche für Startkette und Updates
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler, Verantwortliche für Startkette und Updates
 
 ## Zweck
 
@@ -28,6 +28,7 @@ flowchart LR
 ```
 
 - Der Lader verweigert Kerne unter der **Rückfallgrenze**. Sie steht in einer UEFI-Variable und im TPM; es gilt der höhere Wert.
+  Das TPM übernimmt eine neue Grenze sofort ganz (QEMU, 24.12.2026; mit Intel PTT am Gerät offen, OFFEN-PLAN 7.26).
 - Der Kern hängt die Systempartition nur geprüft ein, jeder 4-KiB-Block einzeln.
 - Ein Messfehler mit vorhandenem TPM verhindert den Start.
 
@@ -69,6 +70,9 @@ tools/kern-test/seal-e2e.sh           # Datenschlüssel im TPM
 tools/kern-test/lebenszyklus.sh       # ganzer Ablauf auf einer Platte
 tools/geraet-lebenszyklus/            # derselbe Ablauf am Gerät
 ```
+
+Weitere Phasen am Gerät: `geraet` misst Kern, Schutz, Netz und Modell ohne Person am Gerät. `sitzung` öffnet für höchstens sechs Stunden SSH
+mit einem Schlüssel und Fernsteuerung; Aufträge laufen dabei als root. Danach wird der Zugang zurückgenommen.
 
 ## Vertiefung im Archiv
 

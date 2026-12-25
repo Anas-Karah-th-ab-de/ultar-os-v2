@@ -80,6 +80,19 @@ rm -rf "$WORK/data"
 python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.ext4"
 rm -f "$WORK/data.ext4"
 LOG="${LOG:-$WORK/foreign-e2e.log}"
+WINDOWS=0; if grep -q '^components=.*windows' "$AREA/linux/etc/ultar-runtime"; then WINDOWS=1; fi
+# Emulated (TCG), QEMU reads the stack of a far return as a kernel access (wine-kern.sh): with SMAP every Windows
+# program dies at its first `iretq`. Real processors and KVM do not. Without KVM the guest of a run with Wine has
+# no SMAP; which way it ran is said, because a verdict on Wine is worth more with KVM.
+if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+  export PATH="$PWD/tools/kern-test/kvm-shim:$PATH"
+  echo "foreign-e2e: KVM"
+elif [ "$WINDOWS" = 1 ] && [ -z "${CPU:-}" ]; then
+  export CPU="max,+smep,-smap"
+  echo "foreign-e2e: TCG, the guest without SMAP (QEMU's far return)"
+else
+  echo "foreign-e2e: TCG"
+fi
 QARGS="-drive file=$WORK/disk.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" \
   NETDEV="$NETDEV" SMP="${SMP:-2}" MEM="${MEM:-2048}" WAIT="${WAIT:-1500}" timeout 2400 python3 tools/kern-test/qtest.py "$WORK/esp.img" \
   ${FOREIGN_PRE:+"$FOREIGN_PRE"} "/bin/foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux $DEB_ARG $DEXARG $SOUNDARG $SOURCEARG" \
@@ -88,6 +101,10 @@ grep -aE "^FOREIGN" "$LOG" | tr -d '\r' || true
 tr -d '\r' <"$LOG" | awk '/FOREIGN-WINDOWS: start/{on=1} /FOREIGN-WINDOWS: end/{on=0}
   on && /noch nicht umgesetzt:/ {print "FOREIGN-WINDOWS: syscall " $NF}' || true
 if grep -aiqE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; grep -aiE -A5 "kernel panic|PANIK" "$LOG" | head -20; exit 1; fi
+# an area with Windows programs: they must have run, and well
+if [ "$WINDOWS" = 1 ] && ! grep -aq "^FOREIGN-WINDOWS: ALLES OK" "$LOG"; then
+  echo "FAIL  Windows programs"; exit 1
+fi
 if grep -aq "FOREIGN: ALLES OK" "$LOG"; then
   echo "ok    FOREIGN: ALLES OK"
 else

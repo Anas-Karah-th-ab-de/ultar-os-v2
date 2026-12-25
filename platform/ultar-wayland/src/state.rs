@@ -39,6 +39,8 @@ pub struct Pending {
     pub callbacks: Vec<WlCallback>,
     /// New subsurface position (applied with the parent's commit).
     pub position: Option<(i32, i32)>,
+    /// The part shown and its size, if it changes.
+    pub view: Option<crate::viewport::View>,
 }
 
 /// What the committed content is.
@@ -140,6 +142,10 @@ pub struct Surf {
     pub pending: Pending,
     /// Committed content.
     pub content: Option<Content>,
+    /// What of it is shown, and how large.
+    pub view: crate::viewport::View,
+    /// It has a viewport object.
+    pub has_viewport: bool,
     /// Its role.
     pub role: Role,
     /// Subsurfaces in stacking order.
@@ -158,6 +164,8 @@ impl Surf {
             client,
             pending: Pending::default(),
             content: None,
+            view: Default::default(),
+            has_viewport: false,
             role: Role::None,
             children: Vec::new(),
             callbacks: Vec::new(),

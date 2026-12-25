@@ -22,6 +22,8 @@ const ENOPROTOOPT: i64 = 92;
 pub enum Family {
     /// TCP or UDP over IPv4 (`stream`: TCP).
     Inet { stream: bool },
+    /// The same over IPv6 (and mapped IPv4).
+    Inet6 { stream: bool },
     Unix,
     /// Netlink and other kernel sockets.
     Kernel,
@@ -38,14 +40,19 @@ const IP: [u64; 16] = [1, 2, 6, 7, 8, 10, 11, 12, 13, 15, 24, 32, 33, 34, 35, 36
 /// timeout, low-water mark.
 const TCP: [u64; 14] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 18, 25, 37];
 
+/// `IPPROTO_IPV6`: hop limits, multicast, path MTU, errors, packet information, traffic class, address
+/// choice (`IPV6_V6ONLY` is acted on: `socket::set_only_v6`).
+const IPV6: [u64; 17] = [16, 17, 18, 19, 20, 21, 23, 24, 25, 33, 49, 51, 62, 66, 67, 70, 72];
+
 /// The answer to an option nothing in the kernel acts on: `Ok` for a wish, else `ENOPROTOOPT`.
 pub fn ignored(family: Family, level: u64, opt: u64) -> Result<(), i64> {
     let wish = match (level, family) {
         // a socket of the kernel: a filter there (libudev) only saves work, the reader looks again
         (1, Family::Kernel) => SOCKET.contains(&opt) || matches!(opt, 26 | 27),
         (1, _) => SOCKET.contains(&opt),
-        (0, Family::Inet { .. }) => IP.contains(&opt),
-        (6, Family::Inet { stream: true }) => TCP.contains(&opt),
+        (0, Family::Inet { .. } | Family::Inet6 { .. }) => IP.contains(&opt),
+        (41, Family::Inet6 { .. }) => IPV6.contains(&opt),
+        (6, Family::Inet { stream: true } | Family::Inet6 { stream: true }) => TCP.contains(&opt),
         // netlink's own: extended acknowledgements, strict checks, packet information, broadcast errors
         (270, Family::Kernel) => matches!(opt, 1..=5 | 8..=12),
         _ => false,

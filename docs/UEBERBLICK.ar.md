@@ -1,6 +1,6 @@
 # Ultar OS – نظرة عامة
 
-Status: 2026-12-24 · Based on: `main` 2fa720c9 · For: investors, partners, customers, new staff
+Status: 2026-12-25 · Based on: `main` 14af5f05 · For: investors, partners, customers, new staff
 
 <div dir="rtl">
 
@@ -43,7 +43,7 @@ Ultar OS نظام تشغيل مستقل من KM Code Craft، بنواة خاصة
 | المساعد بنموذج لغوي محلي | الجهاز (يجيب)، والحماية من الأوامر المدسوسة مختبرة على Linux |
 | برامج Linux وWindows داخل خلايا | QEMU، برامج محددة |
 | برامج Android | بيئة التشغيل تبدأ في QEMU، ولم تُثبت بتطبيق حقيقي |
-| ترابط عدة أجهزة | اختبارات على Linux، ولم يُثبت بين جهازين حقيقيين |
+| ترابط عدة أجهزة | QEMU بجهازين افتراضيين، 24.12.2026، ولم يُثبت بين جهازين حقيقيين |
 
 ## مدى النضج
 

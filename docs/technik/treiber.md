@@ -1,6 +1,6 @@
 # Treiber
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Treiberentwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Treiberentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -24,6 +24,9 @@ Ein Treiber verarbeitet Daten fremder Hardware. Ein Fehler darin soll nur dieses
 
 Welche Geräte außerhalb des Kerns laufen, legen `drivers::USER_MODE` und die Datei `\ultar\treiberprozess` auf der Startpartition fest.
 Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel nicht mehr frei.
+
+Antwortet ein NVMe-, AHCI- oder xHCI-Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird
+(QEMU, 24.12.2026). Für HDA und Netzkarten fehlt das noch (OFFEN-PLAN 7.18).
 
 ## Einen Treiber bauen
 
@@ -49,6 +52,8 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 tools/kern-test/pci-griff.sh          # Geräte-Handle, auch mit AMD-Vi
 tools/kern-test/iommu-fehler.sh       # DMA-Fehler
 tools/kern-test/treiber-recovery.sh   # Absturz, Hänger, Unsinn, Leck
+tools/kern-test/treiber-abbau.sh      # Treiber abmelden und wieder anmelden
+tools/kern-test/platten-fehler.sh     # Neustart nach Zeitablauf
 tools/kern-test/netz-treiber.sh       # ebenso usb-, ton-, platten-, anzeige-treiber.sh
 ```
 

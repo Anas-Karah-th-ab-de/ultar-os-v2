@@ -111,6 +111,8 @@ pub struct Opened {
     pub format: Format,
     /// How the file looked when it was read (`None`: not read from a path).
     pub stamp: Option<ultar_office::stamp::Stamp>,
+    /// What the file holds that a save here loses (`ultar_office::xlsx::lossy_features`).
+    pub lossy: Vec<&'static str>,
 }
 
 /// The separator of delimited text: the one that is most frequent in the first line.
@@ -142,6 +144,7 @@ pub fn read_bytes(name: &Path, bytes: &[u8]) -> Result<Opened, DocError> {
                 book,
                 format: Format::Xlsx,
                 stamp: None,
+                lossy: xlsx::lossy_features(bytes),
             }),
             Err(e) if e == xlsx::TOO_LARGE => Err(DocError::TooBig),
             Err(_) => Err(DocError::Damaged),
@@ -165,6 +168,7 @@ pub fn read_bytes(name: &Path, bytes: &[u8]) -> Result<Opened, DocError> {
             eol,
         },
         stamp: None,
+        lossy: Vec::new(),
     })
 }
 
@@ -181,19 +185,6 @@ pub fn read_from(file: &mut impl std::io::Read, name: &str) -> Result<Opened, Do
         .map_err(|e| DocError::of(&e))?
         .ok_or(DocError::TooBig)?;
     read_bytes(Path::new(name), &bytes)
-}
-
-/// Saves `wb` into the file that was handed over: whole or not at all (the launcher moves
-/// a finished copy onto the file, [`ultar_pick::Kept::save`]).
-pub fn save_into(
-    kept: &mut ultar_pick::Kept,
-    wb: &Workbook,
-    format: Format,
-    active: usize,
-) -> Result<Saved, DocError> {
-    let (bytes, saved) = write_bytes(wb, format, active)?;
-    kept.save(&bytes).map_err(|e| DocError::of(&e))?;
-    Ok(saved)
 }
 
 /// Opens `path`.
@@ -270,6 +261,23 @@ pub fn write_bytes(
 /// Writes `bytes` to `path` through a temporary file in the same folder and a rename.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), DocError> {
     ultar_office::replace::replace(path, bytes).map_err(|e| DocError::of(&e))
+}
+
+/// Where the original of `path` is kept: `<name>.original.<ending>` beside it.
+pub fn original_of(path: &Path) -> std::path::PathBuf {
+    let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
+    let (stem, ending) = (part(path.file_stem()), part(path.extension()));
+    path.with_file_name(format!("{stem}.original.{ending}"))
+}
+
+/// Keeps the workbook at `path` as [`original_of`] it (once): it holds parts a save here loses.
+pub fn keep_original(path: &Path) -> Result<(), DocError> {
+    let copy = original_of(path);
+    if std::fs::symlink_metadata(&copy).is_ok() {
+        return Ok(());
+    }
+    let bytes = std::fs::read(path).map_err(|e| DocError::of(&e))?;
+    write_atomic(&copy, &bytes)
 }
 
 /// Saves `wb` to `path`.

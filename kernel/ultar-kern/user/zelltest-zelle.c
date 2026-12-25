@@ -67,6 +67,26 @@ static void cell_escape_files(void) {
     check("Zelle: geerbte offene DATEI bleibt lesbar (Übergabe)", read(outside_file, b, 10) == 10 && !memcmp(b, "Willkommen", 10));
 }
 
+/* how often the directory at `path` lists `name` */
+static int listed(const char *path, const char *name) {
+    DIR *d = opendir(path);
+    int n = 0;
+    for (struct dirent *e; d && (e = readdir(d));) n += !strcmp(e->d_name, name);
+    if (d) closedir(d);
+    return n;
+}
+
+/* a directory in memory lists its links like files, only its own, and is not empty with nothing but one */
+static void cell_links_listed(void) {
+    check("Zelle: Verknüpfungen im Verzeichnis gelistet (readdir), nur die eigenen",
+          mkdir("/vz", 0755) == 0 && mkdir("/vz/tief", 0755) == 0 && put_file("/vz/datei", "x") == 0 && symlink("datei", "/vz/zeiger") == 0 &&
+              symlink("nirgends", "/vz/tief/leer") == 0 && listed("/vz", "zeiger") == 1 && listed("/vz", "datei") == 1 && listed("/vz", "leer") == 0 &&
+              listed("/vz/tief", "leer") == 1);
+    denied("Zelle: rmdir eines Verzeichnisses mit nur einer Verknüpfung", rmdir("/vz/tief"), ENOTEMPTY);
+    check("Zelle: nach dem Löschen der Verknüpfungen weg", unlink("/vz/tief/leer") == 0 && listed("/vz/tief", "leer") == 0 && rmdir("/vz/tief") == 0 &&
+                                                               unlink("/vz/zeiger") == 0 && unlink("/vz/datei") == 0 && rmdir("/vz") == 0);
+}
+
 /* positive: ordinary file work inside the cell */
 static void cell_files_work(void) {
     char b[64] = {0};
@@ -261,6 +281,7 @@ int cell_main(void) {
     cell_enter_root();
     cell_escape_files();
     cell_files_work();
+    cell_links_listed();
     cell_escape_pids();
     cell_processes_work();
     sub(cell_noexec);

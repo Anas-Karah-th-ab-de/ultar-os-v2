@@ -120,6 +120,34 @@ pub struct SizeLimits {
     pub max: (u32, u32),
 }
 
+/// Kind code of a password field (`ultar-ime` `Purpose::code`).
+pub const PASSWORD_FIELD: u8 = 2;
+/// Kind code of a PIN field.
+pub const PIN_FIELD: u8 = 3;
+
+/// What a client tells about the text field that is typed in (`Request::TextInput`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Field {
+    /// A text field wants the on-screen keyboard (its kind).
+    pub kind: Option<u8>,
+    /// A password or PIN is on the surface: the helper does not see it (OFFEN-PLAN 5.2a).
+    pub secret: bool,
+}
+
+impl Field {
+    /// The client says that a field of `kind` is typed in now (`None`: none). `typing`: the
+    /// surface has the keyboard. A password field that only lost the keyboard – to the helper's
+    /// own sheet, say – may still show its secret: it stays one until the person goes on to
+    /// something else in the same window.
+    pub fn set(&mut self, kind: Option<u8>, typing: bool) {
+        self.secret = match kind {
+            Some(kind) => matches!(kind, PASSWORD_FIELD | PIN_FIELD),
+            None => self.secret && !typing,
+        };
+        self.kind = kind;
+    }
+}
+
 /// A surface of a client.
 #[derive(Debug)]
 pub struct Surface {
@@ -149,8 +177,8 @@ pub struct Surface {
     pub configure_acked: u32,
     /// Scale of each configure serial sent and not yet acknowledged.
     pub configure_scales: Vec<(u32, u32)>,
-    /// A text field of this surface wants the on-screen keyboard (purpose).
-    pub text_input: Option<u8>,
+    /// The text field of this surface that is typed in.
+    pub field: Field,
     /// The last committed buffer was shared memory (not inline pixels).
     pub shared: bool,
 }
@@ -172,7 +200,7 @@ impl Surface {
             configure_sent: 0,
             configure_acked: 0,
             configure_scales: Vec::new(),
-            text_input: None,
+            field: Field::default(),
             shared: false,
         }
     }

@@ -2,7 +2,7 @@
 
 > **Archiv (Stand 24.12.2026) – wird nicht gepflegt.** Geltende Dokumente: [docs/README.md](../../README.md)
 
-Stand: 23.12.2026 (Controller ohne Antwort, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: AX88179/RTL8153, NCM-Bündeln, Ton 24/32 Bit mit Rückmeldung; Linux) / 21.12.2026 (CDC-NCM und USB-Audio-Klasse 2.0 im Prozess, Zweig `offen/fn4-treiber`, Linux: Rechner-Tests, clippy; nicht in QEMU) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 24.12.2026 (Abziehen eines Sticks, Zweig `offen/w3-kern`) / 23.12.2026 (Controller ohne Antwort, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: AX88179/RTL8153, NCM-Bündeln, Ton 24/32 Bit mit Rückmeldung; Linux) / 21.12.2026 (CDC-NCM und USB-Audio-Klasse 2.0 im Prozess, Zweig `offen/fn4-treiber`, Linux: Rechner-Tests, clippy; nicht in QEMU) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -52,8 +52,9 @@ im Voraus (`src/eingabe.rs`): seit er eine Platte treiben kann, darf er später 
 höchstens 4 KiB und `SYNCHRONIZE CACHE`. Der wartende Kern lässt den Prozess auf sich laufen; dort darf er nur
 Aufrufe auf dem Handle, auf seiner Ausgabe und auf schon offenen Eingabeknoten machen (`lend::may`). Deshalb
 bedient die Schleife Plattenaufträge zuerst, bleibt der Prozess einfädig und sind die Eingabeknoten vorab offen.
-Abgezogen: die Platte bleibt in der Blockschicht, Aufträge enden sofort mit Fehler; wieder eingesteckt (gleiche
-Größe) geht es weiter.
+Abgezogen (seit 24.12.2026, OFFEN-PLAN 9.10d): der Prozess meldet es dem Kern (`UPCI_BLK_DETACH`), die Einhängungen
+verschwinden, Zugriffe enden sofort mit Fehler; wieder eingesteckt ist es eine neue Platte (vorher blieb die alte stehen und
+lief mit gleicher Größe weiter – auch wenn es ein anderer Stick war).
 
 **Tonkarte (18.12.):** Eine Karte der Audio-Klasse 1.0 (Headset, USB-Lautsprecher, Mikrofon) meldet der Prozess über
 die Tonbrücke an; der Knoten bleibt im Kern: `/dev/ultar/pcm-usb<N>`, ohne Ausgabe `mic-usb<N>` (bis 21.12.2026 nur
@@ -75,7 +76,8 @@ Lesen ein ganzes Bild, nur das neueste. Erst wenn ein Programm öffnet, handelt 
 (15 Bilder je Sekunde), wählt die Einstellung, die die verlangte Nutzlast trägt und die der Controller gewährt,
 und hält 64 Übertragungen bereit; nur jede achte meldet sich mit einer Unterbrechung. Ein Bild entsteht aus den
 Nutzlasten bis zum Ende-Bit oder Wechsel der Bildkennung; ein verlorenes Stück, das Fehlerbit, mehr als 1 MiB oder
-kein JPEG-Anfang verwerfen es. Der Kern prüft nur Länge und JPEG-Anfang; das Bild entschlüsselt das Programm, das
+kein JPEG-Anfang verwerfen es. Kameras mit Bulk- statt isochronem Endpunkt gehen seit 24.12.2026 ebenso (`uvc.rs`
+`Payload`: eine Nutzlast über mehrere Übertragungen; wie `gen_xhci/uvc_bulk.rs` im Kerntreiber). Der Kern prüft nur Länge und JPEG-Anfang; das Bild entschlüsselt das Programm, das
 es liest. Abgezogen: abgemeldet, der Knoten verschwindet. Eine Kamera je Controller; der Kerntreiber geht vor.
 
 **Bluetooth (18.12.):** Einen Bluetooth-Controller (Klasse e0/01/01) meldet der Prozess über die Bluetooth-Brücke
@@ -199,8 +201,9 @@ Größe, Sense, Aufträge prüfen und in Befehle schneiden; Bluetooth: Schnittst
   Controller; am Beelink (Intel AX/BE, Firmware nötig) zu prüfen. Ein zweiter Controller bleibt unbedient. Es fehlt noch
   DisplayLink (`gen_xhci/dl3`, Dock-Bildschirme); erst danach kann der Prozess Vorgabe werden.
 * Kamera: der Strom im Prozess (Probe/Commit, isochroner Empfang, Bildzusammenbau am Gerät) ist geschrieben, aber
-  nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keine USB-Kamera; am Beelink mit
-  C920 zu prüfen. Zwei Kameras an einem Controller: die zweite bleibt unbedient.
+  nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt; am Beelink mit C920 zu prüfen. Der
+  Kerntreiber lief am 24.12.2026 in QEMU gegen eine nachgestellte Kamera (`tools/kern-test/kamera-usb.py` über
+  usbredir, isochron und bulk, `kamera-e2e.sh` mit `KAMERA_EMU`), der Prozess noch nicht. Zwei Kameras an einem Controller: die zweite bleibt unbedient.
 * Tonkarte: Aufnahme nur im Rechner-Test der Umrechnung belegt (QEMUs `usb-audio` hat keinen Eingang); echtes Headset
   am Gerät; höchstens vier Karten zusammen (`svcdev/pci/ton.rs` `MAX_USB`; mehrere zugleich am Gerätegriff nicht geprüft); High-Speed-Karten mit mehreren
   Paketen je Mikrorahmen geschrieben, nicht geprüft; Audio-Klasse 2.0 nur mit Rechner-Tests (siehe oben); ein Knoten ohne

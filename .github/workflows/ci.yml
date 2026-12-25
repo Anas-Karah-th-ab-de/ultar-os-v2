@@ -123,11 +123,11 @@ jobs:
 
       - name: Parts of others have an entry, firmware has its licence text
         if: ${{ !cancelled() }}
-        run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && bash tools/vm/test-firmware.sh
+        run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && bash tools/vm/test-firmware.sh && bash tools/vm/test-ohne-verbund.sh
 
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
         if: ${{ !cancelled() }}
-        run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/letzter_erfolg.py --selbsttest && python3 -I tools/ci/minuten.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest && python3 -I tools/ci/nachweise.py --selbsttest && python3 -I tools/ci/nachweise.py
+        run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/letzter_erfolg.py --selbsttest && python3 -I tools/ci/minuten.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest && python3 -I tools/ci/nachweise.py --selbsttest && python3 -I tools/ci/nachweise.py && bash tools/ci/test-reste-beenden.sh && python3 -I tools/angriffstest/vergleich.py selbsttest
 
       - name: Fixed .vmdk content id (short ids of qemu-img, vmware-vm.py selftest)
         if: ${{ !cancelled() }}
@@ -139,7 +139,7 @@ jobs:
 
       - name: A red ART self-test stops packing „Android-Apps“ (OFFEN-PLAN 2.18)
         if: ${{ !cancelled() }}
-        run: sh tools/foreign/test-art-selftest.sh
+        run: sh tools/foreign/test-art-selftest.sh && sh tools/foreign/test-wine-prefix.sh
 
       - name: Rule report (JSON)
         if: always()
@@ -164,6 +164,7 @@ jobs:
       actions: read   # the last CI runs that passed (gh run list)
     outputs:
       test: ${{ steps.choose.outputs.test }}
+      pakete: ${{ steps.choose.outputs.pakete }}
       design: ${{ steps.choose.outputs.design }}
       static: ${{ steps.choose.outputs.static }}
       sign_chain: ${{ steps.choose.outputs.sign_chain }}
@@ -329,6 +330,8 @@ jobs:
       - name: Signing chain as the delivery runs it (update and installation media)
         run: |
           CHAIN=delivery ULTAR_TOOLS=$RUNNER_TEMP/dtools bash tools/release/sign-chain-staging.sh | tee out/sign-chain-delivery.log
+          VERITY_UNTER=1 CHAIN=delivery ULTAR_TOOLS=$RUNNER_TEMP/dtools bash tools/release/sign-chain-staging.sh | tee out/sign-chain-verity.log
+          grep -q "^SIGN-CHAIN-STAGING: ALLES OK" out/sign-chain-verity.log
           grep -q "^SIGN-CHAIN-STAGING: ALLES OK" out/sign-chain-delivery.log
 
       - name: Store delivery (four store releases, device check, refusals)
@@ -450,11 +453,21 @@ jobs:
           # Room for the workspace tests that follow (the toolchain is a few GiB).
           rm -rf "$RUNNER_TEMP/werkstatt-rust"
 
+      # A single pull request: the tests of the crates its change reaches (betroffen.py `test_packages`, OFFEN-PLAN 1.11); its
+      # train, main and the nightly run test the whole workspace. Clippy and `cargo check` above always see all of it.
       - name: Tests
+        env:
+          PAKETE: ${{ needs.changes.outputs.tiefe != 'voll' && needs.changes.outputs.pakete || '' }}
         run: |
-          cargo test --locked $WORKSPACE --exclude ultar-shell
+          wahl=$(printf ' %s ' "$PAKETE" | sed 's/ -p ultar-llm / /; s/ -p ultar-shell / /')
+          if [ -z "$PAKETE" ]; then
+            cargo test --locked $WORKSPACE --exclude ultar-shell
+          elif [ -n "${wahl// /}" ]; then
+            echo "tests of the crates this change reaches:$wahl"
+            cargo test --locked $wahl
+          fi
           # The old shell (to be replaced in P5) has tests that share process-wide state: run them one at a time.
-          cargo test --locked -p ultar-shell -- --test-threads=1
+          case " ${PAKETE:--p ultar-shell} " in *" -p ultar-shell "*) cargo test --locked -p ultar-shell -- --test-threads=1 ;; esac
 
   supply-chain:
     # PRE-PRODUCTION-READY P7.6/P7.7 (docs/archiv/integration/release.md, "Supply chain"): known vulnerabilities,

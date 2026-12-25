@@ -1,0 +1,61 @@
+#!/bin/sh
+# Prüft am Gerät, womit der Helfer rechnet (OFFEN-PLAN 3.17, 4.5b, 5.1c, 5.1d, 5.1f). Läuft in Ultar als root, nur busybox:
+#
+#   ssh root@<geraet> sh -s < tools/helfer/geraet-modell.sh
+#
+# Liest nur; einzige Wirkung ist eine kurze Frage an den Modell-Dienst, falls er läuft (lädt das Modell, bis zu einigen
+# Minuten). Je Zeile OK, FEHLER oder UNGEPRUEFT mit Grund; am Ende die Zahl der Fehler (auch als Rückgabewert).
+# WURZEL=<ordner>: statt des Geräts ein nachgebauter Baum (Probe des Skripts).
+R=${WURZEL:-}; F=0
+ok() { echo "OK          $*"; }
+nein() { echo "FEHLER      $*"; F=$((F + 1)); }
+offen() { echo "UNGEPRUEFT  $*"; }
+
+if [ -x "$R/usr/bin/ultar-llm" ]; then ok "5.1c Programm: $("$R/usr/bin/ultar-llm" version 2>/dev/null </dev/null)"; else nein "5.1c /usr/bin/ultar-llm fehlt"; fi
+if [ -f "$R/etc/ultar/services/llm.toml" ]; then ok "5.1c Dienstdatei llm.toml"; else nein "5.1c /etc/ultar/services/llm.toml fehlt"; fi
+
+# /pkg zeigt genau einen Ordner (Kern, fs.rs `packages`): den des Abbilds, bei Entwicklerzugang zuerst /data/pkg
+p=$(ls "$R/data/pkg" 2>/dev/null | tr '\n' ' '); a=$(ls "$R/usr/lib/ultar/pkg" 2>/dev/null | tr '\n' ' '); q=$(ls "$R/pkg" 2>/dev/null | tr '\n' ' ')
+if [ -z "$q" ]; then nein "5.1f /pkg ist leer (Abbild: '$a', /data/pkg: '$p')"
+elif [ "$q" = "$a" ]; then ok "5.1f /pkg zeigt die Pakete des Abbilds: $q"
+elif [ "$q" = "$p" ]; then ok "5.1f /pkg zeigt /data/pkg: $q"
+else nein "5.1f /pkg zeigt '$q', das Abbild hat '$a', /data/pkg '$p'"; fi
+
+GPU=nein; AVX=nein
+if [ -x "$R/usr/lib/ultar/llm-gpu/ultar-llm" ]; then
+  if [ -e "$R/pkg/grafik-laufzeit/lib/libvulkan.so.1" ] && [ -e "$R/pkg/grafik-laufzeit/lib/ld-linux-x86-64.so.2" ]; then
+    ok "5.1d Bau für die Grafikeinheit und grafik-laufzeit da"; GPU=ja
+  else offen "5.1d Bau für die Grafikeinheit da, Paket grafik-laufzeit fehlt"; fi
+else nein "5.1d /usr/lib/ultar/llm-gpu/ultar-llm fehlt im Abbild"; fi
+if [ -x "$R/usr/lib/ultar/llm-avx2/ultar-llm" ]; then
+  if "$R/usr/bin/ultar-llm" info 2>/dev/null </dev/null | grep -q avx2; then ok "3.17 AVX2-Bau da, Prozessor und Kern tragen AVX2"; AVX=ja
+  else ok "3.17 AVX2-Bau da; dieses Gerät bleibt beim einfachen Bau"; fi
+else nein "3.17 /usr/lib/ultar/llm-avx2/ultar-llm fehlt im Abbild"; fi
+
+# welcher Bau läuft: der Dienst übergibt beim Start (exec); verglichen wird der Inhalt der Datei hinter dem Prozess, denn
+# readlink auf /proc/<fremd>/exe beantwortet der Ultar-Kern nicht
+P=
+for d in "$R"/proc/[0-9]*; do
+  [ "$(cat "$d/comm" 2>/dev/null)" = ultar-llm ] && P=${d##*/}
+done
+if [ -z "$P" ]; then
+  offen "4.5b, 3.17 der Modell-Dienst läuft nicht (Einstellungen > Assistent einschalten, Modell in /data/ultar/models)"
+else
+  B=unbekannt
+  for f in /usr/bin/ultar-llm /usr/lib/ultar/llm-avx2/ultar-llm /usr/lib/ultar/llm-gpu/ultar-llm; do
+    cmp -s "$R/proc/$P/exe" "$R$f" && B=$f
+  done
+  WILL=/usr/bin/ultar-llm; [ $AVX = nein ] || WILL=/usr/lib/ultar/llm-avx2/ultar-llm
+  [ $GPU = nein ] || WILL=/usr/lib/ultar/llm-gpu/ultar-llm
+  if [ "$B" = "$WILL" ]; then ok "3.17/5.1d es läuft $WILL"; else nein "3.17/5.1d es läuft $B, erwartet $WILL"; fi
+  v=$(cat "$R/proc/ultar/gpu_busy_ns" 2>/dev/null || echo 0); t=$(date +%s)
+  if "$R/usr/bin/ultar-llm" ask "Antworte mit einem Wort: Hallo. /no_think" --endpoint unix:/run/ultar/llm/llm.sock </dev/null >/dev/null 2>&1; then
+    ok "Antwort des Dienstes nach $(($(date +%s) - t)) s"
+    n=$(cat "$R/proc/ultar/gpu_busy_ns" 2>/dev/null || echo 0)
+    if [ $GPU = nein ]; then offen "4.5b ohne Bau für die Grafikeinheit"
+    elif [ "$n" -gt "$v" ]; then ok "4.5b Grafikeinheit rechnete $(((n - v) / 1000000)) ms"
+    else nein "4.5b die Grafikeinheit rechnete nicht"; fi
+  else nein "4.5b der Dienst antwortet nicht"; fi
+fi
+echo "GERAET-MODELL: $F Fehler"
+exit "$F"

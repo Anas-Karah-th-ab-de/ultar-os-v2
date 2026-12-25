@@ -3,13 +3,56 @@
 
 use crate::app::{App, Ask, Out};
 use crate::doc::Doc;
+use crate::edit::{EditAsk, Leaving};
 use crate::layout::Layout;
 use crate::place::{self, ReadError};
 use ultar_ui::ui::UiError;
 
 impl App {
-    /// Opens the file `entry` names (a `files://` URI or `area/name` path).
+    /// Leaves the document shown for `to`: at once, or – with changes that are not saved –
+    /// after the question about them. A change or a save that is under way is waited for
+    /// first; asked for the same a second time the window does not wait any more.
+    pub(crate) fn leave_doc(&mut self, to: Leaving) -> Result<(), UiError> {
+        let again = self.edit.leave == to;
+        if self.edit.busy() && !again {
+            self.edit.leave = to;
+            return Ok(());
+        }
+        if !self.edit.dirty() {
+            self.edit.leave = Leaving::Stay;
+            return self.go(to);
+        }
+        self.edit.leave = to;
+        let now = self.edit.steps.now;
+        if self.edit.ask.is_none() && !again && self.edit.writing.saves.covers(now, ()) {
+            return Ok(());
+        }
+        self.ask = None;
+        self.edit.ask = Some(EditAsk::Leave);
+        self.rebuild()
+    }
+
+    /// Goes where the person wanted; what is not saved is given up (for another document only
+    /// once it comes: a cancelled picker leaves the changes here).
+    pub(crate) fn go(&mut self, to: Leaving) -> Result<(), UiError> {
+        match to {
+            Leaving::Stay => Ok(()),
+            Leaving::Close => {
+                self.out.push(Out::Close);
+                Ok(())
+            }
+            Leaving::Open => self.ask_file(),
+            Leaving::Entry(entry) => self.show_entry(&entry),
+        }
+    }
+
+    /// Opens the file `entry` names (a `files://` URI or `area/name` path); changes that are
+    /// not saved are asked about first.
     pub fn open_entry(&mut self, entry: &str) -> Result<(), UiError> {
+        self.leave_doc(Leaving::Entry(entry.to_owned()))
+    }
+
+    fn show_entry(&mut self, entry: &str) -> Result<(), UiError> {
         self.ask = None;
         let doc = match place::uri_of_entry(entry) {
             Some(uri) => App::open(Some(&uri), &self.areas),
@@ -24,8 +67,13 @@ impl App {
         self.system.picker = available;
     }
 
-    /// "Open": the system picker when the window has one, else the question for an address.
+    /// "Open": another document; changes that are not saved are asked about first.
     pub(crate) fn ask_open(&mut self) -> Result<(), UiError> {
+        self.leave_doc(Leaving::Open)
+    }
+
+    /// The system picker when the window has one, else the question for an address.
+    fn ask_file(&mut self) -> Result<(), UiError> {
         if self.system.picker {
             self.ask = None;
             self.out.push(Out::PickOpen);
@@ -45,6 +93,11 @@ impl App {
     pub fn pick_failed(&mut self) -> Result<(), UiError> {
         if self.edit.status == Some("pdf.edit.save_as") {
             self.edit.status = Some("pdf.edit.error.save");
+            self.edit.leave = Leaving::Stay;
+            return self.rebuild();
+        }
+        if self.edit.dirty() {
+            // the changed document stays on the screen, it is not saved anywhere yet
             return self.rebuild();
         }
         self.open_failed(ReadError::Denied)

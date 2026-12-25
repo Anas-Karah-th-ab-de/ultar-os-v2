@@ -16,6 +16,13 @@ Das Programm ist für den Ultar-Kern gebaut (Linux-ABI, glibc, Vulkan dynamisch 
 `/pkg/grafik-laufzeit`, kein `target-cpu=native`, kein AVX-Zwang, Geschwindigkeit unabhängig von mehreren CPU-Fäden,
 Warten auf die Grafik nur über Fences).
 
+**Laufzeit im Abbild (seit 24.12.2026).** `make-vmware.sh` legt mit `GPU_RUNTIME` Lader, C-Bibliothek, Vulkan-Lader und
+Mesas Intel-Treiber des Pakets `grafik-laufzeit` samt Lizenztexten in die geprüfte Systempartition
+(`/usr/lib/ultar/pkg/grafik-laufzeit`), der Kern zeigt den Ordner unter `/pkg` (`fs::packages`; mit Entwicklerzugang gehen
+`/data/pkg` und andere Platten vor). `build-release.sh` nimmt die Laufzeit aus den Teilen von Ultar Office und bricht ohne sie
+ab. `ultar-llm` übergibt nur, wo es `/dev/dri/renderD128` gibt und der Prozessor x86-64-v3 kann (`gpubuild.rs`); sonst rechnet
+der Bau für AVX2 oder der für jeden PC. Vorher lag der Grafik-Bau im Release, aber keine Laufzeit dafür: er lief nie.
+
 ## Aufbau
 
 | Teil | Datei | Inhalt |
@@ -929,7 +936,7 @@ deshalb ein Test. `ultar-llm bench` am Echo-Modell: JSON-Antwort mit Wächter 37
 Anfrage mit demselben System-Prompt 100 von 162 Token wiederverwendet. Unit-Tests in `ultar-llm`: Wächter (5),
 Ziehen (3), Regel (3), Rechenkern-Wahl (1).
 
-**Am Gerät zu messen** (Bau mit Grafikeinheit, Paket `grafik-laufzeit`): `ultar-llm bench --tokens 128` (Rechenkern
+**Am Gerät zu messen** (Bau mit Grafikeinheit, Laufzeit im Abbild): `ultar-llm bench --tokens 128` (Rechenkern
 infer, drei Läufe) und zum Vergleich `--engine llama`; `ultar-infer bw` (Bandbreite unter Ultar).
 
 ### Teil F – Tempo auf server1 (13.12.2026, Zweig `offen/5.1g-tempo`)

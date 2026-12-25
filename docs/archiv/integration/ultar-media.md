@@ -25,8 +25,9 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
   is decoded by `zune-jpeg` (0.5, pure Rust, already the apps' JPEG decoder; at most 8192 a side
   and 16 M pixels, a picture at most 16 MiB). Every picture is a key picture: moving is exact. The
   rate comes from the stream header (else the main header, else 30 a second).
-- `sink.rs`: a media stream of `ultar-audiod` (`ultar-audio-stream`); without a sound server the
-  clock still runs (the file plays silently).
+- `sink.rs`: a media stream of `ultar-audiod` (`ultar-audio-stream`) at the app's own socket
+  (`/run/ultar/audio/app.media.sock`, `app.rs` `SOUND_SOCKET`; until 2026-12-24 the browser's, where the server
+  refused the player: every file was silent on the system); without a sound server the clock still runs.
 - `audio.rs`, Opus (Ogg Opus `.opus`/`.ogg`, mono and stereo): the container is symphonia's, the decoder
   the `opus-decoder` crate (0.1, pure Rust, no unsafe, MIT/Apache-2.0); pre-skip honoured.
 - **`source.rs`** (`Source::File`: the file is read with `pread` as it plays,
@@ -149,7 +150,8 @@ and wide),
 - 2026-12-23 (branch `offen/prod-apps2`, Linux, server1): `ultar-playback` `mkv_tests.rs`, `video_tests.rs` with files of
   x264 (`src/testdata/bframes.mp4`, `bframes.mkv`; every picture brighter than the one before, so a wrong order is seen),
   `vp9.webm` is named and refused; `ultar-media` `tests/boards.rs` (text track of an MKV, list with files of subfolders).
-- Not run: with a real sound server (the tests have none: the sound is decoded and timed, not
+- With the real sound server and an emulated card: `apps-funktion.sh`, part `ton` (QEMU/KVM 2026-12-24).
+- Not run in the crate's own tests: with a real sound server (the tests have none: the sound is decoded and timed, not
 heard), on the Ultar kernel or a device, the image build with the app, real-world files (long films,
 variable frame rate, B-frames in bulk, a real camera recording of minutes at 720p – the decoding
 speed of `zune-jpeg` there is not measured), A/V sync by ear.

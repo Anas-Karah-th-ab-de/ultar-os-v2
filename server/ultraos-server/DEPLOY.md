@@ -170,7 +170,7 @@ Nummern, VPN-Peers, Store-Einträge und Releases bleiben erhalten:
 **Vor dem Update sichern** (ein Zurück auf das alte Binary ist nach der Migration nicht vorgesehen):
 ```bash
 systemctl stop ultraos
-sqlite3 /var/lib/ultraos/ultraos.sqlite ".backup '/root/ultraos-vor-update.sqlite'"
+ultraos-admin backup /var/lib/ultraos/vor-update   # migriert nichts, auch mit dem neuen Binary
 ./install.sh
 ```
 Eine Datenbank eines **neueren** Servers wird nicht angefasst (Start bricht mit Meldung ab).
@@ -207,6 +207,14 @@ ultraos-admin entitlements <benutzer>
 
 # Konto über das Portal: was ULTRAOS_PORTAL_ENFORCE=1 abschalten würde (nur Zahlen, keine Namen)
 ultraos-admin portal-status
+
+# alle Sitzungen eines Kontos beenden (gestohlenes Gerät, verlorener Rechner); Geräte melden sich mit ihrem Schlüssel neu an
+ultraos-admin sessions-end <benutzer>
+
+# Sicherung bei laufendem Dienst, Prüfung, Rückspielen (nur wo noch keine Datenbank liegt)
+ultraos-admin backup       /var/lib/ultraos/sicherung-2026-12-24
+ultraos-admin backup-check /var/lib/ultraos/sicherung-2026-12-24
+ultraos-admin restore      /var/lib/ultraos/sicherung-2026-12-24
 ```
 Regeln: veröffentlichte Versionen sind unveränderlich (gleiche Version erneut → Fehler); unbekannte
 Felder in der JSON-Beschreibung werden abgelehnt; jede Änderung steht in der Tabelle `audit`.
@@ -238,7 +246,12 @@ Geräteschlüssel eines aktiven Geräts desselben Kontos eingetragen und am Rela
 - `ULTRAOS_SECRET` fest und geheim (sonst sind alle Token nach Neustart ungültig).
 - TLS-Terminierung mit der neuen Caddy-Konfiguration auf dem Testserver prüfen (Zeitlimits, Body-Grenze,
   `Range`/`ETag` durch den Proxy, WebSockets).
-- **Sicherungen:** tägliches `sqlite3 … ".backup"` + Dateiablage, verschlüsselt außer Haus; Rückspielen üben.
+- **Sicherungen:** Befehle vorhanden seit 24.12.2026 (`backup`, `backup-check`, `restore`, §9; `src/backup.rs`,
+  Test `tests/backup.rs`): eine in sich stimmige Kopie der Datenbank bei laufendem Dienst samt aller Dateien, auf die
+  sie verweist, mit Prüfsummen; `backup.json` wird zuletzt geschrieben, ohne sie gilt ein Ordner nicht. Der Befehl
+  ändert die Datenbank nicht (auch keine Migration) und endet mit 1, wenn Dateien der Ablage fehlen. **Nicht** darin:
+  die Einstellungen des Dienstes (`ULTRAOS_SECRET`, Portal- und Helfer-Schlüssel) – getrennt aufbewahren. Noch zu tun:
+  täglicher Lauf (Zeitgeber), verschlüsselt außer Haus, einmal auf einem zweiten Rechner zurückspielen.
 - **Überwachung:** Dienst-Zustand (`/v1/health`), 5xx- und 429-Rate aus dem Protokoll, Plattenplatz, Zertifikatsablauf.
 - **Externer Penetrationstest** (Auth, Signalisierung, Relais, öffentliche Endpunkte). Der Code ist getestet,
   aber **nicht** extern geprüft oder auditiert.

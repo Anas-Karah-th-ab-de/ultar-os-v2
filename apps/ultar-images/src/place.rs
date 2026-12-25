@@ -8,7 +8,9 @@ pub use ultar_place::{open_file, open_folder, place_of, OpenError, Place, MAX_UR
 /// Most pictures of one folder the viewer steps through.
 pub const MAX_SIBLINGS: usize = 5000;
 /// The endings of the pictures the viewer opens.
-pub const ENDINGS: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "jfif"];
+pub const ENDINGS: [&str; 11] = [
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "jfif", "tif", "tiff", "svg",
+];
 
 /// Why a picture could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,10 +66,18 @@ mod tests {
 
     #[test]
     fn picture_names_are_told_by_their_ending() {
-        for name in ["a.png", "b.JPG", "c.jpeg", "d.webp", "صورة.gif", "e.v2.bmp"] {
+        for name in [
+            "a.png",
+            "b.JPG",
+            "c.jpeg",
+            "d.webp",
+            "صورة.gif",
+            "e.v2.bmp",
+            "f.svg",
+        ] {
             assert!(is_picture_name(name), "{name}");
         }
-        for name in ["a.txt", "png", ".png", "a.png.zip", "a.svg", ""] {
+        for name in ["a.txt", "png", ".png", "a.png.zip", "a.svgz", ""] {
             assert!(!is_picture_name(name), "{name}");
         }
     }

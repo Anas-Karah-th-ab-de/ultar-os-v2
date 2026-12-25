@@ -223,7 +223,9 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
   same delivery builds is refused), `pack-upload.sh` packs it, and `publish-store.sh` carries those apps no longer
   (`component-catalog.py carry-apps <old> <new> <id> …`: each must be an app of the current set; a `remove.list` that
   `SHA256SUMS` does not cover is refused).
-* No removal of a published component through the portal (`store-rollback.sh` on the server).
+* A runtime component goes the same way (2026-12-24): its id (`foreign.windows-programs`) in the same list, for every
+  architecture at once (`component-catalog.py carry <old> <new> <id> …`). `foreign.linux-programs` is refused while a
+  part that lies in it stays. Devices keep what they installed. There is no button in the portal for either.
 * No withdrawal of a published build: publish a newer one (`store-rollback.sh` remains for emergencies on the server).
 
 ## Verification
@@ -234,7 +236,8 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
   `ultar-signd`; also checks that the ZIP of a published build is gone, failed builds keep theirs and nothing
   is removed through a linked build directory (Linux 05.12.2026: `ALLES OK`, three runs). Case 14 (2026-12-21, Linux
   `ALLES OK`): an app removed by `remove.list` leaves the live set with its package, the other app and both
-  components stay; a list naming an unknown app and a list outside `SHA256SUMS` are refused and change nothing.
+  components stay; a list naming an unknown app and a list outside `SHA256SUMS` are refused and change nothing; the
+  same for a component (2026-12-24, Linux `ALLES OK`; with the scripts of before: red).
 * On the release server (checked there, 2026-12-05):
 * `uupdate-sign` is installed since 2026-12-03 (`/usr/local/lib/ultar-sign/uupdate-sign`); the five scripts under
   `/usr/local/lib/ultar-sign/portal` are byte-identical to `tools/release/vps/` at `main` b9056da5; `ultar-signd`

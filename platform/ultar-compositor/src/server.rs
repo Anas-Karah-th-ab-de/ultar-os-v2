@@ -125,9 +125,17 @@ impl Compositor {
         // Time never goes back for the state (expiries stay expired).
         self.state.now = self.state.now.max(self.clock.now_ms());
         for e in events {
-            self.state.input(e);
+            self.input(e);
         }
         self.flush();
+    }
+
+    fn input(&mut self, event: &InputEvent) {
+        let state = ultar_hal::KeyState::Pressed;
+        if matches!(event.kind, ultar_hal::InputEventKind::Key { state: s, .. } if s == state) {
+            self.stats.input.pressed(Instant::now());
+        }
+        self.state.input(event);
     }
 
     /// The last composed frame of an output.
@@ -156,7 +164,7 @@ impl Compositor {
         }
         if ready.input {
             for e in self.backend.read_input() {
-                self.state.input(&e);
+                self.input(&e);
             }
             // a monitor plugged in or pulled (uevent of a framebuffer or DRM connector)
             if self.backend.take_display_change() {
@@ -357,6 +365,7 @@ impl Compositor {
             if let Some(frame) = self.renderer.frame(o.id.0) {
                 if self.backend.present(o.hal, frame, &damage).is_ok() {
                     presented += 1;
+                    self.stats.input.shown(Instant::now());
                 }
             }
             self.last_present.insert(o.id, self.clock.now_ms());
@@ -404,6 +413,12 @@ impl Compositor {
             match change {
                 Hotplug::Added(o) => {
                     self.state.layout.add_output(&o);
+                }
+                Hotplug::Changed(o) => {
+                    if !self.state.layout.resize_output(&o) {
+                        self.state.layout.add_output(&o);
+                    }
+                    self.redraw_output(o.hal);
                 }
                 Hotplug::Removed(hal) => {
                     if let Some(id) = self.state.layout.by_hal(hal).map(|o| o.id) {

@@ -14,9 +14,12 @@ the service's component manifest (docs/archiv/integration/ultar-foreign.md, „D
   put <catalogue> <catalog-table.toml> <out>
         out = the catalogue without a component of the same id and arch, plus the table.
         Prints the package and archive files of every component in out (one per line).
-  carry <old-catalogue> <new-catalogue>
+  carry <old-catalogue> <new-catalogue> [<component id to remove> ...]
         appends every component table of the old catalogue to the new one (whose own components,
         if any, win). Prints the package and archive files of the carried components.
+        The ids named after the catalogues are not carried, for no architecture (a component taken
+        out of the store, OFFEN-PLAN 2.16); each must be a component of the old catalogue and none of
+        the new one, and the Linux area only goes together with the parts that lie in it.
   carry-apps <old-catalogue> <new-catalogue> [<id to remove> ...]
         appends every app table (`[[app]]` with its sub-tables) of the old catalogue whose id the
         new one does not name: an upload with some apps updates those and keeps the others.
@@ -44,6 +47,8 @@ DEBARCH = {"x86_64": "amd64", "aarch64": "arm64"}
 PREFIX = "foreign.linux-runtime-"
 MAX_UAP = 4 << 20
 PARTS = {"windows", "android"}
+# the area the parts lie in
+BASE_COMPONENT = "foreign.linux-programs"
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 VERSION = re.compile(r"^[A-Za-z0-9.+_-]{1,64}$")
@@ -276,11 +281,20 @@ def put(catalogue, table_path, out):
         print("\n".join(files_of(c)))
 
 
-def carry(old, new_path):
+def carry(old, new_path, *drop):
     new_text = open(new_path, encoding="utf-8").read()
     have = {(c["id"], c["arch"]) for c in tomllib.loads(new_text).get("component", [])}
     _, comps = blocks(open(old, encoding="utf-8").read())
-    take = [b for b in comps if (parsed(b)["id"], parsed(b)["arch"]) not in have]
+    for gone in drop:
+        if gone not in {parsed(b)["id"] for b in comps}:
+            die("carry: %s is not a component of the current set" % gone)
+        if gone in {i for i, _ in have}:
+            die("carry: %s is removed and delivered at once" % gone)
+    take = [b for b in comps if (parsed(b)["id"], parsed(b)["arch"]) not in have and parsed(b)["id"] not in drop]
+    left = {i for i, _ in have} | {parsed(b)["id"] for b in take}
+    parts = sorted(i for i in left if IDS.get(i, ("", ""))[0] in PARTS)
+    if BASE_COMPONENT in drop and parts:
+        die("carry: %s is needed by %s" % (BASE_COMPONENT, ", ".join(parts)))
     text = joined(new_text, take)
     validate_text(text)
     with open(new_path, "w", encoding="utf-8") as f:
@@ -359,7 +373,7 @@ def main(a):
         fill(*a[1:])
     elif len(a) == 4 and a[0] == "put":
         put(*a[1:])
-    elif len(a) == 3 and a[0] == "carry":
+    elif len(a) >= 3 and a[0] == "carry":
         carry(*a[1:])
     elif len(a) >= 3 and a[0] == "carry-apps":
         carry_apps(*a[1:])

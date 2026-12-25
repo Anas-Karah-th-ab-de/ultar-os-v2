@@ -1,6 +1,6 @@
 # Ultar OS – Overview
 
-Status: 2026-12-24 · Based on: `main` 2fa720c9 · For: investors, partners, customers, new staff
+Status: 2026-12-25 · Based on: `main` 14af5f05 · For: investors, partners, customers, new staff
 
 Also in [German](UEBERBLICK.md) (reference version) and [Arabic](UEBERBLICK.ar.md). No prior knowledge needed.
 
@@ -41,7 +41,7 @@ target platform is the x86-64 PC: desktop, server and workstation for local AI. 
 | Helper with a local language model | Device (it answers); protection against injected instructions tested on Linux |
 | Linux and Windows programs in cells | QEMU, individual programs |
 | Android programs | Runtime starts in QEMU; not proven with a real app |
-| Several devices working together (mesh) | Linux tests; not proven between two real devices |
+| Several devices working together (mesh) | QEMU with two machines, 2026-12-24; not proven between two real devices |
 
 The full list is in [STAND.md](STAND.md) (German).
 

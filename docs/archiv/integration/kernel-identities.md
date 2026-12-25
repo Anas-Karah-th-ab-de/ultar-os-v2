@@ -73,6 +73,12 @@ permission on `connect`, `chmod`/`chown` without effect, `bind` created no file,
   `chmod`/`chown`, the peer credentials of a socket, claimed socket credentials, `prlimit`, the process limit. While it
   holds id 0 this way the mark cannot be dropped with `PR_ULTAR_ID_WINDOW`. The right `cell_chown` follows the same
   rule (`docs/integration/zell-chown.md`).
+* **What else such a window bounds** (since 2026-12-24, V-06): with `IdWindow::files` the right `manage_groups` reaches only
+  the memory groups below `apps` and `cells` (not these two themselves, no service's group), limits, priority and group of
+  processes only of the window's users, and not `/proc/sys/fs/pipe-max-size` (`cred::reaches`, `cred::bounded`,
+  `groups/files.rs`, `prio.rs`, `rlimit.rs`); the right `mount` changes nothing in the initial mount namespace (`EPERM`; it
+  could show the kernel's `/proc` on a directory for everyone and eject a drive), only in one of the process's own. That is
+  the launcher; test: `rechtetest`, „Starterfenster“.
 * **A window that bounds `file_admin`** (`IdWindow::files`, SECURITY-AUDIT V-15, 14.12.2026): set by the kernel for the
   developer access and by `prctl(PR_ULTAR_ID_WINDOW_FILES = 0x554c_520e)` (needs a window, `ENODATA` without; never
   taken back). `file_admin` then passes only for entries owned by a user of the window, for device nodes, below

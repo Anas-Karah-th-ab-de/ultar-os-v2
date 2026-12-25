@@ -1,6 +1,6 @@
 # Stand
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: alle, die wissen wollen, was heute belegt ist
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: alle, die wissen wollen, was heute belegt ist
 
 Das **einzige** Dokument über den Stand. Offenes steht in [OFFEN-PLAN.md](OFFEN-PLAN.md). Jede Zeile nennt den höchsten Beleg mit
 Datum; die Stufen erklärt [ENTWICKLUNG.md](ENTWICKLUNG.md). Ein Beleg gilt für das genannte Abbild, nicht automatisch für `main`.
@@ -43,7 +43,7 @@ Die Noten sind die Selbsteinschätzung des Projekts vom 24.12.2026, keine Messun
 | Derselbe Ablauf mit Secure Boot | bestanden, 64 Prüfungen, jede im ersten Anlauf | Labor 9015, Prüfschlüssel, 24.12.2026 |
 | Unsignierter und fremd signierter Lader | von der Firmware abgewiesen | 24.12.2026 |
 | Dauerlast 30 Minuten | bestanden, kein Speicherverlust | Labor 9016, 24.12.2026 |
-| Dauerlast 72 Stunden | **läuft** seit 24.12.2026, 03:26 MEZ | Labor 9016 |
+| Dauerlast 72 Stunden | **nicht erfüllt**; nach 10 h 52 min ohne Fehler abgebrochen, neu zu fahren | Labor 9016, 24.12.2026 |
 | Netzangriffe, alle TCP-Ports | nur eingeschaltetes SSH erreichbar | Labor 9014, 21.12.2026 |
 | Absturz und Neustart der Treiberprozesse | bestanden für Netz, WLAN, USB, Ton | Labor 9014, 21.12.2026 |
 | Start aller System-Apps | bestanden | 11.12.2026 |
@@ -57,18 +57,21 @@ Bildschirm.
 | Funktion | Höchster Beleg | Grenze |
 |---|---|---|
 | Desktop, Sperre, Einstellungen | Gerät | einzelne Schalter ohne Wirkung (11.12) |
-| Dateien, Editor, PDF, Bilder, Medien, Terminal, Aufgaben, Datenträger, Handbuch | QEMU, 23.12.2026, 80 Prüfungen | am Gerät nur Start und einzelne Bedienung |
+| Dateien, Editor, PDF, Bilder, Medien, Terminal, Aufgaben, Datenträger, Handbuch | QEMU, 24.12.2026, 88 Prüfungen (mit Kamera) | am Gerät nur Start und einzelne Bedienung |
 | Browser (WPE WebKit) | Gerät, 16.12.2026 | Kennwörter speichern fehlt |
 | Store: installieren, aktualisieren, entfernen, Fremdes ablehnen | QEMU, 23.12.2026 | Zurückrollen am Gerät offen |
-| Kamera, Fernzugriff | QEMU, nur Start und Leerzustand | Funktion ungeprüft |
+| Kamera-App | QEMU, 24.12.2026 | am Gerät offen |
+| Fernzugriff | QEMU, nur Start und Leerzustand | zweites Gerät fehlt |
 | Telefon | QEMU | echter Anruf ungeprüft |
 | Drucken | Linux | echter Drucker ungeprüft |
 | Ultar Office | gebaut | Lauf mit echter Laufzeit offen |
 | Linux-Programme | QEMU | am Gerät nur Laufzeit angezeigt |
-| Windows-Programme | QEMU, einzelne | `wineboot` endet mit Fehler (7.35) |
+| Windows-Programme | QEMU, 24.12.2026: `cmd`, 7-Zip, Installation von Notepad++ | Fenster nur unter Linux; `foreign-e2e.sh` rot, weil `wineboot -i` mit Fehler endet (7.35) |
 | Android-Programme | QEMU, nur Laufzeit | keine echte App |
 | Helfer | Gerät (antwortet) | Handlungen am Gerät offen |
-| Verbund | Linux | nie zwischen zwei Geräten |
+| Verbund | QEMU, 24.12.2026: zwei Maschinen gekoppelt, Dateien, Neustart | nie zwischen zwei echten Geräten |
+| IPv6 | QEMU, 24.12.2026 | ausgeliefert ausgeschaltet (3.18) |
+| VPN mit WireGuard und Sperre | QEMU, 24.12.2026 | nur IPv4 im Tunnel, Gerät offen (8.5) |
 | Kundenkonto | gebaut | nicht ausgerollt |
 
 Hardware im Einzelnen: [HARDWARE.md](HARDWARE.md). Sicherheit je Kriterium: [referenz/NACHWEISE.md](referenz/NACHWEISE.md).

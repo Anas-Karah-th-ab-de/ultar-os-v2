@@ -1,6 +1,6 @@
 # Helfer und lokale KI
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Entwickler des Helfers, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler des Helfers, Sicherheitsprüfer
 
 ## Zweck
 
@@ -21,7 +21,8 @@ flowchart LR
 | Helfer | `system/services/ultar-agentd` |
 | Modelldienst, eigener Rechenweg | `system/services/ultar-llm`, `ultar-infer` |
 | Modellpakete laden und einrichten | `ultar-modeld` |
-| Cloud-Modell, abschaltbar | `ultar-llm-cloud` |
+| Cloud-Modell, abschaltbar, mit Zähler und Grenzen | `ultar-llm-cloud` |
+| Tor für den geplanten Prüfmodus eigener Anwendungen | `system/core/ultar-prueffreigabe` (nur Baustein, kein Dienst) |
 | Texterkennung, Sprache | `ultar-ocr`, `ultar-voiced` |
 | Code-Werkstatt | `apps/ultar-codewerk` |
 
@@ -34,8 +35,12 @@ flowchart LR
 5. Jede Änderung wird vorher protokolliert; ohne Protokoll keine Änderung.
 6. Der Helfer kann seine eigenen Rechte nicht ändern.
 7. Der Dienst selbst hat keine Kernrechte und kein Netz.
+8. Ein Fenster, in dem gerade ein Kennwort- oder PIN-Feld bedient wird, ist in der Aufnahme schwarz (Linux, 24.12.2026).
 
 ## Modelle
+
+Auf der Grafikeinheit rechnet `ultar-llm` nur, wenn es eine gibt und der Prozessor x86-64-v3 kann; sonst nutzt es den Bau für AVX2 oder
+den für jeden PC. Vulkan-Lader und Intel-Treiber liegen in der geprüften Systempartition (gebaut 24.12.2026, am Gerät offen).
 
 Ein Modellpaket ist ein signiertes Manifest mit geprüften Teilen und enthält nur Daten, nie Programme. Ohne Modell versteht der
 Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch nicht festgelegt (OFFEN-PLAN 5.1a).
@@ -61,4 +66,4 @@ tools/kern-test/helfer-e2e.sh
 [Helfer](../archiv/integration/ultar-agentd.md) · [Rechenweg](../archiv/integration/ultar-infer.md) ·
 [Architektur als Agent](../archiv/HELPER-AGENT-ARCHITECTURE.md) · [Werkstatt](../archiv/WERKSTATT-PLAN.md) ·
 [Modellpakete](../archiv/architecture/adr-modellpakete.md) · [Sprache](../archiv/integration/ultar-voiced.md) ·
-[Texterkennung](../archiv/integration/texterkennung.md)
+[Texterkennung](../archiv/integration/texterkennung.md) · [Prüffreigabe](../archiv/integration/ultar-prueffreigabe.md)

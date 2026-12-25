@@ -13,6 +13,7 @@ use std::sync::Arc;
 use ultar_llm_cloud::config::ConfigFile;
 use ultar_llm_cloud::key::KeyStore;
 use ultar_llm_cloud::provider::{Claude, Compatible, Provider};
+use ultar_llm_cloud::usage::Counter;
 use ultar_llm_cloud::LlmCloud;
 use ultar_svckit::msg::Msg;
 
@@ -31,6 +32,12 @@ fn main() -> ExitCode {
         }
         let providers: Vec<Arc<dyn Provider>> = vec![Arc::new(claude), Arc::new(Compatible)];
         let keys = KeyStore::new(&state, &seal);
-        Ok(LlmCloud::new(keys, ConfigFile::new(&state), providers))
+        let counter = Counter::new(&state);
+        Ok(LlmCloud::new(
+            keys,
+            ConfigFile::new(&state),
+            counter,
+            providers,
+        ))
     })
 }

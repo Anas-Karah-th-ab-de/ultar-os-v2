@@ -12,6 +12,7 @@ pub mod ident;
 pub mod memory;
 pub mod mesh;
 pub mod models;
+pub mod openings;
 pub mod picker;
 pub mod system;
 /// The updater's contract (`ultar_bus::messages::update`, before 1.4 a copy in this app).

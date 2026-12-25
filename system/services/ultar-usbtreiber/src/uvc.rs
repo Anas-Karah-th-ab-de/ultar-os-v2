@@ -1,7 +1,7 @@
 //! USB Video Class 1.1/1.5 with MJPEG pictures, as far as a camera for calls and photos needs it:
 //! the descriptors of the video interfaces, the choice of picture size and alternate setting, the
-//! probe/commit structure and putting pictures together from the payloads of the isochronous
-//! endpoint (UVC 1.1 §2.4.3.3). The same rules as the kernel's driver (`drivers/gen_xhci/uvc.rs`);
+//! probe/commit structure and putting pictures together from the payloads of the isochronous or the
+//! bulk endpoint (UVC 1.1 §2.4.3). The same rules as the kernel's driver (`drivers/gen_xhci/uvc.rs`);
 //! everything here is the word of a foreign device and bounded.
 
 /// Largest picture accepted (bytes); a larger one is a broken or hostile device.
@@ -31,6 +31,8 @@ pub struct Alt {
     /// `wMaxPacketSize` as in the descriptor (with the high-bandwidth bits).
     pub mps: u16,
     pub interval: u8,
+    /// A bulk endpoint, not an isochronous one.
+    pub bulk: bool,
 }
 
 impl Alt {
@@ -53,8 +55,20 @@ pub struct Layout {
     /// The frame of a call (`bFrameIndex`, width, height) and that of the full picture.
     pub frame: (u8, u16, u16),
     pub full: (u8, u16, u16),
-    /// Alternate settings with an isochronous IN endpoint, smallest payload first.
+    /// Alternate settings with an isochronous IN endpoint, smallest payload first; without one
+    /// those with a bulk IN endpoint.
     pub alts: Vec<Alt>,
+}
+
+/// Setting `alt` with the endpoint descriptor `d` (at least 7 bytes).
+fn setting(alt: u8, d: &[u8], bulk: bool) -> Alt {
+    Alt {
+        alt,
+        ep: d[2],
+        mps: u16::from_le_bytes([d[4], d[5]]),
+        interval: d[6],
+        bulk,
+    }
 }
 
 /// Reads the camera layout from a configuration descriptor (`None`: no MJPEG camera there).
@@ -91,21 +105,18 @@ pub fn layout(cd: &[u8]) -> Option<Layout> {
             }
             0x24 if cur.2 == 0x0E => class_desc(&mut l, &mut frames, &mut mjpeg, cur, d),
             5 if n >= 7 && (cur.2, cur.3) == (0x0E, 2) && cur.0 == l.vs => {
-                let iso_in = d[2] & 0x80 != 0 && d[3] & 3 == 1;
-                if iso_in && cur.1 != 0 && l.alts.len() < ALTS_MAX {
-                    let mps = u16::from_le_bytes([d[4], d[5]]);
-                    let alt = cur.1;
-                    l.alts.push(Alt {
-                        alt,
-                        ep: d[2],
-                        mps,
-                        interval: d[6],
-                    });
+                let (input, bulk) = (d[2] & 0x80 != 0, d[3] & 3 == 2);
+                let iso = d[3] & 3 == 1 && cur.1 != 0;
+                if input && (iso || bulk) && l.alts.len() < ALTS_MAX {
+                    l.alts.push(setting(cur.1, d, bulk));
                 }
             }
             _ => {}
         }
         o += n;
+    }
+    if l.alts.iter().any(|a| !a.bulk) {
+        l.alts.retain(|a| !a.bulk);
     }
     if l.vc == 0xff || l.vs == 0xff || l.format == 0 || l.alts.is_empty() {
         return None;
@@ -283,6 +294,44 @@ impl Frames {
     }
 }
 
+/// A payload of a bulk endpoint (UVC 1.1 §2.4.3.2.2): longer than one transfer; it ends with a
+/// short transfer, or when it is as long as the camera said at the probe.
+#[derive(Default)]
+pub struct Payload {
+    buf: Vec<u8>,
+    /// Octets of it so far, also of one that is given up.
+    seen: usize,
+    /// It ends after so many octets at the latest.
+    max: usize,
+    lost: bool,
+}
+
+impl Payload {
+    /// Payloads of a camera that asked for `max` octets each (0: it said nothing).
+    pub fn new(max: usize) -> Payload {
+        let most = MAX_FRAME + 256;
+        Payload {
+            max: if max == 0 { most } else { max.min(most) },
+            ..Payload::default()
+        }
+    }
+
+    /// One transfer (`short`: it brought less than asked for); a whole payload goes to `frames`.
+    pub fn add(&mut self, data: &[u8], short: bool, ok: bool, frames: &mut Frames) {
+        self.seen += data.len();
+        if !ok || self.seen > self.max {
+            self.lost = true;
+        } else {
+            self.buf.extend_from_slice(data);
+        }
+        if short || self.seen >= self.max {
+            frames.put(&self.buf, !self.lost);
+            (self.seen, self.lost) = (0, false);
+            self.buf.clear();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,6 +395,61 @@ mod tests {
             .expect("format");
         plain[at + 2] = 5;
         assert!(layout(&plain).is_none());
+    }
+
+    /// A camera whose only video endpoint is a bulk one in setting 0 (OFFEN-PLAN 4.19); beside an
+    /// isochronous one the bulk endpoint is not used.
+    #[test]
+    fn a_camera_with_a_bulk_endpoint_is_one_too() {
+        let mut cd = camera();
+        let first = cd
+            .windows(4)
+            .position(|w| w == [9, 4, 1, 1])
+            .expect("setting 1");
+        let settings = cd.split_off(first);
+        cd.extend([7, 5, 0x82, 2, 0x00, 0x02, 0]);
+        let l = layout(&cd).expect("bulk camera");
+        let alt = l.alts[0];
+        assert_eq!(
+            (l.alts.len(), alt.alt, alt.ep, alt.bulk),
+            (1, 0, 0x82, true)
+        );
+        assert_eq!(l.frame, (2, 320, 240));
+        assert_eq!(alt_order(&l.alts, 16_384), [alt]);
+        cd.extend(settings);
+        let both = layout(&cd).expect("both").alts;
+        assert!(both.len() == 3 && both.iter().all(|a| !a.bulk));
+    }
+
+    #[test]
+    fn bulk_payloads_are_put_together_from_transfers() {
+        let (mut f, mut p) = (Frames::default(), Payload::new(12));
+        // ends at the length the camera said (three transfers of 4), the next one short
+        p.add(&[2, 0x00, 0xFF, 0xD8], false, true, &mut f);
+        p.add(&[1, 2, 3, 4], false, true, &mut f);
+        assert_eq!(f.counts[0], 0, "not whole yet");
+        p.add(&[5, 6, 7, 8], false, true, &mut f);
+        assert_eq!(f.counts[0], 12);
+        p.add(&[2, 0x02, 9], true, true, &mut f);
+        let whole = vec![0xFF, 0xD8, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+        assert_eq!(f.ready.take(), Some(whole.clone()));
+        // an error in the middle: this picture is dropped, the payload's rest is no header
+        p.add(&[2, 0x01, 0xFF, 0xD8], false, true, &mut f);
+        p.add(&[], false, false, &mut f);
+        p.add(&[2, 0x03, 7], true, true, &mut f);
+        assert_eq!(f.ready.take(), None);
+        p.add(&[2, 0x03], true, true, &mut f);
+        // longer than announced: given up, and the one after it is whole again
+        let mut p = Payload::new(8);
+        p.add(&[2, 0x00, 0xFF, 0xD8, 1, 1], false, true, &mut f);
+        p.add(&[1, 1, 1, 1], false, true, &mut f);
+        p.add(&[2, 0x02], true, true, &mut f);
+        assert_eq!(f.ready.take(), None);
+        p.add(&[2, 0x01, 0xFF, 0xD8, 3, 3], true, true, &mut f);
+        p.add(&[2, 0x03, 3], true, true, &mut f);
+        assert_eq!(f.ready.take(), Some(vec![0xFF, 0xD8, 3, 3, 3]));
+        // a camera that says nothing: only the short transfer ends a payload
+        assert_eq!(Payload::new(0).max, MAX_FRAME + 256);
     }
 
     #[test]

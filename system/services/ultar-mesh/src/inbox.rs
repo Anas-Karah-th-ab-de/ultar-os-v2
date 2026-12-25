@@ -76,7 +76,7 @@ impl MeshService {
             // a paired device as a place in Files (`crate::browse_service`)
             return self.browse_call(request, bus);
         }
-        if !self.launcher_files {
+        if !self.launcher.files {
             let _ = request.fail(ErrorCode::UnknownMethod);
         } else if method == Inbox::METHOD {
             let place = self.received_into.place();

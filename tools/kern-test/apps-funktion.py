@@ -23,25 +23,35 @@ Parts:
    dienste     drives and phone with the services behind them: a stick (FAT, ext4) refused while in use,
                ejected, mounted, pulled and read from outside; a call rings in the system dialog's band, is
                answered, the phone app shows it and dials one itself
+   ton         the shipped sound server and a sound card: who is let in at which socket, from inside the cells;
+               the media player's and the browser's sound arrives at the card (OFFEN-PLAN 8.4, 11.18)
+   kamera      the camera app with the shipped camera service and a USB camera (kamera-usb.py): asked once, the live
+               picture, a photo in the person's pictures, the camera off again (OFFEN-PLAN 11.18)
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
 Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (part funktion only)."""
 import hashlib
 import http.server
 import importlib.util
+import io
+import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import tomllib
+import wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
 sys.path.insert(0, os.path.join(ROOT, "tools", "vm"))
+sys.path.insert(0, HERE)
+import apps_geraete  # noqa: E402
 import screen_text  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("vmware_input", os.path.join(ROOT, "tools", "vm", "vmware-input.py"))
@@ -431,6 +441,14 @@ def rar(m):
     m.wait(f"not unpacked: {ls(m, folder)} {sums()}", lambda: sums() == want, 40)
     if m.sh("pidof ultar-unrar"):
         raise Fehler("the unpacker still runs")
+    # a set of parts: the unpacker reads the others through the folder Files hands over
+    m.stop("files")
+    m.start("files", "files://downloads")
+    m.click_text("rar-satz", "satz.part1")
+    m.key("ret")
+    whole = "3e8cac7e90f5dc4fce0fd5403384bccbdd290abcd2ae706529e4f918986b6afb"
+    m.wait(f"the set was not unpacked: {ls(m, folder)}",
+           lambda: whole in " ".join(m.sh(f"sha256sum {folder}/satz/big.bin 2>/dev/null")), 40)
     # damaged: said, nothing left behind
     m.must(f"sh cd {folder} && head -c 9000 alt.rar > halb.rar && chown 805:836 halb.rar && chmod 660 halb.rar")
     m.stop("files")
@@ -441,7 +459,7 @@ def rar(m):
     # what was whole before the break stays (an empty folder here), never a piece of a file
     if any("metin" in x for x in ls(m, folder + "/halb")) or m.state("files")["state"] != "running":
         raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/halb')}")
-    return "a RAR archive unpacked byte for byte, a damaged one is said to be damaged and leaves no piece of a file"
+    return "a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves no piece of a file"
 
 
 def terminal(m):
@@ -747,7 +765,36 @@ def pick_setting(m):
     return "the row opened Files, the chosen folder is stored and the row shows it"
 
 
-AUSWAHL = {"editor": pick_editor, "settings": pick_setting}
+def pick_beside_files(m):
+    """Files already runs: until 24.12.2026 no app could ask for a file then (one instance of an app, OFFEN-PLAN 2.7).
+    And a second document reaches the editor that runs."""
+    doc = f"{AREAS}/documents"
+    m.must(f"sh cd {doc} && printf 'neben 1234' > auswahl.txt && chown 805:836 auswahl.txt && chmod 660 auswahl.txt")
+    m.start("files", "files://documents")
+    own = pickers(m)
+    m.start("editor")
+    m.click_text("auswahl-neben-vorn", "New document")  # the keys go to the editor, not to Files
+    m.key("ctrl+o")
+    m.wait(f"no picker beside Files: {own}", lambda: len(pickers(m)) == len(own) + 1, 15)
+    picker(m, "auswahl-neben", ["Choose a file in"])
+    m.key("ctrl+2")
+    m.pump(0.5)
+    m.click_text("auswahl-neben", "auswahl")
+    m.pump(0.5)
+    press(m, "auswahl-neben-gewaehlt", 0)
+    m.wait("the picker is still there", lambda: pickers(m) == own, 15)
+    m.says("auswahl-neben-offen", ["1234"])
+    if m.state("files")["state"] != "running":
+        raise Fehler("the picker took the open Files window with it")
+    m.must("start editor files://documents/auswahl.txt")
+    m.wait("no second editor", lambda: len(" ".join(m.sh("pidof ultar-editor")).split()) == 2, 15)
+    m.stop("editor")
+    m.wait("a window of the editor is left", lambda: not " ".join(m.sh("pidof ultar-editor")).split(), 10)
+    m.stop("files")
+    return "a file chosen while Files is open, a second document in the running editor, one stop ends both"
+
+
+AUSWAHL = {"editor": pick_editor, "files": pick_beside_files, "settings": pick_setting}
 
 # ---- kaputt ------------------------------------------------------------------------------------------------------
 
@@ -951,7 +998,8 @@ def expected(app, manifests):
     return want
 
 
-def rights(m, app, manifests, uids):
+def probed(m, app):
+    """What the probe in the cell of `app` said."""
     m.must(f"start {app}")
     found = {}
 
@@ -964,6 +1012,11 @@ def rights(m, app, manifests, uids):
 
     m.wait("the probe did not end", done, 40)
     m.must(f"stop {app}")
+    return found
+
+
+def rights(m, app, manifests, uids):
+    found = probed(m, app)
     want = expected(app, manifests)
     wrong = [f"{k}: {found.get(k)} (declared: {v})" for k, v in want.items()
              if re.split("[: ]", found.get(k) or "")[0] != v]
@@ -975,6 +1028,102 @@ def rights(m, app, manifests, uids):
     if wrong:
         raise Fehler("; ".join(wrong))
     return f"user {uid}, {len(want)} answers as declared, net {found['net']}, bus {found['bus']}"
+
+
+# ---- ton ---------------------------------------------------------------------------------------------------------
+
+def let_in(m, app):
+    # (the sound server asks the launcher every five seconds which user ids the apps have)
+    want = apps_geraete.expected_sound(app)
+    found = probed(m, app)
+    wrong = [f"{k}: {found.get(k)} (expected {v})" for k, v in want.items() if not (found.get(k) or "").startswith(v)]
+    if wrong:
+        raise Fehler("; ".join(wrong))
+    return ", ".join(f"{k[6:]} {v}" for k, v in want.items() if v != "closed") or "no socket lets it in"
+
+
+def plays(m, wav, hz, start):
+    """`start` makes an app play `hz`: at least two seconds of it at the card."""
+    before = apps_geraete.heard(wav, hz)
+    if before:
+        raise Fehler(f"{hz} Hz is there before the app plays ({before} s)")
+    start()
+    m.wait(f"no {hz} Hz at the sound card", lambda: apps_geraete.heard(wav, hz) >= 2, 30)
+    return f"{hz} Hz at the sound card"
+
+
+def rings(m, wav):
+    """An incoming call rings at the card (the call service through the sound server, class `ring`) until it ends."""
+    modem(m, "ende", rb"MODEM: (BEREIT|frei)")
+    m.pump(2)
+    before = apps_geraete.heard(wav, None)
+    modem(m, "klingeln 0933111222", rb"MODEM: 1 Incoming")
+    m.wait("no ringtone at the sound card", lambda: apps_geraete.heard(wav, None) >= before + 1.5, 30)
+    modem(m, "ende", rb"MODEM: frei")
+    m.pump(2)
+    ended = apps_geraete.heard(wav, None)
+    m.pump(6)
+    if apps_geraete.heard(wav, None) > ended + 0.3:
+        raise Fehler("it rings on after the call ended")
+    return f"{ended - before:.1f} s of ringtone at the sound card, silent after the call"
+
+
+def browser_sound(m):
+    m.start("browser")
+    m.key("ctrl+l")
+    m.type(SITE + "/ton.wav")
+    m.key("ret")
+
+
+# ---- kamera ------------------------------------------------------------------------------------------------------
+
+class Camera:
+    """The scripted USB camera beside QEMU."""
+
+    def __init__(self, prefix, way):
+        self.dir = tempfile.mkdtemp(prefix="ultar-apps-cam-")
+        self.sock, self.log = os.path.join(self.dir, "s"), prefix + "-kamera-usb.log"
+        open(self.log, "w").close()
+        self.p = subprocess.Popen([sys.executable, os.path.join(HERE, "kamera-usb.py"), self.sock, self.log, way])
+        end = time.time() + 10
+        while not os.path.exists(self.sock) and time.time() < end:
+            time.sleep(0.1)
+
+    def args(self):
+        return ["-chardev", f"socket,id=cam,path={self.sock}", "-device", "usb-redir,chardev=cam,bus=xh.0"]
+
+    def said(self, word):
+        with open(self.log, encoding="utf-8") as f:
+            return f.read().count("KAMEMU " + word)
+
+    def end(self):
+        self.p.kill()
+        self.p.wait()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def camera(m, cam):
+    m.start("camera")
+    m.says("kamera-frage", ["Allow", "camera"], 30)
+    if cam.said("start"):
+        raise Fehler("the camera ran before the person said yes")
+    m.click_text("kamera-ja", "Allow once")
+    try:
+        m.says("kamera-bild", ["KAMERA"], 30)
+    except Fehler as e:
+        said = " / ".join(m.must("protokoll system.camerad")[1][-6:])
+        raise Fehler(f"{e} (camerad: {said})") from e
+    m.key("spc")
+    folder = AREAS + "/media-pictures/Kamera"
+    m.wait("no photo in the person's pictures", lambda: ls(m, folder), 20)
+    name = ls(m, folder)[0].strip()
+    size = int("".join(m.sh(f"wc -c < '{folder}/{name}'")).strip() or 0)
+    head = "".join(m.sh(f"head -c 2 '{folder}/{name}' | od -An -tx1")).split()
+    if size < 5000 or head != ["ff", "d8"]:
+        raise Fehler(f"{name}: {size} octets, begins with {head}")
+    m.must("stop camera")
+    m.wait("the camera is still on after the app ended", lambda: cam.said("stop") >= cam.said("start"), 30)
+    return f"asked, live picture, photo {name} ({size} octets), the camera off after the app ended"
 
 
 # ---- neustart ----------------------------------------------------------------------------------------------------
@@ -1265,6 +1414,18 @@ SITE = ""
 DOWNLOAD = bytes(range(256)) * 1024
 
 
+def tone(hz, seconds=20, rate=22050):
+    """A WAV file with one tone."""
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * hz * i / rate)))
+                               for i in range(rate * seconds)))
+    return out.getvalue()
+
+
 class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/seite.html":
@@ -1272,6 +1433,8 @@ class Site(http.server.BaseHTTPRequestHandler):
                                                       b"<p>Der Kern hat sie geladen.</p>")
         elif self.path == "/paket.bin":
             kind, body = "application/octet-stream", DOWNLOAD
+        elif self.path == "/ton.wav":
+            kind, body = "audio/wav", tone(660)
         else:
             self.send_error(404)
             return
@@ -1387,6 +1550,41 @@ def main():
                 verdict(m, "laden", name, lambda: run(m))
 
         machine("laden", WORK_SHOP, "/apptest", shop, " --laden /apptest/laden/probe.ed25519", sticks)
+    if "ton" in parts:
+        def let(m):
+            m.pump(12)
+            for app in ("browser", "media", "camera", "editor"):
+                step(m, "ton", app + "-zelle", lambda: let_in(m, app))
+                m.ask(f"stop {app}")
+
+        def card(wav):
+            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", "hda-output,audiodev=snd"]
+
+        def sounds(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
+            m.pump(12)
+            step(m, "ton", "media", lambda: plays(m, prefix + "-ton.wav", 421, lambda: m.start(
+                "media", "files://media-music/ton.wav")))
+            step(m, "ton", "phone", lambda: rings(m, prefix + "-ton.wav"))
+            step(m, "ton", "browser", lambda: plays(m, prefix + "-ton.wav", 660, lambda: browser_sound(m)))
+
+        machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
+        machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
+    if "kamera" in parts:
+        cam = Camera(prefix, "iso")
+
+        def watch(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
+            step(m, "kamera", "camera", lambda: camera(m, cam))
+
+        try:
+            machine("kamera", "/data/kamera", "/apptest", watch, " --dienste", cam.args())
+        finally:
+            cam.end()
     if "rechte" in parts:
         manifests = {}
         for app in ids:

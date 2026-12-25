@@ -1,6 +1,6 @@
 # Ultar OS – Überblick
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Investoren, Partner, Kunden, neue Mitarbeitende
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Investoren, Partner, Kunden, neue Mitarbeitende
 
 Auch auf [Englisch](UEBERBLICK.en.md) und [Arabisch](UEBERBLICK.ar.md). Kein Vorwissen nötig, Fachwörter erklärt das [Glossar](GLOSSAR.md).
 
@@ -42,7 +42,7 @@ der PC mit x86-64: Desktop, Server und Workstation für lokale KI. Handy und ARM
 | Helfer mit lokalem Sprachmodell | Gerät (antwortet); Schutz vor eingeschleusten Anweisungen unter Linux geprüft |
 | Linux- und Windows-Programme in Zellen | QEMU, einzelne Programme |
 | Android-Programme | Laufzeit startet in QEMU; mit einer echten App nicht belegt |
-| Verbund mehrerer Geräte | Linux-Tests; zwischen zwei echten Geräten nicht belegt |
+| Verbund mehrerer Geräte | QEMU mit zwei Maschinen, 24.12.2026; zwischen zwei echten Geräten nicht belegt |
 
 Die vollständige Liste steht in [STAND.md](STAND.md).
 

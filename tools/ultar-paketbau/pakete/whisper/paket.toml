@@ -4,8 +4,9 @@
 # the service starts `whisper-server` on the loopback address only when a spoken request has to
 # be turned into text, and stops it when it has been idle.
 #
-# CPU only. Built for SSE4.2 only, like `llama`: the Ultar kernel saves the AVX state since
-# 2026-11-26, an AVX2 build waits for a measurement on the Beelink (OFFEN-PLAN 3.17). The multilingual models (tiny, base,
+# CPU only, built twice (OFFEN-PLAN 3.17): bin/ for SSE4.2 runs on every PC, bin/avx2/ for processors with
+# AVX2, FMA, F16C and BMI2; `ultar-voiced` starts the second where processor and kernel support it
+# (`whisper::fastest`; the Ultar kernel saves the AVX state since 2026-11-26). The multilingual models (tiny, base,
 # small, medium; Arabic, English, German) are data files (ggml-<name>.bin), not part of this package;
 # they come with the offline update.
 #
@@ -17,7 +18,7 @@
 
 id = "whisper"
 name = "Ultar Spracherkennung"
-version = "1"
+version = "2"
 arch = "x86_64"
 prefix = "/pkg/whisper"
 uses = ["/pkg/grafik-laufzeit"]
@@ -81,6 +82,10 @@ build = [
   "cmake --build build -j{jobs} --target whisper-server whisper-cli",
   "install -Dm755 build/bin/whisper-server {prefix}/bin/whisper-server",
   "install -Dm755 build/bin/whisper-cli {prefix}/bin/whisper-cli",
+  "CXX=\"g++ $(cat cxx-dirs) -isystem /pkg/grafik-laufzeit/include -B/pkg/grafik-laufzeit/lib\" cmake -S . -B build-avx2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX={prefix} -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_AVX_VNNI=OFF -DGGML_BMI2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_AVX512=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_SDL2=OFF -DWHISPER_CURL=OFF -DWHISPER_FFMPEG=OFF",
+  "cmake --build build-avx2 -j{jobs} --target whisper-server whisper-cli",
+  "install -Dm755 build-avx2/bin/whisper-server {prefix}/bin/avx2/whisper-server",
+  "install -Dm755 build-avx2/bin/whisper-cli {prefix}/bin/avx2/whisper-cli",
 ]
 
 # ---- proof that the package works with nothing but itself and the package below ------------
@@ -96,3 +101,9 @@ name = "the command line program starts"
 build = []
 run = "{prefix}/bin/whisper-cli --help"
 expect = "--language"
+
+[[check]]
+name = "the build for AVX2 starts (the build machine needs AVX2)"
+build = []
+run = "{prefix}/bin/avx2/whisper-server --help"
+expect = "--inference-path"

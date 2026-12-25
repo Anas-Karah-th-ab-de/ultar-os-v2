@@ -57,6 +57,24 @@ struct Traffic {
 static TRAFFIC: [Traffic; COUNTED] =
     [const { Traffic { rx_bytes: AtomicU64::new(0), rx_frames: AtomicU64::new(0), tx_bytes: AtomicU64::new(0), tx_frames: AtomicU64::new(0) } }; COUNTED];
 
+/// MTU of the interfaces where it is not Ethernet's (0): a tunnel's is smaller.
+static MTUS: [AtomicUsize; COUNTED] = [const { AtomicUsize::new(0) }; COUNTED];
+
+/// MTU of interface `n`.
+pub fn mtu(n: usize) -> u32 {
+    match MTUS.get(n).map_or(0, |m| m.load(Ordering::Relaxed)) {
+        0 => 1500,
+        m => m as u32,
+    }
+}
+
+/// Sets it (0: Ethernet's).
+pub fn set_mtu(n: usize, mtu: u32) {
+    if let Some(m) = MTUS.get(n) {
+        m.store(mtu as usize, Ordering::Relaxed);
+    }
+}
+
 /// A frame of `len` bytes was received on interface `n`.
 pub fn count_rx(n: usize, len: usize) {
     let t = &TRAFFIC[n.min(COUNTED - 1)];

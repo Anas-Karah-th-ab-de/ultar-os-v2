@@ -35,6 +35,7 @@
 # EDITION=phone (with INSTALLER_IMG=1) builds the phone edition on the Ultar kernel for x86_64 phones and tablets
 # (and QEMU): the phone's own session (ultar-mobile, ultar-mobile-lock, ultar-mobile-dialog) instead of the
 # desktop's, edition marker "phone"; out/vmware/UltarOS-v2-phone-installer.img.
+# OHNE_VERBUND=1 leaves the device mesh out: no program, no service, no port, no page (tools/vm/ohne-verbund.sh).
 # TREE_ONLY=1 stops after the system tree (out/vmware/<name>-tree, no kernel, no medium, no account), with
 # BIN=<programs of another target> and TOOL_BIN=<host programs> (upkg-keygen, upkg-sign run here); it served the
 # Galaxy A30 build (tools/release/build-a30.sh, removed 14.12.2026) and stays for the next device on a Linux kernel.
@@ -147,7 +148,9 @@ PROGRAMS="$PROGRAMS ultar-foreign ultar-camerad"
 # ultar-llm-bus when the person switches the helper on and a model lies in /data/ultar/models. With
 # LLM_GPU_DIR=<dir from scripts/build-ultar-llm-gpu.sh> the build for the graphics unit comes along too
 # NPU_DIR=<dir from scripts/build-npu-dienste.sh> the NPU builds of ultar-voiced and ultar-ocrd come along too
-# (/usr/lib/ultar/llm-gpu); the service hands over to it where the package grafik-laufzeit is installed.
+# (/usr/lib/ultar/llm-gpu); the service hands over to it where there is a graphics unit and its runtime (GPU_RUNTIME).
+# LLM_AVX2_DIR=<dir from scripts/build-ultar-llm-avx2.sh>: the static build for processors with AVX2
+# (/usr/lib/ultar/llm-avx2); the service hands over to it where processor and kernel can (OFFEN-PLAN 3.17).
 PROGRAMS="$PROGRAMS ultar-llm"
 # developer access (SSH, docs/archiv/integration/ssh.md): the kernel starts it at boot only when switched on
 # (/data/ultar/entwickler/an) and it opens the port only with an allowed key (the installer's account step)
@@ -194,6 +197,14 @@ if [ -z "$TREE_ONLY" ]; then
   PROGRAMS="$PROGRAMS ultar-updated uupdate"
   SERVICES_UP="$SERVICES_UP updated"
 fi
+# OHNE_VERBUND=1: an image without the device mesh (tools/vm/ohne-verbund.sh, OFFEN-PLAN 6.6)
+source tools/vm/ohne-verbund.sh
+if [ "${OHNE_VERBUND:-0}" = 1 ]; then
+  # shellcheck disable=SC2086 # lists of words
+  PROGRAMS=$(ohne_verbund_liste ultar-mesh $PROGRAMS)
+  # shellcheck disable=SC2086
+  SERVICES_UP=$(ohne_verbund_liste mesh $SERVICES_UP)
+fi
 # launcher id : program : manifest arguments of the system apps (tools/vm/system-apps.sh, one source with
 # tools/kern-test/apps-e2e.sh, which starts each of them through the launcher on the Ultar kernel)
 source tools/vm/system-apps.sh
@@ -204,7 +215,10 @@ if [ -z "${BIN:-}" ]; then
   # the kernel tests build the same crates with other RUSTFLAGS (-C target-feature=+crt-static alone); in one
   # directory each build undid the other and everything was compiled again. Unset: as before (release, reproducible).
   TD=(); [ -n "${ULTAR_BAUPFAD_TARGET:-}" ] && TD=(env CARGO_TARGET_DIR="$ULTAR_BAUPFAD_TARGET")
-  RUSTFLAGS=$BAUPFAD_RUSTFLAGS "${TD[@]}" cargo build --locked --release --target x86_64-unknown-linux-gnu \
+  # SOURCE_DATE_EPOCH, also outside a release: without it llama.cpp's cmake takes AVX2, FMA and F16C for granted, and
+  # the image's ultar-llm ends with SIGILL on a processor without them (OFFEN-PLAN 3.17)
+  RUSTFLAGS=$BAUPFAD_RUSTFLAGS SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)} "${TD[@]}" \
+    cargo build --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
     -p ultar-launcher -p ultar-sessiond -p ultar-powerd -p ultar-notifyd -p ultar-calendard -p ultar-contactsd -p ultar-docsign -p ultar-print -p ultar-audiod -p ultar-mediad \
     -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-modeld -p ultar-llm-cloud -p ultar-llm -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd -p ultar-ident -p ultar-zufallsquelle -p ultar-netztreiber -p ultar-usbtreiber -p ultar-tontreiber -p ultar-anzeigetreiber -p ultar-usb4treiber -p ultar-wlantreiber -p ultar-npu-treiber -p ultar-taskd -p ultar-folderwatch \
@@ -234,6 +248,26 @@ mkdir -p "$R"/{bin,sbin,usr/bin,usr/lib/ultar/drivers,usr/lib/ultar/apps,etc/ult
 if [ -n "${LLM_GPU_DIR:-}" ]; then
   [ -x "$LLM_GPU_DIR/ultar-llm" ] || fail "LLM_GPU_DIR: no ultar-llm in $LLM_GPU_DIR"
   mkdir -p "$R/usr/lib/ultar/llm-gpu" && cp "$LLM_GPU_DIR"/* "$R/usr/lib/ultar/llm-gpu/"
+fi
+# GPU_RUNTIME=<shipped copy of the package grafik-laufzeit> with GPU_RUNTIME_LICENSES=<its licence texts, one folder per
+# part> (both from tools/release/office-teile.sh): what that build runs with – its loader and C library, the Vulkan
+# loader, Mesa's Intel driver – in the checked system image; the kernel shows the folder at /pkg (fs.rs, packages)
+if [ -n "${GPU_RUNTIME:-}" ]; then
+  P=$R/usr/lib/ultar/pkg/grafik-laufzeit; mkdir -p "$P/lib" "$P/share/vulkan" "$R/usr/share/ultar/lizenzen/grafik-laufzeit"
+  for f in ld-linux-x86-64.so.2 lib{c,m}.so.6 lib{dl,resolv,drm}.so.2 libpthread.so.0 lib{rt,z,vulkan}.so.1 libvulkan_intel.so; do
+    install -m 0755 "$(readlink -f "$GPU_RUNTIME/lib/$f")" "$P/lib/$f" && strip --strip-unneeded "$P/lib/$f" || fail "GPU_RUNTIME: $f"
+  done
+  cp -r "$GPU_RUNTIME/share/vulkan/icd.d" "$P/share/vulkan/" || fail "GPU_RUNTIME: no driver description"
+  for f in $(readelf -d "$P"/lib/* "$R/usr/lib/ultar/llm-gpu/ultar-llm" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u); do
+    [ -e "$P/lib/$f" ] || [ -e "$R/usr/lib/ultar/llm-gpu/$f" ] || fail "GPU_RUNTIME: $f is needed and not there"
+  done
+  for part in glibc zlib libdrm vulkan-loader mesa llvm; do
+    cp -r "${GPU_RUNTIME_LICENSES:?}/$part" "$R/usr/share/ultar/lizenzen/grafik-laufzeit/" || fail "GPU_RUNTIME_LICENSES: $part"
+  done
+fi
+if [ -n "${LLM_AVX2_DIR:-}" ]; then
+  [ -x "$LLM_AVX2_DIR/ultar-llm" ] || fail "LLM_AVX2_DIR: no ultar-llm in $LLM_AVX2_DIR"
+  mkdir -p "$R/usr/lib/ultar/llm-avx2" && cp "$LLM_AVX2_DIR/ultar-llm" "$R/usr/lib/ultar/llm-avx2/"
 fi
 # WEB_BUNDLE=<ultar-web-bundle-x86_64.tar.zst> (tools/release/web-pc.sh): the browser's full engine, WPE WebKit, under
 # /usr/lib/ultar/web with the two links WebKit looks its processes up by (docs/archiv/integration/wpe-engine.md, "PC"); the
@@ -276,6 +310,8 @@ cp -r rootfs/usr/share/ultar/themes rootfs/usr/share/ultar/handbuch "$R/usr/shar
 bash tools/rechtschreibung/hole-woerterbuecher.sh "$R/usr/share/ultar/rechtschreibung" || echo "MAKE-VMWARE: WARNUNG: keine Wörterbücher"
 # the shipped language packs (German …): lang.toml + one <part>.ftl per program part, read at run time
 sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
+# the font packs (symbols, Hebrew, Thai, Han and Kana, Hangul) for what the embedded faces lack
+sh scripts/font-packs.sh "$R/usr/share/ultar/fonts" || fail "font packs"
 # names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)
 mkdir -p "$R/usr/share/misc"; cp rootfs/usr/share/misc/pci.ids rootfs/usr/share/misc/usb.ids "$R/usr/share/misc/"
 # the licence texts of the parts of others (crates, fonts, models …): their licences want them in every copy.
@@ -344,6 +380,7 @@ description = "registers the system app $id with the launcher (signed package; t
 exec = "/usr/bin/ulaunch"
 args = ["--bus", "/run/ultar/bus/system.sock", "install", "/usr/lib/ultar/apps/$id.uap"]
 oneshot = true
+restart = "on-failure"
 after = ["launcher"]
 # root with file_admin: the administrator's bus socket is root-only (0600, owner busd)
 rights = ["file_admin"]
@@ -374,6 +411,7 @@ description = "registers Ultar Office (@ID@) with the launcher (signed package; 
 exec = "/usr/bin/ulaunch"
 args = ["--bus", "/run/ultar/bus/system.sock", "install", "/usr/lib/ultar/apps/@ID@.uap"]
 oneshot = true
+restart = "on-failure"
 after = ["launcher"]
 rights = ["file_admin"]
 
@@ -407,6 +445,10 @@ if [ -n "$INSTALLER_IMG" ]; then
     grep -q '^after = \["bus", "firstboot"\]$' "$R/etc/ultar/services/$s.toml" || fail "$s.toml: after"
   done
 fi
+if [ "${OHNE_VERBUND:-0}" = 1 ]; then
+  ohne_verbund_baum "$R"
+  ohne_verbund_pruefen "$R" || fail "OHNE_VERBUND"
+fi
 printf '%s\n' "$EDITION" >"$R/etc/ultar/edition"
 printf 'init\n' >"$R/etc/ultar/session"
 printf '%s\n' "$LANG_CODE" >"$R/etc/ultar/sprache"
@@ -414,7 +456,7 @@ printf 'ultar\n' >"$R/etc/hostname"
 ULTAR_VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 # The updater's configuration: what this image is (version, rollback index from the version, so every
 # release has a higher one), the A/B partitions, the release server and the keys an update must be signed
-# with (rootfs/etc/ultar/update-keys; the private key stays on the release server). The settings app may
+# with (rootfs/etc/ultar/update-keys; the private key is held by the signing service). The settings app may
 # download and install (admin=app.settings); a release must answer from settingsd and devd before it is kept.
 if [ -z "$TREE_ONLY" ]; then
   IFS=. read -r V_MAJ V_MIN V_PAT <<<"$ULTAR_VERSION"

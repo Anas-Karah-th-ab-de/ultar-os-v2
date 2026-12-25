@@ -4,10 +4,18 @@
 
 use crate::toolbox::{done, BusTools, CALL_TIME};
 use crate::tools::{Call, Outcome};
+use std::time::Duration;
 use ultar_bus::messages::call::{check_number, check_text, SendText, Way, ULTAR_PREFIX};
+use ultar_bus::messages::launcher::PICK_CALL_SECONDS;
 
 /// The tool of this file.
 pub const SEND_TEXT: &str = "send_text";
+/// What `send_file` tells when the launcher does not start the Files window (it starts no second
+/// one while Files is open).
+pub(crate) const FILES_BUSY: &str =
+    "the Files window did not open; if Files is already open, the person closes it first";
+/// How long `send_file` waits for the person's choice in the Files window.
+pub(crate) const PICK_WAIT: Duration = Duration::from_secs(PICK_CALL_SECONDS);
 /// Why a message is not even offered for confirmation.
 const BAD_NUMBER: &str = "the number is not a phone number or an Ultar number";
 const BAD_TEXT: &str = "the message is empty, too long or has control characters";

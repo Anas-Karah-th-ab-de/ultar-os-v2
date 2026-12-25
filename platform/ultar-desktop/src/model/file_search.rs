@@ -6,7 +6,8 @@
 //! followed, hidden names and names that are not UTF-8 are left out. One walk is bounded in
 //! names, entries looked at, depth and time ([`Budget`]) and runs beside the shell's loop
 //! (`app/desktop/file_scan.rs`), never in it; the search only filters the names kept in
-//! memory. A hit opens with its default app: its `files://<area>/…` URI goes to the
+//! memory. With folders chosen in Settings (`search.file_places`) only those of them that lie in
+//! an area are walked. A hit opens with its default app: its `files://<area>/…` URI goes to the
 //! launcher (`launcher.resolve`, then `launcher.start`).
 
 use std::collections::VecDeque;
@@ -94,16 +95,64 @@ pub struct FileIndex {
 /// A folder still to read: its area, the folders on the way, its path, its depth.
 type Pending = (&'static str, Vec<String>, PathBuf, usize);
 
-/// Walks the areas below `root` within `budget`: breadth first over all areas, so that what
-/// lies near the top of every area is kept when the budget ends early.
-pub fn walk(root: &Path, budget: Budget) -> FileIndex {
+/// Most folders of `search.file_places` looked at (the setting itself holds at most 16).
+const MAX_PLACES: usize = 16;
+
+/// The folder a chosen place names: its area and the folders below it. The setting holds the path
+/// the device's services see (below `root`). `None`: outside the areas – the trash, a drive, a way
+/// with `..` or an empty part.
+fn place_of(place: &str, root: &Path) -> Option<(&'static str, Vec<String>)> {
+    let below = Path::new(place).strip_prefix(root).ok()?.to_str()?;
+    let mut parts = below.trim_end_matches('/').split('/');
+    let area = parts.next()?;
+    let area = AREAS.iter().find(|a| **a == area)?;
+    let folders: Vec<String> = parts.map(str::to_owned).collect();
+    let hidden = |p: &String| p.is_empty() || p.starts_with('.');
+    let good = |p: &String| !hidden(p) && !p.chars().any(char::is_control);
+    folders.iter().all(good).then_some((area, folders))
+}
+
+/// Where a walk starts: every area, or – with `places` – the chosen folders, each once and none
+/// inside another one. No link on the way is followed.
+fn beginnings(root: &Path, places: &[String]) -> VecDeque<Pending> {
+    if places.is_empty() {
+        let areas = AREAS.iter().map(|a| (*a, Vec::new(), root.join(a), 0));
+        return areas.filter(|(_, _, dir, _)| is_plain_dir(dir)).collect();
+    }
+    let mut chosen: Vec<(&'static str, Vec<String>)> = places
+        .iter()
+        .take(MAX_PLACES)
+        .filter_map(|p| place_of(p, root))
+        .collect();
+    chosen.sort_by_key(|(_, folders)| folders.len());
+    let mut from: VecDeque<Pending> = VecDeque::new();
+    for (area, folders) in chosen {
+        if from
+            .iter()
+            .any(|(a, above, _, _)| *a == area && folders.starts_with(above))
+        {
+            continue;
+        }
+        let mut dir = root.join(area);
+        let mut plain = is_plain_dir(&dir);
+        for folder in &folders {
+            dir.push(folder);
+            plain &= is_plain_dir(&dir);
+        }
+        if plain {
+            from.push_back((area, folders, dir, 0));
+        }
+    }
+    from
+}
+
+/// Walks the areas below `root` – or only the folders `places` names – within `budget`: breadth
+/// first over all of them, so that what lies near the top of each is kept when the budget ends
+/// early.
+pub fn walk(root: &Path, places: &[String], budget: Budget) -> FileIndex {
     let started = Instant::now();
     let mut index = FileIndex::default();
-    let mut queue: VecDeque<Pending> = AREAS
-        .iter()
-        .map(|area| (*area, Vec::new(), root.join(area), 0))
-        .filter(|(_, _, dir, _)| is_plain_dir(dir))
-        .collect();
+    let mut queue = beginnings(root, places);
     let mut looked = 0usize;
     while let Some((area, folders, dir, depth)) = queue.pop_front() {
         let Some(entries) = read_folder(&dir, &mut looked, budget, started) else {
@@ -205,7 +254,7 @@ mod tests {
         let root = areas("walk");
         std::os::unix::fs::symlink("/etc", root.join("documents/etc")).unwrap();
         std::os::unix::fs::symlink("/etc/hostname", root.join("documents/name")).unwrap();
-        let index = walk(&root, Budget::default());
+        let index = walk(&root, &[], Budget::default());
         assert!(index.complete);
         assert_eq!(
             names(&index),
@@ -220,6 +269,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// `search.file_places` (OFFEN-PLAN 11.12): only the chosen folders, each file once; places
+    /// outside the areas give nothing, and never everything.
+    #[test]
+    fn only_the_chosen_places_are_walked() {
+        let root = areas("places");
+        std::os::unix::fs::symlink("/etc", root.join("documents/etc")).unwrap();
+        let at = |p: &str| root.join(p).display().to_string();
+        let found = |places: &[String]| names(&walk(&root, places, Budget::default()));
+        assert_eq!(
+            found(&[at("documents/Projekte")]),
+            ["عقد.docx", "plan.xlsx"]
+        );
+        let index = walk(&root, &[at("documents/Projekte/2026")], Budget::default());
+        assert_eq!(
+            index.files[0].uri(),
+            "files://documents/Projekte/2026/plan.xlsx",
+            "it still says where the file lies in its area"
+        );
+        assert_eq!(
+            found(&[at("documents/Projekte/2026"), at("documents/Projekte/")]),
+            ["عقد.docx", "plan.xlsx"],
+            "a folder inside another chosen one is not walked twice"
+        );
+        assert_eq!(found(&[at("media-pictures")]), ["Urlaub.png"]);
+        for outside in [
+            at("trash"),
+            at("documents/etc"),
+            at("documents/../trash"),
+            at("documents/fort"),
+            "/media/stick/Projekte".into(),
+            "/etc".into(),
+            String::new(),
+        ] {
+            assert!(
+                found(std::slice::from_ref(&outside)).is_empty(),
+                "{outside}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_walk_keeps_to_its_budget() {
         let root = areas("budget");
@@ -227,29 +317,29 @@ mod tests {
             names: 2,
             ..Budget::default()
         };
-        let index = walk(&root, few);
+        let index = walk(&root, &[], few);
         assert!(!index.complete);
         assert_eq!(names(&index), ["Bericht 2026.pdf", "Urlaub.png"]);
         let shallow = Budget {
             depth: 1,
             ..Budget::default()
         };
-        assert!(!names(&walk(&root, shallow)).contains(&"plan.xlsx".to_owned()));
+        assert!(!names(&walk(&root, &[], shallow)).contains(&"plan.xlsx".to_owned()));
         let no_time = Budget {
             time: Duration::ZERO,
             ..Budget::default()
         };
-        assert!(walk(&root, no_time).files.is_empty());
+        assert!(walk(&root, &[], no_time).files.is_empty());
         let little = Budget {
             looked: 3,
             ..Budget::default()
         };
-        assert!(!walk(&root, little).complete);
+        assert!(!walk(&root, &[], little).complete);
         // an area that is a link is not walked; a missing root has nothing
         let _ = std::fs::remove_dir_all(root.join("media-pictures"));
         std::os::unix::fs::symlink(root.join("documents"), root.join("media-pictures")).unwrap();
-        assert_eq!(walk(&root, Budget::default()).files.len(), 3);
-        assert!(walk(&root.join("nowhere"), Budget::default())
+        assert_eq!(walk(&root, &[], Budget::default()).files.len(), 3);
+        assert!(walk(&root.join("nowhere"), &[], Budget::default())
             .files
             .is_empty());
         let _ = std::fs::remove_dir_all(&root);

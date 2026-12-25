@@ -68,7 +68,7 @@ fn a_signed_pack_on_a_stick_is_offered_installed_and_then_shown_as_installed() {
     let store = Store::new(tmp.path().join("models"));
     let media = tmp.path().join("media");
 
-    let first = look(&media, &trusted, &store, &device());
+    let first = look(&media, &trusted, &store, &device(), &[]);
     assert_eq!(first.packs.len(), 1);
     assert_eq!(first.packs[0].fit, Fit::Best);
     assert!(!first.packs[0].installed);
@@ -83,7 +83,7 @@ fn a_signed_pack_on_a_stick_is_offered_installed_and_then_shown_as_installed() {
     let installed = std::fs::read(tmp.path().join("models/llm/klein-a.gguf")).unwrap();
     assert_eq!(installed, chat);
 
-    let after = look(&media, &trusted, &store, &device());
+    let after = look(&media, &trusted, &store, &device(), &[]);
     assert!(after.packs[0].installed);
 }
 
@@ -102,7 +102,7 @@ fn a_damaged_part_is_never_installed_and_the_job_says_why() {
         .unwrap();
     std::fs::write(&part, data(1000, 99)).unwrap();
     let store = Store::new(tmp.path().join("models"));
-    let found = look(&tmp.path().join("media"), &trusted, &store, &device()).found;
+    let found = look(&tmp.path().join("media"), &trusted, &store, &device(), &[]).found;
 
     let shared = Shared::default();
     job::start(found[0].clone(), store, shared.clone()).unwrap();
@@ -130,7 +130,7 @@ fn a_pack_signed_by_another_key_is_refused() {
         1000,
     );
     let store = Store::new(tmp.path().join("models"));
-    let seen = look(&tmp.path().join("media"), &trusted, &store, &device());
+    let seen = look(&tmp.path().join("media"), &trusted, &store, &device(), &[]);
     assert!(seen.packs.is_empty());
     assert_eq!(seen.refused, 1);
 }
@@ -184,7 +184,7 @@ fn installed_pack(root: &Path) -> (PathBuf, PathBuf) {
     let trusted = key_dir(root, &key);
     let (stick, chat) = stick_pack(root, &key, "klein-r", MIN_PART + 99);
     let store = Store::new(root.join("models"));
-    let first = look(&root.join("media"), &trusted, &store, &device());
+    let first = look(&root.join("media"), &trusted, &store, &device(), &[]);
     job::install(&first.found[0], &store, &Shared::default()).unwrap();
     let file = root.join("models/llm/klein-r.gguf");
     assert_eq!(std::fs::read(&file).unwrap(), chat);
@@ -273,7 +273,7 @@ fn an_installed_pack_is_removed_only_after_the_administrator_said_yes() {
 /// nothing here; a pack that does not fit is not installed.
 #[test]
 fn the_installers_choice_installs_the_pack_from_the_stick_once() {
-    use ultar_modeld::choice::{mark, next, taken, Step};
+    use ultar_modeld::choice::{next, Step};
     use ultar_modelpack::selection::{Choice, Source};
     let tmp = tempfile::tempdir().unwrap();
     let key = SigningKey::from_bytes(&[5u8; 32]);
@@ -286,12 +286,12 @@ fn the_installers_choice_installs_the_pack_from_the_stick_once() {
         voice: true,
     };
     // no stick yet: wait
-    let none = look(&media, &trusted, &store, &device());
+    let none = look(&media, &trusted, &store, &device(), &[]);
     let stick = choice(Source::Stick, "klein-c");
     assert!(matches!(next(&stick, &none.found, &none.packs), Step::Wait));
     // the stick is there: install exactly that pack
     stick_pack(tmp.path(), &key, "klein-c", 2000);
-    let there = look(&media, &trusted, &store, &device());
+    let there = look(&media, &trusted, &store, &device(), &[]);
     match next(&stick, &there.found, &there.packs) {
         Step::Install(found) => assert_eq!(found.manifest.id, "klein-c"),
         other => panic!("{other:?}"),
@@ -303,11 +303,9 @@ fn the_installers_choice_installs_the_pack_from_the_stick_once() {
         Step::Wait
     ));
     // too little memory: not installed
-    let small = Device {
-        ram_mb: 1000,
-        ..device()
-    };
-    let tight = look(&media, &trusted, &store, &small);
+    let mut small = device();
+    small.ram_mb = 1000;
+    let tight = look(&media, &trusted, &store, &small, &[]);
     assert!(matches!(
         next(&stick, &tight.found, &tight.packs),
         Step::Done("does-not-fit")
@@ -318,9 +316,122 @@ fn the_installers_choice_installs_the_pack_from_the_stick_once() {
             Step::Done(_)
         ));
     }
-    // once
+    // a server offers it: "from the server" installs it; one it does not offer waits for no one
+    let mut online = there.found.clone();
+    online[0].server = Some("https://ultar.example/store/v1".into());
+    let empty = tmp.path().join("no-media");
+    let net = look(&empty, &trusted, &store, &device(), &online);
+    assert_eq!(
+        net.packs[0].place,
+        ultar_bus::messages::model::Place::Server
+    );
+    let wish = choice(Source::Net, "klein-c");
+    assert!(matches!(
+        next(&wish, &net.found, &net.packs),
+        Step::Install(f) if f.server.is_some()
+    ));
+}
+
+#[test]
+fn the_installers_choice_is_taken_once() {
+    use ultar_modeld::choice::{mark, taken};
+    let tmp = tempfile::tempdir().unwrap();
     let models = tmp.path().join("models");
+    std::fs::create_dir_all(&models).unwrap();
     assert!(!taken(&models));
     assert!(mark(&models, "stick"));
     assert!(taken(&models));
+}
+
+/// A stand-in for the store server on this device: serves the files of `dir` below
+/// `/store/ultar-models/`.
+fn file_server(dir: PathBuf) -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/store", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let head: Vec<String> = lines
+                .map_while(Result::ok)
+                .take_while(|l| !l.is_empty())
+                .collect();
+            let path = head.first().and_then(|l| l.split(' ').nth(1));
+            let name = path.and_then(|p| p.strip_prefix("/store/ultar-models/"));
+            let body = name.and_then(|n| std::fs::read(dir.join(n)).ok());
+            let status = if body.is_some() { "200 OK" } else { "404 Gone" };
+            let body = body.unwrap_or_default();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(&body);
+        }
+    });
+    url
+}
+
+/// OFFEN-PLAN 5.14a: with a server the service offers its signed packs without any drive, and
+/// installs one after the administrator said yes (the question names the server); the shipped
+/// service has no `--server` and no network.
+#[test]
+fn a_pack_of_the_server_is_offered_and_installed_after_a_yes() {
+    use ultar_bus::messages::model::{Install, ModelState, Place, Started};
+    use ultar_svckit::testkit::{wait_until, World, WAIT};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let key = SigningKey::from_bytes(&[13u8; 32]);
+    let trusted = key_dir(tmp.path(), &key);
+    let (files, chat) = stick_pack(tmp.path(), &key, "klein-s", 70_000);
+    std::fs::write(files.join("packs.txt"), format!("klein-s{SUFFIX}\n")).unwrap();
+    let url = file_server(files);
+    // the service manager makes the model folder (`public_dirs`); its free space is asked
+    std::fs::create_dir_all(tmp.path().join("models")).unwrap();
+    let world = World::new(
+        "modeld-server",
+        &REMOVE_POLICY.replace("\"model.remove\"", "\"model.remove\", \"model.install\""),
+        &["system.modeld", "system.stand_in", "app.settings"],
+    );
+    let yes = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let asked = dialog(&world, &yes);
+    let path = |p: &str| tmp.path().join(p).to_str().unwrap().to_owned();
+    let args = [
+        "--media",
+        &path("no-media"),
+        "--trusted",
+        trusted.to_str().unwrap(),
+        "--models",
+        &path("models"),
+        "--server",
+        &url,
+    ];
+    let _daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-modeld"), "system.modeld", &args);
+    let settings = world.client("app.settings");
+    let states = settings.subscribe::<ModelState>().unwrap();
+    let mut last = ModelState::default();
+    let mut until = |wanted: &dyn Fn(&ModelState) -> bool| {
+        let reached = wait_until(WAIT, || {
+            while let Ok(state) = states.recv_timeout(std::time::Duration::from_millis(50)) {
+                last = state;
+            }
+            wanted(&last)
+        });
+        assert!(reached, "{last:?}");
+    };
+    until(&|s| {
+        s.packs
+            .iter()
+            .any(|p| p.place == Place::Server && !p.installed)
+    });
+    let ask = Install {
+        id: "klein-s".into(),
+    };
+    let started: Started = settings.call(&ask, WAIT).unwrap();
+    assert!(started.ok, "{started:?}");
+    until(&|s| s.phase == Phase::Done && s.packs.iter().any(|p| p.installed));
+    let words = format!("{:?}", asked.lock().unwrap()[0].action.args);
+    assert!(words.contains("127.0.0.1"), "{words}");
+    let file = tmp.path().join("models/llm/klein-s.gguf");
+    assert_eq!(std::fs::read(file).unwrap(), chat);
 }

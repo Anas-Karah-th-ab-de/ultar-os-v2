@@ -74,6 +74,56 @@ impl Handover {
             }
         };
         let caller = request.caller().to_owned();
+        self.park(
+            caller,
+            want,
+            (ticket, uri),
+            Asker::Bus(request),
+            start_picker,
+        );
+    }
+
+    /// The same for an app in a cell without a bus ([`crate::cellfiles`]): `purpose` is never a
+    /// folder, `name` the one suggested for a new file.
+    pub fn pick_from_cell(
+        &self,
+        caller: &str,
+        (purpose, name): (Purpose, &str),
+        asker: CellAsker,
+        start_picker: &dyn Fn(&str) -> bool,
+    ) {
+        let start = match name {
+            "" => String::new(),
+            name => format!("{PICK_START}{}", percent_encode(name)),
+        };
+        let asker = Asker::Cell(asker);
+        if purpose == Purpose::Folder {
+            return asker.fail(Refusal::Invalid);
+        }
+        match Self::pick_request(purpose, &start) {
+            Ok(request) => {
+                let want = Want::Descriptor(purpose);
+                self.park(caller.to_owned(), want, request, asker, start_picker);
+            }
+            Err(refusal) => asker.fail(refusal),
+        }
+    }
+
+    /// The cell of `caller` is gone: nobody waits for its choice any more. Without this a late
+    /// "save" would leave an empty file nobody asked for.
+    pub fn cell_gone(&self, caller: &str) {
+        lock(&self.picks).retain(|w| w.caller != caller);
+    }
+
+    /// Keeps `asker` until [`Self::picked`] and starts the picker with the request's URI.
+    fn park(
+        &self,
+        caller: String,
+        want: Want,
+        (ticket, uri): (String, String),
+        asker: Asker,
+        start_picker: &dyn Fn(&str) -> bool,
+    ) {
         {
             let mut picks = lock(&self.picks);
             let now = Instant::now();
@@ -83,20 +133,19 @@ impl Handover {
                 picks.swap_remove(old).cancel();
             }
             if picks.len() >= MAX_PICKS {
-                let _ = request.fail(Refusal::Limit.code());
-                return;
+                return asker.fail(Refusal::Limit);
             }
             picks.push(Waiting {
                 caller,
                 ticket: ticket.clone(),
                 want,
-                request,
+                asker,
                 until: now + Duration::from_secs(PICK_SECONDS),
             });
         }
         if !start_picker(&uri) {
             if let Some(waiting) = self.take_pick(&ticket) {
-                let _ = waiting.request.fail(Refusal::Start.code());
+                waiting.asker.fail(Refusal::Start);
             }
         }
     }
@@ -113,37 +162,34 @@ impl Handover {
         };
         let Waiting {
             want,
-            request,
+            asker,
             caller,
             ..
         } = waiting;
         if let Want::Place(_) = want {
             // only Files says what was chosen; the service that follows the setting checks it
-            let choice = Some(choice.clone());
-            let _ = request.reply(&PickPlaceReply { choice });
-            return;
+            return asker.place(choice.clone());
         }
         let Some(place) = self.place_of(&choice.path) else {
-            let _ = request.fail(Refusal::Invalid.code());
-            return;
+            return asker.fail(Refusal::Invalid);
         };
-        let _ = match want {
+        match want {
             Want::Descriptor(purpose) => match self.open_for(purpose, &place, picked.replace) {
                 Ok((file, made)) => {
                     // what was handed over is what this app may offer or save into
                     self.remember(&caller, &place, made);
-                    let name = Some(place.name);
-                    request.reply_with_fds(&PickReply { name }, &[file.as_fd()])
+                    if !asker.chosen(place.name, &file) && made {
+                        // the app is gone: the new file nobody writes goes too
+                        let _ = self.discard(&caller, &file.into());
+                    }
                 }
-                Err(refusal) => request.fail(refusal.code()),
+                Err(refusal) => asker.fail(refusal),
             },
-            Want::Place(_) => return,
+            Want::Place(_) => {}
             Want::Ticket(service) => match self.issue(&service, &place) {
-                Ok(ticket) => request.reply(&PickTicketReply {
-                    chosen: Some(ticket),
-                }),
-                Err(refusal) => request.fail(refusal.code()),
+                Ok(ticket) => asker.ticket(ticket),
+                Err(refusal) => asker.fail(refusal),
             },
-        };
+        }
     }
 }

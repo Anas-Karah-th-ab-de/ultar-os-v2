@@ -1,6 +1,6 @@
 # Server
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: Betreiber und Entwickler der Serverseite
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Betreiber und Entwickler der Serverseite
 
 ## Zweck
 
@@ -30,8 +30,8 @@ regelmäßige Aufgaben: [LIEFERUNG.md](../LIEFERUNG.md).
 
 ## Vor dem produktiven Betrieb
 
-Noch offen sind externer Sicherheitstest, geprüfte Sicherungen, Überwachung, Sperre je Konto, Verbindungsgrenzen und ein Lasttest
-(OFFEN-PLAN 7.9). Das Kundenkonto ist gebaut, aber nicht ausgerollt (OFFEN-PLAN 10.2).
+Gebaut und unter Linux geprüft sind die Sicherung mit Rückspielprobe und das Beenden aller Sitzungen. Noch offen sind ihre Einrichtung
+auf dem Server, Überwachung, Verbindungsgrenzen, Lasttest und externer Sicherheitstest (OFFEN-PLAN 7.9). Das Kundenkonto ist gebaut, aber nicht ausgerollt (OFFEN-PLAN 10.2).
 
 ## Prüfen
 

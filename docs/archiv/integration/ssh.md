@@ -66,6 +66,16 @@ Schlüssel, nur wenn er eingeschaltet ist.
   Hardware-Testanleitung liest über SSH nur (Sitzung 851) und führt Root-Schritte über einen Laborkern aus (Prüfweg „Labor+“).
   Der Dienst steht weiter mit Bedingung und Grund in der Liste der vom Kern gestarteten Programme
   (`system/core/ultar-init/tests/kernel_started.rs`).
+- **Eine Verbindung, ein Prozess ohne Rechte (ab 24.12.2026, V-15):** der Dienst nimmt nur noch an. Für jede Verbindung
+  startet er `ultar-sshd verbindung` als Sitzungsnutzer 851 ohne Kern-Rechte (`dienst.rs`, `verbindung.rs`); dort laufen
+  Schlüsseltausch, Anmeldung, Kanäle, SFTP und Weiterleitungen. Standardeingabe ist ein Steuer-Sockel zum Dienst,
+  Standardausgabe die Verbindung. Darüber fragt der Prozess viererlei: ob ein Schlüssel erlaubt ist, die Ausgabe eines
+  eingebauten Befehls (`kernlog`, `info`, Fernsteuerung), eine Seite des Fernbilds und das Ende dessen, was das Programm eines
+  Kanals zurückließ (ohne Recht erreicht er nur seine Nachfahren); die letzten drei beantwortet der Dienst erst nach einer
+  Anmeldung mit einem erlaubten Schlüssel. Ein Fehler im Protokollteil gibt damit höchstens, was eine
+  Sitzung hat. **Rest:** der Prozess hält den Wirtsschlüssel (russh unterschreibt damit), und der Dienst sieht die Unterschrift der
+  Anmeldung nicht selbst – wer den Prozess vor der Anmeldung übernimmt und einen erlaubten öffentlichen Schlüssel kennt,
+  erreicht die eingebauten Befehle (die Fernsteuerung nur bei eingeschaltetem Schalter), nie die Schlüsselliste.
 - **Installationsabbild** (`tools/vm/make-vmware.sh`, Desktop): enthält `ultar-sshd` seit 0.9. Der Kern startet es
   beim Hochfahren nur, wenn `/data/ultar/entwickler/an` (bzw. `/etc/ultar/entwickler`) da ist, und öffnet dann den
   Port in der Brandmauer; ohne Schalter bleibt alles zu. Vorher fehlte das Programm im Abbild: der Schlüssel aus

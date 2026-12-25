@@ -89,15 +89,33 @@ fn hop(r: Route, dst: [u8; 4]) -> Option<Hop> {
     Some(Hop { nic: r.nic, cfg, via: if r.gw == [0; 4] { dst } else { r.gw } })
 }
 
+/// Die Tabelle, wie sie für `dst` gilt: zum Server eines VPN führt nie ein Weg durch dessen Tunnel –
+/// die Pakete, die der Tunnel selbst sendet, liefen sonst wieder hinein.
+fn table_for(dst: [u8; 4]) -> Vec<Route> {
+    let mut t = table();
+    if crate::vpn::server() == Some(dst) {
+        t.retain(|r| Some(r.nic) != crate::vpn::tunnel());
+    }
+    t
+}
+
+/// MTU des Wegs zu `dst`, soweit die eigene Karte reicht.
+pub fn mtu(dst: [u8; 4]) -> u32 {
+    match crate::vpn::tunnel() {
+        Some(_) if dst[0] != 127 => lookup(dst).map_or(1500, |h| crate::net::mtu(h.nic)),
+        _ => 1500,
+    }
+}
+
 /// Der Weg zu `dst`.
 pub fn lookup(dst: [u8; 4]) -> Option<Hop> {
-    pick(&table(), dst, None).and_then(|r| hop(r, dst))
+    pick(&table_for(dst), dst, None).and_then(|r| hop(r, dst))
 }
 
 /// Der Weg zu `dst` für ein Paket mit der Absenderadresse `src`: bestehende Verbindungen bleiben auf
 /// der Karte, der ihre Adresse gehört, solange diese das Ziel erreicht.
 pub fn lookup_from(src: [u8; 4], dst: [u8; 4]) -> Option<Hop> {
-    let t = table();
+    let t = table_for(dst);
     let mine = crate::dhcp::configs().into_iter().find(|i| i.1.ip == src).map(|i| i.0);
     mine.and_then(|n| pick(&t, dst, Some(n))).or_else(|| pick(&t, dst, None)).and_then(|r| hop(r, dst))
 }
@@ -134,7 +152,7 @@ pub fn spread_from(dst: [u8; 4]) -> Option<[u8; 4]> {
     if dst[0] == 127 || own(dst) {
         return None;
     }
-    let t = table();
+    let t = table_for(dst);
     if pick(&t, dst, None)?.mask != [0; 4] {
         return None;
     }

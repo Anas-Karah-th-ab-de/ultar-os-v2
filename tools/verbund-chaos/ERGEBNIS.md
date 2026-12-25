@@ -9,6 +9,13 @@ Umgebung: Cloud-Container mit 2 CPU-Kernen (Beschleunigung hier nicht messbar, n
 | kern-test.sh (Ultar-Kern im Verbund) | 7/7 |
 | live-test.sh (echter Server ultar.code-craft.tech) | 8/8 |
 
+**24.12.2026, `chaos.sh` auf einem Linux-Rechner mit root (iproute2 vorhanden), Server und `ultar-verbund` desselben
+Stands: 13 von 17.** Alle Störungen, Kopplung, Rateschutz und Entkoppeln grün. Rot sind genau die vier Prüfungen, die
+Konto und Relais brauchen (`entdeckung` und `steuern` mit geraet5, `fremdkonto` 403 statt 409, `e2e` ohne
+Relais-Verkehr): der Server trägt seit der Beglaubigung (`mesh_binding.rs`, OFFEN-PLAN 6.3a) kein Gerät ohne
+sie ein, und der alte Dienst `ultar-verbund` (v1) schickt keine. Der heutige Verbund (`ultar-mesh`) ist damit nicht
+geprüft; seine Tests stehen in `docs/archiv/integration/ultar-mesh.md`.
+
 ## fern-test.sh
 ```
 OK      Gerät ohne Bildschirm: virtueller Bildschirm startet, Foto 800×600

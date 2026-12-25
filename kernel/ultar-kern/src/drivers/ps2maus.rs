@@ -147,8 +147,12 @@ fn neu_einschalten(st: u32) {
     }
 }
 
+/// Pakete je Aufruf: die Warteschlange der VMware-Schnittstelle fasst 256; ein Wirt, der ohne Ende meldet, hält den
+/// Kern nicht fest (der Rest kommt beim nächsten Abfragen).
+const PAKETE_MAX: usize = 256;
+
 fn abholen() {
-    loop {
+    for _ in 0..PAKETE_MAX {
         let st = hintertuer(40, 0).0;
         // ganze Pakete erst abholen, auch bei Fehlerstatus: darin kann ein Klick stehen
         if st & 0xffff < 4 {

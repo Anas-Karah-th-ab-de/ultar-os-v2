@@ -10,6 +10,7 @@ use crate::bootctl::BootControl;
 use crate::error::UpdateError;
 use crate::notify::{usb_offer, PostNote};
 use crate::policy::Policy;
+use crate::runstate::RunState;
 use crate::service::{lock, Core};
 use crate::settings::{policy_relevant, Ceiling, UpdateSettings, KEYS};
 use std::path::PathBuf;
@@ -130,12 +131,14 @@ pub fn has_bundle(uri: &str, roots: &[PathBuf]) -> bool {
 
 /// Spawns the thread that watches the mounted drives and offers an update found on a new one
 /// while `updates.offline_usb` is on (the offer is a notification, so it also needs
-/// `updates.notify`). A drive is offered once, until it is unplugged.
+/// `updates.notify`). A drive is offered once, until it is unplugged (`run_state` tells the service's
+/// next run which ones that were).
 pub fn follow_volumes(
     client: Client,
     roots: Vec<PathBuf>,
     settings: Arc<Mutex<UpdateSettings>>,
     poster: Arc<dyn PostNote>,
+    run_state: Arc<RunState>,
 ) {
     let _ = std::thread::Builder::new()
         .name("update-volumes".into())
@@ -143,7 +146,7 @@ pub fn follow_volumes(
             let Ok(state) = client.subscribe::<VolumesState>() else {
                 return;
             };
-            let mut seen: Vec<String> = Vec::new();
+            let mut seen = run_state.get().drives;
             while let Ok(volumes) = state.recv() {
                 seen.retain(|id| volumes.mounted.iter().any(|m| &m.id == id));
                 let (offline, notify) = {
@@ -151,6 +154,7 @@ pub fn follow_volumes(
                     (s.offline_usb, s.notify)
                 };
                 if !offline {
+                    run_state.change(|k| k.drives.clone_from(&seen));
                     continue;
                 }
                 for drive in &volumes.mounted {
@@ -162,6 +166,7 @@ pub fn follow_volumes(
                         poster.post(&usb_offer(&drive.name));
                     }
                 }
+                run_state.change(|k| k.drives.clone_from(&seen));
             }
         });
 }

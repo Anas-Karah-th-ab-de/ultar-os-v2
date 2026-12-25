@@ -6,7 +6,7 @@
 #
 #   ultar-wine-app <msi|nsis|inno|setup|portable> <installer file in /.setup> <name>
 #
-# First start: the Wine prefix ($HOME/.wine), the installer (MSI, NSIS and Inno Setup without
+# First start: the Wine prefix ($HOME/.wine, a copy of the area's template), the installer (MSI, NSIS and Inno Setup without
 # questions; any other installer with its own window), the installed program is remembered
 # ($HOME/.ultar-wine/program) and started. Later starts: the program at once.
 #   ULTAR_WINE_QUIET=1     installers without any window (unattended)
@@ -27,6 +27,7 @@ export WINEDEBUG="${WINEDEBUG:--all}"
 # allowed it, and nothing is fetched behind the person's back)
 export WINEDLLOVERRIDES="mscoree,mshtml="
 state="$HOME/.ultar-wine"
+TEMPLATE=${ULTAR_WINE_TEMPLATE:-/usr/lib/ultar/wine/prefix}
 quiet=${ULTAR_WINE_QUIET:-0}
 mkdir -p "$state" || exit 1
 
@@ -40,15 +41,54 @@ drives() {
   done
 }
 
+# Whether a prefix is whole: both registries and the first library Windows code needs.
+whole() {
+  [ -s "$1/system.reg" ] && [ -s "$1/user.reg" ] && [ -e "$1/drive_c/windows/system32/kernel32.dll" ]
+}
+
+# A copy of the area's prefix (make-prefix.sh): Wine's libraries stay links into the read-only
+# area, everything else is the app's own. Only one whose Wine is this area's Wine: Wine notes the
+# time of its wine.inf in every prefix. The copy gets a machine id of its own (programs of
+# different cells must not recognise each other by it) and is moved into place when it is whole.
+from_template() {
+  [ -s "$TEMPLATE/.update-timestamp" ] || return 1
+  inf=$(ls -d ${ULTAR_WINE_INF:-/usr/share/wine/wine/wine.inf /usr/share/wine/wine.inf} 2>/dev/null | head -1)
+  [ -n "$inf" ] && [ "$(stat -L -c %Y "$inf")" = "$(tr -dc 0-9 <"$TEMPLATE/.update-timestamp")" ] || return 1
+  rm -rf "$WINEPREFIX.new"
+  cp -dR --preserve=mode,timestamps "$TEMPLATE" "$WINEPREFIX.new" 2>/dev/null && whole "$WINEPREFIX.new" || {
+    rm -rf "$WINEPREFIX.new"
+    return 1
+  }
+  guid=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n' | sed 's/^\(.\{8\}\)\(.\{4\}\)\(.\{4\}\)\(.\{4\}\)/\1-\2-\3-\4-/')
+  [ "${#guid}" = 36 ] && sed -i "s/^\"MachineGuid\"=.*/\"MachineGuid\"=\"$guid\"/" "$WINEPREFIX.new/system.reg" || {
+    rm -rf "$WINEPREFIX.new"
+    return 1
+  }
+  mv "$WINEPREFIX.new" "$WINEPREFIX"
+}
+
 prefix() {
-  if [ ! -f "$WINEPREFIX/system.reg" ]; then
-    wineboot -i >/dev/null 2>&1 || { say "the Windows area could not be made"; return 1; }
-    "$WINESERVER" -w
+  if ! whole "$WINEPREFIX"; then
+    # one that was broken off (the cell ended while it was made) goes; with a program in it, it
+    # may hold files of the person: it stays, and Wine mends it
+    fresh=0
+    if [ ! -s "$state/program" ]; then rm -rf "$WINEPREFIX"; from_template && fresh=1; fi
+    if [ "$fresh" = 0 ]; then
+      # what counts is the prefix, not the code: on the Ultar kernel wineboot ends with 1 after
+      # it made a whole one (docs/archiv/integration/kern-wine.md)
+      wineboot -i >/dev/null 2>&1
+      code=$?
+      "$WINESERVER" -w
+      whole "$WINEPREFIX" || { say "the Windows area could not be made (wineboot: $code)"; return 1; }
+    fi
   fi
   drives
-  wine reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d "${ULTAR_WINE_DRIVER:-wayland}" /f >/dev/null 2>&1
-  "$WINESERVER" -w
-  drives
+  driver=${ULTAR_WINE_DRIVER:-wayland}
+  if ! grep -q "^\"Graphics\"=\"$driver\"" "$WINEPREFIX/user.reg"; then
+    wine reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d "$driver" /f >/dev/null 2>&1
+    "$WINESERVER" -w
+    drives
+  fi
 }
 
 # The installer runs from a drive letter of its own: NSIS installers read themselves through

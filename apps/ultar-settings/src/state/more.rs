@@ -7,6 +7,9 @@ use ultar_bus::Text;
 /// What the three services reported, or why one could not be read.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MoreState {
+    /// This image was built without the device mesh (`--without mesh`, tools/vm/ohne-verbund.sh):
+    /// its page is not offered.
+    pub without_mesh: bool,
     /// Version and build of the installed release (About), `None` when unknown.
     pub release: Option<(String, String)>,
     /// Device code, serial number and the other-hardware warning (About).

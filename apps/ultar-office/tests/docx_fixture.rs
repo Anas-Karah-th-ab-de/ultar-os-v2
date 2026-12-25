@@ -173,3 +173,17 @@ fn a_file_saved_by_libreoffice_is_read_and_written_again() {
         assert_eq!(tables.count(), 1);
     }
 }
+
+#[test]
+fn a_rich_file_saved_by_libreoffice_is_read_and_its_losses_are_named() {
+    let file = include_bytes!("fixtures/libreoffice-rich.docx");
+    let lost = docx::lossy_features(file);
+    for key in ["headers_footers", "merged_cells"] {
+        assert!(lost.contains(&key), "{key} missing in {lost:?}");
+    }
+    let d = docx::read(file).expect("reads");
+    let text = d.to_text();
+    for part in ["Angebot عرض", "12,50 €", "eins eins", "über beide", "ب"] {
+        assert!(text.contains(part), "{part} missing in {text}");
+    }
+}

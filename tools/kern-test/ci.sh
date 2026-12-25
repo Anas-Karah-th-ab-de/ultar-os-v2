@@ -129,7 +129,7 @@
 #   7d2. every system app of the image starts through the launcher and shows a window with content that stays
 #       (apps-e2e.sh, APPS: ALLES OK; APPS_E2E=0 skips it – the CI runs it in its own job apps-kern),
 #   7d3. the everyday apps used through the emulated keyboard and pointer: files, crashes, a full partition,
-#       a restart, memory and the rights of each cell (apps-funktion.sh, APPS-FUNKTION: ALLES OK; APPS_E2E=0 too),
+#       a restart, memory, sound, the camera and the rights of each cell (apps-funktion.sh, APPS-FUNKTION: ALLES OK; APPS_E2E=0 too),
 #   7a. the app launcher runs apps as their own users in their cells, a malicious app stays in its cell
 #       (launcher-e2e.sh, LAUNCHER: ALLES OK),
 #   7a2. the helper reads and changes documents through the apps' services in their cells, changes only after a
@@ -208,6 +208,8 @@ echo "ok    kernel without console (mark KONSOLE=AUS)"
 # the four checks of the built kernel above stop at once, for nothing after them would mean anything.
 GATES_FAILED=0
 gate_failed() { GATES_FAILED=$((GATES_FAILED + 1)); echo "ci:   gate failed ($GATES_FAILED so far), the run goes on"; }
+# the last line of a gate that passed, everything of one that did not (before: only its last line, 24.12.2026)
+brief() { local t; t=$(cat); if grep -aq '^FAIL' <<<"$t"; then printf '%s\n' "$t"; else tail -n 1 <<<"$t"; fi; }
 # KERN_TEIL=1..5 runs only that share of the gates (the CI runs the five side by side, about 20 minutes each instead of
 # 95 in a row, 23.12.2026); empty: all of them. Every gate below stands in exactly one share.
 KERN_TEIL="${KERN_TEIL:-}"
@@ -241,7 +243,7 @@ if [ "${SECUREBOOT:-1}" = 0 ]; then
   echo "skip  SECUREBOOT (SECUREBOOT=0)"
 else
   SECLOG=$(mktemp)
-  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1200 bash tools/kern-test/secureboot.sh >"$SECLOG" 2>&1 || true
+  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 2700 bash tools/kern-test/secureboot.sh >"$SECLOG" 2>&1 || { [ $? != 124 ] || echo "FAIL  secureboot.sh: 45 minutes were not enough" >>"$SECLOG"; }
   if grep -q "^SECUREBOOT: ALLES OK" "$SECLOG"; then
     echo "ok    $(grep '^SECUREBOOT:' "$SECLOG")$(grep -q '^skip' "$SECLOG" && echo ' (TPM part skipped: no swtpm)')"
   else
@@ -295,9 +297,11 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and the firewall rules: rule file, inbound default deny, ports for one user, outgoing blocks (drivers/kernel/firewall)
 # and the WLAN data path: firmware commands, block-ack sessions, reorder buffer, freeing the send queue (drivers/kernel/iwl)
 # and TCP window scaling and congestion control (drivers/kernel/tcp)
+# and IPv6: neighbour discovery, autoconfiguration, the barrier (drivers/kernel/ip6)
 # and USB networking: CDC-NCM blocks (NTB16/NTB32, gathering of sent frames), AX88179 and RTL8153 (drivers/kernel/usbnetz)
 # and writing FAT16/FAT32 and exFAT, with a hard stop after every sector, against fsck.fat/fsck.exfat (drivers/kernel/fatw)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall usbnetz fatw; do
+# and AES-256-XTS and SHA-256 with the processor's instructions against the RustCrypto crates (drivers/kernel/krypto-ni)
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp ip6 firewall usbnetz fatw krypto-ni; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; gate_failed
   fi
@@ -354,6 +358,7 @@ for expect in "fremde-kernseiten 0" "selbstpruefung ok" "w+x-seiten 0 (ausfuehrb
 done
 if grep -aqiE "kernel panic|PANIK" "$KLOG"; then echo "FAIL  kpti an: kernel panic"; fail=1; fi
 [ "$fail" = 0 ] || { tail -40 "$KLOG"; gate_failed; }
+bash tools/kern-test/cpu-schutz-kvm.sh || gate_failed # this computer's CPU under KVM: PCID, INVPCID, speculation registers (7.14, 7.16)
 # Many devices: 57 extra PCI functions (seven multifunction slots, one behind a PCIe root port) and four USB
 # devices make the generated tables larger than a page; geraetetest reads them in pieces. With this device set
 # QEMU 8.2 with one host thread per vCPU (MTTCG) itself crashed (SIGSEGV, exit 139) in about one boot of three at
@@ -477,6 +482,8 @@ else
 fi
 # Drivers of the kernel taken off their devices and given back 40 times through sysfs (treiber-abbau.sh, OFFEN-PLAN 3.20).
 if bash tools/kern-test/treiber-abbau.sh > "${TMPDIR:-/tmp}/treiber-abbau.txt" 2>&1; then echo "ok    $(tail -1 "${TMPDIR:-/tmp}/treiber-abbau.txt")"; else echo "FAIL  TREIBER-ABBAU"; tail -30 "${TMPDIR:-/tmp}/treiber-abbau.txt"; gate_failed; fi
+# The start log on the screen on request (1.2a), a driver that crashes at every start under ultar-init (7.27), the kernel's xHCI driver with its interrupt and with a controller that gives up (4.7b, 7.18), NVMe and SATA drives that fail or do not answer (7.18).
+for t in lauter-start init-schleife xhci-kern platten-fehler; do if bash "tools/kern-test/$t.sh" > "${TMPDIR:-/tmp}/$t.txt" 2>&1; then echo "ok    $(tail -1 "${TMPDIR:-/tmp}/$t.txt")"; else echo "FAIL  $t"; tail -30 "${TMPDIR:-/tmp}/$t.txt"; gate_failed; fi; done
 # The boot disk driven by a process: the kernel image of this gate is a second one (feature startplatte, the
 # block driver inside the image); the script builds it under its own name, the image of the other gates stays
 # as it is (tools/kern-test/start-platte.sh).
@@ -485,6 +492,8 @@ if bash tools/kern-test/start-platte.sh > "${START_PLATTE_SUMMARY:-"${TMPDIR:-/t
 else
   echo "FAIL  START-PLATTE"; grep -aE "^FAIL|FEHLER" "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}" | head -80 || true; gate_failed
 fi
+# an Ultar stick beside the disk: the start guards write to the start partition (waechter-stick.sh)
+IMG=out/ultar-kern-esp.img bash tools/kern-test/waechter-stick.sh | brief || gate_failed
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then
   echo "ok    AUSSCHALTEN: ALLES OK"
@@ -563,6 +572,11 @@ else
 fi
 # DHCP: an address another device has is declined, the next one taken (8.5)
 IMG=out/ultar-kern-esp.img bash tools/kern-test/dhcp-konflikt.sh || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/verbund-zwei.sh || gate_failed # two machines: found, paired, files (OFFEN-PLAN 6.2)
+# IPv6: autoconfiguration, sockets, namespaces, barrier, firewall against a played network (3.18); the VPN lock (8.5)
+IMG=out/ultar-kern-esp.img bash tools/kern-test/ipv6-e2e.sh || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/vpn-sperre.sh || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/vpn-e2e.sh || gate_failed
 # Attacks over the network on the firewall (angriff-test.sh, ANGRIFF: ALLES OK; SECURITY-AUDIT S-10): an attacker in
 # a Linux network namespace on a tap bridge scans all 65535 ports, sends 15 000 broken frames, ARP and SYN floods
 # and blind RSTs - nothing is reachable while closed (also not a port open only for another user), the opened port
@@ -685,28 +699,31 @@ else
   echo "skip  CRYPTTEST (cryptsetup or sudo missing)"
 fi
 # disks of other systems: NTFS and exFAT mounted read-only below /media (OFFEN 9.10e); the script makes the two
-# file systems through loop mounts, so it needs root and the host's ntfs-3g/exfat tools
-if [ "$(id -u)" = 0 ] && command -v mkntfs >/dev/null && command -v ntfs-3g >/dev/null && command -v mkfs.exfat >/dev/null; then
-  if SMP="${SMP:-2}" bash tools/kern-test/fremd-platten.sh > "${FREMD_PLATTEN_LOG:-"${TMPDIR:-/tmp}/fremd-platten.txt"}" 2>&1; then
+# file systems through loop mounts, so it needs root (or sudo -n, as on the runners) and the host's ntfs-3g/exfat tools;
+# in the CI a missing one is a failure: until 24.12.2026 both gates below were skipped there in every run
+als_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n env PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" "$@"; fi; }
+ohne_tor() { if [ -n "${CI:-}" ]; then echo "FAIL  $1"; gate_failed; else echo "skip  $1"; fi; }
+if als_root true 2>/dev/null && command -v mkntfs >/dev/null && command -v ntfs-3g >/dev/null && command -v mkfs.exfat >/dev/null; then
+  if als_root env SMP="${SMP:-2}" bash tools/kern-test/fremd-platten.sh > "${FREMD_PLATTEN_LOG:-"${TMPDIR:-/tmp}/fremd-platten.txt"}" 2>&1; then
     echo "ok    FREMD-PLATTEN: NTFS and exFAT read-only below /media"
   else
     echo "FAIL  FREMD-PLATTEN"; tail -30 "${FREMD_PLATTEN_LOG:-"${TMPDIR:-/tmp}/fremd-platten.txt"}" || true; gate_failed
   fi
 else
-  echo "skip  FREMD-PLATTEN (needs root, mkntfs, ntfs-3g and mkfs.exfat)"
+  ohne_tor "FREMD-PLATTEN (needs root or sudo -n, mkntfs, ntfs-3g and mkfs.exfat)"
 fi
 # removable drives written by the kernel (OFFEN 9.10c, 9.9d): FAT32, exFAT and ext4 sticks, fsck on the host,
 # a hard stop in the middle of writing repaired at the next mount
-if [ "$(id -u)" = 0 ] && command -v mkfs.fat >/dev/null && command -v mkfs.exfat >/dev/null && command -v fsck.exfat >/dev/null; then
-  if SMP="${SMP:-2}" bash tools/kern-test/stick-schreiben.sh > "${STICK_LOG_TXT:-"${TMPDIR:-/tmp}/stick-schreiben.txt"}" 2>&1; then
+if als_root true 2>/dev/null && command -v mkfs.fat >/dev/null && command -v mkfs.exfat >/dev/null && command -v fsck.exfat >/dev/null; then
+  if als_root env SMP="${SMP:-2}" bash tools/kern-test/stick-schreiben.sh > "${STICK_LOG_TXT:-"${TMPDIR:-/tmp}/stick-schreiben.txt"}" 2>&1; then
     echo "ok    STICK-SCHREIBEN: FAT32, exFAT and ext4 sticks written, fsck clean, hard stop repaired"
   else
     echo "FAIL  STICK-SCHREIBEN"; tail -30 "${STICK_LOG_TXT:-"${TMPDIR:-/tmp}/stick-schreiben.txt"}" || true; gate_failed
   fi
 else
-  echo "skip  STICK-SCHREIBEN (needs root, mkfs.fat, mkfs.exfat and fsck.exfat)"
+  ohne_tor "STICK-SCHREIBEN (needs root or sudo -n, mkfs.fat, mkfs.exfat and fsck.exfat)"
 fi
-{ command -v fsck.fat && command -v debugfs; } >/dev/null && { bash tools/kern-test/stick-wechsel.sh || gate_failed; } # put in, ejected, pulled out, 9.10d
+{ command -v fsck.fat && command -v debugfs; } >/dev/null && { bash tools/kern-test/stick-wechsel.sh && bash tools/kern-test/stick-formatieren.sh || gate_failed; } # put in, ejected, pulled out (9.10d), a new file system (9.9d)
 # Allocation failure injection (OFFEN-PLAN P4.5): refused memory in one program's system calls is ENOMEM,
 # never a stop, a leak, wrong data or an inconsistent ext4 (zuteilfehler.sh, about 20 s under TCG).
 ZLOG="${ZUTEIL_LOG:-$(mktemp)}"
@@ -745,6 +762,7 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/helfer-e2e.sh || gate_failed # t
 IMG=out/ultar-kern-esp.img bash tools/kern-test/desktop-e2e.sh || gate_failed
 # a computer without a screen: the kernel's stand-in, a screen that comes later, the whole session (3.26)
 SITZUNG=1 IMG=out/ultar-kern-esp.img bash tools/kern-test/ohne-bildschirm.sh || gate_failed
+python3 tools/kern-test/eingabe-warten.py out/ultar-kern-esp.img || gate_failed # OFFEN-PLAN 3.10 (a waiting reader sleeps)
 # Every system app of the image through the launcher onto the screen (APPS: ALLES OK); APPS_E2E=0 skips it.
 if [ "${APPS_E2E:-1}" = 0 ]; then
   echo "skip  APPS (APPS_E2E=0)"
@@ -763,13 +781,14 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/dienste-e2e.sh || gate_failed
 IMG=out/ultar-kern-esp.img bash tools/kern-test/telefon-e2e.sh || gate_failed
 # Sound for calls: /dev/ultar/pcm plays and records at the card's pace, the tone reaches the speaker
 # (pcm-e2e.sh, PCM-E2E: ALLES OK).
-IMG=out/ultar-kern-esp.img bash tools/kern-test/pcm-e2e.sh | tail -1 || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/pcm-e2e.sh | brief || gate_failed
 # USB sound card (audio class 1.0, QEMU usb-audio): the same tone through /dev/ultar/pcm-usb0, paced by the
 # card, without gaps (usb-ton-e2e.sh, USB-TON-E2E: ALLES OK). Recording needs a real card.
-IMG=out/ultar-kern-esp.img bash tools/kern-test/usb-ton-e2e.sh | tail -1 || gate_failed
-# Camera for video calls: without a camera in the machine /dev/ultar/kamera is absent and nothing breaks
+IMG=out/ultar-kern-esp.img bash tools/kern-test/usb-ton-e2e.sh | brief || gate_failed
+# Camera for video calls: without a camera in the machine /dev/ultar/kamera is absent and nothing breaks; the
+# scripted USB camera (kamera-usb.py) over an isochronous and over a bulk endpoint delivers its pictures
 # (kamera-e2e.sh; KAMERA_USB=<vid>:<pid> passes a real camera in, KAMERA-E2E: ALLES OK).
-IMG=out/ultar-kern-esp.img bash tools/kern-test/kamera-e2e.sh | tail -1 || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/kamera-e2e.sh | brief || gate_failed
 # Installer mode: whole-disk nodes only on an installation medium, only for the installer's identity, the
 # boot disk never a target (installer-disk.sh, INSTALLER-DISK: ALLES OK).
 IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/installer-disk.sh | tail -3
@@ -831,6 +850,19 @@ else
   else
     echo "FAIL  PANIK-TEST"; { grep -E "^(FAIL|PANIK-TEST)" "$PLOG"; } || true; tail -40 "$PLOG" || true; gate_failed
   fi
+fi
+# the laboratory's remote test never needs a hand at the machine (ferntest.rs): builds its own laboratory kernel, puts
+# the shipped one back. FERNTEST_ENDE=0 skips it.
+if [ "${FERNTEST_ENDE:-1}" = 0 ]; then
+  echo "skip  FERNTEST-ENDE (FERNTEST_ENDE=0)"
+else
+  FLOG=$(mktemp)
+  if IMG=out/ultar-kern-esp.img bash tools/kern-test/ferntest-ende.sh > "$FLOG" 2>&1 && grep -q "^FERNTEST-ENDE: ALLES OK" "$FLOG"; then
+    grep -E "^ok" "$FLOG"; echo "ok    $(grep '^FERNTEST-ENDE:' "$FLOG")"
+  else
+    echo "FAIL  FERNTEST-ENDE"; { grep -E "^(FAIL|FERNTEST-ENDE)" "$FLOG"; } || true; tail -40 "$FLOG" || true; gate_failed
+  fi
+  rm -f "$FLOG"
 fi
 fi # teil 3, the kernel stop
 if [ -s "${ULTAR_KVM_NOTE:-/nonexistent}" ]; then

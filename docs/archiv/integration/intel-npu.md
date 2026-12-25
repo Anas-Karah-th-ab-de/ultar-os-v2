@@ -308,6 +308,6 @@ What is proven, by level – each line is a separate claim:
   far), the NPU's interrupt to the process and a completion event to the kernel (jobs then as fast as with the
   kernel driver), the driver's end and restart while a program holds a context, then the default without the switch.
 * OFFEN-PLAN 4.5c – NPU inference: the whole service with the hand-over in the laboratory (so far the example
-  `npu_transcribe` under the Ultar kernel); delivery of `npu-laufzeit` to `/data/pkg` (as for every `/pkg` package, 5.1f) and of the
+  `npu_transcribe` under the Ultar kernel); delivery of `npu-laufzeit` (in the system image under `/usr/lib/ultar/pkg`, as `grafik-laufzeit` since 24.12.2026) and of the
   signed pack (5.14d, built where a NPU compiler is); OCR networks in the release image (`OCR_NPU`) (built where a NPU compiler is); the HAL on the Ultar kernel (N4
   runtime + blob); a job directly on the device.

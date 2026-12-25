@@ -42,7 +42,7 @@ zum Teil belegt: der Lebenszyklus von der Installation bis zur Reparatur ist bes
 | Lizenz von Ultar Office | hoch | Pflichten der AGPL bei Weitergabe von Ultar Office | eigene Teile sind mit ibisOffice (AGPL-3.0) verbunden | – | Entscheidung des Inhabers vom 24.12.2026: wird nicht weiter verfolgt; betrifft nur die Komponente, nicht das Grundabbild. Projektlizenz: `LICENSE` (24.12.2026, nicht anwaltlich geprüft) |
 | Secure Boot mit Lieferschlüssel | hoch | mit dem heutigen Stand nur mit Prüfschlüssel belegt | kein signierter Release-Kandidat | Inhaber | Lauf auf dem Release-Kandidaten |
 | Stabilität | hoch | seltene Fehler bleiben unentdeckt | 20 Läufe und 14 Nächte brauchen Zeit | – | Zähler laufen lassen |
-| Dauerlauf 72 h am G1 | hoch | Abfluss oder Überhitzung | 30 min bestanden, 72 h laufen bis 27.12.2026 | – | Lauf mit Last und Messung |
+| Dauerlauf 72 h am G1 | hoch | Abfluss oder Überhitzung | 30 min bestanden; 72 h nach 10 h 52 min ohne Fehler abgebrochen, neu mit dem Release-Kandidaten | – | Lauf mit Last und Messung |
 | Eine Person für alles | hoch | Fehler oder Missbrauch ohne Gegenprüfung | keine zweite Person | Inhaber | zweite Person, `enforce_admins` |
 | Signierrechner führt CI-Läufe aus | hoch | Prüfcode erreicht den Rechner mit Schlüsseln | gemeinsame Nutzung | Inhaber | Runner dort abschalten |
 | Intel-Grafik ohne Neustart nach Absturz | mittel | Bild steht, Neustart nötig | Treiber im Kern | – | Neustart bauen oder Einschränkung festlegen |
@@ -107,7 +107,7 @@ Auswertung wurde berichtigt und auf derselben Platte wiederholt.
 | Lauf | Ist | Prüfungen | Entscheidung |
 |---|---|---|---|
 | 30 min, 24.12.2026 02:46 bis 03:17 MEZ | freier Speicher am Ende wie am Anfang, kein Dienst neu gestartet, keine DMA abgewiesen, Daten gleich, `e2fsck` ohne Befund | 16 | **bestanden** |
-| 72 h, Beginn 24.12.2026 03:26 MEZ | läuft | – | **offen** |
+| 72 h, Beginn 24.12.2026 03:26 MEZ | nach 10 h 52 min abgebrochen (Rechner auf Ubuntu umgeschaltet, kein Fehler des Systems); 66 Messstände: Speicher gleich, 0 Fehler, Daten gleich | – | **nicht bestanden, neu zu fahren** |
 
 Dabei gefunden: Die Uhr der Sperre blieb ohne Eingabe stehen (7.35 q); behoben und unter Linux geprüft, im laufenden Abbild noch nicht enthalten.
 

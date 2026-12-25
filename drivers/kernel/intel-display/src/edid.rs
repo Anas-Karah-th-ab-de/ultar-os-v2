@@ -159,6 +159,21 @@ pub fn parse(edid: &[u8]) -> Result<Info> {
 /// Whether the EDID announces an HDMI sink (CTA-861 extension with the HDMI vendor block,
 /// IEEE OUI 00-0C-03); without it the sink is driven as DVI.
 pub fn has_hdmi_block(edid: &[u8]) -> bool {
+    any_cta_block(edid, |tag, data| {
+        tag == 3 && data.get(..3) == Some(&[0x03, 0x0c, 0x00][..])
+    })
+}
+
+/// Whether the sink follows the RGB quantization range named in the AVI infoframe (CTA-861 video
+/// capability data block, bit QS).
+pub fn rgb_range_selectable(edid: &[u8]) -> bool {
+    any_cta_block(edid, |tag, data| {
+        tag == 7 && data.first() == Some(&0) && data.get(1).is_some_and(|b| b & 1 << 6 != 0)
+    })
+}
+
+/// Whether `is` holds for a data block (tag, content) of a valid CTA-861 extension.
+fn any_cta_block(edid: &[u8], is: impl Fn(u8, &[u8]) -> bool) -> bool {
     edid.chunks_exact(128)
         .skip(1)
         .filter(|b| b[0] == 0x02 && checksum_ok(b))
@@ -167,7 +182,7 @@ pub fn has_hdmi_block(edid: &[u8]) -> bool {
             let mut i = 4;
             while i < end {
                 let (tag, len) = (b[i] >> 5, (b[i] & 0x1f) as usize);
-                if tag == 3 && len >= 3 && b.get(i + 1..i + 4) == Some(&[0x03, 0x0c, 0x00][..]) {
+                if b.get(i + 1..i + 1 + len).is_some_and(|data| is(tag, data)) {
                     return true;
                 }
                 i += 1 + len;
@@ -242,6 +257,25 @@ mod tests {
         claim_extensions(&mut short, 1);
         assert_eq!(short, [0; 4]);
     }
+    #[test]
+    fn the_video_capability_block_names_the_selectable_range() {
+        let edid = |byte: u8| {
+            let mut ext = [0u8; 128];
+            (ext[0], ext[1], ext[2]) = (0x02, 3, 4 + 3);
+            // extended tag 0: video capability
+            ext[4..7].copy_from_slice(&[0xe2, 0x00, byte]);
+            ext[127] = 0u8.wrapping_sub(ext[..127].iter().fold(0, |a: u8, b| a.wrapping_add(*b)));
+            [vec![0u8; 128], ext.to_vec()].concat()
+        };
+        assert!(rgb_range_selectable(&edid(0x40)));
+        assert!(!rgb_range_selectable(&edid(0x80)));
+        assert!(!rgb_range_selectable(&edid(0x40)[..128]));
+        // a block that says it is longer than the extension is not read past its end
+        let mut long = edid(0x40);
+        long[128 + 4] = 0xff;
+        assert!(!has_hdmi_block(&long));
+    }
+
     #[test]
     fn hdmi_block_in_the_cta_extension() {
         let mut ext = [0u8; 128];

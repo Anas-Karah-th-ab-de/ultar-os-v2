@@ -1,6 +1,6 @@
 # Glossar
 
-Stand: 24.12.2026 · Grundlage: `main` 2fa720c9 · Für: alle
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: alle
 
 | Begriff | Bedeutung |
 |---|---|

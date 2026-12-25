@@ -1,9 +1,10 @@
-# Fonts of the browser's engine only – where each file comes from
+# Fonts of the browser's engine – where each file comes from
 
-These fonts are packed only into the bundle of the full browser engine (`tools/release/web-bundle.sh`,
-`share/fonts/web`), so that pages in Chinese, Japanese, Korean and Thai show their letters (OFFEN-PLAN
+These fonts are packed into the bundle of the full browser engine (`tools/release/web-bundle.sh`,
+`share/fonts/web`; the Thai files lie in `../packs/Thai`), so that pages in Chinese, Japanese, Korean and Thai show their letters (OFFEN-PLAN
 2.10b; before, WebKit drew a box for every such letter, `external/wpe-host/examples/glyphs.rs`). The
-system's own interface does not load them. Every file is shipped **unmodified**.
+system's own interface loads the same files as font packs from `/usr/share/ultar/fonts` since 2026-12-24
+(`scripts/font-packs.sh`). Every file is shipped **unmodified**.
 
 Added on 2026-12-21 from Ubuntu 26.10 packages of the build server, copied from the installed files:
 

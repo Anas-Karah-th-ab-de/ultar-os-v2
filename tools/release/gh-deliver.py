@@ -12,9 +12,10 @@
         the bundle and <bundle>.json of publish-update.sh (ULTAR_UPDATE_OUT)
   index os <downloads-dir> <out> --version V --commit C
         the installation media of publish-release.sh (ULTAR_DOWNLOADS): files, SSHSIG, ultar-allowed-signers
-  index models <dir> <out> --commit C
-        one signed model pack manifest (<id>.modelpack.toml and .sig, deliver.sh models); the parts of its files
-        are not in the release – they reach devices on sticks (tools/release/model-stick.sh)
+  index models <dir> <out> --commit C [--parts <dir>]
+        one signed model pack manifest (<id>.modelpack.toml and .sig, deliver.sh models); with --parts every part it
+        names, from that directory (all of them, or it stops); without, the parts are not in the release – they
+        reach devices on sticks (tools/release/model-stick.sh)
   current <dir>
         the newest published store release: its ultar-delivery.json and ultar-catalog.toml into <dir>; prints its
         tag (nothing when there is none)
@@ -24,7 +25,8 @@
 
 ultar-delivery.json (format ultar-delivery-v1): kind (store, update, os, models), tag, created, commit, files: the path a
 device asks for -> {asset, size, sha256} or {release, asset, size, sha256} (a file of an earlier release), and for
-kind update an object `update`, for kind os an object `os`, for kind models an object `models` (id, version, tier). The portal (codecraft-platform) serves only paths named
+kind update an object `update`, for kind os an object `os`, for kind models an object `models` (id, version, tier, size, complete:
+whether the parts are in the release). The portal (codecraft-platform) serves only paths named
 there, from the release named there.
 
 Environment of current and publish: ULTAR_RELEASE_REPO (owner/name; must be PRIVATE), ULTAR_RELEASE_TOKEN (fine-grained,
@@ -226,7 +228,7 @@ def index_os(dl, out, version, commit):
     write_index(out, {"kind": "os", "tag": "os-v" + version, "commit": commit, "files": files, "os": osd})
 
 
-def index_models(src, out, commit):
+def index_models(src, out, commit, parts=None):
     import tomllib
     os.makedirs(out, exist_ok=True)
     mans = [n for n in os.listdir(src) if n.endswith(".modelpack.toml")]
@@ -240,7 +242,18 @@ def index_models(src, out, commit):
     files = {}
     for n in mans[0], mans[0] + ".sig":
         put_file(os.path.join(src, n), out, "ultar-models/" + n, files)
-    md = {"id": mid, "version": ver, "tier": tier}
+    named = [p for f in m.get("file", []) for p in f.get("parts", [])]
+    if parts:
+        # each part once (two files may share one), and only what the signed manifest names
+        for p in dict.fromkeys(named):
+            if not SHA.match(p) or not os.path.isfile(os.path.join(parts, p)):
+                die("part %s of %s is missing in %s" % (p, mid, parts))
+            put_file(os.path.join(parts, p), out, "ultar-models/" + p, files)
+            if files["ultar-models/" + p]["sha256"] != p:
+                die("part %s has other bytes" % p)
+    # complete: a device can fetch the pack; otherwise its parts come on a stick
+    md = {"id": mid, "version": ver, "tier": tier, "complete": bool(parts and named),
+          "size": sum(f.get("size", 0) for f in m.get("file", []))}
     write_index(out, {"kind": "models", "tag": "models-%s-%s" % (mid, ver), "commit": commit, "files": files,
                       "models": md})
 
@@ -422,7 +435,7 @@ def main(a):
         elif a[1] == "os":
             index_os(a[2], a[3], opt(a, "--version") or die("--version"), commit)
         elif a[1] == "models":
-            index_models(a[2], a[3], commit)
+            index_models(a[2], a[3], commit, opt(a, "--parts"))
         else:
             sys.exit(__doc__)
     elif len(a) == 2 and a[0] == "current":

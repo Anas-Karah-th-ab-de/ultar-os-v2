@@ -471,7 +471,7 @@ fn a_file_on_a_drive_is_handed_over_for_reading_only() {
     // the drive itself, a folder on it, a link on it and a place beside the drives root: nothing
     let outside = w.dir.join("outside.txt");
     std::fs::write(&outside, b"no").unwrap();
-    std::os::unix::fs::symlink(&outside, w.dir.join("drives/stick/link.txt")).unwrap();
+    link(&outside, &w.dir.join("drives/stick/link.txt"));
     std::fs::create_dir_all(w.dir.join("drives/stick/sub")).unwrap();
     for bad in [
         w.dir.join("drives/stick"),
