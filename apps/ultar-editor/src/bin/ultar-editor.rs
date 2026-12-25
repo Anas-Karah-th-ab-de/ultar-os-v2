@@ -25,6 +25,7 @@ use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
 use ultar_ui::event::{Event, Key};
+use ultar_ui::finger::Rested;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
@@ -112,6 +113,7 @@ fn open(o: Options) -> Result<(UiWindow, Editor), String> {
     let config = WindowConfig::toplevel(&title);
     let mut window = UiWindow::new(client, &config, ui(o.lang)?).map_err(|e| e.to_string())?;
     window.set_shortcuts(Some(shortcut));
+    window.set_finger(Rested::Marks);
     let (doc, failed) = Editor::open(o.uri.as_deref(), &o.areas);
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let mut editor = Editor::new(tree, doc, o.areas).map_err(|e| e.to_string())?;

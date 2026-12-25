@@ -249,6 +249,10 @@ impl<T: Tree> Host<T> {
         let wait = wakes.chain([timeout]).flatten().min();
         let mut out = Vec::new();
         if let Some(event) = self.client.next_event(wait)? {
+            // the clocks first: a finger that comes down now has not rested since the last event
+            let now = self.now_ms();
+            let trees = self.surfaces.values_mut().map(|s| s.view.ui_mut());
+            trees.for_each(|ui| ui.advance_to(now));
             self.handle(&event, &mut out)?;
         }
         let now = self.now_ms();

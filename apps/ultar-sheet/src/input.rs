@@ -288,9 +288,11 @@ impl SheetApp {
         self.pointer.drag = Drag::None;
     }
 
-    /// Wheel: rows (columns with Shift).
+    /// Wheel: rows (columns with Shift). A touchpad turns it by parts of a row; they add up.
     fn scroll(&mut self, lines: f32) -> Result<(), UiError> {
-        let n = (lines * 3.0).round() as i64;
+        let all = self.pointer.turned + lines * 3.0;
+        self.pointer.turned = if all.is_finite() { all.fract() } else { 0.0 };
+        let n = all.trunc() as i64;
         self.scroll_by(
             if self.pointer.mods.shift { 0 } else { n },
             if self.pointer.mods.shift { n } else { 0 },

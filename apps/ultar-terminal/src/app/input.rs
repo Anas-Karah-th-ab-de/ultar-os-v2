@@ -122,7 +122,8 @@ impl Terminal {
                     .and_then(|n| self.ui.rect(n))
                     .is_some_and(|r| r.contains(pos));
                 if over {
-                    self.scroll(lines.round() as isize * 3)?;
+                    let by = self.view.wheel(lines);
+                    self.scroll(by)?;
                 }
             }
             Event::PointerDown {

@@ -117,3 +117,16 @@ fn a_piece_is_drawn_in_its_colour_and_the_letters_keep_their_places() {
     }
     assert_eq!(seen, [true, true], "both colours are drawn");
 }
+
+/// A touchpad and a finger turn the wheel by parts of a line. Before, a turn of less than half a
+/// line did nothing, however often it came.
+#[test]
+fn parts_of_a_turn_add_up() {
+    let mut v = view(Lang::En);
+    assert_eq!(v.wheel(1.0), 3);
+    let slowly: isize = (0..16).map(|_| v.wheel(0.125)).sum();
+    assert_eq!(slowly, 6, "two turns");
+    assert_eq!([v.wheel(-0.25), v.wheel(-0.25)], [0, -1]);
+    assert_eq!(v.wheel(f32::NAN), 0);
+    assert_eq!(v.wheel(2.0), 6, "and goes on");
+}

@@ -23,6 +23,7 @@ use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
 use ultar_terminal::app::{OpenError, Opener, Terminal};
 use ultar_ui::event::{Event, Key};
+use ultar_ui::finger::Rested;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
@@ -154,6 +155,7 @@ fn open(o: Options) -> Result<(Shared, Terminal), String> {
     let config = WindowConfig::toplevel(&title);
     let mut window = UiWindow::new(client, &config, ui()?).map_err(|e| e.to_string())?;
     window.set_shortcuts(Some(shortcut));
+    window.set_finger(Rested::Marks);
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let data = o.data.is_dir().then_some(o.data);
     let mut term = Terminal::with_data(tree, o.home, data).map_err(|e| e.to_string())?;

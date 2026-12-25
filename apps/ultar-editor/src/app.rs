@@ -449,8 +449,8 @@ impl Editor {
             Event::Scroll { pos, lines } => {
                 if self.ui.rect(node).is_some_and(|r| r.contains(pos)) {
                     let rows = self.rows();
-                    let total = self.doc.lines();
-                    self.view.scroll(lines.round() as isize * 3, total, rows);
+                    let (total, by) = (self.doc.lines(), self.view.wheel(lines));
+                    self.view.scroll(by, total, rows);
                     self.draw_text()?;
                 }
                 return Ok(());

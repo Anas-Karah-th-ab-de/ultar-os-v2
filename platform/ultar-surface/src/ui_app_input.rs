@@ -5,8 +5,9 @@
 use super::{text_input, UiWindow, MAX_UNHANDLED, TEXT_MIME};
 use crate::client::ClientError;
 use crate::proto::Request;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_ui::event::{Action, Event as UiEvent, Key, Modifiers};
+use ultar_ui::finger::{Finger, Rested};
 
 /// How long a window waits for the compositor's answer to [`UiWindow::activation_token`].
 const TOKEN_WAIT: Duration = Duration::from_millis(300);
@@ -26,6 +27,8 @@ pub(super) struct AppInput {
     pub(super) held: bool,
     /// Touch contacts (down, move, up, cancel), oldest first.
     pub(super) touch_events: Vec<UiEvent>,
+    /// What a finger does as the pointer (`UiWindow::set_finger`).
+    hand: Option<Finger>,
     /// The app's own text is typed into now (`UiWindow::set_typing`).
     pub(super) typing: bool,
     /// A finger touched the window.
@@ -36,7 +39,7 @@ pub(super) struct AppInput {
     pub(super) own_look: bool,
     /// Another device's entry on the clipboard and when the window learnt of it
     /// (`Event::SelectionOrigin`, OFFEN-PLAN 6.10).
-    pub(super) origin: Option<(crate::proto::ClipOrigin, std::time::Instant)>,
+    pub(super) origin: Option<(crate::proto::ClipOrigin, Instant)>,
     /// Answers for the window's operating tree (`ui_tree.rs`).
     pub(super) tree: super::tree::TreeTeller,
     /// The compositor was told that the window is being watched.
@@ -75,7 +78,7 @@ impl UiWindow {
     pub(super) fn note_origin(&mut self, event: &crate::proto::Event) -> bool {
         let taken = match event {
             crate::proto::Event::SelectionOrigin(origin) => {
-                self.app.origin = origin.clone().map(|o| (o, std::time::Instant::now()));
+                self.app.origin = origin.clone().map(|o| (o, Instant::now()));
                 true
             }
             _ => false,
@@ -92,10 +95,22 @@ impl UiWindow {
         taken
     }
 
+    /// The app draws a picture itself and knows the pointer alone: what a finger does on it
+    /// comes with [`UiWindow::take_pointer_events`] as well – a tap as a click, a moving finger as
+    /// the wheel, one that rested as `rested` says. Without this, and without
+    /// [`UiWindow::take_touch_events`], a finger does nothing in the picture.
+    pub fn set_finger(&mut self, rested: Rested) {
+        self.app.hand = Some(Finger::new(rested));
+    }
+
     /// Pointer presses, releases, scrolls and moves with a button held since the last call,
     /// oldest first (the widget tree handled them too). An app that draws a picture itself
     /// (the editor's text) places its caret and selection with them.
     pub fn take_pointer_events(&mut self) -> Vec<UiEvent> {
+        let hand = self.app.hand.as_mut();
+        for act in hand.map_or_else(Vec::new, |h| h.rests(Instant::now())) {
+            self.app.keep_pointer(act.event());
+        }
         std::mem::take(&mut self.app.pointer_events)
     }
 
@@ -200,26 +215,37 @@ impl UiWindow {
                 self.app.touch_events.remove(0);
             }
             self.app.touch_events.push(*event);
+            let hand = self.app.hand.as_mut();
+            for act in hand.map_or_else(Vec::new, |h| h.touch(event, Instant::now())) {
+                self.app.keep_pointer(act.event());
+            }
             return;
         }
+        self.app.keep_pointer(*event);
+    }
+}
+
+impl AppInput {
+    /// Keeps a pointer event for the app, if it is one.
+    fn keep_pointer(&mut self, event: UiEvent) {
         let keep = match event {
             UiEvent::PointerDown { .. } => {
-                self.app.held = true;
+                self.held = true;
                 true
             }
             UiEvent::PointerUp { .. } => {
-                self.app.held = false;
+                self.held = false;
                 true
             }
             UiEvent::Scroll { .. } => true,
-            UiEvent::PointerMove { .. } => self.app.held,
+            UiEvent::PointerMove { .. } => self.held,
             _ => false,
         };
         if keep {
-            if self.app.pointer_events.len() >= MAX_UNHANDLED {
-                self.app.pointer_events.remove(0);
+            if self.pointer_events.len() >= MAX_UNHANDLED {
+                self.pointer_events.remove(0);
             }
-            self.app.pointer_events.push(*event);
+            self.pointer_events.push(event);
         }
     }
 }

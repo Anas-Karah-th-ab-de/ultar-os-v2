@@ -34,6 +34,8 @@ nachahmen, bedienen oder mitlesen.
 - Ein Schalter, der nichts bewirkt, wird nicht angeboten.
 - Ein Fenster kommt nur mit dem Zeichen der Person nach vorn (Klick, Taste, oder die Hülle bürgt mit `shell.sign`). Ohne Zeichen geht es
   hinter dem benutzten auf, und die Leiste trägt einen goldenen Punkt an der App; ist kein Fenster in Gebrauch, bekommt es die Tastatur.
+- Zeichnet eine App ihr Bild selbst, sagt sie dem Fenster, was ein Finger darin tut (`UiWindow::set_finger`: Tippen ist ein Klick, Bewegen das
+  Rad, ein ruhender Finger markiert oder öffnet das Menü), oder sie liest die Finger selbst (`take_touch_events`). Ohne beides tut er dort nichts.
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
 - Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
@@ -59,6 +61,7 @@ Welche Texte und Knöpfe ein Fenster hat, sagt nur seine App, nur dem Compositor
 | Der Bildschirmleser ist stumm, solange `espeak-ng` im Abbild fehlt; am Gerät ist er nie gelaufen | OFFEN-PLAN 1.5, 1.9 |
 | Farben je Bildschirm, Hintergrundbild und Leiste auf weiteren Bildschirmen | OFFEN-PLAN 11.12 |
 | Verlauf der Zwischenablage und Fenstermenü | OFFEN-PLAN 11.14 |
+| Finger in Editor, Dokument, Tabelle, Terminal und Browser: unter Linux mit echten Programmen belegt (25.12.2026, `tools/files-e2e`), an keinem echten Touchbildschirm. Webseiten bekommen Klick und Rollen, keine eigenen Berührungen; kein Nachrollen, kein Vergrößern mit zwei Fingern | – |
 | Helligkeit, Nachtlicht und Farbprofile sind nur in QEMU belegt, nicht an einem echten Monitor | OFFEN-PLAN 4.15 |
 
 ## Entwurf und Umsetzung abgleichen

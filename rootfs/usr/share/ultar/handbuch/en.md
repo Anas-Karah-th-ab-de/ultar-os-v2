@@ -108,11 +108,13 @@ None of them works while the screen is locked.
 > Planned: Super+V for the clipboard history, and screenshots of a part of the screen.
 
 ## windows · Using windows
-<!-- such: window, maximise, maximize, minimise, minimize, close, move, snap, title bar, full screen, window gone -->
+<!-- such: window, maximise, maximize, minimise, minimize, close, move, snap, title bar, full screen, window gone, finger, touch screen, touch, scroll -->
 
 Every window has a title bar at the top with minimise, maximise and close. A double click on the title bar maximises or restores. Alt+F4 closes the window; if the app has unsaved changes, it asks first.
 
 Drag a window to the edge of the screen and it settles there (half or in a corner); Super+arrow key does the same. You bring a minimised window back with Alt+Tab, through the overview (Super+Tab) or with Super+Shift+M. Snapping at the edge can be switched off under Settings › Windows and workspaces.
+
+With a finger, on a phone or a touch screen: a tap is a click, and the content goes with the finger. You mark text by resting the finger for a moment and then dragging; on a web page a resting finger opens the menu.
 
 > Planned: a window menu (right click on the title bar).
 
