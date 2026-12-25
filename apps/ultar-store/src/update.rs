@@ -6,7 +6,8 @@
 use crate::action::{Command, StoreAction, StoreEvent};
 use crate::error::{BackendError, StoreError};
 use crate::state::{
-    default_free_entries, Area, FreeEntry, FreeSpace, OpKind, OpState, Operation, Store, Surface,
+    default_free_entries, Area, FreeEntry, FreeSpace, InstalledApp, OpKind, OpState, Operation,
+    Store, Surface,
 };
 
 impl Store {
