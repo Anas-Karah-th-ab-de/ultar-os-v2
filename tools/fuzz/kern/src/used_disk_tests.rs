@@ -6,83 +6,99 @@
 use crate::driver::TORN;
 use crate::writer_tests::{e2fsck, mkfs, on_disk, scratch, ONE};
 use crate::Ext4;
-use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-/// A number of `n` bytes in `b` at `at`.
-fn num(b: &[u8], at: usize, n: usize) -> u64 {
-    b[at..at + n]
-        .iter()
-        .rev()
-        .fold(0, |v, b| v << 8 | u64::from(*b))
-}
-
-/// A group of the file system: the places of its bitmaps and its table, and what says that they were
-/// never written.
+/// A group of the file system, as `dumpe2fs` tells it.
+#[derive(Default)]
 struct Group {
     blocks: u64,
     inodes: u64,
-    table: u64,
-    flags: u64,
+    /// First and last block of its inode table.
+    table: (u64, u64),
+    /// What its descriptor says was never written: the inode bitmap, the block bitmap.
+    missing: [bool; 2],
+    /// Inodes at the end of the table nobody ever used.
     unused: u64,
+    /// Runs of free blocks.
+    free: Vec<(u64, u64)>,
 }
 
-/// Block size, inodes per group and the groups of an ext4 with descriptors of 64 bytes.
-fn groups(img: &[u8]) -> (u64, u64, Vec<Group>) {
-    let sb = &img[1024..2048];
-    let bs = 1024 << num(sb, 24, 4);
-    assert_eq!(num(sb, 254, 2), 64, "descriptors of 64 bytes");
-    let (first, per) = (num(sb, 20, 4), num(sb, 32, 4));
-    let n = (num(sb, 4, 4) - first).div_ceil(per);
-    let group = |g: u64| {
-        let d = &img[((first + 1) * bs + g * 64) as usize..][..64];
-        Group {
-            blocks: num(d, 0, 4),
-            inodes: num(d, 4, 4),
-            table: num(d, 8, 4),
-            flags: num(d, 18, 2),
-            unused: num(d, 28, 2),
-        }
+/// `a-b` or a single number.
+fn run(s: &str) -> (u64, u64) {
+    let (a, b) = s.split_once('-').unwrap_or((s, s));
+    (a.parse().unwrap(), b.parse().unwrap())
+}
+
+/// Block size, inodes per block and the groups of the file system in the image `at`.
+fn groups(at: &Path) -> (u64, u64, Vec<Group>) {
+    let out = Command::new("dumpe2fs").arg(at).output().unwrap().stdout;
+    let text = String::from_utf8_lossy(&out).into_owned();
+    let of = |name: &str| {
+        let line = text.lines().find_map(|l| l.strip_prefix(name))?;
+        line.trim().parse::<u64>().ok()
     };
-    (bs, num(sb, 40, 4), (0..n).map(group).collect())
+    let bs = of("Block size:").unwrap();
+    // (revision 0 has no other inodes)
+    let isize = of("Inode size:").unwrap_or(128);
+    let mut all: Vec<Group> = Vec::new();
+    for line in text.lines() {
+        if line.starts_with("Group ") && line.contains("(Blocks ") {
+            all.push(Group {
+                missing: ["INODE_UNINIT", "BLOCK_UNINIT"].map(|w| line.contains(w)),
+                ..Group::default()
+            });
+        }
+        let Some(g) = all.last_mut() else { continue };
+        // "Block bitmap at 260 (+259)", "Free blocks: 1-5, 9"
+        let first = |s: &str| run(s.split([' ', ',']).next().unwrap());
+        let line = line.trim();
+        if let Some(l) = line.strip_prefix("Block bitmap at ") {
+            g.blocks = first(l).0;
+        } else if let Some(l) = line.strip_prefix("Inode bitmap at ") {
+            g.inodes = first(l).0;
+        } else if let Some(l) = line.strip_prefix("Inode table at ") {
+            g.table = first(l);
+        } else if let Some(l) = line.strip_suffix(" unused inodes") {
+            g.unused = l.rsplit(' ').next().unwrap().parse().unwrap();
+        } else if let Some(l) = line.strip_prefix("Free blocks: ") {
+            g.free = l.split(", ").map(run).collect();
+        }
+    }
+    (bs, bs / isize, all)
 }
 
-/// The blocks of the image `at` that mke2fs did not write: bitmaps that are said to be missing, the part
-/// of each table no inode of which was ever used, and every free block.
+/// The blocks of the image `at` whose content nobody wrote, or does not count any more: bitmaps that are
+/// said to be missing, the part of each table no inode of which was ever used, and every free block.
 fn never_written(at: &Path) -> Vec<u64> {
-    let img = std::fs::read(at).unwrap();
-    let (bs, ipg, all) = groups(&img);
-    let per = bs / num(&img, 1024 + 88, 2);
+    let (_, per, all) = groups(at);
     let mut out = Vec::new();
     for g in all {
-        out.extend((g.flags & 2 != 0).then_some(g.blocks));
-        out.extend((g.flags & 1 != 0).then_some(g.inodes));
-        out.extend(g.table + (ipg - g.unused).div_ceil(per)..g.table + ipg / per);
-    }
-    let said = Command::new("dumpe2fs").arg(at).output().unwrap().stdout;
-    let said = String::from_utf8(said).unwrap();
-    let free = said
-        .lines()
-        .filter_map(|l| l.strip_prefix("  Free blocks: "));
-    for run in free.flat_map(|l| l.split(", ")).filter(|r| !r.is_empty()) {
-        let (first, last) = run.split_once('-').unwrap_or((run, run));
-        out.extend(first.parse::<u64>().unwrap()..=last.parse().unwrap());
+        let [inodes, blocks] = g.missing;
+        out.extend(inodes.then_some(g.inodes));
+        out.extend(blocks.then_some(g.blocks));
+        out.extend(g.table.1 + 1 - g.unused / per..=g.table.1);
+        out.extend(g.free.iter().flat_map(|(a, b)| *a..=*b));
     }
     out
 }
 
-/// The image as a used disk holds it: other bytes in `blocks`, which cannot be read.
-fn used(mut img: Vec<u8>, blocks: &[u64]) -> Vec<u8> {
-    let bs = groups(&img).0;
-    let mut sectors = BTreeSet::new();
+/// Puts the image `at` in as a used disk holds it: other bytes in `blocks`, which cannot be read.
+fn put_in(at: &Path, blocks: &[u64]) {
+    let mut img = std::fs::read(at).unwrap();
+    let bs = groups(at).0;
     for b in blocks {
         img[(b * bs) as usize..((b + 1) * bs) as usize].fill(0xA5);
-        sectors.extend(b * bs / 512..(b + 1) * bs / 512);
     }
-    crate::set_disk(img.clone());
-    *TORN.lock() = sectors;
-    img
+    crate::set_disk(img);
+    let sectors = blocks.iter().flat_map(|b| b * bs / 512..(b + 1) * bs / 512);
+    *TORN.lock() = sectors.collect();
+}
+
+/// The image `at` as the kernel's disk, one that was used before: whatever a test does then, the kernel
+/// must not read a block before it wrote it. Nearly every test of the writer begins here.
+pub(crate) fn used_before(at: &Path) {
+    put_in(at, &never_written(at));
 }
 
 /// Files, folders and links, `n` together, and all of them read back; the folders' names begin with
@@ -118,6 +134,7 @@ fn whole(img: &Path) {
 
 /// Small groups, so that a few hundred files use up the first ones; the tables of the others stay as
 /// they are, as after `ultar-ext4grow`.
+const INODES: usize = 128;
 const LAZY: [&str; 8] = [
     "-b",
     "1024",
@@ -134,15 +151,13 @@ fn a_new_group_of_a_used_disk_takes_inodes() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = scratch("gebraucht");
     let img = mkfs(&dir, &LAZY, "32M", None);
-    let bytes = std::fs::read(&img).unwrap();
-    let (_, ipg, all) = groups(&bytes);
+    let new = groups(&img).2.iter().filter(|g| g.missing[0]).count();
     let never = never_written(&img);
-    assert!(never.len() > 20_000 && all.iter().filter(|g| g.flags & 1 != 0).count() > 20);
-    used(bytes, &never);
+    assert!(new > 20 && never.len() > 20_000, "{new} {}", never.len());
+    used_before(&img);
     let fs = Ext4::probe(0, 0).unwrap();
     assert!(fs.open_rw());
-    let n = ipg as usize * 12;
-    assert!(n > 900);
+    let n = INODES * 12;
     fill(&fs, "", n);
     fs.write_file("gross", &vec![7; (5 << 20) + 300]).unwrap();
     let node = fs.lookup("gross").unwrap().1;
@@ -166,28 +181,24 @@ fn a_group_that_cannot_be_read_is_passed_over() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = scratch("uebergangen");
     let img = mkfs(&dir, &LAZY[..6], "32M", None);
-    let ipg = on_disk(&img, |fs| {
-        let ipg = groups(&crate::disk()).1 as usize;
-        fill(fs, "erst-", ipg * 6);
+    on_disk(&img, |fs| {
+        fill(fs, "erst-", INODES * 6);
         fs.write_file("erst", &vec![3; 6 << 20]).unwrap();
         // room in each of the groups that are in use
         fs.unlink("erst").unwrap();
-        for i in (0..ipg * 6).filter(|i| i % 100 > 2 && i % 7 == 0) {
+        for i in (0..INODES * 6).filter(|i| i % 100 > 2 && i % 7 == 0) {
             fs.unlink(&format!("erst-ordner-{}/{i}", i / 100)).unwrap();
         }
-        ipg
     });
-    let bytes = std::fs::read(&img).unwrap();
-    let all = groups(&bytes).2;
-    assert!(all[1..5].iter().all(|g| g.flags & 3 == 0), "in use");
+    let all = groups(&img).2;
+    assert!(all[1..5].iter().all(|g| g.missing == [false; 2]), "in use");
     // the inodes of a group, the blocks of the next, a part of the table of the one after it
-    let table = all[3].table;
-    let bad = [all[1].inodes, all[2].blocks, table + 2, table + 3];
-    used(bytes, &bad);
+    let table = all[3].table.0;
+    put_in(&img, &[all[1].inodes, all[2].blocks, table + 2, table + 3]);
     let marked = TORN.lock().clone();
     let fs = Ext4::probe(0, 0).unwrap();
     assert!(fs.open_rw());
-    fill(&fs, "dann-", ipg * 8);
+    fill(&fs, "dann-", INODES * 8);
     fs.write_file("gross", &vec![7; 6 << 20]).unwrap();
     let node = fs.lookup("gross").unwrap().1;
     assert!(fs.read(&node, 7 << 20) == vec![7; 6 << 20]);

@@ -260,7 +260,11 @@ pub mod driver {
         crate::kern::ext4::disk_written(disk, lba, data.len(), 512);
         dev[r].copy_from_slice(data);
         let sectors = lba..lba + data.len() as u64 / 512;
-        TORN.lock().retain(|s| !sectors.contains(s));
+        let mut torn = TORN.lock();
+        sectors.for_each(|s| {
+            torn.remove(&s);
+        });
+        drop(torn);
         if let Some(t) = TOLD.lock().as_mut() {
             t.push(how(lba, data.to_vec()));
         }
