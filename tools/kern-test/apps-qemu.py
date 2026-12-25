@@ -278,12 +278,23 @@ try:
                                  else f"OK (launcher pid, window after {took:.0f} s with content, still there "
                                       f"{HOLD:.0f} s later, running {ran})"), flush=True)
     if verdict is None:
-        read_until(rb"APPTEST: (ALLES OK|FEHLER[^\r\n]*)", 120)
+        # the driver ends init and the services: a machine that restarts by itself then ends QEMU (-no-reboot). In the CI
+        # run of 25.12.2026 (kernel before e081fe382) that looked like services that do not stop
+        ended = read_until(rb"APPTEST: (ALLES OK|FEHLER[^\r\n]*)", 300)
         bad = [a for a, pr in results.items() if pr]
         if not results:
             verdict = "APPS: FEHLER no app was started"
         elif bad:
             verdict = f"APPS: FEHLER {' '.join(bad)}"
+        elif ended is None:
+            try:
+                code = p.wait(2)
+            except subprocess.TimeoutExpired:
+                code = None
+            verdict = ("APPS: FEHLER every app was fine, then " + (
+                "the services did not stop within 300 s" if code is None else f"the machine ended by itself (QEMU {code})"))
+        elif ended.group(1) != b"ALLES OK":
+            verdict = "APPS: FEHLER " + ended.group(0).decode("utf-8", "replace")
         else:
             verdict = f"APPS: ALLES OK ({len(results)} apps: {' '.join(results)})"
     if b"PANIK" in log or b"kernel panic" in log.lower():
