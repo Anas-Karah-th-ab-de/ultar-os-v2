@@ -51,6 +51,7 @@ images.undo = Rückgängig
 images.cancel = Abbrechen
 images.save = Speichern unter …
 images.save.name = {name} (bearbeitet)
+images.saving = „{name}“ wird gespeichert …
 images.save.done = Gespeichert: {name}
 images.save.failed = Speichern ist fehlgeschlagen
 images.pick_failed = Dateiauswahl nicht möglich

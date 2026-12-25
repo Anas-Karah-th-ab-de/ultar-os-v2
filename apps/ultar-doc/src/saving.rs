@@ -133,6 +133,18 @@ impl App {
         self.io.saves.running() || self.io.exports.running()
     }
 
+    /// The line about a file being written that takes its time or that the person waits for
+    /// (the document or its PDF); it stands in the place of the last message.
+    pub(crate) fn saving_said(&self) -> Option<Label> {
+        let telling = self.io.saves.telling().or(self.io.exports.telling());
+        let (name, then) = telling?;
+        let key = match then {
+            Then::Close => "doc.saving.close",
+            _ => "doc.saving",
+        };
+        Some(Label::key_with(key, &[("name", name)]))
+    }
+
     /// Saves into the open file the document lives in.
     fn save_kept(&mut self, name: String, then: Then) -> Result<(), UiError> {
         let kept = self.doc.kept.as_ref().ok_or(DocError::BadName);
@@ -213,6 +225,9 @@ impl App {
 
     /// Takes the end of the files being written, and goes on with what was asked.
     pub fn poll_saves(&mut self) -> Result<(), UiError> {
+        if self.io.saves.told() | self.io.exports.told() {
+            self.status()?;
+        }
         if let Some(ended) = self.io.exports.ended() {
             self.export_ended(ended)?;
         }

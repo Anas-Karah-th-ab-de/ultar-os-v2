@@ -36,7 +36,7 @@ mod continued;
 mod offering;
 mod openings;
 
-pub use apart::{Ended, Next, Saves};
+pub use apart::{Ended, Next, Saves, TELL_AFTER};
 pub use continued::{opened, Continued, Showing, SETTLED};
 pub use offering::{
     file_key, first_change, offer, offer_draft, Offering, DRAFT_REST, SENDER,

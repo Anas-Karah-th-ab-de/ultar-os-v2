@@ -51,6 +51,7 @@ images.undo = تراجع
 images.cancel = إلغاء
 images.save = حفظ باسم…
 images.save.name = {name} (معدّلة)
+images.saving = يجري حفظ «{name}» …
 images.save.done = تم الحفظ: {name}
 images.save.failed = لم تُحفظ الصورة
 images.pick_failed = تعذّر اختيار ملف

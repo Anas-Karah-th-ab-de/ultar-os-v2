@@ -83,6 +83,7 @@ mobile.status = Schnelleinstellungen
 mobile.voice = Sprachsuche
 mobile.signin.back = Zurück
 mobile.signin.caps = Feststelltaste ist an
+mobile.signin.enter = Anmelden
 mobile.signin.files = Die Dateien dieser Person ließen sich nicht bereitstellen. Gerät neu starten, dann erneut anmelden.
 mobile.signin.no_service = Der Anmeldedienst antwortet nicht. Erneut versuchen.
 mobile.signin.no_user = Auf diesem Gerät gibt es keinen Benutzer.
