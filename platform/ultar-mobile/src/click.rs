@@ -28,6 +28,18 @@ pub enum Click {
     ModelLater,
     /// Helper sheet: send the handbook's question (`manual.ask`, the person's tap).
     AskSend,
+    /// The helper's page (its figure, the button beside the search).
+    Helper,
+    /// Helper's page: send what is in the field (`helper.send`).
+    HelperSend,
+    /// Helper's page: stop the request that runs (`helper.stop`).
+    HelperStop,
+    /// Helper's page: an example goes into the field (its number).
+    HelperExample(usize),
+    /// Helper's page: Settings › Assistant.
+    HelperSettings,
+    /// What the helper proposes: "Do it" (`true`) or "Not now".
+    HelperProposal(bool),
     /// An app of the grid, the dock, the search or the recents.
     App(String),
     /// An entry of an app's menu (long press on the grid, the dock, a folder, "All apps"):

@@ -6,6 +6,7 @@ pub mod all;
 pub mod assistant;
 pub mod bars;
 pub mod clock;
+pub mod helper;
 pub mod home;
 pub mod lock;
 pub mod mesh;
@@ -80,6 +81,8 @@ pub struct Built {
     pub targets: Option<NodeId>,
     /// The radio group of the model sizes (the helper's sheet).
     pub tiers: Option<NodeId>,
+    /// The field of the helper's page.
+    pub ask: Option<NodeId>,
     /// The app grid (swipes turn its pages).
     pub grid: Option<NodeId>,
     /// The password or PIN field (sign-in).
@@ -218,8 +221,9 @@ pub fn status_time(screen: Screen) -> bool {
     !matches!(screen, Screen::Lock | Screen::Quick)
 }
 
-/// The navigation bar is there (not while locked; the choice of a device covers it in a
-/// whole-screen tree, as the board's sheet does – the shell keeps its own bar surface).
+/// The navigation bar is there (not while locked; the choice of a device and the helper's sheet
+/// cover it in a whole-screen tree, as the boards' sheets do – the shell keeps its own bar
+/// surface).
 pub fn has_nav(screen: Screen) -> bool {
     !matches!(screen, Screen::Lock | Screen::Mesh | Screen::Helper)
 }
@@ -241,7 +245,8 @@ pub fn build(ui: &mut Ui, model: &Mobile, part: Part) -> Result<Built, UiError> 
                 quick::power_menu(b, root, model)?;
             }
         }
-        if matches!(part, Part::Full | Part::Nav) && has_nav(screen) {
+        let nav = has_nav(screen) || assistant::is_page(model);
+        if matches!(part, Part::Full | Part::Nav) && nav {
             bars::nav(b, root)?;
         }
         if part == Part::Background {
@@ -253,6 +258,7 @@ pub fn build(ui: &mut Ui, model: &Mobile, part: Part) -> Result<Built, UiError> 
 
 fn body(b: &mut Builder<'_>, root: NodeId, model: &Mobile) -> Result<(), UiError> {
     let shown = body_of(b, root, model);
+    helper::notice(b, root, model)?;
     mesh::notice(b, root, model)?;
     shown
 }

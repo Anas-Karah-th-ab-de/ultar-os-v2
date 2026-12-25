@@ -10,6 +10,7 @@ use crate::view::Built;
 use std::ops::{Deref, DerefMut};
 use ultar_shell_host::Tree;
 use ultar_ui::ui::{NodeId, Ui};
+use ultar_ui::widgets::Widget;
 
 /// What a node is, in every tree of its surface.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +36,7 @@ impl Shown {
             ("search", built.search),
             ("targets", built.targets),
             ("tiers", built.tiers),
+            ("ask", built.ask),
             ("grid", built.grid),
             ("password", built.password),
             ("wifi_password", built.wifi_password),
@@ -68,6 +70,36 @@ impl Shown {
         let all = self.controls.iter();
         all.filter(move |(_, c)| c == control)
             .map(|(node, _)| *node)
+    }
+}
+
+impl Shown {
+    /// The scroll containers, in the order they were built.
+    fn scrollers(&self) -> Vec<NodeId> {
+        let (mut found, mut left) = (Vec::new(), vec![self.ui.root()]);
+        while let Some(node) = left.pop() {
+            if matches!(self.ui.widget(node), Some(Widget::Scroll(_))) {
+                found.push(node);
+            }
+            left.extend(self.ui.children(node).iter().rev());
+        }
+        found
+    }
+
+    /// Goes on where the person is in `old`, the tree of the same page before: each list shows
+    /// the same part (`from_top`: it begins again), and the helper's field keeps the keyboard.
+    pub fn go_on(&mut self, old: &Shown, from_top: bool) {
+        if !from_top {
+            for (was, now) in old.scrollers().into_iter().zip(self.scrollers()) {
+                let offset = old.ui.scroll_offset(was).unwrap_or(0.0);
+                let _ = self.ui.set_scroll_offset(now, offset);
+            }
+        }
+        let ask = Control::Part("ask");
+        let typing = old.nodes(&ask).next().is_some_and(|field| old.ui.focused() == Some(field));
+        if let Some(field) = self.nodes(&ask).next().filter(|_| typing) {
+            let _ = self.ui.focus(field);
+        }
     }
 }
 

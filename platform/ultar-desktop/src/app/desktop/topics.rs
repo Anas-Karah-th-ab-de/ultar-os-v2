@@ -260,14 +260,8 @@ impl ServiceTopics {
         }
         any |= drain(&self.agent.proposed, |m| crate::model::suggest::show(d, m, now));
         // (only the glow follows it: nothing of the shell is built again)
-        drain(&self.agent.voice, |m| {
-            use ultar_bus::messages::voice::Phase;
-            d.overview.helper.glow.set_voice(match m.phase {
-                Phase::Recording => ultar_surface::proto::Glow::Listens,
-                Phase::Thinking => ultar_surface::proto::Glow::Works,
-                _ => ultar_surface::proto::Glow::Off,
-            });
-        });
+        let glow = &mut d.overview.helper.glow;
+        drain(&self.agent.voice, |m| glow.set_voice(m.phase));
         let notes = &mut d.notes;
         any |= drain(&self.dismissed, |m| {
             notes.dismiss(m.id);
