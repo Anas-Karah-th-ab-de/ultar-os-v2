@@ -62,6 +62,8 @@ pub struct Toplevel {
     pub native: SurfaceId,
     /// The newest native configure.
     pub configure: Option<Configure>,
+    /// It is being given another size: when that last changed (`xdg::settle`).
+    pub resizing: Option<Instant>,
     /// Its decoration object, if the app asked.
     pub decoration: Option<ZxdgToplevelDecorationV1>,
     /// The app draws its own title bar.
@@ -173,6 +175,17 @@ impl Surf {
             callbacks: Vec::new(),
             xdg: Xdg::default(),
         }
+    }
+
+    /// The size it shows, in its own coordinates (`None`: it has drawn nothing yet).
+    pub fn shown_size(&self) -> Option<(u32, u32)> {
+        let content = self.content.as_ref()?;
+        if let Some(g) = self.xdg.geometry {
+            return Some((g.width, g.height));
+        }
+        let scale = content.scale.max(1) as u32;
+        let whole = (content.image.width / scale, content.image.height / scale);
+        Some(self.view.destination.unwrap_or(whole))
     }
 
     /// The native surface it shows on, if any.

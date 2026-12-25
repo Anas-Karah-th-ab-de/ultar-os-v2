@@ -97,6 +97,7 @@ mod proc;
 mod pty;
 mod procfs;
 mod rawpart;
+mod reclock;
 mod verity;
 mod vpn;
 mod weiter;

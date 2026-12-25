@@ -78,13 +78,14 @@ class Fehler(Exception):
     """A step did not do what it should."""
 
 
-def wide_words(png, box, times=3):
-    """The words of a strip of the screen (as `screen_text.words`), three `times` as large, English only."""
+def wide_words(png, box, times=3, mode=6):
+    """The words of a strip of the screen (as `screen_text.words`), three `times` as large, English only; `mode`: how
+    tesseract looks at it (6: a block of text, 11: words scattered anywhere)."""
     from PIL import Image, ImageOps
     x0, y0, _, _ = box
     strip = ImageOps.autocontrast(Image.open(png).convert("L").crop(box))
     strip.resize((strip.width * times, strip.height * times)).save(png + ".row.png")
-    out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", "6", "tsv"],
+    out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", str(mode), "tsv"],
                          capture_output=True, text=True, timeout=120).stdout
     found = []
     for f in (line.split("\t") for line in out.splitlines()[1:]):
@@ -1585,9 +1586,11 @@ def foreign_settings(m):
     m.click_danger("fremd-weg")
     m.wait("still installed", lambda: not there(m, PAD), 300)
     m.says("fremd-leer", ["No apps from other systems"], 60)
-    if any("mousepad" in x for x in ls(m, f"{WORK_FOREIGN}/data/foreign/linux/usr/bin")):
-        raise Fehler("the program is still in the Linux area")
-    return "its page: nothing allowed at first, Documents allowed with the administrator's password, removed from everywhere"
+    # its package leaves the area behind the person's back (dpkg in the installation cell)
+    begin, program = time.time(), f"{WORK_FOREIGN}/data/foreign/linux/usr/bin/mousepad"
+    m.wait("the program is still in the Linux area", lambda: m.sh(f"[ -e {program} ] || echo weg") == ["weg"], 180)
+    return (f"its page: nothing allowed at first, Documents allowed with the administrator's password, removed from everywhere, "
+            f"out of the Linux area {time.time() - begin:.0f} s later")
 
 
 def foreign_device(m):
@@ -1598,7 +1601,33 @@ def foreign_device(m):
     return " / ".join(said)
 
 
-FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings}
+def foreign_script(m):
+    """The way onto a device without Files' window (tools/foreign/geraet-einbau.sh), for the package just removed."""
+    m.must("sh cp /data/ultar/areas/downloads/mousepad.deb /tmp/mousepad.deb")
+    m.must(f"sh FOREIGN_ROOT={WORK_FOREIGN}/data/foreign sh /apptest/geraet-einbau.sh /tmp/mousepad.deb > /tmp/einbau.txt 2>&1 &")
+    said = lambda: m.sh("cat /tmp/einbau.txt")
+    try:
+        m.says("fremd-skript", ["Administrator permission", "comes from another system"], 180)
+    except Fehler as e:
+        raise Fehler(f"{e} (the script: {' / '.join(x.strip() for x in said()[-4:])})") from e
+    m.type(PASSWORD)
+    m.key("ret")
+    m.wait("the script did not end", lambda: any(x.startswith("GERAET-EINBAU:") for x in said()), 900)
+    if not said()[-1].startswith("GERAET-EINBAU: ALLES OK") or not there(m, PAD):
+        raise Fehler(f"the script: {' / '.join(said()[-3:])}")
+    return " / ".join(x.strip() for x in said())
+
+
+FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings, "skript": foreign_script}
+
+
+def foreign(m, run):
+    """`run(m)`; when it fails, with what the service said last in the log (the window shows only a general reason)."""
+    try:
+        return run(m)
+    except Fehler as e:
+        said = m.sh("ulog query --service foreign --limit 6", 30)
+        raise Fehler(f"{e} (service: {' / '.join(x.strip()[:200] for x in said[-6:])})") from e
 
 
 # ---- dienste -----------------------------------------------------------------------------------------------------
@@ -1960,7 +1989,7 @@ def main():
             latin(m)
             m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
             for name, run in FOREIGN.items():
-                verdict(m, "fremd", name, lambda: run(m))
+                verdict(m, "fremd", name, lambda: foreign(m, run))
                 for app in ("files", "settings", PAD):
                     m.ask(f"stop {app}")
 

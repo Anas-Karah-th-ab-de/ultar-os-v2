@@ -103,6 +103,14 @@ neu = 'if !admin && cred.euid() == u32::MAX && !cell_owns(path) {'
 rot = 'FAIL  RECHTETEST: ALLES OK'
 
 [[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a record lock of one process does not stop another (two writers in one database)"
+datei = "kernel/ultar-kern/src/reclock/table.rs"
+alt = '.filter(|l| l.meets(ask.from, ask.to))'
+neu = '.filter(|l| l.meets(ask.from, ask.to) && l.from > l.to)'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
 tor = ["KPTI"]
 fehler = "a data page of the user view of the kernel can be executed"
 datei = "kernel/ultar-kern/src/kpti.rs"
@@ -619,12 +627,28 @@ neu = 'let widens = false;'
 rot = 'einstellungen: FEHLER .*Administrator permission'
 
 [[probe]]
+tor = ["APPS-FUNKTION (fremd)"]
+fehler = "only root makes entries in the folders of the reading cell: the service, which is not root on a device, builds none"
+datei = "system/core/ultar-foreign/src/cellrun.rs"
+alt = 'format!("size={size},mode=0775,uid=0,gid={}", ultar_sys::gid())'
+neu = 'format!("size={size},mode=0755,uid=0,gid={}", ultar_sys::gid())'
+rot = 'dateien: FEHLER .*dpkg-deb code Some\(146\)'
+
+[[probe]]
 tor = ["FOREIGN (Windows)"]
 fehler = "a script hears its resolved path instead of the name it was called by (Wine's one script has many names)"
 datei = "kernel/ultar-kern/src/syscall.rs"
 alt = 'argv = line.argv(path, argv);'
 neu = 'argv = line.argv(loc.view.clone(), argv);'
 rot = 'FOREIGN-WINDOWS: /usr/bin/wineboot -i FEHLT'
+
+[[probe]]
+tor = ["FOREIGN-FENSTER (Windows)"]
+fehler = "an app makes no links in its own data on the disk (the drive C: of a Windows program is one)"
+datei = "kernel/ultar-kern/src/isolation/links.rs"
+alt = 'own.then(|| (me, cred.egid()))'
+neu = 'own.then(|| (me, cred.egid())).filter(|_| false)'
+rot = 'FOREIGN-FENSTER: FEHLER the program ended before its window came'
 
 [[probe]]
 tor = ["USBNET"]

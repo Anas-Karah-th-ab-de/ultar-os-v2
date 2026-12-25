@@ -31,16 +31,16 @@ const LOCK_UN: u64 = 8;
 /// Upper bound of locks held at once.
 const MAX_LOCKS: usize = 1024;
 
-/// What a lock lies on.
+/// What a lock lies on (also a record lock, `reclock.rs`).
 #[derive(Clone)]
-enum On {
+pub enum On {
     File(Arc<Node>),
     /// An object of `memfd_create`: a file without a name.
     Mem(Arc<MemObj>),
 }
 
 impl On {
-    fn is(&self, other: &On) -> bool {
+    pub fn is(&self, other: &On) -> bool {
         match (self, other) {
             (On::File(a), On::File(b)) => Arc::ptr_eq(a, b),
             (On::Mem(a), On::Mem(b)) => Arc::ptr_eq(a, b),
@@ -50,14 +50,15 @@ impl On {
 }
 
 /// The description that has a lock. The lock is gone with it, whoever closes the last descriptor.
-enum By {
+#[derive(Clone)]
+pub enum By {
     File(Weak<OpenFile>),
     Dir(Weak<OpenDir>),
     Mem(Weak<MemFile>),
 }
 
 impl By {
-    fn there(&self) -> bool {
+    pub fn there(&self) -> bool {
         match self {
             By::File(f) => f.strong_count() > 0,
             By::Dir(d) => d.strong_count() > 0,
@@ -65,7 +66,7 @@ impl By {
         }
     }
 
-    fn is(&self, other: &By) -> bool {
+    pub fn is(&self, other: &By) -> bool {
         match (self, other) {
             (By::File(a), By::File(b)) => a.ptr_eq(b),
             (By::Dir(a), By::Dir(b)) => a.ptr_eq(b),
@@ -95,6 +96,7 @@ pub enum Answer {
 /// The last descriptor of a description closed: its lock goes now (what stands in the table keeps the description's
 /// place in memory, and that is its group's), and whoever waits for a lock looks again.
 pub fn description_gone() {
+    crate::reclock::description_gone();
     if !ANY.load(Ordering::Acquire) {
         return;
     }
@@ -112,15 +114,22 @@ fn take_gone() -> Option<Lock> {
     gone
 }
 
-fn target(fd: u64) -> Result<(On, By), i64> {
-    with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { of, .. }) => Ok((On::File(of.node().clone()), By::File(Arc::downgrade(of)))),
-        Some(FdKind::Dir(d)) => Ok((On::File(d.node.clone()), By::Dir(Arc::downgrade(d)))),
-        Some(FdKind::Mem(m, d)) => {
+/// The file and the description behind a descriptor; `None`: it is no file.
+pub fn target_of(kind: &FdKind) -> Option<(On, By)> {
+    match kind {
+        FdKind::File { of, .. } => Some((On::File(of.node().clone()), By::File(Arc::downgrade(of)))),
+        FdKind::Dir(d) => Some((On::File(d.node.clone()), By::Dir(Arc::downgrade(d)))),
+        FdKind::Mem(m, d) => {
             let on = d.file.clone().map_or_else(|| On::Mem(m.clone()), On::File);
-            Ok((on, By::Mem(Arc::downgrade(d))))
+            Some((on, By::Mem(Arc::downgrade(d))))
         }
-        Some(_) => Err(-EINVAL),
+        _ => None,
+    }
+}
+
+fn target(fd: u64) -> Result<(On, By), i64> {
+    with(|p| match p.fd(fd) {
+        Some(d) => target_of(&d.kind).ok_or(-EINVAL),
         None => Err(-EBADF),
     })
     .unwrap_or(Err(-EBADF))

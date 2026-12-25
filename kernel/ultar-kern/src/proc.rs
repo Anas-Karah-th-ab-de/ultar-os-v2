@@ -1917,6 +1917,7 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     }
     let mut g = None;
     crate::itimer::forget(tgid);
+    crate::reclock::process_gone(tgid);
     for t in ps.iter_mut().filter(|t| t.tgid == tgid) {
         t.state = if t.pid == tgid { State::Zombie(status) } else { State::Dead };
         g = Some(t.g.clone());
