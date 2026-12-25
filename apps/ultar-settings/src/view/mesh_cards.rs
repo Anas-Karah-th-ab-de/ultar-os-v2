@@ -139,7 +139,8 @@ pub(crate) fn paired(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     )?;
     let pair = Button::new(k("app.settings.mesh.pair")).variant(ButtonVariant::Primary);
     cx.act(header, pair, Act::MeshPair)?;
-    if peers.is_empty() {
+    // (one that is refused was paired: its card says why, also when it is the only one)
+    if peers.is_empty() && cx.state.status.mesh.refused().is_empty() {
         let row = cx
             .ui
             .add(card, Row::new(k("app.settings.mesh.none")).last())?;

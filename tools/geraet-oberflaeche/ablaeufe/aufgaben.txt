@@ -88,3 +88,12 @@ warte Internet teilen :: 60
 root? ^(1|2|3)$ :: echo {karten}
 wenn Dafür braucht dieses Gerät :: da einen zweiten Netzwerkanschluss
 wenn Dafür braucht dieses Gerät :: root? ^1$ :: echo {karten}
+# mit zwei Anschlüssen: einschalten; nach der Prüfung des Kabels (8 s) steht da, was ist, und im Kern steht dasselbe
+wenn Anschluss für die Gäste :: klick =Teilen @666,11
+wenn Anschluss für die Gäste :: pause 14
+wenn Anschluss für die Gäste :: merke stand (vergibt schon ein Router|Stecke ein Kabel ein|kommen ins Internet)
+foto teilen
+root? ^passt$ :: n=$(cat /sys/class/net/eth*/ultar_ipv4 | grep -cE '^teilen=(an|lan)'); case "{karten}, {stand}, $n" in 1,*|*vergibt*", 0"|*Stecke*", 0"|*kommen*", 1") echo passt ;; *) echo "{karten}, {stand}, $n" ;; esac
+wenn Anschluss für die Gäste :: klick =Teilen @666,11
+pause 3
+root? ^0$ :: cat /sys/class/net/eth*/ultar_ipv4 | grep -cE '^teilen=(an|lan)'
