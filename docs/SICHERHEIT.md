@@ -40,6 +40,10 @@ Rechte und Netz je Dienst: [referenz/DIENSTE.md](referenz/DIENSTE.md). Prüfbare
 | Person am Gerät | Secure Boot, verschlüsselte Daten, Freigabe für Geräte an USB4 | ohne Firmware-Kennwort lässt sich Secure Boot abschalten (N-13) |
 | Betrug in der Lieferkette | gepinnte Abhängigkeiten, Lizenz- und Meldungsprüfung, bitgleiche Abbilder | keine zweite Person, Verwalter umgehen den Schutz (V-03, N-03) |
 
+**Ausnahme bei Signalen:** Ein Prozess ohne das Recht `kill_any` erreicht nur seine eigenen Kinder. In der Zelle eines Linux-, Windows- oder
+Android-Programms erreichen sich dessen Prozesse derselben Kennung, wie unter Linux. Andere Zellen, das System und der erste Prozess der Zelle
+(er gehört dem Starter) bleiben unerreichbar; nur der Starter schaltet das ein, bevor dort ein Programm läuft (E-12, `zelltest`, QEMU/KVM 25.12.2026).
+
 **Nicht abgedeckt:** Angriffe auf Firmware und Management-Prozessor, Seitenkanäle außerhalb der bekannten Prozessorlücken, Schadcode
 auf Servern Dritter, unaufmerksame Bestätigungen durch die Person.
 
@@ -75,7 +79,7 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-18, N-23 | mittel | Weg für Installationen mit altem Prüfsummenformat | 7.34 |
 | N-46 | hoch | Auf dem Konto-Server gilt die Marke eines entfernten Geräts bis zu 30 Tage weiter; behoben im Code, nicht ausgerollt | 7.9 |
 
-**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 31 weitere Befunde (N-25 bis N-55), 17 davon stehen als hoch
+**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 32 weitere Befunde (N-25 bis N-56), 18 davon stehen als hoch
 im Register. Die schwersten: Jedes Programm konnte den Kern anhalten (N-25, N-26), die Schutzseite unter dem Kernstapel wirkte im Systemaufruf nicht
 (N-27), und Daten aus geteilten Dateiabbildungen gingen verloren (N-32). Bis auf N-46 und N-52 sind alle im Code behoben und in QEMU oder
 unter Linux geprüft; für die meisten fehlt der Lauf am Gerät. **Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.**

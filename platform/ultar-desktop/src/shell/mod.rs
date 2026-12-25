@@ -3,6 +3,7 @@
 //! the world outside (compositor, services); it never draws.
 
 mod bar;
+mod beside;
 mod clips;
 mod desk;
 mod desk_items;
@@ -82,6 +83,8 @@ pub enum Effect {
     ToWorkspace(u32, u8),
     /// Put a window on another display.
     ToDisplay(u32, ultar_surface::proto::OutputId),
+    /// The first window fills the half beside the second one.
+    Beside(u32, u32),
     /// Put an entry of the clipboard's history where the person was typing.
     PasteClip(u32),
     /// Keep the pinned entries of the clipboard's history beside the shell.
@@ -268,6 +271,11 @@ impl Shell {
         window_menu::wanted(self, window, at)
     }
 
+    /// The person docked a window to one half of a display; the other one is free.
+    pub fn on_free_half(&mut self, half: crate::model::beside::Half) -> Outcome {
+        beside::free(self, half)
+    }
+
     /// Something was copied: the clipboard's history takes it in.
     pub fn on_copied(&mut self, content: crate::model::clips::Content) -> Outcome {
         clips::copied(self, content)
@@ -380,6 +388,9 @@ impl Shell {
                     return out;
                 }
                 if let Some(out) = clips::on_popup(self, target, kind) {
+                    return out;
+                }
+                if let Some(out) = beside::on_popup(self, target, kind) {
                     return out;
                 }
                 match handoff::on_popup(self, target, kind) {

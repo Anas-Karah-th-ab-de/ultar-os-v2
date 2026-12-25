@@ -14,6 +14,7 @@ mobile.app.media = Media
 mobile.app.office = Office
 mobile.app.pdf = PDF reader
 mobile.app.calendar = Calendar
+mobile.app.backup = Backup
 mobile.app.phone = Phone
 mobile.app.remote = Remote view
 mobile.app.settings = Settings
@@ -108,12 +109,17 @@ mobile.power.off = Power off
 mobile.power.lock = Lock screen
 mobile.power.sign_out = Sign out
 mobile.power.sign_out.title = Sign out?
-mobile.power.sign_out.text = These apps will close. Save what you want to keep first.
+mobile.power.sign_out.text = These apps will close. An app with unsaved work asks first.
 mobile.power.sign_out.more = {count ->
     [one] and one more app
    *[other] and {count} more apps
 }
 mobile.power.cancel = Cancel
+mobile.leaving.open = "{name}" is still open
+mobile.leaving.stay = Stay
+mobile.leaving.sign_out = Sign out anyway
+mobile.leaving.restart = Restart anyway
+mobile.leaving.off = Power off anyway
 mobile.mesh.choose = Continue on another device
 mobile.mesh.choose.hint = Press and hold an app in recent apps, then swipe up to open this list. The person there is asked before it opens.
 mobile.mesh.target.state = opens at the same place
@@ -180,7 +186,10 @@ mobile.dialog.auth.wrong = Wrong password.
 mobile.dialog.auth.wait = Wrong password. Try again in {seconds} s.
 mobile.dialog.keep.title = Keep these display settings?
 mobile.dialog.keep.text = The display mode changed to “{mode}”. Without an answer the previous mode returns.
-mobile.dialog.keep.timer = Reverts automatically in {seconds} seconds
+mobile.dialog.keep.timer = { $seconds ->
+    [one] Reverts automatically in one second
+   *[other] Reverts automatically in { $seconds } seconds
+}
 mobile.dialog.keep.left = Time left
 mobile.dialog.keep.keep = Keep
 mobile.dialog.keep.revert = Revert
@@ -297,6 +306,12 @@ desk.note.apps.show = Show
 desk.note.apps.update = Update
 desk.note.apps.later = Later
 desk.note.apps.updated = Apps updated: {arg0}
+desk.note.backup.overdue = Days since the last backup: {arg0}
+desk.note.backup.connect = Connect the drive {arg0}; the backup then runs by itself.
+desk.note.backup.failed = The backup did not work
+desk.note.backup.full = The drive is full.
+desk.note.backup.why = The Backup app says what the reason was.
+desk.note.backup.open = Open
 mobile.apps.all = All apps
 mobile.folder.default = Folder { $number }
 mobile.folder.hint = Long press: take an app out of the folder. Change the name above.

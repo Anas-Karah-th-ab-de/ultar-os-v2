@@ -3,8 +3,8 @@
 
 use crate::devkey::{self, DevKey};
 use crate::error::{AppError, Issue};
-use crate::package;
 use crate::project::{self, Checked};
+use crate::{kit, package};
 use std::path::{Path, PathBuf};
 
 /// Something the developer can operate.
@@ -18,6 +18,8 @@ pub enum Target {
     Build,
     /// "Install for testing".
     Install,
+    /// "Install as …": the app gets the name offered, because its own is somebody else's here.
+    Rename,
 }
 
 /// Work for the worker thread.
@@ -29,6 +31,8 @@ pub enum Command {
     Build(PathBuf),
     /// Install a built package.
     Install(PathBuf),
+    /// Call the app of the project folder this from now on, build it and install it.
+    Rename(PathBuf, String),
 }
 
 /// The worker's answer.
@@ -40,6 +44,8 @@ pub enum Event {
     Built(Result<(PathBuf, DevKey), AppError>),
     /// Result of [`Command::Install`]: the installed app id.
     Installed(Result<String, AppError>),
+    /// [`Command::Rename`] built this package; what installing it gave.
+    Renamed(PathBuf, Result<String, AppError>),
 }
 
 /// What the status line says.
@@ -97,6 +103,14 @@ impl State {
         self.phase == Phase::Busy
     }
 
+    /// The name offered instead of one that is somebody else's here.
+    pub fn offer(&self) -> Option<&str> {
+        match &self.phase {
+            Phase::Failed(AppError::NameTaken { offer, .. }) if !offer.is_empty() => Some(offer),
+            _ => None,
+        }
+    }
+
     /// The project folder text changed.
     pub fn set_project(&mut self, text: &str) {
         if self.project != text {
@@ -115,6 +129,7 @@ impl State {
         let dir = PathBuf::from(&self.project);
         let cmd = match target {
             Target::Project => return None,
+            Target::Rename => Command::Rename(dir, self.offer()?.to_owned()),
             Target::Check if !self.project.is_empty() => Command::Check(dir),
             Target::Build if !self.project.is_empty() => Command::Build(dir),
             Target::Install => match &self.package {
@@ -161,6 +176,10 @@ impl State {
             }
             Event::Installed(Ok(id)) => Phase::Installed(id),
             Event::Installed(Err(e)) => Phase::Failed(e),
+            Event::Renamed(package, installed) => {
+                self.package = Some(package);
+                installed.map_or_else(Phase::Failed, Phase::Installed)
+            }
         };
     }
 }
@@ -172,14 +191,22 @@ pub fn run(
     data_dir: &Path,
     install: &dyn Fn(&Path) -> Result<String, AppError>,
 ) -> Event {
+    let build = |dir: &Path| {
+        let checked = project::check(dir).map_err(AppError::Issues)?;
+        let key = devkey::load_or_create(data_dir)?;
+        let path = package::build(&checked, &key)?;
+        Ok((path, key))
+    };
     match cmd {
         Command::Check(dir) => Event::Checked(project::check(&dir)),
-        Command::Build(dir) => Event::Built((|| {
-            let checked = project::check(&dir).map_err(AppError::Issues)?;
-            let key = devkey::load_or_create(data_dir)?;
-            let path = package::build(&checked, &key)?;
-            Ok((path, key))
-        })()),
+        Command::Build(dir) => Event::Built(build(&dir)),
         Command::Install(path) => Event::Installed(install(&path)),
+        Command::Rename(dir, name) => match kit::rename(&dir, &name).and_then(|()| build(&dir)) {
+            Ok((package, _)) => {
+                let installed = install(&package);
+                Event::Renamed(package, installed)
+            }
+            Err(e) => Event::Built(Err(e)),
+        },
     }
 }

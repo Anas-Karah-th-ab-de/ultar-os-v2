@@ -64,7 +64,7 @@ Es ist immer eine Person angemeldet, und jede hat ihr Eigenes: Dateien, App-Date
 
 Anlegen: Einstellungen › Benutzer › „Benutzer hinzufügen“; das bestätigt ein Verwalter.
 
-Wechseln: Schnelleinstellungen › „Ein/Aus“ › „Benutzer wechseln“ oder „Abmelden“. Das System nennt die offenen Apps und beendet sie; eine App mit Ungespeichertem fragt vorher. Danach stehen am Anmeldebildschirm alle Konten. Am Handy steht „Abmelden“ unter „Ein/Aus“, sobald es ein zweites Konto gibt; speichere dort vorher.
+Wechseln: Schnelleinstellungen › „Ein/Aus“ › „Benutzer wechseln“ oder „Abmelden“. Das System nennt die offenen Apps und beendet sie; eine App mit Ungespeichertem fragt vorher. Danach stehen am Anmeldebildschirm alle Konten. Am Handy steht „Abmelden“ unter „Ein/Aus“, sobald es ein zweites Konto gibt. Apps mit Ungespeichertem kommen dort eine nach der anderen nach vorn und fragen, auch vor Neustart und Ausschalten; oben kannst du „Bleiben“ oder „Trotzdem abmelden“ wählen.
 
 Sperren ist etwas anderes: Deine Apps bleiben offen, und nur du kannst entsperren. Andere melden sich an, nachdem du dich abgemeldet hast.
 
@@ -279,6 +279,8 @@ Die Textverarbeitung schreibt und formatiert Dokumente: fett, kursiv, unterstric
 - Öffnen: .docx, .txt und .md. Eine .odt-Datei wird mit Grund abgelehnt.
 - Speichern als .docx; Export als PDF (auch Arabisch und Bilder).
 - Suchen und Ersetzen (findet Arabisch auch ohne Vokalzeichen); Rückgängig macht ein Ersetzen in einem Schritt rückgängig.
+- Rechtschreibung mit F7: geht einmal durch das ganze Dokument, auch durch Tabellen, mit Vorschlägen; „Ignorieren“ überspringt das Wort überall, die Formatierung bleibt.
+- Speichern läuft im Hintergrund, unten steht so lange „Wird gespeichert“; auf einem langsamen Laufwerk schließt das Fenster erst danach.
 - Schließen oder „Neu“ mit ungespeicherten Änderungen fragt vorher. Nach einem Absturz bietet die App die automatisch gesicherte Fassung an.
 
 Bekannte Grenze: Der Austausch mit Word oder LibreOffice ist nur mit nachgebauten Dateien geprüft; komplexe Dokumente können anders aussehen. Achtung: Hat ein anderes Programm die Datei inzwischen geändert, überschreibt „Speichern“ diese Änderung ohne Rückfrage.
@@ -292,6 +294,8 @@ Die Tabellenkalkulation öffnet .xlsx und .csv (UTF-8 und Windows-1256, Trennzei
 
 - Enter und Tab gehen zur nächsten Zelle; Kopieren, Einfügen, Ausfüllen, Zeilen und Spalten einfügen oder löschen, Sortieren (Arabisch nach dem Alphabet), Blätter hinzufügen.
 - Suchen und Ersetzen über alle Blätter.
+- Rechtschreibung mit F7 über alle Blätter; Formeln und Zahlen bleiben aus.
+- Speichern läuft im Hintergrund, unten steht so lange „Wird gespeichert“.
 - Ein arabisches Blatt läuft von rechts nach links, die Pfeiltasten folgen.
 - Ungespeicherte Änderungen überstehen einen Absturz und werden wieder angeboten.
 
@@ -401,6 +405,24 @@ Aufgaben zeigt, was auf dem Rechner läuft und wie stark er ausgelastet ist.
 Der Reiter „Prozesse“ listet alle Prozesse mit Besitzer, CPU und Speicher; die Suche und ein Klick auf eine Spalte helfen beim Finden. „Beenden“ gibt es nur für Apps: es fragt vorher und schließt die App wie ihr Fenster. Prozesse des Systems lassen sich hier nicht beenden. „Leistung“ zeigt Prozessor, Arbeitsspeicher, Grafik, Netz und den Platz auf den Laufwerken. Unter „Dienste“ lassen sich Systemdienste starten, stoppen oder neu starten – nur nach Bestätigung mit dem Administrator-Kennwort und nie die geschützten Dienste des Systems. „Autostart“ zeigt, was mit dem System startet und was nur bei Bedarf.
 
 > Ziel: Auslastung je Prozessorkern, Durchsatz der Laufwerke und Verlaufsgrafiken.
+
+## app-backup · Datensicherung
+<!-- such: sicherung, backup, daten sichern, kopie, wiederherstellen daten, datensicherung, dateien zurückholen, gelöschte datei, frühere fassung, passphrase -->
+
+Die App Datensicherung legt deine Dateien verschlüsselt auf ein Laufwerk: Dokumente, Bilder, Videos, Musik, Schreibtisch, Downloads und deinen persönlichen Ordner. Frühere Fassungen bleiben erhalten, falls etwas gelöscht oder überschrieben wurde.
+
+1. Schließe einen USB-Stick oder eine Festplatte an und öffne „Datensicherung“.
+2. „Sicherung einrichten“: Laufwerk wählen und zweimal eine Passphrase eingeben, mindestens 10 Zeichen. Schreib sie auf und bewahre sie getrennt vom Laufwerk auf: Ohne sie sind die gesicherten Dateien verloren, niemand kann sie zurücksetzen.
+3. „Jetzt sichern“ legt eine neue Fassung an. Was du abwählst, wird nicht gesichert.
+4. Von selbst: Einstellungen › Datensicherung – jede Stunde, jeden Tag oder jede Woche, und wie viele Fassungen bleiben. Ist das Laufwerk gerade nicht angeschlossen, wird gesichert, sobald es wieder da ist; nach einigen Tagen erinnert dich eine Mitteilung.
+5. „Dateien zurückholen“: Fassung und Bereich wählen. Die Dateien kommen in einen neuen Ordner in deinen Dokumenten; was dort liegt, bleibt, wie es ist.
+6. „Prüfen“ liest die ganze Sicherung und sagt, ob sie heil ist.
+
+Auf einem anderen Gerät öffnet „Vorhandene öffnen“ dieselbe Sicherung mit der Passphrase. Das Format ist offen (restic): Auch ein anderer Rechner kann sie mit der Passphrase lesen.
+
+Bekannte Grenze: Gesichert werden Dateien, nicht die Daten der Apps, die Programme oder die Einstellungen. Zurück kommt immer ein ganzer Bereich. Geprüft ist das unter Linux; am Gerät mit einem echten Stick ist es noch nicht gelaufen.
+
+> Ziel: Sicherung ins Ultar-Konto und auf eine Netzfreigabe.
 
 ## app-manual · Handbuch
 <!-- such: handbuch-app, handbuch lesen, leseansicht, anleitung lesen, abschnitte -->
@@ -599,7 +621,7 @@ Erinnerung: „Erinnere mich in 30 Minuten an den Anruf bei der Bank“ legt ein
 
 Mit dem App-Builder prüfst du ein App-Projekt (Ordner mit `ultar-app.toml` und einem Ordner `payload`), baust daraus ein mit deinem eigenen Entwicklerschlüssel signiertes .uap-Paket und installierst es zum Testen auf diesem Gerät. „Prüfen“ nennt jeden Fehler des Projekts in Worten, bevor etwas gebaut wird.
 
-Bekannte Grenze: Das Fenster des App-Builders ist gebaut, aber noch nicht auf echter Hardware gestartet; „Zum Testen installieren“ ist nur gegen einen nachgestellten Starter geprüft.
+Bekannte Grenze: Das Fenster des App-Builders ist gebaut, aber noch nicht auf echter Hardware gestartet; „Zum Testen installieren“ ist unter Linux mit dem echten Starter geprüft.
 
 Apps nach deinem Wunsch baut der Helfer für dich aus Vorlagen; das steht im Abschnitt „Der Helfer baut dir eine App“.
 
@@ -612,11 +634,13 @@ Sag dem Helfer, welche App du brauchst, etwa „eine App für meine Kundentermin
 
 1. Wunsch nennen, zum Beispiel „Bau mir eine App für meine Aufgaben mit Kosten“. Der Helfer legt das Projekt in Dokumente/Apps an und sagt dir, welche Tabellen, Felder und Bildschirme es hat.
 2. Fehlt etwas, sag es: Der Helfer erweitert die App Schritt für Schritt. Jeder Schritt wird geprüft; passt er nicht, ändert sich nichts und der Helfer sagt dir den Grund. „Nimm das zurück“ macht die letzte Änderung rückgängig.
-3. Bauen und zum Testen installieren: beides fragt dich vorher im Systemdialog.
+3. Bauen und zum Testen installieren: beides fragt dich vorher im Systemdialog. Hat an diesem Gerät schon jemand anderes eine App mit demselben Namen gebaut, sagt er dir das und schlägt einen anderen Namen vor; beide Apps bleiben nebeneinander.
 
-Die App läuft wie jede andere in ihrer eigenen Zelle, ohne Netz; ihre Einträge bleiben in ihrem eigenen Datenbereich, und Dokumente (PDF, Tabelle) speichert sie nur, wenn du ihr den Ordner Dokumente erlaubst. Der Helfer setzt Apps nur aus fertigen, geprüften Bausteinen zusammen: Listen, Tabellen, Formulare, Suche, Filter, Summen, Lagerbuchungen, Kalender, Dokumente. Was kein Baustein kann, sagt er dir ehrlich.
+Die App läuft wie jede andere in ihrer eigenen Zelle, ohne Netz; ihre Einträge bleiben in ihrem eigenen Datenbereich, und Dokumente (PDF, Tabelle) speichert sie dort, wo du es im Fenster „Dateien“ auswählst. Der Helfer setzt Apps nur aus fertigen, geprüften Bausteinen zusammen: Listen, Tabellen, Formulare, Suche, Filter, Summen, Lagerbuchungen, Kalender, Dokumente. Was kein Baustein kann, sagt er dir ehrlich.
 
-Bekannte Grenze: Geprüft ist das unter Linux (Vorlagen, Erweitern, Bauen, Fenster der App); am Gerät ist es noch nicht gelaufen. Das Paket ist mit dem Entwicklerschlüssel dieses Geräts signiert, den ein Administrator einmal als vertrauenswürdig eintragen muss. Das Einlesen einer Tabelle in eine schon laufende App und das Scannen mit der Kamera kommen später; einen Code kannst du eintippen.
+In der laufenden App liest „Tabelle einlesen“ eine Tabelle ein, die du auswählst (xlsx, ods oder csv): Die Spalten erkennt sie an ihren Namen, was es schon gibt, bleibt, und vor dem Übernehmen siehst du, wie viele Einträge neu sind und welche Zeilen nicht passen. „Mit der Kamera scannen“ liest einen Strich- oder QR-Code; beim ersten Mal fragt das System, ob die App die Kamera benutzen darf. Gibt es den Code schon, steht sein Eintrag da, sonst ein neuer mit diesem Code.
+
+Bekannte Grenze: Geprüft ist das unter Linux (Vorlagen, Erweitern, Bauen, Fenster der App, Tabelle einlesen, Code scannen mit einer nachgestellten Kamera); am Gerät ist es noch nicht gelaufen. Das Paket trägt den Schlüssel dieses Geräts: Hier installiert es, sobald ein Administrator es bestätigt; andere Geräte nehmen es nicht an. Einen Code kannst du auch eintippen.
 
 ## foreign · Apps aus anderen Systemen
 <!-- such: linux app, deb, ubuntu paket, windows programm, exe, msi, android app, apk, fremde app, wine -->
@@ -673,13 +697,6 @@ Ultar OS schützt dich durch Abschottung, Signaturen und deine Zustimmung: Jede 
 - Der Entwicklerzugang (SSH) ist aus; eingeschaltet fragt das System, bevor er startet (Einstellungen › Freigaben).
 
 Secure Boot mit eigenen Schlüsseln ist vorbereitet. Bekannte Grenze: Auf echter Hardware ist die Startkette noch in Prüfung.
-
-## backup · Datensicherung
-<!-- such: sicherung, backup, daten sichern, kopie, wiederherstellen daten, datensicherung -->
-
-Sichere wichtige Dateien heute selbst: In Dateien auf einen USB-Stick oder ein anderes Laufwerk kopieren, oder an ein gekoppeltes Gerät senden.
-
-> Ziel: Datensicherung unter Einstellungen › Datensicherung, auch als verschlüsselte Kopie im Ultar-Konto. Die Seite ist vorbereitet, aber noch ohne Wirkung und deshalb leer.
 
 ## fix-general · Vorgehen bei Problemen
 <!-- such: problem, fehler, funktioniert nicht, geht nicht, kaputt, hilfe problem, störung, absturz, hängt -->

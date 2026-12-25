@@ -113,6 +113,12 @@ desk.note.apps.show = عرض
 desk.note.apps.update = تحديث
 desk.note.apps.later = لاحقاً
 desk.note.apps.updated = تطبيقات تم تحديثها: {arg0}
+desk.note.backup.overdue = أيام منذ آخر نسخ احتياطي: {arg0}
+desk.note.backup.connect = صِل القرص {arg0} فيبدأ النسخ تلقائيًا.
+desk.note.backup.failed = لم ينجح النسخ الاحتياطي
+desk.note.backup.full = القرص ممتلئ.
+desk.note.backup.why = يبيّن تطبيق النسخ الاحتياطي السبب.
+desk.note.backup.open = فتح
 desk.note.important = مهم
 desk.note.now = الآن
 desk.note.update.available = يتوفر تحديث للنظام
@@ -269,7 +275,14 @@ dialog.keep.mode.single = شاشة واحدة
 dialog.keep.more = أحتاج وقتاً أكثر
 dialog.keep.revert = تراجع
 dialog.keep.text = تغيّر وضع العرض إلى «{mode}». إن لم تختر، يعود الوضع السابق.
-dialog.keep.timer = تُلغى تلقائياً خلال {seconds} ثانية
+dialog.keep.timer = { $seconds ->
+    [zero] تُلغى الآن
+    [one] تُلغى تلقائياً خلال ثانية واحدة
+    [two] تُلغى تلقائياً خلال ثانيتين
+    [few] تُلغى تلقائياً خلال { $seconds } ثوانٍ
+    [many] تُلغى تلقائياً خلال { $seconds } ثانية
+   *[other] تُلغى تلقائياً خلال { $seconds } ثانية
+}
 dialog.keep.title = هل تريد الاحتفاظ بهذه الإعدادات؟
 dialog.permission.background = العمل في الخلفية
 dialog.permission.call_share = سيرى {arg0} شاشتك ما دامت المشاركة قائمة.
@@ -292,6 +305,7 @@ dialog.permission.site = يطلب موقع {arg0} ذلك. القرار للمو�
 dialog.permission.text = يطلب التطبيق هذا الإذن. يمكنك تغيير القرار لاحقاً في الإعدادات.
 dialog.permission.title = السماح لـ «{app}» باستخدام {what}؟
 dialog.system = النظام
+dialog.made_here = «{app}» (صُنع على هذا الجهاز)
 lock.access = تسهيلات الاستخدام
 lock.access.large_text = نص كبير
 lock.access.high_contrast = تباين عالٍ
@@ -697,6 +711,7 @@ desk.app.camera = الكاميرا
 desk.app.office = Ultar Office
 desk.app.pdf = قارئ PDF
 desk.app.calendar = التقويم
+desk.app.backup = النسخ الاحتياطي
 desk.app.media = الوسائط
 desk.app.images = الصور
 desk.app.tasks = المهام
@@ -825,6 +840,8 @@ desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
 desk.reader.no_voice = لا يوجد صوت لقارئ الشاشة
 desk.reader.no_voice.body = قارئ الشاشة مفعّل، لكن حزمة النطق (espeak-ng) غير مثبّتة على هذا الجهاز، فلا يُسمع شيء.
 
+# The free half beside a docked window (draft of wave 4)
+desk.beside.title = نافذة للنصف الآخر
 # سجل الحافظة (Super+V، مسودة الموجة 4)
 desk.clips.title = الحافظة
 desk.clips.clear = إفراغ

@@ -140,3 +140,29 @@ fn a_window_with_its_own_header_opens_with_its_least_size_as_content() {
         assert_eq!(w.frame.y, (800 - ch) / 2);
     }
 }
+
+/// A program of another system draws its window in a size of its own, whatever it was offered: it lies in
+/// the middle for that size, as a whole on the screen – Notepad++ (1100 × 700) hung over the edge.
+#[test]
+fn a_window_that_brings_its_own_size_is_placed_for_it() {
+    for (w, h) in [(1100, 700), (320, 120)] {
+        let mut comp = compositor(test_config(), &[(1280, 800)]);
+        let mut a = Peer::hello(&mut comp);
+        let s = SurfaceId(1);
+        a.send(&Request::CreateSurface {
+            surface: s,
+            role: Role::Toplevel,
+        });
+        a.pump(&mut comp);
+        let offered = a.last_configure(s).expect("offered a size");
+        a.fill(&mut comp, s, offered.serial, (w, h), 0x336699);
+        a.pump(&mut comp);
+        let window = &comp.state.windows[0];
+        let (content, frame) = (window.content(), window.frame);
+        assert!(window.mapped);
+        assert_eq!((content.w, content.h), (w as i32, h as i32));
+        assert_eq!(frame.x, (1280 - frame.w) / 2, "in the middle: {frame:?}");
+        assert_eq!(frame.y, (800 - frame.h) / 2, "in the middle: {frame:?}");
+        assert!(frame.max_x() <= 1280 && frame.max_y() <= 800, "{frame:?}");
+    }
+}

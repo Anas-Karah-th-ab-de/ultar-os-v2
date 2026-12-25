@@ -170,8 +170,8 @@ fn display_items() -> Vec<ItemInfo> {
 /// One switch for every other panel settingsd lists on a laptop (an area whose panel the
 /// service does not offer is hidden); the mobile network only on the phone (one display).
 /// Where the seed has one, the switch is a setting that takes effect: areas made only of
-/// planned settings are not listed (UI-UMBAU B4) – here printers, colour, backup, cells and
-/// the mobile network.
+/// planned settings are not listed (UI-UMBAU B4) – here printers, colour, cells and the
+/// mobile network.
 fn more_panels(displays: usize) -> Vec<PanelInfo> {
     let mut first = vec![
         ("power", "power.show_battery_percent"),

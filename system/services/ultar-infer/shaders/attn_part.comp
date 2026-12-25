@@ -1,6 +1,6 @@
 #version 460
 // Volle Attention, Decode/Block (Agent C), Teil 1: geteilte Softmax ueber Abschnitte der KV-Laenge.
-// Raster x = Abschnitt (CH Positionen), y = KV-Kopf, z = Spalte c. Laenge L = pos[0] + c + 1 (kausal im Block).
+// Raster x = Abschnitt (CH Positionen), y = KV-Kopf, z = Spalte c − c0. Laenge L = pos[0] + c + 1 (kausal im Block).
 // Arbeitsgruppe = 256 Threads (16 Subgruppen à 16) = Kopfdimension; bearbeitet die G Query-Koepfe eines KV-Kopfes.
 //   1) Scores s[g][t] = (q_g · k_t) * scale: je Subgruppe eine Position, Lane l haelt Dimensionen l*16..l*16+15
 //   2) je Kopf Maximum m und Summe l der exp(s - m)
@@ -24,6 +24,7 @@ layout(push_constant, scalar) uniform PC {
     uint max_chunks;
     uint mw;
     float scale;
+    uint c0;         // erste Spalte dieses Durchlaufs (breite Bloecke; part und mask zaehlen ab ihr)
 } pc;
 
 const uint HD = 256u;
@@ -34,27 +35,26 @@ shared float sm[G];
 
 void main() {
     uint ch = gl_WorkGroupID.x, kvh = gl_WorkGroupID.y, c = gl_WorkGroupID.z;
-    uint L = RU(pc.pos).v[0] + c + 1u;
+    uint L = RU(pc.pos).v[0] + pc.c0 + c + 1u;
     uint t0 = ch * CH;
     if (t0 >= L) return;
     uint n = min(CH, L - t0);
     uint tid = gl_LocalInvocationID.x;
     uint nh = pc.nkv * G;
-    RF qp = RF(pc.q + uint64_t((c * nh + kvh * G) * HD) * 4u);
+    RF qp = RF(pc.q + uint64_t(((pc.c0 + c) * nh + kvh * G) * HD) * 4u);
     for (uint i = tid; i < G * HD; i += gl_WorkGroupSize.x) {
         uint g = i / HD, dd = i % HD;
         qs[g * HD + (dd % 16u) * 16u + dd / 16u] = qp.v[i];
     }
     barrier();
     uint sg = gl_SubgroupID, l = gl_SubgroupInvocationID;
-    RU mk = RU(pc.mask + uint64_t(c * pc.mw) * 4u);
+    // ohne Auswahl zeigt mk auf pos: Lesezugriffe darf der Treiber vor die Abfrage ziehen, von Adresse 0 bricht das ab
+    RU mk = RU(pc.mask != 0ul ? pc.mask + uint64_t(c * pc.mw) * 4u : pc.pos);
     bool masked = pc.mask != 0ul && mk.v[0] != 0u;
     for (uint tt = sg; tt < CH; tt += gl_NumSubgroups) {
         bool keep = tt < n;
-        if (keep && masked) {
-            uint cell = t0 + tt;
-            keep = ((mk.v[1u + cell / 32u] >> (cell % 32u)) & 1u) != 0u;
-        }
+        uint cell = t0 + tt, word = keep && masked ? 1u + cell / 32u : 0u;
+        if (word != 0u) keep = ((mk.v[word] >> (cell % 32u)) & 1u) != 0u;
         if (keep) {
             uint64_t kidx = uint64_t((t0 + tt) * pc.nkv + kvh) * HD + l * 16u;
             float kv[16];

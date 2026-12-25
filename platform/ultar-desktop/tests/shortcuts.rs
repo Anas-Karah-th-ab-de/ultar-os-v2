@@ -393,9 +393,14 @@ fn the_other_windows_keys() {
     assert_eq!(h.take(), app("org.ultar.settings", Opening::start()));
     press(&mut h, 18, false);
     assert_eq!(h.take(), app("org.ultar.files", Opening::start()));
-    // Super+Space is the input language's (the compositor keeps it): nothing here.
-    // Super+V has no clipboard history to open yet; an unknown key does nothing.
-    for code in [57, 47, 20] {
+    // Super+V: what was copied (`tests/clips.rs`); again closes.
+    press(&mut h, 47, false);
+    assert_eq!(h.shell.d.open, Open::Clips);
+    press(&mut h, 47, false);
+    assert_eq!(h.shell.d.open, Open::None);
+    h.take();
+    // Super+Space is the input language's (the compositor keeps it); an unknown key does nothing.
+    for code in [57, 20] {
         press(&mut h, code, false);
         assert!(h.take().is_empty());
         assert_eq!(h.shell.d.open, Open::None);

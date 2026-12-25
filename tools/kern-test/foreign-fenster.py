@@ -52,6 +52,10 @@ PROGRAMS = {
 }
 
 
+# What Wine's server says when it breaks off: its own checks, and those of the C library
+BROKEN = re.compile(rb"FOREIGN-APP: AUS [^\r\n]*(?:release_object|corrupted |free\(\): |wineserver: [^\r\n]*failed)[^\r\n]*")
+
+
 class Tisch(af.Machine):
     """The machine with the program's window on its screen."""
 
@@ -247,17 +251,13 @@ def pulled(m, box):
     return box
 
 
-def answered(m, answer):
-    """The question answered: with the keys given, or by pressing the button with exactly these words (a short word alone
-    on the wide button of an old program is read only at some sizes and places, and as scattered text)."""
+def button(m, words):
+    """Where the question's button with exactly these words is; a short word alone on the wide button of an old program is
+    read only at some sizes and places, and as scattered text. `None`: not read."""
     _, png = m.picture("6-frage")
-    if isinstance(answer, tuple):
-        for key in answer:
-            m.key(key)
-            m.pump(0.5)
-        return
-    box = m.frame("6-frage")
-    want = answer.split()
+    if not (box := m.frame("6-frage")):
+        return None
+    want = words.split()
     for times in (3, 5, 2):
         for y in range(box[1] + 40, box[3] - 30, 10):
             found = [(w.strip("|[]()_.,").replace("\u2019", "'"), b)
@@ -265,9 +265,30 @@ def answered(m, answer):
             for i in range(len(found) - len(want) + 1):
                 part = found[i:i + len(want)]
                 if [w for w, _ in part] == want:
-                    m.click((part[0][1][0] + part[-1][1][2]) // 2, (part[0][1][1] + part[0][1][3]) // 2)
-                    return
-    raise Fehler(f"no button “{answer}” (read: {m.read('6-frage')[:300]})")
+                    return (part[0][1][0] + part[-1][1][2]) // 2, (part[0][1][1] + part[0][1][3]) // 2
+    return None
+
+
+def answered(m, answer):
+    """The question answered: with the keys given, or by pressing the button with these words – again, as a person does,
+    when a busy machine did not take the press."""
+    if isinstance(answer, tuple):
+        m.picture("6-frage")
+        for key in answer:
+            m.key(key)
+            m.pump(0.5)
+        return
+    pressed = False
+    for _ in range(4):
+        at = button(m, answer)
+        if at:
+            m.click(*at)
+            pressed = True
+        elif pressed:
+            return
+        m.pump(5)
+    if not pressed:
+        raise Fehler(f"no button “{answer}” (read: {m.read('6-frage')[:300]})")
 
 
 def closed(m, program, box):
@@ -285,6 +306,13 @@ def closed(m, program, box):
     if left > 0.001:
         raise Fehler(f"something of the window stayed on the screen ({left:.2%})")
     note("schliessen", "its own button closed the window and ended the program")
+
+
+def whole(m):
+    """Nothing the program runs on broke off on the way (Wine's server did at nearly every end while it could not signal
+    the Windows processes, E-12)."""
+    if (broken := BROKEN.search(m.buf)):
+        raise Fehler(broken.group(0).decode("utf-8", "replace").strip())
 
 
 def main():
@@ -308,6 +336,7 @@ def main():
             answers(m, box)
         box = pulled(m, box)
         closed(m, program, box)
+        whole(m)
         at = m.tell("weiter")
         m.reply(rb"FOREIGN-APP-KERN: ALLES OK", WAIT, at)
         print(f"FOREIGN-FENSTER: ALLES OK ({app}: window, input, menu, size, closed, removed)")

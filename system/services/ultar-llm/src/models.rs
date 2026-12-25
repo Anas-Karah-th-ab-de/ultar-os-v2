@@ -1,259 +1,17 @@
 //! Modellverwaltung: Katalog geprüfter Modelle, Empfehlung nach Gerät (Speicher, Prozessor, Grafik),
 //! Herunterladen von **Hugging Face** (GGUF-Datei + optional Bild-Projektor `mmproj`) oder aus der
 //! **Ollama**-Bibliothek (Registry, Blob = GGUF). Alles reines Rust (ureq + rustls), fortsetzbar (Range),
-//! mit SHA-256-Prüfung, wo die Quelle sie liefert. Kein Python, kein Ubuntu-Bereich.
+//! mit SHA-256-Prüfung: bei gemessenen Modellen gegen den Wert im Katalog, sonst gegen die Angabe der Quelle.
+//! Kein Python, kein Ubuntu-Bereich.
 
-use crate::platform::{Kind, Profile};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// Ein Modell im Katalog
-#[derive(Clone, Debug, Serialize)]
-pub struct Entry {
-    pub id: &'static str,
-    pub name: &'static str,
-    /// Wofür: Gespräch/Werkzeuge bzw. Bilder
-    pub role: &'static str,
-    pub vision: bool,
-    /// Hugging Face: Repo und Datei (GGUF), Projektor-Datei für Bilder
-    pub hf_repo: &'static str,
-    pub hf_file: &'static str,
-    pub hf_mmproj: &'static str,
-    /// Ollama-Bibliothek, z. B. "qwen3:1.7b" (leer = nicht dort)
-    pub ollama: &'static str,
-    /// Größe der Modelldatei (ungefähr, MB) und benötigter Arbeitsspeicher insgesamt (MB)
-    pub size_mb: u64,
-    pub ram_mb: u64,
-    pub langs: &'static str,
-    pub note: &'static str,
-}
-
-/// Geprüfte Modelle (Dateinamen am 22.11.2026 auf Hugging Face/Ollama nachgesehen).
-/// Qwen3: sehr gut bei Werkzeugaufrufen (JSON) und mehrsprachig (Arabisch/Deutsch/Englisch).
-/// Bilder: Projektor (mmproj) aus ggml-org, passend zu llama.cpp-mtmd.
-pub const CATALOG: &[Entry] = &[
-    Entry {
-        id: "qwen3-0.6b",
-        name: "Qwen3 0.6B",
-        role: "chat",
-        vision: false,
-        hf_repo: "unsloth/Qwen3-0.6B-GGUF",
-        hf_file: "Qwen3-0.6B-Q4_K_M.gguf",
-        hf_mmproj: "",
-        ollama: "qwen3:0.6b",
-        size_mb: 400,
-        ram_mb: 900,
-        langs: "ar en de +100",
-        note: "fast, simple commands",
-    },
-    Entry {
-        id: "qwen3-1.7b",
-        name: "Qwen3 1.7B",
-        role: "chat",
-        vision: false,
-        hf_repo: "unsloth/Qwen3-1.7B-GGUF",
-        hf_file: "Qwen3-1.7B-Q4_K_M.gguf",
-        hf_mmproj: "",
-        ollama: "qwen3:1.7b",
-        size_mb: 1100,
-        ram_mb: 1800,
-        langs: "ar en de +100",
-        note: "good tool use on phones",
-    },
-    Entry {
-        id: "qwen3-4b",
-        name: "Qwen3 4B",
-        role: "chat",
-        vision: false,
-        hf_repo: "unsloth/Qwen3-4B-GGUF",
-        hf_file: "Qwen3-4B-Q4_K_M.gguf",
-        hf_mmproj: "",
-        ollama: "qwen3:4b",
-        size_mb: 2500,
-        ram_mb: 3600,
-        langs: "ar en de +100",
-        note: "smart, phones with 8 GB+",
-    },
-    Entry {
-        id: "qwen3-8b",
-        name: "Qwen3 8B",
-        role: "chat",
-        vision: false,
-        hf_repo: "unsloth/Qwen3-8B-GGUF",
-        hf_file: "Qwen3-8B-Q4_K_M.gguf",
-        hf_mmproj: "",
-        ollama: "qwen3:8b",
-        size_mb: 5000,
-        ram_mb: 6500,
-        langs: "ar en de +100",
-        note: "laptop/PC, 16 GB phones",
-    },
-    Entry {
-        id: "qwen3-30b-a3b",
-        name: "Qwen3 30B-A3B (MoE)",
-        role: "chat",
-        vision: false,
-        hf_repo: "unsloth/Qwen3-30B-A3B-GGUF",
-        hf_file: "Qwen3-30B-A3B-Q4_K_M.gguf",
-        hf_mmproj: "",
-        ollama: "qwen3:30b",
-        size_mb: 18600,
-        ram_mb: 22000,
-        langs: "ar en de +100",
-        note: "PC/server 32 GB+, fast for its size (3B active)",
-    },
-    Entry {
-        id: "smolvlm2-500m",
-        name: "SmolVLM2 500M (vision)",
-        role: "vision",
-        vision: true,
-        hf_repo: "ggml-org/SmolVLM2-500M-Video-Instruct-GGUF",
-        hf_file: "SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-        hf_mmproj: "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
-        ollama: "",
-        size_mb: 540,
-        ram_mb: 1100,
-        langs: "en",
-        note: "sees screen/camera on small phones (English answers)",
-    },
-    Entry {
-        id: "qwen2.5-vl-3b",
-        name: "Qwen2.5-VL 3B (vision)",
-        role: "vision",
-        vision: true,
-        hf_repo: "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF",
-        hf_file: "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf",
-        hf_mmproj: "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf",
-        ollama: "",
-        size_mb: 2700,
-        ram_mb: 4200,
-        langs: "ar en de +",
-        note: "reads screens, documents, Arabic text in images",
-    },
-    Entry {
-        id: "gemma3-4b",
-        name: "Gemma 3 4B (vision)",
-        role: "vision",
-        vision: true,
-        hf_repo: "ggml-org/gemma-3-4b-it-GGUF",
-        hf_file: "gemma-3-4b-it-Q4_K_M.gguf",
-        hf_mmproj: "mmproj-model-f16.gguf",
-        ollama: "",
-        size_mb: 3300,
-        ram_mb: 5000,
-        langs: "ar en de +140",
-        note: "strong multilingual vision",
-    },
-    Entry {
-        id: "qwen2.5-vl-7b",
-        name: "Qwen2.5-VL 7B (vision)",
-        role: "vision",
-        vision: true,
-        hf_repo: "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF",
-        hf_file: "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
-        hf_mmproj: "mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf",
-        ollama: "",
-        size_mb: 5500,
-        ram_mb: 8000,
-        langs: "ar en de +",
-        note: "PC: best screen/document understanding",
-    },
-];
-
-pub fn find(id: &str) -> Option<&'static Entry> {
-    CATALOG.iter().find(|e| e.id.eq_ignore_ascii_case(id))
-}
-
-/// Grafik für Modelle: NVIDIA (CUDA) / Vulkan-fähige Karte vorhanden?
-pub fn gpu() -> Option<String> {
-    if Path::new("/dev/nvidia0").exists() {
-        return Some("nvidia".into());
-    }
-    if let Ok(rd) = std::fs::read_dir("/sys/class/drm") {
-        for e in rd.flatten() {
-            let n = e.file_name().to_string_lossy().into_owned();
-            if n.starts_with("card") && !n.contains('-') {
-                let vendor =
-                    std::fs::read_to_string(e.path().join("device/vendor")).unwrap_or_default();
-                match vendor.trim() {
-                    "0x1002" => return Some("amd".into()),
-                    "0x8086" => return Some("intel".into()),
-                    "0x10de" => return Some("nvidia".into()),
-                    _ => {}
-                }
-            }
-        }
-    }
-    None
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct Recommendation {
-    /// Modell für Gespräch und Werkzeuge
-    pub chat: &'static str,
-    /// Modell für Bilder (Bildschirm, Kamera, mitgebrachte Fotos); None = Gerät zu schwach
-    pub vision: Option<&'static str>,
-    /// Begründung (englisch, die Oberfläche übersetzt Schlüsselwörter)
-    pub why: String,
-    pub mem_gb: f64,
-    pub cpu: String,
-    pub gpu: Option<String>,
-}
-
-/// Empfehlung nach Gerät. Grundsatz: Modell + Kontext + Oberfläche müssen gleichzeitig in den Speicher passen
-/// (Modell höchstens ~45 % des Arbeitsspeichers), auf Handys ohne dotprod (z. B. A30, ARMv8.0) eine Stufe kleiner.
-pub fn recommend(p: &Profile) -> Recommendation {
-    let gb = p.mem_total as f64 / 1e9;
-    let slow_arm = p.arch == "aarch64" && !p.simd.contains("dotprod");
-    let g = gpu();
-    let budget_mb =
-        (p.mem_total / 1_000_000) as f64 * if p.kind == Kind::Mobile { 0.45 } else { 0.55 };
-    let mut chat = "qwen3-0.6b";
-    for id in ["qwen3-1.7b", "qwen3-4b", "qwen3-8b", "qwen3-30b-a3b"] {
-        let e = find(id).unwrap();
-        if (e.ram_mb as f64) <= budget_mb {
-            chat = id;
-        }
-    }
-    // 30B-A3B nur auf Rechnern mit viel Speicher (MoE: schnell, aber groß); Handys bleiben bis 8B
-    if p.kind == Kind::Mobile && chat == "qwen3-30b-a3b" {
-        chat = "qwen3-8b";
-    }
-    let mut why = format!("{gb:.1} GB RAM");
-    if slow_arm {
-        // ohne dotprod rechnen Q4-Modelle deutlich langsamer → eine Stufe kleiner für flüssige Antworten
-        chat = match chat {
-            "qwen3-4b" | "qwen3-8b" => "qwen3-1.7b",
-            c => c,
-        };
-        why.push_str(", ARMv8.0 without dotprod (slower) → smaller model for fluent answers");
-    }
-    // Bild-Modell: läuft nur bei Bedarf (wird geladen, wenn ein Bild kommt)
-    let vision = if budget_mb >= 7800.0 {
-        Some("qwen2.5-vl-7b")
-    } else if budget_mb >= 4100.0 && !slow_arm {
-        Some("qwen2.5-vl-3b")
-    } else if budget_mb >= 1000.0 {
-        Some("smolvlm2-500m")
-    } else {
-        None
-    };
-    if let Some(gp) = &g {
-        why.push_str(&format!(", GPU {gp}"));
-    }
-    why.push_str(&format!(", {} cores", p.cpus));
-    Recommendation {
-        chat,
-        vision,
-        why,
-        mem_gb: (gb * 10.0).round() / 10.0,
-        cpu: format!("{} {}", p.arch, p.simd),
-        gpu: g,
-    }
-}
+mod catalog;
+pub use catalog::{find, gpu, recommend, Entry, Recommendation, CATALOG};
 
 // ------------------------------------------------------------------ Herunterladen
 
@@ -530,7 +288,9 @@ pub fn pull(spec: &str, dir: &str, prog: Progress) -> Result<Pulled, String> {
                     ));
                 }
             }
-            let sha = hf_sha(&url);
+            // ein gemessenes Modell muss genau die gemessene Datei sein, was die Quelle auch angibt
+            let fixed = find(&id).map(|e| e.sha256).filter(|s| !s.is_empty());
+            let sha = fixed.map(str::to_owned).or_else(|| hf_sha(&url));
             let mut bytes = 0;
             if !model.exists() {
                 bytes += fetch(&url, &model, sha.as_deref(), &file, prog)?;
@@ -658,43 +418,6 @@ pub fn mmproj_for(model_path: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::Kind;
-
-    fn prof(gb: f64, kind: Kind, arch: &'static str, simd: &str) -> Profile {
-        Profile {
-            kind,
-            arch,
-            cpus: 8,
-            cores: 8,
-            big_cpus: vec![],
-            simd: simd.into(),
-            mem_total: (gb * 1e9) as u64,
-        }
-    }
-
-    #[test]
-    fn empfehlung() {
-        // Galaxy A30 (3–4 GB, ARMv8.0 ohne dotprod)
-        let r = recommend(&prof(3.7, Kind::Mobile, "aarch64", "neon"));
-        assert_eq!(r.chat, "qwen3-0.6b");
-        assert_eq!(r.vision, Some("smolvlm2-500m"));
-        assert_eq!(
-            recommend(&prof(1.5, Kind::Mobile, "aarch64", "neon")).vision,
-            None
-        );
-        let r = recommend(&prof(4.0, Kind::Mobile, "aarch64", "neon"));
-        assert_eq!(r.chat, "qwen3-1.7b");
-        // OnePlus 15 (16 GB, mit dotprod/i8mm)
-        let r = recommend(&prof(16.0, Kind::Mobile, "aarch64", "neon dotprod i8mm"));
-        assert_eq!(r.chat, "qwen3-8b");
-        assert_eq!(r.vision, Some("qwen2.5-vl-3b"));
-        // PC mit 32 GB
-        let r = recommend(&prof(32.0, Kind::Desktop, "x86_64", "avx2 fma"));
-        assert_eq!(r.chat, "qwen3-8b");
-        assert_eq!(r.vision, Some("qwen2.5-vl-7b"));
-        let r = recommend(&prof(64.0, Kind::Desktop, "x86_64", "avx2 fma"));
-        assert_eq!(r.chat, "qwen3-30b-a3b");
-    }
 
     #[test]
     fn angaben() {
@@ -767,7 +490,7 @@ mod tests {
                 }
                 let (body, extra): (Vec<u8>, String) = if path.ends_with("/manifests/1.7b") {
                     (format!(r#"{{"layers":[{{"mediaType":"application/vnd.ollama.image.model","digest":"sha256:{md2}","size":{}}},{{"mediaType":"application/vnd.ollama.image.projector","digest":"sha256:{pd2}","size":{}}}]}}"#, m2.len(), p2.len()).into_bytes(), String::new())
-                } else if path.contains(&md2) || path.ends_with("Qwen3-1.7B-Q4_K_M.gguf") {
+                } else if path.contains(&md2) || path.ends_with("-Q4_K_M.gguf") {
                     (m2.clone(), format!("X-Linked-Etag: \"{md2}\"\r\n"))
                 } else if path.contains(&pd2) {
                     (p2.clone(), String::new())
@@ -800,11 +523,15 @@ mod tests {
         let d = dir.to_string_lossy().into_owned();
         // Hugging Face, mit angefangenem Teil (fortsetzen)
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("qwen3-1.7b.gguf.part"), &model[..1000]).unwrap();
+        std::fs::write(dir.join("qwen3-4b.gguf.part"), &model[..1000]).unwrap();
         let mut seen = 0u64;
-        let r = pull("qwen3-1.7b", &d, &mut |_, done, _| seen = seen.max(done)).unwrap();
+        let r = pull("qwen3-4b", &d, &mut |_, done, _| seen = seen.max(done)).unwrap();
         assert_eq!(std::fs::read(&r.model).unwrap(), model);
         assert_eq!(r.bytes, model.len() as u64);
+        // ein gemessenes Modell: die Quelle bestätigt ihre eigene Datei, es ist aber nicht die gemessene
+        let other = pull("ministral-3-3b", &d, &mut |_, _, _| {}).unwrap_err();
+        assert!(other.contains("checksum mismatch"), "{other}");
+        assert!(!dir.join("ministral-3-3b.gguf").exists());
         // Ollama mit Projektor (Prüfsumme = Blob-Name)
         let r = pull("ollama:qwen3:1.7b", &d, &mut |_, _, _| {}).unwrap();
         assert_eq!(std::fs::read(&r.model).unwrap(), model);

@@ -109,6 +109,12 @@ desk.note.apps.show = Anzeigen
 desk.note.apps.update = Aktualisieren
 desk.note.apps.later = Später
 desk.note.apps.updated = Apps aktualisiert: {arg0}
+desk.note.backup.overdue = Tage seit der letzten Sicherung: {arg0}
+desk.note.backup.connect = Schließe das Laufwerk {arg0} an, dann wird von selbst gesichert.
+desk.note.backup.failed = Datensicherung nicht gelungen
+desk.note.backup.full = Das Laufwerk ist voll.
+desk.note.backup.why = Die App Datensicherung sagt, woran es lag.
+desk.note.backup.open = Öffnen
 desk.note.important = Wichtig
 desk.note.now = jetzt
 desk.note.update.available = Ein Systemupdate ist verfügbar
@@ -261,7 +267,10 @@ dialog.keep.mode.single = Ein Bildschirm
 dialog.keep.more = Mehr Zeit
 dialog.keep.revert = Zurücknehmen
 dialog.keep.text = Der Anzeigemodus ist jetzt „{mode}“. Ohne Antwort kehrt der vorige zurück.
-dialog.keep.timer = Wird in {seconds} Sekunden zurückgenommen
+dialog.keep.timer = { $seconds ->
+    [one] Wird in einer Sekunde zurückgenommen
+   *[other] Wird in { $seconds } Sekunden zurückgenommen
+}
 dialog.keep.title = Diese Anzeigeeinstellungen behalten?
 dialog.permission.background = Hintergrundbetrieb
 dialog.permission.call_share = {arg0} sieht deinen Bildschirm, solange die Freigabe läuft.
@@ -284,6 +293,7 @@ dialog.permission.site = Die Seite {arg0} fragt danach. Die Entscheidung gilt nu
 dialog.permission.text = Die App bittet um diese Berechtigung. Sie lässt sich später in den Einstellungen ändern.
 dialog.permission.title = „{app}“ {what} verwenden lassen?
 dialog.system = System
+dialog.made_here = „{app}“ (auf diesem Gerät gebaut)
 lock.access = Barrierefreiheit
 lock.access.large_text = Große Schrift
 lock.access.high_contrast = Hoher Kontrast
@@ -681,6 +691,7 @@ desk.app.camera = Kamera
 desk.app.office = Ultar Office
 desk.app.pdf = PDF-Leser
 desk.app.calendar = Kalender
+desk.app.backup = Datensicherung
 desk.app.media = Medien
 desk.app.images = Bilder
 desk.app.tasks = Aufgaben
@@ -809,6 +820,8 @@ desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
 desk.reader.no_voice = Bildschirmleser ohne Stimme
 desk.reader.no_voice.body = Der Bildschirmleser ist an, aber die Sprachausgabe (Paket espeak-ng) ist auf diesem Gerät nicht installiert. Es ist nichts zu hören.
 
+# The free half beside a docked window (draft of wave 4)
+desk.beside.title = Ein Fenster für die andere Hälfte
 # Verlauf der Zwischenablage (Super+V, Entwurf Welle 4)
 desk.clips.title = Zwischenablage
 desk.clips.clear = Leeren

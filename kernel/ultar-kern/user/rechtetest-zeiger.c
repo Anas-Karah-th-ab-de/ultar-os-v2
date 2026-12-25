@@ -1,6 +1,7 @@
 /* rechtetest, symbolic links on a writable ext4 (kernel/ultar-kern/src/isolation/links.rs; OFFEN-PLAN 2.19, 3.16):
  * an app makes them in its own data and nowhere else, nobody but the app follows them, and a change of mode or owner
- * reaches what it was meant for: the link, or the entry behind it. The disk's own links (rechte-ext4.sh makes one:
+ * reaches what it was meant for: the link, or the entry behind it. One that a cell puts in the place of a folder while a
+ * path is being used leads nobody out of the cell (N-56). The disk's own links (rechte-ext4.sh makes one:
  * <dir>/rt-zeiger -> rt-ziel) are followed by everybody as before. */
 #define _GNU_SOURCE
 #include "rechtetest.h"
@@ -9,9 +10,11 @@
 #include <sched.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define CELL "/tmp/rt-zelle"
@@ -49,11 +52,46 @@ static int app_in_its_cell(void) {
     return fails;
 }
 
+/* the reads that must find the file while the folder and the link change places, and the seconds that they do: these at
+ * least, and on a busy computer until there were as many reads (76 in 3 s in CI run 51770727057), but no longer than that */
+#define READS 200
+#define RACE 3
+#define RACE_MAX 60
+
+/* A cell that makes links like the one that installs packages (root, `CELL_CHOWN`) puts one in the place of a folder and
+ * takes it away again, over and over, while it opens a file in that folder. The link names a folder at the root of the
+ * disk, which is no place in the cell: whatever is read, it is never the file there. */
+static void link_in_place_of_a_folder(void) {
+    int ok = mkdir(DATA "/w", 0755) == 0 && put_file(DATA "/w/geheim", "innen", 0644) == 0;
+    ok = ok && symlink("/rt-aussen", DATA "/probe") == 0 && unlink(DATA "/probe") == 0;
+    volatile int *stop = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    time_t start = time(NULL);
+    pid_t c = ok && stop != MAP_FAILED ? fork() : -1;
+    if (c == 0) {
+        while (!*stop && time(NULL) - start < RACE_MAX + 5)
+            if (rename(DATA "/w", DATA "/w.alt") || symlink("/rt-aussen", DATA "/w") || unlink(DATA "/w") || rename(DATA "/w.alt", DATA "/w")) _exit(1);
+        _exit(0);
+    }
+    int inside = 0, outside = 0, st = -1;
+    while (c > 0 && (time(NULL) - start < RACE || (inside < READS && time(NULL) - start < RACE_MAX))) {
+        char b[8] = {0};
+        int fd = open(DATA "/w/geheim", O_RDONLY);
+        if (fd < 0) continue;
+        if (read(fd, b, sizeof b - 1) > 0) inside += !strcmp(b, "innen"), outside += !strcmp(b, "aussen");
+        close(fd);
+    }
+    if (c > 0) *stop = 1, waitpid(c, &st, 0);
+    say("Zeiger statt Ordner: %d-mal innen gelesen, %d-mal ausserhalb der Zelle\n", inside, outside);
+    check("Zeiger: anstelle eines Ordners gelegt, während jemand ihn benutzt, führt er nicht aus der Zelle",
+          WIFEXITED(st) && WEXITSTATUS(st) == 0 && inside >= READS && outside == 0);
+}
+
 static int cell(void) {
     int ok = unshare(CLONE_NEWNS) == 0 && mkdir(CELL, 0755) == 0 && mount("tmpfs", CELL, "tmpfs", 0, "mode=0755") == 0;
     ok = ok && mkdir(DATA, 0755) == 0 && mkdir(GIVEN, 0755) == 0;
     ok = ok && mount(home, DATA, NULL, MS_BIND, NULL) == 0 && mount(given, GIVEN, NULL, MS_BIND, NULL) == 0;
     check("Zeiger: Zelle der App gebaut", ok);
+    if (ok) link_in_place_of_a_folder();
     if (ok) as(APP, APP, 0, app_in_its_cell);
     return fails;
 }
@@ -101,6 +139,10 @@ void links_of_apps(const char *dir) {
     snprintf(home, sizeof home, "%s/rt-app", dir);
     snprintf(given, sizeof given, "%s/rt-geteilt", dir);
     snprintf(secret, sizeof secret, "%s/rt-geheim", dir);
+    char outside[96], file[112];
+    snprintf(outside, sizeof outside, "%s/rt-aussen", dir);
+    snprintf(file, sizeof file, "%s/geheim", outside);
+    check("Zeiger: ein Ordner ausserhalb der Zelle", mkdir(outside, 0755) == 0 && put_file(file, "aussen", 0644) == 0);
     check("Zeiger: Daten der App, Ordner der Person, Datei des Systems",
           mkdir(home, 0755) == 0 && chown(home, APP, APP) == 0 && mkdir(given, 0755) == 0 && chmod(given, 0777) == 0 && put_file(secret, "geheim", 0644) == 0);
     pid_t c = fork();

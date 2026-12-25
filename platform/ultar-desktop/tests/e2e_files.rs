@@ -158,6 +158,13 @@ impl World {
         self.pump(80);
     }
 
+    /// The bar stands there: from now on the shell takes keys.
+    fn bar(&self) -> bool {
+        let state = &self.comp.state;
+        let mut layers = state.layers.iter().filter_map(|k| state.surface(*k));
+        layers.any(|s| matches!(s.role, Role::Panel { .. }) && s.image.is_some())
+    }
+
     /// The screen place of the popup (the start surface).
     fn popup(&self) -> Option<Rect> {
         let c = &self.comp;
@@ -275,7 +282,7 @@ fn launcher(bus: &Path, stop: &Arc<AtomicBool>, asked: &Arc<Mutex<Asked>>) {
 #[test]
 fn a_file_typed_in_the_search_appears_and_a_click_opens_it_with_its_app() {
     let mut w = World::new("files");
-    w.pump(300);
+    w.until("the bar", World::bar);
     w.key(SUPER);
     w.until("the start surface", |w| {
         matches!(w.seen.lock().unwrap().open, Open::Start(_))

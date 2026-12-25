@@ -1,0 +1,30 @@
+#version 460
+// Experten eines breiten Blocks zusammenfassen (5.1g d): x[c][i] += Σ_s wts[c][s] · d[Stelle(c, s)][i] + sw[c] · sy[c][i],
+// Plaetze in fester Reihenfolge. Raster: x = Abschnitte der Zeile, y = Spalte.
+#include "common.glsl"
+#include "mm_tab.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t d;      // f32 [Stelle][M] down der Experten
+    uint64_t tab;
+    uint64_t wts;    // f32 [c][slots]
+    uint64_t sy;     // f32 [c][M] down des geteilten Experten
+    uint64_t sw;     // f32 [c] sein Gewicht
+    uint64_t x;      // f32 [c][M]
+    uint M;
+    uint slots;
+} pc;
+
+void main() {
+    uint i = gl_WorkGroupID.x * gl_WorkGroupSize.x + gl_LocalInvocationID.x, c = gl_WorkGroupID.y;
+    if (i >= pc.M) return;
+    float t = 0.0;
+    for (uint s = 0; s < pc.slots; s++) {
+        uint p = c * pc.slots + s;
+        t += RF(pc.wts).v[p] * RF(pc.d).v[RU(pc.tab).v[MM_POS + p] * pc.M + i];
+    }
+    t += RF(pc.sw).v[c] * RF(pc.sy).v[c * pc.M + i];
+    WF xp = WF(pc.x + uint64_t(c * pc.M + i) * 4u);
+    xp.v[0] += t;
+}

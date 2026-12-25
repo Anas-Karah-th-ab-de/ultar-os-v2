@@ -67,13 +67,40 @@ appkit.run.search = Search
 appkit.run.all = All
 appkit.run.code = Code
 appkit.run.find = Find
+appkit.run.scan = Scan with the camera
+appkit.run.scan.hold = Hold the code still in front of the camera.
+appkit.run.scan.picture = Camera picture
+appkit.run.scan.stop = Cancel
+appkit.run.scan.missing = No camera is connected.
+appkit.run.scan.busy = Another app is using the camera.
+appkit.run.scan.denied = This app may not use the camera.
+appkit.run.scan.broken = The camera does not answer.
 appkit.run.amount = Amount
 appkit.run.in = Goods in
 appkit.run.out = Goods out
 appkit.run.delete = Delete
 appkit.run.delete_sure = Really delete?
 appkit.run.export = Save as sheet
-appkit.run.import_later = Importing a sheet comes in a later version.
+appkit.run.import = Read a sheet
+appkit.run.import.title = Read a sheet
+appkit.run.import.none = No new entries.
+appkit.run.import.new = {count ->
+    [one] 1 new entry.
+   *[other] {count} new entries.
+}
+appkit.run.import.known = {count ->
+    [one] 1 entry is there already; it stays as it is.
+   *[other] {count} entries are there already; they stay as they are.
+}
+appkit.run.import.unfit = These rows do not fit the fields and are left out: {lines}
+appkit.run.import.unused = The app has no field for these columns: {columns}
+appkit.run.import.over = {count ->
+    [one] 1 row is too many: the app keeps 20000 entries at most.
+   *[other] {count} rows are too many: the app keeps 20000 entries at most.
+}
+appkit.run.import.take = Add
+appkit.run.import.leave = Cancel
+appkit.run.import.close = Close
 appkit.run.fn.count = Entries
 appkit.run.fn.sum = Total
 appkit.run.fn.average = Average
@@ -94,6 +121,13 @@ appkit.run.note.sure = Press delete once more to remove the entry.
 appkit.run.note.unfit = Please check “{field}”: it is missing or does not fit.
 appkit.run.note.no_row = Choose an entry first.
 appkit.run.note.not_enough = Not that much in stock, or the amount is not a number.
-appkit.run.note.written = Saved in your documents: {file}
+appkit.run.note.written = Saved: {file}
 appkit.run.note.no_code = No entry has this code.
-appkit.run.note.failed = That did not work. This app may not be allowed to save documents.
+appkit.run.note.failed = That did not work. Nothing was saved.
+appkit.run.note.added = {count ->
+    [one] 1 entry added.
+   *[other] {count} entries added.
+}
+appkit.run.note.no_sheet = This file holds no sheet that can be read.
+appkit.run.note.no_column = No column fits. The first row must have names like these: {fields}
+appkit.run.note.new_code = No entry has the code {code}. It is in the form for a new entry already.

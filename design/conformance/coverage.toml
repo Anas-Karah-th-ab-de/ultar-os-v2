@@ -6,21 +6,21 @@
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.max"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.close"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."settings.search"]
@@ -1244,7 +1244,7 @@ note = "the button beside the page dots opens All apps (every app by name, also 
 status = "different"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/app.rs + platform/ultar-compositor/src/state/phone.rs"
 test = "platform/ultar-mobile/tests/clicks.rs + platform/ultar-compositor/tests/phone_mode.rs"
-boards = "CompactApps:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+boards = "CompactApps:1, CompactBackup:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
 note = "ultar-mobile: navigation bar with home, back and recent apps on every screen instead of the gesture bar; the compositor edge gestures of phone mode stay"
 
 [action."mobile.search"]
@@ -1258,7 +1258,7 @@ note = "finds apps as one types; the on-screen keyboard is the input method's"
 status = "ok"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/view/quick.rs + src/app.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
-boards = "CompactApps:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+boards = "CompactApps:1, CompactBackup:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
 note = "tap or swipe down from the top opens the quick settings; tap again or swipe up closes"
 
 [action."qs.mobile"]
@@ -2232,77 +2232,77 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-editor/src/app/tabs.rs (close_requested, save_all, give_up)"
 test = "apps/ultar-editor/tests/{tabs,slow_save}.rs"
-boards = "EditorClosing:3"
+boards = "EditorClosing:3, CompactLeaving:3"
 note = "Entwurf Welle 4"
 
 [action."editor.find"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/dialog.rs"
 test = "apps/ultar-editor/tests/find.rs"
-boards = "EditorClosing:1, EditorTabs:1"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
 note = "Entwurf Welle 4"
 
 [action."editor.new"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
 test = "apps/ultar-editor/tests/clicks.rs"
-boards = "EditorClosing:1, EditorTabs:1"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
 note = "Entwurf Welle 4"
 
 [action."editor.newtab"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/tabs.rs (new_doc)"
 test = "apps/ultar-editor/tests/{tabs,clicks}.rs"
-boards = "EditorClosing:1, EditorTabs:1"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
 note = "Entwurf Welle 4; an untouched new document gives its tab"
 
 [action."editor.open"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/files.rs (ask_open, picked_open)"
 test = "apps/ultar-editor/tests/{clicks,find,tabs}.rs"
-boards = "EditorClosing:1, EditorTabs:1"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
 note = "Entwurf Welle 4"
 
 [action."editor.save"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/files.rs (save)"
 test = "apps/ultar-editor/tests/{clicks,outside,slow_save}.rs"
-boards = "EditorClosing:1, EditorTabs:1, PrintDialog:1"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1, PrintDialog:1"
 note = "Entwurf Welle 4"
 
 [action."editor.save.as"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/files.rs (picked_save)"
 test = "apps/ultar-editor/tests/{find,window}.rs"
-boards = "EditorClosing:1, EditorTabs:1"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
 note = "Entwurf Welle 4"
 
 [action."editor.spell"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/spell.rs"
 test = "apps/ultar-editor/tests/spell.rs"
-boards = "EditorClosing:1, EditorTabs:1"
+boards = "EditorClosing:1, EditorSaving:1, EditorTabs:1"
 note = "Entwurf Welle 4"
 
 [action."editor.step"]
 status = "ok"
 impl = "apps/ultar-editor/src/app.rs (actions)"
 test = "apps/ultar-editor/tests/{clicks,tabs}.rs"
-boards = "EditorClosing:2, EditorTabs:2"
+boards = "EditorClosing:2, EditorSaving:2, EditorTabs:2"
 note = "Entwurf Welle 4"
 
 [action."editor.tab"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/strip.rs + tabs.rs (show_tab)"
 test = "apps/ultar-editor/tests/tabs.rs"
-boards = "EditorClosing:3, EditorTabs:7"
+boards = "EditorClosing:3, EditorSaving:2, EditorTabs:7"
 note = "Entwurf Welle 4; text, undo, place and save belong to the tab"
 
 [action."editor.tabclose"]
 status = "ok"
 impl = "apps/ultar-editor/src/app/tabs.rs (close_tab)"
 test = "apps/ultar-editor/tests/{tabs,clicks,slow_save}.rs"
-boards = "EditorClosing:3, EditorTabs:3"
+boards = "EditorClosing:3, EditorSaving:2, EditorTabs:3"
 note = "Entwurf Welle 4; the last tab closes the window"
 
 [action."media.open"]
@@ -2518,6 +2518,20 @@ test = "platform/ultar-desktop/tests/e2e_session.rs, platform/ultar-lock-core/sr
 boards = "LoginByName:1"
 note = "Entwurf Welle 4; only while the accounts are not listed (users.list_on_login)"
 
+[action."mobile.leaving.anyway"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/leaving.rs, platform/ultar-mobile/src/app_leave.rs"
+test = "platform/ultar-mobile/tests/{sign_out,people_e2e}.rs"
+boards = "CompactLeaving:1"
+note = "Entwurf Welle 4"
+
+[action."mobile.leaving.stay"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/leaving.rs, platform/ultar-mobile/src/app_leave.rs"
+test = "platform/ultar-mobile/tests/{sign_out,people_e2e}.rs"
+boards = "CompactLeaving:1"
+note = "Entwurf Welle 4"
+
 [action."mobile.power.cancel"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/app.rs"
@@ -2546,6 +2560,261 @@ test = "platform/ultar-mobile/tests/sign_out.rs"
 boards = "CompactSignIn:2"
 note = "Entwurf Welle 4; a locked session offers nobody else"
 # personen-w4: Ende
+
+# werkstatt-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/werkstatt.py)
+[action."backup.again"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupSetup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.area"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:4, CompactBackup:4"
+note = "Entwurf Welle 4"
+
+[action."backup.back"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupSetup:1, BackupVersions:1"
+note = "Entwurf Welle 4"
+
+[action."backup.check"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:1, CompactBackup:1"
+note = "Entwurf Welle 4; damage is told: apps/ultar-backup/tests/vault.rs"
+
+[action."backup.folder"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupVersions:2"
+note = "Entwurf Welle 4"
+
+[action."backup.go"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupSetup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.goon"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRunning:1"
+note = "Entwurf Welle 4"
+
+[action."backup.now"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:1, CompactBackup:1"
+note = "Entwurf Welle 4; by itself: apps/ultar-backup/src/service.rs"
+
+[action."backup.other"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupStart:1, BackupHome:1, CompactBackup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.place"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupSetup:2"
+note = "Entwurf Welle 4"
+
+[action."backup.quit"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRunning:1"
+note = "Entwurf Welle 4"
+
+[action."backup.restore"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupVersions:1"
+note = "Entwurf Welle 4; own way back, apps/ultar-backup/src/back.rs"
+
+[action."backup.settings"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:1, CompactBackup:1"
+note = "Entwurf Welle 4; launcher.start settings://backup with the token of the press"
+
+[action."backup.setup"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupStart:1, BackupHome:1, CompactBackup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.stop"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRunning:1"
+note = "Entwurf Welle 4"
+
+[action."backup.version"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupVersions:2"
+note = "Entwurf Welle 4"
+
+[action."backup.versions"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:1, CompactBackup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.words"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupSetup:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.build"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.check"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.install"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.project"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.rename"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state,kit,package}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs, tools/werkstatt-e2e/tests/names.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."kit.code"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run,window}.rs"
+test = "apps/ultar-appkit/tests/window.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.field"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run,window}.rs"
+test = "apps/ultar-appkit/tests/window.rs"
+boards = "KitImport:3"
+note = "Entwurf Welle 4"
+
+[action."kit.find"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run,window}.rs"
+test = "apps/ultar-appkit/tests/window.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.import"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run_intake,incoming,window_intake,outside}.rs"
+test = "apps/ultar-appkit/tests/{incoming,window}.rs, tools/werkstatt-e2e/tests/made_app.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.import.leave"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run_intake,incoming,window_intake,outside}.rs"
+test = "apps/ultar-appkit/tests/{incoming,window}.rs, tools/werkstatt-e2e/tests/made_app.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.import.take"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run_intake,incoming,window_intake,outside}.rs"
+test = "apps/ultar-appkit/tests/{incoming,window}.rs, tools/werkstatt-e2e/tests/made_app.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.save"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run,window}.rs"
+test = "apps/ultar-appkit/tests/window.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.scan"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run_intake,scan,window_intake,outside}.rs, system/services/ultar-camerad/src/who.rs"
+test = "apps/ultar-appkit/tests/scan.rs, tools/werkstatt-e2e/tests/made_app.rs"
+boards = "KitImport:1"
+note = "Entwurf Welle 4"
+
+[action."kit.scan.stop"]
+status = "ok"
+impl = "apps/ultar-appkit/src/{run_intake,scan,window_intake,outside}.rs, system/services/ultar-camerad/src/who.rs"
+test = "apps/ultar-appkit/tests/scan.rs, tools/werkstatt-e2e/tests/made_app.rs"
+boards = "KitScan:1"
+note = "Entwurf Welle 4"
+
+[action."spell.close"]
+status = "ok"
+impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
+boards = "DocSpell:1, SheetSpell:1"
+note = "Entwurf Welle 4"
+
+[action."spell.ignore"]
+status = "ok"
+impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
+boards = "DocSpell:1, SheetSpell:1"
+note = "Entwurf Welle 4"
+
+[action."spell.skip"]
+status = "ok"
+impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
+boards = "DocSpell:1, SheetSpell:1"
+note = "Entwurf Welle 4"
+
+[action."spell.take"]
+status = "ok"
+impl = "apps/ultar-spelling/src/{round,question}.rs, apps/ultar-doc/src/spell.rs, apps/ultar-sheet/src/spell.rs, apps/ultar-editor/src/app/spell.rs"
+test = "apps/ultar-doc/tests/spell.rs, apps/ultar-sheet/tests/spell.rs, apps/ultar-editor/tests/spell.rs"
+boards = "DocSpell:2, SheetSpell:1"
+note = "Entwurf Welle 4"
+
+# werkstatt-w4: Ende
 
 [action."mobile.page"]
 status = "ok"

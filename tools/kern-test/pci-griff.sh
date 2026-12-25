@@ -41,10 +41,16 @@ PCIARGS=""
 [ "${IOMMU:-intel}" = amd ] && UNIT="-device amd-iommu,intremap=on" && PCIARGS="ohne-sturm"
 # (QEMU from 10.2 on translates an emulated device's DMA only when told to: amd-vi.sh)
 [ "${IOMMU:-intel}" = amd ] && case "$(qemu-system-x86_64 -device amd-iommu,help 2>&1)" in *dma-remap=*) UNIT="$UNIT,dma-remap=on" ;; esac
-MACHINE="q35,kernel-irqchip=split" PREARGS="$UNIT" \
-  DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="e1000" \
-  QARGS="$RNG" SMP="${SMP:-2}" timeout 900 \
-  python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "/bin/pcitest $PCIARGS" > "$LOG" 2>&1 || true
+# On a busy computer the faults of the device may come so slowly that the kernel ends the driver for faults that go on, before
+# they are a storm (CI run 51762113224): that is right too, but the storm is what is looked at here - once more then
+for versuch in 1 2 3; do
+  MACHINE="q35,kernel-irqchip=split" PREARGS="$UNIT" \
+    DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="e1000" \
+    QARGS="$RNG" SMP="${SMP:-2}" timeout 900 \
+    python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "/bin/pcitest $PCIARGS" > "$LOG" 2>&1 || true
+  if grep -aqF "] fault storm: device" "$LOG" || ! grep -aqF "anhaltende dma-fehler - treiberprozess" "$LOG"; then break; fi
+  echo "note  pci: run $versuch: the faults came too slowly for a storm"
+done
 fail=0
 [ "${IOMMU:-intel}" = amd ] && { grep -aqF "AMD-Vi interrupt remapping on at" "$LOG" \
   && echo "ok    pci: amd-vi interrupt remapping" || { echo "FAIL  pci: amd-vi interrupt remapping"; fail=1; }; }

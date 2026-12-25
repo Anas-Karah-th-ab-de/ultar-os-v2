@@ -14,14 +14,12 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Weight;
 use ultar_ui::tokens::{size, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{
-    Button, ButtonVariant, EmptyState, IconButton, Label, List, ListItem, Scroll, Text,
-};
+use ultar_ui::widgets::{Button, ButtonVariant, EmptyState, IconButton, Label, ListItem, Text};
 
 /// Width of the sheet (as the quick settings).
 const WIDTH: f32 = geometry::QUICK_WIDTH;
-/// Most entries visible at once; the rest is scrolled to.
-const VISIBLE: usize = 6;
+/// Rows visible at once, at most; the rest is scrolled to.
+const VISIBLE: f32 = 6.0;
 
 /// Builds the sheet; `offset_s`: the zone's offset, for the times.
 pub fn build(
@@ -50,16 +48,15 @@ pub fn build(
             return Ok(());
         }
         let clips: Vec<&Clip> = d.overview.clips.list().collect();
-        let height = clips.len().min(VISIBLE) as f32 * size::ROW_MIN;
         let room = screen.h - 2.0 * geometry::SHEET_BOTTOM - size::BAR_HEIGHT;
-        let height = Sizing::AUTO.with_height(height.min(room).max(size::ROW_MIN));
-        let scroll = view.ui.add_sized(card, Scroll::new(), height)?;
-        let list = List::new().name(Label::key("desk.clips.title"));
-        let list = view.ui.add(scroll, list)?;
-        for clip in clips {
-            entry(view, list, clip, offset_s, tr)?;
-        }
-        Ok(())
+        let most = (VISIBLE * size::ROW_MIN).min(room).max(size::ROW_MIN);
+        let name = Label::key("desk.clips.title");
+        super::fitted::list(view, card, (name, most), |view, list| {
+            for clip in clips {
+                entry(view, list, clip, offset_s, tr)?;
+            }
+            Ok(())
+        })
     })
 }
 

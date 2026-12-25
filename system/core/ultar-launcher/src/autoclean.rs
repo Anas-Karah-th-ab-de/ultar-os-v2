@@ -9,7 +9,7 @@
 //! ([`crate::free`]).
 
 use crate::caches;
-use crate::clean::whole;
+use crate::clean::{whole, Owner, CLOCK_SET};
 use crate::free::{Removal, Root, MAX_REMOVED};
 use crate::launcher::{lock, Launcher};
 use std::io::Read;
@@ -115,8 +115,8 @@ fn deleted_at(path: &Path) -> Option<u64> {
         .ok()
 }
 
-/// Deletes what `uid` put into the trash `dir` before `cutoff`; returns how many items went.
-fn clean_trash(dir: &Path, uid: u32, cutoff: u64) -> usize {
+/// Deletes what `owner` put into the trash `dir` before `cutoff`; returns how many items went.
+fn clean_trash(dir: &Path, owner: Owner, cutoff: u64) -> usize {
     let (files, info) = (dir.join("files"), dir.join("info"));
     // both real directories, no links
     let (Some(items), Some(_), Ok(records)) = (
@@ -133,9 +133,9 @@ fn clean_trash(dir: &Path, uid: u32, cutoff: u64) -> usize {
         let Some(id) = name.to_str().and_then(|n| n.strip_suffix(SUFFIX)) else {
             continue;
         };
-        let theirs =
-            std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file() && meta.uid() == uid);
-        if !theirs || deleted_at(&path).is_none_or(|at| at >= cutoff) {
+        let theirs = std::fs::symlink_metadata(&path)
+            .is_ok_and(|meta| meta.is_file() && owner.has(meta.uid()));
+        if !theirs || deleted_at(&path).is_none_or(|at| at >= cutoff || at < CLOCK_SET) {
             continue;
         }
         // the record goes last: what could not be deleted keeps it and can still be put back
@@ -151,20 +151,22 @@ impl Launcher {
     /// The daily clean-ups of `uid` that are due (never of somebody who is not in front):
     /// returns how many items left the trash and how many bytes the caches of resting apps.
     pub fn auto_clean_due(&self, uid: u32, now: u64) -> (usize, u64) {
-        let (trash, temp, cutoff) = {
+        // nobody else's files come in place meanwhile
+        let _files = self.turns.files();
+        let (trash, temp, cutoff, owner) = {
             let mut core = lock(&self.core);
-            if !core.people.is_uid_in_front(uid) {
+            let Some(owner) = core.people.cleaned_for(uid) else {
                 return (0, 0);
-            }
+            };
             let cutoff = now.saturating_sub(u64::from(core.clean.auto.days) * DAY);
             let trash = core.clean.auto.trash.take(now);
             let root = core.config.paths.areas_root.clone();
             let trash = root
                 .filter(|_| trash)
                 .map(|r| crate::areas::host(&r, "trash"));
-            (trash, core.clean.auto.temp.take(now), cutoff)
+            (trash, core.clean.auto.temp.take(now), cutoff, owner)
         };
-        let gone = trash.map_or(0, |dir| clean_trash(&dir, uid, cutoff));
+        let gone = trash.map_or(0, |dir| clean_trash(&dir, owner, cutoff));
         let freed = if temp {
             self.free_old_caches(cutoff)
         } else {

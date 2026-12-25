@@ -54,6 +54,7 @@ pub mod session;
 mod session_screen;
 pub mod shelf;
 pub mod sources;
+mod tongue;
 pub mod toolbox;
 mod toolbox_appbuilder;
 pub mod toolbox_apptest;

@@ -5,7 +5,7 @@
 from gen import *
 from b1 import files_window, terminal_window, desk_icons
 from b2 import user
-from b8 import statusbar, gesturebar, screen, home_body, PW, PH
+from b8 import statusbar, gesturebar, screen, home_body, apptitle, PW, PH
 
 STATUS = 'Entwurf Welle 4, Freigabe des Inhabers steht aus'
 W, H = 360, 225       # weit (Desktop 1440 × 900)
@@ -15,8 +15,10 @@ NEW = {
     'desk.leave.cancel': ('Nothing ends and the session stays (has the focus; Escape does the same).', '1.6'),
     'desk.leave.confirm': ('Every app is asked to close its windows, one with unsaved work asks its own question first. Then the session ends; whoever signs in next finds only their own files, app data, settings and notifications.', '1.6'),
     'login.name': ('Who signs in, typed: only where the accounts are not listed (setting "Show users at sign-in"), several people have one and nobody is signed in. The name of the account or the one shown for it; Enter leads to the password. A name nobody has is answered like a wrong password.', '1.6'),
-    'mobile.power.signout': ('In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press they end and the sign-in offers everybody with an account.', '1.6'),
+    'mobile.power.signout': ('In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press each is asked to close, one with unsaved work asks its own question first; then the sign-in offers everybody with an account.', '1.6'),
     'mobile.power.cancel': ('Closes the question; nothing ends.', '1.6'),
+    'mobile.leaving.stay': ('Signing out, the restart or switching off is given up; the app stays open as it is.', '1.6'),
+    'mobile.leaving.anyway': ('Ends the apps that are still open without waiting any longer; what they did not save is lost.', '1.6'),
     'mobile.signin.user': ('Chooses who signs in. Offered only while nobody is signed in: a locked session belongs to its owner until they sign out.', '1.6'),
     'mobile.signin.back': ('Back to the lock screen; what was typed is forgotten.', '1.6'),
 }
@@ -102,9 +104,21 @@ def LoginByName():
 def CompactSignOut():
     begin_('CompactSignOut')
     stack = f'<div style="flex: 1; display: flex; flex-direction: column; gap: {s2}">{button("تسجيل الخروج", "mobile.power.signout", "primary", height=touch)}{button("إلغاء", "mobile.power.cancel", "quiet", height=touch)}</div>'
-    ask = dialog('تسجيل الخروج؟', 'ستُغلق هذه التطبيقات. احفظ أولاً ما تريد الاحتفاظ به.', stack, width=PW - 12, live=named(('browser', 'المتصفح'), ('editor', 'محرر النصوص')))
+    ask = dialog('تسجيل الخروج؟', 'ستُغلق هذه التطبيقات. التطبيق الذي فيه عمل غير محفوظ يسأل أولاً.', stack, width=PW - 12, live=named(('browser', 'المتصفح'), ('editor', 'محرر النصوص')))
     done_('Ultar OS – الهاتف: تسجيل الخروج', PW, PH, ask + statusbar() + screen(home_body()) + gesturebar(),
           'Kompakt · dunkel · Arabisch: „Abmelden“ im Menü Ein/Aus (nur, wenn noch jemand ein Konto hat) nennt die offenen Apps und fragt')
+
+
+@board('1.6')
+def CompactLeaving():
+    begin_('CompactLeaving')
+    said = f'<span style="font-weight: {w6}">{tx("ما زال «محرر النصوص» مفتوحاً")}</span>'
+    both = f'<div style="display: flex; gap: {s2}">{button("البقاء", "mobile.leaving.stay", "quiet", height=touch)}{button("تسجيل الخروج على أي حال", "mobile.leaving.anyway", grow=True, height=touch)}</div>'
+    strip = f'<section aria-label="تسجيل الخروج ينتظر" style="position: absolute; top: {s6}; inset-inline: {s2}; z-index: 9; border-radius: {r_card}; background: {t.raised}; border: {HAIR} solid {t.line}; padding: {s2} {s3}; display: flex; flex-direction: column; gap: {s2}">{said}{both}</section>'
+    choices = f'<div style="flex: 1; display: flex; flex-direction: column; gap: {s2}">{button("حفظ", "editor.closing", "primary", height=touch)}{button("عدم الحفظ", "editor.closing", height=touch)}{button("إلغاء", "editor.closing", "quiet", height=touch)}</div>'
+    ask = dialog('حفظ التغييرات في «notizen.md»؟', 'إن لم تحفظ تضيع التغييرات.', choices, width=PW - 12)
+    done_('Ultar OS – الهاتف: تسجيل الخروج ينتظر', PW, PH, strip + ask + statusbar() + screen(apptitle('notizen.md')) + gesturebar(),
+          'Kompakt · dunkel · Arabisch: Abmelden, Neustart und Ausschalten warten auf die Apps. Die mit Ungespeichertem kommt nach vorn und fragt selbst, eine nach der anderen; der Streifen sagt, was wartet')
 
 
 @board('1.6')

@@ -59,6 +59,13 @@ pub enum Change {
         /// Version of the package.
         version: String,
     },
+    /// A new app this device made itself (`launcher.install_made`): nobody else checked it.
+    Made {
+        /// The app.
+        app: Named,
+        /// Version of the package.
+        version: String,
+    },
     /// An update of an installed app that wants more than the installed version.
     Widen {
         /// The app, as the new version names it.
@@ -100,6 +107,7 @@ impl Change {
     pub fn subject(&self) -> ActionSubject {
         let (kind, app, version) = match self {
             Self::Install { app, version } => ("launcher.confirm.install", app, Some(version)),
+            Self::Made { app, version } => ("launcher.confirm.made", app, Some(version)),
             Self::Widen { app, version } => ("launcher.confirm.update", app, Some(version)),
             Self::Rollback { app, version } => ("launcher.confirm.rollback", app, Some(version)),
             Self::Remove { app, keep_data } if *keep_data => {
@@ -115,6 +123,14 @@ impl Change {
         let mut args = vec![("name", app.name.as_str()), ("app", app.id.as_str())];
         args.extend(version.map(|v| ("version", v.as_str())));
         ActionSubject::new(kind, &args)
+    }
+
+    /// The same change of an app this device made (`here`): the question says so.
+    pub fn made_here(self, here: bool) -> Change {
+        match self {
+            Self::Install { app, version } if here => Self::Made { app, version },
+            other => other,
+        }
     }
 
     /// The text of the question, made from [`Self::subject`] (what the dialog shows).
@@ -220,15 +236,15 @@ pub(crate) fn beside(
         .spawn(work);
 }
 
-/// Answers the Store's `install` or `uninstall` on a thread of its own, asking first where
-/// [`Change`] says so.
+/// Answers the Store's `install` or `uninstall` and the App-Builder's `install_made` on a thread
+/// of its own, asking first where [`Change`] says so.
 pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
     let launcher = Arc::clone(launcher);
     beside(request, (&WAITING, MAX_WAITING), move |request| {
         let caller = request.caller().to_owned();
         let asking = |change: &Change| ask(&launcher, &caller, change);
         let _ = match request.method() {
-            "install" => crate::record::install(request, &launcher, Some(&asking)),
+            "install" | "install_made" => crate::record::install(request, &launcher, Some(&asking)),
             "uninstall" => crate::record::uninstall(request, &launcher, Some(&asking)),
             "rollback" => crate::record::rollback(request, &launcher, Some(&asking)),
             _ => request.fail(ErrorCode::UnknownMethod),

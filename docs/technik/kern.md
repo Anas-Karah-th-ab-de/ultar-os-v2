@@ -38,6 +38,9 @@ nichts: Der Vorrang beim Dateizugriff ist ein eigenes Recht (`file_admin`).
 | `load_driver` | Kerncode laden; bekommt auch der erste Prozess nicht |
 
 Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich auf einen Nummernbereich.
+Ohne `kill_any` erreicht ein Signal nur den eigenen Prozess und seine Kinder. In der Zelle eines Linux-, Windows- oder Android-Programms erreicht es
+auch dessen übrige Prozesse derselben Kennung, nicht aber den ersten Prozess der Zelle. Das schaltet nur ein, wer die Zelle baut, solange er dort allein
+ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entscheidung E-12).
 
 ## Schutz des Kerns
 
@@ -56,6 +59,8 @@ Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich a
 - `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
 - Was ein Programm über eine geteilte Abbildung in eine Datei schreibt, speichert der Kern aus einem Objekt je Datei
   (`filemap.rs`). Das Elternteil erfährt vom Ende eines Prozesses erst, wenn dessen Dateien gespeichert und seine Sperren frei sind.
+- **Sperren:** `flock` gilt je geöffneter Datei (`flock.rs`), `fcntl` für Bereiche einer Datei je Prozess oder je geöffneter Datei
+  (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Höchstens 1024 Bereiche je Benutzer. Prüfung: `fdtest`.
 - Dateien, die der Kern macht (`/proc`, `/sys`, Gruppen), gehören dem, der sie öffnet: eigene Bytes je `open`, neu gemacht beim Lesen von
   vorn (`ofile/made.rs`). Kein Programm sieht darin, was ein anderes gefragt hat, auch nicht über Zellen hinweg.
 - Gezählt werden die Last je Prozessor (`/proc/stat`) und Lesen, Schreiben und Zeit je Datenträger, Prozess und Gruppe
@@ -98,7 +103,7 @@ der Zeitgeber und jede fertige Anfrage an eine Platte: Eine große Datei auf ein
 
 ## Grenzen
 
-- Keine ladbaren Module, kein ARM64, kein Schlafzustand.
+- Keine ladbaren Module, kein ARM64, kein Schlafzustand. Warten zwei Prozesse mit `fcntl` aufeinander, wird das nicht erkannt; ein Signal beendet das Warten.
 - Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
 - Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
 

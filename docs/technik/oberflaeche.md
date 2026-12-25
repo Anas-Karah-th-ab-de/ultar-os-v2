@@ -34,6 +34,8 @@ nachahmen, bedienen oder mitlesen.
 - Ein Schalter, der nichts bewirkt, wird nicht angeboten.
 - Ein Fenster kommt nur mit dem Zeichen der Person nach vorn (Klick, Taste, oder die Hülle bürgt mit `shell.sign`). Ohne Zeichen geht es
   hinter dem benutzten auf, und die Leiste trägt einen goldenen Punkt an der App; ist kein Fenster in Gebrauch, bekommt es die Tastatur.
+- Bringt ein Programm seine eigene Fenstergröße mit (Linux, Windows, Android), öffnet das Fenster in der Mitte und liegt ganz auf dem
+  Bildschirm, solange es darauf passt (`ultar-compositor/tests/open_size.rs`; Notepad++ in QEMU/KVM, 25.12.2026).
 - Zeichnet eine App ihr Bild selbst, sagt sie dem Fenster, was ein Finger darin tut (`UiWindow::set_finger`: Tippen ist ein Klick, Bewegen das
   Rad, ein ruhender Finger markiert oder öffnet das Menü), oder sie liest die Finger selbst (`take_touch_events`). Ohne beides tut er dort nichts.
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
@@ -50,9 +52,9 @@ Diese Anfragen an den Compositor nimmt er nur von einem Programm mit dem Recht d
 | `Places` | sagt, wo Fenster stehen (App, Lage als Anteil der Arbeitsfläche, Bildschirm, Arbeitsbereich; kein Titel), und stellt sie dorthin; ein Fenster, das erst öffnet, bis zu einer Minute später gleich an seinen Platz. Bei Sperre nichts | `ultar-compositor/tests/window_places.rs` |
 | `HelperSign` | ruhiges Licht am Rand der Bildschirme, solange der Helfer zuhört oder arbeitet, nie bei Sperre oder Systemdialog; nennt das Popup, das bei ausgeblendeter Leiste stehen bleibt | `tests/helper_sign.rs` |
 | `ShellFocus` | gibt einem Blatt der Hülle die Tasten; ohne sie erreicht weder die Tastatur noch die Bildschirmtastatur ein Feld darin. Ein Druck auf die Bildschirmtastatur nimmt sie ihm nicht | `tests/ime_keyboard.rs`, `ultar-mobile/tests/helper_e2e.rs` |
-
 | `SurfaceOnOutput` | stellt Hintergrund oder Leiste auf einen anderen Bildschirm; ein Fenster, das dort den ganzen Platz nimmt, lässt der Leiste ihren | `tests/placed.rs` |
 | `WindowToOutput` | bringt ein Fenster auf einen anderen Bildschirm (Fenstermenü) | `tests/window_menu.rs` |
+| `WindowBeside` | ein Fenster füllt die Hälfte neben einem angedockten; das Ereignis `FreeHalf` sagt der Hülle vorher, dass sie frei ist | `tests/beside.rs` |
 
 Welche Texte und Knöpfe ein Fenster hat, sagt nur seine App, nur dem Compositor und nur auf Frage des Vorlesers oder des Helfers
 (`proto/tree.rs`); ein Kennwortfeld hat darin keinen Inhalt.
@@ -72,8 +74,10 @@ Das Farbprofil gilt je Bildschirm; „Farbverwaltung“ aus (`colour.management`
   schickt den gewählten Eintrag mit `ClipboardPaste` an das Fenster, das die Tasten hat. Aus: `privacy.clipboard_history`.
 - **Fenstermenü (Alt+Leertaste, Rechtsklick auf die Titelleiste):** verschieben und Größe ändern mit den Pfeiltasten, immer oben,
   anordnen, anderer Arbeitsbereich oder Bildschirm, schließen.
+- **Andocken an eine Hälfte (Super+Pfeil, an den Rand ziehen):** ist die andere Hälfte frei, stehen in ihrer Mitte die übrigen Fenster
+  des Arbeitsbereichs; das gewählte füllt sie, Escape lässt sie frei. Aus: `windows.snap_suggest`.
 
-Unter Linux geprüft (25.12.2026, `ultar-compositor/tests/{clipboard_history,window_menu}.rs`, `ultar-desktop/tests/e2e_clips.rs`).
+Unter Linux geprüft (25.12.2026, `ultar-compositor/tests/{clipboard_history,window_menu,beside}.rs`, `ultar-desktop/tests/{e2e_clips,beside}.rs`).
 
 ## Bildschirmleser und Sprachausgabe
 

@@ -3285,7 +3285,7 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 
 | # | Element (accessible name) | Action | What it does | Ref |
 |---|---|---|---|---|
-| 1 | تسجيل الخروج | `mobile.power.signout` | In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press they end and the sign-in offers everybody with an account. | Entwurf Welle 4 |
+| 1 | تسجيل الخروج | `mobile.power.signout` | In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press each is asked to close, one with unsaved work asks its own question first; then the sign-in offers everybody with an account. | Entwurf Welle 4 |
 | 2 | إلغاء | `mobile.power.cancel` | Closes the question; nothing ends. | Entwurf Welle 4 |
 | 3 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
 | 4 | ابحث في الهاتف | `mobile.search` | Opens the search of the phone (apps, settings, files, Store) with the keyboard up; same sources as the Overview search. | §5.1/§5.5 |
@@ -3299,6 +3299,18 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 12 | المساعد | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | §5.5 |
 | 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
 
+## CompactLeaving (7)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | البقاء | `mobile.leaving.stay` | Signing out, the restart or switching off is given up; the app stays open as it is. | Entwurf Welle 4 |
+| 2 | تسجيل الخروج على أي حال | `mobile.leaving.anyway` | Ends the apps that are still open without waiting any longer; what they did not save is lost. | Entwurf Welle 4 |
+| 3 | حفظ | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 4 | عدم الحفظ | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 5 | إلغاء | `editor.closing` | The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay. | Entwurf Welle 4 |
+| 6 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 7 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
 ## CompactSignIn (7)
 
 | # | Element (accessible name) | Action | What it does | Ref |
@@ -3310,8 +3322,182 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 5 | Password of Layla | `login.password` | Password of the selected user; Enter signs in. A wrong password shows the error text under the field and keeps the field. | §5.3 |
 | 6 | Sign in | `login.submit` | Signs in. | §5.3 |
 | 7 | Use PIN | `login.method` | Switches the field to the other sign-in method the user has set up (PIN; fingerprint, face, voice only with the hardware). | §5.3, §12.3 |
-
 <!-- personen-w4: Ende -->
+
+<!-- werkstatt-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
+
+Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`werkstatt.py`, OFFEN-PLAN 9.15, 11.13, 11.23), gebaut am 25.12.2026.
+
+## EditorSaving (16)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Einkauf.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 2 | إغلاق Einkauf.txt | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 3 | notizen.md، غير محفوظ | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | Entwurf Welle 4 |
+| 4 | إغلاق notizen.md | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | Entwurf Welle 4 |
+| 5 | علامة تبويب جديدة | `editor.newtab` | A new, empty document in a tab of its own (Ctrl+T, Ctrl+N). | Entwurf Welle 4 |
+| 6 | جديد | `editor.new` | A new, empty document in a tab of its own (Ctrl+N). | Entwurf Welle 4 |
+| 7 | فتح | `editor.open` | Opens the file chosen in the system picker in a tab of its own (Ctrl+O); one that is open already is shown. | Entwurf Welle 4 |
+| 8 | حفظ | `editor.save` | Saves into the file (Ctrl+S); a new document asks for its name. | Entwurf Welle 4 |
+| 9 | حفظ باسم | `editor.save.as` | Saves into a new file chosen in the system picker (Ctrl+Shift+S); the document lives there from then on. | Entwurf Welle 4 |
+| 10 | تراجع | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | Entwurf Welle 4 |
+| 11 | إعادة | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | Entwurf Welle 4 |
+| 12 | بحث | `editor.find` | Find and replace (Ctrl+F, Ctrl+H), also with regular expressions. | Entwurf Welle 4 |
+| 13 | الإملاء | `editor.spell` | Checks the spelling from the caret on (F7). | Entwurf Welle 4 |
+| 14 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## DocSpell (8)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | الموعد | `spell.take` | Puts this suggestion in place of the word; the format stays, and undo takes it back in one step. The next word follows. | Entwurf Welle 4 |
+| 2 | المواعيد | `spell.take` | Puts this suggestion in place of the word; the format stays, and undo takes it back in one step. The next word follows. | Entwurf Welle 4 |
+| 3 | إغلاق | `spell.close` | Ends the spelling; what was changed stays (Escape does the same). | Entwurf Welle 4 |
+| 4 | تجاهل | `spell.ignore` | Leaves the word as it is, here and everywhere else in the document. | Entwurf Welle 4 |
+| 5 | تخطٍّ | `spell.skip` | Leaves the word as it is, only here. The next word follows. | Entwurf Welle 4 |
+| 6 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 7 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 8 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## SheetSpell (7)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | world | `spell.take` | Puts this suggestion in place of the word; the format stays, and undo takes it back in one step. The next word follows. | Entwurf Welle 4 |
+| 2 | Close | `spell.close` | Ends the spelling; what was changed stays (Escape does the same). | Entwurf Welle 4 |
+| 3 | Ignore | `spell.ignore` | Leaves the word as it is, here and everywhere else in the document. | Entwurf Welle 4 |
+| 4 | Skip | `spell.skip` | Leaves the word as it is, only here. The next word follows. | Entwurf Welle 4 |
+| 5 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 6 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 7 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## KitImport (13)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | إلغاء | `kit.import.leave` | Puts the sheet away; nothing is added. | Entwurf Welle 4 |
+| 2 | إضافة | `kit.import.take` | Adds the new rows; what is there already stays as it is. | Entwurf Welle 4 |
+| 3 | المادة | `kit.field` | A field of the row in the form. | Entwurf Welle 4 |
+| 4 | الرمز | `kit.field` | A field of the row in the form. | Entwurf Welle 4 |
+| 5 | المخزون | `kit.field` | A field of the row in the form. | Entwurf Welle 4 |
+| 6 | الرمز | `kit.code` | The code to look for, typed. | Entwurf Welle 4 |
+| 7 | مسح بالكاميرا | `kit.scan` | Shows the camera until it has read a code; the first time the system asks whether this app may use the camera. The row with the code is chosen, else a new one with it is begun. | Entwurf Welle 4 |
+| 8 | بحث | `kit.find` | Chooses the row that has the typed code. | Entwurf Welle 4 |
+| 9 | حفظ | `kit.save` | Keeps the row of the form. | Entwurf Welle 4 |
+| 10 | قراءة جدول | `kit.import` | Opens the Files window for a sheet (xlsx, ods, csv) whose rows this table of the app shall take. | Entwurf Welle 4 |
+| 11 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 12 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 13 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## KitScan (4)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel | `kit.scan.stop` | Back to the screen; the camera is let go. | Entwurf Welle 4 |
+| 2 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 3 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 4 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## BuilderNameTaken (8)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Check | `appbuilder.check` | Checks the project and lists what is missing. | Entwurf Welle 4 |
+| 2 | Build package | `appbuilder.build` | Checks the project, packs it and signs it with the key of this device. | Entwurf Welle 4 |
+| 3 | Install for testing | `appbuilder.install` | Hands the built package to the launcher; an administrator agrees in the system dialog. Off until a package is built. | Entwurf Welle 4 |
+| 4 | Project folder | `appbuilder.project` | The folder of the app project, typed; Enter checks it. | Entwurf Welle 4 |
+| 5 | Install as “Lager 2” | `appbuilder.rename` | Only when somebody else built an app of this name on this device: gives the app the name offered, builds it and installs it beside the other one. | Entwurf Welle 4 |
+| 6 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 7 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 8 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## BackupStart (5)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | Entwurf Welle 4 |
+| 2 | إعداد نسخة احتياطية | `backup.setup` | Leads to a new backup: the drive and the passphrase. | Entwurf Welle 4 |
+| 3 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 5 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## BackupSetup (9)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | STICK | `backup.place` | Chooses the drive the backup goes to. Only drives that can be written are listed; one that is put in appears by itself. | Entwurf Welle 4 |
+| 2 | USB drive 1.0 TB | `backup.place` | Chooses the drive the backup goes to. Only drives that can be written are listed; one that is put in appears by itself. | Entwurf Welle 4 |
+| 3 | Passphrase | `backup.words` | The passphrase of the backup, at least 10 characters. The device keeps the key, never the passphrase. | Entwurf Welle 4 |
+| 4 | Passphrase again | `backup.again` | The passphrase once more; a difference is said below the field. | Entwurf Welle 4 |
+| 5 | Back | `backup.back` | Back to the first page; nothing is made. | Entwurf Welle 4 |
+| 6 | Create and back up | `backup.go` | Makes the backup and its first version. | Entwurf Welle 4 |
+| 7 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 8 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 9 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## BackupHome (13)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Documents | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 2 | Pictures | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 3 | Videos | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 4 | Home folder | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 5 | Back up now | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | Entwurf Welle 4 |
+| 6 | Bring files back | `backup.versions` | Lists the versions, to bring files back. | Entwurf Welle 4 |
+| 7 | Check | `backup.check` | Reads the whole backup and compares it with its checksums. | Entwurf Welle 4 |
+| 8 | Settings | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | Entwurf Welle 4 |
+| 9 | Set up another backup | `backup.setup` | Leads to a new backup: the drive and the passphrase. | Entwurf Welle 4 |
+| 10 | Open an existing one | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | Entwurf Welle 4 |
+| 11 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 13 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## CompactBackup (12)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 2 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 3 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 4 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 5 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | Entwurf Welle 4 |
+| 6 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | Entwurf Welle 4 |
+| 7 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | Entwurf Welle 4 |
+| 8 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | Entwurf Welle 4 |
+| 9 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | Entwurf Welle 4 |
+| 10 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | Entwurf Welle 4 |
+| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
+## BackupVersions (9)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | 25/12/2026 21:00 | `backup.version` | Chooses the version, the newest first. | Entwurf Welle 4 |
+| 2 | 24/12/2026 21:00 | `backup.version` | Chooses the version, the newest first. | Entwurf Welle 4 |
+| 3 | المستندات | `backup.folder` | Chooses the area of the version. | Entwurf Welle 4 |
+| 4 | الصور | `backup.folder` | Chooses the area of the version. | Entwurf Welle 4 |
+| 5 | رجوع | `backup.back` | Back to the first page; nothing is made. | Entwurf Welle 4 |
+| 6 | استعادة | `backup.restore` | Writes the area into a new folder in the documents; nothing is overwritten. | Entwurf Welle 4 |
+| 7 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 8 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 9 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## BackupRunning (6)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel and close | `backup.quit` | Ends what is running and closes the window once it has ended. | Entwurf Welle 4 |
+| 2 | Let it run | `backup.goon` | The window stays and the run goes on (has the focus; Escape does the same). | Entwurf Welle 4 |
+| 3 | Cancel | `backup.stop` | Ends what is running at the next file; the versions there are stay as they are. | Entwurf Welle 4 |
+| 4 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 5 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 6 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+<!-- werkstatt-w4: Ende -->
 
 <!-- netz-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
 

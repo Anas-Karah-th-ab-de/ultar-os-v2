@@ -16,6 +16,9 @@ agent.says_checked_sources = {arg0}
 agent.tells.battery = Battery: {arg0}%
 agent.tells.battery_charging = Battery: {arg0}%, charging
 agent.tells.no_battery = This device has no battery.
+agent.tells.sound = Volume: {arg0}%
+agent.tells.sound_muted = Muted (volume {arg0}%)
+agent.tells.apps = Installed apps: {arg0}
 agent.tells.storage = Free space:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
 agent.tells.storage_own = {arg0} of {arg1} GB are free on this device.

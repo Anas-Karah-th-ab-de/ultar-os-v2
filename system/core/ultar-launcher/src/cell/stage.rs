@@ -187,6 +187,15 @@ pub fn stage_one(words: &[String]) -> i32 {
     0
 }
 
+/// The programs in a cell for a program of another system may signal each other, as on Linux: Wine's
+/// server ends and wakes the threads of Windows processes. A kernel without it runs them as well –
+/// there they cannot end each other.
+fn let_peers_signal(plan: &CellPlan) {
+    if plan.foreign.runtime.is_some() && plan.limits.drop_rights.is_some() {
+        let _ = ultar_sys::ultar_cell_signals();
+    }
+}
+
 /// Ids, limits, rights and signals of stage 2 (after the view is built).
 fn confine(plan: &CellPlan) -> Result<(), CellFailure> {
     // An app with file areas (the files group is its only supplementary group) makes what belongs to
@@ -217,6 +226,7 @@ fn confine(plan: &CellPlan) -> Result<(), CellFailure> {
         Ok(()) | Err(Errno::ENOSYS | Errno::EINVAL) => {}
         Err(_) => return Err(CellFailure::Rights),
     }
+    let_peers_signal(plan);
     if let Some(mask) = plan.limits.drop_rights {
         ultar_sys::ultar_drop_rights(mask).map_err(|_| CellFailure::Rights)?;
         let left = ultar_sys::ultar_rights().map_err(|_| CellFailure::Rights)?;
