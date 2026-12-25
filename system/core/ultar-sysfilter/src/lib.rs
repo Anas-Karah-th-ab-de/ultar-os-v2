@@ -30,6 +30,9 @@
 
 pub mod argumente;
 pub mod prctl;
+mod rechnen;
+
+pub use rechnen::NUR_RECHNEN;
 
 /// Anzahl der Nummern, die das Bitfeld abdeckt. Jede höhere Nummer ist unter einem Filter verboten.
 pub const NUMMERN: usize = 512;

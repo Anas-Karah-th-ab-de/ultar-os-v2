@@ -9,7 +9,8 @@
 //! What a build tells the model is short: the first errors in the compiler's short form
 //! (`src/lib.rs:12:5: error[E0308]: mismatched types`), how many warnings, and on success where
 //! the program now lies. `code_test` builds the tests the same way and runs each test program
-//! itself – with a cleared environment, in an empty folder, with a time limit.
+//! itself – in a cell that reaches no file and no network ([`crate::cell`]), with a cleared
+//! environment, in an empty folder, with a time limit.
 
 use crate::project::{self, Code, PAYLOAD, PROGRAM};
 use crate::run::{run, Ran};
@@ -32,6 +33,8 @@ const MAX_ERRORS: usize = 12;
 pub struct Toolchain {
     /// Its folder.
     pub root: PathBuf,
+    /// The program a test runs in ([`crate::cell`]).
+    pub cell: PathBuf,
 }
 
 /// What the compiler said.
@@ -189,14 +192,18 @@ impl Toolchain {
         if !ran.passed() {
             return Err(failed("test build", &ran, &said));
         }
+        if !self.cell.is_file() {
+            return Err("no test was run: the cell the tests run in (ultar-codewerk-zelle) is missing in this package".to_owned());
+        }
         let empty = data.join("leer");
         let _ = std::fs::remove_dir_all(&empty);
         std::fs::create_dir_all(&empty).map_err(|_| "the data area cannot be written")?;
         let mut report = String::new();
         let mut all_passed = true;
         for (name, exe) in &said.programs {
-            let mut c = Command::new(exe);
-            c.env_clear()
+            let mut c = Command::new(&self.cell);
+            c.arg(exe)
+                .env_clear()
                 .env("RUST_TEST_THREADS", "1")
                 .current_dir(&empty);
             let ran = run(c, TEST_LIMIT).map_err(|_| "a test program could not be started")?;

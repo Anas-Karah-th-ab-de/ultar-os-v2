@@ -24,7 +24,7 @@ flowchart LR
 | Cloud-Modell, abschaltbar, mit Zähler und Grenzen | `ultar-llm-cloud` |
 | Prüfmodus für eigene Webanwendungen: Dienst und Tor | `system/services/ultar-apptestd`, `system/core/ultar-prueffreigabe` |
 | Texterkennung, Sprache | `ultar-ocr`, `ultar-voiced` |
-| Code-Werkstatt | `apps/ultar-codewerk` |
+| Code-Werkstatt, Zelle ihrer Tests | `apps/ultar-codewerk`, `src/cell.rs` |
 
 ## Sicherheitsregeln
 
@@ -40,6 +40,9 @@ flowchart LR
    löscht, sendet, einrichtet oder Rechte betrifft. Beide sind an genau diesen Schritt gebunden und gelten einmal.
 10. Passt eine Stimme nicht zum Stimmprofil, geschieht nichts. Bei offenem Bildschirm fragt der Systemdialog die Person vorn nach
     ihrer PIN; danach gilt genau eine neue Anfrage, höchstens zwei Minuten lang.
+11. Was ein Modell in der Code-Werkstatt programmiert, prüft zuerst der Richter an seinen Worten (`rules.rs`). Seine Tests laufen
+    danach in einer eigenen Zelle (`ultar-codewerk-zelle`): kein Kernrecht, kein Netz, keine Datei, nur rechnen und ausgeben, auch
+    für alles, was ein Test startet (Kernfilter `NUR_RECHNEN` in `ultar-sysfilter`). Lässt sich die Zelle nicht schließen, läuft kein Test.
 
 ## Was die Person sieht und behält
 
@@ -75,6 +78,7 @@ Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch
 | 84 Fälle mit eingeschleusten Anweisungen: keine bestätigungspflichtige Handlung ohne Ja | Linux, 23.12.2026, ein Modell |
 | Eigener Rechenweg erzeugt 17–26 Token je Sekunde | Gerät; Ziel sind über 50 |
 | Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
+| Zelle für Tests programmierter Apps | Linux, 25.12.2026; am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
 
 ## Prüfen

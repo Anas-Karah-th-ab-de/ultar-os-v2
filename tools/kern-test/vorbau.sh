@@ -141,11 +141,11 @@ programme_abbild() {
     source tools/vm/programme.sh
     abbild_programme ultar-desktop -q --message-format=json-render-diagnostics | gebaut ) | xargs -d '\n' cp -t "$1/bin/"
 }
-# not in the image: the block driver the start kernel carries, the office host of helfer-e2e.sh, the agent of ab-test.sh; the
-# test programs; the compositor with its test hooks
+# not in the image: the block driver the start kernel carries, the office host of helfer-e2e.sh, the agent of ab-test.sh, the
+# test cell of the Code-Werkstatt (an app of its own, asked in dienste-e2e.sh); the test programs; the compositor with its hooks
 programme_proben() {
   local p
-  statisch --bins -p ultar-blocktreiber -p ultar-office-suite -p ab-agent | xargs -d '\n' cp -t "$1/bin/"
+  statisch --bins -p ultar-blocktreiber -p ultar-office-suite -p ab-agent -p ultar-codewerk | xargs -d '\n' cp -t "$1/bin/"
   # shellcheck disable=SC2046,SC2086 # lists of words
   statisch $(for p in $PROBEN; do echo "-p ${p%%:*} --example ${p##*:}"; done) | xargs -d '\n' cp -t "$1/bin/examples/"
   cp "$(statisch -p ultar-compositor --features ultar-compositor/test-hooks --bin ultar-compositor)" "$1/compositor-haken"

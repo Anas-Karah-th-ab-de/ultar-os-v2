@@ -9652,6 +9652,7 @@ dependencies = [
  "ultar-appkit",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-sys",
 ]
 
 [[package]]
