@@ -89,8 +89,8 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
         let why = first_lines(&err);
         return Err(format!("(not the component's start image, {took} ms) {why}"));
     }
-    // On a small machine the start program caps the heap (`ultar-apk-run`, 64 MiB). The JIT stays on:
-    // its code heap is the process's own memory object made executable (kernel: `sys_mprotect`).
+    // On a small machine the start program caps the heap (`ultar-apk-run`, 64 MiB). The JIT stays
+    // on: its code heap is the process's own memory object made executable (`sys_mprotect`).
     let _ = std::fs::create_dir_all(format!("{DATA}/dalvik-cache"));
     let mut small = vec!["-Xms4m", "-Xmx64m"];
     small.extend(HELLO);
