@@ -1,5 +1,6 @@
 //! The bus side of the audio service.
 
+use crate::devices::Followed;
 use crate::engine::{Engine, Event};
 use crate::mixer::{Mixer, Saved};
 use crate::sound::{is_sound_call, Sound};
@@ -7,9 +8,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::audio::{
-    AppStreams, AppStreamsReply, AudioOutcome, AudioReply, AudioState, Inputs, InputsReply,
-    Outputs, OutputsReply, SetAppVolume, SetInput, SetMute, SetOutput, SetVolume, WatchLevel,
-    SERVICE,
+    AppStreams, AppStreamsReply, AudioOutcome, AudioReply, AudioState, Inputs, Outputs,
+    OutputsReply, SetAppVolume, SetInput, SetMute, SetOutput, SetVolume, WatchLevel, SERVICE,
 };
 use ultar_bus::messages::foreign::Microphones;
 use ultar_bus::messages::launcher::List;
@@ -43,16 +43,16 @@ pub struct AudioService {
     mono_known: bool,
     /// The settings service said whether the microphone is on.
     mic_known: bool,
-    mixer: Mixer,
+    pub(crate) mixer: Mixer,
     state_file: PathBuf,
     last: Option<AudioState>,
     pub(crate) sound: Option<Sound>,
     /// The output and the microphone in use as the sound server was told.
     told: (Option<String>, Option<String>),
     /// Volume and mute are applied by the sound server, not by the card.
-    software_volume: bool,
-    /// The default sound node and the chosen microphone (the Ultar kernel's nodes only).
-    inputs: Option<(PathBuf, crate::inputs::Choice)>,
+    pub(crate) software_volume: bool,
+    /// The Ultar kernel's sound nodes and the chosen microphone (`devices.rs`).
+    pub(crate) followed: Option<Followed>,
     /// Where the volume of each app is kept.
     apps_file: PathBuf,
     /// The devices of calls and the outputs of apps (`audio.routes`).
@@ -81,73 +81,12 @@ impl AudioService {
             sound: None,
             told: (None, None),
             software_volume: false,
-            inputs: None,
+            followed: None,
             apps_file,
             routes,
             mic_grants,
             mic_questions: Vec::new(),
         }
-    }
-
-    /// The microphone can be chosen apart from the output: `node` is the default sound node,
-    /// `choice` is shared with the card opener.
-    /// The microphone chosen before the restart comes back; whether it is plugged in is asked
-    /// each time it is used (`inputs::active`), so a missing one falls back to the default.
-    pub fn with_inputs(mut self, node: PathBuf, choice: crate::inputs::Choice) -> Self {
-        if let Some(id) = self.mixer.saved().input.clone() {
-            choice.set(Some(id));
-        }
-        self.inputs = Some((node, choice));
-        self
-    }
-
-    /// The id of the output in use if it is not the default card.
-    fn other_output(&self) -> Option<String> {
-        let active = self.mixer.outputs().into_iter().find(|o| o.active)?;
-        (active.id != crate::nodecards::BUILT_IN).then_some(active.id)
-    }
-
-    /// The outputs, the one in use marked.
-    pub(crate) fn output_list(&self) -> Vec<ultar_bus::messages::audio::Output> {
-        self.mixer.outputs()
-    }
-
-    /// Volume and mute as a gain for the outputs beside the one in use, where the sound server
-    /// applies them.
-    pub(crate) fn other_gains(
-        &self,
-        outputs: &[ultar_bus::messages::audio::Output],
-    ) -> Vec<(String, u16)> {
-        let gain = |id: &str| {
-            let (percent, muted) = self.mixer.level_of(id)?;
-            Some((id.to_owned(), crate::nodecards::master_gain(percent, muted)))
-        };
-        let others = outputs.iter().filter(|o| self.software_volume && !o.active);
-        others.filter_map(|o| gain(&o.id)).collect()
-    }
-
-    pub(crate) fn input_list(&self) -> Vec<ultar_bus::messages::audio::Output> {
-        match &self.inputs {
-            Some((node, choice)) => {
-                crate::inputs::list(node, choice, self.other_output().as_deref())
-            }
-            None => Vec::new(),
-        }
-    }
-
-    fn set_input(&mut self, id: &str) -> ultar_bus::messages::audio::AudioOutcome {
-        use ultar_bus::messages::audio::AudioOutcome;
-        let Some((node, choice)) = &self.inputs else {
-            return AudioOutcome::NoDevice;
-        };
-        if !id.is_empty() && !crate::inputs::ids(node).iter().any(|i| i == id) {
-            return AudioOutcome::Invalid;
-        }
-        let chosen = (!id.is_empty()).then(|| id.to_owned());
-        choice.set(chosen.clone());
-        // kept in the state file by `request` (`save`) before the answer goes out
-        self.mixer.set_input(chosen);
-        AudioOutcome::Done
     }
 
     /// The cards have no volume control of their own (the Ultar kernel's sound nodes): the
@@ -316,7 +255,10 @@ impl AudioService {
     }
 
     fn publish(&mut self, bus: &Bus<'_, Self>) {
-        let now = self.mixer.state();
+        let mut now = self.mixer.state();
+        if let Some(o) = self.output_list().into_iter().find(|o| o.active) {
+            now.output = o.name;
+        }
         self.follow(now.output_id.as_ref());
         self.send_routes();
         if self.last.as_ref() != Some(&now) {
@@ -330,7 +272,7 @@ impl AudioService {
         }
     }
 
-    fn save(&self, bus: &Bus<'_, Self>) {
+    pub(crate) fn save(&self, bus: &Bus<'_, Self>) {
         if store::save(&self.state_file, self.mixer.saved()).is_err() {
             bus.log(Record::new(Level::Warn, "audiod.not_saved"));
         }
@@ -347,6 +289,7 @@ impl Service for AudioService {
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
+        self.recognise(bus);
         self.mixer.rescan();
         if let Some(s) = self.sound.as_mut() {
             s.start(bus);
@@ -375,13 +318,13 @@ impl Service for AudioService {
         };
         let outcome = match request.method() {
             m if m == Outputs::METHOD => {
-                let outputs = self.mixer.outputs();
+                let outputs = self.output_list();
                 let _ = request.respond::<Outputs>(|_| Ok(OutputsReply { outputs }));
                 return;
             }
             m if m == Inputs::METHOD => {
-                let inputs = self.input_list();
-                let _ = request.respond::<Inputs>(|_| Ok(InputsReply { inputs }));
+                let inputs = self.inputs();
+                let _ = request.respond::<Inputs>(|_| Ok(inputs));
                 return;
             }
             m if m == SetInput::METHOD => {
@@ -481,6 +424,7 @@ impl Service for AudioService {
                 }
             }
         }
+        self.recognise(bus);
         self.mixer.rescan();
         self.publish(bus);
     }
@@ -489,6 +433,7 @@ impl Service for AudioService {
 #[cfg(test)]
 mod input_choice_tests {
     use super::*;
+    use crate::cards::Nodes;
     use ultar_hal::HalResult;
     use ultar_hal_linux::Card;
 
@@ -511,13 +456,13 @@ mod input_choice_tests {
         }
     }
 
-    fn nodes(dir: &std::path::Path) -> PathBuf {
+    fn nodes(dir: &std::path::Path) -> Nodes {
         let snd = dir.join("snd");
         std::fs::create_dir_all(&snd).unwrap();
         let node = snd.join("pcm");
         std::fs::write(&node, b"").unwrap();
         std::fs::write(snd.join("mic-usb1"), b"").unwrap();
-        node
+        Nodes::new(&node).described_in(snd.join("ton"))
     }
 
     #[test]
@@ -528,14 +473,14 @@ mod input_choice_tests {
         std::fs::create_dir_all(&state).unwrap();
         let choice = crate::inputs::Choice::default();
         let mut s = AudioService::new(Box::new(NoCards), state.clone())
-            .with_inputs(node.clone(), choice.clone());
+            .with_nodes(node.clone(), choice.clone());
         assert_eq!(s.set_input(crate::nodecards::BUILT_IN), AudioOutcome::Done);
         store::save(&s.state_file, s.mixer.saved()).unwrap();
 
         // restart: a fresh choice gets the saved one, not the plugged-in microphone
         let again = crate::inputs::Choice::default();
         let _s =
-            AudioService::new(Box::new(NoCards), state).with_inputs(node.clone(), again.clone());
+            AudioService::new(Box::new(NoCards), state).with_nodes(node.clone(), again.clone());
         assert_eq!(again.get().as_deref(), Some(crate::nodecards::BUILT_IN));
         assert_eq!(
             crate::inputs::active(&node, &again, None).as_deref(),
@@ -562,7 +507,7 @@ mod input_choice_tests {
         store::save(&state.join("audio"), &old).unwrap();
         let choice = crate::inputs::Choice::default();
         let mut s = AudioService::new(Box::new(NoCards), state.clone())
-            .with_inputs(node.clone(), choice.clone());
+            .with_nodes(node.clone(), choice.clone());
         assert_eq!(choice.get(), None);
         assert_eq!(s.mixer.saved().output.as_deref(), Some("usb1"));
         assert_eq!(s.mixer.saved().levels.get("usb1"), Some(&(40, true)));

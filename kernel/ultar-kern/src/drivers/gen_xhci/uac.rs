@@ -4,7 +4,8 @@
 //!
 //! * At attach the descriptors are read (`ultar_uac::desc`); a class 2.0 card is asked for the
 //!   rates of its clocks (RANGE, `ultar_uac::v2`). One alternate setting for playing and one for
-//!   recording, each with its rate.
+//!   recording, each with its rate. A card that starts muted or at no volume is opened
+//!   (`ultar_uac::units`).
 //! * Opening the node selects the settings, sets the rate where the card has a control for it,
 //!   configures the isochronous endpoints and queues [`TDS`] transfers per direction, one
 //!   service interval each. Closing selects alternate setting 0 again and drops the endpoints.
@@ -24,6 +25,7 @@ use super::free_dma_page;
 use super::teardown::drop_ep;
 use super::{config_ep, w32, Hc};
 use alloc::collections::VecDeque;
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
@@ -31,6 +33,7 @@ use ultar_ringe::richtung::Dirs;
 use ultar_uac::conv::{self, Resampler};
 use ultar_uac::desc::{self, Choice, Layout};
 use ultar_uac::pace::{interval_us, Pacer};
+use ultar_uac::who;
 use ultar_uac::{SYSTEM_FRAME, SYSTEM_RATE};
 
 /// Isochronous TRB.
@@ -47,7 +50,7 @@ pub const KEEP: usize = 64 * 1024;
 #[path = "uac_takt.rs"]
 mod takt;
 pub use takt::position;
-use takt::{clock_ranges, set_rate, Fb};
+use takt::{clock_ranges, open_ways, set_rate, Fb};
 
 /// One running direction of a card.
 struct Dir {
@@ -102,6 +105,8 @@ struct Card {
     /// Input and output context of the slot, speed.
     ctx: (u64, u64, u32),
     layout: Layout,
+    /// Who it says it is (`ultar_uac::who`).
+    about: String,
     play: Option<Dir>,
     record: Option<Dir>,
     /// The directions programs hold.
@@ -113,17 +118,26 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 /// Some card runs (the tick pumps the host controllers).
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
-/// Note the sound card of the device in `slot` (`cd`: its configuration descriptor). Returns
-/// the number of its node and what it can do (plays, records).
+/// Note the sound card of the device in `slot` (`cd`: its configuration descriptor; `dd`: that of the device, plugged
+/// in at `place`). Returns the number of its node and what it can do (plays, records).
 pub(super) fn attach(
     hc: &mut Hc,
     slot: u32,
     ctx: (u64, u64, u32),
     cd: &[u8],
+    (dd, place, buf): (&[u8], &str, u64),
 ) -> Option<(usize, bool, bool)> {
     let layout = desc::layout_with(cd, |clock| clock_ranges(hc, slot, clock))?;
+    let strings = who::strings(dd, |(rt, req, value, index, len)| {
+        let got = hc.control(slot, rt, req, value, index, len, buf)?;
+        // SAFETY: `buf` is the device's own DMA page; the completed transfer brought at most `len` (255) bytes.
+        Some(unsafe { core::slice::from_raw_parts(buf as *const u8, got.min(usize::from(len))) }.to_vec())
+    });
+    let about = who::report(dd, &alloc::format!("{}-{place}", hc.index + 1), &strings);
+    let opened = open_ways(hc, slot, cd, &layout);
     let mut list = CARDS.lock();
     let index = (0..MAX_CARDS).find(|i| list.iter().all(|c| c.index != *i))?;
+    crate::kprintln!("[uac] usb{index}: {opened}");
     if !crate::heap::kernel(|| list.try_reserve(1).is_ok()) {
         return None;
     }
@@ -136,6 +150,7 @@ pub(super) fn attach(
         slot,
         ctx,
         layout,
+        about,
         play: None,
         record: None,
         open: Dirs::NONE,
@@ -291,6 +306,12 @@ pub enum UacError {
 /// without one is a microphone and gets a node of another name).
 pub fn nodes() -> Vec<(usize, bool)> {
     CARDS.lock().iter().map(|c| (c.index, c.layout.play.is_some())).collect()
+}
+
+/// The cards for `/proc/ultar/ton`: number, whether it plays, whether it records, who it is.
+pub fn about() -> Vec<(usize, bool, bool, String)> {
+    let list = CARDS.lock();
+    list.iter().map(|c| (c.index, c.layout.play.is_some(), c.layout.record.is_some(), c.about.clone())).collect()
 }
 
 /// The state of a direction that was just configured.

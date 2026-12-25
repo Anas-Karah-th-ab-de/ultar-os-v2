@@ -553,6 +553,22 @@ neu = "        let _ = on;"
 rot = 'FAIL  ton-treiber: PCM: ALLES OK \(x0, erwartet 1\)'
 
 [[probe]]
+tor = ["TON-TREIBER"]
+fehler = "every program reads what the sound devices are, with their serial numbers"
+datei = "kernel/ultar-kern/src/svcdev/tonliste.rs"
+alt = 'with(|p| p.g.iso.rights.has(Rights::SOUND))'
+neu = 'with(|p| p.g.iso.rights.has(Rights::NONE))'
+rot = 'FAIL  ton-treiber: TONPROZ-LISTE: ALLES OK \(x0, erwartet 1\)'
+
+[[probe]]
+tor = ["USB-TREIBER (ton)"]
+fehler = "the driver process does not say who its sound card is"
+datei = "system/services/ultar-usbtreiber/src/ton.rs"
+alt = '        self.sound_name(d, no);'
+neu = '        let _ = no;'
+rot = 'FAIL  usb-treiber ton: (TONPROZ-LISTE|name=QEMU)'
+
+[[probe]]
 tor = ["ANZEIGE-TREIBER"]
 fehler = "the screen stays taken when its driver process ended"
 datei = "kernel/ultar-kern/src/svcdev/pci/anzeige.rs"
@@ -1302,8 +1318,8 @@ rot = 'FUNKTION huelle verlauf: FEHLER not pasted'
 tor = ["APPS-FUNKTION (huelle)"]
 fehler = "nobody hears that an app fell"
 datei = "system/core/ultar-launcher/src/unexpected.rs"
-alt = "if key.1 != Role::Ui || !fell(exit) {"
-neu = "if key.1 == Role::Ui || !fell(exit) {"
+alt = "if key.1 != Role::Ui || !fell(&key.0, exit) {"
+neu = "if key.1 == Role::Ui || !fell(&key.0, exit) {"
 rot = 'FUNKTION huelle absturz: FEHLER not on the screen'
 
 [[probe]]
@@ -1393,6 +1409,14 @@ datei = "drivers/kernel/uac/src/conv.rs"
 alt = 'out.extend_from_slice(&v.to_le_bytes());'
 neu = 'out.extend_from_slice(&(v >> 8).to_le_bytes());'
 rot = 'loud|440|no tone'
+
+[[probe]]
+tor = ["USB-TON-E2E"]
+fehler = "a USB sound card keeps its name to itself"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/uac.rs"
+alt = 'hc.index + 1), &strings);'
+neu = 'hc.index + 1), &Default::default());'
+rot = 'FAIL  USB-TON: who the two cards are'
 
 [[probe]]
 tor = ["KAMERA-E2E"]

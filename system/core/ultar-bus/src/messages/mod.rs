@@ -214,6 +214,7 @@ pub mod foreign_symbol;
 pub mod init;
 pub mod launcher;
 mod launcher_ask;
+mod launcher_end;
 mod launcher_files;
 mod launcher_history;
 mod launcher_jobs;

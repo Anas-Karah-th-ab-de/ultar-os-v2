@@ -64,7 +64,8 @@ pub fn vendor(c: &mut impl Codec) -> Option<u32> {
 fn group(c: &mut impl Codec) -> Option<(u8, u16, u16)> {
     let range = |v: u32| ((v >> 16 & 0xff) as u16, (v & 0xff) as u16);
     let (first, n) = range(parameter(c, 0, 4)?);
-    let audio = (first..(first + n).min(256)).find(|g| parameter(c, *g as u8, 5).is_some_and(|t| t & 0xff == 1))?;
+    let audio = (first..(first + n).min(256))
+        .find(|g| parameter(c, *g as u8, 5).is_some_and(|t| t & 0xff == 1))?;
     let (first, n) = range(parameter(c, audio as u8, 4)?);
     Some((audio as u8, first, (first + n).min(256)))
 }
@@ -74,7 +75,10 @@ pub fn wake(c: &mut impl Codec) {
     if vendor(c).is_none_or(|v| v >> 16 != INTEL) {
         return;
     }
-    if let Some(now) = c.ask(INTEL_NODE, INTEL_GET).filter(|v| v & INTEL_ALL_PLUGS == 0) {
+    if let Some(now) = c
+        .ask(INTEL_NODE, INTEL_GET)
+        .filter(|v| v & INTEL_ALL_PLUGS == 0)
+    {
         c.ask(INTEL_NODE, INTEL_SET | (now | INTEL_ALL_PLUGS) & 0xff);
     }
 }
@@ -82,7 +86,9 @@ pub fn wake(c: &mut impl Codec) {
 /// The plugs of a codec; none: it is no display's codec.
 pub fn pins(c: &mut impl Codec) -> Vec<Pin> {
     let mut found = Vec::new();
-    let Some((audio, first, end)) = group(c) else { return found };
+    let Some((audio, first, end)) = group(c) else {
+        return found;
+    };
     c.ask(audio, 0x7_0500);
     for node in (first..end).map(|n| n as u8) {
         let kind = parameter(c, node, 9).unwrap_or(0);
@@ -96,7 +102,12 @@ pub fn pins(c: &mut impl Codec) -> Vec<Pin> {
         }
         let converters = converters(c, node);
         if !converters.is_empty() {
-            found.push(Pin { node, hdmi, display_port, converters });
+            found.push(Pin {
+                node,
+                hdmi,
+                display_port,
+                converters,
+            });
         }
         if found.len() == PINS {
             break;
@@ -110,9 +121,15 @@ fn converters(c: &mut impl Codec, pin: u8) -> Vec<(u8, u8)> {
     let mut found = Vec::new();
     let length = parameter(c, pin, 0xe).unwrap_or(0);
     // (the long form is for nodes above 127; no display codec has them)
-    let n = if length & 0x80 != 0 { 0 } else { (length & 0x7f).min(32) };
+    let n = if length & 0x80 != 0 {
+        0
+    } else {
+        (length & 0x7f).min(32)
+    };
     for at in 0..n {
-        let Some(four) = c.ask(pin, 0xf_0200 | at & !3) else { break };
+        let Some(four) = c.ask(pin, 0xf_0200 | at & !3) else {
+            break;
+        };
         let node = (four >> (at % 4 * 8) & 0x7f) as u8;
         let kind = parameter(c, node, 9).unwrap_or(u32::MAX);
         if node != 0 && kind >> 20 & 0xf == CONVERTER && kind & DIGITAL != 0 {
@@ -125,13 +142,18 @@ fn converters(c: &mut impl Codec, pin: u8) -> Vec<(u8, u8)> {
 /// The node Intel's display codecs (since Tiger Lake) give to the output with port number `port` (A 0, B 1, …,
 /// first Type-C port 3).
 pub fn intel_pin(port: u8) -> Option<u8> {
-    [4, 6, 8, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf].get(usize::from(port)).copied()
+    [4, 6, 8, 0xa, 0xb, 0xc, 0xd, 0xe, 0xf]
+        .get(usize::from(port))
+        .copied()
 }
 
 /// Whether a monitor is at the plug, as the codec sees it.
 pub fn sense(c: &mut impl Codec, pin: u8) -> Sense {
     let v = c.ask(pin, 0xf_0900).unwrap_or(0);
-    Sense { present: v & 1 << 31 != 0, eld: v & 1 << 30 != 0 }
+    Sense {
+        present: v & 1 << 31 != 0,
+        eld: v & 1 << 30 != 0,
+    }
 }
 
 /// The ELD of the monitor at the plug from the codec's buffer (a graphics driver of another maker filled it).
@@ -177,7 +199,11 @@ pub struct Way {
 /// `None`: the codec stopped answering.
 pub fn play(c: &mut impl Codec, pin: &Pin, plug: Plug, tag: u8, format: u16) -> Option<Way> {
     let (place, converter) = *pin.converters.first()?;
-    let way = Way { pin: pin.node, converter, place };
+    let way = Way {
+        pin: pin.node,
+        converter,
+        place,
+    };
     // both nodes awake
     c.ask(way.pin, 0x7_0500)?;
     c.ask(converter, 0x7_0500)?;
@@ -188,7 +214,7 @@ pub fn play(c: &mut impl Codec, pin: &Pin, plug: Plug, tag: u8, format: u16) -> 
     c.ask(converter, 0x7_2d00 | 1)?; // two channels
     c.ask(converter, 0x7_0600 | u32::from(tag) << 4)?;
     c.ask(converter, 0x7_0d00 | 1)?; // digital, plain samples
-    // channel 0 and 1 in their places, the other places empty
+                                     // channel 0 and 1 in their places, the other places empty
     for slot in 0..8u32 {
         let channel = if slot < 2 { slot } else { 0xf };
         c.ask(way.pin, 0x7_3400 | channel << 4 | slot)?;

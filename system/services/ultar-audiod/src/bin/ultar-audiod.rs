@@ -3,11 +3,12 @@
 //! ```text
 //! ultar-audiod --bus PATH --state DIR [--root DIR] [--log-socket PATH] [--token-file PATH]
 //!              [--policy FILE --stream-dir DIR --streams ID[:GID],...]
-//!              [--device NODE | --alsa-play NODE [--alsa-capture NODE] | --play-file FILE --capture-file FILE]
+//!              [--device NODE [--cards FILE] | --alsa-play NODE [--alsa-capture NODE] | --play-file FILE --capture-file FILE]
 //! ```
 //! * `--root` is the directory the sound cards' controls are found below (`/`).
 //! * `--device` is the kernel's card (`/dev/ultar/pcm`); with it the service keeps the
-//!   kernel right `sound` and is the only holder of the card. `--alsa-play` (and
+//!   kernel right `sound` and is the only holder of the card. `--cards` is what the kernel says of
+//!   that card and the ones beside it (`/proc/ultar/ton`). `--alsa-play` (and
 //!   `--alsa-capture`) name the ALSA stream nodes of a Linux card (`/dev/snd/pcmC0D0p`,
 //!   `/dev/snd/pcmC0D0c`). `--play-file` and
 //!   `--capture-file` make two plain files the card (development, tests).
@@ -20,6 +21,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use ultar_audiod::cards::Nodes;
 use ultar_audiod::device::{AlsaDevice, Device, FileDevice, NodeDevice, SplitDevice};
 use ultar_audiod::engine::{Engine, Opener};
 use ultar_audiod::inputs::Choice;
@@ -45,21 +47,29 @@ fn alsa_of(node: &Path, id: Option<&str>) -> PathBuf {
     other.unwrap_or_else(|| node.to_owned())
 }
 
+/// The Ultar kernel's sound nodes, if the command line names the default one.
+fn nodes(args: &CommonArgs) -> Result<Option<Nodes>, Msg> {
+    let path = |name| args.path(name).map_err(|_| Msg::BadArguments);
+    let (node, report) = (path("device")?, path("cards")?);
+    Ok(node.map(|n| match report {
+        Some(report) => Nodes::new(&n).described_in(report),
+        None => Nodes::new(&n),
+    }))
+}
+
 /// The card as the command line names it (`None`: no sound server, only the controls).
 fn opener(args: &CommonArgs, mic: &Choice) -> Result<Option<Opener>, Msg> {
     let bad = |_| Msg::BadArguments;
-    if let Some(node) = args.path("device").map_err(bad)? {
+    if let Some(nodes) = nodes(args)? {
         let mic = mic.clone();
-        // another output has its own node beside the default one (`pcm-<id>`), where the kernel
-        // offers one; the microphone may be yet another card (inputs.rs)
+        // another output has its own node beside the default one, where the kernel offers one;
+        // the microphone may be yet another card (inputs.rs)
         return Ok(Some(Box::new(move |id| {
-            let other = id
-                .map(|i| node.with_file_name(format!("pcm-{i}")))
-                .filter(|p| p.exists());
-            let play = NodeDevice::open(other.as_deref().unwrap_or(&node))?;
+            let other = id.and_then(|i| nodes.output(i));
+            let play = NodeDevice::open(other.as_deref().unwrap_or(nodes.default_node()))?;
             let output = id.filter(|_| other.is_some());
             // a microphone that does not open leaves the card that plays as it is
-            let split = ultar_audiod::inputs::mic_node(&node, &mic, output)
+            let split = ultar_audiod::inputs::mic_node(&nodes, &mic, output)
                 .and_then(|p| NodeDevice::open(&p).ok());
             Ok(match split {
                 Some(m) => Box::new(SplitDevice {
@@ -110,10 +120,10 @@ fn engine(args: &CommonArgs, mic: &Choice) -> Result<Option<Engine>, Msg> {
         None => Vec::new(),
     };
     let mut engine = Engine::new(specs, opener).map_err(|_| Msg::State)?;
-    if let Some(node) = args.path("device").map_err(|_| Msg::BadArguments)? {
+    if let Some(nodes) = nodes(args)? {
         // calls may record from another card than everybody else (a headset)
         engine.set_call_mic(Box::new(move |id| {
-            let mic = ultar_audiod::inputs::node_of(&node, id);
+            let mic = nodes.input(id);
             NodeDevice::open(&mic.ok_or(std::io::ErrorKind::NotFound)?)
                 .map(|d| Box::new(d) as Box<dyn Device>)
         }));
@@ -132,6 +142,7 @@ fn main() -> ExitCode {
             "root",
             "policy",
             "device",
+            "cards",
             "alsa-play",
             "alsa-capture",
             "play-file",
@@ -149,10 +160,10 @@ fn main() -> ExitCode {
             // the Ultar kernel's sound nodes have no control elements: the cards are the nodes
             // themselves, and volume and mute are applied to the sound
             let mic = Choice::default();
-            let service = match args.path("device").map_err(|_| Msg::BadArguments)? {
-                Some(node) => AudioService::new(Box::new(NodeCards::new(&node)), state)
+            let service = match nodes(args)? {
+                Some(nodes) => AudioService::new(Box::new(NodeCards::new(nodes.clone())), state)
                     .with_software_volume()
-                    .with_inputs(node, mic.clone()),
+                    .with_nodes(nodes, mic.clone()),
                 None => AudioService::new(Box::new(SoundCards::new(root)), state),
             };
             Ok(match engine(args, &mic)? {

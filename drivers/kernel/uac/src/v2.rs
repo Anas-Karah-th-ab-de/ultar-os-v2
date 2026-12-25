@@ -307,7 +307,7 @@ fn finish(cur: &mut Reading, out: &mut Vec<Stream>, controls: &[u8], entities: &
 }
 
 /// Calls `f` with every descriptor of `cd` (each at least two bytes long; stops at a broken one).
-fn walk(cd: &[u8], mut f: impl FnMut(&[u8])) {
+pub(crate) fn walk(cd: &[u8], mut f: impl FnMut(&[u8])) {
     let mut at = 0;
     while at + 2 <= cd.len() {
         let len = usize::from(cd[at]);

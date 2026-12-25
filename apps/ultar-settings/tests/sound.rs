@@ -6,7 +6,9 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::audio::{AppVolume, AudioState, Output};
+use ultar_bus::messages::audio::{
+    AppVolume, AudioState, DeviceKind, DeviceName, InputsReply, Output,
+};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::service::fake::Shared;
@@ -19,9 +21,14 @@ use ultar_ui::widgets::Label;
 fn out(id: &str, name: &str, active: bool) -> Output {
     Output {
         id: id.into(),
-        name: name.into(),
+        name: DeviceName::called(name),
         active,
     }
+}
+
+/// Microphones of which nobody chose the one in use, or somebody did.
+fn mics(inputs: Vec<Output>, automatic: bool) -> Option<InputsReply> {
+    Some(InputsReply { inputs, automatic })
 }
 
 fn world() -> Shared {
@@ -32,7 +39,7 @@ fn world() -> Shared {
             present: true,
             volume_percent: 40,
             muted: false,
-            output_name: "HDA Intel PCH".into(),
+            output: DeviceName::called("HDA Intel PCH"),
             output_id: Some("card0".into()),
             has_volume: true,
         });
@@ -40,10 +47,11 @@ fn world() -> Shared {
             out("card0", "HDA Intel PCH", true),
             out("card1", "USB Audio", false),
         ]);
-        w.system.connect.inputs = Some(vec![
+        let inputs = vec![
             out("mic0", "HDA Intel PCH", true),
             out("mic1", "USB Audio", false),
-        ]);
+        ];
+        w.system.connect.inputs = mics(inputs, false);
     }
     world
 }
@@ -95,20 +103,20 @@ fn s13_choose_the_output_volume_mute_and_microphone() {
 }
 
 /// A headset plugged in while the page is open is offered at once, and gone when it is pulled out
-/// (the page said "USB Audio 0" and offered no choice until it was opened again).
+/// (the page offered no choice until it was opened again).
 #[test]
 fn a_headset_plugged_in_while_the_page_is_open_is_offered() {
     let world = world();
     let one = |id: &str| vec![out(id, "HDA Intel PCH", true)];
     world.borrow_mut().system.connect.outputs = Some(one("card0"));
-    world.borrow_mut().system.connect.inputs = Some(one("mic0"));
+    world.borrow_mut().system.connect.inputs = mics(one("mic0"), false);
     let mut app = open(&world);
     assert!(
         app.view.node(Act::SoundOutput).is_none(),
         "nothing to choose"
     );
     let mut both = one("card0");
-    both.push(out("usb0", "USB Audio 0", false));
+    both.push(out("usb0", "Jabra Link 380", false));
     world.borrow_mut().system.connect.outputs = Some(both.clone());
     app.poll().unwrap();
     choose_next(&mut app, Act::SoundOutput);
@@ -117,7 +125,7 @@ fn a_headset_plugged_in_while_the_page_is_open_is_offered() {
     app.poll().unwrap();
     assert!(app.view.node(Act::SoundOutput).is_none(), "pulled out");
     // the same for a microphone
-    world.borrow_mut().system.connect.inputs = Some(both);
+    world.borrow_mut().system.connect.inputs = mics(both, false);
     app.poll().unwrap();
     choose_next(&mut app, Act::SoundInput);
     assert!(
@@ -125,6 +133,43 @@ fn a_headset_plugged_in_while_the_page_is_open_is_offered() {
         "{}",
         last(&world)
     );
+}
+
+/// "Automatic" is what the list says as long as nobody chose, and it names the one it took; every
+/// device goes by its name in the language of the page (the list said "USB Audio 0", and showed
+/// the microphone in use as if somebody had chosen it).
+#[test]
+fn the_microphones_go_by_their_names_and_automatic_says_which_one_it_is() {
+    let world = world();
+    let of = |id: &str, kind, active| Output {
+        name: DeviceName {
+            maker: "Logitech".into(),
+            ..DeviceName::from(kind)
+        },
+        ..out(id, "", active)
+    };
+    let two = vec![
+        out("card0", "", false),
+        of("cam", DeviceKind::UsbMicrophone, true),
+    ];
+    world.borrow_mut().system.connect.inputs = mics(two, true);
+    let size = content_size(1024.0, 768.0);
+    let mut app = app(&world, Lang::De, ThemeKind::Dark, size, "sound");
+    assert_eq!(chosen(&mut app), "Automatisch (Logitech USB-Mikrofon)");
+    choose_next(&mut app, Act::SoundInput);
+    choose_next(&mut app, Act::SoundInput);
+    assert_eq!(last(&world), "audio.set_input cam");
+    assert_eq!(chosen(&mut app), "Logitech USB-Mikrofon");
+}
+
+/// What the list of the microphones shows while it is closed.
+fn chosen(app: &mut App) -> String {
+    let node = app.view.node(Act::SoundInput).expect("the microphones");
+    let mut tree = app.ui.a11y_tree().into_iter();
+    let shown = tree.find(|n| n.id == node && n.part.is_none());
+    let value = shown.and_then(|n| n.value).expect("what is chosen");
+    let marks = |c: char| matches!(c, '\u{2068}' | '\u{2069}');
+    value.resolve(app.ui.translator()).replace(marks, "")
 }
 
 #[test]

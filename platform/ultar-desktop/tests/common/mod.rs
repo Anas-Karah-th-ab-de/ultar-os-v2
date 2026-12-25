@@ -112,7 +112,7 @@ pub fn with_sound_and_recent(d: &mut Desktop) {
         present: true,
         volume_percent: 60,
         muted: false,
-        output_name: "Speakers".into(),
+        output: ultar_bus::messages::audio::DeviceKind::Speakers.into(),
         output_id: Some("hw0".into()),
         has_volume: true,
     });

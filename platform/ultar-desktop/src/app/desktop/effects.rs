@@ -251,7 +251,7 @@ impl DesktopApp {
             // (the saved networks and the account were taken by `quiet_answer`)
             Ok(Answer::Done | Answer::WifiSaved(_) | Answer::Account(_)) => {}
             Ok(Answer::Outputs(outputs)) => {
-                d.svc.set_outputs(outputs);
+                d.svc.outputs_said(outputs, &self.shell.tr);
                 crate::model::calls::outputs_known(d, now);
             }
             Ok(Answer::BtDevices(devices)) => d.svc.set_bt_devices(devices),

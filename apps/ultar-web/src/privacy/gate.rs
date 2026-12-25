@@ -17,8 +17,8 @@
 //!
 //! * `CONNECT host:port` (HTTPS, WebSocket over TLS): `200`, then a tunnel.
 //! * A request in absolute form (`GET http://host/path`, plain HTTP): it goes on in origin
-//!   form with `Connection: close` – one request per connection – and the proxy's own headers
-//!   are taken away.
+//!   form with `Connection: close`, and the proxy's own headers are taken away. One request per
+//!   connection: the engine is told so, and nothing else gets through on it ([`once`]).
 //! * Anything else `400`, an address off the internet `403`, a name that cannot be reached
 //!   `502`, each of these two with a page that says so ([`pages::Pages`]); a connection of another
 //!   user is closed without an answer.
@@ -39,6 +39,8 @@ use std::time::Duration;
 
 #[path = "gate_home.rs"]
 pub mod home;
+#[path = "gate_once.rs"]
+mod once;
 #[path = "gate_pages.rs"]
 pub mod pages;
 #[path = "gate_sites.rs"]
@@ -276,11 +278,12 @@ fn own_user(client: &TcpStream, gate: SocketAddrV4) -> bool {
 enum Ask {
     /// A tunnel to `host:port`.
     Tunnel { host: String, port: u16 },
-    /// One plain HTTP request; `head` is what goes on to the site.
+    /// One plain HTTP request; `head` is what goes on to the site, and `body` behind it.
     Plain {
         host: String,
         port: u16,
         head: Vec<u8>,
+        body: once::Body,
     },
 }
 
@@ -337,18 +340,21 @@ fn serve(mut client: TcpStream, way: &Way) -> io::Result<()> {
     client.set_read_timeout(None)?;
     let _ = client.set_nodelay(true);
     let _ = site.set_nodelay(true);
-    let mut turn = None;
-    match ask {
-        Ask::Tunnel { port, .. } => {
-            turn = way.reach.turn(port, &site);
-            client.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")?;
-        }
-        Ask::Plain { head, .. } => site.write_all(&head)?,
-    }
-    site.write_all(&rest)?;
     let ms = || started.elapsed().as_millis();
-    trace(|| format!("{target} open ms {}", ms()));
-    let (up, down) = tunnel::splice(client, site, turn)?;
+    let (up, down) = match ask {
+        Ask::Tunnel { port, .. } => {
+            let turn = way.reach.turn(port, &site);
+            client.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")?;
+            site.write_all(&rest)?;
+            trace(|| format!("{target} open ms {}", ms()));
+            tunnel::splice(client, site, turn)?
+        }
+        Ask::Plain { head, body, .. } => {
+            site.write_all(&head)?;
+            trace(|| format!("{target} open ms {}", ms()));
+            tunnel::once(client, site, body, rest)?
+        }
+    };
     trace(|| format!("{target} ms {} | up {up} | down {down}", ms()));
     Ok(())
 }
@@ -407,10 +413,11 @@ fn parse(head: &[u8]) -> Result<Ask, Refusal> {
         path.to_string()
     };
     let (host, port) = authority(auth, Some(80))?;
-    let mut out = format!("{method} {path} {version}\r\n");
+    let body = once::Body::of(lines.clone())?;
+    let mut out = format!("{method} {path} {version}\r\nHost: {auth}\r\n");
     for header in lines.filter(|l| !l.is_empty()) {
         let name = header.split(':').next().unwrap_or_default().trim();
-        if HOP_BY_HOP.iter().any(|h| name.eq_ignore_ascii_case(h)) {
+        if NOT_ON.iter().any(|h| name.eq_ignore_ascii_case(h)) {
             continue;
         }
         out.push_str(header);
@@ -421,11 +428,14 @@ fn parse(head: &[u8]) -> Result<Ask, Refusal> {
         host,
         port,
         head: out.into_bytes(),
+        body,
     })
 }
 
-/// Headers between the engine and the proxy, not for the site.
-const HOP_BY_HOP: [&str; 4] = [
+/// Headers between the engine and the proxy, not for the site; and `Host`, which the proxy says
+/// itself, as the address has it (RFC 9112, 3.2.2).
+const NOT_ON: [&str; 5] = [
+    "host",
     "proxy-authorization",
     "proxy-connection",
     "connection",

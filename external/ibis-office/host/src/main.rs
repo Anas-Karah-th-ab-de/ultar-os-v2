@@ -1,6 +1,7 @@
-//! `ultar-office-suite [files://<area>/<path> …]` – see the library. A refused start ends
-//! with its exit code and tells the person why through the system's notifications (when the
-//! cell has the bus, `ULTAR_BUS_SOCKET`).
+//! `ultar-office-suite [files://<area>/<path> …]` – see the library. A refused start tells the
+//! person why through the system's notifications (when the cell has the bus, `ULTAR_BUS_SOCKET`)
+//! and says so to the launcher with its exit code (`EXIT_TOLD`); without that it ends with the
+//! code of the refusal, and the launcher tells them that nothing opened.
 #![forbid(unsafe_code)]
 
 use std::fs::File;
@@ -9,6 +10,7 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use std::time::Duration;
 
+use ultar_bus::messages::launcher::EXIT_TOLD;
 use ultar_bus::{Client, ClientOptions};
 use ultar_office_suite::{
     bundle_ok, document, plan, refusal_notice, requests, Place, Refusal, OPEN_ENV,
@@ -23,8 +25,11 @@ fn var(name: &str, default: &str) -> String {
 
 fn refuse(refusal: Refusal) -> ExitCode {
     eprintln!("ultar-office-suite: {}", refusal.key());
-    tell(refusal);
-    ExitCode::from(refusal.exit_code())
+    ExitCode::from(if tell(refusal) {
+        EXIT_TOLD
+    } else {
+        refusal.exit_code()
+    })
 }
 
 /// The cell's bus, waited for at most `wait`; `None`: there is none.
@@ -40,15 +45,17 @@ fn bus(wait: Duration) -> Option<Client> {
     client.map_err(said).ok()
 }
 
-/// Shows the reason as a notification; best effort and short (without a bus nothing happens).
-fn tell(refusal: Refusal) {
+/// Shows the reason as a notification, best effort and short; whether the person has it (without a
+/// bus nothing happens).
+fn tell(refusal: Refusal) -> bool {
     let Some(client) = bus(Duration::from_secs(1)) else {
-        return;
+        return false;
     };
     let told = client.call(&refusal_notice(refusal), Duration::from_secs(2));
-    if let Err(error) = told {
+    if let Err(error) = &told {
         eprintln!("ultar-office-suite: notification: {error}");
     }
+    told.is_ok()
 }
 
 /// Tells the device mesh which documents this start shows ("continue on another device") and offers
