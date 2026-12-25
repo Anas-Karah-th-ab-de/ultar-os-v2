@@ -154,4 +154,5 @@ impl Call for SetWiredSignIn {
 
 impl Topic for WiredSignIn {
     const TOPIC: &'static str = "net.wired_sign_in";
+    const RETAINED: bool = true;
 }

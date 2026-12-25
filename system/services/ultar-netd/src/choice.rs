@@ -4,8 +4,9 @@
 
 use crate::internet::{self, Network, Prober, Target};
 use crate::metric::{self, Candidate, Chooser, Mode};
+use crate::rate::Rates;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::net::Internet;
+use ultar_bus::messages::net::{Internet, NetworkId, NetworkRate};
 use ultar_hal_linux::net::Interfaces;
 
 /// How long a failed internet check counts against an interface before it gets another chance.
@@ -19,6 +20,9 @@ pub struct Choice {
     chooser: Chooser,
     /// Interfaces whose router had no internet at the last check, and when that was seen.
     no_internet: Vec<(String, Instant)>,
+    /// How fast the internet behind the networks is, and the router of the one in use.
+    rates: Rates,
+    in_use: Option<(NetworkId, String)>,
     started: Instant,
 }
 
@@ -32,6 +36,8 @@ impl Default for Choice {
             prober: None,
             chooser: Chooser::default(),
             no_internet: Vec::new(),
+            rates: Rates::default(),
+            in_use: None,
             started: Instant::now(),
         }
     }
@@ -61,6 +67,30 @@ impl Choice {
     /// Whether the last check through `name` found no internet.
     pub fn without_internet(&self, name: &str) -> bool {
         self.no_internet.iter().any(|(n, _)| n == name)
+    }
+
+    /// `received` bytes came so far over `network`, which carries the internet through `router`.
+    pub fn count(&mut self, network: NetworkId, router: String, received: u64) {
+        let timing = self.prober.as_ref().map(Prober::timing).unwrap_or_default();
+        let now = self.started.elapsed().as_millis() as u64;
+        if self.rates.look(&network, received, timing, now) {
+            if let Some(p) = &self.prober {
+                p.again();
+            }
+        }
+        self.in_use = Some((network, router));
+    }
+
+    /// The internet rate of `network` behind `router` in Mbit/s, if known.
+    pub fn rate(&self, network: &NetworkId, router: &str) -> Option<u32> {
+        let shared = self.in_use.as_ref().filter(|(_, r)| r == router);
+        let own = self.rates.of(network);
+        own.or_else(|| shared.and_then(|(n, _)| self.rates.of(n)))
+    }
+
+    /// Every rate that is known.
+    pub fn rates(&self) -> Vec<NetworkRate> {
+        self.rates.all()
     }
 
     /// The network the check runs on.

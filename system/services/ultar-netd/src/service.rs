@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
-    AppRules, Forget, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState, RevertIpv4,
-    RulesReply, SetAirplane, SetAppRule, SetIpv4, SetIpv6, SetRule, SetWifi, SetWiredSignIn,
+    AppRules, Forget, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState, Rates,
+    RatesReply, RevertIpv4, RulesReply, SetAirplane, SetAppRule, SetIpv4, SetIpv6, SetRule, SetWifi, SetWiredSignIn,
     TryIpv4, WifiRadio, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
@@ -145,9 +145,7 @@ impl NetService {
                     .is_some_and(|l| l.state != LinkState::NoCarrier && l.state != LinkState::Off)
             })
             .map(|air| {
-                let negotiated = list
-                    .iter()
-                    .find(|i| i.wireless)
+                let negotiated = (self.wifi.interface(list))
                     .and_then(|i| self.interfaces.wifi_negotiated(&i.name));
                 wired::radio(air, negotiated.as_ref())
             })
@@ -161,6 +159,11 @@ impl NetService {
                     rules: self.policy.rules.all(),
                 })
             });
+            return;
+        }
+        if request.method() == Rates::METHOD {
+            let rates = self.choice.rates();
+            let _ = request.respond::<Rates>(|_| Ok(RatesReply { rates }));
             return;
         }
         if request.method() == AppRules::METHOD {
@@ -195,7 +198,7 @@ impl NetService {
             .map(wired::ethernet)
             .collect();
         let wifi_link = if wifi_present {
-            wired::wifi(list.iter().find(|i| i.wireless), &self.wifi.link, wifi_on)
+            wired::wifi(self.wifi.interface(&list), &self.wifi.link, wifi_on)
                 .or_else(|| wired::wifi(None, &WIFI_PRESENT, wifi_on))
         } else {
             None
@@ -285,9 +288,12 @@ impl NetService {
         let list = self.interfaces.list();
         self.publish_ipv6(&list, bus);
         self.wifi.radio(now.wifi_on);
+        self.wifi.interfaces(&list);
         self.choice.note();
+        self.count(&list);
         let candidates = self.candidates(&list);
         let chosen = self.choice.steer(&self.interfaces, &candidates);
+        self.wifi.follow(chosen.clone(), bus);
         self.choice.check(Self::in_use(&now, chosen.as_deref()));
         // a network that is there for its own devices only names no servers for everybody
         let own = |i: &&Interface| crate::rules::local_only(self.rule(i));
@@ -297,10 +303,10 @@ impl NetService {
         let four = wired.filter(|l| everybody(&l.name)).flat_map(|l| l.dns.clone());
         let six = list.iter().filter(|i| everybody(&i.name)).flat_map(crate::ipv6::dns);
         let wired_dns: Vec<String> = four.chain(six).collect();
-        self.wifi.local_only = local.iter().any(|i| i.wireless);
-        self.wifi.wired_dns(wired_dns, bus);
-        let (names, refused) = self.follow_rules(&list);
-        self.wifi.own_names(names, bus);
+        let names = local.iter().filter(|i| i.wireless).map(|i| i.name.clone());
+        self.wifi.local = names.collect();
+        let (own, refused) = self.follow_rules(&list);
+        self.wifi.names(wired_dns, own, bus);
         if refused {
             bus.log(Record::new(Level::Warn, "netd.rule_refused"));
         }

@@ -14,7 +14,6 @@ use ultar_bus::messages::net::{
     AppNetworks, AppRule, AppRulesReply, NetOutcome, NetworkId, NetworkRole, NetworkRule,
 };
 use ultar_hal_linux::net::Interface;
-use ultar_netproto::ie::Security;
 
 /// Largest list of apps read.
 const MOST_IDS: u64 = 256 * 1024;
@@ -76,7 +75,24 @@ fn host(address: Option<&String>) -> Option<std::net::Ipv4Addr> {
 impl NetService {
     /// The network behind `i`.
     fn network(&self, i: &Interface) -> Option<NetworkId> {
-        network_of(&i.name, i.wireless, self.wifi.link.ssid.as_deref())
+        network_of(&i.name, i.wireless, self.wifi.network(&i.name))
+    }
+
+    /// How fast the internet behind it is, if that is known: two cards at the same router share it.
+    fn rate(&self, i: &Interface) -> Option<u32> {
+        let router = i.ipv4.as_ref()?.gateway.as_deref()?;
+        self.choice.rate(&self.network(i)?, router)
+    }
+
+    /// Counts what came over the network in use ([`crate::rate`]).
+    pub(super) fn count(&mut self, list: &[Interface]) {
+        let Some(i) = list.iter().find(|i| Some(i.name.as_str()) == self.choice.current()) else {
+            return;
+        };
+        let bytes = i.ipv4.as_ref().and_then(|v| Some((v.traffic?.0, v.gateway.clone()?)));
+        if let (Some(network), Some((received, router))) = (self.network(i), bytes) {
+            self.choice.count(network, router, received);
+        }
     }
 
     /// The person's rule for it.
@@ -98,6 +114,7 @@ impl NetService {
                 local_only: local_only(rule),
                 usable: i.up && v.address.is_some() && v.gateway.is_some() && !local_only(rule),
                 no_internet: self.choice.without_internet(&i.name),
+                measured_mbit: self.rate(i),
                 name: i.name.clone(),
                 wireless: i.wireless,
                 speed_mbit: i.speed_mbit,
@@ -161,7 +178,6 @@ impl NetService {
 
     /// The cards with the networks behind them.
     fn cards(&self, list: &[Interface]) -> Vec<Card> {
-        let open = self.wifi.air.as_ref().is_some_and(|a| a.security == Security::Open);
         let chosen = self.choice.current();
         let one = |i: &Interface| {
             let rule = self.rule(i);
@@ -169,7 +185,7 @@ impl NetService {
                 name: i.name.clone(),
                 network: self.network(i),
                 metered: rule.is_some_and(|r| r.metered),
-                public: public(rule, i.wireless && open),
+                public: public(rule, i.wireless && self.wifi.open(&i.name)),
                 internet: Some(i.name.as_str()) == chosen,
             }
         };

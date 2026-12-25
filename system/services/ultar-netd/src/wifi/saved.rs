@@ -63,6 +63,8 @@ pub struct Saved {
     passwords: Vec<(Vec<u8>, zeroize::Zeroizing<String>)>,
     flags: Flags,
     sign_ins: SignIns,
+    /// Something was written since the last look ([`Saved::take_changed`]).
+    changed: bool,
 }
 
 impl Saved {
@@ -97,7 +99,18 @@ impl Saved {
             passwords,
             flags,
             sign_ins,
+            changed: false,
         }
+    }
+
+    /// Whether something was written since the last call: whoever shares the file reads it again.
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// Reads the files again.
+    pub fn reload(&mut self) {
+        *self = Saved::load(std::mem::take(&mut self.path));
     }
 
     fn password_path(path: &std::path::Path) -> PathBuf {
@@ -131,11 +144,13 @@ impl Saved {
 
     /// Keeps the sign-in of a network in the list.
     pub fn remember_sign_in(&mut self, ssid: &[u8], s: &SignIn) -> Result<(), StoreError> {
+        self.changed = true;
         let known: Vec<&[u8]> = self.list.iter().map(|e| e.ssid.as_slice()).collect();
         self.sign_ins.set(ssid, Some(s), &known)
     }
 
     fn save_passwords(&mut self) -> Result<(), StoreError> {
+        self.changed = true;
         let known: Vec<&[u8]> = self.list.iter().map(|e| e.ssid.as_slice()).collect();
         self.passwords
             .retain(|(s, _)| known.contains(&s.as_slice()));
@@ -172,7 +187,8 @@ impl Saved {
         self.list.iter().position(|e| e.ssid == ssid)
     }
 
-    fn save(&self) -> Result<(), StoreError> {
+    fn save(&mut self) -> Result<(), StoreError> {
+        self.changed = true;
         let stored = Stored {
             networks: self
                 .list
@@ -207,6 +223,7 @@ impl Saved {
         if self.get(ssid).is_none() {
             return Ok(false);
         }
+        self.changed = true;
         let known: Vec<&[u8]> = self.list.iter().map(|e| e.ssid.as_slice()).collect();
         self.flags.set(ssid, choice, &known).map(|()| true)
     }

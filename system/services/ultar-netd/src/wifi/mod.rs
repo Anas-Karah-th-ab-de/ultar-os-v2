@@ -7,6 +7,7 @@
 //! the handshake must answer the access point within its timeouts, and tells
 //! the service loop when the connection changes.
 
+pub mod cards;
 pub mod choose;
 pub mod core;
 pub mod driver;
@@ -20,4 +21,5 @@ mod saved_sign_in;
 pub mod sign_in;
 pub mod worker;
 
+pub use self::cards::{Card, Cards};
 pub use self::core::{Command, Joined, ScanAnswer, Seen, WifiCore};

@@ -329,6 +329,10 @@ pub use ipv6::*;
 mod signin;
 pub use signin::*;
 
+#[path = "net_cards.rs"]
+mod cards;
+pub use cards::*;
+
 #[cfg(test)]
 mod tests {
     use super::*;
