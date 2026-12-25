@@ -153,7 +153,7 @@ desk.leave.more = {count ->
 }
 desk.leave.sign_out.title = Sign out?
 desk.leave.switch_user.title = Switch user?
-desk.leave.text = These apps will close. Save what you want to keep first.
+desk.leave.text = These apps will close. An app with unsaved work asks first.
 desk.power.balanced = Balanced
 desk.power.off = Power off
 desk.power.performance = Performance
