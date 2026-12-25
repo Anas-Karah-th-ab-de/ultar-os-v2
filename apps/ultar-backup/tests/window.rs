@@ -75,8 +75,8 @@ impl Drop for World {
     }
 }
 
-/// Presses what stands for `target`, with the pointer.
-fn click(app: &mut BackupApp, target: Target) {
+/// Presses what stands for `target`, with the pointer; the way to let go of it.
+fn hold(app: &mut BackupApp, target: Target) -> Event {
     let node = app.node(target);
     let node = node.unwrap_or_else(|| panic!("nothing for {target:?} on {:?}", app.page()));
     app.ui.layout();
@@ -84,14 +84,14 @@ fn click(app: &mut BackupApp, target: Target) {
     app.ui.layout();
     let pos = app.ui.rect(node).unwrap().center();
     let button = PointerButton::Primary;
-    let mut actions = Vec::new();
-    for input in [
-        Event::PointerMove { pos },
-        Event::PointerDown { pos, button },
-        Event::PointerUp { pos, button },
-    ] {
-        actions.extend(app.ui.handle(input).actions);
-    }
+    app.ui.handle(Event::PointerMove { pos });
+    app.ui.handle(Event::PointerDown { pos, button });
+    Event::PointerUp { pos, button }
+}
+
+fn click(app: &mut BackupApp, target: Target) {
+    let release = hold(app, target);
+    let actions = app.ui.handle(release).actions;
     app.actions(actions).unwrap();
 }
 
@@ -308,6 +308,42 @@ fn a_drive_that_is_pulled_out_leaves_the_window_as_it_is() {
         std::thread::sleep(Duration::from_millis(1100));
         assert!(app.poll().unwrap());
     }
+}
+
+/// The drive is pulled out, or a job ends, between the press and the release: the page waits,
+/// the button does what it said, and then the news are shown.
+#[test]
+fn what_happens_outside_waits_for_the_release() {
+    let w = World::new("held");
+    let mut app = w.open("data", Lang::De, WIDE);
+    set_up(&mut app);
+    let release = hold(&mut app, Target::SetUp);
+    std::fs::rename(w.0.join("areas/removable/STICK"), w.0.join("weg")).unwrap();
+    std::thread::sleep(Duration::from_millis(1100));
+    assert!(app.poll().unwrap());
+    let actions = app.ui.handle(release).actions;
+    app.actions(actions).unwrap();
+    assert_eq!(app.page(), Page::SetUp);
+    click(&mut app, Target::Back);
+    app.poll().unwrap();
+    let now = app.node(Target::Now).unwrap();
+    assert!(app.ui.is_disabled(now), "and now it says so");
+    std::fs::rename(w.0.join("weg"), w.0.join("areas/removable/STICK")).unwrap();
+    std::thread::sleep(Duration::from_millis(1100));
+    app.poll().unwrap();
+    click(&mut app, Target::Check);
+    let release = hold(&mut app, Target::Stop);
+    std::thread::sleep(Duration::from_millis(1100));
+    app.poll().unwrap();
+    assert!(
+        app.job().is_some_and(|j| !j.stopping()),
+        "it has ended long ago"
+    );
+    let actions = app.ui.handle(release).actions;
+    app.actions(actions).unwrap();
+    assert!(app.job().is_some_and(|j| j.stopping()));
+    assert!(wait(&mut app));
+    assert_eq!(said(&app), Some("backup.check.whole"));
 }
 
 #[test]

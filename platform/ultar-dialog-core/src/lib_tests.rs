@@ -336,6 +336,20 @@ fn an_ordinary_step_of_the_helper_needs_a_yes_and_no_password() {
     }
 }
 
+/// An app asks for the microphone as soon as it may use the camera: the second press of a double
+/// click on "Allow" would allow both.
+#[test]
+fn a_click_right_after_another_question_is_too_early() {
+    let mut d = Dialogs::default();
+    d.ask(1, perm(), 0);
+    assert!(!d.early(0), "nothing stood there before");
+    d.answer(Answer::Permission(Decision::AllowOnce));
+    d.left_ms = Some(10_000);
+    d.ask(2, perm(), 10_050);
+    assert!(d.early(10_100) && d.early(10_000 + SETTLE_MS - 1));
+    assert!(!d.early(10_000 + SETTLE_MS));
+}
+
 #[test]
 fn a_question_that_ran_out_takes_its_wrong_password_with_it() {
     let ask = |id: u32| {

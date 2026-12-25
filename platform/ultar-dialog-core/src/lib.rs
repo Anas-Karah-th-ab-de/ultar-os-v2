@@ -31,6 +31,10 @@ pub use share::{Held, Share, ShareWindow, MAX_WINDOWS, TOKEN_WAIT_MS};
 /// Seconds the "keep?" dialog waits (settingsd's `CONFIRM_SECONDS`).
 pub const KEEP_SECONDS: u32 = 15;
 
+/// How long after a question left the screen the next one takes no click (ms): a double click
+/// (design/tokens.toml `motion.double_click`).
+pub const SETTLE_MS: u64 = 500;
+
 /// A question.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Question {
@@ -149,6 +153,8 @@ pub struct Dialogs {
     pub held: Option<Held>,
     /// Why the new password of a drive was not taken, and how often.
     pub drive_problem: Option<(DriveProblem, u32)>,
+    /// When a question left the screen last.
+    pub left_ms: Option<u64>,
 }
 
 fn safe(question: &Question) -> Answer {
@@ -247,6 +253,14 @@ impl Dialogs {
     /// The question shown now.
     pub fn current(&self) -> Option<&Entry> {
         self.queue.first()
+    }
+
+    /// Whether a click comes too early to mean the question that is shown: another one stood
+    /// there a moment ago, and the second press of a double click on its "Allow" would allow
+    /// this one too, unread.
+    pub fn early(&self, now_ms: u64) -> bool {
+        self.left_ms
+            .is_some_and(|left| now_ms < left.saturating_add(SETTLE_MS))
     }
 
     /// Asks a question; a full queue answers it safely at once.

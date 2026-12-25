@@ -172,6 +172,7 @@ pub fn load_status(state: &mut State, ports: &mut Ports, kind: crate::areas::Sta
         StatusKind::Bluetooth => ports.status.bluetooth().map(|v| {
             s.bt_searched |= v.scanning;
             bluetooth::load_devices(&mut s.bt_devices, &v, ports);
+            bluetooth::show_rows(s);
             s.bluetooth = Some(v)
         }),
         StatusKind::Sound => ports.status.audio().map(|v| s.audio = Some(v)),

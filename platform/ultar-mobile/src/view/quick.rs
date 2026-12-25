@@ -270,14 +270,15 @@ fn note_actions(b: &mut Builder<'_>, col: NodeId, n: &crate::model::Note) -> Res
         return Ok(());
     }
     let row = b.flex(col, Flex::row().gap(Space::S8), Sizing::AUTO)?;
-    for (i, (_, label)) in n.actions.iter().enumerate() {
+    for (i, (action, label)) in n.actions.iter().enumerate() {
         let variant = if i == 0 {
             ButtonVariant::Primary
         } else {
             ButtonVariant::Quiet
         };
         let button = Button::new(Label::data(label)).variant(variant);
-        let node = b.click(row, button, Sizing::AUTO, Click::NoteAction(n.id, i))?;
+        let click = Click::NoteAction(n.id, action.clone());
+        let node = b.click(row, button, Sizing::AUTO, click)?;
         let name = Label::key_with(
             "mobile.qs.note_action",
             &[("title", n.title.as_str()), ("action", label.as_str())],

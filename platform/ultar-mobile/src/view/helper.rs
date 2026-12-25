@@ -213,7 +213,7 @@ fn turn(b: &mut Builder<'_>, list: NodeId, t: &Turn, loading: bool) -> Result<()
 }
 
 /// What the helper proposes by itself: its sentence, "Do it" and "Not now".
-fn proposal(b: &mut Builder<'_>, card: NodeId, text: &BusText) -> Result<(), UiError> {
+fn proposal(b: &mut Builder<'_>, card: NodeId, (id, text): &(u64, BusText)) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
     let title = small(Label::key("mobile.helper.proposal"));
     b.add(card, title, Sizing::AUTO)?;
@@ -222,9 +222,9 @@ fn proposal(b: &mut Builder<'_>, card: NodeId, text: &BusText) -> Result<(), UiE
     b.add(card, words.color(ColorRole::Text), Sizing::AUTO)?;
     let row = b.flex(card, Flex::row().gap(Space::S8), Sizing::AUTO)?;
     let yes = Button::new(Label::key("mobile.helper.proposal.yes")).variant(ButtonVariant::Primary);
-    b.click(row, yes, wide(), Click::HelperProposal(true))?;
+    b.click(row, yes, wide(), Click::HelperProposal(*id, true))?;
     let no = Button::new(Label::key("mobile.helper.proposal.no")).variant(ButtonVariant::Quiet);
-    b.click(row, no, wide(), Click::HelperProposal(false))?;
+    b.click(row, no, wide(), Click::HelperProposal(*id, false))?;
     Ok(())
 }
 
@@ -233,11 +233,11 @@ fn proposal(b: &mut Builder<'_>, card: NodeId, text: &BusText) -> Result<(), UiE
 pub fn notice(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     let elsewhere = !matches!(m.screen, Screen::Helper | Screen::Lock | Screen::Mesh);
     let shown = elsewhere && !m.locked && !m.quick.is_on(Toggle::Dnd);
-    let Some((_, text)) = m.status.helper.proposed.as_ref().filter(|_| shown) else {
+    let Some(proposed) = m.status.helper.proposed.as_ref().filter(|_| shown) else {
         return Ok(());
     };
     let card = b.add(root, Card::new().floating().flex(bubble()), Sizing::AUTO)?;
-    proposal(b, card, text)
+    proposal(b, card, proposed)
 }
 
 /// The field with "Send" – "Stop" while a request runs.
@@ -371,9 +371,9 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     if helper.state.is_none() {
         return off(b, list);
     }
-    if let Some((_, text)) = &helper.proposed {
+    if let Some(proposed) = &helper.proposed {
         let card = b.add(list, Card::new().flex(bubble()), Sizing::AUTO)?;
-        proposal(b, card, text)?;
+        proposal(b, card, proposed)?;
     }
     notes(b, list, helper)?;
     if helper.talk.is_empty() {

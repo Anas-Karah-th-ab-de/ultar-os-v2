@@ -184,8 +184,11 @@ impl CalendarApp {
         self.rebuild()
     }
 
-    /// The clock went on; a new day is another "today".
+    /// The clock went on; a new day is another "today" (it moves the rows: not under the hand).
     pub fn tick(&mut self, now: Now) -> Result<(), UiError> {
+        if self.now.today != now.today && self.ui.is_busy() {
+            return Ok(());
+        }
         let old = std::mem::replace(&mut self.now, now);
         if old.today == now.today {
             return Ok(());
@@ -243,9 +246,13 @@ impl CalendarApp {
         self.ui.show_toast(toast)
     }
 
-    /// Takes what the service answered since the last look.
+    /// Takes what the service answered since the last look. The answers wait for the person's
+    /// hand: a row stands for the event at its place.
     pub fn poll(&mut self) -> Result<(), UiError> {
-        while let Some(answer) = self.port.answer() {
+        while !self.ui.is_busy() {
+            let Some(answer) = self.port.answer() else {
+                break;
+            };
             if answer != Answer::Changed {
                 self.work.open = self.work.open.saturating_sub(1);
             }

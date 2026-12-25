@@ -101,7 +101,7 @@ def install(medium, target, prefix, tpm):
             if step == "Summary":
                 break
             # on a busy computer the next page takes longer than that; a second Enter would wait in the
-            # queue and pass that page before it is drawn once (ComponentsTier, 23.12.2026)
+            # queue and pass that page before it is drawn once
             end = time.time() + 60
             while last_report(vm)[0] == step and time.time() < end:
                 vm.pump(0.2)
@@ -112,7 +112,8 @@ def install(medium, target, prefix, tpm):
         seen |= {m.group(1).decode() for m in REPORT.finditer(vm.buf)}
         pages = {"ComponentsTier", "ComponentsSource"}
         if not pages <= seen:
-            return "the assistant's pages were not shown: " + ", ".join(sorted(pages - seen))
+            return ("the assistant's pages were not shown (no size page: the installer found no pack it trusts): "
+                    + ", ".join(sorted(pages - seen)))
         done = vm.wait_for(re.compile(rb"\[installer-ui\] installation (written|failed[^\n]*)"), WAIT)
         if not done:
             return "the installation did not end"
