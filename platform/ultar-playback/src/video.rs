@@ -7,7 +7,7 @@ use crate::avi::{is_avi, AviVideo};
 use crate::h264::{H264, START};
 use crate::mkv::{is_mkv, MkvVideo};
 use crate::source::{Reader, Source};
-use crate::Picture;
+use crate::{shape, Picture};
 use mp4::{MediaType, Mp4Reader, TrackType};
 use openh264::formats::YUVSource;
 use std::io::BufReader;
@@ -269,8 +269,9 @@ fn tables(track: &mp4::Mp4Track) -> (Vec<(u32, u32)>, Option<Vec<u32>>) {
     (runs, table.stss.as_ref().map(|s| s.entries.clone()))
 }
 
-/// A decoded picture as `0xXXRRGGBB` rows, at most [`MAX_WIDTH`] wide.
-pub(crate) fn picture(yuv: &impl YUVSource) -> Picture {
+/// A decoded picture as `0xXXRRGGBB` rows, at most [`MAX_WIDTH`] wide; `point` is the shape of its
+/// points.
+pub(crate) fn picture(yuv: &impl YUVSource, point: (u32, u32)) -> Picture {
     let (w, h) = yuv.dimensions();
     let mut rgb = vec![0u8; w * h * 3];
     yuv_to_rgb(yuv, &mut rgb, w, h);
@@ -286,6 +287,7 @@ pub(crate) fn picture(yuv: &impl YUVSource) -> Picture {
     Picture {
         width: ow as u32,
         height: oh as u32,
+        shape: shape::shown((w as u32, h as u32), point),
         xrgb,
     }
 }

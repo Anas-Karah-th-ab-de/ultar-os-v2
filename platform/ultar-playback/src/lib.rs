@@ -29,6 +29,7 @@ mod h264;
 pub mod mkv;
 pub mod pictures;
 pub mod player;
+mod shape;
 pub mod sink;
 pub mod source;
 pub mod text;
@@ -44,6 +45,8 @@ pub struct Picture {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
+    /// Width and height as they are to be shown: a DVD's film is wider than its pixels.
+    pub shape: (u32, u32),
     /// The pixels, `width * height * 4` bytes (blue, green, red, unused).
     pub xrgb: Vec<u8>,
 }

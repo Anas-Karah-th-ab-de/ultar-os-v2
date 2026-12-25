@@ -30,7 +30,7 @@ pub fn render(picture: &Picture, area: (u32, u32), ground: [u8; 3]) -> Vec<u8> {
     if pw == 0 || ph == 0 || picture.xrgb.len() < pw * ph * 4 {
         return out;
     }
-    let (x0, y0, w, h) = fit((picture.width, picture.height), area);
+    let (x0, y0, w, h) = fit(picture.shape, area);
     let (x0, y0, w, h) = (x0 as usize, y0 as usize, w as usize, h as usize);
     let columns: Vec<usize> = (0..w).map(|x| (x * pw / w.max(1)) * 4).collect();
     for y in 0..h {
@@ -61,6 +61,7 @@ mod tests {
         let picture = Picture {
             width: 2,
             height: 1,
+            shape: (2, 1),
             xrgb: vec![1, 2, 3, 0xFF, 4, 5, 6, 0xFF],
         };
         let out = render(&picture, (4, 4), [9, 8, 7]);
@@ -73,8 +74,19 @@ mod tests {
         let short = Picture {
             width: 9,
             height: 9,
+            shape: (9, 9),
             xrgb: vec![0; 8],
         };
         assert_eq!(render(&short, (2, 2), [0, 0, 0]).len(), 16);
+        // points that are twice as wide as high: the picture fills four times its width
+        let wide = Picture {
+            width: 1,
+            height: 1,
+            shape: (2, 1),
+            xrgb: vec![1, 2, 3, 0xFF],
+        };
+        let out = render(&wide, (4, 4), [9, 8, 7]);
+        assert_eq!(&out[..4], [7, 8, 9, 0xFF], "above it");
+        assert!(out[16..48].chunks(4).all(|p| p == [1, 2, 3, 0xFF]));
     }
 }

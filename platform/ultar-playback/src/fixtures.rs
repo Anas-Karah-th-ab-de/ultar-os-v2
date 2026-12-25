@@ -269,3 +269,12 @@ pub fn mkv_file() -> Vec<u8> {
 pub fn mkv_file_with_pictures() -> Vec<u8> {
     include_bytes!("testdata/pictures.mkv").to_vec()
 }
+
+/// Two seconds of red, 64×48 points that are shown 16:9 as on a DVD (`ffmpeg`, x264): an MP4 file
+/// whose stream says so, and a Matroska file that says it itself over a stream of square points.
+pub fn wide_files() -> [(&'static str, Vec<u8>); 2] {
+    [
+        ("wide.mp4", include_bytes!("testdata/wide.mp4").to_vec()),
+        ("wide.mkv", include_bytes!("testdata/wide.mkv").to_vec()),
+    ]
+}
