@@ -45,7 +45,7 @@ static void own_bytes(void) {
     check(a > 0 && b > a, "a second open of /proc/uptime while the first is open: its own, later time");
     check(number(first) == -1, "at the end of its bytes nothing follows");
     double c = lseek(first, 0, SEEK_SET) == 0 ? number(first) : -1;
-    check(c >= b, "read from the start again: made anew");
+    check(c > a && c >= b, "read from the start again: made anew");
     pause_ms(150);
     char t[64] = "";
     check(pread(first, t, sizeof t - 1, 0) > 0 && atof(t) > c, "pread at 0 as well");
