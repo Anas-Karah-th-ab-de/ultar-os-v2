@@ -1,0 +1,168 @@
+//! Tests of what the person hears about an app that ended by itself: a launcher without
+//! processes, the shipped rules of the bus and a stand-in for the notification service.
+
+use super::*;
+use crate::instances::tests::ended_as;
+use crate::instances::Instance;
+use crate::unsaved::tests::{Device, OFFICE};
+use ultar_bus::messages::launcher::InstanceState;
+use ultar_bus::messages::shell::WindowOf;
+
+/// Longer than the launcher takes to decide.
+const LATER: Duration = Duration::from_millis(2500);
+
+fn key(app: &str, role: Role) -> Key {
+    (AppId::new(app).unwrap(), role)
+}
+
+/// `app` runs, as the launcher keeps it.
+fn runs(d: &Device, app: &str, role: Role) -> Key {
+    let key = key(app, role);
+    let mut instance = Instance::new(1, None);
+    instance.state = InstanceState::Running;
+    let mut core = lock(&d.launcher.core);
+    core.sleep.windows.starts(&key.0);
+    core.instances.insert(key.clone(), instance);
+    key
+}
+
+/// The shell says that these apps have a window, and which it was asked to close.
+fn windows(d: &Device, apps: &[(&str, bool)]) {
+    let seen = apps.iter().map(|&(app, closing)| WindowOf {
+        app,
+        minimised: false,
+        closing,
+    });
+    let seen: Vec<WindowOf<'_>> = seen.collect();
+    d.launcher.windows_report(&ShellWindows::of_windows(&seen));
+}
+
+/// What the person was told until nothing more comes: the app, the title, the body.
+fn told(d: &Device) -> Vec<(String, String, String)> {
+    let mut all = Vec::new();
+    while let Ok(post) = d.posts.recv_timeout(LATER) {
+        assert_eq!(post.actions.len(), 1);
+        assert_eq!(post.actions[0].id, OPEN_APP, "the button opens this app");
+        assert_eq!(post.category, Category::System);
+        let Body::Localized(body) = post.body else {
+            panic!("no text");
+        };
+        all.push((post.app_id, post.title.key, body.key));
+    }
+    all.sort();
+    all
+}
+
+fn said(app: &str, title: &str, why: &str) -> (String, String, String) {
+    let why = format!("launcher.fell.{why}.why");
+    (app.to_owned(), format!("launcher.fell.{title}"), why)
+}
+
+#[test]
+fn the_person_hears_of_an_end_nobody_wanted_and_of_no_other() {
+    let d = Device::new("fell", true);
+    let ui = |app| runs(&d, app, Role::Ui);
+    let ends = |key: &Key, exit| ended_as(&d.launcher, key, "", exit);
+    let shown = ["fault", "panic", "done", "asked", "term", "term.shell"];
+    let keys: Vec<Key> = shown.into_iter().map(ui).collect();
+    let (closed, never, no_cell) = (ui("closed"), ui("never"), ui("nocell"));
+    let service = runs(&d, "service", Role::Service);
+    let mut now: Vec<(&str, bool)> = shown.iter().map(|app| (*app, false)).collect();
+    now.push(("closed", true));
+    windows(&d, &now);
+    let grace = Duration::from_secs(3);
+    let asked = lock(&d.launcher.core)
+        .instances
+        .get_mut(&keys[3])
+        .is_some_and(|i| i.stop(false, grace, Instant::now()));
+    assert!(asked);
+    let exits = [
+        Exit::Signal(11),
+        Exit::Code(101),
+        Exit::Code(0),
+        Exit::Signal(9),
+        Exit::Signal(15),
+        Exit::Code(143),
+    ];
+    for (key, exit) in keys.iter().zip(exits) {
+        ends(key, exit);
+    }
+    ends(&closed, Exit::Signal(11));
+    ends(&never, Exit::Code(1));
+    ends(&no_cell, Exit::Setup(3));
+    ends(&service, Exit::Signal(11));
+    let all = [
+        said("fault", "crashed", "crashed"),
+        said("never", "not_opened", "ended"),
+        said("nocell", "not_opened", "not_started"),
+        said("panic", "crashed", "crashed"),
+    ];
+    assert_eq!(told(&d), all);
+}
+
+#[test]
+fn the_app_is_named_and_the_button_opens_it_again() {
+    let d = Device::new("again", true);
+    let office = runs(&d, OFFICE, Role::Ui);
+    windows(&d, &[(OFFICE, false)]);
+    ended_as(&d.launcher, &office, "", Exit::Code(1));
+    let post = d.posts.recv_timeout(LATER).unwrap();
+    let name = vec![TextArg::Verbatim("Büro".to_owned())];
+    assert_eq!((&*post.app_id, post.title.args), (OFFICE, name));
+    let button = &post.actions[0];
+    let label = Text::key("launcher.fell.again");
+    assert_eq!((&*button.id, &button.label), (OPEN_APP, &label));
+    // it falls again within the minute: they know
+    runs(&d, OFFICE, Role::Ui);
+    ended_as(&d.launcher, &office, "", Exit::Code(1));
+    assert_eq!(told(&d), []);
+}
+
+#[test]
+fn who_opened_it_again_or_went_away_hears_nothing() {
+    let d = Device::new("gone", true);
+    let office = runs(&d, OFFICE, Role::Ui);
+    ended_as(&d.launcher, &office, "", Exit::Signal(6));
+    runs(&d, OFFICE, Role::Ui);
+    assert_eq!(told(&d), [], "it runs again");
+    ended_as(&d.launcher, &office, "", Exit::Signal(6));
+    lock(&d.launcher.core).stopping = true;
+    assert_eq!(told(&d), [], "the device goes off");
+}
+
+/// `foreign` says itself that the app had no memory left; any other end the launcher says.
+#[test]
+fn what_another_service_says_is_not_said_twice() {
+    let d = Device::new("memory", true);
+    let full = "java.lang.OutOfMemoryError: Failed to allocate";
+    for (app, line) in [("foreign.apk-full", full), ("foreign.apk-bad", "bad")] {
+        let key = runs(&d, app, Role::Ui);
+        ended_as(&d.launcher, &key, line, Exit::Signal(6));
+    }
+    assert_eq!(told(&d), [said("foreign.apk-bad", "not_opened", "ended")]);
+}
+
+#[test]
+fn a_start_the_launcher_refuses_is_said_where_the_shell_cannot_know_why() {
+    let d = Device::new("refused", true);
+    let refuses = |app, role, error| d.launcher.start_refused(app, role, error);
+    refuses("full", Role::Ui, LaunchError::Limit);
+    let disk = LaunchError::Storage(crate::store::StateError::Exhausted);
+    refuses("disk", Role::Ui, disk);
+    refuses("service", Role::Service, LaunchError::Limit);
+    let quiet = [
+        LaunchError::StartFailed,
+        LaunchError::NoOpen,
+        LaunchError::Nobody,
+        LaunchError::ShuttingDown,
+        LaunchError::Invalid,
+    ];
+    for error in quiet {
+        refuses("quiet", Role::Ui, error);
+    }
+    let all = [
+        said("disk", "not_opened", "not_started"),
+        said("full", "not_opened", "too_many"),
+    ];
+    assert_eq!(told(&d), all);
+}

@@ -17,3 +17,13 @@ launcher.unsaved.several = Several files are not saved
 launcher.unsaved.where = The last version is in the folder “{arg1}” of “{arg0}”. You find it in Files under “Separated areas”.
 launcher.unsaved.where_all = {arg2}: the last versions are in the folder “{arg1}” of “{arg0}”. You find it in Files under “Separated areas”.
 launcher.unsaved.open = Open Files
+# A notification: an app ended without anybody having asked it to (src/unexpected.rs of the launcher).
+# arg0: the app.
+launcher.fell.crashed = “{arg0}” closed unexpectedly
+launcher.fell.crashed.why = What was not saved may be missing.
+launcher.fell.not_opened = “{arg0}” could not be opened
+launcher.fell.ended.why = The app ended before its window appeared.
+launcher.fell.not_started.why = The system could not start the app.
+launcher.fell.too_many.why = Too many apps are running. Close one and try again.
+launcher.fell.again = Open again
+launcher.fell.retry = Try again

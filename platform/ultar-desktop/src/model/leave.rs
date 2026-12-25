@@ -149,6 +149,7 @@ mod tests {
             workspace: 0,
             waiting: false,
             on_top: false,
+            closing: false,
         }
     }
 

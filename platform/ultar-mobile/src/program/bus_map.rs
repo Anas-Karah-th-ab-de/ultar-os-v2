@@ -7,7 +7,7 @@ use crate::model::quick::Toggle;
 use crate::model::{Mobile, Note};
 use ultar_bus::messages::call::Cellular;
 use ultar_bus::messages::modem::ModemSummary;
-use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::messages::shell::{ShellWindows, WindowOf};
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{calendar, net, notify};
 use ultar_bus::{Text, TextArg};
@@ -36,10 +36,15 @@ pub fn shell_id(id: &str) -> String {
 
 /// The report `shell.windows` for the compositor's window list: the launcher's ids of the
 /// apps with at least one window that is not minimised (the launcher holds none of them;
-/// on the phone "home" minimises, so an app left with "home" is named no more).
+/// on the phone "home" minimises, so an app left with "home" is only one with a window), of
+/// all with a window, and of those asked to close all of theirs.
 pub fn shown_apps(windows: &[ShellWindow]) -> ShellWindows {
-    let shown = |w: &&ShellWindow| w.state != WindowState::Minimized;
-    ShellWindows::of(windows.iter().filter(shown).map(|w| launcher_id(&w.app_id)))
+    let seen = |w: &ShellWindow| WindowOf {
+        app: launcher_id(&w.app_id),
+        minimised: w.state == WindowState::Minimized,
+        closing: w.closing,
+    };
+    ShellWindows::of_windows(&windows.iter().map(seen).collect::<Vec<_>>())
 }
 
 /// The installed apps in home screen order: the system apps first (in their order), then
@@ -194,16 +199,22 @@ mod tests {
             workspace: 0,
             waiting: false,
             on_top: false,
+            closing: false,
         };
         let mut list = vec![
             window(1, "org.ultar.files", WindowState::Maximized),
             window(2, "foreign.apk-chat", WindowState::Maximized),
         ];
         assert_eq!(shown_apps(&list).apps, ["files", "foreign.apk-chat"]);
-        // "home": every window is minimised
+        // "home": every window is minimised, and still there
         list[0].state = WindowState::Minimized;
         list[1].state = WindowState::Minimized;
-        assert!(shown_apps(&list).apps.is_empty());
+        let home = shown_apps(&list);
+        assert!(home.apps.is_empty() && home.closing.is_empty());
+        assert_eq!(home.open, ["files", "foreign.apk-chat"]);
+        // swiped away in the recent apps
+        list[0].closing = true;
+        assert_eq!(shown_apps(&list).closing, ["files"]);
         // opened again from the recent apps, the other one closed
         list[1].state = WindowState::Maximized;
         list.remove(0);
