@@ -399,8 +399,7 @@ fn the_other_windows_keys() {
     press(&mut h, 47, false);
     assert_eq!(h.shell.d.open, Open::None);
     h.take();
-    // Super+Space is the input language's (the compositor keeps it): nothing here. An unknown
-    // key does nothing.
+    // Super+Space is the input language's (the compositor keeps it); an unknown key does nothing.
     for code in [57, 20] {
         press(&mut h, code, false);
         assert!(h.take().is_empty());
