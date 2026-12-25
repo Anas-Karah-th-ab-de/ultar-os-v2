@@ -156,6 +156,14 @@ def head(m, name):
     return " ".join(w for row in rows for w, _, _ in row)
 
 
+def stands(m, name, box, phrase):
+    """Whether `phrase` stands in the upper part of the window's text: its rows, read at several sizes. An old program
+    writes in small dots that the recogniser reads right only at some of them."""
+    _, png = m.picture(name)
+    rows = [(box[0] + 2, y, box[2] - 20, y + 36) for y in range(box[1] + 40, min(box[1] + 220, box[3] - 36), 20)]
+    return any(af.place_of(af.wide_words(png, row, times), phrase) for times in (2, 3, 5) for row in rows)
+
+
 def cell(m):
     """What runs in the app's cell."""
     at = m.tell("wer")
@@ -169,8 +177,10 @@ def appears(m, program, seconds):
         m.pump(2)
         waited = time.time() - begin
         if waited > told + 60:
-            told = waited
-            note("warten", f"{waited:.0f} s, in the cell: {cell(m)}")
+            told, there = waited, cell(m)
+            note("warten", f"{waited:.0f} s, in the cell: {there}")
+            if there.startswith("nobody"):
+                raise Fehler("the program ended before its window came")
         if program["words"]:
             text = m.read("1-fenster") + " " + head(m, "1-fenster")
             if sum(w.lower() in text.lower() for w in program["words"]) >= 3:
@@ -194,7 +204,7 @@ def typed(m, program, box):
     m.pump(1)
     if program["text"]:
         m.type(MARK)
-        m.says("2-text", [MARK], 30)
+        m.wait(f"“{MARK}” does not stand in the window", lambda: stands(m, "2-text", box, MARK), 60)
         note("eingabe", f"“{MARK}” typed and read in the window")
 
 
