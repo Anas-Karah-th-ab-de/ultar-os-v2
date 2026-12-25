@@ -385,7 +385,9 @@ fn write_at(part: &Part, off: u64, data: &[u8]) -> Result<usize, i64> {
         let tail = (count - 1) * ss;
         for (sector, at) in [(first, 0), (first + count as u64 - 1, tail)] {
             let edge = &mut buf[at..at + ss];
-            in_pieces(part, sector, ss, |dev, lba, _| crate::diskstat::read(dev, part.disk, lba, edge))?;
+            in_pieces(part, sector, ss, |dev, lba, _| {
+                crate::diskstat::read(dev, part.disk, lba, edge)
+            })?;
         }
     }
     buf[skip..skip + len].copy_from_slice(&data[..len]);
