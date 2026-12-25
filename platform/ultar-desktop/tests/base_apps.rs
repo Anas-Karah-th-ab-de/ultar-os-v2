@@ -130,7 +130,7 @@ fn reveal(h: &mut Harness, target: &Target) {
 #[test]
 fn every_base_app_is_a_package_of_the_launcher_or_the_shells_assistant() {
     let (image, packages) = (vmware_apps(), release_apps());
-    assert_eq!(ids().len(), 18);
+    assert_eq!(ids().len(), 19);
     let catalog: Vec<String> = session().catalog.into_iter().map(|a| a.id).collect();
     for app in ids() {
         let id = launcher_id(&app);
