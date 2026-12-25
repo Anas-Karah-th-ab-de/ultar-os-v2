@@ -264,6 +264,9 @@ pub enum Frame {
         caller: String,
         /// Video call.
         video: bool,
+        /// What its device can hear besides PCM ([`crate::voice`]); older versions say nothing.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        voices: Vec<String>,
     },
     /// The person's answer to a [`Frame::Call`].
     CallAnswer {
@@ -271,6 +274,9 @@ pub enum Frame {
         id: u64,
         /// Accepted.
         accept: bool,
+        /// What both send from now on, one of the offer's `voices` (missing: PCM).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        voice: Option<String>,
     },
     /// Hang up (either side).
     CallEnd {
@@ -285,6 +291,15 @@ pub enum Frame {
         seq: u64,
         /// The PCM bytes.
         pcm: String,
+    },
+    /// The same as [`Frame::CallAudio`] as an Opus packet, where both devices have it.
+    CallVoice {
+        /// The call.
+        id: u64,
+        /// Frame counter.
+        seq: u64,
+        /// The packet, base64.
+        opus: String,
     },
     /// A notification of this device to mirror on the other.
     Note {
@@ -436,8 +451,23 @@ mod tests {
             id: 9,
             caller: "+963 000".into(),
             video: false,
+            voices: vec!["opus".into()],
         };
         assert_eq!(unpack(&pack(&call).unwrap()), Some(call));
+        // an older device: no word about codecs, in the offer and in the answer
+        let old = r#"{"t":"call","id":9,"caller":"a","video":true}"#;
+        let Some(Frame::Call { voices, .. }) = unpack(old.as_bytes()) else {
+            panic!("an older offer is read");
+        };
+        assert!(voices.is_empty());
+        let old = r#"{"t":"call_answer","id":9,"accept":true}"#;
+        let answer = Frame::CallAnswer {
+            id: 9,
+            accept: true,
+            voice: None,
+        };
+        assert_eq!(pack(&answer).unwrap(), old.as_bytes());
+        assert_eq!(unpack(old.as_bytes()), Some(answer));
         let audio = Frame::CallAudio {
             id: 9,
             seq: 0xCAFE,

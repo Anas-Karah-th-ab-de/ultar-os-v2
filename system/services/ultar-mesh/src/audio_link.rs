@@ -1,10 +1,8 @@
-//! The voice of a call over the mesh link: PCM 16-bit, 48 kHz mono, 20 ms frames.
-//!
-//! No pure-Rust Opus is in the dependency tree, so the frames go as plain PCM on the local
-//! network (one frame is [`FRAME_BYTES`] bytes, base64 on the wire) – honest and cheap on
-//! a LAN, with a size check at both ends. A [`Jitter`] puts received frames back in order
-//! and fills a lost one with a quieter copy of the last (packet loss concealment by repeat
-//! and fade).
+//! The voice of a call as the call service hands it over and takes it: PCM 16-bit, 48 kHz
+//! mono, 20 ms frames of [`FRAME_BYTES`] bytes, checked at both ends. Between the devices it
+//! travels as Opus ([`crate::voice`]); with a device that has none these frames go as they
+//! are, base64 on the wire. A [`Jitter`] puts received frames back in order and fills a lost
+//! one with a quieter copy of the last (packet loss concealment by repeat and fade).
 
 use std::collections::BTreeMap;
 

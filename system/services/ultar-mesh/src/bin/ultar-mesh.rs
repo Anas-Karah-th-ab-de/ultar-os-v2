@@ -4,14 +4,16 @@
 //! ultar-mesh --bus PATH --state DIR --inbox DIR [--name TEXT] [--kind WORD] [--port N]
 //!            [--announce N|off] [--peer ADDR,ADDR] [--opener APP] [--share DIR,DIR] [--files own|launcher]
 //!            [--jobs DIR] [--relay URL --relay-token-file PATH] [--compositor PATH]
-//!            [--public-key-file PATH] [--binding-file PATH]
+//!            [--public-key-file PATH] [--binding-file PATH] [--voice opus|pcm]
 //!            [--log-socket PATH] [--token-file PATH]
 //! ```
 //!
 //! `--public-key-file`: where the public mesh key is written for the account service;
 //! `--binding-file`: where that service puts the device key's statement about it
 //! (`docs/DEVICE-IDENTITY.md` §4.1). Without them the mesh key is not bound, and without a
-//! binding this device does not sign in at the relay (the relay asks for it).
+//! binding this device does not sign in at the relay (the relay asks for it). `--voice pcm`: the
+//! voice of calls between devices is not coded, as with a device of an older version
+//! (`src/voice.rs`; standard: Opus where both devices have it).
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -28,7 +30,7 @@ use ultar_service::log::{Level, Record};
 use ultar_svckit::args::CommonArgs;
 use ultar_svckit::msg::Msg;
 
-const OPTIONS: [&str; 16] = [
+const OPTIONS: [&str; 17] = [
     "files",
     "compositor",
     "state",
@@ -45,7 +47,18 @@ const OPTIONS: [&str; 16] = [
     "relay-token-file",
     "public-key-file",
     "binding-file",
+    "voice",
 ];
+
+/// The option `name` is the second of `words`; `false`: the first, or not given.
+fn choice(args: &CommonArgs, name: &str, words: [&str; 2]) -> Result<bool, Msg> {
+    match args.option(name) {
+        None => Ok(false),
+        Some(word) if word == words[0] => Ok(false),
+        Some(word) if word == words[1] => Ok(true),
+        Some(_) => Err(Msg::BadArguments),
+    }
+}
 
 /// The kind of this device: the one given, else what the edition of the system says
 /// (the service manager passes `ULTAR_EDITION`: phone, desktop or server).
@@ -137,13 +150,11 @@ fn main() -> ExitCode {
             .map_err(|_| Msg::BadArguments)?;
         let binding = args.path("binding-file").map_err(|_| Msg::BadArguments)?;
         // `--files launcher`: the launcher opens the person's files and hands them over open.
-        let by_launcher = match args.option("files") {
-            None | Some("own") => false,
-            Some("launcher") => true,
-            Some(_) => return Err(Msg::BadArguments),
-        };
+        let by_launcher = choice(args, "files", ["own", "launcher"])?;
+        let opus = !choice(args, "voice", ["opus", "pcm"])?;
         let started = MeshService::start_in(config, &state, listen(args)?);
         let started = started.map(|mut s| {
+            s.set_opus(opus);
             if !s.with_identity(key_out.as_deref(), binding) {
                 // the account service cannot bind the mesh key; pairing works as before
                 log.emit(Record::new(Level::Warn, "mesh.key_publish_failed"));

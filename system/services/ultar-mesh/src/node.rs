@@ -553,6 +553,7 @@ impl Node {
             | Frame::CallAnswer { .. }
             | Frame::CallEnd { .. }
             | Frame::CallAudio { .. }
+            | Frame::CallVoice { .. }
             | Frame::Note { .. } => self.on_call_frame(peer, frame),
             Frame::MediaOpen { .. } | Frame::MediaPcm { .. } | Frame::MediaCtl { .. } => {
                 self.on_media_frame(peer, frame)

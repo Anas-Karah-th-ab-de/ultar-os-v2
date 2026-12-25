@@ -187,6 +187,9 @@ strip = true
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+# Opus der Verbund-Anrufe: im Testbau sonst langsamer als die Sprache
+[profile.dev.package.kodecs-opus]
+opt-level = 3
 # SVG im Bildbetrachter: Filter rechnen über jedes Pixel (im Testbau sonst Minuten)
 [profile.dev.package.resvg]
 opt-level = 3

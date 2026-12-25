@@ -532,6 +532,11 @@ pub fn list(text: &str) -> Vec<String> {
 }
 
 impl MeshService {
+    /// Whether the voice of calls may travel as Opus (`--voice`, [`crate::voice`]).
+    pub fn set_opus(&mut self, on: bool) {
+        self.runtime.node.set_opus(on);
+    }
+
     /// Sends and receives files through the launcher (`--files launcher`): the launcher
     /// opens the one file in the person's areas and hands the open descriptor over the
     /// bus; this service needs no folder of the person ([`crate::file_gate`]).

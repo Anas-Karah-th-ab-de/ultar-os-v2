@@ -3883,6 +3883,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kodecs-opus"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "435a750bb39092a508ef452063edfec49ffb2e5ec62440b1a08d6e8a94917b56"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "kqueue"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10072,6 +10081,8 @@ dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
  "hmac 0.13.0",
+ "kodecs-opus",
+ "opus-decoder",
  "rand 0.8.8",
  "serde",
  "serde_json",

@@ -143,6 +143,8 @@ fn ring_answer_talk_and_hang_up_on_the_desk() {
         "calls-talk",
         &[(DeviceKind::Phone, &[]), (DeviceKind::Desktop, &[])],
     );
+    // a desk of an older version: the voice travels as PCM, sample by sample (`voice.rs`)
+    world.nodes[1].set_opus(false);
     let (phone, desk, id) = offer_accepted(&mut world, "+963 000", false);
     voice_both_ways(&mut world, &phone, &desk, id);
     run!(world, 1, call_end(id));
