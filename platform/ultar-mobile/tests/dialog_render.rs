@@ -68,6 +68,12 @@ fn questions() -> Vec<(&'static str, Question)> {
                 subject: None,
             }),
         ),
+        (
+            "owner",
+            Question::Owner(ultar_bus::messages::sysdialog::AskOwner {
+                doubt: ultar_bus::messages::sysdialog::Doubt::Voice,
+            }),
+        ),
         ("bt-consent", pairing(PairQuestion::Consent)),
         ("bt-compare", pairing(PairQuestion::Compare(42))),
         ("bt-show", pairing(PairQuestion::Show(7))),
@@ -131,6 +137,18 @@ fn document_questions() -> Vec<(&'static str, Question)> {
             }),
         ),
         (
+            "consent",
+            Question::Consent(ultar_bus::messages::sysdialog::AskConsent {
+                app_id: "org.ultar.helper".into(),
+                app_name: "helper".into(),
+                subject: ultar_bus::messages::sysdialog::ActionSubject::new(
+                    "open_app",
+                    &[("app", "editor")],
+                ),
+                why: Some(ultar_bus::Text::key("agent.confirm.data")),
+            }),
+        ),
+        (
             "forget-all",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget { entry: None }),
         ),
@@ -140,12 +158,14 @@ fn document_questions() -> Vec<(&'static str, Question)> {
 fn dialogs(question: Question, wrong: bool) -> Dialogs {
     let mut d = Dialogs::default();
     d.ask(1, question, 0);
-    d.admin = Some(UserInfo {
+    let user = |has_pin| UserInfo {
         name: "anas".into(),
         display_name: "Anas".into(),
-        has_pin: false,
+        has_pin,
         admin: true,
-    });
+    };
+    d.admin = Some(user(false));
+    d.owner = Some(user(true));
     d.wrong_until = wrong.then_some(5_000);
     d
 }
@@ -214,7 +234,7 @@ fn every_question_in_both_languages_and_themes() {
     for lang in [Lang::Ar, Lang::En] {
         for theme in [ThemeKind::Dark, ThemeKind::Light] {
             for (name, question) in questions() {
-                let variants: &[bool] = if name == "auth" {
+                let variants: &[bool] = if ["auth", "owner"].contains(&name) {
                     &[false, true]
                 } else {
                     &[false]

@@ -3,7 +3,7 @@
 
 use super::{screen, DesktopApp};
 use crate::app::AppError;
-use crate::shell::Outcome;
+use crate::shell::{Effect, Outcome};
 use crate::view::{banners, Target};
 use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::Role;
@@ -80,8 +80,13 @@ impl DesktopApp {
     pub(super) fn on_banner(&mut self, target: &Target, kind: &ActionKind) -> Outcome {
         match (target, kind) {
             (Target::Dismiss(id), ActionKind::Activated) => {
-                self.shell.d.notes.dismiss(*id);
-                Outcome::surfaces()
+                let call = self.shell.note_closed(*id);
+                // (the notification service hears only of what is closed in the sheet)
+                let told = *id == crate::model::suggest::NOTE;
+                Outcome {
+                    effects: told.then_some(Effect::Service(call)).into_iter().collect(),
+                    ..Outcome::surfaces()
+                }
             }
             (Target::NoteAction(id, index), ActionKind::Activated) => {
                 self.shell.note_action(*id, *index)

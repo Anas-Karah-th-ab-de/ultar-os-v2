@@ -151,8 +151,8 @@ fn a_stranger_is_refused_once_the_person_confirmed_the_next_is_accepted() {
         vec![Effect::BeginRecording, Effect::RefuseSpeaker]
     );
     assert_eq!(pipe.phase(), Phase::Listening);
-    // fingerprint or face: the next request passes once
-    pipe.accept_next_speaker();
+    // the person confirmed: the next request passes once
+    pipe.accept_next_speaker(true);
     let again = feed_all(
         &mut pipe,
         &word_then_request(400.0, &word(2_600.0, 1.0, 2.0)),
@@ -164,6 +164,14 @@ fn a_stranger_is_refused_once_the_person_confirmed_the_next_is_accepted() {
         &word_then_request(400.0, &word(2_600.0, 1.0, 2.0)),
     );
     assert_eq!(after[1], Effect::RefuseSpeaker);
+    // a confirmation that ran out counts for nothing
+    pipe.accept_next_speaker(true);
+    pipe.accept_next_speaker(false);
+    let late = feed_all(
+        &mut pipe,
+        &word_then_request(400.0, &word(2_600.0, 1.0, 2.0)),
+    );
+    assert_eq!(late[1], Effect::RefuseSpeaker);
 }
 
 #[test]

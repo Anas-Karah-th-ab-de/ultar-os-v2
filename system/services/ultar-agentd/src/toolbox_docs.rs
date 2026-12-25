@@ -32,7 +32,7 @@ const NOTICE: &str =
 pub const APP_AWAY: &str =
     "the app for this kind of document is not installed on this device or cannot be started; .docx and .xlsx are also read by Ultar Office (office_read) where that is installed";
 const NO_PLACE: &str =
-    "place must be files://<area>/<path>, e.g. files://documents/report.pdf (areas: documents, downloads, desktop, home)";
+    "place must be files://<area>/<path>, e.g. files://documents/report.pdf (areas: documents, downloads, desktop, home, removable/<drive>); find_files finds a file by its name";
 const NO_KIND: &str = "no app here works with this kind of file: .pdf, .xlsx, .csv, .docx and .txt";
 const NO_SEARCH: &str = "only a PDF is searched; read other documents with file_read";
 
@@ -168,9 +168,22 @@ impl BusTools<'_> {
         }
     }
 
+    /// The same for the document at `place`: when it is not there, files of its name are named.
+    fn told_of(&self, place: &str, answer: Result<Told, BusError>) -> Outcome {
+        let missing = matches!(
+            &answer,
+            Err(BusError::Remote(ErrorCode::Service(docs::ERROR_PLACE)))
+        );
+        let (outcome, told) = Self::told(answer);
+        if missing {
+            return (outcome, self.elsewhere(place, &told));
+        }
+        (outcome, told)
+    }
+
     fn file_read(&self, place: &str, part: &str) -> Outcome {
         match read_of(place, part.trim()) {
-            Ok((app, request)) => Self::told(self.look(app, request)),
+            Ok((app, request)) => self.told_of(place, self.look(app, request)),
             Err(why) => done(false, why),
         }
     }
@@ -179,14 +192,12 @@ impl BusTools<'_> {
         if app_of(place) != Some(PDF) {
             return done(false, NO_SEARCH);
         }
-        Self::told(self.look(
-            PDF,
-            Request {
-                action: "search".to_owned(),
-                place: place.to_owned(),
-                args: vec![("words".to_owned(), words.to_owned())],
-            },
-        ))
+        let search = Request {
+            action: "search".to_owned(),
+            place: place.to_owned(),
+            args: vec![("words".to_owned(), words.to_owned())],
+        };
+        self.told_of(place, self.look(PDF, search))
     }
 
     /// Opens the document in its app; `page` only for a PDF.
@@ -292,6 +303,7 @@ mod tests {
                 (_, "open" | "go_to_page") => "file_open",
                 (PDF, "search") => "file_search",
                 (PDF, "find_documents") => "find_documents",
+                (PDF, "find_files") => "find_files",
                 (_, "copy_text" | "read_range" | "read_text") => "file_read",
                 (_, "write_range") => "sheet_write",
                 (_, "add_sheet") => "sheet_add",
@@ -302,7 +314,7 @@ mod tests {
             let tool = find(tool).unwrap();
             let risk = match action.way {
                 Way::Window => Risk::Changes,
-                Way::Look | Way::Find => Risk::Reads,
+                Way::Look | Way::Find | Way::Files => Risk::Reads,
                 Way::Change => Risk::Dangerous,
             };
             assert_eq!(

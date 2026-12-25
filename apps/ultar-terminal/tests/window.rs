@@ -7,7 +7,7 @@ use ultar_terminal::app::Terminal;
 use ultar_ui::event::{Event, Key, Modifiers};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
-use ultar_ui::ui::Ui;
+use ultar_ui::ui::{Role, Ui};
 use ultar_ui::Size;
 
 fn term(name: &str) -> (Terminal, PathBuf) {
@@ -38,6 +38,25 @@ fn arabic_commands_show_their_output_and_the_history_walks() {
     t.key(up).unwrap();
     t.submit("امسح").unwrap();
     assert!(t.lines().is_empty());
+    let _ = std::fs::remove_dir_all(home);
+}
+
+/// OFFEN-PLAN 5.2a: the output is pixels; the screen reader and the helper get its lines.
+#[test]
+fn the_output_is_read_line_by_line() {
+    let (mut t, home) = term("said");
+    t.submit("أنشئ مجلد").unwrap();
+    t.submit("اعرض").unwrap();
+    t.draw().unwrap();
+    let tree = t.ui.a11y_tree();
+    let output = tree.iter().find(|n| n.role == Role::Document).unwrap().id;
+    let lines: Vec<String> = tree
+        .iter()
+        .filter(|n| n.id == output && n.part.is_some())
+        .map(|n| n.name.as_ref().unwrap().resolve(t.ui.translator()))
+        .map(|name| name.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect();
+    assert!(lines.iter().any(|l| l == "مجلد/"), "{lines:?}");
     let _ = std::fs::remove_dir_all(home);
 }
 

@@ -53,6 +53,7 @@ mod tests {
             ready,
             model: "m".into(),
             class,
+            loading: false,
         }
     }
 

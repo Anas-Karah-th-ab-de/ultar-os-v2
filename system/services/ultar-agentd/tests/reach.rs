@@ -4,6 +4,7 @@
 //! are open, and what the helper did.
 
 mod log_sink;
+mod stand_ins;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -16,7 +17,7 @@ use ultar_bus::messages::settings::{
     Changed, Get, GetReply, ItemInfo, ItemKind, ListReply, ListRequest, PanelInfo, RiskInfo,
     ScopeInfo, Set, SetReply, SettingValue,
 };
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::{BusError, Call, Client, ErrorCode, Text, TextArg, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -26,7 +27,7 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
 subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state", "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "capture.focus", "llm.see", "call.text"]
+call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "sysdialog.consent", "capture.screenshot", "capture.region", "capture.at", "capture.look", "capture.focus", "llm.see", "call.text"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -58,6 +59,8 @@ struct Seen {
     /// The settings service is not there yet when it is asked for that the first time.
     late: AtomicBool,
     asked_to_confirm: Mutex<Vec<String>>,
+    /// How: `authenticate` (an administrator's password) or `consent`.
+    asked_how: Mutex<Vec<String>>,
     /// What the dialogs named besides the action (receiver, words).
     named: Mutex<Vec<Vec<TextArg>>>,
     /// The messages the call service was asked to send.
@@ -108,48 +111,15 @@ struct Bench {
     seen: Arc<Seen>,
 }
 
-fn serve_capture(world: &World, seen: &Arc<Seen>) {
-    use ultar_bus::messages::capture::{
-        FocusReply, LookOutcome, LookReply, TextOutcome, TextReply,
-    };
-    use ultar_bus::messages::ocr::TextLine;
-    let s = seen.clone();
-    world.serve("system.stand_in", "capture", move |request| {
-        match request.method() {
-            // the screen's text (the compositor blacked out what is not the helper's to see)
-            "text" => {
-                s.captured.store(true, Ordering::SeqCst);
-                let line = TextLine {
-                    text: "Invoice 42".into(),
-                    ..TextLine::default()
-                };
-                let outcome = TextOutcome::Lines(vec![line]);
-                let _ = request.reply(&TextReply { outcome });
-            }
-            "focus" => {
-                let _ = request.reply(&FocusReply {
-                    app: "org.ultar.office".into(),
-                    title: "Invoice".into(),
-                });
-            }
-            // no model that sees pictures here: the picture is taken but nobody describes it
-            "look" => {
-                let outcome = LookOutcome::Failed;
-                let _ = request.reply(&LookReply { outcome });
-            }
-            _ => {}
-        }
-    });
-}
-
 /// The system dialog: notes what it was asked to name, and answers as the person does.
 fn serve_dialog(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
-        if let Ok(ask) = request.decode::<Authenticate>() {
+        if let Ok(ask) = ultar_svckit::testkit::dialog_asked(&request) {
             let asked = ask.clone();
             s.named.lock().unwrap().push(ask.action.args.clone());
             s.asked_to_confirm.lock().unwrap().push(ask.action.key);
+            s.asked_how.lock().unwrap().push(request.method().to_owned());
             let result = if s.confirm.load(Ordering::SeqCst) {
                 AuthResult::Authorized
             } else {
@@ -195,6 +165,7 @@ fn own_model() -> LlmState {
         ready: true,
         model: "own".into(),
         class: ModelClass::Small,
+        loading: false,
     }
 }
 
@@ -212,7 +183,8 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
         ..Seen::default()
     });
     serve_model(&world, &seen);
-    serve_capture(&world, &seen);
+    let captured = seen.clone();
+    stand_ins::serve_capture(&world, move || captured.captured.store(true, Ordering::SeqCst));
     serve_call(&world, &seen);
     let s = seen.clone();
     world.serve("system.stand_in", "settings", move |request| {
@@ -332,6 +304,8 @@ fn the_helper_changes_any_setting_but_not_its_own_and_asks_before_a_sensitive_on
         *b.seen.asked_to_confirm.lock().unwrap(),
         ["agent.action.setting_set", "agent.action.setting_set"]
     );
+    // the settings of such a panel are an administrator's matter: with the password
+    assert_eq!(*b.seen.asked_how.lock().unwrap(), ["authenticate"; 2]);
     let flag = SettingValue::Flag(true);
     assert_eq!(
         *b.seen.set.lock().unwrap(),
@@ -459,6 +433,8 @@ fn the_person_allows_seeing_the_screen_and_consents_before_each_look() {
         .lock()
         .unwrap()
         .contains(&"agent.action.see_screen".to_owned()));
+    let how = b.seen.asked_how.lock().unwrap().clone();
+    assert!(how.iter().all(|h| h == "consent"), "no password: {how:?}");
     // With the consent: the screen is captured.
     b.seen.confirm.store(true, Ordering::SeqCst);
     wait_outcome(&b, &script, StepOutcome::Done);

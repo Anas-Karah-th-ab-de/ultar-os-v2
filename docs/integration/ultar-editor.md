@@ -53,6 +53,9 @@ Reiter; mehrere Fenster zugleich sind erlaubt.
   Mal kommt die Frage).
 - **Änderung von außen:** verglichen werden Zeitmarke, Größe und bis 256 MiB eine Prüfsumme des Inhalts. Grenze: eine
   Datei, die nur zum Schreiben übergeben wurde, lässt sich nicht lesen; dort zählen nur Zeit und Größe.
+- **Bildschirmleser und Helfer** (seit 24.12.2026): der Text ist selbst gezeichnet, deshalb sagt das Fenster die
+  sichtbaren Zeilen mit Schreibmarke (`Ui::set_picture_text`, `docs/COMPOSITOR.md` §2a); Test
+  `tests/said.rs`.
 
 ## Prüfung
 

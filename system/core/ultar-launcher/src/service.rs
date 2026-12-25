@@ -54,7 +54,7 @@ const START_THREADS: usize = 4;
 /// Starts that may wait for a free start thread.
 const START_QUEUE: usize = 16;
 /// The app whose window is the picker of files (`launcher.pick`).
-const PICKER_APP: &str = "files";
+pub(crate) const PICKER_APP: &str = "files";
 
 /// Answers `launcher.start` on threads of their own, so a slow cell start
 /// never holds up `stop`, `list` or `revoke` on the bus thread (review
@@ -253,6 +253,7 @@ fn start(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ultar
         if let (Ok(_), Some(uri)) = (&started, &opening.uri) {
             let identity = crate::rightsfile::bus_identity(app);
             launcher.handover.opened_with(&identity, uri);
+            launcher.say_used();
         }
         started.map_err(code)
     })
@@ -316,6 +317,7 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
             Ok(picked) => {
                 launcher.picker_done(&picked.ticket);
                 launcher.handover.picked(&picked);
+                launcher.say_used();
             }
             Err(ultar_bus::BusError::Lagged(_) | ultar_bus::BusError::Malformed) => {}
             Err(_) => return,
@@ -409,9 +411,9 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
                 let _ = request.fail(ErrorCode::PermissionDenied);
                 return;
             }
-            return launcher
-                .handover
-                .answer(request, &|uri| start_picker(launcher, &caller, uri));
+            let picker = |uri: &str| start_picker(launcher, &caller, uri);
+            launcher.handover.answer(request, &picker);
+            return launcher.say_used();
         }
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
         | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {

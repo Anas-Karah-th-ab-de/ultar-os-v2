@@ -296,11 +296,17 @@ fn a_no_in_the_system_dialog_keeps_everything_out() {
     );
 }
 
-/// The model of a device: announces itself and answers with the prompt turned around.
+/// The model of a device: announces itself and answers with the prompt turned around; `hang` it
+/// never answers (it is still loading).
 fn model(d: &Device) -> Client {
     use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
-    d.world.serve("system.llm", "llm", |request| {
+    let mut loading = Vec::new();
+    d.world.serve("system.llm", "llm", move |request| {
         if let Ok(ask) = request.decode::<Complete>() {
+            if ask.prompt == "hang" {
+                loading.push(request);
+                return;
+            }
             let text = ask.prompt.chars().rev().collect();
             let _ = request.reply(&Completion::of(Ok(text)));
         }
@@ -310,19 +316,19 @@ fn model(d: &Device) -> Client {
         ready: true,
         model: "test".into(),
         class: ModelClass::Medium,
+        loading: false,
     };
     llm.publish(&state).unwrap();
     llm
 }
 
-#[test]
-fn a_device_without_a_model_lets_a_paired_device_think_once_it_may() {
-    use ultar_bus::messages::mesh::{Right, SetRights};
-    use ultar_bus::messages::mesh_model::{Models, Think};
+/// A phone and a paired desk that announced its model (and has not lent it yet); the desk's id.
+fn beside_a_model(tag: &str) -> (Device, Device, Client, String) {
+    use ultar_bus::messages::mesh_model::Models;
     let (port_a, port_b) = (free_port(), free_port());
-    let b = device("meshm-b", "Desk", port_b, None);
-    let a = device("meshm-a", "Phone", port_a, Some(port_b));
-    let _llm = model(&b);
+    let b = device(&format!("{tag}-b"), "Desk", port_b, None);
+    let a = device(&format!("{tag}-a"), "Phone", port_a, Some(port_b));
+    let llm = model(&b);
     let peer = switch_on(&a, &b);
     report_document(&a);
     pair_and_send(&a, &b, &peer);
@@ -333,14 +339,12 @@ fn a_device_without_a_model_lets_a_paired_device_think_once_it_may() {
         !lenders.is_empty()
     }));
     assert_eq!(lenders[0].name, "Desk");
-    let think = Think {
-        device: None,
-        system: "rules".into(),
-        prompt: "abc".into(),
-        max_tokens: 16,
-    };
-    // …but may not use it before the desk allows it.
-    assert!(!call(&a.shell, &think).unwrap().ok);
+    (a, b, llm, peer)
+}
+
+/// The desk lends its model to the phone.
+fn lend(b: &Device) {
+    use ultar_bus::messages::mesh::{Right, SetRights};
     let state_b = b.shell.subscribe::<MeshState>().unwrap();
     let phone = state_b.recv_timeout(WAIT).unwrap().peers[0].id.clone();
     let rights = vec![Right::Handoff, Right::Files, Right::Clipboard, Right::Model];
@@ -349,7 +353,45 @@ fn a_device_without_a_model_lets_a_paired_device_think_once_it_may() {
         rights,
     };
     assert_eq!(call(&b.shell, &grant).unwrap(), Done { ok: true });
-    let thought = call(&a.shell, &think).unwrap();
+}
+
+fn think(prompt: &str) -> ultar_bus::messages::mesh_model::Think {
+    ultar_bus::messages::mesh_model::Think {
+        device: None,
+        system: "rules".into(),
+        prompt: prompt.into(),
+        max_tokens: 16,
+    }
+}
+
+#[test]
+fn a_device_without_a_model_lets_a_paired_device_think_once_it_may() {
+    let (a, b, _llm, peer) = beside_a_model("meshm");
+    // …but may not use it before the desk allows it.
+    assert!(!call(&a.shell, &think("abc")).unwrap().ok);
+    lend(&b);
+    let thought = call(&a.shell, &think("abc")).unwrap();
     assert!(thought.ok);
     assert_eq!((thought.text.as_str(), thought.by), ("cba", peer));
+}
+
+/// A model that loads there is waited for (`mesh_model::answer_time`), a device that is gone is
+/// not: the answer is "no" soon after.
+#[test]
+fn a_lender_that_goes_away_while_it_loads_is_not_waited_for() {
+    let (a, mut b, _llm, _) = beside_a_model("meshg");
+    lend(&b);
+    let begun = std::time::Instant::now();
+    let shell = &a.shell;
+    let (thought, waited) = std::thread::scope(|scope| {
+        let wait = Duration::from_secs(120);
+        let asked = scope.spawn(move || (shell.call(&think("hang"), wait), begun.elapsed()));
+        // still loading: nothing is said
+        std::thread::sleep(Duration::from_secs(4));
+        assert!(!asked.is_finished());
+        b._daemon.crash();
+        asked.join().unwrap()
+    });
+    assert!(!thought.unwrap().ok);
+    assert!(waited < Duration::from_secs(45), "waited {waited:?}");
 }
