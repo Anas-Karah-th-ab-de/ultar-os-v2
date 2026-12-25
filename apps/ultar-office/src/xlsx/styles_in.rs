@@ -274,3 +274,23 @@ pub(super) fn read_styles(bytes: &[u8]) -> Vec<CellStyle> {
     let fills = styles_fills(&x, &theme);
     styles_cell_xfs(&x, &num_fmts, &fonts, &fills)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A conditional format brings a number format of its own, often under a number the cells
+    /// use as well: their dates stay dates. "General" is no format.
+    #[test]
+    fn formats_of_conditions_are_none_of_the_cells() {
+        let own = r#"<numFmts><numFmt numFmtId="164" formatCode="General"/></numFmts>"#;
+        let foreign = r#"<dxfs><dxf><numFmt numFmtId="14" formatCode="0.0"/></dxf></dxfs>"#;
+        for (first, wanted) in [(own, 1), ("", 0)] {
+            let xml = format!("<styleSheet>{first}{foreign}</styleSheet>");
+            let map = styles_num_fmts(xml.as_bytes());
+            assert_eq!(map.len(), wanted, "{map:?}");
+            assert_eq!(num_fmt_code(14, &map), "dd.mm.yyyy");
+            assert_eq!(num_fmt_code(164, &map), "");
+        }
+    }
+}

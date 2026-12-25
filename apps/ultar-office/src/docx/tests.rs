@@ -182,3 +182,46 @@ fn a_picture_is_announced_as_what_it_is() {
         assert!(types.contains(&said), "{name}: {types}");
     }
 }
+
+/// A document whose body is `body`, as another program may have written it.
+fn foreign(body: &str) -> Vec<u8> {
+    let xml = format!(
+        r#"<w:document xmlns:w="w" xmlns:m="m" xmlns:a="a"><w:body>{body}</w:body></w:document>"#
+    );
+    zip_write(&[("word/document.xml", xml.as_bytes())]).unwrap()
+}
+
+#[test]
+fn hyphens_kept_as_elements_are_letters_of_the_text() {
+    let run = "<w:t>E</w:t><w:noBreakHyphen/><w:t>Mail, Zu</w:t><w:softHyphen/><w:t>cker</w:t>";
+    let d = read(&foreign(&format!("<w:p><w:r>{run}</w:r></w:p>"))).unwrap();
+    let text: Vec<_> = d.paras().map(Para::text).collect();
+    assert_eq!(text, ["E\u{2011}Mail, Zu\u{ad}cker"]);
+}
+
+/// Every part the model has no place for is named; what Word writes without a meaning is not.
+#[test]
+fn each_part_that_gets_lost_has_its_own_name() {
+    let run = |props: &str| format!("<w:p><w:r><w:rPr>{props}</w:rPr><w:t>x</w:t></w:r></w:p>");
+    for (body, lost) in [
+        ("<w:p><m:oMath><m:r/></m:oMath></w:p>".to_owned(), "math"),
+        (run(r#"<w:vertAlign w:val="superscript"/>"#), "raised"),
+        (run(r#"<w:rFonts w:ascii="Amiri"/>"#), "fonts"),
+        (run("<w:vanish/>"), "hidden_text"),
+        (run(r#"<w:bdr w:val="single"/>"#), "borders"),
+        ("<w:p><w:r><w:sym/></w:r></w:p>".to_owned(), "symbols"),
+        (r#"<w:p><a:srcRect l="2500"/></w:p>"#.to_owned(), "picture_crop"),
+        ("<w:sdt><w:p/></w:sdt>".to_owned(), "fields"),
+    ] {
+        assert_eq!(lossy_features(&foreign(&body)), [lost], "{body}");
+        assert!(FEATURES.contains(&lost));
+    }
+    for body in [
+        run(r#"<w:vertAlign w:val="baseline"/><w:vanish w:val="0"/>"#),
+        run(r#"<w:rFonts w:hint="eastAsia"/>"#),
+        run(r#"<w:rFonts w:ascii="Calibri"/>"#),
+        r#"<w:p><a:srcRect/><a:srcRect l="0" r="0%"/></w:p>"#.to_owned(),
+    ] {
+        assert_eq!(lossy_features(&foreign(&body)), [""; 0], "{body}");
+    }
+}

@@ -263,15 +263,15 @@ impl Table {
         }
         let (from, to) = rows.unwrap_or(data);
         let all = (0, self.columns.len().checked_sub(1)?);
-        let left = columns.first().map_or(all.0, |c| *c); // physical
-        let right = columns.last().map_or(all.1, |c| *c); // physical
+        let first_col = columns.first().map_or(all.0, |c| *c);
+        let last_col = columns.last().map_or(all.1, |c| *c);
         // (the row of the formula goes along when the formula is copied, everything else stays)
         let fixed = if areas.iter().any(|a| a == "#this row") { "" } else { "$" };
         let cell = |row: u32, col: usize| {
             let col = col_name(self.first_col + col as u32);
             format!("${col}{fixed}{}", row + 1)
         };
-        let (a, b) = (cell(from, left), cell(to, right));
+        let (a, b) = (cell(from, first_col), cell(to, last_col));
         Some(if a == b { a } else { format!("{a}:{b}") })
     }
 

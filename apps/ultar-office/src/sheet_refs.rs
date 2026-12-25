@@ -282,7 +282,7 @@ pub fn insert_refs(formula: &str, home: &str, target: &str, axis: Axis, at: u32,
         c.with(axis, if i >= at { (i + n).min(max - 1) } else { i })
     };
     map_refs(formula, &mut |t| {
-        if !same_sheet(t, home, target) || t.whole.is_some_and(|lines| lines != axis) {
+        if !same_sheet(t, home, target) {
             return None;
         }
         Some(render(t, up(t.a), t.b.map(up)))
@@ -293,7 +293,7 @@ pub fn insert_refs(formula: &str, home: &str, target: &str, axis: Axis, at: u32,
 pub fn delete_refs(formula: &str, home: &str, target: &str, axis: Axis, at: u32, n: u32) -> String {
     let (at, n) = (i64::from(at), i64::from(n));
     map_refs(formula, &mut |t| {
-        if !same_sheet(t, home, target) || t.whole.is_some_and(|lines| lines != axis) {
+        if !same_sheet(t, home, target) {
             return None;
         }
         let Some(b) = t.b else {
