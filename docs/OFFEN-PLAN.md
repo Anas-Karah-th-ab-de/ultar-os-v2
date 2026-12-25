@@ -5,8 +5,8 @@ Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: alle, die am Projekt ar
 Die **einzige** Liste offener Arbeit. Was fertig ist, steht in [STAND.md](STAND.md). Nummern sind fest: Code und Commits verweisen
 darauf, eine Nummer wird nie neu vergeben. Ausführliche Fassung mit Vorgeschichte: [Archiv](archiv/OFFEN-PLAN.md).
 
-**161 offene Punkte:** 97 brauchen nur noch den Lauf am Gerät, 19 fehlende Hardware, 19 den Inhaber, 26 sind in Arbeit.
-Dazu 6 nach 1.0 oder zurückgestellt; 44 der 211 Punkte vom 24.12.2026 sind erledigt. Stand: 25.12.2026.
+**162 offene Punkte:** 99 brauchen nur noch den Lauf am Gerät, 19 fehlende Hardware, 19 den Inhaber, 25 sind in Arbeit.
+Dazu 7 nach 1.0 oder zurückgestellt; 44 der 211 Punkte vom 24.12.2026 sind erledigt. Stand: 25.12.2026.
 
 ## In Arbeit
 
@@ -92,6 +92,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 3.25 | Der Selbsttest über die Ferne schreibt sein Protokoll laufend mit, und ein Programm sagt danach, ob er zu Ende kam und wo er stand. Es fehlt ein Lauf am Gerät. | mittel | QEMU | Gerät |
 | 3.26 | Ohne Bildschirm startet Ultar trotzdem mit allen Diensten und dem Fernzugriff; ein später angesteckter Bildschirm übernimmt das Bild. Am Gerät fehlt der Start ohne Monitorkabel; dafür muss jemand das Kabel ziehen und wieder stecken. | hoch | QEMU | Gerät |
 | 3.27 | Jeder Prozess zeigt seinen wahren Besitzer, und jede Platte hat eine eigene Nummer; „df“ findet so den richtigen Ort. Am Gerät fehlen zwei Zeilen eines Skripts, das ohne Handgriff läuft (`sh geraet-kern.sh .`, Zeilen „3.27“). | mittel | QEMU | Gerät |
+| 3.29 | Der Planer des ersten Prozessors läuft noch auf dem Stapel der Firmware, der keine Schutzseite hat (N-35); die übrigen Prozessoren haben eine. Der Umzug auf einen eigenen Stapel fehlt. | niedrig | in Arbeit | – |
 
 ### 4. Treiber
 
@@ -103,8 +104,8 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 4.2b | Der Bluetooth-Dienst wacht in Ruhe viel seltener auf: gemessen 23-mal je Sekunde statt 125-mal, die gefundene Ursache dafür ist seitdem behoben. Es fehlt die Messung danach (Ziel: höchstens einmal je Sekunde). | niedrig | Gerät | Gerät |
 | 4.3b | Der Beitritt zum WLAN sucht seit Dezember ein zweites Mal, wenn das Netz beim ersten Mal nicht zu sehen war. Es fehlt die Nachmessung am Gerät: 48 Beitritte hintereinander. | niedrig | Linux | Gerät |
 | 4.3c | 5 GHz wird bevorzugt, 802.11ac mit 80 MHz ist gebaut. Es fehlt ein Gerätelauf, der Kanal, Breite und Tempo belegt (`netz-geraet.sh lesen`, `tempo`). | niedrig | Linux | Gerät |
-| 4.3d | Eine schwache WLAN-Verbindung sucht nebenbei und wechselt zum besseren Zugangspunkt desselben Netzes, die Adresse bleibt; ab Werk aus. Es fehlt der Lauf mit zwei echten Zugangspunkten. | niedrig | Linux | Gerät |
-| 4.3e | 802.11ax mit 80 und 160 MHz, Stromsparen mit Schalter und die Regeln des Landes werden gerade gebaut; ab Werk aus, bis es am Gerät belegt ist. | niedrig | in Arbeit | – |
+| 4.3d | Eine schwache WLAN-Verbindung sucht nebenbei und wechselt zum besseren Zugangspunkt desselben Netzes, die Adresse bleibt; ab Werk aus. Unter Linux mit zwei Zugangspunkten belegt (Wechsel nach 16 s, Daten gehen weiter). Es fehlt der Lauf mit zwei echten Zugangspunkten. | niedrig | Linux | Gerät |
+| 4.3e | Zwei Schalter, beide ab Werk aus: Stromsparen fürs WLAN (die Karte schläft zwischen den Baken) und die Regeln des Landes (Suche, Kanalbreite und eigenes WLAN folgen dem Land, das die Karte erkennt). Dazu nennt das System, was ein Zugangspunkt mit 802.11ax böte. Es fehlt der Lauf an der echten Karte: `netz-geraet.sh land` geht ohne Kennwort, `netz-geraet.sh sparen` braucht eine Verbindung. | niedrig | Linux | Gerät |
 | 4.3f | Die WLAN-Karte kann ein eigenes Netz anbieten: Anmeldung mit WPA2 und WPA3, Gäste getrennt voneinander; ab Werk aus. Der Dienst ist gegen Linux und eine fremde Gegenstelle belegt, der Treiber an der nachgebildeten Karte. Es fehlt der erste Lauf an der echten Karte (`netz-geraet.sh hotspot`). | niedrig | Linux | Gerät |
 | 4.3l | Eingehende Verbindungen über WLAN kamen am 12.12. am Gerät an. Zum Schließen fehlt ein zweiter Lauf auf dem heutigen Stand. | niedrig | Gerät | Gerät |
 | 4.3m | Kabel und WLAN zugleich: Ursache gefunden und behoben (WLAN galt kurz als getrennt), Wege je Netz geprüft. Es fehlt der Lauf am Gerät mit beidem zugleich (`netz-geraet.sh lesen`). | mittel | QEMU | Gerät |
@@ -123,7 +124,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 4.16 | Von der Taste bis zum Bild vergehen in der virtuellen Maschine im Mittel 23 ms, und stürzt die Sperre ab, ist nie der Schreibtisch zu sehen. Es fehlt die Messung am Gerät (tastebild). | niedrig | QEMU | Gerät |
 | 4.19 | Kameras, die nur unkomprimierte Bilder liefern, gehen jetzt auch im Anruf. Für den Nachweis fehlt eine solche USB-Kamera am Testrechner. | niedrig | QEMU | Hardware |
 | 4.21 | Das Abbild bringt die Firmware für Grafik, WLAN und KI-Einheit mit. Es fehlt eine letzte Ablesung am Gerät mit dem Auslieferungsabbild (geraet-treiber.sh 4.21). | mittel | Gerät | Gerät |
-| 4.22 | Netzkarten und Platten vieler anderer Rechner sind gebaut (Realtek 1 Gbit, IDE, älterer Ton). Für den Nachweis fehlt eine Realtek-Karte RTL8168. Karten mit 2,5 und 5 Gbit und schnelleres IDE kommen nach 1.0. | niedrig | QEMU | Hardware |
+| 4.22 | Netzkarten und Platten vieler anderer Rechner sind gebaut (Realtek 1 Gbit, IDE, älterer Ton samt Mikrofon). Für den Nachweis fehlt eine Realtek-Karte RTL8168. Karten mit 2,5 und 5 Gbit und schnelleres IDE kommen nach 1.0. | niedrig | QEMU | Hardware |
 
 ### 5. Helfer
 
@@ -190,9 +191,9 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 7.18 | Platten, USB, Ton und Netzkarten starten nach einem Hänger von selbst neu, und gemeldete Fehler der Steckkarten führen zu Neustart oder Loslassen. Es fehlt der Lauf am Gerät. | mittel | QEMU | Gerät |
 | 7.20 | Der Netzweg, an dem Tor hängen blieb, ist behoben. Es fehlt der Lauf mit dem Browser am Gerät; das Skript dafür stellt Tor ein, wartet auf die Verbindung und stellt zurück (`tor-geraet.sh`). | mittel | QEMU | Gerät |
 | 7.22 | Der Angriffsvergleich mit Ubuntu misst jetzt auch dasselbe Angriffsprogramm als Linux-Programm in seiner Zelle: 17 Angriffe, keiner kommt durch. Es fehlen ein gemeinsamer Lauf mit den laufenden Diensten und Ubuntu Desktop als dritte Spalte. | mittel | in Arbeit | – |
-| 7.23 | Alle Befunde der Sicherheitsprüfung sind behoben, jede heikle Stelle im Kern steht mit Begründung in einem Verzeichnis. Es fehlt eine zweite Person, die diese 1006 Stellen liest und unterschreibt. | mittel | Linux | Inhaber |
+| 7.23 | Alle Befunde der Sicherheitsprüfung sind behoben, jede heikle Stelle im Kern steht mit Begründung in einem Verzeichnis. Es fehlt eine zweite Person, die diese 1023 Stellen liest und unterschreibt. | mittel | Linux | Inhaber |
 | 7.24 | Die meisten Treiber laufen auf Wunsch als eigenes Programm ohne Kernrechte, mit Rückfall und Neustart nach einem Absturz. Der Weg, das ab Werk einzuschalten, ist gebaut und beschrieben; es fehlt je Treiber der Lauf am Gerät (geraet-treiberprozess.sh, zuerst WLAN und Ton). Die Intel-Grafik bleibt im Kern, die Gründe stehen im Fachdokument. | hoch | QEMU | Gerät |
-| 7.29 | Der ganze Weg einer Veröffentlichung läuft mit Wegwerfschlüsseln bis kurz vor den Tag; die Anleitung für den Inhaber ist eine Seite (docs/RELEASE-ANLEITUNG.md). Es fehlt der Tag v0.9.10-rc1 des Inhabers und danach die Abnahme am Gerät. | hoch | Linux | Inhaber |
+| 7.29 | Der ganze Weg einer Veröffentlichung läuft mit Wegwerfschlüsseln bis kurz vor den Tag; die Anleitung für den Inhaber ist eine Seite (docs/archiv/RELEASE-ANLEITUNG.md). Es fehlt der Tag v0.9.10-rc1 des Inhabers und danach die Abnahme am Gerät. | hoch | Linux | Inhaber |
 | 7.30 | Nachweise, Bedrohungsmodell und Prüfpaket sind vollständig. Es fehlt eine Prüfung durch jemanden von außen. | hoch | CI | Inhaber |
 | 7.31 | Treiber erholen sich nach Absturz und Speicherfehlern, am Gerät für USB, Ton, WLAN und LAN belegt. Es fehlen der Lauf aller Treiberprozesse über 24 Stunden und unter gleichzeitiger Last von Grafik, KI-Einheit und WLAN. | hoch | Gerät | Gerät |
 | 7.32 | Volle Geräteprüfung: Installation, Updates, Rückfall, Angriff von außen und Sicherheitsschalter bestanden. Es fehlt der 72-Stunden-Lauf auf dem endgültigen Stand. | hoch | Gerät | Gerät |
@@ -226,7 +227,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 9.7a | Bilder und Medien laufen am Gerät: eine MP3 spielt, bei einem nicht unterstützten Film (VP9) steht der Grund da, und das leere Medien-Fenster hat jetzt „Öffnen…“. Am Gerät noch zu prüfen: ein Bild öffnen und seinen Text lesen, ein MP4 mit Ton. | niedrig | Gerät | Gerät |
 | 9.7c | Untertitel als Text gehen (Datei daneben, Spuren in MP4, MKV und WebM). Es fehlen Untertitel, die als Bilder im Film liegen (PGS von Blu-ray, VobSub von DVD); das ist als Nächstes dran. | niedrig | in Arbeit | – |
 | 9.8a | RAR-Archive mit sehr großem Wörterbuch gehen auf, solange der Speicher der App reicht; sonst heißt es „braucht mehr Speicher“ statt „beschädigt“. Am Gerät fehlt ein Entpacken mit so einem Archiv. | niedrig | QEMU | Gerät |
-| 9.8b | „Packen…“ macht ZIP, 7z und tar.zst, auf Wunsch mit Kennwort und in Teilen; andere Programme lesen die Archive. Offen ist noch die Messung, ob ein großer Ordner als 7z in den Speicher der App passt. | niedrig | in Arbeit | – |
+| 9.8b | „Packen…“ macht ZIP, 7z und tar.zst, auf Wunsch mit Kennwort und in Teilen; andere Programme lesen die Archive. Ein großer Ordner bleibt beim Packen im Speicher der App: 10 Filme zu 120 MB brauchen als 7z 100 MB, als tar.zst 25 MB, als ZIP 5 MB (Grenze 384 MB). Es fehlt ein Blick am Gerät. | niedrig | Linux | Gerät |
 | 9.9a | „Sicher löschen“ für ganze Platten: Die Platte löscht sich selbst, vernichtet ihren Schlüssel oder wird überschrieben; nie die Startplatte oder eine mit deinen Daten. Zwei der Wege (NVMe Sanitize, ATA Secure Erase) lassen sich nur an einer echten Platte prüfen, die dabei leer wird. | niedrig | QEMU | Hardware |
 | 9.9b | Ein Stick lässt sich mit Kennwort verschlüsseln, fragt beim Einstecken danach und geht auch unter Linux auf; beim Formatieren wird der alte Schlüssel vernichtet. Am Gerät fehlt ein Stick, der dafür leer werden darf. | niedrig | QEMU | Gerät |
 | 9.9c | „Datenträger“ zeigt eingebaute Platten mit Zustand und Partitionen; ein Verwalter kann sie nach Kennwort ändern, die Startplatte und die mit deinen Daten nicht. Am Gerät fehlt der Blick auf Zustand und Partitionen. | niedrig | QEMU | Gerät |
@@ -302,6 +303,7 @@ Was Release 1 davon zusagt, entscheidet der Inhaber (B36).
 |---|---|
 | 1.11 | Die Prüfungen eines Zugs laufen jetzt nebeneinander, jeder Bau entsteht einmal je Rechner, kurze Jobs haben einen eigenen Platz, und ein roter Lauf nennt gleich alle Fehler. Der erste Lauf dieser Art dauerte auf leeren, stark belasteten Rechnern 79 Minuten (vorher 77 bis 90); es fehlt die Messung an einem gewöhnlichen Zug (erwartet rund 44 Minuten). |
 | 4.2c | Musik und Gespräche über Bluetooth-Kopfhörer kommen nach 1.0; Ultar zeigt solange „kein Ton“ an. |
+| 4.3n | Senden mit 802.11ax (80 und 160 MHz) und A-MSDU im A-MPDU (bisher Teil von 4.3e) kommen nach 1.0: Die Karte braucht dafür Befehle, die mit ihr noch niemand aufgezeichnet hat, und geratene lassen ihre Firmware abstürzen. Weg: am G1 unter Ubuntu eine Verbindung mit 802.11ax mitschreiben, dann bauen. |
 | 4.18 | Telefonieren über das Samsung-Modem (A30) ist eingefroren; geprüft ist es nur mit einem nachgebildeten Modem. |
 | 7.10b | Zurückgestellt: der Bildstrom der Kamera reicht so für 30 Bilder je Sekunde ohne Verlust. |
 | 7.28 | Kein Test bleibt mehr ohne Lauf, und zu jedem Tor gibt es einen eingebauten Fehler, der es rot machen muss. Es fehlen 20 grüne Läufe hintereinander, 14 grüne Nächte und der erste Wochenlauf der eingebauten Fehler. |
