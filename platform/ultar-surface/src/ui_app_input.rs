@@ -7,7 +7,7 @@ use crate::client::ClientError;
 use crate::proto::Request;
 use std::time::{Duration, Instant};
 use ultar_ui::event::{Action, Event as UiEvent, Key, Modifiers};
-use ultar_ui::finger::{Finger, Rested};
+use ultar_ui::finger::{Act, Finger, Rested};
 
 /// How long a window waits for the compositor's answer to [`UiWindow::activation_token`].
 const TOKEN_WAIT: Duration = Duration::from_millis(300);
@@ -97,20 +97,19 @@ impl UiWindow {
 
     /// The app draws a picture itself and knows the pointer alone: what a finger does on it
     /// comes with [`UiWindow::take_pointer_events`] as well – a tap as a click, a moving finger as
-    /// the wheel, one that rested as `rested` says. Without this, and without
+    /// the wheel, one that rested as `rested` says. `turn`: how far one turn of the wheel moves
+    /// the picture (points); an app may say it every time round. Without this, and without
     /// [`UiWindow::take_touch_events`], a finger does nothing in the picture.
-    pub fn set_finger(&mut self, rested: Rested) {
-        self.app.hand = Some(Finger::new(rested));
+    pub fn set_finger(&mut self, rested: Rested, turn: f32) {
+        let new = || Finger::new(rested);
+        self.app.hand.get_or_insert_with(new).set_turn(turn);
     }
 
     /// Pointer presses, releases, scrolls and moves with a button held since the last call,
     /// oldest first (the widget tree handled them too). An app that draws a picture itself
     /// (the editor's text) places its caret and selection with them.
     pub fn take_pointer_events(&mut self) -> Vec<UiEvent> {
-        let hand = self.app.hand.as_mut();
-        for act in hand.map_or_else(Vec::new, |h| h.rests(Instant::now())) {
-            self.app.keep_pointer(act.event());
-        }
+        self.app.finger_did(|hand| hand.rests(Instant::now()));
         std::mem::take(&mut self.app.pointer_events)
     }
 
@@ -215,10 +214,8 @@ impl UiWindow {
                 self.app.touch_events.remove(0);
             }
             self.app.touch_events.push(*event);
-            let hand = self.app.hand.as_mut();
-            for act in hand.map_or_else(Vec::new, |h| h.touch(event, Instant::now())) {
-                self.app.keep_pointer(act.event());
-            }
+            let now = Instant::now();
+            self.app.finger_did(|hand| hand.touch(event, now));
             return;
         }
         self.app.keep_pointer(*event);
@@ -226,6 +223,17 @@ impl UiWindow {
 }
 
 impl AppInput {
+    /// Keeps what the finger did as the pointer's events, for an app that knows no fingers.
+    fn finger_did(&mut self, did: impl FnOnce(&mut Finger) -> Vec<Act>) {
+        let Some(mut hand) = self.hand.take() else {
+            return;
+        };
+        for act in did(&mut hand) {
+            self.keep_pointer(hand.event(act));
+        }
+        self.hand = Some(hand);
+    }
+
     /// Keeps a pointer event for the app, if it is one.
     fn keep_pointer(&mut self, event: UiEvent) {
         let keep = match event {

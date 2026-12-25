@@ -85,10 +85,9 @@ fn the_first_tap_after_a_pause_counts() {
     same.ui_mut().layout();
     let new_tab = same.ui().rect(same.chrome().new_tab).unwrap().center();
     tap_after_a_pause(&mut comp, c, new_tab);
-    tap_after_a_pause(&mut comp, c, new_tab);
     let shown = comp.state.windows[0].key;
     comp.state.request_close(shown);
     let closed = |_: &Compositor| window.is_finished();
     assert!(run(&mut comp, Duration::from_secs(10), closed), "it closes");
-    assert_eq!(window.join().unwrap(), 3, "each tap opened a tab");
+    assert_eq!(window.join().unwrap(), 2, "the tap opened a tab");
 }

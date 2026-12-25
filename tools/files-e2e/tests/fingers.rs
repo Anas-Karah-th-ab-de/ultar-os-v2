@@ -1,7 +1,7 @@
 //! A finger in the apps that draw their picture themselves – the editor's text, the paper of the
 //! document, the grid of the sheet, the terminal's output: the real programs in a real
-//! compositor with a touch screen. The picture goes with the finger. Before, a finger did nothing
-//! in any of them: their windows took the pointer's events alone.
+//! compositor with a touch screen. The picture goes as far as the finger. Before, a finger did
+//! nothing in any of them: their windows took the pointer's events alone.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -9,14 +9,17 @@ use std::sync::Once;
 use std::time::{Duration, Instant};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::geom::Rect;
+use ultar_compositor::keymap::Layout;
 use ultar_compositor::{Compositor, Config, MonotonicClock};
 use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, KeyState};
-use ultar_surface::proto::OutputId;
+use ultar_surface::proto::WindowState;
 
 const WIDE: (u32, u32) = (1000, 760);
 const WAIT: Duration = Duration::from_secs(60);
 /// How far the finger moves.
-const WAY: i32 = 240;
+const WAY: i32 = 210;
+/// The height of a line, at most.
+const LINE: i32 = 32;
 
 /// A program of the workspace, built if needed (a test of another package has no
 /// `CARGO_BIN_EXE_` for it).
@@ -55,8 +58,9 @@ impl Drop for Screen {
 type Picture = Vec<Vec<u32>>;
 
 impl Screen {
-    /// `name` with `args`; `file` (in the documents) is what it opens.
-    fn new(name: &str, args: &[&str], file: Option<(&str, &str)>) -> Screen {
+    /// `name` with `args` over the whole screen; it opens `file` (the terminal has it in the
+    /// person's folder).
+    fn new(name: &str, args: &[&str], (file, text): (&str, &str)) -> Screen {
         let dir = format!("ultar-fingers-{name}-{}", std::process::id());
         let dir = std::env::temp_dir().join(dir);
         let _ = std::fs::remove_dir_all(&dir);
@@ -66,6 +70,7 @@ impl Screen {
         let config = Config {
             inline_only: true,
             cursor: false,
+            layouts: vec![Layout::English],
             ..Config::default()
         };
         let clock = Box::new(MonotonicClock::default());
@@ -75,13 +80,14 @@ impl Screen {
         comp.set_listener(listener).unwrap();
         let mut command = Command::new(program(name));
         command.arg("--compositor").arg(&socket).args(args);
-        if let Some((file, text)) = file {
+        if name == "ultar-terminal" {
+            std::fs::write(dir.join("home").join(file), text).unwrap();
+            command.arg("--home").arg(dir.join("home"));
+            command.arg("--data").arg(dir.join("data"));
+        } else {
             std::fs::write(dir.join("areas/documents").join(file), text).unwrap();
             command.arg("--areas").arg(dir.join("areas"));
             command.arg(format!("files://documents/{file}"));
-        } else {
-            command.arg("--home").arg(dir.join("home"));
-            command.arg("--data").arg(dir.join("data"));
         }
         let app = command
             .env("ULTAR_APP_DATA", dir.join("data"))
@@ -91,7 +97,9 @@ impl Screen {
         let mut screen = Screen { comp, app, dir };
         let mapped = |c: &Compositor| c.state.windows.iter().any(|w| w.mapped);
         assert!(screen.until(|s| mapped(&s.comp)), "{name} shows its window");
-        screen.settled();
+        let whole = WindowState::Maximized;
+        screen.comp.state.set_window_state(0, whole, None);
+        assert!(screen.until(|s| s.middle().is_some()), "{name} fills it");
         screen
     }
 
@@ -108,7 +116,7 @@ impl Screen {
             if Instant::now() > end {
                 return false;
             }
-            self.run(Duration::from_millis(8));
+            self.run(Duration::from_millis(40));
         }
         true
     }
@@ -118,26 +126,30 @@ impl Screen {
         self.comp.state.windows[0].content()
     }
 
-    /// The middle of the window's content as it is shown now, without its outer third: neither
-    /// the bars around the picture nor a line that blinks at its edge.
-    fn middle(&self) -> Picture {
-        let image = self.comp.frame(OutputId(0)).expect("a picture");
-        let c = self.content();
-        let (w, h) = (c.w as i32, c.h as i32);
+    /// The lower middle of the picture the window gave last: neither the bars around the text nor
+    /// a caret that blinks at its start. `None`: it has not drawn its new size yet.
+    fn middle(&self) -> Option<Picture> {
+        let window = self.comp.state.windows.first()?;
+        let image = self.comp.state.surface(window.key)?.image.as_ref()?;
+        let (c, whole) = (window.content(), image.bounds());
+        let (w, h) = (whole.w, whole.h);
+        if (w, h) != (c.w, c.h) {
+            return None;
+        }
         let row = |y| {
-            let xs = c.x + w / 4..c.x + 3 * w / 4;
+            let xs = w / 20..19 * w / 20;
             xs.map(move |x| image.pixel(x, y).unwrap_or(0)).collect()
         };
-        (c.y + h / 4..c.y + 7 * h / 8).map(row).collect()
+        Some((h * 2 / 5..h * 7 / 8).map(row).collect())
     }
 
     /// Waits until the picture stands still, and gives it.
     fn settled(&mut self) -> Picture {
         let mut last = self.middle();
         for _ in 0..100 {
-            self.run(Duration::from_millis(400));
+            self.run(Duration::from_millis(500));
             let now = self.middle();
-            if now == last {
+            if let Some(now) = now.clone().filter(|_| now == last) {
                 return now;
             }
             last = now;
@@ -157,7 +169,7 @@ impl Screen {
     /// A finger comes down in the middle of the content, `by` moves it, and it leaves again.
     fn swipe(&mut self, by: i32) {
         let c = self.content();
-        let (x, y) = (c.x + c.w as i32 / 2, c.y + c.h as i32 / 2 - by / 2);
+        let (x, y) = (c.x + c.w / 2, c.y + c.h * 3 / 5 - by / 2);
         let raw = |at: i32, of: u32| ((at as f64 + 0.5) * 65536.0 / f64::from(of)) as u16;
         let (x, slot) = (raw(x, WIDE.0), 0);
         self.inject(InputEventKind::TouchDown {
@@ -182,30 +194,34 @@ impl Screen {
     }
 }
 
-/// How far the picture moved up from `before` to `after` (down: negative): the place where a
-/// strip of the first is found in the second. `None`: nowhere, or it is of one colour.
-fn moved(before: &Picture, after: &Picture) -> Option<i32> {
+/// How far the picture moved from `before` to `after` (up: negative) when the finger moved `way`:
+/// the place where a strip of the first is found in the second. `None`: nowhere.
+fn moved(before: &Picture, after: &Picture, way: i32) -> Option<i32> {
     let (rows, strip) = (before.len() as i32, 60);
-    let from = rows / 2 - strip / 2;
+    // the strip that is still to be seen when the picture went with the finger
+    let from = if way < 0 { rows - strip } else { 0 };
     let of = |p: &Picture, at: i32| p[at as usize..(at + strip) as usize].to_vec();
     let wanted = of(before, from);
-    assert!(wanted.iter().any(|row| row != &wanted[0]), "it shows text");
     (0..=rows - strip)
         .filter(|at| of(after, *at) == wanted)
-        .map(|at| from - at)
-        .min_by_key(|by| by.abs())
+        .map(|at| at - from)
+        .min_by_key(|by| (by - way).abs())
 }
 
 /// The picture of `screen` goes with the finger, up and down again.
 fn goes_with_the_finger(screen: &mut Screen, first: i32, name: &str) {
+    let text = |p: Picture| p.windows(2).filter(|w| w[0] != w[1]).count() > 100;
+    let shown = screen.until(|s| s.middle().is_some_and(text));
+    assert!(shown, "{name}: it shows its text");
     let mut before = screen.settled();
     for way in [first, -first] {
         screen.swipe(way);
+        // whole lines alone, where the picture goes by lines
+        let by = |p: &Picture| moved(&before, p, way);
+        let far = |p: &Picture| by(p).is_some_and(|by| (by - way).abs() <= LINE);
+        screen.until(|s| s.middle().is_some_and(|p| far(&p)));
         let after = screen.settled();
-        let by = moved(&before, &after);
-        let by = by.unwrap_or_else(|| panic!("{name}: the picture is another one"));
-        assert!(by * way < 0, "{name}: {by} after the finger moved {way}");
-        assert!(by.abs() > WAY / 3, "{name}: only {by}");
+        assert!(far(&after), "{name}: {:?}, the finger {way}", by(&after));
         before = after;
     }
 }
@@ -220,14 +236,14 @@ const ENGLISH: [&str; 2] = ["--lang", "en"];
 #[test]
 fn the_text_of_the_editor_goes_with_the_finger() {
     let text = lines(400);
-    let mut screen = Screen::new("ultar-editor", &ENGLISH, Some(("long.txt", &text)));
+    let mut screen = Screen::new("ultar-editor", &ENGLISH, ("long.txt", &text));
     goes_with_the_finger(&mut screen, -WAY, "editor");
 }
 
 #[test]
 fn the_paper_of_the_document_goes_with_the_finger() {
     let text = lines(400);
-    let mut screen = Screen::new("ultar-doc", &ENGLISH, Some(("long.txt", &text)));
+    let mut screen = Screen::new("ultar-doc", &ENGLISH, ("long.txt", &text));
     goes_with_the_finger(&mut screen, -WAY, "document");
 }
 
@@ -235,16 +251,17 @@ fn the_paper_of_the_document_goes_with_the_finger() {
 fn the_grid_of_the_sheet_goes_with_the_finger() {
     let row = |i: usize| format!("{i},{},{}\n", i * 7919, i * i);
     let text: String = (1..=400).map(row).collect();
-    let mut screen = Screen::new("ultar-sheet", &ENGLISH, Some(("long.csv", &text)));
+    let mut screen = Screen::new("ultar-sheet", &ENGLISH, ("long.csv", &text));
     goes_with_the_finger(&mut screen, -WAY, "sheet");
 }
 
 /// The newest output is at the end: the finger moves down to see what came before.
 #[test]
 fn the_output_of_the_terminal_goes_with_the_finger() {
-    let mut screen = Screen::new("ultar-terminal", &ENGLISH, None);
-    // "seq 400" and Enter
-    for code in [31, 18, 16, 57, 5, 11, 11, 28] {
+    let text = lines(400);
+    let mut screen = Screen::new("ultar-terminal", &ENGLISH, ("long", &text));
+    // "cat long" and Enter
+    for code in [46, 30, 20, 57, 38, 24, 49, 34, 28] {
         screen.key(code);
     }
     goes_with_the_finger(&mut screen, WAY, "terminal");

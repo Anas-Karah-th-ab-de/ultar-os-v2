@@ -113,7 +113,6 @@ fn open(o: Options) -> Result<(UiWindow, Editor), String> {
     let config = WindowConfig::toplevel(&title);
     let mut window = UiWindow::new(client, &config, ui(o.lang)?).map_err(|e| e.to_string())?;
     window.set_shortcuts(Some(shortcut));
-    window.set_finger(Rested::Marks);
     let (doc, failed) = Editor::open(o.uri.as_deref(), &o.areas);
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let mut editor = Editor::new(tree, doc, o.areas).map_err(|e| e.to_string())?;
@@ -138,6 +137,7 @@ fn turn(
     picker: &Picker,
 ) -> Result<bool, String> {
     let poll = if editor.saving() { POLL_SAVING } else { POLL };
+    window.set_finger(Rested::Marks, editor.wheel_turn());
     let actions = window.dispatch(Some(poll)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
     let (keys, pointer) = (window.take_unhandled_keys(), window.take_pointer_events());

@@ -106,7 +106,7 @@ pub struct TextView {
     pub first: usize,
     /// Line numbers at the start edge (editor).
     pub numbers: bool,
-    /// The part of a line the wheel turned beyond the whole ones.
+    /// The part of a line the wheel turned beside the whole ones.
     turned: f32,
 }
 
@@ -180,11 +180,17 @@ impl TextView {
     }
 
     /// The lines of the text for `turns` of the wheel: three each. A touchpad and a finger turn
-    /// it by parts of one; what is over counts with the next turn.
+    /// it by parts of one; what is over or lacks a whole line counts with the next turn.
     pub fn wheel(&mut self, turns: f32) -> isize {
         let all = self.turned + turns * WHEEL;
-        self.turned = if all.is_finite() { all.fract() } else { 0.0 };
-        all.trunc() as isize
+        let whole = all.round();
+        self.turned = if all.is_finite() { all - whole } else { 0.0 };
+        whole as isize
+    }
+
+    /// How far one turn of the wheel moves the text, in points.
+    pub fn wheel_turn(&mut self) -> f32 {
+        WHEEL * self.line_height() / self.env.scale
     }
 
     fn gutter(&mut self, total: usize) -> f32 {

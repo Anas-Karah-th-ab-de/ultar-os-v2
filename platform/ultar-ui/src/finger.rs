@@ -36,19 +36,6 @@ pub enum Act {
     },
 }
 
-impl Act {
-    /// The pointer's event for it: a wheel knows up and down alone.
-    pub fn event(self) -> Event {
-        match self {
-            Act::Pointer(event) => event,
-            Act::Rolls { at, dy, .. } => Event::Scroll {
-                pos: at,
-                lines: -dy / size::SCROLL_LINE,
-            },
-        }
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Does {
     /// It has not moved yet.
@@ -71,10 +58,18 @@ struct Down {
 }
 
 /// The finger on the picture.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Finger {
     rested: Rested,
+    /// How far one turn of the wheel moves the picture (logical points).
+    turn: f32,
     down: Option<Down>,
+}
+
+impl Default for Finger {
+    fn default() -> Finger {
+        Finger::new(Rested::default())
+    }
 }
 
 fn near(a: Point, b: Point) -> bool {
@@ -99,7 +94,28 @@ fn let_go(pos: Point) -> Act {
 impl Finger {
     /// A finger that does `rested` once it rested.
     pub fn new(rested: Rested) -> Finger {
-        Finger { rested, down: None }
+        Finger {
+            rested,
+            turn: size::SCROLL_LINE,
+            down: None,
+        }
+    }
+
+    /// How far one turn of the wheel moves the picture (logical points): what the picture needs
+    /// to go exactly as far as the finger.
+    pub fn set_turn(&mut self, points: f32) {
+        self.turn = points.max(1.0);
+    }
+
+    /// The pointer's event for `act`: a wheel knows up and down alone.
+    pub fn event(&self, act: Act) -> Event {
+        match act {
+            Act::Pointer(event) => event,
+            Act::Rolls { at, dy, .. } => Event::Scroll {
+                pos: at,
+                lines: -dy / self.turn,
+            },
+        }
     }
 
     /// What one touch event means. An app follows a finger from where it came down on its
@@ -212,7 +228,8 @@ mod tests {
     }
 
     fn events(acts: Vec<Act>) -> Vec<Event> {
-        acts.into_iter().map(Act::event).collect()
+        let f = Finger::default();
+        acts.into_iter().map(|act| f.event(act)).collect()
     }
 
     fn clicked(pos: Point, button: PointerButton) -> Vec<Event> {
@@ -238,9 +255,11 @@ mod tests {
         let (dx, dy) = (-4.0, -48.0);
         let rolls = f.touch(&to(0, p(96.0, 252.0)), now);
         assert_eq!(rolls, [Act::Rolls { at, dx, dy }]);
-        // upwards: towards the end, one turn of the wheel
-        let lines = 1.0;
-        assert_eq!(rolls[0].event(), Event::Scroll { pos: at, lines });
+        // upwards: towards the end; as many turns of the wheel as the picture needs for the way
+        for (turn, lines) in [(48.0, 1.0), (96.0, 0.5)] {
+            f.set_turn(turn);
+            assert_eq!(f.event(rolls[0]), Event::Scroll { pos: at, lines });
+        }
         let back = f.touch(&to(0, p(96.0, 264.0)), now);
         let (dx, dy) = (0.0, 12.0);
         assert_eq!(back, [Act::Rolls { at, dx, dy }]);

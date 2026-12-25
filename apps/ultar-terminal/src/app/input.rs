@@ -93,6 +93,12 @@ impl Terminal {
         self.draw()
     }
 
+    /// How far one turn of the wheel moves the output, in points.
+    pub fn wheel_turn(&mut self) -> f32 {
+        self.view.set_env(self.output_env());
+        self.view.wheel_turn()
+    }
+
     /// The place in the shown tab's text under `pos` (window points), if it is over the output.
     fn text_at(&mut self, pos: Point) -> Option<Pos> {
         let rect = self.ui.rect(self.nodes.output?)?;

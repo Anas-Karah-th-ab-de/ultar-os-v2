@@ -97,7 +97,7 @@ pub(crate) struct Pointer {
     pub mods: Modifiers,
     /// The last click (for a double click).
     pub last_click: Option<(Instant, (u32, u32))>,
-    /// The part of a row the wheel turned beyond the whole ones.
+    /// The part of a row the wheel turned beside the whole ones.
     pub turned: f32,
 }
 

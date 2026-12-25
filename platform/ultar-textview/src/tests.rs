@@ -126,7 +126,8 @@ fn parts_of_a_turn_add_up() {
     assert_eq!(v.wheel(1.0), 3);
     let slowly: isize = (0..16).map(|_| v.wheel(0.125)).sum();
     assert_eq!(slowly, 6, "two turns");
-    assert_eq!([v.wheel(-0.25), v.wheel(-0.25)], [0, -1]);
+    let back = [v.wheel(-0.1), v.wheel(-0.1), v.wheel(-0.1), v.wheel(0.3)];
+    assert_eq!(back, [0, -1, 0, 1], "there and back again");
     assert_eq!(v.wheel(f32::NAN), 0);
     assert_eq!(v.wheel(2.0), 6, "and goes on");
 }

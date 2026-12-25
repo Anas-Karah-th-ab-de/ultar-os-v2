@@ -428,6 +428,11 @@ impl Editor {
         !self.asking() && self.ui.focused().is_some() && self.ui.focused() == self.nodes.text
     }
 
+    /// How far one turn of the wheel moves the text, in points.
+    pub fn wheel_turn(&mut self) -> f32 {
+        self.view.wheel_turn()
+    }
+
     /// A pointer event (the widgets saw it too): caret, selection and scrolling in the text.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
         if self.asking() {

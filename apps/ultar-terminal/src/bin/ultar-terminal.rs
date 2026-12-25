@@ -155,7 +155,6 @@ fn open(o: Options) -> Result<(Shared, Terminal), String> {
     let config = WindowConfig::toplevel(&title);
     let mut window = UiWindow::new(client, &config, ui()?).map_err(|e| e.to_string())?;
     window.set_shortcuts(Some(shortcut));
-    window.set_finger(Rested::Marks);
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let data = o.data.is_dir().then_some(o.data);
     let mut term = Terminal::with_data(tree, o.home, data).map_err(|e| e.to_string())?;
@@ -174,6 +173,7 @@ fn open(o: Options) -> Result<(Shared, Terminal), String> {
 /// One event and the program's output; `false` when the window closes.
 fn turn(shared: &Shared, term: &mut Terminal, size: &mut Size) -> Result<bool, String> {
     let mut window = shared.borrow_mut();
+    window.set_finger(Rested::Marks, term.wheel_turn());
     let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
     if window.window().close_requested() {
         return Ok(false);
