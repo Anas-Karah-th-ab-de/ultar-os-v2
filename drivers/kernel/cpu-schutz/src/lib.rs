@@ -232,10 +232,11 @@ pub struct Entscheidung {
     pub kpti: bool,
     /// bei jedem Eintritt aus dem Benutzermodus: BHI-Löschschleife, IBPB
     pub eintritt: Eintritt,
-    /// KPTI mit PCID (zwei Kennungen: Kern 0, Benutzer 0x800; `mov cr3` mit NOFLUSH)
-    pub kpti_pcid: bool,
-    /// KPTI mit INVPCID (eine Benutzer-Übersetzung gezielt verwerfen statt der ganzen Kennung)
-    pub kpti_invpcid: bool,
+    /// eigene Benutzer-Sichten – mit KPTI jeder Prozess, sonst einzelne – mit PCID (zwei Kennungen: Kern 0,
+    /// Benutzer 0x800; `mov cr3` mit NOFLUSH)
+    pub sicht_pcid: bool,
+    /// dazu INVPCID (eine Benutzer-Übersetzung gezielt verwerfen statt der ganzen Kennung)
+    pub sicht_invpcid: bool,
     /// Zeilen der Übersicht: Name, Zustand
     pub zeilen: [(&'static str, Zustand); ZEILEN],
 }
@@ -482,7 +483,7 @@ pub fn entscheiden(f: &Faehigkeiten, schalter: KptiSchalter) -> Entscheidung {
     let (spec_kern, spec_benutzer) = spec_ctrl_werte(f, v2);
     let verw = verw_noetig(f);
     let kpti = meltdown(f) || schalter != KptiSchalter::Auto;
-    let kpti_pcid = kpti && f.seiten.pcid && schalter != KptiSchalter::ErzwungenOhnePcid;
+    let sicht_pcid = f.seiten.pcid && schalter != KptiSchalter::ErzwungenOhnePcid;
     Entscheidung {
         smep: f.smep,
         smap: f.smap,
@@ -496,9 +497,9 @@ pub fn entscheiden(f: &Faehigkeiten, schalter: KptiSchalter) -> Entscheidung {
         verw,
         kpti,
         eintritt: Eintritt { bhi_schleife: bhi_schleife(f, v2), ibpb: ibpb_eintritt(f) },
-        kpti_pcid,
-        kpti_invpcid: kpti_pcid && f.seiten.invpcid,
-        zeilen: zeilen(f, (kpti, kpti_pcid), v2, verw),
+        sicht_pcid,
+        sicht_invpcid: sicht_pcid && f.seiten.invpcid,
+        zeilen: zeilen(f, (kpti, sicht_pcid), v2, verw),
     }
 }
 

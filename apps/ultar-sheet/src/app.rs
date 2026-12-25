@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 use ultar_ui::event::Modifiers;
 use ultar_ui::layout::{CrossAlign, Flex};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{InputMode, SizeClass};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::Label;
@@ -126,10 +127,10 @@ pub(crate) struct Waiting {
     pub picking: Option<crate::ask::Picking>,
     /// The picked workbook that is being read.
     pub reading: Option<std::sync::mpsc::Receiver<crate::pick::ReadPick>>,
-    /// The save into a handed-over file that is under way (`crate::saving`).
+    /// The save that is under way (`crate::saving`).
     pub saves: ultar_pick::Saves<crate::ask::Then>,
     /// How that save stores the workbook.
-    pub storing: Option<(crate::file::Format, crate::file::Saved)>,
+    pub storing: Option<crate::saving::Storing>,
     /// The spelling check (`crate::spell`).
     pub spell: ultar_spelling::Spelling,
 }
@@ -199,11 +200,10 @@ impl SheetApp {
 
     /// The window title: the workbook's name, with a dot while unsaved.
     pub fn title(&self) -> String {
-        let name = self
-            .core
-            .book
-            .name()
-            .unwrap_or_else(|| self.t("sheet.untitled"));
+        let name = match self.core.book.name() {
+            Some(name) => plain_name(&name).into_owned(),
+            None => self.t("sheet.untitled"),
+        };
         let dot = if self.core.book.dirty() { "• " } else { "" };
         format!("{dot}{name} – {}", self.t("app.sheet.name"))
     }
@@ -475,6 +475,11 @@ impl SheetApp {
             self.upkeep.last_copy = now;
             let _ = self.upkeep.recovery.save(&self.core.book);
         }
+    }
+
+    /// Whether that copy is being written now (on a thread of its own).
+    pub fn copying(&mut self) -> bool {
+        self.upkeep.recovery.writing()
     }
 
     /// The layout class of the window.

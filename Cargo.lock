@@ -10175,6 +10175,7 @@ dependencies = [
  "getrandom 0.2.17",
  "serde_json",
  "ultar-bus",
+ "ultar-i18n",
  "ultar-svckit",
 ]
 
@@ -10348,6 +10349,7 @@ dependencies = [
  "sevenz-rust2",
  "sha2 0.10.9",
  "tar",
+ "ultar-apart",
  "ultar-bus",
  "ultar-i18n",
  "ultar-surface",
@@ -10894,6 +10896,7 @@ name = "ultar-netui"
 version = "0.9.10"
 dependencies = [
  "ultar-bus",
+ "ultar-i18n",
 ]
 
 [[package]]
@@ -10983,8 +10986,10 @@ dependencies = [
 name = "ultar-pdf"
 version = "0.9.10"
 dependencies = [
+ "postcard",
  "serde",
  "serde_json",
+ "ultar-apart",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",

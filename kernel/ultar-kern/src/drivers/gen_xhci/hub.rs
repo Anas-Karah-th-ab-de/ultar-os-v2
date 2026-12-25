@@ -86,7 +86,7 @@ fn bring_up(hc: &mut Hc, hub: &Hub, p: u32) {
     let mut ok = false;
     let end = crate::arch::uptime_ms() + LOOK_MS;
     for _ in 0..50 {
-        crate::arch::sleep_us(10_000);
+        hc.breathe(10_000);
         if let Some((s, c)) = status(hc, hub, p) {
             if s & IN_RESET == 0 && (c & IN_RESET != 0 || s & ENABLED != 0) {
                 ok = s & ENABLED != 0;
@@ -110,7 +110,7 @@ fn bring_up(hc: &mut Hc, hub: &Hub, p: u32) {
         kind.tt_slot = hub.slot;
         kind.tt_port = p;
     }
-    crate::arch::sleep_us(10_000); // recovery after the reset (USB 2.0 7.1.7.3)
+    hc.breathe(10_000); // recovery after the reset (USB 2.0 7.1.7.3)
     match attach(hc, kind, cs) {
         Ok(w) => crate::kprintln!("[xhci] Port {}: {w}", kind.name()),
         Err(e) => crate::kprintln!("[xhci] Port {}: {e}", kind.name()),
@@ -145,7 +145,7 @@ pub(super) fn start(hc: &mut Hc, mut hub: Hub) {
             return;
         }
     }
-    crate::arch::sleep_us((hub.pwr_ms.max(20) + 100) * 1000);
+    hc.breathe((hub.pwr_ms.max(20) + 100) * 1000);
     for p in 1..=hub.ports {
         if late(&hub, t0, START_MS) {
             return;
@@ -190,7 +190,7 @@ pub(super) fn poll(hc: &mut Hc) {
         if s & CONNECTED == 0 {
             continue;
         }
-        crate::arch::sleep_us(100_000);
+        hc.breathe(100_000);
         if status(hc, &hub, p).is_some_and(|(s, _)| s & CONNECTED != 0) {
             bring_up(hc, &hub, p);
         }

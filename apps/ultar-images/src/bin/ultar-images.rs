@@ -19,7 +19,7 @@ use ultar_i18n::Lang;
 use ultar_images::app::ImagesApp;
 use ultar_images::app_text::TextState;
 use ultar_images::app_wall::WallPort;
-use ultar_images::drawing::{self, Painter};
+use ultar_images::reader::{self, Reader};
 use ultar_pick::Picker;
 use ultar_printing::{BusPrinter, PrintPort};
 use ultar_surface::client::{Client, WindowConfig};
@@ -143,10 +143,10 @@ fn run(o: Options) -> Result<(), String> {
     let mut window =
         UiWindow::new(client, &WindowConfig::toplevel(&title), ui()?).map_err(|e| e.to_string())?;
     let tree = std::mem::replace(window.ui_mut(), ui()?);
-    let painter = std::env::current_exe().map(Painter::apart);
-    let painter = painter.unwrap_or_default();
+    let reader = std::env::current_exe().map(Reader::apart);
+    let reader = reader.unwrap_or_default();
     let mut app =
-        ImagesApp::new(tree, o.areas, o.uri.as_deref(), painter).map_err(|e| format!("{e:?}"))?;
+        ImagesApp::new(tree, o.areas, o.uri.as_deref(), reader).map_err(|e| format!("{e:?}"))?;
     if let Some(bus) = o.bus {
         services(&mut app, bus).map_err(|e| format!("{e:?}"))?;
     }
@@ -227,9 +227,9 @@ fn turn(window: &mut UiWindow, app: &mut ImagesApp, seen: &mut Seen) -> Result<b
 }
 
 fn main() -> ExitCode {
-    // the same program is the helper that paints drawings, without rights
-    if std::env::args().nth(1).as_deref() == Some(drawing::FLAG) {
-        return drawing::serve();
+    // the same program is the helper that reads a picture file, without rights
+    if std::env::args().nth(1).as_deref() == Some(reader::FLAG) {
+        return reader::serve();
     }
     match parse(std::env::args().skip(1)) {
         Some(o) => match run(o) {

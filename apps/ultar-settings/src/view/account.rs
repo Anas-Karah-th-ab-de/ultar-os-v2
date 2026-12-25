@@ -498,7 +498,7 @@ fn device_item(cx: &mut Cx<'_>, card: NodeId, i: usize, d: &DeviceEntry) -> Resu
     )?;
     let texts = cx.ui.add_sized(line, Flex::column(), Sizing::grow(1))?;
     cx.ui
-        .add(texts, Text::new(Label::data(&d.name)).spec(spec::label()))?;
+        .add(texts, Text::new(Label::name(&d.name)).spec(spec::label()))?;
     let kind = format!("app.settings.account.kind.{}", d.kind);
     let kind = if cx.tr.has(&kind) {
         kind
@@ -536,7 +536,7 @@ fn device_actions(cx: &mut Cx<'_>, item: NodeId, i: usize, d: &DeviceEntry) -> R
     }
     let out = Button::new(k("app.settings.account.device.sign_out")).variant(ButtonVariant::Quiet);
     let out = cx.act(actions, out, Act::AccountDeviceSignOut(i))?;
-    let name = Label::key_with(
+    let name = Label::key_seen(
         "app.settings.account.device.sign_out.name",
         &[("name", &d.name)],
     );
@@ -544,7 +544,7 @@ fn device_actions(cx: &mut Cx<'_>, item: NodeId, i: usize, d: &DeviceEntry) -> R
     let remove =
         Button::new(k("app.settings.account.device.remove")).variant(ButtonVariant::Danger);
     let remove = cx.act(actions, remove, Act::AccountDeviceRemove(i))?;
-    let name = Label::key_with(
+    let name = Label::key_seen(
         "app.settings.account.device.remove.name",
         &[("name", &d.name)],
     );

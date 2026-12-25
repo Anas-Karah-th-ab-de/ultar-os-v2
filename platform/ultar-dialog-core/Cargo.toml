@@ -12,6 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
 # the quiet that ends a dialog program, and leaving without losing a question
 ultar-svckit = { path = "../../system/core/ultar-svckit" }
 # The one-use number of a grant (128 bits from the system's random source, `getrandom(2)`).

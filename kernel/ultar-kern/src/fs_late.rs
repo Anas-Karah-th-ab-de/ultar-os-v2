@@ -142,6 +142,7 @@ fn lost(at: &str) {
     });
     // (another drive that comes to this place has times of its own)
     crate::ftime::forget_tree(at);
+    crate::notify::unmounted(at);
 }
 
 /// Whether `path` lies on a drive that was taken out ([`LOST`]).

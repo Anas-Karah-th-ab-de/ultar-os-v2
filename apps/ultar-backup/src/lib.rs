@@ -9,10 +9,11 @@
 //! | [`drive`] | the folder on the drive it lies in, and how far a run is |
 //! | [`fault`] | why something did not work |
 //! | [`places`] | the person's areas and the drives as the app's cell shows them |
+//! | [`offer`] | which drives are offered for a new backup, and how much it needs |
 //! | [`store`], [`secret`] | what the device keeps: the backup's name and key, how the last run went |
 //! | [`plan`] | the settings `backup.*`, the device's name, and when the next version is due |
 //! | [`job`] | what takes a while, on a thread of its own |
-//! | [`outside`] | the bus: the settings, what the drives are called |
+//! | [`outside`] | the bus: the settings, what the drives are |
 //! | [`service`] | the background program (`--service`): a version when one is due |
 //! | [`app`] | the window |
 
@@ -25,6 +26,7 @@ pub mod drive;
 pub mod fault;
 pub mod i18n;
 pub mod job;
+pub mod offer;
 pub mod others;
 pub mod outside;
 pub mod places;

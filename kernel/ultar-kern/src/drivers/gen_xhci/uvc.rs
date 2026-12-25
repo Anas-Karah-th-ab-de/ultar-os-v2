@@ -193,7 +193,7 @@ pub fn count() -> usize {
 /// Opens camera `which` (in the order they came) and starts its stream (`full`: the full picture
 /// instead of the small one of a call): returns its serial number.
 pub fn open(which: usize, full: bool) -> Result<u64, CamError> {
-    let mut g = super::HC.lock();
+    let mut g = super::shared::all();
     let (id, hci) = {
         let mut list = CAMS.lock();
         let c = list.get_mut(which).ok_or(CamError::Gone)?;
@@ -294,7 +294,7 @@ fn negotiate(hc: &mut Hc, slot: u32, l: &Layout) -> Option<usize> {
 
 /// The descriptor of camera `id` was closed: stop the stream.
 pub fn close(id: u64) {
-    let mut g = super::HC.lock();
+    let mut g = super::shared::all();
     let stop = {
         let mut list = CAMS.lock();
         let Some(c) = list.iter_mut().find(|c| c.id == id) else { return };

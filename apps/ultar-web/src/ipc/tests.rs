@@ -1,4 +1,6 @@
 use super::*;
+use crate::engine::certificate::BadCertificate;
+use crate::engine::page_ui::{FormFault, FormKind, MAX_FORM_TEXT};
 use crate::engine::*;
 
 fn events() -> Vec<HostEvent> {
@@ -30,6 +32,15 @@ fn navigation_events() -> Vec<HostEvent> {
         HostEvent::Engine(EngineEvent::Security {
             tab: t,
             secure: true,
+        }),
+        HostEvent::Engine(EngineEvent::BadCertificate {
+            tab: t,
+            url: "https://a.example/ع".into(),
+            certificate: BadCertificate {
+                faults: 0b1001,
+                from: 1_700_000_000,
+                until: 253_402_300_799,
+            },
         }),
     ]
 }
@@ -84,6 +95,13 @@ fn other_events() -> Vec<HostEvent> {
         }),
         HostEvent::Engine(EngineEvent::Copied {
             text: "نص منسوخ ".repeat(3000),
+        }),
+        HostEvent::Engine(EngineEvent::FormFault {
+            tab: t,
+            fault: FormFault {
+                kind: FormKind::Page,
+                detail: "الاسم مطلوب".into(),
+            },
         }),
     ]
 }
@@ -378,4 +396,42 @@ fn a_copied_text_is_cut_at_its_bound_and_a_longer_one_is_refused() {
         HostEvent::decode(too_long[0], &too_long[1..]),
         Err(DecodeError::TooLong)
     );
+}
+
+#[test]
+fn what_a_field_of_a_form_lacks_has_a_code_and_a_bound() {
+    for kind in FormKind::ALL {
+        assert_eq!(FormKind::from_code(kind.code()), Some(kind));
+    }
+    let fault = |kind: u8, detail: &str| {
+        let bytes = Writer::new(123).u32(3).u8(kind).str(detail).finish();
+        HostEvent::decode(123, &bytes[5..])
+    };
+    assert!(fault(1, "").is_ok() && fault(15, "x").is_ok());
+    for kind in [0, 16, 255] {
+        assert_eq!(fault(kind, ""), Err(DecodeError::BadValue), "{kind}");
+    }
+    let long = "ع".repeat(MAX_FORM_TEXT);
+    assert_eq!(fault(15, &long), Err(DecodeError::TooLong));
+    // the host's side cuts it
+    let detail = long.clone();
+    let event = HostEvent::Engine(EngineEvent::FormFault {
+        tab: TabId(3),
+        fault: FormFault {
+            kind: FormKind::Page,
+            detail,
+        },
+    });
+    let cut = HostEvent::decode(123, &event.encode()[5..]).unwrap();
+    let HostEvent::Engine(EngineEvent::FormFault { fault, .. }) = cut else {
+        panic!("{cut:?}");
+    };
+    assert!(long.starts_with(&fault.detail) && fault.detail.len() == MAX_FORM_TEXT);
+}
+
+#[test]
+fn a_moment_beyond_the_calendar_is_refused() {
+    let bytes = Writer::new(122).u32(3).u8(8).u64(u64::MAX).u64(0).str("u");
+    let decoded = HostEvent::decode(122, &bytes.finish()[5..]);
+    assert_eq!(decoded, Err(DecodeError::BadValue));
 }

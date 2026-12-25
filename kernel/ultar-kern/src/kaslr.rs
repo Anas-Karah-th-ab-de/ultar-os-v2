@@ -48,6 +48,7 @@ extern "C" {
     static __ImageBase: u8;
 }
 
+// SAFETY: a type, nothing runs here; whoever calls through it keeps the contract of `efi_main`
 type EfiMain = unsafe extern "efiapi" fn(crate::efi::Handle, *mut crate::efi::SystemTable) -> crate::efi::Status;
 
 /// Set when the place came from the time-stamp counter instead of the processor's random source

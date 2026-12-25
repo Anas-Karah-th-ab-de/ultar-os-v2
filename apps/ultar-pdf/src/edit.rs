@@ -10,15 +10,17 @@
 //! changed the file meanwhile), or – for a file the system picker handed over for reading
 //! only – into a new file the person chooses ("save as").
 
+use crate::apart;
 use crate::app::App;
 use crate::doc::DocState;
 use crate::edit_save::Origin;
 use crate::hold::{Held, Placing};
-use crate::worker::{self, Source};
+use crate::wire::Work;
+use crate::worker::{self, Bytes, Source};
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
-use ultar_office::pdfedit::{self, Change, EditError, FieldId};
+use ultar_office::pdfedit::{Change, EditError, FieldId};
 use ultar_office::stamp::Stamp;
 use ultar_ui::text::TextEngine;
 use ultar_ui::ui::UiError;
@@ -71,7 +73,7 @@ pub const MAX_FIELD: usize = 500;
 #[derive(Clone)]
 enum Way {
     Cut(usize),
-    Whole(Arc<Vec<u8>>),
+    Whole(Bytes),
 }
 
 /// The document before a change.
@@ -84,7 +86,7 @@ pub(crate) struct Before {
 
 impl Before {
     /// How `old` comes back from `new`.
-    fn of(old: &Arc<Vec<u8>>, new: &Changed) -> Before {
+    fn of(old: &Bytes, new: &Changed) -> Before {
         let way = match new.bytes.starts_with(old) {
             true => Way::Cut(old.len()),
             false => Way::Whole(Arc::clone(old)),
@@ -106,7 +108,7 @@ struct Job {
 
 /// The new bytes, and a message of their own when there is more to say than the usual one.
 pub(crate) struct Changed {
-    pub bytes: Vec<u8>,
+    pub bytes: Bytes,
     pub say: Option<&'static str>,
     /// Who made the time stamp of the signature the message is about.
     pub stamped_by: String,
@@ -114,8 +116,8 @@ pub(crate) struct Changed {
     pub words: bool,
 }
 
-impl From<Vec<u8>> for Changed {
-    fn from(bytes: Vec<u8>) -> Changed {
+impl From<Bytes> for Changed {
+    fn from(bytes: Bytes) -> Changed {
         Changed {
             bytes,
             say: None,
@@ -127,7 +129,7 @@ impl From<Vec<u8>> for Changed {
 
 impl Changed {
     /// New bytes whose pages have other words.
-    pub fn words(bytes: Vec<u8>) -> Changed {
+    pub fn words(bytes: Bytes) -> Changed {
         Changed {
             words: true,
             ..Changed::from(bytes)
@@ -136,7 +138,7 @@ impl Changed {
 }
 
 /// A change made on a thread of its own: from the document's bytes to the new ones.
-pub(crate) type ChangeWork = Box<dyn FnOnce(Arc<Vec<u8>>) -> Result<Changed, &'static str> + Send>;
+pub(crate) type ChangeWork = Box<dyn FnOnce(Bytes) -> Result<Changed, &'static str> + Send>;
 
 /// The thread writing a change and the one saving (`edit_save.rs`).
 #[derive(Default)]
@@ -224,7 +226,7 @@ pub(crate) struct Edit {
     pub tool: Tool,
     pub drawn: Drawn,
     /// The document's bytes with the changes so far (`None`: nothing changed yet).
-    pub bytes: Option<Arc<Vec<u8>>>,
+    pub bytes: Option<Bytes>,
     pub steps: Steps,
     /// Where the document came from (where "save" writes) and how its file looked then.
     pub origin: Option<Origin>,
@@ -295,6 +297,14 @@ pub(crate) fn now() -> String {
     pdf_date(unix)
 }
 
+/// A change that needs nothing but the document.
+pub(crate) fn plain_change(work: Work) -> ChangeWork {
+    Box::new(move |bytes| {
+        let new = apart::change(&bytes, work).map_err(error_key)?;
+        Ok(Changed::from(new.bytes))
+    })
+}
+
 /// The message key of a failed change.
 pub(crate) fn error_key(e: EditError) -> &'static str {
     match e {
@@ -317,10 +327,7 @@ impl App {
             return;
         }
         let stamp = now();
-        let work: ChangeWork = Box::new(move |b| {
-            let new = pdfedit::update(&b, &changes, &stamp);
-            new.map(Changed::from).map_err(error_key)
-        });
+        let work = plain_change(Work::Update { changes, stamp });
         self.run_change(work, page, ("pdf.edit.working", "pdf.edit.unsaved"));
     }
 
@@ -355,7 +362,7 @@ impl App {
             let unreadable = error_key(EditError::Unreadable);
             let bytes = match (have, origin) {
                 (Some(b), _) => Ok(b),
-                (None, Some(source)) => worker::load(source).map(Arc::new).map_err(|_| unreadable),
+                (None, Some(source)) => worker::load(source).map_err(|_| unreadable),
                 (None, None) => Err(unreadable),
             };
             let result = bytes.and_then(|old| {
@@ -393,7 +400,7 @@ impl App {
                 self.edit.steps.made(first.unwrap_or(before));
                 self.edit.status = Some(new.say.unwrap_or(job.done));
                 self.edit.stamped_by = new.stamped_by;
-                self.show_bytes(Arc::new(new.bytes), job.page, new.words)?;
+                self.show_bytes(new.bytes, job.page, new.words)?;
             }
             Err(key) => self.edit.status = Some(key),
         }
@@ -412,7 +419,7 @@ impl App {
     /// `words`: the pages have other words too.
     fn show_bytes(
         &mut self,
-        bytes: Arc<Vec<u8>>,
+        bytes: Bytes,
         page: Option<usize>,
         words: bool,
     ) -> Result<(), UiError> {
@@ -443,7 +450,7 @@ impl App {
             return Ok(());
         };
         let old = match before.way {
-            Way::Cut(len) => Arc::new(bytes.get(..len).unwrap_or(&bytes).to_vec()),
+            Way::Cut(len) => bytes.first(len).map_or(bytes, Arc::new),
             Way::Whole(old) => old,
         };
         self.edit.held = None;

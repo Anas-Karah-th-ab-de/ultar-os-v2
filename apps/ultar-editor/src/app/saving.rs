@@ -77,7 +77,7 @@ impl Editor {
         };
         match telling.as_slice() {
             [] => None,
-            [(name, _)] => Some(Label::key_with(one, &[("name", name)])),
+            [(name, _)] => Some(Label::key_seen(one, &[("name", name)])),
             several => {
                 let count = several.len().to_string();
                 Some(Label::key_with(many, &[("count", &count)]))
@@ -122,7 +122,7 @@ impl Editor {
     /// What the status line says about the end of a save; `false`: it failed.
     fn said(&mut self, (name, result): (String, Result<(), DocError>)) -> bool {
         self.message = Some(match result {
-            Ok(()) => Label::key_with("editor.saved", &[("name", &name)]),
+            Ok(()) => Label::key_seen("editor.saved", &[("name", &name)]),
             Err(e) => {
                 self.stay();
                 self.reason("editor.save_failed", &name, e)

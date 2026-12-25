@@ -22,8 +22,8 @@ use spin::Mutex;
 /// From this size on a file is not read as a whole.
 pub const MIN_BYTES: u64 = 64 << 20;
 const PAGE: u64 = 4096;
-/// Bytes read under one hold of the file systems' lock.
-const PIECE: u64 = 1 << 20;
+/// Bytes read under one hold of the file systems' lock at most.
+const PIECE: usize = 1 << 20;
 
 /// The open large files by host path: a second `open` shares the pages already read.
 static OPEN: Mutex<BTreeMap<String, Weak<MemObj>>> = Mutex::new(BTreeMap::new());
@@ -39,8 +39,11 @@ pub fn read(mount: usize, (runs, block): (&[(u64, u64, u64)], u64), first: u64, 
         while from < to {
             // whoever opens or asks for a file meanwhile goes first, before every piece (`fs_turns.rs`)
             crate::fs::give_way();
-            let piece = (to - from).min(PIECE / block);
-            let data = crate::fs::with_ext4(mount, |x| x.blocks(disk_block + (from - file_block), piece))??;
+            let (piece, data) = crate::fs::one_piece(mount, PIECE, |size| {
+                let piece = (to - from).min(size as u64 / block);
+                (piece, crate::fs::with_ext4(mount, |x| x.blocks(disk_block + (from - file_block), piece)))
+            });
+            let data = data??;
             let at = ((from - first) * block) as usize;
             let n = data.len().min(out.len() - at);
             out[at..at + n].copy_from_slice(&data[..n]);

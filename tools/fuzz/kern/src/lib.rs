@@ -451,6 +451,15 @@ pub mod reclock_table;
 #[cfg(test)]
 mod reclock_tests;
 
+/// What an `inotify` instance watches and tells (`kernel/ultar-kern/src/notify/watch.rs`), unchanged
+/// (`notify_tests.rs`).
+#[path = "../../../../kernel/ultar-kern/src/notify/watch.rs"]
+#[rustfmt::skip]
+pub mod notify_watch;
+
+#[cfg(test)]
+mod notify_tests;
+
 /// The kernel's user namespace rules (`kernel/ultar-kern/src/isolation/userns.rs`), unchanged: the maps a
 /// process writes are hostile input; tested here (`userns_tests.rs`).
 #[path = "../../../../kernel/ultar-kern/src/isolation/userns.rs"]

@@ -4,22 +4,54 @@
 //! beside it under a free name (`name (2).xlsx`); a file that was handed over open has no
 //! place beside it here, so the picker is asked where the copy goes.
 //!
-//! Into a file that was handed over the workbook is saved on a thread of its own
-//! ([`ultar_pick::Saves`]): a launcher or a storage that takes its time never freezes the
-//! window. Until the save has ended the workbook counts as unsaved, and what is entered
-//! meanwhile stays unsaved.
+//! Into a file that was handed over, and wherever it is large, the workbook is saved on a thread
+//! of its own ([`ultar_pick::Saves`]): neither a launcher or a storage that takes its time nor
+//! millions of cells freeze the window. Until the save has ended the workbook counts as unsaved,
+//! and what is entered meanwhile stays unsaved.
 
 use crate::app::{Out, SheetApp};
 use crate::ask::{Ask, Picking, Then};
 use crate::file::{self, DocError, Format};
 use crate::recover::Recovery;
 use std::path::PathBuf;
-use ultar_office::stamp;
-use ultar_pick::{Ended, Next};
+use std::sync::mpsc::{channel, Receiver};
+use ultar_office::{replace, stamp};
+use ultar_pick::{Ended, Make, Next};
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::Label;
 
+/// Cells up to which a workbook with a path here is saved at once: that is over before the person
+/// waits for the answer to a key.
+const AT_ONCE: usize = 20_000;
+
+/// How a save under way stores the workbook.
+pub(crate) struct Storing {
+    format: Format,
+    /// Where, when the workbook has a path here.
+    path: Option<PathBuf>,
+    /// What it does besides, once the bytes are made.
+    how: Receiver<file::Saved>,
+}
+
 impl crate::book::Book {
+    /// Makes the file's bytes from the workbook as it is now, on the thread that asks for them.
+    fn made(&self, format: Format) -> (Make, Receiver<file::Saved>) {
+        let (wb, active) = (self.wb.clone(), self.active);
+        let (tell, how) = channel();
+        let make = move || {
+            let (bytes, saved) = file::write_bytes(&wb, format, active)?;
+            let _ = tell.send(saved);
+            Ok(bytes)
+        };
+        (Box::new(make), how)
+    }
+
+    /// Whether the workbook takes its time to be written.
+    fn is_large(&self) -> bool {
+        let cells = self.wb.sheets.iter().map(|s| s.cells.len());
+        cells.sum::<usize>() > AT_ONCE
+    }
+
     /// `true` when another program wrote the file since it was read or last saved here
     /// (its time of change or its size differ, or it was replaced by another file).
     pub fn changed_outside(&self) -> bool {
@@ -90,7 +122,7 @@ impl SheetApp {
         self.save_to(copy.clone(), then)?;
         if self.core.book.path.as_ref() == Some(&copy) && !self.core.book.dirty() {
             let shown = self.core.book.name().unwrap_or_default();
-            let said = Label::key_with("sheet.outside.copied", &[("name", &shown)]);
+            let said = Label::key_seen("sheet.outside.copied", &[("name", &shown)]);
             self.core.message = Some(said);
             self.rebuild()?;
         }
@@ -139,7 +171,7 @@ impl SheetApp {
         } else {
             "sheet.saved"
         };
-        self.core.message = Some(Label::key_with(key, &[("name", name)]));
+        self.core.message = Some(Label::key_seen(key, &[("name", name)]));
         self.upkeep.title_version = u64::MAX;
     }
 
@@ -152,6 +184,9 @@ impl SheetApp {
         let book = &self.core.book;
         // over a file with parts this app loses: the original stays beside it
         let loses = !book.lossy.is_empty() && book.path.as_ref() == Some(&path);
+        if book.is_large() {
+            return self.save_large(path, (name, then), format, loses);
+        }
         let kept = if loses {
             file::keep_original(&path)
         } else {
@@ -184,7 +219,7 @@ impl SheetApp {
             Then::Close => "sheet.saving.close",
             _ => "sheet.saving",
         };
-        Some(Label::key_with(key, &[("name", name)]))
+        Some(Label::key_seen(key, &[("name", name)]))
     }
 
     /// Whether a save under way holds the workbook as it is: then `then` follows it.
@@ -222,21 +257,41 @@ impl SheetApp {
     fn start_save(&mut self, to: Next<Then>, new: bool) -> Result<(), UiError> {
         let format = self.format_for(std::path::Path::new(&to.name));
         let book = &self.core.book;
-        match file::write_bytes(&book.wb, format, book.active) {
-            Ok((bytes, saved)) => {
-                self.waiting.storing = Some((format, saved));
-                self.waiting.saves.start(to, bytes, book.version, new);
-            }
-            Err(e) => {
-                self.say_failed(&to.name, e);
-                if new {
-                    to.kept.discard_apart();
-                }
-                return self.rebuild();
-            }
-        }
+        let (make, how) = book.made(format);
+        self.waiting.saves.start_made(to, make, book.version, new);
+        self.waiting.storing = Some(Storing {
+            format,
+            path: None,
+            how,
+        });
         // without a launcher it is done already
         self.poll_save()
+    }
+
+    /// [`SheetApp::save_to`] for a large workbook; `loses`: the original stays beside the file.
+    fn save_large(
+        &mut self,
+        path: PathBuf,
+        called: (String, Then),
+        format: Format,
+        loses: bool,
+    ) -> Result<(), UiError> {
+        let book = &self.core.book;
+        let (make, how) = book.made(format);
+        let to = path.clone();
+        let write = move || {
+            if loses {
+                file::keep_original(&to)?;
+            }
+            replace::replace(&to, &make()?)
+        };
+        self.waiting.saves.start_own(called, book.version, write);
+        self.waiting.storing = Some(Storing {
+            format,
+            path: Some(path),
+            how,
+        });
+        self.rebuild()
     }
 
     /// Takes the end of the save under way, if it has ended, and goes on with what was asked. It
@@ -281,15 +336,21 @@ impl SheetApp {
     /// The workbook and the message follow the save; `false`: it failed.
     fn save_ended(&mut self, ended: Ended<Then>) -> bool {
         let storing = self.waiting.storing.take();
-        match (ended.result, ended.kept, storing) {
-            (Ok(()), Some(kept), Some((format, saved))) => {
-                self.core.book.keep(kept, &ended.name);
+        let stored = storing.and_then(|s| Some((s.how.try_recv().ok()?, s.format, s.path)));
+        match (ended.result, ended.kept, stored) {
+            (Ok(()), kept, Some((saved, format, path))) => {
+                if let Some(kept) = kept {
+                    self.core.book.keep(kept, &ended.name);
+                }
+                if let Some(path) = &path {
+                    self.core.book.set_path(path.clone());
+                }
                 self.core.book.stored(format, &saved);
                 self.core.book.stamp = self.core.book.file_stamp();
                 if self.core.book.version == ended.revision {
                     self.core.book.mark_saved();
                     self.upkeep.recovery.clear();
-                    self.upkeep.recovery = Recovery::new(&self.recovery_path(), None);
+                    self.upkeep.recovery = Recovery::new(&self.recovery_path(), path.as_deref());
                 }
                 self.say_saved(&ended.name, &saved);
                 true

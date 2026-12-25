@@ -106,7 +106,7 @@ fn line(m: &ModemSummary) -> Label {
             } else {
                 "app.settings.summary.cellular.ready"
             };
-            return Label::key_with(key, &[("network", &network), ("bars", &bars)]);
+            return Label::key_seen(key, &[("network", &network), ("bars", &bars)]);
         }
     };
     k(key)

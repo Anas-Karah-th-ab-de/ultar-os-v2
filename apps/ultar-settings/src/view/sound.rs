@@ -93,12 +93,12 @@ fn output(cx: &mut Cx<'_>, content: NodeId, audio: &AudioState) -> Result<(), Ui
     let outputs = cx.state.status.sound.outputs.clone().unwrap_or_default();
     let row = cx.ui.add(card, Row::new(k("app.settings.sound.device")))?;
     if outputs.len() > 1 {
-        let names = outputs.iter().map(|o| Label::data(&o.name)).collect();
+        let names = outputs.iter().map(|o| Label::name(&o.name)).collect();
         let chosen = outputs.iter().position(|o| o.active).unwrap_or(0);
         let select = Select::new(k("app.settings.sound.device"), names).selected(chosen);
         cx.act(row, select, Act::SoundOutput)?;
     } else {
-        let name = Label::data(&audio.output_name);
+        let name = Label::name(&audio.output_name);
         cx.ui
             .add(row, Text::new(name).color(ColorRole::TextMuted))?;
     }
@@ -132,7 +132,7 @@ fn input(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     )?;
     let row = cx.ui.add(card, Row::new(k("app.settings.sound.mic")))?;
     let mut names = vec![k("app.settings.sound.mic.auto")];
-    names.extend(inputs.iter().map(|o| Label::data(&o.name)));
+    names.extend(inputs.iter().map(|o| Label::name(&o.name)));
     let chosen = inputs.iter().position(|o| o.active).map_or(0, |i| i + 1);
     let select = Select::new(k("app.settings.sound.mic"), names).selected(chosen);
     cx.act(row, select, Act::SoundInput)?;

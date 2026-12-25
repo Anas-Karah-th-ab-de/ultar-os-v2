@@ -51,7 +51,7 @@ fn outputs(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
         d.svc.more.outputs.clone()
     };
     for (id, name, active) in shown {
-        let item = ListItem::new(Label::data(&name)).icon(IconId::Speaker);
+        let item = ListItem::new(Label::name(&name)).icon(IconId::Speaker);
         let item = if active { item.selected() } else { item };
         let node = view.ui.add(list, item)?;
         view.mark(node, Target::OutputChoice(id));

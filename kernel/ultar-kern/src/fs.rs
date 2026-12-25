@@ -39,7 +39,7 @@ mod fs_turns;
 pub(crate) use fs_turns::Turns;
 #[path = "fs_long.rs"]
 mod fs_long;
-pub(crate) use fs_long::give_way;
+pub(crate) use fs_long::{give_way, one_piece};
 use fs_long::Long;
 
 /// What an entry of a directory is, as `d_type` of `getdents64` says it (the type bits of its mode, `mode >> 12`).

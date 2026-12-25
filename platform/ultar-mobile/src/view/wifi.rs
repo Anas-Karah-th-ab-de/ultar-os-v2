@@ -10,7 +10,7 @@ use super::Builder;
 use crate::click::Click;
 use crate::model::Mobile;
 use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiSecurity};
-use ultar_netui::wifi::{network_line, NetworkLine, MAX_SSID};
+use ultar_netui::wifi::{network_line, shown_name, NetworkLine};
 use ultar_netui::{wifi_page, Joining, WifiPage};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
@@ -111,7 +111,7 @@ fn list(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> 
 
 /// One network: its name, the line under it (connected, saved, open, secured, joining …).
 fn row(n: &NetworkInfo, m: &Mobile) -> ListItem {
-    let name: String = n.ssid.chars().take(MAX_SSID).collect();
+    let name = shown_name(&n.ssid);
     let signal = n.signal_percent.min(100).to_string();
     let key = if m.wifi.join_running() == Some(n.ssid.as_str()) {
         "mobile.wifi.joining"
@@ -168,7 +168,7 @@ pub fn join_error_key(outcome: JoinOutcome) -> &'static str {
 /// "save this network", join (the one main action) and cancel.
 fn join(b: &mut Builder<'_>, parent: NodeId, j: &Joining) -> Result<(), UiError> {
     head(b, parent, "mobile.wifi.join.title")?;
-    let name: String = j.ssid.chars().take(MAX_SSID).collect();
+    let name = shown_name(&j.ssid);
     let spec = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
     b.add(
         parent,

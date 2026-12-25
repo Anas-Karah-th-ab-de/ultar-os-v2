@@ -15,6 +15,7 @@ pdf.fit_page = ملاءمة الصفحة
 pdf.rotate = تدوير
 pdf.page.field = رقم الصفحة
 pdf.page.count = من {pages}
+pdf.page.failed = لا يمكن عرض هذه الصفحة
 pdf.panel.pages = الصفحات
 pdf.panel.outline = الفهرس
 pdf.search = بحث

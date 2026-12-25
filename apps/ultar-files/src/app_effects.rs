@@ -471,7 +471,7 @@ impl App {
     /// Takes the paired devices a file can be sent to (`mesh.state`); `true` when they
     /// changed (the context menu offers them).
     fn poll_devices(&mut self) -> bool {
-        let devices = self.ports.mesh.devices();
+        let devices = self.paired();
         if devices == self.state.outside.devices {
             return false;
         }
