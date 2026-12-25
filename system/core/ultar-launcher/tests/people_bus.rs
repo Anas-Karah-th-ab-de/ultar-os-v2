@@ -239,6 +239,40 @@ fn settings(rig: &Rig) -> Client {
     client
 }
 
+fn runs(rig: &Rig, app: &str) -> bool {
+    let apps = rig.launcher.list();
+    apps.iter().any(|a| a.app == app && !a.instances.is_empty())
+}
+
+/// The session service says who is in front.
+fn session_of(sessiond: &Client, user: Option<&str>) {
+    let state = SessionState {
+        user: user.map(str::to_owned),
+        signed_in: user.into_iter().map(str::to_owned).collect(),
+    };
+    sessiond.publish(&state).unwrap();
+}
+
+/// Found in a VM with the device's package (25.12.2026): on a busy start the settings service
+/// came up after the launcher had asked it once. What it should have learned stayed at the
+/// schema's default until the next change: apps in Arabic on a German device, no autostart.
+#[test]
+fn a_settings_service_that_comes_up_later_is_asked_again() {
+    let mut rig = Rig::new("people-late");
+    let package = rig.world.package("good", "1.0.0", "", true);
+    rig.launcher.install(&package).unwrap();
+    rig.serve();
+    let sessiond = rig.client("sessiond");
+    assert_eq!(rig.launcher.person_front(&front("anas", 1000)), P::Done);
+    session_of(&sessiond, Some("anas"));
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(!runs(&rig, "good"), "nobody named it yet");
+    let settingsd = settings(&rig);
+    let user = Some("anas".to_owned());
+    settingsd.publish(&PersonValues { user }).unwrap();
+    assert!(common::wait_until_ok(|| runs(&rig, "good")));
+}
+
 #[test]
 fn the_autostart_waits_for_the_persons_own_list() {
     let mut rig = Rig::new("people-auto");
@@ -247,17 +281,7 @@ fn the_autostart_waits_for_the_persons_own_list() {
         rig.launcher.install(&package).unwrap();
     }
     let (sessiond, settingsd) = (rig.client("sessiond"), settings(&rig));
-    let runs = |rig: &Rig, app: &str| {
-        let apps = rig.launcher.list();
-        apps.iter().any(|a| a.app == app && !a.instances.is_empty())
-    };
-    let session = |user: Option<&str>| {
-        let state = SessionState {
-            user: user.map(str::to_owned),
-            signed_in: user.into_iter().map(str::to_owned).collect(),
-        };
-        sessiond.publish(&state).unwrap();
-    };
+    let session = |user: Option<&str>| session_of(&sessiond, user);
     let values = |user: &str| {
         let user = Some(user.to_owned());
         settingsd.publish(&PersonValues { user }).unwrap();

@@ -12,7 +12,8 @@
 //! Where cells are put to sleep it also takes the two reports the light sleep needs
 //! (`shell.windows`, `audio.streams`: [`crate::sleep`]).
 //! Without the bus the launcher still starts apps on request; only the defaults stay at
-//! the schema's, no autostart happens and nothing is cleaned.
+//! the schema's, no autostart happens and nothing is cleaned. A settings service that comes up
+//! after the launcher is asked until it answered ([`Unread`]).
 
 use crate::clean::{CLEAN_DAYS, CLEAN_DOWNLOADS};
 use crate::defaults::AUTOSTART;
@@ -21,12 +22,12 @@ use crate::sleep::Reports;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_bus::messages::account_local::LocalUsers;
 use ultar_bus::messages::launcher::{Kind, Role};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, PersonValues};
-use ultar_bus::{BusError, Client, TypedSubscription};
+use ultar_bus::{BusError, Client, ErrorCode, TypedSubscription};
 use ultar_service::log::{Level, Record};
 use ultar_service::{BusSession, Lifecycle, SessionOptions, State};
 
@@ -35,29 +36,67 @@ const RETRY: Duration = Duration::from_secs(1);
 /// How often the topics are looked at while nothing arrives.
 const POLL: Duration = Duration::from_millis(200);
 
-/// Reads the followed settings once into the launcher (the schema's defaults stay for any
-/// key the settings service does not answer).
-fn read_start(client: &Client, launcher: &Launcher) {
-    for kind in Kind::ALL {
-        let key = kind.key();
-        if let Ok(reply) = client.call(&Get { key: key.clone() }, RETRY) {
-            if let Some(value) = reply.value {
-                launcher.follow_setting(&key, &value);
-            }
+/// How long what a sign-in makes due waits for the settings.
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// The followed settings that are still to be read. The settings service and the launcher start
+/// side by side: one that comes up later is asked again every second – asked only once, every
+/// app opened in the schema's language and look, and no app of the sign-in started, until the
+/// person changed something (VM with the device's package, 25.12.2026).
+struct Unread {
+    keys: Vec<String>,
+    since: Instant,
+    next: Instant,
+}
+
+impl Unread {
+    fn all() -> Unread {
+        let keys = [AUTOSTART, CLEAN_DOWNLOADS, CLEAN_DAYS]
+            .into_iter()
+            .chain(crate::autoclean::KEYS)
+            .chain(crate::look::KEYS);
+        let kinds = Kind::ALL.into_iter().map(|kind| kind.key());
+        let now = Instant::now();
+        Unread {
+            keys: keys.map(str::to_owned).chain(kinds).collect(),
+            since: now,
+            next: now,
         }
     }
-    let keys = [AUTOSTART, CLEAN_DOWNLOADS, CLEAN_DAYS]
-        .into_iter()
-        .chain(crate::autoclean::KEYS)
-        .chain(crate::look::KEYS);
-    for key in keys {
-        let key = key.to_owned();
-        if let Ok(reply) = client.call(&Get { key: key.clone() }, RETRY) {
-            if let Some(value) = reply.value {
-                launcher.follow_setting(&key, &value);
-            }
+
+    /// Asks for the rest into the launcher, until the settings service does not answer.
+    fn read(&mut self, client: &Client, launcher: &Launcher) {
+        if self.next > Instant::now() {
+            return;
         }
+        while let Some(key) = self.keys.last().cloned() {
+            match client.call(&Get { key: key.clone() }, RETRY) {
+                Ok(reply) => {
+                    if let Some(value) = reply.value {
+                        launcher.follow_setting(&key, &value);
+                    }
+                }
+                Err(BusError::Remote(code)) if !comes_later(code) => {}
+                Err(_) => break,
+            }
+            self.keys.pop();
+        }
+        self.next = Instant::now() + RETRY;
     }
+
+    /// Everything is read, or it took so long that the launcher goes on without it.
+    fn over(&self) -> bool {
+        self.keys.is_empty() || self.since.elapsed() > PATIENCE
+    }
+}
+
+/// The answer says that nobody answers yet; any other refusal stays the same when asked again
+/// (the schema's default stays for that key).
+fn comes_later(code: ErrorCode) -> bool {
+    matches!(
+        code,
+        ErrorCode::UnknownService | ErrorCode::ServiceBusy | ErrorCode::ServiceGone
+    )
 }
 
 /// Starts what a sign-in makes due: the autostart apps (each once; the launcher refuses any
@@ -162,7 +201,8 @@ pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
         // (first the topics: a change while the values are read is not lost)
         let changed = client.subscribe::<Changed>().ok();
         let values = client.subscribe::<PersonValues>().ok();
-        read_start(&client, &launcher);
+        let mut unread = Unread::all();
+        unread.read(&client, &launcher);
         let sessions = client.subscribe::<SessionState>().ok();
         let users = client.subscribe::<LocalUsers>().ok();
         let mut reports = Reports::follow(&client, &launcher);
@@ -181,7 +221,10 @@ pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
             if !alive {
                 break;
             }
-            front.work(&launcher, &uids);
+            unread.read(&client, &launcher);
+            if unread.over() {
+                front.work(&launcher, &uids);
+            }
             lifecycle.wait_for_timeout(State::Stopping, POLL);
         }
         if reports.is_some() {
