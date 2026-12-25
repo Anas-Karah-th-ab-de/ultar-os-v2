@@ -25,7 +25,11 @@ fn the_newest_copy_is_first_and_the_same_text_is_there_once() {
     }
     assert_eq!(shown(&clips), ["one", "three", "two"]);
     let one = clips.list().next().unwrap().clone();
-    assert_eq!((one.id, one.at_ms), (1, 3), "the same entry, with its new time");
+    assert_eq!(
+        (one.id, one.at_ms),
+        (1, 3),
+        "the same entry, with its new time"
+    );
     // a pinned one stands above, and copying it again does not take the pin
     assert!(clips.pin(2, true));
     clips.add(text("two"), 9);
@@ -111,6 +115,9 @@ fn only_pinned_texts_are_kept_and_off_forgets_everything() {
     assert!(clips.is_empty());
     assert!(save(&clips, Some(&dir), "amal"));
     assert!(!dir.join("amal/clips.json").exists());
-    assert!(save(&clips, Some(&dir), "amal"), "nothing to remove is fine");
+    assert!(
+        save(&clips, Some(&dir), "amal"),
+        "nothing to remove is fine"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

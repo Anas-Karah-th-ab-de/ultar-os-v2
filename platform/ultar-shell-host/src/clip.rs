@@ -228,7 +228,11 @@ impl<T: Tree> Host<T> {
         if clip.serving.len() >= MAX_SERVING && !clip.serving.contains_key(&transfer.0) {
             clip.serving.clear();
         }
-        let start = clip.serving.remove(&transfer.0).unwrap_or(0).min(data.len());
+        let start = clip
+            .serving
+            .remove(&transfer.0)
+            .unwrap_or(0)
+            .min(data.len());
         let end = (start + MAX_CHUNK).min(data.len());
         let last = end == data.len();
         if !last {

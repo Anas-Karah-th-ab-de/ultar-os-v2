@@ -95,7 +95,11 @@ impl NetMore {
         let cables = net.iter().flat_map(|n| &n.ethernet).filter(|l| up(l.state));
         let cables = cables.map(|l| NetworkId::Wired(l.name.clone()));
         let in_use = net.and_then(|n| n.ssid.as_ref());
-        let wifi = in_use.into_iter().chain(known).cloned().map(NetworkId::Wifi);
+        let wifi = in_use
+            .into_iter()
+            .chain(known)
+            .cloned()
+            .map(NetworkId::Wifi);
         let ruled = self.rules.iter().flatten().map(|r| r.network.clone());
         let of_apps = self.apps.iter().flat_map(|a| &a.rules);
         let of_apps = of_apps.flat_map(|r| match &r.networks {

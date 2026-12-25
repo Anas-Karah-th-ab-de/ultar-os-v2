@@ -25,6 +25,7 @@ use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
 use ultar_ui::event::{Event, Key};
+use ultar_ui::finger::Rested;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
@@ -136,6 +137,7 @@ fn turn(
     picker: &Picker,
 ) -> Result<bool, String> {
     let poll = if editor.saving() { POLL_SAVING } else { POLL };
+    window.set_finger(Rested::Marks, editor.wheel_turn());
     let actions = window.dispatch(Some(poll)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
     let (keys, pointer) = (window.take_unhandled_keys(), window.take_pointer_events());

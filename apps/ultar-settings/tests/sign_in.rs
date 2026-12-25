@@ -106,6 +106,25 @@ fn refuses(world: &Shared) {
     });
 }
 
+/// What a refused dialog says: the field, and why.
+fn at(field: SignInField, key: &str) -> Option<(Option<SignInField>, String)> {
+    Some((Some(field), format!("app.settings.{key}")))
+}
+
+/// What is missing is said at its field, one after the other, and what was typed stays.
+fn fills_what_is_missing(app: &mut App) {
+    press(app, Act::DialogOk);
+    let name = at(SignInField::Identity, "signin.missing.identity");
+    assert_eq!(wrong(app), name);
+    type_field(app, 0, "anna@uni.example");
+    press(app, Act::DialogOk);
+    assert_eq!(wrong(app), at(SignInField::Password, "wifi.join.empty"));
+    type_field(app, 1, "geheim-genug");
+    press(app, Act::DialogOk);
+    let server = at(SignInField::Domain, "signin.missing.server");
+    assert_eq!(wrong(app), server);
+}
+
 #[test]
 fn a_companys_wifi_is_joined_with_name_and_password_and_a_known_server() {
     let world = world();
@@ -116,20 +135,16 @@ fn a_companys_wifi_is_joined_with_name_and_password_and_a_known_server() {
     assert!(said(&mut app).contains("eduroam"));
     shot(&mut app, "ober-anmeldung-de");
 
-    // what is missing is said at its field, one after the other, and what was typed stays
-    let at = |field, key: &str| Some((Some(field), format!("app.settings.{key}")));
-    press(&mut app, Act::DialogOk);
-    assert_eq!(wrong(&app), at(SignInField::Identity, "signin.missing.identity"));
-    type_field(&mut app, 0, "anna@uni.example");
-    press(&mut app, Act::DialogOk);
-    assert_eq!(wrong(&app), at(SignInField::Password, "wifi.join.empty"));
-    type_field(&mut app, 1, "geheim-genug");
-    press(&mut app, Act::DialogOk);
-    assert_eq!(wrong(&app), at(SignInField::Domain, "signin.missing.server"));
+    fills_what_is_missing(&mut app);
     assert!(sent(&world).is_empty(), "never without a server to check");
 
     // the operator's certificate says who the server is; a file that is none is refused by name
-    chosen(&world, &mut app, KeyFile::Authority, ("notes.txt", b"no certificate"));
+    chosen(
+        &world,
+        &mut app,
+        KeyFile::Authority,
+        ("notes.txt", b"no certificate"),
+    );
     let none = "app.settings.signin.file.no_certificate".to_owned();
     assert_eq!(wrong(&app), Some((None, none)));
     chosen(&world, &mut app, KeyFile::Authority, ("uni-ca.pem", PEM));
@@ -146,7 +161,8 @@ fn a_companys_wifi_is_joined_with_name_and_password_and_a_known_server() {
     assert_eq!(sent(&world).len(), 1, "one at a time");
     world.borrow_mut().system.connect.rules.net.sign_in_slow = false;
     app.poll().unwrap();
-    assert_eq!(wrong(&app), at(SignInField::Password, "signin.problem.refused"));
+    let refused = at(SignInField::Password, "signin.problem.refused");
+    assert_eq!(wrong(&app), refused);
 
     world.borrow_mut().system.connect.rules.net.sign_in_answer = None;
     press(&mut app, Act::DialogOk);
@@ -156,9 +172,16 @@ fn a_companys_wifi_is_joined_with_name_and_password_and_a_known_server() {
     assert_eq!(sign_in.identity, "anna@uni.example");
     assert_eq!(sign_in.password.unwrap().expose(), "geheim-genug");
     assert_eq!(sign_in.authority.as_deref(), std::str::from_utf8(PEM).ok());
-    assert_eq!(app.state.status.lines.more.sign_in, Default::default(), "nothing stays");
+    assert_eq!(
+        app.state.status.lines.more.sign_in,
+        Default::default(),
+        "nothing stays"
+    );
     let log = log(&world).join("\n");
-    assert!(!log.contains("geheim") && !format!("{:?}", sent(&world)).contains("geheim"), "{log}");
+    assert!(
+        !log.contains("geheim") && !format!("{:?}", sent(&world)).contains("geheim"),
+        "{log}"
+    );
 }
 
 #[test]
@@ -195,7 +218,10 @@ fn a_cable_gets_its_sign_in_and_loses_it_again() {
         let world = world();
         let mut app = tall(&world, lang, "network", 1300.0);
         press(&mut app, Act::OpenPage(SubPage::NetRules));
-        assert!(app.view.node(net(NetAct::CableRemove)).is_none(), "none is set");
+        assert!(
+            app.view.node(net(NetAct::CableRemove)).is_none(),
+            "none is set"
+        );
         press(&mut app, net(NetAct::Cable));
         assert_eq!(untranslated(&mut app), Vec::<String>::new(), "{lang:?}");
         shot(&mut app, &format!("ober-anmeldung-kabel-{}", lang.code()));

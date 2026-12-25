@@ -103,7 +103,13 @@ fn changes(
             .set_tooltip(switch, Some(k("app.settings.users.admin.last")))?;
     }
     let on = user.auto_login;
-    let auto = named(cx, end, "app.settings.users.auto", on, Act::UserAutoLogin(n))?;
+    let auto = named(
+        cx,
+        end,
+        "app.settings.users.auto",
+        on,
+        Act::UserAutoLogin(n),
+    )?;
     let name = Label::key_with("app.settings.users.auto.name", &who);
     cx.ui.set_accessible_name(auto, Some(name))?;
     if !cx.state.more.auto_login_possible {

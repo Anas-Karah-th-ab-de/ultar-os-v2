@@ -215,10 +215,10 @@ impl SystemPort for Fake {
         Ok(())
     }
 
-    fn app_asked(&mut self) -> Option<PortResult<ultar_bus::messages::launcher::AskRightReply>> {
+    fn app_asked(&mut self) -> Option<PortResult<crate::service::system::Answer>> {
         let mut w = self.0.borrow_mut();
         let rules = &mut w.system.connect.rules;
-        let reply = rules.right?;
+        let reply = rules.answer?;
         let (app, permission) = rules.asked.take()?;
         let apps = w.system.apps.iter_mut().flatten();
         for entry in apps.filter(|a| a.id == app) {

@@ -181,7 +181,10 @@ fn the_app_asks(s: &Setup) {
     let no = AskRightReply::default();
     assert_eq!(ask(&s.app, None, "network").unwrap(), no);
     let shown = s.dialog.last();
-    assert_eq!((shown.app_id.as_str(), shown.permission), (GOOD, Permission::Network));
+    assert_eq!(
+        (shown.app_id.as_str(), shown.permission),
+        (GOOD, Permission::Network)
+    );
     assert_eq!(shown.app_name, "لعبة جيدة", "by its name");
     assert_eq!(shown.reason, None);
     s.dialog.says(Decision::AllowAlways);
@@ -230,8 +233,14 @@ fn settings_asks(s: &Setup) {
     assert!(!s.settings.call(&take, WAIT).unwrap().granted);
     wait_state(&s.launcher, GOOD, Role::Ui, &[S::Stopped]);
     let yes = ask(&s.settings, Some(GOOD), "network").unwrap();
-    assert!(yes.granted && !yes.next_start, "nothing runs: it simply has it");
-    assert!(code(ask(&s.settings, None, "network")) == ErrorCode::PermissionDenied, "whose?");
+    assert!(
+        yes.granted && !yes.next_start,
+        "nothing runs: it simply has it"
+    );
+    assert!(
+        code(ask(&s.settings, None, "network")) == ErrorCode::PermissionDenied,
+        "whose?"
+    );
 }
 
 #[test]

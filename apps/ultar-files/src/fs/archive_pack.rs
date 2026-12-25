@@ -117,7 +117,7 @@ fn packed_already(file: &File, size: u64) -> bool {
     }
     let (pieces, len) = TRIED;
     let mut piece = vec![0; len];
-    let (mut read, mut left) = (0, 0);
+    let (mut read, mut small) = (0, 0);
     for i in 0..pieces {
         let Ok(n) = file.read_at(&mut piece, size / pieces * i) else {
             return false;
@@ -127,9 +127,9 @@ fn packed_already(file: &File, size: u64) -> bool {
             return false;
         };
         read += n as u64;
-        left += packed;
+        small += packed;
     }
-    left >= read - read / 32
+    small >= read - read / 32
 }
 
 /// An archive being written.

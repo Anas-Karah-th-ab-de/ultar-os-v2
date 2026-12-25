@@ -12,6 +12,8 @@ use ultar_bus::messages::launcher;
 use ultar_bus::messages::volumes;
 use ultar_bus::{Client, TypedSubscription};
 
+use launcher::AskRight as Ask; // physical: a right of an app
+pub use launcher::AskRightReply as Answer; // physical: a right of an app
 pub use users::LocalUser;
 
 /// One installed app with the permissions its manifest declares.
@@ -85,7 +87,7 @@ pub trait SystemPort {
     /// back that it declares; the answer comes from [`SystemPort::app_asked`].
     fn app_ask(&mut self, app: &str, permission: &str) -> PortResult<()>;
     /// The person's answer, once it is there.
-    fn app_asked(&mut self) -> Option<PortResult<launcher::AskRightReply>>;
+    fn app_asked(&mut self) -> Option<PortResult<Answer>>;
     /// The device's own storage first, then the mounted drives.
     fn drives(&mut self) -> PortResult<Vec<Drive>>;
 }
@@ -99,7 +101,7 @@ pub struct BusSystem {
     told: Option<TypedSubscription<users::LocalUsers>>,
     ssh: super::ssh::BusSsh,
     app_test: super::app_test::BusAppTest,
-    asking: super::asking::Asking<launcher::AskRightReply>,
+    asking: super::asking::Asking<Answer>,
 }
 
 impl std::fmt::Debug for BusSystem {
@@ -331,7 +333,7 @@ impl SystemPort for BusSystem {
         if self.asking.busy() {
             return Err(PortError::Failed);
         }
-        let ask = launcher::AskRight {
+        let ask = Ask {
             app: Some(app.to_owned()),
             permission: permission.to_owned(),
         };
@@ -342,7 +344,7 @@ impl SystemPort for BusSystem {
             .begin("app-right", move || call(&client, &ask, wait))
     }
 
-    fn app_asked(&mut self) -> Option<PortResult<launcher::AskRightReply>> {
+    fn app_asked(&mut self) -> Option<PortResult<Answer>> {
         self.asking.answer()
     }
 

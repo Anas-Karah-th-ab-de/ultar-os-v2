@@ -137,7 +137,12 @@ impl World {
     }
 
     fn screen(&self) -> Place {
-        self.comp.state.layout.get(self.second).unwrap().logical_rect()
+        self.comp
+            .state
+            .layout
+            .get(self.second)
+            .unwrap()
+            .logical_rect()
     }
 
     /// The part of the second display that is left for windows.
@@ -174,7 +179,11 @@ impl World {
         for kind in [at, button(true), button(false)] {
             let device = InputDeviceId(0);
             let time_us = 0;
-            self.comp.inject(&[InputEvent { device, time_us, kind }]);
+            self.comp.inject(&[InputEvent {
+                device,
+                time_us,
+                kind,
+            }]);
         }
     }
 }
@@ -190,16 +199,23 @@ fn the_second_display_has_the_picture_and_the_bar_the_person_wants() {
     assert_eq!(w.room(), w.screen(), "one bar, on the main display");
 
     w.change("all");
-    w.until("a bar on the second display", |w| w.room().h == w.screen().h - BAR);
+    w.until("a bar on the second display", |w| {
+        w.room().h == w.screen().h - BAR
+    });
     w.until("its clock", |w| w.seen.lock().unwrap().clock.is_some());
     let clock = w.seen.lock().unwrap().clock.unwrap();
     let (x, y) = (clock.x + clock.w / 2.0, clock.y + clock.h / 2.0);
     let screen = w.screen();
     w.click(screen.x as f32 + x, (screen.max_y() - BAR) as f32 + y);
-    w.until("the calendar", |w| w.seen.lock().unwrap().open == Open::Calendar);
+    w.until("the calendar", |w| {
+        w.seen.lock().unwrap().open == Open::Calendar
+    });
     w.until("its sheet", |w| w.sheet().is_some());
     let sheet = w.sheet().unwrap();
-    assert!(sheet.x >= screen.x && sheet.max_x() <= screen.max_x(), "{sheet:?}");
+    assert!(
+        sheet.x >= screen.x && sheet.max_x() <= screen.max_x(),
+        "{sheet:?}"
+    );
     assert!(sheet.max_y() <= screen.max_y(), "{sheet:?}");
     w.click(screen.x as f32 + x, (screen.max_y() - BAR) as f32 + y);
     w.until("closed", |w| w.sheet().is_none());

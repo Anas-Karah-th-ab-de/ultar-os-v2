@@ -62,7 +62,7 @@ pub struct RulesWorld {
     /// The app and the permission the launcher asks the person about.
     pub asked: Option<(String, String)>,
     /// What the person answers (`None`: nothing yet).
-    pub right: Option<ultar_bus::messages::launcher::AskRightReply>,
+    pub answer: Option<crate::service::system::Answer>,
     /// `net.hotspot` (`None`: no such topic) and the password of its Wi-Fi.
     pub hotspot: Option<Hotspot>,
     /// `net.hotspot_password`.
