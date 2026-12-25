@@ -8,7 +8,6 @@ mod common;
 use common::*;
 use std::io::Cursor;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_images::app::{Command, ImagesApp, Shown};
@@ -104,7 +103,7 @@ fn instead(root: &Root, name: &str, script: &str) -> Reader {
     let path = root.0.join(name);
     std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
     std::fs::set_permissions(&path, PermissionsExt::from_mode(0o700)).unwrap();
-    Reader::apart(PathBuf::from(path))
+    Reader::apart(path)
 }
 
 #[test]

@@ -252,6 +252,7 @@ fn change(memory: &mut dyn Memory, long: u64, work: &Work) -> Result<Written, Ed
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

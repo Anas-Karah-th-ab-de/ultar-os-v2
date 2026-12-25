@@ -53,7 +53,7 @@ fn answer(question: &[u8]) -> Vec<u8> {
 /// the bound it is held to it stops by itself: the machine of the tests is not to run out.)
 fn take_all() -> Vec<u8> {
     let mut all = Vec::new();
-    while all.len() < 2 * SPACE >> 24 {
+    while all.len() < (2 * SPACE) >> 24 {
         all.push(std::hint::black_box(vec![1u8; 16 << 20]));
     }
     Vec::new()
