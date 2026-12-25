@@ -101,6 +101,12 @@ impl Picture {
         (w > 0 && h > 0 && rgb.len() == w * h * 3).then_some(Picture { w, h, rgb })
     }
 
+    /// How light it is at the place `at` ([`Strip::at`]), 0 to 255.
+    pub fn light(&self, at: (f32, f32)) -> f32 {
+        let [r, g, b] = self.sample(at.0 - 0.5, at.1 - 0.5);
+        0.3 * r + 0.6 * g + 0.1 * b
+    }
+
     /// The colour at a place between pixels (the four around it, weighted); places outside
     /// take the nearest edge.
     pub fn sample(&self, x: f32, y: f32) -> [f32; 3] {

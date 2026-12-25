@@ -38,6 +38,8 @@ pub const UPCI_WLAN_EVENT: u64 = 0x5550_4326;
 /// Bit of the `read` mask: a request waits.
 pub const WLAN_BIT: u64 = 1 << 58;
 
+/// Number of a request whose answer nobody waits for.
+const NOBODY: u32 = 0;
 /// Events nl80211 has not taken yet (older ones are dropped and counted).
 const EVENTS: usize = 64;
 /// How long an ordinary request waits for its answer.
@@ -53,7 +55,8 @@ struct Shared {
     mac: AtomicU64,
     next_id: AtomicU32,
     requests: Mutex<VecDeque<Vec<u8>>>,
-    answers: Mutex<BTreeMap<u32, Result<Answer, String>>>,
+    /// Whoever waits for an answer has a place here, empty until it comes.
+    answers: Mutex<BTreeMap<u32, Option<Result<Answer, String>>>>,
     events: Mutex<VecDeque<Event>>,
     dropped: AtomicU64,
 }
@@ -79,9 +82,11 @@ pub fn mac() -> Option<[u8; 6]> {
 pub fn call(req: Request) -> Result<Answer, String> {
     let s = shared().ok_or_else(|| String::from("no wifi"))?;
     let ms = if matches!(req, Request::Connect { .. } | Request::Associate { .. }) { LONG_MS } else { ANSWER_MS };
-    let id = s.next_id.fetch_add(1, Ordering::Relaxed);
+    let id = s.next_id.fetch_add(1, Ordering::Relaxed).max(NOBODY + 1);
+    s.answers.lock().insert(id, None);
     s.requests.lock().push_back(wire::encode_request(id, &req));
     let holder = s.holder.load(Ordering::Acquire);
+    let here = || s.answers.lock().get(&id).is_some_and(Option::is_some);
     let poke = || {
         if holder != 0 {
             PENDING[holder - 1].fetch_or(WLAN_BIT, Ordering::AcqRel);
@@ -95,14 +100,14 @@ pub fn call(req: Request) -> Result<Answer, String> {
     while !answered && crate::arch::uptime_ms() < end {
         // lend this core to the driver where that works; a driver the loan refuses (several
         // threads) runs on another core meanwhile
-        answered = proc::lend::until(pid, 5, &mut || s.answers.lock().contains_key(&id) || s.holder.load(Ordering::Acquire) != holder, &poke)
-            || s.answers.lock().contains_key(&id)
+        answered = proc::lend::until(pid, 5, &mut || here() || s.holder.load(Ordering::Acquire) != holder, &poke)
+            || here()
             || s.holder.load(Ordering::Acquire) != holder;
         if !answered {
             crate::arch::sleep_us(200);
         }
     }
-    let a = s.answers.lock().remove(&id);
+    let a = s.answers.lock().remove(&id).flatten();
     match a {
         Some(a) => a,
         None => {
@@ -119,8 +124,7 @@ pub fn call(req: Request) -> Result<Answer, String> {
 /// which must not wait: the owner of the connection is gone, disconnect).
 pub fn send(req: Request) {
     let Some(s) = shared() else { return };
-    let id = s.next_id.fetch_add(1, Ordering::Relaxed);
-    s.requests.lock().push_back(wire::encode_request(id, &req));
+    s.requests.lock().push_back(wire::encode_request(NOBODY, &req));
     let holder = s.holder.load(Ordering::Acquire);
     if holder != 0 {
         PENDING[holder - 1].fetch_or(WLAN_BIT, Ordering::AcqRel);
@@ -151,6 +155,8 @@ fn attach(b: &Bound, arg: u64) -> i64 {
     }
     let mut m = [0u8; 8];
     m[..6].copy_from_slice(&mac);
+    // a new process knows nothing of what `netd` wished of the card
+    let wish = Request::Wish(crate::drivers::wlan::wished());
     // a driver that starts again takes over the events its predecessor left (its `Disconnected`)
     let left = BRIDGE.lock().take().map(|old| core::mem::take(&mut *old.events.lock())).unwrap_or_default();
     let s = Arc::new(Shared {
@@ -158,7 +164,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
         pid: AtomicU64::new(proc::current()),
         mac: AtomicU64::new(u64::from_le_bytes(m)),
         next_id: AtomicU32::new(1),
-        requests: Mutex::new(VecDeque::new()),
+        requests: Mutex::new(VecDeque::from([wire::encode_request(NOBODY, &wish)])),
         answers: Mutex::new(BTreeMap::new()),
         events: Mutex::new(left),
         dropped: AtomicU64::new(0),
@@ -194,15 +200,13 @@ fn done(s: &Shared, arg: u64) -> i64 {
     let Some((buf, len)) = record(arg) else { return -EINVAL };
     let Some(b) = with(|p| proc::read_user(p.space(), buf, len)).flatten() else { return -EFAULT };
     let Some((id, a)) = wire::decode_answer(&b) else { return -EINVAL };
-    // only an answer somebody waits for (ids are handed out in order; an old one is dropped)
-    if id == 0 || id >= s.next_id.load(Ordering::Relaxed) {
+    if id >= s.next_id.load(Ordering::Relaxed) {
         return -EINVAL;
     }
-    let mut answers = s.answers.lock();
-    if answers.len() >= EVENTS {
-        return -EAGAIN;
+    // only an answer somebody still waits for; any other is dropped
+    if let Some(place) = s.answers.lock().get_mut(&id) {
+        *place = Some(a);
     }
-    answers.insert(id, a);
     0
 }
 

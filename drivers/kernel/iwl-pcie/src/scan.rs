@@ -15,7 +15,8 @@ pub struct Scan {
 }
 
 impl Wlan {
-    /// Eine Suche über alle Kanäle starten (DFS-Kanäle nur hörend).
+    /// Eine Suche über alle Kanäle starten (DFS-Kanäle nur hörend; mit den Regeln des Landes über
+    /// die, die es erlaubt, und nur hörend, wo es das verlangt).
     pub fn scan_start(&mut self) -> Result<(), String> {
         if self.seen.running {
             return Ok(());
@@ -23,7 +24,9 @@ impl Wlan {
         if self.hosting.on() {
             return Err(String::from("busy as an access point"));
         }
-        let chans: Vec<ScanChannel> = ultar_iwl::SCAN_CHANNELS.iter().map(|&c| ScanChannel { channel: c, active: !ultar_iwl::dfs(c) }).collect();
+        let everywhere = || ultar_iwl::SCAN_CHANNELS.iter().map(|&c| (c, !ultar_iwl::dfs(c))).collect();
+        let search = self.rules().map_or_else(everywhere, |r| r.search());
+        let chans: Vec<ScanChannel> = search.into_iter().map(|(channel, active)| ScanChannel { channel, active }).collect();
         self.seen.uid = self.seen.uid.wrapping_add(1) % 4;
         let req = cmd::scan_request(self.seen.uid, self.mac, &chans, self.ap.is_some());
         self.seen.list.clear();

@@ -367,6 +367,48 @@ pub fn no_programs() -> [Instruction; 5] {
     ]
 }
 
+/// The program that lets the calls of `numbers` (this machine's) go on; every other one – also of
+/// another architecture's table – fails. `None` where it would not fit.
+pub(crate) fn pass(numbers: &[u32]) -> Option<Vec<Instruction>> {
+    let step = |code, k, jt| Instruction { code, jt, jf: 0, k };
+    let mut program = vec![
+        step(LOAD, ARCHITECTURE, 0),
+        step(IF_EQUAL, calls::ARCHITECTURE, 1),
+        step(RETURN, refuse(ENOSYS), 0),
+        step(LOAD, NUMBER, 0),
+    ];
+    // (over the calls still to compare and the refusal)
+    for (at, number) in numbers.iter().enumerate() {
+        let over = u8::try_from(numbers.len() - at).ok()?;
+        program.push(step(IF_EQUAL, *number, over));
+    }
+    program.extend([step(RETURN, refuse(EPERM), 0), step(RETURN, ALLOW, 0)]);
+    Some(program)
+}
+
+/// The program of [`allow_only`] on Linux ([`pass`]). `None` where it would not fit, or on a
+/// machine whose calls have other numbers than the filter's (x86_64).
+pub fn only(wanted: &ultar_sysfilter::Filter) -> Option<Vec<Instruction>> {
+    if !cfg!(target_arch = "x86_64") {
+        return None;
+    }
+    let numbers = (0..ultar_sysfilter::NUMMERN as u32).filter(|n| wanted.erlaubt(u64::from(*n)));
+    pass(&numbers.collect::<Vec<u32>>())
+}
+
+/// From now on this thread, everything it starts and the program it becomes may make only the
+/// calls of `wanted`: with the filter of the Ultar kernel, on Linux with a program ([`only`]).
+/// Needs [`crate::set_no_new_privileges`] first. An error: nothing was narrowed.
+pub fn allow_only(wanted: &ultar_sysfilter::Filter) -> Result<(), Errno> {
+    if crate::ultar_rights().is_ok() {
+        return raw::ultar_syscall_limit(wanted);
+    }
+    if !available() {
+        return Err(Errno::ENOSYS);
+    }
+    raw::seccomp_set_filter(&only(wanted).ok_or(Errno::ENOSYS)?)
+}
+
 /// Whether this kernel can filter system calls with a program.
 pub fn available() -> bool {
     raw::seccomp_available()

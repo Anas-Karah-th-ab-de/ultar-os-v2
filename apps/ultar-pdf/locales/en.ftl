@@ -110,3 +110,30 @@ pdf.edit.leave_hint = The document has changes that are not saved yet.
 pdf.edit.error.encrypted = The reader cannot change encrypted PDF files.
 pdf.edit.error.unreadable = This file cannot be changed (its structure is not readable).
 pdf.edit.error.save = Saving failed – the changes are still here.
+
+# The text bar: copy (also as a table), read the text of scanned pages (5.2b, 5.7)
+pdf.text = Text
+pdf.text.hint = Select text, or copy the whole page.
+pdf.text.selected = {count ->
+    [one] 1 word selected
+   *[other] {count} words selected
+}
+pdf.text.picture = This page is a picture without text.
+pdf.text.empty = There is no text on this page.
+pdf.text.scan = Read text
+pdf.text.stop = Stop
+pdf.text.reading = Reading the text: page {page} of {pages}…
+pdf.text.found = Text found. You can now search, select and copy it; “Save” keeps it in the file.
+pdf.text.none = No text was found on the pages without any.
+pdf.text.all_have = Every page has text already.
+pdf.text.copy = Copy
+pdf.text.copy_table = Copy as table
+pdf.text.close = Close
+# Black out (5.7)
+pdf.black = Black out
+pdf.black.hint = Tap words or drag over an area.
+pdf.black.ask = Black out for good?
+pdf.black.ask_hint = What lies under the black areas is removed from the document, from its earlier versions as well. Links, notes and form fields on these pages go with it, and a digital signature is no longer valid. Once saved, it cannot be brought back.
+pdf.black.working = Blacking out…
+pdf.black.done = Blacked out. Saving removes the content from the file.
+pdf.black.error = The content could not be removed safely. The document is unchanged.

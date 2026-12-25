@@ -3,17 +3,14 @@
 //! that reads text anybody may have written (the speech output reads the screen aloud,
 //! OFFEN-PLAN 1.5).
 //!
-//! [`crate::seccomp`] lists what is refused; this lists the few calls that are left, and every other
-//! one fails with `EPERM`. On the Ultar kernel its own filter does it
-//! (`ultar_sysfilter::ROHR`), on Linux a seccomp program. `execve` stays allowed, because the list
+//! A list of the few calls that are left ([`crate::seccomp::allow_only`] is its sibling for a
+//! program that also has threads); every other one fails with `EPERM`. On the Ultar kernel its own
+//! filter does it (`ultar_sysfilter::ROHR`), on Linux a seccomp program, on every architecture. `execve` stays allowed, because the list
 //! goes on before the program starts, and leads nowhere: what it starts lives under the same list
 //! and can open neither its libraries nor anything else. So only a program without libraries that
 //! carries its data in itself can be started this way.
 
-use crate::seccomp::{
-    calls, refuse, Instruction, ALLOW, ARCHITECTURE, EPERM, IF_EQUAL, LOAD, NUMBER, RETURN,
-};
-use crate::{raw, Errno};
+use crate::{raw, seccomp, Errno};
 
 /// The calls that are left (`ultar_sysfilter::ROHR` names them), by the numbers of this machine.
 #[cfg(target_arch = "x86_64")]
@@ -41,26 +38,6 @@ fn left() -> Vec<u32> {
     ]
 }
 
-/// The seccomp program: a call of this architecture whose number is in `left` goes on, any other
-/// fails. A call of another architecture's table is not looked at: its numbers mean other calls.
-fn program(left: &[u32]) -> Result<Vec<Instruction>, Errno> {
-    let step = |code, k, jt| Instruction { code, jt, jf: 0, k };
-    let mut steps = vec![
-        step(LOAD, ARCHITECTURE, 0),
-        step(IF_EQUAL, calls::ARCHITECTURE, 1),
-        step(RETURN, refuse(EPERM), 0),
-        step(LOAD, NUMBER, 0),
-    ];
-    for (at, number) in left.iter().enumerate() {
-        // over the comparisons that follow and the refusal, to the last step
-        let over = u8::try_from(left.len() - at).map_err(|_| Errno::EINVAL)?;
-        steps.push(step(IF_EQUAL, *number, over));
-    }
-    steps.push(step(RETURN, refuse(EPERM), 0));
-    steps.push(step(RETURN, ALLOW, 0));
-    Ok(steps)
-}
-
 /// From now on this process, and whatever it starts, only reads, computes and writes (see the
 /// module documentation); never taken back. Needs [`crate::set_no_new_privileges`] first and is
 /// the last step before the program starts – nothing else can be given up afterwards.
@@ -71,12 +48,12 @@ pub fn only() -> Result<(), Errno> {
     // knows the call after it too. (It cannot be asked again afterwards: that call is not left.)
     if raw::ultar_syscalls_filtered().is_ok() {
         let left = ultar_sysfilter::Filter::KEINER.mit_liste(ultar_sysfilter::ROHR);
-        return raw::ultar_syscalls_limit(&left);
+        return raw::ultar_syscall_limit(&left);
     }
-    if !raw::seccomp_available() {
+    if !seccomp::available() {
         return Err(Errno::ENOSYS);
     }
-    raw::seccomp_set_filter(&program(&left())?)
+    raw::seccomp_set_filter(&seccomp::pass(&left()).ok_or(Errno::EINVAL)?)
 }
 
 #[cfg(test)]

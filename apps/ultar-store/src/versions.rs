@@ -4,6 +4,8 @@
 //! history and decides – it asks an administrator in the system dialog every time the Store
 //! goes back (`launcher.confirm.rollback`), after the Store's own question.
 
+use std::collections::BTreeMap;
+
 /// What happened to the app (mirrors `ultar_bus::messages::launcher::HistoryKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VersionEvent {
@@ -62,6 +64,16 @@ pub struct VersionRow {
 }
 
 impl AppHistory {
+    /// The version the person went back from, while that is the last thing that happened to the
+    /// app: the Store offers only a newer one – what the question before going back says.
+    pub fn held(&self) -> Option<&str> {
+        let (last, before) = self.lines.split_last()?;
+        let from = before
+            .last()
+            .filter(|_| last.event == VersionEvent::RolledBack)?;
+        Some(&from.version)
+    }
+
     /// The rows of the card, newest first, each version once; the installed version is the
     /// one `installed` names (the launcher's list), the kept one the history's `rollback`.
     pub fn rows(&self, installed: Option<&str>) -> Vec<VersionRow> {
@@ -97,6 +109,9 @@ pub struct PageAsks {
     pub rollback: Option<String>,
     /// The versions of the open app, as the launcher last said.
     pub history: Option<AppHistory>,
+    /// The apps the person took back to the version before, with the version they left
+    /// ([`AppHistory::held`]).
+    pub held: BTreeMap<String, String>,
 }
 
 impl PageAsks {

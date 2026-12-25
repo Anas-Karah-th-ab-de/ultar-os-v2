@@ -115,7 +115,7 @@ zweiter() {
   MONITOR="$mon" QARGS="-vga none -device virtio-gpu-pci,id=gpu0,max_outputs=2 -vnc unix:$vnc,display=gpu0,head=1 -monitor unix:$mon,server,nowait" \
     SMP="${SMP:-2}" WAIT="${WAIT:-90}" timeout 600 python3 tools/kern-test/qtest.py "$IMG" "@/bin/ersatzbild zweiter" "?ERSATZBILD-ZWEITER: DA" \
     "!screendump $WORK/zweiter-1.ppm gpu0 1" "?ERSATZBILD-ZWEITER: KLEINER" "!screendump $WORK/zweiter-2.ppm gpu0 1" \
-    "?ERSATZBILD-ZWEITER: ALLES OK" "zeige /proc/ultar/anzeige" "?virtio-gpu=" "%2" "?kommt nicht" > "$log" 2>&1 || true
+    "?ERSATZBILD-ZWEITER: ALLES OK" "?ultar-kern" "zeige /proc/ultar/anzeige" "?virtio-gpu=" "%2" "?kommt nicht" > "$log" 2>&1 || true
   kill "$viewer" 2>/dev/null || true; wait "$viewer" 2>/dev/null || true
   grep -aq "ERSATZBILD-ZWEITER: ALLES OK" "$log" || bad="$bad [program]"
   grep -aqE "^virtio-gpu=.* of 2, .*refused 0, ok, answers by interrupt \([1-9][0-9]*, changes [2-9]" "$log" || bad="$bad [state line]"

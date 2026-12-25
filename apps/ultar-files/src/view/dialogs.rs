@@ -22,6 +22,10 @@ pub fn build(ui: &mut Ui, b: &mut Built, s: &State, fs: &Fs) -> Result<(), UiErr
     }
     let id = ui.add(root, dialog)?;
     b.dialog = Some(id);
+    if matches!(d, D::Text(_)) {
+        // the app fills it: what was read is in its card
+        return Ok(());
+    }
     body(ui, b, id, s, d, fs)?;
     let ok = buttons(ui, b, id, d)?;
     ui.set_default_action(id, ok)?;
@@ -82,6 +86,10 @@ fn heading(d: &D) -> (Label, bool) {
             false,
         ),
         D::Glance(loc, _) => (Label::data(&display_name(loc)), false),
+        D::Text(loc) => (
+            Label::key_with("files.text.title", &[("name", &display_name(loc))]),
+            false,
+        ),
     }
 }
 
@@ -151,6 +159,7 @@ fn body(ui: &mut Ui, b: &mut Built, id: NodeId, s: &State, d: &D, fs: &Fs) -> Re
             text(ui, id, Label::key("files.format.message"))?;
             text(ui, id, Label::key("files.format.flash"))?;
         }
+        D::Text(_) => {}
     }
     Ok(())
 }
@@ -309,7 +318,7 @@ fn answers(d: &D) -> Answers {
             Some("files.contents.extract_all"),
             false,
         ),
-        D::Properties(_) | D::Failed(..) | D::Glance(..) => {
+        D::Properties(_) | D::Failed(..) | D::Glance(..) | D::Text(_) => {
             (Some("files.close"), None, None, false)
         }
         D::Conflict(..) => (

@@ -6,7 +6,8 @@
 //! `--bus PATH` (default `$ULTAR_BUS_SOCKET`); `--token-file FILE` only where the bus knows
 //! its clients by token (tests); `--allow-root` is accepted and means nothing here.
 //! Environment: `ULTAR_AREAS` (default `/areas`), `ULTAR_APP_DATA` (default `/data`),
-//! `ULTAR_RUST` (the toolchain, default `/app/rust`), `ULTAR_CODEWERK_IDLE_S` (seconds of quiet
+//! `ULTAR_RUST` (the toolchain, default `/app/rust`), `ULTAR_CODEWERK_ZELLE` (the program a test
+//! runs in, default `/app/ultar-codewerk-zelle`), `ULTAR_CODEWERK_IDLE_S` (seconds of quiet
 //! before it leaves, 1 to 86400; default 120).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -71,6 +72,7 @@ fn main() -> ExitCode {
         areas: path_var("ULTAR_AREAS", "/areas"),
         data: path_var("ULTAR_APP_DATA", "/data"),
         rust: path_var("ULTAR_RUST", "/app/rust"),
+        cell: path_var("ULTAR_CODEWERK_ZELLE", "/app/ultar-codewerk-zelle"),
     };
     // No reconnecting: a service without its bus has nobody to serve; it ends, and the next
     // caller has it started again.

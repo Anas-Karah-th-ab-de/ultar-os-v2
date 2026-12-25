@@ -12,9 +12,7 @@ use ultar_bus::messages::agent_memory::MemoryKind;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{
-    Badge, Button, Card, Label, List, ListItem, Ring, Rings, Row, Tone,
-};
+use ultar_ui::widgets::{Badge, Button, Card, Label, List, ListItem, Ring, Rings, Row, Tone};
 
 /// How long something counts as lately, in seconds.
 const LATELY: u64 = 30 * 86_400;
@@ -105,7 +103,8 @@ pub(super) fn card(
             item = item.selected();
         }
         let item = cx.act(list, item, Act::MemoryRing(i))?;
-        cx.ui.add(item, Badge::new(Label::data(&numbers[i])).tone(*tone))?;
+        cx.ui
+            .add(item, Badge::new(Label::data(&numbers[i])).tone(*tone))?;
     }
     Ok(())
 }

@@ -11,11 +11,12 @@ bau() { cargo "$@" --locked --release --target x86_64-unknown-linux-gnu --messag
 bau test --no-run -p ultar-launcher --test handover --test handover_apps --test jobs
 bau test --no-run -p ultar-mesh --test files_gate --test files_gate_ends --test real_launcher --test clip_e2e
 bau build -p ultar-mesh --example verbundchaos
+bau build -p ultar-launcher --example zellverweis
 python3 -I - "$T" <<'PY'
 import json, shutil, sys
 T = sys.argv[1]
 namen = {"handover": "starter-uebergabe", "handover_apps": "starter-speichern", "jobs": "starter-aufgaben", "files_gate": "verbund-dateien",
-         "files_gate_ends": "verbund-dateien-ende", "real_launcher": "verbund-starter", "clip_e2e": "verbund-ablage", "verbundchaos": "gegenstelle"}
+         "files_gate_ends": "verbund-dateien-ende", "real_launcher": "verbund-starter", "clip_e2e": "verbund-ablage", "verbundchaos": "gegenstelle", "zellverweis": "zellverweis"}
 da = set()
 for zeile in open(f"{T}/bau.json", encoding="utf-8"):
     e = json.loads(zeile) if zeile.startswith("{") else {}
@@ -25,5 +26,5 @@ for zeile in open(f"{T}/bau.json", encoding="utf-8"):
 fehlt = set(namen.values()) - da
 sys.exit(f"nicht gebaut: {sorted(fehlt)}" if fehlt else 0)
 PY
-(cd "$T" && strip starter-* verbund-* gegenstelle && tar czf "$Z" starter-* verbund-* gegenstelle)
+(cd "$T" && strip starter-* verbund-* gegenstelle zellverweis && tar czf "$Z" starter-* verbund-* gegenstelle zellverweis)
 echo "ok    $(basename "$Z"): $(tar tzf "$Z" | wc -l) Programme, $(($(stat -c %s "$Z") >> 20)) MiB"

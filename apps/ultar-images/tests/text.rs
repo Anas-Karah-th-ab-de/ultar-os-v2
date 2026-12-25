@@ -6,11 +6,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use ultar_bus::messages::ocr::TextLine;
 use ultar_i18n::Lang;
 use ultar_images::app::{Command, ImagesApp};
 use ultar_images::app_text::{TextCommand, TextState};
-use ultar_images::text::{Reader, TextError};
+use ultar_textscan::{Reader, TextError, TextLine};
 use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers, PointerButton};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};

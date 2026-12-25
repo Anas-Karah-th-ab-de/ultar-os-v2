@@ -881,7 +881,7 @@ call      = ["calendar.range", "calendar.get", "calendar.put", "calendar.skip", 
 [[rule]]
 # apps/ultar-camera/ultar-app.toml
 identity  = "app.camera"
-call      = ["camera.prepare", "launcher.start", "audio.prepare_mic"]
+call      = ["camera.prepare", "launcher.start", "launcher.resolve", "audio.prepare_mic"]
 
 [[rule]]
 # apps/ultar-disks/ultar-app.toml
@@ -910,8 +910,8 @@ pass_fd   = ["launcher.file_offer", "print.print"]
 identity  = "app.files"
 publish   = ["files.picked"]
 subscribe = ["volumes.state", "mesh.state", "foreign.progress"]
-call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format",
-             "volumes.unlock", "foreign.inspect", "foreign.install", "launcher.file_ticket",
+call      = ["ocr.read", "launcher.start", "launcher.list", "launcher.resolve", "volumes.eject",
+             "volumes.format", "volumes.unlock", "foreign.inspect", "foreign.install", "launcher.file_ticket",
              "launcher.choice", "mesh.send_file", "launcher.places", "launcher.place_areas",
              "launcher.place_list", "launcher.place_open", "launcher.place_unlock", "launcher.place_lock",
              "launcher.share_add", "launcher.share_list", "launcher.share_remove", "mesh.peer_list",
@@ -958,7 +958,7 @@ pass_fd   = ["launcher.file_offer"]
 identity  = "app.pdf"
 register  = ["pdf"]
 call      = ["launcher.file_offer", "docsign.sign_pdf", "print.printers", "print.add", "print.remove",
-             "print.print", "print.discover"]
+             "print.print", "print.discover", "ocr.read"]
 pass_fd   = ["launcher.file_offer", "print.print"]
 
 [[rule]]

@@ -18,7 +18,6 @@ use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, IconButton, Label, Text};
 
 use crate::app::{Command, ImagesApp};
-use crate::app_text::TextState;
 
 impl ImagesApp {
     /// A bar as wide as the window.
@@ -51,7 +50,7 @@ impl ImagesApp {
             Command::Prev | Command::Next | Command::Text | Command::More => ButtonVariant::Plain,
             _ => ButtonVariant::Quiet,
         };
-        let reading = !matches!(self.text.state, TextState::Off);
+        let reading = self.text.busy();
         let button = Button::new(label)
             .variant(variant)
             .toggled(command == Command::Text && reading);

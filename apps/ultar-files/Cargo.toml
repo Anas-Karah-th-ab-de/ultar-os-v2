@@ -23,6 +23,8 @@ ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# "Scan text": the text in a picture, read by the service on this device
+ultar-textscan = { path = "../ultar-textscan" }
 # Every file access is relative to an open directory of a granted area, one component at a
 # time, never following a symbolic link (openat + O_NOFOLLOW).
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }

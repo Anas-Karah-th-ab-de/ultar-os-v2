@@ -146,8 +146,10 @@ fn each_app_gets_what_its_pages_need() {
     assert!(!policy.may_publish(&stranger, "files.picked"));
     assert!(!policy.may_call(&stranger, "launcher", "pick_place"));
     assert!(!policy.may_call(&files, "launcher", "pick_place"));
-    // the picture viewer reads the text of its picture; nobody else among the apps does
-    assert!(policy.may_call(&id("app.images"), "ocr", "read"));
+    // the apps that show pictures and documents have the text in them read
+    for app in ["app.images", "app.pdf", "app.files"] {
+        assert!(policy.may_call(&id(app), "ocr", "read"), "{app}");
+    }
     // the drives app may format and mount an ejected drive again; an app that only looks at
     // pictures may not, nor may the Files app mount
     assert!(policy.may_call(&id("app.disks"), "volumes", "format"));
@@ -157,7 +159,6 @@ fn each_app_gets_what_its_pages_need() {
     assert!(!policy.may_call(&files, "volumes", "mount"));
     assert!(!policy.may_call(&stranger, "volumes", "mount"));
     assert!(!policy.may_call(&stranger, "ocr", "read"));
-    assert!(!policy.may_call(&files, "ocr", "read"));
     assert!(!policy.may_subscribe(&stranger, &topic("files.picked")));
 }
 

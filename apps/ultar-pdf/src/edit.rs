@@ -33,6 +33,8 @@ pub enum Tool {
     Note,
     /// Sign: draw ink.
     Sign,
+    /// Black out: draw boxes, tap words (`edit_black.rs`).
+    Black,
 }
 
 /// A question of the editing.
@@ -48,6 +50,8 @@ pub enum EditAsk {
     ShowNote(usize),
     /// Leaving with changes that are not saved.
     Leave,
+    /// Blacking out what lies under the boxes, for good.
+    Black,
 }
 
 /// The strokes of ink on one page.
@@ -62,13 +66,41 @@ pub const MAX_NOTE: usize = 2000;
 /// Longest text for a field without `/MaxLen`.
 pub const MAX_FIELD: usize = 500;
 
-/// What a change thread hands back: the new bytes (or the message key of why not), the page
-/// whose picture changed, the length of the bytes it started from, and the message once
-/// done.
+/// How the document before a change comes back: cut off again (a change is appended to the
+/// bytes), or – when the change wrote the file anew – the bytes as they were.
+#[derive(Clone)]
+enum Way {
+    Cut(usize),
+    Whole(Arc<Vec<u8>>),
+}
+
+/// The document before a change.
+#[derive(Clone)]
+pub(crate) struct Before {
+    way: Way,
+    /// The change was one of the words on the pages.
+    words: bool,
+}
+
+impl Before {
+    /// How `old` comes back from `new`.
+    fn of(old: &Arc<Vec<u8>>, new: &Changed) -> Before {
+        let way = match new.bytes.starts_with(old) {
+            true => Way::Cut(old.len()),
+            false => Way::Whole(Arc::clone(old)),
+        };
+        Before {
+            way,
+            words: new.words,
+        }
+    }
+}
+
+/// What a change thread hands back: the new bytes with the way back (or the message key of why
+/// not), the page whose picture changed, and the message once done.
 struct Job {
-    result: Result<Changed, &'static str>,
+    result: Result<(Changed, Before), &'static str>,
     page: Option<usize>,
-    base: usize,
     done: &'static str,
 }
 
@@ -76,11 +108,27 @@ struct Job {
 pub(crate) struct Changed {
     pub bytes: Vec<u8>,
     pub say: Option<&'static str>,
+    /// The pages have other words than before (reading a scan, blacking out).
+    pub words: bool,
 }
 
 impl From<Vec<u8>> for Changed {
     fn from(bytes: Vec<u8>) -> Changed {
-        Changed { bytes, say: None }
+        Changed {
+            bytes,
+            say: None,
+            words: false,
+        }
+    }
+}
+
+impl Changed {
+    /// New bytes whose pages have other words.
+    pub fn words(bytes: Vec<u8>) -> Changed {
+        Changed {
+            words: true,
+            ..Changed::from(bytes)
+        }
     }
 }
 
@@ -115,8 +163,8 @@ pub(crate) enum Leaving {
 /// and another one of the same length look the same).
 #[derive(Default)]
 pub(crate) struct Steps {
-    /// The bytes' length and the state before each change (taken back from the end).
-    before: Vec<(usize, u64)>,
+    /// The way back and the state before each change (taken back from the end).
+    before: Vec<(Before, u64)>,
     /// The state the window shows, the newest number given out, and the saved state.
     pub now: u64,
     last: u64,
@@ -124,23 +172,26 @@ pub(crate) struct Steps {
 }
 
 impl Steps {
-    /// A change was made to `base` bytes.
-    fn made(&mut self, base: usize) {
-        self.before.push((base, self.now));
+    /// A change was made; `before`: the way back.
+    fn made(&mut self, before: Before) {
+        self.before.push((before, self.now));
         self.last += 1;
         self.now = self.last;
     }
 
-    /// Takes the last change back: the length of the bytes before it.
-    fn back(&mut self) -> Option<usize> {
-        let (len, state) = self.before.pop()?;
+    /// Takes the last change back: the way to the bytes before it.
+    fn back(&mut self) -> Option<Before> {
+        let (before, state) = self.before.pop()?;
         self.now = state;
-        Some(len)
+        Some(before)
     }
 
-    /// The length of the bytes before the last change.
+    /// The length of the bytes before the last change, if it was appended to them.
     pub fn last_base(&self) -> Option<usize> {
-        self.before.last().map(|(len, _)| *len)
+        match self.before.last()?.0.way {
+            Way::Cut(len) => Some(len),
+            Way::Whole(_) => None,
+        }
     }
 
     /// Whether there is nothing to take back.
@@ -149,15 +200,26 @@ impl Steps {
     }
 }
 
+/// What is being drawn on the pages and is not in the document yet (reader coordinates).
+#[derive(Default)]
+pub(crate) struct Drawn {
+    /// The strokes of the sign mode, each on its page.
+    pub ink: Vec<(usize, Vec<(f32, f32)>)>,
+    /// The boxes to be blacked out, each on its page.
+    pub black: Vec<(usize, [f32; 4])>,
+    /// Where the box being drawn was begun.
+    pub corner: Option<(f32, f32)>,
+    /// A stroke or a box is being drawn.
+    pub busy: bool,
+}
+
 /// The editing state of the window.
 #[derive(Default)]
 pub(crate) struct Edit {
     /// The edit bar is shown.
     pub bar: bool,
     pub tool: Tool,
-    /// The strokes drawn in sign mode, each on its page (reader coordinates).
-    pub ink: Vec<(usize, Vec<(f32, f32)>)>,
-    pub drawing: bool,
+    pub drawn: Drawn,
     /// The document's bytes with the changes so far (`None`: nothing changed yet).
     pub bytes: Option<Arc<Vec<u8>>>,
     pub steps: Steps,
@@ -291,14 +353,12 @@ impl App {
                 (None, Some(source)) => worker::load(source).map(Arc::new).map_err(|_| unreadable),
                 (None, None) => Err(unreadable),
             };
-            let base = bytes.as_ref().map_or(0, |b| b.len());
-            let result = bytes.and_then(work);
-            let _ = tx.send(Job {
-                result,
-                page,
-                base,
-                done,
+            let result = bytes.and_then(|old| {
+                let new = work(Arc::clone(&old))?;
+                let before = Before::of(&old, &new);
+                Ok((new, before))
             });
+            let _ = tx.send(Job { result, page, done });
         };
         if std::thread::Builder::new()
             .name("pdf-edit".into())
@@ -317,16 +377,17 @@ impl App {
             return Ok(());
         };
         self.edit.writing.job = None;
+        self.text_read();
         let placed = self.edit.writing.placing.take();
         let done = job.result.is_ok();
         match job.result {
-            Ok(new) => {
+            Ok((new, before)) => {
                 // a further move of the same annotation takes the place of the last one
                 let again = placed.is_some_and(|p| p.again);
-                let before = again.then(|| self.edit.steps.back()).flatten();
-                self.edit.steps.made(before.unwrap_or(job.base));
-                self.show_bytes(Arc::new(new.bytes), job.page);
+                let first = again.then(|| self.edit.steps.back()).flatten();
+                self.edit.steps.made(first.unwrap_or(before));
                 self.edit.status = Some(new.say.unwrap_or(job.done));
+                self.show_bytes(Arc::new(new.bytes), job.page, new.words)?;
             }
             Err(key) => self.edit.status = Some(key),
         }
@@ -341,10 +402,27 @@ impl App {
         self.rebuild()
     }
 
-    fn show_bytes(&mut self, bytes: Arc<Vec<u8>>, page: Option<usize>) {
+    /// Shows the document from `bytes`. `page`: the one that looks different (`None`: any may),
+    /// `words`: the pages have other words too.
+    fn show_bytes(
+        &mut self,
+        bytes: Arc<Vec<u8>>,
+        page: Option<usize>,
+        words: bool,
+    ) -> Result<(), UiError> {
         self.edit.bytes = Some(Arc::clone(&bytes));
         self.doc = self.doc.reopened(bytes, page);
+        if words {
+            self.doc.forget_texts();
+            self.pick.selection = None;
+        }
+        // hits of other words are none, and a search that was under way ended with the old document
+        if self.find.hits.active() && (words || !self.find.hits.done()) {
+            let query = self.find.hits.query.clone();
+            self.start_search(&query)?;
+        }
         self.update_wants();
+        Ok(())
     }
 
     /// Takes the last change back (Ctrl+Z).
@@ -355,12 +433,15 @@ impl App {
         let Some(bytes) = self.edit.bytes.clone() else {
             return Ok(());
         };
-        let Some(len) = self.edit.steps.back() else {
+        let Some(before) = self.edit.steps.back() else {
             return Ok(());
         };
-        let cut = Arc::new(bytes.get(..len).unwrap_or(&bytes).to_vec());
+        let old = match before.way {
+            Way::Cut(len) => Arc::new(bytes.get(..len).unwrap_or(&bytes).to_vec()),
+            Way::Whole(old) => old,
+        };
         self.edit.held = None;
-        self.show_bytes(cut, None);
+        self.show_bytes(old, None, before.words)?;
         self.edit.status = Some(if self.edit.dirty() {
             "pdf.edit.unsaved"
         } else {

@@ -240,6 +240,7 @@ files.format.quick = Nur formatieren
 files.format.full = Vollständig löschen
 files.notice.formatting = „{name}“ wird formatiert. Es erscheint wieder, wenn es fertig ist.
 files.notice.format_refused = „{name}“ kann jetzt nicht formatiert werden (in Benutzung oder kein Wechsellaufwerk).
+files.text.title = Text in „{name}“
 files.contents.title = Inhalt von „{name}“
 files.contents.count = {count} Einträge
 files.contents.more = Mehr als {count} Einträge; die ersten:

@@ -6,6 +6,7 @@
 mod common;
 
 use common::*;
+use ultar_bus::messages::settings::SettingValue;
 use ultar_desktop::model::history::Record;
 use ultar_desktop::model::search::Hit;
 use ultar_desktop::model::{Open, StartView};
@@ -157,55 +158,52 @@ fn an_app_started_from_the_bar_goes_into_recent() {
     );
 }
 
-/// Finding on the G1 (25.12.2026): "Recent" stayed empty although Settings, the editor and Files
-/// had been opened – from another device's screen and by other apps, not from the shell. The first
-/// window of an app puts it there, a second one or the return of a hidden one does not; what runs
-/// when the shell starts is no news.
+/// An app that shows its first window goes into "Recent" however it was opened (with a file, by
+/// the helper, `ulaunch`). Not: a further window, the Files window – it is also the choice of a
+/// file for another app –, an app that opens by itself at the sign-in, anything while it is off.
 #[test]
-fn an_app_opened_from_anywhere_goes_into_recent_with_its_first_window() {
+fn an_app_that_shows_its_first_window_goes_into_recent() {
     let mut h = harness();
-    let running = h.shell.d.windows.clone();
-    assert!(!running.is_empty());
-    h.shell.d.windows.clear();
-    let out = h.shell.on_windows(running.clone());
-    h.apply(out);
-    assert!(!h.take().contains(&Effect::History));
-    assert!(h.shell.d.overview.history.entries.is_empty(), "they ran before");
-
-    let another = |id: u32, app: &str| {
-        let mut w = running[0].clone();
-        (w.id, w.app_id) = (id, app.to_owned());
-        w
+    let show = |h: &mut Harness, apps: &[&str]| {
+        let ids = 10..;
+        let list = ids.zip(apps).map(|(id, app)| window(id, app, "", false));
+        let out = h.shell.on_windows(list.collect());
+        h.apply(out);
+        let names = h.shell.d.overview.history.entries.iter();
+        let names: Vec<String> = names.map(|r| r.text().to_owned()).collect();
+        (names, h.take().contains(&Effect::History))
     };
-    let apps = |h: &Harness| -> Vec<Record> { h.shell.d.overview.history.entries.clone() };
-    let named = |id: &str| Record::App(id.to_owned());
-    let mut windows = running.clone();
-    windows.push(another(91, "org.ultar.settings"));
-    windows.push(another(90, "org.ultar.pdf"));
-    let out = h.shell.on_windows(windows.clone());
-    h.apply(out);
-    assert!(h.take().contains(&Effect::History), "kept beside the shell");
-    let both = [named("org.ultar.settings"), named("org.ultar.pdf")];
-    assert_eq!(apps(&h), both, "the newest first");
-
-    // a second window of the same app, and one that goes: nothing new
-    windows.push(another(92, "org.ultar.pdf"));
-    let out = h.shell.on_windows(windows.clone());
-    h.apply(out);
-    windows.pop();
-    let out = h.shell.on_windows(windows);
-    h.apply(out);
-    assert!(!h.take().contains(&Effect::History));
-    assert_eq!(apps(&h), both);
-
-    // the history is off: nothing is written down
+    let (editor, files, phone) = ("org.ultar.editor", "org.ultar.files", "org.ultar.phone");
+    h.shell.d.overview.history.clear();
+    h.shell
+        .d
+        .overview
+        .follow("apps.autostart", &SettingValue::List(vec!["phone".into()]));
+    assert_eq!(show(&mut h, &[]), (vec![], false));
+    assert_eq!(
+        show(&mut h, &[phone, files]),
+        (vec![], false),
+        "with the session"
+    );
+    let known = (vec![editor.to_owned()], true);
+    assert_eq!(
+        show(&mut h, &[phone, files, editor, "org.unknown.x"]),
+        known
+    );
+    let again = (vec![editor.to_owned()], false);
+    assert_eq!(
+        show(&mut h, &[phone, files, editor, editor]),
+        again,
+        "a further window"
+    );
+    // the phone again, by the person now
+    show(&mut h, &[editor]);
+    let both = (vec![phone.to_owned(), editor.to_owned()], true);
+    assert_eq!(show(&mut h, &[editor, phone]), both);
+    // counter-check: switched off nothing is written down
     h.shell.d.overview.sources.history = false;
-    let mut windows = h.shell.d.windows.clone();
-    windows.push(another(93, "org.ultar.editor"));
-    let out = h.shell.on_windows(windows);
-    h.apply(out);
-    assert!(!h.take().contains(&Effect::History));
-    assert_eq!(apps(&h), both);
+    show(&mut h, &[]);
+    assert_eq!(show(&mut h, &[editor]).0, both.0);
 }
 
 #[test]

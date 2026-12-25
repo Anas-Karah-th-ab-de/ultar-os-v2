@@ -51,6 +51,20 @@ Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
 
 Verbindliche Regeln: [referenz/APP-REGELN.md](../referenz/APP-REGELN.md).
 
+## Kamera
+
+| Teil | Umsetzung |
+|---|---|
+| Bilder | `/dev/ultar/kamera` … `kamera4` (je mit `-voll`) → `ultar-camerad`, der einzige Halter des Rechts `camera` → Strom an die App (`ultar-camstream`) |
+| Mehrere Kameras | Die App fragt mit der Nummer und erfährt die Anzahl. Der neue Strom beginnt, bevor der alte endet: „Nur diesmal“ gilt weiter |
+| Zoom | die Mitte des Bildes, vergrößert (1×, 2×, 4×); bei 1× bleibt das Foto das Bild der Kamera, sonst wird die Mitte neu gepackt |
+| Codes | `ultar-codes` liest QR, EAN-13, EAN-8, UPC-A, Code 128 und Code 39 |
+| Webadresse | Frage mit dem Namen der Seite, dann `launcher.resolve` und `launcher.start`; Warnung ohne Verschlüsselung, bei einem Namen vor „@“ und bei fremden Buchstaben |
+| WLAN-Code | `settings://wifi/join?…` (`ultar-bus`, `NetCode`): Die Einstellungen fragen, erst dann wird verbunden. Das Kennwort steht im Aufruf und im Feld des Dialogs, nie im Bild, in der Zwischenablage oder im Protokoll |
+
+Anordnung: Fenster ab 760 Punkten in einer Zeile, darunter eine eigene Zeile für Zoom und Selbstauslöser, unter 480 Punkten Höhe
+alles neben dem Bild (`apps/ultar-camera/src/app_bar.rs`). Eine Kamera mit beweglichem Objektiv wird noch nicht gesteuert.
+
 ## Programme anderer Systeme
 
 | Art | Weg | Beleg |
@@ -82,6 +96,8 @@ tools/kern-test/apps-funktion.sh      # Funktion, Rechte, Absturz der System-App
 tools/kern-test/foreign-e2e.sh        # Programme anderer Systeme
 tools/kern-test/foreign-app-kern.sh   # ihr Fenster auf dem Kern
 tools/foreign/geraet-fremd.sh         # am Gerät
+tools/kern-test/kamera-e2e.sh         # Kamera am Kern, auch zwei zugleich
+cargo test -p ultar-camera            # Fenster mit gespielter Kamera
 ```
 
 ## Vertiefung im Archiv
@@ -89,4 +105,5 @@ tools/foreign/geraet-fremd.sh         # am Gerät
 [Starter](../archiv/integration/ultar-launcher.md) · [Store](../archiv/integration/ultar-store.md) ·
 [Fremd-Apps](../archiv/integration/ultar-foreign.md) · [Browser](../archiv/integration/ultar-web.md) und
 [Engine](../archiv/integration/wpe-engine.md) · [Dateien](../archiv/integration/ultar-files.md) ·
-[PDF](../archiv/integration/ultar-pdf.md) · [Telefon](../archiv/integration/ultar-phone.md)
+[PDF](../archiv/integration/ultar-pdf.md) · [Telefon](../archiv/integration/ultar-phone.md) ·
+[Kamera](../archiv/integration/kamera-app.md)

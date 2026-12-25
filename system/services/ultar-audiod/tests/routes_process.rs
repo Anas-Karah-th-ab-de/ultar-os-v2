@@ -94,11 +94,11 @@ impl Bench {
             let sock = self.sock(who);
             assert!(wait_until(WAIT, || sock.exists()), "no socket for {who}");
         }
-        // (its sockets may be there before it has registered at the bus)
+        // (its sockets may stand before the bus knows it)
         let settings = self.world.client("app.settings");
         let both = || {
-            let outputs = settings.call(&Outputs {}, Duration::from_secs(5));
-            outputs.is_ok_and(|o| o.outputs.len() == 2)
+            let reply = settings.call(&Outputs {}, Duration::from_secs(5));
+            reply.is_ok_and(|r| r.outputs.len() == 2)
         };
         assert!(wait_until(WAIT, both), "both cards");
     }

@@ -8,8 +8,8 @@ use ultar_bus::messages::launcher::{
     AppStatus, InstanceState, List, ListReply, Resolve, ResolveReply, Start, StartReply,
 };
 use ultar_bus::messages::mesh::{
-    Activity, Done, HandoffAnswer, HandoffIncoming, HandoffProgress, HandoffSend, MeshState,
-    OfferState, PairBegin, PairJoin, SendOutcome, SetActivity, SetEnabled, Stage,
+    Activity, Done, HandoffAnswer, HandoffIncoming, HandoffProgress, HandoffSend, HandoffTargets,
+    MeshState, OfferState, PairBegin, PairJoin, SendOutcome, SetActivity, SetEnabled, Stage,
 };
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::mesh_received::FileReceived;
@@ -73,6 +73,10 @@ impl Device {
     /// The service is ended like by a fault and started again, as the service manager does it.
     fn start_again(&mut self) {
         self.daemon.crash();
+        // the bus notices it a moment later; until then a call still goes to the one that is gone
+        let gone = |e| matches!(e, BusError::Remote(ErrorCode::UnknownService));
+        let ask = || self.shell.call(&HandoffTargets, WAIT).is_err_and(gone);
+        assert!(wait_until(WAIT, ask), "the bus still knows it");
         self.daemon = start(&self.world, &self.args);
     }
 }
@@ -281,7 +285,7 @@ fn the_switch_and_the_pairing_stand_after_a_restart() {
     let off = SetEnabled { enabled: false };
     assert_eq!(call(&b.shell, &off).unwrap(), Done { ok: true });
     b.start_again();
-    let targets = call(&b.shell, &ultar_bus::messages::mesh::HandoffTargets);
+    let targets = call(&b.shell, &HandoffTargets);
     assert_eq!(targets.unwrap().targets, []);
     let port = std::net::TcpStream::connect(("127.0.0.1", port_b));
     assert!(port.is_err(), "it was switched off");

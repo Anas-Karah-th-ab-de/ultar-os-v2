@@ -52,15 +52,15 @@ soll "9.9c die Startplatte wird abgelehnt" "Err(System)" umbenennen "$s" 3 X
 soll "9.13 neue Tabelle" "Ok(Done)" tabelle "$u"
 soll "9.13 Partition mit ext4" "Ok(Done)" anlegen "$u" 1 64 ext4 Bilder
 soll "9.13 eine Person schreibt darauf" 'Ok("eins")' person "/media/$u-2048" eins
-soll "9.13 Partition mit exFAT" "Ok(Done)" anlegen "$u" 200 40 exfat Reise
-soll "9.13 eine Person schreibt darauf" 'Ok("zwei")' person "/media/$u-409600" zwei
+soll "9.13 Partition mit exFAT" "Ok(Done)" anlegen "$u" 140 64 exfat Reise
+soll "9.13 eine Person schreibt darauf" 'Ok("zwei")' person "/media/$u-286720" zwei
 soll "9.13 die erste wird groesser" "Ok(Done)" wachsen "$u" 1 128
 steht "9.13 mit ihren Dateien" "/media/$u-2048/person.txt" eins
 g=$(df -m "/media/$u-2048" | awk 'END { print $(NF-4) }')
 [ "${g:-0}" -gt 90 ] && ok "9.13 und hat den Platz ($g MiB)" || nein "9.13 ihr Platz: ${g:-?} MiB"
 soll "9.13 umbenannt" "Ok(Done)" umbenennen "$u" 1 Urlaub
-soll "9.13 eine geloescht" "Ok(Done)" weg "$u" 200
-da "$u-409600" && nein "9.13 die geloeschte ist noch eingehaengt" || ok "9.13 die geloeschte ist fort"
+soll "9.13 eine geloescht" "Ok(Done)" weg "$u" 140
+da "$u-286720" && nein "9.13 die geloeschte ist noch eingehaengt" || ok "9.13 die geloeschte ist fort"
 
 # 9.9b: an encrypted partition: open at once, closed, a wrong and the right password, its keys destroyed
 soll "9.9b verschluesselte Partition" "Ok(Done)" anlegen "$u" 256 64 ext4 Geheim "$WORT"

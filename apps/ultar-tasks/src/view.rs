@@ -72,7 +72,8 @@ impl TasksApp {
         let focus = self.ui.focused().and_then(|n| self.nodes.target(n));
         self.build()?;
         if let Some(node) = focus.and_then(|t| self.nodes.node(&t)) {
-            self.ui.focus(node)?;
+            // (behind a question that has just opened it cannot be there: the question has it)
+            let _ = self.ui.focus(node);
         }
         Ok(())
     }

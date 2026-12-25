@@ -3,12 +3,13 @@
 
 use super::*;
 use crate::seccomp::tests::{data, run};
+use crate::seccomp::{calls, pass, refuse, ALLOW, ENOSYS, EPERM};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 
 /// The verdict on a call of this architecture.
 fn judge(number: u32) -> u32 {
-    let program = program(&left()).expect("every jump fits");
+    let program = pass(&left()).expect("every jump fits");
     let data = data(calls::ARCHITECTURE, number, [0; 3]);
     run(&program, &data).expect("it ends in a verdict").0
 }
@@ -31,17 +32,18 @@ fn only_the_calls_of_the_list_go_on() {
 
 #[test]
 fn a_call_of_another_table_is_refused() {
-    let program = program(&left()).expect("every jump fits");
+    let program = pass(&left()).expect("every jump fits");
     for number in left() {
         let foreign = data(calls::ARCHITECTURE ^ 1, number, [0; 3]);
-        assert_eq!(run(&program, &foreign).map(|(v, _)| v), Some(refuse(EPERM)));
+        let verdict = run(&program, &foreign).map(|(verdict, _)| verdict);
+        assert_eq!(verdict, Some(refuse(ENOSYS)));
     }
 }
 
 #[test]
 fn a_list_too_long_for_its_jumps_is_no_program() {
-    assert!(program(&vec![0; 255]).is_ok());
-    assert_eq!(program(&vec![0; 256]), Err(Errno::EINVAL));
+    assert!(pass(&[0; 255]).is_some());
+    assert!(pass(&[0; 256]).is_none());
 }
 
 /// What a thread that only has its pipes can still do.

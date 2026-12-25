@@ -18,12 +18,13 @@ impl ImagesApp {
                 return Ok(());
             }
             self.text.pressed = Some(pos);
+            self.black_down(pos);
         }
         let single = self.hands.pinch.is_none();
         let Some(gesture) = self.hands.touches.handle(&event) else {
             return match event {
                 // a tap on a line of text copies it, as a click does
-                Event::TouchUp { pos, .. } if single => self.text_click(pos),
+                Event::TouchUp { pos, .. } if single => self.let_go(pos),
                 _ => Ok(()),
             };
         };
@@ -33,12 +34,16 @@ impl ImagesApp {
         let s = self.ui.env().scale;
         match gesture {
             Gesture::Pan { dx, dy } => {
+                if self.pulled(event)? {
+                    return Ok(());
+                }
                 self.view.move_by(dx * s, dy * s, size, area);
                 self.redraw()
             }
             Gesture::PinchStart => {
                 // the finger that moved the picture is part of the pinch now
                 (self.hands.drag, self.text.pressed) = (None, None);
+                self.black_drop();
                 let at = self.hands.touches.middle().unwrap_or_default();
                 let at = ((at.x - rect.0) * s, (at.y - rect.1) * s);
                 let point = self.view.under(size, area, at);
@@ -61,6 +66,23 @@ impl ImagesApp {
                 self.rebuild()
             }
         }
+    }
+
+    /// One finger draws a box while something is marked to be blacked out; `false`: nothing is.
+    fn pulled(&mut self, event: Event) -> Result<bool, UiError> {
+        match event {
+            Event::TouchMove { pos, .. } => self.black_pull(pos),
+            _ => Ok(false),
+        }
+    }
+
+    /// The pointer or the one finger went up: a box or a word is marked, or – a press that did not
+    /// move is a click – the line of text there is copied.
+    fn let_go(&mut self, pos: Point) -> Result<(), UiError> {
+        if self.black_up(pos)? {
+            return Ok(());
+        }
+        self.text_click(pos)
     }
 
     /// Whether `pos` lies on the picture.
@@ -97,6 +119,11 @@ impl ImagesApp {
         }
         if self.cutting() {
             return self.cut_key(key, modifiers);
+        }
+        match key {
+            Key::Escape if self.black_marks().is_some() => return self.discard_black(),
+            Key::Enter if self.black_marks().is_some_and(|n| n > 0) => return self.black_out(),
+            _ => {}
         }
         if modifiers.ctrl {
             let command = match key {
@@ -142,10 +169,15 @@ impl ImagesApp {
                 pos,
                 button: PointerButton::Primary,
             } if self.inside(pos) => {
-                self.hands.drag = Some(pos);
-                self.text.pressed = Some(pos);
+                if !self.black_down(pos) {
+                    self.hands.drag = Some(pos);
+                    self.text.pressed = Some(pos);
+                }
             }
             Event::PointerMove { pos } => {
+                if self.black_pull(pos)? {
+                    return Ok(());
+                }
                 let (from, area) = (self.hands.drag, self.area());
                 let (Some(from), Some(size), Some(area)) = (from, self.size(), area) else {
                     return Ok(());
@@ -158,8 +190,7 @@ impl ImagesApp {
             }
             Event::PointerUp { pos, .. } => {
                 self.hands.drag = None;
-                // a press that did not move is a click: on a line of text it copies the line
-                return self.text_click(pos);
+                return self.let_go(pos);
             }
             Event::PointerLeave => self.hands.drag = None,
             Event::Scroll { pos, lines } if self.inside(pos) && lines != 0.0 => {

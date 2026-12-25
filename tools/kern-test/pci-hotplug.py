@@ -8,7 +8,7 @@ import struct
 import sys
 import time
 import uuid
-from qemu_konsole import PROMPT, Checks, Vm
+from qemu_konsole import PROMPT, Checks, Gone, Vm
 
 IMG, WORK, OUT = sys.argv[1:4]
 SECTORS = 65536
@@ -112,7 +112,18 @@ def stand(vm):
     return tuple(map(int, m.groups())) if m else None
 
 
+def ticks(vm):
+    """Timer ticks of core 0 so far."""
+    m = re.search(r"(?m)^cpu0 ([\d ]+)", vm.run("zeige /proc/stat") or "")
+    return sum(map(int, m.group(1).split())) if m else -1
+
+
 def clean(vm, name):
+    # (interrupts left off on core 0: its timer stands still, two minutes later the hardware watchdog restarts the machine)
+    before = ticks(vm)
+    vm.read(1)
+    after = ticks(vm)
+    check(f"{name}: the timer of core 0 runs", 0 <= before < after, f"{before} -> {after}")
     check(f"{name}: no DMA fault", not re.search(rb"\[iommu\] fault \d+: device", vm.all))
     check(f"{name}: no kernel stop", not re.search(rb"kernel panic|PANIK|AUSNAHME", vm.all))
 
@@ -500,5 +511,8 @@ def heard(wav):
 
 PARTS = {"stecken": stecken, "prozess": prozess, "freigabe": freigabe, "fehler": fehler, "stumm": stumm, "ton": ton}
 for part in sys.argv[4:] or PARTS:
-    PARTS[part]()
+    try:
+        PARTS[part]()
+    except Gone as e:
+        check(f"{part}: QEMU runs to the end", False, str(e))
 sys.exit(1 if check.failed else 0)

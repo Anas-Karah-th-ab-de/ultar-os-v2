@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::time::Duration;
 use ultar_bus::messages::mesh::PairJoin;
+use ultar_bus::messages::net::NetCode;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_pick::Openings;
@@ -53,6 +54,8 @@ struct Options {
     documents: Option<PathBuf>,
     /// A pairing the camera read from a QR code (`settings://mesh/pair?device=…&code=…`).
     pair: Option<PairJoin>,
+    /// The Wi-Fi network of a code the camera read.
+    net: Option<NetCode>,
 }
 
 fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
@@ -74,6 +77,9 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
         pair: std::env::var("ULTAR_OPEN_URI")
             .ok()
             .and_then(|uri| PairJoin::from_link(&uri)),
+        net: std::env::var("ULTAR_OPEN_URI")
+            .ok()
+            .and_then(|uri| NetCode::from_link(&uri)),
     };
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
@@ -200,6 +206,9 @@ fn run(o: Options) -> Result<(), AppError> {
     }
     if let Some(join) = o.pair.clone() {
         app.offer_pairing(join)?;
+    }
+    if let Some(net) = &o.net {
+        app.offer_network(net)?;
     }
     std::mem::swap(window.borrow_mut().ui_mut(), &mut app.ui);
     // Alt+arrow (back, S15) reaches the app before the widget tree moves the focus with it.

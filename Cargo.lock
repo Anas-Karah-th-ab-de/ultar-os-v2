@@ -6867,6 +6867,7 @@ dependencies = [
  "ultar-settingsd",
  "ultar-store",
  "ultar-surface",
+ "ultar-svckit",
  "ultar-ui",
  "ultar-update",
  "ultar-volumed",
@@ -9544,6 +9545,7 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-bus",
  "ultar-camstream",
+ "ultar-codes",
  "ultar-i18n",
  "ultar-mjpeg",
  "ultar-surface",
@@ -9652,6 +9654,7 @@ dependencies = [
  "ultar-appkit",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-sys",
 ]
 
 [[package]]
@@ -9780,11 +9783,13 @@ dependencies = [
  "jpeg-encoder",
  "miniz_oxide 0.9.1",
  "png 0.17.16",
+ "spellbook",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
  "ultar-printing",
+ "ultar-spelling",
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
@@ -9868,6 +9873,7 @@ dependencies = [
  "ultar-pick",
  "ultar-place",
  "ultar-printing",
+ "ultar-spelling",
  "ultar-surface",
  "ultar-textview",
  "ultar-ui",
@@ -9919,6 +9925,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-surface",
  "ultar-sys",
+ "ultar-textscan",
  "ultar-ui",
  "zip",
  "zune-jpeg",
@@ -10079,6 +10086,7 @@ dependencies = [
  "ultar-place",
  "ultar-printing",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
 ]
 
@@ -10554,6 +10562,7 @@ dependencies = [
  "ultar-pick",
  "ultar-printing",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
 ]
 
@@ -10805,11 +10814,13 @@ dependencies = [
 name = "ultar-sheet"
 version = "0.9.10"
 dependencies = [
+ "spellbook",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
  "ultar-printing",
+ "ultar-spelling",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10878,6 +10889,16 @@ name = "ultar-speech"
 version = "0.9.10"
 dependencies = [
  "ultar-sys",
+]
+
+[[package]]
+name = "ultar-spelling"
+version = "0.9.10"
+dependencies = [
+ "spellbook",
+ "ultar-i18n",
+ "ultar-office",
+ "ultar-ui",
 ]
 
 [[package]]

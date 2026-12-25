@@ -3,7 +3,7 @@
 use ultar_look::keys;
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 55] = [
+pub const FOLLOWED: [&str; 56] = [
     "region.language",
     "region.first_weekday",
     "region.month_names",
@@ -48,6 +48,7 @@ pub const FOLLOWED: [&str; 55] = [
     "display.night_light.enabled",
     "power.mode",
     "apps.removable_media",
+    "apps.autostart",
     "desktop.icons.enabled",
     "desktop.icons.size",
     "desktop.icons.start_corner",

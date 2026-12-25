@@ -313,7 +313,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ultar-plain-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let book = Book::open(&dir);
-        assert_eq!(read("recall", &book.recall("", 0)), expect("notes_none", &[]));
+        assert_eq!(
+            read("recall", &book.recall("", 0)),
+            expect("notes_none", &[])
+        );
         assert_eq!(read("tasks", &book.tasks_told()), expect("tasks_none", &[]));
         book.task_add("Milch kaufen", 1).unwrap();
         let (key, args) = read("tasks", &book.tasks_told());

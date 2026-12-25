@@ -11,7 +11,8 @@ services_build() {
   local target=x86_64-unknown-linux-gnu
   local -a crates=()
   # (the program ultar-authd is in the crate ultar-auth)
-  for p in ${SERVICE_PROGRAMS/ultar-authd/ultar-auth}; do crates+=(-p "$p"); done
+  # (of the Code-Werkstatt only the cell of its tests, OFFEN-PLAN 11.21: the kernel's filter is asked here)
+  for p in ${SERVICE_PROGRAMS/ultar-authd/ultar-auth} ultar-codewerk; do crates+=(-p "$p"); done
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --target $target "${crates[@]}" --bins
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --target $target -p ultar-powerd --example dienstetest
   DIENSTE_BIN="${CARGO_TARGET_DIR:-target}/$target/release"
@@ -25,7 +26,7 @@ services_image() {
   truncate -s 256M "$out"; mkfs.vfat -F 32 -n ULTAR-KERN "$out" >/dev/null
   mcopy -s -n -i "$IMG" "::/*" "$dir/"; mcopy -s -i "$out" "$dir"/* ::/
   # (the tool of the test mode is a second program of the crate ultar-apptestd)
-  for b in $SERVICE_PROGRAMS ultar-apptest-cell examples/dienstetest; do
+  for b in $SERVICE_PROGRAMS ultar-apptest-cell ultar-codewerk-zelle examples/dienstetest; do
     cp "$DIENSTE_BIN/$b" "$dir/program"; strip "$dir/program" 2>/dev/null || true
     mcopy -o -i "$out" "$dir/program" "::/bin/$(basename "$b")"
   done
