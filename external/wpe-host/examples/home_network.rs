@@ -201,6 +201,10 @@ impl Net for Lab {
         ip.is_loopback()
     }
 
+    fn is_near(&self, ip: IpAddr) -> bool {
+        System.is_near(ip)
+    }
+
     fn connect(&self, to: SocketAddr) -> std::io::Result<TcpStream> {
         TcpStream::connect_timeout(&to, Duration::from_secs(5))
     }
