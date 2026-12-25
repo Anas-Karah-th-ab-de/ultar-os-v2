@@ -33,4 +33,6 @@ x11rb = { version = "0.13", default-features = false, features = ["composite", "
 # The tests run the compositor in-process (headless) and take its pictures.
 ultar-hal = { path = "../../system/hal/ultar-hal" }
 ultar-ui = { path = "../ultar-ui" }
+# The launcher's own end of the files channel (tests/with_launcher.rs).
+ultar-launcher = { path = "../../system/core/ultar-launcher" }
 rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "pipe", "process", "net"] }
