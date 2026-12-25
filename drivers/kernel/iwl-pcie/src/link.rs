@@ -55,13 +55,15 @@ impl Wlan {
 
     /// Kanal, Link, Station und Warteschlangen für `bssid` einrichten (eine alte Verbindung endet).
     fn begin(&mut self, bssid: Mac) -> Result<(), String> {
+        self.host_stop();
         if self.ap.is_some() {
             self.disconnect(3);
         }
         // ein Trennen vor diesem Verbinden ist für den Aufrufer erledigt: sein Ereignis käme sonst nach
         // dem Verbinden an und sähe wie das Ende der neuen Verbindung aus
         self.events.retain(|e| !matches!(e, Event::Disconnected { .. }));
-        let bss = self.scan.iter().find(|b| b.bssid == bssid).cloned().ok_or("network not in the scan results")?;
+        let found = self.seen.list.iter().find(|b| b.bssid == bssid).cloned();
+        let bss = found.ok_or("network not in the scan results")?;
         let s = format!("connect {} channel {} ssid {:?}", crate::boot::fmt_mac(&bssid), bss.channel, core::str::from_utf8(bss.ssid()).unwrap_or("?"));
         self.note(&s);
         let ht = crate::ht::offered(&bss);
@@ -428,7 +430,7 @@ impl Wlan {
         // was noch im Umordnungspuffer wartet, gehört zur alten Verbindung und fällt weg
         self.rx_guard_reset();
         for s in core::mem::take(&mut self.dp.rx) {
-            let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(s.tid));
+            let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(s.sta, s.tid));
         }
         for (id, p) in teardown_steps(&ap, self.mac) {
             if let Err(e) = self.send(id, &p) {

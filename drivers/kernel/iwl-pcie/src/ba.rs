@@ -9,6 +9,7 @@
 //! Linux-Treibers (beschrieben, eigener Code).
 
 use crate::dev::Wlan;
+use crate::trans::TxQ;
 use alloc::format;
 use alloc::vec::Vec;
 use ultar_iwl::ba::{self, AddbaRequest, Mark, Reorder, Verdict};
@@ -17,8 +18,10 @@ use ultar_iwl::{cmd, rx, Mac};
 
 /// Eine Empfangssitzung: Verkehrsklasse, Sitzung der Firmware, Umordnungspuffer (ganze
 /// Empfangspakete, wie sie die Firmware lieferte, mit dem Befund der Wiederholprüfung: darf die
-/// Paketnummer die des vorigen Teilrahmens sein).
+/// Paketnummer die des vorigen Teilrahmens sein). `sta`: die Station der Firmware, von der sie
+/// kommen (der Zugangspunkt; als Zugangspunkt ein Gast).
 pub struct RxSession {
+    pub sta: u8,
     pub tid: u8,
     pub baid: u8,
     token: u8,
@@ -95,15 +98,14 @@ impl Wlan {
         if p.is(cmd::notif::TX_RESP) {
             // ein einzeln gesendeter Rahmen: frei bis zum gemeldeten Index (wie Linux, nicht gezählt)
             let Some(r) = rx::tx_result(p.payload) else { return true };
-            for q in [&mut self.mgmt_q, &mut self.data_q] {
-                if q.id == r.queue {
-                    match r.ssn {
-                        Some(ssn) => q.reclaim(ssn, false),
-                        None => q.reclaim_one(),
-                    };
-                }
+            if let Some(q) = self.queue(r.queue) {
+                match r.ssn {
+                    Some(ssn) => q.reclaim(ssn, false),
+                    None => q.reclaim_one(),
+                };
             }
-            if !r.delivered() && r.frame_ctrl & 0x000c == 0 {
+            // (als Zugangspunkt bleiben Antworten an Stationen, die weitergehen, oft unbestätigt)
+            if !r.delivered() && r.frame_ctrl & 0x000c == 0 && !self.hosting.on() {
                 let s = format!("tx {:#06x} status {:#x}", r.frame_ctrl, r.status);
                 self.note(&s);
             } else if !r.delivered() {
@@ -113,10 +115,8 @@ impl Wlan {
             // gebündelt gesendete Rahmen (die Firmware bündelt selbst): nur hier kommen sie zurück
             let Some(n) = rx::ba_notif(p.payload) else { return true };
             for t in &n.tfds {
-                for q in [&mut self.mgmt_q, &mut self.data_q] {
-                    if q.id == t.queue {
-                        q.reclaim(t.index, true);
-                    }
+                if let Some(q) = self.queue(t.queue) {
+                    q.reclaim(t.index, true);
                 }
             }
             self.dp.tx_sent += n.txed as u64;
@@ -137,11 +137,32 @@ impl Wlan {
         true
     }
 
-    /// Ein Block-Ack-Aktionsrahmen des Zugangspunkts: ADDBA-Anfrage annehmen oder ablehnen,
-    /// DELBA beendet die Sitzung. `protected`: Verwaltungsrahmen sind geschützt.
+    /// Die Warteschlange `id` der Firmware: die der Verbindung oder eine des Zugangspunkts.
+    fn queue(&mut self, id: u16) -> Option<&mut TxQ> {
+        if self.hosting.on() {
+            return self.hosting.queue(id);
+        }
+        [&mut self.mgmt_q, &mut self.data_q].into_iter().find(|q| q.id == id)
+    }
+
+    /// Die Station der Firmware für `peer`, wenn sie Bündel senden darf (eine 802.11n-Verbindung).
+    fn ba_station(&self, peer: &Mac) -> Result<u8, &'static str> {
+        if self.hosting.on() {
+            return self.hosting.bundles(peer).ok_or("no guest with 802.11n");
+        }
+        let ap = self.ap.as_ref().ok_or("not connected")?;
+        match ap.associated && ap.radio.ht.is_some() {
+            true => Ok(cmd::AP_STA_ID as u8),
+            false => Err("no 802.11n connection"),
+        }
+    }
+
+    /// Ein Block-Ack-Aktionsrahmen des Zugangspunkts (oder eines Gastes): ADDBA-Anfrage annehmen
+    /// oder ablehnen, DELBA beendet die Sitzung. `protected`: Verwaltungsrahmen sind geschützt.
     pub fn block_ack_action(&mut self, bssid: Mac, body: &[u8], protected: bool) {
+        let sta = self.ba_station(&bssid);
         if let Some(req) = ba::addba_request(body) {
-            let status = match self.ba_start(&req) {
+            let status = match sta.and_then(|sta| self.ba_start(sta, &req)) {
                 Ok(()) => ba::SUCCESS,
                 Err(e) => {
                     let s = format!("block ack tid {} declined: {e}", req.tid);
@@ -150,7 +171,13 @@ impl Wlan {
                 }
             };
             let seq = self.next_seq();
-            let _ = self.tx_mgmt(&ba::addba_response(bssid, self.mac, seq, protected, &req, status));
+            let mut answer = ba::addba_response(bssid, self.mac, seq, protected, &req, status);
+            let _ = if self.hosting.on() {
+                answer[16..22].copy_from_slice(&self.mac);
+                self.host_frame(answer)
+            } else {
+                self.tx_mgmt(&answer)
+            };
             if status == ba::SUCCESS {
                 self.dp.accepted = self.dp.accepted.saturating_add(1);
                 let s = format!("block ack tid {} accepted, window {}", req.tid, req.our_window());
@@ -159,43 +186,53 @@ impl Wlan {
                 self.dp.declined = self.dp.declined.saturating_add(1);
             }
         } else if let Some((tid, true)) = ba::delba(body) {
-            if self.ba_stop(tid) {
-                let s = format!("block ack tid {tid} ended by access point");
+            if sta.is_ok_and(|sta| self.ba_stop(sta, tid)) {
+                let s = format!("block ack tid {tid} ended by the other side");
                 self.note(&s);
             }
         }
     }
 
     /// Eine Empfangssitzung in der Firmware anlegen (eine alte derselben Klasse endet vorher).
-    fn ba_start(&mut self, req: &AddbaRequest) -> Result<(), &'static str> {
+    fn ba_start(&mut self, sta: u8, req: &AddbaRequest) -> Result<(), &'static str> {
         if !req.acceptable() {
             return Err("only immediate block ack for data");
         }
-        let ap = self.ap.as_ref().ok_or("not connected")?;
-        if !ap.associated || ap.radio.ht.is_none() {
-            return Err("no 802.11n connection");
-        }
         // dieselbe Anfrage noch einmal (die Antwort ging verloren): die Sitzung steht schon
-        if self.dp.rx.iter().any(|s| s.tid == req.tid && s.token == req.token) {
+        if self.dp.rx.iter().any(|s| s.sta == sta && s.tid == req.tid && s.token == req.token) {
             return Ok(());
         }
-        self.ba_stop(req.tid);
+        self.ba_stop(sta, req.tid);
         let window = req.our_window();
-        let a = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_add(req.tid, req.ssn, window)).map_err(|_| "firmware refused")?;
+        let add = cmd::baid_add(sta, req.tid, req.ssn, window);
+        let a = self.send(cmd::RX_BAID_CONFIG, &add).map_err(|_| "firmware refused")?;
         let baid = a.get(0..4).map_or(u32::MAX, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
         if baid >= rx::NO_BAID as u32 || self.dp.rx.iter().any(|s| s.baid == baid as u8) {
-            let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(req.tid));
+            let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(sta, req.tid));
             return Err("firmware gave no usable session");
         }
-        self.dp.rx.push(RxSession { tid: req.tid, baid: baid as u8, token: req.token, buf: Reorder::new(req.ssn, window) });
+        let buf = Reorder::new(req.ssn, window);
+        let (tid, token) = (req.tid, req.token);
+        self.dp.rx.push(RxSession { sta, tid, baid: baid as u8, token, buf });
         Ok(())
     }
 
+    /// Alle Empfangssitzungen der Station `sta` beenden; was noch wartet, fällt mit ihr weg.
+    pub fn ba_end_of(&mut self, sta: u8) {
+        let all = core::mem::take(&mut self.dp.rx);
+        let (gone, stay): (Vec<_>, Vec<_>) = all.into_iter().partition(|s| s.sta == sta);
+        self.dp.rx = stay;
+        for s in gone {
+            let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(sta, s.tid));
+        }
+    }
+
     /// Die Empfangssitzung der Klasse `tid` beenden: Firmware, dann alles Wartende hinauf.
-    pub fn ba_stop(&mut self, tid: u8) -> bool {
-        let Some(i) = self.dp.rx.iter().position(|s| s.tid == tid) else { return false };
+    pub fn ba_stop(&mut self, sta: u8, tid: u8) -> bool {
+        let of = |s: &RxSession| s.sta == sta && s.tid == tid;
+        let Some(i) = self.dp.rx.iter().position(of) else { return false };
         let mut s = self.dp.rx.remove(i);
-        let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(tid));
+        let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(sta, tid));
         let mut out = Vec::new();
         s.buf.flush(&mut out);
         self.dp.ended = self.dp.ended.saturating_add(1);
@@ -251,6 +288,9 @@ impl Wlan {
     /// wiederholt gesendet hat, fallen weg (`None`). `Some(true)`: ein späterer Teilrahmen des
     /// zuletzt gesehenen A-MSDU, der dessen Paketnummer tragen darf.
     pub fn rx_arrive(&mut self, m: &rx::Mpdu<'_>) -> Option<bool> {
+        if self.hosting.on() {
+            return self.host_arrive(m);
+        }
         let fc = m.frame_control();
         // Daten mit Inhalt (keine Null-Rahmen), an uns allein, vom verbundenen Zugangspunkt
         let unicast_data = fc & 0x000c == 0x0008 && fc & 0x0040 == 0 && m.header.get(4).is_some_and(|b| b & 1 == 0);
