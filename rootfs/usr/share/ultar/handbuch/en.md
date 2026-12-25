@@ -349,18 +349,21 @@ Media plays music and videos: play, pause, seek with the slider, jumps and keys.
 Below are the volume and mute (M) of this app, subtitles, full screen (F) and the playlist with shuffle, repeat and “Save list”. Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. What cannot be played names the reason.
 
 ## app-camera · Camera
-<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos -->
+<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos, zoom, self-timer, timer, second camera, switch camera, bar code, barcode, scan wifi code -->
 
-The camera shows the live picture and has tabs for photo, video, document scan and QR code. You see your shots in the camera's gallery.
+The camera shows the live picture and has tabs for photo, video, document and code. You see your shots in the camera's gallery.
 
-- Photos go into the Pictures folder. Video records until you press "Stop" or change the tab.
+- Photos go into the Pictures folder. Video records until you press the round button again or change the tab; there is sound if you allow the microphone.
+- Zoom: 1×, 2× or 4× below the picture, with + and −, the mouse wheel or two fingers. The middle of the picture is shown and saved. While a video is recorded the zoom stays as it is.
+- Self-timer: choose "Timer 3 s" or "10 s" and press the round button; the seconds stand large in the picture. Esc or the button stops it.
+- Several cameras: the button with the two arrows turns to the next one. It appears only with more than one camera connected.
 - Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF.
-- QR code: the content is shown and can be copied.
+- Code: hold a QR code or a bar code into the picture. A web address opens only after you confirmed the name of the site. A Wi-Fi code opens Settings; you connect there. Texts and numbers can be copied.
 - Gallery: beside the shutter a small picture shows the latest shot; a tap on it or on "Gallery" shows all photos and videos of the camera, newest first. A photo opens in Pictures, a video in Media. "Back to camera" (or Esc) returns.
 
 Without a camera the app says so and tries again. If the camera is unplugged while in use, nothing recorded is lost; "Try again" connects again.
 
-> Planned: sound in videos, choosing a second camera and zoom.
+> Planned: taking text out of the camera picture, and driving a camera whose lens moves.
 
 ## app-calendar · Calendar
 <!-- such: calendar, event, events, appointment, create event, series, repeat, reminder, invitation, ics, icalendar, birthday, month -->

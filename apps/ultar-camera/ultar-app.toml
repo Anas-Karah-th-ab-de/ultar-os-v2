@@ -29,10 +29,11 @@ files       = ["media:pictures:rw", "media:videos:rw", "documents:rw"]
 # for this app (system dialog) and shows the green mark while it reads.
 devices     = ["camera"]
 # camera.prepare: wakes the camera service (and lets it ask) before the app connects.
-# launcher.start: the gallery opens a photo in Images, a video in Media (v2, uri).
+# launcher.start: the gallery opens a photo in Images, a video in Media (v2, uri); a code opens
+# Settings (pairing, Wi-Fi), and launcher.resolve names the browser for its web address.
 # audio.prepare_mic: the sound of a video – the sound server asks the person once in the system
 # dialog before the first recording; without a yes the video is silent (OFFEN-PLAN 4.1c).
-bus         = ["camera.prepare", "launcher.start", "audio.prepare_mic"]
+bus         = ["camera.prepare", "launcher.start", "launcher.resolve", "audio.prepare_mic"]
 network     = "none"
 background  = false
 

@@ -22,7 +22,7 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 | Kopplung | Code über SPAKE2, fünf Versuche, fünf Minuten |
 | Netz | Port 47810 (UDP zum Finden, TCP für den Kanal), nur offen, solange der Verbund an ist |
 | Andere Netze | Relais des Konto-Servers leitet nur verschlüsselte Daten weiter |
-| Identität | Verbundschlüssel an den Geräteschlüssel gebunden, Beglaubigung gilt 90 Tage |
+| Identität | Verbundschlüssel an den Geräteschlüssel gebunden, Beglaubigung gilt 90 Tage. Vorgezeigt wird, was jetzt in ihrer Datei steht: beim Koppeln und bei jedem neuen Kanal, sonst alle 2 s nachgesehen. Wechselt sie, enden die übrigen Kanäle |
 | Rechenaufgaben | nur Programme aus einem festen Ordner, in einer Zelle; ab Werk aus |
 
 ## Belegt und offen
@@ -36,6 +36,9 @@ Abbild ist noch nicht gebaut (OFFEN-PLAN 6.6). Das Gerüst für die Beglaubigung
 ```bash
 cargo test -p ultar-mesh
 tools/kern-test/verbund-zwei.sh       # zwei Maschinen in QEMU
+tools/verbund-chaos/chaos.sh          # fünf Geräte und der Server unter Störungen, 20 Prüfungen
+tools/kern-test/geraet-verbund.sh     # auf einem Gerät: Verbund, Starter, Zwischenablage ohne Handgriff
+tools/kern-test/geraet-gegenstelle.sh # auf einem Gerät: ein zweites Gerät zum Koppeln, Senden, Abweisen
 ```
 
 ## Vertiefung im Archiv

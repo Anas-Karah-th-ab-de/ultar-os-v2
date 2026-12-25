@@ -349,18 +349,21 @@ Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen u
 Unten stehen Lautstärke und Stumm (M) dieser App, Untertitel, Vollbild (F) und die Wiedergabeliste mit Zufall, Wiederholen und „Liste speichern“. Video spielt Medien als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Was sich nicht abspielen lässt, nennt den Grund.
 
 ## app-camera · Kamera
-<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen -->
+<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen, zoom, selbstauslöser, zweite kamera, kamera wechseln, strichcode, barcode, wlan code scannen -->
 
-Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument scannen und QR-Code. Deine Aufnahmen siehst du in der Galerie der Kamera.
+Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument und Code. Deine Aufnahmen siehst du in der Galerie der Kamera.
 
-- Fotos landen im Ordner Bilder. Video nimmt auf, bis du „Stopp“ drückst oder den Reiter wechselst.
+- Fotos landen im Ordner Bilder. Video nimmt auf, bis du den runden Knopf noch einmal drückst oder den Reiter wechselst; Ton gibt es, wenn du das Mikrofon erlaubst.
+- Zoom: 1×, 2× oder 4× unter dem Bild, mit + und −, dem Mausrad oder zwei Fingern. Gezeigt und gespeichert wird die Mitte des Bildes. Während einer Aufnahme bleibt der Zoom, wie er ist.
+- Selbstauslöser: „Auslöser 3 s“ oder „10 s“ wählen und den runden Knopf drücken; die Sekunden stehen groß im Bild. Esc oder der Knopf hält an.
+- Mehrere Kameras: Der Knopf mit den zwei Pfeilen wechselt zur nächsten. Er erscheint nur, wenn mehr als eine angeschlossen ist.
 - Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF.
-- QR-Code: Der Inhalt wird gezeigt und lässt sich kopieren.
+- Code: Halte einen QR-Code oder Strichcode ins Bild. Eine Webadresse öffnet sich erst, nachdem du den Namen der Seite bestätigt hast. Ein WLAN-Code öffnet die Einstellungen; dort verbindest du. Texte und Nummern lassen sich kopieren.
 - Galerie: Neben dem Auslöser zeigt ein kleines Bild die letzte Aufnahme; ein Tipp darauf oder auf „Galerie“ zeigt alle Fotos und Videos der Kamera, neueste zuerst. Ein Foto öffnet sich in Bilder, ein Video in Medien. „Zurück zur Kamera“ (oder Esc) kehrt zurück.
 
 Ohne Kamera sagt die App das und versucht es erneut. Wird die Kamera im Betrieb abgezogen, geht nichts Aufgenommenes verloren; „Erneut versuchen“ verbindet wieder.
 
-> Ziel: Ton im Video, eine zweite Kamera wählen und Zoom.
+> Ziel: Text aus dem Kamerabild übernehmen und eine Kamera mit beweglichem Objektiv steuern.
 
 ## app-calendar · Kalender
 <!-- such: kalender, termin, termine, termin anlegen, serie, wiederholen, erinnerung, erinnern, einladung, ics, icalendar, geburtstag, monat -->

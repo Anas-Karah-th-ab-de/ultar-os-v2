@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **49 Tafeln, 718 klickbare Elemente**, davon 99 neue Aktionen.
+Gesamt: **58 Tafeln, 887 klickbare Elemente**, davon 113 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -63,6 +63,15 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [CallHereVideo](vorschau/CallHereVideo.png) | 6.8 | Anruf am Rechner · hell · Englisch: Ein Videoanruf klingelt als solcher; hier wird nur gesprochen, die Kamera des Telefons bleibt aus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsNetworkShare](vorschau/SettingsNetworkShare.png) | 8.1 | Desktop · dunkel · Arabisch: ein zweites Kabel ist geteilt, zwei Geräte sind verbunden; was im Weg steht, sagt die Zeile des Schalters (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 40 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsNetworkShareWifi](vorschau/SettingsNetworkShareWifi.png) | 8.1 | Desktop · hell · Englisch: dieselbe Karte mit WLAN – Name, Kennwort auf Wunsch, Frequenzband; nur wo die Karte Zugangspunkt sein darf (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 43 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraPhoto](vorschau/CameraPhoto.png) | 9.11 | Kamera · hell · Englisch: Zoom und Selbstauslöser neben dem runden Knopf, davor das letzte Bild, dahinter die nächste Kamera (nur bei mehreren) (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactCameraPhoto](vorschau/CompactCameraPhoto.png) | 9.11 | Kamera am Telefon · dunkel · Arabisch: Zoom und Selbstauslöser haben eine eigene Zeile; zwei Finger ändern den Zoom (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraTimer](vorschau/CameraTimer.png) | 9.11 | Kamera · dunkel · Arabisch: Die Sekunden stehen groß im Bild (gebaut: 40 % der Bildhöhe); der Knopf und Esc halten an (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraCodeWeb](vorschau/CameraCodeWeb.png) | 9.11 | Kamera, Code · hell · Englisch: Vor dem Öffnen steht der Name der Seite groß und die ganze Adresse darunter; „Abbrechen“ hat die Tastatur (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactCameraCodeWeb](vorschau/CompactCameraCodeWeb.png) | 9.11 | Kamera am Telefon, Code · dunkel · Arabisch: dieselbe Frage im Blatt von unten, mit Warnung bei einer unverschlüsselten Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraCodeNet](vorschau/CameraCodeNet.png) | 9.11 | Kamera, Code · dunkel · Arabisch: Ein WLAN-Code nennt das Netz, nie das Kennwort; „Verbinden …“ öffnet die Einstellungen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 11 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraCodeBar](vorschau/CameraCodeBar.png) | 9.11 | Kamera, Code · hell · Englisch: Ein Strichcode nennt seine Art und seine Nummer; sie lässt sich kopieren (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 11 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsWifiCode](vorschau/SettingsWifiCode.png) | 9.11 | Einstellungen, WLAN · hell · Englisch: Das Netz aus einem gescannten Code; verbunden wird erst nach „Verbinden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 40 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsWifiOpen](vorschau/SettingsWifiOpen.png) | 9.11 | Einstellungen, WLAN · dunkel · Arabisch: Ein offenes Netz aus einem Code ist eine Frage ohne Eingabe; „Abbrechen“ hat die Tastatur (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 39 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 
 ## Neue Symbole (noch nicht in `ultar-ui`)
 
@@ -1031,3 +1040,217 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 41 | Minimize | `win.min` | Minimises the window. | vorhanden |
 | 42 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 43 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CameraPhoto (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Gallery | `camera.gallery` | Opens what the camera took, newest first. | NEU (11.7, Definition im Entwurf, Freigabe offen) |
+| 2 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 3 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 4 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 5 | Take photo | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 6 | Self-timer | `camera.timer` | The photo is taken at once, after 3 or after 10 seconds. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | Other camera | `camera.next` | Turns to the next camera. Shown only with more than one; where the other gives no picture, this one goes on. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 9 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 10 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 11 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactCameraPhoto (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المعرض | `camera.gallery` | Opens what the camera took, newest first. | NEU (11.7, Definition im Entwurf, Freigabe offen) |
+| 2 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | المؤقّت الذاتي | `camera.timer` | The photo is taken at once, after 3 or after 10 seconds. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 10 | التقاط صورة | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 11 | الكاميرا الأخرى | `camera.next` | Turns to the next camera. Shown only with more than one; where the other gives no picture, this one goes on. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CameraTimer (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المعرض | `camera.gallery` | Opens what the camera took, newest first. | NEU (11.7, Definition im Entwurf, Freigabe offen) |
+| 2 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 3 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 4 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 5 | إيقاف المؤقّت | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 6 | المؤقّت الذاتي | `camera.timer` | The photo is taken at once, after 3 or after 10 seconds. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | الكاميرا الأخرى | `camera.next` | Turns to the next camera. Shown only with more than one; where the other gives no picture, this one goes on. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 9 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 10 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 11 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 12 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 13 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CameraCodeWeb (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Copy text | `camera.copy` | Copies what the code says. Not offered where a password or a pairing stands in it. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 2 | Open address | `camera.open` | Asks whether the web address of the code shall be opened. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 3 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 7 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 10 | Cancel | `camera.open.no` | Opens nothing (has the focus). | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 11 | Open | `camera.open.yes` | Opens the address in the browser. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactCameraCodeWeb (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 2 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 6 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | نسخ النص | `camera.copy` | Copies what the code says. Not offered where a password or a pairing stands in it. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | فتح العنوان | `camera.open` | Asks whether the web address of the code shall be opened. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 10 | فتح | `camera.open.yes` | Opens the address in the browser. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 11 | إلغاء | `camera.open.no` | Opens nothing (has the focus). | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CameraCodeNet (11)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | اتصال… | `camera.net.join` | Opens Settings at the question about this Wi-Fi network; nothing is joined before the yes there. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 2 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 10 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 11 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CameraCodeBar (11)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Copy text | `camera.copy` | Copies what the code says. Not offered where a password or a pairing stands in it. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 2 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 10 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 11 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsWifiCode (40)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Save this network and connect automatically | `net.code.remember` | Saves the network and connects by itself from now on. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 2 | Password | `net.code.password` | The password of the network. It comes with the code; without it the person types it. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 3 | Cancel | `net.code.cancel` | Joins nothing (has the focus for an open network). | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 4 | Connect | `net.code.connect` | Joins the network the code names. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 5 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 6 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 39 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 40 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsWifiOpen (39)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | حفظ الشبكة والاتصال تلقائياً | `net.code.remember` | Saves the network and connects by itself from now on. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 2 | إلغاء | `net.code.cancel` | Joins nothing (has the focus for an open network). | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 3 | اتصال | `net.code.connect` | Joins the network the code names. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 4 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 5 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 6 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 38 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 39 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
