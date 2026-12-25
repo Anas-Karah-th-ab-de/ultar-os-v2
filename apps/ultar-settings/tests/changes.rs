@@ -149,3 +149,26 @@ fn updates_download_and_install_through_the_updater() {
     let applying = tr.t("update.state.applying").into_owned();
     assert!(texts(&mut app).contains(&applying));
 }
+
+/// settingsd answers a change at once and writes it a moment later; when that write fails
+/// (`settings.write_state`), every page says so until it works again (OFFEN-PLAN 1.6 c).
+#[test]
+fn a_change_that_could_not_be_written_is_said_on_every_page_until_it_was() {
+    let world = world();
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        world.borrow_mut().told.unsaved = false;
+        let mut app = wide(&world, lang, "appearance");
+        let tr = app.ui.translator().clone();
+        let title = tr.t("app.settings.unsaved").into_owned();
+        app.poll().expect("poll");
+        assert!(!texts(&mut app).contains(&title), "nothing is wrong");
+        world.borrow_mut().told.unsaved = true;
+        app.poll().expect("poll");
+        assert!(texts(&mut app).contains(&title), "{lang:?}: the open page");
+        app.open_area(index_of("network").unwrap()).expect("page");
+        assert!(texts(&mut app).contains(&title), "{lang:?}: another page");
+        world.borrow_mut().told.unsaved = false;
+        app.poll().expect("poll");
+        assert!(!texts(&mut app).contains(&title), "{lang:?}: written again");
+    }
+}

@@ -159,6 +159,7 @@ fn choose(world: &common::World, out: &common::Collector, app: &str) {
         let pick = ultar_bus::messages::launcher::Pick {
             purpose: Purpose::File,
             start: String::new(),
+            by_path: false,
         };
         asker.call_with_fds(&pick, &[], common::WAIT)
     });

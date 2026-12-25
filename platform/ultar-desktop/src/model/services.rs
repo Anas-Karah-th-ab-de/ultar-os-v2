@@ -231,6 +231,8 @@ pub struct PowerReports {
     pub actions: Option<PowerActions>,
     /// `session.state`.
     pub session: Option<SessionState>,
+    /// A sign-out, restart or power off that waits for the windows to close.
+    pub leaving: Option<super::leave::Leave>,
     /// How many people have an account (`account.users`).
     pub accounts: usize,
 }

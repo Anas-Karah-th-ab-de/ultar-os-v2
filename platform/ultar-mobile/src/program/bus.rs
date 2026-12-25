@@ -190,6 +190,11 @@ impl Link {
         self.person.set(&self.client, ShellPerson { user });
     }
 
+    /// The accounts that were removed, when that was said anew.
+    pub fn removed(&self) -> Vec<String> {
+        self.topics.others.removed()
+    }
+
     /// The time zone's name.
     pub fn zone(&self) -> &str {
         &self.zone
@@ -401,15 +406,7 @@ impl Link {
                 let uri = page.map(|p| format!("settings://{p}"));
                 self.start("org.ultar.settings", uri)
             }
-            Effect::Close(id) => c
-                .call(
-                    &launcher::Stop {
-                        app: launcher_id(id).into(),
-                        role: launcher::Role::Ui,
-                    },
-                    CALL,
-                )
-                .map(|_| ()),
+            Effect::Close(id) => self.close(id),
             Effect::Camera => self.start("org.ultar.camera", None),
             Effect::MeshCancel(offer) => c
                 .call(&mesh::OfferCancel { offer: *offer }, MESH_CALL)
@@ -457,6 +454,15 @@ impl Link {
             // Sent by the shell itself (`send`): its answer changes the model.
             Effect::Unlock | Effect::MeshSend { .. } | Effect::Window(..) => Ok(()),
         };
+    }
+
+    /// The person closed an app in the overview.
+    fn close(&self, id: &str) -> Result<(), ultar_bus::BusError> {
+        let stop = launcher::Stop {
+            app: launcher_id(id).into(),
+            role: launcher::Role::Ui,
+        };
+        self.client.call(&stop, CALL).map(|_| ())
     }
 
     /// The effects of the power menu.

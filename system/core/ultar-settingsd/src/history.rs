@@ -165,6 +165,14 @@ impl History {
         }
     }
 
+    /// The accounts `names` were removed: the changes of their own values go.
+    pub fn forget_persons(&mut self, names: &[String]) {
+        let before = self.changes.len();
+        self.changes
+            .retain(|c| c.person.as_ref().is_none_or(|p| !names.contains(p)));
+        self.dirty |= self.changes.len() != before;
+    }
+
     /// Number of kept changes.
     pub fn len(&self) -> usize {
         self.changes.len()
@@ -341,6 +349,13 @@ mod tests {
         );
         again.set_persons(h.persons());
         assert_eq!(again.entries_for(Some("bert")).len(), 1);
+        // her account is removed: her own change goes, the shared ones stay
+        again.saved();
+        again.forget_persons(&["nobody".into()]);
+        assert!(!again.is_dirty());
+        again.forget_persons(&["anna".into()]);
+        assert!(again.is_dirty() && again.persons().is_empty());
+        assert_eq!(again.entries_for(Some("anna")).len(), 1);
     }
 
     #[test]

@@ -5,6 +5,7 @@ use crate::mixer::{Mixer, Saved};
 use crate::sound::{is_sound_call, Sound};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::audio::{
     AppStreams, AppStreamsReply, AudioOutcome, AudioReply, AudioState, Inputs, InputsReply,
     Outputs, OutputsReply, SetAppVolume, SetInput, SetMute, SetOutput, SetVolume, WatchLevel,
@@ -18,6 +19,7 @@ use ultar_bus::messages::voice::{AudioDone, Capture, Play};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_hal_linux::CardControls;
 use ultar_service::log::{Level, Record};
+use ultar_svckit::person::forget_removed;
 use ultar_svckit::{store, Bus, Service};
 
 /// How often the cards are looked at again (hot-plug, changes by other programs).
@@ -51,6 +53,8 @@ pub struct AudioService {
     inputs: Option<(PathBuf, crate::inputs::Choice)>,
     /// Where the volume of each app is kept.
     apps_file: PathBuf,
+    /// The devices of calls and the outputs of apps (`audio.routes`).
+    pub(crate) routes: crate::routes::Kept,
     /// The person's answers for system apps that record only with their word (`mic_apps`).
     pub(crate) mic_grants: crate::mic_apps::MicGrants,
     /// The apps whose question is in the system dialog now.
@@ -64,6 +68,7 @@ impl AudioService {
         let state_file = state_dir.join("audio");
         let apps_file = state_dir.join("audio-apps");
         let mic_grants = crate::mic_apps::MicGrants::load(Some(state_dir.join("mic-apps")));
+        let routes = crate::routes::Kept::load(state_dir.join("audio-routes"));
         let saved = Saved::load(&state_file);
         Self {
             mono_known: false,
@@ -75,6 +80,7 @@ impl AudioService {
             software_volume: false,
             inputs: None,
             apps_file,
+            routes,
             mic_grants,
             mic_questions: Vec::new(),
         }
@@ -98,7 +104,26 @@ impl AudioService {
         (active.id != crate::nodecards::BUILT_IN).then_some(active.id)
     }
 
-    fn input_list(&self) -> Vec<ultar_bus::messages::audio::Output> {
+    /// The outputs, the one in use marked.
+    pub(crate) fn output_list(&self) -> Vec<ultar_bus::messages::audio::Output> {
+        self.mixer.outputs()
+    }
+
+    /// Volume and mute as a gain for the outputs beside the one in use, where the sound server
+    /// applies them.
+    pub(crate) fn other_gains(
+        &self,
+        outputs: &[ultar_bus::messages::audio::Output],
+    ) -> Vec<(String, u16)> {
+        let gain = |id: &str| {
+            let (percent, muted) = self.mixer.level_of(id)?;
+            Some((id.to_owned(), crate::nodecards::master_gain(percent, muted)))
+        };
+        let others = outputs.iter().filter(|o| self.software_volume && !o.active);
+        others.filter_map(|o| gain(&o.id)).collect()
+    }
+
+    pub(crate) fn input_list(&self) -> Vec<ultar_bus::messages::audio::Output> {
         match &self.inputs {
             Some((node, choice)) => {
                 crate::inputs::list(node, choice, self.other_output().as_deref())
@@ -274,6 +299,7 @@ impl AudioService {
     }
 
     fn publish(&mut self, bus: &Bus<'_, Self>) {
+        self.send_routes();
         let now = self.mixer.state();
         if self.last.as_ref() != Some(&now) {
             if let (true, Some(sound)) = (self.software_volume, self.sound.as_mut()) {
@@ -322,10 +348,11 @@ impl Service for AudioService {
             self.sound_call(request);
             return;
         }
-        let Some(request) = self.mic_request(request, bus) else {
-            return;
-        };
-        let Some(request) = self.settings_request(request, bus) else {
+        let request = self
+            .mic_request(request, bus)
+            .and_then(|r| self.settings_request(r, bus))
+            .and_then(|r| self.routes_request(r, bus));
+        let Some(request) = request else {
             return;
         };
         let outcome = match request.method() {
@@ -377,10 +404,17 @@ impl Service for AudioService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![Changed::TOPIC, SessionState::TOPIC]
+        vec![
+            Changed::TOPIC,
+            SessionState::TOPIC,
+            RemovedAccounts::TOPIC,
+        ]
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        if forget_removed(self.apps_file.parent(), &event) {
+            return;
+        }
         if event.topic == SessionState::TOPIC {
             if let Ok(state) = event.decode::<SessionState>() {
                 self.mic_person(state);

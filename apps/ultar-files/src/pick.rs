@@ -80,6 +80,7 @@ pub fn said_for(pick: &Pick) -> Option<(&'static str, &str)> {
         Purpose::Folder => return None,
         Purpose::Save => "files.pick.for_save",
         Purpose::File | Purpose::Edit => "files.pick.for",
+        Purpose::Several => "files.pick.for_several",
     };
     pick.asker.as_deref().map(|app| (key, app))
 }

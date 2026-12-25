@@ -498,6 +498,10 @@ impl Shell {
                 None => Outcome::none(),
             };
         }
+        // the windows that stay open at a sign-out, restart or power off (`model/leave.rs`)
+        if self.d.leave_pressed(&action) {
+            return Outcome::surfaces();
+        }
         if id == crate::model::suggest::NOTE {
             let call = crate::model::suggest::answered(&mut self.d, Some(&action));
             return call.map_or_else(Outcome::none, |c| Outcome::effect_and_close(Effect::Service(c)));

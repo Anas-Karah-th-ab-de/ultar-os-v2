@@ -20,7 +20,7 @@ register = ["init"]
 identity = "system.contactsd"
 register = ["contacts"]
 publish = ["contacts.changed"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 
 [[rule]]
 identity = "system.sessiond"

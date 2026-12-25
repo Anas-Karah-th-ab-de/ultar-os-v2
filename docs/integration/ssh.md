@@ -103,7 +103,13 @@ Schlüssel, nur wenn er eingeschaltet ist.
   `ssh.remove_key` – jede Änderung erst nach einem Grant für genau diesen Schlüssel (Fingerabdruck im Subjekt;
   der Dialog nennt den Aufrufer nach seiner Bus-Kennung). Schlüssel des Abbilds lassen sich hier nicht
   zurücknehmen. Die Liste wird über eine Nebendatei ersetzt (0600). Aufrufen darf nur `app.settings`
-  (`bus-policy.toml`); eine Seite dafür hat die Einstellungen-App noch nicht.
+  (`bus-policy.toml`).
+- **Seite „Entwicklerzugang“** (seit 24.12.2026, OFFEN-PLAN 7.6a): Einstellungen › Teilen › Entwicklerzugang, Adresse
+  `settings://sharing/developer` (`apps/ultar-settings/src/{service/ssh.rs,update/developer.rs,view/developer.rs}`): Schalter
+  (`sharing.ssh`), Zustand mit Port und Adresse, Liste der Schlüssel (Kommentar, Fingerabdruck, Herkunft), „Schlüssel
+  hinzufügen“ (eine Zeile, vorgeprüft: Typ und Base64) und „Entfernen“. Die Frage im Systemdialog läuft auf einem Hilfsfaden
+  (`service/asking.rs`): die Seite bleibt bedienbar und liest die Liste neu, wenn entschieden ist. Test
+  `ultar-settings --test developer` (5, ar/de/en, RTL, Handybreite).
 - **Anzeige:** der Dienst meldet `ssh.state` (gehalten: an/aus, Zahl der Schlüssel); ultar-init nimmt es in
   `security.state` auf (`SecurityFacts.ssh`, Version 3), der Sperrbildschirm (Desktop und Telefon) zeigt dann
   „SSH-Zugang ist an“ in Warnfarbe.
@@ -212,7 +218,7 @@ Schlüssel; die Prüfläufe vom 05.12.2026 liefen darüber (`docs/STAND.md`, `do
 ## Offen
 
 * siehe OFFEN-PLAN 7.1a – Konsolen-Sperre am Gerät; der Entwicklerzugang (und damit SSH) ist dort gewollt an.
-* siehe OFFEN-PLAN 7.6a – Seite für die Schlüssel in den Einstellungen; Lauf in QEMU/am Gerät. Einschalten zur Laufzeit startet den
+* siehe OFFEN-PLAN 7.6a – Lauf der Seite in QEMU/am Gerät. Einschalten zur Laufzeit startet den
   Dienst seit 15.12.2026: der Kern sieht alle 2 s nach dem Schalter (`start.rs` `entwickler_nachsehen`, aus der Prozess- und der
   Leerlaufschleife) – gleicher Schalter, gleicher versiegelter Ordner, gleiche Rechte wie beim
   Hochfahren; aus und wieder an ohne Neustart seit 23.12.2026. Anlass: G1, nach jeder

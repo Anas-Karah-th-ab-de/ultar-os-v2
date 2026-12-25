@@ -214,6 +214,7 @@ files.pick.file = Datei in „{place}“ auswählen
 files.pick.files = Dateien in „{place}“ auswählen
 files.pick.folder = Ordner „{place}“ auswählen
 files.pick.for = „{app}“ bekommt nur die hier ausgewählte Datei
+files.pick.for_several = „{app}“ bekommt nur die hier ausgewählten Dateien
 files.pick.for_save = „{app}“ schreibt nur in diese eine Datei
 files.pick.choose = Auswählen
 files.pick.cancel = Abbrechen

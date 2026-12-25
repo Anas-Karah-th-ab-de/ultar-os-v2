@@ -21,6 +21,8 @@ use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
 use ultar_bus::messages::session::SessionState;
+use ultar_bus::messages::reader::ReaderState;
+use ultar_bus::messages::settings::WriteState;
 use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::{Client, Topic, TypedSubscription};
@@ -35,7 +37,7 @@ struct MeshFlow {
 /// Subscriptions of the service topics (each `None` when the bus refused it).
 pub struct ServiceTopics {
     power: Option<TypedSubscription<PowerActions>>,
-    session: Option<TypedSubscription<SessionState>>,
+    people: PeopleTopics,
     audio: SoundTopics,
     net: NetTopics,
     bluetooth: Option<TypedSubscription<BluetoothState>>,
@@ -48,7 +50,21 @@ pub struct ServiceTopics {
     signs: SignTopics,
     agent: AgentTopics,
     phone: CallTopics,
+    standing: StandingTopics,
+}
+
+/// Who is in front, and how many people have an account.
+struct PeopleTopics {
+    session: Option<TypedSubscription<SessionState>>,
     accounts: Option<TypedSubscription<LocalUsers>>,
+}
+
+/// What a notice of the shell says as long as it is so.
+struct StandingTopics {
+    /// Whether changed settings reach the disk (`settings.write_state`, OFFEN-PLAN 1.6 c).
+    written: Option<TypedSubscription<WriteState>>,
+    /// The screen reader and whether it has a voice (`reader.state`).
+    reader: Option<TypedSubscription<ReaderState>>,
 }
 
 /// The network: its state, the Wi-Fi link and the tunnel.
@@ -131,8 +147,10 @@ impl ServiceTopics {
     pub fn subscribe(client: &Client) -> ServiceTopics {
         ServiceTopics {
             power: client.subscribe().ok(),
-            session: client.subscribe().ok(),
-            accounts: client.subscribe().ok(),
+            people: PeopleTopics {
+                session: client.subscribe().ok(),
+                accounts: client.subscribe().ok(),
+            },
             audio: SoundTopics {
                 state: client.subscribe().ok(),
                 level: client.subscribe().ok(),
@@ -178,6 +196,10 @@ impl ServiceTopics {
                 ring_end: client.subscribe().ok(),
                 led: client.subscribe().ok(),
             },
+            standing: StandingTopics {
+                written: client.subscribe().ok(),
+                reader: client.subscribe().ok(),
+            },
         }
     }
 
@@ -186,8 +208,8 @@ impl ServiceTopics {
     pub fn poll(&self, d: &mut Desktop, now: u64) -> (bool, bool) {
         let svc = &mut d.svc;
         let mut any = drain(&self.power, |m| svc.power.actions = Some(m));
-        any |= drain(&self.session, |m| svc.power.session = Some(m));
-        any |= drain(&self.accounts, |m| svc.power.accounts = m.users.len());
+        any |= drain(&self.people.session, |m| svc.power.session = Some(m));
+        any |= drain(&self.people.accounts, |m| svc.power.accounts = m.users.len());
         any |= drain(&self.audio.state, |m| svc.audio = Some(m));
         any |= drain(&self.audio.level, |m| {
             svc.more.mic_level = Some(m.percent.min(100));
@@ -206,6 +228,11 @@ impl ServiceTopics {
         any |= drain(&self.handoff.state, |m| svc.mesh.state = Some(m));
         any |= self.signs.poll(&mut svc.signs);
         any |= self.poll_people(d, now);
+        let standing = &self.standing;
+        any |= drain(&standing.written, |m| d.notes.unsaved(m.failed, now));
+        any |= drain(&standing.reader, |m| {
+            d.notes.reader_without_voice(m.on && !m.voice, now);
+        });
         let overview = &mut d.overview;
         any |= drain(&self.again.files, |used| {
             if overview.sources.history {

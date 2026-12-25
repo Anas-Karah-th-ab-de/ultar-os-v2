@@ -26,6 +26,8 @@ pub struct DayCell {
     pub muted: bool,
     /// Today.
     pub today: bool,
+    /// Something takes place on it: a dot below the number.
+    pub marked: bool,
 }
 
 /// A month grid.
@@ -43,6 +45,8 @@ pub struct DayGrid {
 
 const ROW: f32 = size::TARGET_POINTER_MIN;
 const GAP: f32 = Space::S4.points();
+/// The dot of a day with something on it.
+const DOT: f32 = Space::S4.points();
 /// Weekday names: one line, a name wider than its column ends with "…" (S29).
 const HEADER: TextSpec = TextSpec::new(TypeSize::S13).overflow(crate::text::Overflow::Ellipsis);
 const DAY: TextSpec = TextSpec::new(TypeSize::S15);
@@ -147,6 +151,10 @@ impl DayGrid {
             }
             let fg = p.color(fg);
             style::draw_label(p, cx, &cell.number, spec, r, TextAlign::Center, fg);
+            if cell.marked {
+                let dot = Rect::new(r.x + (r.w - DOT) / 2.0, r.bottom() - 2.0 * DOT, DOT, DOT);
+                p.fill(dot, Some(Radius::Round), fg);
+            }
             if chosen && v.focused {
                 style::focus_ring(p, r, Radius::Control);
             }
@@ -180,6 +188,7 @@ mod tests {
                 name: Label::data(&i.to_string()),
                 muted: false,
                 today: i == 9,
+                marked: false,
             })
             .collect();
         DayGrid::new(Label::data("m"), Vec::new(), cells)

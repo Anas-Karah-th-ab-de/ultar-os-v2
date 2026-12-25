@@ -8,7 +8,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::camera::{Apps, Forget, Prepare};
@@ -16,13 +16,13 @@ use ultar_bus::messages::foreign::{Cameras, CamerasReply, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
 use ultar_bus::messages::sensor::CameraUse;
 use ultar_camerad::proto::{self, Item, Mode, Status};
-use ultar_svckit::testkit::{is_root, wait_until, World, WAIT};
+use ultar_svckit::testkit::{is_root, wait_until, Daemon, World, WAIT};
 
 const POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed", "session.state"]
+subscribe = ["foreign.changed", "settings.changed", "session.state", "account.removed"]
 call = ["launcher.list", "foreign.cameras"]
 publish = ["sensor.camera"]
 
@@ -44,7 +44,8 @@ call = ["camera.prepare"]
 const APP: &str = "foreign.apk-scan";
 const PICTURE: [u8; 9] = [0xFF, 0xD8, 0xFF, 0xC4, 0x00, 0x03, 0x2A, 0xFF, 0xD9];
 
-fn start(world: &World, socket: &Path, node: &Path) -> Child {
+/// The service as a child that ends with the test, also when the test fails ([`Daemon`]).
+fn start(world: &World, socket: &Path, node: &Path) -> Daemon {
     let token = world.subdir("t").join("camerad.token");
     std::fs::write(&token, "system.camerad").unwrap();
     std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -62,7 +63,7 @@ fn start(world: &World, socket: &Path, node: &Path) -> Child {
     if is_root() {
         cmd.arg("--allow-root");
     }
-    cmd.spawn().unwrap()
+    Daemon(cmd.spawn().unwrap())
 }
 
 /// The stand-ins: the launcher knows the test's user as the app, the service for apps
@@ -194,7 +195,7 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     // longer than its quiet time: it stays while somebody watches
     std::thread::sleep(Duration::from_secs(7));
     assert!(
-        service.try_wait().unwrap().is_none(),
+        service.0.try_wait().unwrap().is_none(),
         "left a watcher alone"
     );
     camera.write_all(&PICTURE).unwrap();
@@ -214,7 +215,7 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     // nobody needs it any more: it leaves by itself, with success
     let mut code = None;
     assert!(wait_until(Duration::from_secs(15), || {
-        code = service.try_wait().unwrap();
+        code = service.0.try_wait().unwrap();
         code.is_some()
     }));
     assert!(code.unwrap().success());
@@ -224,7 +225,7 @@ const NATIVE_POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed", "session.state"]
+subscribe = ["foreign.changed", "settings.changed", "session.state", "account.removed"]
 call = ["launcher.list", "foreign.cameras", "sysdialog.permission"]
 publish = ["sensor.camera"]
 
@@ -289,7 +290,7 @@ fn spawn_with_grants(
     socket: &std::path::Path,
     node: &std::path::Path,
     grants: &std::path::Path,
-) -> std::process::Child {
+) -> Daemon {
     let token = world.subdir("t").join("camerad.token");
     std::fs::write(&token, "system.camerad").unwrap();
     std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -308,7 +309,7 @@ fn spawn_with_grants(
     if is_root() {
         cmd.arg("--allow-root");
     }
-    let service = cmd.spawn().unwrap();
+    let service = Daemon(cmd.spawn().unwrap());
     assert!(wait_until(WAIT, || socket.exists()));
     service
 }
@@ -345,7 +346,7 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
         });
     });
     let grants = world.dir.join("grants");
-    let mut service = spawn_with_grants(&world, &socket, &node, &grants);
+    let _service = spawn_with_grants(&world, &socket, &node, &grants);
     let app = world.client("app.camera");
 
     // not asked yet: no pictures
@@ -373,8 +374,6 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
     assert_eq!(asked.lock().unwrap().len(), 2);
     settings_take_the_camera_back(&world, (&socket, &grants), &app);
     assert_eq!(asked.lock().unwrap().len(), 3, "asked again");
-    let _ = service.kill();
-    let _ = service.wait();
 }
 
 /// OFFEN-PLAN 1.6: "always" is the word of the person who said it. In another person's session
@@ -405,7 +404,7 @@ fn another_person_is_asked_anew() {
         let _ = request.respond::<AskPermission>(|_| Ok(PermissionReply { decision }));
     });
     world.person_in_front(Some("anna"));
-    let mut service = spawn_with_grants(&world, &socket, &node, &world.dir.join("grants"));
+    let _service = spawn_with_grants(&world, &socket, &node, &world.dir.join("grants"));
     let app = world.client("app.camera");
     let questions = |expected: usize, whose: &str| {
         assert!(app.call(&Prepare {}, WAIT).unwrap().present);
@@ -437,8 +436,6 @@ fn another_person_is_asked_anew() {
     world.person_in_front(Some("anna"));
     std::thread::sleep(Duration::from_millis(300));
     questions(4, "anna, allowed before");
-    let _ = service.kill();
-    let _ = service.wait();
 }
 
 /// OFFEN-PLAN 7.10a: Settings lists the app and takes the camera back – the stream that runs
@@ -466,7 +463,7 @@ const SWITCH_POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed", "settings.changed", "session.state"]
+subscribe = ["foreign.changed", "settings.changed", "session.state", "account.removed"]
 call = ["launcher.list", "foreign.cameras", "settings.get"]
 publish = ["sensor.camera"]
 
@@ -508,7 +505,7 @@ fn the_privacy_switch_takes_the_camera_from_every_app() {
             })
         });
     });
-    let mut service = start(&world, &socket, &node);
+    let _service = start(&world, &socket, &node);
     assert!(wait_until(WAIT, || socket.exists()));
     let foreign = world.client("system.foreign");
     assert!(prepare_when_registered(&foreign).present);
@@ -541,8 +538,6 @@ fn the_privacy_switch_takes_the_camera_from_every_app() {
         status = connect(&socket).1;
         status == Status::Ok
     }));
-    let _ = service.kill();
-    let _ = service.wait();
 }
 
 /// The camera app works while the service for apps from other systems is not there – with and
@@ -557,12 +552,29 @@ fn the_camera_app_does_not_wait_for_the_service_of_other_systems() {
         serve_launcher(&world, foreign);
         let grants = world.dir.join("grants");
         std::fs::write(&grants, "camera\n").unwrap();
-        let mut service = spawn_with_grants(&world, &socket, &node, &grants);
+        let _service = spawn_with_grants(&world, &socket, &node, &grants);
         let app = world.client("app.camera");
         assert!(app.call(&Prepare {}, WAIT).unwrap().present);
         let (_, status) = connect(&socket);
         assert_eq!(status, Status::Ok, "{tag}");
-        let _ = service.kill();
-        let _ = service.wait();
     }
+}
+
+/// A test that fails takes its service with it: a service left behind held the output of
+/// `cargo test` open, and the command never ended (found 24.12.2026).
+#[test]
+fn a_failed_test_leaves_no_service_behind() {
+    let world = World::new("camerad-left", NATIVE_POLICY, &IDS);
+    let (socket, node) = camera_files(&world);
+    let pid = std::sync::atomic::AtomicU32::new(0);
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let service = start(&world, &socket, &node);
+        pid.store(service.0.id(), std::sync::atomic::Ordering::SeqCst);
+        // (`resume_unwind`: a failure without its message in the output of the green test)
+        std::panic::resume_unwind(Box::new("a check of the test failed"));
+    }));
+    assert!(failed.is_err());
+    let pid = pid.into_inner();
+    assert_ne!(pid, 0, "the service ran");
+    assert!(!Path::new(&format!("/proc/{pid}")).exists(), "{pid} is left");
 }

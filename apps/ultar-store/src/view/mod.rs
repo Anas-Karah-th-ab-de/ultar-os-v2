@@ -307,13 +307,20 @@ pub(crate) fn muted(
     ui.add(parent, paragraph(label, size, ColorRole::TextMuted))
 }
 
+/// The summary on a card: two lines at most, the rest cut with "…" (the app page has it whole).
+pub(crate) fn summary(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
+    let spec = TextSpec::new(TypeSize::S13).overflow(Overflow::Lines(2));
+    let text = Text::new(label).spec(spec).color(ColorRole::TextMuted);
+    ui.add(parent, text)
+}
+
 /// A text of `size` in `color` that breaks into lines.
 pub(crate) fn paragraph(label: Label, size: TypeSize, color: ColorRole) -> Text {
     let spec = TextSpec::new(size).overflow(Overflow::Wrap);
     Text::new(label).spec(spec).color(color)
 }
 
-/// One line that ends in "…" when its place is too narrow (a card's summary, a name).
+/// One line that ends in "…" when its place is too narrow (a name).
 pub(crate) fn one_line(label: Label, spec: TextSpec) -> Text {
     Text::new(label).spec(spec.overflow(Overflow::Ellipsis))
 }

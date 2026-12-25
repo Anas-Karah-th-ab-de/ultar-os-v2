@@ -83,10 +83,15 @@ mod tests {
         assert!(a.open);
         assert_eq!(a.toggle(0, true), Some(("accessibility.large_text", true)));
         assert_eq!(a.values, Some([true, true, false, false]));
-        // no screen reader and no on-screen keyboard program yet: those switch nothing
-        assert_eq!(a.toggle(2, true), None);
-        assert_eq!(a.toggle(3, true), None);
-        assert_eq!(a.values, Some([true, true, false, false]));
+        assert_eq!(
+            a.toggle(2, true),
+            Some(("accessibility.screen_reader", true))
+        );
+        assert_eq!(
+            a.toggle(3, true),
+            Some(("accessibility.on_screen_keyboard", true))
+        );
+        assert_eq!(a.values, Some([true, true, true, true]));
         assert_eq!(a.toggle(9, true), None);
         a.flip();
         assert!(!a.open);

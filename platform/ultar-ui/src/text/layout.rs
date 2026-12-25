@@ -73,10 +73,16 @@ pub struct TextLayout {
 
 impl TextLayout {
     /// Distance from the left edge of a box of `box_width` to the left end of `line`.
+    ///
+    /// A line wider than its box never loses its beginning: centred text then stands at the
+    /// start edge and runs out at the end only.
     pub fn line_offset(&self, line: &Line, box_width: f32, align: TextAlign) -> f32 {
         let free = box_width - line.width;
         match (align, self.rtl) {
-            (TextAlign::Center, _) => free / 2.0,
+            // (a box measured from the text may be less than a pixel short)
+            (TextAlign::Center, _) if free > -1.0 => free / 2.0,
+            (TextAlign::Center, false) => 0.0,
+            (TextAlign::Center, true) => free,
             (TextAlign::Start, false) | (TextAlign::End, true) => 0.0,
             (TextAlign::Start, true) | (TextAlign::End, false) => free,
         }
@@ -416,34 +422,68 @@ fn truncate(
         while cut > 0 && !(boundary(cut) && fits(cut)) {
             cut -= 1;
         }
-        let kept = first_line.get(..cut).unwrap_or("").trim_end();
-        // The ellipsis is a neutral character: after a run against the paragraph direction
-        // (a number or Latin word in Arabic, Arabic in English) UAX #9 would resolve it to the
-        // paragraph direction and put it at the far end of that run, away from the cut. A
-        // direction mark of the run's direction on both sides keeps it next to the cut.
-        let last_rtl = shaped
-            .glyphs
-            .iter()
-            .filter(|g| (g.cluster as usize) < kept.len())
-            .max_by_key(|g| g.cluster)
-            .map(|g| g.rtl);
-        let mark = match last_rtl {
-            Some(rtl) if rtl != style.direction.is_rtl() => {
-                Some(if rtl { '\u{200F}' } else { '\u{200E}' })
-            }
-            _ => None,
-        };
-        let mut candidate = String::with_capacity(cut + ELLIPSIS.len_utf8() + 6);
-        candidate.push_str(kept);
-        candidate.extend(mark);
-        candidate.push(ELLIPSIS);
-        candidate.extend(mark);
+        let candidate = with_ellipsis(first_line.get(..cut).unwrap_or(""), shaped, style);
         let (mut layout, _) = build(fonts, buffer, &candidate, style, None);
         if layout.width <= max || cut == 0 {
             layout.truncated = true;
             return layout;
         }
         // Re-shaping the shorter text changed its width (different joining); cut further.
+        cut -= 1;
+    }
+}
+
+/// `text` (the beginning of what was shaped) with an ellipsis at its end.
+fn with_ellipsis(text: &str, shaped: &Shaped, style: &TextStyle) -> String {
+    let kept = text.trim_end();
+    // The ellipsis is a neutral character: after a run against the paragraph direction
+    // (a number or Latin word in Arabic, Arabic in English) UAX #9 would resolve it to the
+    // paragraph direction and put it at the far end of that run, away from the cut. A
+    // direction mark of the run's direction on both sides keeps it next to the cut.
+    let last_rtl = shaped
+        .glyphs
+        .iter()
+        .filter(|g| (g.cluster as usize) < kept.len())
+        .max_by_key(|g| g.cluster)
+        .map(|g| g.rtl);
+    let mark = match last_rtl {
+        Some(rtl) if rtl != style.direction.is_rtl() => {
+            Some(if rtl { '\u{200F}' } else { '\u{200E}' })
+        }
+        _ => None,
+    };
+    let mut out = String::with_capacity(kept.len() + ELLIPSIS.len_utf8() + 6);
+    out.push_str(kept);
+    out.extend(mark);
+    out.push(ELLIPSIS);
+    out.extend(mark);
+    out
+}
+
+/// Cuts the wrapped `layout` of `text` to `most` lines of `max` pixels, the last one ending in
+/// an ellipsis.
+fn shorten(
+    fonts: &Fonts,
+    buffer: &mut Option<UnicodeBuffer>,
+    (text, shaped, layout): (&str, &Shaped, &TextLayout),
+    style: &TextStyle,
+    (most, max): (usize, f32),
+) -> TextLayout {
+    let end = layout.lines.get(most - 1).map_or(0, |line| line.bytes.end);
+    let boundary =
+        |cut: usize| cut == end || shaped.cluster_start.get(cut).copied().unwrap_or(false);
+    let mut cut = end;
+    loop {
+        while cut > 0 && !boundary(cut) {
+            cut -= 1;
+        }
+        let candidate = with_ellipsis(text.get(..cut).unwrap_or(""), shaped, style);
+        let (mut short, _) = build(fonts, buffer, &candidate, style, Some(max));
+        if short.lines.len() <= most || cut == 0 {
+            short.truncated = true;
+            return short;
+        }
+        // the ellipsis (or the word before it) moved to another line; cut further
         cut -= 1;
     }
 }
@@ -456,10 +496,18 @@ pub(crate) fn layout_text(
     style: &TextStyle,
     max_width: Option<f32>,
 ) -> TextLayout {
-    let wrap = max_width.filter(|_| style.overflow == Overflow::Wrap);
-    let (layout, shaped) = build(fonts, buffer, text, style, wrap);
-    match max_width {
-        Some(max)
+    let most = match style.overflow {
+        Overflow::Lines(n) => Some(usize::from(n.max(1))),
+        _ => None,
+    };
+    let wraps = style.overflow == Overflow::Wrap || most.is_some();
+    let (layout, shaped) = build(fonts, buffer, text, style, max_width.filter(|_| wraps));
+    match (max_width, most) {
+        (Some(max), Some(most)) if layout.lines.len() > most => {
+            let whole = (text, &shaped, &layout);
+            shorten(fonts, buffer, whole, style, (most, max))
+        }
+        (Some(max), _)
             if style.overflow == Overflow::Ellipsis
                 && (layout.width > max || layout.lines.len() > 1) =>
         {

@@ -135,6 +135,10 @@ impl IconCache {
             let t = transform(*p, flip, turns);
             Point::new(t.x * scale, t.y * scale)
         };
+        let icon = match icon {
+            IconId::Own(_) => IconId::Apps,
+            icon => icon,
+        };
         for sub in self.outlines.get(&icon).map_or(&[][..], Vec::as_slice) {
             let count = if sub.closed {
                 sub.points.len()

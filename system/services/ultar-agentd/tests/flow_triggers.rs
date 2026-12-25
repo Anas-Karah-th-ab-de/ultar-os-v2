@@ -68,6 +68,7 @@ fn message(b: &Bench, words: &str) {
             body: Body::Verbatim(words.into()),
             actions: Vec::new(),
         },
+        show: Default::default(),
     };
     b.stand_in.publish(&posted).unwrap();
 }

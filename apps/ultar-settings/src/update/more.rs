@@ -5,7 +5,8 @@
 use super::{Ctl, Outcome};
 use crate::action::Act;
 use crate::service::Ports;
-use crate::state::State;
+use crate::state::more::MoreState;
+use crate::state::{State, SubPage};
 use ultar_ui::event::ActionKind;
 
 /// Reads what the page of settingsd panel `panel` shows besides its rows.
@@ -19,11 +20,10 @@ pub fn load(state: &mut State, ports: &mut Ports, panel: &str) {
             }
             more.auto_login_possible = ports.system.auto_login_possible();
         }
+        // the page of one app knows it by its place in the list: that stays as it is there
+        crate::view::notify_app::PANEL if state.sub == SubPage::None => apps(more, ports),
         "apps" => {
-            match ports.system.apps() {
-                Ok(apps) => (more.apps, more.apps_error) = (apps, None),
-                Err(e) => more.apps_error = Some(e.text()),
-            }
+            apps(more, ports);
             // the default-app rows offer the installed apps that declare each kind
             // the first kind the launcher cannot answer ends the asking (no timeout per kind)
             more.candidates.clear();
@@ -40,7 +40,17 @@ pub fn load(state: &mut State, ports: &mut Ports, panel: &str) {
         },
         "updates" => state.drivers.firmware = ports.update.progress(),
         super::security::PANEL => super::security::load(state, ports),
+        super::developer::PANEL => super::developer::load(state, ports),
+        "accessibility" => state.status.lines.reader = ports.settings.reader().ok(),
         _ => {}
+    }
+}
+
+/// The installed apps with their permissions.
+fn apps(more: &mut MoreState, ports: &mut Ports) {
+    match ports.system.apps() {
+        Ok(apps) => (more.apps, more.apps_error) = (apps, None),
+        Err(e) => more.apps_error = Some(e.text()),
     }
 }
 

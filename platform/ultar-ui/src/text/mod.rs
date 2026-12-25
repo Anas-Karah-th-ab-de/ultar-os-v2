@@ -41,6 +41,9 @@ pub enum Overflow {
     Wrap,
     /// One line, cut with an ellipsis at the end.
     Ellipsis,
+    /// Break into lines at word boundaries, at most this many; what does not fit is cut with
+    /// an ellipsis at the end of the last line.
+    Lines(u8),
 }
 
 /// Horizontal placement of lines in their box, in logical terms.

@@ -23,6 +23,8 @@ pub struct Visual {
     pub filter: ColourFilter,
     /// The visual-alert flash shows until this time (ms; 0 = none).
     pub flash_until: u64,
+    /// Nobody touched the device for a while (`idle.rs`): the picture is dimmed.
+    pub dim: bool,
 }
 
 impl Default for Visual {
@@ -33,6 +35,7 @@ impl Default for Visual {
             zoom_percent: DEFAULT_ZOOM_PERCENT,
             filter: ColourFilter::None,
             flash_until: 0,
+            dim: false,
         }
     }
 }
@@ -43,10 +46,11 @@ impl Visual {
         self.zoom && self.zoom_percent > 100
     }
 
-    /// Anything that changes the frame presented at `now` (magnifier, filter or
-    /// flash): the render path then transforms the whole frame.
+    /// Anything that changes the frame presented at `now` (magnifier, filter, flash or
+    /// dimming): the render path then transforms the whole frame.
     pub fn active(&self, now: u64) -> bool {
-        self.zoom_active() || self.filter != ColourFilter::None || now < self.flash_until
+        let filtered = self.dim || self.filter != ColourFilter::None;
+        self.zoom_active() || filtered || now < self.flash_until
     }
 }
 

@@ -10,11 +10,15 @@ impl ShellProgram {
     /// Runs until `stop` says so (`None`), the compositor goes or somebody else is in front.
     fn run_for_one(
         &mut self,
-        person: &Option<String>,
+        options: &Options,
         stop: &dyn Fn() -> bool,
     ) -> Result<Option<Option<String>>, ProgramError> {
+        let person = &options.user;
         while !stop() {
             self.turn()?;
+            for name in self.removed() {
+                crate::model::home::forget(options.state.as_deref(), &name);
+            }
             let front = self.model.status.session.front.as_ref();
             if let Some(front) = front.filter(|front| *front != person) {
                 return Ok(Some(front.clone()));
@@ -30,7 +34,7 @@ pub fn run(options: &Options, stop: &dyn Fn() -> bool) -> Result<(), ProgramErro
     let mut own = options.clone();
     while !stop() {
         // (the shell of the person before is gone before the next one starts)
-        let next = ShellProgram::start(&own)?.run_for_one(&own.user, stop)?;
+        let next = ShellProgram::start(&own)?.run_for_one(&own, stop)?;
         let Some(next) = next else {
             break;
         };

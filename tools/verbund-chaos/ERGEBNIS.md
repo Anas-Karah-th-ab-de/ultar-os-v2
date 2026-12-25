@@ -1,6 +1,43 @@
-# Ergebnis Chaos-Engineering Ultar-Verbund (22.11.2026)
+# Ergebnis der Störprüfung des Verbunds
 
-Umgebung: Cloud-Container mit 2 CPU-Kernen (Beschleunigung hier nicht messbar, nur Korrektheit), Linux-Namespaces, ultraos-server als Relais; Ultar-Kern in QEMU (TCG) im tap-Netz; Live-Test vom PC (WSL) gegen ultar.code-craft.tech.
+`tools/verbund-chaos/chaos.sh` prüft seit dem 24.12.2026 den heutigen Verbund: fünf Geräte in eigenen Netzräumen
+(vier im Heimnetz, eines in einem fremden Netz), jedes mit dem Programm `ultar-mesh` und einem Bus mit den Regeln
+des Abbilds, dazu der echte Kontoserver `ultraos-server` mit dem Relais (OFFEN-PLAN 11.16; Aufbau und Grenzen:
+`docs/integration/ultar-mesh.md`).
+
+## 25.12.2026 · Linux 7.3, 16 Kerne, root · 17 von 17
+
+```
+entdeckung     OK     Heimnetz per Rundruf, geraet5 über das Relais, je einmal gekoppelt
+grundlauf      OK     3826 ms – geraet2:51 geraet3:48 geraet5:21
+steuern        OK     ohne Recht abgewiesen, mit Recht führt geraet5 (anderes Netz) es aus
+kopplung       OK     falscher Code abgewiesen, richtiger gekoppelt, 300 000 Bytes unverändert angekommen
+absturz        OK     15067 ms – geraet2:13 geraet3:33 geraet5:74
+trennung       OK     8586 ms – geraet2:43 geraet3:43 geraet5:34
+relais_weg     OK     3671 ms – geraet2:57 geraet3:58 geraet5:5
+stoerung       OK     8466 ms – geraet2:67 geraet3:16 geraet5:37
+ausschalten    OK     5111 ms – geraet2:8 geraet3:79 geraet5:33
+aus_unsichtbar OK     geraet2 ist weg, sein Port ist zu
+totalausfall   OK     5895 ms – geraet2:15 geraet3:25 geraet5:14 hier:66
+entkoppelt     OK     nichts kommt mehr an
+rateschutz     OK     nach fünf falschen gilt auch der richtige Code nicht mehr
+fremdkonto     OK     ein fremdes Konto trägt den Schlüssel nicht ein, auch nicht mit abgeschriebener Beglaubigung (403)
+ohne_konto     OK     ohne gültige Marke keine Geräteliste (401)
+e2e            OK     am Relais 478344 Bytes gesehen, 0 Treffer; Protokoll und Datenbank kennen weder Inhalt noch Namen (Gegenprobe im Klartext: 1)
+bench          OK     24 Aufgaben: allein 4366 ms, im Verbund 2365 ms, 184 % – geraet2:8 geraet3:8 geraet5:8
+== 17 bestanden, 0 fehlgeschlagen; Server: {"rahmen":265,"verbindungen":4,"verworfen":1}
+VERBUND-CHAOS: ALLES OK
+```
+
+Dazu 24 Neustarts von drei Geräten nacheinander: jedes Mal waren alle wieder verbunden und gekoppelt (68 bis
+1401 ms). Der Lauf davor fand einen Fehler, der jedes Paar mit Konto traf: Nach einem Neustart blieb ein gekoppeltes
+Gerät für immer „fremd“ (Runden 4 bis 8), weil die Unterschrift des Kanals im falschen Alphabet gelesen wurde und 14
+von 15 nicht galten (`docs/integration/ultar-mesh.md`, „Channel proof“; behoben am 25.12.2026).
+
+## Frühere Fassung (alter Dienst `ultar-verbund`, v1; am 24.12.2026 entfernt)
+
+22.11.2026, Cloud-Container mit 2 CPU-Kernen (Beschleunigung dort nicht messbar, nur Korrektheit), Linux-Namespaces,
+ultraos-server als Relais; Ultar-Kern in QEMU (TCG) im tap-Netz; Live-Test vom PC (WSL) gegen ultar.code-craft.tech.
 
 | Test | Ergebnis |
 |---|---|
@@ -13,10 +50,9 @@ Umgebung: Cloud-Container mit 2 CPU-Kernen (Beschleunigung hier nicht messbar, n
 Stands: 13 von 17.** Alle Störungen, Kopplung, Rateschutz und Entkoppeln grün. Rot sind genau die vier Prüfungen, die
 Konto und Relais brauchen (`entdeckung` und `steuern` mit geraet5, `fremdkonto` 403 statt 409, `e2e` ohne
 Relais-Verkehr): der Server trägt seit der Beglaubigung (`mesh_binding.rs`, OFFEN-PLAN 6.3a) kein Gerät ohne
-sie ein, und der alte Dienst `ultar-verbund` (v1) schickt keine. Der heutige Verbund (`ultar-mesh`) ist damit nicht
-geprüft; seine Tests stehen in `docs/integration/ultar-mesh.md`.
+sie ein, und der alte Dienst `ultar-verbund` (v1) schickt keine.
 
-## fern-test.sh
+### fern-test.sh
 ```
 OK      Gerät ohne Bildschirm: virtueller Bildschirm startet, Foto 800×600
 OK      virtueller Bildschirm im Protokoll
@@ -46,13 +82,13 @@ OK      Oberfläche abgeschossen → startet beim nächsten Zugriff neu
 OK      Netz getrennt: Browser-Ansicht verbindet sich selbst neu (WIEDER 3.5)
 ```
 
-## live-test.sh
+### live-test.sh
 ```
 OK Konto, Vertrauen, Sichtbar über Relais, Steuern (1,7 s inkl. Verbindungsaufbau), 40 Aufgaben korrekt,
 OK 300-KB-Datei unverändert, Absturz mitten im Lauf: 120/120 (22 doppelt gestartet), Server: 934 Rahmen, 0 verworfen
 ```
 
-## chaos.sh
+### chaos.sh
 ```
 == Ergebnis: 17 bestanden, 0 fehlgeschlagen
 entdeckung     OK     Heimnetz per Rundruf, geraet5 über Relais, Konto-Geräte vertraut

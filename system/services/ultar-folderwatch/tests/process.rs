@@ -12,7 +12,7 @@ const POLICY: &str = r#"
 identity = "system.folderwatch"
 register = ["folders"]
 publish = ["folders.added"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 
 [[rule]]
 identity = "system.sessiond"

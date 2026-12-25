@@ -5,7 +5,7 @@
 
 use crate::model::assistant::Question;
 use crate::model::{Mobile, Screen};
-use ultar_bus::messages::account_local::LocalUsers;
+use ultar_bus::messages::account_local::{LocalUsers, RemovedAccounts};
 use ultar_bus::messages::agent::Answer;
 use ultar_bus::messages::mesh;
 use ultar_bus::messages::mesh_received::FileReceived;
@@ -25,6 +25,7 @@ pub struct Others {
     helper: super::bus_helper::HelperTopics,
     session: Option<TypedSubscription<SessionState>>,
     accounts: Option<TypedSubscription<LocalUsers>>,
+    removed: Option<TypedSubscription<RemovedAccounts>>,
 }
 
 fn next<T: Topic>(sub: &Option<TypedSubscription<T>>) -> Option<T> {
@@ -43,7 +44,14 @@ impl Others {
             helper: super::bus_helper::HelperTopics::subscribe(client),
             session: client.subscribe().ok(),
             accounts: client.subscribe().ok(),
+            removed: client.subscribe().ok(),
         }
+    }
+
+    /// The accounts that were removed, when the account service said it anew: what the shell
+    /// keeps for them goes.
+    pub fn removed(&self) -> Vec<String> {
+        next(&self.removed).map_or_else(Vec::new, |accounts| accounts.names)
     }
 
     /// Takes what arrived; `true` when the model changed.

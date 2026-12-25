@@ -198,6 +198,11 @@ impl ShellProgram {
         }
     }
 
+    /// The accounts that were removed, when that was said anew.
+    pub(super) fn removed(&self) -> Vec<String> {
+        self.link.as_ref().map_or_else(Vec::new, Link::removed)
+    }
+
     /// Passes the recording marks on to the compositor, which draws them over everything
     /// (rule R8: the shell has the right `ui.shell`, no app has).
     fn send_signs(&mut self) {

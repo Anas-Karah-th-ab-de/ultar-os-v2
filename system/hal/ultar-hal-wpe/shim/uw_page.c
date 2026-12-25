@@ -253,6 +253,16 @@ void uw_tab_edit(uint32_t tab, uint32_t command)
     webkit_web_view_execute_editing_command(web_view, commands[command]);
 }
 
+void uw_tab_insert(uint32_t tab, const char *text)
+{
+    WebKitWebView *web_view = uw_host_web_view(tab);
+    if (!web_view || !text || !*text)
+        return;
+    /* WebCore's editor command: the field's own rules apply (its longest text, one line or several); in an
+     * editable part of the page every line but the first becomes a paragraph */
+    webkit_web_view_execute_editing_command_with_argument(web_view, "InsertText", text);
+}
+
 void uw_tab_download(uint32_t tab, const char *address)
 {
     WebKitWebView *web_view = uw_host_web_view(tab);

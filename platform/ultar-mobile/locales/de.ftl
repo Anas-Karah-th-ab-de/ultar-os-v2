@@ -31,9 +31,13 @@ mobile.date = {weekday}, {day}.{month}.
 mobile.hijri = {day}. {month} {year} n. H.
 mobile.lock.camera = Kamera
 mobile.lock.emergency = Notruf
+mobile.lock.count = {count ->
+    [one] 1 Benachrichtigung
+   *[other] {count} Benachrichtigungen
+}
 mobile.lock.hidden = {count ->
-    [one] 1 Mitteilung · Inhalt verborgen
-   *[other] {count} Mitteilungen · Inhalt verborgen
+    [one] 1 Benachrichtigung · Inhalt verborgen
+   *[other] {count} Benachrichtigungen · Inhalt verborgen
 }
 mobile.lock.swipe = oder nach oben wischen
 mobile.lock.unlock = Entsperren
@@ -54,9 +58,9 @@ mobile.qs.dnd = Nicht stören
 mobile.qs.location = Standort
 mobile.qs.more = Mehr
 mobile.qs.night = Nachtlicht
-mobile.qs.no_notes = Keine Mitteilungen
+mobile.qs.no_notes = Keine Benachrichtigungen
 mobile.qs.not_connected = Nicht verbunden
-mobile.qs.notes = Mitteilungen
+mobile.qs.notes = Benachrichtigungen
 mobile.qs.off = Aus
 mobile.qs.on = An
 mobile.qs.power = Ein/Aus
