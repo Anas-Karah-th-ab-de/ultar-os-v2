@@ -41,6 +41,19 @@ pub fn enter(dir: &Path, url: &str, name: &str) -> Outcome<()> {
     let client = Client::new(url, Some(token.trim().to_owned()));
     let home = home(dir);
     or(home.register_number(&client, name, None), "register_number")?;
+    state(dir, &home)
+}
+
+/// The statement for the mesh key in [`KEY`] with a device key of its own: no server knows this
+/// device. What a stand-in beside a real device needs (`tools/kern-test/geraet-gegenstelle.sh`):
+/// the other side keeps the device key it was paired with, and refuses the device without it.
+pub fn vouch(dir: &Path) -> Outcome<()> {
+    let home = home(dir);
+    or(home.key_store(), "device key")?;
+    state(dir, &home)
+}
+
+fn state(dir: &Path, home: &DeviceHome) -> Outcome<()> {
     let key = within(Duration::from_secs(20), || {
         let line = std::fs::read_to_string(dir.join(KEY)).ok()?;
         let key = URL_SAFE_NO_PAD.decode(line.trim()).ok()?;

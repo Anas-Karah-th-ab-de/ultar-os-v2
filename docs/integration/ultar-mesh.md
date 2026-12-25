@@ -621,9 +621,15 @@ Counter-checks (each fault built in, the named test red, then taken back):
 | `Kept::save` writes in place when the launcher refuses | `an_app_saves_through_the_launcher_and_a_refused_save_leaves_the_file_whole` |
 | every app may say "the person asked" (policy) | `an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go` |
 
-On a device without a hand on it (6.1c, 6.5b): `tools/kern-test/geraet-verbund.sh` in the phase `geraet` of
-`tools/geraet-lebenszyklus` runs `tests/real_launcher`, built static, with the programs of the image
-(`ULTAR_TEST_PROGRAMS=/usr/bin`); expected: `geraet-verbund: 4 Prüfungen OK` and `geraet-verbund: FERTIG`. Not run yet.
+On a device without a hand on it (6.1a, 6.1b, 6.1c, 6.5a, 6.5b, 6.10): `tools/kern-test/geraet-verbund.sh`, also part of the
+phase `geraet` of `tools/geraet-lebenszyklus`. The tests themselves (`tools/kern-test/verbund-proben.sh`: `handover`,
+`handover_apps`, `jobs`, `files_gate`, `files_gate_ends`, `real_launcher`, `clip_e2e`, built static) run against the image's
+`/usr/bin/ultar-launcher` and `ultar-mesh` (`ULTAR_TEST_PROGRAMS`, `ULTAR_TEST_HELPER`), on the data disk, with a group of their
+own below `cells` (`ULTAR_JOBS_TREE`); expected: `GERAET-VERBUND: ALLES OK`. `tools/kern-test/geraet-gegenstelle.sh` is a second
+device beside the running system (the image's mesh with a key of its own; launcher, dialog and account are stand-ins of
+`examples/verbundchaos`): it pairs with the code Settings shows, sends a file, copies a text and comes back without its
+binding, so that the real windows can be looked at with one machine (6.3c, 6.10). Both run first in the emulator
+(`geraet-verbund-vm.sh`, gate GERAET-VERBUND). Not run on a device yet.
 
 QEMU, on the Ultar kernel: `ultar-launcher/tests/jobs.rs`, built static, with `ULTAR_TEST_HELPER` and
 `ULTAR_JOBS_TREE=/sys/fs/cgroup`: 10 of 10 (2026-12-04).

@@ -379,6 +379,9 @@ tor STICK-WECHSEL 25 werkzeug=fsck.fat,debugfs braucht=kern -- bash tools/kern-t
 tor STICK-FORMATIEREN 65 werkzeug=fsck.fat,debugfs braucht=kern,programme -- bash tools/kern-test/stick-formatieren.sh
 # the scripts somebody runs on a device: files, disk and a stick of their own (geraet-platte.sh, geraet-stick.sh)
 tor GERAET-SKRIPTE 150 werkzeug=mke2fs,fsck.fat braucht=kern,programme -- bash tools/kern-test/geraet-skripte.sh
+# and those of the mesh (geraet-verbund.sh, geraet-gegenstelle.sh); it builds their test programs itself: full depth only
+[ "${KERN_TIEFE:-}" = voll ] || export GERAET_VERBUND="${GERAET_VERBUND:-0}"
+tor GERAET-VERBUND 420 aus=GERAET_VERBUND frist=2700 werkzeug=mke2fs,e2fsck,debugfs braucht=kern,programme -- bash tools/kern-test/geraet-verbund-vm.sh
 # whole disks and encrypted drives (9.9a-9.9c, 9.13): partitions made, enlarged, renamed and deleted with their files, the
 # system's own disk refused, a stick with a password over a restart, a disk that erases itself
 tor PLATTEN 120 werkzeug=sgdisk,cryptsetup,debugfs,e2fsck,fsck.exfat braucht=kern,programme -- bash tools/kern-test/platten.sh

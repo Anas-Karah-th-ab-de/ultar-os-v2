@@ -11,7 +11,7 @@
 # Pakets. Nie veröffentlichen: Laborkern, offener Entwicklungsschlüssel.
 # SB_DB=<Ordner mit db.key, db.crt>: jedes EFI-Programm des Pakets bekommt vor dem Ultar-Anhang Authenticode mit diesem
 # Prüfschlüssel (nie der Schlüssel einer Lieferung) – für einen Lauf mit eingeschaltetem Secure Boot (docs/integration/secure-boot.md).
-# KERN_FERNTEST=<efi>, BIN=<Ordner mit uupdate-sign, lebenslauf>, UVERITY_MK=<Programm>, VERBUND_PROBE=<Prüfprogramm>: schon
+# KERN_FERNTEST=<efi>, BIN=<Ordner mit uupdate-sign, lebenslauf>, UVERITY_MK=<Programm>, VERBUND_PROBEN=<Archiv>: schon
 # Gebautes nehmen.
 # LABOR_KERN="xhci-irq …": der Laborkern bekommt diese Merkmale dazu – etwas, das ausgeliefert noch aus ist, am Gerät fahren.
 set -euo pipefail
@@ -50,12 +50,8 @@ if [ -n "${SB_DB:-}" ]; then
   openssl x509 -in "$SB_DB/db.crt" -noout -subject | grep -qi laborator || fail "SB_DB: nur ein Prüfschlüssel (Name mit „laboratory“)"
 fi
 make -s -C kernel/ultar-kern/user dauerlast weckziel eigentmp avxtest grossdatei fdtest messtest || fail "dauerlast und Messprogramme"
-# Verbund und Starter des Abbilds gegeneinander (geraet-verbund.sh): die Prüfung selbst, ohne Programme daneben
-if [ -z "${VERBUND_PROBE:-}" ]; then
-  VERBUND_PROBE=$(RUSTFLAGS="-C target-feature=+crt-static" cargo test --locked --no-run --release --target x86_64-unknown-linux-gnu \
-    -p ultar-mesh --test real_launcher --message-format=json 2>"$T/bau.log" | sed -n 's/.*"executable":"\([^"]*real_launcher[^"]*\)".*/\1/p' | tail -1)
-  [ -x "$VERBUND_PROBE" ] || { tail -20 "$T/bau.log"; fail "Prüfung Verbund und Starter"; }
-fi
+# Verbund und Starter des Abbilds (geraet-verbund.sh, geraet-gegenstelle.sh): die Prüfungen selbst, ohne Programme daneben
+[ -n "${VERBUND_PROBEN:-}" ] || { VERBUND_PROBEN=$T/verbund-proben.tgz; bash tools/kern-test/verbund-proben.sh "$VERBUND_PROBEN" || fail "Prüfungen des Verbunds"; }
 
 # 1) Das Medium zerlegen
 python3 - "$MEDIUM" "$T" "$N" <<'PY' || fail "Medium"
@@ -161,7 +157,7 @@ done
 cp "$T/kernel-0.efi" "$OUT/kern-n.efi"; cp "$BIN/lebenslauf" kernel/ultar-kern/user/dauerlast "$OUT/"
 mkdir -p "$OUT/proben"; (cd kernel/ultar-kern/user && cp weckziel eigentmp avxtest grossdatei fdtest messtest "$OUT/proben/")
 gcc -O2 -static -o "$OUT/proben/schreibtempo" tools/kern-test/schreibtempo.c || fail "schreibtempo"
-cp "$VERBUND_PROBE" "$OUT/proben/verbund-starter"; strip "$OUT/proben/verbund-starter" 2>/dev/null || true
+cp "$VERBUND_PROBEN" "$OUT/proben/verbund-proben.tgz"
 rm -r "${OUT:?}/teile"
 python3 - "$OUT" "$N" "$(git rev-parse HEAD 2>/dev/null || echo unbekannt)" <<'PY'
 import hashlib, json, os, sys
