@@ -89,11 +89,13 @@ fn run(o: Options) -> Result<(), String> {
         }
         std::mem::swap(window.ui_mut(), &mut app.ui);
         let result = (|| {
+            // what was pressed belongs to the window as it was drawn: before it is built anew
+            app.actions(actions)?;
             if app.ui.size() != size {
                 size = app.ui.size();
                 app.rebuild()?;
             }
-            app.actions(actions)
+            Ok(())
         })();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
