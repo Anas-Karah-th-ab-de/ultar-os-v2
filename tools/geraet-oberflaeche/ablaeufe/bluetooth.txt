@@ -24,6 +24,7 @@ esp BT STAND
 anmelden
 app editor
 warte Neues Dokument :: 25
+esp BT K ctrl+a
 esp BT T ueber Funk getippt 4711
 warte ueber Funk getippt 4711 :: 10
 foto text
