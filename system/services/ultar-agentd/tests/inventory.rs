@@ -442,7 +442,7 @@ fn every_tool_is_connected_and_allowed_by_the_shipped_policy() {
         for line in &LINES {
             seen.calls.lock().unwrap().clear();
             // (the stand-ins fail most of them; each is a request of its own)
-            tools.vain.store(0, Ordering::SeqCst);
+            tools.sofar.vain.store(0, Ordering::SeqCst);
             let done = match line.2 {
                 Loop | T(_) => None,
                 _ => Some(tools.run(&call_of(line))),
