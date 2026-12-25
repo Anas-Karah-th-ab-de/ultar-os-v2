@@ -585,6 +585,14 @@ neu = 'let widens = false;'
 rot = 'einstellungen: FEHLER .*Administrator permission'
 
 [[probe]]
+tor = ["APPS-FUNKTION (fremd)"]
+fehler = "only root makes entries in the folders of the reading cell: the service, which is not root on a device, builds none"
+datei = "system/core/ultar-foreign/src/cellrun.rs"
+alt = 'format!("size={size},mode=0775,uid=0,gid={}", ultar_sys::gid())'
+neu = 'format!("size={size},mode=0755,uid=0,gid={}", ultar_sys::gid())'
+rot = 'dateien: FEHLER .*dpkg-deb code Some\(146\)'
+
+[[probe]]
 tor = ["FOREIGN (Windows)"]
 fehler = "a script hears its resolved path instead of the name it was called by (Wine's one script has many names)"
 datei = "kernel/ultar-kern/src/syscall.rs"
