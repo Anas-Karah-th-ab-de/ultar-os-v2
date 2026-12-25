@@ -62,10 +62,14 @@ mod tests {
     fn the_monitors_steps_become_a_level_and_come_back() {
         assert_eq!(level(30, 100).permille(), 300);
         assert_eq!(level(255, 255), Level::MAX);
-        for most in [1, 3, 100, 255, 1023] {
+        for most in [1, 3, 100, 255, 500] {
             for now in 0..=most {
                 assert_eq!(level(now, most).scale_to(most), now, "{now} of {most}");
             }
+        }
+        // more steps than a level has: at most the next one
+        for now in 0..=1023 {
+            assert!(level(now, 1023).scale_to(1023).abs_diff(now) <= 1, "{now}");
         }
     }
 
