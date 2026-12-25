@@ -79,13 +79,30 @@ nächste Start zeigt `-`, der nächste Stopp überschreibt (ein Protokoll, das n
 
 **Fehler auf Bestellung (nur Testkern).** Mit `ULTAR_TEST_FEHLER=1` gebaut, kennt die Kern-Konsole
 `testfehler panik` (Panik: derselbe Weg wie der Panic-Handler, `main.rs::stop`), `testfehler kstapel` (ein frischer Kernstapel läuft über sein unteres Ende in die
-Schutzseite: Doppelfehler, „Kernel-Stapel übergelaufen (Schutzseite getroffen)“) und `testfehler wachhund` (Kern 0
+Schutzseite: Doppelfehler, „Kernel-Stapel übergelaufen (Schutzseite getroffen)“), `testfehler kstapel-aufruf` (dasselbe mit dem
+Stapel, auf dem der nächste Systemaufruf eines Programms läuft, in dessen Adressraum) und `testfehler wachhund` (Kern 0
 hängt mit gesperrten Unterbrechungen, der TCO-Wachhund startet neu). Der Testkern trägt die Kennung
 `ULTAR-KENNUNG:TESTFEHLER=AN`; `tools/release/check-kern-ferntest.sh` lehnt ihn für Systembaum, Release und die
 Kern-Prüfung der CI ab (nur `TESTFEHLER_LABOR=1` in `panik-test.sh` lässt ihn zu). Ein ausgelieferter Kern hat den
 Befehl nicht; kein Prozess erreicht diese Funktionen. Die älteren Schalter `ULTAR_TEST_WDT_HANG` und
 `ULTAR_TEST_KSTACK_OVERRUN` des Selbsttests (`selftest.rs`, für echte Geräte mit `selbsttest.txt`) rufen dieselben
 Funktionen.
+
+**Kernstapel.** Jeder Faden hat 128 KiB (`proc::KSTACK`), jeder weitere Prozessor für seinen Planer 256 KiB, darunter je eine
+Seite ohne Zugriff (`kstack.rs`). Sie gilt in den Tabellen des Kerns und in denen des Programms, dessen Faden auf dem Stapel
+läuft: Ein Programm mit Seiten unter 2 GiB hat ohne KPTI eigene Kopien der Seitenverzeichnisse des Kerns, in denen Kernspeicher als
+2-MiB-Seiten steht; die Tabelle mit der Schutzseite des eigenen Stapels wird dort eingehängt, solange der Faden läuft
+(`paging/guard.rs`: `show` beim Wechsel in den Adressraum, `hide` beim Verlassen, `copy_pd` beim Kopieren). Bis zum 25.12.2026
+fehlte sie dort: Ein Überlauf in einem Systemaufruf schrieb in den Speicher darunter und fiel erst am Ende des Aufrufs auf
+(„kernel stack overflow in a system call“), wenn er so weit kam. `/proc/ultar/sicherheit` sagt dem fragenden Faden, ob sie gilt
+(`kernstapel schutzseite gilt`); `schutztest` und `aslrtest` prüfen das, `panik-test.sh` den Überlauf selbst.
+Der Planer des ersten Prozessors läuft auf dem Stapel, den die Firmware übergab: ohne Schutzseite, ringsum mindestens 2 MiB frei.
+
+**Rekursion.** Was ein Programm beliebig tief verschachteln kann, darf der Kern nicht verschachtelt abarbeiten. Begrenzt sind die
+Enden von Prozessen, die mit ihrem Elternteil enden (`proc::end_group`, 16 Ebenen, Rest im Planer), und das Schließen von Sockets,
+die ineinander unterwegs sind (`pipe/left.rs`: einer nach dem anderen). Durchgesehen am 25.12.2026: Gruppen (6 Ebenen),
+Prozess-Namensräume (8), Verweise in Pfaden (40), Bäume in ext4 (5); epoll in epoll und Skripte als Interpreter von Skripten folgt der
+Kern nicht.
 
 **Benutzerstapel.** Der Hauptstapel wächst bis `RLIMIT_STACK` (höchstens 8 MiB, `rlimit.rs`); darunter hält
 `vmplace.rs` jetzt 1 MiB frei wie Linux' `stack_guard_gap`: ein Adresswunsch oder `MAP_FIXED_NOREPLACE` dort wird
@@ -111,7 +128,8 @@ einer `PROT_NONE`-Seite; der Kern hält sie ein.
   Protokoll gesichert, Neustart nach 3 s; der nächste Start meldet den Stopp, `absturz` zeigt Kopf, Panikmeldung
   und Anhalte-Zeile (unter 4096 Bytes); ein weiterer Start zeigt `-`. Drei Paniken in Folge: Folge 1, 2, 3, der
   dritte Stopp bleibt stehen (QEMU läuft noch), der nächste Start zeigt `folge 3`.
-- `testfehler kstapel`: Schutzseite getroffen, Protokoll gesichert, Neustart.
+- `testfehler kstapel`: Schutzseite getroffen, Protokoll gesichert, Neustart; `testfehler kstapel-aufruf`: ebenso im Systemaufruf
+  eines Programms (seit 25.12.2026).
 - `testfehler wachhund`: Wachhund aktiv (10 s), Neustart durch den TCO; Gegenprobe mit `-action watchdog=none`:
   derselbe Hänger bleibt eine Minute stehen.
 - Freigabe-Prüfung lehnt den Testkern ab; danach wird der ausgelieferte Kern wieder gebaut und geprüft.

@@ -7,7 +7,10 @@
 //! [`max_size`], which a holder of the `MANAGE_GROUPS` right can set through
 //! `/proc/sys/fs/pipe-max-size`. The buffered bytes are charged to the writer's resource group.
 
+mod left;
 mod senders;
+
+pub use left::{later, settle};
 
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
@@ -146,7 +149,7 @@ impl Pipe {
     /// Take what one `read` of at most `max` bytes gets: up to `max` bytes of a stream, or the
     /// next message in packet mode (cut to `max`, the rest of it dropped). `buf` is this pipe's
     /// locked buffer. `None` if memory for the copy is refused – then nothing was taken.
-    /// Descriptors that travel with the bytes taken are dropped (a plain `read` discards them).
+    /// Descriptors that travel with the bytes taken are closed (a plain `read` discards them; `left.rs`).
     pub fn take(&self, buf: &mut VecDeque<u8>, max: usize) -> Option<alloc::vec::Vec<u8>> {
         let out = self.take_bytes(buf, max)?;
         self.changed(crate::kernspeed::Src::PipeOut);
@@ -154,7 +157,7 @@ impl Pipe {
         self.senders.lock().read_to(end);
         let mut r = self.rights.lock();
         while r.front().is_some_and(|e| e.0 < end) {
-            r.pop_front();
+            later(r.pop_front().map(|e| e.1).unwrap_or_default());
         }
         Some(out)
     }
@@ -336,5 +339,14 @@ impl Pipe {
         b.extend(&data[..n]);
         self.changed(crate::kernspeed::Src::PipeIn);
         Ok(n)
+    }
+}
+
+/// What travels in a direction that ends is closed later, never in here (`left.rs`).
+impl Drop for Pipe {
+    fn drop(&mut self) {
+        for (_, fds) in core::mem::take(self.rights.get_mut()) {
+            later(fds);
+        }
     }
 }

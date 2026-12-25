@@ -9,7 +9,7 @@
 #      and restarts; the next start reports it, `absturz` shows it (panic text, series 1), the firmware no longer
 #      holds it (a later start shows `-`); three panics in a row early after the start: the third stays down,
 #   3. a kernel stack run over its bottom: the guard page catches it (double fault, "Kernel-Stapel übergelaufen"),
-#      record kept, machine restarts,
+#      record kept, machine restarts; the same in a system call of a program, in its address space,
 #   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine; counter-check: with the watchdog's
 #      action switched off in QEMU (-action watchdog=none) the same hang is never ended – the restart came from it.
 # IMG=<esp image of the shipped kernel> (default out/ultar-kern-esp.img, built by build-kern.sh IMG=1).
@@ -77,6 +77,11 @@ check "series: the next start shows the third record (folge 3)" "$(tr -d '\r' < 
 SMP=2 WAIT=120 q "$W/test.img" "testfehler kstapel" > "$W/kstapel.log" 2>&1
 check "kernel stack: the guard page catches the overrun (double fault, Kernel-Stapel übergelaufen)" "$(has "$W/kstapel.log" "Kernel-Stapel übergelaufen (Schutzseite getroffen)")"
 check "kernel stack: record kept and restart" "$(grep -aq "Absturzprotokoll gesichert" "$W/kstapel.log" && grep -aq "QEMU-ENDE: selbst" "$W/kstapel.log"; echo $?)"
+# the same in a system call of a program: it runs with the program's page tables, and a program with pages below 2 GiB
+# has own copies of the kernel's page directories (paging/guard.rs, `show`; until 25.12.2026 without the guard page)
+SMP=2 WAIT=120 q "$W/test.img" "testfehler kstapel-aufruf" "/bin/kerntest" > "$W/kstapel2.log" 2>&1
+check "kernel stack in a system call: the overrun was made" "$(has "$W/kstapel2.log" "[test] Kernel-Stapel im Aufruf von Prozess")"
+check "kernel stack in a system call: the guard page catches it there too" "$(has "$W/kstapel2.log" "Kernel-Stapel übergelaufen (Schutzseite getroffen)")"
 
 # --- 4. hanging kernel: the TCO watchdog restarts the machine
 t0=$(date +%s)

@@ -314,6 +314,7 @@ void abbildungen(void) {
 
 #define DATEI "/tmp/forktest.dat"
 #define LANG 32L
+#define GROSS 1024L /* pages a child writes into a file (4 MiB) */
 
 struct karten {
     unsigned char *privat, *lesend, *geteilt, *namenlos;
@@ -337,7 +338,44 @@ static int karten_kind(struct paar *k, void *arg) {
     return r;
 }
 
+/* A child writes a file through a shared mapping and ends; who opens the file right after that reads what it
+ * wrote (25.12.2026: with two processors the old bytes came, read while the mapping was being stored). The
+ * first page that is not the child's, -1: none. */
+static long nach_dem_ende(const char *name, int runde) {
+    pid_t c = fork();
+    if (c == 0) {
+        int fd = open(name, O_CREAT | O_TRUNC | O_RDWR, 0600);
+        if (fd < 0 || ftruncate(fd, GROSS * SEITE)) _exit(1);
+        unsigned char *p = mmap(NULL, GROSS * SEITE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (p == MAP_FAILED) _exit(1);
+        for (long i = 0; i < GROSS; i++) fuelle(p, i, runde);
+        _exit(0);
+    }
+    int st = 0;
+    if (waitpid(c, &st, 0) != c || st != 0) return 0;
+    int fd = open(name, O_RDONLY);
+    unsigned char *q = mmap(NULL, GROSS * SEITE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    long i = 0;
+    while (fd >= 0 && i < GROSS && read(fd, q + i * SEITE, SEITE) == SEITE && ist(q, i, runde)) i++;
+    munmap(q, GROSS * SEITE);
+    close(fd);
+    return i == GROSS ? -1 : i;
+}
+
+static void kind_schreibt_und_endet(void) {
+    static const char *const orte[] = {"/tmp/forktest-geteilt", "forktest-geteilt"};
+    for (int k = 0; k < 2; k++) {
+        long seite = -1;
+        int runde = 0;
+        while (runde < 10 && seite < 0) seite = nach_dem_ende(orte[k], 60 + runde++);
+        unlink(orte[k]);
+        check(seite < 0, "%s: ein Kind schreibt %ld KiB ueber eine geteilte Abbildung und endet, danach steht alles in der Datei (%d Runden, falsch ab Seite %ld)",
+              orte[k], GROSS * SEITE / 1024, runde, seite);
+    }
+}
+
 void dateien(void) {
+    kind_schreibt_und_endet();
     unsigned char *q = feld(LANG, 50), b[SEITE];
     int fd = open(DATEI, O_CREAT | O_TRUNC | O_RDWR, 0600);
     check(fd >= 0 && voll(fd, q, LANG * SEITE), "Datei angelegt");
