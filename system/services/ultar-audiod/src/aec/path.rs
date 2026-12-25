@@ -309,8 +309,8 @@ impl EchoPath {
         }
         for (j, w) in self.learning.iter_mut().enumerate() {
             let x = &self.spectra[j];
-            for k in 0..BINS {
-                let g = self.parts[j] * step[k];
+            for (k, s) in step.iter().enumerate() {
+                let g = self.parts[j] * s;
                 w.re[k] += g * (x.re[k] * left.re[k] + x.im[k] * left.im[k]);
                 w.im[k] += g * (x.re[k] * left.im[k] - x.im[k] * left.re[k]);
             }

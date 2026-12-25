@@ -238,7 +238,9 @@ mod tests {
             let mut now = status();
             now.progress.phase = phase;
             let text = crate::plain::said("updates", &sentence(&now));
-            assert!(text.iter().all(|t| t.args == [TextArg::Verbatim("0.9.0".to_owned())]));
+            assert!(text
+                .iter()
+                .all(|t| t.args == [TextArg::Verbatim("0.9.0".to_owned())]));
             text.map(|t| t.key.replace("agent.tells.update_", ""))
         };
         use Phase::*;

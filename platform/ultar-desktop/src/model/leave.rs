@@ -167,12 +167,20 @@ mod tests {
         assert_eq!(d.leave(Call::SignOut, 1_000), [1, 2]);
         assert_eq!(d.leave_due(1_500, 1_500), (None, false));
         d.windows.remove(0);
-        assert_eq!(d.leave_due(1_000 + CLOSE_MS, 1_000 + CLOSE_MS), (None, true), "told");
+        assert_eq!(
+            d.leave_due(1_000 + CLOSE_MS, 1_000 + CLOSE_MS),
+            (None, true),
+            "told"
+        );
         let banner = d.notes.banners(5_000)[0].clone();
         assert_eq!(banner.title.key, "desk.leave.open");
         assert!(format!("{:?}", banner.body).contains("b.txt"));
         assert!(!format!("{:?}", banner.body).contains("a.txt"), "closed");
-        assert_eq!(d.leave_due(60_000, 60_000), (None, false), "it waits on, said once");
+        assert_eq!(
+            d.leave_due(60_000, 60_000),
+            (None, false),
+            "it waits on, said once"
+        );
         // the person saves and the app closes its window: signed out
         d.windows.clear();
         assert_eq!(d.leave_due(61_000, 61_000), (Some(Call::SignOut), true));
@@ -186,7 +194,11 @@ mod tests {
         d.leave(Call::Restart, 0);
         d.leave_due(CLOSE_MS, CLOSE_MS);
         assert!(d.leave_pressed(STAY));
-        assert_eq!(d.leave_due(CLOSE_MS * 9, CLOSE_MS * 9), (None, false), "nothing happens");
+        assert_eq!(
+            d.leave_due(CLOSE_MS * 9, CLOSE_MS * 9),
+            (None, false),
+            "nothing happens"
+        );
         assert!(d.notes.banners(CLOSE_MS).is_empty());
         d.leave(Call::Restart, 0);
         d.leave_due(CLOSE_MS, CLOSE_MS);

@@ -85,7 +85,11 @@ fn an_empty_stock_is_worth_nothing_and_its_files_have_names_people_read() {
     };
     let mut app = App::open(plan.clone(), places.clone());
     let tiles = app.parts().iter().find(|p| p.part == "tiles").unwrap();
-    let said: Vec<String> = app.tiles(tiles, Lang::De).into_iter().map(|t| t.1).collect();
+    let said: Vec<String> = app
+        .tiles(tiles, Lang::De)
+        .into_iter()
+        .map(|t| t.1)
+        .collect();
     assert_eq!(said, ["0", "0", "0,00"]);
     assert_eq!(data::plain(data::sum(&[], "quantity")), "0");
     for (n, file) in [

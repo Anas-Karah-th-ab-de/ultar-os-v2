@@ -317,7 +317,10 @@ mod tests {
         let place = ("place", "files://documents/Mein%20Geld/ausgaben.xlsx");
         assert_eq!(on("open_app", &[("app", "files")]), "files");
         assert_eq!(
-            on("sheet_write", &[("values", "[[42, \"a\"]]"), ("range", "D5"), place]),
+            on(
+                "sheet_write",
+                &[("values", "[[42, \"a\"]]"), ("range", "D5"), place]
+            ),
             "ausgaben.xlsx · D5 · 42 · a"
         );
         let args = ("args", r#"{"range":"D5","values":[["42"]]}"#);
