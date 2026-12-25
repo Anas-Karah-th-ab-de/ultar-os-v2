@@ -41,7 +41,11 @@ jobs:
           for _ in $(seq 60); do grep -q " $PWD/out/" /proc/self/mounts || break; sleep 2; done
           awk -v d="$PWD/out/" 'index($2, d) == 1 {print $2}' /proc/self/mounts | sort -r | while read -r m; do sudo -n umount "$m" || true; done
           ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
-          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
+          # (files still come and go while it ends: again until none of root's is left, three minutes at most)
+          for _ in $(seq 60); do
+            [ -d out ] && [ -n "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || break
+            sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} + 2>/dev/null || sleep 3
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -103,7 +107,11 @@ jobs:
           for _ in $(seq 60); do grep -q " $PWD/out/" /proc/self/mounts || break; sleep 2; done
           awk -v d="$PWD/out/" 'index($2, d) == 1 {print $2}' /proc/self/mounts | sort -r | while read -r m; do sudo -n umount "$m" || true; done
           ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
-          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
+          # (files still come and go while it ends: again until none of root's is left, three minutes at most)
+          for _ in $(seq 60); do
+            [ -d out ] && [ -n "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || break
+            sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} + 2>/dev/null || sleep 3
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # an own runner may hold root-owned files of the nightly chain
