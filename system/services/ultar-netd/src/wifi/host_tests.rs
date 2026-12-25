@@ -15,9 +15,9 @@ const PASSWORD: &str = "abcd-efgh-ijkl";
 
 /// The air between the two, and what either driver was told.
 #[derive(Default)]
-struct Ether {
+pub struct Ether {
     phone: VecDeque<WifiEvent>,
-    tower: VecDeque<WifiEvent>,
+    pub tower: VecDeque<WifiEvent>,
     /// What a scan finds.
     beacon: Option<Bss>,
     /// What the phone joins with while it authenticates.
@@ -30,12 +30,12 @@ struct Ether {
     tower_open: Vec<[u8; 6]>,
     guests: Vec<NewGuest>,
     idle: u32,
-    unable: bool,
+    pub unable: bool,
     refuses: bool,
-    hosting: bool,
+    pub hosting: bool,
 }
 
-type Air = Arc<Mutex<Ether>>;
+pub type Air = Arc<Mutex<Ether>>;
 
 /// A frame from the phone.
 fn said(control: u16, body: &[u8]) -> WifiEvent {
@@ -202,7 +202,7 @@ fn band(channels: &[u8], free: &[u8]) -> Band {
     }
 }
 
-struct Tower(Air);
+pub struct Tower(pub Air);
 
 impl HostDriver for Tower {
     fn card(&mut self, name: &str) -> Result<(WifiInterface, Abilities), NetError> {
@@ -289,7 +289,7 @@ fn plan() -> Plan {
     Plan {
         interface: "wlan1".into(),
         ssid: "Ultar von Anna".into(),
-        password: Zeroizing::new(PASSWORD.into()),
+        password: Secret::new(PASSWORD.into()),
         band: HotspotBand::Auto,
     }
 }

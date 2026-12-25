@@ -1,8 +1,12 @@
 //! The sharing against a played kernel with two cables: `eth0` carries the internet, the guests are
-//! behind `eth1`.
+//! behind `eth1`, or at the Wi-Fi card `wlan0`.
 
 use super::*;
+use crate::wifi::host::{NoHost, Plan as Network};
+use crate::wifi::Hosting;
 use std::cell::{Cell, RefCell};
+use ultar_bus::messages::net::HotspotBand;
+use ultar_bus::messages::settings::SettingValue;
 
 /// A kernel that does what it is told and remembers it.
 struct Kernel {
@@ -93,9 +97,26 @@ impl Cards for Kernel {
     }
 }
 
+/// The Wi-Fi side: what it was told.
+struct Tower {
+    on: Cell<bool>,
+    orders: RefCell<Vec<(u64, Option<Network>)>>,
+}
+
+impl air::Radio for Tower {
+    fn on(&self) -> bool {
+        self.on.get()
+    }
+
+    fn host(&self, number: u64, plan: Option<Network>) {
+        self.orders.borrow_mut().push((number, plan));
+    }
+}
+
 /// The service's side and the kernel's.
 struct Home {
     kernel: Kernel,
+    tower: Tower,
     sharing: Sharing,
     state: PathBuf,
     start: Instant,
@@ -109,6 +130,10 @@ impl Home {
         std::fs::create_dir_all(&state).unwrap();
         Home {
             kernel: Kernel::new(),
+            tower: Tower {
+                on: Cell::new(true),
+                orders: RefCell::default(),
+            },
             sharing: sharing(&state),
             state,
             start: Instant::now(),
@@ -136,6 +161,7 @@ impl Home {
         let list = self.kernel.cards.borrow().clone();
         let scene = |list| Scene {
             kernel: &self.kernel,
+            radio: &self.tower,
             list,
             internet: Some("eth0"),
             names: Upstream::default(),
@@ -143,6 +169,33 @@ impl Home {
         };
         self.sharing.step(&scene(&list));
         self.sharing.state(&scene(&list), true)
+    }
+
+    /// A Wi-Fi card that may be an access point, and the person wants one.
+    fn wireless(tag: &str) -> Home {
+        let mut h = Home::new(tag);
+        let mut card = cable("wlan0", None);
+        (card.wireless, card.up, card.mac) = (true, false, Some("02:00:00:00:ab:cd".into()));
+        h.kernel.cards.borrow_mut().push(card);
+        assert!(h.sharing.on_setting(air::KEY, &SettingValue::Flag(true)) && h.sharing.known());
+        assert_eq!(h.set(true, |s| s.interface = None), NetOutcome::Done);
+        h
+    }
+
+    /// What became of order `order`.
+    fn heard(&mut self, order: u64, channel: Result<u8, NoHost>, guests: &[[u8; 6]]) {
+        let guests = guests.to_vec();
+        self.sharing.heard(Some(Hosting {
+            order,
+            channel,
+            guests,
+        }));
+    }
+
+    /// The orders since the last time: their numbers, and the network's name.
+    fn orders(&self) -> Vec<(u64, Option<String>)> {
+        let orders = std::mem::take(&mut *self.tower.orders.borrow_mut());
+        orders.into_iter().map(|(n, p)| (n, p.map(|p| p.ssid))).collect()
     }
 
     /// On, with the first address.
@@ -289,6 +342,86 @@ fn a_kernel_that_refuses_shares_nothing() {
     h.kernel.change("eth1", |i| i.ipv4.as_mut().unwrap().share = None);
     assert_eq!(h.look(0).problem, Some(HotspotProblem::Refused));
     assert!(h.sharing.lines(826).is_empty());
+    let _ = std::fs::remove_dir_all(&h.state);
+}
+
+#[test]
+fn a_wifi_card_is_shared_before_its_network_is_in_the_air() {
+    let mut h = Home::wireless("air");
+    assert_eq!(h.look(0).phase, HotspotPhase::Starting);
+    // guests from the first moment on, and nobody is asked for an address there
+    assert_eq!(h.kernel.said(), ["wlan0: Internet", "wlan0: static 10.42.0.1/24 -"]);
+    let first = h.tower.orders.borrow()[0].1.clone().unwrap();
+    assert_eq!((first.interface.as_str(), first.band), ("wlan0", HotspotBand::Auto));
+    assert_eq!(Some(first.password), h.sharing.password());
+    assert_eq!(h.orders(), [(1, Some("Ultar ABCD".into()))]);
+    assert!(h.sharing.holds("wlan0") && h.sharing.lines(826).is_empty());
+    assert_eq!(h.look(3).phase, HotspotPhase::Starting);
+    // (what became of another order is none of this one's)
+    h.heard(0, Ok(1), &[]);
+    assert_eq!(h.look(0).phase, HotspotPhase::Starting);
+    h.heard(1, Ok(6), &[]);
+    assert_eq!(h.look(0).phase, HotspotPhase::Starting, "the card is not up yet");
+    h.kernel.change("wlan0", |i| i.up = true);
+    let now = h.look(0);
+    assert_eq!((now.phase, now.network.as_deref()), (HotspotPhase::On, Some("Ultar ABCD")));
+    assert!(now.cards.iter().any(|c| c.wireless && c.interface == "wlan0"));
+    assert_eq!((h.sharing.lines(826).len(), h.orders(), h.kernel.said()), (3, vec![], vec![]));
+    // another name is another network, at the same address
+    let named = |s: &mut HotspotSettings| (s.interface, s.ssid) = (None, "Zuhause".into());
+    h.set(true, named);
+    assert_eq!(h.look(3).phase, HotspotPhase::Starting);
+    assert_eq!((h.orders(), h.kernel.said()), (vec![(2, Some("Zuhause".into()))], vec![]));
+    h.heard(2, Ok(11), &[]);
+    assert_eq!(h.look(0).network.as_deref(), Some("Zuhause"));
+    h.set(false, named);
+    assert_eq!(h.look(0).phase, HotspotPhase::Off);
+    assert_eq!(h.orders(), [(3, None)]);
+    assert_eq!(h.kernel.said(), ["wlan0: dhcp", "wlan0: No"]);
+    h.look(3);
+    assert!(h.orders().is_empty(), "told once");
+    let _ = std::fs::remove_dir_all(&h.state);
+}
+
+#[test]
+fn a_wifi_card_that_cannot_says_why() {
+    let mut h = Home::wireless("cannot");
+    h.look(0);
+    for why in [NoHost::Busy, NoHost::Ended] {
+        let order = h.orders()[0].0;
+        h.heard(order, Err(why), &[]);
+        assert_eq!(h.look(3).phase, HotspotPhase::Starting, "{why:?}: once more");
+    }
+    let said = |h: &mut Home, why, problem| {
+        let order = h.orders()[0].0;
+        h.heard(order, Err(why), &[]);
+        assert_eq!(h.look(3).problem, Some(problem));
+        assert_eq!(h.kernel.said().last().map(String::as_str), Some("wlan0: No"));
+        h.look(30);
+        assert!(h.orders().is_empty() && !h.sharing.holds("wlan0"), "the card is asked once");
+        // the person tries it again
+        h.set(true, |s| s.interface = None);
+        assert_eq!(h.look(0).phase, HotspotPhase::Starting);
+    };
+    said(&mut h, NoHost::NoChannel, HotspotProblem::NoAccessPoint);
+    said(&mut h, NoHost::Unable, HotspotProblem::NoAccessPoint);
+    said(&mut h, NoHost::Refused, HotspotProblem::Refused);
+    // airplane mode ends it, and it comes back afterwards
+    let order = h.orders()[0].0;
+    h.heard(order, Ok(6), &[]);
+    h.tower.on.set(false);
+    assert_eq!(h.look(3).problem, Some(HotspotProblem::RadioOff));
+    assert_eq!(h.orders(), [(order + 1, None)]);
+    h.tower.on.set(true);
+    assert_eq!(h.look(3).phase, HotspotPhase::Starting);
+    assert_eq!(h.orders()[0].0, order + 2);
+    // the switch: off as it comes, the card is none for guests
+    h.sharing.on_setting(air::KEY, &SettingValue::Flag(false));
+    let now = h.look(3);
+    assert_eq!(now.problem, Some(HotspotProblem::NoCard));
+    assert!(now.cards.iter().all(|c| !c.wireless) && h.orders() == [(order + 3, None)]);
+    h.set(true, |s| s.interface = Some("wlan0".into()));
+    assert_eq!(h.look(3).problem, Some(HotspotProblem::NoAccessPoint));
     let _ = std::fs::remove_dir_all(&h.state);
 }
 

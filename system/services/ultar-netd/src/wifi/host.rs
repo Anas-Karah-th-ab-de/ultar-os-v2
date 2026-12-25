@@ -3,6 +3,7 @@
 //! the radio, and what the radio hears goes to it. It runs on the Wi-Fi worker's thread.
 
 use std::os::fd::BorrowedFd;
+use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::HotspotBand;
 use ultar_hal_netlink::nl80211::host::{Abilities, Band, Beacon, NewGuest, Present};
 use ultar_hal_netlink::nl80211::{Nl80211, WifiEvent, WifiInterface};
@@ -24,6 +25,9 @@ pub const MOST_GUESTS: usize = 10;
 const LOOK: u64 = 30_000;
 const SILENT: u32 = 300_000;
 
+/// The card looks for networks just now (`EBUSY`).
+const EBUSY: i32 = 16;
+
 /// What the person wants of the network.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Plan {
@@ -32,7 +36,7 @@ pub struct Plan {
     /// The network's name.
     pub ssid: String,
     /// Its password.
-    pub password: Zeroizing<String>,
+    pub password: Secret,
     /// Where in the air.
     pub band: HotspotBand,
 }
@@ -46,6 +50,10 @@ pub enum NoHost {
     NoChannel,
     /// The driver refused.
     Refused,
+    /// The card is doing something else just now (looking for networks): once more, soon.
+    Busy,
+    /// The network was there and ended (the card started again, the radio went off).
+    Ended,
 }
 
 /// The radio as an access point.
@@ -238,7 +246,7 @@ impl Point {
         };
         let rules = Rules {
             offer,
-            password: plan.password.clone(),
+            password: Zeroizing::new(plan.password.expose().to_owned()),
             most: MOST_GUESTS,
         };
         let made = Host::new(network, rules, &mut random, now);
@@ -252,11 +260,13 @@ impl Point {
             look: now + LOOK,
             over: false,
         };
-        if point.announce().is_ok() && point.act(acts) {
-            return Ok(point);
-        }
+        let why = match point.announce() {
+            Ok(()) if point.act(acts) => return Ok(point),
+            Err(NetError::Kernel(EBUSY)) => NoHost::Busy,
+            _ => NoHost::Refused,
+        };
         let _ = point.driver.end(point.ifindex);
-        Err(NoHost::Refused)
+        Err(why)
     }
 
     /// The beacon goes to the driver, and out from then on.
@@ -417,4 +427,4 @@ pub fn near(seen: &[super::Seen]) -> Vec<Near> {
 
 #[cfg(test)]
 #[path = "host_tests.rs"]
-mod tests;
+pub(super) mod tests;

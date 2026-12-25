@@ -160,11 +160,13 @@ mod tests {
         assert_eq!(station_signal(&p), Some(-61));
     }
 
+    /// What an event of interface 4 with `add` in it says.
+    fn e(c: u8, add: fn(Builder) -> Builder) -> Option<WifiEvent> {
+        parse_event(&genl(c, |b| add(b.u32(attr::IFINDEX, 4))))
+    }
+
     #[test]
     fn events() {
-        let e = |c, add: fn(Builder) -> Builder| {
-            parse_event(&genl(c, |b| add(b.u32(attr::IFINDEX, 4))))
-        };
         assert_eq!(
             e(cmd::NEW_SCAN_RESULTS, |b| b),
             Some(WifiEvent::ScanDone(4))
@@ -211,6 +213,12 @@ mod tests {
                 .u16(attr::CONTROL_PORT_ETHERTYPE, 0x0800)),
             None
         );
+        assert_eq!(e(99, |b| b), None);
+        assert_eq!(parse_event(&[1, 2]), None);
+    }
+
+    #[test]
+    fn events_of_an_access_point() {
         assert_eq!(
             e(host::FRAME, |b| b.attr(attr::FRAME, &[0x40; 30])),
             Some(WifiEvent::Heard {
@@ -226,7 +234,5 @@ mod tests {
             })
         );
         assert_eq!(e(host::FRAME, |b| b), None);
-        assert_eq!(e(99, |b| b), None);
-        assert_eq!(parse_event(&[1, 2]), None);
     }
 }

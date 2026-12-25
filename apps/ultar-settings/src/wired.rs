@@ -148,6 +148,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("datetime.automatic", "netd"),
     // IPv6 on or off: the network service switches the kernel (`ultar-netd` `ipv6.rs`).
     ("network.ipv6", "netd"),
+    // The Wi-Fi card may be an access point of the hotspot (`ultar-netd` `hotspot/air.rs`).
+    ("developer.wifi_hotspot", "netd"),
     // The energy mode: the power service puts the profile in effect into `power.state` (the
     // network service weighs its ways with it) and has init tell the kernel what the
     // processor's cores prefer. At a low battery it saves by itself.

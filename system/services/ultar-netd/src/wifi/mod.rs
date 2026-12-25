@@ -8,6 +8,7 @@
 //! the service loop when the connection changes.
 
 pub mod cards;
+mod cards_host;
 pub mod choose;
 pub mod core;
 pub mod driver;
@@ -23,4 +24,5 @@ pub mod sign_in;
 pub mod worker;
 
 pub use self::cards::{Card, Cards};
+pub use self::cards_host::{HostMaker, Hosting};
 pub use self::core::{Command, Joined, ScanAnswer, Seen, WifiCore};
