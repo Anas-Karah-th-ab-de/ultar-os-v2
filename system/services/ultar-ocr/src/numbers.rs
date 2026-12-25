@@ -12,7 +12,7 @@ use crate::read::{self, arabic_letter, Mark};
 
 /// A letter less sure than this does not end a hole.
 const LETTER: f32 = 0.5;
-/// Shortest hole looked into where nothing was read, in heights of the line: a digit and its spaces.
+/// Shortest hole looked into where nothing was read, in heights: a digit and its spaces.
 const EMPTY: f32 = 0.75;
 /// ... and where a digit was read.
 const TAKEN: f32 = 0.3;
@@ -168,7 +168,9 @@ pub fn cut(picture: &Picture, strip: &Strip, hole: Hole) -> Option<Hole> {
         at = end;
     }
     // what touches a letter belongs to it: only behind the first blank and before the last one
-    let edge = |blank: Option<&(usize, usize)>, end: usize| blank.is_some_and(|b| b.0 == end || b.1 == end);
+    let edge = |blank: Option<&(usize, usize)>, end: usize| {
+        blank.is_some_and(|b| b.0 == end || b.1 == end)
+    };
     let from = match hole.from > 0.0 || edge(blanks.first(), 0) {
         true => blanks.first()?.1,
         false => a,
@@ -254,12 +256,13 @@ mod tests {
     #[test]
     fn a_number_the_arabic_model_did_not_see_comes_from_the_latin_one() {
         // what the models gave for a line with 2.0 between two words
-        let arabic = line(&[
-            ("م", 0.97, 0.4),
-            ("ر", 0.99, 0.68),
-            ("ا", 1.0, 0.7),
+        let arabic = line(&[("م", 0.97, 0.4), ("ر", 0.99, 0.68), ("ا", 1.0, 0.7)]);
+        let latin = line(&[
+            (" ", 0.6, 0.45),
+            ("2", 0.66, 0.49),
+            (".", 0.94, 0.51),
+            ("0", 0.93, 0.57),
         ]);
-        let latin = line(&[(" ", 0.6, 0.45), ("2", 0.66, 0.49), (".", 0.94, 0.51), ("0", 0.93, 0.57)]);
         let found = holes(&arabic, 12.0);
         // before the first letter there is room as well
         assert_eq!(found.len(), 3);

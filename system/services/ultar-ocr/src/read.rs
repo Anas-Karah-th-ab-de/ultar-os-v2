@@ -135,7 +135,7 @@ fn upright(chars: &[char]) -> Vec<bool> {
     up
 }
 
-/// "Ultar OS (Beta)": brackets around Latin words behind Latin words keep their direction with them.
+/// "Ultar OS (Beta)": brackets around Latin words behind Latin words go with them.
 fn bracketed(chars: &[char], up: &mut [bool]) {
     for open in (0..chars.len()).filter(|i| chars[*i] == '(') {
         let close = (open + 1..chars.len()).find(|i| !up[*i]);
