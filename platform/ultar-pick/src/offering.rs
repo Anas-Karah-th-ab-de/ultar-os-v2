@@ -6,9 +6,9 @@ use std::fs::File;
 use std::io::Write;
 use std::os::fd::AsFd;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{FileOffer, MAX_DRAFT_BYTES};
-use ultar_bus::Client;
+use ultar_bus::{BusError, Client, ErrorCode};
 
 /// Longest wait for the launcher when the shown file is offered (best effort, on the
 /// window's thread).
@@ -16,6 +16,9 @@ const OFFER_TIME: Duration = Duration::from_millis(300);
 /// How long a document must not have changed before it is offered as a draft: typing does not
 /// write the whole document again with every key.
 pub const DRAFT_REST: Duration = Duration::from_millis(1500);
+/// How often in a row a launcher that does not answer in [`OFFER_TIME`] (a busy device) is asked
+/// again, first after [`DRAFT_REST`], then after twice as long as the time before.
+const MOST_LATE: u32 = 6;
 /// The bus identity of the service that sends files to the person's devices.
 pub const SENDER: &str = "system.mesh";
 
@@ -33,25 +36,49 @@ pub fn file_key(file: &File) -> Option<String> {
     Some(format!("file:{}:{}", meta.dev(), meta.ino()))
 }
 
+/// How an offer went.
+enum Offered {
+    /// Its id.
+    Taken(String),
+    /// Not such a file, or nobody takes offers here.
+    Refused,
+    /// No answer in time.
+    Late,
+}
+
+impl Offered {
+    fn id(self) -> Option<String> {
+        match self {
+            Offered::Taken(id) => Some(id),
+            Offered::Refused | Offered::Late => None,
+        }
+    }
+}
+
 fn offered(
     bus: &Client,
     file: Option<&File>,
     (draft, place): (Option<&str>, Option<&str>),
-) -> Option<String> {
+) -> Offered {
     let call = FileOffer {
         service: SENDER.to_owned(),
         draft: draft.map(str::to_owned),
         place: place.map(str::to_owned),
     };
     let fds: Vec<_> = file.into_iter().map(File::as_fd).collect();
-    let offered = bus.call_with_fds(&call, &fds, OFFER_TIME);
-    offered.ok().map(|(offer, _)| offer.offer)
+    match bus.call_with_fds(&call, &fds, OFFER_TIME) {
+        Ok((offer, _)) => Offered::Taken(offer.offer),
+        // (the launcher starts again)
+        Err(BusError::Remote(ErrorCode::UnknownService)) => Offered::Late,
+        Err(BusError::Remote(_)) => Offered::Refused,
+        Err(_) => Offered::Late,
+    }
 }
 
 /// Offers the file at `address` in an area the app has itself (`file` is open on it), or the
 /// place there the person chose to save at (`None`: the app makes the file itself).
 pub(crate) fn offer_at(bus: &Client, address: &str, file: Option<&File>) -> Option<String> {
-    offered(bus, file, (None, Some(address)))
+    offered(bus, file, (None, Some(address))).id()
 }
 
 /// Offers the app's open `file` for handing over to another device: the launcher checks
@@ -59,16 +86,21 @@ pub(crate) fn offer_at(bus: &Client, address: &str, file: Option<&File>) -> Opti
 /// the app reports as its activity's file. `None`: no offer (no launcher, not such a file).
 /// The offer gives nothing until the person asks to hand over.
 pub fn offer(bus: &Client, file: &File) -> Option<String> {
-    offered(bus, Some(file), (None, None))
+    offered(bus, Some(file), (None, None)).id()
 }
 
 /// Offers `bytes` – what a save would write – as a draft that gets the name `name` on the other
 /// device. `None`: no offer (no launcher, too large, a name no file can have).
 pub fn offer_draft(bus: &Client, name: &str, bytes: &[u8]) -> Option<String> {
-    if bytes.len() as u64 > MAX_DRAFT_BYTES {
-        return None;
+    drafted(bus, name, bytes).id()
+}
+
+fn drafted(bus: &Client, name: &str, bytes: &[u8]) -> Offered {
+    let small = bytes.len() as u64 <= MAX_DRAFT_BYTES;
+    match small.then(|| sealed(bytes)) {
+        Some(Ok(copy)) => offered(bus, Some(&copy), (Some(name), None)),
+        _ => Offered::Refused,
     }
-    offered(bus, Some(&sealed(bytes).ok()?), (Some(name), None))
 }
 
 /// A copy of `bytes` in memory that nobody can change any more: what the person hands over is
@@ -94,9 +126,18 @@ pub struct Offering {
     document: Option<String>,
     /// The change that shall be offered once it stood for [`DRAFT_REST`], and since when.
     waits: Option<(u64, Duration)>,
+    /// How often in a row the launcher did not answer in time.
+    late: u32,
+    /// Not before then is it asked again about a saved file.
+    again: Option<Instant>,
 }
 
 impl Offering {
+    /// How long to wait before the launcher is asked (again).
+    fn rest(&self) -> Duration {
+        DRAFT_REST * (1 << self.late)
+    }
+
     /// The offer's id for the file the app shows now. `shown` names that file for the app
     /// (its address or name; `None`: nothing to offer), `open` opens it when it has to be
     /// offered.
@@ -118,11 +159,26 @@ impl Offering {
         (shown, place): (Option<&str>, Option<&str>),
         open: impl FnOnce() -> Option<File>,
     ) -> Option<String> {
-        if self.shown.as_deref() != shown {
-            self.shown = shown.map(str::to_owned);
-            self.document.clone_from(&self.shown);
+        if self.document.as_deref() != shown {
+            *self = Offering {
+                document: shown.map(str::to_owned),
+                ..Offering::default()
+            };
+        }
+        let due = self.again.is_none_or(|at| Instant::now() >= at);
+        if self.shown.as_deref() != shown && due {
             let file = shown.and_then(|_| open());
-            self.id = file.and_then(|f| offered(bus, Some(&f), (None, place)));
+            match file.map(|f| offered(bus, Some(&f), (None, place))) {
+                Some(Offered::Late) if self.late < MOST_LATE => {
+                    self.again = Some(Instant::now() + self.rest());
+                    self.late += 1;
+                }
+                answer => {
+                    self.id = answer.and_then(Offered::id);
+                    self.shown = shown.map(str::to_owned);
+                    (self.late, self.again) = (0, None);
+                }
+            }
         }
         self.id.clone()
     }
@@ -143,8 +199,10 @@ impl Offering {
         let unnamed = || format!("new {}", change >> 32);
         let document = file.map_or_else(unnamed, str::to_owned);
         if self.document.as_ref() != Some(&document) {
-            (self.shown, self.id, self.waits) = (None, None, None);
-            self.document = Some(document.clone());
+            *self = Offering {
+                document: Some(document.clone()),
+                ..Offering::default()
+            };
         }
         let shown = format!("{document} #{change}");
         if self.shown.as_ref() == Some(&shown) {
@@ -152,13 +210,22 @@ impl Offering {
         }
         let since = match self.waits {
             Some((waits, since)) if waits == change => since,
-            _ => now,
+            _ => {
+                self.late = 0;
+                now
+            }
         };
         self.waits = Some((change, since));
-        if now.saturating_sub(since) >= DRAFT_REST {
+        if now.saturating_sub(since) >= self.rest() {
+            let made = content().map(|(name, bytes)| drafted(bus, &name, &bytes));
+            if matches!(made, Some(Offered::Late)) && self.late < MOST_LATE {
+                self.waits = Some((change, now));
+                self.late += 1;
+                return self.id.clone();
+            }
             self.shown = Some(shown);
-            let made = content().and_then(|(name, bytes)| offer_draft(bus, &name, &bytes));
-            self.id = made.or(self.id.take());
+            self.id = made.and_then(Offered::id).or(self.id.take());
+            self.late = 0;
         }
         self.id.clone()
     }

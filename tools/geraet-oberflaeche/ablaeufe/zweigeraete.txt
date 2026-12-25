@@ -116,7 +116,8 @@ pause 1
 klick =Arbeitsplatz #-1
 ziel a
 warte Datei von Wohnzimmer empfangen :: 50
-klick Ablehnen #-1
+# („Ablehnen“ links daneben: den Knopf mit Rand liest die Texterkennung oft nicht)
+klick Annehmen #-1 @-135,0
 root? ^nichts$ :: sleep 4; ls /data/ultar/areas/downloads/Plan.txt 2>/dev/null || echo nichts
 ziel b
 rechts Plan.txt
@@ -259,7 +260,7 @@ warte Wohnzimmer :: 60
 klick =Verbinden
 ziel b
 warte möchte diesen Bildschirm sehen :: 60
-klick Ablehnen #-1
+klick =Erlauben @-135,0
 ziel a
 warte Wohnzimmer hat nicht zugestimmt :: 30
 foto a-abgelehnt
@@ -358,7 +359,7 @@ root? aufgelegt hier :: tail -1 /tmp/anruf.log
 root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer 6 > /tmp/anruf.log 2>&1 < /dev/null &)
 ziel b
 warte Eingehender Anruf von Samer :: 30
-klick Ablehnen #-1
+klick Annehmen #-1 @-135,0
 weg Eingehender Anruf von Samer :: 15
 ziel a
 root? abgelehnt :: sleep 1; tail -1 /tmp/anruf.log
