@@ -132,6 +132,11 @@ done when the kernel reports a teardown path (`ultar_unbind = supported`) – an
 `true` when the kernel has the bind/unbind files. Between requests the daemon looks at `/sys/kernel/uevent_seqnum`
 once per second and reads the hardware again when it changed (hot-plug, bindings changed by others).
 
+### Devices on a USB4 port (since 24.12.2026)
+
+`ultar-devd` holds the one right `device_consent` (`ultar-init` lets no other service keep it): it asks a person in the system dialog whether
+this very device may be reached over PCIe, and passes the answer to the kernel. Contract, rules and evidence: `usb4.md`.
+
 ### Seat device nodes (`ultar-devd-seat`)
 
 A second program of this crate, run as the service `seat` (`rootfs/etc/ultar/services/seat.toml`): on the Ultar

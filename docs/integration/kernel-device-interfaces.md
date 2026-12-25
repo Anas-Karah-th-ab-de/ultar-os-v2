@@ -168,6 +168,10 @@ the devices'); without a message, and in any case, the kernel looks once a secon
   system stays.
 * **Pulled without a word:** presence or link goes; mounts leave like those of a pulled stick, drivers are told that their device is gone (they do not
   wait for it: a register that reads all ones counts as stopped), a driver process that holds the device ends. The slot is ready again.
+* **A port that never says that its device is there** (25.12.2026): its silence counts for nothing until it has reported the device once
+  (`ultar_pcie::slot` `told`). Where the firmware keeps the hot-plug for itself the presence bit may stay 0 although the device answers; the kernel
+  took every device behind a root port off a second after the start (QEMU 11 with its ACPI hot-plug, found by `treiber-prozess.sh`,
+  `init-schleife.sh` and `pci-griff.sh`). A device pulled out of such a port is noticed by its driver, not by the slot.
 * **State:** `/proc/ultar/pcie` (ports, slots, messages, errors per function).
 
 Status and control half of a register are written one by one (`Cfg::write16`): in one write QEMU takes the enable bits for status
