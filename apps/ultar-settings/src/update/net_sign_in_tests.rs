@@ -13,7 +13,10 @@ fn a_certificate_is_taken_as_text_or_binary_and_nothing_else() {
     let made = certificate_of(&der).unwrap();
     let lines: Vec<&str> = made.lines().collect();
     assert_eq!(lines[0], "-----BEGIN CERTIFICATE-----");
-    assert!(lines[1].len() == 64 && lines[1].starts_with("MIIAZ"), "{made}");
+    assert!(
+        lines[1].len() == 64 && lines[1].starts_with("MIIAZ"),
+        "{made}"
+    );
     assert_eq!(lines.last(), Some(&"-----END CERTIFICATE-----"));
     der.pop();
     assert_eq!(certificate_of(&der), None, "cut short");
@@ -39,7 +42,11 @@ fn what_is_missing_is_said_at_its_field_and_the_server_is_always_checked() {
     s.identity = "anna@firma.example".into();
     assert_eq!(field(&s), Some(Some(SignInField::Password)));
     s.password = Some(Secret::new("geheim".into()));
-    assert_eq!(field(&s), Some(Some(SignInField::Domain)), "who the server is");
+    assert_eq!(
+        field(&s),
+        Some(Some(SignInField::Domain)),
+        "who the server is"
+    );
     s.domain = Some("radius.firma.example".into());
     assert_eq!(field(&s), None);
     s.method = SignInMethod::Certificate;

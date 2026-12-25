@@ -24,7 +24,10 @@ pub const NOT_OFFERED: &[(&str, &str)] = &[
         ultar_look::keys::WALLPAPER_SLIDESHOW_MINUTES,
         "the shell shows one picture, not a series",
     ),
-    ("colour.profile", "each display has its own on the Displays page"),
+    (
+        "colour.profile",
+        "each display has its own on the Displays page",
+    ),
     (
         "colour.intent",
         "a profile of a matrix and curves knows only one way",

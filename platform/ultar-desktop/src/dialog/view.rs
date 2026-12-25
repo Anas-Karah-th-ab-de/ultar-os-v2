@@ -132,13 +132,7 @@ fn permission(
         } else {
             "dialog.deny"
         };
-        let deny = button(
-            view,
-            row,
-            no,
-            ButtonVariant::Plain,
-            Target::Deny,
-        )?;
+        let deny = button(view, row, no, ButtonVariant::Plain, Target::Deny)?;
         button(
             view,
             row,

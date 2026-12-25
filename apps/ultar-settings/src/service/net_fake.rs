@@ -82,9 +82,13 @@ impl NetPort for FakeNet {
     }
 
     fn begin_sign_in(&mut self, join: JoinSignIn) -> PortResult<()> {
-        self.change(format!("net.join_sign_in {} {}", join.ssid, join.sign_in.identity))?;
+        self.change(format!(
+            "net.join_sign_in {} {}",
+            join.ssid, join.sign_in.identity
+        ))?;
         self.with(|n| {
-            n.sign_ins.push((Some(join.ssid), join.sign_in, join.remember));
+            n.sign_ins
+                .push((Some(join.ssid), join.sign_in, join.remember));
             Some(())
         })
     }
@@ -119,7 +123,11 @@ impl NetPort for FakeNet {
         self.with(|n| {
             let on = sign_in.is_some();
             n.cable = Some(WiredSignIn {
-                phase: if on { SignInPhase::Waiting } else { SignInPhase::Off },
+                phase: if on {
+                    SignInPhase::Waiting
+                } else {
+                    SignInPhase::Off
+                },
                 method: sign_in.as_ref().map(|s| s.method),
                 identity: who,
                 ..WiredSignIn::default()
@@ -159,7 +167,11 @@ impl NetPort for FakeNet {
         self.with(|n| {
             let vpn = n.vpn.as_mut()?;
             vpn.active = on.then(|| name.to_owned());
-            vpn.status = if on { VpnStatus::Connecting } else { VpnStatus::Off };
+            vpn.status = if on {
+                VpnStatus::Connecting
+            } else {
+                VpnStatus::Off
+            };
             Some(())
         })
     }

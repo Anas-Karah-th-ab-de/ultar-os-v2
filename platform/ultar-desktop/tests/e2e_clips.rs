@@ -17,10 +17,10 @@ use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::{Rights, Role};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::geom::{Rect, Size};
-use ultar_ui::widgets::{Label, TextField};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
+use ultar_ui::widgets::{Label, TextField};
 use ultar_ui::Lang;
 
 const W: u32 = 1280;
@@ -82,7 +82,11 @@ impl World {
         let start = Instant::now();
         while !done(&self.seen.lock().unwrap()) {
             let late = start.elapsed() > Duration::from_secs(20);
-            assert!(!late, "{what} did not come: {:?}", self.seen.lock().unwrap());
+            assert!(
+                !late,
+                "{what} did not come: {:?}",
+                self.seen.lock().unwrap()
+            );
             self.comp.dispatch(Some(Duration::from_millis(10))).unwrap();
         }
         self.pump(80);

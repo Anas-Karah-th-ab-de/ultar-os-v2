@@ -249,7 +249,11 @@ fn base64(bytes: &[u8]) -> Vec<char> {
         let word = at(0) << 16 | at(1) << 8 | at(2);
         for i in 0..4 {
             let sign = SIGNS[(word >> (18 - 6 * i) & 63) as usize];
-            out.push(if i <= part.len() { char::from(sign) } else { '=' });
+            out.push(if i <= part.len() {
+                char::from(sign)
+            } else {
+                '='
+            });
         }
     }
     out
