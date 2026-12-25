@@ -80,6 +80,39 @@ fn guessed_arguments_go_back_to_the_model_and_nobody_is_asked() {
     assert_eq!(copies(&b), 1);
 }
 
+/// A small model copies the words of an example for the sheet, and writes the file's name in
+/// large letters (test VM, 25.12.2026): the only sheet is meant, and the person sees its name
+/// when they are asked. A sheet the person named stays theirs: when it is not there, nothing is
+/// written elsewhere.
+#[test]
+fn the_only_sheet_is_meant_unless_the_person_named_another() {
+    let b = bench("agent-office-sheet", true, 120, 60_000);
+    std::fs::write(book(&b), "[Daten]\n").unwrap();
+    b.seen.confirm.store(true, Ordering::SeqCst);
+    let write = |sheet: &str| {
+        let args = format!("{{\"range\":\"D5\",\"sheet\":\"{sheet}\",\"values\":42}}");
+        set_cells(&args)
+    };
+    let copied = write("the name xlsx_list_sheets gives").replace("excel-like", "Excel-Like");
+    let words = "Write 42 into D5 of excel-like.xlsx";
+    let answer = ask_about(&b, words, &[copied, say("42 is in D5")]);
+    assert_eq!(answer.steps[0].outcome, StepOutcome::Done, "{}", told(&b));
+    assert_eq!(answer.steps[0].detail, "excel-like.xlsx · D5 · Daten · 42");
+    let question = b.seen.asked_to_confirm.lock().unwrap()[0].1.clone();
+    assert_eq!(question[1], TextArg::Verbatim(BOOK.to_owned()));
+    let right = "{\"range\":\"D5\",\"sheet\":\"Daten\",\"values\":42}";
+    assert_eq!(question[2], TextArg::Verbatim(right.to_owned()));
+
+    let words = "Write 42 into D5 of the sheet January in excel-like.xlsx";
+    let script = [write("January"), write("Daten"), say("There is only Daten")];
+    let answer = ask_about(&b, words, &script);
+    let outcomes: Vec<StepOutcome> = answer.steps.iter().map(|s| s.outcome).collect();
+    assert_eq!(outcomes, [StepOutcome::Failed; 2]);
+    assert!(earlier(&b, 1).contains("no sheet \"January\""));
+    assert!(told(&b).contains("write nowhere else"), "{}", told(&b));
+    assert_eq!(asked(&b), 1, "asked for the first only");
+}
+
 #[test]
 fn a_document_that_is_not_there_and_the_wrong_door_ask_nobody_either() {
     let b = bench("agent-office-door", true, 120, 60_000);

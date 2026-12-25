@@ -14,6 +14,7 @@ use crate::areas::StatusKind;
 use crate::service::connect::{JoinCall, NetCall};
 use crate::service::{PortError, PortResult, Ports};
 use crate::state::{DialogPurpose, State};
+use std::time::Instant;
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::{JoinOutcome, NetCode};
 use ultar_bus::Text;
@@ -29,7 +30,10 @@ pub use hidden::hidden_dialog;
 /// not answer).
 pub fn load_known(state: &mut State, ports: &mut Ports) {
     if let Ok(saved) = ports.status.saved() {
-        state.status.wifi.set_saved(saved);
+        let status = &mut state.status;
+        status.wifi.set_saved(saved);
+        let rows = status.wifi.known.clone();
+        status.lines.forget.show(rows, Instant::now());
     }
 }
 
@@ -96,11 +100,11 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             changed(c, result)
         }
         (Act::WifiForget(n), Activated) => match c.state.status.wifi.known.get(n).cloned() {
-            Some(ssid) => {
+            Some(ssid) if c.state.status.lines.may_forget(&ssid) => {
                 let result = c.ports.status.change_net(NetCall::Forget(ssid));
                 changed(c, result)
             }
-            None => Outcome::default(),
+            _ => Outcome::default(),
         },
         (Act::WifiAuto(n), Toggled(on)) => match c.state.status.wifi.known.get(n).cloned() {
             Some(ssid) => {

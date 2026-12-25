@@ -1209,6 +1209,7 @@ fn crowds(of: &crate::ofile::OpenFile, append: bool, n: u64) -> bool {
 /// `ENOMEM` – the Store (a cell of 120 MiB) could not download the Linux component of 254 MB
 /// (G1, 17.12.2026). A file that cannot be spooled (not on a disk) keeps the error.
 fn write_file(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<(), i64> {
+    let _one = of.node().hold_bytes();
     let (at, end, told) = write_bytes_of(of, append, data)?;
     of.set_pos(end);
     if !told || crate::filemap::of_disk(of.node()) {
@@ -2623,6 +2624,7 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     if let Err(e) = crate::rlimit::fsize_laenge(of.len(), len) {
         return e;
     }
+    let _one = of.node().hold_bytes();
     // a file not held in memory, or too large to be: on its disk (ofile/large.rs)
     if let Some(done) = of.resize(len, max_file_bytes()) {
         return match done {
@@ -4636,31 +4638,12 @@ fn mmap_file_private_ro(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off
     if no_exec || off & 0xfff != 0 || data.is_empty() {
         return None;
     }
-    let file_pages = (data.len() as u64).div_ceil(4096) * 4096;
-    if off >= file_pages {
+    if off >= (data.len() as u64).div_ceil(4096) * 4096 {
         return None;
     }
     let obj = crate::filemap::object_same(&node, &data)?;
     drop(data);
-    let what = crate::memfd::Backing::of(obj, false, off);
-    let frames = what.frames(len.min(file_pages - off))?;
-    let mapped = frames.len() as u64 * 4096;
-    with(|p| {
-        let va = match place(p, addr, len, flags) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
-        if !p.space().map_private_file(va, &frames, prot & PROT_EXEC != 0, what) {
-            return -ENOMEM;
-        }
-        // past the file: zeros, read-only like the rest (as the copy had them)
-        if mapped < len && (!p.space().unreserve(va + mapped, len - mapped) || !p.space().reserve(va + mapped, len - mapped, false, prot & PROT_EXEC != 0)) {
-            p.space().unmap_shared(va, mapped);
-            return -ENOMEM;
-        }
-        va as i64
-    })
-    .or(Some(-ENOMEM))
+    crate::shm::lend(addr, len, (prot, flags), obj, off)
 }
 
 /// Pages for `[va, va + len)` at once, filled from `data` at `off` (a private copy of a file): `va`, or

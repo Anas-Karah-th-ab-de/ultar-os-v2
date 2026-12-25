@@ -58,7 +58,7 @@ pub fn section(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), Ui
         .gap(Space::S8)
         .padding(Padding::all(Space::S12));
     let card = b.add(parent, Card::new().flex(flex), Sizing::AUTO)?;
-    for (i, user) in users.iter().enumerate() {
+    for user in &users {
         let row = b.flex(
             card,
             Flex::row().gap(Space::S12).cross(CrossAlign::Center),
@@ -72,7 +72,7 @@ pub fn section(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), Ui
         b.add(row, Text::new(line).spec(spec), Sizing::grow(1))?;
         // (a service that listens, the helper, has no window to close and no view to end)
         let click = if user.app {
-            Some(Click::StopSensor(i))
+            Some(Click::StopSensor(user.name.clone()))
         } else {
             (user.sensor == Sensor::Screen).then_some(Click::ViewStop)
         };

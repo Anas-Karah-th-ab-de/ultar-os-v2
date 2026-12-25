@@ -24,7 +24,8 @@ Der Dienst läuft nur, solange ein Wechsellaufwerk steckt oder jemand fragt. Er 
 - **Anlegen:** beim Formatieren „Mit Kennwort verschlüsseln“, mindestens acht Zeichen. Es entsteht ein LUKS2-Laufwerk (AES-XTS, Argon2id), das
   auch `cryptsetup` unter Linux öffnet. Windows und macOS öffnen es nicht.
 - **Öffnen:** Beim Einstecken fragt der Systemdialog einmal nach dem Kennwort, später geht es über „Entsperren“. Das Kennwort geht vom Dialog
-  zum Laufwerksdienst und sonst nirgendwohin. Der Kern bekommt nur den Schlüssel.
+  zum Laufwerksdienst und sonst nirgendwohin. Der Kern bekommt nur den Schlüssel. Wird der Stick während einer Kennwortfrage gegen einen
+  anderen getauscht, bleibt der andere unberührt (N-83).
 - **Schließen:** Meldet sich die Person ab oder wechselt sie, wird das Laufwerk geschlossen und der Schlüssel im Kern überschrieben.
 - **Vernichten:** Jedes Formatieren überschreibt zuerst die alten Schlüsselplätze. Den früheren Inhalt liest danach niemand mehr.
 - **Partitionen anderer Systeme** auf eingebauten Platten (LUKS1, LUKS2) öffnen sich nur auf Wunsch und nur lesend. BitLocker wird erkannt,
@@ -46,6 +47,20 @@ anlegen, umbenennen, löschen und mit ihren Dateien vergrößern.
 „Sicher löschen“ bietet an, was die Platte kann, den gründlichsten Weg zuerst: Sie löscht alle Blöcke selbst, sie vernichtet ihren eigenen
 Schlüssel, oder jeder Block wird einmal überschrieben. Beim Überschreiben können auf SSDs und Sticks Reste in Reserveblöcken bleiben;
 das sagt der Dialog.
+
+## Präparierte Datenträger
+
+Was auf einem Stick steht, kann jemand gebaut haben. Der Kern liest es deshalb mit Grenzen (seit 25.12.2026):
+
+| Auf dem Datenträger steht | Was der Kern tut | Befund |
+|---|---|---|
+| eine Blockgröße, die es nicht gibt (erlaubt sind 512 bis 4096 Byte) | nimmt ihn nicht an | N-66 |
+| FAT: ein Ordner, dessen Kette im Kreis läuft | hört nach 2 MiB auf zu lesen; davor kostete jeder Zugriff bis zu 1 GiB | N-68 |
+| FAT, exFAT: eine Tabelle, für die kein Speicher mehr frei ist, oder eine, die mehr belegt, als sie braucht | meldet einen Fehler; davor hielt der Rechner an | N-69 |
+| NTFS: Dateieinträge über 64 KiB | nimmt den Datenträger nicht an | N-70 |
+| NTFS: eine gepackte Datei mit Einheiten von 0 Byte | lehnt die Datei ab | N-114 |
+
+Beleg: Tests der Kisten und die Fuzz-Ziele der Dateisysteme (`tools/fuzz`), Linux; am Gerät offen.
 
 ## Belegt und offen
 

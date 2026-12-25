@@ -153,7 +153,7 @@ fn a_notice_beside_a_full_page_is_reached() {
             propose(&mut a.model, Suggestion { id: 7, text });
             a.rebuild().unwrap();
             a.ui().layout();
-            let yes = Click::HelperProposal(true);
+            let yes = Click::HelperProposal(7, true);
             let node = a.built().node(&yes).expect("the proposal's button");
             let rect = a.ui().rect(node).unwrap();
             assert!(rect.bottom() <= h - NAV, "{what}: {rect:?}");

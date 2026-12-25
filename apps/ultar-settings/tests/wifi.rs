@@ -218,6 +218,27 @@ fn s02_a_wrong_password_keeps_the_text_and_says_so_at_the_field() {
     assert!(app.view.node(Act::WifiDisconnect).is_some());
 }
 
+/// A double click on "Forget": the next saved network moves up under the pointer. The second
+/// click does not forget it too, a later one does.
+#[test]
+fn a_second_click_on_forget_spares_the_network_that_moved_up() {
+    let world = laptop();
+    let known = || Some(vec!["cafe".into(), "home".into(), "office".into()]);
+    world.borrow_mut().system.connect.known = known();
+    let mut app = open(&world, "wifi");
+    let forgotten = |world: &Shared| {
+        let all = log(world);
+        let forgot = all.iter().filter_map(|l| l.strip_prefix("net.forget "));
+        forgot.map(str::to_owned).collect::<Vec<_>>()
+    };
+    press(&mut app, Act::WifiForget(0));
+    press(&mut app, Act::WifiForget(0));
+    assert_eq!(forgotten(&world), ["cafe"]);
+    std::thread::sleep(std::time::Duration::from_millis(520));
+    press(&mut app, Act::WifiForget(0));
+    assert_eq!(forgotten(&world), ["cafe", "home"]);
+}
+
 /// S03: disconnect, forget, the radio switch, "save and connect automatically".
 #[test]
 fn s03_disconnect_forget_radio_and_automatic_connection() {

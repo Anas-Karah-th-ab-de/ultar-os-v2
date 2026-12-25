@@ -270,8 +270,12 @@ impl Printing {
         self.act(ui, action)
     }
 
-    /// Takes what a thread finished; `true`: the printer has the job (the dialog is closed).
+    /// Takes what a thread finished; `true`: the printer has the job (the dialog is closed). It
+    /// builds the dialog anew, so it waits for the person's hand.
     pub fn poll(&mut self, ui: &mut Ui) -> Result<bool, UiError> {
+        if ui.is_busy() {
+            return Ok(false);
+        }
         self.take(ui)
     }
 }

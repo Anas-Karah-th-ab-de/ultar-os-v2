@@ -26,7 +26,7 @@ for entry in "${app_list[@]}"; do rest=${entry#*:}; programs="$programs ${rest%%
 SERVICES="ultar-init ultar-busd ultar-logd ultar-devd-seat ultar-compositor ultar-launcher ultar-settingsd ultar-taskd \
   ultar-authd ultar-sysdialog ultar-volumed ultar-calld ultar-sessiond ultar-audiod ultar-camerad ultar-reader"
 MORE=""; [[ "$programs" != *ultar-store* ]] || MORE="--features ultar-store/gui"
-if part huelle; then SERVICES="$SERVICES ultar-desktop"; fi
+if part huelle; then SERVICES="$SERVICES ultar-desktop ultar-notifyd" MORE="$MORE -p ultar-notifyd"; fi
 if part fern; then SERVICES="$SERVICES ultar-mesh ultar-screend" MORE="$MORE -p ultar-mesh -p ultar-screend"; fi
 if part fremd; then SERVICES="$SERVICES ultar-foreign ultar-wayland" MORE="$MORE -p ultar-foreign -p ultar-wayland"; fi
 IMG="${IMG:-}"

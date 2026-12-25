@@ -12,8 +12,12 @@
 //!   that was allowed, once it leads elsewhere (DNS rebinding).
 //!
 //! This device itself is never reached: not its loopback, and no address of its own cards.
+//!
+//! In IPv6 the devices at home have public addresses, too. They are told apart from the internet
+//! by the network this device is in ([`Net::is_near`]), and treated like the private ones.
 
 use super::Refusal;
+use crate::engine::reader::public_addresses;
 use crate::privacy::guard::home_ip;
 use std::fmt;
 use std::io;
@@ -24,12 +28,14 @@ use std::time::Duration;
 /// How long a device of the home network may take to answer.
 const NEAR: Duration = Duration::from_secs(5);
 
-/// The network, as the home network's gate uses it; the tests put one of their own here.
+/// The network, as the gates use it; the tests put one of their own here.
 pub trait Net: Send + Sync {
     /// The addresses `host` has now.
     fn look_up(&self, host: &str) -> Vec<IpAddr>;
     /// Whether `ip` is an address of this device.
     fn is_own(&self, ip: IpAddr) -> bool;
+    /// Whether `ip` lies in the network this device is in, though it is a public one (IPv6).
+    fn is_near(&self, ip: IpAddr) -> bool;
     /// A connection to a device of the home network.
     fn connect(&self, to: SocketAddr) -> io::Result<TcpStream>;
 }
@@ -44,17 +50,14 @@ impl Net for System {
         found.map_or_else(|_| Vec::new(), |all| all.map(|a| a.ip()).collect())
     }
 
-    /// (What is sent to an address of this device carries it as its sender, too. Nothing is
-    /// sent: a datagram socket only chooses the way.)
+    /// (What is sent to an address of this device carries it as its sender, too.)
     fn is_own(&self, ip: IpAddr) -> bool {
-        let any: IpAddr = match ip {
-            IpAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
-            IpAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
-        };
-        let sender = UdpSocket::bind((any, 0))
-            .and_then(|s| s.connect((ip, 9)).map(|()| s))
-            .and_then(|s| s.local_addr());
-        ip.is_loopback() || sender.is_ok_and(|a| a.ip() == ip)
+        ip.is_loopback() || sender(ip) == Some(ip)
+    }
+
+    /// (What is sent into this device's own network leaves from the address it has there.)
+    fn is_near(&self, ip: IpAddr) -> bool {
+        sender(ip).is_some_and(|own| same_network(own, ip))
     }
 
     fn connect(&self, to: SocketAddr) -> io::Result<TcpStream> {
@@ -64,6 +67,38 @@ impl Net for System {
         }
         Ok(there)
     }
+}
+
+/// The address this device sends from to `ip`; `None`: there is no way. (Nothing is sent: a
+/// datagram socket only chooses the way.)
+fn sender(ip: IpAddr) -> Option<IpAddr> {
+    let any: IpAddr = match ip {
+        IpAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
+        IpAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
+    };
+    let socket = UdpSocket::bind((any, 0)).ok()?;
+    socket.connect((ip, 9)).ok()?;
+    socket.local_addr().ok().map(|a| a.ip())
+}
+
+/// Whether two IPv6 addresses lie in one network: the first half names it (RFC 4291, 2.5.4).
+/// In IPv4 a home has private addresses, which say it themselves.
+fn same_network(one: IpAddr, other: IpAddr) -> bool {
+    match (one, other) {
+        (IpAddr::V6(one), IpAddr::V6(other)) => one.segments()[..4] == other.segments()[..4],
+        _ => false,
+    }
+}
+
+/// Whether `ip` is that of a device in the home network.
+fn at_home(net: &dyn Net, ip: IpAddr) -> bool {
+    home_ip(ip) || net.is_near(ip)
+}
+
+/// The addresses of `all` on the internet: those a page from there may reach.
+pub fn outside(net: &dyn Net, all: &[SocketAddr]) -> Vec<SocketAddr> {
+    let public = public_addresses(all).into_iter();
+    public.filter(|a| !net.is_near(a.ip())).collect()
 }
 
 /// Where a name or an address leads.
@@ -84,11 +119,12 @@ pub fn leads(net: &dyn Net, host: &str) -> Leads {
     if all.iter().any(|ip| net.is_own(*ip)) {
         return Leads::Here;
     }
-    let home = all.into_iter().find(|ip| home_ip(*ip));
+    let home = all.into_iter().find(|ip| at_home(net, *ip));
     home.map_or(Leads::Elsewhere, Leads::Home)
 }
 
-fn addresses(net: &dyn Net, host: &str) -> Vec<IpAddr> {
+/// The addresses of `host`, a name or an address, each in its plain spelling.
+pub(super) fn addresses(net: &dyn Net, host: &str) -> Vec<IpAddr> {
     match host.parse::<IpAddr>() {
         Ok(ip) => vec![ip.to_canonical()],
         Err(_) => {
@@ -116,12 +152,14 @@ impl Home {
     /// device.
     pub fn new(ip: IpAddr, net: Arc<dyn Net>) -> Option<Home> {
         let ip = ip.to_canonical();
-        (home_ip(ip) && !net.is_own(ip)).then_some(Home { ip, net })
+        (at_home(&*net, ip) && !net.is_own(ip)).then_some(Home { ip, net })
     }
 
-    /// A connection to `host:port`, only if that is this address now.
+    /// A connection to `host:port`, only if that is this address now, and at home still (a
+    /// public one is somebody else's once this device is in another network).
     pub(super) fn reach(&self, host: &str, port: u16) -> Result<TcpStream, Refusal> {
-        if !addresses(&*self.net, host).contains(&self.ip) {
+        let there = addresses(&*self.net, host).contains(&self.ip);
+        if !there || !at_home(&*self.net, self.ip) {
             return Err(Refusal::Forbidden);
         }
         let there = SocketAddr::new(self.ip, port);

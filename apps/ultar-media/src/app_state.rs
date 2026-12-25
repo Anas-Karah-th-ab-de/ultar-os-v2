@@ -3,12 +3,11 @@
 
 use crate::app_pictures::Painting;
 use crate::files::{PictureFile, SubTrack};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
-use std::sync::Arc;
 use std::time::Duration;
 use ultar_place::Place;
 use ultar_playback::source::Source;
+use ultar_playback::Effort;
 
 /// What a file did that has played to its end: a line for the log, without its name (whether
 /// the sound server took the sound is seen nowhere else).
@@ -97,10 +96,11 @@ impl Subs {
 }
 
 /// The walk through a film and the files of pictures beside it for their subtitle tracks, off the
-/// window's thread.
+/// window's thread. All of them draw on one sum of work: files made to keep a processor busy do
+/// so for some seconds, not for as many as they have tracks.
 pub(crate) struct Inside {
     found: Receiver<Vec<SubTrack>>,
-    stop: Arc<AtomicBool>,
+    effort: Effort,
     /// The person chose the file: its first track is shown, and it is said when it has none.
     pub(crate) wanted: bool,
 }
@@ -108,19 +108,27 @@ pub(crate) struct Inside {
 impl Inside {
     /// Looks for the tracks in `files`, then for those of the Matroska file `film`.
     pub(crate) fn look(files: Vec<PictureFile>, film: Option<Source>) -> Option<Inside> {
+        Inside::within(files, film, Effort::default())
+    }
+
+    /// The same, as far as `effort` lasts.
+    fn within(files: Vec<PictureFile>, film: Option<Source>, effort: Effort) -> Option<Inside> {
         let (tx, found) = channel();
-        let stop = Arc::new(AtomicBool::new(false));
-        let stopped = stop.clone();
+        let own = effort.clone();
         if files.is_empty() && film.is_none() {
             return None;
         }
         let walk = move || {
             let mut tracks = Vec::new();
             for file in &files {
-                tracks.extend(file.tracks(&stopped));
+                tracks.extend(file.tracks(&own));
             }
             if let Some(film) = film {
-                tracks.extend(crate::files::inside(&film, &stopped));
+                tracks.extend(crate::files::inside(&film, &own));
+            }
+            if own.is_spent() {
+                let found = tracks.len();
+                eprintln!("ultar-media: too much work to find all subtitles, {found} tracks");
             }
             let _ = tx.send(tracks);
         };
@@ -128,7 +136,7 @@ impl Inside {
         let started = std::thread::Builder::new().name(name).spawn(walk);
         started.ok().map(|_| Inside {
             found,
-            stop,
+            effort,
             wanted: false,
         })
     }
@@ -147,7 +155,7 @@ impl Inside {
 
 impl Drop for Inside {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.effort.stop();
     }
 }
 
@@ -177,4 +185,41 @@ pub(crate) struct Sound {
     pub(crate) volume: f32,
     pub(crate) muted: bool,
     pub(crate) fullscreen: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use std::fs::File;
+    use ultar_playback::fixtures::mkv_file_with_pictures;
+
+    /// `data` as an open file without a name.
+    fn file(name: &str, data: &[u8]) -> File {
+        let name = format!("ultar-media-{}-{name}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        std::fs::write(&path, data).unwrap();
+        let file = File::open(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        file
+    }
+
+    /// A `.sub` beside a film whose lines never end: what it takes, the film cannot take again.
+    #[test]
+    fn a_film_and_the_files_beside_it_draw_on_one_sum() {
+        // (a packet with a time and two of its 65 535 bytes, then a hundred of nobody's)
+        let head = [0, 0, 1, 0xBD, 0, 11, 0x81, 0x80, 5, 0x21, 0, 1, 0, 1, 0x20];
+        let mut begins = [head.as_slice(), &[0xFF, 0xFF]].concat();
+        begins.extend([0, 0, 1, 0xBE, 0, 0].repeat(100));
+        let busy = file("busy.sub", &begins.repeat(1800));
+        let busy = PictureFile::of(busy, "busy.sub").unwrap();
+        let film = Source::file(file("film.mkv", &mkv_file_with_pictures())).unwrap();
+        let found = |files: Vec<PictureFile>| {
+            let effort = Effort::new(Duration::from_millis(20));
+            let search = Inside::within(files, Some(film.clone()), effort).unwrap();
+            search.found.recv().unwrap().len()
+        };
+        assert_eq!(found(Vec::new()), 2, "the film alone");
+        assert_eq!(found(vec![busy]), 0);
+    }
 }

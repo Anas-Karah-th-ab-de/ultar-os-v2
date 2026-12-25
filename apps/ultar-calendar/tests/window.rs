@@ -407,6 +407,36 @@ fn without_the_service_the_window_says_so_and_finds_it_again() {
     assert!(says(&mut app, "Friseur") && !says(&mut app, "antwortet gerade nicht"));
 }
 
+/// The list changes (the shell's sheet kept an event, the day ends) while a row is pressed: the
+/// row stays the one that was pressed, and then both are shown.
+#[test]
+fn what_the_service_tells_waits_for_the_release() {
+    let books = Books::default();
+    let add = |title, at| books.borrow_mut().add(event(title, NOW.today, at, 30));
+    add("Friseur", 900);
+    let mut app = open(Lang::De, WIDE, &books);
+    app.ui.layout();
+    let row = app.node(&Target::Event(0)).unwrap();
+    let (pos, button) = (app.ui.rect(row).unwrap().center(), PointerButton::Primary);
+    app.ui.handle(Event::PointerDown { pos, button });
+    add("Arzt", 480);
+    let changed = ultar_calendar::port::Answer::Changed;
+    books.borrow_mut().answers.push_back(changed);
+    app.poll().unwrap();
+    let tomorrow = ultar_calendar::Now {
+        today: on(2027, 1, 6),
+        ..NOW
+    };
+    app.tick(tomorrow).unwrap();
+    assert!(app.day() == NOW.today && !says(&mut app, "Arzt"));
+    happens(&mut app, &[Event::PointerUp { pos, button }]);
+    assert!(matches!(app.sheet(), Some(Sheet::Event(o, _)) if o.title == "Friseur"));
+    press(&mut app, Target::Cancel);
+    assert!(says(&mut app, "Arzt"));
+    app.tick(tomorrow).unwrap();
+    assert_eq!(app.day(), on(2027, 1, 6));
+}
+
 #[test]
 fn midnight_makes_another_day_today() {
     let mut app = open(Lang::De, WIDE, &Books::default());

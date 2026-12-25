@@ -43,6 +43,7 @@ pub const PIE_BASE: u64 = 0x5555_5555_4000;
 
 pub use crate::pipe::Pipe;
 pub use grave::{bury, bury_all};
+use grave::tell_parent;
 
 /// Highest descriptor number + 1 of one process (the table is a vector indexed by number).
 pub const MAX_FDS: usize = 65536;
@@ -1250,8 +1251,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         gs_base: 0,
         altstack: AltStack::default(),
         fault: None,
-        clear_tid: 0,
-        robust: 0,
+        clear_tid: 0, robust: 0,
         sigmask: 0,
         pending: 0,
         sus_mask: None,
@@ -1451,11 +1451,11 @@ fn run_one() -> Option<bool> {
     {
         let mut ps = PROCS.lock();
         let mut ended = None;
-        let mut left = None;
+        let mut left = false;
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
             p.on_cpu = false;
             // a leader that ended itself has left its stack: now its parent can take it
-            left = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && p.ended().is_some());
+            left = p.pid == p.tgid && p.ended().is_some();
             p.booked(ran, in_kernel);
             if p.state == State::Running(cpu) {
                 p.make_ready();
@@ -1481,8 +1481,8 @@ fn run_one() -> Option<bool> {
         if let Some((tgid, st)) = ended {
             end_group(&mut ps, tgid, st);
         }
-        if let Some(pp) = left {
-            crate::signal::send_locked(&mut ps, pp, 0, crate::signal::SIGCHLD);
+        if left {
+            tell_parent(&mut ps, me);
         }
     }
     if let Some(over) = crate::apic::sched_stack_deep() {
@@ -1966,20 +1966,6 @@ fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
         let (child, thread, sig) = (ps[i].tgid, ps[i].pid, ps[i].pdeathsig);
         if sig != 0 && child != tgid {
             crate::signal::send_locked(ps, child, thread, sig as u64);
-        }
-    }
-}
-
-/// SIGCHLD to the parent of the group that just ended, once its leader has left its stack.
-fn tell_parent(ps: &mut Vec<Box<Proc>>, tgid: u64) {
-    // Elternprozess benachrichtigen (SIGCHLD); vfork-Eltern und wait4-Wartende weckt der Planer.
-    // A leader that ends itself still stands on its kernel stack (`on_cpu`): `wait4` does not take
-    // it yet. Told now, a parent on another core could look, find nothing to take and wait for a
-    // signal that never comes again – the parent is told when the stack is left (`run_one`), and when
-    // the files are closed (`bury`).
-    if let Some((pp, ended)) = ps.iter().find(|t| t.pid == tgid).map(|t| (t.ppid, t.ended().is_some())) {
-        if pp != 0 && ended {
-            crate::signal::send_locked(ps, pp, 0, crate::signal::SIGCHLD);
         }
     }
 }

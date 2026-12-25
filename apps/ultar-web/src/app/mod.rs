@@ -33,7 +33,7 @@ pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 
 use crate::chrome::protection::Protection;
 use crate::chrome::{Chrome, TabView, View};
-use crate::engine::{EngineError, PermissionKind, RequestId, TabId, WebEngine};
+use crate::engine::{EngineError, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::bookmarks::Bookmarks;
 use crate::model::downloads::Downloads;
 use crate::model::history::History;
@@ -46,7 +46,7 @@ use crate::privacy::gate::sites::Sites;
 use std::collections::VecDeque;
 use std::fmt;
 use std::path::PathBuf;
-use ultar_ui::ui::{Ui, UiError};
+use ultar_ui::ui::{Rebuild, Ui, UiError};
 
 /// Most permission requests waiting for an answer.
 pub const MAX_PENDING_PROMPTS: usize = 16;
@@ -175,6 +175,9 @@ struct Outside {
     sites: Sites,
     /// The way into the home network (`with_home`).
     home: home::HomeWay,
+    /// What the engine told while something was held, and whether the window is out of date.
+    told: Vec<EngineEvent>,
+    late: Rebuild,
 }
 
 impl Default for Outside {
@@ -187,6 +190,8 @@ impl Default for Outside {
             reported: None,
             sites: Sites::default(),
             home: home::HomeWay::default(),
+            told: Vec::new(),
+            late: Rebuild::default(),
         }
     }
 }
@@ -319,8 +324,12 @@ impl<E: WebEngine> Browser<E> {
     }
 
     /// Takes the system dialog's answer if it came, and what else comes from another thread (the
-    /// window loop calls this with every round; [`Browser::pump`] does too).
+    /// window loop calls this with every round; [`Browser::pump`] does too). It builds the window
+    /// anew, so it waits for the person's hand.
     pub fn answers(&mut self) -> Result<(), AppError> {
+        if self.ui.is_busy() {
+            return Ok(());
+        }
         self.home_step()?;
         self.take_answer()
     }

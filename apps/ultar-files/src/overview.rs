@@ -73,6 +73,8 @@ pub struct Over {
     pub closed: Vec<crate::service::Closed>,
     /// The encrypted drive that was opened from here: shown as soon as it is there.
     pub opening: Option<String>,
+    /// The rows of the drives, each with "Eject".
+    pub rows: ultar_ui::ui::Rows,
 }
 
 /// Most hits of a search everywhere.

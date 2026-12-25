@@ -66,7 +66,7 @@ impl MemObj {
     }
 
     /// Whether this is a file of a disk open for reading only: what its pages hold, the disk holds too.
-    fn passes(&self) -> bool {
+    pub fn passes(&self) -> bool {
         self.source.is_some() && self.seals() & SEAL_WRITE != 0
     }
 

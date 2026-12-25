@@ -4,6 +4,7 @@
 
 use crate::avi::read_at;
 use crate::source::{Reader, Source};
+use crate::Effort;
 
 /// Bytes read at once: the heads of many small elements come with one read.
 const WINDOW: usize = 4096;
@@ -26,6 +27,8 @@ pub(crate) struct Ebml {
     len: u64,
     window: Vec<u8>,
     at: u64,
+    /// Every step is paid out of this; when it is spent, nothing more is read.
+    effort: Option<Effort>,
 }
 
 impl Ebml {
@@ -35,7 +38,25 @@ impl Ebml {
             len: source.len(),
             window: Vec::new(),
             at: 0,
+            effort: None,
         }
+    }
+
+    /// Reads `source` as long as `effort` lasts.
+    pub(crate) fn within(source: &Source, effort: &Effort) -> Ebml {
+        Ebml {
+            effort: Some(effort.clone()),
+            ..Ebml::new(source)
+        }
+    }
+
+    fn pay(&self, bytes: usize) -> bool {
+        self.effort.as_ref().is_none_or(|e| e.read(bytes))
+    }
+
+    /// Pays for `bytes` bytes that were unpacked; `false`: they do not count any more.
+    pub(crate) fn unpacked(&self, bytes: usize) -> bool {
+        self.effort.as_ref().is_none_or(|e| e.unpacked(bytes))
     }
 
     /// Length of the file.
@@ -71,7 +92,7 @@ impl Ebml {
     /// The bytes from `from` to `to`, if they are at most `max`.
     pub(crate) fn range(&mut self, from: u64, to: u64, max: usize) -> Option<Vec<u8>> {
         let n = usize::try_from(to.checked_sub(from)?).ok()?;
-        if n > max {
+        if n > max || !self.pay(n) {
             return None;
         }
         if n <= WINDOW {
@@ -104,7 +125,7 @@ impl Ebml {
     /// The element at `at` inside something that ends at `end`.
     pub(crate) fn element(&mut self, at: u64, end: u64) -> Option<Element> {
         let end = end.min(self.len);
-        if at >= end {
+        if at >= end || !self.pay(0) {
             return None;
         }
         let head = self.peek(at, 12);

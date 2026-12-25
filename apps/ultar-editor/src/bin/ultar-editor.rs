@@ -83,8 +83,12 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
 }
 
 /// Hands what the picker brought (`launcher.pick`: the launcher starts the Files window
-/// and hands the chosen file over open – the editor gets no path) to the editor.
+/// and hands the chosen file over open – the editor gets no path) to the editor. It builds the
+/// window anew, so it waits for the person's hand.
 fn deliver(picker: &Picker, editor: &mut Editor) -> Result<(), ultar_ui::ui::UiError> {
+    if editor.ui.is_busy() {
+        return Ok(());
+    }
     while let Some(picked) = picker.take() {
         match picked {
             Picked::Open(file, name) => editor.picked_open(file, &name)?,
