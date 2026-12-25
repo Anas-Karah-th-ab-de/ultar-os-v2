@@ -94,6 +94,48 @@ def wide_words(png, box, times=3):
     return found
 
 
+def button_words(png, s):
+    """The word in every button with an edge (as `screen_text.words`, the box is the button's): tesseract takes the edge
+    for letters or leaves the word out, so what the edge encloses is read by itself."""
+    from PIL import Image, ImageOps
+    areas, open_ = [], []
+    for y in range(0, s.h, 4):
+        runs, still = edged(s, 0, s.w, y), []
+        for x0, x1, top in open_:
+            same = next((r for r in runs if abs(r[0] - x0) <= 2 and abs(r[1] - x1) <= 2), None)
+            if same:
+                runs.remove(same)
+                still.append((x0, x1, top))
+            elif 12 <= y - top <= 56:
+                areas.append((x0, top, x1, y))
+        open_ = still + [(x0, x1, y) for x0, x1 in runs]
+    found, image = [], Image.open(png).convert("L")
+    for box in areas:
+        x0, y0, x1, y1 = box
+        inside = ImageOps.autocontrast(image.crop((x0 + 8, y0, x1 - 8, y1)))
+        inside.resize((inside.width * 3, inside.height * 3)).save(png + ".button.png")
+        out = subprocess.run(["tesseract", png + ".button.png", "-", "-l", "eng", "--psm", "7"],
+                             capture_output=True, text=True, timeout=120).stdout
+        found += [(w, box, 0.0) for w in out.split()]
+    return found
+
+
+def edged(s, x0, x1, y):
+    """The runs in row `y` that are not of the ground they lie on, 40–220 pixels wide: (x0, x1)."""
+    row = [s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3] for x in range(x0, x1)]
+    ground = max(set(row), key=row.count)
+    runs, start = [], None
+    for x, p in enumerate(row + [ground]):
+        other = any(abs(p[k] - ground[k]) > 3 for k in range(3))
+        if other and start is None:
+            start = x
+        elif not other and start is not None:
+            if 40 <= x - start <= 220:
+                runs.append((x0 + start, x0 + x))
+            start = None
+    return runs
+
+
 def place_of(found, phrase):
     """The centre of `phrase` among those words, or None."""
     want = phrase.lower().split()
@@ -206,26 +248,47 @@ class Machine(vmin.Vm):
 
     def says(self, name, words, seconds=10):
         """Until every one of `words` is on the screen."""
-        begin = time.time()
+        begin, aside = time.time(), False
         end = begin + seconds
         while True:
             text = screen_text.norm(self.read(name))
             low = text.lower().replace(" ", "")
             missing = [w for w in words if screen_text.norm(w).lower().replace(" ", "") not in low]
             if missing and time.time() > begin + 3:
-                _, png = self.picture(name)
+                if not aside:
+                    aside = self.aside()
+                s, png = self.picture(name)
                 missing = [w for w in missing if not self.in_rows(png, lambda ws, w=w: place_of(ws, w))]
+                buttons_ = button_words(png, s) if missing else []
+                missing = [w for w in missing if not place_of(buttons_, w)]
             if not missing:
                 return text
             if time.time() > end:
                 raise Fehler(f"not on the screen: {missing} (read: {text[:300]})")
             self.pump(0.5)
 
+    def aside(self):
+        """The pointer into the corner: its picture covers a few letters of what it last clicked near (CI 25.12.2026:
+        “alt.rar”)."""
+        self.move(self.size[0] - 2, self.size[1] - 2)
+        self.pump(0.3)
+        return True
+
+    def find(self, name, phrase, box=None):
+        """The centre of `phrase` on the screen (or in `box` of it), `None` when it is not there."""
+        for aside in (False, True):
+            if aside:
+                self.aside()
+            _, png = self.picture(name)
+            at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
+                  or self.in_rows(png, lambda ws: place_of(ws, phrase), box))
+            if at:
+                return at
+        return None
+
     def row_of(self, name, word):
         """The strip of the screen around `word`, `None` when it is not there."""
-        _, png = self.picture(name)
-        at = (screen_text.find(png, word, (0, 0, *self.size))
-              or self.in_rows(png, lambda ws: place_of(ws, word)))
+        at = self.find(name, word)
         return at and (0, max(0, at[1] - 24), self.size[0], min(self.size[1], at[1] + 48))
 
     def row(self, name, word, seconds=60):
@@ -238,31 +301,35 @@ class Machine(vmin.Vm):
         return row
 
     def click_text(self, name, phrase, box=None):
-        _, png = self.picture(name)
-        at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
-              or self.in_rows(png, lambda ws: place_of(ws, phrase)))
+        at = self.find(name, phrase, box)
         if at is None:
             raise Fehler(f"“{phrase}” is not on the screen (read: {self.read(name)[:300]})")
         self.click(*at)
 
-    def in_rows(self, png, look):
-        """What `look` finds in the words of one row of the screen after the other: tesseract leaves words out of the
-        whole screen that it reads in their row, large, in one language."""
-        w, h = self.size
-        rows = (wide_words(png, (0, y, w, min(h, y + 70))) for y in range(0, h - 30, 40))
+    def in_rows(self, png, look, box=None):
+        """What `look` finds in the words of one row of the screen (or of `box`) after the other: tesseract leaves words
+        out of the whole screen that it reads in their row, large, in one language."""
+        x0, y0, x1, y1 = box or (0, 0, *self.size)
+        rows = (wide_words(png, (x0, y, x1, min(y1, y + 70))) for y in range(y0, y1 - 30, 40))
         return next((x for x in map(look, rows) if x), None)
 
     def click_word(self, name, word, beside=None, first=None):
         """Clicks exactly `word` (a button; a regular expression for one with the focus ring, which tesseract
         misreads), the one in the row of the word `beside`; `first` runs right before the click."""
-        _, png = self.picture(name)
-        words = screen_text.words(png, (0, 0, *self.size))
-        row = [b[1] for w, b, _ in words if beside and beside in w]
-        def fits(found):
-            return [b for w, b, _ in found
-                    if re.fullmatch(word, w.strip("|[]()….")) and (not beside or row and abs(b[1] - row[-1]) < 24)]
+        for aside in (False, True):
+            if aside:
+                self.aside()
+            s, png = self.picture(name)
+            words = screen_text.words(png, (0, 0, *self.size))
+            row = [b[1] for w, b, _ in words if beside and beside in w]
 
-        hits = fits(words) or self.in_rows(png, fits)
+            def fits(found, row=row):
+                return [b for w, b, _ in found
+                        if re.fullmatch(word, w.strip("|[]()….")) and (not beside or row and abs(b[1] - row[-1]) < 24)]
+
+            hits = fits(words) or self.in_rows(png, fits) or fits(button_words(png, s))
+            if hits:
+                break
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         if first:
@@ -677,34 +744,33 @@ def picker_gone(m, what):
 def buttons(s, x0, x1, y0, y1):
     """The buttons between the edges as (x0, x1, y), from the left: areas 40–220 pixels wide that are not of the
     ground they lie on (tesseract does not read the words of these small buttons)."""
-    rows = []
-    for y in range(y0, y1, 2):
-        row = [s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3] for x in range(x0, x1)]
-        ground = max(set(row), key=row.count)
-        runs, start = [], None
-        for x, p in enumerate(row + [ground]):
-            other = any(abs(p[k] - ground[k]) > 3 for k in range(3))
-            if other and start is None:
-                start = x
-            elif not other and start is not None:
-                if 40 <= x - start <= 220:
-                    runs.append((x0 + start, x0 + x, y))
-                start = None
-        rows.append(runs)
+    rows = [[(a, b, y) for a, b in edged(s, x0, x1, y)] for y in range(y0, y1, 2)]
     most = max(map(len, rows), default=0)
     rows = [r for r in rows if most and len(r) == most]
     return rows[len(rows) // 2] if rows else []
 
 
-def press(m, name, which):
-    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
-    it (from the bar's end, which is at the right: a window reads in the direction of its language)."""
+def frame_of(m, name):
+    """The picker's window: what the security frame encloses."""
     s = m.shot(name)
-    green = [(x, y) for y in range(s.h // 2, s.h, 2) for x in range(0, s.w, 2)
+    green = [(x, y) for y in range(0, s.h, 2) for x in range(0, s.w, 2)
              if all(abs(s.px[(y * s.w + x) * 3 + k] - PROTECTED[k]) <= 8 for k in range(3))]
     if not green:
         raise Fehler("the picker has no security frame")
-    (left, right), low = (min(x for x, _ in green), max(x for x, _ in green)), max(y for _, y in green)
+    xs, ys = [x for x, _ in green], [y for _, y in green]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def choose_file(m, name, phrase):
+    """Clicks a file in the picker, never its name in the title of a window behind it (CI 25.12.2026)."""
+    m.click_text(name, phrase, frame_of(m, name))
+
+
+def press(m, name, which):
+    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
+    it (from the bar's end, which is at the right: a window reads in the direction of its language)."""
+    left, _, right, low = frame_of(m, name)
+    s = m.shot(name)
     found = buttons(s, left + 4, right - 4, low - 60, low - 8)
     if len(found) < 2:
         raise Fehler(f"no button {which} in the picker's bar: {found}")
@@ -760,7 +826,7 @@ def pick_editor(m):
     picker(m, "auswahl-oeffnen", ["Choose a file in"])
     m.key("ctrl+2")
     m.pump(0.5)
-    m.click_text("auswahl-oeffnen", "auswahl")
+    choose_file(m, "auswahl-oeffnen", "auswahl")
     m.pump(0.5)
     press(m, "auswahl-gewaehlt", 0)
     picker_gone(m, "chosen")
@@ -850,7 +916,7 @@ def pick_beside_files(m):
     picker(m, "auswahl-neben", ["Choose a file in"])
     m.key("ctrl+2")
     m.pump(0.5)
-    m.click_text("auswahl-neben", "auswahl")
+    choose_file(m, "auswahl-neben", "auswahl")
     m.pump(0.5)
     press(m, "auswahl-neben-gewaehlt", 0)
     m.wait("the picker is still there", lambda: pickers(m) == own, 15)
@@ -1666,12 +1732,16 @@ def phone(m):
     m.click_text("dienste-zurueckrufen", "Call again")
     m.wait("the call did not reach the modem", lambda: re.search(rb"MODEM: 1 (Dialing|Alerting)", m.buf[at:]), 30)
     modem(m, "ende", rb"MODEM: frei")
-    m.wait("the calls are not in the history on disk", lambda: "\n".join(
-        m.sh(f"cat {WORK_BEHIND}/data/calls/calls.log")).count("0933111222") >= 2, 20)
+    # each person has a list of their own (OFFEN-PLAN 1.6); nothing of it stands in the device's
+    m.wait("the calls are not in the person's history on disk", lambda: "\n".join(
+        m.sh(f"cat {WORK_BEHIND}/data/calls/people/{PERSON}/calls.log")).count("0933111222") >= 2, 20)
+    if any("0933111222" in x for x in m.sh(f"cat {WORK_BEHIND}/data/calls/calls.log 2>/dev/null")):
+        raise Fehler("the calls stand in the device's list too")
     return "a call rang in the system's band, answered, shown, ended; called back; both in the history"
 
 
 WORK_BEHIND = "/data/dienste"
+PERSON = "tester"  # who is signed in (examples/appstest/asking.rs)
 BEHIND = {"disks": drives, "phone": phone}
 
 
