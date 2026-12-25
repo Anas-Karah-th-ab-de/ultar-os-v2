@@ -329,7 +329,7 @@ fn a_file_name_has_nothing_a_path_would_take_apart() {
 }
 
 /// An event of a file that repeats by `rule`.
-fn series(rule: &str) -> String {
+fn repeating(rule: &str) -> String {
     format!("BEGIN:VEVENT\r\nUID:r\r\nDTSTART:20260105T100000\r\nRRULE:{rule}\r\nEND:VEVENT\r\n")
 }
 
@@ -337,7 +337,7 @@ fn series(rule: &str) -> String {
 fn a_file_full_of_rules_that_never_come_is_soon_put_down() {
     // the 31st of April: the library looks for it for thousands of years, each time
     let never = "FREQ=MONTHLY;BYMONTHDAY=31;BYMONTH=4";
-    let some = |n: usize| found(&(series(never).repeat(n) + &series("FREQ=WEEKLY")));
+    let some = |n: usize| found(&(repeating(never).repeat(n) + &repeating("FREQ=WEEKLY")));
     let few = some(3);
     assert_eq!((few.events.len(), few.refused), (1, 3));
     // the rest is not tried any more, and counted as refused
@@ -356,7 +356,7 @@ fn a_file_full_of_rules_that_never_come_is_soon_put_down() {
         change("STANDARD").repeat(500)
     );
     let next = "END:VCALENDAR\r\nBEGIN:VCALENDAR\r\n";
-    let zones = found(&(format!("{zone}{next}").repeat(4) + &series("FREQ=DAILY")));
+    let zones = found(&(format!("{zone}{next}").repeat(4) + &repeating("FREQ=DAILY")));
     assert_eq!((zones.events.len(), zones.refused), (0, 1));
     assert!(begun.elapsed().as_secs() < 60, "{:?}", begun.elapsed());
 }
