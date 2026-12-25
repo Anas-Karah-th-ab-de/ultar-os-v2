@@ -211,6 +211,21 @@ impl Platte {
         holder
     }
 
+    /// Puts the request where the driver fetches it; its number. `want`: bytes a read brings back.
+    fn post(&self, op: u64, lba: u64, out: &[u8], want: usize) -> Result<u64> {
+        let mut j = self.0.job.lock();
+        j.id += 1;
+        (j.stage, j.op, j.lba) = (Stage::Posted, op, lba);
+        j.data.clear();
+        if j.data.try_reserve(out.len().max(want)).is_err() {
+            j.stage = Stage::Idle;
+            return Err("kein speicher".into());
+        }
+        j.data.extend_from_slice(out);
+        j.data.resize(out.len().max(want), 0);
+        Ok(j.id)
+    }
+
     fn ask_once(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
         let s = &self.0;
         if s.gone.load(Ordering::Acquire) {
@@ -229,19 +244,7 @@ impl Platte {
             return Err(NO_ANSWER.into());
         }
         let want = back.as_ref().map_or(0, |b| b.len());
-        let id = {
-            let mut j = s.job.lock();
-            j.id += 1;
-            (j.stage, j.op, j.lba) = (Stage::Posted, op, lba);
-            j.data.clear();
-            if j.data.try_reserve(out.len().max(want)).is_err() {
-                j.stage = Stage::Idle;
-                return Err("kein speicher".into());
-            }
-            j.data.extend_from_slice(out);
-            j.data.resize(out.len().max(want), 0);
-            j.id
-        };
+        let id = self.post(op, lba, out, want)?;
         PENDING[holder - 1].fetch_or(BLK_BIT, Ordering::AcqRel);
         key(holder - 1).changed(crate::kernspeed::Src::Geraet);
         let ended = |s: &Shared| s.job.try_lock().is_some_and(|j| j.id != id || matches!(j.stage, Stage::Done | Stage::Failed));
