@@ -83,12 +83,15 @@ bekommt stattdessen
 | Eine Seite im Heimnetz führt hinaus | ihr Weg endet am Gerät; die Adresse öffnet sich auf Wunsch in einem eigenen Tab |
 | Das Gerät hat ein selbst ausgestelltes Zertifikat | gilt nur, wo die IP-Adresse selbst steht, und bis der letzte Tab dieses Geräts schließt; das Blatt der Seite sagt, dass niemand dafür bürgt |
 | Der Browser geht über Tor | nur IP-Adressen, keine Namen: Die Frage nach dem Namen ginge an Tor vorbei |
+| Das Gerät hat eine öffentliche IPv6-Adresse (die hat in IPv6 jedes) | gehört ebenso zum Heimnetz: Schickt dieses Gerät dorthin von einer eigenen Adresse mit derselben ersten Hälfte (/64), ist es ein Nachbar (`Net::is_near`) |
 
 „Immer“ gilt für die Adresse, nicht für das Netz: In einem fremden WLAN steht hinter derselben Adresse ein anderes Gerät, und wenn die Person
 sie eintippt, öffnet es sich ohne Frage.
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/local.rs`; mit dem echten WebKit `tools/release/web-check.sh`: Eine Internet-Seite versucht es
 vor und nach der Freigabe mit Bild, `fetch`, Rahmen, Formular, WebSocket, Weiterleitung und umgebogenem Namen, und weder im Heimnetz noch an
-diesem Gerät kommt etwas an); am Gerät offen (OFFEN-PLAN 2.10b).
+diesem Gerät kommt etwas an); QEMU mit dem Gerätepaket, 25.12.2026 (`tools/geraet-oberflaeche/ablaeufe/browser.txt`: Karte, Frage im
+Systemdialog, Ablehnen, einmal, immer, selbst ausgestelltes Zertifikat; öffentliche IPv6-Adressen dort noch nicht); am Gerät offen
+(OFFEN-PLAN 2.10b).
 
 **Tracking-Schutz.** WebKit blockiert nach den Regeln aus EasyList und EasyPrivacy, die das Bündel der Engine mitbringt. Der Engine-Prozess
 sagt dem Fenster beim Start und bei jeder Änderung, ob seine Liste wirkt (`engine::Filter`, Ereignis 121 des Protokolls). Nur dann steht da
@@ -97,7 +100,8 @@ sagt dem Fenster beim Start und bei jeder Änderung, ob seine Liste wirkt (`engi
 bevor die erste Seite lädt. Passt die Übersetzung nicht zur Liste, übersetzt das Gerät sie beim Start, und das Fenster sagt so lange „wird
 vorbereitet“. Wie die Listen ins Bündel kommen: [LIEFERUNG.md](../LIEFERUNG.md).
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/protection.rs`; mit dem echten WebKit `web-check.sh`: Von drei Trackern einer Seite wird mit
-Liste keiner gefragt, ohne Schutz jeder); am Gerät offen (OFFEN-PLAN 2.10b).
+Liste keiner gefragt, ohne Schutz jeder); QEMU mit dem Gerätepaket, 25.12.2026 (`browser.txt`: Von fünf Bildern einer Seite kommt nur das
+gewöhnliche an, ohne Schutz alle fünf); am Gerät offen (OFFEN-PLAN 2.10b).
 
 ### Kalender
 
@@ -302,7 +306,7 @@ Die Tafeln sind Entwürfe (`design/entwuerfe/texterkennung.py`); die Freigabe de
 |---|---|---|
 | Linux `.deb` | Linux-Bereich auf Basis von Ubuntu, Wayland und X11 | QEMU/KVM, 25.12.2026: `mousepad` und `nedit` (X11) geöffnet, beschrieben, größer und kleiner gezogen, geschlossen, entfernt |
 | Windows `.exe`, `.msi` | Wine im Linux-Bereich, gemeinsame Vorlage (rund 390 MB je App) | QEMU/KVM, 25.12.2026: 7-Zip aus seiner `.msi` und Notepad++ aus seiner `.exe` ebenso |
-| Android `.apk` | Android-Laufzeit (ART); 256 MB Heap ab 4 GiB Speicher, darunter kleiner | QEMU: Laufzeit; Weg einer `.apk` vom Einbau bis zum Entfernen mit einem Ersatz für die Laufzeit (25.12.2026) |
+| Android `.apk` | Android-Laufzeit (ART); 256 MB Heap ab 4 GiB Speicher, darunter kleiner | QEMU mit dem Gerätepaket (25.12.2026): Baustein aus dem Store, eigene Prüf-App mit der echten Laufzeit einbauen, vier Rechtefragen, Mitteilung, entfernen |
 
 `ultar-foreign` erkennt die Datei am Inhalt, ein Verwalter bestätigt die Installation, und jedes Programm bekommt seine eigene Zelle.
 Einen unsicheren Modus gibt es nicht. Die Laufzeiten sind signierte Komponenten aus dem Store. Auch diese Programme bekommen Dateien nur
@@ -327,8 +331,9 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Lücke | Nummer |
 |---|---|
 | Windows-Programme mit fester Adresse über 4 GiB und ohne Umzugsdaten starten nicht; andere werden verschoben | OFFEN-PLAN 2.22 |
+| Notepad++ ließ sich mit dem Gerätepaket einbauen, endete aber beim Start (QEMU/KVM, 25.12.2026). Ein abgebrochener erster Start blieb halb liegen, das ist behoben; der Lauf damit steht aus | OFFEN-PLAN 2.19 |
 | Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
-| Eine Android-App mit der echten Laufzeit: Der Lauf mit dem Gerätepaket fand zwei Kernfehler (N-119, N-120), sie sind behoben; der Lauf danach steht aus | OFFEN-PLAN 3.1 |
+| Mit der echten Android-Laufzeit lief bisher nur die eigene Prüf-App, keine fremde | OFFEN-PLAN 3.1 |
 | Eine Android-App startet in 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht; im Fenstertitel steht der Paketname | OFFEN-PLAN 2.23 |
 | Linux-Programme mit Qt 6 blieben bis zum 25.12.2026 beim ersten Malen stehen (N-144). Der Kern ist berichtigt; ein Qt-Programm lief damit noch nicht | OFFEN-PLAN 2.20 |
 | Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
@@ -336,6 +341,7 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Drucken: nur gegen einen Ersatzdrucker geprüft | OFFEN-PLAN 11.20 |
 | Kamera in einer gebauten App und Sicherung auf einen echten Stick am Gerät | OFFEN-PLAN 11.13, 11.23 |
 | Browser: Hat eine Seite im Internet ein ungültiges Zertifikat, bleibt sie zu, aber das Fenster nennt den falschen Grund („funktioniert nicht mehr“). Knöpfe, die die Engine selbst zeichnet („Choose Files“), sind englisch | – |
+| Browser: Hat ein Haushalt mehrere IPv6-Teilnetze (Gastnetz, zweiter Router), gilt das andere weiter als Internet | OFFEN-PLAN 8.6 |
 | Stürzt ein Leser für fremde Punktbilder („Bilder“) oder PDFs ab, endet das Fenster: Beide lesen im eigenen Prozess (N-142) | OFFEN-PLAN 9.20 |
 | Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 

@@ -371,7 +371,7 @@ ziel a
 # (gehoert: Rahmen von 20 ms aus dem Mikrofon von b; aus der Leitung kam die Melodie)
 root? gehoert [1-9]\d\d :: sleep 2; cat /tmp/anruf.log
 root? aufgelegt drueben :: tail -1 /tmp/anruf.log
-root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer video 6 > /tmp/anruf.log 2>&1 < /dev/null &)
+root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer video 25 > /tmp/anruf.log 2>&1 < /dev/null &)
 ziel b
 warte Videoanruf von Samer :: 30
 da die Kamera bleibt aus
@@ -457,7 +457,8 @@ merke zahl (\d{3} \d{3})
 ziel b
 app settings settings://mesh
 warte Erneut koppeln :: 60
-klick =Erneut koppeln
+# (der Satz darüber endet mit denselben Worten: der Knopf ist der unterste Fund)
+klick Erneut koppeln #-1
 warte Tippe den sechsstelligen Code :: 20
 text {zahl}
 taste enter

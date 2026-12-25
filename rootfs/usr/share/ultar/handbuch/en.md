@@ -676,7 +676,7 @@ Known limit: installing and starting are tested in the lab, but little tried in 
 ## updates · Updating the system
 <!-- such: update, updates, updating, new version, system update, upgrade, usb update, automatic updates -->
 
-Under Settings › Updates: "Check now", then "Download" and "Install". Without internet, "Update from a drive" works with an update file on a USB stick. There you also set whether updates come automatically, in which time window, on which channel and whether over metered connections.
+Under Settings › Updates: "Check now", then "Download" and "Install". Without internet, "Update from a drive" works with an update file on a USB stick. There you also set whether updates come automatically, in which time window (local time), on which channel and whether over metered connections.
 
 This keeps your device safe: every update is signed and checked before it is applied; older versions are refused. The new version goes into the second system area, the running one stays untouched. After the restart it is on trial; if it does not start properly three times, the device returns to the previous version by itself.
 

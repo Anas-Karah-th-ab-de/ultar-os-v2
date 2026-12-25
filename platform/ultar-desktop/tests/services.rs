@@ -465,3 +465,24 @@ fn the_bluetooth_page_says_that_a_headset_gives_no_sound_yet() {
         assert!(!text.contains("desk.bt.found") && !text.contains("desk.bt.paired"));
     }
 }
+
+/// The sheet of the clock claims nothing about appointments the calendar service did not say.
+#[test]
+fn the_calendar_says_when_the_day_could_not_be_read() {
+    let mut h = served();
+    let mut says = |unread| {
+        h.shell.d.svc.day = None;
+        h.shell.d.svc.more.day_unread = unread;
+        h.click_bar(Target::Clock);
+        let tree = h.popup.as_mut().unwrap().view.ui.a11y_tree();
+        let labels = (tree.iter()).flat_map(|n| [&n.name, &n.value, &n.description]);
+        let said = labels.flatten().map(|l| l.resolve(&h.shell.tr));
+        let said: Vec<String> = said.map(|text| text.into_owned()).collect();
+        h.click_bar(Target::Clock);
+        ["desk.cal.no_events", "desk.cal.unread"]
+            .map(|key| said.iter().any(|line| *line == h.shell.tr.t(key)))
+    };
+    assert_eq!(says(None), [true, false]);
+    assert_eq!(says(Some((2026, 11, 22))), [false, true]);
+    assert_eq!(says(Some((2026, 11, 21))), [true, false], "another day");
+}

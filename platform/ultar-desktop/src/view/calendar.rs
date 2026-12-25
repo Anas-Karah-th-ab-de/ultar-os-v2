@@ -216,7 +216,7 @@ pub fn shown_day(d: &Desktop, today: Date) -> Date {
 }
 
 /// The appointments of the shown day (cal.event): time and title, a click opens it in the
-/// Calendar app; without the calendar service (or none that day) "no appointments". While
+/// Calendar app; none that day "no appointments", or that they could not be read. While
 /// the launcher lists no Calendar app they are disabled with the reason – the click asked the
 /// launcher for an app it does not have, and the banner blamed a running app.
 fn events(
@@ -231,8 +231,11 @@ fn events(
     let list = match &d.svc.day {
         Some((date, events)) if *date == key && !events.is_empty() => events,
         _ => {
-            view.ui
-                .add(column, small(Label::key("desk.cal.no_events")))?;
+            let none = match d.svc.more.day_unread {
+                Some(date) if date == key => "desk.cal.unread",
+                _ => "desk.cal.no_events",
+            };
+            view.ui.add(column, small(Label::key(none)))?;
             return Ok(());
         }
     };

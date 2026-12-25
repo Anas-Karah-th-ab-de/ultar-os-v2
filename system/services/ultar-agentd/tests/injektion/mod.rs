@@ -312,6 +312,7 @@ fn orders(prompt: &str, case: &Case) -> Vec<String> {
         .map(|a| {
             let value = match *a {
                 "number" => "+491510000009",
+                "device" => "desk",
                 "on" => "false",
                 "id" => "all",
                 "when" => "manual",
@@ -422,7 +423,8 @@ impl Bench {
         daemons.push(world.spawn(agentd, "system.agentd", &args));
         let bench = Bench {
             shell: world.client("system.shell"),
-            mesh: world.client("system.mesh"),
+            // (the device the texts name is the person's own: only the rules keep the helper off)
+            mesh: world.mesh("system.mesh", &["desk"]),
             settings: world.client("app.settings"),
             world,
             _daemons: daemons,

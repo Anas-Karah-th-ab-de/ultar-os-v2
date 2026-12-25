@@ -16,6 +16,7 @@
 //! * numbers that always use Western digits 0–9 ([`numbers`]),
 //! * Gregorian and Hijri calendar helpers ([`calendar`], [`datefmt`]),
 //! * how the person reads dates, times and numbers (`session`, with the `std` feature),
+//! * time zones (`tz`) and a stretch of every day by their clock (`daily`, both with `std`),
 //! * Arabic text utilities for search and sorting ([`arabic`], [`collation`]),
 //! * names of strangers – files, drives, devices – in which nothing is hidden ([`plain_name`]),
 //! * catalog completeness checks ([`check`], and [`check_dir`] with the `std` feature).
@@ -46,6 +47,8 @@ pub mod check;
 #[cfg(feature = "std")]
 pub mod check_dir;
 pub mod collation;
+#[cfg(feature = "std")]
+pub mod daily;
 pub mod datefmt;
 pub mod embedded;
 pub mod error;
@@ -66,6 +69,8 @@ pub mod translator;
 pub mod tz;
 pub mod units;
 pub mod unseen;
+#[cfg(feature = "std")]
+mod zones;
 
 pub use arabic::normalize_for_search;
 pub use bidi::{contains_rtl, first_strong_direction};
