@@ -5,10 +5,11 @@
 //! the blank between two groups is lost. Where the ink stands says it: a zero hangs in the middle
 //! of the line of digits, a dot lies on its ground, a colon is two of them, a slash leans. So the
 //! number is taken apart into its pieces of ink, and the digits the model read are dealt out to
-//! those that can be digits. Only when they come out even is the number put together anew – else
-//! it stays as it was read. (Tried on 135 drawn numbers, blurred and shrunk like photos: 67 right
-//! as the model read them, 115 this way.)
+//! those that can be digits. Only when they come out even is the number put together anew. What
+//! the model takes for each other because it looks alike in Latin the ink tells apart as well: the
+//! round five and the zero, the six and the seven.
 
+use crate::gaps::Gap;
 use crate::ink::{Ink, Piece, ROWS};
 use crate::picture::{Picture, Strip};
 use crate::read::{self, Mark};
@@ -18,6 +19,8 @@ use std::ops::Range;
 const SMALL: f32 = 0.42;
 /// A piece at least this high (parts of a digit) is no zero.
 const HIGH: f32 = 0.6;
+/// A foot this far along the width of a digit stands on its right.
+const RIGHT: f32 = 0.7;
 /// A stroke leans when its upper end stands so far to the right of its lower one (parts of a
 /// digit).
 const LEAN: f32 = 0.2;
@@ -155,21 +158,26 @@ fn paired(marks: &[Mark], shapes: &[Shape], high: impl Fn(usize) -> bool) -> Opt
 }
 
 /// The number `marks` (its digits are those of Arabic) that stands in `part` of the line in
-/// `strip`: with the signs, zeros and blanks its ink shows.
-pub fn told(marks: Vec<Mark>, picture: &Picture, strip: &Strip, part: (f32, f32)) -> Vec<Mark> {
+/// `strip`: with the signs, zeros and blanks its ink shows; `None`: the two do not fit together.
+pub fn told(
+    marks: &[Mark],
+    picture: &Picture,
+    strip: &Strip,
+    part: (f32, f32),
+) -> Option<Vec<Mark>> {
     let ink = Ink::of(picture, strip, part);
     let pieces = ink.pieces();
     let on = |column: usize| part.0 + (part.1 - part.0) * column as f32 / ink.columns as f32;
-    let known = shapes(&pieces).filter(|_| pieces.len() > 1);
-    let Some((shapes, high)) = known else {
-        return marks;
+    let one = pieces.len() == 1;
+    let (shapes, high) = match &pieces[..] {
+        // (nothing beside it says how large a digit is here)
+        [digit] => (vec![Shape::Digit], digit.y.len() as f32),
+        _ => shapes(&pieces)?,
     };
     let middle = |i: usize| (on(pieces[i].x.start) + on(pieces[i].x.end)) / 2.0;
     let high_one = |i: usize| pieces[i].y.len() as f32 >= HIGH * high;
-    let digits = dealt(&marks, &shapes, middle).or_else(|| paired(&marks, &shapes, high_one));
-    let Some(digits) = digits else {
-        return marks;
-    };
+    let digits = dealt(marks, &shapes, middle);
+    let digits = digits.or_else(|| paired(marks, &shapes, high_one).filter(|_| !one))?;
     let blanks = blanks(&pieces, &shapes, high);
     let mut digits = digits.into_iter();
     let mut out = Vec::with_capacity(pieces.len());
@@ -188,10 +196,10 @@ pub fn told(marks: Vec<Mark>, picture: &Picture, strip: &Strip, part: (f32, f32)
             });
         }
         out.push(match shape {
-            Shape::Digit => match digits.next() {
-                Some(m) => mark(&m.text, m.sure),
-                None => return marks,
-            },
+            Shape::Digit => {
+                let digit = digits.next()?;
+                mark(six(&digit, piece).unwrap_or(&digit.text), digit.sure)
+            }
             Shape::Zero => mark("\u{660}", TOLD),
             Shape::Dot => mark(".", TOLD),
             Shape::Colon => mark(":", TOLD),
@@ -199,7 +207,41 @@ pub fn told(marks: Vec<Mark>, picture: &Picture, strip: &Strip, part: (f32, f32)
             Shape::Slash => mark("/", TOLD),
         });
     }
-    out
+    Some(out)
+}
+
+/// The digits of the number in `gap` of the line in `strip` in the groups its signs part, as they
+/// are cut out (parts of the line's length); none: it has no signs, or shapes nobody knows.
+pub fn groups(picture: &Picture, strip: &Strip, gap: &Gap) -> Vec<(f32, f32)> {
+    let ink = Ink::of(picture, strip, gap.ink);
+    let pieces = ink.pieces();
+    let Some((shapes, _)) = shapes(&pieces) else {
+        return Vec::new();
+    };
+    let (from, to) = gap.ink;
+    // the middle between two pieces
+    let between = |i: usize| {
+        let column = (pieces[i - 1].x.end + pieces[i].x.start) as f32 / 2.0;
+        from + (to - from) * column / ink.columns as f32
+    };
+    let digit = |i: &usize| matches!(shapes[*i], Shape::Digit | Shape::Zero);
+    let all: Vec<usize> = (0..pieces.len()).collect();
+    let runs = all.chunk_by(|a, b| digit(a) == digit(b)).filter(|run| digit(&run[0]));
+    let cut = |run: &[usize]| {
+        let (first, behind) = (run[0], run[run.len() - 1] + 1);
+        let from = if first == 0 { gap.cut.0 } else { between(first) };
+        let to = if behind == pieces.len() { gap.cut.1 } else { between(behind) };
+        (from, to)
+    };
+    let groups: Vec<(f32, f32)> = runs.map(cut).collect();
+    if groups.len() > 1 { groups } else { Vec::new() }
+}
+
+/// A six that was read as a seven (it looks like the one of Latin): the foot of the seven of
+/// Arabic stands in its middle, that of the six on its right.
+fn six(digit: &Mark, piece: &Piece) -> Option<&'static str> {
+    let seven = one_of(digit, "\u{667}\u{6f7}");
+    (seven && piece.foot() >= RIGHT).then_some("\u{666}")
 }
 
 /// The pieces with a blank before them: digits farther from the one before than digits stand here.
@@ -227,7 +269,8 @@ mod tests {
     /// Digits stand from here to there.
     const DIGIT: (usize, usize) = (10, 34);
 
-    /// A line of one kind of piece after the other, drawn from the left: `d` a digit, `0` a zero,
+    /// A line of one kind of piece after the other, drawn from the left: `d` a digit, `6` one that
+    /// has its foot on the right, `0` a zero,
     /// `.`, `:`, `,` and `/` the signs, a blank a blank. `ground`, `ink`: how light they are.
     fn drawn(line: &str, ground: u8, ink: u8) -> (Picture, Strip) {
         let (w, h) = (line.len() * 20 + 10, ROWS);
@@ -242,6 +285,10 @@ mod tests {
             let x = 10 + i * 20;
             match c {
                 'd' => fill(x..x + 12, top..ground),
+                '6' => {
+                    fill(x..x + 12, top..top + 4);
+                    fill(x + 9..x + 12, top..ground);
+                }
                 '0' => fill(x + 3..x + 9, 19..25),
                 '.' => fill(x + 3..x + 7, ground - 4..ground),
                 ',' => fill(x + 3..x + 7, ground - 4..ground + 6),
@@ -280,12 +327,13 @@ mod tests {
 
     fn told_as(line: &str, marks: &[(&str, usize)]) -> String {
         let (picture, strip) = drawn(line, 245, 20);
-        let one = told(read(marks, line), &picture, &strip, (0.0, 1.0));
+        let one = told(&read(marks, line), &picture, &strip, (0.0, 1.0));
         // light letters on dark ground are read alike
         let (picture, strip) = drawn(line, 30, 230);
-        let other = told(read(marks, line), &picture, &strip, (0.0, 1.0));
-        assert_eq!(read::seen(&one), read::seen(&other));
-        read::seen(&one)
+        let other = told(&read(marks, line), &picture, &strip, (0.0, 1.0));
+        let [one, other] = [one, other].map(|told| told.map(|marks| read::seen(&marks)));
+        assert_eq!(one, other);
+        one.unwrap_or_default()
     }
 
     #[test]
@@ -326,10 +374,46 @@ mod tests {
     }
 
     #[test]
-    fn what_does_not_come_out_even_stays_as_it_was_read() {
-        // a digit more than there are pieces, one less, and a single piece
-        assert_eq!(told_as("dd", &[("٥", 0), ("١", 1), ("٢", 1)]), "٥١٢");
-        assert_eq!(told_as("ddd", &[("٥", 0), ("١", 1)]), "٥١");
+    fn a_number_is_parted_into_the_groups_between_its_signs() {
+        let line = "0d.dd.d0dd";
+        let (picture, strip) = drawn(line, 245, 20);
+        let gap = |ink| Gap {
+            marks: 0..0,
+            ink,
+            cut: (0.0, 1.0),
+            blank: (None, None),
+        };
+        let whole = groups(&picture, &strip, &gap((0.0, 1.0)));
+        let w = (line.len() * 20 + 10) as f32;
+        let near = |a: f32, b: f32| (a * w - b).abs() < 6.0;
+        assert_eq!(whole.len(), 3, "{whole:?}");
+        assert!(near(whole[0].0, 0.0) && near(whole[0].1, 47.0), "{whole:?}");
+        assert!(near(whole[1].0, 63.0) && near(whole[1].1, 107.0), "{whole:?}");
+        assert!(near(whole[2].0, 123.0) && near(whole[2].1, w), "{whole:?}");
+        // a number without signs is no group of its own
+        let first = (0.0, 47.0 / w);
+        assert!(groups(&picture, &strip, &gap(first)).is_empty());
+    }
+
+    #[test]
+    fn what_does_not_come_out_even_is_not_told() {
+        // a digit more than there are pieces, one less
+        assert_eq!(told_as("dd", &[("٥", 0), ("١", 1), ("٢", 1)]), "");
+        assert_eq!(told_as("ddd", &[("٥", 0), ("١", 1)]), "");
         assert_eq!(told_as("d", &[("٥", 0)]), "٥");
+    }
+
+    #[test]
+    fn a_five_is_no_zero_and_a_six_no_seven() {
+        // "٥٥٫٦١": the round five was read as a zero, which is a dot
+        let read = [("٠", 0), ("٠", 1), ("٦", 3), ("١", 4)];
+        assert_eq!(told_as("dd,dd", &read), "٥٥٫٦١");
+        assert_eq!(told_as("d0", &[("٠", 0), ("٠", 1)]), "٥٠");
+        // ... but another digit on a dot, or a zero too many, is none of that
+        assert_eq!(told_as("d00", &[("٥", 0), ("٠", 1), ("٧", 2)]), "");
+        assert_eq!(told_as("dd", &[("٠", 0), ("٠", 1), ("٠", 1)]), "");
+        // the foot on the right: a six; `d` stands on its whole width
+        assert_eq!(told_as("6", &[("٧", 0)]), "٦");
+        assert_eq!(told_as("d6", &[("٧", 0), ("٧", 1)]), "٧٦");
     }
 }

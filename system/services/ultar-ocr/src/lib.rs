@@ -132,9 +132,17 @@ impl Engine {
             let part = strip.part(gap.cut.0, gap.cut.1);
             let part = ink::close(picture, part, DIGITS, f32::INFINITY);
             let read = [latin.read(picture, part)?, self.reader.read(picture, part)?];
+            let mut read = read.map(|marks| numbers::placed(marks, gap.cut));
             // between Arabic digits the ink says more than the model
-            let signs = |number| signs::told(number, picture, &strip, gap.ink);
-            parts.extend(numbers::found(&marks, &gap, read, signs));
+            let signs = |number: &[read::Mark]| signs::told(number, picture, &strip, gap.ink);
+            let mut number = numbers::found(&marks, &gap, &read, signs);
+            if number.as_ref().is_some_and(|n| n.loose) {
+                // a group of digits is lost in a long number now and then, not when it stands alone
+                read[1] = in_groups(&mut self.reader, picture, &strip, &gap)?;
+                let again = numbers::found(&marks, &gap, &read, signs).filter(|n| !n.loose);
+                number = again.or(number);
+            }
+            parts.extend(number);
         }
         for words in numbers::beside(&marks, &mut parts) {
             let part = strip.part(words.cut.0, words.cut.1);
@@ -235,6 +243,21 @@ fn without_words<'a>(
         }
     }
     Ok(place)
+}
+
+/// The number in `gap` of the line in `strip`, each group of its digits read alone.
+fn in_groups(
+    reader: &mut read::Reader,
+    picture: &Picture,
+    strip: &Strip,
+    gap: &gaps::Gap,
+) -> TractResult<Vec<read::Mark>> {
+    let mut all = Vec::new();
+    for cut in signs::groups(picture, strip, gap) {
+        let part = ink::close(picture, strip.part(cut.0, cut.1), DIGITS, f32::INFINITY);
+        all.extend(numbers::placed(reader.read(picture, part)?, cut));
+    }
+    Ok(all)
 }
 
 /// Whether the page is written from the right: more of its lines Arabic than Latin.

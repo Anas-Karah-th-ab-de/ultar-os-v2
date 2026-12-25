@@ -205,6 +205,15 @@ impl Piece {
         (self.x.start + self.x.end) as f32 / 2.0
     }
 
+    /// Where its lowest quarter stands, as a part of its width from the left.
+    pub fn foot(&self) -> f32 {
+        let low = self.y.end - (self.y.len() / 4).max(1).min(self.y.len());
+        let low: Vec<&(usize, usize)> = self.rows[low..self.y.end].iter().flatten().collect();
+        let sum: usize = low.iter().map(|(a, b)| a + b + 1).sum();
+        let middle = sum as f32 / 2.0 / low.len().max(1) as f32;
+        (middle - self.x.start as f32) / self.x.len().max(1) as f32
+    }
+
     /// How far a thin stroke leans to the right at its upper end, in columns; `None`: it is none.
     pub fn lean(&self, widest: f32) -> Option<f32> {
         let middle = |row: &Option<(usize, usize)>| {
