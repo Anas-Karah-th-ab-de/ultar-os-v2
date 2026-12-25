@@ -195,6 +195,11 @@ pub struct Thoughts {
     way: &'static Way,
     /// Die Marken um die Antwort, die die Vorlage dieses Modells nennt.
     around: Vec<&'static str>,
+    /// Die Denkphase war leer vorgegeben: Schreibt das Modell ihre Schlussmarke noch einmal, hat es
+    /// bis dahin doch laut gedacht.
+    close: Option<&'static str>,
+    /// So viele Bytes der Antwort waren das ([`Self::late`]).
+    late: usize,
     at: At,
     /// Noch nicht entschieden: vielleicht der Anfang einer Marke.
     held: String,
@@ -208,12 +213,26 @@ impl Thoughts {
         let end = prompt.trim_end();
         let opened = way.thoughts.iter().find(|(open, _)| end.ends_with(open));
         let named = |mark: &&str| way.sign != THINK.sign || template.contains(*mark);
+        // `</think>` schreibt ein Modell auch, wenn jemand danach fragt; die anderen Schlussmarken sind
+        // Steuerzeichen und stehen in keinem Text
+        let close = match way.thoughts {
+            [(_, close)] if way.sign != THINK.sign && !way.around.contains(close) => Some(*close),
+            _ => None,
+        };
         Some(Self {
             way,
             around: way.around.iter().copied().filter(named).collect(),
+            close: close.filter(|close| end.ends_with(close)),
+            late: 0,
             at: opened.map_or(At::Before, |(_, close)| At::Thinking(close)),
             held: String::new(),
         })
+    }
+
+    /// So viele Bytes am Anfang der Antwort hat das Modell doch laut gedacht, obwohl die Denkphase leer
+    /// vorgegeben war. Wer die Antwort am Stück weitergibt, lässt sie weg.
+    pub fn late(&self) -> usize {
+        self.late
     }
 
     /// Gehört dieses Steuerzeichen zu den Marken der Familie? Rechenkerne lassen Steuerzeichen
@@ -254,15 +273,19 @@ impl Thoughts {
                 true
             }
             At::Answer => {
-                let marks = self.around.iter();
-                let first = marks.filter_map(|m| Some((self.held.find(m)?, m.len())));
-                if let Some((at, len)) = first.min() {
+                let marks: Vec<&str> = self.around.iter().copied().chain(self.close).collect();
+                let first = marks.iter().filter_map(|m| Some((self.held.find(m)?, *m)));
+                if let Some((at, mark)) = first.min() {
                     answer.push_str(&self.held[..at]);
-                    self.held.drain(..at + len);
+                    self.held.drain(..at + mark.len());
                     self.at = At::Before;
+                    if self.close == Some(mark) {
+                        self.close = None;
+                        self.late = answer.len();
+                    }
                     return true;
                 }
-                let sure = self.held.len() - begun(&self.held, &self.around);
+                let sure = self.held.len() - begun(&self.held, &marks);
                 answer.push_str(&self.held[..sure]);
                 self.held.drain(..sure);
                 false

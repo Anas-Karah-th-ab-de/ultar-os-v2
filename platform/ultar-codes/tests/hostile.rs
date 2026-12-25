@@ -41,7 +41,7 @@ fn a_room_says_nothing() {
             match kind {
                 0 => numbers.next() as u8,
                 1 => 200 - 160 * u8::from((x + y * slope / 4) % period < duty),
-                2 => 200 - 160 * u8::from((x / period + y / period) % 2 == 0),
+                2 => 200 - 160 * u8::from((x / period + y / period).is_multiple_of(2)),
                 3 => stripes[x],
                 4 => stripes[(x + y / 7) % w],
                 _ => (x * 255 / w) as u8,

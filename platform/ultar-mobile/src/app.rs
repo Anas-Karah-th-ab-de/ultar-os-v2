@@ -370,14 +370,9 @@ pub fn apply_click(
     }
     if let Some(effect) = platform_only(&click) {
         effects.push(effect);
-        if matches!(
-            click,
-            Click::PowerRestart | Click::PowerOff | Click::LockNow
-        ) {
-            m.power_menu = false;
-            return true;
-        }
-        return false;
+        let menu = matches!(click, Click::LockNow);
+        m.power_menu &= !menu;
+        return menu;
     }
     match click {
         Click::Torch => switch(m, Toggle::Torch, effects),
@@ -402,11 +397,7 @@ pub fn apply_click(
             m.power_menu = false;
             m.status.session.asks = false;
         }
-        Click::SignOut => {
-            if crate::model::session::sign_out(m) {
-                effects.push(Effect::SignOut);
-            }
-        }
+        c if crate::app_leave::owns(&c) => crate::app_leave::click(m, c, effects),
         c if is_quick(&c) => quick_click(m, c, effects),
         other => navigate(m, other, per_page, effects),
     }
@@ -579,8 +570,6 @@ fn platform_only(click: &Click) -> Option<Effect> {
             Effect::Settings(Some(settings_page(*t)))
         }
         Click::Settings => Effect::Settings(None),
-        Click::PowerRestart => Effect::Restart,
-        Click::PowerOff => Effect::PowerOff,
         Click::LockNow => Effect::LockNow,
         _ => return None,
     })

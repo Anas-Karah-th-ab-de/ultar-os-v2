@@ -9,6 +9,7 @@ pub mod clock;
 mod fit;
 pub mod helper;
 pub mod home;
+pub mod leaving;
 pub mod lock;
 pub mod mesh;
 pub mod quick;
@@ -210,6 +211,8 @@ pub enum Part {
     Background,
     /// Only the pill while another device sees this screen (a surface of its own).
     Watched,
+    /// Only the strip while an ending waits for the apps (a surface of its own).
+    Leaving,
 }
 
 /// The status bar shows the time (not on the lock screen and the quick settings, which show
@@ -260,10 +263,11 @@ fn build_with(ui: &mut Ui, model: &Mobile, part: Part, fit: Fit) -> Result<Built
         if part == Part::Background {
             b.add(root, Flex::row(), Sizing::AUTO.with_height(metrics::nav()))?;
         }
-        if part == Part::Watched {
-            watched::pill(b, root, model)?;
+        match part {
+            Part::Watched => watched::pill(b, root, model),
+            Part::Leaving => leaving::strip(b, root, model),
+            _ => Ok(()),
         }
-        Ok(())
     })
 }
 

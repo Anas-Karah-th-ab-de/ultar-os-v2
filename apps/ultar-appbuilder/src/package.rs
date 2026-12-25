@@ -84,6 +84,13 @@ pub fn install(bus: &ultar_bus::Client, package: &Path, key: &DevKey) -> Result<
                 ErrorCode::UnknownService | ErrorCode::UnknownMethod | ErrorCode::ServiceGone,
             ),
         ) => Err(AppError::NoLauncher),
+        Err(BusError::Remote(ErrorCode::Service(launcher::ERROR_DECLINED))) => {
+            Err(AppError::Declined)
+        }
+        Err(BusError::Remote(ErrorCode::Service(launcher::ERROR_NAME_TAKEN))) => {
+            let (name, offer) = crate::kit::name_taken(package);
+            Err(AppError::NameTaken { name, offer })
+        }
         Err(_) => Err(AppError::Refused),
     }
 }

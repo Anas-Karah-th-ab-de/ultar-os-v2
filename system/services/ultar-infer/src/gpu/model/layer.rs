@@ -1,7 +1,9 @@
 //! Schichten der Grafik-Rechnung: Gewichte je Schicht und Aufzeichnung (DeltaNet bzw. volle Attention, MoE).
 //! Die Aufzeichnung ist in benannte Abschnitte zerlegt; Reihenfolge der Dispatches und Barrieren wie zuvor.
 
-use super::{wget, GpuModel, CONV_BYTES, D, HD, NH, NKV, NV, QG, QKV, SNAPN, SSM_BYTES, ZD};
+use super::{
+    wget, GpuModel, CONV_BYTES, D, HD, MAXN, NH, NKV, NV, QG, QKV, SNAPN, SSM_BYTES, ZD,
+};
 use crate::gguf::Gguf;
 use crate::model::{LayerKind, ModelDesc};
 use crate::vk::kernels_seq::SeqKernels;
@@ -221,6 +223,9 @@ impl GpuModel<'_> {
                 "Zustandssicherung nur fuer <= {SNAPN} Spalten"
             )));
         }
+        if n > MAXN {
+            return self.rec_layer_wide(rec, l, n, pos);
+        }
         let b = &self.b;
         rec.mark("Normen/Elementweise");
         let qx = self.norm_q(rec, b.act.x.addr, l.attn_norm.addr, n, self.opts.q8)?;
@@ -283,7 +288,13 @@ impl GpuModel<'_> {
     }
 
     /// Conv (mit Zustandssicherung), DeltaNet-Schritt, gated RMSNorm → o (mit Barrieren)
-    fn rec_lin_step(&self, rec: &mut Recorder, m: &LinW, n: u32, snap: bool) -> VkResult<()> {
+    pub(super) fn rec_lin_step(
+        &self,
+        rec: &mut Recorder,
+        m: &LinW,
+        n: u32,
+        snap: bool,
+    ) -> VkResult<()> {
         let (s, b, eps) = (&self.s, &self.b, self.eps);
         let hc = self.hist(&b.mem.conv_hist, m.slot, snap, true);
         let conv_state = b.mem.conv.addr + m.slot * CONV_BYTES;
@@ -380,11 +391,32 @@ impl GpuModel<'_> {
         pos: u64,
         mask: (u64, u32),
     ) -> VkResult<()> {
-        let (s, b) = (&self.s, &self.b);
+        self.rec_attn_prep(rec, m, n, pos)?;
+        rec.barrier();
+        self.rec_attn_cols(rec, m, (0, n), pos, mask)?;
+        rec.barrier();
+        Ok(())
+    }
+
+    /// Plaetze der Schicht im KV-Cache (Key, Value)
+    fn kv_slots(&self, m: &FullW) -> (u64, u64) {
+        let b = &self.b.mem;
         let kvoff =
             m.slot * self.opts.ctx as u64 * (NKV * HD) as u64 * if self.opts.kv32 { 4 } else { 2 };
-        let (kc, vc) = (b.mem.kc.addr + kvoff, b.mem.vc.addr + kvoff);
-        s.attn_prep(
+        (b.kc.addr + kvoff, b.vc.addr + kvoff)
+    }
+
+    /// Norm und RoPE fuer Query und Key, Key/Value aller n Spalten in den KV-Cache
+    pub(super) fn rec_attn_prep(
+        &self,
+        rec: &mut Recorder,
+        m: &FullW,
+        n: u32,
+        pos: u64,
+    ) -> VkResult<()> {
+        let b = &self.b;
+        let (kc, vc) = self.kv_slots(m);
+        self.s.attn_prep(
             rec,
             b.act.big.addr,
             QG,
@@ -403,9 +435,21 @@ impl GpuModel<'_> {
             64,
             n,
             self.eps,
-        )?;
-        rec.barrier();
-        s.attn(
+        )
+    }
+
+    /// Attention der Spalten c0..c0+n (hoechstens `MAXN`) ueber den KV-Cache → o
+    pub(super) fn rec_attn_cols(
+        &self,
+        rec: &mut Recorder,
+        m: &FullW,
+        cols: (u32, u32),
+        pos: u64,
+        mask: (u64, u32),
+    ) -> VkResult<()> {
+        let b = &self.b;
+        let (kc, vc) = self.kv_slots(m);
+        self.s.attn_cols(
             rec,
             b.act.qr.addr,
             kc,
@@ -419,10 +463,8 @@ impl GpuModel<'_> {
             NH,
             NKV,
             self.shape.max_chunks,
-            n,
+            cols,
             mask,
-        )?;
-        rec.barrier();
-        Ok(())
+        )
     }
 }

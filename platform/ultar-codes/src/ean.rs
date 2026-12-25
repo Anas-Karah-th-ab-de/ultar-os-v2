@@ -116,7 +116,7 @@ fn digit(runs: &[f32], module: f32, ink: f32, dark: bool) -> Option<(u8, bool)> 
 fn fits(digits: &[u8]) -> bool {
     let weighed = digits.iter().rev().enumerate();
     let sum: u32 = weighed.map(|(i, d)| u32::from(*d) * [1, 3][i % 2]).sum();
-    sum % 10 == 0
+    sum.is_multiple_of(10)
 }
 
 #[cfg(test)]

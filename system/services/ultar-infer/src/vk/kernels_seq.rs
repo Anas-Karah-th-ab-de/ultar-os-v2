@@ -17,8 +17,10 @@ use super::pipeline::Kernel;
 use super::verr;
 
 mod kopf;
+mod mm;
 mod mvf;
 pub use kopf::KopfAddr;
+pub use mm::{MmRows, MmSrc, MmSum, MM_COLS, MM_PAIRS, MM_SPOTS};
 
 type Key = (&'static str, u32, u32, Vec<u32>);
 
@@ -258,8 +260,48 @@ impl SeqKernels {
         ncols: u32,
         mask: (u64, u32),
     ) -> VkResult<()> {
+        self.attn_cols(
+            rec,
+            q,
+            kc,
+            vc,
+            pos,
+            part,
+            qg,
+            qg_stride,
+            out,
+            out_stride,
+            nh,
+            nkv,
+            max_chunks,
+            (0, ncols),
+            mask,
+        )
+    }
+
+    /// Wie [`Self::attn`] für die Spalten c0..c0+n eines breiten Blocks: `part` (und `mask`) braucht nur Platz
+    /// für n Spalten, q, Gate und Ausgabe zählen ab Spalte 0 des Blocks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn attn_cols(
+        &self,
+        rec: &mut Recorder,
+        q: u64,
+        kc: u64,
+        vc: u64,
+        pos: u64,
+        part: u64,
+        qg: u64,
+        qg_stride: u32,
+        out: u64,
+        out_stride: u32,
+        nh: u32,
+        nkv: u32,
+        max_chunks: u32,
+        (c0, ncols): (u32, u32),
+        mask: (u64, u32),
+    ) -> VkResult<()> {
         let g = nh / nkv;
-        let k1 = self.get("attn_part", 256, 16, &[ATTN_CHUNK, g, self.kv32 as u32], 64)?;
+        let k1 = self.get("attn_part", 256, 16, &[ATTN_CHUNK, g, self.kv32 as u32], 68)?;
         let p1 = Push::new()
             .u64(q)
             .u64(kc)
@@ -270,10 +312,11 @@ impl SeqKernels {
             .u32(nkv)
             .u32(max_chunks)
             .u32(mask.1)
-            .f32(1.0 / 16.0);
+            .f32(1.0 / 16.0)
+            .u32(c0);
         rec.dispatch(&k1, [max_chunks, nkv, ncols], &p1);
         rec.barrier();
-        let k2 = self.get("attn_reduce", 256, 16, &[], 52)?;
+        let k2 = self.get("attn_reduce", 256, 16, &[], 56)?;
         let p2 = Push::new()
             .u64(part)
             .u64(pos)
@@ -283,7 +326,8 @@ impl SeqKernels {
             .u32(max_chunks)
             .u32(ATTN_CHUNK)
             .u32(qg_stride)
-            .u32(out_stride);
+            .u32(out_stride)
+            .u32(c0);
         rec.dispatch(&k2, [nh, ncols, 1], &p2);
         Ok(())
     }

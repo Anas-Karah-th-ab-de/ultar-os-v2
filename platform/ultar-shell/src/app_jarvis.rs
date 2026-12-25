@@ -751,7 +751,7 @@ impl App {
                     "device: {} ({}); recommended chat model {} and vision model {}; installed: [{}]; engine: ultar-llm on the Ultar core{}",
                     r.why,
                     r.cpu,
-                    r.chat,
+                    r.chat.unwrap_or("none (too little memory or too slow; fixed commands still work)"),
                     r.vision.unwrap_or("none (too little memory)"),
                     installed.join(", "),
                     if self.agent.backend == "claude" { "; currently using Claude (cloud)" } else { "" }
@@ -889,12 +889,8 @@ impl App {
             r.gpu.clone().unwrap_or_else(|| "–".into())
         );
         *y += ui.para(ui.dp(22.0), *y, ui.w - ui.dp(44.0), &dev, 12.5, cs) + ui.dp(4.0);
-        let rec_chat = models::find(r.chat).map(|e| e.name).unwrap_or(r.chat);
-        let rec_vis = r
-            .vision
-            .and_then(models::find)
-            .map(|e| e.name)
-            .unwrap_or("–");
+        let name = |id: Option<&str>| id.and_then(models::find).map_or("–", |e| e.name);
+        let (rec_chat, rec_vis) = (name(r.chat), name(r.vision));
         let rec = format!(
             "★ {}: {rec_chat} · {}: {rec_vis}",
             self.t("Recommended"),
@@ -911,7 +907,7 @@ impl App {
         let mut pick = None;
         for e in models::CATALOG {
             let have = installed.iter().any(|i| i.eq_ignore_ascii_case(e.id));
-            let star = e.id == r.chat || Some(e.id) == r.vision;
+            let star = [r.chat, r.vision].contains(&Some(e.id));
             let sub = format!(
                 "{} · {} MB · {} MB RAM · {}",
                 self.t(if e.vision {

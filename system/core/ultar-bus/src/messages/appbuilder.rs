@@ -51,6 +51,9 @@ pub const ERROR_TEMPLATE: u32 = 6;
 pub const ERROR_RUNTIME: u32 = 7;
 /// `Service(code)`: the project is not an app from the kit (no readable plan).
 pub const ERROR_PLAN: u32 = 8;
+/// `Service(code)`: somebody else built an app of this name on this device: nothing is installed.
+/// Once the project was given another name ([`ChangeApp`], step `rename`) it has an id of its own.
+pub const ERROR_NAME_TAKEN: u32 = 9;
 /// Longest text of steps passed to [`ChangeApp`].
 pub const MAX_STEPS_TEXT: usize = 16 * 1024;
 /// Longest app name.

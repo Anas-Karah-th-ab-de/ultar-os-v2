@@ -12292,6 +12292,7 @@ dependencies = [
  "ultar-hal",
  "ultar-launcher",
  "ultar-office",
+ "ultar-service",
  "ultar-surface",
  "ultar-ui",
 ]
