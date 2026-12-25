@@ -154,22 +154,23 @@ tor UI-REGRESS 60 lauf=test -- bash tools/kern-test/ui-regress.sh
 #   spawntest, fenstertest, bttest uinput, avxtest, schutztest, fdtest   what programs, a compositor and Bluetooth need
 #   filtertest            the system call filter per process narrows only; aslrtest: eight starts at eight places (V-01)
 #   eigentmp, weckziel    links only in an own tmpfs (3.13); an event wakes the threads waiting for exactly this object
+#   marktest              threads that want into the kernel while a sibling is at work there (3.32)
 #   abbildtest            what a process writes into a file through a shared mapping is there when it has ended
 grundlauf() {
   local log=$TMPDIR/grundlauf.log
   QARGS="-netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" timeout 360 python3 tools/kern-test/qtest.py "$IMG" "geraete" "sicherheit" \
-    "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" \
+    "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/marktest" \
     "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/aslrtest" \
     "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" "/bin/abbildtest -r 20" > "$log" 2>&1 || true
   erwartet "$log" "" "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" \
     "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" \
-    "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" \
+    "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "MARKTEST: ALLES OK" "FENSTERTEST: ALLES OK" \
     "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "ASLRTEST: ALLES OK" \
     "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK" "ABBILDTEST: ALLES OK"
   grep -ao "\[kern\] bereit nach [0-9]* ms" "$log" || true
   echo "GRUNDLAUF: ALLES OK"
 }
-tor GRUNDLAUF 45 allein braucht=kern -- grundlauf
+tor GRUNDLAUF 55 allein braucht=kern -- grundlauf
 # The same with KPTI forced (\ultar\kpti = an): W^X count over both views, the SMAP/SMEP probes and the KPTI self-check of
 # the user view (remediation plan 3.4)
 kpti() {
@@ -201,8 +202,9 @@ viele_geraete() {
   echo "VIELE-GERAETE: ALLES OK (device table $big bytes, read in pieces)"
 }
 tor VIELE-GERAETE 8 braucht=kern -- viele_geraete
-# a waiting reader of an input device sleeps (OFFEN-PLAN 3.10)
+# a waiting reader of an input device sleeps (OFFEN-PLAN 3.10); keys and the network while a program stores on a slow drive (3.30)
 tor EINGABE-WARTEN 20 braucht=kern -- python3 tools/kern-test/eingabe-warten.py "${IMG:-}"
+tor NEBENHER 130 werkzeug=mke2fs,mkfs.fat braucht=kern -- bash tools/kern-test/nebenher.sh
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception
 tor AUSSCHALTEN 26 braucht=kern -- bash tools/kern-test/ausschalten.sh
 # The kernel console runs every command with the kernel's rights and without a login: an installed system offers it only with

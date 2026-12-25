@@ -129,8 +129,19 @@ Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
 
 Hängt der erste Prozessor, startet der Wachhund des Chipsatzes das Gerät nach 60 bis 120 Sekunden neu (`wachhund.rs`). Als Lebenszeichen gelten
 der Zeitgeber und jede fertige Anfrage an eine Platte, auch während der erste Prozessor nur auf den schreibenden wartet: Eine große
-Datei auf einem langsamen Stick ist kein Hänger. Wartet er auf einen, der hängt, startet das Gerät neu. Tastatur, Zeiger und Netz
-bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`proc/between.rs`).
+Datei auf einem langsamen Stick ist kein Hänger. Wartet er auf einen, der hängt, startet das Gerät neu.
+
+Tastatur, Zeiger und Netz liest der erste Prozessor bei jedem Takt. Hält ihn ein langer Systemaufruf auf, etwa weil er neben einem
+langsamen Stick auf die Sperre der Dateisysteme wartet, liest sie nach einem Takt ein anderer (`proc/between.rs`). Die längste Zeit, in
+der niemand las, steht als `takt_pause_us` in `/proc/ultar/zeitplan`, je eine für die letzten acht Spannen von zehn Sekunden. Hat kein
+anderer Prozessor Zeit, ist sie so lang wie das Schreiben eines Stücks; ein langsames Laufwerk bekommt deshalb kleinere Stücke, bis
+herunter zu 64 KiB (`fs_long.rs`).
+
+Von den Fäden eines Programms arbeitet im Kern immer nur einer (`paging/mark.rs`). Schreibt einer lange an einer Datei, wartet ein
+zweiter mit seinem Systemaufruf oder dem Zugriff auf eine fehlende Seite 0,3 ms auf seinem Prozessor und gibt ihn dann her: Er steht wie
+jeder bereite Faden vor dem Aufruf, bis er an der Reihe ist. Wer 2 ms gewartet hat, geht einem Faden vor, der einen langen Aufruf nach
+dem anderen macht, und dieser überlässt den anderen nach jedem davon ein Achtel der Zeit, solange sie etwas vorhaben. Ein Faden, der nur
+rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durch null) wartet auf der Stelle.
 
 ## Belegt und offen
 
@@ -154,9 +165,6 @@ bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`pr
 
 | Bekannte Lücke | Nummer |
 |---|---|
-| Speichert ein Faden lange, belegen die anderen Fäden seines Programms ihre Prozessoren mit Warten (N-137) | OFFEN-PLAN 3.32 |
-| Wartet der erste Prozessor auf die Sperre der Dateisysteme, stehen Zeiger und Netz bis zu 0,7 s (N-138) | OFFEN-PLAN 3.30 |
-| Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte: rund 15 ms je kleine Datei, der Baustein für Linux-Programme brauchte so 522 s (QEMU/KVM, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
