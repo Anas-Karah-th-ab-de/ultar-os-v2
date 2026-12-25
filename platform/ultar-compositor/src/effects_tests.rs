@@ -116,3 +116,17 @@ fn transformed_applies_only_what_is_active() {
     assert!(transformed(&v, 99, (1, 1), &frame).is_some());
     assert!(transformed(&v, 100, (1, 1), &frame).is_none());
 }
+
+#[test]
+fn a_dimmed_picture_is_darker_and_nothing_else_changes() {
+    assert_eq!(dimmed(0xffff_8000), 0xff5f_3000);
+    let v = Visual {
+        dim: true,
+        ..Visual::default()
+    };
+    let frame = gradient();
+    let shown = transformed(&v, 0, (0, 0), &frame).unwrap();
+    let dark = |(a, b): (&u32, &u32)| *b == dimmed(*a);
+    assert!(frame.data().iter().zip(shown.data()).all(dark));
+    assert!(transformed(&Visual::default(), 0, (0, 0), &frame).is_none());
+}

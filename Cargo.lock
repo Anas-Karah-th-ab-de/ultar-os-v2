@@ -1033,6 +1033,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "chrono-tz"
+version = "0.10.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6139a8597ed92cf816dfb33f5dd6cf0bb93a6adc938f11039f371bc5bcd26c3"
+dependencies = [
+ "chrono",
+ "phf 0.12.1",
+]
+
+[[package]]
 name = "cipher"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3420,6 +3430,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "icalendar"
+version = "0.17.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2fe2f2ca4a82ec12ebd129ca664030add9b80d17a2b79ce885884fefb1c650e6"
+dependencies = [
+ "chrono",
+ "iso8601",
+ "nom 8.0.0",
+ "nom-language",
+ "uuid",
+]
+
+[[package]]
 name = "icu_collections"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3690,6 +3713,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "37209be0ad225457e63814401415e748e2453a5297f9b637338f5fb8afa4ec00"
 dependencies = [
  "ipnet",
+]
+
+[[package]]
+name = "iso8601"
+version = "0.6.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ffd3254cf2b0fc53e38414bdba99719f3e269db8a6519731b68a3a90040c41b"
+dependencies = [
+ "nom 8.0.0",
 ]
 
 [[package]]
@@ -5170,6 +5202,15 @@ dependencies = [
 
 [[package]]
 name = "phf"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "913273894cec178f401a31ec4b656318d95473527be05c0752cc41cdc32be8b7"
+dependencies = [
+ "phf_shared 0.12.1",
+]
+
+[[package]]
+name = "phf"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1562dc717473dbaa4c1f85a36410e03c047b2e7df7f45ee938fbef64ae7fadf"
@@ -5233,6 +5274,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "phf_shared"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06005508882fb681fd97892ecff4b7fd0fee13ef1aa569f8695dae7ab9099981"
+dependencies = [
+ "siphasher",
 ]
 
 [[package]]
@@ -6101,6 +6151,19 @@ dependencies = [
  "g2p",
  "image",
  "lru",
+]
+
+[[package]]
+name = "rrule"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "720acfb4980b9d8a6a430f6d7a11933e701ebbeba5eee39cc9d8c5f932aaff74"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "log",
+ "regex",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -9391,6 +9454,8 @@ version = "0.9.10"
 dependencies = [
  "serde",
  "ultar-bus",
+ "ultar-i18n",
+ "ultar-ical",
  "ultar-service",
  "ultar-svckit",
 ]
@@ -9821,6 +9886,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "p256 0.14.0",
  "p384 0.14.0",
+ "png 0.17.16",
  "rsa 0.10.0",
  "rustix 1.1.6",
  "serde",
@@ -9915,6 +9981,17 @@ name = "ultar-i18n"
 version = "0.9.10"
 dependencies = [
  "ultar-brand",
+]
+
+[[package]]
+name = "ultar-ical"
+version = "0.9.10"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "icalendar",
+ "rrule",
+ "ultar-bus",
 ]
 
 [[package]]
@@ -10338,6 +10415,7 @@ name = "ultar-notifyd"
 version = "0.9.10"
 dependencies = [
  "ultar-bus",
+ "ultar-i18n",
  "ultar-service",
  "ultar-svckit",
 ]
@@ -10529,6 +10607,22 @@ name = "ultar-radio"
 version = "0.9.10"
 
 [[package]]
+name = "ultar-reader"
+version = "0.9.10"
+dependencies = [
+ "ultar-audio-stream",
+ "ultar-bus",
+ "ultar-compositor",
+ "ultar-hal",
+ "ultar-hal-linux",
+ "ultar-i18n",
+ "ultar-service",
+ "ultar-surface",
+ "ultar-svckit",
+ "ultar-ui",
+]
+
+[[package]]
 name = "ultar-remote"
 version = "0.9.10"
 dependencies = [
@@ -10620,6 +10714,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-look",
  "ultar-netui",
+ "ultar-pick",
  "ultar-place",
  "ultar-surface",
  "ultar-ui",
@@ -11031,6 +11126,7 @@ dependencies = [
  "encoding_rs",
  "image",
  "keepass",
+ "quick-xml 0.42.0",
  "rust-argon2",
  "rustix 1.1.6",
  "rustls",

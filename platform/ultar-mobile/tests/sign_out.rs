@@ -72,7 +72,7 @@ fn sign_in_of(s: &LockState, lang: Lang, name: &str) -> Built {
     let m = sample(true);
     let cover = Cover {
         now: m.now,
-        counts: Vec::new(),
+        waiting: Vec::new(),
         torch: None,
         apps: &apps,
         camera: false,

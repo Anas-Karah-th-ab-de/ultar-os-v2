@@ -174,6 +174,8 @@ pub trait Engine {
     fn answer_page(&mut self, request: u32, answer: &PageAnswer);
     /// An editing command for the tab's focused field or selection.
     fn edit(&mut self, tab: TabId, command: EditCommand);
+    /// Puts a text into the tab's focused field as a paste does.
+    fn insert(&mut self, tab: TabId, text: &str);
     /// Downloads an address of the tab's page (the context menu's "save picture"); it is
     /// reported like every download.
     fn download(&mut self, tab: TabId, url: &str);

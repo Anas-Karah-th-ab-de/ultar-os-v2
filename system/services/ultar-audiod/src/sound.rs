@@ -63,6 +63,8 @@ pub enum Cmd {
     Level(Vec<String>),
     /// The volume of an app (its holders) in per mille.
     AppVolume(Vec<crate::engine::Holder>, u16),
+    /// The outputs and the microphone beside the ones in use.
+    Routes(crate::engine::Routes),
     /// Play a clip.
     Clip {
         /// The number the answer carries.
@@ -494,6 +496,7 @@ fn apply(eng: &mut Engine, cmd: Cmd) {
         Cmd::Master(gain) => eng.set_master(gain),
         Cmd::Level(users) => eng.set_level_watch(users),
         Cmd::AppVolume(holders, gain) => eng.set_app_volume(&holders, gain),
+        Cmd::Routes(routes) => eng.set_routes(routes),
         Cmd::Clip {
             request,
             rate,

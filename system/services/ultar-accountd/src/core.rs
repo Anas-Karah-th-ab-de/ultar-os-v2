@@ -400,9 +400,14 @@ impl Accounts {
             auto_login: false,
         };
         let stored = self.edit(|s| s.users.push(record));
-        if stored.is_err() {
-            let _ = ports.credentials.remove(&c.name);
-            let _ = ports.homes.delete(&c.name);
+        match stored {
+            // the credential store has the account since a moment ago: what it told last does
+            // not name it yet (G1: "cannot sign in" stood at the user just added)
+            Ok(()) => self.known.iter_mut().for_each(|k| k.push(c.name.clone())),
+            Err(_) => {
+                let _ = ports.credentials.remove(&c.name);
+                let _ = ports.homes.delete(&c.name);
+            }
         }
         stored
     }

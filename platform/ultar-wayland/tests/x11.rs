@@ -49,7 +49,8 @@ fn lets_in(display: &str) -> bool {
     heard.is_ok() && answer != [0]
 }
 
-/// Another app beside the program, with its own window.
+/// Another app beside the program, with its own window (which does not take the keyboard from the
+/// one the person works in).
 fn other(h: &mut Harness) -> Peer {
     let mut peer = Peer::connect(&mut h.comp);
     peer.pump(&mut h.comp);
@@ -198,8 +199,6 @@ fn what_x11_programs_copy_and_paste_is_everybodys_clipboard() {
     assert!(copied, "xclip copies");
     h.pump(500);
     let mut peer = other(&mut h);
-    alt_tab(&mut h);
-    h.pump(200);
     let read = pasted(&mut h, &mut peer);
     let big = std::fs::read(home.join("big.txt")).unwrap();
     assert!(big.len() > 1_500_000, "{}", big.len());

@@ -64,6 +64,7 @@ pub fn show(d: &mut Desktop, card: Suggestion, now: u64) {
                 button(NO, "desk.helper.suggestion.no"),
             ],
         },
+        show: Default::default(),
     });
     if !d.values.dnd {
         d.notes.show_banner(NOTE, now);

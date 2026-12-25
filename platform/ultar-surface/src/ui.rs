@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::event::{Action, Event as UiEvent, Key, Modifiers, PointerButton};
 use ultar_ui::ui::Ui;
-use ultar_ui::{Direction, Point, Size};
+use ultar_ui::{Point, Size};
 
 /// Most unused key presses kept between two [`UiWindow::take_unhandled_keys`] calls.
 pub const MAX_UNHANDLED: usize = 64;
@@ -419,11 +419,9 @@ impl UiWindow {
         self.ui
             .set_size(Size::new(c.width as f32, c.height as f32))
             .map_err(|_| ClientError::InvalidSize)?;
-        self.ui.set_direction(if c.rtl {
-            Direction::Rtl
-        } else {
-            Direction::Ltr
-        });
+        // the direction is the language's the window speaks, never the compositor's (`c.rtl`):
+        // the two change at different moments, and a window may speak another language
+        self.ui.set_direction(self.ui.env().lang.direction());
         let (w, h) = device_size(c);
         let keep = self
             .canvas

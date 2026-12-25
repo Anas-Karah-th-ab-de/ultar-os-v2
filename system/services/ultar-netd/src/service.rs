@@ -299,8 +299,11 @@ impl NetService {
         let own = |i: &&Interface| crate::rules::local_only(self.rule(i));
         let local: Vec<&Interface> = list.iter().filter(own).collect();
         let everybody = |name: &str| !local.iter().any(|i| i.name == name);
-        let wired = now.ethernet.iter().filter(|l| l.state == LinkState::Connected);
-        let four = wired.filter(|l| everybody(&l.name)).flat_map(|l| l.dns.clone());
+        // (the servers of the network that carries the internet first)
+        let mut wired: Vec<&NetLink> = now.ethernet.iter().filter(|l| everybody(&l.name)).collect();
+        wired.retain(|l| l.state == LinkState::Connected);
+        wired.sort_by_key(|l| Some(&l.name) != chosen.as_ref());
+        let four = wired.iter().flat_map(|l| l.dns.clone());
         let six = list.iter().filter(|i| everybody(&i.name)).flat_map(crate::ipv6::dns);
         let wired_dns: Vec<String> = four.chain(six).collect();
         let names = local.iter().filter(|i| i.wireless).map(|i| i.name.clone());

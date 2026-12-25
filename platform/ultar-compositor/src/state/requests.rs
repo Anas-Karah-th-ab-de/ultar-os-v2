@@ -46,8 +46,9 @@ impl State {
             | Request::DetectOutputs
             | Request::ConfigurePointer { .. }
             | Request::ConfigureKeyRepeat { .. }
-            | Request::ConfigureIdle { .. }
-            | Request::ConfigureWindows { .. }
+            | Request::ConfigureIdle(_)
+            | Request::ConfigureWindows(_)
+            | Request::ConfigureDwell { .. }
             | Request::ConfigureKeyHelpers { .. }
             | Request::ConfigureKeyboard { .. }) => self.output_request(client, r),
             r @ (Request::ConfigureVisual { .. }
@@ -56,6 +57,7 @@ impl State {
             | Request::ConfigureAppLook(_)
             | Request::MarkWindow { .. }
             | Request::SensorMarks { .. }) => self.visual_request(client, r),
+            Request::KeepAwake { surface, on } => self.keep_awake(client, surface, on),
             Request::Hello { app_id, .. } => {
                 self.hello(client, app_id);
                 Ok(())
@@ -69,17 +71,7 @@ impl State {
                 self.destroy_surface(key);
                 Ok(())
             }
-            Request::SetTitle { surface, title } => {
-                let key = self.own_surface(client, surface)?;
-                if let Some(s) = self.surface_mut(key) {
-                    s.title = super::text::clean_title(&title);
-                }
-                if let Some(i) = self.window_index(key) {
-                    let f = self.windows[i].frame;
-                    self.damage_logical(Rect::new(f.x, f.y, f.w, crate::decor::TITLEBAR));
-                }
-                Ok(())
-            }
+            Request::SetTitle { surface, title } => self.set_title(client, surface, &title),
             Request::SetSizeLimits { surface, min, max } => {
                 let key = self.own_surface(client, surface)?;
                 let clamp = |(w, h): (u32, u32)| (w.min(MAX_SIDE), h.min(MAX_SIDE));
@@ -97,6 +89,18 @@ impl State {
             }
             other => self.apply_buffers(client, other),
         }
+    }
+
+    fn set_title(&mut self, client: ClientId, surface: SurfaceId, title: &str) -> Outcome {
+        let key = self.own_surface(client, surface)?;
+        if let Some(s) = self.surface_mut(key) {
+            s.title = super::text::clean_title(title);
+        }
+        if let Some(i) = self.window_index(key) {
+            let f = self.windows[i].frame;
+            self.damage_logical(Rect::new(f.x, f.y, f.w, crate::decor::TITLEBAR));
+        }
+        Ok(())
     }
 
     /// A client said who it is: it is welcomed with the state it needs.
@@ -213,8 +217,6 @@ impl State {
                 self.set_state_by(index, state, None, false);
                 Ok(())
             }
-            Request::ClientHeader { surface, on } => self.client_header(client, surface, on),
-            Request::PickerFrame { surface, ticket } => self.picker_frame(client, surface, ticket),
             Request::SetCursorShape { surface, shape } => {
                 self.set_cursor_shape(client, surface, shape)
             }
@@ -224,6 +226,8 @@ impl State {
 
     fn apply_input(&mut self, client: ClientId, request: Request) -> Outcome {
         match request {
+            Request::ClientHeader { surface, on } => self.client_header(client, surface, on),
+            Request::PickerFrame { surface, ticket } => self.picker_frame(client, surface, ticket),
             Request::Move { surface, serial } => {
                 self.start_move_request(client, surface, serial, None)
             }

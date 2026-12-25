@@ -3,7 +3,7 @@
 use ultar_look::keys;
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 47] = [
+pub const FOLLOWED: [&str; 48] = [
     "region.language",
     "region.first_weekday",
     keys::THEME_EFFECTIVE,
@@ -46,6 +46,7 @@ pub const FOLLOWED: [&str; 47] = [
     "desktop.icons.size",
     "desktop.icons.start_corner",
     "desktop.metrics.enabled",
+    "workspaces.mode",
     "assistant.incognito",
     "assistant.act",
     "assistant.figure",

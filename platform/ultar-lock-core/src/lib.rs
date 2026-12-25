@@ -17,6 +17,7 @@
 pub mod access;
 pub mod auto_login;
 pub mod emergency;
+pub mod notes;
 pub mod prefs;
 mod session;
 
@@ -100,8 +101,8 @@ pub struct LockState {
     pub caps_lock: bool,
     /// Keyboard layouts and the active one.
     pub layouts: (Vec<String>, u8),
-    /// Notifications per app (no content on the lock screen).
-    pub notes: Vec<(String, usize)>,
+    /// Notifications per app, with a text only where the person allows it.
+    pub notes: Vec<notes::Waiting>,
     /// What the system services offer the lock screen (power off, the playing medium).
     pub svc: LockServices,
     /// login.access: the accessibility menu and its values.

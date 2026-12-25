@@ -166,8 +166,8 @@ fn echo_of(x: &[f32], room: &[(usize, f32)]) -> Vec<f32> {
 
 /// One of the sentences the voice service is tested with (16 kHz, mono, 16 bit).
 fn sentence(name: &str) -> Vec<f32> {
-    let services = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
-    let file = format!("{services}/ultar-voiced/tests/fixtures/{name}.wav");
+    let tests = concat!(env!("CARGO_MANIFEST_DIR"), "/../ultar-voiced/tests");
+    let file = format!("{tests}/fixtures/{name}.wav");
     let bytes = std::fs::read(file).expect("a fixture of ultar-voiced");
     let at = bytes.windows(4).position(|w| w == b"data").unwrap() + 8;
     let samples = bytes[at..].chunks_exact(2);

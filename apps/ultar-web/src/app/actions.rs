@@ -1,9 +1,11 @@
 //! The clicks of the window (docs/ui/CLICKS.md, `browser.*`) and of the browser menu.
 
 use super::{AppError, Browser};
+use crate::chrome::library::Shelf;
 use crate::chrome::panels::{
-    self, MENU_BOOKMARK, MENU_DOWNLOADS, MENU_HISTORY_CLEAR, MENU_NEW_TAB, MENU_PASSWORDS,
-    MENU_PRIVATE, MENU_SETTINGS, MENU_SITE, MENU_ZOOM_IN, MENU_ZOOM_OUT, MENU_ZOOM_RESET,
+    self, MENU_ALL_BOOKMARKS, MENU_ALL_HISTORY, MENU_BOOKMARK, MENU_DOWNLOADS, MENU_HISTORY_CLEAR,
+    MENU_NEW_TAB, MENU_PASSWORDS, MENU_PRIVATE, MENU_SETTINGS, MENU_SITE, MENU_ZOOM_IN,
+    MENU_ZOOM_OUT, MENU_ZOOM_RESET,
 };
 use crate::chrome::Act;
 use crate::engine::WebEngine;
@@ -20,9 +22,19 @@ impl<E: WebEngine> Browser<E> {
             if self.closed {
                 break;
             }
-            if let ActionKind::MenuChosen(id) = action.kind {
-                self.menu_chosen(id)?;
-                continue;
+            match action.kind {
+                ActionKind::MenuChosen(id) => {
+                    if !self.library_chosen(action.node, id)? {
+                        self.menu_chosen(id)?;
+                    }
+                    continue;
+                }
+                // the only message with a button: a bookmark was removed
+                ActionKind::ToastAction(_) => {
+                    self.undo_removed()?;
+                    continue;
+                }
+                _ => {}
             }
             if self.page_action(action)? {
                 continue;
@@ -220,6 +232,8 @@ impl<E: WebEngine> Browser<E> {
             id if id >= super::page_context::CONTEXT_BASE => self.context_chosen(id),
             MENU_HISTORY_CLEAR => self.clear_history(),
             MENU_BOOKMARK => self.toggle_bookmark(),
+            MENU_ALL_HISTORY => self.open_library(Shelf::History),
+            MENU_ALL_BOOKMARKS => self.open_library(Shelf::Bookmarks),
             MENU_ZOOM_OUT => self.zoom(Some(false)),
             MENU_ZOOM_RESET => self.zoom(None),
             MENU_ZOOM_IN => self.zoom(Some(true)),

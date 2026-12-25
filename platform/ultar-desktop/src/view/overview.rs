@@ -106,6 +106,9 @@ fn strip(view: &mut View, root: NodeId, d: &Desktop) -> Result<(), UiError> {
         let id = view.ui.add(row, card)?;
         view.mark(id, Target::Workspace(u32::from(i)));
     }
+    if d.prefs.workspaces_fixed {
+        return Ok(());
+    }
     // "New workspace": only while the compositor can add one (and knows workspaces).
     let new = Brick::new(
         BrickKind::WorkspaceCard {

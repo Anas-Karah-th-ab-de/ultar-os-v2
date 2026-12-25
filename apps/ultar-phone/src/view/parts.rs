@@ -133,6 +133,12 @@ pub(crate) fn dialogs(b: &mut Builder<'_>, root: NodeId, model: &Model) -> Resul
     Ok(())
 }
 
+/// The row of buttons at the end of a dialog: on a phone the words of a language can need a
+/// second line.
+pub(crate) fn dialog_buttons() -> Flex {
+    Flex::row().gap(Space::S8).main(MainAlign::End).wrap()
+}
+
 /// The cancel button of `dialog` (also what Escape does).
 pub(crate) fn cancel(
     b: &mut Builder<'_>,
@@ -162,11 +168,7 @@ fn device_ids(b: &mut Builder<'_>, root: NodeId, ids: &DeviceIds) -> Result<Node
     if let Some(serial) = &ids.serial {
         id_line(b, d, "phone.ids.serial", Label::data(serial))?;
     }
-    let row = b.flex(
-        d,
-        Flex::row().gap(Space::S8).main(MainAlign::End),
-        Sizing::AUTO,
-    )?;
+    let row = b.flex(d, dialog_buttons(), Sizing::AUTO)?;
     let close = Button::new(Label::key("phone.ids.close"));
     let close = b.click(row, close, Sizing::AUTO, Click::CloseDialog)?;
     b.ui.set_cancel_action(d, Some(close))?;
