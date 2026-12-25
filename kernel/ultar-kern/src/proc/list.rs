@@ -221,7 +221,7 @@ impl Kids {
         }
         let list = crate::heap::kernel(|| crate::mem::try_with_capacity(ps.len()));
         Kids(list.map(|mut v| {
-            v.extend(ps.iter().filter(|p| leads(p) && p.ppid != 0).map(|p| (p.ppid, p.pid, matches!(p.state, State::Zombie(_)))));
+            v.extend(ps.iter().filter(|p| leads(p) && p.ppid != 0).map(|p| (p.ppid, p.pid, p.ended().is_some())));
             v.sort_unstable();
             v
         }))
@@ -239,7 +239,7 @@ impl Kids {
         let found = match &self.0 {
             Some(v) => v[v.partition_point(|x| x.0 < me)..].iter().take_while(|x| x.0 == me).any(|x| ended(x.1, x.2)),
             // (no memory for the list: the table itself)
-            None => ps.iter().filter(|p| leads(p) && p.ppid == me).any(|p| ended(p.pid, matches!(p.state, State::Zombie(_)))),
+            None => ps.iter().filter(|p| leads(p) && p.ppid == me).any(|p| ended(p.pid, p.ended().is_some())),
         };
         found || none
     }
