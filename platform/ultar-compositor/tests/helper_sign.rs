@@ -94,11 +94,7 @@ fn no_glow_around_a_system_dialog_or_on_a_locked_screen_and_no_app_sets_it() {
     system.send(&Request::DestroySurface { surface: dialog });
     system.pump(&mut comp);
     assert_eq!(comp.state.glow(), Some(ColorRole::Accent), "it goes on");
-    system.send(&Request::CreateSurface {
-        surface: SurfaceId(2),
-        role: Role::Lock,
-    });
-    system.pump(&mut comp);
+    system.window_role(&mut comp, 2, Role::Lock, GREY);
     assert!(comp.state.locked() && comp.state.glow().is_none());
     let mut app = Peer::hello_as(&mut comp, APP_UID);
     app.send(&Request::HelperSign(HelperSign::Glow(Glow::Off)));

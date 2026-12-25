@@ -235,11 +235,7 @@ fn only_the_shell_asks_never_while_locked_and_a_system_dialog_has_no_place() {
         assert_eq!(app.error(), Some(ErrorCode::Permission));
         assert!(!app.events.iter().any(|e| matches!(e, Event::Places(_))));
     }
-    system.send(&Request::CreateSurface {
-        surface: SurfaceId(2),
-        role: Role::Lock,
-    });
-    system.pump(&mut comp);
+    system.window_role(&mut comp, 2, Role::Lock, 0x20_4060);
     assert!(comp.state.locked());
     put(&mut comp, &mut shell, wish);
     put(&mut comp, &mut shell, at(EDITOR, Spot::Full, 0, 0));
