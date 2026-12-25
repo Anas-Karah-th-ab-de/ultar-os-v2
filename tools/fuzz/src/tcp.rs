@@ -11,6 +11,7 @@
 //!   what was missing then takes at most;
 //! * 3 – segments at a receiver: what it reports are ranges it holds.
 
+#[cfg_attr(not(test), allow(dead_code))] // its `Dice` serves only the tests below
 #[path = "../../../drivers/kernel/tcp/tests/way/mod.rs"]
 pub(crate) mod way;
 
@@ -66,7 +67,7 @@ fn options(raw: &[u8]) {
     };
     let w = syn(&offer);
     let again = Options::parse(w.bytes());
-    assert!(w.bytes().len() % 4 == 0 && w.bytes().len() <= 40);
+    assert!(w.bytes().len().is_multiple_of(4) && w.bytes().len() <= 40);
     assert_eq!(
         (again.scale, again.sack_ok, again.stamp),
         (o.scale, o.sack_ok, o.stamp)
@@ -95,7 +96,7 @@ fn repeats(loss: &mut Loss, f: &Flight) {
 fn sender(mut i: Input) {
     const MAX: u32 = 1 << 20;
     let mut loss = Loss::new(MAX);
-    loss.agree(i.byte() % 4 != 0);
+    loss.agree(!i.byte().is_multiple_of(4));
     let una = i.word();
     let mut f = Flight {
         una,

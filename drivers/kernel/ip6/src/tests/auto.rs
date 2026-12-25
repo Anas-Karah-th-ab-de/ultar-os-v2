@@ -211,18 +211,18 @@ fn a_short_lifetime_does_not_end_an_address_at_once() {
 fn a_public_address_is_replaced_after_a_day() {
     let mut l = Link::up();
     let p = prefix(NET, 64, 0xc0, 7 * 86400, 7 * 86400);
-    l.advert("fe80::fe", 0, 9000, &[p.clone()]);
+    l.advert("fe80::fe", 0, 9000, std::slice::from_ref(&p));
     l.wait(DETECT);
     let old = l.public()[0];
     l.now += DAY;
-    l.advert("fe80::fe", 0, 9000, &[p.clone()]);
+    l.advert("fe80::fe", 0, 9000, std::slice::from_ref(&p));
     l.wait(DETECT);
     assert_eq!(l.public().len(), 2);
     let new = l.iface.source(a("2606::1"), l.now).unwrap();
     assert_ne!(new, old);
     // the old one ends, whatever the router says
     l.now += DAY / 2;
-    l.advert("fe80::fe", 0, 9000, &[p.clone()]);
+    l.advert("fe80::fe", 0, 9000, std::slice::from_ref(&p));
     l.now += DAY / 2;
     l.wait(0);
     assert_eq!(l.public(), [new]);

@@ -201,7 +201,7 @@ impl Mapping {
     }
     fn place(&self, lba: u64, len: usize) -> Result<u64> {
         let n = len as u64 / SECTOR;
-        if len as u64 % SECTOR != 0 || lba.checked_add(n).is_none_or(|end| end > self.sectors) {
+        if !(len as u64).is_multiple_of(SECTOR) || lba.checked_add(n).is_none_or(|end| end > self.sectors) {
             return Err(String::from("outside the encrypted area"));
         }
         Ok(self.first + lba)
@@ -439,7 +439,7 @@ pub fn control(text: &str) -> core::result::Result<(), i64> {
 
 fn open(l: Locked, off: &str, hex: &str) -> core::result::Result<(), i64> {
     let off: u64 = off.parse().map_err(|_| -EINVAL)?;
-    if off % SECTOR != 0 || off / SECTOR >= l.sectors || hex.len() != 128 {
+    if !off.is_multiple_of(SECTOR) || off / SECTOR >= l.sectors || hex.len() != 128 {
         return Err(-EINVAL);
     }
     let mut key = [0u8; 64];
@@ -459,7 +459,7 @@ fn open(l: Locked, off: &str, hex: &str) -> core::result::Result<(), i64> {
 
 /// Maps the data segment at byte `off` with `key` (wiped here) and mounts it as `/data`.
 fn open_key(l: Locked, off: u64, key: &mut [u8; 64]) -> core::result::Result<(), i64> {
-    if off % SECTOR != 0 || off / SECTOR >= l.sectors {
+    if !off.is_multiple_of(SECTOR) || off / SECTOR >= l.sectors {
         wipe(&mut key[..]);
         return Err(-EINVAL);
     }

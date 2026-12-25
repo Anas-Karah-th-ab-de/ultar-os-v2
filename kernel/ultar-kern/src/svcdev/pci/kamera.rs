@@ -205,7 +205,7 @@ fn deliver(c: &Camera, arg: u64) -> i64 {
     let Some(head) = with(|p| proc::read_user(p.space(), arg, 16)).flatten() else { return -EFAULT };
     let word = |at: usize| head.get(at..at + 8).map_or(0, |w| u64::from_le_bytes(w.try_into().unwrap_or([0; 8])));
     let (buf, len) = (word(0), word(8) as usize);
-    if len < 4 || len > MAX_PICTURE {
+    if !(4..=MAX_PICTURE).contains(&len) {
         c.refused.fetch_add(1, Ordering::Relaxed);
         return -EINVAL;
     }

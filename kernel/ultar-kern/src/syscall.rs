@@ -542,7 +542,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         268 | 452 => Res::Val(crate::perm::sys_chmod(a[0] as i32 as i64, a[1], a[2], if nr == 452 { a[3] } else { 0 })),
         74 | 75 => Res::Val(sys_fsync(a[0])),
         10 => Res::Val(sys_mprotect(a[0], a[1], a[2])),
-        149 | 150 | 151 | 152 => Res::Val(0),
+        149..=152 => Res::Val(0),
         273 if a[1] == proc::robust::HEAD => Res::Val(with(|p| p.robust = a[0]).map_or(-ESRCH, |()| 0)),
         273 => Res::Val(-EINVAL),
         28 => Res::Val(sys_madvise(a[0], a[1], a[2])),
@@ -1109,7 +1109,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 } else if !ready(8) {
                     Src::Err(-EFAULT)
                 } else {
-                    let n = if iv > 0 { 1 + (now - dl) / iv } else { 1 };
+                    let n = 1 + (now - dl).checked_div(iv).unwrap_or(0);
                     st.0 = if iv > 0 { dl + n * iv } else { 0 };
                     Src::Data(n.to_le_bytes().to_vec())
                 }
@@ -1590,9 +1590,10 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
     .flatten();
     let Some(alt) = alt else { return -ESPIPE };
     let r = sys_write(fd, buf, n);
-    with(|p| match p.fd(fd).map(|d| &mut d.kind) {
-        Some(FdKind::File { of, .. }) => of.set_pos(alt),
-        _ => {}
+    with(|p| {
+        if let Some(FdKind::File { of, .. }) = p.fd(fd).map(|d| &mut d.kind) {
+            of.set_pos(alt);
+        }
     });
     r
 }
@@ -1768,10 +1769,12 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 Ok(k) => k,
                 Err(e) => return e,
             },
-            "fb0" | "fb1" | "fb2" | "fb3" => match { let i = d.as_bytes()[2] - b'0'; if acc == 0 { crate::eingabe::FbFd::lesend(i) } else { crate::eingabe::FbFd::neu(i) } } {
-                Some(f) => FdKind::Fb(Arc::new(f)),
-                None => return -19,
-            },
+            "fb0" | "fb1" | "fb2" | "fb3" => {
+                let i = d.as_bytes()[2] - b'0';
+                let fb = if acc == 0 { crate::eingabe::FbFd::lesend(i) } else { crate::eingabe::FbFd::neu(i) };
+                let Some(f) = fb else { return -19 };
+                FdKind::Fb(Arc::new(f))
+            }
             "input/event0" | "input/event1" | "input/usb" => {
                 let Some(art) = path.rsplit('/').next().and_then(crate::input::parse) else { return -ENOENT };
                 FdKind::Eingabe(Arc::new(if acc == 1 { crate::eingabe::EingabeFd::schreibend(art) } else { crate::eingabe::EingabeFd::neu(art) }))
@@ -1989,7 +1992,7 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
     let b = with(|p| {
         let d = p.fd(fd)?;
         Some(match &d.kind {
-            FdKind::Console => Ok(stat_buf(0o020620, 0, 3, (136 << 8) | 0)),
+            FdKind::Console => Ok(stat_buf(0o020620, 0, 3, 136 << 8)),
             FdKind::Null | FdKind::Zero | FdKind::Random => Ok(stat_buf(0o020666, 0, 4, (1 << 8) | 3)),
             // renamed since it was opened: the entry it is now
             FdKind::File { of, .. } => Err((of.node().last(), 0o100755, of.len())),
@@ -2332,7 +2335,7 @@ fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
         return -EXDEV;
     }
     let owner = fs::disk_link(&ol.host).map_or((0, 0), |(_, uid, gid)| (uid, gid));
-    if matches!(fs::stat(&nl.host), Some((1, _))) && link_at(&nl).is_none() {
+    if matches!(fs::stat(&nl.host), Some((1, _))) && link_at(nl).is_none() {
         return -EISDIR;
     }
     // (a file that stood there is replaced, not written through the link later: ofile/node.rs)
@@ -3214,7 +3217,7 @@ fn fd_events(p: &mut Proc, fd: i64, ev: u32, inp: bool, pending: u64) -> u32 {
         FdKind::Kamera(k) => r(crate::svcdev::kamera::ready(k)),
         FdKind::Fb(_) => w(true),
         // the kernel's log tells of new lines (POLLPRI; ofile/made.rs)
-        FdKind::File { of, .. } => ev & 5 | (ev & 2) * of.log_grew() as u32,
+        FdKind::File { of, .. } => (ev & 5) | ((ev & 2) * of.log_grew() as u32),
         _ => ev & 5,
     }
 }
@@ -4177,8 +4180,11 @@ fn sys_recvfrom(fd: u64, buf: u64, len: u64, flags: u64, addr: u64, lenp: u64) -
     sock_recv(id, buf, len, flags, addr, lenp)
 }
 
+/// Die Teile eines iovec: Adresse und Länge
+type Teile = Vec<(u64, u64)>;
+
 /// msghdr lesen: (Name, Namenslänge, iovec-Liste)
-fn msghdr(m: u64) -> Option<(u64, u64, Vec<(u64, u64)>)> {
+fn msghdr(m: u64) -> Option<(u64, u64, Teile)> {
     let b = get(m, 56)?;
     let r = |o: usize| crate::le::u64_at(&b, o);
     Some((r(0)?, r(8)? & 0xffff_ffff, iov(r(16)?, r(24)?)))
@@ -4988,10 +4994,10 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             prctl: p.prctl,
         }))
         })
-        .and_then(|(seen, child)| {
+        .map(|(seen, child)| {
             // the box is the child's (charged to its group); the process table is the kernel's
             let boxed = crate::heap::scope(res, || alloc::boxed::Box::new(child));
-            Ok((seen, boxed))
+            (seen, boxed)
         })
     });
     let (seen, child) = match child {
@@ -5028,9 +5034,12 @@ fn sys_execve(f: &mut TrapFrame, path: u64, argv: u64, envp: u64) -> i64 {
     }
 }
 
+/// Where it lies, what is in it, its arguments.
+type Program = (Loc, Arc<Vec<u8>>, Vec<String>);
+
 /// The program `execve(path, argv)` runs, with its arguments: the file itself or, for a script, its interpreter
 /// (script.rs – which hears the script's name as the caller gave it, not the resolved one).
-fn program(mut path: String, mut argv: Vec<String>) -> Result<(Loc, Arc<Vec<u8>>, Vec<String>), i64> {
+fn program(mut path: String, mut argv: Vec<String>) -> Result<Program, i64> {
     for _ in 0..=crate::script::DEEPEST {
         // looked up in the caller's view; `host` is its place in the kernel's tree
         let loc = locate(-100, &path, true)?;

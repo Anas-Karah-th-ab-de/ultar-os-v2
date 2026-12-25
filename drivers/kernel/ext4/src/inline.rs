@@ -45,7 +45,7 @@ fn attrs(raw: &[u8]) -> Option<(usize, Vec<Attr>)> {
     while num(raw, at, 4)? != 0 {
         let (name, kind) = (num(raw, at, 1)?, num(raw, at + 1, 1)? as u8);
         let (offset, elsewhere, len) = (num(raw, at + 2, 2)?, num(raw, at + 4, 4)?, num(raw, at + 8, 4)?);
-        let end = at + (ENTRY + name + 3 & !3);
+        let end = at + ((ENTRY + name + 3) & !3);
         let value = if len == 0 { first..first } else { first + offset..(first + offset).checked_add(len)? };
         let data = (kind, raw.get(at + ENTRY..at + ENTRY + name)?) == DATA;
         // (a value in an inode of its own: `ea_inode`, never the content of a file)
@@ -80,7 +80,7 @@ pub fn take_out(raw: &mut [u8]) -> Option<()> {
     let kept: Vec<(Vec<u8>, Vec<u8>)> =
         all.into_iter().filter(|a| !a.data).map(|a| (raw[a.at].to_vec(), raw[a.value].to_vec())).collect();
     // (values that lie over each other take more room one after the other)
-    let need = kept.iter().map(|(entry, value)| entry.len() + (value.len() + 3 & !3)).sum::<usize>();
+    let need = kept.iter().map(|(entry, value)| entry.len() + ((value.len() + 3) & !3)).sum::<usize>();
     if need + 4 > raw.len() - first {
         return None;
     }
@@ -91,7 +91,7 @@ pub fn take_out(raw: &mut [u8]) -> Option<()> {
     for (entry, value) in kept {
         raw[at..at + entry.len()].copy_from_slice(&entry);
         if !value.is_empty() {
-            end -= value.len() + 3 & !3;
+            end -= (value.len() + 3) & !3;
             raw[end..end + value.len()].copy_from_slice(&value);
             raw[at + 2..at + 4].copy_from_slice(&((end - first) as u16).to_le_bytes());
         }

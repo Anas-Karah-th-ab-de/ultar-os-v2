@@ -22,7 +22,7 @@ fn pattern_a(x: u32, _y: u32, w: u32) -> u32 {
 }
 
 fn pattern_b(x: u32, y: u32) -> u32 {
-    if (x / 64 + y / 64) % 2 == 0 {
+    if (x / 64 + y / 64).is_multiple_of(2) {
         0x20_40_80
     } else {
         0xe0_c0_10

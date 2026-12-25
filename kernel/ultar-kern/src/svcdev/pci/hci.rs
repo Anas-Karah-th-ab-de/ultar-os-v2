@@ -245,7 +245,7 @@ fn pair(arg: u64) -> Option<(u64, usize)> {
 
 fn deliver(c: &Controller, arg: u64) -> i64 {
     let Some((buf, len)) = pair(arg) else { return -EFAULT };
-    if len < 3 || len > 1 + 4 + bt::MAX_ACL_DATA {
+    if !(3..=1 + 4 + bt::MAX_ACL_DATA).contains(&len) {
         c.refused.fetch_add(1, Ordering::Relaxed);
         return -EINVAL;
     }

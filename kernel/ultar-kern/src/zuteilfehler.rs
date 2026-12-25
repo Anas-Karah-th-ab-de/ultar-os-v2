@@ -57,7 +57,7 @@ pub fn jetzt() -> bool {
     }
     ASKED.fetch_add(1, Ordering::Relaxed);
     let x = STATE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |x| Some(step(x))).unwrap_or(1);
-    if step(x) % n != 0 {
+    if !step(x).is_multiple_of(n) {
         return false;
     }
     INJECTED.fetch_add(1, Ordering::Relaxed);

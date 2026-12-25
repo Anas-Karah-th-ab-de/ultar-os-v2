@@ -58,6 +58,7 @@ images.show.end = إنهاء عرض الشرائح
 images.show.time = مدة عرض الصورة
 images.show.none = لا توجد صورة يمكن عرضها
 images.show.seconds = {count ->
+    [zero] لا ثوانٍ
     [one] ثانية واحدة
     [two] ثانيتان
     [few] {count} ثوانٍ

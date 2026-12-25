@@ -3,6 +3,7 @@
 //! - FAT32/FAT16 lesen (lange Dateinamen) – Startpartition `ULTAR-EFI` oder ein ganzer FAT-Datenträger.
 //! - Arbeitsspeicher-Schicht: neue/geänderte Dateien landen im RAM (nicht dauerhaft) und überdecken FAT.
 //! - Geräte: /dev/null, /dev/zero, /dev/tty, /dev/console, /dev/urandom.
+//!
 //! Ein Dateibaum: Pfade werden zuerst im RAM, dann auf FAT gesucht.
 
 use crate::driver::BLOCK;
@@ -108,6 +109,7 @@ struct Fat {
     overwrite: bool,
 }
 
+#[allow(clippy::large_enum_variant)] // a handful of mounts at most; a box would cost every access a step
 enum Mnt {
     Fat(Fat),
     /// exFAT, read-only (`fs_exfat`)

@@ -113,8 +113,10 @@ const MEDIUM_PART: &str = "ULTAR-INSTALL";
 pub const MEDIUM_NODE: &str = "ultar/medium";
 /// Directory of the target disks below `/dev/`.
 pub const DISK_DIR: &str = "ultar/disk";
-/// Installer mode: the medium's disk and the target disks (node name, whole disk).
-static INSTALLER: Mutex<Option<(usize, Vec<(String, Part)>)>> = Mutex::new(None);
+/// The medium's disk and the target disks (node name, whole disk).
+type Offered = (usize, Vec<(String, Part)>);
+/// Installer mode: what it runs from and may write to.
+static INSTALLER: Mutex<Option<Offered>> = Mutex::new(None);
 
 fn read_sectors(disk: usize, lba: u64, count: usize, ss: usize) -> Option<Vec<u8>> {
     let mut buf = crate::trybuf::try_vec(count * ss)?;
@@ -381,7 +383,7 @@ fn write_at(part: &Part, off: u64, data: &[u8]) -> Result<usize, i64> {
     let ss = part.sector_size;
     let mut buf = crate::trybuf::try_vec(count * ss).ok_or(-ENOSPC)?;
     // partial first/last sector: read-modify-write
-    if skip != 0 || len % ss != 0 {
+    if skip != 0 || !len.is_multiple_of(ss) {
         let tail = (count - 1) * ss;
         for (sector, at) in [(first, 0), (first + count as u64 - 1, tail)] {
             let edge = &mut buf[at..at + ss];

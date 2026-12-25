@@ -28,21 +28,23 @@ const MSI_ADDRESS_BASE: u32 = 0xfee0_0000;
 const PCI_CAP_MSI: u8 = 0x05;
 const PCI_CAP_MSIX: u8 = 0x11;
 
+/// Ein Handler: bekommt den Vektor, auf dem die Unterbrechung kam.
+type Handler = fn(u8);
 /// Je Pool-Vektor: der registrierte Handler. Er bekommt seinen eigenen Vektor übergeben, damit ein
 /// Treiber mit mehreren Warteschlangen (NVMe, 10G) erkennt, welche Warteschlange ihn geweckt hat.
 /// Die Zustellung nimmt die Sperre im Interrupt; wer sie sonst nimmt, sperrt deshalb die Unterbrechungen
 /// ([`table`]): beim Start und in der Hauptschleife von Kern 0 laufen Treiber mit offenen Unterbrechungen, und
 /// eine, die denselben Kern mitten in der Vergabe träfe, wartete für immer auf ihn (OFFEN-PLAN 4.7b).
-static HANDLERS: Mutex<[Option<fn(u8)>; POOL_LEN]> = Mutex::new([None; POOL_LEN]);
+static HANDLERS: Mutex<[Option<Handler>; POOL_LEN]> = Mutex::new([None; POOL_LEN]);
 
 /// Runs `f` on the table with interrupts off on this core (see [`HANDLERS`]).
-fn table<R>(f: impl FnOnce(&mut [Option<fn(u8)>; POOL_LEN]) -> R) -> R {
+fn table<R>(f: impl FnOnce(&mut [Option<Handler>; POOL_LEN]) -> R) -> R {
     crate::apic::without_interrupts(|| f(&mut HANDLERS.lock()))
 }
 
 /// Nächster zu vergebender Index (einfacher fortlaufender Zeiger, es werden nie welche frei, außer
 /// ein Gerät gibt sie beim Abbau zurück – dann bleibt die Lücke bis zum nächsten Rundlauf).
-fn find_free(table: &[Option<fn(u8)>; POOL_LEN]) -> Option<usize> {
+fn find_free(table: &[Option<Handler>; POOL_LEN]) -> Option<usize> {
     table.iter().position(|h| h.is_none())
 }
 

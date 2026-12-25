@@ -47,6 +47,8 @@ root rm -rf /data/ultar/appdata/backup /media/*/Ultar-Backup*; rm -f /media/*/pe
 app backup
 foto anfang
 klick =Sicherung einrichten
+# (mit vielen Laufwerken stehen die Felder erst im großen Fenster auf dem Bildschirm)
+taste super+hoch
 warte Passphrase wiederholen :: 60
 # die letzte Partition des Sticks ist die große; ihr Name steht über der Größe
 klick frei #-1

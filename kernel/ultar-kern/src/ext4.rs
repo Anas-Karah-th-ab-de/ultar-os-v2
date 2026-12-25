@@ -5,7 +5,7 @@
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
-use ultar_ext4::{dirent, htree, Extent, Runs};
+use ultar_ext4::{dirent, htree, Extent};
 
 mod dx;
 mod find;
@@ -139,6 +139,7 @@ pub struct Layout {
     /// Bytes of a block (1024 to 4096: a page holds whole blocks).
     pub block: u64,
     /// Its blocks stay its reader's while this lives.
+    #[allow(dead_code)] // kept for what it holds, never looked at
     pub hold: hold::Hold,
 }
 

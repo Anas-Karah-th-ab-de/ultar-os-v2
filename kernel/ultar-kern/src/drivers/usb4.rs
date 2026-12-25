@@ -56,7 +56,7 @@ pub(super) struct Mmio {
 
 impl Mmio {
     fn ok(&self, off: u32, n: u64) -> bool {
-        (off as u64) % n == 0 && off as u64 + n <= self.size
+        (off as u64).is_multiple_of(n) && off as u64 + n <= self.size
     }
 }
 

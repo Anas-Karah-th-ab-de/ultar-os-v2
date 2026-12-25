@@ -176,7 +176,7 @@ impl NetDev for Karte {
         self.rufe = self.rufe.wrapping_add(1);
         let rufe = self.rufe;
         let nachsehen = self.nic(|n| {
-            let ohne = n.meldung.is_none() && rufe % OHNE_MELDUNG == 0;
+            let ohne = n.meldung.is_none() && rufe.is_multiple_of(OHNE_MELDUNG);
             core::mem::take(&mut n.nachsehen) || ohne
         });
         {

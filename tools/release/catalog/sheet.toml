@@ -27,7 +27,7 @@ id = "files"
 [app.permissions.reason]
 ar = "يفتح ملفاتك ويحفظها في الأماكن التي سمحت بها"
 en = "Opens and saves your files in the places you allowed"
-de = "Öffnet und speichert Ihre Dateien an den freigegebenen Orten"
+de = "Öffnet und speichert deine Dateien an den freigegebenen Orten"
 [[app.permissions]]
 id = "background"
 [app.permissions.reason]

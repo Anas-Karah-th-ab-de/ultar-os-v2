@@ -3,7 +3,7 @@
 //! points every requester id at its domain (every id without a device of the scan at the shared
 //! domain, its interrupts aborted).
 
-use super::super::domains::{checked_edges, normalized, space_of};
+use super::super::domains::{checked_edges, normalized, space_of, Runs};
 use super::super::tables::{build_slpt, ram_regions};
 use super::super::{zero_page, Domain, DOMAINS, LEVELS, SHARED};
 use super::{hw, irq, requester, write_dte, ALIAS_LOCKED};
@@ -85,7 +85,7 @@ fn device_domains(
     regions: &[hw::Region],
     devs: &[crate::pci::PciDev],
     levels: u32,
-) -> Option<Vec<(Domain, Vec<(u64, u64)>)>> {
+) -> Option<Vec<(Domain, Runs)>> {
     let mut out = Vec::new();
     for (i, d) in devs.iter().enumerate() {
         let Some(did) = ultar_iommu::device_domain(i, DOMAIN_IDS) else {
