@@ -16,6 +16,7 @@ use ultar_bus::messages::audio::AudioState;
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::device_service as dev;
 use ultar_bus::messages::display_service as disp;
+use ultar_bus::messages::docsign::{ForgetProvider, PROVIDER_SETTING};
 use ultar_bus::messages::launcher::LocalesChanged;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::settings::{
@@ -160,6 +161,11 @@ impl SettingsPort for BusSettings {
             Err(e) => e.text().key,
         };
         eprintln!("ultar-settings: set {key} {verdict}");
+        if result.is_ok() && key == PROVIDER_SETTING {
+            // entered, also once more: the next time stamp may lead to another authority
+            let told = call(&self.client, &ForgetProvider {}, CALL_TIMEOUT).is_ok();
+            eprintln!("ultar-settings: signing service told of the provider: {told}");
+        }
         result
     }
 

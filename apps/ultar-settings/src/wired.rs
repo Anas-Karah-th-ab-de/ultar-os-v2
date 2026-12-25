@@ -292,6 +292,9 @@ pub const WIRED: &[(&str, &str)] = &[
     // PDF reader's list. Off forgets them.
     ("privacy.file_history", "shell + launcher + files + pdf"),
     ("privacy.clipboard_history", "shell"),
+    // The provider of time stamps for digital signatures: the signing service asks it for each
+    // signature the person makes in the PDF reader.
+    ("privacy.time_stamp", "docsignd + stampd"),
     ("bar.displays", "shell"),
     // the profile of each display (`display.<id>.color_profile`) is used or not
     ("colour.management", "displayd + compositor"),

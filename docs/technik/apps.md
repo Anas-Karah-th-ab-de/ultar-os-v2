@@ -87,6 +87,18 @@ Apps mit „Drucken“ setzen die Seiten selbst (`apps/ultar-printing`) und reic
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-print -p ultar-printing`); am Gerät offen (OFFEN-PLAN 11.20).
 
+### Digital signieren
+
+Der PDF-Leser hält keinen Schlüssel: Er schickt `ultar-docsignd` nur die Prüfsumme des Dokuments, die Person bestätigt im Systemfenster.
+
+| Teil | Umsetzung |
+|---|---|
+| Schlüssel | je Person einer (ECDSA P-256), beim ersten Ja erzeugt, nur im Ordner des Dienstes; der Dienst hat kein Netz |
+| Zeitstempel | Einstellung `privacy.time_stamp` je Person, ausgeliefert leer: dann ohne Zeitstempel, und der Leser sagt es. Den Weg ins Netz hat `ultar-stampd`; hinaus geht nur eine Anfrage nach RFC 3161 |
+| Wem geglaubt wird | Die Person trägt nur die Adresse ein. Die Stelle, zu der die erste Antwort führt, merkt sich der Dienst; führt eine spätere woandershin, bleibt die Signatur ohne Zeitstempel, bis die Adresse neu eingetragen ist (`docsign.forget_provider`) |
+
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-docsign`, Prüfpartner und eine Antwort von OpenSSL); gegen einen echten Anbieter noch nicht gelaufen.
+
 ### Dokument und Tabelle
 
 `ultar-doc` und `ultar-sheet` lesen und schreiben Word- und Excel-Dateien mit eigenem Code (`apps/ultar-office`). Sie gehören zum

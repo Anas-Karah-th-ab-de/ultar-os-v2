@@ -362,6 +362,8 @@ settings.privacy.auto_clean.temp.label = Temporäre Dateien automatisch löschen
 settings.privacy.auto_clean.temp.desc = Alte temporäre Dateien automatisch löschen
 settings.privacy.auto_clean.after_days.label = Löschen nach
 settings.privacy.auto_clean.after_days.desc = Tage, die Dateien bleiben, bevor sie automatisch gelöscht werden
+settings.privacy.time_stamp.label = Zeitstempel für digitale Signaturen
+settings.privacy.time_stamp.desc = Adresse deines Anbieters, beginnt mit https:// oder http://. Er erhält nur eine Prüfsumme der Signatur, nie das Dokument. Leer: ohne Zeitstempel
 
 settings.account.calls.label = Ultar-Anrufe annehmen
 settings.account.calls.desc = Anrufe an deine Ultar-Nummer auf diesem Gerät annehmen

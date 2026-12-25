@@ -56,6 +56,12 @@ fn text_formats_of_values_people_type() {
         (TextFormat::Path.name(), TextFormat::File.name()),
         ("path", "file")
     );
+    check_format(
+        TextFormat::Web,
+        &["", "https://stamp.example/tsr", "http://stamp.example:3161"],
+        &["stamp.example", "ftp://stamp.example", "https://a b", " "],
+    );
+    assert_eq!(TextFormat::Web.name(), "web");
 }
 
 #[test]

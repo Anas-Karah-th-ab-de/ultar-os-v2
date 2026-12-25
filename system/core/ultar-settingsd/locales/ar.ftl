@@ -362,6 +362,8 @@ settings.privacy.auto_clean.temp.label = حذف الملفات المؤقتة ت
 settings.privacy.auto_clean.temp.desc = حذف الملفات المؤقتة القديمة تلقائياً
 settings.privacy.auto_clean.after_days.label = الحذف بعد
 settings.privacy.auto_clean.after_days.desc = عدد الأيام التي تبقى فيها الملفات قبل حذفها تلقائياً
+settings.privacy.time_stamp.label = الختم الزمني للتوقيعات الرقمية
+settings.privacy.time_stamp.desc = عنوان مزوّدك، ويبدأ بـ ‎https://‎ أو ‎http://‎. لا يصله إلا بصمة رقمية للتوقيع، ولا يصله المستند أبدًا. فارغ: بلا ختم زمني
 
 settings.account.calls.label = استقبال مكالمات Ultar
 settings.account.calls.desc = استقبال المكالمات الواردة إلى رقم Ultar الخاص بك على هذا الجهاز

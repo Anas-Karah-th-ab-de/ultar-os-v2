@@ -326,18 +326,19 @@ subscribe = ["session.state", "account.removed"]
 
 # Document signing service (853, docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
 # `docsign`, follows who is in front, asks that person in the system dialog before every
-# signature (sysdialog.doc_sign), reads their shown name (session.users) for a new certificate
-# and asks for a time stamp (timestamp.stamp). Nothing else: no files of others, no network.
-# Only the PDF reader may ask it.
+# signature (sysdialog.doc_sign), reads their shown name (session.users) for a new certificate and
+# the address of their provider of time stamps (settings.get, privacy.time_stamp) and asks for a
+# time stamp (timestamp.stamp). Nothing else: no files of others, no network. Only the PDF reader
+# may ask it for a signature; the Settings app says when the provider is entered anew.
 [[rule]]
 identity  = "system.docsignd"
 register  = ["docsign"]
 subscribe = ["session.state", "account.removed"]
-call      = ["sysdialog.doc_sign", "session.users", "timestamp.stamp"]
+call      = ["sysdialog.doc_sign", "session.users", "settings.get", "timestamp.stamp"]
 
 # Time stamp service (879, docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
 # `timestamp` to the signing service alone and asks nobody on the bus; its way out goes to the
-# provider the owner has entered, and to nobody while there is none.
+# provider the person has entered, and to nobody while there is none.
 [[rule]]
 identity  = "system.stampd"
 register  = ["timestamp"]
@@ -1029,7 +1030,7 @@ call      = ["settings.history", "settings.undo", "settings.list", "settings.get
              "agent.flow_switch", "agent.flow_delete", "agent.clear_activity", "llmcloud.set_key",
              "llmcloud.clear_key", "llmcloud.configure", "llmcloud.set_limits", "model.install",
              "model.remove", "model.scan", "mesh.*", "ssh.keys", "ssh.add_key", "ssh.remove_key",
-             "apptest.start", "apptest.stop", "apptest.report"]
+             "apptest.start", "apptest.stop", "apptest.report", "docsign.forget_provider"]
 
 [[rule]]
 # apps/ultar-sheet/ultar-app.toml

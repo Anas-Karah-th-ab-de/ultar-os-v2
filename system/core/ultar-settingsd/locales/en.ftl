@@ -362,6 +362,8 @@ settings.privacy.auto_clean.temp.label = Delete temporary files automatically
 settings.privacy.auto_clean.temp.desc = Delete old temporary files automatically
 settings.privacy.auto_clean.after_days.label = Delete after
 settings.privacy.auto_clean.after_days.desc = Days files are kept before they are deleted automatically
+settings.privacy.time_stamp.label = Time stamps for digital signatures
+settings.privacy.time_stamp.desc = Address of your provider, begins with https:// or http://. It gets only a checksum of the signature, never the document. Empty: no time stamp
 
 settings.account.calls.label = Accept Ultar calls
 settings.account.calls.desc = Receive calls to your Ultar number on this device

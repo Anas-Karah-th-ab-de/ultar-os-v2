@@ -6,10 +6,13 @@ use p256::ecdsa::signature::Verifier;
 use p256::ecdsa::{Signature, VerifyingKey};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::docsign::{AskDocSign, DocSignReply, SignOutcome, SignPdf, SignPdfReply};
+use ultar_bus::messages::docsign::{
+    AskDocSign, DocSignReply, SignOutcome, SignPdf, SignPdfReply, PROVIDER_SETTING,
+};
 use ultar_bus::messages::session::{SessionState, SessionUser, Users, UsersReply};
+use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_docsign::{cert, cms, der};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
@@ -19,7 +22,7 @@ const POLICY: &str = r#"
 identity = "system.docsignd"
 register = ["docsign"]
 subscribe = ["session.state", "account.removed"]
-call = ["sysdialog.doc_sign", "session.users", "timestamp.stamp"]
+call = ["sysdialog.doc_sign", "session.users", "timestamp.stamp", "settings.get"]
 
 [[rule]]
 identity = "system.stampd"
@@ -35,6 +38,14 @@ identity = "system.sysdialog"
 register = ["sysdialog"]
 
 [[rule]]
+identity = "system.settingsd"
+register = ["settings"]
+
+[[rule]]
+identity = "app.settings"
+call = ["docsign.forget_provider"]
+
+[[rule]]
 identity = "app.pdf"
 call = ["docsign.sign_pdf"]
 
@@ -47,11 +58,13 @@ identity = "system.accountd"
 publish = ["account.removed"]
 "#;
 
-const IDS: [&str; 6] = [
+const IDS: [&str; 8] = [
     "system.docsignd",
     "system.stampd",
     "system.sessiond",
     "system.sysdialog",
+    "system.settingsd",
+    "app.settings",
     "app.pdf",
     "app.other",
 ];
@@ -59,8 +72,10 @@ const IDS: [&str; 6] = [
 pub struct Rig {
     pub world: World,
     pub keys: PathBuf,
-    /// The signing service, and the time stamp service when there is a provider file.
-    pub daemons: Vec<Daemon>,
+    /// The signing service and the time stamp service.
+    pub daemons: [Daemon; 2],
+    /// The address the person has entered (`None`: the settings do not answer).
+    pub provider: Arc<Mutex<Option<String>>>,
     /// What the system dialog was asked.
     pub asked: mpsc::Receiver<AskDocSign>,
     /// What the person answers.
@@ -68,13 +83,13 @@ pub struct Rig {
 }
 
 /// The broker, a session service that knows Anas as "Anas Kara", a system dialog that
-/// answers with `accept` after `pause`, and the signing service.
+/// answers with `accept` after `pause`, settings without a provider, and the two services.
 pub fn rig(tag: &str, pause: Duration) -> Rig {
-    rig_with(tag, pause, None)
+    rig_with(tag, pause, "")
 }
 
-/// The same with the time stamp service and this provider file.
-pub fn rig_with(tag: &str, pause: Duration, provider: Option<&Path>) -> Rig {
+/// The same with this provider entered.
+pub fn rig_with(tag: &str, pause: Duration, address: &str) -> Rig {
     let world = World::new(tag, POLICY, &IDS);
     world.serve("system.sessiond", "session", |request| {
         if request.decode::<Users>().is_ok() {
@@ -97,20 +112,29 @@ pub fn rig_with(tag: &str, pause: Duration, provider: Option<&Path>) -> Rig {
             let _ = request.reply(&DocSignReply { accept });
         }
     });
+    let provider = Arc::new(Mutex::new(Some(address.to_owned())));
+    let entered = provider.clone();
+    world.serve("system.settingsd", "settings", move |request| {
+        let asked = request.decode::<Get>().map(|get| get.key);
+        assert_eq!(asked.as_deref().ok(), Some(PROVIDER_SETTING));
+        if let Some(address) = entered.lock().unwrap().clone() {
+            let value = Some(SettingValue::Text(address));
+            let _ = request.reply(&GetReply { value });
+        }
+    });
     let keys = world.subdir("keys");
-    let file = provider.map(|p| p.to_str().unwrap());
-    let more: Vec<&str> = file.iter().flat_map(|f| ["--provider", *f]).collect();
-    let args = [&["--dir", keys.to_str().unwrap()][..], &more].concat();
-    let program = env!("CARGO_BIN_EXE_ultar-docsignd");
-    let mut daemons = vec![world.spawn(program, "system.docsignd", &args)];
-    if provider.is_some() {
-        let program = env!("CARGO_BIN_EXE_ultar-stampd");
-        daemons.push(world.spawn(program, "system.stampd", &more));
-    }
+    let args = ["--dir", keys.to_str().unwrap()];
+    let docsignd = env!("CARGO_BIN_EXE_ultar-docsignd");
+    let stampd = env!("CARGO_BIN_EXE_ultar-stampd");
+    let daemons = [
+        world.spawn(docsignd, "system.docsignd", &args),
+        world.spawn(stampd, "system.stampd", &[]),
+    ];
     Rig {
         world,
         keys,
         daemons,
+        provider,
         asked,
         accept,
     }
