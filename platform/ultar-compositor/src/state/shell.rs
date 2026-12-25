@@ -380,6 +380,7 @@ impl State {
                     unresponsive: w.unresponsive,
                     output: self.window_output(w.frame).unwrap_or_default(),
                     workspace: w.place.workspace,
+                    waiting: w.place.waiting,
                 }
             })
             .collect()

@@ -215,8 +215,8 @@ impl State {
     }
 
     /// A window appeared: system dialogs and windows of the app the user
-    /// works with (or with an activation token) get the focus; any other
-    /// window opens inactive (keys stay where the user typed).
+    /// works with (or with an activation token) get the focus, in front; any other
+    /// window opens behind the one in use (keys stay where the user typed).
     fn window_mapped(&mut self, index: usize) {
         let w = &mut self.windows[index];
         let (key, secure) = (w.key, w.secure);
@@ -228,7 +228,34 @@ impl State {
         let choice = self.picker_may_focus(key);
         if secure || token || choice || self.may_take_focus(key.client) {
             self.focus_window(key);
+        } else {
+            self.put_behind(index);
         }
+    }
+
+    /// What comes without the person's sign never covers what somebody is typing in: the window
+    /// goes right behind the one in use and waits there until somebody turns to it – the bar
+    /// marks its app (`ShellWindow::waiting`).
+    fn put_behind(&mut self, index: usize) {
+        let Some(front) = self.in_use().filter(|&front| front != index) else {
+            return;
+        };
+        let mut window = self.windows.remove(index);
+        window.place.waiting = true;
+        let area = window.painted_area();
+        let below = if index < front { front - 1 } else { front };
+        self.windows.insert(below, window);
+        self.damage_logical(area);
+    }
+
+    /// Index of the window in use; with a choice of a file (`picker.rs`) in front, of the
+    /// window of the app that waits for it.
+    fn in_use(&self) -> Option<usize> {
+        let front = self.window_index(self.focus?)?;
+        let asker = self.windows[front].picker.as_ref().map(|p| p.asker);
+        let waits = |w: &Window| w.visible() && self.uid_of(w.key.client) == asker;
+        let app = asker.and_then(|_| self.windows[..front].iter().rposition(waits));
+        app.or(Some(front))
     }
 
     /// Moves the keyboard focus (sends focus events, re-renders the title
@@ -265,6 +292,7 @@ impl State {
                 },
             );
             if let Some(i) = self.window_index(k) {
+                self.windows[i].place.waiting &= !focused;
                 let frame = self.windows[i]
                     .pending
                     .map_or(self.windows[i].frame, |p| p.1);
@@ -304,8 +332,8 @@ impl State {
     }
 
     /// Changes the state; `by_user` is false for an app's own request (a
-    /// restored window then gets the focus only if it may take it). System
-    /// dialogs stay as they are.
+    /// restored window then gets the focus only if it may take it, else it comes back
+    /// behind the one in use). System dialogs stay as they are.
     pub(super) fn set_state_by(
         &mut self,
         index: usize,
@@ -318,17 +346,7 @@ impl State {
         };
         let (key, old_state, frame) = (w.key, w.state, w.frame);
         if state == WindowState::Minimized {
-            if self.windows[index].picker.is_some() {
-                return; // the app that asked waits behind it
-            }
-            let area = w.painted_area();
-            self.windows[index].back.state = old_state;
-            self.windows[index].state = WindowState::Minimized;
-            self.damage_logical(area);
-            if self.focus == Some(key) {
-                self.focus_topmost();
-            }
-            return;
+            return self.put_away(index);
         }
         let Some(output) = self.window_output(frame) else {
             return;
@@ -361,8 +379,28 @@ impl State {
         if state == WindowState::Fullscreen && self.focus == Some(key) {
             self.flash_tag(Some(key));
         }
-        if old_state == WindowState::Minimized && (by_user || self.may_take_focus(key.client)) {
-            self.focus_window(key);
+        if old_state == WindowState::Minimized {
+            if by_user || self.may_take_focus(key.client) {
+                self.focus_window(key);
+            } else {
+                self.put_behind(index);
+            }
+        }
+    }
+
+    /// Minimises the window at `index`; one that waited behind the window in use does no more.
+    fn put_away(&mut self, index: usize) {
+        let w = &mut self.windows[index];
+        if w.picker.is_some() {
+            return; // the app that asked waits behind it
+        }
+        let (key, area) = (w.key, w.painted_area());
+        w.back.state = w.state;
+        w.state = WindowState::Minimized;
+        w.place.waiting = false;
+        self.damage_logical(area);
+        if self.focus == Some(key) {
+            self.focus_topmost();
         }
     }
 

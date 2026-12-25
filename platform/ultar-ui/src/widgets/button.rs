@@ -333,6 +333,9 @@ pub struct IconButton {
     /// A status button (the browser's tracking-protection button): a second icon after
     /// the first and the colour of both, padding 8 and 4 between the icons.
     pub status: Option<(IconId, ColorRole)>,
+    /// It carries the round mark of something that waits for the person, at the icon's top
+    /// corner at the end (place and shape, not only colour).
+    pub calls: bool,
 }
 
 impl IconButton {
@@ -342,7 +345,14 @@ impl IconButton {
             icon,
             name,
             status: None,
+            calls: false,
         }
+    }
+
+    /// The same button with the mark of something that waits ([`IconButton::calls`]).
+    pub fn calling(mut self, calls: bool) -> IconButton {
+        self.calls = calls;
+        self
     }
 
     /// The same button as a status button: `second` after the icon, both in `color`.
@@ -401,6 +411,10 @@ impl IconButton {
             p.spinner(style::centered(rect, Size::new(edge, edge)), cx.spin, fg);
         } else {
             p.icon(self.icon, rect, edge, QuarterTurns::None, fg);
+        }
+        if self.calls {
+            let sign = style::centered(rect, Size::new(edge, edge));
+            style::call_mark(p, (rect, sign), v);
         }
         if v.focused {
             style::focus_ring(p, rect, Radius::Card);

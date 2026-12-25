@@ -264,7 +264,8 @@ pub enum Request {
     /// Asks for an activation token for a user action (a launcher passes it
     /// to the app it starts, which then may take the focus with it).
     RequestActivation {
-        /// Serial of the user action.
+        /// Serial of the user action. 0 (only with [`Rights::SHELL`]): the shell vouches for a
+        /// person who asked in another way (a spoken request, the remote control).
         serial: u32,
     },
     /// Takes the keyboard focus with a token from `ActivationToken`.

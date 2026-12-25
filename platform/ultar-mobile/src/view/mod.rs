@@ -255,7 +255,7 @@ fn build_with(ui: &mut Ui, model: &Mobile, part: Part, fit: Fit) -> Result<Built
         }
         let nav = has_nav(screen) || assistant::is_page(model);
         if matches!(part, Part::Full | Part::Nav) && nav {
-            bars::nav(b, root)?;
+            bars::nav(b, root, model)?;
         }
         if part == Part::Background {
             b.add(root, Flex::row(), Sizing::AUTO.with_height(metrics::nav()))?;

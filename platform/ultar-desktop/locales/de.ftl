@@ -27,6 +27,7 @@ desk.bar.date = {weekday} {day}. {month}
 desk.bar.overview = Übersicht
 desk.bar.quick = Schnelleinstellungen
 desk.bar.running = {app} (läuft)
+desk.bar.waiting = {app} (läuft, ein neues Fenster wartet)
 desk.bar.search = Suchen
 desk.bar.more_drives = {count ->
     [one] Noch ein Laufwerk

@@ -44,6 +44,7 @@ mobile.lock.unlock = Entsperren
 mobile.nav.back = Zurück
 mobile.nav.home = Startbildschirm
 mobile.nav.recents = Zuletzt verwendet
+mobile.nav.recents_waiting = Zuletzt verwendet, ein neues Fenster wartet
 mobile.page = Seite {number}
 mobile.percent = {value} %
 mobile.qs.airplane = Flugmodus

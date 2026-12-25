@@ -182,6 +182,18 @@ mod tests {
     }
 
     #[test]
+    fn a_start_made_again_keeps_the_sign_of_its_click() {
+        let mut starts = Starts::default();
+        let signed = Opening {
+            token: Some(7),
+            ..open()
+        };
+        starts.answered(("settings", &signed), true, true, 0);
+        assert!(starts.due(LOOK_AGAIN_MS, |_| true).is_some());
+        assert_eq!(starts.pending.map(|p| p.1.token), Some(Some(7)));
+    }
+
+    #[test]
     fn a_program_that_never_ends_is_given_up() {
         let mut starts = Starts::default();
         let mut now = 0;

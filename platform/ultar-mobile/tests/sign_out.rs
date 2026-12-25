@@ -50,6 +50,7 @@ fn the_open_apps_are_named_before_they_end() {
                 title: String::new(),
                 minimized: false,
                 focused: false,
+                waiting: false,
             })
             .collect();
         assert!(tap(&mut a, &Click::SignOut).is_empty(), "asked first");

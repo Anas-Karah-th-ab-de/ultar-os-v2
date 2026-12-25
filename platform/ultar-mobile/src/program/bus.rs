@@ -113,7 +113,7 @@ enum NetAnswer {
 
 /// The shell's bus connection.
 pub struct Link {
-    client: Client,
+    pub(super) client: Client,
     topics: Topics,
     /// `display.<id>.brightness` of the phone's panel, once the settings service named it.
     brightness: Option<String>,
@@ -397,26 +397,26 @@ impl Link {
         });
     }
 
-    /// Carries out one effect (best effort).
-    pub fn run(&self, effect: &Effect) {
+    /// Carries out one effect (best effort); `token`: the sign of the tap, for an app's window.
+    pub fn run(&self, effect: &Effect, token: Option<u64>) {
         let c = &self.client;
         let _ = match effect {
-            Effect::Launch(id) => self.start(id, None),
+            Effect::Launch(id) => self.start(id, None, token),
             Effect::Settings(page) => {
                 let uri = page.map(|p| format!("settings://{p}"));
-                self.start("org.ultar.settings", uri)
+                self.start("org.ultar.settings", uri, token)
             }
             Effect::Close(id) => self.close(id),
-            Effect::Camera => self.start("org.ultar.camera", None),
+            Effect::Camera => self.start("org.ultar.camera", None, token),
             Effect::MeshCancel(offer) => c
                 .call(&mesh::OfferCancel { offer: *offer }, MESH_CALL)
                 .map(|_| ()),
-            Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone())),
+            Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone()), token),
             Effect::Store(app, remove) => {
-                self.start("org.ultar.store", Some(store_uri(app, *remove)))
+                self.start("org.ultar.store", Some(store_uri(app, *remove)), token)
             }
-            Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into())),
-            Effect::Voice => self.start(crate::model::apps::ASSISTANT, None),
+            Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into()), token),
+            Effect::Voice => self.start(crate::model::apps::ASSISTANT, None, token),
             Effect::ModelInstall(id) => super::bus_topics::install_model(c, id),
             Effect::AskHelper(text) => self.ask(text),
             e @ (Effect::StopHelper | Effect::AnswerProposal(..)) => {
@@ -430,7 +430,7 @@ impl Link {
             },
             Effect::Volume(v) => c.call(&audio::SetVolume { percent: *v }, CALL).map(|_| ()),
             Effect::Dismiss(id) => c.call(&notify::Dismiss { id: *id }, CALL).map(|_| ()),
-            Effect::Invoke(id, action) => {
+            Effect::Invoke(id, action, _) => {
                 let invoke = notify::Invoke {
                     id: *id,
                     action: action.clone(),
@@ -526,11 +526,16 @@ impl Link {
             .ok()
     }
 
-    fn start(&self, app: &str, uri: Option<String>) -> Result<(), ultar_bus::BusError> {
+    fn start(
+        &self,
+        app: &str,
+        uri: Option<String>,
+        token: Option<u64>,
+    ) -> Result<(), ultar_bus::BusError> {
         let start = launcher::Start {
             app: launcher_id(app).to_owned(),
             role: launcher::Role::Ui,
-            activation_token: None,
+            activation_token: token,
             uri,
             new_window: false,
         };

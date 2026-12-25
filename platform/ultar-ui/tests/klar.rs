@@ -6,7 +6,7 @@ mod common;
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::icon::IconId;
 use ultar_ui::tokens::{ColorRole, ThemeKind, DARK, LIGHT};
-use ultar_ui::widgets::{Brick, BrickKind, Label, Switch};
+use ultar_ui::widgets::{Brick, BrickKind, IconButton, Label, Switch};
 use ultar_ui::{Color, Lang, Size};
 
 const S: Size = Size::new(200.0, 120.0);
@@ -97,5 +97,47 @@ fn b9_an_app_tile_has_the_colour_of_its_group() {
             .flat_map(|dx| (-6..=6).map(move |dy| (dx, dy)))
             .any(|(dx, dy)| canvas.pixel(c.x as i32 + dx, c.y as i32 + dy) == Some(fill));
         assert!(hit, "{icon:?}: tile in {role:?}");
+    }
+}
+
+/// A tile and an icon button that call (a window waits behind the one in use): a gold point on
+/// the sign's top corner at the end – on the other side from right to left –, and none without.
+#[test]
+fn what_waits_is_a_gold_point_on_the_top_corner_at_the_end() {
+    let gold = DARK.get(ColorRole::AccentText);
+    let points = |lang: Lang, calls: bool, tile: bool| {
+        let mut ui = common::ui(lang, ThemeKind::Dark, S);
+        let root = ui.root();
+        let kind = BrickKind::Tile {
+            icon: IconId::Terminal,
+            running: 1,
+            active: false,
+        };
+        let node = if tile {
+            ui.add(root, Brick::new(kind, Label::data("app")).calling(calls))
+        } else {
+            let button = IconButton::new(IconId::Workspaces, Label::data("recent"));
+            ui.add(root, button.calling(calls))
+        };
+        let r = ui.rect(node.unwrap()).unwrap();
+        let mut canvas = Canvas::new(200, 120, PixelFormat::Rgba8).unwrap();
+        ui.paint_all(&mut canvas);
+        let (mx, my) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        let all = (r.y as i32..r.bottom() as i32)
+            .flat_map(|y| (r.x as i32..r.right() as i32).map(move |x| (x, y)));
+        let is_gold = |&(x, y): &(i32, i32)| canvas.pixel(x, y) == Some(gold);
+        let hits: Vec<(i32, i32)> = all.filter(is_gold).collect();
+        // (whether they are at the right side, above the middle)
+        let side = hits.first().map(|&(x, _)| x as f32 > mx);
+        let there = |&(x, y): &(i32, i32)| Some(x as f32 > mx) == side && (y as f32) < my;
+        assert!(hits.iter().all(there), "{lang:?}: {hits:?}");
+        (hits.len(), side)
+    };
+    for tile in [true, false] {
+        let (n, side) = points(Lang::En, true, tile);
+        assert!(n > 20 && side == Some(true), "{n} {side:?}");
+        let (n, side) = points(Lang::Ar, true, tile);
+        assert!(n > 20 && side == Some(false), "{n} {side:?}");
+        assert_eq!(points(Lang::En, false, tile).0, 0);
     }
 }

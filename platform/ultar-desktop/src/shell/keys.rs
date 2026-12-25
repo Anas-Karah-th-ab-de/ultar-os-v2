@@ -71,7 +71,7 @@ pub(super) fn on_shell_key(s: &mut Shell, key: u16, shift: bool) -> Outcome {
             match s.d.bar_apps().get(index) {
                 Some(tile) => {
                     let app = tile.app.id.clone();
-                    match tile.windows.last() {
+                    match tile.waiting().or(tile.windows.last()) {
                         Some(w) => {
                             s.d.open = Open::None;
                             Outcome::effect_and_close(Effect::Window(

@@ -1,15 +1,17 @@
-//! The shell's own service on the bus (`shell.places`, `shell.arrange`; OFFEN-PLAN 5.3b): the
+//! The shell's own service on the bus. `shell.places`, `shell.arrange` (OFFEN-PLAN 5.3b): the
 //! helper keeps with "your usual" where the windows of the apps stand, and has them put there
 //! again. The compositor knows and does it (`proto::places`); this passes on, in the launcher's
-//! names of the apps, and tells no title and no document. Who may ask is the bus's rule.
+//! names of the apps, and tells no title and no document. `shell.sign`: the sign for a window the
+//! person asked for ([`ultar_shell_host::sign`]). Who may ask is the bus's rule.
 
 use super::DesktopApp;
 use crate::ports::bus::{launcher_id, shell_id};
 use std::time::Duration;
 use ultar_bus::messages::shell_places::{
-    AppPlace, Arrange, ArrangeReply, Places, PlacesReply, Spot, MAX_PLACES, SERVICE,
+    AppPlace, Arrange, ArrangeReply, Places, PlacesReply, Spot, MAX_PLACES,
 };
-use ultar_bus::{BusError, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
+use ultar_bus::{Client, ErrorCode, IncomingRequest};
+use ultar_shell_host::sign::Signs;
 use ultar_surface::proto::{self, Dock, PlacesRequest, Request, WindowPlace};
 
 /// Each docked place under both of its names (physical sides).
@@ -22,10 +24,11 @@ const DOCKS: [(Dock, Spot); 6] = [
     (Dock::BottomRight, Spot::BottomRight), // physical
 ];
 
-/// The service, and who waits for the compositor's answer.
+/// The service (with the sign of the person's own wish, `shell.sign`), and who waits for the
+/// compositor's answer about the places.
 #[derive(Default)]
 pub struct Door {
-    endpoint: Option<ServiceEndpoint>,
+    signs: Signs,
     waiting: Vec<IncomingRequest>,
 }
 
@@ -58,28 +61,23 @@ fn wanted(place: &AppPlace) -> Option<WindowPlace> {
 }
 
 impl Door {
-    /// Offers the service (`Default`: a bus that refuses it, nobody is answered). The shell of
-    /// the person before may still have the name for a moment (`person.rs`): its connection was
-    /// closed just now.
+    /// Offers the service.
     pub fn open(client: &Client) -> Door {
-        let mut endpoint = client.register(SERVICE);
-        for _ in 0..20 {
-            if !matches!(endpoint, Err(BusError::Remote(ErrorCode::NameTaken))) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(25));
-            endpoint = client.register(SERVICE);
-        }
         Door {
-            endpoint: endpoint.ok(),
+            signs: Signs::offer(client),
             waiting: Vec::new(),
         }
     }
 
-    /// Takes what was asked: what the compositor has to do about it.
-    pub fn poll(&mut self) -> Vec<PlacesRequest> {
+    /// How long the loop may rest before it looks at the bus, if it would rest `wait`.
+    pub fn rest(&self, wait: Duration) -> Duration {
+        self.signs.rest(wait)
+    }
+
+    /// Takes what was asked about places: what the compositor has to do about it.
+    fn take(&mut self, asked: Vec<IncomingRequest>) -> Vec<PlacesRequest> {
         let mut out = Vec::new();
-        while let Some(Ok(Some(request))) = self.endpoint.as_ref().map(|e| e.try_recv()) {
+        for request in asked {
             if request.decode::<Places>().is_ok() {
                 if self.waiting.is_empty() {
                     out.push(PlacesRequest::Ask);
@@ -110,11 +108,16 @@ impl Door {
 }
 
 impl DesktopApp {
-    /// Passes on what was asked about the places of the windows.
-    pub(super) fn serve_places(&mut self) {
-        let asked = self.link.iter_mut().flat_map(|link| link.door.poll());
-        let asked: Vec<PlacesRequest> = asked.collect();
-        for request in asked {
+    /// Passes on what was asked of the shell's service.
+    pub(super) fn serve_door(&mut self) {
+        let Some(door) = self.link.as_mut().map(|link| &mut link.door) else {
+            return;
+        };
+        if let Some(sender) = self.shell.d.notes.take_pressed() {
+            door.signs.pressed(sender);
+        }
+        let asked = door.signs.serve(&mut self.host);
+        for request in door.take(asked) {
             // (not sent: the caller's own time runs out, as with a compositor that is gone)
             let _ = self.host.client.send(&Request::Places(request));
         }

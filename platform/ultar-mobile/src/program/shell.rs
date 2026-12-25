@@ -3,6 +3,7 @@
 //! the quick settings, recent apps or search as a sheet over the home screen. Apps open as
 //! windows between the bars; the bars stay.
 
+mod starts;
 mod watched;
 
 use super::bus::Link;
@@ -68,6 +69,8 @@ pub struct ShellProgram {
     offset: i32,
     /// Where the person's arrangement of the home screen is kept.
     pub(super) home_file: Option<std::path::PathBuf>,
+    /// The starts on their way, and the sign for windows others open for the person.
+    starts: starts::Starts,
 }
 
 impl std::fmt::Debug for ShellProgram {
@@ -111,6 +114,7 @@ impl ShellProgram {
         let bg = WindowConfig::with_role(Role::Background, "", false);
         let home = host.open(&bg, blank()?, None)?;
         let mut shell = ShellProgram {
+            starts: starts::Starts::new(link.as_ref().map(|link| &link.client)),
             host,
             model,
             env,
@@ -146,7 +150,7 @@ impl ShellProgram {
 
     /// One turn: compositor events, the bus, the clock.
     pub fn turn(&mut self) -> Result<(), ProgramError> {
-        let wait = Duration::from_millis(ms_to_minute()).min(TURN);
+        let wait = self.starts.signs.rest(Duration::from_millis(ms_to_minute()).min(TURN));
         let mut changed = false;
         for event in self.host.dispatch(Some(wait))? {
             changed |= self.event(event)?;
@@ -154,6 +158,7 @@ impl ShellProgram {
         if let Some(link) = self.link.as_mut() {
             changed |= link.poll(&mut self.model, &self.tr);
         }
+        self.serve_starts();
         self.send_signs();
         // A notice of the mesh ends by itself.
         let shown = self.model.mesh.notice_at(self.model.now_ms);
@@ -260,6 +265,7 @@ impl ShellProgram {
                         title: w.title,
                         minimized: w.state == WindowState::Minimized,
                         focused: w.focused,
+                        waiting: w.waiting,
                     })
                     .collect();
                 self.model.set_windows(list);
@@ -278,6 +284,7 @@ impl ShellProgram {
                 self.screen = screen_size(self.host.client.outputs());
                 true
             }
+            HostEvent::Compositor(Event::ActivationToken { token }) => self.signed(token),
             HostEvent::Compositor(Event::SessionLocked { locked: true }) => {
                 // Back on the home screen after the next unlock.
                 self.model.go(Screen::Home);
@@ -471,10 +478,14 @@ impl ShellProgram {
                     action,
                 };
                 let _ = self.host.client.send(&request);
+            } else if let Effect::Invoke(_, _, sender) = e {
+                self.starts.signs.pressed(sender.clone());
+            } else if starts::opens_app(e) {
+                self.start_signed(e);
             }
         }
         let Some(link) = &self.link else { return };
-        for e in effects {
+        for e in effects.iter().filter(|e| !starts::opens_app(e)) {
             match e {
                 Effect::MeshSend { app, device } => {
                     // The window's title when the app has one (a document, a page), else its name.
@@ -497,7 +508,7 @@ impl ShellProgram {
                         }
                     }
                 }
-                other => link.run(other),
+                other => link.run(other, None),
             }
         }
     }

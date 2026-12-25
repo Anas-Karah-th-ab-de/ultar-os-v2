@@ -44,6 +44,7 @@ mobile.lock.unlock = Unlock
 mobile.nav.back = Back
 mobile.nav.home = Home screen
 mobile.nav.recents = Recent apps
+mobile.nav.recents_waiting = Recent apps, a new window is waiting
 mobile.page = Page {number}
 mobile.percent = {value}%
 mobile.qs.airplane = Airplane mode

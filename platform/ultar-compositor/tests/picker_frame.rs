@@ -299,3 +299,20 @@ fn on_the_phone_an_app_in_the_background_gets_no_picker() {
     let (mut files, _) = picker(&mut comp, FILES, TICKET);
     assert!(told_to_close(&mut files, &mut comp));
 }
+
+/// A window without the person's sign goes behind the whole that somebody works in: behind the
+/// choice of a file and behind the window of the app that waits for it.
+#[test]
+fn a_new_window_goes_behind_the_app_that_waits_for_the_choice() {
+    let mut comp = world("picker-behind");
+    let mut app = Peer::hello_as(&mut comp, APP);
+    app.window(&mut comp, 1, 0xff0000);
+    let (_files, _) = picker(&mut comp, FILES, TICKET);
+    assert!(focus_of(&comp, FILES));
+    let mut other = Peer::hello_as(&mut comp, OTHER);
+    other.window(&mut comp, 1, 0x00ff00);
+    let uid = |w: &ultar_compositor::state::Window| comp.state.clients[&w.key.client].conn.peer.uid;
+    let stack: Vec<u32> = comp.state.windows.iter().map(uid).collect();
+    assert_eq!(stack, [OTHER, APP, FILES]);
+    assert!(focus_of(&comp, FILES));
+}

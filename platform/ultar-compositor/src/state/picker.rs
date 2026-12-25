@@ -120,7 +120,7 @@ impl State {
         self.session.shell.phone.on && self.windows.get(index).is_some_and(|w| w.picker.is_some())
     }
 
-    fn uid_of(&self, client: ClientId) -> Option<u32> {
+    pub(super) fn uid_of(&self, client: ClientId) -> Option<u32> {
         self.clients.get(&client).map(|c| c.conn.peer.uid)
     }
 
