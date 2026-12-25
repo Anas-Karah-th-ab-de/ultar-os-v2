@@ -57,7 +57,7 @@ taste super+d
 pause 1
 foto hintergrund
 root? OK +9\.12 eigenes Bild als Hintergrund :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
-root? picture :: B=/run/ultar/bus/system.sock; usettings --socket $B set appearance.wallpaper.mode picture; usettings --socket $B get appearance.wallpaper.mode
+root? picture :: usettings set appearance.wallpaper.mode picture; usettings get appearance.wallpaper.mode
 == 11.4 Word, Excel, PowerPoint: öffnen, ändern, speichern; Ablehnung
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf word
 warte Hier steht der alte Text :: 60
@@ -129,17 +129,51 @@ weg Ultar fragt
 warte Exemplare :: 20
 root? ipps:// :: cat /data/ultar/print/printers2.state
 klick Exemplare @156,0
-klick =Alle
-klick Auswahl
-pause 1
-foto auswahl
-lies
-klick =Aus
-pause 1
-foto beidseitig
+klick =Seiten @120,0
+klick =Auswahl
+klick Seiten, zum Beispiel @0,30
+text 1-2
+klick Beidseitig @200,0
 klick An der langen Kante
-klick =Farbig
-klick Schwarzweiß
+klick =Farbe @150,0
+klick Schwarzwei
 pause 1
 foto eingestellt
-lies
+klick =Drucken #-1
+warte Ultar fragt :: 20
+da Ultar-Druckprobe.txt
+da Exemplare: 2
+foto systemdialog
+klick =Drucken #-1
+weg Ultar fragt
+warte An den Drucker gesendet :: 30
+foto gesendet
+== 11.20b Zweiter Auftrag: ein Bild aus „Bilder“
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
+warte Rechnung Nr :: 20
+klick Rechnung Nr
+taste strg+p
+warte Exemplare :: 30
+foto bild
+klick =Drucken #-1
+warte Ultar fragt :: 20
+klick =Drucken #-1
+weg Ultar fragt
+warte An den Drucker gesendet :: 30
+foto bild-gesendet
+== 11.20k Der Drucker weist sich anders aus als beim Hinzufügen
+# Vorher den Ersatzdrucker beenden und mit --anderer-schluessel neu starten; danach ohne den Schalter wieder.
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf drucken
+warte Ultar-Druckprobe.txt :: 20
+klick Neu @60,60
+taste strg+p
+warte Exemplare :: 30
+klick =Drucken #-1
+warte weist sich anders aus als bisher :: 30
+foto anderer-schluessel
+klick Abbrechen #-1
+warte Nicht gedruckt :: 20
+foto nicht-gedruckt
+== weg Aufräumen
+root sh /data/ultar/entwickler-heim/medien/geraet-medien.sh weg
+root? picture :: usettings set appearance.wallpaper.mode picture; usettings get appearance.wallpaper.mode
