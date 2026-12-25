@@ -21,6 +21,7 @@
 //! | `[cgroup]` | limits written into its group (`memory.max`, `pids.max`, …) | none |
 //! | `dirs` | directories created for it, owned by it, mode `0700` | none |
 //! | `public_dirs` | the same with mode `0755` (others may pass through to its sockets) | none |
+//! | `owners_kept` | folders below its own whose entries keep their owners: at every start what lies below `dirs` and `public_dirs` is handed to the service, but not these (the Linux area of `foreign`: its files belong to root and the packages' users) | none |
 //! | `root_on_linux` | on a kernel without rights (Linux) the service stays root instead of `user` – its rights would not survive the change of user there | `false` |
 //! | `syscalls` | system call filter profile of the Ultar kernel (`app`; `time`/`mount` add the one call of the right `set_time`/`mount`, `cell` the four calls that build cells under the right `mount`, see `ultar-sysfilter`): every call outside it is `EPERM`; set last before the program runs, inherited by its children, never widened | none |
 //! | `netz` | `"aus"`: no internet socket for it and its children on the Ultar kernel (`EACCES`, loopback included; Unix sockets stay), never taken back; `"an"`: it needs the network. Every shipped file says one of the two (`tests/shipped_services.rs`) | the network, named in the start record (`netz=ohne-angabe`) |
@@ -249,6 +250,8 @@ struct ConfineFile {
     #[serde(default)]
     public_dirs: Vec<String>,
     #[serde(default)]
+    owners_kept: Vec<String>,
+    #[serde(default)]
     root_on_linux: bool,
     #[serde(default)]
     syscalls: Option<String>,
@@ -359,6 +362,8 @@ pub struct Confinement {
     pub dirs: Vec<PathBuf>,
     /// Directories created for the service that others may pass through.
     pub public_dirs: Vec<PathBuf>,
+    /// Folders below them whose entries keep their owners.
+    pub owners_kept: Vec<PathBuf>,
     /// On a kernel without rights (Linux, the Galaxy A30 tree) the service stays root: its
     /// declared rights do not survive the change of user there. Only with a user of its own.
     pub root_on_linux: bool,

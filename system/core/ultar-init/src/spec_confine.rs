@@ -41,6 +41,7 @@ pub(super) fn confinement(confine: ConfineFile) -> Result<Confinement, SpecError
         limits: confine.cgroup,
         dirs: paths(confine.dirs),
         public_dirs: paths(confine.public_dirs),
+        owners_kept: paths(confine.owners_kept),
         root_on_linux: confine.root_on_linux,
         syscalls: match &confine.syscalls {
             None => None,
