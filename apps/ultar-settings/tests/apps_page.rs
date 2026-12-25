@@ -190,7 +190,7 @@ fn apps_that_wake_too_often_are_named_before_those_that_stand_still() {
         app.ui.layout();
         let tr = app.ui.translator().clone();
         let tree = app.ui.a11y_tree();
-        let texts = tree.iter().filter_map(|n| n.name.as_ref());
+        let texts = tree.iter().flat_map(|n| [&n.name, &n.description]).flatten();
         let texts: Vec<String> = texts.map(|l| l.resolve(&tr).into_owned()).collect();
         let bare = |t: &String| t.replace(['\u{2068}', '\u{2069}'], "");
         texts.iter().map(bare).collect::<Vec<_>>()

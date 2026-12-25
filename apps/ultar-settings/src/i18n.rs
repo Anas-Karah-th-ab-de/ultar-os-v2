@@ -308,9 +308,8 @@ mod tests {
         match label(&text, &tr) {
             Label::Key { key, args } => {
                 assert_eq!(key, "devd.x");
-                assert_eq!(args.len(), 3);
-                assert_eq!(args[0].0, "a");
-                assert_eq!(args[2].0, "c");
+                let names: Vec<&str> = args.iter().map(|(name, _)| name.as_ref()).collect();
+                assert_eq!(names, ["a", "arg0", "b", "arg1", "c", "arg2"]);
             }
             Label::Data(_) => panic!("expected key"),
         }
