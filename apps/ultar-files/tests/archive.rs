@@ -7,7 +7,7 @@ mod common;
 use common::*;
 use std::io::{Read, Write};
 use ultar_files::action::{Command, Target};
-use ultar_files::fs::archive::{extract, pack};
+use ultar_files::fs::archive::{extract, pack, How};
 use ultar_files::fs::copy::{Cancel, Job, Progress, Report};
 use ultar_files::fs::{AreaId, FsError, Kind};
 use ultar_files::Mode;
@@ -242,7 +242,7 @@ fn packing_makes_a_zip_that_unpacks_to_the_same_files() {
         loc(AreaId::Documents, &["c.txt"]),
     ];
     let report = run(&root, |job, fs| {
-        pack(job, fs, &sources, &docs, "documents.zip")
+        pack(job, fs, &sources, (&docs, "documents.zip"), &How::default())
     });
     assert_eq!(report.done.len(), 1, "{report:?}");
     assert_eq!(report.done[0].1, loc(AreaId::Documents, &["documents.zip"]));
@@ -289,7 +289,7 @@ fn files_unpacks_its_own_zip_and_numbers_a_second_one() {
         loc(AreaId::Documents, &["c.txt"]),
     ];
     let report = run(&root, |job, fs| {
-        pack(job, fs, &sources, &docs, "documents.zip")
+        pack(job, fs, &sources, (&docs, "documents.zip"), &How::default())
     });
     assert_eq!(report.done.len(), 1, "{report:?}");
     let report = unpack(&root, "documents.zip");
@@ -303,7 +303,7 @@ fn files_unpacks_its_own_zip_and_numbers_a_second_one() {
     assert_eq!(empty.kind, Kind::Folder);
     // a second zip of the same name gets a number
     let report = run(&root, |job, fs| {
-        pack(job, fs, &sources, &docs, "documents.zip")
+        pack(job, fs, &sources, (&docs, "documents.zip"), &How::default())
     });
     assert_eq!(
         report.done[0].1,
@@ -326,8 +326,8 @@ fn a_cancelled_job_leaves_no_half_archive_and_no_half_file() {
         &mut job,
         &fs,
         &[loc(AreaId::Documents, &["big"])],
-        &docs,
-        "big.zip",
+        (&docs, "big.zip"),
+        &How::default(),
     );
     assert!(report.cancelled && report.done.is_empty());
     assert!(!exists(&root.path("documents/big.zip")));

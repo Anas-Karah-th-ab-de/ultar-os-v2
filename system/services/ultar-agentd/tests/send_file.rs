@@ -53,7 +53,7 @@ fn launcher(world: &World, areas: &std::path::Path) -> Arc<Mutex<Vec<String>>> {
     let follower = Arc::clone(&handover);
     std::thread::spawn(move || {
         while let Ok(picked) = picks.recv() {
-            follower.picked(&picked);
+            follower.picked(&picked, &|_, _| None);
         }
     });
     let started: Arc<Mutex<Vec<String>>> = Arc::default();
@@ -62,7 +62,7 @@ fn launcher(world: &World, areas: &std::path::Path) -> Arc<Mutex<Vec<String>>> {
     std::thread::spawn(move || {
         let _keep = launcher;
         endpoint.run(|request| {
-            handover.answer(request, &|uri| {
+            handover.answer(request, &|uri, _| {
                 uris.lock().unwrap().push(uri.to_owned());
                 true
             })

@@ -32,6 +32,15 @@ pub fn free_name(name: &str, mut taken: impl FnMut(&str) -> bool) -> Option<Stri
         Some(i) if i > 0 => name.split_at(i),
         _ => (name, ""),
     };
+    numbered(stem, ext, taken)
+}
+
+/// The first of `stem 2ext`, `stem 3ext`, … for which `taken` is false.
+pub(super) fn numbered(
+    stem: &str,
+    ext: &str,
+    mut taken: impl FnMut(&str) -> bool,
+) -> Option<String> {
     (2..10_000u32)
         .map(|n| format!("{stem} {n}{ext}"))
         .filter(|c| c.len() <= MAX_NAME)

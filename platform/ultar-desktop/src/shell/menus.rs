@@ -140,15 +140,21 @@ fn build(s: &Shell, kind: MenuKind) -> Menu {
                 .disabled(),
         ]),
         MenuKind::Tile(i) => tile_menu(s, i),
-        MenuKind::Drive(_) => Menu::new(vec![
-            MenuItem::new(OPEN, Label::key("desk.menu.open")),
-            MenuItem::new(EJECT, Label::key("desk.menu.eject")).separated(),
-        ]),
+        MenuKind::Drive(i) => drive_menu(s, i),
         MenuKind::App => app_menu(s),
         MenuKind::System => super::system_menu::menu(s),
         MenuKind::Desk => super::desk::desk_menu(s),
         MenuKind::Item(item) => super::desk::item_menu(s, item),
     }
+}
+
+/// The menu of a drive's tile: "Eject" only for one that can be pulled out.
+fn drive_menu(s: &Shell, i: usize) -> Menu {
+    let mut items = vec![MenuItem::new(OPEN, Label::key("desk.menu.open"))];
+    if super::desk_items::ejects(s, i) {
+        items.push(MenuItem::new(EJECT, Label::key("desk.menu.eject")).separated());
+    }
+    Menu::new(items)
 }
 
 /// shell.appmenu: New window, About (the app's page in the Store), App settings (its page

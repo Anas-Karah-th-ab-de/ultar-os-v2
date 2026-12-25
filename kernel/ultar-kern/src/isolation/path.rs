@@ -52,7 +52,7 @@ pub struct Loc {
     pub view: String,
     /// Path in the kernel's host tree.
     pub host: String,
-    /// The covering mount is read-only.
+    /// The covering mount is read-only, or the drive below `/media` is only read.
     pub read_only: bool,
     /// Nothing below the covering mount may be executed (`noexec`).
     pub no_exec: bool,
@@ -79,7 +79,9 @@ impl View {
         let mut view = String::from("/");
         view.push_str(&parts.join("/"));
         let t = self.mnt.translate(&join(&self.root, &view));
-        Loc { view, host: t.host, read_only: t.opts.read_only, no_exec: t.opts.no_exec, confined: self.confined, tag: self.tag, mount_point: t.mount_point }
+        // (a drive that is only read answers `EROFS` when a file is opened to write, not first when it is stored)
+        let read_only = t.opts.read_only || crate::fs::fs_late::only_read(&t.host);
+        Loc { view, host: t.host, read_only, no_exec: t.opts.no_exec, confined: self.confined, tag: self.tag, mount_point: t.mount_point }
     }
 
     /// The view path that shows the host path `host` (what `/proc/self/fd/N` reads in a cell), or

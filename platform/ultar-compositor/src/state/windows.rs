@@ -349,7 +349,7 @@ impl State {
         let restyled = w.painted_area();
         self.damage_logical(restyled);
         let target = match (state, snap) {
-            (WindowState::Maximized, _) => self.work_area(output),
+            (WindowState::Maximized, _) => self.maximized_area(index, output),
             (WindowState::Fullscreen, _) => {
                 self.layout.get(output).map_or(frame, |o| o.logical_rect())
             }
@@ -417,6 +417,7 @@ impl State {
         }
         self.layers.retain(|k| *k != key);
         self.shell_surface_gone(key);
+        self.drag_surface_gone(key);
         let charge = self.surface(key).map_or(0, |s| s.charge());
         if let Some(c) = self.clients.get_mut(&key.client) {
             c.surfaces.remove(&key.surface);

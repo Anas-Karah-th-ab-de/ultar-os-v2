@@ -81,6 +81,7 @@ mod tests {
             label: "STICK".into(),
             size_bytes: 8 << 30,
             plugged: true,
+            ..Mounted::default()
         }
     }
 

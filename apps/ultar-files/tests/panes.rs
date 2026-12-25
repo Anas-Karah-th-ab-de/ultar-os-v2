@@ -303,6 +303,8 @@ fn tabs_sides_and_look_paint_in_both_directions() {
             tap(&mut app, &Target::Place(0));
             key(&mut app, Key::F(6), plain());
             key(&mut app, Key::Char('t'), ctrl());
+            // (a new tab begins on the start page)
+            tap(&mut app, &Target::Place(1));
             let code = if lang == Lang::Ar { "ar" } else { "en" };
             let tag = format!("{code}-{}", theme.name()).to_lowercase();
             for (name, look) in [("sides", false), ("look", true)] {
