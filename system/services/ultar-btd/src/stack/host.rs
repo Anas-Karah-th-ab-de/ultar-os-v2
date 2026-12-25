@@ -78,7 +78,7 @@ pub struct Device {
     pub class: u32,
     /// LE appearance.
     pub appearance: Option<u16>,
-    /// Last RSSI.
+    /// RSSI when it was found.
     pub rssi: Option<i8>,
     /// LE.
     pub le: bool,
@@ -457,6 +457,12 @@ impl Host {
             Cmd::Disconnect(a) => self.disconnect(&a).ok_or(Refusal::Unknown)?,
             Cmd::Forget(a) => {
                 let _ = self.disconnect(&a);
+                let bond = self.bonds.find(&a);
+                if bond.is_some_and(|b| b.irk.is_some()) {
+                    // without its key nobody finds it under this address: the next scan does
+                    self.devices.remove(&a);
+                    self.keys_changed();
+                }
                 if !self.bonds.remove(&a) {
                     return Err(Refusal::Unknown);
                 }
@@ -485,7 +491,7 @@ impl Host {
             self.devices.retain(|a, _| keep.contains(a));
             self.names.clear();
             // LE: active or passive, interval 60 ms, window 30 ms, public address, all
-            // advertisers, duplicates reported (the RSSI follows the device).
+            // advertisers, duplicates reported (a name may come later).
             let active = u8::from(self.cfg.le_active);
             self.cmd(op::LE_SET_SCAN_PARAMS, &[active, 0x60, 0, 0x30, 0, 0, 0]);
             self.cmd(op::LE_SET_SCAN_ENABLE, &[1, 0]);
@@ -718,6 +724,7 @@ impl Host {
     }
 
     pub(crate) fn store_bond(&mut self, bond: Bond) {
+        self.keys_changed();
         self.bonds.put(bond);
         self.up.push(Up::BondsChanged);
     }

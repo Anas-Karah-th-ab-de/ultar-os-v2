@@ -285,3 +285,32 @@ fn the_menu_owner_shows_its_open_state() {
         "closed: no fill"
     );
 }
+
+/// A message longer than a line takes a second one in a taller toast, its buttons stay in the
+/// middle, and the toast above it moves up. Before it was cut: "Warte auf die Zusage von …" did
+/// not say of whom (two installed devices, 25.12.2026).
+#[test]
+fn a_long_message_takes_a_second_line() {
+    let mut ui = surface(Lang::De);
+    let long = "Warte auf die Zusage von ultar-im-arbeitszimmer…";
+    for (id, text) in [(1, "Gespeichert"), (2, long), (3, "Kopiert")] {
+        let toast = Toast::new(id, Tone::Info, Label::data(text));
+        ui.show_toast(toast.action(Label::data("Abbrechen")))
+            .unwrap();
+    }
+    render(&mut ui).unwrap();
+    let tree = ui.a11y_tree();
+    let of = |text: &str| {
+        let name = Some(Label::data(text));
+        let at = tree.iter().position(|n| n.name == name).expect(text);
+        let button = tree[at + 1..].iter().find(|n| n.name == Some(Label::data("Abbrechen")));
+        (tree[at].rect, button.expect("its button").rect)
+    };
+    let ((first, _), (second, button), (third, _)) = (of("Gespeichert"), of(long), of("Kopiert"));
+    assert_eq!((first.h, third.h), (48.0, 48.0), "one line");
+    assert!(second.h > 52.0 && second.h < 72.0, "two lines: {second:?}");
+    assert_eq!(button.center().y, second.center().y);
+    assert_eq!(third.y - second.bottom(), 8.0);
+    assert_eq!(second.y - first.bottom(), 8.0);
+    assert_eq!(ui.toasts_height(), 800.0 - first.y);
+}

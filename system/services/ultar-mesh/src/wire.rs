@@ -42,6 +42,10 @@ pub enum Frame {
         caps: Vec<String>,
         /// Ids of installed apps.
         apps: Vec<String>,
+        /// Whether the sender is paired with the device it greets (missing from a device before
+        /// 25.12.2026).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        paired: Option<bool>,
     },
     /// The sender's mesh key belongs to this device key ([`crate::binding`]). Sent after
     /// [`Frame::Hello`] to a paired device and when pairing ends; older versions ignore it.

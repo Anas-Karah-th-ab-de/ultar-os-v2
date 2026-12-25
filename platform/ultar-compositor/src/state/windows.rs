@@ -158,7 +158,9 @@ impl State {
         let Some(frame) = self.dialog_frame(key) else {
             return;
         };
-        let asked = self.windows[i].pending.map_or(self.windows[i].frame, |p| p.1);
+        let asked = self.windows[i]
+            .pending
+            .map_or(self.windows[i].frame, |p| p.1);
         if (frame.w, frame.h) != (asked.w, asked.h) {
             self.configure_window(i, frame);
         } else if frame != asked {

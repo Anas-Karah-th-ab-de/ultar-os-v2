@@ -201,7 +201,7 @@ impl TasksApp {
                 .then(|| self.shown_services().iter().position(|s| &s.name == name))
                 .flatten()
         });
-        let (rows, _) = model::service_rows(&self.shown_services(), self.ui.translator());
+        let (rows, _) = model::service_rows(&self.shown_services());
         let table = self.table("tasks.services", &SERVICE_COLUMNS, None, (rows, row))?;
         self.fill_services(table)?;
         let chosen = self
@@ -242,7 +242,7 @@ impl TasksApp {
 
     fn fill_services(&mut self, table: NodeId) -> Result<(), UiError> {
         let shown = self.shown_services();
-        let (rows, keys) = model::service_rows(&shown, self.ui.translator());
+        let (rows, keys) = model::service_rows(&shown);
         if self
             .ui
             .set_table_rows_keyed(table, rows.clone(), keys)

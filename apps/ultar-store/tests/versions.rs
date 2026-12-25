@@ -114,7 +114,10 @@ fn a_page_opened_from_outside_shows_its_versions_too() {
     let store = common::ready_store();
     let mut s = Scene::new(store, Lang::En, ThemeKind::Light, common::WIDE);
     let cmds = s.store.act(StoreAction::Open("media".into()));
-    assert!(cmds.is_empty(), "nothing is known to be installed yet: {cmds:?}");
+    assert!(
+        cmds.is_empty(),
+        "nothing is known to be installed yet: {cmds:?}"
+    );
     run(&mut s, &backend, vec![Command::ReloadInstalled]);
     assert!(shown(&mut s).contains("Version 1.4.1"), "{}", shown(&mut s));
     // known by now: the next list asks nothing again

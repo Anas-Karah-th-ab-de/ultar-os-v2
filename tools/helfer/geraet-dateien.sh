@@ -21,6 +21,8 @@ lege() { # <name>: base64 von der Eingabe in die Dokumente der Person
   chgrp 836 "$D/$1" 2>/dev/null; chmod 660 "$D/$1"; ok "$D/$1 liegt da ($(wc -c <"$D/$1") Byte)"
 }
 
+web_aus() { [ -s "$WEB.pid" ] && kill "$(cat "$WEB.pid")" 2>/dev/null; rm -f "$WEB.pid"; } # pkill gibt es auf dem Gerät nicht
+
 vorher() {
   [ -d "$D" ] || { nein "$D fehlt: Die Person ist nicht angemeldet"; return; }
   lege rechnung-mai.pdf <<'E'
@@ -82,7 +84,7 @@ E
   # Übungs-Webseite mit drei Fehlern (5.16): offene .env, Kennwortfeld ohne Verschlüsselung, fehlende Schutzkopfzeilen
   mkdir -p "$WEB"; echo 'DB_PASSWORD=nur-zur-uebung' >"$WEB/.env"
   echo '<html><body><form method=post><input type=password name=p></form></body></html>' >"$WEB/index.html"
-  [ -n "$R" ] || busybox httpd -p 127.0.0.1:8095 -h "$WEB" 2>/dev/null
+  web_aus; [ -n "$R" ] || { setsid busybox httpd -f -p 127.0.0.1:8095 -h "$WEB" >/dev/null 2>&1 </dev/null & echo $! >"$WEB.pid"; sleep 1; }
   if [ -n "$R" ] || busybox wget -q -O /dev/null http://127.0.0.1:8095/; then ok "5.16 Übungsziel http://127.0.0.1:8095"; else nein "5.16 Übungsziel antwortet nicht"; fi
 }
 
@@ -114,7 +116,7 @@ nachher() {
 case "$WAS" in
   vorher) vorher ;;
   nachher) nachher ;;
-  weg) rm -f "$D/rechnung-mai.pdf" "$D/ausgaben.xlsx" "$D/brief.docx"; rm -rf "$WEB"; [ -n "$R" ] || pkill -f 'httpd -p 127.0.0.1:8095'; ok "weggeräumt" ;;
+  weg) rm -f "$D/rechnung-mai.pdf" "$D/ausgaben.xlsx" "$D/brief.docx"; rm -rf "$WEB"; web_aus; ok "weggeräumt" ;;
   *) echo "Aufruf: vorher|nachher|weg <konto>"; exit 2 ;;
 esac
 echo "FEHLER GESAMT: $F"
