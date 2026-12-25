@@ -351,6 +351,9 @@ tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmde
 # Windows programs with the area their component has (OFFEN-PLAN 3.16): Wine's prefix, its server, a program; emulated it takes hours
 tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap braucht=kern,programme,fremdwindows \
   -- env DEB= MEM=2700 WAIT=1200 bash tools/kern-test/foreign-e2e.sh
+# … and the window of one, used as a person uses it: typed into, a menu, pulled larger and smaller, closed (OFFEN-PLAN 2.19)
+tor "FOREIGN-FENSTER (Windows)" 700 aus=WINE_E2E frist=2700 kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdwindows \
+  -- env HAND=1 WINDOWS=1 SHOT=out/foreign-fenster/windows bash tools/kern-test/foreign-app-kern.sh
 # USB network: bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM cannot be driven in QEMU (the driver, like Linux,
 # picks the device's RNDIS configuration first): "TEILWEISE cdc-ecm"
 tor USBNET 16 aus=USBNET 'urteil=^USBNET: (ALLES OK|TEILWEISE cdc-ecm)' braucht=kern -- bash tools/kern-test/usb-net-e2e.sh

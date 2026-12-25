@@ -15,6 +15,8 @@
 # "ok    FOREIGN-FENSTER: ALLES OK (…)" or "FAIL  FOREIGN-FENSTER".
 # X11=1 (with HAND=1): the app is an editor that knows only X11 (OFFEN-PLAN 3.21; nedit of an area built with
 # TEST_EXTRA="nedit"), started by a package of its own.
+# WINDOWS=1 (with HAND=1; an area with the component "windows"): a Windows program as a plain .exe – Wine's own editor out of
+# the area, so that nothing is loaded (OFFEN-PLAN 2.19).
 # ATTACK=1: the app is the attacking program of the launcher's test in a package of its own (OFFEN-PLAN 7.22 a;
 # tools/angriffstest compares its lines "FREMD: ATTACK …" with those of a native app and of Ubuntu). Last line then:
 # "ok    FOREIGN-ANGRIFF: ALLES OK (…)" or "FAIL  FOREIGN-ANGRIFF".
@@ -28,7 +30,7 @@ AS_ROOT=()
 [ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 AREA="${AREA:-out/foreign-linux}"
 FILE="${FILE:-${AREA_TAR:-$AREA}/mousepad.deb}"
-[ -n "${AREA_TAR:-}" ] || { [ -f "$AREA/linux/etc/ultar-runtime" ] && { [ -f "$FILE" ] || [ "${ATTACK:-0}${X11:-0}" != 00 ]; }; } \
+[ -n "${AREA_TAR:-}" ] || { [ -f "$AREA/linux/etc/ultar-runtime" ] && { [ -f "$FILE" ] || [ "${ATTACK:-0}${X11:-0}${WINDOWS:-0}" != 000 ]; }; } \
   || "${AS_ROOT[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
@@ -58,6 +60,11 @@ if [ "${X11:-0}" = 1 ]; then
   [ -n "${AREA_TAR:-}" ] || [ -x "$AREA/linux/usr/bin/nedit" ] || { echo "FAIL  the area has no nedit (TEST_EXTRA)"; exit 1; }
   packed x11editor /usr/bin/nedit
 fi
+if [ "${WINDOWS:-0}" = 1 ]; then
+  exe=usr/lib/x86_64-linux-gnu/wine/x86_64-windows/notepad.exe FILE="$WORK/notepad.exe"
+  if [ -n "${AREA_TAR:-}" ]; then tar -xOf "$AREA_TAR/linux.tar" "linux/$exe" >"$FILE"; else cp "$AREA/linux/$exe" "$FILE"; fi \
+    || { echo "FAIL  the area has no Wine (COMPONENTS=windows)"; exit 1; }
+fi
 if [ "${ATTACK:-0}" = 1 ]; then
   # the attacking program as a package like any other: what it is to do and what it says lie in its own home
   PROGRAMS="$PROGRAMS ultar-launcher-testapp"
@@ -74,6 +81,8 @@ OVERLAY="${OVERLAY:-}" bash tools/kern-test/foreign-platte.sh "$WORK/disk.img" f
 LOG="${LOG:-$WORK/foreign-app-kern.log}"
 if [ "${HAND:-0}" = 1 ]; then
   SHOT="${SHOT:-out/foreign-fenster/${name%%[-.]*}}"; mkdir -p "$(dirname "$SHOT")"
+  # Wine needs 0x7c000000-0x80000000: with 2.75 GiB and more QEMU's firmware lies there (kern-wine.md; the boot line says it)
+  case "$name" in *.msi | *.exe) export MEM="${MEM:-2700}" ;; esac
   timeout "${LIMIT:-5400}" python3 tools/kern-test/foreign-fenster.py "$WORK/esp.img" "$WORK/disk.img" "$SHOT" \
     "/data/$name" > "$LOG" 2>&1 || true
   grep -aE "^FENSTER " "$LOG" || true

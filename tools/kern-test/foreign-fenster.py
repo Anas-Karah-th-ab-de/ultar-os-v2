@@ -33,6 +33,8 @@ PROGRAMS = {
                  "answer": "Don't Save"},
     "npp": {"words": ["File", "Edit", "Search", "Encoding"], "menu": ("Search", "Replace"), "text": True,
             "answer": "No"},
+    # WINDOWS=1: Wine's own editor
+    "notepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Search", "Find"), "text": True, "answer": "No"},
     "7z": {"words": ["File", "Edit", "Favorites", "Extract"], "menu": ("Tools", "Options"), "text": False,
            "answer": None},
     # X11=1: an editor of the old kind (Motif) that knows only X11

@@ -593,6 +593,14 @@ neu = 'argv = line.argv(loc.view.clone(), argv);'
 rot = 'FOREIGN-WINDOWS: /usr/bin/wineboot -i FEHLT'
 
 [[probe]]
+tor = ["FOREIGN-FENSTER (Windows)"]
+fehler = "an app makes no links in its own data on the disk (the drive C: of a Windows program is one)"
+datei = "kernel/ultar-kern/src/isolation/links.rs"
+alt = 'own.then(|| (me, cred.egid()))'
+neu = 'own.then(|| (me, cred.egid())).filter(|_| false)'
+rot = 'FOREIGN-FENSTER: FEHLER the program ended before its window came'
+
+[[probe]]
 tor = ["USBNET"]
 fehler = "a USB network card that was pulled out stays"
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/rndis.rs"
