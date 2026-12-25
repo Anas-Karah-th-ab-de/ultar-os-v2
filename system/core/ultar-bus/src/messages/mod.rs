@@ -36,6 +36,8 @@
 //! | `launcher.person_wanted` | topic | no | `ultar-launcher`: it started again, who is in front? |
 //! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
 //! | `launcher.file_used` | topic | no | `ultar-launcher` (an app opened or saved a file; only the shell hears it) |
+//! | `apptest.start` / `stop` / `report` | calls (Settings and the helper) | – | `ultar-apptestd`: the test mode for one's own applications |
+//! | `apptest.state` | topic | yes | `ultar-apptestd` |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
 //! | `foreign.progress` / `foreign.changed` | topics | no | `ultar-foreign` |
 //! | `auth.users` / `verify` / `set_secret` | calls | – | `ultar-authd` |
@@ -101,6 +103,7 @@
 //! | `net.rules` / `set_rule` | calls | – | network service (metered, metric, role, trust, names per network) |
 //! | `net.app_rules` / `set_app_rule` | calls | – | network service (which networks an app uses) |
 //! | `net.wifi_cards` | topic | yes | network service (every Wi-Fi card with its connection) |
+//! | `net.hotspot` | topic | yes | network service (sharing the internet: state and guests) |
 //! | `net.leave` / `rates` | calls | – | network service (leave one of several networks; internet rates) |
 //! | `net.ipv6` | topic | yes | network service (IPv6 on or off, address, name servers) |
 //! | `net.set_ipv6` | call | – | network service (a network's fixed IPv6 address) |
@@ -180,6 +183,7 @@ pub mod agent_undo;
 pub mod agent_words;
 pub mod app_set;
 pub mod appbuilder;
+pub mod apptest;
 pub mod audio;
 pub mod auth;
 pub mod auth_admin;

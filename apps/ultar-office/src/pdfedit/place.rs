@@ -106,7 +106,7 @@ impl Fit {
     /// The points of an array (x and y by turns). `None`: it holds something else.
     fn points(&self, a: &Array<'_>) -> Option<Vec<f64>> {
         let n: Vec<f64> = a.iter::<f64>().collect();
-        if n.len() != a.raw_iter().count() || n.len() % 2 != 0 {
+        if n.len() != a.raw_iter().count() || !n.len().is_multiple_of(2) {
             return None;
         }
         let (sx, sy) = self.scale();

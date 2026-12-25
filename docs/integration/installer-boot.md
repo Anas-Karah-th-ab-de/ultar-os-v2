@@ -495,7 +495,7 @@ all twelve phases, 64 checks: `GERAET-LEBENSZYKLUS: ALLES OK`** (2026-12-24). On
 the same disk: copies of the reserved descriptor blocks (inode 7) are never written and do not count as content.
 After `abschluss`, on demand: `dauer` (load run) and `geraet` (about 8 min): copies `geraet-kern.sh`, `geraet-paket.sh`
 (installs the image's largest package once more and reads the launcher's peak memory), `netz-geraet.sh`,
-`geraet-modell.sh` and the package's `proben` to the start partition, runs them in Ultar, and judges the answers together with
+`geraet-modell.sh`, `geraet-helfer.sh` (the helper: the tool cell of the test mode, one folder a person) and the package's `proben` to the start partition, runs them in Ultar, and judges the answers together with
 `geraet-ablesen.sh --datei`. Values outside the expectation are notes, errors fail the phase.
 `sitzung --stunden H --schluessel DATEI.pub` opens the developer access (SSH on port 2222, one key) with remote control for at most
 six hours, so that a person elsewhere, or a script, can use the desktop and look at it; scripts put into `auftrag` in the session's

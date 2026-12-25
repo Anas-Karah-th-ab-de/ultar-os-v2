@@ -25,6 +25,9 @@
 //! after the VPN's and Wi-Fi's. A change from Settings comes on trial (`net.try_ipv4`): it is
 //! taken back after 15 s unless kept (`net.keep_ipv4`), see `net.ipv4_trial`.
 //!
+//! Sharing the internet ([`hotspot`]): the devices behind a cable of this one get addresses, names
+//! and its way out (`net.set_hotspot`, `net.hotspot`).
+//!
 //! IPv6 ([`ipv6`]): the kernel is switched by the setting `network.ipv6` (off by default); fixed
 //! addresses (`net.set_ipv6`), its name servers in `resolv.conf`, its state as `net.ipv6`.
 //!
@@ -43,6 +46,7 @@ pub mod choice;
 pub mod dns;
 pub mod firewall;
 pub mod guard;
+pub mod hotspot;
 pub mod internet;
 pub mod ipv6;
 pub mod metric;

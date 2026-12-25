@@ -173,7 +173,13 @@ impl Sock {
     }
 }
 
-/// `bind`: the port is taken per namespace, protocol and family.
+/// Whether two sockets with these addresses can share a port: each has one of its own.
+fn apart(a: Ip, b: Ip) -> bool {
+    a != b && !a.is_any() && !b.is_any()
+}
+
+/// `bind`: the port is taken per namespace, protocol, family and address (one bound to every address has
+/// it on all of them).
 pub fn bind(id: usize, ip: Ip, port: u16) -> i64 {
     let caller = NetView::current();
     let mut ss = SOCKS.lock();
@@ -201,7 +207,7 @@ pub fn bind(id: usize, ip: Ip, port: u16) -> i64 {
     let taken = |s: &Sock| {
         let other = s.hears();
         let same = s.udp == udp && s.icmp == icmp && s.lport == port && s.parent.is_none() && s.ns == ns;
-        same && (mine.0 && other.0 || mine.1 && other.1)
+        same && !apart(ip, s.lip) && (mine.0 && other.0 || mine.1 && other.1)
     };
     let in_use = port != 0 && ss.iter().any(|(k, s)| *k != id && taken(s));
     let Some(s) = ss.get_mut(&id) else { return -EBADF };

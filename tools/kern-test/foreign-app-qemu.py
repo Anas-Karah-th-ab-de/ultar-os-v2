@@ -21,7 +21,7 @@ args = ["qemu-system-x86_64", *accel, "-machine", "q35", "-m", os.environ.get("M
         "-smp", os.environ.get("SMP", "2"), "-cpu", "max", "-display", "none", "-no-reboot", "-vga", "std",
         "-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={vars_}",
         "-drive", f"file={img},if=none,id=b,format=raw", "-device", "virtio-blk-pci,drive=b",
-        "-drive", f"file={disk},if=none,id=c,format=raw", "-device", "virtio-blk-pci,drive=c",
+        "-drive", f"file={disk},if=none,id=c,format=raw,cache=unsafe", "-device", "virtio-blk-pci,drive=c",
         "-netdev", "user,id=n", "-device", "virtio-net-pci,netdev=n",
         "-monitor", f"unix:{mon},server,nowait", "-serial", "stdio"]
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

@@ -283,16 +283,16 @@ impl Around {
     pub fn of(at: (f32, f32), screen: Size) -> Around {
         let room = |free: f32| (free >= ROOM.points()).then_some(ROOM);
         let points = |room: Option<Space>| room.map_or(0.0, Space::points);
-        let left = room(at.0);
-        let right = room(screen.w - at.0 - FIGURE_EDGE);
+        let left = room(at.0); // physical
+        let right = room(screen.w - at.0 - FIGURE_EDGE); // physical
         let (top, below) = (room(at.1), room(screen.h - at.1 - FIGURE_EDGE));
         Around {
-            at: ((at.0 - points(left)) as i32, (at.1 - points(top)) as i32),
+            at: ((at.0 - points(left)) as i32, (at.1 - points(top)) as i32), // physical
             surface: Size::new(
-                points(left) + FIGURE_EDGE + points(right),
+                points(left) + FIGURE_EDGE + points(right), // physical
                 points(top) + FIGURE_EDGE + points(below),
             ),
-            room: (left, right, top),
+            room: (left, right, top), // physical
         }
     }
 
@@ -322,11 +322,11 @@ fn figure_key(mood: FigureMood) -> &'static str {
 /// Builds the figure (board CompactHelperFigure): one round brick on a clear ground; a tap opens
 /// the helper's page, a drag moves it.
 pub fn figure(ui: &mut Ui, mood: FigureMood, around: &Around) -> Result<Built, UiError> {
-    let (left, right, top) = around.room;
+    let (left, right, top) = around.room; // physical
     let rtl = ui.env().direction == ultar_i18n::Direction::Rtl;
     ui.set_transparent_background();
     ui.set_root_flex(Flex::column().cross(CrossAlign::Start).padding(Padding {
-        start: if rtl { right } else { left },
+        start: if rtl { right } else { left }, // physical
         end: None,
         top,
         bottom: None,

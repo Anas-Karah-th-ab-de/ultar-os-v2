@@ -142,8 +142,8 @@ impl Client {
         self.request_activation(serial)?;
         let until = Instant::now() + wait;
         loop {
-            let left = until.saturating_duration_since(Instant::now());
-            let Some(event) = self.read_event(Some(left))? else {
+            let remaining = until.saturating_duration_since(Instant::now());
+            let Some(event) = self.read_event(Some(remaining))? else {
                 return Ok(None);
             };
             if let Event::ActivationToken { token } = event {
@@ -151,7 +151,7 @@ impl Client {
             }
             self.queue.push_back(event);
             // events without end are no answer either
-            if left.is_zero() {
+            if remaining.is_zero() {
                 return Ok(None);
             }
         }

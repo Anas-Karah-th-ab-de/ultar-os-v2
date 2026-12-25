@@ -222,5 +222,6 @@ pub fn all(run: &Run, packages: &Packages, admin: &Client) -> Result<(), String>
     evil(run, packages, admin)?;
     groups(run)?;
     lifecycle(run, packages, admin)?;
-    super::own::own_program(run, packages, admin)
+    super::own::own_program(run, packages, admin)?;
+    super::people::checked(run, packages, admin)
 }

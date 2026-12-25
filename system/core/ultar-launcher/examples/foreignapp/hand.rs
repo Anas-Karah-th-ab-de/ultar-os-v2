@@ -2,7 +2,7 @@
 //! (`tools/kern-test/foreign-fenster.py`) clicks and types on the screen of the machine and asks
 //! here, a line at a time on the console, what the screen cannot show:
 //!
-//! * `wer` – the processes of the app's cell by name;
+//! * `wer` – the processes of the app's cell by name; without any, how the launcher saw it end;
 //! * `zu` – waits until the app has ended by itself (its window was closed);
 //! * `weiter` – the driver is done; the launcher stops the app, if it still runs.
 
@@ -18,7 +18,7 @@ pub fn over(world: &World) {
     println!("FOREIGN-APP: HAND {}", world.id());
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         match line.trim() {
-            "wer" => println!("FOREIGN-APP: WER {}", names(world).join(" ")),
+            "wer" => println!("FOREIGN-APP: WER {}", who(world)),
             "zu" => {
                 let ended = world::poll(CLOSING, || world.cell_pids().is_empty());
                 let state = if ended { "ended" } else { "still runs" };
@@ -28,6 +28,14 @@ pub fn over(world: &World) {
             _ => {}
         }
     }
+}
+
+fn who(world: &World) -> String {
+    let names = names(world);
+    if names.is_empty() {
+        return format!("nobody ({:?})", world.app());
+    }
+    names.join(" ")
 }
 
 fn names(world: &World) -> Vec<String> {

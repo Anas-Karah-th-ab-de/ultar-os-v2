@@ -50,14 +50,16 @@ bus         = [
     "audio.routes", "audio.set_call_device", "audio.set_app_output", "audio.forget_mic", "camera.apps", "camera.forget", "hears:display.outputs", "hears:audio.state",
     "hears:power.state", "hears:audio.level",
     # Network, Bluetooth, VPN; the rules per app and what each app moves (net.app_rules, net.rates), one Wi-Fi card's
-    # connection (net.leave), IPv6, the sign-in to a network with 802.1X (join_sign_in, set_wired_sign_in).
+    # connection (net.leave), sharing the internet (set_hotspot, and the password a guest types, hotspot_password),
+    # IPv6, the sign-in to a network with 802.1X (join_sign_in, set_wired_sign_in).
     "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set",
     "vpn.remove", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set",
     "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair",
     "bluetooth.forget", "net.set_ipv4", "net.join_hidden", "net.saved", "net.set_auto_connect",
     "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "net.rules", "net.set_rule", "net.app_rules",
-    "net.set_app_rule", "net.rates", "net.leave", "net.set_ipv6", "net.join_sign_in", "net.set_wired_sign_in",
-    "hears:net.wifi", "hears:net.wifi_cards", "hears:net.ipv6", "hears:net.wired_sign_in", "hears:vpn.state",
+    "net.set_app_rule", "net.rates", "net.leave", "net.set_hotspot", "net.hotspot_password", "net.set_ipv6",
+    "net.join_sign_in", "net.set_wired_sign_in",
+    "hears:net.wifi", "hears:net.wifi_cards", "hears:net.hotspot", "hears:net.ipv6", "hears:net.wired_sign_in", "hears:vpn.state",
     "hears:net.state", "hears:bluetooth.state", "hears:net.ipv4_trial",
     # The Ultar account and the users.
     "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server",
@@ -88,5 +90,5 @@ bus         = [
     # Paired devices; the developer access's keys.
     "mesh.*", "ssh.keys", "ssh.add_key", "ssh.remove_key", "hears:ssh.state", "hears:mesh.state",
     "hears:mesh.handoff_progress",
-]
+               "hears:apptest.state", "apptest.start", "apptest.stop", "apptest.report"]
 files       = ["documents", "home", "downloads", "media:pictures", "desktop"]

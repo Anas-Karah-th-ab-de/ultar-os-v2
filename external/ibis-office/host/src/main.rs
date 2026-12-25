@@ -3,13 +3,16 @@
 //! cell has the bus, `ULTAR_BUS_SOCKET`).
 #![forbid(unsafe_code)]
 
+use std::fs::File;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use ultar_bus::{Client, ClientOptions};
-use ultar_office_suite::{bundle_ok, plan, refusal_notice, requests, Place, Refusal, OPEN_ENV};
+use ultar_office_suite::{
+    bundle_ok, document, plan, refusal_notice, requests, Place, Refusal, OPEN_ENV,
+};
 
 fn var(name: &str, default: &str) -> String {
     std::env::var(name)
@@ -24,20 +27,47 @@ fn refuse(refusal: Refusal) -> ExitCode {
     ExitCode::from(refusal.exit_code())
 }
 
-/// Shows the reason as a notification; best effort and short (without a bus nothing happens).
-fn tell(refusal: Refusal) {
-    let Some(bus) = std::env::var_os("ULTAR_BUS_SOCKET").filter(|b| !b.is_empty()) else {
-        return;
-    };
+/// The cell's bus, waited for at most `wait`; `None`: there is none.
+fn bus(wait: Duration) -> Option<Client> {
+    let bus = std::env::var_os("ULTAR_BUS_SOCKET").filter(|b| !b.is_empty())?;
     let options = ClientOptions {
         reconnect: false,
-        connect_retry_for: Duration::from_secs(1),
+        connect_retry_for: wait,
         ..ClientOptions::named("ultar-office-suite")
     };
-    let told = Client::connect(&PathBuf::from(bus), options)
-        .and_then(|client| client.call(&refusal_notice(refusal), Duration::from_secs(2)));
+    let client = Client::connect(&PathBuf::from(bus), options);
+    let said = |error| eprintln!("ultar-office-suite: bus: {error}");
+    client.map_err(said).ok()
+}
+
+/// Shows the reason as a notification; best effort and short (without a bus nothing happens).
+fn tell(refusal: Refusal) {
+    let Some(client) = bus(Duration::from_secs(1)) else {
+        return;
+    };
+    let told = client.call(&refusal_notice(refusal), Duration::from_secs(2));
     if let Err(error) = told {
         eprintln!("ultar-office-suite: notification: {error}");
+    }
+}
+
+/// Tells the device mesh which documents this start shows ("continue on another device") and offers
+/// their files; best effort and short, before the office takes this process over.
+fn shown(place: &Place, uris: &[String]) {
+    let all: Vec<_> = (uris.iter())
+        .filter_map(|uri| document(uri, &place.areas))
+        .collect();
+    if all.is_empty() {
+        return;
+    }
+    let Some(client) = bus(Duration::from_millis(300)) else {
+        return;
+    };
+    for (address, name, path) in &all {
+        if let Ok(file) = File::open(path) {
+            let said = (address.as_str(), name.as_str());
+            ultar_pick::opened(&client, &place.app_id, said, Some(&file));
+        }
     }
 }
 
@@ -57,6 +87,7 @@ fn main() -> ExitCode {
         Ok(start) => start,
         Err(refusal) => return refuse(refusal),
     };
+    shown(&place, &uris);
     let mut command = Command::new(&start.program);
     command.args(&start.args).env_remove(OPEN_ENV);
     for (name, value) in &start.env {

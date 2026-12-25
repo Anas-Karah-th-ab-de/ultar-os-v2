@@ -5,7 +5,9 @@
 //! A service is never changed without the system dialog: the task service asks an
 //! administrator there, the window only says what came of it.
 
+use crate::history::History;
 use crate::model::{self, Hold, Row, StartupItem, Tab};
+use crate::performance::Shown;
 use crate::port::Tasks;
 use crate::view::{Nodes, Target};
 use ultar_bus::messages::tasks::{Outcome, Process, ServiceAction, ServicesReply, SnapshotReply};
@@ -62,6 +64,10 @@ pub struct TasksApp {
     pub ui: Ui,
     pub(crate) port: Box<dyn Tasks>,
     pub(crate) heard: Heard,
+    /// What the values of the performance tab were in the last two minutes.
+    pub(crate) history: History,
+    /// The cards of the performance tab.
+    pub(crate) shown: Shown,
     /// The process table's rows, in their order.
     pub(crate) rows: Vec<Row>,
     pub(crate) chosen: Chosen,
@@ -93,6 +99,8 @@ impl TasksApp {
             ui,
             port,
             heard: Heard::default(),
+            history: History::default(),
+            shown: Shown::default(),
             rows: Vec::new(),
             chosen: Chosen {
                 sort: (2, false),
@@ -182,17 +190,16 @@ impl TasksApp {
             .unwrap_or_default()
     }
 
-    /// Asks the services how things stand (what the shown tab needs).
+    /// Asks the services how things stand: the load whatever is shown (its history has no gap
+    /// then), the rest as the shown tab needs it.
     fn ask(&mut self) {
+        self.heard.snapshot = self.port.snapshot();
+        if let Some(now) = &self.heard.snapshot {
+            self.history.take(now);
+        }
         match self.chosen.tab {
-            Tab::Processes => {
-                self.heard.snapshot = self.port.snapshot();
-                self.arrange(self.hold());
-            }
-            Tab::Performance => {
-                self.heard.snapshot = self.port.snapshot();
-                self.heard.spaces = self.port.usage();
-            }
+            Tab::Processes => self.arrange(self.hold()),
+            Tab::Performance => self.heard.spaces = self.port.usage(),
             Tab::Services | Tab::Startup => self.heard.services = self.port.services(),
         }
     }
@@ -203,7 +210,7 @@ impl TasksApp {
     /// click hits is what stood there when the person aimed.
     pub fn refresh(&mut self) -> Result<(), UiError> {
         self.ask();
-        if self.chosen.tab == Tab::Performance || !self.update_rows()? {
+        if !self.update_rows()? {
             self.rebuild()?;
         }
         Ok(())

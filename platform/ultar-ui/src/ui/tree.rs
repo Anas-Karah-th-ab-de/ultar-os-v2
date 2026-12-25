@@ -7,7 +7,7 @@ use crate::paint::TextSpec;
 use crate::tokens::TypeSize;
 use crate::widgets::Label;
 use crate::widgets::{
-    Checkbox, Dialog, ListItem, Progress, RadioGroup, Scroll, Select, Slider, Switch, Text,
+    Checkbox, Dialog, Graph, ListItem, Progress, RadioGroup, Scroll, Select, Slider, Switch, Text,
     TextField, Visual, Widget,
 };
 
@@ -134,6 +134,7 @@ impl Ui {
         Progress,
         "progress"
     );
+    typed_access!(graph, graph_mut, Graph, Graph, "graph");
     typed_access!(list_item, list_item_mut, ListItem, ListItem, "list item");
     typed_access!(scroller, scroller_mut, Scroll, Scroll, "scroll container");
     typed_access!(dialog, dialog_mut, Dialog, Dialog, "dialog");

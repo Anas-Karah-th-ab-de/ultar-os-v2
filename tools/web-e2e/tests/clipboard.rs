@@ -77,7 +77,7 @@ fn browser(stream: UnixStream) -> thread::JoinHandle<()> {
         let mut b = Browser::new(TestEngine::new(), ui, None, Box::new(NoFiles)).unwrap();
         b.load(PAGE).unwrap();
         let client = Client::with_stream(stream, ultar_web::window::APP_ID).unwrap();
-        let _ = ultar_web::window::run(&mut b, client);
+        let _ = ultar_web::window::run(&mut b, client, None);
     })
 }
 

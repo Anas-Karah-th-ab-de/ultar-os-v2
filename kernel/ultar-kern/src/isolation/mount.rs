@@ -179,6 +179,20 @@ pub fn repath(path: &str, new_root: &str, put_rel: &str) -> String {
     }
 }
 
+/// The mount that shows `path`, and the rest of `path` below it.
+fn covering<'m, 'p>(mounts: &'m [Mount], path: &'p str) -> Option<(&'m Mount, &'p str)> {
+    let mut best: Option<(&Mount, &str)> = None;
+    for m in mounts {
+        if let Some(rest) = below(path, &m.at) {
+            // the longest mount point wins; of two equal ones the later (upper) mount
+            if best.map(|b| m.at.len() >= b.0.at.len()).unwrap_or(true) {
+                best = Some((m, rest));
+            }
+        }
+    }
+    best
+}
+
 impl MountNs {
     /// The initial namespace: the host tree itself. Its table never changes.
     pub fn initial() -> Arc<MountNs> {
@@ -221,17 +235,7 @@ impl MountNs {
                 return Target { host, opts: Opts::default(), mount_point: false, whole_host: false, owned: false };
             }
         }
-        let mounts = self.mounts.lock();
-        let mut best: Option<(&Mount, &str)> = None;
-        for m in mounts.iter() {
-            if let Some(rest) = below(path, &m.at) {
-                // the longest mount point wins; of two equal ones the later (upper) mount
-                if best.map(|b| m.at.len() >= b.0.at.len()).unwrap_or(true) {
-                    best = Some((m, rest));
-                }
-            }
-        }
-        match best {
+        match covering(&self.mounts.lock(), path) {
             Some((m, rest)) => {
                 let root = m.source.host_root();
                 let host = join(&root, rest);
@@ -261,16 +265,7 @@ impl MountNs {
     /// What a bind mount of the namespace path `path` shows: the covering mount's source, narrowed to
     /// `path`, that mount's flags, and whether that mount is the cell's own.
     pub fn source_of(&self, path: &str) -> (Source, Opts, bool) {
-        let mounts = self.mounts.lock();
-        let mut best: Option<(&Mount, &str)> = None;
-        for m in mounts.iter() {
-            if let Some(rest) = below(path, &m.at) {
-                if best.map(|b| m.at.len() >= b.0.at.len()).unwrap_or(true) {
-                    best = Some((m, rest));
-                }
-            }
-        }
-        match best {
+        match covering(&self.mounts.lock(), path) {
             Some((m, rest)) => {
                 let src = match &m.source {
                     Source::Tree(p) => Source::Tree(join(p, rest)),
@@ -280,6 +275,11 @@ impl MountNs {
             }
             None => (Source::Tree(String::from("/\0tmpfs")), Opts { read_only: true, no_exec: true }, false),
         }
+    }
+
+    /// Host path of the top folder of the mount that shows the namespace path `path`.
+    pub fn top_of(&self, path: &str) -> Option<String> {
+        covering(&self.mounts.lock(), path).map(|(m, _)| m.source.host_root())
     }
 
     /// Whether the host entry `host` is the cell's own: reachable below the root `root` through a

@@ -46,7 +46,10 @@ fn main() {
         ("device.pem", &c.device),
         ("device.key", &c.device_key),
     ] {
-        std::fs::write(format!("{folder}/{name}"), text).expect("the folder can be written");
+        if let Err(e) = std::fs::write(format!("{folder}/{name}"), text) {
+            eprintln!("eap-partner: {folder}/{name}: {e}");
+            std::process::exit(1);
+        }
     }
     let say = |line: String| {
         println!("{line}");

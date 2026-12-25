@@ -111,6 +111,7 @@ agent.action.task_add = Diese Aufgabe in deine Liste aufnehmen: „{arg0}“
 agent.action.task_done = Die Aufgabe {arg0} als erledigt markieren
 agent.action.build_package = Das signierte Paket des App-Projekts {arg0} mit deinem Entwicklerschlüssel bauen
 agent.action.install_package = Das Paket {arg0} zum Testen auf diesem Gerät installieren
+agent.action.test_app = Die Anwendung {arg0} auf Schwachstellen prüfen (weitere Anschlüsse: {arg1})
 agent.action.app_start = Die App „{arg1}“ aus der Vorlage {arg0}{arg2} in deinen Dokumenten unter Apps anlegen
 agent.action.code_start = Das Rust-App-Projekt „{arg0}“ in deinen Dokumenten unter Apps anlegen
 agent.action.rebuild_start = Das Windows-Programm {arg0} untersuchen und seinen Nachbau „{arg1}“ in deinen Dokumenten unter Werkstatt beginnen

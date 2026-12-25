@@ -11,7 +11,7 @@ use ultar_bus::messages::session::SessionState;
 use ultar_bus::{RawEvent, Topic};
 
 /// The folder of the persons' folders.
-const PEOPLE: &str = "people";
+pub const PEOPLE: &str = "people";
 
 /// The person in front, as `session.state` has told.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -96,15 +96,20 @@ pub fn removed(event: &RawEvent) -> Option<Vec<String>> {
     Some(names.into_iter().filter(|name| is_account(name)).collect())
 }
 
-/// Deletes the folders of removed accounts below `state` ([`own_folder`]); `true` when `event`
-/// was about them.
+/// Deletes the folders of the removed accounts `names` below `state` ([`own_folder`]).
+pub fn forget(state: &Path, names: &[String]) {
+    for name in names.iter().filter(|name| is_account(name)) {
+        let _ = std::fs::remove_dir_all(state.join(PEOPLE).join(name));
+    }
+}
+
+/// [`forget`] for a service that hears of them as an event; `true` when `event` was about them.
 pub fn forget_removed(state: Option<&Path>, event: &RawEvent) -> bool {
     let Some(names) = removed(event) else {
         return false;
     };
-    for name in names {
-        let folder = state.map(|state| state.join(PEOPLE).join(&name));
-        let _ = folder.map(std::fs::remove_dir_all);
+    if let Some(state) = state {
+        forget(state, &names);
     }
     true
 }

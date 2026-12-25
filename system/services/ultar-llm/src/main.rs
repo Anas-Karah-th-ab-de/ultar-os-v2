@@ -129,6 +129,15 @@ fn main() {
     }
 }
 
+/// Mit AVX2 weiter, wo Prozessor und Kern es können (cpubuild.rs, OFFEN-PLAN 3.17); kehrt sonst zurück.
+fn with_avx2() {
+    #[cfg(all(unix, not(any(feature = "gpu-vulkan", feature = "gpu-cuda"))))]
+    if let Some(why) = ultar_llm::cpubuild::hand_over(&std::env::args().skip(1).collect::<Vec<_>>())
+    {
+        eprintln!("ultar-llm: {why} – rechne ohne AVX2");
+    }
+}
+
 fn serve(args: &[String]) -> Result<(), String> {
     // mit der Laufzeit der Grafikeinheit im System rechnet der Bau mit Vulkan (gpubuild.rs)
     #[cfg(all(unix, not(any(feature = "gpu-vulkan", feature = "gpu-cuda"))))]
@@ -136,12 +145,7 @@ fn serve(args: &[String]) -> Result<(), String> {
     {
         eprintln!("ultar-llm: {why} – rechne auf dem Prozessor");
     }
-    // sonst mit AVX2, wo Prozessor und Kern es können (cpubuild.rs, OFFEN-PLAN 3.17)
-    #[cfg(all(unix, not(any(feature = "gpu-vulkan", feature = "gpu-cuda"))))]
-    if let Some(why) = ultar_llm::cpubuild::hand_over(&std::env::args().skip(1).collect::<Vec<_>>())
-    {
-        eprintln!("ultar-llm: {why} – rechne ohne AVX2");
-    }
+    with_avx2();
     let (c, p) = load_cfg(args)?;
     eprintln!(
         "ultar-llm {}: {:?}, {} CPUs ({} schnelle), {} MB RAM, SIMD {}, Threads {}/{}, Kontext {}",
@@ -275,6 +279,8 @@ fn chat(args: &[String]) -> Result<(), String> {
 
 /// `bench [--tokens N] [--engine infer|llama] [--threads T]`: misst den Rechenkern, den der Dienst nehmen würde
 fn bench(args: &[String]) -> Result<(), String> {
+    // gemessen wird der Bau, mit dem der Dienst auf dem Prozessor rechnet
+    with_avx2();
     let (mut c, p) = load_cfg(args)?;
     if let Some(e) = opt(args, "--engine") {
         c.engine = e;

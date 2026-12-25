@@ -14,12 +14,20 @@ identity = "system.mesh"
 register = ["mesh"]
 publish = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.received"]
 call = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop"]
-subscribe = ["llm.state", "session.state"]
+subscribe = ["llm.state", "session.state", "account.removed"]
 
 [[rule]]
 identity = "app.settings"
 call = ["mesh.*"]
 subscribe = ["mesh.relay"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
+
+[[rule]]
+identity = "system.accountd"
+publish = ["account.removed"]
 "#;
 
 fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
@@ -83,6 +91,30 @@ fn the_person_chooses_a_folder_of_their_areas_and_it_is_kept() {
     // back to the downloads
     assert!(set(&settings, ""));
     assert_eq!(inbox(&settings), "");
+}
+
+/// The folder is one of the person's own (OFFEN-PLAN 1.6): the next person neither reads its name
+/// nor gets files there, and it is chosen again when its owner comes back.
+#[test]
+fn the_folder_is_the_one_the_person_in_front_chose() {
+    let world = World::new("mesh-inbox-people", POLICY, &["system.mesh", "app.settings"]);
+    let settings = world.client("app.settings");
+    let _daemon = mesh(&world, true);
+    assert_eq!(inbox(&settings), "");
+    let (hers, his) = ("files://documents/Hers/", "files://documents/His/");
+    assert!(set(&settings, hers), "a device without accounts");
+    let is = |wanted: &str| wait_until(WAIT, || inbox(&settings) == wanted);
+    world.person_in_front(Some("anna"));
+    world.person_in_front(None);
+    assert!(is("") && !set(&settings, his), "nobody chooses for nobody");
+    world.person_in_front(Some("bert"));
+    assert!(wait_until(WAIT, || set(&settings, his)));
+    world.person_in_front(Some("anna"));
+    assert!(is(hers), "the first person in front kept what was chosen before");
+    let kept = |name: &str| world.dir.join("state/people").join(name).exists();
+    assert!(kept("bert"));
+    world.accounts_removed(&["bert"]);
+    assert!(wait_until(WAIT, || !kept("bert")) && kept("anna"));
 }
 
 #[test]

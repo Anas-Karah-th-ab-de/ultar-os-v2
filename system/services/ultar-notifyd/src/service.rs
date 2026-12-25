@@ -18,7 +18,7 @@ use ultar_bus::messages::settings::{Changed, Get, ListRequest, PersonValues};
 use ultar_bus::messages::voice::Play;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
-use ultar_svckit::{Access, Bus, Service};
+use ultar_svckit::{person, Access, Bus, Service};
 
 /// The notification service.
 pub struct NotifyService {
@@ -268,8 +268,12 @@ impl Service for NotifyService {
 
     fn subscriptions(&self) -> Vec<&'static str> {
         let of_person = [SessionState::TOPIC, Changed::TOPIC, PersonValues::TOPIC];
-        let others = [NoteRemote::TOPIC, LockStatus::TOPIC, RemovedAccounts::TOPIC];
-        [of_person, others].concat()
+        let more = [
+            NoteRemote::TOPIC,
+            LockStatus::TOPIC,
+            RemovedAccounts::TOPIC,
+        ];
+        [&of_person[..], &more].concat()
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
@@ -291,11 +295,11 @@ impl Service for NotifyService {
                     self.reading = Some(true);
                 }
             }
-        } else if let Some(names) = ultar_svckit::person::removed(&event) {
-            names.iter().for_each(|name| self.notes.removed(name));
         } else if event.topic == PersonValues::TOPIC {
             // (now they are the values of the person in front)
             self.learn(bus);
+        } else if let Some(names) = person::removed(&event) {
+            self.notes.removed(&names);
         } else if let Ok(state) = event.decode::<SessionState>() {
             self.person(state, bus);
         }

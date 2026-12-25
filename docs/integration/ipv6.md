@@ -1,6 +1,6 @@
 # IPv6 im Ultar-Kern
 
-Stand: 24.12.2026 (DHCPv6, feste Adressen, Netzdienst: Zweig `offen/w4-netz`) · geprüft gegen `main` 2fa720c9e + Zweig `offen/w3-netz` · Beleg: Linux (Host-Tests `ultar-ip6`, `ultar-firewall`, `ultar-tcp`, `ultar-netd`); QEMU/KVM (`ipv6-e2e.sh` mit virtio-net und e1000e, 24.12.2026); Gerät unbelegt
+Stand: 25.12.2026 (DHCPv6, feste Adressen, Netzdienst: Zweig `offen/w4-netz`) · geprüft gegen `main` 2fa720c9e + Zweig `offen/w3-netz` · Beleg: Linux (Host-Tests `ultar-ip6`, `ultar-firewall`, `ultar-tcp`, `ultar-netd`); QEMU/KVM (`ipv6-e2e.sh` mit virtio-net und e1000e, 25.12.2026); Gerät unbelegt
 
 ## Zweck
 
@@ -70,15 +70,15 @@ IPv6 keine Antwort hat, übersetzt nicht.
 * Sichtbar: `/sys/class/net/<if>/ultar_ipv6` (je Adresse Zustand und Herkunft `auto`, `dhcp`, `static`), `/proc/net/tcp6`,
   `ip -6 addr` und `ip -6 route` (nur lesen); am Bus `net.ipv6` und `NetLink.ipv6` in `net.state`.
 
-Nicht gebaut: Fragmente, IPv6 im VPN-Tunnel, Verteilung über mehrere Karten.
+IPv6 im VPN-Tunnel: `vpn-sperre.md`. Nicht gebaut: Fragmente, Verteilung über mehrere Karten.
 
 ## Prüfung
 
-* Linux: `cargo test` in `drivers/kernel/ip6` (43: Textform, Zonen, Nachrichten, Autokonfiguration gegen einen
+* Linux: `cargo test` in `drivers/kernel/ip6` (46: Textform, Zonen, Nachrichten, Autokonfiguration gegen einen
   gespielten Router, DHCPv6 gegen einen gespielten Server, feste Adressen, Nachbarn, 200 000 zufällige Pakete, 100 000
   zufällige Serverantworten), `firewall` (`tests/ipv6.rs`), `tcp`; alle in `ci.sh`. `ultar-netd` `ipv6_tests.rs`, `dns.rs`.
 * QEMU: `tools/kern-test/ipv6-e2e.sh` (Urteil `IPV6-E2E: ALLES OK`, in `ci.sh`, ohne root). `ipv6-netz.py` ist das ganze Netz der
-  Maschine (24.12.2026 mit virtio-net und e1000e, je 95 Prüfungen im Gast): Router, Nachbarn, ein Stück Internet hinter einer MTU von 1280, ein Angreifer. `ip6test.c` prüft im Gast
+  Maschine (25.12.2026 mit virtio-net und e1000e, je 112 Prüfungen im Gast): Router, Nachbarn, ein Stück Internet hinter einer MTU von 1280, ein Angreifer. `ip6test.c` prüft im Gast
   Sockets, beide Familien, große Übertragungen, Sperren, Namensräume, beide Formen der Sperre, „kein Netz“; danach eine Adresse
   vom DHCPv6-Server samt Erneuerung, während ein Angreifer mit geratener Nummer schneller antwortet, und eine feste Adresse.
   Gegenprobe: ohne die Regel „eigenes Netz“ in Sperre und Brandmauer und ohne „zu groß“ fallen genau diese Prüfungen.

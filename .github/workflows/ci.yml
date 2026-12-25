@@ -431,12 +431,18 @@ jobs:
           key: test-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: test-${{ runner.os }}-
 
+      # Every step from here on runs although one before it was red: a run says everything that is wrong, not the first of it
+      # (a second run costs the train an hour). Clippy the same: `-D warnings` stopped at the first crates with a finding and
+      # everything that needs them; `build.warnings = deny` looks at all of them and is red at the end.
       - name: Clippy
         run: |
-          cargo clippy --locked $STRICT_PACKAGES --all-targets -- -D warnings
-          cargo check --locked $WORKSPACE --all-targets
+          rc=0
+          CARGO_BUILD_WARNINGS=deny cargo clippy --locked --keep-going $STRICT_PACKAGES --all-targets || rc=$?
+          cargo check --locked --keep-going $WORKSPACE --all-targets || rc=$?
+          exit "$rc"
 
       - name: Store window + launcher backend (Linux-only features)
+        if: ${{ !cancelled() }}
         run: |
           # The store binary and its `launcher.*` bus backend need the
           # compositor client and the bus (both Linux-only), so they are behind
@@ -453,7 +459,7 @@ jobs:
           cargo test --locked -p ultar-codewerk --features bus
 
       - name: i18n check (every key in every language)
-        # seconds, so before the long steps
+        if: ${{ !cancelled() }}
         run: |
           cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- system/core/ultar-i18n/locales
           # Settings and the catalogs of the services whose texts its pages show (built into the app:
@@ -467,7 +473,7 @@ jobs:
 
       - name: Code-Werkstatt with its real Rust toolchain (W3, docs/integration/ultar-codewerk.md)
         # a few GiB of downloads: main, the nightly run and ci-voll (the Code-Werkstatt's own tests run below)
-        if: needs.changes.outputs.tiefe == 'voll'
+        if: ${{ !cancelled() && needs.changes.outputs.tiefe == 'voll' }}
         run: |
           # The toolchain the package carries (pinned downloads, SDK vendored), then a project from the
           # template: tested, built offline without a C compiler, checked by the App-Builder, errors answered.
@@ -481,6 +487,7 @@ jobs:
       # A single pull request: the tests of the crates its change reaches (betroffen.py `test_packages`, OFFEN-PLAN 1.11); its
       # train, main and the nightly run test the whole workspace. Clippy and `cargo check` above always see all of it.
       - name: Tests
+        if: ${{ !cancelled() }}
         env:
           PAKETE: ${{ needs.changes.outputs.tiefe != 'voll' && needs.changes.outputs.pakete || '' }}
         run: |
@@ -557,6 +564,7 @@ jobs:
             cargo deny --locked check advisories bans sources; exit 1; }
           cargo deny --locked check advisories bans sources
       - name: Licences and SBOM
+        if: ${{ !cancelled() }}
         # pipefail: without it `tee` hid a failed run (an outdated Cargo.lock of external/wpe-host, 23.12.2026)
         run: |
           set -o pipefail

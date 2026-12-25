@@ -47,6 +47,8 @@ pub struct Drive {
 pub trait SystemPort {
     /// The developer access (Sharing › Developer access).
     fn ssh(&mut self) -> &mut dyn super::ssh::SshPort;
+    /// The test mode for one's own applications (Sharing › Test your application).
+    fn app_test(&mut self) -> &mut dyn super::app_test::AppTestPort;
     /// The local users.
     fn users(&mut self) -> PortResult<Vec<LocalUser>>;
     /// Adds a user of `kind` (the Users page proposes `users.new_kind`); the users afterwards.
@@ -91,6 +93,7 @@ pub struct BusSystem {
     /// `account.users`.
     told: Option<TypedSubscription<users::LocalUsers>>,
     ssh: super::ssh::BusSsh,
+    app_test: super::app_test::BusAppTest,
 }
 
 impl std::fmt::Debug for BusSystem {
@@ -116,6 +119,7 @@ impl BusSystem {
     pub fn new(client: Client) -> BusSystem {
         BusSystem {
             ssh: super::ssh::BusSsh::new(&client),
+            app_test: super::app_test::BusAppTest::new(&client),
             told: client.subscribe::<users::LocalUsers>().ok(),
             client,
             auto_login: false,
@@ -141,6 +145,10 @@ impl BusSystem {
 impl SystemPort for BusSystem {
     fn ssh(&mut self) -> &mut dyn super::ssh::SshPort {
         &mut self.ssh
+    }
+
+    fn app_test(&mut self) -> &mut dyn super::app_test::AppTestPort {
+        &mut self.app_test
     }
 
     fn users(&mut self) -> PortResult<Vec<LocalUser>> {

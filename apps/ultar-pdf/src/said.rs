@@ -26,7 +26,7 @@ impl App {
                 for b in text.line_boxes(first, last) {
                     let b = (b[0], b[1], b[2], b[3]);
                     let (l, t, r, b) = rect_to_px(b, *size, view.scale, view.rot);
-                    let place = Rect::new(left + l, top + t, r - l, b - t);
+                    let place = Rect::new(left + l, top + t, r - l, b - t); // physical
                     if place.bottom() > 0.0 && place.y < vh {
                         said.push(&text.text(first, last), place.scale(1.0 / scale));
                     }

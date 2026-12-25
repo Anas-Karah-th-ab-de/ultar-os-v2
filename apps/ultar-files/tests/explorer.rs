@@ -238,7 +238,13 @@ fn on_a_phone_the_start_page_shows_the_storages_and_recent_files() {
     let (mut app, _) = app(&r, Mode::Window, Lang::Ar, Some("files://documents/"));
     app.ui.set_size(ultar_ui::Size::new(360.0, 700.0)).unwrap();
     app.rebuild().unwrap();
-    press(&mut app, Target::StartPage);
+    // "Places" leads there: after the places, the drive and the trash
+    press(&mut app, Target::PlacesMenu);
+    app.ui.close_menu();
+    let menu = node(&app, &Target::PlacesMenu);
+    let start = app.state.places.len() + app.state.drives.len() + 1;
+    act(&mut app, menu, ActionKind::MenuChosen(1000 + start as u32));
+    assert_eq!(app.state.sides.over.page, Page::Start);
     assert!(app.built().node(&Target::Volume(0)).is_some());
     assert!(app.built().node(&Target::Volume(1)).is_some());
     app.ui.layout();

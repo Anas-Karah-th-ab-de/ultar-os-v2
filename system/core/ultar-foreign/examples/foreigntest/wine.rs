@@ -122,25 +122,33 @@ fn run_steps() -> Vec<String> {
     failed
 }
 
+/// The files below `folder` and their bytes.
+fn weigh(folder: &Path) -> (usize, u64) {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.fold((0, 0), |(files, bytes), entry| {
+        match entry.metadata() {
+            Ok(m) if m.is_dir() => {
+                let (f, b) = weigh(&entry.path());
+                (files + f, bytes + b)
+            }
+            Ok(m) => (files + 1, bytes + m.len()),
+            Err(_) => (files, bytes),
+        }
+    })
+}
+
 /// What the prefix `wineboot -i` made holds, for a comparison with Linux: a prefix that ran out
 /// of room or lacks a program looks whole to the check of its registries.
 fn show_prefix() {
-    let look = "cd /tmp/wine-boot/drive_c/windows || exit 0; for d in system32 syswow64; do \
-                echo \"$d $(ls $d | wc -l) entries $(du -sm $d | cut -f1) MiB\"; done; \
-                ls -l system32/wineboot.exe system32/cmd.exe system32/start.exe 2>&1; \
-                df -m /tmp | tail -1; ls -a /tmp/wine-boot; ls /tmp/wine-boot/drive_c";
-    let out = Command::new("/bin/sh")
-        .args(["-c", look])
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .stdin(std::process::Stdio::null())
-        .output();
-    for line in out
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default()
-        .lines()
-    {
-        println!("FOREIGN-WINDOWS:   prefix {line}");
+    let windows = Path::new("/tmp/wine-boot/drive_c/windows");
+    for folder in ["system32", "syswow64"] {
+        let (files, bytes) = weigh(&windows.join(folder));
+        let mib = bytes >> 20;
+        println!("FOREIGN-WINDOWS:   prefix {folder}: {files} files, {mib} MiB");
+    }
+    for program in ["wineboot.exe", "cmd.exe", "start.exe"] {
+        let size = std::fs::metadata(windows.join("system32").join(program)).map(|m| m.len());
+        println!("FOREIGN-WINDOWS:   prefix {program}: {size:?}");
     }
 }
 

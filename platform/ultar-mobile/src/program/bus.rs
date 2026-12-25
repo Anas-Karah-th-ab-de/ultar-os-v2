@@ -526,6 +526,7 @@ impl Link {
         };
         let set = mesh::SetActivity {
             activity: Some(activity),
+            window: None,
         };
         self.client.call(&set, MESH_CALL).ok()?;
         // the person asked to hand over: the launcher lets an offered file go, once
@@ -586,8 +587,7 @@ impl Link {
                 .map(|_| ()),
             Toggle::Torch => c.call(&power::Torch { on: Some(on) }, CALL).map(|_| ()),
             Toggle::Mesh => c.call(&mesh::SetEnabled { enabled: on }, CALL).map(|_| ()),
-            // the theme goes through `Effect::Theme` (ultar-look), never as a switch
-            Toggle::Dark => Ok(()),
+            Toggle::Dark => Ok(()), // goes through `Effect::Theme` (ultar-look), never as a switch
         }
     }
 }

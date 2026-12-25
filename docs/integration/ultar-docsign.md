@@ -67,8 +67,11 @@ Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhab
   entfernt, damit der Dialog nicht einen anderen Namen vortäuscht.
 - **Dienst ohne Rechte.** Eigener Nutzer 853, keine Kern-Rechte, kein Netz, nur `register docsign`,
   `subscribe session.state`, `call sysdialog.doc_sign`, `session.users` und `timestamp.stamp`. Nur `app.pdf` darf
-  `docsign.sign_pdf` rufen. Startet beim ersten Aufruf (`wake = ["call:docsign"]`), endet nach einer
-  Minute Ruhe; 16 MiB, 16 Tasks.
+  `docsign.sign_pdf` rufen. Startet beim ersten Aufruf (`wake = ["call:docsign", "topic:account.removed"]`),
+  endet nach einer Minute Ruhe; 16 MiB, 16 Tasks.
+- **Entferntes Konto.** Wird ein Konto entfernt (`account.removed`), wacht der Dienst auf und löscht dessen
+  Schlüssel (seit 25.12.2026, OFFEN-PLAN 1.6). Schon erstellte Unterschriften bleiben prüfbar: das Zertifikat
+  steckt im Dokument.
 
 ### Zeitstempel (B-T, seit 25.12.2026)
 
@@ -140,5 +143,6 @@ Bildschirm); Prüfung in Adobe Acrobat.
 
 ## Verlauf
 
+- 25.12.2026: Schlüssel eines entfernten Kontos wird gelöscht (Welle 4, Zweig `offen/w4-personen`).
 - 25.12.2026: Zeitstempel als Baustein (Welle 4, Zweig `offen/w4-medien`); vorhandene Unterschriftsfelder befüllt der Leser.
 - 10.12.2026: angelegt (App-Welle 4, Zweig `claude/project-thread-6cyy4s`).

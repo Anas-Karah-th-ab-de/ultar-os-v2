@@ -210,6 +210,7 @@ mobile.dialog.handoff.text = Your device {name} wants you to continue here what 
 mobile.dialog.handoff.file = Receive a file from {name}?
 mobile.dialog.handoff.file.text = Your device {name} wants to send you this file. Nothing is stored before you accept.
 mobile.dialog.handoff.same_place = at the same place
+mobile.dialog.handoff.draft = Draft: the changes are not saved on {name} yet.
 mobile.dialog.handoff.paired = Paired device
 mobile.dialog.handoff.encrypted = End-to-end encrypted
 mobile.dialog.handoff.system = Question of the system · declined when unanswered for a minute

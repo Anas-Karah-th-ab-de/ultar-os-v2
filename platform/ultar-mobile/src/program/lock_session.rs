@@ -12,7 +12,7 @@ use ultar_bus::messages::auth::Outcome;
 use ultar_bus::messages::session::SessionOutcome;
 use ultar_lock_core::{LockEffect, Stage};
 
-/// Longest wait for the shell: one that does not come must not keep the person out.
+/// Longest wait for a shell that does not come (`LockState::may_lift`).
 const SHELL_WAIT: Duration = Duration::from_secs(3);
 
 /// What is on its way while somebody comes in.
@@ -64,7 +64,8 @@ impl LockProgram {
         let Some(until) = self.entry.lift else {
             return Ok(());
         };
-        if self.entry.shown != self.state.owner && Instant::now() < until {
+        let late = Instant::now() >= until;
+        if !self.state.may_lift(self.entry.shown.as_deref(), late) {
             return Ok(());
         }
         self.entry.lift = None;
@@ -76,7 +77,7 @@ impl LockProgram {
     /// this screen, and whoever comes next signs in.
     pub(super) fn follow_session(&mut self) -> Result<(), ProgramError> {
         while let Some(front) = self.link.as_ref().and_then(LockLink::poll_session) {
-            let Some(left) = self.state.in_front(front.as_deref()) else {
+            let Some(before) = self.state.in_front(front.as_deref()) else {
                 continue;
             };
             if let Some(link) = self.link.as_mut() {
@@ -84,12 +85,12 @@ impl LockProgram {
             }
             // (somebody may have chosen their name while the apps of the person before ended)
             let at_work = self.state.stage != Stage::Cover;
-            let chosen = self.state.user.take().filter(|u| at_work && u.name != left);
+            let chosen = self.state.user.take().filter(|u| at_work && u.name != before);
             self.refresh_user();
             if chosen.is_some() {
                 self.state.user = chosen;
             }
-            self.state.next_person(&left);
+            self.state.next_person(&before);
             self.show()?;
         }
         Ok(())

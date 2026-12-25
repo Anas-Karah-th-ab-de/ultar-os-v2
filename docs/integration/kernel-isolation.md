@@ -86,7 +86,11 @@ by default except `sperre [tcp|udp] <port>` and `sperre ziel <a.b.c.d>[/n]` (lif
 and `sendto` end with `EPERM`, the loopback is never blocked; the kernel's own traffic (DHCP client, kernel mesh, echo
 answers) does not pass these rules. Shipped is one block, the cloud metadata service `169.254.169.254`. Why not closed
 by default: DHCP, DNS, updates, mesh, relay, browser and cell networks would break, and what a cell may do is already
-its `network` right. A bad line of the rule file does not apply and is reported in the kernel log. QEMU:
+its `network` right. A bad line of the rule file does not apply and is reported in the kernel log; a line a program writes
+to `/proc/ultar/firewall` holds at once, a bad one is told to its writer (`EINVAL`, since 2026-12-25; before, a write without
+`O_TRUNC` mixed the line with the old text and nobody heard of it). Per card and per user (2026-12-25, `karten.rs`,
+`netz-ton-mehrfach.md` N5/N6): `karte <name> zu` lets nothing uninvited in over this card, also on an opened port;
+`nutzer <uid> nur <card>[,…]|aus` keeps what this user sends on these cards. QEMU:
 `angriff-test.sh` in `ci.sh` (`ANGRIFF: ALLES OK`, port only for uid 4242 stays invisible to a root service) and
 `nettest` (outgoing blocks on all four network cards).
 
@@ -105,7 +109,7 @@ What is allowed, exactly (read from the code 2026-12-22, `firewall.rs`, `socket.
 | out | cell without it | nothing (`ENETUNREACH`) |
 
 A socket needs no right of its own: `AF_INET` stream and datagram sockets are open to every process, also for ports
-below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` does not exist, IPv6 is off unless the firewall file says `ipv6 an` (`ipv6.md`). "No network" in the
+below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` exists only for the frames of a sign-in at a cable (EAPOL, right `NET_ADMIN`, `netz-anmeldung.md`), IPv6 is off unless the firewall file says `ipv6 an` (`ipv6.md`). "No network" in the
 comment of a service file (`docsignd`, `modeld`, `ocrd`, the driver processes) therefore describes what the program
 does, not a barrier the kernel enforces.
 
@@ -260,8 +264,9 @@ ViewTag   { ns id, ns epoch, root id }  // identity of a view, stored in every d
 * Deviation from Linux, deliberate: `chroot`, `pivot_root`, `setns(mnt)` set cwd to `/` of the new view
   (on Linux a stale cwd outside the new root is the classic chroot escape; here cwd is a V path and can never
   point outside, resetting it only avoids a silently re-interpreted cwd).
-* Symbolic links: `symlink(2)`/`symlinkat(2)` work on tmpfs mounts (elsewhere `EPERM` as before, nothing
-  changes in the legacy tree; the host's shared `/tmp` keeps `EPERM` – decided 2026-12-10, OFFEN-PLAN 3.13).
+* Symbolic links: `symlink(2)`/`symlinkat(2)` work on tmpfs mounts and, since 2026-12-25, for an app in its own data
+  on a disk, where only the app follows them (`zell-chown.md`, "Links of an app"); elsewhere `EPERM` as before, nothing
+  changes in the legacy tree; the host's shared `/tmp` keeps `EPERM` – decided 2026-12-10, OFFEN-PLAN 3.13.
   A program that needs links in its scratch folder runs under `eigentmp` (`kernel/ultar-kern/user/eigentmp.c`):
   own mount namespace, a tmpfs at `/tmp/eigentmp` as `TMPDIR`, then exec – the link tests of `handover.rs` and
   `files_gate.rs` on the device (`eigentmp --pruefen` in `ci.sh`). `readlink`, `lstat`, `O_NOFOLLOW`, `unlink`, `rename` handle them. For a
@@ -393,7 +398,7 @@ base for paths; a namespace handle is only usable with `MOUNT`). A launcher clos
 * Bind mounts: not recursive; single files onto files since `docs/integration/zell-chown.md`; `MS_MOVE`, shared propagation → `EINVAL`; no device/disk
   file systems inside a namespace (`ENODEV`). A process that keeps `MOUNT` can remount a read-only bind
   read-write – a cell must drop `MOUNT` (the tests do).
-* Symbolic links can only be created on tmpfs; hard links still `EPERM`.
+* Symbolic links are created on tmpfs, by the install cell and by an app in its own data (`zell-chown.md`) only.
 * `/proc` is bound to the reader's pid namespace, not to the mounter's (design §2.3).
 * `LOAD_DRIVER` guards the driver control files (`kernel-device-interfaces.md`); `SET_TIME` guards setting the
   clock (built 2026-12-03, checked by `zelltest`).

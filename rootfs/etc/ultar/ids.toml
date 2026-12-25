@@ -180,6 +180,10 @@ folderwatch = 864
 # speaks EAP and TLS with a server that is checked only in the course of it; no kernel right, no
 # network, no file.
 eapd = 877
+# The test mode for one's own applications (ultar-apptestd, docs/integration/ultar-prueffreigabe.md,
+# OFFEN-PLAN 5.16): connects only where an administrator confirmed it, for the tool in its cell; no
+# kernel right.
+apptestd = 880
 
 [groups]
 # The seat's device nodes (input events, display): root:seat 0660, set by
@@ -235,6 +239,7 @@ calendard = ["busd", "logd"]
 taskd = ["busd", "logd"]
 folderwatch = ["busd", "logd"]
 eapd = ["busd", "logd"]
+apptestd = ["busd", "logd"]
 audiod = ["busd", "logd"]
 mediad = ["busd", "logd"]
 captured = ["busd", "logd"]

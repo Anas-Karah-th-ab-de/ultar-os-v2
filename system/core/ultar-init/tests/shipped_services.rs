@@ -88,7 +88,11 @@ const NETWORK_FACING: [(&str, &str, &str); 8] = [
 
 /// Services beside [`NETWORK_FACING`] that keep the network (`netz = "an"`), and why. Every other shipped
 /// file says `netz = "aus"` (OFFEN-PLAN 7.33 a): the kernel then refuses it every internet socket.
-const NETWORK_KEPT: [(&str, &str); 5] = [
+const NETWORK_KEPT: [(&str, &str); 6] = [
+    (
+        "apptestd",
+        "connects to the applications an administrator confirmed for a test",
+    ),
     (
         "launcher",
         "the apps it starts inherit its state, and apps use the network",

@@ -520,7 +520,8 @@ pub fn sys_setns(fd: u64, nstype: u64) -> i64 {
     .unwrap_or(-ESRCH)
 }
 
-/// `symlinkat(target, dirfd, linkpath)`: symbolic links exist on tmpfs mounts; elsewhere `EPERM` as before.
+/// `symlinkat(target, dirfd, linkpath)`: symbolic links exist on tmpfs mounts, and on a disk where a cell may make
+/// them ([`super::links`]); elsewhere `EPERM`.
 pub fn sys_symlink(target: u64, dirfd: i64, linkpath: u64) -> i64 {
     let (Some(target), Some(link)) = (ustr(target), ustr(linkpath)) else { return -EFAULT };
     if target.is_empty() {
@@ -533,13 +534,9 @@ pub fn sys_symlink(target: u64, dirfd: i64, linkpath: u64) -> i64 {
         Ok(l) => l,
         Err(e) => return e,
     };
-    // links are made in tmpfs; on a disk only by a cell holding CELL_CHOWN, on its own writable
-    // mounts (the Linux area's installation cell: packages carry links) – never by the host or an
-    // app cell, so no host service meets a link an app planted in its data
     let disk = !tmpfs::is_private(&loc.host);
-    if disk && !(loc.confined && crate::perm::cell_owns(&parent(&loc.host))) {
-        return -EPERM;
-    }
+    let owner = if disk { super::links::maker(&loc) } else { Some((0, 0)) };
+    let Some(owner) = owner else { return -EPERM };
     if loc.read_only {
         return -EROFS;
     }
@@ -553,12 +550,12 @@ pub fn sys_symlink(target: u64, dirfd: i64, linkpath: u64) -> i64 {
         return e;
     }
     let made = if disk {
-        fs::disk_symlink(&loc.host, &target)
+        fs::disk_symlink(&loc.host, &target, owner)
     } else {
         tmpfs::symlink(&loc.host, &target)
     };
     if made {
-        // a link on disk has no attributes to record (storing them would reach its target)
+        // (a link on a disk has its owner in its inode)
         if !disk {
             crate::perm::created(&loc.host, crate::perm::S_IFLNK, 0o777);
         }

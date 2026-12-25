@@ -37,8 +37,13 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 | Kamera | `foreign` (ruft `camera.prepare` nur für eine erlaubte Android-App) | `camerad` (Kamera für Apps aus anderen Systemen) | **gebaut 02.12.**: `wake = ["call:camera"]`, `idle_stop = 30`, bleibt solange jemand verbunden ist (`in_use`). Mit echtem Vermittler und echtem Dienst geprüft (bleibt über die Ruhezeit, geht danach von selbst), Wecken über den Dienstverwalter und am Gerät ungeprüft. Die Kamera-App liest weiter selbst, solange ihr Fenster offen ist |
 | Helfer | `agentd` (startet über `launcher.start`, Rolle `Service`) | `ultar-office-agent` (Dienst `office` in der Zelle von Ultar Office) | **gebaut 03.12.**: `restart = "never"`, geht selbst nach 120 s Ruhe; der Helfer lässt ihn bei Bedarf starten. Der Starter kennt für App-Dienste kein Wecken durch Aufruf und startet ihn deshalb zusätzlich einmal nach der Anmeldung. Mit echtem Vermittler und Ersatz-Starter geprüft, unter `ultar-launcher` ungeprüft |
 | Papier, Aufgaben | – | `docsignd`, `stampd`, `printd`, `taskd` | `wake = ["call:docsign"]`, `["call:timestamp"]`, `["call:print"]`, `["call:tasks"]`; `idle_stop` 60, 60, 120, 60 s (Dienstdateien, 25.12.2026) |
+| Helfer | – | `apptestd` (Prüfmodus für eigene Anwendungen) | `wake = ["call:apptest"]`, `idle_stop = 120`; bleibt wach, solange ein Verwalter gefragt wird oder eine Prüfung läuft (`in_use`) |
 
-17 der 68 Dienstdateien haben ein `wake` (25.12.2026): 16 nennen `call:`, sechs `topic:`, zwei `path:`, zwei `timer:`.
+20 der 71 Dienstdateien haben ein `wake` (25.12.2026): 19 nennen `call:`, 13 `topic:`, zwei `path:`, drei `timer:`. Sieben
+Dienste, die etwas je Person ablegen und ruhen können (`apptestd`, `calendard`, `camerad`, `contactsd`, `docsignd`, `llmcloud`,
+`mesh`), nennen zusätzlich `topic:account.removed`: wird ein Konto entfernt, wachen sie auf und löschen, was ihm gehörte
+([adr-personen.md](adr-personen.md), „Regel für neue Dienste“). Das Thema wird erst veröffentlicht, wenn je ein Konto entfernt
+wurde; vorher weckt es niemanden.
 
 ### Umgestellt am 25.12.2026 (Plan 3.6)
 
@@ -52,7 +57,7 @@ sie selbst (`Service::in_use`, beim Dialogdienst und bei `updated` die eigene Sc
 | `screend` | der Verbund an ist und ein gekoppeltes Gerät das Recht zum Ansehen hat, oder eine Sitzung läuft | Thema `mesh.state`; startet nicht mit dem System | 60 s | nichts |
 | `btd` | ein Bluetooth-Baustein da ist und an sein soll | Aufruf `bluetooth`, Knoten `/dev/ultar/hci*` (Linux: `/sys/class/bluetooth/hci*`) | 60 s | nichts (gekoppelte Geräte liegen ohnehin auf der Platte) |
 | `volumed` | ein abziehbarer Datenträger steckt (auch ein verschlüsselter, der noch zu ist), eingehängt oder ausgeworfen ist, oder an einem Laufwerk oder einer Platte gearbeitet wird | Aufruf `volumes`, Thema `session.state`, `/media/*`, `/dev/ultar/wechsel/*` (verschlüsselte), Linux: `/sys/block/*`, `timer:15m` (wird die Platte voll?) | 20 s | feste Datenträger, durchgesehene Platten und die gegebene Warnung in `/run/ultar/volumed` |
-| `mesh` | der Verbund an ist (die anderen Geräte erreichen ihn jederzeit) oder eine Bitte an ein anderes Gerät noch ohne Antwort ist | Aufruf `mesh` (Schalter, Meldung eines Programms) | 60 s | was in den Programmen offen ist, in `/run/ultar/mesh/activities` (0600) |
+| `mesh` | der Verbund an ist (die anderen Geräte erreichen ihn jederzeit) oder eine Bitte an ein anderes Gerät noch ohne Antwort ist | Aufruf `mesh` (Schalter, Meldung eines Programms), Thema `account.removed` | 60 s | was in den Programmen offen ist, in `/run/ultar/mesh/activities` (0600) |
 | `sysdialog`, `mobile-dialog` | etwas gefragt wird, ein Anruf klingelt oder eine Bildschirmänderung auf „behalten?“ wartet | Aufruf `sysdialog`, Themen `settings.pending` und – am Rechner – `call.state`; starten nicht mit dem System | 60 s | nichts; die Fragen, die inzwischen kamen, hält der Vermittler |
 
 Was dabei galt:

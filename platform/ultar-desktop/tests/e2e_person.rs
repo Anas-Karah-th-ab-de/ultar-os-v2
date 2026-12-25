@@ -48,6 +48,8 @@ fn world() -> World {
         inline_only: true,
         cursor: false,
         lang: ultar_ui::Lang::En,
+        // (one person follows the other behind the lock, which waits for the new desktop)
+        start_locked: true,
         ..Config::default()
     };
     let output = Box::new(Headless::new(&[(1280, 800)]));

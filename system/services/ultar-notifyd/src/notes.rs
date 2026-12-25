@@ -144,9 +144,9 @@ impl Notes {
         gone
     }
 
-    /// Nobody signs in as `person` any more: what waited for them goes, too.
-    pub fn removed(&mut self, person: &str) {
-        self.away.remove(person);
+    /// The accounts `names` were removed: nothing waits for them any more.
+    pub fn removed(&mut self, names: &[String]) {
+        self.away.retain(|name, _| !names.contains(name));
     }
 
     fn allow(&mut self, sender: &str, now_ms: u64) -> bool {
@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(n.person(Some("omar")), [early, call]);
         assert_eq!(ids(&n), [update, later, his]);
         // her account is removed: nothing of hers waits any more
-        n.removed("amal");
+        n.removed(&["amal".to_owned()]);
         assert_eq!(n.person(Some("amal")), [later, his]);
         assert_eq!(ids(&n), [update]);
     }

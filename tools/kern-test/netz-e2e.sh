@@ -37,51 +37,19 @@ while True:
     c, _ = s.accept(); threading.Thread(target=serve, args=(c,), daemon=True).start()
 PY
 LISTENER=$!
-# QEMU hands the guest's DNS questions to this machine's resolver. When that is away (WSL lost it for two
-# minutes on 23.12.2026) the guest gets no answer and nothing is wrong with the kernel. The same question is
-# asked here every 2 s; see run() for what an outage changes.
-host_dns() {
-  python3 - <<'PY'
-import socket, sys
-ns = [l.split()[1] for l in open("/etc/resolv.conf") if l.startswith("nameserver") and len(l.split()) > 1]
-q = b"\x55\x4c\x01\0\0\1\0\0\0\0\0\0\x09localhost\0\0\1\0\1"
-try:
-    s = socket.socket(socket.AF_INET6 if ":" in ns[0] else socket.AF_INET, socket.SOCK_DGRAM)
-    s.settimeout(3); s.sendto(q, (ns[0], 53)); sys.exit(0 if s.recv(1500)[:2] == q[:2] else 1)
-except (OSError, IndexError):
-    sys.exit(1)
-PY
-}
-( while :; do host_dns || echo out >> "$WORK/dns-out"; sleep 2; done ) &
-WATCH=$!
-trap 'kill $LISTENER $WATCH 2>/dev/null; rm -rf "$WORK"' EXIT
+# (an outage of this machine's name service does not count against the kernel)
+source tools/kern-test/namensdienst.sh; dns_watch "$WORK"
+trap 'kill $LISTENER $DNS_WATCH 2>/dev/null; rm -rf "$WORK"' EXIT
 sleep 0.5
-# only the DNS checks of this log failed (and at least one did)
-only_dns() {
-  local bad; bad=$(grep -aE "^FEHLER" "$1" || true)
-  [ -n "$bad" ] && ! grep -qv "DNS" <<<"$bad" && ! grep -aqiE "kernel panic|PANIK" "$1"
-}
 has_dev() { qemu-system-x86_64 -device help 2>/dev/null | grep -q "\"$1\""; }
 fail=0
 run() {
   local name=$1 machine=$2 nic=$3 drv=$4 dev=$5 log="$WORK/$1.log" mon="$WORK/$1.mon"
   if ! has_dev "$nic"; then echo "skip  NETZ $name (QEMU has no $nic)"; return; fi
-  local try
-  for try in 1 2; do
-    rm -f "$WORK/dns-out" "$mon"
-    MACHINE="$machine" DEV="$dev" NIC="$nic,id=nic0" MONITOR="$mon" QARGS="-monitor unix:$mon,server,nowait" \
-      SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 600 python3 tools/kern-test/qtest.py "$IMG" \
-      "/bin/nettest $drv $PORT" "!set_link nic0 off" "/bin/nettest link 0 $drv" "!set_link nic0 on" "/bin/nettest link 1 $drv" \
-      > "$log" 2>&1 || true
-    # repeated once, and only when this machine's own resolver was measured away during the run and nothing
-    # but DNS failed; the second result counts whatever it is
-    if [ "$try" = 1 ] && [ -s "$WORK/dns-out" ] && only_dns "$log"; then
-      echo "info  NETZ $name: this machine's DNS was away during the run, only DNS checks failed - once more"
-      for _ in $(seq 60); do host_dns && break; sleep 5; done
-    else
-      break
-    fi
-  done
+  dns_run "$log" env MACHINE="$machine" DEV="$dev" NIC="$nic,id=nic0" MONITOR="$mon" \
+    QARGS="-monitor unix:$mon,server,nowait" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 600 \
+    python3 tools/kern-test/qtest.py "$IMG" "/bin/nettest $drv $PORT" "!set_link nic0 off" "/bin/nettest link 0 $drv" \
+    "!set_link nic0 on" "/bin/nettest link 1 $drv"
   local links
   links=$(grep -ac "NETTEST-LINK: ALLES OK" "$log" || true)
   if grep -aq "NETTEST: ALLES OK" "$log" && [ "$links" = 2 ] && ! grep -aqiE "kernel panic|PANIK" "$log"; then

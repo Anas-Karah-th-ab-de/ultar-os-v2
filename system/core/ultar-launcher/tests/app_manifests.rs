@@ -65,8 +65,11 @@ fn the_office_suite_declares_its_service_for_the_helper() {
     assert!(program.args.is_empty());
     assert_eq!(restart, Restart::Never);
     assert!(manifest.declared.has(Permission::Background));
-    // the helper's door, and the system's own choice of a file for its file window (9.2d)
-    assert_eq!(manifest.bus, ["offers:office", "launcher.pick"]);
+    // the helper's door, the system's own choice of a file for its file window (9.2d), and the
+    // document it shows for "continue on another device" (6.4)
+    let shown = ["fd:launcher.file_offer", "mesh.set_activity"];
+    assert_eq!(manifest.bus[..2], ["offers:office", "launcher.pick"]);
+    assert_eq!(manifest.bus[2..], shown);
     assert!(!manifest.network_allowed);
     assert_eq!(manifest.kernel_rights, 0);
 }

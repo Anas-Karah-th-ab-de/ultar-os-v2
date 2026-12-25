@@ -163,9 +163,14 @@ impl View {
             2 => (w - x, h - y),
             _ => (y, w - x),
         };
+        self.over(size, area, (u, v))
+    }
+
+    /// Where a point of the picture as it is shown (turned) lies in the area, in window pixels.
+    pub fn over(&self, size: (u32, u32), area: (u32, u32), point: (f32, f32)) -> (f32, f32) {
         let s = self.scale(size, area);
         let (ox, oy) = self.origin(size, area);
-        ((u - ox) * s, (v - oy) * s)
+        ((point.0 - ox) * s, (point.1 - oy) * s)
     }
 
     /// The point of the picture as it is shown (turned) at window pixel `at` of the area.
@@ -263,10 +268,10 @@ pub fn render(pic: &Picture, area: (u32, u32), view: &View, ground: [u8; 3]) -> 
                         continue;
                     }
                     let (x, y) = source(view.turn, size, u as u32, v as u32);
-                    let at = (y as usize * pic.width as usize + x as usize) * 4;
-                    let a = u32::from(pic.rgba[at + 3]);
-                    for (c, total) in sum.iter_mut().enumerate() {
-                        *total += u32::from(pic.rgba[at + c]) * a;
+                    let px = pic.pixel(x, y).map(u32::from);
+                    let a = px[3];
+                    for (total, c) in sum.iter_mut().zip(px) {
+                        *total += c * a;
                     }
                     alpha += a;
                 }

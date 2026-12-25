@@ -115,7 +115,9 @@ static void bounds(int n) {
     nap_ms(300);
     measure(3000, t);
     say("       (a und b unter einer gemeinsamen Höchstzeit von 50 %%: %ld ms, %ld ms in 3 s)\n", t[0], t[1]);
-    check("Höchstzeit: gilt für alle Untergruppen zusammen", t[0] + t[1] > 900 && t[0] + t[1] < 2200 && t[0] > 200 && t[1] > 200);
+    /* b has one process: while all processors use up the common time it gets one processor's part of it (8 of them: 189 ms) */
+    long least = 750 / cpus() < 200 ? 750 / cpus() : 200;
+    check("Höchstzeit: gilt für alle Untergruppen zusammen", t[0] + t[1] > 900 && t[0] + t[1] < 2200 && t[0] > 200 && t[1] > least);
     /* a process of a group that stands still ends at once */
     put_text(G "/cpu.max", "1000 1000000");
     nap_ms(500);
