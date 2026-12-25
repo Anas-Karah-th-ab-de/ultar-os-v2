@@ -2182,8 +2182,7 @@ pub fn on_timer(f: &mut TrapFrame) {
         crate::drivers::gen_xhci::dl3::mirror(false);
         between::instead();
     }
-    // Zeitscheibe 20 ms (jeder zweite Takt dieses Kerns); a fast timer (`apic::fast_timer`) ticks
-    // many times in those 10 ms: the first tick counts
+    // Zeitscheibe 20 ms (jeder zweite Takt); a fast timer (`apic::fast_timer`) ticks often in 10 ms: the first counts
     let window = crate::arch::uptime_ms() / 10;
     if !window.is_multiple_of(2) || SLICE[cpu % SLICE.len()].swap(window, Ordering::Relaxed) == window {
         return;
