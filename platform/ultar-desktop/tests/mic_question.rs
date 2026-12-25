@@ -10,10 +10,14 @@ use ultar_i18n::Lang;
 use ultar_ui::tokens::ThemeKind;
 
 fn ask(permission: Permission, reason: Option<&str>) -> Dialogs {
+    ask_for("app.camera", permission, reason)
+}
+
+fn ask_for(app_name: &str, permission: Permission, reason: Option<&str>) -> Dialogs {
     let mut d = Dialogs::default();
     let question = Question::Permission(AskPermission {
         app_id: "camera".into(),
-        app_name: "app.camera".into(),
+        app_name: app_name.into(),
         permission,
         reason: reason.map(ultar_bus::Text::key),
     });
@@ -76,5 +80,28 @@ fn other_questions_keep_three_answers() {
     ] {
         let (targets, _) = answers(&d, Lang::En);
         assert!(targets.contains(&Target::AllowOnce), "{targets:?}");
+    }
+}
+
+/// The VM of the device run, 25 December 2026: „„Mein-lager“ (auf diesem Gerät gebaut)“ …
+#[test]
+fn an_app_made_here_stands_in_one_pair_of_quotation_marks() {
+    let d = ask_for("app.local.mein-lager", Permission::Camera, None);
+    for (lang, title) in [
+        (
+            Lang::De,
+            "„Mein-lager (auf diesem Gerät gebaut)“ die Kamera verwenden lassen?",
+        ),
+        (
+            Lang::En,
+            "Allow “Mein-lager (made on this device)” to use the camera?",
+        ),
+        (
+            Lang::Ar,
+            "السماح لـ «Mein-lager (صُنع على هذا الجهاز)» باستخدام الكاميرا؟",
+        ),
+    ] {
+        let (_, names) = answers(&d, lang);
+        assert!(names.iter().any(|n| n == title), "{title}: {names:?}");
     }
 }

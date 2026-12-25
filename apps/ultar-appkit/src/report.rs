@@ -23,7 +23,7 @@ fn cell(table: &Table, row: &Row, field: &str, tr: &Translator) -> String {
             tr.t(key).into_owned()
         }
         Some(FieldKind::Money) => {
-            data::number(value).map_or_else(|| value.to_owned(), |n| format!("{n:.2}"))
+            data::number(value).map_or_else(|| value.to_owned(), |n| data::amount(n, tr.lang()))
         }
         _ => value.to_owned(),
     }
@@ -93,7 +93,7 @@ pub fn list(
     {
         let sum = data::sum(rows, &f.id);
         let sum = if f.kind == FieldKind::Money {
-            format!("{sum:.2}")
+            data::amount(sum, tr.lang())
         } else {
             data::plain(sum)
         };
