@@ -74,12 +74,19 @@ für sich verbirgt; was man dort öffnet, geht auf demselben Bildschirm auf. Sym
 Das Farbprofil gilt je Bildschirm; „Farbverwaltung“ aus (`colour.management`) schaltet alle ab. Geprüft am 25.12.2026 unter Linux
 (`ultar-desktop/tests/e2e_displays.rs`) und in QEMU/KVM mit zwei Bildschirmen (Tor „APPS-FUNKTION (huelle)“), am Gerät offen.
 
+Ein Fenster geht mit dem Bildschirm mit, auf dem es steht. Fällt der weg (abgezogen, aus, gespiegelt), kommt es auf den Hauptbildschirm
+und kehrt zurück, sobald derselbe Bildschirm wieder da ist, auch angedockt oder maximiert; was die Person inzwischen bewegt hat, bleibt.
+Aus: „Fensterpositionen je Bildschirm merken“ (`display.remember_window_positions`). Erkannt wird er an Kennung und Anschluss oder an
+seiner Seriennummer (`ultar-compositor`, `state/homes.rs`, `tests/homes.rs`; Linux, 25.12.2026, am Gerät offen).
+
 ## Zwischenablage und Fenstermenü
 
 - **Verlauf (Super+V):** die letzten 25 Texte und Bilder, höchstens 16 MB, nur im Speicher der Hülle der Person im Vordergrund; mit ihr
   ist er weg. Nur ein angehefteter Text (höchstens 10) übersteht einen Neustart. Ein vertraulich kopierter Text (Kennwortfeld,
   Tresor) kommt nie hinein, bei Sperre wird nichts gelesen oder eingefügt. Das Recht dazu heißt `ui.clipboard-history`; die Hülle
   schickt den gewählten Eintrag mit `ClipboardPaste` an das Fenster, das die Tasten hat. Aus: `privacy.clipboard_history`.
+- **Die App ist zu, das Kopierte bleibt:** endet das Programm, aus dem zuletzt kopiert wurde, bietet die Hülle ihren Eintrag weiter an.
+  Ein vertraulich kopierter Text geht mit seinem Programm; ist der Verlauf aus, geht alles mit ihm.
 - **Fenstermenü (Alt+Leertaste, Rechtsklick auf die Titelleiste):** verschieben und Größe ändern mit den Pfeiltasten, immer oben,
   anordnen, anderer Arbeitsbereich oder Bildschirm, schließen.
 - **Andocken an eine Hälfte (Super+Pfeil, an den Rand ziehen):** ist die andere Hälfte frei, stehen in ihrer Mitte die übrigen Fenster

@@ -115,6 +115,11 @@ impl Desk {
     }
 
     fn work(&mut self, jobs: &Receiver<Job>, copies: &mut Copies) {
+        if copies.found() {
+            // what is kept at the end needs no word: the launcher looks when the cell is gone
+            let id = self.number();
+            self.asked(Ask::Kept { id }, None);
+        }
         loop {
             let job = match copies.any() {
                 true => jobs.recv_timeout(LOOK),

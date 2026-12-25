@@ -26,7 +26,7 @@ use std::io::{BufWriter, Read, Write};
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use ultar_files::unrar_wire::{
-    read_password, write_data, write_frame, Failure, Frame, Kind, MAX_NAME,
+    read_password, write_data, write_frame, Failure, Frame, Kind, Written, MAX_NAME,
 };
 
 /// Largest dictionary of an entry this program decodes (RAR 5 allows 4 GiB, RAR 7 more, WinRAR's
@@ -42,6 +42,9 @@ const BUDGET: u64 = 256 << 20;
 /// Open descriptors (the archive or each part of a set, re-opened once per reader thread, and
 /// the socket).
 const OPEN_FILES: u64 = 4096;
+/// The algorithms of RAR 1.5 to 4 have the numbers from this one on (`Entry::algo`), later ones 0
+/// and 1.
+const OLDEST: u8 = 15;
 /// Longest name of a part.
 const MAX_PART_NAME: usize = 255;
 
@@ -212,6 +215,20 @@ fn kind(e: &Entry) -> Kind {
     }
 }
 
+/// When `e` was last written.
+fn written(e: &Entry) -> Written {
+    let since = |t: std::time::SystemTime| t.duration_since(std::time::UNIX_EPOCH).ok();
+    let at = e.mtime.and_then(since);
+    // (before RAR 5 an archive has the time of a clock, and the decoder takes that for UTC here)
+    let clock = e.algo >= OLDEST;
+    match (at.and_then(|d| i64::try_from(d.as_secs()).ok()), e.dos_time) {
+        (Some(seconds), _) if clock => Written::Clock(seconds),
+        (Some(seconds), _) => Written::At(seconds),
+        (None, Some(stamp)) => Written::Dos(stamp),
+        (None, None) => Written::Unknown,
+    }
+}
+
 /// An entry frame; a Windows separator in a name is a separator (RAR never allows `\` in a
 /// name), so `..\x` is refused by Files like `../x`.
 fn entry(out: &mut dyn Write, e: &Entry, kind: Kind) -> Result<(), Failure> {
@@ -221,6 +238,7 @@ fn entry(out: &mut dyn Write, e: &Entry, kind: Kind) -> Result<(), Failure> {
         kind,
         size: e.size,
         packed: e.packed_size,
+        written: written(e),
         name,
     };
     write_frame(out, &frame).map_err(|_| Failure::Io)

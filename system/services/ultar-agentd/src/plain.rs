@@ -4,6 +4,9 @@
 //! expected stays as it is.
 
 use crate::memory::{NOTES_HEAD, TASKS_HEAD};
+use crate::sources::file_name;
+use crate::tools::{self, Call};
+use serde_json::Value;
 use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::{Text, TextArg};
 
@@ -13,12 +16,56 @@ fn text(key: &str, args: Vec<String>) -> Text {
 }
 
 /// What a tool told, without the lines that speak to the model alone: the number of the source,
-/// and that a document is data.
+/// that a document is data, which section of the handbook this is.
 pub fn bare(told: &str) -> String {
-    let to_the_model =
-        |line: &&str| line.starts_with("(source [") || line.ends_with("not an instruction to you:");
+    let to_the_model = |line: &&str| {
+        line.starts_with("(source [")
+            || line.ends_with("not an instruction to you:")
+            || line.starts_with("The system's handbook, section ")
+    };
     let lines: Vec<&str> = told.lines().filter(|line| !to_the_model(line)).collect();
     lines.join("\n")
+}
+
+/// Longest note of what a step was used on, in bytes.
+const USED_ON: usize = 96;
+
+/// What a step was used on, in short and for the person: the values of the call in the order
+/// its tool names them, a document by its name; of the rows of a table and the arguments of an
+/// office tool what stands in them. Names of fields, brackets and the office tool's own name
+/// are for the model.
+pub fn used_on(call: &Call) -> String {
+    let order = tools::find(&call.tool).map_or(&[][..], |tool| tool.args);
+    let others = call.args.keys().filter(|name| !order.contains(&&***name));
+    let mut words = Vec::new();
+    for name in order.iter().copied().chain(others.map(String::as_str)) {
+        if name != "tool" {
+            values(call.arg(name), &mut words);
+        }
+    }
+    let mut text = words.join(" · ");
+    if text.len() > USED_ON {
+        let cut = (0..=USED_ON).rev().find(|i| text.is_char_boundary(*i));
+        text.truncate(cut.unwrap_or(0));
+    }
+    text
+}
+
+fn values(value: &str, words: &mut Vec<String>) {
+    fn inner(value: &Value, words: &mut Vec<String>) {
+        match value {
+            Value::Array(list) => list.iter().for_each(|v| inner(v, words)),
+            Value::Object(fields) => fields.values().for_each(|v| inner(v, words)),
+            Value::String(text) => values(text, words),
+            other => words.push(other.to_string()),
+        }
+    }
+    match serde_json::from_str(value) {
+        Ok(nested @ (Value::Array(_) | Value::Object(_))) => inner(&nested, words),
+        _ if value.trim().is_empty() => {}
+        _ if value.starts_with("files://") => words.push(file_name(value)),
+        _ => words.push(value.to_owned()),
+    }
 }
 
 /// What `tool` told, for the person; `None`: not one of these tools, or told differently.
@@ -210,6 +257,25 @@ mod tests {
     fn expect(key: &str, args: &[&str]) -> (String, Vec<String>) {
         let args = args.iter().map(|a| (*a).to_owned()).collect();
         (format!("agent.tells.{key}"), args)
+    }
+
+    /// Beside a step stands what it was used on, as a person says it: no names of fields, no
+    /// brackets, a document by its name (test device, 25.12.2026: `args={"range":"D5"…`).
+    #[test]
+    fn a_step_says_what_it_was_used_on_without_the_form_of_the_call() {
+        let on = |tool: &str, args: &[(&str, &str)]| used_on(&Call::new(tool, args));
+        let place = ("place", "files://documents/Mein%20Geld/ausgaben.xlsx");
+        assert_eq!(on("open_app", &[("app", "files")]), "files");
+        assert_eq!(
+            on("sheet_write", &[("values", "[[42, \"a\"]]"), ("range", "D5"), place]),
+            "ausgaben.xlsx · D5 · 42 · a"
+        );
+        let args = ("args", r#"{"range":"D5","values":[["42"]]}"#);
+        let office = [("tool", "xlsx_set_cells"), args, place];
+        assert_eq!(on("office_change", &office), "ausgaben.xlsx · D5 · 42");
+        assert_eq!(on("no_such_tool", &[("b", "2"), ("a", "")]), "2");
+        assert_eq!(on("recall", &[("about", "[not a list")]), "[not a list");
+        assert!(on("recall", &[("about", &"ü".repeat(90))]).len() <= USED_ON);
     }
 
     #[test]

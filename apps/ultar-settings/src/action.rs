@@ -38,8 +38,6 @@ pub enum Act {
     DisplayRemember,
     /// `display.bar`.
     DisplayBar,
-    /// `display.lid`.
-    DisplayLid,
     /// Button "Make this the main display" (§13 no. 64).
     DisplayMakePrimary,
     /// `display.resolution`.
@@ -56,8 +54,6 @@ pub enum Act {
     DisplayProfile,
     /// `display.brightness`.
     DisplayBrightness,
-    /// `display.autobrightness` (only with a light sensor).
-    DisplayAutoBrightness,
     /// Night light page: schedule choice.
     NightSchedule,
     /// Night light page: warmth slider.
@@ -271,6 +267,8 @@ pub enum Act {
     MeshDevice(usize),
     /// Type the code of the nearby device with this index.
     MeshNearPair(usize),
+    /// Unpair the n-th refused device (it has no page of its own).
+    MeshForget(usize),
     /// Back from a device's page.
     MeshBack,
     /// The right with this index ([`crate::state::mesh::GRANTS`]).
@@ -395,7 +393,6 @@ impl Act {
             Act::DisplayNightlightMore => "display.nightlight.more",
             Act::DisplayRemember => "display.remember",
             Act::DisplayBar => "display.bar",
-            Act::DisplayLid => "display.lid",
             Act::DisplayResolution => "display.resolution",
             Act::DisplayScale => "display.scale",
             Act::DisplayRefresh => "display.refresh",
@@ -403,7 +400,6 @@ impl Act {
             Act::DisplayHdr => "display.hdr",
             Act::DisplayProfile => "display.profile",
             Act::DisplayBrightness => "display.brightness",
-            Act::DisplayAutoBrightness => "display.autobrightness",
             Act::DriverAlt(_) => "drivers.alt",
             Act::DriverRollback(_) => "drivers.rollback",
             Act::DriverPlan(_) => "drivers.plan",
@@ -440,7 +436,7 @@ impl Act {
             Act::MeshNearPair(_) => "mesh.near.pair",
             Act::MeshBack => "mesh.back",
             Act::MeshGrant(_) => "mesh.right",
-            Act::MeshUnpair => "mesh.unpair",
+            Act::MeshUnpair | Act::MeshForget(_) => "mesh.unpair",
             Act::MeshScan => "mesh.pair.scan",
             Act::ForeignApp(_) => "foreign.app",
             Act::ForeignBack => "foreign.back",

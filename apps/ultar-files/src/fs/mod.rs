@@ -11,6 +11,7 @@ mod archive_one;
 mod archive_pack;
 mod area;
 pub mod copy;
+mod dates;
 mod name;
 pub mod rar;
 pub mod rar_set;

@@ -69,6 +69,9 @@ impl Launcher {
                     }
                     Ask::Begin { id } => desk.begin(id, saves, &File::from(fd.unwrap())),
                     Ask::End { id, ticket, keep } => desk.end(id, ticket, keep),
+                    Ask::Kept { id } => {
+                        answer(desk.channel.stream(), id, &Answer::Saved(true), None).unwrap();
+                    }
                 }
             }
         });

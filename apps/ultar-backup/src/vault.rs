@@ -12,8 +12,10 @@
 //! ones go: a new device does not push out the files of a lost one ([`Vault::of`]). Those go when
 //! the person says so ([`Vault::forget`]).
 
-use crate::back::{self, Trouble};
+use crate::back;
 use crate::drive::{Drive, Held, Meter};
+use crate::fault::fault;
+pub use crate::fault::Fault;
 use crate::secret::Secret;
 use bytesize::ByteSize;
 use rustic_core::repofile::{MasterKey, SnapshotFile};
@@ -25,7 +27,7 @@ use rustic_core::{
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 use zeroize::Zeroizing;
 
 /// The folder on a drive that holds its backups.
@@ -41,38 +43,19 @@ const PACK: u64 = 16 << 20;
 /// Most data of old versions that is written anew in one clean-up.
 const REPACK: u64 = 256 << 20;
 
-/// Why something did not work.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fault {
-    /// The passphrase does not open this backup.
-    Passphrase,
-    /// The drive is not there any more, or cannot be read or written.
-    Drive,
-    /// The drive is full.
-    Full,
-    /// The backup is damaged.
-    Damaged,
-    /// The person ended it.
-    Stopped,
-    /// A run is going on already.
-    Busy,
-    /// The files could not be written back.
-    Files,
-}
+/// Most threads that work on packs at once: each has a whole one in memory, and no drive is read
+/// faster by more of them.
+const THREADS: usize = 4;
 
-impl Fault {
-    /// What it means for the person, as a text key.
-    pub fn key(self) -> &'static str {
-        match self {
-            Fault::Passphrase => "backup.fault.passphrase",
-            Fault::Drive => "backup.fault.drive",
-            Fault::Full => "backup.fault.full",
-            Fault::Damaged => "backup.fault.damaged",
-            Fault::Stopped => "backup.fault.stopped",
-            Fault::Busy => "backup.fault.busy",
-            Fault::Files => "backup.fault.files",
-        }
-    }
+/// Tells the library how many threads it gets, once for the program.
+fn few_threads() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(cores.min(THREADS));
+        // (threads that are there already stay)
+        let _ = pool.build_global();
+    });
 }
 
 /// One version of the files.
@@ -158,20 +141,6 @@ fn options() -> RepositoryOptions {
     RepositoryOptions::default().no_cache(true)
 }
 
-/// What went wrong: what the drive said first, else what the library says.
-fn fault(drive: &Drive, e: &RusticError) -> Fault {
-    match drive.why() {
-        Some(io::ErrorKind::Interrupted) => Fault::Stopped,
-        Some(io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) => Fault::Full,
-        // (the drive is there, but not everything on it)
-        Some(io::ErrorKind::UnexpectedEof) => Fault::Damaged,
-        Some(io::ErrorKind::NotFound) if drive.there() => Fault::Damaged,
-        Some(_) => Fault::Drive,
-        None if e.is_incorrect_password() => Fault::Passphrase,
-        None => Fault::Damaged,
-    }
-}
-
 impl Version {
     fn of(snap: &SnapshotFile) -> Version {
         let summary = snap.summary.as_ref();
@@ -245,6 +214,7 @@ impl Vault {
 
     /// Makes a new backup in `dir`, which holds none yet; `passphrase` opens it anywhere.
     pub fn create(dir: &Path, passphrase: &str, meter: Arc<Meter>) -> Result<Vault, Fault> {
+        few_threads();
         let config = ConfigOptions::default()
             .set_treepack_size(ByteSize::b(PACK / 4))
             .set_datapack_size(ByteSize::b(PACK))
@@ -262,6 +232,7 @@ impl Vault {
     }
 
     fn open_with(dir: &Path, by: &Credentials, meter: Arc<Meter>) -> Result<Vault, Fault> {
+        few_threads();
         let drive = Drive::new(dir, meter);
         if !drive.there() {
             return Err(Fault::Drive);
@@ -411,11 +382,7 @@ impl Vault {
         })();
         written.map_err(|trouble| {
             let _ = std::fs::remove_dir_all(to);
-            match trouble {
-                Trouble::Folder(e) if e.kind() == io::ErrorKind::Interrupted => Fault::Stopped,
-                Trouble::Folder(_) => Fault::Files,
-                Trouble::Backup(e) => fault(&drive, &e),
-            }
+            Fault::of_the_way_back(&drive, &trouble)
         })
     }
 

@@ -52,6 +52,9 @@ pub struct WindowRules {
     /// Windows on other displays than the primary one stay when the workspace changes
     /// (`workspaces.primary_display_only`).
     pub primary_only: bool,
+    /// The windows of a display that was gone go back to it when it comes again
+    /// (`display.remember_window_positions`).
+    pub remember_displays: bool,
 }
 
 impl Default for WindowRules {
@@ -64,6 +67,7 @@ impl Default for WindowRules {
             cycle_here: false,
             workspaces: 0,
             primary_only: true,
+            remember_displays: true,
         }
     }
 }
@@ -80,7 +84,8 @@ pub(super) fn encode(request: &Request, w: &mut Writer) {
                 .bool(r.hot_corner)
                 .bool(r.cycle_here)
                 .u8(r.workspaces)
-                .bool(r.primary_only);
+                .bool(r.primary_only)
+                .bool(r.remember_displays);
         }
         Request::ConfigureDwell { ms } => {
             w.u16(*ms);
@@ -122,6 +127,7 @@ pub(super) fn decode(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireErr
                 cycle_here,
                 workspaces,
                 primary_only: r.bool()?,
+                remember_displays: r.bool()?,
             })
         }
         KEEP_AWAKE => Request::KeepAwake {
@@ -151,6 +157,7 @@ mod tests {
         let rules = WindowRules {
             workspaces: 4,
             hot_corner: true,
+            remember_displays: false,
             ..WindowRules::default()
         };
         let times = IdleTimes {

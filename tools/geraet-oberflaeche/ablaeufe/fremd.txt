@@ -8,20 +8,27 @@ lege foreign/geraet-bausteine.sh foreign/geraet-einbau.sh foreign/geraet-fremd.s
 root! cp /data/ultar/entwickler-heim/pr-fremd/geraet-*.sh /data/geraet-fremd/
 == angebot was der Store anbietet
 root? GERAET-BAUSTEINE: ANGEBOT OK :: sh /data/geraet-fremd/geraet-bausteine.sh
+== zeit Was Anlegen, Schreiben und Schließen einer kleinen Datei kostet (je 2000 Dateien)
+# Der Kern bringt jede Datei beim Schließen auf die Platte. In der Probe-VM 15 ms je Datei (Paket f4ae4f4, G1 ausgelastet); am Gerät zählt die NVMe.
+root? GERAET-EINBAU: ZEITEN OK :: sh /data/geraet-fremd/geraet-einbau.sh zeit
 == 2.21a Baustein „Linux-Programme“ aus dem Store einbauen (253 MiB aus dem Netz)
 # Bei langsamer Leitung vorher das Archiv nach /data/ultar/entwickler-heim/baustein legen: Der Store nimmt eine Datei in Downloads, deren Name,
 # Größe und Prüfsumme stimmen, statt sie zu laden; alles andere bleibt gleich (Prüfung, Kennwort, Auspacken durch das System).
 root cd /data/ultar/entwickler-heim/baustein 2>/dev/null && for f in foreign.*; do [ -f "$f" ] && mv $f /data/ultar/areas/downloads/ && chown $(stat -c %u:%g /data/ultar/areas/downloads) /data/ultar/areas/downloads/$f && chmod 644 /data/ultar/areas/downloads/$f; done; true
 root rm -f /data/geraet-fremd/bau.log; setsid sh /data/geraet-fremd/geraet-bausteine.sh foreign.linux-programs > /data/geraet-fremd/bau.log 2>&1 < /dev/null &
+root for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
 root? wartet auf das Kennwort :: for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
-pause 1
+warte Kennwort von
 foto dialog
 kennwort
-root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
-root? GERAET-BAUSTEINE: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
+root for i in $(seq 280); do grep -qE 'auspacken|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 1; done; date +%s > /tmp/bau-ab
+root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; date +%s > /tmp/bau-bis
+root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; date +%s > /tmp/bau-bis; done
+root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; date +%s > /tmp/bau-bis; done
+root? GERAET-BAUSTEINE: ALLES OK :: cat /data/geraet-fremd/bau.log # .sh
+root echo "ausgepackt in $(($(cat /tmp/bau-bis) - $(cat /tmp/bau-ab))) s"
 foto danach
-== 3.1 Android-App mit Fenster: Baustein „Android-Apps“ (887 MiB aus dem Netz), eigene Prüfapp, drei Fragen am Bildschirm
+== 3.1 Android-App mit Fenster: Baustein „Android-Apps“ (887 MiB aus dem Netz)
 # Direkt nach 2.21a, bevor ein Programm eingebaut ist. Das Archiv darf wie dort vorher in entwickler-heim/baustein liegen.
 root cd /data/ultar/entwickler-heim/baustein 2>/dev/null && for f in foreign.*; do [ -f "$f" ] && mv $f /data/ultar/areas/downloads/ && chown $(stat -c %u:%g /data/ultar/areas/downloads) /data/ultar/areas/downloads/$f && chmod 644 /data/ultar/areas/downloads/$f; done; true
 root rm -f /data/geraet-fremd/bau.log; setsid sh /data/geraet-fremd/geraet-bausteine.sh foreign.android-apps > /data/geraet-fremd/bau.log 2>&1 < /dev/null &
@@ -34,6 +41,8 @@ root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log &&
 root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
 root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
 root? GERAET-BAUSTEINE: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
+foto danach
+== 3.1a Eigene Prüfapp einbauen und starten, drei Fragen am Bildschirm, ihr Fenster, ihre Mitteilung
 root rm -f /data/geraet-fremd/ein.log; setsid sh /data/geraet-fremd/geraet-einbau.sh /data/geraet-fremd/asktest.apk > /data/geraet-fremd/ein.log 2>&1 < /dev/null &
 root? wartet auf das Kennwort :: for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 warte Kennwort von
@@ -106,3 +115,58 @@ root for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.lo
 root for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
 root for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
 root? GERAET-FREMD: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done; cat /data/geraet-fremd/fremd.log
+== 2.19h Mousepad von Hand: kleiner und größer ziehen, ein Menü, sein eigenes Kreuz
+# (die Stellen gelten für 1920x1080: ein neues Fenster ist dort 1152x630 Punkte groß und liegt bei 384,197)
+app foreign.deb-mousepad
+warte Unbenannt 1 :: 180
+ort vorher Unbenannt 1
+ziehe 0.8016 0.7676 0.7000 0.6500 900
+pause 2
+ort klein Unbenannt 1
+foto kleiner
+root? ^ja$ :: [ {kleinx} -lt {vorherx} ] && echo ja
+ziehe 0.7000 0.6500 0.8600 0.8200 900
+pause 2
+ort gross Unbenannt 1
+foto groesser
+root? ^ja$ :: [ {grossx} -gt {vorherx} ] && echo ja
+klick Datei
+warte Speichern
+foto menue
+taste esc
+weg Speichern
+tippe 0.8500 0.1995
+weg Unbenannt 1
+root? ^stopped$ :: sleep 2; ulaunch list | awk '$1 == "foreign.deb-mousepad" { print $6 }'
+== 9.6d Dateifenster des Systems: GTK 4 und Qt öffnen über „Dateien“
+root! d=/data/ultar/areas/documents; echo 'gewaehlt 4711' > $d/auswahl.txt; chown $(stat -c %u:%g $d) $d/auswahl.txt; chmod 660 $d/auswahl.txt
+app foreign.deb-gtk4editor
+pause 5
+root for i in $(seq 90); do ulog query --service app-foreign_deb-gtk4editor --limit 1000 | grep -q 'ultar-wayland: window' && break; sleep 2; done
+foto gtk4
+taste strg+o
+warte darf nur sehen :: 60
+warte auswahl.txt
+foto gtk4-auswahl
+klick auswahl.txt
+klick =Auswählen
+warte gewaehlt 4711 :: 30
+foto gtk4-offen
+neu
+app foreign.deb-qteditor
+pause 5
+root for i in $(seq 90); do ulog query --service app-foreign_deb-qteditor --limit 1000 | grep -q 'ultar-wayland: window' && break; sleep 2; done
+foto qt
+taste strg+o
+warte darf nur sehen :: 60
+warte auswahl.txt
+foto qt-auswahl
+klick auswahl.txt
+klick =Auswählen
+warte gewaehlt 4711 :: 30
+foto qt-offen
+== weg Alle Programme und den Bereich wieder entfernen (vor einem zweiten Durchgang)
+root for a in $(ulaunch list | sed -n 's/^\(foreign\.[^[:space:]]*\).*/\1/p' | sort -u); do ulaunch stop $a; ulaunch uninstall $a; done
+root cd /data/ultar/foreign && mkdir -p /data/ultar/foreign.weg && mv linux linux.old linux.neu state.toml /data/ultar/foreign.weg/ 2>/dev/null; killall ultar-foreign; rm -f /data/ultar/areas/documents/auswahl.txt; cd /data/ultar/areas/downloads && rm -f mousepad.deb x11editor.deb gtk4editor.deb qteditor.deb 7z2409-x64.msi npp.8.7.1.Installer.x64.exe asktest.apk; true
+root rm -rf /data/ultar/foreign.weg; true # sleep
+root? ^weg$ :: sleep 2; ulaunch list | grep -q '^foreign\.' || [ -d /data/ultar/foreign/linux ] || echo weg

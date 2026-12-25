@@ -83,6 +83,9 @@ mod dev;
 use dev::{dev_gate, node_admin, node_change, raw_device};
 pub use dev::{dev_node, rdev};
 
+mod times;
+pub use times::{sys_futimesat, sys_utime, sys_utimensat};
+
 mod kept;
 pub use kept::{forget, forget_tree, in_memory, inherit, moved, moved_tree, number, store};
 

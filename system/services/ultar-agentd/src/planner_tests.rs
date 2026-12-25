@@ -214,7 +214,10 @@ fn what_was_looked_at_after_a_failure_is_not_the_answer() {
         &Limits::default(),
     );
     assert_eq!(c.text.key, "agent.says_sources");
-    assert_eq!(c.text.args[0], ultar_bus::TextArg::Verbatim("ok".to_owned()));
+    assert_eq!(
+        c.text.args[0],
+        ultar_bus::TextArg::Verbatim("ok".to_owned())
+    );
 }
 
 /// Test device, 25.12.2026: "write 42 in D5" failed, the model asked twice for the list of the
@@ -241,6 +244,22 @@ fn a_list_of_tools_is_never_the_answer() {
         let b = ask(&script(asks), &device(), &Limits::default());
         assert_eq!(b.text.key, "agent.tried", "{asks:?}");
     }
+}
+
+/// The second look into the handbook says where else the answer may be; the first does not.
+#[test]
+fn the_handbook_is_not_asked_again_and_again() {
+    let look = |topic: &str| format!(r#"{{"tool":"help","args":{{"topic":"{topic}"}}}}"#);
+    let (one, two) = (look("door code"), look("when does the code change"));
+    let recall = r#"{"tool":"recall","args":{"about":"code"}}"#;
+    let model = script(&[&one, &two, recall, r#"{"say":"In May."}"#]);
+    let device = Device::default();
+    let a = ask(&model, &device, &Limits::default());
+    assert!(words(&a).contains("In May."), "{a:?}");
+    assert_eq!(*device.used.borrow(), ["help", "help", "recall"]);
+    let told = model.told.borrow();
+    let hints = |n: usize| told[n].matches(HANDBOOK.trim_end()).count();
+    assert_eq!([hints(1), hints(2)], [0, 1]);
 }
 
 /// The volume could not be set: how loud it is now is not the answer to that.

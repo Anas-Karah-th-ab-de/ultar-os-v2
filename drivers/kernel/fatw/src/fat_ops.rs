@@ -1,15 +1,17 @@
 //! FAT: renaming and moving a file or a folder.
 
-use crate::common::{read_bytes, split, write_bytes, Dev, Error, R};
+use crate::common::{flush, read_bytes, split, write_bytes, Dev, Error, R};
 use crate::fat::{Fat, Place};
 use crate::fat_dir::{set_first, Ent};
 use crate::name;
+use crate::times::When;
 
 impl Fat {
-    /// Gives `from` the name and folder of `to` (which must not exist).
-    pub fn rename(&mut self, dev: &mut impl Dev, from: &str, to: &str, now: u64) -> R<()> {
-        let (_, _, e) = self.entry(dev, from)?;
+    /// Gives `from` the name and folder of `to` (which must not exist); it keeps its times.
+    pub fn rename(&mut self, dev: &mut impl Dev, from: &str, to: &str) -> R<()> {
+        let (_, l, e) = self.entry(dev, from)?;
         let e = e.ok_or(Error::NotFound)?;
+        let times = When::Of(&l.raw[e.slot * 32..e.slot * 32 + 32]);
         let (dest, _, there) = self.entry(dev, to)?;
         if there.is_some() {
             return Err(Error::Exists);
@@ -21,9 +23,11 @@ impl Fat {
         let units = name::long(n)?;
         self.change(
             dev,
-            |fat, dev| fat.move_entry(dev, &e, (dest, n, &units), from, now),
+            |fat, dev| fat.move_entry(dev, &e, (dest, n, &units), from, times),
             1,
-        )
+        )?;
+        self.grow_renamed(from, to);
+        Ok(())
     }
 
     fn move_entry(
@@ -32,9 +36,9 @@ impl Fat {
         e: &Ent,
         (dest, n, units): (Place, &str, &[u16]),
         from: &str,
-        now: u64,
+        times: When,
     ) -> R<()> {
-        self.add(dev, dest, (n, units), e.attr, (e.first, e.size), now)?;
+        self.add(dev, dest, (n, units), e.attr, (e.first, e.size), times)?;
         if e.dir() {
             let parent = match dest {
                 Place::Chain(p) if !(self.geo.fat32 && p == self.geo.root) => p,
@@ -47,6 +51,8 @@ impl Fat {
                 write_bytes(dev, at, &dd)?;
             }
         }
+        // (a stick that keeps writes for itself: the new name is there before the old one goes)
+        flush(dev)?;
         // the old name's listing read again: the folder may have grown for the new name
         let (_, l, old) = self.entry(dev, from)?;
         let old = old.ok_or(Error::NotFound)?;

@@ -594,6 +594,9 @@ def rar(m):
     whole = "3e8cac7e90f5dc4fce0fd5403384bccbdd290abcd2ae706529e4f918986b6afb"
     m.wait(f"the set was not unpacked: {ls(m, folder)}",
            lambda: whole in " ".join(m.sh(f"sha256sum {folder}/satz/big.bin 2>/dev/null")), 40)
+    # of the date the archive says, not of today (rar_satz.py; the kernel keeps it, fdtest zeit)
+    m.wait(f"another date: {m.sh(f'stat -c %Y {folder}/satz/big.bin')}",
+           lambda: m.sh(f"stat -c %Y {folder}/satz/big.bin") == ["1299215168"], 5)
     # damaged: said, nothing left behind
     m.must(f"sh cd {folder} && head -c 9000 alt.rar > defekt.rar && chown 805:836 defekt.rar && chmod 660 defekt.rar")
     m.stop("files")
@@ -602,8 +605,8 @@ def rar(m):
     # what was whole before the break stays (an empty folder here), never a piece of a file
     if any("metin" in x for x in ls(m, folder + "/defekt")) or m.state("files")["state"] != "running":
         raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/defekt')}")
-    return ("a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves "
-            "no piece of a file; " + rar_gross(m, folder))
+    return ("a RAR archive and a set of parts unpacked byte for byte and with its date, a damaged one is said to be "
+            "damaged and leaves no piece of a file; " + rar_gross(m, folder))
 
 
 def rar_gross(m, folder):

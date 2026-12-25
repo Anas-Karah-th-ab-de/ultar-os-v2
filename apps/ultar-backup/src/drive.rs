@@ -3,18 +3,26 @@
 //!
 //! Every file is written under a temporary name, synced and then given its name: a drive that is
 //! pulled out or a device that loses power leaves whole files or none. [`Meter::stop`] ends a run
-//! at the next file; why something failed is kept ([`Drive::why`]), the library's errors are for
-//! logs.
+//! at the next file; what failed first is kept ([`Drive::why`]) and told to the log.
+//!
+//! The files read last stay open ([`OPEN`]).
 
 use bytes::Bytes;
 use rustic_core::{BytesList, ErrorKind, FileType, Id, ReadBackend, RusticError, RusticResult};
 use rustic_core::{RepositoryBackends, WriteBackend};
 use rustix::fs::{flock, FlockOperation};
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Write};
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// Files that stay open for the next piece, twice as many as threads read. A pack holds 16 MiB and
+/// more in many pieces, they are asked for one by one, and the kernel reads a file of that size as
+/// a whole when it is opened. Opened for every piece, 42 MB came back at the price of 4 GB (CI,
+/// 25.12.2026) – on a stick, minutes.
+const OPEN: usize = 8;
 
 /// How far a run is, and whether it shall end.
 #[derive(Debug, Default)]
@@ -62,6 +70,12 @@ pub struct Drive {
     dir: PathBuf,
     meter: Arc<Meter>,
     why: Arc<Mutex<Option<io::ErrorKind>>>,
+    /// The open ones, the one used last at the end.
+    open: Arc<Mutex<Vec<(PathBuf, Arc<File>)>>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Drive {
@@ -71,6 +85,7 @@ impl Drive {
             dir: dir.to_owned(),
             meter,
             why: Arc::default(),
+            open: Arc::default(),
         }
     }
 
@@ -86,7 +101,11 @@ impl Drive {
 
     /// Whether the backup is there: its drive is, and it was made.
     pub fn there(&self) -> bool {
-        self.dir.join("config").is_file()
+        let config = std::fs::metadata(self.dir.join("config"));
+        if let Err(e) = &config {
+            eprintln!("ultar-backup: \"config\" on the drive: {e}");
+        }
+        config.is_ok_and(|c| c.is_file())
     }
 
     /// Comes to the backup, beside others who are at it. An error while somebody is at it alone.
@@ -101,7 +120,7 @@ impl Drive {
 
     /// The first thing that failed on the drive.
     pub fn why(&self) -> Option<io::ErrorKind> {
-        *self.why.lock().unwrap_or_else(PoisonError::into_inner)
+        *lock(&self.why)
     }
 
     fn path(&self, tpe: FileType, id: &Id) -> PathBuf {
@@ -113,9 +132,15 @@ impl Drive {
         }
     }
 
-    fn told<T>(&self, result: io::Result<T>) -> RusticResult<T> {
+    /// Keeps why something at `path` failed, and tells the log: the person reads a sentence
+    /// ([`crate::fault::Fault`]) that cannot name every cause.
+    fn told<T>(&self, path: &Path, result: io::Result<T>) -> RusticResult<T> {
         result.map_err(|e| {
-            let mut why = self.why.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut why = lock(&self.why);
+            if why.is_none() && e.kind() != io::ErrorKind::Interrupted {
+                let place = path.strip_prefix(&self.dir).unwrap_or(path);
+                eprintln!("ultar-backup: \"{}\" on the drive: {e}", place.display());
+            }
             why.get_or_insert(e.kind());
             RusticError::with_source(ErrorKind::InputOutput, "the drive", e)
         })
@@ -160,6 +185,7 @@ impl Drive {
 
     fn write(&self, path: &Path, content: &BytesList) -> io::Result<()> {
         self.meter.stopped()?;
+        self.close(path);
         let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
         std::fs::create_dir_all(parent)?;
         let part = path.with_extension("part");
@@ -179,10 +205,10 @@ impl Drive {
         written
     }
 
-    fn erase(&self, tpe: FileType, id: &Id) -> io::Result<()> {
+    fn erase(&self, tpe: FileType, path: &Path) -> io::Result<()> {
         self.meter.stopped()?;
-        let path = self.path(tpe, id);
-        std::fs::remove_file(&path)?;
+        self.close(path);
+        std::fs::remove_file(path)?;
         match path.parent() {
             // the pieces a part of the index names go after it: it must not come back when the
             // drive is pulled out
@@ -191,12 +217,40 @@ impl Drive {
         }
     }
 
+    /// The file at `path`, open. Who wants one that is just being opened waits: it is read once.
+    fn opened(&self, path: &Path) -> io::Result<Arc<File>> {
+        let mut open = lock(&self.open);
+        let file = match open.iter().position(|(p, _)| p == path) {
+            Some(at) => open.remove(at).1,
+            None => {
+                // (the oldest goes first: the kernel holds each of them in memory)
+                let rest = open.len().saturating_sub(OPEN - 1);
+                open.drain(..rest);
+                Arc::new(File::open(path)?)
+            }
+        };
+        open.push((path.to_owned(), file.clone()));
+        Ok(file)
+    }
+
+    /// The file at `path` gets another content, or goes.
+    fn close(&self, path: &Path) {
+        lock(&self.open).retain(|(p, _)| p != path);
+    }
+
     fn piece(&self, path: &Path, offset: u32, length: u32) -> io::Result<Bytes> {
         self.meter.stopped()?;
-        let mut file = File::open(path)?;
-        file.seek(SeekFrom::Start(offset.into()))?;
-        let mut piece = vec![0; length as usize];
-        file.read_exact(&mut piece)?;
+        let file = self.opened(path)?;
+        let mut piece = Vec::new();
+        let room = piece.try_reserve_exact(length as usize);
+        room.map_err(|_| io::ErrorKind::OutOfMemory)?;
+        piece.resize(length as usize, 0);
+        file.read_exact_at(&mut piece, offset.into())?;
+        // Only who compares a pack with its checksums reads its end, and does so last. It makes
+        // room by itself then: used last, it would push out one that another thread still reads.
+        if u64::from(offset) + u64::from(length) >= file.metadata()?.len() {
+            self.close(path);
+        }
         Ok(piece.into())
     }
 }
@@ -207,13 +261,13 @@ impl ReadBackend for Drive {
     }
 
     fn list_with_size(&self, tpe: FileType) -> RusticResult<Vec<(Id, u32)>> {
-        self.told(self.list_all(tpe))
+        self.told(&self.dir.join(tpe.dirname()), self.list_all(tpe))
     }
 
     fn read_full(&self, tpe: FileType, id: &Id) -> RusticResult<Bytes> {
-        let read = self.meter.stopped();
-        let read = read.and_then(|()| std::fs::read(self.path(tpe, id)));
-        self.told(read.map(Bytes::from))
+        let path = self.path(tpe, id);
+        let read = self.meter.stopped().and_then(|()| std::fs::read(&path));
+        self.told(&path, read.map(Bytes::from))
     }
 
     fn read_partial(
@@ -224,7 +278,8 @@ impl ReadBackend for Drive {
         offset: u32,
         length: u32,
     ) -> RusticResult<Bytes> {
-        self.told(self.piece(&self.path(tpe, id), offset, length))
+        let path = self.path(tpe, id);
+        self.told(&path, self.piece(&path, offset, length))
     }
 
     fn warmup_path(&self, tpe: FileType, id: &Id) -> String {
@@ -237,7 +292,7 @@ impl WriteBackend for Drive {
         let made = ["keys", "snapshots", "index", "data"]
             .iter()
             .try_for_each(|d| std::fs::create_dir_all(self.dir.join(d)));
-        self.told(made)
+        self.told(&self.dir, made)
     }
 
     fn write_bytes(
@@ -247,10 +302,103 @@ impl WriteBackend for Drive {
         _cacheable: bool,
         content: BytesList,
     ) -> RusticResult<()> {
-        self.told(self.write(&self.path(tpe, id), &content))
+        let path = self.path(tpe, id);
+        self.told(&path, self.write(&path, &content))
     }
 
     fn remove(&self, tpe: FileType, id: &Id, _cacheable: bool) -> RusticResult<()> {
-        self.told(self.erase(tpe, id))
+        let path = self.path(tpe, id);
+        self.told(&path, self.erase(tpe, &path))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fault::{fault, Fault};
+
+    fn drive(name: &str) -> Drive {
+        let dir = std::env::temp_dir().join(format!("ultar-drive-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        Drive::new(&dir, Arc::default())
+    }
+
+    fn id(n: u8) -> Id {
+        format!("{n:02x}").repeat(32).parse().unwrap()
+    }
+
+    fn put(drive: &Drive, n: u8, bytes: &[u8]) {
+        let content = Bytes::copy_from_slice(bytes).into();
+        let written = drive.write_bytes(FileType::Pack, &id(n), false, content);
+        written.unwrap();
+    }
+
+    fn get(drive: &Drive, n: u8, at: u32) -> Option<Bytes> {
+        let read = drive.read_partial(FileType::Pack, &id(n), false, at, 2);
+        read.ok()
+    }
+
+    #[test]
+    fn a_file_is_opened_once_for_all_its_pieces_and_only_a_few_stay_open() {
+        let d = drive("open");
+        for n in 0..=OPEN as u8 {
+            put(&d, n, b"abcdefgh");
+        }
+        assert_eq!(get(&d, 0, 0).unwrap(), "ab");
+        // (its name is gone behind the drive's back: who opens it again finds nothing)
+        std::fs::remove_file(d.path(FileType::Pack, &id(0))).unwrap();
+        assert_eq!(get(&d, 0, 4).unwrap(), "ef");
+        for n in 1..=OPEN as u8 {
+            assert_eq!(get(&d, n, 2).unwrap(), "cd");
+        }
+        assert_eq!(lock(&d.open).len(), OPEN);
+        assert_eq!(get(&d, 0, 4), None, "the oldest was closed");
+        std::fs::remove_dir_all(&d.dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_read_to_its_end_makes_room_and_not_one_that_is_still_read() {
+        let d = drive("end");
+        put(&d, 0, b"abcdefgh");
+        assert_eq!(get(&d, 0, 0).unwrap(), "ab");
+        std::fs::remove_file(d.path(FileType::Pack, &id(0))).unwrap();
+        // meanwhile other threads compare many others with their checksums
+        for n in 1..=3 * OPEN as u8 {
+            put(&d, n, b"abcdefgh");
+            for at in [0, 2, 4, 6] {
+                assert!(get(&d, n, at).is_some());
+            }
+        }
+        assert_eq!(get(&d, 0, 2).unwrap(), "cd", "still open");
+        assert_eq!(lock(&d.open).len(), 1);
+        assert_eq!(get(&d, 0, 6).unwrap(), "gh");
+        assert_eq!(get(&d, 0, 0), None, "closed after its end");
+        std::fs::remove_dir_all(&d.dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_is_written_anew_or_removed_is_not_read_as_it_was() {
+        let d = drive("anew");
+        put(&d, 1, b"abcdef");
+        assert_eq!(get(&d, 1, 0).unwrap(), "ab");
+        put(&d, 1, b"ABCDEF");
+        assert_eq!(get(&d, 1, 0).unwrap(), "AB");
+        d.remove(FileType::Pack, &id(1), false).unwrap();
+        assert_eq!(get(&d, 1, 0), None);
+        std::fs::remove_dir_all(&d.dir).unwrap();
+    }
+
+    #[test]
+    fn too_little_memory_is_not_a_drive_that_does_not_answer() {
+        let of = |number: i32| {
+            let d = drive("why");
+            let failed = Err::<(), _>(io::Error::from_raw_os_error(number));
+            let e = d.told(&d.dir.join("data"), failed).unwrap_err();
+            fault(&d, &e)
+        };
+        let (enomem, eio, enospc) = (12, 5, 28);
+        assert_eq!(of(enomem), Fault::Memory);
+        assert_eq!(of(eio), Fault::Drive);
+        assert_eq!(of(enospc), Fault::Full);
     }
 }

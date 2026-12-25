@@ -197,7 +197,11 @@ impl Desk {
         assert_eq!(peer.smp.ltk().unwrap()[..], ltk[..], "the same key");
         let mut irk = peer.irk;
         irk.reverse();
-        let who = [&[0x09, u8::from(peer.identity.random)][..], &peer.identity.bytes].concat();
+        let who = [
+            &[0x09, u8::from(peer.identity.random)][..],
+            &peer.identity.bytes,
+        ]
+        .concat();
         self.peer = Some(peer);
         self.tell(&[&[0x08][..], &irk].concat());
         self.tell(&who);

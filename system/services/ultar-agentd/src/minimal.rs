@@ -49,6 +49,15 @@ fn remember(request: &str) -> Option<Call> {
     (!rest.is_empty()).then(|| Call::new("remember", &[("text", rest)]))
 }
 
+/// Whether the request says outright what to keep ("Merk dir: …"): after the colon stands the
+/// note, word for word, and no model has to find out what is meant.
+pub fn outright(request: &str) -> bool {
+    let request = request.trim();
+    let rest = msg::REMEMBER.iter().find_map(|word| after(request, word));
+    let note = rest.and_then(|rest| rest.trim_start().strip_prefix(':'));
+    note.is_some_and(|note| !note.trim().is_empty())
+}
+
 /// What follows `word` when `request` begins with it (in any case) and the word ends
 /// there: "remembering" does not begin with "remember".
 fn after<'a>(request: &'a str, word: &str) -> Option<&'a str> {

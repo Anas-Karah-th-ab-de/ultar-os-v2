@@ -14,7 +14,8 @@ use crate::driver::BLOCK;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use ultar_fatw::{Dev, Error, ExFat, Fat, Reading};
+use spin::Mutex;
+use ultar_fatw::{Dev, Error, ExFat, Fat, Item, Ns, Reading, Times};
 
 /// Sectors read or written at once.
 const RUN: u64 = 1024;
@@ -68,7 +69,13 @@ pub struct Rw {
     vol: Vol,
     disk: usize,
     start: u64,
+    /// The folder looked into last, until something changes: who asks for the size, the kind and the times of
+    /// everything in it (`ls -l`, "Files") had it read from the drive several times for every name before.
+    seen: Mutex<Option<(String, Arc<Vec<Item>>)>>,
 }
+
+/// Most entries of a folder that is remembered.
+const SEEN_MAX: usize = 10_000;
 
 /// Whether the disk `disk` is a removable one (a USB drive, a memory card, a drive put into a hot-plug slot or a
 /// dock): by the names the kernel gives them (`usb<n>`, `sd<n>`, `ext<n>`; as `ultar-hal-linux`
@@ -90,6 +97,10 @@ pub fn writable(disk: usize, start: u64) -> bool {
 }
 
 impl Rw {
+    fn new(vol: Vol, disk: usize, start: u64) -> Rw {
+        Rw { vol, disk, start, seen: Mutex::new(None) }
+    }
+
     /// The block device this one lies on.
     pub fn disk(&self) -> usize {
         self.disk
@@ -102,10 +113,10 @@ impl Rw {
         }
         let mut part = Part { disk, start };
         if let Ok((f, repaired)) = Fat::mount(&mut part) {
-            return Some((Rw { vol: Vol::Fat(f), disk, start }, "FAT", repaired));
+            return Some((Rw::new(Vol::Fat(f), disk, start), "FAT", repaired));
         }
         let (x, repaired) = ExFat::mount(&mut part).ok()?;
-        Some((Rw { vol: Vol::Exfat(x), disk, start }, "exFAT", repaired))
+        Some((Rw::new(Vol::Exfat(x), disk, start), "exFAT", repaired))
     }
 
     fn part(&self) -> Part {
@@ -129,24 +140,52 @@ impl Rw {
         (size, count, free / size.max(1))
     }
 
-    fn list(&self, rel: &str) -> Option<Vec<(String, bool, u64)>> {
-        let mut p = self.part();
-        match &self.vol {
-            Vol::Fat(f) => f.list(&mut p, rel).ok(),
-            Vol::Exfat(x) => x.list(&mut p, rel).ok(),
+    /// What the folder `rel` holds.
+    fn list(&self, rel: &str) -> Option<Arc<Vec<Item>>> {
+        let mut seen = self.seen.lock();
+        if let Some((_, items)) = seen.as_ref().filter(|(at, _)| at == rel) {
+            return Some(items.clone());
         }
+        // (it stays when who asked is gone: the kernel's)
+        crate::heap::kernel(|| {
+            let mut p = self.part();
+            let items = Arc::new(match &self.vol {
+                Vol::Fat(f) => f.list(&mut p, rel).ok()?,
+                Vol::Exfat(x) => x.list(&mut p, rel).ok()?,
+            });
+            *seen = (items.len() <= SEEN_MAX).then(|| (String::from(rel), items.clone()));
+            Some(items)
+        })
+    }
+
+    /// `of` the entry at `rel` (`None`: nothing there, or the root folder).
+    fn entry<R>(&self, rel: &str, of: impl FnOnce(&Item) -> R) -> Option<R> {
+        let rel = rel.trim_matches('/');
+        let (parent, name) = rel.rsplit_once('/').unwrap_or(("", rel));
+        let entries = self.list(parent)?;
+        let e = entries.iter().find(|e| e.name == name).or_else(|| entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)))?;
+        Some(of(e))
     }
 
     /// Folder or file at `rel`: whether it is a folder, and its size.
     pub fn lookup(&self, rel: &str) -> Option<(bool, u64)> {
-        let rel = rel.trim_matches('/');
-        if rel.is_empty() {
+        if rel.trim_matches('/').is_empty() {
             return Some((true, 0));
         }
-        let (parent, name) = rel.rsplit_once('/').unwrap_or(("", rel));
-        let entries = self.list(parent)?;
-        let e = entries.iter().find(|e| e.0 == name).or_else(|| entries.iter().find(|e| e.0.eq_ignore_ascii_case(name)))?;
-        Some((e.1, e.2))
+        self.entry(rel, |e| (e.dir, e.size))
+    }
+
+    /// The times of the folder or file at `rel`.
+    pub fn times(&self, rel: &str) -> Option<Times> {
+        self.entry(rel, |e| e.times)
+    }
+
+    /// Sets those times of the folder or file at `rel` that are given.
+    pub fn set_times(&mut self, rel: &str, accessed: Option<Ns>, modified: Option<Ns>) -> Result<(), i64> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.set_times(p, rel, accessed, modified),
+            Vol::Exfat(x) => x.set_times(p, rel, accessed, modified),
+        })
     }
 
     /// The node at `rel` (a folder's entries, or a file read whole); `Err`: the size of a file that is read piece by
@@ -155,7 +194,7 @@ impl Rw {
         let (dir, size) = self.lookup(rel)?;
         if dir {
             let list = self.list(rel.trim_matches('/'))?;
-            return Some(Ok(super::folder(list.into_iter())));
+            return Some(Ok(super::folder(list.iter().map(|e| (e.name.clone(), e.dir, e.size)))));
         }
         if size > MAX_FILE {
             return Some(Ok(Node::Dev(super::EIO_NODE)));
@@ -199,6 +238,7 @@ impl Rw {
     }
 
     fn run<T>(&mut self, f: impl FnOnce(&mut Vol, &mut Part) -> Result<T, Error>) -> Result<T, i64> {
+        *self.seen.get_mut() = None;
         let mut p = self.part();
         f(&mut self.vol, &mut p).map_err(errno)
     }
@@ -297,10 +337,9 @@ impl Rw {
 
     /// Moves `from` to the free name `to` (folders with their contents).
     pub fn rename(&mut self, from: &str, to: &str) -> Result<(), i64> {
-        let now = crate::syscall::epoch_secs();
         self.run(|v, p| match v {
-            Vol::Fat(f) => f.rename(p, from, to, now),
-            Vol::Exfat(x) => x.rename(p, from, to, now),
+            Vol::Fat(f) => f.rename(p, from, to),
+            Vol::Exfat(x) => x.rename(p, from, to),
         })
     }
 }
