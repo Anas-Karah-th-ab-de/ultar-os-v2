@@ -603,6 +603,9 @@ The launcher can hold the cell of a program that is not looked at and let it go 
      windows every cell wakes and nothing sleeps until the new shell has said its set; without the streams every app
      counts as holding sound. On the phone only "home" minimises: an app left by opening another one still counts as
      shown and stays awake.
+  5. `Seen::Transfer` (not required for sleeping): a promise of the network service that a transfer may finish
+     (decision record §4) – nobody delivers it. An upload does not need it since 2026-12-24: a full connection that takes
+     data again wakes the app (kernel, `groups/freeze.rs`), and so does an alarm of the program of 60 s or more.
 - **Told to the settings (2026-12-24):** `launcher.rests` (`messages/launcher_sleep.rs`) answers whether the light sleep
   is on and, for each running app from another system, whether it is awake, asleep or throttled (kept awake because data
   woke it too often) and how often data or its own alarm woke it since its start. Only `app.settings` may call it. Contract for the page
@@ -611,17 +614,12 @@ The launcher can hold the cell of a program that is not looked at and let it go 
   does, which wakes the cell, and tells the sender (`ultar-foreign.md`).
 - **Before switching on:** `tools/kern-test/geraet-schlaf.sh` on the device compares power, wake-ups and processor time of
   the same apps awake and held (OFFEN-PLAN 3.2 f); power needs `/proc/ultar/energie` (root only; Meteor, Arrow and Lunar Lake).
-  5. `Seen::Transfer` (not required for sleeping): a promise of the network service that a transfer may finish
-     (decision record §4) – nobody delivers it. Until then an **upload** of a held app stands still until
-     something arrives for it.
-- **Not built:** a path of its own for a tapped notification (it wakes the app where it arrives as a start
-  request or as data on a connection; whether the service for apps from other systems passes a tap on at all
-  was not looked at); waking by an alarm the program set; telling the person about a throttled app in Settings;
-  apps of the store (a held client of the broker and of the compositor was never tried).
+- **Not built:** apps of the store (a held client of the broker and of the compositor was never tried).
 
 ### Limits
 
-* **Ultar kernel gaps:** no CPU limit. (Corrected 2026-12-21: single-file binds exist on the Ultar kernel since stage
+* **Processor time on the Ultar kernel** (2026-12-24): the background service of an app has `cpu.weight` 30 beside the 100 of
+  its window, a computing job 50; no app has a `cpu.max`. (Corrected 2026-12-21: single-file binds exist on the Ultar kernel since stage
   P0 – the probe bit `PROBE_FILE_BIND` gives every cell a private `/dev` of single binds, `plan::dev_mode`; apps from
   other systems require it, QEMU 2026-12-15 `foreign-e2e.sh`. The whole `devtmpfs` is only the fallback of a kernel
   without them.) System call filter: on the Ultar kernel every app in a cell runs under the profile `app` since

@@ -30,6 +30,10 @@ Prozess (`getrlimit`/`setrlimit`/`prlimit64`), die vorher nur vorgetäuscht ware
   Wiederherstellen (`ULTAR_IBRS_EIN`); `verw` als letzter Befehl vor `iretq` in den Benutzermodus (Merker in
   `kpti::ULTAR_KPTI`, damit er auch in der Benutzer-Sicht lesbar ist).
 - `kernel/ultar-kern/src/kpti.rs`: KPTI (Abschnitt „KPTI“ unten); `/proc/ultar/kpti` mit Selbstprüfung.
+- `kernel/ultar-kern/src/arch/msr.rs`: `try_rdmsr` liest ein Prozessorregister, das es vielleicht nicht gibt. Den #GP dieses
+  einen Befehls fängt `trap.rs` ab (`no_msr`), statt den Kern anzuhalten: CPUID nennt die Energiezähler nicht, und in einer VM
+  sagt auch das Prozessormodell nichts (KVM zeigt das des Wirts und verweigert das Lesen; so hielt am 25.12.2026
+  `/proc/ultar/energie` den Kern in QEMU an, gefunden von `rechtetest`). Alle anderen Lesestellen fragen vorher CPUID.
 - `kernel/ultar-kern/src/rlimit.rs`: `Grenzen` je Fadengruppe (`proc::Group::rlim`), `sys_prlimit` für die
   Aufrufe 97, 160, 302, und die Prüfstellen; die reinen Regeln (FSIZE beim Ändern der Länge, NICE, RTPRIO, fremder
   Prozess) in `rlimit/regel.rs`, auf dem Wirt getestet in `tools/fuzz/kern` (`rlimit_tests.rs`); benutzt von
