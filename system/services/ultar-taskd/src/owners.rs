@@ -110,6 +110,7 @@ mod tests {
             memory_bytes: 0,
             threads: 1,
             run_ns: 0,
+            disk: Default::default(),
         }
     }
 

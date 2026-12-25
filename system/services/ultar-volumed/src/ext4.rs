@@ -175,8 +175,17 @@ enum At {
     Room(u64),
 }
 
-/// What an inode says: mode, links, bytes, blocks of 512 bytes.
+/// Whose the new drive's root folder is, and its mode: the group of the person's files on an Ultar
+/// device (`userfiles`, rootfs/etc/ultar/ids.toml; what is made in the folder stays with that
+/// group) and the first person of another Linux computer. In a root folder of root's nobody who
+/// formatted the drive in a window could put anything.
+const PERSON: ((u16, u16), u16) = ((1000, 836), 0o2775);
+/// `lost+found` is root's alone.
+const ROOTS: ((u16, u16), u16) = ((0, 0), 0o700);
+
+/// What an inode says: owner and group, mode, links, bytes, blocks of 512 bytes.
 struct Node {
+    owner: (u16, u16),
     mode: u16,
     links: u16,
     size: u64,
@@ -188,6 +197,8 @@ impl Fresh<'_> {
     fn inode(&self, ino: u32, node: &Node) -> Vec<u8> {
         let mut i = vec![0u8; INODE_SIZE as usize];
         p16(&mut i, 0, node.mode);
+        p16(&mut i, 2, node.owner.0);
+        p16(&mut i, 24, node.owner.1);
         p32(&mut i, 4, node.size as u32);
         for at in [8, 12, 16] {
             p32(&mut i, at, self.now);
@@ -300,6 +311,7 @@ impl Fresh<'_> {
     fn journal_inode(&self) -> Vec<u8> {
         let (first, blocks) = self.l.journal();
         let node = Node {
+            owner: (0, 0),
             mode: 0o100_600,
             links: 1,
             size: blocks * BLOCK,
@@ -315,6 +327,7 @@ impl Fresh<'_> {
         let per_block = BLOCK / 4;
         let copies = 1 + self.l.backups().count() as u64;
         let node = Node {
+            owner: (0, 0),
             mode: 0o100_600,
             links: 1,
             size: (per_block * per_block + per_block + 12) * BLOCK,
@@ -324,9 +337,16 @@ impl Fresh<'_> {
         self.inode(RESIZE, &node)
     }
 
-    /// A folder of one block at `block`.
-    fn folder_inode(&self, ino: u32, mode: u16, links: u16, block: u64) -> Vec<u8> {
+    /// A folder of one block at `block`: whose it is and its mode, its links.
+    fn folder_inode(
+        &self,
+        ino: u32,
+        (owner, mode): ((u16, u16), u16),
+        links: u16,
+        block: u64,
+    ) -> Vec<u8> {
         let node = Node {
+            owner,
             mode: 0o040_000 | mode,
             links,
             size: BLOCK,
@@ -405,8 +425,8 @@ impl Fresh<'_> {
             p16(&mut table, at(ino) + 124, sum as u16);
         }
         let (root, lost) = (l.root(), l.root() + 1);
-        let of_root = self.folder_inode(ROOT, 0o755, 3, root);
-        let of_lost = self.folder_inode(LOST, 0o700, 2, lost);
+        let of_root = self.folder_inode(ROOT, PERSON, 3, root);
+        let of_lost = self.folder_inode(LOST, ROOTS, 2, lost);
         put(&mut table, at(ROOT), &of_root);
         put(&mut table, at(LOST), &of_lost);
         if l.reserved > 0 {

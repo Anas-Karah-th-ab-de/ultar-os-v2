@@ -28,22 +28,44 @@ pub enum Discarded {
     No,
 }
 
-/// Asks the drive behind `drive` to drop the bytes `0..size`: its secure erase when it has
-/// one, a plain discard otherwise.
-pub fn discard_all(drive: &File, size: u64) -> Discarded {
-    let range = [0u64, size];
+/// Bytes asked for at once: the kernel comes back only when the drive has done them.
+const PIECE: u64 = 1 << 30;
+
+/// Asks for the bytes `start..start + len` with one of the two requests.
+fn ask(drive: &File, secure: bool, start: u64, len: u64) -> bool {
+    let range = [start, len];
     // SAFETY: the argument points to two u64 on this stack frame; the kernel reads them
     // during the call and keeps no pointer.
-    let secure = unsafe { ioctl(drive, Setter::<BLKSECDISCARD, [u64; 2]>::new(range)) };
-    if secure.is_ok() {
-        return Discarded::Secure;
+    let done = unsafe {
+        if secure {
+            ioctl(drive, Setter::<BLKSECDISCARD, [u64; 2]>::new(range))
+        } else {
+            ioctl(drive, Setter::<BLKDISCARD, [u64; 2]>::new(range))
+        }
+    };
+    done.is_ok()
+}
+
+/// Asks the drive behind `drive` to drop the bytes `0..size`: its secure erase when it has
+/// one, a plain discard otherwise. [`Discarded::No`] as well when it gave up on the way.
+pub fn discard_all(drive: &File, size: u64) -> Discarded {
+    let first = PIECE.min(size);
+    let secure = ask(drive, true, 0, first);
+    if !secure && !ask(drive, false, 0, first) {
+        return Discarded::No;
     }
-    // SAFETY: as above.
-    let plain = unsafe { ioctl(drive, Setter::<BLKDISCARD, [u64; 2]>::new(range)) };
-    if plain.is_ok() {
-        Discarded::Plain
+    let mut at = first;
+    while at < size {
+        let len = PIECE.min(size - at);
+        if !ask(drive, secure, at, len) {
+            return Discarded::No;
+        }
+        at += len;
+    }
+    if secure {
+        Discarded::Secure
     } else {
-        Discarded::No
+        Discarded::Plain
     }
 }
 

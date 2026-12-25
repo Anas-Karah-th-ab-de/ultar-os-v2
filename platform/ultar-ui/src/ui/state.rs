@@ -2,7 +2,7 @@
 //! checkbox, radio group, progress, list selection, tooltips. Setters never emit actions.
 
 use super::{NodeId, Ui, UiError};
-use crate::widgets::{Label, Widget};
+use crate::widgets::{Graph, Label, Widget};
 
 impl Ui {
     /// State of a checkbox.
@@ -30,6 +30,18 @@ impl Ui {
     /// Sets the share of a progress bar (clamped to 0..=1) or makes it indeterminate.
     pub fn set_progress(&mut self, id: NodeId, value: Option<f32>) -> Result<(), UiError> {
         self.progress_bar_mut(id)?.set(value);
+        self.touch(id);
+        Ok(())
+    }
+
+    /// The history graph as it is shown now.
+    pub fn history(&self, id: NodeId) -> Result<&Graph, UiError> {
+        self.graph(id)
+    }
+
+    /// Shows other readings in a history graph (its place and size stay).
+    pub fn set_history(&mut self, id: NodeId, graph: Graph) -> Result<(), UiError> {
+        *self.graph_mut(id)? = graph;
         self.touch(id);
         Ok(())
     }

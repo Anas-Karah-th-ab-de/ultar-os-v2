@@ -143,6 +143,8 @@ mod tests {
             memory_bytes: mib << 20,
             threads: 1,
             main: true,
+            read_per_s: 0,
+            written_per_s: 0,
         }
     }
 

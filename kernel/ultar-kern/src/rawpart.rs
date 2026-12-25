@@ -33,8 +33,11 @@ use spin::Mutex;
 use ultar_slots::gpt::Header;
 use ultar_slots::layout::{self, RAW_PARTS};
 
+mod discard;
 pub mod platte;
 pub mod wechsel;
+
+pub use discard::ioctl;
 
 const EIO: i64 = 5;
 const EBADF: i64 = 9;

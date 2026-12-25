@@ -2987,7 +2987,7 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
     if let Some(r) = crate::svcdev::accel::sys_ioctl(fd, req, arg) {
         return r;
     }
-    if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg) {
+    if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg).or_else(|| crate::rawpart::ioctl(fd, req, arg)) {
         return r;
     }
     if let Some(r) = crate::rawpart::platte::sys_ioctl(fd, req, arg) {
