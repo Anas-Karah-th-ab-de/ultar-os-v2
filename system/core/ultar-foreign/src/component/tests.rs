@@ -1,6 +1,7 @@
 //! Tests of the Linux area component.
 
 use super::*;
+use crate::layout::field_in;
 
 fn manifest(arch: &str, archive: &str) -> String {
     format!(

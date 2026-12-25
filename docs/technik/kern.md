@@ -15,7 +15,7 @@ eine Linux-kompatible Schnittstelle, damit vorhandene Programme laufen. Er stamm
 | Speicher | `mem.rs`, `buddy.rs`, `paging/`, `oom.rs` | Speichermangel beendet den Verursacher, nicht das System |
 | Prozesse | `proc.rs`, `signal.rs`, `waitkey.rs` | Warten je Objekt statt eines Zählers für alles |
 | Gruppen | `groups/` | Speicher, Rechenzeit und Prozesszahl je App, Dienst und Zelle |
-| Rechte und Zellen | `isolation/` | 19 Rechte-Bits, Namensräume, Systemaufruf-Filter |
+| Rechte und Zellen | `isolation/` | 20 Rechte-Bits, Namensräume, Systemaufruf-Filter |
 | Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar. Einen Namen sucht der Kern in den Blöcken des Ordners, wo sie im Speicher liegen, ohne Liste aller Namen (`ext4/find.rs`). Was ein Pfad nennt, merkt er sich bis zur nächsten Änderung des Dateisystems (`ext4/paths.rs`); Rechte, Sicht der Zelle und Verknüpfungen prüft er trotzdem bei jedem Schritt |
 | Verschlüsselung | `crypt.rs`, `crypt_laufwerk.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft; [verschlüsselte Laufwerke](laufwerke.md) |
 | Netz | `socket.rs`, `net.rs`, `ip6.rs`, `vpn.rs`, `firewall.rs`, `weiter.rs`; Logik in `drivers/kernel/tcp`, `ip6`, `firewall`, `nat` | IPv4; IPv6 gebaut, ab Werk aus; Tunnel über `/dev/net/tun`; Internet für andere Geräte weitergeben |
@@ -35,6 +35,7 @@ nichts: Der Vorrang beim Dateizugriff ist ein eigenes Recht (`file_admin`).
 | `sound`, `camera`, `bluetooth`, `compute`, `input_inject`, `device_nodes` | je eine Geräteklasse |
 | `device_handle` | ein zugewiesenes Gerät als Treiberprozess |
 | `device_consent` | das Ja der Person zu einem Gerät an USB4 weitergeben; nur der Gerätedienst `devd` |
+| `late_files` | `close` ohne Warten auf die Platte, nur für neue Dateien in einem unfertigen Ordner (`*.new`); nur der Dienst `foreign`, nur in der Zelle, die einen Bereich auspackt |
 | `load_driver` | Kerncode laden; bekommt auch der erste Prozess nicht |
 
 Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich auf einen Nummernbereich.
@@ -68,9 +69,17 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   teilen alle die Seiten der Datei; eine eigene Kopie entsteht, wenn `mprotect` sie schreibbar macht. Schreibbare werden stückweise kopiert.
   Bis 25.12.2026 brauchte jede ab 64 MiB einen Puffer ihrer Größe am Stück: Ultar Office (152 MiB) startete nach anderthalb Stunden mit
   3,9 GiB freiem Speicher nicht mehr. Prüfung: `grossdatei privat`.
+- **Dauerhaft beim Schließen:** Ist `close` zurück, liegt die Datei auf der Platte; viele Programme fragen nicht mit `fsync`. Ausgenommen sind
+  neue Dateien, die der Dienst für fremde Programme in `linux.new` auspackt (Recht `late_files`, `ofile/late.rs`, seit 25.12.2026): Sie stehen
+  nur im Journal, in der Reihenfolge ihrer Entstehung. Vor dem Umbenennen holt der Dienst alles mit `syncfs` auf die Platte; lehnt sie etwas
+  ab, wird der Bereich nicht eingebaut. Prüfung: Tor AUSPACKEN, `fdtest datei`.
+- `syncfs` meldet, was die Platte ablehnt (seit 25.12.2026; davor immer Erfolg). `sync` und `syncfs` speichern nicht, was in noch offenen
+  Dateien steht; das tun `fsync` und `close`.
 - **Umbenennen** ändert auf ext4, FAT und exFAT nur den Eintrag, auch bei einer offenen Datei (`fs.rs`; FAT und exFAT seit 25.12.2026,
   davor wurde jede Datei kopiert). Trägt auf FAT schon eine andere Datei den neuen Namen, kopiert der Kern: Sie bleibt ganz, bis die neue es
   ist. Nach einem harten Halt zwischen beiden Namen lässt die Reparatur beim Einhängen einen stehen. Prüfung: `stick-schreiben.sh`.
+  Verlangt ein Programm „nur, wenn dort nichts steht“ (`renameat2`), bleibt, was dort steht (seit 25.12.2026; davor wurde es ersetzt).
+  Zwei Namen tauschen kann der Kern nicht (`EINVAL`).
 - **Sperren:** `flock` gilt je geöffneter Datei (`flock.rs`), `fcntl` für Bereiche einer Datei je Prozess oder je geöffneter Datei
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Je Benutzer höchstens 1024 von jeder Art. Prüfung: `fdtest`.
 - **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an
@@ -166,6 +175,7 @@ tools/kern-test/ci.sh                 # alle Kernprüfungen
 tools/kern-test/fork-kopie.sh         # fork, Dateien über Abbildungen
 tools/kern-test/ext4-gross.sh         # große Dateien, auch ext3
 tools/kern-test/stromausfall.sh       # Stromausfall beim Schreiben
+tools/kern-test/auspacken.sh          # Stromausfall und volle Platte beim Auspacken eines Bereichs
 tools/kern-test/panik-test.sh         # Kernstopp, Stapelschutz, Wachhund
 tools/kern-test/angriff-test.sh       # Netzangriffe
 tools/kern-test/dauerlast.sh          # Dauerlast
