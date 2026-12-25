@@ -342,7 +342,7 @@ klick Zurück zum Verbund
 warte Anrufe :: 20
 neu
 ziel a
-root! uinit stop call
+root uinit stop call
 root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer 60 > /tmp/anruf.log 2>&1 < /dev/null &)
 ziel b
 warte Eingehender Anruf von Samer :: 30
