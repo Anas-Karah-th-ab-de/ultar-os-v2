@@ -370,6 +370,7 @@ fn step(pid: u64, end: u64) -> Step {
     let _ = unsafe { ultar_resume(fp as *mut TrapFrame, sched_ctx()) };
     LENT[cpu % LENT.len()].store(0, Ordering::Relaxed);
     crate::arch::kernel_cr3();
+    crate::paging::hide_guard();
     let (ran, in_kernel) = crate::acct::off();
     crate::paging::mark::clear();
     left(cpu, pid, ran, in_kernel);

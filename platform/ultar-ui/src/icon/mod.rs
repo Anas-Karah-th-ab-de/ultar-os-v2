@@ -293,6 +293,8 @@ icons! {
         "M6 3h8l4 4v14H6zM14 3v4h4M9 11h6v6H9zM9 14h6M12 11v6";
     KindImage, "kind-image", false, "File kind: image.",
         "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.500 9.500h.01";
+    Calendar, "calendar", false, "Calendar (app).",
+        "M4 5.5h16v14H4zM4 10h16M8 3.5v4M16 3.5v4";
 }
 
 impl IconId {

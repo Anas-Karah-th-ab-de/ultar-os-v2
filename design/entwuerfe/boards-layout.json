@@ -69,65 +69,121 @@
   "h": 640,
   "title": "ENTWURF (Freigabe offen) · Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
- "ViewWatched.dc.html": {
+ "LeaveSession.dc.html": {
   "x": 0,
   "y": 4280,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Desktop · dunkel · Arabisch: „Abmelden“ und „Benutzer wechseln“ (Menü Ein/Aus) beenden die Apps – die Frage nennt die offenen; ohne offene App entfällt sie. „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "LockedOthers.dc.html": {
+  "x": 1520,
+  "y": 4280,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anmeldebildschirm · hell · Englisch: die gesperrte Sitzung gehört Anas; andere Konten werden nicht angeboten, eine Zeile sagt warum (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "LoginOpening.dc.html": {
+  "x": 3040,
+  "y": 4280,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anmeldebildschirm · dunkel · Arabisch: nach dem Abmelden stehen alle Konten da; erst wenn Dateien und App-Daten der neuen Person liegen, geht der Schirm auf – misslingt das, bleibt er mit dem Grund stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactSignOut.dc.html": {
+  "x": 4560,
+  "y": 4280,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: „Abmelden“ im Menü Ein/Aus (nur, wenn noch jemand ein Konto hat) nennt die offenen Apps und fragt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactSignIn.dc.html": {
+  "x": 5000,
+  "y": 4280,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Englisch: nach dem Abmelden wählt man, wer sich anmeldet; an einer gesperrten Sitzung stehen die anderen nicht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "TasksPerformance.dc.html": {
+  "x": 0,
+  "y": 5300,
+  "w": 960,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Aufgaben, Leistung · dunkel · Arabisch: je Messwert eine Karte mit den letzten zwei Minuten; zwei Ströme (Netz, Platte) stehen über und unter der Grundlinie, die Seite unterscheidet sie, nicht nur die Farbe (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "TasksPerformancePhone.dc.html": {
+  "x": 1040,
+  "y": 5300,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Aufgaben, Leistung am Handy · hell · Englisch: die Karten untereinander, die Prozessoren in drei Spalten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHomeLow.dc.html": {
+  "x": 0,
+  "y": 6220,
+  "w": 360,
+  "h": 760,
+  "title": "ENTWURF (Freigabe offen) · Handy 360 × 760 · dunkel · Arabisch: eine volle Seite steht enger (Zellen 80, Abstände 8), damit drei Reihen und die Favoritenzeile über der Navigationsleiste Platz haben (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ViewWatched.dc.html": {
+  "x": 0,
+  "y": 7100,
   "w": 1440,
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Fernansicht · dunkel · Arabisch: Solange ein anderes Gerät diesen Bildschirm sieht, steht oben über jedem Fenster, wer es ist und was es sieht, mit „Beenden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "CompactViewWatched.dc.html": {
   "x": 1520,
-  "y": 4280,
+  "y": 7100,
   "w": 360,
   "h": 800,
   "title": "ENTWURF (Freigabe offen) · Fernansicht am Telefon · hell · Englisch: dieselbe Pille unter der Statusleiste (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "ViewIncoming.dc.html": {
   "x": 1960,
-  "y": 4280,
+  "y": 7100,
   "w": 1440,
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Fernansicht · hell · Englisch: Die Frage im Systemdialog bietet den ganzen Bildschirm oder eines der offenen Fenster an (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "ViewIncomingMany.dc.html": {
   "x": 3480,
-  "y": 4280,
+  "y": 7100,
   "w": 1440,
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Fernansicht · dunkel · Arabisch: ab vier offenen Fenstern je Fenster eine Zeile, damit die Knöpfe auch auf niedrigen Bildschirmen zu sehen sind (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "RemoteRunning.dc.html": {
   "x": 5000,
-  "y": 4280,
+  "y": 7100,
   "w": 960,
   "h": 640,
   "title": "ENTWURF (Freigabe offen) · Betrachter · dunkel · Arabisch: Leiste mit Tastenfolgen, Bildgüte, Bildschirmtastatur (nur nach einer Berührung), Vollbild und Beenden; Getipptes geht als Text hinüber, auch Arabisch (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "MeshIncomingDraft.dc.html": {
   "x": 0,
-  "y": 5300,
+  "y": 8120,
   "w": 1440,
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Weitermachen · dunkel · Arabisch: Reist Ungespeichertes mit, sagt die Frage „Entwurf“; gespeichert wird hier erst nach „Annehmen“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "CompactMeshIncomingDraft.dc.html": {
   "x": 1520,
-  "y": 5300,
+  "y": 8120,
   "w": 360,
   "h": 800,
   "title": "ENTWURF (Freigabe offen) · Weitermachen am Telefon · hell · Englisch: dieselbe Zeile im Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "CallHereOutput.dc.html": {
   "x": 0,
-  "y": 6320,
+  "y": 9140,
   "w": 1440,
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Anruf am Rechner · dunkel · Arabisch: Die Mitteilung des laufenden Anrufs nennt den Lautsprecher und wechselt ihn, wenn es mehrere gibt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "CallHereVideo.dc.html": {
   "x": 1520,
-  "y": 6320,
+  "y": 9140,
   "w": 1440,
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Anruf am Rechner · hell · Englisch: Ein Videoanruf klingelt als solcher; hier wird nur gesprochen, die Kamera des Telefons bleibt aus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"

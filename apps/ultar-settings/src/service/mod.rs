@@ -1,6 +1,7 @@
 //! The services behind the app, as ports (traits) – the only place with bus calls is
 //! [`bus`]. Tests and the conformance suite drive the app through [`fake`].
 
+pub mod app_test;
 pub mod asking;
 pub mod bus;
 pub mod cloud;

@@ -17,6 +17,7 @@ use crate::perm::Attr;
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicU64, Ordering};
 use spin::{Mutex, MutexGuard};
 
 /// A file or directory that is open or mapped.
@@ -36,6 +37,14 @@ struct Place {
     named: bool,
     /// Mode and owner it had when its name went away (gone.rs).
     left: Option<Attr>,
+}
+
+/// How many times a mapping was stored ([`Node::store_mapped`]).
+static STORED: AtomicU64 = AtomicU64::new(0);
+
+/// The number of stores of mappings so far: what was read from a file system while it moved may be older.
+pub fn stored_mappings() -> u64 {
+    STORED.load(Ordering::SeqCst)
 }
 
 /// The files and directories that are open or mapped, by the name they have now.
@@ -73,12 +82,11 @@ impl Node {
         self.storing.lock()
     }
 
-    /// Stores `bytes` as the whole file (a mapping, `filemap.rs`); its open descriptions have them too then.
-    /// Without a name only those: there is nowhere to store it, as on Linux.
-    pub fn store_mapped(&self, bytes: Arc<Vec<u8>>) -> bool {
-        let open = self.content();
+    /// Stores `bytes` as the whole file (a mapping, `filemap.rs`); its open descriptions have them too then (or what
+    /// the mapping holds `now`, [`Content::stored`]). Without a name only those: there is nowhere to store it, as on Linux.
+    pub fn store_mapped(&self, bytes: Arc<Vec<u8>>, now: impl FnOnce() -> Option<Arc<Vec<u8>>>) -> bool {
         // (a mapping that changed nothing writes nothing)
-        let same = open.as_ref().is_some_and(|c| {
+        let same = self.content().is_some_and(|c| {
             let c = c.lock();
             !c.dirty && c.spool.is_none() && *c.data == *bytes
         });
@@ -86,8 +94,12 @@ impl Node {
             let _name = self.hold_name();
             self.path().is_none_or(|p| if same { crate::fs::sync_path(&p) } else { crate::fs::store_file(&p, bytes.clone()) })
         };
-        if let Some(c) = open.filter(|_| stored && !same) {
-            c.lock().stored(bytes);
+        // Counted first, looked up after: whoever opened the file while it was being stored read the bytes of before from
+        // the file system. Either it is found here, or it sees the count (until 25.12.2026 only who had it open before
+        // the store got the bytes: a program that read a file right after the one that had mapped it ended read zeros)
+        STORED.fetch_add(1, Ordering::SeqCst);
+        if let Some(c) = self.content().filter(|_| stored) {
+            c.lock().stored(bytes, now);
         }
         stored
     }

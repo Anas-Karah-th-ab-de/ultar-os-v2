@@ -7,10 +7,12 @@ use super::{Effect, Opening, Outcome, Shell};
 use crate::model::history::Record;
 use crate::model::search::panel_area;
 
-/// Writes one opened result into the search history (when `search.history` is on) and asks
-/// for it to be kept beside the shell.
+/// Writes one opened result into the search history (when `search.history` is on; a file only
+/// with `privacy.file_history`) and asks for it to be kept beside the shell.
 pub(super) fn remember(s: &mut Shell, record: Record) -> Option<Effect> {
-    if s.d.overview.sources.history {
+    let sources = &s.d.overview.sources;
+    let wanted = sources.opened_files || !matches!(record, Record::File(..));
+    if sources.history && wanted {
         s.d.overview.history.record(record);
         Some(Effect::History)
     } else {

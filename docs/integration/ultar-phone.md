@@ -149,6 +149,12 @@ Decisions (made in the thread for best security and performance, owner's order o
 - **The call service owns it.** Preferences and the block list live in `ultar-calld` (a small file beside
   the call log, mode 0600, bad file → defaults); only the phone app may read or change them (`call.*`). A
   change takes effect at once, as on other phones; a refused change shows why and keeps the old value.
+- **The lines are the device's, the list is the person's** (since 2026-12-25, OFFEN-PLAN 1.6,
+  `architecture/adr-personen.md`; `ultar-call/src/service_person.rs`). A call rings for whoever is in front. The list of
+  calls, the blocked numbers and the preferences lie in `people/<account>/` below the service's folder; the first person
+  in front keeps what the device had before. While nobody is in front a missed call waits for whoever signs in next, and
+  a number that anybody here blocked does not ring. Who signs out ends their calls – nobody hears the one who comes next –,
+  except an emergency call. A removed account's list goes. Tests `ultar-call/tests/person.rs`.
 - **Tones are made, not files.** The ringtone is synthesised in the call service (16 kHz mono, 8 ms fades,
   made 120 ms ahead of the clock) and played through the sound server as a stream of class `ring` (right
   `audio.ring`): it goes over music and pauses for a call's voice. Without a sound server the ringer runs
@@ -273,3 +279,4 @@ the driver.
   new incoming call: it rang shortly and went into the history a second time as missed (`telefontest`: "App zeigt 2
   Eintraege", 1 of 40 runs on the Ultar kernel). Released indices are now ignored until a state no longer lists
   them; `telefontest` names which half of the history check failed. TELEFON 60/60 under KVM on G1.
+- 2026-12-25: list of calls, blocked numbers and ringing for each person (branch `offen/w4-personen`, Linux).

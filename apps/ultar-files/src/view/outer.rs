@@ -12,13 +12,21 @@ use crate::overview::Page;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Card, InfoBar, Label, List, ListItem, MenuItem, Switch, Text, Tone};
 
 /// Width of an area tile on "This device" (boards: two in a row).
 const TILE: f32 = 7.5 * Space::S48.points();
+
+fn fill(yes: bool) -> Sizing {
+    if yes {
+        Sizing::grow(1)
+    } else {
+        Sizing::AUTO
+    }
+}
 
 /// The small heading of a section of the sidebar (boards: 12 semibold, 8/12/4).
 fn section(ui: &mut Ui, list: NodeId, key: &str) -> Result<(), UiError> {
@@ -30,8 +38,8 @@ fn section(ui: &mut Ui, list: NodeId, key: &str) -> Result<(), UiError> {
     };
     let head = ui.add(list, Flex::row().padding(pad))?;
     let spec = TextSpec::new(TypeSize::S13).weight(Weight::Semibold);
-    let text = Text::new(Label::key(key)).spec(spec);
-    ui.add(head, text.color(ColorRole::TextMuted))?;
+    let text = Text::new(Label::key(key)).spec(spec.overflow(Overflow::Ellipsis));
+    ui.add_sized(head, text.color(ColorRole::TextMuted), Sizing::grow(1))?;
     Ok(())
 }
 
@@ -82,13 +90,18 @@ pub fn device_areas(
     compact: bool,
 ) -> Result<(), UiError> {
     let outer = &s.outside.outer;
-    let head = ui.add(body, Flex::row().gap(Space::S12).cross(CrossAlign::End))?;
-    let words = ui.add_sized(head, Flex::column().gap(Space::S4), Sizing::grow(1))?;
+    // the switch beside the words, on a phone below them with the whole width for its name
+    let head = Flex::row().gap(Space::S12).cross(CrossAlign::End);
+    let head = ui.add(body, if compact { Flex::column() } else { head })?;
+    let words = ui.add_sized(head, Flex::column().gap(Space::S4), fill(!compact))?;
     heading(ui, words, Label::key("files.areas"))?;
     muted(ui, words, Label::key("files.areas.hint"))?;
-    muted(ui, head, Label::key("files.area.all"))?;
+    let line = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
+    let line = ui.add(head, line)?;
+    let name = Text::new(Label::key("files.area.all")).color(ColorRole::TextMuted);
+    ui.add_sized(line, name, fill(compact))?;
     let switch = Switch::new(Label::key("files.area.all.name"), outer.all);
-    let switch = ui.add(head, switch)?;
+    let switch = ui.add(line, switch)?;
     b.mark(switch, Target::AllData);
     ui.set_disabled(switch, outer.asking)?;
     if outer.asking {

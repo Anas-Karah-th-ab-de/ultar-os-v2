@@ -238,6 +238,9 @@ fn floor_files(exts: &[(String, crate::ext4::Ext4, String)]) -> [Option<Vec<u8>>
     ["/ultar/update/state/rollback.a", "/ultar/update/state/rollback.b"].map(|p| x.lookup(p).filter(|(_, i)| !i.is_dir() && i.size <= 128).map(|(_, i)| x.read(&i, 128)))
 }
 
+/// Stands for the name a partition of an MBR does not have; never the system's root.
+const MBR_PART: &str = "mbr";
+
 /// Dateisysteme suchen und einhängen: ext4 `ultar-compat` (Ubuntu) als /, `ultar-data` als /data,
 /// FAT-Startpartition als /boot/efi – ohne ext4 wird FAT selbst zu /.
 pub fn mount() {
@@ -276,6 +279,10 @@ pub fn mount() {
                         cands.push((first, name, (last + 1).saturating_sub(first)));
                     }
                 }
+            } else {
+                // without a GPT an MBR names the partitions: a stick or a card as shops sell it. Until 2026-12-25 one
+                // that was put in before the start was not mounted at all, only one put in later (`fs_late::starts`)
+                cands.extend(fs_late::mbr(disk).into_iter().map(|(first, sectors)| (first, String::from(MBR_PART), sectors)));
             }
         }
         for (p, name, sectors) in cands {
@@ -350,7 +357,7 @@ pub fn mount() {
         .or_else(|| exts.iter().position(|e| e.0 == "ultar-compat"))
         // an ext4 without the system's name becomes / only from a built-in disk: a person's stick
         // with ext4 is their drive below /media (fs_rw::writable), never the system
-        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && !fs_rw::writable(e.1.disk, e.1.part)))
+        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && e.0 != MBR_PART && !fs_rw::writable(e.1.disk, e.1.part)))
         .filter(|_| legacy);
     let mut root_taken = !m.is_empty();
     let mut root_platte = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name())).unwrap_or_default();
@@ -1609,10 +1616,11 @@ fn make_dir(path: &str) -> Result<(), i64> {
     }
 }
 
-/// A symbolic link on a writable ext4 (the caller checked the view: only cells make them there).
-pub fn disk_symlink(path: &str, target: &str) -> bool {
+/// A symbolic link on a writable ext4 that belongs to `owner` (user, group); the caller asked whether it may be
+/// made there (`isolation/links.rs`).
+pub fn disk_symlink(path: &str, target: &str, owner: (u32, u32)) -> bool {
     let made = match ext4_target(path) {
-        Some((i, rel)) => matches!(with_ext4(i, |x| x.symlink(&rel, target)), Some(Ok(()))),
+        Some((i, rel)) => matches!(with_ext4(i, |x| x.symlink(&rel, target, owner)), Some(Ok(()))),
         None => false,
     };
     if made {
@@ -1781,13 +1789,23 @@ pub fn read_all(path: &str) -> Option<Arc<Vec<u8>>> {
     }
 }
 
-/// Target of the symbolic link at `path` on a disk file system, without following it (`None` if the
-/// path is not a link). Parent directories must already be free of links (the path walker ensures that).
-pub fn disk_link(path: &str) -> Option<String> {
+/// Hands the symbolic link at `path` on a writable ext4 to `uid` and `gid` – the link, not what it leads to.
+pub fn set_link_owner(path: &str, uid: u32, gid: u32) -> bool {
+    let Some((i, rel)) = ext4_target(path) else { return false };
+    matches!(with_ext4(i, |x| x.set_link_owner(&rel, uid, gid)), Some(Ok(())))
+}
+
+/// Target, owner and group of the symbolic link at `path` on a disk file system, without following it (`None` if
+/// the path is not a link). Parent directories must already be free of links (the path walker ensures that).
+pub fn disk_link(path: &str) -> Option<(String, u32, u32)> {
     let m = MOUNTS.lock();
     let best = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match &best.1 {
-        Mnt::Ext4(x, _) => x.link_at(&path[best.0.len().min(path.len())..]),
+        Mnt::Ext4(x, _) => {
+            let (target, uid, gid) = x.link_at(&path[best.0.len().min(path.len())..])?;
+            // (a drive of the person's: whose it was on another computer says nothing here, `disk_attr`)
+            Some(if best.0.starts_with("/media/") { (target, 0, 0) } else { (target, uid, gid) })
+        }
         Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) | Mnt::Rw(_) | Mnt::Gone => None,
     }
 }

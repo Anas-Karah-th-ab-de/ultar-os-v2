@@ -7,6 +7,7 @@
 //! sign-in through the credential store, notification buttons back to their sender
 //! only, calendar events of the person in front, the honest "no device" of the audio
 //! service and of sleep where the machine has none, a killed service restarted by init,
+//! the task service woken by the task manager's question with the load of every processor,
 //! signing out, and power off through `init.power` (every service ends with code 0). On the
 //! Ultar kernel also: no root process beyond the test and init, and every service with the user,
 //! rights and system call filter of its file (`/proc/ultar/rechte`).
@@ -23,6 +24,12 @@
 mod cable;
 #[path = "helper.rs"]
 mod helper;
+#[path = "hotspot.rs"]
+mod hotspot;
+#[path = "launcher.rs"]
+mod launcher;
+#[path = "load.rs"]
+mod load;
 #[path = "nets.rs"]
 mod nets;
 #[path = "rechte.rs"]
@@ -74,6 +81,7 @@ enum What {
     /// Where the certificates of the cable's sign-in lie, and the method.
     Cable(std::path::PathBuf, String),
     Nets,
+    Hotspot,
 }
 
 fn test(run: &Run, group_root: Option<&str>, what: &What) -> Result<(), String> {
@@ -91,6 +99,7 @@ fn test(run: &Run, group_root: Option<&str>, what: &What) -> Result<(), String> 
             What::Everything => return steps::all(run, &admin),
             What::Cable(dir, method) => cable::check(run, &admin, dir, method)?,
             What::Nets => nets::check(run, &admin)?,
+            What::Hotspot => hotspot::check(run)?,
         }
         steps::end(run)
     })();
@@ -128,6 +137,7 @@ fn main() {
     let what = match value("--cable") {
         Some(dir) => What::Cable(dir, method),
         None if words.iter().any(|w| w == "--nets") => What::Nets,
+        None if words.iter().any(|w| w == "--hotspot") => What::Hotspot,
         None => What::Everything,
     };
     match test(&run, group_root.as_deref(), &what) {

@@ -29,11 +29,13 @@ fn cell(w: &World, caller: &'static str) -> Channel {
 }
 
 fn answered(cell: &mut Channel, id: u32) -> (Answer, Option<File>) {
+    let deadline = Instant::now() + WAIT;
     loop {
         if let Some((got, answer, fd)) = cell.next_answer().unwrap() {
             assert_eq!(got, id);
             return (answer, fd.map(File::from));
         }
+        assert!(Instant::now() < deadline, "no answer to {id}");
     }
 }
 

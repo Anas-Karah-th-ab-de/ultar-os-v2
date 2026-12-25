@@ -5,13 +5,14 @@
 
 mod common;
 
-use common::{click, key, size_of, trip, ui, Root, B, WIDE};
+use common::{assert_inside, click, key, shot, size_of, trip, ui, Root, B, PHONE, WIDE};
 use ultar_i18n::Lang;
-use ultar_images::app::{Command, ImagesApp, Shown};
+use ultar_images::app::{Command, ImagesApp, Shown, WIDE_BAR};
 use ultar_images::drawing::Painter;
 use ultar_images::place::ReadError;
 use ultar_images::view::Zoom;
 use ultar_ui::event::{Event, Key, PointerButton};
+use ultar_ui::widgets::Label;
 use ultar_ui::{Point, Size};
 
 fn open(root: &Root, uri: Option<&str>, size: Size) -> ImagesApp {
@@ -135,35 +136,23 @@ fn zoom_steps_by_buttons_wheel_and_keys() {
 #[test]
 fn the_picture_is_painted_and_every_button_lies_in_the_window() {
     let root = trip();
-    for (size, lang) in [
-        (WIDE, Lang::En),
-        (Size { w: 360.0, h: 640.0 }, Lang::Ar),
-        (Size { w: 360.0, h: 640.0 }, Lang::De),
-    ] {
-        let mut app = ImagesApp::with(ui(lang, size), root.0.clone(), Some(B), true).unwrap();
-        app.ui.layout();
-        for command in Command::ALL {
-            let node = app.button(command).unwrap_or_else(|| panic!("{command:?}"));
-            let r = app.ui.rect(node).unwrap();
-            assert!(
-                r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && r.y + r.h <= size.h + 0.5,
-                "{lang:?} {command:?} {r:?}"
-            );
-        }
-        let img = ultar_ui::snapshot::Image::from_canvas(
-            &ultar_ui::snapshot::render(&mut app.ui).unwrap(),
-        );
-        // the red of the picture is on the screen
-        let red = img
-            .rgba
-            .chunks(4)
-            .filter(|p| p[0] > 180 && p[1] < 60 && p[2] < 60)
-            .count();
-        assert!(red > 2000, "{lang:?}: {red} red pixels");
-        if let Ok(dir) = std::env::var("ULTAR_IMAGES_SHOTS") {
-            let name = format!("images-{}-{}.png", lang.code(), size.w as u32);
-            let png = img.encode_png().unwrap();
-            ultar_ui::snapshot::write_atomic(&std::path::Path::new(&dir).join(name), &png).unwrap();
+    let narrow = Size::new(WIDE_BAR, 560.0);
+    for lang in [Lang::En, Lang::De, Lang::Ar] {
+        for size in [WIDE, narrow, PHONE] {
+            let mut app = common::window(&root, Some(B), lang, size);
+            let what = format!("{lang:?} {size:?}");
+            let nodes = Command::ALL.map(|c| app.button(c));
+            assert_inside(&mut app, &nodes, &what);
+            // the name and its place in the folder stand beside them, on one line
+            let name = Some(Label::data("b.png"));
+            let tree = app.ui.a11y_tree();
+            let title = tree.iter().find(|n| n.name == name).unwrap().rect;
+            assert!(title.w > 40.0 && title.h < 40.0, "{what}: {title:?}");
+            let image = shot(&mut app, &format!("images-{}-{}", lang.code(), size.w));
+            // the red of the picture is on the screen
+            let red = image.rgba.chunks(4);
+            let red = red.filter(|p| p[0] > 180 && p[1] < 60 && p[2] < 60).count();
+            assert!(red > 2000, "{what}: {red} red pixels");
         }
     }
 }

@@ -56,6 +56,7 @@ pub mod shelf;
 pub mod sources;
 pub mod toolbox;
 mod toolbox_appbuilder;
+pub mod toolbox_apptest;
 mod toolbox_codewerk;
 pub mod toolbox_docs;
 pub mod toolbox_find;

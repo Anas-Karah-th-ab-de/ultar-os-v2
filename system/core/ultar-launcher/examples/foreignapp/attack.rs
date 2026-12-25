@@ -3,7 +3,7 @@
 //! malicious store app gets in `launchtest` and the same program on Ubuntu
 //! (`tools/angriffstest`), so the three stand in one table.
 
-use crate::world::{self, Args, World, WORK};
+use crate::world::{self, Args, World, APP_DATA, WORK};
 use crate::{check, fail};
 use std::os::unix::fs::{chown, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -28,7 +28,7 @@ fn file(path: &Path, text: &str) {
 
 /// Another app that runs, with a secret in its data.
 fn victim(args: &Args) -> (Child, PathBuf) {
-    let data = Path::new(WORK).join("appdata/other");
+    let data = Path::new(APP_DATA).join("other");
     folder(&data, 0o700);
     file(&data.join("secret"), "victim");
     for path in [data.clone(), data.join("secret")] {

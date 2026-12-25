@@ -98,6 +98,7 @@ mod procfs;
 mod rawpart;
 mod verity;
 mod vpn;
+mod weiter;
 mod route;
 mod rtnl;
 mod genl;
@@ -115,6 +116,7 @@ mod slab;
 mod socket;
 mod sockopt;
 mod syscall;
+mod takt;
 mod testfehler;
 mod trap;
 mod trybuf;
@@ -403,10 +405,12 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)
 pub fn sicherheit_text() -> alloc::string::String {
     alloc::format!(
-        "prozessor {}\nnx {}\n{}\n{}\naslr an (programme, lader, stapel, mmap, heap)\ndma-schutz (vt-d) {}\nunterbrechungs-umleitung {}\nnetz von aussen: {}\nping-antwort {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\nkonsole {}\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
+        "prozessor {}\nnx {}\n{}\nkernstapel schutzseite {}\n{}\naslr an (programme, lader, stapel, mmap, heap)\ndma-schutz (vt-d) {}\nunterbrechungs-umleitung {}\nnetz von aussen: {}\nping-antwort {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\nkonsole {}\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
         cpuschutz::kurz(),
         if cpuschutz::nx_an() { "an" } else { "AUS (CPU ohne NX)" },
         paging::wx::text(),
+        // of the thread that reads this, in the tables its system call runs with
+        paging::guard_holds().map_or("- (kein Programm fragt)", |h| if h { "gilt" } else { "FEHLT" }),
         kaslr::text(),
         { if iommu::active() && iommu::faults() > 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
         iommu::ir::text(),

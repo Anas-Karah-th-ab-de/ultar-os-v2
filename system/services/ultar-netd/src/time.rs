@@ -5,6 +5,7 @@
 
 use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The time servers, asked in this order until one answers.
@@ -22,6 +23,24 @@ pub const KEY: &str = "datetime.automatic";
 static AUTOMATIC: AtomicBool = AtomicBool::new(true);
 /// The settings service said what the setting is.
 static KNOWN: AtomicBool = AtomicBool::new(false);
+
+/// The network has said the time since this service started. Whoever sets the clock holds it, so
+/// that the correction for the clock chip ([`crate::chip`]) never comes after the network's.
+static SAID: Mutex<bool> = Mutex::new(false);
+
+/// Whether the network has said the time since this service started.
+pub fn said() -> bool {
+    SAID.lock().is_ok_and(|said| *said)
+}
+
+/// Does `what` to the clock unless the network has said the time already.
+pub fn before_the_network<T>(what: impl FnOnce() -> Option<T>) -> Option<T> {
+    let said = SAID.lock().ok()?;
+    if *said {
+        return None;
+    }
+    what()
+}
 
 /// A setting changed (`settings.changed`).
 pub fn on_setting(key: &str, value: &ultar_bus::messages::settings::SettingValue) {
@@ -104,7 +123,7 @@ pub fn correction(ours: u64, theirs: u64) -> Option<u64> {
 }
 
 /// Sets the system clock (`None`: not allowed or not possible).
-fn set(seconds: u64) -> Option<()> {
+pub(crate) fn set(seconds: u64) -> Option<()> {
     let time = rustix::time::Timespec {
         tv_sec: i64::try_from(seconds).ok()?,
         tv_nsec: 0,
@@ -118,6 +137,8 @@ pub fn sync(resolve: &dyn Fn(&str) -> Option<Ipv4Addr>) -> Option<String> {
     let theirs = SERVERS
         .iter()
         .find_map(|name| resolve(name).and_then(ask))?;
+    let mut said = SAID.lock().ok()?;
+    *said = true;
     let ours = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
