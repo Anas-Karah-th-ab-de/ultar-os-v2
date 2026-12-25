@@ -115,20 +115,27 @@ fn the_person_hears_of_an_end_nobody_wanted_and_of_no_other() {
     assert_eq!(told(&d), all);
 }
 
-/// A program for Windows ends with any code when the person quits it.
+/// A program for Windows ends with any code when the person quits it, an Android app that is done
+/// with `SIGKILL`.
 #[test]
-fn only_a_signal_is_a_crash_of_a_program_for_windows() {
-    let d = Device::new("windows", true);
-    let shown = ["foreign.exe-quit", "foreign.exe-fault", "foreign.deb-bad"];
-    let codes = [3, 139, 3];
-    let keys = shown.map(|app| runs(&d, app, Role::Ui));
+fn programs_of_other_systems_end_in_their_own_ways() {
+    let d = Device::new("foreign", true);
+    let shown = [
+        ("foreign.exe-quit", 3),
+        ("foreign.exe-fault", 139),
+        ("foreign.apk-done", 137),
+        ("foreign.apk-bad", 1),
+        ("foreign.deb-bad", 3),
+    ];
+    let keys = shown.map(|(app, _)| runs(&d, app, Role::Ui));
     let never = runs(&d, "foreign.exe-never", Role::Ui);
-    windows(&d, &shown.map(|app| (app, false)));
-    for (key, code) in keys.iter().zip(codes) {
+    windows(&d, &shown.map(|(app, _)| (app, false)));
+    for (key, (_, code)) in keys.iter().zip(shown) {
         ended_as(&d.launcher, key, "", Exit::Code(code));
     }
     ended_as(&d.launcher, &never, "", Exit::Code(3));
     let all = [
+        said("foreign.apk-bad", "crashed", "crashed"),
         said("foreign.deb-bad", "crashed", "crashed"),
         said("foreign.exe-fault", "crashed", "crashed"),
         said("foreign.exe-never", "not_opened", "ended"),

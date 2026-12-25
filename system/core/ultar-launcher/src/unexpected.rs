@@ -78,10 +78,15 @@ fn fell(exit: Exit) -> bool {
 
 /// Whether `app`, which was in use, crashed. A program for Windows says with its code whatever
 /// it likes, also when the person quits it: only a signal is a crash there (128 and its number,
-/// as the program around it says).
+/// as the program around it says). An Android app that is done may end itself with `SIGKILL`.
 fn crashed(app: &AppId, exit: Exit) -> bool {
-    let signal = matches!(exit, Exit::Signal(_) | Exit::Code(129..=192));
-    signal || !app.as_str().starts_with("foreign.exe-")
+    match app.as_str() {
+        id if id.starts_with("foreign.exe-") => {
+            matches!(exit, Exit::Signal(_) | Exit::Code(129..=192))
+        }
+        id if id.starts_with("foreign.apk-") => !matches!(exit, Exit::Signal(9) | Exit::Code(137)),
+        _ => true,
+    }
 }
 
 /// What to say when an app was not started; `None`: who asked says it, or nobody needs to hear.
