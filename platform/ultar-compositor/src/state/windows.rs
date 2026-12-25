@@ -104,37 +104,19 @@ impl State {
             let t = crate::decor_marks::FRAME.ceil() as i32;
             Rect::new(work.x + t, work.y + t, work.w - 2 * t, work.h - 2 * t)
         } else if secure {
-            // a question has the room it says it needs, whatever the share of this screen is
-            let said = (limits.min.0 as i32, limits.min.1 as i32);
-            let half = (w / 2, h / 2);
-            let content = if said == (0, 0) { half } else { said };
-            wm::around(work, content, TITLEBAR, work)
+            let (fw, fh) = (w / 2, h / 2 + TITLEBAR);
+            Rect::new(
+                work.x + (work.w - fw) / 2,
+                work.y + (work.h - fh) / 2,
+                fw,
+                fh,
+            )
         } else if let Some(wish) = self.windows[i].place.wish {
             self.kept_frame(key, wish)
         } else {
             wm::place_new(work, w, h - own, TITLEBAR, i)
         };
         Some((i, frame))
-    }
-
-    /// A system dialog on the screen says that it needs other room (a line more after a wrong
-    /// password, another language): its frame follows, around the same middle. On the phone it
-    /// covers the work area anyway.
-    pub(super) fn fit_dialog(&mut self, key: SurfaceKey) {
-        let min = self.surface(key).map_or((0, 0), |s| s.limits.min);
-        let (Some(i), Some(o)) = (self.window_index(key), self.layout.primary()) else {
-            return;
-        };
-        let w = &self.windows[i];
-        if !w.secure || !w.mapped || min == (0, 0) || self.session.shell.phone.on {
-            return;
-        }
-        let now = w.pending.map_or(w.frame, |p| p.1);
-        let content = (min.0 as i32, min.1 as i32);
-        let frame = wm::around(now, content, TITLEBAR, self.work_area(o.id));
-        if frame != now {
-            self.configure_window(i, frame);
-        }
     }
 
     /// Where a new window goes whose first picture has another size than it was offered (programs of

@@ -28,7 +28,7 @@ use ultar_bus::messages::volumes_crypt::DrivePassword;
 use ultar_bus::{Client, ClientOptions, IncomingRequest, TypedSubscription};
 use ultar_dialog_core::offer::{waiting_changes, Offer};
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{Event, Request, Role, SurfaceId};
+use ultar_surface::proto::{Event, Role, SurfaceId};
 use ultar_ui::event::{ActionKind, Key};
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
@@ -424,10 +424,6 @@ impl DialogApp {
                 let size = v.ui.size();
                 let focus = self.host.view(surface).and_then(|old| old.ui.focused());
                 self.host.replace(surface, v, Some(size));
-                let min = room(size);
-                let max = (0, 0);
-                let limits = Request::SetSizeLimits { surface, min, max };
-                self.host.client.send(&limits)?;
                 restore_focus(&mut self.host, surface, focus);
             }
             (Some(v), shown) => {
@@ -436,10 +432,7 @@ impl DialogApp {
                 }
                 let size: Size = v.ui.size();
                 let title = view::frame_title(&self.dialogs, &tr);
-                let config = WindowConfig {
-                    min_size: room(size),
-                    ..WindowConfig::with_role(Role::SystemDialog, &title, false)
-                };
+                let config = WindowConfig::with_role(Role::SystemDialog, &title, false);
                 let surface = self.host.open(&config, v, Some(size))?;
                 self.shown = current.map(|c| (surface, c));
             }
@@ -451,12 +444,6 @@ impl DialogApp {
         }
         Ok(())
     }
-}
-
-/// The room a question needs, in whole points: the compositor gives its window that much, so its
-/// buttons are never below the edge.
-fn room(size: Size) -> (u32, u32) {
-    (size.w.ceil() as u32, size.h.ceil() as u32)
 }
 
 /// Keeps the keyboard where it was when a dialog's tree is rebuilt (the countdown).
