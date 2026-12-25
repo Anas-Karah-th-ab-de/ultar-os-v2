@@ -77,7 +77,7 @@ Person. Es ersetzt den Lauf am Gerät nicht.
 | Drucken | Gerätepaket mit einem Ersatzdrucker als Programm | echter Drucker ungeprüft (11.20) |
 | Ultar Office | Linux, 25.12.2026: echte Laufzeit; am Gerät installiert | Öffnen, Ändern und Speichern am Gerät offen (11.4) |
 | Linux-Programme | QEMU, 25.12.2026: aus „Dateien“ einbauen, bedienen, entfernen; auch ältere mit X11 | Programme mit Qt 6 blieben stehen; der Kern ist berichtigt (N-144), der Lauf damit steht aus; Gerät offen (2.20, 3.21) |
-| Windows-Programme | QEMU, 25.12.2026: Notepad++, 7-Zip und Wines Editor mit Fenster, Tippen, Größe ändern | Gerät offen (2.19) |
+| Windows-Programme | QEMU, 25.12.2026: Notepad++, 7-Zip und Wines Editor mit Fenster, Tippen, Größe ändern | mit dem Gerätepaket ließ sich Notepad++ einbauen, endete aber beim Start; Klärung und Gerät offen (2.19) |
 | Android-Programme | Gerätepaket: eine eigene Prüf-App mit der echten Laufzeit aus dem Store, mit Fenster, vier Rechtefragen und Mitteilung | fremde Android-Apps ungeprüft, Start dauert rund 25 s, Gerät offen (3.1, 2.23) |
 | Helfer | Gerät, 24.12.2026: antwortet, liest Dokumente mit Quelle, merkt sich Apps | eine Tabelle ändern scheiterte am Gerät; die Behebung ist in QEMU/KVM mit einem kleinen Modell geprüft (5.9) |
 | Verbund | Gerätepaket, zwei Installationen: koppeln, Neustart, Dateien, freigegebene Ordner, Zwischenablage, Weitermachen, Anruf und Videoanruf | nie zwischen zwei echten Geräten (6.2); Aufheben der Kopplung dort noch nicht bestanden (6.3d), Echo im Raum ungeprüft (6.8) |

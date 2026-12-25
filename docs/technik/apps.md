@@ -327,6 +327,7 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Lücke | Nummer |
 |---|---|
 | Windows-Programme mit fester Adresse über 4 GiB und ohne Umzugsdaten starten nicht; andere werden verschoben | OFFEN-PLAN 2.22 |
+| Notepad++ ließ sich mit dem Gerätepaket einbauen, endete aber beim Start (QEMU/KVM, 25.12.2026). Ein abgebrochener erster Start blieb halb liegen, das ist behoben; der Lauf damit steht aus | OFFEN-PLAN 2.19 |
 | Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
 | Mit der echten Android-Laufzeit lief bisher nur die eigene Prüf-App, keine fremde | OFFEN-PLAN 3.1 |
 | Eine Android-App startet in 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht; im Fenstertitel steht der Paketname | OFFEN-PLAN 2.23 |
