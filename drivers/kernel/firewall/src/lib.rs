@@ -277,15 +277,13 @@ impl Regeln {
         self.anwenden(befehl)
     }
 
-    /// Einen Port öffnen; dieselbe Nummer noch einmal ersetzt ihren Eintrag.
+    /// Ein Port mehr (derselbe Port noch einmal: die neue Regel gilt).
     fn oeffnen(&mut self, o: Offen) -> Result<(), Fehler> {
-        let gleich = |x: &&mut Offen| x.proto == o.proto && x.port == o.port;
-        if let Some(alt) = self.offen.iter_mut().find(gleich) {
-            *alt = o;
-        } else if self.offen.len() >= MAX_OFFEN {
-            return Err(Fehler::ZuVieleOffen);
-        } else {
-            self.offen.push(o);
+        let da = |x: &Offen| x.proto == o.proto && x.port == o.port;
+        match self.offen.iter().position(da) {
+            Some(i) => self.offen[i] = o,
+            None if self.offen.len() >= MAX_OFFEN => return Err(Fehler::ZuVieleOffen),
+            None => self.offen.push(o),
         }
         Ok(())
     }

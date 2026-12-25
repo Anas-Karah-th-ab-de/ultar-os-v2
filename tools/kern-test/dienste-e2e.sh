@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The system services behind the desktop shell on the Ultar kernel: ultar-init (not PID 1) starts the
-# shipped logd, bus, authd, sessiond, powerd, notifyd, calendard and audiod definitions, each as its own
+# shipped logd, bus, authd, accountd, sessiond, powerd, notifyd, calendard and audiod definitions, each as its own
 # user; dienstetest plays the shell, the lock screen and two apps: logd confirming a record on the helper's
 # socket as stored, synced and chained (SECURITY-AUDIT S-06), a sign-in through the credential store,
 # notification buttons back to their sender only, calendar events of the person in front, "no device"
@@ -23,7 +23,7 @@ SMP="${SMP:-2}" MEM="${MEM:-1024}" WAIT="${WAIT:-300}" timeout 900 python3 tools
   "/bin/dienstetest --bin /bin --work /tmp/dienste --group-root /sys/fs/cgroup" > "$LOG" 2>&1 || true
 # every service ends with code 0 (power off through init.power ends them in order)
 clean=1
-for s in logd bus authd sessiond powerd notifyd calendard audiod mediad netd btd volumed agentd folderwatch apptestd; do
+for s in logd bus authd accountd sessiond powerd notifyd calendard audiod mediad netd btd volumed agentd folderwatch apptestd; do
   grep -aqE "exit $s pid=[0-9]+ code=0 " "$LOG" || clean=0
 done
 # a refused system call of a filtered service (PRE-PRODUCTION-READY P1.3) fails the run
