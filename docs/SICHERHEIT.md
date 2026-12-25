@@ -93,7 +93,7 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-141 | niedrig | Beendete Kindprozesse eines Programms, das sie ignoriert, bleiben in der Prozessliste | 3.31 |
 | N-142 | niedrig | „Bilder“ liest Punktbilder und der PDF-Leser fremde PDFs im eigenen Prozess: Ein Absturz schließt das Fenster | 9.20 |
 | N-143 | niedrig | Untertitel als Bild haben keine gemeinsame Grenze der Rechenzeit | 9.17 |
-| N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | – |
+| N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
 
 **Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 125 weitere Befunde (N-25 bis N-149), 34 davon stehen als hoch
 im Register. 57 stammen aus drei gezielten Durchsichten des neuen Codes durch dieselbe KI, von der der meiste Code stammt; eine Prüfung von außen
