@@ -1366,8 +1366,10 @@ impl<'a> Eval<'a> {
                 };
                 let (mut s, mut first) = (String::new(), true);
                 let mut put = |v: Value| {
-                    if skip && matches!(v, Value::Empty) {
-                        return Ok(());
+                    match v {
+                        Value::Err(_) => return Err(v),
+                        Value::Empty if skip => return Ok(()),
+                        _ => {}
                     }
                     let between = if first { "" } else { sep.as_str() };
                     first = false;

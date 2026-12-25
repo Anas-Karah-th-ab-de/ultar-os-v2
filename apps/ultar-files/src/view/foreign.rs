@@ -7,6 +7,7 @@ use crate::action::Target;
 use crate::foreign::{self, Phase, Sheet};
 use ultar_bus::messages::foreign::{Inspected, NetworkChoice};
 use ultar_ui::layout::{Flex, Sizing};
+use ultar_ui::text::{isolate, plain_name};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Checkbox, InfoBar, Label, Progress, Row, Scroll, Text, Tone};
@@ -24,7 +25,7 @@ pub fn title(sheet: &Sheet) -> Label {
         Phase::Problem(_) => "files.foreign.title.problem",
         _ => "files.foreign.title",
     };
-    Label::key_with(key, &[("name", &sheet.file)])
+    Label::key_with(key, &[("name", &plain_name(&sheet.file))])
 }
 
 /// Keys of the sheet's buttons: (close or cancel, confirm).
@@ -54,7 +55,7 @@ pub fn body(ui: &mut Ui, b: &mut Built, dialog: NodeId, sheet: &Sheet) -> Result
         Phase::Done(_) => muted(
             ui,
             dialog,
-            Label::key_with("files.foreign.done", &[("name", &sheet.file)]),
+            Label::key_with("files.foreign.done", &[("name", &plain_name(&sheet.file))]),
         ),
         Phase::Problem(key) => muted(ui, dialog, Label::key(*key)),
     }
@@ -120,7 +121,8 @@ fn summary(ui: &Ui, i: &Inspected) -> String {
     let tr = ui.translator();
     let kind = tr.t(foreign::kind_key(i.source)).into_owned();
     let size = ultar_i18n::units::format_size(i.size_bytes, tr);
-    let name = ultar_ui::text::isolate(format!("{} {}", i.name, i.version).trim());
+    let name = format!("{} {}", i.name, i.version);
+    let name = isolate(&plain_name(name.trim()));
     [kind, size, name].join(" · ")
 }
 
@@ -130,15 +132,16 @@ fn facts(ui: &mut Ui, parent: NodeId, i: &Inspected) -> Result<(), UiError> {
     let publisher = if i.publisher.is_empty() {
         Label::key("files.foreign.no_publisher")
     } else {
-        Label::key_with("files.foreign.publisher_said", &[("name", &i.publisher)])
+        let name = plain_name(&i.publisher);
+        Label::key_with("files.foreign.publisher_said", &[("name", &name)])
     };
     let rows = [
         (
             "files.foreign.kind",
             Label::key(foreign::kind_key(i.source)),
         ),
-        ("files.foreign.name", Label::data(&i.name)),
-        ("files.foreign.version", Label::data(&i.version)),
+        ("files.foreign.name", Label::name(&i.name)),
+        ("files.foreign.version", Label::name(&i.version)),
         ("files.prop.size", Label::data(&size)),
         ("files.foreign.publisher", publisher),
     ];

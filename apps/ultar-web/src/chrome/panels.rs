@@ -269,7 +269,7 @@ pub fn open_downloads(
     }
     for d in list.iter().rev() {
         let item = ui.add(dialog, Flex::column().gap(Space::S4))?;
-        ui.add(item, Text::new(Label::data(&d.name)))?;
+        ui.add(item, Text::new(Label::name(&d.name)))?;
         ui.add(item, small(status(d)))?;
         let buttons = ui.add(item, Flex::row().gap(Space::S8))?;
         match d.state {
