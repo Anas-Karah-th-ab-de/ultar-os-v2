@@ -15,8 +15,10 @@
 //! No wake-up is lost: that is the scheduler's, for any ready thread behind a mark ([`wait_for`], `proc/nap.rs`). And nobody
 //! waits for ever: who makes one long call after the other would always be back before the scheduler came with the thread
 //! that waits. So a mark that somebody wanted for [`PATIENCE_NS`] stays free for the scheduler for a moment when it is
-//! given back, and one that a thread waited for stays free for it on its way to its call ([`first`]). Both are only
-//! times ([`Smp::until`]): if nobody comes, everybody may have the mark again, and nothing hangs.
+//! given back, and one that a thread waited for stays free for it on its way to its call ([`first`]). And who made a long
+//! call while others wanted in lets them go first with all they have ([`GAP_NS`]): a program that touches its pages one
+//! after the other would come forward by one page with each long call of its sibling. All of these are only times: if
+//! nobody comes, everybody may have the mark again, and nothing hangs.
 //!
 //! What the mark does not cover is the other cores' cached translations. A page that leaves an
 //! address space shared by threads is therefore not freed at once: it waits until every core in user
@@ -41,6 +43,9 @@ const PATIENCE_NS: u64 = 2_000_000;
 const TURN_NS: u64 = 500_000;
 /// The mark stays free for a thread that waited for it: from the way out to its code until it is back with its call.
 const WAY_NS: u64 = 50_000;
+/// Who held the mark for longer than [`SPIN_NS`] while others wanted it takes it again only when it was free for so long
+/// (short calls that follow each other leave smaller gaps), or by way of the scheduler, after [`SPIN_NS`].
+const GAP_NS: u64 = 10_000;
 /// The scheduler of any core, in [`Smp::guest`].
 const ANY: usize = usize::MAX;
 /// Pages given up because no core could be asked and nothing could remember them (`lost`).
@@ -73,29 +78,69 @@ pub struct Smp {
     /// until then the free mark is only for `guest`: a core, or [`ANY`]: the scheduler
     until: AtomicU64,
     guest: AtomicUsize,
+    /// when it was taken last, and given back (ns since the start; only with several tasks)
+    taken: AtomicU64,
+    freed: AtomicU64,
+    /// somebody came to the held mark
+    crowded: AtomicBool,
 }
 
 impl Smp {
-    /// Takes the free mark for core `me`; `false`: it is taken, or free for somebody else.
-    fn take(&self, me: usize) -> bool {
+    /// Takes the free mark for core `me`; `false`: it is taken, or free for somebody else. `last`: after the others.
+    fn take(&self, me: usize, last: bool) -> bool {
         let until = self.until.load(Ordering::Relaxed);
         if until != 0 && self.guest.load(Ordering::Relaxed) != me && crate::arch::uptime_ns() < until {
+            return false;
+        }
+        if last && crate::arch::uptime_ns() < self.freed.load(Ordering::Relaxed) + GAP_NS {
             return false;
         }
         if self.busy.load(Ordering::Relaxed) || self.busy.swap(true, Ordering::Acquire) {
             return false;
         }
-        self.core.store(me, Ordering::Relaxed);
+        self.has(me);
         if until != 0 {
             self.until.store(0, Ordering::Relaxed);
         }
         true
     }
 
-    /// The mark is about to be free: for `ns` it is only for `guest`.
-    fn keep_for(&self, guest: usize, ns: u64) {
+    /// Somebody who needs the mark found it taken, or free for others.
+    fn come(&self) {
+        if !self.crowded.load(Ordering::Relaxed) {
+            self.crowded.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Core `me` has the mark from now on.
+    fn has(&self, me: usize) {
+        self.core.store(me, Ordering::Relaxed);
+        if self.multi.load(Ordering::Relaxed) {
+            self.taken.store(crate::arch::uptime_ns(), Ordering::Relaxed);
+        }
+    }
+
+    /// The core of `s` is about to give the mark back: who may have it next. `user`: its thread goes on in user code,
+    /// `first`: to the call it waited to make.
+    fn next_goes(&self, s: &Slot, user: bool, first: bool) {
+        let (now, since) = (crate::arch::uptime_ns(), self.since.load(Ordering::Relaxed));
+        self.freed.store(now, Ordering::Relaxed);
+        if now.saturating_sub(self.taken.load(Ordering::Relaxed)) > SPIN_NS && self.crowded.swap(false, Ordering::Relaxed) {
+            s.last.store(true, Ordering::Relaxed);
+        }
+        if user && first {
+            self.keep_for(crate::percpu::id(), now + WAY_NS);
+        } else if user && since != 0 && now.saturating_sub(since) > PATIENCE_NS {
+            // (once for each wait: a thread that ended meanwhile costs the others one such moment)
+            self.since.store(0, Ordering::Relaxed);
+            self.keep_for(ANY, now + TURN_NS);
+        }
+    }
+
+    /// The mark is about to be free, and only for `guest` until `until`.
+    fn keep_for(&self, guest: usize, until: u64) {
         self.guest.store(guest, Ordering::Relaxed);
-        self.until.store(crate::arch::uptime_ns() + ns, Ordering::Relaxed);
+        self.until.store(until, Ordering::Relaxed);
     }
 }
 
@@ -195,14 +240,21 @@ struct Slot {
     held: AtomicBool,
     /// the thread waited for the mark and is on its way to its call ([`first`])
     first: AtomicBool,
+    /// it made a long call while others wanted in: they go first now
+    last: AtomicBool,
 }
 
 // SAFETY: a slot is only touched by its own core, with interrupts off or from the scheduler loop,
 // whose interrupts never reach it (they do not come from user code).
 unsafe impl Sync for Slot {}
 
-static SLOTS: [Slot; crate::arch::MAXCPU] =
-    [const { Slot { space: UnsafeCell::new(None), held: AtomicBool::new(false), first: AtomicBool::new(false) } }; crate::arch::MAXCPU];
+static SLOTS: [Slot; crate::arch::MAXCPU] = [const { Slot::empty() }; crate::arch::MAXCPU];
+
+impl Slot {
+    const fn empty() -> Slot {
+        Slot { space: UnsafeCell::new(None), held: AtomicBool::new(false), first: AtomicBool::new(false), last: AtomicBool::new(false) }
+    }
+}
 
 fn slot() -> &'static Slot {
     &SLOTS[crate::percpu::id() % SLOTS.len()]
@@ -214,7 +266,7 @@ pub fn try_take(sp: &Arc<AddrSpace>) -> bool {
     if sp.smp.busy.swap(true, Ordering::Acquire) {
         return false;
     }
-    sp.smp.core.store(crate::percpu::id(), Ordering::Relaxed);
+    sp.smp.has(crate::percpu::id());
     // (it is the turn of those who waited; who still does is noted at the next look)
     sp.smp.since.store(0, Ordering::Relaxed);
     sp.smp.until.store(0, Ordering::Relaxed);
@@ -233,6 +285,7 @@ fn put(sp: &Arc<AddrSpace>, held: bool) {
     // SAFETY: this core's own slot (see `Slot`); the scheduler put nothing there since `clear`.
     unsafe { *s.space.get() = Some(sp.clone()) };
     s.first.store(false, Ordering::Relaxed);
+    s.last.store(false, Ordering::Relaxed);
     s.held.store(held, Ordering::Relaxed);
 }
 
@@ -253,9 +306,11 @@ pub fn enter(ns: u64) -> Option<bool> {
     let (s, me) = (slot(), crate::percpu::id());
     // SAFETY: this core's own slot (see `Slot`).
     let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return Some(false) };
+    // (only a call or a missing page that can step aside goes last: it waits for [`SPIN_NS`] at most)
+    let last = ns == SPIN_NS && s.last.swap(false, Ordering::Relaxed);
     let mut start = 0;
     loop {
-        if sp.smp.take(me) {
+        if sp.smp.take(me, last) {
             s.held.store(true, Ordering::Relaxed);
             return Some(sp.smp.gone.load(Ordering::Relaxed));
         }
@@ -266,6 +321,7 @@ pub fn enter(ns: u64) -> Option<bool> {
         if now - start >= ns {
             return None;
         }
+        sp.smp.come();
         crate::wachhund::waits(sp.smp.core.load(Ordering::Relaxed));
         crate::arch::pause();
     }
@@ -286,6 +342,7 @@ pub fn wait_for(sp: &Arc<AddrSpace>) -> bool {
         return false;
     }
     want(sp);
+    sp.smp.come();
     if sp.smp.since.load(Ordering::Relaxed) == 0 {
         sp.smp.since.store(crate::arch::uptime_ns(), Ordering::Relaxed);
     }
@@ -303,13 +360,9 @@ fn release(user: bool) {
     // SAFETY: this core's own slot (see `Slot`).
     let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return };
     sp.settle();
-    let (first, since) = (s.first.swap(false, Ordering::Relaxed), sp.smp.since.load(Ordering::Relaxed));
-    if user && first {
-        sp.smp.keep_for(crate::percpu::id(), WAY_NS);
-    } else if user && since != 0 && crate::arch::uptime_ns().saturating_sub(since) > PATIENCE_NS {
-        // (once for each wait: a thread that ended meanwhile costs the others one such moment)
-        sp.smp.since.store(0, Ordering::Relaxed);
-        sp.smp.keep_for(ANY, TURN_NS);
+    let first = s.first.swap(false, Ordering::Relaxed);
+    if sp.is_multi() {
+        sp.smp.next_goes(s, user, first);
     }
     // (an exchange, not a plain store: a full barrier before the look at `wanted`, see `wait_for`)
     sp.smp.busy.swap(false, Ordering::SeqCst);

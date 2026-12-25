@@ -180,10 +180,11 @@ pub(super) fn picked(ps: &[Box<Proc>], i: usize) {
     if owed != 0 && owed != mine {
         released();
     }
-    // a thread of another address space could run right now and a core sleeps: that core takes
-    // it (threads of this address space follow when its mark comes back, see above)
+    // another thread could run right now and a core sleeps: that core takes it (one that needs this address space for
+    // itself follows when its mark comes back, see above)
     if NAPPING.load(Ordering::SeqCst) != 0 {
-        let spare = |p: &Proc| p.state == State::Ready && !p.on_cpu && space(p) != mine && !crate::groups::share::stands_still(p.g.res) && !p.g.space.as_ref().is_some_and(|s| s.mark_taken());
+        let stands = |p: &Proc| p.needs_turn() && (space(p) == mine || p.g.space.as_ref().is_some_and(|s| s.mark_taken()));
+        let spare = |p: &Proc| p.state == State::Ready && !p.on_cpu && !crate::groups::share::stands_still(p.g.res) && !stands(p);
         if ps.iter().enumerate().any(|(k, p)| k != i && spare(p)) {
             wake_one(SPARE);
         }

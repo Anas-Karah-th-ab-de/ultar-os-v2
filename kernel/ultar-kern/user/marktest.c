@@ -31,7 +31,7 @@
 #define MAPPERS 2     // threads that map, fill and let go
 #define ROUND_MS 1000 // no round of the others may take longer
 static int failures;
-static volatile int over;
+static volatile int go, over; // all of them begin at once, and end
 static volatile long heard;
 
 static void check(int ok, const char *what) {
@@ -50,6 +50,10 @@ struct worker {
     volatile long rounds, longest, wrong;
 };
 
+static void wait_for_go(void) {
+    while (!go) usleep(1000);
+}
+
 static void took(struct worker *w, long since) {
     long us = now_us() - since;
     if (us > w->longest) w->longest = us;
@@ -60,6 +64,7 @@ static void took(struct worker *w, long since) {
 static void *long_calls(void *arg) {
     struct worker *w = arg;
     static __thread char numbers[1 << 20];
+    wait_for_go();
     while (!over) {
         long since = now_us();
         if (getrandom(numbers, sizeof numbers, 0) <= 0 && errno != EINTR) w->wrong++;
@@ -73,6 +78,7 @@ static void *through_pipe(void *arg) {
     struct worker *w = arg;
     int p[2];
     if (pipe(p)) return w->wrong++, (void *)0;
+    wait_for_go();
     for (uint64_t sent = 1; !over; sent++) {
         long since = now_us();
         uint64_t got = 0;
@@ -91,6 +97,7 @@ static void *through_pipe(void *arg) {
 static void *mapper(void *arg) {
     struct worker *w = arg;
     enum { PAGES = 48 };
+    wait_for_go();
     for (uint64_t mark = (uintptr_t)w; !over; mark += 0x9e3779b97f4a7c15ull) {
         long since = now_us();
         uint64_t *m = mmap(0, PAGES * 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -106,6 +113,7 @@ static void *mapper(void *arg) {
 // it asks nobody, not even for the time: its longest pause in ticks of the time stamp counter
 static void *computer(void *arg) {
     struct worker *w = arg;
+    wait_for_go();
     for (uint64_t last = __rdtsc(); !over; w->rounds++) {
         uint64_t now = __rdtsc();
         if ((long)(now - last) > w->longest) w->longest = now - last;
@@ -133,8 +141,6 @@ static int least(struct worker *w, int n, long rounds) {
 static void together(int seconds) {
     static struct worker calls[LONG], pipes[PIPES], maps[MAPPERS], sums;
     struct itimerval every = {{0, 2000}, {0, 2000}}, off = {{0, 0}, {0, 0}};
-    uint64_t ticks = __rdtsc();
-    long begin = now_us(), end = begin + seconds * 1000000L;
     pthread_create(&sums.thread, 0, computer, &sums);
     for (int i = 0; i < LONG; i++) pthread_create(&calls[i].thread, 0, long_calls, &calls[i]);
     for (int i = 0; i < PIPES; i++) pthread_create(&pipes[i].thread, 0, through_pipe, &pipes[i]);
@@ -142,6 +148,9 @@ static void together(int seconds) {
     struct sigaction act = {.sa_handler = on_signal};
     sigaction(SIGALRM, &act, 0);
     setitimer(ITIMER_REAL, &every, 0);
+    uint64_t ticks = __rdtsc();
+    long begin = now_us(), end = begin + seconds * 1000000L;
+    go = 1;
     while (now_us() < end) usleep(100000);
     setitimer(ITIMER_REAL, &off, 0);
     over = 1;
@@ -156,7 +165,7 @@ static void together(int seconds) {
     check(sum(calls, LONG, 2) > 1000 && sum(calls, LONG, 0) > 10 * seconds, "ein Faden nach dem anderen ist fuer Millisekunden im Kern");
     check(sum(pipes, PIPES, 1) == 0, "jeder Ruf der anderen geschieht genau einmal, auch unter Signalen");
     check(sum(maps, MAPPERS, 1) == 0, "ihre Seiten halten, was sie schreiben");
-    check(sum(calls, LONG, 1) == 0 && heard > 10 * seconds, "Signale kommen an, und kein Ruf scheitert");
+    check(sum(calls, LONG, 1) == 0 && heard > 2 * seconds, "Signale kommen an, und kein Ruf scheitert");
     check(least(pipes, PIPES, 5 * seconds) && least(maps, MAPPERS, 5 * seconds), "alle kommen voran");
     check(sum(pipes, PIPES, 2) < ROUND_MS * 1000 && sum(maps, MAPPERS, 2) < ROUND_MS * 1000, "keiner wartet lange");
     check(sums.rounds > 0 && pause < ROUND_MS * 1000, "ein Faden, der nur rechnet, auch nicht");

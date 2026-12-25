@@ -258,7 +258,7 @@ datei = "kernel/ultar-kern/src/drivers/gen_xhci/disk.rs"
 alt = 'let mut way = Way::Listed(self.hc, self.left.clone());'
 neu = """let mut all = super::HC.lock();
         let mut way = Way::Held(all.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?);"""
-rot = 'FAIL  slow stick: '
+rot = 'FAIL  slow stick: (READ|POLL|NETZ|keys and the network)'
 
 [[probe]]
 tor = ["NEBENHER"]
@@ -266,7 +266,7 @@ fehler = "whoever sets a USB device up keeps its controller for the whole time, 
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/shared.rs"
 alt = 'if !self.out {'
 neu = 'if us > 0 {'
-rot = 'FAIL  slow stick: '
+rot = 'FAIL  slow stick: (READ|POLL|NETZ|keys and the network)'
 
 [[probe]]
 tor = ["AUSSCHALTEN"]
