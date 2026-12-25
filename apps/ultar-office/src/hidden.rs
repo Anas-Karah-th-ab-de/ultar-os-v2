@@ -242,7 +242,11 @@ mod tests {
             let rec = &file[12 + i * 16..28 + i * 16];
             let at = u32::from_be_bytes([rec[8], rec[9], rec[10], rec[11]]) as usize;
             let len = u32::from_be_bytes([rec[12], rec[13], rec[14], rec[15]]) as usize;
-            assert!(at.is_multiple_of(4) && at + len <= file.len(), "{:?}", &rec[..4]);
+            assert!(
+                at.is_multiple_of(4) && at + len <= file.len(),
+                "{:?}",
+                &rec[..4]
+            );
             let want = match &rec[..4] {
                 b"head" => 54,
                 b"hhea" => 36,

@@ -20,6 +20,10 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   ziel a|b               ab hier das erste oder das zweite Gerät bedienen
   merke <name> <regex> [:: <befehl>]   die erste Klammer aus der Ausgabe des Befehls (als root), ohne Befehl aus dem Text auf dem Bildschirm (15 s);
                          danach steht {name} in jedem Schritt dafür, auch auf dem anderen Gerät
+  esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC: `esp U 1`, `esp BT T hallo`;
+                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs)
+  frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s)
+  helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: tool=… outcome=…) müssen passen; `helfer! <regex>` dürfen nicht passen
   neu                    alle Apps beenden, Startmenü zu"""
 import csv, difflib, io, json, os, re, shlex, subprocess, sys, tarfile, tempfile, time
 Z, P = os.environ.get("GUI_ZIEL", "192.168.10.247"), os.environ.get("GUI_PORT", "2222")
@@ -134,7 +138,8 @@ def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
     return sorted(out, key=lambda f: (round(f[1] / 12), f[0]))
 def funde(phrase, zl=None):
     a = zeilen() if zl is None else zl; f = suche(phrase, a)
-    b = geraet() if not f and zl is None and LESER[0] == "tesseract" else None   # was tesseract nicht findet, liest das Gerät noch einmal
+    # was der eine nicht findet, liest der andere noch einmal: manchen Systemdialog lässt die Aufnahme des Geräts einfach aus
+    b = None if f or zl is not None else geraet() if LESER[0] == "tesseract" else tesseract_zeilen(foto(None))
     return f or suche(phrase, b or []) or suche(phrase, a, True) or suche(phrase, b or [], True)
 def warte(phrase, s=15, weg=False):
     t = time.time()
@@ -169,8 +174,29 @@ def anmelden():   # gesperrt ist, solange das Gerät seinen eigenen Bildschirm n
         bef("taste esc"); time.sleep(0.5); bef("taste enter"); time.sleep(1.5); kennwort(); time.sleep(4)
     else: raise Fehler("nicht angemeldet")
     if WACH[-1] != "an": root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACH.append("an")
+def esp(was, neben):
+    hier = os.path.dirname(os.path.abspath(__file__)); pc = lambda p: subprocess.run(["wslpath", "-w", p], capture_output=True, text=True, check=True).stdout.strip()
+    if re.match(r"J \S*\D", was):
+        b = next((p for p in (os.path.join(neben, was[2:]), os.path.join(AUS, was[2:])) if os.path.exists(p)), None)
+        if not b: raise Fehler("kein Bild " + was[2:])
+        if not b.endswith(".jpg"): subprocess.run([sys.executable, f"{hier}/../bios-fern/bild.py", "datei", b, AUS + "/linse.jpg"], check=True); b = AUS + "/linse.jpg"
+        was = "J " + pc(b)
+    r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", pc(f"{hier}/../bios-fern/esp.ps1"), was], capture_output=True, timeout=90)
+    o = r.stdout.decode("utf-8", "replace").split("\n")[0].strip(); sag("   esp " + was[:2] + o[o.find(" -> "):] if was[:2] == "J " else "   esp " + o)
+    if r.returncode: raise Fehler("esp: " + o[-160:])
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
+def frage(r):
+    t, _, s = r.partition(" :: "); ende = time.time() + float(s or 900)
+    bef("taste esc"); time.sleep(0.4); root("date +%s000 > /tmp/frage-seit"); bef("taste super+h"); warte("Den Assistenten fragen", 25)
+    bef("text " + t); time.sleep(0.3); bef("taste enter"); time.sleep(2.5); beginn = time.time()
+    while True:
+        zl = zeilen()
+        if not any(funde(p, zl) for p in ("Denkt nach", "Sprachmodell wird geladen")): return time.time() - beginn
+        if time.time() > ende: raise Fehler(f"der Helfer denkt noch nach {s or 900} s")
+        time.sleep(1)
+def schritte():
+    return root("ulog query --service agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-")[1]
 def merke(name, muster, cmd):
     t = time.time()
     while True:
@@ -221,8 +247,14 @@ def lauf(datei, marken):
             elif w in ("da", "fehlt"):
                 f = funde(r); gut = bool(f) == (w == "da"); sag(f"   {'ok' if gut else 'FEHLER'} {w}: {r}" + (f" ({f[0][2][:70]})" if f else ""))
                 if not gut: erg[ab] = "FEHLER"
+            elif w == "frage": sag(f"   frage {r} -> {frage(r):.0f} s")
+            elif w in ("helfer?", "helfer!"):
+                o = schritte().strip(); gut = bool(re.search(r, o)) == (w == "helfer?")
+                sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}\n" + "\n".join("      " + l[:200] for l in o.splitlines()[-12:]))
+                if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in zeilen()))
             elif w == "neu": neu()
+            elif w == "esp": esp(r, os.path.dirname(os.path.abspath(datei)))
             elif w == "lege": lege(r); sag(f"   lege {r}")
             elif w == "ziel": ziel(r); sag(f"   ziel {r}")
             elif w == "merke":

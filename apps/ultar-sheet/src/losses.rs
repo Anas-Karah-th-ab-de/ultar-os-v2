@@ -83,7 +83,8 @@ impl SheetApp {
     /// What a save keeps, and where the original is.
     fn what_stays(&mut self, body: NodeId, name: &str) -> Result<(), UiError> {
         let group = self.heading(body, "sheet.lossy.stays")?;
-        self.ui.add(group, muted(Label::key("sheet.lossy.stays.cells")))?;
+        self.ui
+            .add(group, muted(Label::key("sheet.lossy.stays.cells")))?;
         let original = if self.core.book.needs_new_file() {
             Label::key("sheet.lossy.stays.file")
         } else {
@@ -98,7 +99,8 @@ impl SheetApp {
     fn heading(&mut self, body: NodeId, title: &str) -> Result<NodeId, UiError> {
         let group = self.ui.add(body, Flex::column().gap(Space::S8))?;
         let bold = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
-        self.ui.add(group, Text::new(Label::key(title)).spec(bold))?;
+        self.ui
+            .add(group, Text::new(Label::key(title)).spec(bold))?;
         Ok(group)
     }
 }

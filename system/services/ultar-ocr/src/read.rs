@@ -17,6 +17,12 @@ pub const HEIGHT: usize = 48;
 /// The widths the model is prepared for; a line takes the narrowest that holds it.
 pub const WIDTHS: [usize; 4] = [160, 320, 640, 1280];
 
+/// So much of a strip's height the model for both scripts always gets: closer to the writing it
+/// sees more of the thin letters of Arabic.
+pub const CLOSE: f32 = 0.7;
+/// The model for Latin gets all of it: whether an "s" is a capital the room around it says.
+pub const WHOLE: f32 = 1.0;
+
 type Model = std::sync::Arc<TypedRunnableModel>;
 
 /// The model that reads lines, and its characters.
@@ -30,6 +36,8 @@ pub struct Reader {
     npu: Option<Arc<Npu>>,
     /// Loaded per width on first use; `None`: no blob for that width (then `tract`).
     nets: HashMap<usize, Option<Net>>,
+    /// So much of a strip's height is always read ([`CLOSE`], [`WHOLE`]).
+    least: f32,
 }
 
 /// A character a model named on a line, in the order it was seen (from the left).
@@ -108,6 +116,8 @@ const JOINTS: &str = ":*./+-@_&=#~?%'";
 const COMMAS: &str = ",\u{66b}\u{66c}\u{60c}";
 /// Signs that belong to the number they touch: percent, dollar, euro, pound, degree.
 const UNITS: &str = "%$\u{20ac}\u{a3}\u{b0}";
+/// ... and those of them that are written after it: in an Arabic line they stand on its left.
+const AFTER: &str = "%\u{b0}";
 
 /// Which characters of an Arabic line, as it is seen from the left, keep their direction: Latin
 /// words and numbers (of either script) with what joins them and one space between two of them
@@ -127,7 +137,8 @@ fn upright(chars: &[char]) -> Vec<bool> {
     }
     for i in words.into_iter().filter(|i| chars[*i].is_ascii_digit()) {
         if let Some(l) = i.checked_sub(1).filter(|l| !up[*l]) {
-            up[l] = "+-".contains(chars[l]) || UNITS.contains(chars[l]);
+            let c = chars[l];
+            up[l] = "+-".contains(c) || UNITS.contains(c) && !AFTER.contains(c);
         }
         if let Some(c) = chars.get(i + 1).filter(|_| !up[i + 1]) {
             up[i + 1] = UNITS.contains(*c);
@@ -210,7 +221,12 @@ pub fn in_reading_order(marks: &[Mark]) -> (String, Vec<f32>) {
 
 impl Reader {
     /// Loads the characters; the model is prepared per width when first needed.
-    pub fn load(model: &Path, chars: &Path, npu: Option<&Arc<Npu>>) -> TractResult<Reader> {
+    /// `least`: so much of a strip's height is always read ([`CLOSE`], [`WHOLE`]).
+    pub fn load(
+        (model, chars): (&Path, &Path),
+        npu: Option<&Arc<Npu>>,
+        least: f32,
+    ) -> TractResult<Reader> {
         let text = std::fs::read_to_string(chars)?;
         let mut chars: Vec<String> = text.lines().map(str::to_owned).collect();
         // the last class is the space between words
@@ -221,6 +237,7 @@ impl Reader {
             chars,
             npu: npu.cloned(),
             nets: HashMap::new(),
+            least,
         })
     }
 
@@ -254,6 +271,8 @@ impl Reader {
 
     /// Reads the line in `strip` of `picture`: its characters as seen from the left.
     pub fn read(&mut self, picture: &Picture, strip: Strip) -> TractResult<Vec<Mark>> {
+        let longest = WIDTHS[3] as f32 / HEIGHT as f32;
+        let strip = crate::ink::close(picture, strip, self.least, longest);
         let wide = (strip.w * HEIGHT as f32 / strip.h.max(1.0)).ceil() as usize;
         let width = WIDTHS
             .iter()
@@ -348,9 +367,11 @@ mod tests {
             let line = format!("{number} {}", seen(release));
             assert_eq!(reading_order(&line), format!("{release} {number}"));
         }
-        // the sign of an Arabic percentage stands on its left, and is written after the number
-        let line = format!("٪١٥ {}", seen(word));
-        assert_eq!(reading_order(&line), format!("{word} ١٥٪"));
+        // the sign of a percentage or a degree stands on its left, and is written after the number
+        for (stands, written) in [("٪١٥", "١٥٪"), ("%15", "15%"), ("°21", "21°")] {
+            let line = format!("{stands} {}", seen(word));
+            assert_eq!(reading_order(&line), format!("{word} {written}"));
+        }
         // a comma between words is no part of a number
         let line = format!("{} ،{}", seen(word), seen(release));
         assert_eq!(reading_order(&line), format!("{release}، {word}"));

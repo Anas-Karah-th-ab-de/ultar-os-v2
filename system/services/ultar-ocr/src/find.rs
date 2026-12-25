@@ -62,6 +62,37 @@ fn areas(mask: &[bool], w: usize) -> Vec<lay::Area> {
     out
 }
 
+/// The strip around a whole line, for the one around its marked core.
+fn grown(s: &Strip) -> Strip {
+    let grow = s.w * s.h * GROW / (2.0 * (s.w + s.h));
+    Strip {
+        w: s.w + 2.0 * grow,
+        h: s.h + 2.0 * grow,
+        ..*s
+    }
+}
+
+/// `areas` with the pieces of one line put together: a thin word at its end or the sign inside a
+/// number parts what the model marks now and then. `strips`: where the areas lie.
+fn joined(areas: Vec<lay::Area>, strips: &[Strip]) -> Vec<lay::Area> {
+    let whole: Vec<Strip> = strips.iter().map(grown).collect();
+    let mut line: Vec<usize> = (0..areas.len()).collect();
+    for b in 1..areas.len() {
+        for a in (0..b).filter(|a| lay::touch(&whole[*a], &whole[b])) {
+            let (from, to) = (line[b].max(line[a]), line[b].min(line[a]));
+            line.iter_mut()
+                .filter(|l| **l == from)
+                .for_each(|l| *l = to);
+        }
+    }
+    let mut out = vec![lay::Area::new(); areas.len()];
+    for (area, line) in areas.into_iter().zip(line) {
+        out[line].extend(area);
+    }
+    out.retain(|area| !area.is_empty());
+    out
+}
+
 /// The lines of a likelihood map `map` (`w` wide), in the map's pixels, from the top down as the
 /// page lies, and which way its text runs (radians, clockwise from level).
 pub fn lines(map: &[f32], w: usize) -> (Vec<Strip>, f32) {
@@ -69,17 +100,13 @@ pub fn lines(map: &[f32], w: usize) -> (Vec<Strip>, f32) {
     let likely =
         |area: &lay::Area| area.iter().map(|p| map[*p]).sum::<f32>() / area.len() as f32 >= LINE;
     let found: Vec<lay::Area> = areas(&mask, w).into_iter().filter(likely).collect();
-    let (strips, page) = lay::strips(&found, w);
-    let grown = strips.into_iter().filter(|s| s.w >= 4.0 && s.h >= 4.0);
-    let grown = grown.map(|s| {
-        let grow = s.w * s.h * GROW / (2.0 * (s.w + s.h));
-        Strip {
-            w: s.w + 2.0 * grow,
-            h: s.h + 2.0 * grow,
-            ..s
-        }
-    });
-    (lay::in_order(grown.collect(), page, false, |s| *s), page)
+    let (strips, _) = lay::strips(&found, w);
+    let (strips, page) = lay::strips(&joined(found, &strips), w);
+    let lines = strips.iter().filter(|s| s.w >= 4.0 && s.h >= 4.0);
+    (
+        lay::in_order(lines.map(grown).collect(), page, false, |s| *s),
+        page,
+    )
 }
 
 /// How much smaller (or larger) `picture` is in the model's input.
@@ -181,7 +208,7 @@ mod tests {
             }
         };
         paint(10, 30, 50, 36, 0.9); // lower line
-        paint(34, 8, 60, 14, 0.9); // upper line, end
+        paint(40, 8, 60, 14, 0.9); // upper line, end
         paint(4, 9, 28, 15, 0.9); // upper line, start
         paint(2, 44, 4, 46, 0.9); // a speck
         paint(40, 40, 60, 46, 0.4); // unsure
@@ -193,6 +220,26 @@ mod tests {
         assert!(found[2].y > found[0].y);
         // grown beyond the marked core
         assert!(found[2].bounds(64.0, 48.0).x < 10.0 && found[2].h > 6.0);
+    }
+
+    #[test]
+    fn pieces_of_one_line_are_one_strip() {
+        let (w, h) = (200, 60);
+        let bars = |bars: &[(usize, usize)]| {
+            let mut map = vec![0.05f32; w * h];
+            for (x0, x1) in bars {
+                for y in 20..30 {
+                    map[y * w + x0..y * w + x1].fill(0.9);
+                }
+            }
+            lines(&map, w).0
+        };
+        // a word, a blank, a line: what is grown touches
+        let one = bars(&[(12, 24), (34, 150)]);
+        assert_eq!(one.len(), 1);
+        assert!(one[0].bounds(200.0, 60.0).x < 12.0 && one[0].w > 138.0);
+        // the columns of a table stand farther apart
+        assert_eq!(bars(&[(10, 60), (80, 150)]).len(), 2);
     }
 
     /// A map with `lines` bars of `len` x `high` pixels below each other, turned by `turn`.

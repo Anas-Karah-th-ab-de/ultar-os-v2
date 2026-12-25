@@ -322,3 +322,21 @@ fn app_with(world: &Shared, lang: Lang) -> App {
         "mesh",
     )
 }
+
+/// The code is shown in two groups ("482 913"); typed that way, or in the digits of an Arabic
+/// keyboard, it pairs as well.
+#[test]
+fn a_code_is_taken_the_way_the_other_device_shows_it() {
+    let arabic = |c: char| c.to_digit(10).and_then(|d| char::from_u32(0x0660 + d));
+    let gap = format!("{} {}", &FAKE_CODE[..3], &FAKE_CODE[3..]);
+    let native: String = gap.chars().map(|c| arabic(c).unwrap_or(c)).collect();
+    for typed in [gap, native] {
+        let (world, mut app) = open(None, ThemeKind::Dark, Lang::Ar);
+        press(&mut app, Act::MeshNearPair(1));
+        let field = app.view.dialog_fields[0];
+        app.ui.set_text(field, &typed).unwrap();
+        press(&mut app, Act::DialogOk);
+        assert_eq!(last(&world), "mesh.pair_join board-id", "{typed}");
+        assert!(app.state.dialog.is_none(), "{typed}");
+    }
+}
