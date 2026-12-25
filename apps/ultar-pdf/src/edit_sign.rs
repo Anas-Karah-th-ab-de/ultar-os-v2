@@ -19,6 +19,7 @@ use ultar_bus::Client;
 use ultar_office::pdfedit::sign::{self, Prepared, Signing};
 use ultar_office::pdfedit::{EditError, FieldId};
 use ultar_ui::ui::UiError;
+use ultar_ui::widgets::Label;
 
 /// Who makes the signature: the signing service on the bus, a stand-in in tests.
 pub trait SignPort: Send + Sync {
@@ -44,6 +45,9 @@ impl SignPort for BusSigner {
     }
 }
 
+/// The message of a signature with a time stamp: it names who made that.
+const STAMPED: &str = "pdf.sign.done_stamped";
+
 /// The message key of a signature that was not made.
 pub fn refused_key(outcome: &SignOutcome) -> &'static str {
     match outcome {
@@ -59,6 +63,14 @@ impl App {
     /// The signing service (`None`: no bus; the button is not shown).
     pub fn set_signer(&mut self, port: Option<Arc<dyn SignPort>>) {
         self.system.signer = port;
+    }
+
+    /// The message `key`, with the name of who made the time stamp where it has one.
+    pub(crate) fn status_label(&self, key: &str) -> Label {
+        if key == STAMPED {
+            return Label::key_with(key, &[("by", &self.edit.stamped_by)]);
+        }
+        Label::key(key)
     }
 
     /// "Sign digitally": the signature on the shown page, after the person's yes.
@@ -90,16 +102,18 @@ impl App {
             let SignOutcome::Signed(cms) = reply.outcome else {
                 return Err(refused_key(&reply.outcome));
             };
-            let say = match reply.time_stamp {
-                TimeStamp::None => None,
-                TimeStamp::Made => Some("pdf.sign.done_stamped"),
-                TimeStamp::Missing => Some("pdf.sign.done_unstamped"),
-            };
             let bytes = prepared.finish(&cms).ok_or("pdf.sign.failed")?;
-            Ok(Changed {
-                say,
-                ..Changed::from(bytes)
-            })
+            let mut new = Changed::from(bytes);
+            new.say = match reply.time_stamp {
+                TimeStamp::None => None,
+                TimeStamp::Made { by } => {
+                    new.stamped_by = by;
+                    Some(STAMPED)
+                }
+                TimeStamp::Missing => Some("pdf.sign.done_unstamped"),
+                TimeStamp::Changed => Some("pdf.sign.done_changed"),
+            };
+            Ok(new)
         });
         self.run_change(work, Some(page), ("pdf.sign.asking", "pdf.sign.done"));
         self.rebuild()

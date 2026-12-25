@@ -10,7 +10,7 @@
 //!    which document, in which name) – without their yes nothing is signed;
 //! 2. makes their key at the first yes (ECDSA P-256 from the system's random source,
 //!    self-signed certificate in their shown name) and keeps it in its own directory;
-//! 3. gets a time stamp for the signature when the owner of the device has entered a provider
+//! 3. gets a time stamp for the signature when the person has entered a provider in the settings
 //!    ([`provider`]; delivered empty) and judges it ([`tsp`]);
 //! 4. answers with the CMS signature (PAdES baseline B-B, with a time stamp B-T, [`cms`]).
 //!
@@ -24,7 +24,7 @@
 //! * [`cert`] – the self-signed certificate;
 //! * [`cms`] – the CMS `SignedData`;
 //! * [`tsp`] – time stamps: the question and the judgement of the answer;
-//! * [`provider`] – the provider of time stamps, if one is entered;
+//! * [`provider`] – what is kept of a person's provider of time stamps;
 //! * [`keys`] – the keys per person;
 //! * [`service`] – the bus side; [`stamp`] – that of the way to the provider.
 

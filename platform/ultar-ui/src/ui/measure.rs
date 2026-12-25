@@ -440,6 +440,7 @@ impl Ui {
         self.layers.tip = None;
         self.replace_menu();
         self.rehover();
+        self.keep_typing_in_view();
     }
 
     /// Rebuilds the logical order and the paint steps: the main tree, then the open dialogs

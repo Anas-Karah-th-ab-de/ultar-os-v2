@@ -1376,6 +1376,7 @@ dependencies = [
  "ultar-ext4",
  "ultar-iwl",
  "ultar-iwl-pcie",
+ "ultar-tcp",
 ]
 
 [[package]]

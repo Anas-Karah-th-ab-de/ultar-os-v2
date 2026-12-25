@@ -4,6 +4,7 @@
 import re
 from gen import *
 from b7 import panel, mitem, msep
+from b3 import settings
 from b8 import screen, apptitle, PW, PH
 
 STATUS = 'Entwurf Welle 4, Freigabe des Inhabers steht aus'
@@ -26,6 +27,7 @@ NEW = {
     'editor.closing': ('The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay.', '11.2'),
     'media.open': ('Asks for a file to play in the system picker, starting in the folder of the file that plays (Ctrl+O at any time). The button stands in the empty window and where a file cannot be played.', '9.7a'),
     'media.jump': ('Ten seconds back or forward in the file (arrow keys; in Arabic the other way round).', '9.7c'),
+    'privacy.time_stamp': ('The address of the provider of time stamps for digital signatures; empty: none. Enter stores it, also once more: the provider is then taken as it is now.', '11.3'),
     'images.prev': ('The picture before this one in its folder (arrow keys, Page Up).', '9.12'),
     'images.next': ('The picture after this one in its folder (arrow keys, Page Down).', '9.12'),
     'images.zoom': ('Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now.', '9.12'),
@@ -245,10 +247,34 @@ def PdfHeldPhone():
 def PdfSignField():
     begin_('PdfSignField', 'light', False)
     ask = dialog('Tenant', '', button('Cancel', 'pdf.sign.cancel') + button('Sign digitally', 'pdf.sign.go', 'primary'),
-                 live=sub('The field is signed digitally and shows this name with date and time. If the name stays empty, it shows only date and time.') + field('Name in the field', 'pdf.sign.name', value='Anas'))
+                 live=sub('The field is signed digitally and shows this name with date and time. If the name stays empty, it shows only date and time. There is a time stamp when a provider is entered in the settings.') + field('Name in the field', 'pdf.sign.name', value='Anas'))
     spot = f'<button{act("pdf.sign.field", "Tenant")} aria-label="Tenant" style="width: {g(48)}; height: {g(14)}; background: transparent; border: {HAIR} solid {t.acc}"></button>'
     done_('Lease.pdf', MW, MH, appwindow('Lease.pdf', column(bar(button('Edit', 'pdf.edit')), page_(tx('Lease') + f'<div style="height: {g(12)}"></div>' + spot)), overlay=ask),
           'PDF · hell · Englisch: ein leeres Unterschriftsfeld des Dokuments fragt nach dem Namen, der darin stehen soll; danach fragt der Systemdialog')
+
+
+@board('11.3')
+def SettingsTimeStamp():
+    begin_('SettingsTimeStamp')
+    label = L('الختم الزمني للتوقيعات الرقمية', 'Time stamps for digital signatures')
+    text = L('عنوان مزوّدك، ويبدأ بـ \u200ehttps://\u200e أو \u200ehttp://\u200e. لا يصله إلا بصمة رقمية للتوقيع، ولا يصله المستند أبدًا. فارغ: بلا ختم زمني',
+             'Address of your provider, begins with https:// or http://. It gets only a checksum of the signature, never the document. Empty: no time stamp')
+    entry = f'<div style="width: {g(64)}">{field(label, "privacy.time_stamp", value="https://stamp.example/tsr", show_label=False, direction="ltr")}</div>'
+    rows = row(label, text, entry, True)
+    done_('الإعدادات – الخصوصية والأمان', W, H, settings('shield', h1(L('الخصوصية والأمان', 'Privacy and security')) + card(rows)),
+          'Einstellungen › Datenschutz und Sicherheit · dunkel · Arabisch: das Feld für den Zeitstempel-Anbieter; voreingestellt ist keiner, die Adresse läuft von links nach rechts')
+
+
+@board('11.3')
+def PdfStamped():
+    begin_('PdfStamped', 'light', False)
+    said = [('Signed digitally without a time stamp, not saved yet', 'no provider is entered'), ('Signed digitally with a time stamp from Example Time Ltd, not saved yet', 'the provider answered'),
+            ('Signed digitally, but without a time stamp: the provider gave no valid answer. Not saved yet.', 'no answer, or one not in order'),
+            ('Signed digitally, but without a time stamp: the provider identifies itself differently than before. If that is right, enter it again in the settings. Not saved yet.', 'another authority behind the same address')]
+    lines = card(''.join(row(text, f'When: {when}', '', i + 1 == len(said)) for i, (text, when) in enumerate(said)))
+    tools = button('Sign digitally', 'pdf.sign.go') + button('Undo', 'pdf.undo') + button('Save', 'pdf.save')
+    done_('Lease.pdf', MW, MH, appwindow('Lease.pdf', column(bar(button('Edit', 'pdf.edit')), bar(tools), f'<div style="padding: {s4}">{lines}</div>')),
+          'PDF · hell · Englisch: was nach dem Signieren in der Leiste steht (jeweils ein Satz); ohne Anbieter steht klar „ohne Zeitstempel“, mit Zeitstempel der Name dessen, der ihn gab')
 
 
 # ---------- 9.7a Medien: leeres Fenster ----------

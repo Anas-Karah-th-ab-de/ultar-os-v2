@@ -6,7 +6,8 @@
 use crate::action::{Command, StoreAction, StoreEvent};
 use crate::error::{BackendError, StoreError};
 use crate::state::{
-    default_free_entries, Area, FreeEntry, FreeSpace, OpKind, OpState, Operation, Store, Surface,
+    default_free_entries, Area, FreeEntry, FreeSpace, InstalledApp, OpKind, OpState, Operation,
+    Store, Surface,
 };
 
 impl Store {
@@ -314,10 +315,7 @@ impl Store {
                 self.page.held = held;
                 Vec::new()
             }
-            StoreEvent::Installed(list) => {
-                self.installed = list;
-                Vec::new()
-            }
+            StoreEvent::Installed(list) => self.installed_arrived(list),
             StoreEvent::Runtime(area) => {
                 self.set_runtime(area);
                 Vec::new()
@@ -354,6 +352,17 @@ impl Store {
                 Vec::new()
             }
             StoreEvent::History(history) => self.history_arrived(history),
+        }
+    }
+
+    /// The installed apps. A page opened from outside (`store://app/<id>`, "Details in Store")
+    /// was there before this first answer: only now is it known that its app has versions.
+    fn installed_arrived(&mut self, list: Vec<InstalledApp>) -> Vec<Command> {
+        self.installed = list;
+        let open = self.open_app.clone().filter(|app| self.is_installed(app));
+        match open {
+            Some(app) if self.page.history_of(&app).is_none() => vec![Command::History(app)],
+            _ => Vec::new(),
         }
     }
 

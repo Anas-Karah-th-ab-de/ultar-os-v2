@@ -112,12 +112,12 @@ pub(super) fn look(now: u64) {
         let c = &mut Raum;
         let status = c.read(p.at, a + reg::ROOT_STATUS);
         let source = c.read(p.at, a + reg::ROOT_SOURCE);
-        let r = aer::reported(status, source);
+        let r = aer::reported(status, source).at(&p, c.read(p.at, 0x18));
         if r == aer::Reported::default() {
             continue;
         }
         c.write(p.at, a + reg::ROOT_STATUS, status);
-        // whom it named, and with more than one report everybody behind it
+        // whom it named, and with more than one report (or a name nobody behind it has) everybody behind it
         let mut ats: Vec<(Bdf, Class)> = r.corrected.map(|x| (x, Class::Corrected)).into_iter().collect();
         ats.extend(r.uncorrected.map(|(x, fatal)| (x, if fatal { Class::Fatal } else { Class::Uncorrected })));
         if r.more {
@@ -193,6 +193,7 @@ fn reset_link(port: &Cap, now: u64) {
     c.change(port.at, 0x3c, 1 << 22, 0);
     c.wait_ms(100);
     let missing = zustand::put_back(&ats);
+    super::separate(ats.iter().copied());
     settle_slot(port);
     if !missing.is_empty() {
         crate::kprintln!("[pcie] {} funktion(en) antworten danach nicht: abgemeldet", missing.len());

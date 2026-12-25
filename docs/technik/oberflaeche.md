@@ -16,7 +16,7 @@ nachahmen, bedienen oder mitlesen.
 | Sperre und Anmeldung | `ultar-desktop` (`lock/`), `ultar-lock-core`, `ultar-unlock` | Entsperren, Wartezeit nach Fehlversuchen |
 | Systemdialoge | `ultar-dialog-core` | Rechtefragen und Bestätigungen |
 | Baukasten | `platform/ultar-ui` | alle Bausteine der Oberfläche |
-| Tastatur | `platform/ultar-ime` | Bildschirmtastatur |
+| Tastatur | `platform/ultar-ime` | Bildschirmtastatur. Fenster über den ganzen Schirm enden über ihr, das Feld mit dem Schreibstrich rollt ins Bild; ein Systemdialog rückt so weit hoch, dass sie nichts von ihm verdeckt (`tests/ime_keyboard.rs`) |
 | Installer | `platform/ultar-installer-ui` | grafische Installation |
 | Brücke für fremde Fenster | `platform/ultar-wayland` | Wayland- und X11-Programme |
 | Bildschirmleser | `platform/ultar-reader` | liest Fenster, Felder und Meldungen vor, auch am Sperrbildschirm |
@@ -116,13 +116,16 @@ Verbundene Zeichen, Hauttöne, Flaggen und Tasten werden ein Bild. Die Farben ma
 einmal je Größe. Alle 1.425 einzelnen Zeichen stimmen mit Skia überein (mittlere Abweichung 0,3 von 255, höchstens 1,9; Linux,
 25.12.2026). Ein Programm liest die 5 MB erst, wenn es ein Emoji zeigt.
 
+Die volle Browser-Engine hat ihre eigenen Schriften und findet Noto Color Emoji über einen Verweis auf dasselbe Paket
+(`tools/vm/make-vmware.sh`). Mit echtem WebKit zeigt eine Webseite damit sechs von sechs Emoji in Farbe, ohne das Paket keines (Linux,
+25.12.2026, `external/wpe-host/examples/glyphs.rs`).
+
 ## Bekannte Lücken
 
 | Lücke | Nummer |
 |---|---|
 | Der Bildschirmleser ist in QEMU/KVM gelaufen, an keinem Gerät | OFFEN-PLAN 1.5, 1.9 |
 | Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü am Gerät | OFFEN-PLAN 11.12, 11.14 |
-| Die volle Browser-Engine hat ihre eigenen Schriften, darunter noch keine für Emoji (`tools/release/web-bundle.sh`) | OFFEN-PLAN 1.5 |
 | Finger in Editor, Dokument, Tabelle, Terminal und Browser: unter Linux mit echten Programmen belegt (25.12.2026, `tools/files-e2e`), an keinem echten Touchbildschirm. Webseiten bekommen Klick und Rollen, keine eigenen Berührungen; kein Nachrollen, kein Vergrößern mit zwei Fingern | – |
 | Helligkeit, Nachtlicht und Farbprofile sind nur in QEMU belegt, nicht an einem echten Monitor | OFFEN-PLAN 4.15 |
 

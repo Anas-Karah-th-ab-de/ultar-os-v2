@@ -140,6 +140,26 @@ fn what_is_no_ntfs_volume_is_refused_and_damage_never_panics() {
     }
 }
 
+/// 17 clusters of 4 KiB for a file record: refused before memory is taken for one.
+#[test]
+fn a_file_record_of_many_clusters_is_refused() {
+    struct Longest(Image, usize);
+    impl Disk for Longest {
+        fn read(&mut self, offset: u64, buf: &mut [u8]) -> bool {
+            self.1 = self.1.max(buf.len());
+            self.0.read(offset, buf)
+        }
+        fn size(&self) -> u64 {
+            self.0.size()
+        }
+    }
+    let mut disk = Longest(volume(), 0);
+    // sectors in a cluster, first cluster of the file table, clusters in a file record
+    (disk.0 .0[0x0D], disk.0 .0[0x30], disk.0 .0[0x40]) = (8, 1, 17);
+    assert!(matches!(Volume::open(&mut disk), Err(Error::Damaged)));
+    assert!(disk.1 <= 4096, "{} bytes in one read", disk.1);
+}
+
 #[test]
 fn an_index_root_whose_entries_end_before_they_start_is_an_error() {
     // Found by the coverage-guided fuzzer (tools/fuzz, target `ntfs`): after this change the root
@@ -340,5 +360,36 @@ fn lznt1_reads_stored_and_packed_chunks_and_refuses_bad_references() {
             })
             .collect();
         let _ = lznt1(&input, &mut [0u8; 100]);
+    }
+}
+
+/// The exponent of the compression unit is a byte of the disk. Of 4 KiB shifted by 52 nothing is
+/// left in 64 bits: a unit of no bytes, by which reading divided (in the kernel: a stop when the
+/// file is opened). Found by the coverage-guided fuzzer
+/// (`tools/fuzz/regressions/ntfs/compression-unit-of-no-bytes`).
+#[test]
+fn a_compression_unit_of_no_bytes_is_refused() {
+    let mut disk = packed();
+    // the non-resident data attributes marked as packed, 16 clusters in a unit
+    let units: Vec<usize> = disk
+        .0
+        .windows(35)
+        .enumerate()
+        .filter(|(_, w)| {
+            w[..4] == [0x80, 0, 0, 0] && w[8] == 1 && w[12..14] == [1, 0] && w[34] == 4
+        })
+        .map(|(at, _)| at + 34)
+        .collect();
+    assert!(!units.is_empty());
+    for exponent in [0u8, 9, 52, 63, 64, 255] {
+        for &at in &units {
+            disk.0[at] = exponent;
+        }
+        let fs = Volume::open(&mut disk).unwrap();
+        let read = fs.read(&mut disk, "gepackt/text.txt", 0, &mut [0u8; 16]);
+        assert!(
+            matches!(read, Err(Error::Unsupported)),
+            "exponent {exponent}: {read:?}"
+        );
     }
 }

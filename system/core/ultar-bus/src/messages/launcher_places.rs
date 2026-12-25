@@ -258,25 +258,25 @@ pub struct ShareRemoved {
 }
 
 /// `launcher.peer_list` (the mesh, for a paired device that asked): what is shared with
-/// `device`. With no `path` the shared items themselves (each by its share id as the name's
-/// key: `<id>`), below that the items of a shared folder – no hidden name, no link
-/// followed.
+/// `device`. With no `path` the shared items themselves by their shown names (`Fotos (2)` for
+/// a second share of that name), below that the items of a shared folder – no hidden name, no
+/// link followed.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct PeerList {
     /// The asking device's id.
     pub device: String,
-    /// The share id, then the folders below the shared folder.
+    /// The shown name of the share, then the folders below the shared folder.
     pub path: Vec<String>,
 }
 
 /// `launcher.peer_ticket` (the mesh): a ticket for one file that is shared with `device`
-/// (`path`: the share id, then the folders and the file's name below a shared folder; the
-/// share id alone for a shared file). The mesh redeems it with `launcher.file_send`.
+/// (`path`: the shown name of the share, then the folders and the file's name below a shared
+/// folder; the share alone for a shared file). The mesh redeems it with `launcher.file_send`.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct PeerTicket {
     /// The asking device's id.
     pub device: String,
-    /// The share id and the names below it.
+    /// The shown name of the share and the names below it.
     pub path: Vec<String>,
 }
 

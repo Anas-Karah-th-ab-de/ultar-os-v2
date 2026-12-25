@@ -1,8 +1,7 @@
 """Keyboard and mouse behind one HID interface for QEMU (`-device usb-redir`), as the ESP32-S3 of the device test
-(tools/bios-fern/hidbridge.ino: USBHIDKeyboard + USBHIDMouse of the Arduino core, TinyUSB): interface 3/1/1 ("boot
-keyboard") with one interrupt endpoint, keyboard = report 1, mouse = report 2. In boot protocol (SET_PROTOCOL 0) the
-reports go out without their id, as that firmware does it - a driver that only reads the boot keyboard then takes the
-mouse's reports for keys.
+(tools/bios-fern/pruefgeraet, TinyUSB): interface 3/1/1 ("boot keyboard") with one interrupt endpoint, keyboard =
+report 1, mouse = report 2. In boot protocol (SET_PROTOCOL 0) the reports go out without their id, as its first firmware
+(Arduino core) did it - a driver that only reads the boot keyboard then takes the mouse's reports for keys.
 
     k = Kombi(path)                          listens on the unix socket `path`; QEMU gets k.args(bus)
     k.key(codes, modifiers=0)                presses and releases (HID usages)

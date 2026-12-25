@@ -252,7 +252,8 @@ fn open(c: &Config, m: &ModelFile) -> Result<Box<dyn Session>, Fault> {
             read_time: slow("mock:read"),
         }));
     }
-    check_file(&m.path)?;
+    // the person reads „beschädigt“; the log says which file and why (no right to read it, …)
+    check_file(&m.path).inspect_err(|fault| eprintln!("ultar-llm: {}", fault.msg))?;
     // Speicher prüfen: Modell (per mmap) + Kontext + Reserve müssen hineinpassen
     let avail = platform::mem_available();
     let need = m.bytes + c.mem_reserve_mb * 1024 * 1024;

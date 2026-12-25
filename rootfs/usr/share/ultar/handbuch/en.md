@@ -333,7 +333,7 @@ Editing (the "Edit" button in the bar):
 
 A drawn signature proves nothing, the digital one does: other programs show it as valid, its issuer as unknown. Encrypted PDFs can be read and printed but not changed.
 
-> Planned: a time stamp for the signature, once a provider is entered.
+Time stamp: to prove later when you signed, enter the address of a provider under Settings › Privacy and security › “Time stamps for digital signatures” (https://… or http://…). It gets only a checksum of the signature, never the document. None is set to begin with; after each signature the reader says whether it has a time stamp and from whom. If the provider suddenly identifies itself differently, the reader signs without one; if the change is right, enter the address again.
 
 ## app-editor · Text editor
 <!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code, tabs, session, find, replace, spelling -->

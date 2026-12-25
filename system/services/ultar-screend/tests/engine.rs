@@ -3,6 +3,7 @@
 mod common;
 use common::{Fake, Shared};
 use std::collections::VecDeque;
+use std::time::Duration;
 use ultar_bus::messages::mesh_view::{Button, RemoteInput};
 use ultar_screend::diff::{Rect, BPP};
 use ultar_screend::engine::{Engine, Sink, Step};
@@ -13,6 +14,8 @@ use ultar_screend::screen::ScreenError;
 struct Mesh {
     taken: Vec<(Rect, Vec<u8>)>,
     refuse: bool,
+    /// So many rectangles find room until the other side has answered (`None`: always room).
+    room: Option<usize>,
     offered: usize,
     sizes: Vec<(u32, u32)>,
     over: bool,
@@ -26,9 +29,10 @@ impl Sink for Mesh {
 
     fn picture(&mut self, rect: Rect, data: Vec<u8>) -> bool {
         self.offered += 1;
-        if self.refuse {
+        if self.refuse || self.room == Some(0) {
             return false;
         }
+        self.room = self.room.map(|n| n - 1);
         self.taken.push((rect, data));
         true
     }
@@ -111,6 +115,31 @@ fn a_slow_link_is_retried_not_buffered_and_the_rate_drops() {
         128 * 64
     );
     let _ = screen;
+}
+
+/// A whole screen is more than the mesh keeps on its way, also on a fast link: it goes on at full
+/// speed as long as something is taken. Before, every look that did not get rid of everything
+/// doubled the wait, and the first picture of 1920 × 1080 took ten seconds (two installed
+/// devices, 25.12.2026).
+#[test]
+fn a_whole_screen_follows_at_full_speed_while_the_link_takes_some_of_it() {
+    let (mut e, _screen) = rig(1920, 1080);
+    let (mut mesh, mut input) = (Mesh::default(), VecDeque::new());
+    let (mut looks, mut time) = (0, Duration::ZERO);
+    loop {
+        mesh.room = Some(ultar_mesh::view::WINDOW as usize);
+        let Step::Wait(wait) = look(&mut e, &mut mesh, &mut input) else {
+            panic!("the session goes on");
+        };
+        looks += 1;
+        let sent: u32 = mesh.taken.iter().map(|(r, _)| r.w * r.h).sum();
+        if sent == 1920 * 1080 {
+            break;
+        }
+        assert_eq!(wait, MIN, "look {looks}");
+        time += wait;
+    }
+    assert!(time < Duration::from_secs(1), "{looks} looks, {time:?}");
 }
 
 const PRESS: RemoteInput = RemoteInput::Button {

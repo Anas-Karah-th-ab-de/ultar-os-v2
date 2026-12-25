@@ -17,4 +17,6 @@ ultar-ext4 = { path = "../../../drivers/kernel/ext4" }
 # what genl.rs takes from the WLAN driver: its events and the scan results (no_std, no hardware)
 ultar-iwl = { path = "../../../drivers/kernel/iwl" }
 ultar-iwl-pcie = { path = "../../../drivers/kernel/iwl-pcie" }
+# which socket options the kernel acts on (sockopt_tests.rs)
+ultar-tcp = { path = "../../../drivers/kernel/tcp" }
 spin = { version = "0.9", default-features = false, features = ["mutex", "spin_mutex", "once"] }

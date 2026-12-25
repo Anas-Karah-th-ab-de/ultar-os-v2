@@ -1,4 +1,0 @@
-# nur zum Suchen (wird wieder entfernt)
-== hand neuer Dienst als sein Benutzer
-root mkdir -p /tmp/esp; cp /data/ultar/entwickler-heim/ultar-btd-neu /tmp/esp/ultar-btd; chmod 755 /tmp/esp /tmp/esp/ultar-btd; uinit stop btd; sleep 1; start-stop-daemon -S -b -m -p /tmp/esp/pid -c 827:827 -x /tmp/esp/ultar-btd -- --bus /run/ultar/bus/btd.sock --state /data/ultar/bluetooth --log-socket /run/ultar/log/btd.sock; echo rc $?; sleep 4; P=$(cat /tmp/esp/pid); grep -E "Uid|Rights|State" /proc/$P/status; uinit status | grep btd
-root ulog query --limit 40 | grep -i -E "btd|bluetooth" | tail -10

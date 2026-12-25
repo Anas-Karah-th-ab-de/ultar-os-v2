@@ -262,6 +262,9 @@ impl ExFat {
                 break;
             }
             let at = raw.len();
+            // (a cluster has up to 32 MiB: no memory for it is an error, not the end of the kernel)
+            raw.try_reserve_exact(self.cluster as usize)
+                .map_err(|_| Error::Io)?;
             raw.resize(at + self.cluster as usize, 0);
             if !disk.read(self.offset(c)?, &mut raw[at..]) {
                 return Err(Error::Io);

@@ -2381,6 +2381,7 @@ dependencies = [
  "ultar-hal-wpe",
  "ultar-i18n",
  "ultar-sys",
+ "ultar-ui",
  "ultar-web",
 ]
 

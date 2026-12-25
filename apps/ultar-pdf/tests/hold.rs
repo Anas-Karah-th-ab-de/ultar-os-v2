@@ -389,7 +389,7 @@ impl SignPort for Signer {
         self.0.lock().expect("lock").push(digest);
         SignPdfReply {
             outcome: SignOutcome::Signed(vec![0x30, 0x01, 0x05]),
-            time_stamp: self.1,
+            time_stamp: self.1.clone(),
         }
     }
 }
@@ -461,20 +461,36 @@ fn click_last(app: &mut App, key: &str) {
 fn a_signature_says_whether_it_has_its_time_stamp() {
     // the document keeps room for what the service may send
     assert_eq!(sign::SIG_SPACE, MAX_SIGNATURE);
-    let (mut app, _) = window("hold-stamp", &contract(), Lang::De, WIDE);
-    for (state, says) in [
-        (TimeStamp::None, "pdf.sign.done"),
-        (TimeStamp::Made, "pdf.sign.done_stamped"),
-        (TimeStamp::Missing, "pdf.sign.done_unstamped"),
-    ] {
-        app.set_signer(Some(Arc::new(Signer(Mutex::default(), state))));
-        app.rebuild().expect("rebuild");
-        if node(&mut app, "pdf.edit.digital").is_none() {
-            click(&mut app, "pdf.edit");
+    let by = || "Zeit & Söhne".to_owned();
+    let phone = (360.0, 640.0);
+    for (lang, size) in [(Lang::De, WIDE), (Lang::En, WIDE), (Lang::Ar, phone)] {
+        let (mut app, _) = window("hold-stamp", &contract(), lang, size);
+        for (state, says) in [
+            (TimeStamp::None, "pdf.sign.done"),
+            (TimeStamp::Made { by: by() }, "pdf.sign.done_stamped"),
+            (TimeStamp::Missing, "pdf.sign.done_unstamped"),
+            (TimeStamp::Changed, "pdf.sign.done_changed"),
+        ] {
+            app.set_signer(Some(Arc::new(Signer(Mutex::default(), state))));
+            app.rebuild().expect("rebuild");
+            if node(&mut app, "pdf.edit.digital").is_none() {
+                click(&mut app, "pdf.edit");
+            }
+            click(&mut app, "pdf.edit.digital");
+            written(&mut app);
+            assert_eq!(app.edit_status(), Some(says));
+            let shown = match says {
+                "pdf.sign.done_stamped" => Label::key_with(says, &[("by", &by())]),
+                _ => Label::key(says),
+            };
+            let tree = app.ui.a11y_tree();
+            let said = tree.iter().any(|n| n.name.as_ref() == Some(&shown));
+            assert!(said, "{lang:?} {says}");
+            dump(&mut app, &format!("{says}-{}", lang.code()));
+            let (_, seen) = ultar_ui::audit::record(|| render(&mut app.ui).expect("picture"));
+            let cut: Vec<_> = seen.texts.into_iter().filter(|t| t.truncated).collect();
+            assert!(cut.is_empty(), "{lang:?} {says}: {cut:?}");
         }
-        click(&mut app, "pdf.edit.digital");
-        written(&mut app);
-        assert_eq!(app.edit_status(), Some(says));
     }
 }
 

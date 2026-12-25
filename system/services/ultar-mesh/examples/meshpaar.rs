@@ -33,7 +33,9 @@ const POLICY: &str = include_str!("../../../../rootfs/etc/ultar/bus-policy.toml"
 const FIREWALL: &str = include_str!("../../../../rootfs/etc/ultar/firewall");
 /// The mesh's user (rootfs/etc/ultar/services/mesh.toml).
 const USER: u32 = 833;
-const WAIT: Duration = Duration::from_secs(120);
+/// A step may take this long: a little less than a pairing code holds (300 s), so that a person at the
+/// other device has the time for it.
+const WAIT: Duration = Duration::from_secs(280);
 /// What the files are made of: the network of the test looks for it (it must see none of it).
 const MARK: &[u8] = b"NUR-FUER-DAS-ANDERE-GERAET-";
 

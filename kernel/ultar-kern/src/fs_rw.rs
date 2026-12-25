@@ -312,6 +312,7 @@ fn errno(e: Error) -> i64 {
         Error::Exists => 17,
         Error::NotEmpty => 39,
         Error::NoSpace => 28,
+        Error::NoMemory => 12,
         Error::BadName => 22,
         Error::WrongKind => 21,
         Error::TooLarge => 27,

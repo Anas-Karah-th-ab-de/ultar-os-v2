@@ -22,6 +22,7 @@ use crate::action::Target;
 use crate::fs::AreaId;
 use crate::model::{file_kind, FileKind, Item};
 use std::collections::HashMap;
+use ultar_bus::messages::mesh::DeviceKind;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::Space;
@@ -123,7 +124,18 @@ pub fn place_icon(area: &AreaId) -> IconId {
         AreaId::Trash => IconId::Bin,
         AreaId::Drive(_) => IconId::Usb,
         AreaId::Separate(_) => IconId::Package,
-        AreaId::Peer(_) => IconId::Phone,
+        AreaId::Peer(_) => IconId::Device,
+    }
+}
+
+/// The icon of a paired device, by what it is (as in Settings, Mesh).
+pub fn device_icon(kind: DeviceKind) -> IconId {
+    match kind {
+        DeviceKind::Phone | DeviceKind::Tablet => IconId::Phone,
+        DeviceKind::Server | DeviceKind::Board => IconId::Server,
+        DeviceKind::Tv => IconId::Monitor,
+        DeviceKind::Speaker => IconId::Speaker,
+        DeviceKind::Desktop | DeviceKind::Other => IconId::Device,
     }
 }
 
@@ -144,8 +156,8 @@ pub fn drive_label(drive: &crate::model::Drive) -> Label {
     }
 }
 
-/// The name of an area as the window shows it: a drive has the name of its place in the
-/// sidebar, never that of its folder (`usb0-2048`).
+/// The name of an area as the window shows it: a drive and a paired device have the name of
+/// their place in the sidebar, never that of the folder (`usb0-2048`) or the device's id.
 pub fn area_label(s: &crate::model::State, area: &AreaId) -> Label {
     match area {
         AreaId::Drive(folder) => {
@@ -153,6 +165,10 @@ pub fn area_label(s: &crate::model::State, area: &AreaId) -> Label {
             Label::data(drive.map_or(folder, |d| &d.name))
         }
         AreaId::Separate(app) => Label::data(&crate::outer::app_name(app)),
+        AreaId::Peer(id) => match s.outside.devices.iter().find(|d| d.id == *id) {
+            Some(device) => Label::data(&device.name),
+            None => Label::key(area.label_key()),
+        },
         area => Label::key(area.label_key()),
     }
 }
