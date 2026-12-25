@@ -1371,6 +1371,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         let grenze = p.g.rlim.weich(crate::rlimit::FSIZE);
         match p.fd(fd).map(|d| &d.kind) {
             Some(FdKind::File { of, write: true, append, .. }) if grenze != crate::rlimit::INF => Some((if *append { of.len() } else { of.pos() }, grenze)),
+            Some(FdKind::Mem(_, d)) if grenze != crate::rlimit::INF => Some((d.pos.load(Ordering::SeqCst), grenze)),
             _ => None,
         }
     })
@@ -1575,7 +1576,12 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
     }
     // a memory object: the position is shared with other processes and is not touched
     if let Some(Some(m)) = with(|p| match p.fd(fd).map(|d| &d.kind) { Some(FdKind::Mem(m, _)) => Some(m.clone()), _ => None }) {
-        let Some(data) = get(buf, n.min(1 << 25) as usize) else { return -EFAULT };
+        // RLIMIT_FSIZE as in `sys_write`
+        let n = match crate::rlimit::fsize_schreiben(off, n.min(1 << 25) as usize) {
+            Ok(n) => n,
+            Err(e) => return e,
+        };
+        let Some(data) = get(buf, n) else { return -EFAULT };
         return m.write(off, &data).map_or_else(|e| e, |k| k as i64);
     }
     // sonst: Position merken, schreiben, zurücksetzen
