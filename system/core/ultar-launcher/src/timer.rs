@@ -3,7 +3,7 @@
 //! and the shutdown.
 
 use crate::appid::AppId;
-use crate::instances::Key;
+use crate::instances::{Instance, Key};
 use crate::launcher::{app_id, lock, Launcher};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
@@ -123,7 +123,7 @@ impl Launcher {
         if let Some(at) = sleep_look {
             next = Some(next.map_or(at, |n| n.min(at)));
         }
-        let done = stopping && core.active() == 0;
+        let done = stopping && !core.instances.values().any(Instance::holds_up);
         // emptying a group waits for the kernel: never while holding the core lock
         drop(core);
         self.sleep_notes(notes);
