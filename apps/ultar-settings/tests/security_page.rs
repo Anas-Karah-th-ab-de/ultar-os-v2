@@ -132,10 +132,7 @@ fn s24_unsigned_packages_are_a_task_with_its_button() {
 #[test]
 fn the_provider_of_time_stamps_is_entered_on_the_privacy_page() {
     let phone = ultar_ui::Size::new(360.0, 800.0);
-    for (lang, size) in [
-        (Lang::De, content_size(1440.0, 900.0)),
-        (Lang::Ar, phone),
-    ] {
+    for (lang, size) in [(Lang::De, content_size(1440.0, 900.0)), (Lang::Ar, phone)] {
         let world = world(false);
         let mut item = unsigned_row(false);
         item.key = "privacy.time_stamp".into();

@@ -5,8 +5,8 @@
 mod partner;
 
 use partner::{answer, authority, now, Fault};
-use ultar_docsign::{cert, der};
 use ultar_docsign::tsp::{judge, question, NoStamp, Trust};
+use ultar_docsign::{cert, der};
 
 const IMPRINT: [u8; 32] = [0x42; 32];
 const NONCE: [u8; 16] = [0x81, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];

@@ -133,7 +133,10 @@ fn a_reminder_is_chosen_with_the_mouse_in_a_low_window() {
     let modifiers = Modifiers::NONE;
     let keys = [Key::ArrowUp, Key::Enter].map(|key| Event::Key { key, modifiers });
     happens(&mut app, &keys);
-    assert!(!says(&mut app, "10 Minuten vorher"), "chosen, and the list closed");
+    assert!(
+        !says(&mut app, "10 Minuten vorher"),
+        "chosen, and the list closed"
+    );
     assert_eq!(place(&mut app).y, before.y, "the form stays where it was");
     press(&mut app, field(Field::Keep));
     assert_eq!(books.borrow().events[&1].reminder, Some(0));
