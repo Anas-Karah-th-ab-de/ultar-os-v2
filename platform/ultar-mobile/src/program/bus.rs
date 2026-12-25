@@ -400,15 +400,7 @@ impl Link {
                 let uri = page.map(|p| format!("settings://{p}"));
                 self.start("org.ultar.settings", uri)
             }
-            Effect::Close(id) => c
-                .call(
-                    &launcher::Stop {
-                        app: launcher_id(id).into(),
-                        role: launcher::Role::Ui,
-                    },
-                    CALL,
-                )
-                .map(|_| ()),
+            Effect::Close(id) => self.close(id),
             Effect::Camera => self.start("org.ultar.camera", None),
             Effect::MeshCancel(offer) => c
                 .call(&mesh::OfferCancel { offer: *offer }, MESH_CALL)
@@ -435,7 +427,12 @@ impl Link {
                 };
                 c.call(&invoke, CALL).map(|_| ())
             }
-            Effect::ClearNotes(ids) => self.clear_notes(ids),
+            Effect::ClearNotes(ids) => {
+                for id in ids {
+                    let _ = c.call(&notify::Dismiss { id: *id }, CALL);
+                }
+                Ok(())
+            }
             e @ (Effect::WifiScan
             | Effect::WifiJoin { .. }
             | Effect::WifiDisconnect
@@ -449,11 +446,13 @@ impl Link {
         };
     }
 
-    fn clear_notes(&self, ids: &[u64]) -> Result<(), ultar_bus::BusError> {
-        for id in ids {
-            let _ = self.client.call(&notify::Dismiss { id: *id }, CALL);
-        }
-        Ok(())
+    /// The person closed an app in the overview.
+    fn close(&self, id: &str) -> Result<(), ultar_bus::BusError> {
+        let stop = launcher::Stop {
+            app: launcher_id(id).into(),
+            role: launcher::Role::Ui,
+        };
+        self.client.call(&stop, CALL).map(|_| ())
     }
 
     /// The effects of the power menu.

@@ -8,12 +8,13 @@ use crate::wifi::core::{Command, Reply, ScanAnswer, Seen};
 use crate::wifi::driver::{IpLayer, LinuxIp, UltarIp, WifiDriver};
 use crate::wifi::saved::Saved;
 use crate::wifi::{worker, Card, Cards, WifiCore};
+use crate::wifi_cards::Several;
 use serde::Serialize;
 use std::path::PathBuf;
 use ultar_bus::messages::net::{
     Connect, Disconnect, Forget, Join, JoinOutcome, JoinReply, Known, KnownReply, Leave, NetOutcome,
     NetReply, Network, NetworkInfo, Networks, NetworksReply, Scan, ScanReply, WifiLink, WifiPhase,
-    WifiCards, WifiSecurity,
+    WifiSecurity,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_hal_netlink::nl80211::Nl80211;
@@ -32,19 +33,11 @@ pub struct WifiSide {
     pub link: WifiLink,
     /// The access point of the connection (`None`: not connected).
     pub air: Option<crate::wifi::Joined>,
-    /// Every card as last reported, and as last said on the bus.
-    pub cards: Vec<Card>,
-    pub(crate) told: Option<WifiCards>,
-    /// The interface that carries the internet.
-    pub(crate) chosen: Option<String>,
-    /// The kernel's wireless interfaces at the last look.
-    pub(crate) names_there: Option<Vec<String>>,
+    /// Every card.
+    pub several: Several,
     radio_on: Option<bool>,
     pub(crate) vpn_dns: Vec<String>,
     wired_dns: Vec<String>,
-    /// Interfaces of networks that are there for their own devices only: their name servers are not
-    /// everybody's.
-    pub local: Vec<String>,
     /// Programs ask the device's own name service ([`crate::names`]).
     names: bool,
     /// The name servers last written to `resolv.conf`.
@@ -63,14 +56,10 @@ impl WifiSide {
             handle: None,
             link: WifiLink::default(),
             air: None,
-            cards: Vec::new(),
-            told: None,
-            chosen: None,
-            names_there: None,
+            several: Several::default(),
             radio_on: None,
             vpn_dns: Vec::new(),
             wired_dns: Vec::new(),
-            local: Vec::new(),
             names: false,
             written: None,
         }
@@ -181,7 +170,7 @@ impl NetService {
     /// The worker reported a new state of the cards.
     pub(crate) fn wifi_changed(&mut self, cards: Vec<Card>, bus: &Bus<'_, Self>) {
         let phase = self.wifi.link.phase;
-        self.wifi.cards = cards;
+        self.wifi.several.cards = cards;
         self.wifi.show(bus);
         let now = self.wifi.link.phase;
         if now != phase {

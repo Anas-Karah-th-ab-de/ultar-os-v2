@@ -439,7 +439,7 @@ fn a_lender_that_goes_away_while_it_loads_is_not_waited_for() {
         // still loading: nothing is said
         std::thread::sleep(Duration::from_secs(4));
         assert!(!asked.is_finished());
-        b._daemon.crash();
+        b.daemon.crash();
         asked.join().unwrap()
     });
     assert!(!thought.unwrap().ok);
