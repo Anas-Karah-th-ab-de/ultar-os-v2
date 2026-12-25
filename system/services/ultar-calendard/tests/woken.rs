@@ -9,6 +9,7 @@ use std::time::Duration;
 use ultar_bus::messages::calendar::{Add, CalendarOutcome, Date, Day};
 use ultar_bus::messages::init::{Wake, WakeOutcome, WakeReply};
 use ultar_bus::messages::session::SessionState;
+use ultar_bus::messages::settings;
 use ultar_svckit::testkit::{is_root, wait_until, World, WAIT};
 
 const POLICY: &str = r#"
@@ -26,6 +27,10 @@ call = ["settings.get", "notify.post"]
 [[rule]]
 identity = "system.sessiond"
 publish = ["session.state"]
+
+[[rule]]
+identity = "system.settingsd"
+register = ["settings"]
 
 [[rule]]
 identity = "app.calendar"
@@ -57,10 +62,17 @@ fn start(world: &World) -> Child {
     cmd.spawn().unwrap()
 }
 
-/// The broker also asks about published topics ("topic:<name>") and about the services this one
-/// calls itself (`settings`, `notify`): here it is woken by its own call only.
+/// The broker also asks about published topics ("topic:<name>"): here it is woken by its own
+/// call only.
 fn by_call(service: &str) -> bool {
     service == "calendar"
+}
+
+/// The settings service: without its answer the calendar asks again for a while and stays.
+fn settings(world: &World) {
+    world.serve("system.settingsd", "settings", |request| {
+        let _ = request.respond::<settings::Get>(|_| Ok(settings::GetReply { value: None }));
+    });
 }
 
 #[test]
@@ -69,9 +81,11 @@ fn the_call_that_wakes_it_is_answered_for_the_person_in_front() {
         "system.init",
         "system.calendard",
         "system.sessiond",
+        "system.settingsd",
         "app.calendar",
     ];
     let world = Arc::new(World::new("cal-woken", POLICY, &ids));
+    settings(&world);
     let runs: Arc<Mutex<Vec<Child>>> = Arc::default();
     let (w, r) = (world.clone(), runs.clone());
     world.serve("system.init", "init", move |request| {
