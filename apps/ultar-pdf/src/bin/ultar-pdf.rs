@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_pdf::app::{App, Out};
@@ -25,7 +25,7 @@ use ultar_pdf::edit_sign::{BusSigner, SignPort};
 use ultar_pdf::keys::{self, Context};
 use ultar_pdf::print::{BusPrinter, PrintPort};
 use ultar_pdf::service;
-use ultar_pick::{Offering, Picked, Picker, Purpose};
+use ultar_pick::{Continued, Picked, Picker, Purpose};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -213,18 +213,12 @@ fn run(o: Options) -> Result<(), String> {
         .clone()
         .map(|b| Arc::new(BusPrinter(b)) as Arc<dyn PrintPort>);
     app.set_printer(printer).map_err(|e| format!("{e:?}"))?;
-    let mut reported = None;
-    let mut offering = Offering::default();
+    let mut shared = Continued::new(service::APP_ID);
+    let started = Instant::now();
     let mut size = Size::new(0.0, 0.0);
     loop {
         if let Some(bus) = &bus {
-            // the file travels with the activity: offered by descriptor, never by place
-            let key = app.doc.shared_key();
-            let file = offering.id(bus, key.as_deref(), || app.doc.shared_file());
-            let uri = app.activity_uri();
-            if uri.is_some() || file.is_some() {
-                service::report(bus, uri.as_deref(), &app.title(), file, &mut reported);
-            }
+            app.tell(bus, &mut shared, started.elapsed());
         }
         if !turn(&mut window, &mut app, &mut size, &picker)? {
             return Ok(());

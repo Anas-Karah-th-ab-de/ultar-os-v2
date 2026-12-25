@@ -81,7 +81,7 @@ fn asking_shows_the_steps_the_waiting_and_the_answer_newest_first() {
     assert_eq!(a.model.status.helper.query, "How full is the battery?");
     let ask = Effect::AskHelper("How full is the battery?".into());
     assert_eq!(tap(&mut a, &Click::HelperSend), vec![ask]);
-    assert!(said(&mut a).contains("thinks"), "{}", said(&mut a));
+    assert!(said(&mut a).contains("is thinking"), "{}", said(&mut a));
     // one request at a time: "Stop" stands in the place of "Send"
     assert!(a.built().node(&Click::HelperSend).is_none());
     let step = Step {

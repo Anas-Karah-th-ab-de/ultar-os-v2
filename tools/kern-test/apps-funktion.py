@@ -78,18 +78,18 @@ class Fehler(Exception):
     """A step did not do what it should."""
 
 
-def wide_words(png, box):
-    """The words of a strip of the screen (as `screen_text.words`), three times as large, English only."""
+def wide_words(png, box, times=3):
+    """The words of a strip of the screen (as `screen_text.words`), three `times` as large, English only."""
     from PIL import Image, ImageOps
     x0, y0, _, _ = box
     strip = ImageOps.autocontrast(Image.open(png).convert("L").crop(box))
-    strip.resize((strip.width * 3, strip.height * 3)).save(png + ".row.png")
+    strip.resize((strip.width * times, strip.height * times)).save(png + ".row.png")
     out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", "6", "tsv"],
                          capture_output=True, text=True, timeout=120).stdout
     found = []
     for f in (line.split("\t") for line in out.splitlines()[1:]):
         if len(f) == 12 and f[11].strip():
-            x, y, w, h = (int(v) // 3 for v in f[6:10])
+            x, y, w, h = (int(v) // times for v in f[6:10])
             found.append((f[11].strip(), (x0 + x, y0 + y, x0 + x + w, y0 + y + h), float(f[10])))
     return found
 
@@ -112,13 +112,16 @@ class Machine(vmin.Vm):
         self.qmp_path = os.path.join(self.dir, "qmp")
         shutil.copy(vmin.VARS, os.path.join(self.dir, "vars.fd"))
         kvm = os.access("/dev/kvm", os.R_OK | os.W_OK)
+        # the data disk without the host's flushes: its image was made a moment ago, and the machine's first flush would make
+        # a busy host write all its gigabytes at once (the kernel gives up a request after 10 s); what the machine wrote
+        # is there for the next one all the same
         args = ["qemu-system-x86_64", "-machine", "q35", "-accel", "kvm" if kvm else "tcg", "-cpu", "max",
                 "-m", os.environ.get("MEM", "3072"), "-smp", os.environ.get("SMP", "4"), "-display", "none",
                 "-no-reboot", "-vga", "std",
                 "-drive", f"if=pflash,format=raw,readonly=on,file={vmin.CODE}",
                 "-drive", f"if=pflash,format=raw,file={self.dir}/vars.fd",
                 "-drive", f"file={img},if=none,id=b,format=raw,snapshot=on", "-device", "virtio-blk-pci,drive=b",
-                "-drive", f"file={disk},if=none,id=c,format=raw", "-device", "virtio-blk-pci,drive=c",
+                "-drive", f"file={disk},if=none,id=c,format=raw,cache=unsafe", "-device", "virtio-blk-pci,drive=c",
                 "-netdev", f"user,id=n,{net}", "-device", "virtio-net-pci,netdev=n",
                 "-device", "qemu-xhci,id=xh", "-device", "usb-kbd,bus=xh.0", "-device", "usb-tablet,bus=xh.0",
                 "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio", *extra]

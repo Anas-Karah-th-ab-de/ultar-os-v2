@@ -32,8 +32,14 @@ pub static GESPERRT: AtomicU64 = AtomicU64::new(0);
 
 /// darf ein eingehendes Paket an diesen lokalen Port? `ziel`: was es hier träfe, `nic`: über welche Karte
 pub fn eingehend_erlaubt(proto: u8, src: Ip, dport: u16, ziel: Ziel, nic: Option<usize>) -> bool {
+    let eigens = |src: Ip| match (ziel, src) {
+        (Ziel::Dienst { nutzer }, Ip::V4(_)) => crate::karten::takes(nic, proto, dport, nutzer),
+        _ => false,
+    };
     let erlaubt = match src {
-        // ein fremdes Netz (`karte <name> zu`): nur Antworten
+        // was gerade diese Karte nimmt (`karte <name> nimmt …`: Adresse und Namen fuer Gaeste)
+        _ if eigens(src) => true,
+        // ein fremdes Netz (`karte <name> zu`), Gaeste: nur Antworten
         _ if ziel != Ziel::Antwort && crate::karten::closed(nic) => false,
         Ip::V4(a) => REGELN.lock().eingehend(proto, a, dport, ziel),
         // über IPv6 ist ein offener Port nur aus dem eigenen Netz zu erreichen
@@ -51,7 +57,8 @@ pub fn eingehend_erlaubt(proto: u8, src: Ip, dport: u16, ziel: Ziel, nic: Option
 /// öffnet eine Regel diesen Port? Dort wartet ein Dienst oder kommt noch einer: ein solcher Port wird
 /// keinem Programm als freier gegeben (`socket::give_port`)
 pub fn vergeben(port: u16) -> bool {
-    REGELN.lock().offene().iter().any(|o| o.port == port)
+    let r = REGELN.lock();
+    r.offene().iter().any(|o| o.port == port) || r.karten().nimmt().iter().any(|n| n.port == port)
 }
 
 /// darf ein Rahmen, der über eine Netzkarte kam, angesehen werden? (nie mit Loopback-Absender oder

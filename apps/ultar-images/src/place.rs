@@ -3,7 +3,7 @@
 //! picture is listed for its other pictures.
 
 use rustix::fd::OwnedFd;
-pub use ultar_place::{open_file, open_folder, place_of, OpenError, Place, MAX_URI};
+pub use ultar_place::{open_file, open_folder, place_of, uri_of, OpenError, Place, MAX_URI};
 
 /// Most pictures of one folder the viewer steps through.
 pub const MAX_SIBLINGS: usize = 5000;
@@ -25,6 +25,10 @@ pub enum ReadError {
     TooLarge,
     /// The file cannot be read as the picture it says it is.
     Damaged,
+    /// A drawing that asks for more work than anybody waits for.
+    Endless,
+    /// The person did not want to wait any longer.
+    Stopped,
 }
 
 impl ReadError {
@@ -36,6 +40,8 @@ impl ReadError {
             ReadError::Unsupported => "images.error.unsupported",
             ReadError::TooLarge => "images.error.too_large",
             ReadError::Damaged => "images.error.damaged",
+            ReadError::Endless => "images.error.endless",
+            ReadError::Stopped => "images.error.stopped",
         }
     }
 }

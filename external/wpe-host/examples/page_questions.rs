@@ -37,7 +37,7 @@ const LINES: (f32, f32) = (350.0, 230.0);
 const LINE: (f32, f32) = (350.0, 305.0);
 const EDITABLE: (f32, f32) = (60.0, 270.0);
 /// A text of another program: two directions, a tab, a line break at its end.
-const PASTED: &str = "Zeile 1\nسطر 2\tEnde\n";
+const PASTED: &str = "Zeile 1\n\u{633}\u{637}\u{631} 2\tEnde\n";
 /// The size of the attachment the link leads to.
 const ATTACHMENT: usize = 300_000;
 
@@ -319,8 +319,8 @@ fn paste(r: &mut Run, step: &str, at: (f32, f32), mark: &str) -> Result<String, 
 
 fn pasted(r: &mut Run) -> Result<(), Failure> {
     for (step, at, mark, wanted) in [
-        ("paste lines", LINES, "a:", "\"Zeile 1\\nسطر 2\\tEnde\\n\""),
-        ("paste one line", LINE, "b:", "\"Zeile 1 سطر 2\\tEnde\""),
+        ("paste lines", LINES, "a:", "\"Zeile 1\\n\u{633}\u{637}\u{631} 2\\tEnde\\n\""),
+        ("paste one line", LINE, "b:", "\"Zeile 1 \u{633}\u{637}\u{631} 2\\tEnde\""),
     ] {
         let seen = paste(r, step, at, mark)?;
         if seen != wanted {
@@ -329,7 +329,7 @@ fn pasted(r: &mut Run) -> Result<(), Failure> {
         println!("step {step}: ok");
     }
     let seen = paste(r, "paste editable", EDITABLE, "c:")?;
-    if !seen.starts_with("\"Zeile 1\\nسطر 2") {
+    if !seen.starts_with("\"Zeile 1\\n\u{633}\u{637}\u{631} 2") {
         return Err(format!("step paste editable: {seen}").into());
     }
     println!("step paste editable: ok");

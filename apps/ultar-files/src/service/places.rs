@@ -70,6 +70,8 @@ pub struct FakePlaces {
     pub unlock_answer: u64,
     /// The shares.
     pub shares: Vec<Share>,
+    /// When a share is made (seconds since 1970).
+    pub now: i64,
     /// `(device, path, items)` a device shares.
     pub peers: Vec<(String, Vec<String>, Vec<Listed>)>,
     /// `(device, path)` of every fetch.
@@ -147,13 +149,25 @@ impl PlacesPort for FakePlaces {
 
     fn share(&mut self, place: &str, target: &str) {
         let id = format!("{:016x}", self.shares.len() + 1);
-        self.shares.push(Share {
-            id: id.clone(),
-            place: place.to_owned(),
-            folder: !place.contains('.'),
-            target: target.to_owned(),
-            since: 0,
-        });
+        let now = self.now;
+        let same = |s: &&mut Share| s.place == place && s.target == target;
+        // the same once more: the copy is made anew, the share stays one (as the launcher does)
+        let id = match self.shares.iter_mut().find(same) {
+            Some(known) => {
+                known.since = now;
+                known.id.clone()
+            }
+            None => {
+                self.shares.push(Share {
+                    id: id.clone(),
+                    place: place.to_owned(),
+                    folder: !place.contains('.'),
+                    target: target.to_owned(),
+                    since: now,
+                });
+                id
+            }
+        };
         self.events.push(PlacesEvent::Shared(Ok(id)));
     }
 

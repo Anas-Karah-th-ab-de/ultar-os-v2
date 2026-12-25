@@ -116,8 +116,9 @@ impl Stack {
     /// Another session of an account made by [`Stack::signed_in`], as every real device has one
     /// of its own: a device that leaves the account takes the token it registered with along.
     pub fn again(&self, username: &str) -> Client {
-        let token = self.anonymous().login(username, "password-123").unwrap();
-        Client::new(&self.base(), Some(token))
+        let token = self.anonymous().login(username, "password-123").ok();
+        assert!(token.is_some(), "{username} signs in once more");
+        Client::new(&self.base(), token)
     }
 
     /// The device's trusted-keys directory.

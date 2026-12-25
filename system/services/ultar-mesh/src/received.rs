@@ -23,6 +23,8 @@ pub(crate) struct Received {
     pub(crate) file: Option<transfer::Incoming>,
     pub(crate) state: OfferState,
     pub(crate) deadline: Instant,
+    /// The compositor's token for the person's press on Accept.
+    pub(crate) token: Option<u64>,
 }
 
 impl Node {
@@ -68,6 +70,7 @@ impl Node {
             stage,
             uri,
             file,
+            draft,
         } = frame
         else {
             return Vec::new();
@@ -92,6 +95,7 @@ impl Node {
             stage,
             from_kind,
             size: file.as_ref().map(|f| f.size),
+            draft: draft && file.is_some(),
         };
         self.offers.received.insert(
             local,
@@ -105,12 +109,27 @@ impl Node {
                 file: None,
                 state: OfferState::Asked,
                 deadline: now + Duration::from_secs(ASK_SECONDS),
+                token: None,
             },
         );
         if fetched {
             return self.answer(local, true, now).1;
         }
         vec![Effect::Incoming(incoming)]
+    }
+
+    /// The press on Accept of `offer` bought `token` from the compositor; gives the one it had
+    /// before, once: the app that opens what arrived takes the keyboard with it.
+    pub(crate) fn pressed(&mut self, offer: u64, token: Option<u64>) -> Option<u64> {
+        let got = self.offers.received.get_mut(&offer)?;
+        std::mem::replace(&mut got.token, token)
+    }
+
+    /// Whether `offer` is something the person had open in an app on the other device, not a
+    /// file sent as such.
+    pub(crate) fn goes_on(&self, offer: u64) -> bool {
+        let got = self.offers.received.get(&offer);
+        got.is_some_and(|got| !got.app.is_empty())
     }
 
     /// The person answered the incoming offer `offer`.

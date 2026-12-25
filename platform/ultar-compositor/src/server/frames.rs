@@ -8,6 +8,9 @@ use crate::output::Output;
 use crate::state::{rows_per_piece, Captured, ClientId, INDICATOR_MS};
 use ultar_surface::proto::{Event, OutputId, MAX_CHUNK};
 
+/// A capture in progress: whose, the output with its mask (none: a window), the next row.
+type NextRows = (ClientId, Option<(OutputId, bool)>, u32);
+
 impl Compositor {
     /// An output without damage: frame callbacks are answered at most once
     /// per refresh interval (a client asking in a loop gets no faster
@@ -63,7 +66,7 @@ impl Compositor {
         if self.state.locked() {
             return;
         }
-        let ready: Vec<(ClientId, Option<(OutputId, bool)>, u32)> = self
+        let ready: Vec<NextRows> = self
             .state
             .clients
             .iter()

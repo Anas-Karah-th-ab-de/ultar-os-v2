@@ -118,7 +118,6 @@ impl NetService {
                 name: i.name.clone(),
                 wireless: i.wireless,
                 speed_mbit: i.speed_mbit,
-                ..Candidate::default()
             })
         };
         list.iter().filter_map(one).collect()

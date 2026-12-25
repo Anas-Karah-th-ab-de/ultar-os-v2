@@ -140,7 +140,7 @@ fn damaged_and_missing_files_are_states_not_crashes() {
     );
     assert!(pump_until(&mut app, LIMIT, |a| a.doc.state != DocState::Opening));
     assert_eq!(app.doc.state, DocState::Damaged);
-    assert_eq!(app.activity_uri(), None, "nothing is reported to the mesh");
+    assert_eq!(app.place(), None, "nothing is reported to the mesh");
     let mut app = reader(
         Some("files://documents/gone.pdf"),
         &a,

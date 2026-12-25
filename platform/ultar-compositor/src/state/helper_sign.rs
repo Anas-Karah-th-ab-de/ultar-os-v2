@@ -22,8 +22,8 @@ const STRONGEST: f32 = 0.8;
 
 /// How much of the colour line `i` of `lines` has: it fades towards the middle.
 fn strength(i: i32, lines: i32) -> f32 {
-    let left = (lines - i).max(0) as f32 / lines.max(1) as f32;
-    STRONGEST * left * left
+    let rest = (lines - i).max(0) as f32 / lines.max(1) as f32;
+    STRONGEST * rest * rest
 }
 
 /// The four strips of the frame `i` device pixels in from the edge of `r`.

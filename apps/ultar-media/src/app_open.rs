@@ -6,6 +6,7 @@
 
 use crate::app::{Command, MediaApp, Seen};
 use crate::app_state::{Inside, Wanted};
+use crate::continued::Going;
 use crate::files::{self, Around, Opened};
 use crate::playlist::PlayList;
 use std::fs::File;
@@ -41,7 +42,7 @@ impl MediaApp {
         self.subs.cues.clear();
         // the searches for the file before end
         (self.subs.inside, self.asking.search) = (None, None);
-        self.seen = Seen::default();
+        (self.seen, self.going) = (Seen::default(), Going::default());
         match opened {
             Ok(opened) => self.begin(&place, opened),
             Err(e) => self.failed = Some(e),
@@ -72,6 +73,7 @@ impl MediaApp {
                 self.follow_folder();
             }
         }
+        self.going = Going::with(&opened.source);
         let player = Player::open_with(opened.source, mime, None, &self.pcm);
         player.set_volume(self.sound.volume);
         player.set_muted(self.sound.muted);

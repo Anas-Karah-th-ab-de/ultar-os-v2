@@ -37,6 +37,8 @@ ultar-bus = { path = "../../system/core/ultar-bus", optional = true }
 # the file of a page's file field comes from the system's picker (launcher.pick, OFFEN-PLAN 2.10b)
 ultar-pick = { path = "../../platform/ultar-pick", optional = true }
 rustix = { version = "1", default-features = false, features = ["std", "net", "fs", "event", "pipe"] }
+# a password the browser makes (model::vault_write)
+getrandom = "0.2"
 # The reader engine (engine::reader): pages fetched in pure Rust. TLS through rustls with the
 # Graviola provider where the CPU and the kernel offer AVX2, else the pure-Rust RustCrypto
 # provider (the Ultar kernel does not keep AVX registers yet); Mozilla roots compiled in.

@@ -93,7 +93,7 @@ fn height_at(points: &[Point], x: f32) -> Option<f32> {
         };
         (low..=high)
             .contains(&x)
-            .then(|| a.y + (b.y - a.y) * along)
+            .then_some(a.y + (b.y - a.y) * along)
     })
 }
 

@@ -25,9 +25,10 @@ ultar-place = { path = "../../platform/ultar-place" }
 # "Open…" and "Add a subtitle file…": the system's picker hands the chosen file over open
 # (launcher.pick).
 ultar-pick = { path = "../../platform/ultar-pick" }
+# what plays, told to the device mesh for "continue on another device" (mesh.set_activity)
+ultar-bus = { path = "../../system/core/ultar-bus" }
 
 [dev-dependencies]
-# the launcher's picker, stood in for on a real broker (tests/open.rs)
-ultar-bus = { path = "../../system/core/ultar-bus" }
+# (the launcher's picker is stood in for on a real broker, tests/open.rs)
 ultar-ui = { path = "../../platform/ultar-ui" }
 ultar-playback = { path = "../../platform/ultar-playback", features = ["fixtures"] }

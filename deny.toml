@@ -15,6 +15,11 @@ ignore = [
     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4: AVX-512 backend not built (stable toolchain)" },
     # rustybuzz: unmaintained, no patch; replacement harfrust (ultar-ui) is open work.
     { id = "RUSTSEC-2026-0206", reason = "rustybuzz unmaintained, no known vulnerability; replacement open" },
+    # chrono, chrono-tz (25.12.2026): no patch and no known vulnerability. chrono comes with keepass (browser vault),
+    # russh-util (developer access) and rrule, chrono-tz with rrule (calendar). Our own use is in ultar-ical alone; it goes
+    # to jiff as soon as a crate for repetition rules does (OFFEN-PLAN 11.23a).
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no known vulnerability; through keepass, russh-util, rrule" },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained, no known vulnerability; through rrule" },
 ]
 
 [bans]

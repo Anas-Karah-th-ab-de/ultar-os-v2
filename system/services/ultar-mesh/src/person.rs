@@ -1,7 +1,8 @@
 //! Whose device this is right now (`docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6): the
 //! mesh and the paired devices belong to the device, not to one person. What came into the mesh
 //! from somebody's session does not stay for the next one: what was open in their apps ("continue
-//! on another device"), and what another device copied for them.
+//! on another device"), and what another device copied for them. The folder for received files
+//! is each person's own ([`crate::inbox`]).
 
 use crate::node::Node;
 use crate::service::MeshService;
@@ -24,12 +25,13 @@ impl Node {
 }
 
 impl MeshService {
-    /// `session.state`; `false`: another topic.
+    /// `session.state` and `account.removed`; `false`: another topic.
     pub(crate) fn person_event(&mut self, event: &RawEvent) -> bool {
         if event.topic != SessionState::TOPIC {
-            return false;
+            return self.received_into.forget_removed(event);
         }
         if let Ok(state) = event.decode::<SessionState>() {
+            self.received_into.turn_to(state.user.as_deref());
             if self.runtime.node.person(state.user.as_deref()) {
                 self.clip.pressable = None;
                 self.ignore_remote_entry();

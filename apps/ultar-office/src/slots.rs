@@ -112,7 +112,7 @@ fn with_old(dir: &Path, id: &str) -> Vec<PathBuf> {
 
 /// The slots of the document `path` whose copy (`<slot>.<ext>`) no running window owns, each
 /// taken for this window as it is looked at (drop those that are not wanted).
-pub fn left<'a>(
+pub fn orphans<'a>(
     dir: &Path,
     path: Option<&Path>,
     ext: &'a str,
@@ -121,7 +121,7 @@ pub fn left<'a>(
 }
 
 /// The same for the copies of every document in `dir` (a start without a file).
-pub fn left_of_any<'a>(dir: &Path, ext: &'a str) -> impl Iterator<Item = Slot> + use<'a> {
+pub fn orphans_of_any<'a>(dir: &Path, ext: &'a str) -> impl Iterator<Item = Slot> + use<'a> {
     let entries = std::fs::read_dir(dir).into_iter().flatten();
     let mut found: Vec<PathBuf> = entries
         .filter_map(|e| Some(e.ok()?.path()))
@@ -187,8 +187,8 @@ mod tests {
         let first = free(&d, Some(doc), "xlsx").unwrap();
         std::fs::write(first.file("xlsx"), b"one").unwrap();
         // the first window runs: a second one of the same document has a place of its own
-        assert_eq!(left(&d, Some(doc), "xlsx").count(), 0);
-        assert_eq!(left_of_any(&d, "xlsx").count(), 0);
+        assert_eq!(orphans(&d, Some(doc), "xlsx").count(), 0);
+        assert_eq!(orphans_of_any(&d, "xlsx").count(), 0);
         let second = free(&d, Some(doc), "xlsx").unwrap();
         assert_ne!(first.file("xlsx"), second.file("xlsx"));
         std::fs::write(second.file("xlsx"), b"two").unwrap();
@@ -197,12 +197,12 @@ mod tests {
         assert_eq!(std::fs::read(first.file("xlsx")).unwrap(), b"one");
         // the first dies: its copy is offered, once per looking window
         drop(first);
-        let found: Vec<Slot> = left(&d, Some(doc), "xlsx").collect();
+        let found: Vec<Slot> = orphans(&d, Some(doc), "xlsx").collect();
         assert_eq!(found.len(), 1);
-        assert_eq!(left(&d, Some(doc), "xlsx").count(), 0, "taken by this one");
-        assert_eq!(left(&d, None, "xlsx").count(), 0, "another document");
+        assert_eq!(orphans(&d, Some(doc), "xlsx").count(), 0, "taken by this one");
+        assert_eq!(orphans(&d, None, "xlsx").count(), 0, "another document");
         drop(found);
-        assert_eq!(left_of_any(&d, "xlsx").count(), 1);
+        assert_eq!(orphans_of_any(&d, "xlsx").count(), 1);
         let _ = std::fs::remove_dir_all(&d);
     }
 

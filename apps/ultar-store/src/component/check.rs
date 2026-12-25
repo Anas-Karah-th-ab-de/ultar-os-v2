@@ -81,7 +81,7 @@ pub fn run(backend: &dyn Backend, entry: Option<&str>, say: &mut dyn FnMut(Strin
             phase = Some(*now);
             say(match now {
                 OpPhase::Download => "EINBAU: laden".to_owned(),
-                OpPhase::Check => "EINBAU: prüfen".to_owned(),
+                OpPhase::Check => "EINBAU: pruefen".to_owned(),
                 OpPhase::Confirm => "EINBAU: wartet auf das Kennwort im Systemdialog".to_owned(),
                 OpPhase::Unpack => "EINBAU: auspacken".to_owned(),
             });

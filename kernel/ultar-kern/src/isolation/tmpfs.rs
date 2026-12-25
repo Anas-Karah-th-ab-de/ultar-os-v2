@@ -357,6 +357,7 @@ pub fn symlink(path: &str, target: &str) -> bool {
         }
         let (k, t) = (path.to_string(), target.to_string());
         crate::heap::kernel(|| links.insert(k, t));
+        crate::ftime::entry(path);
         true
     })
     .unwrap_or(false)

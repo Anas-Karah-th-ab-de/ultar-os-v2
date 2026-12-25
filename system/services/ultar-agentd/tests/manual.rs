@@ -65,7 +65,7 @@ fn no_section_names_a_fixed_version_of_the_system() {
         let parts: Vec<&str> = word.trim_matches('.').split('.').collect();
         let small = |p: &&str| p.parse::<u16>().is_ok_and(|n| n < 1000);
         // (the last part of a date is a year, an address has four)
-        parts.len() == 3 && parts.iter().all(|p| small(&p))
+        parts.len() == 3 && parts.iter().all(small)
     };
     for (lang, text) in SOURCES {
         let mut words = text.split(|c: char| !c.is_ascii_digit() && c != '.');

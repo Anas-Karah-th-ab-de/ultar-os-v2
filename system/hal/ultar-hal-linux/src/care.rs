@@ -66,6 +66,7 @@ unsafe impl Ioctl for Order<'_> {
         self.words.as_mut_ptr().cast()
     }
 
+    // SAFETY: only the number the kernel returned is read.
     unsafe fn output_from_ptr(out: IoctlOutput, _: *mut c_void) -> rustix::io::Result<usize> {
         Ok(usize::try_from(out).unwrap_or(0))
     }
@@ -87,6 +88,7 @@ unsafe impl Ioctl for ReadTable {
         std::ptr::null_mut()
     }
 
+    // SAFETY: nothing is read.
     unsafe fn output_from_ptr(_: IoctlOutput, _: *mut c_void) -> rustix::io::Result<()> {
         Ok(())
     }

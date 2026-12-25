@@ -4,7 +4,7 @@
 #   services_build           builds them, unless DIENSTE_BIN names a directory that has them; DIENSTE_BIN is set afterwards
 #   services_image <file>    a larger copy of IMG (built by scripts/build-kern.sh if empty) with them in /bin
 # shellcheck shell=bash
-SERVICE_PROGRAMS="ultar-init ultar-busd ultar-logd ultar-authd ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-audiod ultar-mediad ultar-netd ultar-btd ultar-volumed ultar-agentd ultar-folderwatch ultar-eapd"
+SERVICE_PROGRAMS="ultar-init ultar-busd ultar-logd ultar-authd ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-audiod ultar-mediad ultar-netd ultar-btd ultar-volumed ultar-agentd ultar-folderwatch ultar-eapd ultar-apptestd"
 
 services_build() {
   if [ -n "${DIENSTE_BIN:-}" ]; then return; fi
@@ -24,7 +24,8 @@ services_image() {
   # the static programs do not fit the 64 MiB test image
   truncate -s 256M "$out"; mkfs.vfat -F 32 -n ULTAR-KERN "$out" >/dev/null
   mcopy -s -n -i "$IMG" "::/*" "$dir/"; mcopy -s -i "$out" "$dir"/* ::/
-  for b in $SERVICE_PROGRAMS examples/dienstetest; do
+  # (the tool of the test mode is a second program of the crate ultar-apptestd)
+  for b in $SERVICE_PROGRAMS ultar-apptest-cell examples/dienstetest; do
     cp "$DIENSTE_BIN/$b" "$dir/program"; strip "$dir/program" 2>/dev/null || true
     mcopy -o -i "$out" "$dir/program" "::/bin/$(basename "$b")"
   done

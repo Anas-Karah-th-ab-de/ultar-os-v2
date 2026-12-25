@@ -14,7 +14,8 @@ const POLICY: &str = r#"
 identity = "system.notifyd"
 register = ["notify"]
 publish = ["notify.posted", "notify.dismissed", "notify.invoked"]
-subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person"]
+subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person",
+             "account.removed"]
 call = ["mesh.note_mirror"]
 
 [[rule]]
@@ -34,6 +35,10 @@ call = ["notify.post"]
 [[rule]]
 identity = "system.sessiond"
 publish = ["session.state"]
+
+[[rule]]
+identity = "system.accountd"
+publish = ["account.removed"]
 "#;
 
 fn start(world: &World) -> Daemon {
@@ -251,5 +256,10 @@ fn each_person_finds_only_their_own_notifications() {
     world.person_in_front(Some("anna"));
     assert_eq!(dismissed.recv_timeout(WAIT).unwrap(), Dismissed { id: later });
     assert_eq!(listed(), [open, update]);
+    // an account that is removed: what waited for that person is gone
+    world.accounts_removed(&["bert"]);
+    world.person_in_front(Some("bert"));
+    assert_eq!(dismissed.recv_timeout(WAIT).unwrap(), Dismissed { id: open });
+    assert_eq!(listed(), [update]);
     assert_eq!(daemon.terminate(), Some(0));
 }

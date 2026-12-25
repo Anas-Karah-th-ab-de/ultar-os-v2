@@ -82,8 +82,8 @@ pub fn turn(window: &RefCell<UiWindow>, app: &mut App, wait: Duration) -> Result
 fn drags(window: &RefCell<UiWindow>, app: &mut App) -> Result<(), Fault> {
     if let Some(items) = with_app(window, app, App::dragged_out) {
         let items = vec![(carry::ITEMS.to_owned(), items)];
-        let left = window.borrow_mut().start_drag(items)?;
-        with_app(window, app, |app| app.actions(left, false))?;
+        let over = window.borrow_mut().start_drag(items)?;
+        with_app(window, app, |app| app.actions(over, false))?;
     }
     let inputs = window.borrow_mut().take_drag_events();
     for input in inputs {
@@ -108,7 +108,7 @@ fn drags(window: &RefCell<UiWindow>, app: &mut App) -> Result<(), Fault> {
             DragInput::Data(items) => {
                 with_app(window, app, |app| app.drag_data(items.as_deref()))?;
             }
-            DragInput::Left => with_app(window, app, App::drag_left),
+            DragInput::Gone => with_app(window, app, App::drag_gone),
             DragInput::Ended(taken) => app.drag_ended(taken),
             DragInput::Taken(_) => {}
         }

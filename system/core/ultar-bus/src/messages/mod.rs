@@ -36,6 +36,8 @@
 //! | `launcher.person_wanted` | topic | no | `ultar-launcher`: it started again, who is in front? |
 //! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
 //! | `launcher.file_used` | topic | no | `ultar-launcher` (an app opened or saved a file; only the shell hears it) |
+//! | `apptest.start` / `stop` / `report` | calls (Settings and the helper) | – | `ultar-apptestd`: the test mode for one's own applications |
+//! | `apptest.state` | topic | yes | `ultar-apptestd` |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
 //! | `foreign.progress` / `foreign.changed` | topics | no | `ultar-foreign` |
 //! | `auth.users` / `verify` / `set_secret` | calls | – | `ultar-authd` |
@@ -179,6 +181,7 @@ pub mod agent_undo;
 pub mod agent_words;
 pub mod app_set;
 pub mod appbuilder;
+pub mod apptest;
 pub mod audio;
 pub mod auth;
 pub mod auth_admin;

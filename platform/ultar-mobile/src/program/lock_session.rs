@@ -76,7 +76,7 @@ impl LockProgram {
     /// this screen, and whoever comes next signs in.
     pub(super) fn follow_session(&mut self) -> Result<(), ProgramError> {
         while let Some(front) = self.link.as_ref().and_then(LockLink::poll_session) {
-            let Some(left) = self.state.in_front(front.as_deref()) else {
+            let Some(before) = self.state.in_front(front.as_deref()) else {
                 continue;
             };
             if let Some(link) = self.link.as_mut() {
@@ -84,12 +84,12 @@ impl LockProgram {
             }
             // (somebody may have chosen their name while the apps of the person before ended)
             let at_work = self.state.stage != Stage::Cover;
-            let chosen = self.state.user.take().filter(|u| at_work && u.name != left);
+            let chosen = self.state.user.take().filter(|u| at_work && u.name != before);
             self.refresh_user();
             if chosen.is_some() {
                 self.state.user = chosen;
             }
-            self.state.next_person(&left);
+            self.state.next_person(&before);
             self.show()?;
         }
         Ok(())

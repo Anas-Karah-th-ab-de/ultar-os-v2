@@ -22,6 +22,8 @@ ultar-svckit = { path = "../../core/ultar-svckit" }
 ultar-ical = { path = "../../core/ultar-ical" }
 ultar-i18n = { path = "../../core/ultar-i18n" }
 serde = { version = "1", features = ["derive"] }
+# the id of a new event
+getrandom = "0.2"
 
 [dev-dependencies]
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }
