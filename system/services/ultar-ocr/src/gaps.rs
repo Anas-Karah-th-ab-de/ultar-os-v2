@@ -78,12 +78,32 @@ pub struct Gap {
     pub ink: (f32, f32),
     /// ... and with a margin, as it is cut out.
     pub cut: (f32, f32),
-    /// Whether a blank stands before it and behind it.
-    pub blank: (bool, bool),
+    /// Whether a blank stands before it and behind it; `None`: nothing else stands there.
+    pub blank: (Option<bool>, Option<bool>),
 }
 
-/// The places of an Arabic line where something stands that the model was not sure of.
-pub fn gaps(marks: &[Mark], picture: &Picture, strip: &Strip) -> Vec<Gap> {
+impl Gap {
+    /// The gap from the first of `stretches` to the last one.
+    pub fn over(stretches: &[Gap]) -> Option<Gap> {
+        let (first, last) = (stretches.first()?, stretches.last()?);
+        Some(Gap {
+            marks: first.marks.start..last.marks.end,
+            ink: (first.ink.0, last.ink.1),
+            cut: (first.cut.0, last.cut.1),
+            blank: (first.blank.0, last.blank.1),
+        })
+    }
+}
+
+/// Whether `marks` are a number of Arabic without a word.
+pub fn bare(marks: &[Mark]) -> bool {
+    let has = |kind: fn(char) -> bool| marks.iter().any(|m| is(m, kind));
+    has(|c| read::digit(c) && !c.is_ascii()) && !has(char::is_alphabetic)
+}
+
+/// The places of an Arabic line where something stands that the model was not sure of, each in
+/// its stretches between blanks. A bare number is one from end to end.
+pub fn gaps(marks: &[Mark], picture: &Picture, strip: &Strip) -> Vec<Vec<Gap>> {
     let ink = ink(picture, strip);
     between(marks, &pieces(&ink), ink.len())
 }
@@ -122,27 +142,31 @@ fn apart(mut inside: Range<usize>, pieces: &[Range<usize>]) -> Range<usize> {
 }
 
 /// The gaps between `marks`, from the pieces of ink of a line `columns` long.
-pub(crate) fn between(marks: &[Mark], pieces: &[Range<usize>], columns: usize) -> Vec<Gap> {
+pub(crate) fn between(
+    marks: &[Mark],
+    pieces: &[Range<usize>],
+    columns: usize,
+) -> Vec<Vec<Gap>> {
     let stands = |m: &Mark| piece_of(m, pieces, columns);
-    // (the sign of the decimals looks like a small reh: between two digits there is no letter)
-    let digit = |i: usize| marks.get(i).is_some_and(|m| is(m, read::digit));
-    let sign = |i: usize| i > 0 && digit(i - 1) && digit(i + 1);
-    let sure = marks.iter().enumerate();
-    let sure = sure.filter(|(i, m)| sure_letter(m) && !sign(*i));
+    let sure = marks.iter().enumerate().filter(|(_, m)| sure_letter(m));
     let letters: Vec<(usize, usize)> = sure.map(|(i, m)| (i, stands(m))).collect();
-    let (Some(first), Some(last)) = (letters.first(), letters.last()) else {
-        return Vec::new();
-    };
     // the marks between two letters, and the pieces between theirs
-    let mut places = vec![(0..first.0, 0..first.1)];
-    places.extend(letters.windows(2).map(|w| {
-        let (a, b) = (w[0], w[1]);
-        (a.0 + 1..b.0, a.1 + 1..b.1)
-    }));
-    places.push((last.0 + 1..marks.len(), last.1 + 1..pieces.len()));
+    let mut places = Vec::new();
+    match (letters.first(), letters.last()) {
+        (Some(first), Some(last)) => {
+            places.push((0..first.0, 0..first.1));
+            places.extend(letters.windows(2).map(|w| {
+                let (a, b) = (w[0], w[1]);
+                (a.0 + 1..b.0, a.1 + 1..b.1)
+            }));
+            places.push((last.0 + 1..marks.len(), last.1 + 1..pieces.len()));
+        }
+        _ if bare(marks) => places.push((0..marks.len(), 0..pieces.len())),
+        _ => {}
+    }
     let gap = |(mut own, inside): (Range<usize>, Range<usize>)| {
         if inside.is_empty() {
-            return None;
+            return Vec::new();
         }
         let inside = apart(inside, pieces);
         // a letter the model was not sure of stays with the word whose ink it stands on
@@ -156,32 +180,55 @@ pub(crate) fn between(marks: &[Mark], pieces: &[Range<usize>], columns: usize) -
         while !own.is_empty() && at(own.end - 1).is_some_and(|p| p >= inside.end) {
             own.end -= 1;
         }
-        cut_out(own, &inside, pieces, columns)
+        // (a speck is nothing)
+        if pieces[inside.end - 1].end < pieces[inside.start].start + SPECK {
+            return Vec::new();
+        }
+        let cut = |(marks, inside)| cut_out(marks, &inside, pieces, columns);
+        let parts = stretches(own, inside, pieces, |i| stands(&marks[i]));
+        parts.into_iter().map(cut).collect()
     };
-    places.into_iter().filter_map(gap).collect()
+    let places = places.into_iter().map(gap);
+    places.filter(|place| !place.is_empty()).collect()
 }
 
-/// The place of the pieces `inside`, with the marks the line gave there; `None`: only a speck.
+/// The pieces `inside` in stretches between blanks, each with its share of the `marks`: those
+/// before the first that `stands` behind it.
+fn stretches(
+    marks: Range<usize>,
+    inside: Range<usize>,
+    pieces: &[Range<usize>],
+    stands: impl Fn(usize) -> usize,
+) -> Vec<(Range<usize>, Range<usize>)> {
+    let mut found = Vec::new();
+    let (mut mark, mut piece) = (marks.start, inside.start);
+    for next in inside.start + 1..inside.end {
+        if pieces[next].start - pieces[next - 1].end >= BLANK {
+            let end = (mark..marks.end).find(|i| stands(*i) >= next);
+            let end = end.unwrap_or(marks.end);
+            found.push((mark..end, piece..next));
+            (mark, piece) = (end, next);
+        }
+    }
+    found.push((mark..marks.end, piece..inside.end));
+    found
+}
+
+/// The place of the pieces `inside` (at least one), with the marks the line gave there.
 fn cut_out(
     marks: Range<usize>,
     inside: &Range<usize>,
     pieces: &[Range<usize>],
     columns: usize,
-) -> Option<Gap> {
+) -> Gap {
     let n = columns.max(1) as f32;
-    let (a, b) = (
-        pieces.get(inside.start)?,
-        pieces.get(inside.end.checked_sub(1)?)?,
-    );
-    if b.end < a.start + SPECK {
-        return None;
-    }
+    let (a, b) = (&pieces[inside.start], &pieces[inside.end - 1]);
     let before = inside.start.checked_sub(1).map(|i| pieces[i].end);
     let behind = pieces.get(inside.end).map(|p| p.start);
     // at most half of the blank to the letter beside it
     let left = before.map_or(MARGIN, |e| ((a.start - e) / 2).min(MARGIN));
     let right = behind.map_or(MARGIN, |s| ((s - b.end) / 2).min(MARGIN));
-    Some(Gap {
+    Gap {
         marks,
         ink: (a.start as f32 / n, b.end as f32 / n),
         cut: (
@@ -189,10 +236,10 @@ fn cut_out(
             (b.end + right).min(columns) as f32 / n,
         ),
         blank: (
-            before.is_some_and(|e| a.start - e >= BLANK),
-            behind.is_some_and(|s| s - b.end >= BLANK),
+            before.map(|e| a.start - e >= BLANK),
+            behind.map(|s| s - b.end >= BLANK),
         ),
-    })
+    }
 }
 
 #[cfg(test)]
@@ -210,6 +257,11 @@ pub(crate) mod tests {
         marks.iter().map(mark).collect()
     }
 
+    /// The first of `places`, from end to end.
+    pub fn one(places: Vec<Vec<Gap>>) -> Gap {
+        Gap::over(&places[0]).unwrap_or_else(|| unreachable!())
+    }
+
     /// Ink of a line 1000 columns long: a word, a number, a word.
     pub const INK: [Range<usize>; 5] = [0..250, 300..340, 350..360, 370..500, 560..1000];
 
@@ -225,16 +277,19 @@ pub(crate) mod tests {
         ]);
         let found = between(&marks, &INK, 1000);
         assert_eq!(found.len(), 1, "{found:?}");
-        let gap = &found[0];
+        // three stretches, for there are blanks between them: "2", "." and "0"
+        let marks: Vec<_> = found[0].iter().map(|gap| gap.marks.clone()).collect();
+        assert_eq!(marks, [2..3, 3..3, 3..4]);
+        let gap = &one(found);
         assert_eq!((gap.marks.clone(), gap.ink), (2..4, (0.3, 0.5)));
         assert_eq!(gap.cut, (0.294, 0.506));
-        assert_eq!(gap.blank, (true, true));
+        assert_eq!(gap.blank, (Some(true), Some(true)));
         // a line without letters is no Arabic line
         assert!(between(&line(&[("1", 0.9, 0.5)]), &INK, 1000).is_empty());
         // ink before the first letter belongs to nobody as well
         let end = between(&line(&[("ر", 0.99, 0.57)]), &INK, 1000);
         assert_eq!(end.len(), 1);
-        assert_eq!(end[0].ink, (0.0, 0.5));
+        assert_eq!(one(end).ink, (0.0, 0.5));
     }
 
     /// "... 7" at the end of a line: the mark of the letter beside it reaches over the digit.
@@ -250,8 +305,8 @@ pub(crate) mod tests {
         let marks = [vec![letter], line(&[("ا", 1.0, 0.8)])].concat();
         let found = between(&marks, &ink, 1000);
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].ink, (0.053, 0.105));
-        assert_eq!(found[0].marks, 0..0);
+        let gap = one(found);
+        assert_eq!((gap.ink, gap.marks), ((0.053, 0.105), 0..0));
     }
 
     #[test]
@@ -280,7 +335,7 @@ pub(crate) mod tests {
             "{found:?}"
         );
         let marks = line(&[("م", 0.9, 0.2), ("ر", 0.9, 0.7)]);
-        let gap = &gaps(&marks, &picture, &strip)[0];
+        let gap = one(gaps(&marks, &picture, &strip));
         assert!((gap.cut.0 - 0.3875).abs() < 0.005 && (gap.cut.1 - 0.5625).abs() < 0.005);
     }
 }

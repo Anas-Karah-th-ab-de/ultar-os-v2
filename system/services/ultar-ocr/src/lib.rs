@@ -117,13 +117,18 @@ impl Engine {
         &mut self,
         picture: &Picture,
         strip: Strip,
-        marks: Vec<read::Mark>,
+        mut marks: Vec<read::Mark>,
     ) -> TractResult<Vec<read::Mark>> {
         let Some(latin) = self.latin.as_mut() else {
             return Ok(marks);
         };
+        numbers::no_letters_in_numbers(&mut marks);
         let mut parts = Vec::new();
-        for gap in gaps::gaps(&marks, picture, &strip) {
+        for place in gaps::gaps(&marks, picture, &strip) {
+            let place = without_words(&mut self.reader, picture, &strip, &place, &mut parts)?;
+            let Some(gap) = gaps::Gap::over(place) else {
+                continue;
+            };
             let part = strip.part(gap.cut.0, gap.cut.1);
             let part = ink::close(picture, part, DIGITS, f32::INFINITY);
             let read = [latin.read(picture, part)?, self.reader.read(picture, part)?];
@@ -131,7 +136,7 @@ impl Engine {
             let signs = |number| signs::told(number, picture, &strip, gap.ink);
             parts.extend(numbers::found(&marks, &gap, read, signs));
         }
-        for words in numbers::beside(&marks, &parts) {
+        for words in numbers::beside(&marks, &mut parts) {
             let part = strip.part(words.cut.0, words.cut.1);
             let read = self.reader.read(picture, part)?;
             parts.extend(numbers::surer(&marks, words, read));
@@ -145,9 +150,9 @@ impl Engine {
     fn read(&mut self, picture: &Picture, strip: Strip) -> TractResult<Reading> {
         let marks = self.reader.read(picture, strip)?;
         let (seen, sure) = (read::seen(&marks), read::sure(&marks));
-        if seen.chars().any(read::arabic_letter) {
+        if seen.chars().any(read::arabic_letter) || gaps::bare(&marks) {
             let marks = self.with_numbers(picture, strip, marks)?;
-            return Ok(Reading::ordered(&marks, sure));
+            return Ok(Reading::ordered(&marks, sure.max(read::sure(&marks))));
         }
         let Some(latin) = self.latin.as_mut() else {
             return Ok(Reading::ordered(&marks, sure));
@@ -204,6 +209,32 @@ impl Engine {
         };
         Ok(read.into_iter().map(line).collect())
     }
+}
+
+/// The stretches of `place` in `strip` without the words at its ends, which go to `words`: a short
+/// word beside a number is lost with it, so what stands at an end is read alone.
+fn without_words<'a>(
+    reader: &mut read::Reader,
+    picture: &Picture,
+    strip: &Strip,
+    mut place: &'a [gaps::Gap],
+    words: &mut Vec<numbers::Part>,
+) -> TractResult<&'a [gaps::Gap]> {
+    for from_the_left in [false, true] {
+        while let [first, .., last] = place {
+            let end = if from_the_left { first } else { last };
+            let read = reader.read(picture, strip.part(end.cut.0, end.cut.1))?;
+            let Some(word) = numbers::word(end, read) else {
+                break;
+            };
+            words.push(word);
+            place = match from_the_left {
+                true => &place[1..],
+                false => &place[..place.len() - 1],
+            };
+        }
+    }
+    Ok(place)
 }
 
 /// Whether the page is written from the right: more of its lines Arabic than Latin.

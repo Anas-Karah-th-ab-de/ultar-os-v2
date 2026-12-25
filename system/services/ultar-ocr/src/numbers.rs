@@ -122,13 +122,37 @@ pub fn found(
         false if best == number(mine) => return Some(part(mine.to_vec())),
         false => best.to_vec(),
     };
-    let beside = (gap.marks.start > 0, gap.marks.end < line.len());
-    Some(part(set(best, mine, gap, beside)))
+    Some(part(set(best, mine, gap)))
+}
+
+/// `gap` as it was `read` alone, when that is a word: letters and nothing else. A single one is
+/// none (the one of Arabic is an alef to the model).
+pub fn word(gap: &Gap, read: Vec<Mark>) -> Option<Part> {
+    let read = placed(read, gap.cut);
+    let read = without_blanks(&read);
+    let word = read.len() > 1 && read.iter().all(sure_letter);
+    let blank = |blank: Option<bool>, at: f32| (blank == Some(true)).then(|| space(at));
+    let (before, behind) = (blank(gap.blank.0, gap.ink.0), blank(gap.blank.1, gap.ink.1));
+    word.then(|| Part {
+        marks: gap.marks.clone(),
+        cut: gap.cut,
+        read: before.into_iter().chain(read.to_vec()).chain(behind).collect(),
+    })
+}
+
+/// A blank that stands `at` this place.
+fn space(at: f32) -> Mark {
+    Mark {
+        text: " ".to_owned(),
+        sure: LETTER,
+        from: at,
+        to: at,
+    }
 }
 
 /// The number `best` as it is written into `gap`, where the line gave `mine`: with the stops
-/// beside it, and with a blank to the words it has `beside` it (before, behind).
-fn set(mut best: Vec<Mark>, mine: &[Mark], gap: &Gap, beside: (bool, bool)) -> Vec<Mark> {
+/// beside it, and with a blank to the words beside it.
+fn set(mut best: Vec<Mark>, mine: &[Mark], gap: &Gap) -> Vec<Mark> {
     let stop = |m: &Mark| is(m, |c| STOPS.contains(c));
     let stops = |there: &dyn Fn(&Mark) -> bool| -> Vec<Mark> {
         let beside = mine.iter().filter(|m| stop(m) && there(m));
@@ -146,12 +170,6 @@ fn set(mut best: Vec<Mark>, mine: &[Mark], gap: &Gap, beside: (bool, bool)) -> V
     let before = or(stops(&|m| m.to < edge(0.1)), first);
     let behind = or(stops(&|m| m.from > edge(0.9)), last);
     decimal_signs(&mut best);
-    let space = |at: f32| Mark {
-        text: " ".to_owned(),
-        sure: LETTER,
-        from: at,
-        to: at,
-    };
     let mut set: Vec<Mark> = before.into_iter().chain(best).collect();
     // (what stands behind it here is read before it: "word: 15")
     if let Some(stop) = behind.first() {
@@ -159,18 +177,19 @@ fn set(mut best: Vec<Mark>, mine: &[Mark], gap: &Gap, beside: (bool, bool)) -> V
     }
     set.extend(behind);
     // a number stands apart from the word beside it, a sign where there is a blank
-    let apart = |m: Option<&Mark>, blank: bool| blank || m.is_some_and(|m| is(m, read::digit));
-    if beside.0 && apart(set.first(), gap.blank.0) {
+    let digit = |m: Option<&Mark>| m.is_some_and(|m| is(m, read::digit));
+    if gap.blank.0.is_some_and(|b| b || digit(set.first())) {
         set.insert(0, space(from));
     }
-    if beside.1 && apart(set.last(), gap.blank.1) {
+    if gap.blank.1.is_some_and(|b| b || digit(set.last())) {
         set.push(space(to));
     }
     set
 }
 
-/// The words of `line` before, between and behind its `numbers` (from the left), to be read alone.
-pub fn beside(line: &[Mark], numbers: &[Part]) -> Vec<Part> {
+/// The words of `line` before, between and behind its `numbers`, to be read alone.
+pub fn beside(line: &[Mark], numbers: &mut [Part]) -> Vec<Part> {
+    numbers.sort_by(from_the_left);
     let mut words = Vec::new();
     let (mut mark, mut from) = (0, 0.0);
     let end = (!numbers.is_empty()).then_some((line.len()..line.len(), (1.0, 1.0)));
@@ -197,15 +216,21 @@ pub fn surer(line: &[Mark], words: Part, read: Vec<Mark>) -> Option<Part> {
     more.then_some(Part { read, ..words })
 }
 
+/// The order of parts on the line. (By their place: one the line gave no mark for begins at the
+/// same mark as the one behind it.)
+fn from_the_left(a: &Part, b: &Part) -> std::cmp::Ordering {
+    a.cut.0.total_cmp(&b.cut.0)
+}
+
 /// `line` with every one of `parts` in its place.
 pub fn put(mut line: Vec<Mark>, mut parts: Vec<Part>) -> Vec<Mark> {
-    // from the right: what is put in does not move the marks before it (a number the line gave
-    // nothing for begins where the word behind it does)
-    parts.sort_by_key(|p| std::cmp::Reverse((p.marks.start, p.marks.end)));
+    // from the right: what is put in does not move the marks before it
+    parts.sort_by(|a, b| from_the_left(b, a));
     for part in parts {
         line.splice(part.marks, part.read);
     }
-    line
+    line.dedup_by(|b, a| a.text == " " && b.text == " ");
+    without_blanks(&line).to_vec()
 }
 
 /// The digits of a line in one alphabet. Persian has its own code for each, but only its 4, 5 and 6
@@ -224,6 +249,17 @@ pub fn one_alphabet(marks: &mut [Mark]) {
         let other = single(m).and_then(|c| value(c, from)).filter(|v| !own(*v));
         if let Some(c) = other.and_then(|v| char::from_u32(to + v)) {
             m.text = c.to_string();
+        }
+    }
+}
+
+/// A reh between two digits of Arabic is the sign of their decimals: the same stroke, smaller.
+pub fn no_letters_in_numbers(marks: &mut [Mark]) {
+    let digit = |m: &Mark| is(m, |c| read::digit(c) && !c.is_ascii());
+    for i in 1..marks.len().saturating_sub(1) {
+        let inside = digit(&marks[i - 1]) && digit(&marks[i + 1]);
+        if inside && marks[i].text == "\u{631}" {
+            marks[i].text = DECIMALS.to_owned();
         }
     }
 }
@@ -248,7 +284,7 @@ fn decimal_signs(number: &mut [Mark]) {
 mod tests {
     use super::*;
     use crate::gaps::between;
-    use crate::gaps::tests::{line, INK};
+    use crate::gaps::tests::{line, one, INK};
 
     fn text(marks: &[Mark]) -> String {
         read::reading_order(&read::seen(marks))
@@ -263,7 +299,7 @@ mod tests {
     #[test]
     fn the_surest_reading_takes_the_place_of_what_the_line_gave() {
         let marks = line(&[("م", 0.97, 0.24), ("٢", 0.4, 0.45), ("ر", 0.99, 0.57)]);
-        let gap = &between(&marks, &INK, 1000)[0];
+        let gap = &one(between(&marks, &INK, 1000));
         // read alone: by the Latin model, and by the Arabic one that saw a digit less
         let latin = line(&[("2", 1.0, 0.1), (".", 1.0, 0.3), ("0", 1.0, 0.6)]);
         let arabic = line(&[("2", 1.0, 0.1), ("0", 0.9, 0.6)]);
@@ -285,7 +321,7 @@ mod tests {
     #[test]
     fn the_arabic_model_says_which_digits_stand_there() {
         let marks = line(&[("م", 0.97, 0.24), ("٥", 0.7, 0.45), ("ر", 0.99, 0.57)]);
-        let gap = &between(&marks, &INK, 1000)[0];
+        let gap = &one(between(&marks, &INK, 1000));
         // fifteen, taken for a ten by the model for Latin, which is surer
         let latin = line(&[("1", 0.9, 0.1), ("0", 0.95, 0.6)]);
         let arabic = line(&[("١", 0.8, 0.1), ("٥", 0.7, 0.6)]);
@@ -319,8 +355,8 @@ mod tests {
             cut: (0.27, 0.53),
             read: line(&[(" ", 0.5, 0.3), ("7", 1.0, 0.4), (" ", 0.5, 0.5)]),
         };
-        assert!(beside(&marks, &[]).is_empty(), "no number, nothing to do");
-        let words = beside(&marks, std::slice::from_ref(&number));
+        assert!(beside(&marks, &mut []).is_empty(), "no number, nothing to do");
+        let words = beside(&marks, &mut [number.clone()]);
         let places: Vec<_> = words.iter().map(|w| (w.marks.clone(), w.cut)).collect();
         assert_eq!(places, [(0..2, (0.0, 0.27)), (4..7, (0.53, 1.0))]);
         // alone the word has all its letters; the other one is read no better
@@ -342,14 +378,35 @@ mod tests {
         assert!((read[5].from - 0.577).abs() < 0.001, "in its place: {read:?}");
         // a number the line gave no mark for stands before the word behind it as well
         let marks = line(&[("ن", 0.5, 0.05), ("م", 0.5, 0.2), ("ل", 0.5, 0.8)]);
-        let part = |marks: Range<usize>, read: &[(&str, f32, f32)]| Part {
+        let part = |marks: Range<usize>, from: f32, read: &[(&str, f32, f32)]| Part {
             marks,
-            cut: (0.0, 1.0),
+            cut: (from, 1.0),
             read: line(read),
         };
-        let number = part(2..2, &[(" ", 0.5, 0.3), ("7", 1.0, 0.4), (" ", 0.5, 0.5)]);
-        let words = part(2..3, &[("م", 0.9, 0.7), ("ك", 0.9, 0.8)]);
+        let number = part(2..2, 0.3, &[(" ", 0.5, 0.3), ("7", 1.0, 0.4), (" ", 0.5, 0.5)]);
+        let words = part(2..3, 0.6, &[(" ", 0.5, 0.6), ("م", 0.9, 0.7), ("ك", 0.9, 0.8)]);
         assert_eq!(text(&put(marks, vec![number, words])), "كم 7 من");
+    }
+
+    /// "من ١٥": the line gave nothing for the short word beside the number.
+    #[test]
+    fn a_short_word_beside_a_number_is_a_word_when_it_is_read_alone() {
+        let marks = line(&[("١", 0.6, 0.1), ("٥", 0.6, 0.3)]);
+        let places = between(&marks, &[80..150, 200..280, 700..900], 1000);
+        assert_eq!(places.len(), 1, "a bare number is a gap from end to end");
+        let [one, five, word_] = &places[0][..] else {
+            unreachable!("{places:?}");
+        };
+        assert_eq!((five.marks.clone(), word_.marks.clone()), (1..2, 2..2));
+        // an alef alone is no word, neither is a digit
+        assert_eq!(word(one, line(&[("ا", 0.9, 0.4)])), None);
+        assert_eq!(word(five, line(&[("ا", 0.9, 0.2), ("٥", 0.9, 0.4)])), None);
+        let min = word(word_, line(&[("ن", 0.9, 0.2), ("م", 0.9, 0.6)]));
+        let min = min.unwrap_or_else(|| unreachable!());
+        let gap = Gap::over(&places[0][..2]).unwrap_or_else(|| unreachable!());
+        let read = [Vec::new(), line(&[("١", 0.9, 0.1), ("٥", 0.9, 0.6)])];
+        let number = found(&marks, &gap, read, |m| m).unwrap_or_else(|| unreachable!());
+        assert_eq!(text(&put(marks, vec![min, number])), "من ١٥");
     }
 
     #[test]
@@ -379,16 +436,19 @@ mod tests {
         };
         let arabic = line(&[("9", 1.0, 0.5), ("،", 0.9, 0.6), ("9", 1.0, 0.7)]);
         // the colon stands at the word: it is no part of the gap
-        let gap = &between(&marks, &[0..30, 60..200, 210..215, 220..600], 600)[0];
-        assert_eq!((gap.marks.clone(), gap.blank), (0..0, (false, true)));
+        let gap = &one(between(&marks, &[0..30, 60..200, 210..215, 220..600], 600));
+        assert_eq!((gap.marks.clone(), gap.blank), (0..0, (None, Some(true))));
         let read = with(&marks, gap, [latin(&[]), arabic.clone()]);
         assert_eq!(text(&read), "غ: 19,90 €");
         // it stands at the number, and was taken for a full stop there: the line knows better
-        let gap = &between(&marks, &[0..30, 60..200, 203..208, 220..600], 600)[0];
-        assert_eq!((gap.marks.clone(), gap.blank), (0..1, (false, true)));
+        let gap = &one(between(&marks, &[0..30, 60..200, 203..208, 220..600], 600));
+        assert_eq!((gap.marks.clone(), gap.blank), (0..1, (None, Some(true))));
         let read = with(&marks, gap, [latin(&[(".", 0.5, 0.95)]), arabic]);
         assert_eq!(text(&read), "غ : 19,90 €");
-        // an Arabic comma between digits is the sign of the decimals
+        // a reh or an Arabic comma between digits is the sign of the decimals
+        let mut number = line(&[("٣", 1.0, 0.1), ("ر", 0.8, 0.2), ("٥", 1.0, 0.3), ("ر", 0.9, 0.4)]);
+        no_letters_in_numbers(&mut number);
+        assert_eq!(read::seen(&number), "٣٫٥ر");
         let mut decimals = line(&[("٣", 1.0, 0.1), ("،", 1.0, 0.2), ("٥", 1.0, 0.3)]);
         decimal_signs(&mut decimals);
         assert_eq!(read::seen(&decimals), "٣٫٥");
