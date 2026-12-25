@@ -3,6 +3,7 @@
 //! input (the same rules as `archive`: checked names, no links, bounded entries and bytes).
 
 use super::archive::{format_of, note, parts_of, Format, Unpack};
+use super::volumes::Source;
 use super::{Fs, FsError, Loc};
 use std::io::{BufReader, Read, Seek};
 
@@ -26,9 +27,8 @@ pub(super) fn unpacked<'a>(
             let input = BufReader::new(input);
             Box::new(lzma_rust2::XzReader::new_mem_limit(input, true, DECODER_KB))
         }
-        Format::TarZst => Box::new(
-            ruzstd::decoding::StreamingDecoder::new(input).map_err(|_| FsError::BadRecord)?,
-        ),
+        // (one frame or many)
+        Format::TarZst => Box::new(super::zst::Unpacked::new(input)),
         // (several streams in a row, as parallel packers write them, are one file)
         Format::TarBz2 => Box::new(bzip2::read::MultiBzDecoder::new(input)),
         Format::Zip | Format::SevenZ | Format::Rar => return Err(FsError::BadRecord),
@@ -93,7 +93,7 @@ pub fn locked(fs: &Fs, archive: &Loc) -> bool {
     let Some((format, _)) = archive.name().and_then(format_of) else {
         return false;
     };
-    let Ok(file) = fs.open_read(archive) else {
+    let Ok(file) = Source::open(fs, archive) else {
         return false;
     };
     match format {
@@ -121,7 +121,11 @@ pub fn locked(fs: &Fs, archive: &Loc) -> bool {
                     .is_err_and(|e| needs(&e)),
             }
         }
-        Format::Rar => super::rar::locked(file, super::rar_set::of(fs, archive)),
+        Format::Rar => {
+            let set = super::rar_set::of(fs, archive);
+            let file = file.into_file();
+            file.is_some_and(|f| super::rar::locked(f, set))
+        }
         _ => false,
     }
 }
@@ -171,7 +175,7 @@ pub fn list(fs: &Fs, archive: &Loc) -> Result<Listing, FsError> {
         .name()
         .and_then(format_of)
         .ok_or(FsError::BadRecord)?;
-    let file = fs.open_read(archive)?;
+    let file = Source::open(fs, archive)?;
     let mut out = Listing::default();
     match format {
         Format::Zip => {
@@ -185,7 +189,10 @@ pub fn list(fs: &Fs, archive: &Loc) -> Result<Listing, FsError> {
                 }
             }
         }
-        Format::Rar => return super::rar::list(file, super::rar_set::of(fs, archive)),
+        Format::Rar => {
+            let file = file.into_file().ok_or(FsError::BadRecord)?;
+            return super::rar::list(file, super::rar_set::of(fs, archive));
+        }
         Format::SevenZ => {
             let archive = reader(file, None)?;
             for entry in &archive.archive().files {

@@ -3,6 +3,7 @@
 
 use super::archive::{format_of, parts_of, walk, Format, Only, Unpack};
 use super::copy::{Job, Report};
+use super::volumes::Source;
 use super::{Fs, FsError, Loc};
 
 /// The archive's format, the entry's names and the folder the file lands in.
@@ -10,7 +11,7 @@ fn wanted(
     fs: &Fs,
     archive: &Loc,
     path: &str,
-) -> Result<(Format, Vec<String>, Loc, std::fs::File), FsError> {
+) -> Result<(Format, Vec<String>, Loc, Source), FsError> {
     let (format, _) = archive
         .name()
         .and_then(format_of)
@@ -20,7 +21,7 @@ fn wanted(
         return Err(FsError::BadName);
     }
     let dest = archive.parent().ok_or(FsError::BadName)?;
-    let file = fs.open_read(archive)?;
+    let file = Source::open(fs, archive)?;
     Ok((format, parts, dest, file))
 }
 
@@ -58,7 +59,7 @@ pub fn extract_one_into(
             return report;
         }
     };
-    job.start(file.metadata().map_or(0, |m| m.len()), 0);
+    job.start(file.len(), 0);
     let only = Only {
         parts,
         written: None,

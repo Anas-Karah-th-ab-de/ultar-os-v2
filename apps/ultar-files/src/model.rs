@@ -113,8 +113,8 @@ pub enum JobKind {
     /// Take one file (its path inside the archive) out of an archive, beside it; with the
     /// password of a locked archive.
     ExtractOne(Loc, String, Option<String>, Option<Loc>),
-    /// Pack items into a new zip of this name in a folder.
-    Pack(Vec<Loc>, Loc, String),
+    /// Pack items into a new archive of this name in a folder.
+    Pack(Vec<Loc>, Loc, String, crate::fs::archive::How),
 }
 
 /// A running job as the window shows it.
@@ -152,6 +152,8 @@ pub enum Dialog {
     /// Ask for the password of a locked archive (board ArchivePassword): the archive, the one
     /// entry to take out (`None`: everything) and whether the last password was wrong.
     Password(Loc, Option<(String, Option<Loc>)>, bool),
+    /// "Pack…" (board FilesPack): the archive's name and kind, a password, parts.
+    Pack(Box<crate::packing::Packing>),
     /// Erase and format the drive (id, name): everything on it is lost.
     Format(String, String),
     /// What an archive holds (a look into it, nothing unpacked).

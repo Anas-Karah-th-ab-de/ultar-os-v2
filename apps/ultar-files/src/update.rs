@@ -152,7 +152,9 @@ fn item_or_dialog(
     kind: &ActionKind,
     key_input: bool,
 ) -> Vec<Effect> {
-    if let Some(effects) = foreign_action(s, target, kind) {
+    let question = foreign_action(s, target, kind);
+    let question = question.or_else(|| crate::packing::action(s, target, kind));
+    if let Some(effects) = question {
         return effects;
     }
     match (target, kind) {
@@ -434,7 +436,9 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             Vec::new()
         }
         Command::Undo if !busy && s.edit.undo.can_undo() => vec![Effect::Job(JobKind::Undo)],
-        Command::Extract | Command::Compress | Command::Peek if !busy && !s.in_trash() => {
+        Command::Extract | Command::Compress | Command::Pack | Command::Peek
+            if !busy && !s.in_trash() =>
+        {
             crate::update_jobs::archive_command(s, cmd, sel)
         }
         Command::Hidden => crate::panes::toggle_hidden(s),

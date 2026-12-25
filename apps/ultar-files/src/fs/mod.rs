@@ -19,6 +19,8 @@ pub mod search;
 pub mod thumb;
 pub mod trash;
 pub mod undo;
+mod volumes;
+mod zst;
 
 pub use area::{AreaId, AREAS};
 pub use name::{check_name, free_name, MAX_NAME};

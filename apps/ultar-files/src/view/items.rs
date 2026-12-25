@@ -240,10 +240,11 @@ pub fn item_menu(s: &State) -> Menu {
 /// The entries of the item menu after the editing ones: archives, "Send to ▸", "Share with ▸",
 /// formatting a drive.
 fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
-    // an archive is unpacked into a new folder; anything can be packed into a zip
+    // an archive is unpacked into a new folder; anything can be packed, into a zip at once
     let one_archive =
         matches!(s.selected.as_slice(), [n] if crate::fs::archive::format_of(n).is_some());
     let at = items.len() - 1;
+    items.insert(at, entry(Command::Pack));
     items.insert(at, entry(Command::Compress).separated());
     if one_archive {
         items.insert(at, entry(Command::Peek));

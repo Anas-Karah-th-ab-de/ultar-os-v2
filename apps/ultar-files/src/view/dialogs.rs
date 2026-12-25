@@ -72,6 +72,7 @@ fn heading(d: &D) -> (Label, bool) {
             Label::key_with("files.password.title", &[("name", &display_name(loc))]),
             false,
         ),
+        D::Pack(p) => (super::packing::title(p), false),
         D::Format(_, name) => (
             Label::key_with("files.format.title", &[("name", name)]),
             true,
@@ -128,6 +129,7 @@ fn body(ui: &mut Ui, b: &mut Built, id: NodeId, s: &State, d: &D, fs: &Fs) -> Re
         }
         D::Properties(loc) => properties(ui, id, fs, loc, s)?,
         D::Foreign(sheet) => super::foreign::body(ui, b, id, sheet)?,
+        D::Pack(p) => super::packing::body(ui, b, id, p)?,
         D::Contents(_, listing) => {
             contents(ui, Some(b), id, listing)?;
             text(ui, id, Label::key("files.contents.beside"))?;
@@ -293,6 +295,7 @@ fn answers(d: &D) -> Answers {
             Some("files.password.open"),
             false,
         ),
+        D::Pack(_) => (Some("files.cancel"), None, Some("files.pack.go"), false),
         D::ConfirmEmpty => (
             Some("files.cancel"),
             None,

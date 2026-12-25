@@ -3,6 +3,14 @@
 use super::*;
 use ultar_ui::geom::Point;
 
+/// A choice in a dialog that is built again when it changes: it keeps the focus.
+pub(super) fn keeps_focus(target: &Target) -> bool {
+    use crate::packing::Field::{Format, Part};
+    use Target::{ForeignFolder, ForeignInternet, ForeignLan, Pack};
+    let sheet = matches!(target, ForeignInternet | ForeignLan | ForeignFolder(_));
+    sheet || matches!(target, Pack(Format | Part))
+}
+
 impl App {
     /// The names the tree shows as selected: the marked tiles (grid) or the marked rows of
     /// the table (list), in the order shown.
@@ -121,8 +129,29 @@ impl App {
         update::select(&mut self.state, names);
     }
 
-    /// "Save as": the name typed into the picker's field (kept, nothing is rebuilt).
-    pub(super) fn pick_name(&mut self, field: ultar_ui::ui::NodeId) {
+    /// The text of the field `target` changed: the search runs, a name or a password is kept
+    /// (nothing is rebuilt for it).
+    pub(super) fn typed(
+        &mut self,
+        target: &Target,
+        node: ultar_ui::ui::NodeId,
+    ) -> Vec<Effect> {
+        match target {
+            Target::Search => return self.searched(node),
+            Target::PickName => self.pick_name(node),
+            Target::Pack(field) => {
+                if let Some(Dialog::Pack(p)) = &mut self.state.dialog {
+                    p.typed(*field, self.ui.text(node).unwrap_or_default());
+                }
+                let _ = self.ui.set_error(node, None);
+            }
+            _ => {}
+        }
+        Vec::new()
+    }
+
+    /// "Save as": the name typed into the picker's field.
+    fn pick_name(&mut self, field: ultar_ui::ui::NodeId) {
         let text = self.ui.text(field).unwrap_or_default().to_owned();
         if let Some(pick) = self.state.outside.pick.as_mut() {
             pick.name = text;
@@ -157,7 +186,7 @@ impl App {
         }
     }
 
-    pub(super) fn searched(&mut self, field: ultar_ui::ui::NodeId) -> Vec<Effect> {
+    fn searched(&mut self, field: ultar_ui::ui::NodeId) -> Vec<Effect> {
         let text = self.ui.text(field).unwrap_or_default().to_owned();
         update::search(&mut self.state, &text)
     }

@@ -348,3 +348,30 @@ files.asker.camera = Camera
 files.asker.settings = Settings
 files.asker.browser = Browser
 files.asker.office-suite = Ultar Office
+# Packing with a kind, a password and parts (board FilesPack, OFFEN-PLAN 9.8b)
+files.cmd.pack = Compress…
+files.pack.one = Compress “{name}”
+files.pack.many = {count ->
+    [one] Compress one item
+   *[other] Compress {count} items
+}
+files.pack.go = Compress
+files.pack.choices = How it is compressed
+files.pack.name = Name of the archive
+files.pack.kind = Kind of archive
+files.pack.zip = ZIP
+files.pack.zip.what = Opens on every device
+files.pack.seven = 7z
+files.pack.seven.what = Smallest, takes the longest
+files.pack.tar = tar.zst
+files.pack.tar.what = Fastest, for Linux and Ultar devices
+files.pack.password = Password (optional)
+files.pack.repeat = Repeat the password
+files.pack.differ = The two passwords are not the same.
+files.pack.lock.zip = Without the password the archive cannot be opened again. The names of the files stay readable; 7z hides them too.
+files.pack.lock.seven = Without the password the archive cannot be opened again. The names of the files are hidden too.
+files.pack.lock.none = This kind has no password. Choose ZIP or 7z for one.
+files.pack.parts = Split
+files.pack.whole = Do not split
+files.pack.fat = Below 4 GB (for FAT32)
+files.pack.parts.what = The parts are called .001, .002 and so on. Open the first one to extract them.

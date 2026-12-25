@@ -368,11 +368,8 @@ impl App {
         };
         self.built.menus_for = self.state.selected.clone();
         self.shown = Some(here);
-        // the install sheet keeps the focus on the choice just changed (keyboard)
-        let choice = matches!(
-            focus,
-            Some(Target::ForeignInternet | Target::ForeignLan | Target::ForeignFolder(_))
-        );
+        // a dialog with choices keeps the focus on the one just changed (keyboard)
+        let choice = focus.as_ref().is_some_and(selection::keeps_focus);
         if let Some(n) = focus.and_then(|t| self.built.node(&t)) {
             if self.state.dialog.is_none() || choice {
                 let _ = self.ui.focus(n);
@@ -433,10 +430,7 @@ impl App {
                 {
                     self.read_selection()
                 }
-                (Some(Target::PickName), ActionKind::TextChanged) => self.pick_name(a.node),
-                (Some(Target::Search), ActionKind::TextChanged) => {
-                    effects.extend(self.searched(a.node));
-                }
+                (Some(t), ActionKind::TextChanged) => effects.extend(self.typed(t, a.node)),
                 (Some(Target::RenameField), ActionKind::Submitted)
                 | (Some(Target::DialogOk), ActionKind::Activated)
                     if self.asks_text() =>

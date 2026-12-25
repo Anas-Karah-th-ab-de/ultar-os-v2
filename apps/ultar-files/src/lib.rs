@@ -27,6 +27,7 @@ pub mod jobs;
 pub mod model;
 pub mod outer;
 pub mod overview;
+pub mod packing;
 pub mod panes;
 pub mod pick;
 pub mod service;

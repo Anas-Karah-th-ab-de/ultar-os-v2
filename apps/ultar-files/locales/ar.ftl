@@ -392,3 +392,34 @@ files.asker.camera = الكاميرا
 files.asker.settings = الإعدادات
 files.asker.browser = المتصفح
 files.asker.office-suite = Ultar Office
+# الضغط باختيار النوع وكلمة المرور والأجزاء (لوحة FilesPack، ‏OFFEN-PLAN 9.8b)
+files.cmd.pack = ضغط…
+files.pack.one = ضغط «{name}»
+files.pack.many = {count ->
+    [zero] لا عناصر للضغط
+    [one] ضغط عنصر واحد
+    [two] ضغط عنصرين
+    [few] ضغط {count} عناصر
+    [many] ضغط {count} عنصرًا
+   *[other] ضغط {count} عنصر
+}
+files.pack.go = ضغط
+files.pack.choices = طريقة الضغط
+files.pack.name = اسم الأرشيف
+files.pack.kind = نوع الأرشيف
+files.pack.zip = ZIP
+files.pack.zip.what = يُفتح على كل جهاز
+files.pack.seven = 7z
+files.pack.seven.what = الأصغر حجمًا، ويستغرق أطول وقت
+files.pack.tar = tar.zst
+files.pack.tar.what = الأسرع، لأجهزة لينكس وألتار
+files.pack.password = كلمة المرور (اختياري)
+files.pack.repeat = تكرار كلمة المرور
+files.pack.differ = كلمتا المرور غير متطابقتين.
+files.pack.lock.zip = لا يمكن فتح الأرشيف من دون كلمة المرور. تبقى أسماء الملفات مقروءة؛ أمّا 7z فيخفيها أيضًا.
+files.pack.lock.seven = لا يمكن فتح الأرشيف من دون كلمة المرور. أسماء الملفات مخفية أيضًا.
+files.pack.lock.none = هذا النوع لا يدعم كلمة مرور. اختر ZIP أو 7z لذلك.
+files.pack.parts = التقسيم
+files.pack.whole = من دون تقسيم
+files.pack.fat = أقل من 4 غيغابايت (لأقراص FAT32)
+files.pack.parts.what = تُسمّى الأجزاء ‎.001 و‎.002 وهكذا. افتح الجزء الأول لاستخراجها.

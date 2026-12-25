@@ -67,8 +67,8 @@ pub fn run(
             password.as_deref(),
             into.as_ref(),
         ),
-        JobKind::Pack(items, folder, name) => {
-            crate::fs::archive::pack(&mut job, fs, items, folder, name)
+        JobKind::Pack(items, folder, name, how) => {
+            crate::fs::archive::pack(&mut job, fs, items, (folder, name), how)
         }
         JobKind::Undo => match step {
             Some(step) => undo::apply(&mut job, fs, step, now),

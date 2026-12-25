@@ -113,9 +113,10 @@ fn ask_again(report: &Report, kind: &JobKind) -> Option<Dialog> {
 }
 
 /// "Extract" unpacks the one selected archive into a new folder beside it; "Compress" packs
-/// the selection into a zip in the folder shown, named after the one item or the folder.
+/// the selection into a zip in the folder shown, named after the one item or the folder, and
+/// "Pack…" asks for the kind of archive first.
 pub(crate) fn archive_command(s: &mut State, cmd: Command, sel: Vec<Loc>) -> Vec<Effect> {
-    use crate::fs::archive::{format_of, zip_name};
+    use crate::fs::archive::{format_of, stem, zip_name, How};
     match (cmd, sel.as_slice()) {
         (Command::Extract, [one]) if one.name().is_some_and(|n| format_of(n).is_some()) => {
             vec![Effect::Unpack(one.clone())]
@@ -123,13 +124,17 @@ pub(crate) fn archive_command(s: &mut State, cmd: Command, sel: Vec<Loc>) -> Vec
         (Command::Peek, [one]) if one.name().is_some_and(|n| format_of(n).is_some()) => {
             vec![Effect::Peek(one.clone())]
         }
-        (Command::Compress, [_, ..]) => {
-            let folder = match s.folder.name() {
-                Some(name) => name.to_owned(),
-                None => s.folder.area.dir_name(),
-            };
-            let name = zip_name(&sel, &folder);
-            vec![Effect::Job(JobKind::Pack(sel, s.folder.clone(), name))]
+        (Command::Compress | Command::Pack, [_, ..]) => {
+            let (to, shown) = (s.folder.clone(), s.folder.name());
+            let folder = shown.map_or_else(|| s.folder.area.dir_name(), str::to_owned);
+            if cmd == Command::Compress {
+                let name = zip_name(&sel, &folder);
+                return vec![Effect::Job(JobKind::Pack(sel, to, name, How::default()))];
+            }
+            let name = stem(&sel, &folder);
+            let question = crate::packing::Packing::new(sel, to, name);
+            s.dialog = Some(Dialog::Pack(Box::new(question)));
+            Vec::new()
         }
         _ => Vec::new(),
     }

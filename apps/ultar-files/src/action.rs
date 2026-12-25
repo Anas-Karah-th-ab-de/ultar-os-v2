@@ -105,6 +105,8 @@ pub enum Target {
     Share(usize),
     /// "Stop sharing" beside share `index`.
     Unshare(usize),
+    /// A field of the question "Pack…" (`files.pack`).
+    Pack(crate::packing::Field),
 }
 
 /// Commands of the context menus and shortcuts.
@@ -162,6 +164,8 @@ pub enum Command {
     ShareWith,
     /// Show the items whose name begins with a dot, or hide them again (Ctrl+H).
     Hidden,
+    /// Pack the selected items: ask for the kind of archive, a password, parts.
+    Pack,
 }
 
 /// Menu id of the first device in the submenu of "Send to device" (device `i` is
@@ -177,7 +181,7 @@ pub const SHOW_IN_FOLDER: u32 = 900;
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 25] = [
+    pub const ALL: [Command; 26] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -203,6 +207,7 @@ impl Command {
         Command::Pin,
         Command::ShareWith,
         Command::Hidden,
+        Command::Pack,
     ];
 
     /// Menu item id.
@@ -243,6 +248,7 @@ impl Command {
             Command::Pin => "files.cmd.pin",
             Command::ShareWith => "files.cmd.share",
             Command::Hidden => "files.cmd.hidden",
+            Command::Pack => "files.cmd.pack",
         }
     }
 }

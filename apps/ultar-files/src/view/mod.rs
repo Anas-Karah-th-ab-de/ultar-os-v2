@@ -8,6 +8,7 @@ mod glance;
 mod items;
 mod outer;
 mod overview;
+mod packing;
 mod sides;
 mod window;
 

@@ -348,3 +348,30 @@ files.asker.camera = Kamera
 files.asker.settings = Einstellungen
 files.asker.browser = Browser
 files.asker.office-suite = Ultar Office
+# Packen mit Art, Kennwort und Teilen (Tafel FilesPack, OFFEN-PLAN 9.8b)
+files.cmd.pack = Packen…
+files.pack.one = „{name}“ packen
+files.pack.many = {count ->
+    [one] Ein Element packen
+   *[other] {count} Elemente packen
+}
+files.pack.go = Packen
+files.pack.choices = Wie gepackt wird
+files.pack.name = Name des Archivs
+files.pack.kind = Art des Archivs
+files.pack.zip = ZIP
+files.pack.zip.what = Öffnet auf jedem Gerät
+files.pack.seven = 7z
+files.pack.seven.what = Am kleinsten, braucht am längsten
+files.pack.tar = tar.zst
+files.pack.tar.what = Am schnellsten, für Linux und Ultar-Geräte
+files.pack.password = Kennwort (freiwillig)
+files.pack.repeat = Kennwort wiederholen
+files.pack.differ = Die beiden Kennwörter sind verschieden.
+files.pack.lock.zip = Ohne das Kennwort lässt sich das Archiv nicht mehr öffnen. Die Namen der Dateien bleiben lesbar; 7z verbirgt auch sie.
+files.pack.lock.seven = Ohne das Kennwort lässt sich das Archiv nicht mehr öffnen. Auch die Namen der Dateien sind verborgen.
+files.pack.lock.none = Diese Art kennt kein Kennwort. Dafür ZIP oder 7z wählen.
+files.pack.parts = Aufteilen
+files.pack.whole = Nicht aufteilen
+files.pack.fat = Unter 4 GB (für FAT32)
+files.pack.parts.what = Die Teile heißen .001, .002 und so weiter. Zum Entpacken den ersten öffnen.
