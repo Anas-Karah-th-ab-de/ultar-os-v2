@@ -318,7 +318,7 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
 | Eine Android-App mit der echten Laufzeit: Der Lauf mit dem Gerätepaket fand zwei Kernfehler (N-119, N-120), sie sind behoben; der Lauf danach steht aus | OFFEN-PLAN 3.1 |
 | Eine Android-App startet in 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht; im Fenstertitel steht der Paketname | OFFEN-PLAN 2.23 |
-| Programme mit Qt 6 bleiben beim ersten Malen stehen (N-144); die Behebung ist gebaut, ihr Lauf steht aus | OFFEN-PLAN 2.19 |
+| Linux-Programme mit Qt 6 bleiben beim ersten Malen stehen (N-144); die Behebung ist gebaut, ihr Lauf steht aus | OFFEN-PLAN 2.20 |
 | Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
 | Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
 | Drucken: nur gegen einen Ersatzdrucker geprüft | OFFEN-PLAN 11.20 |
