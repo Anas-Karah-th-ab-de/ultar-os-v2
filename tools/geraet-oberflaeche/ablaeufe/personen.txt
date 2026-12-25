@@ -175,9 +175,45 @@ kennwort
 root? MADE-APP: local :: for i in $(seq 60); do grep MADE-APP /tmp/made.txt && break; sleep 1; done; cat /tmp/made.txt
 merke app (local\.\S+) :: cat /tmp/made.txt
 app {app}
-pause 5
+warte Erfassen und ändern :: 90
+klick Erfassen und ändern
+warte Tabelle einlesen :: 60
 foto app
-lies
+# b) eine Tabelle einlesen: zwei Zeilen passen, die vierte nicht, für den Lieferanten hat die App kein Feld
+klick =Tabelle einlesen
+warte personen-lager.csv :: 60
+klick personen-lager.csv
+klick =Auswählen
+warte 2 neue Einträge :: 60
+da bleiben weg: 4
+da kein Feld: Lieferant
+foto einlesen
+klick =Übernehmen
+warte 2 Einträge übernommen :: 60
+da Schraube M4
+# ein zweites Mal kommt nichts doppelt
+klick =Tabelle einlesen
+warte personen-lager.csv :: 60
+klick personen-lager.csv
+klick =Auswählen
+warte Keine neuen Einträge :: 60
+da 2 Einträge gibt es schon
+klick =Schließen
+# c) scannen: ohne Kamera sagt sie das (am G1 mit einer USB-Kamera einen Strichcode vorhalten, sonst ebenso)
+klick Mit der Kamera scannen
+warte Es ist keine Kamera angeschlossen :: 60
+foto scannen
+# d) als Tabelle in die Dokumente legen
+klick Tabelle (.xlsx)
+warte Speichern :: 60
+foto ablegen
+klick =Dokumente
+klick =Speichern
+warte Gespeichert: :: 60
+root? PERSONEN gebaut: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh gebaut
+foto fertig
+neu
+root for a in $(ulaunch list | awk -F'\t' '$1 ~ /^local\./ {print $1}' | sort -u); do ulaunch uninstall $a; done; rm -rf /data/ultar/probe-bau /tmp/made.txt; find /data/ultar/areas/documents -maxdepth 1 -name '*.xlsx' -exec rm {} +
 
 == aufraeumen Alles wieder weg
 anmelden
