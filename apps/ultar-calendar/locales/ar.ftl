@@ -98,28 +98,36 @@ calendar.remind.day = في اليوم نفسه الساعة 9:00
 calendar.remind.day_before = في اليوم السابق الساعة 9:00
 calendar.remind.other = بوقت خاص
 calendar.remind.minutes = {count ->
+    [zero] عند البداية
     [one] قبل دقيقة
     [two] قبل دقيقتين
     [few] قبل {count} دقائق
+    [many] قبل {count} دقيقة
    *[other] قبل {count} دقيقة
 }
 calendar.remind.hours = {count ->
+    [zero] عند البداية
     [one] قبل ساعة
     [two] قبل ساعتين
     [few] قبل {count} ساعات
+    [many] قبل {count} ساعة
    *[other] قبل {count} ساعة
 }
 calendar.remind.days = {count ->
+    [zero] عند البداية
     [one] قبل يوم
     [two] قبل يومين
     [few] قبل {count} أيام
-   *[other] قبل {count} يوماً
+    [many] قبل {count} يوماً
+   *[other] قبل {count} يوم
 }
 calendar.remind.weeks = {count ->
+    [zero] عند البداية
     [one] قبل أسبوع
     [two] قبل أسبوعين
     [few] قبل {count} أسابيع
-   *[other] قبل {count} أسبوعاً
+    [many] قبل {count} أسبوعاً
+   *[other] قبل {count} أسبوع
 }
 
 calendar.fault.title = اكتب عنواناً.
@@ -133,6 +141,7 @@ calendar.file.title = مواعيد من «{name}»
 calendar.file.from = من {name}
 calendar.file.events = المواعيد في الملف
 calendar.file.take = {count ->
+    [zero] لا مواعيد للإضافة
     [one] إضافة الموعد
     [two] إضافة موعدين
     [few] إضافة {count} مواعيد
@@ -141,22 +150,28 @@ calendar.file.take = {count ->
 }
 calendar.file.apply = تطبيق
 calendar.file.more = {count ->
+    [zero] ولا مواعيد أخرى
     [one] وموعد آخر
     [two] وموعدان آخران
     [few] و{count} مواعيد أخرى
-   *[other] و{count} موعداً آخر
+    [many] و{count} موعداً آخر
+   *[other] و{count} موعد آخر
 }
 calendar.file.cancelled = {count ->
+    [zero] لم يُلغَ أي موعد.
     [one] أُلغي موعد واحد: سيُحذف من تقويمك.
     [two] أُلغي موعدان: سيُحذفان من تقويمك.
     [few] أُلغيت {count} مواعيد: ستُحذف من تقويمك.
-   *[other] أُلغي {count} موعداً: ستُحذف من تقويمك.
+    [many] أُلغي {count} موعداً: ستُحذف من تقويمك.
+   *[other] أُلغي {count} موعد: ستُحذف من تقويمك.
 }
 calendar.file.refused = {count ->
+    [zero] قُرئت كل المواعيد.
     [one] تعذّرت قراءة موعد واحد.
     [two] تعذّرت قراءة موعدين.
     [few] تعذّرت قراءة {count} مواعيد.
-   *[other] تعذّرت قراءة {count} موعداً.
+    [many] تعذّرت قراءة {count} موعداً.
+   *[other] تعذّرت قراءة {count} موعد.
 }
 calendar.file.unreadable = هذا ليس ملف تقويم، أو أنه تالف.
 calendar.file.empty = لا مواعيد في هذا الملف.

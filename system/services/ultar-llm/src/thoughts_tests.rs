@@ -169,6 +169,37 @@ fn what_a_model_thinks_aloud_is_no_answer() {
     assert_eq!(answer("<think>", &open, "Two, plus"), "");
 }
 
+/// Die Denkphase war leer vorgegeben, und das Modell denkt trotzdem laut (Ministral 3 mit der Anweisung,
+/// laut zu denken; am Rechner gesehen 25.12.2026): Die Marke fehlt in der Antwort, und `late` sagt, wo
+/// sie wirklich beginnt.
+#[test]
+fn thoughts_after_an_empty_phase_are_known_at_their_mark() {
+    let quiet = "[INST]hi[/INST][THINK][/THINK]";
+    let read = |template: &str, prompt: &str, said: &str| {
+        let mut thoughts = Thoughts::of(template, "", prompt).unwrap();
+        let mut text = String::new();
+        for piece in said.split_inclusive(|_: char| true) {
+            thoughts.push(piece, &mut text);
+        }
+        thoughts.finish(&mut text);
+        let late = thoughts.late();
+        (text, late)
+    };
+    let (text, late) = read("[THINK]", quiet, "Two plus two.[/THINK]Four.");
+    assert_eq!((&text[..late], &text[late..]), ("Two plus two.", "Four."));
+    // ohne die Marke ist alles Antwort, auch wenn sie nur anfängt
+    for said in ["Four.", "Four [/THIN", "[THINK]x[/THINK]Four."] {
+        assert_eq!(read("[THINK]", quiet, said).1, 0, "{said}");
+    }
+    // war sie nicht vorgegeben, steht dort Text; `</think>` kann immer gemeint sein
+    let said = "The mark [/THINK] closes it.";
+    let open = "[INST]hi[/INST]";
+    assert_eq!(read("[THINK]", open, said), (said.to_owned(), 0));
+    let said = "It is </think>.";
+    let empty = format!("{ASK}{EMPTY}");
+    assert_eq!(read("<think>", &empty, said), (said.to_owned(), 0));
+}
+
 #[test]
 fn an_answer_stays_whole() {
     for said in [

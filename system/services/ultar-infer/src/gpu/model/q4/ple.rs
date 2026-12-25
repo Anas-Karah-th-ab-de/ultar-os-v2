@@ -2,7 +2,7 @@
 //! Puffer), Token-Einbettung und N-Gramm-Zeilen per Hash (`q4rows.comp`), Gate und Conv mit Verlauf
 //! (`ple.comp`).
 
-use super::{dev, wr, GpuModel, Opts, Q4Gpu, D, MAXN, PD, SNAPN};
+use super::{dev, wr, GpuModel, Opts, Q4Gpu, D, PD, SNAPN};
 use crate::gguf::Gguf;
 use crate::model::{PleLayer, Qwen4Desc};
 use crate::vk::kernels::RowsPar;
@@ -66,7 +66,13 @@ pub(crate) struct PleGpu {
 }
 
 impl PleGpu {
-    pub(super) fn new(ctx: &Ctx, g: &Gguf, q: &Qwen4Desc, opts: &Opts) -> VkResult<PleGpu> {
+    pub(super) fn new(
+        ctx: &Ctx,
+        g: &Gguf,
+        q: &Qwen4Desc,
+        opts: &Opts,
+        cols: u32,
+    ) -> VkResult<PleGpu> {
         let wd = q.hc as u64 * D as u64;
         let (tab, win, rp, k, rowb) = Self::table(ctx, g, q)?;
         let kern = q.ple_conv_kernel.max(1) as u32;
@@ -88,15 +94,15 @@ impl PleGpu {
             kern,
             dil,
             bufs: PleBufs {
-                pe: dev(ctx, PD as u64)?,
-                pk: dev(ctx, wd)?,
-                pv: dev(ctx, D as u64)?,
-                pkn: dev(ctx, wd)?,
-                pqn: dev(ctx, wd)?,
-                pg: dev(ctx, wd)?,
-                pnd: dev(ctx, wd)?,
+                pe: dev(ctx, PD as u64, cols)?,
+                pk: dev(ctx, wd, cols)?,
+                pv: dev(ctx, D as u64, cols)?,
+                pkn: dev(ctx, wd, cols)?,
+                pqn: dev(ctx, wd, cols)?,
+                pg: dev(ctx, wd, cols)?,
+                pnd: dev(ctx, wd, cols)?,
             },
-            th: ctx.buffer((opts.ctx as u64 + MAXN as u64) * 4, MemKind::Device)?,
+            th: ctx.buffer((opts.ctx as u64 + cols as u64) * 4, MemKind::Device)?,
             st: ctx.buffer(st_len.max(1) * 4, MemKind::Device)?,
             hist: match opts.snapshots {
                 true => Some(ctx.buffer(st_len.max(1) * 4 * SNAPN as u64, MemKind::Device)?),
@@ -180,7 +186,7 @@ impl GpuModel<'_> {
     }
 
     /// Token-Einbettung (schreibt den Tokenverlauf), hc Kopien in die Stroeme, N-Gramm-Zeilen
-    pub(super) fn rec_q4_rows(&self, rec: &mut Recorder, q: &Q4Gpu, n: u32) -> VkResult<()> {
+    pub(crate) fn rec_q4_rows(&self, rec: &mut Recorder, q: &Q4Gpu, n: u32) -> VkResult<()> {
         let (b, p) = (&self.b, &q.ple);
         let (tok, pos) = (b.io.tok.addr, b.io.st.addr);
         rec.mark("Embedding");
@@ -219,8 +225,9 @@ impl GpuModel<'_> {
         let (pb, wd, rows) = (&p.bufs, q.hc * D, n * q.hc);
         let res = q.bufs.res.addr;
         rec.mark("PLE");
-        self.mv(rec, &w.key, pb.pe.addr, PD, None, pb.pk.addr, wd, n, false)?;
-        self.mv(rec, &w.value, pb.pe.addr, PD, None, pb.pv.addr, D, n, false)?;
+        self.wide_ready(rec, (pb.pe.addr, PD), PD, n)?;
+        self.mv_cols(rec, &w.key, pb.pe.addr, (pb.pk.addr, wd), n)?;
+        self.mv_cols(rec, &w.value, pb.pe.addr, (pb.pv.addr, D), n)?;
         rec.barrier();
         k.rmsnorm_grouped(
             rec,

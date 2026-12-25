@@ -226,6 +226,12 @@ fn was_ein_modell_laut_denkt_kommt_nicht_als_antwort() {
     assert_eq!(said(quiet), ("echo: vier".to_owned(), 2));
     let form = json!({"response_format": {"type": "json_object"}});
     assert_eq!(said(form), ("{\"answer\":\"echo: vier\"}".to_owned(), 2));
+    // es denkt trotzdem laut, ohne die Marke davor: was vor der Schlussmarke stand, war gedacht
+    let stubborn = json!({
+        "messages": [{"role": "user", "content": "vier (stubborn)"}],
+        "chat_template_kwargs": {"enable_thinking": false},
+    });
+    assert_eq!(said(stubborn).0, "echo: vier (stubborn)");
     // als Strom, Stück für Stück
     let reply = s.ask("vier", true);
     let deltas = reply.lines().filter_map(|line| {

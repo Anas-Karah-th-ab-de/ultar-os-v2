@@ -6,7 +6,7 @@
 use crate::model::assistant::Question;
 use crate::model::signs::Signs;
 use crate::model::{Mobile, Screen};
-use ultar_bus::messages::account_local::{LocalUsers, RemovedAccounts};
+use ultar_bus::messages::account_local::{LocalUsers, RemovedAccounts, UserKind};
 use ultar_bus::messages::agent::Answer;
 use ultar_bus::messages::audio::MicState;
 use ultar_bus::messages::mesh;
@@ -130,6 +130,8 @@ impl Others {
         }
         while let Some(list) = next(&self.accounts) {
             m.status.session.accounts = list.users.len();
+            let admins = list.users.iter().filter(|u| u.kind == UserKind::Administrator);
+            m.status.session.first = admins.min_by_key(|u| u.uid).map(|u| u.name.clone());
             changed = true;
         }
         changed | self.helper.poll(m, tr)

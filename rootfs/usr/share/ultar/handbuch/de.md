@@ -64,7 +64,7 @@ Es ist immer eine Person angemeldet, und jede hat ihr Eigenes: Dateien, App-Date
 
 Anlegen: Einstellungen › Benutzer › „Benutzer hinzufügen“; das bestätigt ein Verwalter.
 
-Wechseln: Schnelleinstellungen › „Ein/Aus“ › „Benutzer wechseln“ oder „Abmelden“. Das System nennt die offenen Apps und beendet sie; eine App mit Ungespeichertem fragt vorher. Danach stehen am Anmeldebildschirm alle Konten. Am Handy steht „Abmelden“ unter „Ein/Aus“, sobald es ein zweites Konto gibt; speichere dort vorher.
+Wechseln: Schnelleinstellungen › „Ein/Aus“ › „Benutzer wechseln“ oder „Abmelden“. Das System nennt die offenen Apps und beendet sie; eine App mit Ungespeichertem fragt vorher. Danach stehen am Anmeldebildschirm alle Konten. Am Handy steht „Abmelden“ unter „Ein/Aus“, sobald es ein zweites Konto gibt. Apps mit Ungespeichertem kommen dort eine nach der anderen nach vorn und fragen, auch vor Neustart und Ausschalten; oben kannst du „Bleiben“ oder „Trotzdem abmelden“ wählen.
 
 Sperren ist etwas anderes: Deine Apps bleiben offen, und nur du kannst entsperren. Andere melden sich an, nachdem du dich abgemeldet hast.
 
@@ -637,7 +637,7 @@ Erinnerung: „Erinnere mich in 30 Minuten an den Anruf bei der Bank“ legt ein
 
 Mit dem App-Builder prüfst du ein App-Projekt (Ordner mit `ultar-app.toml` und einem Ordner `payload`), baust daraus ein mit deinem eigenen Entwicklerschlüssel signiertes .uap-Paket und installierst es zum Testen auf diesem Gerät. „Prüfen“ nennt jeden Fehler des Projekts in Worten, bevor etwas gebaut wird.
 
-Bekannte Grenze: Das Fenster des App-Builders ist gebaut, aber noch nicht auf echter Hardware gestartet; „Zum Testen installieren“ ist nur gegen einen nachgestellten Starter geprüft.
+Bekannte Grenze: Das Fenster des App-Builders ist gebaut, aber noch nicht auf echter Hardware gestartet; „Zum Testen installieren“ ist unter Linux mit dem echten Starter geprüft.
 
 Apps nach deinem Wunsch baut der Helfer für dich aus Vorlagen; das steht im Abschnitt „Der Helfer baut dir eine App“.
 
@@ -650,7 +650,7 @@ Sag dem Helfer, welche App du brauchst, etwa „eine App für meine Kundentermin
 
 1. Wunsch nennen, zum Beispiel „Bau mir eine App für meine Aufgaben mit Kosten“. Der Helfer legt das Projekt in Dokumente/Apps an und sagt dir, welche Tabellen, Felder und Bildschirme es hat.
 2. Fehlt etwas, sag es: Der Helfer erweitert die App Schritt für Schritt. Jeder Schritt wird geprüft; passt er nicht, ändert sich nichts und der Helfer sagt dir den Grund. „Nimm das zurück“ macht die letzte Änderung rückgängig.
-3. Bauen und zum Testen installieren: beides fragt dich vorher im Systemdialog.
+3. Bauen und zum Testen installieren: beides fragt dich vorher im Systemdialog. Hat an diesem Gerät schon jemand anderes eine App mit demselben Namen gebaut, sagt er dir das und schlägt einen anderen Namen vor; beide Apps bleiben nebeneinander.
 
 Die App läuft wie jede andere in ihrer eigenen Zelle, ohne Netz; ihre Einträge bleiben in ihrem eigenen Datenbereich, und Dokumente (PDF, Tabelle) speichert sie dort, wo du es im Fenster „Dateien“ auswählst. Der Helfer setzt Apps nur aus fertigen, geprüften Bausteinen zusammen: Listen, Tabellen, Formulare, Suche, Filter, Summen, Lagerbuchungen, Kalender, Dokumente. Was kein Baustein kann, sagt er dir ehrlich.
 

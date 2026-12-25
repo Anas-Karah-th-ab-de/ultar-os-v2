@@ -119,3 +119,33 @@ fn all_apps_lists_every_app_by_name() {
         .windows(2)
         .all(|w| w[0].id.to_lowercase() <= w[1].id.to_lowercase()));
 }
+
+/// A phone from before it told people apart: what lies in no person's folder becomes the first
+/// administrator's, but never takes the place of something they have.
+#[test]
+fn what_was_kept_before_people_were_told_apart_is_taken_over_once() {
+    let dir = std::env::temp_dir().join(format!("ultar-mobile-adopt-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let before = dir.join("default");
+    let put = |at: PathBuf, text: &str| {
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, text).unwrap();
+    };
+    let has = |at: &str| std::fs::read_to_string(dir.join(at)).ok();
+    put(before.join("home"), "old");
+    put(before.join("figure"), "old");
+    put(dir.join("anas/home"), "his");
+    for nobody in ["default", "../x", ""] {
+        assert!(!adopt(Some(&dir), nobody), "{nobody:?}");
+    }
+    assert_eq!(has("default/home").as_deref(), Some("old"));
+    assert!(adopt(Some(&dir), "anas"));
+    assert_eq!(has("anas/home").as_deref(), Some("his"), "his own stays");
+    assert_eq!(has("anas/figure").as_deref(), Some("old"));
+    assert!(!before.exists() && !adopt(Some(&dir), "anas"));
+    // somebody without anything yet gets all of it
+    put(before.join("home"), "old");
+    assert!(adopt(Some(&dir), "leila"));
+    assert_eq!(has("leila/home").as_deref(), Some("old"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -2242,6 +2242,20 @@ test = "platform/ultar-desktop/tests/e2e_session.rs, platform/ultar-lock-core/sr
 boards = "LoginByName:1"
 note = "Entwurf Welle 4; only while the accounts are not listed (users.list_on_login)"
 
+[action."mobile.leaving.anyway"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/leaving.rs, platform/ultar-mobile/src/app_leave.rs"
+test = "platform/ultar-mobile/tests/{sign_out,people_e2e}.rs"
+boards = "CompactLeaving:1"
+note = "Entwurf Welle 4"
+
+[action."mobile.leaving.stay"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/leaving.rs, platform/ultar-mobile/src/app_leave.rs"
+test = "platform/ultar-mobile/tests/{sign_out,people_e2e}.rs"
+boards = "CompactLeaving:1"
+note = "Entwurf Welle 4"
+
 [action."mobile.power.cancel"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/app.rs"
@@ -2396,6 +2410,41 @@ status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
 boards = "BackupSetup:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.build"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.check"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.install"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.project"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs"
+boards = "BuilderNameTaken:1"
+note = "Entwurf Welle 4"
+
+[action."appbuilder.rename"]
+status = "ok"
+impl = "apps/ultar-appbuilder/src/{view,state,kit,package}.rs"
+test = "apps/ultar-appbuilder/tests/flow.rs, tools/werkstatt-e2e/tests/names.rs"
+boards = "BuilderNameTaken:1"
 note = "Entwurf Welle 4"
 
 [action."kit.code"]

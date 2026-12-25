@@ -248,6 +248,42 @@ fn the_buttons_of_the_window_start_their_step() {
     }
 }
 
+/// The way out of a name that is somebody else's here: a button with the name offered; a project
+/// that is not from the kit is its maker's to change. (The whole way: `tools/werkstatt-e2e`.)
+#[test]
+fn a_name_that_is_taken_shows_a_way_out() {
+    use ultar_ui::widgets::Label;
+    let mut ui = ultar_ui::ui::Ui::new(
+        ultar_ui::paint::PaintEnv::new(ultar_i18n::Lang::En, ultar_ui::tokens::ThemeKind::Dark),
+        ultar_ui::tokens::InputMode::Pointer,
+        ultar_ui::Size::new(960.0, 640.0),
+        ultar_appbuilder::i18n::translator(ultar_i18n::Lang::En),
+    )
+    .unwrap();
+    let mut s = State::default();
+    s.set_project("/documents/Apps/lager");
+    assert_eq!(s.act(Target::Rename), None, "nothing is offered");
+    for (offer, hint) in [("Lager 2", false), ("", true)] {
+        s.phase = Phase::Failed(AppError::NameTaken {
+            name: "Lager".into(),
+            offer: offer.into(),
+        });
+        let built = view::build(&mut ui, &s).unwrap();
+        let said: Vec<Label> = ui.a11y_tree().into_iter().filter_map(|n| n.name).collect();
+        assert!(said.iter().any(|l| format!("{l:?}").contains("name-taken")));
+        assert_eq!(said.contains(&Label::key("appbuilder.error.name-taken.id")), hint);
+        let button = built.node(Target::Rename);
+        assert_eq!(button.and_then(|id| click(&mut ui, &built, id)).is_some(), !hint);
+    }
+    assert_eq!(s.act(Target::Rename), None);
+    s.phase = Phase::Failed(AppError::NameTaken {
+        name: "Lager".into(),
+        offer: "Lager 2".into(),
+    });
+    let work = Command::Rename("/documents/Apps/lager".into(), "Lager 2".into());
+    assert_eq!(s.act(Target::Rename), Some(work));
+}
+
 /// OFFEN-PLAN 11.13: the window is built anew after every step; the keyboard stays on the button
 /// the person used, also when it was disabled while the step ran.
 #[test]

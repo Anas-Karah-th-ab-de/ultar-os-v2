@@ -357,16 +357,49 @@ pub fn read(text: &str) -> Option<(Layout, Vec<String>)> {
 /// The file of `user` in the state folder `dir` (`None` without a folder or a plain name).
 pub fn file(dir: Option<&Path>, user: Option<&str>) -> Option<PathBuf> {
     let dir = dir?;
-    let user = user.unwrap_or("default");
+    let user = user.unwrap_or(NOBODY);
     id_ok(user).then(|| dir.join(user).join("home"))
+}
+
+/// The folder of a phone that does not know whose home screen it shows: before it told people
+/// apart, or without an account.
+const NOBODY: &str = "default";
+/// Most files taken over from [`NOBODY`].
+const MAX_OWN: usize = 64;
+
+fn is_account(user: &str) -> bool {
+    user != NOBODY && user.starts_with(|c: char| c.is_ascii_lowercase()) && id_ok(user)
 }
 
 /// Deletes what is kept for `user` (their account was removed).
 pub fn forget(dir: Option<&Path>, user: &str) {
-    let account = user.starts_with(|c: char| c.is_ascii_lowercase()) && id_ok(user);
-    if let Some(dir) = dir.filter(|_| account) {
+    if let Some(dir) = dir.filter(|_| is_account(user)) {
         let _ = std::fs::remove_dir_all(dir.join(user));
     }
+}
+
+/// What the phone kept in [`NOBODY`] becomes `user`'s, the first administrator – like the files and
+/// the apps' data (`ultar-launcher`, `people`) –, as far as they have nothing of the kind. `true`:
+/// something did.
+pub fn adopt(dir: Option<&Path>, user: &str) -> bool {
+    let Some(dir) = dir.filter(|_| is_account(user)) else {
+        return false;
+    };
+    let (before, own) = (dir.join(NOBODY), dir.join(user));
+    let Ok(entries) = std::fs::read_dir(&before) else {
+        return false;
+    };
+    let mut any = false;
+    for entry in entries.flatten().take(MAX_OWN) {
+        let to = own.join(entry.file_name());
+        let file = entry.file_type().is_ok_and(|t| t.is_file());
+        if file && std::fs::symlink_metadata(&to).is_err() {
+            let made = std::fs::create_dir_all(&own);
+            any |= made.and_then(|()| std::fs::rename(entry.path(), &to)).is_ok();
+        }
+    }
+    let _ = std::fs::remove_dir_all(before);
+    any
 }
 
 /// Reads the arrangement of `file` (`None`: none kept or not readable).

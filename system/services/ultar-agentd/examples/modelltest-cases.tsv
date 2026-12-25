@@ -1,15 +1,18 @@
+# ar
 اكتم الصوت	mute	true
 ارفع الصوت إلى 70	set_volume	70
 شغّل الواي فاي	wifi	true
 كم نسبة البطارية؟	battery	
 ما هي عاصمة فرنسا؟	-|web_lookup	
 ما التطبيقات المثبتة؟	list_apps	
+# en
 set the volume to 30	set_volume	30
 turn bluetooth off	bluetooth	false
 how full is my disk?	storage	
 take a screenshot	screenshot	
 what is 12 times 12?	calculate|-	
 which network am I on?	network_status	
+# de
 Schalte den Flugmodus ein	airplane	true
 Sperr den Bildschirm	lock	
 Welche Benachrichtigungen habe ich?	notifications	

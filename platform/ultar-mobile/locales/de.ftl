@@ -109,12 +109,17 @@ mobile.power.off = Ausschalten
 mobile.power.lock = Bildschirm sperren
 mobile.power.sign_out = Abmelden
 mobile.power.sign_out.title = Abmelden?
-mobile.power.sign_out.text = Diese Apps werden beendet. Speichere vorher, was du behalten willst.
+mobile.power.sign_out.text = Diese Apps werden beendet. Eine App mit Ungespeichertem fragt vorher.
 mobile.power.sign_out.more = {count ->
     [one] und eine weitere App
    *[other] und {count} weitere Apps
 }
 mobile.power.cancel = Abbrechen
+mobile.leaving.open = „{name}“ ist noch offen
+mobile.leaving.stay = Bleiben
+mobile.leaving.sign_out = Trotzdem abmelden
+mobile.leaving.restart = Trotzdem neu starten
+mobile.leaving.off = Trotzdem ausschalten
 mobile.mesh.choose = Auf anderem Gerät weitermachen
 mobile.mesh.choose.hint = Eine App unter „Zuletzt verwendet“ gedrückt halten und nach oben wischen, um diese Liste zu öffnen. Dort wird vor dem Öffnen gefragt.
 mobile.mesh.target.state = öffnet an derselben Stelle

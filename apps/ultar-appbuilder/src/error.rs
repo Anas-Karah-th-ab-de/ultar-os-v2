@@ -73,6 +73,15 @@ pub enum AppError {
     NoLauncher,
     /// The launcher refused the package (untrusted key or missing right).
     Refused,
+    /// No administrator agreed to the installation.
+    Declined,
+    /// Somebody else built an app of this name on this device.
+    NameTaken {
+        /// What this app is called.
+        name: String,
+        /// What to call it instead (empty: its maker decides).
+        offer: String,
+    },
     /// The kit's runtime (`ultar-appkit-run`) is not beside the App-Builder.
     NoRuntime,
 }
@@ -91,6 +100,8 @@ impl AppError {
             Self::NotChecked => "appbuilder.error.not-checked",
             Self::NoLauncher => "appbuilder.error.no-launcher",
             Self::Refused => "appbuilder.error.refused",
+            Self::Declined => "appbuilder.error.declined",
+            Self::NameTaken { .. } => "appbuilder.error.name-taken",
             Self::NoRuntime => "appbuilder.error.no-runtime",
         }
     }

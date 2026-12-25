@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use super::model::{GpuModel, Opts};
+use super::model::{GpuModel, Opts, MAXN, WIDE};
 use crate::gguf::Gguf;
 use crate::tokenizer::Tokenizer;
 use crate::vk::{Ctx, VkResult, Weights};
@@ -100,17 +100,41 @@ pub fn bench(m: &mut GpuModel, label: &str, runs: usize, bs: u32, reps: u32) -> 
     Ok(())
 }
 
-/// Profil eines Decode-Schritts (Marken je Abschnitt), Mittel ueber `steps` Schritte
+/// Profile (Marken je Abschnitt), Mittel ueber `steps` Schritte: Decode-Schritt, dann (ein Zehntel so oft) ein
+/// Prompt-Block mit 256 und mit 16 Spalten
 pub fn profile(ctx: &Ctx, g: &Gguf, w: &Weights, opts: Opts, steps: u32) -> VkResult<()> {
     let mut o = opts;
     o.profile = true;
     let mut m = GpuModel::new(ctx, g, w, o)?;
     m.reset()?;
     m.prefill(&bench_ids(32, 3), 16)?;
+    profile_steps(&mut m, "Decode-Schritt", steps, |m| {
+        m.decode(1, 1, &|_| false).map(|_| ())
+    })?;
+    for n in [WIDE, MAXN] {
+        let ids = bench_ids(n as usize, 5);
+        if m.blocks(&ids, n).len() != 1 {
+            continue; // dieses Modell rechnet keine breiten Bloecke
+        }
+        m.reset()?;
+        profile_steps(&mut m, &format!("Prompt-Block {n} Token"), steps.div_ceil(10), |m| {
+            m.prefill(&ids, n).map(|_| ())
+        })?;
+    }
+    Ok(())
+}
+
+/// Fuehrt `step` mehrmals aus und druckt die mittlere Zeit je Abschnitt
+fn profile_steps(
+    m: &mut GpuModel,
+    title: &str,
+    steps: u32,
+    mut step: impl FnMut(&mut GpuModel) -> VkResult<()>,
+) -> VkResult<()> {
     let mut acc: Vec<(&'static str, f64)> = vec![];
     let mut tot = 0.0;
     for _ in 0..steps {
-        m.decode(1, 1, &|_| false)?;
+        step(m)?;
         tot += m.last_gpu_ms;
         for (l, t) in &m.last_profile {
             match acc.iter_mut().find(|(a, _)| a == l) {
@@ -121,7 +145,7 @@ pub fn profile(ctx: &Ctx, g: &Gguf, w: &Weights, opts: Opts, steps: u32) -> VkRe
     }
     let s = steps as f64;
     println!(
-        "Profil Decode-Schritt (Mittel ueber {steps} Schritte, Grafikzeit {:.2} ms):",
+        "Profil {title} (Mittel ueber {steps}, Grafikzeit {:.2} ms):",
         tot / s
     );
     for (l, t) in acc {

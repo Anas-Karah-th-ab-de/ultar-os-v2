@@ -37,7 +37,7 @@ fn drawn(runs: &str) -> Vec<u8> {
     let mut x = 300;
     for (i, run) in runs.bytes().enumerate() {
         let wide = usize::from(run - b'0') * 6;
-        if i % 2 == 0 {
+        if i.is_multiple_of(2) {
             for y in 160..560 {
                 gray[y * w + x..y * w + x + wide].fill(20);
             }
