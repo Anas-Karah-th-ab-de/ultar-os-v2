@@ -680,8 +680,9 @@ impl Host {
 
     /// When [`Host::tick`] has something to do next (ms on the clock it is given): an
     /// unanswered command, the turns of a scan, a name request, a connection or pairing that
-    /// may time out. `None`: nothing is due - the stack thread can sleep until a packet or a
-    /// wish comes (4.2b).
+    /// may time out, a controller to ask again. `None`: nothing is due - the stack thread can
+    /// sleep until a packet or a wish comes (4.2b). What is due and past is done by a tick: a
+    /// time that stayed would keep the thread running.
     pub fn next_due(&self) -> Option<u64> {
         let mut due: Vec<u64> = Vec::new();
         if let Some((_, t)) = self.tx.cmd_sent {
@@ -696,11 +697,13 @@ impl Host {
         if let Some((_, t)) = self.name_busy {
             due.push(t + NAME_MS);
         }
-        if let Some((_, _, t)) = self.want {
-            due.push(t + CONNECT_MS);
-        } else if !self.queued.is_empty() {
-            due.push(self.now);
+        match self.want {
+            // (one that has its link ends with the link or its pairing)
+            Some((a, _, t)) if !self.connected(&a) => due.push(t + CONNECT_MS),
+            None if !self.queued.is_empty() => due.push(self.now),
+            _ => {}
         }
+        due.extend(self.pause_ends());
         due.extend(
             self.links
                 .iter()

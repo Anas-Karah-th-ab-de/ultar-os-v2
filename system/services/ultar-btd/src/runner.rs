@@ -30,8 +30,9 @@ pub const MAX_BURST: usize = 64;
 pub const MAX_FAILURES: usize = 16;
 
 /// Longest sleep of the stack thread when nothing is due (a safety net, not a poll: the
-/// controller's packets and the service's wishes wake it at once).
-pub const IDLE_MAX: Duration = Duration::from_secs(10);
+/// controller's packets and the service's wishes wake it at once). The Ultar kernel looks at a
+/// wait again after 1, 3, 7, 15 … s by itself: ten seconds each time were 24 wake-ups a minute.
+pub const IDLE_MAX: Duration = Duration::from_secs(60);
 /// The service is told of a first change at once and of the further ones together, this long (ms)
 /// after: a scan changes the snapshot many times a second.
 pub const TELL_EVERY: u64 = 500;
