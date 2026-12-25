@@ -28,7 +28,11 @@ pub const POLICY: &str = r#"
 [[rule]]
 identity = "system.printd"
 register = ["print"]
-call = ["sysdialog.print"]
+call = ["sysdialog.print", "settings.get"]
+
+[[rule]]
+identity = "system.settingsd"
+register = ["settings"]
 
 [[rule]]
 identity = "system.sysdialog"
@@ -44,7 +48,13 @@ identity = "app.other"
 call = []
 "#;
 
-pub const IDS: [&str; 4] = ["system.printd", "system.sysdialog", "app.pdf", "app.other"];
+pub const IDS: [&str; 5] = [
+    "system.printd",
+    "system.settingsd",
+    "system.sysdialog",
+    "app.pdf",
+    "app.other",
+];
 
 /// What the printer got: the operation, the request's attributes and the document.
 pub type Got = (u16, ipp::Response, Vec<u8>);

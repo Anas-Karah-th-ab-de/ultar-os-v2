@@ -26,11 +26,15 @@ publish   = ["settings.changed", "settings.pending", "settings.pending_resolved"
 subscribe = ["devices.capabilities", "session.state", "account.removed"]
 call      = ["sysdialog.authenticate"]
 
-# Device service: offers `devices` and publishes its two topics.
+# Device service: offers `devices` and publishes its topics. It asks the person whether a device on a USB4 port may
+# have PCIe (notify.post, its own pressed buttons, withdrawn when the device is pulled); a yes counts only
+# while somebody is signed in (session.state) and the screen is unlocked (lock.state).
 [[rule]]
-identity = "system.devd"
-register = ["devices"]
-publish  = ["devices.capabilities", "devices.driver_state"]
+identity  = "system.devd"
+register  = ["devices"]
+publish   = ["devices.capabilities", "devices.driver_state", "devices.external_state"]
+subscribe = ["session.state", "lock.state", "notify.invoked"]
+call      = ["notify.post", "notify.dismiss", "notify.take_invoked"]
 
 # Update service: offers `update` and is the only one that may publish the
 # progress topic (nobody else can fake "installing" or "restart needed").
@@ -259,11 +263,12 @@ call     = ["account.setup", "account.user_create", "account.users_list"]
 # init (init.shutdown: the pseudo method init itself asks for), locks the
 # screen before sleep and asks the system dialog when others are signed in.
 [[rule]]
+# It follows the energy mode (power.mode, power.auto_saver.*) and has init give it to the kernel.
 identity  = "system.powerd"
 register  = ["power"]
 publish   = ["power.state", "power.actions"]
-subscribe = ["session.state"]
-call      = ["init.power", "init.shutdown", "lock.lock", "sysdialog.authenticate"]
+subscribe = ["session.state", "settings.changed", "settings.person"]
+call      = ["init.power", "init.energy", "init.shutdown", "lock.lock", "sysdialog.authenticate", "settings.get"]
 
 # Session service (820): offers `session`, publishes who is signed in,
 # checks accounts with the authentication service, locks the screen for
@@ -272,14 +277,16 @@ call      = ["init.power", "init.shutdown", "lock.lock", "sysdialog.authenticate
 # their sessions end at its end, with a warning before (notify.post).
 # One person at a time (docs/architecture/adr-personen.md): before it names a new person it has
 # the launcher put their files and app data in place (launcher.person_front), and when somebody
-# leaves it has their apps ended (launcher.person_end). launcher.session is the right to say
-# whose files are shown (a pseudo method the launcher asks for): this service and nobody else.
+# leaves it has their apps ended (launcher.person_end). While nobody is signed in no app starts;
+# only of a device without any account it says so (launcher.person_none). launcher.session is the
+# right to say whose files are shown (a pseudo method the launcher asks for): this service and
+# nobody else.
 [[rule]]
 identity  = "system.sessiond"
 register  = ["session"]
 publish   = ["session.state"]
 subscribe = ["account.users", "settings.changed", "launcher.person_wanted"]
-call      = ["auth.users", "lock.lock", "account.session", "account.users_list", "settings.get", "notify.post", "launcher.person_front", "launcher.person_end", "launcher.session"]
+call      = ["auth.users", "lock.lock", "account.session", "account.users_list", "settings.get", "notify.post", "launcher.person_front", "launcher.person_end", "launcher.person_none", "launcher.session"]
 
 # Notification service (821): offers `notify` and publishes its topics.
 [[rule]]
@@ -340,9 +347,10 @@ register  = ["timestamp"]
 # app hands the job's data over through a pipe. The apps with a print dialog may print: PDF
 # reader, editor, document, spreadsheet, picture viewer – nobody else.
 [[rule]]
+# It reads what the person set for printing (printers.*).
 identity  = "system.printd"
 register  = ["print"]
-call      = ["sysdialog.print"]
+call      = ["sysdialog.print", "settings.get"]
 
 # Task service (860, docs/integration/ultar-tasks.md, OFFEN-PLAN 11.22): offers `tasks` to the
 # task manager. It reads the process view itself; asks the launcher which apps run and ends or
@@ -355,12 +363,6 @@ call      = ["sysdialog.print"]
 identity  = "system.taskd"
 register  = ["tasks"]
 call      = ["launcher.list", "launcher.stop", "launcher.start", "init.status", "init.control", "init.tasks", "sysdialog.authenticate"]
-
-# The calendar app: its owner's events.
-[[rule]]
-identity  = "app.calendar"
-call      = ["calendar.day", "calendar.add", "calendar.edit", "calendar.remove", "calendar.range", "calendar.get", "calendar.put", "calendar.skip", "calendar.import", "calendar.all"]
-subscribe = ["calendar.changed"]
 
 # Audio service (823): offers `audio`, publishes its state. `audio.level` (the microphone's
 # level while Settings or the shell watch it, `audio.watch_level`) is taken by nobody else.
@@ -421,7 +423,8 @@ register  = ["ocr"]
 [[rule]]
 identity  = "system.netd"
 register  = ["net", "vpn"]
-publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in", "net.wifi_cards"]
+publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in", "net.wifi_cards",
+             "net.hotspot"]
 subscribe = ["vpn.state", "settings.changed", "power.state"]
 call      = ["settings.get"]
 
@@ -847,6 +850,13 @@ subscribe = ["launcher.opening"]
 call      = ["sysdialog.permission", "launcher.take_opening", "launcher.show_file", "audio.play"]
 
 [[rule]]
+# apps/ultar-calendar/ultar-app.toml
+identity  = "app.calendar"
+subscribe = ["calendar.changed", "launcher.opening"]
+call      = ["calendar.range", "calendar.get", "calendar.put", "calendar.skip", "calendar.remove",
+             "calendar.import", "calendar.all", "launcher.take_opening"]
+
+[[rule]]
 # apps/ultar-camera/ultar-app.toml
 identity  = "app.camera"
 call      = ["camera.prepare", "launcher.start", "audio.prepare_mic"]
@@ -947,25 +957,26 @@ identity  = "app.settings"
 subscribe = ["security.state", "settings.changed", "settings.pending", "settings.pending_resolved",
              "settings.write_state", "reader.state", "devices.capabilities", "devices.driver_state",
              "modem.summary", "display.outputs", "audio.state", "power.state", "audio.level", "net.wifi",
-             "net.wifi_cards", "net.ipv6", "net.wired_sign_in", "vpn.state", "net.state", "bluetooth.state",
-             "net.ipv4_trial", "account.users", "account.state", "launcher.locales", "launcher.opening",
-             "foreign.changed", "foreign.progress", "agent.reach", "agent.activity", "voice.state",
-             "llmcloud.state", "agent.state", "model.state", "ssh.state", "mesh.state",
+             "net.wifi_cards", "net.hotspot", "net.ipv6", "net.wired_sign_in", "vpn.state", "net.state",
+             "bluetooth.state", "net.ipv4_trial", "account.users", "account.state", "launcher.locales",
+             "launcher.opening", "foreign.changed", "foreign.progress", "agent.reach", "agent.activity",
+             "voice.state", "llmcloud.state", "agent.state", "model.state", "ssh.state", "mesh.state",
              "mesh.handoff_progress", "apptest.state"]
 call      = ["settings.history", "settings.undo", "settings.list", "settings.get", "settings.set",
              "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback",
              "devices.rescan", "update.offline", "update.apply", "devices.identity", "modem.imei",
              "display.identify", "display.detect", "display.apply", "display.keep", "display.revert",
-             "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs",
-             "audio.set_input", "audio.app_streams", "audio.set_app_volume", "audio.watch_level",
-             "audio.mic_apps", "audio.routes", "audio.set_call_device", "audio.set_app_output",
-             "audio.forget_mic", "camera.apps", "camera.forget", "net.networks", "net.join", "net.disconnect",
-             "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "net.set_wifi",
-             "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices",
-             "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair",
-             "bluetooth.forget", "net.set_ipv4", "net.join_hidden", "net.saved", "net.set_auto_connect",
-             "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "net.rules", "net.set_rule", "net.app_rules",
-             "net.set_app_rule", "net.rates", "net.leave", "net.set_ipv6", "net.join_sign_in",
+             "display.add_profile", "display.remove_profile", "audio.set_volume", "audio.set_mute",
+             "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "audio.app_streams",
+             "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.routes",
+             "audio.set_call_device", "audio.set_app_output", "audio.forget_mic", "camera.apps",
+             "camera.forget", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known",
+             "vpn.import", "vpn.set", "vpn.remove", "net.set_wifi", "net.set_airplane", "net.scan",
+             "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect",
+             "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "net.join_hidden",
+             "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4",
+             "net.rules", "net.set_rule", "net.app_rules", "net.set_app_rule", "net.rates", "net.leave",
+             "net.set_hotspot", "net.hotspot_password", "net.set_ipv6", "net.join_sign_in",
              "net.set_wired_sign_in", "account.status", "account.sign_in", "account.sign_out",
              "account.create", "account.set_server", "account.set_service", "account.change_password",
              "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list",

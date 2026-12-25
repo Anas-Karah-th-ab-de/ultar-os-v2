@@ -917,6 +917,8 @@ fn main() {
                     listen.port()
                 );
             }
+            // (deprecated for want of a post-quantum key exchange; aws-lc-rs would bring C into the static build)
+            #[allow(deprecated)]
             let _ = rustls::crypto::ring::default_provider().install_default();
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)

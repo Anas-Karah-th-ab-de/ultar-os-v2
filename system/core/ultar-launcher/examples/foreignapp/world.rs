@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::foreign::{Progress, Step};
 use ultar_bus::messages::launcher::AppStatus;
+use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{Broker, Call, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_launcher::config::Config;
@@ -23,6 +24,8 @@ use ultar_sys::cell::PROC;
 
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 pub const WORK: &str = "/tmp/fa";
+/// The apps' own data: on the disk, as on a device (in memory there are other rules for links).
+pub const APP_DATA: &str = "/data/appdata";
 /// The compositor socket where the bridge looks for it (its default).
 const UI_DIR: &str = "/run/ultar/ui";
 const FOREIGN_ROOT: &str = "/data/foreign";
@@ -47,7 +50,7 @@ pub struct Args {
     pub hand: bool,
     /// The app attacks its cell.
     pub attack: bool,
-    /// The language of the title bars.
+    /// The language of the programs and of the title bars.
     pub lang: String,
 }
 
@@ -136,7 +139,7 @@ fn config_text(groups: bool) -> String {
     format!(
         "uid_first = 20000\nuid_last = 20009\nsystem_view = [\"/bin\"]\nshares = [\"{UI_DIR}\"]\n\
          accept_missing = [{accept}]\nmax_running = 4\nstop_grace_ms = 3000\n\
-         [paths]\nstate_dir = \"{WORK}/state\"\ndata_root = \"{WORK}/appdata\"\ncell_root = \"{WORK}/cells\"\n{group}\
+         [paths]\nstate_dir = \"{WORK}/state\"\ndata_root = \"{APP_DATA}\"\ncell_root = \"{WORK}/cells\"\n{group}\
          system_keys = \"{WORK}/keys/system\"\nstore_keys = \"{WORK}/keys\"\n\
          compositor_rights = \"{WORK}/share/compositor-apps.toml\"\noutput_socket = \"{WORK}/out.sock\"\n\
          foreign_runtime = \"{FOREIGN_ROOT}/linux\"\nforeign_bridge = \"{WORK}/bridge\"\n"
@@ -148,7 +151,6 @@ fn layout(bin: &Path) -> std::io::Result<()> {
         ("", 0o755),
         ("keys/system", 0o755),
         ("state", 0o700),
-        ("appdata", 0o700),
         ("cells", 0o700),
         ("share", 0o755),
         ("bridge", 0o755),
@@ -156,6 +158,7 @@ fn layout(bin: &Path) -> std::io::Result<()> {
     ] {
         dir(&Path::new(WORK).join(path), mode)?;
     }
+    dir(Path::new(APP_DATA), 0o700)?;
     dir(Path::new(UI_DIR), 0o755)?;
     dir(Path::new(SOURCES), 0o755)?;
     let (_, system) = ultar_pkg::keygen();
@@ -262,6 +265,8 @@ impl World {
         said().map_err(|e| format!("output {e}"))?;
         let broker = broker()?;
         let launcher = open_launcher(&args.bin, args.groups)?;
+        // the programs in the language of the test, as the person's setting gives it to them
+        launcher.follow_setting("region.language", &SettingValue::Text(args.lang.clone()));
         let life = serve_launcher(&launcher);
         let (stop_dialog, asked) = (
             Arc::new(AtomicBool::new(false)),
@@ -383,7 +388,7 @@ impl World {
     }
 
     pub fn app_data(&self) -> PathBuf {
-        Path::new(WORK).join("appdata").join(self.id())
+        Path::new(APP_DATA).join(self.id())
     }
 
     /// The processes of the app's cell (its memory group, or by name without groups).

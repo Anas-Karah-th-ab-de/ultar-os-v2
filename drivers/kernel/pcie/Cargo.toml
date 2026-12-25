@@ -1,0 +1,16 @@
+[package]
+name = "ultar-pcie"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "PCI Express logic for the Ultar kernel: hot-plug slots, enumerating what was plugged in (buses, windows, BARs, payload size) and PCIe errors (AER) - pure, no_std, over a configuration space the host tests simulate"
+
+[lib]
+name = "ultar_pcie"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

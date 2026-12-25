@@ -1,0 +1,16 @@
+[package]
+name = "ultar-hda"
+version = "0.1.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "HDA codecs of displays (HDMI, DisplayPort) as pure logic: what a monitor plays (ELD), the way of the sound to it"
+publish = false
+
+[lib]
+name = "ultar_hda"
+path = "src/lib.rs"
+
+[dependencies]
+
+[workspace]

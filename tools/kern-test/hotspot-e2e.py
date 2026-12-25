@@ -3,7 +3,10 @@
 internet over, on the Ultar kernel. Two played cables (gespielt.py): `a` at eth0 is a home network with the internet behind it,
 `g` at eth1 has guests, who are played, too. What a guest is told is one half, what the home network saw the other.
 
-   hotspot-e2e.py <esp.img>        last line `HOTSPOT: ALLES OK` or `HOTSPOT: FEHLER …`"""
+   hotspot-e2e.py <esp.img>            the kernel, set by hand (kartentest)
+   hotspot-e2e.py --dienst <esp.img>   the same through the network service (dienstetest --hotspot), with addresses and names
+                                       from it, and a third cable that has a router already
+                                       last line `HOTSPOT: ALLES OK` or `HOTSPOT: FEHLER …`"""
 import importlib.util
 import os
 import struct
@@ -138,6 +141,62 @@ def told(at, a, phone):
     right(said == ("teilen=aus", "") or said == ("teilen=aus", "nichts"), "and the device says so", said)
 
 
+def dienst():
+    """Everything a guest does, from its first question on, with the system's own service."""
+    with tempfile.TemporaryDirectory() as work:
+        a = gespielt.Net("a", "192.0.2", work, {"wo.example": "192.0.2.77", "ultar.code-craft.tech": FAR})
+        g, c = gespielt.Guests("g", work), gespielt.Net("c", "198.51.100", work, way_out=False)
+        a.tcp = {80: lambda d: b"a", 443: lambda d: b"", 53: lambda d: struct.pack(">H", len(n := a.names(d[2:]))) + n}
+        a.udp[7] = lambda d: b"a"
+        phone, tablet = gespielt.Device(g, 1), gespielt.Device(g, 2)
+        m = gespielt.boot(sys.argv[2], [a, g, c], work, memory=2048)
+
+        def stage(word, seconds=120):
+            m.until(f"HOTSPOT: {word}", seconds)
+            m.until("\n", 2)
+            said = [x for x in m.text.splitlines() if x.startswith(f"HOTSPOT: {word}")]
+            right(said, f"the service: {word}", "; ".join(x for x in m.text.splitlines() if "DIENSTE:" in x)[-400:])
+            return (said or [""])[0]
+
+        try:
+            m.text = ""
+            m.say("/bin/dienstetest --bin /bin --work /tmp/dienste --group-root /sys/fs/cgroup --hotspot")
+            stage("fremd", 300)
+            c.packet(gespielt.udp("0.0.0.0", "255.255.255.255", 68, 67, b"\1" * 300))
+            right(not any(s[3] == 67 for s in c.seen), "no second router where there is one")
+            m.say("weiter")
+            said = stage("an")
+            right(said.split()[2:] == ["eth1", MINE + "/24"], "on, with an address nobody around has", said)
+            right(phone.lease(name=b"Telefon") and phone.ip.startswith("10.42.0."), "a guest gets an address", phone.ip)
+            right(tablet.lease(name=b"Tablet") and tablet.ip != phone.ip, "the next one another", tablet.ip)
+            named = [phone.router, phone.options.get(6), phone.options.get(1)]
+            right(named == [MINE, gespielt.ip(MINE), gespielt.ip("255.255.255.0")], "with router and name server", named)
+            said = stage("gaeste")
+            right(said.endswith("Telefon,Tablet"), "the service knows them by name", said)
+            got = phone.name("wo.example"), phone.name("wo.example", by_tcp=True), phone.name("gibt.es.nicht")
+            right(got == ("192.0.2.77", "192.0.2.77", 3), "names", got)
+            right("wo.example" in a.asked and phone.name("wo.example", a.router) is None, "asked by the device, not by the guest")
+            got = phone.fetch(FAR, 80), tablet.ask(FAR, 7), tablet.fetch(a.base + ".9", 80, seconds=1)
+            right(got == (b"a", b"a", None), "the internet, and nothing of the home", got)
+            m.say("weiter")
+            stage("lan")
+            got = tablet.fetch(a.base + ".9", 80)
+            right(got == b"a", "the home as well, as the person said", got)
+            m.say("weiter")
+            stage("aus")
+            got = phone.fetch(FAR, 80, seconds=1), phone.lease(seconds=1), phone.name("wo.example", MINE)
+            right(got == (None, False, None), "off: no way, no address, no names", got)
+            m.say("weiter")
+            m.until("DIENSTE: ALLES OK", 60)
+            right("DIENSTE: ALLES OK" in m.text, "the services' own checks", m.text[-600:])
+            right(not a.damaged and not g.damaged, "every checksum is right", a.damaged[:1] + g.damaged[:1])
+            right("PANIK" not in m.all and "] verweigert" not in m.all and "kernel panic" not in m.all, "no panic")
+        finally:
+            m.p.kill()
+            if wrong:
+                print(m.all[-3000:])
+
+
 def main():
     with tempfile.TemporaryDirectory() as work:
         a, g = gespielt.Net("a", "192.0.2", work), gespielt.Guests("g", work)
@@ -162,9 +221,9 @@ def main():
             m.p.kill()
             if wrong:
                 print(m.all[-3000:])
-    print("HOTSPOT: " + ("FEHLER " + "; ".join(wrong) if wrong else "ALLES OK"))
-    return bool(wrong)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    dienst() if sys.argv[1] == "--dienst" else main()
+    print("HOTSPOT: " + ("FEHLER " + "; ".join(wrong) if wrong else "ALLES OK"))
+    sys.exit(bool(wrong))

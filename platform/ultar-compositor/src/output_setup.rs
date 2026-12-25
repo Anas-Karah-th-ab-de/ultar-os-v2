@@ -6,7 +6,7 @@ use crate::output::SCALE_STEP_MILLI;
 use crate::output::{DisplayMode, Layout, Output, Placement, MAX_SCALE_MILLI, MIN_SCALE_MILLI};
 use std::collections::BTreeSet;
 use ultar_surface::proto::{
-    Arrangement, OutputDetails, OutputId, OutputMode, Setup, SetupRefusal, Transform,
+    Arrangement, OutputDetails, OutputId, OutputMode, OutputPicture, Setup, SetupRefusal, Transform,
 };
 
 /// Largest distance of an output's corner from the origin (logical points).
@@ -53,7 +53,16 @@ impl Layout {
             preferred: modes.first().copied().unwrap_or(current),
             current,
             modes,
+            picture: d.picture,
         })
+    }
+
+    /// What the display `hal` can do with its picture, as the backend says now.
+    pub fn set_picture(&mut self, hal: u32, picture: OutputPicture) {
+        let id = self.by_hal(hal).map(|o| o.id);
+        if let Some(d) = id.and_then(|id| self.details.get_mut(&id)) {
+            d.picture = picture;
+        }
     }
 
     /// Checks a setup against the connected outputs; nothing changes.

@@ -13,12 +13,23 @@ import collections, os, random, re, shutil, struct, subprocess, sys
 vorher, protokoll, d, pruefer = sys.argv[1:5]
 zahl = int(sys.argv[5]) if len(sys.argv) > 5 else 80
 FLUSH, FUA, DISCARD, ANFANG = 1, 2, 4, 1 << 20  # die Partition beginnt bei 1 MiB (gptimg.py)
+STARTER = 805  # Benutzer des Starters am Gerät (rootfs/etc/ultar/ids.toml)
 rnd = random.Random(int(os.environ.get("SAAT", "1")))
 teil, baum = os.path.join(d, "teil.img"), os.path.join(d, "baum")
 
 
 def lauf(*befehl):
     return subprocess.run(befehl, capture_output=True, text=True, errors="replace")
+
+
+def uebernehmen():
+    """Als root gibt debugfs jedem Eintrag seinen Besitzer zurück. Der Starter nimmt nur Ordner, die ihm gehören: hier dem,
+    der nachsieht. (Ohne root gehört ihm ohnehin alles.)"""
+    if os.geteuid() == 0:
+        for ordner, _, dateien in os.walk(baum):
+            for name in [ordner, *(os.path.join(ordner, d) for d in dateien)]:
+                if os.lstat(name).st_uid == STARTER:
+                    os.lchown(name, 0, -1)
 
 
 def nachsehen(bild):
@@ -33,6 +44,7 @@ def nachsehen(bild):
     shutil.rmtree(baum, ignore_errors=True)
     os.mkdir(baum)
     lauf("debugfs", "-R", f"rdump /lt {baum}", teil)
+    uebernehmen()
     vermerk = os.path.join(baum, "lt", "people", "state")
     text = open(vermerk).read() if os.path.exists(vermerk) else ""
     phase = (re.findall(r"^(front|out|in) ", text, re.M) or ["kein Vermerk"])[0]

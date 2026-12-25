@@ -151,8 +151,20 @@ fn transfers(items: &[(u8, &[u8])]) {
         if control & 0x40 != 0 {
             events.reset();
         }
+        if control & 0x20 != 0 {
+            // another picture format is chosen in the middle of a stream
+            let kinds = [uvc::Kind::Mjpeg, uvc::Kind::Yuy2, uvc::Kind::Nv12];
+            let kind = kinds[usize::from(control >> 6) % 3];
+            frames.begin(kind, (u16::from(control & 0x1f) * 2, 16));
+        }
         frames.put(b, control & 2 == 0);
-        let _ = frames.ready.take();
+        if let Some(picture) = frames.ready.take() {
+            assert!(uvc::usable(&picture), "a picture of {} octets nobody can use", picture.len());
+        }
+        if let Some(p) = uvc::raw::read(b) {
+            let colours = p.ycbcr();
+            assert_eq!(colours.len(), usize::from(p.width) * usize::from(p.height) * 3);
+        }
         let _ = (hci::out(b), hub::descriptor(b, control & 4 != 0));
         let _ = (bot::csw(b, 7, 512), bot::capacity(b), bot::sense_key(b));
         let _ = (ecm::mac(b), ecm::notice(control >> 4, b));

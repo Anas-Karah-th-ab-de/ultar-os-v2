@@ -445,6 +445,24 @@ pub enum Request {
         /// The colour filter (`accessibility.colour_filter`).
         filter: super::ColourFilter,
     },
+    /// The brightness of an output's display (needs [`Rights::OUTPUT_CONFIG`]: the display service
+    /// passes `display.<id>.brightness` on). Only where [`super::OutputPicture::brightness`] says it
+    /// can be set.
+    ConfigureBrightness {
+        /// The output.
+        output: OutputId,
+        /// 0 to 1000.
+        permille: u16,
+    },
+    /// The colours of an output's display (needs [`Rights::OUTPUT_CONFIG`]: the display service works
+    /// `display.<id>.color_profile` out): every pixel shown there goes through the map. What
+    /// programs capture does not.
+    ConfigureColour {
+        /// The output.
+        output: OutputId,
+        /// `None`: pictures are shown as they are.
+        map: Option<Box<super::ColourMap>>,
+    },
     /// A short flash over the whole output, for the visual alert (needs [`Rights::SHELL`]:
     /// the shell asks for it when a notification alerts and `accessibility.visual_alert`
     /// is on). Answered by nothing; the flash goes by itself after `ms`.
@@ -612,6 +630,8 @@ impl Request {
             Request::ConfigureVisual { .. } => 56,
             Request::VisualAlert { .. } => 57,
             Request::ConfigureLook { .. } => 58,
+            Request::ConfigureBrightness { .. } => super::picture::BRIGHTNESS,
+            Request::ConfigureColour { .. } => super::picture::COLOUR,
             Request::ConfigureIdle(_) => 62,
             Request::ConfigureWindows(_) => 63,
             Request::KeepAwake { .. } => super::behaviour::KEEP_AWAKE,
@@ -902,7 +922,7 @@ impl Request {
                 w.u32(surface.0);
                 shape.encode(w);
             }
-            _ => {}
+            other => super::picture::encode(other, w),
         }
     }
 

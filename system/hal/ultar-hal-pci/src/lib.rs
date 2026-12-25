@@ -38,7 +38,7 @@ pub use kamera::{Wanted, CAM_PENDING, MAX_PICTURE};
 pub use netz::{MAX_FRAME, NET_PENDING};
 pub use npu::NPU_PENDING;
 pub use port::PORT_WORDS;
-pub use ton::{MAX_SOUND_IO, SND_PENDING};
+pub use ton::{Held, MAX_SOUND_IO, SND_PENDING};
 pub use wlan::{WLAN_MAX_RECORD, WLAN_PENDING};
 
 use std::fs::{File, OpenOptions};

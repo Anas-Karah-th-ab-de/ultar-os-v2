@@ -18,26 +18,28 @@ with a document of their own: `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-se
 | Service | Crate (bin) | uid | Bus name | What is real | Kernel right / group |
 |---|---|---|---|---|---|
 | power | `system/services/ultar-powerd` | 819 | `power` | battery/charger/temperature (`power.state`), sleep only where the kernel offers `mem` (screen locked first, fail closed), restart/power off through `init.power` (ordered shutdown), administrator dialog when others are signed in; torch (`power.torch`) and the vibration motor (`power.vibrate`, only `system.calld`, each pulse at most 5 s and ended by the kernel) through files `ultar-devd-seat` gives to group 819 | – |
-| session | `system/services/ultar-sessiond` | 820 | `session` | signed-in people, person in front, switch (lock first), sign out (lock first), kept in `/run` across crashes, drops removed accounts | – |
-| notifications | `system/services/ultar-notifyd` | 821 | `notify` | numbered notifications with ≤ 3 buttons, sender identity, buttons back to the sender only, limits (64 open, 30/min/sender) | – |
-| calendar | `system/services/ultar-calendard` | 822 | `calendar` | events per person (checked file, atomic), day view for the shell, add/edit/remove for `app.calendar` (`calendar.edit` keeps the id; no such app is shipped yet) | – |
+| session | `system/services/ultar-sessiond` | 820 | `session` | the person in front – one at a time (`architecture/adr-personen.md`): sign out and switch lock first, end the person's apps (`launcher.person_end`), then anybody with an account may sign in; a new person is told (`session.state`) only when the launcher put their files in place (`launcher.person_front`); kept in `/run` across crashes, drops removed accounts | – |
+| notifications | `system/services/ultar-notifyd` | 821 | `notify` | numbered notifications with ≤ 3 buttons, sender identity, buttons back to the sender only, limits (64 open, 30/min/sender); what came in one person's session goes with them and is there again when they come back, what the device itself says is for all; a removed account's go | – |
+| calendar | `system/services/ultar-calendard` | 822 | `calendar` | events per person (checked file, atomic; a removed account's are deleted), day view for the shell, add/edit/remove for `app.calendar` (`calendar.edit` keeps the id; no such app is shipped yet) | – |
 | contacts | `system/services/ultar-contactsd` | 847 | `contacts` | contacts per person (checked file, atomic), list/get/add/update/remove for `app.phone`, list only for `system.foreign`; `docs/integration/ultar-contactsd.md` | – |
 | document signing | `system/services/ultar-docsign` (`ultar-docsignd`) | 853 | `docsign` | each person's signing key (ECDSA P-256, made at their first yes), PAdES signature over a hash from `app.pdf` only after `sysdialog.doc_sign`; `docs/integration/ultar-docsign.md` | – |
 | time stamps | `system/services/ultar-docsign` (`ultar-stampd`) | 879 | `timestamp` | the way of a time stamp request (RFC 3161) from `docsignd` to the provider entered in `timestamp.toml` (delivered empty: never started); judges nothing, holds nothing; `docs/integration/ultar-docsign.md` | – (network to the provider) |
 | printing | `system/services/ultar-print` (`ultar-printd`) | 854 | `print` | printers the person added (IPP Everywhere, home network only), jobs from `app.pdf` as a pipe, each after `sysdialog.print`; `docs/integration/ultar-print.md` | – (network to the home network) |
 | developer access switch | `system/services/ultar-sshd` (`ultar-sshd schalter`) | 850 | `ssh` | follows `sharing.ssh`; switching on and every change of the key list only after `sysdialog.authenticate` V2 with a checked grant, switching off without a question; `ssh.state` → `security.state` → lock screen; `docs/integration/ssh.md` (OFFEN-PLAN 7.6) | – |
 | audio | `system/services/ultar-audiod` | 823 | `audio` | the sound server (mixer, streams, microphone, outputs): `docs/integration/ultar-audiod.md` | `sound`, group 830 |
-| media | `system/services/ultar-mediad` | 824 | `media` | media session (heartbeat 30 s), lock-screen buttons to the player | – |
+| media | `system/services/ultar-mediad` | 824 | `media` | media session (heartbeat 30 s; it ends when the person leaves), lock-screen buttons to the player | – |
 | screenshot | `platform/ultar-captured` | 825 | `capture` | reads an output from the compositor (`ui.capture`), PNG into the person's `Pictures`, owned by them, links never followed | `file_admin` |
 | network | `system/services/ultar-netd` | 826 | `net`, `vpn` | wired link + speed, Wi-Fi radio, airplane mode (rfkill), wish restored; Wi-Fi networks (WPA2-Personal supplicant, DHCP, DNS, saved, reconnect) and the WireGuard VPN: section 3; rules per network and per app, names per network (`netz-ton-mehrfach.md`) | `net_admin`, group 831 |
 | network sign-in | `system/services/ultar-eapd` | 877 | `eap` | 802.1X: speaks EAP and TLS with the server behind the access point or switch; sleeps until the network service asks: `docs/integration/netz-anmeldung.md` | – (`netz = "aus"`) |
+| test mode for one's own applications | `system/services/ultar-apptestd` | 880 | `apptest` | asks an administrator, holds the gate, the journal and every connection; the tool runs as `ultar-apptest-cell` in a process without network, files or rights; sleeps until Settings or the helper asks: `docs/integration/ultar-prueffreigabe.md` | – (`netz = "an"`) |
 | Bluetooth | `system/services/ultar-btd` | 827 | `bluetooth` | presence, radio switch (rfkill), wish restored; own host stack: scan, pair (system dialog), bonds, connect, HID keyboards/mice (section 3) | `net_admin`, group 831 |
-| removable drives | `system/services/ultar-volumed` | 828 | `volumes` | FAT/exFAT/ext4 of removable disks mounted for the person in front (`nosuid,nodev,noexec`, FAT files owner-only), eject (refused while busy), mount an ejected drive again (`volumes.mount`, only one it ejected for the person in front), pulled drives detached | `mount`, group 832 |
+| removable drives | `system/services/ultar-volumed` | 828 | `volumes` | FAT/exFAT/ext4 of removable disks mounted for the person in front (`nosuid,nodev,noexec`, FAT files owner-only), eject (refused while busy), mount an ejected drive again (`volumes.mount`, only one it ejected for the person in front), pulled drives detached; an encrypted drive one person opened with its password is closed when they leave | `mount`, group 832 |
 | display | `platform/ultar-displayd` | 817 | `display` | see below (w5/svc) | – |
 | accounts | `system/services/ultar-accountd` | 818 | `account` | see below (w5/svc) | `file_admin` |
 | credentials | `system/services/ultar-auth` (`ultar-authd`) | 813 | `auth` | shell work + `update_user`/`remove_user` | – |
 
-Start on demand (`wake`, `idle_stop = 60`): `calendard`, `captured`, `contactsd`, `docsignd`, `stampd`; `printd` with `idle_stop = 120`; the others run all the time.
+Start on demand (`wake`, `idle_stop`): 20 services, the list with what wakes them in `architecture/dienste-bei-bedarf.md`; those
+that keep something for a person also wake when an account is removed (`topic:account.removed`). The others run all the time.
 
 Accessibility: settings keys `accessibility.*` (20 keys in the schema, among them `large_text`, `high_contrast`,
 `screen_reader`, `on_screen_keyboard`, `mono_audio`, `reduce_motion`, `zoom`) – read/written with `settings.*`,
@@ -277,6 +279,39 @@ of the same client while one waits keeps the first "before"; another client gets
 hot-plug → previous arrangement and modes back (`RevertedTimeout`/`RevertedHotplug`). `ConfirmOutputs{serial}`.
 At most 4 setups queued. The display service counts as a system client (reserved slots).
 
+**The picture of a display** (`picture.rs`, OFFEN-PLAN 4.15). All of it is a setting that displayd follows at once,
+without "Keep?":
+
+| Setting | What happens |
+|---|---|
+| `display.<id>.brightness` (0–100) | `ConfigureBrightness` → the compositor asks its backend → HAL (`FBIO_ULTAR_BRIGHTNESS`, `ultar-hal-gfx/src/fblight.rs`) → the kernel driver: DDC/CI over the wires the EDID came from (`intel-display.md`). Offered where `display.outputs` says `brightness`. |
+| `display.<id>.color_profile` | `""`: pictures go out as they are (taken as sRGB). `own`: from the primaries and gamma of the EDID. Any other word: a profile that was added. |
+| `display.night_light.*` | `night.rs`: 1700–6500 K from sunset to sunrise, between two times or always. It comes and goes over half an hour, a small step a minute. Sunset is worked out (`sun.rs`) for the city of `datetime.timezone.name`; nothing is asked of a position. A zone without a known city takes the two times of the plan. |
+
+- **Whose brightness counts.** A display nobody has set one for keeps its own; displayd writes that value into the
+  setting, so the slider starts where the display is (before, it said 80 % whatever the monitor showed). What was set
+  is sent once – when the display comes, when the setting changes. A monitor that rounds, or whose own buttons are
+  used later, is not argued with. (Decision of the session of 24.12.2026, the owner can change it.)
+- **Colours.** displayd works out one matrix (light to light) and three curves (`colour.rs`) and sends them as
+  `ConfigureColour`; the compositor (`ultar-compositor/src/colour.rs`) runs every changed pixel through tables on its
+  way to the display. What programs capture stays as they drew it. White stays the display's white (relative
+  colorimetric). Without a profile and without night light nothing is worked out.
+- **Profiles** (`icc.rs`): ICC versions 2 and 4 of displays with a matrix and curves (`curv`, `para`), with the
+  correction for the graphics card (`vcgt`) that calibration programs leave. Profiles that hold only tables (LUT) are
+  refused with their own code. A profile is a file from outside: at most 256 KiB, every offset checked, read again at
+  every start; the id is its name cleaned for a file name (`/data/ultar/displays/<id>.icc`, at most 32).
+- **HDR.** `display.outputs` says `hdr` only when the display takes the PQ curve (EDID, HDR block) **and** the picture
+  has more than eight bits for each colour. Every frame buffer of this system has eight (`XRGB8888`), and PQ in eight
+  bits shows bands, so `hdr` is `false` everywhere today; both halves are reported to displayd, and the switch appears
+  by itself where a driver offers a deeper plane.
+
+**Contract for the Settings app and the shell.** `display.outputs`: `brightness`, `hdr`, `profiles` (ids to choose
+from; `own` = `PROFILE_OWN` is shown in the person's language, every other id is a name). Calls (right:
+`app.settings`): `display.add_profile{data}` → `{id}`, `display.remove_profile{id}`; displays that used a removed
+profile are automatic again. Errors: `6 NO_PROFILE` (not a display's profile, or damaged), `7 PROFILE_KIND` (tables
+only), `8 TOO_MANY_PROFILES`, `9 UNKNOWN_PROFILE`, `10 STORAGE`. Adding does not choose: the app sets
+`display.<id>.color_profile` when the person says so.
+
 ### Account service
 
 **Calls** (`account.*`, `messages/account_local.rs`): `users_list`, `user_create{name, display_name, kind,
@@ -365,14 +400,15 @@ General:
 
 Display:
 - Orientation is stored and planned but the compositor draws only upright (`Transform::Normal`): a turned
-  display is shown upright and logged `displayd.orientation_unsupported`. HDR, brightness (DDC/backlight) and
-  colour profiles are reported `false`/empty in `display.outputs`. (As recorded when written; unchecked on 4eee87dd.)
+  display is shown upright and logged `displayd.orientation_unsupported`.
+- Colours are worked out in software, for the changed part of the picture; the Intel display could do it in its pipe
+  (`intel-display.md`). Colour profiles made of tables only are refused.
 - The shell has no display bridge of its own since 2026-12-23 (OFFEN-PLAN 4.15). Before, it called
   `settings.set_displays`, which settingsd refused (no administrator), so Super+P "only this device" / "only the
   second" did nothing, and it sent `SetDisplayMode` to the compositor beside displayd. Now Super+P is `display.apply`
   (`Change::Projection`), the main display's settings id comes from `display.outputs`, and the brightness slider shows
-  only for a display that reports `brightness` (none does until a backlight or DDC service exists). `SetDisplayMode`
-  stays in the compositor's protocol for the shell right; nothing sends it.
+  only for a display that reports `brightness`. `SetDisplayMode` stays in the compositor's protocol for the shell
+  right; nothing sends it.
 
 Accounts:
 - **Linux without capabilities:** accountd keeps the kernel right `file_admin` (enforced on the Ultar kernel);

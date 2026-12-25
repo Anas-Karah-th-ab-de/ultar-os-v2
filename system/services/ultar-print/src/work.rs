@@ -12,6 +12,7 @@ use crate::ipp::{self, JobTicket, Response};
 use crate::service::MAX_DATA;
 use crate::store::{Book, Entry};
 use crate::tls::{Expect, Key};
+use crate::wishes::Wishes;
 use std::fs::File;
 use std::io::Read;
 use std::net::{SocketAddr, ToSocketAddrs};
@@ -226,7 +227,7 @@ impl Shared {
             return PrintOutcome::Unreachable;
         }
         let name = ask.document.clone().unwrap_or_default();
-        let ticket = ticket(job, &entry.printer, &name);
+        let ticket = ticket(job, &entry.printer, &name, &Wishes::read(client));
         let Some(mut data) = begun(data) else {
             return PrintOutcome::BadJob;
         };
@@ -244,12 +245,21 @@ impl Shared {
                 self.trust(entry.printer.id, new);
             }
         }
-        outcome(sent.map(|(answer, _)| answer))
+        let outcome = outcome(sent.map(|(answer, _)| answer));
+        if matches!(outcome, PrintOutcome::Sent { .. }) {
+            crate::store::used(&self.dir, entry.printer.id);
+        }
+        outcome
     }
 }
 
 /// What the job asks of `printer`: only what it can.
-fn ticket<'a>(job: &'a PrintJob, printer: &Printer, name: &'a str) -> JobTicket<'a> {
+fn ticket<'a>(
+    job: &'a PrintJob,
+    printer: &Printer,
+    name: &'a str,
+    wishes: &Wishes,
+) -> JobTicket<'a> {
     JobTicket {
         name,
         mime: match job.format {
@@ -261,6 +271,8 @@ fn ticket<'a>(job: &'a PrintJob, printer: &Printer, name: &'a str) -> JobTicket<
         duplex: job.duplex && printer.duplex && (printer.short_edge || !job.short_edge),
         short_edge: job.short_edge,
         ranges: &job.ranges,
+        media: wishes.media,
+        quality: wishes.quality,
     }
 }
 

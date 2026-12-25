@@ -126,40 +126,7 @@ pub enum WeekStart {
     Monday,
 }
 
-/// Environment variable with the first day of the session's week (`region.first_weekday`), set
-/// by the app launcher.
-pub const SESSION_FIRST_WEEKDAY: &str = "ULTAR_FIRST_WEEKDAY";
-/// Environment variable with the session's calendars (`region.calendar`), set by the app
-/// launcher.
-pub const SESSION_CALENDAR: &str = "ULTAR_CALENDAR";
-
-/// Whether the Hijri date stands beside the Gregorian one, by a word of `region.calendar`
-/// (`gregorian`, `gregorian_hijri`); `None` for anything else.
-pub fn shows_hijri(word: &str) -> Option<bool> {
-    match word.trim() {
-        "gregorian" => Some(false),
-        "gregorian_hijri" => Some(true),
-        _ => None,
-    }
-}
-
-/// [`shows_hijri`] of the word the app launcher handed this program; without it the Hijri date
-/// is shown.
-#[cfg(feature = "std")]
-pub fn session_shows_hijri() -> bool {
-    let word = std::env::var(SESSION_CALENDAR).unwrap_or_default();
-    shows_hijri(&word).unwrap_or(true)
-}
-
 impl WeekStart {
-    /// The first day the app launcher handed this program ([`SESSION_FIRST_WEEKDAY`]), else
-    /// that of the language.
-    #[cfg(feature = "std")]
-    pub fn from_env(lang: Lang) -> WeekStart {
-        let word = std::env::var(SESSION_FIRST_WEEKDAY).unwrap_or_default();
-        WeekStart::parse(&word).unwrap_or(WeekStart::default_for(lang))
-    }
-
     /// Default week start of a language.
     pub fn default_for(lang: Lang) -> WeekStart {
         lang.info().first_weekday

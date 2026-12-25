@@ -1,7 +1,7 @@
 //! `ultar-displayd` – the display service (see the library documentation).
 //!
 //! ```text
-//! ultar-displayd --bus PATH --compositor PATH [--log-socket PATH] [--token-file FILE] [--allow-root]
+//! ultar-displayd --bus PATH --compositor PATH [--log-socket PATH] [--token-file FILE] [--profiles DIR] [--allow-root]
 //! ```
 //! The bus socket may also come from `ULTAR_BUS_SOCKET`. `SIGTERM` ends it
 //! (exit 0); its compositor connection ends with it, which takes a setup

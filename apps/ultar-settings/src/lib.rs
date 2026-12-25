@@ -24,6 +24,7 @@ pub mod app;
 pub mod areas;
 pub mod error;
 pub mod i18n;
+pub mod not_offered;
 pub mod portrait;
 pub mod search;
 pub mod service;

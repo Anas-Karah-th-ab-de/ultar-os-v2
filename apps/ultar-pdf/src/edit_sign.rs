@@ -16,8 +16,6 @@ use std::time::Duration;
 use ultar_bus::messages::docsign::{SignOutcome, SignPdf, SignPdfReply, TimeStamp};
 use ultar_bus::messages::{sysdialog, timestamp};
 use ultar_bus::Client;
-use ultar_i18n::calendar::Date;
-use ultar_i18n::datefmt::{format_date_ordered, format_time, ClockStyle, DateOrder};
 use ultar_office::pdfedit::sign::{self, Prepared, Signing};
 use ultar_office::pdfedit::{EditError, FieldId};
 use ultar_ui::ui::UiError;
@@ -149,15 +147,8 @@ impl App {
         let unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
-        let offset = ultar_i18n::tz::session_offset(unix);
         let tr = self.ui.translator();
-        let date = Date::from_unix_seconds(unix, offset)
-            .map(|d| format_date_ordered(d, DateOrder::from_env(), tr))
-            .unwrap_or_default();
-        let secs = (unix + i64::from(offset)).rem_euclid(86_400);
-        let (hour, minute) = ((secs / 3600) as u8, (secs / 60 % 60) as u8);
-        let time = format_time(hour, minute, ClockStyle::H24, tr);
-        let when = format!("{date} {time}");
+        let when = ultar_i18n::session::moment(unix, tr);
         tr.t_args("pdf.sign.look", &[("when", ultar_i18n::Arg::Str(&when))])
     }
 }

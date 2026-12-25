@@ -38,7 +38,7 @@
 #
 # What the area has: apt/dpkg, GTK 3 and 4, the Qt 6 Wayland plugin and its way to the file chooser
 # portal, Xwayland (the bridge starts one for a program that knows only X11), Mesa (llvmpipe),
-# Noto fonts with Arabic, CA certificates, the locales ar/en/de, ALSA devices that play and record
+# Noto fonts with Arabic, CA certificates, the locales ar/en/de with the words of GTK, ALSA devices that play and record
 # through the Ultar sound server, PulseAudio as a per-app daemon on top of them and a replacement for
 # xdg-utils (no bus in the cells: it says so and fails). What it never has: systemd, an SSH
 # server, set-id programs (removed here and after every dpkg run, and the area is mounted
@@ -128,6 +128,9 @@ for c in $COMPONENTS; do
   [ "$c:$ARCH" != windows:arm64 ] || fail "COMPONENTS windows: amd64 only (Windows programs are x86)"
 done
 PACKAGES="apt,dpkg,ca-certificates,locales,libasound2t64,pulseaudio,libgtk-3-0t64,libgtk-4-1,qt6-wayland,qt6-xdgdesktopportal-platformtheme,xwayland,libgl1-mesa-dri,libegl-mesa0,libegl1,libgles2,fonts-noto-core,fonts-dejavu-core,gsettings-desktop-schemas,adwaita-icon-theme,hicolor-icon-theme,shared-mime-info,libglib2.0-bin"
+# Ubuntu keeps the words of its own packages in packages of their own. Without them GTK speaks English inside an Arabic
+# program and, worse, lays its window out from left to right: it takes the direction from its Arabic translation.
+PACKAGES="$PACKAGES,language-pack-ar,language-pack-gnome-ar,language-pack-de,language-pack-gnome-de"
 rm -rf "$TREE"
 mmdebstrap --mode=root --variant=minbase --arch="$ARCH" --components=main,universe \
   --skip=cleanup/apt/lists \
@@ -390,6 +393,7 @@ ls "$TREE/usr/lib/$TRIPLET/"libgallium*.so "$TREE/usr/lib/$TRIPLET/dri/swrast_dr
 ls "$TREE"/usr/share/fonts/truetype/noto/NotoSansArabic-*.ttf "$TREE"/usr/share/fonts/truetype/noto/NotoNaskhArabic-*.ttf >/dev/null 2>&1 \
   || fail "missing: Noto fonts with Arabic"
 need etc/ssl/certs/ca-certificates.crt
+for l in ar de; do need "usr/share/locale-langpack/$l/LC_MESSAGES/gtk30.mo"; need "usr/share/locale-langpack/$l/LC_MESSAGES/gtk40.mo"; done
 for l in ar_SY.utf8 en_US.utf8 de_DE.utf8; do
   chroot "$TREE" locale -a | grep -qx "$l" || fail "locale $l missing"
 done

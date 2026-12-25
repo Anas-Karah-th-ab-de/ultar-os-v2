@@ -35,7 +35,7 @@ fn codes(source: &str, start: &str, prefix: &str) -> Vec<u32> {
 fn every_code_of_the_display_service_and_the_launcher_has_its_text() {
     let display = include_str!("../../../../system/core/ultar-bus/src/messages/display_service.rs");
     let display = codes(display, "pub mod code {", "pub const ");
-    assert_eq!(display.len(), 5, "{display:?}");
+    assert_eq!(display.len(), 10, "{display:?}");
     for code in display {
         assert!(display_key(code).is_some(), "display code {code}");
     }

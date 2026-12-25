@@ -7,6 +7,14 @@
 //! It publishes [`Outputs`] (retained) whenever the set of displays or a mode list changes,
 //! and answers [`Identify`], [`Detect`], [`Apply`], [`Keep`] and [`Revert`]. Display ids are the ids `settingsd` uses in
 //! `display.<id>.*` keys (`settings.set_displays` reply), so the app joins both by id.
+//!
+//! # The picture of a display (OFFEN-PLAN 4.15)
+//!
+//! What a person sets here are settings of `settingsd`; the service follows them at once, nothing is confirmed:
+//! `display.<id>.brightness` (0 to 100, where [`Output::brightness`] says it works; a display nobody has set one for
+//! puts its own value into the setting), `display.<id>.color_profile` (`""`: as the display does it, [`PROFILE_OWN`] or
+//! another id of [`Output::profiles`]) and `display.night_light.*`. `display.<id>.hdr` is offered where [`Output::hdr`]
+//! says so. Only the profiles themselves come and go by calls: [`AddProfile`] and [`RemoveProfile`].
 
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};
@@ -19,6 +27,13 @@ pub const MAX_OUTPUTS: usize = 16;
 pub const MAX_MODES: usize = 64;
 /// Longest display name in bytes.
 pub const MAX_NAME: usize = 64;
+/// The profile made from what the display says about its colours (an entry of [`Output::profiles`]; to be shown in the
+/// person's language, every other id is a name).
+pub const PROFILE_OWN: &str = "own";
+/// Largest colour profile taken (matrix and curves need a few KiB; the frame of the bus holds 1 MiB).
+pub const MAX_PROFILE_BYTES: usize = 256 * 1024;
+/// Most colour profiles kept.
+pub const MAX_PROFILES: usize = 32;
 /// Seconds the numbers of [`Identify`] stay on the displays (DESKTOP-SPEC §13 no. 39).
 pub const IDENTIFY_SECONDS: u32 = 5;
 
@@ -56,7 +71,7 @@ pub struct Output {
     pub hdr: bool,
     /// Its brightness can be set (backlight or DDC/CI).
     pub brightness: bool,
-    /// Colour profiles the system has for it (ids; empty = automatic only).
+    /// Colour profiles to choose from (ids; empty = automatic only).
     pub profiles: Vec<String>,
 }
 
@@ -197,6 +212,32 @@ pub struct ResolveReply {
     pub resolved: u32,
 }
 
+/// `display.add_profile` – keeps a colour profile for the displays of this computer (ICC, a display described by a matrix
+/// and curves). It is offered for every display and used for none until `display.<id>.color_profile` names it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AddProfile {
+    /// The file's content, at most [`MAX_PROFILE_BYTES`].
+    pub data: Vec<u8>,
+}
+
+/// Answer to [`AddProfile`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AddProfileReply {
+    /// Its id: the name the profile carries.
+    pub id: String,
+}
+
+/// `display.remove_profile` – forgets a colour profile; displays that used it show pictures as they do by themselves.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct RemoveProfile {
+    /// The profile's id.
+    pub id: String,
+}
+
+/// Answer to [`RemoveProfile`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct RemoveProfileReply {}
+
 /// Service error codes (`ErrorCode::Service(n)`).
 pub mod code {
     /// No display with this id is connected.
@@ -210,12 +251,24 @@ pub mod code {
     pub const NOT_PENDING: u32 = 4;
     /// The compositor is not connected.
     pub const NO_COMPOSITOR: u32 = 5;
+    /// The file is no colour profile of a display, or a damaged one.
+    pub const NO_PROFILE: u32 = 6;
+    /// A colour profile made of tables only: this system reads those with a matrix and curves.
+    pub const PROFILE_KIND: u32 = 7;
+    /// As many profiles as there may be ([`super::MAX_PROFILES`]).
+    pub const TOO_MANY_PROFILES: u32 = 8;
+    /// No profile has this id.
+    pub const UNKNOWN_PROFILE: u32 = 9;
+    /// The profile could not be stored or deleted.
+    pub const STORAGE: u32 = 10;
 }
 
 call!(Identify => "identify", IdentifyReply);
 call!(Detect => "detect", DetectReply);
 call!(Apply => "apply", ApplyReply);
 call!(Keep => "keep", ResolveReply);
+call!(AddProfile => "add_profile", AddProfileReply);
+call!(RemoveProfile => "remove_profile", RemoveProfileReply);
 
 impl Message for Revert {
     const VERSION: u16 = 1;
@@ -272,5 +325,17 @@ mod tests {
         assert_eq!(<Keep as Call>::METHOD, "keep");
         assert_eq!(<Revert as Call>::METHOD, "revert");
         assert_eq!(<Apply as Call>::METHOD, "apply");
+    }
+
+    #[test]
+    fn a_profile_as_large_as_allowed_fits_a_frame() {
+        let call = AddProfile {
+            data: vec![0xa5; MAX_PROFILE_BYTES],
+        };
+        let bytes = encode(&call).unwrap();
+        assert!(bytes.len() < crate::wire::DEFAULT_MAX_FRAME as usize / 2);
+        assert_eq!(decode::<AddProfile>(&bytes).unwrap(), call);
+        assert_eq!(<AddProfile as Call>::METHOD, "add_profile");
+        assert_eq!(<RemoveProfile as Call>::METHOD, "remove_profile");
     }
 }

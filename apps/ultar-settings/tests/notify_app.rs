@@ -72,6 +72,7 @@ fn world() -> Shared {
             id: id.into(),
             version: "1.0.0".into(),
             permissions: Vec::new(),
+            rest: None,
         };
         w.system.apps = Some(APPS.map(entry).to_vec());
     }

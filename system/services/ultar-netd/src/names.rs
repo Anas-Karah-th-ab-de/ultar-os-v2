@@ -7,6 +7,9 @@
 //! servers themselves, as before. The kernel lets every program with a way out reach it at
 //! `127.0.0.53` and writes who asks into the sender's address (`kernel: socket/names.rs`).
 //!
+//! A second one serves the guests of a hotspot ([`NameService::for_guests`], [`crate::hotspot`]):
+//! at the device's address among them, as long as there are any.
+//!
 //! It reads the name of a question ([`ultar_netproto::names`]) and passes both ways on unchanged but
 //! for the number: a fresh random one and a fresh port for each question, so that nobody off the way
 //! can answer in the server's place. Nothing is kept: no cache, no log.
@@ -79,6 +82,8 @@ fn asker(from: &SocketAddr) -> Option<u32> {
 #[derive(Default)]
 pub struct NameService {
     address: Option<SocketAddr>,
+    /// It runs whatever the plan says.
+    always: bool,
     plan: Plan,
     thread: Option<(Sender<Arc<Plan>>, UnixStream)>,
 }
@@ -92,14 +97,24 @@ impl NameService {
         }
     }
 
+    /// The one for the guests of a hotspot: it runs from the first plan on.
+    pub fn for_guests(address: SocketAddr) -> NameService {
+        NameService {
+            always: true,
+            ..NameService::at(address)
+        }
+    }
+
     /// `plan` holds from now on. Whether programs are to ask here (`false`: not needed, or the
-    /// address cannot be had – then they ask the network's servers as before).
+    /// address cannot be had – then they ask the network's servers as before, and it is tried again
+    /// the next time).
     pub fn set(&mut self, plan: Plan) -> bool {
-        if plan == self.plan {
-            return self.thread.is_some();
+        let needed = self.always || plan.needed();
+        if plan == self.plan && needed == self.thread.is_some() {
+            return needed;
         }
         self.plan = plan;
-        if !self.plan.needed() {
+        if !needed {
             self.thread = None; // (the thread sees the end of its channel)
             return false;
         }

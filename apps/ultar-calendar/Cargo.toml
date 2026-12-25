@@ -1,0 +1,30 @@
+[package]
+name = "ultar-calendar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS calendar: month and coming events, new events, series, reminders; reads and writes iCalendar files (area 6, apps)"
+
+[lib]
+name = "ultar_calendar"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-calendar"
+path = "src/bin/ultar-calendar.rs"
+
+[dependencies]
+ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
+ultar-surface = { path = "../../platform/ultar-surface" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# The calendar service's contract (`calendar.*`).
+ultar-bus = { path = "../../system/core/ultar-bus" }
+# Time zones, repetition rules, iCalendar files: a foreign file is read here, in the app's cell.
+ultar-ical = { path = "../../system/core/ultar-ical", features = ["ics"] }
+# "Choose a file", "Save as" and addresses opened while the app runs, through the launcher.
+ultar-pick = { path = "../../platform/ultar-pick" }
+ultar-place = { path = "../../platform/ultar-place" }
+
+[dev-dependencies]
+ultar-ui = { path = "../../platform/ultar-ui" }

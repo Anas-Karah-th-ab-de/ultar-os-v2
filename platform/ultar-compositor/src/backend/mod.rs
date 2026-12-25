@@ -11,7 +11,7 @@ use crate::geom::Rect;
 use crate::pixels::Image;
 use std::os::fd::BorrowedFd;
 use ultar_hal::{HalError, InputEvent};
-use ultar_surface::proto::{OutputIdentity, OutputMode};
+use ultar_surface::proto::{OutputIdentity, OutputMode, OutputPicture};
 
 /// A display as the backend reports it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -36,6 +36,8 @@ pub struct BackendOutput {
     pub identity: OutputIdentity,
     /// Every mode it offers (empty: only the one above).
     pub modes: Vec<OutputMode>,
+    /// What it can do with its picture (brightness, its own colours, HDR).
+    pub picture: OutputPicture,
 }
 
 impl BackendOutput {
@@ -96,6 +98,11 @@ pub trait Backend {
     fn set_power(&mut self, hal: u32, on: bool) -> Result<(), HalError> {
         let _ = (hal, on);
         Ok(())
+    }
+    /// Sets the brightness of output `hal` (0 to 1000).
+    fn set_brightness(&mut self, hal: u32, permille: u16) -> Result<(), HalError> {
+        let _ = (hal, permille);
+        Err(HalError::NotSupported)
     }
     /// Whether a kernel event since the last call said a display came, went
     /// or changed (the server then looks for displays again).

@@ -83,6 +83,7 @@ fn one(run: &Run, packages: &Packages, admin: &Client, mib: usize) -> Result<u64
 /// value with its limit, and removes the app.
 pub fn all(run: &Run, packages: &Packages, admin: &Client) -> Result<(), String> {
     super::checks::wait_ready(admin)?;
+    super::people::first(run, admin)?;
     let limit = number("memory.max")?;
     let first = one(run, packages, admin, SIZES[0])?;
     let second = one(run, packages, admin, SIZES[1])?;

@@ -8,6 +8,7 @@
  *                              not every right (SECURITY-AUDIT K-11); last line "RECHTETEST-INIT: ALLES OK"
  * Runs as a program started by the kernel: root, every right. */
 #define _GNU_SOURCE
+#include "rechtetest.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -41,16 +42,16 @@
 #define R_SET_ID 0x100UL
 #define R_FILE_ADMIN 0x200UL
 #define R_DEVICE_NODES 0x10000UL
-#define R_ALL 0x3ffffUL
+#define R_ALL 0x7ffffUL
 /* the set ultar-init starts with (Rights::INIT, kernel/ultar-kern/src/isolation/rights.rs) */
 #define R_INIT (R_ALL & ~R_LOAD_DRIVER)
 #define D "/tmp/rt"
 enum { ALICE = 1000, BOB = 2000, CAROL = 3000, STAFF = 100, OTHERS = 200 };
 
-static int fails;
+int fails;
 static const char *bin_dir = "/bin";
 
-static void say(const char *fmt, ...) {
+void say(const char *fmt, ...) {
     char b[512];
     va_list ap;
     va_start(ap, fmt);
@@ -60,13 +61,13 @@ static void say(const char *fmt, ...) {
     if (n > 0 && write(1, b, n) < 0) fails++;
 }
 
-static void check(const char *name, int ok) {
+void check(const char *name, int ok) {
     if (!ok) fails++;
     say("%s %s\n", ok ? "ok    " : "FEHLER", name);
 }
 
 /* the call must have failed with exactly this error */
-static void denied(const char *name, long r, int want) {
+void denied(const char *name, long r, int want) {
     int e = errno, ok = r == -1 && e == want;
     if (!ok) fails++;
     say("%s %s -> %s\n", ok ? "ok    " : "FEHLER", name, r == -1 ? strerror(e) : "angenommen");
@@ -75,7 +76,7 @@ static void denied(const char *name, long r, int want) {
 static void as_with(uid_t uid, gid_t gid, gid_t extra, unsigned long keep, int (*fn)(void));
 
 /* run fn as the given user without any right; its failed checks count here */
-static void as(uid_t uid, gid_t gid, gid_t extra, int (*fn)(void)) {
+void as(uid_t uid, gid_t gid, gid_t extra, int (*fn)(void)) {
     as_with(uid, gid, extra, 0, fn);
 }
 
@@ -96,21 +97,21 @@ static void as_with(uid_t uid, gid_t gid, gid_t extra, unsigned long keep, int (
     else if (WEXITSTATUS(st)) fails++;
 }
 
-static int mode_is(const char *path, mode_t mode, uid_t uid, gid_t gid) {
+int mode_is(const char *path, mode_t mode, uid_t uid, gid_t gid) {
     struct stat sb;
     if (lstat(path, &sb) != 0) return 0;
     if (sb.st_mode != mode || sb.st_uid != uid || sb.st_gid != gid) say("       (%s: Modus %o, Besitzer %d:%d)\n", path, sb.st_mode, sb.st_uid, sb.st_gid);
     return sb.st_mode == mode && sb.st_uid == uid && sb.st_gid == gid;
 }
 
-static int put_file(const char *path, const char *text, mode_t mode) {
+int put_file(const char *path, const char *text, mode_t mode) {
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, mode);
     if (fd < 0) return -1;
     int ok = write(fd, text, strlen(text)) == (ssize_t)strlen(text);
     return close(fd) == 0 && ok ? 0 : -1;
 }
 
-static int file_is(const char *path, const char *text) {
+int file_is(const char *path, const char *text) {
     char b[64] = {0};
     int fd = open(path, O_RDONLY);
     if (fd < 0) return 0;
@@ -812,6 +813,7 @@ static int ext4_part(const char *dir) {
     char shared[128];
     snprintf(shared, sizeof shared, "%s/rt-gemeinsam", dir);
     shared_folder(shared);
+    links_of_apps(dir);
     say("RECHTETEST-EXT4: %s\n", fails == 0 ? "GESCHRIEBEN" : "SIEHE OBEN");
     for (;;) pause();
     return 0;

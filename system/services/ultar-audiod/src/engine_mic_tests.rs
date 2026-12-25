@@ -29,7 +29,7 @@ fn two_recorders(tag: &str) -> (Rig, Stream, Stream) {
     (r, a, b)
 }
 
-fn volts(x: &[i16]) -> Vec<f32> {
+pub(super) fn volts(x: &[i16]) -> Vec<f32> {
     x.iter().map(|&s| f32::from(s) / 32768.0).collect()
 }
 
@@ -168,7 +168,7 @@ fn the_latency_of_a_stream_is_inside_the_budget() {
 }
 
 /// Five ms of speech-like noise at 16 kHz (a first-order low pass of white noise).
-fn far_chunk(seed: &mut u64, far: &mut f32) -> Vec<i16> {
+pub(super) fn far_chunk(seed: &mut u64, far: &mut f32) -> Vec<i16> {
     (0..80)
         .map(|_| {
             *seed = seed

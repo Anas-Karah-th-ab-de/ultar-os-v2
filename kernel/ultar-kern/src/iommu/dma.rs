@@ -436,7 +436,7 @@ pub fn check_quarantine() -> String {
 }
 
 /// The virtio-rng with a domain of its own (the device the checks may stop), if there is one.
-fn rng() -> Option<DmaDev> {
+pub(super) fn rng() -> Option<DmaDev> {
     crate::apic::without_interrupts(|| {
         DOMAINS
             .lock()
@@ -538,6 +538,7 @@ pub fn text() -> String {
         drop(q);
     });
     super::stopp::text(&mut s);
+    let _ = writeln!(s, "falsche domaene gefunden: {}", super::kontext::found());
     let _ = writeln!(s, "{}", super::fault::line());
     s
 }

@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::account_local::RemoveData;
 use ultar_bus::messages::launcher::{
-    CacheItems, PersonEnd, PersonFront, PersonOutcome as P, PersonRemove, PersonWanted,
-    PlaceAreas, ShareList, Start, ERROR_NOBODY,
+    CacheItems, PersonEnd, PersonFront, PersonNone, PersonOutcome as P, PersonRemove,
+    PersonWanted, PlaceAreas, ShareList, Start, ERROR_NOBODY,
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, PersonValues, SettingValue};
@@ -48,7 +48,10 @@ publish = ["settings.changed", "settings.person"]
 
 [[rule]]
 identity = "system.shell"
-call = ["launcher.person_front", "launcher.person_end", "launcher.person_remove", "launcher.start"]
+call = [
+    "launcher.person_front", "launcher.person_end", "launcher.person_none",
+    "launcher.person_remove", "launcher.start",
+]
 
 [[rule]]
 identity = "system.admin"
@@ -131,6 +134,16 @@ fn front(user: &str, uid: u32) -> PersonFront {
     }
 }
 
+fn viewer() -> Start {
+    Start {
+        app: "viewer".into(),
+        role: ultar_bus::messages::launcher::Role::Ui,
+        activation_token: None,
+        uri: None,
+        new_window: false,
+    }
+}
+
 fn refused<C: Call>(client: &Client, call: &C) -> Option<ErrorCode> {
     match client.call(call, common::WAIT) {
         Err(BusError::Remote(code)) => Some(code),
@@ -157,6 +170,7 @@ fn only_the_session_service_puts_a_person_in_front() {
         let other = rig.client(other);
         assert_eq!(refused(&other, &front("leila", 1002)), denied);
         assert_eq!(refused(&other, &PersonEnd {}), denied);
+        assert_eq!(refused(&other, &PersonNone {}), denied);
     }
     for other in ["shell", "sessiond"] {
         assert_eq!(refused(&rig.client(other), &remove), denied, "{other}");
@@ -171,13 +185,7 @@ fn only_the_session_service_puts_a_person_in_front() {
     assert_eq!(refused(&admin, &ShareList {}), nobody);
     assert_eq!(refused(&admin, &PlaceAreas {}), nobody);
     assert_eq!(refused(&admin, &CacheItems {}), nobody);
-    let start = Start {
-        app: "viewer".into(),
-        role: ultar_bus::messages::launcher::Role::Ui,
-        activation_token: None,
-        uri: None,
-        new_window: false,
-    };
+    let start = viewer();
     let package = rig.world.package("viewer", "1.0.0", "", true);
     rig.launcher.install(&package).unwrap();
     assert_eq!(refused(&rig.client("shell"), &start), nobody);
@@ -185,6 +193,26 @@ fn only_the_session_service_puts_a_person_in_front() {
     assert!(rig.client("shell").call(&start, common::WAIT).is_ok());
     let reply = rig.client("accountd").call(&remove, common::WAIT).unwrap();
     assert_eq!(reply.outcome, P::InFront);
+}
+
+/// Found on the device (25.12.2026): at the sign-in screen of a new installation `ulaunch start`
+/// opened apps. Nobody signed in: none starts, whoever asks – root at the command line too.
+#[test]
+fn whoever_asks_no_app_starts_before_the_first_sign_in() {
+    let mut rig = Rig::new("people-first");
+    let package = rig.world.package("viewer", "1.0.0", "", true);
+    rig.launcher.install(&package).unwrap();
+    rig.serve();
+    let nobody = Some(ErrorCode::Service(ERROR_NOBODY));
+    for who in ["shell", "admin"] {
+        let client = rig.client(who);
+        let told = || refused(&client, &viewer()) == nobody;
+        assert!(common::wait_until_ok(told), "{who}");
+    }
+    let sessiond = rig.client("sessiond");
+    let came = sessiond.call(&front("anas", 1000), common::WAIT).unwrap();
+    assert_eq!(came.outcome, P::Done);
+    assert!(rig.client("admin").call(&viewer(), common::WAIT).is_ok());
 }
 
 fn list(apps: &[&str]) -> SettingValue {

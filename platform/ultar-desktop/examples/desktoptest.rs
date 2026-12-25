@@ -1,11 +1,12 @@
 //! End-to-end run of the desktop session with the shipped definitions: `ultar-init` (not
 //! PID 1) starts the log service, the bus, the seat helper, the authentication, account and
-//! session services (the lock lifts only when the session service lets the person in), the
-//! compositor, the lock screen, the system dialogs and the desktop shell from the **shipped
-//! service files** (paths moved below a work directory; `manual` and `editions` dropped so that
-//! they start at once). Before that a test account gets its password through
-//! `ultar-authd passwd` on standard input. The run checks that every service runs as its own
-//! user, then prints `DESKTOP-TREIBER: BEREIT` and keeps the session up for `--hold` seconds:
+//! session services, the compositor, the lock screen, the system dialogs and the desktop shell
+//! from the **shipped service files** (paths moved below a work directory; `manual` and
+//! `editions` dropped so that they start at once). The lock lifts only when the session service
+//! lets the person in (`session.signed_in`) and the shell shows that person's desktop
+//! (`shell.person`). Before that a test account gets its password through `ultar-authd passwd`
+//! on standard input. The run checks that every service runs as its own user, then prints
+//! `DESKTOP-TREIBER: BEREIT` and keeps the session up for `--hold` seconds:
 //! the host (`tools/kern-test/desktop-qemu.py`) locks with Super+L, types the password through
 //! the virtual keyboard and judges screenshots. The call service runs with a stand-in modem
 //! (`modemdoppel`, tools/phone-e2e): console lines `modem <command>` go to it, so that the host can

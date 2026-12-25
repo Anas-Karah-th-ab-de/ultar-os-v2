@@ -142,6 +142,19 @@ pub(super) fn back(d: &PciDev) -> bool {
     }
 }
 
+/// The device did not confirm to its driver in the kernel that it stopped: bus mastering off, what is under way ends,
+/// then the reset every function has the same (function-level, else power management). `true`: it was done and the
+/// device answers again, so it touches no memory of before any more (`devices::take_off`).
+pub fn by_force(d: &PciDev) -> bool {
+    d.w32(0x04, d.r32(0x04) & 0xffff & !(1 << 2));
+    messages_off(d);
+    let pending = still_pending(d);
+    let how = reset(d, true);
+    let done = how != Reset::None && back(d);
+    crate::kprintln!("[devices] {}: stop not confirmed, {}{}", d.id(), text(how), if pending { ", transactions pending" } else { "" });
+    done
+}
+
 /// The word for the log.
 pub(super) fn text(r: Reset) -> &'static str {
     match r {

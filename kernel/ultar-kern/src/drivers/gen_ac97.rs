@@ -9,12 +9,13 @@
 //! Abfragebetrieb: die Lage im Ring kommt aus CIV/PICB, das Ende der Pufferliste (LVI) läuft immer
 //! einen Eintrag hinter dem Controller her, damit er nie anhält.
 
-use super::gen_hda::PcmError;
+use super::gen_hda::{PcmError, Position};
 use crate::arch::{inb, inl, inw, outb, outl, outw};
 use crate::driver::{Driver, Result};
 use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::format;
+use ultar_ringe::richtung::Dirs;
 use alloc::string::String;
 use spin::Mutex;
 
@@ -66,7 +67,7 @@ struct Ac97 {
     bdl: u64,
     buf: u64,
     name: String,
-    offen: bool,
+    offen: Dirs,
     last: usize,
     hw: u64,
     sw: u64,
@@ -182,7 +183,7 @@ impl Driver for Drv {
             crate::iommu::dma_free(buf, RING_PAGES);
             return Err("an AC'97 output is already set up".into());
         }
-        *g = Some(Ac97 { nabm, bdl, buf, name, offen: false, last: 0, hw: 0, sw: 0 });
+        *g = Some(Ac97 { nabm, bdl, buf, name, offen: Dirs::NONE, last: 0, hw: 0, sw: 0 });
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -190,7 +191,7 @@ impl Driver for Drv {
     }
     fn in_use(&self, d: &PciDev) -> bool {
         let nabm = io_bar(d, 1);
-        AC97.lock().as_ref().is_some_and(|a| Some(a.nabm) == nabm && a.offen)
+        AC97.lock().as_ref().is_some_and(|a| Some(a.nabm) == nabm && a.offen.any())
     }
     /// Teardown: the card leaves the sound output, its bus master stops and is reset (confirmed), its ring goes back.
     fn remove(&self, d: &PciDev) -> Result<()> {
@@ -201,7 +202,7 @@ impl Driver for Drv {
         };
         w8(nabm, PO_CR, 0);
         w8(nabm, PO_CR, CR_RESET);
-        if !wait(|| r8(nabm, PO_CR) & CR_RESET == 0, 100) {
+        if !wait(|| r8(nabm, PO_CR) & CR_RESET == 0 || r8(nabm, PO_CR) == u8::MAX, 100) {
             return Err("bus master does not stop".into());
         }
         if let Some(a) = card {
@@ -311,35 +312,47 @@ pub fn pcm_present() -> bool {
 }
 
 /// Opens the output for one program.
-pub fn pcm_open() -> core::result::Result<(), PcmError> {
+pub fn pcm_open(dirs: Dirs) -> core::result::Result<(), PcmError> {
     let mut g = AC97.lock();
     let a = g.as_mut().ok_or(PcmError::Gone)?;
-    if a.offen {
+    if !a.offen.take(dirs) {
         return Err(PcmError::Busy);
     }
-    a.offen = true;
-    a.hw = 0;
-    a.sw = 0;
-    a.start();
+    // (this driver has no way in: whoever opens it to record hears nothing)
+    if dirs.plays() {
+        a.hw = 0;
+        a.sw = 0;
+        a.start();
+    }
     Ok(())
 }
 
 /// The program let go: the output stops.
-pub fn pcm_close() {
+pub fn pcm_close(dirs: Dirs) {
     if let Some(a) = AC97.lock().as_mut() {
-        a.stop();
-        a.offen = false;
+        if dirs.plays() {
+            a.stop();
+        }
+        a.offen.give(dirs);
     }
 }
 
 /// Queues sound (48 kHz, 16 bit, stereo interleaved, little endian); returns the bytes taken.
 pub fn pcm_write(data: &[u8]) -> usize {
-    AC97.lock().as_mut().filter(|a| a.offen).map_or(0, |a| a.write(data))
+    AC97.lock().as_mut().filter(|a| a.offen.plays()).map_or(0, |a| a.write(data))
 }
 
 /// Whether the output has room.
 pub fn pcm_writable() -> bool {
-    AC97.lock().as_mut().filter(|a| a.offen).is_some_and(|a| a.writable())
+    AC97.lock().as_mut().filter(|a| a.offen.plays()).is_some_and(|a| a.writable())
+}
+
+/// Where the output is (`None`: no card, or nobody has it open).
+pub fn pcm_position() -> Option<Position> {
+    let mut g = AC97.lock();
+    let a = g.as_mut().filter(|a| a.offen.plays())?;
+    a.writable(); // follows the controller and clears what was played
+    Some(Position::of_rings((a.hw, a.sw), (0, 0)))
 }
 
 /// Description of the output (device list, `ton`).
