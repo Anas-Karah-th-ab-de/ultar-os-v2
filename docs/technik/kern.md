@@ -56,6 +56,8 @@ Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich a
 - `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
 - Was ein Programm über eine geteilte Abbildung in eine Datei schreibt, speichert der Kern aus einem Objekt je Datei
   (`filemap.rs`). Das Elternteil erfährt vom Ende eines Prozesses erst, wenn dessen Dateien gespeichert und seine Sperren frei sind.
+- **Sperren:** `flock` gilt je geöffneter Datei (`flock.rs`), `fcntl` für Bereiche einer Datei je Prozess oder je geöffneter Datei
+  (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Höchstens 1024 Bereiche je Benutzer. Prüfung: `fdtest`.
 - Anders als Linux: `epoll` in `epoll` meldet nichts, und `mprotect` macht eine nur lesend geteilte Dateiabbildung nicht nachträglich
   schreibbar (`EACCES`).
 
@@ -90,7 +92,7 @@ Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
 
 ## Grenzen
 
-- Keine ladbaren Module, kein ARM64, kein Schlafzustand. Satzsperren mit `fcntl` wirken nicht.
+- Keine ladbaren Module, kein ARM64, kein Schlafzustand. Warten zwei Prozesse mit `fcntl` aufeinander, wird das nicht erkannt; ein Signal beendet das Warten.
 - Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
 - Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
 
