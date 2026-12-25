@@ -1,4 +1,4 @@
-//! The phone's own settings behind the gear (docs/ui/CLICKS.md `phone.settings`): the
+//! The phone's own settings behind the gear (docs/referenz/CLICKS.md `phone.settings`): the
 //! ringtone with a short test, whether a ringing call vibrates (only on a device with a
 //! motor), who may ring while "Do not disturb" is on, whether the person's other devices ring
 //! too, and the blocked numbers (set free or block one more).

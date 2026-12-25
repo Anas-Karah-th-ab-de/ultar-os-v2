@@ -3,7 +3,7 @@
 //! A device is identified by an Ed25519 public key. Its id is the lower-case base32 form of the
 //! first 160 bits of `SHA-256("ultar-device-v1" ‖ public key)`. Every signature a device makes is
 //! over a domain-separated, length-framed transcript ([`Transcript`]); see
-//! `docs/DEVICE-IDENTITY.md` §3–§4. Only standard primitives are used (`ed25519-dalek`, `sha2`).
+//! `docs/archiv/DEVICE-IDENTITY.md` §3–§4. Only standard primitives are used (`ed25519-dalek`, `sha2`).
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};

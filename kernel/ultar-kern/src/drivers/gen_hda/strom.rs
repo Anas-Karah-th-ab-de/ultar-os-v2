@@ -101,6 +101,14 @@ impl Ring {
         self.sw = 0;
     }
 
+    /// [`Ring::start`] after the card was set up anew under a program that holds it: its counts go on (what was queued is lost and
+    /// counts as passed), from a multiple of the ring, where the card begins.
+    pub(super) fn again(&mut self, tag: u8) {
+        let at = self.hw.max(self.sw).next_multiple_of(RING as u64);
+        self.start(tag);
+        (self.hw, self.sw) = (at, at);
+    }
+
     pub(super) fn stop(&self) {
         w8(self.sd, r8(self.sd) & !2);
         wait(|| r8(self.sd) & 2 == 0, 20);
@@ -191,17 +199,19 @@ impl Ring {
 
 impl Hda {
     /// Starts the streams of `dirs` (the input only if the codec has a way from a microphone or line in).
-    pub(super) fn pcm_start(&mut self, dirs: Dirs) {
+    /// `again`: the card was set up anew under the program that holds them.
+    pub(super) fn pcm_start(&mut self, dirs: Dirs, again: bool) {
+        let run = |r: &mut Ring, tag| if again { r.again(tag) } else { r.start(tag) };
         if dirs.plays() {
             let _ = self.cmd(self.dac, 0x2_0000 | FORMAT as u32);
             let _ = self.cmd(self.dac, 0x7_0600 | (TAG_OUT as u32) << 4);
-            self.out.start(TAG_OUT);
+            run(&mut self.out, TAG_OUT);
         }
         if let Some(adc) = self.adc.filter(|_| dirs.records()) {
             let _ = self.cmd(adc, 0x2_0000 | FORMAT as u32);
             let _ = self.cmd(adc, 0x7_0600 | (TAG_IN as u32) << 4);
             if let Some(r) = self.inn.as_mut() {
-                r.start(TAG_IN);
+                run(r, TAG_IN);
             }
         }
     }

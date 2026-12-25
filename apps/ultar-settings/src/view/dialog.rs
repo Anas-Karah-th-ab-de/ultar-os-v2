@@ -135,6 +135,17 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
     }
 }
 
+/// Name and password of the Wi-Fi for guests; what is left empty stays.
+fn share() -> Spec {
+    let fields = [
+        ("app.settings.wifi.hidden.name", false),
+        ("app.settings.net.share.wifi.password", true),
+    ];
+    let title = "app.settings.net.share.wifi";
+    let text = k("app.settings.net.share.wifi.text");
+    plain(title, text, "app.settings.net.ipv6.use", &fields, false)
+}
+
 /// A fixed IPv6 address: with prefix, the router, the name servers.
 fn ipv6() -> Spec {
     let fields = [
@@ -373,6 +384,7 @@ fn fixed(purpose: DialogPurpose) -> Spec {
     match purpose {
         DialogPurpose::SshKey => return ssh_key(),
         DialogPurpose::NetIpv6(_) => return ipv6(),
+        DialogPurpose::NetShare => return share(),
         _ => {}
     }
     let (title, text, ok, fields, danger): (_, _, _, &[(&str, bool)], _) = match purpose {

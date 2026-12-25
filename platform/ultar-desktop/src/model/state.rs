@@ -295,6 +295,12 @@ impl Desktop {
         shown
     }
 
+    /// The person's own background, when the settings ask for it and there is one.
+    pub fn wallpaper(&self) -> Option<&super::wallpaper::Picture> {
+        let own = self.places.wallpaper.as_deref();
+        own.filter(|_| self.prefs.own_wallpaper)
+    }
+
     /// The start state: dark (standard, §11), the base apps pinned, nothing known yet.
     pub fn new(lang: Lang) -> Desktop {
         Desktop {

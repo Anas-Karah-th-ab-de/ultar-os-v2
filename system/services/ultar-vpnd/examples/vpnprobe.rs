@@ -143,22 +143,26 @@ fn soon(f: impl Fn() -> bool) -> bool {
     true
 }
 
-fn client(ip: &str, port: &str) -> u32 {
+/// The file of the tunnel to the other side.
+fn conf(ip: &str, port: &str) -> String {
     use base64::Engine;
     let text = |k: [u8; 32]| base64::engine::general_purpose::STANDARD.encode(k);
-    let conf = format!(
+    format!(
         "[Interface]\nPrivateKey = {}\nAddress = 10.9.0.2/32, fd00:9::2/128\nDNS = 10.9.0.1, fd00:9::1\n\
          [Peer]\nPublicKey = {}\n\
          Endpoint = {ip}:{port}\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 5\n",
         text(CLIENT),
         text(public(SERVER))
-    );
+    )
+}
+
+fn client(ip: &str, port: &str) -> u32 {
     let mut c = Checks(0);
     let state = PathBuf::from("/tmp/vpnprobe");
     let mut s = VpnService::new("/".into(), state);
     c.check(s.state().available, "the VPN is available");
     c.check(
-        s.import("probe", &conf) == ImportOutcome::Done,
+        s.import("probe", &conf(ip, port)) == ImportOutcome::Done,
         "a tunnel from a .conf file",
     );
     // the lease of the card
@@ -169,10 +173,19 @@ fn client(ip: &str, port: &str) -> u32 {
         &format!("the lock holds ({})", lock()),
     );
     let wait = Duration::from_secs(20);
-    c.check(answers(FAR, wait), "the internet answers through the tunnel");
-    c.check(s.state().dns == ["10.9.0.1"], "IPv6 is off: no name server with an IPv6 address");
+    c.check(
+        answers(FAR, wait),
+        "the internet answers through the tunnel",
+    );
+    c.check(
+        s.state().dns == ["10.9.0.1"],
+        "IPv6 is off: no name server with an IPv6 address",
+    );
     c.check(ipv6(true), "IPv6 on");
-    c.check(answers(FAR6, wait), "and answers over IPv6 through the tunnel");
+    c.check(
+        answers(FAR6, wait),
+        "and answers over IPv6 through the tunnel",
+    );
     c.check(soon(|| s.state().dns.len() == 2), "both name servers");
     c.check(
         soon(|| s.state().status == VpnStatus::Up),
@@ -190,7 +203,10 @@ fn client(ip: &str, port: &str) -> u32 {
         s.set(true, Some("probe".into())) == VpnOutcome::Done,
         "the next service brings it back",
     );
-    c.check(answers(FAR, wait) && answers(FAR6, wait), "and it carries again");
+    c.check(
+        answers(FAR, wait) && answers(FAR6, wait),
+        "and it carries again",
+    );
     c.check(ipv6(false), "IPv6 off");
     c.check(s.set(false, None) == VpnOutcome::Done, "switched off");
     std::thread::sleep(Duration::from_millis(500));

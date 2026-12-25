@@ -150,11 +150,9 @@ mod tests {
         assert_eq!(wb.sheets[0].get(0, 0), "unsaved");
         assert_eq!(wb.sheets[0].get(1, 0), "=1+2");
         // another file has its own copy
-        assert!(
-            Recovery::new(&d.join("rec"), Some(&d.join("b.xlsx")))
-                .find()
-                .is_none()
-        );
+        assert!(Recovery::new(&d.join("rec"), Some(&d.join("b.xlsx")))
+            .find()
+            .is_none());
         // not answered: it is there for the next start
         again.leave();
         assert_eq!(again.find(), Some(found));
@@ -177,10 +175,7 @@ mod tests {
         two.clear();
         drop(one);
         let found = Recovery::new(&d, None).find().expect("the first one's");
-        assert_eq!(
-            Recovery::load(&found).unwrap().sheets[0].get(0, 0),
-            "one"
-        );
+        assert_eq!(Recovery::load(&found).unwrap().sheets[0].get(0, 0), "one");
     }
 
     #[test]

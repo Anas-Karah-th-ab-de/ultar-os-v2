@@ -97,12 +97,13 @@ fn the_print_service_gets_exactly_its_part() {
     let printd = id("system.printd");
     assert!(policy.may_register(&printd, "print"));
     assert!(policy.may_call(&printd, "sysdialog", "print"));
+    assert!(policy.may_call(&printd, "settings", "get"));
     for (service, method) in [
         ("sysdialog", "authenticate"),
         ("sysdialog", "doc_sign"),
         ("launcher", "list"),
         ("launcher", "file_offer"),
-        ("settings", "get"),
+        ("settings", "set"),
         ("session", "users"),
         ("net", "join"),
     ] {
@@ -149,5 +150,33 @@ fn the_print_service_gets_exactly_its_part() {
             !policy.may_call(&id(other), "sysdialog", "print"),
             "{other}"
         );
+    }
+}
+
+/// "As background" (OFFEN-PLAN 9.12): only the picture viewer hands the desktop a picture, and
+/// only as an open descriptor; the shell's other calls stay the helper's.
+#[test]
+fn only_the_picture_viewer_hands_the_desktop_a_background() {
+    let policy = policy();
+    let images = id("app.images");
+    for call in ["wallpaper_room", "wallpaper"] {
+        assert!(policy.may_call(&images, "shell", call), "{call}");
+        for other in [
+            "app.files",
+            "app.media",
+            "app.stranger",
+            "system.agentd",
+            "nobody",
+        ] {
+            assert!(
+                !policy.may_call(&id(other), "shell", call),
+                "{other} {call}"
+            );
+        }
+    }
+    assert!(policy.may_pass_fd(&images, "shell", "wallpaper"));
+    assert!(!policy.may_pass_fd(&images, "shell", "wallpaper_room"));
+    for call in ["places", "arrange"] {
+        assert!(!policy.may_call(&images, "shell", call), "{call}");
     }
 }

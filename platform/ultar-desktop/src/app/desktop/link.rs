@@ -66,7 +66,8 @@ impl Link {
     /// The compositor's window list changed: tells the launcher which apps show a window
     /// (`shell.windows`), only when that set changed – a focus or a title changes nothing.
     pub fn show(&mut self, windows: &[ShellWindow]) {
-        self.shown.set(self.ports.client(), crate::ports::bus::shown_apps(windows));
+        self.shown
+            .set(self.ports.client(), crate::ports::bus::shown_apps(windows));
     }
 
     /// Tells again what the broker does not have (it was restarted, there was no connection).

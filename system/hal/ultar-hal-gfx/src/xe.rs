@@ -1,6 +1,6 @@
 //! The requests of the Linux `xe` render node that the copy engine needs, in pure Rust: an address
 //! space, a queue on the copy engine, one batch buffer, user-pointer bindings and one exec with a
-//! user fence. The Ultar kernel answers the same requests (`docs/integration/intel-gt.md`), so this
+//! user fence. The Ultar kernel answers the same requests (`docs/archiv/integration/intel-gt.md`), so this
 //! runs on Ultar and on Linux with `xe`. Layouts: `include/uapi/drm/xe_drm.h` (MIT).
 
 use crate::GfxError;

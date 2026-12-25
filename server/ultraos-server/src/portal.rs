@@ -1,4 +1,4 @@
-//! Ultar accounts through the company portal `code-craft.tech/portal` (`docs/PORTAL-KONTO.md`).
+//! Ultar accounts through the company portal `code-craft.tech/portal` (`docs/archiv/PORTAL-KONTO.md`).
 //!
 //! The portal is the sign-in service: an Ultar account belongs to one **customer** account of the
 //! portal, its e-mail is mandatory. Staff accounts of the portal are never Ultar accounts.

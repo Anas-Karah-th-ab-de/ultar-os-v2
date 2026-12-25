@@ -44,6 +44,11 @@ pub const fn store_imm_ggtt(addr: u32, value: u32) -> [u32; 4] {
     [STORE_DATA_IMM | SDI_GGTT | 2, addr, 0, value]
 }
 
+/// Stores the register `reg` at the GGTT address `addr` (`MI_STORE_REGISTER_MEM`).
+pub const fn store_register_ggtt(reg: u32, addr: u32) -> [u32; 4] {
+    [instr(0x24) | SDI_GGTT | 2, reg, addr, 0]
+}
+
 /// `MI_FLUSH_DW` (copy engine): waits for the engine's writes to reach memory.
 const FLUSH_DW: u32 = instr(0x26);
 const FLUSH_DW_OP_STOREDW: u32 = 1 << 14;

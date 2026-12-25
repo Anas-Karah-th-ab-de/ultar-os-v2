@@ -41,7 +41,7 @@ pub struct HostConfig {
     /// The host program (`<bundle>/libexec/ultar-web-engine`).
     pub program: PathBuf,
     /// The cell. `None` (`--no-cell`): development, never in a release – and the host of the
-    /// TV box, which builds no cell and confines itself (docs/integration/wpe-engine.md).
+    /// TV box, which builds no cell and confines itself (docs/archiv/integration/wpe-engine.md).
     pub cell: Option<CellSpec>,
     /// Profile folder (cookies, cache, local storage).
     pub profile: PathBuf,

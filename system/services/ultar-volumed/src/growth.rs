@@ -67,7 +67,11 @@ fn size(sb: &[u8]) -> Option<u64> {
     if sb[56..58] != [0x53, 0xEF] || word(0x18) > 6 || !resizable {
         return None;
     }
-    let high = if word(0x60) & 0x80 != 0 { word(0x150) } else { 0 };
+    let high = if word(0x60) & 0x80 != 0 {
+        word(0x150)
+    } else {
+        0
+    };
     let blocks = u64::from(word(4)) | u64::from(high) << 32;
     blocks.checked_mul(1024 << word(0x18))
 }

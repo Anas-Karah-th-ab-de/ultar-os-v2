@@ -152,17 +152,18 @@ tor UI-REGRESS 60 lauf=test -- bash tools/kern-test/ui-regress.sh
 #   spawntest, fenstertest, bttest uinput, avxtest, schutztest, fdtest   what programs, a compositor and Bluetooth need
 #   filtertest            the system call filter per process narrows only; aslrtest: eight starts at eight places (V-01)
 #   eigentmp, weckziel    links only in an own tmpfs (3.13); an event wakes the threads waiting for exactly this object
+#   abbildtest            what a process writes into a file through a shared mapping is there when it has ended
 grundlauf() {
   local log=$TMPDIR/grundlauf.log
   QARGS="-netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" timeout 360 python3 tools/kern-test/qtest.py "$IMG" "geraete" "sicherheit" \
     "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" \
     "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/aslrtest" \
-    "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$log" 2>&1 || true
+    "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" "/bin/abbildtest -r 20" > "$log" 2>&1 || true
   erwartet "$log" "" "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" \
     "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" \
     "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" \
     "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "ASLRTEST: ALLES OK" \
-    "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"
+    "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK" "ABBILDTEST: ALLES OK"
   grep -ao "\[kern\] bereit nach [0-9]* ms" "$log" || true
   echo "GRUNDLAUF: ALLES OK"
 }
@@ -298,6 +299,8 @@ tor TCP-VERLUST 150 root werkzeug=unshare,ip braucht=kern -- als_root env IMG="$
 # the person's rules for networks and apps with two played networks: the kernel's part, then through the network service (8.2b)
 tor KARTEN-E2E 45 braucht=kern -- bash tools/kern-test/karten-e2e.sh
 tor REGELN-E2E 60 braucht=kern,programme -- bash tools/kern-test/regeln-e2e.sh
+# this device's internet for the devices behind one of its cards: the kernel's part, then through the network service (8.1)
+tor HOTSPOT-E2E 90 braucht=kern,programme -- bash tools/kern-test/hotspot-e2e.sh
 # signing in at a cable (802.1X): the tests' own server against wpa_supplicant, then the system's services against it (8.5)
 tor EAP-PARTNER 60 root werkzeug=wpa_supplicant,unshare,openssl braucht=programme \
   -- als_root env GATE_BIN="${GATE_BIN:-}" bash tools/kern-test/eap-partner.sh
@@ -379,6 +382,9 @@ tor STICK-WECHSEL 25 werkzeug=fsck.fat,debugfs braucht=kern -- bash tools/kern-t
 tor STICK-FORMATIEREN 42 werkzeug=fsck.fat,debugfs braucht=kern,programme -- bash tools/kern-test/stick-formatieren.sh
 # the scripts somebody runs on a device: files, disk and a stick of their own (geraet-platte.sh, geraet-stick.sh)
 tor GERAET-SKRIPTE 150 werkzeug=mke2fs,fsck.fat braucht=kern,programme -- bash tools/kern-test/geraet-skripte.sh
+# and those of the mesh (geraet-verbund.sh, geraet-gegenstelle.sh); it builds their test programs itself: full depth only
+[ "${KERN_TIEFE:-}" = voll ] || export GERAET_VERBUND="${GERAET_VERBUND:-0}"
+tor GERAET-VERBUND 420 aus=GERAET_VERBUND frist=2700 werkzeug=mke2fs,e2fsck,debugfs braucht=kern,programme -- bash tools/kern-test/geraet-verbund-vm.sh
 # whole disks and encrypted drives (9.9a-9.9c, 9.13): partitions made, enlarged, renamed and deleted with their files, the
 # system's own disk refused, a stick with a password over a restart, a disk that erases itself
 tor PLATTEN 35 werkzeug=sgdisk,cryptsetup,debugfs,e2fsck,fsck.exfat braucht=kern,programme -- bash tools/kern-test/platten.sh

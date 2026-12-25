@@ -133,7 +133,10 @@ fn a_save_that_takes_its_time_is_told_of() {
     chord(&mut a, 's');
     says(&mut a, &saving);
     type_text(&mut a, "mehr ");
-    assert!(shows(&mut a, &saving), "typing takes the last message away, not this");
+    assert!(
+        shows(&mut a, &saving),
+        "typing takes the last message away, not this"
+    );
     w.hold.store(false, Ordering::Relaxed);
     ended(&mut a);
     let saved = line(&a, "doc.saved", "doc.docx");

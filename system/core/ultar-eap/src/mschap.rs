@@ -79,7 +79,8 @@ pub fn server_proof(
         .chain_update(challenge_hash(peer, server, user))
         .chain_update(b"Pad to make it do more than one iteration")
         .finalize();
-    all.iter().fold(String::from("S="), |s, b| s + &format!("{b:02X}"))
+    all.iter()
+        .fold(String::from("S="), |s, b| s + &format!("{b:02X}"))
 }
 
 /// The session keys (RFC 3079 §3): of the device's side `sending` and receiving, 16 bytes each.
@@ -137,7 +138,10 @@ mod tests {
         let hash = password_hash("clientPass");
         assert_eq!(hex(&*hash), "44ebba8d5312b8d611474411f56989ae");
         assert_eq!(hex(&*hash_hash(&hash)), "41c00c584bd2d91c4017a2a12fa59f3f");
-        assert_eq!(hex(&challenge_hash(&PEER, &SERVER, "User")), "d02e4386bce91226");
+        assert_eq!(
+            hex(&challenge_hash(&PEER, &SERVER, "User")),
+            "d02e4386bce91226"
+        );
         let r = response(&hash, &PEER, &SERVER, "User");
         assert_eq!(hex(&r), "82309ecd8d708b5ea08faa3981cd83544233114a3d85d6df");
         assert_eq!(
@@ -145,7 +149,10 @@ mod tests {
             "S=407A5589115FD0D6209F510FE9C04566932CDA56"
         );
         // (the RFC's key is the one the server sends with)
-        assert_eq!(hex(&start_key(&hash, &r, false)), "8b7cdc149b993a1ba118cb153f56dccb");
+        assert_eq!(
+            hex(&start_key(&hash, &r, false)),
+            "8b7cdc149b993a1ba118cb153f56dccb"
+        );
     }
 
     #[test]

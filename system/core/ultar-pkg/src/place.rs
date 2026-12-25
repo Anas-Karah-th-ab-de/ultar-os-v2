@@ -41,7 +41,7 @@ fn own(package: &mut StreamedPackage, id: &str, root: &Path) -> Result<PathBuf, 
     Ok(dir)
 }
 
-/// A language pack or a font pack (docs/integration/sprachpakete.md): only data, in its own
+/// A language pack or a font pack (docs/archiv/integration/sprachpakete.md): only data, in its own
 /// folder `<tag>/` (lang.toml, <part>.ftl) or `<Script>/` (font files, licence), replacing an
 /// older version; `ultar-i18n` and the text engine of `ultar-ui` read it at run time.
 fn pack(package: &mut StreamedPackage, id: &str, root: &Path, folder: &str) -> Result<(), String> {

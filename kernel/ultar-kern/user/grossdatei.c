@@ -28,6 +28,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/vfs.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -362,6 +363,13 @@ static int all_is(int fd, int c) {
   }
   return 1;
 }
+// The permission bits a file shows that got `mode`: on a person's drive with ext4 the files group has the owner's rights,
+// whatever the file says (fs.rs `disk_attr`: a stick from another computer can be used), everywhere else what was set
+static mode_t shown(const char *path, mode_t mode) {
+  struct statfs s;
+  int drive = !strncmp(path, "/media/", 7) && statfs(path, &s) == 0 && s.f_type == 0xEF53;
+  return drive ? mode | (mode >> 3 & 070) : mode;
+}
 static int do_held(const char *dir) {
   char a[512], b[512];
   snprintf(a, sizeof a, "%s/gelesen", dir);
@@ -376,7 +384,8 @@ static int do_held(const char *dir) {
   ok = line(now >= 0 && all_is(now, 0x22), "who opens it now sees the new one") && ok;
   struct stat f, p;
   ok = line(chmod(b, 0640) == 0 && fstat(now, &f) == 0 && stat(b, &p) == 0 && f.st_ino == p.st_ino && f.st_dev == p.st_dev
-                && (f.st_mode & 07777) == 0640 && f.st_size == (off_t)HELD, "fstat of a large file: the file, its mode and size") && ok;
+                && f.st_mode == p.st_mode && (f.st_mode & 07777) == shown(b, 0640) && f.st_size == (off_t)HELD,
+            "fstat of a large file: the file, its mode and size") && ok;
   ok = line(fstat(fd, &f) == 0 && f.st_nlink == 0 && f.st_ino != p.st_ino, "fstat of the replaced one: a file without a name") && ok;
   close(fd), close(now), unlink(a), unlink(b);
   return ok ? printf("GROSSDATEI: GEHALTEN OK\n"), 0 : 1;

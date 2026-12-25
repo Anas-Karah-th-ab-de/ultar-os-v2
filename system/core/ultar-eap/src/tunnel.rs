@@ -91,7 +91,8 @@ impl Tunnel {
         };
         // (EAP names no server: the certificate's name is checked against the profile, `verify.rs`)
         let nobody = ServerName::try_from("eap.invalid").map_err(|_| Reason::Profile)?;
-        let tls = ClientConnection::new(Arc::new(config(p)?), nobody).map_err(|_| Reason::Profile)?;
+        let tls =
+            ClientConnection::new(Arc::new(config(p)?), nobody).map_err(|_| Reason::Profile)?;
         Ok(Tunnel {
             tls,
             kind,
@@ -146,7 +147,12 @@ impl Tunnel {
     fn inside(&mut self, mut message: &[u8]) -> Result<Zeroizing<Vec<u8>>, Reason> {
         let mut plain = Zeroizing::new(Vec::new());
         while !message.is_empty() {
-            if self.tls.read_tls(&mut message).map_err(|_| Reason::Protocol)? == 0 {
+            if self
+                .tls
+                .read_tls(&mut message)
+                .map_err(|_| Reason::Protocol)?
+                == 0
+            {
                 break;
             }
             let state = self.tls.process_new_packets().map_err(|e| {
@@ -154,7 +160,10 @@ impl Tunnel {
                 verify::reason(&e)
             })?;
             let mut piece = Zeroizing::new(vec![0; state.plaintext_bytes_to_read()]);
-            self.tls.reader().read_exact(&mut piece).map_err(|_| Reason::Protocol)?;
+            self.tls
+                .reader()
+                .read_exact(&mut piece)
+                .map_err(|_| Reason::Protocol)?;
             plain.extend_from_slice(&piece);
         }
         Ok(plain)
@@ -162,7 +171,10 @@ impl Tunnel {
 
     /// Puts `data` into the tunnel.
     pub fn say(&mut self, data: &[u8]) -> Result<(), Reason> {
-        self.tls.writer().write_all(data).map_err(|_| Reason::Protocol)
+        self.tls
+            .writer()
+            .write_all(data)
+            .map_err(|_| Reason::Protocol)
     }
 
     /// Takes what TLS wants to send.

@@ -1,4 +1,4 @@
-# Time stamp service (docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): the way of a time stamp
+# Time stamp service (docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3): the way of a time stamp
 # request (RFC 3161) from the signing service to the provider the owner has entered in
 # timestamp.toml, and of the answer back (timestamp.stamp). It holds no key, sees only the digest
 # of a signature and judges nothing; the signing service, which holds the keys and has no network,
@@ -19,7 +19,7 @@ syscalls = "app"
 # Netz: fragt den eingetragenen Zeitstempel-Anbieter über HTTP(S)
 netz = "an"
 notify = true
-# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `timestamp`
+# Runs only while it is needed (docs/archiv/architecture/adr-wecken-und-ruhe.md): a call of `timestamp`
 # starts it, a minute of quiet ends it.
 after = ["bus"]
 manual = true

@@ -112,10 +112,21 @@ mod tests {
         said.apply("datetime.clock_format", "h12");
         said.apply("region.calendar", "gregorian");
         session::read_as(said);
-        assert_eq!((t.dial(), t.hijri_line(&en)), ("7:56".into(), String::new()));
+        assert_eq!(
+            (t.dial(), t.hijri_line(&en)),
+            ("7:56".into(), String::new())
+        );
         assert!(t.clock(&en).starts_with("7:56 "), "{}", t.clock(&en));
         for (hour, dial) in [(0, "12:05"), (11, "11:05"), (12, "12:05"), (13, "1:05")] {
-            assert_eq!(LocalTime { hour, minute: 5, ..t }.dial(), dial);
+            assert_eq!(
+                LocalTime {
+                    hour,
+                    minute: 5,
+                    ..t
+                }
+                .dial(),
+                dial
+            );
         }
     }
 

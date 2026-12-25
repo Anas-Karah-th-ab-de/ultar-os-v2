@@ -34,7 +34,8 @@ impl Certificates {
     pub fn make(name: &str, old: bool) -> Certificates {
         let mut ca = CertificateParams::new(vec![]).unwrap();
         ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-        ca.distinguished_name.push(DnType::CommonName, "Test Authority");
+        ca.distinguished_name
+            .push(DnType::CommonName, "Test Authority");
         let ca_key = KeyPair::generate().unwrap();
         let ca = ca.self_signed(&ca_key).unwrap();
         let sign = |names: Vec<String>, common: &str, purpose, old: bool| {
@@ -46,7 +47,10 @@ impl Certificates {
                 p.not_after = rcgen::date_time_ymd(2021, 1, 1);
             }
             let key = KeyPair::generate().unwrap();
-            (p.signed_by(&key, &ca, &ca_key).unwrap().pem(), key.serialize_pem())
+            (
+                p.signed_by(&key, &ca, &ca_key).unwrap().pem(),
+                key.serialize_pem(),
+            )
         };
         let (to_serve, to_ask) = (
             ExtendedKeyUsagePurpose::ServerAuth,
@@ -269,7 +273,9 @@ impl Server {
             (_, kind::TTLS) => (b"ttls keying material", None),
             _ => (b"client EAP encryption", None),
         };
-        self.tls.export_keying_material([0; 128], label, context).unwrap()
+        self.tls
+            .export_keying_material([0; 128], label, context)
+            .unwrap()
     }
 
     fn accept(&mut self, key: &[u8]) -> Option<Vec<u8>> {
@@ -321,20 +327,31 @@ impl Server {
             let k = self.material();
             return self.accept(&k);
         }
-        let given = self.tls.export_keying_material([0; 17], b"ttls challenge", None);
+        let given = self
+            .tls
+            .export_keying_material([0; 17], b"ttls challenge", None);
         let given: [u8; 17] = given.unwrap();
         let (r, c) = (
             avp::find(plain, MICROSOFT, avp::MS_CHAP2_RESPONSE).unwrap(),
             avp::find(plain, MICROSOFT, avp::MS_CHAP_CHALLENGE).unwrap(),
         );
-        assert_eq!((c, r[0], r.len()), (&given[..16], given[16], 50), "the challenge both take");
+        assert_eq!(
+            (c, r[0], r.len()),
+            (&given[..16], given[16], 50),
+            "the challenge both take"
+        );
         let server: [u8; 16] = given[..16].try_into().unwrap();
         let Some(proof) = self.check(&r[2..18], &server, &r[26..50]) else {
             return Some(self.refuse());
         };
         self.inner = Inner::Said;
         let mut out = vec![];
-        avp::put(&mut out, MICROSOFT, avp::MS_CHAP2_SUCCESS, &[&[r[0]], proof.as_bytes()].concat());
+        avp::put(
+            &mut out,
+            MICROSOFT,
+            avp::MS_CHAP2_SUCCESS,
+            &[&[r[0]], proof.as_bytes()].concat(),
+        );
         self.say(&out)
     }
 
@@ -350,7 +367,13 @@ impl Server {
             return None;
         }
         self.session = Some(*mschap::session_key(&hash, &right));
-        Some(mschap::server_proof(&hash, &right, &peer, server, &self.wish.user))
+        Some(mschap::server_proof(
+            &hash,
+            &right,
+            &peer,
+            server,
+            &self.wish.user,
+        ))
     }
 
     fn peap(&mut self, plain: &[u8]) -> Option<Vec<u8>> {
@@ -413,7 +436,11 @@ impl Server {
             return self.accept(&k);
         }
         let nonce: [u8; 32] = data[14..46].try_into().unwrap();
-        assert_eq!(data[6..], self.binding(1, &nonce)[..], "the device's binding");
+        assert_eq!(
+            data[6..],
+            self.binding(1, &nonce)[..],
+            "the device's binding"
+        );
         let ipmk = self.compound();
         let key = prf_plus(&ipmk[..40], b"Session Key Generating Function\0", 128);
         self.accept(&key)

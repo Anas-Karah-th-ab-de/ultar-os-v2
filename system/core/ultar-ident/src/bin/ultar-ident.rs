@@ -1,4 +1,4 @@
-//! `ultar-ident` – device identification on the command line (`docs/DEVICE-IDENTITY.md` §12).
+//! `ultar-ident` – device identification on the command line (`docs/archiv/DEVICE-IDENTITY.md` §12).
 //!
 //! ```text
 //! ultar-ident publish [--accept] [--group <gid>] [--boot]

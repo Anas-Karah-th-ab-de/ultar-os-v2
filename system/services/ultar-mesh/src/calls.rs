@@ -87,6 +87,11 @@ impl Calls {
         self.out.get(&id).is_some_and(|p| p == peer) || self.incoming.get(&id).is_some_and(answered)
     }
 
+    /// A call with `peer` rings or runs.
+    pub(crate) fn with(&self, peer: &str) -> bool {
+        self.out.values().any(|p| p == peer) || self.incoming.values().any(|c| c.peer == peer)
+    }
+
     /// The voice of call `id` travels as Opus from now on; `false`: PCM.
     fn begin_opus(&mut self, id: u64) -> bool {
         let codec = Codec::new().filter(|_| !self.pcm_only);
@@ -376,13 +381,7 @@ impl Node {
         })]
     }
 
-    fn on_call_answer(
-        &mut self,
-        peer: &str,
-        id: u64,
-        accept: bool,
-        opus: bool,
-    ) -> Vec<Effect> {
+    fn on_call_answer(&mut self, peer: &str, id: u64, accept: bool, opus: bool) -> Vec<Effect> {
         let Some(out) = self.calls.out.get(&id) else {
             return Vec::new();
         };

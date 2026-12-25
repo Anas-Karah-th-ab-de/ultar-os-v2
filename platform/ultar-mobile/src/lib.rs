@@ -2,7 +2,7 @@
 //!
 //! It is built on its own and shares no code with the desktop shell (`ultar-desktop`); both
 //! only use the common toolkit (`ultar-ui`) and the language base (`ultar-i18n`). The layout
-//! follows the phone of the first Ultar OS ("Ultar Noir", `docs/MOBILE.md`):
+//! follows the phone of the first Ultar OS ("Ultar Noir", `docs/archiv/MOBILE.md`):
 //!
 //! * lock screen – dot-matrix clock, date and Hijri date, notifications, torch · unlock · camera;
 //! * home screen – brand mark and dot-matrix clock, date line, the cards "next" and "device",

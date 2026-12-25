@@ -162,7 +162,11 @@ fn a_printer_that_did_encrypt_is_not_taken_in_the_clear() {
     *partner.reach.lock().unwrap() = Reach::Both;
     *partner.shows.lock().unwrap() = certified("other", "other");
     assert_eq!(add(&pdf, &partner.address), AddOutcome::Declined);
-    while r.asked.try_recv().is_ok_and(|q| q.connection != Connection::NewKey) {}
+    while r
+        .asked
+        .try_recv()
+        .is_ok_and(|q| q.connection != Connection::NewKey)
+    {}
     r.trust.store(true, Ordering::SeqCst);
     assert_eq!(
         add(&pdf, &partner.address),

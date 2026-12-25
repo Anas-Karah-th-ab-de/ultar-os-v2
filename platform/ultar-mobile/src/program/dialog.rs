@@ -108,9 +108,8 @@ impl DialogProgram {
     pub fn run(&mut self, stop: &dyn Fn() -> bool) -> Result<(), ProgramError> {
         while !stop() {
             self.turn()?;
-            let busy = !self.dialogs.queue.is_empty()
-                || !self.calls.is_empty()
-                || self.verify.is_some();
+            let busy =
+                !self.dialogs.queue.is_empty() || !self.calls.is_empty() || self.verify.is_some();
             if self.link.as_mut().is_some_and(|link| link.ends(busy)) {
                 break;
             }

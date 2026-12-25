@@ -19,14 +19,18 @@ use ultar_bus::{
 };
 
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
+/// Nobody on a real device may say what its clipboard holds – the mesh reads it from the
+/// compositor, which a stand-in does not have.
+const PROBE: &str = "\n[[rule]]\nidentity = \"system.probe\"\ncall = [\"mesh.clipboard_set\"]\n";
 /// Who is on the bus: the mesh, the stand-ins, and the two the script speaks as.
-const IDENTITIES: [&str; 7] = [
+const IDENTITIES: [&str; 8] = [
     "system.mesh",
     "system.launcher",
     "system.agentd",
     "system.sysdialog",
     "system.accountd",
     "system.shell",
+    "system.probe",
     "app.files",
 ];
 /// The person here says yes to an offer while this file is there.
@@ -168,7 +172,8 @@ fn serve(
 pub fn run(dir: &Path) -> Outcome<()> {
     let bus = dir.join("bus");
     or(std::fs::create_dir_all(&bus), "bus")?;
-    let mut broker = Broker::builder(or(Policy::from_toml_str(POLICY), "policy")?);
+    let policy = Policy::from_toml_str(&format!("{POLICY}{PROBE}"));
+    let mut broker = Broker::builder(or(policy, "policy")?);
     for who in IDENTITIES {
         let socket = bus.join(who);
         let _ = std::fs::remove_file(&socket);

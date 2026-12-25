@@ -86,7 +86,7 @@ pub enum Effect {
     },
 }
 
-/// What an app start opens (`launcher.start` version 2, docs/integration/ultar-launcher.md):
+/// What an app start opens (`launcher.start` version 2, docs/archiv/integration/ultar-launcher.md):
 /// a place of the app as one URI of a scheme its manifest declares, or another window.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Opening {
@@ -94,6 +94,9 @@ pub struct Opening {
     pub uri: Option<String>,
     /// Another window even when the app runs.
     pub new_window: bool,
+    /// The compositor's sign of the click that asked for it: a start that is made again
+    /// (`app/desktop/relaunch.rs`) keeps it.
+    pub token: Option<u64>,
 }
 
 impl Opening {
@@ -106,7 +109,7 @@ impl Opening {
     pub fn uri(uri: impl Into<String>) -> Opening {
         Opening {
             uri: Some(uri.into()),
-            new_window: false,
+            ..Opening::default()
         }
     }
 
@@ -124,8 +127,8 @@ impl Opening {
     /// Another window of the app.
     pub fn new_window() -> Opening {
         Opening {
-            uri: None,
             new_window: true,
+            ..Opening::default()
         }
     }
 }
@@ -505,7 +508,9 @@ impl Shell {
         }
         if id == crate::model::suggest::NOTE {
             let call = crate::model::suggest::answered(&mut self.d, Some(&action));
-            return call.map_or_else(Outcome::none, |c| Outcome::effect_and_close(Effect::Service(c)));
+            return call.map_or_else(Outcome::none, |c| {
+                Outcome::effect_and_close(Effect::Service(c))
+            });
         }
         if own_note(id) {
             self.d.notes.dismiss(id);
@@ -515,6 +520,7 @@ impl Shell {
                 open: Opening::uri(action),
             })
         } else {
+            self.d.notes.press(id);
             let told = Effect::Service(crate::model::services::Call::NoteAction(id, action));
             match self.d.notes.opens(id, index as usize) {
                 // "Open": as a click on the app; the sender is told, too

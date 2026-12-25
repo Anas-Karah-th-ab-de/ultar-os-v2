@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The full browser engine for the PC image (OFFEN-PLAN 2.5c, docs/integration/wpe-engine.md "PC"): from a finished
+# The full browser engine for the PC image (OFFEN-PLAN 2.5c, docs/archiv/integration/wpe-engine.md "PC"): from a finished
 # Buildroot run of tools/ultar-web-br (ultar_x86_64_defconfig) builds the engine host external/wpe-host for x86_64
 # against its sysroot, the sound output ultaraudiosink, the tracking filter (if the lists can be fetched) and packs
 # the bundle with tools/release/web-bundle.sh --arch x86_64.

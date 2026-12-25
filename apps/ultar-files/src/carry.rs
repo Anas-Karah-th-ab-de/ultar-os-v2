@@ -161,11 +161,20 @@ mod tests {
         let downloads = Loc::root(AreaId::Downloads);
         assert_eq!(job(&s, &one, Target::Place(1)), moved(downloads));
         let copied = |items: &[Loc], to| Some(JobKind::Copy(items.to_vec(), to, Policy::Ask));
-        assert_eq!(job(&s, &one, Target::Drive(0)), copied(&one, Loc::root(stick())));
+        assert_eq!(
+            job(&s, &one, Target::Drive(0)),
+            copied(&one, Loc::root(stick()))
+        );
         let from_stick = [at(stick(), &["b.txt"])];
         let here = Loc::root(AreaId::Documents);
-        assert_eq!(job(&s, &from_stick, Target::Side(false)), copied(&from_stick, here));
-        assert_eq!(job(&s, &one, Target::TrashPlace), Some(JobKind::Trash(one.to_vec())));
+        assert_eq!(
+            job(&s, &from_stick, Target::Side(false)),
+            copied(&from_stick, here)
+        );
+        assert_eq!(
+            job(&s, &one, Target::TrashPlace),
+            Some(JobKind::Trash(one.to_vec()))
+        );
     }
 
     #[test]
@@ -175,8 +184,14 @@ mod tests {
         let folder = at(AreaId::Documents, &["Reise"]);
         // its own folder, a file, itself, a drive that is only read
         assert_eq!(job(&s, &[a.clone()], Target::Side(false)), None);
-        assert_eq!(job(&s, &[folder.clone()], Target::Item("a.txt".into())), None);
-        assert_eq!(job(&s, &[folder.clone()], Target::Item("Reise".into())), None);
+        assert_eq!(
+            job(&s, &[folder.clone()], Target::Item("a.txt".into())),
+            None
+        );
+        assert_eq!(
+            job(&s, &[folder.clone()], Target::Item("Reise".into())),
+            None
+        );
         assert_eq!(job(&s, &[a.clone()], Target::Drive(1)), None);
         assert!(!takes(&s, &Target::Drive(1)) && takes(&s, &Target::Drive(0)));
         s.folder = folder.child("2026").unwrap();

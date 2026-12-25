@@ -143,7 +143,11 @@ fn crash_at(at: usize, work: impl FnOnce(Step<'_>)) -> bool {
 /// A start of the launcher: what it finds in place, and that it is whole.
 fn start(world: &World) -> u32 {
     let people = People::open(&world.config, &mut world.store(), &Logger::discard());
-    assert_eq!(people.gate, Gate::Closed, "nobody is in front after a start");
+    assert_eq!(
+        people.gate,
+        Gate::Closed,
+        "nobody is in front after a start"
+    );
     let front = people.front.unwrap().uid;
     world.whole(front);
     front

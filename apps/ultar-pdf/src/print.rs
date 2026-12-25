@@ -1,4 +1,4 @@
-//! Printing (OFFEN-PLAN 11.20, `docs/integration/ultar-print.md`): the reader prints the
+//! Printing (OFFEN-PLAN 11.20, `docs/archiv/integration/ultar-print.md`): the reader prints the
 //! document as it is shown (changes included) with the dialog all apps share
 //! (`ultar-printing`). A printer that takes PDF gets the document's bytes, any other the
 //! pages as pictures; a document opened with a password only ever leaves as pictures.

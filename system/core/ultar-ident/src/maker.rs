@@ -1,5 +1,5 @@
 //! Where a device comes from: the certificate of a KM device (OFFEN-PLAN 7.17;
-//! `docs/DEVICE-IDENTITY.md` §12 "Manufacturer certificate").
+//! `docs/archiv/DEVICE-IDENTITY.md` §12 "Manufacturer certificate").
 //!
 //! Three signatures, all Ed25519, each over a label of its own and fields of fixed or stated
 //! length: the KM root (offline) certifies the key of one production line for one model, a range

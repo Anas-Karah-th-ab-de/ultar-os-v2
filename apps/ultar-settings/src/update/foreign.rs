@@ -1,4 +1,4 @@
-//! Clicks of Settings › Apps from other systems (`docs/FREMD-APPS.md`): the Linux area and
+//! Clicks of Settings › Apps from other systems (`docs/archiv/FREMD-APPS.md`): the Linux area and
 //! its update, the page of one app with its permissions (more is confirmed by an
 //! administrator in the system dialog, less applies at once) and removing an app.
 

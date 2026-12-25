@@ -54,6 +54,14 @@ pub struct Offers {
     hash_at_once: Option<u64>,
 }
 
+impl Offers {
+    /// Something offered to or by `peer` is open.
+    pub(crate) fn with(&self, peer: &str) -> bool {
+        let given = self.sent.values().any(|s| s.peer == peer);
+        given || self.received.values().any(|r| r.peer == peer)
+    }
+}
+
 pub(crate) fn progress(offer: u64, peer: &str, outgoing: bool, state: OfferState) -> Effect {
     Effect::Progress(HandoffProgress {
         offer,

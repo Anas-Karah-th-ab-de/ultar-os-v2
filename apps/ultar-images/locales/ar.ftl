@@ -39,7 +39,7 @@ images.cut = اقتصاص
 images.cut.apply = اقتصاص
 images.cut.whole = الصورة كاملة
 images.cut.size = {size}
-images.cut.done = تم اقتصاص الصورة.
+images.cut.done = تم القص
 images.ratio = نسبة الأبعاد
 images.ratio.free = حرّة
 images.ratio.picture = مثل الصورة
@@ -53,8 +53,8 @@ images.save = حفظ باسم…
 images.save.name = {name} (معدّلة)
 images.saving = يجري حفظ «{name}» …
 images.save.done = تم الحفظ: {name}
-images.save.failed = تعذّر حفظ الصورة.
-images.pick_failed = تعذّر تسليم ملف.
+images.save.failed = لم تُحفظ الصورة
+images.pick_failed = تعذّر اختيار ملف
 images.leave.title = حفظ «{name}»؟
 images.leave.message = الصورة المقتصّة لم تُحفظ بعد وستضيع.
 images.leave.drop = عدم الحفظ
@@ -63,7 +63,7 @@ images.show.pause = إيقاف مؤقت
 images.show.go_on = متابعة
 images.show.end = إنهاء عرض الشرائح
 images.show.time = مدة عرض الصورة
-images.show.none = لا يمكن عرض أي من الصور.
+images.show.none = لا توجد صورة يمكن عرضها
 images.show.seconds = {count ->
     [one] ثانية واحدة
     [two] ثانيتان
@@ -71,3 +71,6 @@ images.show.seconds = {count ->
     [many] {count} ثانية
    *[other] {count} ثانية
 }
+images.wallpaper = كخلفية
+images.wallpaper.done = أصبحت الصورة هي الخلفية
+images.wallpaper.failed = لم تتغيّر الخلفية

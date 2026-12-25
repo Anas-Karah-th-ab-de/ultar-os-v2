@@ -487,7 +487,7 @@ app.settings.status.sound.output = Ausgabe
 app.settings.status.sound.volume = Lautstärke
 app.settings.status.sound.muted = Stumm
 
-## Einstellungen › Verbund (docs/ui/mesh.md)
+## Einstellungen › Verbund (docs/archiv/ui/mesh.md)
 app.settings.mesh.unavailable = Der Verbund ist nicht verfügbar
 app.settings.mesh.toggle.sub = Deine eigenen Geräte finden sich und geben Arbeit weiter. Nichts kommt ohne dein Ja an.
 app.settings.mesh.off = Der Verbund ist aus: Kein Port ist offen und kein Gerät sieht dieses. Gekoppelte Geräte bleiben gekoppelt.
@@ -596,7 +596,7 @@ app.settings.mesh.label.control = Steuern
 app.settings.mesh.label.compute = Rechenleistung
 app.settings.mesh.label.model = Helfer-Modell
 
-## Einstellungen › Assistent: das Cloud-Modell (docs/integration/ultar-llm-cloud.md)
+## Einstellungen › Assistent: das Cloud-Modell (docs/archiv/integration/ultar-llm-cloud.md)
 app.settings.cloud.title = Cloud-Modell, als letzter Weg
 app.settings.cloud.sub = Nur solange weder dieses Gerät noch ein gekoppeltes ein Sprachmodell hat. Mit deinem eigenen Schlüssel, auf deine eigenen Kosten.
 app.settings.cloud.leaves = Deine Anfrage und die Liste der Werkzeuge des Helfers gehen an den Anbieter
@@ -732,7 +732,7 @@ app.settings.voice.test.missed = Nicht gehört
 app.settings.voice.test.button = Testen
 app.settings.voice.privacy = Was auf dem Gerät bleibt
 app.settings.voice.privacy.sub = Vor dem Weckwort wird nichts aufgenommen. Gesprochenes wird auf diesem Gerät ausgewertet und nicht gespeichert; nur deine trainierten Wörter bleiben.
-## Einstellungen › Apps aus anderen Systemen (docs/FREMD-APPS.md)
+## Einstellungen › Apps aus anderen Systemen (docs/archiv/FREMD-APPS.md)
 app.settings.area.foreign = Apps aus anderen Systemen
 app.settings.foreign.intro = Linux-Programme laufen hier jeweils in einer eigenen abgeschotteten Zelle. Keines davon ist von KM Code Craft geprüft.
 app.settings.foreign.unavailable = Der Dienst für Apps aus anderen Systemen antwortet nicht
@@ -1482,3 +1482,40 @@ app.settings.apptest.weight.medium = Wichtig
 app.settings.apptest.weight.low = Empfohlen
 app.settings.apptest.weight.info = Hinweis
 app.settings.apptest.unavailable = Dieses Gerät hat keinen Prüfmodus
+app.settings.net.share = Internet teilen
+app.settings.net.share.sub = Andere Geräte nutzen die Verbindung dieses Geräts mit.
+app.settings.net.share.switch = Teilen
+app.settings.net.share.off = Aus
+app.settings.net.share.starting = Einen Moment: Das Gerät prüft, ob der Anschluss frei ist.
+app.settings.net.share.on = An. Gäste kommen ins Internet, aber nicht in dein Netz und nicht auf dieses Gerät.
+app.settings.net.share.on.lan = An. Gäste kommen ins Internet und in dein Netz, aber nicht auf dieses Gerät.
+app.settings.net.share.offline = An, aber dieses Gerät ist gerade selbst nicht im Internet.
+app.settings.net.share.no_card = Dafür braucht dieses Gerät einen zweiten Netzwerkanschluss.
+app.settings.net.share.in_use = Über diesen Anschluss kommt dein eigenes Internet. Wähle einen anderen.
+app.settings.net.share.other_router = An diesem Kabel vergibt schon ein Router die Adressen. Hier wird nicht geteilt.
+app.settings.net.share.no_cable = Stecke ein Kabel ein. Danach geht es von selbst weiter.
+app.settings.net.share.radio_off = WLAN ist aus. Schalte es ein, danach geht es von selbst weiter.
+app.settings.net.share.no_access_point = Diese WLAN-Karte kann hier kein eigenes Netz anbieten, oder nicht auf diesem Frequenzband.
+app.settings.net.share.refused = Das hat nicht geklappt. Schalte es aus und wieder ein.
+app.settings.net.share.port = Anschluss für die Gäste
+app.settings.net.share.port.sub = Dort steckst du das andere Gerät an, oder es verbindet sich per WLAN.
+app.settings.net.share.port.cable = Kabel ({ $interface })
+app.settings.net.share.port.wifi = WLAN ({ $interface })
+app.settings.net.share.lan = Auch dein Netz öffnen
+app.settings.net.share.lan.sub = Gäste erreichen dann den Drucker und andere Geräte bei dir.
+app.settings.net.share.start = Beim Start einschalten
+app.settings.net.share.start.sub = Sonst endet das Teilen, wenn das Gerät ausgeht.
+app.settings.net.share.wifi = WLAN für Gäste
+app.settings.net.share.wifi.default = Name und Kennwort kommen von diesem Gerät.
+app.settings.net.share.wifi.show = Kennwort zeigen
+app.settings.net.share.wifi.hide = Kennwort verbergen
+app.settings.net.share.wifi.edit = Ändern …
+app.settings.net.share.wifi.text = Was du leer lässt, bleibt, wie es ist. Verbundene Geräte müssen sich danach neu verbinden.
+app.settings.net.share.wifi.password = Neues Kennwort
+app.settings.net.share.wifi.error = Das Kennwort braucht 8 bis 63 Zeichen, ohne Umlaute.
+app.settings.net.share.band = Frequenzband
+app.settings.net.share.band.auto = Automatisch
+app.settings.net.share.band.ghz24 = 2,4 GHz
+app.settings.net.share.band.ghz5 = 5 GHz
+app.settings.net.share.nobody = Noch hat sich kein Gerät verbunden.
+app.settings.net.share.guest = Gerät ohne Namen

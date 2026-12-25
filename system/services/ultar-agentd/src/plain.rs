@@ -26,7 +26,9 @@ pub fn said(tool: &str, told: &str) -> Option<Text> {
 
 fn battery(told: &str) -> Option<Text> {
     let Some((percent, charging)) = told.split_once(" percent, charging ") else {
-        return told.ends_with("no battery").then(|| Text::key("agent.tells.no_battery"));
+        return told
+            .ends_with("no battery")
+            .then(|| Text::key("agent.tells.no_battery"));
     };
     let percent: u8 = percent.parse().ok()?;
     let key = match charging {
@@ -191,13 +193,25 @@ mod tests {
     #[test]
     fn the_person_reads_the_facts_without_the_words_for_the_model() {
         let one = |told| read("battery", told);
-        assert_eq!(one("80 percent, charging false"), expect("battery", &["80"]));
-        assert_eq!(one("5 percent, charging true"), expect("battery_charging", &["5"]));
+        assert_eq!(
+            one("80 percent, charging false"),
+            expect("battery", &["80"])
+        );
+        assert_eq!(
+            one("5 percent, charging true"),
+            expect("battery_charging", &["5"])
+        );
         assert_eq!(one("this device has no battery"), expect("no_battery", &[]));
         let one = |told| read("devices", told);
         assert_eq!(one(""), expect("no_devices", &[]));
-        assert_eq!(one("a = Phone (connected)"), expect("devices_here", &["Phone"]));
-        assert_eq!(one("a = PC (1) (not connected)"), expect("devices_away", &["PC (1)"]));
+        assert_eq!(
+            one("a = Phone (connected)"),
+            expect("devices_here", &["Phone"])
+        );
+        assert_eq!(
+            one("a = PC (1) (not connected)"),
+            expect("devices_away", &["PC (1)"])
+        );
         let both = "a = Phone (connected); b = PC (not connected); c = TV (connected)";
         assert_eq!(one(both), expect("devices", &["Phone, TV", "PC"]));
     }
@@ -212,11 +226,19 @@ mod tests {
         };
         // (the device's own storage has no name of its own – Gerätelauf 24.12.2026)
         let own = place("", "", "", (851, 936));
-        let stick = place("sdb1", "MEIN: STICK", "files://removable/MEIN%3A%20STICK/", (3, 8));
+        let stick = place(
+            "sdb1",
+            "MEIN: STICK",
+            "files://removable/MEIN%3A%20STICK/",
+            (3, 8),
+        );
         let card = place("mmc1", "KARTE", "", (1, 2));
         let told = storage_told(std::slice::from_ref(&own));
         assert_eq!(told, "this device: 851 of 936 GB free");
-        assert_eq!(read("storage", &told), expect("storage_own", &["851", "936"]));
+        assert_eq!(
+            read("storage", &told),
+            expect("storage_own", &["851", "936"])
+        );
         let told = storage_told(&[own, stick, card]);
         assert!(told.contains("sdb1") && told.contains("files://removable/MEIN%3A%20STICK/"));
         let shown = "MEIN: STICK: 3 / 8 GB\nKARTE: 1 / 2 GB";
@@ -242,7 +264,10 @@ mod tests {
             place("sdc1", "FOTOS", (5, 9)),
             place("mmc1", kind_name(DriveKind::Card), (1, 2)),
         ]);
-        assert!(told.contains("drive sdb1 USB drive: 3 of 8 GB free"), "{told}");
+        assert!(
+            told.contains("drive sdb1 USB drive: 3 of 8 GB free"),
+            "{told}"
+        );
         let said = said("storage", &told).unwrap();
         for (lang, usb, card) in [
             ("ar", "ذاكرة USB", "بطاقة ذاكرة"),

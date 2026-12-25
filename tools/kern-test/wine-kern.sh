@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# What Wine and other Linux programs need from the Ultar kernel (docs/integration/kern-wine.md), with
+# What Wine and other Linux programs need from the Ultar kernel (docs/archiv/integration/kern-wine.md), with
 # winetest (kernel/ultar-kern/user/winetest.c): mmap address wishes (hint, MAP_FIXED_NOREPLACE, MAP_FIXED over
 # other mappings, partial munmap/mremap, MAP_32BIT, large MAP_NORESERVE reservations, the second low window
 # at 0x7c000000 for Wine's preloader and KUSER_SHARED_DATA), fault siginfo (si_addr, si_code, REG_CR2),
 # waitid (P_PID, P_ALL, P_PGID, WEXITED|WNOHANG|WNOWAIT), arch_prctl GS kept across switches and fork,
 # sigaltstack with SA_ONSTACK and SS_AUTODISARM, MAP_SHARED on files (coherent with read/write, msync).
 # A second run with KPTI forced and 4 GiB: there QEMU's firmware lies in that window and it is closed without KPTI; with
-# it a program has its pages below 2 GiB in its own view (docs/integration/kern-wine.md, "Room below 4 GiB").
+# it a program has its pages below 2 GiB in its own view (docs/archiv/integration/kern-wine.md, "Room below 4 GiB").
 # IMG=<esp image> (else scripts/build-kern.sh builds one). Verdict line: "WINE-KERN: ALLES OK".
 set -euo pipefail
 cd "$(dirname "$0")/../.."

@@ -1,4 +1,4 @@
-# Ultar handbook – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-agentd.md "Handbuch").
+# Ultar handbook – app manifest (docs/referenz/APP-REGELN.md §3, docs/archiv/integration/ultar-agentd.md "Handbuch").
 id          = "manual"
 version     = "0.1.0"
 publisher   = "km-code-craft"

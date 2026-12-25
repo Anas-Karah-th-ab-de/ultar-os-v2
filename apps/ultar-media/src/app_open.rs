@@ -42,7 +42,8 @@ impl MediaApp {
         self.subs.cues.clear();
         // the searches for the file before end
         (self.subs.inside, self.asking.search) = (None, None);
-        (self.seen, self.going) = (Seen::default(), Going::default());
+        self.seen = Seen::after(self.seen.played.take());
+        self.going = Going::default();
         match opened {
             Ok(opened) => self.begin(&place, opened),
             Err(e) => self.failed = Some(e),

@@ -25,7 +25,9 @@ fn entry(d: Date, minute: u16, rule: &str) -> Entry {
 /// `day.month minute` of every occurrence from `from` on.
 fn seen(e: &Entry, from: Date, days: u32, here: &str) -> Vec<(u8, u8, u16)> {
     let all = occurrences(e, from, days, zone(here));
-    all.iter().map(|w| (w.date.day, w.date.month, w.start_minute)).collect()
+    all.iter()
+        .map(|w| (w.date.day, w.date.month, w.start_minute))
+        .collect()
 }
 
 #[test]
@@ -41,8 +43,14 @@ fn wall_time_and_instants_agree_over_summer_time() {
     let berlin = zone(BERLIN);
     let day = |d| day_of(d).unwrap();
     // 12:00 in winter is 11:00 UTC, in summer 10:00 UTC
-    assert_eq!(berlin.unix(day(date(2026, 1, 15)), 720).rem_euclid(86_400), 11 * 3600);
-    assert_eq!(berlin.unix(day(date(2026, 7, 15)), 720).rem_euclid(86_400), 10 * 3600);
+    assert_eq!(
+        berlin.unix(day(date(2026, 1, 15)), 720).rem_euclid(86_400),
+        11 * 3600
+    );
+    assert_eq!(
+        berlin.unix(day(date(2026, 7, 15)), 720).rem_euclid(86_400),
+        10 * 3600
+    );
     // 2:30 on 29 March 2026 does not exist: it is 3:30 summer time
     let gap = berlin.unix(day(date(2026, 3, 29)), 150);
     assert_eq!(berlin.wall(gap), (day(date(2026, 3, 29)), 210));
@@ -52,7 +60,10 @@ fn wall_time_and_instants_agree_over_summer_time() {
     assert_eq!(berlin.wall(twice), (day(date(2026, 10, 25)), 150));
     // Samoa left out 30 December 2011
     let apia = zone("Pacific/Apia");
-    assert_eq!(apia.wall(apia.unix(day(date(2011, 12, 30)), 600)), (day(date(2011, 12, 31)), 600));
+    assert_eq!(
+        apia.wall(apia.unix(day(date(2011, 12, 30)), 600)),
+        (day(date(2011, 12, 31)), 600)
+    );
     assert!(Zone::named("Atlantis/Mitte").is_none() && Zone::named("").is_none());
 }
 
@@ -67,7 +78,10 @@ fn a_rule_repeats_days_and_nothing_else() {
         "FREQ=YEARLY;COUNT=10",
         "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29",
     ] {
-        assert!(Rule::parse(good, first).is_some_and(|r| r.comes()), "{good}");
+        assert!(
+            Rule::parse(good, first).is_some_and(|r| r.comes()),
+            "{good}"
+        );
     }
     for bad in [
         "",
@@ -110,16 +124,27 @@ fn a_weekly_event_stays_at_its_hour_in_its_own_zone() {
     e.zone = "America/New_York".into();
     assert_eq!(
         seen(&e, date(2026, 3, 1), 35, BERLIN),
-        [(2, 3, 960), (9, 3, 900), (16, 3, 900), (23, 3, 900), (30, 3, 960)]
+        [
+            (2, 3, 960),
+            (9, 3, 900),
+            (16, 3, 900),
+            (23, 3, 900),
+            (30, 3, 960)
+        ]
     );
     // without a zone of its own it is ten o'clock wherever the person is
     e.zone.clear();
-    assert!(seen(&e, date(2026, 3, 1), 35, BERLIN).iter().all(|w| w.2 == 600));
+    assert!(seen(&e, date(2026, 3, 1), 35, BERLIN)
+        .iter()
+        .all(|w| w.2 == 600));
     // Tokyo is a day ahead: the evening in New York is the next morning there
     e.zone = "America/New_York".into();
     e.start_minute = 20 * 60;
     let tokyo = occurrences(&e, date(2026, 3, 1), 7, zone("Asia/Tokyo"));
-    assert_eq!((tokyo[0].own, tokyo[0].date), (date(2026, 3, 2), date(2026, 3, 3)));
+    assert_eq!(
+        (tokyo[0].own, tokyo[0].date),
+        (date(2026, 3, 2), date(2026, 3, 3))
+    );
 }
 
 #[test]
@@ -134,7 +159,10 @@ fn an_old_series_is_as_quick_as_a_new_one_and_gives_the_same_days() {
     for (rule, first) in [
         ("FREQ=DAILY;INTERVAL=3", date(2026, 1, 1)),
         ("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH,SU", date(2026, 1, 6)),
-        ("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;WKST=SU", date(2026, 1, 6)),
+        (
+            "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;WKST=SU",
+            date(2026, 1, 6),
+        ),
         ("FREQ=DAILY;BYMONTH=5", date(2025, 5, 3)),
     ] {
         let e = entry(first, 0, rule);
@@ -186,7 +214,9 @@ fn what_lasts_longer_is_there_on_every_day_and_whole_days_have_no_zone() {
         for (day, there) in [(27, false), (28, true), (29, true), (30, false)] {
             let got = occurrences(&e, date(2026, 3, day), 1, zone(here));
             assert_eq!(!got.is_empty(), there, "{here} {day}");
-            assert!(got.iter().all(|w| w.date == date(2026, 3, 28) && w.start_minute == 0));
+            assert!(got
+                .iter()
+                .all(|w| w.date == date(2026, 3, 28) && w.start_minute == 0));
         }
     }
 }

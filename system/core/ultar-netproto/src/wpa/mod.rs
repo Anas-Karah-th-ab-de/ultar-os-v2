@@ -1,18 +1,24 @@
-//! WPA2-Personal as a supplicant (IEEE 802.11-2016 clause 12): the keys,
-//! the EAPOL-Key frames, the RSN element and the 4-way and group-key
-//! handshake. WPA3-Personal (SAE) is not done here: there is no reviewed
-//! pure-Rust SAE implementation, so SAE-only networks are reported as not
-//! joinable ([`crate::ie::Security::Wpa3Personal`]).
+//! WPA2- and WPA3-Personal (IEEE 802.11-2016 clause 12): the keys, the EAPOL-Key frames, the RSN
+//! element, the 4-way and the group-key handshake and SAE, the password exchange of WPA3.
+//!
+//! | Side | Handshake | SAE |
+//! |---|---|---|
+//! | station (this device joins a network) | [`handshake`] | [`sae`] |
+//! | access point (this device is a hotspot, OFFEN-PLAN 8.1) | [`authenticator`] | [`sae_host`] |
 
+pub mod authenticator;
 pub mod eapol;
 pub mod handshake;
 pub mod keys;
 pub mod rsn;
 pub mod sae;
+pub mod sae_host;
 
+pub use authenticator::{Authenticator, GroupKeys};
 pub use handshake::{GroupKey, Step, Supplicant};
 pub use keys::{Pmk, Ptk};
 pub use sae::Sae;
+pub use sae_host::SaeHost;
 
 /// How the keys of a connection are managed (the AKM suite negotiated).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

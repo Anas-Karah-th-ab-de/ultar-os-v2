@@ -8,7 +8,7 @@
 //!
 //! The firmware may keep both to itself: errors where its table HEST says so (`fehler::firmware_first`). For
 //! hot plug it could say so only in answer to `_OSC`, a method of its AML code, which this kernel does not
-//! run; the port is taken over then as well (docs/integration/kernel-device-interfaces.md, „PCI hot plug“).
+//! run; the port is taken over then as well (docs/archiv/integration/kernel-device-interfaces.md, „PCI hot plug“).
 
 pub mod aussen;
 mod fehler;

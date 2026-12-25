@@ -1,4 +1,4 @@
-//! One person at a time (`docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6), as the desktop's
+//! One person at a time (`docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6), as the desktop's
 //! shell does it: for each person who comes in front the phone's shell starts anew, with its
 //! connections to the compositor and the bus – nothing one person left in it is there for the
 //! next. It says whose home screen it shows (`shell.person`); the lock lifts only then.

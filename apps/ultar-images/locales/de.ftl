@@ -39,7 +39,7 @@ images.cut = Zuschneiden
 images.cut.apply = Zuschneiden
 images.cut.whole = Ganzes Bild
 images.cut.size = {size}
-images.cut.done = Das Bild ist zugeschnitten.
+images.cut.done = Zugeschnitten
 images.ratio = Seitenverhältnis
 images.ratio.free = Frei
 images.ratio.picture = Wie das Bild
@@ -53,8 +53,8 @@ images.save = Speichern unter …
 images.save.name = {name} (bearbeitet)
 images.saving = „{name}“ wird gespeichert …
 images.save.done = Gespeichert: {name}
-images.save.failed = Das Bild konnte nicht gespeichert werden.
-images.pick_failed = Es konnte keine Datei übergeben werden.
+images.save.failed = Speichern ist fehlgeschlagen
+images.pick_failed = Dateiauswahl nicht möglich
 images.leave.title = „{name}“ speichern?
 images.leave.message = Der Zuschnitt ist noch nicht gespeichert und geht sonst verloren.
 images.leave.drop = Nicht speichern
@@ -63,8 +63,11 @@ images.show.pause = Anhalten
 images.show.go_on = Weiter
 images.show.end = Diaschau beenden
 images.show.time = Anzeigedauer
-images.show.none = Keines der Bilder kann gezeigt werden.
+images.show.none = Kein Bild lässt sich zeigen
 images.show.seconds = {count ->
     [one] {count} Sekunde
    *[other] {count} Sekunden
 }
+images.wallpaper = Als Hintergrund
+images.wallpaper.done = Das Bild ist jetzt der Hintergrund
+images.wallpaper.failed = Hintergrund nicht geändert

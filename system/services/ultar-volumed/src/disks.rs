@@ -139,12 +139,14 @@ impl Look {
         };
         let mut slices: Vec<Slice> = self.table.parts().into_iter().map(slice).collect();
         match &self.table {
-            Table::Gpt(gpt) => slices.extend(gpt.free().into_iter().map(|(first, sectors)| Slice {
-                start: first * sector,
-                size_bytes: sectors * sector,
-                role: PartRole::Free,
-                ..Slice::default()
-            })),
+            Table::Gpt(gpt) => {
+                slices.extend(gpt.free().into_iter().map(|(first, sectors)| Slice {
+                    start: first * sector,
+                    size_bytes: sectors * sector,
+                    role: PartRole::Free,
+                    ..Slice::default()
+                }))
+            }
             // one file system on all of the disk
             Table::None => slices.push(slice(Part {
                 first: 0,

@@ -1,17 +1,17 @@
-# Ultar OS – quality gate for main (docs/PLAN.md §7 "CI-Pipeline").
+# Ultar OS – quality gate for main (docs/archiv/PLAN.md §7 "CI-Pipeline").
 # Install as .github/workflows/ci.yml.
 #
 # fmt -> ultar-check (areas, paths, clean-code rules, budgets) -> clippy -> tests -> i18n
 # -> static aarch64 build (the "+crt-static" lesson from the A30).
 #
-# Only what a change can reach runs (docs/integration/ci.md): the job `changes` sorts the changed files into the
+# Only what a change can reach runs (docs/archiv/integration/ci.md): the job `changes` sorts the changed files into the
 # areas of tools/ci/betroffen.py and every other job runs only when its area changed; `gate` runs always. A pull
 # request is judged by its whole change against main; a push to main by everything since the last main run that
 # passed (at most two CI runs at a time: one for main, one for the pull requests); the nightly run runs every job when main
 # changed since the last nightly run that passed, else only the advisories; "Run workflow" runs every job. The QEMU
 # jobs on the owner's runners skip a source tree that already passed there with the same tools
 # (tools/ci/bestanden.sh). A skipped job counts as passed, `CI result` fails when a job that ran did not pass.
-# Depth (output `tiefe` of `changes`, docs/integration/ci.md "Merge-Zug", "Schnelle Spur"): a single pull request runs no
+# Depth (output `tiefe` of `changes`, docs/archiv/integration/ci.md "Merge-Zug", "Schnelle Spur"): a single pull request runs no
 # QEMU job; a train (branch offen/zug-…) runs every job its change needs in full depth, and its merge finds the same tree
 # already passed. With the label `ci-qemu` a single pull request runs the fast lane of the QEMU jobs – the
 # kernel gate without the long chains (A/B start chain, kernel stop, Secure Boot, start-image signature, sealing,
@@ -19,8 +19,8 @@
 # main, the nightly run, "Run workflow" and a pull request with the label `ci-voll` run everything.
 # The QEMU jobs (kernel-teile, installer, apps-kern, vmware-input) are runs of one table, tools/kern-test/ci.sh: its gates
 # run side by side in each job, everything they need is built once per computer (tools/kern-test/vorbau.sh, the store
-# ~/.cache/ultar-ci-vorbau), and a gate that did not run is red (docs/integration/ci.md "Tore", OFFEN-PLAN 1.11, 7.28).
-# Two places for the jobs without QEMU on the owner's computers (docs/integration/ci.md "Kleiner Platz"; 24.12.2026: `changes`
+# ~/.cache/ultar-ci-vorbau), and a gate that did not run is red (docs/archiv/integration/ci.md "Tore", OFFEN-PLAN 1.11, 7.28).
+# Two places for the jobs without QEMU on the owner's computers (docs/archiv/integration/ci.md "Kleiner Platz"; 24.12.2026: `changes`
 # had waited up to 12 minutes, the summary `kernel` up to 84, behind long builds). The short jobs (a minute or two: gate, changes,
 # supply-chain, static, the comparing and summing ones, result) take ULTAR_KLEIN_RUNNER, or the build runners when there is no
 # small one, and then nothing long runs there: the long builds take the build runners only when the short jobs have a place of
@@ -114,7 +114,7 @@ jobs:
 
       - name: Document rules (doku-check)
         if: ${{ !cancelled() }}
-        run: python3 tools/doku-check.py
+        run: python3 tools/doku-check.py --selbsttest && python3 tools/doku-check.py
 
       - name: One version for everything shipped (OFFEN-PLAN 7.29 a)
         if: ${{ !cancelled() }}
@@ -240,7 +240,7 @@ jobs:
           clean: false   # an own runner may hold root-owned files of the nightly chain
           fetch-depth: 2   # a pull request's merge commit and its first parent, the tip of main
 
-      # Trains (docs/integration/ci.md "Merge-Zug"): the QEMU jobs take 1-2 hours of the owner's runners. Finished
+      # Trains (docs/archiv/integration/ci.md "Merge-Zug"): the QEMU jobs take 1-2 hours of the owner's runners. Finished
       # pull requests are merged together into a branch offen/zug-<date>; that one pull request runs them all, in full
       # depth, once. A single pull request runs the rest, and the kernel jobs only with the label ci-qemu or ci-voll.
       - name: Lane of this run (single pull request or train)
@@ -309,7 +309,7 @@ jobs:
           esac
 
   # The release signing chain as a staging run with throw-away keys (PRE-PRODUCTION-REMEDIATION-PLAN 2.4,
-  # SECURITY-AUDIT B-12; docs/integration/release.md "Staging run of the signing chain"): the signing service's gate
+  # SECURITY-AUDIT B-12; docs/archiv/integration/release.md "Staging run of the signing chain"): the signing service's gate
   # (ci-release.sh signd), then the real server scripts (portal-publish.sh → publish-update.sh → sign-verity.sh
   # kernel/image, publish-release.sh → sign-verity.sh installer + ultar-signd) against keys made in the run, every
   # result checked with the tools a device and the loader use, the release tools must refuse it, and counter-checks
@@ -362,7 +362,7 @@ jobs:
       - name: Portal agent (store, components, refused requests) with the stand-in signer
         run: bash tools/release/vps/test-portal-publish.sh
 
-      # The GitHub delivery (docs/integration/delivery.md): the same chain with the online keys behind kms-signer.sh
+      # The GitHub delivery (docs/archiv/integration/delivery.md): the same chain with the online keys behind kms-signer.sh
       # (a stand-in aws with throw-away keys), deliver.sh in place of the release server, gh-deliver.py to a stand-in
       # GitHub; every result checked as a device fetches it. No secrets, no AWS, no GitHub release.
       - name: Delivery programs (deliver.sh tools)
@@ -484,7 +484,7 @@ jobs:
             cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- "$dir/locales"
           done
 
-      - name: Code-Werkstatt with its real Rust toolchain (W3, docs/integration/ultar-codewerk.md)
+      - name: Code-Werkstatt with its real Rust toolchain (W3, docs/archiv/integration/ultar-codewerk.md)
         # a few GiB of downloads: main, the nightly run and ci-voll (the Code-Werkstatt's own tests run below)
         if: ${{ !cancelled() && needs.changes.outputs.tiefe == 'voll' }}
         run: |
@@ -533,7 +533,7 @@ jobs:
           if-no-files-found: ignore
 
   supply-chain:
-    # PRE-PRODUCTION-READY P7.6/P7.7 (docs/integration/release.md, "Supply chain"): known vulnerabilities,
+    # PRE-PRODUCTION-READY P7.6/P7.7 (docs/archiv/integration/release.md, "Supply chain"): known vulnerabilities,
     # sources and licences of the third-party crates, and the SBOM of the build – on every commit, the
     # reports always kept as artefacts
     name: Supply chain (advisories, licences, SBOM)
@@ -591,7 +591,7 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
-  # Reproducible builds (PRE-PRODUCTION-READY P7.1, docs/integration/release.md "Reproducible builds"): the release
+  # Reproducible builds (PRE-PRODUCTION-READY P7.1, docs/archiv/integration/release.md "Reproducible builds"): the release
   # kernel, the release loader and a set of static programs (with a signed .uap) are built twice from this commit,
   # in two directories with another umask, time zone, language and CARGO_HOME path; every SHA-256 must match and no
   # build path may be inside. In a train also the steps of the system image twice, from one set of its programs (what a
@@ -646,7 +646,7 @@ jobs:
           PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/kern-test/vorbau.sh programme
           JOBS=$(( $(nproc) > 8 ? 8 : $(nproc) )) BIN=$PWD/out/vorbau/programme/bin bash tools/ci/reproduzierbar.sh abbild
 
-  # The system image on two builders (PRE-PRODUCTION-REMEDIATION-PLAN 6.2, SECURITY-AUDIT S-14; docs/integration/
+  # The system image on two builders (PRE-PRODUCTION-REMEDIATION-PLAN 6.2, SECURITY-AUDIT S-14; docs/archiv/integration/
   # release.md "Reproducible builds"): builders a and b, each on its own runner of the release environment (Ubuntu
   # 24.04: the static programs link its glibc and its C compiler builds their C/C++ parts), build kernel, loader and
   # the installation image with all programs once (tools/ci/reproduzierbar.sh EINMAL=1) - in other directories, with
@@ -1353,7 +1353,7 @@ jobs:
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
       - name: Computer of this job (own build runner or hosted; packages)
-        run: bash tools/ci/bau-rechner.sh build-essential pkg-config
+        run: bash tools/ci/bau-rechner.sh build-essential pkg-config iproute2 curl
 
       - name: Rust toolchain
         run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0
@@ -1371,6 +1371,12 @@ jobs:
 
       - name: Tests
         run: bash tools/ci/eigene-kisten.sh
+
+      # once a day, minutes long, with the real server program: rolling it out, its backup and its watch (OFFEN-PLAN 7.9),
+      # and the device mesh while devices crash, cables are pulled and the relay dies (11.16)
+      - name: The server's operation and the device mesh under faults (nightly)
+        if: github.event_name == 'schedule'
+        run: bash tools/ci/nachts-server.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

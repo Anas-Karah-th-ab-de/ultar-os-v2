@@ -53,7 +53,12 @@ const PLACES: [(&str, bool, &str); 8] = [
 fn g1(tag: &str) -> (PathBuf, VolumeService) {
     let root = std::env::temp_dir().join(format!("volumed-g1-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    for dir in ["proc", "sys/kernel/ultar", "dev/ultar/platte", "dev/ultar/wechsel"] {
+    for dir in [
+        "proc",
+        "sys/kernel/ultar",
+        "dev/ultar/platte",
+        "dev/ultar/wechsel",
+    ] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
     }
     let node = |disk: &str| root.join("dev/ultar/platte").join(disk);
@@ -166,7 +171,11 @@ fn a_place_is_looked_at_when_it_appears() {
     files(&node, false, "URLAUB");
     let names = s.drives.kernel_mounts();
     s.memory.places.look(&s.drives, &names);
-    assert_eq!(label(&s).as_deref(), Some(""), "the same one is not read again");
+    assert_eq!(
+        label(&s).as_deref(),
+        Some(""),
+        "the same one is not read again"
+    );
     let mut without = names.clone();
     without.retain(|n| n != "usb1-2048");
     s.memory.places.look(&s.drives, &without);

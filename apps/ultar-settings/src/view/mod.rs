@@ -27,6 +27,7 @@ mod more;
 pub mod names;
 mod net_ipv4;
 pub mod net_ipv6;
+pub mod net_share;
 mod network;
 pub mod notify_app;
 mod pages;

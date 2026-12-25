@@ -1,7 +1,7 @@
 //! Security review r3 (device identity), finding R3-3: the signalling sign-in signs for the
 //! server name in the device's *stored* registration, not for the server it is talking to.
 //!
-//! `docs/DEVICE-IDENTITY.md` §4, threat A6: "the device derives [the server name] from its own
+//! `docs/archiv/DEVICE-IDENTITY.md` §4, threat A6: "the device derives [the server name] from its own
 //! configured server address and refuses to sign when the name in a challenge differs", so that a
 //! malicious server cannot obtain a signature that is usable on the real one. The HTTP calls do
 //! that (`Client::device_challenge`). The call sign-in does not: `ultar-shell`

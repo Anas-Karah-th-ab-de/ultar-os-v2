@@ -136,11 +136,17 @@ fn a_day_without_events_and_a_light_window() {
     for lang in LANGS {
         let books = Books::default();
         let mut app = open_on(lang, WIDE, ThemeKind::Light, &books);
-        wrong.extend(look(&mut app, &format!("ober-kalender-leer-{}", lang.code())));
+        wrong.extend(look(
+            &mut app,
+            &format!("ober-kalender-leer-{}", lang.code()),
+        ));
         books.borrow_mut().down = true;
         app.show(on(2027, 5, 1)).unwrap();
         app.poll().unwrap();
-        wrong.extend(look(&mut app, &format!("ober-kalender-ohne-dienst-{}", lang.code())));
+        wrong.extend(look(
+            &mut app,
+            &format!("ober-kalender-ohne-dienst-{}", lang.code()),
+        ));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -196,8 +202,16 @@ fn every_choice_of_the_form_fits() {
         if repeat > 0 {
             act(&mut app, field(Field::Ends), ActionKind::Selected(1));
         }
-        act(&mut app, field(Field::Reminder), ActionKind::Selected(repeat));
-        act(&mut app, field(Field::AllDay), ActionKind::Toggled(repeat % 2 == 0));
+        act(
+            &mut app,
+            field(Field::Reminder),
+            ActionKind::Selected(repeat),
+        );
+        act(
+            &mut app,
+            field(Field::AllDay),
+            ActionKind::Toggled(repeat % 2 == 0),
+        );
         wrong.extend(look(&mut app, "ober-kalender-formular-wahl-handy"));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -217,10 +231,13 @@ fn what_a_file_holds() {
         let text = ultar_ical::write::write(&events, berlin(), NOW.unix);
         let broken = "BEGIN:VEVENT\r\nUID:x\r\nSUMMARY:x\r\nEND:VEVENT\r\nEND:VCALENDAR";
         let text = text.replace("END:VCALENDAR", broken);
-        app.file("kalender-familie.ics", Some(text.as_bytes())).unwrap();
+        app.file("kalender-familie.ics", Some(text.as_bytes()))
+            .unwrap();
         assert!(matches!(app.sheet(), Some(Sheet::File(_))));
     });
-    every("datei-falsch", |app, _| app.file("urlaub.ics", None).unwrap());
+    every("datei-falsch", |app, _| {
+        app.file("urlaub.ics", None).unwrap()
+    });
 }
 
 #[test]

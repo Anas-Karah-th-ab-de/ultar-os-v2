@@ -22,7 +22,10 @@ use ultar_ui::ui::{Role, Ui};
 use ultar_ui::widgets::Label;
 
 const LIMIT: Duration = Duration::from_secs(30);
-const DESK: Size = Size { w: 1000.0, h: 720.0 };
+const DESK: Size = Size {
+    w: 1000.0,
+    h: 720.0,
+};
 const PHONE: Size = Size { w: 390.0, h: 844.0 };
 
 #[derive(Default)]
@@ -322,11 +325,7 @@ fn a_printer_without_pdf_gets_only_the_chosen_pages_with_the_backs_turned() {
     let turned = u32::MAX;
     assert_eq!(
         headers(data),
-        [
-            [1, 0, 1, 1, 3],
-            [1, 0, turned, turned, 3],
-            [1, 0, 1, 1, 3]
-        ]
+        [[1, 0, 1, 1, 3], [1, 0, turned, turned, 3], [1, 0, 1, 1, 3]]
     );
 }
 
@@ -338,10 +337,16 @@ fn wrong_pages_print_nothing_and_say_what_is_there() {
     // the field has the focus as soon as it is there
     w.type_text("7");
     w.press(Key::Enter);
-    assert!(!w.printing.busy() && w.jobs().is_empty(), "nothing goes out");
+    assert!(
+        !w.printing.busy() && w.jobs().is_empty(),
+        "nothing goes out"
+    );
     let wrong = Label::key_with("print.range_bad", &[("pages", "4")]);
     let tree = w.ui.a11y_tree();
-    let field = tree.iter().find(|n| n.role == Role::TextField).expect("field");
+    let field = tree
+        .iter()
+        .find(|n| n.role == Role::TextField)
+        .expect("field");
     assert_eq!(w.ui.error(field.id), Some(&wrong));
     assert_eq!(w.ui.focused(), Some(field.id), "back in the field");
     w.press(Key::Backspace);

@@ -1,4 +1,4 @@
-# The test mode for one's own applications (docs/integration/ultar-prueffreigabe.md, OFFEN-PLAN 5.16):
+# The test mode for one's own applications (docs/archiv/integration/ultar-prueffreigabe.md, OFFEN-PLAN 5.16):
 # looks at the open ports and at the web pages of an application the person names – only after an
 # administrator confirmed its name, addresses, ports and limits in the system dialog, and on the
 # internet only when it shows the person's code. Two programs: this one holds the approval, the gate,

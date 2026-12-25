@@ -3,7 +3,7 @@
 //! **Area:** drivers (area 2), kernel part. `ultar-intel-display` drives the display engine of
 //! the device; this crate drives the *GT* of the same PCI device (same BAR0): the engines that
 //! run 3D and compute work. It is the base of hardware acceleration for the compositor and of
-//! local models on the integrated GPU (plan: `docs/integration/intel-gt.md`).
+//! local models on the integrated GPU (plan: `docs/archiv/integration/intel-gt.md`).
 //!
 //! Stages G0 to G3 (first job on an engine) of that plan live here:
 //!
@@ -59,6 +59,7 @@ pub mod lrc;
 pub mod mi;
 pub mod params;
 pub mod ppgtt;
+pub mod prime;
 pub mod regs;
 pub mod slpc;
 pub mod state;

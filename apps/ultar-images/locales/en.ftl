@@ -39,7 +39,7 @@ images.cut = Crop
 images.cut.apply = Crop
 images.cut.whole = Whole picture
 images.cut.size = {size}
-images.cut.done = The picture is cropped.
+images.cut.done = Cropped
 images.ratio = Proportion
 images.ratio.free = Free
 images.ratio.picture = As the picture
@@ -53,8 +53,8 @@ images.save = Save as…
 images.save.name = {name} (edited)
 images.saving = Saving “{name}” …
 images.save.done = Saved: {name}
-images.save.failed = The picture could not be saved.
-images.pick_failed = No file could be handed over.
+images.save.failed = The picture was not saved
+images.pick_failed = No file could be chosen
 images.leave.title = Save “{name}”?
 images.leave.message = The cropped picture is not saved yet and will be lost.
 images.leave.drop = Don't save
@@ -63,8 +63,11 @@ images.show.pause = Pause
 images.show.go_on = Continue
 images.show.end = End the slide show
 images.show.time = Time per picture
-images.show.none = None of the pictures can be shown.
+images.show.none = No picture can be shown
 images.show.seconds = {count ->
     [one] {count} second
    *[other] {count} seconds
 }
+images.wallpaper = As background
+images.wallpaper.done = The picture is now the background
+images.wallpaper.failed = The background was not changed

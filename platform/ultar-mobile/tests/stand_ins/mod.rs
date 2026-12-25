@@ -11,7 +11,8 @@ use ultar_bus::messages::launcher::{AppStatus, List, ListReply, Start, SERVICE a
 use ultar_bus::messages::session::{SessionOutcome, SessionReply, SessionState, SignedIn};
 use ultar_bus::{Client, ClientOptions};
 
-/// A launcher on the bus (lists five apps, records starts), and the hardware services.
+/// A launcher on the bus (lists five apps, records starts and whether they came with the sign
+/// of the person's tap), and the hardware services.
 pub fn services(bus: &Path, stop: &Arc<AtomicBool>, starts: &Arc<Mutex<Vec<String>>>) {
     let (bus2, stop2, starts2) = (bus.to_owned(), stop.clone(), starts.clone());
     std::thread::spawn(move || {
@@ -35,7 +36,9 @@ pub fn services(bus: &Path, stop: &Arc<AtomicBool>, starts: &Arc<Mutex<Vec<Strin
                     .collect();
                 let _ = request.reply(&ListReply { apps });
             } else if let Ok(s) = request.decode::<Start>() {
-                starts2.lock().unwrap().push(s.app);
+                let sign = s.activation_token.map(|_| " with the sign");
+                let line = format!("{}{}", s.app, sign.unwrap_or_default());
+                starts2.lock().unwrap().push(line);
                 let reply = ultar_bus::messages::launcher::StartReply {
                     state: ultar_bus::messages::launcher::InstanceState::Running,
                     pid: 1,
@@ -151,4 +154,10 @@ pub fn session(bus: &Path, stop: &Arc<AtomicBool>) -> (Client, Arc<Session>) {
         }
     });
     (client, session)
+}
+
+/// The user id of this process, as the compositor sees it.
+pub fn my_uid() -> u32 {
+    let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
+    ultar_compositor::server::peer_of(&a).uid
 }

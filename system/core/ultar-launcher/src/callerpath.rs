@@ -103,7 +103,11 @@ impl Launcher {
         let shown = as_shown(&core.config.paths, &files, host)?;
         // without cells (a computer that lets an app run without) the app sees the host itself
         let cells = (core.platform).require(Feature::Cell, &core.config.accept_missing);
-        Some(if cells == Ok(true) { shown } else { host.to_owned() })
+        Some(if cells == Ok(true) {
+            shown
+        } else {
+            host.to_owned()
+        })
     }
 
     /// What the signed manifest of the installed app `caller` says under `files`.
@@ -169,7 +173,10 @@ mod tests {
     fn a_place_of_the_host_is_named_as_the_cell_shows_it() {
         let files = ["downloads:rw".to_owned(), "removable".to_owned()];
         for (host, shown) in [
-            ("/data/ultar/areas/downloads/a/b.docx", Some("/areas/downloads/a/b.docx")),
+            (
+                "/data/ultar/areas/downloads/a/b.docx",
+                Some("/areas/downloads/a/b.docx"),
+            ),
             ("/media/STICK/b.docx", Some("/areas/removable/STICK/b.docx")),
             ("/data/ultar/areas/documents/b.docx", None), // not declared
             ("/data/ultar/areas/downloads", None),        // no file

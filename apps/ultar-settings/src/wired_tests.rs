@@ -147,12 +147,13 @@ fn the_first_panels_say_which_rows_take_effect() {
         "desktop.icons.size",
         "desktop.icons.start_corner",
         "desktop.metrics.enabled",
+        "appearance.wallpaper.mode",
     ] {
         assert!(takes_effect(panel(key), key), "{key}");
     }
     // nothing follows these yet: the row says so instead of only storing a value
     for key in [
-        // one system picture, no bounded picture loader in the shell; no single meaning
+        // one system picture; the own one comes from the picture viewer; no single meaning
         "appearance.wallpaper.picture",
         "appearance.wallpaper.custom_path",
         "appearance.icon_size",
@@ -196,7 +197,10 @@ fn a_setting_is_followed_or_says_why_it_is_not() {
         assert_eq!(why(key), None, "{key} is both");
     }
     for (key, reason) in NOT_OFFERED {
-        assert!(!reason.is_empty() && !takes_effect(panel(key), key), "{key}");
+        assert!(
+            !reason.is_empty() && !takes_effect(panel(key), key),
+            "{key}"
+        );
     }
     assert!(why("backup.schedule").is_some() && why("backup").is_none());
     assert!(why("region.language").is_none());

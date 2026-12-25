@@ -78,7 +78,10 @@ struct Desk {
 fn desk(world: &mut common::World) -> Desk {
     let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
     let mut broker = Broker::builder(Policy::from_toml_str(POLICY).unwrap())
-        .listen(&world.path("system.launcher.sock"), fixed("system.launcher"))
+        .listen(
+            &world.path("system.launcher.sock"),
+            fixed("system.launcher"),
+        )
         .listen(&world.path("system.shell.sock"), fixed("system.shell"));
     for app in ["app.files", "app.writer", "app.viewer", "app.game"] {
         broker = broker.listen(&world.path(&format!("{app}.sock")), fixed(app));
@@ -124,7 +127,10 @@ fn start(shell: &Client, app: &str, uri: Option<&str>) {
     };
     let there = common::wait_until_ok(|| {
         let answer = shell.call(&start, common::WAIT);
-        !matches!(answer, Err(BusError::Remote(ultar_bus::ErrorCode::UnknownService)))
+        !matches!(
+            answer,
+            Err(BusError::Remote(ultar_bus::ErrorCode::UnknownService))
+        )
     });
     assert!(there, "{app} {uri:?}");
 }
@@ -145,10 +151,25 @@ fn the_shell_hears_which_file_an_app_was_started_with() {
     // a folder, a file that is not there, an app that opens no files, the Files window: nothing
     start(&desk.shell, "viewer", Some("files://documents/sub"));
     start(&desk.shell, "viewer", Some("files://documents/missing.txt"));
-    start(&desk.shell, "game", Some("files://documents/Bericht%201.txt"));
-    start(&desk.shell, "files", Some("files://documents/Bericht%201.txt"));
-    start(&desk.shell, "viewer", Some("files://documents/Bericht%201.txt#line=3"));
-    assert_eq!(desk.used.recv_timeout(common::WAIT).unwrap(), report("viewer"));
+    start(
+        &desk.shell,
+        "game",
+        Some("files://documents/Bericht%201.txt"),
+    );
+    start(
+        &desk.shell,
+        "files",
+        Some("files://documents/Bericht%201.txt"),
+    );
+    start(
+        &desk.shell,
+        "viewer",
+        Some("files://documents/Bericht%201.txt#line=3"),
+    );
+    assert_eq!(
+        desk.used.recv_timeout(common::WAIT).unwrap(),
+        report("viewer")
+    );
     assert!(desk.used.recv_timeout(Duration::from_millis(300)).is_err());
     desk.close();
 }
@@ -161,7 +182,10 @@ fn choose(world: &common::World, out: &common::Collector, app: &str) {
         Some(after.split(['&', ']']).next()?.to_owned())
     };
     let known: Vec<String> = out.of("app-files").iter().filter_map(ticket).collect();
-    let (asker, files) = (client(world, &format!("app.{app}")), client(world, "app.files"));
+    let (asker, files) = (
+        client(world, &format!("app.{app}")),
+        client(world, "app.files"),
+    );
     let asking = std::thread::spawn(move || {
         let pick = ultar_bus::messages::launcher::Pick {
             purpose: Purpose::File,
@@ -180,7 +204,10 @@ fn choose(world: &common::World, out: &common::Collector, app: &str) {
     let picked = handover_world::World::chose(&fresh.unwrap(), &path);
     files.publish(&picked).unwrap();
     let (reply, fds) = asking.join().unwrap().unwrap();
-    assert_eq!((reply.name.as_deref(), fds.len()), (Some("Bericht 1.txt"), 1));
+    assert_eq!(
+        (reply.name.as_deref(), fds.len()),
+        (Some("Bericht 1.txt"), 1)
+    );
 }
 
 /// An attachment chosen in a program that opens no files (the browser) is no opened file.
@@ -193,7 +220,10 @@ fn only_an_app_that_opens_files_puts_what_was_chosen_into_recent() {
         start(&desk.shell, app, None);
         choose(&world, &out, app);
     }
-    assert_eq!(desk.used.recv_timeout(common::WAIT).unwrap(), report("writer"));
+    assert_eq!(
+        desk.used.recv_timeout(common::WAIT).unwrap(),
+        report("writer")
+    );
     assert!(desk.used.recv_timeout(Duration::from_millis(300)).is_err());
     desk.close();
 }

@@ -1,6 +1,6 @@
 //! What the launcher's questions call an app: its name first, its id behind it.
 //!
-//! The `name` of a manifest is a text key of the app's own catalogue (`docs/APP-RULES.md` §3), which
+//! The `name` of a manifest is a text key of the app's own catalogue (`docs/archiv/APP-RULES.md` §3), which
 //! nobody but the app reads. Its words stand in the same signed manifest, as
 //! `[form] names = { ar = "…", en = "…" }`; the package tools write them from that catalogue
 //! (`tools/release/app-names.py`). An app from another system names itself in plain text.

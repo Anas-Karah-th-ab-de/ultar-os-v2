@@ -142,11 +142,8 @@ impl Device {
 
     /// The same for the process's card number `card`.
     pub fn snd_position_n(&self, card: u8, place: [u64; 4]) -> io::Result<()> {
-        self.ioctl(
-            card_req(UPCI_SND_POSITION, card)?,
-            place.as_ptr() as u64,
-        )
-        .map(|_| ())
+        self.ioctl(card_req(UPCI_SND_POSITION, card)?, place.as_ptr() as u64)
+            .map(|_| ())
     }
 }
 

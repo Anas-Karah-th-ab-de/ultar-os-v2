@@ -1,7 +1,7 @@
 //! App-Builder (area 6, apps): the developer app that turns an app project into a signed
 //! `.uap` and installs it on the same device for testing.
 //!
-//! A project folder holds `ultar-app.toml` (the manifest of docs/APP-RULES.md §3, plus `arch`)
+//! A project folder holds `ultar-app.toml` (the manifest of docs/referenz/APP-REGELN.md §3, plus `arch`)
 //! and `payload/` – the built files laid out as they are installed. App-Builder
 //!
 //! 1. **checks** the manifest and the payload ([`project`]),

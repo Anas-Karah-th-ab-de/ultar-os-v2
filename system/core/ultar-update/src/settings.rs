@@ -1,7 +1,7 @@
 //! The `updates.*` settings of `settingsd` that the update service follows, and the
 //! administrator's ceiling from `/etc/ultar/update.conf` that bounds them.
 //!
-//! Settings are the one source the person sees (`docs/integration/settings-wiring.md`): the
+//! Settings are the one source the person sees (`docs/archiv/integration/settings-wiring.md`): the
 //! service reads them at start and on `settings.changed` and maps them onto its [`Policy`].
 //! The configuration file stays the administrator's ceiling – a setting cannot allow what the
 //! file forbids (`allow_automatic`, `allow_metered`, `channels`). Values that do not parse are

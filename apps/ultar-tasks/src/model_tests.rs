@@ -81,9 +81,19 @@ fn held_rows_keep_their_order_or_their_places() {
     let list = |l: &[(&str, bool)]| -> Vec<(String, bool)> {
         l.iter().map(|(n, e)| ((*n).to_owned(), *e)).collect()
     };
-    let free = [("four", false), ("three", false), ("other", false), ("one", false)];
+    let free = [
+        ("four", false),
+        ("three", false),
+        ("other", false),
+        ("one", false),
+    ];
     assert_eq!(look(Hold::Free), list(&free));
-    let order = [("one", false), ("three", false), ("four", false), ("other", false)];
+    let order = [
+        ("one", false),
+        ("three", false),
+        ("four", false),
+        ("other", false),
+    ];
     assert_eq!(look(Hold::Order), list(&order));
     let places = [
         ("one", false),

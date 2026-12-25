@@ -1,4 +1,4 @@
-//! Probes of SMAP and SMEP (remediation plan 3.4 / K-06, `docs/integration/kernel-cpu-schutz.md`).
+//! Probes of SMAP and SMEP (remediation plan 3.4 / K-06, `docs/archiv/integration/kernel-cpu-schutz.md`).
 //!
 //! `schutztest` asks the kernel (`prctl`, uid 0 only) to break the rule on purpose: read a page of
 //! the caller without `stac` (SMAP), or call into an executable page of the caller (SMEP). With

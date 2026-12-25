@@ -1,4 +1,4 @@
-//! The jobs for Android apps (`.apk`, stage P5 of `docs/FREMD-APPS.md`).
+//! The jobs for Android apps (`.apk`, stage P5 of `docs/archiv/FREMD-APPS.md`).
 //!
 //! 1. **Prepare** – a copy in the inbox, read by the service's APK reader in the
 //!    inspection cell ([`crate::apk`]): package, names, version, native code, the

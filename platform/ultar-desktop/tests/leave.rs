@@ -93,7 +93,9 @@ fn escape_stays_and_the_safe_answer_has_the_focus() {
 #[test]
 fn many_apps_are_counted_and_one_window_or_five_name_an_app_once() {
     let mut h = harness(Lang::En);
-    let apps = ["calendar", "contacts", "mail", "media", "images", "notes", "browser"];
+    let apps = [
+        "calendar", "contacts", "mail", "media", "images", "notes", "browser",
+    ];
     for (i, app) in apps.iter().enumerate() {
         let id = 10 + i as u32;
         let app = format!("org.ultar.{app}");

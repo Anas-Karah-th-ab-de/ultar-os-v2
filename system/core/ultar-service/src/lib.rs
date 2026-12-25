@@ -16,6 +16,7 @@
 //! | Secrets from checked files or inherited descriptors; a type that cannot be printed | [`secret`] |
 //! | Logging API: typed records, rate limit, bounded buffer, never blocks | [`log`] |
 //! | Binding an own socket without ever deleting a non-socket | [`socket`] |
+//! | Told when a file of the kernel changes (its log), without a timer | [`filewatch`] |
 //! | All of it in one call for `main` | [`runtime`] |
 //!
 //! ## `unsafe`
@@ -38,6 +39,7 @@
 #![warn(missing_docs)]
 
 pub mod exit;
+pub mod filewatch;
 pub mod harden;
 pub mod lifecycle;
 pub mod log;

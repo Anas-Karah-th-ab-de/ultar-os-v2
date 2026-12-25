@@ -19,7 +19,7 @@ pub enum PageKind {
     Status(StatusKind),
     /// Boards *SettingsMesh* and *MeshDevice*.
     Mesh,
-    /// Apps from other systems (Linux, Windows, Android; `docs/FREMD-APPS.md`).
+    /// Apps from other systems (Linux, Windows, Android; `docs/archiv/FREMD-APPS.md`).
     Foreign,
     /// About this system (BRAND.md §4): product, version, build, company, developer, website,
     /// contact, licences.

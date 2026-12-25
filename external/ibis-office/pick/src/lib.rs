@@ -14,7 +14,7 @@
 //! files below the sub-folders of the granted areas ([`place`], [`name`]), never through a symbolic
 //! link, never a hidden entry.
 //!
-//! Layout as docs/APP-RULES.md §2: [`state`], [`action`], [`update`] (pure logic),
+//! Layout as docs/referenz/APP-REGELN.md §2: [`state`], [`action`], [`update`] (pure logic),
 //! [`view`] (widget trees from `ultar-ui` only), [`app`] (the glue the binary and the tests
 //! drive), `main.rs` (start and loop).
 #![forbid(unsafe_code)]

@@ -178,7 +178,8 @@ fn says(app: &mut MediaApp, key: &str) -> bool {
     let tr = app.ui.translator();
     let text = Label::key(key).resolve(tr).into_owned();
     let tree = app.ui.a11y_tree();
-    tree.iter().any(|n| format!("{n:?}").contains(key) || format!("{n:?}").contains(&text))
+    tree.iter()
+        .any(|n| format!("{n:?}").contains(key) || format!("{n:?}").contains(&text))
 }
 
 fn name(app: &MediaApp) -> &str {
@@ -201,11 +202,19 @@ fn the_empty_window_opens_a_file_and_goes_on_with_its_folder() {
     assert!(app.status().is_none() && app.button(Command::Open).is_some());
     w.choose(Some("areas/media-music/Album/b.wav"));
     click(&mut app, Command::Open);
-    until(&mut app, "it plays", |a| a.status() == Some(Status::Playing));
+    until(&mut app, "it plays", |a| {
+        a.status() == Some(Status::Playing)
+    });
     until(&mut app, "its folder", |a| a.enabled(Command::Next));
     assert_eq!(app.position(), Some(("b.wav", 2, 3)));
-    assert!(app.button(Command::Open).is_none(), "the player has its bar");
-    assert!(app.enabled(Command::Save), "a list can be saved in this folder");
+    assert!(
+        app.button(Command::Open).is_none(),
+        "the player has its bar"
+    );
+    assert!(
+        app.enabled(Command::Save),
+        "a list can be saved in this folder"
+    );
     app.command(Command::Next).unwrap();
     assert_eq!(name(&app), "c.wav");
 }
@@ -214,12 +223,16 @@ fn the_empty_window_opens_a_file_and_goes_on_with_its_folder() {
 fn ctrl_o_opens_another_file_from_where_the_person_is() {
     let w = World::new("key");
     let mut app = w.wide(Some("files://media-music/Album/a.wav"));
-    until(&mut app, "it plays", |a| a.status() == Some(Status::Playing));
+    until(&mut app, "it plays", |a| {
+        a.status() == Some(Status::Playing)
+    });
     app.command(Command::Repeat).unwrap();
     let repeat = app.play_list().repeat;
     w.choose(Some("areas/media-videos/v.mp4"));
     ctrl_o(&mut app);
-    until(&mut app, "the video", |a| name(a) == "v.mp4" && a.track() == Some(0));
+    until(&mut app, "the video", |a| {
+        name(a) == "v.mp4" && a.track() == Some(0)
+    });
     assert_eq!(w.asked()[0].1, "files://media-music/Album/");
     // the subtitle file beside it is there as if it had been opened in Files
     assert_eq!(app.tracks(), [(None, Some("v.srt"))]);
@@ -235,7 +248,9 @@ fn a_file_from_elsewhere_plays_alone_and_one_without_sound_says_why() {
     let mut app = w.wide(None);
     w.choose(Some("elsewhere/far.wav"));
     click(&mut app, Command::Open);
-    until(&mut app, "it plays", |a| a.status() == Some(Status::Playing));
+    until(&mut app, "it plays", |a| {
+        a.status() == Some(Status::Playing)
+    });
     std::thread::sleep(Duration::from_millis(300));
     app.poll().unwrap();
     assert_eq!(app.position(), Some(("far.wav", 1, 1)));
@@ -252,7 +267,9 @@ fn a_file_from_elsewhere_plays_alone_and_one_without_sound_says_why() {
     // and there is a way on
     w.choose(Some("areas/media-music/Album/a.wav"));
     click(&mut app, Command::Open);
-    until(&mut app, "it plays", |a| a.status() == Some(Status::Playing));
+    until(&mut app, "it plays", |a| {
+        a.status() == Some(Status::Playing)
+    });
 }
 
 #[test]

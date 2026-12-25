@@ -3,7 +3,7 @@
 //! Read once at start: which devices a table declares does not change while the system runs.
 //!
 //! What only the firmware's code knows is not made up: where `_STA` is a method there is no `status` file, and
-//! `ultar_code` names every value of the device that would need the code (docs/integration/kernel-device-interfaces.md).
+//! `ultar_code` names every value of the device that would need the code (docs/archiv/integration/kernel-device-interfaces.md).
 
 use crate::fs::{DirEnt, Kind, Node};
 use alloc::format;

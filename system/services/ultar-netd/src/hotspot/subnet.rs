@@ -9,7 +9,10 @@ pub const PREFIX: u8 = 24;
 /// `10.0.2.15/24`.
 pub fn parse(text: &str) -> Option<(Ipv4Addr, u8)> {
     let (address, prefix) = text.split_once('/')?;
-    Some((address.parse().ok()?, prefix.parse().ok().filter(|p| *p <= 32)?))
+    Some((
+        address.parse().ok()?,
+        prefix.parse().ok().filter(|p| *p <= 32)?,
+    ))
 }
 
 /// Whether two networks have an address in common.
@@ -26,12 +29,20 @@ pub fn choose(before: Option<Ipv4Addr>, taken: &[(Ipv4Addr, u8)]) -> Option<Ipv4
     let tens = (0..=255).map(|n| Ipv4Addr::new(10, 42, n, 1));
     let others = (0..=255).map(|n| Ipv4Addr::new(172, 22, n, 1));
     let homes = (0..=255).map(|n| Ipv4Addr::new(192, 168, n, 1));
-    before.into_iter().chain(tens).chain(others).chain(homes).find(free)
+    before
+        .into_iter()
+        .chain(tens)
+        .chain(others)
+        .chain(homes)
+        .find(free)
 }
 
 /// Whether `a` is one [`choose`] could have given out.
 pub fn ours(a: Ipv4Addr) -> bool {
-    matches!(a.octets(), [10, 42, _, 1] | [172, 22, _, 1] | [192, 168, _, 1])
+    matches!(
+        a.octets(),
+        [10, 42, _, 1] | [172, 22, _, 1] | [192, 168, _, 1]
+    )
 }
 
 #[cfg(test)]

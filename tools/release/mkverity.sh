@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bauschritt des geprüften Starts (OFFEN-PLAN 7.3c): hängt an ein ext4-Systemabbild den Verity-Bereich an –
 # Kopf (16 KiB) mit der noch unsignierten verity.conf, dann den Hash-Baum (dm-verity Format 1, SHA-256, Blöcke
-# 4 KiB, Salz aus /dev/urandom, mit SOURCE_DATE_EPOCH die SHA-256 des Abbilds; Aufbau docs/integration/verity-start.md). Gibt die Wurzel aus (Zeile roothash=…).
+# 4 KiB, Salz aus /dev/urandom, mit SOURCE_DATE_EPOCH die SHA-256 des Abbilds; Aufbau docs/archiv/integration/verity-start.md). Gibt die Wurzel aus (Zeile roothash=…).
 #   bash tools/release/mkverity.sh <system.ext4> <rollback_index> [--sign-lab]
 # rollback_index: dieselbe Zahl wie im Update-Manifest (major·1 000 000 + minor·1 000 + patch).
 # Signiert wird auf dem Release-Server (tools/release/vps/sign-verity.sh image …). --sign-lab signiert sofort mit

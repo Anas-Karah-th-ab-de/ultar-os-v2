@@ -314,7 +314,8 @@ pub fn more_menu(s: &State) -> Menu {
         menu.items.push(list);
     }
     if !s.in_trash() && !s.folder.area.is_outer() {
-        menu.items.push(entry(Command::Hidden).checked(s.sides.over.hidden));
+        menu.items
+            .push(entry(Command::Hidden).checked(s.sides.over.hidden));
     }
     menu
 }

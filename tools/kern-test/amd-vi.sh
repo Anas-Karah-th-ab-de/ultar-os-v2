@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AMD-Vi in QEMU (`-device amd-iommu,intremap=on`; docs/integration/iommu.md "AMD-Vi", plan 4.3):
+# AMD-Vi in QEMU (`-device amd-iommu,intremap=on`; docs/archiv/integration/iommu.md "AMD-Vi", plan 4.3):
 #  - the IVRS is read, the unit takes over (device table, command buffer, event log), every device of
 #    the scan gets a domain of its own, every other requester the shared domain of the unity regions;
 #  - interrupt remapping: a table per device, every other requester's interrupts aborted;

@@ -57,9 +57,15 @@ const MAX_ENTRIES: usize = 256;
 pub fn there(path: &std::path::Path) -> Vec<std::path::PathBuf> {
     let name = path.file_name().and_then(|name| name.to_str());
     let Some(begin) = name.and_then(|name| name.strip_suffix('*')) else {
-        return path.exists().then(|| path.to_path_buf()).into_iter().collect();
+        return path
+            .exists()
+            .then(|| path.to_path_buf())
+            .into_iter()
+            .collect();
     };
-    let folder = path.parent().and_then(|folder| std::fs::read_dir(folder).ok());
+    let folder = path
+        .parent()
+        .and_then(|folder| std::fs::read_dir(folder).ok());
     let begins = |entry: &std::fs::DirEntry| {
         let name = entry.file_name();
         name.to_str().is_some_and(|name| name.starts_with(begin))

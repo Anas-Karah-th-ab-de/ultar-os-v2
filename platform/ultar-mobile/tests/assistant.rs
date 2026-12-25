@@ -180,6 +180,9 @@ fn the_helpers_words_grow_in_the_sheet() {
     // the answer comes without the signs of Markdown
     m.status.assistant.question.answer = Some(Some(blocks("## Volume\nIt is **40**.")));
     let shown = widgets(&m);
-    assert!(shown.contains("It is 40.") && !shown.contains("## Volume"), "{shown}");
+    assert!(
+        shown.contains("It is 40.") && !shown.contains("## Volume"),
+        "{shown}"
+    );
     assert!(!m.status.assistant.question.progress(say("late")));
 }

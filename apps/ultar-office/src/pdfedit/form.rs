@@ -278,7 +278,10 @@ pub(super) fn text_of(d: &Dict<'_>, key: &[u8]) -> String {
 
 /// The widget `field` and the object that holds the field's value: the widget itself when
 /// it names the field (`/T`), else its parent.
-pub(super) fn widget<'a>(pdf: &'a Pdf, field: FieldId) -> Result<(Dict<'a>, Option<ObjRef>), EditError> {
+pub(super) fn widget<'a>(
+    pdf: &'a Pdf,
+    field: FieldId,
+) -> Result<(Dict<'a>, Option<ObjRef>), EditError> {
     let w = pdf
         .xref()
         .get::<Dict<'_>>(hayro::hayro_syntax::object::ObjectIdentifier::new(
@@ -340,7 +343,12 @@ pub(super) fn set_radio(sec: &mut Section, pdf: &Pdf, field: FieldId) -> Result<
 }
 
 /// Writes the parent that holds the field's value with `/V` set to `value` (raw).
-pub(super) fn owner_with(sec: &mut Section, pdf: &Pdf, owner: ObjRef, value: &[u8]) -> Result<(), EditError> {
+pub(super) fn owner_with(
+    sec: &mut Section,
+    pdf: &Pdf,
+    owner: ObjRef,
+    value: &[u8],
+) -> Result<(), EditError> {
     let d = pdf
         .xref()
         .get::<Dict<'_>>(owner.into())

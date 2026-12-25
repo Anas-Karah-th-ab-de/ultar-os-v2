@@ -326,6 +326,26 @@ pub fn find(name: &str) -> Option<&'static Tool> {
     TOOLS.iter().find(|t| t.name == name)
 }
 
+/// Most names [`unknown`] offers.
+const NEAR: usize = 4;
+
+/// What the model is told when it asks for a tool that does not exist: that it does not, and which
+/// ones share a word with the name (`screen_lock`: `lock`). Nothing is guessed and nothing is done;
+/// a small model otherwise tells the person that it was.
+pub fn unknown(name: &str) -> String {
+    let asked: Vec<String> = name.split('_').map(str::to_lowercase).collect();
+    let shared = |tool: &str| tool.split('_').filter(|w| asked.iter().any(|a| a == w)).count();
+    let mut near: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
+    near.retain(|tool| shared(tool) > 0);
+    // the ones that share the most first, then the shortest name
+    near.sort_by_key(|tool| (std::cmp::Reverse(shared(tool)), tool.len()));
+    if near.is_empty() {
+        return "no such tool; nothing was done".to_owned();
+    }
+    let near = near[..near.len().min(NEAR)].join(", ");
+    format!("no such tool; nothing was done; tools with a name like it: {near}")
+}
+
 /// One use of a tool.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Call {

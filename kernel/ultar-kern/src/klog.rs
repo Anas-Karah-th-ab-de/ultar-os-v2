@@ -27,6 +27,10 @@ pub fn record(s: &str) {
             }
         }
     }
+    // a line is done: whoever waits for the log looks (`ofile/made.rs`); atomics only, no lock
+    if s.as_bytes().contains(&b'\n') {
+        crate::waitkey::Key::LOG.changed(crate::kernspeed::Src::Log);
+    }
 }
 
 /// Inhalt in zeitlicher Reihenfolge an `f` übergeben

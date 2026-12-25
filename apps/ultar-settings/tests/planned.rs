@@ -9,6 +9,8 @@ use common::*;
 use groups_world::*;
 // the wide window of the groups world, not the one of the click tests in `common`
 use groups_world::wide;
+use ultar_bus::messages::settings::{ChoiceInfo, ItemKind, SettingValue};
+use ultar_bus::Text;
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 
@@ -100,4 +102,36 @@ fn areas_made_only_of_planned_settings_say_so_until_the_developer_option_shows_t
         let row = app.view.node(Act::PanelItem(0)).expect("planned row");
         assert!(app.ui.is_disabled(row), "{area}");
     }
+}
+
+/// The kind of background (OFFEN-PLAN 9.12): the row takes effect and offers the system's
+/// picture and the person's own one – not the slide show, which nothing follows yet.
+#[test]
+fn the_background_offers_the_systems_picture_and_the_own_one() {
+    const MODE: &str = "appearance.wallpaper.mode";
+    let world = world();
+    let choice = |id: &str| ChoiceInfo {
+        id: id.into(),
+        label: Text::key(&format!("settings.{MODE}.choice.{id}")),
+    };
+    let choices = ["picture", "custom", "slideshow"].map(choice).to_vec();
+    let kind = ItemKind::Choice { choices };
+    let mode = row(MODE, kind, SettingValue::Text("picture".into()));
+    let mut panels = all_panels();
+    panels.retain(|p| p.id != "appearance");
+    panels.push(panel("appearance", vec![mode]));
+    world.borrow_mut().panels = Some(panels);
+    let mut app = wide(&world, Lang::De, "appearance");
+    let select = app.view.node(Act::PanelItem(0)).expect("the row");
+    let Some(ultar_ui::widgets::Widget::Select(shown)) = app.ui.widget(select) else {
+        panic!("no list");
+    };
+    assert_eq!(shown.options.len(), 2, "{:?}", shown.options);
+    let action = ultar_ui::event::Action {
+        node: select,
+        kind: ultar_ui::event::ActionKind::Selected(1),
+    };
+    app.actions(vec![action]).unwrap();
+    let stored = format!("settings.set {MODE}=Text(\"custom\")");
+    assert_eq!(log(&world).last(), Some(&stored));
 }

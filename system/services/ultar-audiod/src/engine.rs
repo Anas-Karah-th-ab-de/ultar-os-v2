@@ -310,13 +310,8 @@ impl Engine {
         self.card.device.is_some()
     }
 
-    /// Nothing connected and nothing playing, and the card stands still: the loop may sleep longer.
+    /// Nothing connected and nothing playing: the loop may sleep longer.
     pub fn idle(&self) -> bool {
-        self.quiet() && self.card.heard.is_none() && self.card.device.as_ref().is_none_or(|d| d.resting())
-    }
-
-    /// Nothing connected and nothing playing.
-    fn quiet(&self) -> bool {
         self.conns.is_empty()
             && self.mix.is_empty()
             && self.echo.bus_users.is_empty()

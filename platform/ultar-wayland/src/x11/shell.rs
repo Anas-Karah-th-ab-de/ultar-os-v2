@@ -272,7 +272,11 @@ pub fn configured(state: &mut State, id: &ObjectId, c: Configure) {
     }
     let before = shown.configure.replace(c);
     let window = shown.window;
-    let known = state.x11.windows.get(&window).and_then(|w| w.about.as_ref());
+    let known = state
+        .x11
+        .windows
+        .get(&window)
+        .and_then(|w| w.about.as_ref());
     let proposal = before.is_none() && c.state == WindowState::Normal;
     let size = (c.width, c.height);
     let resized = !proposal && known.is_some_and(|about| about.size != size);

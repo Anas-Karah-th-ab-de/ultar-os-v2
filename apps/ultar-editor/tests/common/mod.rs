@@ -24,7 +24,12 @@ pub fn areas(name: &str) -> PathBuf {
 
 /// An Arabic editor window on `uri` (a new document without one).
 pub fn editor(uri: Option<&str>, areas: &Path) -> Editor {
-    editor_in((Lang::Ar, ThemeKind::Dark), Size::new(900.0, 560.0), uri, areas)
+    editor_in(
+        (Lang::Ar, ThemeKind::Dark),
+        Size::new(900.0, 560.0),
+        uri,
+        areas,
+    )
 }
 
 /// The same in another language and theme, `size` large; narrow ones are touched (a phone).

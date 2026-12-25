@@ -1,6 +1,6 @@
 //! `/dev/dri/renderD128`: the GPU for programs, with the requests of the Linux `xe` driver, so
 //! that Mesa from the Ubuntu packages can talk to it unchanged (stage G4 of
-//! `docs/integration/intel-gt.md`). The request logic is `ultar_intel_gt::uapi`; this module
+//! `docs/archiv/integration/intel-gt.md`). The request logic is `ultar_intel_gt::uapi`; this module
 //! is the file: it exists once the GT driver published what the queries answer from, it moves
 //! request structures between the program and that logic, and it keeps what each open owns
 //! (buffers, address spaces, queues – ended when the last descriptor closes).

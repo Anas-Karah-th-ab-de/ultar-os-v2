@@ -73,7 +73,10 @@ fn without_a_file_history_no_opened_file_is_remembered() {
     assert_eq!(d.overview.history.entries.len(), 2);
     apply_setting(&mut d, key, &SettingValue::Flag(false));
     assert_eq!(d.overview.history.entries, [app]);
-    assert!(d.overview.history.take_unsaved(), "the list beside the shell follows");
+    assert!(
+        d.overview.history.take_unsaved(),
+        "the list beside the shell follows"
+    );
     assert!(d.overview.sources.history, "searches are still remembered");
 }
 
@@ -104,10 +107,13 @@ fn dates_times_and_numbers_are_written_as_the_person_reads_them() {
     let said = session::clock(16 * 60 + 5, &Translator::new(Lang::En));
     assert!(said.starts_with("4:05"), "{said}");
     // a word the schema does not have changes nothing
-    apply_setting(&mut d, "datetime.clock_format", &SettingValue::Text("h25".into()));
+    apply_setting(
+        &mut d,
+        "datetime.clock_format",
+        &SettingValue::Text("h25".into()),
+    );
     assert_eq!(d.prefs.clock.style, ClockStyle::H12);
 }
-
 
 /// S07 (shell side): dark -> light -> auto (settingsd resolves it, here: night) -> dark;
 /// every announcement of the theme in effect reaches the shell's state, the bar's tile

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # An image without the device mesh, for a customer who does not want it on the device at all (OFFEN-PLAN 6.6,
-# docs/integration/ultar-mesh.md "An image without the mesh"): OHNE_VERBUND=1 for tools/vm/make-vmware.sh.
+# docs/archiv/integration/ultar-mesh.md "An image without the mesh"): OHNE_VERBUND=1 for tools/vm/make-vmware.sh.
 # "Off" in Settings is something else: there the service is on the device and listens to nothing.
 # Sourced from the repository's root:
 #   ohne_verbund_liste <word> <words…>  the words without <word> (the image's programs, its services)

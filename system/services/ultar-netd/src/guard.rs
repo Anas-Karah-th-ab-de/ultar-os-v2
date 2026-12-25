@@ -81,7 +81,9 @@ fn ports(has: &[&str], wanted: &[&str]) -> Vec<String> {
     let gone = has.iter().filter(|l| !wanted.contains(l));
     let mut spare: Vec<String> = gone.map(|l| card(l)).collect();
     spare.dedup();
-    let new = wanted.iter().filter(|w| !has.contains(w) || spare.contains(&card(w)));
+    let new = wanted
+        .iter()
+        .filter(|w| !has.contains(w) || spare.contains(&card(w)));
     let close = spare.iter().map(|c| format!("karte {c} nimmt nichts"));
     close.chain(new.map(|w| (*w).to_owned())).collect()
 }
@@ -134,7 +136,13 @@ impl Guard {
         let write = |l: &String| std::fs::write(&self.file, l).is_ok();
         self.refused = match std::fs::read_to_string(&self.file) {
             // (every line, also after one it refused)
-            Ok(text) => difference(&text, wanted).iter().filter(|l| !write(l)).count() > 0,
+            Ok(text) => {
+                difference(&text, wanted)
+                    .iter()
+                    .filter(|l| !write(l))
+                    .count()
+                    > 0
+            }
             Err(_) => !wanted.is_empty(),
         };
         self.refused && !before
@@ -179,9 +187,15 @@ mod tests {
         // none of its networks is there: no network, not another one
         assert_eq!(of(&only(&[wifi("Zuhause")]), false), ["nutzer 7 aus"]);
         // the VPN goes over the cable: whoever may use the cable may use it
-        assert_eq!(of(&AppNetworks::Unmetered, true), ["nutzer 7 nur ultar-vpn0,eth0"]);
+        assert_eq!(
+            of(&AppNetworks::Unmetered, true),
+            ["nutzer 7 nur ultar-vpn0,eth0"]
+        );
         assert_eq!(of(&only(&[wifi("Telefon")]), true), ["nutzer 7 nur wlan0"]);
-        assert_eq!(of(&only(&[NetworkId::Vpn]), true), ["nutzer 7 nur ultar-vpn0"]);
+        assert_eq!(
+            of(&only(&[NetworkId::Vpn]), true),
+            ["nutzer 7 nur ultar-vpn0"]
+        );
         assert_eq!(of(&only(&[NetworkId::Vpn]), false), ["nutzer 7 aus"]);
     }
 
@@ -195,14 +209,25 @@ mod tests {
         let other = want(&["karte eth1 zu", "nutzer 7 nur eth0,wlan0"]);
         assert_eq!(
             difference(kernel, &other),
-            ["karte eth1 zu", "nutzer 7 nur eth0,wlan0", "karte wlan0 offen", "nutzer 8 frei"]
+            [
+                "karte eth1 zu",
+                "nutzer 7 nur eth0,wlan0",
+                "karte wlan0 offen",
+                "nutzer 8 frei"
+            ]
         );
-        assert_eq!(difference("standard: alles zu\n", &[]), Vec::<String>::new());
+        assert_eq!(
+            difference("standard: alles zu\n", &[]),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
     fn the_ports_of_a_card_with_guests_come_and_go() {
-        let all = ["karte eth1 nimmt udp 67 nutzer 826", "karte eth1 nimmt tcp 53 nutzer 826"];
+        let all = [
+            "karte eth1 nimmt udp 67 nutzer 826",
+            "karte eth1 nimmt tcp 53 nutzer 826",
+        ];
         let want = |l: &[&str]| l.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
         let empty = "standard: alles zu\nkarte eth1 zu\n";
         let both = want(&["karte eth1 zu", all[0], all[1]]);
@@ -211,10 +236,19 @@ mod tests {
         assert!(difference(&has, &both).is_empty());
         // one of another user, or of a card without guests now: the card begins anew
         let old = format!("{empty}karte eth1 nimmt udp 67 nutzer 1\n{}\n", all[1]);
-        assert_eq!(difference(&old, &both), ["karte eth1 nimmt nichts", all[0], all[1]]);
-        assert_eq!(difference(&has, &want(&["karte eth1 zu"])), ["karte eth1 nimmt nichts"]);
+        assert_eq!(
+            difference(&old, &both),
+            ["karte eth1 nimmt nichts", all[0], all[1]]
+        );
+        assert_eq!(
+            difference(&has, &want(&["karte eth1 zu"])),
+            ["karte eth1 nimmt nichts"]
+        );
         let moved = want(&["karte eth1 zu", "karte eth2 nimmt udp 67 nutzer 826"]);
-        let lines = ["karte eth1 nimmt nichts", "karte eth2 nimmt udp 67 nutzer 826"];
+        let lines = [
+            "karte eth1 nimmt nichts",
+            "karte eth2 nimmt udp 67 nutzer 826",
+        ];
         assert_eq!(difference(&has, &moved), lines);
     }
 

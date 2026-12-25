@@ -67,8 +67,7 @@ pub fn write(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let bad = || io::Error::from(io::ErrorKind::InvalidData);
-    let doc =
-        PdfDoc::open_with_password_kind(bytes, password.unwrap_or("")).map_err(|_| bad())?;
+    let doc = PdfDoc::open_with_password_kind(bytes, password.unwrap_or("")).map_err(|_| bad())?;
     let chosen = pages(&drawing.parts, doc.pages());
     let dpi = dpi(printer);
     out.write_all(pwg::SYNC)?;

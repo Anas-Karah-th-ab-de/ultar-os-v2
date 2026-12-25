@@ -85,7 +85,9 @@ impl Wishes {
     /// without a name (or one nobody has) the one used last.
     pub fn defaults(&self, printers: &[Printer], dir: &Path) -> PrintDefaults {
         let name = self.printer.to_lowercase();
-        let named = printers.iter().find(|p| !name.is_empty() && p.name.to_lowercase() == name);
+        let named = printers
+            .iter()
+            .find(|p| !name.is_empty() && p.name.to_lowercase() == name);
         let last = || store::last(dir).filter(|id| printers.iter().any(|p| p.id == *id));
         PrintDefaults {
             printer: named.map(|p| p.id).or_else(last),
@@ -121,7 +123,11 @@ mod tests {
         w.take("default", &SettingValue::Text(" büro ".into()));
         assert_eq!(w.defaults(&all, &dir).printer, Some(1), "the person's");
         w.take("default", &SettingValue::Text("Dachboden".into()));
-        assert_eq!(w.defaults(&all, &dir).printer, Some(4), "nobody has that name");
+        assert_eq!(
+            w.defaults(&all, &dir).printer,
+            Some(4),
+            "nobody has that name"
+        );
         assert_eq!(w.defaults(&all[..1], &dir).printer, None, "it was removed");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -142,6 +148,10 @@ mod tests {
         w.take("paper", &text("papyrus"));
         w.take("quality", &SettingValue::Integer(1));
         assert!(!w.duplex);
-        assert_eq!((w.media, w.quality), ("na_letter_8.5x11in", 5), "no such words");
+        assert_eq!(
+            (w.media, w.quality),
+            ("na_letter_8.5x11in", 5),
+            "no such words"
+        );
     }
 }

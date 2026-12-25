@@ -256,7 +256,9 @@ impl Printing {
         } else if current.is_none() {
             select.options.remove(1);
         }
-        let shown = WHICH.iter().filter(|w| **w != Which::This || self.has_this());
+        let shown = WHICH
+            .iter()
+            .filter(|w| **w != Which::This || self.has_this());
         let at = shown.clone().position(|w| *w == self.choice.which);
         let select = select.selected(at.filter(|_| can.parts).unwrap_or(0));
         self.select(ui, body, ("print.pages", Spot::Pages), select)?;

@@ -108,8 +108,8 @@ static int full_group(void) {
     static char *mine[512];
     static size_t len[512];
     struct rlimit r;
-    int n = 0, fd = open("/bin/hallo", O_RDONLY);
-    if (fd < 0) fd = open(pf("%s/hallo", bin_dir), O_RDONLY);
+    /* (this program itself, wherever it lies: on the device /bin has none of the test programs) */
+    int n = 0, fd = open("/proc/self/exe", O_RDONLY);
     if (put_text(G "/cgroup.procs", "0") != 0 || getrlimit(RLIMIT_NOFILE, &r)) return 40;
     r.rlim_cur = r.rlim_max;
     setrlimit(RLIMIT_NOFILE, &r);
@@ -137,6 +137,8 @@ static int full_group(void) {
     out->done = 1;
     for (int i = 0; i < got; i++) munmap(mine[i], len[i]);
     out->after = calls();
+    /* every 64th call leaves a sample that /proc/ultar/gruppen shows: nothing of it may stay in this group */
+    for (int i = 0; i < 64; i++) epoll_wait(ep, events, 1, 0);
     return 0;
 }
 
@@ -151,7 +153,7 @@ void list_tests(void) {
     for (int i = 0; i < TALKERS; i++) {
         talker[i] = fork();
         if (talker[i] == 0) {
-            execl(pf("%s/grenztest", bin_dir), "grenztest", "warte", words, (char *)0);
+            execl("/proc/self/exe", "grenztest", "warte", words, (char *)0);
             _exit(1);
         }
         up = up && talker[i] > 0;

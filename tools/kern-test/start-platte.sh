@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The boot disk driven by a process (TR-9, ADR adr-treiber-benutzermodus, docs/integration/block-bruecke.md
+# The boot disk driven by a process (TR-9, ADR adr-treiber-benutzermodus, docs/archiv/integration/block-bruecke.md
 # "Startplatte"): a kernel built with KERN_FEATURES=startplatte carries ultar-blocktreiber in its own image.
 # The owner's switch \ultar\treiberprozess names the controller the system starts from; the kernel binds no
 # driver to it, starts the carried program for it before the file systems are looked for (one right:
@@ -10,7 +10,8 @@
 #  - plattenproz abbild: a file written through a shared mapping is stored when its process ends
 #    (the last mapping goes under the process lock; the store waits for the scheduler, filemap settle)
 #  - plattenproz wechsel: the driver is killed while a program writes and syncs - the process that stands by
-#    takes the disk over, no call fails, the file reads back as written; twice in a row;
+#    takes the disk over, no call fails, the file reads back as written; twice in a row; the third time the
+#    driver does not end, it answers no more (its group sleeps): the kernel ends it after ten seconds;
 #  - the files lie on an ext4 (ultar-data, /data) of the same disk; afterwards it is read on the host: both
 #    files hold what was written, e2fsck finds the file system clean;
 #  - a controller the carried driver cannot drive (NVMe with 4096-byte blocks as a second disk): the kernel's
@@ -105,15 +106,17 @@ for CORES in ${START_KERNE:-1 2}; do
   MACHINE="q35,kernel-irqchip=split" PREARGS="$IOMMU" DEV="$(dev_of "$KIND")" SMP="$CORES" WAIT="${WAIT:-180}" \
     timeout 900 python3 tools/kern-test/qtest.py "$SCRATCH/$RUN.img" \
     "/bin/kerntest" "/bin/plattenproz wechsel /data/w.bin 16" "/bin/zelltest" "/bin/plattenproz wechsel /data/v.bin 8" \
-    "/bin/plattenproz abbild /data/m.bin 4" "zeige /proc/ultar/pci-griffe" > "$LOG.$RUN" 2>&1 || true
+    "/bin/plattenproz abbild /data/m.bin 4" "/bin/plattenproz wechsel /data/h.bin 4 haengt" "zeige /proc/ultar/pci-griffe" \
+    > "$LOG.$RUN" 2>&1 || true
   want "$LOG.$RUN" 1 "-> benutzermodus (treiberprozess, /dev/ultar/pci)"
   want "$LOG.$RUN" 1 "-> ultar-blocktreiber aus dem kernabbild"
   has "$LOG.$RUN" "interrupt remapping on at"
   has "$LOG.$RUN" "auf treiberprozess "
   want "$LOG.$RUN" 1 "Ergebnis: ALLES OK"
   want "$LOG.$RUN" 1 "ZELLTEST: ALLES OK"
-  want "$LOG.$RUN" 2 "PLATTENPROZ-WECHSEL: ALLES OK"
-  want "$LOG.$RUN" 2 ": treiber ist prozess "
+  want "$LOG.$RUN" 3 "PLATTENPROZ-WECHSEL: ALLES OK"
+  want "$LOG.$RUN" 3 ": treiber ist prozess "
+  want "$LOG.$RUN" 1 "antwortet nicht mehr: beendet, der ersatz uebernimmt"
   want "$LOG.$RUN" 1 "PLATTENPROZ-ABBILD: ALLES OK"
   has "$LOG.$RUN" " bedient auftraege:"
   if grep -aqiE "kernel panic|PANIK|kerntreiber .* uebernimmt|meldet keine platte" "$LOG.$RUN"; then echo "FAIL  start-platte $RUN: panic or fallback"; fail=1; fi
@@ -122,7 +125,7 @@ for CORES in ${START_KERNE:-1 2}; do
   # shellcheck disable=SC2086
   dd if="$SCRATCH/$RUN.img" of="$SCRATCH/nachher.img" bs=512 skip=${WHERE% *} count=${WHERE#* } status=none
   e2fsck -y -E journal_only "$SCRATCH/nachher.img" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
-  for f in "w.bin 16" "v.bin 8" "m.bin 4"; do
+  for f in "w.bin 16" "v.bin 8" "m.bin 4" "h.bin 4"; do
     # shellcheck disable=SC2086
     if written "$SCRATCH/nachher.img" $f; then echo "ok    start-platte $RUN: ${f% *} on the disk as written"; else echo "FAIL  start-platte $RUN: ${f% *} on the disk"; fail=1; fi
   done

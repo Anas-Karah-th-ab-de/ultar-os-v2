@@ -1,6 +1,6 @@
 //! Changing persons at the lock screen, end to end on Linux: the real compositor (headless
 //! output), the real bus and the real lock screen program; stand-ins for the authentication and
-//! the session service (`docs/architecture/adr-personen.md`). A right password alone does not
+//! the session service (`docs/archiv/architecture/adr-personen.md`). A right password alone does not
 //! lift the lock – only the session service's yes, once the person's files are in place; after a
 //! session ended the others are offered; a restarted lock screen knows whose session it locks.
 

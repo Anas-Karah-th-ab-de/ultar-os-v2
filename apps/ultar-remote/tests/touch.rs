@@ -91,7 +91,15 @@ fn a_tap_is_a_click_and_a_moving_finger_drags() {
 
     let (from, to) = (at(&mut app, 40, 50), at(&mut app, 140, 90));
     down(&mut app, 1, from, now);
-    moves(&mut app, 1, Point { x: from.x + 3.0, ..from }, now);
+    moves(
+        &mut app,
+        1,
+        Point {
+            x: from.x + 3.0,
+            ..from
+        },
+        now,
+    );
     assert_eq!(sent(&port), [], "a finger is never quite still");
     moves(&mut app, 1, to, now);
     up(&mut app, 1, now);
@@ -130,7 +138,12 @@ fn two_fingers_turn_the_wheel_and_press_nothing() {
     up(&mut app, 1, now);
     let mut lines = 0;
     for input in sent(&port) {
-        let RemoteInput::Wheel { x: 100, y: 120, lines: l } = input else {
+        let RemoteInput::Wheel {
+            x: 100,
+            y: 120,
+            lines: l,
+        } = input
+        else {
             panic!("{input:?}");
         };
         lines += l;

@@ -1,5 +1,5 @@
 //! `ultar-fertigung` – the production line of KM devices (OFFEN-PLAN 7.17;
-//! `docs/DEVICE-IDENTITY.md` §12 "Manufacturer certificate").
+//! `docs/archiv/DEVICE-IDENTITY.md` §12 "Manufacturer certificate").
 //!
 //! ```text
 //! ultar-fertigung keygen --out <secret file>

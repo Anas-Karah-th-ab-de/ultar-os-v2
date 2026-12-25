@@ -104,13 +104,13 @@ fn files_start_files_pin_and_files_recent() {
 #[test]
 fn without_a_file_history_the_start_page_keeps_only_the_pins() {
     let r = root();
-    let kept = "pin\tdocuments/مشاريع\nrecent\t5\tdocuments/عقد.docx\n";
+    let kept = "pin\tdocuments:مشاريع\nrecent\t5\tdocuments:عقد.docx\n";
     r.write("home/.ultar-files-start", kept.as_bytes());
     let (mut app, _) = app_of(&r);
     assert_eq!(app.state.sides.over.start.recent.len(), 1);
     app.state.sides.over.start = Start::load_as(&r.fs(), true);
     let text = std::fs::read_to_string(r.path("home/.ultar-files-start")).unwrap();
-    assert_eq!(text, "pin\tdocuments/مشاريع\n");
+    assert_eq!(text, "pin\tdocuments:مشاريع\n");
     app.state.selected = vec!["عقد.docx".into()];
     let items = app.built().items.unwrap();
     act(&mut app, items, ActionKind::MenuChosen(Command::Open.id()));
@@ -118,7 +118,11 @@ fn without_a_file_history_the_start_page_keeps_only_the_pins() {
     assert!(app.built().node(&Target::Recent(0)).is_none());
     assert!(app.built().node(&Target::Pin(0)).is_some());
     let why = Label::key("files.start.off");
-    let said = app.ui.a11y_tree().into_iter().any(|n| n.name.as_ref() == Some(&why));
+    let said = app
+        .ui
+        .a11y_tree()
+        .into_iter()
+        .any(|n| n.name.as_ref() == Some(&why));
     assert!(said, "the page says why it is empty");
     assert_eq!(Start::load_as(&r.fs(), false).recent, []);
 }

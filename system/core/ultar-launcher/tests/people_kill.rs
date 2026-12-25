@@ -129,10 +129,14 @@ fn device(tag: &str) -> World {
     }
     assert_eq!(launcher.person_front(&person(1002)), P::Done);
     put(&world.dir, 1002);
-    launcher.set_permission("store.other", "network", true).unwrap();
+    launcher
+        .set_permission("store.other", "network", true)
+        .unwrap();
     assert_eq!(launcher.person_front(&person(1000)), P::Done);
     put(&world.dir, 1000);
-    launcher.set_permission("store.good", "network", true).unwrap();
+    launcher
+        .set_permission("store.good", "network", true)
+        .unwrap();
     let place = "files://documents/a/brief.txt";
     launcher.share_add("app.files", place, "mesh:dev1").unwrap();
     world
@@ -146,7 +150,10 @@ fn theirs(world: &World, launcher: &Launcher, uid: u32) {
     assert_eq!(owner(&home(uid)), None);
     let granted = |app: &str| launcher.permissions(app).unwrap().declared[0].granted;
     let first = uid == 1000;
-    assert_eq!((granted("store.good"), granted("store.other")), (first, !first));
+    assert_eq!(
+        (granted("store.good"), granted("store.other")),
+        (first, !first)
+    );
     assert_eq!(launcher.share_list().len(), usize::from(first));
 }
 

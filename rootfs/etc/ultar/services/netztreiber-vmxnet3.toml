@@ -1,5 +1,5 @@
 # VMware's vmxnet3 (paravirtual LAN, 15ad:07b0) driven by a process instead of by the kernel (ADR
-# docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/integration/pci-griff.md).
+# docs/archiv/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/archiv/integration/pci-griff.md).
 # The kernel hands the card over only where it can isolate it (drivers::USER_MODE_ISOLATED: the card's
 # own VT-d domain and interrupt remapping – VMware with a virtual IOMMU, QEMU with VT-d); elsewhere its
 # own driver vmxnet3 keeps the card and this process ends with success. Woken by MSI-X entry 0 (queues

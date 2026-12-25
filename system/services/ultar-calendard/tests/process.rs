@@ -248,6 +248,36 @@ const IDS: [&str; 5] = [
     "system.notifyd",
 ];
 
+/// Others' events: a known one is changed, a wrong one counted; all read out with their ids.
+fn others_events(app: &Client, course: Entry) {
+    let own = call(app, &Get { id: 1 }).unwrap().event.unwrap();
+    assert!(own.uid.ends_with("@ultar") && own.skipped == [TODAY]);
+    let mut wrong = course.clone();
+    wrong.date.month = 13;
+    let import = Import {
+        events: vec![
+            Entry {
+                title: "Kurs 2".into(),
+                ..own
+            },
+            course,
+            wrong,
+        ],
+    };
+    let reply = call(app, &import).unwrap();
+    assert_eq!(
+        (reply.added, reply.changed, reply.refused, reply.unavailable),
+        (1, 1, 1, false)
+    );
+    let all = call(app, &All { after: 0 }).unwrap();
+    let ids: Vec<_> = all
+        .events
+        .iter()
+        .map(|(id, e)| (*id, e.title.as_str()))
+        .collect();
+    assert_eq!((ids, all.more), (vec![(1, "Kurs 2"), (2, "Kurs")], false));
+}
+
 #[test]
 fn whole_events_are_kept_and_listed_in_the_time_zone_of_the_person() {
     let world = World::new("cal-whole", POLICY, &IDS);
@@ -271,14 +301,20 @@ fn whole_events_are_kept_and_listed_in_the_time_zone_of_the_person() {
         instead_of: None,
         event: event.clone(),
     };
-    assert_eq!(call(&app, &put(&course)).unwrap().outcome, CalendarOutcome::Done(1));
+    assert_eq!(
+        call(&app, &put(&course)).unwrap().outcome,
+        CalendarOutcome::Done(1)
+    );
     let range = Range {
         from: TODAY,
         days: 14,
     };
     let listed = || call(&app, &range).unwrap().events;
     // ten in New York is four in the afternoon in Berlin
-    let days: Vec<_> = listed().iter().map(|o| (o.date.day, o.start_minute)).collect();
+    let days: Vec<_> = listed()
+        .iter()
+        .map(|o| (o.date.day, o.start_minute))
+        .collect();
     assert_eq!(days, [(24, 960), (1, 960)]);
     // the person travels: the same moments at other times of the day
     let there = SettingValue::Text("Asia/Tokyo".into());
@@ -287,30 +323,22 @@ fn whole_events_are_kept_and_listed_in_the_time_zone_of_the_person() {
         value: there,
     };
     world.client("system.settingsd").publish(&moved).unwrap();
-    assert!(wait_until(WAIT, || listed()[0].start_minute == 0 && listed()[0].date.day == 25));
+    assert!(wait_until(WAIT, || listed()[0].start_minute == 0
+        && listed()[0].date.day == 25));
     let skip = Skip { id: 1, own: TODAY };
     assert_eq!(call(&app, &skip).unwrap().outcome, CalendarOutcome::Done(1));
     assert_eq!(listed().len(), 1);
-    // others' events: a known one is changed, a wrong one counted; all read out with their ids
-    let own = call(&app, &Get { id: 1 }).unwrap().event.unwrap();
-    assert!(own.uid.ends_with("@ultar") && own.skipped == [TODAY]);
-    let mut wrong = course.clone();
-    wrong.date.month = 13;
-    let import = Import {
-        events: vec![Entry { title: "Kurs 2".into(), ..own }, course, wrong],
-    };
-    let reply = call(&app, &import).unwrap();
-    assert_eq!((reply.added, reply.changed, reply.refused, reply.unavailable), (1, 1, 1, false));
-    let all = call(&app, &All { after: 0 }).unwrap();
-    let ids: Vec<_> = all.events.iter().map(|(id, e)| (*id, e.title.as_str())).collect();
-    assert_eq!((ids, all.more), (vec![(1, "Kurs 2"), (2, "Kurs")], false));
+    others_events(&app, course);
 }
 
 #[test]
 fn a_reminder_missed_while_the_device_was_off_comes_at_the_sign_in_and_only_once() {
     let world = World::new("cal-remind", POLICY, &IDS);
     let posts = neighbours(&world, "Europe/Berlin");
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
     let here = Zone::named("Europe/Berlin").unwrap();
     // begins in ten minutes, the reminder was due twenty minutes ago
     let (day, minute) = here.wall(now + 600);
@@ -335,8 +363,15 @@ fn a_reminder_missed_while_the_device_was_off_comes_at_the_sign_in_and_only_once
         assert_eq!(call(&app, &All { after: 0 }).unwrap().events.len(), 1);
         std::thread::sleep(Duration::from_millis(500));
         let all = posts.lock().unwrap();
-        assert_eq!((all.len(), all[0].app_id.as_str()), (1, "calendar"), "round {round}");
-        assert_eq!(all[0].title.args, [ultar_bus::TextArg::Verbatim("Arzt · Praxis".into())]);
+        assert_eq!(
+            (all.len(), all[0].app_id.as_str()),
+            (1, "calendar"),
+            "round {round}"
+        );
+        assert_eq!(
+            all[0].title.args,
+            [ultar_bus::TextArg::Verbatim("Arzt · Praxis".into())]
+        );
         drop(all);
         assert_eq!(daemon.terminate(), Some(0));
     }
@@ -362,8 +397,14 @@ fn the_file_of_the_version_before_is_read_and_stays_for_a_way_back() {
     let _daemon = start(&world);
     front(&world, Some("amal"));
     let app = world.client("app.calendar");
-    assert!(wait_until(WAIT, || !call(&app, &Day { date: TODAY }).unwrap().events.is_empty()));
-    assert_eq!(call(&app, &add("neu", 700)).unwrap().outcome, CalendarOutcome::Done(5));
+    assert!(wait_until(WAIT, || !call(&app, &Day { date: TODAY })
+        .unwrap()
+        .events
+        .is_empty()));
+    assert_eq!(
+        call(&app, &add("neu", 700)).unwrap().outcome,
+        CalendarOutcome::Done(5)
+    );
     assert_eq!(std::fs::read(books.join("amal.cal")).unwrap(), before);
     let kept: (u64, Vec<(u64, Entry)>) = store::load(&books.join("amal.events")).unwrap();
     assert_eq!((kept.0, kept.1.len()), (5, 2));
@@ -374,7 +415,8 @@ fn the_file_of_the_version_before_is_read_and_stays_for_a_way_back() {
 fn the_events_of_a_removed_account_are_deleted() {
     let world = World::new("calendar-removed", POLICY, &IDS);
     let books = world.subdir("books");
-    let of = |name: &str| ["events", "given", "cal"].map(|kind| books.join(format!("{name}.{kind}")));
+    let of =
+        |name: &str| ["events", "given", "cal"].map(|kind| books.join(format!("{name}.{kind}")));
     for file in ["anna", "bert"].iter().flat_map(|name| of(name)) {
         std::fs::write(file, "x").unwrap();
     }

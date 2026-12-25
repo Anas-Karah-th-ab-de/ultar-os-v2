@@ -78,7 +78,11 @@ fn the_small_spreadsheet_shows_its_cells_the_same_way() {
 #[test]
 fn one_text_for_another_and_a_text_put_in() {
     let replace = "{\"find\":\"10\",\"replace\":\"12\",\"match_case\":false}";
-    for tool in ["docx_replace_text", "pptx_replace_text", "xlsx_replace_text"] {
+    for tool in [
+        "docx_replace_text",
+        "pptx_replace_text",
+        "xlsx_replace_text",
+    ] {
         assert_eq!(
             told(&change(tool, replace)),
             format!("agent.action.doc_replace[{WAY}|10|12]")
@@ -103,13 +107,31 @@ fn one_text_for_another_and_a_text_put_in() {
 #[test]
 fn what_is_not_understood_is_shown_as_it_is() {
     for (tool, args) in [
-        ("xlsx_set_cells", "{\"range\":\"D5\",\"sheet\":\"S\",\"values\":1,\"hidden\":true}"),
-        ("xlsx_set_cells", "{\"range\":\"D:D\",\"sheet\":\"S\",\"values\":1}"),
+        (
+            "xlsx_set_cells",
+            "{\"range\":\"D5\",\"sheet\":\"S\",\"values\":1,\"hidden\":true}",
+        ),
+        (
+            "xlsx_set_cells",
+            "{\"range\":\"D:D\",\"sheet\":\"S\",\"values\":1}",
+        ),
         ("xlsx_set_cells", "{\"range\":\"D5\",\"values\":1}"),
-        ("xlsx_set_cells", "{\"range\":\"D5\",\"sheet\":\"S\",\"values\":[]}"),
-        ("xlsx_replace_text", "{\"find\":\"a\",\"replace\":\"b\",\"sheet\":\"S\"}"),
-        ("docx_insert_paragraph", "{\"paragraph\":1,\"text\":\"a\",\"style\":\"Title\"}"),
-        ("docx_insert_text", "{\"at\":{\"paragraph\":1,\"x\":2},\"text\":\"a\"}"),
+        (
+            "xlsx_set_cells",
+            "{\"range\":\"D5\",\"sheet\":\"S\",\"values\":[]}",
+        ),
+        (
+            "xlsx_replace_text",
+            "{\"find\":\"a\",\"replace\":\"b\",\"sheet\":\"S\"}",
+        ),
+        (
+            "docx_insert_paragraph",
+            "{\"paragraph\":1,\"text\":\"a\",\"style\":\"Title\"}",
+        ),
+        (
+            "docx_insert_text",
+            "{\"at\":{\"paragraph\":1,\"x\":2},\"text\":\"a\"}",
+        ),
         ("xlsx_delete_rows", "{\"sheet\":\"S\",\"at\":1}"),
         ("docx_replace_text", "no json"),
     ] {
@@ -121,7 +143,10 @@ fn what_is_not_understood_is_shown_as_it_is() {
 #[test]
 fn a_way_that_could_mislead_stays_an_address_and_long_words_are_cut() {
     let open = |place: &str| {
-        told(&ActionSubject::new("file_open", &[("place", place), ("page", "")]))
+        told(&ActionSubject::new(
+            "file_open",
+            &[("place", place), ("page", "")],
+        ))
     };
     assert_eq!(
         open("files://documents/a%20b.pdf"),
@@ -137,7 +162,10 @@ fn a_way_that_could_mislead_stays_an_address_and_long_words_are_cut() {
         assert_eq!(open(odd), format!("agent.action.file_open[{odd}|]"));
     }
     let text = "ص".repeat(MOST + 100);
-    let long = told(&ActionSubject::new("doc_insert", &[("place", "x"), ("text", &text)]));
+    let long = told(&ActionSubject::new(
+        "doc_insert",
+        &[("place", "x"), ("text", &text)],
+    ));
     assert!(long.ends_with(&format!("|{}]]", MOST + 100)), "{long}");
     assert!(long.contains("agent.change.cut[") && !long.contains(&text));
 }
@@ -145,7 +173,10 @@ fn a_way_that_could_mislead_stays_an_address_and_long_words_are_cut() {
 /// The question of another service keeps its own words.
 #[test]
 fn only_the_words_change_never_the_subject() {
-    let subject = change("xlsx_set_cells", "{\"range\":\"D5\",\"sheet\":\"S\",\"values\":1}");
+    let subject = change(
+        "xlsx_set_cells",
+        "{\"range\":\"D5\",\"sheet\":\"S\",\"values\":1}",
+    );
     let digest = subject.digest();
     let ask = Authenticate {
         app_id: "a".into(),

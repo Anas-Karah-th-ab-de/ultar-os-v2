@@ -89,6 +89,8 @@ impl App {
         app.follow_access();
         app.follow_reading();
         view::build(&mut app.ui, &app.state, &mut app.view)?;
+        // this page is the one shown: the first change on it does not send it back to its top
+        app.shown = (app.state.area, app.state.sub);
         app.read_effective();
         app.seen_lang = app.stored_text(LANG_KEY);
         Ok(app)
@@ -514,7 +516,7 @@ impl App {
         if outcome.nav {
             view::refresh_nav(&mut self.ui, &self.state, &mut self.view)?;
         }
-        if other && (outcome.nav || outcome.rebuild_all) {
+        if outcome.rebuild_all || (other && outcome.nav) {
             self.marked_area_in_view();
         }
         if !other {

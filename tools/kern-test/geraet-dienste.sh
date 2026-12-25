@@ -1,5 +1,5 @@
 #!/bin/sh
-# Services that rest on the installed device (OFFEN-PLAN 3.6, 1.2b; docs/architecture/dienste-bei-bedarf.md): run in a shell of the
+# Services that rest on the installed device (OFFEN-PLAN 3.6, 1.2b; docs/archiv/architecture/dienste-bei-bedarf.md): run in a shell of the
 # device itself (developer access, root) five minutes after the start or later, nobody typing. Reads the state of the
 # services and asks the update service for its own, which wakes it; changes nothing. About 4 minutes.
 #   sh geraet-dienste.sh

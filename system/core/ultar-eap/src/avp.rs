@@ -57,10 +57,16 @@ mod tests {
         put(&mut a, 0, USER_NAME, b"mona");
         put(&mut a, MICROSOFT, MS_CHAP2_SUCCESS, b"\x07S=AB");
         put(&mut a, 0, USER_PASSWORD, b"");
-        assert_eq!(a[..12], [0, 0, 0, 1, 0x40, 0, 0, 12, b'm', b'o', b'n', b'a']);
+        assert_eq!(
+            a[..12],
+            [0, 0, 0, 1, 0x40, 0, 0, 12, b'm', b'o', b'n', b'a']
+        );
         assert_eq!(a.len() % 4, 0);
         assert_eq!(find(&a, 0, USER_NAME), Some(&b"mona"[..]));
-        assert_eq!(find(&a, MICROSOFT, MS_CHAP2_SUCCESS), Some(&b"\x07S=AB"[..]));
+        assert_eq!(
+            find(&a, MICROSOFT, MS_CHAP2_SUCCESS),
+            Some(&b"\x07S=AB"[..])
+        );
         assert_eq!(find(&a, 0, USER_PASSWORD), Some(&b""[..]));
         assert_eq!(find(&a, 0, MS_CHAP2_SUCCESS), None, "another vendor");
     }

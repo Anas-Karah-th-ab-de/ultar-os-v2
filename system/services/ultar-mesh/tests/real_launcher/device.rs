@@ -39,8 +39,13 @@ pub struct Device {
     broker: Option<Broker>,
 }
 
-/// `ultar-launcher`, built next to this test's own programs.
-fn launcher_program() -> PathBuf {
+/// The program `name`: next to this test's own programs, where the launcher is built first; on a
+/// device, where nothing is built, in the folder `ULTAR_TEST_PROGRAMS` names – the programs of the
+/// image (`tools/kern-test/geraet-verbund.sh`).
+fn program(name: &str) -> PathBuf {
+    if let Some(folder) = std::env::var_os("ULTAR_TEST_PROGRAMS") {
+        return Path::new(&folder).join(name);
+    }
     static BUILT: std::sync::Once = std::sync::Once::new();
     BUILT.call_once(|| {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
@@ -50,7 +55,7 @@ fn launcher_program() -> PathBuf {
             .expect("cargo runs");
         assert!(status.success(), "ultar-launcher builds");
     });
-    Path::new(env!("CARGO_BIN_EXE_ultar-mesh")).with_file_name("ultar-launcher")
+    Path::new(env!("CARGO_BIN_EXE_ultar-mesh")).with_file_name(name)
 }
 
 /// Calls as soon as the service is on the bus.
@@ -139,7 +144,7 @@ impl Device {
     /// Starts the launcher; one that runs is ended hard first, like a crash.
     pub fn start_launcher(&mut self) {
         drop(self.launcher.take());
-        let mut command = Command::new(launcher_program());
+        let mut command = Command::new(program("ultar-launcher"));
         command.arg("--config").arg(self.dir.join("launcher.toml"));
         if is_root() {
             command.arg("--allow-root");
@@ -289,8 +294,8 @@ fn start_mesh(dir: &Path, name: &str, port: u16, peer: Option<u16>) -> Daemon {
     for sub in ["mesh/state", "mesh/inbox"] {
         folder(&dir.join(sub), 0o700);
     }
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ultar-mesh"));
-    // as in rootfs/etc/ultar/services/mesh.toml; `--jobs` as docs/integration/ultar-mesh.md
+    let mut command = Command::new(program("ultar-mesh"));
+    // as in rootfs/etc/ultar/services/mesh.toml; `--jobs` as docs/archiv/integration/ultar-mesh.md
     // says it is switched on
     command
         .arg("--bus")

@@ -152,7 +152,9 @@ pub fn figure_file(home: Option<&Path>) -> Option<PathBuf> {
 /// Reads the kept place (`None`: never moved, or the file cannot be read).
 pub fn load_figure(file: &Path) -> Option<(i32, i32)> {
     let small = std::fs::metadata(file).is_ok_and(|m| m.is_file() && m.len() <= 64);
-    let text = small.then(|| std::fs::read_to_string(file).ok()).flatten()?;
+    let text = small
+        .then(|| std::fs::read_to_string(file).ok())
+        .flatten()?;
     let (x, y) = text.trim().split_once(' ')?;
     Some((x.parse().ok()?, y.parse().ok()?))
 }
@@ -160,7 +162,8 @@ pub fn load_figure(file: &Path) -> Option<(i32, i32)> {
 /// Keeps where the person put it (written beside and moved into place).
 pub fn save_figure(file: &Path, (x, y): (i32, i32)) -> bool {
     let part = file.with_extension("part");
-    file.parent().is_some_and(|dir| std::fs::create_dir_all(dir).is_ok())
+    file.parent()
+        .is_some_and(|dir| std::fs::create_dir_all(dir).is_ok())
         && std::fs::write(&part, format!("{x} {y}\n")).is_ok()
         && std::fs::rename(&part, file).is_ok()
 }
@@ -200,6 +203,7 @@ pub fn card(m: &mut Mobile, card: &Card, say: &dyn Fn(&Text) -> String) {
         let note = Note {
             id: ANSWER_NOTE,
             app: super::apps::ASSISTANT.to_owned(),
+            sender: "system.shell".to_owned(),
             title: say(&Text::key("mobile.helper.title")),
             body: say(&text),
             time: m.now.map_or(String::new(), |now| {
@@ -241,9 +245,13 @@ mod tests {
             assert!(!figure_shown(&m), "{sheet:?}");
         }
         m.go(Screen::Home);
-        m.status.helper.setting("assistant.figure", &SettingValue::Flag(false));
+        m.status
+            .helper
+            .setting("assistant.figure", &SettingValue::Flag(false));
         assert!(!figure_shown(&m), "hidden by the person");
-        m.status.helper.setting("assistant.figure", &SettingValue::Flag(true));
+        m.status
+            .helper
+            .setting("assistant.figure", &SettingValue::Flag(true));
         m.lock();
         assert!(!figure_shown(&m), "never on the lock screen");
         assert!(!figure_shown(&Mobile::default()), "no helper");
@@ -254,11 +262,21 @@ mod tests {
         let mut m = phone(Brain::Local);
         let dock = 48.0 + 96.0;
         let (x, y) = figure_place(&m, SCREEN, BARS, dock, false);
-        assert_eq!((x, y), (360.0 - 16.0 - FIGURE_EDGE, 760.0 - dock - 16.0 - FIGURE_EDGE));
+        assert_eq!(
+            (x, y),
+            (
+                360.0 - 16.0 - FIGURE_EDGE,
+                760.0 - dock - 16.0 - FIGURE_EDGE
+            )
+        );
         assert_eq!(figure_place(&m, SCREEN, BARS, dock, true), (16.0, y));
         m.status.helper.figure.at = Some((900, 900));
         let end = figure_place(&m, SCREEN, BARS, dock, false);
-        assert_eq!(end, (360.0 - FIGURE_EDGE, 760.0 - 48.0 - FIGURE_EDGE), "kept whole");
+        assert_eq!(
+            end,
+            (360.0 - FIGURE_EDGE, 760.0 - 48.0 - FIGURE_EDGE),
+            "kept whole"
+        );
         let dir = std::env::temp_dir().join(format!("ultar-phone-figure-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = figure_file(Some(&dir.join("home"))).unwrap();
@@ -279,7 +297,10 @@ mod tests {
         };
         propose(&mut m, open(3, "files"));
         let (id, text) = m.status.helper.proposed.clone().unwrap();
-        assert!(id == 3 && matches!(&text.args[..], [TextArg::Key(_)]), "{text:?}");
+        assert!(
+            id == 3 && matches!(&text.args[..], [TextArg::Key(_)]),
+            "{text:?}"
+        );
         propose(&mut m, Suggestion::default());
         assert_eq!(m.status.helper.proposed, None, "taken back");
         propose(&mut m, open(4, "gone"));

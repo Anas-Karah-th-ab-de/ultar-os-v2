@@ -57,7 +57,11 @@ fn a_cut_or_changed_answer_never_counts_and_never_panics() {
         counts(&bad)
     });
     let free = changed.count();
-    assert!(free * 8 < good.len(), "{free} of {} bytes are free", good.len());
+    assert!(
+        free * 8 < good.len(),
+        "{free} of {} bytes are free",
+        good.len()
+    );
     assert!(Trust::new(Vec::new()).is_none() && Trust::new(vec![0x30, 0]).is_none());
 }
 

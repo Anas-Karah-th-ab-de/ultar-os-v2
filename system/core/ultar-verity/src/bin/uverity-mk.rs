@@ -17,7 +17,7 @@
 //!                   With --cert, --key is the subkey that certificate names; without, the key certifies itself
 //!                   (root = subkey, the role asked for, every version: laboratory, or the root itself)
 //! uverity-mk kern-cert --root <secret|ext:name> --sub <64 hex | secret file | ext:name> --roles kernel,rescue|system --from <n> --until <n> --out <file>
-//!                   (ext:<name>: a key of the signer program in ULTAR_SIGNER – a key service, docs/integration/delivery.md)
+//!                   (ext:<name>: a key of the signer program in ULTAR_SIGNER – a key service, docs/archiv/integration/delivery.md)
 //!                   the 128-byte certificate (UKC1) by which a root allows a subkey roles and versions
 //! uverity-mk kern-keygen --out <secret file>                                   a new key (0600); prints public key and id
 //! uverity-mk part --image <disk image> --part <name>                            prints "<byte offset> <bytes>"
@@ -258,7 +258,7 @@ fn read_secret(path: &str) -> Result<[u8; 32], String> {
 }
 
 /// A signing key: a secret key file, or `ext:<name>` – a key of the signer program in `ULTAR_SIGNER`
-/// (a key service: AWS KMS in the GitHub delivery, docs/integration/delivery.md; the secret never passes here).
+/// (a key service: AWS KMS in the GitHub delivery, docs/archiv/integration/delivery.md; the secret never passes here).
 fn signing_key(spec: &str) -> Result<ultar_signer::Ed25519Key, String> {
     ultar_signer::Ed25519Key::open(spec, read_secret)
 }

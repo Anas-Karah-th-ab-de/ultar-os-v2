@@ -86,10 +86,16 @@ impl NetService {
 
     /// Counts what came over the network in use ([`crate::rate`]).
     pub(super) fn count(&mut self, list: &[Interface]) {
-        let Some(i) = list.iter().find(|i| Some(i.name.as_str()) == self.choice.current()) else {
+        let Some(i) = list
+            .iter()
+            .find(|i| Some(i.name.as_str()) == self.choice.current())
+        else {
             return;
         };
-        let bytes = i.ipv4.as_ref().and_then(|v| Some((v.traffic?.0, v.gateway.clone()?)));
+        let bytes = i
+            .ipv4
+            .as_ref()
+            .and_then(|v| Some((v.traffic?.0, v.gateway.clone()?)));
         if let (Some(network), Some((received, router))) = (self.network(i), bytes) {
             self.choice.count(network, router, received);
         }
@@ -163,7 +169,10 @@ impl NetService {
     /// Keeps `rule` for its app (`net.set_app_rule`).
     pub fn set_app_rule(&mut self, rule: AppRule) -> NetOutcome {
         let known = self.policy.ids.read().unwrap_or_default();
-        let uid = known.iter().find(|(_, app)| *app == rule.app).map(|(uid, _)| *uid);
+        let uid = known
+            .iter()
+            .find(|(_, app)| *app == rule.app)
+            .map(|(uid, _)| *uid);
         let Some(uid) = uid.or((rule.networks == AppNetworks::Any).then_some(0)) else {
             return NetOutcome::NoDevice;
         };
@@ -197,7 +206,11 @@ impl NetService {
         let four = v4.map(|v| v.dns.clone()).unwrap_or_default();
         let from = v4.and_then(|v| host(v.address.as_ref()));
         // (over IPv6 only where there is no other: the card cannot be chosen by its address there)
-        let six = if four.is_empty() { crate::ipv6::dns(i) } else { Vec::new() };
+        let six = if four.is_empty() {
+            crate::ipv6::dns(i)
+        } else {
+            Vec::new()
+        };
         Upstream {
             servers: self.sockets(&dns::servers(&four, &six)),
             from,
@@ -217,8 +230,11 @@ impl NetService {
     /// Which names are asked where.
     fn plan(&self, list: &[Interface], cards: &[Card], tunnel: bool) -> Plan {
         let up = |n: &NetworkId| {
-            let i = list.iter().find(|i| i.up && self.network(i).as_ref() == Some(n));
-            i.map(|i| self.upstream(i)).filter(|u| !u.servers.is_empty())
+            let i = list
+                .iter()
+                .find(|i| i.up && self.network(i).as_ref() == Some(n));
+            i.map(|i| self.upstream(i))
+                .filter(|u| !u.servers.is_empty())
         };
         let vpn = Upstream {
             servers: self.sockets(&dns::servers(&self.wifi.vpn_dns, &[])),
@@ -248,7 +264,9 @@ impl NetService {
                 continue;
             };
             let mine = list.iter().filter(|i| i.up && l.contains(&i.name));
-            let mut own = mine.map(|i| self.upstream(i)).filter(|u| !u.servers.is_empty());
+            let mut own = mine
+                .map(|i| self.upstream(i))
+                .filter(|u| !u.servers.is_empty());
             let there = match through(&l) && !vpn.servers.is_empty() {
                 true => Some(vpn.clone()),
                 false => own.next(),

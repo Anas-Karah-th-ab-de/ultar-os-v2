@@ -1,5 +1,5 @@
 // fdtest, part 8: a descriptor, a mapping and a lock stand for the file that was opened, not for the path of
-// the open (docs/integration/kernel-ext4.md). `fdtest datei <dir>` runs this part alone in <dir> (on a disk:
+// the open (docs/archiv/integration/kernel-ext4.md). `fdtest datei <dir>` runs this part alone in <dir> (on a disk:
 // tools/kern-test/ext4-gross.sh).
 //   - flock: lies on the file (found under its new name after a rename, not on what took the old name),
 //     belongs to the open description (dup, fork, close), is shared or not, waits,

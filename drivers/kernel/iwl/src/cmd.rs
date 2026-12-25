@@ -476,12 +476,12 @@ pub fn sec_key_remove(key_id: u32, kind: KeyKind) -> Vec<u8> {
     b
 }
 
-/// `RX_BAID_ALLOCATION_CONFIG_CMD` v3, add: a receive session of the access point's station for
-/// `tid`, starting at `ssn` with `win` frames; the answer is the BAID (4 bytes).
-pub fn baid_add(tid: u8, ssn: u16, win: u16) -> Vec<u8> {
+/// `RX_BAID_ALLOCATION_CONFIG_CMD` v3, add: a receive session of station `sta` for `tid`,
+/// starting at `ssn` with `win` frames; the answer is the BAID (4 bytes).
+pub fn baid_add(sta: u8, tid: u8, ssn: u16, win: u16) -> Vec<u8> {
     let mut b = vec![0u8; 16];
     // action 0 = add; sta_id_mask, tid, 3 reserved, ssn, win_size
-    put32(&mut b, 4, 1 << AP_STA_ID);
+    put32(&mut b, 4, 1 << sta);
     b[8] = tid;
     put16(&mut b, 12, ssn & 0xfff);
     put16(&mut b, 14, win);
@@ -489,10 +489,10 @@ pub fn baid_add(tid: u8, ssn: u16, win: u16) -> Vec<u8> {
 }
 
 /// `RX_BAID_ALLOCATION_CONFIG_CMD` v3, remove (by station and `tid`).
-pub fn baid_remove(tid: u8) -> Vec<u8> {
+pub fn baid_remove(sta: u8, tid: u8) -> Vec<u8> {
     let mut b = vec![0u8; 16];
     put32(&mut b, 0, 2);
-    put32(&mut b, 4, 1 << AP_STA_ID);
+    put32(&mut b, 4, 1 << sta);
     put32(&mut b, 8, tid as u32);
     b
 }

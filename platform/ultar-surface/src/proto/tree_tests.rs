@@ -232,7 +232,9 @@ fn a_tree_travels_in_parts_and_comes_together_again() {
         assert!(!nodes.is_empty() && bytes <= MAX_TREE_PART_BYTES);
     }
     assert_eq!(tree_parts(Vec::new()), vec![(Vec::new(), TreeEnd::Last)]);
-    let none = assembly.take(chunk(3, Vec::new(), TreeEnd::NoTree)).unwrap();
+    let none = assembly
+        .take(chunk(3, Vec::new(), TreeEnd::NoTree))
+        .unwrap();
     assert!(!none.told);
 }
 

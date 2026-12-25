@@ -16,7 +16,7 @@
 //!    its own ([`STAPEL`]; a double fault runs on an 8-KiB IST stack) with the kernel's page table and
 //!    interrupts off, only when no runtime call was interrupted (`im_aufruf`) and the kernel's page
 //!    table exists (a stop before `paging::init` keeps no record: the firmware's runtime services
-//!    faulted from there, `docs/integration/boot-ab.md`). A firmware that refuses the size gets the first
+//!    faulted from there, `docs/archiv/integration/boot-ab.md`). A firmware that refuses the size gets the first
 //!    [`KLEIN`] bytes.
 //! 3. **Restart policy** ([`ende`]): a trial start of a new slot restarts at once (`bootslot::start_failed`)
 //!    – it never counts as confirmed, the loader spends the attempt and falls back. Otherwise the machine

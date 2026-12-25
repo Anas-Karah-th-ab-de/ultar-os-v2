@@ -59,15 +59,26 @@ fn the_toolbar_of_a_phone_fits_and_the_search_has_a_row() {
         for touch in [false, true] {
             let r = world();
             let mut app = start(&r, lang, PHONE, touch);
-            let bar = [Target::Back, Target::PlacesMenu, Target::SearchOpen, Target::More];
+            let bar = [
+                Target::Back,
+                Target::PlacesMenu,
+                Target::SearchOpen,
+                Target::More,
+            ];
             let mut edges = Vec::new();
             for target in &bar {
                 let rect = app.ui.rect(node(&app, target)).unwrap();
-                assert!(rect.x >= 0.0 && rect.x + rect.w <= PHONE.w, "{lang:?} {target:?}");
+                assert!(
+                    rect.x >= 0.0 && rect.x + rect.w <= PHONE.w,
+                    "{lang:?} {target:?}"
+                );
                 edges.push((rect.x, rect.x + rect.w));
             }
             edges.sort_by(|a, b| a.0.total_cmp(&b.0));
-            assert!(edges.windows(2).all(|p| p[0].1 <= p[1].0), "{lang:?} {edges:?}");
+            assert!(
+                edges.windows(2).all(|p| p[0].1 <= p[1].0),
+                "{lang:?} {edges:?}"
+            );
             assert!(app.built().node(&Target::Search).is_none());
             press(&mut app, Target::SearchOpen);
             let field = node(&app, &Target::Search);
@@ -96,7 +107,11 @@ fn more_holds_what_the_folder_offers_and_one_tap_opens() {
     act(&mut app, more, ActionKind::MenuChosen(Command::List.id()));
     assert_eq!(app.state.look.view, ViewMode::Grid);
     let more = node(&app, &Target::More);
-    act(&mut app, more, ActionKind::MenuChosen(Command::NewFolder.id()));
+    act(
+        &mut app,
+        more,
+        ActionKind::MenuChosen(Command::NewFolder.id()),
+    );
     let made = std::fs::read_dir(r.path("documents")).unwrap().count();
     assert_eq!(made, 3, "a new folder");
     app.state.dialog = None;
@@ -122,7 +137,10 @@ fn on_a_page_the_search_looks_everywhere_and_the_folder_behind_stays() {
         app.ui.layout();
         if size == PHONE {
             press(&mut app, Target::SearchOpen);
-            assert!(app.built().node(&Target::More).is_none(), "no folder, nothing more");
+            assert!(
+                app.built().node(&Target::More).is_none(),
+                "no folder, nothing more"
+            );
         } else {
             let off = |t: Target| app.ui.is_disabled(node(&app, &t));
             assert!(off(Target::NewFolder) && off(Target::ViewMode) && off(Target::DualPane));
@@ -142,7 +160,10 @@ fn on_a_page_the_search_looks_everywhere_and_the_folder_behind_stays() {
         key(&mut app, Key::Char('v'), held);
         held.shift = true;
         key(&mut app, Key::Char('n'), held);
-        assert_eq!(std::fs::read_dir(r.path("documents")).unwrap().count(), before);
+        assert_eq!(
+            std::fs::read_dir(r.path("documents")).unwrap().count(),
+            before
+        );
         assert!(app.state.dialog.is_none());
     }
 }

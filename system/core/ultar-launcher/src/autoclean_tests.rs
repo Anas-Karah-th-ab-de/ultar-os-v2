@@ -54,7 +54,11 @@ fn only_what_lay_in_the_trash_for_long_goes() {
 fn what_nobody_can_date_and_what_is_not_theirs_stays() {
     let dir = trash("hostile");
     let odd = put(&dir, "odd.txt", 40);
-    std::fs::write(dir.join("info").join("odd.txt.trashinfo"), "DeletionDate=1\n").unwrap();
+    std::fs::write(
+        dir.join("info").join("odd.txt.trashinfo"),
+        "DeletionDate=1\n",
+    )
+    .unwrap();
     let bare = dir.join("files").join("bare.txt");
     std::fs::write(&bare, b"no record").unwrap();
     // a record that is a link, and one that points out of the trash by its name
@@ -65,7 +69,11 @@ fn what_nobody_can_date_and_what_is_not_theirs_stays() {
     assert_eq!(clean_trash(&dir, me(), NOW - 30 * DAY), 0);
     assert!(odd.exists() && bare.exists() && far.exists());
     let old = put(&dir, "theirs.txt", 40);
-    assert_eq!(clean_trash(&dir, me() + 1, NOW - 30 * DAY), 0, "another person's");
+    assert_eq!(
+        clean_trash(&dir, me() + 1, NOW - 30 * DAY),
+        0,
+        "another person's"
+    );
     assert!(old.exists());
     // the trash itself is a link: nothing behind it goes
     let link = dir.with_extension("link");
@@ -119,7 +127,10 @@ fn both_are_off_until_wanted_and_then_run_once_a_day() {
     assert!(c.on_changed(TRASH, &SettingValue::Flag(true)));
     assert!(!c.on_changed(TRASH, &SettingValue::Flag(true)));
     assert!(c.trash.take(NOW) && !c.trash.take(NOW + DAY - 1) && !c.temp.take(NOW));
-    assert!(c.for_another().trash.take(NOW + 1), "another person's trash was never cleaned");
+    assert!(
+        c.for_another().trash.take(NOW + 1),
+        "another person's trash was never cleaned"
+    );
     assert!(c.trash.take(NOW + DAY));
     assert!(c.on_changed(AFTER_DAYS, &SettingValue::Integer(7)) && c.days == 7);
     assert!(c.on_changed(AFTER_DAYS, &SettingValue::Integer(0)) && c.days == DEFAULT_DAYS);

@@ -142,7 +142,7 @@ pub struct Inode {
     rest: Option<Vec<u8>>,
     /// A link whose target stands in `block` (`Ext4::is_fast`).
     fast: bool,
-    #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+    #[allow(dead_code)] // nothing uses it yet; kept, see docs/archiv/OFFEN-WARNUNGEN.md
     pub mtime: u32,
     /// Owner (32 bits: low half at 2, high half at 0x78) and group (24, 0x7A).
     pub uid: u32,
@@ -338,7 +338,8 @@ impl Ext4 {
         let d = self.read_blocks(b, 1)?;
         let mut c = self.gd_cache.lock();
         if c.len() < GD_CACHE_MAX {
-            c.push((b, d.clone()));
+            // (the kernel's, as the cached blocks of `meta_blocks`)
+            crate::heap::kernel(|| c.push((b, d.clone())));
         }
         Some(d)
     }

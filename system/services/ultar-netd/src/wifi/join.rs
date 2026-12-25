@@ -1,7 +1,7 @@
 //! Joining a network and keeping the link: association, the WPA2 handshake,
 //! keys, the port, DHCP, signal, and every way it ends.
 
-use super::core::{Reply, WifiCore, SCAN_WAIT_MS};
+use super::core::{Reply, Seen, WifiCore, SCAN_WAIT_MS};
 use ultar_bus::messages::net::{JoinOutcome, SignIn, WifiPhase};
 use ultar_hal_netlink::nl80211::{Bss, ConnectParams};
 use ultar_netproto::ie::{self, Security};
@@ -341,11 +341,9 @@ impl WifiCore {
         // through an open access point of the same name (review security S-2: an "evil
         // twin" without encryption would get the traffic of a saved WPA2 network).
         let secured = self.secured(&j);
-        let candidates = self
-            .seen()
-            .into_iter()
-            .filter(|s| s.ssid == j.ssid && !(secured && s.security == Security::Open));
-        let Some(best) = super::choose::best(candidates) else {
+        let ours = |s: &Seen| s.ssid == j.ssid && !(secured && s.security == Security::Open);
+        let candidates: Vec<Seen> = self.seen().into_iter().filter(ours).collect();
+        let Some(best) = self.roam.pick(&candidates, now) else {
             return self.scan_again_or(j, JoinOutcome::NotFound, now);
         };
         // a hidden network chosen as open is not joined through a secured access point

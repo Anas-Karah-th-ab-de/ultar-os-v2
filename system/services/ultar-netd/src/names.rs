@@ -258,7 +258,9 @@ impl Desk {
         use rustix::event::{poll, PollFd, PollFlags, Timespec};
         let now = Instant::now();
         let due = self.under_way.iter().map(|a| a.due.min(a.end)).min();
-        let left = due.map_or(Duration::from_secs(60), |d| d.saturating_duration_since(now));
+        let left = due.map_or(Duration::from_secs(60), |d| {
+            d.saturating_duration_since(now)
+        });
         let timeout = Timespec {
             tv_sec: left.as_secs() as i64,
             tv_nsec: i64::from(left.subsec_nanos()),
@@ -381,7 +383,12 @@ fn serve(mut client: TcpStream, plan: &Plan, uid: Option<u32>) -> std::io::Resul
 }
 
 /// The answer of `server` to `m`.
-fn over_tcp(server: &SocketAddr, from: Option<Ipv4Addr>, m: &[u8], q: &Question) -> Option<Vec<u8>> {
+fn over_tcp(
+    server: &SocketAddr,
+    from: Option<Ipv4Addr>,
+    m: &[u8],
+    q: &Question,
+) -> Option<Vec<u8>> {
     let mut s = connect(server, from).ok()?;
     s.set_read_timeout(Some(LAST)).ok()?;
     s.set_write_timeout(Some(LAST)).ok()?;
@@ -399,7 +406,9 @@ fn over_tcp(server: &SocketAddr, from: Option<Ipv4Addr>, m: &[u8], q: &Question)
 /// A connection from the device's address `from` (the standard library cannot bind one first).
 fn connect(server: &SocketAddr, from: Option<Ipv4Addr>) -> std::io::Result<TcpStream> {
     use rustix::event::{poll, PollFd, PollFlags, Timespec};
-    use rustix::net::{bind, connect, socket_with, sockopt, AddressFamily, SocketFlags, SocketType};
+    use rustix::net::{
+        bind, connect, socket_with, sockopt, AddressFamily, SocketFlags, SocketType,
+    };
     let Some(from) = from.filter(|_| server.is_ipv4()) else {
         return TcpStream::connect_timeout(server, NEXT);
     };

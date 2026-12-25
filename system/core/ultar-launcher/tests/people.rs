@@ -1,4 +1,4 @@
-//! One person at a time (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`) through the
+//! One person at a time (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`) through the
 //! launcher and its cells: what a person's apps wrote, what the person allowed and shared is
 //! there again when they come back, and never there for somebody else.
 
@@ -40,7 +40,10 @@ fn config(world: &World) -> String {
         (&["ids", "cell", "groups", "net"], ultar_sys::gid())
     };
     let text = world.config_text(accept, None);
-    let text = text.replace("max_running = 8", &format!("max_running = 8\nareas_group = {group}"));
+    let text = text.replace(
+        "max_running = 8",
+        &format!("max_running = 8\nareas_group = {group}"),
+    );
     let d = world.dir.display();
     format!("{text}areas_root = \"{d}/areas\"\npeople_root = \"{d}/people\"\n")
 }
@@ -90,7 +93,10 @@ impl Seat {
         let deadline = std::time::Instant::now() + common::WAIT;
         loop {
             let lines = self.out.of("app-viewer");
-            let mut said = lines.iter().filter(|l| l.starts_with("NOTES ")).skip(self.read);
+            let mut said = lines
+                .iter()
+                .filter(|l| l.starts_with("NOTES "))
+                .skip(self.read);
             if let Some(line) = said.next() {
                 self.read += 1;
                 let part = |name: &str| {
@@ -243,7 +249,9 @@ fn rights_and_shares_are_each_persons_own() {
     assert!(seat.launcher.share_list().is_empty());
     // what she takes back is taken back for her alone – also over a restart
     grant(&seat);
-    seat.launcher.set_permission("store.good", "network", false).unwrap();
+    seat.launcher
+        .set_permission("store.good", "network", false)
+        .unwrap();
     seat.restart();
     assert_eq!(seat.launcher.person_front(&anas()), P::Done);
     assert!(granted(&seat));
@@ -318,7 +326,11 @@ fn a_removed_persons_files_go_or_are_handed_on() {
     assert_eq!(call(&seat, 1002, RemoveData::Delete), P::Done);
     assert!(gone(&seat, "people/1002"));
     assert!(seat.exists("appdata/viewer/note-a"), "only hers");
-    assert_eq!(call(&seat, 1002, RemoveData::Delete), P::Done, "asked again");
+    assert_eq!(
+        call(&seat, 1002, RemoveData::Delete),
+        P::Done,
+        "asked again"
+    );
 
     let seat = two("people-kept");
     seat.launcher.person_front(&anas());

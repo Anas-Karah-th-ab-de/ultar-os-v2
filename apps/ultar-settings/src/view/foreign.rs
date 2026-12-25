@@ -1,4 +1,4 @@
-//! Settings › Apps from other systems (`docs/FREMD-APPS.md`): the Linux area (installed?
+//! Settings › Apps from other systems (`docs/archiv/FREMD-APPS.md`): the Linux area (installed?
 //! version, size, update), the apps that came from other systems, and the page of one app
 //! with what it may use and its removal. Names, versions and packages are data written by
 //! others; nothing of an app is checked by KM Code Craft, and the page says so.

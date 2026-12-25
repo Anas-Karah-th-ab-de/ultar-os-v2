@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A network card driven by a process (SECURITY-AUDIT V-07, docs/integration/pci-griff.md): the
+# A network card driven by a process (SECURITY-AUDIT V-07, docs/archiv/integration/pci-griff.md): the
 # switch \ultar\treiberprozess names virtio-net 1af4:1041, the kernel binds no driver to it, and
 # ultar-netztreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping; the frames
 # cross the frame bridge to the kernel's network stack (kernel/ultar-kern/src/svcdev/pci/netz.rs).

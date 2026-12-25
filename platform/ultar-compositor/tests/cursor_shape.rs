@@ -181,6 +181,7 @@ fn every_window_keeps_its_own_shape() {
     let mut a = Peer::hello(&mut comp);
     let mut b = Peer::hello(&mut comp);
     let sa = a.window(&mut comp, 1, 0x800000);
+    person_asks(&mut comp);
     let sb = b.window(&mut comp, 1, 0x000080);
     set_shape(&mut comp, &mut a, sa, CursorShape::Text);
     set_shape(&mut comp, &mut b, sb, CursorShape::Crosshair);
@@ -188,7 +189,7 @@ fn every_window_keeps_its_own_shape() {
         comp.state.windows[0].content(),
         comp.state.windows[1].content(),
     );
-    // B opened later: it is above A where they overlap; A shows at its uncovered corner.
+    // B opened in front: it is above A where they overlap; A shows at its uncovered corner.
     assert!(!cb.contains(ca.x + 5, ca.y + 7), "a free corner of A");
     assert_eq!(shown_at(&mut comp, ca.x + 5, ca.y + 7), CursorShape::Text);
     let (bx, by) = (cb.x + cb.w / 2, cb.y + cb.h / 2);

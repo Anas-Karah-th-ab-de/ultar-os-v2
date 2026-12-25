@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PCI Express while the system runs, under the kernel's own drivers and with a driver process (OFFEN-PLAN 3.20, 7.18,
-# docs/integration/kernel-device-interfaces.md „PCI hot plug“, docs/integration/treiber-sicherheit.md):
+# docs/archiv/integration/kernel-device-interfaces.md „PCI hot plug“, docs/archiv/integration/treiber-sicherheit.md):
 #  - hot-plug slots (QEMU pcie-root-port, native hot plug): a drive, a network card, a USB controller, a bridge with a
 #    card behind it put in while the system runs – set up by the kernel (buses, windows, registers, an IOMMU domain),
 #    driven, taken out in order after the button, pulled without a word, put in again; nothing stays behind;

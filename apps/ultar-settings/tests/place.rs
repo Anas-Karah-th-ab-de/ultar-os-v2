@@ -1,6 +1,6 @@
 //! Settings that name a file or a folder (formats `path` and `file`): the person chooses
 //! the place in Files – there is no field to type a path into
-//! (`docs/integration/file-picker.md`). The answer with the row's ticket is stored, a list
+//! (`docs/archiv/integration/file-picker.md`). The answer with the row's ticket is stored, a list
 //! gets the folder added, "cancelled" and other requesters' answers change nothing.
 
 mod common;

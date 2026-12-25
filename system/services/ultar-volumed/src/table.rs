@@ -239,8 +239,8 @@ pub fn read(disk: &dyn Disk, sector: u64, sectors: u64, shown: Option<u64>) -> T
     if disk.read(0, &mut head).is_err() || sectors < 128 {
         return Table::None;
     }
-    let protective = head[510..512] == [0x55, 0xAA]
-        && head[446..510].chunks_exact(16).any(|e| e[4] == 0xEE);
+    let protective =
+        head[510..512] == [0x55, 0xAA] && head[446..510].chunks_exact(16).any(|e| e[4] == 0xEE);
     let backup = || match shown {
         None => copy_at(disk, sector, sectors - 1),
         Some(_) => None,

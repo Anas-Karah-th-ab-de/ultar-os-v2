@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Crash loop of a driver process under the service manager on the Ultar kernel (OFFEN-PLAN 7.27,
-# docs/integration/treiber-sicherheit.md): ultar-init runs ultar-zufallsquelle as a service with its shipped rights;
+# docs/archiv/integration/treiber-sicherheit.md): ultar-init runs ultar-zufallsquelle as a service with its shipped rights;
 # the device writes outside its domain at every start, the kernel ends the driver and resets the device, init starts it
 # again with growing pauses and gives up after ten short runs (about 80 s). Meanwhile a second service goes on
 # without a restart; afterwards the device is free and healthy (a good driver takes it)

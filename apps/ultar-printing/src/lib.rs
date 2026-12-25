@@ -1,4 +1,4 @@
-//! Printing from an app's window (OFFEN-PLAN 11.20, `docs/integration/ultar-print.md`): one
+//! Printing from an app's window (OFFEN-PLAN 11.20, `docs/archiv/integration/ultar-print.md`): one
 //! dialog for every app that prints – the printer (added by its address or found in the home
 //! network), copies, pages, sides and colour – and the way of the data to the print service.
 //!

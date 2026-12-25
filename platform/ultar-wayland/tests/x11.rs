@@ -31,7 +31,9 @@ fn displays() -> BTreeSet<String> {
     // (other programs give their sockets names that are no text)
     let sockets = std::fs::read("/proc/net/unix").unwrap_or_default();
     let sockets = String::from_utf8_lossy(&sockets).into_owned();
-    let names = sockets.lines().filter_map(|l| l.split_once(" @/tmp/.X11-unix/"));
+    let names = sockets
+        .lines()
+        .filter_map(|l| l.split_once(" @/tmp/.X11-unix/"));
     names.map(|(_, n)| format!("/tmp/.X11-unix/{n}")).collect()
 }
 
@@ -45,7 +47,9 @@ fn lets_in(display: &str) -> bool {
     let greeting = [b'l', 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     let mut answer = [0];
     stream.set_read_timeout(Some(SOON)).unwrap();
-    let heard = stream.write_all(&greeting).and_then(|()| stream.read_exact(&mut answer));
+    let heard = stream
+        .write_all(&greeting)
+        .and_then(|()| stream.read_exact(&mut answer));
     heard.is_ok() && answer != [0]
 }
 

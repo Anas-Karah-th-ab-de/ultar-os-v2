@@ -5,7 +5,8 @@
 mod common;
 use common::*;
 use ultar_compositor::{Compositor, Config, RightsTable};
-use ultar_surface::proto::{Event, ImeKey, Request, Rights, Role, SurfaceId};
+use ultar_hal::InputEventKind;
+use ultar_surface::proto::{Edge, Event, ImeKey, Request, Rights, Role, SurfaceId};
 
 fn my_uid() -> u32 {
     let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
@@ -119,4 +120,63 @@ fn a_client_without_the_right_hears_nothing_and_types_nothing() {
     other.pump(&mut comp);
     app.pump(&mut comp);
     assert!(keys(&app, 28).is_empty());
+}
+
+/// A sheet of the shell with a text field (the search, the helper's page, the password of a
+/// Wi-Fi): the on-screen keyboard types into it, and pressing its keys – with a finger or the
+/// mouse – does not take the keyboard away from the sheet. A press beside both does.
+#[test]
+fn typing_on_it_leaves_a_sheet_of_the_shell_its_keyboard() {
+    let mut comp = compositor(config_with(Rights::ALL), &[(800, 600)]);
+    let mut osk = Peer::hello(&mut comp);
+    let mut shell = Peer::hello(&mut comp);
+    let edge = Edge::Top;
+    surface(
+        &mut shell,
+        &mut comp,
+        (1, Role::Panel { edge, size: 40 }),
+        (800, 40),
+    );
+    let parent = SurfaceId(1);
+    let below = Role::Popup {
+        parent,
+        x: 0,
+        y: 40,
+    };
+    surface(&mut shell, &mut comp, (2, below), (300, 200));
+    let sheet = SurfaceId(2);
+    shell.send(&Request::ShellFocus { surface: sheet });
+    shell.send(&Request::TextInput {
+        surface: sheet,
+        enabled: true,
+        purpose: 0,
+    });
+    shell.pump(&mut comp);
+    osk.pump(&mut comp);
+    assert_eq!(ime_state(&osk), Some((true, 0)));
+    surface(&mut osk, &mut comp, (2, Role::InputPanel), (800, 240));
+    let (x, y) = (32_768, 54_000);
+    for kind in [
+        InputEventKind::TouchDown { slot: 0, x, y },
+        InputEventKind::TouchUp { slot: 0 },
+    ] {
+        comp.inject(&[ev(kind)]);
+    }
+    click(&mut comp, 400.0, 500.0);
+    osk.pump(&mut comp);
+    let pressed = |e: &Event| matches!(e, Event::TouchDown { .. } | Event::PointerButton { .. });
+    assert_eq!(osk.events.iter().filter(|e| pressed(e)).count(), 3);
+    osk.send(&Request::ImeCommit { text: "m".into() });
+    osk.pump(&mut comp);
+    shell.pump(&mut comp);
+    let typed = |e: &Event| matches!(e, Event::Text { surface, .. } if *surface == sheet);
+    let lost = |e: &Event| matches!(e, Event::ShellFocusLost { .. });
+    assert!(shell.events.iter().any(typed), "typed into the sheet");
+    assert!(!shell.events.iter().any(lost), "and it kept the keyboard");
+    assert_eq!(ime_state(&osk), Some((true, 0)));
+    click(&mut comp, 700.0, 200.0);
+    shell.pump(&mut comp);
+    osk.pump(&mut comp);
+    assert!(shell.events.iter().any(lost));
+    assert_eq!(ime_state(&osk).map(|s| s.0), Some(false));
 }
