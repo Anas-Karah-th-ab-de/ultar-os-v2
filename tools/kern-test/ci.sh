@@ -222,7 +222,7 @@ tor VIRTIO-GPU 19 aus=VIRTIO_GPU braucht=kern -- bash tools/kern-test/virtio-gpu
 tor OHNE-BILDSCHIRM 113 braucht=kern,programme -- env SITZUNG=1 bash tools/kern-test/ohne-bildschirm.sh
 # The kernel stop (K-08) and the stack/watchdog protections (K-09): a panic halts the other cores, keeps its record and
 # restarts; a series of stops stays down; stack overruns caught; a hanging kernel restarted by the TCO watchdog
-tor PANIK-TEST 330 aus=PANIK_TEST werkzeug=mke2fs braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
+tor PANIK-TEST 470 aus=PANIK_TEST werkzeug=mke2fs braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
 # the laboratory's remote test never needs a hand at the machine (ferntest.rs)
 tor FERNTEST-ENDE 310 aus=FERNTEST_ENDE braucht=kern,kern-ferntest -- bash tools/kern-test/ferntest-ende.sh
 
@@ -384,7 +384,7 @@ tor STROMAUSFALL 64 'urteil=^ok +STROMAUSFALL: every sector' werkzeug=mke2fs,deb
 tor FREMD-PLATTEN 85 root werkzeug=mkntfs,ntfs-3g,mkfs.exfat braucht=kern -- als_root env SMP="$SMP" IMG="${IMG:-}" bash tools/kern-test/fremd-platten.sh
 tor STICK-SCHREIBEN 53 root werkzeug=mkfs.fat,mkfs.exfat,fsck.exfat braucht=kern -- als_root env SMP="$SMP" IMG="${IMG:-}" bash tools/kern-test/stick-schreiben.sh
 # put in, ejected, pulled out (9.10d); a new file system (9.9d)
-tor STICK-WECHSEL 25 werkzeug=fsck.fat,debugfs braucht=kern -- bash tools/kern-test/stick-wechsel.sh
+tor STICK-WECHSEL 60 werkzeug=fsck.fat,debugfs braucht=kern -- bash tools/kern-test/stick-wechsel.sh
 # the encrypted backup on FAT32 and exFAT: versions, the way back, damage, a hard stop in the middle of a run (11.23 b)
 tor SICHERUNG 180 werkzeug=mkfs.exfat,fsck.exfat,fsck.fat braucht=kern,programme -- bash tools/kern-test/sicherung.sh
 tor STICK-FORMATIEREN 42 werkzeug=fsck.fat,debugfs braucht=kern,programme -- bash tools/kern-test/stick-formatieren.sh

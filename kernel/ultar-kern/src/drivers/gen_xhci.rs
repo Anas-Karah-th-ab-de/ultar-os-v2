@@ -340,21 +340,28 @@ impl Hc {
         w32(self.db + slot as u64 * 4, 1);
         // nur Ereignisse des Steuerendpunkts: ein noch ausstehendes Ereignis eines anderen Endpunkts desselben
         // Geräts (isochrone Reste einer eben beendeten Kamera-Übertragung, Code 13) ist nicht die Antwort
-        let e = self.wait_for(|e| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == 1 && (e.param == st || e.code() != 1), 2000)?;
-        if e.code() == 6 {
-            // STALL (Gerät lehnt die Anfrage ab): Endpunkt 0 wieder freigeben, sonst schlagen alle weiteren Anfragen fehl
-            self.reset_ep(slot, 1);
+        let ours = |e: &Event| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == 1 && (e.param == st || e.code() != 1);
+        let Some(e) = self.wait_for(ours, 2000).filter(|e| matches!(e.code(), 1 | 13)) else {
+            // refused (STALL), an error on the way, or no answer
+            self.let_go(slot, 1);
             return None;
-        }
-        matches!(e.code(), 1 | 13).then_some(len as usize - (e.status & 0xff_ffff) as usize)
+        };
+        Some((len as usize).saturating_sub((e.status & 0xff_ffff) as usize))
     }
 
-    /// Angehaltenen Endpunkt zurücksetzen (Reset Endpoint) und den Ring an die aktuelle Schreibstelle setzen
-    fn reset_ep(&mut self, slot: u32, dci: u32) {
-        self.command(0, (14 << 10) | (dci << 16) | (slot << 24));
+    /// The controller lets go of what is queued at an endpoint: Stop Endpoint (15), Reset Endpoint (14, for a halted
+    /// one), then Set TR Dequeue Pointer (16) to the ring's next free TRB. Only then do the buffers of a transfer that
+    /// was given up belong to the driver again: a device that answered later than the driver waited wrote into a page
+    /// that was already somebody else's (the ring of its own next endpoint), and what was asked next waited behind it.
+    fn let_go(&mut self, slot: u32, dci: u32) {
+        let _ = self.command(0, (15 << 10) | (dci << 16) | (slot << 24));
+        let _ = self.command(0, (14 << 10) | (dci << 16) | (slot << 24));
         let Some(r) = self.ring(slot, dci) else { return };
         let deq = (r.base + r.idx as u64 * 16) | r.cycle as u64;
-        self.command(deq, (16 << 10) | (dci << 16) | (slot << 24));
+        let _ = self.command(deq, (16 << 10) | (dci << 16) | (slot << 24));
+        // late events of these transfers
+        self.pump();
+        self.pending.retain(|e| !(e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci));
     }
 
     /// Bulk-/Interrupt-Übertragung (seitenweise verkettet), liefert übertragene Bytes
@@ -374,11 +381,11 @@ impl Hc {
         }
         let _ = last;
         w32(self.db + slot as u64 * 4, dci);
-        let e = self.wait_for(|e| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci, ms)?;
-        if !matches!(e.code(), 1 | 13) {
+        let Some(e) = self.wait_for(|e| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci, ms) else {
+            self.let_go(slot, dci);
             return None;
-        }
-        Some(len - (e.status & 0xff_ffff) as usize)
+        };
+        matches!(e.code(), 1 | 13).then_some(len.saturating_sub((e.status & 0xff_ffff) as usize))
     }
 
     /// Bulk transfer of the mass storage driver (Bulk-Only): like [`Hc::transfer`], but the answer is the event of THIS transfer: the one for its last TRB, or – with a short packet – the
@@ -426,22 +433,12 @@ impl Hc {
         Some(at + n.saturating_sub(rest))
     }
 
-    /// An endpoint after a failed or abandoned transfer: Stop Endpoint (15), Reset Endpoint (14, for a
-    /// halted one), then Set TR Dequeue Pointer (16) to the ring's next free TRB, so TRBs the device never
-    /// finished are skipped; and the device's own halt cleared (CLEAR_FEATURE ENDPOINT_HALT).
+    /// An endpoint after a failed or abandoned transfer: [`Hc::let_go`], and the device's own halt cleared
+    /// (CLEAR_FEATURE ENDPOINT_HALT).
     fn recover(&mut self, slot: u32, dci: u32) {
-        let _ = self.command(0, (15 << 10) | (dci << 16) | (slot << 24));
-        let _ = self.command(0, (14 << 10) | (dci << 16) | (slot << 24));
-        let Some(r) = self.ring(slot, dci) else { return };
-        let deq = (r.base + r.idx as u64 * 16) | r.cycle as u64;
-        let _ = self.command(deq, (16 << 10) | (dci << 16) | (slot << 24));
-        // drop late events of the abandoned transfer
-        self.pump();
-        self.pending.retain(|e| !(e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci));
-        if dci > 1 {
-            let addr = (dci / 2) as u16 | if dci % 2 == 1 { 0x80 } else { 0 };
-            let _ = self.control(slot, 0x02, 0x01, 0, addr, 0, 0); // CLEAR_FEATURE(ENDPOINT_HALT)
-        }
+        self.let_go(slot, dci);
+        let addr = (dci / 2) as u16 | if dci % 2 == 1 { 0x80 } else { 0 };
+        let _ = self.control(slot, 0x02, 0x01, 0, addr, 0, 0); // CLEAR_FEATURE(ENDPOINT_HALT)
     }
 }
 
@@ -706,7 +703,7 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
         hc.control(slot, 0x80, 6, 0x0200 | ci as u16, 0, total as u16, buf).ok_or("Konfiguration fehlt")?;
         // SAFETY: `total <= 4096` (clamped above) stays inside the DMA page `buf`; the transfer completed.
         let cd: Vec<u8> = unsafe { core::slice::from_raw_parts(buf as *const u8, total) }.to_vec();
-        let cfg_val = cd[5];
+        let cfg_val = *cd.get(5).ok_or("Konfiguration zu kurz")?;
         let ifs = parse_descs(&cd, cfg_val);
         configs.push((cfg_val, cd, ifs));
     }
@@ -841,9 +838,9 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
         }
     }
     hotplug::register(hc, &lage, slot, speed, &dd, &ifs);
-    if let Some((nports, pwr, ss)) = hub {
+    if let Some((ports, pwr_ms, ss)) = hub {
         crate::kprintln!("[xhci] Port {}: {what}", lage.name());
-        hub::start(hc, hub::Hub { slot, ports: nports, pwr_ms: pwr, ss, speed, lage, buf: 0 });
+        hub::start(hc, hub::Hub { slot, ports, pwr_ms, ss, speed, lage, buf: 0, again: 0 });
         return Ok(format!("Hub {vid:04x}:{pid:04x} fertig"));
     }
     Ok(what)

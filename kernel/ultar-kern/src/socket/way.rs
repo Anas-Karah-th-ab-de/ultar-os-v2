@@ -64,6 +64,9 @@ impl Sock {
         let mss = family::own_mss(self.rip);
         let now = crate::arch::uptime_ms();
         let stamp = self.way.as_ref().and_then(|w| w.stamps.as_ref()).map(|s| s.out(now));
+        if let Some(w) = self.way.as_deref_mut() {
+            w.told = self.rcv_nxt;
+        }
         if flags & SYN != 0 {
             // our SYN offers the window scale always, a SYN-ACK only when the peer's SYN did
             let scale = if flags & ACK == 0 { Some(RCV_SHIFT) } else { (self.scale != Scale::default()).then_some(self.scale.rcv) };
@@ -71,24 +74,30 @@ impl Sock {
             return options::syn(&Offer { mss, scale, sack, stamp });
         }
         let (mut blocks, mut n) = ([(0, 0); MAX_BLOCKS], 0);
-        if let Some(w) = self.way.as_deref_mut() {
-            w.told = self.rcv_nxt;
-            if w.loss.reports() && !w.report.is_empty() {
-                n = w.report.blocks(&mut blocks);
-            }
+        if let Some(w) = self.way.as_deref_mut().filter(|w| w.loss.reports() && !w.report.is_empty()) {
+            n = w.report.blocks(&mut blocks);
         }
         options::segment(stamp, &blocks[..n], (mss as usize).saturating_sub(data))
     }
 
+    /// Whether a segment with `flags` that acknowledges `ack` comes from somebody who does not know
+    /// where this connection stands: a SYN, or none or no possible acknowledgement (RFC 5961 §4, §5).
+    pub(super) fn strange(&self, flags: u8, ack: u32) -> bool {
+        let stands = !matches!(self.st, Tcp::SynSent | Tcp::SynRcvd | Tcp::Closed);
+        let window = self.peer_win.max(65_535);
+        let known = ultar_tcp::ack_known(ack, self.snd_una, self.snd_nxt, window);
+        stands && (flags & (SYN | ACK) != ACK || !known)
+    }
+
     /// Whether a segment with the options `o` is one from an old round of the sequence numbers
-    /// (PAWS); of a current one that begins at `seq` the time is remembered.
-    pub(super) fn outdated(&mut self, o: &Options, seq: u32) -> bool {
+    /// (PAWS); of a current one the time is remembered. `place`: where it begins and ends.
+    pub(super) fn outdated(&mut self, o: &Options, place: (u32, u32)) -> bool {
         let Some(w) = self.way.as_deref_mut().filter(|_| self.st != Tcp::SynSent) else { return false };
         let (Some(s), Some(heard)) = (&mut w.stamps, o.stamp) else { return false };
         let now = crate::arch::uptime_ms();
         let old = s.old(heard.value, now);
         if !old {
-            s.take(heard.value, seq, w.told, now);
+            s.take(heard.value, place, w.told, now);
         }
         old
     }

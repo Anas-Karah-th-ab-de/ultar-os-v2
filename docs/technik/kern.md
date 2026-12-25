@@ -91,7 +91,8 @@ Andere Kerne halten an, der Grund kommt in die UEFI-Variable `UltarAbsturz`, nac
 Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
 
 Hängt der erste Prozessor, startet der Wachhund des Chipsatzes das Gerät nach 60 bis 120 Sekunden neu (`wachhund.rs`). Als Lebenszeichen gelten
-der Zeitgeber und jede fertige Anfrage an eine Platte: Eine große Datei auf einem langsamen Stick ist kein Hänger.
+der Zeitgeber und jede fertige Anfrage an eine Platte, auch während der erste Prozessor nur auf den schreibenden wartet: Eine große
+Datei auf einem langsamen Stick ist kein Hänger. Wartet er auf einen, der hängt, startet das Gerät neu.
 
 ## Belegt und offen
 
