@@ -85,8 +85,8 @@ def foto(name):
         with open(os.path.join(AUS, name + ".png"), "wb") as f: f.write(d)
     return d
 LESER = [os.environ.get("GUI_LESEN", "geraet"), 0]   # wer liest; wie oft das Gerät hintereinander nicht antwortete
-def geraet():
-    for v in range(40):   # liest das Gerät gerade für eine App, ist seine Texterkennung kurz belegt; auf einem ausgelasteten Rechner läuft die Frist ab
+def geraet(male=40):
+    for v in range(male):   # liest das Gerät gerade für eine App, ist seine Texterkennung kurz belegt; auf einem ausgelasteten Rechner läuft die Frist ab
         rc, o = roh("lesen")
         if not re.search("Busy|timed out", o): break
         time.sleep(0.5)
@@ -109,7 +109,7 @@ def knoepfe(bild):   # gefüllte (goldene) Knöpfe: ihre dunkle Schrift übersie
             x, y = rand.pop(); x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
             for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
                 if n in offen: offen.remove(n); rand.append(n)
-        if 4 < x1 - x0 < 60 and 1 < y1 - y0 < 9: yield x0 * 8, y0 * 8, (x1 + 1) * 8, (y1 + 1) * 8
+        if 4 < x1 - x0 < 200 and 1 < y1 - y0 < 9: yield x0 * 8, y0 * 8, (x1 + 1) * 8, (y1 + 1) * 8
 def tesseract_zeilen(png):   # drei Blicke nebeneinander: normale Schrift, graue Schrift, gefüllte Knöpfe
     from PIL import Image
     bild, laeufe, out = Image.open(io.BytesIO(png)).convert("RGB"), [], []; rot = bild.getchannel("R")
@@ -142,18 +142,18 @@ def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
             out.append((x + b * (i + j) / 2 / l, y + h / 2, t, b * (j - i) / l))
     out = [f for i, f in enumerate(out) if not any(abs(f[0] - o[0]) < 14 and abs(f[1] - o[1]) < 9 for o in out[:i])]   # zweimal gelesen, einmal da
     return sorted(out, key=lambda f: (round(f[1] / 12), f[0]))
-def funde(phrase, zl=None):
+def funde(phrase, zl=None, grob=True):
     a = zeilen() if zl is None else zl; f = suche(phrase, a)
     # was der eine nicht findet, liest der andere noch einmal: manchen Systemdialog lässt die Aufnahme des Geräts einfach aus
-    b = None if f or zl is not None else geraet() if LESER[0] == "tesseract" else tesseract_zeilen(foto(None))
-    return f or suche(phrase, b or []) or suche(phrase, a, True) or suche(phrase, b or [], True)
+    b = None if f or zl is not None else geraet(2) if LESER[0] == "tesseract" else tesseract_zeilen(foto(None))
+    return f or suche(phrase, b or []) or (suche(phrase, a, True) or suche(phrase, b or [], True) if grob else [])
 def warte(phrase, s=15, weg=False):
-    t, frei = time.time(), weg
-    while True:
-        f = funde(phrase)
+    t, frei, blick = time.time(), weg, 0
+    while True:   # erst zweimal genau hinsehen: „Installiert“ steht schon da, während „Installieren“ noch kommt
+        f = funde(phrase, grob=weg or blick > 1); blick += 1
         if bool(f) != weg: return f
         if not frei and time.time() - t > 4: bef("rollen 0.5 0.002 0"); frei = True   # der Zeiger steht vom letzten Klick vielleicht darauf
-        if time.time() - t > s: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
+        if time.time() - t > s and blick > 2: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
         time.sleep(0.5)
 def klick(arg, art="links"):
     m = re.match(r"(.*?)(?: #(-?\d+))?(?: @(-?\d+),(-?\d+))?(?: >(0?\.\d+))?$", arg); ph, n = m[1], int(m[2] or 1)
