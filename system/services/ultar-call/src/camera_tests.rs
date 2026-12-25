@@ -79,7 +79,8 @@ impl PictureSink for Collect {
     }
 }
 
-/// A stand-in camera service on `socket`: answers the hello and sends `picture` once.
+/// A stand-in camera service on `socket`: answers the hello, sends `picture` once and waits
+/// until the reader lets the camera go.
 fn camera_service(socket: &Path, picture: Vec<u8>) -> std::thread::JoinHandle<Option<Mode>> {
     use std::io::{Read, Write};
     use ultar_camstream::proto;
@@ -92,7 +93,9 @@ fn camera_service(socket: &Path, picture: Vec<u8>) -> std::thread::JoinHandle<Op
         s.write_all(&proto::frame_head(picture.len()).unwrap())
             .unwrap();
         s.write_all(&picture).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .unwrap();
+        assert_eq!(s.read(&mut [0u8; 1]).unwrap(), 0, "the reader went");
         proto::parse_hello(&hello)
     })
 }
@@ -104,10 +107,11 @@ fn a_call_reads_the_camera_and_hands_on_the_other_side() {
     let picture = strip_tables(&video::encode(&sample(320, 240)).unwrap());
     let service = camera_service(&socket, picture);
     let seen = Arc::new(Mutex::new(Vec::new()));
-    let mut v = CallVideo {
-        camera: Some(Camera::open(&socket).unwrap()),
-        sink: Box::new(Collect(seen.clone())),
-    };
+    let at = socket.clone();
+    let open = move || Camera::open(&at).ok();
+    let mut v = CallVideo::new(open, Box::new(Collect(seen.clone())));
+    assert!(v.capture().is_none(), "a call begins without the camera");
+    v.camera(true);
     let mut own = None;
     for _ in 0..100 {
         own = v.capture();
@@ -124,12 +128,14 @@ fn a_call_reads_the_camera_and_hands_on_the_other_side() {
     assert_eq!(got.len(), 2, "own picture, then the other side's");
     assert!(got[0].0 && !got[1].0);
     assert!(got.iter().all(|(_, j)| video::decode(j).is_some()));
-    let mut none = CallVideo {
-        camera: None,
-        sink: Box::new(Collect(seen)),
-    };
+    let missing = d.path().join("missing");
+    let mut none = CallVideo::new(move || Camera::open(&missing).ok(), Box::new(Collect(seen)));
+    none.camera(true);
+    std::thread::sleep(std::time::Duration::from_millis(100));
     assert!(none.capture().is_none());
-    assert!(Camera::open(&d.path().join("missing")).is_err());
+    // switched off in the call: the camera is let go (its light goes out)
+    v.camera(false);
+    assert!(v.capture().is_none());
     assert_eq!(
         service.join().unwrap(),
         Some(Mode::Small),

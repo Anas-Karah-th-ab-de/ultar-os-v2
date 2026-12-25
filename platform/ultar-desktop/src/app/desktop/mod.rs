@@ -358,6 +358,7 @@ impl DesktopApp {
         if let Some(effect) = self.shell.level_watch(now) {
             self.apply(Outcome::effect(effect))?;
         }
+        self.follow_call_outputs(now)?;
         if calendar && self.shell.d.open == Open::Calendar {
             if let Some(effect) = self.shell.day_request() {
                 self.apply(Outcome {

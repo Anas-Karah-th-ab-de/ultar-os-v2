@@ -1,8 +1,8 @@
 //! Calls of the person's other devices on this desktop (mesh item C2): the banner of an
-//! incoming call (answer, decline) and, while a call is led here, the banner with its
-//! controls (mute, hang up). Both are the shell's own notices ([`Notes::post_call`]): they
-//! stay until they are answered, the call is over, or - for the call in progress - for as
-//! long as it lasts.
+//! incoming call (answer, decline; a video call says that it is one) and, while a call is led
+//! here, the banner with its controls (mute, hang up, another output when there is one). Both
+//! are the shell's own notices ([`Notes::post_call`]): they stay until they are answered, the
+//! call is over, or - for the call in progress - for as long as it lasts.
 
 use super::notes::{Notes, LOCAL_IDS};
 use super::services::Call;
@@ -20,8 +20,13 @@ pub const ACTIVE: u64 = BASE;
 pub const MAX_RINGING: usize = 4;
 /// Most offers whose caller is remembered.
 const MAX_KNOWN: usize = 8;
+/// The outputs are asked for this often while a call is led here (milliseconds): a headset
+/// plugged in meanwhile is a choice too.
+const OUTPUTS_EVERY: u64 = 5_000;
 /// Sender of the notices.
 const APP: &str = "org.ultar.shell";
+/// Id of the button that switches to the next output.
+pub const OUTPUT: &str = "output";
 
 /// An offer that rings here.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +41,8 @@ struct Active {
     offer: u64,
     device: String,
     muted: bool,
+    /// The output it is heard on, while there is another one to switch to.
+    heard_on: Option<String>,
 }
 
 /// What the shell knows of calls offered here.
@@ -45,6 +52,16 @@ pub struct Calls {
     active: Option<Active>,
     /// Who called, per offer (the call in progress is named after it).
     callers: Vec<(u64, String)>,
+    /// When the outputs were asked for last, while a call is led here.
+    outputs_asked: Option<u64>,
+}
+
+/// The name of the output in use and the id of the one after it, of `outputs` (id, name, in
+/// use); `None`: there is no other one.
+pub fn other_output(outputs: &[(String, String, bool)]) -> Option<(&str, &str)> {
+    let at = outputs.iter().position(|(_, _, used)| *used)?;
+    let next = (at + 1) % outputs.len();
+    (next != at).then(|| (outputs[at].1.as_str(), outputs[next].0.as_str()))
 }
 
 /// Whether `id` is the id of a notice of this module.
@@ -67,6 +84,21 @@ impl Calls {
     /// The notice of the call in progress and whether the microphone is muted.
     pub fn in_progress(&self) -> Option<(u64, bool)> {
         self.active.as_ref().map(|a| (a.offer, a.muted))
+    }
+
+    /// Whether the outputs must be asked for now (`audio.outputs`): when a call begins here,
+    /// and again every [`OUTPUTS_EVERY`] while it lasts.
+    pub fn outputs_due(&mut self, now: u64) -> bool {
+        if self.active.is_none() {
+            self.outputs_asked = None;
+            return false;
+        }
+        let last = self.outputs_asked;
+        let due = last.is_none_or(|at| now.saturating_sub(at) >= OUTPUTS_EVERY);
+        if due {
+            self.outputs_asked = Some(now);
+        }
+        due
     }
 
     fn caller_of(&self, offer: u64) -> String {
@@ -122,11 +154,17 @@ pub fn incoming(d: &mut Desktop, call: CallIncoming, now: u64) {
     if calls.callers.len() > MAX_KNOWN {
         calls.callers.remove(0);
     }
+    // this desktop takes only the sound of a video call: its banner says so before the answer
+    let (title, body) = if call.video {
+        ("desk.call.incoming.video", "desk.call.incoming.video.body")
+    } else {
+        ("desk.call.incoming", "desk.call.incoming.body")
+    };
     d.notes.post_call(
         note,
         APP,
-        Text::key("desk.call.incoming").with(verbatim(&call.caller)),
-        Text::key("desk.call.incoming.body").with(verbatim(&call.from_name)),
+        Text::key(title).with(verbatim(&call.caller)),
+        Text::key(body).with(verbatim(&call.from_name)),
         vec![
             action("answer", "desk.call.answer"),
             action("decline", "desk.call.decline"),
@@ -174,12 +212,13 @@ pub fn led(d: &mut Desktop, state: &MeshCallState, now: u64) {
         }
         return;
     };
-    let calls = &mut d.calls;
     let new = Active {
         offer,
         device: state.device.clone(),
         muted: state.muted,
+        heard_on: heard_on(d),
     };
+    let calls = &mut d.calls;
     if calls.active.as_ref() == Some(&new) {
         return;
     }
@@ -192,27 +231,54 @@ pub fn led(d: &mut Desktop, state: &MeshCallState, now: u64) {
     post_active(d, now);
 }
 
+fn heard_on(d: &Desktop) -> Option<String> {
+    let other = other_output(&d.svc.more.outputs);
+    other.map(|(name, _)| name.to_owned())
+}
+
+/// `audio.outputs` answered: the banner of the call names the output in use and offers the
+/// next one, or neither when there is only one.
+pub fn outputs_known(d: &mut Desktop, now: u64) {
+    let now_on = heard_on(d);
+    let changed = d.calls.active.as_mut().is_some_and(|a| {
+        let before = std::mem::replace(&mut a.heard_on, now_on);
+        before != a.heard_on
+    });
+    if changed {
+        post_active(d, now);
+    }
+}
+
 fn post_active(d: &mut Desktop, now: u64) {
     let Some(a) = d.calls.active.clone() else {
         return;
     };
     let name = device_name(&d.svc.mesh.state, &a.device);
-    let body_key = if a.muted {
-        "desk.call.active.muted"
-    } else {
-        "desk.call.active.body"
+    let key = match (a.muted, a.heard_on.is_some()) {
+        (false, false) => "desk.call.active.body",
+        (true, false) => "desk.call.active.muted",
+        (false, true) => "desk.call.active.heard",
+        (true, true) => "desk.call.active.muted.heard",
     };
+    let mut body = Text::key(key).with(verbatim(&name));
+    if let Some(output) = &a.heard_on {
+        body = body.with(verbatim(output));
+    }
     let (mute, label) = if a.muted {
         ("unmute", "desk.call.unmute")
     } else {
         ("mute", "desk.call.mute")
     };
+    let mut actions = vec![action(mute, label), action("hangup", "desk.call.hangup")];
+    if a.heard_on.is_some() {
+        actions.push(action(OUTPUT, "desk.call.output"));
+    }
     d.notes.post_call(
         ACTIVE,
         APP,
         Text::key("desk.call.active").with(verbatim(&d.calls.caller_of(a.offer))),
-        Text::key(body_key).with(verbatim(&name)),
-        vec![action(mute, label), action("hangup", "desk.call.hangup")],
+        body,
+        actions,
         now,
     );
 }

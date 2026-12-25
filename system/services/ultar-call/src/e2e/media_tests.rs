@@ -32,6 +32,7 @@ struct Screen {
 }
 
 impl VideoIo for Screen {
+    fn camera(&mut self, _on: bool) {}
     fn capture(&mut self) -> Option<Picture> {
         self.tick += 1;
         Some(video::bars(self.tick))
@@ -97,7 +98,7 @@ fn two_devices_find_each_other_and_hear_and_see_each_other() {
     .map(|(net, k, peer, hz, heard, shown)| {
         let (stop, tx) = (stop.clone(), tx.clone());
         std::thread::spawn(move || {
-            let mut m = Media::new(net, k, peer, Arc::new(AtomicBool::new(false)));
+            let mut m = Media::new(net, k, peer, Switches::default());
             assert!(m.find_way(&stop), "no way found");
             assert!(!m.relayed());
             let mut mic = Tone { hz, n: 0, heard };
@@ -134,7 +135,7 @@ fn packets_of_another_call_are_ignored_and_no_way_means_no_call() {
         net,
         ka,
         vec![SocketAddr::from(([127, 0, 0, 1], 9))],
-        Arc::new(AtomicBool::new(false)),
+        Switches::default(),
     );
     let mut stranger = other;
     let p = [vec![VOICE], stranger.out.seal(&[VOICE], b"x")].concat();

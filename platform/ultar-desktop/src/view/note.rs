@@ -104,14 +104,14 @@ pub fn card(
 }
 
 /// note.action: the notification's buttons (≤ 3, board Toasts: the first primary, the
-/// others plain, 8 apart).
+/// others plain, 8 apart; what does not fit goes onto the next line).
 fn actions(view: &mut View, body: NodeId, note: &Note, tr: &Translator) -> Result<(), UiError> {
     if note.actions.is_empty() {
         return Ok(());
     }
     let row = view.ui.add(
         body,
-        Flex::row().gap(Space::S8).padding(Padding {
+        Flex::row().wrap().gap(Space::S8).padding(Padding {
             start: None,
             end: None,
             top: Some(Space::S8),

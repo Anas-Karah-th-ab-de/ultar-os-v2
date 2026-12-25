@@ -73,6 +73,7 @@ impl AudioIo for Mic {
 
 struct Cam(Room, u32);
 impl VideoIo for Cam {
+    fn camera(&mut self, _on: bool) {}
     fn capture(&mut self) -> Option<Picture> {
         self.1 += 1;
         Some(video::bars(self.1))

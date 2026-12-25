@@ -67,6 +67,15 @@ impl FakeControl {
 
     /// A call comes in; returns its key.
     pub fn ring(&self, way: Way, number: &str, name: Option<&str>) -> Key {
+        self.ring_as(way, number, name, false)
+    }
+
+    /// A video call comes in; returns its key.
+    pub fn ring_video(&self, number: &str, name: Option<&str>) -> Key {
+        self.ring_as(Way::Ultar, number, name, true)
+    }
+
+    fn ring_as(&self, way: Way, number: &str, name: Option<&str>, video: bool) -> Key {
         let key = {
             let mut inner = self.lock();
             inner.next_key += 1;
@@ -77,7 +86,7 @@ impl FakeControl {
             way,
             number: number.to_owned(),
             name: name.map(str::to_owned),
-            video: false,
+            video,
         });
         key
     }
