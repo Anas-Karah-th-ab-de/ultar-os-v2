@@ -874,6 +874,12 @@ subscribe = ["ssh.state"]
 # >>> Rules of the apps, made from [permissions] bus of their manifests by tools/bus-regeln.py – do not edit here
 
 [[rule]]
+# apps/ultar-backup/ultar-app.toml
+identity  = "app.backup"
+subscribe = ["settings.changed", "volumes.state"]
+call      = ["settings.get", "launcher.start"]
+
+[[rule]]
 # apps/ultar-web/ultar-app.toml
 identity  = "app.browser"
 register  = ["web"]
@@ -891,13 +897,6 @@ call      = ["calendar.range", "calendar.get", "calendar.put", "calendar.skip", 
 # apps/ultar-camera/ultar-app.toml
 identity  = "app.camera"
 call      = ["camera.prepare", "launcher.start", "launcher.resolve", "audio.prepare_mic"]
-
-[[rule]]
-# apps/ultar-backup/ultar-app.toml: when to back up (its four settings only the person changes, in
-# Settings), what the drives are called; the button "Settings" opens their page
-identity  = "app.backup"
-subscribe = ["settings.changed", "volumes.state"]
-call      = ["settings.get", "launcher.start"]
 
 [[rule]]
 # apps/ultar-disks/ultar-app.toml
@@ -942,9 +941,6 @@ pass_fd   = ["shell.wallpaper", "print.print"]
 
 [[rule]]
 # apps/ultar-appbuilder/ultar-app.toml
-# install_made: only packages it signed itself (publisher `local`), and the launcher asks an
-# administrator before a new app or one that wants more rights; it holds neither launcher.store
-# nor launcher.admin
 identity  = "app.km-code-craft.appbuilder"
 register  = ["appbuilder"]
 call      = ["launcher.install_made"]
