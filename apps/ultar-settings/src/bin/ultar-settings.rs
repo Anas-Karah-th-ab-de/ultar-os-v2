@@ -248,10 +248,11 @@ fn turn(
     std::mem::swap(front.ui_mut(), &mut app.ui);
     drop(front);
     let result = (|| {
+        // what was pressed belongs to the window as it was drawn: before it is built anew
+        app.actions(actions)?;
         if app.ui.size() != size {
             app.resized()?;
         }
-        app.actions(actions)?;
         app.open_address(asked.as_deref())?;
         // Escape the widget tree did not use, and the shortcuts: back (S15).
         keys.into_iter().try_for_each(|key| app.key(key))?;

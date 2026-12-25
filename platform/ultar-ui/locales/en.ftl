@@ -60,6 +60,7 @@ ui.a11y.level = level {level}
 ui.search.clear = clear search
 ui.password.show = show password
 ui.toast.close = close notification
+ui.keys.ctrl = Ctrl
 ui.edit.cut = Cut
 ui.edit.copy = Copy
 ui.edit.paste = Paste

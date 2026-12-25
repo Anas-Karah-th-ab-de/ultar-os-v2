@@ -130,15 +130,16 @@ fn turn(
     let pasted = window.take_pasted();
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let result = (|| {
-        app.sized(size)?;
-        app.poll_saves()?;
-        app.poll_print()?;
-        deliver(picker, app)?;
+        // what was pressed belongs to the window as it was drawn: before it is built anew.
         // Pointer first: a click that closes a dialog must not also land on the text below.
         for event in pointer {
             app.pointer(event)?;
         }
         app.actions(actions)?;
+        app.sized(size)?;
+        app.poll_saves()?;
+        app.poll_print()?;
+        deliver(picker, app)?;
         for key in keys {
             app.key(key)?;
         }

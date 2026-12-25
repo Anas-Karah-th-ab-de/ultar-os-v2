@@ -8,13 +8,140 @@ esp U 1
 pause 5
 root? kamera-voll :: ls /dev/ultar/
 root? KAMERA: ALLES OK :: /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
-== 7.10a „Immer“ geben, benutzen, zurücknehmen
+== 7.10a „Immer“ für die Kamera geben und zurücknehmen
+# (Ausgangslage: die App hat das Recht noch nicht, auch wenn der Ablauf schon einmal lief)
+root uinit stop camerad; sleep 1; rm -f /data/ultar/camerad/people/*/apps; uinit start camerad; true
 app camera
 warte Immer erlauben :: 15
 foto dialog
-lies
 klick Immer erlauben
 warte PRUEFGERAET :: 20
-foto bild
+root? ^camera$ :: cat /data/ultar/camerad/people/*/apps
+neu
+app camera
+warte PRUEFGERAET :: 20
+fehlt Einmal erlauben
+neu
+app settings settings://apps
+warte Kamera verwenden :: 20
+foto recht
+klick Kamera verwenden @690,-10
+weg Kamera verwenden :: 10
+foto zurueck
+root? ^weg$ :: grep -q "^camera$" /data/ultar/camerad/people/*/apps || echo weg
+neu
+app camera
+warte Einmal erlauben :: 15
+foto wieder-gefragt
+klick Ablehnen
+warte Die Kamera ist nicht erlaubt :: 10
+foto abgelehnt
+neu
+app camera
+warte Einmal erlauben :: 15
+klick Einmal erlauben
+warte PRUEFGERAET :: 20
+root? ^weg$ :: grep -q "^camera$" /data/ultar/camerad/people/*/apps || echo weg
+neu
+app camera
+warte Immer erlauben :: 15
+klick Immer erlauben
+warte PRUEFGERAET :: 20
+== 9.11 Foto mit Zoom und Selbstauslöser, Galerie
+esp J 0
+app camera
+warte selbst gebaut :: 20
+text +
+pause 1
+foto zoom2
+fehlt selbst gebaut
+text +
+pause 1
+foto zoom4
+text -
+text -
+pause 1
+da selbst gebaut
+klick Auslöser sofort
+klick Auslöser 3 s
+foto ausloeser
+klick Galerie @495,0
+warte Foto in :: 6
+foto laeuft
+warte Gespeichert :: 12
+foto gespeichert
+root? ffd8ff :: f=$(ls -t /data/ultar/areas/media-pictures/Kamera/* | head -1); ls -la $f; head -c 3 $f | od -An -tx1 | tr -d ' '
+klick Galerie
+warte Zurück zur Kamera :: 10
+foto galerie
 lies
-root ls -laR /data/ultar/camerad; cat /data/ultar/camerad/people/*/apps
+== 4.1c Video mit Ton
+lege geraet-oberflaeche/avi-ton.sh geraet
+esp J 0
+app camera
+warte selbst gebaut :: 20
+klick =Video
+pause 1
+taste enter
+warte Video ohne Ton :: 10
+foto frage
+klick =Erlauben
+warte Aufnahme 0 :: 10
+pause 6
+foto laeuft
+taste enter
+warte Gespeichert :: 10
+foto gespeichert
+root f=$(ls -t /data/ultar/areas/media-videos/Kamera/* | head -1); ls -la $f; sh /data/ultar/entwickler-heim/geraet/avi-ton.sh $f
+== code Reiter „Code“: Adresse, WLAN, Strichcode (9.11)
+esp J kamera/adresse.jpg
+app camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte Adresse öffnen :: 15
+foto adresse
+klick Adresse öffnen
+warte Diese Adresse :: 10
+da example.org
+foto adresse-frage
+klick =Öffnen
+warte öffnet sich im Browser :: 5
+root? ^browser.*running :: for i in $(seq 40); do ulaunch list | grep -q "^browser.*running" && break; sleep 1; done; ulaunch list | grep ^browser
+pause 5
+foto adresse-offen
+neu
+esp J kamera/wlan.jpg
+app camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte Ultar-Pruefnetz :: 15
+foto wlan
+klick Verbinden
+warte Der Code nennt das Netz :: 40
+da Ultar-Pruefnetz
+foto wlan-frage
+klick Abbrechen
+neu
+esp J kamera/strichcode.jpg
+app camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte 4006381333931 :: 15
+da EAN-13
+foto strichcode
+klick Text kopieren
+warte Kopiert :: 5
+esp J 0
+== 4.19 Kamera, die nur unkomprimierte Bilder liefert
+esp J 0
+esp U 2
+pause 5
+root? KAMERA: ALLES OK :: /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
+app camera
+warte selbst gebaut :: 20
+foto bild
+taste enter
+warte Gespeichert :: 10
+root f=$(ls -t /data/ultar/areas/media-pictures/Kamera/* | head -1); ls -la $f; head -c 3 $f | od -An -tx1 | tr -d ' '
+neu
+esp U 1

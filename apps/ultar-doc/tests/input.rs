@@ -59,9 +59,14 @@ fn a_click_puts_the_caret_dragging_selects_double_and_triple_click_pick_word_and
         },
     );
     assert_eq!(app.doc.selected_text(), "llo wo", "dragging selects");
-    std::thread::sleep(Duration::from_millis(500));
+    // two clicks belong together as long as the person wants it (`accessibility.double_click_ms`)
     let inside = screen_pos(&mut app, at(0, 8));
+    app.ui.set_double_click_ms(200);
     click_at(&mut app, inside);
+    std::thread::sleep(Duration::from_millis(300));
+    click_at(&mut app, inside);
+    assert_eq!(app.doc.selected_text(), "", "300 ms are two clicks");
+    app.ui.set_double_click_ms(1000);
     click_at(&mut app, inside);
     assert_eq!(
         app.doc.selected_text(),

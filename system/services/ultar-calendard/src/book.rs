@@ -7,8 +7,12 @@ use ultar_bus::messages::calendar::{
     RangeReply, MAX_BATCH, MAX_DAY_EVENTS, MAX_EVENTS, MAX_RANGE_DAYS, MAX_RANGE_EVENTS,
     MAX_SKIPPED,
 };
+use ultar_ical::rule::counts_far;
 use ultar_ical::zone::Zone;
 use ultar_ical::{check, day_of, occurrences, part, reminder_due, When, DAY};
+
+/// So many series may count far ([`counts_far`]): a file full of them would keep everybody waiting.
+const MOST_FAR: usize = 256;
 
 /// One person's events.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
@@ -75,18 +79,19 @@ impl Book {
     pub fn range(&self, from: Date, days: u16, here: Zone) -> RangeReply {
         let days = u32::from(days.min(MAX_RANGE_DAYS));
         let mut all: Vec<(i64, Occurrence)> = Vec::new();
+        let mut more = false;
         for (id, e) in &self.events {
             let there = occurrences(e, from, days, here).into_iter();
             all.extend(there.map(|w| (w.unix, occurrence(*id, e, &w))));
+            // (series that last a year have hundreds each: never all of them at once)
+            if all.len() > 2 * MAX_RANGE_EVENTS {
+                more |= first_ones(&mut all);
+            }
         }
-        all.sort_by_key(|(unix, o)| (*unix, !o.all_day, o.id));
+        more |= first_ones(&mut all);
         RangeReply {
-            more: all.len() > MAX_RANGE_EVENTS,
-            events: all
-                .into_iter()
-                .take(MAX_RANGE_EVENTS)
-                .map(|(_, o)| o)
-                .collect(),
+            more,
+            events: all.into_iter().map(|(_, o)| o).collect(),
         }
     }
 
@@ -127,6 +132,13 @@ impl Book {
             more: events.len() > MAX_BATCH,
             events: events.into_iter().take(MAX_BATCH).cloned().collect(),
         }
+    }
+
+    /// Whether `event` may be kept: in order, and not one series too many that counts far.
+    fn takes(&self, event: &Entry) -> bool {
+        let far = |e: &Entry| counts_far(&e.rule);
+        let many = || self.events.iter().filter(|(_, e)| far(e)).count() >= MOST_FAR;
+        check(event) && !(far(event) && many())
     }
 
     fn insert(&mut self, event: Entry) -> CalendarOutcome {
@@ -194,7 +206,7 @@ impl Book {
     /// `uid` is for a new one that brings none.
     pub fn put(&mut self, put: Put, uid: String) -> CalendarOutcome {
         let mut event = put.event;
-        if !check(&event) {
+        if !self.takes(&event) {
             return CalendarOutcome::Invalid;
         }
         if let Some((series, own)) = put.instead_of {
@@ -243,7 +255,7 @@ impl Book {
     pub fn import(&mut self, events: Vec<Entry>, uid: impl Fn() -> String) -> ImportReply {
         let mut out = ImportReply::default();
         for (i, mut event) in events.into_iter().enumerate() {
-            if i >= MAX_BATCH || !check(&event) {
+            if i >= MAX_BATCH || !self.takes(&event) {
                 out.refused += 1;
                 continue;
             }
@@ -299,6 +311,14 @@ impl Book {
         out.sort_by_key(|d| (d.at, d.when.unix));
         out
     }
+}
+
+/// Leaves the first [`MAX_RANGE_EVENTS`] of `all` by their start; whether there were more.
+fn first_ones(all: &mut Vec<(i64, Occurrence)>) -> bool {
+    all.sort_by_key(|(unix, o)| (*unix, !o.all_day, o.id));
+    let more = all.len() > MAX_RANGE_EVENTS;
+    all.truncate(MAX_RANGE_EVENTS);
+    more
 }
 
 fn occurrence(id: u64, e: &Entry, w: &When) -> Occurrence {

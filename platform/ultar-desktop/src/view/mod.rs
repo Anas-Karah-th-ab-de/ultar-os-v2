@@ -387,14 +387,11 @@ pub struct Look {
     pub accent: ultar_ui::tokens::Accent,
 }
 
-/// Text factor of accessibility.large_text.
-pub const LARGE_TEXT: f32 = 1.25;
-
 impl Look {
     /// With the accessibility settings `high_contrast` and `large_text` applied.
     pub fn with_access(mut self, high_contrast: bool, large_text: bool) -> Look {
         self.high_contrast = high_contrast;
-        self.text_scale = if large_text { LARGE_TEXT } else { 1.0 };
+        self.text_scale = ultar_look::text_scale(1.0, large_text);
         self
     }
 
@@ -402,7 +399,7 @@ impl Look {
     /// (`appearance.font_size`, on top of `large_text`).
     pub fn with_prefs(mut self, prefs: &crate::model::prefs::Prefs) -> Look {
         self.accent = prefs.accent;
-        self.text_scale *= prefs.font_factor();
+        self.text_scale = (self.text_scale * prefs.font_factor()).min(ultar_look::MOST_TEXT);
         self
     }
 

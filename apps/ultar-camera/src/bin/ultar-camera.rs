@@ -254,12 +254,13 @@ fn run(o: Options) -> Result<(), String> {
         let fingers = window.take_touch_events();
         let result = (|| {
             let at = Instant::now();
+            // what was pressed belongs to the window as it was drawn: before it is built anew
+            app.actions(actions, now(), at)?;
             if app.ui.size() != size {
                 size = app.ui.size();
                 app.rebuild()?;
             }
             app.poll(at)?;
-            app.actions(actions, now(), at)?;
             if failures.try_recv().is_ok() {
                 app.not_opened()?;
             }
