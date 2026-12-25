@@ -212,6 +212,7 @@ app.settings.display.hdr = HDR
 app.settings.display.hdr.unsupported = غير مدعوم على هذه الشاشة
 app.settings.display.profile = ملف الألوان
 app.settings.display.profile.auto = تلقائي (sRGB)
+app.settings.display.profile.own = بحسب بيانات الشاشة
 app.settings.display.brightness = السطوع
 app.settings.display.brightness_builtin = سطوع الشاشة المدمجة
 app.settings.display.brightness_of = سطوع {name}

@@ -212,6 +212,7 @@ app.settings.display.hdr = HDR
 app.settings.display.hdr.unsupported = Von diesem Bildschirm nicht unterstützt
 app.settings.display.profile = Farbprofil
 app.settings.display.profile.auto = Automatisch (sRGB)
+app.settings.display.profile.own = Nach den Daten des Bildschirms
 app.settings.display.brightness = Helligkeit
 app.settings.display.brightness_builtin = Helligkeit des eingebauten Bildschirms
 app.settings.display.brightness_of = Helligkeit von {name}

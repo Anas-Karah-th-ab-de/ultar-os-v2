@@ -212,6 +212,7 @@ app.settings.display.hdr = HDR
 app.settings.display.hdr.unsupported = Not supported by this display
 app.settings.display.profile = Colour profile
 app.settings.display.profile.auto = Automatic (sRGB)
+app.settings.display.profile.own = From the display's own data
 app.settings.display.brightness = Brightness
 app.settings.display.brightness_builtin = Brightness of the built-in display
 app.settings.display.brightness_of = Brightness of {name}

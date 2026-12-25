@@ -9625,6 +9625,7 @@ dependencies = [
  "ultar-bus",
  "ultar-compositor",
  "ultar-hal",
+ "ultar-i18n",
  "ultar-look",
  "ultar-profile",
  "ultar-service",

@@ -41,7 +41,7 @@
 //! | `auth.users` / `verify` / `set_secret` | calls | – | `ultar-authd` |
 //! | `sysdialog.permission` / `authenticate` | calls | – | `ultar-sysdialog` |
 //! | `display.outputs` | topic | yes | display service (`ultar-displayd`) |
-//! | `display.identify` / `display.detect` / `apply` / `keep` / `revert` | calls | – | display service (`ultar-displayd`) |
+//! | `display.identify` / `display.detect` / `apply` / `keep` / `revert` / `add_profile` / `remove_profile` | calls | – | display service (`ultar-displayd`) |
 //! | `account.state` | topic | yes | account service |
 //! | `account.features` | topic | yes | account service (only the paid functions) |
 //! | `account.helper_ticket` | call | – | account service (only for the cloud model service) |
@@ -357,6 +357,8 @@ mod tests {
         check_call::<super::display_service::Apply>();
         check_call::<super::display_service::Keep>();
         check_call::<super::display_service::Revert>();
+        check_call::<super::display_service::AddProfile>();
+        check_call::<super::display_service::RemoveProfile>();
         check_topic::<super::account_local::LocalUsers>();
         check_call::<super::account_local::CreateUser>();
         check_call::<super::account_local::RemoveUser>();

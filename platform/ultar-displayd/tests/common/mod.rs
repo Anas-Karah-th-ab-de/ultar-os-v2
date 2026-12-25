@@ -110,6 +110,8 @@ pub fn display(hal: u32, internal: bool) -> BackendOutput {
 pub struct Bench {
     pub outputs: Vec<BackendOutput>,
     pub plugs: Vec<Hotplug>,
+    /// What displays were set to (id, permille).
+    pub brightness: Vec<(u32, u16)>,
 }
 
 struct Shared(Arc<Mutex<Bench>>);
@@ -138,6 +140,10 @@ impl Backend for Shared {
             .find(|o| o.hal == hal)
             .ok_or(HalError::NotFound)?;
         (o.width, o.height, o.refresh_millihertz) = (m.width, m.height, m.refresh_mhz);
+        Ok(())
+    }
+    fn set_brightness(&mut self, hal: u32, permille: u16) -> Result<(), HalError> {
+        self.0.lock().unwrap().brightness.push((hal, permille));
         Ok(())
     }
 }
@@ -217,6 +223,8 @@ pub struct Snap {
     pub key_helpers: (bool, bool, bool, bool, ultar_surface::proto::ComposeKey),
     /// The switch combination (`None`: unconfigured) and per-window languages.
     pub keyboard: (Option<SwitchShortcut>, bool),
+    /// Displays whose pictures go through colours of their own (hal).
+    pub coloured: Vec<u32>,
 }
 
 impl Snap {
@@ -298,6 +306,16 @@ fn snapshot(comp: &Compositor) -> Snap {
         visual: visual_snap(comp),
         key_helpers: helpers_snap(comp),
         keyboard: (comp.state.keyboard.switch, comp.state.keyboard.per_window),
+        coloured: {
+            let pictures = &comp.state.session.manage.pictures;
+            let outputs = comp.state.layout.outputs().iter();
+            let mut hals: Vec<u32> = outputs
+                .filter(|o| pictures.colours(o.id).is_some())
+                .map(|o| o.hal)
+                .collect();
+            hals.sort();
+            hals
+        },
         identify: comp
             .state
             .session
@@ -364,6 +382,11 @@ fn spawn_compositor((b, c, s, st): Parts, path: PathBuf, rescans: std::sync::mps
 
 impl Rig {
     pub fn new(tag: &str) -> Rig {
+        Rig::with(tag, vec![display(0, true), display(1, false)])
+    }
+
+    /// With these displays from the start.
+    pub fn with(tag: &str, outputs: Vec<BackendOutput>) -> Rig {
         let dir = std::env::temp_dir().join(format!("ultar-dispd-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -381,8 +404,8 @@ impl Rig {
         std::fs::write(&token, "system.displayd").unwrap();
         std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
         let bench = Arc::new(Mutex::new(Bench {
-            outputs: vec![display(0, true), display(1, false)],
-            plugs: Vec::new(),
+            outputs,
+            ..Bench::default()
         }));
         let comp_clock = Arc::new(AtomicU64::new(1_000));
         let snap = Arc::new(Mutex::new(Snap::default()));
@@ -461,7 +484,9 @@ impl Rig {
             .arg("--compositor")
             .arg(self.dir.join("comp.sock"))
             .arg("--token-file")
-            .arg(self.dir.join("token"));
+            .arg(self.dir.join("token"))
+            .arg("--profiles")
+            .arg(&self.dir);
         if me() == 0 {
             cmd.arg("--allow-root");
         }

@@ -3,7 +3,7 @@
 //! (manufacturer, product, serial from the display's own data – the same
 //! monitor keeps its settings on any port), and the `display.outputs` entry.
 
-use ultar_bus::messages::display_service::{Mode, Output, MAX_MODES, MAX_NAME};
+use ultar_bus::messages::display_service::{Mode, Output, MAX_MODES, MAX_NAME, PROFILE_OWN};
 use ultar_bus::messages::settings::DisplayDescriptor;
 use ultar_surface::proto::{OutputDetails, OutputMode};
 
@@ -63,8 +63,9 @@ fn mode(m: OutputMode) -> Mode {
     }
 }
 
-/// The `display.outputs` entry of a display with its settings id.
-pub fn output(d: &OutputDetails, id: &str) -> Output {
+/// The `display.outputs` entry of a display with its settings id; `profiles` are those the
+/// person has added, for every display alike.
+pub fn output(d: &OutputDetails, id: &str, profiles: &[String]) -> Output {
     let mut modes: Vec<Mode> = d.modes.iter().copied().map(mode).collect();
     // Largest first (area, then refresh rate); no doubles.
     modes.sort_by(|a, b| {
@@ -77,6 +78,7 @@ pub fn output(d: &OutputDetails, id: &str) -> Output {
     while name.len() > MAX_NAME {
         name.pop();
     }
+    let own = crate::picture::own_colours(d).map(|_| PROFILE_OWN.to_owned());
     Output {
         id: id.to_owned(),
         connector: d.connector.to_ascii_lowercase(),
@@ -86,9 +88,10 @@ pub fn output(d: &OutputDetails, id: &str) -> Output {
         preferred: mode(d.preferred),
         current: mode(d.current),
         modes,
-        hdr: false,
-        brightness: false,
-        profiles: Vec::new(),
+        // both: a display that takes it, and a picture with the bits for it
+        hdr: d.picture.hdr_display && d.picture.hdr_plane,
+        brightness: d.picture.brightness.is_some(),
+        profiles: own.into_iter().chain(profiles.iter().cloned()).collect(),
     }
 }
 
@@ -150,7 +153,7 @@ mod tests {
 
     #[test]
     fn outputs_list_modes_largest_first() {
-        let o = output(&details(1, false), "del-a0c4-8");
+        let o = output(&details(1, false), "del-a0c4-8", &[]);
         assert_eq!(o.id, "del-a0c4-8");
         assert_eq!(o.diagonal_tenths, 238);
         assert_eq!(
@@ -162,6 +165,22 @@ mod tests {
         );
         let mut long = details(2, true);
         long.identity.name = "x".repeat(200);
-        assert_eq!(output(&long, "a").name.len(), MAX_NAME);
+        assert_eq!(output(&long, "a", &[]).name.len(), MAX_NAME);
+    }
+
+    #[test]
+    fn outputs_say_what_the_display_can_do() {
+        let mut d = details(1, false);
+        let o = output(&d, "a", &["Mine".into()]);
+        assert_eq!((o.brightness, o.hdr), (false, false));
+        assert_eq!(o.profiles, ["Mine"]);
+        d.picture.brightness = Some(300);
+        d.picture.primaries = Some([(655, 338), (307, 614), (154, 61), (320, 337)]);
+        d.picture.hdr_display = true;
+        let o = output(&d, "a", &["Mine".into()]);
+        assert!(o.brightness && !o.hdr, "eight bits are not enough for HDR");
+        assert_eq!(o.profiles, [PROFILE_OWN, "Mine"]);
+        d.picture.hdr_plane = true;
+        assert!(output(&d, "a", &[]).hdr);
     }
 }

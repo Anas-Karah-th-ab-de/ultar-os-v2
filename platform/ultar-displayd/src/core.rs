@@ -67,6 +67,10 @@ pub struct Core {
     reported: Vec<OutputDetails>,
     values: DisplayValues,
     raw: BTreeMap<String, SettingValue>,
+    /// Keys nobody has set yet.
+    untouched: BTreeSet<String>,
+    /// The colour profiles there are.
+    profiles: Vec<String>,
     pending: BTreeMap<String, u64>,
     serial: u32,
     sent: Option<Setup>,
@@ -114,6 +118,35 @@ impl Core {
         self.raw.get(key)
     }
 
+    /// The followed settings whose keys start with `prefix`.
+    pub fn raw_from<'a>(
+        &'a self,
+        prefix: &'a str,
+    ) -> impl Iterator<Item = (&'a String, &'a SettingValue)> {
+        let from = self.raw.range(prefix.to_owned()..);
+        from.take_while(move |(key, _)| key.starts_with(prefix))
+    }
+
+    /// Whether nobody has set this display setting yet.
+    pub fn untouched(&self, key: &str) -> bool {
+        self.untouched.contains(key)
+    }
+
+    /// Sets a display setting on the service's own account; `true` when it holds.
+    pub fn put(&mut self, key: &str, value: SettingValue, ports: &Ports<'_>) -> bool {
+        let done = self.raw(key) == Some(&value) || ports.settings.set(key, value.clone()).is_ok();
+        if done {
+            self.untouched.remove(key);
+            self.on_changed(key, value);
+        }
+        done
+    }
+
+    /// The colour profiles there are now (part of `display.outputs`).
+    pub fn set_profiles(&mut self, ids: Vec<String>) {
+        self.profiles = ids;
+    }
+
     /// Log-worthy things since the last call.
     pub fn take_notes(&mut self) -> Vec<Note> {
         std::mem::take(&mut self.notes)
@@ -155,6 +188,7 @@ impl Core {
     /// wait for the event that says whether it is provisional.
     pub fn on_announced(&mut self, key: &str, value: SettingValue, now: u64) {
         if key_of_display(key) {
+            self.untouched.remove(key);
             self.on_changed(key, value);
             self.awaiting.insert(key.to_owned(), now + COMPANION_MS);
         }
@@ -295,10 +329,14 @@ impl Core {
         self.reported = current.to_vec();
         self.values = DisplayValues::default();
         self.raw.clear();
+        self.untouched.clear();
         let mut waiting = Vec::new();
         for item in items {
             if item.pending {
                 waiting.push(item.key.clone());
+            }
+            if item.untouched {
+                self.untouched.insert(item.key.clone());
             }
             self.on_changed(&item.key, item.value);
         }
@@ -344,7 +382,7 @@ impl Core {
             outputs: self
                 .connected
                 .iter()
-                .map(|c| ids::output(&c.details, &c.id))
+                .map(|c| ids::output(&c.details, &c.id, &self.profiles))
                 .collect(),
         };
         if self.published.as_ref() != Some(&outputs) {
