@@ -1,5 +1,5 @@
 //! The HID reader on the descriptor of a combined device: keyboard (report 1) and mouse (report 2) behind one
-//! interface, as the ESP32-S3 of the device test builds it (`tools/bios-fern/hidbridge.ino`, TinyUSB's templates).
+//! interface, as the ESP32-S3 of the device test builds it (`tools/bios-fern/pruefgeraet`, TinyUSB's templates).
 
 use crate::hid::{keyboard, parse};
 
