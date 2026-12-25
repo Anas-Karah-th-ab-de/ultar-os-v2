@@ -10,14 +10,24 @@ use crate::privacy::guard::{self, Blocked};
 use std::time::Duration;
 
 impl<E: WebEngine> Browser<E> {
-    /// Takes the engine's events (waiting up to `timeout`) and applies them.
+    /// Takes the engine's events (waiting up to `timeout`) and applies them. A button that is held
+    /// keeps what it stands for – a tab at its place, "Stop" while the page loads –: only the
+    /// pictures of the page go on. While a menu is open the window stays as it is.
     pub fn pump(&mut self, timeout: Option<Duration>) -> Result<(), AppError> {
-        let events = self.engine.poll(timeout)?;
-        let changed = !events.is_empty();
+        let mut events = std::mem::take(&mut self.outside.told);
+        events.extend(self.engine.poll(timeout)?);
+        let (held, busy) = (self.ui.is_held(), self.ui.is_busy());
+        let (events, told) = events.into_iter().partition(|e| match e {
+            EngineEvent::Frame { .. } => true,
+            EngineEvent::NewTab { .. } => !busy,
+            _ => !held,
+        });
+        self.outside.told = told;
+        self.outside.late.want_if(!Vec::is_empty(&events));
         for event in events {
             self.engine_event(event)?;
         }
-        if changed && !self.closed {
+        if !self.closed && self.outside.late.take(&self.ui) {
             self.refresh()?;
         }
         self.take_file()?;

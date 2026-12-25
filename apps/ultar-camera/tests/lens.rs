@@ -12,7 +12,7 @@ use ultar_camera::source::Fault;
 use ultar_camera::store::Places;
 use ultar_camera::zoom::Zoom;
 use ultar_i18n::Lang;
-use ultar_ui::event::{ActionKind, Event, Key, PointerButton};
+use ultar_ui::event::{ActionKind, Event, Key, Modifiers, PointerButton};
 use ultar_ui::widgets::Label;
 use ultar_ui::{Point, Size};
 
@@ -171,6 +171,51 @@ fn the_self_timer_is_stopped_by_the_button_escape_or_another_tab() {
     app.poll(Instant::now()).unwrap();
     assert!(!app.counting() && app.fault() == Some(Fault::Denied));
     assert!(photos(&dir).is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A camera is plugged in, and the timer has run down, while a button is held: the window waits,
+/// the button does what it says, and then the window shows the news.
+#[test]
+fn what_happens_while_a_button_is_held_waits_for_the_release() {
+    let dir = root("held");
+    let cameras = Cameras::new(1);
+    let mut app = desk(&cameras, Places::in_areas(&dir));
+    show(&mut app, &cameras.lens(0), middle(640, 480));
+    let release = hold(&mut app, "camera.gallery");
+    cameras.all.borrow_mut().push(Lens::default());
+    app.poll(Instant::now()).unwrap();
+    assert!(find(&mut app, "camera.next").is_none());
+    let actions = app.ui.handle(release).actions;
+    app.actions(actions, WALL, Instant::now()).unwrap();
+    assert!(app.gallery_open());
+    app.show_gallery(false).unwrap();
+    app.poll(Instant::now()).unwrap();
+    assert!(find(&mut app, "camera.next").is_some());
+    // the button that stops the timer is pressed in its last second: no photo
+    choose(&mut app, "camera.timer", 1);
+    press(&mut app, "camera.shoot");
+    let release = hold(&mut app, "camera.timer.stop");
+    app.poll(Instant::now() + Duration::from_secs(20)).unwrap();
+    let actions = app.ui.handle(release).actions;
+    app.actions(actions, WALL, Instant::now()).unwrap();
+    app.poll(Instant::now() + Duration::from_secs(20)).unwrap();
+    assert!(!app.counting() && photos(&dir).is_empty());
+    // an open list does not keep the photo waiting, only the window
+    choose(&mut app, "camera.timer", 1);
+    press(&mut app, "camera.shoot");
+    let node = find(&mut app, "camera.zoom").unwrap();
+    app.ui.focus(node).unwrap();
+    let modifiers = Modifiers::NONE;
+    let keyed = |key| Event::Key { key, modifiers };
+    app.ui.handle(keyed(Key::Space));
+    assert!(app.ui.is_open(node));
+    app.poll(Instant::now() + Duration::from_secs(20)).unwrap();
+    assert_eq!(photos(&dir).len(), 1);
+    assert!(app.ui.is_open(node) && app.shots().is_empty());
+    app.ui.handle(keyed(Key::Escape));
+    app.poll(Instant::now()).unwrap();
+    assert_eq!(app.shots().len(), 1);
     std::fs::remove_dir_all(dir).unwrap();
 }
 

@@ -381,8 +381,14 @@ impl App {
         }
     }
 
-    /// Follows background work and the drive service; rebuilds when something changed.
+    /// Follows background work and the drive service; rebuilds when something changed. All of it
+    /// waits for the person's hand, only the bar of a job goes on: what they press is what they
+    /// saw.
     pub fn poll(&mut self) -> Result<(), UiError> {
+        if self.ui.is_busy() {
+            self.poll_job();
+            return Ok(());
+        }
         let mut changed = self.poll_drives();
         changed |= self.poll_devices();
         changed |= self.poll_job();
@@ -416,6 +422,7 @@ impl App {
         let Some(rx) = self.job.take() else {
             return false;
         };
+        let busy = self.ui.is_busy();
         loop {
             match rx.try_recv() {
                 Ok(JobMsg::Progress(p)) => {
@@ -426,17 +433,24 @@ impl App {
                         let _ = self.ui.set_progress(bar, Some(p.fraction()));
                     }
                 }
+                Ok(end) if busy => {
+                    // the end comes again when the page may change
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let _ = tx.send(end);
+                    self.job = Some(rx);
+                    return false;
+                }
                 Ok(JobMsg::Done(done)) => {
                     let (kind, report, undo) = *done;
                     let more = update::job_done(&mut self.state, kind, &report, undo);
                     self.apply(more);
                     return true;
                 }
-                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                Err(gone) if busy || gone == std::sync::mpsc::TryRecvError::Empty => {
                     self.job = Some(rx);
                     return false;
                 }
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                Err(_) => {
                     self.state.job = None;
                     self.state.dialog = Some(Dialog::Failed(FsError::Io, 1));
                     return true;

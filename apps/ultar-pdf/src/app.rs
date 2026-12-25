@@ -512,11 +512,16 @@ impl App {
         Ok(())
     }
 
-    /// Takes what the worker sent and updates the view; call it every turn of the loop.
+    /// Takes what the worker sent and updates the view; call it every turn of the loop. What
+    /// builds the window anew waits for the person's hand; the pages come meanwhile.
     pub fn poll(&mut self) -> Result<(), UiError> {
-        self.edit_poll()?;
-        self.save_poll()?;
-        self.print_poll()?;
+        if !self.ui.is_busy() {
+            self.edit_poll()?;
+            self.save_poll()?;
+            self.print_poll()?;
+        } else if self.doc.state != DocState::Open {
+            return Ok(());
+        }
         let mut redraw = false;
         for change in self.doc.poll() {
             match change {

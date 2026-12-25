@@ -31,7 +31,7 @@ pub use overlay::Overlay;
 pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 
 use crate::chrome::{Chrome, TabView, View};
-use crate::engine::{EngineError, PermissionKind, RequestId, TabId, WebEngine};
+use crate::engine::{EngineError, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::bookmarks::Bookmarks;
 use crate::model::downloads::Downloads;
 use crate::model::history::History;
@@ -43,7 +43,7 @@ use crate::privacy::gate::sites::Sites;
 use std::collections::VecDeque;
 use std::fmt;
 use std::path::PathBuf;
-use ultar_ui::ui::{Ui, UiError};
+use ultar_ui::ui::{Rebuild, Ui, UiError};
 
 /// Most permission requests waiting for an answer.
 pub const MAX_PENDING_PROMPTS: usize = 16;
@@ -163,6 +163,9 @@ struct Outside {
     reported: Option<activity::Page>,
     /// Which sites the engine's way out reached (`with_sites`).
     sites: Sites,
+    /// What the engine told while something was held, and whether the window is out of date.
+    told: Vec<EngineEvent>,
+    late: Rebuild,
 }
 
 /// One browser window.
@@ -252,6 +255,8 @@ impl<E: WebEngine> Browser<E> {
                 reporter: Box::new(activity::NoMesh),
                 reported: None,
                 sites: Sites::default(),
+                told: Vec::new(),
+                late: Rebuild::default(),
             },
             text: text::PageText::default(),
             vault: passwords,

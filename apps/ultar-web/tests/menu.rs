@@ -4,11 +4,46 @@
 mod common;
 
 use common::*;
+use ultar_ui::event::{Event, PointerButton};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;
 use ultar_web::app::Browser;
 use ultar_web::chrome::Act;
 use ultar_web::engine::test_engine::TestEngine;
+use ultar_web::engine::EngineEvent;
+
+/// A page opens a tab between the press and the release: the button closes the tab it stood for,
+/// and then the new one comes. A menu that is open stays open.
+#[test]
+fn what_the_engine_tells_waits_for_the_release() {
+    let mut b = browser(Lang::En, ThemeKind::Light);
+    open(&mut b, "https://code-craft.tech/");
+    let first = b.state().tabs.active().unwrap().engine;
+    let node = b.chrome().new_tab;
+    click(&mut b, node);
+    let popup = |b: &mut Browser<TestEngine>| {
+        let url = "https://popup.example/".to_owned();
+        let opener = b.state().tabs.list()[0].engine;
+        b.engine_mut().report(EngineEvent::NewTab { opener, url });
+        b.pump(None).unwrap();
+    };
+    let close = b.chrome().tabs[0].1;
+    let (pos, button) = (center(&mut b, close), PointerButton::Primary);
+    b.pointer(Event::PointerDown { pos, button }).unwrap();
+    popup(&mut b);
+    assert_eq!(b.chrome().tabs[0].1, close, "the window waits");
+    b.pointer(Event::PointerUp { pos, button }).unwrap();
+    assert_eq!(b.state().tabs.index_of(first), None, "that tab closed");
+    b.pump(None).unwrap();
+    assert_eq!(b.state().tabs.active().unwrap().url, "https://popup.example/");
+    let menu = b.chrome().menu;
+    click(&mut b, menu);
+    popup(&mut b);
+    assert_eq!(b.ui().menu_owner(), Some(menu));
+    assert_eq!(b.chrome().tabs.len(), 2);
+    click(&mut b, menu);
+    assert_eq!(b.chrome().tabs.len(), 3);
+}
 
 /// Board BrowserMenu (OFFEN-PLAN 9.16, B23): the menu button at the end of the toolbar opens
 /// the menu below it, a second click closes it; `browser.zoom` makes the page smaller and

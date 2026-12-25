@@ -83,7 +83,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 _ => {}
             }
         }
-        while let Ok(ev) = ev_rx.try_recv() {
+        // what the work tells builds the page anew: it waits for the person's hand
+        while !win.ui_mut().is_busy() {
+            let Ok(ev) = ev_rx.try_recv() else {
+                break;
+            };
             s.event(ev);
             dirty = true;
         }

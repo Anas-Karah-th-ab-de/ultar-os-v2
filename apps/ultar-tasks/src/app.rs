@@ -13,7 +13,7 @@ use crate::view::{Nodes, Target};
 use ultar_bus::messages::tasks::{Outcome, Process, ServiceAction, ServicesReply, SnapshotReply};
 use ultar_bus::messages::volumes::Space;
 use ultar_ui::event::{Action, ActionKind};
-use ultar_ui::ui::{Ui, UiError};
+use ultar_ui::ui::{Rebuild, Ui, UiError};
 
 /// A question open in the window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +75,8 @@ pub struct TasksApp {
     pub(crate) notice: Option<Notice>,
     /// A service change waits for its answer (the name).
     pub(crate) waiting: Option<String>,
+    /// A new reading is due.
+    late: Rebuild,
     pub(crate) nodes: Nodes,
 }
 
@@ -109,6 +111,7 @@ impl TasksApp {
             asking: None,
             notice: None,
             waiting: None,
+            late: Rebuild::default(),
             nodes: Nodes::default(),
         };
         app.ask();
@@ -218,11 +221,16 @@ impl TasksApp {
 
     /// One turn of the window's loop: what the person did, then a waiting answer, then (when
     /// `due`) a new reading. What was done comes first: it names a row by its place, and the
-    /// new reading may put another process there.
+    /// new reading may put another process there. So a row or a button that is held keeps both
+    /// waiting, and a finger's tap hits what it showed too (it has no hover, see [`Hold`]).
     pub fn turn(&mut self, actions: Vec<Action>, due: bool) -> Result<(), UiError> {
         self.actions(actions)?;
+        self.late.want_if(due);
+        if self.ui.is_busy() {
+            return Ok(());
+        }
         self.poll()?;
-        if due {
+        if self.late.take(&self.ui) {
             self.refresh()?;
         }
         Ok(())

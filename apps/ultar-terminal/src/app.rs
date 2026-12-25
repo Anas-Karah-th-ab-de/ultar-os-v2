@@ -16,7 +16,7 @@ use crate::shell::{Next, Shell};
 use std::path::PathBuf;
 use ultar_i18n::Arg;
 use ultar_textview::{Marks, Pos, TextView, ViewError};
-use ultar_ui::ui::{NodeId, Ui, UiError};
+use ultar_ui::ui::{NodeId, Rebuild, Ui, UiError};
 
 mod build;
 mod input;
@@ -141,6 +141,8 @@ pub struct Terminal {
     opener: Option<Box<dyn Opener>>,
     copied: Option<String>,
     closed: bool,
+    /// A program ended: the window is to be built anew.
+    late: Rebuild,
 }
 
 impl Terminal {
@@ -169,6 +171,7 @@ impl Terminal {
             opener: None,
             copied: None,
             closed: false,
+            late: Rebuild::default(),
         };
         t.rebuild().map_err(|e| ViewError(format!("{e:?}")))?;
         Ok(t)
@@ -344,7 +347,8 @@ impl Terminal {
         self.rebuild()
     }
 
-    /// Takes the output of every tab's program; `true` when something changed.
+    /// Takes the output of every tab's program; `true` when something changed. The output goes on
+    /// while something is held, what the end of a program changes in the window waits.
     pub fn poll(&mut self) -> Result<bool, UiError> {
         let tr = self.ui.translator();
         let mut changed_shown = false;
@@ -378,12 +382,14 @@ impl Terminal {
             }
             changed_shown |= i == self.active;
         }
-        if ended_any {
+        self.late.want_if(ended_any);
+        let built = self.late.take(&self.ui);
+        if built {
             self.rebuild()?;
         } else if changed_shown {
             self.draw()?;
         }
-        Ok(changed_shown || ended_any)
+        Ok(changed_shown || built)
     }
 
     /// Stops the shown tab's program (Ctrl+C, Stop) with the programs it started.

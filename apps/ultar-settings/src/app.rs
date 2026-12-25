@@ -350,8 +350,9 @@ impl App {
     /// Follows the services: settings changed elsewhere (a revert after 15 s, quick
     /// settings), new displays, update progress. Rebuilds only when what is shown changed.
     pub fn poll(&mut self) -> Result<(), AppError> {
-        // the person clicks on the page they see: it stays until the control is let go
-        if self.ui.is_held() {
+        // the person clicks on the page they see: it stays until the control is let go and the
+        // open list or menu is closed
+        if self.ui.is_busy() {
             return Ok(());
         }
         let before = (

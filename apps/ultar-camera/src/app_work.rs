@@ -28,12 +28,16 @@ struct Taken {
 
 impl CameraApp {
     /// Looks at the camera: the newest picture is shown, a running recording gets every
-    /// picture, the sheet or a code is searched.
+    /// picture, the sheet or a code is searched. What builds the window anew waits for the
+    /// person's hand, the pictures and the film do not.
     pub fn poll(&mut self, now: Instant) -> Result<(), UiError> {
-        self.mic_answered(now)?;
         self.hear();
-        self.text_came()?;
-        self.count_cameras()?;
+        if !self.ui.is_busy() {
+            self.show_news()?;
+            self.mic_answered(now)?;
+            self.text_came()?;
+            self.count_cameras()?;
+        }
         if self.source.is_none() {
             return Ok(());
         }
@@ -178,8 +182,8 @@ impl CameraApp {
     fn search(&mut self, frame: &Frame) -> Result<(), UiError> {
         match self.mode {
             Mode::Document if !self.live.manual => self.live.quad = scan::detect(frame),
-            // not while the person is asked about the one before
-            Mode::Code if !self.live.ask => {
+            // not while the person is asked about the one before, or presses one of its buttons
+            Mode::Code if !self.live.ask && !self.ui.is_busy() => {
                 let found = code::read(frame);
                 // a code stays shown after it left the picture, until another is read
                 if found.is_some() && found != self.live.code {
@@ -220,6 +224,8 @@ impl CameraApp {
             return Ok(());
         };
         match timer::seconds_to(due, now) {
+            // (it may be the button that stops the timer)
+            0 if self.ui.is_held() => Ok(()),
             0 => {
                 self.set.due = None;
                 self.take_photo(wall + self.set.timer.seconds())
@@ -237,11 +243,21 @@ impl CameraApp {
     }
 
     pub(crate) fn say(&mut self, notice: Notice) -> Result<(), UiError> {
-        if matches!(notice, Notice::Saved(_)) {
+        self.shots.kept |= matches!(notice, Notice::Saved(_));
+        self.notice = notice;
+        self.shots.late.want();
+        self.show_news()
+    }
+
+    /// Builds the window anew once it is out of date and nothing is held.
+    fn show_news(&mut self) -> Result<(), UiError> {
+        if !self.shots.late.take(&self.ui) {
+            return Ok(());
+        }
+        if std::mem::take(&mut self.shots.kept) {
             // the new shot is the newest in the bar
             self.shots.refresh(&self.places, false);
         }
-        self.notice = notice;
         self.rebuild()
     }
 
