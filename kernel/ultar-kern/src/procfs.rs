@@ -53,8 +53,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "ident_key", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "gpu_bytes", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().filter(|n| **n != "gpu_bytes" || crate::svcdev::dri::present()).map(|n| DirEnt::new(*n, Kind::File)).collect())),
-            "verbund" => file(crate::verbund::text()),
+            "" => Some(Node::Dir(["firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "ident_key", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "gpu_bytes", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().filter(|n| **n != "gpu_bytes" || crate::svcdev::dri::present()).map(|n| DirEnt::new(*n, Kind::File)).collect())),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
             "ident" => file(crate::ident::text()),

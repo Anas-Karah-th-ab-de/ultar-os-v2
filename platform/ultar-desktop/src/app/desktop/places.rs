@@ -5,10 +5,11 @@
 
 use super::DesktopApp;
 use crate::ports::bus::{launcher_id, shell_id};
+use std::time::Duration;
 use ultar_bus::messages::shell_places::{
     AppPlace, Arrange, ArrangeReply, Places, PlacesReply, Spot, MAX_PLACES, SERVICE,
 };
-use ultar_bus::{Client, ErrorCode, IncomingRequest, ServiceEndpoint};
+use ultar_bus::{BusError, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
 use ultar_surface::proto::{self, Dock, PlacesRequest, Request, WindowPlace};
 
 /// Each docked place under both of its names (physical sides).
@@ -57,10 +58,20 @@ fn wanted(place: &AppPlace) -> Option<WindowPlace> {
 }
 
 impl Door {
-    /// Offers the service (`Default`: a bus that refuses it, nobody is answered).
+    /// Offers the service (`Default`: a bus that refuses it, nobody is answered). The shell of
+    /// the person before may still have the name for a moment (`person.rs`): its connection was
+    /// closed just now.
     pub fn open(client: &Client) -> Door {
+        let mut endpoint = client.register(SERVICE);
+        for _ in 0..20 {
+            if !matches!(endpoint, Err(BusError::Remote(ErrorCode::NameTaken))) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+            endpoint = client.register(SERVICE);
+        }
         Door {
-            endpoint: client.register(SERVICE).ok(),
+            endpoint: endpoint.ok(),
             waiting: Vec::new(),
         }
     }

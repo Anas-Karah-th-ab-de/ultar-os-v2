@@ -1,18 +1,18 @@
 //! The bus side of the screen service: the mesh says a session begins, ends, or brings
-//! the viewer's input; this service streams the screen back through `mesh.view_picture`.
+//! the viewer's input; this service streams the screen, or the one window the person chose,
+//! back through `mesh.view_picture`.
 //!
 //! The stream runs on a helper thread of the service loop ([`Bus::later`]); the loop only
 //! passes commands to it, and shows the notification with the Stop button.
 
 use crate::diff::Rect;
 use crate::engine::{Engine, Sink, Step};
-use crate::input::{self, Inject, ViewOnly};
 use crate::notice;
 use crate::screen::{Compositor, Screen};
 use crate::seat::Seat;
 use std::collections::VecDeque;
-use std::path::PathBuf;
-use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 use ultar_bus::messages::mesh::{MeshState, Peer, Right};
 use ultar_bus::messages::mesh_view::{
@@ -46,7 +46,6 @@ struct Worker {
 /// The screen service.
 pub struct ScreendService {
     compositor: PathBuf,
-    root: PathBuf,
     worker: Option<Worker>,
     note: Option<u64>,
     seat: Seat,
@@ -62,9 +61,16 @@ pub fn may_watch(state: &MeshState) -> bool {
 }
 
 /// The mesh as the engine's sink: a rectangle is taken when the mesh says so.
-struct MeshSink<'a>(&'a Client);
+struct MeshSink<'a> {
+    client: &'a Client,
+    id: u64,
+}
 
 impl Sink for MeshSink<'_> {
+    fn size(&mut self, width: u32, height: u32) -> bool {
+        ready(self.client, self.id, (width, height))
+    }
+
     fn picture(&mut self, rect: Rect, data: Vec<u8>) -> bool {
         let call = ViewPicture {
             x: rect.x,
@@ -73,16 +79,21 @@ impl Sink for MeshSink<'_> {
             h: rect.h,
             data,
         };
-        self.0.call(&call, CALL).is_ok_and(|r| r.taken)
+        self.client.call(&call, CALL).is_ok_and(|r| r.taken)
     }
 }
 
+/// Tells the mesh the size of the picture (0 x 0: there is none); `true` when it goes on.
+fn ready(client: &Client, id: u64, (width, height): (u32, u32)) -> bool {
+    let call = ViewReady { id, width, height };
+    client.call(&call, CALL).is_ok_and(|r| r.ok)
+}
+
 impl ScreendService {
-    /// Reads the screen from the compositor at `compositor`, injects below `root`.
-    pub fn new(compositor: PathBuf, root: PathBuf) -> Self {
+    /// Shows and operates the screen of the compositor at `compositor`.
+    pub fn new(compositor: PathBuf) -> Self {
         Self {
             compositor,
-            root,
             worker: None,
             note: None,
             seat: Seat::default(),
@@ -90,7 +101,7 @@ impl ScreendService {
         }
     }
 
-    fn begin(&mut self, id: u64, viewer: String, bus: &Bus<'_, Self>) {
+    fn begin(&mut self, id: u64, viewer: String, window: Option<u32>, bus: &Bus<'_, Self>) {
         if self.worker.is_some() {
             return;
         }
@@ -101,20 +112,13 @@ impl ScreendService {
             return;
         }
         let (tx, rx) = channel();
-        let (compositor, root) = (self.compositor.clone(), self.root.clone());
+        let compositor = self.compositor.clone();
         let started = bus.later(move |client| {
-            stream(client, id, &compositor, &root, &rx);
+            stream(client, id, (&compositor, window), &rx);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| service.stopped(id, bus))
         });
         if !started {
-            let _ = bus.call(
-                &ViewReady {
-                    id,
-                    width: 0,
-                    height: 0,
-                },
-                CALL,
-            );
+            ready(bus.client(), id, (0, 0));
             return;
         }
         self.worker = Some(Worker { id, tx });
@@ -165,90 +169,58 @@ impl ScreendService {
     }
 }
 
-/// Streams the screen of session `id` until it ends; the mesh is told how.
+/// Streams the screen (or the window) of session `id` until it ends; the mesh is told how.
 fn stream(
     client: &Client,
     id: u64,
-    compositor: &std::path::Path,
-    root: &std::path::Path,
-    rx: &std::sync::mpsc::Receiver<Cmd>,
+    (compositor, window): (&Path, Option<u32>),
+    rx: &Receiver<Cmd>,
 ) {
-    let Ok(screen) = Compositor::open(compositor) else {
-        let _ = client.call(
-            &ViewReady {
-                id,
-                width: 0,
-                height: 0,
-            },
-            CALL,
-        );
+    let begun = Compositor::open(compositor, window).and_then(Engine::begin);
+    let Ok((engine, size)) = begun else {
+        ready(client, id, (0, 0));
         return;
     };
-    let injector = |size| -> Box<dyn Inject> {
-        match input::open(root, size) {
-            Some(real) => Box::new(real),
-            None => Box::new(ViewOnly),
-        }
-    };
-    let Ok((mut engine, (width, height))) = Engine::begin(screen, injector) else {
-        let _ = client.call(
-            &ViewReady {
-                id,
-                width: 0,
-                height: 0,
-            },
-            CALL,
-        );
-        return;
-    };
-    if !client
-        .call(&ViewReady { id, width, height }, CALL)
-        .is_ok_and(|r| r.ok)
-    {
-        return;
+    if ready(client, id, size) {
+        run(engine, MeshSink { client, id }, rx);
     }
-    run(&mut engine, client, rx);
 }
 
-fn run<S: Screen, I: Inject>(
-    engine: &mut Engine<S, I>,
-    client: &Client,
-    rx: &std::sync::mpsc::Receiver<Cmd>,
-) {
+/// Looks until the session ends. The engine ends before the mesh hears of it: with the
+/// connection to the compositor everything the viewer held is let go.
+fn run<S: Screen>(mut engine: Engine<S>, mut sink: MeshSink<'_>, rx: &Receiver<Cmd>) {
     let mut queue: VecDeque<RemoteInput> = VecDeque::new();
-    let mut sink = MeshSink(client);
-    loop {
-        let step = engine.step(&mut || queue.pop_front(), &mut sink);
-        match step {
-            Step::Locked => {
-                let _ = client.call(&ViewLocked {}, CALL);
-                return;
-            }
+    let client = sink.client;
+    let locked = loop {
+        let mut wait = match engine.step(&mut || queue.pop_front(), &mut sink) {
+            Step::Wait(wait) => wait,
+            Step::Locked => break true,
             Step::Gone => {
+                drop(engine);
                 let _ = client.call(&ViewStop {}, CALL);
                 return;
             }
-            Step::Wait(mut wait) => loop {
-                match rx.recv_timeout(wait) {
-                    Ok(Cmd::Input(i)) => {
-                        if queue.len() < MAX_QUEUED {
-                            queue.push_back(i);
-                        }
-                        wait = Duration::ZERO; // input is looked after at once
+        };
+        let end = loop {
+            match rx.recv_timeout(wait) {
+                Ok(Cmd::Input(i)) => {
+                    if queue.len() < MAX_QUEUED {
+                        queue.push_back(i);
                     }
-                    Ok(Cmd::Locked) => {
-                        engine.finish(Step::Locked);
-                        let _ = client.call(&ViewLocked {}, CALL);
-                        return;
-                    }
-                    Ok(Cmd::End) | Err(RecvTimeoutError::Disconnected) => {
-                        engine.finish(Step::Gone);
-                        return;
-                    }
-                    Err(RecvTimeoutError::Timeout) => break,
+                    wait = Duration::ZERO; // input is looked after at once
                 }
-            },
+                Ok(Cmd::Locked) => break Some(true),
+                Ok(Cmd::End) | Err(RecvTimeoutError::Disconnected) => break Some(false),
+                Err(RecvTimeoutError::Timeout) => break None,
+            }
+        };
+        if let Some(locked) = end {
+            break locked;
         }
+    };
+    drop(engine);
+    if locked {
+        let _ = client.call(&ViewLocked {}, CALL);
     }
 }
 
@@ -298,7 +270,7 @@ impl Service for ScreendService {
             return;
         }
         match event.decode::<ServeEvent>() {
-            Ok(ServeEvent::Begin { id, viewer }) => self.begin(id, viewer, bus),
+            Ok(ServeEvent::Begin { id, viewer, window }) => self.begin(id, viewer, window, bus),
             Ok(ServeEvent::Input { id, input }) => self.command(id, Cmd::Input(input)),
             Ok(ServeEvent::End { id }) => self.command(id, Cmd::End),
             Err(_) => {}

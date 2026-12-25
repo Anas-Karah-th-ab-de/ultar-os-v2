@@ -98,18 +98,8 @@ impl State {
     }
 
     /// Blacks out in `data` (rows from `row` of `output`'s frame) what the helper may not
-    /// see, when `client` asked for the masked capture; the scene as it is drawn now.
-    pub fn mask_capture(
-        &self,
-        client: ClientId,
-        output: OutputId,
-        data: &mut [u8],
-        width: u32,
-        row: u32,
-    ) {
-        if !self.clients.get(&client).is_some_and(|c| c.capture_masked) {
-            return;
-        }
+    /// see; the scene as it is drawn now.
+    pub fn mask_capture(&self, output: OutputId, data: &mut [u8], width: u32, row: u32) {
         if let Some(o) = self.layout.get(output) {
             black_out(data, width, row, &mask_pixels(&self.helper_mask(), o));
         }

@@ -25,6 +25,7 @@ use std::path::Path;
 
 pub mod handover;
 mod payload;
+mod place;
 pub mod revoke;
 mod stream;
 pub use payload::{unpack_app_payload, PayloadError, PayloadLimits};
@@ -183,13 +184,6 @@ pub fn pack_payload(src_dir: &Path) -> Result<Vec<u8>, String> {
     make_payload_targz(src_dir)
 }
 
-fn extract_payload_targz(data: &[u8], dest: &Path) -> Result<(), String> {
-    let dec = flate2::read::GzDecoder::new(data);
-    let mut ar = tar::Archive::new(dec);
-    ar.unpack(dest)
-        .map_err(|e| format!("Payload entpacken: {e}"))
-}
-
 // ---------- Packen + signieren ----------
 
 /// Aus Manifest + Quellordner ein signiertes `.uap` schreiben.
@@ -199,15 +193,22 @@ pub fn pack_and_sign(
     out_uap: &Path,
     hex_priv: &str,
 ) -> Result<(), String> {
-    let sk = load_signing(hex_priv)?;
     let manifest_bytes =
         std::fs::read(manifest_path).map_err(|e| format!("Manifest lesen: {e}"))?;
-    // Manifest validieren
-    let _m: Manifest = toml::from_str(&String::from_utf8_lossy(&manifest_bytes))
-        .map_err(|e| format!("Manifest ungültig: {e}"))?;
     let payload = make_payload_targz(src_dir)?;
+    sign_payload(&manifest_bytes, &payload, out_uap, hex_priv)
+}
 
-    let msg = sign_message(&manifest_bytes, &payload);
+/// Signs `manifest` and the already packed `payload` ([`pack_payload`]) as the package `out_uap`.
+pub fn sign_payload(
+    manifest: &[u8],
+    payload: &[u8],
+    out_uap: &Path,
+    hex_priv: &str,
+) -> Result<(), String> {
+    let sk = load_signing(hex_priv)?;
+    manifest_of(manifest)?;
+    let msg = sign_message(manifest, payload);
     let sig: Signature = sk.sign(msg.as_bytes());
     let kid = key_id(&sk.verifying_key());
     let sig_blob = format!("{kid}\n{}", B64.encode(sig.to_bytes()));
@@ -215,11 +216,10 @@ pub fn pack_and_sign(
     // äußeres tar (store/unkomprimiert)
     let out = std::fs::File::create(out_uap).map_err(|e| e.to_string())?;
     let mut tb = tar::Builder::new(out);
-    append_bytes(&mut tb, M_MANIFEST, &manifest_bytes)?;
-    append_bytes(&mut tb, M_PAYLOAD, &payload)?;
+    append_bytes(&mut tb, M_MANIFEST, manifest)?;
+    append_bytes(&mut tb, M_PAYLOAD, payload)?;
     append_bytes(&mut tb, M_SIG, sig_blob.as_bytes())?;
-    tb.finish().map_err(|e| e.to_string())?;
-    Ok(())
+    tb.finish().map_err(|e| e.to_string())
 }
 
 fn append_bytes<W: Write>(tb: &mut tar::Builder<W>, name: &str, data: &[u8]) -> Result<(), String> {
@@ -435,11 +435,10 @@ fn signed_manifest(
     })
 }
 
-/// Nur-Info (prüft NICHT die Signatur gegen Gerätevertrauen — nur Anzeige).
+/// Nur-Info (prüft NICHT die Signatur gegen Gerätevertrauen — nur Anzeige). Reads the manifest
+/// only, whatever the package's size.
 pub fn info(uap: &Path) -> Result<Manifest, String> {
-    let p = read_parts(uap)?;
-    toml::from_str(&String::from_utf8_lossy(&p.manifest))
-        .map_err(|e| format!("Manifest ungültig: {e}"))
+    manifest_of(&stream::unverified_manifest(uap)?)
 }
 
 // ---------- Installieren ----------
@@ -465,56 +464,26 @@ pub fn valid_id(id: &str) -> bool {
 /// verified first; on failure nothing is written. `compat-deb` packages and the service reload
 /// need the live system and are only supported with `root` = `/`.
 ///
+/// The package is read piece by piece from one open file and never held in memory (OFFEN-PLAN
+/// 2.4): first its signature is checked, then the payload is unpacked beside its place and only
+/// taken over if the bytes read were the signed ones (`place.rs`).
+///
 /// Revoked keys ([`revoke`]): the image's `revoked.list` in `trusted_dir` and the signed list
 /// in force below `root` ([`revoke::STORED_FILE`], verified against `trusted_dir/system`). A
 /// package of a revoked key is refused, and so is every package while that list is damaged.
 pub fn install_at(uap: &Path, trusted_dir: &Path, root: &Path) -> Result<Manifest, String> {
     let revoked = revoke::on_device(trusted_dir, root)?;
-    // one read: what is unpacked is what was verified (before, a second read followed the check)
-    let p = open_signed_revoked(uap, trusted_dir, &revoked)?; // harte Sperre
-    let m = manifest_of(&p.manifest.bytes)?;
+    let limits = StreamLimits::up_to(u64::MAX);
+    let (_, mut package) =
+        open_stream_revoked(uap, &[trusted_dir], limits, &mut |_, _| {}, &revoked)?; // harte Sperre
+    let m = manifest_of(&package.manifest.bytes)?;
     if !valid_id(&m.id) {
         return Err("Paketkennung ungültig — Installation abgelehnt".into());
     }
-    let live = root == Path::new("/");
-    let stage = root.join("data/ultar/apps").join(&m.id);
-
-    match m.kind.as_str() {
-        "native" => {
-            // Dateien direkt ins Wurzeldateisystem (Payload-Pfade sind unter usr/, etc/ … gewurzelt)
-            extract_payload_targz(&p.payload, root)?;
-        }
-        "locale" => install_locale(&p.payload, &root.join(LOCALE_DIR).join(&m.id))?,
-        "font" => {
-            if !valid_script(&m.id) {
-                return Err("font pack id is not a script code (ISO 15924)".into());
-            }
-            install_locale(&p.payload, &root.join(FONT_DIR).join(&m.id))?
-        }
-        "compat-deb" => {
-            if !live {
-                return Err("compat-deb nur auf dem laufenden System installierbar".into());
-            }
-            // Payload in Staging, enthaltenes .deb im Ubuntu-Bereich installieren
-            std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
-            extract_payload_targz(&p.payload, &stage)?;
-            let deb = find_first_deb(&stage).ok_or("kein .deb im Paket")?;
-            let st = std::process::Command::new("/usr/bin/ultar-compat")
-                .args(["dpkg", "-i", &deb])
-                .status()
-                .map_err(|e| format!("ultar-compat: {e}"))?;
-            if !st.success() {
-                return Err("dpkg-Installation fehlgeschlagen".into());
-            }
-        }
-        _ => {
-            std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
-            extract_payload_targz(&p.payload, &stage)?;
-        }
-    }
+    place::put(&mut package, &m, root)?;
 
     // Dienste übernehmen
-    if live && !m.services.is_empty() {
+    if root == Path::new("/") && !m.services.is_empty() {
         let _ = std::process::Command::new("/usr/bin/ultar-ctl")
             .arg("reload")
             .status();
@@ -527,31 +496,4 @@ pub fn install_at(uap: &Path, trusted_dir: &Path, root: &Path) -> Result<Manifes
         toml::to_string(&m).unwrap_or_default(),
     );
     Ok(m)
-}
-
-/// `true` for an ISO 15924 script code: four ASCII letters, the first upper case (`Hebr`).
-fn valid_script(id: &str) -> bool {
-    let b = id.as_bytes();
-    b.len() == 4 && b[0].is_ascii_uppercase() && b[1..].iter().all(u8::is_ascii_lowercase)
-}
-
-/// A language pack or a font pack (docs/integration/sprachpakete.md): only data, in its own
-/// folder `<tag>/` (lang.toml, <part>.ftl) or `<Script>/` (font files, licence), replacing an
-/// older version; `ultar-i18n` and the text engine of `ultar-ui` read it at run time.
-fn install_locale(payload: &[u8], dir: &Path) -> Result<(), String> {
-    if dir.exists() {
-        std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    extract_payload_targz(payload, dir)
-}
-
-fn find_first_deb(dir: &Path) -> Option<String> {
-    for e in std::fs::read_dir(dir).ok()?.flatten() {
-        let p = e.path();
-        if p.extension().map(|x| x == "deb").unwrap_or(false) {
-            return Some(p.to_string_lossy().to_string());
-        }
-    }
-    None
 }

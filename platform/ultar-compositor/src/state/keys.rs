@@ -4,7 +4,7 @@
 use super::input::{fixed, BTN_PRIMARY};
 use super::{State, SurfaceKey};
 use crate::decor::Part;
-use crate::keymap::{self, Output as KeyOutput};
+use crate::keymap::{self, Layout as KeyLayout, Output as KeyOutput};
 use ultar_hal::KeyState;
 use ultar_surface::proto::{Event, Modifiers, SwitchShortcut};
 
@@ -54,12 +54,11 @@ impl State {
         }
         let modifiers = Modifiers(mods | self.caps_bit());
         let output = if pressed {
-            keymap::translate(
-                self.key_layout(),
-                code,
-                Modifiers(mods),
-                self.keyboard.caps_lock,
-            )
+            let layout = match self.keyboard.far_key {
+                true => KeyLayout::English,
+                false => self.key_layout(),
+            };
+            keymap::translate(layout, code, Modifiers(mods), self.keyboard.caps_lock)
         } else {
             KeyOutput::None
         };

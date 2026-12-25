@@ -68,3 +68,27 @@ fn token_is_not_forwarded_to_an_external_download_location() {
     );
     assert!(!head.contains("bearer"));
 }
+
+#[test]
+fn who_signs_out_leaves_no_token_that_still_works() {
+    let s = Stack::start();
+    let anna = s.signed_in("anna");
+    let other = s.again("anna");
+    assert!(anna.entitlements().is_ok());
+    anna.end_session().unwrap();
+    let ended = |c: &ultar_cloud::Client| {
+        let asked = c.entitlements();
+        matches!(asked, Err(ultar_cloud::CloudError::AuthRequired))
+    };
+    assert!(ended(&anna));
+    assert!(other.entitlements().is_ok(), "another session goes on");
+
+    // a device ends its own tokens and comes back with its key
+    let home = s.device_home("phone");
+    home.register_number(&other, "phone", None).unwrap();
+    let key = home.key_store().unwrap();
+    let device = other.as_device(&key).unwrap();
+    device.end_session().unwrap();
+    assert!(ended(&device));
+    assert!(other.as_device(&key).unwrap().entitlements().is_ok());
+}

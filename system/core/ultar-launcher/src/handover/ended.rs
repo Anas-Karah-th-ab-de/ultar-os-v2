@@ -5,12 +5,13 @@ use super::*;
 impl Handover {
     /// The person in front left and none of their apps runs any more: nothing of what they
     /// chose, offered or were about to receive is left for the next person – no open file under
-    /// a ticket, no question that waits, no half-received file.
+    /// a ticket, no question that waits, no half-received file, no name of a file they opened.
     pub fn person_left(&self) {
         for waiting in std::mem::take(&mut *lock(&self.picks)) {
             waiting.cancel();
         }
         lock(&self.tickets).clear();
+        lock(&self.used).clear();
         let mut offers = lock(&self.offers);
         offers.open.clear();
         offers.armed = None;

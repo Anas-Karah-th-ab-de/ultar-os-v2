@@ -1,6 +1,6 @@
 # Ultar compositor – design (P5 core)
 
-Status: 2026-12-24 (§2b dragging between windows; §2a operating trees; § `CaptureMasked`: password fields, `FrontWindow`) / 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+Status: 2026-12-25 (`CaptureWindow`, `ViewerInput`, right `ui.remote-input`; branch `offen/w4-verbund`, Linux) / 2026-12-24 (§2b dragging between windows; §2a operating trees; § `CaptureMasked`: password fields, `FrontWindow`) / 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
 
 Implemented as `platform/ultar-compositor` (service + library), `platform/ultar-surface`
 (client library, protocol, `ultar-ui` bridge) and `system/hal/ultar-hal-gfx` (display, input,
@@ -74,6 +74,17 @@ keyboard (`surface::Field`). A client that never sends `TextInput` for its passw
 `FrontWindow` (opcode 71, `ui.capture`) → event `FrontWindow(Option<{app_id, title}>)` (opcode 49): the window with the
 keyboard focus, for the helper's look at the screen. Empty while locked, while a system dialog is open, and for every
 window `CaptureMasked` would black out.
+
+`CaptureWindow{window, raise}` (opcode 80, right `ui.remote-input`): the picture of one window with its menus, for
+another device of the person (`docs/integration/remote-view.md`); the answer is `CaptureData` with the window's id in place of the
+output. Also a covered or minimised window has a picture (what its app drew last); size 0 × 0: the window is
+gone, or it is a system dialog. `raise` brings it to the front first. `ViewerInput{window, input}` (opcode 81, the same right):
+what the person does there – `Move`, `Button`, `Wheel`, `Key` (the place on a US keyboard), `Text` (at most 256
+bytes, any script) – in the pixels of the picture; `window` 0 is the whole primary output. The compositor carries it out:
+nothing while locked; in one window no press where another covers it, no key while something else is typed in and no
+shortcut of the desktop; text goes into the focused text field, else as the key it stands on; what is held is let go
+when the client ends (`state/viewer.rs`). While a client with this right has taken a picture, a blue frame stands around
+what it sees (`viewed_frame.rs`). Tests: `tests/remote_view.rs`.
 
 `SetCursorShape{surface, shape}` (opcode 61): the pointer image over the **content** of an own
 window – `Default` (arrow), `Text`, `Hand`, `ResizeEw/Ns/Nwse/Nesw`, `Move`, `Crosshair`,
@@ -324,6 +335,7 @@ table only separates once the app launcher (`ultar-apps`) gives each app its own
 | `ui.input-method` | `InputPanel`, `ImeCommit` |
 | `ui.lock-screen` | `Lock` |
 | `ui.capture` | `Capture` (screenshots, screen sharing) – reads the composed output; `ListWindows` (app id, title, shown, shared memory per toplevel – test and diagnosis tools) |
+| `ui.remote-input` | `CaptureWindow`, `ViewerInput`: one window for another device and its viewer's hand (screen service, user 843, alone) |
 | `ui.overlay` | `Overlay` |
 | `ui.system-dialog` | `SystemDialog` (password and permission prompts of system services) |
 | `ui.sight` | `TreeRequest::Look` – one look at the texts and controls of what is visible (§2a) |
@@ -331,7 +343,8 @@ table only separates once the app launcher (`ultar-apps`) gives each app its own
 
 Guarantees and how they are tested:
 * **No client reads another client's pixels**: there is no request that returns pixels except
-  `Capture`/`CaptureMasked` (right needed; tests `capture_*`, `helper_capture.rs`); object ids are per client.
+  `Capture`/`CaptureMasked`/`CaptureWindow` (right needed; tests `capture_*`, `helper_capture.rs`,
+  `remote_view.rs`); object ids are per client.
 * **No client sees another client's input**: routing goes to one surface key; tests
   `input_routing.rs` check the other client receives nothing.
 * **Clipboard/drag only on user action**: serials + focus (§7); a drop can be read only by its

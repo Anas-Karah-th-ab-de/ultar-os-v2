@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-25 (one person at a time, `src/people/`; branch `offen/w4-personen`, Linux tests) · 2026-12-24 (`launcher.file_used` 11.24 c; branch `offen/w4-ayo`, Linux tests) · 2026-12-24 (further windows of a running app, files channel of foreign cells; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (cache folders 2.6a, an address for a running app 6.13, turns in `jobs` 6.5a; branch `offen/w3-verbund`, Linux tests; 6.1a QEMU) · 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-25 (one person at a time, `src/people/`; branch `offen/w4-personen`, Linux tests) · 2026-12-24 (`launcher.file_used` 11.24 c; branch `offen/w4-ayo`, Linux tests) · 2026-12-24 (peak memory of an installation 2.4; branch `offen/w4-verbund`, Linux tests, QEMU) · 2026-12-24 (further windows of a running app, files channel of foreign cells; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (cache folders 2.6a, an address for a running app 6.13, turns in `jobs` 6.5a; branch `offen/w3-verbund`, Linux tests; 6.1a QEMU) · 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -217,9 +217,20 @@ in `accept_missing` (shipped: empty).
 
 The launcher does not read a package into memory as a whole. `src/install.rs` checks the signature and unpacks
 through `ultar_pkg::open_stream_revoked` in pieces of 64 KiB; the largest package is `MAX_PACKAGE` = 1 GiB. The
-service's memory group is 64 MiB (`rootfs/etc/ultar/services/launcher.toml`). `ultar_pkg::verify*` (and `upkg
-verify`) read in pieces too since 2026-12-21; `ultar_pkg::open_signed` / `install_at` (`upkg install`) still read a
-package whole – `install_at` once only (before, it read the file a second time after the check).
+service's memory group is 64 MiB (`rootfs/etc/ultar/services/launcher.toml`). Peak on Linux: 8.7 MiB for a package
+of 72 MiB, the program itself included (`tests/large_package.rs`
+`a_package_above_the_memory_group_needs_little_memory`, bound 32 MiB, measured in a process of its own by `VmHWM`).
+On the Ultar kernel the group also pays for what the kernel holds of the file being read and written: packages of 80
+and of 160 MiB go in with the same peak of 49.3 MiB of the 64, no request refused (QEMU/KVM 2026-12-24, second boot of
+`tools/kern-test/launcher-e2e.sh`; the same day before the two kernel changes in `kernel-memory-groups.md`, "Written
+files and the group's room", 82 MiB for the larger one – above the limit).
+
+`ultar_pkg::verify*` (`upkg verify`) and, since 2026-12-24, `info` and `install_at` (`upkg install`, `ultar-cloud`)
+read in pieces too: `install_at` unpacks like the launcher (only directories and regular files, `PayloadLimits::APP`)
+into `data/ultar/apps/.new-<id>` and takes the files over only when the bytes read were the signed ones
+(`ultar-pkg/src/place.rs`): a package that is damaged or was changed after its check leaves everything as it was, a
+language or font pack keeps its old version, a file is replaced in one step, and a rooted payload never leaves the
+root through a link. Peak 5.8 MiB for 64 MiB (`ultar-pkg` `tests/memory.rs`).
 
 **What an app means by a path** (`src/callerpath.rs`, since 2026-12-23). The Store runs in a cell and names a
 package as the cell shows it (`/data/…`, `/areas/removable/…`). For a caller that is an installed app in a cell the
@@ -764,7 +775,7 @@ Tests in the tree (not run again on 2026-12-05):
   no room → error 15 and nothing installed; only leftovers listed; only the named item removed, links not
   followed, a running app's version kept; a caller without `launcher.admin` refused. Not tested: `ENOSPC` inside
   the launcher's own run, `EDQUOT`.
-* large packages (`tests/large_package.rs`, 4 tests; `a_package_above_64_mib_installs` with 72 MiB is `#[ignore]`
+* large packages (`tests/large_package.rs`, 5 tests; `a_package_above_64_mib_installs` with 72 MiB is `#[ignore]`
   and was run by hand).
 * open files (`tests/handover.rs` 11 and `tests/handover_apps.rs` 7, shared setup `tests/handover_world/`; until 2026-12-05 one file with 16 tests) and jobs (`tests/jobs.rs`, 10 tests; `src/jobs_tests.rs`).
 * light sleep: `src/sleep/tests.rs` (decision, files against a directory that looks like a group, configuration,
@@ -831,7 +842,8 @@ Tests in the tree (not run again on 2026-12-05):
 - see OFFEN-PLAN 6.1a – the corrected kernel has not run `tests/handover_apps.rs` on the device.
 - see OFFEN-PLAN 6.1b and 3.13 – link checks did not run on the device (`symlink()` in `/tmp` gives `EPERM`).
 - see OFFEN-PLAN 6.5a – `tests/jobs.rs` in parallel on the device with the turns (Linux: green).
-- see OFFEN-PLAN 2.4 – large packages: peak memory on the device under `memory.max = 64M`; `install_at` in pieces.
+- see OFFEN-PLAN 2.4 – large packages: peak memory on the device under `memory.max = 64M`
+  (`tools/kern-test/geraet-paket.sh`, part of the device phase `geraet`).
 - see OFFEN-PLAN 2.6b – store paths, the cache folders and the question untested on the device.
 - see OFFEN-PLAN 3.2 – light sleep is shipped switched off; what is missing before it is switched on.
 - see OFFEN-PLAN 9.2 – `launcher.pick`: Store apps, Ultar Office, the device.

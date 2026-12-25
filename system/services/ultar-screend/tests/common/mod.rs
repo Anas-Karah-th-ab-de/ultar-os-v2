@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
+use ultar_bus::messages::mesh_view::RemoteInput;
 use ultar_screend::screen::{Frame, Screen, ScreenError};
 
 /// What the fake screen shows now (the test changes it between looks).
@@ -13,8 +14,10 @@ pub struct State {
     pub frame: Frame,
     /// Results to give before showing `frame` (e.g. `Locked`).
     pub script: VecDeque<ScreenError>,
-    /// How often the gate was opened.
-    pub gates: u32,
+    /// How often a picture was taken.
+    pub looks: u32,
+    /// What the viewer did, in order.
+    pub done: Vec<RemoteInput>,
 }
 
 impl Shared {
@@ -27,7 +30,8 @@ impl Shared {
         Self(Arc::new(Mutex::new(State {
             frame,
             script: VecDeque::new(),
-            gates: 0,
+            looks: 0,
+            done: Vec::new(),
         })))
     }
 
@@ -45,8 +49,13 @@ impl Shared {
         self.0.lock().unwrap().frame.data.clone()
     }
 
-    pub fn gates(&self) -> u32 {
-        self.0.lock().unwrap().gates
+    pub fn looks(&self) -> u32 {
+        self.0.lock().unwrap().looks
+    }
+
+    /// What the viewer did so far.
+    pub fn done(&self) -> Vec<RemoteInput> {
+        self.0.lock().unwrap().done.clone()
     }
 
     pub fn resize(&self, width: u32, height: u32) {
@@ -61,13 +70,18 @@ impl Shared {
 pub struct Fake(pub Shared);
 
 impl Screen for Fake {
-    fn grab(&mut self, gate: &mut dyn FnMut()) -> Result<Frame, ScreenError> {
+    fn grab(
+        &mut self,
+        inputs: &mut dyn FnMut() -> Option<RemoteInput>,
+    ) -> Result<Frame, ScreenError> {
         let mut s = self.0 .0.lock().unwrap();
         if let Some(e) = s.script.pop_front() {
             return Err(e);
         }
-        s.gates += 1;
-        gate();
+        s.looks += 1;
+        while let Some(input) = inputs() {
+            s.done.push(input);
+        }
         Ok(s.frame.clone())
     }
 }

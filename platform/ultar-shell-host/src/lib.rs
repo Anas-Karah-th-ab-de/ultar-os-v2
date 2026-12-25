@@ -80,8 +80,7 @@ pub struct Host<T: Tree> {
     started: Instant,
     serial: Option<u32>,
     caps_lock: bool,
-    /// Where a primary press began that no node took.
-    press: Option<(SurfaceId, ultar_ui::geom::Point)>,
+    press: Option<Press>,
     /// The kind of each surface's focused text field last told to the compositor.
     text_fields: BTreeMap<SurfaceId, u8>,
     /// The clipboard's text as it arrives (`None`: not asked for).
@@ -367,7 +366,8 @@ impl<T: Tree> Host<T> {
                 .into_iter()
                 .map(|a| HostEvent::Action(id, a)),
         );
-        let swipe = track_swipe(&mut self.press, id, &ui_event, response.consumed);
+        let taken = response.consumed || s.fingers() > 1;
+        let swipe = track_swipe(&mut self.press, id, &ui_event, taken);
         out.extend(swipe);
         if !response.consumed || matches!(ui_event, UiEvent::PointerDown { .. }) {
             unconsumed(id, s, ui_event, response.consumed, out);
@@ -376,30 +376,57 @@ impl<T: Tree> Host<T> {
     }
 }
 
+/// A primary press that no node took.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Press {
+    surface: SurfaceId,
+    /// The finger; `None`: the pointer.
+    finger: Option<u64>,
+    /// Where it began.
+    start: ultar_ui::geom::Point,
+}
+
 /// Remembers where a primary press began that no node took, and reports the distance
-/// when it is released at least [`SWIPE_MIN`] away on the same surface.
+/// when the same finger (or the button) goes up at least [`SWIPE_MIN`] away on the same
+/// surface. `taken`: a node took it, or it is not the only finger (two are no swipe).
 fn track_swipe(
-    press: &mut Option<(SurfaceId, ultar_ui::geom::Point)>,
-    id: SurfaceId,
+    press: &mut Option<Press>,
+    surface: SurfaceId,
     event: &UiEvent,
-    consumed: bool,
+    taken: bool,
 ) -> Option<HostEvent> {
-    match *event {
+    let (finger, end) = match *event {
         UiEvent::PointerDown {
             pos,
             button: PointerButton::Primary,
         } => {
-            *press = (!consumed).then_some((id, pos));
-            None
+            *press = (!taken).then_some(Press {
+                surface,
+                finger: None,
+                start: pos,
+            });
+            return None;
         }
-        UiEvent::PointerUp { pos, .. } => {
-            let (from, start) = press.take()?;
-            let delta = ultar_ui::geom::Point::new(pos.x - start.x, pos.y - start.y);
-            (from == id && delta.x.abs().max(delta.y.abs()) >= SWIPE_MIN)
-                .then_some(HostEvent::Swipe(id, delta))
+        UiEvent::TouchDown { id, pos } => {
+            *press = (!taken).then_some(Press {
+                surface,
+                finger: Some(id),
+                start: pos,
+            });
+            return None;
         }
-        _ => None,
-    }
+        UiEvent::PointerUp { pos, .. } => (None, pos),
+        UiEvent::TouchUp { id, pos } => (Some(id), pos),
+        UiEvent::TouchCancel { .. } => {
+            *press = None;
+            return None;
+        }
+        _ => return None,
+    };
+    let began = press.take_if(|p| p.finger == finger)?;
+    let delta = ultar_ui::geom::Point::new(end.x - began.start.x, end.y - began.start.y);
+    (began.surface == surface && delta.x.abs().max(delta.y.abs()) >= SWIPE_MIN)
+        .then_some(HostEvent::Swipe(surface, delta))
 }
 
 /// The surface an event is for.
@@ -459,5 +486,74 @@ fn unconsumed<T: Tree>(
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ultar_ui::geom::Point;
+
+    const HOME: SurfaceId = SurfaceId(3);
+
+    fn down(id: u64, x: f32, y: f32) -> UiEvent {
+        UiEvent::TouchDown {
+            id,
+            pos: Point::new(x, y),
+        }
+    }
+
+    fn up(id: u64, x: f32, y: f32) -> UiEvent {
+        UiEvent::TouchUp {
+            id,
+            pos: Point::new(x, y),
+        }
+    }
+
+    /// The swipes of `events`, each with whether it is taken.
+    fn swipes(events: &[(UiEvent, bool)]) -> Vec<(f32, f32)> {
+        let mut press = None;
+        let mut found = Vec::new();
+        for (event, taken) in events {
+            match track_swipe(&mut press, HOME, event, *taken) {
+                Some(HostEvent::Swipe(id, delta)) => {
+                    assert_eq!(id, HOME);
+                    found.push((delta.x, delta.y));
+                }
+                Some(other) => panic!("{other:?}"),
+                None => {}
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn a_finger_swipes_as_the_pointer_does() {
+        let up_the_screen = [
+            (down(4, 100.0, 500.0), false),
+            (up(4, 104.0, 300.0), false),
+        ];
+        assert_eq!(swipes(&up_the_screen), [(4.0, -200.0)]);
+        let a_tap = [(down(4, 100.0, 500.0), false), (up(4, 104.0, 495.0), false)];
+        assert_eq!(swipes(&a_tap), []);
+        let on_a_button = [(down(4, 100.0, 500.0), true), (up(4, 100.0, 300.0), false)];
+        assert_eq!(swipes(&on_a_button), []);
+    }
+
+    #[test]
+    fn two_fingers_and_a_cancelled_touch_are_no_swipe() {
+        let two = [
+            (down(1, 100.0, 500.0), false),
+            (down(2, 200.0, 500.0), true),
+            (up(1, 100.0, 300.0), true),
+            (up(2, 200.0, 300.0), false),
+        ];
+        assert_eq!(swipes(&two), []);
+        let cancelled = [
+            (down(1, 100.0, 500.0), false),
+            (UiEvent::TouchCancel { id: 1 }, false),
+            (up(1, 100.0, 300.0), false),
+        ];
+        assert_eq!(swipes(&cancelled), []);
     }
 }

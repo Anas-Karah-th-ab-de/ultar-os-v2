@@ -36,6 +36,37 @@ fn an_app_is_named_by_its_bus_identity_not_by_its_words() {
     assert_eq!(shown.app_name, "app.store");
 }
 
+/// The person who was asked leaves (OFFEN-PLAN 1.6): what is open ends with the safe answer, a
+/// password that is being checked counts for nothing any more; the next person is asked anew.
+#[test]
+fn nobody_answers_for_somebody_who_left() {
+    let mut d = Dialogs::default();
+    let user = |name: &str| Some(name.to_owned());
+    assert!(d.person(user("anna")).is_empty());
+    d.ask(1, perm(), 0);
+    d.ask(2, perm(), 0);
+    d.checking = true;
+    assert!(d.person(user("anna")).is_empty(), "she is still there");
+    assert_eq!(d.queue.len(), 2);
+    let denied = |id| DialogEffect::Reply(id, Answer::Permission(Decision::Deny));
+    assert_eq!(d.person(None), vec![denied(1), denied(2)]);
+    assert!(d.queue.is_empty() && d.in_front.is_none());
+    // what is asked at the sign-in screen waits for whoever comes
+    d.ask(3, perm(), 0);
+    assert!(d.person(user("bert")).is_empty());
+    assert_eq!(d.queue.len(), 1);
+    let ask = Authenticate {
+        app_id: "launcher".into(),
+        app_name: "System".into(),
+        action: ultar_bus::Text::key("x"),
+        subject: None,
+    };
+    d.ask(4, Question::Authenticate(ask), 0);
+    d.checking = true;
+    assert_eq!(d.person(user("anna")).len(), 2);
+    assert!(d.verified(Some(AuthOutcome::Granted), 1).is_empty());
+}
+
 #[test]
 fn questions_queue_and_unanswered_ones_are_denied() {
     let mut d = Dialogs::default();

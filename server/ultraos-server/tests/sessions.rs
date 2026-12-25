@@ -7,6 +7,7 @@ use common::TestServer;
 use serde_json::json;
 
 const END: &str = "/v1/account/sessions/end";
+const END_THIS: &str = "/v1/account/session/end";
 
 fn works(s: &TestServer, token: &str) -> bool {
     s.get_as("/v1/account/entitlements", token).status == 200
@@ -66,4 +67,60 @@ fn the_operator_ends_the_sessions_of_an_account_by_its_name() {
         )
         .unwrap();
     assert_eq!(rows, 1);
+}
+
+#[test]
+fn one_session_ends_and_the_others_of_the_account_go_on() {
+    let s = TestServer::start();
+    let first = s.register("anna");
+    let (second, third) = (s.sign_in("anna"), s.sign_in("anna"));
+    assert_eq!(s.post(END_THIS, None, &json!({})).status, 401);
+    let reply = s.post(END_THIS, Some(&second), &json!({}));
+    assert_eq!((reply.status, reply.json()), (200, json!({"ended": true})));
+    assert!(!works(&s, &second));
+    assert_eq!(s.post(END_THIS, Some(&second), &json!({})).status, 401);
+    assert!(works(&s, &first) && works(&s, &third));
+
+    // a token in the form of the first server release can be ended as well
+    let old = ultraos_server::auth::issue_token(&common::SECRET, 1, 30 * 86400 + 5).unwrap();
+    assert!(works(&s, &old));
+    assert_eq!(s.post(END_THIS, Some(&old), &json!({})).status, 200);
+    assert!(!works(&s, &old) && works(&s, &first));
+}
+
+#[test]
+fn a_device_ends_its_own_session_and_comes_back_with_its_key() {
+    let s = TestServer::start();
+    let anna = s.register("anna");
+    let phone = TestDevice::new(1);
+    phone.register(&s, &anna);
+    let (one, two) = (phone.session(&s), phone.session(&s));
+    assert_eq!(s.post(END_THIS, Some(&one), &json!({})).status, 200);
+    assert!(!works(&s, &one) && !works(&s, &two));
+    assert!(works(&s, &anna) && works(&s, &phone.session(&s)));
+}
+
+#[test]
+fn a_removed_device_takes_the_token_of_its_person_with_it() {
+    let s = TestServer::start();
+    let (home, lost) = (s.register("anna"), s.sign_in("anna"));
+    let (pc, laptop) = (TestDevice::new(1), TestDevice::new(2));
+    assert_eq!(pc.register_with(&s, &home, "pc").status, 200);
+    // the laptop starts twice and enters itself each time, as the account service does
+    for _ in 0..2 {
+        assert_eq!(laptop.register_with(&s, &lost, "laptop").status, 200);
+    }
+    assert!(works(&s, &lost));
+    let body = json!({"device_id": laptop.id()});
+    let reply = s.post("/v1/device/remove", Some(&pc.session(&s)), &body);
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    assert!(!works(&s, &lost), "whoever has the laptop is out");
+    assert!(works(&s, &home) && works(&s, &pc.session(&s)));
+    let kept: i64 = s
+        .state
+        .db
+        .lock()
+        .query_row("SELECT COUNT(*) FROM account_tokens", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(kept, 2, "one row per device, and never the token itself");
 }

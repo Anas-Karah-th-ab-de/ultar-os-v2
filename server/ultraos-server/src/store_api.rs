@@ -8,12 +8,15 @@ use crate::catalog::{self, CatalogQuery, DEFAULT_PER_PAGE, MAX_PAGE, MAX_PER_PAG
 use crate::conditional::{json_response, CACHE_REVALIDATE};
 use crate::entitlements::{require_entitlement, EntitlementKind};
 use crate::error::ApiError;
+use crate::files::Receiver;
+use crate::guard::ClientAddr;
 use crate::search::{self, valid_ident, MAX_QUERY_CHARS};
 use crate::AppState;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
+use axum::Extension;
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -123,6 +126,7 @@ pub struct DownloadParams {
 pub async fn app_download(
     State(st): State<Shared>,
     Path(id): Path<String>,
+    Extension(ClientAddr(ip)): Extension<ClientAddr>,
     headers: HeaderMap,
     params: Result<Query<DownloadParams>, QueryRejection>,
 ) -> Result<Response, ApiError> {
@@ -137,7 +141,12 @@ pub async fn app_download(
         require_entitlement(&st, &headers, EntitlementKind::App, &id)?;
     }
     tracing::info!(event = "download", kind = "app", app = %id, premium);
-    st.files.deliver(&headers, &target).await
+    let to = Receiver {
+        headers: &headers,
+        ip,
+        load: &st.load,
+    };
+    st.files.deliver(&to, &target).await
 }
 
 #[cfg(test)]

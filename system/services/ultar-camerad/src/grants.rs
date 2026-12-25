@@ -5,14 +5,17 @@
 //! dialog (`sysdialog.permission`, [`Permission::Camera`]) when the app wakes it
 //! (`camera.prepare`). "Always" is kept in a file of the service (one launcher id per line);
 //! "this time" lasts until the app's last stream ends; "no" and no answer keep nothing – the
-//! app may ask again with "Try again".
+//! app may ask again with "Try again". The answers are those of the person in front: each has a
+//! file of their own ([`ultar_svckit::person`], OFFEN-PLAN 1.6).
 //!
 //! [`Permission::Camera`]: ultar_bus::messages::sysdialog::Permission::Camera
 
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::sysdialog::Decision;
+use ultar_svckit::person::{own_file, InFront};
 
 /// Most apps kept as "always".
 pub const MAX_KEPT: usize = 256;
@@ -28,9 +31,13 @@ pub fn id_ok(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
 }
 
-/// The person's answers for the system's own apps.
+/// The answers of the person in front for the system's own apps.
 #[derive(Debug, Default, Clone)]
 pub struct Grants {
+    /// The file of the device as a whole, beside which everybody's own lies.
+    device: Option<PathBuf>,
+    /// Whose answers these are.
+    front: InFront,
     /// Where "always" is kept (`None`: only while the service runs – tests, development).
     file: Option<PathBuf>,
     always: BTreeSet<String>,
@@ -38,9 +45,30 @@ pub struct Grants {
 }
 
 impl Grants {
-    /// The answers kept in `file` (a missing file: nobody yet; lines that are no launcher
-    /// id are left out).
-    pub fn load(file: Option<PathBuf>) -> Grants {
+    /// The answers kept in `device`, nobody being in front yet.
+    pub fn load(device: Option<PathBuf>) -> Grants {
+        Grants::of(device, InFront::default())
+    }
+
+    /// Follows `session.state`; `true` when somebody else is in front now: from here on the
+    /// answers are theirs, nothing of the person before counts, not even "this time".
+    pub fn follow(&mut self, state: SessionState) -> bool {
+        let changed = self.front.follow(state);
+        if changed {
+            *self = Grants::of(self.device.take(), self.front.clone());
+        }
+        changed
+    }
+
+    /// Whose answers these are.
+    pub fn person(&self) -> &InFront {
+        &self.front
+    }
+
+    /// The answers of `front` (a missing file: nobody yet; lines that are no launcher id are
+    /// left out).
+    fn of(device: Option<PathBuf>, front: InFront) -> Grants {
+        let file = device.as_deref().and_then(|d| own_file(d, front.user()));
         let always = file
             .as_deref()
             .and_then(|f| std::fs::read_to_string(f).ok())
@@ -54,6 +82,8 @@ impl Grants {
             })
             .unwrap_or_default();
         Grants {
+            device,
+            front,
             file,
             always,
             once: BTreeSet::new(),
@@ -174,6 +204,34 @@ mod tests {
         // it cannot be written down: said, and gone at least for now
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(!g.forget("scanner") && !g.allows("scanner"));
+    }
+
+    /// Everybody answers for themselves (OFFEN-PLAN 1.6); what was allowed before people were
+    /// told apart is the first person's.
+    #[test]
+    fn each_person_has_their_own_answers() {
+        let front = |user: Option<&str>| SessionState {
+            user: user.map(str::to_owned),
+            signed_in: Vec::new(),
+        };
+        let dir = std::env::temp_dir().join(format!("camerad-people-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("apps");
+        std::fs::write(&file, "camera\n").unwrap();
+        let mut g = Grants::load(Some(file));
+        assert!(g.follow(front(Some("anna"))) && g.allows("camera"));
+        assert!(g.decide("web", Some(Decision::AllowOnce)));
+        assert!(!g.follow(front(Some("anna"))), "still she");
+        assert!(g.follow(front(None)) && !g.allows("camera") && !g.allows("web"));
+        assert!(g.follow(front(Some("bert"))));
+        assert!(!g.allows("camera"), "bert was never asked");
+        assert!(g.decide("scanner", Some(Decision::AllowAlways)));
+        assert!(g.follow(front(Some("anna"))));
+        assert!(g.allows("camera") && !g.allows("scanner") && !g.allows("web"));
+        assert!(g.follow(front(Some("bert"))));
+        assert_eq!(g.always(), ["scanner"]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -23,6 +23,7 @@ const POLICY: &str = r#"
 identity = "system.foreign"
 register = ["foreign"]
 publish = ["foreign.progress", "foreign.changed"]
+subscribe = ["session.state"]
 call = ["sysdialog.permission", "notify.post", "notify.dismiss", "contacts.list"]
 
 [[rule]]
@@ -164,6 +165,7 @@ fn scene(tag: &str, answers: &[(&str, Decision)]) -> Scene {
             app("foreign.apk-spy", "Spy", &["contacts"]),
             app("foreign.apk-once", "Once", &["contacts"]),
         ],
+        ..State::default()
     };
     state.save(&root.join("state.toml")).unwrap();
     let (reads, status) = (

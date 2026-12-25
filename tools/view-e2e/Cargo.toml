@@ -1,0 +1,25 @@
+[package]
+name = "view-e2e"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "End-to-end test of the remote view between two devices: real mesh, screen service, system dialog, viewer and compositors (tools: may join services and apps)."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dev-dependencies]
+ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-compositor = { path = "../../platform/ultar-compositor" }
+ultar-desktop = { path = "../../platform/ultar-desktop" }
+ultar-hal = { path = "../../system/hal/ultar-hal" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+ultar-mesh = { path = "../../system/services/ultar-mesh" }
+ultar-remote = { path = "../../apps/ultar-remote" }
+ultar-screend = { path = "../../system/services/ultar-screend" }
+ultar-service = { path = "../../system/core/ultar-service" }
+ultar-surface = { path = "../../platform/ultar-surface" }
+ultar-svckit = { path = "../../system/core/ultar-svckit", features = ["testkit"] }
+ultar-ui = { path = "../../platform/ultar-ui" }

@@ -178,7 +178,13 @@ impl Service for NotifyService {
                 self.screen_locked = Some(status.locked);
             }
         } else if let Ok(state) = event.decode::<SessionState>() {
-            self.session = Some(state);
+            let user = state.user.clone();
+            let before = self.session.replace(state).and_then(|s| s.user);
+            if before.is_some() && before != user {
+                for id in self.notes.person_left() {
+                    bus.publish(&Dismissed { id });
+                }
+            }
         }
     }
 

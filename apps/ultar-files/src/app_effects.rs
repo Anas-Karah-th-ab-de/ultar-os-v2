@@ -68,7 +68,7 @@ impl App {
                     }
                 }
                 Effect::StartApp(app) => {
-                    if self.ports.launcher.start(&app).is_err() {
+                    if self.ports.launcher.start(&app, None).is_err() {
                         self.state.notice =
                             Some(update::notice_of("files.notice.open_failed", &app));
                     }
