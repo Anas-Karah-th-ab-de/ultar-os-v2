@@ -7,9 +7,10 @@
 //! them, its entry gets the new size at the end (a hard stop before: the repair cuts the chain to the old
 //! size).
 
-use crate::common::{read_chain, write_bytes, write_chain, Dev, Error, R};
+use crate::common::{below, read_chain, write_bytes, write_chain, Dev, Error, R};
 use crate::fat_dir::Ent;
 use crate::{name, ExFat, Fat};
+use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
@@ -193,6 +194,16 @@ macro_rules! growing {
                     done += n;
                 }
                 Ok(())
+            }
+
+            /// The entry at `from` is at `to` now, with all below it: an existing file that grows
+            /// there is found by its new name.
+            pub(crate) fn grow_renamed(&mut self, from: &str, to: &str) {
+                for named in self.growing.iter_mut().filter_map(|g| g.named.as_mut()) {
+                    if let Some(rest) = below(&named.0, from) {
+                        named.0 = format!("{to}/{rest}");
+                    }
+                }
             }
 
             /// It is given up: its clusters are free again (those of an existing file stay).

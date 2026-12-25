@@ -58,6 +58,7 @@ fn put(path: &str, attr: Attr, no: Option<u64>) {
     let key = String::from(path);
     // the table is shared by everybody: it belongs to the kernel
     crate::heap::kernel(|| ATTRS.lock().insert(key, Kept { attr, no }));
+    crate::ftime::changed(path);
 }
 
 /// The names of entries that a removed group made belong to its parent group from now on (`groups::settle`).

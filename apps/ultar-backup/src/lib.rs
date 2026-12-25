@@ -6,6 +6,7 @@
 //! | [`vault`] | the backup itself: made, filled, brought back, checked (`rustic_core`, restic's format) |
 //! | [`back`] | the files of a version, written into a new folder |
 //! | [`drive`] | the folder on the drive it lies in, and how far a run is |
+//! | [`fault`] | why something did not work |
 //! | [`places`] | the person's areas and the drives as the app's cell shows them |
 //! | [`store`], [`secret`] | what the device keeps: the backup's name and key, how the last run went |
 //! | [`plan`] | the settings `backup.*` and when the next version is due |
@@ -20,6 +21,7 @@
 pub mod app;
 pub mod back;
 pub mod drive;
+pub mod fault;
 pub mod i18n;
 pub mod job;
 pub mod outside;

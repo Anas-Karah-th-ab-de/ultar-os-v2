@@ -9828,6 +9828,7 @@ dependencies = [
  "bytes",
  "bytesize",
  "getrandom 0.2.17",
+ "rayon",
  "rustic_core",
  "rustix 1.1.6",
  "serde",

@@ -220,6 +220,19 @@ fn it_adds_a_version_when_the_drive_is_put_in_and_reminds_when_it_was_away() {
     );
 }
 
+/// Bytes that do not compress and never come again: three packs of them, so a run is still in the
+/// middle when the first one is on the drive.
+fn noise(len: usize) -> Vec<u8> {
+    let mut x = 88_172_645_463_325_252u64;
+    let mut next = || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x.to_le_bytes()
+    };
+    (0..len / 8).flat_map(|_| next()).collect()
+}
+
 /// How many bytes lie on the drive.
 fn size(dir: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -238,10 +251,7 @@ fn killed_in_the_middle_of_a_run_it_leaves_the_versions_and_the_next_one_goes_th
     let w = World::new("killed");
     w.made(2 * DAY);
     let before = size(&w.stick());
-    let noise: Vec<u8> = (0..80_000_000u32)
-        .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8 ^ (i >> 16) as u8)
-        .collect();
-    std::fs::write(w.dir.join("areas/documents/gross.bin"), noise).unwrap();
+    std::fs::write(w.dir.join("areas/documents/gross.bin"), noise(48_000_000)).unwrap();
     let program = w.start();
     until("it writes", || size(&w.stick()) > before + 1_000_000);
     drop(program);

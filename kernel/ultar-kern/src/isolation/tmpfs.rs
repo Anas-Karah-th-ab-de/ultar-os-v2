@@ -77,19 +77,20 @@ pub fn parse_size(options: &str) -> Result<Option<u64>, ()> {
 }
 
 /// `mode=<octal>`, `uid=<n>`, `gid=<n>` among the options of a tmpfs mount: permission bits, owner
-/// and group of the tree's root directory. Without them the root is `0755`, owned by root (stricter
-/// than Linux' `1777`: nobody but root writes there unless the mounter says so).
-/// `Err(())`: malformed.
-pub fn parse_root_attr(options: &str) -> Result<(u32, u32, u32), ()> {
-    let (mut mode, mut uid, mut gid) = (0o755, 0, 0);
+/// and group of the tree's root directory. Without a mode it is `0755` (stricter than Linux' `1777`:
+/// nobody but the owner writes there unless the mounter says so); `None`: whose it is they do not say.
+/// `Err(())`: malformed, or the id that is none (-1).
+pub fn parse_root_attr(options: &str) -> Result<(u32, Option<u32>, Option<u32>), ()> {
+    let id = |v: &str| v.parse::<u32>().ok().filter(|id| *id != u32::MAX).ok_or(());
+    let (mut mode, mut uid, mut gid) = (0o755, None, None);
     for opt in options.split(',') {
         let opt = opt.trim();
         if let Some(v) = opt.strip_prefix("mode=") {
             mode = u32::from_str_radix(v, 8).ok().filter(|m| *m <= 0o7777).ok_or(())?;
         } else if let Some(v) = opt.strip_prefix("uid=") {
-            uid = v.parse().map_err(|_| ())?;
+            uid = Some(id(v)?);
         } else if let Some(v) = opt.strip_prefix("gid=") {
-            gid = v.parse().map_err(|_| ())?;
+            gid = Some(id(v)?);
         }
     }
     Ok((mode, uid, gid))
@@ -128,6 +129,7 @@ impl Drop for Tmpfs {
         RAM.lock().retain(|k, _| !k.starts_with(&pre));
         LINKS.lock().retain(|k, _| !k.starts_with(&pre));
         crate::perm::forget_tree(&self.host_root());
+        crate::ftime::forget_tree(&self.host_root());
     }
 }
 
@@ -369,6 +371,7 @@ pub fn symlink(path: &str, target: &str) -> bool {
         }
         let (k, t) = (path.to_string(), target.to_string());
         crate::heap::kernel(|| links.insert(k, t));
+        crate::ftime::touch(path);
         crate::ftime::entry(path);
         true
     })

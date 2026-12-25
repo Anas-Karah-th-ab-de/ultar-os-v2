@@ -3,7 +3,7 @@
 //! extents where the file system has them, else numbers – an inode with extents on a file system without that
 //! feature is damage to e2fsck, which clears the file (before 24.12.2026 every file written to an ext3 stick).
 
-use super::{crc32c, extent_entries, extent_node_ok, le16, le32, now_secs, put16, put32, Ext4, Inode, WResult, EXTENT_NODES_MAX, IS_DIR, READ_FAILED};
+use super::{crc32c, extent_entries, extent_node_ok, le16, le32, put16, put32, Ext4, Inode, WResult, EXTENT_NODES_MAX, IS_DIR, READ_FAILED};
 use super::journal::WRITE_FAILED;
 use crate::msg::{EXT4_NOT_FILE, EXT4_TOO_BIG};
 use alloc::vec::Vec;
@@ -198,9 +198,7 @@ impl Ext4 {
         put32(raw, 108, len >> 32);
         put32(raw, 0x1C, sectors);
         put16(raw, 0x74, sectors >> 32);
-        let now = now_secs();
-        put32(raw, 0x0C, now);
-        put32(raw, 0x10, now);
+        super::times::written(raw);
         Ok(tree)
     }
 
