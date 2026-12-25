@@ -333,9 +333,11 @@ Für Q2–Q6 ein Laborabbild mit Prüfschlüssel in `rootfs/etc/ultar/update-key
 
 ## R – System-Apps (G1)
 
-R1 und R2 laufen ohne Person über „Labor+“; R3–R18 startet die Person **per Klick auf die Kachel** (nicht über den
+R1 und R2 laufen als Skript über „Labor+“; R3–R18 startet die Person **per Klick auf die Kachel** (nicht über den
 Verwaltungs-Socket, OFFEN-PLAN 11.18). Seit 25.12.2026 startet ohne angemeldete Person keine App, auch nicht mit `ulaunch`
-als root („Niemand ist angemeldet“, OFFEN-PLAN 1.6): für R1 und T1 muss vorher jemand angemeldet sein, gesperrt genügt.
+als root („Niemand ist angemeldet“, OFFEN-PLAN 1.6): für R1 und T1 muss jemand angemeldet sein, gesperrt genügt. Die Vorlage in
+Anhang B wartet davor bis zu 10 Minuten auf die Anmeldung. Der Lebenszyklus (`tools/geraet-lebenszyklus/`) startet keine App und
+läuft ohne angemeldete Person durch.
 
 | ID | Wer | Weg | Schritt / Befehl | Erwartet | OP |
 |---|---|---|---|---|---|
@@ -559,6 +561,8 @@ ls -ln /data/ultar/log /data/ultar/log-key; ulog query --service logd --limit 20
 echo "== G9"; uinit status
 B=/run/ultar/bus/system.sock
 echo "== Q1"; uupdate status --socket "$B"; uupdate history --socket "$B"
+# ohne angemeldete Person startet keine App (OFFEN-PLAN 1.6): bis zu 10 min warten, dass sich jemand anmeldet (gesperrt genügt)
+echo "== Anmeldung"; i=0; until ulaunch start files || [ $i -ge 60 ]; do sleep 10; i=$((i+1)); done; ulaunch stop files
 echo "== R1"; ulaunch list
 for a in settings files store phone editor pdf doc sheet terminal remote camera images media disks browser; do
   echo "== R1 $a"; ulaunch start "$a"; sleep 5; ulaunch stop "$a"
