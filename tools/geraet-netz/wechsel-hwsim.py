@@ -15,7 +15,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hwsim import read, right, stage, until  # noqa: E402
+from hwsim import Air, read, right, stage, until  # noqa: E402
 
 NAME, PASSWORD = "Ultar-Probe", "probe-ohne-inhalt"
 HERE, THERE = "10.99.0.1", "10.99.0.9"
@@ -67,9 +67,6 @@ class Tower:
     def __init__(self, card, logs):
         self.card, self.log, self.behind = card, f"{logs}/turm-{card.name}.txt", f"{logs}/dahinter-{card.name}.txt"
         card.run("ip", "address", "replace", HERE + "/24", "dev", card.name)
-        self.mac = card.run("cat", f"/sys/class/net/{card.name}/address").stdout.strip()
-        if not self.mac:  # (sysfs shows the namespace of this process only)
-            self.mac = re.search(r"ether (\S+)", card.run("ip", "link", "show", card.name).stdout)[1]
         self.programs = [card.start(self.log, os.path.abspath(sys.argv[1]), card.name, "900", NAME, PASSWORD),
                          card.start(self.behind, sys.executable, os.path.abspath(__file__), "--dahinter", card.name)]
         self.channel = until(self.log, r"on: .* channel (\d+)", 60)
@@ -85,7 +82,7 @@ class Station:
         self.p = card.start(self.log, os.path.abspath(sys.argv[2]), "600", NAME, PASSWORD, *more)
 
     def at(self, tower, seconds, start=0):
-        return until(self.log, CONNECTED % re.escape(tower.mac), seconds, start)
+        return until(self.log, CONNECTED % re.escape(tower.card.mac), seconds, start)
 
     def back(self):
         p = subprocess.run([*self.card.inside, sys.executable, "-c", ASK, HERE], capture_output=True, text=True)
@@ -99,34 +96,34 @@ class Station:
         self.card.run("ip", "link", "set", self.card.name, "up")
 
 
-def strength(near, far):
+def strength(air, near, far):
     """The first is heard well, the second badly."""
-    near.card.loud(-50)
-    far.card.loud(-82)
+    air.loud(near.card, -50)
+    air.loud(far.card, -82)
 
 
-def stays(card, logs, one, two):
+def stays(air, card, logs, one, two):
     """The switch is off: whatever is better around, the connection stays."""
-    strength(one, two)
+    strength(air, one, two)
     s = Station(card, logs, "aus", "stays")
     right(s.at(one, 60), "switch off: joins the access point that is heard better", read(s.log)[-400:])
     heard = card.heard()
-    dbm = [heard.get(t.mac, (0, 0))[0] for t in (one, two)]
+    dbm = [heard.get(t.card.mac, (0, 0))[0] for t in (one, two)]
     right(dbm == [-50, -82], "the station hears both as they are set", str(dbm))
-    strength(two, one)
+    strength(air, two, one)
     moved = s.at(two, 45)
     right(not moved, "switch off: stays where it is", read(s.log)[-400:])
     s.end()
 
 
-def moves(card, logs, one, two):
-    strength(one, two)
+def moves(air, card, logs, one, two):
+    strength(air, one, two)
     s = Station(card, logs, "an")
     if not right(s.at(one, 60), "switch on: joins the access point that is heard better", read(s.log)[-400:]):
         return
     right((n := s.back()) >= 19, "data both ways", f"{n} of 20 datagrams")
     asked, served = read(two.behind).count("dhcp"), read(two.behind).count("back")
-    strength(two, one)
+    strength(air, two, one)
     began = time.time()
     if not right(s.at(two, 60), "it gets weak there: the connection moves to the other one", read(s.log)[-600:]):
         return
@@ -135,28 +132,28 @@ def moves(card, logs, one, two):
     right(read(two.behind).count("back") - served >= 19, "… over the new one")
     right(read(two.behind).count("dhcp") == asked, "with the address it had: nobody was asked for one", read(two.behind)[-200:])
     # both alike: no reason to move
-    one.card.loud(-60)
-    two.card.loud(-62)
+    air.loud(one.card, -60)
+    air.loud(two.card, -62)
     size = os.path.getsize(s.log)
     right(not s.at(one, 40, size), "a little better is no reason to go back", read(s.log, size))
     # the one in use falls silent
     size = os.path.getsize(s.log)
-    two.card.run("ip", "link", "set", two.card.name, "down")
+    air.loud(two.card, None)
     right(s.at(one, 90, size), "it is gone: the connection comes back over the first one", read(s.log, size))
     right((n := s.back()) >= 19, "data both ways", f"{n} of 20 datagrams")
     s.end()
 
 
 def check(cards, logs):
-    towers = []
+    towers, air = [], Air(cards)
     try:
         for card in cards[:2]:
             towers.append(Tower(card, logs))
             if not right(towers[-1].channel, f"{card.name} is an access point", read(towers[-1].log)[-300:]):
                 return
         print("       channels " + " and ".join(t.channel[1] for t in towers), flush=True)
-        stays(cards[2], logs, *towers)
-        moves(cards[2], logs, *towers)
+        stays(air, cards[2], logs, *towers)
+        moves(air, cards[2], logs, *towers)
     finally:
         for t in towers:
             t.end()

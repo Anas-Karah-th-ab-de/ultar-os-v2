@@ -28,6 +28,22 @@ Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel
 Antwortet ein NVMe-, AHCI- oder xHCI-Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird
 (QEMU, 24.12.2026). Für HDA und Netzkarten fehlt das noch (OFFEN-PLAN 7.18).
 
+## WLAN (Intel BE200)
+
+Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,
+Kennwörter und Schlüssel entscheidet `ultar-netd` über nl80211. Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte
+belegt sind; jeder hat einen Entwicklerschalter:
+
+| Schalter | Wirkung | Belegt mit |
+|---|---|---|
+| `developer.wifi_hotspot` | die Karte ist Zugangspunkt für „Internet teilen“ | Linux: `tools/geraet-netz/zugangspunkt-hwsim.py` (25.12.2026) |
+| `developer.wifi_roaming` | Wechsel zum besseren Zugangspunkt desselben Netzes | Linux: `tools/geraet-netz/wechsel-hwsim.py` (25.12.2026) |
+| `developer.wifi_power_save` | die Station schläft zwischen den Baken | Tests an der nachgebildeten Karte |
+| `developer.wifi_country` | Kanäle und Breite nach dem Land, das die Firmware nennt | Tests an der nachgebildeten Karte |
+
+802.11ax wird nur gelesen (`/sys/kernel/ultar/wlan` nennt, was ein Zugangspunkt böte), nicht genutzt: Die Befehle der Firmware dafür sind mit
+dieser Karte noch nicht aufgezeichnet. Am Gerät prüft `tools/geraet-netz/netz-geraet.sh`.
+
 ## Einen Treiber bauen
 
 1. Gerätelogik als eigenes Crate ohne `unsafe` unter `drivers/kernel/<name>`, mit Tests auf dem Host.

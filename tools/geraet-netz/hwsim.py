@@ -9,12 +9,16 @@ import socket
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 
-MODULE = "mac80211_hwsim"
-NEW_RADIO, REG_CUSTOM_REG, DESTROY_ON_CLOSE = 4, 12, 16  # HWSIM_CMD_NEW_RADIO, HWSIM_ATTR_…
+MODULE, FAMILY = "mac80211_hwsim", "MAC80211_HWSIM"
+REGISTER, FRAME, SENT, NEW_RADIO = 1, 2, 3, 4  # HWSIM_CMD_REGISTER, …_FRAME, …_TX_INFO_FRAME, …_NEW_RADIO
+RECEIVER, SENDER, BYTES, FLAGS, RATE, SIGNAL, TRIES, COOKIE = range(1, 9)  # HWSIM_ATTR_…
+REG_CUSTOM_REG, DESTROY_ON_CLOSE, FREQ = 12, 16, 19
+RECEIPT = 1 << 2  # HWSIM_TX_STAT_ACK
 GET_INTERFACE, GET_SCAN, SET_WIPHY_NETNS = 5, 32, 49  # NL80211_CMD_…
-WIPHY, IFINDEX, IFNAME, BSS, PID = 1, 3, 4, 47, 82  # NL80211_ATTR_…
+WIPHY, IFINDEX, IFNAME, MAC, BSS, PID = 1, 3, 4, 6, 47, 82  # NL80211_ATTR_…
 wrong = []
 
 
@@ -46,11 +50,14 @@ class Genl:
         self.s.bind((0, 0))
         self.n = 0
 
-    def call(self, family, command, more=b"", version=1, flags=5):
-        """The attributes of every answer (`flags`: 5 a request with a receipt, 0x301 a list)."""
+    def send(self, family, command, more=b"", version=1, flags=1):
         self.n += 1
         body = struct.pack("BBH", command, version, 0) + more
         self.s.send(struct.pack("IHHII", 16 + len(body), family, flags, self.n, 0) + body)
+
+    def call(self, family, command, more=b"", version=1, flags=5):
+        """The attributes of every answer (`flags`: 5 a request with a receipt, 0x301 a list)."""
+        self.send(family, command, more, version, flags)
         answers = []
         while True:
             d, at = self.s.recv(65536), 0
@@ -68,14 +75,14 @@ class Genl:
         return struct.unpack("H", self.call(16, 3, attr(2, name.encode() + b"\0"), 2)[0][1])[0]
 
     def cards(self):
-        """Name, number and index of every Wi-Fi card of this namespace."""
+        """Name, number, index and address of every Wi-Fi card of this namespace."""
         found = self.call(self.family("nl80211"), GET_INTERFACE, flags=0x301)
         word = lambda a, kind: struct.unpack("I", a[kind])[0]  # noqa: E731
-        return sorted((a[IFNAME].rstrip(b"\0").decode(), word(a, WIPHY), word(a, IFINDEX)) for a in found if IFNAME in a)
+        return sorted((a[IFNAME].rstrip(b"\0").decode(), word(a, WIPHY), word(a, IFINDEX), a[MAC]) for a in found if IFNAME in a)
 
     def heard(self):
         """The networks a card of this namespace found last: signal (dBm), MHz and elements by access point."""
-        (_, _, index), = self.cards()
+        (_, _, index, _), = self.cards()
         found = self.call(self.family("nl80211"), GET_SCAN, attr(IFINDEX, struct.pack("I", index)), flags=0x301)
         all_ = [attrs(a[BSS]) for a in found if BSS in a]
         return {b[1].hex(":"): (struct.unpack("i", b[7])[0] / 100, struct.unpack("I", b[2])[0], b.get(6, b"")) for b in all_}
@@ -84,8 +91,8 @@ class Genl:
 class Card:
     """A card in a namespace of its own: that of this process, or of a process that only sleeps."""
 
-    def __init__(self, name, number, holder=None):
-        self.name, self.number, self.holder = name, number, holder
+    def __init__(self, name, mac, holder=None):
+        self.name, self.mac, self.holder = name, mac.hex(":"), holder
         self.inside = ["nsenter", "-t", str(holder.pid), "-n"] if holder else []
 
     def run(self, *command):
@@ -95,11 +102,6 @@ class Card:
         """A program there; what it says goes to the file `log`."""
         with open(log, "w", encoding="utf-8") as out:
             return subprocess.Popen([*self.inside, *command], stdout=out, stderr=out)
-
-    def loud(self, dbm):
-        """How strong everybody hears it."""
-        with open(f"/sys/kernel/debug/ieee80211/phy{self.number}/hwsim/rx_rssi", "w", encoding="ascii") as f:
-            f.write(str(dbm))
 
     def heard(self):
         """[`Genl.heard`] of this card."""
@@ -111,6 +113,49 @@ class Card:
                 return Genl().heard()
             finally:
                 os.setns(mine.fileno(), os.CLONE_NEWNET)
+
+
+class Air(threading.Thread):
+    """Carries the frames from card to card, as `wmediumd` does: how strong the others hear a card (dBm) is set while it runs;
+    `None`: not at all. In the namespace the cards were made in."""
+
+    def __init__(self, cards):
+        super().__init__(daemon=True)
+        # (the module names a card by its second address: the first with one bit more)
+        self.key = {c: bytes([int(c.mac[:2], 16) | 0x40]) + bytes.fromhex(c.mac.replace(":", ""))[1:] for c in cards}
+        self.heard_at = {k: -50 for k in self.key.values()}
+        self.link = Genl()
+        self.link.s.setsockopt(socket.SOL_SOCKET, 33, 1 << 23)  # SO_RCVBUFFORCE
+        self.family = self.link.family(FAMILY)
+        self.link.call(self.family, REGISTER)
+        self.start()
+
+    def loud(self, card, dbm):
+        self.heard_at[self.key[card]] = dbm
+
+    def carry(self, a):
+        sender, frame, dbm = a[SENDER], a[BYTES], self.heard_at.get(a[SENDER])
+        flags = struct.unpack("I", a[FLAGS])[0]
+        for card, its in self.heard_at.items():
+            if card != sender and dbm is not None and its is not None:
+                what = attr(RECEIVER, card) + attr(BYTES, frame) + attr(RATE, bytes(4)) + attr(SIGNAL, struct.pack("i", dbm))
+                self.link.send(self.family, FRAME, what + attr(FREQ, a[FREQ]))
+                if frame[5:10] == card[1:] and frame[4] | 0x40 == card[0]:
+                    flags |= RECEIPT
+        done = attr(SENDER, sender) + attr(FLAGS, struct.pack("I", flags)) + attr(COOKIE, a[COOKIE]) + attr(TRIES, a[TRIES])
+        self.link.send(self.family, SENT, done + attr(SIGNAL, struct.pack("i", dbm or -100)))
+
+    def run(self):
+        while True:
+            try:
+                d, at = self.link.s.recv(1 << 17), 0
+            except OSError:  # (more at once than the socket takes)
+                continue
+            while at < len(d):
+                size, kind = struct.unpack_from("IH", d, at)
+                if kind == self.family and d[at + 16] == FRAME:
+                    self.carry(attrs(d[at + 20:at + size]))
+                at += size + 3 & ~3
 
 
 def run(*command, **more):
@@ -142,16 +187,16 @@ def make(count, rules):
     air = Genl()
     more = attr(DESTROY_ON_CLOSE) + (b"" if rules is None else attr(REG_CUSTOM_REG, struct.pack("I", rules)))
     for _ in range(count):
-        air.call(air.family("MAC80211_HWSIM"), NEW_RADIO, more)
+        air.call(air.family(FAMILY), NEW_RADIO, more)
     time.sleep(1)
     cards = []
-    for name, number, _ in air.cards():
+    for name, number, _, mac in air.cards():
         holder = subprocess.Popen(["unshare", "-n", "sleep", "900"]) if cards else None
         if holder:
             time.sleep(1)
             to = attr(WIPHY, struct.pack("I", number)) + attr(PID, struct.pack("I", holder.pid))
             air.call(air.family("nl80211"), SET_WIPHY_NETNS, to)
-        cards.append(Card(name, number, holder))
+        cards.append(Card(name, mac, holder))
     for c in cards:
         for name in ("lo", c.name):
             c.run("ip", "link", "set", name, "up").check_returncode()

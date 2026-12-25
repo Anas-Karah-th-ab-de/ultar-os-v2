@@ -50,6 +50,8 @@ Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich a
   und Netzsperre der Zellen gelten für beide Protokolle, weil alle Stellen denselben Adresstyp `Ip` verlangen.
 - **VPN:** `ultar-vpnd` spricht WireGuard. Bei einem vollen Tunnel lässt der Kern nur den Tunnel, den Server und das eigene Netz hinaus.
   Die Sperre bleibt, wenn der Dienst abstürzt; nur „VPN aus“ oder das Löschen des Tunnels öffnet sie. Vor dem Start des Netzdienstes gilt sie nicht.
+- **Netz ringsum:** Eine App mit „nur Internet“ erreicht nichts, was am Netz einer Karte hängt, auch dann nicht, wenn dort öffentliche
+  Adressen vergeben sind (bei IPv6 der Normalfall). Hinter dem Router beginnt das Internet (`isolation/net.rs`, `zell-netz-e2e.sh`).
 
 ## Verhalten bei einem Kernstopp
 
