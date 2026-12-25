@@ -92,18 +92,29 @@ klick =Kirschbaum
 warte Rechtschreibprüfung beendet :: 30
 taste strg+s
 root? ^Der Kirschbaum steht im Garten.$ :: f=/data/ultar/areas/documents/personen-wort.txt; for i in $(seq 20); do grep -q Kirschbaum $f && break; sleep 1; done; cat $f
-# ein einziges Strg+Z nimmt es zurück
-taste strg+z
+# ein einziges Strg+Z nimmt es zurück (`taste` nennt die Tasten nach US-Lage: Z liegt dort, wo auf Deutsch Y ist)
+taste strg+y
 taste strg+s
 root? ^Der Kirschbbaum steht im Garten.$ :: f=/data/ultar/areas/documents/personen-wort.txt; for i in $(seq 20); do grep -q Kirschbbaum $f && break; sleep 1; done; cat $f
 
 == 1.6b Zwei Personen, Konto entfernen
 anmelden
 root! test -s /data/ultar/personen-probe/eins || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+root? ^nicht da$ :: ls /data/ultar/people 2>/dev/null | grep -qx zweite && echo "das Konto zweite gibt es schon: erst entfernen" || echo nicht da
 oeffne settings://users
 warte Benutzer dieses Geräts :: 60
-foto benutzer
 klick Benutzer hinzufügen
-pause 2
-foto neu
+warte Kennwort wiederholen :: 30
+text zweite
+klick =Kennwort @100,30
+text Quitte7-Regal-Moos
+klick Kennwort wiederholen @0,30
+text Quitte7-Regal-Moos
+klick =Benutzer hinzufügen #-1
+warte Verwalter-Berechtigung nötig :: 60
+foto frage
+kennwort
+pause 5
+foto angelegt
 lies
+root ls -la /data/ultar/people /data/ultar/accounts 2>/dev/null; ls /data/ultar | tr '\n' ' '
