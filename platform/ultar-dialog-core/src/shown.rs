@@ -13,7 +13,6 @@ use serde_json::{Map, Value};
 use ultar_bus::doc_service::decoded;
 use ultar_bus::messages::sysdialog::{ActionSubject, Authenticate, ACTION_KEY_PREFIX};
 use ultar_bus::messages::volumes::{Mounted, VolumesState};
-use ultar_bus::messages::volumes_names::called;
 use ultar_bus::{Text, TextArg};
 use ultar_i18n::unseen::is_plain_name;
 use ultar_i18n::Translator;
@@ -44,7 +43,8 @@ const AREAS: [&str; 8] = [
 pub type Say<'a> = &'a dyn Fn(&Text) -> String;
 
 /// What the drives are called in the person's language, by what the drive service told last. The
-/// dialog never waits for that service: a drive it has not told of is just a USB drive.
+/// dialog never waits for that service: a drive it has not told of is just a drive of its kind
+/// ("USB drive").
 #[derive(Clone, Copy)]
 pub struct Drives<'a> {
     /// What it told.
@@ -54,14 +54,10 @@ pub struct Drives<'a> {
 }
 
 impl Drives<'_> {
-    /// The drive an argument `drive` means: by its id, or by its folder.
-    fn meant(self, which: &str) -> String {
-        called(meant(self.told, which), self.tr)
+    /// The drive with the folder or the id `which`.
+    fn called(self, which: &str) -> String {
+        self.told.called(which, self.tr)
     }
-}
-
-fn meant<'a>(told: &'a VolumesState, which: &str) -> Option<&'a Mounted> {
-    told.with_id(which).or_else(|| told.at(which))
 }
 
 /// The drives the words for `subject` name, as `told` knows them.
@@ -70,12 +66,12 @@ pub(crate) fn named<'a>(
     told: &'a VolumesState,
 ) -> Vec<Option<&'a Mounted>> {
     let one = |(name, value): &(String, String)| match name.as_str() {
-        "drive" => Some(meant(told, value)),
+        "drive" => Some(told.meant(value)),
         name if PLACES.contains(&name) => {
             let mut parts = value.strip_prefix("files://")?.split('/');
             let on_a_drive = parts.next() == Some(DRIVES);
             let folder = parts.find(|part| on_a_drive && !part.is_empty())?;
-            Some(told.at(&decoded(folder)?))
+            Some(told.meant(&decoded(folder)?))
         }
         _ => None,
     };
@@ -99,7 +95,7 @@ pub fn shown(subject: &ActionSubject, drives: Drives<'_>, say: Say<'_>) -> Text 
     for ((name, _), arg) in subject.args.iter().zip(&mut text.args) {
         if let TextArg::Verbatim(value) = arg {
             let known = match name.as_str() {
-                "drive" => Some(drives.meant(value)),
+                "drive" => Some(drives.called(value)),
                 name if PLACES.contains(&name) => way(value, drives, say),
                 _ => None,
             };
@@ -142,7 +138,7 @@ fn way(address: &str, drives: Drives<'_>, say: Say<'_>) -> Option<String> {
             return None;
         }
         if area == DRIVES && depth == 0 {
-            name = called(drives.told.at(&name), drives.tr);
+            name = drives.called(&name);
         }
         out.push_str(" › ");
         out.push_str(&name);

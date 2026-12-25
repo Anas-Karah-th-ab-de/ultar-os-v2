@@ -38,7 +38,7 @@ pub fn place_text(path: &str, drives: &[Drive], tr: &Translator) -> String {
             *folder = match drive {
                 Some(d) => drive_name(d.kind.word(), &d.name, d.total_bytes, tr),
                 // (pulled out: it is just a drive)
-                None => some_drive(tr),
+                None => some_drive(folder, tr),
             };
         }
     } else if let Some(rest) = path.strip_prefix(LABELLED) {

@@ -255,7 +255,8 @@ fn a_drive_is_called_as_the_person_knows_it() {
     let unknown = "agent.action.file_open[Speicher › USB drive › Fotos › a.pdf|]";
     assert_eq!(open(Vec::new(), file), unknown);
     let other = "files://removable/sd0-8192/Fotos/a.pdf";
-    assert_eq!(open(vec![stick("URLAUB")], other), unknown);
+    let card = "agent.action.file_open[Speicher › Memory card › Fotos › a.pdf|]";
+    assert_eq!(open(vec![stick("URLAUB")], other), card);
     // only the first folder of the area is a drive
     let folder = open(vec![stick("URLAUB")], "files://documents/usb0-2048/a.pdf");
     let own = "agent.action.file_open[Dokumente › usb0-2048 › a.pdf|]";

@@ -6,7 +6,6 @@ use crate::action::Target;
 use crate::kind::{kind_key, COLUMNS};
 use crate::place::{Entry, MAX_ENTRIES};
 use crate::state::State;
-use ultar_bus::messages::volumes_names::called;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -75,7 +74,7 @@ pub fn header(
 
 /// The drive in the folder `name`, as the person knows it.
 fn drive_label(ui: &Ui, s: &State, name: &str) -> Label {
-    Label::data(&called(s.drives.at(name), ui.translator()))
+    Label::data(&s.drives.called(name, ui.translator()))
 }
 
 fn between(ui: &mut Ui, row: NodeId) -> Result<(), UiError> {

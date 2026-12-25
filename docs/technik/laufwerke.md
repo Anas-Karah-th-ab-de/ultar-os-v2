@@ -27,7 +27,7 @@ Der Kern benennt den Ordner eines Laufwerks und die Platten selbst (`usb0-2048`,
 | Bekannt ist | Name | Stelle |
 |---|---|---|
 | Art, Name, Größe | der Name vom Formatieren, sonst Art und Größe: „USB-Speicher 32,0 GB“ | `ultar-i18n`, `units::drive_name` |
-| nur Ordner, Adresse oder Kennung | nachgeschlagen in `volumes.state`; ein unbekanntes heißt „USB-Speicher“ | `ultar-bus`, `messages/volumes_names.rs` |
+| nur Ordner, Adresse oder Kennung | nachgeschlagen in `volumes.state`; ein unbekanntes heißt nach seiner Art, meist „USB-Speicher“ | `ultar-bus`, `messages/volumes_names.rs` |
 | nur der Name der ganzen Platte (Aufgaben, Einrichtung) | die Art, bei mehreren mit Nummer: „Festplatte 2“ | ebenda, `disks_called` |
 
 - **Systemdialog:** Er hört `volumes.state` mit (nur lesen) und wartet nie auf den Dienst. Kommt der Name erst nach der Frage, wird sie neu

@@ -104,7 +104,7 @@ fn a_drive_has_the_name_the_person_knows() {
     let kernels = |said: &str| ["usb0", "sd0", "nvme"].iter().any(|k| said.contains(k));
     let list = said(&mut ui);
     // (the card came after the window: it is just a drive)
-    for name in ["URLAUB", "USB drive"] {
+    for name in ["URLAUB", "Memory card"] {
         assert!(list.contains(name), "{name}: {list}");
     }
     assert!(!kernels(&list) && !list.contains("ULTAR-EFI"), "{list}");

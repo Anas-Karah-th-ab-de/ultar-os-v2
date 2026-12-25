@@ -264,8 +264,9 @@ fn a_place_on_a_drive_reads_as_the_drives_name() {
         ("/media/usb0-2048/2026/Mai", "FOTOS › 2026 › Mai"),
         ("/media/usb0-2048", "FOTOS"),
         ("/media/nvme0n1-2048/llm", "Festplatte 32,0 GB › llm"),
-        // pulled out
+        // pulled out, or not told of
         ("/media/usb1-2048/llm", "USB-Speicher › llm"),
+        ("/media/nvme1n1-2048/llm", "Festplatte › llm"),
     ] {
         assert_eq!(place_text(path, &drives, &tr), shown, "{path}");
     }

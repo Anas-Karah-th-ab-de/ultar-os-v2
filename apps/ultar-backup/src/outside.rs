@@ -174,11 +174,12 @@ impl Known {
     }
 
     /// What the drive in the folder `root` is called. Its folder has the kernel's name, which says
-    /// nothing: a drive nobody told of is just a drive.
+    /// nothing: a drive nobody told of is just a drive of its kind.
     pub fn called(&self, root: &Path, tr: &Translator) -> String {
+        let folder = || root.file_name().unwrap_or_default().to_string_lossy();
         match self.drive(root) {
             Some(d) => drive_name(d.kind, &d.label, d.bytes, tr),
-            None => some_drive(tr),
+            None => some_drive(&folder(), tr),
         }
     }
 }
@@ -232,6 +233,6 @@ mod tests {
         let called = |folder: &str| known.called(Path::new(folder), &tr);
         assert_eq!(called("/areas/removable/sdb1"), "USB drive 32.0 GB");
         assert_eq!(called("/areas/removable/FOTOS"), "FOTOS");
-        assert_eq!(called("/areas/removable/nvme0n1-2048"), "USB drive");
+        assert_eq!(called("/areas/removable/nvme0n1-2048"), "Disk");
     }
 }

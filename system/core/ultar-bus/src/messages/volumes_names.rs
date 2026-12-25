@@ -12,10 +12,33 @@ use ultar_i18n::numbers::format_uint;
 use ultar_i18n::units::drive_name;
 use ultar_i18n::Translator;
 
-/// What a drive is called that nobody tells of: it was pulled out, or the drive service has not
-/// spoken yet.
-pub fn some_drive(tr: &Translator) -> String {
-    drive_name(DriveKind::Usb.word(), "", 0, tr)
+/// What kind a whole disk is by the name its driver in the Ultar kernel gave it: `usb0`, `ext0`
+/// (put in while the system ran), `sd0`; `nvme0n1`, `sata0` and every other name is built in.
+fn kind_of_disk(name: &str) -> DriveKind {
+    let numbered = |stem: &str| {
+        let number = name.strip_prefix(stem).unwrap_or_default();
+        !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+    };
+    match () {
+        () if numbered("usb") || numbered("ext") => DriveKind::Usb,
+        () if numbered("sd") => DriveKind::Card,
+        () => DriveKind::Disk,
+    }
+}
+
+/// What kind the drive in `folder` is as far as the folder tells: `<disk>-<first sector>` is the
+/// kernel's word for a partition. Anything else is a USB drive, that is what people put in.
+pub fn kind_in(folder: &str) -> DriveKind {
+    match folder.rsplit_once('-') {
+        Some((disk, first)) if first.parse::<u64>().is_ok() => kind_of_disk(disk),
+        _ => DriveKind::Usb,
+    }
+}
+
+/// What the drive in `folder` is called when nobody tells of it: it was pulled out, or the drive
+/// service has not spoken yet.
+pub fn some_drive(folder: &str, tr: &Translator) -> String {
+    drive_name(kind_in(folder).word(), "", 0, tr)
 }
 
 impl Mounted {
@@ -32,10 +55,15 @@ impl Mounted {
     }
 }
 
+/// The folder below `/media` in the id of a drive the Ultar kernel mounted itself.
+fn folder_in(id: &str) -> Option<&str> {
+    id.strip_prefix("kern:")
+}
+
 impl Space {
     /// The folder below `/media` its files are in, where the Ultar kernel mounted it itself.
     pub fn folder(&self) -> Option<&str> {
-        self.id.strip_prefix("kern:")
+        folder_in(&self.id)
     }
 }
 
@@ -51,28 +79,18 @@ impl VolumesState {
         self.boot.iter().any(|drive| drive.folder() == folder)
     }
 
-    /// The person's drive with this id ([`Mounted::id`]).
-    pub fn with_id(&self, id: &str) -> Option<&Mounted> {
-        self.mounted.iter().find(|drive| drive.id == id)
+    /// The person's drive that `which` means: its folder, or its id ([`Mounted::id`]).
+    pub fn meant(&self, which: &str) -> Option<&Mounted> {
+        let by_id = || self.mounted.iter().find(|drive| drive.id == which);
+        self.at(which).or_else(by_id)
     }
-}
 
-/// What `drive` is called; `None` is one nobody tells of ([`some_drive`]).
-pub fn called(drive: Option<&Mounted>, tr: &Translator) -> String {
-    drive.map_or_else(|| some_drive(tr), |drive| drive.called(tr))
-}
-
-/// What kind a whole disk is by the name its driver in the Ultar kernel gave it: `usb0`, `ext0`
-/// (put in while the system ran), `sd0`; `nvme0n1`, `sata0` and every other name is built in.
-fn kind_of_disk(name: &str) -> DriveKind {
-    let numbered = |stem: &str| {
-        let number = name.strip_prefix(stem).unwrap_or_default();
-        !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
-    };
-    match () {
-        () if numbered("usb") || numbered("ext") => DriveKind::Usb,
-        () if numbered("sd") => DriveKind::Card,
-        () => DriveKind::Disk,
+    /// What the drive is called that `which` means (its folder or its id).
+    pub fn called(&self, which: &str, tr: &Translator) -> String {
+        match self.meant(which) {
+            Some(drive) => drive.called(tr),
+            None => some_drive(folder_in(which).unwrap_or(which), tr),
+        }
     }
 }
 
@@ -121,20 +139,28 @@ mod tests {
             ..VolumesState::default()
         };
         let tr = Translator::new(Lang::En);
-        let name = |folder: &str| called(state.at(folder), &tr);
+        let name = |which: &str| state.called(which, &tr);
         assert_eq!(name("usb0-2048"), "FOTOS");
         assert_eq!(name("sd0-8192"), "Memory card 32.0 GB");
         assert_eq!(name("nvme0n1-2048"), "Disk 32.0 GB");
         // pulled out, never told of, or nothing of the person's
-        for other in ["usb7-0", "usb0-34", "usb0", ""] {
-            assert_eq!(name(other), "USB drive", "{other}");
+        for (other, kind) in [
+            ("usb7-0", "USB drive"),
+            ("usb0-34", "USB drive"),
+            ("sd3-8192", "Memory card"),
+            ("nvme1n1-2048", "Disk"),
+            ("kern:nvme1n1-2048", "Disk"),
+            ("KM-USB", "USB drive"),
+            ("sdb1", "USB drive"),
+            ("", "USB drive"),
+        ] {
+            assert_eq!(name(other), kind, "{other}");
         }
         let starts = |folder: &str| state.starts_from(folder);
         assert!(starts("usb0-34") && !starts("usb0-2048") && !starts("usb7-0"));
         // the id is another word for it (`volumes.eject`)
-        let card = called(state.with_id("kern:sd0-8192"), &tr);
-        assert_eq!(card, "Memory card 32.0 GB");
-        assert!(state.with_id("sd0-8192").is_none() && state.at("kern:sd0-8192").is_none());
+        assert_eq!(name("kern:sd0-8192"), "Memory card 32.0 GB");
+        assert!(state.meant("kern:sd0-8192").is_some() && state.at("kern:sd0-8192").is_none());
     }
 
     #[test]

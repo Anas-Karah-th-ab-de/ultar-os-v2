@@ -6,10 +6,11 @@ use super::SystemBackend;
 use crate::source::{find_sources, FoundSource, OnDrive};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::volumes::VolumesState;
+use ultar_bus::messages::volumes_names::kind_in;
 use ultar_bus::Client;
 
 /// Longest wait for the drive service, which tells of a drive a moment after it is mounted. The
-/// sources are shown without its word too, each as some USB drive.
+/// sources are shown without its word too, each as some drive of its kind.
 const PATIENCE: Duration = Duration::from_secs(1);
 
 fn folder(source: &FoundSource) -> &str {
@@ -42,13 +43,17 @@ fn named(found: Vec<FoundSource>, told: &VolumesState) -> Vec<FoundSource> {
         if told.starts_from(folder(&source)) {
             return None;
         }
-        if let Some(drive) = told.at(folder(&source)) {
-            source.drive = OnDrive {
+        source.drive = match told.at(folder(&source)) {
+            Some(drive) => OnDrive {
                 kind: drive.kind.word(),
                 label: drive.label.clone(),
                 bytes: drive.size_bytes,
-            };
-        }
+            },
+            None => OnDrive {
+                kind: kind_in(folder(&source)).word(),
+                ..OnDrive::default()
+            },
+        };
         Some(source)
     };
     found.into_iter().filter_map(one).collect()
