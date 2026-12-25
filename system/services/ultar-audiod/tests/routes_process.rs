@@ -280,5 +280,6 @@ fn a_microphone_records_as_soon_as_it_is_plugged_in() {
     let sound = 5_000i16.to_le_bytes().repeat(2 * 48_000 * 30);
     std::fs::write(b.node.with_file_name("mic-usb0"), sound).unwrap();
     in_use("mic0", || b.ask(&Inputs {}).inputs);
-    assert!(recorded(&b), "the new microphone");
+    // (the service looks for new cards every five seconds)
+    assert!(wait_until(WAIT, || recorded(&b)), "the new microphone");
 }
