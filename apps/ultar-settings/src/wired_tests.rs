@@ -79,6 +79,8 @@ const TAKING_EFFECT: &[&str] = &[
     "storage.automount",
     "storage.clean_downloads",
     "storage.clean_downloads_days",
+    // the mesh: what the person's other devices call this one
+    "sharing.device_name",
     // the lock screen, the account, session and call services and this app
     "users.list_on_login",
     "users.new_kind",

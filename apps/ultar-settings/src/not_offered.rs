@@ -134,10 +134,6 @@ pub const NOT_OFFERED: &[(&str, &str)] = &[
     ),
     // sharing with others: the person's own devices are the mesh page's
     (
-        "sharing.device_name",
-        "nothing announces the device to strangers",
-    ),
-    (
         "sharing.visible",
         "nothing announces the device to strangers",
     ),
