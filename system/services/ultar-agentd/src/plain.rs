@@ -4,6 +4,7 @@
 //! expected stays as it is.
 
 use crate::memory::{NOTES_HEAD, TASKS_HEAD};
+use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::{Text, TextArg};
 
 fn text(key: &str, args: Vec<String>) -> Text {
@@ -37,6 +38,21 @@ fn battery(told: &str) -> Option<Text> {
 
 /// How the device's own storage begins in what `storage` tells the model.
 const OWN: &str = "this device: ";
+/// What a drive without a label is called: for the model, and the word for the person.
+const KINDS: [(DriveKind, &str, &str); 3] = [
+    (DriveKind::Usb, "USB drive", "drive.usb.plain"),
+    (DriveKind::Card, "memory card", "drive.card.plain"),
+    (DriveKind::Disk, "built-in disk", "drive.disk.plain"),
+];
+/// How many drives without a label an answer calls by their word (the texts have a place for
+/// each, and one for what stands around them).
+const WORDS: usize = 4;
+
+/// The name of a drive without a label, for the model.
+pub fn kind_name(kind: DriveKind) -> &'static str {
+    let known = KINDS.iter().find(|(k, ..)| *k == kind);
+    known.map_or("", |(_, name, _)| name)
+}
 
 /// One place of the storage, as the volume service and the drive's mount name it.
 pub struct Place {
@@ -75,9 +91,9 @@ fn storage(told: &str) -> Option<Text> {
     let room = |text: &str| {
         let (free, total) = text.strip_suffix(" GB free")?.split_once(" of ")?;
         let (free, total): (u64, u64) = (free.parse().ok()?, total.parse().ok()?);
-        Some(vec![free.to_string(), total.to_string()])
+        Some([free.to_string(), total.to_string()])
     };
-    let (mut own, mut drives) = (None, Vec::new());
+    let (mut own, mut drives) = (None, vec![TextArg::Verbatim(String::new())]);
     for place in told.split("; ") {
         if let Some(text) = place.strip_prefix(OWN) {
             own = Some(room(text)?);
@@ -86,18 +102,39 @@ fn storage(told: &str) -> Option<Text> {
         let (which, text) = place.strip_prefix("drive ")?.rsplit_once(": ")?;
         let which = which.split(", its files: ").next()?;
         let (_, name) = which.split_once(' ')?;
-        drives.push(format!("{name}: {} / {} GB", room(text)?[0], room(text)?[1]));
+        let [free, total] = room(text)?;
+        add_drive(&mut drives, name, &format!(": {free} / {total} GB"));
     }
-    let drives = drives.join("\n");
-    Some(match (own, drives.is_empty()) {
-        (Some(own), true) => text("agent.tells.storage_own", own),
-        (Some(mut own), false) => {
-            own.push(drives);
-            text("agent.tells.storage_all", own)
-        }
-        (None, false) => text("agent.tells.storage", vec![drives]),
+    let none = drives.len() == 1 && matches!(&drives[0], TextArg::Verbatim(s) if s.is_empty());
+    drives.resize(2 * WORDS + 1, TextArg::Verbatim(String::new()));
+    let (key, room, drives) = match (own, none) {
+        (Some(own), true) => ("agent.tells.storage_own", own.to_vec(), Vec::new()),
+        (Some(own), false) => ("agent.tells.storage_all", own.to_vec(), drives),
+        (None, false) => ("agent.tells.storage", Vec::new(), drives),
         (None, true) => return None,
-    })
+    };
+    Some(drives.into_iter().fold(text(key, room), Text::with))
+}
+
+/// One more line of the drives: a label is data, a drive without one is called by what it is,
+/// in the person's language. In `drives` data and words take turns.
+fn add_drive(drives: &mut Vec<TextArg>, name: &str, room: &str) {
+    let first = drives.len() == 1 && matches!(&drives[0], TextArg::Verbatim(s) if s.is_empty());
+    let line = if first { "" } else { "\n" };
+    let word = KINDS.iter().find(|(_, called, _)| *called == name);
+    let word = word.filter(|_| drives.len() < 2 * WORDS + 1);
+    let mut say = |words: &str| {
+        if let Some(TextArg::Verbatim(last)) = drives.last_mut() {
+            last.push_str(words);
+        }
+    };
+    let Some((.., key)) = word else {
+        say(&format!("{line}{name}{room}"));
+        return;
+    };
+    say(line);
+    drives.push(TextArg::Key((*key).to_owned()));
+    drives.push(TextArg::Verbatim(room.to_owned()));
 }
 
 /// `<id> = <name> (connected)`, by `; `.
@@ -183,8 +220,67 @@ mod tests {
         let told = storage_told(&[own, stick, card]);
         assert!(told.contains("sdb1") && told.contains("files://removable/MEIN%3A%20STICK/"));
         let shown = "MEIN: STICK: 3 / 8 GB\nKARTE: 1 / 2 GB";
-        assert_eq!(read("storage", &told), expect("storage_all", &["851", "936", shown]));
+        let mut args = vec!["851", "936", shown];
+        args.resize(11, "");
+        assert_eq!(read("storage", &told), expect("storage_all", &args));
         assert_eq!(said("storage", ""), None);
+    }
+
+    /// A drive without a label is called by what it is – English for the model, for the person in
+    /// their language, in every language that is built in.
+    #[test]
+    fn a_drive_without_a_label_is_named_in_the_persons_language() {
+        let place = |id: &str, name: &str, room| Place {
+            id: id.into(),
+            name: name.into(),
+            address: String::new(),
+            room,
+        };
+        let told = storage_told(&[
+            place("", "", (851, 936)),
+            place("sdb1", kind_name(DriveKind::Usb), (3, 8)),
+            place("sdc1", "FOTOS", (5, 9)),
+            place("mmc1", kind_name(DriveKind::Card), (1, 2)),
+        ]);
+        assert!(told.contains("drive sdb1 USB drive: 3 of 8 GB free"), "{told}");
+        let said = said("storage", &told).unwrap();
+        for (lang, usb, card) in [
+            ("ar", "ذاكرة USB", "بطاقة ذاكرة"),
+            ("en", "USB drive", "Memory card"),
+        ] {
+            let shown = shown(&said, lang);
+            for line in [
+                format!("{usb}: 3 / 8 GB"),
+                "FOTOS: 5 / 9 GB".to_owned(),
+                format!("{card}: 1 / 2 GB"),
+            ] {
+                assert!(shown.lines().any(|l| l.trim() == line), "{lang}: {shown}");
+            }
+            assert!(shown.contains("851") && !shown.contains("{arg"), "{shown}");
+        }
+        // more drives than the texts have places for: the rest keeps the words of the model
+        let many: Vec<Place> = (0..6).map(|_| place("a", "USB drive", (1, 2))).collect();
+        let many = super::said("storage", &storage_told(&many)).unwrap();
+        assert_eq!(many.args.len(), 9);
+        assert_eq!(shown(&many, "ar").matches(": 1 / 2 GB").count(), 6);
+    }
+
+    /// `text` as a surface shows it.
+    fn shown(text: &Text, lang: &str) -> String {
+        let mut tr = ultar_i18n::Translator::new(ultar_i18n::Lang::parse(lang).unwrap());
+        tr.add_part(&ultar_bus::messages::agent::PART).unwrap();
+        let word = |arg: &TextArg| match arg {
+            TextArg::Verbatim(s) => s.clone(),
+            TextArg::Number(n) => n.to_string(),
+            TextArg::Key(key) => tr.t(key).into_owned(),
+        };
+        let args: Vec<(String, String)> = (text.args.iter().enumerate())
+            .map(|(i, arg)| (format!("arg{i}"), word(arg)))
+            .collect();
+        let args: Vec<_> = (args.iter())
+            .map(|(name, word)| (name.as_str(), ultar_i18n::Arg::Str(word)))
+            .collect();
+        tr.t_args(&text.key, &args)
     }
 
     #[test]
