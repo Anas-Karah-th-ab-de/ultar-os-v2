@@ -81,6 +81,7 @@ fn the_person_hears_of_an_end_nobody_wanted_and_of_no_other() {
     let shown = ["fault", "panic", "done", "asked", "term", "term.shell"];
     let keys: Vec<Key> = shown.into_iter().map(ui).collect();
     let (closed, never, no_cell) = (ui("closed"), ui("never"), ui("nocell"));
+    let refused = ui("refused");
     let service = runs(&d, "service", Role::Service);
     let mut now: Vec<(&str, bool)> = shown.iter().map(|app| (*app, false)).collect();
     now.push(("closed", true));
@@ -104,6 +105,8 @@ fn the_person_hears_of_an_end_nobody_wanted_and_of_no_other() {
     }
     ends(&closed, Exit::Signal(11));
     ends(&never, Exit::Code(1));
+    // it told the person itself why it did not open the file
+    ends(&refused, Exit::Code(EXIT_TOLD.into()));
     ends(&no_cell, Exit::Setup(3));
     ends(&service, Exit::Signal(11));
     let all = [
@@ -128,15 +131,19 @@ fn programs_of_other_systems_end_in_their_own_ways() {
         ("foreign.deb-bad", 3),
     ];
     let keys = shown.map(|(app, _)| runs(&d, app, Role::Ui));
-    let never = runs(&d, "foreign.exe-never", Role::Ui);
+    let never = ["foreign.exe-any", "foreign.exe-never"].map(|app| runs(&d, app, Role::Ui));
     windows(&d, &shown.map(|(app, _)| (app, false)));
     for (key, (_, code)) in keys.iter().zip(shown) {
         ended_as(&d.launcher, key, "", Exit::Code(code));
     }
-    ended_as(&d.launcher, &never, "", Exit::Code(3));
+    // (what the number says for an app of the system it does not say here)
+    for (key, code) in never.iter().zip([EXIT_TOLD.into(), 3]) {
+        ended_as(&d.launcher, key, "", Exit::Code(code));
+    }
     let all = [
         said("foreign.apk-bad", "crashed", "crashed"),
         said("foreign.deb-bad", "crashed", "crashed"),
+        said("foreign.exe-any", "not_opened", "ended"),
         said("foreign.exe-fault", "crashed", "crashed"),
         said("foreign.exe-never", "not_opened", "ended"),
     ];
