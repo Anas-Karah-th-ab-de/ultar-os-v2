@@ -51,7 +51,7 @@ root? ^1 0$ :: L=/data/ultar/ober-probe/seite.log; for i in $(seq 60); do grep -
 
 == pruefgeraet Nur am Gerät: das Prüfgerät (ESP32-S3) ist das Gegenüber (vorher wlan.txt „da“)
 anmelden
-root! grep -q '^state connected.*Ultar-Pruef-WLAN' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
+root! grep -q '^state connected' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
 root! echo pruefgeraet > /data/ultar/entwickler-heim/heimgeraet
 root? Selbst gebaut :: for i in $(seq 20); do busybox wget -q -T 5 -O - http://192.168.77.1/ && break; sleep 1; done
 
