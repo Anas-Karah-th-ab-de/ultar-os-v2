@@ -1417,14 +1417,24 @@ def stick(m, name, page_open=False):
     plug(m, name)
     if not page_open:  # (an open page notices the stick by itself)
         m.click_text("laden-bereich", "Offline sources")
-    m.pump(12)  # the page lists what the kernel mounted; the newest stick stands last
-    m.scroll(10)
+    # the newest stick stands last. Which one the page shows already is told by their number: on a loaded machine
+    # (CI 25.12.2026) it came later than twelve seconds, and the one before it was taken
+    want = [s for s in STICKS if s != "fremd"].index(name) + 1
+    end = time.time() + 90
+    while True:
+        m.pump(3)
+        m.scroll(10)
+        found = sources(m)
+        if len(found) >= want:
+            break
+        if time.time() > end:
+            raise Fehler(f"the page shows {len(found)} sources to use instead of {want}")
     m.says("laden-quelle-" + name, ["Catalogue signed and trusted"], 60)
-    use_source(m)
+    m.click(*found[0])
 
 
-def use_source(m, before_last=0):
-    """The last source of the open page is taken, or the one so many before it."""
+def sources(m):
+    """The buttons of the sources that can be used, the last one first."""
     _, png = m.picture("laden-nimm")
     w, h = m.size
     found = []
@@ -1432,6 +1442,12 @@ def use_source(m, before_last=0):
         at = screen_text.find(png, "Use this source", (0, y, w, min(h, y + 90)))
         if at and all(abs(at[1] - o[1]) > 20 for o in found):
             found.append(at)
+    return found
+
+
+def use_source(m, before_last=0):
+    """The last source of the open page is taken, or the one so many before it."""
+    found = sources(m)
     if len(found) <= before_last:
         raise Fehler(f"no source to use: {found}")
     m.click(*found[before_last])
