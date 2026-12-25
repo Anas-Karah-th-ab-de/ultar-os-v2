@@ -3,7 +3,8 @@
 # root in a shell of the device itself (developer access), an administrator signed in at the screen:
 #   sh geraet-einbau.sh bereich <linux.tar>   the Linux area of a build (make-linux-runtime.sh, packed with its owners) in
 #                                             place of the installed one; refused while programs of the person live in it.
-#                                             The area before is kept as <area>.vorher until the next time.
+#                                             The area before lies beside it (linux.old) until the service starts
+#                                             the next time and clears it away.
 #   sh geraet-einbau.sh <file …>              each file into the person's Downloads, then installed as Files does it, nothing
 #                                             allowed (`foreigninstall`, beside this script). The one thing no script can do:
 #                                             the administrator's password in the system dialog, once per file.
@@ -28,8 +29,8 @@ if [ "${1:-}" = bereich ]; then
   n="$W/linux.neu/linux"
   [ -f "$n/etc/ultar-runtime" ] && [ -f "$n/var/lib/dpkg/status" ] || ende "kein Linux-Bereich im Archiv"
   [ "$(stat -c %u "$n/usr/bin/dpkg")" = 0 ] || ende "die Dateien des Bereichs gehoeren nicht root"
-  rm -rf "$W/linux.vorher"
-  [ ! -d "$W/linux" ] || mv "$W/linux" "$W/linux.vorher" || ende "der alte Bereich bleibt"
+  rm -rf "$W/linux.old"
+  [ ! -d "$W/linux" ] || mv "$W/linux" "$W/linux.old" || ende "der alte Bereich bleibt"
   mv "$n" "$W/linux" || ende "der neue Bereich"
   rmdir "$W/linux.neu"; sync
   echo "BEREICH: $(tr '\n' ' ' <"$W/linux/etc/ultar-runtime")"

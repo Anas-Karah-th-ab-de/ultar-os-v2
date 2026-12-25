@@ -1790,13 +1790,13 @@ pub fn number(path: &str) -> u64 {
     disk_ino_links(path).map_or_else(|| crate::perm::number(path), |(ino, _)| ino)
 }
 
-/// Modification time (seconds) an ext4 keeps for the file at `path`; `None` off ext4.
+/// Modification time (seconds) an ext4 keeps for the entry at `path`; `None` off ext4.
 pub fn disk_mtime(path: &str) -> Option<u64> {
     if RAM.lock().contains_key(path) {
         return None;
     }
     let (i, rel) = ext4_at(path)?;
-    with_ext4(i, |x| x.lookup(&rel).map(|(_, inode)| u64::from(inode.mtime)))?
+    with_ext4(i, |x| x.mtime(&rel))?
 }
 
 /// ganzen Inhalt einer Datei lesen

@@ -1756,6 +1756,11 @@ impl Ext4 {
         Some((ino, le16(&raw, 0x1A)))
     }
 
+    /// Modification time (seconds) of the entry at `path`, of a link itself, not of what it names.
+    pub fn mtime(&self, path: &str) -> Option<u64> {
+        self.entry(path).map(|(_, node)| u64::from(node.mtime))
+    }
+
     /// Points the `..` entry of directory `ino` (the second entry of its first block) at `parent`.
     fn set_dotdot(&self, ino: u64, parent: u64) -> WResult<()> {
         let sb = self.sb().ok_or("Lesefehler")?;
