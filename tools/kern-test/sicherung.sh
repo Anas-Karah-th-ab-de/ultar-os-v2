@@ -44,8 +44,9 @@ sticks
 lauf "$W/alles.log" "" "$(beide alles "")"
 [ "$(grep -ac "^SICHERUNG: OK 203" "$W/alles.log")" = 2 ] || fail "not both sticks" "$W/alles.log"
 rein "after the backup"
-echo "ok    SICHERUNG: two versions, the way back and the check on FAT32 and exFAT; a flipped byte is noticed ($(
-  grep -a "^SICHERUNG: .* MB read" "$W/alles.log" | sed 's/^SICHERUNG: //' | paste -sd, | sed 's/,/, /g'))"
+gelesen=$(grep -a "^SICHERUNG: .* MB read" "$W/alles.log" | sed 's/^SICHERUNG: //' | paste -sd, | sed 's/,/, /g')
+bewegt=$(awk '/^\[usb-disk\]/ { for (i = 2; i <= NF; i++) if ($i == "KiB,") k += $(i - 1) } END { print int(k / 1024) }' "$W/alles.log")
+echo "ok    SICHERUNG: two versions, the way back and the check on FAT32 and exFAT; a flipped byte is noticed ($gelesen; the usb-disk lines tell $bewegt MB)"
 
 # the hard stop, in the middle of the fourth version of whichever stick is slower
 sticks
