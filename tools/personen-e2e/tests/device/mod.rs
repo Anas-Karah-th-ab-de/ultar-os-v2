@@ -213,8 +213,11 @@ impl Device {
     pub fn new(tag: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("personen-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for sub in ["", "run", "run/bus", "run/session", "run/log", "home", "log", "data"] {
+        for sub in ["", "run", "home", "log", "data"] {
             private(&dir.join(sub));
+        }
+        for sub in ["bus", "session", "log", "launcher"] {
+            private(&dir.join("run").join(sub));
         }
         for sub in ["auth", "settings", "accounts", "launcher", "appdata", "areas", "people"] {
             private(&dir.join("data").join(sub));
