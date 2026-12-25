@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Clippy for the code in ring 0 and before it (OFFEN-PLAN 7.36): the kernel, the loader and the crates of drivers/kernel have
 # lock files of their own, so `cargo clippy` on the workspace never saw them.
-#   kern-clippy.sh [kern] [lader] [treiber]     these parts side by side, all three when none is named
-#   kern-clippy.sh --selbsttest                 the rules with a stand-in for cargo
+#   kern-clippy.sh [kern] [lader] [treiber] [fuzz]     these parts side by side; the first three when none is named
+#   kern-clippy.sh --selbsttest                        the rules with a stand-in for cargo
 # kern: as it is shipped, as the test kernel (only there the lints for unused code are on, src/main.rs), and with every feature
 # at once, the laboratory's too. lader: the programs for the firmware, and the part the host tests; release and laboratory.
-# treiber: every folder of drivers/kernel with its tests (a new one is in by itself).
+# treiber: every folder of drivers/kernel with its tests (a new one is in by itself). fuzz: the workspace tools/fuzz, in the
+# job that builds it.
 # Everything is looked at, also after a finding; one is enough for exit 1 (build.warnings = deny, as in the job's other Clippy
 # step). Protocols: out/kern-clippy/<name>.log. Verdict line: "KERN-CLIPPY: ALLES OK (<n> runs)".
 # Needs the toolchain of rust-toolchain.toml with clippy and rust-src (the firmware's target builds core itself).
@@ -28,12 +29,13 @@ if [ "${1:-}" = --selbsttest ]; then
   soll "a finding in the test kernel only" "*/ultar-kern *--features konsole*" 1 3 "warning: a finding" kern
   soll "a finding in the loader: the other parts are looked at too" "*ultar-loader*labor*" 1 $((7 + kisten)) "FEHLER (lader)"
   soll "a finding in one driver crate" "*/nat/Cargo.toml*" 1 "$kisten" "FAIL  treiber-nat" treiber
+  soll "a finding in the fuzz targets" "*/fuzz/Cargo.toml --workspace*" 1 1 "FEHLER (fuzz)" fuzz
   soll "no such part" "none" 2 0 "no part kernel" kernel
   exit "$schlecht"
 fi
 
 [ $# -gt 0 ] || set -- kern lader treiber
-for t in "$@"; do case $t in kern | lader | treiber) ;; *) echo "kern-clippy.sh: no part $t (kern, lader, treiber)"; exit 2 ;; esac; done
+for t in "$@"; do case $t in kern | lader | treiber | fuzz) ;; *) echo "kern-clippy.sh: no part $t (kern, lader, treiber, fuzz)"; exit 2 ;; esac; done
 export ORT=${KERN_CLIPPY_ORT:-$PWD/out/kern-clippy} CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 CARGO_TERM_COLOR=never
 unset CARGO_TARGET_DIR   # each keeps its own target folder, as its builds and tests do
 rm -rf "$ORT"; mkdir -p "$ORT"
@@ -67,6 +69,7 @@ treiber() {
   printf '%s\n' drivers/kernel/*/Cargo.toml | cut -d/ -f3 \
     | xargs -P $((($(nproc) + 1) / 2)) -I{} bash -c 'lauf treiber-{} . --manifest-path drivers/kernel/{}/Cargo.toml --all-targets'
 }
+fuzz() { lauf fuzz . --manifest-path tools/fuzz/Cargo.toml --workspace --all-targets --target-dir target/fuzz-clippy; }
 
 declare -A pid; rot=()
 for t in "$@"; do "$t" > "$ORT/$t.txt" 2>&1 & pid[$t]=$!; done

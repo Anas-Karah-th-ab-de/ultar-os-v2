@@ -63,7 +63,8 @@ AREAS = (
     ("ci-qemu", ["tools/ci/bestanden.sh", "tools/ci/protokolle.sh", "tools/ci/kern-teile.sh", "tools/ci/nachweise.py",
                  "tools/ci/reste-beenden.sh"], QEMU),
     ("ci-build", ["tools/ci/bau-rechner.sh"], EVERY - QEMU),
-    ("ci-test", ["tools/ci/testlauf.sh", "tools/ci/kern-clippy.sh"], frozenset({"test"})),
+    ("ci-test", ["tools/ci/testlauf.sh"], frozenset({"test"})),
+    ("ci-clippy", ["tools/ci/kern-clippy.sh"], frozenset({"test", "fuzz"})),
     # Cargo.toml and Cargo.lock: narrowed by what differs in them (selection)
     ("cargo", ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/", ".gitattributes",
                "tools/release/VERSION", "scripts/baupfad.sh"], EVERY),
@@ -547,7 +548,7 @@ CASES = (
     ("base per job", ["tools/ci/letzter_erfolg.py"], set()),
     ("test of a CI script", ["tools/ci/test-umgebung.sh"], set()),
     ("test programs side by side", ["tools/ci/testlauf.sh"], {"test"}),
-    ("Clippy of the kernel", ["tools/ci/kern-clippy.sh"], {"test"}),
+    ("Clippy of the kernel", ["tools/ci/kern-clippy.sh"], {"test", "fuzz"}),
     ("computer of the build jobs", ["tools/ci/bau-rechner.sh"], EVERY - QEMU),
     ("the fixed build path", ["scripts/baupfad.sh"], EVERY),
     ("spelling dictionaries", ["tools/rechtschreibung/hole-woerterbuecher.sh"], {"vmware", "reproducible"}),
