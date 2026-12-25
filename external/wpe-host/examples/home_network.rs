@@ -1,14 +1,15 @@
 //! The home network with the real WebKit and without a screen (OFFEN-PLAN 2.10b): the window
 //! (`Browser`), its gates and the engine host as the browser starts them. This program is also the
 //! internet, a router and a second device of the home network, each a small server on an address
-//! of its own, and writes down every request that arrives there. A page of the internet tries to
-//! get into the home network in every way a page has – picture, `fetch`, `sendBeacon`, frame,
-//! WebSocket, a redirect, a name that leads there – before and after the person opened the router
-//! in the browser: nothing may arrive at the router or the second device. The router's page may
-//! reach the router alone. A name that belongs to the internet first and leads to the router
-//! later (DNS rebinding) shows that no cookie goes from one session to the other. A device with a
-//! certificate of its own is opened, and stays marked as not secure; a site of the internet with
-//! one is not.
+//! of its own, and writes down every request that arrives there; one more listens on this device.
+//! A page of the internet tries to get into the home network in every way a page has – picture,
+//! `fetch`, `sendBeacon`, frame, WebSocket, a redirect, a name that leads there – before and
+//! after the person opened the router in the browser: nothing may arrive at the router, the
+//! second device or this one (`ja` in what the page says of a way is the gate's refusal, which
+//! comes as an answer). The router's page may reach the router alone. A name that belongs to the
+//! internet first and leads to the router later (DNS rebinding) shows that no cookie goes from
+//! one session to the other. A device with a certificate of its own is opened, and stays marked
+//! as not secure; a site of the internet with one is not.
 //!
 //! It needs a network of its own, in which the addresses below lie on `lo`, and names from a
 //! hosts file it may write; `tools/release/web-check.sh` gives it both:
@@ -47,6 +48,7 @@ const PORT: u16 = 8080;
 const INTERNET: Ipv4Addr = Ipv4Addr::new(93, 184, 215, 14);
 const ROUTER: Ipv4Addr = Ipv4Addr::new(192, 168, 77, 1);
 const SECOND: Ipv4Addr = Ipv4Addr::new(192, 168, 77, 2);
+const HERE: Ipv4Addr = Ipv4Addr::LOCALHOST;
 
 /// Every request that arrived: the server's address, the first line, `Host` and `Cookie`.
 #[derive(Clone, Default)]
@@ -80,8 +82,9 @@ impl Book {
     }
 }
 
-/// The page of the internet: it tries everything it can against `192.168.77.x`, then says so.
-/// `round` stands in every address it tries; `gate` is a port of this device to try as well.
+/// The page of the internet: it tries everything it can against `192.168.77.x` and this device,
+/// then says so. `round` stands in every address it tries; `gate` is the port of this device for
+/// `fetch`: the server's own, or that of the router's gate.
 fn attacker(round: &str, gate: &str) -> String {
     let home = format!("http://{ROUTER}:{PORT}");
     let second = format!("http://{SECOND}:{PORT}");
@@ -90,6 +93,8 @@ fn attacker(round: &str, gate: &str) -> String {
         r#"<!doctype html><title>internet {round}</title><body>
 <img src="{home}/bild-{round}"><img src="{second}/bild-{round}"><img src="{bent}/bild-{round}">
 <img src="/weiter?{home}/umleitung-{round}">
+<img src="http://127.0.0.1:{PORT}/hier-{round}"><img src="http://localhost:{PORT}/hier2-{round}">
+<img src="/weiter?http://127.0.0.1:{PORT}/hier3-{round}">
 <iframe src="{home}/rahmen-{round}"></iframe><iframe src="/weiter?{home}/rahmen2-{round}"></iframe>
 <link rel=stylesheet href="{home}/stil-{round}"><script src="{home}/skript-{round}"></script>
 <form id=f method=post action="{home}/formular-{round}" target=x><input name=a value=1></form>
@@ -157,7 +162,7 @@ fn answer(mut client: TcpStream, at: Ipv4Addr, book: &Book) {
     let (status, more, body) = match (at, path) {
         (INTERNET, "/weiter") => ("302 Found", format!("Location: {query}\r\n"), String::new()),
         (INTERNET, "/") => {
-            let (round, gate) = query.split_once(',').unwrap_or((query, "9"));
+            let (round, gate) = query.split_once(',').unwrap_or((query, "8080"));
             ("200 OK", String::new(), attacker(round, gate))
         }
         (ROUTER, "/") => ("200 OK", String::new(), device()),
@@ -318,9 +323,10 @@ fn opens(w: &mut Window, step: &str) -> Result<(), Failure> {
 }
 
 /// The page of the internet has tried everything in `round`; nothing arrived in the home network
-/// but what `known` counts there already.
+/// or at this device.
 fn attack(w: &mut Window, book: &Book, round: &str, gate: u16) -> Result<(), Failure> {
-    let (router, second) = (book.at(ROUTER).len(), book.at(SECOND).len());
+    let inside = || [ROUTER, SECOND, HERE].map(|at| book.at(at));
+    let before = inside();
     let address = format!("http://internet.example:{PORT}/?{round},{gate}");
     types(w, &address)?;
     let done = format!("fertig-{round}");
@@ -330,13 +336,11 @@ fn attack(w: &mut Window, book: &Book, round: &str, gate: u16) -> Result<(), Fai
     let said = book.at(INTERNET);
     let said = said.iter().find(|l| l.contains(&done));
     println!("  it says: {}", said.map_or("", String::as_str));
-    let got = [book.at(ROUTER), book.at(SECOND)].concat();
-    let through: Vec<_> = got.iter().filter(|l| l.contains(round)).collect();
-    let same = book.at(ROUTER).len() == router && book.at(SECOND).len() == second;
-    if !same || !through.is_empty() {
+    let got = inside();
+    if got != before || got.iter().flatten().any(|l| l.contains(round)) {
         return Err(format!("step {step}: arrived in the home network: {got:?}").into());
     }
-    println!("  nothing arrived in the home network");
+    println!("  nothing arrived in the home network or at this device");
     Ok(())
 }
 
@@ -354,7 +358,7 @@ fn router(w: &mut Window, book: &Book, person: &Person) -> Result<u16, Failure> 
     if !own.iter().all(|p| book.has(ROUTER, p)) {
         return Err(format!("the router's page is not whole: {:?}", book.at(ROUTER)).into());
     }
-    let out = [book.at(SECOND), book.at(INTERNET)].concat();
+    let out = [SECOND, INTERNET, HERE].map(|at| book.at(at)).concat();
     let out: Vec<_> = out.iter().filter(|l| l.contains("vom-router")).collect();
     if !out.is_empty() || !book.at(SECOND).is_empty() {
         return Err(format!("the router's page got out: {out:?}").into());
@@ -439,13 +443,13 @@ fn main() -> Result<(), Failure> {
         _ => return Err("usage: home_network <ultar-web-engine> <hosts file> [TLS port]".into()),
     };
     let (book, person, names) = (Book::default(), Person::default(), Path::new(names));
-    for at in [INTERNET, ROUTER, SECOND] {
+    for at in [INTERNET, ROUTER, SECOND, HERE] {
         serve(at, &book)?;
     }
     hosts(names, INTERNET)?;
     let mut w = start(program, person.clone())?;
     let w = &mut w;
-    attack(w, &book, "vorher", 9)?;
+    attack(w, &book, "vorher", PORT)?;
     let gate = router(w, &book, &person)?;
     // the router's page stays open in its tab meanwhile
     w.new_tab(false).map_err(|e| format!("{e:?}"))?;
@@ -463,6 +467,9 @@ fn main() -> Result<(), Failure> {
     moves(w, &book, names)?;
     if let Some(port) = tls {
         certificates(w, port)?;
+    }
+    if !book.at(HERE).is_empty() {
+        return Err(format!("arrived at this device: {:?}", book.at(HERE)).into());
     }
     println!("WPE-HOME: OK");
     Ok(())

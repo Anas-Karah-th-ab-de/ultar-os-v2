@@ -4,7 +4,7 @@ use super::actions::NOTHING;
 use super::{AppError, Browser, Pending, MAX_PENDING_PROMPTS};
 use crate::engine::{DownloadId, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::permissions::Decision;
-use crate::model::tabs::{Asked, By};
+use crate::model::tabs::By;
 use crate::privacy::gate::sites::Why;
 use crate::privacy::guard::{self, Blocked};
 use std::time::Duration;

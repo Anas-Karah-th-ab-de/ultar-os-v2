@@ -5,8 +5,8 @@
 #   not_opened       the window says why a page is not opened, and "Back" leads to the one before
 #   page_questions   dialogs, lists, files, the context menu and downloads of a page
 #   blocks_trackers  the list of ads and trackers is at work before the first page
-#   home_network     a page of the internet gets nowhere into the home network, before and after the person opened a
-#                    device there; the device's page reaches the device alone; no cookie goes from one to the other
+#   home_network     a page of the internet gets nowhere into the home network or to this device, before and after the
+#                    person opened a device there; that one's page reaches it alone; no cookie goes from one to the other
 # The last two run in a network of their own (unshare -n, so as root): addresses on its lo stand for the internet, a router
 # and a second device, and nothing leaves the machine. It is gone with the script.
 #
