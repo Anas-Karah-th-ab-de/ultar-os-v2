@@ -303,7 +303,7 @@ def lauf(datei, marken):
                 sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}" + (f" (leuchtete auf {sum(RAND)} von {len(RAND)} Bildern, jetzt: {hell})" if w == "rand" else f" {kn}"))
                 if not gut: erg[ab] = "FEHLER"
             elif w in ("helfer?", "helfer!"):
-                o = schritte().strip(); gut = bool(re.search(r, o)) == (w == "helfer?")
+                o = schritte().strip(); gut = bool(re.search(r, o, re.M)) == (w == "helfer?")
                 sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}\n" + "\n".join("      " + l[:400] for l in o.splitlines()[-12:] if l.strip()))
                 if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in (tesseract_zeilen(foto(None)) if r == "bild" else zeilen())))

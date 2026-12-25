@@ -1,5 +1,6 @@
 //! How long an answer of the model may take: the time for thinking runs from when the model is
-//! loaded, and loading has its own limit (OFFEN-PLAN 11.24 a).
+//! loaded and has read what it is asked; loading and reading have their own limit together
+//! (OFFEN-PLAN 11.24 a).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -17,7 +18,7 @@ pub struct Until {
     /// The time for thinking.
     wait: Duration,
     end: Instant,
-    /// The end however long the model loads.
+    /// The end however long the model loads and reads.
     last: Instant,
     stop: Arc<AtomicBool>,
 }
@@ -34,7 +35,7 @@ impl Until {
         }
     }
 
-    /// The model may load for `load` at most instead of [`LOAD_TIME`].
+    /// The model may load and read for `load` at most instead of [`LOAD_TIME`].
     pub fn loading_at_most(mut self, load: Duration) -> Self {
         self.last = self.end + load;
         self
@@ -45,8 +46,8 @@ impl Until {
         LOOK_LOADING.min(self.wait / 2)
     }
 
-    /// The model is still loading: the time for thinking has not begun yet.
-    pub(crate) fn still_loading(&mut self) {
+    /// The model still loads, or reads what it is asked: the time for thinking has not begun.
+    pub(crate) fn not_thinking_yet(&mut self) {
         self.end = (Instant::now() + self.wait).min(self.last).max(self.end);
     }
 
