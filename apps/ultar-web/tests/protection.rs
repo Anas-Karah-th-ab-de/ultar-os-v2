@@ -5,12 +5,15 @@
 mod common;
 
 use common::*;
+use ultar_ui::event::{Event, Key, Modifiers};
 use ultar_ui::tokens::ThemeKind;
-use ultar_ui::Lang;
+use ultar_ui::{Lang, Size};
 use ultar_web::app::{Browser, Overlay};
+use ultar_web::chrome::panels::{open_shield, ShieldView};
 use ultar_web::engine::offline::{Offline, OfflineEngine};
 use ultar_web::engine::test_engine::TestEngine;
-use ultar_web::engine::{Filter, WebEngine};
+use ultar_web::engine::{Filter, PermissionKind, WebEngine};
+use ultar_web::model::permissions::Decision;
 
 const LANGS: [Lang; 3] = [Lang::Ar, Lang::De, Lang::En];
 
@@ -163,4 +166,46 @@ fn search_engine_and_tor_are_kept() {
     assert!(says(&mut b, "web.settings.tor-restart"));
     let kept = Settings::load(&paths.profile.join("settings.tsv")).unwrap();
     assert!(kept.tor && kept.search == SearchEngine::ALL[last]);
+}
+
+/// A device at home has a row more than a site, and one with a certificate nobody vouches for a
+/// longer line: in the window as it opens "Close" was cut in half (seen in QEMU, 25.12.2026).
+/// The rows give way and scroll; what the connection is worth and "Close" stay whole.
+#[test]
+fn the_page_panel_keeps_close_whole_in_a_low_window() {
+    let heights = [560.0, 400.0];
+    for (lang, height) in LANGS.into_iter().flat_map(|l| heights.map(|h| (l, h))) {
+        let mut b = with(Filter::Active, lang);
+        let view = ShieldView {
+            host: "192.168.0.1".into(),
+            blocked: Some(5),
+            filter: Filter::Active,
+            site_on: true,
+            secure: false,
+            tls: true,
+            home: Some(false),
+            rights: PermissionKind::ALL.map(|k| (k, Decision::Ask)).to_vec(),
+        };
+        let shield = b.chrome().shield;
+        let ui = b.ui_mut();
+        ui.set_size(Size::new(990.0, height)).unwrap();
+        let panel = open_shield(ui, shield, &view).unwrap();
+        ui.layout();
+        let card = ui.rect(panel.dialog).unwrap();
+        let close = ui.rect(panel.close).unwrap();
+        assert!(card.bottom() <= height && close.bottom() + 16.0 <= card.bottom() + 0.5);
+        // the keyboard reaches the last choice, and it comes into view
+        let last = panel.rights.last().unwrap().0;
+        let (key, modifiers) = (Key::Tab, Modifiers::NONE);
+        for _ in 0..20 {
+            if ui.focused() != Some(last) {
+                ui.handle(Event::Key { key, modifiers });
+            }
+        }
+        assert_eq!(ui.focused(), Some(last));
+        let choice = ui.rect(last).unwrap();
+        assert!(choice.y > card.y && choice.bottom() < close.y);
+        assert!(says(&mut b, "web.panel.unverified"));
+        nothing_cut(&mut b, &format!("f1-blatt-{height}-{}", lang.code()));
+    }
 }

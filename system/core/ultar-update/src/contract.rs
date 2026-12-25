@@ -34,6 +34,7 @@ mod tests {
         let policy = PolicyMessage {
             automatic: true,
             window: Some((60, 300)),
+            zone: "Europe/Berlin".into(),
             channel: "stable".into(),
             allow_metered: false,
             rate_limit_kib: 256,

@@ -190,7 +190,7 @@ fn a_run_that_is_ended_leaves_the_versions_as_they_were() {
     assert_eq!(run.join().unwrap().err(), Some(Fault::Stopped));
     let open = || Vault::open(&w.vault(), key.show(), meter()).unwrap();
     let versions = open().versions().unwrap();
-    assert_eq!(versions, [first.version.clone()]);
+    assert_eq!(versions, std::slice::from_ref(&first.version));
     assert_eq!(open().check(), Ok(()));
     // the next run goes through, and nothing half is left
     let next = open().run(&w.folders(), 10).unwrap();

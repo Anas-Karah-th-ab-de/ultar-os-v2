@@ -1,6 +1,6 @@
 #!/bin/sh
 # Oberfläche am Gerät: legt eine Probeseite und Dateien bereit, sieht nebenher zu und sagt nachher, was geschah
-# (OFFEN-PLAN 1.5, 1.9, 2.10b, 7.6a, 7.10a, 11.1, 11.8, 11.12, 11.14). Zu den Klicks dazwischen: docs/archiv/integration/ultar-web.md, „On the device“.
+# (OFFEN-PLAN 1.5, 1.9, 2.10b, 7.6a, 7.10a, 11.1, 11.8, 11.12, 11.14, 2.24). Zu den Klicks dazwischen: docs/archiv/integration/ultar-web.md, „On the device“.
 # Läuft in Ultar als root, nur busybox; die Person muss angemeldet sein (ihre Dateien liegen dann in /data/ultar/areas):
 #
 #   sh geraet-ober.sh vorher <konto>     Dateien, Probeseite http://203.0.113.96:8096/, Zuschauer
@@ -202,6 +202,11 @@ nachher() {
   folge 11.8 "eine Anmeldung im Tresor gesichert" "tresor [0-9a-f]" "tresor [0-9a-f]"
   gleich 11.14 "aus dem Verlauf der Zwischenablage eingefügt" zweieins "$(cat "$D/ober-verlauf.txt" 2>/dev/null)"
   folge 11.14 "Termin angelegt und wieder gelöscht" "termin da" "termin weg"
+  z=$(uupdate policy --socket "$ULTAR_BUS_SOCKET" --lang en 2>/dev/null | sed -n 's/^Time window (\(.*\)): .*/\1/p')
+  case "$(usettings get datetime.timezone.name 2>/dev/null)" in
+    *"${z:-nichts}"*) ok "2.24 das Zeitfenster der Updates gilt in der Zeitzone $z" ;;
+    *) nein "2.24 das Zeitfenster der Updates gilt in „${z:-nichts}“, nicht in der Zeitzone der Einstellungen" ;;
+  esac
   folge 11.12 "eigenes Hintergrundbild, danach wieder das des Systems" "hintergrund eigen" "hintergrund system"
   if [ ! -s "$W/fremd" ]; then echo "            11.12 Mitteilung nicht geprüft: kein Programm eines anderen Systems eingebaut"
   elif hat Probe-Brief "$(cat "$W/fremd")/$LISTE"; then nein "11.12 „Probe-Brief.txt ist nicht gespeichert“ kam nicht"

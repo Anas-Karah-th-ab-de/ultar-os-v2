@@ -10,7 +10,7 @@ use groups_world::*;
 // the wide window of the groups world, not the one of the click tests in `common`
 use groups_world::wide;
 use ultar_bus::messages::account_local::UserKind;
-use ultar_bus::messages::settings::{ItemKind, SettingValue};
+use ultar_bus::messages::settings::{ItemInfo, ItemKind, SettingValue};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::areas::{index_of, PageKind, AREAS, GROUPS};
@@ -331,6 +331,56 @@ fn apps_storage_and_updates_show_their_services() {
         app.state.dialog.as_ref().map(|d| d.purpose),
         Some(DialogPurpose::FirmwareUsb)
     );
+}
+
+#[test]
+fn the_time_window_for_updates_names_the_time_zone() {
+    let world = world();
+    let typed = |key: &str, value: &str| {
+        let format = "time".into();
+        row(
+            key,
+            ItemKind::Text { format },
+            SettingValue::Text(value.into()),
+        )
+    };
+    let put = |id: &str, items: Vec<ItemInfo>| {
+        let mut w = world.borrow_mut();
+        let panels = w.panels.as_mut().expect("panels");
+        panels.retain(|p| p.id != id);
+        panels.push(panel(id, items));
+    };
+    put(
+        "updates",
+        vec![
+            typed("updates.window.from", "02:00"),
+            typed("updates.window.until", "05:00"),
+        ],
+    );
+    let said = |what: &str| format!("{what} of the time for installing in local time (HH:MM)");
+    let lines = |lang: Lang| {
+        let mut app = wide(&world, lang, "updates");
+        if let Some(out) = std::env::var_os("ULTAR_TAFELN") {
+            let name = format!("ober-updates-zone-{}.png", lang.code());
+            write_png(&std::path::Path::new(&out).join(name), &mut app.ui);
+        }
+        let here = texts(&mut app).into_iter();
+        here.filter(|t| t.contains("Europe/Berlin")).count()
+    };
+    let shown = texts(&mut wide(&world, Lang::En, "updates"));
+    assert!(shown.contains(&said("Start")), "no zone is set: {shown:?}");
+    put(
+        "date_time",
+        vec![typed("datetime.timezone.name", "Europe/Berlin")],
+    );
+    let shown = texts(&mut wide(&world, Lang::En, "updates"));
+    for what in ["Start", "End"] {
+        let line = said(what) + " · Europe/Berlin";
+        assert!(shown.contains(&line), "{shown:?}");
+    }
+    for lang in [Lang::En, Lang::Ar, Lang::De] {
+        assert_eq!(lines(lang), 2, "{}", lang.code());
+    }
 }
 
 #[test]

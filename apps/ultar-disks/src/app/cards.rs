@@ -25,6 +25,11 @@ pub(super) struct Cards {
 }
 
 impl DisksApp {
+    /// The rows of the cards.
+    pub fn rows(&mut self) -> &mut Rows {
+        &mut self.cards.rows
+    }
+
     /// The page of the drives: the device's own storage, then a card for each drive.
     pub(super) fn drives_page(&mut self) -> Result<(), UiError> {
         self.own_card()?;

@@ -454,6 +454,7 @@ impl<B: BootControl> Core<B> {
         PolicyMessage {
             automatic: policy.automatic,
             window: policy.window,
+            zone: policy.zone,
             channel: policy.channel,
             allow_metered: policy.allow_metered,
             rate_limit_kib: policy.rate_limit_kib,
@@ -466,6 +467,7 @@ impl<B: BootControl> Core<B> {
         let policy = Policy {
             automatic: message.automatic,
             window: message.window,
+            zone: message.zone.clone(),
             channel: message.channel.clone(),
             allow_metered: message.allow_metered,
             rate_limit_kib: message.rate_limit_kib,
