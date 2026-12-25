@@ -16,6 +16,15 @@ impl Ext4 {
         if matches!(name, "." | "..") {
             return Ok(None);
         }
+        if let Some(known) = self.name_known(dir.no, name) {
+            return Ok(known);
+        }
+        let found = self.search(dir, name)?;
+        self.name_is(dir.no, name, found);
+        Ok(found)
+    }
+
+    fn search(&self, dir: &Inode, name: &str) -> WResult<Option<u64>> {
         // a name that is no UTF-8 is known to programs as `entries` shows it
         let shown = name.contains(char::REPLACEMENT_CHARACTER);
         let is = |n: &[u8]| n == name.as_bytes() || (shown && String::from_utf8_lossy(n) == name);
