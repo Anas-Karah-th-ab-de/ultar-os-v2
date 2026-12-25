@@ -69,6 +69,7 @@ pub(super) fn stand_in(
             ready: true,
             model: "script".into(),
             class: ModelClass::Small,
+            loading: false,
         };
         client
             .publish(&state)

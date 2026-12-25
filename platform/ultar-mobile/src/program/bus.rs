@@ -17,6 +17,7 @@ use crate::model::Mobile;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
+use ultar_bus::messages::agent_words;
 use ultar_bus::messages::audio::MicState;
 use ultar_bus::messages::mesh_view::ViewState;
 use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink};
@@ -276,8 +277,11 @@ impl Link {
                     m.wifi.joined(&ssid, outcome);
                 }
                 NetAnswer::Helper(text) => {
-                    let words = text.and_then(|t| super::bus_map::text_of(&t, tr));
-                    m.status.assistant.question.answer = Some(words);
+                    let say = |t: &ultar_bus::Text| {
+                        super::bus_map::text_of(t, tr).unwrap_or_default()
+                    };
+                    let parts = text.map(|t| agent_words::parts(&t, &say));
+                    m.status.assistant.question.answer = Some(parts);
                 }
             }
         }

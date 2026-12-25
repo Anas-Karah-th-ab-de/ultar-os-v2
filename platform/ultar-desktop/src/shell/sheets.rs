@@ -96,8 +96,8 @@ fn calendar_and_more(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
         }
         // note.dismiss: gone here and at the notification service.
         (Target::Dismiss(id), ActionKind::Activated) => {
-            s.d.notes.dismiss(*id);
-            service(Some(Call::NoteDismiss(*id)))
+            let call = s.note_closed(*id);
+            service(Some(call))
         }
         // note.action on the shell's own notice (a plugged-in drive's "Open", a call): as on
         // its banner – the notification service does not know its id, so asking it did

@@ -48,6 +48,8 @@ mod app_input;
 pub mod look;
 #[path = "ui_text_input.rs"]
 pub mod text_input;
+#[path = "ui_tree.rs"]
+pub mod tree;
 
 /// Largest clipboard text a field takes (more is cut off: a field holds one line).
 pub const MAX_PASTE: usize = 64 * 1024;
@@ -180,6 +182,7 @@ impl UiWindow {
         config: &WindowConfig,
         mut ui: Ui,
     ) -> Result<UiWindow, ClientError> {
+        client.tell_trees()?;
         let window = Window::create(&mut client, config)?;
         // a TV box: every app window is operated with the remote control
         if ultar_ui::session::remote_input() {
@@ -251,15 +254,7 @@ impl UiWindow {
     /// changed and the compositor is ready for a frame. Returns the actions
     /// of the widget tree. Times out early when an animation needs a tick.
     pub fn dispatch(&mut self, timeout: Option<Duration>) -> Result<Vec<Action>, ClientError> {
-        let now_ms = self.started.elapsed().as_millis() as u64;
-        let wake = self
-            .ui
-            .next_wake()
-            .map(|w| Duration::from_millis(w.saturating_sub(now_ms)));
-        let wait = match (timeout, wake) {
-            (Some(t), Some(w)) => Some(t.min(w)),
-            (t, w) => t.or(w),
-        };
+        let wait = [timeout, self.sleep()].into_iter().flatten().min();
         let mut actions = Vec::new();
         if let Some(event) = self.client.next_event(wait)? {
             actions = self.handle(&event)?;
@@ -269,6 +264,7 @@ impl UiWindow {
         actions.extend(self.ui.take_actions());
         self.clipboard()?;
         self.announce_text_field()?;
+        self.tell_tree()?;
         self.draw()?;
         Ok(actions)
     }
@@ -373,7 +369,8 @@ impl UiWindow {
         if self.send_offered(event)? || self.note_origin(event) {
             return Ok(Vec::new());
         }
-        if let Some(actions) = self.pasted(event).or_else(|| self.looked(event)) {
+        let own = self.pasted(event).or_else(|| self.looked(event));
+        if let Some(actions) = own.or_else(|| self.treed(event)) {
             return Ok(actions);
         }
         // Text typed on the on-screen keyboard (or a layout's composed text) goes into the

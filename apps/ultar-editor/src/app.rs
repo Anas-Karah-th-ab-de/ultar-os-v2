@@ -350,6 +350,8 @@ impl Editor {
             .view
             .render(w, h, &self.doc, &marks)
             .map_err(|_| UiError::InvalidSize)?;
+        let said = self.view.said((w, h), &self.doc, &marks);
+        self.ui.set_picture_text(node, Some(said))?;
         self.ui.set_picture(node, frame)
     }
 

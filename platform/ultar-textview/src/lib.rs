@@ -19,6 +19,7 @@ use ultar_ui::icon::IconCache;
 use ultar_ui::paint::{PaintEnv, Painter, Resources, TextSpec};
 use ultar_ui::text::{FontRole, TextAlign, TextEngine, TextLayout};
 use ultar_ui::tokens::{typography, ColorRole};
+use ultar_ui::widgets::{PictureLine, PictureText};
 use ultar_ui::Color;
 
 /// Space between the text and the edges of the view, in points.
@@ -249,6 +250,44 @@ impl TextView {
         Ok(canvas)
     }
 
+    /// What the visible lines say, for the screen reader and the helper
+    /// (`ultar_ui::ui::Ui::set_picture_text`): each with its place, a blank one only where the
+    /// caret stands.
+    pub fn said(
+        &mut self,
+        (width, height): (u32, u32),
+        source: &dyn Source,
+        marks: &Marks,
+    ) -> PictureText {
+        let total = source.lines();
+        let last = (self.first + self.rows(height)).min(total);
+        let (line_h, scale) = (self.line_height(), self.env.scale);
+        let (from, to) = self.column(width, total);
+        let mut said = PictureText::default();
+        for i in self.first..last {
+            let line = source.line(i);
+            let caret = marks.caret.filter(|c| c.line == i);
+            if line.trim().is_empty() && caret.is_none() {
+                continue;
+            }
+            let top = PAD * scale + (i - self.first) as f32 * line_h;
+            let wide = (to - from).max(0.0);
+            let place = Rect::new(from / scale, top / scale, wide / scale, line_h / scale);
+            said.lines.push(PictureLine {
+                text: line.to_owned(),
+                note: String::new(),
+                rect: place,
+            });
+            if let Some(caret) = caret {
+                let selected = selected_bytes(marks, i, line.len());
+                let (a, b) = selected.unwrap_or((caret.byte, caret.byte));
+                let characters = |byte: usize| line.get(..byte).map_or(0, |t| t.chars().count());
+                said.caret = Some((said.lines.len() - 1, characters(a), characters(b)));
+            }
+        }
+        said
+    }
+
     /// The place nearest to the point `(x, y)` (device pixels inside the view).
     pub fn hit(&mut self, width: u32, x: f32, y: f32, source: &dyn Source) -> Pos {
         let total = source.lines().max(1);
@@ -273,6 +312,15 @@ impl TextView {
     pub fn ground(&self) -> Color {
         self.env.palette().get(ColorRole::Surface)
     }
+}
+
+/// The selected bytes of line `i`, which has `len` bytes.
+fn selected_bytes(marks: &Marks, i: usize, len: usize) -> Option<(usize, usize)> {
+    let (a, b) = marks.selection?;
+    let (a, b) = if a <= b { (a, b) } else { (b, a) };
+    let from = if a.line < i { 0 } else { a.byte };
+    let to = if b.line > i { len } else { b.byte };
+    (a.line <= i && i <= b.line).then_some((from.min(len), to.min(len)))
 }
 
 /// One visible line, shaped.

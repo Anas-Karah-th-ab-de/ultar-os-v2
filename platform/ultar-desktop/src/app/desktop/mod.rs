@@ -6,10 +6,12 @@ mod banners;
 mod effects;
 mod figure;
 mod file_scan;
+mod followed;
 pub mod link;
 mod locales;
 mod mesh_toasts;
 mod panels;
+mod places;
 mod relaunch;
 mod signs;
 mod slow;
@@ -140,7 +142,7 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
         d.overview.history.clear();
     }
     d.places.shortcuts = crate::model::places::load(state, user);
-    d.overview.helper.figure_at = crate::model::figure::load(state, user);
+    d.overview.helper.figure.at = crate::model::figure::load(state, user);
     if let Some(pins) = crate::model::start::load(state, user) {
         d.places.start = pins;
     }
@@ -250,6 +252,7 @@ impl DesktopApp {
             self.event(event)?;
         }
         self.link.iter_mut().for_each(Link::keep_told);
+        self.serve_places();
         self.poll_bus()?;
         self.scan_desk_folder()?;
         self.scan_files()?;
@@ -382,8 +385,10 @@ impl DesktopApp {
 
     /// search.history changed: keep the file beside the shell in step (save when on, delete
     /// when off). The entries are already in the state (`apply_setting` clears them on off).
+    /// So is a file an app opened (`launcher.file_used`).
     fn sync_history(&mut self, keys: &[String]) -> Result<(), AppError> {
-        if keys.iter().any(|k| k == "search.history") {
+        let used = self.shell.d.overview.history.take_unsaved();
+        if used || keys.iter().any(|k| k == "search.history") {
             self.apply(Outcome::effect(crate::shell::Effect::History))?;
         }
         Ok(())
@@ -477,6 +482,10 @@ impl DesktopApp {
             Event::WindowsChanged { windows } => {
                 self.link.iter_mut().for_each(|l| l.show(&windows));
                 self.shell.on_windows(windows)
+            }
+            Event::Places(places) => {
+                self.link.iter_mut().for_each(|l| l.door.answer(places.clone()));
+                Outcome::none()
             }
             Event::Workspaces { current, count } => {
                 d.overview.workspaces = Some((current, count));

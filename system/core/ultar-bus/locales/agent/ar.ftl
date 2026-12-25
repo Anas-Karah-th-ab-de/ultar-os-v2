@@ -13,10 +13,35 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.battery = البطارية: {arg0}%
+agent.tells.battery_charging = البطارية: {arg0}%، قيد الشحن
+agent.tells.no_battery = لا توجد بطارية في هذا الجهاز.
+agent.tells.storage = المساحة الحرة:
+    {arg0}
+agent.tells.storage_own = المساحة الحرة على هذا الجهاز: {arg0} من {arg1} غيغابايت.
+agent.tells.storage_all = المساحة الحرة على هذا الجهاز: {arg0} من {arg1} غيغابايت. وعلى وحدات التخزين:
+    {arg2}
+agent.tells.devices = متصلة: {arg0}
+    غير متصلة: {arg1}
+agent.tells.devices_here = متصلة: {arg0}
+agent.tells.devices_away = غير متصلة: {arg0}
+agent.tells.no_devices = لا يوجد جهاز مقترن.
+agent.tells.notes = ملاحظاتك:
+    {arg0}
+agent.tells.notes_none = لا أحتفظ بشيء عن هذا.
+agent.tells.tasks = مهامك:
+    {arg0}
+agent.tells.tasks_none = لا توجد مهام.
 agent.sources = المصادر:
 agent.looked = بُحث في:
 agent.reminder = تذكير: {arg0}
+agent.suggest.open_app = غالبًا ما تفتح «{arg0}» في مثل هذا الوقت. هل أفتحه الآن؟
+agent.suggest.start_usual = غالبًا ما تبدأ «{arg0}» في مثل هذا الوقت. هل أبدأه الآن؟
+agent.suggest.flow_run = غالبًا ما تشغّل «{arg0}» في مثل هذا الوقت. هل أشغّله الآن؟
+agent.suggest.mute = غالبًا ما تكتم الصوت في مثل هذا الوقت. هل أكتمه الآن؟
+agent.suggest.unmute = غالبًا ما تشغّل الصوت في مثل هذا الوقت. هل أشغّله الآن؟
 agent.link_warning = انتبه: يحتوي هذا الجواب على رابط يبدو مشبوهاً. تحقّق منه قبل أن تفتحه.
+agent.tried = لم ينجح ذلك. ما جرّبته مذكور في القائمة أدناه.
 agent.too_many_steps = أتوقف هنا: انتهت خطوات هذا الطلب. ما أُنجز مذكور في القائمة أدناه – قل لي بماذا أتابع.
 agent.minimal.help = لا يوجد نموذج لغوي على هذا الجهاز ولا على جهاز مقترن يعيره. أفهم الآن أوامر ثابتة فقط: افتح تطبيقاً، الصوت ثم رقم، اكتم، الواي فاي تشغيل أو إيقاف، أكمل على جهاز آخر، أجهزتي.
 agent.model_silent = لم يُجب النموذج اللغوي هذه المرة – ربما ما زال يبدأ. اسأل مرة أخرى بعد قليل. حتى ذلك الحين أفهم أوامر ثابتة: افتح تطبيقاً، الصوت ثم رقم، اكتم، الواي فاي تشغيل أو إيقاف، أكمل على جهاز آخر، أجهزتي.
@@ -28,6 +53,22 @@ agent.model.too_long = هذا الطلب أطول مما يستوعبه النم
 agent.model.slow = استغرق النموذج اللغوي وقتاً طويلاً فأوقفته. اسأل مرة أخرى، ويفضَّل باختصار.
 agent.model.limit = بلغتَ حدّ استخدام النموذج السحابي، لذلك لم يُرسَل شيء. يبدأ العدّ من جديد مع اليوم أو الشهر التالي.
 agent.model.gone = توقّف النموذج اللغوي أثناء الإجابة. سيعمل من جديد تلقائياً؛ اسأل مرة أخرى بعد قليل.
+agent.confirm.data = قرأ المساعد في هذا الطلب نصوصًا من مصدر آخر، لذلك يسأل قبل كل تغيير.
+agent.place.documents = المستندات
+agent.place.downloads = التنزيلات
+agent.place.desktop = سطح المكتب
+agent.place.home = المجلد الرئيسي
+agent.place.removable = وحدة التخزين
+agent.place.media-pictures = الصور
+agent.place.media-music = الموسيقى
+agent.place.media-videos = الفيديو
+agent.change.cells = الكتابة في «{arg0}» في الورقة «{arg1}» وحفظه: {arg2}
+agent.change.cells_here = الكتابة في «{arg0}» وحفظه: {arg1}
+agent.change.replace_first = استبدال أول «{arg1}» بـ«{arg2}» في المستند {arg0} وحفظه
+agent.change.insert = إدراج هذا النص عند الفقرة {arg1} في المستند {arg0} وحفظه: «{arg2}»
+agent.change.empty = (فارغ)
+agent.change.more = {arg0} … و{arg1} أخرى
+agent.change.cut = {arg0} … (مختصر، إجمالي الأحرف: {arg1})
 agent.action.restart = إعادة تشغيل هذا الجهاز
 agent.action.power_off = إيقاف تشغيل هذا الجهاز
 agent.action.suspend = وضع هذا الجهاز في السكون
@@ -40,6 +81,7 @@ agent.action.web_lookup = البحث في الإنترنت عن: «{arg0}» – 
 agent.action.send_text = إرسال رسالة إلى {arg0}، نصّها بالضبط: «{arg1}»
 agent.action.sign_out = تسجيل الخروج وإغلاق التطبيقات المفتوحة
 agent.action.see_screen = السماح للمساعد برؤية ما تعرضه الشاشة مرة واحدة (تبقى نوافذ النظام ولوحة المفاتيح على الشاشة والإشعارات سوداء، ولا يُحفظ شيء)
+agent.action.see_part = السماح للمساعد برؤية جزء من الشاشة مرة واحدة (تبقى نوافذ النظام ولوحة المفاتيح على الشاشة والإشعارات مخفية، ولا يُحفظ شيء)
 agent.action.office_change = تغيير المستند {arg1} بواسطة Ultar Office ({arg0}، الوسائط {arg2}) وحفظه
 agent.action.file_open = فتح المستند {arg0} في تطبيقه (الصفحة {arg1})
 agent.action.sheet_write = الكتابة في الجدول {arg0} ابتداءً من {arg1}: {arg2} – وحفظه

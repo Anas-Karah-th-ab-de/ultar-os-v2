@@ -454,7 +454,9 @@ impl App {
             &marks,
             &label,
         );
+        let said = self.said(&lay, (w, h));
         self.lay = Some(lay);
+        self.ui.set_picture_text(node, Some(said))?;
         self.ui
             .set_picture(node, frame.map_err(|_| UiError::InvalidSize)?)
     }

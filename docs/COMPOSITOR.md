@@ -1,6 +1,6 @@
 # Ultar compositor – design (P5 core)
 
-Status: 2026-12-24 (§ `CaptureMasked`: password fields, `FrontWindow`) / 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+Status: 2026-12-24 (§2a operating trees; § `CaptureMasked`: password fields, `FrontWindow`) / 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
 
 Implemented as `platform/ultar-compositor` (service + library), `platform/ultar-surface`
 (client library, protocol, `ultar-ui` bridge) and `system/hal/ultar-hal-gfx` (display, input,
@@ -90,6 +90,36 @@ SelectionOffer · SendRequest · Data · TransferCancelled · DropOffer · Ping 
 Error · ActivationToken{token} · SessionLocked{locked} · WindowList{windows}`
 
 Positions are logical points in fixed point (1/256), relative to the receiving surface's content.
+
+## 2a. Operating trees (screen reader, helper)
+
+The texts and controls of a window, told by its app, for the two readers that need more than pixels (OFFEN-PLAN 5.2a, 1.5,
+1.9). `ultar_surface::proto::tree`: requests 72–76 (`Request::Tree(TreeRequest)`), events 50–54 (`Event::Tree(TreeEvent)`).
+
+* **Nobody asks an app but the compositor, and no app gets the tree of another one.** App: `Tell` after `Welcome`, if that
+  carries `Rights::TREES` (bit 31, not a right: "I ask for trees"); then `Wanted{surface, tree, change}` → `Nodes{surface,
+  tree, nodes, end}` in pieces (≤ 256 nodes, ≤ 256 KiB of text each, ≤ 4096 nodes a tree). `change`: answer when the tree
+  differs from the last one told. A client that did not say `Tell` is asked nothing and shows as `NoTree`; a client passes
+  over events above `Event::LAST`, so an installed app survives a later system.
+* **Password fields have no value**: the toolkit gives none, the encoder writes none, the decoder and the compositor drop one.
+* **`ui.sight`** (user 825 `ultar-captured`, for the helper): `Look{ask, at}` with `Front`, `Pointer`, `Point`, `Area` → the
+  trees as `Chunk`s and one `Done{Seen | Hidden | Nothing}`. Only what is visible: not scrolled away, inside the window, its
+  middle not under another window. What `CaptureMasked` blacks out is not told – locked session, system dialog, sheets of the
+  shell, a window whose password is typed – and that is asked again when the answer comes. An app has 500 ms, then it counts
+  as one without a tree; ≤ 8 windows a look, ≤ 4 looks at a time. The recording mark shows.
+* **`ui.screen-reader`**: `Watch{on, keys}` → the tree of the surface that has the keys (lock screen, system dialog, sheet of
+  the shell, focused window), at once when that changes, else after every change, at most every 60 ms and only while the
+  reader reads: an idle screen costs nothing (`next_deadline` is none). `Act{tree, node, part, Focus | Press | Show}` goes to
+  that surface only; `Press` is a click in the middle of the node. In a system dialog and on the lock screen a `Press` only
+  moves the focus: the confirmation stays the person's own key. `Key`: keys pressed with exactly the reader's modifiers
+  (Shift may be added) are its own and reach no app; of every other key it learns that one was pressed, not which;
+  Super+Alt+S always reaches it, locked or not (on and off). The secure attention keys are never its.
+* Both rights come only from the static rights file, never from the launcher's file for apps (`APP_GRANTABLE`).
+* The client's side is `ultar_surface::ui::tree::TreeTeller`: in every `UiWindow` and every surface of `ultar-shell-host`, in
+  the browser and the phone. Apps that draw their text themselves (editor, terminal, documents, sheets, PDF) say the visible
+  lines with `Ui::set_picture_text`; a web page, a photo and a scan are pictures without text.
+
+Files: `state/tree.rs` (looks), `state/reader.rs` (screen reader, keys); tests `tests/tree.rs`, `ultar-ui/tests/a11y_act.rs`.
 
 ## 3. Buffers and the kernel
 
@@ -274,6 +304,8 @@ table only separates once the app launcher (`ultar-apps`) gives each app its own
 | `ui.capture` | `Capture` (screenshots, screen sharing) – reads the composed output; `ListWindows` (app id, title, shown, shared memory per toplevel – test and diagnosis tools) |
 | `ui.overlay` | `Overlay` |
 | `ui.system-dialog` | `SystemDialog` (password and permission prompts of system services) |
+| `ui.sight` | `TreeRequest::Look` – one look at the texts and controls of what is visible (§2a) |
+| `ui.screen-reader` | `TreeRequest::Watch`, `Act` – the tree of the surface with the keys, its own keys (§2a) |
 
 Guarantees and how they are tested:
 * **No client reads another client's pixels**: there is no request that returns pixels except

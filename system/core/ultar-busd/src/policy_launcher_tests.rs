@@ -30,14 +30,19 @@ fn only_the_store_frees_through_the_launcher_and_follows_an_installation() {
     assert!(!policy.may_subscribe(&id("system.shell"), &progress));
 }
 
-#[test]
-fn only_the_launcher_hears_which_apps_show_a_window_or_hold_a_stream() {
-    let policy = policy();
+/// Every identity the policy names, and some it does not.
+pub(crate) fn everyone() -> Vec<Identity> {
     let text = std::fs::read_to_string(etc().join("bus-policy.toml")).unwrap();
     let named = |line: &str| Identity::new(line.strip_prefix("identity")?.split('"').nth(1)?).ok();
     let mut all: Vec<Identity> = text.lines().filter_map(named).collect();
     all.extend(["app.acme.notes", "app.foreign.x", "nobody"].map(id));
     assert!(all.len() > 50, "the identities of the file were found");
+    all
+}
+
+#[test]
+fn only_the_launcher_hears_which_apps_show_a_window_or_hold_a_stream() {
+    let (policy, all) = (policy(), everyone());
     let only = |topic: &str, sender: &str| {
         let pattern = Pattern::parse(topic).unwrap();
         for who in &all {
@@ -49,6 +54,19 @@ fn only_the_launcher_hears_which_apps_show_a_window_or_hold_a_stream() {
     };
     only("shell.windows", "system.shell");
     only("audio.streams", "system.audiod");
+}
+
+/// OFFEN-PLAN 11.24 (c): which files the person opens is for the shell's "Recent" alone.
+#[test]
+fn only_the_shell_hears_which_files_are_opened() {
+    let policy = policy();
+    let topic = Pattern::parse("launcher.file_used").unwrap();
+    for who in everyone() {
+        let hears = policy.may_subscribe(&who, &topic);
+        assert_eq!(hears, who.as_str() == "system.shell", "{who}");
+        let says = policy.may_publish(&who, "launcher.file_used");
+        assert_eq!(says, who.as_str() == "system.launcher", "{who}");
+    }
 }
 
 /// OFFEN-PLAN 6.13 (b): only Settings takes an address while it runs; only the launcher says

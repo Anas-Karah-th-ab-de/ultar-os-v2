@@ -22,7 +22,7 @@ pub(crate) fn says(key: &str) -> Text {
     Text::key(key)
 }
 
-fn outcome_key(outcome: StepOutcome) -> &'static str {
+pub(crate) fn outcome_key(outcome: StepOutcome) -> &'static str {
     match outcome {
         StepOutcome::Done => "agent.done",
         StepOutcome::Failed => "agent.failed",
@@ -49,12 +49,14 @@ fn detail(call: &Call) -> String {
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
 /// another device.
-pub const FOREIGN_WORDS: [&str; 8] = [
+pub const FOREIGN_WORDS: [&str; 10] = [
     "see_screen",
+    "see_part",
     "office_read",
     "file_read",
     "file_search",
     "find_documents",
+    "find_files",
     "web_lookup",
     "notifications",
     "ask_device",
@@ -126,15 +128,11 @@ fn smallest(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> (Text, Vec
     let (outcome, told) = run(&call, toolbox, limits, &mut steps);
     // A tool that only looks has something to tell.
     let reads = tools::find(&call.tool).is_some_and(|t| t.risk == tools::Risk::Reads);
-    let text = if let Some(key) = tools::fixed_answer(&told) {
-        says(key)
-    } else if reads && outcome == StepOutcome::Done {
-        says("agent.says").with(TextArg::Verbatim(told))
-    } else if limits.read_only && !reads {
+    let text = if limits.read_only && !reads {
         // The person can change that: say where.
         says("agent.act_off")
     } else {
-        says(outcome_key(outcome))
+        result_text(&call, outcome, told)
     };
     (text, steps)
 }
@@ -181,7 +179,8 @@ pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Te
     if let Some(key) = tools::fixed_answer(&told) {
         says(key)
     } else if reads && outcome == StepOutcome::Done {
-        says("agent.says").with(TextArg::Verbatim(told))
+        let plain = crate::plain::said(&call.tool, &told);
+        plain.unwrap_or_else(|| says("agent.says").with(TextArg::Verbatim(told)))
     } else {
         says(outcome_key(outcome))
     }
@@ -292,7 +291,7 @@ pub(crate) fn with_model(
     // no steps left: one more answer, without tools, tells the person what there is
     work.add(planner::CLOSE);
     let text = last_words(&mut work, thinker, toolbox, limits).map_or_else(
-        || says("agent.too_many_steps"),
+        || says(turn.planner.ended()),
         |words| sourced(words, limits, &turn.sources),
     );
     Some((text, turn.steps))
@@ -389,6 +388,11 @@ impl Turn {
             before.same_as(&call) && *outcome != StepOutcome::Failed
         });
         if let Some((_, (outcome, told))) = again {
+            if self.planner.astray() {
+                // it looks at something else since a step failed: that is not the answer
+                self.planner.end();
+                return None;
+            }
             return Some(result_text(&call, outcome, told));
         }
         let mut result = run(&call, toolbox, limits, &mut self.steps);
@@ -402,7 +406,7 @@ impl Turn {
         // App-Builder and the workshop have no second)
         let fixed = tools::fixed_answer(&result.1);
         let another = result.1 == tools::OFFICE_AWAY
-            && !planner::others(&call.tool, limits, work.workshop).is_empty();
+            && !planner::instead(&call.tool, limits, work.workshop).is_empty();
         if let Some(key) = fixed.filter(|_| !another) {
             return Some(says(key));
         }
@@ -410,7 +414,7 @@ impl Turn {
             StepOutcome::Done => None,
             _ => self.away.or(fixed),
         };
-        if self.planner.note(&call, outcome) && !work.workshop {
+        if self.planner.note(&call, &result) && !work.workshop {
             work.budget = (work.budget + 1).min(planner::MOST_STEPS);
         }
         let advice = self.planner.advice(&call, &result, limits, work.workshop);

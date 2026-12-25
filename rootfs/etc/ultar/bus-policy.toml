@@ -60,11 +60,12 @@ register = ["init"]
 # apps once; with account.users it knows the person's id and cleans their downloads folder
 # once a day (storage.clean_downloads – the launcher owns the areas; the volume service
 # handles untrusted USB file systems and must not reach them). It publishes how far an
-# installation got (launcher.progress: the package, the app id, a percent).
+# installation got (launcher.progress: the package, the app id, a percent), and which file an app
+# opened or saved (launcher.file_used, for the shell's "Recent": no other identity may hear it).
 [[rule]]
 identity  = "system.launcher"
 register  = ["launcher"]
-publish   = ["launcher.progress", "launcher.locales", "launcher.opening"]
+publish   = ["launcher.progress", "launcher.locales", "launcher.opening", "launcher.file_used"]
 # sysdialog.authenticate: before a change the Store asks for (a new app, an update with new
 # rights, a removal) the launcher asks an administrator in the system dialog (OFFEN-PLAN 2.11).
 call      = ["settings.get", "foreign.android_line", "sysdialog.authenticate"]
@@ -89,9 +90,10 @@ pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick", "la
 # launcher.admin as well, which only the administrator has.
 [[rule]]
 identity  = "system.shell"
+register  = ["shell"]
 publish   = ["shell.windows"]
 call      = ["net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.set", "launcher.start", "launcher.stop", "launcher.list", "launcher.resolve", "launcher.permissions", "launcher.grant", "launcher.revoke", "settings.get", "settings.set", "lock.lock", "sysdialog.permission", "display.apply", "display.keep", "display.revert", "display.identify", "account.users_list", "account.user_picture_get", "power.suspend", "power.restart", "power.off", "power.system", "session.switch_user", "session.sign_out", "session.users", "session.system", "notify.invoke", "notify.dismiss", "notify.list", "notify.system", "calendar.day", "modem.set_data", "power.torch", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "media.play_pause", "media.next", "media.previous", "media.system", "capture.screenshot", "capture.text", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "volumes.eject", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "audio.watch_level", "net.join_hidden", "net.saved", "net.set_auto_connect"]
-subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state", "audio.level", "modem.summary", "launcher.locales"]
+subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state", "audio.level", "modem.summary", "launcher.locales", "launcher.file_used"]
 
 
 # Authentication service (813): offers `auth` (hashed passwords and PINs,
@@ -129,12 +131,13 @@ subscribe = ["settings.changed", "devices.capabilities"]
 # of the settings (settings.get, settings.changed) so every dialog speaks the
 # person's language. It also shows the incoming-call screen: it follows the calls
 # (call.state) and may answer or decline a ringing call - nothing else of the call
-# service (no dialling, no hanging up of a running call).
+# service (no dialling, no hanging up of a running call). session.state: whose PIN the question
+# "was that you?" asks for (sysdialog.owner).
 [[rule]]
 identity  = "system.sysdialog"
 register  = ["sysdialog"]
 call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "settings.list", "call.answer", "call.decline"]
-subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state"]
+subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state", "session.state"]
 
 
 # Network service: reports whether the connection is metered (nothing else of
@@ -714,8 +717,9 @@ subscribe = ["llmcloud.state", "agent.state"]
 # The helper (834): offers `agent`; its tools are exactly these calls
 # (`docs/integration/ultar-agentd.md`). It reaches every part of the system that has a
 # service here, always as itself: never `settings.admin`, never an account or a user,
-# never another app's permissions. What ends work or cannot be taken back, and a change
-# in a sensitive settings panel, is confirmed by the person first
+# never another app's permissions. What ends work or cannot be taken back is confirmed by
+# the person first (`sysdialog.consent`: allow or deny); a change in a sensitive settings
+# panel and installing software need an administrator's password
 # (`sysdialog.authenticate`). The person switches whole areas off (`assistant.reach.*`,
 # which the helper itself never sets) and reads what it did (`agent.activity`).
 [[rule]]
@@ -725,7 +729,7 @@ publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "
 # session.state: whose notes, flows and settings count (the person in front, OFFEN-PLAN 5.3a)
 subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "session.state",
              "net.state", "bluetooth.state", "audio.state", "power.state", "power.actions"]
-call      = ["capture.text", "capture.look", "capture.focus", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
+call      = ["capture.text", "capture.look", "capture.focus", "capture.tree", "capture.at", "capture.region", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
              "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.complete_stream", "llm.see", "llm.cancel", "llmcloud.complete",
              "bluetooth.set", "net.set_airplane", "media.play_pause", "media.next", "media.previous",
              "capture.screenshot", "lock.lock", "power.suspend",
@@ -737,7 +741,7 @@ call      = ["capture.text", "capture.look", "capture.focus", "launcher.list", "
              "tasks.snapshot", "tasks.services",
              # system updates: the state, and looking for a release (never download, apply or offline)
              "update.status", "update.check",
-             "sysdialog.authenticate", "power.restart", "power.off",
+             "sysdialog.authenticate", "sysdialog.consent", "power.restart", "power.off",
              # a short message for the person (send_text): only after the person saw the
              # receiver and the exact words in the system dialog and confirmed (S32)
              "call.text",
@@ -748,9 +752,9 @@ call      = ["capture.text", "capture.look", "capture.focus", "launcher.list", "
 # The person's documents (docs/integration/ultar-agentd.md, Nachtrag 03.12.2026). The office
 # suite (app id `office-suite`) offers the service `office` from its own cell
 # (`ultar-office-agent`); beyond that it has only what every app has. The helper, and nobody
-# else, calls exactly its three methods: `office.tools` and `office.read` only look,
-# `office.change` is one of the helper's dangerous tools (the person confirms in the system
-# dialog first). `launcher.start` in the helper's rule above also starts that service when a
+# else, calls exactly its four methods: `office.tools`, `office.describe` and `office.read`
+# only look, `office.change` is one of the helper's dangerous tools (the person confirms in the
+# system dialog first). `launcher.start` in the helper's rule above also starts that service when a
 # call finds nobody.
 [[rule]]
 identity = "app.office-suite"
@@ -758,18 +762,27 @@ register = ["office"]
 
 [[rule]]
 identity = "system.agentd"
-call     = ["office.tools", "office.read", "office.change"]
+call     = ["office.tools", "office.describe", "office.read", "office.change"]
+
+# "Your usual" (OFFEN-PLAN 5.3b): the helper keeps where the windows of the open apps stand and
+# has them put there again. The shell answers (service `shell`, only on the desktop): the app,
+# the part of the screen, the workspace – no title, no document.
+[[rule]]
+identity = "system.agentd"
+call     = ["shell.places", "shell.arrange"]
 
 # Voice control (842, docs/integration/ultar-voiced.md): offers `voice`, publishes its
 # state. It hears the microphone only through the audio service (`audio.capture` is asked
 # only while the person has switched voice control on), speaks through `audio.play` and hands
-# the recognised words to the helper (`agent.ask_voice`; the helper knows it as a voice).
+# the recognised words to the helper (`agent.ask_voice`; the helper knows it as a voice). After
+# a request in another voice it may ask the person in front whether it was them
+# (`sysdialog.owner`: their PIN in the system dialog, which answers yes or no; OFFEN-PLAN 5.6).
 [[rule]]
 identity  = "system.voiced"
 register  = ["voice"]
 publish   = ["voice.state"]
 subscribe = ["audio.mic"]
-call      = ["audio.capture", "audio.play", "agent.ask_voice"]
+call      = ["audio.capture", "audio.play", "agent.ask_voice", "sysdialog.owner"]
 
 # Settings switches voice control on and off and trains the words.
 [[rule]]
@@ -902,7 +915,7 @@ call     = ["web.lookup", "store.search"]
 
 [[rule]]
 identity = "system.agentd"
-call     = ["pdf.look", "pdf.find", "sheet.look", "sheet.change", "doc.look", "doc.change"]
+call     = ["pdf.look", "pdf.find", "pdf.files", "sheet.look", "sheet.change", "doc.look", "doc.change"]
 
 # The broker itself needs no rule: it is not a client of the bus.
 
@@ -999,6 +1012,18 @@ subscribe = ["lock.state"]
 [[rule]]
 identity  = "system.shell"
 call      = ["agent.undo"]
+
+# What the helper proposes by itself (OFFEN-PLAN 5.3b, `assistant.suggest`, off until the person
+# switches it on): one card, answered only on the shell with "Do it" or "Not now".
+[[rule]]
+identity  = "system.agentd"
+publish   = ["agent.suggestion"]
+
+# voice.state: the edges of the screen glow while voice control hears a request (OFFEN-PLAN 5.4).
+[[rule]]
+identity  = "system.shell"
+call      = ["agent.suggestion_answer"]
+subscribe = ["agent.suggestion", "voice.state"]
 
 [[rule]]
 identity  = "app.settings"

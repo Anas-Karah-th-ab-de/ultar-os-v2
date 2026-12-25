@@ -1,6 +1,6 @@
 //! What the helper may do with a PDF (manifest `[agent]`, contract
-//! `ultar_bus::messages::doc_actions`): find words and copy the text of pages. Nothing here
-//! writes, and a document with a password stays closed. Opening a document, also at a page, is
+//! `ultar_bus::messages::doc_actions`): find words, copy the text of pages, and find files by
+//! their name. Nothing here writes, and a document with a password stays closed. Opening a document, also at a page, is
 //! the launcher's (`files://…#page=N`, [`crate::place::page_of`]).
 
 use crate::search::{find_in_text, tokens};
@@ -24,7 +24,12 @@ pub const ACTIONS: Actions = Actions {
     look,
     change: None,
     find: Some(find),
+    files: Some(files),
 };
+
+fn files(name: &str, areas: &Path) -> Result<Told, u32> {
+    crate::names::find(name, areas, crate::names::LOOK_FOR)
+}
 
 fn find(words: &str, areas: &Path) -> Result<Told, u32> {
     let data = std::env::var_os("ULTAR_APP_DATA").filter(|v| !v.is_empty());

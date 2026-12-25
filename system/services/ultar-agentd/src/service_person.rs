@@ -4,6 +4,7 @@
 use super::{AgentService, Kept, Limits};
 use crate::activity::Log;
 use crate::flows::Store;
+use crate::habits::Habits;
 use crate::memory::Book;
 use crate::person;
 use ultar_bus::messages::session::SessionState;
@@ -23,6 +24,8 @@ impl AgentService {
             return;
         }
         self.cancel(bus);
+        self.take_suggestion_back(bus);
+        self.suggest = Default::default();
         self.front.person = state.user;
         let person = self.front.person.as_deref();
         let home = person.and_then(|name| person::home(self.front.dir.as_deref()?, name));
@@ -30,6 +33,7 @@ impl AgentService {
         self.kept = home.map(|dir| Kept {
             flows: Store::open(&dir),
             memory: Book::open(&dir),
+            habits: Habits::open(&dir),
         });
         self.guard.undo = Default::default();
         self.triggers.forget_flows();
