@@ -125,6 +125,19 @@ foto drucker-hinzufuegen
 klick =Hinzufügen
 weg Ultar fragt
 warte Exemplare :: 20
-foto drucker
-lies
 root? ipps:// :: cat /data/ultar/print/printers2.state
+klick Exemplare @156,0
+klick =Alle
+klick Auswahl
+pause 1
+foto auswahl
+lies
+klick =Aus
+pause 1
+foto beidseitig
+klick An der langen Kante
+klick =Farbig
+klick Schwarzweiß
+pause 1
+foto eingestellt
+lies
