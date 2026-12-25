@@ -213,17 +213,29 @@ fn user_db(root: &Path, identity: (u32, u32)) -> Result<(), CellFailure> {
         }
         write_readable(&at, text.as_bytes()).map_err(|_| CellFailure::Mounts)?;
     }
-    // the device's name servers as the network service wrote them at the cell's start: an app
-    // granted the network resolves names itself (Rust std, libc), and a cell sees neither /run
-    // nor the host's /etc (G1 14.12.2026: no name resolution in apps)
-    let at = etc.join("resolv.conf");
-    if std::fs::symlink_metadata(&at).is_err() {
-        if let Some(text) = HOST_RESOLV.iter().find_map(|p| std::fs::read(p).ok()) {
-            let text = &text[..text.len().min(4096)];
-            write_readable(&at, text).map_err(|_| CellFailure::Mounts)?;
-        }
-    }
     Ok(())
+}
+
+/// The device's name servers, for the same apps: they resolve names themselves (Rust std, libc),
+/// and a cell sees neither `/run` nor the host's `/etc` (G1 14.12.2026: no names in apps).
+/// With `live`, the folder the network service keeps them in, the app sees this folder at its place
+/// and `/etc/resolv.conf` leads into it: an app that runs on while the device goes to another
+/// network asks that one's servers (N-164). Not the file alone: the service puts a new one in the
+/// place of the old, and a bind of the old one would stay with it. Without the folder: a copy.
+fn name_servers(root: &Path, live: Option<&PathBuf>) -> Result<(), CellFailure> {
+    let at = mount_point(root, Path::new("/etc"))?.join("resolv.conf");
+    if std::fs::symlink_metadata(&at).is_ok() {
+        return Ok(()); // the view brings its own
+    }
+    let done = if let Some(live) = live.filter(|dir| dir.is_dir()) {
+        bind_dirs(root, std::slice::from_ref(live))?;
+        std::os::unix::fs::symlink(live.join("resolv.conf"), &at)
+    } else if let Some(text) = HOST_RESOLV.iter().find_map(|p| std::fs::read(p).ok()) {
+        write_readable(&at, &text[..text.len().min(4096)])
+    } else {
+        Ok(())
+    };
+    done.map_err(|_| CellFailure::Mounts)
 }
 
 /// Largest database of an area the app is added to.
@@ -338,6 +350,7 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
             bind_dirs(root, &plan.view)?;
             if let (true, Some(identity)) = (plan.own.user_db, plan.identity) {
                 user_db(root, identity)?;
+                name_servers(root, plan.own.names.as_ref())?;
             }
         }
     }

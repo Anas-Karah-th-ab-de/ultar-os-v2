@@ -121,6 +121,10 @@ compositor_socket = "/run/ultar/ui/compositor.sock"
 # ULTAR_APP_DEVICE_ID – never the secret, the device code or hardware data. Read once at start;
 # without it apps start without that variable (docs/archiv/DEVICE-IDENTITY.md §12).
 ident_secret = "/run/ultar/ident/secret"
+# The folder where the network service keeps the device's name servers (netd.toml, --run): bound read-only into the cell of a
+# native app granted the network, never into others. The app asks the servers of the network the device is in now, also when it
+# was started in another one; what else the service keeps there is 0600 of its own user.
+name_servers = "/run/ultar/net"
 # Apps from other systems (profile app.foreign, docs/archiv/integration/ultar-foreign.md): the Linux
 # area written by ultar-foreign is bound read-only (nosuid, nodev) as the root of their cells;
 # the Wayland bridge's directory (ultar-wayland, docs/archiv/FREMD-APPS.md P1) read-only at /.ultar;

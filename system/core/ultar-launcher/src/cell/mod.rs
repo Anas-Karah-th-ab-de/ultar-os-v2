@@ -253,6 +253,9 @@ pub struct OwnDirs {
     /// Write the cell's own `/etc/passwd` and `/etc/group` (only a native app granted the network:
     /// Tor in the browser asks who it is; jobs and apps from other systems never get an `/etc`).
     pub user_db: bool,
+    /// The folder where the network service keeps the device's name servers, for the same apps
+    /// ([`crate::config::AppPaths::names`]).
+    pub names: Option<PathBuf>,
 }
 
 impl OwnDirs {
@@ -260,7 +263,11 @@ impl OwnDirs {
         if self.user_db {
             args.extend(["--user-db".into(), "app".into()]);
         }
-        for (option, dir) in [("--publish", &self.publish), ("--app", &self.app)] {
+        for (option, dir) in [
+            ("--publish", &self.publish),
+            ("--app", &self.app),
+            ("--names", &self.names),
+        ] {
             if let Some(dir) = dir {
                 args.extend([option.into(), text(dir)]);
             }
@@ -272,6 +279,7 @@ impl OwnDirs {
         let slot = match option {
             "--publish" => &mut self.publish,
             "--app" => &mut self.app,
+            "--names" => &mut self.names,
             _ => return None,
         };
         *slot = Some(dir);
@@ -487,7 +495,7 @@ impl CellPlan {
                 "--view" => plan.view.push(path()?),
                 "--share" => plan.shares.push(path()?),
                 "--area" => plan.areas.push(parse_area(value)?),
-                "--publish" | "--app" => plan.own.set(option, path()?)?,
+                "--publish" | "--app" | "--names" => plan.own.set(option, path()?)?,
                 "--groups" => plan.groups.push(value.parse::<u32>().ok()?),
                 "--dev" => plan.dev = DevMode::from_word(value)?,
                 o if CellLimits::OPTIONS.contains(&o) => plan.limits.set(option, value)?,
