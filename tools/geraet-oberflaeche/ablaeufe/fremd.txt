@@ -75,6 +75,8 @@ oeffne settings://foreign
 warte Installierte Apps
 foto seite
 klick Asktest
+warte Alle Apps aus anderen Systemen
+rolle 0.65 0.6 40
 warte App entfernen
 klick =App entfernen
 warte App entfernen?
