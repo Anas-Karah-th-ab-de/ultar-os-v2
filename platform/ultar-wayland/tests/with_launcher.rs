@@ -71,7 +71,7 @@ fn program(dir: &Path) -> String {
 
 #[test]
 fn the_launcher_sees_a_large_file_come_back_until_the_bridge_is_done() {
-    let dir = std::env::temp_dir().join(format!("uwl-whole-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("uwl-with-launcher-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let (home, areas) = (dir.join("home"), dir.join("areas"));
     std::fs::create_dir_all(&home).unwrap();
