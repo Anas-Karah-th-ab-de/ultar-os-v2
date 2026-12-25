@@ -42,7 +42,7 @@ def bef(cmd, **k):
 NR = [0]
 def root(cmd, zeit=120):
     NR[0] += 1; n = f"gui{os.getpid()}-{NR[0]}"; h = f"{HEIM}/auftrag"
-    bef(f"cat > {h}/{n}.tmp; mv {h}/{n}.tmp {h}/{n}.sh", ein=(cmd + "\n").encode())
+    bef(f"cat > {h}/{n}.tmp; mv {h}/{n}.tmp {h}/{n}.sh", ein=("export ULTAR_BUS_SOCKET=/run/ultar/bus/system.sock\n" + cmd + "\n").encode())
     t = time.time()
     while time.time() - t < zeit:
         rc, o = roh(f"cat {h}/{n}.rc 2>/dev/null")
@@ -121,7 +121,8 @@ def kennwort():
 WACH = ["privacy.lock.after", "power.screen_dim_after", "power.screen_off_after", "power.suspend_after_ac"]   # Sekunden, 0 = nie
 def anmelden():
     bef("taste esc"); time.sleep(1)
-    if funde("Notfall-Ausschalten"): kennwort(); warte("Notfall-Ausschalten", 40, weg=True); time.sleep(2)
+    if funde("Notfall-Ausschalten"): bef("taste enter"); warte("Kennwort von", 30)
+    if funde("Kennwort von"): kennwort(); warte("Kennwort von", 60, weg=True); time.sleep(3)
     if WACH[-1] != "an": root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACH.append("an")
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)

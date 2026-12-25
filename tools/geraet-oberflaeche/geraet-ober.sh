@@ -14,6 +14,7 @@
 #
 # WURZEL=<ordner>: ein nachgebauter Baum statt des Geräts (Probe des Skripts), dort ADR=127.0.0.1.
 R=${WURZEL:-}; WAS=${1:-}; P=${2:-}; F=0; ADR=${ADR:-203.0.113.96}; IP=$ADR:8096
+export ULTAR_BUS_SOCKET="${ULTAR_BUS_SOCKET:-/run/ultar/bus/system.sock}" # ohne ihn antwortet usettings nicht
 A=$R/data/ultar/areas; D=$A/documents; W=$R/data/ultar/ober-probe; V=$W/verlauf
 SSH=$R/data/ultar/entwickler/authorized_keys; CAM=$R/data/ultar/camerad/people/$P/apps
 WEB=$R/data/ultar/appdata/browser; BAR=$R/data/ultar/desktop/$P/bar.json
