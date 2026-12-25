@@ -52,6 +52,8 @@ fn discard(part: &Part, first: u64, count: u64) -> i64 {
             return if done == 0 { -EOPNOTSUPP } else { -EIO };
         }
         done += n;
+        drop(disks);
+        BLOCK.give_way(); // (a large drive takes thousands of them)
     }
     0
 }

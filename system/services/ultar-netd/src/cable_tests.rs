@@ -150,3 +150,19 @@ fn a_server_that_falls_silent_and_a_pulled_cable() {
     r.says(&ASK, 33_000);
     assert_eq!(r.cable.state().1, Some(SignInProblem::NoService));
 }
+
+/// The switch asks a device again that is let in, as it does every hour, and the server behind it
+/// falls silent: the next question begins a new sign-in, the old one would answer nothing any more.
+#[test]
+fn a_server_that_falls_silent_while_asking_again_is_answered_the_next_time() {
+    let mut r = Rig::plugged();
+    r.says(&ASK, 0);
+    r.says(&YES, 10);
+    r.says(&ASK, 3_600_000);
+    assert_eq!((r.h.begun, r.h.ended), (2, 0));
+    assert!(r.tick(3_630_000), "it is asked to begin again");
+    assert_eq!((r.phase(), r.h.ended), (SignInPhase::Done, 1));
+    assert!(r.says(&ASK, 3_630_100).send.is_some());
+    assert_eq!(r.h.begun, 3);
+    assert!(!r.says(&YES, 3_630_200).renew);
+}

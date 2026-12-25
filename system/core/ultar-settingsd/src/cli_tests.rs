@@ -37,7 +37,7 @@ fn commands() {
 #[test]
 fn options() {
     let invocation = parsed(&["--socket", "/tmp/s", "--lang", "de", "list"]).unwrap();
-    assert_eq!(invocation.socket, Some(PathBuf::from("/tmp/s")));
+    assert_eq!(invocation.socket, PathBuf::from("/tmp/s"));
     assert_eq!(invocation.lang, Some(Lang::De));
     let with_file = parsed(&["--token-file", "/t", "list"]).unwrap();
     assert_eq!(with_file.token, Some(SecretSource::File("/t".into())));
@@ -47,8 +47,8 @@ fn options() {
     assert!(parsed(&["--token-fd", "3", "--token-file", "/t", "list"]).is_err());
     assert!(parsed(&["--token", "t", "list"]).is_err());
     let env = |socket: &str| parse(["list".to_owned()], Some(socket.to_owned())).unwrap();
-    assert_eq!(env("/run/bus").socket, Some(PathBuf::from("/run/bus")));
-    assert_eq!(env("").socket, None);
+    assert_eq!(env("/run/bus").socket, PathBuf::from("/run/bus"));
+    assert_eq!(env("").socket, PathBuf::from(DEFAULT_SOCKET));
     assert_eq!(parsed(&["list"]).unwrap().lang, None);
 }
 

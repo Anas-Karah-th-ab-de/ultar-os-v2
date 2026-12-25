@@ -268,6 +268,14 @@ fn every_tool_is_in_reach_in_every_window_and_language() {
     }
 }
 
+/// How much of the window is red, as the first pictures of the test video are.
+fn red_pixels(app: &mut MediaApp) -> usize {
+    let canvas = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+    let img = ultar_ui::snapshot::Image::from_canvas(&canvas);
+    let red = img.rgba.chunks(4).filter(|p| p[0] > 120 && p[1] < 70);
+    red.count()
+}
+
 #[test]
 fn every_button_is_inside_the_window_on_a_phone_and_wide() {
     let root = Root::new();
@@ -290,16 +298,16 @@ fn every_button_is_inside_the_window_on_a_phone_and_wide() {
                 "{lang:?} {command:?} {r:?}"
             );
         }
-        let img = ultar_ui::snapshot::Image::from_canvas(
-            &ultar_ui::snapshot::render(&mut app.ui).unwrap(),
-        );
         if name == "c.mp4" {
-            // the red of the video's first pictures is on the screen
-            let red = img
-                .rgba
-                .chunks(4)
-                .filter(|p| p[0] > 120 && p[1] < 70)
-                .count();
+            // back at its start, however late a busy machine paused it (it is two seconds long
+            // and turns blue): the red of its first pictures is on the screen
+            press(&mut app, Command::Back);
+            let start = Instant::now();
+            while red_pixels(&mut app) <= 2000 && start.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(5));
+                app.poll().unwrap();
+            }
+            let red = red_pixels(&mut app);
             assert!(red > 2000, "{lang:?}: {red} red pixels");
         }
         keep(&mut app, &format!("media-{}-{}", lang.code(), size.w));

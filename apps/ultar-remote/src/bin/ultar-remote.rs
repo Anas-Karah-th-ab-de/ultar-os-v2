@@ -127,6 +127,8 @@ fn turn(
     device: &mut Option<String>,
     t: Turn,
 ) -> Result<(), UiError> {
+    // what was pressed belongs to the window as it was drawn: before it is built anew
+    app.actions(t.actions, t.now)?;
     if app.ui.size() != *size {
         *size = app.ui.size();
         app.rebuild()?;
@@ -138,7 +140,6 @@ fn turn(
             app.connect(at, t.now)?;
         }
     }
-    app.actions(t.actions, t.now)?;
     for e in t.pointer {
         app.pointer(e)?;
     }

@@ -7,8 +7,9 @@ as with a cable to one network and Wi-Fi to the other (two installed devices nev
 
    verbund-zwei.py <esp.img with /bin/meshpaar and /bin/ultar-mesh> [<log prefix>]
 
-Right is: both say `MESHPAAR: ALLES OK`, and no frame between them carried the files' content in the clear. Last line
-`VERBUND-ZWEI: ALLES OK` or `VERBUND-ZWEI: FEHLER …`."""
+Right is: both say `MESHPAAR: ALLES OK`, no frame between them carried the files' content in the clear, and when the
+second machine then loses its power the first one notices it (nothing ends the connection; Ultar's kernel does not look
+by itself). Last line `VERBUND-ZWEI: ALLES OK` or `VERBUND-ZWEI: FEHLER …`."""
 import os
 import re
 import socket
@@ -179,6 +180,10 @@ def play(table, bag, net):
         return f"{net.clear} frames carried the files in the clear"
     if net.broadcasts == 0 or net.between < 1000:
         return f"the network saw {net.between} frames, {net.broadcasts} broadcasts"
+    bag.p.kill()
+    gone = table.wait(rb"MESHPAAR WEG: (nach|FEHLER)", 180)
+    if not gone or gone.group(1) != b"nach":
+        return f"{table.name} still takes {bag.name} for connected, whose power went"
     return ""
 
 

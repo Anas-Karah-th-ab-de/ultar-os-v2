@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_office::sheet::{Sheet, Workbook};
 use ultar_sheet::agent::{Reply, Request};
+use ultar_sheet::app::SheetApp;
 use ultar_sheet::ask::Ask;
 use ultar_sheet::book::Book;
 use ultar_sheet::cmd::Cmd;
@@ -131,10 +132,18 @@ fn a_double_click_edits_in_the_cell() {
         WIDE,
     );
     let p = cell_pos(&mut a, 1, 0);
-    for _ in 0..2 {
+    let click = |a: &mut SheetApp| {
         a.pointer(ev_down(p)).unwrap();
         a.pointer(ev_up(p)).unwrap();
-    }
+    };
+    // two presses belong together as long as the person wants it (`accessibility.double_click_ms`)
+    a.ui.set_double_click_ms(200);
+    click(&mut a);
+    std::thread::sleep(Duration::from_millis(300));
+    click(&mut a);
+    assert!(a.core.edit.is_none(), "300 ms are two clicks");
+    a.ui.set_double_click_ms(1000);
+    click(&mut a);
     assert!(a.core.edit.is_some());
     type_text(&mut a, "!");
     plain(&mut a, Key::Enter);

@@ -2,6 +2,7 @@
 // The program is the VPN itself: it reads what goes into the tunnel and answers as the far side. Verdict line
 // "TUNTEST: ALLES OK". `tuntest merken`, `tuntest start` and `tuntest offen` are three starts of one machine: the lock is
 // on when it goes off, holds from the first moment of the next start (finding N-3), and is gone once switched off.
+// `tuntest adresse <a.b.c.d>` tests nothing: it only holds an address (see `hold`).
 // QEMU user network (tools/kern-test/vpn-sperre.sh): device 10.0.2.15, router 10.0.2.2,
 // name server 10.0.2.3, 10.0.2.100:8080 answers "LAN-OK"; nothing else is needed from outside.
 #define _GNU_SOURCE
@@ -377,8 +378,22 @@ static int starts(const char *part) {
     return fails != 0;
 }
 
+// `tuntest adresse <a.b.c.d>`: as root on a running device, which has this address too until the program ends. For a test
+// page the browser opens: its gate refuses 127.0.0.1 and every private network (geraet-ober.sh).
+static int hold(const char *ip) {
+    int tun = -1, r = tunnel(&tun);
+    char line[40];
+    snprintf(line, sizeof line, "static %s/32", ip);
+    if (r == 0) r = iface(line);
+    printf("TUNTEST-adresse: %s %s\n", ip, err(r));
+    fflush(stdout);
+    while (r == 0) pause();
+    return 1;
+}
+
 int main(int argc, char **argv) {
     int tun = -1, second = -1, r;
+    if (argc == 3 && !strcmp(argv[1], "adresse")) return hold(argv[2]);
     usleep(2000000); // the lease
     for (int i = 0; i < 100 && begin("10.0.2.2", 9, NULL) == ENETUNREACH; i++) usleep(100000);
     // QEMU names no router in a network without a way out: the card gets one, else nothing could go

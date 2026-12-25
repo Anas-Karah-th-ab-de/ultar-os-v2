@@ -10,8 +10,6 @@ use ultar_ui::event::{Event, Modifiers, PointerButton};
 use ultar_ui::geom::Point;
 use ultar_ui::ui::UiError;
 
-/// Two clicks closer in time and place than this belong together.
-const MULTI: Duration = Duration::from_millis(450);
 /// How long a finger rests before dragging selects instead of scrolling.
 const HOLD: Duration = Duration::from_millis(450);
 /// Distance (points) a finger may move and still count as a tap or a hold.
@@ -113,10 +111,16 @@ impl App {
         }
     }
 
+    /// Two clicks at one place closer in time than this belong together: the person's time of a
+    /// double click (`accessibility.double_click_ms`).
+    fn together(&self) -> Duration {
+        Duration::from_millis(u64::from(self.ui.double_click_ms()))
+    }
+
     fn press(&mut self, pos: Point) -> Result<(), UiError> {
-        let now = Instant::now();
+        let (now, most) = (Instant::now(), self.together());
         let clicks = match self.inp.pointer_state.last_click {
-            Some((t, p, n)) if now.duration_since(t) <= MULTI && near(p, pos) => (n % 3) + 1,
+            Some((t, p, n)) if now.duration_since(t) <= most && near(p, pos) => (n % 3) + 1,
             _ => 1,
         };
         if !self.put_caret(pos, self.inp.pointer_state.mods.shift, true) {
@@ -218,12 +222,12 @@ impl App {
         if t.mode != Mode::Pending {
             return Ok(());
         }
-        let now = Instant::now();
+        let (now, most) = (Instant::now(), self.together());
         let double = self
             .inp
             .pointer_state
             .last_click
-            .is_some_and(|(at, p, _)| now.duration_since(at) <= MULTI && near(p, pos));
+            .is_some_and(|(at, p, _)| now.duration_since(at) <= most && near(p, pos));
         let held = t.since.elapsed() >= HOLD;
         if !self.put_caret(pos, false, true) {
             return Ok(());

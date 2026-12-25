@@ -317,6 +317,10 @@ bash tools/rechtschreibung/hole-woerterbuecher.sh "$R/usr/share/ultar/rechtschre
 sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
 # the font packs (symbols, Hebrew, Thai, Han and Kana, Hangul) for what the embedded faces lack
 sh scripts/font-packs.sh "$R/usr/share/ultar/fonts" || fail "font packs"
+# the browser's engine knows only the fonts below its own folder: the emoji of the system are there through a link
+if [ -d "$R/usr/lib/ultar/web/share/fonts" ] && [ -f "$R/usr/share/ultar/fonts/Zsye/NotoColorEmoji.ttf" ]; then
+  ln -sfn ../../../../../share/ultar/fonts/Zsye "$R/usr/lib/ultar/web/share/fonts/emoji"
+fi
 # names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)
 mkdir -p "$R/usr/share/misc"; cp rootfs/usr/share/misc/pci.ids rootfs/usr/share/misc/usb.ids "$R/usr/share/misc/"
 # the licence texts of the parts of others, of the C library and of Ultar OS; a missing one stops the build (LICENCE_TEXTS)

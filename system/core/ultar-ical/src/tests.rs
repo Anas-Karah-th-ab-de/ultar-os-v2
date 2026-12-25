@@ -177,6 +177,46 @@ fn an_old_series_is_as_quick_as_a_new_one_and_gives_the_same_days() {
     }
 }
 
+/// Monthly and yearly series as well: also begun on a day that not every month or year has, with
+/// weeks, with positions, with an interval.
+#[test]
+fn an_old_monthly_or_yearly_series_begins_shortly_before_and_gives_the_same_days() {
+    for (rule, first) in [
+        ("FREQ=MONTHLY", date(2004, 1, 31)),
+        ("FREQ=MONTHLY;INTERVAL=5", date(2004, 8, 30)),
+        ("FREQ=MONTHLY;BYMONTHDAY=-1", date(2004, 1, 31)),
+        ("FREQ=MONTHLY;BYDAY=2TU,-1FR", date(2004, 3, 31)),
+        (
+            "FREQ=MONTHLY;INTERVAL=3;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+            date(2004, 5, 31),
+        ),
+        ("FREQ=YEARLY", date(2004, 2, 29)),
+        ("FREQ=YEARLY;INTERVAL=3", date(2004, 2, 29)),
+        (
+            "FREQ=YEARLY;INTERVAL=2;BYMONTH=3,11;BYDAY=1SU",
+            date(2004, 12, 31),
+        ),
+        ("FREQ=YEARLY;BYWEEKNO=1,53", date(2004, 12, 30)),
+        ("FREQ=YEARLY;BYYEARDAY=1,-1", date(2004, 6, 30)),
+        ("FREQ=YEARLY;BYDAY=20MO,-1SU", date(2005, 6, 30)),
+        ("FREQ=YEARLY;BYMONTHDAY=13;BYDAY=FR", date(2004, 2, 13)),
+    ] {
+        let r = Rule::parse(rule, first).unwrap();
+        let day = |n: u32| day_of(later(first, n).unwrap()).unwrap();
+        let whole = r.days(day(0), day(300 * 40 - 1));
+        let part = |n: u32| r.days(day(n * 40), day(n * 40 + 39));
+        let parts: Vec<_> = (0..300).flat_map(part).collect();
+        assert_eq!(parts, whole, "{rule}");
+        assert!(whole.len() >= 3, "{rule}: {}", whole.len());
+        // (in a series of every third year only every twelfth has a 29th of February)
+        let years = if rule.contains("INTERVAL") { 25 } else { 9 };
+        let from = day(300 * 40);
+        assert!((from - r.near(from)).num_days() < years * 366, "{rule}");
+    }
+    assert!(rule::counts_far("FREQ=DAILY;COUNT=1001;BYMONTH=5"));
+    assert!(!rule::counts_far("FREQ=DAILY;COUNT=1000") && !rule::counts_far("FREQ=DAILY"));
+}
+
 #[test]
 fn a_series_ends_skips_days_and_always_has_its_first() {
     let mut e = entry(date(2026, 1, 5), 540, "FREQ=WEEKLY;BYDAY=MO");

@@ -36,7 +36,7 @@ impl DisksApp {
         name: Label,
         note: Option<&str>,
     ) -> Result<NodeId, UiError> {
-        let list = self.list;
+        let list = self.list.unwrap_or_else(|| self.ui.root());
         let pad = Padding::symmetric(Space::S16, Space::S12);
         let card = self
             .ui

@@ -114,6 +114,7 @@ pub(crate) fn leave<S: Service>(
             }
             Ok(Input::Done(done)) => done(service, bus),
             Ok(Input::Event(e)) => service.event(*e, bus),
+            Ok(Input::Gone(topic)) => service.gone(&topic, bus),
             Ok(Input::Stop) => return true,
             Err(_) if bus.busy.load(Ordering::SeqCst) > 0 => {}
             Err(_) => break,
