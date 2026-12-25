@@ -1215,4 +1215,12 @@ neu = '[ "${OHNE_VERBUND:-0}" = nie ] && settings='
 stuecke = []
 rot = 'ABBILD-OHNE-VERBUND: FEHLER .Einstellungen ohne --without mesh'
 
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a folder on a prepared stick is read up to 1 GiB, its chain runs in a circle"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'self.chain(c, 65_536 * 32).unwrap_or_default()'
+neu = 'self.chain(c, u64::MAX).unwrap_or_default()'
+rot = 'FAIL  folders whose chains run in a circle'
+
 [ohne]

@@ -3,6 +3,7 @@
 # mounted below /media; `umount` takes it away (refused while a file on it is open), `mount` brings it back;
 # pulled out while mounted it goes from /proc/mounts, and writing there is an error instead of a file in
 # memory; put in again it is a new drive with the files written before. fsck finds nothing on both.
+# A third disk is prepared to do harm: the chains of its folders run in a circle; it is read all the same, and soon.
 # Needs: mkfs.fat, mkfs.ext4, fsck.fat, e2fsck, mtools, debugfs, python3, the image from
 # `IMG=1 scripts/build-kern.sh`.
 set -uo pipefail
@@ -13,7 +14,19 @@ LOG="${WECHSEL_LOG:-$T/log}"
 truncate -s 64M "$T/fat.img" "$T/ext4.img"
 mkfs.fat -F 32 -n FATSTICK "$T/fat.img" >/dev/null
 mkfs.ext4 -q -F -L EXTSTICK "$T/ext4.img"
-Q="-monitor unix:$T/mon,server,nowait -device qemu-xhci,id=xhci"
+truncate -s 64M "$T/kreis.img"; mkfs.fat -F 32 "$T/kreis.img" >/dev/null
+echo rund > "$T/rund.txt"; mmd -i "$T/kreis.img" ::/KREIS; mcopy -i "$T/kreis.img" "$T/rund.txt" ::/KREIS/DATEI.TXT
+python3 - "$T/kreis.img" <<'PY'
+import struct, sys
+with open(sys.argv[1], "r+b") as f:
+    b = f.read(512)
+    reserved, fats, size = struct.unpack("<H", b[14:16])[0], b[16], struct.unpack("<I", b[36:40])[0]
+    for n in range(fats):
+        for cluster in (2, 3):  # the root folder and KREIS: each is its own successor
+            f.seek((reserved + n * size) * 512 + cluster * 4)
+            f.write(struct.pack("<I", cluster))
+PY
+Q="-monitor unix:$T/mon,server,nowait -device qemu-xhci,id=xhci -drive file=$T/kreis.img,if=none,id=k,format=raw -device virtio-blk-pci,drive=k"
 for k in fat ext4; do Q="$Q -blockdev driver=file,node-name=f$k,filename=$T/$k.img -blockdev driver=raw,node-name=s$k,file=f$k"; done
 # the drives are named after their place in the list of disks: found by pattern
 cat > "$T/a.sh" <<'EOS'
@@ -36,10 +49,11 @@ weg)
   $b grep -q " $d " /proc/mounts && echo "FALSCH: noch in /proc/mounts nach dem abziehen" || echo "WEG $2"
   echo x > $d/verloren.txt 2>/dev/null && echo "FALSCH: nach dem abziehen geschrieben" || echo "FEHLER-STATT-SPEICHER $2" ;;
 lesen) echo "DA $2 $($b cat $d/datei.txt) $($b cat $d/zweite.txt)" ;;
+kreis) echo "KREIS $($b ls /media/vdb-0/KREIS | $b sort -u) $($b cat /media/vdb-0/KREIS/DATEI.TXT)" ;;
 esac
 EOS
 cp "$IMG" "$T/esp.img"; mcopy -o -i "$T/esp.img" "$T/a.sh" ::/bin/wechsel.sh
-steps=()
+steps=("/bin/busybox sh /bin/wechsel.sh kreis")
 for k in fat ext4; do
   steps+=("!device_add usb-storage,id=u$k,bus=xhci.0,drive=s$k" "?nachtraeglich" "/bin/busybox sh /bin/wechsel.sh schreiben $k"
     "/bin/busybox sleep 4" "!device_del u$k" "?abgezogen - ausgehaengt" "/bin/busybox sh /bin/wechsel.sh weg $k")
@@ -59,6 +73,7 @@ for k in fat ext4; do
   want "FEHLER-STATT-SPEICHER $k" "$k: writing after that is an error"
 done
 want "DA fat inhalt fat zweite" "put in again: its files are there"
+want "KREIS DATEI.TXT rund" "folders whose chains run in a circle are read, once"
 grep -aq "FALSCH" "$LOG" && { echo "FAIL  $(grep -a FALSCH "$LOG" | head -3)"; fail=1; }
 fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n" || { echo "FAIL  fsck.fat -n"; tail -5 "$T/f1"; fail=1; }
 # (no journal replay first: after a quiet moment the kernel has emptied it)

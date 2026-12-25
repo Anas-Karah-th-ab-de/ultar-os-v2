@@ -182,7 +182,7 @@ fn try_fat(disk: usize, part: u64) -> Option<Fat> {
     let fat_start = part + reserved;
     let root_start = fat_start + nfats * fatsz;
     let data_start = root_start + root_secs;
-    let clusters = (total - (data_start - part)) / spc;
+    let clusters = total.checked_sub(data_start - part)? / spc;
     if clusters < 4085 {
         return None; // FAT12 nicht unterstützt
     }
@@ -550,7 +550,9 @@ impl Fat {
             return rd(self.disk, self.root_start, self.root_secs as usize).unwrap_or_default();
         }
         let c = if clus == 0 { self.root_clus } else { clus };
-        self.chain(c, u64::MAX).unwrap_or_default()
+        // a folder has at most 65536 entries; a chain that runs in a circle ends there (until 25.12.2026 after 1 GiB,
+        // read again for every name that was looked up on such a stick)
+        self.chain(c, 65_536 * 32).unwrap_or_default()
     }
     /// Einträge: (Name, Verzeichnis?, Größe, Startcluster)
     fn list(&self, clus: u32) -> Vec<(String, bool, u64, u32)> {
