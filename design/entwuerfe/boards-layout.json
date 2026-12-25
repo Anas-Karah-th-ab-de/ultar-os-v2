@@ -804,8 +804,15 @@
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
- "BrowserRefused.dc.html": {
+ "BrowserUnreachable.dc.html": {
   "x": 0,
+  "y": 41624,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser: eine Seite antwortet nicht oder ihr Name ist unbekannt · dunkel · Arabisch: das Fenster sagt es an ihrer Stelle, „Neu laden“ in der Leiste versucht es noch einmal (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserRefused.dc.html": {
+  "x": 1520,
   "y": 41624,
   "w": 1440,
   "h": 900,

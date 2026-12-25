@@ -47,8 +47,9 @@ Die Seiten zeichnet WebKit in einem eigenen Prozess (`external/wpe-host`). Sein 
 Weiterleitung und wenn ein Name seine Adresse wechselt.
 
 Liegt eine Adresse auf diesem Gerät oder im Heimnetz, etwa die eines Routers, lädt der Browser nichts und sagt an der Stelle der Seite,
-warum (Tafel `BrowserRefused`). Das gilt für getippte und angeklickte Adressen und für Weiterleitungen. Bei einem Namen, der erst beim
-Auflösen ins Heimnetz zeigt, antwortet das Tor mit derselben Erklärung als Seite.
+warum (Tafel `BrowserRefused`). Das gilt für getippte und angeklickte Adressen und für Weiterleitungen. Ebenso, wenn erst das Tor merkt,
+dass ein Name ins Heimnetz zeigt oder die Seite nicht antwortet (Tafel `BrowserUnreachable`): Es merkt sich je Seite, ob es sie erreicht hat
+(`gate_sites.rs`), und das Fenster fragt danach, sobald das Laden endet. WebKit zeigte dort nur eine leere Seite.
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen (OFFEN-PLAN 2.10b).
 
 ### Kalender

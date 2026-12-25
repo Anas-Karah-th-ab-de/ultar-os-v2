@@ -14,6 +14,7 @@ pub mod vault;
 pub mod vault_forms;
 
 use crate::engine::TabId;
+use crate::privacy::gate::sites::Why;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Length, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -109,8 +110,8 @@ pub struct View {
     pub protection: bool,
     /// The shown tab is on the start page.
     pub start_page: bool,
-    /// The address of the shown tab is not opened (this device, the home network).
-    pub refused: bool,
+    /// The page of the shown tab was not opened, and why.
+    pub refused: Option<Why>,
     /// The engine tab shown (the page picture belongs to it).
     pub page: Option<TabId>,
 }
@@ -120,7 +121,7 @@ struct Structure {
     tabs: Vec<bool>,
     active: usize,
     start_page: bool,
-    refused: bool,
+    refused: Option<Why>,
     protection: bool,
 }
 
@@ -194,17 +195,20 @@ fn inline(space: Space) -> Padding {
     }
 }
 
-/// In place of a page whose address is not opened: that it was not, and why (board
-/// BrowserRefused).
-fn add_refused(ui: &mut Ui) -> Result<(), UiError> {
+/// In place of a page that was not opened: that it was not, and why (board BrowserRefused).
+fn add_refused(ui: &mut Ui, why: Why) -> Result<(), UiError> {
     let middle = Flex::column()
         .main(MainAlign::Center)
         .cross(CrossAlign::Center);
     let root = ui.root();
     let place = Card::region(ColorRole::Surface, BarEdge::Top).flex(middle);
     let place = ui.add_sized(root, place, Sizing::grow(1))?;
-    let says = EmptyState::new(IconId::Block, Label::key("web.reader.failed"));
-    ui.add(place, says.message(Label::key("web.refused.local")))?;
+    let (icon, message) = match why {
+        Why::Local => (IconId::Block, "web.refused.local"),
+        Why::Unreachable => (IconId::Warning, "web.refused.unreachable"),
+    };
+    let says = EmptyState::new(icon, Label::key("web.reader.failed"));
+    ui.add(place, says.message(Label::key(message)))?;
     Ok(())
 }
 
@@ -344,8 +348,8 @@ impl Chrome {
 
     fn add_content(&mut self, ui: &mut Ui, view: &View) -> Result<(), UiError> {
         let root = ui.root();
-        if view.refused {
-            return add_refused(ui);
+        if let Some(why) = view.refused {
+            return add_refused(ui, why);
         }
         if !view.start_page {
             self.page = Some(ui.add_sized(

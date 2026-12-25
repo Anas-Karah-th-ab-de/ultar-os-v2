@@ -22,7 +22,7 @@ const MAX_ADDRESS: usize = 2000;
 /// The page that may be continued elsewhere (`None`: none).
 pub fn in_front(tabs: &Tabs) -> Option<Page> {
     let tab = tabs.active().filter(|t| !t.private && !t.loading)?;
-    if tab.refused {
+    if tab.refused.is_some() {
         return None;
     }
     let rest = ["https://", "http://"]

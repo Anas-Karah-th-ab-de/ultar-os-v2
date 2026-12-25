@@ -4,8 +4,13 @@ use super::actions::NOTHING;
 use super::{AppError, Browser, Pending, MAX_PENDING_PROMPTS};
 use crate::engine::{DownloadId, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::permissions::Decision;
+use crate::model::tabs::Tab;
+use crate::privacy::gate::sites::Why;
 use crate::privacy::guard::{self, Blocked};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// How long before the window hears of a new page the engine may have asked for it.
+const SET_OUT: Duration = Duration::from_secs(2);
 
 impl<E: WebEngine> Browser<E> {
     /// Takes the engine's events (waiting up to `timeout`) and applies them.
@@ -110,7 +115,8 @@ impl<E: WebEngine> Browser<E> {
             return;
         };
         // (of the empty page behind a refused address)
-        if self.state.tabs.by_engine(tab).is_some_and(|t| t.refused) {
+        let refused = |t: &mut Tab| t.refused.is_some();
+        if self.state.tabs.by_engine(tab).is_some_and(refused) {
             return;
         }
         match event {
@@ -131,6 +137,12 @@ impl<E: WebEngine> Browser<E> {
                 if let Some(t) = self.state.tabs.by_engine(tab) {
                     t.loading = loading;
                     t.progress = progress;
+                    // the gate did not get there: a tunnel has no page that says so
+                    let host = crate::url::host_of(&t.url).filter(|_| !loading);
+                    let why = host.and_then(|h| self.outside.sites.why(&h, t.began));
+                    if why.is_some() {
+                        (t.refused, t.secure, t.text_field) = (why, false, None);
+                    }
                 }
             }
             EngineEvent::Security { tab, secure } => {
@@ -157,12 +169,17 @@ impl<E: WebEngine> Browser<E> {
         let Some(t) = self.state.tabs.by_engine(tab) else {
             return Ok(());
         };
-        if t.refused && (url.is_empty() || url == NOTHING) {
+        if t.refused.is_some() && (url.is_empty() || url == NOTHING) {
             (t.can_back, t.can_forward) = (can_back, can_forward);
             return Ok(());
         }
         // (back to a page that was open before the refused address)
-        t.refused = false;
+        t.refused = None;
+        if !t.loading {
+            // (the engine set out before this was told)
+            let now = Instant::now();
+            t.began = now.checked_sub(SET_OUT).unwrap_or(now);
+        }
         // the engine gave the address up (its page process did not start or ended at once): keep
         // the address the person asked for and say why, with the engine's last line – an empty
         // address showed the start page again as if nothing had been asked (G1, 15.12.2026)
@@ -178,7 +195,8 @@ impl<E: WebEngine> Browser<E> {
         // a link of a page, or a site that sends the browser on into the home network: the gate
         // refuses it (over TLS without a word), here stands why
         if guard::check(&url) == Err(Blocked::Local) {
-            (t.refused, t.loading, t.secure, t.text_field) = (true, false, false, None);
+            (t.refused, t.loading) = (Some(Why::Local), false);
+            (t.secure, t.text_field) = (false, None);
             return Ok(());
         }
         let (private, title) = (t.private, t.title.clone());

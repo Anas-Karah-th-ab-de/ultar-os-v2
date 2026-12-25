@@ -38,9 +38,12 @@ use std::time::Duration;
 
 #[path = "gate_pages.rs"]
 pub mod pages;
+#[path = "gate_sites.rs"]
+pub mod sites;
 #[path = "gate_socks.rs"]
 mod socks;
 use pages::Pages;
+use sites::Sites;
 pub use socks::Socks;
 
 /// Connections at the same time at most (WebKit keeps a few per site).
@@ -60,12 +63,14 @@ const STACK: usize = 128 * 1024;
 #[derive(Debug)]
 pub struct Gate {
     addr: SocketAddrV4,
+    sites: Sites,
 }
 
-/// How the gate reaches a site, and what it says when it does not.
+/// How the gate reaches a site, what it says when it does not, and to whom.
 struct Way {
     socks: Option<Socks>,
     pages: Pages,
+    sites: Sites,
 }
 
 impl Gate {
@@ -77,7 +82,13 @@ impl Gate {
     /// Like [`Gate::start`]; with `socks` every site is reached through that proxy by its name,
     /// and `pages` say why nothing was opened.
     pub fn start_via(socks: Option<Socks>, pages: Pages) -> io::Result<Gate> {
-        let way = Arc::new(Way { socks, pages });
+        let sites = Sites::default();
+        let told = sites.clone();
+        let way = Arc::new(Way {
+            socks,
+            pages,
+            sites,
+        });
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let SocketAddr::V4(addr) = listener.local_addr()? else {
             return Err(io::Error::other("the gate is not on IPv4"));
@@ -103,7 +114,12 @@ impl Gate {
                     }
                 }
             })?;
-        Ok(Gate { addr })
+        Ok(Gate { addr, sites: told })
+    }
+
+    /// Which sites it reached, and why not the others: for the browser's window.
+    pub fn sites(&self) -> Sites {
+        self.sites.clone()
     }
 
     /// The proxy for the engine (`http://127.0.0.1:port`).
@@ -248,9 +264,10 @@ fn serve(mut client: TcpStream, way: &Way) -> io::Result<()> {
     };
     let started = std::time::Instant::now();
     let target = format!("{host}:{port}");
-    let mut site = match reached {
-        Ok(site) => site,
+    let (mut site, _runs) = match reached {
+        Ok(site) => (site, way.sites.reached(host)),
         Err(refusal) => {
+            way.sites.note(host, &refusal);
             if tracing() {
                 let _ = writeln!(
                     io::stderr(),

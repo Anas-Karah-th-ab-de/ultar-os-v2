@@ -27,7 +27,7 @@ use ultar_web::engine::offline::OfflineEngine;
 use ultar_web::engine::reader::ReaderEngine;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::WebEngine;
-use ultar_web::privacy::gate::{pages::Pages, Gate, Socks};
+use ultar_web::privacy::gate::{pages::Pages, sites::Sites, Gate, Socks};
 use ultar_web::window::Addresses;
 
 /// Where the engine bundle is installed.
@@ -124,6 +124,7 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
     // The Tor client lives in this process for the whole session, the engines reach it only
     // through its secret port.
     let mut tor = None;
+    let mut sites = Sites::default();
     let picked = choose(
         tor_wanted,
         || {
@@ -132,14 +133,18 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
             tor = Some(client);
             Ok::<_, Box<dyn std::error::Error>>(url)
         },
-        |socks| start_box_engine(&a, &paths, socks, lang),
+        |socks| {
+            let (engine, gate) = start_box_engine(&a, &paths, socks, lang)?;
+            sites = gate.sites();
+            Ok::<_, Box<dyn std::error::Error>>(engine)
+        },
         |route| Ok(ReaderEngine::new(lang, route)?.with_dpad(a.dpad)),
         &mut log,
     );
     let shown = match picked {
-        Engine::Full(engine) => show(engine, a, lang, paths),
-        Engine::Reader(engine) => show(engine, a, lang, paths),
-        Engine::None(why) => show(OfflineEngine::new(why), a, lang, paths),
+        Engine::Full(engine) => show(engine, a, lang, paths, sites),
+        Engine::Reader(engine) => show(engine, a, lang, paths, sites),
+        Engine::None(why) => show(OfflineEngine::new(why), a, lang, paths, sites),
     };
     drop(tor);
     shown
@@ -156,7 +161,7 @@ fn start_box_engine(
     paths: &Paths,
     socks: Option<Socks>,
     lang: Lang,
-) -> Result<RemoteEngine, Box<dyn std::error::Error>> {
+) -> Result<(RemoteEngine, Gate), Box<dyn std::error::Error>> {
     let program = a
         .engine
         .clone()
@@ -192,15 +197,17 @@ fn start_box_engine(
         direct: false,
         spatial: a.dpad,
     };
-    Ok(RemoteEngine::start(&config)?)
+    Ok((RemoteEngine::start(&config)?, gate))
 }
 
-/// The browser window over `engine` until it is closed.
+/// The browser window over `engine` until it is closed; `sites` says what the engine's way out
+/// did not reach.
 fn show<E: WebEngine>(
     engine: E,
     a: Args,
     lang: Lang,
     paths: Paths,
+    sites: Sites,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let theme = if a.light {
         ThemeKind::Light
@@ -222,7 +229,8 @@ fn show<E: WebEngine>(
         }),
     };
     // the TV image: arrows, OK and Back of a remote control operate the window too
-    let mut browser = Browser::new(engine, ui, Some(paths), files)?.with_remote(a.dpad);
+    let browser = Browser::new(engine, ui, Some(paths), files)?;
+    let mut browser = browser.with_remote(a.dpad).with_sites(sites);
     // site permissions are asked in the system dialog (OFFEN-PLAN 7.11); without the bus
     // the launcher gave, every request is refused
     let mut addresses = None;

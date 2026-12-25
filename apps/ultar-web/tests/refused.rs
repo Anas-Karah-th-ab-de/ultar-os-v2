@@ -11,6 +11,7 @@ use ultar_ui::Lang;
 use ultar_web::app::{activity, Browser};
 use ultar_web::engine::test_engine::TestEngine;
 use ultar_web::engine::EngineEvent;
+use ultar_web::privacy::gate::sites::{Sites, Why};
 
 /// Every text of the window, in its language.
 fn texts(b: &mut Browser<TestEngine>) -> Vec<String> {
@@ -53,7 +54,8 @@ fn an_address_in_the_home_network_is_not_loaded_and_the_window_says_why() {
             assert_eq!(loaded(&b).as_deref(), Some("about:blank"), "{address}");
             assert!(says(&mut b, "web.refused.local"), "{lang:?} {address}");
             let tab = b.state().tabs.active().unwrap();
-            assert!(tab.refused && !tab.loading && !tab.secure, "{tab:?}");
+            assert_eq!(tab.refused, Some(Why::Local));
+            assert!(!tab.loading && !tab.secure, "{tab:?}");
             // the address stands there to be put right, no page is offered to another device
             assert!(tab.url.contains("://"), "{tab:?}");
             assert!(activity::in_front(&b.state().tabs).is_none());
@@ -72,20 +74,20 @@ fn a_page_of_the_internet_is_opened_after_it_and_back_shows_the_one_before() {
     // reload stays with it
     let reload = b.chrome().reload;
     click(&mut b, reload);
-    assert!(b.state().tabs.active().unwrap().refused);
+    assert!(b.state().tabs.active().unwrap().refused.is_some());
     let back = b.chrome().back;
     click(&mut b, back);
     let tab = b.state().tabs.active().unwrap().clone();
     assert_eq!(
         (tab.url.as_str(), tab.refused),
-        ("https://a.example/", false)
+        ("https://a.example/", None)
     );
     assert!(b.chrome().page.is_some() && !says(&mut b, "web.refused.local"));
     open(&mut b, "http://192.168.1.1/");
     open(&mut b, "https://b.example/");
     assert_eq!(loaded(&b).as_deref(), Some("https://b.example/"));
     let tab = b.state().tabs.active().unwrap();
-    assert!(!tab.refused && b.chrome().page.is_some());
+    assert!(tab.refused.is_none() && b.chrome().page.is_some());
     assert!(!says(&mut b, "web.refused.local"));
 }
 
@@ -118,6 +120,50 @@ fn a_page_that_leads_into_the_home_network_is_covered_and_back_leads_away() {
         b.refresh().unwrap();
         assert!(b.chrome().page.is_some() && !says(&mut b, "web.refused.local"));
     }
+}
+
+/// The gate did not get to the site – nobody knows its name, it does not answer, its name leads
+/// into the home network. Over TLS WebKit shows an empty page then: the window says it, and
+/// "Reload" tries again.
+#[test]
+fn a_site_that_was_not_reached_is_said_and_reload_tries_again() {
+    for (why, key) in [
+        (Why::Unreachable, "web.refused.unreachable"),
+        (Why::Local, "web.refused.local"),
+    ] {
+        let sites = Sites::default();
+        let mut b = browser(Lang::Ar, ThemeKind::Dark).with_sites(sites.clone());
+        let field = b.chrome().address;
+        b.open_typed("https://b.example/", field).unwrap();
+        sites.refused("b.example", why);
+        b.pump(None).unwrap();
+        assert!(says(&mut b, key), "{why:?}");
+        assert!(b.chrome().page.is_none(), "no empty page");
+        let tab = b.state().tabs.active().unwrap();
+        assert_eq!((tab.refused, tab.secure), (Some(why), false));
+        assert_eq!(tab.url, "https://b.example/", "to be put right");
+        // it answers now
+        let reload = b.chrome().reload;
+        click(&mut b, reload);
+        assert!(b.chrome().page.is_some() && !says(&mut b, key));
+        assert_eq!(loaded(&b).as_deref(), Some("https://b.example/"));
+    }
+}
+
+/// A page that came is not covered because something of it did not.
+#[test]
+fn a_page_that_came_stays_although_a_part_of_it_was_not_reached() {
+    let sites = Sites::default();
+    let mut b = browser(Lang::En, ThemeKind::Dark).with_sites(sites.clone());
+    let field = b.chrome().address;
+    b.open_typed("https://a.example/", field).unwrap();
+    let runs = sites.reached("a.example");
+    sites.refused("tracker.example", Why::Unreachable);
+    sites.refused("a.example", Why::Unreachable);
+    b.pump(None).unwrap();
+    drop(runs);
+    assert!(b.chrome().page.is_some() && !says(&mut b, "web.refused.unreachable"));
+    assert_eq!(b.state().tabs.active().unwrap().refused, None);
 }
 
 /// What the empty page behind it reports changes neither the address nor the name of the tab.

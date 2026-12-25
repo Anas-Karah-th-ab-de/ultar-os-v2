@@ -10,7 +10,9 @@ use crate::chrome::panels::{
 use crate::chrome::Act;
 use crate::engine::WebEngine;
 use crate::model::tabs::Tab;
+use crate::privacy::gate::sites::Why;
 use crate::privacy::guard::{self, Blocked};
+use std::time::Instant;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
@@ -106,9 +108,12 @@ impl<E: WebEngine> Browser<E> {
             }
             return Ok(());
         };
-        if tab.refused {
-            // (there is nothing to load: the address is refused again)
-            return self.refresh();
+        if tab.refused.is_some() {
+            // an address that is refused as it stands stays so; a site may answer now
+            return match guard::check(&tab.url) {
+                Err(Blocked::Local) => self.refresh(),
+                _ => self.load(&tab.url),
+            };
         }
         if tab.loading {
             self.engine.stop(tab.engine)?;
@@ -158,8 +163,9 @@ impl<E: WebEngine> Browser<E> {
         tab.url = url.to_string();
         tab.title.clear();
         tab.crashed = false;
-        tab.refused = guard::check(url) == Err(Blocked::Local);
-        if tab.refused {
+        tab.began = Instant::now();
+        tab.refused = (guard::check(url) == Err(Blocked::Local)).then_some(Why::Local);
+        if tab.refused.is_some() {
             return self.refuse();
         }
         let protects = crate::url::host_of(url).map_or(self.state.settings.protection, |h| {

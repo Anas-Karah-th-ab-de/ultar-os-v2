@@ -114,10 +114,22 @@ def BrowserVaultNew():
           'Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld')
 
 
+def not_opened(icon, why):
+    """What stands in place of a page that was not opened."""
+    return f'<div role="status" style="flex: 1; display: flex; align-items: center; justify-content: center">{empty(icon, web("reader.failed"), web(why))}</div>'
+
+
+@board('2.10b')
+def BrowserUnreachable():
+    begin_('BrowserUnreachable')
+    done_('Ultar OS – ' + web('reader.failed'), browser('gibtsnicht.example', 'https://gibtsnicht.example/', instead=not_opened('warning', 'refused.unreachable')),
+          'Browser: eine Seite antwortet nicht oder ihr Name ist unbekannt · dunkel · Arabisch: das Fenster sagt es an ihrer Stelle, „Neu laden“ in der Leiste versucht es noch einmal')
+
+
 @board('2.10b')
 def BrowserRefused():
     begin_('BrowserRefused', 'light', False)
-    says = f'<div role="status" style="flex: 1; display: flex; align-items: center; justify-content: center">{empty("block" if "block" in ICONS else "warn", web("reader.failed"), web("refused.local"))}</div>'
+    says = not_opened('block', 'refused.local')
     done_('Ultar OS – ' + web('reader.failed'), browser('192.168.1.1', 'http://192.168.1.1/', instead=says),
           'Browser: eine Adresse dieses Geräts oder des Heimnetzes (getippt, angeklickt oder als Weiterleitung) wird nicht geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus')
 
