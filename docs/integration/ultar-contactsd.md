@@ -42,9 +42,10 @@ same person. Two contacts may share a name or a number.
 
 `system/services/ultar-contactsd` (`book.rs`: one person's contacts without the bus; `service.rs`:
 the bus side on `ultar-svckit`). Service file `rootfs/etc/ultar/services/contactsd.toml`: started by
-the first call of `contacts` (`wake = ["call:contacts"]`, it learns who is in front from the
-retained `session.state` before it answers that call) and ended after a minute of quiet
-(`idle_stop = 60`); 16 MiB, 16 tasks.
+the first call of `contacts` (`wake = ["call:contacts", "topic:account.removed"]`, it learns who is
+in front from the retained `session.state` before it answers that call) and ended after a minute of
+quiet (`idle_stop = 60`); 16 MiB, 16 tasks. When an account is removed it wakes and deletes that
+person's contacts (`account.removed`, since 2026-12-25; `architecture/adr-personen.md`).
 
 **Its own user (847), group and bus identity (`system.contactsd`)** – `rootfs/etc/ultar/ids.toml`,
 its own sockets at the bus and the log (`services/bus.toml`, `services/logd.toml`:

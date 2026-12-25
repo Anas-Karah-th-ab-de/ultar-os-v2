@@ -103,5 +103,26 @@
   "w": 360,
   "h": 800,
   "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Englisch: nach dem Abmelden wählt man, wer sich anmeldet; an einer gesperrten Sitzung stehen die anderen nicht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "TasksPerformance.dc.html": {
+  "x": 0,
+  "y": 5300,
+  "w": 960,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Aufgaben, Leistung · dunkel · Arabisch: je Messwert eine Karte mit den letzten zwei Minuten; zwei Ströme (Netz, Platte) stehen über und unter der Grundlinie, die Seite unterscheidet sie, nicht nur die Farbe (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "TasksPerformancePhone.dc.html": {
+  "x": 1040,
+  "y": 5300,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Aufgaben, Leistung am Handy · hell · Englisch: die Karten untereinander, die Prozessoren in drei Spalten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHomeLow.dc.html": {
+  "x": 0,
+  "y": 6220,
+  "w": 360,
+  "h": 760,
+  "title": "ENTWURF (Freigabe offen) · Handy 360 × 760 · dunkel · Arabisch: eine volle Seite steht enger (Zellen 80, Abstände 8), damit drei Reihen und die Favoritenzeile über der Navigationsleiste Platz haben (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  }
 }

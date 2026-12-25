@@ -30,7 +30,7 @@
 
 use crate::cred::Cred;
 use crate::fs;
-use crate::isolation::path::{parent, Loc, View};
+use crate::isolation::path::{link_at, parent, Loc, PathError, View, MAX_LINKS};
 use crate::isolation::rights::Rights;
 use crate::isolation::tmpfs;
 use crate::syscall::{locate, ustr, with};
@@ -62,6 +62,7 @@ const EACCES: i64 = 13;
 const EFAULT: i64 = 14;
 const EINVAL: i64 = 22;
 const EROFS: i64 = 30;
+const EOPNOTSUPP: i64 = 95;
 const AT_SYMLINK_NOFOLLOW: u64 = 0x100;
 const AT_EACCESS: u64 = 0x200;
 /// "Leave unchanged" in `chown`.
@@ -215,8 +216,11 @@ pub fn of(path: &str) -> Option<Attr> {
         return Some(Attr { mode: S_IFCHR | if raw_device(path) { 0o600 } else { 0o666 }, uid: 0, gid: 0 });
     }
     // a link itself (only reached without following it): the disk lookup below would follow it
-    if tmpfs::readlink(path).is_some() || fs::disk_link(path).is_some() {
+    if tmpfs::readlink(path).is_some() {
         return Some(Attr { mode: S_IFLNK | 0o777, uid: 0, gid: 0 });
+    }
+    if let Some((_, uid, gid)) = fs::disk_link(path) {
+        return Some(Attr { mode: S_IFLNK | 0o777, uid, gid });
     }
     if let Some((mode, uid, gid)) = fs::disk_attr(path) {
         return Some(Attr { mode, uid, gid });
@@ -391,7 +395,10 @@ pub fn open_gate(path: &str, acc: u64, truncate: bool, create: bool) -> Result<(
 /// on a writable mount.
 fn target(dirfd: i64, path: u64, follow: bool) -> Result<String, i64> {
     let p = ustr(path).ok_or(-EFAULT)?;
-    let loc = locate(dirfd, &p, follow)?;
+    let mut loc = locate(dirfd, &p, follow)?;
+    if follow {
+        loc = behind_link(loc)?;
+    }
     if of(&loc.host).is_none() {
         return Err(-ENOENT);
     }
@@ -403,6 +410,17 @@ fn target(dirfd: i64, path: u64, follow: bool) -> Result<String, i64> {
         return Err(-EROFS);
     }
     Ok(loc.host)
+}
+
+/// What the link at `loc` leads to. Outside a cell the walk ends at a link that the disk follows by itself: a change of
+/// mode or owner is meant for the entry behind it, never for the link.
+fn behind_link(mut loc: Loc) -> Result<Loc, i64> {
+    for _ in 0..MAX_LINKS {
+        let Some(to) = link_at(&loc) else { return Ok(loc) };
+        let to = if to.starts_with('/') { to } else { alloc::format!("{}/{to}", parent(&loc.view)) };
+        loc = locate(-100, &to, true)?;
+    }
+    Err(PathError::TooManyLinks.errno())
 }
 
 /// Host path behind a descriptor of a file or directory.
@@ -425,6 +443,10 @@ fn chmod_host(path: &str, mode: u64) -> i64 {
     let cred = at(path, &cred);
     let admin = admin && admin_reaches(path, true);
     let Some(a) = of(path) else { return -ENOENT };
+    // a link on a disk has no mode (Linux: `EOPNOTSUPP`); what it leads to is not meant
+    if a.mode & S_IFMT == S_IFLNK && !tmpfs::is_private(path) {
+        return -EOPNOTSUPP;
+    }
     if !admin && node_admin(path) {
         let new = Attr { mode: a.mode & S_IFMT | mode as u32 & 0o777, ..a };
         return set_node(path, &a, new, &cred);

@@ -2283,17 +2283,15 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     rename_file(ol.host, nl.host, onto_link)
 }
 
-/// `rename` of the symbolic link at `ol` (to `target`): moved as a link, within tmpfs or by a cell within its
-/// writable disk mounts.
+/// `rename` of the symbolic link at `ol` (to `target`): moved as a link, within tmpfs or on a disk where the caller
+/// could make one (`isolation/links.rs`); it stays whose it was.
 fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
     let tmp = crate::isolation::tmpfs::is_private(&nl.host);
-    let disk = !tmp
-        && !crate::isolation::tmpfs::is_private(&ol.host)
-        && nl.confined
-        && crate::perm::cell_owns(&crate::isolation::path::parent(&nl.host));
+    let disk = !tmp && !crate::isolation::tmpfs::is_private(&ol.host) && crate::isolation::links::maker(nl).is_some();
     if !tmp && !disk {
         return -EXDEV;
     }
+    let owner = fs::disk_link(&ol.host).map_or((0, 0), |(_, uid, gid)| (uid, gid));
     if matches!(fs::stat(&nl.host), Some((1, _))) && link_at(&nl).is_none() {
         return -EISDIR;
     }
@@ -2306,7 +2304,7 @@ fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
     let made = if tmp {
         crate::isolation::tmpfs::symlink(&nl.host, target)
     } else {
-        fs::disk_symlink(&nl.host, target)
+        fs::disk_symlink(&nl.host, target, owner)
     };
     if !made {
         return -EEXIST;
@@ -2314,7 +2312,6 @@ fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
     if tmp {
         crate::perm::moved(&ol.host, &nl.host);
     } else {
-        // a link on disk has no attributes of its own to carry (they would reach its target)
         crate::perm::forget(&ol.host);
     }
     fs::unlink(&ol.host);

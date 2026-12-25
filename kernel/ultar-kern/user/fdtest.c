@@ -17,9 +17,9 @@
 //     with a descriptor sent along), getsockname names AF_UNIX, SO_TYPE/SO_DOMAIN/SO_PROTOCOL answer.
 //  6. a written file whose descriptor dup2 replaces or execve closes (close-on-exec) is stored, as at
 //     close (the kernel lets it go after the process table is released, OFFEN-PLAN 3.9 (d)).
-//  7. SO_PASSCRED (fdtest-absender.c).
-//  8. a descriptor, a mapping, a lock stand for the file, whatever its name is by then (fdtest-datei.c).
-//  9. poll and select look at every descriptor of their list (fdtest-warten.c).
+//  7. SO_PASSCRED (fdtest-absender.c); 8. a descriptor, a mapping, a lock stand for the file (fdtest-datei.c),
+//  9. poll and select look at every descriptor of their list (fdtest-warten.c),
+// 10. what was sent and is never received is closed, however deep in each other (fdtest-unterwegs.c).
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
 #include "fdtest.h"
@@ -591,10 +591,10 @@ int main(int argc, char **argv) {
     senders();
     files(dir);
     waits();
+    unterwegs();
     static const char *const made[] = {"ersetzt", "beiexec", "sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};
     for (unsigned i = 0; i < sizeof made / sizeof *made; i++) unlink(made[i]);
-    rmdir("d");
-    rmdir("new");
+    rmdir("d"), rmdir("new");
     if (chdir("/") == 0) rmdir(dir);
     return verdict();
 }
