@@ -527,6 +527,20 @@ fn every_shipped_service_says_whether_it_has_the_network() {
 
 /// The installation medium's session has no program but the installer: ended by a fault it starts again,
 /// otherwise the screen stays empty (device G1, 2026-12-23).
+/// `--voice` and `--espeak` name a stand-in of the tests, which speaks without the cell of the
+/// image's speech output (`ultar_speech::Speaker::other`): no shipped service may.
+#[test]
+fn the_speech_output_of_the_image_runs_in_its_cell() {
+    for (path, _, spec) in shipped() {
+        let bare = ["--voice", "--voice-data", "--espeak", "--espeak-data"];
+        let named = spec.args.iter().find(|a| {
+            let option = a.split('=').next().unwrap_or(a);
+            bare.contains(&option)
+        });
+        assert_eq!(named, None, "{path:?}");
+    }
+}
+
 #[test]
 fn the_installers_session_does_not_end_in_an_empty_screen() {
     use ultar_init::spec::Restart;

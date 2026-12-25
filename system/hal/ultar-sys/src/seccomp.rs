@@ -396,4 +396,4 @@ pub fn refuse_programs() -> Result<bool, Errno> {
 
 #[cfg(test)]
 #[path = "seccomp_tests.rs"]
-mod tests;
+pub(crate) mod tests;

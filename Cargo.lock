@@ -10682,6 +10682,7 @@ dependencies = [
  "ultar-hal-linux",
  "ultar-i18n",
  "ultar-service",
+ "ultar-speech",
  "ultar-surface",
  "ultar-svckit",
  "ultar-ui",
@@ -10870,6 +10871,13 @@ name = "ultar-sound"
 version = "0.9.10"
 dependencies = [
  "ultar-audio-stream",
+]
+
+[[package]]
+name = "ultar-speech"
+version = "0.9.10"
+dependencies = [
+ "ultar-sys",
 ]
 
 [[package]]
@@ -11145,6 +11153,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-modelpack",
  "ultar-service",
+ "ultar-speech",
  "ultar-svckit",
 ]
 

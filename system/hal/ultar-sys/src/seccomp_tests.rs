@@ -4,7 +4,7 @@
 use super::*;
 
 /// What the kernel hands the program for one call (`struct seccomp_data`, little-endian).
-fn data(architecture: u32, number: u32, arguments: [u64; 3]) -> [u8; 64] {
+pub(crate) fn data(architecture: u32, number: u32, arguments: [u64; 3]) -> [u8; 64] {
     let mut data = [0; 64];
     data[0..4].copy_from_slice(&number.to_le_bytes());
     data[4..8].copy_from_slice(&architecture.to_le_bytes());
@@ -17,7 +17,7 @@ fn data(architecture: u32, number: u32, arguments: [u64; 3]) -> [u8; 64] {
 /// The verdict of `program`, run as the kernel runs it, and the instructions it took. `None`:
 /// an instruction this interpreter does not know, a load outside the data or a jump out of
 /// the program.
-fn run(program: &[Instruction], data: &[u8; 64]) -> Option<(u32, usize)> {
+pub(crate) fn run(program: &[Instruction], data: &[u8; 64]) -> Option<(u32, usize)> {
     let mut word = 0u32;
     let mut at = 0;
     for taken in 1.. {

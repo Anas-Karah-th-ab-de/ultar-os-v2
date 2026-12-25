@@ -7,7 +7,8 @@
 //! ```
 //! `--models` holds the `ggml-<name>.bin` files, `--npu-models` (default `<models>/npu`) the
 //! whisper networks for the NPU (`whisper-<name>-{enc,kv,dec}.blob`, used first when the NPU is there), `--whisper` is the speech-to-text server
-//! program and `--espeak` the speech output program of the packages `whisper` and `espeak-ng`.
+//! program of the package `whisper`. `--espeak` names a stand-in of the tests in place of the image's speech output, which
+//! runs in its cell (`ultar_speech`).
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -26,7 +27,6 @@ use ultar_voiced::VoiceService;
 
 /// Where the packages put their programs.
 const WHISPER: &str = "/pkg/whisper/bin/whisper-server";
-const ESPEAK: &str = "/pkg/espeak-ng/bin/espeak-ng";
 const MODELS: &str = "/data/ultar/voice/models";
 /// The loopback port of the speech-to-text server.
 const PORT: u16 = 38_080;
@@ -46,6 +46,10 @@ const OPTIONS: [&str; 9] = [
 ];
 
 fn main() -> ExitCode {
+    // started as the cell of the speech output, not as the service
+    if let Some(code) = ultar_speech::cell::enter() {
+        return code;
+    }
     npu_build();
     ultar_svckit::main("ultar-voiced", &OPTIONS, None, |args, _| {
         let state = args.required_path("state").map_err(|_| Msg::BadArguments)?;
@@ -80,10 +84,11 @@ fn main() -> ExitCode {
             first: NpuWhisper::new(&npu_dir),
             second: server,
         };
-        let tts = EspeakSpeaker::new(
-            path("espeak", ESPEAK)?,
-            args.path("espeak-data").map_err(|_| Msg::BadArguments)?,
-        );
+        let data = args.path("espeak-data").map_err(|_| Msg::BadArguments)?;
+        let tts = match args.path("espeak").map_err(|_| Msg::BadArguments)? {
+            Some(program) => EspeakSpeaker::new(program, data),
+            None => EspeakSpeaker::shipped(),
+        };
         Ok(VoiceService::new(
             store(
                 &state,
