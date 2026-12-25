@@ -190,6 +190,11 @@ impl Link {
         self.person.set(&self.client, ShellPerson { user });
     }
 
+    /// The accounts that were removed, when that was said anew.
+    pub fn removed(&self) -> Vec<String> {
+        self.topics.others.removed()
+    }
+
     /// The time zone's name.
     pub fn zone(&self) -> &str {
         &self.zone

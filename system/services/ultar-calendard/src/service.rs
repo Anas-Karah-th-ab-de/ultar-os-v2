@@ -4,6 +4,7 @@ use crate::book::Book;
 use crate::remind::{self, Reminders};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::calendar::{
     Add, All, AllReply, CalendarOutcome, CalendarReply, Changed, Day, DayReply, Edit, Get, GetReply,
     Import, ImportReply, Put, Range, RangeReply, Remove, Skip, SERVICE,
@@ -19,6 +20,8 @@ use ultar_svckit::{Bus, Service};
 
 /// Longest account name used as a file name.
 const MAX_NAME: usize = 32;
+/// A person's files: the book, up to when reminders were given, the book of the version before.
+const KINDS: [&str; 3] = ["events", "given", "cal"];
 /// The setting of the person's time zone.
 const ZONE: &str = "datetime.timezone.name";
 /// How long another service may take to answer.
@@ -304,7 +307,11 @@ impl Service for CalendarService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![SessionState::TOPIC, settings::Changed::TOPIC]
+        vec![
+            SessionState::TOPIC,
+            settings::Changed::TOPIC,
+            RemovedAccounts::TOPIC,
+        ]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -332,7 +339,14 @@ impl Service for CalendarService {
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
-        if let Ok(state) = event.decode::<SessionState>() {
+        if let Some(names) = ultar_svckit::person::removed(&event) {
+            // (never the person in front: a signed-in account cannot be removed)
+            for name in names.iter().filter(|name| safe_name(name)) {
+                for kind in KINDS {
+                    let _ = std::fs::remove_file(self.path(name, kind));
+                }
+            }
+        } else if let Ok(state) = event.decode::<SessionState>() {
             self.switch_to(state.user, bus);
         } else if let Ok(changed) = event.decode::<settings::Changed>() {
             if changed.key == ZONE {

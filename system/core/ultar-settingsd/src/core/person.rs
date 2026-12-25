@@ -76,6 +76,11 @@ impl Core {
         Ok(())
     }
 
+    /// The account `person` was removed: nothing of their own values stays.
+    pub fn forget_person(&mut self, person: &str) {
+        self.store.forget_person(person);
+    }
+
     /// Puts the own values of `person` into effect (`None`: nobody signed in; a name that
     /// cannot be a file name counts as nobody). Provisional changes of the person before are
     /// taken back without being kept; every value that differs is applied and announced

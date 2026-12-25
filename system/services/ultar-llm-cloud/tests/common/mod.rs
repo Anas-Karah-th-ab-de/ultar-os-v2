@@ -17,7 +17,7 @@ pub const POLICY: &str = r#"
 identity = "system.llmcloud"
 register = ["llmcloud"]
 publish = ["llmcloud.state"]
-subscribe = ["account.features", "session.state"]
+subscribe = ["account.features", "session.state", "account.removed"]
 call = ["account.helper_ticket"]
 
 [[rule]]
@@ -33,7 +33,7 @@ subscribe = ["llmcloud.state"]
 [[rule]]
 identity = "system.accountd"
 register = ["account"]
-publish = ["account.features"]
+publish = ["account.features", "account.removed"]
 
 [[rule]]
 identity = "system.sessiond"
