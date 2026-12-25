@@ -1,5 +1,5 @@
-//! Text from pictures for the apps (OFFEN-PLAN 5.2b and 5.7,
-//! `docs/archiv/integration/texterkennung.md`): what an app needs around the text recognition service.
+//! Text from pictures for the apps (OFFEN-PLAN 5.2b and 5.7, `docs/technik/helfer.md`):
+//! what an app needs around the text recognition service.
 //!
 //! | Module | |
 //! |---|---|

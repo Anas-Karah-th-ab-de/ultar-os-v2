@@ -72,9 +72,9 @@ sichere Auslegung, die sich zurücknehmen lässt. **Jede Zeile kann er ändern.*
 | A-13 | 8.5 | Ein voller VPN-Tunnel sperrt immer; einen Schalter „ohne Sperre“ gibt es nicht | wer etwas daran vorbei braucht, nimmt einen Teiltunnel |
 | A-14 | 7.3a | Der geprüfte Start der Systempartition bleibt Pflicht | – |
 | A-15 | 5.5a, 5.15 | Der Helfer bekommt in der ersten Fassung keine weiteren Rechte und installiert nichts; er öffnet die Seite im Store | installieren tut immer die Person |
-| A-16 | 2.7 | Der neue Schlüssel eines Herausgebers gilt nur, wenn der alte ihn unterschrieben übergibt | sonst ist es eine andere App |
+| A-16 | 2.7 | Der neue Schlüssel eines Herausgebers gilt nur, wenn der alte ihn unterschrieben übergibt | eine fremde App soll nie als Update einer anderen gelten; geht der alte Schlüssel verloren, ist es eine andere App |
 | A-17 | 9.2d | Eine App mit sichtbarem Fenster darf nach einer Datei fragen, wenn ihr Manifest es anmeldet | sie bekommt nur die gewählte, der Rahmen nennt die App |
-| A-18 | 2.19 | Eine App darf in ihren eigenen Daten Verknüpfungen anlegen, denen nur sie selbst folgt | ohne sie findet Wine sein Laufwerk C: nicht |
+| A-18 | 2.19 | Eine App darf in ihren eigenen Daten Verknüpfungen anlegen, denen nur sie selbst folgt | Windows-Programme und Browser brauchen sie; für jeden anderen endet der Pfad dort mit `EACCES`. [Mehr](archiv/integration/zell-chown.md) |
 | A-19 | 9.9a, 9.9b | Ganze Platten löscht nur ein Verwalter nach dem Systemdialog, nie die Startplatte oder eine mit `/data`. Verschlüsselte Sticks sind LUKS2 | Linux kann sie öffnen, Windows und macOS nicht |
 | A-20 | 11.20 | Gedruckt wird verschlüsselt mit dem gemerkten Schlüssel des Druckers; ändert er sich, wird gefragt | unverschlüsselt nur, wenn der Drucker nichts anderes kann, mit Hinweis |
 | A-21 | 11.3 | Für Unterschriften ist kein Anbieter von Zeitstempeln voreingestellt | der Inhaber wählt ihn |
@@ -87,7 +87,7 @@ sichere Auslegung, die sich zurücknehmen lässt. **Jede Zeile kann er ändern.*
 | Nr | Punkt | Entscheidung | Grund oder Folge |
 |---|---|---|---|
 | A-25 | 1.6 | Angemeldet ist immer eine Person; gewechselt wird, nebeneinander geht nicht | so lassen sich Dateien und App-Daten trennen; beim Wechsel enden die Apps. [Mehr](archiv/architecture/adr-personen.md) |
-| A-26 | 2.19, 2.20 | Ein Fenster, das ohne Zutun der Person aufgeht, öffnet hinter dem benutzten, mit Marke in der Leiste | kein Fenster verdeckt, worin jemand tippt |
+| A-26 | 2.19, 2.20 | Ein Fenster, das ohne Zutun der Person aufgeht, öffnet hinter dem benutzten, mit Marke in der Leiste | niemand tippt in ein Fenster, das von selbst kam; wer im Auftrag der Person startet, gibt ihr Zeichen mit. [Mehr](archiv/integration/ultar-compositor.md) |
 | A-27 | 1.5 | Sprachausgabe mit `espeak-ng` (GPL) als eigenem Programm, nicht eingebunden; farbige Emoji aus Noto Color Emoji | – |
 | A-28 | 3.22 | Android verlangt 4 GiB Speicher; darunter bekommt eine App wenig Platz, und Ultar sagt es | – |
 | A-29 | 8.2c | Ton je App und Kommunikationsgerät sind gebaut, die Stufen T3 bis T6 gestrichen | sie waren nirgends beschrieben |

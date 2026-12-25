@@ -55,6 +55,12 @@ flowchart LR
 
 Die Tafeln dieser Teile sind Entwürfe (`design/entwuerfe/ayo.py`, 25.12.2026); die Freigabe des Inhabers steht aus.
 
+## Text aus Bildern
+
+`ultar-ocrd` liest Arabisch, Deutsch und Englisch aus Bildern, auf dem Gerät und ohne Netz (Linux mit den echten Modellen, 02.12.2026; am Gerät
+offen). Fragen darf ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert wird nichts. Apps nehmen dafür die gemeinsame Karte
+`apps/ultar-textscan`: Zeilen einzeln, alles oder als Tabelle kopieren. Welche Apps den Befehl schon haben, steht unter OFFEN-PLAN 5.2b.
+
 ## Modelle
 
 Auf der Grafikeinheit rechnet `ultar-llm` nur, wenn es eine gibt und der Prozessor x86-64-v3 kann; sonst nutzt es den Bau für AVX2 oder

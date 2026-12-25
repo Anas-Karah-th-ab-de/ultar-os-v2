@@ -76,7 +76,7 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-35 | niedrig | Der Planer des ersten Prozessors hat keine Schutzseite unter seinem Stapel; kein Weg dorthin bekannt | – |
 | N-46 | hoch | Auf dem Konto-Server gilt die Marke eines entfernten Geräts bis zu 30 Tage weiter; behoben im Code, nicht ausgerollt | 7.9 |
 
-**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 28 weitere Befunde (N-25 bis N-52), 15 davon stehen als hoch
+**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 29 weitere Befunde (N-25 bis N-53), 15 davon stehen als hoch
 im Register. Die schwersten: Jedes Programm konnte den Kern anhalten (N-25, N-26), die Schutzseite unter dem Kernstapel wirkte im Systemaufruf nicht
 (N-27), und Daten aus geteilten Dateiabbildungen gingen verloren (N-32). Bis auf N-35, N-46 und N-52 sind alle im Code behoben und in QEMU oder
 unter Linux geprüft; für die meisten fehlt der Lauf am Gerät. **Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.**

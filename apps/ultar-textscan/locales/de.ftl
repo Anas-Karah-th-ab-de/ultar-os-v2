@@ -1,4 +1,4 @@
-# Text aus Bildern: die Karte der Apps (docs/archiv/integration/texterkennung.md)
+# Text aus Bildern: die Karte der Apps (docs/technik/helfer.md)
 textscan.scan = Text scannen
 textscan.reading = Text wird gelesen …
 textscan.found = {count ->

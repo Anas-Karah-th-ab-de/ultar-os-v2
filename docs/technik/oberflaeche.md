@@ -32,10 +32,11 @@ nachahmen, bedienen oder mitlesen.
 - Jede Fläche hat Zustände für leer, lädt, Inhalt, Fehler, kein Recht und offline.
 - Arabisch von rechts nach links ist der erste Testfall.
 - Ein Schalter, der nichts bewirkt, wird nicht angeboten.
-- Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`. Die Tafeln vom 24. und 25.12.2026 liegen in
-  `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
-- Kein Fenster verdeckt, worin jemand gerade tippt. Öffnet eines ohne Zutun der Person, kommt es hinter das benutzte und bekommt eine Marke
-  in der Leiste (seit 25.12.2026, Linux; `ultar-compositor/tests/without_sign.rs`).
+- Ein Fenster kommt nur mit dem Zeichen der Person nach vorn (Klick, Taste, oder die Hülle bürgt mit `shell.sign`). Ohne Zeichen geht es
+  hinter dem benutzten auf, und die Leiste trägt einen goldenen Punkt an der App; ist kein Fenster in Gebrauch, bekommt es die Tastatur.
+- Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
+- Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
+- Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
 - Die Sperre hebt sich nie über dem Schreibtisch einer anderen Person.
 
 ## Was nur der Hülle zusteht
