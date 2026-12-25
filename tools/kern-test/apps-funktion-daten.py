@@ -81,11 +81,11 @@ def docx(name, text):
 
 pdf("zweites.pdf", "ZWEITES")
 # page 2 ends whoever reads it: a picture of 60,000 by 60,000 points (four bytes of it are there), and forms that draw
-# a form ten times each, ten times over
+# a form ten times each, ten times over (both at the end of the list: the names other parts read on the screen stay there)
 mask = b"/Type /XObject /Subtype /Image /Width 60000 /Height 60000 /BitsPerComponent 1 /ImageMask true"
-pdf("gierig.pdf", "ERSTE", b"q 500 0 0 500 0 0 cm /X0 Do Q", "DRITTE", more=[(mask, b"abcd")])
+pdf("zuviel.pdf", "ERSTE", b"q 500 0 0 500 0 0 cm /X0 Do Q", "DRITTE", more=[(mask, b"abcd")])
 form = b"/Type /XObject /Subtype /Form /BBox [0 0 595 842]"
-pdf("endlos.pdf", "ERSTE", b"/X0 Do", "DRITTE",
+pdf("zulang.pdf", "ERSTE", b"/X0 Do", "DRITTE",
     more=[(form + b" /Resources %s", b"/X%d Do " % (i + 1) * 10) for i in range(10)] + [(form, b"0 0 9 9 re f")])
 docx("eins.docx", "Erster Brief")
 docx("zwei.docx", "Zweiter Brief")

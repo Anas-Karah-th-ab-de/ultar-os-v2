@@ -1027,7 +1027,7 @@ def link(m):
 DAMAGED = [("images", "kaputt.png", ["cannot be shown"]), ("images", "kaputt.jpg", ["cannot be shown"]),
            ("pdf", "kaputt.pdf", ["damaged"]), ("media", "kaputt.wav", ["cannot be played"]),
            ("media", "kaputt.mp4", ["kaputt.mp4", "played"]), ("editor", "kaputt.txt", ["kaputt.txt"])]
-LOST = [("gierig.pdf", "asks for more memory than the app has"), ("endlos.pdf", "never ends")]
+LOST = [("zuviel.pdf", "asks for more memory than the app has"), ("zulang.pdf", "never ends")]
 
 
 def damaged(m, app, name, words):
