@@ -203,6 +203,10 @@ class Machine:
         return what in self.text
 
     def do(self, command, seconds=120):
+        # (the last command has ended when the prompt is back: what is typed before that may be its input)
+        end = time.time() + 20
+        while not re.search(r"ultar-kern[^\n>]*> ", self.text) and time.time() < end:
+            self.until("\0", 0.2)
         self.text = ""
         self.p.stdin.write(command.encode() + b"\n")
         self.p.stdin.flush()
@@ -241,6 +245,8 @@ def run(machine, cable, name, up, kib, lose):
     print(f"       {name}: {rate:.1f} MB/s, {ms} ms, {way.lost} lost, {way.again} sent again, {way.pauses()} pauses, "
           f"{way.sacks} acknowledgements with SACK", flush=True)
     right(ms > 0, f"{name}: every byte arrived")
+    if not ms:
+        print("\n".join("       | " + line for line in machine.text[-1500:].splitlines()), flush=True)
     return way, ms
 
 
