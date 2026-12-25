@@ -26,16 +26,20 @@ WAIT = float(os.environ.get("WAIT", "1800"))
 # a pixel belongs to the window, not to its shadow, when it differs this much from the empty screen
 EDGE = 24
 
+# The keys that answer a Windows question about text that is not saved: its first button („Yes“) has the keyboard; on to
+# „No“, and pressed. (The word itself, with its underlined letter, is too small for the recogniser.)
+KEYS_NO = ("tab", "spc")
 # What is particular to a program: the words its window shows (none: it is there once it has drawn), the menu to open
-# and a word in it, whether it takes text, the button that answers the question about text that is not saved, and what
-# it says before its window comes (`says`).
+# and a word in it, whether it takes text, the answer to its question about text that is not saved (a button, or keys),
+# and what it says before its window comes (`says`).
 PROGRAMS = {
     "mousepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
                  "answer": "Don't Save"},
     "npp": {"words": ["File", "Edit", "Search", "Encoding"], "menu": ("Search", "Replace"), "text": True,
-            "answer": "No"},
+            "answer": KEYS_NO},
     # WINDOWS=1: Wine's own editor
-    "notepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Search", "Replace"), "text": True, "answer": "No"},
+    "notepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Search", "Replace"), "text": True,
+                "answer": KEYS_NO},
     "7z": {"words": ["File", "Edit", "Favorites", "Extract"], "menu": ("Tools", "Options"), "text": False,
            "answer": None},
     # X11=1: an editor of the old kind (Motif) that knows only X11
@@ -243,22 +247,27 @@ def pulled(m, box):
     return box
 
 
-def answered(m, words):
-    """The question's button with exactly these words pressed. A short word alone on the wide button of an old program is
-    read only at some sizes and places, and as scattered text."""
+def answered(m, answer):
+    """The question answered: with the keys given, or by pressing the button with exactly these words (a short word alone
+    on the wide button of an old program is read only at some sizes and places, and as scattered text)."""
     _, png = m.picture("6-frage")
+    if isinstance(answer, tuple):
+        for key in answer:
+            m.key(key)
+            m.pump(0.5)
+        return
     box = m.frame("6-frage")
-    want = [w.lower() for w in words.split()]
+    want = answer.split()
     for times in (3, 5, 2):
         for y in range(box[1] + 40, box[3] - 30, 10):
-            found = [(w.strip("|[]()_.,").replace("\u2019", "'").lower(), b)
+            found = [(w.strip("|[]()_.,").replace("\u2019", "'"), b)
                      for w, b, _ in af.wide_words(png, (box[0], y, box[2], min(y + 50, box[3])), times, 11)]
             for i in range(len(found) - len(want) + 1):
                 part = found[i:i + len(want)]
                 if [w for w, _ in part] == want:
                     m.click((part[0][1][0] + part[-1][1][2]) // 2, (part[0][1][1] + part[0][1][3]) // 2)
                     return
-    raise Fehler(f"no button “{words}” (read: {m.read('6-frage')[:300]})")
+    raise Fehler(f"no button “{answer}” (read: {m.read('6-frage')[:300]})")
 
 
 def closed(m, program, box):
