@@ -1705,6 +1705,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     // a file that is emptied is not read before: beyond what memory holds that was refused, and nobody could write a
     // file of more than 256 MiB anew (`ENOMEM`; G1, 25.12.2026)
     let emptied = trunc && acc != 0 && matches!(fs::stat(&path), Some((0, _)));
+    let stored = crate::ofile::stored_mappings();
     let found = if emptied { Some(fs::Node::File(Arc::default())) } else { fs::open(&path) };
     let kind = match found {
         Some(_) if creat && excl => return -EEXIST,
@@ -1773,7 +1774,11 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 }
                 crate::ofile::OpenFile::open_empty(&path)
             } else {
-                crate::ofile::OpenFile::open(&path, data)
+                let of = crate::ofile::OpenFile::open(&path, data);
+                if let Some(of) = of.as_ref().filter(|_| crate::ofile::stored_mappings() != stored) {
+                    of.read_again();
+                }
+                of
             };
             let Some(of) = of else { return -ENOMEM };
             FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }
