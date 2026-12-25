@@ -61,11 +61,29 @@ warte Zuletzt gesichert :: 300
 foto gesichert
 root? PERSONEN stick: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh stick
 root? PERSONEN aendern: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh aendern
-pause 61
 klick =Jetzt sichern
-root? ^zwei Fassungen$ :: for i in $(seq 120); do [ "$(find /media/*/Ultar-Backup*/snapshots -type f | wc -l)" -ge 2 ] && echo zwei Fassungen && break; sleep 1; done
-warte =Dateien zurückholen :: 120
-klick =Dateien zurückholen
-warte =Zurückholen :: 60
+root? ^zwei Fassungen$ :: for i in $(seq 300); do [ "$(find /media/*/Ultar-Backup/*/snapshots -type f | wc -l)" -ge 2 ] && echo zwei Fassungen && break; sleep 1; done
+warte Dateien zurückholen :: 120
+klick Dateien zurückholen
+warte =Fassung :: 60
+# die Fassungen stehen untereinander, die neueste oben; „Dokumente“ ist schon gewählt
+klick =Fassung @60,136
 foto zurueckholen
+rolle 0.5 0.6 10
+klick =Zurückholen
+warte Zurückgeholt in die Dokumente :: 300
+root? PERSONEN zurueck: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh zurueck
+klick =Prüfen
+warte Die Sicherung ist heil :: 300
+foto geprueft
+# am G1, wenn Zeit ist: usettings set backup.enabled true; usettings set backup.schedule hourly, Stick ziehen, nach 65 min stecken: eine Fassung mehr
+
+== 11.23d Rechtschreibung
+anmelden
+root! rm -rf /data/ultar/appdata/editor/.local; f=/data/ultar/areas/documents/personen-wort.txt; printf 'Der Kirschbbaum steht im Garten.\n' >$f; chown 805:836 $f; chmod 660 $f
+app editor files://documents/personen-wort.txt
+warte Kirschbbaum :: 60
+taste f7
+warte Nicht im Wörterbuch :: 60
+foto frage
 lies
