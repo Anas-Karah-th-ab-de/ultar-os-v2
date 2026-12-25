@@ -10,6 +10,7 @@ use std::time::Duration;
 use ultar_bus::messages::launcher::{Role, Start};
 use ultar_bus::messages::settings::{Changed, Get};
 use ultar_bus::messages::volumes::{Mounted, VolumesState};
+use ultar_bus::messages::volumes_names::some_drive;
 use ultar_bus::Client;
 use ultar_i18n::units::drive_name;
 use ultar_i18n::Translator;
@@ -52,21 +53,8 @@ pub struct Outside {
     bus: Option<Client>,
 }
 
-/// The folder a drive's address (`file:///…/<folder>`) names, percent signs undone.
-fn folder(uri: &str) -> String {
-    let last = uri.trim_end_matches('/').rsplit('/').next().unwrap_or(uri);
-    let mut out = Vec::with_capacity(last.len());
-    let mut rest = last.as_bytes();
-    while let [first, more @ ..] = rest {
-        let hex = more.get(..2).filter(|_| *first == b'%');
-        let hex = hex.and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
-        out.push(hex.unwrap_or(*first));
-        rest = &more[if hex.is_some() { 2 } else { 0 }..];
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 fn named(drive: Mounted) -> (String, Named) {
+    let folder = drive.folder();
     let is = Named {
         kind: drive.kind.word(),
         label: drive.label,
@@ -74,7 +62,7 @@ fn named(drive: Mounted) -> (String, Named) {
         loose: drive.kind.removable() && !drive.internal,
         writable: !drive.read_only,
     };
-    (folder(&drive.uri), is)
+    (folder, is)
 }
 
 impl Outside {
@@ -190,7 +178,7 @@ impl Known {
     pub fn called(&self, root: &Path, tr: &Translator) -> String {
         match self.drive(root) {
             Some(d) => drive_name(d.kind, &d.label, d.bytes, tr),
-            None => drive_name("", "", 0, tr),
+            None => some_drive(tr),
         }
     }
 }
@@ -225,8 +213,6 @@ mod tests {
 
     #[test]
     fn a_drive_is_called_as_everywhere() {
-        assert_eq!(folder("file:///run/m/Meine%20Platte/"), "Meine Platte");
-        assert_eq!(folder("file:///run/m/100%"), "100%");
         let drive = |uri: &str, label: &str| Mounted {
             uri: uri.into(),
             label: label.into(),
@@ -246,6 +232,6 @@ mod tests {
         let called = |folder: &str| known.called(Path::new(folder), &tr);
         assert_eq!(called("/areas/removable/sdb1"), "USB drive 32.0 GB");
         assert_eq!(called("/areas/removable/FOTOS"), "FOTOS");
-        assert_eq!(called("/areas/removable/nvme0n1-2048"), "Disk");
+        assert_eq!(called("/areas/removable/nvme0n1-2048"), "USB drive");
     }
 }
