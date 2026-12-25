@@ -34,7 +34,7 @@ boot() { # log, until (empty: to the end), command
       "cat /proc/mounts" "$3" > "$1" 2>&1 || true
   fi
 }
-SH1='for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do echo "ORT $d"; /bin/fdtest zeit-merken "$d"; /bin/grossdatei held "$d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && dd if=/dev/urandom of="$d/film.bin" bs=1M count=150 2>/dev/null && echo "FILM $(md5sum < "$d/film.bin" | cut -c1-32)" && echo angehaengt >> "$d/film.bin" && mv "$d/film.bin" "$d/der ganze film.bin" && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
+SH1='for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do echo "ORT $d"; /bin/fdtest zeit-merken "$d"; /bin/grossdatei held "$d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && dd if=/dev/urandom of="$d/film.bin" bs=1M count=150 2>/dev/null && echo "FILM $(md5sum < "$d/film.bin" | cut -c1-32)" && echo angehaengt >> "$d/film.bin" && mv "$d/film.bin" "$d/der ganze film.bin" && sync && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
 boot "$LOG.1" "" "/bin/busybox sh -c '$SH1'"
 fail=0
 check() { grep -aq -- "$1" "$3" || { echo "FAIL  $2"; fail=1; }; }
