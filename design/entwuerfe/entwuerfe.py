@@ -20,7 +20,7 @@ import actions as _actions
 from icons import I as _ICONS
 # The approved board scripts write their boards when imported: send that output to a throw-away folder.
 gen.ROOT = tempfile.mkdtemp(prefix='ultar-entwurf-')
-import b1, b3, b4, b5, b6, b7, b8, b9, b11
+import b1, b3, b4, b5, b6, b7, b8, b9, b11, b14
 from b2 import notif
 OUT = os.path.join(DRAFTS, 'project')
 gen.ROOT = OUT
@@ -50,9 +50,12 @@ NEW = {
 import medien as _medien   # Welle 4: Editor, Drucken, PDF, Bilder, Kamera, Texterkennung, Medien
 import personen as _personen   # Welle 4: Abmelden, Benutzer wechseln, Anmelden (1.6)
 import leistung as _leistung   # Welle 4: Aufgaben (Leistung), Startbildschirm eines niedrigen Telefons (11.22, 7.35)
-WAVE4 = {n: m for m in (_medien, _personen, _leistung) for n in m.BOARDS}   # board -> its module
-for m in (_medien, _personen, _leistung):
-    NEW.update(m.NEW)
+import dateien as _dateien   # Welle 4: verschlüsselte Laufwerke, Datenträger, Packen, Freigaben, „Dateien“ am Handy
+MODULES = (_medien, _personen, _leistung, _dateien)
+WAVE4 = {n: m for m in MODULES for n in m.BOARDS}   # board -> its module
+for _m in MODULES:
+    assert not set(NEW) & set(_m.NEW), sorted(set(NEW) & set(_m.NEW))
+    NEW.update(_m.NEW)
 assert not set(NEW) & APPROVED, 'draft action already approved: %s' % sorted(set(NEW) & APPROVED)
 for k, (text, rowno) in NEW.items():
     _actions.ACTIONS[k] = (text, 'TAF-1 %s' % rowno)
@@ -105,9 +108,8 @@ done('تثبيت Ultar OS – القرص: إصلاح', 320, 200, frame(9, 'إص�
      f'<div style="display: flex; gap: {s4}; align-items: flex-start">{rdisk}{rside}</div>', sub('لن يُكتب شيء قبل تأكيدك في الملخّص.')),
      'P5.7', 'Installer · Schritt Platte: „Ultar OS reparieren“ – vorhandenes Ultar erkannt, System neu, Daten und Partitionstabelle bleiben; Bestätigung durch Eintippen des Plattennamens; Hinweis Wiederherstellungsschlüssel (ENTWURF, Freigabe offen)')
 
-_medien.draw(draft, done)
-_personen.draw(draft, done)
-_leistung.draw(draft, done)
+for _m in MODULES:
+    _m.draw(draft, done)
 
 # =====================================================================================================
 # checks, layout, click list, index

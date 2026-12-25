@@ -6,7 +6,9 @@
 #     one renamed, one deleted; the disk the system runs from is refused, a disk with an open file is left as it is;
 #     the stick gets an encrypted partition that is open at once and takes a file;
 #  2. after a restart: the partition is still written, the same one without this system's mark is only read; the stick
-#     opens with its password alone; the NVMe disk erases itself (Format), the ATA disk is overwritten.
+#     opens with its password alone; the NVMe disk erases itself (Format), the ATA disk is overwritten;
+#  3. the script a person runs on a device, geraet-laufwerke.sh, with the stick that carries its marker (on it a partition
+#     cryptsetup encrypted with its own defaults, where it is there) – beside it one without, which stays as it is.
 # On the host: sgdisk -v, e2fsck, fsck.exfat, fsck.fat, debugfs, cryptsetup (each where it is there), and the bytes.
 # Needs: qemu, OVMF, mtools, python3, the image from `IMG=1 scripts/build-kern.sh`. PLATTEN=<static example `platten`>:
 # not built here. Writes only below a folder of its own.
@@ -83,13 +85,21 @@ cat "$T/kopf.sh" - > "$T/zwei.sh" <<EOS
 \$b sync
 echo ZWEI FERTIG
 EOS
+cat > "$T/drei.sh" <<'EOS'
+for d in /media/*; do [ -f $d/ultar-probestick-ganz ] && m=$d; done
+/bin/busybox sh $m/geraet-laufwerke.sh $m
+sync
+echo DREI FERTIG
+EOS
 cp "$IMG" "$T/esp.img"
-for f in eins zwei; do mcopy -o -i "$T/esp.img" "$T/$f.sh" "::/bin/$f.sh" || { bad "image"; exit 1; }; done
+for f in eins zwei drei; do mcopy -o -i "$T/esp.img" "$T/$f.sh" "::/bin/$f.sh" || { bad "image"; exit 1; }; done
 mcopy -o -i "$T/esp.img" "$PLATTEN" ::/bin/platten || { bad "image"; exit 1; }
-lauf() { # <script>: starts the kernel with the three disks and runs it
-  QARGS="-drive file=$T/nvme.img,if=none,id=n1,format=raw -device nvme,drive=n1,serial=muster -drive file=$T/ata.img,if=none,id=a1,format=raw -device ide-hd,drive=a1,bus=ide.0 -device qemu-xhci,id=xhci -drive file=$T/stick.img,if=none,id=s1,format=raw -device usb-storage,bus=xhci.0,drive=s1" \
-    SMP="${SMP:-4}" MEM="${MEM:-2048}" WAIT="${WAIT:-900}" timeout 1800 python3 tools/kern-test/qtest.py "$T/esp.img" \
-    "/bin/busybox sleep 4" "/bin/busybox sh /bin/$1.sh" > "$LOG.$1" 2>&1 || true
+fest="-drive file=$T/nvme.img,if=none,id=n1,format=raw -device nvme,drive=n1,serial=muster -drive file=$T/ata.img,if=none,id=a1,format=raw -device ide-hd,drive=a1,bus=ide.0"
+usb="-device qemu-xhci,id=xhci -drive file=$T/stick.img,if=none,id=s1,format=raw -device usb-storage,bus=xhci.0,drive=s1"
+lauf() { # <name> <disks> <command>: starts the kernel with the disks and runs it
+  QARGS="$2" SMP="${SMP:-4}" MEM="${MEM:-3072}" WAIT="${WAIT:-900}" timeout 1800 python3 tools/kern-test/qtest.py "$T/esp.img" \
+    "/bin/busybox sleep 4" "$3" > "$LOG.$1" 2>&1 || true
+  tr -d '\r' < "$LOG.$1" > "$T/ohne-cr" && mv "$T/ohne-cr" "$LOG.$1"
   grep -aqiE "kernel panic|PANIK" "$LOG.$1" && bad "$1: kernel panic"
   grep -aqi "^$1 FERTIG" "$LOG.$1" && ok "$1: the guest came to its end" || { bad "$1: the guest did not end"; tail -30 "$LOG.$1"; }
 }
@@ -112,7 +122,7 @@ tabelle() { command -v sgdisk >/dev/null || { echo "note  no sgdisk here"; retur
   sgdisk -v "$1" > "$T/sgdisk" 2>&1; ! grep -qi "creating new gpt" "$T/sgdisk" && grep -q "No problems found" "$T/sgdisk" \
     && ok "$2: sgdisk -v finds nothing" || { bad "$2: sgdisk"; head "$T/sgdisk"; }; }
 
-lauf eins
+lauf eins "$fest $usb" "/bin/busybox sh /bin/eins.sh"
 sagt eins "^PLATTEN: tabelle [^ ]+ Err\(System\)" "the disk the system runs from is refused"
 sagt eins "^PLATTE nvme.* Disk 1024 frei None \[QEMU NVMe Ctrl\]" "the NVMe disk says what it is called"
 sagt eins "^  zustand Good" "and that it is well"
@@ -162,7 +172,7 @@ for lba in (1, last):
     f.seek(at * 512); f.write(t); f.seek(lba * 512); f.write(h)
 PY
 tabelle "$T/nvme.img" "NVMe without the mark"
-lauf zwei
+lauf zwei "$fest $usb" "/bin/busybox sh /bin/zwei.sh"
 sagt zwei "^ultar /media/nvme[^ ]+-2048 ext4 rw" "what this system made is still written"
 sagt zwei "^ultar /media/nvme[^ ]+-819200 exfat ro" "what another one made is only read"
 sagt zwei "^PLATTEN: person /media/nvme[^ ]+-2048 sechs Ok" "a person writes on the first"
@@ -175,5 +185,31 @@ sagt zwei "^PLATTEN: loeschen [^ ]+ ueberschreiben Ok\(Done\)" "the ATA disk is 
 sagt zwei "^PLATTEN: loeschen [^n ][^ ]* bloecke Err\(Unsupported\)" "a disk that cannot erase itself says so"
 grep -aqE "person.txt|sechs|zwei|Bilder" "$T/nvme.img" && bad "something is left on the NVMe disk" || ok "nothing is left on the NVMe disk"
 tabelle "$T/nvme.img" "the erased NVMe disk"; tabelle "$T/ata.img" "the overwritten ATA disk"
+
+# the script for a device, everything it needs on the stick itself (sticks as shops sell them: one FAT32 partition)
+laden() { # <image> <file …>
+  local img=$1; shift
+  truncate -s 128M "$T/fs"; mkfs.fat -F 32 "$T/fs" > /dev/null && mcopy -i "$T/fs" "$@" ::/ && truncate -s 512M "$img" || { bad "stick"; return; }
+  python3 - "$T/fs" "$img" <<'PY'
+import struct, sys
+mbr = bytearray(512)
+mbr[446:462] = struct.pack("<B3sB3sII", 0, b"\0\0\0", 0x0C, b"\0\0\0", 2048, 128 << 11)
+mbr[510:512] = b"\x55\xaa"
+f = open(sys.argv[2], "r+b"); f.write(mbr); f.seek(1 << 20); f.write(open(sys.argv[1], "rb").read())
+PY
+}
+: > "$T/ultar-probestick-ganz"; echo wichtig > "$T/wichtig.txt"; cp "$PLATTEN" "$T/platten"
+fremd=(); if command -v cryptsetup > /dev/null; then
+  tools/kern-test/fremd-luks.sh "$T/fremd.img" Fremdes-Wort-1 && fremd=("$T/fremd.img") || bad "fremd-luks.sh"; fi
+rm -f "$T/stick.img"; laden "$T/stick.img" "$T/platten" "$T/ultar-probestick-ganz" tools/kern-test/geraet-laufwerke.sh "${fremd[@]}"
+laden "$T/anderer.img" "$T/wichtig.txt"; cp "$T/anderer.img" "$T/vorher.img"
+DEV="nvme,serial=system" lauf drei "$usb -drive file=$T/anderer.img,if=none,id=s2,format=raw -device usb-storage,bus=xhci.0,drive=s2" \
+  "/bin/busybox sh /bin/drei.sh"
+sagt drei "^GERAET-LAUFWERKE: ALLES OK" "geraet-laufwerke.sh: $(grep -ac '^OK  ' "$LOG.drei") lines OK"
+grep -a "^FEHLER" "$LOG.drei"
+[ ${#fremd[@]} = 0 ] && echo "note  no cryptsetup here" || sagt drei "^OK +9.6a ihre Datei ist lesbar" "what cryptsetup encrypted opens with its password"
+cmp -s "$T/anderer.img" "$T/vorher.img" && ok "the stick beside it: not one byte changed" || bad "the stick beside it was written"
+tabelle "$T/stick.img" "the stick afterwards"; stueck "$T/stick.img" 1 509 "$T/rest.img"
+if command -v fsck.exfat > /dev/null; then fsck.exfat -n "$T/rest.img" > "$T/fsck" 2>&1 && ok "fsck.exfat finds nothing on it" || { bad "fsck.exfat"; tail -5 "$T/fsck"; }; fi
 [ $fail = 0 ] && echo "PLATTEN: ALLES OK" || echo "PLATTEN: FEHLER"
 exit $fail

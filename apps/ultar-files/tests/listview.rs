@@ -9,6 +9,7 @@ mod common;
 
 use common::*;
 use ultar_files::action::Target;
+use ultar_files::fs::AreaId;
 use ultar_files::model::ViewMode;
 use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
@@ -192,9 +193,15 @@ fn empty_folder_in_list_view() {
 fn the_toolbar_stays_inside_a_narrow_window() {
     for lang in [Lang::Ar, Lang::En, Lang::De] {
         let r = Root::new();
-        r.write("readme.txt", b"x");
+        // the name of a folder may be longer than the window is wide
+        let long = "Sicherung der Familienfotos von 2009 bis 2026 und älter ".repeat(2);
+        r.write(&format!("documents/{long}/readme.txt"), b"x");
+        let place = [loc(AreaId::Documents, &[]), loc(AreaId::Documents, &[&long])];
         let (mut app, _) = app(&r, Mode::Window, lang, None);
-        for width in [614.0_f32, 660.0, 832.0, 1152.0] {
+        let widths = [614.0_f32, 660.0, 832.0, 1152.0];
+        for (width, folder) in widths.iter().flat_map(|w| place.iter().map(move |f| (*w, f))) {
+            app.state.folder = folder.clone();
+            app.reload();
             app.ui.set_size(ultar_ui::Size::new(width, 443.0)).unwrap();
             app.rebuild().unwrap();
             app.ui.layout();
@@ -209,7 +216,7 @@ fn the_toolbar_stays_inside_a_narrow_window() {
             }
             let search = app.ui.rect(node(&app, &Target::Search)).unwrap();
             assert!(
-                search.w >= 64.0,
+                search.w >= 95.0,
                 "{lang:?} {width}: search {} wide",
                 search.w
             );
