@@ -369,6 +369,8 @@ impl Shell {
     pub fn on_surface(&mut self, target: &Target, kind: &ActionKind) -> Outcome {
         match target {
             Target::Trash
+            | Target::Drive(_)
+            | Target::MoreDrives
             | Target::Start
             | Target::Overview
             | Target::AllApps

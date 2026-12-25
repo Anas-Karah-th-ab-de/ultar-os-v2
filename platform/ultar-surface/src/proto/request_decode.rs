@@ -184,6 +184,10 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
             Request::Places(super::PlacesRequest::decode(opcode, r)?)
         }
         super::helper_sign::REQUEST_OPCODE => super::helper_sign::decode(r)?,
+        super::drag::REQUEST_OPCODE => Request::AcceptDrag {
+            surface: surface(r)?,
+            accept: r.bool()?,
+        },
         super::capture::CAPTURE_MASKED => super::capture::decode(r)?,
         super::remote::CAPTURE_WINDOW => super::remote::decode_capture(r)?,
         super::remote::VIEWER_INPUT => super::remote::decode_input(r)?,

@@ -300,8 +300,8 @@ call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", 
 # only the launcher hears (docs/integration/file-picker.md).
 [[rule]]
 identity  = "app.settings"
-call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "launcher.rests", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "launcher.take_opening", "launcher.pick_place", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.forget_mic", "camera.apps", "camera.forget", "net.rules", "net.set_rule"]
-subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "net.ipv4_trial", "audio.level", "modem.summary", "launcher.locales", "launcher.opening"]
+call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "launcher.rests", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "launcher.take_opening", "launcher.pick_place", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.forget_mic", "camera.apps", "camera.forget", "net.rules", "net.set_rule", "net.app_rules", "net.set_app_rule", "net.rates", "net.leave", "net.set_ipv6", "net.join_sign_in", "net.set_wired_sign_in"]
+subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in", "net.wifi_cards", "audio.level", "modem.summary", "launcher.locales", "launcher.opening"]
 
 # The Files app: a program file of another system (.deb, .exe, .msi, .apk) is inspected and
 # offered for installation (foreign.inspect, foreign.install: the service still asks for an
@@ -312,7 +312,7 @@ subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved"
 # buttons, "the drive may be removed" (notify.post, also in app.*).
 [[rule]]
 identity  = "app.files"
-call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "foreign.inspect", "foreign.install"]
+call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "volumes.unlock", "foreign.inspect", "foreign.install"]
 subscribe = ["volumes.state", "foreign.progress"]
 
 # "Send to device" in Files: the paired devices (mesh.state), and the one file the person
@@ -346,10 +346,12 @@ call      = ["launcher.resolve", "launcher.start"]
 
 # Drives app: the drive list and how full they are, eject, mount an ejected drive again,
 # erase and format a removable drive (volumed refuses built-in disks whoever asks, and mounts
-# again only a drive it ejected for the person in front).
+# again only a drive it ejected for the person in front). It alone lists the disks as a whole and
+# asks for a change of one (volumes.disk_change): volumed does it only after an administrator
+# confirmed exactly that change in the system dialog, and never to the system's own disk.
 [[rule]]
 identity  = "app.disks"
-call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.format"]
+call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.format", "volumes.unlock", "volumes.disks", "volumes.disk_change"]
 subscribe = ["volumes.state"]
 
 # The picture viewer: "Text" reads the text in the open picture with the text recognition
@@ -561,7 +563,7 @@ register  = ["ocr"]
 [[rule]]
 identity  = "system.netd"
 register  = ["net", "vpn"]
-publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial"]
+publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in"]
 subscribe = ["vpn.state", "settings.changed", "power.state"]
 call      = ["settings.get"]
 
@@ -622,13 +624,15 @@ call      = ["launcher.list", "foreign.cameras", "sysdialog.permission", "settin
 # Removable-drive service (828): offers `volumes`, follows who is in front and the Storage
 # page settings (settings.get/changed). With automount off it offers a drive with a "Mount"
 # button (notify.post, its own invoked buttons via notify.invoked/take_invoked, withdrawn
-# with notify.dismiss) and warns once when the data partition runs low (notify.post).
+# with notify.dismiss) and warns once when the data partition runs low (notify.post). It alone
+# asks the person for the password of an encrypted drive (sysdialog.drive_password), and an
+# administrator before it changes a disk as a whole (sysdialog.authenticate).
 [[rule]]
 identity  = "system.volumed"
 register  = ["volumes"]
 publish   = ["volumes.state"]
 subscribe = ["session.state", "account.users", "settings.changed", "notify.invoked"]
-call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invoked"]
+call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invoked", "sysdialog.drive_password", "sysdialog.authenticate"]
 
 # Device mesh (833): offers `mesh`, publishes its state, the incoming offers and their
 # progress; lists and starts apps for what arrives, asks the person through the system
@@ -714,7 +718,8 @@ subscribe = ["shell.ask_about"]
 identity  = "system.llmcloud"
 register  = ["llmcloud"]
 publish   = ["llmcloud.state"]
-subscribe = ["account.features"]
+# session.state: whose key it is – it is paid by the person who entered it, and thinks for nobody else
+subscribe = ["account.features", "session.state"]
 call      = ["account.helper_ticket"]
 
 [[rule]]
@@ -734,8 +739,9 @@ subscribe = ["llmcloud.state", "agent.state"]
 identity  = "system.agentd"
 register  = ["agent"]
 publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-# session.state: whose notes, flows and settings count (the person in front, OFFEN-PLAN 5.3a)
-subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "session.state",
+# session.state: whose notes, flows and settings count (the person in front, OFFEN-PLAN 5.3a);
+# settings.person: whose values the settings are – what the person before allowed counts for nobody else
+subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "settings.person", "session.state",
              "net.state", "bluetooth.state", "audio.state", "power.state", "power.actions"]
 call      = ["capture.text", "capture.look", "capture.focus", "capture.tree", "capture.at", "capture.region", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
              "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.complete_stream", "llm.see", "llm.cancel", "llmcloud.complete",
@@ -841,13 +847,26 @@ identity  = "app.browser"
 # (OFFEN-PLAN 2.10b); the browser copies it into the engine's folder
 # launcher.save_*: "Save image as…" writes the picture into the file the person chose there,
 # whole or not at all, with the open file as the proof (as the editor below)
-call      = ["audio.play", "sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end"]
+# launcher.show_file: "Show in folder" of a download – the launcher opens Files at a file that lies in
+# an area the browser has itself, and nothing else (no launcher.start here: that starts any app)
+call      = ["audio.play", "sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.show_file"]
 pass_fd   = ["launcher.save_begin"]
 
 # Every app may say what the person is doing in it (what a handoff continues).
 [[rule]]
 identity = "app.*"
 call     = ["mesh.set_activity"]
+
+# Every app may have the person choose a file (OFFEN-PLAN 9.2d; decision of the session of 24.12.2026,
+# the owner may change it). The rule only lets the question through; the launcher answers it for an app
+# whose signed manifest declares `launcher.pick` and that has a window running, the compositor closes
+# the choice of an app that shows none, and the frame names the app. The app gets the chosen file as an
+# open descriptor – no path, no folder, no other file. It writes into exactly that file whole or not at
+# all, with the descriptor as the proof (save_begin, save_end), and gives an unwanted new one back.
+[[rule]]
+identity = "app.*"
+call     = ["launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.file_discard"]
+pass_fd  = ["launcher.save_begin", "launcher.file_discard"]
 
 # The text editor asks the person for a file to open (Ctrl+O) or a place to save
 # (Ctrl+Shift+S): the launcher starts the Files window as the picker and hands the chosen
@@ -874,7 +893,8 @@ call     = ["launcher.pick", "audio.play"]
 # The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
 # ("Open", "Save as") and the PDF reader ("Open"; it reads what the picker handed over and
 # saves highlights, notes, signatures and form values only into a new file the person
-# chooses, "Save as"). One rule each, with nothing else in it but the print dialog (print.*).
+# chooses, "Save as"). One rule each, with nothing else in it but the print dialog (print.*); the
+# picture viewer has no "Open": its manifest does not declare the call.
 [[rule]]
 identity = "app.doc"
 call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
@@ -999,6 +1019,16 @@ call     = ["account.mesh_proof"]
 identity = "app.settings"
 call     = ["agent.flows", "agent.flow_put", "agent.flow_switch", "agent.flow_delete"]
 
+# Sign-in to a network with 802.1X (ultar-eapd, OFFEN-PLAN 8.5): only the network service hands it
+# the server's packets (and the person's password).
+[[rule]]
+identity = "system.eapd"
+register = ["eap"]
+
+[[rule]]
+identity = "system.netd"
+call     = ["eap.begin", "eap.packet", "eap.end"]
+
 # Folder watch (ultar-folderwatch): watches folders the person chose (Settings asks, with the
 # path Files answered) and tells only the folder's id; only the helper follows it.
 [[rule]]
@@ -1010,9 +1040,11 @@ publish  = ["folders.added"]
 identity = "app.settings"
 call     = ["folders.watch", "folders.unwatch"]
 
+# session.state: whose voice control it is – the trained words and the switch are the person's own
+# (OFFEN-PLAN 1.6).
 [[rule]]
 identity  = "system.voiced"
-subscribe = ["lock.state"]
+subscribe = ["lock.state", "session.state"]
 
 # Taking back what the helper changed for one request (SECURITY-AUDIT S-13, `agent.undo`): only
 # the person's own surfaces – the shell (the "Undo" of a card) and Settings (the list of what

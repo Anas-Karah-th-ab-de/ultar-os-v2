@@ -9,6 +9,7 @@
 
 pub mod helper;
 mod surface;
+pub mod talk;
 
 pub use surface::HostSurface;
 

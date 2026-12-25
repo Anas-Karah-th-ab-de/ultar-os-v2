@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 use ultar_bus::messages::voice::{TestResult, VoiceError};
+use ultar_svckit::person::InFront;
 
 /// The microphone stream: asked for, delivering.
 #[derive(Default)]
@@ -34,9 +35,11 @@ const TRUST: Duration = Duration::from_secs(120);
 /// After a question that came to nothing, no new one is put on the screen for this long.
 const QUIET: Duration = Duration::from_secs(60);
 
-/// "Is it you?" after a refused voice (`sysdialog.owner`).
+/// Whose voice control it is, and "is it you?" after a refused voice (`sysdialog.owner`).
 #[derive(Default)]
 pub(crate) struct Owner {
+    /// The person in front (`session.state`).
+    pub(crate) front: InFront,
     /// The question is on the screen.
     pub(crate) asking: bool,
     /// The person confirmed and has not heard yet that they may speak again.

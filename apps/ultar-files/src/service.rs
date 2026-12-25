@@ -42,15 +42,34 @@ impl std::fmt::Display for PortError {
 impl std::error::Error for PortError {}
 
 /// One mounted drive as the drive service reports it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Mounted {
     /// Id for eject.
     pub id: String,
-    /// Label.
-    pub name: String,
+    /// The label of its file system; empty: it has none.
+    pub label: String,
+    /// USB drive, memory card or built-in disk.
+    pub kind: ultar_bus::messages::volumes::DriveKind,
+    /// The size of its file system in bytes.
+    pub size_bytes: u64,
     /// `file://` URI of its folder.
     pub uri: String,
-    /// A partition of a disk built into the computer (another system's), read-only.
+    /// It stays in the computer: not ejected, not formatted.
+    pub internal: bool,
+    /// Its files can only be read.
+    pub read_only: bool,
+}
+
+/// An encrypted drive that is put in and closed (`volumes.state`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Closed {
+    /// Id for `volumes.unlock`.
+    pub id: String,
+    /// USB drive, memory card or a partition of a built-in disk.
+    pub kind: ultar_bus::messages::volumes::DriveKind,
+    /// Its size in bytes.
+    pub size_bytes: u64,
+    /// On a disk built into the computer (another system's).
     pub internal: bool,
 }
 
@@ -130,6 +149,11 @@ pub trait VolumesPort {
     fn format(&mut self, id: &str, name: &str, wipe: bool) -> Result<bool, PortError>;
     /// The mounted drives when they changed since the last call.
     fn changed(&mut self) -> Option<Vec<Mounted>>;
+    /// The encrypted drives that are closed, as the last [`Self::changed`] read them.
+    fn closed(&mut self) -> Vec<Closed>;
+    /// Opens an encrypted drive: `Ok(true)` the system dialog asks for its password,
+    /// `Ok(false)` not now.
+    fn unlock(&mut self, id: &str) -> Result<bool, PortError>;
 }
 
 /// Ports of a test or of a window without services: records every call.
@@ -147,6 +171,8 @@ pub struct Fake {
     pub busy: Vec<String>,
     /// Drive states to report, oldest first.
     pub drive_states: VecDeque<Vec<Mounted>>,
+    /// The encrypted drives that are closed, and those whose password was asked for.
+    pub closed: FakeClosed,
     /// The default app of each kind (as `apps.default.*` names them), which `resolve`
     /// follows; a test changes these to see the opened app change.
     pub defaults: Vec<(ultar_bus::messages::launcher::Kind, String)>,
@@ -162,8 +188,24 @@ pub struct Fake {
     pub foreign_events: VecDeque<ForeignEvent>,
     /// The answers a picker gave.
     pub picked: Vec<ultar_bus::messages::filepick::Picked>,
+    /// The person's other devices.
+    pub mesh: FakeMesh,
+}
+
+/// The encrypted drives of a [`Fake`].
+#[derive(Debug, Default)]
+pub struct FakeClosed {
+    /// Those that are closed.
+    pub drives: Vec<Closed>,
+    /// Ids whose password was asked for.
+    pub asked: Vec<String>,
+}
+
+/// The mesh of a [`Fake`].
+#[derive(Debug, Default)]
+pub struct FakeMesh {
     /// The devices the mesh reports.
-    pub mesh_devices: Vec<Device>,
+    pub devices: Vec<Device>,
     /// `(place, device)` of every file sent.
     pub sent: Vec<(String, String)>,
 }
@@ -179,6 +221,7 @@ impl Default for Fake {
             formatted: Vec::new(),
             busy: Vec::new(),
             drive_states: VecDeque::new(),
+            closed: FakeClosed::default(),
             defaults: vec![
                 app(Kind::Web, "org.ultar.web"),
                 app(Kind::Mail, "org.ultar.mail"),
@@ -194,8 +237,7 @@ impl Default for Fake {
             install_answer: ultar_bus::messages::foreign::InstallOutcome::Started(1),
             foreign_events: VecDeque::new(),
             picked: Vec::new(),
-            mesh_devices: Vec::new(),
-            sent: Vec::new(),
+            mesh: FakeMesh::default(),
         }
     }
 }
@@ -253,14 +295,14 @@ impl PickPort for Fake {
 
 impl MeshPort for Fake {
     fn devices(&mut self) -> Vec<Device> {
-        self.mesh_devices.clone()
+        self.mesh.devices.clone()
     }
 
     fn send(&mut self, place: &str, device: &str) -> Result<bool, PortError> {
-        if !self.mesh_devices.iter().any(|d| d.id == device) {
+        if !self.mesh.devices.iter().any(|d| d.id == device) {
             return Ok(false);
         }
-        self.sent.push((place.to_owned(), device.to_owned()));
+        self.mesh.sent.push((place.to_owned(), device.to_owned()));
         Ok(true)
     }
 }
@@ -284,5 +326,17 @@ impl VolumesPort for Fake {
 
     fn changed(&mut self) -> Option<Vec<Mounted>> {
         self.drive_states.pop_front()
+    }
+
+    fn closed(&mut self) -> Vec<Closed> {
+        self.closed.drives.clone()
+    }
+
+    fn unlock(&mut self, id: &str) -> Result<bool, PortError> {
+        if self.busy.iter().any(|b| b == id) {
+            return Ok(false);
+        }
+        self.closed.asked.push(id.to_owned());
+        Ok(true)
     }
 }

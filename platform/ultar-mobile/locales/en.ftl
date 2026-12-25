@@ -305,6 +305,17 @@ mobile.dialog.forget.one.text = "{ $entry }" is deleted from this device. This c
 mobile.dialog.forget.all = Forget all notes and tasks?
 mobile.dialog.forget.all.text = Everything the assistant knows is deleted from this device. This cannot be undone.
 mobile.dialog.forget.yes = Forget
+mobile.dialog.drive.open = Unlock “{drive}”
+mobile.dialog.drive.open.text = This drive is encrypted. Its password opens it.
+mobile.dialog.drive.password = Password of the drive
+mobile.dialog.drive.unlock = Unlock
+mobile.dialog.drive.new = Set a password for “{drive}”
+mobile.dialog.drive.new.text = Everything on the drive will be encrypted. Without the password nobody can read it, not even you.
+mobile.dialog.drive.new_password = New password
+mobile.dialog.drive.repeat = Repeat the password
+mobile.dialog.drive.encrypt = Encrypt
+mobile.dialog.drive.short = At least {count} characters
+mobile.dialog.drive.different = The two passwords are different
 
 # The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
 mobile.helper.title = Assistant

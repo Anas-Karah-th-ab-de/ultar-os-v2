@@ -13,6 +13,8 @@
 //! * **Ausgehend: standardmäßig erlaubt**, einzelne Ziele gesperrt: `sperre [tcp|udp] <port>` (an
 //!   jeden Empfänger), `sperre ziel <a.b.c.d>[/<präfix>]` (jedes Protokoll, jeder Port). Die Loopback
 //!   ist nie gesperrt. Was eine Zelle erreichen darf, regelt ihr eigenes Netzrecht, nicht dieser Satz.
+//! * **Je Karte und je Benutzer** ([`karte`]): `karte <name> zu` schließt eine Karte für alles Ungefragte,
+//!   `nutzer <uid> nur <name>[,…]|aus` hält einen Benutzer (eine App) auf bestimmten Karten.
 //! * `ping an|aus`: Antwort auf Ping.
 //! * `ipv6 an|aus`: IPv6 überhaupt. Ohne die Zeile ist es aus: kein Socket, keine Adresse, kein Rahmen.
 //!
@@ -34,9 +36,11 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+pub mod karte;
 mod kopf;
 pub mod vpn;
 mod zeile;
+use karte::{Karte, Karten, Netze};
 pub use kopf::{ipv4, Kopf};
 use ultar_ip6::addr::{self, V6};
 pub use ultar_ip6::Ip;
@@ -113,7 +117,7 @@ impl Sperre {
 }
 
 /// Eine Zeile der Regeldatei oder von `/proc/ultar/firewall`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Befehl {
     /// `offen [tcp|udp] <port> [nutzer <uid>]` (ersetzt eine Regel desselben Ports)
     Offen(Offen),
@@ -128,6 +132,20 @@ pub enum Befehl {
     Sperre(Sperre),
     /// `entsperre …`
     Entsperre(Sperre),
+    /// `karte <name> zu|offen`
+    Karte {
+        /// welche
+        karte: Karte,
+        /// für alles Ungefragte geschlossen
+        zu: bool,
+    },
+    /// `nutzer <uid> nur <name>[,<name>…]`, `aus` (keine Karte) oder `frei` (`None`: jede)
+    Nutzer {
+        /// Benutzerkennung
+        uid: u32,
+        /// seine Karten
+        netze: Option<Netze>,
+    },
     /// `ping an|aus`
     Ping(bool),
     /// `ipv6 an|aus`
@@ -149,6 +167,10 @@ pub enum Fehler {
     ZuVieleOffen,
     /// schon [`MAX_SPERREN`] Sperren
     ZuVieleSperren,
+    /// kein Name einer Netzkarte
+    Karte,
+    /// schon [`karte::MAX_KARTEN`] geschlossene Karten oder [`karte::MAX_NUTZER`] Benutzer mit einer Regel
+    ZuVieleKarten,
     /// keine Regel
     Unbekannt,
 }
@@ -162,7 +184,9 @@ impl Fehler {
             Fehler::Ziel => "Ziel? (a.b.c.d[/0-32] oder IPv6-Adresse[/0-128])",
             Fehler::ZuVieleOffen => "zu viele offene Ports (hoechstens 64)",
             Fehler::ZuVieleSperren => "zu viele Sperren (hoechstens 64)",
-            Fehler::Unbekannt => "offen [tcp|udp] <port> [nutzer <uid>] | zu [tcp|udp] <port> | sperre|entsperre [tcp|udp] <port> | sperre|entsperre ziel <adresse>[/n] | ping an|aus | ipv6 an|aus",
+            Fehler::Karte => "Karte? (Name wie eth0 oder wlan0, hoechstens 8 je Benutzer)",
+            Fehler::ZuVieleKarten => "zu viele Regeln je Karte (16) oder je Benutzer (256)",
+            Fehler::Unbekannt => "offen [tcp|udp] <port> [nutzer <uid>] | zu [tcp|udp] <port> | sperre|entsperre [tcp|udp] <port> | sperre|entsperre ziel <adresse>[/n] | karte <name> zu|offen | nutzer <uid> nur <name>[,<name>]|aus|frei | ping an|aus | ipv6 an|aus",
         }
     }
 }
@@ -224,6 +248,7 @@ pub(crate) fn maske(praefix: u8) -> u32 {
 pub struct Regeln {
     offen: Vec<Offen>,
     sperren: Vec<Sperre>,
+    karten: Karten,
     ping: bool,
     ipv6: bool,
 }
@@ -234,6 +259,7 @@ impl Regeln {
         Self {
             offen: Vec::new(),
             sperren: Vec::new(),
+            karten: Karten::new(),
             ping: false,
             ipv6: false,
         }
@@ -278,6 +304,15 @@ impl Regeln {
             Befehl::Entsperre(s) => {
                 self.sperren.retain(|x| *x != s);
                 Ok(format!("ent{}", sperre_zeile(&s)))
+            }
+            Befehl::Karte { karte, zu } => {
+                self.karten.schliessen(karte, zu)?;
+                Ok(karte::karte_zeile(&karte, zu))
+            }
+            Befehl::Nutzer { uid, netze } => {
+                let zeile = karte::nutzer_zeile(uid, netze.as_deref());
+                self.karten.setzen(uid, netze)?;
+                Ok(zeile)
             }
             Befehl::Ping(an) => {
                 self.ping = an;
@@ -361,6 +396,11 @@ impl Regeln {
         &self.sperren
     }
 
+    /// Die Regeln je Karte und je Benutzer.
+    pub fn karten(&self) -> &Karten {
+        &self.karten
+    }
+
     /// Der Satz als Text: `standard: alles zu`, je Regel eine Zeile, die [`lesen`] wieder liest,
     /// zuletzt `ping an|aus`.
     pub fn text(&self) -> String {
@@ -373,6 +413,7 @@ impl Regeln {
             s += &sperre_zeile(x);
             s.push('\n');
         }
+        s += &self.karten.text();
         s += if self.ping { "ping an\n" } else { "ping aus\n" };
         if self.ipv6 {
             s += "ipv6 an\n";

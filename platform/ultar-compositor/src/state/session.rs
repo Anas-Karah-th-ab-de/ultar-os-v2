@@ -206,7 +206,7 @@ impl State {
         if let Some(r) = self.pointer.snap_preview.take() {
             self.damage_logical(r);
         }
-        self.transfers.cancel_drag();
+        self.cancel_drag();
         self.touch_cancel();
         self.damage_all();
         self.notify_session();

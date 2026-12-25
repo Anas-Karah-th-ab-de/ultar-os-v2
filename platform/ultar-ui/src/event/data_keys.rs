@@ -18,11 +18,21 @@ impl Ui {
         out: &mut Vec<Action>,
     ) {
         let mark = Mark::from_modifiers(self.input.modifiers);
+        let part = part.map(TablePart::decode);
+        match (part, mark) {
+            (Some(TablePart::All), _) => return self.mark_table_all(id, out),
+            // Shift with a checkbox marks up to it, as with the row
+            (Some(TablePart::Check(row)), mark) => {
+                let mark = mark.unwrap_or(Mark::Toggle);
+                return self.mark_table_row(id, row, mark, out);
+            }
+            _ => {}
+        }
         let Some(Widget::Table(table)) = self.nodes.get_mut(id.index()).map(|n| &mut n.widget)
         else {
             return;
         };
-        match part.map(TablePart::decode) {
+        match part {
             Some(TablePart::Header(column)) => {
                 let (column, ascending) = table.next_sort(column);
                 table.sort = Some((column, ascending));
@@ -43,9 +53,15 @@ impl Ui {
                     out.push(act(id, ActionKind::Selected(row)));
                 }
             }
-            None => return,
+            _ => return,
         }
         self.touch(id);
+    }
+
+    /// Whether `part` of the table `id` is something else than a row: a checkbox or a header.
+    pub(crate) fn is_beside_rows(&self, id: NodeId, part: Option<usize>) -> bool {
+        let row = matches!(part.map(TablePart::decode), Some(TablePart::Row(_)));
+        matches!(self.widget(id), Some(Widget::Table(_))) && !row
     }
 
     /// A click on a part of a tree: the toggle opens or closes, the row is selected.

@@ -1,0 +1,27 @@
+# Sign-in to a network that asks for one (802.1X: a company's or a university's Wi-Fi, a cable behind
+# such a switch; docs/integration/netz-anmeldung.md, OFFEN-PLAN 8.5). Speaks EAP and TLS with a server
+# that nobody has checked yet, with the person's password in its memory – so apart from the network
+# service: its own user without a kernel right, no internet socket, no file. The network service
+# (the only one that may call it) carries the packets. Sleeps until it is needed.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-eapd"
+args = [
+    "--bus", "/run/ultar/bus/eapd.sock",
+    "--log-socket", "/run/ultar/log/eapd.sock",
+]
+user = 877
+# System call filter of the Ultar kernel (S4, PRE-PRODUCTION-READY P1.3): profile app
+syscalls = "app"
+# No internet socket for the service and its children, enforced by the kernel (OFFEN-PLAN 7.33 a)
+netz = "aus"
+notify = true
+after = ["bus"]
+manual = true
+wake = ["call:eap"]
+idle_stop = 120
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "24M"
+"pids.max" = "8"
+"cpu.weight" = "50"

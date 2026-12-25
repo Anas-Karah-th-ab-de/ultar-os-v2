@@ -4,7 +4,7 @@
 //! `/sys/kernel/ultar/floor` and refuses a medium below it before it erases anything – the loader would refuse the
 //! installed kernel afterwards.
 
-use super::{bs, Guid, Status, SystemTable, BS_LOCATE_PROTOCOL, RT_GET_VARIABLE};
+use super::{bs, Guid, Status, SystemTable, BS_LOCATE_PROTOCOL, NOT_FOUND, RT_GET_VARIABLE};
 use alloc::string::{String, ToString};
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -17,8 +17,6 @@ static FLOOR: AtomicU64 = AtomicU64::new(0);
 static KNOWN: AtomicBool = AtomicBool::new(false);
 
 const TCG2: Guid = Guid(0x607f766c, 0x7455, 0x42be, [0x93, 0x0b, 0xe4, 0xd7, 0x6d, 0xb2, 0x72, 0x0f]);
-/// `EFI_NOT_FOUND`.
-const NOT_FOUND: Status = 1 << 63 | 14;
 
 /// `EFI_TCG2_PROTOCOL` up to `SubmitCommand` (TCG EFI Protocol Specification 2.0 §6).
 #[repr(C)]

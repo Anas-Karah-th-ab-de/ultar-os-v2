@@ -25,6 +25,9 @@
 //! after the VPN's and Wi-Fi's. A change from Settings comes on trial (`net.try_ipv4`): it is
 //! taken back after 15 s unless kept (`net.keep_ipv4`), see `net.ipv4_trial`.
 //!
+//! IPv6 ([`ipv6`]): the kernel is switched by the setting `network.ipv6` (off by default); fixed
+//! addresses (`net.set_ipv6`), its name servers in `resolv.conf`, its state as `net.ipv6`.
+//!
 //! Hidden networks are joined by name (`net.join_hidden`: the scan probes for the name) and
 //! each saved network can be left out of the automatic reconnection (`net.set_auto_connect`,
 //! `net.saved`).
@@ -32,16 +35,24 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod cable;
 pub mod calls;
 mod calls_saved;
+pub mod choice;
 pub mod dns;
 pub mod firewall;
+pub mod guard;
 pub mod internet;
+pub mod ipv6;
 pub mod metric;
+pub mod names;
+pub mod rate;
 pub mod rules;
 pub mod service;
+pub mod sign_in;
 pub mod time;
 pub mod wifi;
+pub mod wifi_cards;
 pub mod wired;
 
-pub use service::NetService;
+pub use service::{AppIds, NetService};

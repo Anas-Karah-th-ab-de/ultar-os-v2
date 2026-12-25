@@ -26,7 +26,7 @@ use ultar_bus::messages::mesh::MeshState;
 use ultar_bus::messages::mesh_model::{Lender, Models};
 use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::session::SessionState;
-use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
+use ultar_bus::messages::settings::{Changed, Get, PersonValues, Set, SettingValue};
 use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest, RawEvent, Text, TextArg, Topic};
 use ultar_service::log::{Level, Record};
@@ -102,6 +102,9 @@ struct Front {
     era: u64,
     /// The settings service told what this person allowed.
     settings_known: bool,
+    /// Whose values the settings service has in effect (`settings.person`; `None`: it never
+    /// said – then what it answers counts for whoever is in front).
+    values: Option<Option<String>>,
 }
 
 /// The person's other devices.
@@ -237,7 +240,7 @@ impl AgentService {
     /// answered). Until then the helper only looks: it never acts on a guess of what the
     /// person allowed.
     fn read_settings(&self, bus: &Bus<'_, Self>) {
-        if self.front.settings_known {
+        if self.front.settings_known || !self.front.has_own_values() {
             return;
         }
         // incognito is not read at the start: it is switched off (`reset_incognito`)
@@ -465,8 +468,9 @@ impl Service for AgentService {
             CloudState::TOPIC,
             Changed::TOPIC,
             LockStatus::TOPIC,
-            // whose notes, flows and settings count
+            // whose notes, flows and settings count, and whose values the settings are now
             SessionState::TOPIC,
+            PersonValues::TOPIC,
             // events that start flows (5.10)
             Posted::TOPIC,
             VolumesState::TOPIC,
@@ -548,11 +552,14 @@ impl Service for AgentService {
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
         if event.topic == Changed::TOPIC {
-            if let Ok(changed) = event.decode::<Changed>() {
-                self.setting(&changed.key, &changed.value, bus);
+            // (what somebody else allowed is not what the person in front allows)
+            if let (true, Ok(new)) = (self.front.has_own_values(), event.decode::<Changed>()) {
+                self.setting(&new.key, &new.value, bus);
             }
         } else if event.topic == SessionState::TOPIC {
             self.follow_person(&event, bus);
+        } else if event.topic == PersonValues::TOPIC {
+            self.follow_values(&event, bus);
         } else if event.topic == LockStatus::TOPIC {
             self.follow_lock(&event);
             if !self.guard.session_open() {

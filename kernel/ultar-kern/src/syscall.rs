@@ -1384,7 +1384,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                     return Out::Res(Res::Val(-EBADF));
                 }
                 let path = of.node().last();
-                if crate::groups::files::is_inside(&path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(&path) || crate::isolation::userns::map_file(&path).is_some() {
+                if is_control(&path) {
                     return Out::Group(path);
                 }
                 // the file's content and its file system are worked on without the process lock
@@ -1475,12 +1475,19 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
 /// Path of the control file for the largest pipe size.
 const PIPE_MAX_FILE: &str = "/proc/sys/fs/pipe-max-size";
 
+/// Whether a write to `path` is an order to the kernel ([`control_write`]).
+fn is_control(path: &str) -> bool {
+    let named = path == PIPE_MAX_FILE || path == crate::firewall::FILE;
+    named || crate::groups::files::is_inside(path) || crate::devices::sysfs::is_control(path) || crate::isolation::userns::map_file(path).is_some()
+}
+
 /// A write to a kernel control file takes effect at once and reports its error (the data is not
-/// kept in the descriptor): the group tree and `/proc/sys/fs/pipe-max-size`.
+/// kept in the descriptor): the group tree, the devices' files, the barrier's rules, the maps of a
+/// user namespace and `/proc/sys/fs/pipe-max-size`.
 fn control_write(path: &str, mut data: Vec<u8>) -> i64 {
     let r = control(path, &data);
     // the data key passed through this copy: it does not stay in freed memory
-    if path == crate::crypt::CONTROL {
+    if path == crate::crypt::CONTROL || path == crate::crypt_laufwerk::CONTROL {
         crate::crypt::wipe(&mut data);
     }
     r
@@ -1497,6 +1504,13 @@ fn control(path: &str, data: &[u8]) -> i64 {
             return -EPERM;
         }
         return crate::devices::sysfs::write(path, text).map_or_else(|e| e, |()| data.len() as i64);
+    }
+    if path == crate::firewall::FILE {
+        return match calls::holds(Rights::NET_ADMIN) {
+            false => -EPERM,
+            true if crate::firewall::schreiben(text) => data.len() as i64,
+            true => -EINVAL,
+        };
     }
     if !calls::holds(Rights::MANAGE_GROUPS) {
         return -EPERM;
@@ -1642,7 +1656,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 return if tgid == proc::current_group() { crate::ofile::reopen(n, flags) } else { -EACCES };
             }
         }
-        if acc != 0 && path == "/proc/ultar/firewall" && !rights.has(Rights::NET_ADMIN) {
+        if acc != 0 && path == crate::firewall::FILE && !rights.has(Rights::NET_ADMIN) {
             return -EACCES;
         }
     }
@@ -1700,6 +1714,10 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 }
             }
             crate::rawpart::wechsel::DIR => match crate::rawpart::wechsel::open(path.strip_prefix("/dev/").unwrap_or(""), acc != 0, rights.has(Rights::MOUNT)) {
+                Ok(k) => k,
+                Err(e) => return e,
+            },
+            crate::rawpart::platte::DIR => match crate::rawpart::platte::open(path.strip_prefix("/dev/").unwrap_or(""), acc != 0, rights.has(Rights::MOUNT)) {
                 Ok(k) => k,
                 Err(e) => return e,
             },
@@ -1822,8 +1840,9 @@ fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     // the place the entry lives on: one number per mount, tmpfs and kernel tree (OFFEN-PLAN 3.27)
     b[0..8].copy_from_slice(&fs::device_of(host).to_le_bytes());
     crate::ftime::put(&mut b, crate::ftime::of(host));
-    b[28..32].copy_from_slice(&a.uid.to_le_bytes());
-    b[32..36].copy_from_slice(&a.gid.to_le_bytes());
+    let (uid, gid) = crate::isolation::idmaps::shown(a.uid, a.gid);
+    b[28..32].copy_from_slice(&uid.to_le_bytes());
+    b[32..36].copy_from_slice(&gid.to_le_bytes());
     // on ext4 the number of its inode, which a rename leaves alone, and for a regular file the link count
     // (two names of a hard link are one file; a directory's count would hide what is mounted or lies in
     // memory below it from a program that counts on it, `find`)
@@ -1904,8 +1923,9 @@ fn stat_gone(g: &crate::ofile::Gone) -> Vec<u8> {
     let mut b = stat_buf(g.attr.mode, g.size, g.ino, 0);
     b[0..8].copy_from_slice(&fs::device_of(&g.path).to_le_bytes());
     b[16..24].copy_from_slice(&0u64.to_le_bytes());
-    b[28..32].copy_from_slice(&g.attr.uid.to_le_bytes());
-    b[32..36].copy_from_slice(&g.attr.gid.to_le_bytes());
+    let (uid, gid) = crate::isolation::idmaps::shown(g.attr.uid, g.attr.gid);
+    b[28..32].copy_from_slice(&uid.to_le_bytes());
+    b[32..36].copy_from_slice(&gid.to_le_bytes());
     b
 }
 
@@ -2034,7 +2054,7 @@ fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
                 None => return -ENOENT,
             }
         }
-        Some((tgid, "ns/mnt")) | Some((tgid, "ns/pid")) => match crate::procfs::ns_name(tgid, &loc.host[loc.host.len() - 3..]) {
+        Some((tgid, e @ ("ns/mnt" | "ns/pid" | "ns/user"))) => match crate::procfs::ns_name(tgid, &e[3..]) {
             Some(name) => name,
             None => return -ENOENT,
         },
@@ -2959,6 +2979,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
     if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg) {
         return r;
     }
+    if let Some(r) = crate::rawpart::platte::sys_ioctl(fd, req, arg) {
+        return r;
+    }
     let geraet = with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::Fb(f)) => Some(Err(f.1)),
         Some(FdKind::Eingabe(e)) => Some(Ok(e.0)),
@@ -3593,7 +3616,8 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
         return crate::devices::events::socket(typ, proto);
     }
     let v6 = domain == 10 && crate::ip6::on();
-    if domain != 2 && !v6 {
+    let packet = domain == crate::socket::eapol::AF_PACKET;
+    if domain != 2 && !v6 && !packet {
         return -97;
     }
     if let Err(e) = crate::isolation::net::may_open() {
@@ -3601,6 +3625,7 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     }
     // IPPROTO_ICMP: echo sockets for `ping` – datagram for everyone, raw only for root (`socket/icmp.rs`)
     let made = match (typ & 0xf, proto) {
+        _ if packet => crate::socket::eapol::create(typ, proto),
         (2 | 3, 1) if !v6 => crate::socket::icmp_socket(typ & 0xf == 3, false),
         (2 | 3, 58) if v6 => crate::socket::icmp_socket(typ & 0xf == 3, true),
         (1, _) => crate::socket::create(false, v6).ok_or(-23),
@@ -4269,6 +4294,9 @@ fn sys_bind(fd: u64, addr: u64, len: u64) -> i64 {
     }
     let Some(id) = sock_id(fd) else { return -88 };
     let Some(b) = get(addr, (len as usize).min(128)) else { return -EFAULT };
+    if let Some(r) = crate::socket::eapol::bind(id, &b) {
+        return r;
+    }
     let Some((ip, port)) = crate::socket::parse_addr(&b) else { return -97 };
     crate::socket::bind(id, ip, port)
 }
@@ -4721,13 +4749,15 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
     // namespaces: mount, pid and network exist; a thread cannot get its own
     let new_ns = flags & (calls::CLONE_NEWNS | calls::CLONE_NEWPID);
     let new_net = flags & calls::CLONE_NEWNET != 0;
-    if flags & calls::CLONE_NEW_UNSUPPORTED != 0 || (new_ns != 0 || new_net) && (thread || flags & THREAD != 0) {
+    let new_user = flags & calls::CLONE_NEWUSER != 0;
+    if flags & calls::CLONE_NEW_UNSUPPORTED != 0 || (new_ns != 0 || new_net || new_user) && (thread || flags & THREAD != 0) {
         return -EINVAL;
     }
     let child = with(|p| {
         if (new_ns != 0 || new_net) && !p.g.iso.rights.has(Rights::MOUNT) {
             return Err(-EPERM);
         }
+        let user_ns = if new_user { Some(crate::isolation::idmaps::make(&p.g.iso)?) } else { p.g.iso.userns.clone() };
         // pid namespace of the child: a new one, or the one set for children (unshare/setns)
         let child_ns = if thread {
             if !Arc::ptr_eq(p.link.ns(), &p.g.iso.pid_ns_children) {
@@ -4779,6 +4809,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             if new_net {
                 iso.net.ns = crate::isolation::net::new_namespace();
             }
+            iso.userns = user_ns;
             let mut fds: Vec<Option<Fd>> = crate::mem::try_with_capacity(p.g.fds.len()).ok_or(-ENOMEM)?;
             for o in p.g.fds.iter() {
                 fds.push(o.as_ref().map(|d| {

@@ -155,7 +155,7 @@ impl State {
                 continue;
             };
             let target = match (state, snap) {
-                (WindowState::Maximized, _) => self.work_area(output),
+                (WindowState::Maximized, _) => self.maximized_area(i, output),
                 (WindowState::Normal, Some(s)) => wm::snap_rect(s, self.work_area(output)),
                 _ => continue,
             };

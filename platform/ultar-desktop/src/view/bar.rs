@@ -8,6 +8,7 @@
 use super::{new_ui, Look, Target, View};
 use crate::model::apps::BarApp;
 use crate::model::drive_name::drive_name;
+use crate::model::services::BAR_DRIVES;
 use crate::model::signs::Sensor;
 use crate::model::Desktop;
 use crate::model::Open;
@@ -160,7 +161,8 @@ fn start_group(
 }
 
 /// shell.drive: a tile per mounted removable drive (`volumes.state`); a click opens it in
-/// Files, its menu ejects it.
+/// Files, its menu ejects it. With more than [`BAR_DRIVES`] the last tile (shell.more_drives)
+/// shows all of them in Files.
 /// Adds the tiles of the mounted drives to `group`, each with `sizing` (the dock's tiles
 /// follow `dock.size`).
 pub(crate) fn drives(
@@ -169,7 +171,13 @@ pub(crate) fn drives(
     d: &Desktop,
     tr: &Translator,
 ) -> Result<(), UiError> {
-    for (i, drive) in d.svc.drives.iter().flatten().enumerate() {
+    let drives = d.svc.drives.as_deref().unwrap_or_default();
+    // with one more than fit, the last tile stands for the rest
+    let own = match drives.len() {
+        n if n <= BAR_DRIVES => n,
+        _ => BAR_DRIVES - 1,
+    };
+    for (i, drive) in drives.iter().take(own).enumerate() {
         let tile = Brick::new(
             BrickKind::Tile {
                 icon: IconId::Usb,
@@ -180,6 +188,18 @@ pub(crate) fn drives(
         );
         let id = view.ui.add_sized(group, tile, sizing)?;
         view.mark(id, Target::Drive(i));
+    }
+    if drives.len() > own {
+        let tile = Brick::new(
+            BrickKind::Tile {
+                icon: IconId::Disk,
+                running: 0,
+                active: false,
+            },
+            Label::key_count("desk.bar.more_drives", "count", (drives.len() - own) as i64),
+        );
+        let id = view.ui.add_sized(group, tile, sizing)?;
+        view.mark(id, Target::MoreDrives);
     }
     Ok(())
 }

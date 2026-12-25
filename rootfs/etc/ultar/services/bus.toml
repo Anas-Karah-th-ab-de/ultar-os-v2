@@ -59,6 +59,8 @@ args = [
     "--listen", "/run/ultar/bus/taskd.sock=system.taskd", "--mode", "0660", "--group", "860", "--max-connections", "2",
     # Folder watch (864, OFFEN-PLAN 5.10): the ids of watched folders with something new.
     "--listen", "/run/ultar/bus/folderwatch.sock=system.folderwatch", "--mode", "0660", "--group", "864", "--max-connections", "2",
+    # Sign-in to a network with 802.1X (877, OFFEN-PLAN 8.5): only the network service calls it.
+    "--listen", "/run/ultar/bus/eapd.sock=system.eapd", "--mode", "0660", "--group", "877", "--max-connections", "2",
     # The developer access's switch (850, ultar-sshd schalter; OFFEN-PLAN 7.6).
     "--listen", "/run/ultar/bus/sshd.sock=system.sshd", "--mode", "0660", "--group", "850", "--max-connections", "2",
     # Device mesh (833), helper (834), the language model's bus face (835).
@@ -98,7 +100,7 @@ user = 801
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-groups = [802, 803, 804, 805, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 829, 833, 834, 835, 859, 837, 839, 840, 841, 842, 843, 844, 845, 846, 847, 850, 853, 854, 860, 864, 879]
+groups = [802, 803, 804, 805, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 829, 833, 834, 835, 859, 837, 839, 840, 841, 842, 843, 844, 845, 846, 847, 850, 853, 854, 860, 864, 877, 879]
 public_dirs = ["/run/ultar/bus", "/run/ultar/appbus"]
 notify = true
 after = ["logd"]

@@ -1,7 +1,7 @@
 //! Addresses as text (RFC 5952 written, RFC 4291 §2.2 read) and the state of an interface as lines.
 
 use crate::addr::{self, Ip, V6};
-use crate::iface::Iface;
+use crate::iface::{Iface, Origin};
 use alloc::format;
 use alloc::string::String;
 use core::fmt::{Display, Formatter, Result};
@@ -120,13 +120,25 @@ impl Iface {
         }
         t += &format!("mtu={}\nneighbours={}\n", self.mtu(), self.neighbours.len());
         t += &format!("managed={}\nduplicates={}\n", u8::from(self.managed), self.conflicts);
+        let mode = match (self.fixed(), self.tunnel()) {
+            (None, None) => "auto",
+            (_, None) => "static",
+            _ => "tunnel",
+        };
+        t += &format!("mode={mode}\ndhcp={}\n", self.dhcp.word());
         for a in &self.addresses {
             let state = match (a.usable(), a.deprecated(now)) {
+                (false, _) if a.double() => "duplicate",
                 (false, _) => "tentative",
                 (true, true) => "deprecated",
                 (true, false) => "preferred",
             };
-            t += &format!("address={}/64 {state}\n", Ip::V6(a.ip));
+            let origin = match a.origin {
+                Origin::Auto => "auto",
+                Origin::Dhcp => "dhcp",
+                Origin::Fixed => "static",
+            };
+            t += &format!("address={}/{} {state} {origin}\n", Ip::V6(a.ip), a.len);
         }
         for r in self.routers(now) {
             t += &format!("gateway={}\n", Ip::V6(r));

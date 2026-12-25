@@ -40,6 +40,7 @@ impl Handover {
             // no folder is ever handed over
             _ => match decoded::<Pick>(request)? {
                 call if call.purpose == Purpose::Folder => Err(Refusal::Invalid.code()),
+                call if call.by_path => Ok((Want::Path(call.purpose), call.start)),
                 call => Ok((Want::Descriptor(call.purpose), call.start)),
             },
         }
@@ -58,9 +59,9 @@ impl Handover {
     }
 
     /// `launcher.pick`, `launcher.pick_ticket` and `launcher.pick_place`: starts the Files window
-    /// as the picker (`start_picker` gets the URI and says whether it started) and keeps
-    /// `request` until [`Self::picked`].
-    pub fn pick(&self, request: IncomingRequest, start_picker: &dyn Fn(&str) -> bool) {
+    /// as the picker (`start_picker` gets the URI, whether only the caller's own areas are of
+    /// use, and says whether it started) and keeps `request` until [`Self::picked`].
+    pub fn pick(&self, request: IncomingRequest, start_picker: &StartPicker<'_>) {
         let asked = Self::asked(&request).and_then(|(want, start)| {
             Self::pick_request(want.shown(), &start)
                 .map(|r| (want, r))
@@ -90,7 +91,7 @@ impl Handover {
         caller: &str,
         (purpose, name): (Purpose, &str),
         asker: CellAsker,
-        start_picker: &dyn Fn(&str) -> bool,
+        start_picker: &StartPicker<'_>,
     ) {
         let start = match name {
             "" => String::new(),
@@ -122,8 +123,9 @@ impl Handover {
         want: Want,
         (ticket, uri): (String, String),
         asker: Asker,
-        start_picker: &dyn Fn(&str) -> bool,
+        start_picker: &StartPicker<'_>,
     ) {
+        let own = want.own_places();
         {
             let mut picks = lock(&self.picks);
             let now = Instant::now();
@@ -143,7 +145,7 @@ impl Handover {
                 until: now + Duration::from_secs(PICK_SECONDS),
             });
         }
-        if !start_picker(&uri) {
+        if !start_picker(&uri, own) {
             if let Some(waiting) = self.take_pick(&ticket) {
                 waiting.asker.fail(Refusal::Start);
             }
@@ -152,8 +154,9 @@ impl Handover {
 
     /// What Files said (`files.picked`): the caller that waits with this ticket gets the
     /// chosen file as an open descriptor (or a ticket for its sender), or "cancelled".
-    /// Any other ticket is ignored.
-    pub fn picked(&self, picked: &Picked) {
+    /// Any other ticket is ignored. `shown` says how the caller's own cell shows a path of
+    /// the host (for [`Pick::by_path`]).
+    pub fn picked(&self, picked: &Picked, shown: &dyn Fn(&str, &str) -> Option<String>) {
         let Some(waiting) = self.take_pick(&picked.ticket) else {
             return;
         };
@@ -174,6 +177,10 @@ impl Handover {
             return asker.fail(Refusal::Invalid);
         };
         match want {
+            Want::Path(purpose) => {
+                let own = shown(&caller, &choice.path);
+                self.answer_path(purpose, (&caller, place), own, asker);
+            }
             Want::Descriptor(purpose) => match self.open_for(purpose, &place, picked.replace) {
                 Ok((file, made)) => {
                     // what was handed over is what this app may offer or save into
@@ -190,6 +197,31 @@ impl Handover {
                 Ok(ticket) => asker.ticket(ticket),
                 Err(refusal) => asker.fail(refusal),
             },
+        }
+    }
+    /// Answers an app that works with paths: `own` is the path under which its cell shows
+    /// `place`. A new file is made by the app itself, so only a place of its own will do; an
+    /// existing one that lies elsewhere is handed over for reading.
+    fn answer_path(
+        &self,
+        purpose: Purpose,
+        (caller, place): (&str, Place),
+        own: Option<String>,
+        asker: Asker,
+    ) {
+        if purpose == Purpose::Save {
+            return match own {
+                Some(path) => asker.path(place.name, path),
+                None => asker.fail(Refusal::Invalid),
+            };
+        }
+        match (self.open_for(Purpose::File, &place, false), own) {
+            (Ok(_), Some(path)) => asker.path(place.name, path),
+            (Ok((file, made)), None) => {
+                self.remember(caller, &place, made);
+                asker.chosen(place.name, &file);
+            }
+            (Err(refusal), _) => asker.fail(refusal),
         }
     }
 }

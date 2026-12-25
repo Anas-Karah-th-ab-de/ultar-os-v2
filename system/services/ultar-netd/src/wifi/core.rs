@@ -4,7 +4,9 @@ use super::driver::{IpLayer, WifiDriver};
 use super::join::{Join, Stage};
 use super::link::Link;
 use super::saved::{Choice, Saved};
-use ultar_bus::messages::net::{JoinOutcome, NetOutcome, WifiLink, WifiPhase};
+use super::sign_in::{AtNetwork, SignInAnswer};
+use crate::sign_in::Helper;
+use ultar_bus::messages::net::{JoinOutcome, NetOutcome, SignIn, WifiLink, WifiPhase};
 use ultar_hal_netlink::nl80211::{signal_percent, Bss, WifiEvent, WifiInterface};
 use ultar_netproto::ie::{self, Security};
 use zeroize::Zeroizing;
@@ -98,6 +100,21 @@ pub enum Command {
     Saved(Reply<Vec<(Vec<u8>, Choice)>>),
     /// "Connect automatically" of a saved network.
     SetAuto(Vec<u8>, bool, Reply<NetOutcome>),
+    /// Join a network that asks for a sign-in (802.1X).
+    JoinSignIn {
+        /// SSID.
+        ssid: Vec<u8>,
+        /// The sign-in.
+        sign_in: Box<SignIn>,
+        /// Save it.
+        remember: bool,
+        /// Where the outcome goes.
+        reply: Reply<SignInAnswer>,
+    },
+    /// Leave this network, whichever card is in it.
+    Leave(Vec<u8>, Reply<NetOutcome>),
+    /// A card came or went.
+    Cards,
 }
 
 impl Command {
@@ -108,11 +125,14 @@ impl Command {
             Command::Join { reply, .. } | Command::JoinHidden { reply, .. } => {
                 reply(JoinOutcome::NoDevice)
             }
+            Command::JoinSignIn { reply, .. } => reply((JoinOutcome::NoDevice, None)),
             Command::Saved(r) => r(Vec::new()),
             Command::SetAuto(_, _, r) => r(NetOutcome::NoDevice),
-            Command::Disconnect(r) | Command::Forget(_, r) => r(NetOutcome::NoDevice),
+            Command::Disconnect(r) | Command::Forget(_, r) | Command::Leave(_, r) => {
+                r(NetOutcome::NoDevice)
+            }
             Command::Known(r) => r(Vec::new()),
-            Command::Radio(_) => {}
+            Command::Radio(_) | Command::Cards => {}
         }
     }
 }
@@ -123,6 +143,15 @@ struct ScanState {
     at: Option<u64>,
     since: Option<u64>,
     waiting: Vec<Reply<ScanAnswer>>,
+}
+
+/// This card among others ([`super::cards`]).
+#[derive(Default)]
+struct Among {
+    /// Its interface is given from outside.
+    given: bool,
+    /// Networks that are not its to join by itself.
+    taken: Vec<Vec<u8>>,
 }
 
 /// The Wi-Fi core.
@@ -142,6 +171,9 @@ pub struct WifiCore {
     /// a new join, not the end of the new connection.
     pub(super) own_disconnect_until: u64,
     pub(super) random: Random,
+    /// Sign-ins (802.1X): who does them, and the one under way.
+    pub(super) at_network: AtNetwork,
+    among: Among,
 }
 
 impl WifiCore {
@@ -168,17 +200,58 @@ impl WifiCore {
             paused: false,
             own_disconnect_until: 0,
             random,
+            at_network: AtNetwork::default(),
+            among: Among::default(),
         };
         core.find_interface();
         core
     }
 
+    /// Sign-ins to networks with 802.1X are done by `helper`.
+    pub fn with_helper(mut self, helper: Box<dyn Helper>) -> WifiCore {
+        self.at_network.helper = helper;
+        self
+    }
+
     fn find_interface(&mut self) {
-        if self.iface.is_none() {
-            if let Some(d) = self.driver.as_mut() {
-                self.iface = d.interfaces().ok().and_then(|l| l.into_iter().next());
-            }
+        if self.iface.is_none() && !self.among.given {
+            self.iface = self.interfaces().into_iter().next();
         }
+    }
+
+    /// Every card the kernel has.
+    pub(super) fn interfaces(&mut self) -> Vec<WifiInterface> {
+        let list = self.driver.as_mut().and_then(|d| d.interfaces().ok());
+        list.unwrap_or_default()
+    }
+
+    /// The card this core drives.
+    pub(super) fn interface(&self) -> Option<&WifiInterface> {
+        self.iface.as_ref()
+    }
+
+    /// From now on this core drives `card` and looks for none itself.
+    pub(super) fn hold(&mut self, card: Option<WifiInterface>) {
+        self.among.given = true;
+        if self.iface != card {
+            self.leave(JoinOutcome::NoDevice);
+            self.end_scan(Err(NetOutcome::NoDevice));
+            self.scan = ScanState::default();
+            self.iface = card;
+            self.reconnect_at = Some(0);
+        }
+    }
+
+    /// The network it is in, or on its way to.
+    pub(super) fn busy_with(&self) -> Option<&[u8]> {
+        let link = self.link.as_ref().map(|l| l.ssid.as_slice());
+        let join = self.join.as_ref().map(|j| j.ssid.as_slice());
+        join.filter(|s| !s.is_empty()).or(link)
+    }
+
+    /// Networks this card does not join by itself.
+    pub(super) fn leave_alone(&mut self, networks: Vec<Vec<u8>>) {
+        self.among.taken = networks;
     }
 
     /// A Wi-Fi interface exists.
@@ -220,6 +293,7 @@ impl WifiCore {
             self.scan.since.map(|s| s + SCAN_WAIT_MS),
             self.join.as_ref().map(|j| j.deadline),
             self.join.as_ref().and_then(|j| j.rescan_at),
+            self.sign_in_deadline(),
             self.link
                 .as_ref()
                 .map(|l| l.deadline(self.ip.kernel_dhcp())),
@@ -240,7 +314,7 @@ impl WifiCore {
                 .saved
                 .with_choices()
                 .iter()
-                .any(|(_, c)| c.auto_connect)
+                .any(|(s, c)| c.auto_connect && !self.among.taken.contains(s))
     }
 
     /// One command.
@@ -252,7 +326,7 @@ impl WifiCore {
                 secret,
                 remember,
                 reply,
-            } => self.join_for(ssid, secret, remember, Some(reply), now),
+            } => self.join_for(ssid, secret.into(), remember, Some(reply), now),
             Command::Disconnect(reply) => {
                 let outcome = if self.iface.is_none() {
                     NetOutcome::NoDevice
@@ -280,7 +354,18 @@ impl WifiCore {
                 secret,
                 remember,
                 reply,
-            } => self.begin_join(ssid, secret, remember, Some(reply), Some(security), now),
+            } => {
+                let given = secret.into();
+                self.begin_join(ssid, given, remember, Some(reply), Some(security), now)
+            }
+            Command::JoinSignIn {
+                ssid,
+                sign_in,
+                remember,
+                reply,
+            } => self.join_with(ssid, sign_in, remember, reply, now),
+            Command::Leave(_, reply) => self.command(Command::Disconnect(reply), now),
+            Command::Cards => {}
             Command::Saved(reply) => reply(self.saved.with_choices()),
             Command::SetAuto(ssid, on, reply) => reply(self.set_auto(&ssid, on, now)),
             Command::Radio(on) => {
@@ -450,6 +535,7 @@ impl WifiCore {
             self.join_after_scan(now);
         }
         self.rescan_due(now);
+        self.sign_in_due(now);
         if self.join.as_ref().is_some_and(|j| now >= j.deadline) {
             self.join_timed_out(now);
         }
@@ -467,14 +553,19 @@ impl WifiCore {
             self.start_scan(now);
             return;
         }
-        let best = self
-            .seen()
-            .into_iter()
-            .filter(|s| s.known && s.security.joinable() && self.saved.choice(&s.ssid).auto_connect)
-            .min_by_key(|s| (self.saved.rank(&s.ssid), -s.bss.signal_mbm));
-        if let Some(s) = best {
-            self.join_for(s.ssid, None, false, None, now);
-        }
+        self.auto_join_now(now);
+    }
+
+    /// Whether `s` is a saved network this service joins without being asked (one that refused its
+    /// sign-in: not before the pause is over).
+    pub(super) fn joins_by_itself(&self, s: &Seen, now: u64) -> bool {
+        let asks = s.security == Security::Enterprise
+            && self.saved.sign_in(&s.ssid).is_some()
+            && !self.at_network.rests(&s.ssid, now);
+        s.known
+            && (s.security.joinable() || asks)
+            && self.saved.choice(&s.ssid).auto_connect
+            && !self.among.taken.contains(&s.ssid)
     }
 
     /// A join or the link succeeded: the pause starts small again.
@@ -504,8 +595,11 @@ impl WifiCore {
 }
 
 #[cfg(test)]
+#[path = "enterprise_tests.rs"]
+mod enterprise_tests;
+#[cfg(test)]
 #[path = "core_fakes.rs"]
-mod fakes;
+pub(super) mod fakes;
 #[cfg(test)]
 #[path = "hidden_tests.rs"]
 mod hidden_tests;

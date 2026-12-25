@@ -23,6 +23,22 @@ pub enum KeyMgmt {
     /// WPA3-Personal (00-0F-AC:8): PMK from SAE, SHA-256 key derivation, AES-CMAC MIC,
     /// management frame protection.
     Sae,
+    /// WPA2-Enterprise (00-0F-AC:1): PMK from the sign-in (802.1X), the rest as [`Self::Psk`].
+    Eap,
+    /// WPA3-Enterprise (00-0F-AC:5): PMK from the sign-in, SHA-256 key derivation, AES-CMAC MIC.
+    EapSha256,
+}
+
+impl KeyMgmt {
+    /// SHA-256 and AES-CMAC instead of SHA-1.
+    fn newer(self) -> bool {
+        matches!(self, KeyMgmt::Sae | KeyMgmt::EapSha256)
+    }
+
+    /// The key is from a sign-in to a server.
+    pub fn enterprise(self) -> bool {
+        matches!(self, KeyMgmt::Eap | KeyMgmt::EapSha256)
+    }
 }
 
 /// Why a passphrase, element or frame was refused.

@@ -30,6 +30,7 @@ pub fn definitions() -> Vec<SettingDef> {
     defs.extend(system::privacy());
     defs.extend(system::account());
     defs.extend(device::mobile());
+    defs.extend(system::network());
     defs.extend(device::search());
     defs.extend(device::apps());
     defs.extend(device::pointer());

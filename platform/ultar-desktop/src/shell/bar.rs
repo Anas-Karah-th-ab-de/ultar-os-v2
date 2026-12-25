@@ -41,6 +41,11 @@ fn activated(s: &mut Shell, target: &Target) -> Outcome {
             }
             None => Outcome::none(),
         },
+        // shell.more_drives: every drive on "This device" of Files.
+        Target::MoreDrives => {
+            let page = format!("{}?action=device", super::HOME_URI);
+            launch(s, FILES, Opening::uri(page))
+        }
         // shell.start: the start surface; a second click closes.
         Target::Start => super::start::toggle(s, StartView::Home),
         // shell.overview (top bar): opens; a second click closes.

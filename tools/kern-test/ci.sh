@@ -286,6 +286,14 @@ tor VERBUND-ZWEI 54 'urteil=^ok +VERBUND-ZWEI' braucht=kern,programme -- bash to
 tor IPV6-E2E 39 braucht=kern -- bash tools/kern-test/ipv6-e2e.sh
 tor VPN-SPERRE 48 braucht=kern -- bash tools/kern-test/vpn-sperre.sh
 tor VPN-E2E 34 braucht=kern,programme -- bash tools/kern-test/vpn-e2e.sh
+# TCP over a way that loses segments, against Linux' TCP: SACK, timestamps, what is sent again (8.3)
+tor TCP-VERLUST 150 werkzeug=unshare,ip braucht=kern -- bash tools/kern-test/tcp-verlust.sh
+# the person's rules for networks and apps with two played networks: the kernel's part, then through the network service (8.2b)
+tor KARTEN-E2E 45 braucht=kern -- bash tools/kern-test/karten-e2e.sh
+tor REGELN-E2E 60 braucht=kern,programme -- bash tools/kern-test/regeln-e2e.sh
+# signing in at a cable (802.1X): the tests' own server against wpa_supplicant, then the system's services against it (8.5)
+tor EAP-PARTNER 60 werkzeug=wpa_supplicant,unshare,openssl -- bash tools/kern-test/eap-partner.sh
+tor EAP-E2E 150 braucht=kern,programme -- bash tools/kern-test/eap-e2e.sh
 # SSH into the Ultar kernel end to end: ultar-sshd with a fresh test key only – command + uname, exit code, scp 1 MiB up/down
 # (sha256 equal), sftp ls, a foreign key and password auth rejected, sequential and parallel sessions
 tor SSH 140 aus=SSH braucht=kern,programme -- bash tools/kern-test/ssh-e2e.sh

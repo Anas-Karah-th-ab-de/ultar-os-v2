@@ -10,6 +10,13 @@
 //!   acknowledged bytes as in RFC 3465) with fast retransmit after three duplicate
 //!   acknowledgements and NewReno recovery (RFC 6582): every partial acknowledgement sends the next
 //!   hole at once instead of waiting for a timeout;
+//! * [`options`]: every option of a segment, read and written: segment size, window scale, SACK
+//!   (RFC 2018), timestamps (RFC 7323);
+//! * [`report`]: what a receiver tells about the data it holds ahead of a gap;
+//! * [`loss`]: what of the data in flight is lost and goes out again, and how much is on the path
+//!   (RFC 6675);
+//! * [`stamp`]: the clocks of the timestamps, old segments (PAWS), the round-trip time and the
+//!   timeout (RFC 6298);
 //! * [`checksum`]: the checksum of TCP and UDP (RFC 1071), made for what is sent and checked on what
 //!   a network card delivered.
 //!
@@ -20,6 +27,11 @@
 
 pub mod checksum;
 pub mod congestion;
+pub mod loss;
+pub mod options;
+pub mod ranges;
+pub mod report;
+pub mod stamp;
 pub mod window;
 
 #[cfg(test)]
