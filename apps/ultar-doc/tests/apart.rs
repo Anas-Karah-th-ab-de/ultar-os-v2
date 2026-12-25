@@ -34,7 +34,7 @@ fn a_picture_that_ends_its_reader_costs_only_itself() {
     let does = [Start::Dies, Start::Works].repeat(4);
     let helper = StandIn::new(&areas, env!("CARGO_BIN_EXE_ultar-doc"), &does).unwrap();
     HELPER.set(helper.program());
-    let starts = || helper.starts();
+    let starts = || helper.started().len();
     let (bad, good) = (photo([200, 30, 20]), photo([20, 30, 200]));
     // one is lost, the next comes; nobody asks for the lost one again
     let mut cache = PictureCache::default();

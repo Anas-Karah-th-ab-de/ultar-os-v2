@@ -330,11 +330,9 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         let ended_now = state.ended.as_ref().map(|c| c.id);
         let before = self.model.screen();
         self.model.set_state(state, now_ms);
-        if !self.model.pictures.other {
-            self.video.remote = None;
-        }
-        if !self.model.pictures.own {
-            self.video.own = None;
+        if self.model.pictures == Default::default() {
+            // no call: its pictures go, and the process that read them
+            self.video = Video::default();
         }
         if ended_before != ended_now {
             self.reload_log();

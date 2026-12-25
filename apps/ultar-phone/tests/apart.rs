@@ -3,8 +3,13 @@
 //! shown. (A test of its own: the program of the helper is set once.)
 #![allow(clippy::unwrap_used)]
 
+mod common;
+
+use common::{app, call, ready, with_calls};
+use std::path::Path;
 use std::time::{Duration, Instant};
 use ultar_apart::testkit::{StandIn, Start};
+use ultar_bus::messages::call::Phase;
 use ultar_phone::picture::{Reader, HELPER, MAX_SIDE};
 use ultar_ui::canvas::Canvas;
 
@@ -43,6 +48,14 @@ fn a_picture_that_ends_its_reader_costs_only_itself() {
     assert!(reader.canvas(&large, None).is_none());
     assert!(reader.canvas(&vec![0xFF; 1 << 20], None).is_none());
     assert_eq!(size(reader.canvas(&good, None)), Some((320, 240)));
-    assert_eq!(helper.starts(), 3, "one for each that was lost, and one");
+    assert_eq!(helper.started().len(), 3, "one for each that was lost, and one");
+    // it goes with the call
+    let mut app = app(with_calls(vec![call(7, Phase::Active, true)]));
+    assert!(app.set_picture(false, &good).unwrap());
+    let id = helper.started()[3];
+    let runs = || Path::new(&format!("/proc/{id}")).exists();
+    assert!(runs());
+    app.set_state(ready(), 210_000).unwrap();
+    assert!(!runs());
     let _ = std::fs::remove_dir_all(folder);
 }

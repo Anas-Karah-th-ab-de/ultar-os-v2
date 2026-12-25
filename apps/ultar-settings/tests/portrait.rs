@@ -84,15 +84,15 @@ fn a_file_that_ends_its_reader_is_a_damaged_picture() {
     choose(&world, &mut app, "good.png", png(400));
     assert!(app.state.more.user_error.is_none());
     assert_eq!(edge(&sent().last().expect("sent").1), EDGE);
-    assert_eq!(helper.starts(), 2);
+    assert_eq!(helper.started().len(), 2);
     // each reason comes over
     assert_eq!(read(b"<svg/>"), Err(PortraitError::Unsupported));
     let good = png(8);
     let cut = &good[..good.len() / 2];
     assert_eq!(read(cut), Err(PortraitError::Damaged));
-    assert_eq!(helper.starts(), 4);
+    assert_eq!(helper.started().len(), 4);
     let long = vec![0; MAX_FILE as usize + 1];
     assert_eq!(read(&long), Err(PortraitError::TooLarge));
-    assert_eq!(helper.starts(), 4, "too long to be asked");
+    assert_eq!(helper.started().len(), 4, "too long to be asked");
     let _ = std::fs::remove_dir_all(folder);
 }

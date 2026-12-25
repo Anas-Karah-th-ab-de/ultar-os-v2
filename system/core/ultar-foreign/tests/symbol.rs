@@ -54,12 +54,12 @@ fn a_picture_that_ends_its_reader_costs_only_its_symbol() {
     let symbol = std::fs::read(beside(&good)).unwrap();
     let (width, height, rgba) = decode(&symbol).unwrap();
     assert_eq!((width, height, &rgba[..4]), (4, 4, &[90, 90, 90, 255][..]));
-    assert_eq!(helper.starts(), 2);
+    assert_eq!(helper.started().len(), 2);
     // the next start of the service: it is there, and asks only for what is missing
     assert_eq!(refresh(&apps), 0);
-    assert_eq!(helper.starts(), 3);
+    assert_eq!(helper.started().len(), 3);
     assert_eq!(refresh(&apps), 1, "a reader that lives reads it");
     assert_eq!(refresh(&apps), 0);
-    assert_eq!(helper.starts(), 4, "nothing is asked for that is there");
+    assert_eq!(helper.started().len(), 4, "nothing is asked for that is there");
     let _ = std::fs::remove_dir_all(folder);
 }

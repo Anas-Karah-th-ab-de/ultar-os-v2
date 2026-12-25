@@ -33,7 +33,7 @@ impl StandIn {
             cases += &format!("{}) {does} ;;\n", before + 1);
         }
         let script = format!(
-            "#!/bin/sh\necho >>\"$0.starts\"\ncase $(wc -l <\"$0.starts\") in\n{cases}esac\n\
+            "#!/bin/sh\necho $$ >>\"$0.starts\"\ncase $(wc -l <\"$0.starts\") in\n{cases}esac\n\
              exec \"{real}\" \"$@\"\n"
         );
         std::fs::create_dir_all(folder)?;
@@ -48,9 +48,10 @@ impl StandIn {
         self.0.clone()
     }
 
-    /// How often it was started.
-    pub fn starts(&self) -> usize {
-        let lines = std::fs::read(self.0.with_extension("starts"));
-        lines.map_or(0, |lines| lines.len())
+    /// The process of each start, the first one first.
+    pub fn started(&self) -> Vec<u32> {
+        let lines = std::fs::read_to_string(self.0.with_extension("starts"));
+        let lines = lines.unwrap_or_default();
+        lines.lines().filter_map(|id| id.parse().ok()).collect()
     }
 }

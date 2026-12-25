@@ -95,6 +95,6 @@ fn a_picture_that_ends_its_reader_is_missing_from_the_page() {
     };
     assert_eq!(open(), 2, "one ended its reader");
     assert_eq!(open(), 3, "the next page has them all");
-    assert_eq!(helper.starts(), 2);
+    assert_eq!(helper.started().len(), 2);
     let _ = std::fs::remove_dir_all(folder);
 }
