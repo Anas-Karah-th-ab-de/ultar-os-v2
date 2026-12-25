@@ -17,8 +17,10 @@ use super::pipeline::Kernel;
 use super::verr;
 
 mod kopf;
+mod mm;
 mod mvf;
 pub use kopf::KopfAddr;
+pub use mm::{MmRows, MmSrc, MmSum, MM_COLS, MM_PAIRS};
 
 type Key = (&'static str, u32, u32, Vec<u32>);
 

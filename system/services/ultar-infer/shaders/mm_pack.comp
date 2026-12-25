@@ -1,0 +1,35 @@
+#version 460
+// x fuer `mm_*` packen: die N Spalten einer Einheit nebeneinander, dst[p0·K + k·N + i] (5.1g d).
+//   tab = 0: Zeile c = Spalte c, Einheiten zu 8 (p0 = c − c % 8)
+//   tab ≠ 0: Zeile p = Stelle p der Tabelle aus `mm_group`; Quelle ist die Spalte (Bit1: die Stelle selbst)
+// Bit0: silu(a) · b statt a. Raster: x = Abschnitte der Zeile, y = Zeilen.
+#include "common.glsl"
+#include "mm_tab.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t a;      // f32 [c][stride]
+    uint64_t b;      // f32 [c][stride] (nur Bit0)
+    uint64_t dst;    // f32
+    uint64_t tab;
+    uint K;
+    uint stride;
+    uint flags;
+} pc;
+
+void main() {
+    uint k = gl_WorkGroupID.x * gl_WorkGroupSize.x + gl_LocalInvocationID.x, p = gl_WorkGroupID.y;
+    if (k >= pc.K) return;
+    uint src = p, p0 = p & ~7u, n = 8u;
+    if (pc.tab != 0ul) {
+        RU t = RU(pc.tab);
+        uint un = t.v[MM_UNIT + p];
+        p0 = un & 0xFFFFu;
+        n = un >> 16;
+        if ((pc.flags & 2u) == 0u) src = t.v[MM_COL + p];
+    }
+    uint64_t o = uint64_t(src * pc.stride + k) * 4u;
+    float v = RF(pc.a + o).v[0];
+    if ((pc.flags & 1u) != 0u) v = silu(v) * RF(pc.b + o).v[0];
+    WF(pc.dst + uint64_t(p0 * pc.K + k * n + (p - p0)) * 4u).v[0] = v;
+}

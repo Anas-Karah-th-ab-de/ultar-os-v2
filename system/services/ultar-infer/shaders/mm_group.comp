@@ -1,0 +1,70 @@
+#version 460
+// Paare (Spalte, Platz) eines breiten Blocks nach Experten ordnen (5.1g d): eine Arbeitsgruppe, ein Thread je Experte.
+// Reihenfolge fest (Experte, dann Paar), Ergebnis also unabhaengig vom Ablauf der Threads.
+#include "common.glsl"
+#include "mm_tab.glsl"
+layout(local_size_x_id = 0) in;  // 256: Zahl der Experten hoechstens
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t ids;   // u32 [Paar]
+    uint64_t tab;
+    uint pairs;     // Spalten · Plaetze
+    uint slots;     // Plaetze je Spalte
+} pc;
+
+shared uint cnt[256];
+shared uint exp_of[MM_P];
+
+// Einheit des r-ten Paars eines Experten mit n Paaren: x = erstes Paar der Einheit, y = Groesse
+uvec2 unit_of(uint r, uint n) {
+    uint full = n & ~7u;
+    if (r < full) return uvec2(r & ~7u, 8u);
+    uint at = full;
+    for (uint g = 4u; g > 0u; g >>= 1) {
+        if ((n & g) == 0u) continue;
+        if (r < at + g) return uvec2(at, g);
+        at += g;
+    }
+    return uvec2(at, 1u);
+}
+
+void main() {
+    uint t = gl_LocalInvocationID.x;
+    WU tab = WU(pc.tab);
+    cnt[t] = 0u;
+    barrier();
+    for (uint p = t; p < pc.pairs; p += gl_WorkGroupSize.x) {
+        uint e = RU(pc.ids).v[p];
+        exp_of[p] = e;
+        atomicAdd(cnt[e & 255u], 1u);
+    }
+    barrier();
+    // Paare und Einheiten der Experten davor
+    uint n = cnt[t], first = 0u;
+    uvec4 before = uvec4(0u);
+    for (uint e = 0; e < t; e++) {
+        uint c = cnt[e];
+        first += c;
+        before += uvec4(c >> 3, (c >> 2) & 1u, (c >> 1) & 1u, c & 1u);
+    }
+    uvec4 mine = uvec4(n >> 3, (n >> 2) & 1u, (n >> 1) & 1u, n & 1u);
+    uint at = first;
+    for (uint i = 0; i < 4u; i++) {
+        for (uint j = 0; j < mine[i]; j++) {
+            uint o = i * MM_LIST + 1u + 2u * (before[i] + j);
+            tab.v[o] = t;
+            tab.v[o + 1u] = at;
+            at += 8u >> i;
+        }
+        if (t == gl_WorkGroupSize.x - 1u) tab.v[i * MM_LIST] = before[i] + mine[i];
+    }
+    uint r = 0u;
+    for (uint p = 0; p < pc.pairs; p++) {
+        if (exp_of[p] != t) continue;
+        uvec2 un = unit_of(r, n);
+        tab.v[MM_POS + p] = first + r;
+        tab.v[MM_COL + first + r] = p / pc.slots;
+        tab.v[MM_UNIT + first + r] = (first + un.x) | (un.y << 16);
+        r++;
+    }
+}
