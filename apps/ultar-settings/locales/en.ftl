@@ -560,6 +560,8 @@ app.settings.mesh.relay.binding_refused.sub = This device is not an active devic
 app.settings.mesh.refused = Refused
 app.settings.mesh.refused.pair = Pair again
 app.settings.mesh.refused.pair.name = Pair again with { $name }
+app.settings.mesh.refused.remove = Remove
+app.settings.mesh.refused.remove.name = Remove { $name }
 app.settings.mesh.refused.expired = { $days ->
     [0] Refused: the device's certificate expired today (it holds 90 days). Pair again with a new code.
     [one] Refused: the device's certificate expired { $days } day ago (it holds 90 days). Pair again with a new code.

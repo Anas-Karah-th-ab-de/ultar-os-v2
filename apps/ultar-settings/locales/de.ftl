@@ -560,6 +560,8 @@ app.settings.mesh.relay.binding_refused.sub = Dieses Gerät ist beim Relais kein
 app.settings.mesh.refused = Abgewiesen
 app.settings.mesh.refused.pair = Erneut koppeln
 app.settings.mesh.refused.pair.name = Erneut koppeln mit { $name }
+app.settings.mesh.refused.remove = Entfernen
+app.settings.mesh.refused.remove.name = { $name } entfernen
 app.settings.mesh.refused.expired = { $days ->
     [0] Abgewiesen: die Bescheinigung des Geräts ist heute abgelaufen (sie gilt 90 Tage). Mit einem neuen Code erneut koppeln.
     [one] Abgewiesen: die Bescheinigung des Geräts ist vor { $days } Tag abgelaufen (sie gilt 90 Tage). Mit einem neuen Code erneut koppeln.
