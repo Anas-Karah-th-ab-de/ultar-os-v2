@@ -137,17 +137,17 @@ def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
             out.append((x + b * (i + j) / 2 / l, y + h / 2, t))
     out = [f for i, f in enumerate(out) if not any(abs(f[0] - o[0]) < 14 and abs(f[1] - o[1]) < 9 for o in out[:i])]   # zweimal gelesen, einmal da
     return sorted(out, key=lambda f: (round(f[1] / 12), f[0]))
-def funde(phrase, zl=None):
+def funde(phrase, zl=None, grob=True):
     a = zeilen() if zl is None else zl; f = suche(phrase, a)
     # was der eine nicht findet, liest der andere noch einmal: manchen Systemdialog lässt die Aufnahme des Geräts einfach aus
     b = None if f or zl is not None else geraet(2) if LESER[0] == "tesseract" else tesseract_zeilen(foto(None))
-    return f or suche(phrase, b or []) or suche(phrase, a, True) or suche(phrase, b or [], True)
+    return f or suche(phrase, b or []) or (suche(phrase, a, True) or suche(phrase, b or [], True) if grob else [])
 def warte(phrase, s=15, weg=False):
-    t = time.time()
-    while True:
-        f = funde(phrase)
+    t, blick = time.time(), 0
+    while True:   # erst zweimal genau hinsehen: „Installiert“ steht schon da, während „Installieren“ noch kommt
+        f = funde(phrase, grob=weg or blick > 1); blick += 1
         if bool(f) != weg: return f
-        if time.time() - t > s: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
+        if time.time() - t > s and blick > 2: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
         time.sleep(0.5)
 def klick(arg, art="links"):
     m = re.match(r"(.*?)(?: #(-?\d+))?(?: @(-?\d+),(-?\d+))?$", arg); ph, n = m[1], int(m[2] or 1)

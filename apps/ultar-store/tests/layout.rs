@@ -233,3 +233,27 @@ fn the_way_back_begins_the_line_and_a_title_stands_above_its_rows() {
         assert!((title - row).abs() < 1.0, "{lang:?}: title at {title}, rows at {row}");
     }
 }
+
+/// VM, 25.12.2026: "Discover" stood above every page, also above the installed apps.
+#[test]
+fn every_page_says_its_own_name() {
+    let areas = [
+        (Area::Discover, "store.area.discover"),
+        (Area::Installed, "store.area.installed"),
+        (Area::Updates, "store.area.updates"),
+        (Area::InstallFile, "store.area.install-file"),
+        (Area::OfflineSources, "store.area.offline-sources"),
+        (Area::Account, "store.area.account"),
+    ];
+    for lang in LANGS {
+        for (area, key) in areas {
+            let store = acted(ready_store(), &[StoreAction::Area(area)]);
+            let mut scene = Scene::new(store, lang, ThemeKind::Dark, WIDE);
+            let name = scene.ui.translator().t(key).into_owned();
+            let (_, drawn) = audit::record(|| scene.render());
+            let times = drawn.texts.iter().filter(|t| t.text == name).count();
+            // in the list of the pages, and above this one
+            assert_eq!(times, 2, "{name} ({lang:?})");
+        }
+    }
+}
