@@ -20,13 +20,20 @@ root? ^bss \S+ ch 6 -\d+ dBm rsn "Ultar-Pruef-WLAN" :: for i in $(seq 30); do ec
 anmelden
 app settings settings://wifi
 warte Verfügbare Netze :: 30
+rolle 0.6 0.6 60
+wenn =Vergessen :: klick =Vergessen
+weg =Vergessen :: 15
+# (im großen Fenster steht die Liste ganz da, im kleinen schneidet der Rand die erste Zeile ab)
+taste super+hoch
+pause 1
+rolle 0.6 0.6 -60
 klick Erneut suchen
 warte Ultar-Pruef-WLAN :: 40
 ort netz Ultar-Pruef-WLAN
 ort knopf Erneut suchen
 merke dx (-?\d+) :: echo $(({knopfx}-{netzx}))
 klick Ultar-Pruef-WLAN @{dx},10
-warte Gib das Kennwort von :: 15
+warte Gib das Kennwort von „Ultar-Pruef-WLAN :: 15
 foto kennwort
 text nur-zum-pruefen
 taste enter
@@ -53,7 +60,8 @@ foto code
 klick Verbinden
 warte Der Code nennt das Netz :: 40
 foto frage
-klick =Verbinden #-1
+# („Verbinden“ steht auch an jeder Zeile der Liste dahinter; der Knopf des Fensters steht rechts neben „Abbrechen“)
+klick =Abbrechen @122,0
 warte Verbundenes Netz :: 60
 foto verbunden
 esp? gaeste=1 gast=192\.168\.77\. :: WLAN STAND
@@ -151,11 +159,17 @@ warte Installierte Apps :: 30
 klick Alle Netze
 klick Nur best
 warte Ist keines davon verbunden :: 10
+da Netze für Browser
 klick WLAN „Ultar
 foto wahl
 klick =Speichern
 warte Nur: WLAN :: 10
 app browser http://192.168.77.1/
+# (eine Adresse im Heimnetz öffnet der Browser erst nach einem Ja)
+warte =Im Heimnetz öffnen :: 60
+klick =Im Heimnetz öffnen
+warte =Einmal erlauben :: 60
+klick =Einmal erlauben
 warte hier ist kein Internet :: 60
 foto browser-ueber-wlan
 # über das Kabel darf er nicht: die echte Seite erscheint nicht, alle anderen bekommen sie
@@ -197,6 +211,11 @@ warte Getaktete Verbindung :: 30
 taste super+hoch
 pause 1
 rolle 0.6 0.6 12
+# weiter, bis die Karten der Kabel aus dem Bild sind: Darunter steht „Internet teilen“
+wenn =Router :: rolle 0.6 0.6 5
+wenn =Router :: rolle 0.6 0.6 5
+wenn =Router :: rolle 0.6 0.6 5
+wenn =Router :: rolle 0.6 0.6 5
 warte Anschluss für die Gäste :: 10
 foto aus
 wenn Kabel (eth :: klick Kabel (eth
@@ -210,7 +229,7 @@ taste tab
 text probe-teilen-27
 taste enter
 warte Ultar-Teilen :: 10
-klick =Teilen >0.9615
+klick =Teilen @0,10 >0.9615
 warte Gäste kommen ins Internet, aber nicht :: 60
 foto an
 esp? beigetreten=1 adresse=(?!0\.)\d+\.\d+\.\d+\.\d+ :: WLAN GAST probe-teilen-27 Ultar-Teilen
@@ -223,7 +242,7 @@ esp? verbunden=0 :: WLAN RUF {selbst} 2222
 warte Ultar-Pruef-Gast :: 20
 foto gast
 esp WLAN AUS
-klick =Teilen >0.9615
+klick =Teilen @0,10 >0.9615
 pause 3
 foto wieder-aus
 root usettings --socket /run/ultar/bus/system.sock reset developer.wifi_hotspot
