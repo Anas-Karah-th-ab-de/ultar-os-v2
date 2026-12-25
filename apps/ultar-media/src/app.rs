@@ -3,6 +3,7 @@
 //! `ultar-playback`; the window asks it where it stands ([`MediaApp::poll`]).
 
 use crate::app_state::{Asking, Listing, Sound, Subs};
+use crate::continued::Going;
 use crate::files;
 use crate::frame;
 use std::path::PathBuf;
@@ -116,6 +117,8 @@ pub struct MediaApp {
     pub pcm: String,
     /// Asks the person for a subtitle file (`launcher.pick`).
     pub(crate) asking: Asking,
+    /// Where it goes on, here and on another device.
+    pub(crate) going: Going,
 }
 
 /// The player's own socket at the sound server: it lets in only the user id this app was given at
@@ -159,9 +162,13 @@ impl MediaApp {
             seen: Seen::default(),
             pcm: pcm.to_owned(),
             asking: Asking::default(),
+            going: Going::default(),
         };
         match uri.map(place_of) {
-            Some(Some(place)) => app.open(place),
+            Some(Some(place)) => {
+                app.open(place);
+                app.starts_at(uri.unwrap_or_default());
+            }
             // a URI that names no file below the areas
             Some(None) => app.failed = Some(OpenError::Missing),
             None => {}
@@ -357,6 +364,7 @@ impl MediaApp {
         if self.take_picked()? || self.take_inside()? || self.take_place()? {
             return Ok(true);
         }
+        self.go_on();
         let Some(player) = &self.player else {
             return Ok(false);
         };

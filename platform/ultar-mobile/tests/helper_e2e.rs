@@ -99,8 +99,8 @@ fn options(w: &World) -> Options {
 }
 
 impl World {
-    fn new() -> World {
-        let dir = std::env::temp_dir().join(format!("umobile-helper-{}", std::process::id()));
+    fn new(tag: &str) -> World {
+        let dir = std::env::temp_dir().join(format!("umobile-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (a, _b) = UnixStream::pair().unwrap();
@@ -262,7 +262,7 @@ impl Drop for World {
 
 #[test]
 fn the_figure_leads_to_the_helper_and_the_screen_glows_while_it_works() {
-    let mut w = World::new();
+    let mut w = World::new("page");
     w.spawn();
     let seen = w.until("the figure", |_, s| s.figure.is_some());
     assert_eq!(w.comp.state.glow(), None);
@@ -303,7 +303,7 @@ fn the_figure_leads_to_the_helper_and_the_screen_glows_while_it_works() {
 
 #[test]
 fn the_figure_stays_where_it_was_put_and_a_proposal_is_answered() {
-    let mut w = World::new();
+    let mut w = World::new("figure");
     w.spawn();
     let from = w.until("the figure", |_, s| s.figure.is_some()).figure.unwrap();
     // a drag in steps, as a finger does it

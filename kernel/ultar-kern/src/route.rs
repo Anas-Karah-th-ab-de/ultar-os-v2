@@ -187,6 +187,21 @@ pub fn no_way(src: [u8; 4]) {
     });
 }
 
+/// Der Weg eines Rundrufs mit der Absenderadresse `src`: über die Karte, der sie gehört (ein DHCP-Server
+/// antwortet in sein eigenes Netz).
+pub fn from_own(src: [u8; 4], dst: [u8; 4], cards: Cards) -> Option<Hop> {
+    let mine = crate::dhcp::configs().into_iter().find(|i| i.1.ip == src && cards.has(i.0));
+    mine.map(|(nic, cfg, _)| Hop { nic, cfg, via: dst })
+}
+
+/// Kann `ip` am Netz der Karte `nic` hängen: in ihrem Netz, ihr Router oder der eines Wegs über sie? Nur
+/// von dort wird gelernt, welche MAC-Adresse zu `ip` gehört; sonst zöge ein Gerät hinter einer Karte
+/// die Pakete an sich, die über eine andere gehen.
+pub fn neighbour(nic: usize, ip: [u8; 4]) -> bool {
+    let card = crate::dhcp::if_config(nic);
+    card.is_some_and(|c| crate::net::same_net(c, ip) || c.gw == ip) || EXTRA.lock().iter().any(|r| r.nic == nic && r.gw == ip)
+}
+
 /// Gehört `ip` einer der Karten?
 pub fn own(ip: [u8; 4]) -> bool {
     crate::dhcp::configs().iter().any(|i| i.1.ip == ip)

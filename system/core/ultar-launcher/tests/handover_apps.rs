@@ -172,6 +172,8 @@ fn nothing_but_the_chosen_file_can_be_offered_and_a_refusal_keeps_the_offer() {
     // no descriptor, or another app showing the editor's file: nothing
     let call = FileOffer {
         service: "system.mesh".into(),
+        draft: None,
+        place: None,
     };
     assert!(refused(w.editor.call(&call, WAIT), ERROR_INVALID));
     let theirs = File::open(&chosen).unwrap();
@@ -185,6 +187,8 @@ fn nothing_but_the_chosen_file_can_be_offered_and_a_refusal_keeps_the_offer() {
     // an offer made for another service is not the mesh's
     let call = FileOffer {
         service: "app.files".into(),
+        draft: None,
+        place: None,
     };
     let (elsewhere, _) = w
         .editor
@@ -193,6 +197,46 @@ fn nothing_but_the_chosen_file_can_be_offered_and_a_refusal_keeps_the_offer() {
     w.arm();
     assert!(refused(w.redeem(&elsewhere.offer), ERROR_INVALID));
     assert!(refused(w.redeem(&offer.offer), ERROR_INVALID), "replaced");
+}
+
+/// An app that has an area itself offers a file there nobody chose one by one (the next song of
+/// an album, the next film on a stick) by saying where it lies – only the very file it holds open.
+#[test]
+fn a_file_in_an_area_of_the_app_goes_by_its_place_and_its_descriptor() {
+    let w = world("offer-own", PASS);
+    let song = w.write("media-music/Album/b 2.mp3", b"song");
+    let film = w.dir.join("drives/stick/film.mkv");
+    std::fs::write(&film, b"film").unwrap();
+    let open = |path: &std::path::Path| std::os::fd::OwnedFd::from(File::open(path).unwrap());
+    let offer = |own: &[&str], place: &str, path: &std::path::Path| {
+        let own: Vec<String> = own.iter().map(|area| (*area).to_owned()).collect();
+        let call = FileOffer {
+            service: "system.mesh".into(),
+            draft: None,
+            place: Some(place.to_owned()),
+        };
+        let who = ("app.media", own.as_slice());
+        w.handover.offer(who, &call, Some(&open(path)))
+    };
+    let (address, music) = ("files://media-music/Album/b%202.mp3", ["media-music"]);
+    let offered = offer(&music, address, &song).unwrap();
+    assert_eq!(offered.name, "b 2.mp3");
+    w.arm();
+    let (name, size, _) = w.redeem(&offered.offer).unwrap();
+    assert_eq!((name.as_str(), size), ("b 2.mp3", 4));
+    let on_stick = "files://removable/stick/film.mkv";
+    assert!(offer(&["removable"], on_stick, &film).is_ok());
+    // not its area; another file than the one it holds open; a way out of the area
+    let other = w.write("media-music/other.mp3", b"other");
+    for (own, place, path) in [
+        ("documents", address, &song),
+        ("documents", on_stick, &film),
+        ("media-music", address, &other),
+        ("media-music", "files://media-music/../documents/x", &song),
+        ("trash", "files://trash/x", &song),
+    ] {
+        assert!(offer(&[own], place, path).is_err(), "{own} {place}");
+    }
 }
 
 #[test]
@@ -212,6 +256,8 @@ fn the_file_an_app_was_started_to_open_can_be_offered_by_that_app() {
     // that says nothing for another app, and other addresses name no file
     let call = FileOffer {
         service: "system.mesh".into(),
+        draft: None,
+        place: None,
     };
     let asked = w
         .pdf

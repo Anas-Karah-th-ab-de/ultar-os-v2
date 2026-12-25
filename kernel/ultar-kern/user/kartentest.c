@@ -2,12 +2,16 @@
 // OFFEN-PLAN 8.2b). `kartentest namen` checks by itself ("KARTENTEST-namen: ALLES OK"); the other forms do one thing for
 // tools/kern-test/karten-e2e.py, which plays the networks at both cards and judges. Their answer: a line "KARTEN: …".
 //
-//   kartentest regel <line…>              a line of the firewall or, with `eth0:` in front, of a card (`eth0: internet aus`)
+//   kartentest regel <line…>              a line of the firewall or, with `eth0:` in front, of a card (`eth0: internet aus`),
+//                                         with `vpn:` of the VPN lock
+//   kartentest zeige <card> <word>        the lines of the card's IPv4 state that begin with the word
 //   kartentest tcp|udp <uid> <ip> <port>  as this user: "von <own address> <answer>", "errno <n>" or "still"
 //   kartentest innen <uid> <ip> <port>    the same (TCP) as another user inside a user namespace of <uid>
 //   kartentest halten <uid> <ip> <port> <line…>  a connection, then the rule: how it ends
 //   kartentest fragen                     such lines from the console, one after the other, until `ende`; besides
-//                                         them `lauschen <port>`: listens there from now on
+//                                         them `lauschen <port>`: listens there from now on, and
+//                                         `bedienen <uid> <ip> <port>`: a UDP service of this user (a question from
+//                                         nobody, 0.0.0.0, is answered to everybody)
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
@@ -56,12 +60,26 @@ static int put(const char *file, const char *line) {
 static int rule(int n, char **w) {
     char line[300] = "", file[80] = "/proc/ultar/firewall";
     size_t card = strlen(w[0]);
-    if (w[0][card - 1] == ':') {
+    if (!strcmp(w[0], "vpn:")) strcpy(file, "/sys/kernel/ultar/vpn"), w++, n--;
+    else if (w[0][card - 1] == ':') {
         snprintf(file, sizeof file, "/sys/class/net/%.*s/ultar_ipv4", (int)card - 1, w[0]);
         w++, n--;
     }
     for (int i = 0; i < n; i++) strcat(strcat(line, i ? " " : ""), w[i]);
     return put(file, line);
+}
+
+static int show(const char *card, const char *word) {
+    char file[80], b[4096];
+    snprintf(file, sizeof file, "/sys/class/net/%s/ultar_ipv4", card);
+    int fd = open(file, O_RDONLY);
+    ssize_t n = fd < 0 ? 0 : read(fd, b, sizeof b - 1);
+    b[n > 0 ? n : 0] = 0;
+    printf("KARTEN:");
+    for (char *l = strtok(b, "\n"); l; l = strtok(NULL, "\n"))
+        if (!strncmp(l, word, strlen(word))) printf(" %s", l);
+    printf("\n");
+    return close(fd);
 }
 
 static int become(int uid) {
@@ -264,12 +282,33 @@ static int hold(int uid, const char *ip, int port, int n, char **words) {
     return wait(NULL) < 0;
 }
 
+// answers what comes to `ip`:`port` with who asked
+static int serve(int uid, const char *ip, int port) {
+    struct sockaddr_in a = in4(ip, port);
+    int yes = 1, s = become(uid) ? socket(AF_INET, SOCK_DGRAM, 0) : -1; // (a socket is its maker's)
+    int e = setsockopt(s, SOL_SOCKET, SO_BROADCAST, &yes, sizeof yes) || bind(s, (void *)&a, sizeof a) ? errno : 0;
+    printf("KARTEN: bedient %d\n", e);
+    fflush(stdout);
+    while (!e) {
+        char b[300], from[20];
+        socklen_t n = sizeof a;
+        ssize_t k = recvfrom(s, b, 200, 0, (void *)&a, &n);
+        if (k < 0) return 1;
+        k = snprintf(b, sizeof b, "%s:%d fragt", inet_ntop(AF_INET, &a.sin_addr, from, sizeof from), ntohs(a.sin_port));
+        if (!a.sin_addr.s_addr) a.sin_addr.s_addr = INADDR_BROADCAST;
+        sendto(s, b, k, 0, (void *)&a, n);
+    }
+    return e;
+}
+
 static int one(int argc, char **argv) {
     const char *what = argv[1];
     if (!strcmp(what, "namen")) return name_service();
     if (!strcmp(what, "regel") && argc > 2) return printf("KARTEN: regel %d\n", rule(argc - 2, argv + 2)), 0;
+    if (!strcmp(what, "zeige") && argc > 3) return show(argv[2], argv[3]);
     if (argc < 5) return 2;
     int uid = atoi(argv[2]), port = atoi(argv[4]), udp = !strcmp(what, "udp");
+    if (!strcmp(what, "bedienen")) return serve(uid, argv[3], port);
     if (!strcmp(what, "halten") && argc > 5) return hold(uid, argv[3], port, argc - 5, argv + 5);
     if (!strcmp(what, "innen") ? !inside(uid) : !become(uid)) return printf("KARTEN: user %s\n", strerror(errno)), 1;
     talk(socket(AF_INET, udp ? SOCK_DGRAM : SOCK_STREAM, 0), argv[3], port);
@@ -294,8 +333,10 @@ static int console(void) {
             fflush(stdout);
             continue;
         }
-        if (fork() == 0) exit(one(n, w));
-        wait(NULL);
+        // (a service stays beside the others until the console ends)
+        pid_t c = fork();
+        if (c == 0) prctl(PR_SET_PDEATHSIG, SIGKILL), exit(one(n, w));
+        if (strcmp(w[1], "bedienen")) waitpid(c, NULL, 0);
     }
     printf("KARTEN: ende\n");
     return 0;

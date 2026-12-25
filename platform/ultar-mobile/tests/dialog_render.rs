@@ -33,6 +33,7 @@ fn offer(app: &str) -> Question {
         } else {
             Stage::State
         },
+        draft: false,
     })
 }
 

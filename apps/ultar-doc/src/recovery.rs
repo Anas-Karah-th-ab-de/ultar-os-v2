@@ -65,7 +65,7 @@ impl Recovery {
         let dir = self.dir.clone()?;
         self.slot = None;
         self.adopt(&dir, doc, &beside(doc, areas));
-        for slot in slots::left(&dir, doc, COPY) {
+        for slot in slots::orphans(&dir, doc, COPY) {
             let copy = slot.file(COPY);
             if newer(&copy, doc) {
                 self.slot = Some(slot);

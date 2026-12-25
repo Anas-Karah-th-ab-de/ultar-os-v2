@@ -10,8 +10,10 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::Duration;
 use ultar_bus::messages::mesh::PairJoin;
 use ultar_bus::{Client as Bus, ClientOptions};
@@ -22,6 +24,7 @@ use ultar_settings::service::bus::{
     BusAccount, BusDevices, BusDisplay, BusSettings, BusStatus, BusUpdate, ClipboardQueue,
     DocumentsFiles,
 };
+use ultar_settings::service::mesh::BusMesh;
 use ultar_settings::service::Ports;
 use ultar_settings::{App, AppError};
 use ultar_surface::client::{Client, WindowConfig};
@@ -94,7 +97,12 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
     Ok(o)
 }
 
-fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
+/// This window: the mesh's page asks it for the right to bring the camera up.
+type Shared = Rc<RefCell<UiWindow>>;
+
+fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue, window: &Shared) -> Ports {
+    let window = window.clone();
+    let token = move || window.try_borrow_mut().ok()?.activation_token().ok()?;
     Ports {
         // /etc/os-release, else /usr/lib/os-release (os-release(5)): an app's cell sees /usr only
         os_release: ["/etc/os-release", "/usr/lib/os-release"]
@@ -106,7 +114,7 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
         devices: Box::new(BusDevices(bus.clone())),
         update: Box::new(BusUpdate::new(bus.clone())),
         account: Box::new(BusAccount(bus.clone())),
-        mesh: Box::new(ultar_settings::service::mesh::BusMesh::new(bus)),
+        mesh: Box::new(BusMesh::new(bus).brings_up(token)),
         foreign: Box::new(ultar_settings::service::foreign::BusForeign::new(bus)),
         cloud: Box::new(ultar_settings::service::cloud::BusCloud::new(bus)),
         assistant: ultar_settings::service::AssistantPorts {
@@ -140,8 +148,11 @@ fn asked(
     Ok(asked.uri)
 }
 
+fn surface_err(e: ultar_surface::client::ClientError) -> AppError {
+    AppError::Surface(e.to_string())
+}
+
 fn run(o: Options) -> Result<(), AppError> {
-    let surface_err = |e: ultar_surface::client::ClientError| AppError::Surface(e.to_string());
     let socket = o.compositor.ok_or(AppError::Usage)?;
     let bus_path = o.bus.ok_or(AppError::Usage)?;
     let bus = Bus::connect(&bus_path, ClientOptions::named(APP_ID))
@@ -173,9 +184,10 @@ fn run(o: Options) -> Result<(), AppError> {
         ultar_settings::i18n::translator(o.lang, None),
     )?;
     let ui = std::mem::replace(window.ui_mut(), placeholder);
+    let window = Rc::new(RefCell::new(window));
     let mut app = App::new(
         ui,
-        ports(&bus, documents, clipboard.clone()),
+        ports(&bus, documents, clipboard.clone(), &window),
         o.area.min(AREAS.len() - 1),
     )?;
     if o.without_mesh {
@@ -187,38 +199,51 @@ fn run(o: Options) -> Result<(), AppError> {
     if let Some(join) = o.pair.clone() {
         app.offer_pairing(join)?;
     }
-    std::mem::swap(window.ui_mut(), &mut app.ui);
+    std::mem::swap(window.borrow_mut().ui_mut(), &mut app.ui);
     // Alt+arrow (back, S15) reaches the app before the widget tree moves the focus with it.
-    window.set_shortcuts(Some(ultar_settings::update::back::is_shortcut));
+    let shortcuts = ultar_settings::update::back::is_shortcut;
+    window.borrow_mut().set_shortcuts(Some(shortcuts));
     let mut openings = Openings::follow(bus.clone(), APP_ID);
-    loop {
-        let size = window.ui_mut().size();
-        let actions = window.dispatch(Some(POLL)).map_err(surface_err)?;
-        let mut window_keys = window.take_unhandled_keys();
-        if window.window().close_requested() {
-            return Ok(());
-        }
-        let asked = asked(&mut window, &mut openings).map_err(surface_err)?;
-        std::mem::swap(window.ui_mut(), &mut app.ui);
-        let result = (|| {
-            if app.ui.size() != size {
-                app.resized()?;
-            }
-            app.actions(actions)?;
-            app.open_address(asked.as_deref())?;
-            // Escape the widget tree did not use, and the shortcuts: back (S15).
-            for key in window_keys.drain(..) {
-                app.key(key)?;
-            }
-            app.poll()
-        })();
-        std::mem::swap(window.ui_mut(), &mut app.ui);
-        result?;
-        if let Some(text) = clipboard.0.borrow_mut().take() {
-            window.offer_text(text).map_err(surface_err)?;
-        }
-        window.draw().map_err(surface_err)?;
+    while turn(&window, &mut app, &mut openings, &clipboard)? {}
+    Ok(())
+}
+
+/// One turn: what the person did, an address asked for meanwhile, the services. The window is not
+/// borrowed while the app works, so a page can ask it for a token. `false`: it was closed.
+fn turn(
+    window: &Shared,
+    app: &mut App,
+    openings: &mut Option<Openings>,
+    clipboard: &ClipboardQueue,
+) -> Result<bool, AppError> {
+    let mut front = window.borrow_mut();
+    let size = front.ui_mut().size();
+    let actions = front.dispatch(Some(POLL)).map_err(surface_err)?;
+    let keys = front.take_unhandled_keys();
+    if front.window().close_requested() {
+        return Ok(false);
     }
+    let asked = asked(&mut front, openings).map_err(surface_err)?;
+    std::mem::swap(front.ui_mut(), &mut app.ui);
+    drop(front);
+    let result = (|| {
+        if app.ui.size() != size {
+            app.resized()?;
+        }
+        app.actions(actions)?;
+        app.open_address(asked.as_deref())?;
+        // Escape the widget tree did not use, and the shortcuts: back (S15).
+        keys.into_iter().try_for_each(|key| app.key(key))?;
+        app.poll()
+    })();
+    let mut front = window.borrow_mut();
+    std::mem::swap(front.ui_mut(), &mut app.ui);
+    result?;
+    if let Some(text) = clipboard.0.borrow_mut().take() {
+        front.offer_text(text).map_err(surface_err)?;
+    }
+    front.draw().map_err(surface_err)?;
+    Ok(true)
 }
 
 fn main() -> ExitCode {

@@ -284,7 +284,7 @@ impl Reader {
             Command::Previous => self.step(-1),
             Command::First => self.go(0, 1),
             Command::Last => self.go(self.nodes().len().wrapping_sub(1), -1),
-            Command::Side(right) => self.side(right),
+            Command::Side(right) => self.side(right), // physical
             Command::Press => self.press(),
             Command::ReadOn => self.read_on(),
             Command::Where => self.place(),
@@ -362,11 +362,11 @@ impl Reader {
     }
 
     /// The character at the right or left of the one it stands on, as the eye sees the line.
-    fn side(&mut self, right: bool) -> Vec<Out> {
+    fn side(&mut self, right: bool) -> Vec<Out> { // physical
         let letters = self.letters();
         let strong = letters.iter().find(|c| c.is_alphabetic());
         let rtl = strong.is_some_and(|c| ('\u{0590}'..='\u{08FF}').contains(c));
-        let next = if right != rtl {
+        let next = if right != rtl { // physical
             self.letter + 1
         } else {
             self.letter.saturating_sub(1)

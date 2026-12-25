@@ -9,8 +9,8 @@ use xts_mode::{get_tweak_default, Xts128};
 
 /// The two key lengths of AES-XTS.
 enum Cipher {
-    Long(Xts128<Aes256>),
-    Short(Xts128<Aes128>),
+    Long(Box<Xts128<Aes256>>),
+    Short(Box<Xts128<Aes128>>),
 }
 
 /// Encrypts and decrypts whole sectors with one XTS key.
@@ -34,7 +34,7 @@ impl Sectors {
         // fixed-size halves: no length to get wrong, nothing that can fail
         halves(key, |data: [u8; 32], tweak: [u8; 32]| {
             let (data, tweak) = (Aes256::new(&data.into()), Aes256::new(&tweak.into()));
-            Sectors(Cipher::Long(Xts128::new(data, tweak)))
+            Sectors(Cipher::Long(Box::new(Xts128::new(data, tweak))))
         })
     }
 
@@ -46,7 +46,7 @@ impl Sectors {
         (key.len() == KEY_LEN / 2).then(|| {
             halves(key, |data: [u8; 16], tweak: [u8; 16]| {
                 let (data, tweak) = (Aes128::new(&data.into()), Aes128::new(&tweak.into()));
-                Sectors(Cipher::Short(Xts128::new(data, tweak)))
+                Sectors(Cipher::Short(Box::new(Xts128::new(data, tweak))))
             })
         })
     }
@@ -90,7 +90,7 @@ impl Sectors {
 /// Size of a block, number of the first one and sectors per block.
 fn blocks(first: u64, block: u64, len: usize) -> (usize, u128, u128) {
     let step = block / SECTOR;
-    assert!(step > 0 && first % step == 0, "whole blocks only");
+    assert!(step > 0 && first.is_multiple_of(step), "whole blocks only");
     assert_eq!(len as u64 % block, 0, "whole sectors only");
     (block as usize, u128::from(first / step), u128::from(step))
 }

@@ -205,12 +205,11 @@ mod tests {
     /// The pixel at a part (0..1) of the width and height.
     fn at(p: &Picture, x: f32, y: f32) -> [u8; 4] {
         let (x, y) = (p.width as f32 * x, p.height as f32 * y);
-        let i = (y as usize * p.width as usize + x as usize) * 4;
-        [p.rgba[i], p.rgba[i + 1], p.rgba[i + 2], p.rgba[i + 3]]
+        p.pixel(x as u32, y as u32)
     }
 
     fn inked(p: &Picture) -> usize {
-        p.rgba.chunks_exact(4).filter(|c| c[3] > 0).count()
+        p.rgba().chunks_exact(4).filter(|c| c[3] > 0).count()
     }
 
     #[test]

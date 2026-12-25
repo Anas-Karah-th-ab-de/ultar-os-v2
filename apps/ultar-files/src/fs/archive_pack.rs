@@ -67,7 +67,7 @@ impl std::fmt::Debug for How {
 struct Input<'a, 'j> {
     file: File,
     job: &'a mut Job<'j>,
-    left: u64,
+    rest: u64,
 }
 
 impl Read for Input<'_, '_> {
@@ -77,7 +77,7 @@ impl Read for Input<'_, '_> {
             return Err(ErrorKind::ConnectionAborted.into());
         }
         let most = buf.len().min(CHUNK);
-        let most = most.min(usize::try_from(self.left).unwrap_or(usize::MAX));
+        let most = most.min(usize::try_from(self.rest).unwrap_or(usize::MAX));
         if most == 0 {
             return Ok(0);
         }
@@ -85,7 +85,7 @@ impl Read for Input<'_, '_> {
         if n == 0 {
             return Err(ErrorKind::UnexpectedEof.into());
         }
-        self.left -= n as u64;
+        self.rest -= n as u64;
         self.job.tick(n as u64, 0);
         Ok(n)
     }
@@ -305,7 +305,7 @@ impl Pack<'_, '_> {
                 let mut input = Input {
                     file: self.fs.open_read(loc)?,
                     job: self.job,
-                    left: entry.size,
+                    rest: entry.size,
                 };
                 let done = self.to.file(path, &entry, &mut input);
                 self.job.check()?;

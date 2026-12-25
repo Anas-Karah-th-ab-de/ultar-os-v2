@@ -120,6 +120,17 @@ def umgebungsfehler(text, muster):
     return m and text[text.rfind("\n", 0, m.start()) + 1:].split("\n", 1)[0].strip()[:200]
 
 
+def fehlerstellen(text, hoechstens=80):
+    """The errors in the output of a failed build, each up to its empty line: behind them may come thousands of lines of
+    warnings, and then the end of the output does not say what is wrong."""
+    aus, drin = [], False
+    for z in text.splitlines():
+        drin = bool(re.match(r"(error|FAIL)\b", z)) or drin and bool(z.strip())
+        if drin:
+            aus.append(z)
+    return "\n".join(aus[:hoechstens])
+
+
 def rechnerfehler(ort, kvm):
     """What the computer itself lacks right now, "" when nothing: looked at, not read out of a protocol."""
     frei = shutil.disk_usage(ort).free >> 20
@@ -219,7 +230,7 @@ class Laeufer:
         zustand = GRUEN if ok else (UMGEBUNG if rc == 75 or umgebungsfehler(text, self.muster) else ROT)
         self.bauten[stueck] = {"name": stueck, "zustand": zustand, "sekunden": round(time.time() - t)}
         zeile = next((z for z in reversed(text.splitlines()) if z.strip()), "")
-        print(zeile if ok else f"FAIL  VORBAU {stueck}: {text[-6000:]}", flush=True)
+        print(zeile if ok else f"FAIL  VORBAU {stueck}:\n{fehlerstellen(text)}\n{text[-6000:]}", flush=True)
         return ok
 
     def pruefen(self, tor):

@@ -2,7 +2,7 @@
 # Störprüfung des Geräteverbunds (ultar-mesh; OFFEN-PLAN 11.16): vier Geräte im Heimnetz, eines unterwegs, dazwischen
 # der echte Kontoserver mit seinem Relais (ultraos-server). Gerechnet werden verteilte Aufgaben, während die Prüfung
 # abstürzt, Kabel zieht, das Relais beendet, Leitungen stört, Geräte ausschaltet; dazu Kopplung, Rechte und Angriffe.
-# Jeder Lauf: GENAU n Ergebnisse, jedes richtig (die SHA-256-Kette wird unabhängig nachgerechnet). 17 Prüfungen,
+# Jeder Lauf: GENAU n Ergebnisse, jedes richtig (die SHA-256-Kette wird unabhängig nachgerechnet). 18 Prüfungen,
 # Urteil „VERBUND-CHAOS: ALLES OK“. Die Geräte 2–5 sind das Programm ultar-mesh am Bus mit den Regeln des Abbilds;
 # Gerät 1 vergibt die Aufgaben mit derselben Kiste (examples/verbundchaos).
 #   tools/verbund-chaos/chaos.sh   als root (nur für Netzräume; am Rechner wird nichts angelegt), sonst in einem
@@ -117,7 +117,17 @@ grep -q '"knoten":"hier"' "$T/totalausfall.json" || ergebnis totalausfall FEHLER
 for n in 2 3; do dienst_start $n 10.77.0.100:8080; done; dienst_start 5 10.78.0.100:8080
 im_netz || ergebnis totalausfall FEHLER "der Verbund steht nach dem Neustart nicht wieder von selbst: $(sag 1 geraete)"
 
-echo "== 10 Sicherheit"
+echo "== 10 Zwölf Neustarts nacheinander"
+# jeden neuen Kanal unterschreibt der Geräteschlüssel: gilt eine Unterschrift nicht, bleibt das Gerät fremd, auf beiden Seiten
+wieder_da() { im_netz && warte 40 sieht 2 1 gekoppelt direkt && warte 40 sieht 3 1 gekoppelt direkt && warte 40 sieht 5 1 gekoppelt relais; }
+r=0; while [ $r -lt 12 ]; do
+  for n in 2 3 5; do dienst_stop $n; done
+  for n in 2 3; do dienst_start $n 10.77.0.100:8080; done; dienst_start 5 10.78.0.100:8080
+  wieder_da || break; r=$((r + 1))
+done
+[ $r = 12 ] && ergebnis neustarts OK "zwölfmal waren alle drei von selbst wieder gekoppelt" || ergebnis neustarts FEHLER "nach $r guten: $(for n in 1 2 3 5; do echo "von $n aus:"; sag $n geraete; done)"
+
+echo "== 11 Sicherheit"
 echo geheim > "$T/d4/share/zweiter.txt"; sag 2 entkoppeln geraet4; a=$(sag 4 sende geraet2 zweiter.txt 2>&1); sleep 1
 [[ "$a" != *angekommen* && ! -e "$T/d2/inbox/zweiter.txt" ]] && ergebnis entkoppelt OK "nichts kommt mehr an" || ergebnis entkoppelt FEHLER "$a"
 sag 4 entkoppeln geraet2; warte 20 sieht 4 2 fremd direkt # sonst hielte sich Gerät 4 weiter für gekoppelt
@@ -141,10 +151,10 @@ grep -aqE "$KLAR|tagebuch-2" "$T"/srv/log "$T"/srv/db.sqlite* && s=ja || s=nein
   && ergebnis e2e OK "am Relais $by Bytes gesehen, 0 Treffer; Protokoll und Datenbank kennen weder Inhalt noch Namen (Gegenprobe im Klartext: $gp)" \
   || ergebnis e2e FEHLER "$a, Treffer $tr in $by Bytes, Gegenprobe $gp, beim Server im Klartext: $s"
 
-echo "== 11 Leistung"
+echo "== 12 Leistung"
 im_netz; von=$(date +%s%N); for i in $(seq 0 23); do "$CHAOS" arbeit $i "$RUNDEN"; done > /dev/null; allein=$(( ($(date +%s%N) - von) / 1000000 ))
 von=$(date +%s%N); sag 1 verteilt bench 24 "$RUNDEN" > "$T/bench.json"; alle=$(( ($(date +%s%N) - von) / 1000000 ))
 p=$(pruefe "$T/bench.json" 24 "$RUNDEN" 2>&1) && ergebnis bench OK "24 Aufgaben: allein $allein ms, im Verbund $alle ms, $(( allein * 100 / alle )) % – $p" || ergebnis bench FEHLER "$p"
 
 echo "== $ok bestanden, $fehl fehlgeschlagen; Server: $(in_raum srv curl -s http://127.0.0.1:8080/v1/verbund/statistik)"
-if [ $fehl -eq 0 ] && [ $ok -eq 17 ]; then echo "VERBUND-CHAOS: ALLES OK"; else echo "VERBUND-CHAOS: FEHLER"; exit 1; fi
+if [ $fehl -eq 0 ] && [ $ok -eq 18 ]; then echo "VERBUND-CHAOS: ALLES OK"; else echo "VERBUND-CHAOS: FEHLER"; exit 1; fi

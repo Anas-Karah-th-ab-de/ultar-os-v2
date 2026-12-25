@@ -46,6 +46,13 @@ const PS_WRITE_ENABLED: u32 = 1 << 19;
 const PS_DAT0: u32 = 1 << 20;
 /// Blocks per write command (the card programs them in one go; small enough for the 1 s limits).
 const WRITE_CHUNK: usize = 128;
+/// Blocks per erase (32 MiB): a card may take 250 ms for each of its allocation units (4 MiB on most).
+const ERASE_CHUNK: u64 = 1 << 16;
+/// Time a card has for one erase.
+const ERASE_MS: u64 = 10_000;
+/// Card status after an erase: out of range, misaddressed, sequence, parameter, protected, unknown command, error,
+/// protected blocks skipped.
+const ERASE_REFUSED: u32 = 1 << 31 | 1 << 30 | 1 << 28 | 1 << 27 | 1 << 26 | 1 << 22 | 1 << 19 | 1 << 15;
 
 // Normal Interrupt Status
 const NI_CMD_DONE: u16 = 1 << 0;
@@ -380,6 +387,33 @@ impl BlockDev for Sd {
         match self.ready(2000) {
             true => Ok(()),
             false => Err("SD: the card stays busy".into()),
+        }
+    }
+
+    /// Cards addressed in blocks (SDHC, SDXC): an older one erases whole erase sectors, more than was named.
+    fn discards(&mut self) -> u64 {
+        let may = self.sdhc && self.m.r32(R_PRESENT) & PS_WRITE_ENABLED != 0;
+        if may { ERASE_CHUNK } else { 0 }
+    }
+
+    /// Erases the blocks: first and last one (CMD32, CMD33), then the erase itself (CMD38), and how it went (CMD13).
+    fn discard(&mut self, lba: u64, count: u64) -> Result<()> {
+        if self.discards() == 0 || count > ERASE_CHUNK || lba + count > self.sectors {
+            return Err("SD: not erased".into());
+        }
+        if count == 0 {
+            return Ok(());
+        }
+        self.cmd(32, lba as u32, RESP_48, false)?;
+        self.cmd(33, (lba + count - 1) as u32, RESP_48, false)?;
+        self.cmd(38, 0, RESP_48_BUSY, false)?;
+        if !self.ready(ERASE_MS) {
+            return Err("SD: the card stays busy after an erase".into());
+        }
+        self.cmd(13, (self.rca as u32) << 16, RESP_48, false)?;
+        match self.resp0() & ERASE_REFUSED {
+            0 => Ok(()),
+            bits => Err(format!("SD: erase refused ({bits:#x})")),
         }
     }
 }

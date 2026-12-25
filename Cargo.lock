@@ -5179,6 +5179,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "personen-e2e"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-lock-core",
+ "ultar-pkg",
+ "ultar-service",
+ "ultar-sys",
+]
+
+[[package]]
 name = "phc"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9291,6 +9302,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-apart"
+version = "0.9.10"
+dependencies = [
+ "ultar-sys",
+]
+
+[[package]]
 name = "ultar-appbuilder"
 version = "0.9.10"
 dependencies = [
@@ -9336,6 +9354,27 @@ dependencies = [
  "ultar-sprache",
  "ultar-sys",
  "zip",
+]
+
+[[package]]
+name = "ultar-apptestd"
+version = "0.9.10"
+dependencies = [
+ "getrandom 0.2.17",
+ "httparse",
+ "postcard",
+ "rcgen",
+ "rustls",
+ "rustls-graviola",
+ "serde",
+ "sha2 0.11.1",
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-prueffreigabe",
+ "ultar-service",
+ "ultar-svckit",
+ "ultar-sys",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -9441,6 +9480,7 @@ dependencies = [
 name = "ultar-calendard"
 version = "0.9.10"
 dependencies = [
+ "getrandom 0.2.17",
  "serde",
  "ultar-bus",
  "ultar-i18n",
@@ -9474,6 +9514,7 @@ dependencies = [
  "ultar-hal-linux",
  "ultar-hal-system",
  "ultar-mjpeg",
+ "ultar-svckit",
  "ultar-uvc",
  "x25519-dalek 2.0.1",
  "zune-jpeg",
@@ -10009,9 +10050,11 @@ dependencies = [
  "image",
  "resvg",
  "rustix 1.1.6",
+ "ultar-apart",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-place",
  "ultar-printing",
  "ultar-surface",
@@ -10460,6 +10503,7 @@ version = "0.9.10"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10470,6 +10514,7 @@ version = "0.9.10"
 dependencies = [
  "serde_json",
  "ultar-bus",
+ "ultar-pick",
 ]
 
 [[package]]
@@ -11124,6 +11169,7 @@ name = "ultar-web"
 version = "0.9.10"
 dependencies = [
  "encoding_rs",
+ "getrandom 0.2.17",
  "image",
  "keepass",
  "quick-xml 0.42.0",

@@ -1,6 +1,6 @@
 # ultar-wayland – the Wayland bridge for foreign apps
 
-Status: 2026-12-24 (files of the person, assessment of dmabuf, Xwayland and drags between windows; branch `offen/w3-fremd`, Linux) / 2026-12-23 (drag and drop inside a window, text fields, branch `offen/prod-fremd`, Linux) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (static bridge on the Ultar kernel, 2026-11-28); Linux (six real Ubuntu apps, 2026-11-28)
+Status: 2026-12-25 (X11 programs, drags and clipboard between apps with real programs; branch `offen/w4-fremd`, Linux) / 2026-12-24 (files of the person, assessment of dmabuf, Xwayland and drags between windows; branch `offen/w3-fremd`, Linux) / 2026-12-23 (drag and drop inside a window, text fields, branch `offen/prod-fremd`, Linux) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (static bridge on the Ultar kernel, 2026-11-28); Linux (six real Ubuntu apps, 2026-11-28)
 
 ## Purpose
 
@@ -153,6 +153,20 @@ of the Linux area. Decision and alternatives: `docs/architecture/adr-x11-fremdpr
   connection (e.g. `wl-copy` serving the clipboard) end with it.
 
 ## Verification
+
+* 2026-12-25 (branch `offen/w4-fremd`, Linux on server1, root): programs of the Linux area (Ubuntu 26.04) in a view like their
+  cell's, behind the real bridge and compositor, used with keys and pointer; every line `ALLES OK`:
+
+| Test | Line | Programs, what is done |
+|---|---|---|
+| `programs.rs` | `LINUX-GTK4`, `LINUX-QT6` | gnome-text-editor, featherpad: open and "save as" through the picker, one and several files, the written bytes |
+| `x11.rs` | `X11-WINDOW` | nedit (Motif): window, typed and saved, a menu, larger, Alt+F4 with exit code 0, the server gone with it; another user is refused by the server |
+| `x11.rs` | `X11-CLIPBOARD` | xclip in xterm: 1.6 MB copied and read by another app, 1.4 MB of umlauts and Arabic back, byte for byte |
+| `wine.rs` | `WINE-WAYLAND`, `WINE-FILES`, `WINE-PICK` | Notepad and every way of `comdlg32` (`docs/integration/ultar-foreign.md`) |
+
+  What their first runs found: Qt programs waited for ever in the file dialog (the portal answered before they listened), the X
+  server refused every program (the app's user had no name in the area) – both runs are the counter-checks of the fixes.
+  The view of the tests has the devices of a cell, `/dev/tty` too: without it xterm finds no terminal.
 
 * 2026-12-24 (branch `offen/w3-fremd`): `cargo test -p ultar-wayland` green (Linux), new `viewport.rs`, `files.rs` (with a real
   GTK 3 program; GTK 4 was not installed) and `wine.rs` (Notepad of the area's Wine, run by

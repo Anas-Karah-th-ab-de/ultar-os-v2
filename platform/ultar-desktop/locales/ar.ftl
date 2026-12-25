@@ -162,7 +162,7 @@ desk.leave.more = {count ->
 }
 desk.leave.sign_out.title = تسجيل الخروج؟
 desk.leave.switch_user.title = تبديل المستخدم؟
-desk.leave.text = ستُغلق هذه التطبيقات. احفظ أولاً ما تريد الاحتفاظ به.
+desk.leave.text = ستُغلق هذه التطبيقات. التطبيق الذي فيه عمل غير محفوظ يسأل أولاً.
 desk.power.balanced = متوازن
 desk.power.off = إيقاف التشغيل
 desk.power.performance = الأداء
@@ -414,6 +414,7 @@ dialog.handoff.text = يريد جهازك {name} أن تكمل هنا ما كن�
 dialog.handoff.file = استلام ملف من {name}؟
 dialog.handoff.file.text = يريد جهازك {name} أن يرسل إليك هذا الملف. لا يُحفظ شيء قبل قبولك.
 dialog.handoff.same_place = يُفتح في الموضع نفسه
+dialog.handoff.draft = مسودة: لم تُحفظ التغييرات على {name} بعد.
 dialog.handoff.paired = جهاز مقترن
 dialog.handoff.encrypted = مشفّر من طرف إلى طرف
 dialog.handoff.system = سؤال من النظام · يُرفض تلقائياً إن لم تُجب خلال دقيقة

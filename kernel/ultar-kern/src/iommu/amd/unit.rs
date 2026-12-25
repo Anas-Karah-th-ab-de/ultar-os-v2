@@ -116,9 +116,12 @@ pub(super) fn on_every_unit(cmds: &[[u64; 2]]) -> Result<(), Unconfirmed> {
 
 /// Empties every cache of a unit that may hold entries of the firmware's time: device table,
 /// interrupt tables and pages of every domain in use. One command where the unit offers it.
-fn flush_everything(r: &mut Run, dids: &[u16]) -> Result<(), Unconfirmed> {
+fn flush_everything(r: &mut Run, dids: &[u16], reqs: &[u16]) -> Result<(), Unconfirmed> {
     if efr(r.base) & hw::EFR_IA != 0 {
-        return submit(r, &[hw::inval_all()]);
+        // the first covers the others; QEMU from 10.2 on (`dma-remap=on`) translates for a device only after its own entry
+        // was named, and let its DMA through untranslated until then
+        let own = reqs.iter().map(|&id| hw::inval_dte(id));
+        return submit(r, &core::iter::once(hw::inval_all()).chain(own).collect::<Vec<_>>());
     }
     let mut cmds: Vec<[u64; 2]> = Vec::with_capacity(2 * CHUNK);
     for id in 0..=u16::MAX {
@@ -166,13 +169,13 @@ fn take_over(base: u64, devtab: u64) -> Result<Run, &'static str> {
 
 /// Switches the unit `u` on with the device table at `devtab`; `Ok(true)` when it may cache
 /// entries that are not present (entering a page then needs an invalidation too).
-pub(super) fn enable(u: &hw::Unit, devtab: u64, dids: &[u16]) -> Result<bool, &'static str> {
+pub(super) fn enable(u: &hw::Unit, devtab: u64, (dids, reqs): (&[u16], &[u16])) -> Result<bool, &'static str> {
     let base = u.base;
     crate::paging::map_identity(base & !0xfff, (base & !0xfff) + hw::MMIO_LEN, true);
     let mut r = take_over(base, devtab)?;
     // a unit whose caches may still hold the firmware's entries stays on (translating with the
     // kernel's tables is safer than off) but counts as off: its devices get no driver
-    flush_everything(&mut r, dids).map_err(|_| "flushing the caches not confirmed")?;
+    flush_everything(&mut r, dids, reqs).map_err(|_| "flushing the caches not confirmed")?;
     crate::apic::without_interrupts(|| RUNS.lock().push(r));
     let (bus, dev, func) = ((u.devid >> 8) as u8, ((u.devid >> 3) & 0x1f) as u8, (u.devid & 7) as u8);
     let head = if u.cap >= 0x40 && u.cap < 0x100 { crate::pci::read32(bus, dev, func, u.cap as u8) } else { 0 };

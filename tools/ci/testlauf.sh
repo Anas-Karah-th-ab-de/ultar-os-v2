@@ -10,7 +10,9 @@
 # TEST_NEBEN: programs at once (a third of the processors, at least 1); TEST_FRIST: seconds one may take (900).
 # Protocols: out/testlauf/<number>-<program>.log (TESTLAUF_ORT: another folder); the job's log gets one line per program, the
 # whole text of a red one.
-# Documentation tests run in the foreground as always. Exit 1 when cargo or a program failed.
+# Documentation tests run in the foreground as always. A crate that does not compile keeps cargo from running any test: every
+# error is shown then, and the tests of the other crates run all the same – one red run says everything. Exit 1 when cargo or a
+# program failed.
 set -uo pipefail
 
 # ---- the runner: cargo calls it as `testlauf.sh <program> <argument>…` ----
@@ -67,6 +69,53 @@ sammeln() { # <folder> <code of cargo>
   echo "TESTLAUF: FEHLER ($rot of $zahl programs red)"; return 1
 }
 
+# testen <folder> <cargo test argument…>: cargo test through the runner
+testen() {
+  local d=$1; shift
+  env "CARGO_TARGET_${ziel}_RUNNER=$ICH" TESTLAUF="$d" TESTLAUF_NEBEN="$neben" TESTLAUF_ZIEL="$ziel" cargo test "$@" 2> >(grep -vE '^\s+(Running|Doc-tests) ' >&2)
+}
+# rest <file with cargo's messages> <cargo test argument…>: the arguments without the crates that did not compile and without
+# all that need one whose library did not, one per line; nothing when none is left. Says on stderr who is left out
+rest() {
+  cargo metadata --no-deps --format-version 1 2>/dev/null | python3 -I -c '
+import json, re, sys
+braucht = {p["name"]: {d["name"] for d in p["dependencies"] if d.get("path")} for p in json.load(sys.stdin)["packages"]}
+raus, offen = {}, []
+for name, ziel in re.findall(r"could not compile `([^`]+)` \(([^)]*)\)", open(sys.argv[1], errors="replace").read()):
+    raus[name] = "does not compile"
+    if ziel in ("lib", "build script"):
+        offen.append(name)
+while offen:
+    weg = offen.pop()
+    for name in sorted(n for n in braucht if weg in braucht[n] and n not in raus):
+        raus[name] = f"not tested, it needs {weg}"
+        offen.append(name)
+for name, grund in sorted(raus.items()):
+    print(f"FAIL  {name}: {grund}\n::error title=Test nicht gelaufen::{name}: {grund}", file=sys.stderr)
+worte, aus = sys.argv[2:], []
+if "--workspace" in worte:
+    aus = worte + [w for name in sorted(raus) if name in braucht for w in ("--exclude", name)]
+else:
+    paare = list(zip(worte, worte[1:]))
+    behalten = [name for w, name in paare if w == "-p" and name not in raus]
+    andere = [w for i, w in enumerate(worte) if w != "-p" and (i == 0 or worte[i - 1] != "-p")]
+    aus = andere + [w for name in behalten for w in ("-p", name)] if behalten else []
+if raus:
+    print(*aus, sep="\n", end="\n" if aus else "")' "$@"
+}
+# alles <folder> <cargo test argument…>: every test that can run; the code of the first cargo
+alles() {
+  local d=$1 rc=0 a; shift
+  testen "$d" "$@" || rc=$?
+  [ "$rc" != 0 ] && [ -z "$(find "$d" -name '*.los' -print -quit)" ] || return "$rc"
+  echo "testlauf: something does not compile; every error of it, then the tests of the other crates"
+  cargo build --keep-going --tests --examples "$@" > "$d/bau.txt" 2>&1 || true
+  awk '/^error/ {an = 1} /^[[:space:]]*$/ {an = 0} an' "$d/bau.txt" | head -n 400
+  mapfile -t a < <(rest "$d/bau.txt" "$@")
+  [ "${#a[@]}" = 0 ] || testen "$d" "${a[@]}" || true
+  return "$rc"
+}
+
 selbsttest() {
   local d aus; d=$(mktemp -d); trap 'rm -rf "$d"' RETURN
   mkdir -p "$d/deps" "$d/l"
@@ -93,14 +142,28 @@ PROGRAMM
   rm -rf "$d/l"; mkdir "$d/l"
   lauf gut-1; aus=$(sammeln "$d/l" 101) && { echo "FAIL  cargo's own failure is lost"; return 1; }
   [ "$(cd "$d" && TESTLAUF=$d/l TESTLAUF_NEBEN=2 TESTLAUF_ZIEL=X bash "$ICH" /bin/echo doc)" = doc ] || { echo "FAIL  a documentation test does not run in the foreground"; return 1; }
+  # crates that do not compile: a is fine, b's library is broken, c needs b, d's test is broken, e needs d
+  mkdir "$d/ws"; printf '[workspace]\nmembers = ["a", "b", "c", "d", "e"]\nresolver = "2"\n' > "$d/ws/Cargo.toml"
+  for p in a b c d e; do
+    mkdir -p "$d/ws/$p/src"; printf '[package]\nname = "%s"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\n' "$p" > "$d/ws/$p/Cargo.toml"
+    printf '#[test]\nfn lief_%s() {}\n' "$p" > "$d/ws/$p/src/lib.rs"
+  done
+  echo 'b = { path = "../b" }' >> "$d/ws/c/Cargo.toml"; echo 'd = { path = "../d" }' >> "$d/ws/e/Cargo.toml"
+  echo 'pub const X: u32 = "x";' >> "$d/ws/b/src/lib.rs"; printf '#[test]\nfn kaputt() { let _: u32 = "x"; }\n' >> "$d/ws/d/src/lib.rs"
+  mkdir "$d/o"
+  aus=$(cd "$d/ws" && unset CARGO_TARGET_DIR && { alles "$d/o" --offline --workspace; sammeln "$d/o" $?; } 2>&1) && { echo "FAIL  crates that do not compile pass: $aus"; return 1; }
+  for p in "ok    a: 1 tests" "ok    e: 1 tests" "FAIL  b: does not compile" "FAIL  c: not tested, it needs b" "FAIL  d: does not compile" "TESTLAUF: FEHLER (0 of 2"; do
+    grep -qF "$p" <<<"$aus" || { echo "FAIL  no \"$p\" in: $aus"; return 1; }
+  done
+  [ "$(cd "$d/ws" && rest "$d/o/bau.txt" --locked -p a -p c -p d 2>/dev/null | paste -sd' ')" = "--locked -p a" ] || { echo "FAIL  the packages named one by one"; return 1; }
   echo "TESTLAUF-SELBSTTEST: ALLES OK"
 }
+cpus=$(nproc); neben=${TEST_NEBEN:-$(( cpus / 3 > 0 ? cpus / 3 : 1 ))}
+ziel=$(rustc -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')
 [ "${1:-}" != --selbsttest ] || { selbsttest; exit; }
 
-cpus=$(nproc); neben=${TEST_NEBEN:-$(( cpus / 3 > 0 ? cpus / 3 : 1 ))}
 d=${TESTLAUF_ORT:-$PWD/out/testlauf}; rm -rf "$d"; mkdir -p "$d"
-ziel=$(rustc -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')
 echo "testlauf: $neben programs at once, $cpus processors"
 rc=0
-env "CARGO_TARGET_${ziel}_RUNNER=$ICH" TESTLAUF="$d" TESTLAUF_NEBEN="$neben" TESTLAUF_ZIEL="$ziel" cargo test "$@" 2> >(grep -vE '^\s+(Running|Doc-tests) ' >&2) || rc=$?
+alles "$d" "$@" || rc=$?
 sammeln "$d" "$rc"

@@ -41,6 +41,9 @@ subscribe = ["volumes.state"]
 "#;
 
 const PASSWORD: &str = "Sommer in حلب 2026";
+/// The kernel's list is a plain file here, and an order overwrites how it begins: a first line
+/// this long takes the orders, so that the list below it stays, as with the kernel.
+const ORDERS: usize = 240;
 
 /// One running service: the kernel tree, the dialog's answers and what it was asked.
 struct Bench {
@@ -131,14 +134,27 @@ impl Bench {
         self.root.join("sys/kernel/ultar/laufwerke")
     }
 
+    /// The kernel lists this from now on; the order before is forgotten.
+    fn lists(&self, line: &str) {
+        let new = self.root.join("laufwerke.neu");
+        std::fs::write(&new, format!("{}\n{line}", ".".repeat(ORDERS))).unwrap();
+        std::fs::rename(new, self.list()).unwrap();
+    }
+
+    /// The last order the kernel got.
+    fn said(&self) -> String {
+        let text = std::fs::read_to_string(self.list()).unwrap_or_default();
+        let first = text.lines().next().unwrap_or_default();
+        first.trim_end_matches('.').to_owned()
+    }
+
     /// Puts in an encrypted partition of 32 MiB whose password is [`PASSWORD`]; its key.
     fn put_in(&self, name: &str, mode: &str) -> Vec<u8> {
         let made = ultar_luks::format(PASSWORD.as_bytes(), &Params::TEST).unwrap();
         let mut bytes = made.metadata;
         bytes.resize(32 << 20, 0x5A);
         std::fs::write(self.node(name), &bytes).unwrap();
-        let line = format!("{name} {} luks2 zu {mode}\n", bytes.len());
-        std::fs::write(self.list(), line).unwrap();
+        self.lists(&format!("{name} {} luks2 zu {mode}\n", bytes.len()));
         made.key.to_vec()
     }
 
@@ -150,7 +166,7 @@ impl Bench {
     fn order(&self, time: Duration) -> Option<(String, u64, u32, Vec<u8>)> {
         let mut said = String::new();
         wait_until(time, || {
-            said = std::fs::read_to_string(self.list()).unwrap_or_default();
+            said = self.said();
             said.starts_with("auf ") && said.len() > 128
         });
         let words: Vec<&str> = said.strip_prefix("auf ")?.split_whitespace().collect();
@@ -162,8 +178,7 @@ impl Bench {
 
     /// The kernel opened `name`: it is on its list and mounted.
     fn opened(&self, name: &str, mode: &str) {
-        let line = format!("{name} 33554432 luks2 offen {mode}\n");
-        std::fs::write(self.list(), line).unwrap();
+        self.lists(&format!("{name} 33554432 luks2 offen {mode}\n"));
         let mount = format!("ultar /media/{name} vfat {mode} 0 0\n");
         std::fs::write(self.root.join("proc/mounts"), mount).unwrap();
     }
@@ -215,6 +230,39 @@ fn a_stick_put_in_is_asked_for_and_the_kernel_gets_its_key() {
     // open: there is nothing to unlock
     assert_eq!(b.unlock("kern:usb0-2048"), UnlockOutcome::Unknown);
     assert!(b.posts.lock().unwrap().is_empty());
+}
+
+/// OFFEN-PLAN 1.6: what one person opened with their password is open for nobody else. It is
+/// closed when they leave, and what is open when somebody comes is closed as well; the next
+/// person is not asked for it by itself, and may open it with its password.
+#[test]
+fn a_drive_one_person_opened_is_closed_when_they_leave() {
+    let b = Bench::new("volcryptwechsel");
+    b.types(Some(PASSWORD));
+    b.put_in("usb0-2048", "rw");
+    b.order(WAIT).expect("the kernel gets the key");
+    b.opened("usb0-2048", "rw");
+    b.until("open", |s| s.encrypted.first().is_some_and(|e| e.open));
+    // nothing happens while she is there
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(b.said(), "");
+    // she leaves; whoever comes finds nothing open, whatever the kernel did with the first order
+    b._world.person_in_front(None);
+    assert!(wait_until(WAIT, || b.said() == "zu usb0-2048"));
+    b.opened("usb0-2048", "rw");
+    b._world.person_in_front(Some("omar"));
+    assert!(wait_until(WAIT, || b.said() == "zu usb0-2048"));
+    std::fs::write(b.root.join("proc/mounts"), "").unwrap();
+    b.lists("usb0-2048 33554432 luks2 zu rw\n");
+    let his = b.until("closed for him", |s| {
+        s.encrypted.first().is_some_and(|e| !e.open)
+    });
+    assert!(his.mounted.is_empty());
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(b.purposes().len(), 1, "he is not asked by itself");
+    b.types(Some(PASSWORD));
+    assert_eq!(b.unlock("kern:usb0-2048"), UnlockOutcome::Asked);
+    b.order(WAIT).expect("open for him, with its password");
 }
 
 #[test]

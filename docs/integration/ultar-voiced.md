@@ -136,6 +136,7 @@ Der Dienst folgt `session.state`: kommt eine andere Person nach vorn, gelten ihr
 Wort, keine angefangene Aufnahme, keine Bestätigung; für sie ist die Sprachsteuerung aus, bis sie sie selbst
 einschaltet. Ist niemand vorn, ist sie aus. Die erste Person vorn übernimmt, was bis dahin für das Gerät galt (auch
 die Wahl „Hey KM“ beim Installieren). Bei bloßer Sperre bleibt es die Person der Sitzung (ihr Geheimwort weckt).
+Wird ein Konto entfernt (`account.removed`), gehen Schalter, Wörter und Stimmabdruck mit ihm.
 Test `each_person_has_their_own_words_and_switch`.
 
 ### Gesperrter Bildschirm

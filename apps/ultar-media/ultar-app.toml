@@ -27,9 +27,11 @@ extra_process = true
 
 [permissions]
 # launcher.pick: "Open…" and "Add a subtitle file…" are chosen in the Files window.
+# mesh.set_activity, launcher.file_offer: what plays and where, to go on with it on another device; the file goes
+# only when the person asks for it.
 # audio.play: sound through the sound server's socket for this app
 # (/run/ultar/audio/app.media.sock): no kernel right, the card belongs to ultar-audiod
-bus         = ["launcher.pick", "audio.play"]
+bus         = ["launcher.pick", "fd:launcher.file_offer", "mesh.set_activity", "audio.play"]
 # The user's places, to look only (the cell binds each at /areas/<name>).
 files       = ["home", "documents", "downloads", "media:music", "media:videos", "desktop", "removable"]
 network     = "none"

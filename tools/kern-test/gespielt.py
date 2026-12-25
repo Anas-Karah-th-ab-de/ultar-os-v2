@@ -3,7 +3,8 @@ router, a DHCP and a name server at its end, and everything beyond the router an
 of the computer's own network is touched. Used by karten-e2e.py and hotspot-e2e.py.
 
 What a net saw is kept: `net.seen` (sender, destination, protocol, ports), `net.asked` (names asked for). `net.tcp[port]` and
-`net.udp[port]` say what answers there: a function of the bytes that came."""
+`net.udp[port]` say what answers there: a function of the bytes that came. The other way round, `Guests` is a cable whose
+devices (`Device`) get their address and their way out from the machine."""
 import os
 import select
 import socket
@@ -45,17 +46,21 @@ def tcp(src, dst, sport, dport, seq, ack, flags, data=b""):
     return ipv4(src, dst, 6, t[:16] + struct.pack(">H", c) + t[18:])
 
 
-class Net:
-    """`base`: the first three numbers of its network; the router is .1, the machine gets .50."""
+def sound(p):
+    """Whether every checksum of an IPv4 packet is right (a UDP datagram may have none)."""
+    head = (p[0] & 15) * 4
+    body, proto = p[head:], p[9]
+    pseudo = p[12:20] + struct.pack(">2H", proto, len(body)) if proto in (6, 17) else b""
+    none = proto == 17 and body[6:8] == b"\0\0"
+    return checksum(p[:head]) == 0 and (none or proto not in (1, 6, 17) or checksum(pseudo + body) == 0)
 
-    def __init__(self, name, base, work, zone=None, dns=None):
-        self.name, self.base, self.zone = name, base, zone or {}
-        self.router, self.guest, self.dns = base + ".1", base + ".50", dns or base + ".1"
-        self.mac = bytes([2, 0, 0, 0, 1, sum(name.encode()) & 255])
-        self.path = f"{work}/{name}.sock"
-        self.seen, self.asked, self.tcp, self.udp, self.leases = [], [], {}, {53: self.names}, 0
-        self.peers, self.machine_mac, self.sock, self.echoes = {}, None, None, 0
-        self.answers = {}  # (address, port) of a question from outside -> flags of the answer
+
+class Cable:
+    """One end of a cable to a card of the machine; `frame` gets what comes, once per frame."""
+
+    def __init__(self, name, work):
+        self.name, self.sock, self.path = name, None, f"{work}/{name}.sock"
+        self.leases, self.damaged = 0, []
         self.listen = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listen.bind(self.path)
         self.listen.listen(1)
@@ -80,6 +85,24 @@ class Net:
         frame = frame.ljust(60, b"\0")
         self.sock.sendall(struct.pack(">I", len(frame)) + frame)
 
+    def look(self, p):
+        """A packet of the machine with a wrong checksum is kept in `damaged`."""
+        if not sound(p):
+            self.damaged.append(p)
+
+
+class Net(Cable):
+    """`base`: the first three numbers of its network; the router is .1, the machine gets .50."""
+
+    def __init__(self, name, base, work, zone=None, dns=None):
+        self.base, self.zone = base, zone or {}
+        self.router, self.guest, self.dns = base + ".1", base + ".50", dns or base + ".1"
+        self.mac = bytes([2, 0, 0, 0, 1, sum(name.encode()) & 255])
+        self.seen, self.asked, self.tcp, self.udp = [], [], {}, {53: self.names}
+        self.peers, self.machine_mac, self.echoes = {}, None, 0
+        self.answers = {}  # (address, port) of a question from outside -> flags of the answer
+        super().__init__(name, work)
+
     def packet(self, p):
         self.send((self.machine_mac or b"\xff" * 6) + self.mac + b"\x08\x00" + p)
 
@@ -90,6 +113,7 @@ class Net:
             return
         self.machine_mac = f[6:12]
         p = f[14:14 + struct.unpack(">H", f[16:18])[0]]
+        self.look(p)
         head = (p[0] & 15) * 4
         src, dst, body = socket.inet_ntoa(p[12:16]), socket.inet_ntoa(p[16:20]), p[head:]
         ports = struct.unpack(">2H", body[:4]) if p[9] in (6, 17) else (0, 0)
@@ -192,6 +216,142 @@ class Net:
     def saw(self, dst):
         """Whether anything went out here to `dst`."""
         return any(s[1] == dst for s in self.seen)
+
+
+class Guests(Cable):
+    """A cable (or the air of a hotspot) behind the machine, with devices on it that have nothing of their own."""
+
+    def __init__(self, name, work):
+        self.devices = []
+        super().__init__(name, work)
+        self.leases = 1  # (no DHCP server of its own to wait for)
+
+    def frame(self, f):
+        for d in self.devices:
+            if f[:6] in (d.mac, b"\xff" * 6):
+                d.take(f)
+
+
+class Device:
+    """A phone or a computer on a `Guests` cable: number `n` of them (its hardware address says so)."""
+
+    def __init__(self, cable, n):
+        self.cable, self.mac, self.ip, self.router = cable, bytes([2, 0, 0, 0, 2, n]), None, None
+        self.macs, self.inbox, self.port, self.options = {}, [], 41000 + n * 100, {}
+        cable.devices.append(self)
+
+    def take(self, f):
+        if f[12:14] == b"\x08\x06":
+            asks, mac, sender, target = f[21] == 1, f[22:28], socket.inet_ntoa(f[28:32]), socket.inet_ntoa(f[38:42])
+            self.macs[sender] = mac
+            if asks and target == self.ip:
+                self.cable.send(mac + self.mac + f[12:20] + b"\0\2" + self.mac + ip(target) + f[22:32])
+        elif f[12:14] == b"\x08\x00":
+            p = f[14:14 + struct.unpack(">H", f[16:18])[0]]
+            self.cable.look(p)
+            self.inbox.append((socket.inet_ntoa(p[12:16]), socket.inet_ntoa(p[16:20]), p[9], p[(p[0] & 15) * 4:]))
+
+    def wait(self, wanted, seconds=2.0):
+        """The first packet for which `wanted(src, dst, proto, body)` says something, and what it says."""
+        end, at = time.time() + seconds, 0
+        while time.time() < end:
+            while at < len(self.inbox):
+                at += 1
+                if (found := wanted(*self.inbox[at - 1])) is not None:
+                    return found
+            time.sleep(0.01)
+        return None
+
+    def asks_who(self, address, claims=None):
+        """An ARP question for `address` (`claims`: a sender address that is not its own)."""
+        me = ip(claims or self.ip or "0.0.0.0")
+        self.cable.send(b"\xff" * 6 + self.mac + b"\x08\x06\0\1\x08\0\6\4\0\1" + self.mac + me + b"\0" * 6 + ip(address))
+
+    def send(self, p, via=None):
+        """A packet to the machine; `via`: the address of the machine whose hardware address it goes to."""
+        via = via or self.router
+        for _ in range(100):
+            if via in self.macs:
+                break
+            self.asks_who(via)
+            time.sleep(0.05)
+        self.cable.send(self.macs.get(via, b"\xff" * 6) + self.mac + b"\x08\x00" + p)
+
+    def fresh(self):
+        self.inbox.clear()
+        self.port += 1
+        return self.port
+
+    def ask(self, dst, port, data=b"hallo", sport=None, seconds=2.0):
+        """A datagram; the bytes that came back."""
+        sport = [self.fresh(), sport][sport is not None]
+        self.send(udp(self.ip, dst, sport, port, data))
+        return self.wait(lambda s, d, pr, b: b[8:] if (s, pr, b[:4]) == (dst, 17, struct.pack(">2H", port, sport)) else None, seconds)
+
+    def fetch(self, dst, port, data=b"hallo", sport=None, seconds=2.0):
+        """A TCP connection: the bytes that came back, "zu" for a refusal, None for silence."""
+        sport = [self.fresh(), sport][sport is not None]
+
+        def answer(want):
+            def look(s, d, pr, b):
+                if (s, pr, b[:4]) != (dst, 6, struct.pack(">2H", port, sport)):
+                    return None
+                return b if b[13] & (RST | want) else None
+            return self.wait(look, seconds)
+
+        self.send(tcp(self.ip, dst, sport, port, 7000, 0, SYN))
+        if (a := answer(SYN)) is None:
+            return None
+        if a[13] & RST:
+            return "zu"
+        theirs = struct.unpack(">I", a[4:8])[0] + 1
+        self.inbox.clear()
+        self.send(tcp(self.ip, dst, sport, port, 7001, theirs, ACK | PSH, data))
+        b = answer(PSH)
+        got = None if b is None else "zu" if b[13] & RST else b[(b[12] >> 4) * 4:]
+        self.send(tcp(self.ip, dst, sport, port, 7001 + len(data), theirs + len(got or b""), RST | ACK))
+        return got
+
+    def ping(self, dst, ttl=64, source=None, seconds=2.0):
+        """An echo request; type and code of the ICMP message that came for it, and who sent it."""
+        number = struct.pack(">H", self.fresh())
+        echo = b"\x08\0\0\0" + number + b"\0\1"
+        p = bytearray(ipv4(source or self.ip, dst, 1, echo[:2] + struct.pack(">H", checksum(echo)) + echo[4:]))
+        p[8:12] = bytes([ttl, 1, 0, 0])
+        p[10:12] = struct.pack(">H", checksum(bytes(p[:20])))
+        self.send(bytes(p))
+        return self.wait(lambda s, d, pr, b: (b[0], b[1], s) if pr == 1 and number in b[4:] else None, seconds)
+
+    def lease(self, seconds=4.0, want=None):
+        """An address from the machine (DHCP); whether it got one. `options`: what came with it."""
+        def message(kind, extra=b""):
+            m = bytearray(240)
+            m[0:4], m[4:8], m[10], m[28:34], m[236:240] = b"\1\1\6\0", number, 0x80, self.mac, b"\x63\x82\x53\x63"
+            m += bytes([53, 1, kind]) + b"\x37\3\1\3\6" + extra + b"\xff"
+            self.inbox.clear()
+            self.cable.send(b"\xff" * 6 + self.mac + b"\x08\x00" + udp("0.0.0.0", "255.255.255.255", 68, 67, bytes(m)))
+
+        def reply(kind):
+            def look(s, d, pr, b):
+                if pr != 17 or b[:4] != struct.pack(">2H", 67, 68) or b[12:16] != number:
+                    return None
+                options, p, m = {}, 240, b[8:]
+                while p + 1 < len(m) and m[p] != 255:
+                    options[m[p]] = m[p + 2:p + 2 + m[p + 1]]
+                    p += 2 + m[p + 1]
+                return (socket.inet_ntoa(m[16:20]), options) if options.get(53) == bytes([kind]) else None
+            return self.wait(look, seconds)
+
+        number = os.urandom(4)
+        message(1, b"" if want is None else b"\x32\4" + ip(want))
+        if (offer := reply(2)) is None:
+            return False
+        message(3, b"\x32\4" + ip(offer[0]) + b"\x36\4" + offer[1].get(54, b"\0" * 4))
+        if (given := reply(5)) is None:
+            return False
+        self.ip, self.options = given
+        self.router = socket.inet_ntoa(self.options[3]) if 3 in self.options else None
+        return True
 
 
 class Machine:

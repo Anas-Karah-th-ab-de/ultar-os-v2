@@ -17,7 +17,8 @@
  *     interpreter is this program (`spawntest --script …`), which only compares what it got.
  *  6. a chain of processes that each end with their parent (PR_SET_PDEATHSIG): the end of the first ends
  *     all of them, however long the chain is, and the machine goes on.
- * Prints "SPAWNTEST: ALLES OK" when everything holds. `spawntest sleep <ms>` is the child program. */
+ * Prints "SPAWNTEST: ALLES OK" when everything holds. `spawntest sleep <ms>` is the child program,
+ * `spawntest kette <n>` part 6 alone with n processes. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -264,6 +265,12 @@ static void scripts(const char *self) {
     unlink("/tmp/st-script"); unlink("/tmp/st-outer"); unlink("/tmp/st-none"); unlink("/tmp/st-circle"); unlink("/tmp/st-name");
 }
 
+/* How long the chain is. Each end nested in the one before takes 220 to 330 bytes of the 128 KiB
+ * kernel stack: without the bound of the kernel (`ENDING_MAX` in proc.rs) 600 processes stop the
+ * machine, 400 do not (measured 25.12.2026). Twice what is needed, so the test still sees it when a
+ * level takes less. */
+#define CHAIN 1200
+
 /* every process of the chain starts the next one and waits; each asked to end with its parent. The write end of
  * the pipe is held by all of them: end of file once the last one is gone. */
 static void chain(int n) {
@@ -306,6 +313,11 @@ int main(int argc, char **argv) {
         return 0;
     }
     setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc == 3 && strcmp(argv[1], "kette") == 0) {
+        chain(atoi(argv[2]));
+        printf(failures ? "SPAWNTEST: FEHLER (%d)\n" : "SPAWNTEST: ALLES OK\n", failures);
+        return failures != 0;
+    }
     /* The kernel self test starts programs with a bare name as argv[0]; exec needs a path. */
     char self[256];
     char here[128];
@@ -321,7 +333,7 @@ int main(int argc, char **argv) {
     descriptions();
     groups();
     scripts(self);
-    chain(400);
+    chain(CHAIN);
     printf(failures ? "SPAWNTEST: FEHLER (%d)\n" : "SPAWNTEST: ALLES OK\n", failures);
     return failures != 0;
 }

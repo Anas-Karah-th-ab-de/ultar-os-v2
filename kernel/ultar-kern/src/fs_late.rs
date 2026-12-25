@@ -58,7 +58,7 @@ pub fn own(disk: usize, p: u64) -> bool {
 
 /// The primary partitions of an MBR in sector 0 (`0x55aa`), without empty, protective (`0xee`) and
 /// extended (`0x05`, `0x0f`, `0x85`) entries.
-fn mbr(disk: usize) -> Vec<(u64, u64)> {
+pub fn mbr(disk: usize) -> Vec<(u64, u64)> {
     let Some(s) = rd(disk, 0, 1).filter(|s| s.len() >= 512 && s[510] == 0x55 && s[511] == 0xaa) else { return Vec::new() };
     mbr_entries(&s[446..510])
 }
@@ -235,6 +235,14 @@ pub fn mounted_on(disk: usize) -> bool {
     let m = MOUNTS.lock();
     let bl = BLOCK.lock();
     m.iter().filter_map(|(_, m)| disk_of(m)).any(|d| on(&bl, d, disk))
+}
+
+/// Where something of `disk` is mounted below `/media`.
+pub fn places_on(disk: usize) -> Vec<String> {
+    let m = MOUNTS.lock();
+    let bl = BLOCK.lock();
+    let there = m.iter().filter(|(p, m)| p.starts_with("/media/") && disk_of(m).is_some_and(|d| on(&bl, d, disk)));
+    there.map(|(p, _)| p.clone()).collect()
 }
 
 /// Whether the running system lies on `disk`: its root, its start partition or `/data` (also encrypted).

@@ -78,18 +78,18 @@ class Fehler(Exception):
     """A step did not do what it should."""
 
 
-def wide_words(png, box):
-    """The words of a strip of the screen (as `screen_text.words`), three times as large, English only."""
+def wide_words(png, box, times=3):
+    """The words of a strip of the screen (as `screen_text.words`), three `times` as large, English only."""
     from PIL import Image, ImageOps
     x0, y0, _, _ = box
     strip = ImageOps.autocontrast(Image.open(png).convert("L").crop(box))
-    strip.resize((strip.width * 3, strip.height * 3)).save(png + ".row.png")
+    strip.resize((strip.width * times, strip.height * times)).save(png + ".row.png")
     out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", "6", "tsv"],
                          capture_output=True, text=True, timeout=120).stdout
     found = []
     for f in (line.split("\t") for line in out.splitlines()[1:]):
         if len(f) == 12 and f[11].strip():
-            x, y, w, h = (int(v) // 3 for v in f[6:10])
+            x, y, w, h = (int(v) // times for v in f[6:10])
             found.append((f[11].strip(), (x0 + x, y0 + y, x0 + x + w, y0 + y + h), float(f[10])))
     return found
 
@@ -112,13 +112,16 @@ class Machine(vmin.Vm):
         self.qmp_path = os.path.join(self.dir, "qmp")
         shutil.copy(vmin.VARS, os.path.join(self.dir, "vars.fd"))
         kvm = os.access("/dev/kvm", os.R_OK | os.W_OK)
+        # the data disk without the host's flushes: its image was made a moment ago, and the machine's first flush would make
+        # a busy host write all its gigabytes at once (the kernel gives up a request after 10 s); what the machine wrote
+        # is there for the next one all the same
         args = ["qemu-system-x86_64", "-machine", "q35", "-accel", "kvm" if kvm else "tcg", "-cpu", "max",
                 "-m", os.environ.get("MEM", "3072"), "-smp", os.environ.get("SMP", "4"), "-display", "none",
                 "-no-reboot", "-vga", "std",
                 "-drive", f"if=pflash,format=raw,readonly=on,file={vmin.CODE}",
                 "-drive", f"if=pflash,format=raw,file={self.dir}/vars.fd",
                 "-drive", f"file={img},if=none,id=b,format=raw,snapshot=on", "-device", "virtio-blk-pci,drive=b",
-                "-drive", f"file={disk},if=none,id=c,format=raw", "-device", "virtio-blk-pci,drive=c",
+                "-drive", f"file={disk},if=none,id=c,format=raw,cache=unsafe", "-device", "virtio-blk-pci,drive=c",
                 "-netdev", f"user,id=n,{net}", "-device", "virtio-net-pci,netdev=n",
                 "-device", "qemu-xhci,id=xh", "-device", "usb-kbd,bus=xh.0", "-device", "usb-tablet,bus=xh.0",
                 "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio", *extra]
@@ -1483,9 +1486,13 @@ def plug(m, name):
     return (set(ls(m, "/media")) - set(before)).pop()
 
 
+def image_of(kind):
+    return os.path.join(os.environ["APPS_DIR"], "..", "sticks", kind + ".img")
+
+
 def outside(kind, files):
     """The pulled stick's image read on this computer: nothing to repair, and the files as they were."""
-    image = os.path.join(os.environ["APPS_DIR"], "..", "sticks", kind + ".img")
+    image = image_of(kind)
     check = ["fsck.fat", "-n", image] if kind == "fat" else ["e2fsck", "-fn", image]
     done = subprocess.run(check, capture_output=True, text=True)
     said = done.stdout + done.stderr
@@ -1511,8 +1518,9 @@ def eject_stick(m, kind):
     at = "/media/" + place
     if kind == "fat":  # (a new ext4 stick belongs to root, as on Linux)
         m.start("files")
-        m.says("dienste-dateien", [place], 20)  # (the drive service tells of it a moment after the kernel)
-        m.click_text("dienste-dateien", place)
+        # (the drive service tells of it a moment after the kernel, by the label)
+        m.says("dienste-dateien", ["FATSTICK"], 20)
+        m.click_text("dienste-dateien", "FATSTICK")
         m.pump(1)
         m.key("ctrl+shift+n")
         m.wait("the person cannot write to the stick in Files", lambda: "New folder" in ls(m, at), 20)
@@ -1556,15 +1564,68 @@ def eject_stick(m, kind):
     outside(kind, files)
     # pulled out: the app no longer offers to mount it
     m.wait("the pulled stick is still shown", lambda: not re.search(
-        f"{MOUNT}|ejected|{place}", m.read(f"dienste-{kind}-weg").split("can be")[0]), 20)
+        f"{MOUNT}|ejected|{kind.upper()}STICK", m.read(f"dienste-{kind}-weg").split("can be")[0]), 20)
     m.stop("disks")
+
+
+def format_stick(m):
+    """The whole way of “Format…”: name, file system and “Erase completely” chosen in the window, the drive written by
+    the service, back under its new name, written by the person in Files, pulled and read from outside."""
+    place = plug(m, "leer")
+    at = "/media/" + place
+    secret = "geheim-4711-" * 40
+    m.must(f"sh echo '{secret}' > {at}/geheim.txt && sync")
+    m.start("disks")
+    m.says("dienste-format", ["LEERSTICK", "Eject"], 60)  # (the drive is shown by its label)
+    m.click_word("dienste-format", "Format")
+    m.says("dienste-format-frage", ["Name of the storage", "File system", "will be deleted"], 20)
+    # the name: the field stands right below its label
+    _, png = m.picture("dienste-format-name")
+    x, y = screen_text.find(png, "Name of the storage", (0, 0, *m.size)) or m.in_rows(
+        png, lambda ws: place_of(ws, "Name of the storage")) or (0, 0)
+    m.click(x, y + 30)
+    m.key("ctrl+a")
+    m.type("neustick")
+    m.click_text("dienste-format-fs", "For Linux and Ultar")
+    m.click_text("dienste-format-art", "writes over the whole drive")
+    m.pump(0.5)
+    m.click_danger("dienste-format-los")
+    m.wait("the service does not take the drive", lambda: place not in ls(m, "/media"), 20)
+    m.says("dienste-format-laeuft", ["Formatting"], 20)
+    m.wait("the drive does not come back", lambda: place in ls(m, "/media"), 180)
+    m.says("dienste-formatiert", ["neustick", "Eject"], 30)
+    if ls(m, at) != ["lost+found"]:
+        raise Fehler(f"not empty after formatting: {ls(m, at)}")
+    said = [x for x in m.must("protokoll volumed")[1] if "volumed.formatted" in x]
+    if not said or "told" not in said[-1]:
+        raise Fehler(f"the stick did not drop its blocks itself first: {said[-1:]}")
+    m.stop("disks")
+    # the person who formatted it writes on it (its root folder is not root's)
+    m.start("files")
+    m.says("dienste-formatiert-dateien", ["neustick"], 30)
+    m.click_text("dienste-formatiert-dateien", "neustick")
+    m.pump(1)
+    m.key("ctrl+shift+n")
+    m.wait("the person cannot write to the formatted stick", lambda: "New folder" in ls(m, at), 20)
+    m.pump(0.5)
+    m.key("esc")
+    m.stop("files")
+    m.must(f"sh echo neu > {at}/neu.txt && umount {at}")
+    m.command("device_del", id="stick-leer")
+    m.pump(3)
+    outside("leer", {"neu.txt": hashlib.sha256(b"neu\n").hexdigest()})
+    with open(image_of("leer"), "rb") as f:
+        if any(b"geheim-4711" in part for part in iter(lambda: f.read(1 << 24), b"")):
+            raise Fehler("“Erase completely” left the old file on the stick")
 
 
 def drives(m):
     for kind in ("fat", "ext"):
         eject_stick(m, kind)
+    format_stick(m)
     return ("FAT and ext4 stick: written in Files (FAT), refused while a file is open, ejected, mounted again, "
-            "ejected and pulled; fsck finds nothing, the files are the same")
+            "ejected and pulled; fsck finds nothing, the files are the same. A third one formatted from the window: "
+            "named, ext4, erased completely, written by the person afterwards, nothing left of the old file")
 
 
 def modem(m, command, answer):
@@ -1733,8 +1794,8 @@ def main():
             for app, run in BEHIND.items():
                 step(m, "dienste", app, lambda: run(m))
 
-        written = [x for n in ("fat", "ext") for x in (
-            "-drive", f"if=none,id=stick-{n},format=raw,file={apps_dir}/../sticks/{n}.img")]
+        written = [x for n in ("fat", "ext", "leer") for x in (
+            "-drive", f"if=none,id=stick-{n},format=raw,discard=unmap,file={apps_dir}/../sticks/{n}.img")]
         machine("dienste", WORK_BEHIND, "/apptest", behind, " --dienste", written)
     if "laden" in parts:
         def shop(m):

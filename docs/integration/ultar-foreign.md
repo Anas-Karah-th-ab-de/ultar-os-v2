@@ -16,7 +16,7 @@ package runs outside a cell, and there is no unsafe mode.
 
 | Part | Where | What it does |
 |---|---|---|
-| Linux area | `/data/ultar/foreign/linux`, built by `tools/foreign/make-linux-runtime.sh` | Ubuntu 26.04 "resolute" minbase (24.04 "noble" only when resolute cannot be reached): apt/dpkg, GTK 3 and 4, the Qt 6 Wayland plugin, Mesa (llvmpipe), Noto fonts with Arabic, CA certificates, locales ar_SY/en_US/de_DE, a replacement `xdg-utils` (fails with a message: no bus in the cells). Never systemd, udev, an SSH server, snapd, polkit (apt pins at priority -1); no set-id program (removed at build time and by a `DPkg::Post-Invoke` hook after every dpkg run); no device node. Output: the tree, an ext4 image with its SHA-256, the unsigned component in `OUT/component` for the Store (`tools/foreign/write-component.sh`; not from a test area), and with `ULTAR_PKG_KEY` a locally signed ultar-pkg component `foreign.linux-runtime-<version>-<arch>.uap` + `.tar.gz`. |
+| Linux area | `/data/ultar/foreign/linux`, built by `tools/foreign/make-linux-runtime.sh` | Ubuntu 26.04 "resolute" minbase (24.04 "noble" only when resolute cannot be reached): apt/dpkg, GTK 3 and 4, the Qt 6 Wayland plugin, Mesa (llvmpipe), Noto fonts with Arabic, CA certificates, locales ar_SY/en_US/de_DE and Ubuntu's language packs for Arabic and German (GTK takes the direction of its windows from the Arabic one), a replacement `xdg-utils` (fails with a message: no bus in the cells). Never systemd, udev, an SSH server, snapd, polkit (apt pins at priority -1); no set-id program (removed at build time and by a `DPkg::Post-Invoke` hook after every dpkg run); no device node. Output: the tree, an ext4 image with its SHA-256, the unsigned component in `OUT/component` for the Store (`tools/foreign/write-component.sh`; not from a test area), and with `ULTAR_PKG_KEY` a locally signed ultar-pkg component `foreign.linux-runtime-<version>-<arch>.uap` + `.tar.gz`. |
 | Service | `system/core/ultar-foreign` (system core like the launcher, not `system/services`: it builds cells and needs the HAL crate `ultar-sys`, which `tools/check-layers.toml` allows the system core only), user 844, `rootfs/etc/ultar/services/foreign.toml` | Offers `foreign.*` on the bus (contract `system/core/ultar-bus/src/messages/foreign.rs`, texts `locales/foreign/{ar,en,de}.ftl`). Inspects files, installs `.deb` files after the administrator confirmed, registers each visible program with the launcher, changes and removes them. |
 | Launcher profile `app.foreign` | `system/core/ultar-launcher` (`foreign.rs`, `profile.rs`, `plan.rs`) | Kind `compat-deb`: the app's cell has the Linux area read-only (nosuid, nodev) as its root, its own user, home and `/tmp`, the Wayland bridge read-only at `/.ultar`, no bus socket. |
 | Android apps (stage P5) | component of the Linux area, built by `tools/foreign/make-android-runtime.sh` | Android Translation Layer (ATL) with ART (`art_standalone`), `bionic_translation`, wolfSSL (JNI) and OpenSL ES from pinned sources as `ultar-android-runtime_<version>_amd64.deb`, installed into the area; `/opt/ultar-android/bin/ultar-apk-run` starts an app. See "Android apps" below. |
@@ -645,9 +645,10 @@ while the person allows exactly this app. The cell stays as it is: no device nod
 * **One way in for everybody (OFFEN-PLAN 7.10):** the camera app (manifest `devices = ["camera"]`, socket
   `/run/ultar/camera/app.system`, `ULTAR_CAMERA`) and video calls (`ultar-calld`, `--allow-service 829:phone`)
   read the pictures here as well; nobody else holds the kernel right. A system app gets pictures only after the
-  person allowed it in the system dialog (`sysdialog.permission`, asked at its `camera.prepare`; "always" kept in
-  `/data/ultar/camerad/apps`, "this time" until its last stream ends). **One size at a time, nobody is
-  interrupted:** readers of the same size share the pictures; a reader of the other size is answered `busy`.
+  person allowed it in the system dialog (`sysdialog.permission`, asked at its `camera.prepare`; "always" is that
+  person's answer and kept in `/data/ultar/camerad/people/<account>/apps`, "this time" until its last stream ends).
+  **One size at a time, nobody is interrupted:** readers of the same size share the pictures; a reader of the
+  other size is answered `busy`.
 * **Protocol** (`src/proto.rs`): hello `"UCAM" 1 <mode> 0 0` (mode 0: the small picture, 320×240 on the
   Ultar kernel; 1: the full one, up to 1280×720), answer `"UCAM" 1 <status> 0 0` (0 ok, 1 denied, 2 busy,
   3 no camera, 4 failed; not 0: closed), then pictures `<length, u32 little endian> <JPEG>` at the pace
@@ -655,8 +656,8 @@ while the person allows exactly this app. The cell stays as it is: no device nod
   `0 0 0 0 <status>`. A reader that falls behind loses pictures, never a part and never the newest. At
   most 8 connections, 2 per user; no hello within 2 s, anything that is not the protocol, or a word
   after the hello: closed without an answer.
-* **Only while needed** (`docs/architecture/dienste-bei-bedarf.md`): `manual`, `wake = ["call:camera"]`,
-  `idle_stop = 30`. The one bus call `camera.prepare` is made by `ultar-foreign` when an app writes the
+* **Only while needed** (`docs/architecture/dienste-bei-bedarf.md`): `manual`,
+  `wake = ["call:camera", "topic:account.removed"]` (a removed account's answers are deleted), `idle_stop = 30`. The one bus call `camera.prepare` is made by `ultar-foreign` when an app writes the
   line `camera` **and the person allows that app** (declared, available, yes) – a refused app can
   neither start the service nor learn from this line whether a camera exists. Answers of the line:
   `ready`, `none` (allowed, but no camera), `denied`, `unavailable` (no camera service). The line is a
@@ -966,7 +967,7 @@ binds, read-only binds, remount nosuid/nodev, tmpfs, proc, `pivot_root`, `PR_SET
 own programs (`dpkg-deb`, `apt-get`, glibc, ld.so). Both service cells run; the package fields are read.
 For dpkg the integration added to the kernel: rename of an empty directory, `link`/`linkat` as a copy of a
 regular file, symbolic links and their rename on a disk by a cell holding `CELL_CHOWN` (only on its own
-writable mounts), ext4 `unlink` that removes a link as a link, fast links never freed as block pointers,
+writable mounts; an app's own links in its data: `zell-chown.md`, "Links of an app"), ext4 `unlink` that removes a link as a link, fast links never freed as block pointers,
 `ENOTEMPTY` for `rmdir` of a directory with entries.
 
 The kernel gaps that stopped `apt-get install` of a `.deb` are closed (`foreign-e2e.sh` → `FOREIGN: ALLES OK`

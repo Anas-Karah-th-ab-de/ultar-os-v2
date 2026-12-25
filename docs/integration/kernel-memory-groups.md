@@ -93,11 +93,12 @@ Directories `system`, `session`, `apps`, `cells`; `mkdir`/`rmdir` below them. Fi
 protected minimum of the dynamic rules), `memory.high` (as `memory.max`), `memory.events` (`high`, `max`, `oom_kill`),
 `pids.current`, `pids.peak`, `pids.max` (write a number or `max`), `pids.events`, `cpu.weight` (1–10000, first 100),
 `cpu.max` (`<µs>|max [<period µs>]`, first `max 100000`), `cpu.stat` (`usage_usec`, `user_usec`, `system_usec`,
-`nr_periods`, `nr_throttled`, `throttled_usec`), `cgroup.freeze`, `cgroup.kill`, `ultar.wake`
+`nr_periods`, `nr_throttled`, `throttled_usec`), `io.stat` (`0:0 rbytes=… wbytes=…`: what the disks read and wrote for the
+group and the groups below it, all disks together; empty while there was nothing; `diskstat.rs`, since 2026-12-25), `cgroup.freeze`, `cgroup.kill`, `ultar.wake`
 (`docs/architecture/adr-wecken-und-ruhe.md`), `ultar.pids.effective`, `ultar.memory.pressure`.
 Not Linux: `memory.max` below the current use → `EBUSY`; no process directly in `/`, `apps`, `cells` → `EBUSY`;
 `cpu.max` not on the four branches and not on `/` → `EINVAL`; no `cgroup.subtree_control` (the controllers are always
-on), no `memory.low`/`swap`, no IO files. A service names the keys in its `[cgroup]` table (`ultar-init.md`), an app
+on), no `memory.low`/`swap`; of the IO files only `io.stat` (nothing bounds the disks of a group: no `io.max`, `io.weight`). A service names the keys in its `[cgroup]` table (`ultar-init.md`), an app
 gets them from the launcher (`ultar-launcher.md`).
 
 ### Design
@@ -539,8 +540,10 @@ through a per-core hint (`proc::my_index`) instead of a linear search of the pro
   `memory.max`, slowed down at `memory.high`, or refused because the whole machine is short.
 * `forktest` (`fork-kopie.sh`, with and without KPTI): both directions, nested children, threads, every system call that
   writes, `mprotect`/`mremap`/`madvise`, shared and file mappings, futex, 300 children, memory short in the copy, and that
-  nothing stays charged. `spawntest`: a chain of 400 processes that each end with their parent. `stapeltest`: a call names a
-  part of the stack nobody touched.
+  nothing stays charged. `stapeltest`: a call names a part of the stack nobody touched.
+* `spawntest`: a chain of 1200 processes that each end with their parent (`PR_SET_PDEATHSIG`). The ends are nested at most 16
+  deep (`ENDING_MAX` in `proc.rs`), the rest ends when the scheduler comes to it. Without that bound 600 processes run over
+  the 128 KiB of the kernel stack and stop the machine, 400 do not (QEMU/KVM, 25.12.2026): the test takes twice as many.
 * At the end: no bad free in the page allocator, the kernel's own memory as at the start.
 
 Machines with much memory (2026-12-11, remote test on the Beelink stood in `grenztest` until its 15-minute

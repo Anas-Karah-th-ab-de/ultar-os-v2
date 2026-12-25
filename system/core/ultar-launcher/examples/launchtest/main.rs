@@ -7,11 +7,13 @@
 //! that a malicious app stays in its cell (another app's data and process,
 //! root, kernel rights, mounts, the system's files, privileged sockets,
 //! memory and processes beyond its group's limits), stop, uninstall and
-//! that a reinstalled app gets its user id back. Last line:
+//! that a reinstalled app gets its user id back; and that two people have
+//! each only their own things (`people.rs`). Last line:
 //! `LAUNCHER: ALLES OK` or `LAUNCHER: FEHLER <what>`.
 //!
 //! ```text
-//! launchtest --bin DIR --work DIR [--groups] [--helfer DIR | --gross DIR]
+//! launchtest --bin DIR --work DIR [--groups] [--helfer DIR | --gross DIR | --personen DIR]
+//! launchtest --nachsehen DIR
 //! ```
 //!
 //! `--helfer DIR`: instead of the test app, the shipped helper (`agentd.toml`) and the document
@@ -20,6 +22,9 @@
 //!
 //! `--gross DIR`: instead, a package larger than the launcher's memory group, with the services'
 //! data in DIR (`large.rs`, OFFEN-PLAN 2.4).
+//!
+//! `--personen DIR`, `--nachsehen DIR`: a change of persons that a power cut ends (`people.rs`,
+//! OFFEN-PLAN 1.6). Last line `PERSONEN: ALLES OK` or `PERSONEN: FEHLER <what>`.
 //!
 //! Runs as root. On the Ultar kernel (`tools/kern-test/launcher-e2e.sh`,
 //! `--groups`: the kernel's group tree) and on Linux.
@@ -62,8 +67,11 @@ struct Run {
     groups: bool,
     /// Where the document apps and their manifests are (`--helfer`).
     helper: Option<PathBuf>,
-    /// Where the services keep their data in the run with the large package (`--gross`).
-    large: Option<PathBuf>,
+    /// Where the services keep their data in the runs that need a disk (`--gross`,
+    /// `--personen`).
+    disk: Option<PathBuf>,
+    /// Two people change places again and again (`--personen`).
+    people: bool,
 }
 
 impl Run {
@@ -73,7 +81,7 @@ impl Run {
 
     /// What stands for `/data/ultar`.
     fn data(&self) -> PathBuf {
-        self.large.clone().unwrap_or_else(|| self.at("data"))
+        self.disk.clone().unwrap_or_else(|| self.at("data"))
     }
 
     fn moved(&self, text: &str) -> String {
@@ -293,6 +301,7 @@ mod helper;
 mod large;
 mod office_send;
 mod own;
+mod people;
 
 fn stop_init(mut init: Child) -> Result<(), String> {
     ultar_sys::cell::send_signal(init.id(), ultar_sys::cell::StopSignal::Terminate)
@@ -323,8 +332,9 @@ fn test(run: &Run) -> Result<(), String> {
     };
     let checked = Client::connect(&run.at("run/bus/system.sock"), options)
         .map_err(|e| format!("bus {e}"))
-        .and_then(|admin| match (&run.helper, &run.large) {
+        .and_then(|admin| match (&run.helper, &run.disk) {
             (Some(apps), _) => helper::all(run, &packages, &admin, apps),
+            (None, Some(_)) if run.people => people::all(run, &packages, &admin),
             (None, Some(_)) => large::all(run, &packages, &admin),
             (None, None) => checks::all(run, &packages, &admin),
         });
@@ -342,16 +352,22 @@ fn main() {
         let index = words.iter().position(|word| word == name)?;
         words.get(index + 1).map(PathBuf::from)
     };
-    let helper = value("--helfer");
-    let title = if helper.is_some() {
-        "HELFER"
-    } else {
-        "LAUNCHER"
+    if let Some(dir) = value("--nachsehen") {
+        return match people::look_after(&dir) {
+            Ok(uid) => println!("PERSONEN: ALLES OK ({uid})"),
+            Err(what) => println!("PERSONEN: FEHLER {what}"),
+        };
+    }
+    let (helper, people) = (value("--helfer"), value("--personen"));
+    let title = match (&helper, &people) {
+        (Some(_), _) => "HELFER",
+        (None, Some(_)) => "PERSONEN",
+        (None, None) => "LAUNCHER",
     };
     let (Some(bin), Some(work)) = (value("--bin"), value("--work")) else {
         println!(
             "{title}: FEHLER usage: launchtest --bin DIR --work DIR [--groups] \
-             [--helfer DIR | --gross DIR]"
+             [--helfer DIR | --gross DIR | --personen DIR]"
         );
         return;
     };
@@ -361,7 +377,8 @@ fn main() {
         work,
         groups,
         helper,
-        large: value("--gross"),
+        people: people.is_some(),
+        disk: people.or_else(|| value("--gross")),
     }) {
         Ok(()) => println!("{title}: ALLES OK"),
         Err(what) => println!("{title}: FEHLER {what}"),

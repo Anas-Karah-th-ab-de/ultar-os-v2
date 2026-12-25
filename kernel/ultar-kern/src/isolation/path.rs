@@ -24,16 +24,19 @@ pub enum PathError {
     NotDir,
     /// The directory behind a descriptor was removed, or moved out of the view.
     Gone,
+    /// A link that belongs to an app was met by somebody else (`links.rs`).
+    OfAnApp,
 }
 
 impl PathError {
-    /// Linux error number (negative): `ELOOP`, `EXDEV`, `ENOTDIR` or `ENOENT`.
+    /// Linux error number (negative): `ELOOP`, `EXDEV`, `ENOTDIR`, `ENOENT` or `EACCES`.
     pub fn errno(self) -> i64 {
         match self {
             PathError::TooManyLinks => -40,
             PathError::OtherView => -18,
             PathError::NotDir => -20,
             PathError::Gone => -2,
+            PathError::OfAnApp => -13,
         }
     }
 }
@@ -44,6 +47,8 @@ pub struct View {
     root: String,
     confined: bool,
     tag: ViewTag,
+    /// The effective user id of the process the view belongs to.
+    user: u32,
 }
 
 /// A resolved path.
@@ -67,7 +72,7 @@ pub struct Loc {
 impl View {
     /// Snapshot the view of a group.
     pub fn of(iso: &Isolation) -> View {
-        View { mnt: iso.mnt.clone(), root: iso.root.clone(), confined: iso.confined(), tag: iso.view_tag() }
+        View { mnt: iso.mnt.clone(), root: iso.root.clone(), confined: iso.confined(), tag: iso.view_tag(), user: iso.cred.euid() }
     }
 
     /// Tag of this view.
@@ -177,7 +182,10 @@ impl View {
                 break;
             }
             let here = self.locate(&parts);
-            if let Some(target) = link_at(&here) {
+            if let Some((target, owner)) = link_and_owner(&here) {
+                if !super::links::followed(owner, self.user) {
+                    return Err(PathError::OfAnApp);
+                }
                 links += 1;
                 if links > MAX_LINKS {
                     return Err(PathError::TooManyLinks);
@@ -195,19 +203,25 @@ impl View {
 
 /// Target of the symbolic link at a resolved location, without following it.
 pub fn link_at(loc: &Loc) -> Option<String> {
+    link_and_owner(loc).map(|(target, _)| target)
+}
+
+/// [`link_at`] and whose the link is, as far as that decides who follows it: one in the kernel's trees or in a
+/// tmpfs, which only its cell sees, counts as root's.
+fn link_and_owner(loc: &Loc) -> Option<(String, u32)> {
     // the device tree's `driver` links (`devices/sysfs.rs`)
     if loc.host.starts_with("/sys/bus/") || loc.host.starts_with("/sys/dev/") {
-        return crate::devices::sysfs::link(&loc.host);
+        return crate::devices::sysfs::link(&loc.host).map(|t| (t, 0));
     }
     if tmpfs::is_private(&loc.host) {
-        return tmpfs::readlink(&loc.host);
+        return tmpfs::readlink(&loc.host).map(|t| (t, 0));
     }
     // Links on ext4 are followed here in every view: ext4 alone resolves a target only inside its own file
     // system, so a link into another mount (`/etc/resolv.conf -> ../run/ultar/net/resolv.conf`, the tmpfs of
     // the network service) was "No such file" on the host (G1 14.12.2026: no name resolution at all), and a
     // confined view must not leave absolute targets to ext4 either (it would resolve them against the disk's
     // root). Resolved against the view's root, as on Linux.
-    crate::fs::disk_link(&loc.host)
+    crate::fs::disk_link(&loc.host).map(|(target, owner, _)| (target, owner))
 }
 
 /// Parent directory of an absolute normalised path.

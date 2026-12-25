@@ -201,7 +201,10 @@ fn the_file_open_in_an_app_goes_with_its_activity_when_the_person_hands_over() {
         "{outcome:?}"
     );
     w.run(0, effects);
-    let offered = incoming(&w.take(1));
+    let asked = w.take(1);
+    let draft = |e: &Effect| matches!(e, Effect::Incoming(i) if i.draft);
+    assert!(!asked.iter().any(draft), "a saved file is no draft");
+    let offered = incoming(&asked);
     assert!(pc.downloads().is_empty(), "nothing before the yes");
     let (ok, effects) = w.nodes[1].answer(offered, true, w.now);
     assert!(ok);
@@ -219,6 +222,40 @@ fn the_file_open_in_an_app_goes_with_its_activity_when_the_person_hands_over() {
     // one gesture, one file: the mesh cannot fetch it again by itself
     let (outcome, _) = w.nodes[0].send(None, w.now);
     assert_eq!(outcome, SendOutcome::NoActivity);
+}
+
+/// What an app has not saved travels as well (OFFEN-PLAN 6.4): the question on the other device
+/// says that it is a draft, nothing of it is stored there before the yes, then it opens at the
+/// place. The file here stays as it was saved.
+#[test]
+fn what_an_app_has_not_saved_goes_as_a_draft() {
+    let (phone, pc) = (launcher("draft-a", PASS), launcher("draft-b", PASS));
+    let mut w = meshed("gate-draft", &phone, &pc);
+    let saved = phone.write("documents/report.txt", b"as saved");
+    let open = phone.picked("documents/report.txt");
+    assert!(ultar_pick::offer(&phone.editor, &open).is_some());
+    let draft = ultar_pick::offer_draft(&phone.editor, "report.txt", b"as changed");
+    let mut activity = shown("report.txt", &draft.unwrap());
+    activity.uri = Some("files:///#line=3".into());
+    w.nodes[0].set_activity(Some(activity));
+    phone.arm();
+    let (_, effects) = w.nodes[0].send(None, w.now);
+    w.run(0, effects);
+    let asked = w.take(1);
+    let said = |e: &Effect| matches!(e, Effect::Incoming(i) if i.draft && i.size == Some(10));
+    assert!(asked.iter().any(said), "{asked:?}");
+    assert!(pc.downloads().is_empty(), "nothing before the yes");
+    let (_, effects) = w.nodes[1].answer(incoming(&asked), true, w.now);
+    w.run(1, effects);
+    let opened = w.take(1).into_iter().find_map(|e| match e {
+        Effect::Open { uri, .. } => uri,
+        _ => None,
+    });
+    let place = "files://downloads/report.txt#line=3";
+    assert_eq!(opened.as_deref(), Some(place));
+    let arrived = std::fs::read(pc.areas.join("downloads/report.txt"));
+    assert_eq!(arrived.unwrap(), b"as changed");
+    assert_eq!(std::fs::read(saved).unwrap(), b"as saved");
 }
 
 #[test]

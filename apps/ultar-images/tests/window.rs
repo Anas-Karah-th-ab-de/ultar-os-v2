@@ -3,100 +3,20 @@
 //! and that nothing outside the granted places is reachable.
 #![allow(clippy::unwrap_used)]
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+mod common;
+
+use common::{assert_inside, click, key, shot, size_of, trip, ui, Root, B, PHONE, WIDE};
 use ultar_i18n::Lang;
-use ultar_images::app::{Command, ImagesApp, Shown};
+use ultar_images::app::{Command, ImagesApp, Shown, WIDE_BAR};
+use ultar_images::drawing::Painter;
 use ultar_images::place::ReadError;
 use ultar_images::view::Zoom;
-use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers, PointerButton};
-use ultar_ui::paint::PaintEnv;
-use ultar_ui::tokens::{InputMode, ThemeKind};
-use ultar_ui::ui::Ui;
+use ultar_ui::event::{Event, Key, PointerButton};
+use ultar_ui::widgets::Label;
 use ultar_ui::{Point, Size};
 
-static N: AtomicU32 = AtomicU32::new(0);
-
-struct Root(PathBuf);
-
-impl Root {
-    fn new() -> Root {
-        let dir = std::env::temp_dir().join(format!(
-            "ultar-images-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("media-pictures/رحلة")).unwrap();
-        Root(dir)
-    }
-
-    fn picture(&self, rel: &str, width: u32, height: u32, colour: [u8; 3]) {
-        let path = self.0.join(rel);
-        image::RgbImage::from_pixel(width, height, image::Rgb(colour))
-            .save(path)
-            .unwrap();
-    }
-}
-
-impl Drop for Root {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn ui(lang: Lang, size: Size) -> Ui {
-    Ui::new(
-        PaintEnv::new(lang, ThemeKind::Dark),
-        InputMode::Pointer,
-        size,
-        ultar_images::i18n::translator(lang),
-    )
-    .unwrap()
-}
-
 fn open(root: &Root, uri: Option<&str>, size: Size) -> ImagesApp {
-    let mut app = ImagesApp::with(ui(Lang::En, size), root.0.clone(), uri, true).unwrap();
-    app.ui.layout();
-    app
-}
-
-fn trip() -> Root {
-    let root = Root::new();
-    root.picture("media-pictures/رحلة/b.png", 400, 200, [200, 30, 30]);
-    root.picture("media-pictures/رحلة/A.jpg", 64, 64, [30, 200, 30]);
-    root.picture("media-pictures/رحلة/c.bmp", 2000, 1000, [30, 30, 200]);
-    std::fs::write(root.0.join("media-pictures/رحلة/notes.txt"), b"x").unwrap();
-    std::fs::write(root.0.join("media-pictures/رحلة/.hidden.png"), b"x").unwrap();
-    root
-}
-
-const B: &str = "files://media-pictures/%D8%B1%D8%AD%D9%84%D8%A9/b.png";
-const WIDE: Size = Size { w: 900.0, h: 600.0 };
-
-fn click(app: &mut ImagesApp, command: Command) {
-    let node = app.button(command).unwrap_or_else(|| panic!("{command:?}"));
-    app.actions(vec![Action {
-        node,
-        kind: ActionKind::Activated,
-    }])
-    .unwrap();
-    app.ui.layout();
-}
-
-fn key(app: &mut ImagesApp, key: Key) {
-    app.key(Event::Key {
-        key,
-        modifiers: Modifiers::default(),
-    })
-    .unwrap();
-}
-
-fn size_of(app: &ImagesApp) -> (u32, u32) {
-    match app.shown() {
-        Shown::Picture(p) => (p.width, p.height),
-        other => panic!("no picture: {other:?}"),
-    }
+    common::window(root, uri, Lang::En, size)
 }
 
 #[test]
@@ -216,35 +136,23 @@ fn zoom_steps_by_buttons_wheel_and_keys() {
 #[test]
 fn the_picture_is_painted_and_every_button_lies_in_the_window() {
     let root = trip();
-    for (size, lang) in [
-        (WIDE, Lang::En),
-        (Size { w: 360.0, h: 640.0 }, Lang::Ar),
-        (Size { w: 360.0, h: 640.0 }, Lang::De),
-    ] {
-        let mut app = ImagesApp::with(ui(lang, size), root.0.clone(), Some(B), true).unwrap();
-        app.ui.layout();
-        for command in Command::ALL {
-            let node = app.button(command).unwrap_or_else(|| panic!("{command:?}"));
-            let r = app.ui.rect(node).unwrap();
-            assert!(
-                r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && r.y + r.h <= size.h + 0.5,
-                "{lang:?} {command:?} {r:?}"
-            );
-        }
-        let img = ultar_ui::snapshot::Image::from_canvas(
-            &ultar_ui::snapshot::render(&mut app.ui).unwrap(),
-        );
-        // the red of the picture is on the screen
-        let red = img
-            .rgba
-            .chunks(4)
-            .filter(|p| p[0] > 180 && p[1] < 60 && p[2] < 60)
-            .count();
-        assert!(red > 2000, "{lang:?}: {red} red pixels");
-        if let Ok(dir) = std::env::var("ULTAR_IMAGES_SHOTS") {
-            let name = format!("images-{}-{}.png", lang.code(), size.w as u32);
-            let png = img.encode_png().unwrap();
-            ultar_ui::snapshot::write_atomic(&std::path::Path::new(&dir).join(name), &png).unwrap();
+    let narrow = Size::new(WIDE_BAR, 560.0);
+    for lang in [Lang::En, Lang::De, Lang::Ar] {
+        for size in [WIDE, narrow, PHONE] {
+            let mut app = common::window(&root, Some(B), lang, size);
+            let what = format!("{lang:?} {size:?}");
+            let nodes = Command::ALL.map(|c| app.button(c));
+            assert_inside(&mut app, &nodes, &what);
+            // the name and its place in the folder stand beside them, on one line
+            let name = Some(Label::data("b.png"));
+            let tree = app.ui.a11y_tree();
+            let title = tree.iter().find(|n| n.name == name).unwrap().rect;
+            assert!(title.w > 40.0 && title.h < 40.0, "{what}: {title:?}");
+            let image = shot(&mut app, &format!("images-{}-{}", lang.code(), size.w));
+            // the red of the picture is on the screen
+            let red = image.rgba.chunks(4);
+            let red = red.filter(|p| p[0] > 180 && p[1] < 60 && p[2] < 60).count();
+            assert!(red > 2000, "{what}: {red} red pixels");
         }
     }
 }
@@ -299,7 +207,8 @@ fn what_cannot_be_shown_says_why() {
 #[test]
 fn a_picture_read_in_the_background_arrives() {
     let root = trip();
-    let mut app = ImagesApp::new(ui(Lang::En, WIDE), root.0.clone(), Some(B)).unwrap();
+    let (ui, here) = (ui(Lang::En, WIDE), Painter::default());
+    let mut app = ImagesApp::new(ui, root.0.clone(), Some(B), here).unwrap();
     assert_eq!(app.shown(), &Shown::Loading);
     let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while app.shown() == &Shown::Loading {
@@ -327,7 +236,7 @@ fn animation(n: u8, repeat: image::codecs::gif::Repeat) -> Vec<u8> {
 
 fn redness(app: &ImagesApp) -> u8 {
     match app.shown() {
-        Shown::Picture(p) => p.rgba[0],
+        Shown::Picture(p) => p.pixel(0, 0)[0],
         other => panic!("{other:?}"),
     }
 }

@@ -563,7 +563,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         // test kernels only (ULTAR_TEST_FEHLER, testfehler.rs): faults on purpose
         "testfehler" if crate::testfehler::AN => {
             if !crate::testfehler::geraet(&args) && !crate::testfehler::ausloesen(args.first().copied().unwrap_or("")) {
-                kprintln!("testfehler panik|kstapel|wachhund|schleife|stand|xhci|stumm <vvvv:dddd>|steckplatz <n>|geraet <vvvv:dddd> toetet|mitten|haengt|unsinn|dma-weg|domaene");
+                kprintln!("testfehler panik|kstapel|kstapel-aufruf|wachhund|schleife|stand|xhci|stumm <vvvv:dddd>|steckplatz <n>|geraet <vvvv:dddd> toetet|mitten|haengt|unsinn|dma-weg|domaene");
             }
         }
         "neustart" | "reboot" => {

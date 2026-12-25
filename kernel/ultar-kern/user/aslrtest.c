@@ -2,7 +2,8 @@
  *
  * Starts itself N times anew (fork + execve) and compares where each start put the program (PIE), the main
  * stack, the mmap area and the heap (break): every kind must differ between starts. A fork keeps the layout
- * of its parent (the child runs the same memory), and /proc/self/maps names the stack where it lies.
+ * of its parent (the child runs the same memory), and /proc/self/maps names the stack where it lies. The
+ * guard page below the kernel stack holds, before and after the first page below 2 GiB.
  * Built as a static PIE, so the program itself is relocated.
  * Ends with "ASLRTEST: ALLES OK" or "ASLRTEST: FEHLER". */
 #define _GNU_SOURCE
@@ -44,6 +45,18 @@ static int stack_named(unsigned long sp) {
     }
     fclose(f);
     return found;
+}
+
+/* whether the guard page below the kernel stack of this thread holds in the tables its system calls run with; 1 also
+ * where nothing tells it (Linux) */
+static int kernel_stack_guarded(void) {
+    FILE *f = fopen("/proc/ultar/sicherheit", "r");
+    if (!f) return 1;
+    char line[256];
+    int ok = 0;
+    while (fgets(line, sizeof line, f)) ok |= !strcmp(line, "kernstapel schutzseite gilt\n");
+    fclose(f);
+    return ok;
 }
 
 int main(int argc, char **argv) {
@@ -106,6 +119,13 @@ int main(int argc, char **argv) {
         waitpid(c, 0, 0);
         check("fork behält die Lage des Elternprozesses", same);
     }
+    /* below 2 GiB this program (PIE) uses the kernel's own page directories until it has a page there; then it gets
+     * copies, and those must keep the guard page below the kernel stack (paging/guard.rs) */
+    int before = kernel_stack_guarded();
+    char *low = mmap((void *)0x8000000, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    if (low != MAP_FAILED) *(volatile char *)low = 1;
+    check("Schutzseite unter dem Kernstapel gilt im Systemaufruf", before);
+    check("sie gilt auch nach der ersten Seite unter 2 GiB", low != MAP_FAILED && kernel_stack_guarded());
     printf("ASLRTEST: %s\n", fails ? "FEHLER" : "ALLES OK");
     return fails != 0;
 }

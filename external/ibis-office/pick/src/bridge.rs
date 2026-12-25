@@ -188,7 +188,7 @@ fn format_of(name: &str, formats: &[Format]) -> Option<usize> {
 
 /// The `files://` place of the folder `folder` (the documents, when it is no folder below a
 /// root) and the name `name` in it.
-fn address(roots: &Roots, folder: Option<&Path>, name: &str) -> String {
+pub(crate) fn address(roots: &Roots, folder: Option<&Path>, name: &str) -> String {
     let loc = folder.and_then(|f| roots.locate(f));
     let mut parts: Vec<&str> = match &loc {
         Some(Loc { root, parts }) => (roots.all().get(*root).map(|r| r.name.as_str()))

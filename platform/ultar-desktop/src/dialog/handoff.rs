@@ -74,6 +74,11 @@ fn offered(view: &mut View, root: NodeId, p: &AskHandoff, tr: &Translator) -> Re
         .add(column, Text::new(Label::data(&what)).spec(strong))?;
     let line = Text::new(Label::data(&detail(p, tr))).spec(SMALL);
     view.ui.add(column, line.color(ColorRole::TextMuted))?;
+    if p.draft {
+        let who = p.from_name.chars().take(64).collect::<String>();
+        let unsaved = Label::key_with("dialog.handoff.draft", &[("name", &who)]);
+        view.ui.add(column, Text::new(unsaved).spec(SMALL))?;
+    }
     Ok(())
 }
 
@@ -222,6 +227,7 @@ mod tests {
             app: "editor".into(),
             size: Some(1_200_000),
             stage: ultar_bus::messages::mesh::Stage::State,
+            draft: false,
         })
     }
 

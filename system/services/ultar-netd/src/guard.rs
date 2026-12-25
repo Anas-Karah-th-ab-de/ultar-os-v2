@@ -1,7 +1,8 @@
 //! The person's rules as the kernel holds them (OFFEN-PLAN 8.2b, N5 and N6): one line per card that is
-//! a stranger's network, one per app that may not use every card. They depend on which network is
-//! behind which card now, so they are worked out again after every change and compared with what the
-//! kernel has; this service is the only one that writes them.
+//! a stranger's network, one per app that may not use every card, and the ports the guests of a
+//! hotspot need ([`crate::hotspot`]). They depend on which network is behind which card now, so they
+//! are worked out again after every change and compared with what the kernel has; this service is the
+//! only one that writes them.
 
 use std::path::PathBuf;
 use ultar_bus::messages::net::{AppNetworks, NetworkId};
@@ -69,12 +70,29 @@ pub fn lines<'a>(
     v
 }
 
+/// `karte <name> nimmt …`: a port that is open on this card alone. A card has as many as it needs.
+fn takes(line: &str) -> bool {
+    line.starts_with("karte ") && line.split(' ').nth(2) == Some("nimmt")
+}
+
+/// The ports open on single cards: a card with one too many gets its list anew.
+fn ports(has: &[&str], wanted: &[&str]) -> Vec<String> {
+    let card = |l: &str| l.split(' ').nth(1).unwrap_or_default().to_owned();
+    let mut spare: Vec<String> = has.iter().filter(|l| !wanted.contains(l)).map(|l| card(l)).collect();
+    spare.dedup();
+    let new = wanted.iter().filter(|w| !has.contains(w) || spare.contains(&card(w)));
+    let close = spare.iter().map(|c| format!("karte {c} nimmt nichts"));
+    close.chain(new.map(|w| (*w).to_owned())).collect()
+}
+
 /// What to write so that a kernel that shows `text` has the lines `wanted` and no other of their
 /// kind: first what narrows, then what opens.
 pub fn difference(text: &str, wanted: &[String]) -> Vec<String> {
-    let has: Vec<&str> = text.lines().map(str::trim).collect();
+    let (had, has): (Vec<&str>, Vec<&str>) = text.lines().map(str::trim).partition(|l| takes(l));
+    let (take, wanted): (Vec<&str>, Vec<&str>) =
+        wanted.iter().map(String::as_str).partition(|l| takes(l));
     let subject = |l: &str| l.splitn(3, ' ').take(2).collect::<Vec<_>>().join(" ");
-    let new = wanted.iter().filter(|w| !has.contains(&w.as_str()));
+    let new = wanted.iter().filter(|w| !has.contains(w));
     let gone = has.iter().filter_map(|l| {
         let end = match l.split(' ').next()? {
             "karte" => "offen",
@@ -84,7 +102,8 @@ pub fn difference(text: &str, wanted: &[String]) -> Vec<String> {
         let s = subject(l);
         (!wanted.iter().any(|w| subject(w) == s)).then(|| format!("{s} {end}"))
     });
-    new.cloned().chain(gone).collect()
+    let new = new.map(|w| (*w).to_owned());
+    new.chain(gone).chain(ports(&had, &take)).collect()
 }
 
 /// The kernel's rule file.
@@ -178,6 +197,24 @@ mod tests {
             ["karte eth1 zu", "nutzer 7 nur eth0,wlan0", "karte wlan0 offen", "nutzer 8 frei"]
         );
         assert_eq!(difference("standard: alles zu\n", &[]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_ports_of_a_card_with_guests_come_and_go() {
+        let all = ["karte eth1 nimmt udp 67 nutzer 826", "karte eth1 nimmt tcp 53 nutzer 826"];
+        let want = |l: &[&str]| l.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let empty = "standard: alles zu\nkarte eth1 zu\n";
+        let both = want(&["karte eth1 zu", all[0], all[1]]);
+        assert_eq!(difference(empty, &both), all);
+        let has = format!("{empty}{}\n{}\nping aus\n", all[0], all[1]);
+        assert!(difference(&has, &both).is_empty());
+        // one of another user, or of a card without guests now: the card begins anew
+        let old = format!("{empty}karte eth1 nimmt udp 67 nutzer 1\n{}\n", all[1]);
+        assert_eq!(difference(&old, &both), ["karte eth1 nimmt nichts", all[0], all[1]]);
+        assert_eq!(difference(&has, &want(&["karte eth1 zu"])), ["karte eth1 nimmt nichts"]);
+        let moved = want(&["karte eth1 zu", "karte eth2 nimmt udp 67 nutzer 826"]);
+        let lines = ["karte eth1 nimmt nichts", "karte eth2 nimmt udp 67 nutzer 826"];
+        assert_eq!(difference(&has, &moved), lines);
     }
 
     #[test]

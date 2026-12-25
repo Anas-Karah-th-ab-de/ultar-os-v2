@@ -244,14 +244,12 @@ fn replace(path: &Path, data: &[u8]) -> Result<(), VaultError> {
 /// A password of [`MADE`] characters with letters of both sizes, digits and signs; `None`
 /// when the system gives no random numbers.
 pub fn made() -> Option<Zeroizing<String>> {
-    use std::io::Read;
-    let mut source = std::fs::File::open("/dev/urandom").ok()?;
-    let mut below = |n: usize| {
+    let below = |n: usize| {
         // without the bytes that would make some characters likelier than others
         let end = 256 - 256 % n;
         let mut byte = [0u8];
         loop {
-            source.read_exact(&mut byte).ok()?;
+            getrandom::getrandom(&mut byte).ok()?;
             if usize::from(byte[0]) < end {
                 return Some(usize::from(byte[0]) % n);
             }

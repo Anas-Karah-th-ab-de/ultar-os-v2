@@ -174,7 +174,9 @@ subscribe = ["update.progress", "notify.invoked", "media.command", "media.there"
 identity  = "system.calld"
 register  = ["call"]
 publish   = ["call.state", "call.picture", "call.mesh"]
-subscribe = ["modem.state", "account.state", "settings.changed", "mesh.state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio"]
+subscribe = ["modem.state", "account.state", "settings.changed", "mesh.state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio",
+             # whose list of calls, blocked numbers and ringing count (OFFEN-PLAN 1.6)
+             "session.state", "account.removed"]
 # The account service proves and signs with the device key for calls (the key never leaves it)
 # and hands out the relay's credentials; only this service may ask. `settings.get` reads
 # `emergency.number` for `call.emergency` and `notifications.do_not_disturb` (a ringing call
@@ -295,7 +297,8 @@ publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
 # The settings about notifications of the person in front (`notifications.*`, read here only,
 # again once settings.person says they are theirs) and the sound of a new one (audio.play: the
 # class of prompts).
-subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person"]
+subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person",
+             "account.removed"]
 call      = ["mesh.note_mirror", "settings.list", "settings.get", "audio.play"]
 
 # Calendar service (822): offers `calendar`, follows who is in front and that person's time zone
@@ -422,7 +425,8 @@ register  = ["ocr"]
 [[rule]]
 identity  = "system.netd"
 register  = ["net", "vpn"]
-publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in", "net.wifi_cards"]
+publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in", "net.wifi_cards",
+             "net.hotspot"]
 subscribe = ["vpn.state", "settings.changed", "power.state"]
 call      = ["settings.get"]
 
@@ -517,9 +521,11 @@ publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_
 # one that is received (launcher.file_send, file_receive, file_keep; launcher.files marks
 # the one identity that may ask). The right to pass the descriptor is the launcher's, not
 # the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
-call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked"]
+# launcher.resolve: which app opens a document here that the person went on with in an app this
+# device lacks (the phone's word processor, Ultar Office on the computer).
+call      = ["launcher.list", "launcher.start", "launcher.resolve", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked"]
 # session.state: what came in from a person's apps, or for them, is not the next one's (OFFEN-PLAN 1.6)
-subscribe = ["llm.state", "session.state"]
+subscribe = ["llm.state", "session.state", "account.removed"]
 
 # The language model's bus face (835): offers `llm` (state and one answer per call).
 [[rule]]
@@ -582,7 +588,7 @@ register  = ["agent"]
 publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
 # session.state: whose notes, flows and settings count (the person in front, OFFEN-PLAN 5.3a);
 # settings.person: whose values the settings are – what the person before allowed counts for nobody else
-subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "settings.person", "session.state", "account.removed",
+subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "settings.person", "session.state",
              "net.state", "bluetooth.state", "audio.state", "power.state", "power.actions"]
 call      = ["capture.text", "capture.look", "capture.focus", "capture.tree", "capture.at", "capture.region", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
              "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.complete_stream", "llm.see", "llm.cancel", "llmcloud.complete",
@@ -721,6 +727,11 @@ publish   = ["lock.state"]
 identity  = "system.agentd"
 subscribe = ["lock.state"]
 
+# The notes, flows and habits of a removed account are deleted.
+[[rule]]
+identity  = "system.agentd"
+subscribe = ["account.removed"]
+
 # Flows of the helper that start by themselves (OFFEN-PLAN 5.10, decision of the owner
 # 21.12.2026): a new message (`notify.posted`, only its kind is used – never its words), a
 # drive put in (`volumes.state`), a new file in a folder the person chose (`folders.added`, the
@@ -746,6 +757,20 @@ register = ["eap"]
 [[rule]]
 identity = "system.netd"
 call     = ["eap.begin", "eap.packet", "eap.end"]
+
+# The test mode for one's own applications (ultar-apptestd, OFFEN-PLAN 5.16): it asks an
+# administrator before anything goes out. Only Settings and the helper start a test, stop it and
+# read what was found; never an app or a paired device.
+[[rule]]
+identity  = "system.apptestd"
+register  = ["apptest"]
+publish   = ["apptest.state"]
+call      = ["sysdialog.authenticate"]
+subscribe = ["session.state", "account.removed"]
+
+[[rule]]
+identity  = "system.agentd"
+call      = ["apptest.start", "apptest.report"]
 
 # Folder watch (ultar-folderwatch): watches folders the person chose (Settings asks, with the
 # path Files answered) and tells only the folder's id; only the helper follows it.
@@ -890,12 +915,15 @@ publish   = ["shell.ask_about"]
 [[rule]]
 # apps/ultar-media/ultar-app.toml
 identity  = "app.media"
-call      = ["audio.play"]
+call      = ["launcher.file_offer", "audio.play"]
+pass_fd   = ["launcher.file_offer"]
 
 [[rule]]
 # external/ibis-office/host/ultar-app.toml
 identity  = "app.office-suite"
 register  = ["office"]
+call      = ["launcher.file_offer"]
+pass_fd   = ["launcher.file_offer"]
 
 [[rule]]
 # apps/ultar-pdf/ultar-app.toml
@@ -924,11 +952,11 @@ identity  = "app.settings"
 subscribe = ["security.state", "settings.changed", "settings.pending", "settings.pending_resolved",
              "settings.write_state", "reader.state", "devices.capabilities", "devices.driver_state",
              "modem.summary", "display.outputs", "audio.state", "power.state", "audio.level", "net.wifi",
-             "net.wifi_cards", "net.ipv6", "net.wired_sign_in", "vpn.state", "net.state", "bluetooth.state",
-             "net.ipv4_trial", "account.users", "account.state", "launcher.locales", "launcher.opening",
-             "foreign.changed", "foreign.progress", "agent.reach", "agent.activity", "voice.state",
-             "llmcloud.state", "agent.state", "model.state", "ssh.state", "mesh.state",
-             "mesh.handoff_progress"]
+             "net.wifi_cards", "net.hotspot", "net.ipv6", "net.wired_sign_in", "vpn.state", "net.state",
+             "bluetooth.state", "net.ipv4_trial", "account.users", "account.state", "launcher.locales",
+             "launcher.opening", "foreign.changed", "foreign.progress", "agent.reach", "agent.activity",
+             "voice.state", "llmcloud.state", "agent.state", "model.state", "ssh.state", "mesh.state",
+             "mesh.handoff_progress", "apptest.state"]
 call      = ["settings.history", "settings.undo", "settings.list", "settings.get", "settings.set",
              "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback",
              "devices.rescan", "update.offline", "update.apply", "devices.identity", "modem.imei",
@@ -943,11 +971,12 @@ call      = ["settings.history", "settings.undo", "settings.list", "settings.get
              "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "net.join_hidden",
              "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4",
              "net.rules", "net.set_rule", "net.app_rules", "net.set_app_rule", "net.rates", "net.leave",
-             "net.set_ipv6", "net.join_sign_in", "net.set_wired_sign_in", "account.status", "account.sign_in",
-             "account.sign_out", "account.create", "account.set_server", "account.set_service",
-             "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove",
-             "account.users_list", "account.user_create", "account.user_rename", "account.user_picture",
-             "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove",
+             "net.set_hotspot", "net.hotspot_password", "net.set_ipv6", "net.join_sign_in",
+             "net.set_wired_sign_in", "account.status", "account.sign_in", "account.sign_out",
+             "account.create", "account.set_server", "account.set_service", "account.change_password",
+             "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list",
+             "account.user_create", "account.user_rename", "account.user_picture", "account.user_password",
+             "account.user_kind", "account.user_auto_login", "account.user_remove",
              "account.user_picture_get", "launcher.list", "launcher.permissions", "launcher.revoke",
              "launcher.candidates", "launcher.rests", "volumes.usage", "launcher.start",
              "launcher.take_opening", "launcher.pick_place", "foreign.list", "foreign.set_choices",
@@ -956,7 +985,8 @@ call      = ["settings.history", "settings.undo", "settings.list", "settings.get
              "agent.undo", "folders.watch", "folders.unwatch", "agent.flows", "agent.flow_put",
              "agent.flow_switch", "agent.flow_delete", "agent.clear_activity", "llmcloud.set_key",
              "llmcloud.clear_key", "llmcloud.configure", "llmcloud.set_limits", "model.install",
-             "model.remove", "model.scan", "mesh.*", "ssh.keys", "ssh.add_key", "ssh.remove_key"]
+             "model.remove", "model.scan", "mesh.*", "ssh.keys", "ssh.add_key", "ssh.remove_key",
+             "apptest.start", "apptest.stop", "apptest.report"]
 
 [[rule]]
 # apps/ultar-sheet/ultar-app.toml

@@ -272,10 +272,10 @@ fn find_replace_with_arabic_folding_and_one_undo() {
     chord(&mut app, 'f');
     assert_eq!(app.ask, Some(Ask::Find));
     app.ui
-        .set_text(app.nodes.find_field.unwrap(), "ONE")
+        .set_text(app.nodes.find.field.unwrap(), "ONE")
         .unwrap();
     app.ui
-        .set_text(app.nodes.replace_field.unwrap(), "three")
+        .set_text(app.nodes.find.replace_field.unwrap(), "three")
         .unwrap();
     {
         let n = app.nodes.ok.unwrap();
@@ -284,12 +284,12 @@ fn find_replace_with_arabic_folding_and_one_undo() {
     assert_eq!(app.find.hits.len(), 2, "case-insensitive by default");
     assert_eq!(app.doc.selected_text(), "one");
     {
-        let n = app.nodes.replace_all.unwrap();
+        let n = app.nodes.find.replace_all.unwrap();
         click(&mut app, n);
     }
     assert_eq!(text(&app, 0), "three two three");
     app.ui
-        .set_text(app.nodes.find_field.unwrap(), "احمد")
+        .set_text(app.nodes.find.field.unwrap(), "احمد")
         .unwrap();
     {
         let n = app.nodes.ok.unwrap();

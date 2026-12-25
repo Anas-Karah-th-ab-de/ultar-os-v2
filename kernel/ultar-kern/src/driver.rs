@@ -68,6 +68,16 @@ pub trait BlockDev: Send {
     fn flush(&mut self) -> Result<()> {
         Err("no cache flush".into())
     }
+    /// Most sectors one [`discard`](BlockDev::discard) names; 0: the device has no such command. May ask the device.
+    fn discards(&mut self) -> u64 {
+        0
+    }
+    /// Tells the device that the `count` sectors from `lba` on hold nothing any more (a stick: UNMAP, a card:
+    /// erase): it may use them as it likes, and what is read there afterwards is anything. A hint - who needs the
+    /// old content gone writes over it as well.
+    fn discard(&mut self, _lba: u64, _count: u64) -> Result<()> {
+        Err("no discard".into())
+    }
     /// An encrypted view of a partition of another device (`crypt.rs`): its sectors are read
     /// and written only through [`read_dev`], [`write_dev`] and [`flush_dev`].
     fn mapping(&self) -> Option<alloc::sync::Arc<crate::crypt::Mapping>> {

@@ -7,6 +7,7 @@
 //! sign-in through the credential store, notification buttons back to their sender
 //! only, calendar events of the person in front, the honest "no device" of the audio
 //! service and of sleep where the machine has none, a killed service restarted by init,
+//! the task service woken by the task manager's question with the load of every processor,
 //! signing out, and power off through `init.power` (every service ends with code 0). On the
 //! Ultar kernel also: no root process beyond the test and init, and every service with the user,
 //! rights and system call filter of its file (`/proc/ultar/rechte`).
@@ -23,6 +24,10 @@
 mod cable;
 #[path = "helper.rs"]
 mod helper;
+#[path = "launcher.rs"]
+mod launcher;
+#[path = "load.rs"]
+mod load;
 #[path = "nets.rs"]
 mod nets;
 #[path = "rechte.rs"]
@@ -31,6 +36,8 @@ mod rechte;
 mod setup;
 #[path = "steps.rs"]
 mod steps;
+#[path = "test_mode.rs"]
+mod test_mode;
 
 use setup::Run;
 use std::process::Command;

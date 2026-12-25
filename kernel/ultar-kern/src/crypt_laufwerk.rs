@@ -254,12 +254,15 @@ pub fn text() -> String {
     })
 }
 
-/// `auf <name> <offset> <block> <key in hex>`: opens the volume and mounts what is in it.
+/// `auf <name> <offset> <block> <key in hex>`: opens the volume and mounts what is in it. `zu <name>`: closes it.
 pub fn control(text: &str) -> core::result::Result<(), i64> {
     if crate::cred::current().euid() != VOLUMED_ID {
         return Err(-EACCES);
     }
     let words: Vec<&str> = text.split_ascii_whitespace().collect();
+    if let ["zu", name] = words[..] {
+        return crate::heap::kernel(|| shut(name));
+    }
     let ["auf", name, off, block, hex] = words[..] else { return Err(-EINVAL) };
     let (off, block): (u64, u64) = (off.parse().map_err(|_| -EINVAL)?, block.parse().map_err(|_| -EINVAL)?);
     if off % SECTOR != 0 || !matches!(block, 512 | 4096) || !matches!(hex.len(), 64 | 128) {
@@ -279,6 +282,16 @@ pub fn control(text: &str) -> core::result::Result<(), i64> {
     let xts = xts.ok_or(-EINVAL)?;
     // the view, its place in the list and the mounts outlive the caller: kernel memory
     crate::heap::kernel(|| open(name, off / SECTOR, block / SECTOR, xts))
+}
+
+/// Whoever opened the volume leaves: everything mounted of it is unmounted as by `umount`, and with the last mount its
+/// key is overwritten ([`settle`]). `EBUSY`: one of its files is open, and it stays open.
+fn shut(name: &str) -> core::result::Result<(), i64> {
+    let index = DRIVES.lock().iter().find(|d| d.name == name).ok_or(-ENOENT)?.open.as_ref().map(|o| o.0);
+    for at in index.map(crate::fs::fs_late::places_on).unwrap_or_default() {
+        crate::fs::fs_late::unmount(&at)?;
+    }
+    Ok(())
 }
 
 fn open(name: &str, skip: u64, step: u64, xts: Xts) -> core::result::Result<(), i64> {

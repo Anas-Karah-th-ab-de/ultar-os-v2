@@ -138,7 +138,8 @@ fn the_picture_is_printed_as_it_is_turned() {
         press(&mut app, Key::Char('r'), false);
         let more = app.button(Command::More).unwrap();
         click(&mut app, more);
-        press(&mut app, Key::Home, false);
+        // the last one of the menu
+        press(&mut app, Key::End, false);
         press(&mut app, Key::Enter, false);
         assert!(app.printing().0, "from the menu");
         until(&mut app, "the printers", |a| !a.printing().1);

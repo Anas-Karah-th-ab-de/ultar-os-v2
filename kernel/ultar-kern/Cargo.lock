@@ -617,6 +617,7 @@ dependencies = [
  "ultar-krypto-ni",
  "ultar-loader",
  "ultar-lvm",
+ "ultar-nat",
  "ultar-ntfs",
  "ultar-pcie",
  "ultar-ringe",
@@ -650,6 +651,13 @@ dependencies = [
 [[package]]
 name = "ultar-lvm"
 version = "0.9.8"
+
+[[package]]
+name = "ultar-nat"
+version = "0.9.8"
+dependencies = [
+ "ultar-tcp",
+]
 
 [[package]]
 name = "ultar-ntfs"

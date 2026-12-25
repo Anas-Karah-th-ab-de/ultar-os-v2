@@ -107,8 +107,11 @@ fn main() -> ExitCode {
             Some(&"person") => (PERSON, FILES),
             _ => (VOLUMED, VOLUMED),
         };
-        let mut again = Command::new("/proc/self/exe");
-        let failed = again.args(&all).uid(uid).gid(gid).exec();
+        let program = std::env::current_exe().unwrap_or_default();
+        let failed = (Command::new(program).args(&all))
+            .uid(uid)
+            .gid(gid)
+            .exec();
         println!("PLATTEN: {failed}");
         return ExitCode::FAILURE;
     }
