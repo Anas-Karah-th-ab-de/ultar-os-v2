@@ -238,7 +238,7 @@ Every app and every catalogue is signed; what does not match or is revoked is re
 ## app-browser · Browser
 <!-- such: browser, internet, web page, website, surf, tab, tabs, private, incognito browser, download, search engine, history, bookmarks -->
 
-Type an address or a search term into the address field. Back, Forward, Reload and Stop are in the bar. Ctrl+T opens a tab, Ctrl+W closes it, Ctrl+Tab switches; a middle click closes a tab.
+Type an address or a search term into the address field. Back, Forward, Reload and Stop are in the bar. In a narrow window and on a phone only Back is there; everything else is in the menu beside it (three dots). Ctrl+T opens a tab, Ctrl+W closes it, Ctrl+Tab switches; a middle click closes a tab. When not all tabs have room, the arrow beside them shows the whole list.
 
 - Private mode: nothing is kept in the history; permissions you grant last only until closing.
 - The shield icon shows the protection and permissions of the page. If a page wants camera, microphone or location, the system asks in its own window.
