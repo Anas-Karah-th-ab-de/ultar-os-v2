@@ -207,6 +207,12 @@ pub fn own(ip: [u8; 4]) -> bool {
     crate::dhcp::configs().iter().any(|i| i.1.ip == ip)
 }
 
+/// Hängt `ip` am Netz einer der Karten? Was um dieses Gerät herum steht, ist sein eigenes Netz, auch mit
+/// öffentlichen Adressen (Hochschule, Büro); eine Karte ohne Netzmaske umfasst niemanden.
+pub fn around(ip: [u8; 4]) -> bool {
+    crate::dhcp::configs().iter().any(|(_, c, _)| c.mask != [0; 4] && crate::net::same_net(*c, ip))
+}
+
 /// Ist `ip` die Rundruf-Adresse des Netzes einer der Karten?
 pub fn broadcast(ip: [u8; 4]) -> bool {
     crate::dhcp::configs().iter().any(|(_, c, _)| masked(c.ip, c.mask) == masked(ip, c.mask) && ip == [ip[0] | !c.mask[0], ip[1] | !c.mask[1], ip[2] | !c.mask[2], ip[3] | !c.mask[3]])

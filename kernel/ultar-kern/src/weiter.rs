@@ -65,8 +65,11 @@ fn port_to(h: &Kopf, p: &[u8]) -> u16 {
 pub fn for_us(n: usize, h: &Kopf, p: &[u8]) -> bool {
     let (from, to) = (h.quelle, h.ziel);
     if !karten::guests(n) {
+        // what is for somebody else is nothing this device answers (before 25.12.2026 it did); a card
+        // without an address takes what comes
+        let ours = || route::own(to) || to[0] >= 224 || route::broadcast(to) || crate::dhcp::if_config(n).is_none();
         let shared = || karten::inside() != Cards::NONE;
-        return crate::firewall::von_karte(from, to) && !(shared() && route::own(to) && back(n, p));
+        return crate::firewall::von_karte(from, to) && ours() && !(shared() && route::own(to) && back(n, p));
     }
     // who has no address yet asks for one: the only packet with nobody as its sender
     if from == [0; 4] && to == [255; 4] && h.proto == UDP && port_to(h, p) == 67 {

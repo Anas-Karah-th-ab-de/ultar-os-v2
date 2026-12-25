@@ -464,7 +464,7 @@ rot = '(EAP-KABEL: FEHLER|FAIL  EAP-E2E)'
 tor = ["ZELL-NETZ"]
 fehler = "a cell that may only reach the internet reaches the local network"
 datei = "kernel/ultar-kern/src/isolation/net.rs"
-alt = 'if own || is_local_network(ip) && !(self.guard == Guard::Lan && is_lan(ip)) {'
+alt = 'if own || (around || is_local_network(ip)) && !(self.guard == Guard::Lan && (around || is_lan(ip))) {'
 neu = 'if own || is_local_network(ip) && !is_lan(ip) {'
 rot = 'FEHLER'
 
