@@ -45,6 +45,8 @@ pub struct ShellSession {
     pub(super) hide: super::panel_hide::PanelHide,
     /// The recording marks the shell reported (`Request::SensorMarks`, `marks.rs`).
     pub(super) sensors: ultar_surface::proto::Sensors,
+    /// Places that wait for a window of their app (`places.rs`).
+    pub(super) expected: Vec<super::places::Expected>,
 }
 
 impl ShellSession {

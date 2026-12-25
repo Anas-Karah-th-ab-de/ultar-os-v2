@@ -74,6 +74,7 @@
 //! | `pdf.look`, `sheet.look`, `sheet.change`, `doc.look`, `doc.change` | call | – | the document apps' programs with `--helper`, asked by the helper (see [`doc_actions`]) |
 //! | `docsign.sign_pdf` | call | – | document signing service (`ultar-docsignd`, see [`docsign`]) |
 //! | `sysdialog.doc_sign` | call | – | `ultar-sysdialog`, asked by the document signing service |
+//! | `shell.places` / `arrange` | calls | - | desktop shell; only the helper asks where the windows stand and puts them there again ([`shell_places`]) |
 //! | `shell.ask_about` | topic | no | the handbook app (`ultar-manual`); the shell opens the helper with a question about the section ([`shell`]) |
 //! | `sysdialog.memory_forget` | call | – | `ultar-sysdialog`, asked by Settings before it forgets what the helper keeps ([`agent_memory`]) |
 //! | `print.printers` / `add` / `remove` / `print` | calls | – | print service (`ultar-printd`, see [`print`]) |
@@ -219,6 +220,7 @@ mod settings_access;
 mod settings_ext;
 pub mod settings_history;
 pub mod shell;
+pub mod shell_places;
 pub mod ssh;
 pub mod store;
 pub mod sysdialog;
@@ -266,6 +268,8 @@ mod tests {
     #[test]
     fn the_reports_for_the_light_sleep_have_valid_names() {
         check_topic::<super::shell::ShellWindows>();
+        check_call::<super::shell_places::Places>();
+        check_call::<super::shell_places::Arrange>();
         check_topic::<super::audio::AudioStreams>();
     }
 

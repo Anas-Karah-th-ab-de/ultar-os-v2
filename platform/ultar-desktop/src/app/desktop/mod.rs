@@ -10,6 +10,7 @@ pub mod link;
 mod locales;
 mod mesh_toasts;
 mod panels;
+mod places;
 mod relaunch;
 mod signs;
 mod slow;
@@ -250,6 +251,7 @@ impl DesktopApp {
             self.event(event)?;
         }
         self.link.iter_mut().for_each(Link::keep_told);
+        self.serve_places();
         self.poll_bus()?;
         self.scan_desk_folder()?;
         self.scan_files()?;
@@ -479,6 +481,10 @@ impl DesktopApp {
             Event::WindowsChanged { windows } => {
                 self.link.iter_mut().for_each(|l| l.show(&windows));
                 self.shell.on_windows(windows)
+            }
+            Event::Places(places) => {
+                self.link.iter_mut().for_each(|l| l.door.answer(places.clone()));
+                Outcome::none()
             }
             Event::Workspaces { current, count } => {
                 d.overview.workspaces = Some((current, count));

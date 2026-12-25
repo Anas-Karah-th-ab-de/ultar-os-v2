@@ -68,6 +68,8 @@ impl State {
         if let Some(i) = self.window_index(key) {
             if self.session.shell.phone.on && !secure {
                 self.phone_window(i);
+            } else {
+                self.put_expected(i);
             }
         }
     }
@@ -112,6 +114,8 @@ impl State {
                 fw,
                 fh,
             )
+        } else if let Some(wish) = self.windows[i].place.wish {
+            self.kept_frame(key, wish)
         } else {
             wm::place_new(work, w, h - own, TITLEBAR, i)
         };

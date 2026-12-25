@@ -7,7 +7,7 @@ use super::helper::area_icon;
 use super::{Target, View};
 use crate::model::helper::{verdict, Helper, Live, Turn};
 use ultar_bus::messages::agent::{Step, StepOutcome};
-use ultar_bus::messages::agent_words::parts;
+use ultar_bus::messages::agent_words::{parts, words_of};
 use ultar_bus::{Text as BusText, TextArg};
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
@@ -142,6 +142,10 @@ fn bubble() -> Flex {
 /// The answer: the words of a model part by part, a heading stands out, then what stands beside
 /// them (a warning, the sources).
 fn answer(view: &mut View, reply: NodeId, said: &BusText, tr: &Translator) -> Result<(), UiError> {
+    if words_of(said).is_none() {
+        // a sentence of the helper or of this sheet
+        return view.ui.add(reply, Text::new(label_of(said, tr))).map(|_| ());
+    }
     let say = |text: &BusText| label_of(text, tr).resolve(tr).into_owned();
     for part in parts(said, &say) {
         let text = Text::new(Label::data(&part.text));

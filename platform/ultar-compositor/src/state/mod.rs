@@ -25,6 +25,7 @@ mod outputs;
 pub mod panel_hide;
 pub mod phone;
 mod picker;
+mod places;
 mod reader;
 mod requests;
 mod session;

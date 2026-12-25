@@ -53,7 +53,7 @@ impl State {
         self.session.shell.workspaces
     }
 
-    fn shell_only(&self, client: ClientId) -> Result<(), ErrorCode> {
+    pub(super) fn shell_only(&self, client: ClientId) -> Result<(), ErrorCode> {
         match self.clients.get(&client) {
             Some(c) if !c.rights.contains(Rights::SHELL) => Err(ErrorCode::Permission),
             Some(_) if self.locked() => Err(ErrorCode::Permission),

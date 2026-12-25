@@ -88,6 +88,7 @@ pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick", "la
 # launcher.admin as well, which only the administrator has.
 [[rule]]
 identity  = "system.shell"
+register  = ["shell"]
 publish   = ["shell.windows"]
 call      = ["net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.set", "launcher.start", "launcher.stop", "launcher.list", "launcher.resolve", "launcher.permissions", "launcher.grant", "launcher.revoke", "settings.get", "settings.set", "lock.lock", "sysdialog.permission", "display.apply", "display.keep", "display.revert", "display.identify", "account.users_list", "account.user_picture_get", "power.suspend", "power.restart", "power.off", "power.system", "session.switch_user", "session.sign_out", "session.users", "session.system", "notify.invoke", "notify.dismiss", "notify.list", "notify.system", "calendar.day", "modem.set_data", "power.torch", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "media.play_pause", "media.next", "media.previous", "media.system", "capture.screenshot", "capture.text", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "volumes.eject", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "audio.watch_level", "net.join_hidden", "net.saved", "net.set_auto_connect"]
 subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state", "audio.level", "modem.summary", "launcher.locales", "launcher.file_used"]
@@ -749,6 +750,13 @@ register = ["office"]
 [[rule]]
 identity = "system.agentd"
 call     = ["office.tools", "office.describe", "office.read", "office.change"]
+
+# "Your usual" (OFFEN-PLAN 5.3b): the helper keeps where the windows of the open apps stand and
+# has them put there again. The shell answers (service `shell`, only on the desktop): the app,
+# the part of the screen, the workspace – no title, no document.
+[[rule]]
+identity = "system.agentd"
+call     = ["shell.places", "shell.arrange"]
 
 # Voice control (842, docs/integration/ultar-voiced.md): offers `voice`, publishes its
 # state. It hears the microphone only through the audio service (`audio.capture` is asked

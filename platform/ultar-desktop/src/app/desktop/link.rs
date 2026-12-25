@@ -97,6 +97,8 @@ pub struct Link {
     services: super::topics::ServiceTopics,
     /// `shell.windows` as last told: the apps that show a window (the launcher's light sleep).
     shown: Kept<ShellWindows>,
+    /// `shell.places` and `shell.arrange`: the windows' places for the helper.
+    pub(super) door: super::places::Door,
 }
 
 impl Link {
@@ -109,6 +111,7 @@ impl Link {
             power: client.subscribe::<PowerState>().ok(),
             caps: client.subscribe::<Capabilities>().ok(),
             services: super::topics::ServiceTopics::subscribe(&client),
+            door: super::places::Door::open(&client),
             ports: BusPorts::new(client),
             shown: Kept::default(),
         })
