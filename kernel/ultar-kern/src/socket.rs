@@ -683,6 +683,11 @@ fn tcp_out(s: &mut Sock, seq: u32, flags: u8, data: &[u8]) {
 pub fn poll() {
     // USB hot-plug is looked at on the same paths (rate-limited there)
     crate::kernspeed::timed(1, crate::devices::poll);
+    poll_running();
+}
+
+/// [`poll`] for what runs already: without the devices that come and go.
+pub fn poll_running() {
     // a streaming camera has no interrupts either: its transfers are taken here between reads
     crate::kernspeed::timed(2, crate::drivers::gen_xhci::uvc::poll);
     // keyboards and pointers report without interrupts as well

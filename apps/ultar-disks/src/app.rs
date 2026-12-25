@@ -14,6 +14,7 @@ mod plates;
 mod question;
 mod service;
 mod whole;
+use std::time::Instant;
 use ultar_bus::messages::volumes::{
     DriveKind, Ejected, FileSystem, Format, Formatting, MountOutcome, Mounted, Space as Usage,
     INTERNAL,
@@ -168,8 +169,7 @@ pub struct DisksApp {
     buttons: Vec<(NodeId, Target)>,
     /// The disks as a whole, the second page.
     plates: plates::Plates,
-    /// The scrolling list of the page shown (none in the empty window).
-    list: Option<NodeId>,
+    cards: cards::Cards,
     /// The choices of the open question, where they scroll.
     choices: Option<NodeId>,
 }
@@ -178,7 +178,7 @@ impl DisksApp {
     /// A window on the drive service `port`.
     pub fn new(ui: Ui, port: Box<dyn Drives>) -> Result<DisksApp, UiError> {
         let mut app = DisksApp {
-            list: None,
+            cards: cards::Cards::default(),
             choices: None,
             plates: plates::Plates::default(),
             ui,
@@ -324,7 +324,7 @@ impl DisksApp {
         self.ask_plates();
         self.take_plates();
         self.rebuild()?;
-        self.roll(self.list, Some(0.0))
+        self.roll(self.cards.list, Some(0.0))
     }
 
     /// The name was typed: kept, and what does not fit is said under the field (no rebuild:
@@ -348,6 +348,8 @@ impl DisksApp {
 
     fn press(&mut self, target: Target) -> Result<(), UiError> {
         match target {
+            // (the card has only just moved up under the pointer: the click was for another)
+            Target::Eject(id) if !self.cards.rows.stand(&id, Instant::now()) => return Ok(()),
             Target::Eject(id) => {
                 let name = self.name_of(&id);
                 self.notice = match self.port.eject(&id) {
@@ -363,8 +365,7 @@ impl DisksApp {
                 let name = self.name_of(&id);
                 self.notice = match self.port.mount(&id) {
                     MountOutcome::Done => {
-                        // it comes back among the mounted drives with the service's next list
-                        self.ejected.retain(|d| d.id != id);
+                        self.mounted_here(&id);
                         Some(("disks.notice.mounted", name))
                     }
                     // encrypted: the system dialog asks for its password now
@@ -424,6 +425,24 @@ impl DisksApp {
         }
     }
 
+    /// The drive `id` is mounted again: its card stays too, with "Eject" where "Mount" was,
+    /// until the service's next list says the same.
+    fn mounted_here(&mut self, id: &str) {
+        let Some(at) = self.ejected.iter().position(|d| d.id == id) else {
+            return;
+        };
+        let d = self.ejected.remove(at);
+        self.drives.push(Mounted {
+            id: d.id,
+            name: d.name,
+            internal: d.internal,
+            kind: d.kind,
+            label: d.label,
+            size_bytes: d.size_bytes,
+            ..Mounted::default()
+        });
+    }
+
     fn space_of(&self, id: &str) -> Option<&Usage> {
         self.spaces.as_ref()?.iter().find(|s| s.id == id)
     }
@@ -435,11 +454,11 @@ impl DisksApp {
             let hit = self.buttons.iter().find(|(n, _)| *n == node);
             hit.map(|(_, target)| target.clone())
         });
-        let (list, choices) = (self.list.take(), self.choices.take());
+        let (list, choices) = (self.cards.list.take(), self.choices.take());
         let offset = list.and_then(|l| self.ui.scroll_offset(l).ok());
         let rolled = choices.and_then(|c| self.ui.scroll_offset(c).ok());
         self.build()?;
-        self.roll(self.list, offset)?;
+        self.roll(self.cards.list, offset)?;
         // after "Eject" the focus goes to "Mount" of the same drive, and back
         let swapped = |target: &Target| match target {
             Target::Eject(id) => Some(Target::Mount(id.clone())),
@@ -511,7 +530,7 @@ impl DisksApp {
         };
         let scroll = Scroll::new().flex(content.cross(CrossAlign::Stretch));
         let list = self.ui.add_sized(root, scroll, Sizing::grow(1))?;
-        self.list = Some(list);
+        self.cards.list = Some(list);
         match self.plates.open {
             true => self.plates_page(list)?,
             false => self.drives_page()?,

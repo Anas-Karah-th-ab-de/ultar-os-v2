@@ -198,7 +198,7 @@ impl Scene {
                 stop: flag,
                 audit: Audit::missing(),
                 undo: None,
-                vain: Default::default(),
+                sofar: Default::default(),
             };
             tools.run(&Call::new("send_file", &[("device", "phone-1")]))
         });

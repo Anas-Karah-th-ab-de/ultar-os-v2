@@ -86,9 +86,49 @@ backup.area.desktop = سطح المكتب
 backup.area.downloads = التنزيلات
 backup.area.home = المجلد الشخصي
 backup.area.other = مجلد آخر
+backup.others = أجهزة أخرى
+backup.others.what = تبقى إصدارات الأجهزة الأخرى حتى تزيلها. وإن أُعِدّ هذا الجهاز من جديد فإصداراته السابقة هنا أيضًا.
+backup.others.nameless = جهاز بلا اسم
+backup.others.span = {from} إلى {to}
+backup.others.sized = {count ->
+    [zero] لا إصدارات
+    [one] إصدار واحد من {when}، {size}
+    [two] إصداران من {when}، أحدثهما {size}
+    [few] {count} إصدارات من {when}، أحدثها {size}
+    [many] {count} إصدارًا من {when}، أحدثها {size}
+   *[other] {count} إصدار من {when}، أحدثها {size}
+}
+backup.others.has = {count ->
+    [zero] لا إصدارات
+    [one] إصدار واحد من {when}
+    [two] إصداران من {when}
+    [few] {count} إصدارات من {when}
+    [many] {count} إصدارًا من {when}
+   *[other] {count} إصدار من {when}
+}
+backup.others.remove = إزالة
+backup.others.ask = إزالة إصدارات {device}؟
+backup.others.ask_what = {count ->
+    [zero] لا يُحذف شيء.
+    [one] يُحذف إصدار واحد من {when}، ولا تمكن بعدها استعادة شيء منه. تبقى إصدارات هذا الجهاز.
+    [two] يُحذف إصداران من {when}، ولا تمكن بعدها استعادة شيء منهما. تبقى إصدارات هذا الجهاز.
+    [few] تُحذف {count} إصدارات من {when}، ولا تمكن بعدها استعادة شيء منها. تبقى إصدارات هذا الجهاز.
+    [many] يُحذف {count} إصدارًا من {when}، ولا تمكن بعدها استعادة شيء منها. تبقى إصدارات هذا الجهاز.
+   *[other] يُحذف {count} إصدار من {when}، ولا تمكن بعدها استعادة شيء منها. تبقى إصدارات هذا الجهاز.
+}
+backup.others.keep = إبقاء
+backup.others.gone = {count ->
+    [zero] لم يُزَل أي إصدار
+    [one] أُزيل إصدار واحد
+    [two] أُزيل إصداران
+    [few] أُزيلت {count} إصدارات
+    [many] أُزيل {count} إصدارًا
+   *[other] أُزيل {count} إصدار
+}
 backup.versions.title = استعادة ملفات
 backup.versions.which = الإصدار
 backup.versions.size = {size}
+backup.versions.of = {size}، من {device}
 backup.versions.folder = ماذا
 backup.versions.where = تُحفظ الملفات في مجلد جديد ضمن مستنداتك، ويبقى ما فيها كما هو.
 backup.versions.go = استعادة
@@ -98,6 +138,7 @@ backup.run.open = يجري فتح النسخة الاحتياطية
 backup.run.run = يجري نسخ الملفات
 backup.run.restore = تجري استعادة الملفات
 backup.run.check = يجري فحص النسخة الاحتياطية
+backup.run.forget = تجري إزالة الإصدارات
 backup.run.bar = التقدّم
 backup.run.what = أبقِ القرص موصولًا وهذه النافذة مفتوحة.
 backup.run.stop = إلغاء
@@ -113,3 +154,4 @@ backup.fault.damaged = النسخة الاحتياطية تالفة. أعِدّ 
 backup.fault.stopped = أُلغي
 backup.fault.busy = يجري نسخ آخر الآن. حاول بعد قليل.
 backup.fault.files = تعذّرت الكتابة على هذا الجهاز أو أن النسخة تالفة. «فحص» يبيّن إن كانت سليمة.
+backup.fault.memory = الذاكرة المتاحة الآن لا تكفي. أغلِق بعض التطبيقات ثم حاول من جديد.

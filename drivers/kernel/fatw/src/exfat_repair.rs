@@ -1,7 +1,7 @@
 //! The repair of an exFAT volume marked dirty: broken entry sets dropped, lengths cut to the
 //! clusters there are, the allocation bitmap built anew from what the entries name.
 
-use crate::common::{filled, Dev, R};
+use crate::common::{filled, Dev, Reach, R};
 use crate::exfat::{ExFat, XPlace};
 use crate::exfat_dir::{Stream, XEnt, XListing, UPCASE};
 use alloc::vec;
@@ -14,19 +14,19 @@ impl ExFat {
         if !self.marked {
             self.begin(dev)?;
         }
-        let mut reach = filled(false, self.table.clusters as usize + 2)?;
+        let mut reach = filled(Reach::Free, self.table.clusters as usize + 2)?;
         for c in self.table.chain(self.g.root)? {
-            reach[c as usize] = true;
+            reach[c as usize] = Reach::Taken;
         }
         for c in &self.bitmap.own {
-            reach[*c as usize] = true;
+            reach[*c as usize] = Reach::Taken;
         }
         let root = self.listing(dev, self.root())?;
         for (t, first, len) in root.system.iter().copied() {
             if t == UPCASE {
                 let contiguous = self.table.get(first) == 0;
                 for c in self.clusters_of(first, len, contiguous).unwrap_or_default() {
-                    reach[c as usize] = true;
+                    reach[c as usize] = Reach::Taken;
                 }
             }
         }
@@ -49,8 +49,9 @@ impl ExFat {
             }
         }
         for c in 2..self.table.clusters + 2 {
-            self.bitmap.mark(c, reach[c as usize]);
-            if !reach[c as usize] && self.table.get(c) != 0 {
+            let free = reach[c as usize] == Reach::Free;
+            self.bitmap.mark(c, !free);
+            if free && self.table.get(c) != 0 {
                 self.table.set(c, 0);
             }
         }
@@ -61,7 +62,7 @@ impl ExFat {
 
     /// The clusters of `e` that are there: up to its length, stopping where the chain ends,
     /// leaves the volume or meets a cluster taken already (all marked in `reach`).
-    fn walk(&self, e: &XEnt, reach: &mut [bool]) -> Vec<u32> {
+    fn walk(&self, e: &XEnt, reach: &mut [Reach]) -> Vec<u32> {
         let cs = self.g.cluster;
         let n = if e.dir() {
             e.size.div_ceil(cs).max(1)
@@ -71,11 +72,14 @@ impl ExFat {
         let mut got: Vec<u32> = Vec::new();
         let mut c = e.first;
         while e.first != 0 && (got.len() as u64) < n {
-            if !self.table.valid(c) || reach[c as usize] {
+            if !self.table.valid(c) || reach[c as usize] != Reach::Free {
                 break;
             }
+            reach[c as usize] = match got.is_empty() {
+                true => Reach::First,
+                false => Reach::Taken,
+            };
             got.push(c);
-            reach[c as usize] = true;
             if (got.len() as u64) == n {
                 break;
             }
@@ -99,13 +103,14 @@ impl ExFat {
         dev: &mut impl Dev,
         l: &XListing,
         e: &XEnt,
-        reach: &mut [bool],
+        reach: &mut [Reach],
         todo: &mut Vec<XPlace>,
     ) -> R<usize> {
         let cs = self.g.cluster;
         let got = self.walk(e, reach);
         if got.is_empty() {
-            return self.no_clusters(dev, l, e);
+            let twin = reach.get(e.first as usize) == Some(&Reach::First);
+            return self.no_clusters(dev, l, e, twin);
         }
         if !e.contiguous {
             let last = got[got.len() - 1];
@@ -129,6 +134,7 @@ impl ExFat {
                     size,
                     valid: e.valid.min(size),
                 },
+                None,
             )?;
             changed = 1;
         }
@@ -143,9 +149,10 @@ impl ExFat {
         Ok(changed)
     }
 
-    /// An entry whose clusters are all gone: a folder is dropped, a file becomes empty.
-    fn no_clusters(&mut self, dev: &mut impl Dev, l: &XListing, e: &XEnt) -> R<usize> {
-        if e.dir() {
+    /// An entry whose clusters are all gone: a folder is dropped, a file becomes empty – and is
+    /// dropped when it is the other name of one that was just renamed (`twin`).
+    fn no_clusters(&mut self, dev: &mut impl Dev, l: &XListing, e: &XEnt, twin: bool) -> R<usize> {
+        if e.dir() || twin {
             self.drop_set(dev, l, e.slot, e.count)?;
             return Ok(1);
         }
@@ -157,7 +164,7 @@ impl ExFat {
             size: 0,
             valid: 0,
         };
-        self.rewrite(dev, l, e, &empty)?;
+        self.rewrite(dev, l, e, &empty, None)?;
         Ok(1)
     }
 }

@@ -107,11 +107,20 @@ pub const REASON_VIDEO_SOUND: &str = "dialog.permission.video_sound";
 /// The reason of a question the person started by switching the right on in Settings › Apps.
 pub const REASON_SETTINGS: &str = "dialog.permission.settings";
 
+/// The reason of the browser's question for one address in the home network (OFFEN-PLAN 2.10b):
+/// "The browser wants to open 192.168.0.1 in your home network". The browser keeps the answer
+/// itself: "this time" lasts until it ends.
+pub const REASON_LOCAL_SITE: &str = "dialog.permission.local_site";
+
 /// Whether the question offers only "Allow" (always) and "Don't allow": the sound of a video
 /// ([`REASON_VIDEO_SOUND`]), and the rights the launcher keeps for an app
 /// (`launcher.ask_right`) – what an app runs with is fixed when it starts, "this time" means
 /// nothing there.
 pub fn two_choices(ask: &AskPermission) -> bool {
+    let site = |r: &Text| r.key == REASON_LOCAL_SITE;
+    if ask.reason.as_ref().is_some_and(site) {
+        return false;
+    }
     let kept = matches!(
         ask.permission,
         Permission::Network

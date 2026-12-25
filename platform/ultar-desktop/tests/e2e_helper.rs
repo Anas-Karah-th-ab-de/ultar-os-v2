@@ -6,17 +6,17 @@
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::agent::{AgentState, Answer, Ask, Brain, Card, CardState};
+use ultar_bus::messages::agent::{AgentState, Answer, Ask, Brain, Card, CardState, Progress};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_bus::{Text, TextArg};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
 use ultar_desktop::app::{desktop::DesktopApp, Options};
-use ultar_desktop::model::Open;
+use ultar_desktop::model::{time::Clock, Open};
 use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, KeyState, PointerButton};
 use ultar_surface::proto::{OutputId, Rights, Role};
 use ultar_ui::tokens::ColorRole;
@@ -27,8 +27,9 @@ const LIMIT: Duration = Duration::from_secs(20);
 /// "mute" and Enter as key codes (US layout).
 const MUTE: [u16; 5] = [50, 22, 20, 18, 28];
 
-/// What the test sees of the shell's thread: what is open, the text in the field.
-type Seen = Arc<Mutex<(Open, String)>>;
+/// What the test sees of the shell's thread: what is open, the text in the field, when the
+/// banners shown now came.
+type Seen = Arc<Mutex<(Open, String, Vec<u64>)>>;
 
 struct World {
     comp: Compositor,
@@ -93,17 +94,21 @@ fn compositor(dir: &std::path::Path) -> Compositor {
 fn spawn(options: Options, stop: Arc<AtomicBool>, seen: Seen) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let clock = Arc::new(ultar_desktop::model::time::SystemClock::default());
-        let mut app = DesktopApp::start(&options, "amal", clock).unwrap();
+        let mut app = DesktopApp::start(&options, "amal", clock.clone()).unwrap();
         while !stop.load(Ordering::SeqCst) && app.turn().is_ok() {
             let d = &app.shell().d;
-            *seen.lock().unwrap() = (d.open, d.overview.helper.query.clone());
+            let banners = d.banners(clock.now_ms()).iter().map(|n| n.at_ms).collect();
+            *seen.lock().unwrap() = (d.open, d.overview.helper.query.clone(), banners);
         }
     })
 }
 
 impl World {
     fn new() -> World {
-        let dir = std::env::temp_dir().join(format!("udesk-helper-{}", std::process::id()));
+        // (the tests of this file run at once)
+        static WORLDS: AtomicU32 = AtomicU32::new(0);
+        let (process, world) = (std::process::id(), WORLDS.fetch_add(1, Ordering::SeqCst));
+        let dir = std::env::temp_dir().join(format!("udesk-helper-{process}-{world}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let comp = compositor(&dir);
@@ -232,8 +237,8 @@ impl Drop for World {
     }
 }
 
-#[test]
-fn the_screen_glows_from_the_request_until_the_answer() {
+/// The sheet opened with a click on the figure, "mute" typed into it.
+fn typed() -> World {
     let mut w = World::new();
     w.until("the figure", |w| w.popup().is_some());
     assert_eq!(w.comp.state.glow(), None);
@@ -244,6 +249,54 @@ fn the_screen_glows_from_the_request_until_the_answer() {
         w.key(*code);
     }
     w.until("typed", |w| w.seen.lock().unwrap().1 == "mute");
+    w
+}
+
+/// Asked, the sheet closed, then the answer: it comes as a banner that stays its seconds, with
+/// the time of day (test VM, 25.12.2026: gone at once, and "00:26" in the list).
+#[test]
+fn an_answer_after_the_sheet_is_closed_is_a_banner() {
+    let mut w = typed();
+    w.key(MUTE[4]);
+    w.until("the glow", |w| {
+        w.comp.state.glow() == Some(ColorRole::Accent)
+    });
+    w.click((W as f32 / 3.0, H as f32 / 3.0));
+    w.until("the sheet closed", |w| {
+        w.seen.lock().unwrap().0 != Open::Helper
+    });
+    w.answers.store(true, Ordering::SeqCst);
+    w.until("the banner", |w| !w.seen.lock().unwrap().2.is_empty());
+    w.pump(1_500);
+    let came = w.seen.lock().unwrap().2.clone();
+    let now = ultar_desktop::model::time::SystemClock::default().now_ms();
+    assert!(
+        came.len() == 1 && now.abs_diff(came[0]) < 60_000,
+        "{came:?}"
+    );
+}
+
+/// The helper waits for the person in another window (the choice of a file to send, the system
+/// dialog): the sheet makes room, it lay over "Choose" and kept the keyboard (two devices in
+/// QEMU, 25.12.2026). The request goes on, its answer comes as a banner.
+#[test]
+fn the_sheet_makes_room_for_the_window_that_asks_the_person() {
+    let mut w = typed();
+    w.key(MUTE[4]);
+    assert_eq!(w.asked.recv_timeout(LIMIT).unwrap(), "mute");
+    w.pump(300);
+    assert_eq!(w.seen.lock().unwrap().0, Open::Helper, "nobody asks yet");
+    let waiting = Progress::Waiting("send_file".into());
+    w.helper.publish(&waiting).unwrap();
+    w.until("the sheet away", |w| w.seen.lock().unwrap().0 == Open::None);
+    assert_eq!(w.comp.state.glow(), Some(ColorRole::Accent), "it still works");
+    w.answers.store(true, Ordering::SeqCst);
+    w.until("the answer", |w| !w.seen.lock().unwrap().2.is_empty());
+}
+
+#[test]
+fn the_screen_glows_from_the_request_until_the_answer() {
+    let mut w = typed();
     assert_eq!(w.comp.state.glow(), None, "nothing works yet");
     w.key(MUTE[4]);
     w.until("the glow", |w| {

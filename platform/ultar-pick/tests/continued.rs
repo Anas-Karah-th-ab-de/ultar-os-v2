@@ -5,13 +5,14 @@
 
 use std::fs::File;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::launcher::{FileOffer, Offer};
 use ultar_bus::messages::mesh::{Activity, Done, SetActivity};
 use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy};
-use ultar_pick::{first_change, opened, Continued, Showing, DRAFT_REST, SETTLED};
+use ultar_pick::{first_change, opened, Continued, Showing, DRAFT_REST, DRAFT_SOON, SETTLED};
 
 const POLICY: &str = r#"
 [[rule]]
@@ -35,6 +36,8 @@ struct World {
     app: Client,
     told: Receiver<SetActivity>,
     offered: Receiver<(FileOffer, usize)>,
+    /// So many of the next offers the launcher answers too late.
+    busy: Arc<AtomicU32>,
     _services: [Client; 2],
     broker: Option<Broker>,
 }
@@ -66,6 +69,8 @@ impl World {
             })
         });
         let (offer, offered) = channel();
+        let busy = Arc::new(AtomicU32::new(0));
+        let late = busy.clone();
         std::thread::spawn(move || {
             let mut number = 0;
             offers.run(|mut request| {
@@ -73,6 +78,10 @@ impl World {
                 let fds = request.take_fds().len();
                 let refused = call.place.as_deref() == Some("files://documents/refused");
                 let _ = offer.send((call, fds));
+                let one_less = |n: u32| n.checked_sub(1);
+                if (late.fetch_update(Ordering::SeqCst, Ordering::SeqCst, one_less)).is_ok() {
+                    std::thread::sleep(Duration::from_millis(400));
+                }
                 if refused {
                     let _ = request.fail(ErrorCode::PermissionDenied);
                     return;
@@ -87,6 +96,7 @@ impl World {
             dir,
             told,
             offered,
+            busy,
             _services: [launcher, mesh],
             broker: Some(broker),
         }
@@ -180,6 +190,56 @@ fn a_window_tells_its_file_its_draft_and_when_nothing_can_go_on() {
     // the window closes
     drop(said);
     assert_eq!(w.word().activity, None);
+}
+
+/// A launcher that does not answer in time (a busy device; two installed ones, 2026-12-25: the text
+/// did not come along, the other device opened an empty window) is asked again, not at every turn.
+#[test]
+fn an_offer_the_launcher_answers_too_late_is_made_again() {
+    let w = World::new("late");
+    let mut said = Continued::new(APP);
+    let at = Duration::from_millis;
+    let new = Showing {
+        unsaved: Some(first_change() + 1),
+        ..shows("New", "files:///#line=1", None)
+    };
+    let mut tell = |now: Duration| {
+        let text = || Some(("New.txt".to_owned(), b"typed".to_vec()));
+        said.tell(&w.app, now, new, || None, text);
+    };
+    tell(at(0));
+    assert_eq!(w.word().activity, None);
+    w.busy.store(2, Ordering::SeqCst);
+    let mut now = DRAFT_SOON;
+    // (such a launcher took much of the window's time: the longest rest, twice, then four times)
+    for rest in [2, 4] {
+        tell(now);
+        // its turns until then ask nothing
+        for part in 1..4 {
+            tell(now + DRAFT_REST * rest / 4 * part);
+        }
+        now += DRAFT_REST * rest;
+        w.silence();
+    }
+    tell(now);
+    let told = w.word().activity.unwrap();
+    assert_eq!((told.title.as_str(), told.file.is_some()), ("New", true));
+    assert_eq!(w.offered.try_iter().count(), 3);
+
+    // the same for a saved file
+    let (file, mut said) = (w.file("a.txt"), Continued::new(APP));
+    w.busy.store(1, Ordering::SeqCst);
+    let mut tell = || {
+        let saved = shows("a.txt", "files:///#line=1", Some("a"));
+        said.tell(&w.app, at(0), saved, || file.try_clone().ok(), || None);
+    };
+    (0..3).for_each(|_| tell());
+    assert_eq!(w.word().activity, None);
+    assert_eq!(w.offered.try_iter().count(), 1);
+    std::thread::sleep(DRAFT_SOON);
+    tell();
+    let told = w.word().activity.unwrap();
+    assert_eq!((told.title.as_str(), told.file.is_some()), ("a.txt", true));
 }
 
 /// Ultar Office opens and saves by path and says nothing itself: its starter and its file window

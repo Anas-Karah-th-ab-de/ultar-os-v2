@@ -45,9 +45,14 @@ impl World {
     fn open(&self, data: &str, lang: Lang, size: Size) -> BackupApp {
         let env = PaintEnv::new(lang, ThemeKind::Light).with_session(false);
         let ui = Ui::new(env, InputMode::Pointer, size, i18n::translator(lang)).unwrap();
+        let called = match data {
+            "data" => "laptop",
+            _ => "tablet",
+        };
         let plan = Plan {
             on: true,
             every: Every::Day,
+            called: called.to_owned(),
             ..Plan::default()
         };
         let known = Known {
@@ -70,8 +75,8 @@ impl Drop for World {
     }
 }
 
-/// Presses what stands for `target`, with the pointer.
-fn click(app: &mut BackupApp, target: Target) {
+/// Presses what stands for `target`, with the pointer; the way to let go of it.
+fn hold(app: &mut BackupApp, target: Target) -> Event {
     let node = app.node(target);
     let node = node.unwrap_or_else(|| panic!("nothing for {target:?} on {:?}", app.page()));
     app.ui.layout();
@@ -79,14 +84,14 @@ fn click(app: &mut BackupApp, target: Target) {
     app.ui.layout();
     let pos = app.ui.rect(node).unwrap().center();
     let button = PointerButton::Primary;
-    let mut actions = Vec::new();
-    for input in [
-        Event::PointerMove { pos },
-        Event::PointerDown { pos, button },
-        Event::PointerUp { pos, button },
-    ] {
-        actions.extend(app.ui.handle(input).actions);
-    }
+    app.ui.handle(Event::PointerMove { pos });
+    app.ui.handle(Event::PointerDown { pos, button });
+    Event::PointerUp { pos, button }
+}
+
+fn click(app: &mut BackupApp, target: Target) {
+    let release = hold(app, target);
+    let actions = app.ui.handle(release).actions;
     app.actions(actions).unwrap();
 }
 
@@ -230,6 +235,117 @@ fn another_device_opens_it_with_the_passphrase_alone() {
     assert_eq!(said(&app), Some("backup.done"));
 }
 
+/// Another device that opened the backup with its passphrase and is on its first page.
+fn second_device(w: &World, lang: Lang, size: Size) -> BackupApp {
+    let mut app = w.open("elsewhere", lang, size);
+    click(&mut app, Target::Other);
+    write(&mut app, Target::Words, WORDS);
+    click(&mut app, Target::Go);
+    assert!(wait(&mut app));
+    click(&mut app, Target::Back);
+    app
+}
+
+/// Everything that can be read in the window.
+fn read(app: &mut BackupApp) -> String {
+    let nodes = app.ui.a11y_tree().into_iter();
+    let texts: Vec<String> = nodes
+        .flat_map(|n| [n.name, n.value])
+        .flatten()
+        .map(|l| l.resolve(app.ui.translator()).into_owned())
+        .collect();
+    texts.join("\n")
+}
+
+#[test]
+fn the_versions_of_another_device_go_when_the_person_says_so_twice() {
+    let w = World::new("others");
+    let mut first = w.open("data", Lang::De, WIDE);
+    set_up(&mut first);
+    assert!(first.node(Target::Remove(0)).is_none(), "it is alone");
+    let mut app = second_device(&w, Lang::De, WIDE);
+    let text = read(&mut app);
+    assert!(text.contains("Andere Geräte") && text.contains("laptop"));
+    assert!(text.contains("1 Fassung vom"), "{text}");
+    // this device's own version is not among them
+    click(&mut app, Target::Now);
+    assert!(wait(&mut app));
+    assert!(app.node(Target::Remove(1)).is_none());
+    // it asks first, and to keep them is what Enter and Escape do
+    click(&mut app, Target::Remove(0));
+    assert!(app.job().is_none());
+    assert!(read(&mut app).contains("Fassungen von \u{2068}laptop\u{2069} entfernen?"));
+    click(&mut app, Target::Keep);
+    assert!(app.job().is_none() && app.node(Target::Forget).is_none());
+    assert_eq!(app.ui.focused(), app.node(Target::Remove(0)));
+    click(&mut app, Target::Remove(0));
+    click(&mut app, Target::Forget);
+    assert!(wait(&mut app));
+    assert_eq!(said(&app), Some("backup.others.gone"));
+    assert!(app.node(Target::Remove(0)).is_none());
+    click(&mut app, Target::Versions);
+    assert!(wait(&mut app));
+    assert_eq!(app.versions().len(), 1, "its own is there still");
+    assert_eq!(app.versions()[0].called, "tablet");
+}
+
+#[test]
+fn a_drive_that_is_pulled_out_leaves_the_window_as_it_is() {
+    let w = World::new("pulled");
+    set_up(&mut w.open("data", Lang::De, WIDE));
+    let mut app = second_device(&w, Lang::De, WIDE);
+    let stick = w.0.join("areas/removable/STICK");
+    // whatever button has the focus: it is off, and the window stays
+    for target in [Target::Now, Target::Remove(0)] {
+        let node = app.node(target).unwrap();
+        app.ui.focus(node).unwrap();
+        std::fs::rename(&stick, w.0.join("weg")).unwrap();
+        std::thread::sleep(Duration::from_millis(1100));
+        assert!(app.poll().unwrap());
+        let node = app.node(target).unwrap();
+        assert!(app.ui.is_disabled(node), "{target:?}");
+        std::fs::rename(w.0.join("weg"), &stick).unwrap();
+        std::thread::sleep(Duration::from_millis(1100));
+        assert!(app.poll().unwrap());
+    }
+}
+
+/// The drive is pulled out, or a job ends, between the press and the release: the page waits,
+/// the button does what it said, and then the news are shown.
+#[test]
+fn what_happens_outside_waits_for_the_release() {
+    let w = World::new("held");
+    let mut app = w.open("data", Lang::De, WIDE);
+    set_up(&mut app);
+    let release = hold(&mut app, Target::SetUp);
+    std::fs::rename(w.0.join("areas/removable/STICK"), w.0.join("weg")).unwrap();
+    std::thread::sleep(Duration::from_millis(1100));
+    assert!(app.poll().unwrap());
+    let actions = app.ui.handle(release).actions;
+    app.actions(actions).unwrap();
+    assert_eq!(app.page(), Page::SetUp);
+    click(&mut app, Target::Back);
+    app.poll().unwrap();
+    let now = app.node(Target::Now).unwrap();
+    assert!(app.ui.is_disabled(now), "and now it says so");
+    std::fs::rename(w.0.join("weg"), w.0.join("areas/removable/STICK")).unwrap();
+    std::thread::sleep(Duration::from_millis(1100));
+    app.poll().unwrap();
+    click(&mut app, Target::Check);
+    let release = hold(&mut app, Target::Stop);
+    std::thread::sleep(Duration::from_millis(1100));
+    app.poll().unwrap();
+    assert!(
+        app.job().is_some_and(|j| !j.stopping()),
+        "it has ended long ago"
+    );
+    let actions = app.ui.handle(release).actions;
+    app.actions(actions).unwrap();
+    assert!(app.job().is_some_and(|j| j.stopping()));
+    assert!(wait(&mut app));
+    assert_eq!(said(&app), Some("backup.check.whole"));
+}
+
 #[test]
 fn what_is_left_out_is_not_backed_up_and_without_the_drive_nothing_is_offered() {
     let w = World::new("less");
@@ -290,7 +406,7 @@ fn closing_asks_while_something_runs_and_then_leaves_nothing_half() {
 fn named() -> Vec<String> {
     let mut keys = vec!["app.backup.name".to_owned(), "app.backup.desc".to_owned()];
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    for file in ["app.rs", "app/view.rs", "vault.rs"] {
+    for file in ["app.rs", "app/view.rs", "app/others.rs", "vault.rs"] {
         let text = std::fs::read_to_string(src.join(file)).unwrap();
         let strings = text.split('"').skip(1).step_by(2);
         let keyed = strings.filter(|s| s.starts_with("backup.") && !s.contains('{'));
@@ -352,6 +468,14 @@ fn every_page_builds_in_every_language_wide_and_on_a_phone() {
         click(&mut app, Target::Back);
         click(&mut app, Target::Other);
         shot(&mut app, &format!("{name}-other"));
+        let mut app = second_device(&w, lang, size);
+        shot(&mut app, &format!("{name}-others"));
+        click(&mut app, Target::Remove(0));
+        shot(&mut app, &format!("{name}-remove"));
+        click(&mut app, Target::Keep);
+        click(&mut app, Target::Versions);
+        assert!(wait(&mut app));
+        shot(&mut app, &format!("{name}-whose"));
     }
 }
 

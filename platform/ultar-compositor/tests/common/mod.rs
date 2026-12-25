@@ -13,7 +13,8 @@ use ultar_compositor::backend::Headless;
 use ultar_compositor::{Compositor, Config, MonotonicClock};
 use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, KeyState, PointerButton};
 use ultar_surface::proto::{
-    BufferId, Configure, Event, PixelFormat, Rect, Request, Role, SurfaceId, PROTOCOL_VERSION,
+    BufferId, Configure, Event, PixelFormat, Rect, Request, Role, SurfaceId, CLIENT_VERSION,
+    PASSES_OVER,
 };
 use ultar_surface::wire::FrameReader;
 
@@ -90,6 +91,16 @@ impl Peer {
 
     /// Like [`Peer::hello_as`], as the app `app_id`.
     pub fn hello_app(comp: &mut Compositor, uid: u32, app_id: &str) -> Peer {
+        Peer::hello_from(comp, uid, app_id, CLIENT_VERSION)
+    }
+
+    /// Like [`Peer::hello_as`], an app from before: its library ends at an event it does not
+    /// know.
+    pub fn hello_older(comp: &mut Compositor, uid: u32) -> Peer {
+        Peer::hello_from(comp, uid, "test", PASSES_OVER - 1)
+    }
+
+    fn hello_from(comp: &mut Compositor, uid: u32, app_id: &str, version: u16) -> Peer {
         let (a, b) = UnixStream::pair().unwrap();
         let peer = ultar_compositor::conn::Peer { pid: None, uid };
         comp.state.accept(a, peer).expect("client accepted");
@@ -102,20 +113,20 @@ impl Peer {
             events: Vec::new(),
             closed: false,
         };
-        p.greet(comp, app_id);
+        p.greet(comp, app_id, version);
         p
     }
 
     pub fn hello(comp: &mut Compositor) -> Peer {
         let mut p = Peer::connect(comp);
-        p.greet(comp, "test");
+        p.greet(comp, "test", CLIENT_VERSION);
         p
     }
 
-    fn greet(&mut self, comp: &mut Compositor, app_id: &str) {
+    fn greet(&mut self, comp: &mut Compositor, app_id: &str, version: u16) {
         let p = self;
         p.send(&Request::Hello {
-            version: PROTOCOL_VERSION,
+            version,
             app_id: app_id.into(),
             shared_memory: false,
         });

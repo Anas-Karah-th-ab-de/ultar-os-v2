@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler, Architekten, technische Prüfer
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler, Architekten, technische Prüfer
 
 Dieses Dokument zeigt das Ganze. Einzelheiten je Bereich stehen unter [technik/](technik/), Gründe für die Bauweise in
 [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).
@@ -78,12 +78,12 @@ Gezählt am 25.12.2026 mit `git ls-files '*.rs' | xargs cat | wc -l` und dem gle
 
 | Bereich | Zeilen Rust | Testfunktionen |
 |---|---|---|
-| `system/` | 500 000 | 4 950 |
-| `platform/` | 271 000 | 2 000 |
-| `apps/` | 218 000 | 2 000 |
-| `kernel/` | 105 000 | 100 (dazu Prüfprogramme in C und Läufe in QEMU) |
-| `drivers/` | 88 000 | 1 100 |
-| `server/`, `tools/`, `external/` | 68 000 | 860 |
+| `system/` | 514 000 | 5 100 |
+| `platform/` | 284 000 | 2 170 |
+| `apps/` | 246 000 | 2 340 |
+| `kernel/` | 107 000 | 100 (dazu Prüfprogramme in C und Läufe in QEMU) |
+| `drivers/` | 91 000 | 1 160 |
+| `server/`, `tools/`, `external/` | 73 000 | 900 |
 
 ## Wichtige Pfade
 

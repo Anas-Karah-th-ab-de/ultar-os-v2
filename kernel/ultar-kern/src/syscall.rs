@@ -15,7 +15,10 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
+mod futex;
+mod futexop;
 mod pollset;
+mod sigwait;
 
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
@@ -231,18 +234,6 @@ fn set_clock(at: u64, other: bool) -> i64 {
     EPOCH.store(seconds - up, Ordering::Relaxed);
     crate::kprintln!("[zeit] clock set to {seconds} s since 1970 by {}", proc::current());
     0
-}
-
-/// `utimensat`: a missing file is `ENOENT` (`touch` creates it only then); without times (`NULL`,
-/// `touch` of an existing file) the file's time becomes now. Given times are not kept.
-fn sys_utimensat(dirfd: i64, path: u64, times: u64, nofollow: u64) -> i64 {
-    let r = crate::perm::sys_access(dirfd, path, 0, nofollow);
-    if r == 0 && times == 0 {
-        if let Some(l) = ustr(path).and_then(|p| locate(dirfd, &p, nofollow == 0).ok()) {
-            crate::ftime::touch(&l.host);
-        }
-    }
-    r
 }
 
 /// The wall clock in ns (`CLOCK_REALTIME`).
@@ -596,7 +587,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         35 => sys_sleep(a[0], false),
         39 => Res::Val(with(|p| shown(p, p.tgid)).unwrap_or(0)),
         186 => Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0)),
-        202 => sys_futex(a[0], a[1], a[2], a[3]),
+        202 => futex::sys_futex(a),
         204 => {
             let (on, _) = crate::apic::cpu_count();
             let mask: u64 = if on >= 64 { u64::MAX } else { (1u64 << on) - 1 };
@@ -647,11 +638,11 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             fs::sync_all();
             Res::Val(0)
         }
-        // utimensat/utimes/utime: times are not kept, but a missing file is ENOENT – `touch` creates
-        // the file only after this fails (a plain 0 made `touch new` create nothing)
-        280 if a[1] == 0 => Res::Val(0),
-        280 => Res::Val(sys_utimensat(a[0] as i32 as i64, a[1], a[2], a[3] & 0x100)),
-        235 | 132 => Res::Val(crate::perm::sys_access(-100, a[0], 0, 0)),
+        // utimensat, futimesat, utimes, utime (perm/times.rs)
+        280 => Res::Val(crate::perm::sys_utimensat(a[0] as i32 as i64, a[1], a[2], a[3])),
+        261 => Res::Val(crate::perm::sys_futimesat(a[0] as i32 as i64, a[1], a[2])),
+        235 => Res::Val(crate::perm::sys_futimesat(-100, a[0], a[1])),
+        132 => Res::Val(crate::perm::sys_utime(a[0], a[1])),
         82 => Res::Val(sys_rename(-100, a[0], -100, a[1])),
         264 | 316 => Res::Val(sys_rename(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3])),
         77 => Res::Val(sys_ftruncate(a[0], a[1])),
@@ -792,6 +783,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             let (mask, size) = if a[5] == 0 { (0, 0) } else { (word(0), word(8)) };
             masked(mask, size, || pollset::sys_select(a[0], [a[1], a[2], a[3]], limit_ms(a[4])))
         }
+        128 => sigwait::sys_sigtimedwait(a[0], a[1], a[2], a[3]),
         130 | 34 => {
             if nr == 130 {
                 let m = get(a[0], 8).and_then(|b| crate::le::u64_at(&b, 0)).unwrap_or(0);
@@ -992,19 +984,25 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 return Src::Done(bytes.len() as i64);
             }
             Direct::Mem(m, pos) => {
-                let bytes = match m.read(at.unwrap_or(pos), n) {
-                    Ok(b) => b,
-                    Err(e) => return Src::Done(e),
-                };
-                if !bytes.is_empty() && !proc::write_user(p.space(), buf, &bytes) {
-                    return Src::Done(-EFAULT);
+                // (a piece at a time: all of it at once needs as much memory again, in one piece)
+                let (from, mut done) = (at.unwrap_or(pos), 0usize);
+                while done < n {
+                    let bytes = match m.read(from + done as u64, (n - done).min(1 << 20)) {
+                        Ok(b) if !b.is_empty() => b,
+                        Err(e) if done == 0 => return Src::Done(e),
+                        _ => break,
+                    };
+                    if !proc::write_user(p.space(), buf + done as u64, &bytes) {
+                        return Src::Done(-EFAULT);
+                    }
+                    done += bytes.len();
                 }
                 if at.is_none() {
                     if let Some(FdKind::Mem(_, d)) = p.fd(fd).map(|d| &d.kind) {
-                        d.pos.fetch_add(bytes.len() as u64, Ordering::SeqCst);
+                        d.pos.fetch_add(done as u64, Ordering::SeqCst);
                     }
                 }
-                return Src::Done(bytes.len() as i64);
+                return Src::Done(done as i64);
             }
             Direct::No => {}
         }
@@ -1709,16 +1707,24 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
         }
     }
     // a large file of a disk, read only: not read as a whole (bigfile.rs)
-    let big = if acc == 0 && !creat && !trunc && !dironly { crate::bigfile::open(&path) } else { None };
-    if let Some((obj, file)) = big {
+    let read_only = acc == 0 && !creat && !trunc && !dironly;
+    let in_pages = |(obj, file)| {
         let kind = FdKind::Mem(obj, crate::ofile::MemFile::new(Some(file), loc.no_exec));
-        return with(|p| p.add_fd(Fd { kind, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF);
+        with(|p| p.add_fd(Fd { kind, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF)
+    };
+    if let Some(big) = read_only.then(|| crate::bigfile::open(&path)).flatten() {
+        return in_pages(big);
     }
     // a file that is emptied is not read before: beyond what memory holds that was refused, and nobody could write a
     // file of more than 256 MiB anew (`ENOMEM`; G1, 25.12.2026)
     let emptied = trunc && acc != 0 && matches!(fs::stat(&path), Some((0, _)));
     let stored = crate::ofile::stored_mappings();
     let found = if emptied { Some(fs::Node::File(Arc::default())) } else { fs::open(&path) };
+    if let (true, Some(fs::Node::Dev(fs::EIO_NODE))) = (read_only, &found) {
+        if let Some(file) = crate::bigfile::open_refused(&path) {
+            return in_pages(file);
+        }
+    }
     let kind = match found {
         Some(_) if creat && excl => return -EEXIST,
         Some(fs::Node::Dev(d)) => match d {
@@ -1861,7 +1867,7 @@ fn stat_buf(mode: u32, size: u64, ino: u64, rdev: u64) -> Vec<u8> {
     b[56..64].copy_from_slice(&4096u64.to_le_bytes());
     b[64..72].copy_from_slice(&size.div_ceil(512).to_le_bytes());
     // pipes, sockets, devices: the start of the system, never "now" (a watcher would see a change)
-    crate::ftime::put(&mut b, start_ns());
+    crate::ftime::put(&mut b, crate::ftime::started());
     b
 }
 
@@ -2370,7 +2376,7 @@ fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
 /// The renaming itself ([`rename_file`]).
 fn replace_file(o: &str, n: &str, replaced_link: bool) -> i64 {
     crate::ofile::leaving(n);
-    // on one ext4 only the name moves: a file of any size at once, and a power cut leaves the old or
+    // on one disk only the name moves: a file of any size at once, and a power cut leaves the old or
     // the new state (3.9, 7.35 a)
     if let Some(done) = fs::rename_disk_file(o, n) {
         if let Err(e) = done {
@@ -2392,8 +2398,9 @@ fn replace_file(o: &str, n: &str, replaced_link: bool) -> i64 {
         return e;
     }
     crate::ftime::entry(n);
-    // mode and owner go with the entry (before the old name – and its record – is removed)
+    // mode, owner and times go with the entry (before the old name – and its record – is removed)
     crate::perm::moved(o, n);
+    crate::ftime::moved(o, n);
     if !fs::unlink(o) {
         return -EROFS;
     }
@@ -2421,7 +2428,8 @@ fn rename_socket(old: &str, new: &str) -> i64 {
         return -ENOSPC;
     }
     crate::perm::moved(old, new);
-    crate::ftime::entry(new);
+    crate::ftime::moved(old, new);
+    crate::ftime::beside(new);
     fs::unlink(old);
     listeners_moved(old, new);
     0
@@ -2478,6 +2486,7 @@ fn rename_empty_dir(old: &str, new: &str) -> i64 {
         return -EROFS;
     }
     crate::perm::moved(old, new);
+    crate::ftime::moved(old, new);
     crate::ofile::renamed_tree(old, new);
     if !fs::unlink(old) {
         crate::ofile::renamed_tree(new, old);
@@ -4575,13 +4584,14 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         };
         let (w, x) = (prot & 2 != 0 || data.is_some(), prot & 4 != 0);
         if data.is_none() {
-            // anonym: nur reservieren – Seiten entstehen beim ersten Zugriff (glibc reserviert z. B. 64 MB je Arena)
-            if !p.space().unreserve(va, len) || !p.space().reserve(va, len, w || prot & 1 != 0 || prot == 0, x) {
+            // anonym: nur reservieren – Seiten entstehen beim ersten Zugriff (glibc reserviert z. B. 64 MB je Arena);
+            // beschreibbar nur, wenn es verlangt ist: Die Schutzseite unter einem Fadenstapel ist nie anderes als das hier
+            if !p.space().unreserve(va, len) || !p.space().reserve(va, len, w, x) {
                 return -ENOMEM;
             }
             return va as i64;
         }
-        map_copy(p, va, len, (w || prot & 1 != 0 || prot == 0, x), data.as_deref().map(|d| (&d[..], off)), file_noexec)
+        map_copy(p, va, len, (w, x), data.as_deref().map(|d| (&d[..], off)), file_noexec)
     })
     .unwrap_or(-ENOMEM)
 }
@@ -4624,31 +4634,12 @@ fn mmap_file_private_ro(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off
     if no_exec || off & 0xfff != 0 || data.is_empty() {
         return None;
     }
-    let file_pages = (data.len() as u64).div_ceil(4096) * 4096;
-    if off >= file_pages {
+    if off >= (data.len() as u64).div_ceil(4096) * 4096 {
         return None;
     }
     let obj = crate::filemap::object_same(&node, &data)?;
     drop(data);
-    let what = crate::memfd::Backing::of(obj, false, off);
-    let frames = what.frames(len.min(file_pages - off))?;
-    let mapped = frames.len() as u64 * 4096;
-    with(|p| {
-        let va = match place(p, addr, len, flags) {
-            Ok(v) => v,
-            Err(e) => return e,
-        };
-        if !p.space().map_private_file(va, &frames, prot & PROT_EXEC != 0, what) {
-            return -ENOMEM;
-        }
-        // past the file: zeros, read-only like the rest (as the copy had them)
-        if mapped < len && (!p.space().unreserve(va + mapped, len - mapped) || !p.space().reserve(va + mapped, len - mapped, false, prot & PROT_EXEC != 0)) {
-            p.space().unmap_shared(va, mapped);
-            return -ENOMEM;
-        }
-        va as i64
-    })
-    .or(Some(-ENOMEM))
+    crate::shm::lend(addr, len, (prot, flags), obj, off)
 }
 
 /// Pages for `[va, va + len)` at once, filled from `data` at `off` (a private copy of a file): `va`, or
@@ -4994,51 +4985,6 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
         block(f, Wait::Vfork(pid), false, seen);
     }
     seen
-}
-
-fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64) -> Res {
-    let cmd = op & 0x7f;
-    // (as Linux; a word across the end of its page would be read from the frame behind it, whoever has that)
-    if addr & 3 != 0 {
-        return Res::Val(-EINVAL);
-    }
-    let Some((key, pa)) = with(|p| p.space().futex(addr)).flatten() else { return Res::Val(-EFAULT) };
-    match cmd {
-        0 | 9 => {
-            // before the look at the word (`proc::switch_out`)
-            let seen = proc::futex_wakes(key);
-            // SAFETY: `pa` is the caller's own mapped page holding the futex word (translate above), aligned u32.
-            let cur = unsafe { core::ptr::read_volatile(pa as *const u32) };
-            if cur != val as u32 {
-                return Res::Val(-11);
-            }
-            let deadline = if timeout != 0 {
-                match get(timeout, 16) {
-                    Some(b) => {
-                        let ms = timespec_ms(&b);
-                        if cmd == 9 {
-                            // absolute Zeit (CLOCK_MONOTONIC bzw. REALTIME)
-                            let now = now_ns(if op & 256 != 0 { 0 } else { 1 }) / 1_000_000;
-                            crate::arch::uptime_ms().saturating_add(ms.saturating_sub(now).max(1))
-                        } else {
-                            crate::arch::uptime_ms().saturating_add(ms.max(1))
-                        }
-                    }
-                    None => 0,
-                }
-            } else {
-                0
-            };
-            Res::BlockWith(Wait::Futex(key, deadline, seen), 0)
-        }
-        1 | 10 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
-        3 | 4 => {
-            // REQUEUE: alle wecken (einfach und korrekt, nur weniger effizient)
-            Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, u64::MAX) as i64)
-        }
-        5 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
-        _ => Res::Val(-ENOSYS),
-    }
 }
 
 fn sys_execve(f: &mut TrapFrame, path: u64, argv: u64, envp: u64) -> i64 {

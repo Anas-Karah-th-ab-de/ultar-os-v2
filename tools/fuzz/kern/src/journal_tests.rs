@@ -9,7 +9,7 @@
 
 use crate::driver::{mark, Told, TOLD};
 use crate::writer_tests::{mkfs, mkfs_as, scratch, ONE};
-use crate::{disk, set_disk, Ext4};
+use crate::{disk, set_disk, Ext4, Ns, SECOND};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
@@ -33,6 +33,11 @@ fn content(i: usize) -> Vec<u8> {
     (0..len).map(|k| (k * 7 + i * 31 + k / 1000) as u8).collect()
 }
 
+/// The time the odd round `i` gives the file it wrote.
+fn given(i: usize) -> Ns {
+    (1_300_000_000 + i as Ns) * SECOND + 123_456_789
+}
+
 /// A workload as a system has it; the record of the disk and what each file held when.
 fn work(fs: &Ext4, rounds: usize) -> History {
     let mut h = History::new();
@@ -48,6 +53,9 @@ fn work(fs: &Ext4, rounds: usize) -> History {
         let name = format!("ordner/f{}", i % 7);
         note(name.clone(), Some(content(i)), step);
         fs.write_file(&name, &content(i)).unwrap();
+        if i % 2 == 1 {
+            fs.set_times(&name, |_| Ok::<_, ()>((given(i), given(i)))).unwrap().unwrap();
+        }
         if i % 3 == 0 {
             fs.mkdir(&format!("ordner/unter{i}")).unwrap();
             fs.symlink(&format!("ordner/link{i}"), "irgendwohin", (0, 0))
@@ -131,6 +139,24 @@ fn contents_fit(fs: &Ext4, h: &History, synced: usize, reached: usize) -> Result
             return Err(format!(
                 "{name}: {len:?} bytes fit nothing written since mark {synced}"
             ));
+        }
+    }
+    Ok(())
+}
+
+/// A file has the time of its writing or the one it was given: that one, once a `sync` said so.
+fn times_fit(fs: &Ext4, h: &History, rounds: usize, synced: usize) -> Result<(), String> {
+    for i in (1..rounds).step_by(2) {
+        let name = format!("ordner/f{}", i % 7);
+        let node = fs.lookup(&name).map(|(_, n)| n);
+        let Some(node) = node.filter(|n| fs.read(n, 64 << 20) == content(i)) else {
+            continue;
+        };
+        let written = h[&name].iter().rfind(|v| v.1.as_ref() == Some(&content(i))).unwrap().0;
+        let has = node.times.modified;
+        let now = crate::syscall::wall_ns() as Ns;
+        if has != given(i) && (written < synced || has != now) {
+            return Err(format!("{name}: {has}, not {} (sync {synced})", given(i)));
         }
     }
     Ok(())
@@ -298,7 +324,10 @@ fn cuts(
             found.own += 1;
             say("own replay", e);
         }
-        if let Some(Err(e)) = fs.map(|f| contents_fit(&f, &h, medium.synced, medium.reached)) {
+        if let Some(Err(e)) = fs.map(|f| {
+            contents_fit(&f, &h, medium.synced, medium.reached)?;
+            times_fit(&f, &h, rounds, medium.synced)
+        }) {
             found.contents += 1;
             say("contents", e);
         }

@@ -1,10 +1,11 @@
 # Tafeln Welle 4, Bereich Geräteverbund und Anrufe (Auftrag 24.12.2026): Fernansicht (6.7), Weitermachen mit einem
-# Entwurf (6.4), Anrufe des Telefons am Rechner (6.8). Jede Tafel ist gebaut; „Entwurf Welle 4, Freigabe des Inhabers
+# Entwurf (6.4), Anrufe des Telefons am Rechner (6.8), abgewiesene Geräte entfernen (6.3c). Jede Tafel ist gebaut; „Entwurf Welle 4, Freigabe des Inhabers
 # steht aus“ steht in jeder. Bausteine und Werte wie die freigegebenen Tafeln (design/boards/gen.py); aufgerufen von
 # entwuerfe.py.
 from gen import *
+from b3 import settings
 from b8 import statusbar, screen, apptitle, gesturebar, PW, PH
-from b9 import what, system_line, bottom_sheet, tall
+from b9 import what, system_line, bottom_sheet, tall, peer
 
 STATUS = 'Entwurf Welle 4, Freigabe des Inhabers steht aus'
 W, H = 360, 225       # weit (Desktop 1440 × 900)
@@ -139,6 +140,22 @@ def CompactMeshIncomingDraft():
     sheet_ = bottom_sheet(title, h2(title, f20) + sub(text) + body + tall('Accept', 'mesh.accept', 'primary', icon='check') + tall('Decline', 'mesh.decline'))
     done_('Ultar OS – phone', PW, PH, statusbar() + screen(apptitle('Home screen')) + gesturebar() + sheet_,
           'Weitermachen am Telefon · hell · Englisch: dieselbe Zeile im Blatt von unten')
+
+
+# ---------- 6.3c Abgewiesene Geräte ----------
+@board('6.3c')
+def SettingsMeshRefused():
+    begin_('SettingsMeshRefused', 'light', False)
+    on = row('Mesh', 'Your devices find each other and hand over work, files and the clipboard. Nothing arrives unasked.', switch(True, 'Mesh', 'mesh.toggle'), icon='mesh')
+    relay = row('Route over the internet', 'Nobody is signed in to the Ultar account on this device.', badge('No account', 'warn'), last=True, icon='cloud')
+    refused = badge('Refused', 'danger', 'block')
+    near = button('Pair again', 'mesh.near.pair', name='Pair again with KM One') + button('Remove', 'mesh.unpair', 'quiet', name='Remove KM One')
+    away = sub('Not in reach now · pair again when it is near') + button('Remove', 'mesh.unpair', 'quiet', name='Remove beelink')
+    paired = card(cardhead('My paired devices', 'Paired once with a six-digit code', button('Pair a device', 'mesh.pair', 'primary', icon='plus')) + '<ul role="list">'
+                  + peer('phone', 'KM One', 'Refused: the pairing was removed on the other device, or its certificate was withdrawn. Pair again with a new code.', refused + near)
+                  + peer('server', 'beelink', "Refused: the device's certificate expired 3 days ago (it holds 90 days). Pair again with a new code.", refused + away, True) + '</ul>')
+    done_('Ultar OS – mesh: refused devices', W, H, settings('mesh', h1('Mesh') + card(on + relay) + paired),
+          'Einstellungen › Verbund · hell · Englisch: Sind nur noch abgewiesene Geräte gekoppelt, stehen sie mit ihrem Grund da; „Erneut koppeln“, solange eines in Reichweite ist, und „Entfernen“, das fragt wie die Seite des Geräts')
 
 
 # ---------- 6.8 Anrufe des Telefons am Rechner ----------

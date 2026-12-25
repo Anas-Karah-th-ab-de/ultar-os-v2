@@ -7,3 +7,5 @@ void record_locks(void);
 void waits(void);
 void unterwegs(void);
 void made_files(void);
+void times(const char *dir);
+void times_kept(const char *dir, int look);

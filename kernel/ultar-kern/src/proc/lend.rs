@@ -128,7 +128,8 @@ fn set_fields(v: &[u64; 11]) {
 enum Step {
     /// The thread ran on this core.
     Ran,
-    /// It runs on another core, or the process table is busy: look again at once.
+    /// It runs on another core, or has to (this one cannot be lent now), or the process table is busy: look
+    /// again at once.
     Elsewhere,
     /// It waits (for its device): nothing to do until something happens.
     Blocked,
@@ -342,7 +343,7 @@ fn step(pid: u64, end: u64) -> Step {
         };
         // the waiting thread's mark is put aside; the driver's is taken as the scheduler takes it
         let mark = crate::paging::mark::park();
-        if !ps[i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(false) {
+        if mark.waits() || !ps[i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(false) {
             crate::paging::mark::unpark(mark);
             return Step::Elsewhere;
         }
@@ -381,10 +382,10 @@ fn step(pid: u64, end: u64) -> Step {
 /// The lent thread left the processor: what the scheduler notes after a thread ran.
 fn left(cpu: usize, pid: u64, ran: u64, in_kernel: u64) {
     let mut ps = PROCS.lock();
-    let (mut ended, mut parent) = (None, None);
+    let (mut ended, mut over) = (None, false);
     if let Some(p) = ps.iter_mut().find(|p| p.pid == pid) {
         p.on_cpu = false;
-        parent = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && p.ended().is_some());
+        over = p.pid == p.tgid && p.ended().is_some();
         p.booked(ran, in_kernel);
         if p.state == State::Running(cpu) {
             p.make_ready();
@@ -399,8 +400,8 @@ fn left(cpu: usize, pid: u64, ran: u64, in_kernel: u64) {
     if let Some((tgid, st)) = ended {
         end_group(&mut ps, tgid, st);
     }
-    if let Some(pp) = parent {
-        crate::signal::send_locked(&mut ps, pp, 0, crate::signal::SIGCHLD);
+    if over {
+        super::tell_parent(&mut ps, pid);
     }
 }
 

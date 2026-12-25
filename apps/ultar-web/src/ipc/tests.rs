@@ -53,6 +53,8 @@ fn other_events() -> Vec<HostEvent> {
             kind: PermissionKind::Location,
         }),
         HostEvent::Engine(EngineEvent::Blocked { tab: t, count: 7 }),
+        HostEvent::Engine(EngineEvent::Filter(Filter::Active)),
+        HostEvent::Engine(EngineEvent::Filter(Filter::Missing)),
         HostEvent::Engine(EngineEvent::DownloadStarted {
             download: DownloadId(1),
             url: "u".into(),
@@ -292,6 +294,27 @@ fn invalid_messages_are_refused() {
     ] {
         assert!(!e.to_string().is_empty());
     }
+}
+
+/// Command 22: a tab for one address in the home network, with the port of its gate.
+#[test]
+fn a_tab_of_the_home_network_names_its_gate() {
+    let made = Command::HomeTab(TabId(7), 0x1f90);
+    let bytes = made.encode();
+    assert_eq!(bytes, [7, 0, 0, 0, 22, 7, 0, 0, 0, 0x90, 0x1f]);
+    assert_eq!(Command::decode(22, &bytes[5..]).unwrap(), made);
+    let no_gate = Command::decode(22, &[7, 0, 0, 0, 0, 0]);
+    assert_eq!(no_gate, Err(DecodeError::BadValue));
+}
+
+#[test]
+fn a_state_of_the_filter_list_nobody_knows_is_refused() {
+    let state = |code: u8| HostEvent::decode(121, &[code]);
+    let is = |f| Ok(HostEvent::Engine(EngineEvent::Filter(f)));
+    assert_eq!(state(0), is(Filter::Missing));
+    assert_eq!(state(1), is(Filter::Preparing));
+    assert_eq!(state(2), is(Filter::Active));
+    assert_eq!(state(3), Err(DecodeError::BadValue));
 }
 
 #[test]

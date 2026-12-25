@@ -90,10 +90,14 @@ fi
 # untracked files of earlier checkouts go; the build directories stay (they make the next build fast)
 # out/foreign-linux is built as root (mmdebstrap, foreign-e2e.sh): on the own (self-hosted) runners the files of an
 # earlier run stay root-owned and `rm -rf out` could not remove them (CI 21.12.2026: thousands of "Permission denied",
-# out/ not clean) – take them over first
-if [ "${RUNNER_ENVIRONMENT:-self-hosted}" = self-hosted ] && [ "$have_sudo" = 1 ] && [ -d out ] \
-    && [ -n "$(find out ! -user "$(id -u)" -print -quit 2>/dev/null)" ]; then
-  sudo -n chown -R "$(id -u):$(id -g)" out && echo "prep: took over root-owned files under out/ of an earlier run"
+# out/ not clean) – take them over first. The build directories too: one gate built as root, and no job could renew those
+# parts any more (CI 25.12.2026: "failed to write …/.fingerprint/…: Permission denied")
+if [ "${RUNNER_ENVIRONMENT:-self-hosted}" = self-hosted ] && [ "$have_sudo" = 1 ]; then
+  for d in out target kernel/ultar-kern/target; do
+    if [ -d "$d" ] && [ -n "$(find "$d" -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ]; then
+      sudo -n chown -hR "$(id -u):$(id -g)" "$d" && echo "prep: took over root-owned files under $d/ of an earlier run"
+    fi
+  done
 fi
 git clean -ffdxq -e target -e '/kernel/ultar-kern/target' 2>/dev/null || true
 rm -rf out

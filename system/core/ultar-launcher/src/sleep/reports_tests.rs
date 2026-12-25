@@ -6,6 +6,7 @@ use super::tests::FakeGroup;
 use super::wired_tests::{open_launcher, tick, CHAT};
 use super::{HEARD_SOUND, HEARD_WINDOWS};
 use crate::launcher::{lock, Launcher};
+use crate::windows::Fate;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -70,6 +71,32 @@ fn follow(dir: &Path, launcher: &Arc<Launcher>) -> impl FnOnce() {
         life.request_stop(StopCause::Request);
         serving.join().unwrap();
     }
+}
+
+/// As shipped no cell sleeps. The windows are heard all the same: what became of an app that
+/// ends by itself (`crate::unexpected`) depends on them.
+#[test]
+fn the_windows_are_heard_where_no_cell_sleeps() {
+    let fake = FakeGroup::new("bus-off");
+    let dir = fake.root().to_path_buf();
+    let _broker = broker(&dir);
+    let shell = connect(&dir, "shell.sock");
+    let launcher = open_launcher(&fake, false);
+    let chat = crate::appid::AppId::new(CHAT).unwrap();
+    lock(&launcher.core).sleep.windows.starts(&chat);
+    let fate = || {
+        let core = lock(&launcher.core);
+        let windows = &core.sleep.windows;
+        windows.fate(&chat, Duration::from_secs(9), Instant::now())
+    };
+    assert_eq!(fate(), Some(Fate::NeverOpened));
+    windows(&shell, &[CHAT]);
+    let stop = follow(&dir, &launcher);
+    eventually("the window was never heard", || {
+        fate() == Some(Fate::Crashed)
+    });
+    assert_eq!(lock(&launcher.core).sleep.heard, 0, "not for the sleep");
+    stop();
 }
 
 fn windows(shell: &Client, apps: &[&str]) {
@@ -271,6 +298,7 @@ fn a_lost_broker_and_a_report_that_is_no_set_forget_everything() {
     // a list no shell makes (not sorted): nothing is known any more
     let wrong = ShellWindows {
         apps: vec!["b".into(), "a".into()],
+        ..ShellWindows::default()
     };
     shell.publish(&wrong).unwrap();
     heard(&launcher, 0);

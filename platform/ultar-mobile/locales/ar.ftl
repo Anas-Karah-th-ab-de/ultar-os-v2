@@ -171,6 +171,7 @@ mobile.dialog.permission.text = يطلب التطبيق هذا الإذن. يم�
 dialog.permission.call_share = سيرى {arg0} شاشتك ما دامت المشاركة قائمة.
 dialog.permission.video_sound = تسجيل الصوت مع الفيديو. يظهر مؤشّر الميكروفون ما دام التسجيل جارياً، ويمكنك تغيير ذلك في الإعدادات › التطبيقات.
 dialog.permission.site = يطلب موقع {arg0} ذلك. القرار للموقع داخل المتصفح فقط.
+dialog.permission.local_site = يريد المتصفح فتح {arg0} في شبكتك المنزلية. يسري خيار «مرة واحدة» حتى إغلاق المتصفح. وتبقى صفحات الإنترنت غير قادرة على الوصول إلى شبكتك المنزلية.
 mobile.dialog.permission.camera = الكاميرا
 mobile.dialog.permission.microphone = الميكروفون
 mobile.dialog.permission.location = الموقع

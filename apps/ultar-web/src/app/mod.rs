@@ -11,6 +11,7 @@ mod events;
 mod film;
 mod fingers;
 pub mod handoff;
+mod home;
 mod input;
 pub mod library;
 mod overlay;
@@ -30,11 +31,13 @@ pub use handoff::{FilesApp, Handoff, HandoffError};
 pub use overlay::Overlay;
 pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 
+use crate::chrome::protection::Protection;
 use crate::chrome::{Chrome, TabView, View};
-use crate::engine::{EngineError, PermissionKind, RequestId, TabId, WebEngine};
+use crate::engine::{EngineError, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::bookmarks::Bookmarks;
 use crate::model::downloads::Downloads;
 use crate::model::history::History;
+use crate::model::homes::Homes;
 use crate::model::permissions::SitePermissions;
 use crate::model::settings::Settings;
 use crate::model::store::StoreError;
@@ -43,7 +46,7 @@ use crate::privacy::gate::sites::Sites;
 use std::collections::VecDeque;
 use std::fmt;
 use std::path::PathBuf;
-use ultar_ui::ui::{Ui, UiError};
+use ultar_ui::ui::{Rebuild, Ui, UiError};
 
 /// Most permission requests waiting for an answer.
 pub const MAX_PENDING_PROMPTS: usize = 16;
@@ -71,6 +74,11 @@ impl Paths {
     }
     fn permissions(&self) -> PathBuf {
         self.profile.join("permissions.tsv")
+    }
+    /// (A file of its own: an older browser takes a line it does not know in the other one for
+    /// damage, and does not start.)
+    fn homes(&self) -> PathBuf {
+        self.profile.join("home.tsv")
     }
 }
 
@@ -143,6 +151,8 @@ pub struct State {
     pub permissions: SitePermissions,
     /// Answers given in private tabs (forgotten with the window).
     pub private_permissions: SitePermissions,
+    /// The addresses in the home network the person lets it open.
+    pub homes: Homes,
     /// Downloads of this session.
     pub downloads: Downloads,
     /// Requests waiting for the system dialog.
@@ -163,6 +173,27 @@ struct Outside {
     reported: Option<activity::Page>,
     /// Which sites the engine's way out reached (`with_sites`).
     sites: Sites,
+    /// The way into the home network (`with_home`).
+    home: home::HomeWay,
+    /// What the engine told while something was held, and whether the window is out of date.
+    told: Vec<EngineEvent>,
+    late: Rebuild,
+}
+
+impl Default for Outside {
+    /// Nothing of it is there: every request is refused, nobody is told anything.
+    fn default() -> Outside {
+        Outside {
+            asker: Box::new(NoDialog),
+            asking: None,
+            reporter: Box::new(activity::NoMesh),
+            reported: None,
+            sites: Sites::default(),
+            home: home::HomeWay::default(),
+            told: Vec::new(),
+            late: Rebuild::default(),
+        }
+    }
 }
 
 /// One browser window.
@@ -213,6 +244,7 @@ impl<E: WebEngine> Browser<E> {
             state.history = History::load(&p.history())?;
             state.bookmarks = Bookmarks::load(&p.bookmarks())?;
             state.permissions = SitePermissions::load(&p.permissions())?;
+            state.homes = Homes::load(&p.homes())?;
         }
         let empty = View {
             tabs: Vec::new(),
@@ -221,9 +253,10 @@ impl<E: WebEngine> Browser<E> {
             can_forward: false,
             loading: false,
             address: String::new(),
-            protection: true,
+            protection: Protection::of(engine.filter(), true),
             start_page: true,
             refused: None,
+            offer: Default::default(),
             page: None,
         };
         let chrome = Chrome::build(&mut ui, &empty)?;
@@ -246,13 +279,7 @@ impl<E: WebEngine> Browser<E> {
             toast_id: 0,
             closed: false,
             engine_gone: false,
-            outside: Outside {
-                asker: Box::new(NoDialog),
-                asking: None,
-                reporter: Box::new(activity::NoMesh),
-                reported: None,
-                sites: Sites::default(),
-            },
+            outside: Outside::default(),
             text: text::PageText::default(),
             vault: passwords,
             offered: Vec::new(),
@@ -274,7 +301,10 @@ impl<E: WebEngine> Browser<E> {
     }
 
     fn report_page(&mut self) {
-        let now = activity::in_front(&self.state.tabs);
+        let tab = self.state.tabs.active();
+        // (a device of the home network is none for the person's other devices, wherever they are)
+        let home = tab.is_some_and(|t| self.at_home(t).is_some());
+        let now = activity::in_front(&self.state.tabs).filter(|_| !home);
         if self.outside.reported != now {
             self.outside.reporter.tell(now.clone());
             self.outside.reported = now;
@@ -293,9 +323,14 @@ impl<E: WebEngine> Browser<E> {
         self.outside.asking.as_ref()
     }
 
-    /// Takes the system dialog's answer if it came (the window loop calls this with every
-    /// round; [`Browser::pump`] does too).
+    /// Takes the system dialog's answer if it came, and what else comes from another thread (the
+    /// window loop calls this with every round; [`Browser::pump`] does too). It builds the window
+    /// anew, so it waits for the person's hand.
     pub fn answers(&mut self) -> Result<(), AppError> {
+        if self.ui.is_busy() {
+            return Ok(());
+        }
+        self.home_step()?;
         self.take_answer()
     }
 
@@ -344,6 +379,8 @@ impl<E: WebEngine> Browser<E> {
         let tabs = self.state.tabs.list();
         let active = self.state.tabs.active();
         let host = active.and_then(|t| crate::url::host_of(&t.url));
+        let settings = &self.state.settings;
+        let wanted = host.map_or(settings.protection, |h| settings.protects(&h));
         View {
             tabs: tabs
                 .iter()
@@ -353,17 +390,16 @@ impl<E: WebEngine> Browser<E> {
                 })
                 .collect(),
             active: self.state.tabs.active_index(),
-            can_back: active.is_some_and(|t| t.can_back),
+            can_back: active.is_some_and(|t| t.can_back || self.home_back(t)),
             can_forward: active.is_some_and(|t| t.can_forward),
             loading: active.is_some_and(|t| t.loading),
             address: active
                 .map(|t| crate::url::readable(&t.url))
                 .unwrap_or_default(),
-            protection: host.map_or(self.state.settings.protection, |h| {
-                self.state.settings.protects(&h)
-            }),
+            protection: Protection::of(self.engine.filter(), wanted),
             start_page: active.is_none_or(Tab::on_start_page),
             refused: active.and_then(|t| t.refused),
+            offer: active.map(|t| self.offer_of(t)).unwrap_or_default(),
             page: active.map(|t| t.engine),
         }
     }
@@ -421,9 +457,8 @@ impl<E: WebEngine> Browser<E> {
         let Some(tab) = self.state.tabs.close(index) else {
             return Ok(());
         };
-        self.page_tab_gone(tab.engine)?;
-        self.engine.close_tab(tab.engine)?;
-        self.state.prompts.retain(|p| p.tab != tab.engine);
+        self.engine_tab_gone(tab.engine)?;
+        self.close_behind(tab.engine)?;
         if self.state.tabs.is_empty() {
             self.closed = true;
             self.save()?;
@@ -438,6 +473,14 @@ impl<E: WebEngine> Browser<E> {
         self.refresh()
     }
 
+    /// Closes the engine's tab `id` with all it still asks.
+    fn engine_tab_gone(&mut self, id: TabId) -> Result<(), AppError> {
+        self.page_tab_gone(id)?;
+        self.engine.close_tab(id)?;
+        self.state.prompts.retain(|p| p.tab != id);
+        Ok(())
+    }
+
     /// Writes settings, history and site permissions (nothing without a profile).
     pub fn save(&mut self) -> Result<(), AppError> {
         if let Some(p) = &self.paths {
@@ -445,6 +488,7 @@ impl<E: WebEngine> Browser<E> {
             self.state.history.save(&p.history())?;
             self.state.bookmarks.save(&p.bookmarks())?;
             self.state.permissions.save(&p.permissions())?;
+            self.state.homes.save(&p.homes())?;
             self.state.unsaved_visits = 0;
         }
         Ok(())

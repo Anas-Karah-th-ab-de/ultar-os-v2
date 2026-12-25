@@ -27,7 +27,10 @@
 # Steps 11 and 12: a file with holes (200 MiB, 1 MiB of data) is written into its holes, through a mapping and
 # across its end; after a hard stop it is that, e2fsck is clean and only what was written takes room.
 # Step 16 (run after 2): the pages of the file that was read go before a program is ended at `memory.max`,
-# slowed down at `memory.high`, or refused memory because the whole machine is short (OFFEN-PLAN 7.7).
+# slowed down at `memory.high`, or refused memory because the whole machine is short (OFFEN-PLAN 7.7); and a group
+# of 24 MiB reads a file of 40 MiB, which the kernel would hold in memory as a whole.
+# Step 17 (run after 16): the file is mapped private while free memory lies in pieces of 2 MiB, as a large program is
+# by its loader; its pages are in memory once (before 25.12.2026 ENOMEM, and one copy per mapping).
 # Steps 13 to 15: the same on an ext3, whose files have no extents (3.9): written, read back, grown, holes
 # written, e2fsck clean after every hard stop. Before 24.12.2026 a file written there got extents – damage to
 # e2fsck, which clears such a file –, nothing new could be made, and opening a large one for writing was EFBIG.
@@ -50,7 +53,7 @@ run() { # log, command, [text that ends the run instead of the prompt]
 fail=0
 step() { # log, command, expected line, name, [text that ends the run]
   run "$1" "$2" "${5:-}"
-  grep -aq "$3" "$LOGS/$1" || { echo "FAIL  GROSSDATEI ($4)"; grep -a "GROSSDATEI\|\[fs\]\|FEHLER" "$LOGS/$1" | tail -12; fail=1; }
+  grep -aq "$3" "$LOGS/$1" || { echo "FAIL  GROSSDATEI ($4)"; grep -a "GROSSDATEI\|\[fs\]\|FEHLER" "$LOGS/$1" | tail -20; fail=1; }
 }
 from_disk() { # the partition as the hard stop left it; its journal first, as at every mount (7.35 a)
   dd if="$DISK" of="$D" bs=512 skip=2048 count=$(( $(stat -c %s "$D") / 512 )) conv=notrunc status=none
@@ -66,6 +69,7 @@ step 0c "/bin/busybox sh -c '/bin/messtest /data; /bin/busybox sync'" "MESSTEST:
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
 step 16 "/bin/grossdatei knapp /data" "GROSSDATEI: KNAPP OK" "its pages go when memory is short"
+step 17 "/bin/grossdatei privat /data" "GROSSDATEI: PRIVAT OK" "mapped private while free memory lies in pieces"
 step 3 "/bin/grossdatei append /data" "GROSSDATEI: ANGEHAENGT" "read and append to the existing file"
 step 4 "/bin/grossdatei verify-append /data" "GROSSDATEI: ALLES OK" "verify the grown file after the hard stop"
 from_disk

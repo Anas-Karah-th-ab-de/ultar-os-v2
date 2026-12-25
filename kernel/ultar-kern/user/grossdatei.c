@@ -18,10 +18,14 @@
 //                             (refused with ENOMEM until 25.12.2026); ends with "GROSSDATEI: NEU OK"
 //   grossdatei warten <dir>   two threads on two processors: the one that is not on the first stores 48 MiB with one
 //                             fsync, the other one computes there, comes into the kernel at the next tick and waits
-//                             until the fsync is over (panik-test.sh, a slow disk); ends with "GROSSDATEI: GEWARTET
-//                             <seconds>", or with FEHLER when the other one did not wait
+//                             until the fsync is over (panik-test.sh, a slow disk): "GROSSDATEI: SPEICHERT" as it
+//                             begins, "GROSSDATEI: GEWARTET <seconds>" at the end, or FEHLER when the other one did not wait
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
-//                             ended or slowed down for them (OFFEN-PLAN 7.7); ends with "GROSSDATEI: KNAPP OK"
+//                             ended or slowed down for them (OFFEN-PLAN 7.7); a file that would fit in memory as a
+//                             whole is read by a group that has less than its size; ends with "GROSSDATEI: KNAPP OK"
+//   grossdatei privat <dir>   free memory lies in pieces: <dir>/gross is mapped private all the same, its pages are in
+//                             memory once, and what is written into such a mapping stays there; ends with
+//                             "GROSSDATEI: PRIVAT OK"
 // Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
 // such a file work (refused before 23.12.2026: ESPIPE, EINVAL, ENOMEM).
 #include <errno.h>
@@ -189,6 +193,13 @@ static void allocation_line(void) {
   printf("GROSSDATEI: %s\n", at);
 }
 
+// a time given while the file is still on its way to the disk stays when it is closed, and over the hard stop
+static const struct timespec GIVEN[2] = {{1299215167, 890123457}, {1299215167, 890123457}};
+static int as_given(const char *path) {
+  struct stat s;
+  return line(stat(path, &s) == 0 && s.st_mtim.tv_sec == GIVEN[1].tv_sec && s.st_mtim.tv_nsec == GIVEN[1].tv_nsec, "the time it was given");
+}
+
 static int do_write(const char *path) {
   int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644), ok = 1;
   if (fd < 0) return printf("GROSSDATEI: FEHLER open: %s\n", strerror(errno)), 1;
@@ -206,7 +217,9 @@ static int do_write(const char *path) {
   }
   ok = line(size_of(fd, 0) == BASE, "size while open") && ok;
   ok = changes(fd, BASE, 0) && ok;
+  ok = line(futimens(fd, GIVEN) == 0, "it is given a time") && ok;
   if (close(fd) < 0) return printf("GROSSDATEI: FEHLER close: %s\n", strerror(errno)), 1;
+  ok = as_given(path) && ok;
   if (size_of(-1, path) != BASE) return printf("GROSSDATEI: FEHLER size after close: %lld\n", (long long)size_of(-1, path)), 1;
   allocation_line();
   if (!ok) return 1;
@@ -375,6 +388,30 @@ static mode_t shown(const char *path, mode_t mode) {
   int drive = !strncmp(path, "/media/", 7) && statfs(path, &s) == 0 && s.f_type == 0xEF53;
   return drive ? mode | (mode >> 3 & 070) : mode;
 }
+static long number_in(const char *path, const char *key);
+// Bytes the drives have read and written for this program (booked when it leaves the processor)
+static long moved_so_far(void) {
+  usleep(2000);
+  return number_in("/proc/self/io", "read_bytes: ") + number_in("/proc/self/io", "write_bytes: ");
+}
+// A large file gets another name while it is open and grows: it goes on there, and only its entry is written. (Until
+// 25.12.2026 a FAT stick got a second copy of it; a file larger than the memory could not be renamed.)
+static int do_other_name(const char *dir) {
+  char a[512], b[512], end[9] = "";
+  snprintf(a, sizeof a, "%s/Der Film.bin", dir);
+  snprintf(b, sizeof b, "%s/Derselbe Film.bin", dir);
+  int ok = line(fill_with(a, 0x44), "a large file that gets another name"), fd = open(a, O_WRONLY | O_APPEND);
+  long before = moved_so_far();
+  ok = line(fd >= 0 && write(fd, "eins", 4) == 4 && rename(a, b) == 0 && access(a, F_OK) < 0, "renamed while it grows") && ok;
+  long moved = moved_so_far() - before;
+  if (moved >= 8 * MB) printf("GROSSDATEI: %ld MiB moved\n", moved / MB);
+  ok = line(moved < 8 * MB, "renamed by its name alone") && ok;
+  ok = line(write(fd, "zwei", 4) == 4 && close(fd) == 0 && (fd = open(b, O_RDONLY)) >= 0 && size_of(fd, 0) == HELD + 8
+                && all_is(fd, 0x44) && pread(fd, end, 8, HELD) == 8 && !strcmp(end, "einszwei") && access(a, F_OK) < 0,
+            "written on under its new name") && ok;
+  close(fd), unlink(b);
+  return ok;
+}
 static int do_held(const char *dir) {
   char a[512], b[512];
   snprintf(a, sizeof a, "%s/gelesen", dir);
@@ -393,6 +430,7 @@ static int do_held(const char *dir) {
             "fstat of a large file: the file, its mode and size") && ok;
   ok = line(fstat(fd, &f) == 0 && f.st_nlink == 0 && f.st_ino != p.st_ino, "fstat of the replaced one: a file without a name") && ok;
   close(fd), close(now), unlink(a), unlink(b);
+  ok = do_other_name(dir) && ok;
   return ok ? printf("GROSSDATEI: GEHALTEN OK\n"), 0 : 1;
 }
 
@@ -499,9 +537,42 @@ static int in_group(const char *path, long mb, long more) {
   if (st) printf("GROSSDATEI: (the child ended with status %#x)\n", st);
   return st == 0;
 }
-static int do_tight(const char *path) {
+// child in the group: reads the file of `mb` MiB at `path` in large pieces, for which the group has no room either
+static int larger_than_group(const char *path, long mb) {
+  if (!put_in("cgroup.procs", "0")) return 2;
+  int fd = open(path, O_RDONLY);
+  if (fd < 0) return printf("GROSSDATEI: FEHLER open: %s\n", strerror(errno)), fflush(stdout), 3;
+  int ok = same(fd, 0, (uint64_t)mb * MB, 1) && read(fd, got, 1) == 0 && same(fd, MB / 2 + 7, 3 * (uint64_t)MB, 0);
+  static unsigned char large[8 * MB];
+  ssize_t n = pread(fd, large, sizeof large, 5 * (off_t)MB);
+  for (int i = 0; ok && i < 8; i++) {
+    gen((uint64_t)(5 + i) * MB, want, MB);
+    ok = n == (ssize_t)sizeof large && memcmp(large + i * MB, want, MB) == 0;
+  }
+  if (!ok) printf("GROSSDATEI: FEHLER content, or pread gave %zd of %zu bytes\n", n, sizeof large);
+  return fflush(stdout), !ok;
+}
+// a file that memory holds as a whole (below 64 MiB): opened by a group with less memory than that it is read page by
+// page (`ENOMEM` until 25.12.2026, also where free memory lay in pieces – the backup's packs on CI)
+static int do_middle(const char *dir) {
+  char path[512];
+  snprintf(path, sizeof path, "%s/mittel", dir);
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644), st = -1;
+  for (uint64_t i = 0; fd >= 0 && i < 40; i++) {
+    fill(i);
+    if (write(fd, buf, MB) != MB) return line(0, "a file of 40 MiB written");
+  }
+  int ok = line(close(fd) == 0 && put_in("memory.max", "24M"), "a file of 40 MiB, a group of 24 MiB");
+  fflush(stdout);
+  pid_t c = fork();
+  if (c == 0) _exit(larger_than_group(path, 40));
+  ok = line(waitpid(c, &st, 0) == c && st == 0, "who has less memory than the file reads it all the same") && ok;
+  return unlink(path) == 0 && put_in("memory.max", "96M") && ok;
+}
+static int do_tight(const char *path, const char *dir) {
   long before = number_in("/proc/ultar/gruppen", "zurueckgeholt ");
   int ok = line(mkdir(GROUP, 0755) == 0 && put_in("memory.max", "96M"), "a group of 96 MiB");
+  ok = do_middle(dir) && ok;
   ok = line(in_group(path, 40, 80), "the pages of a file that was read go before its reader is ended at memory.max") && ok;
   ok = line(number_in(GROUP "/memory.events", "oom_kill ") == 0, "nobody was ended") && ok;
   ok = line(put_in("memory.max", "max") && put_in("memory.high", "96M") && in_group(path, 40, 80), "they go before it is slowed down at memory.high") && ok;
@@ -512,6 +583,57 @@ static int do_tight(const char *path) {
   printf("GROSSDATEI: (%ld MiB taken back, %ld bytes still charged)\n", back / MB, left);
   ok = line(back >= 60 * (long)MB && left == 0 && rmdir(GROUP) == 0, "counted, and nothing stays charged") && ok;
   if (ok) printf("GROSSDATEI: KNAPP OK\n");
+  return !ok;
+}
+
+// Private mappings of a file, as the loader makes them of a program and its libraries (kernel: shm.rs `lend` and
+// `copy`). Until 25.12.2026 each took a buffer of its own size in one piece: Ultar Office (152 MiB) did not start any
+// more after an hour and a half, with 3.9 GiB free
+static long free_mb(void) { return number_in("/proc/meminfo", "MemFree:") / 1024; }
+// leaves free memory in pieces of 2 MiB and one of 200 MiB at most: takes all but that, gives every second piece back
+static int in_pieces(void) {
+  long mb = (free_mb() - 200) / 4 * 4;
+  unsigned char *own = mmap(0, mb * MB, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (own == MAP_FAILED) return 0;
+  for (long i = 0; i < mb * MB; i += 4096) own[i] = 1;
+  for (long i = 0; i < mb; i += 4) if (madvise(own + i * MB, 2 * MB, MADV_DONTNEED)) return 0;
+  return free_mb() > SIZE_MB + 150;
+}
+// `m` holds the bytes of the file from `off` on: looked at every 37 MiB and at the end
+static int holds(const unsigned char *m, uint64_t off, uint64_t len) {
+  int ok = 1;
+  for (uint64_t at = 0; at < len; at += 37 * (uint64_t)MB) {
+    uint64_t here = at + MB > len ? len - MB : at;
+    gen(off + here, want, MB);
+    ok = !memcmp(m + here, want, MB) && ok;
+  }
+  gen(off + len - MB, want, MB);
+  return !memcmp(m + len - MB, want, MB) && ok;
+}
+static int do_private(const char *path) {
+  int fd = open(path, O_RDONLY), ok = line(fd >= 0 && size_of(fd, 0) == BASE && in_pieces(), "free memory lies in pieces");
+  long before = free_mb();
+  unsigned char *a = mmap(0, BASE, PROT_READ, MAP_PRIVATE, fd, 0), *b = mmap(0, BASE, PROT_READ, MAP_PRIVATE, fd, 0);
+  if (a == MAP_FAILED || b == MAP_FAILED) return printf("GROSSDATEI: FEHLER private mapping of %d MiB, %ld MiB free: %s\n", SIZE_MB, before, strerror(errno)), 1;
+  long taken_mb = before - free_mb();
+  printf("GROSSDATEI: (%ld MiB free, two mappings of %d MiB took %ld)\n", before, SIZE_MB, taken_mb);
+  ok = line(holds(a, 0, BASE) && holds(b, 0, BASE), "a file larger than every piece is mapped private, twice") && ok;
+  ok = line(taken_mb < SIZE_MB + 32, "its pages are in memory once") && ok;
+  // made writable: a copy of these pages, for this mapping alone
+  int r = mprotect(a + 5 * MB, 2 * MB, PROT_READ | PROT_WRITE) == 0;
+  if (r) memset(a + 5 * MB + 100, 0x5a, MB);
+  gen(5 * MB, want, 100);
+  r = r && !memcmp(a + 5 * MB, want, 100) && a[5 * MB + 100] == 0x5a && a[6 * MB + 99] == 0x5a && holds(a + 7 * MB, 7 * MB, 40 * MB);
+  ok = line(r && holds(b, 0, 40 * MB) && same(fd, 0, 40 * MB, 0), "written after mprotect: in this mapping alone") && ok;
+  // mapped writable from the start, as a program's data is
+  unsigned char *c = mmap(0, 100 * MB, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 100 * MB);
+  r = c != MAP_FAILED && holds(c, 100 * MB, 100 * MB);
+  if (r) memset(c + 3 * MB, 0x5a, MB);
+  ok = line(r && holds(a + 100 * MB, 100 * MB, 40 * MB) && same(fd, 100 * MB, 8 * MB, 0), "mapped writable: a copy") && ok;
+  r = munmap(a, BASE) == 0 && munmap(b, BASE) == 0 && munmap(c, 100 * MB) == 0 && close(fd) == 0;
+  printf("GROSSDATEI: (%ld MiB free afterwards)\n", free_mb());
+  ok = line(r && free_mb() > before - 16, "nothing of it stays in memory") && ok;
+  if (ok) printf("GROSSDATEI: PRIVAT OK\n");
   return !ok;
 }
 
@@ -530,11 +652,13 @@ static void *one_of_two(void *which) {
   long me = (long)which, other = 1 - me;
   while (took == -1) {
     at[me] = here(), rounds[me]++;
+    if (me == 0 && at[0] && at[1]) usleep(1000); // (neither is on the first processor: this one is given another)
     if (at[me] == 0 || at[other] != 0 || taken) continue;
     long from = ms_now(), before = rounds[other];
     while (ms_now() < from + 100) rounds[me]++;
     long rate = (rounds[other] - before) / (ms_now() - from);
     if (here() == 0 || at[other] != 0 || rate == 0 || __sync_lock_test_and_set(&taken, 1)) continue;
+    printf("GROSSDATEI: SPEICHERT\n"), fflush(stdout);
     from = ms_now(), before = rounds[other];
     int ok = fsync(store_fd) == 0;
     long ms = ms_now() - from;
@@ -566,7 +690,7 @@ static int do_anew(const char *path) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|neu|warten <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|privat|neu|warten <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
   if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
@@ -576,12 +700,14 @@ int main(int argc, char **argv) {
     return argv[1][0] == 'v' ? do_verify_holes(path) : do_holes(path);
   }
   if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
-  if (strcmp(argv[1], "knapp") == 0) return do_tight(path);
+  if (strcmp(argv[1], "knapp") == 0) return do_tight(path, argv[2]);
+  if (strcmp(argv[1], "privat") == 0) return do_private(path);
   if (strcmp(argv[1], "neu") == 0) return do_anew(path);
   if (strcmp(argv[1], "warten") == 0) return do_wait(path);
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
   if (strcmp(argv[1], "sync") == 0) return do_sync(path);
   if (strcmp(argv[1], "verify-sync") == 0) return !small(path, 1) || do_verify(path, GROWN + ADD_OPEN);
-  return do_verify(path, strcmp(argv[1], "verify-append") == 0 ? GROWN : BASE);
+  if (strcmp(argv[1], "verify-append") == 0) return do_verify(path, GROWN);
+  return !as_given(path) || do_verify(path, BASE);
 }

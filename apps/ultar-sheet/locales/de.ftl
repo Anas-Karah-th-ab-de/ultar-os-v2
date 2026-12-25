@@ -5,7 +5,7 @@ app.sheet.desc = Rechnen mit Tabellen, Formeln und Zahlen auf Arabisch und Engli
 sheet.untitled = Neue Arbeitsmappe
 sheet.loading = Arbeitsmappe wird geöffnet …
 sheet.too_big.title = Diese Arbeitsmappe ist zu groß
-sheet.too_big = Die Datei ist zu groß, um sie hier zu öffnen (Grenze {mb} MB).
+sheet.too_big = Die Datei ist zu groß, um sie hier zu öffnen (Grenze {mb} MB oder {cells} Zellen).
 sheet.damaged.title = Diese Datei lässt sich nicht öffnen
 sheet.damaged = Die Datei ist keine Arbeitsmappe, die diese App lesen kann: {reason}.
 
@@ -79,6 +79,7 @@ sheet.cut = Ausgeschnitten
 sheet.pasted = Eingefügt
 sheet.paste_cut = Eingefügt; was nicht mehr passte, blieb weg.
 sheet.no_room = Für weitere Zeilen oder Spalten ist kein Platz.
+sheet.too_many = Das sind zu viele Zellen auf einmal. Wählen Sie einen kleineren Bereich.
 sheet.sort_failed = Die Auswahl lässt sich nicht sortieren.
 sheet.not_found = Nichts gefunden.
 sheet.replaced = In {n} Zellen ersetzt.
@@ -101,6 +102,10 @@ sheet.outside.message = Ein anderes Programm hat die Datei geschrieben, nachdem 
 sheet.outside.overwrite = Überschreiben
 sheet.outside.copy = Als Kopie speichern
 sheet.outside.copied = Als Kopie „{name}“ gespeichert; die geänderte Datei bleibt, wie sie ist
+sheet.beyond.title = Nicht alles ist zu sehen
+sheet.beyond.message = Die Datei hat {rows} Zeilen und {cols} Spalten. Eine Tabelle zeigt höchstens {max_rows} Zeilen und {max_cols} Spalten; den Rest sehen auch Formeln nicht. Beim Speichern als CSV-Datei bleibt alles erhalten.
+sheet.beyond.ok = Verstanden
+
 sheet.lossy.title = Beim Speichern geht etwas verloren
 sheet.lossy.intro = „{name}“ enthält Teile, die diese App nicht behalten kann. Solange du nicht speicherst, bleibt die Datei, wie sie ist.
 sheet.lossy.content = Inhalte

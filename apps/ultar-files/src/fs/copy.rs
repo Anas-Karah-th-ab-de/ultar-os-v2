@@ -2,7 +2,7 @@
 //! conflict policy, and a report that lists what worked and what failed (partial failures
 //! never stop the other items).
 
-use super::{free_name, Fs, FsError, Kind, Loc, MAX_DEPTH};
+use super::{dates, free_name, Fs, FsError, Kind, Loc, MAX_DEPTH};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -298,7 +298,8 @@ impl<'a> Job<'a> {
         match e.kind {
             Kind::Folder => {
                 let target = if replace { self.fs.stat(to).ok() } else { None };
-                match target.map(|t| t.kind) {
+                let there = target.map(|t| t.kind);
+                match there {
                     Some(Kind::Folder) => {}
                     Some(_) => {
                         self.remove_tree(to, 0)?;
@@ -310,6 +311,11 @@ impl<'a> Job<'a> {
                 for child in self.fs.list(src)? {
                     let (s, t) = (src.child(&child.name)?, to.child(&child.name)?);
                     self.copy_item(&s, &t, replace, depth + 1)?;
+                }
+                // (one that was there is of now: something came into it)
+                if there != Some(Kind::Folder) {
+                    let (from, to) = (self.fs.dir(src)?.into(), self.fs.dir(to)?.into());
+                    keep_date(&from, &to);
                 }
                 Ok(())
             }
@@ -349,6 +355,7 @@ impl<'a> Job<'a> {
                     .map_err(super::safe::errno_of)
             })
             .and_then(|()| {
+                keep_date(&input, &output);
                 if flush {
                     output.sync_all().map_err(|e| FsError::from_io(&e))
                 } else {
@@ -427,6 +434,12 @@ impl<'a> Job<'a> {
         self.tick(e.size, 1);
         Ok(())
     }
+}
+
+/// The copy `to` is of the date of `from`.
+fn keep_date(from: &std::fs::File, to: &std::fs::File) {
+    let date = from.metadata().and_then(|m| m.modified());
+    dates::set(to, date.ok());
 }
 
 /// Why one item was not done.

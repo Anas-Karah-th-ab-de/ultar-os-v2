@@ -42,13 +42,14 @@ klick =Auswählen
 warte gewählt: 2 :: 120
 klick =Fertig
 warte 4 von 8 :: 60
-rechts =Link
+# Link, Feld und Bild stehen rechts neben der Beschriftung ihrer Zeile
+rechts Adresse des Links ins Feld @233,0
 klick =Linkadresse kopieren
 pause 1
-klick =Link @150,0
+klick Adresse des Links ins Feld @390,0
 taste strg+v
 warte 5 von 8 :: 60
-rechts =Link @5,57
+rechts Bild sichern (Rechtsklick) @244,0
 klick Bild speichern unter
 warte speichern als :: 120
 foto speichern
@@ -65,15 +66,15 @@ warte 6 von 8 :: 60
 klick hier auch einfügen @360,0
 taste strg+v
 warte 7 von 8 :: 60
-klick =Ausschnitt 6
+klick Rechtsklick: ausschneiden @265,0
 taste strg+a
-rechts =Ausschnitt 6
+rechts Rechtsklick: ausschneiden @265,0
 klick =Ausschneiden
 warte Probe fertig: 8 von 8 :: 60
 foto fertig
-# in einer anderen App einfügen, was die Seite ausgeschnitten hat
+# in einer anderen App einfügen, was die Seite ausgeschnitten hat (mit `app` bliebe das Fenster hinter dem Browser)
 root rm -rf /data/ultar/appdata/editor/.local
-app editor
+oeffne app:editor
 warte Neues Dokument :: 60
 taste strg+v
 warte Ausschnitt 6 :: 30
@@ -176,6 +177,9 @@ warte Benutzernamen einfügen :: 90
 da =probe
 foto gesichert
 klick =Sperren
+pause 1
+taste f10
+klick =Kennwörter
 warte =Entsperren :: 60
 text Probe-Tresor-2026
 klick =Entsperren
@@ -187,16 +191,20 @@ root? ^03d9a29a67fb4bb5 :: od -An -tx1 -N 8 $(find /data/ultar/appdata/browser -
 == 7.6a Entwicklerzugang: Schlüssel erlauben und zurücknehmen
 anmelden
 root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+# ohne das holt der Editor ungesicherten Text früherer Abschnitte zurück und fragt beim Schließen danach
+root! rm -rf /data/ultar/appdata/editor/.local
 app editor files://documents/ober-schluessel.txt
 warte ssh-ed25519 :: 60
 taste strg+a
 taste strg+c
 pause 1
-# der Editor bleibt offen: bis 25.12. ging mit ihm, was er kopiert hat
+# der Editor geht zu, das Kopierte bleibt; der erste Aufruf der Einstellungen öffnet gleich die Unterseite (beides fehlte bis 25.12.)
+taste alt+f4
+root? ^zu$ :: for i in $(seq 40); do ulaunch list | grep '^editor' | grep -q running || { echo zu; break; }; sleep 1; done
 oeffne settings://sharing/developer
-# bis 25.12. öffnete der erste Aufruf nur „Freigaben“
-pause 5
-oeffne settings://sharing/developer
+pause 8
+da Erlaubte Schlüssel
+wenn Fernsteuerung für Entwickler :: oeffne settings://sharing/developer
 warte Erlaubte Schlüssel :: 60
 klick Schlüssel erlauben
 warte Öffentlicher Schlüssel :: 30

@@ -3,6 +3,7 @@
 
 use crate::common::{le16, le32, put16, put32};
 use crate::name;
+use crate::times::{new_fat, When};
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -211,16 +212,12 @@ pub(crate) fn short_entry(
     short: &[u8; 11],
     attr: u8,
     (first, size): (u32, u32),
-    (date, time): (u16, u16),
+    when: When,
 ) -> [u8; 32] {
     let mut e = [0u8; 32];
     e[..11].copy_from_slice(short);
     e[11] = attr;
-    put16(&mut e, 14, time);
-    put16(&mut e, 16, date);
-    put16(&mut e, 18, date);
-    put16(&mut e, 22, time);
-    put16(&mut e, 24, date);
+    new_fat(&mut e, when);
     set_first(&mut e, first);
     put32(&mut e, 28, size);
     e

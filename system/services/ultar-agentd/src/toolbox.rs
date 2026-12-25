@@ -27,6 +27,15 @@ pub const APP_ID: &str = "org.ultar.helper";
 /// What `open_app` tells for an id nobody has; the ids there are follow.
 pub const NO_SUCH_APP: &str = "no app with this id could be opened; the installed ids: ";
 
+/// What the steps of one request led to so far, as far as it decides about the next one.
+#[derive(Default)]
+pub struct SoFar {
+    /// Steps in a row that failed although the person had agreed to them ([`tools::IN_VAIN`]).
+    pub vain: std::sync::atomic::AtomicU8,
+    /// The person named a sheet that their workbook has not.
+    pub no_sheet: std::sync::atomic::AtomicBool,
+}
+
 /// The tools on the bus.
 pub struct BusTools<'a> {
     /// The helper's connection.
@@ -52,8 +61,8 @@ pub struct BusTools<'a> {
     /// Where the ways back of its changes are kept (S-13; `None`: they are not kept – the
     /// ways back themselves).
     pub undo: Option<crate::undo::Journal>,
-    /// Steps in a row that failed although the person had agreed to them ([`tools::IN_VAIN`]).
-    pub vain: std::sync::atomic::AtomicU8,
+    /// What the steps of this request led to so far.
+    pub sofar: SoFar,
 }
 
 pub(crate) fn done(ok: bool, told: &str) -> Outcome {
@@ -306,6 +315,15 @@ impl Toolbox for BusTools<'_> {
         self.stop.load(SeqCst)
     }
 
+    fn mend(&self, call: Call) -> Call {
+        self.mended(call)
+    }
+
+    fn may_recall(&self, request: &str) -> bool {
+        let book = self.memory.as_ref();
+        book.is_some_and(|book| book.may_answer(request))
+    }
+
     fn audit(&self, entry: &crate::audit::Entry) -> bool {
         let record = entry.record(self.id);
         if entry.intent {
@@ -328,7 +346,7 @@ impl Toolbox for BusTools<'_> {
         // dangerous in itself, or a change after the request read data from outside (P6.7)
         let reason = crate::untrusted::confirm_reason(tool, call);
         if let Some(reason) = reason {
-            if self.vain.load(SeqCst) >= tools::IN_VAIN {
+            if self.sofar.vain.load(SeqCst) >= tools::IN_VAIN {
                 return done(false, tools::ASKED_ENOUGH);
             }
             if let Err(refused) = self.agreed(&subject_of(tool, call), reason) {
@@ -341,12 +359,9 @@ impl Toolbox for BusTools<'_> {
         self.after_change(tool, call, before, &outcome);
         if reason.is_some() {
             let failed = outcome.0 == StepOutcome::Failed;
-            let vain = if failed {
-                self.vain.load(SeqCst) + 1
-            } else {
-                0
-            };
-            self.vain.store(vain, SeqCst);
+            let vain = &self.sofar.vain;
+            let count = if failed { vain.load(SeqCst) + 1 } else { 0 };
+            vain.store(count, SeqCst);
         }
         outcome
     }

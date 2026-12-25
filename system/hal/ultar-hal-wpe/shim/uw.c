@@ -20,6 +20,8 @@
 
 typedef struct {
     uint32_t id;
+    uint32_t home;                     /* port of its gate for a page of the home network, else 0 */
+    char *again;                       /* its load failed and is made anew in a moment (home_certificate) */
     WebKitWebView *web_view;
     WPEView *view;                     /* owned by web_view */
     WebKitUserContentManager *content;
@@ -40,6 +42,8 @@ static struct {
     WebKitNetworkSession *private_session;
     WebKitSettings *settings;
     WebKitUserContentFilter *filter;
+    uint32_t filter_state; /* what uw_filter says */
+    gboolean filter_sought; /* a compiled filter is looked for (filter_wait) */
     GHashTable *tabs;      /* id → UwTab */
     GHashTable *requests;  /* id → WebKitPermissionRequest */
     GHashTable *downloads; /* id → WebKitDownload */
@@ -172,9 +176,11 @@ static void emit_security(UwTab *tab)
 
 static void on_uri(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
 {
+    UwTab *tab = data;
     (void)web_view;
     (void)pspec;
-    emit_navigated(data);
+    if (!tab->again)
+        emit_navigated(tab);
 }
 
 static void on_title(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
@@ -187,15 +193,19 @@ static void on_title(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
 
 static void on_progress(WebKitWebView *web_view, GParamSpec *pspec, gpointer data)
 {
+    UwTab *tab = data;
     (void)web_view;
     (void)pspec;
-    emit_progress(data);
+    if (!tab->again)
+        emit_progress(tab);
 }
 
 static void on_load_changed(WebKitWebView *web_view, WebKitLoadEvent load_event, gpointer data)
 {
     UwTab *tab = data;
     (void)web_view;
+    if (tab->again)
+        return;
     if (load_event == WEBKIT_LOAD_COMMITTED || load_event == WEBKIT_LOAD_FINISHED) {
         /* the history behind and ahead is known now */
         emit_navigated(tab);
@@ -204,15 +214,67 @@ static void on_load_changed(WebKitWebView *web_view, WebKitLoadEvent load_event,
     emit_progress(tab);
 }
 
+static gboolean load_again(gpointer id)
+{
+    UwTab *tab = tab_of(GPOINTER_TO_UINT(id));
+    char *address = tab ? g_steal_pointer(&tab->again) : NULL;
+    if (address)
+        webkit_web_view_load_uri(tab->web_view, address);
+    g_free(address);
+    return G_SOURCE_REMOVE;
+}
+
+/* The load of `tab` that has just failed is made anew at `address`. What the queue says of it already, that
+ * the tab has no address any more, is taken back: the browser would tell the person that the page crashed. */
+static void load_anew(UwTab *tab, const char *address)
+{
+    for (GList *at = uw.events.head, *next; at; at = next) {
+        UwEvent *event = at->data;
+        next = at->next;
+        if (event->kind == UW_EVENT_NAVIGATED && event->tab == tab->id && !*event->text) {
+            uw_event_clear(event);
+            g_free(event);
+            g_queue_delete_link(&uw.events, at);
+        }
+    }
+    g_free(tab->again);
+    tab->again = g_strdup(address);
+    g_idle_add(load_again, GUINT_TO_POINTER(tab->id));
+}
+
+/* A device at home has a certificate it made itself: nobody vouches for it, and without it the browser
+ * would have to speak to the device in the clear. The first one a host shows is taken for as long as the
+ * session lasts, and the page stays marked as not secure (emit_security); another one after it is refused
+ * as everywhere. Only in a tab whose gate leads to that one device, and only where its address stands, not
+ * a name: the exception may count for every session of WebKit's network process, and a name can be one of
+ * the internet, too – an address of the home network no other gate lets through. */
+static gboolean home_certificate(UwTab *tab, const char *address, GTlsCertificate *certificate)
+{
+    WebKitNetworkSession *session = webkit_web_view_get_network_session(tab->web_view);
+    GUri *parsed = g_uri_parse(address, G_URI_FLAGS_NONE, NULL);
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL;
+    gboolean address_only = host && g_hostname_is_ip_address(host);
+    char *name = address_only ? g_strdup_printf("uw-certificate %s:%d", host, g_uri_get_port(parsed)) : NULL;
+    gboolean first = name && certificate && !g_object_get_data(G_OBJECT(session), name);
+    if (first) {
+        g_object_set_data_full(G_OBJECT(session), name, g_object_ref(certificate), g_object_unref);
+        webkit_network_session_allow_tls_certificate_for_host(session, certificate, host);
+        load_anew(tab, address);
+    }
+    g_free(name);
+    g_clear_pointer(&parsed, g_uri_unref);
+    return first;
+}
+
 static gboolean on_tls_errors(WebKitWebView *web_view, const char *failing_uri, GTlsCertificate *certificate,
                               GTlsCertificateFlags errors, gpointer data)
 {
     UwTab *tab = data;
     (void)web_view;
-    (void)failing_uri;
-    (void)certificate;
     (void)errors;
     event_new(UW_EVENT_SECURITY, tab->id)->a = 0;
+    if (tab->home && home_certificate(tab, failing_uri, certificate))
+        return TRUE;
     return FALSE; /* WebKit shows its error; the page is never loaded */
 }
 
@@ -418,6 +480,19 @@ void uw_download_cancel(uint32_t id)
 
 /* ---- the content filter ---- */
 
+uint32_t uw_filter(void)
+{
+    return uw.filter_sought ? 1 : uw.filter_state;
+}
+
+/* The search for a compiled filter is over, or compiling it: the browser is told what became of it. */
+static void filter_became(uint32_t state)
+{
+    uw.filter_sought = FALSE;
+    uw.filter_state = state;
+    event_new(UW_EVENT_FILTER, 0)->a = state;
+}
+
 static void tab_apply_filter(UwTab *tab)
 {
     gboolean want = tab->protection && uw.filter;
@@ -477,6 +552,7 @@ static void filter_use(WebKitUserContentFilter *filter)
     g_hash_table_iter_init(&iter, uw.tabs);
     while (g_hash_table_iter_next(&iter, NULL, &tab))
         tab_apply_filter(tab);
+    filter_became(2);
 }
 
 static double seconds_since(gint64 started)
@@ -513,6 +589,8 @@ static void on_filter_compiled(GObject *source, GAsyncResult *result, gpointer d
         g_printerr("ultar-web-engine: content filter: %s\n", error ? error->message : "not compiled");
         g_clear_error(&error);
         filter_job_free(job);
+        if (uw.running)
+            filter_became(0);
         return;
     }
     g_printerr("ultar-web-engine: content filter: compiled in %.1f s, peak memory of the engine %" G_GUINT64_FORMAT
@@ -533,6 +611,8 @@ static void on_filter_loaded(GObject *source, GAsyncResult *result, gpointer dat
         filter_tidy(job);
         return;
     }
+    if (uw.running)
+        filter_became(1);
     GFile *file = g_file_new_for_path(job->path);
     webkit_user_content_filter_store_save_from_file(job->store, job->identifier, file, NULL, on_filter_compiled, job);
     g_object_unref(file);
@@ -592,6 +672,7 @@ static void filter_load(const UwConfig *config)
         g_free(identifier);
         return;
     }
+    uw.filter_sought = TRUE;
     UwFilterJob *job = g_new0(UwFilterJob, 1);
     job->store = webkit_user_content_filter_store_new(folder);
     job->identifier = identifier;
@@ -606,6 +687,16 @@ static void filter_load(const UwConfig *config)
     }
     g_free(bundled);
     g_free(folder);
+}
+
+/* Until the stores have been looked through (each a file to read; at most five seconds): no page
+ * loads before a filter that is compiled already. Compiling one is not waited for. */
+static void filter_wait(void)
+{
+    gint64 until = g_get_monotonic_time() + 5 * G_USEC_PER_SEC;
+    while (uw.filter_sought && g_get_monotonic_time() < until)
+        if (!g_main_context_iteration(NULL, FALSE))
+            g_usleep(1000);
 }
 
 /* ---- pictures ---- */
@@ -717,10 +808,10 @@ void uw_tab_frame_done(uint32_t id)
 
 /* ---- tabs ---- */
 
-static void session_setup(WebKitNetworkSession *session)
+static void session_setup(WebKitNetworkSession *session, const char *proxy)
 {
-    if (uw.proxy) {
-        WebKitNetworkProxySettings *settings = webkit_network_proxy_settings_new(uw.proxy, NULL);
+    if (proxy) {
+        WebKitNetworkProxySettings *settings = webkit_network_proxy_settings_new(proxy, NULL);
         webkit_network_session_set_proxy_settings(session, WEBKIT_NETWORK_PROXY_MODE_CUSTOM, settings);
         webkit_network_proxy_settings_free(settings);
     } else {
@@ -738,19 +829,15 @@ static void tab_free(gpointer data)
     g_clear_object(&tab->committed);
     g_clear_object(&tab->web_view);
     g_clear_object(&tab->content);
+    g_free(tab->again);
     g_free(tab);
 }
 
-int32_t uw_tab_create(uint32_t id, int32_t is_private)
+static int32_t tab_new(uint32_t id, WebKitNetworkSession *session, uint32_t home)
 {
-    if (!uw.running || tab_of(id))
-        return -1;
-    if (is_private && !uw.private_session) {
-        uw.private_session = webkit_network_session_new_ephemeral();
-        session_setup(uw.private_session);
-    }
     UwTab *tab = g_new0(UwTab, 1);
     tab->id = id;
+    tab->home = home;
     tab->protection = TRUE;
     tab->scale = 1.0;
     tab->content = webkit_user_content_manager_new();
@@ -758,7 +845,7 @@ int32_t uw_tab_create(uint32_t id, int32_t is_private)
     tab->web_view = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW,
         "display", uw.display,
         "web-context", uw.context,
-        "network-session", is_private ? uw.private_session : uw.session,
+        "network-session", session,
         "settings", uw.settings,
         "user-content-manager", tab->content,
         NULL));
@@ -784,6 +871,43 @@ int32_t uw_tab_create(uint32_t id, int32_t is_private)
     return 0;
 }
 
+int32_t uw_tab_create(uint32_t id, int32_t is_private)
+{
+    if (!uw.running || tab_of(id))
+        return -1;
+    if (is_private && !uw.private_session) {
+        uw.private_session = webkit_network_session_new_ephemeral();
+        session_setup(uw.private_session, uw.proxy);
+    }
+    return tab_new(id, is_private ? uw.private_session : uw.session, 0);
+}
+
+/* The session of the tabs that go through this gate; it ends with the last of them. */
+static WebKitNetworkSession *home_session(uint32_t gate)
+{
+    GHashTableIter iter;
+    gpointer other;
+    g_hash_table_iter_init(&iter, uw.tabs);
+    while (g_hash_table_iter_next(&iter, NULL, &other))
+        if (((UwTab *)other)->home == gate)
+            return g_object_ref(webkit_web_view_get_network_session(((UwTab *)other)->web_view));
+    WebKitNetworkSession *session = webkit_network_session_new_ephemeral();
+    char *proxy = g_strdup_printf("http://127.0.0.1:%u", gate);
+    session_setup(session, proxy);
+    g_free(proxy);
+    return session;
+}
+
+int32_t uw_tab_create_home(uint32_t id, uint32_t gate)
+{
+    if (!uw.running || tab_of(id) || !gate || gate > 65535)
+        return -1;
+    WebKitNetworkSession *session = home_session(gate);
+    int32_t made = tab_new(id, session, gate);
+    g_object_unref(session);
+    return made;
+}
+
 void uw_tab_close(uint32_t id)
 {
     if (uw.tabs)
@@ -793,8 +917,10 @@ void uw_tab_close(uint32_t id)
 void uw_tab_load(uint32_t id, const char *address)
 {
     UwTab *tab = tab_of(id);
-    if (tab && address)
-        webkit_web_view_load_uri(tab->web_view, address);
+    if (!tab || !address)
+        return;
+    g_clear_pointer(&tab->again, g_free);
+    webkit_web_view_load_uri(tab->web_view, address);
 }
 
 void uw_tab_back(uint32_t id)
@@ -1000,11 +1126,12 @@ int32_t uw_init(const UwConfig *config, char **error)
     } else {
         uw.session = webkit_network_session_new_ephemeral();
     }
-    session_setup(uw.session);
+    session_setup(uw.session, uw.proxy);
     settings_setup(config);
     uw.running = TRUE;
     if (config->filter && *config->filter)
         filter_load(config);
+    filter_wait();
     if (config->socket_fd >= 0)
         uw.socket_source = g_unix_fd_add(config->socket_fd, G_IO_IN | G_IO_HUP | G_IO_ERR, on_socket, NULL);
     return 0;
@@ -1022,6 +1149,7 @@ void uw_shutdown(void)
     g_clear_pointer(&uw.requests, g_hash_table_destroy);
     g_clear_pointer(&uw.downloads, g_hash_table_destroy);
     g_clear_pointer(&uw.filter, webkit_user_content_filter_unref);
+    uw.filter_state = 0;
     g_clear_object(&uw.settings);
     g_clear_object(&uw.private_session);
     g_clear_object(&uw.session);

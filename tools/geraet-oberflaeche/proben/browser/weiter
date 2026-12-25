@@ -1,0 +1,3 @@
+#!/bin/sh
+# cgi-bin/weiter?<adresse>: schickt den Browser dorthin weiter (für angriff.html)
+printf 'Status: 302 Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n' "$QUERY_STRING"

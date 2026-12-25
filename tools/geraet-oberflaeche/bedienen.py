@@ -17,6 +17,7 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
                          (`taste` nennt Tasten nach US-Lage: Strg+Z ist auf einer deutschen Tastatur `strg+y`)
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
   wenn <text> :: <schritt>   den Schritt nur, wenn der Text jetzt da ist (etwa einen Schalter, der noch aus ist)
+  gilt <a> = <b> :: <schritt>   den Schritt nur, wenn beides gleich ist, etwa ein {name} aus `merke`
   lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
   anmelden               ist der Bildschirm gesperrt, mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll); bis zum Ende der Liste
                          dunkelt und sperrt er dann nicht mehr von selbst
@@ -242,8 +243,16 @@ def frage(r, taste="enter"):
         if steht(tesseract_zeilen(foto(None)), *BLATT): break
         bef("taste super+h"); time.sleep(1.5)
     else: raise Fehler("das Blatt des Helfers geht nicht auf")
-    bef("text " + t); time.sleep(0.3); bef("taste " + taste); time.sleep(2.5)
+    ruhig(); bef("taste strg+a"); bef("text " + t); time.sleep(0.3); bef("taste " + taste); time.sleep(2.5)
     return fertig(s or 900)
+def ruhig(s=900):   # arbeitet er noch an der vorigen Frage, nimmt das Blatt keine neue an: „Senden“ ist so lange nicht golden
+    t = time.time()
+    while time.time() - t < s:
+        png = foto(None); zl = tesseract_zeilen(png); kn, _ = golden(png)
+        if steht(zl, *FRAGT): bef("taste esc")   # eine Frage des Systems, die zur vorigen gehört
+        elif any(a < f[0] < c and b < f[1] < d for f in suche("Senden", zl) for a, b, c, d in kn): return
+        time.sleep(1)
+    raise Fehler("der Helfer arbeitet noch an der vorigen Frage")
 def verlauf():   # sein Protokoll seit der letzten Frage und der jüngste Eintrag seines Verlaufs
     o = root("ulog query --service system.agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-; echo; echo =VERLAUF=; "
              "cat \"$(ls -t /data/ultar/agentd/people/*/activity.json | head -n 1)\"")[1]
@@ -283,6 +292,9 @@ def lauf(datei, marken):
             if w == "wenn":
                 t, _, r = r.partition(" :: "); f = funde(t); sag(f"   wenn {t}: {'ja' if f else 'nein, ausgelassen'}"); w, _, r = r.partition(" ")
                 if not f: continue
+            if w == "gilt":
+                t, _, r = r.partition(" :: "); w, _, r = r.partition(" "); a, _, b = t.partition(" = ")
+                if a.strip() != b.strip(): sag(f"   gilt {t}: nein, ausgelassen"); continue
             if w in ("root", "root!", "root?"):
                 muster = None
                 if w == "root?": muster, _, r = r.partition(" :: ")

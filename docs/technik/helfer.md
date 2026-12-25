@@ -1,6 +1,6 @@
 # Helfer und lokale KI
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler des Helfers, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler des Helfers, Sicherheitsprüfer
 
 ## Zweck
 
@@ -65,7 +65,8 @@ ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert und protokol
 
 | Schritt | Was geschieht | Code |
 |---|---|---|
-| Zeilen finden | Ein Modell zeigt, wo Text steht. Jede Zeile wird gelesen, wie sie liegt: schräg, auf der Seite, auf dem Kopf | `find.rs`, `lay.rs` |
+| Zeilen finden | Ein Modell zeigt, wo Text steht. Jede Zeile wird gelesen, wie sie liegt: schräg, auf der Seite, auf dem Kopf. Höchstens 400 Stellen je Bild, die größten | `find.rs`, `lay.rs` |
+| Drehen | Umgedreht wird eine Seite nur, wenn mindestens zwölf Buchstaben und Ziffern von der anderen Seite viel sicherer zu lesen sind (`13:57` allein gibt von dort `LS:EL`). Ein Bild vom Bildschirm (`Read::screen`: der eigene, ein Bildschirmfoto nach seinem Namen) wird nie gedreht | `lib.rs`, `ultar_textscan::shot` |
 | Lesen | Jede Zeile wird dicht an ihrer Schrift ausgeschnitten, sonst fallen dünne Buchstaben zusammen. Ein Modell liest Arabisch, eines lateinische Zeilen mit ß und Akzenten (PP-OCRv5, Herkunft in `ocr/README.md`) | `ink.rs`, `read.rs` |
 | Zahlen in arabischen Zeilen | Jede Zahl wird ausgeschnitten und von beiden Modellen noch einmal gelesen, die Wörter daneben ohne sie. Welche Zeichen und Nullen zwischen arabisch-indischen Ziffern stehen, zeigt die Form der Tinte; passt die Zahl nicht dazu, wird Ziffer für Ziffer gelesen. Die Ziffern bleiben, wie sie dastehen | `gaps.rs`, `cut.rs`, `numbers.rs`, `signs.rs` |
 | Antwort | je Zeile Text, Ort, Drehung, Sicherheit und der Platz jedes Zeichens | `ultar_bus::messages::ocr` |
@@ -105,8 +106,19 @@ Zum Antworten hat ein Modell 110 Sekunden, gezählt vom ersten Wort an. Laden un
 haben ihre eigene Grenze, zusammen 300 Sekunden: Ohne Grafikeinheit braucht allein das Einlesen nach einem Start länger als die Denkzeit
 (`ultar-llm-bus` `until.rs`). Danach bleiben die Regeln eingelesen, bis das Modell nach einer halben Stunde Ruhe entladen wird.
 
-Kleine Modelle drehen sich manchmal im Kreis. Fragen sie zweimal dasselbe, ist das Ergebnis die Antwort – außer nach einem
-gescheiterten Schritt (Nachsehen ist kein Tun) und nie bei einer Liste von Werkzeugen: dann sagt das Modell, wie weit es kam (`planner.rs`).
+Kleine Modelle irren auf wenige, immer gleiche Weisen. Der Helfer fängt sie im Code ab, nicht durch mehr Regeln für das Modell:
+
+| Was das Modell tut | Was der Helfer daraus macht | Code |
+|---|---|---|
+| fragt zweimal dasselbe | das Ergebnis ist die Antwort – außer nach einem gescheiterten Schritt (Nachsehen ist kein Tun) und nie bei einer Liste von Werkzeugen: dann sagt es, wie weit es kam | `planner.rs` |
+| will Erledigtes noch einmal tun | kein zweiter Systemdialog; es hört, dass es schon geschehen ist, und antwortet | `planner.rs` `done_before` |
+| gibt Werkzeugtext als Antwort aus | steht nie da; aus dem Handbuch bleibt die kurze Antwort | `plain.rs` |
+| nennt für ein Dokument ein Blatt oder einen Dateinamen, den es nicht gibt | gibt es nur ein Blatt, ist es gemeint; der Name gilt, wie die Person ihn schrieb. Nennt sie selbst ein Blatt, bleibt es dabei, und ein fehlendes ist ein Fehler | `toolbox_office_mend.rs` |
+| macht bei einem Werkzeug von Ultar Office falsche Angaben | die Prüfung nennt das einfachere Werkzeug (`sheet_write`, `doc_insert`, `doc_replace`) | `toolbox_office_check.rs` |
+| fragt nach etwas, das in einer Notiz steht | es hört, dass eine Notiz dazu passt, und schlägt nach | `memory.rs` `may_answer` |
+
+„Merk dir: …“ notiert der Helfer ohne das Modell, Wort für Wort; gleiche Worte sind dieselbe Notiz (`minimal.rs`, `memory.rs`). „Kein
+Update“ sagt er nur, wenn vorher jemand nachgesehen hat.
 
 ### Welches Modell
 
@@ -186,7 +198,7 @@ einer Spalte so rechnen, damit die Vorhersage die Ausgabe nie ändert, und der w
 | Großes Modell (35 Milliarden Parameter): 23,5 Token je Sekunde auf der Grafikeinheit, 14 auf dem Prozessor | Gerät, 24. und 25.12.2026; Ziel sind über 50 |
 | Es liest 210–245 Token je Sekunde ein (vorher 51–69) | Linux, G1, 25.12.2026; am Gerät offen (`geraet-modell.sh`) |
 | Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
-| Zelle für Tests programmierter Apps | Linux, 25.12.2026; am Gerät offen |
+| Zelle für Tests programmierter Apps | QEMU/KVM, 25.12.2026 (`dienste-e2e.sh`, N-126); am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
 
 ## Prüfen
@@ -220,7 +232,7 @@ handeln“, „Vorschläge“ und „Bildschirm ansehen“. Ohne Handgriff stell
 | 5.5b | „Gibt es ein Update für dieses Gerät?“, „Welche Treiber laufen auf diesem Gerät, und fehlt einer?“ | Version und Stand; Geräte wie auf der Seite Treiber |
 | 5.3a | „Merk dir: Der Türcode wechselt im Mai.“, danach „Wann wechselt der Türcode?“ | „im Mai“, nachgeschlagen; die Notiz wandert auf den Ring „Kern“ |
 | 5.10 | „Leg einen Ablauf mit dem Namen Hell an: jeden Tag um HH:MM das helle Design einschalten.“ | Frage mit Kennwort; zur Uhrzeit wird es hell |
-| 5.16 | „Prüf meine Anwendung http://127.0.0.1:8095“ | Systemdialog mit Ziel und Grenzen, danach die offene Datei `/.env` |
+| 5.16 | „Prüf meine Anwendung http://127.0.0.1:8095“, danach „Was hat die Prüfung meiner Anwendung gefunden?“ | Systemdialog mit Ziel und Grenzen; danach die offene Datei `/.env` |
 | 5.3b | Fenster stellen, „Merk dir die offenen Apps als Arbeit.“, schließen, „Starte Arbeit.“ | dieselben Plätze |
 
 ## Vertiefung im Archiv

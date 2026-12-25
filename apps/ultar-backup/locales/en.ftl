@@ -70,9 +70,33 @@ backup.area.desktop = Desktop
 backup.area.downloads = Downloads
 backup.area.home = Home folder
 backup.area.other = Another folder
+backup.others = Other devices
+backup.others.what = The versions of other devices stay until you remove them. If this device was set up anew, its earlier ones are listed here too.
+backup.others.nameless = Device without a name
+backup.others.span = {from} to {to}
+backup.others.sized = {count ->
+    [one] 1 version from {when}, {size}
+   *[other] {count} versions from {when}, latest {size}
+}
+backup.others.has = {count ->
+    [one] 1 version from {when}
+   *[other] {count} versions from {when}
+}
+backup.others.remove = Remove
+backup.others.ask = Remove the versions of {device}?
+backup.others.ask_what = {count ->
+    [one] 1 version from {when} is deleted. Nothing can be brought back from it after that. The versions of this device stay.
+   *[other] {count} versions from {when} are deleted. Nothing can be brought back from them after that. The versions of this device stay.
+}
+backup.others.keep = Keep
+backup.others.gone = {count ->
+    [one] 1 version removed
+   *[other] {count} versions removed
+}
 backup.versions.title = Bring files back
 backup.versions.which = Version
 backup.versions.size = {size}
+backup.versions.of = {size}, from {device}
 backup.versions.folder = What
 backup.versions.where = The files go to a new folder in your documents. What is there stays as it is.
 backup.versions.go = Bring back
@@ -82,6 +106,7 @@ backup.run.open = The backup is being opened
 backup.run.run = Files are being backed up
 backup.run.restore = Files are being brought back
 backup.run.check = The backup is being checked
+backup.run.forget = Versions are being removed
 backup.run.bar = Progress
 backup.run.what = Keep the drive connected and this window open.
 backup.run.stop = Cancel
@@ -97,3 +122,4 @@ backup.fault.damaged = The backup is damaged. Set up a new one, best on another 
 backup.fault.stopped = Cancelled
 backup.fault.busy = A backup is running already. Try again in a moment.
 backup.fault.files = Nothing could be written on this device, or the backup is damaged. “Check” shows whether it is whole.
+backup.fault.memory = There is too little free memory right now. Close some apps and try again.

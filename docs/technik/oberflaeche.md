@@ -1,6 +1,6 @@
 # Oberfläche
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler und Gestalter von Oberflächen
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler und Gestalter von Oberflächen
 
 ## Zweck
 
@@ -43,8 +43,21 @@ nachahmen, bedienen oder mitlesen.
 - Große Schrift, hoher Kontrast, weniger Bewegung und die Doppelklickzeit gelten in jedem Fenster, auch in offenen: `ultar-displayd` sagt
   sie dem Compositor, der jeder App (`AppLook`, `AppEase`; `ultar-compositor/tests/app_look.rs`). Hülle, Sperrbildschirm und Systemdialoge
   folgen ihnen selbst, am Handy mit höchstens einem Viertel größerer Schrift (`ultar-mobile/tests/render_sizes.rs`).
+- Eine installierte App ist so alt wie ihr Bau, das System darunter wird erneuert. Was der Compositor später dazulernt, bekommt nur ein
+  Programm, dessen Begrüßung sagt, dass es Unbekanntes überliest (`Request::Hello`, Fassung 2 seit 25.12.2026); jedes andere hört nur die
+  Ereignisse bis `Event::READ_BY_ALL` und läuft damit wie bisher. Vorher endete eine App aus dem Store von vor dem 24.12.2026 beim Start
+  (`ultar-compositor/tests/app_look.rs`, `drag_windows.rs`; Linux). Ein neues Ereignis bekommt immer eine eigene Nummer.
 - Ein Systemdialog ist so groß wie seine Frage, höchstens so groß wie der Bildschirm: jede Antwort ist zu sehen, ohne zu rollen
   (`ultar-compositor/tests/open_size.rs`, `ultar-desktop/tests/look_live.rs`).
+- Ein Klick gilt dem, was beim Drücken dort stand. Baut eine App ihre Seite von selbst neu (Meldung eines Dienstes, Messwert, Ende einer
+  Arbeit), wartet sie damit, solange die Person etwas hält oder ein Menü offen ist (`Ui::is_busy`, `Rebuild` in `ultar-ui`; ein Druck
+  hält höchstens 5 s auf). Balken, Bilder und Ton laufen weiter. Kann die Seite trotzdem wechseln, nennt ein Knopf seine Sache beim
+  Namen, nie ihren Platz in der Liste. `static_checks.py` (Teil `hold`) meldet eine App, die nicht wartet.
+- Menüs der Hülle (Beenden, Auswerfen, Papierkorb) folgen ihrer Sache, wenn sich die Liste ändert, und schließen mit ihr. Verlässt eine
+  Systemfrage den Bildschirm, nimmt die nächste 500 ms lang keinen Klick an: ein Doppelklick beantwortet nur eine Frage.
+- Geht eine Zeile mit „Auswerfen“ oder „Vergessen“ weg, rückt die nächste unter den Zeiger. Darum behalten die Zeilen ihre Reihenfolge,
+  Neues kommt darunter, und der Knopf einer Zeile, die gerade erst dorthin gerückt ist, zählt 500 ms lang nicht (`Rows` in `ultar-ui`).
+  Eine Rückfrage, die ihre Zeile beim Platz nennt, hält die Liste dahinter an, bis sie beantwortet ist (Einstellungen).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
 - Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
@@ -74,12 +87,19 @@ für sich verbirgt; was man dort öffnet, geht auf demselben Bildschirm auf. Sym
 Das Farbprofil gilt je Bildschirm; „Farbverwaltung“ aus (`colour.management`) schaltet alle ab. Geprüft am 25.12.2026 unter Linux
 (`ultar-desktop/tests/e2e_displays.rs`) und in QEMU/KVM mit zwei Bildschirmen (Tor „APPS-FUNKTION (huelle)“), am Gerät offen.
 
+Ein Fenster geht mit dem Bildschirm mit, auf dem es steht. Fällt der weg (abgezogen, aus, gespiegelt), kommt es auf den Hauptbildschirm
+und kehrt zurück, sobald derselbe Bildschirm wieder da ist, auch angedockt oder maximiert; was die Person inzwischen bewegt hat, bleibt.
+Aus: „Fensterpositionen je Bildschirm merken“ (`display.remember_window_positions`). Erkannt wird er an Kennung und Anschluss oder an
+seiner Seriennummer (`ultar-compositor`, `state/homes.rs`, `tests/homes.rs`; Linux, 25.12.2026, am Gerät offen).
+
 ## Zwischenablage und Fenstermenü
 
 - **Verlauf (Super+V):** die letzten 25 Texte und Bilder, höchstens 16 MB, nur im Speicher der Hülle der Person im Vordergrund; mit ihr
   ist er weg. Nur ein angehefteter Text (höchstens 10) übersteht einen Neustart. Ein vertraulich kopierter Text (Kennwortfeld,
   Tresor) kommt nie hinein, bei Sperre wird nichts gelesen oder eingefügt. Das Recht dazu heißt `ui.clipboard-history`; die Hülle
   schickt den gewählten Eintrag mit `ClipboardPaste` an das Fenster, das die Tasten hat. Aus: `privacy.clipboard_history`.
+- **Die App ist zu, das Kopierte bleibt:** endet das Programm, aus dem zuletzt kopiert wurde, bietet die Hülle ihren Eintrag weiter an.
+  Ein vertraulich kopierter Text geht mit seinem Programm; ist der Verlauf aus, geht alles mit ihm.
 - **Fenstermenü (Alt+Leertaste, Rechtsklick auf die Titelleiste):** verschieben und Größe ändern mit den Pfeiltasten, immer oben,
   anordnen, anderer Arbeitsbereich oder Bildschirm, schließen.
 - **Andocken an eine Hälfte (Super+Pfeil, an den Rand ziehen):** ist die andere Hälfte frei, stehen in ihrer Mitte die übrigen Fenster
@@ -122,13 +142,17 @@ Die volle Browser-Engine hat ihre eigenen Schriften und findet Noto Color Emoji 
 
 Fremde Namen (Dateien, Titel, Geräte) stehen in jedem Text für sich (`text::isolate`). Zeichen, die die Schreibrichtung umkehren, fallen
 dabei weg: `Bild…gpj.exe` liest sich sonst wie `Bildexe.jpg`, in der Liste wie in jeder Rückfrage.
+Unsichtbare Marken (U+200E, U+200F, U+061C) bleiben in übersetzten Texten, vertauschen in einem Dateinamen aber dessen Teile
+(`exe.Bild.jpg` ist ein Programm). Darum zeigen „Dateien“, seine Rückfragen, die Dateiauswahl, die Arbeitsfläche, die Frage nach einer
+Datei von einem anderen Gerät und die Downloads des Browsers sie als � (`Label::name`, `text::plain_name`), ebenso Zeilenenden.
 
 ## Bekannte Lücken
 
 | Lücke | Nummer |
 |---|---|
-| Der Bildschirmleser ist in QEMU/KVM gelaufen, an keinem Gerät | OFFEN-PLAN 1.5, 1.9 |
-| Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü am Gerät | OFFEN-PLAN 11.12, 11.14 |
+| Der Bildschirmleser ist in QEMU/KVM gelaufen, an keinem Gerät; dort muss jemand hinhören | OFFEN-PLAN 1.5, 1.9 |
+| Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü liefen in QEMU/KVM, der Verlauf und das Menü auch mit dem Gerätepaket; am Gerät offen | OFFEN-PLAN 11.12, 11.14 |
+| Die Tasten für Ein/Aus und Lautstärke erreichen kein Programm; die Einstellungen dazu fehlen deshalb | – |
 | Finger in Editor, Dokument, Tabelle, Terminal und Browser: unter Linux mit echten Programmen belegt (25.12.2026, `tools/files-e2e`), an keinem echten Touchbildschirm. Webseiten bekommen Klick und Rollen, keine eigenen Berührungen; kein Nachrollen, kein Vergrößern mit zwei Fingern | – |
 | Helligkeit, Nachtlicht und Farbprofile sind nur in QEMU belegt, nicht an einem echten Monitor | OFFEN-PLAN 4.15 |
 

@@ -18,10 +18,13 @@ if [ "${RUNNER_ENVIRONMENT:-self-hosted}" != github-hosted ]; then
   done
   if [ -n "${GITHUB_WORKSPACE:-}" ]; then   # never in somebody's own checkout
     # the nightly kernel chain (stabilitaet.yml) runs on these runners too and builds out/foreign-linux as root: take it
-    # over first, `git clean` could not remove it (24.12.2026: every job red until then); as runner-prep.sh does
-    if [ -d out ] && [ -n "$(find out ! -user "$(id -u)" -print -quit 2>/dev/null)" ]; then
-      sudo -n chown -hR "$(id -u):$(id -g)" out && echo "bau-rechner: took over root-owned files under out/"
-    fi
+    # over first, `git clean` could not remove it (24.12.2026: every job red until then); as runner-prep.sh does. The
+    # build directories too: one gate built as root, and no job could renew those parts any more (25.12.2026)
+    for d in out target kernel/ultar-kern/target; do
+      if [ -d "$d" ] && [ -n "$(find "$d" -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ]; then
+        sudo -n chown -hR "$(id -u):$(id -g)" "$d" && echo "bau-rechner: took over root-owned files under $d/"
+      fi
+    done
     git clean -ffdxq -e target -e '/kernel/ultar-kern/target' 2>/dev/null || true
     rm -rf out
     [ ! -e out ] || fail "out/ of an earlier run cannot be removed"

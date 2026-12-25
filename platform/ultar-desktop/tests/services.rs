@@ -416,10 +416,7 @@ fn the_bluetooth_page_follows_a_scan_and_says_when_nothing_was_found() {
     h.apply(Outcome::surfaces());
     let text = popup_widgets(&h);
     let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s} not shown"));
-    assert!(
-        at("BT-Maus") < at("BT-Tastatur"),
-        "the service's order"
-    );
+    assert!(at("BT-Maus") < at("BT-Tastatur"), "the service's order");
     assert!(
         at("BT-Tastatur") < at("C0:BB:AA:00:00:D4/r"),
         "nameless last, by address"

@@ -1,6 +1,6 @@
 # Verbund
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -23,12 +23,26 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 | Kopplung | Code über SPAKE2, auch als QR-Code; fünf Versuche, fünf Minuten |
 | Netz | Port 47810 (UDP zum Finden, TCP für den Kanal), nur offen, solange der Verbund an ist. Der Rundruf geht in jedes Netz, in dem das Gerät ist, nicht nur in das mit dem Weg ins Internet |
 | Name | der Gerätename aus den Einstellungen (`sharing.device_name`); wird er geändert, erfahren es die verbundenen Geräte sofort |
-| Andere Netze | Relais des Konto-Servers leitet nur verschlüsselte Daten weiter. Ob es erreicht wird und warum ein gekoppeltes Gerät abgewiesen ist, sagt der Verbund am Bus (`mesh.relay`) und zeigt Einstellungen › Verbund |
+| Andere Netze | Relais des Konto-Servers leitet nur verschlüsselte Daten weiter. Ob es erreicht wird und warum ein gekoppeltes Gerät abgewiesen ist, sagt der Verbund am Bus (`mesh.relay`) und zeigt Einstellungen › Verbund; dort lässt sich das Gerät neu koppeln oder entfernen |
 | Identität | Verbundschlüssel an den Geräteschlüssel gebunden; die Beglaubigung gilt 90 Tage und erneuert sich von selbst, eine Kopie auf einem fremden Rechner wird abgewiesen |
 | Wechsel der Beglaubigung | vorgezeigt wird, was jetzt in ihrer Datei steht: beim Koppeln und bei jedem neuen Kanal, sonst alle 2 s nachgesehen; wechselt sie, enden die übrigen Kanäle |
 | Rechenaufgaben | nur Programme aus einem festen Ordner, in einer Zelle; ab Werk aus |
-
 | Kopplung aufheben | jedes Gerät sagt bei der Begrüßung, ob es mit dem anderen gekoppelt ist (`paired`). Hebt die Person sie auf, zeigt das andere Gerät „Abgewiesen“ mit dem Grund und „Erneut koppeln“, auch wenn es erst später wieder da ist; bis dahin geht nichts mehr hin und her |
+
+## Fremde und verschwundene Geräte
+
+Jeder im selben Netz darf sich verbinden, sonst ließe sich nichts koppeln. Damit er den Verbund nicht lahmlegt, gelten seit dem 25.12.2026 Grenzen
+(`net.rs`, `ways.rs`, `room.rs`; Befunde N-93, N-95, N-96):
+
+| Was | Grenze |
+|---|---|
+| Verbindungen im Aufbau | 16, davon 4 je Adresse; nach 10 s ist der Aufbau zu Ende |
+| Kanäle zu nicht gekoppelten Geräten | 32; mehr als 64 Nachrichten in 10 s beenden den Kanal |
+| Angekommenes, das auf den Dienst wartet | 16 MiB für alle Kanäle zusammen, danach wartet der Absender |
+| Ein Gerät nimmt nichts mehr ab | nach 5 s endet sein Kanal; so lange warten die anderen höchstens |
+| Ein Gerät verschwindet ohne Abschied | nach 15 s Stille fragt der Kern nach, nach 30 s ohne Antwort endet der Kanal |
+
+Beleg: Linux, 25.12.2026 (`ultar-mesh/tests/strangers.rs`, `process.rs`).
 
 ## Was zwischen den Geräten geht
 
@@ -36,7 +50,7 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 |---|---|
 | Datei senden | „Senden an“ in „Dateien“ und auf dem Schreibtisch; ein Gerät, das gerade weg ist, steht ausgegraut da |
 | Dateisystem des anderen | was die Person dort „Freigeben für“ dieses Gerät gestellt hat, nur lesend, unter dem Namen des Geräts in der Seitenleiste. Ein Doppelklick holt die Datei in die Downloads und öffnet sie in ihrer App |
-| Dort weitermachen | Datei, Stelle und Ungespeichertes gehen mit. Ungespeichertes reist nur im Speicher und heißt im Dialog „Entwurf“; auf keiner Platte liegt etwas, bevor drüben jemand Ja sagt |
+| Dort weitermachen | Datei, Stelle und Ungespeichertes gehen mit. Ungespeichertes reist nur im Speicher und heißt im Dialog „Entwurf“; auf keiner Platte liegt etwas, bevor drüben jemand Ja sagt. Es geht mit, sobald 0,4 s nichts mehr getippt wurde (große Dokumente: bis 1,5 s) |
 | Zwischenablage | erscheint auf dem anderen Gerät mit Herkunft und verschwindet nach zwei Minuten |
 | Fernansicht | erlaubt der Schalter „Dieses Gerät steuern“, gefragt wird trotzdem jedes Mal; ganzer Bildschirm oder ein einzelnes Fenster; Getipptes kommt in jeder Schrift an. Höchstens acht Rechtecke sind unbestätigt unterwegs; solange die Leitung etwas annimmt, folgt der Rest im vollen Takt (30 Blicke je Sekunde), erst wenn sie nichts nimmt, wartet die Quelle länger. Endet der Betrachter ohne ein Wort (Absturz), endet die Sitzung auch drüben: Er hält auf dem Bus das Thema `mesh.viewing`, und das geht mit seiner Verbindung |
 | Anrufe | Sprache als Opus (rund 32 kbit/s). Ein Videoanruf am anderen Gerät schaltet die Kamera des Telefons nicht ein |
@@ -46,13 +60,15 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 | Aussage | Beleg |
 |---|---|
 | Zwei gekoppelte Maschinen: Dateien, Neustart | QEMU, 24.12.2026 |
-| Eine der beiden verliert den Strom: Die andere meldet sie nach 84 s als weg | QEMU/KVM, 25.12.2026 (Tor VERBUND-ZWEI) |
+| Eine der beiden verliert den Strom: Die andere meldet sie nach 84 s als weg | QEMU/KVM, 25.12.2026 (Tor VERBUND-ZWEI), gemessen, bevor der Kern die Frist von 30 s selbst beachtete (N-92) |
 | Übergabe, Fernansicht, Anrufe, Zwischenablage | Linux mit echten Prozessen, 24. und 25.12.2026 |
 | Fernansicht zwischen zwei Maschinen auf dem Ultar-Kern: koppeln, ablehnen, sehen, bedienen, beenden | QEMU/KVM, 25.12.2026 (Tor APPS-FUNKTION, Teil „fern“) |
 | Fünf Geräte mit Abstürzen, gezogenen Kabeln, gestörten Leitungen, einem Netzwechsel und zwei Minuten Stille | Linux, 25.12.2026 (20 von 20 Schritten, `tools/verbund-chaos/ERGEBNIS.md`) |
 | Dateien, Rechenaufgaben, Zwischenablage, Kopplung und Abweisung auf dem Ultar-Kern | QEMU/KVM, 25.12.2026 (Tor GERAET-VERBUND) |
 | Abbild ohne Verbund (`OHNE_VERBUND=1`) | QEMU, 25.12.2026; Teil der nächtlichen CI |
-| Zwei echte Geräte | **nie gelaufen** (OFFEN-PLAN 6.2) |
+| Zwei Installationen mit dem Gerätepaket, jede mit eigenem Schreibtisch: finden, über die Zahl koppeln, nach einem Neustart von selbst wieder verbunden, Dateien hin und zurück (byte-gleich) und ablehnen, Ordner des anderen, Zwischenablage, Dort weitermachen mit Ungespeichertem, Fernansicht mit Tippen und mit nur einem Fenster, Anruf und Videoanruf mit Ton in beide Richtungen (das Telefonnetz ist nachgestellt) | QEMU/KVM, 25.12.2026, Paket 9018 aus f4ae4f40f (Ablauf `tools/geraet-oberflaeche/ablaeufe/zweigeraete.txt`) |
+| Aufheben der Kopplung zwischen zwei Installationen | mit dem Gerätepaket am 25.12.2026 noch nicht bestanden; unter Linux mit echten Prozessen geprüft (OFFEN-PLAN 6.3d) |
+| Zwei echte Geräte | **nie gelaufen** (OFFEN-PLAN 6.2). Offen ist, was QEMU nicht zeigt: WLAN, ein Anruf im echten Raum (Echo, Verzögerung), die Kamera beim Koppeln |
 | Beglaubigung durch den Konto-Server | gebaut und unter Linux geprüft; wirkt erst, wenn der Server ausgerollt ist (OFFEN-PLAN 6.3a) |
 
 Bis zum 25.12.2026 galten 14 von 15 Unterschriften unter einem Kanal nicht; das ist behoben
@@ -67,6 +83,7 @@ tools/kern-test/verbund-zwei.sh       # zwei Maschinen in QEMU
 tools/verbund-chaos/chaos.sh          # fünf Geräte und der Server unter Störungen, 20 Prüfungen
 tools/kern-test/geraet-verbund.sh     # auf einem Gerät: Verbund, Starter, Zwischenablage ohne Handgriff
 tools/kern-test/geraet-gegenstelle.sh # auf einem Gerät: ein zweites Gerät zum Koppeln, Senden, Abweisen
+tools/geraet-oberflaeche/bedienen.py ablaeufe/zweigeraete.txt  # zwei Geräte mit Schreibtisch, am Bildschirm bedient
 ```
 
 ## Vertiefung im Archiv

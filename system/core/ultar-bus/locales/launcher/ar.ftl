@@ -10,3 +10,20 @@ launcher.confirm.uninstall.keep = إزالة «{arg0}» ({arg1})؛ تبقى بي
 launcher.confirm.places_all = عرض كل بيانات المناطق المعزولة في «الملفات» لمدة 10 دقائق، بما فيها الإعدادات والبيانات المخفية للتطبيقات.
 launcher.confirm.share_folder = مشاركة المجلد «{arg0}» مع «{arg1}» ({arg2}) للقراءة فقط. يحصل التطبيق على نسخة منه.
 launcher.confirm.rollback = إرجاع «{arg0}» ({arg1}) إلى الإصدار {arg2}، الإصدار السابق لآخر تحديث.
+# A notification: what an app from another system could not save lies in its own folder (src/unsaved.rs of
+# the launcher). arg0 in the title: the file; elsewhere the app. arg1: the folder, arg2: the files.
+launcher.unsaved.one = لم يُحفَظ «{arg0}»
+launcher.unsaved.several = لم تُحفَظ عدة ملفات
+launcher.unsaved.where = توجد آخر نسخة في المجلد «{arg1}» التابع للتطبيق «{arg0}». تجده في «الملفات» ضمن «المناطق المعزولة».
+launcher.unsaved.where_all = {arg2}: توجد آخر النسخ في المجلد «{arg1}» التابع للتطبيق «{arg0}». تجده في «الملفات» ضمن «المناطق المعزولة».
+launcher.unsaved.open = فتح «الملفات»
+# A notification: an app ended without anybody having asked it to (src/unexpected.rs of the launcher).
+# arg0: the app.
+launcher.fell.crashed = توقّف «{arg0}» بشكل غير متوقّع
+launcher.fell.crashed.why = قد يكون ما لم يُحفَظ مفقودًا.
+launcher.fell.not_opened = تعذّر فتح «{arg0}»
+launcher.fell.ended.why = توقّف التطبيق قبل أن تظهر نافذته.
+launcher.fell.not_started.why = لم يتمكّن النظام من تشغيل التطبيق.
+launcher.fell.too_many.why = يعمل عدد كبير من التطبيقات. أغلق أحدها ثم حاول مرة أخرى.
+launcher.fell.again = إعادة الفتح
+launcher.fell.retry = إعادة المحاولة

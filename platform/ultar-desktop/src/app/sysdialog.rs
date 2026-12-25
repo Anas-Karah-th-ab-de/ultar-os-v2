@@ -349,10 +349,15 @@ impl DialogApp {
         node: ultar_ui::ui::NodeId,
         kind: &ActionKind,
     ) -> Vec<DialogEffect> {
+        let now = self.clock.now_ms();
+        // a press means the question it was made on, never the one that came in its place
+        let current = self.dialogs.current().map(|e| (id, e.id));
+        if self.shown != current || self.dialogs.early(now) {
+            return Vec::new();
+        }
         let target = self.host.view(id).and_then(|v| v.target(node)).cloned();
         let q = self.dialogs.current().map(|e| &e.question);
         let keep = matches!(q, Some(Question::Keep { .. }));
-        let now = self.clock.now_ms();
         let yes = match q {
             Some(Question::Handoff(_)) => self.dialogs.accept_offer(),
             other => accept(other),
@@ -434,6 +439,7 @@ impl DialogApp {
             (Some(v), shown) => {
                 if let Some((surface, _)) = shown {
                     self.host.close(surface)?;
+                    self.dialogs.left_ms = Some(now);
                 }
                 let size: Size = v.ui.size();
                 let title = view::frame_title(&self.dialogs, &tr);
@@ -444,6 +450,7 @@ impl DialogApp {
             }
             (None, Some((surface, _))) => {
                 self.host.close(surface)?;
+                self.dialogs.left_ms = Some(now);
                 self.shown = None;
             }
             (None, None) => {}

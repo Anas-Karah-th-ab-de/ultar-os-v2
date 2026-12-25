@@ -214,7 +214,10 @@ fn what_was_looked_at_after_a_failure_is_not_the_answer() {
         &Limits::default(),
     );
     assert_eq!(c.text.key, "agent.says_sources");
-    assert_eq!(c.text.args[0], ultar_bus::TextArg::Verbatim("ok".to_owned()));
+    assert_eq!(
+        c.text.args[0],
+        ultar_bus::TextArg::Verbatim("ok".to_owned())
+    );
 }
 
 /// Test device, 25.12.2026: "write 42 in D5" failed, the model asked twice for the list of the
@@ -243,6 +246,22 @@ fn a_list_of_tools_is_never_the_answer() {
     }
 }
 
+/// The second look into the handbook says where else the answer may be; the first does not.
+#[test]
+fn the_handbook_is_not_asked_again_and_again() {
+    let look = |topic: &str| format!(r#"{{"tool":"help","args":{{"topic":"{topic}"}}}}"#);
+    let (one, two) = (look("door code"), look("when does the code change"));
+    let recall = r#"{"tool":"recall","args":{"about":"code"}}"#;
+    let model = script(&[&one, &two, recall, r#"{"say":"In May."}"#]);
+    let device = Device::default();
+    let a = ask(&model, &device, &Limits::default());
+    assert!(words(&a).contains("In May."), "{a:?}");
+    assert_eq!(*device.used.borrow(), ["help", "help", "recall"]);
+    let told = model.told.borrow();
+    let hints = |n: usize| told[n].matches(HANDBOOK.trim_end()).count();
+    assert_eq!([hints(1), hints(2)], [0, 1]);
+}
+
 /// The volume could not be set: how loud it is now is not the answer to that.
 #[test]
 fn looking_is_not_doing() {
@@ -257,6 +276,43 @@ fn looking_is_not_doing() {
     let a = ask(&model, &device, &Limits::default());
     assert!(words(&a).contains("could not be set"), "{a:?}");
     assert!(model.told.borrow().last().unwrap().contains(CLOSE));
+}
+
+/// What the person agreed to and what is done is not asked for again, however the model writes
+/// it (test VM, 25.12.2026: "D5 = 42" twice, and "it did not work" in the end); a second row is.
+#[test]
+fn a_done_change_is_not_asked_for_twice() {
+    let office = |tool: &str, args: &str| {
+        let place = "files://documents/a.xlsx";
+        format!(
+            r#"{{"tool":"office_change","args":{{"tool":"{tool}","place":"{place}","args":{args}}}}}"#
+        )
+    };
+    let set = |value: &str| {
+        let args = format!(r#"{{"sheet":"A","range":"D5","values":{value}}}"#);
+        office("xlsx_set_cells", &args)
+    };
+    let list = r#"{"tool":"office_tools","args":{"kind":"xlsx"}}"#;
+    let said = r#"{"say":"D5 is 42 now."}"#;
+    let model = script(&[&set("42"), list, &set(r#"[["42"]]"#), said]);
+    let device = Device::default();
+    let a = ask(&model, &device, &Limits::default());
+    assert!(words(&a).contains("D5 is 42 now."), "{a:?}");
+    assert_eq!(*device.used.borrow(), ["office_change", "office_tools"]);
+    let told = model.told.borrow();
+    assert!(told[1].contains(DONE.trim_end()) && told[3].contains(DONE_ALREADY));
+
+    // a model that does not listen ends the request, with what is done
+    let deaf = script(&[&set("42"), list, &set("42"), &set("42"), said]);
+    let a = ask(&deaf, &Device::default(), &Limits::default());
+    assert_eq!((a.text.key.as_str(), a.steps.len()), ("agent.done", 2));
+
+    // another value, and a second row like the first, are new
+    let row = office("xlsx_insert_rows", r#"{"sheet":"A","row":5,"count":1}"#);
+    let model = script(&[&set("42"), &set("43"), &row, list, &row, said]);
+    let device = Device::default();
+    ask(&model, &device, &Limits::default());
+    assert_eq!(device.used.borrow().len(), 5);
 }
 
 /// The person agreed twice in vain: no tool is tried any more, whatever the model still wants.

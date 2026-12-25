@@ -1,6 +1,6 @@
 # Ultar OS – Überblick
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Investoren, Partner, Kunden, neue Mitarbeitende
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Investoren, Partner, Kunden, neue Mitarbeitende
 
 Auch auf [Englisch](UEBERBLICK.en.md) und [Arabisch](UEBERBLICK.ar.md). Kein Vorwissen nötig, Fachwörter erklärt das [Glossar](GLOSSAR.md).
 
@@ -37,13 +37,14 @@ der PC mit x86-64: Desktop, Server und Workstation für lokale KI. Handy und ARM
 |---|---|
 | Installation, Update, automatischer Rückfall, Rettung und Reparatur mit erhaltenen Daten | Gerät, 24.12.2026 (Laborabbild) |
 | Start mit Secure Boot und eigenen Schlüsseln, Datenschlüssel im TPM | Gerät, 25.12.2026 (Prüfschlüssel) |
-| Desktop mit 16 System-Apps | QEMU; 15 davon starteten auch am Gerät, 11.12.2026. Der Kalender ist neu und nur unter Linux geprüft |
+| Desktop mit 17 System-Apps | QEMU, 25.12.2026; 15 davon starteten auch am Gerät, 11.12.2026. Kalender und Datensicherung sind neu und dort noch nicht gelaufen |
 | Mehrere Personen an einem Gerät, jede mit eigenen Dateien | Gerät, 25.12.2026 |
 | Kabelnetz, WLAN, USB, Ton, Kamera, NVMe | Gerät |
 | Helfer mit lokalem Sprachmodell | Gerät, 24.12.2026 (antwortet, liest eigene Dokumente); Schutz vor eingeschleusten Anweisungen unter Linux geprüft |
-| Linux- und Windows-Programme in Zellen | QEMU, einzelne Programme, 25.12.2026; Fenster von Windows-Programmen bisher nur unter Linux |
-| Android-Programme | Laufzeit startet in QEMU; mit einer echten App nicht belegt |
-| Verbund mehrerer Geräte | QEMU mit zwei Maschinen, 24.12.2026; zwischen zwei echten Geräten nicht belegt |
+| Linux- und Windows-Programme in Zellen, mit Fenster | QEMU, einzelne Programme, 25.12.2026; am Gerät nicht belegt |
+| Android-Programme | QEMU, 25.12.2026: eine Prüf-App mit einem Ersatz für die Laufzeit; mit der echten Laufzeit nicht belegt |
+| Verbund mehrerer Geräte | QEMU mit zwei Installationen, 25.12.2026; zwischen zwei echten Geräten nicht belegt |
+| Verschlüsselte Datensicherung auf ein Laufwerk | QEMU, 25.12.2026 |
 
 Die vollständige Liste steht in [STAND.md](STAND.md).
 
@@ -63,8 +64,8 @@ Bis zur Freigabe fehlen vor allem:
 
 ## Was es besonders macht
 
-- **Eigener Kern.** Rund 105 000 Zeilen Rust im Kern, dazu eigene Treiber. Der gesamte Quelltext umfasst rund 1,25 Millionen Zeilen Rust.
-- **Prüfbarkeit.** Jede Aussage nennt ihre Belegstufe. Rund 11 000 Testfunktionen und automatische Läufe im Emulator sichern sie ab.
+- **Eigener Kern.** Rund 107 000 Zeilen Rust im Kern, dazu eigene Treiber. Der gesamte Quelltext umfasst rund 1,3 Millionen Zeilen Rust.
+- **Prüfbarkeit.** Jede Aussage nennt ihre Belegstufe. Rund 11 700 Testfunktionen und automatische Läufe im Emulator sichern sie ab.
 - **Kleines System.** Das Installationsabbild 0.9.9 ist komprimiert 221 MB groß.
 - **Offene Grenzen.** Was nicht geht, steht in denselben Dokumenten wie das, was geht.
 
@@ -74,7 +75,7 @@ Bis zur Freigabe fehlen vor allem:
 |---|---|
 | Abhängigkeit von einer Person | Der Inhaber ist alleiniger Verantwortlicher; eine Vertretung gibt es nicht |
 | Nur ein Gerätetyp belegt | Andere PCs können starten, sind aber nicht freigegeben |
-| Keine externe Prüfung | Alle Sicherheitsaudits sind intern |
+| Keine externe Prüfung | Alle Sicherheitsaudits sind intern. Die eigenen Durchsichten vom 24. und 25.12.2026 fanden noch 130 Fehler, 35 davon hoch; die Behebungen kommen erst mit der nächsten Ausgabe |
 | Junges Projekt | Dieses Repository besteht seit dem 22.11.2026 und baut auf einem Vorgänger auf |
 | Lizenz von Ultar Office | Die Komponente baut auf ibisOffice (AGPL-3.0) auf; betroffen ist nur diese Komponente |
 

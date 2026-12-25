@@ -131,8 +131,12 @@ impl Editor {
         result.is_ok()
     }
 
-    /// Takes the ends of the saves under way, and goes on with what was asked.
+    /// Takes the ends of the saves under way, and goes on with what was asked. It builds the
+    /// window anew, so it waits for the person's hand.
     pub fn poll_save(&mut self) -> Result<(), UiError> {
+        if self.ui.is_busy() {
+            return Ok(());
+        }
         self.poll_shelved()?;
         self.tell_saving()?;
         let Some(ended) = self.flow.saves.ended() else {

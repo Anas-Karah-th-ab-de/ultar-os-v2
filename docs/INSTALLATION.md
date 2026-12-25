@@ -1,6 +1,6 @@
 # Installation, Update und Wiederherstellung
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Anwender, Administratoren, Support
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Anwender, Administratoren, Support
 
 > **Vor der Installation Daten sichern.** Bei der Wahl „ganzer Datenträger“ wird die Zielplatte vollständig überschrieben.
 > Bewahren Sie den 48-stelligen Wiederherstellungsschlüssel getrennt vom Gerät auf. Ohne PIN oder Passphrase und ohne diesen Schlüssel
@@ -38,6 +38,7 @@ Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Anwender, A
 |---|---|
 | Weitere Person | Einstellungen › Benutzer › „Benutzer hinzufügen“; ein Verwalter bestätigt. Jede Person hat eigene Dateien, App-Daten und Einstellungen |
 | Person wechseln | Schnelleinstellungen › „Ein/Aus“ › „Benutzer wechseln“. Offene Apps werden beendet, vorher fragt das System |
+| Eigene Dateien sichern | App „Datensicherung“ › Laufwerk wählen, Passphrase festlegen, Zeitplan einschalten. Gesichert werden die Dateien der Person, nicht App-Daten und Einstellungen. Die Passphrase aufbewahren: Nur mit ihr öffnet ein anderes Gerät die Sicherung |
 | Stick mit Kennwort | App „Datenträger“ › Formatieren › „Mit Kennwort verschlüsseln“. Der Stick öffnet sich auch unter Linux, nicht unter Windows und macOS |
 
 Einen Stick oder eine Platte zu löschen lässt sich nicht rückgängig machen. Platten ändert nur ein Verwalter; die Platte, von der Ultar OS
@@ -47,6 +48,9 @@ läuft, bietet die App nicht an.
 
 Einstellungen › Aktualisierungen, über das Netz oder vom Stick. Das Update landet im zweiten Systembereich, der laufende bleibt
 unberührt. Startet die neue Fassung dreimal nicht, kehrt das Gerät von selbst zur vorigen zurück.
+
+Ab Werk lädt und installiert das Gerät Updates auch von selbst, zwischen 02:00 und 05:00 Uhr Weltzeit (UTC, in Deutschland eine oder zwei Stunden
+später). Neu starten müssen Sie selbst. **Die Version 0.9.9 tut das nicht:** Dort jedes Update von Hand suchen und installieren.
 
 Geräte mit Version 0.9.9 oder älter haben noch die alte Vertrauenswurzel und müssen für die nächste Lieferung neu installiert werden.
 

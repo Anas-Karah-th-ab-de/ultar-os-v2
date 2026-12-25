@@ -132,6 +132,55 @@ fn the_relay_is_a_row_and_a_refused_device_says_why() {
     }
 }
 
+/// VM, 25.12.2026: the only paired device was refused, and the page said that none was ever paired.
+#[test]
+fn the_only_paired_device_says_why_it_is_refused() {
+    let world = board_world(1, true);
+    let mut only = mesh();
+    only.peers.retain(|p| p.id == "office-id");
+    world.borrow_mut().system.mesh.state = Some(only);
+    world.borrow_mut().system.mesh.relay =
+        refused_for(RelayState::NoToken, RefusalReason::Withdrawn, 0);
+    let size = content_size(1440.0, 900.0);
+    let mut app = app(&world, Lang::En, ThemeKind::Dark, size, "mesh");
+    let t = texts(&mut app);
+    assert!(
+        t.contains("Refused:") && t.contains("Pair again with ultar-office"),
+        "{t}"
+    );
+    assert!(!t.contains("No device is paired yet"), "{t}");
+}
+
+/// A refused device has no page of its own: "Remove" on its card unpairs it, in reach or not, and
+/// only after the question.
+#[test]
+fn a_refused_device_is_removed_from_its_card() {
+    for away in [false, true] {
+        let world = board_world(1, true);
+        let mut only = mesh();
+        only.peers.retain(|p| p.id == "office-id");
+        only.peers[0].paired = away;
+        only.peers[0].reachable = !away;
+        world.borrow_mut().system.mesh.state = Some(only);
+        world.borrow_mut().system.mesh.relay =
+            refused_for(RelayState::Online, RefusalReason::Withdrawn, 0);
+        let size = content_size(1440.0, 900.0);
+        let mut app = app(&world, Lang::En, ThemeKind::Dark, size, "mesh");
+        assert!(texts(&mut app).contains("Remove ultar-office"));
+        press(&mut app, Act::MeshForget(0));
+        assert!(texts(&mut app).contains("ultar-office is forgotten"));
+        press(&mut app, Act::DialogCancel);
+        assert!(!log(&world).iter().any(|l| l.starts_with("mesh.unpair")));
+        press(&mut app, Act::MeshForget(0));
+        press(&mut app, Act::DialogOk);
+        assert_eq!(
+            log(&world).last().map(String::as_str),
+            Some("mesh.unpair office-id")
+        );
+        assert!(!texts(&mut app).contains("Remove ultar-office"));
+    }
+}
+
 #[test]
 fn counter_check_without_a_relay_nothing_is_said_and_the_device_is_in_reach() {
     let (_, mut app) = open(None, ThemeKind::Dark, Lang::En);

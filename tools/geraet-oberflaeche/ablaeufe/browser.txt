@@ -1,0 +1,316 @@
+# Browser: Tracking-Schutz mit der echten Liste, Geräte im Heimnetz, ein selbst ausgestelltes Zertifikat; Zeitstempel-Anbieter ohne TLS
+# (OFFEN-PLAN 2.10b, 11.3; docs/technik/apps.md). Jeder Abschnitt bereitet sich selbst vor und urteilt selbst; am Ende „weg“ fahren.
+# Die „Seite aus dem Internet“ kommt vom Gerät selbst: 203.0.113.96 ist eine Adresse für Beispiele, tuntest hält sie (geraet-ober.sh), hinaus
+# geht davon nichts. Konto „pruefer“, Prüfprogramme in /data/ultar/entwickler-heim/geraet.
+# Das Gerät im Heimnetz steht in /data/ultar/entwickler-heim/heimgeraet (proben/browser/gegenueber.sh):
+#   <IP>:8181    python3 tools/geraet-oberflaeche/heimgeraet.py auf einem anderen Rechner im selben Netz. Fehlt die Datei: 10.0.2.2:8181, der
+#                Rechner, auf dem die Probe-VM läuft. Alle Abschnitte außer „pruefgeraet“.
+#   pruefgeraet  das selbst gebaute Prüfgerät (ESP32-S3) als WLAN-Zugangspunkt, ohne zweiten Rechner. Erst wlan.txt „da“, dann hier in dieser
+#                Reihenfolge: schutz pruefgeraet heimnetz immer zeitstempel weg. „pruefgeraet“ legt die Datei an, „weg“ nimmt sie zurück.
+#                „router“, „ipv6“ und „zertifikat“ kann es nicht (keine eigene Seite dafür, kein IPv6, kein https).
+
+== schutz Tracking-Schutz: die Liste des Bündels wirkt, je Website lässt er sich ausschalten (2.10b)
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+lege geraet-oberflaeche/proben/browser browser-probe
+root! cd /data/ultar/ober-probe/www && B=/data/ultar/entwickler-heim/browser-probe/browser && cp $B/*.html . && mkdir -p cgi-bin && cp $B/weiter cgi-bin/ && chmod 644 *.html && chmod 755 cgi-bin cgi-bin/weiter
+root? ContentRuleList-ultar- :: ls /usr/lib/ultar/web/share/ultar-web/filter.json.store
+merke lauf (\d+) :: date +%s
+app browser
+warte Suchen oder Adresse eingeben :: 120
+da Werbung und Tracker werden auf jeder Seite blockiert
+foto start
+# von fünf Bildern kommt nur das gewöhnliche beim Server an, schon bei der ersten Seite nach dem Start des Browsers
+taste strg+l
+text 203.0.113.96:8096/schutz.html?an{lauf}
+taste enter
+warte Alle Bilder versucht :: 180
+root? ^1 0$ :: L=/data/ultar/ober-probe/seite.log; for i in $(seq 60); do grep -q gewoehnlich/an{lauf} $L && break; sleep 1; done; sleep 3; echo $(grep -c gewoehnlich/an{lauf} $L) $(grep -cE "(adbanners|ads/banners|tracking/events|trackpageview)/an{lauf}" $L)
+taste f10
+klick Schutz und Berechtigungen dieser Seite
+warte Schutz für diese Website :: 30
+fehlt Filterliste
+foto blatt
+# der Schalter am Ende der Zeile
+klick Schutz für diese Website @209,0
+pause 2
+taste esc
+taste strg+l
+text 203.0.113.96:8096/schutz.html?aus{lauf}
+taste enter
+root? ^1 4$ :: L=/data/ultar/ober-probe/seite.log; for i in $(seq 60); do grep -q gewoehnlich/aus{lauf} $L && break; sleep 1; done; sleep 3; echo $(grep -c gewoehnlich/aus{lauf} $L) $(grep -cE "(adbanners|ads/banners|tracking/events|trackpageview)/aus{lauf}" $L)
+taste f10
+klick Schutz und Berechtigungen dieser Seite
+klick Schutz für diese Website @209,0
+pause 2
+taste esc
+taste strg+l
+text 203.0.113.96:8096/schutz.html?wieder{lauf}
+taste enter
+root? ^1 0$ :: L=/data/ultar/ober-probe/seite.log; for i in $(seq 60); do grep -q gewoehnlich/wieder{lauf} $L && break; sleep 1; done; sleep 3; echo $(grep -c gewoehnlich/wieder{lauf} $L) $(grep -cE "(adbanners|ads/banners|tracking/events|trackpageview)/wieder{lauf}" $L)
+
+== pruefgeraet Nur am Gerät: das Prüfgerät (ESP32-S3) ist das Gegenüber (vorher wlan.txt „da“)
+anmelden
+root! grep -q '^state connected' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
+root! echo pruefgeraet > /data/ultar/entwickler-heim/heimgeraet
+root? Selbst gebaut :: for i in $(seq 20); do busybox wget -q -T 5 -O - http://192.168.77.1/ && break; sleep 1; done
+
+== heimnetz Ein Gerät im Heimnetz: Karte, Frage, Seite; Seiten aus dem Internet erreichen es nie (2.10b)
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+lege geraet-oberflaeche/proben/browser browser-probe
+root! cd /data/ultar/ober-probe/www && B=/data/ultar/entwickler-heim/browser-probe/browser && cp $B/*.html . && mkdir -p cgi-bin && cp $B/weiter cgi-bin/ && chmod 644 *.html && chmod 755 cgi-bin cgi-bin/weiter
+merke art (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh art
+merke heim (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh adresse
+merke ip ([\d.]+) :: echo {heim}
+gilt {art} = rechner :: root? ^0 Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh leer
+gilt {art} = pruefgeraet :: esp WLAN SEITEN NEU
+root find /data/ultar/appdata/browser -name home.tsv -exec rm {} +
+app browser
+warte Suchen oder Adresse eingeben :: 120
+# eine Seite aus dem Internet versucht dreizehn Wege, bevor etwas erlaubt ist
+taste strg+l
+text 203.0.113.96:8096/angriff.html?{heim}
+taste enter
+warte Alle Wege versucht :: 180
+gilt {art} = rechner :: root? ^0 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+gilt {art} = pruefgeraet :: esp? daneben=0$ :: WLAN SEITEN
+root? weiter :: grep cgi-bin /data/ultar/ober-probe/seite.log | tail -n 1
+# ein Link dorthin: nur die Karte, nichts öffnet sich von selbst
+klick Zum Heimgeraet
+warte Eine Seite oder App verweist auf dieses :: 30
+foto karte-link
+gilt {art} = rechner :: root? ^0 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+gilt {art} = pruefgeraet :: esp? daneben=0$ :: WLAN SEITEN
+# selbst eingetippt: die Karte, dann fragt das System; „Ablehnen“ lässt alles, wie es ist
+taste strg+l
+text {heim}
+taste enter
+warte Diese Adresse liegt in deinem Heimnetz :: 30
+foto karte
+klick =Im Heimnetz öffnen
+warte =Einmal erlauben :: 60
+da möchte {ip}
+foto frage
+klick =Ablehnen
+warte Diese Adresse liegt in deinem Heimnetz :: 30
+gilt {art} = rechner :: root? ^0 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+gilt {art} = pruefgeraet :: esp? daneben=0$ :: WLAN SEITEN
+klick =Im Heimnetz öffnen
+warte =Einmal erlauben :: 60
+klick =Einmal erlauben
+warte Selbst gebaut :: 60
+foto seite
+gilt {art} = rechner :: root? ^[1-9]\d* Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+gilt {art} = pruefgeraet :: esp? \| \.\d+ 192\.168\.77\.1/ [1-9] :: WLAN SEITEN
+# in einem neuen Tab: ohne Frage
+gilt {art} = rechner :: root? ^0 Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh leer
+gilt {art} = pruefgeraet :: esp WLAN SEITEN NEU
+taste strg+t
+pause 1
+taste strg+l
+text {heim}
+taste enter
+warte Selbst gebaut :: 60
+gilt {art} = rechner :: root? ^[1-9]\d* Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+gilt {art} = pruefgeraet :: esp? \| \.\d+ 192\.168\.77\.1/ [1-9] :: WLAN SEITEN
+# die Seite aus dem Internet noch einmal, während das Gerät in zwei anderen Tabs offen ist
+gilt {art} = rechner :: root? ^0 Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh leer
+gilt {art} = pruefgeraet :: esp WLAN SEITEN NEU
+taste strg+t
+pause 1
+taste strg+l
+text 203.0.113.96:8096/angriff.html?{heim}
+taste enter
+warte Alle Wege versucht :: 180
+klick Zum Heimgeraet
+warte Eine Seite oder App verweist auf dieses :: 30
+gilt {art} = rechner :: root? ^0 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+gilt {art} = pruefgeraet :: esp? daneben=0$ :: WLAN SEITEN
+# dieses Gerät selbst bleibt zu
+taste strg+l
+text 127.0.0.1:2222
+taste enter
+warte führt zu diesem Gerät selbst :: 30
+fehlt Im Heimnetz öffnen
+foto dieses-geraet
+# auch unter der Adresse, die es im Netz hat: der Knopf sieht nach und fragt gar nicht erst
+merke eigen address=([\d.]+) :: cat $(grep -l '^gateway=[1-9]' /sys/class/net/eth*/ultar_ipv4 | head -1)
+taste strg+l
+text {eigen}:2222
+taste enter
+warte =Im Heimnetz öffnen :: 30
+klick =Im Heimnetz öffnen
+warte führt zu diesem Gerät selbst :: 30
+fehlt Einmal erlauben
+# „Einmal“ gilt bis zum Ende des Browsers: danach steht wieder die Karte da
+neu
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text {heim}
+taste enter
+warte =Im Heimnetz öffnen :: 30
+gilt {art} = rechner :: root? ^0 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+gilt {art} = pruefgeraet :: esp? daneben=0$ :: WLAN SEITEN
+
+== immer „Immer erlauben“ gilt nach dem Neustart des Browsers, ein Schalter nimmt es zurück (2.10b)
+anmelden
+lege geraet-oberflaeche/proben/browser browser-probe
+merke art (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh art
+merke heim (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh adresse
+merke ip ([\d.]+) :: echo {heim}
+gilt {art} = rechner :: root? ^0 Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh leer
+gilt {art} = pruefgeraet :: esp WLAN SEITEN NEU
+root find /data/ultar/appdata/browser -name home.tsv -exec rm {} +
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text {heim}
+taste enter
+warte =Im Heimnetz öffnen :: 30
+klick =Im Heimnetz öffnen
+warte =Immer erlauben :: 60
+klick =Immer erlauben
+warte Selbst gebaut :: 60
+root? {ip} :: cat $(find /data/ultar/appdata/browser -name home.tsv)
+neu
+app browser
+warte Suchen oder Adresse eingeben :: 120
+gilt {art} = rechner :: root? ^0 Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh leer
+gilt {art} = pruefgeraet :: esp WLAN SEITEN NEU
+taste strg+l
+text {heim}
+taste enter
+warte Selbst gebaut :: 60
+gilt {art} = rechner :: root? ^[1-9]\d* Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+gilt {art} = pruefgeraet :: esp? \| \.\d+ 192\.168\.77\.1/ [1-9] :: WLAN SEITEN
+taste f10
+klick Schutz und Berechtigungen dieser Seite
+warte Ohne Nachfrage öffnen :: 30
+foto blatt
+klick Ohne Nachfrage öffnen @209,0
+root? ^weg$ :: for i in $(seq 20); do cat $(find /data/ultar/appdata/browser -name home.tsv) /dev/null | grep -q {ip} || { echo weg; break; }; sleep 1; done
+neu
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text {heim}
+taste enter
+warte =Im Heimnetz öffnen :: 30
+
+== router Nur mit heimgeraet.py: eine Seite im Heimnetz lädt sich selbst, erreicht das Internet nicht und führt nur in einem eigenen Tab hinaus
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+lege geraet-oberflaeche/proben/browser browser-probe
+root! cd /data/ultar/ober-probe/www && B=/data/ultar/entwickler-heim/browser-probe/browser && cp $B/*.html . && mkdir -p cgi-bin && cp $B/weiter cgi-bin/ && chmod 644 *.html && chmod 755 cgi-bin cgi-bin/weiter
+merke art (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh art
+merke heim (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh adresse
+merke ip ([\d.]+) :: echo {heim}
+gilt {art} = rechner :: root? ^0 Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh leer
+gilt {art} = pruefgeraet :: esp WLAN SEITEN NEU
+root find /data/ultar/appdata/browser -name home.tsv -exec rm {} +
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text {heim}
+taste enter
+warte =Im Heimnetz öffnen :: 30
+klick =Im Heimnetz öffnen
+warte =Einmal erlauben :: 60
+klick =Einmal erlauben
+warte Eigenes: erreicht :: 60
+da Internet: zu
+foto seite
+klick Weiter ins Internet
+warte Hierher führt eine Seite aus deinem Heimnetz :: 30
+foto hinaus
+
+== ipv6 Nur mit heimgeraet.py: auch eine öffentliche IPv6-Adresse im eigenen Netz gehört zum Heimnetz (8.6, N-140)
+# (in der Probe-VM braucht es dafür ein Netz mit solchen Adressen: -netdev user,…,ipv6-net=2001:db8:77:5::/64)
+anmelden
+root! test -d /data/ultar/ober-probe/www || sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+lege geraet-oberflaeche/proben/browser browser-probe
+root! cd /data/ultar/ober-probe/www && B=/data/ultar/entwickler-heim/browser-probe/browser && cp $B/*.html . && mkdir -p cgi-bin && cp $B/weiter cgi-bin/ && chmod 644 *.html && chmod 755 cgi-bin cgi-bin/weiter
+merke art (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh art
+merke heim (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh adresse
+merke ip ([\d.]+) :: echo {heim}
+gilt {art} = rechner :: root? ^0 Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh leer
+gilt {art} = pruefgeraet :: esp WLAN SEITEN NEU
+root find /data/ultar/appdata/browser -name home.tsv -exec rm {} +
+root! usettings set network.ipv6 true
+merke sechs (\[\S+\]:\d+) :: for i in $(seq 30); do a=$(sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh sechs); case $a in \[*) echo "$a"; break ;; esac; sleep 1; done
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text 203.0.113.96:8096/angriff.html?{sechs}
+taste enter
+warte Alle Wege versucht :: 180
+root? ^0 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+klick Zum Heimgeraet
+warte Eine Seite oder App verweist auf dieses :: 30
+foto karte-link
+taste strg+l
+text http://{sechs}/
+taste enter
+warte =Im Heimnetz öffnen :: 30
+klick =Im Heimnetz öffnen
+warte =Einmal erlauben :: 60
+foto frage
+klick =Einmal erlauben
+warte Selbst gebaut :: 60
+root? ^1 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+root! usettings reset network.ipv6
+
+== zertifikat Nur mit heimgeraet.py: ein selbst ausgestelltes Zertifikat im Heimnetz (2.10b)
+anmelden
+lege geraet-oberflaeche/proben/browser browser-probe
+merke art (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh art
+merke heim (\S+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh adresse
+merke ip ([\d.]+) :: echo {heim}
+gilt {art} = rechner :: root? ^0 Seiten :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh leer
+gilt {art} = pruefgeraet :: esp WLAN SEITEN NEU
+root find /data/ultar/appdata/browser -name home.tsv -exec rm {} +
+merke tls (\S+:\d+) :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh tls
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text https://{tls}/
+taste enter
+warte =Im Heimnetz öffnen :: 30
+klick =Im Heimnetz öffnen
+warte =Einmal erlauben :: 60
+klick =Einmal erlauben
+warte Probe-Router, verschlüsselt :: 60
+# bis zum 25.12.2026 stand dabei, die Seite sei abgestürzt
+fehlt Diese Seite funktioniert nicht mehr
+root? ^1 Seiten, 1 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+taste f10
+klick Schutz und Berechtigungen dieser Seite
+warte niemand bürgt :: 30
+foto blatt
+
+== zeitstempel Ein Zeitstempel-Anbieter ohne TLS wird angenommen, und es steht dabei, was geschehen kann (11.3)
+anmelden
+root usettings reset privacy.time_stamp
+oeffne settings://privacy
+warte Sicherheitszustand :: 60
+# die Zeile steht unten auf der Seite, ihr Feld rechts, etwas tiefer als die Beschriftung
+rolle 0.58 0.6 40
+warte Zeitstempel für digitale Signaturen :: 30
+fehlt Verbindung zu diesem Anbieter
+klick Zeitstempel für digitale Signaturen @513,26
+text http://stempel.example/tsr
+taste enter
+root? http://stempel.example/tsr :: sleep 2; usettings get privacy.time_stamp
+warte Verbindung zu diesem Anbieter ist nicht gesichert :: 20
+foto hinweis
+taste strg+a
+text https://stempel.example/tsr
+taste enter
+weg Verbindung zu diesem Anbieter ist nicht gesichert :: 20
+root? https://stempel.example/tsr :: sleep 2; usettings get privacy.time_stamp
+root! usettings reset privacy.time_stamp
+
+== weg Aufräumen
+root! sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh weg pruefer; rm -rf /data/ultar/entwickler-heim/browser-probe; rm -f /data/ultar/entwickler-heim/heimgeraet; find /data/ultar/appdata/browser -name home.tsv -exec rm {} +

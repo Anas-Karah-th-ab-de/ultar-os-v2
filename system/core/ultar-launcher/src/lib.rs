@@ -92,7 +92,10 @@ pub mod space;
 pub mod spawn;
 pub mod store;
 mod timer;
+mod unexpected;
+pub mod unsaved;
 pub mod version;
+mod windows;
 
 pub use error::{LaunchError, PackageError};
 pub use launcher::Launcher;

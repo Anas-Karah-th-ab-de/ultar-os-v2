@@ -98,7 +98,7 @@ nachher() {
   steht 5.9 ausgaben.xlsx "$blatt" '<c r="D5"[^>]*><v>42(\.0+)?</v>' '42 in Zelle D5'
   steht 5.9 ausgaben.xlsx "$blatt" '<c r="B2"[^>]*><v>61\.2' 'B2 unverändert (das Blatt Januar gibt es nicht)'
   steht 5.11 brief.docx word/document.xml 'Grüße aus Ultar' 'der Satz am Ende'
-  if grep -q '"name":"[^"]*Arbeit' "$A/usual.json" 2>/dev/null; then
+  if grep -q '"name": *"[^"]*Arbeit' "$A/usual.json" 2>/dev/null; then
     ok "5.3b Arbeit: $(grep -o '"app"' "$A/usual.json" | wc -l) gemerkte Fensterplätze"
   else nein "5.3b „Arbeit“ ist nicht gemerkt"; fi
   if ls "$A"/flows/*.uflow >/dev/null 2>&1; then
@@ -107,7 +107,7 @@ nachher() {
       if [ -s "$l" ]; then ok "5.10 Ablauf ${f##*/} lief zuletzt $(cat "$l")"; else nein "5.10 Ablauf ${f##*/} ist nie gelaufen"; fi
     done
   else nein "5.10 kein Ablauf gespeichert"; fi
-  if grep -q '"used":[0-9]' "$A"/memory/*.note 2>/dev/null; then ok "5.3a die Notiz wurde nachgeschlagen (Ring Kern)"; else nein "5.3a keine Notiz wurde nachgeschlagen"; fi
+  if grep -q '"used": *[0-9]' "$A"/memory/*.note 2>/dev/null; then ok "5.3a die Notiz wurde nachgeschlagen (Ring Kern)"; else nein "5.3a keine Notiz wurde nachgeschlagen"; fi
   if [ -s "$T/report" ]; then ok "5.16 Bericht liegt bei der Person ($(wc -c <"$T/report") Byte), Protokoll $(wc -l <"$T/journal") Zeilen"
   else nein "5.16 kein Bericht"; fi
   if grep -aq '\.env' "$T/report" 2>/dev/null; then ok "5.16 die offene .env wurde gefunden"; else nein "5.16 die offene .env wurde nicht gefunden"; fi

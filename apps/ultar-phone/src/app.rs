@@ -16,7 +16,7 @@ use ultar_ui::canvas::Canvas;
 use ultar_ui::event::{ActionKind, Event, Response};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{motion, InputMode, ThemeKind};
-use ultar_ui::ui::{NodeId, Ui, UiError};
+use ultar_ui::ui::{NodeId, Rebuild, Ui, UiError};
 use ultar_ui::widgets::{Label, Toast, Tone};
 use ultar_ui::{Point, Size};
 
@@ -92,6 +92,17 @@ pub struct PhoneApp<P: CallPort, H: Host> {
     /// The newest pictures of a video call: the other side's and the own camera's.
     pub(crate) remote: Option<Canvas>,
     pub(crate) own: Option<Canvas>,
+    late: Late,
+}
+
+/// What waits until the person lets go of what they hold.
+#[derive(Default)]
+struct Late {
+    /// The tree is out of date.
+    tree: Rebuild,
+    /// The newest state of the calls: a button stands for the call that was there when it was
+    /// pressed ("Call again").
+    calls: Option<CallState>,
 }
 
 impl<P: CallPort, H: Host> PhoneApp<P, H> {
@@ -119,6 +130,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             last_second: 0,
             remote: None,
             own: None,
+            late: Late::default(),
         };
         app.model.set_state(state, 0);
         app.reload_log();
@@ -270,9 +282,23 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         if seen {
             self.show_pictures()?;
         } else {
-            self.rebuild()?;
+            self.outdated()?;
         }
         Ok(true)
+    }
+
+    /// The tree is out of date by itself, not by a click: it is built anew at once or, while the
+    /// person holds something or a menu is open, with the first tick after that.
+    pub(crate) fn outdated(&mut self) -> Result<(), AppError> {
+        self.late.tree.want();
+        self.show_late()
+    }
+
+    fn show_late(&mut self) -> Result<(), AppError> {
+        if self.late.tree.take(&self.ui) {
+            self.rebuild()?;
+        }
+        Ok(())
     }
 
     /// Puts the newest pictures into their nodes.
@@ -288,8 +314,13 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
 
     /// A new `call.state` arrived at local time `now_ms`.
     pub fn set_state(&mut self, state: CallState, now_ms: u64) -> Result<(), AppError> {
+        if self.ui.is_held() {
+            self.late.calls = Some(state);
+            return Ok(());
+        }
         let ended_before = self.model.state.ended.as_ref().map(|c| c.id);
         let ended_now = state.ended.as_ref().map(|c| c.id);
+        let before = self.model.screen();
         self.model.set_state(state, now_ms);
         if !self.model.pictures.other {
             self.remote = None;
@@ -300,7 +331,11 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         if ended_before != ended_now {
             self.reload_log();
         }
-        self.rebuild()
+        if self.model.screen() != before {
+            // a call that comes or ends does not wait until a menu is closed
+            return self.rebuild();
+        }
+        self.outdated()
     }
 
     /// The clock moved: wall time for the history, animations, toasts, held backspace and the
@@ -309,10 +344,12 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         self.model.now_ms = now_ms;
         let minute_changed = self.model.wall.s / 60 != wall_s / 60;
         self.model.wall.s = wall_s;
-        if minute_changed {
-            // History times ("today 16:20") depend on the wall clock.
-            self.rebuild()?;
+        if let Some(calls) = self.late.calls.take_if(|_| !self.ui.is_held()) {
+            self.set_state(calls, now_ms)?;
         }
+        // History times ("today 16:20") depend on the wall clock.
+        self.late.tree.want_if(minute_changed);
+        self.show_late()?;
         self.ui.advance_to(now_ms);
         let actions = self.ui.take_actions();
         self.apply(Response {
@@ -406,7 +443,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         log: Vec<ultar_bus::messages::call::LogEntry>,
     ) -> Result<(), AppError> {
         self.model.log = log;
-        self.rebuild()
+        self.outdated()
     }
 
     /// Fetches the history again (the service owns it).
@@ -425,7 +462,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
     pub fn notify_error(&mut self, key: &str) {
         self.notify(Tone::Danger, Label::key(key));
         // The toast is part of the tree: a failed rebuild keeps the last one on screen.
-        let _ = self.rebuild();
+        let _ = self.outdated();
     }
 
     /// Shows the error of a failed request.

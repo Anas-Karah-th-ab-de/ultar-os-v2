@@ -2,15 +2,16 @@
 //! beside the film) and a DVD's (VobSub: `S_VOBSUB`, `.idx` with `.sub`). A [`Track`] knows when
 //! each line is shown and where its data lies; the picture is read and drawn
 //! (`ultar-subpictures`) when it is needed, so a whole film costs no memory. The files are hostile
-//! input: the number of lines and the bytes read for one are bounded.
+//! input: the number of lines and the bytes of one are bounded, the search for all tracks of a
+//! film draws on one sum of work ([`Effort`]), and so does the drawing of each line.
 
 mod files;
 
 use crate::ebml::Ebml;
 use crate::mkv::Packed;
 use crate::source::Source;
+use crate::Effort;
 pub use files::{idx_tracks, sub_track, sup_track};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use ultar_subpictures::{pgs, vobsub};
 pub use ultar_subpictures::{Drawn, Patch};
@@ -21,6 +22,8 @@ pub const MAX_LINES: usize = ultar_subpictures::idx::MAX_LINES;
 const MAX_LINE: usize = 4 << 20;
 /// Most display sets a line of a Blu-ray is drawn from (as a rule it is one).
 const MAX_SETS: usize = 64;
+/// What reading and unpacking the data of one line may cost; else it is not shown.
+const LINE_WORK: Duration = Duration::from_millis(500);
 /// A line that does not say when it ends, and has none behind it, stays this long; one that says
 /// more than an hour does not say it.
 const LAST: Duration = Duration::from_secs(5);
@@ -102,7 +105,7 @@ impl Track {
     /// Reads the line `n` and draws it. This reads the file: not on a window's thread.
     pub fn draw(&self, n: usize) -> Option<Drawn> {
         let line = self.lines.get(n)?;
-        let mut file = Ebml::new(&self.source);
+        let mut file = Ebml::within(&self.source, &Effort::new(LINE_WORK));
         match &self.form {
             Form::Pgs { headed } => {
                 let from = self.lines[..=n].iter().rposition(|l| l.begins);
@@ -126,8 +129,7 @@ impl Track {
     }
 
     fn data(&self, file: &mut Ebml, line: &Line) -> Option<Vec<u8>> {
-        let data = file.range(line.at, line.end, MAX_LINE)?;
-        self.packed.open(data, MAX_LINE)
+        self.packed.read(file, (line.at, line.end), MAX_LINE)
     }
 }
 
@@ -185,16 +187,14 @@ impl Collect {
         let (begins, shows, from, long) = match &track.form {
             Form::Pgs { headed } => {
                 // the composition stands in front: a few bytes tell all
-                let some = file.range(at, end.min(at + 512), 512);
-                let some = some.and_then(|d| track.packed.start(d, 64));
+                let some = track.packed.start(file, (at, end));
                 let Some(head) = some.and_then(|d| pgs::composition(&d, *headed)) else {
                     return;
                 };
                 (head.begins, head.shows, time, length)
             }
             _ => {
-                let data = file.range(at, end, MAX_LINE);
-                let Some(line) = data.and_then(|d| track.packed.open(d, MAX_LINE)) else {
+                let Some(line) = track.packed.read(file, (at, end), MAX_LINE) else {
                     return;
                 };
                 let (from, to) = vobsub::times(&line);
@@ -244,11 +244,6 @@ impl Collect {
         track.lines = lines.into_iter().map(|(line, _)| line).collect();
         (!track.is_empty()).then_some(track)
     }
-}
-
-/// Goes through the lines of a file outside of Matroska until `stop`.
-fn stopped(stop: &AtomicBool) -> bool {
-    stop.load(Ordering::Relaxed)
 }
 
 #[cfg(test)]

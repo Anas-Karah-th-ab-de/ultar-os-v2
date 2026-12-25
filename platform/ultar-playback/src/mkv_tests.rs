@@ -4,7 +4,7 @@ use crate::source::Bytes;
 use crate::text::{Line, Track};
 use crate::video::tests::brighter_each;
 use crate::video::VideoStream;
-use std::sync::atomic::AtomicBool;
+use crate::Effort;
 use std::sync::Arc;
 
 /// `ffmpeg`: the pictures of `bframes.mp4`, an Arabic `S_TEXT/UTF8` and an English
@@ -16,7 +16,11 @@ fn source(data: Vec<u8>) -> Source {
 }
 
 fn all_tracks(data: Vec<u8>, stop: bool) -> Vec<Subtitles> {
-    subtitle_tracks(&source(data), &AtomicBool::new(stop))
+    let effort = Effort::default();
+    if stop {
+        effort.stop();
+    }
+    subtitle_tracks(&source(data), &effort)
 }
 
 /// The text tracks alone.
@@ -40,22 +44,37 @@ fn el(id: u32, content: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A file with one text track of `codec` (more parts of its entry in `more`) and the clusters
-/// `clusters`.
-fn text_file(codec: &str, more: &[u8], clusters: &[Vec<u8>]) -> Vec<u8> {
-    let mut entry = el(TRACK_NUMBER, &[1]);
+/// The entry of the subtitle track `number` of `codec` (more of its parts in `more`).
+pub(crate) fn entry(number: u8, codec: &str, more: &[u8]) -> Vec<u8> {
+    let mut entry = el(TRACK_NUMBER, &[number]);
     entry.extend(el(TRACK_TYPE, &[0x11]));
     entry.extend(el(CODEC_ID, codec.as_bytes()));
     entry.extend_from_slice(more);
-    let mut segment = el(TRACKS, &el(TRACK_ENTRY, &entry));
+    el(TRACK_ENTRY, &entry)
+}
+
+/// A file with the tracks of `entries` and the clusters `clusters`.
+pub(crate) fn file(entries: &[Vec<u8>], clusters: &[Vec<u8>]) -> Vec<u8> {
+    let mut segment = el(TRACKS, &entries.concat());
     segment.extend(clusters.concat());
     let mut file = el(EBML, &[]);
     file.extend(el(SEGMENT, &segment));
     file
 }
 
+/// A file with one text track.
+fn text_file(codec: &str, more: &[u8], clusters: &[Vec<u8>]) -> Vec<u8> {
+    file(&[entry(1, codec, more)], clusters)
+}
+
+/// A block of the track 1.
 fn block(ticks: i16, text: &[u8]) -> Vec<u8> {
-    let mut b = vec![0x81];
+    of_track(1, ticks, text)
+}
+
+/// A block of the track `number`.
+pub(crate) fn of_track(number: u8, ticks: i16, text: &[u8]) -> Vec<u8> {
+    let mut b = vec![0x80 | number];
     b.extend_from_slice(&ticks.to_be_bytes());
     b.push(0x80);
     b.extend_from_slice(text);
@@ -68,10 +87,23 @@ fn group(ticks: i16, length: u8, text: &[u8]) -> Vec<u8> {
     el(BLOCK_GROUP, &g)
 }
 
-fn cluster(ticks: u16, blocks: &[Vec<u8>]) -> Vec<u8> {
+pub(crate) fn cluster(ticks: u16, blocks: &[Vec<u8>]) -> Vec<u8> {
     let mut c = el(CLUSTER_TIME, &ticks.to_be_bytes());
     c.extend(blocks.concat());
     el(CLUSTER, &c)
+}
+
+/// A block that stands alone.
+pub(crate) fn simple(block: &[u8]) -> Vec<u8> {
+    el(SIMPLE_BLOCK, block)
+}
+
+/// The part of a track's entry that says how its blocks are packed (0: zlib, 3: `settings` was
+/// left out of each).
+pub(crate) fn packed(algo: u8, settings: &[u8]) -> Vec<u8> {
+    let mut c = el(COMPRESSION_ALGO, &[algo]);
+    c.extend(el(COMPRESSION_SETTINGS, settings));
+    el(ENCODINGS, &el(ENCODING, &el(COMPRESSION, &c)))
 }
 
 fn seen(t: &Track) -> Vec<(u128, u128, &str)> {
@@ -141,11 +173,6 @@ fn lines_without_a_length_packed_text_and_live_files() {
     assert_eq!(seen(&t[0]), [(1000, 1500, "one"), (1500, 6500, "two")]);
     assert_eq!(t[0].language, "eng", "the format's default");
     // zlib and stripped first bytes
-    let packed = |algo: u8, settings: &[u8]| {
-        let mut c = el(COMPRESSION_ALGO, &[algo]);
-        c.extend(el(COMPRESSION_SETTINGS, settings));
-        el(ENCODINGS, &el(ENCODING, &el(COMPRESSION, &c)))
-    };
     let zlib = miniz_oxide::deflate::compress_to_vec_zlib(b"packed", 6);
     let c = [cluster(0, &[group(0, 100, &zlib)])];
     let t = tracks(text_file("S_TEXT/UTF8", &packed(0, &[]), &c));

@@ -1,6 +1,7 @@
 //! What the helper can do: a short list of tools, each one a call on the system bus.
 //! A tool that is not in this list does not exist for the helper, whatever a model says.
 
+use serde_json::Value;
 use std::collections::BTreeMap;
 use ultar_bus::messages::agent::{
     Area, AreaReach, Progress, Reach, StepOutcome, ToolInfo, ToolRisk,
@@ -380,10 +381,35 @@ impl Call {
         self.tool == other.tool && self.args == other.args
     }
 
+    /// The same tool for the same, however it is written: a number or its digits as text, a value
+    /// or a list of it alone, an argument left out or empty.
+    pub fn means(&self, other: &Call) -> bool {
+        let same = |name: &String| plain_value(self.arg(name)) == plain_value(other.arg(name));
+        self.tool == other.tool && self.args.keys().chain(other.args.keys()).all(same)
+    }
+
     /// The argument `name` (empty when missing).
     pub fn arg(&self, name: &str) -> &str {
         self.args.get(name).map_or("", String::as_str)
     }
+}
+
+/// An argument as [`Call::means`] compares it.
+fn plain_value(text: &str) -> Value {
+    fn plain(value: Value) -> Value {
+        match value {
+            Value::Array(mut list) if list.len() == 1 => plain(list.remove(0)),
+            Value::Array(list) => list.into_iter().map(plain).collect(),
+            Value::Object(fields) => {
+                let fields = fields.into_iter().map(|(name, value)| (name, plain(value)));
+                Value::Object(fields.collect())
+            }
+            Value::String(text) => Value::String(text.trim().to_owned()),
+            other => Value::String(other.to_string()),
+        }
+    }
+    let value = serde_json::from_str(text);
+    plain(value.unwrap_or_else(|_| Value::String(text.to_owned())))
 }
 
 /// What using a tool led to: how it went, and what the model is told about it.
@@ -393,6 +419,16 @@ pub type Outcome = (StepOutcome, String);
 pub trait Toolbox {
     /// Uses one tool.
     fn run(&self, call: &Call) -> Outcome;
+
+    /// `call` with what is plain slips of a model set right (nothing, unless overridden).
+    fn mend(&self, call: Call) -> Call {
+        call
+    }
+
+    /// Whether the person told the helper to keep something with a word of `request` in it.
+    fn may_recall(&self, _request: &str) -> bool {
+        false
+    }
 
     /// Tells whoever watches that the request moved on (nobody, unless overridden).
     fn note(&self, _progress: &Progress) {}

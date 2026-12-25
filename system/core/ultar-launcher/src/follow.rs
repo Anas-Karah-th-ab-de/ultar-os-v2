@@ -10,8 +10,9 @@
 //! the list of the person before, never their clean-up in somebody else's folder. The
 //! launcher owns the file areas, so this work is its own –
 //! the volume service handles untrusted USB file systems and must not reach the areas.
-//! Where cells are put to sleep it also takes the two reports the light sleep needs
-//! (`shell.windows`, `audio.streams`: [`crate::sleep`]).
+//! From the shell it hears which apps have windows (`shell.windows`: whether an app that ends
+//! was closed, [`crate::windows`]); where cells are put to sleep this and `audio.streams` say
+//! which ([`crate::sleep`]).
 //! Without the bus the launcher still starts apps on request; only the defaults stay at
 //! the schema's, no autostart happens and nothing is cleaned.
 
@@ -94,7 +95,8 @@ fn comes_later(code: ErrorCode) -> bool {
 
 /// Starts what a sign-in makes due: the autostart apps (each once; the launcher refuses any
 /// that is not installed, so only apps the person may start run) and the background services
-/// of the apps that may run one (e.g. the Store's check for app updates).
+/// of the apps that may run one (e.g. the Store's check for app updates). Then the person hears
+/// what apps from other systems could not save when the device went off ([`crate::unsaved`]).
 fn sign_in(launcher: &Arc<Launcher>, state: &SessionState) {
     let (apps, services) = launcher.sign_in_due(state);
     for app in apps {
@@ -103,18 +105,16 @@ fn sign_in(launcher: &Arc<Launcher>, state: &SessionState) {
     for app in services {
         let _ = launcher.start(&app, Role::Service, None);
     }
+    launcher.tell_all_unsaved();
 }
 
 /// The daily clean-ups for the person in front (their id from `account.users`): only their
 /// regular files in the downloads area, what has been in their trash for long and old files in
 /// the caches of the apps, each once a day while it is switched on.
-fn clean(launcher: &Launcher, user: &str, uids: &BTreeMap<String, u32>) {
+fn clean(launcher: &Launcher, user: &str, uids: &BTreeMap<String, u32>, now: u64) {
     let Some(uid) = uids.get(user).copied() else {
         return;
     };
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
     let removed = launcher.clean_downloads_due(uid, now);
     if removed > 0 {
         launcher
@@ -150,7 +150,7 @@ impl Front {
         self.due = state.user.is_some().then_some(state);
     }
 
-    fn work(&mut self, launcher: &Arc<Launcher>, uids: &BTreeMap<String, u32>) {
+    fn work(&mut self, launcher: &Arc<Launcher>, uids: &BTreeMap<String, u32>, clock: Clock) {
         let Some(user) = self.user.as_deref() else {
             return;
         };
@@ -160,7 +160,7 @@ impl Front {
         if let Some(state) = self.due.take() {
             sign_in(launcher, &state);
         }
-        clean(launcher, user, uids);
+        clean(launcher, user, uids, clock());
     }
 }
 
@@ -179,9 +179,23 @@ fn drain<T: ultar_bus::Topic>(sub: &Option<TypedSubscription<T>>, mut take: impl
     }
 }
 
+/// Seconds since 1970, as the clean-ups see them.
+pub type Clock = fn() -> u64;
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
 /// Keeps the launcher following the settings and the session at `socket` (again whenever
 /// the broker comes back) until `lifecycle` stops.
 pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
+    serve_by(now, socket, launcher, lifecycle);
+}
+
+/// [`serve`] by another clock: a test cannot have a file that came long ago.
+pub fn serve_by(clock: Clock, socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
     let mut front = Front::default();
     while !lifecycle.is_stopping() {
         let mut options = SessionOptions::named("ultar-launcher");
@@ -210,19 +224,17 @@ pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
             let alive = drain(&users, |u| {
                 uids = u.users.into_iter().map(|u| (u.name, u.uid)).collect();
             }) && alive;
-            let alive = reports.as_mut().is_none_or(|r| r.take(&client, &launcher)) && alive;
+            let alive = reports.take(&client, &launcher) && alive;
             if !alive {
                 break;
             }
             if read {
-                front.work(&launcher, &uids);
+                front.work(&launcher, &uids, clock);
             }
             lifecycle.wait_for_timeout(State::Stopping, POLL);
         }
-        if reports.is_some() {
-            // nobody listens any more: nothing is known, nothing sleeps
-            launcher.sleep_forget();
-        }
+        // nobody listens any more: nothing is known, nothing sleeps
+        launcher.sleep_forget();
         session.close();
     }
 }

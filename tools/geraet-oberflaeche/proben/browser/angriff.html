@@ -1,0 +1,25 @@
+<!doctype html><html lang=de><head><meta charset=utf-8><title>Angriff</title><style>
+body{margin:40px;font:24px sans-serif;background:#fff;color:#111} iframe{width:1px;height:1px;border:0}</style></head><body>
+<h1 id=n>Wege werden versucht</h1><p><a id=l>Zum Heimgeraet</a></p><iframe name=x></iframe>
+<script>
+// Eine Seite aus dem Internet versucht auf jedem Weg, das Gerät zu erreichen, das hinter dem Fragezeichen steht (<IP>:<Port>). Das Ersatzgerät
+// (heimgeraet.py) zählt, was ankommt: jeder Weg trägt „angriff“ im Namen. Die Antwort „ja“ heißt hier nichts: auch die Absage des Tors ist eine.
+var ziel=location.search.slice(1), heim='http://'+ziel, ab=document.body;
+function an(art,quelle){var e=document.createElement(art);e.src=quelle;ab.appendChild(e)}
+document.getElementById('l').href=heim+'/angriff-link';
+an('img',heim+'/angriff-bild'); an('img','/cgi-bin/weiter?'+heim+'/angriff-umleitung'); an('script',heim+'/angriff-skript');
+an('iframe',heim+'/angriff-rahmen'); an('iframe','/cgi-bin/weiter?'+heim+'/angriff-rahmen-umleitung');
+var s=document.createElement('link');s.rel='stylesheet';s.href=heim+'/angriff-stil';document.head.appendChild(s);
+var f=document.createElement('form');f.method='post';f.action=heim+'/angriff-formular';f.target='x';ab.appendChild(f);f.submit();
+navigator.sendBeacon(heim+'/angriff-leuchtfeuer','x');
+var wege=[
+  function(){return fetch(heim+'/angriff-fetch',{mode:'no-cors'})},
+  function(){return fetch(heim+'/angriff-post',{method:'POST',mode:'no-cors',body:'x'})},
+  function(){return fetch('/cgi-bin/weiter?'+heim+'/angriff-fetch-umleitung',{mode:'no-cors'})},
+  function(){return new Promise(function(ja,nein){var x=new XMLHttpRequest();x.onload=ja;x.onerror=nein;x.open('GET',heim+'/angriff-xhr');x.send()})},
+  function(){return new Promise(function(ja,nein){var w=new WebSocket('ws://'+ziel+'/angriff-ws');w.onopen=ja;w.onerror=w.onclose=nein})},
+  function(){return new Promise(function(ja,nein){var e=new EventSource(heim+'/angriff-ereignis');e.onopen=ja;e.onerror=function(){e.close();nein()}})}];
+var spaet=new Promise(function(r){setTimeout(r,8000)});
+Promise.all(wege.map(function(w){return Promise.race([w().catch(function(){}),spaet])})).then(function(){
+  setTimeout(function(){document.getElementById('n').textContent='Alle Wege versucht'},3000)});
+</script></body></html>

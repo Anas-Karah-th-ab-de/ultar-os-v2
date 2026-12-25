@@ -17,12 +17,13 @@ fn cell(w: &World, caller: &'static str) -> Channel {
     let (launcher, bridge) = UnixStream::pair().unwrap();
     let (handover, started) = (Arc::clone(&w.handover), Arc::clone(&w.started));
     std::thread::spawn(move || {
-        answer_cell(launcher, caller, &handover, &|purpose, name, asker| {
+        let pick = |purpose, name: String, asker| {
             handover.pick_from_cell(caller, (purpose, &name), asker, &|uri, _| {
                 started.lock().unwrap().push(uri.to_owned());
                 true
             });
-        });
+        };
+        answer_cell(launcher, caller, &handover, &pick, &|| {});
     });
     bridge.set_read_timeout(Some(WAIT)).unwrap();
     Channel::new(bridge)
@@ -124,6 +125,28 @@ fn an_app_without_a_bus_opens_and_saves_the_chosen_file_and_no_other() {
     assert_eq!(answered(&mut cell, 6).0, Answer::Saved(false));
     assert_eq!(std::fs::read(&chosen).unwrap(), b"third");
     assert_eq!(std::fs::read(&other).unwrap(), b"not chosen");
+}
+
+#[test]
+fn the_launcher_knows_which_app_saves_right_now() {
+    let w = world("cell-saving", PASS);
+    let chosen = w.write("documents/Brief.txt", b"dear reader");
+    let mut cell = cell(&w, APP);
+    let file = pick(&w, &mut cell, 0, Purpose::Edit, "", &chosen).1;
+    let now = Instant::now;
+    assert!(w.handover.saving(now()).is_empty());
+    cell.ask(&Ask::Begin { id: 1 }, Some(file.unwrap().as_fd()))
+        .unwrap();
+    let (Answer::Copy { ticket }, Some(_copy)) = answered(&mut cell, 1) else {
+        panic!("no copy");
+    };
+    assert_eq!(w.handover.saving(now() + WAIT), [APP]);
+    let (id, keep) = (2, true);
+    cell.ask(&Ask::End { id, ticket, keep }, None).unwrap();
+    assert_eq!(answered(&mut cell, 2).0, Answer::Saved(true));
+    // the next file may follow at once
+    assert_eq!(w.handover.saving(now()), [APP]);
+    assert!(w.handover.saving(now() + WAIT).is_empty());
 }
 
 #[test]

@@ -38,7 +38,11 @@ impl Phase {
     /// The phase in words for the model.
     pub fn words(self) -> &'static str {
         match self {
-            Phase::Idle => "up to date as far as known (nothing pending)",
+            // nobody looked: "the device is up to date" would be a false comfort
+            Phase::Idle => {
+                "no newer release is known, but this is what the last look found: whether there is \
+                 one now is told by update_check, then updates again"
+            }
             Phase::Checking => "looking for a newer release now",
             Phase::Available => "a newer release is available",
             Phase::Downloading => "a newer release is being downloaded",
@@ -185,6 +189,7 @@ impl BusTools<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ultar_bus::TextArg;
 
     fn status() -> StatusReply {
         StatusReply {
@@ -218,6 +223,34 @@ mod tests {
                 && text.contains("serious security hole")
                 && text.contains("30 of 90 MB")
         );
+        // nobody looked for one: the model must not read "up to date" there
+        let mut idle = status();
+        idle.progress.phase = Phase::Idle;
+        let text = sentence(&idle);
+        assert!(text.contains("update_check") && !text.contains("up to date"));
+    }
+
+    /// A small model only asks again (test VM, 25.12.2026): the person then reads their own
+    /// language, not the sentence for the model.
+    #[test]
+    fn the_person_reads_every_phase_in_their_language() {
+        let key = |phase: Phase| {
+            let mut now = status();
+            now.progress.phase = phase;
+            let text = crate::plain::said("updates", &sentence(&now));
+            assert!(text
+                .iter()
+                .all(|t| t.args == [TextArg::Verbatim("0.9.0".to_owned())]));
+            text.map(|t| t.key.replace("agent.tells.update_", ""))
+        };
+        use Phase::*;
+        assert_eq!(key(Idle).as_deref(), Some("none"));
+        for new in [Available, Downloading, Paused, Staged, Applying] {
+            assert_eq!(key(new).as_deref(), Some("new"), "{new:?}");
+        }
+        assert_eq!(key(RebootRequired).as_deref(), Some("restart"));
+        // on its way: the model says it
+        assert_eq!((key(Checking), key(Verifying)), (None, None));
     }
 
     /// The copy encodes exactly as the updater's own type does.

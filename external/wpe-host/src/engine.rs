@@ -4,13 +4,15 @@
 use crate::input::Key;
 use std::path::Path;
 use ultar_web::engine::page_ui::{EditCommand, PageAnswer};
-use ultar_web::engine::{PointerInput, TabId};
+use ultar_web::engine::{Filter, PointerInput, TabId};
 
 /// What the engine reports (read with [`Engine::next`]).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Happened {
     /// The browser socket can be read (or was closed).
     Socket,
+    /// The list against ads and trackers is at work now, or it is not ([`Engine::filter`]).
+    Filter(Filter),
     /// The tab shows another address.
     Navigated {
         /// Tab.
@@ -136,6 +138,9 @@ pub trait Engine {
     fn next(&mut self) -> Option<Happened>;
     /// Makes a tab; `false` when the engine refused.
     fn create_tab(&mut self, tab: TabId, private: bool) -> bool;
+    /// Makes a tab for one address in the home network, with a session of its own and the gate
+    /// on 127.0.0.1:`gate` as its only way out; `false` when the engine refused.
+    fn create_home_tab(&mut self, tab: TabId, gate: u16) -> bool;
     /// Closes a tab.
     fn close_tab(&mut self, tab: TabId);
     /// Loads an address.
@@ -156,6 +161,8 @@ pub trait Engine {
     fn pointer(&mut self, tab: TabId, input: PointerInput);
     /// Key input.
     fn key(&mut self, tab: TabId, key: Key);
+    /// Whether the list against ads and trackers is at work.
+    fn filter(&self) -> Filter;
     /// Content filter on or off.
     fn protection(&mut self, tab: TabId, on: bool);
     /// The zoom of the tab's page in percent.

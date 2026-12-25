@@ -18,8 +18,9 @@ pub const SERVICE: &str = "session";
 /// Most people signed in at the same time (one person at a time).
 pub const MAX_SIGNED_IN: usize = 1;
 /// How long a caller waits for [`SignedIn`], [`SignOut`] and [`SwitchUser`]: the apps of the
-/// person who leaves get their time to save, the files of the one who comes are put in place.
-pub const SESSION_CALL_SECONDS: u64 = 45;
+/// person who leaves get their time to save, the files of the one who comes are put in place
+/// (more than [`PERSON_CALL_SECONDS`](super::launcher::PERSON_CALL_SECONDS)).
+pub const SESSION_CALL_SECONDS: u64 = 105;
 
 /// One signed-in person.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

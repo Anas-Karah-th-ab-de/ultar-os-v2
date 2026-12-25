@@ -27,13 +27,13 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             Some(result) => self.take_contacts(result),
             None => self.reload_contacts(),
         }
-        self.rebuild()
+        self.outdated()
     }
 
     /// The contacts service said that the contacts changed (`contacts.changed`).
     pub fn contacts_changed(&mut self) -> Result<(), AppError> {
         self.reload_contacts();
-        self.rebuild()
+        self.outdated()
     }
 
     /// Reads the contacts again (the service owns them).

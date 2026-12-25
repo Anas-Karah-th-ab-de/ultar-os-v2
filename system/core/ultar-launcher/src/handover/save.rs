@@ -2,7 +2,28 @@
 
 use super::*;
 
+/// So long after a save its app still counts as saving: the next file may follow.
+const NEXT: Duration = Duration::from_secs(1);
+
+impl Saves {
+    /// `caller` ended a save just now.
+    fn over(&mut self, caller: &str) {
+        self.ended.retain(|(who, _)| who != caller);
+        self.ended.push((caller.to_owned(), Instant::now()));
+    }
+}
+
 impl Handover {
+    /// Who saves into a file of the person at `now`, or did a moment ago.
+    pub fn saving(&self, now: Instant) -> Vec<String> {
+        let mut saves = lock(&self.saves);
+        let fresh = |at: Instant| now.saturating_duration_since(at) < NEXT;
+        saves.ended.retain(|(_, at)| fresh(*at));
+        let open = saves.open.iter().map(|save| &save.caller);
+        let ended = saves.ended.iter().map(|(caller, _)| caller);
+        open.chain(ended).cloned().collect()
+    }
+
     /// `launcher.save_begin`: makes the hidden copy-to-be beside the file `fd` is open on
     /// (a file chosen for `caller`), for writing only, with the file's rights. An older
     /// save of the same file that never ended is given up.
@@ -51,7 +72,9 @@ impl Handover {
             let mut saves = lock(&self.saves);
             let mut open = saves.open.iter();
             let found = open.position(|s| s.ticket == ticket && s.caller == caller);
-            saves.open.swap_remove(found.ok_or(Refusal::Invalid)?)
+            let found = found.ok_or(Refusal::Invalid)?;
+            saves.over(caller);
+            saves.open.swap_remove(found)
         };
         let dir = self.folder_of(&saving.place)?;
         let copy = save_name(ticket);
@@ -59,6 +82,7 @@ impl Handover {
         if !saved {
             let _ = unlinkat(&dir, copy.as_str(), AtFlags::empty());
         }
+        lock(&self.saves).over(caller);
         Ok(SaveEndReply { saved })
     }
 
@@ -80,3 +104,7 @@ impl Handover {
         moved
     }
 }
+
+#[cfg(test)]
+#[path = "save_tests.rs"]
+mod tests;

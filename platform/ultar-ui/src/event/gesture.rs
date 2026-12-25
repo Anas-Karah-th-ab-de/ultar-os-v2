@@ -109,47 +109,12 @@ impl Ui {
         }
     }
 
-    /// Whether the person is in the middle of something that a new tree would take away: a press
-    /// or a drag, an open menu or list of a select.
-    pub fn is_busy(&self) -> bool {
-        let pressed = |pointer| self.input.press(pointer).is_some();
-        let dragged = self.layers.gestures.grab.is_some() || self.layers.drag.is_some();
-        let open = self.layers.menu.is_some() || self.input.popup.is_some();
-        pressed(Pointer::Mouse) || pressed(Pointer::Touch) || dragged || open
-    }
-
     /// The node that is dragged, once the pointer has left the window with it: what it stands
     /// for can go on to another window (`UiWindow::start_drag`).
     pub fn dragged_out(&self) -> Option<NodeId> {
         let grab = self.layers.gestures.grab;
         let out = |g: &Grab| g.active && g.outside && g.pointer == Pointer::Mouse;
         grab.filter(out).map(|g| g.node)
-    }
-
-    /// A row or item of a multi-selection that is dragged takes all marked ones with it; one that
-    /// is not marked goes alone: it becomes the chosen one.
-    fn choose_dragged(&mut self, grab: &Grab, out: &mut Vec<Action>) {
-        let id = grab.node;
-        match self.widget(id) {
-            Some(Widget::Table(table)) => {
-                let row = grab.part.map(TablePart::decode);
-                if matches!(row, Some(TablePart::Row(r)) if !table.is_selected(r)) {
-                    self.activate_table(id, grab.part, out);
-                }
-            }
-            Some(Widget::ListItem(item)) if !item.selected => {
-                let list = self.nodes[id.index()].parent;
-                let multi =
-                    |l: &NodeId| matches!(self.widget(*l), Some(Widget::List(l)) if l.multi);
-                let Some(list) = list.filter(multi) else {
-                    return;
-                };
-                if self.set_item_selected(id, true).is_ok() {
-                    out.push(act(list, ActionKind::SelectionChanged));
-                }
-            }
-            _ => {}
-        }
     }
 
     /// A finger went down: it may become a long press.
@@ -186,7 +151,7 @@ impl Ui {
         if !grab.active {
             grab.active = true;
             self.set_press(pointer, None);
-            self.choose_dragged(&grab, out);
+            self.choose_alone(grab.node, grab.part, out);
             out.push(act(grab.node, ActionKind::DragStarted));
         }
         let size = self.size();
