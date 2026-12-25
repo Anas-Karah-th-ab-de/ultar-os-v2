@@ -245,6 +245,12 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
   Passphrase, im Datenbereich der App (`backup.json`, nur für die App lesbar).
 - **Von selbst:** Ein Hintergrundprogramm folgt `backup.enabled`, `.schedule`, `.time` und `.keep_versions`. Ist das Laufwerk nicht da,
   sichert es, sobald es wieder da ist, und erinnert nach einigen Tagen. Es sieht nur die Dateien der Person, die vorn ist.
+- **Wahl des Laufwerks** (`offer.rs`): Was ein Laufwerk ist, sagt der Laufwerksdienst (`volumes.state`), nicht der Ordner. Angeboten
+  werden nur Laufwerke der Person, die sich beschreiben lassen und mindestens 80 MiB frei haben; Startpartitionen und Platten anderer
+  Systeme stehen nicht da. Erst kommt, was sich abziehen lässt, je das mit dem meisten Platz zuerst; davon ist das erste vorausgewählt.
+  Eine eingebaute Platte wählt nur die Person selbst. Reicht der Platz nicht für die gewählten Bereiche, steht das am Laufwerk, und es
+  ist nicht wählbar, bis ein Bereich wegbleibt. Gezählt werden die Dateien, wie sie sind; gepackt braucht die Sicherung oft weniger.
+  Vorher standen am G1 sieben Partitionen da, vier mit dem Namen des Kernels, und die Startpartition von Ubuntu war gewählt (25.12.2026).
 - **Lesen vom Laufwerk:** Die acht zuletzt gelesenen Packdateien bleiben offen; wer eine bis zum Ende liest, schließt sie (`drive.rs`).
   Der Kern liest eine Datei unter 64 MiB beim Öffnen ganz; neu geöffnet für jedes Stück, kostete das Zurückholen von 42 MB rund 4 GB.
   Das Tor SICHERUNG liest die Sicherung viermal ganz (zurückholen, zweimal prüfen, beschädigen), dazu die Ordner auf dem Weg zu jeder

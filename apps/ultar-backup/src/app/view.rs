@@ -3,6 +3,7 @@
 
 use super::{area_key, BackupApp, Notice, Page, Target};
 use crate::job::Order;
+use crate::offer::{first, Offer};
 use crate::plan::Every;
 use crate::store::Last;
 use crate::vault::{Version, LEAST};
@@ -25,6 +26,14 @@ const WIDE: f32 = 640.0;
 const EMPTY: f32 = 260.0;
 
 pub(super) type Done = Result<(), UiError>;
+
+/// A drive or a backup to choose.
+struct Choice {
+    name: Label,
+    detail: Label,
+    /// It cannot be chosen; the detail says why.
+    off: bool,
+}
 
 /// The title of what is running.
 fn running(order: &Order) -> &'static str {
@@ -272,16 +281,27 @@ impl BackupApp {
         self.ui.set_error(field, wrong)
     }
 
-    /// The drives (or backups) to choose from.
-    fn places(&mut self, page: NodeId, name: &str, choices: Vec<(Label, Label)>) -> Done {
+    /// The drives (or backups) to choose from, the one at `chosen` chosen.
+    fn places(
+        &mut self,
+        page: NodeId,
+        name: &str,
+        choices: Vec<Choice>,
+        chosen: Option<usize>,
+    ) -> Done {
         self.head(page, name)?;
-        let names = choices.iter().map(|(name, _)| name.clone()).collect();
+        let names = choices.iter().map(|c| c.name.clone()).collect();
         let mut group = RadioGroup::new(Label::key(name), names).layout(RadioLayout::Cards);
-        for (i, (_, detail)) in choices.iter().enumerate() {
-            group = group.detail(i, detail.clone());
+        for (i, choice) in choices.into_iter().enumerate() {
+            group = match choice.off {
+                true => group.unavailable(i, choice.detail),
+                false => group.detail(i, choice.detail),
+            };
         }
-        self.form.place = self.form.place.min(choices.len().saturating_sub(1));
-        let group = self.ui.add(page, group.selected(self.form.place))?;
+        if let Some(i) = chosen {
+            group = group.selected(i);
+        }
+        let group = self.ui.add(page, group)?;
         self.targets.push((group, Target::Place));
         Ok(())
     }
@@ -294,25 +314,57 @@ impl BackupApp {
         self.ui.set_disabled(go, !ready)
     }
 
-    /// A new backup: the drive and the passphrase.
-    fn set_up(&mut self, page: NodeId) -> Done {
-        self.told(page)?;
-        self.title(page, "backup.setup")?;
-        let tr = self.tr();
-        let free = |bytes| units::format_size(bytes, tr);
-        let choice = |s: &crate::places::Stick| {
-            let free = Label::key_with("backup.setup.free", &[("size", &free(s.free))]);
-            (Label::data(&self.called(&s.root)), free)
-        };
-        let choices: Vec<_> = self.seen.sticks.iter().map(choice).collect();
-        let ready = !choices.is_empty();
-        if ready {
-            self.places(page, "backup.setup.drive", choices)?;
-        } else {
+    /// The drives for a new backup, with how much room each has.
+    fn drives(&mut self, page: NodeId) -> Done {
+        let offers = &self.seen.offers;
+        if offers.is_empty() {
             let bar = InfoBar::new(Tone::Info, Label::key("backup.setup.none"));
             let bar = bar.message(Label::key("backup.setup.none_what"));
             self.ui.add(page, bar)?;
+            return Ok(());
         }
+        // (once: another drive that is put in later does not take its place)
+        if self.form.place.is_none() {
+            self.form.place = first(offers).map(|o| o.root.clone());
+        }
+        let size = |bytes| units::format_size(bytes, self.tr());
+        let choice = |offer: &Offer| {
+            let (free, needs) = (size(offer.free), self.too_small(offer));
+            let detail = match needs {
+                Some(needs) => {
+                    let sizes = [("size", free.as_str()), ("needs", &size(needs))];
+                    Label::key_with("backup.setup.small", &sizes)
+                }
+                None => Label::key_with("backup.setup.free", &[("size", &free)]),
+            };
+            let name = Label::data(&self.called(&offer.root));
+            let off = needs.is_some();
+            Choice { name, detail, off }
+        };
+        let choices = self.seen.offers.iter().map(choice).collect();
+        let is = |o: &Offer| Some(&o.root) == self.form.place.as_ref();
+        let chosen = self.seen.offers.iter().position(is);
+        self.places(page, "backup.setup.drive", choices, chosen)
+    }
+
+    /// What is missing for a new backup besides the passphrase.
+    fn missing(&self) -> Option<&'static str> {
+        let mut offers = self.seen.offers.iter();
+        match () {
+            () if self.chosen_areas().next().is_none() => Some("backup.setup.nothing"),
+            // (it says so where the drives would stand)
+            () if self.seen.offers.is_empty() || self.drive().is_some() => None,
+            () if offers.all(|o| self.too_small(o).is_some()) => Some("backup.setup.all_small"),
+            () => Some("backup.setup.choose"),
+        }
+    }
+
+    /// A new backup: the drive, what goes into it, and the passphrase.
+    fn set_up(&mut self, page: NodeId) -> Done {
+        self.told(page)?;
+        self.title(page, "backup.setup")?;
+        self.drives(page)?;
+        self.areas(page)?;
         let wrong = self.form.wrong;
         self.words(page, Target::Words, wrong.0)?;
         self.words(page, Target::Again, wrong.1)?;
@@ -320,6 +372,11 @@ impl BackupApp {
         let bar = InfoBar::new(Tone::Warning, Label::key("backup.setup.lost"));
         let bar = bar.message(Label::key("backup.setup.lost_what"));
         self.ui.add(page, bar)?;
+        let missing = self.missing();
+        if let Some(missing) = missing {
+            self.text(page, Label::key(missing))?;
+        }
+        let ready = missing.is_none() && self.drive().is_some();
         self.end(page, "backup.setup.go", ready)
     }
 
@@ -329,13 +386,20 @@ impl BackupApp {
         self.title(page, "backup.other.title")?;
         let choice = |dir: &std::path::PathBuf| {
             let name = dir.file_name().unwrap_or_default().to_string_lossy();
-            let detail = Label::key_with("backup.other.name", &[("name", &name)]);
-            (Label::data(&self.called(dir)), detail)
+            Choice {
+                name: Label::data(&self.called(dir)),
+                detail: Label::key_with("backup.other.name", &[("name", &name)]),
+                off: false,
+            }
         };
-        let choices: Vec<_> = self.seen.backups.iter().map(choice).collect();
+        let backups = &self.seen.backups;
+        let choices: Vec<_> = backups.iter().map(choice).collect();
+        let chosen = self.form.place.take().filter(|p| backups.contains(p));
+        self.form.place = chosen.or_else(|| backups.first().cloned());
+        let chosen = backups.iter().position(|p| Some(p) == self.form.place.as_ref());
         let ready = !choices.is_empty();
         if ready {
-            self.places(page, "backup.other.which", choices)?;
+            self.places(page, "backup.other.which", choices, chosen)?;
             self.words(page, Target::Words, self.form.wrong.0)?;
         } else {
             let bar = InfoBar::new(Tone::Info, Label::key("backup.other.none"));
