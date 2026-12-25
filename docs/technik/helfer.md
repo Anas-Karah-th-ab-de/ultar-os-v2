@@ -100,7 +100,10 @@ Viele Modelle denken laut, bevor sie antworten. Wie sie das tun, steht in ihrer 
 Marken von Qwen, DeepSeek, GLM, Mistral, gpt-oss, Gemma 4, Cohere und weiteren. Beim Helfer beginnt jedes Modell sofort mit der
 Antwort, und Gedachtes kommt nie als Antwort an.
 
-Ein Modellpaket ist ein signiertes Manifest mit geprüften Teilen und enthält nur Daten, nie Programme. Ohne Modell versteht der
+Ein Modellpaket ist ein signiertes Manifest mit geprüften Teilen und enthält nur Daten, nie Programme. Sein Name steht im Manifest in
+jeder Sprache; die Einstellungen und der Systemdialog zeigen ihn in der Sprache der Person, die Karte im Blatt des Helfers und am Handy
+die Größe in Worten („Klein“, „Standard“, „Groß“; `ultar-shell-host`, `pack_name.rs`). Was davon nach dem Abziehen des Sticks gebraucht
+wird – Namen, Größenklasse, Lizenz, Arbeitsspeicher – steht in `installed.toml`. Ohne Modell versteht der
 Helfer feste Befehle und antwortet aus dem Handbuch. Ist ein Modell da und antwortet nicht, steht unter der Handbuch-Antwort, warum.
 Was in einer eigenen Datei steht, beantwortet nie das Handbuch.
 

@@ -21,7 +21,8 @@ laeuft() { [ -s "$O/pid" ] && kill -0 "$(cat "$O/pid")" 2>/dev/null; }
 
 etikett() { # <kennung> <stufe> <MB> <name> <datei> <größe> <summe> <teile>
   printf 'format = "ultar-modelpack-v1"\nid = "%s"\ntier = "%s"\nversion = "1"\npart_size = %s\n\n[needs]\nram_mb = %s\n\n' "$1" "$2" $G "$3"
-  printf '[name]\nar = "%s"\nen = "%s"\nde = "%s"\n\n[[file]]\nrole = "chat"\nname = "%s"\n' "$4" "$4" "$4" "$5"
+  # (nur der deutsche Name heißt „Probe“: steht er auf der Seite und im Dialog, gilt die Sprache der Person)
+  printf '[name]\nar = "%s"\nen = "%s"\nde = "%s"\n\n[[file]]\nrole = "chat"\nname = "%s"\n' "Trial $2" "Trial $2" "$4" "$5"
   printf 'size = %s\nsha256 = "%s"\nlicence = "Apache-2.0"\nparts = [%s]\n' "$6" "$7" "$8"
 }
 

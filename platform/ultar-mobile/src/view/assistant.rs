@@ -2,8 +2,8 @@
 //! assistant with its back arrow behind a dimmed scrim, and the model card at the bottom – what
 //! the phone offers, the sizes of the language model with how each fits (one that does not fit
 //! is disabled with the reason, the best preselected), the line of the system, "Install" and
-//! "Later". Installing asks in the system dialog of the model-pack service. Pack names and sizes
-//! are data.
+//! "Later". Installing asks in the system dialog of the model-pack service. A pack goes by its size
+//! class ([`pack_name`]); sizes are data.
 
 use super::home::{small, small_wrap};
 use super::Builder;
@@ -12,12 +12,13 @@ use crate::model::assistant::{ModelCard, Question};
 use crate::model::{Mobile, Screen};
 use ultar_bus::messages::agent_words::{blocks, Block};
 use ultar_bus::messages::model::{Fit, Pack};
+use ultar_shell_host::pack_name::{self, Words};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{size, Space, TypeSize};
-use ultar_ui::ui::{NodeId, UiError};
+use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
     Brick, BrickKind, Button, ButtonVariant, Card, IconButton, Label, RadioGroup, RadioLayout, Text,
 };
@@ -40,9 +41,15 @@ pub fn fit_key(fit: Fit) -> &'static str {
     }
 }
 
-fn name(p: &Pack) -> String {
-    let n = if p.name.is_empty() { &p.id } else { &p.name };
-    n.chars().take(48).collect()
+/// The text `key` with what `p` is called.
+fn named(ui: &Ui, card: &ModelCard, key: &str, args: &[(&str, &str)], p: &Pack) -> Label {
+    let state = card.state.as_ref();
+    let words = Words {
+        packs: state.map_or(&[], |s| s.packs.as_slice()),
+        prefix: "mobile.model.tier",
+        lang: ui.env().lang,
+    };
+    pack_name::label(key, args, p, words)
 }
 
 fn tiers(b: &mut Builder<'_>, sheet: NodeId, card: &ModelCard) -> Result<(), UiError> {
@@ -52,7 +59,10 @@ fn tiers(b: &mut Builder<'_>, sheet: NodeId, card: &ModelCard) -> Result<(), UiE
     }
     let labels = offered
         .iter()
-        .map(|p| Label::data(&format!("{} · {}", name(p), gigabytes(p.size))))
+        .map(|p| {
+            let size = gigabytes(p.size);
+            named(b.ui, card, "mobile.model.size", &[("size", &size)], p)
+        })
         .collect();
     let mut group =
         RadioGroup::new(Label::key("mobile.model.tiers"), labels).layout(RadioLayout::Cards);
@@ -188,7 +198,7 @@ fn sheet(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     )?;
     let wide = Sizing::AUTO.with_height(size::TARGET_TOUCH_MIN);
     if let Some(choice) = card.choice() {
-        let label = Label::key_with("mobile.model.install", &[("name", &name(choice))]);
+        let label = named(b.ui, card, "mobile.model.install", &[], choice);
         let install = Button::new(label)
             .variant(ButtonVariant::Primary)
             .icon(IconId::Download);
