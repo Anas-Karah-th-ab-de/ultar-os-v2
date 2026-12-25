@@ -69,19 +69,32 @@ alles neben dem Bild (`apps/ultar-camera/src/app_bar.rs`). Eine Kamera mit beweg
 
 | Art | Weg | Beleg |
 |---|---|---|
-| Linux `.deb` | Linux-Bereich auf Basis von Ubuntu, Wayland und X11 | QEMU/KVM, 25.12.2026: Fenster von `nedit` und `mousepad`, Text getippt |
-| Windows `.exe`, `.msi` | Wine im Linux-Bereich, gemeinsame Vorlage (rund 390 MB je App) | QEMU/KVM, 25.12.2026: `cmd`, 7-Zip, Installation von Notepad++; Fenster nur unter Linux |
-| Android `.apk` | Android-Laufzeit (ART); 256 MB Heap ab 4 GiB Speicher, darunter kleiner | QEMU, nur Laufzeit |
+| Linux `.deb` | Linux-Bereich auf Basis von Ubuntu, Wayland und X11 | QEMU/KVM, 25.12.2026: `mousepad` und `nedit` (X11) geöffnet, beschrieben, größer und kleiner gezogen, geschlossen, entfernt |
+| Windows `.exe`, `.msi` | Wine im Linux-Bereich, gemeinsame Vorlage (rund 390 MB je App) | QEMU/KVM, 25.12.2026: 7-Zip aus seiner `.msi` und Notepad++ aus seiner `.exe` ebenso |
+| Android `.apk` | Android-Laufzeit (ART); 256 MB Heap ab 4 GiB Speicher, darunter kleiner | QEMU: Laufzeit; Weg einer `.apk` vom Einbau bis zum Entfernen mit einem Ersatz für die Laufzeit (25.12.2026) |
 
 `ultar-foreign` erkennt die Datei am Inhalt, ein Verwalter bestätigt die Installation, und jedes Programm bekommt seine eigene Zelle.
 Einen unsicheren Modus gibt es nicht. Die Laufzeiten sind signierte Komponenten aus dem Store. Auch diese Programme bekommen Dateien nur
-über das Auswahlfenster des Systems. 17 Angriffe eines Linux-Programms aus seiner Zelle kamen nicht durch (QEMU/KVM, 25.12.2026).
+über das Auswahlfenster des Systems. Von 17 Angriffen eines Linux-Programms aus seiner Zelle kamen 16 nicht durch; der letzte, viele
+Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
+
+| Was ein Programm in seiner Zelle vorfindet | |
+|---|---|
+| `/usr`, `/etc` … | der Linux-Bereich, nur lesbar; seine Dateien gehören root, auch nach dem Start des Dienstes (`owners_kept` in `foreign.toml`) |
+| `/data` | sein eigener Ordner. Verknüpfungen darin legt es selbst an, und nur es selbst folgt ihnen (Entscheidung E-11) |
+| `/dev` | `null`, `zero`, `random`, `urandom`, eigene Terminals; `stdin`, `stdout`, `stderr`, `fd`; `shm` ist sein eigenes `/tmp` |
+| Fenster | die Brücke `ultar-wayland`; zieht die Person am Rand, erfährt das Programm „wird gezogen“, sonst bliebe Wine bei seiner Größe |
+| Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
+
+Der Dienst läuft als eigener Benutzer, nicht als root. In seinen Zellen richtet er Geräteknoten und Rechte so ein, dass die App sie
+lesen darf, obwohl seine eigene Umaske streng ist.
 
 ## Bekannte Lücken
 
 | Lücke | Nummer |
 |---|---|
-| Fenster von Windows-Programmen auf dem Ultar-Kern sind noch nicht belegt | OFFEN-PLAN 2.19 |
+| Windows-Programme mit fester Adresse über 4 GiB und ohne Umzugsdaten starten nicht; andere werden verschoben | OFFEN-PLAN 3.16 |
+| Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
 | Eine echte Android-App mit Fenster ist nie gelaufen | OFFEN-PLAN 3.1 |
 | Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
 | Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
