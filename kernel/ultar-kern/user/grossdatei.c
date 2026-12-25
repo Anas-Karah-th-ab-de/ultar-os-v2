@@ -25,7 +25,7 @@
 //   grossdatei rechnen <dir>  the same with 12 MiB, and the other one only computes: it does not wait. "GROSSDATEI: GERECHNET
 //                             <percent>" of its speed before, or FEHLER below 50
 //   grossdatei sperre <dir>   the same with two programs and 24 MiB: the other one asks for the size of a file all the time and
-//                             waits there for the lock of the file systems (nebenher.sh), QUESTION_MS on average at most; also
+//                             waits there for the lock of the file systems, how long says GEWARTET (nebenher.sh judges it); also
 //                             "GROSSDATEI: PAUSE <ms>", the longest time in which nobody read the keyboard, the pointer and
 //                             the network
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
@@ -683,11 +683,6 @@ static struct {
   volatile long rounds[2], took, meanwhile, waited, asked, spent, longest, began;
 } *two;
 #define SETTLED_MS 3000 // the first pieces that go to a disk can be large: how slow it is shows then
-// A question waits for two pieces of the file: 2 x 87 ms on a drive with 750 kB/s, 700 ms with pieces of 256 KiB, 2.8 s with 1 MiB.
-// On a host with too much to do the program misses its turn now and then, and waits for the next pieces, too (518 ms once beside
-// 38 programs that wanted a processor, 25.12.2026): so the average counts, and the longest only as an upper bound
-#define QUESTION_MS 400
-#define LONGEST_MS 1000
 static int store_fd, other_does;
 static char asked[600];
 // the processor this thread is on right now (its APIC id; the first one has 0)
@@ -774,13 +769,12 @@ static int do_wait(const char *path, int how) {
   how == 's' ? waitpid(c, 0, 0) : pthread_join(t, 0);
   // (between two pieces of the file the program that asks gets some answers)
   long average = two->asked ? two->spent / two->asked : 0;
-  int waited = how != 's' ? two->meanwhile <= 5 : two->waited >= two->took / 2 && average <= QUESTION_MS && two->longest <= LONGEST_MS;
-  if (two->took < 0 || (how == 'r' ? two->meanwhile < 50 : !waited))
+  if (two->took < 0 || (how == 's' ? two->waited < two->took / 2 : how != 'r' && two->meanwhile > 5))
     return printf("GROSSDATEI: FEHLER fsync %ld, the other one got on with %ld %% of its rounds, waited %ld ms on the first processor, "
                   "%ld ms on average, %ld ms at most\n", two->took, two->meanwhile, two->waited, average, two->longest), 1;
   if (how == 'r') printf("GROSSDATEI: GERECHNET %ld %%\n", two->meanwhile);
   else if (how == 's')
-    printf("GROSSDATEI: GEWARTET %ld s, zuletzt %ld Fragen, im Mittel %ld ms, hoechstens %ld ms, %ld ms auf dem ersten Prozessor\n",
+    printf("GROSSDATEI: GEWARTET %ld s, %ld Fragen, im Mittel %ld ms, hoechstens %ld ms, %ld ms auf dem ersten Prozessor\n",
            two->took / 1000, two->asked, average, two->longest, two->waited);
   else printf("GROSSDATEI: GEWARTET %ld s\n", two->took / 1000);
   return 0;

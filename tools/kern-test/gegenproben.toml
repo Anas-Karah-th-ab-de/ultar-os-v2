@@ -289,7 +289,7 @@ fehler = "a slow drive is written in large pieces: whoever wants another file wa
 datei = "kernel/ultar-kern/src/fs_long.rs"
 alt = '    if took > LONG_NS {'
 neu = '    if took == u64::MAX {'
-rot = 'FAIL  slow disk: it was stored'
+rot = 'FAIL  slow disk: a question for a file waits'
 
 [[probe]]
 tor = ["NEBENHER"]

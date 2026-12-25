@@ -16,11 +16,13 @@ SMP=$N MEM=1024 WIRT=1 WAIT="${WAIT:-300}" timeout 600 python3 tools/kern-test/q
 fail=0
 # A host with too much other work gives the machine under test less than its N processors, and the gain measures that (x1.77
 # beside 86 programs that wanted one, 25.12.2026). `mehrkern` tells when the gain alone is missing: the threads did run at the
-# same time and had a processor of the kernel for 70 % of the time or more. That is good if the host kept QEMU waiting for
-# more than a third of the time; on a host with processors to spare the gain must be there
-wirt=$(sed -n 's/.*WIRT: .*(\([0-9]*\) %).*/\1/p' "$L" | tail -1)
-if grep -aq "MEHRKERN: nur der Gewinn fehlt" "$L" && [ "${wirt:-0}" -gt 33 ]; then
-  echo "      the threads ran at the same time; no gain to measure, the host kept QEMU waiting for a processor $wirt % of the time"
+# same time and had a processor of the kernel for 70 % of the time or more. Then as much of the gain is due as the host let
+# QEMU have of the time it wanted a processor (wirt.py)
+wirt=$(sed -n 's/.*WIRT: QEMU wartete \([0-9]*\) %.*/\1/p' "$L" | tail -1)
+gewinn=$(sed -n 's/.*MEHRKERN: 1 Faden .* Gewinn x\([0-9.]*\) .*/\1/p' "$L" | tail -1)
+due=$(awk -v n="$N" -v w="${wirt:-0}" 'BEGIN { printf "%.2f", (1 + (n - 1) / 2) * (1 - w / 100) }')
+if grep -aq "MEHRKERN: nur der Gewinn fehlt" "$L" && awk -v g="${gewinn:-0}" -v d="$due" 'BEGIN { exit !(g > d) }'; then
+  echo "      the threads ran at the same time; the host kept QEMU waiting for a processor $wirt % of the time: x$gewinn, due x$due"
 elif ! grep -aq "MEHRKERN: ALLES OK" "$L"; then
   echo "FAIL  MEHRKERN"; grep -a "MEHRKERN\|\[proc\]\|\[smp\]\|WIRT:" "$L" | tail -14; fail=1
 fi
