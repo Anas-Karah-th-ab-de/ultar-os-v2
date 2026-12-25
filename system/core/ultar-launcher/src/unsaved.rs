@@ -159,4 +159,4 @@ impl Launcher {
 
 #[cfg(test)]
 #[path = "unsaved_tests.rs"]
-mod tests;
+pub(crate) mod tests;

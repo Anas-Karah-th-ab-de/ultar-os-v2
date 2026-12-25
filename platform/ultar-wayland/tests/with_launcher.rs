@@ -84,16 +84,19 @@ fn the_launcher_sees_a_large_file_come_back_until_the_bridge_is_done() {
     let mut h = Harness::start_input("whole", &[&program(&dir)], &env, input);
     assert!(h.pump_until(WAIT, |_| home.join("saved").exists()));
     kill_process(Pid::from_child(&h.bridge), Signal::TERM).unwrap();
-    // from the first sight of it to the end of the bridge there is no gap
-    let (mut seen, mut gaps) = (0, 0);
+    // it is seen while the old file still stands there, and from then on without a gap to the
+    // end of the bridge
+    let (mut first, mut gaps) = (None, 0);
     assert!(h.pump_until(WAIT, |h| {
         let gone = !h.alive();
         let saves = handover.saving(Instant::now()).iter().any(|who| who == APP);
-        seen += usize::from(saves);
-        gaps += usize::from(seen > 0 && !saves && !gone);
+        if saves && first.is_none() {
+            first = Some(std::fs::metadata(&person).unwrap().len());
+        }
+        gaps += usize::from(first.is_some() && !saves && !gone);
         gone
     }));
-    assert!(seen > 0 && gaps == 0, "seen {seen} times, {gaps} gaps");
+    assert_eq!((first, gaps), (Some(3), 0), "length then, gaps");
     assert_eq!(std::fs::metadata(&person).unwrap().len(), SIZE);
     assert!(!home.join("Ultar-unsaved").exists());
     let _ = std::fs::remove_dir_all(&dir);

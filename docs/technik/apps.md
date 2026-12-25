@@ -27,6 +27,13 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
   `app_leave.rs`): Jede wird gebeten zu schließen, eine mit Ungespeichertem fragt selbst. Am Handy kommt sie dafür nach vorn, eine nach der
   anderen; „Trotzdem“ beendet ohne Warten, „Bleiben“ gar nicht (Linux mit echtem Compositor, 25.12.2026). Danach hat jede Zelle 3 s
   (`stop_grace_ms`); bringt sie gerade eine Datei in die der Person zurück, wartet der Starter bis zu 60 s (`instances/stop.rs`).
+- **Eine App, die von selbst endet,** ein Absturz oder ein Fehler beim Start, wird der Person gesagt: „… wurde unerwartet beendet“ mit
+  „Erneut öffnen“; hatte sie noch kein Fenster gezeigt: „… konnte nicht geöffnet werden“, ebenso, wenn der Starter sie gar nicht startet
+  (Tafel `AppFell`; `unexpected.rs`). Höchstens einmal je App und Minute, und nicht bei einem gewollten Ende: Code 0, `SIGTERM`, Abmelden,
+  „Beenden“ in „Aufgaben“ oder ein geschlossenes Fenster. Welche App Fenster hat und welches die Person gerade schließt, erfährt der Starter
+  vom Compositor über die Hülle (`shell.windows`, `windows.rs`). Bei einem Windows-Programm, das offen war, zählt nur ein Signal: Seine
+  Endcodes sagen nichts. Eine Android-App beendet sich auch selbst mit `SIGKILL`; reicht ihr der Speicher nicht, sagt das ihr Dienst
+  (Linux, 25.12.2026).
 - **Was vor der Trennung da war, gehört dem ersten Verwalter:** Dateien und App-Daten (Starter) ebenso wie die Anordnung des Startbildschirms am
   Handy, die bis dahin unter `default` lag (`model::home::adopt`). Meldet sich zuerst jemand anderes an, bleibt sie liegen und wird niemandem
   gezeigt. Ein Gerät ohne Konto schreibt weiter dorthin (Linux, 25.12.2026).

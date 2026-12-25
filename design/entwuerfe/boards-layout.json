@@ -944,6 +944,13 @@
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Hülle: ein Fenster ist an eine Hälfte angedockt (an den Rand gezogen oder Super+Pfeil), in der freien Hälfte stehen die anderen Fenster · hell · Englisch: ein Klick oder Eingabe füllt die Hälfte, Escape lässt sie frei; in den Einstellungen abschaltbar (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
+ "AppFell.dc.html": {
+  "x": 4560,
+  "y": 44784,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Hülle, Mitteilungen des Starters · dunkel · Arabisch: eine App ist abgestürzt, eine andere hat sich beendet, bevor ihr Fenster erschien; der Knopf öffnet sie wieder. Höchstens eine je App und Minute, keine bei gewolltem Ende (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
  "FilesPickSave.dc.html": {
   "x": 0,
   "y": 45804,

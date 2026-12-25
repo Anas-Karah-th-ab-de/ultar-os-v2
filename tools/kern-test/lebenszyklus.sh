@@ -80,6 +80,7 @@ tree() { # version index
   for s in init.toml ids.toml bus-policy.toml; do cp "rootfs/etc/ultar/$s" "$R/etc/ultar/"; done
   cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
   cp "$W/release.ed25519" "$R/etc/ultar/update-keys/"
+  chmod -R go-w "$R/etc/ultar" # a checkout made under umask 002: a key directory a group may write to is refused
   for s in logd bus settingsd devd firstboot updated; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done
   cat >"$R/etc/ultar/services/install-headless.toml" <<'SERVICE'
 exec = "/usr/bin/ultar-install-headless"

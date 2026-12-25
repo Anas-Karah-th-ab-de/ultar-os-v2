@@ -163,9 +163,7 @@ class Driver:
     def press(self, key, settle=1.5):
         """Sends a key and waits until the installer reported something new (or `settle` passed)."""
         before = len(REPORT.findall(self.vm.buf))
-        # Return a third as long: on a busy computer QEMU lets go of it late, and held for half a second it repeats -
-        # two pages at once, the one between them never drawn (ComponentsTier, CI 51788015667)
-        self.vm.monitor(f"sendkey {key} {HOLD_MS // 3 if key == 'ret' else HOLD_MS}")
+        self.vm.monitor(f"sendkey {key} {HOLD_MS}")
         end = time.time() + settle
         while time.time() < end:
             if len(REPORT.findall(self.vm.buf)) > before:

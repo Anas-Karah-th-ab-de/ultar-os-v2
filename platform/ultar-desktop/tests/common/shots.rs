@@ -62,7 +62,7 @@ pub fn over(screen: &mut Image, view: &mut View, size: Size, (x, y): (i32, i32))
 pub fn check(name: &str, lang: Lang, theme: ThemeKind, img: &Image, problems: &mut Vec<String>) {
     let file = format!(
         "{name}-{}-{}.png",
-        if lang == Lang::Ar { "ar" } else { "en" },
+        lang.code(),
         if theme == ThemeKind::Dark {
             "dark"
         } else {
