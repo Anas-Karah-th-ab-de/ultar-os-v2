@@ -48,7 +48,14 @@ dieser Kern selbst auf `BLOCK` wartet, und auf einem Rechner mit einem Kern gibt
 Ein Auftrag zur Zeit (mehr lässt `BLOCK` nicht zu), höchstens 128 KiB; längere Zugriffe gehen in Stücken. Frist je
 Auftrag 10 s. Ohne Treiber, nach der Frist, bei Fehlerstatus oder wenn der Prozess endet: der Zugriff endet mit
 einem Fehler (`EIO` für das Programm), die Platte bleibt „ohne-treiber“ in der Liste. `/proc/ultar/pci-griffe` zeigt
-je Platte `bedient|ohne-treiber`, Aufträge, Fehler, Leihen und vergebliche Waren.
+je Platte `bedient|antwortet-nicht|ohne-treiber`, Aufträge, Fehler, Leihen und vergebliche Waren.
+
+**Ein Treiber, der nicht antwortet, kostet die Frist einmal** (25.12.2026): nach einem Auftrag ohne Antwort scheitern
+alle weiteren sofort, bis der Treiber wieder an seinen Handle kommt (`UPCI_BLK_NEXT` oder `UPCI_BLK_DONE`; der Kern
+weckt ihn dafür). Seit neue Platten von selbst eingehängt werden (9.10), fragt der Kern eine frisch angemeldete siebenmal nach
+ihrem Dateisystem; ein stummer Treiber hielt einen Rechner mit einem Kern dafür 70 s an, in denen niemand den
+Hardware-Wachhund nachlädt – er startete neu (Tor PLATTEN-TREIBER, `regelbruch-smp1`, CI-Lauf auf `91c1bbad3`). An der
+**Startplatte** beendet der Kern einen solchen Treiber, und der Ersatz übernimmt (siehe unten).
 
 Was der Prozess liefert, wird nur in der Länge geprüft: es ist der Inhalt einer Platte, den jeder Leser darüber
 (Dateisystem, GPT) ohnehin als fremde Daten behandelt.
@@ -128,7 +135,8 @@ Platte neu – dafür braucht er nur Aufrufe am Handle und anonymen Speicher, di
 erlaubt sind. Ein Auftrag, dessen Treiber starb, leiht seinen Kern bis zu 5 s dem Ersatz und wird dann **einmal
 wiederholt** (Zähler `wiederholt:` in `/proc/ultar/pci-griffe`); der Aufrufer sieht keinen Fehler. Der Scheduler
 rückt den Ersatz zum Treiber auf und startet einen neuen Ersatz, sobald die Platte wieder bedient wird (höchstens
-fünf je Minute).
+fünf je Minute). Ein Treiber, der nicht endet, aber einen Auftrag 10 s lang nicht beantwortet, wird dafür beendet
+(`carried::end_hung`, 25.12.2026); auch dann sieht der Aufrufer nur die Wartezeit.
 
 **Dabei gefundener Fehler im Kern:** `write` auf eine Datei tat die Dateisystemarbeit unter der Prozesssperre
 `PROCS`. Ein wartender Plattenauftrag leiht mit `PROCS.try_lock`; hält ein zweiter Kern `PROCS` und wartet selbst
@@ -150,7 +158,7 @@ QEMU/TCG lokal, 17.12.2026.
 | `platten probe 1` von der Konsole (kein Faden wartet) | 192 KiB in Stücken gelesen, letzter Sektor umgekehrt geschrieben, geleert, zurückgelesen, wiederhergestellt: 5–29 ms; das Abbild ist danach unverändert (`cmp`) |
 | `einhaengen`, dann `plattenproz lies` (zwei Fäden lesen zugleich 700 000 und 300 001 Byte, Summen stimmen) | Fäden warten in Systemaufrufen und leihen ihren Kern: 0,05–0,06 s |
 | `plattenproz absturz` (SIGKILL) | Platte bleibt, „ohne-treiber“; Lesen einer nie gelesenen Datei endet sofort mit `EIO`; neu gestarteter Treiber übernimmt dieselbe Platte, Datei liest, Probe wieder grün |
-| Regelbruch (`plattenproz treiber frech`: unerlaubter Systemaufruf mit Auftrag in der Hand; `haengt`: rechnet über die Frist) | ein Kern: beide Aufträge enden nach 10 s mit „antwortet nicht“, Konsole und Programme laufen weiter; zwei Kerne: den aufgeschobenen Aufruf macht der andere Kern, der Auftrag wird beantwortet |
+| Regelbruch (`plattenproz treiber frech`: unerlaubter Systemaufruf mit Auftrag in der Hand; `haengt`: rechnet über die Frist) | ein Kern: beide Aufträge enden mit „antwortet nicht“ (der erste nach 10 s, die folgenden sofort), Konsole und Programme laufen weiter; zwei Kerne: den aufgeschobenen Aufruf macht der andere Kern, der Auftrag wird beantwortet |
 | Gegenprobe ohne IOMMU | `1af4:1042 -> virtio-blk`, der Prozess findet nichts („behält der Kern“) |
 
 Dieselben Läufe mit einem NVMe-Controller als zweiter Platte (QEMU `nvme`, `1b36:0010`, Start mit
@@ -193,6 +201,7 @@ hinter `intel-iommu` mit Remapping – 85 Prüfungen:
 |---|---|
 | Start | kein Kerntreiber an der Platte, `/` und `/data` über die Brücke; `kerntest` und `zelltest` laufen von ihr |
 | `plattenproz wechsel` (16 MiB und 8 MiB): Treiber wird mit `SIGKILL` beendet, während ein Programm schreibt und `fsync` ruft | der Ersatz übernimmt, kein Aufruf scheitert, ein anderer Prozess bedient danach, die Datei liest zurück wie geschrieben; zweimal hintereinander; `fehler:0–2 wiederholt:0–2` bei rund 6900 Aufträgen je Lauf |
+| `plattenproz wechsel … haengt` (seit 25.12.2026): der Treiber endet nicht, seine Gruppe wird angehalten (`cgroup.freeze`) | nach 10 s beendet ihn der Kern, der Ersatz übernimmt, kein Aufruf scheitert, die Datei liest zurück wie geschrieben (Lauf steht aus) |
 | Platte danach auf dem Host | beide Dateien tragen das geschriebene Muster (`debugfs dump`), `e2fsck -fn` ohne Befund |
 | Rückfall: zweite NVMe-Platte mit 4096-Byte-Blöcken | `kerntreiber nvme uebernimmt`, der Start geht weiter |
 | Gegenprobe ohne IOMMU | der Kern behält die Startplatte trotz Schalter |

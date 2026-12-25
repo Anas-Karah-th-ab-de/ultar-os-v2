@@ -7,7 +7,10 @@
 //! thread until the answer is there (`proc::lend`). One request is under way at a time – the block
 //! layer's lock allows no more. A driver that does not answer in [`ANSWER_MS`], ends or lets go of
 //! its handle fails the request; the disk stays in the list without a driver and takes the next
-//! process of the same device, so the numbers the rest of the kernel holds never move.
+//! process of the same device, so the numbers the rest of the kernel holds never move. One that did not answer
+//! costs that time once: until it is back at its handle every further request fails at once. (The look for the
+//! file systems of a new disk asks seven times. With one processor the computer stood for 70 s, in which nobody
+//! reloads the hardware watchdog: it restarted. Gate PLATTEN-TREIBER in the CI, 25.12.2026.)
 //!
 //! What the process hands over is checked for its length only – it is the content of a disk,
 //! which every reader above treats as foreign data anyway.
@@ -54,6 +57,7 @@ const ANSWER_MS: u64 = 10_000;
 const REVIVE_MS: u64 = 5_000;
 /// How long a failed request to a disk with a driver standing by waits for the holder to change.
 const SETTLE_MS: u64 = 500;
+const NO_ANSWER: &str = "treiberprozess antwortet nicht";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Stage {
@@ -99,6 +103,8 @@ struct Shared {
     removable: bool,
     /// Its driver reported the medium pulled ([`UPCI_BLK_DETACH`]).
     gone: AtomicBool,
+    /// A request ran out of time, and the driver has not come to its handle for the next one or with the answer since.
+    stuck: AtomicBool,
 }
 
 static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
@@ -130,6 +136,10 @@ impl Platte {
         // the error itself.
         // Meanwhile this core runs the processes that may take over (their sleeps let interrupts in).
         let s = &self.0;
+        // One that does not answer at all any more is ended: the system would stand on this disk for good.
+        if s.stuck.load(Ordering::Acquire) {
+            proc::carried::end_hung(s.pid.load(Ordering::Acquire));
+        }
         let mut moved = || s.holder.load(Ordering::Acquire) != before;
         let end = crate::arch::uptime_ms() + SETTLE_MS;
         while !moved() && crate::arch::uptime_ms() <= end {
@@ -214,6 +224,10 @@ impl Platte {
         if holder == 0 {
             return Err("kein treiberprozess".into());
         }
+        if s.stuck.load(Ordering::Acquire) {
+            s.failed.fetch_add(1, Ordering::Relaxed);
+            return Err(NO_ANSWER.into());
+        }
         let want = back.as_ref().map_or(0, |b| b.len());
         let id = {
             let mut j = s.job.lock();
@@ -246,9 +260,12 @@ impl Platte {
         if !ok {
             if !answered {
                 self.unanswered(id, stage, holder);
+                s.stuck.store(true, Ordering::Release);
+                // (it asks for a request once it is back, also if its answer came this very moment)
+                poke();
             }
             s.failed.fetch_add(1, Ordering::Relaxed);
-            return Err(if answered { "treiberprozess meldet einen fehler" } else { "treiberprozess antwortet nicht" }.into());
+            return Err(if answered { "treiberprozess meldet einen fehler" } else { NO_ANSWER }.into());
         }
         if let Some(b) = back {
             b.copy_from_slice(&j.data[..want]);
@@ -375,6 +392,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
                 failed: AtomicU64::new(0),
                 again: AtomicU64::new(0),
                 gone: AtomicBool::new(false),
+                stuck: AtomicBool::new(false),
                 nr: bl.len(),
             });
             bl.push(Box::new(Platte(s.clone())));
@@ -384,6 +402,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
     };
     drop(list);
     s.pid.store(proc::current(), Ordering::Release);
+    s.stuck.store(false, Ordering::Release);
     s.holder.store(b.slot + 1, Ordering::Release);
     crate::kprintln!("[pci-griff] {} -> platte {}: {} MB (treiberprozess, blockbruecke)", b.dev.id(), s.name, sectors * SECTOR as u64 >> 20);
     s.nr as i64
@@ -467,6 +486,7 @@ pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
         return None;
     }
     let Some(s) = of(b) else { return Some(-ENODEV) };
+    s.stuck.store(false, Ordering::Release);
     Some(match req {
         UPCI_BLK_NEXT => next(&s, arg),
         UPCI_BLK_DONE => done(&s, arg),
@@ -497,7 +517,11 @@ pub fn text(out: &mut String) {
     use core::fmt::Write;
     let (loans, vain) = proc::lend::counts();
     for s in BRIDGES.lock().iter() {
-        let state = if s.holder.load(Ordering::Acquire) == 0 { "ohne-treiber" } else { "bedient" };
+        let state = match (s.holder.load(Ordering::Acquire), s.stuck.load(Ordering::Acquire)) {
+            (0, _) => "ohne-treiber",
+            (_, true) => "antwortet-nicht",
+            (_, false) => "bedient",
+        };
         let (again, pid) = (s.again.load(Ordering::Relaxed), s.pid.load(Ordering::Relaxed));
         let _ = writeln!(out, "platte {} {state} auftraege:{} fehler:{} leihen:{loans} vergeblich:{vain} wiederholt:{again} prozess:{pid}", s.name, s.served.load(Ordering::Relaxed), s.failed.load(Ordering::Relaxed));
     }

@@ -295,6 +295,14 @@ neu = 'self.ask(OP_READ, lba + (i * MAX_BYTES / SECTOR) as u64 / u64::MAX, &[], 
 rot = 'FAIL  platten-treiber .*: PLATTEN'
 
 [[probe]]
+tor = ["PLATTEN-TREIBER"]
+fehler = "a driver process that does not answer costs its time for every request, not once"
+datei = "kernel/ultar-kern/src/svcdev/pci/block.rs"
+alt = 's.stuck.store(true, Ordering::Release);'
+neu = 's.stuck.store(false, Ordering::Release);'
+rot = 'FAIL  platten-treiber regelbruch-smp1'
+
+[[probe]]
 tor = ["TREIBER-RECOVERY"]
 fehler = "a hanging driver process is not ended"
 datei = "kernel/ultar-kern/src/svcdev/pci/haenger.rs"
@@ -336,6 +344,15 @@ alt = 'match crate::driver::bind_late(addr) {'
 neu = 'match Some(addr).filter(|a| *a == 0xffff).and_then(crate::driver::bind_late) {'
 stuecke = ["kern-start"]
 rot = 'FAIL  start-platte .*: kerntreiber nvme uebernimmt'
+
+[[probe]]
+tor = ["START-PLATTE"]
+fehler = "a boot disk's driver process that hangs is not ended, nobody takes the disk over"
+datei = "kernel/ultar-kern/src/svcdev/pci/block.rs"
+alt = 'proc::carried::end_hung(s.pid.load(Ordering::Acquire));'
+neu = 'let _ = s.pid.load(Ordering::Acquire);'
+stuecke = ["kern-start"]
+rot = 'FAIL  start-platte .*: PLATTENPROZ-WECHSEL'
 
 [[probe]]
 tor = ["START-PLATTE"]
