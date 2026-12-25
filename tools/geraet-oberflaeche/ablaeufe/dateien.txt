@@ -332,7 +332,8 @@ root? {vorher} :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh platt
 ==! stick Prüfstick: mit Kennwort formatieren, auswerfen, entsperren, wieder FAT32 (9.9b, 9.9d); LÖSCHT eine Partition
 # Vorher auf GENAU EINER Partition des Sticks, die leer werden darf (ab 1,1 GB): `: > /media/<ort>/ultar-probestick`. Nur sie wird angefasst; wie
 # alle anderen liegen und welche Dateien sie haben, vergleicht das Skript vorher und nachher. Passt etwas nicht, geschieht nichts. Nach einem
-# abgebrochenen Lauf macht der nächste (oder „weg“) die Partition zuerst wieder zu dem, was sie war.
+# abgebrochenen Lauf macht der nächste (oder „weg“) die Partition zuerst wieder zu dem, was sie war. Der Knopf einer Frage ist der neben
+# „Abbrechen“: Hinter ihr stehen Knöpfe mit denselben Worten.
 root! sh /data/ultar/entwickler-heim/geraet/geraet-stick.sh /data/ultar/entwickler-heim/geraet
 root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
 app disks
@@ -346,7 +347,8 @@ warte =„PROBE“ formatieren? :: 15
 klick =ext4
 klick Mit Kennwort verschlüsseln
 foto frage
-klick =Formatieren #-1
+ort knopf =Abbrechen
+klick Formatieren ~knopf
 warte Kennwort für „PROBE“ festlegen :: 30
 text Birne-Regal-7
 taste tab
@@ -378,7 +380,8 @@ da Sein Schlüssel wird vernichtet
 klick =FAT32
 klick Mit Kennwort verschlüsseln
 foto wieder-fat32
-klick =Formatieren #-1
+ort knopf =Abbrechen
+klick Formatieren ~knopf
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Fat eingehaengt'
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick marke
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ende
@@ -402,7 +405,8 @@ klick =PROBE @0,13 >0.9745
 klick =Löschen…
 warte =„PROBE“ löschen? :: 10
 foto loeschen
-klick =Löschen #-1
+ort knopf =Abbrechen
+klick Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 foto verwalter
 kennwort
@@ -417,7 +421,8 @@ taste strg+a
 text 0,5
 klick =ext4
 foto anlegen
-klick =Anlegen #-1
+ort knopf =Abbrechen
+klick Anlegen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' 512 Files Ext4 eingehaengt'
@@ -427,7 +432,8 @@ klick =PROBE @0,13 >0.9745
 klick =Vergrößern…
 warte =„PROBE“ vergrößern :: 10
 foto vergroessern
-klick =Vergrößern #-1
+ort knopf =Abbrechen
+klick Vergrößern ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Ext4 eingehaengt'
@@ -439,7 +445,8 @@ warte =„PROBE“ umbenennen :: 10
 klick =Name @0,30
 taste strg+a
 text PROBE-ZWEI
-klick =Umbenennen #-1
+ort knopf =Abbrechen
+klick Umbenennen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'PROBE-ZWEI'
@@ -449,7 +456,8 @@ ort probe =PROBE-ZWEI
 klick =PROBE-ZWEI @0,13 >0.9745
 klick =Löschen…
 warte =„PROBE-ZWEI“ löschen? :: 10
-klick =Löschen #-1
+ort knopf =Abbrechen
+klick Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
@@ -461,7 +469,8 @@ text PROBE
 klick =ext4
 klick Mit Kennwort verschlüsseln
 foto anlegen-verschluesselt
-klick =Anlegen #-1
+ort knopf =Abbrechen
+klick Anlegen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 warte Kennwort für „PROBE“ festlegen :: 30
@@ -476,7 +485,8 @@ ort probe =PROBE
 klick =PROBE @0,13 >0.9745
 klick =Löschen…
 warte =„PROBE“ löschen? :: 10
-klick =Löschen #-1
+ort knopf =Abbrechen
+klick Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
@@ -486,7 +496,8 @@ klick =Name @0,30
 taste strg+a
 text PROBE
 klick =FAT32
-klick =Anlegen #-1
+ort knopf =Abbrechen
+klick Anlegen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Fat eingehaengt'
