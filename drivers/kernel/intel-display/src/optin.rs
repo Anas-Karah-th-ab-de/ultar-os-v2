@@ -230,17 +230,17 @@ impl More {
     pub const SOUND: More = More(1);
     /// The built-in panel: its power around its picture, and its light (`panel.rs`).
     pub const LIGHT: More = More(2);
-    /// The pointer in a plane of its own (`cursor.rs`).
-    pub const POINTER: More = More(4);
     /// Power saving while nothing changes (`dmc.rs`).
     pub const SAVING: More = More(8);
+    /// Contexts of the graphics unit start with the recommended settings (`ultar_intel_gt::prime`).
+    pub const GROUND: More = More(16);
 
     /// Their words.
     pub const WORDS: [(&'static str, More); 4] = [
         ("ton", More::SOUND),
         ("licht", More::LIGHT),
-        ("zeiger", More::POINTER),
         ("sparen", More::SAVING),
+        ("grafik", More::GROUND),
     ];
 
     /// The functions named in a file; words nobody knows count for nothing.
@@ -272,7 +272,7 @@ impl More {
 
     /// See [`More::bits`]; unknown bits are dropped.
     pub fn from_bits(bits: u8) -> More {
-        More(bits & 0xf)
+        More(More::WORDS.iter().fold(0, |all, w| all | bits & w.1 .0))
     }
 }
 

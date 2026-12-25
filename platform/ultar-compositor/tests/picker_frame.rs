@@ -8,9 +8,7 @@ use common::*;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use ultar_compositor::app_rights::AppRights;
 use ultar_compositor::{Compositor, Config, RightsTable};
-use ultar_surface::proto::{
-    Edge, Event, OutputId, Request, Rights, Role, SurfaceId, WindowState,
-};
+use ultar_surface::proto::{Edge, Event, OutputId, Request, Rights, Role, SurfaceId, WindowState};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{ColorRole, ThemeKind};
 
@@ -270,7 +268,10 @@ fn on_the_phone_the_picker_keeps_the_trusted_bar_and_its_ring() {
         click(&mut comp, 180.0, f64::from(frame.1 + 10));
     }
     let w = comp.state.windows.last().unwrap();
-    assert_eq!((w.frame.x, w.frame.y, w.frame.w), (frame.0, frame.1, frame.2));
+    assert_eq!(
+        (w.frame.x, w.frame.y, w.frame.w),
+        (frame.0, frame.1, frame.2)
+    );
     assert_eq!(w.state, WindowState::Maximized);
     // the asking app waits: a touch of the screen goes to the picker alone
     app.pump(&mut comp);

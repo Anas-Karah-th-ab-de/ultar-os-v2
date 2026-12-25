@@ -51,7 +51,8 @@ fn write_vault(paths: &Paths) -> std::path::PathBuf {
         e.set_protected(keepass::db::fields::PASSWORD, "geheim-1");
     });
     let mut out = Vec::new();
-    db.save(&mut out, DatabaseKey::new().with_password(MASTER)).unwrap();
+    db.save(&mut out, DatabaseKey::new().with_password(MASTER))
+        .unwrap();
     let path = paths.downloads.join("privat.kdbx");
     std::fs::write(&path, out).unwrap();
     path
@@ -78,7 +79,8 @@ fn page(b: &mut Browser<TestEngine>, url: &str) {
     b.ui_mut().focus(page).unwrap();
     let tab = b.state().tabs.active().unwrap().engine;
     let field = Some(PASSWORD);
-    b.engine_event(EngineEvent::TextField { tab, field }).unwrap();
+    b.engine_event(EngineEvent::TextField { tab, field })
+        .unwrap();
 }
 
 /// The window with the vault of [`write_vault`] opened over `url`.
@@ -100,7 +102,10 @@ fn texts(b: &mut Browser<TestEngine>) -> Vec<String> {
     let tr = b.ui().translator();
     let labels = tree.iter().flat_map(|n| [n.name.clone(), n.value.clone()]);
     let marks = ['\u{2068}', '\u{2069}'];
-    labels.flatten().map(|l| l.resolve(tr).replace(marks, "")).collect()
+    labels
+        .flatten()
+        .map(|l| l.resolve(tr).replace(marks, ""))
+        .collect()
 }
 
 fn says(b: &mut Browser<TestEngine>, key: &str) -> bool {
@@ -110,7 +115,10 @@ fn says(b: &mut Browser<TestEngine>, key: &str) -> bool {
 
 /// Nothing in the panel is cut or sticks to its edge; with `ULTAR_TAFELN=<dir>` a picture.
 fn whole(b: &mut Browser<TestEngine>, name: &str) {
-    assert!(!texts(b).iter().any(|t| t.starts_with("web.")), "{name}: untranslated");
+    assert!(
+        !texts(b).iter().any(|t| t.starts_with("web.")),
+        "{name}: untranslated"
+    );
     let inset = b.ui_mut().dialog_inset().expect("the panel");
     assert!(inset >= 12.0, "{name}: {inset}");
     let (canvas, drawn) = audit::record(|| ultar_ui::snapshot::render(b.ui_mut()).unwrap());
@@ -119,7 +127,9 @@ fn whole(b: &mut Browser<TestEngine>, name: &str) {
     let cut: Vec<String> = problems.iter().filter(cut).map(|p| p.to_string()).collect();
     assert!(cut.is_empty(), "{name}: {cut:?}");
     if let Some(dir) = std::env::var_os("ULTAR_TAFELN") {
-        let png = ultar_ui::snapshot::Image::from_canvas(&canvas).encode_png().unwrap();
+        let png = ultar_ui::snapshot::Image::from_canvas(&canvas)
+            .encode_png()
+            .unwrap();
         std::fs::write(std::path::Path::new(&dir).join(format!("{name}.png")), png).unwrap();
     }
 }
@@ -151,7 +161,10 @@ fn without_a_vault_the_browser_makes_one_and_keeps_a_login_in_it() {
     b.wait_vault().unwrap();
     assert!(b.vault_open());
     let file = paths.profile.join("Kennwörter.kdbx");
-    assert!(file.is_file(), "in the browser's own folder, not in Downloads");
+    assert!(
+        file.is_file(),
+        "in the browser's own folder, not in Downloads"
+    );
     // a login for the page: its password made here
     let button = panel(&b).add.expect("save a login");
     click(&mut b, button);
@@ -163,7 +176,10 @@ fn without_a_vault_the_browser_makes_one_and_keeps_a_login_in_it() {
     click(&mut b, f.make);
     let f = login_form(&b);
     let made = b.ui().text(f.password).unwrap().to_owned();
-    assert_eq!((made.len(), b.ui().text(f.user.unwrap()).unwrap()), (20, "leila"));
+    assert_eq!(
+        (made.len(), b.ui().text(f.user.unwrap()).unwrap()),
+        (20, "leila")
+    );
     click(&mut b, f.save);
     b.wait_vault().unwrap();
     assert!(says(&mut b, "web.vault.saved"));
@@ -221,7 +237,12 @@ fn a_page_without_encryption_offers_nothing_to_keep() {
     assert!(p.add.is_none() && p.change.is_empty());
     // a vault without its file cannot be written
     b.close_overlay().unwrap();
-    b.set_vault(Vault::with(vec![("Bank", "anas", "https://bank.example/", "x")]));
+    b.set_vault(Vault::with(vec![(
+        "Bank",
+        "anas",
+        "https://bank.example/",
+        "x",
+    )]));
     page(&mut b, "https://bank.example/");
     b.open_vault().unwrap();
     let p = panel(&b);
@@ -260,7 +281,9 @@ fn the_forms_are_whole_in_every_language() {
         let button = panel(&b).add.unwrap();
         click(&mut b, button);
         let f = login_form(&b);
-        b.ui_mut().set_text(f.user.unwrap(), "leila@post.example").unwrap();
+        b.ui_mut()
+            .set_text(f.user.unwrap(), "leila@post.example")
+            .unwrap();
         click(&mut b, f.make);
         whole(&mut b, &format!("ober-browser-tresor-sichern-{code}"));
     }

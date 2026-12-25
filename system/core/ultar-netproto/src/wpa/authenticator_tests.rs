@@ -10,7 +10,10 @@ fn vector(sae: bool, name: &str) -> Vec<u8> {
         true => include_str!("../../tests/vectors/handshake_sae.txt"),
         false => include_str!("../../tests/vectors/handshake.txt"),
     };
-    let line = text.lines().find(|l| l.split(' ').next() == Some(name)).unwrap();
+    let line = text
+        .lines()
+        .find(|l| l.split(' ').next() == Some(name))
+        .unwrap();
     let hex = line.split(' ').nth(1).unwrap();
     let byte = |i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
     (0..hex.len()).step_by(2).map(byte).collect()
@@ -39,7 +42,11 @@ fn station(sae: bool) -> Station {
 }
 
 fn group(sae: bool, second: bool) -> GroupKeys {
-    let (index, name, rsc) = if second { (2, "gtk2", 9) } else { (1, "gtk", 5) };
+    let (index, name, rsc) = if second {
+        (2, "gtk2", 9)
+    } else {
+        (1, "gtk", 5)
+    };
     let mut keys = GroupKeys::new(&[0; 32]);
     keys.gtk = GroupKey {
         index,
@@ -67,10 +74,16 @@ fn the_recorded_handshakes_from_the_other_side() {
         assert_eq!(m3, Ok(ApStep::Send(vector(sae, "m3"))), "sae {sae}");
         assert!(!ap.is_open() && ap.regroup(&two, 11).is_none());
         let tk = Zeroizing::new(vector(sae, "tk"));
-        assert_eq!(ap.receive(&vector(sae, "m4"), &one, 12), Ok(ApStep::Open { tk }));
+        assert_eq!(
+            ap.receive(&vector(sae, "m4"), &one, 12),
+            Ok(ApStep::Open { tk })
+        );
         assert!(ap.is_open());
         assert_eq!(ap.regroup(&two, 1000), Some(vector(sae, "g1")));
-        assert_eq!(ap.receive(&vector(sae, "g2"), &two, 1001), Ok(ApStep::Grouped));
+        assert_eq!(
+            ap.receive(&vector(sae, "g2"), &two, 1001),
+            Ok(ApStep::Grouped)
+        );
         assert_eq!(ap.poll(&two, 100_000), Due::Nothing(None));
         assert!(!format!("{ap:?}").contains("pmk"));
     }
@@ -111,7 +124,13 @@ fn lost_messages_are_sent_again_and_any_copy_may_be_answered() {
         panic!("message 3 again")
     };
     assert_ne!(lost, m3);
-    let Ok(Step::Complete { reply, tk, group, igtk }) = sta.receive(&m3) else {
+    let Ok(Step::Complete {
+        reply,
+        tk,
+        group,
+        igtk,
+    }) = sta.receive(&m3)
+    else {
         panic!("message 4")
     };
     assert_eq!((group.index, group.key), (1, keys.gtk.key.clone()));
@@ -128,7 +147,10 @@ fn lost_messages_are_sent_again_and_any_copy_may_be_answered() {
     let Ok(Step::Rekey { reply, group, igtk }) = sta.receive(&g1) else {
         panic!("group message 2")
     };
-    assert_eq!((group.index, group.key, igtk.unwrap().index), (2, next.gtk.key.clone(), 5));
+    assert_eq!(
+        (group.index, group.key, igtk.unwrap().index),
+        (2, next.gtk.key.clone(), 5)
+    );
     assert_eq!(ap.receive(&reply, &next, 5001), Ok(ApStep::Grouped));
 }
 
@@ -169,7 +191,10 @@ fn a_wrong_password_a_downgrade_and_forged_answers_open_nothing() {
     let m2 = send(sta.receive(&m1));
     let mut request = KeyFrame::parse(&m2).unwrap();
     request.info |= info::REQUEST;
-    assert_eq!(ap.receive(&request.to_bytes(), &keys, 4), Err(WpaError::Unexpected));
+    assert_eq!(
+        ap.receive(&request.to_bytes(), &keys, 4),
+        Err(WpaError::Unexpected)
+    );
     let Ok(ApStep::Send(m3)) = ap.receive(&m2, &keys, 5) else {
         panic!("message 3")
     };
@@ -183,7 +208,10 @@ fn a_wrong_password_a_downgrade_and_forged_answers_open_nothing() {
     old.replay = 1;
     assert_eq!(ap.receive(&old.to_bytes(), &keys, 7), Err(WpaError::Replay));
     assert!(!ap.is_open());
-    assert!(matches!(ap.receive(&reply, &keys, 8), Ok(ApStep::Open { .. })));
+    assert!(matches!(
+        ap.receive(&reply, &keys, 8),
+        Ok(ApStep::Open { .. })
+    ));
 }
 
 #[test]

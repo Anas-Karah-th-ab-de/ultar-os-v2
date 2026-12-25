@@ -295,7 +295,7 @@ fn start_mesh(dir: &Path, name: &str, port: u16, peer: Option<u16>) -> Daemon {
         folder(&dir.join(sub), 0o700);
     }
     let mut command = Command::new(program("ultar-mesh"));
-    // as in rootfs/etc/ultar/services/mesh.toml; `--jobs` as docs/integration/ultar-mesh.md
+    // as in rootfs/etc/ultar/services/mesh.toml; `--jobs` as docs/archiv/integration/ultar-mesh.md
     // says it is switched on
     command
         .arg("--bus")

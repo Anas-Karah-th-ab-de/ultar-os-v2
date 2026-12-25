@@ -97,10 +97,13 @@ struct Card {
     plays: AtomicBool,
     /// The directions programs hold of its node ([`Dirs::bits`]).
     open: AtomicU8,
+    /// Those of them the process has heard of since they were opened: what it says of the others is old.
+    told: AtomicU8,
     out: Mutex<VecDeque<u8>>,
     inn: Mutex<VecDeque<u8>>,
     /// Where the process said its card is, and when (`uptime_ns`; 0: never). Locked after `out`/`inn`.
-    place: Mutex<(u64, Position)>,
+    /// The third: what programs were told last (`ultar_ringe::lage`: never back).
+    place: Mutex<(u64, Position, Position)>,
     /// Bytes played and recorded through the bridge, recorded bytes dropped.
     played: AtomicU64,
     recorded: AtomicU64,
@@ -124,9 +127,11 @@ impl Card {
         let mut place = self.place.lock();
         if dirs.plays() {
             (place.1.written, place.1.played) = (0, 0);
+            (place.2.written, place.2.played) = (0, 0);
         }
         if dirs.records() {
             (place.1.recorded, place.1.read) = (0, 0);
+            (place.2.recorded, place.2.read) = (0, 0);
         }
     }
 
@@ -170,6 +175,7 @@ pub fn open(i: usize, dirs: Dirs) -> Result<(), Refused> {
         held.take(dirs).then_some(held.bits())
     };
     let before = c.open.fetch_update(Ordering::AcqRel, Ordering::Acquire, take).map_err(|_| Refused::Busy)?;
+    c.told.fetch_and(!dirs.bits(), Ordering::AcqRel);
     c.empty(dirs);
     if before == 0 {
         // nothing ran: what its process said is old
@@ -220,7 +226,8 @@ pub fn read(i: usize, out: &mut [u8]) -> usize {
 pub fn position(i: usize) -> Option<Position> {
     let c = card(i)?;
     let (out, inn) = (c.out.lock(), c.inn.lock());
-    let (at, mut p) = *c.place.lock();
+    let mut place = c.place.lock();
+    let (at, mut p, last) = *place;
     if at == 0 {
         return None;
     }
@@ -237,6 +244,14 @@ pub fn position(i: usize) -> Option<Position> {
         p.recorded = (p.recorded + since).max(p.read);
         p.read = p.read.saturating_sub(inn.len() as u64 / 4);
     }
+    let on = |now, last| ultar_ringe::lage::told(now, last, STALE_NS * 48 / 1_000_000);
+    p = Position {
+        written: on(p.written, last.written),
+        played: on(p.played, last.played),
+        recorded: on(p.recorded, last.recorded),
+        read: on(p.read, last.read),
+    };
+    place.2 = p;
     Some(p)
 }
 
@@ -292,9 +307,10 @@ fn claim_card(i: usize, addr: u16, local: u8, b: &Bound) -> Option<Arc<Card>> {
                 records: AtomicBool::new(false),
                 plays: AtomicBool::new(true),
                 open: AtomicU8::new(0),
+                told: AtomicU8::new(0),
                 out: Mutex::new(VecDeque::new()),
                 inn: Mutex::new(VecDeque::new()),
-                place: Mutex::new((0, Position::default())),
+                place: Mutex::new((0, Position::default(), Position::default())),
                 played: AtomicU64::new(0),
                 recorded: AtomicU64::new(0),
                 lost: AtomicU64::new(0),
@@ -416,12 +432,22 @@ fn deliver(c: &Card, arg: u64) -> i64 {
 fn say_position(c: &Card, arg: u64) -> i64 {
     let Some(b) = with(|p| proc::read_user(p.space(), arg, 32)).flatten() else { return -EFAULT };
     let word = |i: usize| b[i * 8..i * 8 + 8].iter().rev().fold(0u64, |a, &x| a << 8 | u64::from(x));
-    let p = Position { written: word(0), played: word(1), recorded: word(2), read: word(3) };
+    let mut p = Position { written: word(0), played: word(1), recorded: word(2), read: word(3) };
     // frames since the start: nothing near the end of the number range is a place
     if [p.written, p.played, p.recorded, p.read].iter().any(|&w| w >> 48 != 0) {
         return -EINVAL;
     }
-    *c.place.lock() = (crate::arch::uptime_ns().max(1), p);
+    // a direction nobody holds stays at 0, one opened a moment ago until the process has started it
+    // (its last places came back after the close: a microphone that was off seemed to run on)
+    let now = Dirs::from_bits(c.held().bits() & c.told.load(Ordering::Acquire));
+    if !now.plays() {
+        (p.written, p.played) = (0, 0);
+    }
+    if !now.records() {
+        (p.recorded, p.read) = (0, 0);
+    }
+    let mut place = c.place.lock();
+    (place.0, place.1) = (crate::arch::uptime_ns().max(1), p);
     0
 }
 
@@ -447,7 +473,11 @@ pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
             proc::device_wake();
             0
         }
-        _ => i64::from(c.held().bits()),
+        _ => {
+            let held = c.held().bits();
+            c.told.store(held, Ordering::Release);
+            i64::from(held)
+        }
     })
 }
 
@@ -458,7 +488,7 @@ pub fn detach(slot: usize) {
             if c.holder.compare_exchange(slot + 1, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
                 c.out.lock().clear();
                 c.inn.lock().clear();
-                *c.place.lock() = (0, Position::default());
+                *c.place.lock() = (0, Position::default(), Position::default());
             }
         }
     }

@@ -330,6 +330,15 @@ static void cell_root_tests(void) {
     chmod("/tmp/rt-n10", 0777);
     if (chown("/tmp/rt-n10/fremd", 1000, 1000) != 0 || chown("/tmp/rt-n10/fremd/geheim", 1000, 1000) != 0) check("Zellen-root N-10: Vorbereitung", 0);
     as_with(844, 844, 0, R_SET_ID | R_MOUNT | R_CELL_CHOWN, cell_root_only_on_own_mounts);
+    /* what the cell made here stays charged to it for as long as it exists, and a later test in the same
+     * start counts what ended cells left behind (`grenztest` in the self-test kernel) */
+    static const char *const made[] = {"eigen/f", "offen/neu", "fremd/geheim", "rootgeheim", "eigen", "offen", "fremd", "sicht"};
+    for (unsigned i = 0; i < sizeof made / sizeof *made; i++) {
+        char p[64];
+        snprintf(p, sizeof p, "/tmp/rt-n10/%s", made[i]);
+        if (unlink(p) != 0) rmdir(p);
+    }
+    check("Zellen-root N-10: aufgeräumt, nichts bleibt der beendeten Zelle angerechnet", rmdir("/tmp/rt-n10") == 0);
 }
 
 /* SECURITY-AUDIT V-15 (SA-3b): a window that bounds FILE_ADMIN as a whole – the developer access reads and

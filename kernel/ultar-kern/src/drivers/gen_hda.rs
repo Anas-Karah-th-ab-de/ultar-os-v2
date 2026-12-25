@@ -407,7 +407,7 @@ pub fn pcm_open(dirs: Dirs) -> core::result::Result<(), PcmError> {
     if !h.offen.take(dirs) {
         return Err(PcmError::Busy);
     }
-    h.pcm_start(dirs);
+    h.pcm_start(dirs, false);
     Ok(())
 }
 

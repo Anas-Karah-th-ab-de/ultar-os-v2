@@ -489,7 +489,9 @@ impl DesktopApp {
                 out
             }
             Event::Places(places) => {
-                self.link.iter_mut().for_each(|l| l.door.answer(places.clone()));
+                self.link
+                    .iter_mut()
+                    .for_each(|l| l.door.answer(places.clone()));
                 Outcome::none()
             }
             Event::Workspaces { current, count } => {

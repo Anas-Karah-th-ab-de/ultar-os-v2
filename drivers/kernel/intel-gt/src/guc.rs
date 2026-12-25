@@ -3,7 +3,7 @@
 //! parameters, the RSA signature and the firmware image, and follows the load status.
 //! Follows `xe_guc.c`, `xe_uc_fw.c` and `abi/guc_errors_abi.h` of the Linux `xe` driver (MIT).
 //!
-//! Not here yet (stage G1b, `docs/integration/intel-gt.md`): the ADS block the firmware reads
+//! Not here yet (stage G1b, `docs/archiv/integration/intel-gt.md`): the ADS block the firmware reads
 //! while it initialises and the command buffers (CTB). Without a valid ADS a GuC that passed the
 //! signature check stops with "init data invalid"; [`Params::ads_ggtt`] takes the ADS address.
 

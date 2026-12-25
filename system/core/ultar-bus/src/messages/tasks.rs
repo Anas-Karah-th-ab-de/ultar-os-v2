@@ -1,5 +1,5 @@
 //! Contract of the task service `ultar-taskd`: what runs on the machine and how busy it is,
-//! for the task manager app (`apps/ultar-tasks`, `docs/integration/ultar-tasks.md`).
+//! for the task manager app (`apps/ultar-tasks`, `docs/archiv/integration/ultar-tasks.md`).
 //!
 //! The service reads the kernel's process and load files (it runs in the machine's own
 //! process view; an app in its cell sees only its own processes) and joins them with the

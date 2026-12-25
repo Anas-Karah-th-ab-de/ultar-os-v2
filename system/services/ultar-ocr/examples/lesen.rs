@@ -7,7 +7,7 @@
 //! lesen --zeichen /usr/lib/ultar/ocr picture.png          what each model named, with its place
 //! ```
 //!
-//! Last line: `LESEN: <pictures> Bilder, <lines> Zeilen, je Bild <s> s, Speicher höchstens <MB> MB`.
+//! Last line: `LESEN: <pictures> Bilder, <lines> Zeilen, je Bild <s> s, Speicher <MB> MB`.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -49,10 +49,7 @@ fn marks(models: &Path, picture: &Picture) -> Result<(), Failed> {
     println!("page {:.1} degrees", page.to_degrees());
     for s in strips {
         let turn = s.turn.to_degrees();
-        println!(
-            "[{:.0},{:.0} {:.0}x{:.0} {turn:.1}]",
-            s.x, s.y, s.w, s.h
-        );
+        println!("[{:.0},{:.0} {:.0}x{:.0} {turn:.1}]", s.x, s.y, s.w, s.h);
         println!("  ar {}", named(&arabic.read(picture, s)?));
         println!("  la {}", named(&latin.read(picture, s)?));
     }
@@ -70,7 +67,11 @@ fn main() -> Result<(), Failed> {
     };
     let begun = Instant::now();
     let mut engine = Engine::load(Path::new(models))?;
-    println!("loaded in {:.2} s (NPU: {})", begun.elapsed().as_secs_f32(), engine.on_npu());
+    println!(
+        "loaded in {:.2} s (NPU: {})",
+        begun.elapsed().as_secs_f32(),
+        engine.on_npu()
+    );
     let (mut took, mut lines) = (Duration::ZERO, 0);
     for path in pictures {
         let picture = picture(path)?;
@@ -81,9 +82,19 @@ fn main() -> Result<(), Failed> {
         let read = engine.recognize(&picture)?;
         took += begun.elapsed();
         lines += read.len();
-        println!("{path}: {}x{}, {:.2} s", picture.w, picture.h, begun.elapsed().as_secs_f32());
+        println!(
+            "{path}: {}x{}, {:.2} s",
+            picture.w,
+            picture.h,
+            begun.elapsed().as_secs_f32()
+        );
         for l in &read {
-            println!("  {:.2} {:5.1} {}", l.sure, l.strip.turn.to_degrees(), l.text);
+            println!(
+                "  {:.2} {:5.1} {}",
+                l.sure,
+                l.strip.turn.to_degrees(),
+                l.text
+            );
         }
     }
     println!(

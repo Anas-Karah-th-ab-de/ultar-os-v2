@@ -97,7 +97,10 @@ impl Cm {
     fn clear(&mut self, c: &mut impl Cfg, r: &Router) -> Result<()> {
         let on = crate::leftover::clear(c, r)?;
         if on > 0 {
-            self.note(format!("router {}: {on} adapters were on before the start, now off", r.route));
+            self.note(format!(
+                "router {}: {on} adapters were on before the start, now off",
+                r.route
+            ));
         }
         Ok(())
     }
@@ -240,7 +243,13 @@ impl Cm {
     /// USB3, PCIe and DP tunnels for a new router `child` on port `p` of `parent`.
     fn tunnels_for(&mut self, c: &mut impl Cfg, parent: Route, p: u8, child: Route) {
         if self.policy.usb3 {
-            self.simple_tunnel(c, Kind::Usb3, (parent, p), child, (kind::USB3_DOWN, kind::USB3_UP));
+            self.simple_tunnel(
+                c,
+                Kind::Usb3,
+                (parent, p),
+                child,
+                (kind::USB3_DOWN, kind::USB3_UP),
+            );
         }
         self.pcie_for(c, child);
         if self.policy.dp {

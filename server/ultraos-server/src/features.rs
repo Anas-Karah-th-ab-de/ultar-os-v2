@@ -1,4 +1,4 @@
-//! Paid functions of an account, bought in the company portal (`docs/PORTAL-KONTO.md` §Käufe).
+//! Paid functions of an account, bought in the company portal (`docs/archiv/PORTAL-KONTO.md` §Käufe).
 //!
 //! * **Time-limited** (`features`): `vpn` (Ultar VPN), `calls` (calls over the Ultar number) and
 //!   `helper` (the helper's key functions) – each valid until a point in time.

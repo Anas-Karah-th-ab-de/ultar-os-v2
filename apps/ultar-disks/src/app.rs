@@ -548,7 +548,10 @@ impl DisksApp {
             self.running(&f)?;
         }
         let root = self.ui.root();
-        let pages = vec![Label::key("disks.page.drives"), Label::key("disks.page.disks")];
+        let pages = vec![
+            Label::key("disks.page.drives"),
+            Label::key("disks.page.disks"),
+        ];
         let tabs = Tabs::new(Label::key("disks.page"), pages);
         let tabs = tabs.selected(usize::from(self.plates.open));
         let tabs = self.ui.add(root, tabs)?;

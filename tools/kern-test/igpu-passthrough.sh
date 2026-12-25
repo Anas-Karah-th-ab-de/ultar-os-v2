@@ -108,11 +108,11 @@ trap give_back EXIT INT TERM
 truncate -s 64M "$W/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$W/esp.img" >/dev/null
 mmd -i "$W/esp.img" ::/EFI ::/EFI/BOOT ::/bin ::/ultar-kern ::/ultar
 mcopy -i "$W/esp.img" "$EFI" ::/EFI/BOOT/BOOTX64.EFI
-# opt-in: without it the driver only reads the hardware (docs/integration/intel-display.md §1)
+# opt-in: without it the driver only reads the hardware (docs/archiv/integration/intel-display.md §1)
 if [ "${OPTIN:-1}" != 0 ]; then
   printf 'on\n' > "$W/intel-display"; mcopy -i "$W/esp.img" "$W/intel-display" ::/ultar/intel-display
 fi
-# GuC firmware for GTTEST (docs/integration/intel-gt.md): Intel's file, only loaded by the kernel
+# GuC firmware for GTTEST (docs/archiv/integration/intel-gt.md): Intel's file, only loaded by the kernel
 GUC="${GUC:-}"
 if [ -z "$GUC" ]; then
   for f in /lib/firmware/i915/mtl_guc_70.bin /lib/firmware/i915/mtl_guc_70.bin.zst /lib/firmware/i915/mtl_guc_70.bin.xz; do

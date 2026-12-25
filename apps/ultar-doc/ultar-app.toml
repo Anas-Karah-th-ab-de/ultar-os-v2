@@ -1,4 +1,4 @@
-# Ultar word processor – app manifest (docs/APP-RULES.md §3).
+# Ultar word processor – app manifest (docs/referenz/APP-REGELN.md §3).
 id          = "doc"
 version     = "0.8.0"
 publisher   = "km-code-craft"
@@ -21,7 +21,7 @@ optional    = []
 # files://<area>/<path> – a .docx (or .txt) document of the user.
 schemes      = ["files"]
 multi_window = true
-# a further window is a further process in the same cell (docs/integration/ultar-launcher.md)
+# a further window is a further process in the same cell (docs/archiv/integration/ultar-launcher.md)
 extra_process = true
 
 [permissions]

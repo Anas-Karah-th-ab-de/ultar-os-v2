@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """For every job of tools/ci/betroffen.py: the commit of the newest CI run on main in which that job passed.
 
-The job `changes` compares a push to main per job against this commit (docs/integration/ci.md "Base per job"):
+The job `changes` compares a push to main per job against this commit (docs/archiv/integration/ci.md "Base per job"):
 a job that passed at commit X need not run again when nothing of its area changed since X – even if another
 job of that run failed. Reads the GitHub API with GH_TOKEN (actions:read), GITHUB_REPOSITORY and GITHUB_API_URL;
 looks at the newest 40 finished runs of main (push, nightly, "Run workflow"; cancelled ones too – a job that passed

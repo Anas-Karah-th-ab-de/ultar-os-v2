@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Signs and publishes a system update on the release server (docs/SYSTEM-UPDATE.md). Run as root.
+# Signs and publishes a system update on the release server (docs/archiv/SYSTEM-UPDATE.md). Run as root.
 #
 #   publish-update.sh keygen                      one time: makes the update key, prints the public key (hex)
 #   publish-update.sh publish <dir> [channel]     <dir> from tools/release/build-release.sh (update-<edition>/:
@@ -17,7 +17,7 @@
 # /v1/update/latest and /v1/update/file/<id>.
 # ULTAR_UPDATE_KEYDIR and ULTAR_UPDATE_VOLUME exist for the staging run with throw-away keys
 # (tools/release/sign-chain-staging.sh); the keys a device trusts are built into the checking tools, not chosen here.
-# The GitHub delivery (tools/release/deliver.sh, docs/integration/delivery.md) sets
+# The GitHub delivery (tools/release/deliver.sh, docs/archiv/integration/delivery.md) sets
 #   ULTAR_UPDATE_KEY=ext:update        the update key in the key service (ULTAR_SIGNER), not a file on this machine
 #   ULTAR_UPDATE_PUBLIC=<file>         the public key the bundle is checked with (the one built into the devices)
 #   ULTAR_UPDATE_OUT=<dir>             the bundle and its <bundle>.json go there instead of to ultraos-server

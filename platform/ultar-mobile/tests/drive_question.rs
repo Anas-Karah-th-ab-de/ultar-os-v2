@@ -57,11 +57,18 @@ fn the_sheet_asks_once_to_open_and_twice_for_a_new_password() {
             let mut d = ask(purpose);
             let new = purpose == DriveSecret::New;
             if new {
-                assert_eq!(d.submit_drive_password(long("lang genug"), &long("anders")), []);
+                assert_eq!(
+                    d.submit_drive_password(long("lang genug"), &long("anders")),
+                    []
+                );
             }
             let (mut ui, built) = sheet(&d, lang, ThemeKind::Dark);
             let first = built.password.unwrap();
-            assert_eq!(ui.focused(), Some(first), "{lang}: the person types at once");
+            assert_eq!(
+                ui.focused(),
+                Some(first),
+                "{lang}: the person types at once"
+            );
             assert_eq!(built.again.is_some(), new);
             assert_eq!(ui.error(first).is_some(), purpose == DriveSecret::Again);
             assert!(built.again.is_none_or(|n| ui.error(n).is_some()));
@@ -69,7 +76,10 @@ fn the_sheet_asks_once_to_open_and_twice_for_a_new_password() {
             for click in [yes, no] {
                 let r = ui.rect(built.node(click).unwrap()).unwrap();
                 let inside = r.x >= 0.0 && r.x + r.w <= PHONE.w && r.y + r.h <= PHONE.h;
-                assert!(inside && r.h >= size::TARGET_TOUCH_MIN - 0.5, "{lang} {r:?}");
+                assert!(
+                    inside && r.h >= size::TARGET_TOUCH_MIN - 0.5,
+                    "{lang} {r:?}"
+                );
             }
             let tree = ui.a11y_tree();
             let says = tree.iter().map(|n| n.describe(ui.translator()));
@@ -90,10 +100,16 @@ fn cancel_answers_nothing_and_unlock_takes_the_field() {
     assert_eq!(choose(&mut d, DialogClick::Authenticate, 0), Choice::Submit);
     assert!(d.current().is_some(), "the program takes the field first");
     let none = DialogEffect::Reply(1, Answer::DrivePassword(None));
-    assert_eq!(choose(&mut d, DialogClick::Safe, 0), Choice::Effects(vec![none]));
+    assert_eq!(
+        choose(&mut d, DialogClick::Safe, 0),
+        Choice::Effects(vec![none])
+    );
     // a tap that belongs to another question does nothing here
     let mut d = ask(DriveSecret::Open);
-    assert_eq!(choose(&mut d, DialogClick::Accept, 0), Choice::Effects(vec![]));
+    assert_eq!(
+        choose(&mut d, DialogClick::Accept, 0),
+        Choice::Effects(vec![])
+    );
     let effects = d.submit_drive_password(long("offen"), &Secret::default());
     let answer = Answer::DrivePassword(Some(long("offen")));
     assert_eq!(effects, [DialogEffect::Reply(1, answer)]);

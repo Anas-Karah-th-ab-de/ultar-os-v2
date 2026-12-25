@@ -24,7 +24,12 @@ const AREA: &str = "notifications";
 const LOCK: &str = "notifications.lock_screen.show";
 
 /// The installed apps of the world: the places in the launcher's list.
-const APPS: [&str; 4] = ["media", "phone", "foreign.deb-mousepad", "km-code-craft.appbuilder"];
+const APPS: [&str; 4] = [
+    "media",
+    "phone",
+    "foreign.deb-mousepad",
+    "km-code-craft.appbuilder",
+];
 const MEDIA: usize = 0;
 const PHONE: usize = 1;
 const MOUSEPAD: usize = 2;
@@ -67,7 +72,9 @@ fn world() -> Shared {
             panel.items.push(row(&key, &name, on, true));
         }
         let own = "notifications.app.phone.sound";
-        panel.items.push(row(own, "notifications.app.sound", false, false));
+        panel
+            .items
+            .push(row(own, "notifications.app.sound", false, false));
         let entry = |id: &str| AppEntry {
             id: id.into(),
             version: "1.0.0".into(),
@@ -104,7 +111,11 @@ fn every_app_is_listed_by_its_name_with_what_holds_for_it() {
         (Lang::En, ["Media", "Phone", "Mousepad", "Appbuilder"]),
     ] {
         let mut app = tall(&world, lang, AREA, 1000.0);
-        assert!(untranslated(&mut app).is_empty(), "{:?}", untranslated(&mut app));
+        assert!(
+            untranslated(&mut app).is_empty(),
+            "{:?}",
+            untranslated(&mut app)
+        );
         let page = said(&mut app);
         for name in names {
             assert!(page.contains(name), "{lang:?} {name}: {page}");
@@ -120,7 +131,10 @@ fn every_app_is_listed_by_its_name_with_what_holds_for_it() {
         };
         assert_eq!(count(&mut app, "app.settings.notify.state.silent"), 1);
         assert_eq!(count(&mut app, "app.settings.notify.state.on"), 3);
-        shot(&mut app, &format!("ober-benachrichtigungen-apps-{}", lang.code()));
+        shot(
+            &mut app,
+            &format!("ober-benachrichtigungen-apps-{}", lang.code()),
+        );
     }
 }
 
@@ -133,7 +147,10 @@ fn a_switch_holds_for_this_app_alone() {
         assert_eq!(switch(&mut app, 2), (false, true), "no sound, as stored");
         let name = app.ui.translator().t("app.settings.app.phone").into_owned();
         assert!(said(&mut app).contains(&name), "{lang:?}");
-        shot(&mut app, &format!("ober-benachrichtigungen-app-{}", lang.code()));
+        shot(
+            &mut app,
+            &format!("ober-benachrichtigungen-app-{}", lang.code()),
+        );
     }
     let mut app = open(&world, Lang::De, PHONE);
     toggle(&mut app, Act::NotifyApp(1), false);
@@ -233,9 +250,15 @@ fn a_phone_shows_both_pages() {
     let world = world();
     for lang in LANGS {
         let mut app = phone(&world, lang, AREA, 900.0);
-        shot(&mut app, &format!("ober-benachrichtigungen-apps-handy-{}", lang.code()));
+        shot(
+            &mut app,
+            &format!("ober-benachrichtigungen-apps-handy-{}", lang.code()),
+        );
         press(&mut app, Act::OpenPage(SubPage::NotifyApp(PHONE)));
         assert_eq!(switch(&mut app, 2), (false, true));
-        shot(&mut app, &format!("ober-benachrichtigungen-app-handy-{}", lang.code()));
+        shot(
+            &mut app,
+            &format!("ober-benachrichtigungen-app-handy-{}", lang.code()),
+        );
     }
 }

@@ -121,7 +121,10 @@ fn serve_dialog(world: &World, seen: &Arc<Seen>) {
             let asked = ask.clone();
             s.named.lock().unwrap().push(ask.action.args.clone());
             s.asked_to_confirm.lock().unwrap().push(ask.action.key);
-            s.asked_how.lock().unwrap().push(request.method().to_owned());
+            s.asked_how
+                .lock()
+                .unwrap()
+                .push(request.method().to_owned());
             let result = if s.confirm.load(Ordering::SeqCst) {
                 AuthResult::Authorized
             } else {
@@ -186,7 +189,9 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
     });
     serve_model(&world, &seen);
     let captured = seen.clone();
-    stand_ins::serve_capture(&world, move || captured.captured.store(true, Ordering::SeqCst));
+    stand_ins::serve_capture(&world, move || {
+        captured.captured.store(true, Ordering::SeqCst)
+    });
     serve_call(&world, &seen);
     let s = seen.clone();
     world.serve("system.stand_in", "settings", move |request| {

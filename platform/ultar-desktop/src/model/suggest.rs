@@ -102,15 +102,25 @@ mod tests {
         };
         assert!(matches!(&text.args[..], [TextArg::Key(_)]), "{text:?}");
         let banners = |d: &Desktop, at| d.notes.banners(at).len();
-        assert_eq!((banners(&d, 1_000), banners(&d, 60_000)), (1, 0), "like any other");
+        assert_eq!(
+            (banners(&d, 1_000), banners(&d, 60_000)),
+            (1, 0),
+            "like any other"
+        );
         assert_eq!(d.notes.list().len(), 1, "it waits in the list");
         show(&mut d, card(4, "editor"), 2_000);
         assert_eq!(d.notes.list().len(), 1, "never more than one");
         let yes = d.notes.action(NOTE, 0).unwrap();
-        assert_eq!(answered(&mut d, Some(&yes)), Some(Call::AnswerSuggestion(4, true)));
+        assert_eq!(
+            answered(&mut d, Some(&yes)),
+            Some(Call::AnswerSuggestion(4, true))
+        );
         assert_eq!(answered(&mut d, Some(&yes)), None, "answered once");
         show(&mut d, card(5, "files"), 3_000);
-        assert_eq!(answered(&mut d, None), Some(Call::AnswerSuggestion(5, false)));
+        assert_eq!(
+            answered(&mut d, None),
+            Some(Call::AnswerSuggestion(5, false))
+        );
         show(&mut d, card(6, "files"), 4_000);
         show(&mut d, Suggestion::default(), 5_000);
         assert!(d.notes.list().is_empty() && d.overview.helper.suggestion.is_none());

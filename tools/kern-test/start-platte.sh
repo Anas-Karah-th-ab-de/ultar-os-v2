@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The boot disk driven by a process (TR-9, ADR adr-treiber-benutzermodus, docs/integration/block-bruecke.md
+# The boot disk driven by a process (TR-9, ADR adr-treiber-benutzermodus, docs/archiv/integration/block-bruecke.md
 # "Startplatte"): a kernel built with KERN_FEATURES=startplatte carries ultar-blocktreiber in its own image.
 # The owner's switch \ultar\treiberprozess names the controller the system starts from; the kernel binds no
 # driver to it, starts the carried program for it before the file systems are looked for (one right:

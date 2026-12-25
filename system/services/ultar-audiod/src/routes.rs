@@ -284,7 +284,10 @@ mod tests {
         assert_eq!(c.set_app(app(Some("usb9")), &both), AudioOutcome::Invalid);
         // plugged in again both hold
         let now = c.now(&both, &both, holder);
-        assert_eq!(now.apps, [(holder("browser")[0].clone(), "usb0".to_owned())]);
+        assert_eq!(
+            now.apps,
+            [(holder("browser")[0].clone(), "usb0".to_owned())]
+        );
         assert_eq!(c.set_app(app(None), &one), AudioOutcome::Done);
         assert!(c.reply().apps.is_empty());
     }

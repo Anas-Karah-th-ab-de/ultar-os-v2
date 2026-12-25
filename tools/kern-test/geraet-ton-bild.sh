@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sound over HDMI or DisplayPort on the installed device (OFFEN-PLAN 4.12; docs/integration/intel-display.md): switches
+# Sound over HDMI or DisplayPort on the installed device (OFFEN-PLAN 4.12; docs/archiv/integration/intel-display.md): switches
 # the sound of the Intel display engine on for this session, plays 2 s through the monitor's speakers and switches it off
 # again; the picture stays. Run as root in a shell of the device (developer access); no hand needed, about 15 s. The sound
 # service gives the monitor up while this runs only if the monitor is not its output. Copy the static program over first:

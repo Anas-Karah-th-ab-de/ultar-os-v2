@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The USB host controller driven by a process (SECURITY-AUDIT V-07, docs/integration/usb-treiber.md):
+# The USB host controller driven by a process (SECURITY-AUDIT V-07, docs/archiv/integration/usb-treiber.md):
 # the switch \ultar\treiberprozess names the xHCI controller 1b36:000d, the kernel binds no driver to
 # it, and ultar-usbtreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping; a
 # boot keyboard and a boot mouse reach the kernel as virtual input devices (/dev/ultar/uinput).
@@ -32,7 +32,7 @@
 #    restarted driver serves the same node, the node goes when the controller is taken away
 #    (`usbproz bt`);
 #  - a USB stick (SPEICHER=<image>, QEMU's `usb-storage`): the driver announces it over the block
-#    bridge as a disk of the kernel's block layer (docs/integration/block-bruecke.md); probe from the
+#    bridge as a disk of the kernel's block layer (docs/archiv/integration/block-bruecke.md); probe from the
 #    console, its ext4 mounted and read by a program while keyboard and mouse go on working, the
 #    stick pulled (a read fails at once, its mount goes, OFFEN-PLAN 9.10d) and plugged in again as a new disk, the driver killed and restarted –
 #    with one processor (the waiting processor runs the driver itself) and with two;

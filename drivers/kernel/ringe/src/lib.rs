@@ -30,6 +30,7 @@
 #![deny(missing_docs)]
 
 pub mod e1000;
+pub mod lage;
 pub mod neustart;
 pub mod nvme;
 pub mod pflege;

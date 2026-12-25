@@ -452,12 +452,12 @@ mod tests {
         let mut m = open();
         let grid = m.grid_apps();
         assert!(grid.iter().all(|a| !m.launcher.dock.contains(&a.id)));
-        assert_eq!(m.page_count(8), 2);
-        m.turn_page(true, 8);
-        m.turn_page(true, 8);
-        assert_eq!(m.launcher.page, 1);
-        m.turn_page(false, 8);
-        m.turn_page(false, 8);
+        let pages = grid.len().div_ceil(8);
+        assert!(pages > 1);
+        assert_eq!(m.page_count(8), pages);
+        (0..=pages).for_each(|_| m.turn_page(true, 8));
+        assert_eq!(m.launcher.page, pages - 1);
+        (0..=pages).for_each(|_| m.turn_page(false, 8));
         assert_eq!(m.launcher.page, 0);
     }
 

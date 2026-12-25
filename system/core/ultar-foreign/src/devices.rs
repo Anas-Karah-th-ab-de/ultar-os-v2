@@ -1,5 +1,5 @@
 //! What an Android app reads of the device through its line to the system: the position
-//! and the person's contacts (`docs/integration/ultar-foreign.md` § Camera, location,
+//! and the person's contacts (`docs/archiv/integration/ultar-foreign.md` § Camera, location,
 //! contacts).
 //!
 //! This module holds the two **provider interfaces** ([`LocationSource`],

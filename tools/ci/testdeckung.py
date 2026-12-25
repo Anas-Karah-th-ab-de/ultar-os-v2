@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""No test without a run: every `#[test]` of the repository belongs to a job (docs/integration/ci.md "Kein Test ohne Lauf";
+"""No test without a run: every `#[test]` of the repository belongs to a job (docs/archiv/integration/ci.md "Kein Test ohne Lauf";
 OFFEN-PLAN 7.28). Until 25.12.2026 about 500 tests were in no job: three kernel drivers, 18 tests in the kernel's own sources
 (two did not even compile), the server, the host of the browser engine, the package builder, the model service.
 

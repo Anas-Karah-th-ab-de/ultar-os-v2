@@ -31,7 +31,7 @@ static NEU: AtomicBool = AtomicBool::new(false);
 static MX: AtomicI32 = AtomicI32::new(-1);
 static MY: AtomicI32 = AtomicI32::new(-1);
 static MT: AtomicI32 = AtomicI32::new(0);
-#[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+#[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 static MRAD: AtomicI32 = AtomicI32::new(0);
 static MEREIGNIS: AtomicUsize = AtomicUsize::new(usize::MAX);
 /// Diagnose: Ereignisse, die keinen Platz in der Schlange eines Lesers fanden

@@ -65,9 +65,8 @@ fn live(
         }
         let ui = window.ui_mut();
         ui.layout();
-        let pressed = |a: &&ultar_ui::event::Action| {
-            a.node == button && a.kind == ActionKind::Activated
-        };
+        let pressed =
+            |a: &&ultar_ui::event::Action| a.node == button && a.kind == ActionKind::Activated;
         let mut now = seen.lock().unwrap();
         now.presses += actions.iter().filter(pressed).count() as u32;
         now.text = ui.text(field).ok()?.to_owned();

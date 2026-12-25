@@ -188,7 +188,7 @@ pub fn wipe(bytes: &mut [u8]) {
 /// the process: the writer of a file may stand right below its group's `memory.max` with the file itself
 /// (the update service, 96 MiB, with a 64 MiB piece of a bundle), and a refused buffer was an `EIO` for a
 /// disk with room – no update could be downloaded on an encrypted device (life cycle test 2026-12-23,
-/// docs/integration/kernel-memory-groups.md). Bounded: the block device list is locked for the whole
+/// docs/archiv/integration/kernel-memory-groups.md). Bounded: the block device list is locked for the whole
 /// access, so there is one at a time, of the size of one transfer of the file system.
 pub fn buffer(len: usize) -> Option<Vec<u8>> {
     crate::heap::kernel(|| crate::mem::try_vec(len))

@@ -10,8 +10,8 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    BarEdge, Button, ButtonVariant, Card, IconButton, Label, List, ListItem, Progress, Scroll, Text,
-    TextField,
+    BarEdge, Button, ButtonVariant, Card, IconButton, Label, List, ListItem, Progress, Scroll,
+    Text, TextField,
 };
 
 /// Builds the whole window for `s` (`compact`: phone layout).
@@ -127,7 +127,10 @@ fn fit(ui: &mut Ui, nav: NodeId, list: NodeId) -> Result<(), UiError> {
     let around = 2.0 * Space::S12.points() + ultar_ui::tokens::size::BORDER;
     let most = (ui.size().w * 0.35).clamp(SIDEBAR, SIDEBAR_MAX);
     let widths = ui.item_widths(list)?;
-    let needed = widths.iter().map(|(_, w)| w + around).fold(SIDEBAR, f32::max);
+    let needed = widths
+        .iter()
+        .map(|(_, w)| w + around)
+        .fold(SIDEBAR, f32::max);
     let width = needed.min(most);
     ui.set_sizing(nav, Sizing::width(width))?;
     for (row, needs) in widths {

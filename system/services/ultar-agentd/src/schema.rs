@@ -192,7 +192,10 @@ mod tests {
             "\"sheet\" is missing; \"range\" is missing; \"values\" is missing; \
              there is no argument \"cells\""
         );
-        assert_eq!(told(json!({ "range": "D5", "values": [[42]] })), "\"sheet\" is missing");
+        assert_eq!(
+            told(json!({ "range": "D5", "values": [[42]] })),
+            "\"sheet\" is missing"
+        );
         assert_eq!(
             told(json!({ "range": "D5", "sheet": "Sheet1", "value": 42 })),
             "\"values\" is missing; there is no argument \"value\""
@@ -200,8 +203,16 @@ mod tests {
         // the last one has the right form (the sheet has another name, which is asked elsewhere)
         let right = json!({ "range": "D5", "sheet": "Sheet1", "values": [[42]] });
         assert_eq!(told(right), "");
-        for values in [json!(42), json!("=A1+1"), json!(null), json!([[1, "a"], [null, true]])] {
-            assert_eq!(told(json!({ "sheet": "S", "range": "A1", "values": values })), "");
+        for values in [
+            json!(42),
+            json!("=A1+1"),
+            json!(null),
+            json!([[1, "a"], [null, true]]),
+        ] {
+            assert_eq!(
+                told(json!({ "sheet": "S", "range": "A1", "values": values })),
+                ""
+            );
         }
         assert_eq!(
             told(json!({ "sheet": "S", "range": "A1", "values": [1, 2] })),
@@ -227,14 +238,19 @@ mod tests {
             "additionalProperties": false
         });
         let told = |args: Value| mistakes(&schema, &args).join("; ");
-        assert_eq!(told(json!({ "at": { "paragraph": 2.0, "offset": 0 }, "bold": null })), "");
+        assert_eq!(
+            told(json!({ "at": { "paragraph": 2.0, "offset": 0 }, "bold": null })),
+            ""
+        );
         assert_eq!(
             told(json!({ "at": { "paragraph": "2" } })),
             "\"at.offset\" is missing; \"at.paragraph\" must be integer"
         );
         assert_eq!(
-            told(json!({ "at": { "paragraph": 1, "offset": 1 }, "position": "under",
-                "rows": [1, "x"] })),
+            told(
+                json!({ "at": { "paragraph": 1, "offset": 1 }, "position": "under",
+                "rows": [1, "x"] })
+            ),
             "\"position\" must be one of \"before\", \"after\"; \"rows[1]\" must be integer"
         );
         assert_eq!(told(json!([])), "args must be object");
@@ -244,7 +260,12 @@ mod tests {
 
     #[test]
     fn what_the_checker_does_not_know_is_let_through() {
-        for schema in [json!({}), json!(true), json!({ "allOf": [] }), json!({ "type": "date" })] {
+        for schema in [
+            json!({}),
+            json!(true),
+            json!({ "allOf": [] }),
+            json!({ "type": "date" }),
+        ] {
             assert!(mistakes(&schema, &json!({ "a": 1 })).is_empty(), "{schema}");
         }
         let open = json!({ "type": "object", "properties": {} });

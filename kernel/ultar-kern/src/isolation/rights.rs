@@ -46,7 +46,7 @@ impl Rights {
     /// `RAW_DEVICE` nor `FILE_ADMIN` opens that node: only this right does.
     pub const CAMERA: Rights = Rights(1 << 13);
     /// Change owner and group of entries inside the own cell – far narrower than `FILE_ADMIN`
-    /// (`docs/integration/zell-chown.md`): only for a confined view, only on an entry that lies on
+    /// (`docs/archiv/integration/zell-chown.md`): only for a confined view, only on an entry that lies on
     /// one of the view's writable mounts whose source is not the whole host tree, never in the
     /// kernel's trees, and the set-id bits are always cleared. The install cell of foreign packages
     /// needs it (`dpkg`/`apt` hand files to `_apt` and other system users).

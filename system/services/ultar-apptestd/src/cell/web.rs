@@ -58,13 +58,20 @@ fn lacks(page: &Page, secure: bool) -> Vec<Header> {
     let framed = page.header("x-frame-options").is_none()
         && !policy.is_some_and(|p| p.contains("frame-ancestors"));
     let missing = [
-        (Header::Hsts, secure && page.header("strict-transport-security").is_none()),
+        (
+            Header::Hsts,
+            secure && page.header("strict-transport-security").is_none(),
+        ),
         (Header::Csp, policy.is_none()),
         (Header::NoSniff, sniffs),
         (Header::Frames, framed),
         (Header::Referrer, page.header("referrer-policy").is_none()),
     ];
-    missing.into_iter().filter(|(_, missing)| *missing).map(|(header, _)| header).collect()
+    missing
+        .into_iter()
+        .filter(|(_, missing)| *missing)
+        .map(|(header, _)| header)
+        .collect()
 }
 
 /// The name of a cookie and the attributes it lacks (`None`: nothing, or it is taken back).
@@ -72,14 +79,22 @@ fn cookie(said: &str, secure: bool) -> Option<(String, Vec<Attribute>)> {
     let mut parts = said.split(';').map(str::trim);
     let (name, value) = parts.next()?.split_once('=')?;
     let set: Vec<String> = parts
-        .map(|p| p.split('=').next().unwrap_or_default().trim().to_ascii_lowercase())
+        .map(|p| {
+            p.split('=')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase()
+        })
         .collect();
     let has = |attribute: Attribute| {
         let name = attribute.name().to_ascii_lowercase();
         set.iter().any(|s| *s == name)
     };
     // a token against forged requests is read by the page's own script
-    let for_scripts = ["csrf", "xsrf"].iter().any(|w| name.to_ascii_lowercase().contains(w));
+    let for_scripts = ["csrf", "xsrf"]
+        .iter()
+        .any(|w| name.to_ascii_lowercase().contains(w));
     let lacks: Vec<Attribute> = [Attribute::Secure, Attribute::HttpOnly, Attribute::SameSite]
         .into_iter()
         .filter(|a| !has(*a))
@@ -96,7 +111,11 @@ fn asks_password(page: &Page) -> bool {
 
 /// It lists a folder.
 fn lists(page: &Page) -> bool {
-    let titles = ["<title>Index of /", "<title>Directory listing for /", "[To Parent Directory]"];
+    let titles = [
+        "<title>Index of /",
+        "<title>Directory listing for /",
+        "[To Parent Directory]",
+    ];
     page.status == 200 && titles.iter().any(|t| page.holds(t))
 }
 
@@ -141,7 +160,8 @@ impl<S: Read + Write> Tester<S> {
                 return Ok(None);
             };
             for (name, lacks) in page.all("set-cookie").filter_map(|c| cookie(c, at.secure)) {
-                self.link.found(at.found(&path, What::Cookie(name, lacks)))?;
+                self.link
+                    .found(at.found(&path, What::Cookie(name, lacks)))?;
             }
             let Some(location) = page.leads_to().map(str::to_owned) else {
                 return Ok(Some((path, page)));
@@ -182,9 +202,12 @@ impl<S: Read + Write> Tester<S> {
             self.link.found(at.found(path, What::Headers(missing)))?;
         }
         for name in SOFTWARE {
-            let told = page.header(name).filter(|v| v.bytes().any(|b| b.is_ascii_digit()));
+            let told = page
+                .header(name)
+                .filter(|v| v.bytes().any(|b| b.is_ascii_digit()));
             if let Some(told) = told {
-                self.link.found(at.found("", What::Version(told.to_owned())))?;
+                self.link
+                    .found(at.found("", What::Version(told.to_owned())))?;
             }
         }
         if lists(page) {
@@ -253,7 +276,9 @@ mod tests {
     use super::*;
 
     fn page(status: u16, headers: &[(&str, &str)], body: &str) -> Page {
-        let headers = headers.iter().map(|(n, v)| ((*n).to_owned(), (*v).to_owned()));
+        let headers = headers
+            .iter()
+            .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()));
         Page {
             status,
             headers: headers.collect(),
@@ -265,12 +290,18 @@ mod tests {
     fn a_page_lacks_what_it_does_not_send() {
         let bare = page(200, &[], "");
         assert_eq!(lacks(&bare, true).len(), 5);
-        assert!(!lacks(&bare, false).contains(&Header::Hsts), "nothing to pin without TLS");
+        assert!(
+            !lacks(&bare, false).contains(&Header::Hsts),
+            "nothing to pin without TLS"
+        );
         let good = page(
             200,
             &[
                 ("strict-transport-security", "max-age=1"),
-                ("content-security-policy", "default-src 'self'; frame-ancestors 'none'"),
+                (
+                    "content-security-policy",
+                    "default-src 'self'; frame-ancestors 'none'",
+                ),
                 ("x-content-type-options", "NoSniff"),
                 ("referrer-policy", "no-referrer"),
             ],
@@ -284,8 +315,14 @@ mod tests {
         use Attribute::{HttpOnly, SameSite, Secure};
         let lacks = |said, secure| cookie(said, secure);
         let name = |n: &str| n.to_owned();
-        assert_eq!(lacks("sid=1", true), Some((name("sid"), vec![Secure, HttpOnly, SameSite])));
-        assert_eq!(lacks("sid=1; Path=/", false), Some((name("sid"), vec![HttpOnly, SameSite])));
+        assert_eq!(
+            lacks("sid=1", true),
+            Some((name("sid"), vec![Secure, HttpOnly, SameSite]))
+        );
+        assert_eq!(
+            lacks("sid=1; Path=/", false),
+            Some((name("sid"), vec![HttpOnly, SameSite]))
+        );
         assert_eq!(lacks("sid=1; secure; HttpOnly; SameSite=Lax", true), None);
         assert_eq!(lacks("csrf_token=1; Secure; SameSite=Lax", true), None);
         assert_eq!(lacks("sid=; Max-Age=0", true), None, "it is taken back");
@@ -297,9 +334,17 @@ mod tests {
         let html = [("content-type", "text/html; charset=utf-8")];
         assert!(!settings(&page(200, &html, "<a href=x>AAA=1</a>\nAAA=1")));
         assert!(!settings(&page(404, &[], "DB_PASSWORD=1")));
-        assert!(lists(&page(200, &html, "<html><title>Index of /files</title>")));
+        assert!(lists(&page(
+            200,
+            &html,
+            "<html><title>Index of /files</title>"
+        )));
         assert!(!lists(&page(200, &html, "<title>Shop</title>")));
-        assert!(asks_password(&page(200, &html, "<INPUT Type=\"Password\">")));
+        assert!(asks_password(&page(
+            200,
+            &html,
+            "<INPUT Type=\"Password\">"
+        )));
     }
 
     #[test]

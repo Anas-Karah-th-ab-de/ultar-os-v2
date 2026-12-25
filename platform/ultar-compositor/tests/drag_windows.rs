@@ -186,7 +186,8 @@ fn the_drop_goes_to_the_window_let_go_over_and_is_read_once() {
     let (a, b) = t.hear();
     assert!(a.contains(&Event::Drag(DragEvent::Ended { dropped: true })));
     assert!(
-        b.iter().any(|e| matches!(e, Event::DropOffer { surface: S, mimes, .. } if mimes[0] == URIS)),
+        b.iter()
+            .any(|e| matches!(e, Event::DropOffer { surface: S, mimes, .. } if mimes[0] == URIS)),
         "{b:?}"
     );
     t.b.send(&Request::ReadDrop {
@@ -259,6 +260,7 @@ fn a_drop_whose_time_or_source_is_over_gives_nothing_and_ends_nobody() {
 fn a_second_process_of_the_same_app_hears_that_the_data_is_its_own() {
     let mut t = two();
     let mut second = Peer::hello_as(&mut t.comp, 20_001);
+    person_asks(&mut t.comp);
     second.window(&mut t.comp, 9, 0x00ff00);
     if let Some(window) = t.comp.state.windows.last_mut() {
         window.frame = Rect::new(20, 420, 400, 300);
@@ -351,7 +353,9 @@ fn source_and_target_may_go_at_any_time() {
     t.over_b();
     t.hear();
     let of_a = t.comp.state.hit_test(t.in_a.0, t.in_a.1);
-    t.comp.state.remove_client(of_a.expect("A lies there").0.client);
+    t.comp
+        .state
+        .remove_client(of_a.expect("A lies there").0.client);
     let (_, b) = t.drags();
     assert_eq!(b, vec![DragEvent::Leave { surface: S }]);
     primary(&mut t.comp, false);

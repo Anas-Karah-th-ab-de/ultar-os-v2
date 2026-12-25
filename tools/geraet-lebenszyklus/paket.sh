@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Baut auf dem Baurechner das Paket der Geräteprüfung „Lebenszyklus“ aus EINEM Labor-Installationsmedium
-# (docs/integration/installer-boot.md, „Life cycle on a device“):
+# (docs/archiv/integration/installer-boot.md, „Life cycle on a device“):
 #   paket.sh <labor-medium.img> <fassung> <ordner>
 # Das Medium: make-vmware.sh INSTALLER_IMG=1 LABOR=1 LAB_ROLLBACK_INDEX=<fassung>; <fassung> mindestens die Untergrenze des
 # Laders auf dem Prüfgerät (docs/STAND.md 1.1m) – paket.sh vergleicht sie mit dem Kern des Mediums.
@@ -10,7 +10,7 @@
 # selbst zurück); der Kern, der vom Stick startet, bleibt der des Mediums. Update-Schlüssel: Wegwerfschlüssel dieses
 # Pakets. Nie veröffentlichen: Laborkern, offener Entwicklungsschlüssel.
 # SB_DB=<Ordner mit db.key, db.crt>: jedes EFI-Programm des Pakets bekommt vor dem Ultar-Anhang Authenticode mit diesem
-# Prüfschlüssel (nie der Schlüssel einer Lieferung) – für einen Lauf mit eingeschaltetem Secure Boot (docs/integration/secure-boot.md).
+# Prüfschlüssel (nie der Schlüssel einer Lieferung) – für einen Lauf mit eingeschaltetem Secure Boot (docs/archiv/integration/secure-boot.md).
 # KERN_FERNTEST=<efi>, BIN=<Ordner mit uupdate-sign, lebenslauf>, UVERITY_MK=<Programm>, VERBUND_PROBEN=<Archiv>: schon
 # Gebautes nehmen.
 # LABOR_KERN="xhci-irq …": der Laborkern bekommt diese Merkmale dazu – etwas, das ausgeliefert noch aus ist, am Gerät fahren.

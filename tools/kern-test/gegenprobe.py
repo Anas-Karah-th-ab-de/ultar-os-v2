@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Shows that every gate of ci.sh turns red: builds a known fault into a copy of the sources, runs the gate on it and wants it
-red, with the words that name the fault (OFFEN-PLAN 7.28 d; docs/integration/ci.md "Gegenproben").
+red, with the words that name the fault (OFFEN-PLAN 7.28 d; docs/archiv/integration/ci.md "Gegenproben").
 
   gegenprobe.py --pruefen           the list against the sources, without a build (job `gate`): every gate has a fault or a
                                     reason, every line that is to be changed is there exactly once. Findings are warnings

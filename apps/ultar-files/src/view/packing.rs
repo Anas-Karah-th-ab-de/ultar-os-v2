@@ -46,7 +46,11 @@ pub fn body(ui: &mut Ui, b: &mut Built, dialog: NodeId, p: &Packing) -> Result<(
     let again = password(ui, b, body, p)?;
     parts(ui, b, body, p.part)?;
     if let Some((wrong, why)) = p.wrong {
-        let at = if wrong == Field::Name { Some(field) } else { again };
+        let at = if wrong == Field::Name {
+            Some(field)
+        } else {
+            again
+        };
         if let Some(at) = at {
             ui.set_error(at, Some(Label::key(why)))?;
             b.rename = Some(at);

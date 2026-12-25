@@ -60,7 +60,9 @@ impl Shelf {
         kept.retain(|_, usual| ok(usual));
         for usual in kept.values_mut() {
             let apps = &usual.apps;
-            usual.places.retain(|p| p.is_valid() && apps.contains(&p.app));
+            usual
+                .places
+                .retain(|p| p.is_valid() && apps.contains(&p.app));
             usual.places.truncate(MAX_APPS);
         }
         kept
@@ -248,13 +250,17 @@ mod tests {
     fn the_window_in_front_is_the_place_of_its_app_and_opens_last() {
         let windows = vec![
             window("editor", Spot::Full),
-            window("files", Spot::Left), // physical
+            window("files", Spot::Left),   // physical
             window("editor", Spot::Right), // physical
             window("else", Spot::Full),
         ];
         let open = ["editor", "pdf", "files"].map(str::to_owned).to_vec();
         let (apps, places) = placed(open, windows.clone());
-        assert_eq!(apps, ["pdf", "files", "editor"], "an app without a window first");
+        assert_eq!(
+            apps,
+            ["pdf", "files", "editor"],
+            "an app without a window first"
+        );
         assert_eq!(places, windows[1..3]);
     }
 
@@ -279,7 +285,9 @@ mod tests {
         keep(" العمل ", &["files"]).unwrap();
         let place = window("editor", Spot::Full);
         let places = vec![place.clone()];
-        shelf.keep("العمل", apps(&["files", "editor"]), places).unwrap();
+        shelf
+            .keep("العمل", apps(&["files", "editor"]), places)
+            .unwrap();
         let kept = shelf.all();
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[&id_of("العمل")].apps, ["files", "editor"]);

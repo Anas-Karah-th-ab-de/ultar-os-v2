@@ -106,7 +106,9 @@ impl Desk {
             Choice::New(folder) => self.give(id, &folder.join(name), true, true),
             Choice::Files(paths) => {
                 assert_eq!(purpose, Purpose::Several);
-                paths.iter().for_each(|path| self.give(id, path, true, false));
+                paths
+                    .iter()
+                    .for_each(|path| self.give(id, path, true, false));
                 self.say(id, &Answer::Cancelled, None);
             }
             Choice::Nothing => self.say(id, &Answer::Cancelled, None),

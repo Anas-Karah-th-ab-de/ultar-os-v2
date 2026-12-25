@@ -15,7 +15,7 @@
 #         component.manifest.toml, component.payload.tar.gz (runtime.txt, SOURCES), the area archive
 #         (<stem>.tar.gz) and component.catalog.toml (its one [[component]] table, the small signed file's
 #         size and SHA-256 as @SIZE:package@/@SHA256:package@) – the release server signs the .uap and the
-#         catalogue (docs/integration/portal-publish.md). Checked here: manifest id/kind, archive size and
+#         catalogue (docs/archiv/integration/portal-publish.md). Checked here: manifest id/kind, archive size and
 #         SHA-256 equal to the manifest, the catalogue table as the Store's parser takes it, no other file,
 #         no test area (etc/ultar-test-build in the archive), at most 2 GiB.
 # All get BUILD-INFO.txt (commit, time, builder, check) and a fresh SHA256SUMS over exactly the packed files.

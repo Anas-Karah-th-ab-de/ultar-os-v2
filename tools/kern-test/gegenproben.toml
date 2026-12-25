@@ -1,5 +1,5 @@
 # Counter-checks of the gates in ci.sh: for every gate a fault it must see (tools/kern-test/gegenprobe.py, weekly run
-# .github/workflows/gegenprobe.yml, docs/integration/ci.md "Gegenproben"; OFFEN-PLAN 7.28 d).
+# .github/workflows/gegenprobe.yml, docs/archiv/integration/ci.md "Gegenproben"; OFFEN-PLAN 7.28 d).
 #   tor       the gates that must turn red      fehler  what is broken        datei/alt/neu  the change (alt stands there once)
 #   rot       what a red gate must say          stuecke the pieces to build   umgebung       environment of the gate
 #   voll      the piece `kern` with the shipped kernel as well (a gate that looks at it)

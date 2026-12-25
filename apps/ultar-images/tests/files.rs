@@ -64,7 +64,11 @@ fn drawings_are_painted_apart_and_endless_ones_end() {
     until(&mut app, "refused", |app| app.shown() != &Shown::Loading);
     assert_eq!(app.shown(), &Shown::Failed(ReadError::Damaged));
     // too much work: after a while the window says so
-    let mut app = on(&root, "endless.svg", helper().at_most(Duration::from_secs(2)));
+    let mut app = on(
+        &root,
+        "endless.svg",
+        helper().at_most(Duration::from_secs(2)),
+    );
     until(&mut app, "a helper", |_| helpers() > 0);
     until(&mut app, "given up", |app| app.shown() != &Shown::Loading);
     assert_eq!(app.shown(), &Shown::Failed(ReadError::Endless));
@@ -79,8 +83,13 @@ fn drawings_are_painted_apart_and_endless_ones_end() {
     assert!(began.elapsed() < Duration::from_secs(15));
     // or stops it: the button comes when it takes long, Escape does the same
     let mut app = on(&root, "endless.svg", helper());
-    assert!(app.button(Command::Stop).is_none(), "no button that flickers");
-    until(&mut app, "stop is offered", |app| app.button(Command::Stop).is_some());
+    assert!(
+        app.button(Command::Stop).is_none(),
+        "no button that flickers"
+    );
+    until(&mut app, "stop is offered", |app| {
+        app.button(Command::Stop).is_some()
+    });
     shot(&mut app, "images-abbrechen-en");
     key(&mut app, Key::Escape);
     assert_eq!(app.shown(), &Shown::Failed(ReadError::Stopped));

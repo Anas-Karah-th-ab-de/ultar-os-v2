@@ -34,7 +34,8 @@ pub fn build(
     };
     super::card_sheet(look, screen, width, tr, geometry::centred, |view, card| {
         let strong = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
-        view.ui.add(card, Text::new(Label::key(title)).spec(strong))?;
+        view.ui
+            .add(card, Text::new(Label::key(title)).spec(strong))?;
         let text = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
         let text = Text::new(Label::key("desk.leave.text")).spec(text);
         view.ui.add(card, text.color(ColorRole::TextMuted))?;
@@ -57,7 +58,8 @@ fn named(view: &mut View, card: NodeId, apps: &[(IconId, Label)]) -> Result<(), 
     for (icon, name) in apps.iter().take(MAX_NAMED) {
         let row = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
         let row = view.ui.add(list, row)?;
-        view.ui.add(row, Icon::new(*icon).color(ColorRole::TextMuted))?;
+        view.ui
+            .add(row, Icon::new(*icon).color(ColorRole::TextMuted))?;
         let name = Text::new(name.clone()).spec(TextSpec::new(TypeSize::S15));
         view.ui.add(row, name)?;
     }

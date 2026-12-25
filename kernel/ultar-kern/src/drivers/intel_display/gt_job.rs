@@ -25,7 +25,8 @@ use ultar_intel_gt::forcewake::{Domain, Forcewake};
 use ultar_intel_gt::lrc::{self, Context};
 use ultar_intel_gt::ppgtt::Ppgtt;
 use ultar_intel_gt::submit::{self, Policy, TlbScope};
-use ultar_intel_gt::{mi, Hw};
+use ultar_intel_display::optin::More;
+use ultar_intel_gt::{mi, prime, Hw};
 
 /// How a job's context is built.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -216,6 +217,50 @@ fn ring_for(
     Ok((target, mi::batch_job(BATCH_VA)))
 }
 
+/// Contexts start with the recommended settings: only with the word `grafik` in `\ultar\intel-display-mehr` (or `+grafik` in
+/// `ultar_start` before the first program uses the graphics unit), until a device has shown that it takes them.
+fn primed() -> bool {
+    super::guard::more().has(More::GROUND)
+}
+
+/// Where in the target page a context stores the settings it found.
+const FOUND: usize = 0x100;
+/// What the first contexts from the images found (`/proc/ultar/anzeige`).
+static GROUND: spin::Mutex<String> = spin::Mutex::new(String::new());
+
+/// `aus`, or `an` and per engine how many of the settings a context from the image starts with.
+pub fn ground_text() -> String {
+    if primed() { format!("an{}", GROUND.lock()) } else { String::from("aus") }
+}
+
+/// What goes into the ring in front of the job's own commands: the first context of a class sets the recommended
+/// settings, so they are in the image it leaves; one from that image stores what it found.
+fn before(env: &mut Env, spec: &Spec, target: usize) -> Vec<u32> {
+    if !primed() {
+        return Vec::new();
+    }
+    let starts = prime::list(spec.class, spec.base);
+    match spec.kind {
+        Kind::Batch => prime::commands(&prime::values(&mut env.dev.mmio, &starts)),
+        Kind::FromGolden => prime::stores(&starts, env.bufs[target].gtt + FOUND as u32),
+        Kind::Ggtt => Vec::new(),
+    }
+}
+
+/// Compares what a context from the image found with the list.
+fn found(env: &Env, spec: &Spec, job: &Job) -> String {
+    let starts = prime::list(spec.class, spec.base);
+    let words: Vec<u32> = (0..starts.len()).map(|i| word_at(&env.bufs[job.target], FOUND / 4 + i)).collect();
+    if starts.is_empty() {
+        return String::new();
+    }
+    let text = format!(" {:?} {}/{}", spec.class, prime::kept(&starts, &words), starts.len());
+    if !GROUND.lock().contains(&text) {
+        GROUND.lock().push_str(&text);
+    }
+    format!("; recommended settings found:{text} {words:x?}")
+}
+
 /// Target, ring and the context image.
 fn prepare(env: &mut Env, spec: &Spec, id: u32) -> Result<Job, String> {
     let value = VALUE + id;
@@ -223,7 +268,9 @@ fn prepare(env: &mut Env, spec: &Spec, id: u32) -> Result<Job, String> {
         Kind::Ggtt => None,
         _ => Some(Ppgtt::new(env.tables).map_err(|e| format!("page tables: {e}"))?),
     };
-    let (target, commands) = ring_for(env, space.as_mut(), value)?;
+    let (target, own) = ring_for(env, space.as_mut(), value)?;
+    let mut commands = before(env, spec, target);
+    commands.extend(own);
     let ring = env.filled(&words_to_bytes(&commands), RING_BYTES)?;
     let ctx = Context {
         class: spec.class,
@@ -381,6 +428,9 @@ fn one(env: &mut Env, spec: &Spec, id: u32) -> Result<String, String> {
     }
     retire(env, id)?;
     text += "; context retired";
+    if spec.kind == Kind::FromGolden && primed() {
+        text += &found(env, spec, &job);
+    }
     if spec.kind == Kind::Batch && env.golden(spec.class).is_none() {
         let image = env.bufs[job.image].bytes(spec.class.lrc_size() as usize);
         text += &record_golden(env, spec.class, image)?;
@@ -413,6 +463,13 @@ pub fn record_goldens(env: &mut Env, first_id: u32) -> Result<u32, String> {
     let mut n = 0;
     for spec in batches {
         one(env, spec, first_id + n).map_err(|e| format!("{}: {e}", spec.what))?;
+        n += 1;
+    }
+    // does a new context start with what was set? (the log says what each engine found)
+    let set = |s: &&Spec| s.kind == Kind::FromGolden && !prime::list(s.class, s.base).is_empty();
+    for spec in JOBS.iter().filter(|s| primed() && set(s)) {
+        let text = one(env, spec, first_id + n).map_err(|e| format!("{}: {e}", spec.what))?;
+        crate::kprintln!("[intel-gt] {}: {text}", spec.what);
         n += 1;
     }
     Ok(n)

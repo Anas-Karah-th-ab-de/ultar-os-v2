@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproduzierbare Builds (PRE-PRODUCTION-READY P7.1, Behebungsplan 6.2 / SECURITY-AUDIT S-14; docs/integration/release.md
+# Reproduzierbare Builds (PRE-PRODUCTION-READY P7.1, Behebungsplan 6.2 / SECURITY-AUDIT S-14; docs/archiv/integration/release.md
 # „Reproducible builds“): baut die gewählten Teile aus demselben Commit und vergleicht die SHA-256 jedes Artefakts.
 #   bash tools/ci/reproduzierbar.sh [kern] [lader] [programme] [abbild]     (ohne Angabe: kern lader programme)
 #     kern       kernel/ultar-kern → ultar-kern.efi (scripts/build-kern.sh, Release-Kern ohne Laborfeatures)

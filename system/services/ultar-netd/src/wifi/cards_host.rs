@@ -90,11 +90,17 @@ impl Cards {
         self.end_host(now);
         (self.own.order, self.own.failed) = (order, None);
         let Some(plan) = plan else { return };
-        let near: Vec<_> = self.cores.iter().flat_map(|c| host::near(&c.seen())).collect();
+        let near: Vec<_> = self
+            .cores
+            .iter()
+            .flat_map(|c| host::near(&c.seen()))
+            .collect();
         let card = plan.interface.clone();
         self.station(&card, false, now);
         let driver = self.own.maker.as_mut().and_then(|m| m());
-        let made = driver.ok_or(NoHost::Unable).and_then(|d| Point::begin(d, plan, &near, now));
+        let made = driver
+            .ok_or(NoHost::Unable)
+            .and_then(|d| Point::begin(d, plan, &near, now));
         match made {
             Ok(p) => self.own.point = Some(p),
             Err(why) => self.no_host(&card, why, now),

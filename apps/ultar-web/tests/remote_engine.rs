@@ -13,9 +13,7 @@ use std::os::unix::net::UnixStream;
 use std::time::Duration;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::{EngineError, EngineEvent, FrameDamage, TabId, WebEngine};
-use ultar_web::ipc::{
-    Command, Decoder, HostEvent, INSERT_SINCE, OLDEST_HOST, PROTOCOL_VERSION,
-};
+use ultar_web::ipc::{Command, Decoder, HostEvent, INSERT_SINCE, OLDEST_HOST, PROTOCOL_VERSION};
 
 fn pair() -> (OwnedFd, UnixStream) {
     let (a, b) = socketpair(

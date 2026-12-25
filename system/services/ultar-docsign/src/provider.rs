@@ -64,7 +64,10 @@ mod tests {
         };
         let good = of("https://stamp.example/tsr", "/etc/ultar/stamp.der").unwrap();
         assert_eq!(good.url, "https://stamp.example/tsr");
-        assert!(of("http://stamp.example", "/a").is_some(), "the answer is signed");
+        assert!(
+            of("http://stamp.example", "/a").is_some(),
+            "the answer is signed"
+        );
         for (url, authority) in [
             ("", ""),
             ("", "/a"),

@@ -57,7 +57,9 @@ pub fn read(data: &[u8], here: Zone, untitled: &str) -> Option<Found> {
 }
 
 fn prop<'a>(c: &'a Component<'_>, name: &str) -> Option<&'a Property<'a>> {
-    c.properties.iter().find(|p| p.name.as_str().eq_ignore_ascii_case(name))
+    c.properties
+        .iter()
+        .find(|p| p.name.as_str().eq_ignore_ascii_case(name))
 }
 
 fn is(c: &Component<'_>, name: &str, value: &str) -> bool {
@@ -66,7 +68,10 @@ fn is(c: &Component<'_>, name: &str, value: &str) -> bool {
 
 /// The value of the parameter `name` of `p`, without its quotation marks.
 pub(crate) fn param<'a>(p: &'a Property<'_>, name: &str) -> Option<&'a str> {
-    let found = p.params.iter().find(|x| x.key.as_str().eq_ignore_ascii_case(name));
+    let found = p
+        .params
+        .iter()
+        .find(|x| x.key.as_str().eq_ignore_ascii_case(name));
     found?.val.as_ref().map(|v| v.as_str().trim_matches('"'))
 }
 
@@ -112,7 +117,10 @@ fn take(found: &mut Found, c: &Component<'_>, zones: &Zones, (off, untitled): (b
     };
     // one occurrence of a series: an event of its own, the series skips that day
     if let Some(day) = prop(c, "RECURRENCE-ID").and_then(|p| own_day(&e, p, zones)) {
-        let series = found.events.iter_mut().find(|s| s.uid == e.uid && !s.rule.is_empty());
+        let series = found
+            .events
+            .iter_mut()
+            .find(|s| s.uid == e.uid && !s.rule.is_empty());
         if let Some(series) = series.filter(|s| !s.skipped.contains(&day)) {
             series.skipped.push(day);
         }
@@ -146,7 +154,10 @@ fn organizer(p: &Property<'_>) -> String {
         Some(scheme) if scheme.eq_ignore_ascii_case("mailto:") => &address[7..],
         _ => address,
     };
-    one_line(param(p, "CN").filter(|n| !n.is_empty()).unwrap_or(address), MAX_TITLE)
+    one_line(
+        param(p, "CN").filter(|n| !n.is_empty()).unwrap_or(address),
+        MAX_TITLE,
+    )
 }
 
 /// `text` as one line of at most `max` bytes.
@@ -159,7 +170,10 @@ fn one_line(text: &str, max: usize) -> String {
 /// `text` with its lines, without other control characters.
 fn lines(text: &str, max: usize) -> String {
     let text = text.replace("\r\n", "\n");
-    let kept: String = text.chars().filter(|c| !c.is_control() || "\n\t".contains(*c)).collect();
+    let kept: String = text
+        .chars()
+        .filter(|c| !c.is_control() || "\n\t".contains(*c))
+        .collect();
     clip(kept.trim(), max).to_owned()
 }
 
@@ -203,12 +217,17 @@ impl Stamp {
 
     /// The instant, for a wall time without a zone in `here`.
     pub(crate) fn unix(self, here: Zone) -> i64 {
-        self.zone.unwrap_or(here).unix(self.day, self.minute.unwrap_or(0))
+        self.zone
+            .unwrap_or(here)
+            .unix(self.day, self.minute.unwrap_or(0))
     }
 }
 
 fn stamp(p: &Property<'_>, zones: &Zones) -> Option<Stamp> {
-    Stamp::parse(p.val.as_str(), param(p, "TZID").map(|name| zones.zone(name)))
+    Stamp::parse(
+        p.val.as_str(),
+        param(p, "TZID").map(|name| zones.zone(name)),
+    )
 }
 
 /// Signed minutes of a duration (`-PT15M`, `P1DT2H`, `P2W`).
@@ -248,7 +267,11 @@ fn event(c: &Component<'_>, zones: &Zones, untitled: &str) -> Option<Entry> {
     let title = one_line(text("SUMMARY"), MAX_TITLE);
     let mut e = Entry {
         uid: one_line(text("UID"), MAX_UID),
-        title: if title.is_empty() { untitled.to_owned() } else { title },
+        title: if title.is_empty() {
+            untitled.to_owned()
+        } else {
+            title
+        },
         date: date_of(start.day)?,
         start_minute: start.minute.unwrap_or(0),
         duration_minutes: u32::try_from(length(c, start, zones)?).ok()?,
@@ -262,7 +285,11 @@ fn event(c: &Component<'_>, zones: &Zones, untitled: &str) -> Option<Entry> {
         e.zone.clear();
     }
     rule(c, &mut e, zones)?;
-    for p in c.properties.iter().filter(|p| p.name.as_str().eq_ignore_ascii_case("EXDATE")) {
+    for p in c
+        .properties
+        .iter()
+        .filter(|p| p.name.as_str().eq_ignore_ascii_case("EXDATE"))
+    {
         e.skipped.extend(own_days(&e, p, zones));
     }
     e.skipped.sort();
@@ -290,7 +317,12 @@ fn length(c: &Component<'_>, start: Stamp, zones: &Zones) -> Option<i64> {
 
 /// The repetition: `UNTIL` becomes the last day in the event's own zone.
 fn rule(c: &Component<'_>, e: &mut Entry, zones: &Zones) -> Option<()> {
-    let named = |name: &str| c.properties.iter().filter(|p| p.name.as_str() == name).count();
+    let named = |name: &str| {
+        c.properties
+            .iter()
+            .filter(|p| p.name.as_str() == name)
+            .count()
+    };
     if named("RRULE") > 1 || named("EXRULE") > 0 {
         return None;
     }
@@ -332,7 +364,8 @@ fn own_days(e: &Entry, p: &Property<'_>, zones: &Zones) -> Vec<Date> {
     let zone = zone.or_else(|| Zone::named(&e.zone));
     let all = p.val.as_str().split(',').take(MAX_EVENTS);
     let days = all.filter_map(|one| Stamp::parse(one, zone));
-    days.filter_map(|at| date_of(in_own_zone(e, at, zones).0)).collect()
+    days.filter_map(|at| date_of(in_own_zone(e, at, zones).0))
+        .collect()
 }
 
 fn own_day(e: &Entry, p: &Property<'_>, zones: &Zones) -> Option<Date> {
@@ -341,7 +374,10 @@ fn own_day(e: &Entry, p: &Property<'_>, zones: &Zones) -> Option<Date> {
 
 /// The days added by name (`RDATE`), besides the first one and those of the rule.
 fn more_days(c: &Component<'_>, e: &Entry, zones: &Zones) -> Vec<Date> {
-    let added = c.properties.iter().filter(|p| p.name.as_str().eq_ignore_ascii_case("RDATE"));
+    let added = c
+        .properties
+        .iter()
+        .filter(|p| p.name.as_str().eq_ignore_ascii_case("RDATE"));
     let mut days: Vec<Date> = added.flat_map(|p| own_days(e, p, zones)).collect();
     days.sort();
     days.dedup();

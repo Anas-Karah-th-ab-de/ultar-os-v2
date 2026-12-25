@@ -66,12 +66,7 @@ pub fn app_ids(sound: &SoundView) -> Vec<String> {
 }
 
 /// The choice of the output for app `n` of [`app_ids`].
-pub(super) fn app_select(
-    cx: &mut Cx<'_>,
-    row: NodeId,
-    n: usize,
-    app: &str,
-) -> Result<(), UiError> {
+pub(super) fn app_select(cx: &mut Cx<'_>, row: NodeId, n: usize, app: &str) -> Result<(), UiError> {
     let sound = cx.state.status.sound.clone();
     let outputs = sound.outputs.clone().unwrap_or_default();
     let app_name = super::names::app_text(cx.tr, app);

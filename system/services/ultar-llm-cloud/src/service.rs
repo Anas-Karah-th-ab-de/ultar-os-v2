@@ -472,8 +472,7 @@ impl Service for LlmCloud {
             return;
         }
         // (the key of a removed account goes: nobody pays for what they no longer see)
-        if forget_removed(Some(&self.whose.state), &event)
-            || event.topic != AccountFeatures::TOPIC
+        if forget_removed(Some(&self.whose.state), &event) || event.topic != AccountFeatures::TOPIC
         {
             return;
         }

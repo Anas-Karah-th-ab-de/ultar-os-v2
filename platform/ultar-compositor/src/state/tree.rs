@@ -164,9 +164,7 @@ impl State {
                 return Ok((vec![front], Scope::Visible));
             }
             LookAt::Area { output, rect } => {
-                let area = self
-                    .to_layout(output, rect)
-                    .ok_or(LookOutcome::Nothing)?;
+                let area = self.to_layout(output, rect).ok_or(LookOutcome::Nothing)?;
                 let there = |p: &&super::Placed| p.content.intersect(&area).is_some();
                 let found: Vec<_> = scene.iter().rev().filter(there).collect();
                 let seen = found.iter().filter(|p| !self.hidden_from_helper(p));
@@ -205,7 +203,12 @@ impl State {
         let (x, y) = (point(r.x.into(), false), point(r.y.into(), false));
         let right = point(i64::from(r.x) + i64::from(r.width), true); // physical
         let bottom = point(i64::from(r.y) + i64::from(r.height), true);
-        let area = Rect::new(o.x.saturating_add(x), o.y.saturating_add(y), right - x, bottom - y); // physical
+        let area = Rect::new(
+            o.x.saturating_add(x),
+            o.y.saturating_add(y),
+            right - x,
+            bottom - y,
+        ); // physical
         area.intersect(&o.logical_rect())
     }
 
@@ -398,7 +401,11 @@ impl State {
     /// When a look gives up or the screen reader's next tree is due.
     pub(super) fn trees_deadline(&self) -> Option<u64> {
         let trees = &self.session.trees;
-        let until = trees.asked.iter().map(|a| a.until).filter(|&u| u < u64::MAX);
+        let until = trees
+            .asked
+            .iter()
+            .map(|a| a.until)
+            .filter(|&u| u < u64::MAX);
         let waits = trees.asked.iter().any(|a| a.ask == 0);
         let next = trees.reader.as_ref().filter(|_| !waits);
         let next = next.and_then(Reader::due);

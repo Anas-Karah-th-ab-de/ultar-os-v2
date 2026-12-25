@@ -107,7 +107,11 @@ fn the_lock_screen_controls_the_player() {
 /// the player has been silent for its time.
 #[test]
 fn the_player_of_the_person_before_is_gone() {
-    let world = World::new("media-person", POLICY, &["system.mediad", "system.lock", "app.music"]);
+    let world = World::new(
+        "media-person",
+        POLICY,
+        &["system.mediad", "system.lock", "app.music"],
+    );
     world.person_in_front(Some("anna"));
     let policy = world.policy_file();
     let args = ["--policy", policy.to_str().unwrap()];

@@ -71,7 +71,11 @@ pub(super) fn paint(
         let around = (lines.width / p.env().scale + Space::S8.points()).min(width);
         let x = below.x + (below.w - around) / 2.0;
         let ground = p.color(ColorRole::Surface).with_alpha(NAME_GROUND);
-        p.fill(Rect::new(x, below.y, around, height), Some(Radius::Control), ground);
+        p.fill(
+            Rect::new(x, below.y, around, height),
+            Some(Radius::Control),
+            ground,
+        );
     }
     p.text(&lines, below, TextAlign::Center, fg);
 }

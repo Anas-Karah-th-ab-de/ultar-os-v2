@@ -252,7 +252,9 @@ fn a_running_app_gets_its_name_and_symbol_once_the_launcher_knows_it() {
     let named = |t: &Tiles, id: &str, name: &str| t.iter().any(|(i, n, _)| i == id && n == name);
     w.until("the camera", |t| named(t, "org.ultar.camera", "Camera"));
     w.until("the program", |t| named(t, PAINT, "Paint Classic"));
-    w.until("the third", |t| t.iter().any(|(i, ..)| i == "acme.unlisted"));
+    w.until("the third", |t| {
+        t.iter().any(|(i, ..)| i == "acme.unlisted")
+    });
     assert_eq!(w.sign("org.ultar.camera"), Some(IconId::Video));
     let own = w.sign(PAINT);
     assert!(matches!(own, Some(IconId::Own(_))), "{own:?}");

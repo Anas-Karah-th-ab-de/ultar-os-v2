@@ -139,9 +139,8 @@ impl Display {
         let title = title.to_owned();
         self.run(move |comp| {
             let state = &comp.state;
-            let titled = |w: &&Window| {
-                w.mapped && state.surface(w.key).is_some_and(|s| s.title == title)
-            };
+            let titled =
+                |w: &&Window| w.mapped && state.surface(w.key).is_some_and(|s| s.title == title);
             state.windows.iter().find(titled).map(|w| w.id)
         })
     }

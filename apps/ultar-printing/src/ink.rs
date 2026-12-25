@@ -125,7 +125,8 @@ mod tests {
 
     #[test]
     fn every_letter_can_be_copied_ligatures_and_marks_included() {
-        for text in ["first office flow", "السلام عليكم", "لا إله", "كِتَاب"] {
+        for text in ["first office flow", "السلام عليكم", "لا إله", "كِتَاب"]
+        {
             let got = back(text);
             let letters = |s: &str| {
                 let mut l: Vec<char> = s.chars().filter(|c| !c.is_whitespace()).collect();

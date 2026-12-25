@@ -108,7 +108,7 @@ pub enum Restart {
     Never,
     /// Always, and never given up: a crash loop only stretches the pause to the longest
     /// back-off (the lock screen: a session must never stay locked without one, see
-    /// docs/COMPOSITOR.md §8a).
+    /// docs/archiv/COMPOSITOR.md §8a).
     Essential,
     /// Only after a failure, and never given up for good: after a crash loop the device rests
     /// [`crate::unit::DRIVER_REST`], then its driver gets one more try each time (a driver process:

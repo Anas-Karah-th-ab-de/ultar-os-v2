@@ -247,10 +247,7 @@ fn the_hand_of_the_viewer_stays_in_the_window() {
     assert_eq!(presses(&mut app, &mut comp), [true, false]);
     let here = content(&comp, id);
     let pointer = (comp.state.pointer.x, comp.state.pointer.y);
-    assert_eq!(
-        pointer,
-        (f64::from(here.x) + 5.5, f64::from(here.y) + 5.5)
-    );
+    assert_eq!(pointer, (f64::from(here.x) + 5.5, f64::from(here.y) + 5.5));
     // another window comes to lie over the place: the press goes nowhere
     let mut other = Peer::hello_as(&mut comp, APP + 1);
     other.window(&mut comp, 1, BLUE);

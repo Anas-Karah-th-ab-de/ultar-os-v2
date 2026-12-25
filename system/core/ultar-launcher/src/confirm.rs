@@ -259,8 +259,14 @@ mod tests {
     /// The text of `change` with its values, from the catalogue `texts`.
     fn said(change: &Change, texts: &str) -> String {
         let text = change.text();
-        let line = |l: &str| l.strip_prefix(&format!("{} = ", text.key)).map(str::to_owned);
-        let mut said = texts.lines().find_map(line).expect("a text for every question");
+        let line = |l: &str| {
+            l.strip_prefix(&format!("{} = ", text.key))
+                .map(str::to_owned)
+        };
+        let mut said = texts
+            .lines()
+            .find_map(line)
+            .expect("a text for every question");
         for (at, arg) in text.args.iter().enumerate() {
             let ultar_bus::TextArg::Verbatim(value) = arg else {
                 panic!("{arg:?}");
@@ -301,17 +307,36 @@ mod tests {
         for (change, text) in [
             (&install, "Install “Space Game” (acme.game) in version 2.0 "),
             (&widen, "Update “Space Game” (acme.game) to version 2.0."),
-            (&rollback, "Take “Space Game” (acme.game) back to version 2.0,"),
-            (&remove(true), "Remove “Space Game” (acme.game); its data stays."),
-            (&remove(false), "Remove “Space Game” (acme.game) together with its data."),
-            (&share, "Share the folder “Letters” with “Space Game” (acme.game),"),
+            (
+                &rollback,
+                "Take “Space Game” (acme.game) back to version 2.0,",
+            ),
+            (
+                &remove(true),
+                "Remove “Space Game” (acme.game); its data stays.",
+            ),
+            (
+                &remove(false),
+                "Remove “Space Game” (acme.game) together with its data.",
+            ),
+            (
+                &share,
+                "Share the folder “Letters” with “Space Game” (acme.game),",
+            ),
         ] {
             let said = said(change, english);
             assert!(said.starts_with(text), "{said}");
         }
         let german = include_str!("../../ultar-bus/locales/launcher/de.ftl");
         for texts in [ultar_bus::messages::launcher::PART.ar, german] {
-            for change in [&install, &widen, &rollback, &remove(true), &remove(false), &share] {
+            for change in [
+                &install,
+                &widen,
+                &rollback,
+                &remove(true),
+                &remove(false),
+                &share,
+            ] {
                 let said = said(change, texts);
                 let name = said.find("Space Game").expect("the name");
                 assert!(said[name..].contains(" (acme.game)"), "{said}");

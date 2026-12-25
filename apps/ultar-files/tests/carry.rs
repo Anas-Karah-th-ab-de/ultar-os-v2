@@ -103,7 +103,10 @@ fn a_tile_goes_where_it_is_let_go() {
         click(&mut app, c);
         drag_to(&mut app, "a.txt", &Target::Item("Reise".into()));
         assert!(there(&root, "documents/Reise/a.txt") && !there(&root, "documents/a.txt"));
-        assert!(there(&root, "documents/c.txt"), "never the one marked before");
+        assert!(
+            there(&root, "documents/c.txt"),
+            "never the one marked before"
+        );
         // a place of the sidebar: moved; a drive: copied; the trash
         drag_to(&mut app, "b.txt", &Target::Place(2));
         assert!(there(&root, "downloads/b.txt") && !there(&root, "documents/b.txt"));
@@ -248,7 +251,10 @@ fn a_new_tab_begins_on_the_start_page() {
         let name = app.ui.a11y_node(tab).unwrap().name.unwrap();
         name.resolve(app.ui.translator()).into_owned()
     };
-    assert_eq!((said(&app, 0).as_str(), said(&app, 1).as_str()), ("Dokumente", "Start"));
+    assert_eq!(
+        (said(&app, 0).as_str(), said(&app, 1).as_str()),
+        ("Dokumente", "Start")
+    );
     // the first tab still shows its folder
     let first = node(&app, &Target::Tab(0));
     click(&mut app, first);
@@ -287,7 +293,10 @@ fn a_folder_that_somebody_else_changes_is_shown_as_it_is() {
     let time = std::fs::metadata(&folder).unwrap().modified().unwrap();
     std::fs::remove_file(folder.join("a.txt")).unwrap();
     let times = std::fs::FileTimes::new().set_modified(time);
-    std::fs::File::open(&folder).unwrap().set_times(times).unwrap();
+    std::fs::File::open(&folder)
+        .unwrap()
+        .set_times(times)
+        .unwrap();
     until(&mut app, "a.txt", false);
     // nothing changes: nothing is built again
     let builds = app.builds();

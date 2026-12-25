@@ -472,6 +472,8 @@ pub fn text() -> String {
     if let Some(t) = crate::drivers::intel_display::gt::text() {
         s += &format!("intel-gt={t}\n");
         s += &format!("intel-gt-start={}\n", crate::drivers::intel_display::gt_start::text());
+        s += &format!("intel-gt-tabelle={}\n", crate::drivers::intel_display::gt_mem::text());
+        s += &format!("intel-gt-grund={}\n", crate::drivers::intel_display::gt_job::ground_text());
     }
     if let Some(t) = crate::drivers::nvidia_display::text() {
         s += &format!("nvidia-display={t}\n");

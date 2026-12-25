@@ -36,11 +36,13 @@ fn mebibytes(bytes: Option<u64>) -> u64 {
 fn offered(store: &Store, say: &mut dyn FnMut(String)) -> usize {
     let runtime = &store.catalog.runtime;
     let area = runtime.area.as_ref();
-    say(area.map_or("BEREICH: der Dienst antwortet nicht".to_owned(), |a| {
-        let version = if a.installed { &a.version } else { "keiner" };
-        let (windows, android) = (u8::from(a.windows), u8::from(a.android));
-        format!("BEREICH: {version} windows={windows} android={android}")
-    }));
+    say(
+        area.map_or("BEREICH: der Dienst antwortet nicht".to_owned(), |a| {
+            let version = if a.installed { &a.version } else { "keiner" };
+            let (windows, android) = (u8::from(a.windows), u8::from(a.android));
+            format!("BEREICH: {version} windows={windows} android={android}")
+        }),
+    );
     let components = store.catalog.data.as_ref().map(|d| &d.components[..]);
     let components = components.unwrap_or_default();
     for component in components {
@@ -49,7 +51,10 @@ fn offered(store: &Store, say: &mut dyn FnMut(String)) -> usize {
         let version = entry.version.as_deref().unwrap_or("?");
         let size = mebibytes(Some(component.archive.size_archive));
         let state = if installed { "eingebaut" } else { "angeboten" };
-        say(format!("BAUSTEIN {}: {state}, {version}, {size} MiB", entry.id));
+        say(format!(
+            "BAUSTEIN {}: {state}, {version}, {size} MiB",
+            entry.id
+        ));
     }
     components.len()
 }
@@ -91,10 +96,17 @@ pub fn run(backend: &dyn Backend, entry: Option<&str>, say: &mut dyn FnMut(Strin
         }
         _ => {}
     });
-    let installed = store.catalog.runtime.installed.iter().any(|i| i.id == entry);
+    let installed = store
+        .catalog
+        .runtime
+        .installed
+        .iter()
+        .any(|i| i.id == entry);
     match ended {
         Some(Some(reason)) => say(format!("EINBAU {entry}: {reason}")),
-        None => say(format!("EINBAU {entry}: nicht begonnen (unbekannt oder gesperrt)")),
+        None => say(format!(
+            "EINBAU {entry}: nicht begonnen (unbekannt oder gesperrt)"
+        )),
         Some(None) => {}
     }
     if installed {

@@ -68,10 +68,10 @@ fn a_change_must_fit_the_disk_as_it_is() {
     let ext4 = FileSystem::Ext4;
     assert_eq!(plan(create(6 * GIB, GIB, "Musik", ext4)), Ok(4));
     for (start, size) in [
-        (6 * GIB + 512, GIB),    // not aligned
-        (6 * GIB, 63 * MIB),     // too small
-        (6 * GIB, 4 * GIB),      // over the end
-        (GIB, GIB),              // taken
+        (6 * GIB + 512, GIB), // not aligned
+        (6 * GIB, 63 * MIB),  // too small
+        (6 * GIB, 4 * GIB),   // over the end
+        (GIB, GIB),           // taken
         (u64::MAX & !MIB, 2 * GIB),
     ] {
         let wish = create(start, size, "x", ext4);
@@ -83,7 +83,10 @@ fn a_change_must_fit_the_disk_as_it_is() {
     // the start partition goes with the whole disk only
     let (boot, files, free) = (MIB, GIB, 6 * GIB);
     assert_eq!(plan(DiskChange::Delete { start: files }), Ok(2));
-    let no = [(boot, ChangeOutcome::Unsupported), (free, ChangeOutcome::Unknown)];
+    let no = [
+        (boot, ChangeOutcome::Unsupported),
+        (free, ChangeOutcome::Unknown),
+    ];
     for (start, why) in no {
         assert_eq!(plan(DiskChange::Delete { start }), Err(why));
         let name = "neu".to_owned();
@@ -97,7 +100,11 @@ fn a_change_must_fit_the_disk_as_it_is() {
     let grow = |start, size_bytes| plan(DiskChange::Grow { start, size_bytes });
     assert_eq!(grow(files, 4 * GIB), Ok(3));
     assert_eq!(grow(files, 2 * GIB), Ok(3));
-    assert_eq!(grow(files, GIB + MIB), Err(ChangeOutcome::Invalid), "too little");
+    assert_eq!(
+        grow(files, GIB + MIB),
+        Err(ChangeOutcome::Invalid),
+        "too little"
+    );
     assert_eq!(grow(files, 4 * GIB + MIB), Err(ChangeOutcome::Invalid));
     assert_eq!(grow(5 * GIB, 6 * GIB), Err(ChangeOutcome::Unsupported));
     assert_eq!(plan(DiskChange::NewTable), Ok(0));
@@ -115,7 +122,10 @@ fn a_disk_without_a_gpt_gets_only_a_new_table() {
         assert_eq!(plan(DiskChange::Erase { way }), Ok(0));
         // it cannot do that itself
         let way = EraseWay::Key;
-        assert_eq!(plan(DiskChange::Erase { way }), Err(ChangeOutcome::Unsupported));
+        assert_eq!(
+            plan(DiskChange::Erase { way }),
+            Err(ChangeOutcome::Unsupported)
+        );
     }
 }
 
@@ -141,7 +151,10 @@ fn the_question_names_the_disk_the_partition_and_what_happens() {
     look.disk.removable = true;
     let way = EraseWay::Overwrite;
     let (key, said) = values(&look, DiskChange::Erase { way });
-    assert_eq!((key.as_str(), said.as_str()), (CONFIRM_OVERWRITE, "USB|10 GB"));
+    assert_eq!(
+        (key.as_str(), said.as_str()),
+        (CONFIRM_OVERWRITE, "USB|10 GB")
+    );
     let way = EraseWay::Blocks;
     assert_eq!(values(&look, DiskChange::Erase { way }).0, CONFIRM_ERASE);
 }

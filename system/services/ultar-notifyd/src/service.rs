@@ -161,17 +161,23 @@ impl NotifyService {
     ) -> Result<(u64, bool), ErrorCode> {
         let now = (self.clock)();
         let taken = match self.rules.verdict(sender, &post, now) {
-            Some(v) => self.notes.post(sender, post, v.show, now).map(|(posted, gone)| {
-                bus.publish(&posted);
-                for id in gone {
-                    bus.publish(&Dismissed { id });
-                }
-                if v.sound {
-                    self.sound(now, bus);
-                }
-                (posted.id, true)
-            }),
-            None => self.notes.unwanted(sender, &post, now).map(|id| (id, false)),
+            Some(v) => self
+                .notes
+                .post(sender, post, v.show, now)
+                .map(|(posted, gone)| {
+                    bus.publish(&posted);
+                    for id in gone {
+                        bus.publish(&Dismissed { id });
+                    }
+                    if v.sound {
+                        self.sound(now, bus);
+                    }
+                    (posted.id, true)
+                }),
+            None => self
+                .notes
+                .unwanted(sender, &post, now)
+                .map(|id| (id, false)),
         };
         taken.map_err(|e| {
             let (word, code) = match e {
@@ -268,11 +274,7 @@ impl Service for NotifyService {
 
     fn subscriptions(&self) -> Vec<&'static str> {
         let of_person = [SessionState::TOPIC, Changed::TOPIC, PersonValues::TOPIC];
-        let more = [
-            NoteRemote::TOPIC,
-            LockStatus::TOPIC,
-            RemovedAccounts::TOPIC,
-        ];
+        let more = [NoteRemote::TOPIC, LockStatus::TOPIC, RemovedAccounts::TOPIC];
         [&of_person[..], &more].concat()
     }
 

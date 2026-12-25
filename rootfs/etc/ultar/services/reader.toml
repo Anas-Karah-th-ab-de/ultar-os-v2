@@ -1,4 +1,4 @@
-# The screen reader (docs/integration/ultar-reader.md, OFFEN-PLAN 1.5, 1.9): speaks the texts and
+# The screen reader (docs/archiv/integration/ultar-reader.md, OFFEN-PLAN 1.5, 1.9): speaks the texts and
 # controls of whatever has the keys – windows, system dialogs, the lock screen. The compositor
 # tells it their operating trees (right ui.screen-reader for this user only,
 # compositor-rights.toml); it speaks through its own stream socket at the sound server with the

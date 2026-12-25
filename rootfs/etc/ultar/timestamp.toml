@@ -1,4 +1,4 @@
-# Zeitstempel für digitale Signaturen (RFC 3161, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3).
+# Zeitstempel für digitale Signaturen (RFC 3161, docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3).
 # Ausgeliefert ohne Anbieter: Signaturen tragen dann keinen Zeitstempel, und es wird nirgends angefragt.
 #
 # url:       Adresse, an die Anfragen gehen (http:// oder https://; die Antwort ist selbst signiert). Der

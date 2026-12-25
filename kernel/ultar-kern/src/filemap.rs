@@ -1,4 +1,4 @@
-//! Mappings of files (docs/integration/kern-wine.md): while any process maps a file shared, the file has one
+//! Mappings of files (docs/archiv/integration/kern-wine.md): while any process maps a file shared, the file has one
 //! memory object; every mapping (in any process) maps its pages, so a write through one mapping is seen by
 //! every other mapping and by `read`, and `write` reaches the mappings.
 //!

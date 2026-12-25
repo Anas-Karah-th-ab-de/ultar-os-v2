@@ -68,9 +68,8 @@ impl Watch {
 
 /// The checks; `method`: `peap`, `ttls` or `tls`.
 pub fn check(run: &Run, admin: &Client, dir: &Path, method: &str) -> Result<(), String> {
-    let text = |name: &str| {
-        std::fs::read_to_string(dir.join(name)).map_err(|e| format!("{name}: {e}"))
-    };
+    let text =
+        |name: &str| std::fs::read_to_string(dir.join(name)).map_err(|e| format!("{name}: {e}"));
     let settings = run.client("app.settings")?;
     let states = settings.subscribe().map_err(|e| e.to_string())?;
     let mut w = Watch { states, settings };
@@ -93,9 +92,15 @@ pub fn check(run: &Run, admin: &Client, dir: &Path, method: &str) -> Result<(), 
         authority: Some(text("other.pem")?),
         ..right.clone()
     };
-    w.try_with("a stranger's server", stranger, failed(SignInProblem::Untrusted))?;
+    w.try_with(
+        "a stranger's server",
+        stranger,
+        failed(SignInProblem::Untrusted),
+    )?;
     // the service that spoke TLS with it woke up, and runs as its file says: no right, no network
-    let eapd = running(admin).into_iter().find(|(name, _, _)| name == "eapd");
+    let eapd = running(admin)
+        .into_iter()
+        .find(|(name, _, _)| name == "eapd");
     println!("KABEL: {:?}", eapd.ok_or("eapd does not run")?);
     rechte::now(admin)?;
     let elsewhere = SignIn {

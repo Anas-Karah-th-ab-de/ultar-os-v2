@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# IOMMU fault injection in QEMU (emulated VT-d with caching mode; docs/integration/iommu.md V2b, V3):
+# IOMMU fault injection in QEMU (emulated VT-d with caching mode; docs/archiv/integration/iommu.md V2b, V3):
 #  - queued invalidation: the unit (ECAP.QI) is invalidated through the descriptor queue, every
 #    check below runs over it (units of VT-d version 6 and later have nothing else);
 #  - interrupt remapping (plan 4.2): on, compatibility format blocked; two more starts: virtio-rng
@@ -21,7 +21,7 @@
 #    mastering (virtio-rng, stopped until the next start);
 #  - teardown: geraetetest unbinds and binds the e1000 twice - its buffers go back through the IOMMU
 #    (the pages of its domain stay at the count of one binding, nothing is kept);
-#  - no VT-d (plan 4.1, docs/integration/iommu.md "Ohne VT-d"): QEMU without intel-iommu and with
+#  - no VT-d (plan 4.1, docs/archiv/integration/iommu.md "Ohne VT-d"): QEMU without intel-iommu and with
 #    the CPU's hypervisor bit cleared stands for real hardware - no PCI driver binds and the bus
 #    mastering the firmware left on goes off; `ohne-vtd-erlauben` in \ultar\dma-schutz lets the
 #    drivers bind; `streng` locks a virtual machine too. An AMD IOMMU (AMD-Vi, plan 4.3) is

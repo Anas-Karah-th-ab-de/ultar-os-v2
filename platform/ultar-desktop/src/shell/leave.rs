@@ -1,4 +1,4 @@
-//! Signing out and switching users (`docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6): one
+//! Signing out and switching users (`docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6): one
 //! person at a time, so the apps of whoever leaves end. The shell names the open ones and asks
 //! first; with none open it happens at once. The session service locks the screen, gives every
 //! app its time to save and lets the next person sign in.

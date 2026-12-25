@@ -1,4 +1,4 @@
-//! Language packs through the launcher (UI plan §3.6, `docs/integration/sprachpakete.md`): a
+//! Language packs through the launcher (UI plan §3.6, `docs/archiv/integration/sprachpakete.md`): a
 //! package of kind `locale` from the Store or a USB stick is unpacked into
 //! `<locales_root>/<tag>/` (`[paths] locales_root`, on the system `/data/ultar/locales`), where
 //! every program reads it at run time – the shell and Settings without a restart. It is listed

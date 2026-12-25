@@ -1,4 +1,4 @@
-//! Programs that know only X11 (OFFEN-PLAN 3.21, `docs/integration/ultar-wayland.md` "X11 programs").
+//! Programs that know only X11 (OFFEN-PLAN 3.21, `docs/archiv/integration/ultar-wayland.md` "X11 programs").
 //!
 //! The bridge listens as an X display of the cell ([`display`]); the first program that connects
 //! starts `Xwayland` of the Linux area, for this cell alone. The server is one more Wayland client

@@ -2,10 +2,10 @@
 //! the radio switches, and the sign-in at a cable ([`crate::cable`]).
 
 use super::{outcome, NetService, FIXED6, RADIOS};
-use crate::hotspot::air;
-use crate::wifi::{roam, Command};
 use crate::cable::{CableSide, Wire};
+use crate::hotspot::air;
 use crate::sign_in::OverBus;
+use crate::wifi::{roam, Command};
 use crate::{chip, ipv6, time};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

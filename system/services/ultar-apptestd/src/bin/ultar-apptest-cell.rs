@@ -20,11 +20,21 @@ fn check() -> ExitCode {
     let net = std::net::TcpStream::connect(("127.0.0.1", 9)).map_err(|e| e.kind());
     let me = std::env::args_os().next().unwrap_or_default();
     let mut again = std::process::Command::new(me);
-    let program = again.stdin(std::process::Stdio::null()).status().map_err(|e| e.kind());
+    let program = again
+        .stdin(std::process::Stdio::null())
+        .status()
+        .map_err(|e| e.kind());
     println!("rights {rights:?} net {net:?} program {program:?}");
     let closed = matches!(net, Err(std::io::ErrorKind::PermissionDenied));
     let bare = rights.is_ok_and(|left| left == 0);
-    println!("{}", if closed && bare { "apptest-cell: closed" } else { "apptest-cell: OPEN" });
+    println!(
+        "{}",
+        if closed && bare {
+            "apptest-cell: closed"
+        } else {
+            "apptest-cell: OPEN"
+        }
+    );
     ExitCode::from(u8::from(!(closed && bare)))
 }
 

@@ -1,7 +1,7 @@
 //! Contract of the session service: who is signed in on the seat, who is in front,
 //! signing out and switching users.
 //!
-//! One person at a time (`docs/architecture/adr-personen.md`). The sign-in screen (lock
+//! One person at a time (`docs/archiv/architecture/adr-personen.md`). The sign-in screen (lock
 //! screen) checks the password with the authentication service and then reports the person
 //! with [`SignedIn`]; nobody else may. While somebody's session is in front only that person
 //! comes back to it ([`SessionOutcome::Occupied`] for everybody else). Signing out

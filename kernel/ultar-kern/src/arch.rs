@@ -315,7 +315,7 @@ pub fn cpu_name(out: &mut [u8; 48]) -> &str {
 }
 
 /// Neustart über den Reset-Port des Chipsatzes (Rückfall, wenn die Firmware nicht mag)
-#[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+#[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 pub fn reboot_hw() -> ! {
     // SAFETY: 0xCF9 (chipset reset control) and 0x64 command 0xFE (8042 pulse reset) restart the
     // machine; that is the purpose of this function and nothing after it needs memory.

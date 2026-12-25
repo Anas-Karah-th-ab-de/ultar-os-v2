@@ -76,14 +76,19 @@ fn ink_made_twice_as_large_is_drawn_twice_as_large() {
 #[test]
 fn a_note_keeps_its_size_and_its_window_goes_along() {
     let mut objects = page_doc("/Annots [5 0 R 6 0 R] ");
-    objects.push("<< /Type /Annot /Subtype /Text /Contents (hi) /Popup 6 0 R /Rect [20 90 40 110] /F 28 >>");
+    objects.push(
+        "<< /Type /Annot /Subtype /Text /Contents (hi) /Popup 6 0 R /Rect [20 90 40 110] /F 28 >>",
+    );
     objects.push("<< /Type /Annot /Subtype /Popup /Parent 5 0 R /Rect [50 50 150 110] >>");
     let base = classic(&objects);
     let piece = marks_of(&base).pieces.remove(0);
     assert!(piece.kind == PieceKind::Note && !piece.resizable());
     // a box of another size only says where its upper left corner is
     let out = place(&base, &piece, [60.0, 10.0, 160.0, 130.0]).expect("placed");
-    assert!(near(marks_of(&out).notes[0].rect, [60.0, 110.0, 80.0, 130.0]));
+    assert!(near(
+        marks_of(&out).notes[0].rect,
+        [60.0, 110.0, 80.0, 130.0]
+    ));
     let text = String::from_utf8_lossy(&out[base.len()..]).into_owned();
     assert!(text.contains("/Rect [90 70 190 130]"), "{text}");
 }
@@ -105,9 +110,11 @@ fn other_programs_shapes_move_and_what_belongs_to_the_page_does_not() {
     objects.push("<< /Type /Annot /Subtype /Line /L [30 30 80 60] /RD [2 2 2 2] /Rect [28 28 82 62] /AP << /N 6 0 R >> >>");
     objects.push("<< /Type /XObject /Subtype /Form /BBox [28 28 82 62] /Length 23 >>\nstream\n4 w 30 30 m 80 60 l S \nendstream");
     objects.push("<< /Type /Annot /Subtype /Square /Rect [100 100 120 120] >>");
-    objects.push("<< /Type /Annot /Subtype /Stamp /F 128 /Rect [100 10 120 30] /AP << /N 6 0 R >> >>");
+    objects
+        .push("<< /Type /Annot /Subtype /Stamp /F 128 /Rect [100 10 120 30] /AP << /N 6 0 R >> >>");
     objects.push("<< /Type /Annot /Subtype /Link /Rect [100 40 120 60] >>");
-    objects.push("<< /Type /Annot /Subtype /Stamp /F 2 /Rect [100 10 120 30] /AP << /N 6 0 R >> >>");
+    objects
+        .push("<< /Type /Annot /Subtype /Stamp /F 2 /Rect [100 10 120 30] /AP << /N 6 0 R >> >>");
     let base = classic(&objects);
     // without an appearance, locked, a link, hidden: not offered
     let pieces = marks_of(&base).pieces;
@@ -135,7 +142,8 @@ fn other_programs_shapes_move_and_what_belongs_to_the_page_does_not() {
 fn an_annotation_with_unreadable_points_is_left_alone() {
     let mut objects = page_doc("/Annots [5 0 R] ");
     objects.push("<< /Type /Annot /Subtype /Ink /InkList [[10 20 (x) 40]] /Rect [10 20 30 40] /AP << /N 6 0 R >> >>");
-    objects.push("<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Length 0 >>\nstream\n\nendstream");
+    objects
+        .push("<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Length 0 >>\nstream\n\nendstream");
     let base = classic(&objects);
     let piece = marks_of(&base).pieces.remove(0);
     assert_eq!(

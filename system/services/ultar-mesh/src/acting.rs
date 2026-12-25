@@ -66,7 +66,8 @@ impl MeshService {
         };
         match self.runtime.node.act(&act.device, &act.text) {
             Some((id, effects)) => {
-                self.acting.insert(id, Awaited::new(request, act.device, ACT_TIME));
+                self.acting
+                    .insert(id, Awaited::new(request, act.device, ACT_TIME));
                 self.act(effects, bus);
             }
             None => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The brightness of a monitor on its way from a program to DDC/CI and back (OFFEN-PLAN 4.15, docs/integration/intel-display.md):
+# The brightness of a monitor on its way from a program to DDC/CI and back (OFFEN-PLAN 4.15, docs/archiv/integration/intel-display.md):
 # QEMU has no monitor that speaks DDC/CI, so a test kernel puts one made of memory behind the screen (`testfehler schirm`, at 30
 # of 100). A program finds none before; after it, it reads 300 permille, sets 750, hears the monitor say so, puts 300 back;
 # /proc/ultar/anzeige names the value. The wires themselves: cargo test in drivers/kernel/intel-display; a real monitor:

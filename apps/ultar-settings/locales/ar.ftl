@@ -491,7 +491,7 @@ app.settings.status.sound.output = المخرج
 app.settings.status.sound.volume = مستوى الصوت
 app.settings.status.sound.muted = كتم الصوت
 
-## الإعدادات › الترابط (docs/ui/mesh.md)
+## الإعدادات › الترابط (docs/archiv/ui/mesh.md)
 app.settings.mesh.unavailable = الترابط غير متاح
 app.settings.mesh.toggle.sub = أجهزتك تجد بعضها وتنقل العمل بينها. لا يصل شيء دون موافقتك.
 app.settings.mesh.off = الترابط متوقّف: لا منفذ مفتوح ولا يرى هذا الجهازَ أيُّ جهاز. الأجهزة المقترنة تبقى مقترنة.
@@ -603,7 +603,7 @@ app.settings.mesh.label.control = التحكّم
 app.settings.mesh.label.compute = قدرة الحساب
 app.settings.mesh.label.model = نموذج المساعد
 
-## الإعدادات › المساعد: النموذج السحابي (docs/integration/ultar-llm-cloud.md)
+## الإعدادات › المساعد: النموذج السحابي (docs/archiv/integration/ultar-llm-cloud.md)
 app.settings.cloud.title = النموذج السحابي، كخيار أخير
 app.settings.cloud.sub = يُستعمل فقط ما دام لا هذا الجهاز ولا جهاز مقترن يملك نموذجًا لغويًا. بمفتاحك الخاص وعلى حسابك.
 app.settings.cloud.leaves = يُرسَل طلبك وقائمة أدوات المساعد إلى المزوّد
@@ -739,7 +739,7 @@ app.settings.voice.test.missed = لم تُسمع
 app.settings.voice.test.button = اختبار
 app.settings.voice.privacy = ما يبقى على الجهاز
 app.settings.voice.privacy.sub = لا يُسجَّل شيء قبل كلمة التنبيه. يُحلَّل الكلام على هذا الجهاز ولا يُخزَّن؛ تبقى كلماتك المدرَّبة فقط.
-## الإعدادات › تطبيقات من أنظمة أخرى (docs/FREMD-APPS.md)
+## الإعدادات › تطبيقات من أنظمة أخرى (docs/archiv/FREMD-APPS.md)
 app.settings.area.foreign = تطبيقات من أنظمة أخرى
 app.settings.foreign.intro = تعمل برامج لينكس هنا، كلٌّ في خلية معزولة خاصة به. لم تفحص KM Code Craft أيّاً منها.
 app.settings.foreign.unavailable = خدمة التطبيقات من الأنظمة الأخرى لا تجيب

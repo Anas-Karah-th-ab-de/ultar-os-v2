@@ -175,7 +175,11 @@ fn a_video_call_answered_elsewhere_keeps_the_phones_camera_off() {
     });
     let done: Vec<&str> = (r.line.commands().iter())
         .filter_map(|c| match c {
-            Command::Media(_, m) => Some(if m.camera_on { "camera on" } else { "camera off" }),
+            Command::Media(_, m) => Some(if m.camera_on {
+                "camera on"
+            } else {
+                "camera off"
+            }),
             Command::Answer(_) => Some("answer"),
             _ => None,
         })

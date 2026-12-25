@@ -72,7 +72,10 @@ impl InTheAir {
 /// The network's name when the person gave none: this device's, told apart by its card.
 fn name(card: &Interface) -> String {
     let end = card.mac.as_deref().unwrap_or_default().replace(':', "");
-    let end = end.get(end.len().saturating_sub(4)..).unwrap_or_default().to_uppercase();
+    let end = end
+        .get(end.len().saturating_sub(4)..)
+        .unwrap_or_default()
+        .to_uppercase();
     format!("Ultar {end}").trim_end().to_owned()
 }
 
@@ -142,10 +145,18 @@ impl Sharing {
         }
         let mine = match share_of(card) {
             Share::No => None,
-            _ => card.ipv4.as_ref().and_then(|v| v.address.as_deref()).and_then(subnet::parse),
+            _ => card
+                .ipv4
+                .as_ref()
+                .and_then(|v| v.address.as_deref())
+                .and_then(subnet::parse),
         };
         let around = s.around(&card.name);
-        let clash = |a| around.iter().any(|t| subnet::clash(*t, (a, subnet::PREFIX)));
+        let clash = |a| {
+            around
+                .iter()
+                .any(|t| subnet::clash(*t, (a, subnet::PREFIX)))
+        };
         let address = match mine.map(|m| m.0).filter(|a| subnet::ours(*a) && !clash(*a)) {
             Some(a) => a,
             None => match self.settle(card, s) {

@@ -31,14 +31,14 @@ const ADDR: u64 = 0x000f_ffff_ffff_f000;
 /// Fenster für fest gebundene Benutzerprogramme
 pub const USER_LOW: u64 = 0x40_0000;
 pub const USER_LOW_END: u64 = 0x1000_0000;
-/// Second low window, for Windows programs (docs/integration/kern-wine.md): Wine's preloader is linked at
+/// Second low window, for Windows programs (docs/archiv/integration/kern-wine.md): Wine's preloader is linked at
 /// 0x7d40_0000 and every Windows program expects the shared user data page at 0x7ffe_0000. The kernel
 /// takes no memory from this range (mem.rs); it is open only when the firmware map holds nothing but free
 /// memory or nothing at all there (see `set_win_window`).
 pub const WIN_LOW: u64 = 0x7c00_0000;
 pub const WIN_END: u64 = 0x8000_0000;
 /// Third low window, for programs that keep their memory below 2 GiB (`MAP_32BIT`: the Android
-/// runtime reserves its heap twice there, docs/integration/ultar-foreign.md). It costs the kernel
+/// runtime reserves its heap twice there, docs/archiv/integration/ultar-foreign.md). It costs the kernel
 /// 1 GiB of memory it never uses, so it is open only on a machine with 4 GiB or more and only when
 /// the firmware map holds nothing but free memory there (mem.rs `usable_regions`).
 pub const BIG_LOW: u64 = 0x1000_0000;

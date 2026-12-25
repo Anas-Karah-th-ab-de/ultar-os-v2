@@ -94,7 +94,10 @@ mod tests {
                 main: true,
             }],
         };
-        assert_eq!(decode::<WifiCards>(&encode(&cards).unwrap()).unwrap(), cards);
+        assert_eq!(
+            decode::<WifiCards>(&encode(&cards).unwrap()).unwrap(),
+            cards
+        );
         assert_eq!(WifiCards::TOPIC, "net.wifi_cards");
         let r = RatesReply {
             rates: vec![NetworkRate {

@@ -1,5 +1,5 @@
 //! `/dev/ultar/pci`: the device handle – one PCI device driven from a process instead of from
-//! ring 0 (SECURITY-AUDIT V-07, ADR `docs/architecture/adr-treiber-benutzermodus.md`).
+//! ring 0 (SECURITY-AUDIT V-07, ADR `docs/archiv/architecture/adr-treiber-benutzermodus.md`).
 //!
 //! The kernel keeps what a driver process must not do itself: enumeration, the IOMMU domain of the
 //! device, the interrupt vectors and their remapping entries, the configuration space and the
@@ -119,7 +119,7 @@ mod abbau;
 mod reset;
 pub use reset::by_force;
 mod sturm;
-pub use sturm::{dma_fehler, dma_stopped, dma_sturm, falsche_domaene, first_bound, holds, take_back};
+pub use sturm::{dma_fehler, dma_stopped, dma_sturm, falsche_domaene, first_bound, holds, process, take_back};
 mod haenger;
 pub use haenger::watch;
 pub mod einspeisen;

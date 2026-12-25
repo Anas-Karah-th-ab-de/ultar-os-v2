@@ -546,10 +546,7 @@ mod tests {
 
     #[test]
     fn a_finger_swipes_as_the_pointer_does() {
-        let up_the_screen = [
-            (down(4, 100.0, 500.0), false),
-            (up(4, 104.0, 300.0), false),
-        ];
+        let up_the_screen = [(down(4, 100.0, 500.0), false), (up(4, 104.0, 300.0), false)];
         assert_eq!(swipes(&up_the_screen), [(4.0, -200.0)]);
         let a_tap = [(down(4, 100.0, 500.0), false), (up(4, 104.0, 495.0), false)];
         assert_eq!(swipes(&a_tap), []);

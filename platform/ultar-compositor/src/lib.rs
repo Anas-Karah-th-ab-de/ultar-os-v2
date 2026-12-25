@@ -10,7 +10,7 @@
 //! a headless backend. Title bars are drawn by the compositor with the
 //! toolkit's tokens (buttons at the end, mirrored in Arabic).
 //!
-//! Design, security model and kernel gaps: `docs/COMPOSITOR.md`.
+//! Design, security model and kernel gaps: `docs/archiv/COMPOSITOR.md`.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]

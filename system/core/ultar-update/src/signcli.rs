@@ -17,7 +17,7 @@ use std::path::Path;
 use ultar_i18n::{Arg, Translator};
 
 /// `--key`: a secret key file, or `ext:<name>` – a key of the signer program in `ULTAR_SIGNER`
-/// (AWS KMS in the GitHub delivery; docs/integration/delivery.md). Nothing of the secret passes here.
+/// (AWS KMS in the GitHub delivery; docs/archiv/integration/delivery.md). Nothing of the secret passes here.
 fn signing_key(spec: &str) -> Result<ultar_signer::Ed25519Key, UpdateError> {
     ultar_signer::Ed25519Key::open(spec, |path| read_secret_file(Path::new(path)))
         .map_err(|e| UpdateError::Io(std::io::Error::other(e)))

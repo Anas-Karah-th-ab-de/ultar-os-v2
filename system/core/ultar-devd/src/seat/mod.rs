@@ -15,7 +15,7 @@
 //! bus and reads only `/sys` and its configuration.
 //!
 //! Kernels differ: Linux and the Ultar kernel (since the compositor gap round,
-//! `docs/integration/kernel-compositor-gaps.md`) keep owner and mode of device
+//! `docs/archiv/integration/kernel-compositor-gaps.md`) keep owner and mode of device
 //! nodes; older Ultar kernels refused `chown`/`chmod` below `/dev` and gated
 //! the nodes by the right `raw_device` only. Which one runs is detected from
 //! the result of the change, never assumed, and written to the state file

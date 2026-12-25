@@ -303,7 +303,10 @@ impl BarApp {
     /// Its window that opened behind the one in use and that nobody has turned to yet (the
     /// newest, when several wait).
     pub fn waiting(&self) -> Option<&ShellWindow> {
-        self.windows.iter().filter(|w| w.waiting).max_by_key(|w| w.id)
+        self.windows
+            .iter()
+            .filter(|w| w.waiting)
+            .max_by_key(|w| w.id)
     }
 }
 
@@ -556,7 +559,15 @@ mod tests {
     fn a_running_app_shows_its_own_symbol_before_the_launcher_listed_it() {
         // G1, 24.12.2026: the launcher's list came too early; every app that ran without being
         // pinned had the grid as its symbol and its window's title as its name
-        let run = ["camera", "images", "pdf", "disks", "tasks", "manual", "office-suite"];
+        let run = [
+            "camera",
+            "images",
+            "pdf",
+            "disks",
+            "tasks",
+            "manual",
+            "office-suite",
+        ];
         let windows: Vec<ShellWindow> = (1..)
             .zip(run)
             .map(|(i, id)| win(i, &format!("org.ultar.{id}"), false))
@@ -564,7 +575,11 @@ mod tests {
             .collect();
         let tiles = bar_apps(&[], &base_apps(), &windows);
         let mut icons: Vec<IconId> = tiles.iter().map(|t| t.app.icon).collect();
-        assert_eq!(icons.pop(), Some(IconId::Apps), "nothing is known about this one");
+        assert_eq!(
+            icons.pop(),
+            Some(IconId::Apps),
+            "nothing is known about this one"
+        );
         assert_eq!(icons.last(), Some(&IconId::Windows));
         assert!(!icons.contains(&IconId::Apps), "{icons:?}");
         let names: std::collections::HashSet<&str> = icons.iter().map(|i| i.name()).collect();

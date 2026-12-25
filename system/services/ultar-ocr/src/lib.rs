@@ -98,7 +98,8 @@ impl Engine {
         strip: Strip,
         mut marks: Vec<read::Mark>,
     ) -> TractResult<Vec<read::Mark>> {
-        let holes = numbers::holes(&marks, strip.w / strip.h.max(1.0));
+        let length = strip.w / strip.h.max(1.0);
+        let holes = numbers::holes(&marks, length);
         let Some(latin) = self.latin.as_mut().filter(|_| !holes.is_empty()) else {
             return Ok(marks);
         };
@@ -118,7 +119,7 @@ impl Engine {
                     better(&mut best, hole.number(&numbers::placed(read, part)));
                 }
             }
-            marks = numbers::put(marks, hole, best);
+            marks = numbers::put(marks, hole, best, length);
         }
         Ok(marks)
     }
@@ -146,11 +147,7 @@ impl Engine {
 
     /// Whether the page is upside down: its longest lines are read with little certainty, and from
     /// the other end with much more.
-    fn upside_down(
-        &mut self,
-        picture: &Picture,
-        read: &[(Strip, Reading)],
-    ) -> TractResult<bool> {
+    fn upside_down(&mut self, picture: &Picture, read: &[(Strip, Reading)]) -> TractResult<bool> {
         let mut longest: Vec<&(Strip, Reading)> = read.iter().collect();
         longest.sort_by(|a, b| b.0.w.total_cmp(&a.0.w));
         longest.truncate(ASKED);
@@ -168,7 +165,7 @@ impl Engine {
 
     /// The lines of text of `picture`, from the top down as the page lies.
     pub fn recognize(&mut self, picture: &Picture) -> TractResult<Vec<Line>> {
-        let (strips, page) = self.finder.find(picture)?;
+        let (strips, mut page) = self.finder.find(picture)?;
         let mut read = Vec::with_capacity(strips.len());
         for strip in strips {
             read.push((strip, self.read(picture, strip)?));
@@ -178,12 +175,46 @@ impl Engine {
                 *strip = strip.flipped();
                 *reading = self.read(picture, *strip)?;
             }
-            read = lay::in_order(read, page + std::f32::consts::PI, |(strip, _)| *strip);
+            page += std::f32::consts::PI;
         }
-        let sure = |(_, (text, sure)): &(Strip, Reading)| *sure >= MIN_SURE && !text.trim().is_empty();
-        let read = read.into_iter().filter(sure);
-        Ok(read
-            .map(|(strip, (text, sure))| Line { text, strip, sure })
-            .collect())
+        read.retain(|(_, (text, sure))| *sure >= MIN_SURE && !text.trim().is_empty());
+        let right = from_the_right(&read);
+        let read = lay::in_order(read, page, right, |(strip, _)| *strip);
+        let line = |(strip, (text, sure))| Line { text, strip, sure };
+        Ok(read.into_iter().map(line).collect())
+    }
+}
+
+/// Whether the page is written from the right: more of its lines Arabic than Latin.
+fn from_the_right(read: &[(Strip, Reading)]) -> bool {
+    let side = |(_, (text, _)): &(Strip, Reading)| match text.chars().any(read::arabic_letter) {
+        true => Some(1i32),
+        false => text.chars().any(char::is_alphabetic).then_some(-1),
+    };
+    read.iter().filter_map(side).sum::<i32>() > 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_belongs_to_the_side_most_of_its_lines_begin_on() {
+        let strip = Strip::upright(Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 9.0,
+            h: 1.0,
+        });
+        let page = |lines: &[&str]| -> Vec<(Strip, Reading)> {
+            let read = |text: &&str| (strip, ((*text).to_owned(), 0.9));
+            lines.iter().map(read).collect()
+        };
+        assert!(from_the_right(&page(&[
+            "\u{627}\u{644}\u{627}\u{633}\u{645}",
+            "19,90"
+        ])));
+        assert!(!from_the_right(&page(&["Name", "19,90"])));
+        assert!(!from_the_right(&page(&["\u{634}\u{627}\u{64a}", "Tea"])));
     }
 }

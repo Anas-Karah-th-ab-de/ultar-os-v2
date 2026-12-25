@@ -72,7 +72,10 @@ impl AppPlace {
         let free = match self.spot {
             Spot::Free { x, y, w, h } => {
                 let at = -FAR..=FAR;
-                at.contains(&x) && at.contains(&y) && (1..=FAR).contains(&w) && (1..=FAR).contains(&h)
+                at.contains(&x)
+                    && at.contains(&y)
+                    && (1..=FAR).contains(&w)
+                    && (1..=FAR).contains(&h)
             }
             _ => true,
         };
@@ -132,7 +135,12 @@ mod tests {
     fn free(x: i16, w: i16) -> AppPlace {
         AppPlace {
             app: "files".into(),
-            spot: Spot::Free { x, y: 0, w, h: WHOLE },
+            spot: Spot::Free {
+                x,
+                y: 0,
+                w,
+                h: WHOLE,
+            },
             display: 1,
             workspace: EVERY_WORKSPACE,
         }
@@ -148,7 +156,10 @@ mod tests {
         let reply = PlacesReply {
             windows: windows.clone(),
         };
-        assert_eq!(decode::<PlacesReply>(&encode(&reply).unwrap()).unwrap(), reply);
+        assert_eq!(
+            decode::<PlacesReply>(&encode(&reply).unwrap()).unwrap(),
+            reply
+        );
         let ask = Arrange { windows };
         assert_eq!(decode::<Arrange>(&encode(&ask).unwrap()).unwrap(), ask);
         assert_eq!((Places::SERVICE, Places::METHOD), ("shell", "places"));

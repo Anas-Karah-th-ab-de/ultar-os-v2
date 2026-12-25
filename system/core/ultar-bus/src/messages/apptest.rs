@@ -1,5 +1,5 @@
 //! Contract of the test mode for one's own applications (`ultar-apptestd`, OFFEN-PLAN 5.16,
-//! `docs/integration/ultar-prueffreigabe.md`).
+//! `docs/archiv/integration/ultar-prueffreigabe.md`).
 //!
 //! [`StartTest`] names the applications. The service looks up where their names lead and shows an
 //! administrator exactly that in the system dialog – names, addresses, ports, pace, number, time;

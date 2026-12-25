@@ -1,4 +1,4 @@
-//! Whose calls these are (`docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6). The lines are the
+//! Whose calls these are (`docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6). The lines are the
 //! device's and ring for whoever is there. The list of calls, the blocked numbers and how calls
 //! ring belong to the person in front: they lie in a folder of their own below the service's
 //! (`people/<account>`), and the first person in front keeps what the device had before. While
@@ -30,7 +30,11 @@ pub(super) struct Whose {
 /// The numbers that anybody here blocked.
 fn blocked_by_anybody(state: &Path) -> Vec<String> {
     let people = std::fs::read_dir(state.join(person::PEOPLE));
-    let logs = people.into_iter().flatten().flatten().map(|p| p.path().join(LOG));
+    let logs = people
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|p| p.path().join(LOG));
     let stored = logs.filter_map(|log| logstore::load(&log).ok());
     stored.flat_map(|s| s.blocked).collect()
 }

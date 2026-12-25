@@ -467,7 +467,10 @@ fn fingers_alone_tap_and_swipe() {
     // a start by finger takes the sign of the tap along
     w.finger_on(&Click::App("org.ultar.settings".into()), false);
     w.until("the start", |w| {
-        w.starts.lock().unwrap().contains(&"settings with the sign".to_owned())
+        w.starts
+            .lock()
+            .unwrap()
+            .contains(&"settings with the sign".to_owned())
     });
     // up over the free part of the home screen: the search
     w.finger((180.0, 520.0), (180.0, 300.0));
@@ -539,7 +542,10 @@ fn an_apps_window_follows_the_shell(w: &mut World) {
     w.tap(&Click::Home, false);
     w.tap(&Click::App("org.ultar.settings".into()), false);
     w.until("settings started", |w| {
-        w.starts.lock().unwrap().contains(&"settings with the sign".to_owned())
+        w.starts
+            .lock()
+            .unwrap()
+            .contains(&"settings with the sign".to_owned())
     });
 }
 

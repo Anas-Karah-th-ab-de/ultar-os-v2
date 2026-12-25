@@ -1,4 +1,4 @@
-# Print service (docs/integration/ultar-print.md, OFFEN-PLAN 11.20): the printers the person added
+# Print service (docs/archiv/integration/ultar-print.md, OFFEN-PLAN 11.20): the printers the person added
 # by their address and the way to them (IPP/1.1 over HTTP, port 631). Only printers on the home
 # network (private IPv4 ranges, link-local, IPv6 ULA) are taken; a name is resolved again before
 # every job and refused when it points elsewhere. The system dialog asks the person before a
@@ -21,7 +21,7 @@ syscalls = "app"
 netz = "an"
 dirs = ["/data/ultar/print"]
 notify = true
-# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `print`
+# Runs only while it is needed (docs/archiv/architecture/adr-wecken-und-ruhe.md): a call of `print`
 # starts it, two minutes of quiet end it.
 after = ["bus"]
 manual = true

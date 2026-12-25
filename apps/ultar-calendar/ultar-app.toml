@@ -1,4 +1,4 @@
-# Ultar calendar – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-calendar.md).
+# Ultar calendar – app manifest (docs/archiv/APP-RULES.md §3, docs/integration/ultar-calendar.md).
 id          = "calendar"
 version     = "0.1.0"
 publisher   = "km-code-craft"

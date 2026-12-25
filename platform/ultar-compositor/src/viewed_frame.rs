@@ -1,5 +1,5 @@
 //! The frame around what another device of the person sees (remote view,
-//! `docs/integration/remote-view.md`): along the edges of the screen, or just inside the
+//! `docs/archiv/integration/remote-view.md`): along the edges of the screen, or just inside the
 //! edge of the one window it sees. The compositor draws it as long as the client that shows
 //! the picture is there; no app and no shell can cover the screen's frame or take it away.
 

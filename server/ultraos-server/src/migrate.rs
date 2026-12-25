@@ -12,9 +12,9 @@
 //!   `update_channels`, `entitlements`;
 //! * `releases` is rebuilt with a numeric id, architecture and edition.
 //!
-//! Version 2 (device identity, see `docs/DEVICE-IDENTITY.md` §9): [`crate::migrate_v2`].
+//! Version 2 (device identity, see `docs/archiv/DEVICE-IDENTITY.md` §9): [`crate::migrate_v2`].
 //! Version 3 (approval of added devices): `devices.approved`, `devices.key_since`.
-//! Version 4 (mesh key binding, `docs/DEVICE-IDENTITY.md` §4.1): `verbund_geraete.geraet`, the id
+//! Version 4 (mesh key binding, `docs/archiv/DEVICE-IDENTITY.md` §4.1): `verbund_geraete.geraet`, the id
 //! of the device that vouched for the mesh key (empty for rows from before).
 //! Version 7 (ending one session): `account_tokens` ([`crate::sessions`]).
 

@@ -268,7 +268,11 @@ mod tests {
         else {
             panic!("accepted")
         };
-        let Ok(SaeStep::Done { pmk: theirs, pmkid: name }) = sta.receive(2, 0, &body) else {
+        let Ok(SaeStep::Done {
+            pmk: theirs,
+            pmkid: name,
+        }) = sta.receive(2, 0, &body)
+        else {
             panic!("the station believes the access point")
         };
         assert_eq!((&pmk, pmkid), (&theirs, name));
@@ -277,7 +281,10 @@ mod tests {
         assert_eq!(again, (2, 0, body));
         assert!(!format!("{ap:?}").contains("horse"));
         ap.forget(&PHONE);
-        assert_eq!(ap.receive(PHONE, (2, 0), &proof, &[0; 64], 400), HostStep::Quiet);
+        assert_eq!(
+            ap.receive(PHONE, (2, 0), &proof, &[0; 64], 400),
+            HostStep::Quiet
+        );
     }
 
     #[test]
@@ -288,8 +295,14 @@ mod tests {
         let (2, 15, body) = sent(ap.receive(PHONE, (2, 0), &proof, &[0; 64], 1)) else {
             panic!("refused")
         };
-        assert!(body.is_empty(), "not even the own proof: it could be tried offline");
-        assert_eq!(ap.receive(PHONE, (2, 0), &proof, &[0; 64], 2), HostStep::Quiet);
+        assert!(
+            body.is_empty(),
+            "not even the own proof: it could be tried offline"
+        );
+        assert_eq!(
+            ap.receive(PHONE, (2, 0), &proof, &[0; 64], 2),
+            HostStep::Quiet
+        );
     }
 
     #[test]
@@ -298,7 +311,10 @@ mod tests {
         let from = |n: u8| [2, 0, 0, 0, 1, n];
         for n in 0..BUSY as u8 {
             let commit = station(b"right horse", from(n), 20 + n).commit(None);
-            assert_eq!(sent(ap.receive(from(n), (1, 0), &commit, &[30 + n; 64], 0)).1, 0);
+            assert_eq!(
+                sent(ap.receive(from(n), (1, 0), &commit, &[30 + n; 64], 0)).1,
+                0
+            );
         }
         let mut sta = station(b"right horse", PHONE, 9);
         let asked = ap.receive(PHONE, (1, 0), &sta.commit(None), &[3; 64], 1);
@@ -315,7 +331,10 @@ mod tests {
         forged[5] ^= 1;
         let refused = sent(ap.receive(PHONE, (1, 0), &forged, &[3; 64], 2));
         assert_eq!(refused.1, STATUS_TOKEN_REQUIRED);
-        assert_eq!(sent(ap.receive(from(9), (1, 0), &again, &[3; 64], 2)).1, STATUS_TOKEN_REQUIRED);
+        assert_eq!(
+            sent(ap.receive(from(9), (1, 0), &again, &[3; 64], 2)).1,
+            STATUS_TOKEN_REQUIRED
+        );
         let (1, 0, commit) = sent(ap.receive(PHONE, (1, 0), &again, &[3; 64], 3)) else {
             panic!("the access point's commit")
         };
@@ -337,12 +356,21 @@ mod tests {
         assert_eq!(refused, (1, STATUS_GROUP, vec![20, 0]));
         let mut off = good.clone();
         off[97] ^= 1;
-        assert_eq!(sent(ap.receive(PHONE, (1, 0), &off, &[3; 64], 0)).1, STATUS_FAILURE);
+        assert_eq!(
+            sent(ap.receive(PHONE, (1, 0), &off, &[3; 64], 0)).1,
+            STATUS_FAILURE
+        );
         for quiet in [&good[..97], &good[..1], &[]] {
-            assert_eq!(ap.receive(PHONE, (1, 0), quiet, &[3; 64], 0), HostStep::Quiet);
+            assert_eq!(
+                ap.receive(PHONE, (1, 0), quiet, &[3; 64], 0),
+                HostStep::Quiet
+            );
         }
         for fields in [(1, 126), (3, 0), (2, 0), (1, STATUS_TOKEN_REQUIRED)] {
-            assert_eq!(ap.receive(PHONE, fields, &good, &[3; 64], 0), HostStep::Quiet);
+            assert_eq!(
+                ap.receive(PHONE, fields, &good, &[3; 64], 0),
+                HostStep::Quiet
+            );
         }
         // the access point's own commit sent back proves nothing
         let (_, _, commit) = sent(ap.receive(PHONE, (1, 0), &good, &[3; 64], 0));

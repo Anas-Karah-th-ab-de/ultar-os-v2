@@ -372,7 +372,8 @@ impl ConnectPort for FakeConnect {
                 self.change(format!("audio.set_app_output {app} {output:?}"))?;
                 if let Some(r) = self.0.borrow_mut().system.connect.rules.sound.as_mut() {
                     r.apps.retain(|a| a.app != app);
-                    r.apps.extend(output.map(|output| AppOutput { app, output }));
+                    r.apps
+                        .extend(output.map(|output| AppOutput { app, output }));
                 }
             }
         }

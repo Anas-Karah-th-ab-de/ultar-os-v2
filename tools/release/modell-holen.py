@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Holt die Dateien eines Modellpakets von Hugging Face und schneidet sie zum Paket (OFFEN-PLAN 5.14d,
-docs/integration/delivery.md "Model packs"). Nur Standardbibliothek; signiert nichts.
+docs/archiv/integration/delivery.md "Model packs"). Nur Standardbibliothek; signiert nichts.
 
   modell-holen.py holen <id>.quelle.toml <arbeitsordner> <ziel>
         jede Datei der Quelle in genau der festgehaltenen Fassung laden (setzt nach einem Abbruch fort), Groesse und

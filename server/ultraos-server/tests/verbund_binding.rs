@@ -1,5 +1,5 @@
 //! The relay enters a mesh key only with a binding by a device key that is active in the
-//! account of the token (`docs/DEVICE-IDENTITY.md` §4.1): a relay token alone enters nothing.
+//! account of the token (`docs/archiv/DEVICE-IDENTITY.md` §4.1): a relay token alone enters nothing.
 
 mod common;
 use common::device::{next_json, runtime, TestDevice};

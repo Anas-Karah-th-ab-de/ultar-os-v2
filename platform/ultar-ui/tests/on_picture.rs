@@ -83,7 +83,10 @@ fn names_are_readable_on_every_picture() {
                 }
             }
             let ground = grounds.iter().max_by_key(|(_, n)| *n).unwrap().0;
-            let text = name.iter().map(|c| contrast(*c, ground)).fold(1.0, f32::max);
+            let text = name
+                .iter()
+                .map(|c| contrast(*c, ground))
+                .fold(1.0, f32::max);
             assert!(text >= 7.0, "{theme:?} on {picture:?}: {text}");
         }
     }

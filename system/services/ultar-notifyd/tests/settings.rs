@@ -158,7 +158,13 @@ fn shown(app: &Client, name: &str, posted: &TypedSubscription<Posted>) -> Option
 #[test]
 fn the_persons_settings_decide_what_is_shown_and_heard() {
     use SettingValue::Flag;
-    let names = ["system.notifyd", "system.stand", "system.shell", "app.chat", "app.mail"];
+    let names = [
+        "system.notifyd",
+        "system.stand",
+        "system.shell",
+        "app.chat",
+        "app.mail",
+    ];
     let world = World::new("notify-settings", POLICY, &names);
     let quiet = [
         ("notifications.app.mail.enabled", Flag(false)),
@@ -208,7 +214,11 @@ fn another_person(stand: &Stand, mail: &Client, posted: &TypedSubscription<Poste
     };
     stand.client.publish(&state).unwrap();
     std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(shown(mail, "x", posted), None, "the values of before were read");
+    assert_eq!(
+        shown(mail, "x", posted),
+        None,
+        "the values of before were read"
+    );
     stand.values.lock().unwrap().clear();
     stand.client.publish(&PersonValues { user }).unwrap();
     let theirs = Show {

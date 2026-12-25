@@ -3,7 +3,7 @@
 # „Du entwirfst Tafeln, ich gebe frei“). Gleiche Bausteine und Werte wie die freigegebenen Tafeln
 # (design/boards/gen.py, design/tokens.toml, Stil „Ultar Klar“), aber getrennt abgelegt, bis sie umgesetzt sind.
 # Ablauf der Umsetzung je Tafel: die Sitzung, die den Code baut, zieht die Tafel im selben Zweig nach design/boards
-# (b12.py …), nimmt ihre Klicks in actions.py, docs/ui/CLICKS.md und design/conformance/coverage.toml auf und nimmt
+# (b12.py …), nimmt ihre Klicks in actions.py, docs/referenz/CLICKS.md und design/conformance/coverage.toml auf und nimmt
 # sie hier heraus – so bleibt die Konformanz-CI grün.
 #
 # Aufruf:  python3 design/entwuerfe/entwuerfe.py      -> project/*.dc.html, boards-layout.json, KLICKS.md, index.html
@@ -174,10 +174,10 @@ json.dump(layout, open(os.path.join(DRAFTS, 'boards-layout.json'), 'w', encoding
 
 lines = ['# Tafel-Entwürfe – Klickverzeichnis', '', '**Alle Tafeln freigegeben vom Inhaber 21.12.2026** („Freigabe alle entwurf“, PR #199); Umsetzung offen. Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.', '',
          '**Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),',
-         'nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.',
+         'nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.',
          'Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.', '',
          'Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vorschau/`, die Tafeln selbst in `project/`).', '',
-         'Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NEU** = neue Aktion dieser Tafeln (Text = freigegebene Definition; kommt bei der Umsetzung nach `actions.py`).', '',
+         'Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`; **NEU** = neue Aktion dieser Tafeln (Text = freigegebene Definition; kommt bei der Umsetzung nach `actions.py`).', '',
          '| Tafel | Zeile(n) in OFFEN-PLAN | Was sie zeigt | Klicks | Status |', '|---|---|---|---|---|']
 for n in NAMES:
     rows_, text_ = META[n]

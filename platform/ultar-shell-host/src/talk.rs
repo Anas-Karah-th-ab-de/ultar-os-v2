@@ -328,7 +328,10 @@ mod tests {
         let mut h = Talk::default();
         assert_eq!(h.card(&card(1, CardState::Working)), CardNote::Quiet);
         assert_eq!(h.card(&card(1, CardState::NeedsYou)), CardNote::NeedsYou);
-        assert!(matches!(h.card(&card(1, CardState::Done)), CardNote::Said(_)));
+        assert!(matches!(
+            h.card(&card(1, CardState::Done)),
+            CardNote::Said(_)
+        ));
         h.ask("mine");
         assert_eq!(h.card(&card(2, CardState::NeedsYou)), CardNote::Quiet);
         assert_eq!(h.own(), Some(2));

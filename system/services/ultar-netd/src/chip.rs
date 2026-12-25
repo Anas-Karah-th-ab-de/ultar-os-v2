@@ -133,7 +133,11 @@ mod tests {
             clock.set(i64::try_from(to).unwrap());
             Some(())
         };
-        assert_eq!(c.settle(clock.get(), &set), None, "the settings have not spoken");
+        assert_eq!(
+            c.settle(clock.get(), &set),
+            None,
+            "the settings have not spoken"
+        );
         c.on_setting(ZONE, &text("Asia/Damascus"));
         c.on_setting(ZONE, &text("../etc/passwd"));
         c.on_setting(KEY, &text("local"));
@@ -148,7 +152,11 @@ mod tests {
         assert_eq!(again.settle(clock.get(), &set), None);
         // another zone moves it, UTC takes everything back
         again.on_setting(ZONE, &text("Europe/Berlin"));
-        assert_eq!(again.settle(clock.get(), &set), Some(-2 * 3600), "one hour in winter");
+        assert_eq!(
+            again.settle(clock.get(), &set),
+            Some(-2 * 3600),
+            "one hour in winter"
+        );
         again.on_setting(KEY, &text("utc"));
         assert_eq!(again.settle(clock.get(), &set), Some(-3600));
         assert_eq!(clock.get(), UTC + 3 * 3600);

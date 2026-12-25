@@ -418,7 +418,9 @@ fn guest(m: Member) -> NewGuest {
 pub fn near(seen: &[super::Seen]) -> Vec<Near> {
     let one = |s: &super::Seen| {
         let named = ie::elements(&s.bss.ies).find(|(i, b)| *i == 3 && !b.is_empty());
-        let channel = named.map(|(_, b)| b[0]).or_else(|| number(s.bss.freq_mhz))?;
+        let channel = named
+            .map(|(_, b)| b[0])
+            .or_else(|| number(s.bss.freq_mhz))?;
         let dbm = (s.bss.signal_mbm / 100).clamp(-100, 0);
         Some((channel, i8::try_from(dbm).unwrap_or(-100)))
     };

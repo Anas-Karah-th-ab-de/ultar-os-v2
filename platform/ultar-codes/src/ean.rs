@@ -40,8 +40,8 @@ pub(crate) fn read(runs: &[f32], at: usize) -> Option<Read> {
 
 /// The digits of a code with `half` of them on each side.
 fn code(runs: &[f32], at: usize, half: usize) -> Option<Read> {
-    let (middle, right) = (3 + 4 * half, 8 + 4 * half);
-    let end = right + 4 * half;
+    let (middle, second) = (3 + 4 * half, 8 + 4 * half);
+    let end = second + 4 * half;
     let bars = runs.get(at..at + end + 3)?;
     let module = bars.iter().sum::<f32>() / (11 + 14 * half) as f32;
     let beside = |i: usize| runs.get(i).copied().unwrap_or(0.0);
@@ -61,7 +61,7 @@ fn code(runs: &[f32], at: usize, half: usize) -> Option<Read> {
         other = other << 1 | u8::from(turned);
     }
     for i in 0..half {
-        let from = right + 4 * i;
+        let from = second + 4 * i;
         let (digit, turned) = digit(&bars[from..from + 4], module, ink, true)?;
         if turned {
             return None;

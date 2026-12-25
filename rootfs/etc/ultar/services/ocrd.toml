@@ -1,9 +1,9 @@
-# Text recognition service (docs/integration/texterkennung.md): `ocr.read` - a picture file in,
+# Text recognition service (docs/archiv/integration/texterkennung.md): `ocr.read` - a picture file in,
 # the lines of text in it out. The models (/usr/lib/ultar/ocr) are loaded at the first request.
 # No directory of its own, no network: it reads its models and answers on the bus. Right compute
 # only for the NPU's node: with an NPU and the networks in /usr/lib/ultar/ocr/npu
 # (tools/npu/blobs.py) it reads there, else on the processor.
-# Runs only while it is needed (docs/architecture/dienste-bei-bedarf.md): a call of `ocr`
+# Runs only while it is needed (docs/archiv/architecture/dienste-bei-bedarf.md): a call of `ocr`
 # starts it, and after two minutes in which nobody needed it, it stops by itself.
 editions = ["phone", "desktop"]
 exec = "/usr/bin/ultar-ocrd"

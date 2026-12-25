@@ -1,4 +1,4 @@
-# Notification service (docs/integration/system-services.md): checks and
+# Notification service (docs/archiv/integration/system-services.md): checks and
 # numbers notifications (up to three buttons each), names the sender by its
 # bus identity, publishes notify.posted / notify.dismissed / notify.invoked;
 # a pressed button goes back to its sender only (notify.take_invoked).

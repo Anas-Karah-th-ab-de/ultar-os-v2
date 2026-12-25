@@ -3,7 +3,7 @@
 Structure (like a product site): Products (Desktop, Server, Kernel, Mesh, Helper, Store, Security architecture,
 Hardware, Developers; Phone only as experimental) · Why Ultar (`/why/`) · Organizations (`/enterprise/`) · Get Ultar (`/download/…`, `/releases/`) · Guides
 (`/install/…`, `/update/`) · Help (`/support/`, `/account/`) · News · About. Arabic at `/`, English at `/en/`, German
-at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,en,de}.md`.
+at `/de/`. Short text template of the same content: `docs/archiv/homepage/ultar-os.{ar,en,de}.md`.
 
 * Texts: `pages.py` (Arabic first, then English and German; only what is true today).
 * Evidence marks: every claim on `/why/` and the strength cards carries one – `{{dev}}` on the device,
@@ -46,7 +46,7 @@ at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,
   by `tools/veroeffentlichen.py` of the repository `ultar-android-app`: a new version needs no change here.
 * Deploy: unchanged – `tools/release/vps/deploy-web.sh tools/release/site` on the VPS (keeps `downloads/` and `store/`).
 * Account/portal: no link to the customer portal yet; `/account/` says web management is planned.
-* Attack test (OFFEN-PLAN AT-1, `docs/integration/angriffstest.md`): `/security/test/` shows the prompt of
+* Attack test (OFFEN-PLAN AT-1, `docs/archiv/integration/angriffstest.md`): `/security/test/` shows the prompt of
   `tools/angriffstest/prompt.md`; `sitegen.py` writes it as `prompt.txt` into each language's `security/test/` and
   writes `/.well-known/security.txt` (RFC 9116; renew `SECURITY_TXT_EXPIRES` in `pages.py` before it expires).
   `/why/#vergleich` appears only when `vergleich.json` (from the artifact `vergleich` of `.github/workflows/vergleich.yml`)

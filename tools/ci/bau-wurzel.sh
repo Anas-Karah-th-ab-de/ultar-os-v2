@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Die Bauumgebung des reproduzierbaren Abbilds (OFFEN-PLAN 7.28; docs/integration/ci.md „Bauwurzel“): ein Ubuntu 24.04
+# Die Bauumgebung des reproduzierbaren Abbilds (OFFEN-PLAN 7.28; docs/archiv/integration/ci.md „Bauwurzel“): ein Ubuntu 24.04
 # mit festgeschriebenen Paketständen, gebaut mit mmdebstrap aus dem Paketarchiv eines festen Zeitpunkts
 # (snapshot.ubuntu.com, Signatur des Ubuntu-Archivs geprüft). Damit bauen zwei Rechner mit verschiedenem Ubuntu
 # dieselben Bytes: C-Bibliothek, C-Übersetzer, e2fsprogs, mtools, dosfstools, qemu-img, Python und BusyBox gehen in das

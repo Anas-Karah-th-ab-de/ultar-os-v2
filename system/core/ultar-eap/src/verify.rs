@@ -72,7 +72,9 @@ impl Check {
             let n = n.to_ascii_lowercase();
             // (a wildcard stands for one label: what it covers lies below its parent)
             let n = n.strip_prefix("*.").unwrap_or(&n);
-            n == domain || n.strip_suffix(domain.as_str()).is_some_and(|front| front.ends_with('.'))
+            n == domain
+                || n.strip_suffix(domain.as_str())
+                    .is_some_and(|front| front.ends_with('.'))
         });
         fits
     }
@@ -104,7 +106,12 @@ impl ServerCertVerifier for Check {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+        verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn verify_tls13_signature(
@@ -113,11 +120,18 @@ impl ServerCertVerifier for Check {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider.signature_verification_algorithms.supported_schemes()
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 
@@ -129,8 +143,9 @@ pub(crate) fn reason(e: &Error) -> Reason {
             | CertificateError::ExpiredContext { .. }
             | CertificateError::NotValidYet
             | CertificateError::NotValidYetContext { .. } => Reason::Expired,
-            CertificateError::NotValidForName
-            | CertificateError::NotValidForNameContext { .. } => Reason::WrongName,
+            CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. } => {
+                Reason::WrongName
+            }
             _ => Reason::Untrusted,
         },
         // the server ended the handshake: it does not take this device's certificate

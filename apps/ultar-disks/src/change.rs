@@ -89,10 +89,18 @@ fn typed(text: &str) -> Option<u64> {
     if (whole.is_empty() && part.is_empty()) || !digits(&whole) || !digits(part) {
         return None;
     }
-    let whole: u64 = if whole.is_empty() { 0 } else { whole.parse().ok()? };
+    let whole: u64 = if whole.is_empty() {
+        0
+    } else {
+        whole.parse().ok()?
+    };
     let part: String = part.chars().take(6).collect();
     let scale = 10u64.pow(part.len() as u32);
-    let part: u64 = if part.is_empty() { 0 } else { part.parse().ok()? };
+    let part: u64 = if part.is_empty() {
+        0
+    } else {
+        part.parse().ok()?
+    };
     let bytes = whole.checked_mul(GB)?.checked_add(part * GB / scale)?;
     Some(bytes / ALIGN * ALIGN)
 }
@@ -263,12 +271,19 @@ mod tests {
             DiskChange::Create { size_bytes, .. } => Some(size_bytes),
             _ => None,
         };
-        assert_eq!(size(&q), Some(most), "rounded on the screen, not in the wish");
+        assert_eq!(
+            size(&q),
+            Some(most),
+            "rounded on the screen, not in the wish"
+        );
         q.size = "0,25".into();
         assert_eq!(size(&q), Some(256 * MIB));
         for bad in ["0,05", "0,4", "viel"] {
             q.size = bad.into();
-            assert_eq!((size(&q), q.size_error()), (None, Some("disks.change.size_bad")));
+            assert_eq!(
+                (size(&q), q.size_error()),
+                (None, Some("disks.change.size_bad"))
+            );
         }
         let now = 200 * MIB;
         let mut q = question(What::Grow { start, now, most });
@@ -297,7 +312,12 @@ mod tests {
             grow_to,
             ..Slice::default()
         };
-        for role in [PartRole::Boot, PartRole::Ultar, PartRole::Windows, PartRole::Free] {
+        for role in [
+            PartRole::Boot,
+            PartRole::Ultar,
+            PartRole::Windows,
+            PartRole::Free,
+        ] {
             assert!(offers(&slice(role, 0)).is_empty(), "{role:?}");
         }
         assert_eq!(offers(&slice(PartRole::Files, 0)).len(), 2);

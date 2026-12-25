@@ -1,5 +1,5 @@
 //! `ultar-anzeigetreiber`: drives a virtio-gpu from user mode (SECURITY-AUDIT V-07, ADR
-//! `docs/architecture/adr-treiber-benutzermodus.md`, `docs/integration/anzeige-treiber.md`). The
+//! `docs/archiv/architecture/adr-treiber-benutzermodus.md`, `docs/archiv/integration/anzeige-treiber.md`). The
 //! picture memory is the kernel's (the console, the start page and `/dev/fb0` draw into it, over the
 //! display bridge `svcdev/pci/anzeige.rs`); this process shows the console's mode and sends what
 //! changed to the host every 16 ms – or, for QEMU's standard VGA (`bochs.rs`), copies it into the

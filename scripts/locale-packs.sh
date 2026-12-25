@@ -1,5 +1,5 @@
 #!/bin/sh
-# Assembles the language packs shipped with the image (docs/integration/sprachpakete.md).
+# Assembles the language packs shipped with the image (docs/archiv/integration/sprachpakete.md).
 #
 #   scripts/locale-packs.sh <out-dir>
 #

@@ -1,5 +1,5 @@
 //! The desktop background (`appearance.wallpaper.*`): the system's picture "ultar-noir" – the
-//! ground of the theme, quiet, so it never competes with the windows above it (docs/BRAND.md
+//! ground of the theme, quiet, so it never competes with the windows above it (docs/archiv/BRAND.md
 //! §4) – or the person's own (`model::wallpaper`); the icons over it (`view::desk`) and the
 //! system display in the opposite corner (`view::metrics`).
 

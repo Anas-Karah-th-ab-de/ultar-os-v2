@@ -1,4 +1,4 @@
-//! How much memory Android apps get on this device (`docs/integration/ultar-foreign.md`
+//! How much memory Android apps get on this device (`docs/archiv/integration/ultar-foreign.md`
 //! § Android runtime on the Ultar kernel; OFFEN-PLAN 3.22).
 //!
 //! The Android runtime keeps an app's heap twice below 2 GiB of its address space. With

@@ -191,7 +191,10 @@ fn a_network_with_a_sign_in_is_joined_and_kept() {
         ("neu", &[5], 0xc0, KeyMgmt::EapSha256),
     ] {
         let mut r = rig(tag, akms, caps, mgmt);
-        assert_eq!(join(&mut r, sign_in("geheim")), (JoinOutcome::Connected, None));
+        assert_eq!(
+            join(&mut r, sign_in("geheim")),
+            (JoinOutcome::Connected, None)
+        );
         {
             let air = r.air.lock().unwrap();
             assert_eq!(air.server.starts, 1, "the access point had to be asked");
@@ -226,7 +229,10 @@ fn what_a_sign_in_stopped_at_is_said() {
     assert_eq!(join(&mut r, none), incomplete);
     assert!(r.core.saved.is_empty(), "nothing is kept of a failed one");
     // a password alone is not enough, and asking without anything says so
-    assert_eq!(r.join("office", Some("geheim-lang"), true), JoinOutcome::PasswordNeeded);
+    assert_eq!(
+        r.join("office", Some("geheim-lang"), true),
+        JoinOutcome::PasswordNeeded
+    );
     r.core.at_network.helper = Box::new(crate::sign_in::Nobody);
     let nobody = (JoinOutcome::Failed, Some(SignInProblem::NoService));
     assert_eq!(join(&mut r, sign_in("geheim")), nobody);
@@ -244,7 +250,10 @@ fn a_refused_sign_in_is_not_repeated_until_the_account_is_locked() {
     }
     r.run(15 * 60_000);
     let asked = r.air.lock().unwrap().server.asked;
-    assert!((2..=3).contains(&asked), "{asked} wrong passwords in a quarter of an hour");
+    assert!(
+        (2..=3).contains(&asked),
+        "{asked} wrong passwords in a quarter of an hour"
+    );
     // asked for by the person: at once; with the new password it is kept and comes back by itself
     assert_eq!(join(&mut r, sign_in("neu")).0, JoinOutcome::Connected);
     r.air.lock().unwrap().station_gone = true;
@@ -288,6 +297,10 @@ fn the_server_asks_again() {
     let air = r.air.lock().unwrap();
     assert!(air.done && air.server.key == 2, "a second handshake");
     assert!(air.keys.len() > before.len());
-    assert_ne!(air.keys[before.len()].2, before[0].2, "another pairwise key");
+    assert_ne!(
+        air.keys[before.len()].2,
+        before[0].2,
+        "another pairwise key"
+    );
     assert_eq!(air.disconnects, 0);
 }

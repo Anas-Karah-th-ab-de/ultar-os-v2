@@ -101,42 +101,88 @@ pub fn digit(c: char) -> bool {
     c.is_ascii_digit() || matches!(c, '٠'..='٩' | '۰'..='۹')
 }
 
-/// Whether the character at `i` keeps its direction inside an Arabic line: Latin words and numbers
-/// (of either script) with what joins them.
-fn upright(chars: &[char], i: usize) -> bool {
-    let near = |at: Option<usize>| at.and_then(|at| chars.get(at)).copied();
-    let (before, after) = (near(i.checked_sub(1)), near(i.checked_add(1)));
-    match chars[i] {
-        c if c.is_ascii_alphanumeric() || digit(c) => true,
-        ',' | '٫' | '٬' | '،' => before.is_some_and(digit) && after.is_some_and(digit),
-        c => ":*./%+-".contains(c),
+/// Signs that join Latin words and numbers when they stand between two of them: "14:30", "a@b.de".
+const JOINTS: &str = ":*./+-@_&=#~?%'";
+/// ... and the parts of a number.
+const COMMAS: &str = ",٫٬،";
+/// Signs that belong to the number they touch.
+const UNITS: &str = "%€$£°";
+
+/// Which characters of an Arabic line, as it is seen from the left, keep their direction: Latin
+/// words and numbers (of either script) with what joins them and one space between two of them.
+fn upright(chars: &[char]) -> Vec<bool> {
+    let words = |c: &char| c.is_ascii_alphanumeric() || digit(*c);
+    let mut up: Vec<bool> = chars.iter().map(words).collect();
+    let words: Vec<usize> = (0..chars.len()).filter(|i| up[*i]).collect();
+    for pair in words.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let joined = match &chars[a + 1..b] {
+            [' '] => true,
+            [c] if COMMAS.contains(*c) => digit(chars[a]) && digit(chars[b]),
+            between => between.iter().all(|c| JOINTS.contains(*c)),
+        };
+        up[a + 1..b].fill(joined);
+    }
+    for i in words.into_iter().filter(|i| chars[*i].is_ascii_digit()) {
+        if let Some(l) = i.checked_sub(1).filter(|l| !up[*l]) {
+            up[l] = "+-".contains(chars[l]) || UNITS.contains(chars[l]);
+        }
+        if let Some(c) = chars.get(i + 1).filter(|_| !up[i + 1]) {
+            up[i + 1] = UNITS.contains(*c);
+        }
+    }
+    bracketed(chars, &mut up);
+    up
+}
+
+/// "Ultar OS (Beta)": brackets around Latin words behind Latin words go with them.
+fn bracketed(chars: &[char], up: &mut [bool]) {
+    for open in (0..chars.len()).filter(|i| chars[*i] == '(') {
+        let close = (open + 1..chars.len()).find(|i| !up[*i]);
+        let Some(close) = close.filter(|c| chars[*c] == ')') else {
+            continue;
+        };
+        let latin = |c: &char| c.is_ascii_alphabetic();
+        let before = chars[..open].iter().rposition(|c| *c != ' ');
+        let behind = before.filter(|b| open - b <= 2 && latin(&chars[*b]));
+        if let Some(b) = behind.filter(|_| chars[open..close].iter().any(latin)) {
+            up[b..=open].fill(true);
+            up[close] = true;
+        }
+    }
+}
+
+/// A bracket as it is written, for one seen in a line that runs from the right.
+fn mirrored(c: char) -> char {
+    match c {
+        '(' => ')',
+        ')' => '(',
+        '[' => ']',
+        ']' => '[',
+        '«' => '»',
+        '»' => '«',
+        '<' => '>',
+        '>' => '<',
+        c => c,
     }
 }
 
 /// A line as seen from left to right, in reading order: unchanged without Arabic letters,
-/// else reversed with its Latin words and numbers kept as they are (a space belongs to such a
-/// run only between two of its characters).
+/// else reversed with its Latin words and numbers kept as they are.
 pub fn reading_order(seen: &str) -> String {
     if !seen.chars().any(arabic) {
         return seen.to_owned();
     }
     let chars: Vec<char> = seen.chars().collect();
+    let up = upright(&chars);
     let mut parts: Vec<String> = Vec::new();
-    let mut run = String::new();
     for (i, c) in chars.iter().enumerate() {
-        let inner_space =
-            *c == ' ' && !run.is_empty() && i + 1 < chars.len() && upright(&chars, i + 1);
-        if upright(&chars, i) || inner_space {
-            run.push(*c);
-        } else {
-            if !run.is_empty() {
-                parts.push(std::mem::take(&mut run));
-            }
-            parts.push(c.to_string());
+        let goes_on = up[i] && i > 0 && up[i - 1];
+        match parts.last_mut().filter(|_| goes_on) {
+            Some(run) => run.push(*c),
+            None if up[i] => parts.push(c.to_string()),
+            None => parts.push(mirrored(*c).to_string()),
         }
-    }
-    if !run.is_empty() {
-        parts.push(run);
     }
     parts.into_iter().rev().collect()
 }
@@ -270,7 +316,14 @@ mod tests {
         let line = format!("Ultar OS {}", seen(word));
         assert_eq!(reading_order(&line), format!("{word} Ultar OS"));
         // numbers of either script are written from the left, with what stands inside them
-        for number in ["19,90", "02.12.2026", "14:30", "٢٠٢٦", "١٩٫٩٠", "0151 2345678"] {
+        for number in [
+            "19,90",
+            "02.12.2026",
+            "14:30",
+            "٢٠٢٦",
+            "١٩٫٩٠",
+            "0151 2345678",
+        ] {
             let line = format!("{number} {}", seen(release));
             assert_eq!(reading_order(&line), format!("{release} {number}"));
         }
@@ -280,5 +333,48 @@ mod tests {
         // a comma between words is no part of a number
         let line = format!("{} ،{}", seen(word), seen(release));
         assert_eq!(reading_order(&line), format!("{release}، {word}"));
+    }
+
+    #[test]
+    fn signs_belong_to_what_they_join_and_brackets_open_where_the_reading_begins() {
+        let seen = |logical: &str| logical.chars().rev().collect::<String>();
+        let word = "\u{633}\u{644}\u{627}\u{645}";
+        // a colon behind the word and the full stop at the end are no part of the number
+        assert_eq!(
+            reading_order(&format!("15 :{}", seen(word))),
+            format!("{word}: 15")
+        );
+        assert_eq!(
+            reading_order(&format!("15:{}", seen(word))),
+            format!("{word}:15")
+        );
+        assert_eq!(
+            reading_order(&format!(".15 {}", seen(word))),
+            format!("{word} 15.")
+        );
+        // what joins two words or numbers, a sign before a number and its unit stay with them
+        for part in [
+            "info@ultar.example",
+            "http://a.b/c",
+            "+49 151 23",
+            "15%",
+            "19€",
+            "25/12/2026",
+        ] {
+            let line = format!("{part} {}", seen(word));
+            assert_eq!(reading_order(&line), format!("{word} {part}"));
+        }
+        // a pair of numbers with a dash and blanks between them runs from the right
+        assert_eq!(
+            reading_order(&format!("20 - 10 {}", seen(word))),
+            format!("{word} 10 - 20")
+        );
+        // brackets are seen as they are printed: the one that opens stands on the right
+        let line = format!("(2.0) {}", seen(word));
+        assert_eq!(reading_order(&line), format!("{word} (2.0)"));
+        let line = format!("({}) {}", seen(word), seen(word));
+        assert_eq!(reading_order(&line), format!("{word} ({word})"));
+        let line = format!("Ultar OS (Beta) {}", seen(word));
+        assert_eq!(reading_order(&line), format!("{word} Ultar OS (Beta)"));
     }
 }

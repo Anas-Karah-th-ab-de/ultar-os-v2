@@ -1,4 +1,4 @@
-//! Whose session this is, as on the desktop (`docs/architecture/adr-personen.md`): after the
+//! Whose session this is, as on the desktop (`docs/archiv/architecture/adr-personen.md`): after the
 //! right password the session service lets the person in – it answers once their files are in
 //! place –, then the lock waits for the shell to show that person's home screen
 //! (`shell.person`): nobody sees the one before.
@@ -85,7 +85,11 @@ impl LockProgram {
             }
             // (somebody may have chosen their name while the apps of the person before ended)
             let at_work = self.state.stage != Stage::Cover;
-            let chosen = self.state.user.take().filter(|u| at_work && u.name != before);
+            let chosen = self
+                .state
+                .user
+                .take()
+                .filter(|u| at_work && u.name != before);
             self.refresh_user();
             if chosen.is_some() {
                 self.state.user = chosen;

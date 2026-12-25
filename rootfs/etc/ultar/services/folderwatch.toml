@@ -1,4 +1,4 @@
-# Folder watch (docs/integration/ultar-folderwatch.md, OFFEN-PLAN 5.10): watches folders of the
+# Folder watch (docs/archiv/integration/ultar-folderwatch.md, OFFEN-PLAN 5.10): watches folders of the
 # person's file areas that the person chose in Settings for the helper's routines ("a new file in a
 # folder"). Lists names only – never a file's content, never a folder below, never through a link,
 # never a drive – and tells on the bus only the folder's id (`folders.added`); the helper never

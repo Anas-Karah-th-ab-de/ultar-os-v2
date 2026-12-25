@@ -374,12 +374,24 @@ mod tests {
     #[test]
     fn a_station_that_asks_for_less_is_refused() {
         // WPA3 without protected management frames
-        assert_eq!(Offer::Mixed.accept(&offer(&[8], 0)), Err(refusal::PROTECTION));
+        assert_eq!(
+            Offer::Mixed.accept(&offer(&[8], 0)),
+            Err(refusal::PROTECTION)
+        );
         // an older one that can protect them does
-        assert_eq!(Offer::Mixed.accept(&offer(&[2], MFPC)), Ok((KeyMgmt::Psk, true)));
-        assert_eq!(Offer::Wpa2.accept(&offer(&[2], MFPC)), Ok((KeyMgmt::Psk, false)));
+        assert_eq!(
+            Offer::Mixed.accept(&offer(&[2], MFPC)),
+            Ok((KeyMgmt::Psk, true))
+        );
+        assert_eq!(
+            Offer::Wpa2.accept(&offer(&[2], MFPC)),
+            Ok((KeyMgmt::Psk, false))
+        );
         // two ways at once, none that is offered, TKIP
-        assert_eq!(Offer::Mixed.accept(&offer(&[2, 8], MFPC)), Err(refusal::AKM));
+        assert_eq!(
+            Offer::Mixed.accept(&offer(&[2, 8], MFPC)),
+            Err(refusal::AKM)
+        );
         assert_eq!(Offer::Mixed.accept(&offer(&[1], 0)), Err(refusal::AKM));
         let mut tkip = offer(&[2], 0);
         tkip[7] = 2;

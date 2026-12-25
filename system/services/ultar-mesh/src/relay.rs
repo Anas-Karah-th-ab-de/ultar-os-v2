@@ -9,7 +9,7 @@
 //! it with the sender. The login is one JSON text; its field names are those of the server.
 //!
 //! The relay enters a mesh key only with the device key's binding for it
-//! (`docs/DEVICE-IDENTITY.md` §4.1), so the login carries the binding the account service
+//! (`docs/archiv/DEVICE-IDENTITY.md` §4.1), so the login carries the binding the account service
 //! wrote. Without one this device does not sign in at all, and [`Relay::state`] says why.
 
 use crate::binding::{now, Binding};

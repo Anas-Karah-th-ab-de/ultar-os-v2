@@ -1,4 +1,4 @@
-//! Windows that open without the person's sign (docs/integration/ultar-compositor.md, "Focus"):
+//! Windows that open without the person's sign (docs/archiv/integration/ultar-compositor.md, "Focus"):
 //! they never cover what somebody works in – they open right behind it, the shell's list says
 //! that they wait, and they wait until somebody turns to them. With the sign a window comes to
 //! the front with the keyboard; for a person who asked in another way than by a press on one of
@@ -41,7 +41,8 @@ fn open(comp: &mut Compositor, app: &str, uid: u32, color: u32) -> Peer {
 
 /// The apps of the windows, bottom to top.
 fn stack(comp: &Compositor) -> Vec<String> {
-    let app = |w: &ultar_compositor::state::Window| comp.state.clients[&w.key.client].app_id.clone();
+    let app =
+        |w: &ultar_compositor::state::Window| comp.state.clients[&w.key.client].app_id.clone();
     comp.state.windows.iter().map(app).collect()
 }
 
@@ -59,14 +60,19 @@ fn told(comp: &mut Compositor, shell: &mut Peer, app: &str) -> ShellWindow {
         _ => None,
     });
     let list = list.expect("a window list");
-    list.into_iter().find(|w| w.app_id == app).expect("in the list")
+    list.into_iter()
+        .find(|w| w.app_id == app)
+        .expect("in the list")
 }
 
 /// The colour in the middle of the window of `app`.
 fn middle(comp: &mut Compositor, app: &str) -> u32 {
     comp.render_now();
     let state = &comp.state;
-    let window = state.windows.iter().find(|w| state.clients[&w.key.client].app_id == app);
+    let window = state
+        .windows
+        .iter()
+        .find(|w| state.clients[&w.key.client].app_id == app);
     let content = window.expect("the window").content();
     let f = comp.frame(OutputId(0)).unwrap();
     let (x, y) = (content.x + content.w / 2, content.y + content.h / 2);
@@ -149,8 +155,15 @@ fn a_window_put_away_or_reached_by_a_click_waits_no_more() {
     assert!(told(&mut comp, &mut shell, "third").waiting);
     let third = comp.state.windows[comp.state.windows.len() - 2].frame;
     let editor = comp.state.windows.last().unwrap().frame;
-    assert!(third.max_x() > editor.max_x(), "it shows beside the one in use");
-    click(&mut comp, f64::from(third.max_x() - 4), f64::from(third.max_y() - 4));
+    assert!(
+        third.max_x() > editor.max_x(),
+        "it shows beside the one in use"
+    );
+    click(
+        &mut comp,
+        f64::from(third.max_x() - 4),
+        f64::from(third.max_y() - 4),
+    );
     assert_eq!(used(&comp).as_deref(), Some("third"));
     assert!(!told(&mut comp, &mut shell, "third").waiting);
 }
@@ -177,7 +190,11 @@ fn a_window_that_comes_back_by_itself_comes_back_behind() {
     let id = told(&mut comp, &mut shell, "player").id;
     act(&mut comp, &mut shell, id, WindowAction::Activate);
     act(&mut comp, &mut shell, id, WindowAction::Minimize);
-    assert_eq!(stack(&comp), ["editor", "player"], "put away, still above in the list");
+    assert_eq!(
+        stack(&comp),
+        ["editor", "player"],
+        "put away, still above in the list"
+    );
     assert_eq!(used(&comp).as_deref(), Some("editor"));
     player.send(&Request::SetState {
         surface: SurfaceId(1),
@@ -217,7 +234,11 @@ fn a_sign_from_before_the_person_turned_elsewhere_brings_nothing_to_the_front() 
     let _mail = open(&mut comp, "mail", 20002, NEW);
     let token = vouched(&mut comp, &mut shell);
     let mail = comp.state.windows[0].frame;
-    click(&mut comp, f64::from(mail.max_x() - 4), f64::from(mail.max_y() - 4));
+    click(
+        &mut comp,
+        f64::from(mail.max_x() - 4),
+        f64::from(mail.max_y() - 4),
+    );
     assert_eq!(used(&comp).as_deref(), Some("mail"));
     let _new = open_with(&mut comp, "new", 20003, token);
     assert_eq!(used(&comp).as_deref(), Some("mail"));

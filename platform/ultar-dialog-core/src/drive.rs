@@ -116,7 +116,10 @@ mod tests {
         }
         let effects = d.submit_drive_password(secret("lang genug"), &secret("lang genug"));
         assert_eq!(effects, replied(1, Some("lang genug")));
-        assert_eq!(d.drive_problem, None, "nothing of it stays for the next question");
+        assert_eq!(
+            d.drive_problem, None,
+            "nothing of it stays for the next question"
+        );
         // a password typed for another question is no answer to it
         d.ask(2, Question::Forget(Default::default()), 0);
         let nothing = d.submit_drive_password(secret("x"), &secret("x"));

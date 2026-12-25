@@ -129,7 +129,7 @@ impl DevMode {
     }
 }
 
-/// The Ultar kernel's network barrier (`docs/integration/zell-netz.md`).
+/// The Ultar kernel's network barrier (`docs/archiv/integration/zell-netz.md`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NetGuard {
     /// The internet, nothing of the device or the local network.

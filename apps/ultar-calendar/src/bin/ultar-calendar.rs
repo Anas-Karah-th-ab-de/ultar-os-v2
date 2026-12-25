@@ -97,7 +97,11 @@ fn asked(
 fn run(o: Options) -> Result<(), String> {
     let socket = o.compositor.ok_or("compositor")?;
     let words = |e: UiError| format!("{e:?}");
-    let theme = if o.light { ThemeKind::Light } else { ThemeKind::Dark };
+    let theme = if o.light {
+        ThemeKind::Light
+    } else {
+        ThemeKind::Dark
+    };
     let env = PaintEnv::new(o.lang, theme).with_session(o.light);
     let one = Size::new(1.0, 1.0);
     let ui = || Ui::new(env, InputMode::Pointer, one, i18n::translator(o.lang)).map_err(words);
@@ -119,7 +123,9 @@ fn run(o: Options) -> Result<(), String> {
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let mut size = Size::new(0.0, 0.0);
     loop {
-        let actions = window.dispatch(Some(app.wait())).map_err(|e| e.to_string())?;
+        let actions = window
+            .dispatch(Some(app.wait()))
+            .map_err(|e| e.to_string())?;
         let closing = window.window().close_requested();
         let uri = asked(&mut window, &mut openings).map_err(|e| e.to_string())?;
         std::mem::swap(window.ui_mut(), &mut app.ui);

@@ -324,7 +324,10 @@ fn a_name_takes_two_lines_at_most_and_never_loses_its_beginning() {
         let cut = e.layout(text, &style, Some(max));
         assert_eq!((cut.lines.len(), cut.truncated), (2, true));
         assert!(cut.lines.iter().all(|l| l.width <= max + 0.01));
-        assert!(cut.text.trim_end_matches(['\u{200E}', '\u{200F}']).ends_with(ELLIPSIS));
+        assert!(cut
+            .text
+            .trim_end_matches(['\u{200E}', '\u{200F}'])
+            .ends_with(ELLIPSIS));
         let kept = cut.text.split(ELLIPSIS).next().unwrap();
         assert!(text.starts_with(kept.trim_end_matches(['\u{200E}', '\u{200F}'])));
         assert!(kept.chars().count() > text.chars().count() / 5, "{kept:?}");
@@ -333,7 +336,11 @@ fn a_name_takes_two_lines_at_most_and_never_loses_its_beginning() {
         // a line wider than its box (cut by the caller) begins at the start edge
         let line = &full.lines[0];
         let x = full.line_offset(line, max, TextAlign::Center);
-        let start = if style.direction.is_rtl() { max - line.width } else { 0.0 };
+        let start = if style.direction.is_rtl() {
+            max - line.width
+        } else {
+            0.0
+        };
         assert_eq!(x, start);
     }
 }

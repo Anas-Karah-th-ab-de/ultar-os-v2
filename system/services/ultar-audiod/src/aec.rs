@@ -11,7 +11,7 @@
 //! * [`Damper`]: what the filter leaves over (a speaker that distorts, the first seconds in a
 //!   room) is turned down while nobody talks on this side.
 //!
-//! What it does **not** cover (`docs/integration/ultar-audiod.md`): an echo later than
+//! What it does **not** cover (`docs/archiv/integration/ultar-audiod.md`): an echo later than
 //! 128 ms, and a loud echo together with a much quieter voice, which is turned down with it.
 
 use drift::FarEnd;

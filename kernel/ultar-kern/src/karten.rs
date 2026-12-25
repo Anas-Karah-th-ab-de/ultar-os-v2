@@ -1,5 +1,5 @@
 //! What the rules per network card and per user mean for the cards that are there (OFFEN-PLAN 8.2b,
-//! `docs/integration/netz-ton-mehrfach.md`): asked for every packet, so kept as one bit per card.
+//! `docs/archiv/integration/netz-ton-mehrfach.md`): asked for every packet, so kept as one bit per card.
 //!
 //! * **Closed** (`karte <name> zu`, `ultar_firewall::karte`): nothing comes in over the card but the
 //!   answers to what went out.

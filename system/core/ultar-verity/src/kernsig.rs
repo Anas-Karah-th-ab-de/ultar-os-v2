@@ -1,6 +1,6 @@
 //! The signature of a start image: the kernel of a slot (`ultar-kernel-a|b`) and the rescue image
 //! (`\EFI\ULTAR\RESCUE.EFI`). The A/B loader checks it before it hands the image to the firmware
-//! (`docs/integration/boot-ab.md`); an image without a valid signature is never started.
+//! (`docs/archiv/integration/boot-ab.md`); an image without a valid signature is never started.
 //!
 //! The signature is a trailer of [`TRAILER_LEN`] bytes right behind the PE image (whose length the
 //! PE headers give, [`crate::pe::image_len`]):

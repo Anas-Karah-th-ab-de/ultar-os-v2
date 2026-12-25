@@ -61,7 +61,10 @@ fn the_button_beside_the_search_opens_the_page_only_where_there_is_a_helper() {
     let mut none = phone();
     none.status.helper.state = None;
     let a = app(Lang::En, ThemeKind::Dark, none);
-    assert!(a.built().node(&Click::Helper).is_none(), "nothing answers here");
+    assert!(
+        a.built().node(&Click::Helper).is_none(),
+        "nothing answers here"
+    );
     let mut a = app(Lang::En, ThemeKind::Dark, phone());
     assert_eq!(tap(&mut a, &Click::Helper), vec![]);
     assert_eq!(a.model.screen, Screen::Helper);
@@ -93,18 +96,31 @@ fn asking_shows_the_steps_the_waiting_and_the_answer_newest_first() {
     talk.progress(Progress::Waiting("send_text".into()));
     a.rebuild().unwrap();
     let shown = said(&mut a);
-    assert!(shown.contains("Files") && !shown.contains("org.ultar"), "{shown}");
-    assert!(shown.contains("asking you now in its own window"), "{shown}");
+    assert!(
+        shown.contains("Files") && !shown.contains("org.ultar"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("asking you now in its own window"),
+        "{shown}"
+    );
     dump(&mut a, "helper-waiting-en-dark");
     let answer = Answer {
         text: says("## Battery\nIt is **87 %** full."),
         steps: vec![step],
         ..Answer::default()
     };
-    assert!(a.model.status.helper.answered("How full is the battery?", Some(answer)));
+    assert!(a
+        .model
+        .status
+        .helper
+        .answered("How full is the battery?", Some(answer)));
     a.rebuild().unwrap();
     let shown = said(&mut a);
-    assert!(shown.contains("It is 87 % full.") && !shown.contains("**"), "{shown}");
+    assert!(
+        shown.contains("It is 87 % full.") && !shown.contains("**"),
+        "{shown}"
+    );
     // typed with the keyboard, sent with Enter; the newest request stands first
     typed(&mut a, "mute");
     assert_eq!(a.model.status.helper.query, "mute");
@@ -115,8 +131,17 @@ fn asking_shows_the_steps_the_waiting_and_the_answer_newest_first() {
     // stopping ends the waiting here and the work of the helper there
     assert_eq!(tap(&mut a, &Click::HelperStop), vec![Effect::StopHelper]);
     let shown = said(&mut a);
-    assert!(shown.contains("What was already done stays done"), "{shown}");
-    assert!(!a.model.status.helper.answered("mute", Some(Answer::default())), "too late");
+    assert!(
+        shown.contains("What was already done stays done"),
+        "{shown}"
+    );
+    assert!(
+        !a.model
+            .status
+            .helper
+            .answered("mute", Some(Answer::default())),
+        "too late"
+    );
     dump(&mut a, "helper-talk-en-dark");
 }
 
@@ -131,10 +156,16 @@ fn a_proposal_is_a_notice_at_home_and_is_answered_once() {
     let mut a = app(Lang::En, ThemeKind::Light, m.clone());
     dump(&mut a, "helper-proposal-en-light");
     let shown = said(&mut a);
-    assert!(shown.contains("Files") && shown.contains("Not now"), "{shown}");
+    assert!(
+        shown.contains("Files") && shown.contains("Not now"),
+        "{shown}"
+    );
     let yes = tap(&mut a, &Click::HelperProposal(true));
     assert_eq!(yes, vec![Effect::AnswerProposal(7, true)]);
-    assert!(a.built().node(&Click::HelperProposal(true)).is_none(), "gone");
+    assert!(
+        a.built().node(&Click::HelperProposal(true)).is_none(),
+        "gone"
+    );
     // on its page it stands under the field, and in the quiet only there
     m.quick.set(Toggle::Dnd, true);
     let a = app(Lang::En, ThemeKind::Light, m.clone());
@@ -161,7 +192,10 @@ fn a_helper_that_does_not_run_or_only_explains_says_so() {
     m.go(Screen::Helper);
     let mut a = app(Lang::De, ThemeKind::Dark, m);
     let shown = said(&mut a);
-    assert!(shown.contains("erklärt nur") && shown.contains("Inkognito"), "{shown}");
+    assert!(
+        shown.contains("erklärt nur") && shown.contains("Inkognito"),
+        "{shown}"
+    );
 }
 
 /// The page in every language and both themes: nothing untranslated, nothing beside the screen.
@@ -189,12 +223,18 @@ fn the_page_fits_the_phone_in_every_language() {
                 steps,
                 ..Answer::default()
             };
-            m.status.helper.answered("Wo ist meine Rechnung?", Some(answer));
+            m.status
+                .helper
+                .answered("Wo ist meine Rechnung?", Some(answer));
             m.go(Screen::Helper);
             let mut a = app(lang, theme, m);
             let name = format!("helper-{lang:?}-{theme:?}").to_lowercase();
             dump(&mut a, &name);
-            assert!(!said(&mut a).contains("mobile."), "{name}: {}", said(&mut a));
+            assert!(
+                !said(&mut a).contains("mobile."),
+                "{name}: {}",
+                said(&mut a)
+            );
             let (width, tree) = (a.ui().size().w, a.ui().a11y_tree());
             for node in tree {
                 let r = node.rect;
@@ -202,7 +242,11 @@ fn the_page_fits_the_phone_in_every_language() {
             }
             let back = a.built().node(&Click::Back).unwrap();
             let x = a.ui().rect(back).unwrap().center().x;
-            assert_eq!(x > width / 2.0, lang == Lang::Ar, "{name}: the side of Back");
+            assert_eq!(
+                x > width / 2.0,
+                lang == Lang::Ar,
+                "{name}: the side of Back"
+            );
         }
     }
 }

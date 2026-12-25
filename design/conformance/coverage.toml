@@ -1,4 +1,4 @@
-# Design conformance coverage: every action of docs/ui/CLICKS.md and where it is implemented.
+# Design conformance coverage: every action of docs/referenz/CLICKS.md and where it is implemented.
 # status: ok | different | missing | dead.  `test` names the automated test that proves ok/different.
 # Checked by tools/design-conformance/static_checks.py (every CLICKS action listed, no stale entry).
 
@@ -1343,7 +1343,7 @@ status = "different"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/program/ (the sheet)"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/dialog_clicks.rs"
 boards = "CompactMeshIncoming:1, CompactMeshIncomingDraft:1, MeshIncoming:1, MeshIncomingDraft:1"
-note = "phone sheet: buttons 44 px high (board 32 px), see docs/ui/mesh.md section 4"
+note = "phone sheet: buttons 44 px high (board 32 px), see docs/archiv/ui/mesh.md section 4"
 
 [action."mesh.back"]
 status = "ok"
@@ -1364,7 +1364,7 @@ status = "different"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/program/ (the sheet)"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/dialog_clicks.rs"
 boards = "CompactMeshIncoming:1, CompactMeshIncomingDraft:1, MeshIncoming:1, MeshIncomingDraft:1"
-note = "phone sheet: buttons 44 px high (board 32 px), see docs/ui/mesh.md section 4"
+note = "phone sheet: buttons 44 px high (board 32 px), see docs/archiv/ui/mesh.md section 4"
 
 [action."mesh.device"]
 status = "ok"
@@ -1448,21 +1448,21 @@ status = "different"
 impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
 boards = "CompactMeshSend:1, MeshSend:1"
-note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/archiv/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
 
 [action."mesh.send.cancel"]
 status = "different"
 impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
 boards = "CompactMeshSend:1, MeshSend:1"
-note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/archiv/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
 
 [action."mesh.send.target"]
 status = "different"
 impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
 boards = "CompactMeshSend:2, MeshSend:3"
-note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/archiv/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
 
 [action."mesh.toggle"]
 status = "ok"

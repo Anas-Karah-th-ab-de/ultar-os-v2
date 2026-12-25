@@ -337,7 +337,11 @@ fn sign_out(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     }
     if open.len() > MAX_NAMED {
         let more = i64::try_from(open.len() - MAX_NAMED).unwrap_or(i64::MAX);
-        let more = Text::new(Label::key_count("mobile.power.sign_out.more", "count", more));
+        let more = Text::new(Label::key_count(
+            "mobile.power.sign_out.more",
+            "count",
+            more,
+        ));
         let more = more.spec(TextSpec::new(TypeSize::S13));
         b.add(d, more.color(ColorRole::TextMuted), Sizing::AUTO)?;
     }

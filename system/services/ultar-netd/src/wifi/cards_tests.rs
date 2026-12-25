@@ -144,8 +144,10 @@ impl Desk {
         let airs: Vec<Arc<Mutex<Air>>> = (0..n).map(|_| Arc::default()).collect();
         for (i, a) in airs.iter().enumerate() {
             let mut a = a.lock().unwrap();
-            a.aps.push(ap(1, b"home", -4000, Some(PASS), Some(rsn_psk())));
-            a.aps.push(ap(2, b"cafe", -7000 + 1000 * i as i32, None, None));
+            a.aps
+                .push(ap(1, b"home", -4000, Some(PASS), Some(rsn_psk())));
+            a.aps
+                .push(ap(2, b"cafe", -7000 + 1000 * i as i32, None, None));
         }
         // (the last one can come back)
         let mut left: VecDeque<_> = airs.iter().cloned().chain(airs.last().cloned()).collect();
@@ -213,7 +215,12 @@ impl Desk {
     pub fn connected(&self) -> Vec<String> {
         let up = |c: &Card| c.link.phase == WifiPhase::Connected;
         let word = |c: Card| format!("{}: {}", c.interface.unwrap(), c.link.ssid.unwrap());
-        self.cards.status().into_iter().filter(up).map(word).collect()
+        self.cards
+            .status()
+            .into_iter()
+            .filter(up)
+            .map(word)
+            .collect()
     }
 }
 
@@ -250,7 +257,10 @@ fn a_scan_asks_every_card_and_names_each_access_point_once() {
     let mut d = Desk::new("scan", 2);
     assert_eq!(d.join("home", Some(PASS)), JoinOutcome::Connected);
     let list = d.ask(Command::Scan).unwrap();
-    let names: Vec<_> = list.iter().map(|s| (s.ssid.clone(), s.bss.signal_mbm)).collect();
+    let names: Vec<_> = list
+        .iter()
+        .map(|s| (s.ssid.clone(), s.bss.signal_mbm))
+        .collect();
     let want = [(b"home".to_vec(), -4000), (b"cafe".to_vec(), -6000)];
     assert_eq!(names, want, "as heard best");
     assert!(list[0].connected && !list[1].connected);
@@ -286,7 +296,10 @@ fn a_card_that_goes_takes_its_connection_along_and_joins_again_when_it_is_back()
     d.there.lock().unwrap().truncate(1);
     d.cards.command(Command::Cards, d.now);
     d.run(2_000);
-    assert_eq!((d.cards.status().len(), d.connected()), (1, vec!["wlan0: home".into()]));
+    assert_eq!(
+        (d.cards.status().len(), d.connected()),
+        (1, vec!["wlan0: home".into()])
+    );
     d.there.lock().unwrap().push(wlan(1));
     d.cards.command(Command::Cards, d.now);
     d.run(5_000);
@@ -305,7 +318,10 @@ fn with_every_card_taken_the_one_that_hears_it_best_changes_over() {
     assert_eq!(d.join("home", Some(PASS)), JoinOutcome::Connected);
     assert_eq!(d.join("cafe", None), JoinOutcome::Connected);
     for (i, a) in d.airs.iter().enumerate() {
-        a.lock().unwrap().aps.push(ap(3, b"shop", -5000 - 1000 * i as i32, None, None));
+        a.lock()
+            .unwrap()
+            .aps
+            .push(ap(3, b"shop", -5000 - 1000 * i as i32, None, None));
     }
     d.ask(Command::Scan).unwrap();
     assert_eq!(d.join("shop", None), JoinOutcome::Connected);

@@ -163,7 +163,10 @@ mod tests {
         assert_eq!(f.lang, Some(Lang::De));
         assert!(follows("datetime.clock_format"));
         assert!(f.apply("datetime.clock_format", &text("h12")));
-        assert!(!f.apply("datetime.clock_format", &text("h12")), "nothing new");
+        assert!(
+            !f.apply("datetime.clock_format", &text("h12")),
+            "nothing new"
+        );
         assert!(tr.t(&session::clock_key(13 * 60)).starts_with("1:00"));
     }
 }

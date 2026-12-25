@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `cargo test` with the test programs side by side (OFFEN-PLAN 1.11; docs/integration/ci.md "Testprogramme nebeneinander").
+# `cargo test` with the test programs side by side (OFFEN-PLAN 1.11; docs/archiv/integration/ci.md "Testprogramme nebeneinander").
 # cargo runs its about thousand test programs one after the other, most of them waiting for a clock or a process of their
 # own: 1100 to 1500 seconds of the job `test`. Here cargo still starts each one with the folder and the environment it always
 # has, but through a runner (CARGO_TARGET_<triple>_RUNNER, the second half of this file): it takes one of TEST_NEBEN places,

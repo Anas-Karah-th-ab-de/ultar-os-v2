@@ -1,7 +1,7 @@
 # Ultar Sprachausgabe: eSpeak NG (text to speech on the device, no cloud; Arabic, English, German
 # and more than a hundred other languages). Built from the unmodified upstream release; stands on
 # the package `grafik-laufzeit` (C library and loader). Used by `ultar-voiced`
-# (docs/integration/ultar-voiced.md): the service starts `espeak-ng --stdout` for each answer and
+# (docs/archiv/integration/ultar-voiced.md): the service starts `espeak-ng --stdout` for each answer and
 # plays the WAV it writes.
 #
 # eSpeak NG is GPL-3.0-or-later. The program is started as a separate process and talks only through

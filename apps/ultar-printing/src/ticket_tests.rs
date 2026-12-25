@@ -77,7 +77,10 @@ fn this_page_is_the_one_the_window_shows() {
         ..Choice::default()
     };
     let (job, drawing) = ticket(&paper(None), 10, &printer(BOTH), &choice).expect("a job");
-    assert_eq!((job.pages, drawing.expect("drawn").parts), (1, vec![(4, 4)]));
+    assert_eq!(
+        (job.pages, drawing.expect("drawn").parts),
+        (1, vec![(4, 4)])
+    );
     // the only page is the whole document
     let (job, drawing) = ticket(&paper(None), 1, &printer(BOTH), &choice).expect("a job");
     assert_eq!((job.pages, job.format, drawing), (1, Format::Pdf, None));

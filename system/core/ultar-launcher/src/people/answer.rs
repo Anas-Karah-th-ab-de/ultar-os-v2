@@ -15,7 +15,10 @@ use ultar_bus::{Client, ErrorCode, IncomingRequest};
 pub(crate) fn personal(method: &str) -> bool {
     let parts = ["file_", "save_", "place_", "share_", "peer_", "cache_"];
     parts.iter().any(|part| method.starts_with(part))
-        || matches!(method, "pick" | "pick_place" | "pick_ticket" | "take_opening")
+        || matches!(
+            method,
+            "pick" | "pick_place" | "pick_ticket" | "take_opening"
+        )
 }
 
 impl Launcher {
@@ -80,7 +83,14 @@ mod tests {
         ] {
             assert!(personal(method), "{method}");
         }
-        for method in ["list", "start", "stop", "install", "job_run", "person_front"] {
+        for method in [
+            "list",
+            "start",
+            "stop",
+            "install",
+            "job_run",
+            "person_front",
+        ] {
             assert!(!personal(method), "{method}");
         }
     }

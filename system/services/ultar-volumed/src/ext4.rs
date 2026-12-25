@@ -281,7 +281,7 @@ impl Fresh<'_> {
         let compat = u32::from(journal > 0) << 2 | u32::from(l.reserved > 0) << 4;
         p32(&mut s, 92, compat);
         p32(&mut s, 96, 0x2 | 0x40); // incompat: file types, extents
-        // read-only compatible: sparse, large files, dir nlink, extra isize, checksums
+                                     // read-only compatible: sparse, large files, dir nlink, extra isize, checksums
         p32(&mut s, 100, 0x1 | 0x2 | 0x20 | 0x40 | 0x400);
         put(&mut s, 104, self.uuid);
         put(&mut s, 120, &self.name);

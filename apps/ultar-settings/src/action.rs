@@ -1,4 +1,4 @@
-//! What a clickable element means (the action ids of `docs/ui/CLICKS.md`) and the registry
+//! What a clickable element means (the action ids of `docs/referenz/CLICKS.md`) and the registry
 //! that maps widget nodes to them.
 
 use crate::state::SubPage;
