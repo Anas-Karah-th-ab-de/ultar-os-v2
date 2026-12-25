@@ -22,8 +22,9 @@ use ultar_backup::vault::{found, Fault, Version};
 
 const WORDS: &str = "drei Birnen im Mai";
 /// Most that `alles` reads, as a multiple of the backup: brought back, checked, read to be damaged
-/// and checked again make four.
-const MOST_READ: u64 = 6;
+/// and checked again make four. On a FAT the kernel copies a file that gets another name, and each
+/// piece of a backup gets its own when it is whole: five to seven (25.12.2026).
+const MOST_READ: u64 = 8;
 
 fn fail(what: &str) -> ! {
     println!("SICHERUNG: FAIL {what}");
@@ -48,6 +49,13 @@ fn read_so_far() -> u64 {
     let line = io.lines().find_map(|l| l.strip_prefix("read_bytes: "));
     line.and_then(|n| n.trim().parse().ok())
         .unwrap_or_else(|| fail("no read_bytes in /proc/self/io"))
+}
+
+/// Tells what the step that ends now made the kernel read, `so_far` before it.
+fn step(what: &str, so_far: &mut u64) {
+    let now = read_so_far();
+    println!("SICHERUNG: {what}: {} KB read", (now - *so_far) >> 10);
+    *so_far = now;
 }
 
 /// Goes on with what worked, or says what did not.
@@ -171,8 +179,8 @@ fn date(path: &Path, give: bool) -> SystemTime {
     need(open.metadata().and_then(|m| m.modified()), "its date")
 }
 
-fn everything(device: &Device) {
-    let before_all = read_so_far();
+/// The files of the first version, as [`files`] finds them.
+fn the_files(device: &Device) -> Vec<(PathBuf, Vec<u8>)> {
     for i in 0..200u64 {
         device.put(
             &format!("Ordner/Blatt {i}.txt"),
@@ -189,11 +197,35 @@ fn everything(device: &Device) {
     for old in ["leer.txt", "Ordner"] {
         date(&device.documents().join(old), true);
     }
+    before
+}
+
+/// What came back is what was there `before`, with its dates.
+fn compare(device: &Device, before: &[(PathBuf, Vec<u8>)]) {
+    let back = device.documents().join("zurueck");
+    if files(&back) != before {
+        fail("the first version came back changed");
+    }
+    for old in ["leer.txt", "Ordner"] {
+        let back = date(&back.join(old), false);
+        if back != UNIX_EPOCH + LONG_AGO {
+            fail(&format!("{old} came back with another date: {back:?}"));
+        }
+    }
+    println!("SICHERUNG: mit ihrem Datum zurueck");
+}
+
+fn everything(device: &Device) {
+    let before = the_files(device);
+    let before_all = read_so_far();
+    let mut so_far = before_all;
     device.create();
+    step("a new backup", &mut so_far);
     println!("SICHERUNG: angelegt");
     device.put("Ordner/Blatt 7.txt", b"anders");
     need(remove(device, "gross.bin"), "gross.bin");
     need(device.order(Order::Run), "the second version");
+    step("the second version", &mut so_far);
     let versions = device.versions();
     if versions.len() != 2 || versions[0].files + 1 != versions[1].files {
         fail(&format!("two versions expected: {versions:?}"));
@@ -204,22 +236,17 @@ fn everything(device: &Device) {
         to: "zurueck".into(),
     };
     need(device.order(back), "the way back");
-    if files(&device.documents().join("zurueck")) != before {
-        fail("the first version came back changed");
-    }
-    for old in ["leer.txt", "Ordner"] {
-        let back = date(&device.documents().join("zurueck").join(old), false);
-        if back != UNIX_EPOCH + LONG_AGO {
-            fail(&format!("{old} came back with another date: {back:?}"));
-        }
-    }
-    println!("SICHERUNG: mit ihrem Datum zurueck");
+    step("the way back", &mut so_far);
+    compare(device, &before);
     need(device.order(Order::Check), "the check");
+    step("the check", &mut so_far);
     let size = damage(&device.drive);
+    step("damaged", &mut so_far);
     match device.order(Order::Check) {
         Err(Fault::Damaged) => {}
         other => fail(&format!("damage is not noticed: {other:?}")),
     }
+    step("the check of it", &mut so_far);
     let read = read_so_far() - before_all;
     let told = format!("{} MB read for a backup of {} MB", read >> 20, size >> 20);
     if read > MOST_READ * size {

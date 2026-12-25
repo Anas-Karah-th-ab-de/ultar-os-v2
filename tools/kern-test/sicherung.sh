@@ -2,7 +2,7 @@
 # The backup app's work on real drives of the Ultar kernel (OFFEN-PLAN 11.23 b, apps/ultar-backup): two USB sticks (QEMU
 # `usb-storage` behind `qemu-xhci`), FAT32 and exFAT, mounted by the kernel below /media. The program sicherungstest does with the
 # app's own code on each: a backup, a second version, the first one brought back byte for byte, everything checked, a flipped byte
-# noticed, and for all of it no more than six times the backup read (a hundred times on CI, 25.12.2026: every piece opened its
+# noticed, and for all of it no more than eight times the backup read (a hundred times on CI, 25.12.2026: every piece opened its
 # file anew). Then the hard stop: on two fresh sticks one version after the other, QEMU is killed in the middle of the fourth;
 # on the next boot the passphrase opens both, every version that was told is there and whole, and the next run goes through.
 # IMG=<esp image> to use a built kernel image; GATE_BIN=<folder> (vorbau.sh programme). Verdict line: SICHERUNG: ALLES OK
