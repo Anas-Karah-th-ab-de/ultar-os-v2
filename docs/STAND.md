@@ -80,7 +80,7 @@ Person. Es ersetzt den Lauf am Gerät nicht.
 | Windows-Programme | QEMU, 25.12.2026: Notepad++, 7-Zip und Wines Editor mit Fenster, Tippen, Größe ändern | Gerät offen (2.19) |
 | Android-Programme | QEMU, 25.12.2026: Einbau, Start und Bedienung mit einem Ersatz für die Laufzeit; die Laufzeit startet für sich | mit echter Laufzeit fand der Lauf zwei Kernfehler, behoben (N-119, N-120); Wiederholung offen (3.1) |
 | Helfer | Gerät, 24.12.2026: antwortet, liest Dokumente mit Quelle, merkt sich Apps | eine Tabelle ändern scheiterte am Gerät; Behebung unter Linux geprüft (5.9) |
-| Verbund | Gerätepaket, zwei Installationen: koppeln, Dateien, freigegebene Ordner, Zwischenablage, Weitermachen | nie zwischen zwei echten Geräten; Anrufe und Aufheben der Kopplung nur unter Linux (6.8, 6.3d) |
+| Verbund | Gerätepaket, zwei Installationen: koppeln, Neustart, Dateien, freigegebene Ordner, Zwischenablage, Weitermachen, Anruf und Videoanruf | nie zwischen zwei echten Geräten (6.2); Aufheben der Kopplung dort noch nicht bestanden (6.3d), Echo im Raum ungeprüft (6.8) |
 | IPv6 | QEMU, 25.12.2026 | ausgeliefert ausgeschaltet, bis der Gerätelauf da ist (3.18) |
 | VPN mit WireGuard und Sperre, IPv6 im Tunnel; Anmeldung am Kabel (802.1X) | QEMU, 25.12.2026 | Gerät offen (8.5) |
 | Internet teilen über Kabel | QEMU, 25.12.2026 | ein echter Gast fehlt (8.1) |
