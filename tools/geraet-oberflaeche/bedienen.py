@@ -17,6 +17,7 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
                          (`taste` nennt Tasten nach US-Lage: Strg+Z ist auf einer deutschen Tastatur `strg+y`)
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
   wenn <text> :: <schritt>   den Schritt nur, wenn der Text jetzt da ist (etwa einen Schalter, der noch aus ist)
+  gilt <a> = <b> :: <schritt>   den Schritt nur, wenn beides gleich ist, etwa ein {name} aus `merke`
   lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
   anmelden               ist der Bildschirm gesperrt, mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll); bis zum Ende der Liste
                          dunkelt und sperrt er dann nicht mehr von selbst
@@ -127,7 +128,8 @@ def raender(bild):   # Knöpfe mit Rand: zwei gleich lange waagerechte Linien 28
 def tesseract_zeilen(png):   # drei Blicke nebeneinander: normale Schrift, graue Schrift, einzelne Knöpfe (gefüllt oder mit Rand)
     from PIL import Image
     bild, laeufe, out = Image.open(io.BytesIO(png)).convert("RGB"), [], []; rot = bild.getchannel("R")
-    for b, art, wie, x, y in [(rot, "0", "11", 0, 0), (bild.convert("L"), "1", "11", 0, 0)] + [(rot.crop(k), "0", "7", k[0], k[1]) for k in list(knoepfe(bild))[:6] + list(raender(bild))[:14]]:
+    gold = list(knoepfe(bild))[:6]; innen = [(k[0] + 12, k[1] + 8, k[2] - 10, k[3] - 6) for k in gold]   # mit Rand fehlt manchem die Schrift ganz, ohne ihn liest er sich eher falsch: beides
+    for b, art, wie, x, y in [(rot, "0", "11", 0, 0), (bild.convert("L"), "1", "11", 0, 0)] + [(rot.crop(k), "0", "7", k[0], k[1]) for k in gold + innen + list(raender(bild))[:14]]:
         f = tempfile.TemporaryFile(); b.resize((b.width * 2, b.height * 2), Image.LANCZOS).save(f, "PNG", compress_level=1); f.seek(0)
         laeufe.append((x, y, subprocess.Popen(["tesseract", "-", "-", "--psm", wie, "-l", os.environ.get("GUI_SPRACHE", "eng"), "-c", "thresholding_method=" + art, "tsv"],
                                               stdin=f, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=dict(os.environ, OMP_THREAD_LIMIT="1"))))
@@ -291,6 +293,9 @@ def lauf(datei, marken):
             if w == "wenn":
                 t, _, r = r.partition(" :: "); f = funde(t); sag(f"   wenn {t}: {'ja' if f else 'nein, ausgelassen'}"); w, _, r = r.partition(" ")
                 if not f: continue
+            if w == "gilt":
+                t, _, r = r.partition(" :: "); w, _, r = r.partition(" "); a, _, b = t.partition(" = ")
+                if a.strip() != b.strip(): sag(f"   gilt {t}: nein, ausgelassen"); continue
             if w in ("root", "root!", "root?"):
                 muster = None
                 if w == "root?": muster, _, r = r.partition(" :: ")

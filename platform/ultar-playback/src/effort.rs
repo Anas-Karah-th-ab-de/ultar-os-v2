@@ -25,7 +25,7 @@ pub struct Effort(Arc<Sum>);
 
 #[derive(Debug)]
 struct Sum {
-    left: AtomicU64,
+    rest: AtomicU64,
     stopped: AtomicBool,
 }
 
@@ -40,9 +40,9 @@ impl Default for Effort {
 impl Effort {
     /// As much work as is done in `time`.
     pub fn new(time: Duration) -> Effort {
-        let left = u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+        let rest = u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
         Effort(Arc::new(Sum {
-            left: AtomicU64::new(left),
+            rest: AtomicU64::new(rest),
             stopped: AtomicBool::new(false),
         }))
     }
@@ -54,7 +54,7 @@ impl Effort {
 
     /// The sum is used up.
     pub fn is_spent(&self) -> bool {
-        self.0.left.load(Ordering::Relaxed) == 0
+        self.0.rest.load(Ordering::Relaxed) == 0
     }
 
     /// Pays for looking at something of `bytes` bytes; `false`: it is not to be done.
@@ -68,10 +68,10 @@ impl Effort {
     }
 
     fn pay(&self, work: u64) -> bool {
-        let less = |left: u64| Some(left.saturating_sub(work));
+        let less = |rest: u64| Some(rest.saturating_sub(work));
         let order = Ordering::Relaxed;
-        let before = self.0.left.fetch_update(order, order, less);
-        before.is_ok_and(|left| left >= work) && !self.0.stopped.load(order)
+        let before = self.0.rest.fetch_update(order, order, less);
+        before.is_ok_and(|rest| rest >= work) && !self.0.stopped.load(order)
     }
 }
 

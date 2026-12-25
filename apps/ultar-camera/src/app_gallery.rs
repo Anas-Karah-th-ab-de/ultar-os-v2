@@ -15,7 +15,7 @@ use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::text::Weight;
 use ultar_ui::tokens::{Space, TypeSize};
-use ultar_ui::ui::{NodeId, UiError};
+use ultar_ui::ui::{NodeId, Rebuild, UiError};
 use ultar_ui::widgets::{
     Button, EmptyState, IconButton, Label, List, ListItem, PixelArea, Preview, Scroll, Text,
 };
@@ -33,6 +33,9 @@ pub(crate) struct Shots {
     pub(crate) list: Vec<Shot>,
     /// Small pictures read so far (`None`: the file is no picture).
     thumbs: HashMap<PathBuf, Option<Preview>>,
+    /// The window is out of date, and whether a shot was kept that is not listed yet.
+    pub(crate) late: Rebuild,
+    pub(crate) kept: bool,
 }
 
 impl Shots {

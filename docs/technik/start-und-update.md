@@ -40,6 +40,22 @@ flowchart LR
 3. Meldet sich das neue System gesund, wird es bestätigt und die Grenze angehoben.
 4. Nach drei Fehlstarts startet der Lader den alten Slot; ist keiner startbar, das Rettungssystem.
 
+**Von selbst:** Der Dienst ruht und wird jede Stunde, durch einen Aufruf oder ein eingestecktes Laufwerk geweckt. Ist „System automatisch
+aktualisieren“ an (`updates.auto_system`, ab Werk), sucht, lädt und schreibt er Updates im Zeitfenster, ab Werk 02:00 bis 05:00 Uhr Ortszeit, und nie
+über getaktete Verbindungen, solange das nicht erlaubt ist. Neu gestartet wird nur mit der Person. In der Version 0.9.9 lief das nie (N-127).
+Beleg: Linux, 25.12.2026 (`ultar-update/tests/quiet.rs`, `service.rs`); am Gerät offen.
+
+Das Fenster geht nach der Zeitzone der Einstellungen (`datetime.timezone.name`), für das System wie für die Apps (Store). Beide rechnen mit
+`ultar_i18n::daily`; die Seite „Aktualisierungen“ und `uupdate policy` nennen die Zone.
+
+| Zeitumstellung | Fenster an diesem Tag (Beispiel Berlin) |
+|---|---|
+| Eine Stunde fehlt | 02:00–05:00 beginnt um 03:00. Läge es ganz in der fehlenden Stunde, beginnt es mit der Umstellung und dauert so lange wie sonst |
+| Eine Stunde kommt doppelt | 02:00–05:00 beginnt beim ersten 02:00 und dauert vier Stunden; 02:10–02:50 gilt nur beim ersten Mal |
+
+Ist das Fenster, auch durch die Umstellung, kürzer als der Schlaf des Dienstes, bleibt er dafür wach. Die Zone liegt neben der Regel in der
+Datei `policy.zone`: So liest die vorige Fassung nach einem Rückfall die Regel weiter.
+
 ## Eigene Secure-Boot-Schlüssel eintragen
 
 1. Schlüssel erzeugen: `tools/secureboot/sb.sh` (PK, KEK, db). PK und KEK bleiben offline.
@@ -72,6 +88,7 @@ Update-Bündel tragen noch denselben Online-Schlüssel (OFFEN-PLAN 7.34).
 ## Prüfen
 
 ```bash
+cargo test -p ultar-i18n daily        # Zeitfenster in Ortszeit, beide Umstellungen
 tools/kern-test/ab-test.sh            # Update, Rückfall, Rettung
 tools/kern-test/secureboot.sh         # Secure Boot und TPM in QEMU
 tools/kern-test/seal-e2e.sh           # Datenschlüssel im TPM
@@ -97,12 +114,13 @@ Prüfgerät ein, ein ESP32-S3 (`tools/bios-fern/pruefgeraet`). Sein USB steckt i
 | `J <bild.jpg>`, `J 0` | Bild vor die Linse (`tools/bios-fern/bild.py` macht es aus Text, Ziffern oder einem Foto); Testbild mit laufender Nummer |
 | `BT AN`, `BT AUS`, `BT WEG` | LE-Tastatur mit Maus: an, aus, ohne Abschied verstummt |
 | `BT ART tastatur\|einfach`, `BT PIN <zahl>`, `BT VERGISS`, `BT STAND`, `BT T …` | koppeln mit Zahl oder nur mit Rückfrage; Kopplungen löschen; Stand; tippen wie oben |
-| `BT ADRESSE fest\|privat` | immer dieselbe Adresse; alle zehn Sekunden eine andere, die nur ein gekoppelter Rechner auflösen kann |
+| `BT ADRESSE fest\|privat` | immer dieselbe Adresse; gekoppelt alle zehn Sekunden eine andere, die nur ein gekoppelter Rechner auflösen kann |
 | `TON STAND`, `TON HZ <20-7000>` | was im Headset ankommt (Pegel, Höhe, Aussetzer) und ob jemand aufnimmt; Höhe des Tons, den sein Mikrofon liefert |
 | `WLAN NETZ <kennwort\|-> <name>`, `WLAN AN`, `WLAN AUS` | eigener Zugangspunkt (2,4 GHz, 802.11n) mit DHCP, DNS und Seiten; `-`: ohne Kennwort |
 | `WLAN ART wpa2\|wpa3\|gemischt`, `KANAL <1-13> [40]`, `PUNKT <0-9>`, `LEISTUNG <2-20>` | Schutz; Kanal und Breite; andere Kennung (BSSID); dBm |
 | `WLAN GAST <kennwort> <name>`, `WLAN SUCHE <name>` | tritt einem fremden Netz bei; sieht nach, ob es in der Luft ist |
 | `WLAN HOLE <adresse>`, `WLAN RUF <adresse> <port> [text]`, `WLAN STAND` | lädt eine Seite; baut eine Verbindung auf; Gäste, Zähler, Zustand |
+| `WLAN SEITEN [NEU]` | welcher Gast welche Seite wie oft geholt hat; von vorn zählen. Seine Seiten erlauben jedem, sie zu lesen: Hält etwas eine fremde Webseite davon ab, ist es der Browser |
 
 `pruefgeraet/bauen.sh` baut die Firmware mit ESP-IDF 5.5, `esptool` spielt sie auf. Einstellung und Kopplungen überstehen einen Neustart. Kennwörter
 tippt das Prüfgerät nicht; das seines WLAN ist ein Wegwerfkennwort. Sein Zugangspunkt beantwortet jeden Namen mit sich selbst: Für den Gast sieht das

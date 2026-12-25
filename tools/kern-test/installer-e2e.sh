@@ -70,11 +70,14 @@ openssl genpkey -algorithm ed25519 -out "$W/pack.pem" 2>/dev/null || fail "throw
 openssl pkey -in "$W/pack.pem" -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n' >"$W/pack.key"
 { openssl pkey -in "$W/pack.pem" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'; echo; } \
   >"$R/etc/ultar/trusted-keys/e2e-model-test.ed25519"
+# the tree takes the checkout's modes, and a key directory that a group may write to is refused as on a device: with a
+# checkout made under umask 002 the installer saw no pack and went past its size page (ComponentsTier, runner `server`)
+chmod -R go-w "$R/etc/ultar"
 { printf GGUF; head -c 1000000 /dev/urandom; } >"$W/e2e.gguf"
 "$MP" make "$R/media/e2e-stick/ultar-models" --id e2e-mini --tier klein --version 1 --ram-mb 64 \
   --name-ar "نموذج التجربة" --name-en "Test model" --file "chat=$W/e2e.gguf=Apache-2.0" >/dev/null || fail "model pack"
 "$MP" sign "$R/media/e2e-stick/ultar-models/e2e-mini.modelpack.toml" --key "$W/pack.key" || fail "model pack signature"
-"$MP" find "$R/media" --trusted "$R/etc/ultar/trusted-keys" | grep -q e2e-mini || fail "the stick's pack is not found"
+"$MP" find "$R/media" --trusted "$R/etc/ultar/trusted-keys" | grep -q '^pack e2e-mini ' || fail "the stick's pack is not found"
 rm -f "$W/pack.pem" "$W/pack.key" "$W/e2e.gguf"
 for s in logd bus devd seat compositor installer firstboot; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done
 # test only: after the first start, list the accounts on the console

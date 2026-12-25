@@ -143,6 +143,18 @@ fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String
     Ok(true)
 }
 
+/// Hands what the picker brought (`launcher.pick`: the chosen file, open – no path) to the reader.
+fn deliver(picker: &Picker, app: &mut App) -> Result<(), ultar_ui::ui::UiError> {
+    while let Some(picked) = picker.take() {
+        match picked {
+            Picked::Open(file, name) => app.picked_open(file.into_file(), &name)?,
+            Picked::Save(kept, name) => app.picked_save(kept, &name)?,
+            Picked::Failed => app.pick_failed()?,
+        }
+    }
+    Ok(())
+}
+
 /// One turn: wait for an event, hand it to the reader, do what it asks.
 fn turn(
     window: &mut UiWindow,
@@ -164,13 +176,9 @@ fn turn(
             *size = app.ui.size();
             app.rebuild()?;
         }
-        // what the picker brought (`launcher.pick`): the chosen file, open – no path
-        while let Some(picked) = picker.take() {
-            match picked {
-                Picked::Open(file, name) => app.picked_open(file.into_file(), &name)?,
-                Picked::Save(kept, name) => app.picked_save(kept, &name)?,
-                Picked::Failed => app.pick_failed()?,
-            }
+        // (what the picker brings builds the window anew: it waits for the person's hand)
+        if !app.ui.is_busy() {
+            deliver(picker, app)?;
         }
         for event in pointer {
             app.pointer(event)?;

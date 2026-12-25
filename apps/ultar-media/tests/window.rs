@@ -13,7 +13,7 @@ use ultar_playback::fixtures::{
     camera_avi, mp4_file, shade, turned_files, wav, wide_files, SQUARES,
 };
 use ultar_playback::player::Status;
-use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
+use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers, PointerButton};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
@@ -554,4 +554,26 @@ fn the_window_plays_at_its_own_sound_socket() {
     let app = MediaApp::new(ui, root.0.clone(), None).unwrap();
     assert_eq!(app.pcm, ultar_media::app::SOUND_SOCKET);
     assert_eq!(app.pcm, "/run/ultar/audio/app.media.sock");
+}
+
+/// The song ends between the press on a button and the release: the button does what it says; the
+/// next file waits for the release, but not until an open list is closed.
+#[test]
+fn a_button_that_is_held_outlives_the_end_of_the_song() {
+    let root = Root::new();
+    let mut app = open(&root, Some("b.wav"), Lang::En, WIDE);
+    until(&mut app, |a| a.status() == Some(Status::Playing));
+    app.ui.layout();
+    let mute = app.button(Command::Mute).unwrap();
+    let pos = app.ui.rect(mute).unwrap().center();
+    let button = PointerButton::Primary;
+    app.ui.handle(Event::PointerDown { pos, button });
+    std::thread::sleep(Duration::from_secs(1));
+    app.poll().unwrap();
+    assert_eq!(app.position().unwrap().0, "b.wav");
+    let actions = app.ui.handle(Event::PointerUp { pos, button }).actions;
+    let pressed = |a: &Action| a.node == mute && a.kind == ActionKind::Activated;
+    assert!(actions.iter().any(pressed), "{actions:?}");
+    app.actions(actions).unwrap();
+    until(&mut app, |a| a.position().unwrap().0 == "c.mp4");
 }

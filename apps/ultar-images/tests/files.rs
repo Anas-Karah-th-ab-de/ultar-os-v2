@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_images::app::{Command, Shown};
 use ultar_images::place::ReadError;
-use ultar_ui::event::Key;
+use ultar_ui::event::{Event, Key, PointerButton};
 
 const HEAD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32">"#;
 
@@ -104,4 +104,26 @@ fn a_chosen_picture_is_shown_and_finds_the_others_of_its_folder() {
     }
     assert_eq!(app.position(), Some(("x.png", 1, 1)));
     assert!(!app.enabled(Command::Next) && !app.enabled(Command::Show));
+}
+
+/// The picture is ready between the press and the release: the button does what it says.
+#[test]
+fn a_button_that_is_held_outlives_the_end_of_the_reading() {
+    let root = Root::new();
+    let red = format!(r#"{HEAD}<rect width="64" height="32" fill="red"/></svg>"#);
+    root.write("media-pictures/a.svg", red.as_bytes());
+    root.write("media-pictures/b.svg", red.as_bytes());
+    let mut app = on(&root, "a.svg", helper());
+    app.ui.layout();
+    let next = app.button(Command::Next).unwrap();
+    let pos = app.ui.rect(next).unwrap().center();
+    let button = PointerButton::Primary;
+    app.ui.handle(Event::PointerDown { pos, button });
+    std::thread::sleep(Duration::from_secs(2));
+    app.poll().unwrap();
+    assert_eq!(app.shown(), &Shown::Loading);
+    let actions = app.ui.handle(Event::PointerUp { pos, button }).actions;
+    app.actions(actions).unwrap();
+    assert_eq!(app.position().map(|p| p.1), Some(2));
+    until(&mut app, "painted", |app| app.shown() != &Shown::Loading);
 }

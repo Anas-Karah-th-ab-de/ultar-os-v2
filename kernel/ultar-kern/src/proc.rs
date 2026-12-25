@@ -24,6 +24,7 @@ pub mod lend;
 pub mod list;
 mod loader;
 pub mod nap;
+pub mod robust;
 
 pub const KSTACK: usize = 128 * 1024;
 /// Depth of the kernel stack (bytes from its top) beyond which [`run_one`] reports the thread: the
@@ -42,6 +43,7 @@ pub const PIE_BASE: u64 = 0x5555_5555_4000;
 
 pub use crate::pipe::Pipe;
 pub use grave::{bury, bury_all};
+use grave::tell_parent;
 
 /// Highest descriptor number + 1 of one process (the table is a vector indexed by number).
 pub const MAX_FDS: usize = 65536;
@@ -274,8 +276,8 @@ pub enum Wait {
     Sleep(u64),
     Vfork(u64),
     /// Futex: worauf gewartet wird (`paging/cow.rs`), Frist in ms (0 = keine), Stand von [`futex_wakes`]
-    /// vor dem Blick auf das Wort
-    Futex(crate::paging::FutexKey, u64, u64),
+    /// vor dem Blick auf das Wort, und die Bits, von denen ein Weckruf eines nennen muss
+    Futex(crate::paging::FutexKey, u64, u64, u32),
     /// A blocking read, write, accept or connect: until what it saw before it looked moves (`waitkey`)
     Net(crate::waitkey::Seen),
     /// sigsuspend/pause: bis ein Signal kommt
@@ -434,6 +436,8 @@ pub struct Proc {
     /// the processor exception the next fault signal reports: address (`si_addr`, `cr2`) and `si_code`
     pub fault: Option<(u64, i32)>,
     pub clear_tid: u64,
+    /// where its list of held locks begins (`set_robust_list`, `proc/robust.rs`); 0: none
+    pub robust: u64,
     pub sigmask: u64,
     pub pending: u64,
     /// Maske vor sigsuspend (wird nach dem Handler wiederhergestellt)
@@ -1247,7 +1251,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         gs_base: 0,
         altstack: AltStack::default(),
         fault: None,
-        clear_tid: 0,
+        clear_tid: 0, robust: 0,
         sigmask: 0,
         pending: 0,
         sus_mask: None,
@@ -1447,11 +1451,11 @@ fn run_one() -> Option<bool> {
     {
         let mut ps = PROCS.lock();
         let mut ended = None;
-        let mut left = None;
+        let mut left = false;
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
             p.on_cpu = false;
             // a leader that ended itself has left its stack: now its parent can take it
-            left = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && p.ended().is_some());
+            left = p.pid == p.tgid && p.ended().is_some();
             p.booked(ran, in_kernel);
             if p.state == State::Running(cpu) {
                 p.make_ready();
@@ -1477,8 +1481,8 @@ fn run_one() -> Option<bool> {
         if let Some((tgid, st)) = ended {
             end_group(&mut ps, tgid, st);
         }
-        if let Some(pp) = left {
-            crate::signal::send_locked(&mut ps, pp, 0, crate::signal::SIGCHLD);
+        if left {
+            tell_parent(&mut ps, me);
         }
     }
     if let Some(over) = crate::apic::sched_stack_deep() {
@@ -1658,7 +1662,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                 Wait::Input => input,
                 Wait::Sleep(t) | Wait::Brake(t) => now >= t,
                 Wait::Pipe => true,
-                Wait::Futex(_, t, _) => {
+                Wait::Futex(_, t, ..) => {
                     if t != 0 && now >= t {
                         p.frame.rax = (-110i64) as u64;
                         true
@@ -1875,7 +1879,7 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
             match state {
                 // a wake call since this thread looked at the word (of another process that shares it):
                 // it may have been the one it is about to wait for
-                Some(State::Blocked(Wait::Futex(key, _, seen))) if seen != futex_wakes(key) => p.make_ready(),
+                Some(State::Blocked(Wait::Futex(key, _, seen, _))) if seen != futex_wakes(key) => p.make_ready(),
                 Some(State::Blocked(w)) => {
                     p.state = State::Blocked(w);
                     p.again = w.again();
@@ -1922,6 +1926,8 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     if tgid == 1 {
         INIT_WEG.store(true, Ordering::Relaxed);
     }
+    // (none of its own threads waits any more: who wakes now is another process)
+    robust::group(ps, tgid);
     if let Some(mut g) = g {
         // the memory it had at the end counts for `ru_maxrss` (a parent's `wait4`)
         crate::acct::note_rss(&mut g);
@@ -1964,20 +1970,6 @@ fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
     }
 }
 
-/// SIGCHLD to the parent of the group that just ended, once its leader has left its stack.
-fn tell_parent(ps: &mut Vec<Box<Proc>>, tgid: u64) {
-    // Elternprozess benachrichtigen (SIGCHLD); vfork-Eltern und wait4-Wartende weckt der Planer.
-    // A leader that ends itself still stands on its kernel stack (`on_cpu`): `wait4` does not take
-    // it yet. Told now, a parent on another core could look, find nothing to take and wait for a
-    // signal that never comes again – the parent is told when the stack is left (`run_one`), and when
-    // the files are closed (`bury`).
-    if let Some((pp, ended)) = ps.iter().find(|t| t.pid == tgid).map(|t| (t.ppid, t.ended().is_some())) {
-        if pp != 0 && ended {
-            crate::signal::send_locked(ps, pp, 0, crate::signal::SIGCHLD);
-        }
-    }
-}
-
 /// If the group that just ended was pid 1 of a pid namespace: close the namespace and kill every
 /// other process in it (and in namespaces nested below).
 fn end_pid_namespace(ps: &mut Vec<Box<Proc>>, tgid: u64) {
@@ -2001,6 +1993,7 @@ pub fn exit_thread(status: i32, group: bool) -> ! {
         let mut ps = PROCS.lock();
         let me = current();
         if let Some(i) = ps.iter().position(|p| p.pid == me) {
+            robust::let_go(&mut ps, i);
             let tgid = ps[i].tgid;
             // CLONE_CHILD_CLEARTID: 0 schreiben und einen Wartenden wecken (pthread_join)
             let ct = ps[i].clear_tid;
@@ -2009,7 +2002,7 @@ pub fn exit_thread(status: i32, group: bool) -> ! {
                     // (never refused: who waits for the thread's end would wait for ever)
                     crate::heap::undo(|| write_user(sp, ct, &0u32.to_le_bytes()));
                     if let Some((key, _)) = sp.futex(ct) {
-                        futex_wake_locked(&mut ps, key, 1);
+                        futex_wake_for(&mut ps, key, 1, u32::MAX);
                     }
                 }
             }
@@ -2074,16 +2067,16 @@ pub fn futex_wakes(key: crate::paging::FutexKey) -> u64 {
     FUTEX_WAKES[key.slot(FUTEX_WAKES.len())].load(Ordering::SeqCst)
 }
 
-/// bis zu `n` Fäden wecken, die auf die Futex `key` warten
-pub fn futex_wake_locked(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: u64) -> u64 {
+/// bis zu `n` Fäden wecken, die auf die Futex `key` und eines der Bits von `mask` warten
+pub fn futex_wake_for(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: u64, mask: u32) -> u64 {
     FUTEX_WAKES[key.slot(FUTEX_WAKES.len())].fetch_add(1, Ordering::SeqCst);
     let mut k = 0;
     for p in ps.iter_mut() {
         if k >= n {
             break;
         }
-        if let State::Blocked(Wait::Futex(a, ..)) = p.state {
-            if a == key {
+        if let State::Blocked(Wait::Futex(a, _, _, bits)) = p.state {
+            if a == key && bits & mask != 0 {
                 p.make_ready();
                 p.frame.rax = 0;
                 k += 1;
@@ -2091,6 +2084,25 @@ pub fn futex_wake_locked(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: 
         }
     }
     k
+}
+
+/// Wakes up to `n` who wait on `key`; up to `more` of the others wait on `to` from now on. How many it reached.
+pub fn futex_requeue(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: u64, (to, more): (crate::paging::FutexKey, u64)) -> u64 {
+    // (also for nobody: who has just looked at the word sees that there was a call)
+    let mut reached = futex_wake_for(ps, key, n, u32::MAX);
+    let most = reached + more;
+    for p in ps.iter_mut() {
+        if reached == most {
+            break;
+        }
+        if let State::Blocked(Wait::Futex(a, ..)) = &mut p.state {
+            if *a == key {
+                *a = to;
+                reached += 1;
+            }
+        }
+    }
+    reached
 }
 
 /// Books the time since the last tick on `me`: the end it was told, and whether its group is held.
@@ -2201,6 +2213,8 @@ pub fn end_siblings() {
     let me = current();
     let mut ps = PROCS.lock();
     let Some((tgid, space)) = ps.iter().find(|p| p.pid == me).map(|p| (p.tgid, p.g.space.clone())) else { return };
+    // the program ends with all its threads, the caller's too: their lists lie in the memory that goes
+    robust::group(&mut ps, tgid);
     let mut running = false;
     for t in ps.iter_mut().filter(|t| t.tgid == tgid && t.pid != me && !matches!(t.state, State::Dead | State::Exiting | State::Zombie(_))) {
         t.clear_tid = 0;

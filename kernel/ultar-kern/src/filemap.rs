@@ -113,7 +113,10 @@ const BACK: usize = 256;
 /// Writes the pages of `obj` that have memory back into the large file `of` and stores it.
 fn store_large(obj: &MemObj, of: &OpenFile) -> bool {
     let mut next = 0;
-    while let Some((first, n)) = obj.present(next, BACK) {
+    loop {
+        // (what a descriptor writes meanwhile is in both or in none)
+        let _one = of.node().hold_bytes();
+        let Some((first, n)) = obj.present(next, BACK) else { break };
         let pos = first as u64 * 4096;
         match obj.read(pos, n * 4096) {
             Ok(b) if of.put_back(pos, &b) => {}

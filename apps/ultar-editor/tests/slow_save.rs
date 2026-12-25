@@ -11,7 +11,7 @@ use slow::{World, SLOW};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use ultar_editor::app::{Editor, Out};
-use ultar_ui::event::Key;
+use ultar_ui::event::{Event, Key, PointerButton};
 use ultar_ui::widgets::Label;
 
 fn opened(tag: &str) -> (World, Editor) {
@@ -227,4 +227,24 @@ fn several_saves_at_once_are_counted() {
     b.hold.store(false, Ordering::Relaxed);
     ended(&mut e);
     assert!(!e.tab_names().iter().any(|t| t.starts_with('•')));
+}
+
+/// The save ends between the press and the release: the button does what it says, and then the
+/// window says that it was saved.
+#[test]
+fn a_button_that_is_held_outlives_the_end_of_the_save() {
+    let (w, mut e) = opened("ed-held");
+    key(&mut e, Key::Char('s'), true);
+    let undo = node(&mut e, "editor.undo");
+    e.ui.layout();
+    let (pos, button) = (e.ui.rect(undo).unwrap().center(), PointerButton::Primary);
+    e.ui.handle(Event::PointerDown { pos, button });
+    std::thread::sleep(SLOW * 4);
+    e.poll_save().unwrap();
+    assert!(read(&w) == "xold" && e.saving(), "it ended, and that waits");
+    let actions = e.ui.handle(Event::PointerUp { pos, button }).actions;
+    e.actions(actions).unwrap();
+    assert_eq!(e.doc.buffer.text, "old");
+    ended(&mut e);
+    assert!(e.doc.dirty(), "the file has the text of before");
 }

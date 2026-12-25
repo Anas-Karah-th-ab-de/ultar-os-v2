@@ -18,6 +18,7 @@ mod natural;
 mod picture;
 mod programmatic;
 mod render;
+mod rows;
 mod scrolling;
 mod settings;
 mod state;
@@ -27,8 +28,10 @@ mod tree;
 pub use access::{
     A11yNode, A11yState, Role, CELL_PARTS, MENU_LEVEL_PARTS, MENU_PARTS, TOAST_PARTS,
 };
+pub use carry::Rebuild;
 pub use edit_menu::{about_entry, edit_item, PasteFrom};
 pub use error::UiError;
+pub use rows::{Rows, SETTLE};
 pub use settings::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 
 pub(crate) use layers::{Drag, DragKind, Layers, MenuOrigin, MenuState, PaintStep, Tip};
@@ -159,6 +162,8 @@ pub(crate) struct InputState {
     pub(crate) remote: crate::event::Remote,
     /// The node a middle press landed on (a middle click is reported on release over it).
     pub(crate) middle: Option<NodeId>,
+    /// When the mouse or a finger last did something (the clock of the tree).
+    pub(crate) hand_at: u64,
     /// The last key pressed, while no pointer or touch press came after it.
     pub(crate) last_key: Option<(crate::event::Key, crate::event::Modifiers)>,
 }

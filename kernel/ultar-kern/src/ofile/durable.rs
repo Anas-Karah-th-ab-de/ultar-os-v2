@@ -38,6 +38,23 @@ pub fn fsync(fd: u64) -> i64 {
     done.err().unwrap_or(0)
 }
 
+/// `syncfs`: every change so far on the file system the descriptor lies on is on its medium, else `EIO` (until
+/// 25.12.2026 it always said yes). What is written into a file that is still open is stored by its `fsync` or `close`.
+pub fn syncfs(fd: u64) -> i64 {
+    let node = with(|p| {
+        p.fd(fd).map(|d| match &d.kind {
+            FdKind::File { of, .. } => Some(of.node().clone()),
+            FdKind::Dir(d) => Some(d.node.clone()),
+            FdKind::Mem(_, d) => d.file.clone(),
+            _ => None,
+        })
+    });
+    match node.flatten() {
+        Some(node) => node.and_then(|n| entry(&n).err()).unwrap_or(0),
+        None => -EBADF,
+    }
+}
+
 fn entry(node: &Node) -> Result<(), i64> {
     if crate::fs::sync_path(&node.last()) { Ok(()) } else { Err(-EIO) }
 }

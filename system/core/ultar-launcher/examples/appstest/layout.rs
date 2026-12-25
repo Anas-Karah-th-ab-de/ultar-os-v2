@@ -2,7 +2,7 @@
 //! files and policies with their paths moved there, the launcher's and init's settings.
 
 use super::{
-    Run, AREAS, ASKING, BEHIND, ETC, FOREIGN, LAUNCHER, MESH, MORE_SERVICES, PROFILE, RUN,
+    Run, AREAS, ASKING, BEHIND, ETC, FOREIGN, LAUNCHER, MESH, MORE_SERVICES, NOTICES, PROFILE, RUN,
     SERVICES, SHELL, TRUSTED,
 };
 use std::path::{Path, PathBuf};
@@ -121,7 +121,9 @@ impl Run {
         let behind = behind.chain(MESH.iter().filter(|_| self.mesh));
         let foreign = [FOREIGN];
         let foreign = foreign.iter().filter(|_| self.foreign);
-        for (name, text) in asking.chain(behind).chain(foreign) {
+        let notices = [NOTICES];
+        let notices = notices.iter().filter(|_| self.desktop);
+        for (name, text) in asking.chain(behind).chain(foreign).chain(notices) {
             std::fs::write(services.join(format!("{name}.toml")), self.service(text))
                 .map_err(|e| io(name, e))?;
         }

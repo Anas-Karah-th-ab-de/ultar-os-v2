@@ -255,6 +255,53 @@ fn a_folder_with_two_index_levels_takes_entries() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A file whose content reads like a folder that names somebody's file: a path that led over a folder when it was
+/// checked may lead over such a file when the change comes. Nothing is changed below it, nobody gets the inode it names.
+#[test]
+fn a_file_is_no_folder_whatever_it_holds() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    for opts in [&["-b", "4096"][..], &["-b", "1024", "-O", "^has_journal"]] {
+        let dir = scratch("kein-ordner");
+        let img = mkfs(&dir, opts, "16M", None);
+        on_disk(&img, |fs| {
+            fs.write_file("fremd", b"gehoert jemand anderem").unwrap();
+            fs.mkdir("mein").unwrap();
+            fs.mkdir("mein/ordner").unwrap();
+            fs.write_file("mein/datei", b"x").unwrap();
+            let (ino, links) = fs.ino_links("fremd").unwrap();
+            let mut block = vec![0u8; fs.block_size() as usize];
+            block[..4].copy_from_slice(&(ino as u32).to_le_bytes());
+            let whole = block.len() as u16;
+            block[4..6].copy_from_slice(&whole.to_le_bytes());
+            block[6..8].copy_from_slice(&[4, 1]);
+            block[8..12].copy_from_slice(b"ziel");
+            fs.write_file("falle", &block).unwrap();
+            let refused = [
+                fs.unlink("falle/ziel"),
+                fs.rename_file("falle/ziel", "mein/ziel")
+                    .unwrap_or(Err("no journal")),
+                fs.rename_file("mein/datei", "falle/neu")
+                    .unwrap_or(Err("no journal")),
+                fs.rename_dir("falle/ziel", "mein/ziel"),
+                fs.rename_dir("mein/ordner", "falle/neu"),
+                fs.link("falle/ziel", "mein/ziel"),
+                fs.link("mein/datei", "falle/neu"),
+                fs.mkdir("falle/neu"),
+                fs.write_file("falle/neu", b"y"),
+                fs.symlink("falle/neu", "mein", (0, 0)),
+                fs.set_attr("falle/ziel", 0o777, 1, 1),
+                fs.spool_begin("falle/neu").map(drop),
+            ];
+            assert!(refused.iter().all(Result::is_err), "{refused:?}");
+            assert_eq!(fs.ino_links("fremd"), Some((ino, links)));
+            assert!(fs.lookup("mein/ziel").is_none());
+            assert_eq!(fs.read(&fs.lookup("falle").unwrap().1, 1 << 20), block);
+        });
+        e2fsck(&img, &["-fn"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 /// A root that fills up gets a level of index blocks below it (as Linux does), and those split in
 /// turn – the folder keeps its index all the way.
 #[test]

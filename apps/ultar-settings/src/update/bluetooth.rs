@@ -8,6 +8,8 @@
 use super::{Ctl, Outcome};
 use crate::action::Act;
 use crate::service::{BtCall, Ports};
+use crate::state::StatusView;
+use std::time::Instant;
 use ultar_bus::messages::bluetooth::{BluetoothState, Device};
 use ultar_ui::event::ActionKind;
 use ultar_ui::widgets::Tone;
@@ -28,6 +30,14 @@ pub fn load_devices(
     if let Ok(list) = ports.status.bt_devices() {
         *devices = (list, Some(state.devices_revision));
     }
+}
+
+/// The rows with "Forget" as the page lists them now: the paired devices.
+pub(super) fn show_rows(status: &mut StatusView) {
+    let shown = crate::view::bluetooth::order(&status.bt_devices.0);
+    let paired = shown.iter().filter(|d| d.paired);
+    let rows = paired.map(|d| d.id.clone()).collect();
+    status.lines.forget.show(rows, Instant::now());
 }
 
 /// `true` for the actions of this page.
@@ -54,8 +64,8 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         (Act::BtForget(n), ActionKind::Activated) => {
             let shown = crate::view::bluetooth::order(&c.state.status.bt_devices.0);
             match shown.get(n).filter(|d| d.paired) {
-                Some(d) => BtCall::Forget(d.id.clone()),
-                None => return Outcome::default(),
+                Some(d) if c.state.status.lines.may_forget(&d.id) => BtCall::Forget(d.id.clone()),
+                _ => return Outcome::default(),
             }
         }
         _ => return Outcome::default(),

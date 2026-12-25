@@ -123,6 +123,22 @@ rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a mapped file is stored once more after its last close, whatever it has: a time it was given before is gone"
+datei = "kernel/ultar-kern/src/ofile/node.rs"
+alt = 'path.as_deref().and_then(crate::fs::read_all).is_some_and(|had| *had == *bytes)'
+neu = 'false'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a signal that comes while a thread is on its way into a wait ends nothing: an alarm around poll or flock hangs"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'crate::signal::came_meanwhile(p);'
+neu = 'let _ = crate::signal::came_meanwhile;'
+rot = 'FAIL  WECKERTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "who may write a file gives it any time, although it is somebody else's"
 datei = "kernel/ultar-kern/src/perm/times.rs"
 alt = 'let writes = !given || self.drive;'
@@ -144,6 +160,14 @@ datei = "kernel/ultar-kern/src/reclock/table.rs"
 alt = '.filter(|l| l.meets(ask.from, ask.to))'
 neu = '.filter(|l| l.meets(ask.from, ask.to) && l.from > l.to)'
 rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "the ended children of a program that ignores SIGCHLD stay in the process list as long as it runs"
+datei = "kernel/ultar-kern/src/proc/grave.rs"
+alt = 'if !crate::signal::child_ended(ps, parent) {'
+neu = 'if !crate::signal::child_ended(ps, parent) && parent == 0 {'
+rot = 'FAIL  SPAWNTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
@@ -201,6 +225,15 @@ alt = '!INSTALLED.load(core::sync::atomic::Ordering::Relaxed) || crate::fs::deve
 neu = '!INSTALLED.load(core::sync::atomic::Ordering::Relaxed) || crate::fs::developer() || CLOSED.len() > 1'
 voll = true
 rot = 'FAIL .*the console says it is closed'
+
+[[probe]]
+tor = ["KONSOLE-ZU"]
+fehler = "the kernel writes its log cluster by cluster while nobody else gets at a file"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'const RUN: usize = 64 << 10;'
+neu = 'const RUN: usize = 512;'
+voll = true
+rot = 'FAIL .*self test, slow disk: a program gets at its files'
 
 [[probe]]
 tor = ["LAUTER-START"]
@@ -827,6 +860,14 @@ rot = 'GROSSDATEI: FAIL who has less memory than the file reads it all the same'
 
 [[probe]]
 tor = ["GROSSDATEI"]
+fehler = "what a program writes into a large file right after munmap is overwritten with what the mapping had before"
+datei = "kernel/ultar-kern/src/filemap.rs"
+alt = 'let _one = of.node().hold_bytes();'
+neu = ''
+rot = 'FAIL  GROSSDATEI \(read and append to the existing file\)'
+
+[[probe]]
+tor = ["GROSSDATEI"]
 fehler = "the blocks of a removed file are given away while somebody reads it"
 datei = "kernel/ultar-kern/src/ext4/hold.rs"
 alt = 'scan[((b - start) / 8) as usize] |= 1 << ((b - start) % 8);'
@@ -929,8 +970,8 @@ rot = 'FAIL  fsck.fat -n'
 tor = ["STICK-SCHREIBEN"]
 fehler = "a file on a stick is copied when it gets another name"
 datei = "kernel/ultar-kern/src/fs.rs"
-alt = 'let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new))?;'
-neu = 'let done = rename_on_fat(old, old).or_else(|| rename_on_ext4(old, new))?;'
+alt = 'let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new, keep))?;'
+neu = 'let done = rename_on_fat(old, old).or_else(|| rename_on_ext4(old, new, keep))?;'
 rot = 'GROSSDATEI: FAIL renamed by its name alone'
 
 [[probe]]
@@ -1078,6 +1119,14 @@ datei = "platform/ultar-compositor/src/state/clipboard_history.rs"
 alt = "if self.locked() || !own || !self.user_action(client, serial) {"
 neu = "if self.locked() || own || !self.user_action(client, serial) {"
 rot = 'FUNKTION huelle verlauf: FEHLER not pasted'
+
+[[probe]]
+tor = ["APPS-FUNKTION (huelle)"]
+fehler = "nobody hears that an app fell"
+datei = "system/core/ultar-launcher/src/unexpected.rs"
+alt = "if key.1 != Role::Ui || !fell(exit) {"
+neu = "if key.1 == Role::Ui || !fell(exit) {"
+rot = 'FUNKTION huelle absturz: FEHLER not on the screen'
 
 [[probe]]
 tor = ["APPS-FUNKTION (fern)"]

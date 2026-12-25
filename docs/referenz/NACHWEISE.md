@@ -5,7 +5,7 @@ Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Sicherheits
 Jede Zeile mit `PASS` nennt ihr automatisches Tor. `tools/ci/nachweise.py` prüft in der CI, dass es das Tor gibt und dass es im Lauf
 grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 
-41 Kriterien: 19 `PASS`, 19 `PARTIAL`, 3 `FAIL`.
+41 Kriterien: 18 `PASS`, 20 `PARTIAL`, 3 `FAIL`.
 
 | Bereich | Kriterium | Status | Nachweis | Befund |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 | Speicher | Kein Speicher im Kern schreibbar und ausführbar | PASS | `tools/kern-test/ci.sh` (Prüfung `w+x-seiten 0`) | – |
 | Speicher | Dasselbe für Programme | PASS | `schutztest` | – |
 | Speicher | SMEP, SMAP und KPTI erzwungen | PASS | `schutztest`, auch mit KPTI | – |
-| Speicher | Stapel geschützt | PASS | `panik-test.sh`, `stapeltest` | – |
+| Speicher | Stapel geschützt | PARTIAL | `panik-test.sh`, `stapeltest`: Kernstapel und Hauptstapel; die Schutzseite unter Fadenstapeln wirkte bis zum 25.12.2026 nicht, ihre Prüfung war auf `main` noch nicht grün | N-150 |
 | Speicher | Benutzerzeiger geprüft | PASS | `sysfuzz` | – |
 | Isolation | Prozesse, Rechte, Namensräume | PASS | `rechtetest`, `zelltest` | – |
 | Isolation | Treiber außerhalb des Kerns | PARTIAL | `pci-griff.sh`, `treiber-recovery.sh`; ab Werk nur Netzkarten | V-07 |

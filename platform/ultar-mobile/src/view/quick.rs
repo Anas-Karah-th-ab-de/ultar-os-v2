@@ -270,14 +270,15 @@ fn note_actions(b: &mut Builder<'_>, col: NodeId, n: &crate::model::Note) -> Res
         return Ok(());
     }
     let row = b.flex(col, Flex::row().gap(Space::S8), Sizing::AUTO)?;
-    for (i, (_, label)) in n.actions.iter().enumerate() {
+    for (i, (action, label)) in n.actions.iter().enumerate() {
         let variant = if i == 0 {
             ButtonVariant::Primary
         } else {
             ButtonVariant::Quiet
         };
         let button = Button::new(Label::data(label)).variant(variant);
-        let node = b.click(row, button, Sizing::AUTO, Click::NoteAction(n.id, i))?;
+        let click = Click::NoteAction(n.id, action.clone());
+        let node = b.click(row, button, Sizing::AUTO, click)?;
         let name = Label::key_with(
             "mobile.qs.note_action",
             &[("title", n.title.as_str()), ("action", label.as_str())],
@@ -297,7 +298,7 @@ pub fn power_menu(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), U
     let dialog = ultar_ui::widgets::Dialog::new(Label::key("mobile.power.title")).flex(column);
     let d = b.add(root, dialog, Sizing::AUTO)?;
     let sign_out = (IconId::User, "mobile.power.sign_out", Click::SignOut);
-    let sign_out = Some(sign_out).filter(|_| m.status.session.offers_sign_out());
+    let sign_out = m.status.session.offers_sign_out().then_some(sign_out);
     for (icon, key, click) in [
         (IconId::Reload, "mobile.power.restart", Click::PowerRestart),
         (IconId::Power, "mobile.power.off", Click::PowerOff),
@@ -331,7 +332,7 @@ fn sign_out(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     b.add(d, text.color(ColorRole::TextMuted), Sizing::AUTO)?;
     let open = crate::model::session::open_apps(m);
     for id in open.iter().take(MAX_NAMED) {
-        let name = m.app(id).map_or(Label::data(*id), super::app_label);
+        let name = m.app(id).map_or(Label::data(id), super::app_label);
         let name = Text::new(name).spec(TextSpec::new(TypeSize::S15));
         b.add(d, name, Sizing::AUTO)?;
     }

@@ -202,7 +202,7 @@ impl AgentService {
                 stop: gone.clone(),
                 audit: audit_log,
                 undo: Some(undo),
-                vain: Default::default(),
+                sofar: Default::default(),
             };
             let report = flows::run(&flow, &tools, &limits);
             store.ran(&flow.name, super::now());

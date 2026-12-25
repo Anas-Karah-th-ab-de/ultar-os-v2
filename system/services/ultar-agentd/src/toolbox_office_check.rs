@@ -11,14 +11,20 @@
 use crate::schema;
 use crate::toolbox::BusTools;
 use crate::toolbox_office::{args_of, failure, refused, LONG};
+use crate::toolbox_office_mend::{said, SHEET};
 use crate::tools::Call as ToolCall;
 use serde_json::Value;
+use std::sync::atomic::Ordering::SeqCst;
 use ultar_bus::messages::office::{Describe, Described, Read};
 use ultar_bus::{BusError, ErrorCode};
 
 /// What the model is told when a tool needs a document and the call names none.
 const NO_DOCUMENT: &str = "place is missing: name the document as files://<area>/<path>, \
      e.g. files://documents/report.docx";
+
+/// Told when the person named a sheet that is not there and the model takes another one.
+const NOT_ELSEWHERE: &str = "the person named a sheet that this workbook does not have: write \
+     nowhere else, tell them which sheets there are";
 
 /// Why the use of the other door is no good: a reading tool is used with `office_read`, a
 /// changing one with `office_change`.
@@ -38,6 +44,20 @@ fn other_door(tool: &Described) -> String {
 fn quoted(names: &[String]) -> String {
     let names: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
     names.join(", ")
+}
+
+/// The helper's own tool for the usual case of an office tool, with arguments a small model gets
+/// right ("add a sentence to the letter", three guesses at `docx_insert_text` – test VM,
+/// 25.12.2026).
+fn simpler(tool: &str) -> Option<&'static str> {
+    Some(match tool {
+        "xlsx_set_cells" => "sheet_write with place, range (D5) and values ([[42]]) does it too",
+        "docx_insert_text" | "docx_insert_paragraph" => {
+            "to add text at the end use the tool doc_insert with place and text"
+        }
+        "docx_replace_text" => "doc_replace with place, find and with does it too",
+        _ => return None,
+    })
 }
 
 /// What stands against a call: `wrong` with its arguments, or a sheet that is none of `sheets`
@@ -65,6 +85,7 @@ fn against(tool: &Described, wrong: &[String], args: &Value, sheets: &[String]) 
     if !wrong.is_empty() {
         let schema: Value = serde_json::from_str(&tool.schema).unwrap_or_default();
         lines.push(format!("{} takes: {}", tool.name, schema::told(&schema)));
+        lines.extend(simpler(&tool.name).map(str::to_owned));
     }
     Some(lines.join(". "))
 }
@@ -110,15 +131,23 @@ impl BusTools<'_> {
         } else {
             Ok(Vec::new())
         };
-        match looked {
-            Ok(sheets) => against(&tool, &wrong, &args, &sheets),
-            Err(why) => Some(why),
+        let sheets = match looked {
+            Ok(sheets) => sheets,
+            Err(why) => return Some(why),
+        };
+        let named = args.get(SHEET).and_then(Value::as_str).unwrap_or_default();
+        let theirs = said(named, &self.shown, call.arg("place"));
+        let there = sheets.is_empty() || sheets.iter().any(|name| name == named);
+        self.sofar.no_sheet.fetch_or(theirs && !there, SeqCst);
+        if changes && !theirs && !named.is_empty() && self.sofar.no_sheet.load(SeqCst) {
+            return Some(format!("{NOT_ELSEWHERE}: {}", quoted(&sheets)));
         }
+        against(&tool, &wrong, &args, &sheets)
     }
 
     /// Opens the document of a call for reading: the names of its sheets (none: it is no
     /// workbook), or why it cannot be opened.
-    fn opened(&self, call: &ToolCall) -> Result<Vec<String>, String> {
+    pub(crate) fn opened(&self, call: &ToolCall) -> Result<Vec<String>, String> {
         let book = call.arg("tool").starts_with("xlsx_");
         let look = if book {
             "xlsx_list_sheets"
@@ -181,6 +210,17 @@ mod tests {
             assert!(first.contains(part), "{part}: {first}");
         }
         assert!(!first.contains("expected_revision"), "{first}");
+        assert!(first.contains("sheet_write with place"), "{first}");
+        for tool in [
+            "xlsx_set_cells",
+            "docx_insert_text",
+            "docx_insert_paragraph",
+            "docx_replace_text",
+        ] {
+            let words = simpler(tool).unwrap().split(' ');
+            let named = words.filter_map(crate::tools::find).count();
+            assert_eq!(named, 1, "{tool}: a tool that is there");
+        }
         // the right form with a sheet that is not there: its names are the answer
         let args = json!({ "range": "D5", "sheet": "Sheet1", "values": [[42]] });
         assert_eq!(

@@ -17,7 +17,7 @@ use ultar_ui::event::{Action, ActionKind, Event, Key};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::ColorRole;
-use ultar_ui::ui::{NodeId, Ui, UiError};
+use ultar_ui::ui::{NodeId, Rebuild, Ui, UiError};
 use ultar_ui::widgets::{EmptyState, Label, PixelArea};
 
 /// The step of the two jump commands and of the arrow keys.
@@ -103,6 +103,8 @@ pub(crate) struct Seen {
     pub(crate) played: Option<Played>,
     /// Start of the subtitle line shown (`None`: none).
     pub(crate) cue: Option<Duration>,
+    /// The window shows another state than the player's.
+    late: Rebuild,
 }
 
 impl Seen {
@@ -378,9 +380,24 @@ impl MediaApp {
         Some(self.listing.place(&place, &name))
     }
 
-    /// Takes what the player did since the last call; `true`: the window has to be painted.
+    /// Builds the window anew once it is out of date and nothing is held.
+    fn show_news(&mut self) -> Result<bool, UiError> {
+        let now = self.seen.late.take(&self.ui);
+        if now {
+            self.rebuild()?;
+        }
+        Ok(now)
+    }
+
+    /// Takes what the player did since the last call; `true`: the window has to be painted. What
+    /// builds it anew waits for the person's hand; the sound, the pictures and, behind an open
+    /// list, the next file do not.
     pub fn poll(&mut self) -> Result<bool, UiError> {
-        if self.take_picked()? || self.take_inside()? || self.take_place()? {
+        let free = !self.ui.is_busy();
+        if free && (self.take_picked()? || self.take_inside()? || self.take_place()?) {
+            return Ok(true);
+        }
+        if self.show_news()? {
             return Ok(true);
         }
         self.go_on();
@@ -389,8 +406,9 @@ impl MediaApp {
         };
         let status = player.status();
         let (serial, picture) = player.picture();
-        if Some(&status) != self.seen.status.as_ref() || picture.is_some() != self.seen.has_picture
-        {
+        let other = Some(&status) != self.seen.status.as_ref()
+            || picture.is_some() != self.seen.has_picture;
+        if other && !self.ui.is_held() {
             let ended = status == Status::Ended && self.seen.status.is_some();
             if ended {
                 self.seen.played = Some(Played {
@@ -408,15 +426,15 @@ impl MediaApp {
                         return Ok(true);
                     }
                     self.open(next);
-                    self.rebuild()?;
-                    return Ok(true);
+                    self.seen.late.want();
+                    return self.show_news();
                 }
             }
             self.seen.status = Some(status);
             self.seen.has_picture = picture.is_some();
             self.seen.serial = serial;
-            self.rebuild()?;
-            return Ok(true);
+            self.seen.late.want();
+            return self.show_news();
         }
         let mut changed = false;
         if serial != self.seen.serial {

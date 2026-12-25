@@ -17,6 +17,8 @@
  *     interpreter is this program (`spawntest --script …`), which only compares what it got.
  *  6. a chain of processes that each end with their parent (PR_SET_PDEATHSIG): the end of the first ends
  *     all of them, however long the chain is, and the machine goes on.
+ *  7. children nobody takes (SIGCHLD ignored, or SA_NOCLDWAIT) leave the process list on their own, and wait ends
+ *     with ECHILD once the last one is gone; one that ended before stays until it is taken.
  * Prints "SPAWNTEST: ALLES OK" when everything holds. `spawntest sleep <ms>` is the child program,
  * `spawntest kette <n>` part 6 alone with n processes. */
 #define _GNU_SOURCE
@@ -349,6 +351,60 @@ static void chain(int n) {
     close(alive[0]);
 }
 
+/* a child that ends with `code` after `ms` */
+static pid_t ends_after(int ms, int code) {
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid == 0) {
+        usleep(ms * 1000);
+        _exit(code);
+    }
+    return pid;
+}
+
+static volatile sig_atomic_t heard;
+static void hear(int sig) {
+    (void)sig;
+    heard++;
+}
+
+/* nothing is left of it: no entry in the process list, nobody to signal */
+static int gone(pid_t pid) {
+    char at[32];
+    snprintf(at, sizeof at, "/proc/%d", (int)pid);
+    for (long end = now_ms() + 1000; access(at, F_OK) == 0 && now_ms() < end;) usleep(1000);
+    return access(at, F_OK) == -1 && kill(pid, 0) == -1 && errno == ESRCH;
+}
+
+/* wait until there is no child any more, over the signals that come meanwhile */
+static int none_left(void) {
+    int r;
+    while ((r = wait(NULL)) == -1 && errno == EINTR) {}
+    return r == -1 && errno == ECHILD;
+}
+
+/* Until 25.12.2026 they stayed as long as their parent ran, one for each request a small web server answered. */
+static void unwanted(void) {
+    struct sigaction ignore = {.sa_handler = SIG_IGN}, no_wait = {.sa_handler = hear, .sa_flags = SA_NOCLDWAIT};
+    siginfo_t si;
+    int st = 0;
+    pid_t old = ends_after(0, 3), a, b;
+    check(waitid(P_PID, old, &si, WEXITED | WNOWAIT) == 0, "Kinder ohne Abholer: eines endet vorher");
+    sigaction(SIGCHLD, &ignore, NULL);
+    a = ends_after(20, 0), b = ends_after(200, 0);
+    check(waitpid(b, &st, 0) == -1 && errno == ECHILD, "SIGCHLD ignoriert: waitpid wartet und endet mit ECHILD");
+    check(gone(a) && gone(b), "SIGCHLD ignoriert: keines bleibt in der Prozessliste");
+    check(waitpid(old, &st, 0) == old && WIFEXITED(st) && WEXITSTATUS(st) == 3, "das vorher beendete ist noch abzuholen");
+    a = ends_after(20, 0), b = ends_after(200, 0);
+    check(none_left() && gone(a) && gone(b), "SIGCHLD ignoriert: wait endet mit ECHILD, wenn alle weg sind");
+    sigaction(SIGCHLD, &no_wait, NULL);
+    a = ends_after(20, 0);
+    check(none_left() && gone(a) && heard == 1, "SA_NOCLDWAIT: genauso, und das Signal kommt");
+    signal(SIGCHLD, SIG_DFL);
+    a = ends_after(0, 4);
+    check(waitpid(a, &st, 0) == a && WIFEXITED(st) && WEXITSTATUS(st) == 4, "sonst wartet ein beendetes Kind auf sein Elternteil");
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strncmp(argv[1], "--script", 8) == 0) return script_args(argc, argv);
     if (argc == 3 && strcmp(argv[1], "sleep") == 0) {
@@ -377,6 +433,7 @@ int main(int argc, char **argv) {
     groups();
     in_own_folder(self);
     chain(CHAIN);
+    unwanted();
     printf(failures ? "SPAWNTEST: FEHLER (%d)\n" : "SPAWNTEST: ALLES OK\n", failures);
     return failures != 0;
 }

@@ -174,6 +174,36 @@ fn the_self_timer_is_stopped_by_the_button_escape_or_another_tab() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// A camera is plugged in, and the timer has run down, while a button is held: the window waits,
+/// the button does what it says, and then the window shows the news.
+#[test]
+fn what_happens_while_a_button_is_held_waits_for_the_release() {
+    let dir = root("held");
+    let cameras = Cameras::new(1);
+    let mut app = desk(&cameras, Places::in_areas(&dir));
+    show(&mut app, &cameras.lens(0), middle(640, 480));
+    let release = hold(&mut app, "camera.gallery");
+    cameras.all.borrow_mut().push(Lens::default());
+    app.poll(Instant::now()).unwrap();
+    assert!(find(&mut app, "camera.next").is_none());
+    let actions = app.ui.handle(release).actions;
+    app.actions(actions, WALL, Instant::now()).unwrap();
+    assert!(app.gallery_open());
+    app.show_gallery(false).unwrap();
+    app.poll(Instant::now()).unwrap();
+    assert!(find(&mut app, "camera.next").is_some());
+    // the button that stops the timer is pressed in its last second: no photo
+    choose(&mut app, "camera.timer", 1);
+    press(&mut app, "camera.shoot");
+    let release = hold(&mut app, "camera.timer.stop");
+    app.poll(Instant::now() + Duration::from_secs(20)).unwrap();
+    let actions = app.ui.handle(release).actions;
+    app.actions(actions, WALL, Instant::now()).unwrap();
+    app.poll(Instant::now() + Duration::from_secs(20)).unwrap();
+    assert!(!app.counting() && photos(&dir).is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// The next camera is opened before the one in use is let go: a permission for "only this time"
 /// ends with the last stream of the app (`ultar-camerad`).
 #[test]

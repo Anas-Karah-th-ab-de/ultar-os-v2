@@ -14,6 +14,7 @@ mod hold;
 mod inline;
 mod journal;
 mod map;
+mod paths;
 mod spool;
 mod times;
 mod tree;
@@ -93,10 +94,12 @@ pub fn disk_written(disk: usize, lba: u64, bytes: usize, sector_size: usize) {
 /// volume): drops the whole metadata cache.
 pub fn cache_clear() {
     CACHE.lock().clear();
+    paths::forget_all();
 }
 
 /// The machine is short of memory (`groups/reclaim.rs`): the metadata cache gives all it holds back. The bytes.
 pub fn cache_drop() -> u64 {
+    paths::forget_all();
     let mut c = CACHE.lock();
     let n = c.stats().bytes as u64;
     c.clear();
@@ -112,8 +115,9 @@ static ALLOC_BITMAPS: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomic
 pub fn cache_text() -> String {
     let s = CACHE.lock().stats();
     let relaxed = core::sync::atomic::Ordering::Relaxed;
+    let paths = paths::text();
     alloc::format!(
-        "zwischenspeicher eintraege {} bytes {} grenze {} treffer {} fehlgriffe {} verworfen_schreiben {} verdraengt {}\nzuteilung aufrufe {} bitmaps {}\n",
+        "zwischenspeicher eintraege {} bytes {} grenze {} treffer {} fehlgriffe {} verworfen_schreiben {} verdraengt {}\nzuteilung aufrufe {} bitmaps {}\n{paths}",
         s.entries, s.bytes, CACHE_LIMIT, s.hits, s.misses, s.dropped, s.evicted, ALLOC_CALLS.load(relaxed), ALLOC_BITMAPS.load(relaxed)
     )
 }
@@ -121,6 +125,7 @@ pub fn cache_text() -> String {
 impl Drop for Ext4 {
     fn drop(&mut self) {
         CACHE.lock().drop_owner(self.id);
+        paths::gone(self.id);
     }
 }
 
@@ -136,6 +141,7 @@ pub struct Layout {
     pub hold: hold::Hold,
 }
 
+#[derive(Clone)]
 pub struct Inode {
     pub mode: u16,
     pub size: u64,
@@ -504,12 +510,16 @@ impl Ext4 {
         if name.is_empty() {
             return self.lookup("");
         }
-        let (_, parent) = self.lookup(dir)?;
-        if !parent.is_dir() {
-            return None;
-        }
-        let ino = self.find(&parent, name).ok()??;
-        Some((ino, self.inode(ino)?))
+        self.known(false, path, || {
+            let (_, parent) = self.lookup(dir)?;
+            if !parent.is_dir() {
+                return Some(None);
+            }
+            match self.find(&parent, name).ok()? {
+                Some(ino) => Some(Some((ino, self.inode(ino)?))),
+                None => Some(None),
+            }
+        })
     }
 
     /// Target, owner and group of the symbolic link at `path`; `None` if its last component is not a link.
@@ -530,6 +540,12 @@ impl Ext4 {
     /// ([`Ext4::plain`]) and one that belongs to an app: who may follow that is for the path walk to say, which knows
     /// who asks (`isolation/links.rs`)
     pub fn lookup(&self, path: &str) -> Option<(u64, Inode)> {
+        let path = path.trim_matches('/');
+        self.known(true, path, || self.last_step(path).map(Some).or_else(|| self.walk(path)))
+    }
+
+    /// The whole way from the root to `path`. `None`: part of it could not be read.
+    fn walk(&self, path: &str) -> Option<paths::Found> {
         let mut comps: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(String::from).collect();
         comps.reverse();
         let mut stack: Vec<u64> = vec![2];
@@ -549,16 +565,20 @@ impl Ext4 {
                 continue;
             }
             if !cur.1.is_dir() {
-                return None;
+                return Some(None);
             }
-            let ino = self.find(&cur.1, &c).ok()??;
+            let Some(ino) = self.find(&cur.1, &c).ok()? else { return Some(None) };
             let node = self.inode(ino)?;
             if node.is_link() {
                 links += 1;
                 if links > 40 || self.form.plain || crate::isolation::links::of_an_app(node.uid) {
-                    return None;
+                    return Some(None);
                 }
                 let t = self.link_target(&node);
+                // (every link names something: this one could not be read)
+                if t.is_empty() {
+                    return None;
+                }
                 if t.starts_with('/') {
                     stack.truncate(1);
                     cur = (2, self.inode(2)?);
@@ -571,7 +591,7 @@ impl Ext4 {
             stack.push(ino);
             cur = (ino, node);
         }
-        Some(cur)
+        Some(Some(cur))
     }
 }
 
@@ -1508,6 +1528,13 @@ impl Ext4 {
         Err(NOT_FOUND)
     }
 
+    /// The folder at `path`, whose entries are about to be changed. It was one when the path was checked; a file may have
+    /// taken its place since, and one that reads like a folder named any inode to whoever wrote it: `unlink` freed somebody
+    /// else's file, `mkdir` wrote into the file (`a_file_is_no_folder_whatever_it_holds`, 25.12.2026).
+    fn folder(&self, path: &str) -> WResult<(u64, Inode)> {
+        self.lookup(path).ok_or(NO_DIR).and_then(|f| if f.1.is_dir() { Ok(f) } else { Err(NOT_DIR) })
+    }
+
     fn split(path: &str) -> (&str, &str) {
         let p = path.trim_end_matches('/');
         match p.rfind('/') {
@@ -1526,10 +1553,7 @@ impl Ext4 {
         if name.is_empty() || name.len() > 255 {
             return Err(BAD_NAME);
         }
-        let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
-        if !d.is_dir() {
-            return Err(NOT_DIR);
-        }
+        let (dino, d) = self.folder(parent)?;
         let ino = match self.find(&d, name)? {
             Some(i) => self.may_replace(i)?,
             None => {
@@ -1556,10 +1580,7 @@ impl Ext4 {
         if name.is_empty() || name.len() > 255 || target.is_empty() || target.len() >= self.bs as usize {
             return Err(BAD_NAME);
         }
-        let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
-        if !d.is_dir() {
-            return Err(NOT_DIR);
-        }
+        let (dino, d) = self.folder(parent)?;
         if self.find(&d, name)?.is_some() {
             return Err(EXISTS);
         }
@@ -1598,7 +1619,7 @@ impl Ext4 {
         if name.is_empty() || name.len() > 255 {
             return Err(BAD_NAME);
         }
-        let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
+        let (dino, d) = self.folder(parent)?;
         if self.find(&d, name)?.is_some() {
             return Err(EXISTS);
         }
@@ -1633,7 +1654,7 @@ impl Ext4 {
 
     fn unlink_now(&self, path: &str) -> WResult<()> {
         let (parent, name) = Self::split(path);
-        let (dino, dnode) = self.lookup(parent).ok_or(NO_DIR)?;
+        let (dino, dnode) = self.folder(parent)?;
         // the entry itself, never what a link at the name points to (a link is removed as a link,
         // also when its target is a directory or missing)
         let ino = self.find(&dnode, name)?.ok_or(NOT_FOUND)?;
@@ -1688,11 +1709,7 @@ impl Ext4 {
         if nname.is_empty() || nname.len() > 255 {
             return Err(NO_DIR);
         }
-        let (odino, onode) = self.lookup(op).ok_or(NO_DIR)?;
-        let (ndino, nnode) = self.lookup(np).ok_or(NO_DIR)?;
-        if !nnode.is_dir() {
-            return Err(NOT_DIR);
-        }
+        let ((odino, onode), (ndino, nnode)) = (self.folder(op)?, self.folder(np)?);
         let ino = self.find(&onode, oname)?.ok_or(NOT_FOUND)?;
         if !self.inode(ino).ok_or("Lesefehler")?.is_dir() {
             return Err(NOT_DIR);
@@ -1734,10 +1751,7 @@ impl Ext4 {
         if node.is_dir() || node.is_link() {
             return Err(NOT_DIR);
         }
-        let (ndino, nnode) = self.lookup(np).ok_or(NO_DIR)?;
-        if !nnode.is_dir() {
-            return Err(NOT_DIR);
-        }
+        let (ndino, nnode) = self.folder(np)?;
         if self.find(&nnode, nname)?.is_some() {
             return Err(EXISTS);
         }
@@ -1825,10 +1839,7 @@ impl Ext4 {
         if nname.is_empty() || nname.len() > 255 {
             return Err(BAD_NAME);
         }
-        let ((odino, onode), (ndino, nnode)) = (self.lookup(op).ok_or(NO_DIR)?, self.lookup(np).ok_or(NO_DIR)?);
-        if !nnode.is_dir() {
-            return Err(NOT_DIR);
-        }
+        let ((odino, onode), (ndino, nnode)) = (self.folder(op)?, self.folder(np)?);
         let ino = self.find(&onode, oname)?.ok_or(NOT_FOUND)?;
         let kind = match self.inode(ino).ok_or("Lesefehler")? {
             n if n.is_dir() => return Err(IS_DIR),
