@@ -221,13 +221,14 @@ fn a_time_routine_needs_a_time_and_words_the_helper_understands() {
     assert!(app.state.dialog.is_none());
 }
 
-/// Every text on the page and in its dialog.
+/// Every text on the page and in its dialog, without the marks that keep a name's direction.
 fn texts(app: &mut App) -> String {
     let tr = app.ui.translator().clone();
     let tree = app.ui.a11y_tree();
     let labels = tree.iter().flat_map(|n| [n.name.as_ref(), n.value.as_ref()]);
     let labels = labels.flatten().map(|l| l.resolve(&tr).into_owned());
-    labels.collect::<Vec<_>>().join("\n")
+    let shown = labels.collect::<Vec<_>>().join("\n");
+    shown.replace(['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}'], "")
 }
 
 /// What a step does stands there in words, and a routine that came to a stand says where and why
