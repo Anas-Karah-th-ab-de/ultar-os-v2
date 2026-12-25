@@ -718,6 +718,25 @@ impl Request {
             Request::Pong { serial } => {
                 w.u32(*serial);
             }
+            Request::TextInput {
+                surface,
+                enabled,
+                purpose,
+            } => {
+                w.u32(surface.0).bool(*enabled).u8(*purpose);
+            }
+            Request::ConfigureAppLook(look) => look.encode(w),
+            Request::Tree(tree) => tree.encode(w),
+            Request::Places(places) => places.encode(w),
+            Request::HelperSign(sign) => super::helper_sign::encode(*sign, w),
+            Request::BridgeSetOrigin(origin) => super::clip_origin::encode_request(origin, w),
+            other => other.encode_data(w),
+        }
+    }
+
+    /// Clipboard and drag: what is offered, asked for and handed over.
+    fn encode_data(&self, w: &mut Writer) {
+        match self {
             Request::SetSelection { serial, mimes } | Request::StartDrag { serial, mimes } => {
                 w.u32(*serial);
                 encode_mimes(w, mimes);
@@ -744,18 +763,6 @@ impl Request {
             Request::AcceptDrag { surface, accept } => {
                 w.u32(surface.0).bool(*accept);
             }
-            Request::TextInput {
-                surface,
-                enabled,
-                purpose,
-            } => {
-                w.u32(surface.0).bool(*enabled).u8(*purpose);
-            }
-            Request::ConfigureAppLook(look) => look.encode(w),
-            Request::Tree(tree) => tree.encode(w),
-            Request::Places(places) => places.encode(w),
-            Request::HelperSign(sign) => super::helper_sign::encode(*sign, w),
-            Request::BridgeSetOrigin(origin) => super::clip_origin::encode_request(origin, w),
             other => other.encode_session(w),
         }
     }

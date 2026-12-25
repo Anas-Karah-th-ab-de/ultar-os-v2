@@ -87,20 +87,13 @@ fn questions() -> Vec<(&'static str, Question)> {
     ]
     .into_iter()
     .chain(document_questions())
+    .chain(print_questions())
     .collect()
 }
 
-/// The questions about a document: signing it, adding a printer, printing it.
-fn document_questions() -> Vec<(&'static str, Question)> {
+/// The questions about a printer: adding it, printing a document on it.
+fn print_questions() -> Vec<(&'static str, Question)> {
     vec![
-        (
-            "docsign",
-            Question::DocSign(ultar_bus::messages::docsign::AskDocSign {
-                app_name: "app.pdf".into(),
-                document: "Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into(),
-                signer: "Anas Kara".into(),
-            }),
-        ),
         (
             "print-add",
             Question::Print(ultar_bus::messages::print::AskPrint {
@@ -128,6 +121,20 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 address: "192.168.178.20:631".into(),
                 connection: Connection::NewKey,
                 ..Default::default()
+            }),
+        ),
+    ]
+}
+
+/// The questions about a document and what the helper remembers or wants to do.
+fn document_questions() -> Vec<(&'static str, Question)> {
+    vec![
+        (
+            "docsign",
+            Question::DocSign(ultar_bus::messages::docsign::AskDocSign {
+                app_name: "app.pdf".into(),
+                document: "Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into(),
+                signer: "Anas Kara".into(),
             }),
         ),
         (

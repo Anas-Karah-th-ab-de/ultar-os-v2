@@ -395,15 +395,7 @@ impl Link {
                 let uri = page.map(|p| format!("settings://{p}"));
                 self.start("org.ultar.settings", uri)
             }
-            Effect::Close(id) => c
-                .call(
-                    &launcher::Stop {
-                        app: launcher_id(id).into(),
-                        role: launcher::Role::Ui,
-                    },
-                    CALL,
-                )
-                .map(|_| ()),
+            Effect::Close(id) => self.stop(id),
             Effect::Camera => self.start("org.ultar.camera", None),
             Effect::MeshCancel(offer) => c
                 .call(&mesh::OfferCancel { offer: *offer }, MESH_CALL)
@@ -518,6 +510,14 @@ impl Link {
             new_window: false,
         };
         self.client.call(&start, CALL).map(|_| ())
+    }
+
+    fn stop(&self, app: &str) -> Result<(), ultar_bus::BusError> {
+        let stop = launcher::Stop {
+            app: launcher_id(app).into(),
+            role: launcher::Role::Ui,
+        };
+        self.client.call(&stop, CALL).map(|_| ())
     }
 
     fn set(&self, key: &str, value: settings::SettingValue) -> Result<(), ultar_bus::BusError> {

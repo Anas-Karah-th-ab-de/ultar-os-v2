@@ -227,16 +227,8 @@ fn system_questions() -> Vec<(&'static str, Question)> {
 }
 
 /// The questions about a document: signing it, adding a printer, printing it.
-fn document_questions() -> Vec<(&'static str, Question)> {
+fn print_questions() -> Vec<(&'static str, Question)> {
     vec![
-        (
-            "dialog-docsign",
-            Question::DocSign(ultar_bus::messages::docsign::AskDocSign {
-                app_name: "app.pdf".into(),
-                document: "Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into(),
-                signer: "anas".into(),
-            }),
-        ),
         (
             "dialog-print-add",
             Question::Print(ultar_bus::messages::print::AskPrint {
@@ -264,6 +256,19 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 address: "192.168.178.20:631".into(),
                 connection: Connection::NewKey,
                 ..Default::default()
+            }),
+        ),
+    ]
+}
+
+fn document_questions() -> Vec<(&'static str, Question)> {
+    vec![
+        (
+            "dialog-docsign",
+            Question::DocSign(ultar_bus::messages::docsign::AskDocSign {
+                app_name: "app.pdf".into(),
+                document: "Kaufvertrag Wohnung Berlin 2026 – endgültige Fassung.pdf".into(),
+                signer: "anas".into(),
             }),
         ),
         (
@@ -296,8 +301,12 @@ fn document_questions() -> Vec<(&'static str, Question)> {
 fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
     let tr = ultar_desktop::i18n::translator(lang).expect("catalogs");
     let look = Look::new(lang, ThemeKind::Dark);
-    let questions = system_questions().into_iter().chain(document_questions());
-    for (name, q) in questions {
+    let questions = [
+        system_questions(),
+        document_questions(),
+        print_questions(),
+    ];
+    for (name, q) in questions.into_iter().flatten() {
         let mut d = Dialogs {
             admin: Some(user()),
             owner: Some(user()),
