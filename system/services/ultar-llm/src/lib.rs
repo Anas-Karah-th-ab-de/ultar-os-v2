@@ -17,3 +17,4 @@ pub mod place;
 pub mod platform;
 pub mod sample;
 pub mod service;
+pub mod thoughts;
