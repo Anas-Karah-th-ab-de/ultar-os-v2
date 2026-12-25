@@ -178,13 +178,14 @@ root? MADE-APP: local :: for i in $(seq 60); do grep MADE-APP /tmp/made.txt && b
 merke app MADE-APP: (local\.\S+) :: cat /tmp/made.txt
 app {app}
 warte Erfassen und ändern :: 90
-klick Erfassen und ändern
-warte Tabelle einlesen :: 60
 foto app
+klick Erfassen und ändern
+warte Mit der Kamera scannen :: 60
 # b) eine Tabelle einlesen: zwei Zeilen passen, die vierte nicht, für den Lieferanten hat die App kein Feld
+rolle 0.5 0.6 40
 klick =Tabelle einlesen
-warte personen-lager.csv :: 60
-klick personen-lager.csv
+warte personen-lag :: 60
+klick personen-lag
 klick =Auswählen
 warte 2 neue Einträge :: 60
 da bleiben weg: 4
@@ -194,20 +195,29 @@ klick =Übernehmen
 warte 2 Einträge übernommen :: 60
 da Schraube M4
 # ein zweites Mal kommt nichts doppelt
+rolle 0.5 0.6 40
 klick =Tabelle einlesen
-warte personen-lager.csv :: 60
-klick personen-lager.csv
+warte personen-lag :: 60
+klick personen-lag
 klick =Auswählen
 warte Keine neuen Einträge :: 60
 da 2 Einträge gibt es schon
 klick =Schließen
-# c) scannen: ohne Kamera sagt sie das (am G1 mit einer USB-Kamera einen Strichcode vorhalten, sonst ebenso)
+# c) scannen: ohne Kamera sagt die App das. Am G1 ist das Prüfgerät die Kamera und hält sich den Code selbst vor die Linse
+rolle 0.5 0.6 -40
 klick Mit der Kamera scannen
-warte Es ist keine Kamera angeschlossen :: 60
+warte Kamera verwenden lassen :: 60
+foto kamerafrage
+klick Einmal erlauben
+pause 4
+wenn Halten Sie den Code ruhig :: esp QR 0040123
+wenn Halten Sie den Code ruhig :: warte Gespeichert. :: 40
+merke scan (keine Kamera angeschlossen|Gespeichert)
 foto scannen
 # d) als Tabelle in die Dokumente legen
+rolle 0.5 0.6 40
 klick Tabelle (.xlsx)
-warte Speichern :: 60
+warte speichern als :: 60
 foto ablegen
 klick =Dokumente
 klick =Speichern
