@@ -115,6 +115,8 @@ Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch
 cargo test -p ultar-agentd
 tools/kern-test/helfer-e2e.sh
 cargo run --release -p ultar-agentd --example modelltest -- 127.0.0.1:8090 name json   # ein echtes Modell, 18 Anfragen
+ULTAR_OCR_MODELS=$PWD/ocr cargo test --release -p ocr-e2e   # Texterkennung mit ihren Modellen: Seiten, Reihen, vom Blatt zum PDF
+tools/kern-test/geraet-text.sh        # am Gerät: Tempo und Speicher der Texterkennung
 ```
 
 Wo in der Liste der Anfragen (`examples/modelltest-cases.tsv`) zwei Wege richtig sind, stehen beide: rechnen mit dem Werkzeug oder im
