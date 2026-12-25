@@ -23,6 +23,47 @@
     });
   }
 
+  // ---- the film on the start page: one big button instead of the small control bar, chapters that jump, the poster again
+  // at the end. Without this script the player's own controls and the chapter links do the job.
+  var film = document.querySelector("[data-film]");
+  if (film) {
+    var v = film.querySelector("video"), play = film.querySelector(".film-play"), jumps = film.querySelectorAll("a[data-t]");
+    var inView = function () {  // the whole picture into view, below the sticky header
+      var r = v.getBoundingClientRect(), bar = document.querySelector(".top");
+      if (r.top < (bar ? bar.offsetHeight : 0) || r.bottom > window.innerHeight) v.scrollIntoView({ block: "center" });
+    };
+    var mark = function () {
+      var now = -1;
+      if (play.hidden) for (var i = 0; i < jumps.length; i++) if (v.currentTime >= jumps[i].getAttribute("data-t") - 0.05) now = i;
+      for (var k = 0; k < jumps.length; k++) if (k === now) jumps[k].setAttribute("aria-current", "true"); else jumps[k].removeAttribute("aria-current");
+    };
+    var show = function (big) { v.controls = !big; play.hidden = !big; mark(); };
+    var start = function (t) {
+      show(false);
+      if (t !== undefined) {
+        if (v.readyState) v.currentTime = t;
+        else v.addEventListener("loadedmetadata", function () { v.currentTime = t; }, { once: true });
+      }
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+      v.focus({ preventScroll: true });
+    };
+    show(true);
+    play.addEventListener("click", function () { start(); });
+    v.addEventListener("play", function () { if (!play.hidden) show(false); });
+    v.addEventListener("timeupdate", mark); v.addEventListener("seeking", mark);
+    v.addEventListener("ended", function () {
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+      v.load(); show(true);
+    });
+    film.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("a[data-t]"); if (!a) return;
+      e.preventDefault(); inView(); start(+a.getAttribute("data-t"));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('a.film[href="#film"]'), function (a) {
+      a.addEventListener("click", function (e) { e.preventDefault(); inView(); if (v.paused) start(); else v.focus({ preventScroll: true }); });
+    });
+  }
+
   var S = {
     ar: { get: "تنزيل", sig: "التوقيع", notes: "ملاحظات الإصدار", older: "إصدارات أقدم", none: "لا يوجد ملف منشور لهذا الاختيار حالياً.",
       novm: "لا يوجد بعد ملف VMware خاص؛ استخدم صورة التثبيت كما في الدليل.", latest: "أحدث إصدار:", read: "الملاحظات",
@@ -88,7 +129,7 @@
     a.href = url; a.setAttribute("download", "");
     acts.appendChild(a);
     var sig = safeUrl(f.sig);
-    if (sig) { var s = el("a", "btn small", S.sig + " (.sig)"); s.href = sig; s.setAttribute("download", ""); acts.appendChild(s); }
+    if (sig) { var s = el("a", "btn small", S.sig + " (\u200e.sig)"); s.href = sig; s.setAttribute("download", ""); acts.appendChild(s); }
     li.appendChild(acts);
     if (f.sha256 && /^[0-9a-f]{64}$/i.test(f.sha256)) li.appendChild(el("code", "sha", "SHA-256 " + f.sha256));
     return li;
