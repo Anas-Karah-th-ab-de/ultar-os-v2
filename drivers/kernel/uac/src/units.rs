@@ -1,10 +1,11 @@
 //! The units between a card's terminals (Audio 1.0 §4.3.2, 2.0 §4.7.2) and the controls on the way
 //! of the sound.
 //!
-//! A card that is plugged in stands where its maker left it, and some start muted or at no volume:
-//! the microphones built into the G1 (1d6b:a4a7) recorded nothing but zeros until 25.12.2026. Linux
-//! opens them from outside (`alsactl`); here the driver does it once, when the card comes
-//! ([`open_ways`]). In every feature unit between a stream and the world outside
+//! A card that is plugged in stands where its maker left it, and some start muted or at no volume
+//! (most likely the microphones built into the G1, 1d6b:a4a7, too: on 25.12.2026 they recorded
+//! nothing but zeros). Linux opens them from outside (`alsactl`); here the driver does it once,
+//! when the card comes ([`open_ways`]). In every feature unit between a stream and the world
+//! outside
 //!
 //! * mute goes off;
 //! * recording, the volume goes to the middle of the gain the card offers, at most

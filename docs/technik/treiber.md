@@ -85,11 +85,12 @@ Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gesp
 `ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
 der Ton zurück. Beleg: QEMU/KVM mit dem Prüfgerät als Headset, 25.12.2026.
 
-Manche USB-Karten kommen stumm oder ohne Verstärkung an, so das eingebaute Mikrofon des G1; Linux stellt das von außen (`alsactl`). Hier öffnet der
-Treiber den Weg einmal beim Anstecken (`drivers/kernel/uac`, `units.rs`): Stummschaltung aus, das Mikrofon auf die Mitte seiner Verstärkung, höchstens
-20 dB. Eine Ausgabe behält ihre Lautstärke, außer sie steht ganz unten. Später fasst er die Regler nicht mehr an: Ein Knopf am Headset bewegt
-dieselben, und was die Person dort stellt, bleibt. Die automatische Verstärkung bleibt, wie das Gerät sie hat. Beleg: QEMU/KVM mit einem
-nachgebauten stummen Mikrofon, beide Treiber (`TEILE=mikrofon tools/kern-test/usb-treiber.sh`), 25.12.2026.
+Manche USB-Karten kommen stumm oder ohne Verstärkung an; Linux stellt das von außen (`alsactl`). Hier öffnet der Treiber den Weg einmal beim
+Anstecken (`drivers/kernel/uac`, `units.rs`): Stummschaltung aus, das Mikrofon auf die Mitte seiner Verstärkung, höchstens 20 dB. Eine Ausgabe behält
+ihre Lautstärke, außer sie steht ganz unten. Später fasst er die Regler nicht mehr an: Ein Knopf am Headset bewegt dieselben, und was die Person dort
+stellt, bleibt. Die automatische Verstärkung bleibt, wie das Gerät sie hat. Beleg: QEMU/KVM mit einem nachgebauten stummen Mikrofon, beide Treiber
+(`TEILE=mikrofon tools/kern-test/usb-treiber.sh`), 25.12.2026. Am Gerät offen: Das eingebaute Mikrofon des G1 lieferte am 25.12.2026 nur Nullen,
+vermutlich deshalb; mit dieser Fassung ist es noch nicht gemessen.
 
 ## WLAN (Intel BE200)
 
