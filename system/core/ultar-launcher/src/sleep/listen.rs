@@ -12,7 +12,7 @@ use crate::launcher::{lock, Launcher};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::Role;
+use ultar_bus::messages::launcher::{AppRest, RestsReply, Role};
 use ultar_service::log::{Level, Record};
 use ultar_sys::uevent::{Uevent, UeventSocket};
 
@@ -20,6 +20,15 @@ use ultar_sys::uevent::{Uevent, UeventSocket};
 pub(crate) const WAKE_LOOK: Duration = Duration::from_secs(1);
 /// The kernel's event for a held group with data: `change` of this subsystem, `GROUP=<path>`.
 const WAKE_SUBSYSTEM: &str = "ultar-group";
+
+/// The mark of a report that was heard.
+fn bit(seen: Seen) -> u8 {
+    match seen {
+        Seen::Windows => HEARD_WINDOWS,
+        Seen::Sound => HEARD_SOUND,
+        Seen::Transfer => 0,
+    }
+}
 
 /// The group path of a wake event, if `event` is one.
 fn woken_group(event: &Uevent) -> Option<&str> {
@@ -50,6 +59,20 @@ impl Launcher {
         lock(&self.core).sleep.rules.enabled
     }
 
+    /// `launcher.rests`: the running apps that may sleep, and what they do.
+    pub fn rests(&self) -> RestsReply {
+        let core = lock(&self.core);
+        let one = |(key, i): (&crate::instances::Key, &crate::instances::Instance)| {
+            let (rest, wakes) = i.nap.rest().filter(|_| i.state.is_active())?;
+            let app = key.0.to_string();
+            Some(AppRest { app, rest, wakes })
+        };
+        RestsReply {
+            enabled: core.sleep.rules.enabled,
+            apps: core.instances.iter().filter_map(one).collect(),
+        }
+    }
+
     /// A report: `apps` are **all** apps that `seen` holds for right now – every other app
     /// does not. Reports are whole lists, so a lost one is healed by the next.
     ///
@@ -59,11 +82,7 @@ impl Launcher {
     pub fn sleep_report(&self, seen: Seen, apps: &[String]) {
         let now = Instant::now();
         let mut core = lock(&self.core);
-        core.sleep.heard |= match seen {
-            Seen::Windows => HEARD_WINDOWS,
-            Seen::Sound => HEARD_SOUND,
-            Seen::Transfer => 0,
-        };
+        core.sleep.heard |= bit(seen);
         let (notes, _) = core.sleep_feed(now, |key, _| {
             let named = apps.iter().any(|app| app == key.0.as_str());
             (key.1 == Role::Ui).then_some(match seen {
@@ -78,8 +97,20 @@ impl Launcher {
         self.wake.notify_all();
     }
 
-    /// Whoever reports is gone (the shell ended, the bus was lost): nothing is known any
-    /// more, so every cell wakes and none sleeps until both reports arrived again.
+    /// The one who reports `seen` ended (the shell, the sound server), and what it said holds
+    /// no more: every cell wakes, and none sleeps until the next one reports. What the other
+    /// one said stays; it says it again only when it changes.
+    pub fn sleep_lost(&self, seen: Seen) {
+        let mut core = lock(&self.core);
+        core.sleep.heard &= !bit(seen);
+        // with a report missing nothing may sleep: a turn of the timer wakes what does
+        let (notes, _) = core.sleep_feed(Instant::now(), |_, _| Some(Signal::Tick));
+        drop(core);
+        self.sleep_notes(notes);
+    }
+
+    /// Nothing that was reported counts any more (the bus was lost): every cell wakes and
+    /// none sleeps until both reports arrived again.
     pub fn sleep_forget(&self) {
         let mut core = lock(&self.core);
         core.sleep.heard = 0;

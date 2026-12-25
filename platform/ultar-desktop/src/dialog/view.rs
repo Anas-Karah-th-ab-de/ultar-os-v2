@@ -8,7 +8,7 @@ use crate::view::{new_ui, Look, Target, View};
 use ultar_bus::messages::agent_memory::{AskForget, MAX_ENTRY};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
-use ultar_bus::messages::print::AskPrint;
+use ultar_bus::messages::print::{AskPrint, Connection};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::AskPermission;
 use ultar_i18n::Translator;
@@ -18,7 +18,7 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, Label, Progress, Text, TextField};
+use ultar_ui::widgets::{Button, ButtonVariant, InfoBar, Label, Progress, Text, TextField, Tone};
 
 /// Width of a system dialog (`g(120)`).
 pub const WIDTH: f32 = 120.0 * Space::S4.points();
@@ -321,41 +321,54 @@ fn forget(view: &mut View, root: NodeId, a: &AskForget) -> Result<NodeId, UiErro
     Ok(cancel)
 }
 
-/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
-/// print the document there? Names are data, shown as plain text; "Cancel" has the focus.
-fn print(view: &mut View, root: NodeId, a: &AskPrint, tr: &Translator) -> Result<NodeId, UiError> {
+/// The words of `sysdialog.print`: title, text and the button that says yes.
+fn print_words(a: &AskPrint, tr: &Translator) -> (Label, Label, &'static str) {
     let app = asker_name(&a.app_name, tr);
     let address: String = a.address.chars().take(64).collect();
     let printer: String = a.printer.chars().take(64).collect();
-    let (title, text, yes) = match &a.document {
-        None => (
-            Label::key_with(
-                "dialog.print.add_title",
-                &[("app", &app), ("address", &address)],
-            ),
+    if a.connection == Connection::NewKey {
+        return (
+            Label::key_with("dialog.print.key_title", &[("printer", &printer)]),
+            Label::key_with("dialog.print.key_text", &[("address", &address)]),
+            "dialog.print.trust",
+        );
+    }
+    let Some(document) = &a.document else {
+        let args = [("app", app.as_str()), ("address", address.as_str())];
+        return (
+            Label::key_with("dialog.print.add_title", &args),
             Label::key("dialog.print.add_text"),
             "dialog.print.add",
-        ),
-        Some(document) => {
-            let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
-            let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
-            let args = [
-                ("printer", printer.as_str()),
-                ("address", address.as_str()),
-                ("pages", pages.as_str()),
-                ("copies", copies.as_str()),
-            ];
-            (
-                Label::key_with(
-                    "dialog.print.title",
-                    &[("app", &app), ("document", &document)],
-                ),
-                Label::key_with("dialog.print.text", &args),
-                "dialog.print.print",
-            )
-        }
+        );
     };
+    let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
+    let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
+    let args = [
+        ("printer", printer.as_str()),
+        ("address", address.as_str()),
+        ("pages", pages.as_str()),
+        ("copies", copies.as_str()),
+    ];
+    let title = [("app", app.as_str()), ("document", document.as_str())];
+    (
+        Label::key_with("dialog.print.title", &title),
+        Label::key_with("dialog.print.text", &args),
+        "dialog.print.print",
+    )
+}
+
+/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
+/// print the document there – named as unencrypted when the printer can do nothing else –, or
+/// is a printer that shows another key still that printer? Names are data, shown as plain
+/// text; "Cancel" has the focus.
+fn print(view: &mut View, root: NodeId, a: &AskPrint, tr: &Translator) -> Result<NodeId, UiError> {
+    let (title, text, yes) = print_words(a, tr);
     texts(view, title, text)?;
+    if a.connection == Connection::Open {
+        let open = InfoBar::new(Tone::Warning, Label::key("dialog.print.open_title"))
+            .message(Label::key("dialog.print.open_text"));
+        view.ui.add(root, open)?;
+    }
     let row = view
         .ui
         .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
@@ -366,7 +379,11 @@ fn print(view: &mut View, root: NodeId, a: &AskPrint, tr: &Translator) -> Result
         ButtonVariant::Plain,
         Target::Deny,
     )?;
-    button(view, row, yes, ButtonVariant::Primary, Target::AllowOnce)?;
+    let variant = match a.connection {
+        Connection::NewKey => ButtonVariant::Danger,
+        _ => ButtonVariant::Primary,
+    };
+    button(view, row, yes, variant, Target::AllowOnce)?;
     Ok(cancel)
 }
 

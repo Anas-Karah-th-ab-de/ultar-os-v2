@@ -19,6 +19,7 @@ use ultar_bus::messages::sysdialog::{
 };
 
 mod bt;
+pub mod offer;
 pub mod shown;
 
 /// Seconds the "keep?" dialog waits (settingsd's `CONFIRM_SECONDS`).
@@ -320,7 +321,9 @@ impl Dialogs {
             .iter()
             .any(|e| matches!(e.question, Question::Authenticate(_) | Question::Owner(_)))
         {
+            // the check and the wrong password belonged to that question, not to the next one
             self.checking = false;
+            self.wrong_until = None;
         }
         late.iter()
             .flat_map(|e| self.finish_with(e.id, safe(&e.question), &e.question))

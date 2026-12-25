@@ -20,7 +20,12 @@ syscalls = "app"
 netz = "aus"
 notify = true
 after = ["bus"]
-restart = "always"
+# Runs while a player holds the media session, sound goes to another device or comes from one, or a
+# paired device may send its sound here (docs/architecture/dienste-bei-bedarf.md); it starts with the
+# system to say once that nothing plays. A call, or a change in the device mesh, wakes it.
+wake = ["call:media", "topic:mesh.state"]
+idle_stop = 60
+restart = "on-failure"
 
 [cgroup]
 "memory.max" = "16M"

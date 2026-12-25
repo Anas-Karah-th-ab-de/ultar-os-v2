@@ -2,6 +2,7 @@
 //! by a `files://` URI, opened without following a link (`ultar-place`).
 
 use crate::subtitles::{self, Cue};
+use std::fs::File;
 use std::os::fd as rustix_fd;
 use std::path::Path;
 use ultar_place::{has_ending, names_in, open_file, open_folder, OpenError, Place};
@@ -169,30 +170,67 @@ pub fn is_matroska_name(name: &str) -> bool {
     has_ending(name, &["mkv", "webm"])
 }
 
+/// What lies beside a file in its folder.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Around {
+    /// The media files of the folder by name.
+    pub siblings: Vec<String>,
+    /// The subtitle files beside a video.
+    pub beside: Vec<SubTrack>,
+    /// The saved play lists of the folder.
+    pub lists: Vec<String>,
+}
+
+fn around_in(folder: &rustix_fd::OwnedFd, name: &str) -> Around {
+    Around {
+        siblings: names_in(folder, is_media_name, MAX_SIBLINGS),
+        beside: if is_video_name(name) {
+            beside(folder, name)
+        } else {
+            Vec::new()
+        },
+        lists: lists(folder),
+    }
+}
+
+/// What lies beside the file at `place`; `None`: its folder cannot be read.
+pub fn around(areas: &Path, place: &Place) -> Option<Around> {
+    let folder = open_folder(areas, &place.folder).ok()?;
+    Some(around_in(&folder, &place.name))
+}
+
+/// `file`, called `name`, open for playing, with what lies beside it.
+fn opened(file: File, name: &str, around: Around) -> Result<Opened, OpenError> {
+    let source = Source::file(file).map_err(|_| OpenError::Missing)?;
+    let mut tracks = around.beside;
+    // the text tracks inside an MP4 file follow (without a file beside it, the first is shown)
+    if mime_of(name) == "video/mp4" {
+        tracks.extend(sub_tracks(ultar_playback::text::mp4_tracks(&source)));
+    }
+    Ok(Opened {
+        source,
+        siblings: around.siblings,
+        cues: tracks.first().map(|t| t.cues.clone()).unwrap_or_default(),
+        tracks,
+        lists: around.lists,
+    })
+}
+
 /// The file at `place`, open for playing, with its folder's media files and its subtitles.
 pub fn open(areas: &Path, place: &Place) -> Result<Opened, OpenError> {
     let folder = open_folder(areas, &place.folder)?;
     let file = open_file(&folder, &place.name)?;
-    let source = Source::file(file).map_err(|_| OpenError::Missing)?;
-    let mut tracks = if is_video_name(&place.name) {
-        beside(&folder, &place.name)
-    } else {
-        Vec::new()
+    opened(file, &place.name, around_in(&folder, &place.name))
+}
+
+/// A file the person chose in the system's picker, open for playing: where it lies is not
+/// known (yet), it stands alone.
+pub fn handed(file: File, name: &str) -> Result<Opened, OpenError> {
+    let alone = Around {
+        siblings: vec![name.to_owned()],
+        ..Around::default()
     };
-    // the text tracks inside an MP4 file follow (without a file beside it, the first is shown)
-    if mime_of(&place.name) == "video/mp4" {
-        tracks.extend(sub_tracks(ultar_playback::text::mp4_tracks(&source)));
-    }
-    let cues = tracks.first().map(|t| t.cues.clone()).unwrap_or_default();
-    let siblings = names_in(&folder, is_media_name, MAX_SIBLINGS);
-    let lists = lists(&folder);
-    Ok(Opened {
-        source,
-        siblings,
-        cues,
-        tracks,
-        lists,
-    })
+    opened(file, name, alone)
 }
 
 #[cfg(test)]

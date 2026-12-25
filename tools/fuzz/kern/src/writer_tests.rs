@@ -28,9 +28,20 @@ pub(crate) fn run(cmd: &mut Command) -> String {
 
 /// A volume of `size` made by `mke2fs -t ext4` with `opts`, with the tree `src` in it.
 pub(crate) fn mkfs(dir: &Path, opts: &[&str], size: &str, src: Option<&Path>) -> PathBuf {
+    mkfs_as("ext4", dir, opts, size, src)
+}
+
+/// [`mkfs`] of another `kind`: `ext2` and `ext3` know no extents.
+pub(crate) fn mkfs_as(
+    kind: &str,
+    dir: &Path,
+    opts: &[&str],
+    size: &str,
+    src: Option<&Path>,
+) -> PathBuf {
     let img = dir.join("img");
     let mut c = Command::new("mke2fs");
-    c.args(["-q", "-F", "-t", "ext4"]).args(opts);
+    c.args(["-q", "-F", "-t", kind]).args(opts);
     if let Some(s) = src {
         c.arg("-d").arg(s);
     }

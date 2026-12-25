@@ -249,17 +249,19 @@ pub fn fast_timer(on: bool) {
     }
 }
 
-/// Time of all cores in timer steps of the fast rate ([`FAST_DIV`] per normal tick): busy
-/// and idle (the core sat in `hlt` when its timer came) – `/proc/stat`'s `cpu` line.
-static CPU_BUSY: AtomicU64 = AtomicU64::new(0);
-static CPU_IDLE: AtomicU64 = AtomicU64::new(0);
+/// Time of each core in timer steps of the fast rate ([`FAST_DIV`] per normal tick): idle (it sat in
+/// `hlt` when its timer came) and busy – `/proc/stat`'s `cpu` lines.
+static CORE_TIME: [[AtomicU64; 2]; crate::arch::MAXCPU] = [const { [const { AtomicU64::new(0) }; 2] }; crate::arch::MAXCPU];
 
-/// Busy and idle time of all cores in ticks of [`HZ`] (`/proc/stat`).
+/// Busy and idle time of core `core` in ticks of [`HZ`].
+pub fn core_times(core: usize) -> (u64, u64) {
+    let of = |busy: usize| CORE_TIME.get(core).map_or(0, |t| t[busy].load(Ordering::Relaxed) / FAST_DIV);
+    (of(1), of(0))
+}
+
+/// Busy and idle time of all cores in ticks of [`HZ`] (`/proc/stat`): the sum of [`core_times`].
 pub fn cpu_times() -> (u64, u64) {
-    (
-        CPU_BUSY.load(Ordering::Relaxed) / FAST_DIV,
-        CPU_IDLE.load(Ordering::Relaxed) / FAST_DIV,
-    )
+    (0..CORE_TIME.len()).map(core_times).fold((0, 0), |all, core| (all.0 + core.0, all.1 + core.1))
 }
 
 pub fn tick() {
@@ -268,11 +270,8 @@ pub fn tick() {
     let fast = FAST.load(Ordering::Relaxed) & bit != 0;
     // a fast step is 1/FAST_DIV of a normal tick
     let weight = if fast { 1 } else { FAST_DIV };
-    if IDLE.load(Ordering::Relaxed) & bit != 0 {
-        CPU_IDLE.fetch_add(weight, Ordering::Relaxed);
-    } else {
-        CPU_BUSY.fetch_add(weight, Ordering::Relaxed);
-    }
+    let busy = IDLE.load(Ordering::Relaxed) & bit == 0;
+    CORE_TIME[crate::percpu::id() % CORE_TIME.len()][usize::from(busy)].fetch_add(weight, Ordering::Relaxed);
     if crate::percpu::id() == 0 && crate::input::hot() { // core 0 reads the input devices: fast while in use
         fast_timer(true);
     } else if fast && !crate::svcdev::dri::waiting() && !crate::svcdev::accel::waiting() && !crate::drivers::gen_xhci::dl3::pictures_move() {

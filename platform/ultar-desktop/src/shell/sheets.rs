@@ -106,15 +106,7 @@ fn calendar_and_more(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
             s.d.open = Open::None;
             s.note_action(*id, *index)
         }
-        // note.action: the button goes back to the sender through the service; the
-        // notification is done with.
-        (Target::NoteAction(id, index), ActionKind::Activated) => {
-            let action = s.d.notes.action(*id, usize::from(*index));
-            s.d.notes.dismiss(*id);
-            let mut out = service(action.map(|a| Call::NoteAction(*id, a)));
-            out.bar = true;
-            out
-        }
+        (Target::NoteAction(id, index), ActionKind::Activated) => note_button(s, *id, *index),
         // cal.event: the appointment in the Calendar app.
         (Target::Event(id), ActionKind::Activated) => {
             launch(s, CALENDAR, Opening::uri(format!("calendar://event/{id}")))
@@ -139,6 +131,23 @@ fn calendar_and_more(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
         }
         _ => overview_and_apps(s, target, kind),
     }
+}
+
+/// note.action: the button goes back to the sender through the service; the notification is done
+/// with. "Open" opens the app besides, as a click on it does.
+fn note_button(s: &mut Shell, id: u64, index: u8) -> Outcome {
+    let index = usize::from(index);
+    let action = s.d.notes.action(id, index);
+    let opens = s.d.notes.opens(id, index);
+    s.d.notes.dismiss(id);
+    let mut out = service(action.map(|a| Call::NoteAction(id, a)));
+    out.bar = true;
+    if let Some(app) = opens {
+        let opened = open_app(s, &app);
+        out.effects.extend(opened.effects);
+        out.popup |= opened.popup;
+    }
+    out
 }
 
 fn overview_and_apps(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outcome {

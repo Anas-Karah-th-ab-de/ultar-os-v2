@@ -54,6 +54,7 @@ args = [
     "--listen", "/run/ultar/log/camerad.sock=system.camerad", "--mode", "0660", "--group", "846",
     "--listen", "/run/ultar/log/contactsd.sock=system.contactsd", "--mode", "0660", "--group", "847",
     "--listen", "/run/ultar/log/docsignd.sock=system.docsignd", "--mode", "0660", "--group", "853",
+    "--listen", "/run/ultar/log/stampd.sock=system.stampd", "--mode", "0660", "--group", "879",
     "--listen", "/run/ultar/log/printd.sock=system.printd", "--mode", "0660", "--group", "854",
     "--listen", "/run/ultar/log/taskd.sock=system.taskd", "--mode", "0660", "--group", "860",
     "--listen", "/run/ultar/log/folderwatch.sock=system.folderwatch", "--mode", "0660", "--group", "864",
@@ -83,7 +84,7 @@ user = 802
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-groups = [801, 803, 804, 805, 813, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 833, 834, 835, 859, 837, 841, 842, 843, 844, 845, 846, 847, 853, 854, 860, 864]
+groups = [801, 803, 804, 805, 813, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 833, 834, 835, 859, 837, 841, 842, 843, 844, 845, 846, 847, 853, 854, 860, 864, 879]
 dirs = ["/data/ultar/log", "/data/ultar/log-key"]
 public_dirs = ["/run/ultar/log"]
 notify = true

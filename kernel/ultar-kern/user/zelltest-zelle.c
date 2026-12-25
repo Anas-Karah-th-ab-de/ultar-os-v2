@@ -63,6 +63,10 @@ static void cell_escape_files(void) {
     denied("Ausbruch fd: geerbtes Verzeichnis + unlinkat", unlinkat(outside_dir, "kerntest", 0), EXDEV);
     denied("Ausbruch fd: absoluter Pfad mit geerbtem fd", openat(outside_dir, outside_path, O_RDONLY), ENOENT);
     check("Ausbruch fd: fchdir auf geerbtes Verzeichnis scheitert", fchdir(outside_dir) == -1);
+    denied("Ausbruch fd: geerbtes Verzeichnis über /proc/self/fd/N/name", open(pf("/proc/self/fd/%d/kerntest", outside_dir), O_RDONLY), EXDEV);
+    denied("Ausbruch fd: geerbtes Verzeichnis über /proc/self/fd/N/../name", open(pf("/proc/self/fd/%d/../liesmich.txt", outside_dir), O_RDONLY), EXDEV);
+    denied("Ausbruch fd: Verknüpfung auf /proc/self/fd/N", symlink(pf("/proc/self/fd/%d", outside_dir), "/flucht3") == 0 ? open("/flucht3/kerntest", O_RDONLY) : 0, EXDEV);
+    denied("Ausbruch fd: nur lesend geerbte Datei zum Schreiben neu geöffnet", open(pf("/proc/self/fd/%d", outside_file), O_WRONLY), EROFS);
     char b[16] = {0};
     check("Zelle: geerbte offene DATEI bleibt lesbar (Übergabe)", read(outside_file, b, 10) == 10 && !memcmp(b, "Willkommen", 10));
 }
@@ -107,6 +111,10 @@ static void cell_files_work(void) {
     denied("Zelle: nur lesbar eingebundenes /bin (anlegen)", open("/bin/neu", O_WRONLY | O_CREAT, 0644), EROFS);
     denied("Zelle: nur lesbar eingebundenes /bin (mkdir)", mkdir("/bin/ordner", 0755), EROFS);
     denied("Zelle: nur lesbar eingebundenes /bin (löschen)", unlink("/bin/hallo"), EROFS);
+    f = open("/bin/hallo", O_RDONLY);
+    denied("Zelle: nur lesbar eingebundenes /bin (über /proc/self/fd zum Schreiben geöffnet)", open(pf("/proc/self/fd/%d", f), O_WRONLY), EROFS);
+    denied("Zelle: nur lesbar eingebundenes /bin (über /proc/self/fd geleert)", open(pf("/proc/self/fd/%d", f), O_RDONLY | O_TRUNC), EROFS);
+    close(f);
     check("Zelle: getcwd ist /", getcwd(b, sizeof b) && !strcmp(b, "/"));
 }
 
@@ -149,6 +157,7 @@ static void cell_escape_pids(void) {
     }
     denied("Ausbruch /proc: Kernprotokoll /proc/ultar/protokoll", open("/proc/ultar/protokoll", O_RDONLY), ENOENT);
     denied("Ausbruch /proc: Brandmauer /proc/ultar/firewall", open("/proc/ultar/firewall", O_WRONLY), ENOENT);
+    denied("Ausbruch /proc: Zähler der Platten /proc/diskstats", open("/proc/diskstats", O_RDONLY), ENOENT);
     check("Zelle: /proc/self/status gehört pid 1", file_is("/proc/self/comm", "zelltest\n"));
     check("Zelle: /proc/mounts zeigt die eigene Tabelle", access("/proc/mounts", R_OK) == 0);
 }

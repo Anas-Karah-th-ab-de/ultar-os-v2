@@ -301,3 +301,32 @@ fn an_ordinary_step_of_the_helper_needs_a_yes_and_no_password() {
         assert!(!may_ask_consent(other), "{other}");
     }
 }
+
+#[test]
+fn a_question_that_ran_out_takes_its_wrong_password_with_it() {
+    let ask = |id: u32| {
+        Question::Authenticate(Authenticate {
+            app_id: "agent".into(),
+            app_name: format!("{id}"),
+            action: ultar_bus::Text::key("a"),
+            subject: None,
+        })
+    };
+    let mut d = Dialogs {
+        admin: Some(UserInfo {
+            name: "anas".into(),
+            display_name: "A".into(),
+            has_pin: false,
+            admin: true,
+        }),
+        ..Dialogs::default()
+    };
+    d.ask(1, ask(1), 0);
+    d.submit_password(Secret::new("no".into()), 0);
+    let wrong = AuthOutcome::Denied { retry_after_ms: 0 };
+    assert!(d.verified(Some(wrong), 0).is_empty());
+    assert!(d.wrong_until.is_some());
+    assert_eq!(d.tick(ANSWER_WITHIN_MS).len(), 1, "answered: cancelled");
+    d.ask(2, ask(2), ANSWER_WITHIN_MS);
+    assert_eq!(d.wrong_until, None, "the next question starts clean");
+}

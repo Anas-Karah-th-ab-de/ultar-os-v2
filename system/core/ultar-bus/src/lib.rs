@@ -92,7 +92,7 @@ pub use identity::{
     CredentialIdentity, CredentialSource, FixedIdentity, Identity, PeerCredentials, PeerIdentity,
     PeerInfo, StaticCredentials, TokenIdentity,
 };
-pub use message::{decode, decode_versioned, encode, Call, Message, Text, TextArg, Topic};
+pub use message::{decode, decode_versioned, encode, Call, Keep, Message, Text, TextArg, Topic};
 pub use policy::{Policy, Rule};
 pub use policy_text::{PolicyError, PolicyErrorKind};
 pub use topic::{is_valid_name, is_valid_segment_name, Pattern, MAX_NAME_LEN};

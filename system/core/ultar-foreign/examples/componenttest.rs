@@ -382,6 +382,7 @@ fn main() {
         helper,
         sources: vec![work.join("media")],
         trusted: work.join("keys"),
+        room: ultar_foreign::memory::ROOM.into(),
     };
     ctx.layout.ensure().or_fail("layout");
     let dir = ctx.layout.inbox().join("componenttest");

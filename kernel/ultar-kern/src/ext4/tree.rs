@@ -81,7 +81,7 @@ impl Ext4 {
             let leaf = free.next().ok_or(NO_SPACE)?;
             level.push((leaf, chunk[0].0));
             let blk = self.tree_block(&sb, ino, raw, |node, max| Self::leaf_node(node, chunk, max));
-            if let Err(e) = self.put_data(leaf, &blk) {
+            if let Err(e) = self.put_new(leaf, &blk) {
                 let _ = self.free_new(&taken);
                 return Err(e);
             }
@@ -92,7 +92,7 @@ impl Ext4 {
                 let node = free.next().ok_or(NO_SPACE)?;
                 upper.push((node, chunk[0].1));
                 let blk = self.tree_block(&sb, ino, raw, |n, max| Self::index_node(n, chunk, max, depth));
-                if let Err(e) = self.put_data(node, &blk) {
+                if let Err(e) = self.put_new(node, &blk) {
                     let _ = self.free_new(&taken);
                     return Err(e);
                 }

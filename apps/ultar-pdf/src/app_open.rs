@@ -109,14 +109,14 @@ impl App {
         self.ask = None;
         self.replace_doc(doc)?;
         self.tried_password = true;
-        self.system.print.password = Some(password.to_owned());
+        self.system.password = Some(password.to_owned());
         Ok(())
     }
 
     /// Swaps in a freshly started document and resets the view.
     pub(crate) fn replace_doc(&mut self, doc: Doc) -> Result<(), UiError> {
         self.tried_password = false;
-        self.system.print.password = None;
+        self.system.password = None;
         self.view.start_page = doc.uri.as_deref().map_or(0, place::page_of);
         if doc.read_error.is_none() {
             if let Some(u) = &doc.uri {

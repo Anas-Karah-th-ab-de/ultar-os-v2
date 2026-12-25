@@ -9,7 +9,8 @@
 //!   to the group of the process the kernel works for – anonymous pages, page tables, file and
 //!   tmpfs data, pipe buffers, process and descriptor tables alike.
 //! * Threads: charged when a thread is created, released when it is reaped ([`PidCharge`]).
-//! * Processor time: booked whenever a thread's time is booked (`acct::book`), see [`cpu`].
+//! * Processor time: booked whenever a thread's time is booked (`acct::book`), see [`cpu`]; divided and bounded
+//!   by [`share`].
 //!
 //! Limits: an explicit `memory.max` / `pids.max` per group ([`files`] offers them as a
 //! `cgroup2`-style tree). Where nothing is configured the *dynamic* rules of [`policy`] protect the
@@ -22,11 +23,14 @@ pub mod files;
 mod pids;
 pub mod policy;
 pub mod freeze;
+pub mod high;
+pub mod reclaim;
+pub mod share;
 mod stats;
 mod tree;
 
 pub use pids::{pids, pids_limit, PidCharge};
-pub use stats::{count_kill, cpu, cpu_ran, lingering, lingering_text, usage, view as memory_view};
+pub use stats::{count_kill, cpu, cpu_ran, disk, disk_moved, lingering, lingering_text, usage, view as memory_view};
 pub use tree::{child, create, create_cell, for_children, name, remove};
 
 use core::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicU8, Ordering};
@@ -135,6 +139,9 @@ struct Slot {
     /// part of it inside the kernel (`cpu.stat`). Only ever grows: booked while a thread runs, so
     /// the time of ended processes stays in.
     cpu: [AtomicU64; 2],
+    /// Bytes the disks read and wrote for the threads of this group and all descendants (`io.stat`),
+    /// booked with their time.
+    disk: [AtomicU64; 2],
     name: spin::Mutex<([u8; MAX_NAME], usize)>,
 }
 
@@ -153,6 +160,7 @@ impl Slot {
             own: AtomicU64::new(0),
             events: [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)],
             cpu: [AtomicU64::new(0), AtomicU64::new(0)],
+            disk: [AtomicU64::new(0), AtomicU64::new(0)],
             name: spin::Mutex::new(([0; MAX_NAME], 0)),
         }
     }

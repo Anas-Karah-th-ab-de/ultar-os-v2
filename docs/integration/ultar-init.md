@@ -128,10 +128,13 @@ developer access stay kernel starts with their own sets.
 1. Order: depth from the `after` lists (`order.rs`); a cycle is refused (`dependency_cycle`), the rest runs. A
    dependant starts when its dependencies are `running` (with `notify`: after `READY`) or done successfully.
 2. Init prepares the service's directories and its memory group `<root>/<slice>/<name>` with the limits of
-   `[cgroup]` (only `memory.* pids.* cpu.* io.*` keys, plain values). Detected, not assumed: no tree (no
+   `[cgroup]` (only `memory.* pids.* cpu.* io.*` keys, plain values). On the Ultar kernel: `memory.max`,
+   `memory.high` (slowed down above it instead of ended), `pids.max`, `cpu.weight` (its part of a busy machine
+   beside the other services, 1–10000, 100 without the key) and `cpu.max` (`"20000 100000"`: at most 20 ms in every
+   100 ms) – `kernel-memory-groups.md`, Design 10 and 11. Detected, not assumed: no tree (no
    `cgroup.procs` at the root) → services run without groups (`platform groups=no`); a tree without a file for a
-   `memory.*`/`pids.*` limit → the start is refused (fail closed); a controller the kernel has none of (`cpu.*`,
-   `io.*` on the Ultar kernel) is skipped and named in the journal.
+   `memory.*`/`pids.*` limit → the start is refused (fail closed); a controller the kernel has none of (`io.*` on
+   the Ultar kernel, `cpu.*` before 2026-12-24) is skipped and named in the journal.
 3. Init executes **itself** as launcher (`ultar-init --launch …`, no `unsafe`, no `pre_exec`): the launcher moves
    into the group, starts a session, takes the console (console services), switches groups/gid/uid (read back),
    sets no-new-privileges, drops every kernel right the service does not keep (read back; only where the kernel
@@ -181,8 +184,7 @@ are unmounted, power off or restart.
   capability on Linux (`seat` in the Galaxy A30 tree) cannot get
   a user until the launcher keeps the declared rights as capabilities (`docs/ROADMAP-SECURITY.md`, "Stand 7.2").
 * Exit codes 120–127 of a service itself are read as launcher failures in the journal word (only the word).
-* `cpu.weight` has no controller on the Ultar kernel (skipped, reported); on Linux hybrid cgroup v1 machines
-  the tree is "not there" (only cgroup2 at the group root is used).
+* On Linux hybrid cgroup v1 machines the tree is "not there" (only cgroup2 at the group root is used).
 * Output lines are limited per service in the log service, but all services share init's queue share there;
   a service printing without end can delay others' lines (they wait in init's ring, which drops the oldest).
 * The Ultar kernel's `/proc/<pid>/status` reported uid 0 for everyone when the end-to-end run was written (it checks
@@ -228,7 +230,6 @@ are unmounted, power off or restart.
 
 - see OFFEN-PLAN 7.2 – `updated` runs as uid 0 (decision of the owner: no work before the release).
 - see OFFEN-PLAN 3.6 – triggers `topic:`/`path:`/`timer:` are built, no shipped service uses them.
-- see OFFEN-PLAN 3.7a–c – the kernel console and start page that start init (`shell.rs`) are to leave the kernel.
 
 ## History
 

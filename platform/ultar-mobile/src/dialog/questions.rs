@@ -8,7 +8,7 @@ use super::DialogClick;
 use ultar_bus::messages::agent_memory::{AskForget, MAX_ENTRY};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
-use ultar_bus::messages::print::AskPrint;
+use ultar_bus::messages::print::{AskPrint, Connection};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskConsent, AskPermission};
 use ultar_bus::{Text as BusText, TextArg};
@@ -21,7 +21,7 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Weight;
 use ultar_ui::tokens::{ColorRole, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{ButtonVariant, Label, Progress, Text, TextField};
+use ultar_ui::widgets::{ButtonVariant, InfoBar, Label, Progress, Text, TextField, Tone};
 
 /// Longest Bluetooth device name shown (characters; data from the air).
 const MAX_DEVICE: usize = 64;
@@ -199,40 +199,61 @@ pub fn doc_sign(b: &mut Sheet<'_>, a: &AskDocSign) -> Result<(), UiError> {
     Ok(())
 }
 
-/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
-/// print the document there? Names are data, shown as plain text; "Cancel" has the focus.
-pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
-    let app = asker(&a.app_name, b.ui.translator());
+/// The words of `sysdialog.print`: title, text and the button that says yes.
+fn print_words(a: &AskPrint, tr: &Translator) -> (Label, Label, &'static str) {
+    let app = asker(&a.app_name, tr);
     let address: String = a.address.chars().take(64).collect();
     let printer: String = a.printer.chars().take(64).collect();
-    let (title, text, yes) = match &a.document {
-        None => {
-            let args = [("app", app.as_str()), ("address", address.as_str())];
-            (
-                Label::key_with("mobile.dialog.print.add_title", &args),
-                Label::key("mobile.dialog.print.add_text"),
-                "mobile.dialog.print.add",
-            )
-        }
-        Some(document) => {
-            let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
-            let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
-            let args = [("app", app.as_str()), ("document", document.as_str())];
-            let details = [
-                ("printer", printer.as_str()),
-                ("address", address.as_str()),
-                ("pages", pages.as_str()),
-                ("copies", copies.as_str()),
-            ];
-            (
-                Label::key_with("mobile.dialog.print.title", &args),
-                Label::key_with("mobile.dialog.print.text", &details),
-                "mobile.dialog.print.print",
-            )
-        }
+    if a.connection == Connection::NewKey {
+        return (
+            Label::key_with("mobile.dialog.print.key_title", &[("printer", &printer)]),
+            Label::key_with("mobile.dialog.print.key_text", &[("address", &address)]),
+            "mobile.dialog.print.trust",
+        );
+    }
+    let Some(document) = &a.document else {
+        let args = [("app", app.as_str()), ("address", address.as_str())];
+        return (
+            Label::key_with("mobile.dialog.print.add_title", &args),
+            Label::key("mobile.dialog.print.add_text"),
+            "mobile.dialog.print.add",
+        );
     };
+    let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
+    let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
+    let args = [("app", app.as_str()), ("document", document.as_str())];
+    let details = [
+        ("printer", printer.as_str()),
+        ("address", address.as_str()),
+        ("pages", pages.as_str()),
+        ("copies", copies.as_str()),
+    ];
+    (
+        Label::key_with("mobile.dialog.print.title", &args),
+        Label::key_with("mobile.dialog.print.text", &details),
+        "mobile.dialog.print.print",
+    )
+}
+
+/// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
+/// print the document there – named as unencrypted when the printer can do nothing else –, or
+/// is a printer that shows another key still that printer? Names are data, shown as plain
+/// text; "Cancel" has the focus.
+pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
+    let (title, text, yes) = print_words(a, b.ui.translator());
     b.texts(title, text)?;
-    b.yes_no(Some((yes, DialogClick::Accept)), "mobile.dialog.cancel")?;
+    let new_key = a.connection == Connection::NewKey;
+    if a.connection == Connection::Open {
+        let open = InfoBar::new(Tone::Warning, Label::key("mobile.dialog.print.open_title"))
+            .message(Label::key("mobile.dialog.print.open_text"));
+        let body = b.body;
+        b.add(body, open, Sizing::AUTO)?;
+    }
+    if new_key {
+        b.button(yes, ButtonVariant::Danger, None, DialogClick::Accept)?;
+    }
+    let yes = (!new_key).then_some((yes, DialogClick::Accept));
+    b.yes_no(yes, "mobile.dialog.cancel")?;
     Ok(())
 }
 

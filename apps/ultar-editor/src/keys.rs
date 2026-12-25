@@ -25,12 +25,18 @@ pub enum Effect {
     Paste,
     /// Scroll a page (`true`: down) and move the caret with it.
     Page(bool),
-    /// A new document (Ctrl+N).
+    /// A new document in a tab of its own (Ctrl+N, Ctrl+T).
     New,
     /// Find (Ctrl+F) or find and replace (Ctrl+H: `true`).
     Find(bool),
     /// Check the spelling from the caret on (F7).
     Spell,
+    /// Print the document (Ctrl+P).
+    Print,
+    /// Close the tab that is shown (Ctrl+W).
+    CloseTab,
+    /// The next tab (`true`: Ctrl+Tab, Ctrl+Page Down) or the one before it.
+    NextTab(bool),
 }
 
 /// Applies `key` to `doc`; `rtl` tells whether the caret's line runs right to left.
@@ -48,7 +54,7 @@ pub fn apply(doc: &mut Doc, key: Key, m: Modifiers, rtl: bool) -> Effect {
     effect
 }
 
-/// Ctrl with a key: save, new, open, find, select all, undo/redo, clipboard, start and end of
+/// Ctrl with a key: save, open, tabs, find, select all, undo/redo, clipboard, start and end of
 /// the text.
 fn ctrl_key(doc: &mut Doc, key: Key, shift: bool) -> Effect {
     let b = &mut doc.buffer;
@@ -57,9 +63,11 @@ fn ctrl_key(doc: &mut Doc, key: Key, shift: bool) -> Effect {
             's' if shift => Effect::SaveAs,
             's' => Effect::Save,
             'o' => Effect::Open,
-            'n' => Effect::New,
+            'n' | 't' => Effect::New,
+            'w' => Effect::CloseTab,
             'f' => Effect::Find(false),
             'h' => Effect::Find(true),
+            'p' => Effect::Print,
             'a' => {
                 b.select_all();
                 Effect::Moved
@@ -84,6 +92,9 @@ fn ctrl_key(doc: &mut Doc, key: Key, shift: bool) -> Effect {
             }
             _ => Effect::None,
         },
+        Key::Tab => Effect::NextTab(!shift),
+        Key::PageDown => Effect::NextTab(true),
+        Key::PageUp => Effect::NextTab(false),
         Key::Home | Key::End => {
             b.anchor = if shift {
                 b.anchor.or(Some(b.cur))

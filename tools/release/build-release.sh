@@ -58,6 +58,10 @@ if [ "$EDITION" = desktop ]; then
   bash tools/release/build-apps.sh out/office-staging ultar-office-suite >"$REL/build-office.log" 2>&1 || { tail -20 "$REL/build-office.log"; echo "BUILD-RELEASE: FEHLER (office-suite)"; exit 1; }
   grep -q '^office-suite' out/office-staging/apps.tsv || { tail -5 "$REL/build-office.log"; echo "BUILD-RELEASE: FEHLER (office-suite not packed)"; exit 1; }
   export OFFICE_STAGING=$PWD/out/office-staging
+  # the runtime of the graphics build above comes from the same parts; without it no device would ever use that build
+  for d in ${ULTAR_OFFICE_RUNTIME:-}; do [ "${d##*/}" != grafik-laufzeit ] || export GPU_RUNTIME=$d; done
+  [ -n "${GPU_RUNTIME:-}" ] || { echo "BUILD-RELEASE: FEHLER (no grafik-laufzeit in ULTAR_OFFICE_RUNTIME)"; exit 1; }
+  export GPU_RUNTIME_LICENSES=${ULTAR_OFFICE_RUNTIME_LICENSES:?}
 fi
 LLM_GPU_DIR=$PWD/out/llm-gpu LLM_AVX2_DIR=$PWD/out/llm-avx2 INTEL_FIRMWARE=${INTEL_FIRMWARE:-1} LICENCE_TEXTS=${LICENCE_TEXTS:-1} EDITION=$EDITION INSTALLER_IMG=1 UPDATE_OUT=$UPD bash tools/vm/make-vmware.sh
 # the published kernel was built without the laboratory feature ferntest (mark in the kernel, OFFEN-PLAN 7.1b)
