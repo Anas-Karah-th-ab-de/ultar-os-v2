@@ -9921,6 +9921,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-surface",
  "ultar-sys",
+ "ultar-textscan",
  "ultar-ui",
  "zip",
  "zune-jpeg",
@@ -10081,6 +10082,7 @@ dependencies = [
  "ultar-place",
  "ultar-printing",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
 ]
 
@@ -10556,6 +10558,7 @@ dependencies = [
  "ultar-pick",
  "ultar-printing",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
 ]
 

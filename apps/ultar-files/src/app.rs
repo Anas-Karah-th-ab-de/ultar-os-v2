@@ -22,6 +22,7 @@ mod outer;
 mod pages;
 mod selection;
 mod sides;
+mod text;
 
 /// Which surface the app shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -372,6 +373,7 @@ impl App {
             }
             Mode::Desk => view::desk::build(&mut self.ui, &self.state, &self.fs)?,
         };
+        self.build_text()?;
         self.built.menus_for = self.state.selected.clone();
         self.shown = Some(here);
         // a dialog with choices keeps the focus on the one just changed (keyboard)
@@ -422,7 +424,7 @@ impl App {
     /// Handles the actions of one input event (`key_input`: it was a key press).
     pub fn actions(&mut self, actions: Vec<Action>, key_input: bool) -> Result<(), UiError> {
         let mut effects = Vec::new();
-        let mut rebuild = false;
+        let (actions, mut rebuild) = self.text_actions(actions)?;
         let before = self.goes_on(&actions);
         if self.is_space_on_items(&actions, key_input) {
             let effects = self.space_glance(actions);

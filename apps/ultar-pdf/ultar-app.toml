@@ -30,9 +30,10 @@ extra_process = true
 # highlights, notes, signatures and form values go only into a new file ("Save as").
 # print.*: the print dialog.
 # mesh.set_activity: which document is open; `pdf`: the helper's door ([service] below).
+# ocr.read: the text of pages that are pictures (the page goes to the service on this device).
 # The PDF reader also asks the signing service for a digital signature (docsign.sign_pdf): it
 # sends a digest, the service asks the person in the system dialog and keeps the key.
-bus         = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "docsign.sign_pdf", "print.printers", "print.add", "print.remove", "print.print", "print.discover", "mesh.set_activity", "offers:pdf",
+bus         = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "docsign.sign_pdf", "print.printers", "print.add", "print.remove", "print.print", "print.discover", "mesh.set_activity", "ocr.read", "offers:pdf",
                "fd:launcher.file_offer", "fd:launcher.file_discard", "fd:launcher.save_begin", "fd:print.print"]
 # The user's places: open PDF files (the cell binds each at /areas/<name>).
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]

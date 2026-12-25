@@ -73,23 +73,24 @@ pub fn hidden(line: &TextLine, picture: (u32, u32), page: (f32, f32)) -> HiddenL
     }
 }
 
-/// The box around the word `word` of `line` in the picture, upright: left, top, right, bottom.
-pub fn box_of(line: &TextLine, word: &HiddenWord) -> [f32; 4] {
+/// The four corners of the word `word` of `line` in the picture, around it as the line lies;
+/// `more`: so much wider on every side, as a part of the line's height.
+pub fn corners_of(line: &TextLine, word: &HiddenWord, more: f32) -> [(f32, f32); 4] {
     let (long, high) = line.size();
     let ((x, y), (cos, sin)) = (line.middle(), line.way());
-    let (a, b) = ((word.from - 0.5) * long, (word.to - 0.5) * long);
-    let corners = [
-        (a, -high / 2.0),
-        (b, -high / 2.0),
-        (b, high / 2.0),
-        (a, high / 2.0),
-    ];
-    let corners = corners.map(|(u, v)| (x + u * cos - v * sin, y + u * sin + v * cos));
-    corners
-        .iter()
-        .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |r, (x, y)| {
-            [r[0].min(*x), r[1].min(*y), r[2].max(*x), r[3].max(*y)]
-        })
+    let more = more * high;
+    let (a, b) = ((word.from - 0.5) * long - more, (word.to - 0.5) * long + more);
+    let v = high / 2.0 + more;
+    let corners = [(a, -v), (b, -v), (b, v), (a, v)];
+    corners.map(|(u, v)| (x + u * cos - v * sin, y + u * sin + v * cos))
+}
+
+/// The box around the word `word` of `line` in the picture, upright: left, top, right, bottom.
+pub fn box_of(line: &TextLine, word: &HiddenWord) -> [f32; 4] {
+    corners_of(line, word, 0.0).iter().fold(
+        [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
+        |r, (x, y)| [r[0].min(*x), r[1].min(*y), r[2].max(*x), r[3].max(*y)],
+    )
 }
 
 #[cfg(test)]

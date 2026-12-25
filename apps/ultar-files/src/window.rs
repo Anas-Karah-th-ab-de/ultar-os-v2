@@ -73,6 +73,9 @@ pub fn turn(window: &RefCell<UiWindow>, app: &mut App, wait: Duration) -> Result
         app.poll()
     })?;
     drags(window, app)?;
+    for text in app.take_copied() {
+        window.borrow_mut().offer_text(text)?;
+    }
     window.borrow_mut().draw()?;
     Ok(true)
 }
