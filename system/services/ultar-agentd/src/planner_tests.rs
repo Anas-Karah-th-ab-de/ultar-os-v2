@@ -213,7 +213,8 @@ fn what_was_looked_at_after_a_failure_is_not_the_answer() {
         &device,
         &Limits::default(),
     );
-    assert_eq!(c.text.key, "agent.says");
+    assert_eq!(c.text.key, "agent.says_sources");
+    assert_eq!(c.text.args[0], ultar_bus::TextArg::Verbatim("ok".to_owned()));
 }
 
 /// Test device, 25.12.2026: "write 42 in D5" failed, the model asked twice for the list of the

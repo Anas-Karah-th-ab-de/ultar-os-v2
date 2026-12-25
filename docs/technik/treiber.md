@@ -99,13 +99,18 @@ Ein klassisches Gerät ruft den Rechner an, ein LE-Gerät wirbt nur. Hat der Fun
 seiner Annahmeliste auf die gekoppelten Eingabegeräte (`stack/back.rs`); der Dienst schläft dabei. Was die Person trennt, bleibt getrennt, bis sie
 es wieder verbindet oder Bluetooth neu startet. Ein Gerät, das seinen Schlüssel verloren hat, wird nicht weiter gerufen.
 
+Viele neuere Geräte wechseln alle paar Minuten ihre Adresse. Beim Koppeln nennen sie ihre feste Kennung und den Schlüssel, der die wechselnden
+Adressen auflöst; beides liegt bei der Kopplung. Der Dienst gibt die Schlüssel dem Controller (Auflösungsliste, `stack/back.rs`): So ist es beim
+Suchen, beim Klick und beim Warten immer dasselbe Gerät. Kann ein Controller keine Adressen auflösen, kommt ein solches Gerät nicht von selbst
+wieder. Wer unter fester Adresse kommt, kann sich keine andere Kennung geben.
+
 Zwei Eigenheiten echter Geräte beim Koppeln: Viele Tastaturen bitten gleich nach dem Verbinden selbst um Sicherheit; läuft die Kopplung schon,
 ändert das nichts. Und ein Controller an USB liefert Daten und Ereignisse auf zwei Wegen: Die Kennung des Geräts kann vor der Meldung
 „verschlüsselt“ da sein und zählt erst danach. Scheitert eine Kopplung, steht der Grund im Protokoll (`btd.pair_failed`, `reason`).
 Die Liste beim Suchen ordnet nach der Funkstärke, mit der ein Gerät gefunden wurde, nicht nach der laufenden: Sonst tauschen die Zeilen mit jedem
 Funkpaket den Platz, und der Klick trifft das falsche Gerät (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar).
 Beleg: QEMU/KVM mit dem durchgereichten Bluetooth des G1 und dem Prüfgerät als LE-Tastatur mit Maus, 25.12.2026: koppeln mit Zahl, tippen,
-zeigen, trennen, Aus- und Einschalten.
+zeigen, trennen, Aus- und Einschalten, wiederkommen unter wechselnden Adressen.
 
 ## Einen Treiber bauen
 
@@ -133,7 +138,6 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Alle Treiberprozesse zusammen liefen noch nie 24 Stunden | OFFEN-PLAN 7.31 |
 | Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
 | Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt | OFFEN-PLAN 3.20, 7.18 |
-| Ein LE-Gerät, das nur unter wechselnden privaten Adressen wirbt, kommt nicht von selbst wieder | OFFEN-PLAN 4.2a |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
 
 ## Prüfen

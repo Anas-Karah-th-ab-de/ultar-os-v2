@@ -190,10 +190,11 @@ fn a_device_with_a_fixed_address_is_that_address_whatever_it_says() {
     let mut fixed = addr(2, true);
     fixed.bytes[5] = 0xC5;
     for on_air in [addr(2, false), fixed] {
-        let same = identity(on_air, on_air, 0);
-        assert_eq!(same.identity.map(|i| i.1), Some(on_air));
+        assert_eq!(identity(on_air, on_air, 0).identity, None);
         assert_eq!(identity(on_air, addr(9, false), 0).identity, None);
     }
+    // nor is a private address an identity
+    assert_eq!(identity(addr(2, true), addr(9, true), 0).identity, None);
 }
 
 #[test]
