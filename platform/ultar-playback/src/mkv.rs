@@ -17,6 +17,7 @@ use crate::source::Source;
 use crate::video::VideoError;
 use crate::Picture;
 pub use lines::{subtitle_tracks, Subtitles};
+use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
 use std::time::Duration;
 
 const EBML: u32 = 0x1A45_DFA3;
@@ -62,6 +63,8 @@ const MAX_TRACKS: usize = 64;
 const MAX_FRAME: usize = 16 << 20;
 /// Largest set of decoder parameters.
 const MAX_PRIVATE: usize = 64 << 10;
+/// Bytes read of a block of which only the beginning is wanted.
+const HEAD: usize = 512;
 
 /// Whether `source` is a Matroska or WebM file.
 pub fn is_mkv(source: &Source) -> bool {
@@ -282,30 +285,32 @@ fn packed(e: &mut Ebml, encodings: &Element) -> Packed {
     out
 }
 
+/// What comes out of the zlib data `data`, at most `max` bytes; `Err`: what came out before it
+/// broke off. Both cost work: `None` when `e` has none left.
+fn unpack(e: &Ebml, data: &[u8], max: usize) -> Option<Result<Vec<u8>, Vec<u8>>> {
+    let out = decompress_to_vec_zlib_with_limit(data, max).map_err(|cut| cut.output);
+    let made = out.as_ref().map_or_else(Vec::len, Vec::len);
+    e.unpacked(made).then_some(out)
+}
+
 impl Packed {
-    /// The first bytes of what is packed in `data`, of which only the beginning is there: about
-    /// `n` of them, or fewer.
-    pub(crate) fn start(&self, data: Vec<u8>, n: usize) -> Option<Vec<u8>> {
-        match self {
-            Packed::Zlib => {
-                let done = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&data, n);
-                Some(done.unwrap_or_else(|cut| cut.output))
-            }
-            _ => self.open(data, n),
+    /// The beginning of what lies packed from `from` to `to`: some 64 bytes, or fewer.
+    pub(crate) fn start(&self, e: &mut Ebml, (from, to): (u64, u64)) -> Option<Vec<u8>> {
+        let part = (from, to.min(from.saturating_add(HEAD as u64)));
+        if *self != Packed::Zlib {
+            return self.read(e, part, HEAD);
         }
+        let data = e.range(part.0, part.1, HEAD)?;
+        Some(unpack(e, &data, 64)?.unwrap_or_else(|some| some))
     }
 
-    pub(crate) fn open(&self, data: Vec<u8>, max: usize) -> Option<Vec<u8>> {
+    /// What lies packed from `from` to `to`, when it is at most `max` bytes packed and unpacked.
+    pub(crate) fn read(&self, e: &mut Ebml, (from, to): (u64, u64), max: usize) -> Option<Vec<u8>> {
+        let data = e.range(from, to, max)?;
         match self {
             Packed::Plain => Some(data),
-            Packed::Stripped(first) => {
-                let mut whole = first.clone();
-                whole.extend(data);
-                Some(whole)
-            }
-            Packed::Zlib => {
-                miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&data, max).ok()
-            }
+            Packed::Stripped(first) => Some([first.as_slice(), &data].concat()),
+            Packed::Zlib => unpack(e, &data, max)?.ok(),
             Packed::Unknown => None,
         }
     }
@@ -533,9 +538,8 @@ impl MkvVideo {
             if !self.keyed {
                 continue;
             }
-            let data = self.walk.e.range(b.from, b.to, MAX_FRAME);
-            let data = data.and_then(|d| self.track.packed.open(d, MAX_FRAME));
-            let Some(data) = data else {
+            let (packed, place) = (&self.track.packed, (b.from, b.to));
+            let Some(data) = packed.read(&mut self.walk.e, place, MAX_FRAME) else {
                 continue;
             };
             let at = self.head.time(b.ticks);
@@ -549,4 +553,4 @@ impl MkvVideo {
 
 #[cfg(test)]
 #[path = "mkv_tests.rs"]
-mod tests;
+pub(crate) mod tests;

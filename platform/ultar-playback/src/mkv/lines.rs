@@ -5,7 +5,7 @@ use crate::ebml::Ebml;
 use crate::pictures;
 use crate::source::Source;
 use crate::text::{Line, Track, MAX_BYTES, MAX_LINES, MAX_SAMPLE};
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::Effort;
 use std::time::Duration;
 
 /// How long a line without a length is shown at most.
@@ -98,18 +98,23 @@ impl<'a> Lines<'a> {
 }
 
 impl Texts<'_> {
-    /// Takes the text of one block; `budget`: what may still be read of the file.
+    /// Takes the text of one block; `budget`: the bytes that may still be read of the file, and
+    /// that its lines may be when they are unpacked.
     fn block(&mut self, e: &mut Ebml, (at, end): (u64, u64), budget: &mut u64, time: Shown) {
         let size = end - at;
         if size > u64::from(MAX_SAMPLE) || size > *budget || self.lines.len() >= MAX_LINES {
             return;
         }
         *budget -= size;
-        let data = e.range(at, end, MAX_SAMPLE as usize);
-        let data = data.and_then(|d| self.entry.packed.open(d, MAX_SAMPLE as usize));
+        let data = self.entry.packed.read(e, (at, end), MAX_SAMPLE as usize);
         let Some(text) = data.and_then(|d| line_text(&self.entry.codec, &d)) else {
             return;
         };
+        let more = (text.len() as u64).saturating_sub(size);
+        let Some(rest) = budget.checked_sub(more) else {
+            return;
+        };
+        *budget = rest;
         let (from, length) = time;
         let to = from + length.unwrap_or(DEFAULT_LINE);
         self.lines.push((Line { from, to, text }, length.is_some()));
@@ -138,9 +143,10 @@ type Shown = (Duration, Option<Duration>);
 
 /// The subtitle tracks of the Matroska or WebM file in `source`, in the order of the file; tracks
 /// without a line are left out. Not such a file, or none: empty. Every block's head is looked
-/// at, so a long film takes a while: `stop` ends the walk (the answer is empty then).
-pub fn subtitle_tracks(source: &Source, stop: &AtomicBool) -> Vec<Subtitles> {
-    let mut e = Ebml::new(source);
+/// at, so a long film takes a while: the walk ends with `effort`, and what was found until then is
+/// the answer.
+pub fn subtitle_tracks(source: &Source, effort: &Effort) -> Vec<Subtitles> {
+    let mut e = Ebml::within(source, effort);
     let Some(head) = Head::read(&mut e) else {
         return Vec::new();
     };
@@ -154,9 +160,6 @@ pub fn subtitle_tracks(source: &Source, stop: &AtomicBool) -> Vec<Subtitles> {
     let mut budget = MAX_BYTES;
     let mut walk = Walk::new(e, &head);
     while let Some(b) = walk.next() {
-        if stop.load(Ordering::Relaxed) {
-            return Vec::new();
-        }
         let Some((_, lines)) = tracks.iter_mut().find(|t| t.0 == b.track) else {
             continue;
         };

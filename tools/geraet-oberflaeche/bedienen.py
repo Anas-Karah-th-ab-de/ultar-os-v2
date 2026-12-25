@@ -17,6 +17,7 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
                          (`taste` nennt Tasten nach US-Lage: Strg+Z ist auf einer deutschen Tastatur `strg+y`)
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
   wenn <text> :: <schritt>   den Schritt nur, wenn der Text jetzt da ist (etwa einen Schalter, der noch aus ist)
+  gilt <a> = <b> :: <schritt>   den Schritt nur, wenn beides gleich ist, etwa ein {name} aus `merke`
   lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
   anmelden               ist der Bildschirm gesperrt, mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll); bis zum Ende der Liste
                          dunkelt und sperrt er dann nicht mehr von selbst
@@ -291,6 +292,9 @@ def lauf(datei, marken):
             if w == "wenn":
                 t, _, r = r.partition(" :: "); f = funde(t); sag(f"   wenn {t}: {'ja' if f else 'nein, ausgelassen'}"); w, _, r = r.partition(" ")
                 if not f: continue
+            if w == "gilt":
+                t, _, r = r.partition(" :: "); w, _, r = r.partition(" "); a, _, b = t.partition(" = ")
+                if a.strip() != b.strip(): sag(f"   gilt {t}: nein, ausgelassen"); continue
             if w in ("root", "root!", "root?"):
                 muster = None
                 if w == "root?": muster, _, r = r.partition(" :: ")

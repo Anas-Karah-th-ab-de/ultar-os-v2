@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use std::cell::RefCell;
 use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -23,6 +23,7 @@ use ultar_web::engine::test_engine::{Recorded, TestEngine};
 use ultar_web::engine::{EngineEvent, TabId};
 use ultar_web::model::tabs::Tab;
 use ultar_web::privacy::gate::home::Net;
+use ultar_web::privacy::gate::pages::Pages;
 use ultar_web::privacy::gate::sites::{Sites, Why};
 use ultar_web::privacy::gate::Gate;
 
@@ -30,11 +31,13 @@ const LANGS: [Lang; 3] = [Lang::Ar, Lang::De, Lang::En];
 const ROUTER: Ipv4Addr = Ipv4Addr::new(192, 168, 0, 1);
 const STORE: Ipv4Addr = Ipv4Addr::new(192, 168, 0, 2);
 const SELF: Ipv4Addr = Ipv4Addr::new(192, 168, 0, 9);
+/// The router's public address; its first half is that of the whole house, and of this device.
+const ROUTER6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0x77, 0, 0, 0, 0, 1);
 
 /// A home network: one listener stands for every device in it, `router.example` leads where the
 /// test says.
 struct House {
-    name: Mutex<Ipv4Addr>,
+    name: Mutex<IpAddr>,
     device: SocketAddr,
     silent: AtomicBool,
 }
@@ -50,7 +53,7 @@ impl House {
             }
         });
         Arc::new(House {
-            name: Mutex::new(ROUTER),
+            name: Mutex::new(ROUTER.into()),
             device: at,
             silent: AtomicBool::new(false),
         })
@@ -61,11 +64,16 @@ impl Net for House {
     fn look_up(&self, host: &str) -> Vec<IpAddr> {
         let ip = *self.name.lock().unwrap();
         let known = host == "router.example";
-        known.then_some(ip.into()).into_iter().collect()
+        known.then_some(ip).into_iter().collect()
     }
 
     fn is_own(&self, ip: IpAddr) -> bool {
         ip.is_loopback() || ip == SELF
+    }
+
+    fn is_near(&self, ip: IpAddr) -> bool {
+        let house = &ROUTER6.segments()[..4];
+        matches!(ip, IpAddr::V6(ip) if &ip.segments()[..4] == house)
     }
 
     fn connect(&self, _to: SocketAddr) -> std::io::Result<TcpStream> {
@@ -406,7 +414,7 @@ fn a_name_is_asked_about_together_with_its_address() {
     until(&mut b, "not opened", |b| homes(b).len() == 2);
     assert_eq!(dialog.homes.borrow().len(), 1);
 
-    *house.name.lock().unwrap() = STORE;
+    *house.name.lock().unwrap() = STORE.into();
     assert_eq!(through(homes(&b)[0].1, "GET http://router.example/"), "403");
     b.new_tab(false).unwrap();
     types(&mut b);
@@ -415,6 +423,43 @@ fn a_name_is_asked_about_together_with_its_address() {
     press(&mut b, Act::OpenHome);
     until(&mut b, "no question", |_| dialog.homes.borrow().len() == 2);
     assert_eq!(dialog.homes.borrow()[1], "router.example (192.168.0.2)");
+}
+
+/// In IPv6 the router has a public address, and nothing in it says that it is next door
+/// (N-140): the gate of the internet knows, by the address and by the name, and the card
+/// offers the same way in. The gate of the internet stays closed after it.
+#[test]
+fn a_public_address_at_home_is_opened_like_a_private_one() {
+    let house = House::new();
+    *house.name.lock().unwrap() = ROUTER6.into();
+    let internet = Gate::start_in(house.clone(), None, Pages::default()).unwrap();
+    let (b, dialog) = window(Lang::De, &house);
+    let mut b = b.with_sites(internet.sites());
+    let port = internet.addr().port();
+    let (url, name) = ("http://[2001:db8:77::1]:8080/", "http://router.example/");
+    open(&mut b, url);
+    assert_eq!(through(port, &format!("GET {url}")), "403");
+    moved(&mut b, url, false);
+    assert_eq!(front(&b).refused, Some(Why::Local));
+    assert!(says(&mut b, "web.refused.home"));
+    press(&mut b, Act::OpenHome);
+    assert_eq!(*dialog.homes.borrow(), ["2001:db8:77::1"]);
+    dialog.answer(&mut b, SystemAnswer::Always);
+    b.pump(None).unwrap();
+    let (tab, gate) = homes(&b)[0];
+    assert_eq!((front(&b).engine, front(&b).url.as_str()), (tab, url));
+    assert_eq!(b.at_home(&front(&b)), Some(ROUTER6.into()));
+    assert_eq!(through(gate, &format!("GET {url}")), "200");
+    assert_eq!(through(gate, "GET http://[2001:db8:77::2]/"), "403");
+    for line in [&format!("GET {url}"), &format!("GET {name}")] {
+        assert_eq!(through(port, line), "403", "{line}");
+    }
+    // allowed for good: typed again it opens without a question
+    b.new_tab(false).unwrap();
+    open(&mut b, url);
+    assert_eq!(through(port, &format!("GET {url}")), "403");
+    moved(&mut b, url, false);
+    assert_eq!((homes(&b).len(), dialog.homes.borrow().len()), (2, 1));
 }
 
 /// The way of a device's page ends at the device. The window says so, and opens what lies

@@ -420,6 +420,11 @@ pub trait Toolbox {
     /// Uses one tool.
     fn run(&self, call: &Call) -> Outcome;
 
+    /// `call` with what is plain slips of a model set right (nothing, unless overridden).
+    fn mend(&self, call: Call) -> Call {
+        call
+    }
+
     /// Whether the person told the helper to keep something with a word of `request` in it.
     fn may_recall(&self, _request: &str) -> bool {
         false

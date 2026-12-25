@@ -216,6 +216,13 @@ impl Ext4 {
     /// One change of the file system: all of `f`'s metadata writes happen, or none (its error).
     /// Inside another one it is part of that.
     pub fn op<R>(&self, f: impl FnOnce() -> WResult<R>) -> WResult<R> {
+        self.changes(true);
+        let r = self.op_logged(f);
+        self.changes(false);
+        r
+    }
+
+    fn op_logged<R>(&self, f: impl FnOnce() -> WResult<R>) -> WResult<R> {
         {
             let mut log = self.log.lock();
             match log.as_mut() {
@@ -368,6 +375,7 @@ impl Ext4 {
                 l.broken = true;
             }
             self.gd_cache.lock().clear();
+            self.forget_paths();
             crate::kprintln!("[ext4] {}", crate::msg::ext4_journal_broken(self.disk));
         }
         done

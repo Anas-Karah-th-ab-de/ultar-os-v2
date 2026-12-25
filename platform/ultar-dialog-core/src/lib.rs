@@ -154,7 +154,7 @@ pub struct Dialogs {
     /// Why the new password of a drive was not taken, and how often.
     pub drive_problem: Option<(DriveProblem, u32)>,
     /// When a question left the screen last.
-    pub left_ms: Option<u64>,
+    pub gone_ms: Option<u64>,
 }
 
 fn safe(question: &Question) -> Answer {
@@ -259,8 +259,8 @@ impl Dialogs {
     /// there a moment ago, and the second press of a double click on its "Allow" would allow
     /// this one too, unread.
     pub fn early(&self, now_ms: u64) -> bool {
-        self.left_ms
-            .is_some_and(|left| now_ms < left.saturating_add(SETTLE_MS))
+        self.gone_ms
+            .is_some_and(|gone| now_ms < gone.saturating_add(SETTLE_MS))
     }
 
     /// Asks a question; a full queue answers it safely at once.
