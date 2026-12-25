@@ -12,7 +12,7 @@ use std::time::Duration;
 use ultar_bus::messages::launcher::{FileOffer, Offer};
 use ultar_bus::messages::mesh::{Activity, Done, SetActivity};
 use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy};
-use ultar_pick::{first_change, opened, Continued, Showing, DRAFT_REST, SETTLED};
+use ultar_pick::{first_change, opened, Continued, Showing, DRAFT_REST, DRAFT_SOON, SETTLED};
 
 const POLICY: &str = r#"
 [[rule]]
@@ -210,13 +210,13 @@ fn an_offer_the_launcher_answers_too_late_is_made_again() {
     tell(at(0));
     assert_eq!(w.word().activity, None);
     w.busy.store(2, Ordering::SeqCst);
-    let mut now = DRAFT_REST;
+    let mut now = DRAFT_SOON;
+    // (such a launcher took much of the window's time: the longest rest, twice, then four times)
     for rest in [2, 4] {
         tell(now);
         // its turns until then ask nothing
-        for _ in 0..3 {
-            now += DRAFT_REST / 4;
-            tell(now);
+        for part in 1..4 {
+            tell(now + DRAFT_REST * rest / 4 * part);
         }
         now += DRAFT_REST * rest;
         w.silence();
@@ -236,7 +236,7 @@ fn an_offer_the_launcher_answers_too_late_is_made_again() {
     (0..3).for_each(|_| tell());
     assert_eq!(w.word().activity, None);
     assert_eq!(w.offered.try_iter().count(), 1);
-    std::thread::sleep(DRAFT_REST);
+    std::thread::sleep(DRAFT_SOON);
     tell();
     let told = w.word().activity.unwrap();
     assert_eq!((told.title.as_str(), told.file.is_some()), ("a.txt", true));
