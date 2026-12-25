@@ -302,7 +302,7 @@ Die Tafeln sind Entwürfe (`design/entwuerfe/texterkennung.py`); die Freigabe de
 |---|---|---|
 | Linux `.deb` | Linux-Bereich auf Basis von Ubuntu, Wayland und X11 | QEMU/KVM, 25.12.2026: `mousepad` und `nedit` (X11) geöffnet, beschrieben, größer und kleiner gezogen, geschlossen, entfernt |
 | Windows `.exe`, `.msi` | Wine im Linux-Bereich, gemeinsame Vorlage (rund 390 MB je App) | QEMU/KVM, 25.12.2026: 7-Zip aus seiner `.msi` und Notepad++ aus seiner `.exe` ebenso |
-| Android `.apk` | Android-Laufzeit (ART); 256 MB Heap ab 4 GiB Speicher, darunter kleiner | QEMU: Laufzeit; Weg einer `.apk` vom Einbau bis zum Entfernen mit einem Ersatz für die Laufzeit (25.12.2026) |
+| Android `.apk` | Android-Laufzeit (ART); 256 MB Heap ab 4 GiB Speicher, darunter kleiner | QEMU mit dem Gerätepaket (25.12.2026): Baustein aus dem Store, eigene Prüf-App mit der echten Laufzeit einbauen, vier Rechtefragen, Mitteilung, entfernen |
 
 `ultar-foreign` erkennt die Datei am Inhalt, ein Verwalter bestätigt die Installation, und jedes Programm bekommt seine eigene Zelle.
 Einen unsicheren Modus gibt es nicht. Die Laufzeiten sind signierte Komponenten aus dem Store. Auch diese Programme bekommen Dateien nur
@@ -328,7 +328,7 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 |---|---|
 | Windows-Programme mit fester Adresse über 4 GiB und ohne Umzugsdaten starten nicht; andere werden verschoben | OFFEN-PLAN 2.22 |
 | Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
-| Eine Android-App mit der echten Laufzeit: Der Lauf mit dem Gerätepaket fand zwei Kernfehler (N-119, N-120), sie sind behoben; der Lauf danach steht aus | OFFEN-PLAN 3.1 |
+| Mit der echten Android-Laufzeit lief bisher nur die eigene Prüf-App, keine fremde | OFFEN-PLAN 3.1 |
 | Eine Android-App startet in 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht; im Fenstertitel steht der Paketname | OFFEN-PLAN 2.23 |
 | Linux-Programme mit Qt 6 blieben bis zum 25.12.2026 beim ersten Malen stehen (N-144). Der Kern ist berichtigt; ein Qt-Programm lief damit noch nicht | OFFEN-PLAN 2.20 |
 | Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |

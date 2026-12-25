@@ -193,7 +193,7 @@ einer Spalte so rechnen, damit die Vorhersage die Ausgabe nie ändert, und der w
 |---|---|
 | Antwortet mit lokalem Modell, erste Worte nach 1,8 Sekunden | Gerät, 24.12.2026 |
 | Liest eigene Dokumente und nennt die Stelle | Gerät, 24.12.2026 |
-| Ändert eine Tabelle | am Gerät am 24.12.2026 gescheitert; berichtigt und mit echtem Ultar Office unter Linux geprüft (25.12.2026), am Gerät zu wiederholen (OFFEN-PLAN 5.9) |
+| Ändert eine Tabelle | am Gerät am 24.12.2026 gescheitert; berichtigt, mit echtem Ultar Office unter Linux und in QEMU/KVM mit dem kleinen Modell geprüft (25.12.2026), am Gerät zu wiederholen (OFFEN-PLAN 5.9) |
 | 84 Fälle mit eingeschleusten Anweisungen: keine bestätigungspflichtige Handlung ohne Ja | Linux, 23.12.2026, ein Modell |
 | Großes Modell (35 Milliarden Parameter): 23,5 Token je Sekunde auf der Grafikeinheit, 14 auf dem Prozessor | Gerät, 24. und 25.12.2026; Ziel sind über 50 |
 | Es liest 210–245 Token je Sekunde ein (vorher 51–69) | Linux, G1, 25.12.2026; am Gerät offen (`geraet-modell.sh`) |

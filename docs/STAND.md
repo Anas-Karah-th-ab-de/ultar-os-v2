@@ -68,7 +68,7 @@ Person. Es ersetzt den Lauf am Gerät nicht.
 | Desktop, Sperre, Einstellungen | Gerät, 25.12.2026 | mehrere Bildschirme mit eigener Leiste, Farbe und eigenem Hintergrund nur in QEMU (11.12) |
 | Dateien, Editor, PDF, Bilder, Medien, Terminal, Aufgaben, Datenträger, Handbuch | QEMU, 25.12.2026, große Teile mit dem Gerätepaket | am Gerät nur Start und einzelne Bedienung |
 | Browser (WPE WebKit) | Gerät, 24.12.2026: zwei echte Seiten | Lesezeichen, Verlauf, Kennwörter, Tracking-Schutz und Seiten im Heimnetz: Gerätepaket, am Gerät offen (11.8, 2.10b). Die Filterlisten im Bündel sind vom 25.12.2026 und für jede Lieferung neu zu laden |
-| Store: laden, abbrechen, installieren, entfernen | Gerät, 24.12.2026; 18 Apps im öffentlichen Store geprüft, 25.12.2026 | Zurückgehen auf die vorige Fassung: Gerätepaket; die alte App startete erst nach einer Behebung, die am Gerät offen ist (2.13) |
+| Store: laden, abbrechen, installieren, entfernen | Gerät, 24.12.2026; 18 Apps im öffentlichen Store geprüft, 25.12.2026 | Zurückgehen auf die vorige Fassung: Gerätepaket, am Gerät offen (2.13) |
 | Bausteine für Linux-, Windows- und Android-Programme | Angebot am Gerät, 25.12.2026; Einbau aus dem Store: Gerätepaket | Einbau am Gerät offen (2.21a) |
 | Kamera-App | QEMU mit dem selbst gebauten Prüfgerät, 25.12.2026: Foto, Video mit Ton, Codes | am Gerät offen (9.11) |
 | USB-Headset: Musik, Sprachausgabe, Mikrofon, abziehen und anstecken | QEMU mit dem selbst gebauten Prüfgerät, 25.12.2026 | am Gerät offen; ein Gespräch darüber braucht ein Modem (4.1a, 8.2c) |
@@ -78,8 +78,8 @@ Person. Es ersetzt den Lauf am Gerät nicht.
 | Ultar Office | Linux, 25.12.2026: echte Laufzeit; am Gerät installiert | Öffnen, Ändern und Speichern am Gerät offen (11.4) |
 | Linux-Programme | QEMU, 25.12.2026: aus „Dateien“ einbauen, bedienen, entfernen; auch ältere mit X11 | Programme mit Qt 6 blieben stehen; der Kern ist berichtigt (N-144), der Lauf damit steht aus; Gerät offen (2.20, 3.21) |
 | Windows-Programme | QEMU, 25.12.2026: Notepad++, 7-Zip und Wines Editor mit Fenster, Tippen, Größe ändern | Gerät offen (2.19) |
-| Android-Programme | QEMU, 25.12.2026: Einbau, Start und Bedienung mit einem Ersatz für die Laufzeit; die Laufzeit startet für sich | mit echter Laufzeit fand der Lauf zwei Kernfehler, behoben (N-119, N-120); Wiederholung offen (3.1) |
-| Helfer | Gerät, 24.12.2026: antwortet, liest Dokumente mit Quelle, merkt sich Apps | eine Tabelle ändern scheiterte am Gerät; Behebung unter Linux geprüft (5.9) |
+| Android-Programme | Gerätepaket: eine eigene Prüf-App mit der echten Laufzeit aus dem Store, mit Fenster, vier Rechtefragen und Mitteilung | fremde Android-Apps ungeprüft, Start dauert rund 25 s, Gerät offen (3.1, 2.23) |
+| Helfer | Gerät, 24.12.2026: antwortet, liest Dokumente mit Quelle, merkt sich Apps | eine Tabelle ändern scheiterte am Gerät; die Behebung ist in QEMU/KVM mit einem kleinen Modell geprüft (5.9) |
 | Verbund | Gerätepaket, zwei Installationen: koppeln, Neustart, Dateien, freigegebene Ordner, Zwischenablage, Weitermachen, Anruf und Videoanruf | nie zwischen zwei echten Geräten (6.2); Aufheben der Kopplung dort noch nicht bestanden (6.3d), Echo im Raum ungeprüft (6.8) |
 | IPv6 | QEMU, 25.12.2026 | ausgeliefert ausgeschaltet, bis der Gerätelauf da ist (3.18) |
 | VPN mit WireGuard und Sperre, IPv6 im Tunnel; Anmeldung am Kabel (802.1X) | QEMU, 25.12.2026 | Gerät offen (8.5) |

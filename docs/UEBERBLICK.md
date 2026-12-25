@@ -42,7 +42,7 @@ der PC mit x86-64: Desktop, Server und Workstation für lokale KI. Handy und ARM
 | Kabelnetz, WLAN, USB, Ton, Kamera, NVMe | Gerät |
 | Helfer mit lokalem Sprachmodell | Gerät, 24.12.2026 (antwortet, liest eigene Dokumente); Schutz vor eingeschleusten Anweisungen unter Linux geprüft |
 | Linux- und Windows-Programme in Zellen, mit Fenster | QEMU, einzelne Programme, 25.12.2026; am Gerät nicht belegt |
-| Android-Programme | QEMU, 25.12.2026: eine Prüf-App mit einem Ersatz für die Laufzeit; mit der echten Laufzeit nicht belegt |
+| Android-Programme | QEMU, 25.12.2026: eine eigene Prüf-App mit der echten Laufzeit; fremde Apps und der Lauf am Gerät stehen aus |
 | Verbund mehrerer Geräte | QEMU mit zwei Installationen, 25.12.2026; zwischen zwei echten Geräten nicht belegt |
 | Verschlüsselte Datensicherung auf ein Laufwerk | QEMU, 25.12.2026 |
 

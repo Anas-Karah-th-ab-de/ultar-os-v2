@@ -41,7 +41,7 @@ target platform is the x86-64 PC: desktop, server and workstation for local AI. 
 | Wired network, Wi-Fi, USB, sound, camera, NVMe | Device |
 | Helper with a local language model | Device, 2026-12-24 (it answers and reads the person's documents); protection against injected instructions tested on Linux |
 | Linux and Windows programs in cells, with their windows | QEMU, individual programs, 2026-12-25; not proven on the device |
-| Android programs | QEMU, 2026-12-25: a test app with a stand-in for the runtime; not proven with the real runtime |
+| Android programs | QEMU, 2026-12-25: our own test app on the real runtime; third-party apps and the reference device are still to be tested |
 | Several devices working together (mesh) | QEMU with two installations, 2026-12-25; not proven between two real devices |
 | Encrypted backup to a drive | QEMU, 2026-12-25 |
 
