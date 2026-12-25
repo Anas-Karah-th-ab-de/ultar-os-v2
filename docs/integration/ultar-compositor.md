@@ -1,6 +1,6 @@
 # ultar-compositor – the compositor (crates, wiring, protocol additions)
 
-Status: 2026-12-24 (operating trees, `docs/COMPOSITOR.md` §2a, Linux tests) · 2026-12-23 (the picker's frame, branch `offen/prod-datei`, Linux tests) · 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (the desktop session of the Beelink runs on it, `docs/STAND.md`); QEMU (`tools/kern-test/compositor-qemu.py`, desktop session and UI regress steps of `ci.sh`); Linux (crate tests)
+Status: 2026-12-25 (windows without the person's sign open behind the one in use; branch `offen/w4-fremd`, Linux tests) · 2026-12-24 (operating trees, `docs/COMPOSITOR.md` §2a, Linux tests) · 2026-12-23 (the picker's frame, branch `offen/prod-datei`, Linux tests) · 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (the desktop session of the Beelink runs on it, `docs/STAND.md`); QEMU (`tools/kern-test/compositor-qemu.py`, desktop session and UI regress steps of `ci.sh`); Linux (crate tests)
 
 ## Purpose
 
@@ -55,7 +55,9 @@ crates, the wiring and the protocol additions made after the design.
    shell reacts to `SessionLocked{true}` by starting the lock screen client (Ctrl+Alt+Del / Super+L
    lock in the compositor itself). Launcher: on a click, `Client::request_activation(serial)` →
    `ActivationToken{token}` → start the app with `ULTAR_ACTIVATION_TOKEN=<token>`; the client
-   library presents it with the first toplevel (`Activate`), which then gets the focus.
+   library presents it with the first toplevel (`Activate`), which then gets the focus. The token is
+   the **sign of the person's wish**: a window without it opens behind the one in use, see
+   "Windows without the person's sign".
 
 ### Public API (summary)
 
@@ -144,6 +146,36 @@ those windows back (`picker_over`: no keys, no pointer, a press raises both). It
 other apps go over it and work on. Phone mode: held back, no frame (windows have no title bar there).
 Design in [file-picker.md](file-picker.md), tests `tests/picker_frame.rs`.
 
+### Windows without the person's sign
+
+Decision of the session of 2026-12-25 (the owner may change it): **a window never covers what somebody is
+typing in.** Before, a window that might not take the keyboard opened in front all the same – the person saw it and
+typed into the one below.
+
+| The window | Where it opens |
+|---|---|
+| comes with a valid activation token (the sign), is a system dialog, belongs to the app in use or to one the person just acted on, or is the choice of a file for the app in use or for the helper (it asks only on a person's request) | in front, with the keyboard |
+| any other, while a window is in use | right behind the one in use – behind the window of the app too, when that one waits for a choice of a file –, without the keyboard; the shell's list says `ShellWindow::waiting` |
+| any other, with nothing in use | in front, with the keyboard |
+
+The same holds for an app that shows its minimised window again by itself. `waiting` ends when the window gets the
+focus or is put away. The desktop's bar and dock show it as a gold point on the app's symbol, a click on the tile brings
+that window; on the phone the button "recent apps" carries the point. Code: `state/windows.rs` (`window_mapped`,
+`put_behind`), tests `tests/without_sign.rs`, `tests/picker_frame.rs`.
+
+**Who gets the sign.** Whoever starts something for the person passes it on in `launcher.start`:
+
+| Start | Sign |
+|---|---|
+| a click, tap or key in an app or a shell (tiles, search, "Files" opening a document, a notification's "Open") | the app or the shell asks the compositor with the serial of that very action |
+| the helper, after a request at this device (typed, spoken, "Do it"), and the remote control of the developer access (`ultar-sshd … oeffne`) | the shell vouches: `shell.sign` on the bus; the shell asks with serial 0, which only `ui.shell` may, and never while the session is locked |
+| a service that opens its app because the person pressed a button of its notification (the Store's "Show") | `shell.sign` too; the shell gives an app one sign, within ten seconds of a press on a notification of that very app (`ultar_shell_host::sign`) |
+| a flow of the helper, a request from another device, a drive that was plugged in, a program that starts by itself | none: it opens behind what somebody works in |
+
+A start the shell has to make again, because the app's old program was still ending, keeps the sign of its click
+(`ultar-desktop`, `app/desktop/relaunch.rs`). As before a sign is good for one window and 30 seconds, and void once the
+person turned to another window.
+
 ### A panel hidden in place (`bar.autohide`)
 
 Request `SetPanelHidden { surface, hidden }` (opcode 63; body: surface `u32`, a strict bool) with
@@ -185,7 +217,7 @@ takes less room and less input than a shown one.
 | C1 lock fails open | `Session::locked` is compositor state: set by a lock commit and by Ctrl+Alt+Del / Super+L, cleared only by `Unlock{surface}` from a `ui.lock-screen` client showing a lock surface; dead lock client → ground colour, no input, a new lock client takes over | `lock_screen_stays_locked_when_its_process_dies`, `unlock_needs_the_lock_screen_and_a_new_lock_client_takes_over` |
 | C2 IME to the app | one `text_target()` (lock surface while locked, else system dialog, else focus) for keys, `ImeCommit` and `ImeState` | `on_screen_keyboard_types_into_the_lock_screen_while_locked` |
 | C3 no trusted path | popups drawn right after their parent window (below panels), clamped and cut to the work area of the parent's output, ≤ 8 per toplevel; hit test skips alpha-0 pixels; secure attention keys; `Role::SystemDialog` (right `ui.system-dialog`): above panels, modal, lock icon in a compositor title bar, everything below (panels too) dimmed | `an_app_popup_cannot_cover_the_shell_panel`, `an_invisible_popup_cannot_take_other_apps_clicks`, `secure_attention_keys_lock_and_are_never_forwarded`, `system_dialogs_are_above_panels_dim_the_rest_and_are_modal`, `decor::system_dialogs_carry_the_lock_mark` |
-| M1 focus stealing | focus on map only if nothing/its client has it, a user action on the client since the last focus change (≤ 10 s), or an activation token (`RequestActivation` → `ActivationToken` → `Activate`, single use, 30 s, ≤ 16); an app's own restore from minimised does not focus | both `a_background_window_cannot_steal_focus_*`, `activation_tokens_move_the_focus_once`, `windows_map_cascade_and_only_the_first_takes_the_focus` |
+| M1 focus stealing | focus on map only if nothing/its client has it, a user action on the client since the last focus change (≤ 10 s), or an activation token (`RequestActivation` → `ActivationToken` → `Activate`, single use, 30 s, ≤ 16); an app's own restore from minimised does not focus; what may not take the focus opens behind the window in use | `tests/without_sign.rs`, both `a_background_window_cannot_steal_focus_*`, `activation_tokens_move_the_focus_once`, `windows_map_cascade_and_only_the_first_takes_the_focus` |
 | M2 client slots | uid without rights: ≤ 8 connections and never the last 8 of 64 slots | `one_uid_cannot_take_every_client_slot`, `reserved_client_slots_stay_for_system_clients` |
 | M3 memory | 1 GiB for all clients (buffer creation and commit growth); sparse memfds refused (`st_blocks`), `SharedBuffer::create` `fallocate`s | `total_client_pixel_memory_is_bounded`, `sparse_buffers_are_refused`, `shm::sparse_memory_files_are_refused` |
 | M4 pacing | callbacks without damage answered once per refresh interval (moves the pacing clock) | `frame_callbacks_without_damage_are_paced` |
@@ -203,7 +235,7 @@ takes less room and less input than a shown one.
 | Finding | Decision / fix (root) |
 |---|---|
 | N1 SAK bricks | **Decision:** no compositor-internal lock screen (it would need password checking inside the compositor). A lock happens only while a lock screen client is connected (`State::lock_provider`: holds `ui.lock-screen`, said `Hello`); otherwise the secure attention keys do nothing (still swallowed). Once locked, the lock stays even if that client dies (C1). `lock()` returns whether it locked. |
-| N2 token abuse | `RequestActivation` uses up the serial (one action, one token). Tokens carry their expiry and the user-focus epoch; a parked `activate_on_map` is a `Grant` checked at map time (expired or after a user focus change = void). The state clock never goes back. |
+| N2 token abuse | `RequestActivation` uses up the serial (one action, one token); without a serial only `ui.shell` gets one – it may bring any window forward anyway. Tokens carry their expiry and the user-focus epoch; a parked `activate_on_map` is a `Grant` checked at map time (expired or after a user focus change = void). The state clock never goes back. |
 | N3 faint popup | Popups clamped (and shrunk) to the parent's content; hit test ignores pixels below opacity 32/255 (`HIT_ALPHA`). |
 | N4 overlay over dialog | Stacking: panels < overlays < system dialogs < OSK < lock; overlays dimmed and not hit under a dialog; overlay size ≤ a third of the screen each way. |
 | N5/N6/N7 shares | `Limits::share` (`ShareLimits`): every uid ≤ 32 connections and (non-system) ≤ 512 MiB; 8 slots and 128 MiB of the 1 GiB reserved for system uids (`ui.shell`/`ui.lock-screen`/`ui.input-method`); `State::memory_room`. 32/512 MiB because all apps share one uid until K9. |

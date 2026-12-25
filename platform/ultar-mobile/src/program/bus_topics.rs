@@ -1,15 +1,20 @@
 //! The topics of the phone shell beside its own: the device mesh (state, an offer's progress, a
 //! file that arrived), the helper's model packs (`model.state`, board CompactHelperModel), the
 //! handbook's question about a section (`shell.ask_about`, board CompactManual), and whose
-//! session this is (`session.state`, `account.users`).
+//! session this is (`session.state`, `account.users`). And what the signs are built from.
 
 use crate::model::assistant::Question;
+use crate::model::signs::Signs;
 use crate::model::{Mobile, Screen};
 use ultar_bus::messages::account_local::{LocalUsers, RemovedAccounts};
 use ultar_bus::messages::agent::Answer;
+use ultar_bus::messages::audio::MicState;
 use ultar_bus::messages::mesh;
 use ultar_bus::messages::mesh_received::FileReceived;
+use ultar_bus::messages::mesh_view::ViewState;
 use ultar_bus::messages::model::ModelState;
+use ultar_bus::messages::security::SecurityFacts;
+use ultar_bus::messages::sensor::CameraUse;
 use ultar_bus::messages::session::{self, SessionState};
 use ultar_bus::messages::shell::AskAbout;
 use ultar_bus::{Client, Topic, TypedSubscription};
@@ -30,6 +35,48 @@ pub struct Others {
 
 fn next<T: Topic>(sub: &Option<TypedSubscription<T>>) -> Option<T> {
     sub.as_ref()?.try_recv().ok().flatten()
+}
+
+/// What the signs are built from (system services only, rule R8).
+pub struct SignTopics {
+    mic: Option<TypedSubscription<MicState>>,
+    camera: Option<TypedSubscription<CameraUse>>,
+    view: Option<TypedSubscription<ViewState>>,
+    facts: Option<TypedSubscription<SecurityFacts>>,
+}
+
+impl SignTopics {
+    /// Subscribes to each topic.
+    pub fn subscribe(client: &Client) -> SignTopics {
+        SignTopics {
+            mic: client.subscribe().ok(),
+            camera: client.subscribe().ok(),
+            view: client.subscribe().ok(),
+            facts: client.subscribe().ok(),
+        }
+    }
+
+    /// Takes what arrived; `true` when something did.
+    pub fn poll(&self, signs: &mut Signs) -> bool {
+        let mut any = false;
+        while let Some(m) = next(&self.mic) {
+            signs.mic = m;
+            any = true;
+        }
+        while let Some(c) = next(&self.camera) {
+            signs.set_camera(c);
+            any = true;
+        }
+        while let Some(v) = next(&self.view) {
+            signs.view = v;
+            any = true;
+        }
+        while let Some(f) = next(&self.facts) {
+            signs.facts = Some(f);
+            any = true;
+        }
+        any
+    }
 }
 
 impl Others {

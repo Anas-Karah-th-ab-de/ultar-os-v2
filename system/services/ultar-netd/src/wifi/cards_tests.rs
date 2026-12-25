@@ -14,11 +14,11 @@ use ultar_hal_netlink::NetError;
 use ultar_netproto::dhcp::Lease;
 use zeroize::Zeroizing;
 
-const PASS: &str = "correct horse battery";
+pub const PASS: &str = "correct horse battery";
 
-type There = Arc<Mutex<Vec<WifiInterface>>>;
+pub type There = Arc<Mutex<Vec<WifiInterface>>>;
 
-fn wlan(n: u32) -> WifiInterface {
+pub fn wlan(n: u32) -> WifiInterface {
     WifiInterface {
         index: 3 + n,
         name: format!("wlan{n}"),
@@ -126,17 +126,17 @@ impl IpLayer for Side {
     }
 }
 
-struct Desk {
-    cards: Cards,
+pub struct Desk {
+    pub cards: Cards,
     airs: Vec<Arc<Mutex<Air>>>,
-    there: There,
+    pub there: There,
     dir: PathBuf,
-    now: u64,
+    pub now: u64,
 }
 
 impl Desk {
     /// `n` cards that see `home` (secured) and `cafe` (open); the second hears `cafe` better.
-    fn new(tag: &str, n: u32) -> Desk {
+    pub fn new(tag: &str, n: u32) -> Desk {
         let dir = std::env::temp_dir().join(format!("netd-cards-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -179,7 +179,7 @@ impl Desk {
         }
     }
 
-    fn run(&mut self, ms: u64) {
+    pub fn run(&mut self, ms: u64) {
         let end = self.now + ms;
         while self.now < end {
             self.cards.tick(self.now);
@@ -200,7 +200,7 @@ impl Desk {
         panic!("no answer");
     }
 
-    fn join(&mut self, ssid: &str, pass: Option<&str>) -> JoinOutcome {
+    pub fn join(&mut self, ssid: &str, pass: Option<&str>) -> JoinOutcome {
         self.ask(|reply| Command::Join {
             ssid: ssid.as_bytes().to_vec(),
             secret: pass.map(|p| Zeroizing::new(p.to_owned())),
@@ -210,7 +210,7 @@ impl Desk {
     }
 
     /// `name: network` of every card that is connected.
-    fn connected(&self) -> Vec<String> {
+    pub fn connected(&self) -> Vec<String> {
         let up = |c: &Card| c.link.phase == WifiPhase::Connected;
         let word = |c: Card| format!("{}: {}", c.interface.unwrap(), c.link.ssid.unwrap());
         self.cards.status().into_iter().filter(up).map(word).collect()

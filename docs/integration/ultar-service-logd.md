@@ -185,10 +185,16 @@ Paths given to a daemon must be absolute (cwd is `/`).
   after_seq, limit ≤ 256, wait_ms ≤ 30 s}` (long poll = follow, ≤ 16 waiting readers), `stats`. An identity sees
   records with its own identity as source; the call rule `log.read_all` shows all sources and the kernel's text.
   `ulog query|follow|stats|verify|export`.
-* **Kernel log:** separate source `kernel` (`SourceKind::Kernel`), read from `--kernel-log` at start, on `SIGHUP`
-  and before an administrator's query (at most once per second; the kernel has no event interface). Its lines are
-  free text: only for `log.read_all`, and withheld from exports unless `--include-kernel-text` (the export's
-  redaction report counts them).
+* **Kernel log:** separate source `kernel` (`SourceKind::Kernel`), read from `--kernel-log` at start, on `SIGHUP`,
+  before an administrator's query, and whenever the kernel says that it wrote a line: `poll` with `POLLPRI` on
+  `/proc/ultar/protokoll` (`ultar_service::filewatch::on_change`; the kernel's side in `kernel-process-wakeups.md`).
+  Lines are gathered for one second, so a line is in the log after about a second and a kernel that writes without a
+  pause wakes the service once a second at most; a machine at rest is not woken. Until 25.12.2026 nothing but a query
+  made it read after the start: on the device lines of the second second stood in the log 16 minutes later. What the
+  kernel wrote before the service ran is stored whole (up to 1024 lines at once; before, the rate limit of a service
+  cut it after 200). Its lines are free text: only for `log.read_all`, and withheld from exports unless
+  `--include-kernel-text` (the export's redaction report counts them). Tests: `dienste-e2e.sh` (`journal.rs`: a line
+  of the kernel is in the files of the log within seconds, nobody asks), `tests/query_and_fuzz.rs`, `filewatch.rs`.
 * **Service without logd:** `Logger` keeps the newest 256 records (bounded by count; ≤ 1026 bytes each), drops the
   oldest, reconnects with back-off 0.1 s … 5 s only while records wait.
 

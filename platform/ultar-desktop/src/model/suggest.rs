@@ -1,7 +1,8 @@
 //! What the helper proposes by itself (`agent.suggestion`, OFFEN-PLAN 5.3b; board
 //! HelperSuggestion): one card among the shell's own notices, with "Do it" and "Not now". There
 //! is never more than one; the helper takes it back when its time is over or the screen is
-//! locked. While do not disturb is on it only waits in the list.
+//! locked. It is nothing important: the banner goes after a few seconds as every other, the list
+//! keeps it with its buttons, and while do not disturb is on it only waits there.
 
 use super::apps::{named, UNKNOWN_APP_KEY};
 use super::notes::LOCAL_IDS;
@@ -54,7 +55,7 @@ pub fn show(d: &mut Desktop, card: Suggestion, now: u64) {
         timestamp_ms: now,
         sender: "system.shell".to_owned(),
         post: Post {
-            urgency: Urgency::High,
+            urgency: Urgency::Normal,
             category: Category::System,
             app_id: super::helper::SHELL.to_owned(),
             title: Text::key("desk.helper.suggestion"),
@@ -100,7 +101,9 @@ mod tests {
             panic!("{:?}", note.body);
         };
         assert!(matches!(&text.args[..], [TextArg::Key(_)]), "{text:?}");
-        assert_eq!(d.notes.banners(1_000 + 3_000_000).len(), 1, "until answered");
+        let banners = |d: &Desktop, at| d.notes.banners(at).len();
+        assert_eq!((banners(&d, 1_000), banners(&d, 60_000)), (1, 0), "like any other");
+        assert_eq!(d.notes.list().len(), 1, "it waits in the list");
         show(&mut d, card(4, "editor"), 2_000);
         assert_eq!(d.notes.list().len(), 1, "never more than one");
         let yes = d.notes.action(NOTE, 0).unwrap();

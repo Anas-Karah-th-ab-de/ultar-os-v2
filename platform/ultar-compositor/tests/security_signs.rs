@@ -180,6 +180,7 @@ fn s22_badges_come_from_the_launcher_and_the_shell() {
     let mut whatsapp = Peer::hello_as(&mut comp, APP);
     titled(&mut whatsapp, &mut comp, 1, "WhatsApp");
     let mut native = Peer::hello_as(&mut comp, OTHER_APP);
+    person_asks(&mut comp);
     titled(&mut native, &mut comp, 1, "Android");
     comp.render_now();
     assert_eq!(badge(&comp, 0), Some(Badge::Android));

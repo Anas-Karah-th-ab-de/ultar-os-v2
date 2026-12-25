@@ -31,7 +31,8 @@ mod tree;
 
 pub use pids::{pids, pids_limit, PidCharge};
 pub use stats::{count_kill, cpu, cpu_ran, disk, disk_moved, lingering, lingering_text, usage, view as memory_view};
-pub use tree::{child, create, create_cell, for_children, name, remove};
+pub use tree::{child, create, create_cell, for_children, name, remove, settle};
+pub(crate) use tree::{hand_over, heir};
 
 use core::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicU8, Ordering};
 

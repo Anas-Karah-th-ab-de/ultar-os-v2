@@ -209,6 +209,7 @@ Die Zeichnung zeigt die Latein-Richtung; in Arabisch ist alles gespiegelt (Über
 | Thema | Verhalten |
 |---|---|
 | Titelleiste | App zeichnet sie nicht selbst – vom Compositor, überall gleich: Titel in der Mitte, Knöpfe am **Ende** (verkleinern, maximieren, schließen). Doppelklick: maximieren. Rechtsklick: Fenstermenü (verschieben, Größe, immer oben, auf alle Arbeitsflächen, auf andere Arbeitsfläche/Bildschirm, schließen). Apps dürfen eine Kopfleiste in die Titelleiste legen (Suchen, Menü). |
+| Neue Fenster | Was die Person öffnet (Klick, Taste, Helfer auf ihre Bitte, Benachrichtigung), kommt nach vorn und hat die Tastatur. Was ohne sie aufgeht, öffnet hinter dem benutzten Fenster, verdeckt also nie, worin jemand schreibt; die Leiste kennzeichnet die App. Ist kein Fenster in Gebrauch, kommt es nach vorn. |
 | Verschieben/Größe | Ziehen an Titelleiste; Super+Ziehen überall; Ränder/Ecken 8 breit zum Ziehen. |
 | Andocken | an den Rand ziehen: Hälfte; in die Ecke: Viertel; nach oben: maximieren. Beim Hälfte-Andocken Vorschlag für die andere Hälfte. Gemeinsame Kante zweier angedockter Fenster verschiebt beide. Tasten: Super+Pfeile. |
 | Wechseln | Alt+Tab (Apps), Alt+` (Fenster der App), Super+Tab; Vorschau mit Titel. |

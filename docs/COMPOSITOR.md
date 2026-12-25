@@ -301,11 +301,13 @@ damage, no waiting callbacks, no ping or transfer deadline → `poll` without ti
   (and `Move`/`Resize` only while that press is still held on that surface).
 * Focus only on user action (like xdg-activation): a window that maps takes the focus only if
   nothing has it, if its client has it, if the user acted on its client since the focus last moved
-  (≤ 10 s), or with an activation token; otherwise it opens inactive. An app restoring itself from
-  minimised does not take the focus either. Tokens: `RequestActivation{serial}` (a recent user
+  (≤ 10 s), or with an activation token; otherwise it opens inactive, right behind the window in
+  use (`ShellWindow::waiting`, docs/integration/ultar-compositor.md). An app restoring itself from
+  minimised does not take the focus either and comes back behind. Tokens: `RequestActivation{serial}` (a recent user
   serial of the asking client, e.g. the launcher's click) → `ActivationToken{token}` (64 bit from a
   keyed SipHash with OS-random keys; single use, 30 s, ≤ 16 outstanding; 0 = refused). The serial
-  is used up: one user action buys one token. A token – also one parked on a window that has no
+  is used up: one user action buys one token. Serial 0 is the shell's alone: it vouches for a
+  person who asked in another way (`shell.sign`). A token – also one parked on a window that has no
   content yet – is void when it expires or when the user moves the focus (click, touch, Alt+Tab)
   after it was made. The launcher hands it to the app in `ULTAR_ACTIVATION_TOKEN`, the client
   library sends `Activate{surface, token}` with its first toplevel, which then gets the focus when

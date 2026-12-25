@@ -128,7 +128,7 @@ impl Marks {
 fn connect(socket: &Path) -> (UnixStream, Status) {
     let mut stream = UnixStream::connect(socket).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
-    let status = proto::greet(&mut stream, Mode::Small).unwrap();
+    let status = proto::greet(&mut stream, Mode::Small).unwrap().status;
     (stream, status)
 }
 

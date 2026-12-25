@@ -13,7 +13,7 @@ use ultar_ui::geom::Size;
 use ultar_ui::tokens::size;
 
 /// The surfaces besides the bar: the dock (top-bar shape) and the desktop background.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(super) struct SidePanels {
     /// The dock.
     pub(super) dock: Option<SurfaceId>,
@@ -31,6 +31,8 @@ pub(super) struct SidePanels {
     pub(super) hide: crate::model::autohide::AutoHide,
     /// The walks through the person's areas for the search (`--areas`).
     pub(super) files: super::file_scan::FileScan,
+    /// The person's own background while it is read (`shell.wallpaper`).
+    pub(super) incoming: Option<super::wallpaper::Incoming>,
 }
 
 impl SidePanels {
@@ -56,6 +58,9 @@ const SCAN_MS: u64 = 2000;
 pub(super) struct BackgroundKey {
     look: crate::view::Look,
     size: (u32, u32),
+    /// The screen's pixels, and the number of the person's own picture on it.
+    pixels: (u32, u32),
+    picture: Option<u64>,
     shape: Shape,
     /// What its shortcuts show ([`desk_mark`]).
     desk: u64,
@@ -209,11 +214,16 @@ impl DesktopApp {
         let key = BackgroundKey {
             look: self.look,
             size: (area.w.round() as u32, area.h.round() as u32),
+            pixels: self.screen_pixels(),
+            picture: self.shell.d.wallpaper().map(|_| self.shell.d.places.wallpapers),
             shape: self.shell.shape,
             desk: desk_mark(&self.shell.d),
         };
         let build = |app: &Self| {
-            crate::view::wallpaper::build(&app.shell.d, app.look, area, key.shape, &app.shell.tr)
+            let (d, tr) = (&app.shell.d, &app.shell.tr);
+            let mut view = crate::view::wallpaper::build(d, app.look, area, key.shape, tr)?;
+            crate::view::wallpaper::dress(&mut view, d, key.pixels);
+            Ok::<_, ultar_ui::ui::UiError>(view)
         };
         if let Some((id, shown)) = self.side.background {
             if shown == key {

@@ -140,11 +140,11 @@ pub fn shown_apps(windows: &[ShellWindow]) -> ShellWindows {
 }
 
 impl LauncherPort for BusPorts {
-    fn start(&self, app: &str, open: &Opening, token: Option<u64>) -> Result<bool, PortError> {
+    fn start(&self, app: &str, open: &Opening) -> Result<bool, PortError> {
         let request = Start {
             app: launcher_id(app).to_owned(),
             role: Role::Ui,
-            activation_token: token.filter(|t| *t != 0),
+            activation_token: open.token,
             uri: open.uri.clone(),
             new_window: open.new_window,
         };
@@ -235,6 +235,7 @@ mod launcher_ids {
             unresponsive: false,
             output: OutputId::default(),
             workspace: 0,
+            waiting: false,
         }
     }
 

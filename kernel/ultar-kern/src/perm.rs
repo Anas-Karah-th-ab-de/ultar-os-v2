@@ -84,7 +84,7 @@ use dev::{dev_gate, node_admin, node_change, raw_device};
 pub use dev::{dev_node, rdev};
 
 mod kept;
-pub use kept::{forget, forget_tree, in_memory, moved, moved_tree, number, store};
+pub use kept::{forget, forget_tree, in_memory, inherit, moved, moved_tree, number, store};
 
 /// Who asks: ids, whether every check passes (`FILE_ADMIN`; the kernel console counts as that), umask.
 fn subject() -> (Cred, bool, u32) {

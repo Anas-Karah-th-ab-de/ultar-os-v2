@@ -24,15 +24,19 @@ pub struct OcrService {
     models: Arc<Mutex<Models>>,
 }
 
-/// A line as the bus carries it.
-pub fn line(l: &Line) -> TextLine {
+/// A line as the bus carries it; `size`: that of the picture.
+pub fn line(l: &Line, size: (usize, usize)) -> TextLine {
+    let place = l.strip.bounds(size.0 as f32, size.1 as f32);
+    let degrees = l.strip.turn.to_degrees().rem_euclid(360.0);
     TextLine {
         text: l.text.trim().to_owned(),
-        x: l.rect.x.max(0.0) as u32,
-        y: l.rect.y.max(0.0) as u32,
-        w: l.rect.w.max(0.0) as u32,
-        h: l.rect.h.max(0.0) as u32,
+        x: place.x as u32,
+        y: place.y as u32,
+        w: place.w as u32,
+        h: place.h as u32,
         sure: (l.sure.clamp(0.0, 1.0) * 100.0).round() as u8,
+        turn: (degrees * 10.0).round() as u16 % 3600,
+        high: l.strip.h.round() as u32,
     }
 }
 
@@ -52,7 +56,10 @@ fn read(dir: &std::path::Path, models: &mut Models, call: &Read) -> ReadOutcome 
     }
     match models {
         Models::Loaded(engine) => match engine.recognize(&picture) {
-            Ok(lines) => ReadOutcome::Lines(lines.iter().map(line).collect()),
+            Ok(lines) => {
+                let size = (picture.w, picture.h);
+                ReadOutcome::Lines(lines.iter().map(|l| line(l, size)).collect())
+            }
             Err(_) => ReadOutcome::BadPicture,
         },
         _ => ReadOutcome::NoModels,

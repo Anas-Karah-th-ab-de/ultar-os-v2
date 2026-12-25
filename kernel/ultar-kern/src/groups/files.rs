@@ -241,7 +241,10 @@ pub fn rmdir(path: &str) -> bool {
     match resolve(path) {
         Some((g, None)) if !in_reach(g) => fail(EPERM),
         Some((g, None)) => match super::remove(g) {
-            Ok(()) => true,
+            Ok(()) => {
+                super::tree::settle_now();
+                true
+            }
             Err(GroupError::Fixed) => fail(EBUSY),
             Err(e) => fail(-e.errno()),
         },

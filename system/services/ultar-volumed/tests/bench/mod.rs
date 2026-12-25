@@ -155,7 +155,10 @@ impl Bench {
         let p = posts.clone();
         world.serve("system.shell", "notify", move |request| {
             if let Ok(post) = request.decode::<Post>() {
-                p.lock().unwrap().push(post.title.key.clone());
+                // (that the disk of the testing machine is nearly full is not of interest here)
+                if !post.title.key.contains("low_space") {
+                    p.lock().unwrap().push(post.title.key.clone());
+                }
                 let _ = request.reply(&PostReply { id: 1 });
             }
         });

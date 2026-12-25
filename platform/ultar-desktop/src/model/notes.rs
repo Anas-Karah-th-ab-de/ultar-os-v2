@@ -27,8 +27,10 @@ pub const MAX_BANNERS: usize = 3;
 pub struct Note {
     /// Id of the notification service.
     pub id: u64,
-    /// Sender.
+    /// The app it belongs to, as its sender says.
     pub app_id: String,
+    /// Bus identity of its sender (set by the notification service).
+    pub sender: String,
     /// Title.
     pub title: Text,
     /// Body.
@@ -54,6 +56,8 @@ pub struct Notes {
     pub visual_alert: bool,
     /// A flash is owed (a banner appeared while `visual_alert` is on).
     flash: bool,
+    /// Who sent the notification whose button was pressed last (its bus identity).
+    pressed: Option<String>,
     /// Month shown by the calendar and the selected day index.
     pub calendar: Option<(super::calendar::Month, usize)>,
 }
@@ -68,6 +72,7 @@ impl Notes {
             Note {
                 id: posted.id,
                 app_id: posted.post.app_id,
+                sender: posted.sender,
                 title: posted.post.title,
                 body: posted.post.body,
                 at_ms: posted.timestamp_ms,
@@ -222,6 +227,18 @@ impl Notes {
         let note = self.list.iter().find(|n| n.id == id)?;
         let button = note.actions.get(index)?;
         (button.id == OPEN_APP).then(|| crate::ports::bus::shell_id(&note.app_id))
+    }
+
+    /// A button of notification `id` was pressed that its sender hears of: the window it opens
+    /// for that comes to the front (`shell.sign`).
+    pub fn press(&mut self, id: u64) {
+        let note = self.list.iter().find(|n| n.id == id);
+        self.pressed = note.map(|n| n.sender.clone());
+    }
+
+    /// Who sent the notification pressed last, told once.
+    pub fn take_pressed(&mut self) -> Option<String> {
+        self.pressed.take()
     }
 
     /// The notifications, newest first.

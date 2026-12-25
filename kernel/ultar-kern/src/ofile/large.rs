@@ -287,10 +287,11 @@ type Source = (Arc<OpenFile>, Option<Arc<crate::memfd::MemObj>>);
 /// last mapping is stored, and a second look then found neither – `read` right after `munmap` gave 0
 /// bytes in the middle of the file (CI 24.12.2026, `grossdatei append`). `EBADF`: a file opened write-only – every
 /// read of a file comes through here first, so the access mode is checked in this one place.
-fn read_source(fd: u64) -> Result<Option<Source>, i64> {
+fn read_source(fd: u64, at: Option<u64>) -> Result<Option<Source>, i64> {
     // one look at the descriptor (the process table is taken once per read)
     crate::syscall::with(|p| match p.fd(fd) {
         Some(d) if super::write_only(d) => Err(-EBADF),
+        Some(crate::proc::Fd { kind: FdKind::File { of, .. }, .. }) if of.starts_over(at) => Ok(Some((of.clone(), None))),
         Some(crate::proc::Fd { kind: FdKind::File { of, .. }, .. }) if of.spooled() => Ok(Some((of.clone(), crate::filemap::live(of.node())))),
         _ => Ok(None),
     })
@@ -300,10 +301,15 @@ fn read_source(fd: u64) -> Result<Option<Source>, i64> {
 /// `read`/`pread` of a file that is not held in memory: disk and tail, in steps, without the
 /// process table being held while the disk is read. `None`: `fd` is no such file.
 pub fn read_fd(fd: u64, buf: u64, n: usize, at: Option<u64>) -> Option<i64> {
-    let (of, mapped) = match read_source(fd) {
+    let (of, mapped) = match read_source(fd, at) {
         Ok(source) => source?,
         Err(e) => return Some(e),
     };
+    if !of.spooled() && mapped.is_none() {
+        // a file the kernel makes, read from the start again (made.rs): held in memory, the caller reads it
+        of.make_again();
+        return None;
+    }
     let start = at.unwrap_or_else(|| of.pos());
     let mut done = 0usize;
     while done < n {

@@ -12,6 +12,7 @@
 //! verbundchaos konto URL USER         a new account at the server; prints its token
 //! verbundchaos eintragen DIR URL NAME registers the device (token in DIR/marke) and writes the
 //!                                     device key's statement for its mesh key
+//! verbundchaos bescheinigen DIR       the statement alone, with a device key no server knows
 //! verbundchaos sag DIR COMMAND…       one command to a device (`sag.rs`)
 //! verbundchaos arbeit I ROUNDS        the job: a SHA-256 chain, checked by the script by itself
 //! ```
@@ -61,12 +62,13 @@ fn run(args: &[&str]) -> Outcome<()> {
         ["rechner", dir, name, url] => rechner::run(Path::new(dir), name, url),
         ["konto", url, user] => konto::register(url, user).map(|token| println!("{token}")),
         ["eintragen", dir, url, name] => konto::enter(Path::new(dir), url, name),
+        ["bescheinigen", dir] => konto::vouch(Path::new(dir)),
         ["sag", dir, command @ ..] => sag::say(Path::new(dir), command),
         ["arbeit", i, rounds] => {
             println!("{}", chain(i, or(rounds.parse(), "rounds")?));
             Ok(())
         }
-        _ => Err("geraet|rechner|konto|eintragen|sag|arbeit".to_owned()),
+        _ => Err("geraet|rechner|konto|eintragen|bescheinigen|sag|arbeit".to_owned()),
     }
 }
 

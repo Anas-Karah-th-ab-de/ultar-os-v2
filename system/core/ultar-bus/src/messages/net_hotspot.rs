@@ -29,7 +29,8 @@ pub enum HotspotBand {
 pub struct HotspotSettings {
     /// The card the guests are behind (`None`: the first Wi-Fi card that can be an access point).
     pub interface: Option<String>,
-    /// Name of the Wi-Fi network (1–32 bytes; empty: the device's name). A cable has none.
+    /// Name of the Wi-Fi network (1–32 bytes; empty: "Ultar" and the end of the card's address,
+    /// [`Hotspot::network`]). A cable has none.
     pub ssid: String,
     /// Its band.
     pub band: HotspotBand,
@@ -106,6 +107,9 @@ pub struct Hotspot {
     pub interface: Option<String>,
     /// This device's address there (`10.42.0.1/24`).
     pub address: Option<String>,
+    /// The name of the Wi-Fi network in the air.
+    #[serde(default)]
+    pub network: Option<String>,
     /// There is a way to the internet to share.
     pub internet: bool,
     /// The devices that use it.

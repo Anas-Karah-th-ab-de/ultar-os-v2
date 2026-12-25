@@ -22,7 +22,8 @@ echo "Kern: $(uname -r), laeuft $(cut -d. -f1 /proc/uptime) s; $(grep ' /data ' 
 echo "        Journal seit dem Start: $(grep -i journal $E | head -n 3 | tr '\n' ';')"
 [ "$(grep -c '^cpu[0-9]' /proc/stat)" = "$(grep -c ^processor /proc/cpuinfo)" ] && ok "11.22 eine Zeile je Prozessor" || nein "11.22 /proc/stat"
 [ -s /proc/diskstats ] && ok "11.22 Platten: $(awk '{printf "%s ", $3}' /proc/diskstats)" || nein "11.22 /proc/diskstats ist leer"
-[ -r /proc/ultar/gpu_bytes ] && ok "11.22 Grafikpuffer: $(cat /proc/ultar/gpu_bytes) Bytes" || nein "11.22 /proc/ultar/gpu_bytes"
+if [ -r /proc/ultar/gpu_bytes ]; then ok "11.22 Grafikpuffer: $(cat /proc/ultar/gpu_bytes) Bytes"
+elif [ -d /dev/dri ]; then nein "11.22 /proc/ultar/gpu_bytes"; else ok "11.22 keine Grafikeinheit, also kein Grafikpuffer"; fi
 lauf "11.22 Last, Platten, Prozess und Gruppe gezaehlt" "MESSTEST: ALLES OK" "$P/messtest" $D/d busy
 lauf "3.9 Sperren, Abbildungen, Umbenennen, Deskriptoren" "FDTEST: ALLES OK" "$P/fdtest" datei $D/d
 t=$(cut -d. -f1 /proc/uptime)
@@ -37,7 +38,8 @@ f=$(wert flush4k)
 [ -n "$f" ] && [ "${f%.*}" -le 2 ] && ok "7.35 b Flushes je neuer Datei: $f (hoechstens 2)" || nein "7.35 b Flushes je neuer Datei: ${f:-nicht gezaehlt} (hoechstens 2)"
 if [ "$MINUTEN" -gt 0 ]; then
   m0=$(sed -n 's/^MemAvailable: *\([0-9]*\).*/\1/p' /proc/meminfo)
-  lauf "7.35 d, f Dauerlast $MINUTEN min" "DAUERLAST: ALLES OK" "$P/dauerlast" "$MINUTEN" 60
+  s=$((MINUTEN * 6)); [ $s -gt 60 ] && s=60 # (it warms up for two steps at least: a short run takes short ones)
+  lauf "7.35 d, f Dauerlast $MINUTEN min" "DAUERLAST: ALLES OK" "$P/dauerlast" "$MINUTEN" $s
   echo "        frei vorher $m0 kB, danach $(sed -n 's/^MemAvailable: *\([0-9]*\).*/\1/p' /proc/meminfo) kB; $(grep '^abgelehnt' /proc/ultar/gruppen)"
 fi
 rm -rf $D

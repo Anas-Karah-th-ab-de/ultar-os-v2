@@ -9,6 +9,7 @@
 //! kernel treats the process's answers like frames from the air.
 
 use crate::dev::Event;
+use crate::host::{Order, Seen};
 use alloc::string::String;
 use alloc::vec::Vec;
 use ultar_iwl::frame::Bss;
@@ -33,6 +34,10 @@ pub enum Request {
     Authorize,
     Link,
     Text,
+    /// The card as an access point.
+    Host(Order),
+    /// Who is a guest of it.
+    Guests,
 }
 
 /// What the process answers (an error is a line of text).
@@ -43,7 +48,10 @@ pub enum Answer {
     Bss(Vec<Bss>),
     Link(Option<(Mac, u8, i8)>),
     Text(String),
+    Guests(Vec<Seen>),
 }
+
+mod host;
 
 struct W(Vec<u8>);
 
@@ -146,6 +154,11 @@ pub fn encode_request(id: u32, r: &Request) -> Vec<u8> {
         Request::Authorize => w.u8(10),
         Request::Link => w.u8(11),
         Request::Text => w.u8(12),
+        Request::Host(order) => {
+            host::put_order(w.u8(13), order);
+            &mut w
+        }
+        Request::Guests => w.u8(14),
     };
     w.0
 }
@@ -167,6 +180,8 @@ pub fn decode_request(b: &[u8]) -> Option<(u32, Request)> {
         10 => Request::Authorize,
         11 => Request::Link,
         12 => Request::Text,
+        13 => Request::Host(host::get_order(&mut r)?),
+        14 => Request::Guests,
         _ => return None,
     };
     r.end((id, req))
@@ -201,6 +216,10 @@ pub fn encode_answer(id: u32, a: &Result<Answer, String>) -> Vec<u8> {
                 Answer::Link(None) => w.u8(3).u8(0),
                 Answer::Link(Some((m, ch, sig))) => w.u8(3).u8(1).raw(m).u8(*ch).u8(*sig as u8),
                 Answer::Text(t) => w.u8(4).bytes(t.as_bytes()),
+                Answer::Guests(list) => {
+                    host::put_guests(w.u8(5), list);
+                    &mut w
+                }
             };
         }
     }
@@ -228,6 +247,7 @@ pub fn decode_answer(b: &[u8]) -> Option<(u32, Result<Answer, String>)> {
         }
         3 => Answer::Link(if r.flag()? { Some((r.mac()?, r.u8()?, r.u8()? as i8)) } else { None }),
         4 => Answer::Text(String::from_utf8_lossy(&r.bytes()?).into_owned()),
+        5 => Answer::Guests(host::get_guests(&mut r)?),
         _ => return None,
     };
     r.end((id, Ok(a)))
@@ -241,6 +261,8 @@ pub fn encode_event(e: &Event) -> Vec<u8> {
         Event::Disconnected { reason, by_ap } => w.u8(2).u16(*reason).u8(*by_ap as u8),
         Event::Eapol { from, frame } => w.u8(3).raw(from).bytes(frame),
         Event::AuthFrame { frame } => w.u8(4).bytes(frame),
+        Event::Heard { signal_dbm, frame } => w.u8(5).u8(*signal_dbm as u8).bytes(frame),
+        Event::Stray { from } => w.u8(6).raw(from),
     };
     w.0
 }
@@ -253,6 +275,8 @@ pub fn decode_event(b: &[u8]) -> Option<Event> {
         2 => Event::Disconnected { reason: r.u16()?, by_ap: r.flag()? },
         3 => Event::Eapol { from: r.mac()?, frame: r.bytes()? },
         4 => Event::AuthFrame { frame: r.bytes()? },
+        5 => Event::Heard { signal_dbm: r.u8()? as i8, frame: r.bytes()? },
+        6 => Event::Stray { from: r.mac()? },
         _ => return None,
     };
     r.end(e)
@@ -295,6 +319,8 @@ pub fn execute(req: Request) -> Result<Answer, String> {
         Request::Authorize => dev::authorize().map(|_| Answer::Done),
         Request::Link => Ok(Answer::Link(dev::link())),
         Request::Text => Ok(Answer::Text(dev::text())),
+        Request::Host(order) => crate::host::order(order).map(|_| Answer::Done),
+        Request::Guests => Ok(Answer::Guests(crate::host::guests())),
     }
 }
 

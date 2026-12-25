@@ -99,11 +99,13 @@ a namespace's loopback has no traffic counters.
 ## Verification
 
 `zellnetz` on the Ultar kernel in QEMU with a public test range (RFC 5737, `net=198.51.100.0/24`), so "the
-internet" is a `guestfwd` service inside the test machine (`198.51.100.100:8080` answers `INTERNET-OK`):
+internet" is a `guestfwd` service inside the test machine (`198.51.100.100:8080` answers `INTERNET-OK`; the
+device takes itself for one of `198.51.100.0/27`, so that service is behind the router and what is around the
+device has public addresses):
 namespace without the barrier (host loopback service and abstract name refused, no internet, no DNS, own
 loopback carries data on the host service's port, a datagram to the host's UDP port stays inside); namespace
-with the barrier (internet answers, `127.0.0.1` is its own, own address / five LAN ranges / broadcast,
-multicast and subnet broadcast refused, DNS server on 53 allowed and its answer comes in); a cell's listener on
+with the barrier (internet answers, `127.0.0.1` is its own, own address / five LAN ranges / a device around
+this one with a public address / broadcast, multicast and subnet broadcast refused, DNS server on 53 allowed and its answer comes in); a cell's listener on
 `0.0.0.0` reachable neither on the host's loopback nor on the device's address; barrier in the host namespace
 (host loopback, own address, fixed port, listen refused; `0.0.0.0:0` and the internet allowed); the barrier
 survives fork + `execve`; the host never got it; `clone(CLONE_NEWNET)`; `CLONE_NEWNET` without `MOUNT` →

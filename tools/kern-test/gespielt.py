@@ -76,10 +76,17 @@ class Cable:
             while more := self.sock.recv(1 << 18):
                 had += more
                 while len(had) >= 4 and len(had) >= 4 + (n := struct.unpack(">I", had[:4])[0]):
-                    self.frame(had[4:4 + n])
+                    self.play(had[4:4 + n])
                     had = had[4 + n:]
         except OSError:
             pass  # the machine is gone
+
+    def play(self, frame):
+        """A frame this cable cannot make sense of is kept in `damaged`, too: it must not end the cable."""
+        try:
+            self.frame(frame)
+        except (IndexError, KeyError, ValueError, struct.error) as e:
+            self.damaged.append((repr(e), frame))
 
     def send(self, frame):
         frame = frame.ljust(60, b"\0")
@@ -164,11 +171,13 @@ class Net(Cable):
             self.peers[key][0] += 1
 
     def names(self, q):
-        """The name server: `self.zone`, else "no such name"."""
+        """The name server: `self.zone`, else "no such name"; None for what is no question."""
         at, labels = 12, []
-        while q[at]:
-            labels.append(q[at + 1:at + 1 + q[at]].decode())
+        while at < len(q) and q[at]:
+            labels.append(q[at + 1:at + 1 + q[at]].decode("latin-1"))
             at += 1 + q[at]
+        if at + 5 > len(q):
+            return None
         name, kind = ".".join(labels).lower(), struct.unpack(">H", q[at + 1:at + 3])[0]
         self.asked.append(name)
         found = self.zone.get(name)

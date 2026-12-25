@@ -45,6 +45,7 @@ OHNE_TOR = {
     "dauerlast.sh": "hours of load, by hand",
     "foreign-gtk-kern.sh": "screenshot by hand; FOREIGN-APP-KERN is the gate",
     "geraet-abmelden.sh": "runs on a device, OFFEN-PLAN 3.20",
+    "geraet-dateien.sh": "runs on a device, OFFEN-PLAN 9.1, 9.2, 9.3, 9.4, 9.8",
     "geraet-faeden.sh": "runs on a device, OFFEN-PLAN 3.8",
     "geraet-schlaf.sh": "runs on a device, OFFEN-PLAN 3.2 f",
     "geraet-treiberprozess.sh": "runs on a device with a restart in between, OFFEN-PLAN 7.24; TREIBER-PROZESS is the gate",

@@ -67,6 +67,31 @@ pub fn wait_readable(first: BorrowedFd<'_>, second: BorrowedFd<'_>) -> Result<(b
     ))
 }
 
+/// Blocks until the kernel says that what `file` shows changed, or `bell` is readable, and says
+/// which: (changed, rung). The files of the kernel that tell it do so with `POLLPRI` until they are
+/// read or opened again (`/proc/ultar/protokoll` of the Ultar kernel; on Linux `/proc/mounts` or an
+/// attribute in `/sys`). Any other file never tells it: then only the bell ends the wait.
+pub fn wait_changed(file: BorrowedFd<'_>, bell: BorrowedFd<'_>) -> Result<(bool, bool), Errno> {
+    let mut fds = [
+        PollFd::new(&file, PollFlags::PRI),
+        PollFd::new(&bell, PollFlags::IN),
+    ];
+    loop {
+        match poll(&mut fds, None) {
+            Ok(_) => break,
+            Err(rustix::io::Errno::INTR) => {}
+            Err(errno) => return Err(errno.into()),
+        }
+    }
+    let (said, rung) = (fds[0].revents(), fds[1].revents().intersects(ready_flags()));
+    let changed = said.contains(PollFlags::PRI);
+    if !changed && !rung {
+        // (the file is broken: waiting on would turn in circles)
+        return Err(Errno::EBADF);
+    }
+    Ok((changed, rung))
+}
+
 /// Waits until at least one of `fds` is readable (or broken) or `timeout`
 /// passed (`None`: no limit) and returns one flag per descriptor.
 /// Interrupted waits are repeated with the full timeout again (the caller

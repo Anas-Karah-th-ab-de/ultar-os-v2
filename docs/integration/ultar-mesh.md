@@ -44,8 +44,8 @@ it can take. What is missing for them is a *stage* ("continue playing there"), n
 | Computing jobs: exactly one result per job, silence 8 s → requeue, 4 strikes → out, stragglers twice, own device as reserve, lending side answers a repeated id from memory | `src/compute.rs`, `src/runtime.rs` | 6 + 1 |
 | Lending the language model: a device announces the class of its model, a paired device with the right `Model` lets it think (`mesh.think`, `mesh.models`); prompt and answer in the encrypted channel | `src/model.rs`, `src/lending.rs` | 3 + 1 |
 | Mesh key bound to the device key: statement checked against the channel's static key, device key kept per paired device, refused without it afterwards (`docs/DEVICE-IDENTITY.md` §4.1) | `src/binding.rs`, `src/trust.rs` | 3 + 2, `tests/binding.rs` 11 |
-| Network: announcements (UDP 47810 broadcast), channels (TCP 47810), `--peer` for networks without broadcast (dialed again every 2 s while no channel to the device there is open); when two devices dial each other at once, both keep the channel opened by the device with the smaller id (`Runtime::up`) | `src/net.rs`, `src/runtime.rs` | 2 (two devices find each other; both dial at once) |
-| Relay for devices in other networks: the account server forwards ciphertext, the Noise channel runs end to end inside it (`--relay`, `--relay-token-file`); the login carries the mesh key binding (`--binding-file`), without one the device does not sign in | `src/relay.rs` | 2 + 3 (stand-in relay) |
+| Network: announcements (UDP 47810 broadcast), channels (TCP 47810), `--peer` for networks without broadcast (dialed again every 2 s while no channel to the device there is open); which of two channels stays, whose turn it is to dial, moving between the local network and the relay: "The ways to a device" below | `src/net.rs`, `src/ways.rs`, `src/runtime.rs` | 6, `tests/network.rs`, `tests/ways.rs` 6 |
+| Relay for devices in other networks: the account server forwards ciphertext, the Noise channel runs end to end inside it (`--relay`, `--relay-token-file`); the login carries the mesh key binding (`--binding-file`), without one the device does not sign in | `src/relay.rs`, `src/relay_line.rs` | 2 + 4, `tests/relay.rs` 3 (stand-in relay) |
 | What may be sent: only regular files inside the shared folders, links followed (`--share`) | `src/transfer.rs` | 1 |
 | What a job may run: only a program by bare name inside the jobs folder (`--jobs`); without the folder no job runs | `src/runtime.rs` | 1 |
 | Where a job of another device runs: in a cell the launcher builds, or not at all; its cell is ended when the asking device leaves; a job that runs is not started twice ("Jobs in a cell" below) | `src/job_cell.rs`, `src/runtime.rs` | 1 + `tests/job_cell.rs` 2 |
@@ -88,6 +88,31 @@ over, accepted, opened through `launcher.start` at the same place (`file://…#l
   `/data/ultar/install/selection.toml` only – the service, its service file and the firewall rule stay in
   the image.
 - Surfaces: `docs/integration/mesh-handoff.md`, `mesh-clipboard.md`, `mesh-calls.md`, `docs/ui/mesh.md`.
+
+### The ways to a device
+
+A device is reached in the local network or through the relay, by one channel at a time (`src/ways.rs`, since
+2026-12-25; found by the restarts of the fault test, 11.16).
+
+- **Who dials.** The device with the smaller id, so that two devices open one channel. When it has not for 8 s
+  although the other one is there (announced, or in the relay's list), the other one dials: the first one takes a
+  channel for open that is none any more.
+- **Which channel stays.** Two channels that opened within 3 s are twins: the one in the local network goes before the
+  one through the relay, then the one the smaller id opened, then the smaller handshake hash – both devices come to the
+  same answer. A channel that has stood longer gives way to a new one, because the other device opens a new one only
+  when it has none. A dial to a device whose channel has stood for a second is given up in the handshake, before that
+  device learns who called (`secure::open_new`): a running call or view is not cut off by a second channel.
+- **A device that went without a word** (power, Wi-Fi out of reach). The kernel asks the other end of a channel in the
+  local network after 15 s of silence and ends it after 30 s (`notice_loss`); before, a channel nobody wrote to stood for
+  ever, so a phone that left the house was not looked for at the relay.
+- **At the relay.** The server ends a connection it hears nothing from for 90 s. The device says every 40 s that it is
+  still there and signs in again when the server does not answer for 90 s, when its own way to the server starts at
+  another address (it changed the network; looked at every 5 s, nothing is sent for it) and after sleeping longer than
+  that. Before, a quiet device was signed out and in again every 90 s, and what waited over the relay (a file offered, a
+  question) failed each time. Every step of signing in ends after 10 s. A device that leaves the relay's list takes its
+  sessions with it, and a frame of a session a device does not know (it started again) is answered with its end.
+- **Coming home.** A device met through the relay and heard in the local network is dialed there, at most every 30 s;
+  the channel moves unless a file, a call, a view, sound or a job runs over it (`NetEvent::Closer`).
 
 ### An image without the mesh (`OHNE_VERBUND=1`, 6.6)
 
@@ -141,11 +166,6 @@ Format, files and bounds are in `docs/DEVICE-IDENTITY.md` §4.1; here, what the 
   channel, whatever was restarted (found by the restarts of the fault test, 11.16). The proof now travels like every value
   of the frames, which a device of the version before reads as well, and both spellings are read (test
   `every_signature_of_the_account_service_counts`).
-- **One channel per device.** Two devices that dial each other at the same moment both keep the channel the one with
-  the smaller id opened (`Runtime::handle`). A later dial to a device whose channel has stood for a second is given up
-  in the handshake, before that device learns who called (`secure::open_new`, since 2026-12-25): before, the second channel
-  replaced the first, and a running call or remote view ended as "connection lost". Test `tests/network.rs`
-  `a_late_dial_to_a_linked_device_leaves_the_channel_alone`.
 - **Keeping.** The first valid device key of a paired device is kept (`<state>/peers.bound`). The anchor is
   the pairing with the six-digit code, not the account server.
 - **Required from then on.** Once a device key is kept for a peer, the peer counts as not paired on every
@@ -575,7 +595,8 @@ a folder, a device; a named place or a made-up id as the activity's file). `carg
   in network spaces of their own (four at home, one away), each with the program `ultar-mesh` and a bus with the
   image's rules, and the real account server with its relay. Distributed jobs are computed while devices are killed,
   a cable is pulled, the relay dies, lines lose and corrupt packets, devices are switched off; pairing, rights and
-  attacks besides. Results by date: `tools/verbund-chaos/ERGEBNIS.md`.
+  attacks besides; since 2026-12-25 also twelve restarts seen from both ends, a device that leaves the house and comes
+  back, and a hundred seconds of silence. Results by date: `tools/verbund-chaos/ERGEBNIS.md`.
 
 Counter-checks (each fault built in, the named test red, then taken back):
 
@@ -599,6 +620,16 @@ Counter-checks (each fault built in, the named test red, then taken back):
 | a save that was given up replaces the file all the same | `saving_into_a_file_handed_over_replaces_it_whole_or_not_at_all` |
 | `Kept::save` writes in place when the launcher refuses | `an_app_saves_through_the_launcher_and_a_refused_save_leaves_the_file_whole` |
 | every app may say "the person asked" (policy) | `an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go` |
+
+On a device without a hand on it (6.1a, 6.1b, 6.1c, 6.5a, 6.5b, 6.10): `tools/kern-test/geraet-verbund.sh`, also part of the
+phase `geraet` of `tools/geraet-lebenszyklus`. The tests themselves (`tools/kern-test/verbund-proben.sh`: `handover`,
+`handover_apps`, `jobs`, `files_gate`, `files_gate_ends`, `real_launcher`, `clip_e2e`, built static) run against the image's
+`/usr/bin/ultar-launcher` and `ultar-mesh` (`ULTAR_TEST_PROGRAMS`, `ULTAR_TEST_HELPER`), on the data disk, with a group of their
+own below `cells` (`ULTAR_JOBS_TREE`); expected: `GERAET-VERBUND: ALLES OK`. `tools/kern-test/geraet-gegenstelle.sh` is a second
+device beside the running system (the image's mesh with a key of its own; launcher, dialog and account are stand-ins of
+`examples/verbundchaos`): it pairs with the code Settings shows, sends a file, copies a text and comes back without its
+binding, so that the real windows can be looked at with one machine (6.3c, 6.10). Both run first in the emulator
+(`geraet-verbund-vm.sh`, gate GERAET-VERBUND). Not run on a device yet.
 
 QEMU, on the Ultar kernel: `ultar-launcher/tests/jobs.rs`, built static, with `ULTAR_TEST_HELPER` and
 `ULTAR_JOBS_TREE=/sys/fs/cgroup`: 10 of 10 (2026-12-04).

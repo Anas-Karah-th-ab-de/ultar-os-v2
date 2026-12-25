@@ -312,10 +312,13 @@ pub fn write(d: &Document) -> Result<Vec<u8>, String> {
             }
         }
     }
+    // the text ends with a paragraph: its own last one, or an empty one behind a table
+    let ends = matches!(d.blocks.last(), Some(Block::Para(_) | Block::Picture(_)));
+    body.push_str(if ends { "" } else { "<w:p/>" });
     let sect = sect_xml(d);
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>{body}<w:p/>{sect}</w:body></w:document>"#
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>{body}{sect}</w:body></w:document>"#
     );
     let title = d
         .paras()

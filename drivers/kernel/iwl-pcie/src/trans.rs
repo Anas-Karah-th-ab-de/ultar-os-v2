@@ -23,12 +23,21 @@ pub const CMD_SLOTS: usize = 128;
 /// Die Schreibzeiger der Sendeseite laufen wie bei Linux (BZ: `max_tfd_queue_size`) bis 65536 um,
 /// nicht an der Ringgröße; der Platz im Ring ist der Zeiger modulo Ringgröße.
 const PTR_WRAP: usize = 65536;
-/// Plätze einer Sende-Warteschlange für Rahmen.
+/// Plätze einer Sende-Warteschlange für Rahmen; als Zugangspunkt hat jeder Gast seine eigenen, mit
+/// weniger Plätzen (so viele, wie die Firmware mindestens verlangt).
 const TX_SLOTS: usize = 256;
+const TX_SLOTS_GUEST: usize = 128;
+/// Puffer eines Platzes: eine Seite; bei den Gästen eine halbe – ein Ethernet-Rahmen passt hinein.
+const TX_ROOM: usize = 4096;
+const TX_ROOM_GUEST: usize = 2048;
 /// Einträge der Bytezähler-Tabelle einer Sende-Warteschlange (BZ: bis 4096, wir nutzen `TX_SLOTS`).
 const BC_ENTRIES: usize = 4096;
 /// Erster Teil eines Rahmens (`IWL_FIRST_TB_SIZE`): Kopf des Sendebefehls.
 const FIRST_TB: usize = 20;
+/// Offload: Länge des MAC-Kopfs in 16-Bit-Wörtern ab Bit 8, Auffüllen nach dem Kopf (Bit 13).
+const OFFLOAD_PAD: u32 = 1 << 13;
+/// Größe des Sendebefehls vor dem Rahmen (`iwl_tx_cmd` v10–12).
+const TX_CMD_LEN: usize = 28;
 
 #[derive(Default)]
 pub struct Hw {}
@@ -200,6 +209,8 @@ pub struct TxQ {
     tfd: u64,
     bc: u64,
     bufs: Vec<u64>,
+    /// Länge eines Puffers.
+    room: usize,
     write: usize,
     /// Erster Platz, den die Firmware noch nicht zurückgegeben hat.
     read: usize,
@@ -213,11 +224,27 @@ pub struct TxQ {
 impl TxQ {
     /// Speicher für eine Warteschlange; die Firmware erfährt die Adressen über `SCD_QUEUE_CONFIG_CMD`.
     pub fn alloc(h: &Hw) -> Result<TxQ, String> {
+        TxQ::with(h, TX_SLOTS, TX_ROOM)
+    }
+
+    /// Die kleinere für einen Gast des Zugangspunkts.
+    pub fn for_guest(h: &Hw) -> Result<TxQ, String> {
+        TxQ::with(h, TX_SLOTS_GUEST, TX_ROOM_GUEST)
+    }
+
+    fn with(h: &Hw, slots: usize, room: usize) -> Result<TxQ, String> {
+        let per_page = 4096 / room;
+        let mut bufs = Vec::with_capacity(slots);
+        for _ in 0..slots.div_ceil(per_page) {
+            let page = dma(h, 4096)?;
+            bufs.extend((0..per_page).map(|i| page + (i * room) as u64));
+        }
         Ok(TxQ {
             id: 0,
-            tfd: dma(h, TX_SLOTS * 256)?,
+            tfd: dma(h, slots * 256)?,
             bc: dma(h, BC_ENTRIES * 2)?,
-            bufs: (0..TX_SLOTS).map(|_| dma(h, 4096)).collect::<Result<_, _>>()?,
+            bufs,
+            room,
             write: 0,
             read: 0,
             done_single: 0,
@@ -240,7 +267,7 @@ impl TxQ {
 
     /// No slot is free until the firmware reports frames as sent (`BA_NOTIF`, taken in `pump`).
     pub fn full(&self) -> bool {
-        self.inflight() + 2 >= TX_SLOTS
+        self.inflight() + 2 >= self.bufs.len()
     }
 
     /// Ein Sendeergebnis ohne Index (zu kurz): der älteste belegte Platz wird frei.
@@ -252,7 +279,7 @@ impl TxQ {
     /// Die Firmware ist mit den Plätzen bis `index` (ausschließlich) fertig: sie werden frei.
     /// `ba`: aus einer Block-Ack-Meldung. Gibt die Zahl der frei gewordenen Plätze.
     pub fn reclaim(&mut self, index: u16, ba: bool) -> usize {
-        match ultar_iwl::ba::reclaimed(self.read, self.inflight(), index, TX_SLOTS) {
+        match ultar_iwl::ba::reclaimed(self.read, self.inflight(), index, self.bufs.len()) {
             Some(n) => {
                 self.read = self.read.wrapping_add(n);
                 if ba {
@@ -270,7 +297,7 @@ impl TxQ {
     }
 
     pub fn slots(&self) -> u32 {
-        TX_SLOTS as u32
+        self.bufs.len() as u32
     }
     pub fn tfd_addr(&self) -> u64 {
         self.tfd
@@ -279,16 +306,41 @@ impl TxQ {
         self.bc
     }
 
+    /// Einen 802.11-Rahmen (Kopf, Rumpf) einreihen: davor der Sendebefehl mit Länge, `flags`
+    /// (`IWL_TX_FLAGS_*`), Offload und `rate` (0: die Firmware wählt), dazwischen die Auffüllung.
+    pub fn frame(
+        &mut self,
+        h: &Hw,
+        (header, body): (&[u8], &[u8]),
+        flags: u16,
+        rate: u32,
+    ) -> Result<(), String> {
+        let pad = if header.len().is_multiple_of(4) { 0 } else { 2 };
+        let len = (header.len() + body.len()) as u16;
+        let offload = ((header.len() / 2) as u32) << 8 | if pad != 0 { OFFLOAD_PAD } else { 0 };
+        let mut c = Vec::with_capacity(TX_CMD_LEN + header.len() + pad + body.len());
+        c.extend_from_slice(&len.to_le_bytes());
+        c.extend_from_slice(&flags.to_le_bytes());
+        c.extend_from_slice(&offload.to_le_bytes());
+        c.extend_from_slice(&[0; 8]); // dram_info
+        c.extend_from_slice(&rate.to_le_bytes());
+        c.resize(TX_CMD_LEN, 0);
+        c.extend_from_slice(header);
+        c.extend_from_slice(&[0u8; 2][..pad]);
+        c.extend_from_slice(body);
+        self.push(h, &c, len)
+    }
+
     /// Einen Sendebefehl (`TX_CMD` mit Rahmen, `cmd` ohne Kopf) einreihen. `frame_len` ist die
     /// Rahmenlänge, die der Bytezähler trägt.
     pub fn push(&mut self, h: &Hw, cmd: &[u8], frame_len: u16) -> Result<(), String> {
         if self.full() {
             return Err(String::from("tx queue full"));
         }
-        if cmd.len() + 4 > 4096 {
+        if cmd.len() + 4 > self.room {
             return Err(String::from("frame too long"));
         }
-        let idx = self.write % TX_SLOTS;
+        let idx = self.write % self.bufs.len();
         let buf = self.bufs[idx];
         // kurzer Befehlskopf: TX_CMD, Gruppe 0, Folge = Warteschlange << 8 | Platz
         let seq = (self.id << 8) | idx as u16;

@@ -570,6 +570,7 @@ fn the_apps_windows_follow_the_shell() {
         title: "notes.txt".into(),
         minimized: false,
         focused,
+        waiting: false,
     };
     a.model.set_windows(vec![
         w(4, "org.ultar.files", false),

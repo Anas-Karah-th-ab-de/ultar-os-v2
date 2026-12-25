@@ -94,15 +94,21 @@ läuft: Ein Programm mit Seiten unter 2 GiB hat ohne KPTI eigene Kopien der Seit
 2-MiB-Seiten steht; die Tabelle mit der Schutzseite des eigenen Stapels wird dort eingehängt, solange der Faden läuft
 (`paging/guard.rs`: `show` beim Wechsel in den Adressraum, `hide` beim Verlassen, `copy_pd` beim Kopieren). Bis zum 25.12.2026
 fehlte sie dort: Ein Überlauf in einem Systemaufruf schrieb in den Speicher darunter und fiel erst am Ende des Aufrufs auf
-(„kernel stack overflow in a system call“), wenn er so weit kam. `/proc/ultar/sicherheit` sagt dem fragenden Faden, ob sie gilt
+(„kernel stack overflow in a system call“), wenn er so weit kam. Tabellen, deren Seiten verschiedene Rechte haben – am Rand des
+Kernabbilds, wo in denselben 2 MiB freier Speicher und damit auch Kernstapel liegen –, benutzt das Programm unverändert vom Kern
+mit; dort gilt die Schutzseite ohnehin, `show` und `hide` lassen sie stehen. Die erste Fassung (6fd4fabb9, nur in Zweigen vom
+25.12.2026) machte daraus beim Verlassen eine 2-MiB-Seite ohne Ausführungsrecht: Der nächste Wechsel in den Prozess fand den
+Kerncode nicht mehr ausführbar, der Kern hielt mit Doppelfehler an oder der Rechner startete ohne Meldung neu (`weckziel` mit 48
+Fäden, 2 Prozessoren, KVM: 8 von 10 Starts; seit 49a20c5a0 0 von 10, mit 4 Prozessoren 0 von 10). `/proc/ultar/sicherheit` sagt
+dem fragenden Faden, ob sie gilt
 (`kernstapel schutzseite gilt`); `schutztest` und `aslrtest` prüfen das, `panik-test.sh` den Überlauf selbst.
 Der Planer des ersten Prozessors läuft auf dem Stapel, den die Firmware übergab: ohne Schutzseite, ringsum mindestens 2 MiB frei.
 
 **Rekursion.** Was ein Programm beliebig tief verschachteln kann, darf der Kern nicht verschachtelt abarbeiten. Begrenzt sind die
 Enden von Prozessen, die mit ihrem Elternteil enden (`proc::end_group`, 16 Ebenen, Rest im Planer), und das Schließen von Sockets,
 die ineinander unterwegs sind (`pipe/left.rs`: einer nach dem anderen). Durchgesehen am 25.12.2026: Gruppen (6 Ebenen),
-Prozess-Namensräume (8), Verweise in Pfaden (40), Bäume in ext4 (5); epoll in epoll und Skripte als Interpreter von Skripten folgt der
-Kern nicht.
+Prozess-Namensräume (8), Verweise in Pfaden (40), Bäume in ext4 (5), Skripte als Interpreter von Skripten (`script.rs`, eine Schleife
+mit Obergrenze, darüber `ELOOP`); epoll in epoll folgt der Kern nicht (das äußere meldet nie etwas, anders als Linux).
 
 **Benutzerstapel.** Der Hauptstapel wächst bis `RLIMIT_STACK` (höchstens 8 MiB, `rlimit.rs`); darunter hält
 `vmplace.rs` jetzt 1 MiB frei wie Linux' `stack_guard_gap`: ein Adresswunsch oder `MAP_FIXED_NOREPLACE` dort wird

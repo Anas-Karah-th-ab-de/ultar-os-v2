@@ -106,6 +106,11 @@ fn the_shell_steers_apps_and_only_the_administrator_installs() {
     );
     let (_, out, _) = ulaunch(&world, "shell.sock", &["start", "store.good"]);
     assert!(out.contains("already=true"), "{out}");
+    // an address goes along: this app declares no scheme, so the launcher refuses it
+    let file = ["start", "store.good", "files://documents/a.txt"];
+    let (code, out, err) = ulaunch(&world, "shell.sock", &file);
+    assert_eq!((code, out.as_str()), (Some(1), ""), "{err}");
+    assert!(err.contains(&format!("({ERROR_INVALID})")), "{err}");
     both_versions_of_start(&world);
     let (_, out, _) = ulaunch(&world, "shell.sock", &["permissions", "store.good"]);
     assert_eq!(out.trim(), "network\tfalse");

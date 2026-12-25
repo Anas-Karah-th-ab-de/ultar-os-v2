@@ -379,7 +379,7 @@ impl SheetApp {
         Ok(())
     }
 
-    fn sync_bars(&mut self) -> Result<(), UiError> {
+    pub(crate) fn sync_bars(&mut self) -> Result<(), UiError> {
         if let Some(n) = self.nodes.name_box {
             let name = self.core.cell_name();
             self.ui.set_label(n, Label::data(&name))?;
@@ -409,7 +409,7 @@ impl SheetApp {
 
     fn status_text(&mut self) -> String {
         let mut parts = Vec::new();
-        if let Some(m) = &self.core.message {
+        if let Some(m) = self.saving_said().as_ref().or(self.core.message.as_ref()) {
             parts.push(m.resolve(self.ui.translator()).into_owned());
         } else if let Some((sum, avg, n)) = self.core.stats() {
             let tr = self.ui.translator();

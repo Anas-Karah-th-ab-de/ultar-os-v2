@@ -128,4 +128,28 @@ cmp -s "$T/geraet/llm/mini-q4.gguf" "$T/w1/mini-q4.gguf" && cmp -s "$T/geraet/vo
 mkdir -p "$T/fremd"; chmod 700 "$T/fremd"
 abgelehnt "ein Paket, dessen Schlüssel das Gerät nicht kennt" "no signed pack" \
   "$MP" fetch klein-mini --server "$HF/store" --to "$T/geraet2" --trusted "$T/fremd"
+# --- modelle.py: Probe eines Servers, Netzrecht des Dienstes an und aus, Quellen festlegen --------------------------
+MO=(python3 -I tools/release/modelle.py)
+hf GANZ
+"${MO[@]}" probe "$GANZ/store" --trusted "$T/trust" | grep -q '^MODELLE: OK 1 Paket(e), 3 Teil(e)' || fail "Probe des Servers"
+abgelehnt "ein Server mit fremder Unterschrift" "keine Unterschrift" "${MO[@]}" probe "$GANZ/store" --trusted "$T/fremd"
+abgelehnt "eine unverschlüsselte Adresse" "nur eine https-Adresse" "${MO[@]}" probe http://example.org/store
+hf OHNE --no-range
+abgelehnt "ein Server ohne Range" "Antwort 200" "${MO[@]}" probe "$OHNE/store"
+hf WEITER --redirect
+abgelehnt "ein Server, der umleitet" "Umleitungen folgt das Geraet nicht" "${MO[@]}" probe "$WEITER/store"
+W=$T/wurzel; D=rootfs/etc/ultar/services/modeld.toml; L=system/core/ultar-init/tests/shipped_services.rs
+for f in "$D" "$L"; do mkdir -p "$W/$(dirname "$f")"; cp "$f" "$W/$f"; done
+abgelehnt "Einschalten ohne bestandene Probe" "Antwort 404" env ULTAR_WURZEL="$W" "${MO[@]}" an "$GANZ/leer"
+cmp -s "$D" "$W/$D" && cmp -s "$L" "$W/$L" || fail "geändert trotz Fehler"
+ULTAR_WURZEL=$W "${MO[@]}" an "$GANZ/store" --trusted "$T/trust" | grep -q '^MODELLE: AN' || fail "Einschalten"
+grep -q "^    \"--server\", \"$GANZ/store\",\$" "$W/$D" && grep -q '^netz = "an"$' "$W/$D" && grep -q '("modeld", ' "$W/$L" \
+  || fail "Netz und Adresse in der Dienstdatei"
+abgelehnt "zweimal eingeschaltet" "schon eine Adresse" env ULTAR_WURZEL="$W" "${MO[@]}" an "$GANZ/store"
+ULTAR_WURZEL=$W "${MO[@]}" aus >/dev/null && cmp -s "$D" "$W/$D" && cmp -s "$L" "$W/$L" || fail "Ausschalten nimmt nicht alles zurück"
+mkdir -p "$W/tools/release/models" "$T/hf/unsloth/Qwen3-1.7B-GGUF" "$T/hf/ggerganov/whisper.cpp"
+cp "$T/w1/mini-q4.gguf" "$T/hf/unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf"; cp "$T/w1/ggml-base.bin" "$T/hf/ggerganov/whisper.cpp/"
+abgelehnt "eine andere Lizenz als vereinbart" "Lizenz beim Anbieter" \
+  env ULTAR_WURZEL="$W" ULTAR_MODELLQUELLE="$GANZ" "${MO[@]}" quellen klein  # der Ersatz nennt überall Apache-2.0, whisper ist MIT
+grep -q '^repo = "unsloth/Qwen3-1.7B-GGUF"$' "$W/tools/release/models/klein-qwen3-1.7b.quelle.toml" || fail "Quelle der Stufe klein"
 echo "TEST-MODELS: OK"

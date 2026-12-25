@@ -271,7 +271,8 @@ int main(int argc, char **argv) {
     sub(host_rights);
     sub(host_unshare);
     user_namespaces();
-    if (pipe(to_parent) || pipe(to_cell)) return 1;
+    int own = open("/proc/self/stat", O_RDONLY); /* stays open while the cell runs (cell_escape_pids) */
+    if (own < 0 || pipe(to_parent) || pipe(to_cell)) return 1;
     cell_pid = syscall(SYS_clone, CLONE_NEWNS | CLONE_NEWPID | SIGCHLD, 0, 0, 0, 0);
     if (cell_pid == 0) {
         fails = 0;

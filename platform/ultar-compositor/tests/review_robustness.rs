@@ -87,6 +87,7 @@ fn paste_setup(comp: &mut Compositor) -> (Peer, Peer, TransferId) {
     let mut a = Peer::hello(comp);
     a.window(comp, 1, 0xff0000);
     let mut b = Peer::hello(comp);
+    person_asks(comp);
     b.window(comp, 1, 0x0000ff);
     let (ka, kb) = (comp.state.windows[0].key, comp.state.windows[1].key);
     comp.state.focus_window(ka);

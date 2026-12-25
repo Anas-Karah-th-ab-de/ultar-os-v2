@@ -12,7 +12,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
-use ultar_iwl::cmd::{self, Link, ScanChannel};
+use ultar_iwl::cmd::{self, Link};
 use ultar_iwl::frame::{self, Bss, Mgmt};
 use ultar_iwl::{rx, Mac};
 
@@ -22,10 +22,6 @@ pub static WLAN: Mutex<Option<Wlan>> = Mutex::new(None);
 /// Sendebefehl-Flags (`IWL_TX_FLAGS_*`).
 const TX_ENCRYPT_DIS: u16 = 1 << 1;
 const TX_HIGH_PRI: u16 = 1 << 2;
-/// Offload: Länge des MAC-Kopfs in 16-Bit-Wörtern ab Bit 8, Auffüllen nach dem Kopf (Bit 13).
-const OFFLOAD_PAD: u32 = 1 << 13;
-/// Größe des Sendebefehls vor dem Rahmen (`iwl_tx_cmd` v10–12).
-const TX_CMD_LEN: usize = 28;
 /// Ethernet-Typ von EAPOL.
 pub const ETH_P_PAE: u16 = 0x888e;
 /// Nach so vielen verpassten Baken in Folge gilt der Zugangspunkt als weg (wie Linux).
@@ -46,6 +42,10 @@ pub enum Event {
     Eapol { from: Mac, frame: Vec<u8> },
     /// Ein Authentisierungsrahmen des Zugangspunkts (SAE führt `netd`): der ganze 802.11-Rahmen.
     AuthFrame { frame: Vec<u8> },
+    /// Als Zugangspunkt: ein Verwaltungsrahmen einer Station, ganz.
+    Heard { signal_dbm: i8, frame: Vec<u8> },
+    /// Als Zugangspunkt: Daten einer Station, die nicht angemeldet ist.
+    Stray { from: Mac },
 }
 
 /// Der verbundene Zugangspunkt.
@@ -133,10 +133,10 @@ impl Ap {
 pub struct Wlan {
     pub t: Trans,
     pub mac: Mac,
-    pub scan: Vec<Bss>,
-    pub scanning: bool,
-    pub scan_uid: u32,
+    pub seen: crate::scan::Scan,
     pub ap: Option<Ap>,
+    /// Die Karte als Zugangspunkt (`host.rs`); dann gibt es keine Verbindung (`ap`).
+    pub hosting: crate::host::Hosting,
     pub mgmt_q: TxQ,
     pub data_q: TxQ,
     /// Folgenummern, gebündelte Rahmen, Zähler des Datenwegs (`iwl_ba.rs`).
@@ -192,13 +192,19 @@ impl Wlan {
         self.send(cmd::SCAN_CFG, &cmd::scan_config(3, 3))?;
         self.send(cmd::POWER_TABLE, &cmd::device_power())?;
         self.send(cmd::MCC_UPDATE, &cmd::mcc_update(*b"ZZ"))?;
+        self.station_interface()?;
+        self.note("configured");
+        Ok(())
+    }
+
+    /// MAC und Link einer Station, noch ohne Kanal.
+    pub fn station_interface(&mut self) -> Result<(), String> {
         let mac = self.mac;
         self.send(cmd::MAC_CONFIG, &cmd::mac_config(cmd::ADD, mac, cmd::FILTER_ACCEPT_GRP | cmd::FILTER_ACCEPT_BEACON, None))?;
         self.send(cmd::LINK_CONFIG, &cmd::link_config(cmd::ADD, &Link::new(mac)))?;
         let mut l = Link::new(mac);
         l.modify = cmd::link_modify::RATES | cmd::link_modify::PROTECT;
         self.send(cmd::LINK_CONFIG, &cmd::link_config(cmd::MODIFY, &l))?;
-        self.note("configured");
         Ok(())
     }
 
@@ -228,9 +234,9 @@ impl Wlan {
                 }
             }
         } else if p.is(cmd::notif::SCAN_COMPLETE) && p.seq & 0x8000 != 0 {
-            if self.scanning {
-                self.scanning = false;
-                let s = format!("scan done: {} networks", self.scan.len());
+            if self.seen.running {
+                self.seen.running = false;
+                let s = format!("scan done: {} networks", self.seen.list.len());
                 self.note(&s);
                 self.events.push_back(Event::ScanDone);
             }
@@ -248,7 +254,8 @@ impl Wlan {
             let word = |o: usize| p.payload.get(o..o + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
             let (since_rx, missed) = (word(4), word(8));
             // wie Linux: verloren erst, wenn auch sonst nichts mehr ankommt – und nicht während einer Suche
-            if missed >= MISSED_BEACONS_LOST && since_rx >= MISSED_SINCE_RX && !self.scanning && self.ap.is_some() {
+            let lost = missed >= MISSED_BEACONS_LOST && since_rx >= MISSED_SINCE_RX;
+            if lost && !self.seen.running && self.ap.is_some() {
                 let s = format!("access point lost ({missed} beacons missed)");
                 self.note(&s);
                 self.teardown();
@@ -260,6 +267,9 @@ impl Wlan {
     /// `same_pn`: ein späterer A-MSDU-Teilrahmen, der die Paketnummer des vorigen tragen darf.
     pub fn frame_in(&mut self, m: &rx::Mpdu<'_>, same_pn: bool) {
         let fc = m.frame_control();
+        if self.hosting.on() {
+            return self.host_in(m, same_pn);
+        }
         if fc & 0x000c == 0 {
             // Verwaltung
             let st = fc & 0x00fc;
@@ -268,10 +278,10 @@ impl Wlan {
                     if let Some(ap) = self.ap.as_mut().filter(|a| a.bssid == b.bssid) {
                         ap.signal_dbm = b.signal_dbm;
                     }
-                    if self.scanning {
-                        match self.scan.iter_mut().find(|x| x.bssid == b.bssid) {
+                    if self.seen.running {
+                        match self.seen.list.iter_mut().find(|x| x.bssid == b.bssid) {
                             Some(x) => *x = b,
-                            None => self.scan.push(b),
+                            None => self.seen.list.push(b),
                         }
                     }
                 }
@@ -302,38 +312,41 @@ impl Wlan {
         }
         self.count_rx(m);
         if let Some(eth) = frame::from_80211(m.header, m.body, m.amsdu) {
-            if self.rx_eth.len() >= RX_QUEUE {
-                self.rx_eth.pop_front();
-            }
-            self.rx_eth.push_back(eth);
+            self.rx_push(eth);
             if let Some(a) = self.ap.as_mut() {
                 a.radio.rx_open = a.radio.rx_open.saturating_add(1);
             }
         }
     }
 
-    /// Einen fertigen Rahmen einreihen: Sendebefehl (`len`, `flags`, `offload`), Kopf, Auffüllung, Rumpf.
+    /// Ein empfangener Ethernet-Rahmen für das Netz (ist die Reihe voll, fällt der älteste weg).
+    pub fn rx_push(&mut self, eth: Vec<u8>) {
+        if self.rx_eth.len() >= RX_QUEUE {
+            self.rx_eth.pop_front();
+        }
+        self.rx_eth.push_back(eth);
+    }
+
+    /// Ob die Firmware noch läuft: sonst gehört der Ring einer, die nicht mehr läuft (und sein
+    /// Speicher gleich dem nächsten Lauf).
+    pub fn alive(&self) -> Result<(), String> {
+        match self.dead {
+            true => Err(String::from("firmware stopped, restart pending")),
+            false => Ok(()),
+        }
+    }
+
+    /// Ob gerade kein Datenrahmen mehr hineinpasst. Als Zugangspunkt nie: dort fällt weg, was für
+    /// einen Gast mit voller Warteschlange ist, statt alle anderen aufzuhalten.
+    pub fn busy(&self) -> bool {
+        !self.hosting.on() && self.data_q.full()
+    }
+
+    /// Einen fertigen Rahmen an den Zugangspunkt einreihen; die Rate wählt die Firmware.
     fn tx(&mut self, data: bool, header: &[u8], body: &[u8], flags: u16) -> Result<(), String> {
-        if self.dead {
-            // der Ring gehört einer Firmware, die nicht mehr läuft (und sein Speicher gleich dem nächsten Lauf)
-            return Err(String::from("firmware stopped, restart pending"));
-        }
-        let pad = if !header.len().is_multiple_of(4) { 2 } else { 0 };
-        let len = (header.len() + body.len()) as u16;
-        let mut offload = ((header.len() / 2) as u32) << 8;
-        if pad != 0 {
-            offload |= OFFLOAD_PAD;
-        }
-        let mut c = Vec::with_capacity(TX_CMD_LEN + header.len() + pad + body.len());
-        c.extend_from_slice(&len.to_le_bytes());
-        c.extend_from_slice(&flags.to_le_bytes());
-        c.extend_from_slice(&offload.to_le_bytes());
-        c.extend_from_slice(&[0u8; TX_CMD_LEN - 8]); // dram_info, rate_n_flags (die Firmware wählt), Zeitstempel
-        c.extend_from_slice(header);
-        c.extend_from_slice(&[0u8; 2][..pad]);
-        c.extend_from_slice(body);
+        self.alive()?;
         let q = if data { &mut self.data_q } else { &mut self.mgmt_q };
-        q.push(&self.t.h, &c, len)
+        q.frame(&self.t.h, (header, body), flags, 0)
     }
 
     /// Einen Verwaltungsrahmen senden; mit gesetztem Schutz-Bit verschlüsselt ihn die Karte.
@@ -348,22 +361,10 @@ impl Wlan {
         self.dp.seq
     }
 
-    /// Eine Suche über alle Kanäle starten (DFS-Kanäle nur hörend).
-    fn scan_start(&mut self) -> Result<(), String> {
-        if self.scanning {
-            return Ok(());
-        }
-        let chans: Vec<ScanChannel> = ultar_iwl::SCAN_CHANNELS.iter().map(|&c| ScanChannel { channel: c, active: !ultar_iwl::dfs(c) }).collect();
-        self.scan_uid = self.scan_uid.wrapping_add(1) % 4;
-        let req = cmd::scan_request(self.scan_uid, self.mac, &chans, self.ap.is_some());
-        self.scan.clear();
-        self.scanning = true;
-        if let Err(e) = self.send(cmd::SCAN_REQ, &req) {
-            self.scanning = false;
-            return Err(e);
-        }
-        self.note("scan started");
-        Ok(())
+    /// Die Verbindung oder das eigene Netz beenden.
+    fn end(&mut self, reason: u16) {
+        self.host_stop();
+        self.disconnect(reason);
     }
 
     /// Wartet bis `ms` auf eine Verwaltungsantwort, die `want` erfüllt.
@@ -396,6 +397,9 @@ impl Wlan {
 
     /// Ein Ethernet-Rahmen ins WLAN (nach dem Öffnen des Ports; EAPOL auch davor).
     pub fn send_eth(&mut self, eth: &[u8], encrypt: bool) -> Result<(), String> {
+        if self.hosting.on() {
+            return self.host_send(eth, encrypt);
+        }
         let ap = self.ap.as_ref().ok_or("not connected")?;
         let eapol = eth.len() >= 14 && u16::from_be_bytes([eth[12], eth[13]]) == ETH_P_PAE;
         if !ap.authorized && !eapol {
@@ -429,9 +433,10 @@ impl Wlan {
                 t += &format!("mode 802.11{standard} {width} MHz, up to {mbit} Mbit/s\n");
                 t += &crate::keys::text(a);
             }
-            None => t += if self.scanning { "state scanning\n" } else { "state idle\n" },
+            None if self.hosting.on() => t += &self.host_text(),
+            None => t += if self.seen.running { "state scanning\n" } else { "state idle\n" },
         }
-        for b in &self.scan {
+        for b in &self.seen.list {
             let ssid = core::str::from_utf8(b.ssid()).unwrap_or("?");
             let sec = if b.rsn().is_some() { "rsn" } else if b.capability & 0x10 != 0 { "wep" } else { "open" };
             t += &format!("bss {} ch {} {} dBm {} {:?}\n", crate::boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
@@ -450,10 +455,9 @@ pub fn install(t: Trans) -> Result<Mac, String> {
     let mut w = Wlan {
         t,
         mac,
-        scan: Vec::new(),
-        scanning: false,
-        scan_uid: 0,
+        seen: Default::default(),
         ap: None,
+        hosting: Default::default(),
         mgmt_q,
         data_q,
         dp: Default::default(),
@@ -470,7 +474,7 @@ pub fn install(t: Trans) -> Result<Mac, String> {
     if let Some(old) = g.take() {
         w.log = old.log;
         w.events = old.events;
-        if old.ap.is_some() {
+        if old.ap.is_some() || old.hosting.on() {
             w.events.push_back(Event::Disconnected { reason: 1, by_ap: false });
         }
         w.note("firmware restarted");
@@ -515,7 +519,7 @@ pub fn scan() -> Result<(), String> {
     with(|w| w.scan_start()).unwrap_or_else(|| Err(String::from("no wifi")))
 }
 pub fn scan_results() -> Vec<Bss> {
-    with(|w| w.scan.clone()).unwrap_or_default()
+    with(|w| w.seen.list.clone()).unwrap_or_default()
 }
 pub fn connect(bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>) -> Result<(), String> {
     with(|w| w.connect(bssid, ssid, rsn)).unwrap_or_else(|| Err(String::from("no wifi")))
@@ -528,14 +532,15 @@ pub fn authenticate(bssid: Mac, algorithm: u16, transaction: u16, status: u16, b
 pub fn associate(bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>, mfp: bool) -> Result<(), String> {
     with(|w| w.associate_after_auth(bssid, ssid, rsn, mfp)).unwrap_or_else(|| Err(String::from("no wifi")))
 }
+/// Trennen; als Zugangspunkt: das Netz beenden.
 pub fn disconnect(reason: u16) {
-    with(|w| w.disconnect(reason));
+    with(|w| w.end(reason));
 }
 /// Trennen, wenn die Karte gerade frei ist; `false`: belegt, später nochmal.
 pub fn try_disconnect(reason: u16) -> bool {
     let Some(mut g) = WLAN.try_lock() else { return false };
     if let Some(w) = g.as_mut() {
-        w.disconnect(reason);
+        w.end(reason);
     }
     true
 }

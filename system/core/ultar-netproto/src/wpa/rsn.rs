@@ -281,9 +281,114 @@ fn supplicant_element_for(group: Cipher) -> Vec<u8> {
     e
 }
 
+/// How stations sign in to this device's own network (OFFEN-PLAN 8.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Offer {
+    /// WPA2-Personal alone: for a driver that cannot protect management frames.
+    Wpa2,
+    /// WPA3-Personal for those that know it, WPA2-Personal for the others.
+    #[default]
+    Mixed,
+    /// WPA3-Personal alone.
+    Wpa3,
+}
+
+/// Status codes of an association that is refused (9.4.1.9).
+pub mod refusal {
+    /// Protected management frames are asked for.
+    pub const PROTECTION: u16 = 31;
+    /// The element is malformed.
+    pub const ELEMENT: u16 = 40;
+    /// Another group cipher.
+    pub const GROUP: u16 = 41;
+    /// Another pairwise cipher.
+    pub const PAIRWISE: u16 = 42;
+    /// Another key management.
+    pub const AKM: u16 = 43;
+}
+
+impl Offer {
+    /// The RSN element of the beacons: CCMP for group and pairs.
+    pub fn element(self) -> Vec<u8> {
+        let (akms, caps): (&[u8], u16) = match self {
+            Offer::Wpa2 => (&[2], 0),
+            Offer::Mixed => (&[2, 8], MFPC),
+            Offer::Wpa3 => (&[8], MFPC | MFPR),
+        };
+        let mut e = vec![48, 0, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4];
+        e.extend_from_slice(&(akms.len() as u16).to_le_bytes());
+        for akm in akms {
+            e.extend_from_slice(&OUI);
+            e.push(*akm);
+        }
+        e.extend_from_slice(&caps.to_le_bytes());
+        e[1] = (e.len() - 2) as u8;
+        e
+    }
+
+    /// What a station with the RSN element `theirs` in its association request gets: the key
+    /// management, and whether its management frames are protected; or the status it is refused
+    /// with.
+    pub fn accept(self, theirs: &[u8]) -> Result<(KeyMgmt, bool), u16> {
+        let r = RsnInfo::parse(theirs).map_err(|_| refusal::ELEMENT)?;
+        if r.group != Cipher::Ccmp {
+            return Err(refusal::GROUP);
+        }
+        if r.pairwise != [Cipher::Ccmp] {
+            return Err(refusal::PAIRWISE);
+        }
+        let protects = r.caps & MFPC != 0 && self != Offer::Wpa2;
+        if protects && !matches!(r.group_mgmt, None | Some(6)) {
+            return Err(refusal::PROTECTION);
+        }
+        match (r.akms.as_slice(), self) {
+            ([Akm::Psk], Offer::Wpa2 | Offer::Mixed) => Ok((KeyMgmt::Psk, protects)),
+            // (WPA3 without the protection would be a downgrade)
+            ([Akm::Sae], Offer::Mixed | Offer::Wpa3) if protects => Ok((KeyMgmt::Sae, true)),
+            ([Akm::Sae], Offer::Mixed | Offer::Wpa3) => Err(refusal::PROTECTION),
+            _ => Err(refusal::AKM),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_this_device_offers_is_what_its_own_supplicant_joins() {
+        let read = |o: Offer| RsnInfo::parse(&o.element()).unwrap();
+        let (old, mixed, new) = (read(Offer::Wpa2), read(Offer::Mixed), read(Offer::Wpa3));
+        assert!(old.wpa2_personal() && !old.wpa3_personal());
+        assert!(mixed.wpa2_personal() && mixed.wpa3_personal() && !mixed.mfp_required());
+        assert!(new.wpa3_personal() && !new.wpa2_personal() && new.mfp_required());
+        let (psk, sae) = (supplicant_element(), supplicant_element_sae());
+        assert_eq!(Offer::Wpa2.accept(&psk), Ok((KeyMgmt::Psk, false)));
+        assert_eq!(Offer::Mixed.accept(&psk), Ok((KeyMgmt::Psk, false)));
+        assert_eq!(Offer::Mixed.accept(&sae), Ok((KeyMgmt::Sae, true)));
+        assert_eq!(Offer::Wpa3.accept(&sae), Ok((KeyMgmt::Sae, true)));
+        assert_eq!(Offer::Wpa3.accept(&psk), Err(refusal::AKM));
+        assert_eq!(Offer::Wpa2.accept(&sae), Err(refusal::AKM));
+    }
+
+    #[test]
+    fn a_station_that_asks_for_less_is_refused() {
+        // WPA3 without protected management frames
+        assert_eq!(Offer::Mixed.accept(&offer(&[8], 0)), Err(refusal::PROTECTION));
+        // an older one that can protect them does
+        assert_eq!(Offer::Mixed.accept(&offer(&[2], MFPC)), Ok((KeyMgmt::Psk, true)));
+        assert_eq!(Offer::Wpa2.accept(&offer(&[2], MFPC)), Ok((KeyMgmt::Psk, false)));
+        // two ways at once, none that is offered, TKIP
+        assert_eq!(Offer::Mixed.accept(&offer(&[2, 8], MFPC)), Err(refusal::AKM));
+        assert_eq!(Offer::Mixed.accept(&offer(&[1], 0)), Err(refusal::AKM));
+        let mut tkip = offer(&[2], 0);
+        tkip[7] = 2;
+        assert_eq!(Offer::Mixed.accept(&tkip), Err(refusal::GROUP));
+        let mut tkip = offer(&[2], 0);
+        tkip[13] = 2;
+        assert_eq!(Offer::Mixed.accept(&tkip), Err(refusal::PAIRWISE));
+        assert_eq!(Offer::Mixed.accept(&[48, 9, 1]), Err(refusal::ELEMENT));
+    }
 
     /// A network's element: the key management `akms`, the capabilities, CCMP.
     fn offer(akms: &[u8], caps: u16) -> Vec<u8> {

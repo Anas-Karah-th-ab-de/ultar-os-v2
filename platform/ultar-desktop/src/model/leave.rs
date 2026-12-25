@@ -147,6 +147,7 @@ mod tests {
             unresponsive: false,
             output: OutputId(0),
             workspace: 0,
+            waiting: false,
         }
     }
 

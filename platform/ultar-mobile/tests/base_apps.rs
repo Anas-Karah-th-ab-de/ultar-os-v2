@@ -47,7 +47,7 @@ fn phone(lang: Lang, listed: &[String]) -> ultar_mobile::MobileApp {
 #[test]
 fn every_app_of_the_image_is_named_in_the_language_and_starts_with_a_tap() {
     let listed = vmware_apps();
-    assert_eq!(listed.len(), 17);
+    assert_eq!(listed.len(), 18);
     for lang in [Lang::Ar, Lang::En, Lang::De] {
         let tr = ultar_mobile::i18n::translator(lang).unwrap();
         let mut a = phone(lang, &listed);

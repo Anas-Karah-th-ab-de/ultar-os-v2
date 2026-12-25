@@ -91,19 +91,18 @@ fn a_page_with_latin_and_arabic_lines_is_read() {
         for l in &lines {
             eprintln!(
                 "  {:.2} [{:.0},{:.0} {:.0}x{:.0}] {}",
-                l.sure, l.rect.x, l.rect.y, l.rect.w, l.rect.h, l.text
+                l.sure, l.strip.x, l.strip.y, l.strip.w, l.strip.h, l.text
             );
         }
         let read: Vec<&str> = lines.iter().map(|l| l.text.trim()).collect();
         assert_eq!(read.len(), wanted.len(), "{theme:?}: every line is found");
-        // at most one character wrong in a line; in the mixed Arabic line with a number (a known
-        // weakness of the small model: "2.0" becomes one Arabic digit) at most four – five on the
-        // NPU, which computes in 16-bit floats and drops the space before that digit (13.12.)
+        // at most one character wrong in a line; on the NPU, which computes in 16-bit floats, up to
+        // five in the mixed Arabic line (13.12.)
         let mut wrong = 0;
-        let weak = if engine.on_npu() { 5 } else { 4 };
+        let mixed = if engine.on_npu() { 5 } else { 1 };
         for (i, (got, want)) in read.iter().zip(wanted).enumerate() {
             let d = distance(got, want);
-            let allowed = if i == 3 { weak } else { 1 };
+            let allowed = if i == 3 { mixed } else { 1 };
             assert!(
                 d <= allowed,
                 "{theme:?}: {got:?} is not {want:?} ({d} wrong)"
@@ -111,6 +110,96 @@ fn a_page_with_latin_and_arabic_lines_is_read() {
             wrong += d;
         }
         eprintln!("  characters wrong on the page: {wrong}");
+    }
+}
+
+/// `p` turned by `degrees`, clockwise, on the ground it has at its edge.
+fn turned(p: &Picture, degrees: f32) -> Picture {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (w, h) = (p.w as f32, p.h as f32);
+    let nw = (w * cos.abs() + h * sin.abs()).round() as usize;
+    let nh = (w * sin.abs() + h * cos.abs()).round() as usize;
+    let ground = p.sample(1.0, 1.0);
+    let rgb = (0..nw * nh).flat_map(|i| {
+        let x = (i % nw) as f32 + 0.5 - nw as f32 / 2.0;
+        let y = (i / nw) as f32 + 0.5 - nh as f32 / 2.0;
+        // where this place was before
+        let (px, py) = (x * cos + y * sin + w / 2.0, y * cos - x * sin + h / 2.0);
+        let inside = (0.0..w).contains(&px) && (0.0..h).contains(&py);
+        let colour = match inside {
+            true => p.sample(px - 0.5, py - 0.5),
+            false => ground,
+        };
+        colour.map(|v| v.round() as u8)
+    });
+    Picture::new(nw, nh, rgb.collect()).unwrap()
+}
+
+/// Reads `picture` and says how many characters of every wanted line are wrong.
+fn wrong(engine: &mut Engine, picture: &Picture, wanted: &[&str], what: &str) -> Vec<usize> {
+    let t = Instant::now();
+    let lines = engine.recognize(picture).unwrap();
+    eprintln!("{what} ({}x{}): {:?}", picture.w, picture.h, t.elapsed());
+    let said = |i: usize| lines.get(i).map_or("", |l| l.text.trim());
+    let wrong: Vec<usize> = (0..wanted.len()).map(|i| distance(said(i), wanted[i])).collect();
+    for (i, d) in wrong.iter().enumerate() {
+        let (sure, turn) = lines
+            .get(i)
+            .map_or((0.0, 0.0), |l| (l.sure, l.strip.turn.to_degrees()));
+        eprintln!("  {d} wrong, {sure:.2}, {turn:.1} degrees: {}", said(i));
+    }
+    assert_eq!(lines.len(), wanted.len(), "{what}: every line is found, once");
+    wrong
+}
+
+#[test]
+fn a_page_is_read_however_it_lies() {
+    let Some(dir) = std::env::var_os("ULTAR_OCR_MODELS") else {
+        eprintln!("ULTAR_OCR_MODELS not set: the models are not tested");
+        return;
+    };
+    let mut engine = Engine::load(std::path::Path::new(&dir)).unwrap();
+    let wanted = [
+        "Ultar OS 2.0 runs on your own hardware",
+        "Rechnung Nr. 4711 vom 02.12.2026",
+        "مرحبا بكم في نظام التشغيل",
+        "الإصدار 2.0 متوفر الآن",
+        "Größe: 42 MB, Preis 19,90 €",
+    ];
+    let level = page(&wanted, ThemeKind::Light);
+    for degrees in [3.0f32, -8.0, 20.0, -35.0, 90.0, 180.0, 270.0] {
+        let what = format!("turned by {degrees}");
+        let wrong = wrong(&mut engine, &turned(&level, degrees), &wanted, &what);
+        assert!(wrong.iter().all(|d| *d <= 2), "{what}: {wrong:?}");
+    }
+}
+
+#[test]
+fn numbers_in_arabic_lines_are_read_as_they_stand() {
+    let Some(dir) = std::env::var_os("ULTAR_OCR_MODELS") else {
+        eprintln!("ULTAR_OCR_MODELS not set: the models are not tested");
+        return;
+    };
+    let mut engine = Engine::load(std::path::Path::new(&dir)).unwrap();
+    for wanted in [
+        [
+            "الفاتورة رقم 4711 بتاريخ 02.12.2026",
+            "المبلغ: 19,90 €",
+            "الهاتف 0151 2345678",
+            "الساعة 14:30 في الغرفة 7",
+        ],
+        [
+            "العدد ٢٠٢٦ في القائمة",
+            "الخصم ١٥٪ حتى الغد",
+            "الوزن ٣٫٥ كيلو",
+            "الصفحة ٤٢ من ٩٠",
+        ],
+    ] {
+        for theme in [ThemeKind::Light, ThemeKind::Dark] {
+            let what = format!("numbers, {theme:?}");
+            let wrong = wrong(&mut engine, &page(&wanted, theme), &wanted, &what);
+            assert!(wrong.iter().all(|d| *d <= 1), "{what}: {wrong:?}");
+        }
     }
 }
 

@@ -5,7 +5,7 @@ mod common;
 
 use common::gallery::{file_menu, gallery, Gallery};
 use common::{center, click, key, press, release};
-use ultar_ui::event::{ActionKind, Event, Key, PointerButton, Response};
+use ultar_ui::event::{ActionKind, Event, Key, Modifiers, PointerButton, Response};
 use ultar_ui::layout::{CrossAlign, Flex};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{NodeId, Role, Ui, UiError};
@@ -289,6 +289,14 @@ fn context_menus_open_by_secondary_click_and_by_the_menu_key() {
         );
         let chosen = key(&mut ui, Key::Enter);
         assert_eq!(chosen.actions[0].kind, ActionKind::MenuChosen(1));
+        // Shift+F10 is the menu key of a keyboard that has none; F10 alone is not.
+        assert!(!key(&mut ui, Key::F(10)).consumed);
+        let by_f10 = ui.handle(Event::Key {
+            key: Key::F(10),
+            modifiers: Modifiers::SHIFT,
+        });
+        assert_eq!(acts(&by_f10), vec![(g.list, ActionKind::Opened)]);
+        key(&mut ui, Key::Escape);
         focus(&mut ui, g.tabs);
         assert!(!key(&mut ui, Key::Menu).consumed);
         // Removing the registration.

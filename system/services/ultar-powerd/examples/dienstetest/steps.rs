@@ -8,7 +8,7 @@ use std::time::Duration;
 use ultar_bus::messages::audio::{AudioOutcome, AudioState, SetVolume};
 use ultar_bus::messages::auth::{Method, Secret, SetOutcome, SetSecret};
 use ultar_bus::messages::bluetooth::{BluetoothState, BtOutcome, Set as SetBluetooth};
-use ultar_bus::messages::calendar::{Add, CalendarOutcome, Date, Day};
+use ultar_bus::messages::calendar::{CalendarOutcome, Date, Day, Entry, Put};
 use ultar_bus::messages::lock::{Lock, LockReply};
 use ultar_bus::messages::media::{Button, Command, MediaOutcome, MediaState, Next, Update};
 use ultar_bus::messages::net::{
@@ -136,30 +136,37 @@ fn calendar(run: &Run, shell: &Client, admin: &Client) -> Result<(), String> {
         month: 11,
         day: 24,
     };
-    let add = Add {
-        date,
-        start_minute: 600,
-        duration_minutes: 30,
-        title: "doctor".into(),
+    let put = Put {
+        id: None,
+        instead_of: None,
+        event: Entry {
+            title: "doctor".into(),
+            date,
+            start_minute: 600,
+            duration_minutes: 30,
+            ..Entry::default()
+        },
     };
     // The calendar follows the session topic; it may take a moment after the sign-in.
-    wait("calendar.add", || {
-        app.call(&add, CALL)
-            .ok()
-            .filter(|r| matches!(r.outcome, CalendarOutcome::Done(_)))
-    })?;
+    let mut said = String::new();
+    let kept = wait("calendar.put", || {
+        let reply = app.call(&put, CALL);
+        said = format!("{reply:?}");
+        reply.ok().filter(|r| matches!(r.outcome, CalendarOutcome::Done(_)))
+    });
+    kept.map_err(|e| format!("{e}: {said}"))?;
     let day = call(shell, &Day { date }, "calendar.day")?;
     if day.events.len() != 1 {
         return Err(format!("day {day:?}"));
     }
-    // nobody started the calendar service: the first call above woke it
-    wait("calendard woken by the call", || {
+    // nobody started the calendar service: the word about the session or the call above woke it
+    wait("calendard woken", || {
         crate::running(admin)
             .iter()
             .any(|(name, _, _)| name == "calendard")
             .then_some(())
     })?;
-    println!("DIENSTE: calendar event of the person in front (the call woke the calendar service)");
+    println!("DIENSTE: calendar event of the person in front, the calendar service was woken");
     Ok(())
 }
 
@@ -399,6 +406,7 @@ pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
     crate::helper::all(run)?;
     crate::test_mode::all(run)?;
     crate::load::check(run)?;
+    crate::journal::check(run)?;
     let out = call(&shell, &SignOut {}, "session.sign_out")?;
     if out.outcome != SessionOutcome::Done || locks.load(Ordering::SeqCst) == 0 {
         return Err(format!("sign out {:?}", out.outcome));

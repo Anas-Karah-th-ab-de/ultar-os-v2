@@ -10,13 +10,7 @@ use gate_world::*;
 #[test]
 fn a_handed_over_file_opens_at_the_same_line_on_the_other_device() {
     let (phone, pc) = (launcher("line-a", PASS), launcher("line-b", PASS));
-    let mut w = World::new("gate-line", &[PHONE, (DeviceKind::Desktop, &["editor"])]);
-    w.link(0, 1);
-    w.pair(0, 1, None);
-    w.take(0);
-    w.take(1);
-    w.nodes[0].set_file_gate(Some(Arc::clone(&phone.gate)));
-    w.nodes[1].set_file_gate(Some(Arc::clone(&pc.gate)));
+    let mut w = meshed_with("gate-line", (&phone, &pc), &["editor"]);
     phone.write("documents/report.txt", b"one\ntwo\nthree\n");
     let open = phone.picked("documents/report.txt");
     let offer = ultar_pick::offer(&phone.editor, &open).unwrap();

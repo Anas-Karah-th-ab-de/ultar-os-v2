@@ -200,6 +200,7 @@ pub fn card(m: &mut Mobile, card: &Card, say: &dyn Fn(&Text) -> String) {
         let note = Note {
             id: ANSWER_NOTE,
             app: super::apps::ASSISTANT.to_owned(),
+            sender: "system.shell".to_owned(),
             title: say(&Text::key("mobile.helper.title")),
             body: say(&text),
             time: m.now.map_or(String::new(), |now| {

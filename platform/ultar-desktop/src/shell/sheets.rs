@@ -139,6 +139,7 @@ fn note_button(s: &mut Shell, id: u64, index: u8) -> Outcome {
     let index = usize::from(index);
     let action = s.d.notes.action(id, index);
     let opens = s.d.notes.opens(id, index);
+    s.d.notes.press(id);
     s.d.notes.dismiss(id);
     let mut out = service(action.map(|a| Call::NoteAction(id, a)));
     out.bar = true;
@@ -334,7 +335,7 @@ pub(super) fn open_app(s: &mut Shell, app: &str) -> Outcome {
     match tiles
         .iter()
         .find(|t| t.app.id == app)
-        .and_then(|t| t.windows.last())
+        .and_then(|t| t.waiting().or(t.windows.last()))
     {
         Some(w) => {
             let id = w.id;
