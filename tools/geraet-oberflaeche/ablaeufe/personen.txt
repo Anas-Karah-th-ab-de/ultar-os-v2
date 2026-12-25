@@ -175,7 +175,7 @@ root (mkdir -p /data/ultar/probe-bau/2; /data/ultar/entwickler-heim/geraet/made_
 warte Diese App hat dieses Gerät selbst gebaut :: 120
 kennwort
 root? MADE-APP: local :: for i in $(seq 60); do grep MADE-APP /tmp/made.txt && break; sleep 1; done; cat /tmp/made.txt
-merke app (local\.\S+) :: cat /tmp/made.txt
+merke app MADE-APP: (local\.\S+) :: cat /tmp/made.txt
 app {app}
 warte Erfassen und ändern :: 90
 klick Erfassen und ändern
