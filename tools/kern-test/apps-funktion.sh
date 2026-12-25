@@ -7,6 +7,8 @@
 # IMG, APPS_BIN, APPS_ONLY, SHOTS as in apps-e2e.sh (APPS_BIN also holds ultar-settingsd, ultar-taskd and
 # examples/appsprobe, for the parts "laden" and "dienste" also ultar-authd, ultar-sysdialog,
 # ultar-volumed, ultar-calld, ultar-sessiond, ultar-audiod, ultar-camerad, ultar-reader, upkg-keygen, upkg-sign, examples/catalog-sign, examples/modemdoppel and examples/huelldoppel); PARTS: which parts (see apps-funktion.py).
+# PARTS=huelle: the desktop shell itself (apps_huelle.py): the clipboard's history, the window menu, a second display.
+# PARTS=fern: the app “Remote view” with a second machine (apps_fern.py; APPS_BIN also holds ultar-mesh and ultar-screend).
 # PARTS=fremd (never by itself: it needs the Linux area): apps from other systems through Files, the system dialog and
 # Settings, with the real service (APPS_BIN also holds ultar-foreign and ultar-wayland). AREA=<out dir of
 # make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux, built when it is not there), or
@@ -24,6 +26,8 @@ for entry in "${app_list[@]}"; do rest=${entry#*:}; programs="$programs ${rest%%
 SERVICES="ultar-init ultar-busd ultar-logd ultar-devd-seat ultar-compositor ultar-launcher ultar-settingsd ultar-taskd \
   ultar-authd ultar-sysdialog ultar-volumed ultar-calld ultar-sessiond ultar-audiod ultar-camerad ultar-reader"
 MORE=""; [[ "$programs" != *ultar-store* ]] || MORE="--features ultar-store/gui"
+if part huelle; then SERVICES="$SERVICES ultar-desktop"; fi
+if part fern; then SERVICES="$SERVICES ultar-mesh ultar-screend" MORE="$MORE -p ultar-mesh -p ultar-screend"; fi
 if part fremd; then SERVICES="$SERVICES ultar-foreign ultar-wayland" MORE="$MORE -p ultar-foreign -p ultar-wayland"; fi
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then env -u CARGO_TARGET_DIR IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi

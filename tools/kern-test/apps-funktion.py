@@ -150,7 +150,11 @@ def place_of(found, phrase):
 class Machine(vmin.Vm):
     """The test image with the emulated keyboard and tablet, the serial console as command line."""
 
-    def __init__(self, img, disk, prefix, net, extra=()):
+    #: the fixed address and the router: one of 11.7.7.96/29, so that this computer (11.7.7.2) is behind the router and
+    #: not a device of the local network
+    address = "11.7.7.100/29 11.7.7.99"
+
+    def __init__(self, img, disk, prefix, net, extra=(), card="virtio-net-pci,netdev=n"):
         self.dir = tempfile.mkdtemp(prefix="ultar-apps-fn-")
         self.qmp_path = os.path.join(self.dir, "qmp")
         shutil.copy(vmin.VARS, os.path.join(self.dir, "vars.fd"))
@@ -165,7 +169,7 @@ class Machine(vmin.Vm):
                 "-drive", f"if=pflash,format=raw,file={self.dir}/vars.fd",
                 "-drive", f"file={img},if=none,id=b,format=raw,snapshot=on", "-device", "virtio-blk-pci,drive=b",
                 "-drive", f"file={disk},if=none,id=c,format=raw,cache=unsafe", "-device", "virtio-blk-pci,drive=c",
-                "-netdev", f"user,id=n,{net}", "-device", "virtio-net-pci,netdev=n",
+                "-netdev", net if net.startswith("dgram,") else f"user,id=n,{net}", "-device", card,
                 "-device", "qemu-xhci,id=xh", "-device", "usb-kbd,bus=xh.0", "-device", "usb-tablet,bus=xh.0",
                 "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio", *extra]
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -177,8 +181,7 @@ class Machine(vmin.Vm):
     def boot(self, command):
         if not self.until(PROMPT, 120):
             raise Fehler("no shell prompt")
-        # one of 11.7.7.96/29: this computer (11.7.7.2) is behind the router then, and not a device of the local network
-        self.p.stdin.write(b"ipfest 11.7.7.100/29 11.7.7.99\r")
+        self.p.stdin.write(f"ipfest {self.address}\r".encode())
         self.p.stdin.flush()
         if not self.until(rb"\[netz\] fest[^\r\n]*[\r\n]", 60):
             raise Fehler("no fixed address")
@@ -1829,6 +1832,18 @@ class Site(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def last_words(m, app):
+    """An app that ended by itself leaves only an empty screen: how it ended and the last lines it wrote."""
+    try:
+        ok, state, _ = m.ask(f"stand {app}")
+        if not ok or "state=running" in state:
+            return ""
+        lines = m.ask(f"ausgabe {app}")[2]
+    except Fehler:
+        return ""
+    return f" ({app}: {state}; its last lines: {' / '.join(lines[-8:])[:600]})"
+
+
 def main():
     global SITE
     img, disk, prefix, parts = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
@@ -1848,7 +1863,7 @@ def main():
             good.append(app)
         except Fehler as e:
             seen = "" if part == "rechte" or "read:" in str(e) else f" (screen: {m.read(f'{part}-{app}-fehler')[:300]})"
-            print(f"FUNKTION {part} {app}: FEHLER {e}{seen}", flush=True)
+            print(f"FUNKTION {part} {app}: FEHLER {e}{seen}{last_words(m, app)}", flush=True)
             bad.append(f"{part}/{app}")
 
     def machine(name, work, apps, run, options="", extra=(), own=None):
@@ -1986,6 +2001,12 @@ def main():
             machine(name, "/data/" + name, "/apptest", watch, " --dienste", cam.args())
         finally:
             cam.end()
+    if "huelle" in parts:
+        import apps_huelle
+        apps_huelle.run(sys.modules[__name__], machine, prefix, verdict)
+    if "fern" in parts:
+        import apps_fern
+        apps_fern.run(sys.modules[__name__], img, disk, prefix, verdict)
     if "rechte" in parts:
         manifests = {}
         for app in ids:

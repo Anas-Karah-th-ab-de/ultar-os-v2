@@ -7,10 +7,11 @@
 //! @<n> start <id> [uri]    launcher.start, as the shell does for a tile or a double click
 //! @<n> stop <id>           launcher.stop, waits until the instance has ended
 //! @<n> stand <id>          version, state, pid, restarts and last exit of the instance
-//! @<n> setze <key> <text>  settings.set as the administrator (a text setting)
+//! @<n> setze <key> <text>  settings.set as the administrator (a text setting; `true`, `false`: a switch)
 //! @<n> ausgabe <id>        the last lines the app wrote (log service)
 //! @<n> protokoll <service> the last records of a service in the log service
 //! @<n> modem <command>     to the stand-in modem (`modemdoppel`, started with the first one)
+//! @<n> verbund <command>   to the device mesh, as the shell (`verbund.rs`)
 //! @<n> sh <command>        a shell line as root (the busybox of `--shell`); its output line by line
 //! @<n> ende                stops everything
 //! ```
@@ -18,7 +19,7 @@
 //! Each answer is any number of lines `K<n>| <text>` and one last line `K<n>= <ok|fehler> <text>`:
 //! the number keeps answers apart from the kernel's and the services' own lines on the console.
 
-use super::{app, exit_word, output, ui, CALL, RUN, WAIT};
+use super::{app, exit_word, output, ui, verbund, CALL, RUN, WAIT};
 use std::io::{BufRead, Write};
 use std::path::Path;
 use std::process::{ChildStdin, Command, Stdio};
@@ -29,9 +30,8 @@ use ultar_bus::messages::log::Query;
 use ultar_bus::messages::settings::{Set, SettingValue};
 use ultar_bus::{Client, ClientOptions};
 
-/// `start` with the sign of the person, for whom the driver acts – asked for as the shell, like
-/// the remote control of the developer access does (`ultar-sshd oeffne`).
-fn signed(start: Start) -> Result<Start, String> {
+/// Does `what` with a connection of the shell (its socket on the bus).
+fn as_shell<T>(what: impl FnOnce(&Client) -> Result<T, String>) -> Result<T, String> {
     static SHELL: Mutex<Option<Client>> = Mutex::new(None);
     let mut shell = SHELL.lock().map_err(|e| e.to_string())?;
     let shell = match &mut *shell {
@@ -43,10 +43,16 @@ fn signed(start: Start) -> Result<Start, String> {
             none.insert(client.map_err(|e| format!("{socket}: {e}"))?)
         }
     };
+    what(shell)
+}
+
+/// `start` with the sign of the person, for whom the driver acts – asked for as the shell, like
+/// the remote control of the developer access does (`ultar-sshd oeffne`).
+fn signed(start: Start) -> Result<Start, String> {
     let deadline = Instant::now() + WAIT;
     loop {
         // (the stand-in for the shell may still be starting)
-        let start = start.clone().signed(shell);
+        let start = as_shell(|shell| Ok(start.clone().signed(shell)))?;
         if start.activation_token.is_some() {
             return Ok(start);
         }
@@ -104,11 +110,15 @@ fn state(admin: &Client, id: &str) -> Result<String, String> {
     })
 }
 
-/// A text setting, as the administrator's tool sets it.
+/// A text setting or a switch, as the administrator's tool sets it.
 fn set(admin: &Client, key: &str, value: &str) -> Result<String, String> {
     let request = Set {
         key: key.into(),
-        value: SettingValue::Text(value.into()),
+        value: match value {
+            "true" => SettingValue::Flag(true),
+            "false" => SettingValue::Flag(false),
+            text => SettingValue::Text(text.into()),
+        },
     };
     let reply = admin.call(&request, CALL).map_err(|e| e.to_string())?;
     Ok(format!("changed={}", reply.changed))
@@ -177,6 +187,7 @@ fn answer(admin: &Client, sh: Option<&Path>, n: &str, line: &str) -> Result<Stri
             Ok(reply.records.len().to_string())
         }
         "modem" => modem(rest),
+        "verbund" => as_shell(|shell| verbund::run(shell, id, more)),
         "sh" => shell(sh, n, rest),
         _ => Err("unknown command".into()),
     }

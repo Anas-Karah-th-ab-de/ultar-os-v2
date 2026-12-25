@@ -407,6 +407,12 @@ tor DESKTOP 105 braucht=kern,programme -- bash tools/kern-test/desktop-e2e.sh
 # disk, restarted, measured
 tor APPS 390 lauf=apps aus=APPS_E2E frist=9000 braucht=kern,programme -- bash tools/kern-test/apps-e2e.sh
 tor APPS-FUNKTION 600 lauf=apps aus=APPS_FUNKTION frist=9000 werkzeug=tesseract braucht=kern,programme -- bash tools/kern-test/apps-funktion.sh
+# … and what the desktop shell adds to them: the clipboard's history, the window menu, a second display with picture and bar
+tor "APPS-FUNKTION (huelle)" 150 lauf=apps aus=APPS_FUNKTION werkzeug=tesseract braucht=kern,programme \
+  -- env PARTS=huelle SHOTS=out/apps-funktion-huelle/bild bash tools/kern-test/apps-funktion.sh
+# … and “Remote view” with a second device: two machines on one cable, paired; asked, declined, allowed, seen, typed into
+tor "APPS-FUNKTION (fern)" 200 lauf=apps aus=APPS_FUNKTION werkzeug=tesseract braucht=kern,programme \
+  -- env PARTS=fern MEM=2048 SHOTS=out/apps-funktion-fern/bild bash tools/kern-test/apps-funktion.sh
 # The display and account services (keep-or-revert across service crashes); every page of the Settings app on the real settings
 # service in three languages; the services behind the shell (power, session, notifications, calendar, audio; power off via init)
 tor SVC 14 braucht=kern,programme -- bash tools/kern-test/svc-e2e.sh
