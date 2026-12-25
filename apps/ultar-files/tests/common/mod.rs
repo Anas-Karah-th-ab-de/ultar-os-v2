@@ -1,6 +1,8 @@
 //! Helpers of the integration tests: a temporary area root, an app with fake ports.
 #![allow(dead_code)]
 
+pub mod packing;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use ultar_files::fs::{AreaId, Fs, Loc};
