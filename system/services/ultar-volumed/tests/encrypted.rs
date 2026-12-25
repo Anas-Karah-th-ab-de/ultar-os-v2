@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::auth::Secret;
@@ -52,6 +53,8 @@ struct Bench {
     states: TypedSubscription<VolumesState>,
     answers: Arc<Mutex<VecDeque<Option<&'static str>>>>,
     asked: Arc<Mutex<Vec<AskDrivePassword>>>,
+    /// The person is still typing.
+    types_long: Arc<AtomicBool>,
     posts: Arc<Mutex<Vec<String>>>,
     _daemon: Daemon,
     _world: World,
@@ -85,12 +88,16 @@ impl Bench {
         std::fs::write(root.join("sys/kernel/ultar/laufwerke"), "").unwrap();
         let answers: Arc<Mutex<VecDeque<Option<&'static str>>>> = Arc::default();
         let asked: Arc<Mutex<Vec<AskDrivePassword>>> = Arc::default();
-        let (a, q) = (answers.clone(), asked.clone());
+        let types_long: Arc<AtomicBool> = Arc::default();
+        let (a, q, long) = (answers.clone(), asked.clone(), types_long.clone());
         world.serve("system.shell", "sysdialog", move |request| {
             let Ok(ask) = request.decode::<AskDrivePassword>() else {
                 return;
             };
             q.lock().unwrap().push(ask);
+            while long.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
             let typed = a.lock().unwrap().pop_front().flatten();
             let password = typed.map(|t| Secret::new(t.to_owned()));
             let _ = request.reply(&DrivePassword { password });
@@ -119,6 +126,7 @@ impl Bench {
             states,
             answers,
             asked,
+            types_long,
             posts,
             _daemon: daemon,
             _world: world,
@@ -367,4 +375,46 @@ fn a_new_password_makes_a_volume_only_it_opens() {
     assert!(wait_until(WAIT, || !b.posts.lock().unwrap().is_empty()));
     let said = b.posts.lock().unwrap().join(" ");
     assert!(said.contains("volumed.format.done"), "{said}");
+}
+
+/// While the person types the new password the stick is pulled and another one is put in, which
+/// gets the same name: it is not touched, also when it looks just like the first one.
+#[test]
+fn another_stick_put_in_during_the_question_is_not_formatted() {
+    let b = Bench::new("volcryptanderer");
+    b.types(None);
+    b.put_in("usb0-2048", "rw");
+    b.until("closed", |s| !s.encrypted.is_empty());
+    assert!(wait_until(WAIT, || b.purposes().len() == 1));
+    let node = b.node("usb0-2048");
+    let ask = Format {
+        id: "kern:usb0-2048".into(),
+        label: "Reise".into(),
+        encrypt: true,
+        ..Format::default()
+    };
+    for (round, alike) in [false, true].into_iter().enumerate() {
+        b.put_in("usb0-2048", "rw");
+        let before = b.purposes().len();
+        b.types_long.store(true, Ordering::SeqCst);
+        b.types(Some("ein neues Kennwort"));
+        assert!(wait_until(WAIT, || {
+            b.shell.call(&ask, WAIT).unwrap().outcome == FormatOutcome::Started
+        }));
+        assert!(wait_until(WAIT, || b.purposes().len() > before));
+        if alike {
+            b.lists("");
+            std::thread::sleep(Duration::from_secs(5));
+        }
+        let other = vec![0xA7; if alike { 32 << 20 } else { 48 << 20 }];
+        std::fs::write(&node, &other).unwrap();
+        b.lists(&format!("usb0-2048 {} luks2 zu rw\n", other.len()));
+        // (the service knows of it when the person is done)
+        std::thread::sleep(Duration::from_secs(5));
+        b.types_long.store(false, Ordering::SeqCst);
+        assert!(wait_until(WAIT, || b.posts.lock().unwrap().len() > round));
+        let said = b.posts.lock().unwrap().join(" ");
+        assert!(!said.contains("volumed.format.done"), "{said}");
+        assert!(std::fs::read(&node).unwrap() == other, "alike {alike}");
+    }
 }

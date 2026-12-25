@@ -223,7 +223,7 @@ fn read_answer(r: &mut impl BufRead) -> Result<Vec<u8>, HttpError> {
             if size == 0 {
                 return Ok(body);
             }
-            if body.len() + size > MAX_BODY {
+            if size > MAX_BODY - body.len() {
                 return Err(HttpError::Answer(status));
             }
             let start = body.len();
@@ -329,6 +329,13 @@ mod tests {
         let (addr, _) = server(b"HTTP/1.1 200 OK\r\nContent-Length: 99999999\r\n\r\n");
         assert!(matches!(
             post(addr, "h", "/p", b"HEAD-END", None, 0),
+            Err(HttpError::Answer(200))
+        ));
+        // a piece larger than any memory, after a small one
+        let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+        let huge = format!("{head}3\r\nabc\r\nfffffffffffffffe\r\n");
+        assert!(matches!(
+            read_answer(&mut huge.as_bytes()),
             Err(HttpError::Answer(200))
         ));
         let (addr, _) = server(b"HTTP/1.1 200 OK\r\n\r\n");

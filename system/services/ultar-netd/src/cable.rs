@@ -68,9 +68,10 @@ impl Cable {
         if self.due.is_none_or(|t| now < t) {
             return Do::default();
         }
+        // the server fell silent, or the rest is over: from the beginning – also of a device that
+        // is let in and was asked again: its next question belongs to a new sign-in
+        self.attempt.end(h);
         if matches!(self.phase, SignInPhase::Working | SignInPhase::Failed) {
-            // the server fell silent, or the rest is over: from the beginning
-            self.attempt.end(h);
             self.starts = 0;
         }
         if self.phase != SignInPhase::Done {

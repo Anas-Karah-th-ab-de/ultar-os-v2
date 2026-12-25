@@ -35,6 +35,8 @@ pub(crate) struct Locked {
     seen: Vec<EncryptedPartition>,
     /// The id of the drive the person is being asked about.
     pub(crate) asking: Option<String>,
+    /// That drive was not there at some look since: what has its id now may be another one.
+    pub(crate) pulled: bool,
     /// Drives that were asked for by themselves since they were put in.
     offered: BTreeSet<String>,
     /// Somebody else is in front now: what is open is closed.
