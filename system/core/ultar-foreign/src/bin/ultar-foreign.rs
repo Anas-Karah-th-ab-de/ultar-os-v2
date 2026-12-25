@@ -5,6 +5,7 @@
 //! ultar-foreign --bus PATH --root DIR [--sources DIR:DIR] [--trusted-keys DIR] [--camera-node NODE] [--room FILE] [--log-socket PATH] [--token-file PATH]
 //! ultar-foreign --cell …        (its own cells' stage 1, started by itself)
 //! ultar-foreign --cell-init …   (stage 2)
+//! ultar-foreign --read-picture  (the helper that reads the apps' pictures, `symbol.rs`)
 //! ```
 
 #![forbid(unsafe_code)]
@@ -14,11 +15,16 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use ultar_foreign::cellrun::{stage_one, stage_two, CELL_ARG, CELL_INIT_ARG};
 use ultar_foreign::detect::SOURCES;
-use ultar_foreign::ForeignService;
+use ultar_foreign::{symbol, ForeignService};
 use ultar_service::harden::{Right, RightSet};
 use ultar_svckit::msg::Msg;
 
 fn main() -> ExitCode {
+    // the same program is the helper that reads the apps' pictures, without rights
+    if symbol::HELPER.is_helper() {
+        return symbol::serve();
+    }
+    symbol::HELPER.here();
     let words: Vec<String> = std::env::args().skip(1).collect();
     match words.first().map(String::as_str) {
         Some(CELL_ARG) => return code(stage_one(&words[1..])),

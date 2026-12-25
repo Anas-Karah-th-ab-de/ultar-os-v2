@@ -37,7 +37,8 @@ impl VideoIo for Screen {
         self.tick += 1;
         Some(video::bars(self.tick))
     }
-    fn show(&mut self, p: Picture) {
+    fn show(&mut self, jpeg: Vec<u8>) {
+        let p = video::decode(&jpeg).unwrap();
         assert_eq!((p.width, p.height), video::SIZE);
         *self.shown.lock().unwrap() += 1;
     }
@@ -142,4 +143,34 @@ fn packets_of_another_call_are_ignored_and_no_way_means_no_call() {
     assert!(m.open(&p).is_none());
     let stop = AtomicBool::new(true);
     assert!(!m.find_way(&stop), "stopped before a way answered");
+}
+
+/// A window that keeps what it is given.
+struct Kept(Vec<Vec<u8>>);
+
+impl VideoIo for Kept {
+    fn camera(&mut self, _on: bool) {}
+    fn capture(&mut self) -> Option<Picture> {
+        None
+    }
+    fn show(&mut self, jpeg: Vec<u8>) {
+        self.0.push(jpeg);
+    }
+}
+
+#[test]
+fn a_picture_of_the_other_side_is_handed_on_unread() {
+    let (ours, mut theirs) = pair();
+    let peer = SocketAddr::from(([127, 0, 0, 1], 9));
+    let net = Net::open(None).unwrap();
+    let mut m = Media::new(net, ours, vec![peer], Switches::default());
+    // what breaks a decoder comes in pieces like every picture
+    let sent = [&[0xFF, 0xD8, 0xFF][..], &[7; 3 * video::PIECE]].concat();
+    let mut window = Kept(Vec::new());
+    for piece in video::pieces(1, &sent) {
+        let sealed = theirs.out.seal(&[PICTURE], &piece);
+        let packet = [vec![PICTURE], sealed].concat();
+        m.receive(Route::Direct(peer), &packet, &mut Some(&mut window));
+    }
+    assert_eq!(window.0, [sent]);
 }

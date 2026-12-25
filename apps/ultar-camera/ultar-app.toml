@@ -40,5 +40,7 @@ network     = "none"
 background  = false
 
 [limits]
-memory_mb   = 256
+# A limit, nothing is set aside: 256 MB for the window, the rest for the process that reads the small pictures of the
+# gallery (src/gallery.rs, at most three quarters of it).
+memory_mb   = 512
 cpu         = "foreground"

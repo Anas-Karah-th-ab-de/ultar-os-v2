@@ -383,14 +383,14 @@ from = "apps"
 to = "apps"
 crates = ["apps/ultar-textscan"]
 
-# Hostile input that may ask for endless work or is best kept away from the app's rights is read in a
-# process apart (the app's own program once more, without rights): every picture file in the picture
-# viewer, thumbnails in Files, every document in the PDF reader. One library, no window
-# (docs/technik/apps.md, "Bilder", "PDF").
+# Hostile input that may ask for endless work or is best kept away from a program's rights is read in
+# a process apart (the program itself once more, without rights): picture files, PDF documents, the
+# other side's picture in a call. One library for apps and services, no window (docs/technik/apps.md,
+# "Fremde Dateien").
 [[allow]]
 from = "apps"
-to = "apps"
-crates = ["apps/ultar-apart"]
+to = "system-core"
+crates = ["system/core/ultar-apart"]
 
 # The Code-Werkstatt's tests hand a project it built to the App-Builder's own check (the
 # App-Builder packs and signs what the workshop builds; WERKSTATT-PLAN W3). Test only.

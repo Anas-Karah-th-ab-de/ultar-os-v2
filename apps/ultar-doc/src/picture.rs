@@ -1,12 +1,70 @@
 //! Pictures of a document: PNG and JPEG decoding to the pixel order of the canvas and a small
 //! cache. Other picture formats (GIF, WMF) are kept in the file and saved again unchanged but
 //! shown as a frame with their name.
+//!
+//! A document comes from anywhere, and so do its pictures: a process apart reads them
+//! (`ultar-apart`). One that breaks its reader is a frame like the others; the window and what
+//! was written stay.
 
 use std::collections::HashMap;
+use std::process::ExitCode;
 use std::rc::Rc;
+use std::time::Duration;
+use ultar_apart::{picture, Limits, Lost, Origin, Warm};
 
 /// Most pixels a picture may have (guards memory).
 const MAX_PIXELS: u64 = 40_000_000;
+/// Largest picture file that is read.
+const MAX_FILE: usize = 64 << 20;
+/// Longest work on one picture: the window waits for it.
+const MOST: Duration = Duration::from_secs(10);
+/// Address space of the helper: the file, the largest picture twice, and the program.
+const SPACE: u64 = 512 << 20;
+
+/// The program's helpers that read pictures.
+pub static HELPER: Origin = Origin::new("--read-picture");
+
+/// The helper: what the program does when it was started as one. A question is a picture file.
+pub fn serve() -> ExitCode {
+    let limits = Limits {
+        question: MAX_FILE,
+        space: SPACE,
+        time: MOST * 2,
+    };
+    ultar_apart::serve(&limits, |file| {
+        picture::put(decode(file).map(|d| (d.w, d.h, d.xrgb)))
+    })
+}
+
+/// Reads the pictures of a document, one after the other.
+#[derive(Debug)]
+pub struct Reader(Warm);
+
+impl Default for Reader {
+    fn default() -> Reader {
+        Reader(HELPER.warm())
+    }
+}
+
+impl Reader {
+    /// The picture in `file`; `Ok(None)`: it cannot be shown. An error: it ended its reader, and
+    /// nobody should be given it to read.
+    pub fn read(&mut self, file: &[u8]) -> Result<Option<Decoded>, Lost> {
+        if file.len() > MAX_FILE {
+            return Ok(None);
+        }
+        let most = picture::longest(MAX_PIXELS as usize, 4);
+        match self.0.ask(file, most, MOST, &|| false) {
+            Ok(answer) => {
+                let read = picture::take(answer, 4);
+                Ok(read.map(|(w, h, xrgb)| Decoded { w, h, xrgb }))
+            }
+            // (a system that starts no second process shows the pictures all the same)
+            Err(Lost::Start) => Ok(decode(file)),
+            Err(lost) => Err(lost),
+        }
+    }
+}
 /// Widest a photo is kept for the screen; the file keeps it whole.
 const MAX_SHOWN: usize = 2400;
 
@@ -144,6 +202,7 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
 #[derive(Default)]
 pub struct PictureCache {
     map: HashMap<(usize, usize), Option<Rc<Decoded>>>,
+    reader: Reader,
 }
 
 impl PictureCache {
@@ -152,10 +211,9 @@ impl PictureCache {
         if self.map.len() > 64 {
             self.map.clear();
         }
-        self.map
-            .entry(key)
-            .or_insert_with(|| decode(bytes).map(Rc::new))
-            .clone()
+        let reader = &mut self.reader;
+        let read = || reader.read(bytes).ok().flatten().map(Rc::new);
+        self.map.entry(key).or_insert_with(read).clone()
     }
 }
 
