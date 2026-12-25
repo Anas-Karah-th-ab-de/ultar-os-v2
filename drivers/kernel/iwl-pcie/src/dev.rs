@@ -87,8 +87,8 @@ pub struct Mfp {
     pub on: bool,
     /// Integritäts-Gruppenschlüssel in der Karte (Index 4/5).
     pub igtks: Vec<u8>,
-    /// Eigene SA Query (Kennung, Frist): läuft sie ohne Antwort ab, kennt der Zugangspunkt uns nicht mehr.
-    pub sa_query: Option<([u8; 2], u64)>,
+    /// Ob der Zugangspunkt uns noch kennt (`sa_query.rs`).
+    pub query: crate::sa_query::SaQuery,
 }
 
 /// Funkkanal einer Verbindung.
@@ -417,7 +417,11 @@ impl Wlan {
             let s = format!("eapol out, {} bytes", eth.len() - 14);
             self.note(&s);
         }
-        self.tx(true, &h, &b, flags)
+        self.tx(true, &h, &b, flags)?;
+        if let Some(a) = self.ap.as_mut().filter(|a| protected && a.mfp.on) {
+            a.mfp.query.sent(|| crate::platform().now_ms());
+        }
+        Ok(())
     }
 
     fn text(&self) -> String {
@@ -437,6 +441,9 @@ impl Wlan {
                     t += &format!("offered {he}, not used yet\n");
                 }
                 t += &crate::keys::text(a);
+                if a.mfp.on {
+                    t += &a.mfp.query.text();
+                }
             }
             None if self.hosting.on() => t += &self.host_text(),
             None => t += if self.seen.running { "state scanning\n" } else { "state idle\n" },

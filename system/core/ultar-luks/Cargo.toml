@@ -33,3 +33,7 @@ ultar-slots = { path = "../ultar-slots" }
 ultar-brand = { path = "../ultar-brand" }
 # P3.6: checksum per block of the data segment
 ultar-integritaet = { path = "../ultar-integritaet" }
+
+[dev-dependencies]
+# examples/laufwerk.rs grows the file system in a data partition, as the installer does
+ultar-ext4grow = { path = "../ultar-ext4grow" }

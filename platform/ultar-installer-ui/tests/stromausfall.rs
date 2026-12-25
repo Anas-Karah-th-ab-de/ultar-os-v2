@@ -236,7 +236,7 @@ fn install_cuts(src: &Path, tgt: &Path, w: Wizard) -> (usize, usize, usize) {
 fn whole_disk_old_system_no_system_or_the_complete_new_one() {
     let dir = scratch("strom-ganz");
     let src = medium(&dir);
-    let tgt = target(&dir, 300 * MIB);
+    let tgt = used_target(&dir, 300 * MIB);
     let w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Summary);
     let (u, n, c) = install_cuts(&src, &tgt, w);
     assert!(u > 0 && n > 0 && c > 0, "{u} {n} {c}");
@@ -247,7 +247,7 @@ fn whole_disk_old_system_no_system_or_the_complete_new_one() {
 fn beside_another_system_it_always_keeps_starting() {
     let dir = scratch("strom-neben");
     let src = medium(&dir);
-    let tgt = target(&dir, 600 * MIB);
+    let tgt = used_target(&dir, 600 * MIB);
     let mut w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Disk);
     w.layout.mode = DiskMode::Beside;
     w.replan();
@@ -258,7 +258,7 @@ fn beside_another_system_it_always_keeps_starting() {
 
 /// An installed disk image.
 fn installed(dir: &Path, src: &Path, bytes: u64) -> PathBuf {
-    let tgt = target(dir, bytes);
+    let tgt = used_target(dir, bytes);
     let (confirm, plan) = confirmed(wizard_at(src, vec![disk_info(&tgt, "Disk")], Step::Summary));
     write::execute(&plan, &confirm, &mut |_: u64, _: u64| {}).unwrap();
     tgt
@@ -376,7 +376,7 @@ impl BlockDevice for Pulled {
 fn a_pulled_medium_and_a_failing_disk_are_told_apart_and_leave_no_system() {
     let dir = scratch("strom-fehler");
     let src = medium(&dir);
-    let tgt = target(&dir, 300 * MIB);
+    let tgt = used_target(&dir, 300 * MIB);
     let w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Summary);
     let (confirm, plan) = confirmed(w);
     let mut quiet = |_: u64, _: u64| {};
