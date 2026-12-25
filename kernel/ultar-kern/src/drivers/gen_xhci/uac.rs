@@ -4,7 +4,8 @@
 //!
 //! * At attach the descriptors are read (`ultar_uac::desc`); a class 2.0 card is asked for the
 //!   rates of its clocks (RANGE, `ultar_uac::v2`). One alternate setting for playing and one for
-//!   recording, each with its rate.
+//!   recording, each with its rate. A card that starts muted or at no volume is opened
+//!   (`ultar_uac::units`).
 //! * Opening the node selects the settings, sets the rate where the card has a control for it,
 //!   configures the isochronous endpoints and queues [`TDS`] transfers per direction, one
 //!   service interval each. Closing selects alternate setting 0 again and drops the endpoints.
@@ -47,7 +48,7 @@ pub const KEEP: usize = 64 * 1024;
 #[path = "uac_takt.rs"]
 mod takt;
 pub use takt::position;
-use takt::{clock_ranges, set_rate, Fb};
+use takt::{clock_ranges, open_ways, set_rate, Fb};
 
 /// One running direction of a card.
 struct Dir {
@@ -122,8 +123,10 @@ pub(super) fn attach(
     cd: &[u8],
 ) -> Option<(usize, bool, bool)> {
     let layout = desc::layout_with(cd, |clock| clock_ranges(hc, slot, clock))?;
+    let opened = open_ways(hc, slot, cd, &layout);
     let mut list = CARDS.lock();
     let index = (0..MAX_CARDS).find(|i| list.iter().all(|c| c.index != *i))?;
+    crate::kprintln!("[uac] usb{index}: {opened}");
     if !crate::heap::kernel(|| list.try_reserve(1).is_ok()) {
         return None;
     }

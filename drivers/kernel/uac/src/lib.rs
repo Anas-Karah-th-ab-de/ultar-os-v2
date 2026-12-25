@@ -14,6 +14,7 @@
 //! Audio Data Formats" 1.0 (USB-IF, public). Only PCM (format type I, 16 bit, one or two
 //! channels) is taken. Audio Class 2.0 (protocol 0x20) is read by [`v2`]: the clock entities and
 //! the class requests for their rates (RANGE, CUR); [`desc::layout_with`] chooses over both.
+//! Mute and volume of the card itself, which may stand shut when it is plugged in: [`units`].
 //!
 //! Everything is `no_std` with `alloc`, without `unsafe`.
 #![cfg_attr(not(test), no_std)]
@@ -25,6 +26,7 @@ extern crate alloc;
 pub mod conv;
 pub mod desc;
 pub mod pace;
+pub mod units;
 pub mod v2;
 
 /// The sample rate of the system's sound nodes.
