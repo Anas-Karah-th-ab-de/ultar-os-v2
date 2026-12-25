@@ -7,7 +7,7 @@
 use crate::jobs::{self, Ctx, Request};
 use crate::layout::{size_of, Layout};
 use crate::state::{AppRecord, State};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::foreign::{
     Cameras, Changed, Choices, Failure, Inspect, InspectReply, Install, InstallFrom,
@@ -71,7 +71,7 @@ impl ForeignService {
                 helper,
                 sources,
                 trusted: PathBuf::from(ultar_pkg::TRUSTED_DIR),
-                room: PathBuf::from(crate::memory::ROOM),
+                room: Path::new("/").join(crate::memory::ROOM),
             },
             state,
             busy: false,

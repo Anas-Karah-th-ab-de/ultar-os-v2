@@ -9452,6 +9452,7 @@ dependencies = [
 name = "ultar-calendard"
 version = "0.9.10"
 dependencies = [
+ "getrandom 0.2.17",
  "serde",
  "ultar-bus",
  "ultar-i18n",
@@ -11124,6 +11125,7 @@ name = "ultar-web"
 version = "0.9.10"
 dependencies = [
  "encoding_rs",
+ "getrandom 0.2.17",
  "image",
  "keepass",
  "quick-xml 0.42.0",

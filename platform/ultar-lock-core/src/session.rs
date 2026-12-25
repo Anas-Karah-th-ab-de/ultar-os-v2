@@ -50,12 +50,12 @@ impl LockState {
     /// The session of `left` ended: whoever comes next signs in. Where several people have an
     /// account their cards show at once, one of the others chosen (whoever chose one already
     /// keeps it).
-    pub fn next_person(&mut self, left: &str) {
+    pub fn next_person(&mut self, before: &str) {
         if self.users.len() < 2 || !self.prefs.list_on_login || self.busy() {
             return;
         }
-        if self.user.as_ref().is_none_or(|u| u.name == left) {
-            self.user = self.users.iter().find(|u| u.name != left).cloned();
+        if self.user.as_ref().is_none_or(|u| u.name == before) {
+            self.user = self.users.iter().find(|u| u.name != before).cloned();
         }
         self.show_sign_in();
     }

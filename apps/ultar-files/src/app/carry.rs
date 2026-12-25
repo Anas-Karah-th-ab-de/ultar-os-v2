@@ -74,7 +74,7 @@ impl App {
     }
 
     /// It left the window again.
-    pub fn drag_left(&mut self) {
+    pub fn drag_gone(&mut self) {
         self.ui.handle(Event::PointerLeave);
     }
 

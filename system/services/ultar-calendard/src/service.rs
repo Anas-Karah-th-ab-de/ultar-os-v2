@@ -59,10 +59,8 @@ fn now() -> i64 {
 
 /// An id for an event that no other calendar in the world gives.
 fn new_uid() -> String {
-    use std::io::Read;
     let mut bytes = [0u8; 16];
-    let random = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes));
-    if random.is_err() {
+    if getrandom::getrandom(&mut bytes).is_err() {
         // without random numbers: the time to the nanosecond
         let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         bytes = time.as_nanos().to_be_bytes();

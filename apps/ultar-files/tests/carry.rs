@@ -227,7 +227,7 @@ fn what_leaves_the_window_is_for_another_window_of_files_only() {
     assert!(there(&root, "documents/a.txt") && !there(&root, "downloads/a.txt"));
     // Files itself is
     assert!(to.drag_over(room, &types, true));
-    to.drag_left();
+    to.drag_gone();
     assert!(to.drag_landed(room, &types, true));
     to.drag_data(Some(&data)).unwrap();
     assert!(!there(&root, "documents/a.txt") && there(&root, "downloads/a.txt"));
