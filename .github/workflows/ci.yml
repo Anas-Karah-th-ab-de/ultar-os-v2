@@ -132,6 +132,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I tools/ci/unsafe_liste.py --selbsttest && python3 -I tools/ci/unsafe_liste.py --pruefen
 
+      - name: Every test of the repository belongs to a job (OFFEN-PLAN 7.28)
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/ci/testdeckung.py --selbsttest && python3 -I tools/ci/testdeckung.py
+
       - name: Parts of others have an entry, firmware has its licence text
         if: ${{ !cancelled() }}
         run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && python3 -I tools/ci/paket_sbom.py --selbsttest && bash tools/vm/test-firmware.sh && bash tools/vm/test-ohne-verbund.sh
@@ -200,6 +204,7 @@ jobs:
       vmware: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.vmware }}
       apps_kern: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.apps_kern }}
       fuzz: ${{ steps.choose.outputs.fuzz }}
+      own: ${{ steps.choose.outputs.own }}
       # true: this run builds the image also on GitHub's own computers (Sunday night), see reproducible-image
       fremd: ${{ steps.choose.outputs.fremd }}
       # schnell: a single pull request; voll: a train (offen/zug-…), a pull request labelled ci-voll, everything else
@@ -1295,6 +1300,60 @@ jobs:
         if: success() && steps.bestanden.outputs.treffer != 'true'
         run: bash tools/ci/bestanden.sh merken apps_kern${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
 
+  # What neither the workspace's run (job `test`) nor a gate of tools/kern-test/ci.sh tests, listed in
+  # tools/ci/eigene-kisten.sh: the server (accounts, store, signalling, updates) and its test with the device's client, the
+  # host of the browser engine, the recipes of the runtime packages, the model service without llama.cpp, the transfer of
+  # model packs. No job ran these about 450 tests until 25.12.2026; tools/ci/testdeckung.py (job `gate`) keeps every test
+  # in one of the lists (OFFEN-PLAN 7.28)
+  own-crates:
+    name: Crates outside the workspace (server, browser engine host, package builder, model service)
+    needs: changes
+    if: needs.changes.outputs.own != 'false'
+    runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - name: Files of root left by an earlier run (checkout could not remove them)
+        if: runner.environment == 'self-hosted'
+        run: |
+          # a cancelled job ends its root build (make-linux-runtime.sh) a little later: wait, then unmount what it left
+          for _ in $(seq 60); do grep -q " $PWD/out/" /proc/self/mounts || break; sleep 2; done
+          awk -v d="$PWD/out/" 'index($2, d) == 1 {print $2}' /proc/self/mounts | sort -r | while read -r m; do sudo -n umount "$m" || true; done
+          ! grep -q " $PWD/out/" /proc/self/mounts || { echo "::error::something is still mounted under out/"; exit 1; }
+          [ ! -d out ] || [ -z "$(find out -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] || sudo -n find out -xdev ! -user "$(id -u)" -exec chown -h "$(id -u):$(id -g)" {} +
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential pkg-config
+
+      - name: Rust toolchain
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0
+
+      - name: Cargo cache
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/eigene
+          key: own-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: own-${{ runner.os }}-
+
+      - name: Tests
+        run: bash tools/ci/eigene-kisten.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: own-crates-logs
+          path: out/eigene-kisten
+          retention-days: 14
+          if-no-files-found: ignore
+
   # Coverage-guided fuzzing (PRE-PRODUCTION-REMEDIATION-PLAN 6.1, SECURITY-AUDIT K-10): libFuzzer through cargo-fuzz on
   # the parsers of hostile bytes (tools/fuzz: the kernel's ext4 code, exFAT, NTFS, LVM, the loader's GPT and slot
   # table, the verified start, app packages, network protocols, RAR archives, the system bus's routing step, what USB
@@ -1388,7 +1447,8 @@ jobs:
   result:
     name: CI result
     needs: [gate, changes, sign-chain-staging, test, supply-chain, reproducible, reproducible-image,
-            reproducible-image-compare, design-conformance, static-aarch64, kernel, installer, vmware-input, apps-kern, fuzz]
+            reproducible-image-compare, design-conformance, static-aarch64, kernel, installer, vmware-input, apps-kern, fuzz,
+            own-crates]
     if: always()
     runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5

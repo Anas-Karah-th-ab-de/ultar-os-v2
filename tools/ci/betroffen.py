@@ -34,7 +34,7 @@ WORKFLOW = ".github/workflows/ci.yml"
 
 # the output names; the workflow's jobs read needs.changes.outputs.<name>
 JOBS = ("test", "design", "static", "sign_chain", "supply_chain", "reproducible", "repro_image",
-        "kernel", "installer", "vmware", "apps_kern", "fuzz")
+        "kernel", "installer", "vmware", "apps_kern", "fuzz", "own")
 EVERY = frozenset(JOBS)
 # The system image built once on each of two computers and compared (jobs reproducible-image*; the hosted one builds for 45
 # minutes): in a train only when what one computer cannot judge alone changes - the toolchain, its flags and the build root,
@@ -46,8 +46,8 @@ REPRO_IMAGE = frozenset({"repro_image"})
 CONTENT = EVERY - REPRO_IMAGE
 QEMU = frozenset({"kernel", "installer", "vmware", "apps_kern"})
 # what a change inside a workspace crate can reach: its tests, the UI boards, the static core, the signing chain's
-# programs, the reproducible program build, the image of every QEMU job
-RUST = frozenset({"test", "design", "static", "sign_chain", "reproducible"}) | QEMU
+# programs, the reproducible program build, the image of every QEMU job, the crates outside the workspace that build it
+RUST = frozenset({"test", "design", "static", "sign_chain", "reproducible", "own"}) | QEMU
 
 # (area, patterns, jobs) - first match wins. A pattern ending in "/" is a folder, one with "*" a glob over the
 # whole path ("*" also matches "/"), anything else one file. "@crates" stands for the folders of the workspace
@@ -57,7 +57,8 @@ AREAS = (
     ("workflow", [WORKFLOW, "tools/ci/betroffen.py", "tools/ci/umgebung.sh"], EVERY),
     # the pieces of the jobs, each with its own test in `gate`; what they decide about main's jobs no job can show
     ("ci-tests", ["tools/ci/test-*.sh", "tools/ci/zug_bestanden.py", "tools/ci/letzter_erfolg.py", "tools/ci/stabilitaet.py",
-                  "tools/ci/minuten.py", "tools/ci/binaerdateien.py", "tools/ci/binaerdateien.sha256", "tools/ci/unsafe*", "tools/kern-test/tore_test.py",
+                  "tools/ci/minuten.py", "tools/ci/binaerdateien.py", "tools/ci/binaerdateien.sha256", "tools/ci/unsafe*", "tools/ci/testdeckung.py",
+                  "tools/kern-test/tore_test.py",
                   "tools/kern-test/test-vorbau.sh", "tools/kern-test/gegenprobe.py", "tools/kern-test/gegenproben.toml"], frozenset()),
     ("ci-qemu", ["tools/ci/bestanden.sh", "tools/ci/protokolle.sh", "tools/ci/kern-teile.sh", "tools/ci/nachweise.py",
                  "tools/ci/reste-beenden.sh"], QEMU),
@@ -114,8 +115,10 @@ AREAS = (
     # the Linux area of FOREIGN-APP-KERN (vorbau.sh fremdbereich); write-component.sh in component-e2e.sh; gate has their tests
     ("foreign", ["tools/foreign/"], frozenset({"kernel", "sign_chain"})),
     # recipes: the licence list; apps/ultar-web/tests/engine_choice.rs
-    ("package recipes", ["tools/ultar-paketbau/"], frozenset({"supply_chain", "test"})),
-    ("browser engine", ["external/wpe-host/"], frozenset({"supply_chain"})),
+    ("package recipes", ["tools/ultar-paketbau/"], frozenset({"supply_chain", "test", "own"})),
+    ("browser engine", ["external/wpe-host/"], frozenset({"supply_chain", "own"})),
+    # the server and its test with the device's client; the list of what the job `own` tests
+    ("server", ["server/ultraos-server/", "server/cloud-e2e/", "tools/ci/eigene-kisten.sh"], frozenset({"own"})),
     # its crates host/ and pick/ are workspace members (area crate); tests read their manifest and texts
     ("office", ["external/ibis-office/"], frozenset({"test"})),
     ("werkstatt", ["tools/werkstatt/"], frozenset({"test"})),
@@ -130,7 +133,7 @@ AREAS = (
     ("licence", ["LICENSE"], frozenset({"supply_chain", "vmware"})),
     # run by hand, at a device, in the delivery or in a workflow of their own: no job of this workflow starts or reads them
     # (looked up on 24.12.2026 with `git grep`; the sources of a shipped program never belong here)
-    ("by hand", [".github/CODEOWNERS", "server/ultraos-server/", "server/cloud-e2e/", "tools/ui-e2e/", "tools/ultar-flash/",
+    ("by hand", [".github/CODEOWNERS", "tools/ui-e2e/", "tools/ultar-flash/",
                  "tools/remote/", "tools/ultar-web-br/", "tools/android-fp/", "tools/android-gnss/", "tools/verbund-chaos/",
                  "tools/pc/", "tools/bios-fern/", "tools/audio/", "tools/entwickler/", "tools/helfer/", "tools/npu/", "tools/agent/",
                  "tools/windec/", "tools/doku-bilder/", "tools/face/", "tools/geraet-netz/", "tools/render/", "tools/testinit/",
@@ -141,11 +144,8 @@ AREAS = (
 )
 
 # A change in a crate the fuzz targets build also runs the job `fuzz`, whatever its area: the path dependencies of
-# tools/fuzz (followed through their own), and the kernel sources tools/fuzz/kern/src/lib.rs compiles by #[path].
+# tools/fuzz (followed through their own), and the kernel sources tools/fuzz/kern compiles by #[path] (kernel_includes).
 FUZZ_DIR = "tools/fuzz"
-FUZZ_INCLUDES = ("kernel/ultar-kern/src/ext4.rs", "kernel/ultar-kern/src/ext4/", "kernel/ultar-kern/src/le.rs",
-                 "kernel/ultar-kern/src/drivers/gen_xhci/hid.rs", "kernel/ultar-kern/src/rtnl.rs",
-                 "kernel/ultar-kern/src/genl.rs")
 
 
 # The QEMU jobs that build only a part of the workspace: the packages their script names (`-p <name>`), with the
@@ -159,6 +159,8 @@ PARTIAL_QEMU = {
     "installer": (("tools/kern-test/installer-e2e.sh",), False, ("kernel/ultar-kern/", "kernel/ultar-loader/")),
 }
 SYSTEM_APPS = "tools/vm/system-apps.sh"
+# the crates of tools/ci/eigene-kisten.sh (job `own`): a manifest of their own or a package with other features
+OWN_LIST = "tools/ci/eigene-kisten.sh"
 
 
 def crate_dirs():
@@ -166,8 +168,26 @@ def crate_dirs():
     return sorted({m.rstrip("/") + "/" for m in members}, key=len, reverse=True)
 
 
+def kernel_includes():
+    """The kernel's sources tools/fuzz/kern compiles by #[path], each with the folder of its submodules."""
+    out = set()
+    for source in sorted((ROOT / FUZZ_DIR / "kern/src").glob("*.rs")):
+        text = source.read_text()
+        for m in re.finditer(r'#\[path = "[./]*(kernel/ultar-kern/src[^"]*)"\]', text):
+            if (ROOT / m[1]).is_dir():            # a folder: the modules named in the braces that follow
+                block = text[text.index("{", m.end()):]
+                out |= {f"{m[1]}/{name}.rs" for name in re.findall(r"\bmod (\w+);", block[:block.index("}")])}
+            else:
+                out.add(m[1])
+    for file in map(Path, tuple(out)):
+        folder = file.parent if file.name == "mod.rs" else file.with_suffix("")
+        if (ROOT / folder).is_dir():
+            out.add(folder.as_posix() + "/")
+    return tuple(sorted(out))
+
+
 def fuzzed_dirs():
-    """Folders (ending in "/") of every crate the fuzz targets build, and FUZZ_INCLUDES."""
+    """Folders (ending in "/") of every crate the fuzz targets build, and kernel_includes."""
     seen, todo = set(), [ROOT / FUZZ_DIR]
     while todo:
         folder = todo.pop().resolve()
@@ -179,7 +199,7 @@ def fuzzed_dirs():
         for table in ("dependencies", "build-dependencies"):
             todo += [folder / d["path"] for d in manifest.get(table, {}).values() if isinstance(d, dict) and "path" in d]
         todo += [folder / m for m in manifest.get("workspace", {}).get("members", [])]
-    return tuple(sorted(seen)) + FUZZ_INCLUDES
+    return tuple(sorted(seen)) + kernel_includes()
 
 
 def package_dirs(crates):
@@ -233,10 +253,18 @@ def script_packages(script, with_apps):
     return names
 
 
+def own_crates():
+    """[(manifest or None, package or None)] of OWN_LIST: what the job `own` tests."""
+    lines = re.findall(r"^[a-z][\w-]* +(?:--manifest-path (\S+)/Cargo\.toml|-p ([\w-]+))", (ROOT / OWN_LIST).read_text(), re.M)
+    if not lines:
+        raise LookupError(f"{OWN_LIST}: names nothing")
+    return [(folder or None, name or None) for folder, name in lines]
+
+
 def partial_closures(crates):
-    """{job: folders it builds} for PARTIAL_QEMU; raises on a package that is no workspace member."""
+    """{job: folders it builds} for PARTIAL_QEMU and the job `own`; raises on a package that is no workspace member."""
     dirs = package_dirs(crates)
-    out = {}
+    out = {"own": tuple(sorted(closure([folder or dirs[name] for folder, name in own_crates()])))}
     for job, (scripts, with_apps, extra) in PARTIAL_QEMU.items():
         names = set()
         for script in scripts:
@@ -258,7 +286,7 @@ WORKFLOW_JOBS = {
     "gate": None, "result": None, "sign-chain-staging": "sign_chain", "test": "test", "supply-chain": "supply_chain",
     "reproducible": "reproducible", "reproducible-image": "repro_image", "reproducible-image-compare": "repro_image",
     "design-conformance": "design", "static-aarch64": "static", "kernel-teile": "kernel", "kernel": "kernel",
-    "installer": "installer", "vmware-input": "vmware", "apps-kern": "apps_kern", "fuzz": "fuzz",
+    "installer": "installer", "vmware-input": "vmware", "apps-kern": "apps_kern", "fuzz": "fuzz", "own-crates": "own",
 }
 
 
@@ -487,6 +515,8 @@ CASES = (
     ("reproducibility check", ["tools/ci/reproduzierbar.sh"], {"reproducible", "repro_image"}),
     ("partition table of the images", ["tools/kern-test/gptimg.py"], QEMU | {"sign_chain", "reproducible"}),
     ("signing service", ["server/ultar-signd/src/main.rs"], {"sign_chain"}),
+    ("server and its test", ["server/ultraos-server/src/main.rs", "server/cloud-e2e/Cargo.lock"], {"own"}),
+    ("host of the browser engine", ["external/wpe-host/src/host.rs"], {"supply_chain", "own"}),
     ("crate inside tools/kern-test", ["tools/kern-test/ab-agent/src/main.rs"], RUST),
     ("unknown folder", ["neu/x.txt"], EVERY),
     ("font of the image", ["assets/fonts/x.ttf"], RUST | {"supply_chain"}),
@@ -502,6 +532,7 @@ CASES = (
     ("fuzzed kernel driver", ["drivers/kernel/exfat/src/lib.rs"], QEMU | {"test", "reproducible", "fuzz"}),
     ("fuzzed crate", ["system/core/ultar-verity/src/area.rs"], RUST | {"fuzz"}),
     ("kernel ext4 (compiled by the fuzzer)", ["kernel/ultar-kern/src/ext4/spool.rs"], QEMU | {"test", "reproducible", "fuzz"}),
+    ("kernel rules tested on the host", ["kernel/ultar-kern/src/isolation/userns.rs"], QEMU | {"test", "reproducible", "fuzz"}),
     ("loader", ["kernel/ultar-loader/src/disk.rs"], QEMU | {"test", "reproducible", "fuzz"}),
     ("kernel driver not fuzzed", ["drivers/kernel/iommu/src/lib.rs"], QEMU | {"test", "reproducible"}),
     ("README in a fuzzed crate", ["drivers/kernel/ntfs/testdata/README.md"], set()),
@@ -537,9 +568,10 @@ MANIFEST_CASES = (
 # With the partial QEMU jobs (PARTIAL_QEMU): a crate only the phone or the office build runs neither the app job nor
 # the installer; a system app runs the app job, not the installer; what every image starts runs both.
 PARTIAL_CASES = (
-    ("phone-only app (doc)", ["apps/ultar-doc/src/lib.rs"], RUST - {"apps_kern", "installer"}),
-    ("system app (editor)", ["apps/ultar-editor/src/lib.rs"], RUST - {"installer"}),
-    ("init (every image)", ["system/core/ultar-init/src/main.rs"], RUST),
+    ("phone-only app (doc)", ["apps/ultar-doc/src/lib.rs"], RUST - {"apps_kern", "installer", "own"}),
+    ("system app (editor)", ["apps/ultar-editor/src/lib.rs"], RUST - {"installer", "own"}),
+    ("browser (its engine is outside)", ["apps/ultar-web/src/ipc/mod.rs"], RUST - {"installer"}),
+    ("init (every image)", ["system/core/ultar-init/src/main.rs"], RUST - {"own"}),
     ("kernel stays whole", ["kernel/ultar-kern/src/main.rs"], QEMU | {"test", "reproducible"}),
     ("QEMU script stays whole", ["tools/kern-test/apps-e2e.sh"], QEMU | {"sign_chain"}),
 )
@@ -564,7 +596,7 @@ def selftest(crates, fuzzed):
         print(f"FAIL  partial QEMU jobs: {type(e).__name__}: {e}")
         return 1
     for job, dirs in partial.items():             # what the scripts build is there and is a real part
-        script = " and ".join(PARTIAL_QEMU[job][0])
+        script = " and ".join(PARTIAL_QEMU[job][0]) if job in PARTIAL_QEMU else OWN_LIST
         if not any(d.startswith(("apps/", "system/", "platform/")) for d in dirs):
             bad += 1
             print(f"FAIL  {job}: {script} builds no crate the table knows")

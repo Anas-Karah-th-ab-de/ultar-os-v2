@@ -31,11 +31,12 @@ NAMES = {
     "vmware": "VMware disk",
     "apps_kern": "Every system app",
     "fuzz": "Fuzzing",
+    "own": "Crates outside the workspace",
 }
 # Jobs that main does not start again after a train. Not the QEMU jobs: they do start on main and take the train's
 # result in their own first step (bestanden.sh) - release-tor.py wants to see the job `Ultar kernel in QEMU` succeed in
 # the main run itself. Not supply_chain: its answer (advisories) also changes without a change of the tree.
-ZUG_JOBS = ("test", "design", "static", "sign_chain", "reproducible", "repro_image", "fuzz")
+ZUG_JOBS = ("test", "design", "static", "sign_chain", "reproducible", "repro_image", "fuzz", "own")
 
 
 def frage(pfad):

@@ -8,7 +8,8 @@
 #   testlauf.sh [cargo test argument…]      e.g. --locked --workspace --exclude ultar-shell
 #   testlauf.sh --selbsttest                the rules with stand-in programs
 # TEST_NEBEN: programs at once (a third of the processors, at least 1); TEST_FRIST: seconds one may take (900).
-# Protocols: out/testlauf/<number>-<program>.log; the job's log gets one line per program, the whole text of a red one.
+# Protocols: out/testlauf/<number>-<program>.log (TESTLAUF_ORT: another folder); the job's log gets one line per program, the
+# whole text of a red one.
 # Documentation tests run in the foreground as always. Exit 1 when cargo or a program failed.
 set -uo pipefail
 
@@ -56,7 +57,7 @@ sammeln() { # <folder> <code of cargo>
     if timeout -k 20 "${TEST_FRIST:-900}" bash "$d/$n.los" > "$d/$n.log" 2>&1 < /dev/null; then
       allein=$((allein + 1)); echo "ok    $(zeile "$n" "$d"), only alone"
       grep -aE "^test .*FAILED|panicked at|stopped after" "$d/$n.nebeneinander.log" | head -8 | sed 's/^/      /'
-      echo "::warning title=Test nur allein grün::${n#*-} failed beside other test programs and passed alone (out/testlauf/$n.nebeneinander.log)"
+      echo "::warning title=Test nur allein grün::${n#*-} failed beside other test programs and passed alone (${d#"$PWD"/}/$n.nebeneinander.log)"
     else
       rot=$((rot + 1)); echo "FAIL  ${n#*-}"; tail -n 400 "$d/$n.log"; echo "::error title=Test rot::${n#*-}"
     fi
@@ -97,7 +98,7 @@ PROGRAMM
 [ "${1:-}" != --selbsttest ] || { selbsttest; exit; }
 
 cpus=$(nproc); neben=${TEST_NEBEN:-$(( cpus / 3 > 0 ? cpus / 3 : 1 ))}
-d=$PWD/out/testlauf; rm -rf "$d"; mkdir -p "$d"
+d=${TESTLAUF_ORT:-$PWD/out/testlauf}; rm -rf "$d"; mkdir -p "$d"
 ziel=$(rustc -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')
 echo "testlauf: $neben programs at once, $cpus processors"
 rc=0

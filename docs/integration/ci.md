@@ -21,6 +21,7 @@ in der Nacht.
 | Zusammenzählen der Kern-Teile, Protokolle, Ergebnis-Cache | `tools/ci/kern-teile.sh`, `protokolle.sh`, `bestanden.sh` |
 | Netzausfall und Werkzeuge, falscher Rechner | `tools/ci/umgebung.sh`, `bau-rechner.sh`, `tools/kern-test/runner-prep.sh` |
 | Testprogramme und Fuzz-Ziele nebeneinander | `tools/ci/testlauf.sh`, `tools/fuzz/run.sh` |
+| Kein Test ohne Lauf: Wächter, Kisten außerhalb des Arbeitsbereichs (Job `own-crates`) | `tools/ci/testdeckung.py`, `tools/ci/eigene-kisten.sh` |
 
 Jede geänderte Datei fällt in den ersten passenden Bereich; der Bereich nennt die Jobs, die eine Änderung dort sehen
 können. `gate` (Format, `ultar-check all`, `doku-check`, Veröffentlichungssperre) läuft immer und steht nicht in der Tabelle.
@@ -36,7 +37,8 @@ können. `gate` (Format, `ultar-check all`, `doku-check`, Veröffentlichungssper
 | Design, Schriften | übriges `design/`, `assets/` | wie „Crate“; `assets/` dazu supply-chain |
 | Doku | `docs/`, jede `*.md`, `tools/release/site/`, `tools/release/site-src/`, `tools/doku-check.py`, `.gitignore`, `.github/dependabot.yml`, andere Workflows | keiner |
 | Regeln | `tools/ultar-check/`, `tools/check-baseline.toml`, `tools/check-layers.toml`, `tools/budgets.toml` | test, static |
-| Lieferkette | `deny.toml`, `tools/ci/laufzeit_sbom.py`, `external/wpe-host/`; `tools/ultar-paketbau/` | supply-chain; dazu test |
+| Lieferkette | `deny.toml`, `tools/ci/laufzeit_sbom.py`; `external/wpe-host/`; `tools/ultar-paketbau/` | supply-chain; dazu own-crates; dazu test, own-crates |
+| Server | `server/ultraos-server/`, `server/cloud-e2e/`, `tools/ci/eigene-kisten.sh` | own-crates |
 | Lizenztexte | `tools/ci/lieferkette.py`, `tools/ci/fremdbestandteile.toml`; `LICENSE` | supply-chain, vmware, reproducible; supply-chain, vmware |
 | Reproduzierbar | `tools/ci/reproduzierbar.sh`, `tools/ci/bau-wurzel.sh` | reproducible, repro_image |
 | Abbild-Werkzeug | `tools/kern-test/gptimg.py` | QEMU-Gruppe, sign-chain-staging, reproducible |
@@ -44,7 +46,7 @@ können. `gate` (Format, `ultar-check all`, `doku-check`, Veröffentlichungssper
 | Angriffstest | `tools/angriffstest/` (Vergleich mit Ubuntu, Prompt; eigener Workflow `vergleich.yml`, `docs/integration/angriffstest.md`) | keiner |
 | Design-Werkzeug | `tools/design-conformance/` | design |
 | Signierdienst | `server/ultar-signd/` | sign-chain-staging |
-| Crate | Ordner eines Workspace-Mitglieds (`Cargo.toml` `members`) | test, design, static, sign-chain-staging, reproducible, QEMU-Gruppe; dazu supply-chain bei dessen `Cargo.toml`, repro_image bei dessen `build.rs` |
+| Crate | Ordner eines Workspace-Mitglieds (`Cargo.toml` `members`) | test, design, static, sign-chain-staging, reproducible, QEMU-Gruppe, own-crates (nur was seine Kisten bauen); dazu supply-chain bei dessen `Cargo.toml`, repro_image bei dessen `build.rs` |
 | Kern | `kernel/`, `drivers/`, `scripts/build-kern.sh`, `scripts/build-loader.sh` | QEMU-Gruppe, test, reproducible |
 | Kern-Test | `tools/kern-test/` (ohne `ab-agent`, das ist ein Crate) | QEMU-Gruppe, sign-chain-staging |
 | VM, Wörterbücher, Schriftpakete, BusyBox, Modelle | `tools/vm/` · `tools/rechtschreibung/` · `scripts/font-packs.sh`, `scripts/locale-packs.sh` · `scripts/static-busybox.sh` · `ocr/` | QEMU-Gruppe, test, sign-chain-staging, reproducible (die kleineren davon nur ihr Teil) |
@@ -155,6 +157,21 @@ gh variable set ULTAR_KLEIN_RUNNER --body '["self-hosted","ultar-klein"]'     # 
 (`CARGO_TARGET_<Ziel>_RUNNER`), das es im Hintergrund laufen lässt: ein Programm je drei Prozessoren zugleich, mit Ordner und Umgebung wie immer. Ein rotes läuft
 danach einmal allein, so wie früher jedes lief; scheitert es dort, ist der Job rot, sonst steht es als Warnung da. Doku-Tests laufen wie bisher.
 Die Fuzz-Ziele laufen ebenso nebeneinander, jedes mit seiner vollen Zeit.
+
+### Kein Test ohne Lauf (seit 25.12.2026)
+
+Rund 500 Tests standen im Repository und liefen in keinem Job: `drivers/kernel/{exfat,ntfs,iwl-pcie}` (22; die Liste im Tor KISTEN
+war von Hand geführt), Tests in den Quellen des Kerns (18; der Kern wird für die Firmware gebaut und hat keine eigenen Testläufe,
+zwei ließen sich nicht einmal übersetzen), `server/ultraos-server` (338), `server/cloud-e2e` (26; die Sperrdatei passte nicht mehr),
+`external/wpe-host` (49), `tools/ultar-paketbau` (13), `ultar-llm` (30) und `ultar-modelpack` mit dem Merkmal `net` (3).
+
+- Das Tor KISTEN nimmt jeden Ordner unter `drivers/kernel`.
+- `tools/fuzz/kern` nimmt Kernquellen mit eigenen Tests unverändert auf (`devices.rs`); der Job `fuzz` fährt sie.
+- Den Rest fährt der Job `own-crates` mit `tools/ci/eigene-kisten.sh`, wenn eine Änderung seine Kisten oder ihre
+  Pfad-Abhängigkeiten trifft, und nachts.
+- `tools/ci/testdeckung.py` (Job `gate`) ordnet jeden `#[test]` einem Lauf zu und ist rot, wenn einer übrig bleibt, auch bei
+  `--exclude` und bei Merkmalen, die kein Lauf einschaltet. Mit `#[ignore]` abgeschaltete Tests (21, alle mit Grund: Netz, root,
+  Messung, Dauer) zählen nicht dazu.
 
 ### Minutenverbrauch und eigene Bau-Runner (PROD-1, 23.12.2026)
 
