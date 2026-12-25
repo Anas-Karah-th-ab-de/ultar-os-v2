@@ -3517,6 +3517,20 @@ test = "apps/ultar-web/tests/local.rs (a_page_at_home_that_leads_out_of_it_is_st
 boards = "BrowserLocalOutside:1"
 note = "Entwurf Welle 4"
 
+[action."browser.refused.back"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/certificate.rs (leave_refused)"
+test = "apps/ultar-web/tests/certificate.rs (back_leads_to_the_page_before_and_has_the_keyboard, without_a_page_before_it_back_leads_to_the_start_page)"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1"
+note = "Entwurf Welle 4; no button opens the page all the same"
+
+[action."browser.local.address"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/certificate.rs (open_address)"
+test = "apps/ultar-web/tests/certificate.rs (a_device_at_home_that_was_opened_by_its_name_is_opened_at_its_address)"
+boards = "BrowserCertificateHome:1"
+note = "Entwurf Welle 4"
+
 [action."browser.local.keep"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/home.rs (keep_home)"
