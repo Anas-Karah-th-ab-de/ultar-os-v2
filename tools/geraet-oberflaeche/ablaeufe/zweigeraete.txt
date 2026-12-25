@@ -399,6 +399,7 @@ ziel b
 root rm -f /data/ultar/areas/downloads/Karte*.bin
 ziel a
 merke summe ([0-9a-f]{64}) :: sha256sum /data/ultar/areas/documents/Zweigeraete/Karte.bin
+neu
 app files files://documents/Zweigeraete
 warte Karte.bin :: 60
 rechts Karte.bin
