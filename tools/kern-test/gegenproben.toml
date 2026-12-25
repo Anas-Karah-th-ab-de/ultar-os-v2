@@ -103,6 +103,17 @@ neu = 'if !admin && cred.euid() == u32::MAX && !cell_owns(path) {'
 rot = 'FAIL  RECHTETEST: ALLES OK'
 
 [[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a folder below a missing one is made in memory: it is gone with what is in it, and nobody is told"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = """    if let Err(e) = folder_of(&loc.host) {
+        return e;
+    }
+    if crate::perm::may_create(&loc.host).is_err() {"""
+neu = """    if crate::perm::may_create(&loc.host).is_err() {"""
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
 tor = ["KPTI"]
 fehler = "a data page of the user view of the kernel can be executed"
 datei = "kernel/ultar-kern/src/kpti.rs"
@@ -841,6 +852,30 @@ neu = """    if !INIT_WAIT.is_zero() {
     }
     match client.call(&InitPower { action }, INIT_WAIT) {"""
 rot = 'DIENSTE: FEHLER'
+
+[[probe]]
+tor = ["DIENSTE"]
+fehler = "the kernel counts the load of the first processor only"
+datei = "kernel/ultar-kern/src/apic.rs"
+alt = 'CORE_TIME[crate::percpu::id() % CORE_TIME.len()][usize::from(busy)].fetch_add(weight, Ordering::Relaxed);'
+neu = 'if crate::percpu::id() == 0 { CORE_TIME[0][usize::from(busy)].fetch_add(weight, Ordering::Relaxed); }'
+rot = 'FEHLER task service: load of the processors'
+
+[[probe]]
+tor = ["DIENSTE"]
+fehler = "the load of all processors together is that of the first one"
+datei = "kernel/ultar-kern/src/procfs.rs"
+alt = 'core.map_or_else(crate::apic::cpu_times, |c| crate::apic::core_times(c as usize))'
+neu = 'crate::apic::core_times(core.unwrap_or(0) as usize)'
+rot = 'FEHLER task service: load of all together'
+
+[[probe]]
+tor = ["DIENSTE"]
+fehler = "a service that nobody needs never goes to rest"
+datei = "rootfs/etc/ultar/services/mediad.toml"
+alt = 'idle_stop = 60'
+neu = '# (no idle_stop)'
+rot = 'DIENSTE: FEHLER services at rest'
 
 [[probe]]
 tor = ["TELEFON"]
