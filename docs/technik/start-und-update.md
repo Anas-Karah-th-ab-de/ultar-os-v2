@@ -97,7 +97,7 @@ Prüfgerät ein, ein ESP32-S3 (`tools/bios-fern/pruefgeraet`). Sein USB steckt i
 | `J <bild.jpg>`, `J 0` | Bild vor die Linse (`tools/bios-fern/bild.py` macht es aus Text, Ziffern oder einem Foto); Testbild mit laufender Nummer |
 | `BT AN`, `BT AUS`, `BT WEG` | LE-Tastatur mit Maus: an, aus, ohne Abschied verstummt |
 | `BT ART tastatur\|einfach`, `BT PIN <zahl>`, `BT VERGISS`, `BT STAND`, `BT T …` | koppeln mit Zahl oder nur mit Rückfrage; Kopplungen löschen; Stand; tippen wie oben |
-| `BT ADRESSE fest\|privat` | immer dieselbe Adresse; alle zehn Sekunden eine andere, die nur ein gekoppelter Rechner auflösen kann |
+| `BT ADRESSE fest\|privat` | immer dieselbe Adresse; gekoppelt alle zehn Sekunden eine andere, die nur ein gekoppelter Rechner auflösen kann |
 | `TON STAND`, `TON HZ <20-7000>` | was im Headset ankommt (Pegel, Höhe, Aussetzer) und ob jemand aufnimmt; Höhe des Tons, den sein Mikrofon liefert |
 | `WLAN NETZ <kennwort\|-> <name>`, `WLAN AN`, `WLAN AUS` | eigener Zugangspunkt (2,4 GHz, 802.11n) mit DHCP, DNS und Seiten; `-`: ohne Kennwort |
 | `WLAN ART wpa2\|wpa3\|gemischt`, `KANAL <1-13> [40]`, `PUNKT <0-9>`, `LEISTUNG <2-20>` | Schutz; Kanal und Breite; andere Kennung (BSSID); dBm |

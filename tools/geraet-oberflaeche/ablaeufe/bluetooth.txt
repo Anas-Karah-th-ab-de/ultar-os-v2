@@ -125,7 +125,6 @@ foto rechtsklick
 esp BT K esc
 == privat Die Tastatur wechselt alle zehn Sekunden ihre Adresse und bleibt doch dasselbe Gerät
 # (so werben viele neuere Tastaturen, Mäuse und Handys; das Prüfgerät zählt mit, unter wie vielen Adressen es nacheinander verbunden war)
-# Es fängt erst zu werben an, wenn die Suche läuft: So gilt seine erste Adresse noch, wenn der Klick kommt (sie wechselt alle zehn Sekunden).
 anmelden
 esp BT AUS
 esp BT VERGISS
