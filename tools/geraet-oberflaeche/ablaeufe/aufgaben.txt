@@ -9,18 +9,18 @@ app tasks
 warte =Leistung :: 60
 klick =Leistung
 warte Prozessoren :: 60
+merke kerne (\d+) Prozessoren
+root? ^so viele wie das Gerät hat$ :: [ "$(grep -c ^processor /proc/cpuinfo)" = "{kerne}" ] && echo so viele wie das Gerät hat
+pause 10
+# zwanzig Sekunden Last auf allen Kernen und auf der Platte: die Anzeige muss sie zeigen, danach steht sie in den Kurven
+root n=$(grep -c ^processor /proc/cpuinfo); (for i in $(seq $n); do (yes >/dev/null & p=$!; sleep 20; kill $p) & done; dd if=/dev/zero of=/data/ultar/last.bin bs=1M count=300; sync; rm -f /data/ultar/last.bin; wait) >/dev/null 2>&1 </dev/null &
+pause 8
+merke last Prozessor\s+(\d+)
+root? ^Last gesehen$ :: [ {last} -ge 80 ] && echo Last gesehen || echo "nur {last} %"
 pause 20
-# zwölf Sekunden Last auf allen Kernen und auf der Platte: der Höchstwert muss sie zeigen
-root n=$(grep -c ^processor /proc/cpuinfo); for i in $(seq $n); do (yes >/dev/null & p=$!; sleep 12; kill $p) & done; dd if=/dev/zero of=/data/ultar/last.bin bs=1M count=300 2>/dev/null; sync; wait; rm -f /data/ultar/last.bin
-pause 4
+merke ruhe Prozessor\s+(\d+)
+root? ^wieder ruhig$ :: [ {ruhe} -lt {last} ] && echo wieder ruhig || echo "{last} % und danach {ruhe} %"
 foto kurven
-lies
-merke most in den letzten zwei Minuten h.chstens (\d+)
-root? ^Last gesehen$ :: [ {most} -ge 60 ] && echo Last gesehen || echo "hoechstens {most} %"
-klick Prozessoren
-pause 5
-foto kerne
-lies
 klick =Prozesse
 warte Gehört zu :: 30
 pause 3
