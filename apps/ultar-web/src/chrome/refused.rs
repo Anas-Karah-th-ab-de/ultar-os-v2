@@ -13,7 +13,7 @@ use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{BarEdge, Button, ButtonVariant, Card, EmptyState, Label};
 
-/// How wide the reason stands when it takes several lines.
+/// How wide the reason stands when it takes several lines, and the window has the room.
 const TEXT_WIDTH: f32 = 560.0;
 
 /// What the card offers.
@@ -54,6 +54,20 @@ pub(super) struct Buttons {
     pub(super) leave: Option<NodeId>,
     /// What else it offers.
     pub(super) open: Option<NodeId>,
+    /// The reason that takes several lines, and how wide it stands.
+    says: Option<(NodeId, f32)>,
+}
+
+impl Buttons {
+    /// The reason stands there whole, however narrow the window is.
+    pub(super) fn fit(&mut self, ui: &mut Ui) -> Result<(), UiError> {
+        let wide = TEXT_WIDTH.min(ui.size().w);
+        if let Some((says, stands)) = self.says.as_mut().filter(|(_, stands)| *stands != wide) {
+            *stands = wide;
+            ui.set_sizing(*says, Sizing::width(wide))?;
+        }
+        Ok(())
+    }
 }
 
 /// The day of `moment` (seconds since 1970) as the person writes it.
@@ -100,7 +114,7 @@ fn add_certificate(
     device: Option<Device>,
 ) -> Result<Buttons, UiError> {
     let says = EmptyState::new(IconId::Warning, title).message(reason);
-    let says = ui.add_sized(place, says, Sizing::width(TEXT_WIDTH))?;
+    let says = ui.add(place, says)?;
     let row = Flex::row().gap(Space::S8).main(MainAlign::Center);
     let row = ui.add(says, row)?;
     let back = Button::new(Label::key("web.back")).variant(ButtonVariant::Primary);
@@ -109,7 +123,8 @@ fn add_certificate(
         Some(Device::Named(_)) => Some(ui.add(row, Button::new(Label::key("web.cert.address")))?),
         Some(Device::Changed) | None => None,
     };
-    Ok(Buttons { leave, open })
+    let says = Some((says, 0.0));
+    Ok(Buttons { leave, open, says })
 }
 
 /// The card.

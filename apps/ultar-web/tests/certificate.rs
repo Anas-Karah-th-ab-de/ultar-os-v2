@@ -13,7 +13,7 @@ use ultar_ui::widgets::Label;
 use ultar_ui::Lang;
 use ultar_web::app::{Browser, SystemAnswer};
 use ultar_web::chrome::Act;
-use ultar_web::engine::certificate::Flaw;
+use ultar_web::engine::certificate::{BadCertificate, Flaw};
 use ultar_web::engine::test_engine::{Recorded, TestEngine};
 use ultar_web::engine::EngineEvent;
 use ultar_web::model::tabs::Tab;
@@ -169,9 +169,17 @@ fn reload_asks_the_site_again() {
 #[test]
 fn a_late_word_about_the_site_before_is_not_about_this_one() {
     let mut b = browser(Lang::De, ThemeKind::Light);
-    let field = b.chrome().address;
-    b.open_typed(&bad("b.example", 1), field).unwrap();
-    b.open_typed("https://c.example/", field).unwrap();
+    open(&mut b, "https://c.example/");
+    let certificate = BadCertificate {
+        faults: 1,
+        ..BadCertificate::default()
+    };
+    let (tab, url) = (front(&b).engine, bad("b.example", 1));
+    b.engine_mut().report(EngineEvent::BadCertificate {
+        tab,
+        url,
+        certificate,
+    });
     b.pump(None).unwrap();
     let tab = front(&b);
     assert_eq!((tab.url.as_str(), tab.refused), ("https://c.example/", None));
@@ -257,18 +265,26 @@ fn a_device_at_home_that_was_opened_by_its_name_is_opened_at_its_address() {
     }
 }
 
-/// The card is whole on a phone, too.
+/// The card is whole in a narrow window, too, and in one that becomes narrow under it. (The field
+/// of the address shows a part of a long one, as everywhere.)
 #[test]
 fn the_card_fits_a_narrow_window() {
-    for lang in LANGS {
+    let narrow = ultar_ui::Size::new(360.0, 640.0);
+    for (lang, later) in LANGS.into_iter().flat_map(|l| [(l, false), (l, true)]) {
         let mut b = browser(lang, ThemeKind::Light);
-        b.ui_mut().set_size(ultar_ui::Size::new(360.0, 640.0)).unwrap();
+        if !later {
+            b.ui_mut().set_size(narrow).unwrap();
+        }
         refused(&mut b, "ein-ziemlich-langer-name.example", 0b1000);
+        // (as the window does when the compositor gives it another size)
+        b.ui_mut().set_size(narrow).unwrap();
+        b.refresh().unwrap();
+        let mut cut = cut(&mut b, &format!("f1-zertifikat-schmal-{}", lang.code()));
+        cut.retain(|c| !c.contains("https://"));
+        assert!(cut.is_empty(), "{lang:?} {later}: {cut:?}");
         let back = b.chrome().node(Act::LeaveRefused).unwrap();
-        b.ui_mut().layout();
         let back = b.ui().rect(back).unwrap();
         assert!(back.x >= 0.0 && back.right() <= 360.0 && back.bottom() <= 640.0);
-        nothing_cut(&mut b, &format!("f1-zertifikat-schmal-{}", lang.code()));
     }
 }
 

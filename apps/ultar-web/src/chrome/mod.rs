@@ -440,7 +440,7 @@ impl Chrome {
         if view.protection != self.built.protection {
             self.show_protection(ui, view)?;
         }
-        Ok(())
+        self.built.card.fit(ui)
     }
 
     /// Reload and stop share one place: while loading the button is "Stop loading".
