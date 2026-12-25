@@ -180,8 +180,7 @@ impl Printing {
         let name = self.paper.as_ref().map_or("", |p| p.name.as_str());
         let what = match self.pages {
             Some(n) => {
-                let n = i64::try_from(n).unwrap_or(i64::MAX);
-                Label::key_with("print.what", &[("name", name)]).count("count", n)
+                Label::key_with("print.what", &[("name", name)]).count("count", i64::from(n))
             }
             None if self.making.is_some() => key("print.making"),
             None => Label::data(name),
