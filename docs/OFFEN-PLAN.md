@@ -58,7 +58,6 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 1.5 | Der Bildschirmleser liest Fenster, Felder, Listen, Fragen und den Sperrbildschirm vor und spricht Arabisch, Deutsch und Englisch; er wird in den Einstellungen, in der Einrichtung und mit Super+Alt+S geschaltet. Emoji sind farbig, auch in Webseiten. Es fehlt der Lauf am Gerät (hören, ob er spricht). | niedrig | QEMU | Gerät |
 | 1.6 | Mehrere Personen an einem Gerät: jede hat eigene Dateien, App-Daten, Einstellungen, Mitteilungen und Kontakte; Wechseln, Abmelden und eine zweite Person anlegen gehen. Das Aufräumen alter Downloads und des Papierkorbs wirkt jetzt und trifft nur die Person, die vorn ist. Noch am Gerät zu prüfen: vor der Anmeldung startet keine App mehr, ein Konto entfernen mit „Dateien behalten“, Stromausfall beim Wechsel. | mittel | Gerät | Gerät |
 | 1.9 | Angeheftete Apps, Anordnung am Handy und der Bildschirmleser sind gebaut; große Schrift, hoher Kontrast und weniger Bewegung wirken sofort in jedem Fenster, am Handy auch in der Hülle. Es fehlt der Lauf am Gerät. | niedrig | Linux | Gerät |
-| 1.12 | Endet eine App beim Start oder stürzt sie ab, sagt der Schreibtisch es dir mit „Erneut öffnen“; bisher blieb er einfach leer. | niedrig | in Arbeit | – |
 
 ### 2. Store und Programme anderer Systeme
 
@@ -78,6 +77,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 2.21a | Der Store bietet am Gerät die Bausteine für Linux- (253 MiB), Windows- (659 MiB) und Android-Programme (887 MiB) an. Einen Baustein dort wirklich einbauen fehlt noch (`sh geraet-bausteine.sh foreign.linux-programs`). | niedrig | Gerät | Gerät |
 | 2.22 | Windows-Programme, die eine feste Adresse über 4 GiB verlangen, starten noch nicht. | niedrig | in Arbeit | – |
 | 2.23 | Eine Android-App übersetzt ihr Startabbild bei jedem Start neu (rund 25 s); es gehört fertig in den Baustein. Im Fenstertitel steht der Paketname statt des App-Namens. | niedrig | in Arbeit | – |
+| 2.24 | Das Zeitfenster für automatische Updates gilt in Weltzeit, die Einstellung sagt es nicht: Wer 02:00 einträgt, bekommt in Deutschland 03:00 oder 04:00. Es soll die Ortszeit des Geräts gelten. | niedrig | in Arbeit | – |
 
 ### 3. Kern
 
@@ -302,6 +302,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | B33 | Aufgabe | Unabhängige Prüfung beauftragen |
 | B35 | Aufgabe | Die nächste Ausgabe aus `main` ausliefern und dem Helfer ein Modellpaket für Kunden beilegen: Drei Aussagen der Webseite stimmen erst damit |
 | B36 | Frage | Welche der seit dem 24.12.2026 gebauten Zusatzfunktionen sagt Release 1 zu (Android 3.22, Zugangspunkt 8.1, Verbund-Anrufe 6.8, Übergabe 6.12 und weitere)? |
+| B37 | Aufgabe | In der Git-Geschichte steht ein Kennwort aus einem WLAN-Prüffall (N-148). War es das eines echten Netzes, dort ändern |
 
 ## Umfang von Release 1
 
