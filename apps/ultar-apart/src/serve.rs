@@ -40,9 +40,16 @@ fn shed(space: u64) -> bool {
         return false;
     }
     let _ = ultar_sys::cell::kill_with_parent();
-    let _ = ultar_sys::set_limit(Resource::Core, 0, 0);
-    let _ = ultar_sys::set_limit(Resource::AddressSpace, space, space);
+    narrow(Resource::Core, 0);
+    narrow(Resource::AddressSpace, space);
     true
+}
+
+/// Takes at most `most` of `resource` from now on; what is less already stays (a process with
+/// every right could raise it again).
+fn narrow(resource: Resource, most: u64) {
+    let now = ultar_sys::limit(resource).map_or(u64::MAX, |(soft, _)| soft);
+    let _ = ultar_sys::set_limit(resource, most.min(now), most.min(now));
 }
 
 /// The last step, once the socket is held: no file can be opened any more, and none gets longer
@@ -51,8 +58,8 @@ fn shed(space: u64) -> bool {
 /// the memory ever not.)
 fn close_files(answer: &File) {
     let long = answer.metadata().map_or(0, |m| m.len());
-    let _ = ultar_sys::set_limit(Resource::FileSize, long + 1, long + 1);
-    let _ = ultar_sys::set_limit(Resource::OpenFiles, 0, 0);
+    narrow(Resource::FileSize, long + 1);
+    narrow(Resource::OpenFiles, 0);
 }
 
 /// Ends the process when one question takes longer than `most`: the app may be gone, or not
