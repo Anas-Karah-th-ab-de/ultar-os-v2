@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """bedienen.py <ablauf.txt> [marke ...]: bedient ein Ultar-Gerät (oder die Probe-VM) über den Entwicklerzugang nach einer Liste von Schritten.
-Text auf dem Bildschirm findet die Texterkennung des Geräts selbst (`lesen`: x y b h sicher text). Umgebung: GUI_ZIEL, GUI_PORT (2222), GUI_KEY, GUI_AUS.
+Text auf dem Bildschirm findet die Texterkennung des Geräts selbst (`lesen`: x y b h sicher text); antwortet sie nicht oder ist GUI_LESEN=tesseract
+gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222), GUI_KEY, GUI_AUS, GUI_KENNWORT (Datei mit dem Kennwort des Prüfkontos).
 
   == 9.15 Titel          neuer Abschnitt (Marke = erstes Wort); Fehler beenden nur den Abschnitt, danach schließt `neu` alle Fenster
   root <befehl>          als root, Ausgabe ins Protokoll; `root! <befehl>` verlangt Rückgabe 0; `root? <regex> :: <befehl>` verlangt eine passende Ausgabe
@@ -10,8 +11,10 @@ Text auf dem Bildschirm findet die Texterkennung des Geräts selbst (`lesen`: x 
   tippe x y              auf die Stelle (Anteile 0..1)    ziehe x1 y1 x2 y2 [ms]    rolle x y n
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
+  anmelden               am Sperrbildschirm mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll)
+  kennwort               dasselbe Kennwort in das offene Feld tippen, Eingabe
   neu                    alle Apps beenden, Startmenü zu"""
-import difflib, json, os, re, shlex, subprocess, sys, time
+import csv, difflib, io, json, os, re, shlex, subprocess, sys, time
 Z, P = os.environ.get("GUI_ZIEL", "192.168.10.247"), os.environ.get("GUI_PORT", "2222")
 KEY = os.path.expanduser(os.environ.get("GUI_KEY", "~/w4/sitzung_ed25519"))
 AUS = os.environ.get("GUI_AUS", "/tmp/gui"); os.makedirs(AUS, exist_ok=True)
@@ -53,11 +56,26 @@ def foto(name):
     if name:
         with open(os.path.join(AUS, name + ".png"), "wb") as f: f.write(d)
     return d
+LESER = [os.environ.get("GUI_LESEN", "geraet")]
 def zeilen():
+    if LESER[0] != "tesseract":
+        rc, o = roh("lesen"); out = []
+        if not rc and not o.startswith("fehler:"):
+            for l in o.splitlines():
+                t = l.split(None, 5)
+                if len(t) == 6: out.append((int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]))
+            return out
+        sag("   (Texterkennung des Geräts:", o.strip()[:80], "- ab hier tesseract)"); LESER[0] = "tesseract"
+    from PIL import Image
+    b = Image.open(io.BytesIO(foto(None))).convert("L"); b = b.resize((b.width * 2, b.height * 2), Image.LANCZOS); f = io.BytesIO(); b.save(f, "PNG")
+    r = subprocess.run(["tesseract", "-", "-", "--psm", "11", "-l", os.environ.get("GUI_SPRACHE", "eng"), "tsv"], input=f.getvalue(), capture_output=True, env=dict(os.environ, OMP_THREAD_LIMIT="2"))
+    zl = {}
+    for w in csv.DictReader(io.StringIO(r.stdout.decode("utf-8", "replace")), delimiter="\t", quoting=csv.QUOTE_NONE):
+        if (w.get("text") or "").strip() and float(w["conf"]) > 20: zl.setdefault((w["block_num"], w["par_num"], w["line_num"]), []).append((int(w["left"]), int(w["top"]), int(w["width"]), int(w["height"]), w["text"].strip()))
     out = []
-    for l in bef("lesen").splitlines():
-        t = l.split(None, 5)
-        if len(t) == 6: out.append((int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]))
+    for ws in zl.values():
+        x, y = min(w[0] for w in ws), min(w[1] for w in ws); r, u = max(w[0] + w[2] for w in ws), max(w[1] + w[3] for w in ws)
+        out.append((x // 2, y // 2, (r - x) // 2, (u - y) // 2, " ".join(w[4] for w in ws)))
     return out
 def norm(s): return "".join(c.lower() for c in s if c.isalnum())
 def funde(phrase, zl=None):
@@ -92,6 +110,13 @@ def stelle(u, v, art="links"):
     bef(c)
     if art == "doppel": bef(c)
     time.sleep(0.35)
+def kennwort():
+    with open(os.path.expanduser(os.environ["GUI_KENNWORT"])) as f: pw = f.read().strip()
+    rc, o = roh("text " + pw)
+    if rc: raise Fehler("Kennwort nicht getippt")
+    time.sleep(0.3); bef("taste enter")
+def anmelden():
+    rc, o = root("ulaunch list >/dev/null 2>&1; cat /run/ultar/session/front 2>/dev/null; true"); bef("taste esc"); time.sleep(0.5); kennwort(); time.sleep(4)
 def neu():
     root("for a in $(ulaunch running 2>/dev/null | awk '{print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def lauf(datei, marken):
@@ -136,6 +161,8 @@ def lauf(datei, marken):
                 if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in zeilen()))
             elif w == "neu": neu()
+            elif w == "anmelden": anmelden(); sag("   anmelden")
+            elif w == "kennwort": kennwort(); time.sleep(0.8); sag("   kennwort")
             else: raise Fehler("unbekannter Schritt " + w)
         except (Fehler, ValueError, subprocess.SubprocessError) as e:
             erg[ab] = "ABBRUCH"; tot = True; sag(f"   ABBRUCH bei „{z.strip()[:80]}“: {e}")
@@ -145,4 +172,4 @@ def lauf(datei, marken):
     sag("GUI: " + ("ALLES OK" if all(v == "OK" for v in erg.values()) else "SIEHE OBEN") + f" ({len(erg)} Abschnitte)")
 if __name__ == "__main__":
     if len(sys.argv) < 2: sys.exit(__doc__)
-    lauf(sys.argv[1], sys.argv[2:])
+    lauf(sys.argv[1], [m for m in sys.argv[2:] if m])
