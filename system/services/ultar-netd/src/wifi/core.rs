@@ -145,15 +145,6 @@ struct ScanState {
     waiting: Vec<Reply<ScanAnswer>>,
 }
 
-/// This card among others ([`super::cards`]).
-#[derive(Default)]
-struct Among {
-    /// Its interface is given from outside.
-    given: bool,
-    /// Networks that are not its to join by itself.
-    taken: Vec<Vec<u8>>,
-}
-
 /// The Wi-Fi core.
 pub struct WifiCore {
     pub(super) driver: Option<Box<dyn WifiDriver>>,
@@ -173,7 +164,7 @@ pub struct WifiCore {
     pub(super) random: Random,
     /// Sign-ins (802.1X): who does them, and the one under way.
     pub(super) at_network: AtNetwork,
-    among: Among,
+    among: among::Among,
 }
 
 impl WifiCore {
@@ -201,7 +192,7 @@ impl WifiCore {
             own_disconnect_until: 0,
             random,
             at_network: AtNetwork::default(),
-            among: Among::default(),
+            among: among::Among::default(),
         };
         core.find_interface();
         core
@@ -211,47 +202,6 @@ impl WifiCore {
     pub fn with_helper(mut self, helper: Box<dyn Helper>) -> WifiCore {
         self.at_network.helper = helper;
         self
-    }
-
-    fn find_interface(&mut self) {
-        if self.iface.is_none() && !self.among.given {
-            self.iface = self.interfaces().into_iter().next();
-        }
-    }
-
-    /// Every card the kernel has.
-    pub(super) fn interfaces(&mut self) -> Vec<WifiInterface> {
-        let list = self.driver.as_mut().and_then(|d| d.interfaces().ok());
-        list.unwrap_or_default()
-    }
-
-    /// The card this core drives.
-    pub(super) fn interface(&self) -> Option<&WifiInterface> {
-        self.iface.as_ref()
-    }
-
-    /// From now on this core drives `card` and looks for none itself.
-    pub(super) fn hold(&mut self, card: Option<WifiInterface>) {
-        self.among.given = true;
-        if self.iface != card {
-            self.leave(JoinOutcome::NoDevice);
-            self.end_scan(Err(NetOutcome::NoDevice));
-            self.scan = ScanState::default();
-            self.iface = card;
-            self.reconnect_at = Some(0);
-        }
-    }
-
-    /// The network it is in, or on its way to.
-    pub(super) fn busy_with(&self) -> Option<&[u8]> {
-        let link = self.link.as_ref().map(|l| l.ssid.as_slice());
-        let join = self.join.as_ref().map(|j| j.ssid.as_slice());
-        join.filter(|s| !s.is_empty()).or(link)
-    }
-
-    /// Networks this card does not join by itself.
-    pub(super) fn leave_alone(&mut self, networks: Vec<Vec<u8>>) {
-        self.among.taken = networks;
     }
 
     /// A Wi-Fi interface exists.
@@ -327,16 +277,7 @@ impl WifiCore {
                 remember,
                 reply,
             } => self.join_for(ssid, secret.into(), remember, Some(reply), now),
-            Command::Disconnect(reply) => {
-                let outcome = if self.iface.is_none() {
-                    NetOutcome::NoDevice
-                } else {
-                    self.paused = true;
-                    self.leave(JoinOutcome::Failed);
-                    NetOutcome::Done
-                };
-                reply(outcome);
-            }
+            Command::Disconnect(reply) | Command::Leave(_, reply) => reply(self.disconnect()),
             Command::Forget(ssid, reply) => {
                 if self.link.as_ref().is_some_and(|l| l.ssid == ssid) {
                     self.leave(JoinOutcome::Failed);
@@ -364,7 +305,6 @@ impl WifiCore {
                 remember,
                 reply,
             } => self.join_with(ssid, sign_in, remember, reply, now),
-            Command::Leave(_, reply) => self.command(Command::Disconnect(reply), now),
             Command::Cards => {}
             Command::Saved(reply) => reply(self.saved.with_choices()),
             Command::SetAuto(ssid, on, reply) => reply(self.set_auto(&ssid, on, now)),
@@ -378,6 +318,16 @@ impl WifiCore {
                 }
             }
         }
+    }
+
+    /// Leaves the network; no automatic reconnection until the next join.
+    fn disconnect(&mut self) -> NetOutcome {
+        if self.iface.is_none() {
+            return NetOutcome::NoDevice;
+        }
+        self.paused = true;
+        self.leave(JoinOutcome::Failed);
+        NetOutcome::Done
     }
 
     /// "Connect automatically" of a saved network; switched on while nothing is connected,
@@ -594,6 +544,8 @@ impl WifiCore {
     }
 }
 
+#[path = "core_among.rs"]
+mod among;
 #[cfg(test)]
 #[path = "enterprise_tests.rs"]
 mod enterprise_tests;
