@@ -515,7 +515,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         4 => Res::Val(sys_stat_path(-100, a[0], a[1], 0)),
         6 => Res::Val(sys_stat_path(-100, a[0], a[1], 0x100)),
         5 => Res::Val(sys_fstat(a[0], a[1])),
-        7 => sys_poll(a[0], a[1], a[2] as i64),
+        7 => sys_poll(a[0], a[1], a[2] as i32 as i64),
         8 => Res::Val(sys_lseek(a[0], a[1] as i64, a[2])),
         9 => Res::Val(sys_mmap(a[0], a[1], a[2], a[3], a[4] as i32 as i64, a[5])),
         // mlock/munlock/mlockall/munlockall (149–152): Speicher wird nie ausgelagert – nichts zu tun

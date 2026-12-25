@@ -398,8 +398,13 @@ pub fn measure(idx: usize) {
 }
 
 /// Intel processors whose energy counters (RAPL: package, cores, graphics) and uncore status this kernel
-/// reads: Meteor Lake, Arrow Lake, Lunar Lake (family 6).
+/// reads: Meteor Lake, Arrow Lake, Lunar Lake (family 6). Never in a virtual machine: it shows the model
+/// of its host without these registers, and reading one that is not there stops the kernel (KVM on such a
+/// processor, found 2026-12-25 with `rechtetest`).
 fn rapl_known() -> bool {
+    if crate::cpuschutz::faehigkeiten().hypervisor {
+        return false;
+    }
     let v = core::arch::x86_64::__cpuid(0);
     let intel = (v.ebx, v.edx, v.ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e);
     let l1 = core::arch::x86_64::__cpuid(1).eax;
