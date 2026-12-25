@@ -20,7 +20,7 @@ const PCI_DEV_FILES: [&str; 13] = [
 const PCI_DRV_FILES: [&str; 6] = ["bind", "uevent", "ultar_enabled", "ultar_origin", "ultar_unbind", "unbind"];
 const USB_DEV_FILES: [&str; 9] = ["bDeviceClass", "bDeviceProtocol", "bDeviceSubClass", "bcdDevice", "busnum", "devnum", "idProduct", "idVendor", "uevent"];
 const USB_IF_FILES: [&str; 5] = ["bInterfaceClass", "bInterfaceNumber", "bInterfaceProtocol", "bInterfaceSubClass", "uevent"];
-const KERNEL_ULTAR: [&str; 9] = ["crypt", "devices", "driver_abi", "drivers", "floor", "seal", "uevents", "vpn", "wlan"];
+const KERNEL_ULTAR: [&str; 11] = ["crypt", "devices", "driver_abi", "drivers", "floor", "laufwerke", "platten", "seal", "uevents", "vpn", "wlan"];
 
 /// Developer control of the Wi-Fi card (`scan`, `connect`, `disconnect`); `netd` uses nl80211.
 const WLAN_CONTROL: &str = "/sys/kernel/ultar/wlan";
@@ -123,6 +123,8 @@ pub fn open(path: &str) -> Option<Node> {
         ["kernel", "uevent_seqnum"] => file(format!("{}\n", super::events::seqnum())),
         ["kernel", "ultar"] => dir(names(&KERNEL_ULTAR), false),
         ["kernel", "ultar", "crypt"] => file(format!("{}\n", crate::crypt::status())),
+        ["kernel", "ultar", "laufwerke"] => file(crate::crypt_laufwerk::text()),
+        ["kernel", "ultar", "platten"] => file(crate::rawpart::platte::text()),
         ["kernel", "ultar", "floor"] => file(format!("{}\n", crate::efi::floor::text())),
         ["kernel", "ultar", "seal"] => file(format!("{}\n", crate::crypt::seal_status())),
         ["kernel", "ultar", "vpn"] => file(crate::vpn::text()),
@@ -216,6 +218,8 @@ fn input_class(n: &str, rest: &[&str]) -> Option<Node> {
 pub fn right_for(path: &str) -> crate::isolation::rights::Rights {
     if path == crate::crypt::CONTROL {
         crate::isolation::rights::Rights::RAW_DEVICE
+    } else if path == crate::crypt_laufwerk::CONTROL {
+        crate::isolation::rights::Rights::MOUNT
     } else if path.starts_with("/sys/class/net/") || path == WLAN_CONTROL || path == VPN_CONTROL {
         crate::isolation::rights::Rights::NET_ADMIN
     } else if path.starts_with("/sys/class/") {
@@ -451,7 +455,7 @@ fn driver_table() -> String {
 
 /// Whether the host path is a file of this tree that takes writes.
 pub fn is_control(path: &str) -> bool {
-    if path == crate::crypt::CONTROL || path == WLAN_CONTROL || path == VPN_CONTROL {
+    if [crate::crypt::CONTROL, crate::crypt_laufwerk::CONTROL, WLAN_CONTROL, VPN_CONTROL].contains(&path) {
         return true;
     }
     if let Some(rest) = path.strip_prefix("/sys/class/net/") {
@@ -469,6 +473,9 @@ pub fn is_control(path: &str) -> bool {
 pub fn write(path: &str, text: &str) -> Result<(), i64> {
     if path == crate::crypt::CONTROL {
         return crate::crypt::control(text);
+    }
+    if path == crate::crypt_laufwerk::CONTROL {
+        return crate::crypt_laufwerk::control(text);
     }
     if path == VPN_CONTROL {
         return crate::vpn::control(text).map_err(|()| -EINVAL);

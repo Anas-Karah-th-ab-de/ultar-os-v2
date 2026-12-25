@@ -24,14 +24,14 @@ const POLICY: &str = r#"
 identity = "system.voiced"
 register = ["voice"]
 publish = ["voice.state"]
-subscribe = ["audio.mic", "lock.state"]
+subscribe = ["audio.mic", "lock.state", "session.state", "account.removed"]
 call = ["audio.capture", "audio.play", "agent.ask_voice", "sysdialog.owner"]
 
 [[rule]]
 identity = "system.audiod"
 register = ["audio"]
 publish = ["audio.state", "audio.mic", "audio.mic_state"]
-subscribe = ["settings.changed"]
+subscribe = ["settings.changed", "session.state", "account.removed"]
 call = ["settings.get"]
 
 [[rule]]
@@ -50,6 +50,14 @@ subscribe = ["voice.state", "audio.mic_state"]
 [[rule]]
 identity = "system.lock"
 publish = ["lock.state"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
+
+[[rule]]
+identity = "system.accountd"
+publish = ["account.removed"]
 "#;
 
 const WHISPER: &str = r#"#!/usr/bin/env python3
@@ -147,6 +155,21 @@ impl Bench {
     /// The folder the service takes its speech models from (`--models`).
     pub fn models(&self) -> PathBuf {
         self.dir.join("models")
+    }
+
+    /// `name` signs in on the device (`None`: the person in front signs out).
+    pub fn in_front(&self, name: Option<&str>) {
+        self._world.person_in_front(name);
+    }
+
+    /// The account `name` was removed.
+    pub fn removed(&self, name: &str) {
+        self._world.accounts_removed(&[name]);
+    }
+
+    /// What the service keeps for `name`.
+    pub fn kept(&self, name: &str) -> PathBuf {
+        self._world.dir.join("voice-state/people").join(name)
     }
 
     /// The lock screen on the bench's bus (it says whether the session is locked).

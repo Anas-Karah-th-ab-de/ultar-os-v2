@@ -15,7 +15,9 @@ use ultar_bus::messages::agent::{
 };
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
-use ultar_bus::messages::settings::{Changed, Get, GetReply, Set, SetReply, SettingValue};
+use ultar_bus::messages::settings::{
+    Changed, Get, GetReply, PersonValues, Set, SetReply, SettingValue,
+};
 use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
@@ -25,14 +27,15 @@ const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "settings.person", "account.removed", "llm.state", "mesh.state",
+             "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
 call = ["llm.complete", "llm.complete_stream", "settings.get", "settings.set", "sysdialog.authenticate", "sysdialog.consent"]
 
 [[rule]]
 identity = "system.stand_in"
 register = ["llm", "settings", "sysdialog"]
-publish = ["llm.state", "settings.changed"]
+publish = ["llm.state", "settings.changed", "settings.person"]
 
 [[rule]]
 identity = "system.shell"
@@ -469,4 +472,37 @@ fn each_person_has_notes_and_a_list_of_their_own() {
     assert!(notes(1) && listed(true));
     ask(&b, &tool("recall", "about", ""), StepOutcome::Done);
     assert!(told("4711"));
+}
+
+/// OFFEN-PLAN 1.6: what the person before allowed counts for nobody else. The settings service
+/// still answers with their values when the next person comes in front; the helper takes what it
+/// says only when it says whose it is (`settings.person`).
+#[test]
+fn what_the_person_before_allowed_is_not_allowed_by_the_next_one() {
+    let b = bench("agent-person-values");
+    let theirs = |user: &str| {
+        let user = Some(user.to_owned());
+        b.stand_in.publish(&PersonValues { user }).unwrap();
+    };
+    theirs("amal");
+    let note = tool("remember", "text", "a note");
+    ask(&b, &note, StepOutcome::Done);
+    b.world.person_in_front(Some("omar"));
+    let settings = b.world.client("app.settings");
+    assert!(wait_until(WAIT, || {
+        call(&settings, &Memory {}).is_ok_and(|m| m.notes.is_empty() && !m.kept_nowhere)
+    }));
+    // the settings are still amal's: neither asked for nor told are they taken for omar's
+    let changed = Changed {
+        key: ACT_KEY.into(),
+        value: SettingValue::Flag(true),
+    };
+    b.stand_in.publish(&changed).unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(7);
+    while std::time::Instant::now() < until {
+        ask(&b, &note, StepOutcome::NotAllowed);
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    theirs("omar");
+    ask(&b, &note, StepOutcome::Done);
 }

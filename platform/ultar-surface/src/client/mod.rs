@@ -135,6 +135,28 @@ impl Client {
         self.send(&Request::RequestActivation { serial })
     }
 
+    /// An activation token for the user action with `serial`: asks and waits up to `wait` for the
+    /// answer, every other event keeps its place in the queue. `None`: refused (the action is too
+    /// old, or it bought its token already), or no answer in time.
+    pub fn activation(&mut self, serial: u32, wait: Duration) -> Result<Option<u64>, ClientError> {
+        self.request_activation(serial)?;
+        let until = Instant::now() + wait;
+        loop {
+            let remaining = until.saturating_duration_since(Instant::now());
+            let Some(event) = self.read_event(Some(remaining))? else {
+                return Ok(None);
+            };
+            if let Event::ActivationToken { token } = event {
+                return Ok(Some(token).filter(|t| *t != 0));
+            }
+            self.queue.push_back(event);
+            // events without end are no answer either
+            if remaining.is_zero() {
+                return Ok(None);
+            }
+        }
+    }
+
     /// How pixels travel to the compositor.
     pub fn transport(&self) -> Transport {
         self.transport

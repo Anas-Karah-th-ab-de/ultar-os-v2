@@ -20,6 +20,7 @@ use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{Flex, Sizing};
 use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Label, Menu, MenuItem, Text, Widget};
@@ -296,19 +297,32 @@ pub(crate) fn icon_by_name(name: &str) -> IconId {
         .unwrap_or(IconId::Package)
 }
 
-/// A muted secondary line.
+/// A muted secondary text; it breaks into lines, a long one is never cut.
 pub(crate) fn muted(
     ui: &mut Ui,
     parent: NodeId,
     label: Label,
     size: TypeSize,
 ) -> Result<NodeId, UiError> {
-    ui.add(
-        parent,
-        Text::new(label)
-            .spec(TextSpec::new(size))
-            .color(ColorRole::TextMuted),
-    )
+    ui.add(parent, paragraph(label, size, ColorRole::TextMuted))
+}
+
+/// The summary on a card: two lines at most, the rest cut with "…" (the app page has it whole).
+pub(crate) fn summary(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
+    let spec = TextSpec::new(TypeSize::S13).overflow(Overflow::Lines(2));
+    let text = Text::new(label).spec(spec).color(ColorRole::TextMuted);
+    ui.add(parent, text)
+}
+
+/// A text of `size` in `color` that breaks into lines.
+pub(crate) fn paragraph(label: Label, size: TypeSize, color: ColorRole) -> Text {
+    let spec = TextSpec::new(size).overflow(Overflow::Wrap);
+    Text::new(label).spec(spec).color(color)
+}
+
+/// One line that ends in "…" when its place is too narrow (a name).
+pub(crate) fn one_line(label: Label, spec: TextSpec) -> Text {
+    Text::new(label).spec(spec.overflow(Overflow::Ellipsis))
 }
 
 /// The kind of the main button on an app page.
@@ -371,6 +385,19 @@ pub(crate) fn percent_label(store: &Store, share: f32) -> Label {
         _ => "store.progress.percent",
     };
     Label::key_count(key, "percent", i64::from(percent as i32))
+}
+
+/// What the main button says while its operation runs: the part with its percent; without a
+/// number that the system installs it, and before the first part that it is being prepared.
+pub(crate) fn running_label(store: &Store, percent: Option<f32>) -> Label {
+    use crate::component::OpPhase;
+    if let Some(share) = percent {
+        return percent_label(store, share);
+    }
+    match store.operation.as_ref().and_then(|o| o.phase) {
+        Some(OpPhase::Unpack) => Label::key("store.badge.running"),
+        _ => Label::key("store.progress.preparing"),
+    }
 }
 
 /// True when the no-space surface is open (it replaces the app page content).

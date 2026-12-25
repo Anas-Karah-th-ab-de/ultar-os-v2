@@ -4,8 +4,8 @@
 //! contracts of `ultar_bus::messages` (the mirrored copy of the files branch is gone).
 
 use super::{
-    Device, ForeignEvent, ForeignPort, LauncherPort, MeshPort, Mounted, PickPort, PortError,
-    VolumesPort,
+    Closed, Device, ForeignEvent, ForeignPort, LauncherPort, MeshPort, Mounted, PickPort,
+    PortError, VolumesPort,
 };
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
@@ -30,6 +30,7 @@ pub mod contract {
     pub use ultar_bus::messages::volumes::{
         Eject, EjectOutcome, FileSystem, Format, FormatOutcome, VolumesState,
     };
+    pub use ultar_bus::messages::volumes_crypt::{Encrypted, Unlock, UnlockOutcome};
 }
 
 /// Files' name of an app the launcher resolves as `id` (the inverse of [`contract::launcher_id`]).
@@ -92,11 +93,11 @@ impl LauncherPort for BusLauncher {
             .map_err(|e| port_error(&e))
     }
 
-    fn start(&mut self, app: &str) -> Result<(), PortError> {
+    fn start(&mut self, app: &str, activation_token: Option<u64>) -> Result<(), PortError> {
         let start = contract::Start {
             app: contract::launcher_id(app).to_owned(),
             role: contract::Role::Ui,
-            activation_token: None,
+            activation_token,
             uri: None,
             new_window: false,
         };
@@ -240,13 +241,30 @@ impl MeshPort for BusMesh {
 pub struct BusVolumes {
     bus: Client,
     state: Option<TypedSubscription<contract::VolumesState>>,
+    closed: Vec<Closed>,
+}
+
+/// The encrypted drives of `encrypted` that are closed.
+fn closed(encrypted: Vec<contract::Encrypted>) -> Vec<Closed> {
+    let closed = encrypted.into_iter().filter(|e| !e.open);
+    let of = |e: contract::Encrypted| Closed {
+        id: e.id,
+        kind: e.kind,
+        size_bytes: e.size_bytes,
+        internal: e.internal,
+    };
+    closed.map(of).collect()
 }
 
 impl BusVolumes {
     /// Follows `volumes.state` (without it: no drives are shown).
     pub fn new(bus: Client) -> BusVolumes {
         let state = bus.subscribe().ok();
-        BusVolumes { bus, state }
+        BusVolumes {
+            bus,
+            state,
+            closed: Vec::new(),
+        }
     }
 }
 
@@ -272,6 +290,7 @@ impl VolumesPort for BusVolumes {
             wipe,
             // the quick question of Files keeps FAT32; the app "Drives" offers the choice
             fs: contract::FileSystem::Fat32,
+            encrypt: false,
         };
         // unmounting can take a moment; the work itself runs after the answer
         let reply = self.bus.call(&ask, TIMEOUT).map_err(|e| port_error(&e))?;
@@ -285,16 +304,34 @@ impl VolumesPort for BusVolumes {
             last = Some(state);
         }
         last.map(|s| {
+            self.closed = closed(s.encrypted);
             s.mounted
                 .into_iter()
                 .map(|m| Mounted {
                     id: m.id,
-                    name: m.name,
+                    label: m.label,
+                    kind: m.kind,
+                    size_bytes: m.size_bytes,
                     uri: m.uri,
                     internal: m.internal,
+                    read_only: m.read_only,
                 })
                 .collect()
         })
+    }
+
+    fn closed(&mut self) -> Vec<Closed> {
+        self.closed.clone()
+    }
+
+    fn unlock(&mut self, id: &str) -> Result<bool, PortError> {
+        let ask = contract::Unlock { id: id.to_owned() };
+        let reply = self.bus.call(&ask, TIMEOUT).map_err(|e| port_error(&e))?;
+        match reply.outcome {
+            contract::UnlockOutcome::Asked => Ok(true),
+            contract::UnlockOutcome::Busy => Ok(false),
+            contract::UnlockOutcome::Unknown => Err(PortError::Refused),
+        }
     }
 }
 
@@ -365,8 +402,7 @@ mod tests {
                 internal: false,
                 ..Mounted::default()
             }],
-            ejected: Vec::new(),
-            formatting: Vec::new(),
+            ..VolumesState::default()
         };
         assert_eq!(decode::<VolumesState>(&encode(&v).unwrap()).unwrap(), v);
         let reply = decode::<StartReply>(&[1, 42, 0, 1]).unwrap();

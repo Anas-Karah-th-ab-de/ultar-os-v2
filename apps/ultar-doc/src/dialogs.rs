@@ -504,8 +504,11 @@ impl App {
     }
 
     fn cancel_ask(&mut self) -> Result<(), UiError> {
-        if let Some(Ask::Agent(a)) = self.ask.clone() {
-            self.agent_declined(&a);
+        match self.ask.clone() {
+            Some(Ask::Agent(a)) => self.agent_declined(&a),
+            // the copy is offered again at the next start
+            Some(Ask::Recover { .. }) => self.io.recovery.leave(),
+            _ => {}
         }
         self.close_ask()
     }
@@ -520,15 +523,15 @@ impl App {
                     return self.ask_open();
                 }
                 self.doc.dirty = false;
-                crate::recovery::remove(self.doc.path.as_deref(), &self.areas);
+                self.io.recovery.clear();
                 if then == Then::Close {
                     self.io.out.push(crate::action::Out::Close);
                     return Ok(());
                 }
                 self.reset_doc()
             }
-            Some(Ask::Recover { copy }) => {
-                let _ = std::fs::remove_file(copy);
+            Some(Ask::Recover { .. }) => {
+                self.io.recovery.clear();
                 self.close_ask()
             }
             Some(Ask::Outside { then }) => {
@@ -553,7 +556,10 @@ impl App {
             }
             Some(Ask::Recover { copy }) => {
                 let message = match crate::recovery::restore(&mut self.doc, &copy) {
-                    Ok(()) => Label::key("doc.recover.done"),
+                    Ok(()) => {
+                        self.io.recovery.taken(&self.doc);
+                        Label::key("doc.recover.done")
+                    }
                     Err(e) => Label::key_with(
                         "doc.open_failed",
                         &[("reason", &self.ui.translator().t(e.key()))],

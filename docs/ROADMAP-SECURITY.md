@@ -103,7 +103,7 @@ QEMU und seit dem 05.12. am Gerät belegt (`/proc/ultar/rechte`, Abbild 634cfaa4
 Rechte-Maske 0x10000 = nur `device_nodes`).
 
 **Klarstellung (05.12.2026, am Code geprüft):** `verbund` meint hier die Dienstdatei des alten Dienstes
-`ultar-verbund` (v1). Sie liegt nur auf der Kern-Testplatte (`tools/kern-test/make-test-disk.sh`), in keinem
+`ultar-verbund` (v1; am 24.12.2026 samt Kernteil und Benutzer 852 entfernt). Sie lag nur auf der Kern-Testplatte (`tools/kern-test/make-test-disk.sh`), in keinem
 Release-Abbild. Der Verbund der Release-Abbilder ist der Dienst `mesh` (`ultar-mesh`, v2): Benutzer 833, kein
 Kern-Recht, untätig bis `mesh.enabled`. „Bei der Installation wählbar“: der Installer hält die Wahl „mesh“ in
 `selection.toml` fest; eine Wirkung der Abwahl auf Dienst oder Abbild und ein Bau ohne `ultar-mesh` sind im Baum

@@ -7,7 +7,7 @@ use crate::paint::TextSpec;
 use crate::tokens::TypeSize;
 use crate::widgets::Label;
 use crate::widgets::{
-    Checkbox, Dialog, ListItem, Progress, RadioGroup, Scroll, Select, Slider, Switch, Text,
+    Checkbox, Dialog, Graph, ListItem, Progress, RadioGroup, Scroll, Select, Slider, Switch, Text,
     TextField, Visual, Widget,
 };
 
@@ -134,6 +134,7 @@ impl Ui {
         Progress,
         "progress"
     );
+    typed_access!(graph, graph_mut, Graph, Graph, "graph");
     typed_access!(list_item, list_item_mut, ListItem, ListItem, "list item");
     typed_access!(scroller, scroller_mut, Scroll, Scroll, "scroll container");
     typed_access!(dialog, dialog_mut, Dialog, Dialog, "dialog");
@@ -195,7 +196,10 @@ impl Ui {
                 }
                 let id = self.store(new_node(widget, sizing, None));
                 self.layers.dialogs.push(id);
-                let spec = TextSpec::title(TypeSize::S17).weight(crate::text::Weight::Semibold);
+                // a question is read whole: on a phone it takes a second line
+                let spec = TextSpec::title(TypeSize::S17)
+                    .weight(crate::text::Weight::Semibold)
+                    .overflow(crate::text::Overflow::Wrap);
                 let heading = Text::new(title).spec(spec);
                 let child = self.store(new_node(heading.into(), Sizing::AUTO, Some(id)));
                 self.node_mut(id)?.children.push(child);

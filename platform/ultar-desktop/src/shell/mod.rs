@@ -369,6 +369,8 @@ impl Shell {
     pub fn on_surface(&mut self, target: &Target, kind: &ActionKind) -> Outcome {
         match target {
             Target::Trash
+            | Target::Drive(_)
+            | Target::MoreDrives
             | Target::Start
             | Target::Overview
             | Target::AllApps
@@ -487,11 +489,18 @@ impl Shell {
             return Outcome::none();
         };
         if crate::model::calls::is_call_note(id) {
+            if action == crate::model::calls::OUTPUT {
+                return sound::next_output(self);
+            }
             let d = &mut self.d;
             return match d.calls.pressed(id, &action, &mut d.notes) {
                 Some(call) => Outcome::effect_and_close(Effect::Service(call)),
                 None => Outcome::none(),
             };
+        }
+        // the windows that stay open at a sign-out, restart or power off (`model/leave.rs`)
+        if self.d.leave_pressed(&action) {
+            return Outcome::surfaces();
         }
         if id == crate::model::suggest::NOTE {
             let call = crate::model::suggest::answered(&mut self.d, Some(&action));

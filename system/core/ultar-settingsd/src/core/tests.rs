@@ -310,6 +310,7 @@ fn list_shows_panels_and_items_the_device_has() {
             "date_time",
             "privacy",
             "account",
+            "network",
             "search",
             "apps",
             "pointer",
@@ -388,6 +389,7 @@ fn without_a_display_the_display_panels_are_hidden() {
             "date_time",
             "privacy",
             "account",
+            "network",
             "search",
             "apps",
             "pointer",
@@ -413,7 +415,7 @@ fn without_a_display_the_display_panels_are_hidden() {
         .into_iter()
         .map(|p| p.id)
         .collect();
-    assert_eq!(ids.len(), 26);
+    assert_eq!(ids.len(), 27);
     assert_eq!(core.capabilities().display_count, 1);
 }
 

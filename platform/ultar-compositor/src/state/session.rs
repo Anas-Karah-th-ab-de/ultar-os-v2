@@ -119,18 +119,22 @@ impl Session {
 
 impl State {
     /// `ListWindows` (capture right): every toplevel, bottom to top, with
-    /// whether it is shown and how its pixels arrived.
+    /// whether it is shown and how its pixels arrived. A client with the right for
+    /// system dialogs (it asks which window another device may see) gets no system dialog.
     pub(super) fn list_windows(&mut self, client: ClientId) -> Result<(), ErrorCode> {
         let c = self.clients.get(&client).ok_or(ErrorCode::UnknownObject)?;
-        if !c.rights.contains(Rights::CAPTURE) {
+        let all = c.rights.contains(Rights::CAPTURE);
+        if !all && !c.rights.contains(Rights::SYSTEM_DIALOG) {
             return Err(ErrorCode::Permission);
         }
         let windows = self
             .windows
             .iter()
+            .filter(|w| all || !w.secure)
             .filter_map(|w| {
                 let s = self.surface(w.key)?;
                 Some(WindowEntry {
+                    id: w.id,
                     app_id: self.clients.get(&w.key.client)?.app_id.clone(),
                     title: s.title.clone(),
                     mapped: w.mapped,
@@ -202,7 +206,7 @@ impl State {
         if let Some(r) = self.pointer.snap_preview.take() {
             self.damage_logical(r);
         }
-        self.transfers.cancel_drag();
+        self.cancel_drag();
         self.touch_cancel();
         self.damage_all();
         self.notify_session();
@@ -364,6 +368,7 @@ impl State {
     pub(super) fn session_forget(&mut self, client: ClientId) {
         self.session.pressed.retain(|_, k| k.client != client);
         self.session.culled.retain(|k| k.client != client);
+        self.session.shell.expected.retain(|e| e.by != client);
     }
 }
 

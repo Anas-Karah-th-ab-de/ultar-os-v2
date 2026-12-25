@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use ultar_bus::messages::tasks::{
-    AppService, Interface, Outcome, Owner, Process, Service, ServiceAction, ServicesReply,
+    AppService, Disk, Interface, Outcome, Owner, Process, Service, ServiceAction, ServicesReply,
     SnapshotReply, Start,
 };
 use ultar_bus::messages::volumes::{Space, INTERNAL};
@@ -56,6 +56,8 @@ fn process(pid: u32, name: &str, owner: Owner, cpu: u32) -> Process {
         cpu_permille: cpu,
         memory_bytes: u64::from(pid) << 20,
         threads: 2,
+        read_per_s: u64::from(cpu) * 2000,
+        written_per_s: 0,
         main: true,
     }
 }
@@ -65,15 +67,25 @@ fn snapshot() -> SnapshotReply {
         uptime_ms: 3 * 3_600_000 + 12 * 60_000,
         processors: 8,
         cpu_permille: Some(237),
+        cores: vec![410, 80, 0, 1000, 120, 95, 30, 161],
         memory_total: 16 << 30,
         memory_available: 9 << 30,
         gpu_permille: Some(41),
+        gpu_memory_bytes: Some(312 << 20),
         interfaces: vec![Interface {
             name: "eth0".into(),
             rx_per_s: 1_250_000,
             tx_per_s: 20_000,
             rx_total: 1 << 30,
             tx_total: 1 << 20,
+        }],
+        disks: vec![Disk {
+            name: "nvme0".into(),
+            read_per_s: 48_000_000,
+            written_per_s: 6_300_000,
+            read_total: 1 << 34,
+            written_total: 1 << 33,
+            busy_permille: 122,
         }],
         processes: vec![
             process(30, "ultar-web", Owner::App("browser".into()), 180),
@@ -116,9 +128,9 @@ fn open(lang: Lang, size: Size) -> (TasksApp, Rc<RefCell<Fake>>) {
     fake.borrow_mut().services = Some(services());
     fake.borrow_mut().spaces = Some(vec![Space {
         id: INTERNAL.into(),
-        name: String::new(),
         total_bytes: 512 << 30,
         free_bytes: 300 << 30,
+        ..Space::default()
     }]);
     let ui = Ui::new(
         PaintEnv::new(lang, ThemeKind::Dark),
@@ -411,9 +423,6 @@ fn every_button_fits_a_phone_and_without_a_service_it_says_so() {
         }
         tab(&mut app, Tab::Performance);
         app.refresh().unwrap();
-        if lang == Lang::Ar {
-            shot(&mut app, "performance-ar.png");
-        }
         tab(&mut app, Tab::Services);
         app.refresh().unwrap();
     }
@@ -430,6 +439,95 @@ fn every_button_fits_a_phone_and_without_a_service_it_says_so() {
         app.node(&Target::Table).is_none(),
         "the empty state instead"
     );
+}
+
+/// Two minutes of a busy device: a program starts, computes, writes a file and ends.
+fn two_minutes(app: &mut TasksApp, fake: &Rc<RefCell<Fake>>) {
+    for step in 1..=60_u32 {
+        let wave = |of: u32| (step * of) % 97;
+        let busy = (20..45).contains(&step);
+        let mut s = snapshot();
+        s.uptime_ms += u64::from(step) * 2000;
+        s.cpu_permille = Some(if busy { 610 + wave(7) } else { 60 + wave(5) });
+        s.cores = (0..8).map(|c| (wave(11 + c) * 10).min(1000)).collect();
+        s.memory_available = (9 << 30) - if busy { 3 << 30 } else { 0 };
+        s.gpu_permille = Some(if busy { 300 + 2 * wave(3) } else { wave(2) });
+        s.interfaces[0].rx_per_s = u64::from(wave(13)) * 14_000;
+        s.interfaces[0].tx_per_s = u64::from(wave(17)) * 3_000;
+        s.disks[0].read_per_s = if step == 20 { 480_000_000 } else { 0 };
+        s.disks[0].written_per_s = if busy { 1_500_000 * u64::from(wave(19)) } else { 0 };
+        fake.borrow_mut().snapshots = [s].into();
+        app.refresh().unwrap();
+    }
+}
+
+/// Everything a screen reader finds in the tab, translated.
+fn read_out(app: &mut TasksApp) -> Vec<String> {
+    let tree = app.ui.a11y_tree();
+    let tr = app.ui.translator().clone();
+    let texts = tree.iter().flat_map(|n| [n.name.clone(), n.value.clone()]);
+    let texts = texts.flatten().map(|l| l.resolve(&tr).into_owned());
+    let plain = |t: String| t.replace(['\u{2068}', '\u{2069}'], "");
+    texts.map(plain).collect()
+}
+
+/// The performance tab with its history: a new reading changes the cards that stand (the page
+/// stays where the person scrolled it), and what the pictures show is said as well.
+#[test]
+fn the_performance_tab_shows_two_minutes_and_stays_where_it_was_scrolled() {
+    for (lang, size, name) in [
+        (Lang::En, WIDE, "performance-en.png"),
+        (Lang::De, WIDE, "performance-de.png"),
+        (Lang::Ar, WIDE, "performance-ar.png"),
+        (Lang::Ar, Size::new(360.0, 640.0), "performance-ar-phone.png"),
+    ] {
+        let (mut app, fake) = open(lang, size);
+        tab(&mut app, Tab::Performance);
+        two_minutes(&mut app, &fake);
+        shot(&mut app, name);
+        let said = read_out(&mut app);
+        let has = |what: &str| said.iter().any(|t| t.contains(what));
+        if lang == Lang::En {
+            assert!(has("at most 70.3% in the last two minutes"), "{said:#?}");
+            assert!(has("Received") && has("Disk nvme0") && has("8: "));
+            assert!(has("in the graphics buffers of the programs"));
+        }
+        assert!(!said.iter().any(|t| t.contains("tasks.")), "{said:#?}");
+        // nothing is wider than the window
+        let nodes = app.ui.a11y_tree();
+        assert!(nodes.iter().all(|n| n.rect.x >= -0.5));
+        assert!(nodes.iter().all(|n| n.rect.right() <= size.w + 0.5));
+    }
+}
+
+#[test]
+fn a_new_reading_keeps_the_page_where_it_was_scrolled() {
+    let (mut app, fake) = open(Lang::En, Size::new(360.0, 640.0));
+    tab(&mut app, Tab::Performance);
+    app.ui.layout();
+    let pos = Point::new(180.0, 400.0);
+    app.ui.handle(Event::Scroll { pos, lines: 6.0 });
+    app.ui.layout();
+    let top = |app: &mut TasksApp| {
+        let nodes = app.ui.a11y_tree();
+        nodes.iter().map(|n| n.rect.y).fold(0.0, f32::min)
+    };
+    let before = top(&mut app);
+    assert!(before < 0.0, "scrolled");
+    let mut next = snapshot();
+    next.uptime_ms += 2000;
+    fake.borrow_mut().snapshots = [next.clone()].into();
+    app.refresh().unwrap();
+    app.ui.layout();
+    assert_eq!(top(&mut app), before);
+    // a disk was put in: another card, the tab is built anew
+    let mut stick = next.disks[0].clone();
+    stick.name = "usb0-0".into();
+    next.disks.push(stick);
+    next.uptime_ms += 2000;
+    fake.borrow_mut().snapshots = [next].into();
+    app.refresh().unwrap();
+    assert!(read_out(&mut app).iter().any(|t| t == "Disk usb0-0"));
 }
 
 #[test]

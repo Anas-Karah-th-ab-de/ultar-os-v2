@@ -190,7 +190,8 @@ def pruefe_liste():
                     pfad = os.path.join(basis, n)
                     alles[os.path.relpath(pfad, tore.WURZEL)] = open(pfad, encoding="utf-8", errors="replace").read()
     for s in sorted(n for n in os.listdir(tore.HIER) if n.endswith(".sh")):
-        benutzt = [d for d, text in alles.items() if s in text and d not in (f"tools/kern-test/{s}", "tools/kern-test/tore_test.py")]
+        name = re.compile(rf"(?<![\w-]){re.escape(s)}")  # platten.sh is not named by fremd-platten.sh
+        benutzt = [d for d, text in alles.items() if name.search(text) and d not in (f"tools/kern-test/{s}", "tools/kern-test/tore_test.py")]
         if not benutzt and s not in OHNE_TOR:
             fehler.append(f"tools/kern-test/{s}: no gate in ci.sh runs it, no script calls it; add a gate, or the reason to OHNE_TOR in tore_test.py")
         if s in OHNE_TOR and f"tools/kern-test/{s}" in ci:

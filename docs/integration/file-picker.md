@@ -1,6 +1,6 @@
 # The picker of files and folders (stage D1 of `docs/DATEIEN-EXPLORER-PLAN.md`)
 
-Status: 2026-12-24 (apps from other systems 9.6d, a picker while Files is open; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (saving on a thread of its own, 9.15, branch `offen/w3-datei`, Linux) · 2026-12-24 (6.1a: the kernel, QEMU; branch `offen/w3-verbund`) · 2026-12-23 (trusted frame 9.2b, `launcher.pick_place`, read-only hand-over, "Open" in `doc`, branch `offen/prod-datei`; "Replace?" 9.2e, branch `offen/prod-apps`; evidence in Verification) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
+Status: 2026-12-24 (several files at once 9.6d, branch `offen/w4-fremd`, Linux tests) · 2026-12-24 (every app with a window 9.2d, the phone 9.2b, `launcher.show_file`, Ultar Office; branch `offen/w4-dateien`, Linux tests) · 2026-12-24 (apps from other systems 9.6d, a picker while Files is open; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (saving on a thread of its own, 9.15, branch `offen/w3-datei`, Linux) · 2026-12-24 (6.1a: the kernel, QEMU; branch `offen/w3-verbund`) · 2026-12-23 (trusted frame 9.2b, `launcher.pick_place`, read-only hand-over, "Open" in `doc`, branch `offen/prod-datei`; "Replace?" 9.2e, branch `offen/prod-apps`; evidence in Verification) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
 
 ## Purpose
 
@@ -38,8 +38,18 @@ window that asked. No client can say that about itself:
 A picker wears the security frame of system dialogs ("Ultar asks" with the shield, the ring in the protected
 colour, close button only), takes the focus when it appears while the person works with the asking app, and
 stands in front of that app's windows. Until it is gone they get neither keys nor pointer – a press on them
-raises both; other apps are not affected, nothing is dimmed, and it cannot be minimised. In phone mode windows
-have no title bar: there the app is held back, but no frame is drawn.
+raises both; other apps are not affected, nothing is dimmed, and it cannot be minimised.
+
+**On the phone** (2026-12-24) every window fills the work area and has no title bar. A picker keeps both marks: the bar
+of the frame ("Ultar asks", close button) stays above it and it is drawn in by the width of the ring, so that the ring
+is seen on all four sides (`maximized_area`, `state/picker.rs`); it can be neither moved nor resized. The bar at the
+bottom stands in rows of its own: what is asked, which app asks and what it gets, the name field, the two buttons
+(`view/window.rs` `pick_bar`).
+
+**A visible window** (2026-12-24, decision of the session of 24.12.2026, the owner can change it): the compositor closes
+the picker of an app that shows no window – on the phone: that is not the app in front (`shows_a_window`). The bar of
+the picker names the asking app in the person's language, or by its id when it is no app of the system, and says that it
+gets this one file (`files.pick.for`, `files.pick.for_save`).
 
 The launcher answers `launcher.pick` only for an app whose signed manifest declares the call and that has a
 window running: no app in the background puts a choice on the screen.
@@ -83,6 +93,13 @@ the chosen, existing regular file `O_RDWR` – every folder on the way opened on
 areas. The Files window shows and answers an edit request like a file request. An app asks this way when its
 "save" goes into the file it opened.
 
+**`Purpose::Several`** (`?pick=several`, since 2026-12-24, OFFEN-PLAN 9.6d) is asked only on the files channel of an app
+from another system (`docs/integration/ultar-foreign.md`, "Files of the person"); `launcher.pick` refuses it. Files titles the
+window "Choose files", marks more than one file as everywhere (Ctrl, Shift, the marquee) and enables "Choose" as soon as only
+files are marked, at most 64. It answers with one `Picked` a file and one without a file at the end; the launcher hands
+each one over as soon as it hears of it, as for `Edit`, and the end closes the question. Whoever closes the window
+before chooses nothing.
+
 A file that can only be read (a drive, a file without the right) is handed over `O_RDONLY` for `Edit` too;
 the descriptor says so (`ultar_pick::Kept::read_only`), and `editor`, `doc` and `sheet` save it through "save as".
 
@@ -91,9 +108,40 @@ the descriptor says so (`ultar_pick::Kept::read_only`), and `editor`, `doc` and 
 
 Bounds: one waiting choice per app (a second call ends the first as cancelled), 8 in all, 10 minutes
 (`PICK_SECONDS`), then the call ends as cancelled. The broker remembers such calls for 15 minutes
-(`BrokerConfig::asking_ttl`); with the 60 seconds of other calls a busy broker lost the answer. Bus policy:
-`launcher.pick` may be called by `app.editor`, `app.doc`, `app.sheet`, `app.pdf`, `app.media`, `app.images` and
-`app.browser` and nobody else; `app.files` and `app.settings` cannot call it (test `ultar-busd` `policy_launcher_tests.rs`).
+(`BrokerConfig::asking_ttl`); with the 60 seconds of other calls a busy broker lost the answer.
+
+**Who may ask** (OFFEN-PLAN 9.2d, decision of the session of 24.12.2026, the owner can change it): every app, also one of
+the Store, whose signed manifest declares `launcher.pick` and that has a visible window. The bus policy opens the call to
+`app.*` (with `save_begin`, `save_end` and `file_discard`, so that a chosen file is saved whole or not at all; each needs
+the descriptor of a file the person chose for this very app); the launcher refuses an app whose manifest does not declare
+it or that has no window running; the compositor closes the choice of an app that shows none. The app gets the chosen
+file as a descriptor, nothing else. Tests: `ultar-launcher` `tests/from_window.rs` (an app of the Store, the shipped
+policy, a real broker), `ultar-busd` `policy_launcher_tests.rs`, `ultar-compositor` `tests/picker_frame.rs`.
+
+### An app that works with paths: Ultar Office
+
+ibisOffice opens and saves by path. `launcher.pick { by_path: true }` (version 2 of the call and its reply) is the bridge:
+a choice that lies in an area of the caller's **own manifest** is answered with the path its cell shows
+(`PickReply::path`, `/areas/documents/…`; `callerpath.rs`) and no descriptor – the app reaches that file anyway. Any other
+file comes as a descriptor for reading, without a path. For "save as" the window offers only the caller's writable areas
+(`&in=documents,…` in the address, written by the launcher alone; `Pick::offers`), and the launcher makes no file: the app
+writes it itself.
+
+`ultar-office-pick` (`external/ibis-office/pick`, `src/bridge.rs`) asks this way for one file to open and for "save as" and
+prints the path as before. A file from elsewhere (a picture to insert from Pictures) becomes a working copy for reading
+only in the app's own data (`picked/<n>/<name>`, `0400`, the newest 20 are kept); saving over it fails and leads to "save
+as". The format of "save as" is the one of the name's ending; a name without one gets the ending of the suggested format,
+and when that name is taken the person is asked again with it. Several files, folders, or a system without the choice: the
+program's own window, as before. Tests: `external/ibis-office/pick/tests/bridge.rs` (also the program itself against a
+real broker).
+
+### "Show in folder": `launcher.show_file`
+
+An app that keeps files in the person's areas itself (the browser's downloads) asks `launcher.show_file { place }`: Files
+opens in the folder of the file with the file selected. The launcher takes only a plain, existing file below an area of
+the caller's own manifest, and only from an app with a window (`handover/show.rs`); it makes the address
+(`files://<area>/…?action=show`) itself. Bus policy: `app.browser` alone. Until 2026-12-24 the browser started
+`ultar-files --select`, a program its cell does not have, with an option Files did not know.
 
 ### What an app may do with the file it was handed: offer, save whole, discard
 
@@ -102,7 +150,7 @@ file travel when the person hands the activity over, save without risking a shor
 file it does not write. All three now go through the launcher, and all three use the same proof.
 
 **The proof is the descriptor.** The launcher remembers which files the person chose **for an app** (at most
-16 each): what `launcher.pick` handed it, and what it was started to open (`launcher.start` with a `files://`
+80 each: 64 of one question and 16 more; the oldest go first): what `launcher.pick` handed it, and what it was started to open (`launcher.start` with a `files://`
 URI – Files, the shell or the mesh asked for it). With `launcher.file_offer`, `save_begin` or `file_discard`
 the app passes its open descriptor (`pass_fd` in its bus rule for exactly these three calls). The launcher
 takes it only if it is a regular file whose device and inode are those of the file the launcher reaches
@@ -215,12 +263,10 @@ the same answers on Linux and on the kernel, part of the first boot of `tools/ke
 
 ### Limits
 
-* Store apps: the shipped policy lets no app but those named above call `launcher.pick`; whether the trusted
-  frame is enough to open it to every app that declares it is the owner's decision (9.2d).
-* Apps from other systems: Linux programs reach the picker through the file chooser portal of their cell
-  (`docs/integration/ultar-foreign.md`, "Files of the person"); Windows and Android apps do not yet (9.6d).
-* Not moved to the picker: Ultar Office, whose helper `ultar-office-pick`
-  has a window of its own and works on paths in the granted areas (9.2d).
+* Apps from other systems: Linux programs and Android apps (their runtime's dialog is GTK's) reach the picker through the
+  file chooser portal of their cell, Windows programs through a file dialog library of the Linux area
+  (`docs/integration/ultar-foreign.md`, "Files of the person"). With the real Android runtime it has not run.
+* Ultar Office keeps a window of its own for several files at once and for folders.
 * A file on a drive is handed over for reading only. A folder is never handed over by `launcher.pick`.
 * A file opened with `Purpose::File` is read-only.
 * A save waits at most 20 s for each of the launcher's two answers, on its own thread. There is no "is being saved" on
@@ -296,7 +342,13 @@ client is not compared; a late ticket gives no focus (`picker_frame.rs`); the br
 (`request.rs`); a drive's file opened for writing (`handover.rs`); `pick_place` takes "save" (`handover_apps.rs`);
 `doc` saves over a file it cannot keep (`pick.rs`).
 
-**Not run:** the same on a device; the phone layout of the picker's bar.
+**2026-12-24** (WSL, Linux; branch `offen/w4-dateien`): `cargo test --locked -p ultar-launcher --test from_window`,
+`-p ultar-compositor --test picker_frame`, `-p ultar-files --test pick --test show`, `-p ultar-busd --lib`, `-p
+ultar-office-pick`: green. Counter-checks (fault built in, test red, taken back): no window asked for (launcher and
+compositor), the manifest's line not asked for, the rule without `launcher.pick`, the picker bare or as large as the work
+area on the phone, the bar in one row on the phone, a place outside the app's areas shown in its folder.
+
+**Not run:** the same on a device.
 
 ### A user's picture (05.12.2026)
 
@@ -315,9 +367,9 @@ reason stands at the user's row, nothing is sent. Tests: `cargo test -p ultar-se
   name it was opened under, `ultar-launcher.md`); closed on the Ultar kernel in QEMU 2026-12-24, the device run is missing.
 - see OFFEN-PLAN 6.1b, 3.13 – link tests on the device (`symlink()` in `/tmp` gives `EPERM`).
 - see OFFEN-PLAN 9.1, 9.2a – the same runs on a device.
-- see OFFEN-PLAN 9.2b – the frame in phone mode.
-- see OFFEN-PLAN 9.2d – Store apps and Ultar Office.
-- see OFFEN-PLAN 9.6d – the picker for Windows and Android apps.
+- see OFFEN-PLAN 9.2b – the owner's approval of the phone's board, a run on a device.
+- see OFFEN-PLAN 9.2d – Ultar Office with the real program.
+- see OFFEN-PLAN 9.6d – the picker with the real Android runtime (`tools/kern-test/android-kern.sh`).
 - see OFFEN-PLAN 9.15.
 
 ## History
@@ -328,3 +380,5 @@ reason stands at the user's row, nothing is sent. Tests: `cargo test -p ultar-se
 - 2026-12-10: the PDF reader saves its changes to a document handed over for reading into a new file ("save as", OFFEN-PLAN 11.3).
 - 2026-12-23: the trusted frame, `launcher.pick_place` (Settings no longer hears `files.picked`), read-only hand-over to
   edit, "Open" in `doc`, "Save link as" in the browser; first run of the real windows together (QEMU).
+- 2026-12-24: every app with a visible window may ask (9.2d); the frame on the phone (9.2b); Ultar Office through
+  `by_path`; `launcher.show_file`.

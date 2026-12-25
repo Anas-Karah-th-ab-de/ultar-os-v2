@@ -1,7 +1,7 @@
 //! Repeated pieces: the desktop card of one app, the compact row, the
 //! publisher line and the status badge (boards Store / CompactStore).
 
-use super::{app_name, app_sign, icon_by_name, loc_label, muted, HitMap};
+use super::{app_name, app_sign, icon_by_name, loc_label, summary, HitMap};
 use crate::action::StoreAction;
 use crate::catalog::CatalogApp;
 use crate::state::Store;
@@ -101,12 +101,9 @@ pub(crate) fn card_of(
     hits.bind(header, StoreAction::Open(app.id.clone()));
     let details = Label::key_with("store.aria.details", &[("name", &resolved(&app.name, ui))]);
     ui.set_accessible_name(header, Some(details))?;
-    muted(
-        ui,
-        body,
-        loc_label(&app.summary, ui),
-        ultar_ui::tokens::TypeSize::S13,
-    )?;
+    // it takes what the tallest card of the row leaves: the footers stand in one line
+    let text = ui.add_sized(body, Flex::column(), Sizing::grow(1))?;
+    summary(ui, text, loc_label(&app.summary, ui))?;
     // Footer: badge, size (`—` = run time), Open / Update.
     let footer = ui.add(body, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     ui.add(footer, badge_for(store, &app.id))?;

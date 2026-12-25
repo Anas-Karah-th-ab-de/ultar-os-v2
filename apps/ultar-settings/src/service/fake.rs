@@ -2,7 +2,6 @@
 //! keep their data in a shared [`World`] and record every call, so a test can check that a
 //! click did what CLICKS.md says.
 
-use super::connect::ConnectPort;
 use super::system::{AppEntry, Drive, LocalUser};
 use super::{
     AccountPort, AccountRequest, ClipboardPort, DevicesPort, DisplayPort, FilesPort, PortError,
@@ -50,8 +49,19 @@ pub struct World {
     pub out: OutWorld,
     /// settings changed elsewhere since the last poll.
     pub changed: bool,
+    /// What settingsd tells besides the values.
+    pub told: ToldWorld,
+}
+
+/// What settingsd tells besides the values, and the screen reader it switches.
+#[derive(Debug, Clone, Default)]
+pub struct ToldWorld {
     /// A language pack came or went since the last poll.
     pub locales_changed: bool,
+    /// It cannot write what was changed (`settings.write_state`).
+    pub unsaved: bool,
+    /// `reader.state` (`None`: no screen reader).
+    pub reader: Option<ultar_bus::messages::reader::ReaderState>,
 }
 
 /// What the pages handed out.
@@ -75,8 +85,9 @@ pub struct AboutWorld {
 /// Shared handle of the world.
 pub type Shared = Rc<RefCell<World>>;
 
+/// Every service of the test world but the ones with a fake of their own.
 #[derive(Debug, Clone)]
-struct Fake(Shared);
+pub(super) struct Fake(pub(super) Shared);
 
 impl Fake {
     fn call(&self, what: String) -> PortResult<()> {
@@ -93,6 +104,25 @@ fn set_in(panels: &mut [PanelInfo], key: &str, value: SettingValue) -> bool {
     for item in panels.iter_mut().flat_map(|p| p.items.iter_mut()) {
         if item.key == key {
             item.value = value;
+            return true;
+        }
+    }
+    set_first(panels, key, value)
+}
+
+/// As settingsd: the first value of a setting of one app is listed beside its family's row.
+fn set_first(panels: &mut [PanelInfo], key: &str, value: SettingValue) -> bool {
+    let of_family = |family: &str| {
+        let parts = family.split_once("<id>");
+        parts.is_some_and(|(a, b)| {
+            key.len() > a.len() + b.len() && key.starts_with(a) && key.ends_with(b)
+        })
+    };
+    for panel in panels {
+        let family = panel.items.iter().find(|i| i.template && of_family(&i.key));
+        if let Some(mut item) = family.cloned() {
+            (item.key, item.value, item.template) = (key.to_owned(), value, false);
+            panel.items.push(item);
             return true;
         }
     }
@@ -127,7 +157,15 @@ impl SettingsPort for Fake {
     }
 
     fn locales_changed(&mut self) -> bool {
-        std::mem::take(&mut self.0.borrow_mut().locales_changed)
+        std::mem::take(&mut self.0.borrow_mut().told.locales_changed)
+    }
+
+    fn unsaved(&mut self) -> bool {
+        self.0.borrow().told.unsaved
+    }
+
+    fn reader(&mut self) -> PortResult<ultar_bus::messages::reader::ReaderState> {
+        self.0.borrow().told.reader.ok_or(PortError::Unavailable)
     }
 
     /// As settingsd: a listed value, or the theme in effect derived from the listed choice.
@@ -363,52 +401,6 @@ impl ClipboardPort for Fake {
     }
 }
 
-impl ConnectPort for Fake {
-    fn networks(&mut self) -> PortResult<Option<Vec<ultar_bus::messages::net::NetworkInfo>>> {
-        super::connect::FakeConnect(self.0.clone()).networks()
-    }
-
-    fn known(&mut self) -> PortResult<Vec<String>> {
-        super::connect::FakeConnect(self.0.clone()).known()
-    }
-
-    fn saved(&mut self) -> PortResult<Vec<ultar_bus::messages::net::SavedNetwork>> {
-        super::connect::FakeConnect(self.0.clone()).saved()
-    }
-
-    fn begin_join(&mut self, join: super::connect::JoinCall) -> PortResult<()> {
-        super::connect::FakeConnect(self.0.clone()).begin_join(join)
-    }
-
-    fn join_answer(&mut self) -> Option<PortResult<ultar_bus::messages::net::JoinOutcome>> {
-        super::connect::FakeConnect(self.0.clone()).join_answer()
-    }
-
-    fn ipv4_trial(&mut self) -> PortResult<ultar_bus::messages::net::Ipv4Trial> {
-        super::connect::FakeConnect(self.0.clone()).ipv4_trial()
-    }
-
-    fn app_streams(&mut self) -> PortResult<Vec<ultar_bus::messages::audio::AppVolume>> {
-        super::connect::FakeConnect(self.0.clone()).app_streams()
-    }
-
-    fn level(&mut self, watch: bool) -> Option<u8> {
-        super::connect::FakeConnect(self.0.clone()).level(watch)
-    }
-
-    fn change_net(&mut self, call: super::connect::NetCall) -> PortResult<()> {
-        super::connect::FakeConnect(self.0.clone()).change_net(call)
-    }
-
-    fn devices(&mut self, inputs: bool) -> PortResult<Vec<ultar_bus::messages::audio::Output>> {
-        super::connect::FakeConnect(self.0.clone()).devices(inputs)
-    }
-
-    fn change_audio(&mut self, call: super::connect::AudioCall) -> PortResult<()> {
-        super::connect::FakeConnect(self.0.clone()).change_audio(call)
-    }
-}
-
 impl StatusPort for Fake {
     fn net(&mut self) -> PortResult<NetState> {
         self.0.borrow().net.clone().ok_or(PortError::Unavailable)
@@ -524,13 +516,18 @@ pub type SecurityWorld = (
 /// The updater's progress: phase key, error key.
 pub type UpdateProgress = (String, Option<String>);
 
-/// The fake account service's side of the Users page beyond the list of users.
+/// The fake account service's side of the Users page beyond the list of users, and the
+/// developer access.
 #[derive(Debug, Clone, Default)]
 pub struct AccountsWorld {
     /// The pictures sent for users: (user, bytes).
     pub pictures: Vec<(String, Vec<u8>)>,
     /// Automatic sign-in can take effect (encrypted data partition, unlocked at start).
     pub auto_login_possible: bool,
+    /// The developer access and its keys.
+    pub ssh: super::ssh::SshWorld,
+    /// The users as the account service told them, until the app takes them.
+    pub told: Option<Vec<LocalUser>>,
 }
 
 #[path = "fake_system.rs"]

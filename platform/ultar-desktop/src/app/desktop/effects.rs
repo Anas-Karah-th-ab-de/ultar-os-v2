@@ -3,7 +3,7 @@
 use super::{screen, DesktopApp, PopupSurface, TOKEN_WAIT_MS};
 use crate::app::AppError;
 use crate::model::services::Call;
-use crate::model::Open;
+use crate::model::{Open, QuickPage};
 use crate::ports::services::{Answer, ServicesPort};
 use crate::ports::{DisplayPort, LauncherPort, LockPort, PortError, SettingsPort};
 
@@ -12,7 +12,7 @@ const SHELL: &str = "org.ultar.shell";
 use crate::shell::{build_bar, build_popup, Effect, Outcome};
 use ultar_bus::messages::display_service::Projection;
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{Request, Role, SurfaceId};
+use ultar_surface::proto::{Request, Role, SurfaceId, WindowAction};
 
 /// A rebuilt join dialog keeps what was typed: the text moves from the old field (emptied,
 /// its buffer wiped) into the new one.
@@ -43,6 +43,9 @@ fn quiet_answer(
         Ok(Answer::Account(name)) => d.svc.more.account = name.clone(),
         Ok(Answer::NotDone) | Err(_)
             if matches!(call, Call::Saved | Call::Account | Call::WatchLevel(_)) => {}
+        // asked again and again while a call is led here; only the sound page says it
+        Ok(Answer::NotDone) | Err(_)
+            if *call == Call::Outputs && d.open != Open::Quick(QuickPage::Sound) => {}
         _ => return false,
     }
     true
@@ -97,11 +100,7 @@ impl DesktopApp {
                 // service may be missing or refuse).
                 let locked = self.link.as_ref().is_some_and(|l| l.ports.lock().is_ok());
                 if !locked {
-                    let now = self.now_ms();
-                    self.shell
-                        .d
-                        .notes
-                        .post_notice(SHELL, "desk.service.failed", now);
+                    self.say("desk.service.failed");
                 }
             }
             Effect::Workspace(index) => {
@@ -119,6 +118,7 @@ impl DesktopApp {
                 }
             }
             Effect::ReadPassage => self.read_passage()?,
+            Effect::Service(call) if call.ends_session() => self.leave(call)?,
             Effect::Service(call) => self.service(call),
             Effect::Layout(index) => {
                 self.host
@@ -130,6 +130,12 @@ impl DesktopApp {
             Effect::OpenFile { uri, .. } => self.open_file(uri)?,
         }
         Ok(())
+    }
+
+    /// The shell's own notice `key`.
+    fn say(&mut self, key: &str) {
+        let now = self.now_ms();
+        self.shell.d.notes.post_notice(SHELL, key, now);
     }
 
     /// Keeps the search history beside the shell: save it when `search.history` is on,
@@ -156,8 +162,7 @@ impl DesktopApp {
             Some(Ok(None)) => "desk.desk.no_app",
             _ => "desk.service.failed",
         };
-        let now = self.now_ms();
-        self.shell.d.notes.post_notice(SHELL, key, now);
+        self.say(key);
         Ok(())
     }
 
@@ -207,6 +212,20 @@ impl DesktopApp {
         self.take_answer(call, answer, now);
     }
 
+    /// While a call is led here the outputs are known: its banner names the one in use and
+    /// offers another.
+    pub(super) fn follow_call_outputs(&mut self, now: u64) -> Result<(), AppError> {
+        if !self.shell.d.calls.outputs_due(now) {
+            return Ok(());
+        }
+        let before = self.shell.d.calls.clone();
+        self.service(&Call::Outputs);
+        if self.shell.d.calls == before {
+            return Ok(());
+        }
+        self.rebuild(Outcome::surfaces())
+    }
+
     /// Puts an answer into the state (or the shell's notice).
     fn take_answer(&mut self, call: &Call, answer: Result<Answer, PortError>, now: u64) {
         let d = &mut self.shell.d;
@@ -216,7 +235,10 @@ impl DesktopApp {
         match answer {
             // (the saved networks and the account were taken by `quiet_answer`)
             Ok(Answer::Done | Answer::WifiSaved(_) | Answer::Account(_)) => {}
-            Ok(Answer::Outputs(outputs)) => d.svc.set_outputs(outputs),
+            Ok(Answer::Outputs(outputs)) => {
+                d.svc.set_outputs(outputs);
+                crate::model::calls::outputs_known(d, now);
+            }
             Ok(Answer::BtDevices(devices)) => d.svc.set_bt_devices(devices),
             Ok(Answer::Networks(networks)) => d.svc.wifi.set_networks(networks),
             Ok(Answer::Known(ssids)) => d.svc.wifi.set_known(ssids),
@@ -259,6 +281,32 @@ impl DesktopApp {
                 d.notes.post_notice(SHELL, "desk.service.failed", now);
             }
         }
+    }
+
+    /// Signing out, restarting or switching off: the windows are asked to close first
+    /// (`model/leave.rs`), as with their close button.
+    fn leave(&mut self, call: &Call) -> Result<(), AppError> {
+        let now = self.now_ms();
+        for window in self.shell.d.leave(call.clone(), now) {
+            self.host.client.send(&Request::WindowAction {
+                window,
+                action: WindowAction::Close,
+            })?;
+        }
+        Ok(())
+    }
+
+    /// The call that waited for the windows, once none is left (or the person said "anyway").
+    pub(super) fn leave_due(&mut self) -> Result<(), AppError> {
+        let now = self.now_ms();
+        let (call, told) = self.shell.d.leave_due(now);
+        if let Some(call) = &call {
+            self.service(call);
+        }
+        if call.is_some() || told {
+            self.rebuild(Outcome::surfaces())?;
+        }
+        Ok(())
     }
 
     /// The slow calls that finished: their answers into the state, then a rebuild.
@@ -386,6 +434,7 @@ impl DesktopApp {
             // region.language changed: every text, the reading direction and the menus.
             self.shell.set_lang(self.shell.d.lang);
             self.look.lang = self.shell.d.lang;
+            self.dress_apps();
         }
         self.look.reduce_motion = v.reduce_motion;
         if let Some(ms) = v.double_click_ms {
@@ -405,16 +454,15 @@ impl DesktopApp {
         }
         self.sync_banners()?;
         self.sync_figure()?;
+        self.sync_watched()?;
         self.sync_mesh_toasts()
     }
 
     fn sync_popup(&mut self, screen: ultar_ui::geom::Size) -> Result<(), AppError> {
         let open = self.shell.d.open;
         let opening = !self.popup.is_some_and(|p| same_surface(p.open, open));
-        if let (true, Open::Apps(_) | Open::Start(_) | Open::Overview, Some(link)) =
-            (opening, open, &self.link)
-        {
-            super::read_apps(link, &mut self.shell.d);
+        if opening && matches!(open, Open::Apps(_) | Open::Start(_) | Open::Overview) {
+            self.refresh_apps();
         }
         let built = if open == Open::None {
             None

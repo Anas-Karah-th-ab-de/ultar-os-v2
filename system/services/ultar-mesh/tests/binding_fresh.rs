@@ -8,6 +8,7 @@ use ultar_bus::messages::mesh::DeviceKind;
 use ultar_cloud::identity::mesh_binding_message;
 use ultar_cloud::DeviceHome;
 use ultar_mesh::binding::Binding;
+use ultar_mesh::channel::SIGN_AGAIN;
 use ultar_mesh::node::Effect;
 use ultar_mesh::wire::Frame;
 
@@ -63,11 +64,16 @@ fn bound_pair(tag: &str) -> World {
 }
 
 /// The device key's signature over a channel's handshake hash (the layout of `ultar-cloud`).
-fn channel_proof(seed: u8, hash: &[u8; 32]) -> String {
+fn signed(seed: u8, hash: &[u8; 32]) -> [u8; 64] {
     let device = SigningKey::from_bytes(&[seed; 32]);
     let public = device.verifying_key().to_bytes();
     let message = ultar_cloud::identity::mesh_channel_message(&public, hash);
-    ultar_mesh::device::encode(&device.sign(&message).to_bytes())
+    device.sign(&message).to_bytes()
+}
+
+/// The same as a frame of the mesh carries it.
+fn channel_proof(seed: u8, hash: &[u8; 32]) -> String {
+    ultar_mesh::device::encode(&signed(seed, hash))
 }
 
 /// 6.3b, against a copy of the keys: once a device signed one of its channels with its device
@@ -113,6 +119,69 @@ fn once_a_device_signs_its_channels_an_unsigned_or_copied_one_is_refused() {
     assert!(w.paired(1, 0) && heard(&mut w, 0, 1));
 }
 
+/// The account service writes its signatures in base64url, the frames of the mesh carry the
+/// standard alphabet: every one of them arrives whole, also from a device that still sends the
+/// account service's text. Read in the wrong alphabet 14 of 15 were refused: a device that had
+/// signed one of its channels was a stranger on nearly every later one.
+#[test]
+fn every_signature_of_the_account_service_counts() {
+    let mut w = bound_pair("bind-text");
+    let (phone, pc) = (w.id(0), w.id(1));
+    let once = Frame::Fresh {
+        proof: channel_proof(10, &[0xFF; 32]),
+    };
+    w.nodes[1].set_link_hash(&phone, [0xFF; 32]);
+    w.nodes[1].frame(&phone, once, w.now);
+    assert!(w.nodes[1].wants_fresh(&phone));
+    for i in 0..48 {
+        let hash = [i; 32];
+        relink(&mut w, 0, 1);
+        w.nodes[0].set_link_hash(&pc, hash);
+        w.nodes[1].set_link_hash(&phone, hash);
+        assert!(!w.paired(1, 0), "not signed yet");
+        let proof = ultar_cloud::identity::encode(&signed(10, &hash));
+        let sent = w.nodes[0].fresh_frame(&pc, &hash, &proof).unwrap();
+        let older = Frame::Fresh { proof };
+        w.nodes[1].frame(&phone, if i % 2 == 0 { sent } else { older }, w.now);
+        assert!(w.paired(1, 0), "signature {i}");
+    }
+}
+
+/// The account service was busy or just starting when the channel opened: its signature is asked
+/// for again until it went out on this very channel – before, the other device refused this one
+/// until the channel ended for another reason.
+#[test]
+fn a_channel_that_is_not_signed_yet_is_asked_for_again() {
+    let mut w = bound_pair("bind-again");
+    let pc = w.id(1);
+    let (h1, h2) = ([0x33; 32], [0x44; 32]);
+    w.nodes[0].set_link_hash(&pc, h1);
+    let start = w.now;
+    let asked = |w: &mut World, waits: f32, wanted: [u8; 32]| {
+        let effects = w.nodes[0].tick(start + SIGN_AGAIN.mul_f32(waits));
+        let prove = |e: &&Effect| matches!(e, Effect::Prove { hash, .. } if *hash == wanted);
+        effects.iter().filter(prove).count()
+    };
+    assert_eq!(asked(&mut w, 0.0, h1), 0, "asked when the channel opened");
+    assert_eq!(asked(&mut w, 0.9, h1), 0);
+    assert_eq!(asked(&mut w, 1.0, h1), 1);
+    assert_eq!(asked(&mut w, 1.1, h1), 0, "one question at a time");
+    assert_eq!(asked(&mut w, 2.0, h1), 1, "until it is signed");
+    // no answer, or the answer for an earlier channel, is no signature
+    assert!(w.nodes[0].fresh_frame(&pc, &h1, "").is_none());
+    let proof = channel_proof(10, &h1);
+    assert!(w.nodes[0].fresh_frame(&pc, &h2, &proof).is_none());
+    assert!(w.nodes[0].fresh_frame(&pc, &h1, &proof[1..]).is_none());
+    assert_eq!(asked(&mut w, 3.0, h1), 1);
+    assert!(w.nodes[0].fresh_frame(&pc, &h1, &proof).is_some());
+    assert_eq!(asked(&mut w, 9.0, h1), 0, "signed");
+    // the next channel is signed on its own
+    relink(&mut w, 0, 1);
+    w.nodes[0].set_link_hash(&pc, h2);
+    assert_eq!(asked(&mut w, 10.0, h2), 0);
+    assert_eq!(asked(&mut w, 11.0, h2), 1);
+}
+
 /// Over real sockets: both ends know the same handshake hash; the phone's runtime asks for it to
 /// be signed, the account service's signature makes the PC keep its channels signed, and a later
 /// channel that is not signed is not paired.
@@ -140,10 +209,11 @@ fn a_real_channel_is_signed_over_its_handshake_hash() {
         })
         .expect("the phone asks to sign its channel");
     let proof = home.mesh_channel_proof(&hash).unwrap().unwrap();
-    assert!(phone
-        .rt
-        .prove(&pc_id, &hash, &ultar_mesh::device::encode(&proof)));
-    assert!(!phone.rt.prove(&pc_id, &[0; 32], "x"), "another channel");
+    // as the account service writes it (`account.mesh_proof`)
+    let proof = ultar_cloud::identity::encode(&proof);
+    assert!(phone.rt.prove(&pc_id, &hash, &proof));
+    let other = phone.rt.prove(&pc_id, &[0; 32], &proof);
+    assert!(!other, "another channel");
     let phone_id = phone.rt.node.id().to_owned();
     until(&mut [&mut phone, &mut pc], "signed", |d| {
         d[1].rt.node.wants_fresh(&phone_id)

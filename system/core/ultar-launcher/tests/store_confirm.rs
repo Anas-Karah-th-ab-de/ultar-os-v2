@@ -148,7 +148,16 @@ fn setup(tag: &str) -> Setup {
     }
 }
 
-const RIGHTS: &str = "[permissions]\nnetwork = \"ask\"\n";
+const RIGHTS: &str = "[permissions]\nnetwork = \"ask\"\n\
+    [form]\nnames = { ar = \"لعبة جيدة\", en = \"Good Game\" }\n";
+
+/// The values the question about a change showed last, in their order.
+fn shown(answers: &Dialog) -> Vec<String> {
+    let last = answers.last.lock().unwrap();
+    let subject = last.as_ref().and_then(|ask| ask.subject.as_ref());
+    let args = &subject.expect("a subject").args;
+    args.iter().map(|(_, value)| value.clone()).collect()
+}
 
 fn install(package: String) -> Install {
     Install { package }
@@ -170,6 +179,8 @@ fn installing(s: &Setup) {
     let subject = asked.subject.as_ref().expect("a subject");
     assert_eq!(subject.tool, "launcher.confirm.install");
     assert_eq!(asked.shown(), asked.action);
+    // the app by its name in the person's language, its id behind it
+    assert_eq!(shown(answers), ["لعبة جيدة", "store.good", "1.0.0"]);
 
     // confirmed – installed
     answers.yes.store(true, Ordering::SeqCst);
@@ -191,6 +202,8 @@ fn installing(s: &Setup) {
     assert_eq!(answers.asked.load(Ordering::SeqCst), 3);
     let asked = answers.last.lock().unwrap().clone().unwrap();
     assert_eq!(asked.action.key, "launcher.confirm.update");
+    // a manifest that names itself nowhere: the last part of the id
+    assert_eq!(shown(answers), ["Good", "store.good", "1.2.0"]);
     assert_eq!(version_of(store, "store.good").as_deref(), Some("1.1.0"));
 }
 
@@ -205,6 +218,7 @@ fn removing(s: &Setup) {
     };
     assert!(declined(store.call(&remove, common::WAIT)));
     assert_eq!(answers.asked.load(Ordering::SeqCst), 4);
+    assert_eq!(shown(answers), ["لعبة جيدة", "store.good"]);
     assert_eq!(version_of(store, "store.good").as_deref(), Some("1.1.0"));
     assert!(data.is_dir(), "the data stay");
 
@@ -278,6 +292,7 @@ fn the_store_goes_back_to_the_version_before_only_after_a_question() {
     assert_eq!(answers.asked.load(Ordering::SeqCst), 1);
     let asked = answers.last.lock().unwrap().clone().unwrap();
     assert_eq!(asked.action.key, "launcher.confirm.rollback");
+    assert_eq!(shown(answers), ["Tool", "store.tool", "1.0.0"]);
     assert_eq!(version_of(store, "store.tool").as_deref(), Some("1.1.0"));
     // confirmed: back to 1.0.0
     answers.yes.store(true, Ordering::SeqCst);

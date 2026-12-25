@@ -205,6 +205,42 @@ fn a_refused_voice_puts_no_question_over_a_locked_screen() {
     assert_eq!(b.asked(), 0);
 }
 
+/// OFFEN-PLAN 1.6: voice control and the trained words belong to the person who switched it on
+/// and spoke them. The first person in front gets what the device had; for the next one it is
+/// off, knows no word and hears nothing.
+#[test]
+fn each_person_has_their_own_words_and_switch() {
+    let b = listening("voice-people");
+    let theirs = |s: &VoiceState| s.enabled && s.wake.enrolled;
+    let nothing = |s: &VoiceState| !s.enabled && !s.wake.enrolled && s.phase == Phase::Idle;
+    b.in_front(Some("amal"));
+    std::thread::sleep(SETTLE);
+    b.until("amal has what was there", theirs);
+    b.in_front(None);
+    b.until("nobody's at the sign-in screen", nothing);
+    b.in_front(Some("omar"));
+    std::thread::sleep(SETTLE);
+    b.until("nothing of amal's for omar", nothing);
+    assert!(wait_until(WAIT, || {
+        b.seen.capture.lock().unwrap().last() == Some(&false)
+    }));
+    b.speak_unheard(&word_then_request(400.0, &word(500.0, 1.05, 2.0)));
+    std::thread::sleep(SETTLE);
+    assert_eq!(b.asked(), 0);
+    // omar's own choice is not amal's
+    let german = SetLanguage { tag: "de".into() };
+    assert_eq!(b.ask(&german).outcome, VoiceOutcome::Done);
+    b.until("omar's language", |s| s.language == "de");
+    b.in_front(Some("amal"));
+    b.until("amal's own again", |s| theirs(s) && s.language != "de");
+    b.until("it listens again", |s| s.phase == Phase::Listening);
+    // omar's account is removed: nothing of his stays, amal's does
+    assert!(b.kept("omar").exists());
+    b.removed("omar");
+    assert!(wait_until(WAIT, || !b.kept("omar").exists()));
+    assert!(b.kept("amal").exists());
+}
+
 #[test]
 fn switching_it_off_stops_the_stream_and_nothing_is_heard() {
     let b = listening("voice-end");

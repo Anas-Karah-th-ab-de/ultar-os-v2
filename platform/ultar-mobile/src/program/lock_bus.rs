@@ -6,7 +6,6 @@
 //! and whether the mobile network can carry an emergency call (`call.state`); the emergency
 //! call itself carries no number (`call.emergency`).
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 use ultar_bus::messages::auth::{self, Method, Outcome, Secret, UserInfo};
@@ -16,8 +15,9 @@ use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::session::SessionOutcome;
 use ultar_bus::messages::shell::ShellPerson;
-use ultar_bus::messages::{notify, power, session};
+use ultar_bus::messages::{power, session};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
+use ultar_lock_core::notes::{Follow, Waiting};
 
 /// How long one call may take.
 const CALL: Duration = Duration::from_secs(3);
@@ -28,10 +28,7 @@ const VERIFY: Duration = Duration::from_secs(10);
 pub struct LockLink {
     client: Client,
     endpoint: Option<ServiceEndpoint>,
-    posted: Option<TypedSubscription<notify::Posted>>,
-    dismissed: Option<TypedSubscription<notify::Dismissed>>,
-    /// Waiting notifications: id → app.
-    notes: BTreeMap<u64, String>,
+    notes: Follow,
     changed: Option<TypedSubscription<Changed>>,
     facts: Option<TypedSubscription<SecurityFacts>>,
     calls: Option<TypedSubscription<CallState>>,
@@ -58,16 +55,9 @@ impl LockLink {
     pub fn connect(path: &Path, name: &str) -> Option<LockLink> {
         let client = Client::connect(path, ClientOptions::named(name)).ok()?;
         let endpoint = client.register(SERVICE).ok();
-        // Like the desktop's lock screen: only what is posted while it runs is counted
-        // (its rights allow no list of notifications and no content).
-        let posted = client.subscribe().ok();
-        let dismissed = client.subscribe().ok();
-        let notes = BTreeMap::new();
         Some(LockLink {
             endpoint,
-            posted,
-            dismissed,
-            notes,
+            notes: Follow::new(Some(&client)),
             changed: client.subscribe().ok(),
             facts: client.subscribe().ok(),
             calls: client.subscribe().ok(),
@@ -77,27 +67,18 @@ impl LockLink {
         })
     }
 
-    /// Waiting notifications per app, by app id.
-    pub fn counts(&self) -> Vec<(String, usize)> {
-        let mut by_app: BTreeMap<&str, usize> = BTreeMap::new();
-        for app in self.notes.values() {
-            *by_app.entry(app.as_str()).or_default() += 1;
+    /// Waiting notifications per app.
+    pub fn waiting(&self) -> Vec<Waiting> {
+        let mut all = self.notes.waiting();
+        for w in &mut all {
+            w.app_id = super::bus::shell_id(&w.app_id);
         }
-        by_app.into_iter().map(|(a, n)| (a.to_owned(), n)).collect()
+        all
     }
 
     /// Takes new and dismissed notifications; `true` when the counts changed.
     pub fn poll_notes(&mut self) -> bool {
-        let mut changed = false;
-        while let Some(Ok(Some(p))) = self.posted.as_ref().map(|s| s.try_recv()) {
-            self.notes
-                .insert(p.id, super::bus::shell_id(&p.post.app_id));
-            changed = true;
-        }
-        while let Some(Ok(Some(d))) = self.dismissed.as_ref().map(|s| s.try_recv()) {
-            changed |= self.notes.remove(&d.id).is_some();
-        }
-        changed
+        self.notes.poll()
     }
 
     /// Reads the look once (start).

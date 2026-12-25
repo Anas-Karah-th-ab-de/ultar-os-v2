@@ -1,5 +1,4 @@
-//! The clicks of the sheets over the home screen: continuing an app on another device (board
-//! CompactMeshSend) and the helper's sheet with the model card (board CompactHelperModel).
+//! The clicks of continuing an app on another device (board CompactMeshSend).
 
 use crate::app::Effect;
 use crate::click::Click;
@@ -73,37 +72,4 @@ pub fn click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
         Click::MeshNoticeClose => m.mesh.notice = None,
         _ => {}
     }
-}
-
-/// The helper's sheet (board CompactHelperModel): voice search opens it while the helper has no
-/// model of its own; choose a size, install, later. `None` for every other click.
-pub fn assistant(m: &mut Mobile, click: &Click, effects: &mut Vec<Effect>) -> Option<bool> {
-    let card = &mut m.status.assistant;
-    Some(match click {
-        Click::Voice if card.wanted() => {
-            m.go(Screen::Helper);
-            true
-        }
-        Click::ModelTier(i) => card.choose(*i),
-        Click::ModelInstall => {
-            if let Some(p) = card.choice().filter(|_| !card.busy()) {
-                effects.push(Effect::ModelInstall(p.id.clone()));
-            }
-            false
-        }
-        Click::AskSend => {
-            let q = &mut card.question;
-            if q.section.is_some() && !q.sent {
-                q.sent = true;
-                effects.push(Effect::AskHelper(q.text.clone()));
-            }
-            true
-        }
-        Click::ModelLater => {
-            card.later = true;
-            m.go(Screen::Home);
-            true
-        }
-        _ => return None,
-    })
 }

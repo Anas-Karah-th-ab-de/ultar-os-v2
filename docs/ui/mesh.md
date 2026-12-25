@@ -1,6 +1,6 @@
 # Mesh – the surface (`settings.mesh`, `shell.mesh`)
 
-Status: 2026-12-10 · checked against `main` 1b79a82d (the Settings row `mesh.inbox`; the rest against 4eee87dd) · Kind: rule · In force: yes
+Status: 2026-12-25 · checked against `main` 1b79a82d (the Settings row `mesh.inbox`; the rest against 4eee87dd; hand-over boards and conformance on branch offen/w4-verbund) · Kind: rule · In force: yes
 
 KM Code Craft · Ultar OS v2 · 2026-11-24 · boards: **approved by the owner on 2026-11-24** (step 3 of DESKTOP-SPEC §2.2); built so far: the question on the receiving device (desktop)
 Service and contract: `docs/integration/ultar-mesh.md`, `system/core/ultar-bus/src/messages/mesh.rs`
@@ -34,6 +34,7 @@ shell. Both use the same bricks, tokens, texts and bus calls.
 ### 2.1 Settings › Mesh
 
 - **Mesh** switch (`mesh.set_enabled`): off = no port open, nobody sees this device; paired devices stay.
+  It stays as the person left it, also after a restart of the device.
   The quick-settings tile (`qs.mesh`, already on the boards) shows the same state and the number of
   connected devices.
 - **This device**: name and kind, device id (monospace, left-to-right island) with Copy.
@@ -101,6 +102,8 @@ question is an alert dialog; toasts are status (warnings: alert). Pointer target
 | phone `qs.mesh` tile + `CompactMeshSend` + notices | built (2026-11-28) | `platform/ultar-mobile/src/model/mesh.rs`, `view/{quick,recents,mesh}.rs` (sheet: back arrow, radio group, Send, Cancel; notice card with Cancel / Retry / Open / Close), `program/{shell,bus}.rs` (calls `mesh.handoff_send`, `mesh.offer_cancel`; topics `mesh.state`, `mesh.handoff_progress`, `mesh.received`) | `tests/clicks.rs` (tile, recents button, hold + swipe up, choice, back, every notice button), `tests/mesh_conformance.rs` (boards `CompactMeshSend`, `CompactMeshIncoming`; two named deviations below), `tests/mesh_e2e.rs` (real compositor + bus), `tests/render.rs` |
 | `settings.mesh` as cards (2026-12-05, UI plan §3.4) | built | `apps/ultar-settings/src/view/mesh_cards.rs`, `state/mesh.rs` (`end_to_end`) | this device marked, each paired device a card with state and the labels files · clipboard · calls · view · control · computing power · helper model (switches on the device's page); "end-to-end encrypted" only for a paired device that is connected (the service lists a link only after the Noise XX handshake with the kept key); `tests/mesh.rs` (cards, labels, reference pictures `mesh-cards`, `mesh-device` ar/en × dark/light) |
 | remote view mark (S34) | built (2026-12-05) | `platform/ultar-desktop/src/model/signs.rs`, `shell/signs_menu.rs` | the blue mark on both devices (`watched_by` and `watching` of `mesh.view_state`), the list names the other device, Stop calls `mesh.view_stop`; `tests/signs.rs` |
+| `shell.mesh.watched` (desktop, phone) | built (2026-12-24), draft of wave 4, the owner's approval is pending | `platform/ultar-desktop/src/view/watched.rs`, `app/desktop/watched.rs`; `platform/ultar-mobile/src/view/watched.rs`, `program/shell/watched.rs` | a pill at the top while another device sees this one: who, the whole screen or one window, Stop (`mesh.view.stop`); on the phone also Stop in the quick settings; `tests/signs.rs`, `tests/signs_shots.rs` (`view-watched-*`), phone `tests/watched.rs` |
+| the question of a remote view (`shell.mesh.view`) | built (2026-12-25), draft of wave 4, the owner's approval is pending | `platform/ultar-desktop/src/dialog/handoff.rs`, `platform/ultar-dialog-core/src/offer.rs` | "… wants to see and control this screen" with the choice: the whole screen or one window; up to three windows on cards, more in one line each; `tests/remote_view_dialog.rs` (`dialog-view-*`, `dialog-view-many-*`), `tools/view-e2e` |
 | flow phone -> desktop | built (2026-11-28) | `platform/ultar-mobile/tests/handoff_flow.rs` | two real `ultar-mesh` services, each on its own bus: the gesture on the phone's recents card sends, the desktop's dialog view asks and its Accept is pressed, the launcher opens the same app at `#line=3` from the received file, the phone's notice turns to "opened" |
 
 Deviations from the board, on purpose: the wait is said as "a minute" (the dialog service answers after
@@ -108,17 +111,13 @@ Deviations from the board, on purpose: the wait is said as "a minute" (the dialo
 line into the text so the line fits one row in every language. The boards were regenerated with this
 wording and with the word the system already uses for pairing (`إقران`).
 
-Named deviations (2026-11-28), to be settled with the owner:
+Named deviations (2026-11-28; the first two settled on 2026-12-24):
 
-- **Device cards (`MeshSend`, `CompactMeshSend`).** `ultar-ui` has no device-card layout of the radio group: its
-  cards have padding 12 and a radio dot, the boards' have padding 8, the device icon and a check mark at the
-  end. The cards are therefore 69 / 67 / 67 px high (board 61.6 / 59.6 / 59.6) and the dialog, which is
-  centred, sits higher by the difference. The conformance tests name exactly these boxes (five on the desktop,
-  four on the phone) and fail when anything else differs; the count must go to 0 when the toolkit gets the
-  layout. Fix: a small additive layout `RadioLayout::Devices` in `platform/ultar-ui/src/widgets/` (owner
-  decision pending, the toolkit is outside this package).
-- **Touch targets (phone).** The phone's buttons are at least 44 px high; the board draws 32 px buttons inside
-  44 px rows. Same top edge and width, 12 px taller (`CompactMeshSend`, `CompactMeshIncoming`).
+- **Device cards and touch targets: none left.** The boards `MeshSend`, `CompactMeshSend` and
+  `CompactMeshIncoming` now draw the radio cards of the toolkit as they are built (69 / 67 / 67 px, no device
+  icon) and the phone's 44 px buttons; the choice on the desktop stands above the bar with the look of every
+  dialog. Decision of the session of 2026-12-24, the owner may change it: the built measures count, the
+  boards follow. Both `mesh_conformance.rs` compare every box and know no exception.
 - **Settings page rows of `MeshStates`** (`mesh.toggle`, `mesh.pair`, the Retry for "port could not be
   opened") belong to `apps/ultar-settings`; the conformance test of this package leaves them out.
 - **Skeleton lines** behind the phone's sheet (the board's grey bars standing for the page) are not drawn;

@@ -5,7 +5,7 @@
 use crate::action::Effect;
 use crate::fs::{AreaId, Kind, Loc};
 use crate::model::{Drive, State};
-use ultar_bus::messages::filepick::{Choice, Purpose};
+use ultar_bus::messages::filepick::{Choice, Purpose, MAX_SEVERAL};
 
 /// The request this window answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,10 +14,26 @@ pub struct Pick {
     pub purpose: Purpose,
     /// The requester's ticket.
     pub ticket: String,
+    /// The app that asked, as the launcher named it in the address (its id).
+    pub asker: Option<String>,
     /// "Save as": the name of the new file (suggested by the request, changed by the person).
     pub name: String,
     /// A choice this window asks for itself (no requester, nothing goes to the launcher).
     pub local: Option<Local>,
+    /// The only places offered: names of areas and `removable` for the drives, as the launcher
+    /// named them for an app that can use no other place (`None`: all).
+    pub within: Option<Vec<String>>,
+}
+
+impl Pick {
+    /// Whether the area `area` is offered.
+    pub fn offers(&self, area: &AreaId) -> bool {
+        let name = match area {
+            AreaId::Drive(_) => "removable".to_owned(),
+            other => other.dir_name(),
+        };
+        self.within.as_ref().is_none_or(|w| w.contains(&name))
+    }
 }
 
 /// What a folder choice of the window itself is for.
@@ -40,10 +56,33 @@ pub fn choose_folder(s: &mut State, local: Local) -> Vec<Effect> {
     s.outside.pick = Some(Pick {
         purpose: Purpose::Folder,
         ticket: String::new(),
+        asker: None,
         name: String::new(),
         local: Some(local),
+        within: None,
     });
     crate::update::go(s, start)
+}
+
+/// The name shown for the app that asks: an app of the system by its name in the person's
+/// language, any other by its id (the launcher's word, never the app's own).
+pub fn asker_name(tr: &ultar_i18n::Translator, id: &str) -> String {
+    let key = format!("files.asker.{id}");
+    match tr.try_t(&key) {
+        Some(name) => name.into_owned(),
+        None => crate::outer::app_name(id),
+    }
+}
+
+/// What the asking app gets, said beside the choice (`None`: nobody asked, or a folder).
+pub fn said_for(pick: &Pick) -> Option<(&'static str, &str)> {
+    let key = match pick.purpose {
+        Purpose::Folder => return None,
+        Purpose::Save => "files.pick.for_save",
+        Purpose::File | Purpose::Edit => "files.pick.for",
+        Purpose::Several => "files.pick.for_several",
+    };
+    pick.asker.as_deref().map(|app| (key, app))
 }
 
 /// The folder `to` was chosen for `local`.
@@ -55,12 +94,16 @@ pub fn local_chosen(local: Local, to: Loc) -> Vec<Effect> {
 
 /// What "Choose" would hand over right now. A folder request takes the folder shown; a file
 /// request the one selected file. Nothing in the trash, in a folder that cannot be shown,
-/// and never a link (it could point anywhere).
+/// and never a link (it could point anywhere). Of several files the first ([`several`]).
 pub fn target(s: &State) -> Option<Loc> {
     let pick = s.outside.pick.as_ref()?;
-    if s.in_trash() || s.error.is_some() {
+    if s.in_trash() || s.error.is_some() || !pick.offers(&s.folder.area) {
         return None;
     }
+    let file = |name: &String| {
+        let plain = s.item(name).is_some_and(|i| i.entry.kind == Kind::File);
+        plain.then(|| s.folder.child(name).ok()).flatten()
+    };
     match pick.purpose {
         Purpose::Folder => Some(s.folder.clone()),
         // a name Files would make itself; nothing of that name is there, or a plain file (then
@@ -72,23 +115,41 @@ pub fn target(s: &State) -> Option<Loc> {
             usable.then(|| s.folder.child(name).ok()).flatten()
         }
         Purpose::File | Purpose::Edit => match s.selected.as_slice() {
-            [name] if s.item(name).is_some_and(|i| i.entry.kind == Kind::File) => {
-                s.folder.child(name).ok()
-            }
+            [name] => file(name),
             _ => None,
         },
+        Purpose::Several => {
+            let few = s.selected.len() <= MAX_SEVERAL;
+            let all = few && s.selected.iter().all(|n| file(n).is_some());
+            s.selected.first().filter(|_| all).and_then(file)
+        }
     }
+}
+
+/// Every file a request for several hands over ([`target`] is there exactly while each of the
+/// selected ones is a plain file).
+fn several(s: &State) -> Option<Vec<Loc>> {
+    let pick = s.outside.pick.as_ref();
+    pick.filter(|p| p.purpose == Purpose::Several)?;
+    target(s)?;
+    let files = s.selected.iter();
+    Some(files.filter_map(|n| s.folder.child(n).ok()).collect())
 }
 
 /// Whether handing over `loc` would replace a file that is there ("Save as").
 pub fn replaces(s: &State, loc: &Loc) -> bool {
     let save = matches!(&s.outside.pick, Some(p) if p.purpose == Purpose::Save);
-    save && loc.name().is_some_and(|name| s.item(name).is_some())
+    let unseen = &s.sides.over.unseen;
+    let there = |name: &str| s.item(name).is_some() || unseen.iter().any(|n| n == name);
+    save && loc.name().is_some_and(there)
 }
 
 /// "Choose" / "Save here": the choice goes out, or first the question whether the file there is
 /// to be replaced.
 pub fn confirm(s: &mut State) -> Vec<Effect> {
+    if let Some(files) = several(s) {
+        return vec![Effect::PickedAll(files)];
+    }
     match target(s) {
         Some(loc) if replaces(s, &loc) => {
             s.dialog = Some(crate::model::Dialog::Replace(loc));
@@ -103,11 +164,10 @@ pub fn confirm(s: &mut State) -> Vec<Effect> {
 /// request only selects it.
 pub fn open(s: &mut State, name: &str) -> Vec<Effect> {
     s.selected = vec![name.to_owned()];
-    let file =
-        matches!(&s.outside.pick, Some(p) if matches!(p.purpose, Purpose::File | Purpose::Edit));
-    match target(s).filter(|_| file) {
-        Some(loc) => vec![Effect::Picked(Some(loc))],
-        None => Vec::new(),
+    let files = [Purpose::File, Purpose::Edit, Purpose::Several];
+    match &s.outside.pick {
+        Some(p) if files.contains(&p.purpose) => confirm(s),
+        _ => Vec::new(),
     }
 }
 
@@ -148,6 +208,7 @@ pub fn choice(loc: &Loc, drives: &[Drive], shown: &str) -> Option<Choice> {
 pub fn title_key(purpose: Purpose) -> &'static str {
     match purpose {
         Purpose::File | Purpose::Edit => "files.pick.file",
+        Purpose::Several => "files.pick.files",
         Purpose::Folder => "files.pick.folder",
         Purpose::Save => "files.pick.save",
     }
@@ -168,8 +229,10 @@ mod tests {
         s.outside.pick = Some(Pick {
             purpose,
             ticket: "0123456789abcdef".into(),
+            asker: None,
             name: String::new(),
             local: None,
+            within: None,
         });
         for (name, kind) in [
             ("a.pdf", Kind::File),
@@ -223,6 +286,48 @@ mod tests {
         assert_eq!(target(&s), None);
     }
 
+    /// An app that works with paths can use nothing outside its own areas (OFFEN-PLAN 9.2d).
+    #[test]
+    fn a_place_that_is_not_offered_is_no_answer() {
+        let mut s = state(Purpose::Save);
+        let within = |s: &mut State, names: &[&str]| {
+            let names = names.iter().map(|n| (*n).to_owned()).collect();
+            let pick = s.outside.pick.as_mut().unwrap();
+            (pick.name, pick.within) = ("neu.docx".into(), Some(names));
+        };
+        within(&mut s, &["documents", "removable"]);
+        assert!(target(&s).is_some());
+        s.folder = Loc::root(AreaId::Drive("USB".into()));
+        assert!(target(&s).is_some());
+        s.folder = Loc::root(AreaId::Pictures);
+        assert_eq!(target(&s), None);
+        within(&mut s, &["media-pictures"]);
+        assert!(target(&s).is_some());
+    }
+
+    #[test]
+    fn a_request_for_several_takes_every_selected_plain_file() {
+        let mut s = state(Purpose::Several);
+        let mut second = s.items[0].clone();
+        second.entry.name = "b.txt".into();
+        s.items.push(second);
+        assert_eq!(confirm(&mut s), Vec::new(), "nothing selected");
+        s.selected = vec!["a.pdf".into(), "b.txt".into()];
+        let both: Vec<Loc> = (s.selected.iter())
+            .map(|n| s.folder.child(n).unwrap())
+            .collect();
+        assert_eq!(confirm(&mut s), vec![Effect::PickedAll(both)]);
+        // a folder or a link among them: nothing goes out, "Choose" is off
+        for odd in ["sub", "l", "gone"] {
+            s.selected = vec!["a.pdf".into(), odd.into()];
+            assert!(target(&s).is_none() && confirm(&mut s).is_empty(), "{odd}");
+        }
+        s.selected = vec!["a.pdf".into(); MAX_SEVERAL + 1];
+        assert!(target(&s).is_none());
+        let one = s.folder.child("b.txt").unwrap();
+        assert_eq!(open(&mut s, "b.txt"), vec![Effect::PickedAll(vec![one])]);
+    }
+
     #[test]
     fn answers_name_the_place_for_apps_and_for_services() {
         let loc = Loc::root(AreaId::Documents).child("عقود 1").unwrap();
@@ -238,7 +343,7 @@ mod tests {
             name: "USB".into(),
             uri: "file:///run/ultar/media/u/USB".into(),
             area: AreaId::Drive("USB".into()),
-            internal: false,
+            ..Drive::default()
         };
         let on = Loc::root(usb.area.clone()).child("m").unwrap();
         assert_eq!(

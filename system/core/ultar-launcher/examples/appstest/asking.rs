@@ -16,7 +16,7 @@ const SESSIOND_UID: u32 = 820;
 impl Run {
     /// Whether a part runs in which the system dialog asks an administrator.
     pub(super) fn asks(&self) -> bool {
-        self.publisher.is_some() || self.behind
+        self.publisher.is_some() || self.behind || self.foreign
     }
 
     /// What the parts that ask need before the start: the publisher's key, the administrator.

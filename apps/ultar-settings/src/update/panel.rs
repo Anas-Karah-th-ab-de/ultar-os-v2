@@ -2,7 +2,6 @@
 //! once; a text field (texts, lists, numbers with many steps) when Enter is pressed.
 
 use super::{load_panels, set, Ctl, Outcome};
-use crate::areas::PageKind;
 use crate::service::Ports;
 use crate::state::{PendingPick, State};
 use crate::view::panel::{is_place_format, LIST_SEPARATOR};
@@ -16,7 +15,7 @@ use ultar_ui::widgets::Tone;
 /// its button opens the picker and the answer is stored when it arrives ([`picked`]); every
 /// other row stores its value ([`item`]).
 pub(super) fn row(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcome {
-    let PageKind::Panel(id) = c.state.page() else {
+    let Some(id) = c.state.open_panel() else {
         return Outcome::default();
     };
     let place = c
@@ -35,7 +34,7 @@ pub(super) fn row(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind)
 
 /// Row `index` of the open panel reported `kind`: its value is stored.
 fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcome {
-    let PageKind::Panel(id) = c.state.page() else {
+    let Some(id) = c.state.open_panel() else {
         return Outcome::default();
     };
     let Some(item) = c.state.panel(id).and_then(|p| p.items.get(index)).cloned() else {
@@ -191,7 +190,7 @@ pub(super) fn picked(state: &mut State, ports: &mut Ports, answers: &[Picked]) -
 
 /// "Remove" of a place row: the setting names no place any more.
 pub(super) fn clear(c: &mut Ctl<'_>, index: usize) -> Outcome {
-    let PageKind::Panel(id) = c.state.page() else {
+    let Some(id) = c.state.open_panel() else {
         return Outcome::default();
     };
     let Some(item) = c.state.panel(id).and_then(|p| p.items.get(index)).cloned() else {

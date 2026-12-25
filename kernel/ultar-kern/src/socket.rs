@@ -410,10 +410,9 @@ fn give_port(ss: &mut BTreeMap<usize, Sock>, id: usize) {
     }
     let mut p = (40000 + crate::arch::zufall() % 20000) as u16;
     for _ in 0..256 {
-        // never the ports of the device group (`verbund`): while it is off, every segment and
-        // datagram from or to them is dropped – a socket that drew one received nothing
-        // (WECKZIEL-NETZ: one UDP reader in about 40 runs heard nothing at all)
-        if !ss.values().any(|s| s.lport == p) && !crate::verbund::reserviert(p) {
+        // never a port a firewall rule opens: its service holds it or is about to (47810, the
+        // device mesh, lies in this range – whoever drew it kept the mesh from listening)
+        if !ss.values().any(|s| s.lport == p) && !crate::firewall::vergeben(p) {
             break;
         }
         p = (40000 + crate::arch::zufall() % 20000) as u16;
@@ -505,12 +504,6 @@ pub fn send_ip_from(ns: u64, src: Ip, dst: Ip, proto: u8, payload: &[u8]) {
 /// IP-Paket zum Senden einreihen (gesendet wird in `flush`, ohne gehaltene Sperren); `sender`: its
 /// namespace and the cards it may use
 fn send_over(sender: (u64, Cards), src: Ip, dst: Ip, proto: u8, payload: &[u8]) {
-    if (proto == 17 || proto == 6) && payload.len() >= 4 {
-        let (sp, dp) = (u16::from_be_bytes([payload[0], payload[1]]), u16::from_be_bytes([payload[2], payload[3]]));
-        if !crate::verbund::erlaubt(proto, sp, dp) {
-            return; // Verbund AUS: nichts verlässt das Gerät
-        }
-    }
     // the queue is the kernel's (packets leave it within moments); it is bounded in count and bytes
     crate::heap::kernel(|| {
         let pkt = match (src, dst) {
@@ -819,9 +812,6 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
             };
             let sp = u16::from_be_bytes([body[0], body[1]]);
             let dp = u16::from_be_bytes([body[2], body[3]]);
-            if !crate::verbund::erlaubt(17, sp, dp) {
-                return;
-            }
             let mut ss = SOCKS.lock();
             // the one that asked the name service; a socket of the frame's own namespace, then one that went
             // out through the barrier
@@ -849,11 +839,6 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
                         key(id).changed(crate::kernspeed::Src::Udp);
                     }
                 }
-            } else if dp == crate::verbund::UDP_PORT && ns == netns::HOST {
-                drop(ss);
-                if let Ip::V4(a) = src {
-                    crate::verbund::meldung(a, &body[8..]);
-                }
             }
         }
         6 if body.len() >= 20 => {
@@ -862,10 +847,7 @@ pub fn transport_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, proto: u8, bo
                 crate::firewall::beschaedigt();
                 return;
             }
-            let (sp, dp) = (u16::from_be_bytes([body[0], body[1]]), u16::from_be_bytes([body[2], body[3]]));
-            if crate::verbund::erlaubt(6, sp, dp) {
-                tcp_in(ns, nic, src, dst, body)
-            }
+            tcp_in(ns, nic, src, dst, body)
         }
         _ => {}
     }
@@ -1600,9 +1582,9 @@ pub fn names(id: usize) -> Option<((Ip, u16), (Ip, u16))> {
     let ss = SOCKS.lock();
     let s = ss.get(&id)?;
     let lip = match s.lip {
-        Ip::ANY4 => Ip::V4(my_ip()),
         // connected: the address it sends from (the C library orders a name's addresses by it)
-        Ip::ANY6 if !s.rip.is_any() => src_over(s.rip, s.cards()),
+        Ip::ANY4 | Ip::ANY6 if !s.rip.is_any() => src_over(s.rip, s.cards()),
+        Ip::ANY4 => Ip::V4(my_ip()),
         lip => lip,
     };
     Some(((lip, s.lport), (s.rip, s.rport)))

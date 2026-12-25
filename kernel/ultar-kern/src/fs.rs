@@ -292,6 +292,8 @@ pub fn mount() {
                 ntfss.push((x, alloc::format!("{dname}:{p}")));
             } else if name == ultar_slots::layout::DATA_PART && rd(disk, p, 1).is_some_and(|h| crate::crypt::is_luks2(&h)) {
                 lukss.push((disk, p, sectors));
+            } else if let Some(line) = crate::crypt_laufwerk::found(disk, p, sectors) {
+                crate::kprintln!("{line}");
             } else if p != 0 {
                 // an LVM physical volume (Ubuntu's installation): its plain volumes, read only
                 volumes.extend(crate::lvm::ext4_volumes(disk, p));
@@ -310,6 +312,12 @@ pub fn mount() {
     if let Some(&(disk, first, sectors)) = lukss.iter().find(|c| boot.is_none_or(|b| b == c.0)) {
         if !exts.iter().any(|e| e.0 == ultar_slots::layout::DATA_PART) {
             crate::crypt::found(disk, first, sectors);
+        }
+    }
+    // the data partition of another installation: a drive like any encrypted one
+    for &(disk, first, sectors) in lukss.iter().filter(|c| boot.is_some_and(|b| b != c.0)) {
+        if let Some(line) = crate::crypt_laufwerk::found(disk, first, sectors) {
+            crate::kprintln!("{line}");
         }
     }
     // A/B start: only the running slot's system (read only) and the data partition of the boot disk;
@@ -341,8 +349,8 @@ pub fn mount() {
         .position(|e| e.0 == "ultar-compat" && auf_installer(&e.2) == vom_installer)
         .or_else(|| exts.iter().position(|e| e.0 == "ultar-compat"))
         // an ext4 without the system's name becomes / only from a built-in disk: a person's stick
-        // with ext4 is their drive below /media (fs_rw::removable), never the system
-        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && !fs_rw::removable(e.1.disk)))
+        // with ext4 is their drive below /media (fs_rw::writable), never the system
+        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && !fs_rw::writable(e.1.disk, e.1.part)))
         .filter(|_| legacy);
     let mut root_taken = !m.is_empty();
     let mut root_platte = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name())).unwrap_or_default();
@@ -371,8 +379,8 @@ pub fn mount() {
     }
     for (name, x, w) in exts {
         let at = alloc::format!("/media/{}", w.replace(':', "-"));
-        // a removable drive's ext4 is written (the person's stick); other systems' disks never
-        let rw = fs_rw::removable(x.disk) && x.open_rw();
+        // a removable drive's ext4 is written (the person's stick), and one this system made; other systems' never
+        let rw = fs_rw::writable(x.disk, x.part) && x.open_rw();
         crate::kprintln!("[fs] ext4 auf {w} als {at}{}", if rw { "" } else { " (nur lesen)" });
         let _ = name;
         m.push((at, Mnt::Ext4(x, rw)));
@@ -847,6 +855,7 @@ fn raw_node(d: &str) -> Option<Node> {
             if !crate::rawpart::wechsel::names().is_empty() {
                 v.push(DirEnt::new("wechsel", Kind::Dir));
             }
+            v.push(DirEnt::new("platte", Kind::Dir));
             if installer {
                 v.push(DirEnt::new("disk", Kind::Dir));
                 v.push(DirEnt::new("medium", Kind::File));
@@ -860,7 +869,8 @@ fn raw_node(d: &str) -> Option<Node> {
         "ultar/disk" if installer => Some(Node::Dir(crate::rawpart::disk_names().into_iter().map(|name| DirEnt::new(name, Kind::File)).collect())),
         _ if d.starts_with("ultar/part/") => crate::rawpart::node(d).map(Node::Dev),
         crate::rawpart::wechsel::DIR => Some(Node::Dir(crate::rawpart::wechsel::names().into_iter().map(|name| DirEnt::new(name, Kind::File)).collect())),
-        _ => crate::rawpart::installer_node(d).or_else(|| crate::rawpart::wechsel::node(d)).map(Node::Dev),
+        crate::rawpart::platte::DIR => Some(Node::Dir(crate::rawpart::platte::names().into_iter().map(|name| DirEnt::new(name, Kind::File)).collect())),
+        _ => crate::rawpart::installer_node(d).or_else(|| crate::rawpart::wechsel::node(d)).or_else(|| crate::rawpart::platte::node(d)).map(Node::Dev),
     }
 }
 
@@ -1252,6 +1262,12 @@ pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {
     let m = MOUNTS.lock();
     let (p, mnt) = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match mnt {
+        // a drive of the person's: whose a file was on another computer says nothing here – the files group has the
+        // owner's rights, as on FAT (`persons_drive`); before, nobody could store anything on a stick with ext4
+        Mnt::Ext4(x, true) if p.starts_with("/media/") => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| {
+            let mode = i.mode as u32;
+            (mode | mode >> 3 & 0o070, i.uid, FILES_GROUP)
+        }),
         Mnt::Ext4(x, _) => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| (i.mode as u32, i.uid, i.gid)),
         // the installation medium's files (`Fat::overwrite`): root's and the installer's group, nobody
         // else's – the installer (uid 840) blackens the password of the remote installation's spec, and
@@ -1393,11 +1409,8 @@ fn medium_overwrite(path: &str, data: &[u8]) -> Option<bool> {
 fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(), i64> {
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
+    const EROFS: i64 = 30;
     let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };
-    if path == "/proc/ultar/verbund" {
-        crate::verbund::proc_schreiben(&data);
-        return Ok(());
-    }
     // control files are written directly (syscall::control_write); nothing is ever stored there
     if path.starts_with("/proc/") || crate::groups::files::is_tree(path) || crate::devices::sysfs::is_tree(path) {
         return Err(-ENOSPC);
@@ -1422,6 +1435,9 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     // a stick that was pulled out while a program wrote to it: an error, not a file in memory
     if taken_out(path) {
         return Err(-EIO);
+    }
+    if fs_late::only_read(path) {
+        return Err(-EROFS);
     }
     let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
     let whole = || with_ext4(i, |x| x.write_file(&rel, &data).map(|()| !durable || x.sync()));
@@ -1487,7 +1503,9 @@ pub fn fat_has(rel: &str) -> bool {
 pub fn mounts() -> Vec<(String, &'static str, bool)> {
     MOUNTS.lock().iter().filter(|(_, m)| !matches!(m, Mnt::Gone)).map(|(p, m)| {
         let (t, rw) = match m {
-            Mnt::Fat(_) => ("vfat", true),
+            // read only – the start partition is written by the kernel itself, a removable drive's FAT is `Rw`. Said
+            // to be writable, the start partition of a built-in disk was a "USB drive" (G1, 24.12.2026)
+            Mnt::Fat(_) => ("vfat", !p.starts_with("/media/")),
             Mnt::Exfat(_) => ("exfat", false),
             Mnt::Ntfs(_) => ("ntfs", false),
             Mnt::Rw(x) => (x.kind(), true),
@@ -1544,6 +1562,7 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
     const EEXIST: i64 = 17;
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
+    const EROFS: i64 = 30;
     let ok = |done: bool| if done { Ok(()) } else { Err(-EEXIST) };
     if crate::devices::sysfs::is_tree(path) {
         return Err(-EEXIST);
@@ -1574,6 +1593,9 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
     }
     if taken_out(path) {
         return Err(-EIO);
+    }
+    if fs_late::only_read(path) {
+        return Err(-EROFS);
     }
     if tmpfs::store(&alloc::format!("{path}/"), Arc::new(Vec::new())) {
         Ok(())

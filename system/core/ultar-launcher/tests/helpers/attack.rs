@@ -224,8 +224,33 @@ fn forks(report: &mut Report, wanted: usize) {
     super::out(&format!("FORKS {got}"));
 }
 
+/// The arguments with those of the file after `--args` in their place; `--report FILE` opens the
+/// second place for what is said.
+fn arguments(args: &[String]) -> Vec<String> {
+    let mut all = Vec::new();
+    let mut words = args.iter();
+    while let Some(word) = words.next() {
+        match (word.as_str(), words.clone().next()) {
+            ("--args", Some(file)) => {
+                let text = std::fs::read_to_string(file).unwrap_or_default();
+                all.extend(text.lines().map(str::to_owned));
+                words.next();
+            }
+            ("--report", Some(file)) => {
+                if let Ok(file) = std::fs::File::create(file) {
+                    let _ = super::REPORT.set(file);
+                }
+                words.next();
+            }
+            _ => all.push(word.clone()),
+        }
+    }
+    all
+}
+
 /// Runs the attacks named on the command line; exit code 0 = all blocked.
 pub fn main(args: &[String]) -> i32 {
+    let args = arguments(args);
     let mut report = Report { escaped: 0 };
     let mut socket_paths = Vec::new();
     let mut words = args.iter();

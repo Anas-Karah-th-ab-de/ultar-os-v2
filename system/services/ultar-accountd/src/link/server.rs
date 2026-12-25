@@ -26,6 +26,9 @@ pub trait Server {
     ) -> Result<String, LinkError>;
     /// Removes another device from the account (its tokens end at once).
     fn remove_device(&self, server: &str, token: &str, device: &str) -> Result<(), LinkError>;
+    /// The person signs out: `token` and the tokens of this device end at the server as well, so
+    /// a copy of them is worth nothing. Does not wait for the server.
+    fn end_session(&self, server: &str, token: &str);
     /// The device key's first frame on the signalling socket.
     fn signal_hello(&self, server: &str) -> Result<String, LinkError>;
     /// The device key's answer to the signalling socket's challenge (only for `server`).

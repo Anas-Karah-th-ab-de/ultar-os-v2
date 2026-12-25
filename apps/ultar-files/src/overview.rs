@@ -26,6 +26,19 @@ pub enum Page {
     Shared,
 }
 
+impl Page {
+    /// i18n key of its title; `None`: the folder says its own name.
+    pub fn title(self) -> Option<&'static str> {
+        match self {
+            Page::Folder => None,
+            Page::Start => Some("files.start"),
+            Page::Device => Some("files.device"),
+            Page::Found => Some("files.found"),
+            Page::Shared => Some("files.shared"),
+        }
+    }
+}
+
 /// How full one storage is (`files.volume`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Storage {
@@ -50,6 +63,14 @@ pub struct Over {
     pub found: Vec<(Loc, bool)>,
     /// The storages of "This device".
     pub storages: Vec<Storage>,
+    /// Items whose name begins with a dot are shown too (`files.cmd.hidden`).
+    pub hidden: bool,
+    /// Names in the folder that are not shown for that reason.
+    pub unseen: Vec<String>,
+    /// The encrypted drives that are put in and closed (`files.locked`).
+    pub closed: Vec<crate::service::Closed>,
+    /// The encrypted drive that was opened from here: shown as soon as it is there.
+    pub opening: Option<String>,
 }
 
 /// Most hits of a search everywhere.

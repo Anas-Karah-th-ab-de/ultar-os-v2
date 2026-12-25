@@ -2,17 +2,16 @@
 
 use crate::action::Target;
 use crate::action::{Command, Effect};
-use crate::app::{drive_of, running, App};
+use crate::app::{running, App};
 use crate::fs::copy::Cancel;
 use crate::fs::undo::Undo;
-use crate::fs::{free_name, AreaId, Fs, FsError, Loc};
+use crate::fs::{free_name, Fs, FsError, Loc};
 use crate::jobs::{self, JobMsg};
 use crate::model::{Dialog, JobKind, Notice, Offer};
 use crate::service::bus::STORE;
 use crate::service::PortError;
 use crate::update;
 use crate::uri::UriAction;
-use std::sync::Arc;
 use ultar_ui::event::ActionKind;
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Label, Menu, MenuItem};
@@ -40,12 +39,14 @@ impl App {
                         self.apply(more);
                     }
                 }
+                Effect::Unlock(id) => self.unlock(id),
                 Effect::NewFolder(folder) => self.new_folder(&folder),
                 Effect::Rename(loc, name) => self.rename(&loc, &name),
                 Effect::FocusItems | Effect::FocusSearch => {}
                 Effect::ForeignInspect(path) => self.ports.foreign.inspect(&path),
                 Effect::ForeignInstall => self.foreign_install(),
                 Effect::Picked(loc) => self.picked(loc),
+                Effect::PickedAll(files) => self.picked_all(&files),
                 Effect::SendToDevice { item, device } => self.send_item(&item, &device),
                 Effect::Outer(want) => self.outer(want),
                 Effect::Peek(archive) => self.peek(archive),
@@ -55,7 +56,11 @@ impl App {
                     self.unpack(archive, Some((path, Some(into))));
                 }
                 Effect::Format(id, name, wipe) => {
-                    let started = self.ports.volumes.format(&id, &name, wipe).unwrap_or(false);
+                    // it keeps the label it has – never the name it is only shown with
+                    let drive = self.state.drives.iter().find(|d| d.id == id);
+                    let label = drive.map(|d| d.label.clone()).unwrap_or_default();
+                    let started = self.ports.volumes.format(&id, &label, wipe);
+                    let started = started.unwrap_or(false);
                     let more =
                         crate::update_jobs::format_started(&mut self.state, &id, &name, started);
                     if !more.is_empty() {
@@ -63,7 +68,7 @@ impl App {
                     }
                 }
                 Effect::StartApp(app) => {
-                    if self.ports.launcher.start(&app).is_err() {
+                    if self.ports.launcher.start(&app, None).is_err() {
                         self.state.notice =
                             Some(update::notice_of("files.notice.open_failed", &app));
                     }
@@ -74,31 +79,44 @@ impl App {
 
     /// The action a URI asked for (`?action=`, the desktop's menus): a new folder in the
     /// folder shown; for an item, its folder is shown with the item selected and the command
-    /// runs (the rename dialog, the trash with undo, the properties). An area itself only
-    /// shows its properties.
+    /// runs (the rename dialog, the trash with undo, the properties) – or nothing but that
+    /// ("Show in folder"). An area itself only shows its properties.
     pub(crate) fn uri_action(&mut self, action: UriAction) -> Vec<Effect> {
         let cmd = match action {
             UriAction::NewFolder => return update::command(&mut self.state, Command::NewFolder),
-            UriAction::Rename => Command::Rename,
-            UriAction::Trash => Command::Trash,
-            UriAction::Properties => Command::Properties,
-            UriAction::Send => Command::SendToDevice,
+            UriAction::Device => {
+                use crate::overview::{show, Page};
+                return show(&mut self.state, Page::Device);
+            }
+            UriAction::Rename => Some(Command::Rename),
+            UriAction::Trash => Some(Command::Trash),
+            UriAction::Properties => Some(Command::Properties),
+            UriAction::Send | UriAction::Show => None,
         };
         let item = self.state.folder.clone();
         if let (Some(parent), Some(name)) = (item.parent(), item.name()) {
             let name = name.to_owned();
+            // (what is asked for by name is shown)
+            self.state.sides.over.hidden |= name.starts_with('.');
             self.state.folder = parent;
             self.reload();
             if self.state.item(&name).is_none() {
+                if action == UriAction::Show {
+                    self.state.notice = Some(update::notice_of("files.notice.gone", &name));
+                }
                 return Vec::new();
             }
             self.state.selected = vec![name];
         }
-        // nothing is sent by an address: Files shows the targets, the person chooses
-        if action == UriAction::Send {
-            self.state.outside.offer = Offer::Wanted;
+        let Some(cmd) = cmd else {
+            // nothing is sent by an address: Files shows the targets, the person chooses
+            let outside = &mut self.state.outside;
+            match action {
+                UriAction::Send => outside.offer = Offer::Wanted,
+                _ => outside.reveal = true,
+            }
             return Vec::new();
-        }
+        };
         update::command(&mut self.state, cmd)
     }
 
@@ -138,22 +156,12 @@ impl App {
         let replace = loc
             .as_ref()
             .is_some_and(|loc| crate::pick::replaces(&self.state, loc));
-        let choice = match &loc {
-            Some(loc) => {
-                let shown = match &loc.area {
-                    AreaId::Drive(d) => d.clone(),
-                    area => self.ui.translator().t(area.label_key()).into_owned(),
-                };
-                match crate::pick::choice(loc, &self.state.drives, &shown) {
-                    Some(choice) => Some(choice),
-                    None => {
-                        self.state.dialog = Some(Dialog::Failed(FsError::NotFound, 1));
-                        return;
-                    }
-                }
-            }
-            None => None,
-        };
+        let choice = loc.as_ref().map(|loc| self.choice_of(loc));
+        if choice == Some(None) {
+            self.state.dialog = Some(Dialog::Failed(FsError::NotFound, 1));
+            return;
+        }
+        let choice = choice.flatten();
         let answer = ultar_bus::messages::filepick::Picked {
             ticket: pick.ticket,
             choice,
@@ -165,6 +173,38 @@ impl App {
             Err(_) if loc.is_none() => self.done = true,
             Err(e) => self.state.dialog = Some(port_failed(e)),
         }
+    }
+
+    /// How `loc` is named in an answer; `None`: the device's services could not see it.
+    fn choice_of(&self, loc: &Loc) -> Option<ultar_bus::messages::filepick::Choice> {
+        let shown = crate::view::area_name(&self.state, &loc.area, self.ui.translator());
+        crate::pick::choice(loc, &self.state.drives, &shown)
+    }
+
+    /// Answers a request for several files: one answer each, then the one without a choice
+    /// that ends it (`filepick::Purpose::Several`).
+    fn picked_all(&mut self, files: &[Loc]) {
+        let ticket = self.state.outside.pick.as_ref().map(|p| p.ticket.clone());
+        let Some(ticket) = ticket.filter(|_| !self.done) else {
+            return;
+        };
+        let choices: Option<Vec<_>> = files.iter().map(|f| self.choice_of(f)).collect();
+        let Some(choices) = choices else {
+            self.state.dialog = Some(Dialog::Failed(FsError::NotFound, files.len()));
+            return;
+        };
+        for choice in choices.into_iter().map(Some).chain([None]) {
+            let answer = ultar_bus::messages::filepick::Picked {
+                ticket: ticket.clone(),
+                choice,
+                replace: false,
+            };
+            if let Err(e) = self.ports.pick.picked(answer) {
+                self.state.dialog = Some(port_failed(e));
+                return;
+            }
+        }
+        self.done = true;
     }
 
     /// Unpacks `archive` – all of it, or the one `entry` into its folder (boards
@@ -347,6 +387,7 @@ impl App {
         changed |= self.poll_job();
         changed |= self.poll_foreign();
         changed |= self.poll_outer();
+        changed |= self.poll_folder();
         if let Some(rx) = self.thumbs.take() {
             let mut open = true;
             loop {
@@ -412,35 +453,6 @@ impl App {
         self.state.outside.devices = devices;
         true
     }
-
-    /// Takes a new drive list from the drive service; `true` when it changed.
-    pub(crate) fn poll_drives(&mut self) -> bool {
-        let Some(mounted) = self.ports.volumes.changed() else {
-            return false;
-        };
-        if let Some(root) = &self.root {
-            self.fs = Arc::new(Fs::open(root));
-        }
-        let drives: Vec<_> = mounted
-            .iter()
-            .filter_map(drive_of)
-            .filter(|d| self.fs.has(&d.area))
-            .collect();
-        let gone = matches!(&self.state.folder.area, AreaId::Drive(_))
-            && !drives.iter().any(|d| d.area == self.state.folder.area);
-        self.state.drives = drives;
-        if gone {
-            let home = self
-                .state
-                .places
-                .first()
-                .cloned()
-                .map_or(Loc::root(AreaId::Home), Loc::root);
-            let more = update::go(&mut self.state, home);
-            self.apply(more);
-        }
-        true
-    }
 }
 
 impl App {
@@ -471,10 +483,7 @@ impl App {
             .collect();
         let base = PLACES_MENU + s.places.len() as u32;
         items.extend(s.drives.iter().enumerate().map(|(i, d)| {
-            MenuItem::new(
-                base + i as u32,
-                Label::key_with("files.place.drive", &[("name", &d.name)]),
-            )
+            MenuItem::new(base + i as u32, Label::data(&d.name))
         }));
         if s.places.trash {
             items.push(
@@ -499,31 +508,6 @@ impl App {
             Target::TrashPlace
         };
         update::action(s, &target, &ActionKind::Activated, false)
-    }
-
-    pub(crate) fn dropped(&mut self, to: ultar_ui::ui::NodeId) -> Vec<Effect> {
-        self.read_selection();
-        let dest = match self.built.targets.get(&to) {
-            Some(Target::Item(name)) if !self.state.selected.contains(name) => {
-                self.state.folder.child(name).ok()
-            }
-            Some(Target::Place(i)) => self.state.places.get(*i).cloned().map(Loc::root),
-            Some(Target::Drive(i)) => self.state.drives.get(*i).map(|d| Loc::root(d.area.clone())),
-            Some(Target::TrashPlace) => {
-                return update::command(&mut self.state, crate::action::Command::Trash)
-            }
-            _ => None,
-        };
-        match dest {
-            Some(dest) if self.state.job.is_none() => {
-                vec![Effect::Job(crate::model::JobKind::Move(
-                    self.state.selection(),
-                    dest,
-                    crate::fs::copy::Policy::Ask,
-                ))]
-            }
-            _ => Vec::new(),
-        }
     }
 }
 

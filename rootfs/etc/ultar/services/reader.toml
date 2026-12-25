@@ -1,0 +1,29 @@
+# The screen reader (docs/integration/ultar-reader.md, OFFEN-PLAN 1.5, 1.9): speaks the texts and
+# controls of whatever has the keys – windows, system dialogs, the lock screen. The compositor
+# tells it their operating trees (right ui.screen-reader for this user only,
+# compositor-rights.toml); it speaks through its own stream socket at the sound server with the
+# program of the package espeak-ng. On and off: accessibility.screen_reader, Super+Alt+S.
+# Switched off it waits for that key and does nothing else.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-reader"
+args = [
+    "--bus", "/run/ultar/bus/reader.sock",
+    "--compositor", "/run/ultar/ui/compositor.sock",
+    "--sound", "/run/ultar/audio/system.reader.sock",
+    "--log-socket", "/run/ultar/log/reader.sock",
+]
+# Its own user without kernel rights and without files of its own: nothing it reads is kept.
+user = 878
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
+notify = true
+after = ["bus"]
+restart = "always"
+
+[cgroup]
+# the speech output is a child of its own per line
+"memory.max" = "96M"
+"pids.max" = "24"
+"cpu.weight" = "100"

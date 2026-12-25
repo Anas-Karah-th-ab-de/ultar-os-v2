@@ -1,6 +1,6 @@
 # TCP im Ultar-Kern: Fenster, Staukontrolle, Sendeweg
 
-Stand: 24.12.2026 („fragmentation needed“ wird gelesen, Zweig `offen/w3-netz`) / 23.12.2026 (Prüfsummen beim Empfang, Ende eines Lauschers, Zweig `offen/prod-kern`) / 22.12.2026 (Handschlag und Bruchstücke, Zweig `offen/inv-kern`) / 17.12.2026 (Pfad-MTU-Schwarzloch, Gerät G1, Zweig `fix/auto-login-wait`) / 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 5ba7aa657 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 15 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
+Stand: 25.12.2026 (SACK, Zeitstempel, PAWS, Umlaufzeit nach RFC 6298: Zweig `offen/w4-netz`, Messung mit künstlichem Verlust gegen Linux in QEMU/KVM, Kern a649f361a) / 24.12.2026 („fragmentation needed“ wird gelesen, Zweig `offen/w3-netz`) / 23.12.2026 (Prüfsummen beim Empfang, Ende eines Lauschers, Zweig `offen/prod-kern`) / 22.12.2026 (Handschlag und Bruchstücke, Zweig `offen/inv-kern`) / 17.12.2026 (Pfad-MTU-Schwarzloch, Gerät G1, Zweig `fix/auto-login-wait`) / 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 5ba7aa657 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 15 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
 
 ## Zweck
 
@@ -12,10 +12,15 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
 ## Aufbau
 
 * `drivers/kernel/tcp` (Crate `ultar-tcp`, reine Logik, `no_std`, Host-Tests in `ci.sh`):
-  `window` – Option „window scale“ im SYN lesen und schreiben, Fensterfeld in beide Richtungen umrechnen
-  (RFC 7323 §2); `congestion` – Slow Start und Congestion Avoidance mit Byte-Zählung (RFC 5681, RFC 3465),
-  schnelle Wiederholung nach drei doppelten Bestätigungen, NewReno-Erholung (RFC 6582);
-  `checksum` – Prüfsumme von TCP und UDP über den IPv4-Pseudokopf (RFC 1071), schreiben und prüfen.
+  `options` – alle Optionen eines Segments lesen und schreiben (Segmentgröße, Fensterskalierung, SACK, Zeitstempel);
+  `window` – Fensterfeld in beide Richtungen umrechnen (RFC 7323 §2); `congestion` – Slow Start und Congestion Avoidance
+  mit Byte-Zählung (RFC 5681, RFC 3465), Einstieg in die Erholung, NewReno (RFC 6582); `report` – was der
+  Empfänger über Daten hinter einer Lücke meldet (RFC 2018 §4, doppelt Empfangenes nach RFC 2883); `loss` – was von dem,
+  was im Flug ist, verloren ist und noch einmal hinausgeht, und wie viel wirklich unterwegs ist (RFC 6675);
+  `stamp` – Uhren der Zeitstempel, alte Segmente (PAWS), Umlaufzeit und Frist (RFC 7323 §3–§5, RFC 6298);
+  `ranges` – Bereiche von Folgenummern ohne Speicheranforderung; `checksum` – Prüfsumme von TCP und UDP (RFC 1071).
+* `kernel/ultar-kern/src/socket/way.rs`: was eine Verbindung vom Weg zur Gegenstelle weiß (`Way`: `Loss`, `Report`,
+  `Stamps`), und die Wiederholung einzelner Bereiche aus dem Sendepuffer.
 * `kernel/ultar-kern/src/socket.rs`: Zustand je Verbindung (`Sock`: `scale`, `cong`, `ack_due`), Empfangspuffer
   und Vorauseilendes (`accept`, `drain_ooo`), Senden (`send`, `send_room`), Bestätigungen (`Sock::acked`,
   `ACK_DUE`, `send_due_acks`), Wiederholung (`retransmit`, `resend_first`), Sendewarteschlange (`flush_queue`).
@@ -43,15 +48,24 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
   (Probe eines geschlossenen Fensters); ist weniger als ein Segment frei, wartet der Schreiber (keine
   Kleinstsegmente). Ein blockierendes `write` kopiert Stücke zu 64 KiB nach, solange jedes ganz hineinpasst,
   und wartet dann auf Platz (`Res::Partial`); ein leeres `write` liefert 0.
-* **Verlust:** drei doppelte Bestätigungen → das älteste Segment sofort wieder, Staufenster halbiert;
-  jede Teilbestätigung in der Erholung schickt die nächste Lücke. Zeitablauf aus der gemessenen Umlaufzeit
-  (RFC 6298: SRTT + 4·RTTVAR, Karn: Antworten auf Wiederholungen messen nicht; je Verbindung ein Segment
-  zugleich gemessen, auch das SYN), nie unter 400 ms (der alte feste Wert) und nicht über 3 s, je Versuch
+* **Verlust mit SACK** (seit 24.12.2026, RFC 2018 und RFC 6675): beide SYN tragen „SACK permitted“ und Zeitstempel, wenn die
+  Gegenstelle mitmacht. Der Empfänger meldet jeden Bereich, den er hinter einer Lücke hält (der jüngste zuerst, ein
+  doppelt empfangener vorn, RFC 2883); der Sender kennt nach einer Umlaufzeit jede Lücke und schickt genau die
+  verlorenen Segmente wieder, neue Daten laufen daneben weiter, soweit das Staufenster Platz für das lässt, was wirklich
+  unterwegs ist (`Loss::pipe`). Ein Segment gilt als verloren, wenn drei Segmente dahinter gemeldet sind. Ohne SACK bei
+  der Gegenstelle bleibt es bei NewReno: drei doppelte Bestätigungen → das älteste Segment sofort wieder, jede
+  Teilbestätigung schickt die nächste Lücke. In beiden Fällen halbiert sich das Staufenster einmal je Erholung.
+* **Zeitstempel** (RFC 7323 §3–§5): jedes Segment einer Verbindung, deren beide SYN die Option trugen, sagt seine
+  Sendezeit und auf welche Zeit der Gegenstelle es antwortet. Damit misst jede Bestätigung die Umlaufzeit, auch die einer
+  Wiederholung, und ein Segment aus einer früheren Runde der Folgenummern wird erkannt und verworfen (PAWS; trägt es
+  Daten, antwortet eine Bestätigung). Der Startwert der Uhr ist je Gegenstelle zufällig (kein Rückschluss auf die Laufzeit).
+* **Zeitablauf** aus der gemessenen Umlaufzeit
+  (RFC 6298: SRTT + 4·RTTVAR; ohne Zeitstempel nach Karn: Antworten auf Wiederholungen messen nicht, je Verbindung ein
+  Segment zugleich, auch das SYN), nie unter 400 ms (der alte feste Wert) und nicht über 3 s, je Versuch
   verdoppelt bis höchstens 20 s, nach 8 Versuchen `ETIMEDOUT`. Vorher fest 400 ms: auf Wegen mit längerer
   Umlaufzeit lief jedes Segment ab und jede Wiederholung setzte das Staufenster auf ein Segment (Verdacht zu
   HW-9 T1: Arti gibt einer Tor-Verbindung 5 s für TCP, TLS und Tor-Handshake zusammen); danach Staufenster ein Segment. Beantwortet die Gegenstelle die Proben eines
   geschlossenen Fensters, bleibt die Verbindung (Probe höchstens alle 6,4 s) und das Staufenster unberührt.
-  Keine SACK, keine Zeitstempel, kein Aufblähen des Fensters während der Erholung.
 * **Halboffen:** solange die Gegenstelle unser SYN-ACK nicht genau bestätigt hat, werden ihre Daten und ihr FIN
   verworfen (RFC 9293 §3.10.7.4, `ultar_tcp::completes_handshake`, seit 22.12.2026). Vorher nahm der Kern sie an; die
   Verbindung stand dann in CLOSE-WAIT, ohne je in die Annahme-Warteschlange zu kommen.
@@ -102,7 +116,10 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
 ## Prüfung
 
 ```bash
-cargo test --manifest-path drivers/kernel/tcp/Cargo.toml          # 19 Tests (Optionen, Umrechnung, Staukontrolle, Handschlag, Prüfsummen)
+cargo test --manifest-path drivers/kernel/tcp/Cargo.toml          # 41 Tests: Optionen, Umrechnung, Staukontrolle, Handschlag, Prüfsummen,
+                                                                   # Zeitstempel und PAWS, dazu gespielte Übertragungen mit Verlust (tests/transfer.rs)
+IMG=out/ultar-kern-esp.img bash tools/kern-test/tcp-verlust.sh     # Tor TCP-VERLUST: gegen Linux mit künstlichem Verlust, ohne root
+cargo +nightly fuzz run tcp                                        # tools/fuzz: beliebige Segmente und Optionen gegen einen gespielten Empfänger
 NETZ_NICS=virtio bash tools/kern-test/netz-e2e.sh                  # u. a. 512 KiB in einem write, 3 MiB an einen späten Leser, Ende eines Lauschers
 bash tools/kern-test/angriff-test.sh                               # u. a. falsche Prüfsummen, Lauscher schließt mit 30 wartenden Verbindungen
 IMG=out/ultar-kern-esp.img TAG=a [LOSS=1] [BUF_US=5000] bash tools/kern-test/tcp-tap.sh   # Linux als Gegenstelle, root
@@ -110,6 +127,21 @@ IMG=out/ultar-kern-esp.img TAG=a [LOSS=1] [BUF_US=5000] bash tools/kern-test/tcp
 
 `tcp-tap.sh` braucht root, `/dev/net/tun`, iproute2, dnsmasq-base, iptables und busybox im Abbild; QEMU über
 tap7, `filter-buffer` hält Rahmen 5 ms (Umlaufzeit), `LOSS` verwirft Datensegmente des Gastes.
+
+**Verlust gegen Linux** (`tcp-verlust.py`, QEMU/KVM auf server1, 25.12.2026; 10 ms Verzögerung je Richtung, immer dieselben
+Segmente fallen aus; „alt“ = Kern ohne SACK und Zeitstempel, gleiche Prüfung):
+
+| Übertragung | alt | neu |
+|---|---|---|
+| 8 Lücken im letzten Fenster | 15,3 und 18,7 Umlaufzeiten (zwei Läufe) | 2,8 Umlaufzeiten, genau die 8 wiederholt |
+| Senden, 1 % Verlust | 38,0 s, 5 Zeitablauf-Pausen | 33,3 s, keine Pause, 113 verloren = 113 wiederholt |
+| Senden, 5 % Verlust | 19,1 s, 17 Zeitablauf-Pausen | 11,2 s, 1 Pause, 100 verloren = 100 wiederholt |
+| Empfangen, 1 % Verlust | Linux wiederholt 233 Segmente für 127 verlorene | 127 für 127 |
+| Empfangen, 5 % Verlust | 12,9 s | 10,3 s |
+
+Bei 1 % Verlust begrenzt das halbierte Staufenster den Durchsatz (Reno), nicht mehr das Warten; deshalb ist der Abstand dort
+klein. Gegenprobe: der alte Kern fällt in vier Urteilen durch (SACK ausgehandelt, 8 Lücken, Pausen, unnötige Wiederholung).
+Fuzz-Ziel `tcp`: 3 000 000 zufällige Eingaben ohne Befund (Linux, 24.12.2026, als Test ohne Sanitizer).
 
 Ergebnisse 10.12.2026 (QEMU/TCG, SMP 2, virtio-net, Linux 6.18.44-fc-v1478 als Gegenstelle, +5 ms); alter Stand = Kopf von PR #90
 (1ec55a3a, gleicher Kern wie `main` 50e07367):
@@ -129,8 +161,6 @@ Das QEMU-Benutzernetz (slirp) kennt keine Fensterskalierung; dort zählt nur die
 
 * siehe OFFEN-PLAN 8.3 – Durchsatz am Gerät (WLAN, 10G, USB-C) nicht gemessen; der Rückstau zum WLAN-Ring ist nur
   am Gerät prüfbar.
-* SACK, Zeitstempel und das Aufblähen des Fensters in der Erholung fehlen: bei 1 % Verlust liegt der Upload unter
-  dem, was Reno erreichen könnte.
 * `sendfile` auf einen Socket liefert `EBADF` (`write_bytes` kennt keine Sockets); Programme fallen auf
   `read`/`write` zurück.
 * Empfang: höchstens 64 Rahmen je Karte und Runde; ohne Unterbrechungen der Karten bleibt die Umlaufzeit eines
@@ -138,6 +168,12 @@ Das QEMU-Benutzernetz (slirp) kennt keine Fensterskalierung; dort zählt nur die
 
 ## Verlauf
 
+* 24.12.2026: SACK, Zeitstempel, PAWS und Umlaufzeit aus jeder Bestätigung (`loss`, `report`, `options`, `stamp`, `socket/way.rs`);
+  Fuzz-Ziel `tcp`, Tor `TCP-VERLUST`. Dabei gefunden: eine Bestätigung, die überholt wurde, setzte das Fenster der Gegenstelle
+  zurück.
+* 25.12.2026: das SYN einer Verbindung über IPv6 bietet die Segmentgröße des Weges an (im VPN-Tunnel 1360 statt 1440); ein
+  Verbindungsversuch an einen geschlossenen Port einer anderen Loopback-Adresse als `127.0.0.1` wird abgelehnt statt zu
+  warten (die Abweisung kam von `127.0.0.1`).
 * 10.12.2026: Fensterskalierung, Staukontrolle, Bestätigung je Runde, Rückstau zum Sendering, `write` in Stücken
   (Crate `ultar-tcp`); vorher höchstens 64 KiB unbestätigt, Fenster ≤ 65535, Bestätigung je Segment, Wiederholung
   nur nach Zeitablauf.

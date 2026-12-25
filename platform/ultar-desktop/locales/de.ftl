@@ -28,6 +28,10 @@ desk.bar.overview = Übersicht
 desk.bar.quick = Schnelleinstellungen
 desk.bar.running = {app} (läuft)
 desk.bar.search = Suchen
+desk.bar.more_drives = {count ->
+    [one] Noch ein Laufwerk
+   *[other] Weitere {count} Laufwerke
+}
 desk.bar.trash = Papierkorb
 desk.cal.clear = Alle löschen
 desk.cal.day = {day}. {month}
@@ -120,6 +124,7 @@ desk.note.now = jetzt
 desk.note.update.available = Ein Systemupdate ist verfügbar
 desk.note.update.restart = Zum Abschließen des Updates das Gerät neu starten
 desk.note.update.usb = Update auf einem Laufwerk gefunden
+desk.note.update.usb.body_plain = Über Einstellungen › Updates installieren
 desk.note.update.usb.body = Über Einstellungen › Updates von {arg0} installieren
 desk.note.verbatim = {arg0}
 desk.ov.calc = = {value}
@@ -314,6 +319,10 @@ lock.media.pause = Pause
 lock.media.play = Wiedergabe
 lock.media.prev = Vorheriger Titel
 lock.notes = Benachrichtigungen
+lock.notes_count = {count ->
+    [one] 1 Benachrichtigung
+   *[other] {count} Benachrichtigungen
+}
 lock.notes_hidden = {count ->
     [one] 1 Benachrichtigung · Inhalt verborgen
    *[other] {count} Benachrichtigungen · Inhalt verborgen
@@ -342,15 +351,15 @@ desk.launch.refused.body = Die App kann diesen Ort nicht öffnen, solange sie l�
 desk.media.title = Wechseldatenträger angeschlossen
 desk.media.body = „{arg0}“ kann geöffnet werden.
 desk.media.open = Öffnen
-desk.drive.usb = USB-Speicher {size}
-desk.drive.usb.plain = USB-Speicher
-desk.drive.card = Speicherkarte {size}
-desk.drive.card.plain = Speicherkarte
-desk.drive.disk = Datenträger {size}
-desk.drive.disk.plain = Datenträger
 desk.qs.wired.open = Netzwerkeinstellungen
 desk.reason.workspaces_full = Nicht verfügbar: die meisten Arbeitsflächen (8) sind offen
 desk.menu.eject = Auswerfen
+desk.settings.unsaved = Einstellungen nicht gespeichert
+desk.settings.unsaved.body = Deine Änderungen gelten jetzt, konnten aber nicht auf die Platte geschrieben werden und gehen beim Neustart verloren. Gib Speicher frei; das System versucht es von selbst weiter.
+desk.leave.open = Es sind noch Fenster offen
+desk.leave.open.body = Darin kann Ungespeichertes sein: {arg0}. Speichere oder schließe sie; dann geht es von selbst weiter.
+desk.leave.stay = Bleiben
+desk.leave.anyway = Trotzdem fortfahren
 desk.service.failed = Das ging nicht
 desk.service.failed.body = Der Systemdienst konnte das gerade nicht (kein Gerät, beschäftigt oder nicht unterstützt).
 desk.service.shot_saved = Bildschirmfoto gespeichert
@@ -564,11 +573,26 @@ volumed.low_space.body = Nur {arg0}% des Speichers sind frei. Entferne, was du n
 accountd.remote.ring.title = Dieses Gerät wird gesucht
 accountd.remote.ring.body = Der Besitzer lässt es über sein Kundenkonto klingeln.
 accountd.remote.message.title = Nachricht vom Besitzer dieses Geräts
+volumed.drive.title_plain = Ein Laufwerk wurde verbunden
 volumed.drive.title = Laufwerk „{arg0}“ verbunden
+volumed.unlock.title = Das Laufwerk wurde nicht geöffnet
+volumed.unlock.password = Das Kennwort war mehrmals falsch. Zum erneuten Versuch das Laufwerk in „Datenträger“ entsperren.
+volumed.unlock.unsupported = Es ist auf eine Art verschlüsselt, die Ultar OS nicht kennt.
+volumed.unlock.memory = Seine Verschlüsselung braucht zum Öffnen mehr Speicher, als gerade frei ist.
+volumed.unlock.no_files = Das Kennwort stimmt, aber das Laufwerk enthält kein Dateisystem, das Ultar OS kennt.
+volumed.unlock.gone = Es wurde herausgezogen oder lässt sich nicht lesen.
+volumed.format.done.title_plain = Das Laufwerk wurde formatiert
 volumed.format.done.title = Laufwerk „{arg0}“ wurde formatiert
 volumed.format.done.body = Es ist leer und bereit.
+volumed.format.failed.title_plain = Das Laufwerk konnte nicht formatiert werden
 volumed.format.failed.title = Laufwerk „{arg0}“ konnte nicht formatiert werden
 volumed.format.failed.body = Es ist vielleicht schreibgeschützt, verschlissen oder wurde herausgezogen. Der alte Inhalt ist nicht mehr lesbar.
+volumed.disk.erased.title = Der Datenträger wurde gelöscht
+volumed.disk.erased.body = Er ist leer. In „Datenträger“ lassen sich jetzt Partitionen darauf anlegen.
+volumed.disk.in_use.title = Der Datenträger wurde nicht geändert
+volumed.disk.in_use.body = Eine seiner Dateien ist noch offen. Schließe die Programme, die ihn benutzen, und versuche es noch einmal.
+volumed.disk.failed.title = Der Datenträger konnte nicht geändert werden
+volumed.disk.failed.body = Er ist vielleicht verschlissen, wurde herausgezogen oder hat sich inzwischen geändert. Sieh ihn dir in „Datenträger“ an.
 volumed.drive.body = Einhängen, um seine Dateien zu öffnen.
 volumed.drive.mount = Einhängen
 desk.mesh.list.empty = Keine gekoppelten Geräte
@@ -579,11 +603,16 @@ desk.note.screend.body = Alles, was du hier tust, ist auf diesem Gerät sichtbar
 desk.note.screend.stop = Beenden
 desk.call.incoming = Eingehender Anruf von {arg0}
 desk.call.incoming.body = Auf {arg0}. Hier annehmen, um über diesen Computer zu sprechen.
+desk.call.incoming.video = Videoanruf von {arg0}
+desk.call.incoming.video.body = Auf {arg0}. Hier annehmen, um über diesen Computer zu sprechen – nur mit Ton, die Kamera bleibt aus.
 desk.call.answer = Annehmen
 desk.call.decline = Ablehnen
 desk.call.active = Im Gespräch mit {arg0}
 desk.call.active.body = Der Ton läuft über {arg0}.
 desk.call.active.muted = Mikrofon aus. Der Ton läuft über {arg0}.
+desk.call.active.heard = Der Ton läuft über {arg0} und kommt hier aus „{arg1}“.
+desk.call.active.muted.heard = Mikrofon aus. Der Ton läuft über {arg0} und kommt hier aus „{arg1}“.
+desk.call.output = Ausgabe wechseln
 desk.call.mute = Stumm
 desk.call.unmute = Stumm aus
 desk.call.hangup = Auflegen
@@ -653,7 +682,10 @@ desk.app.tasks = Aufgaben
 desk.app.disks = Datenträger
 desk.app.manual = Handbuch
 dialog.view.title = {name} möchte diesen Bildschirm sehen und steuern
-dialog.view.text = Wer an {name}, deinem gekoppelten Gerät, sitzt, sieht alles auf diesem Bildschirm und kann hier tippen und klicken. Du kannst es jederzeit beenden. Vorher wird nichts gezeigt.
+dialog.view.text = Wer an {name}, deinem gekoppelten Gerät, sitzt, sieht, was du hier auswählst, und kann dort tippen und klicken. Du kannst es jederzeit beenden. Vorher wird nichts gezeigt.
+dialog.view.what = Was gezeigt wird
+dialog.view.screen = Ganzer Bildschirm
+dialog.view.screen.detail = Alles, was hier zu sehen ist
 dialog.view.accept = Erlauben
 dialog.view.decline = Ablehnen
 
@@ -679,6 +711,10 @@ desk.signs.screen = Bildschirm gesehen von: { $who }
 desk.signs.viewing = Hier angezeigt: Bildschirm von { $who }
 desk.signs.stop_what = Beenden – { $what }
 desk.signs.privacy = Datenschutz & Sicherheit …
+desk.watched.title = { $who } sieht zu
+desk.watched.screen = Ganzer Bildschirm
+desk.watched.window = Ein Fenster
+desk.watched.stop = Beenden
 desk.lock.secured = Verschlüsselt · Startkette geprüft
 desk.lock.ssh = SSH-Zugang ist an
 # Start, sound page, hidden Wi-Fi, notification groups (UI plan §3.4)
@@ -749,6 +785,21 @@ dialog.forget.one.text = „{ $entry }“ wird von diesem Gerät gelöscht. Das 
 dialog.forget.all = Alle Notizen und Aufgaben vergessen?
 dialog.forget.all.text = Alles, was der Assistent weiß, wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
 dialog.forget.yes = Vergessen
+dialog.drive.open = „{drive}“ entsperren
+dialog.drive.open.text = Dieses Laufwerk ist verschlüsselt. Sein Kennwort öffnet es.
+dialog.drive.password = Kennwort des Laufwerks
+dialog.drive.unlock = Entsperren
+dialog.drive.new = Kennwort für „{drive}“ festlegen
+dialog.drive.new.text = Alles auf dem Laufwerk wird verschlüsselt. Ohne das Kennwort kann es niemand lesen, auch du nicht.
+dialog.drive.new_password = Neues Kennwort
+dialog.drive.repeat = Kennwort wiederholen
+dialog.drive.encrypt = Verschlüsseln
+dialog.drive.short = Mindestens {count} Zeichen
+dialog.drive.different = Die beiden Kennwörter sind verschieden
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
+
+# Bildschirmleser ohne Stimme (reader.state)
+desk.reader.no_voice = Bildschirmleser ohne Stimme
+desk.reader.no_voice.body = Der Bildschirmleser ist an, aber die Sprachausgabe (Paket espeak-ng) ist auf diesem Gerät nicht installiert. Es ist nichts zu hören.

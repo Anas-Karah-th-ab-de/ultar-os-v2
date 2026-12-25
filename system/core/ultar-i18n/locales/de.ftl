@@ -255,6 +255,14 @@ unit.mah = {value} mAh
 unit.hz = {value} Hz
 unit.pixels = {width}×{height} Pixel
 
+# Drives without a name of their own (`units::drive_name`)
+drive.usb = USB-Speicher {size}
+drive.usb.plain = USB-Speicher
+drive.card = Speicherkarte {size}
+drive.card.plain = Speicherkarte
+drive.disk = Festplatte {size}
+drive.disk.plain = Festplatte
+
 # Counts (plural forms; Arabic needs all six)
 count.items = {count ->
     [one] {count} Element

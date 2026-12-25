@@ -31,6 +31,14 @@ mobile.date = {weekday}، {day}.{month}.
 mobile.hijri = {day} {month} {year} هـ
 mobile.lock.camera = الكاميرا
 mobile.lock.emergency = طوارئ
+mobile.lock.count = {count ->
+    [zero] لا إشعارات
+    [one] إشعار واحد
+    [two] إشعاران
+    [few] {count} إشعارات
+    [many] {count} إشعارًا
+   *[other] {count} إشعار
+}
 mobile.lock.hidden = {count ->
     [zero] لا إشعارات
     [one] إشعار واحد · المحتوى مخفي
@@ -242,6 +250,8 @@ mobile.signs.camera = الكاميرا: {who}
 mobile.signs.microphone = الميكروفون: {who}
 mobile.signs.screen = الشاشة: يراها {who}
 mobile.signs.stop = إيقاف
+mobile.watched.title = يشاهد {who} الآن
+mobile.watched.stop = إيقاف
 mobile.signs.an_app = تطبيق
 mobile.signs.attention = الأمان يحتاج انتباهك
 mobile.signs.attention_hint = افتح صفحة الأمان لترى السبب والخطوة التالية.
@@ -315,6 +325,17 @@ mobile.dialog.forget.one.text = «{ $entry }» — يُحذف من هذا الج
 mobile.dialog.forget.all = نسيان كل الملاحظات والمهامّ؟
 mobile.dialog.forget.all.text = تُحذف كل ما يعرفه المساعد من هذا الجهاز. لا يمكن التراجع عن ذلك.
 mobile.dialog.forget.yes = نسيان
+mobile.dialog.drive.open = فتح قفل «{drive}»
+mobile.dialog.drive.open.text = هذه الذاكرة مشفّرة، وتُفتح بكلمة مرورها.
+mobile.dialog.drive.password = كلمة مرور الذاكرة
+mobile.dialog.drive.unlock = فتح القفل
+mobile.dialog.drive.new = تعيين كلمة مرور لـ«{drive}»
+mobile.dialog.drive.new.text = سيُشفَّر كل ما على الذاكرة. بدون كلمة المرور لا يستطيع أحد قراءته، ولا أنت.
+mobile.dialog.drive.new_password = كلمة المرور الجديدة
+mobile.dialog.drive.repeat = أعد كتابة كلمة المرور
+mobile.dialog.drive.encrypt = تشفير
+mobile.dialog.drive.short = {count} أحرف على الأقل
+mobile.dialog.drive.different = كلمتا المرور مختلفتان
 
 # The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
 mobile.helper.title = المساعد
@@ -322,6 +343,50 @@ mobile.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
 mobile.helper.send = إرسال
 mobile.helper.thinking = المساعد يفكّر…
 mobile.helper.failed = تعذّر الوصول إلى المساعد الآن.
+mobile.helper.stop = إيقاف
+mobile.helper.stopped = توقّف الانتظار. ما أُنجز يبقى مُنجَزًا.
+mobile.helper.talk = المحادثة مع المساعد
+mobile.helper.field = اسأل بكلماتك
+mobile.helper.settings = إعدادات المساعد
+mobile.helper.empty = اسأل عن أي شيء في هذا الهاتف: فتح تطبيق، تغيير إعداد، مقدار شحن البطارية. وما فيه خطر يسألك المساعد عنه أولًا.
+mobile.helper.example.open = افتح الإعدادات
+mobile.helper.example.battery = كم بقي من شحن البطارية؟
+mobile.helper.example.dark = شغّل النمط الداكن
+mobile.helper.thinking.loading = يُحمَّل النموذج اللغوي، ثم يفكّر المساعد …
+mobile.helper.waiting = يسألك النظام الآن في نافذته الخاصة
+mobile.helper.waiting.text = لا يحدث شيء من دون تأكيدك.
+mobile.helper.acts_off = المساعد يشرح فقط. شغّل التنفيذ من الإعدادات › المساعد.
+mobile.helper.incognito = التخفّي: لا يُحفظ شيء من أسئلتك، ولا يرى المساعد الشاشة.
+mobile.helper.off = المساعد متوقف
+mobile.helper.off.text = شغّله من الإعدادات. وهناك تحدد أيضًا ما يمكنه الوصول إليه.
+mobile.helper.off.open = افتح الإعدادات › المساعد
+mobile.helper.brain.local = محليًا · على هذا الهاتف
+mobile.helper.brain.loading = يجري تحميل النموذج…
+mobile.helper.brain.mesh = عبر جهاز الترابط { $device }
+mobile.helper.brain.cloud = السحابة · بمفتاحك
+mobile.helper.brain.minimal = أوامر ثابتة فقط
+mobile.helper.step.done = تمّ
+mobile.helper.step.failed = فشل
+mobile.helper.step.unconfirmed = لم يُؤكَّد
+mobile.helper.step.refused = غير مسموح
+mobile.helper.area.help = المساعدة
+mobile.helper.area.apps = التطبيقات
+mobile.helper.area.sound = الصوت
+mobile.helper.area.network = الشبكة
+mobile.helper.area.screen = الشاشة
+mobile.helper.area.settings = الإعدادات
+mobile.helper.area.notifications = الإشعارات
+mobile.helper.area.storage = التخزين
+mobile.helper.area.documents = المستندات
+mobile.helper.area.devices = الأجهزة الأخرى
+mobile.helper.area.power = الطاقة
+mobile.helper.proposal = اقتراح المساعد
+mobile.helper.proposal.yes = نفّذ
+mobile.helper.proposal.no = ليس الآن
+mobile.helper.figure = المساعد
+mobile.helper.figure.working = المساعد يعمل
+mobile.helper.figure.waiting = المساعد ينتظرك
+mobile.helper.figure.incognito = المساعد، تصفح خفي
 mobile.model.title = المساعد يفكّر على هذا الجهاز
 mobile.model.device = { $ram } ذاكرة · { $free } متاحة
 mobile.model.tiers = حجم النموذج

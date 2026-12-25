@@ -94,26 +94,27 @@ fn only_the_session_service_says_whose_files_are_in_place() {
     }
 }
 
-/// OFFEN-PLAN 6.13 (b): only Settings takes an address while it runs; only the launcher says
-/// that one waits.
+/// OFFEN-PLAN 6.13 (b), 2.7: only the two apps that keep to one process take an address while they
+/// run; only the launcher says that one waits.
 #[test]
-fn only_settings_takes_an_address_while_it_runs() {
+fn settings_and_the_browser_take_addresses_while_they_run_and_nobody_else() {
     let policy = policy();
     let topic = Pattern::parse("launcher.opening").unwrap();
-    for who in [
-        "app.settings",
-        "app.camera",
-        "app.acme.notes",
-        "system.mesh",
+    for (who, takes) in [
+        ("app.settings", true),
+        ("app.browser", true),
+        ("app.camera", false),
+        ("app.editor", false),
+        ("app.acme.notes", false),
+        ("system.mesh", false),
     ] {
-        let settings = who == "app.settings";
         let id = id(who);
         assert_eq!(
             policy.may_call(&id, "launcher", "take_opening"),
-            settings,
+            takes,
             "{who}"
         );
-        assert_eq!(policy.may_subscribe(&id, &topic), settings, "{who}");
+        assert_eq!(policy.may_subscribe(&id, &topic), takes, "{who}");
         assert!(!policy.may_publish(&id, "launcher.opening"), "{who}");
     }
     assert!(policy.may_publish(&id("system.launcher"), "launcher.opening"));
@@ -176,7 +177,7 @@ const OTHERS: [&str; 7] = [
 ];
 
 #[test]
-fn only_the_mesh_redeems_and_only_the_document_apps_ask_the_picker() {
+fn only_the_mesh_redeems_and_only_apps_ask_the_picker() {
     let policy = policy();
     // nobody else hands a descriptor to anybody with these (what an app may hand to the
     // launcher as the proof of its file is the next test but one)
@@ -207,58 +208,36 @@ fn only_the_mesh_redeems_and_only_the_document_apps_ask_the_picker() {
     }
     // the media player asks for a subtitle file ("Add a subtitle file…", board MediaVideo,
     // OFFEN-PLAN 9.7c): the picker, and nothing else of the launcher's file calls
-    for app in ["app.editor", "app.doc", "app.sheet", "app.pdf", "app.media"] {
+    // – and since 24.12.2026 every app may ask (OFFEN-PLAN 9.2d): the launcher answers only one
+    // whose signed manifest declares the call and that has a window (`tests/from_window.rs`)
+    for app in ["app.editor", "app.media", "app.stranger", "app.acme.notes"] {
         assert!(policy.may_call(&id(app), "launcher", "pick"), "{app}");
+        for call in ["file_offer", "file_ticket", "pick_ticket", "pick_place"] {
+            let editors = app == "app.editor" && call == "file_offer";
+            assert_eq!(
+                policy.may_call(&id(app), "launcher", call),
+                editors,
+                "{app} {call}"
+            );
+        }
     }
-    for call in [
-        "file_offer",
-        "save_begin",
-        "save_end",
-        "file_discard",
-        "file_ticket",
-    ] {
-        assert!(
-            !policy.may_call(&id("app.media"), "launcher", call),
-            "app.media {call}"
-        );
-    }
-    for other in [
-        "system.mesh",
-        "system.agentd",
-        "app.settings",
-        "app.files",
-        "app.stranger",
-    ] {
+    for other in ["system.mesh", "system.agentd", "system.shell", "nobody"] {
         assert!(!policy.may_call(&id(other), "launcher", "pick"), "{other}");
     }
 }
 
-/// "Save as…" of the picture viewer (OFFEN-PLAN 9.12): a cropped or turned picture goes into the
-/// new file the person named, and into nothing else; the viewer offers no file and asks for none
-/// of the launcher's other services.
+/// "Show in folder" of the browser's downloads: that one call and no start of an app.
 #[test]
-fn the_picture_viewer_saves_only_into_the_file_the_person_names() {
+fn only_the_browser_has_files_shown_in_their_folder() {
     let policy = policy();
-    let images = id("app.images");
-    for call in ["pick", "save_begin", "save_end", "file_discard"] {
-        assert!(policy.may_call(&images, "launcher", call), "{call}");
-    }
-    for call in ["save_begin", "file_discard"] {
-        assert!(policy.may_pass_fd(&images, "launcher", call), "{call}");
-    }
-    for call in ["pick", "save_end", "file_offer"] {
-        assert!(!policy.may_pass_fd(&images, "launcher", call), "{call}");
-    }
-    for call in [
-        "file_offer",
-        "file_send",
-        "file_ticket",
-        "pick_place",
-        "start",
-        "install",
-        "list",
-    ] {
-        assert!(!policy.may_call(&images, "launcher", call), "{call}");
+    let browser = id("app.browser");
+    assert!(policy.may_call(&browser, "launcher", "show_file"));
+    assert!(!policy.may_call(&browser, "launcher", "start"));
+    for other in ["app.stranger", "app.media", "app.files", "system.shell"] {
+        assert!(
+            !policy.may_call(&id(other), "launcher", "show_file"),
+            "{other}"
+        );
     }
 }
 
@@ -337,26 +316,22 @@ fn an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it
             assert!(!policy.may_pass_fd(&id(app), service, call), "{app} {call}");
         }
     }
-    // the browser saves a picture into the file the person chose ("Save image as…": without
-    // these calls every such save failed), and offers nothing
-    let browser = id("app.browser");
-    for call in ["save_begin", "save_end"] {
-        assert!(policy.may_call(&browser, "launcher", call), "{call}");
+    // every app saves into the file the person chose for it with its descriptor as the proof (the
+    // launcher compares it with the files it remembers for this very app), and offers nothing
+    for app in ["app.browser", "app.media", "app.stranger", "app.acme.notes"] {
+        let app = id(app);
+        for call in ["save_begin", "save_end", "file_discard"] {
+            assert!(policy.may_call(&app, "launcher", call), "{app} {call}");
+        }
+        for call in ["save_begin", "file_discard"] {
+            assert!(policy.may_pass_fd(&app, "launcher", call), "{app} {call}");
+        }
+        assert!(!policy.may_call(&app, "launcher", "file_offer"), "{app}");
+        for call in ["save_end", "file_offer", "pick"] {
+            assert!(!policy.may_pass_fd(&app, "launcher", call), "{app} {call}");
+        }
     }
-    assert!(policy.may_pass_fd(&browser, "launcher", "save_begin"));
-    for call in ["file_offer", "file_discard"] {
-        assert!(!policy.may_call(&browser, "launcher", call), "{call}");
-    }
-    assert!(!policy.may_pass_fd(&browser, "launcher", "save_end"));
-    for other in [
-        "system.mesh",
-        "system.shell",
-        "system.agentd",
-        "app.files",
-        "app.media",
-        "app.settings",
-        "app.stranger",
-    ] {
+    for other in ["system.mesh", "system.shell", "system.agentd", "nobody"] {
         for call in ["file_offer", "file_discard", "save_begin", "save_end"] {
             assert!(
                 !policy.may_call(&id(other), "launcher", call),

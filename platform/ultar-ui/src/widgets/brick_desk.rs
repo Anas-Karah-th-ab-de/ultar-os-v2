@@ -3,18 +3,18 @@
 //! keeps the fill and gets the accent edge – and the history chart of the system display
 //! (`BrickKind::Meter`).
 
-use super::style::{self, Visual};
+use super::style::Visual;
 use super::{Label, MeasureCx, PaintCx};
 use crate::geom::{Point, Rect, Size};
 use crate::icon::IconId;
 use crate::paint::{Painter, TextSpec};
-use crate::text::TextAlign;
+use crate::text::{Overflow, TextAlign};
 use crate::tokens::{size, ColorRole, Radius, Space, TypeSize};
 
-const NAME: TextSpec = TextSpec::new(TypeSize::S13);
-
 /// Lines of the name below the tile.
-pub const NAME_LINES: f32 = 2.0;
+const NAME_LINES: u8 = 2;
+/// The name wraps and ends with "…" where it does not fit (its tooltip shows it whole).
+const NAME: TextSpec = TextSpec::new(TypeSize::S13).overflow(Overflow::Lines(NAME_LINES));
 
 /// The cell around a tile of `side`: room for the name beside the tile and two lines of it
 /// below.
@@ -22,7 +22,8 @@ pub(super) fn measure(cx: &mut MeasureCx<'_>, side: u16) -> Size {
     let line = cx.text_size(&Label::data("Ag"), NAME, None).h;
     let side = f32::from(side);
     let w = side + 2.0 * Space::S24.points();
-    let h = Space::S8.points() + side + Space::S8.points() + NAME_LINES * line + Space::S8.points();
+    let name = f32::from(NAME_LINES) * line;
+    let h = Space::S8.points() + side + Space::S8.points() + name + Space::S8.points();
     Size::new(w, h)
 }
 
@@ -56,13 +57,13 @@ pub(super) fn paint(
     super::app_symbol::paint(p, tile, icon);
     let fg = p.color(ColorRole::Text);
     let below_top = tile.bottom() + Space::S8.points();
-    let below = Rect::new(
-        rect.x + Space::S4.points(),
-        below_top,
-        rect.w - Space::S8.points(),
-        (rect.bottom() - below_top - Space::S4.points()).max(0.0),
-    );
-    style::draw_label(p, cx, name, NAME, below, TextAlign::Center, fg);
+    let width = rect.w - Space::S8.points();
+    let text = name.resolve(cx.tr);
+    let lines = p.layout(&text, NAME, Some(width));
+    // one line stands as close to the tile as the first of two
+    let height = lines.height / p.env().scale;
+    let below = Rect::new(rect.x + Space::S4.points(), below_top, width, height);
+    p.text(&lines, below, TextAlign::Center, fg);
 }
 
 /// Paints a history chart: a base line, one bar per sample (the newest in full strength,

@@ -11,6 +11,8 @@ use alloc::format;
 use alloc::string::String;
 use core::ptr::{read_volatile, write_volatile};
 
+mod pflege;
+
 pub struct Drv;
 pub static DRV: Drv = Drv;
 
@@ -41,11 +43,12 @@ const TFD_BUSY: u32 = 0x88;
 /// Longest wait for one command: a disk that spins up again or rereads a weak sector takes seconds.
 const BEFEHL_MS: u64 = 10_000;
 
-const ATA_IDENTIFY: u8 = 0xec;
-const ATA_READ_DMA_EXT: u8 = 0x25;
-const ATA_WRITE_DMA_EXT: u8 = 0x35;
+/// Befehle: der Befehl im niederen, das Merkmal (Features) im höheren Byte.
+const ATA_IDENTIFY: u16 = 0xec;
+const ATA_READ_DMA_EXT: u16 = 0x25;
+const ATA_WRITE_DMA_EXT: u16 = 0x35;
 /// FLUSH CACHE EXT (ACS-4 §7.11), no data
-const ATA_FLUSH_CACHE_EXT: u8 = 0xea;
+const ATA_FLUSH_CACHE_EXT: u16 = 0xea;
 /// pro Befehl höchstens 64 KB (eine PRD-Zeile je 4-KB-Seite, 16 Zeilen)
 const MAXB: usize = 64 * 1024;
 
@@ -130,6 +133,8 @@ struct Disk {
     serial: String,
     /// The port did not stop: the drive may still use the buffers, nothing is sent any more.
     tot: bool,
+    /// The drive erases itself (`pflege.rs`): no command before it has answered.
+    loescht: bool,
     versuche: ultar_ringe::neustart::Versuche,
 }
 
@@ -162,9 +167,12 @@ impl Disk {
     /// Befehlsliste an – ohne Neustart war die Platte nach dem ersten unlesbaren Sektor bis zum nächsten Einschalten
     /// verloren –, und ein Befehl ohne Antwort läuft weiter und griffe in den Puffer des nächsten. Ein Befehl ohne
     /// Antwort wird einmal wiederholt.
-    fn ata(&mut self, cmd: u8, lba: u64, count: u16, bytes: usize) -> Result<()> {
+    fn ata(&mut self, cmd: u16, lba: u64, count: u16, bytes: usize) -> Result<()> {
         if self.tot {
             return Err("SATA: Port steht nicht still, Laufwerk abgeschaltet".into());
+        }
+        if self.loescht {
+            return Err("SATA: the drive is erasing itself".into());
         }
         let mut what = "";
         for _ in 0..2 {
@@ -215,16 +223,33 @@ impl Disk {
     }
 
     /// Ein Versuch über Slot 0.
-    fn versuch(&mut self, cmd: u8, lba: u64, count: u16, bytes: usize) -> core::result::Result<(), Ende> {
+    fn versuch(&mut self, cmd: u16, lba: u64, count: u16, bytes: usize) -> core::result::Result<(), Ende> {
         let p = self.port;
         if !wait(|| r(p + P_TFD) & TFD_BUSY == 0, 1000) {
             return Err(Ende::Still("Laufwerk beschäftigt"));
         }
+        self.absenden(cmd, lba, count, bytes);
+        let done = self.finished();
+        let tfd = r(p + P_TFD);
+        if !done {
+            return Err(Ende::Still("Zeitüberschreitung"));
+        }
+        // (with the interrupt `finished` has acknowledged the port's status already: the task file says it, too)
+        if r(p + P_IS) & IS_TFES != 0 || tfd & 1 != 0 {
+            return Err(Ende::Fehler(tfd));
+        }
+        Ok(())
+    }
+
+    /// Stellt den Befehl in Slot 0 und gibt ihn dem Laufwerk; vorher war es frei (`P_TFD`).
+    fn absenden(&mut self, cmd: u16, lba: u64, count: u16, bytes: usize) {
+        let p = self.port;
         // Befehlstabelle: H2D-Register-FIS (Norm Abschnitt 4.2.3, SATA 10.5.6)
         let mut fis = [0u8; 16];
         fis[0] = 0x27;
         fis[1] = 0x80;
-        fis[2] = cmd;
+        fis[2] = cmd as u8;
+        fis[3] = (cmd >> 8) as u8;
         fis[4] = lba as u8;
         fis[5] = (lba >> 8) as u8;
         fis[6] = (lba >> 16) as u8;
@@ -251,23 +276,13 @@ impl Disk {
             w(e + 12, (n as u32 - 1) & 0x3f_ffff);
         }
         // Kopf in der Befehlsliste: FIS 5 Doppelwörter, W-Bit beim Schreiben, PRDTL
-        w(self.clb, 5 | if cmd == ATA_WRITE_DMA_EXT { 1 << 6 } else { 0 } | ((pages as u32) << 16));
+        w(self.clb, 5 | if pflege::schreibt(cmd) { 1 << 6 } else { 0 } | ((pages as u32) << 16));
         w(self.clb + 4, 0);
         w(self.clb + 8, self.ctba as u32);
         w(self.clb + 12, (self.ctba >> 32) as u32);
         w(p + P_IS, 0xffff_ffff);
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         w(p + P_CI, 1);
-        let done = self.finished();
-        let tfd = r(p + P_TFD);
-        if !done {
-            return Err(Ende::Still("Zeitüberschreitung"));
-        }
-        // (with the interrupt `finished` has acknowledged the port's status already: the task file says it, too)
-        if r(p + P_IS) & IS_TFES != 0 || tfd & 1 != 0 {
-            return Err(Ende::Fehler(tfd));
-        }
-        Ok(())
     }
 }
 
@@ -348,7 +363,7 @@ impl Driver for Drv {
                 w(p + P_IE, PORT_IE);
                 (abar + HBA_IS, 1u32 << i)
             });
-            let mut disk = Disk { name: String::new(), port: p, irq, clb, ctba, data, sectors: 0, serial: String::new(), tot: false, versuche: Default::default() };
+            let mut disk = Disk { name: String::new(), port: p, irq, clb, ctba, data, sectors: 0, serial: String::new(), tot: false, loescht: false, versuche: Default::default() };
             if let Err(e) = disk.ata(ATA_IDENTIFY, 0, 0, 512) {
                 crate::kprintln!("[ahci] Port {i}: IDENTIFY {e}");
                 continue;
@@ -438,6 +453,9 @@ impl BlockDev for Disk {
             self.ata(ATA_WRITE_DMA_EXT, start, (chunk.len() / 512) as u16, chunk.len())?;
         }
         Ok(())
+    }
+    fn pflege(&mut self, what: crate::rawpart::platte::Pflege, data: &mut [u8]) -> Option<Result<usize>> {
+        Disk::pflege(self, what, data)
     }
     fn flush(&mut self) -> Result<()> {
         // a non-data command: the one PRD entry `ata` always fills is not used by the device

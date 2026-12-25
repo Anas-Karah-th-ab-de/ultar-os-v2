@@ -14,7 +14,9 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod app;
+pub mod history;
 pub mod i18n;
 pub mod model;
+pub mod performance;
 pub mod port;
 pub mod view;

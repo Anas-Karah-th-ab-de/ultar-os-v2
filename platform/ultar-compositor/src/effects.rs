@@ -98,7 +98,16 @@ pub fn flash(dst: &mut Image, clip: &Rect) {
     }
 }
 
-/// The frame to present: `frame` with the magnifier, the colour filter and the
+/// What is left of the light while nobody touches the device, in 1/256.
+const DIMMED: u32 = 96;
+
+/// A pixel of the dimmed picture.
+pub fn dimmed(px: u32) -> u32 {
+    let part = |shift: u32| ((((px >> shift) & 0xff) * DIMMED) >> 8) << shift;
+    (px & 0xff00_0000) | part(16) | part(8) | part(0)
+}
+
+/// The frame to present: `frame` with the magnifier, the colour filter, the dimming and the
 /// flash applied, or `None` when nothing changes it (then `frame` is presented as
 /// it is). `center` is the pointer in device pixels of the output.
 pub fn transformed(v: &Visual, now: u64, center: (i32, i32), frame: &Image) -> Option<Image> {
@@ -114,6 +123,11 @@ pub fn transformed(v: &Visual, now: u64, center: (i32, i32), frame: &Image) -> O
     if v.filter != ColourFilter::None {
         for px in shown.data_mut() {
             *px = filter_pixel(*px, v.filter);
+        }
+    }
+    if v.dim {
+        for px in shown.data_mut() {
+            *px = dimmed(*px);
         }
     }
     if now < v.flash_until {

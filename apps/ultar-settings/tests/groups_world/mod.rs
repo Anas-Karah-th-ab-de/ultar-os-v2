@@ -136,14 +136,16 @@ pub fn world() -> Shared {
         let gib = 1u64 << 30;
         w.system.drives = Some(vec![
             Drive {
-                name: String::new(),
+                own: true,
                 total_bytes: 64 * gib,
                 free_bytes: 16 * gib,
+                ..Drive::default()
             },
             Drive {
                 name: "KM-USB".into(),
                 total_bytes: 8 * gib,
                 free_bytes: 6 * gib,
+                ..Drive::default()
             },
         ]);
     }

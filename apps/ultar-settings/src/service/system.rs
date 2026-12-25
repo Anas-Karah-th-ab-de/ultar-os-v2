@@ -10,7 +10,7 @@ use ultar_bus::messages::audio;
 use ultar_bus::messages::camera;
 use ultar_bus::messages::launcher;
 use ultar_bus::messages::volumes;
-use ultar_bus::Client;
+use ultar_bus::{Client, TypedSubscription};
 
 pub use users::LocalUser;
 
@@ -28,7 +28,11 @@ pub struct AppEntry {
 /// How full the device's own storage or a mounted drive is.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Drive {
-    /// Label (or the kernel name); empty for the device's own storage.
+    /// The device's own storage.
+    pub own: bool,
+    /// USB drive, memory card or built-in disk.
+    pub kind: volumes::DriveKind,
+    /// The drive's label; empty when it has none.
     pub name: String,
     /// Size in bytes.
     pub total_bytes: u64,
@@ -38,6 +42,8 @@ pub struct Drive {
 
 /// Users, apps and drives.
 pub trait SystemPort {
+    /// The developer access (Sharing › Developer access).
+    fn ssh(&mut self) -> &mut dyn super::ssh::SshPort;
     /// The local users.
     fn users(&mut self) -> PortResult<Vec<LocalUser>>;
     /// Adds a user of `kind` (the Users page proposes `users.new_kind`); the users afterwards.
@@ -62,6 +68,8 @@ pub trait SystemPort {
     /// Whether automatic sign-in can take effect on this device (encrypted data partition,
     /// unlocked at start), as the account service said in its last answer.
     fn auto_login_possible(&mut self) -> bool;
+    /// The users as the account service told them since the last look (`account.users`).
+    fn users_told(&mut self) -> Option<Vec<LocalUser>>;
     /// The installed apps with their permissions.
     fn apps(&mut self) -> PortResult<Vec<AppEntry>>;
     /// The installed apps that declare `kind` (the choices of `apps.default.<kind>`).
@@ -77,6 +85,9 @@ pub struct BusSystem {
     client: Client,
     /// `auto_login_possible` of the account service's last answer.
     auto_login: bool,
+    /// `account.users`.
+    told: Option<TypedSubscription<users::LocalUsers>>,
+    ssh: super::ssh::BusSsh,
 }
 
 impl std::fmt::Debug for BusSystem {
@@ -101,6 +112,8 @@ impl BusSystem {
     /// The services reached through `client`.
     pub fn new(client: Client) -> BusSystem {
         BusSystem {
+            ssh: super::ssh::BusSsh::new(&client),
+            told: client.subscribe::<users::LocalUsers>().ok(),
             client,
             auto_login: false,
         }
@@ -123,7 +136,13 @@ impl BusSystem {
 }
 
 impl SystemPort for BusSystem {
+    fn ssh(&mut self) -> &mut dyn super::ssh::SshPort {
+        &mut self.ssh
+    }
+
     fn users(&mut self) -> PortResult<Vec<LocalUser>> {
+        // what was told before is older than the answer
+        let _ = self.users_told();
         let reply = call(&self.client, &users::ListUsers {}, CALL_TIMEOUT);
         self.users_of(reply)
     }
@@ -196,6 +215,17 @@ impl SystemPort for BusSystem {
 
     fn auto_login_possible(&mut self) -> bool {
         self.auto_login
+    }
+
+    fn users_told(&mut self) -> Option<Vec<LocalUser>> {
+        let told = self.told.as_ref()?;
+        let mut last = None;
+        while let Ok(Some(list)) = told.try_recv() {
+            last = Some(list);
+        }
+        let list = last?;
+        self.auto_login = list.auto_login_possible;
+        Some(list.users)
     }
 
     fn apps(&mut self) -> PortResult<Vec<AppEntry>> {
@@ -275,6 +305,8 @@ impl SystemPort for BusSystem {
     fn drives(&mut self) -> PortResult<Vec<Drive>> {
         let reply = call(&self.client, &volumes::Usage {}, CALL_TIMEOUT)?;
         let drive = |s: volumes::Space| Drive {
+            own: s.id == volumes::INTERNAL,
+            kind: s.kind,
             name: s.name,
             total_bytes: s.total_bytes,
             free_bytes: s.free_bytes,

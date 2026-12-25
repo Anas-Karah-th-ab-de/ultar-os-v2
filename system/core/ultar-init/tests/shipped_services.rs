@@ -15,7 +15,7 @@ use ids::ids;
 /// service file, one line each: `# root: …`, `# root-why: …`, `# root-until: …`; the test
 /// below compares them. A service without a user and without an entry fails the test, and so
 /// does an entry without a root service. Since plan 5.6 (SECURITY-AUDIT S-09) only the two
-/// one-time steps are left: `updated` runs as 841, `verbund` as 852.
+/// one-time steps are left: `updated` runs as 841.
 struct Root {
     name: &'static str,
     /// The concrete privilege the service uses as root.
@@ -55,7 +55,7 @@ const ROOT_ALLOWED: [Root; 2] = [
 /// each runs under exactly this system call filter profile (SECURITY-AUDIT S-09, plan 5.6;
 /// `docs/ROADMAP-SECURITY.md` S1/S4). A root service with network contact would pass round every
 /// later capability.
-const NETWORK_FACING: [(&str, &str, &str); 9] = [
+const NETWORK_FACING: [(&str, &str, &str); 8] = [
     (
         "accountd",
         "app",
@@ -84,11 +84,6 @@ const NETWORK_FACING: [(&str, &str, &str); 9] = [
         "the switch of the developer access: whether its SSH port opens",
     ),
     ("updated", "app", "downloads signed releases over HTTPS"),
-    (
-        "verbund",
-        "app",
-        "the test disk's Verbund: discovery (UDP), pairing, commands of paired devices (TCP)",
-    ),
 ];
 
 /// Services beside [`NETWORK_FACING`] that keep the network (`netz = "an"`), and why. Every other shipped
@@ -476,10 +471,10 @@ fn source_constant(file: &str, name: &str) -> Option<u32> {
         .find_map(|rest| rest.strip_suffix(';')?.trim().parse().ok())
 }
 
-/// The ids the kernel and the legacy surface name for the two services that left root (plan 5.6)
-/// are the users their service files and ids.toml name.
+/// The id the kernel names for the updater, which left root (plan 5.6), is the user its service
+/// file and ids.toml name.
 #[test]
-fn the_kernel_and_the_surface_name_the_users_of_the_updater_and_the_verbund() {
+fn the_kernel_names_the_user_of_the_updater() {
     let specs: Vec<ServiceSpec> = shipped().into_iter().map(|(_, _, spec)| spec).collect();
     let uid = |name: &str| {
         specs
@@ -494,12 +489,6 @@ fn the_kernel_and_the_surface_name_the_users_of_the_updater_and_the_verbund() {
     assert_eq!(
         (kernel, uid("updated"), listed("updated")),
         (Some(841), Some(841), Some(841))
-    );
-    // ultar-shell hands shell.fern, bildschirm.raw and teilen to the Verbund's group
-    let surface = source_constant("platform/ultar-shell/src/fern.rs", "VERBUND_GID");
-    assert_eq!(
-        (surface, uid("verbund"), listed("verbund")),
-        (Some(852), Some(852), Some(852))
     );
 }
 

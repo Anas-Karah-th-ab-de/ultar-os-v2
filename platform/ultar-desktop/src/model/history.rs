@@ -128,6 +128,13 @@ pub(crate) fn person_file(dir: Option<&Path>, user: &str, name: &str) -> Option<
     Some(dir.join(user).join(name))
 }
 
+/// Deletes everything the shell keeps for `user` beside it (their account was removed).
+pub fn forget(dir: Option<&Path>, user: &str) {
+    if let Some(dir) = dir.filter(|_| plain(user)) {
+        let _ = std::fs::remove_dir_all(dir.join(user));
+    }
+}
+
 /// Writes `text` to `file` atomically (a part file, then renamed), making its folder.
 pub(crate) fn write_atomic(file: &Path, text: &str) -> bool {
     let Some(parent) = file.parent() else {
@@ -188,6 +195,23 @@ mod tests {
         let p = std::env::temp_dir().join(format!("desk-history-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         p
+    }
+
+    /// The account was removed: everything the shell kept for that person goes, and nothing else.
+    #[test]
+    fn a_removed_person_leaves_nothing_beside_the_shell() {
+        let state = dir("removed");
+        let mut h = History::default();
+        h.record(Record::Search("secret".into()));
+        for user in ["anna", "bert"] {
+            save(&h, Some(&state), user);
+        }
+        for name in ["anna", "..", "", "../desk", "clara"] {
+            forget(Some(&state), name);
+        }
+        assert!(!state.join("anna").exists() && state.exists());
+        assert_eq!(load(Some(&state), "bert"), h);
+        let _ = std::fs::remove_dir_all(&state);
     }
 
     #[test]

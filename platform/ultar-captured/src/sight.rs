@@ -71,11 +71,11 @@ pub fn look(socket: &Path, at: Where) -> Result<Told, SeenOutcome> {
     let (start, mut assembly) = (Instant::now(), TreeAssembly::default());
     let mut trees = Vec::new();
     loop {
-        let left = DEADLINE.saturating_sub(start.elapsed());
-        if left.is_zero() {
+        let remaining = DEADLINE.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
             return Err(SeenOutcome::Failed);
         }
-        match client.next_event(Some(left)).map_err(failed)? {
+        match client.next_event(Some(remaining)).map_err(failed)? {
             Some(Event::Tree(TreeEvent::Chunk(chunk))) => trees.extend(assembly.take(*chunk)),
             Some(Event::Tree(TreeEvent::Done { outcome, .. })) => {
                 let outputs = client.outputs().to_vec();
@@ -106,12 +106,12 @@ fn output_of(client: &mut Client, wanted: Option<u32>) -> Result<OutputInfo, See
         if let Some(output) = found {
             return Ok(output.clone());
         }
-        let left = OUTPUTS.saturating_sub(start.elapsed());
-        if left.is_zero() {
+        let remaining = OUTPUTS.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
             return Err(SeenOutcome::NoDisplay);
         }
         client
-            .next_event(Some(left))
+            .next_event(Some(remaining))
             .map_err(|_| SeenOutcome::Failed)?;
     }
 }
@@ -128,13 +128,13 @@ struct Pictures<'a, R> {
     read: R,
     frames: Vec<(OutputId, Option<Frame>)>,
     /// How many more may be read.
-    left: usize,
+    remaining: usize,
 }
 
 impl<R: Fn(Read) -> Option<Vec<TextLine>>> Pictures<'_, R> {
     /// The lines of text in `cut` of `output`, as nodes in the screen's pixels.
     fn lines(&mut self, output: OutputId, cut: Rect) -> Option<Vec<Node>> {
-        self.left = self.left.checked_sub(1)?;
+        self.remaining = self.remaining.checked_sub(1)?;
         let at = self.frames.iter().position(|(id, _)| *id == output);
         let at = at.unwrap_or_else(|| {
             let frame = grab_masked(self.socket, Some(output.0)).ok();
@@ -158,7 +158,7 @@ pub fn windows(
         socket,
         read,
         frames: Vec::new(),
-        left: MAX_PICTURES,
+        remaining: MAX_PICTURES,
     };
     let mut out = Vec::new();
     for tree in &told.trees {
@@ -299,9 +299,9 @@ fn to_pixels(r: Rect, output: &OutputInfo, scale_milli: u32) -> Rect {
 fn intersect(a: Rect, b: Rect) -> Option<Rect> {
     let end = |v: i32, side: u32| i64::from(v) + i64::from(side);
     let (x, y) = (a.x.max(b.x), a.y.max(b.y));
-    let right = end(a.x, a.width).min(end(b.x, b.width));
+    let right = end(a.x, a.width).min(end(b.x, b.width)); // physical
     let bottom = end(a.y, a.height).min(end(b.y, b.height));
-    let (w, h) = (right - i64::from(x), bottom - i64::from(y));
+    let (w, h) = (right - i64::from(x), bottom - i64::from(y)); // physical
     (w > 0 && h > 0).then(|| Rect::new(x, y, w as u32, h as u32))
 }
 

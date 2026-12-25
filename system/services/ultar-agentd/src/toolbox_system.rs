@@ -21,7 +21,7 @@ use ultar_bus::messages::settings::{
 };
 use ultar_bus::messages::sysdialog::ActionSubject;
 use ultar_bus::messages::volumes::{
-    Eject, EjectOutcome, Mounted, Space, Usage, VolumesState, INTERNAL,
+    DriveKind, Eject, EjectOutcome, Mounted, Space, Usage, VolumesState, INTERNAL,
 };
 use ultar_bus::{Message, Topic};
 
@@ -112,6 +112,14 @@ pub fn closed(panel: &str, item: &ItemInfo) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// What the model reads as a drive's name: its label, without one what the drive is.
+fn named(label: String, kind: DriveKind, own: bool) -> String {
+    if own || !label.is_empty() {
+        return label;
+    }
+    crate::plain::kind_name(kind).to_owned()
 }
 
 impl BusTools<'_> {
@@ -296,7 +304,7 @@ impl BusTools<'_> {
             let own = space.id == INTERNAL;
             Place {
                 id: if own { String::new() } else { space.id },
-                name: space.name,
+                name: named(space.name, space.kind, own),
                 address,
                 room,
             }

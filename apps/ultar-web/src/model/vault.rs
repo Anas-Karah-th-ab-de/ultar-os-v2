@@ -2,7 +2,7 @@
 //! that the person keeps in Documents or Downloads, opened with its master password. Only what a
 //! login needs is kept – title, user name, the site's host and the password (zeroed when the
 //! vault locks) – and only an entry whose site is the page's own host, or a domain above it, is
-//! offered for a page. Nothing is written: the vault is read, never changed.
+//! offered for a page. What the person has kept is written by [`super::vault_write`] alone.
 //!
 //! The file is checked before its key is derived: a file that asks for more than
 //! [`MAX_KDF_MEMORY`] of memory, more Argon2 passes than [`MAX_KDF_PASSES`] or more AES rounds than
@@ -39,6 +39,14 @@ pub enum VaultError {
     Limits,
     /// The master password is wrong (or a key file is needed).
     Key,
+    /// A file of the format before KDBX 4: it can be read, not written.
+    Old,
+    /// The file holds something that would be lost by writing it.
+    Foreign,
+    /// Another program wrote the file meanwhile, or a file of this name is there already.
+    Changed,
+    /// The file could not be written.
+    Write,
 }
 
 impl VaultError {
@@ -49,6 +57,10 @@ impl VaultError {
             VaultError::Format => "web.vault.err.format",
             VaultError::Limits => "web.vault.err.limits",
             VaultError::Key => "web.vault.err.key",
+            VaultError::Old => "web.vault.err.old",
+            VaultError::Foreign => "web.vault.err.foreign",
+            VaultError::Changed => "web.vault.err.changed",
+            VaultError::Write => "web.vault.err.write",
         }
     }
 }
@@ -134,6 +146,12 @@ impl Vault {
         self.logins.get(i)
     }
 
+    /// `true` when the login of `user` on `host` has this password.
+    pub fn holds(&self, host: &str, user: &str, password: &str) -> bool {
+        let same = |l: &&Login| l.host == host && l.user == user && l.password() == password;
+        self.logins.iter().any(|l| same(&l))
+    }
+
     /// The logins for a page on `host`: an entry's host is the page's host or a domain above it
     /// (`example.com` for `login.example.com`), never a sibling or a domain below.
     pub fn for_host(&self, host: &str) -> Vec<usize> {
@@ -181,7 +199,7 @@ pub fn files(folders: &[PathBuf]) -> Vec<PathBuf> {
     found
 }
 
-fn read(path: &Path) -> Option<Vec<u8>> {
+pub(super) fn read(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
     let meta = std::fs::symlink_metadata(path).ok()?;
     if !meta.is_file() || meta.len() > MAX_FILE {
@@ -209,7 +227,7 @@ fn logins(db: &Database) -> Vec<Login> {
         .collect()
 }
 
-fn in_bin(entry: &keepass::db::EntryRef<'_>, bin: Option<uuid::Uuid>) -> bool {
+pub(super) fn in_bin(entry: &keepass::db::EntryRef<'_>, bin: Option<uuid::Uuid>) -> bool {
     bin.is_some_and(|bin| within(&entry.parent(), bin))
 }
 
@@ -218,14 +236,17 @@ fn within(group: &keepass::db::GroupRef<'_>, bin: uuid::Uuid) -> bool {
     group.id().uuid() == bin || group.parent().is_some_and(|p| within(&p, bin))
 }
 
-fn login(title: String, user: String, url: &str, password: &str) -> Option<Login> {
+/// The host an entry's address names; one without a scheme counts as https.
+pub(super) fn host_of_entry(url: &str) -> Option<String> {
     let url = url.trim();
-    let url = if url.contains("://") {
-        url.to_owned()
-    } else {
-        format!("https://{url}")
-    };
-    let host = crate::url::host_of(&url)?;
+    if url.contains("://") {
+        return crate::url::host_of(url);
+    }
+    crate::url::host_of(&format!("https://{url}"))
+}
+
+fn login(title: String, user: String, url: &str, password: &str) -> Option<Login> {
+    let host = host_of_entry(url)?;
     if password.is_empty() {
         return None;
     }

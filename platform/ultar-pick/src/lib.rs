@@ -14,6 +14,7 @@
 //!   id is what it reports as its activity's file (`docs/integration/ultar-mesh.md`).
 //! * [`save_start`] is the place "save as" starts at, [`read_bounded`] reads a document
 //!   from a file that was handed over.
+//! * [`Openings`]: the addresses the app is asked to open while it runs.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -30,8 +31,10 @@ use ultar_bus::messages::launcher::{
 use ultar_bus::{Client, ClientOptions};
 
 mod apart;
+mod openings;
 
 pub use apart::{Ended, Next, Saves};
+pub use openings::Openings;
 
 /// Longest wait for each of the launcher's two answers when a file is saved. It moves the
 /// copy and syncs the folder, which takes a while on a busy or slow storage; the windows
@@ -259,7 +262,12 @@ impl Picker {
     /// The launcher's answer; `None`: the person chose nothing.
     fn call(bus: &Client, purpose: Purpose, start: String) -> Option<Picked> {
         let wait = Duration::from_secs(PICK_CALL_SECONDS);
-        let Ok((reply, mut fds)) = bus.call_with_fds(&Pick { purpose, start }, &[], wait) else {
+        let ask = Pick {
+            purpose,
+            start,
+            by_path: false,
+        };
+        let Ok((reply, mut fds)) = bus.call_with_fds(&ask, &[], wait) else {
             return Some(Picked::Failed);
         };
         let name = reply.name?;

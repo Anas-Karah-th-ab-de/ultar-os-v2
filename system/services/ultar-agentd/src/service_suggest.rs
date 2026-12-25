@@ -11,8 +11,7 @@ use crate::origin::Origin;
 use crate::session;
 use crate::toolbox::BusTools;
 use crate::tools::{self, Call};
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use ultar_bus::messages::agent::{Answer, AskMode, Card, CardState, Step, StepOutcome};
 use ultar_bus::messages::agent_suggest::{Suggestion, SuggestionAnswer, SuggestionTaken};
 use ultar_bus::{Call as _, ErrorCode, IncomingRequest, Text, TextArg};
@@ -152,6 +151,7 @@ impl AgentService {
         let (id, limits) = self.begin(Origin::Suggestion, AskMode::Act);
         let (flows, memory) = (self.flows(), self.memory());
         let (audit, undo) = (self.guard.audit.clone(), self.guard.undo.clone());
+        let gone = self.front.gone.clone();
         let _ = bus.later(move |client| {
             let toolbox = BusTools {
                 client,
@@ -162,7 +162,7 @@ impl AgentService {
                 limits: limits.clone(),
                 flows,
                 memory,
-                stop: Arc::new(AtomicBool::new(false)),
+                stop: gone.clone(),
                 audit,
                 undo: Some(undo),
                 vain: Default::default(),
@@ -176,7 +176,10 @@ impl AgentService {
                 ..Answer::default()
             };
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                service.suggested_done(id, &answer, bus);
+                // (the person it was done for may have left)
+                if !gone.load(Ordering::SeqCst) {
+                    service.suggested_done(id, &answer, bus);
+                }
             })
         });
     }
@@ -214,12 +217,7 @@ mod tests {
             tr.add_part(&ultar_bus::messages::agent::PART).unwrap();
             for tool in COUNTED {
                 for value in ["true", "false", "Work"] {
-                    let habit = Habit {
-                        tool: tool.to_owned(),
-                        value: value.to_owned(),
-                        ..Habit::default()
-                    };
-                    let text = words(&habit);
+                    let text = words(&Habit::of(tool, value));
                     assert!(tr.has(&text.key), "{lang} {}", text.key);
                     let names = !text.args.is_empty();
                     assert_eq!(names, tool != "mute", "{tool}");

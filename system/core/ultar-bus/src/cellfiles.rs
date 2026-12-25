@@ -14,15 +14,20 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use ultar_sys::fdpass::{recv_with_fds, send_with_fds};
 
-/// Name of the variable that tells the bridge the channel's descriptor number.
+/// Name of the variable that tells the bridge where the channel is: `0`, the standard input is it,
+/// or [`ARRIVES`].
 pub const CHANNEL_ENV: &str = "ULTAR_FILES_FD";
+/// The standard input is for something else (the lines the runtime of an Android app reads); the
+/// channel comes as a descriptor with its first byte ([`send_ahead`], [`arrived`]).
+pub const ARRIVES: &str = "arrives";
 /// Bytes of every message.
 pub const FRAME: usize = 384;
 
 /// What the bridge asks. `id` comes back with the answer.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Ask {
-    /// The person shall choose a file (`File`, `Edit`, or `Save` with a suggested name).
+    /// The person shall choose a file (`File`, `Edit`, or `Save` with a suggested name), or
+    /// several (`Several`: one [`Answer::Chosen`] each, then [`Answer::Cancelled`]).
     Pick {
         /// Number of the question.
         id: u32,
@@ -55,7 +60,7 @@ pub enum Answer {
         /// Its name, never its place.
         name: String,
     },
-    /// The person chose nothing.
+    /// The person chose nothing, or nothing more.
     Cancelled,
     /// The copy to write into; its descriptor comes along.
     Copy {
@@ -145,6 +150,19 @@ pub struct Channel {
     stream: UnixStream,
     frame: Vec<u8>,
     fd: Option<OwnedFd>,
+}
+
+/// Sends the cell's end of a channel ahead of everything else on `input`, whose other end becomes
+/// the standard input of the cell.
+pub fn send_ahead(input: &UnixStream, channel: &UnixStream) -> io::Result<()> {
+    send_with_fds(input.as_fd(), b"\n", &[channel.as_fd()]).map(drop)
+}
+
+/// Takes the channel that came ahead on the standard input; what follows stays there.
+pub fn arrived(input: BorrowedFd<'_>) -> io::Result<UnixStream> {
+    let got = recv_with_fds(input, &mut [0], 1)?;
+    let channel = got.fds.into_iter().next().filter(|_| !got.truncated);
+    channel.map(UnixStream::from).ok_or_else(malformed)
 }
 
 fn malformed() -> io::Error {

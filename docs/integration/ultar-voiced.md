@@ -1,6 +1,6 @@
 # ultar-voiced – Sprachsteuerung „Hey KM“ für den Helfer
 
-Stand: 25.12.2026 (Rückfrage mit PIN nach fremder Stimme, 5.6) / 24.12.2026 (Laden abwarten, Zwischensatz), Zweig `offen/w4-ayo`, Linux / 21.12.2026 · geprüft gegen `main` 93c369e (Sperre über `lock.state`, Modelle ohne Neustart, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` ca194da0 (Whisper auf der NPU: Zweig `offen/4.5c-npu-modelle`) · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache; Whisper auf der NPU server1 .17); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
+Stand: 25.12.2026 (Rückfrage mit PIN nach fremder Stimme, 5.6; Schalter und Wörter je Person, 1.6) / 24.12.2026 (Laden abwarten, Zwischensatz), Zweig `offen/w4-ayo`, Linux / 21.12.2026 · geprüft gegen `main` 93c369e (Sperre über `lock.state`, Modelle ohne Neustart, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` ca194da0 (Whisper auf der NPU: Zweig `offen/4.5c-npu-modelle`) · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache; Whisper auf der NPU server1 .17); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
 
 ## Zweck
 
@@ -127,6 +127,16 @@ wurde abgelehnt · Im Systemdialog mit deiner PIN bestätigen“, solange die Fr
 - **Nichts verlässt das Gerät.** Spracherkennung und Sprachausgabe sind lokale Prozesse.
   Der Erkennungsserver bindet nur an `127.0.0.1`. Seine Ausgabe wird nicht protokolliert (sie
   enthielte das Gesagte).
+
+### Je Person (seit 25.12.2026, OFFEN-PLAN 1.6)
+
+Schalter, Sprache, Modellwahl und alles Gelernte (Weckwort, Geheimwort, Stimmabdruck) gehören der Person, die sie
+eingerichtet hat: `/data/ultar/voice/people/<konto>/settings|enrollment` (`Store::turn_to`, `ultar_svckit::person`).
+Der Dienst folgt `session.state`: kommt eine andere Person nach vorn, gelten ihre Werte, und nichts der vorigen – kein
+Wort, keine angefangene Aufnahme, keine Bestätigung; für sie ist die Sprachsteuerung aus, bis sie sie selbst
+einschaltet. Ist niemand vorn, ist sie aus. Die erste Person vorn übernimmt, was bis dahin für das Gerät galt (auch
+die Wahl „Hey KM“ beim Installieren). Bei bloßer Sperre bleibt es die Person der Sitzung (ihr Geheimwort weckt).
+Test `each_person_has_their_own_words_and_switch`.
 
 ### Gesperrter Bildschirm
 

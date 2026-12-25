@@ -1,0 +1,26 @@
+[package]
+name = "ultar-ical"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Calendar arithmetic of Ultar OS: time zones, repetition rules and the occurrences of an event; reads and writes iCalendar files (feature `ics`)"
+
+[lib]
+name = "ultar_ical"
+path = "src/lib.rs"
+
+[features]
+default = []
+# Reading and writing `.ics` files: for the calendar app, in its cell. The calendar service
+# never sees a foreign file.
+ics = ["dep:icalendar"]
+
+[dependencies]
+ultar-bus = { path = "../ultar-bus" }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+# The time zones of the world, compiled in: a calendar of another place needs its rules also
+# where the system has no zone files.
+chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
+rrule = "0.14"
+icalendar = { version = "0.17", default-features = false, features = ["parser"], optional = true }

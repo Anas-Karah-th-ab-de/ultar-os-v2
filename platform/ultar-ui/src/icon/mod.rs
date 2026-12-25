@@ -2,6 +2,7 @@
 //! data in a 24-unit box. Icons with a direction are mirrored in right-to-left layouts.
 
 pub mod family;
+pub mod own;
 pub mod path;
 mod raster;
 
@@ -17,6 +18,8 @@ macro_rules! icons {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum IconId {
             $( #[doc = $doc] $variant, )*
+            /// The picture an app brings itself (`own.rs`); not one of the set.
+            Own(u16),
         }
 
         impl IconId {
@@ -25,17 +28,21 @@ macro_rules! icons {
 
             /// The icon's name in the design sources.
             pub const fn name(self) -> &'static str {
-                match self { $( IconId::$variant => $name, )* }
+                match self { $( IconId::$variant => $name, )* IconId::Own(_) => "own" }
             }
 
             /// The SVG path data in the 24-unit box.
             pub const fn path_data(self) -> &'static str {
-                match self { $( IconId::$variant => $path, )* }
+                match self {
+                    $( IconId::$variant => $path, )*
+                    // drawn as a picture; without one like an app without a sign
+                    IconId::Own(_) => IconId::Apps.path_data(),
+                }
             }
 
             /// `true` when the icon has a direction and is mirrored in right-to-left layouts.
             pub const fn mirrored(self) -> bool {
-                match self { $( IconId::$variant => $mirror, )* }
+                match self { $( IconId::$variant => $mirror, )* IconId::Own(_) => false }
             }
         }
     };

@@ -4,10 +4,9 @@
 //! transparent background) and go out as `Argb8888`.
 
 use crate::Tree;
-use ultar_i18n::Direction;
 use ultar_surface::client::{Client, ClientError, Window};
-use ultar_surface::proto::{Configure, Event, Rect, FIXED_ONE};
-use ultar_surface::ui::{device_size, translate};
+use ultar_surface::proto::{Configure, Event, Rect};
+use ultar_surface::ui::{device_size, Contacts};
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::event::{Event as UiEvent, Response};
 use ultar_ui::geom::{Point, Size};
@@ -23,7 +22,7 @@ pub struct HostSurface<T: Tree> {
     translucent: bool,
     canvas: Option<Canvas>,
     staging: Vec<u8>,
-    pointer: Point,
+    contacts: Contacts,
     inside: bool,
     full: bool,
     /// Answers for the operating tree of this surface (screen reader, helper).
@@ -38,10 +37,6 @@ impl<T: Tree> std::fmt::Debug for HostSurface<T> {
     }
 }
 
-fn point(x: i32, y: i32) -> Point {
-    Point::new(x as f32 / FIXED_ONE as f32, y as f32 / FIXED_ONE as f32)
-}
-
 impl<T: Tree> HostSurface<T> {
     /// A surface for `window` showing `view`.
     pub fn new(window: Window, view: T, fixed: Option<Size>, translucent: bool) -> HostSurface<T> {
@@ -52,7 +47,7 @@ impl<T: Tree> HostSurface<T> {
             translucent,
             canvas: None,
             staging: Vec::new(),
-            pointer: Point::new(0.0, 0.0),
+            contacts: Contacts::default(),
             inside: false,
             full: true,
             teller: Default::default(),
@@ -92,11 +87,10 @@ impl<T: Tree> HostSurface<T> {
         let ui = self.view.ui_mut();
         ui.set_scale(scale).map_err(|_| ClientError::InvalidSize)?;
         ui.set_size(size).map_err(|_| ClientError::InvalidSize)?;
-        ui.set_direction(if c.rtl {
-            Direction::Rtl
-        } else {
-            Direction::Ltr
-        });
+        // the direction is the language's the tree speaks, never the compositor's (`c.rtl`):
+        // the last configure came before a language change (an English question read from
+        // right to left, found 24.12.2026 in QEMU)
+        ui.set_direction(ui.env().lang.direction());
         let sized = Configure {
             width: size.w.round() as u32,
             height: size.h.round() as u32,
@@ -122,14 +116,12 @@ impl<T: Tree> HostSurface<T> {
 
     /// Turns a compositor event of this surface into a toolkit event and handles it.
     pub fn input(&mut self, event: &Event) -> Option<(UiEvent, Response)> {
-        if let Event::PointerEnter { x, y, .. } | Event::PointerMotion { x, y, .. } = event {
-            self.pointer = point(*x, *y);
-            self.inside = true;
+        match event {
+            Event::PointerEnter { .. } | Event::PointerMotion { .. } => self.inside = true,
+            Event::PointerLeave { .. } => self.inside = false,
+            _ => {}
         }
-        if let Event::PointerLeave { .. } = event {
-            self.inside = false;
-        }
-        let ui_event = translate(event, self.pointer)?;
+        let ui_event = self.contacts.translate(event)?;
         let response = self.view.ui_mut().handle(ui_event);
         Some((ui_event, response))
     }
@@ -147,7 +139,12 @@ impl<T: Tree> HostSurface<T> {
 
     /// Where the pointer is (logical points of the surface).
     pub fn pointer(&self) -> Point {
-        self.pointer
+        self.contacts.pointer()
+    }
+
+    /// How many fingers are on this surface.
+    pub fn fingers(&self) -> usize {
+        self.contacts.fingers()
     }
 
     /// Paints and presents what changed, if the compositor is ready for a frame.

@@ -134,6 +134,9 @@ impl AndroidDecisions {
 /// Everything remembered.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
+    /// Whose answers the apps carry, and the answers of the others ([`crate::people`]).
+    #[serde(default)]
+    pub people: crate::people::People,
     /// The apps, by id.
     pub apps: Vec<AppRecord>,
 }
@@ -409,7 +412,10 @@ mod tests {
         app.apk.version_code = 7;
         app.apk.android.declared = vec!["notifications".into()];
         assert!(app.apk.android.set("notifications", true));
-        let state = State { apps: vec![app] };
+        let state = State {
+            apps: vec![app],
+            ..State::default()
+        };
         let text = toml::to_string(&state).unwrap();
         assert!(text.contains("version_code = 7") && text.contains("signers = [\"ab\"]"));
         assert_eq!(toml::from_str::<State>(&text).unwrap(), state);
