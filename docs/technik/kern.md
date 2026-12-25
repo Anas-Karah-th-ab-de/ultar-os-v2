@@ -1,6 +1,6 @@
 # Ultar-Kern
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Kernentwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Kernentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -45,7 +45,8 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 
 ## Schutz des Kerns
 
-- Kein Speicher ist zugleich schreibbar und ausführbar; die CI verlangt null solche Seiten.
+- Kein Speicher des Kerns ist zugleich schreibbar und ausführbar; die CI verlangt null solche Seiten. Für Programme gilt dasselbe
+  (`schutztest`), außer für den Code von Bibliotheken unter 64 KiB (N-163, in Arbeit).
 - Programme und Kern liegen bei jedem Start an anderen Adressen.
 - SMEP, SMAP, UMIP und NX sind Pflicht, KPTI läuft nur auf betroffenen Prozessoren.
 - Zufall kommt aus einem ChaCha20-Generator, der erst nach ausreichender Entropie ausgibt.
@@ -200,6 +201,9 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 168 s statt 409 s und 1 329 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
+| Auf einer schon benutzten Platte nimmt die Datenpartition nach 32 768 Dateien und Ordnern nichts Neues mehr an (N-157) | – |
+| Einen Ordner, in dem ein Programm einen Socket angelegt hat, kann der Kern nicht umbenennen: `EXDEV` (N-158) | – |
+| `statfs` meldet nie, dass ein Laufwerk nur lesbar ist (N-159) | OFFEN-PLAN 11.23 |
 
 ## Prüfen
 

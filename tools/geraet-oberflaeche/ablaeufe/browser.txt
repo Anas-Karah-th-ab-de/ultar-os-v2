@@ -1,5 +1,5 @@
 # Browser: Tracking-Schutz mit der echten Liste, Formulare, Zertifikate, Geräte im Heimnetz, Tor; Zeitstempel-Anbieter ohne TLS
-# (OFFEN-PLAN 2.10b, 2.25, 2.26, 7.20, 8.6, 11.3; docs/technik/apps.md). Jeder Abschnitt bereitet sich selbst vor und urteilt selbst; am Ende
+# (OFFEN-PLAN 2.10b, 2.25, 2.26, 7.20, 8.6, 11.3; docs/technik/browser.md). Jeder Abschnitt bereitet sich selbst vor und urteilt selbst; am Ende
 # „weg“ fahren.
 # „formular“ und „zertifikate“ brauchen das Bündel der Engine mit Protokoll 7 (ab 25.12.2026).
 # Die „Seite aus dem Internet“ kommt vom Gerät selbst: 203.0.113.96 ist eine Adresse für Beispiele, tuntest hält sie (geraet-ober.sh), hinaus
