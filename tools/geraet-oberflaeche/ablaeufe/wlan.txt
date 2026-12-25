@@ -110,7 +110,7 @@ merke adresse address=(192\.168\.77\.\d+) :: cat /sys/class/net/wlan0/ultar_ipv4
 esp WLAN PUNKT 1
 esp WLAN KANAL 11
 esp WLAN AN
-root? channel 11[\s\S]*address={adresse}/ :: for i in $(seq 90); do sleep 1; b=$(grep '^state connected' /sys/kernel/ultar/wlan) || continue; case "$b" in *{kennung}*) continue ;; esac; grep -q '^address=192.168.77' /sys/class/net/wlan0/ultar_ipv4 && echo "nach $i s: $b" && break; done; grep '^address=' /sys/class/net/wlan0/ultar_ipv4
+root? channel 11\b[\s\S]*address={adresse}/ :: for i in $(seq 90); do sleep 1; b=$(grep '^state connected' /sys/kernel/ultar/wlan) || continue; case "$b" in *{kennung}*) continue ;; esac; grep -q '^address=192.168.77' /sys/class/net/wlan0/ultar_ipv4 && echo "nach $i s: $b" && break; done; grep '^address=' /sys/class/net/wlan0/ultar_ipv4
 esp? gaeste=1 gast= :: WLAN STAND
 esp WLAN PUNKT 0
 esp WLAN KANAL 6
