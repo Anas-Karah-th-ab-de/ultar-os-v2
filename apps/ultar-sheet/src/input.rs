@@ -288,9 +288,12 @@ impl SheetApp {
         self.pointer.drag = Drag::None;
     }
 
-    /// Wheel: rows (columns with Shift).
+    /// Wheel: rows (columns with Shift). A touchpad turns it by parts of a row; they add up.
     fn scroll(&mut self, lines: f32) -> Result<(), UiError> {
-        let n = (lines * 3.0).round() as i64;
+        let all = self.pointer.turned + lines * 3.0;
+        let whole = all.round();
+        self.pointer.turned = if all.is_finite() { all - whole } else { 0.0 };
+        let n = whole as i64;
         self.scroll_by(
             if self.pointer.mods.shift { 0 } else { n },
             if self.pointer.mods.shift { n } else { 0 },
@@ -325,7 +328,7 @@ impl SheetApp {
                 self.pointer.drag = Drag::ColSize(c, pos.x, w);
             }
             Hit::RowEdge(r) => {
-                let h = row_points(self.core.book.sheet(), r, true);
+                let h = row_points(self.core.book.sheet(), r, self.core.touch);
                 self.pointer.drag = Drag::RowSize(r, pos.y, h);
             }
             _ => self.pointer.drag = Drag::Finger(pos, pos, false, hit),
@@ -342,19 +345,15 @@ impl SheetApp {
                     return Ok(());
                 }
                 // drag the content: the finger moves up, the sheet moves up (rows go on)
-                let row_h = row_points(self.core.book.sheet(), self.core.first.0, true).max(1.0);
-                let dy = ((last.y - pos.y) / row_h).trunc() as i64;
-                let col_w = col_points(self.core.book.sheet(), self.core.first.1).max(1.0);
-                let sign = if self.core.book.sheet().rtl {
-                    -1.0
-                } else {
-                    1.0
-                };
-                let dx = (sign * (last.x - pos.x) / col_w).trunc() as i64;
-                let moved = Point::new(
-                    if dx != 0 { pos.x } else { last.x },
-                    if dy != 0 { pos.y } else { last.y },
-                );
+                let (sheet, (row, col)) = (self.core.book.sheet(), self.core.first);
+                let row_h = row_points(sheet, row, self.core.touch).max(1.0);
+                let dy = ((last.y - pos.y) / row_h).round();
+                let sign = if sheet.rtl { -1.0 } else { 1.0 };
+                let col_w = sign * col_points(sheet, col).max(1.0);
+                let dx = ((last.x - pos.x) / col_w).round();
+                // what is beside whole rows and columns counts with the finger's next step
+                let moved = Point::new(last.x - dx * col_w, last.y - dy * row_h);
+                let (dy, dx) = (dy as i64, dx as i64);
                 self.pointer.drag = Drag::Finger(start, moved, true, hit);
                 if dy != 0 || dx != 0 {
                     self.scroll_by(dy, dx)?;

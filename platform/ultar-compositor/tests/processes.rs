@@ -91,8 +91,10 @@ fn ultar_ui_app_in_its_own_process() {
     });
     let hit = hit.unwrap_or_else(|| panic!("button reachable by pointer: {:?}", app.seen));
 
-    // a finger presses it too, while the pointer is somewhere else
+    // a finger presses it too, while the pointer is somewhere else – also when nothing happened
+    // for a while: before, that time counted as if the finger had rested, and the tap was lost
     move_to(&mut comp, 5.0, 5.0);
+    pump_until(&mut comp, Duration::from_millis(800), |_| false);
     app.seen.clear();
     let (x, y) = raw((f64::from(c.x + 30), f64::from(c.y + hit)), (1024.0, 640.0));
     comp.inject(&[ev(InputEventKind::TouchDown { slot: 3, x, y })]);

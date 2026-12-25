@@ -125,7 +125,8 @@ fn turn(
     let poll = if app.saving() { POLL_SAVING } else { POLL };
     let actions = window.dispatch(Some(poll)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
-    let (keys, pointer) = (window.take_unhandled_keys(), window.take_pointer_events());
+    let (keys, mut pointer) = (window.take_unhandled_keys(), window.take_pointer_events());
+    pointer.extend(window.take_touch_events());
     let pasted = window.take_pasted();
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let result = (|| {

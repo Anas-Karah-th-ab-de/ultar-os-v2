@@ -178,7 +178,8 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
     let actions = s.window.dispatch(Some(wait)).map_err(|e| e.to_string())?;
     let closing = s.window.window().close_requested();
     let keys = s.window.take_unhandled_keys();
-    let pointer = s.window.take_pointer_events();
+    let mut pointer = s.window.take_pointer_events();
+    pointer.extend(s.window.take_touch_events());
     let pasted = s.window.take_pasted();
     std::mem::swap(s.window.ui_mut(), &mut s.app.ui);
     let app = &mut s.app;

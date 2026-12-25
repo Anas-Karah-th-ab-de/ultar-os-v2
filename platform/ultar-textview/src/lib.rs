@@ -26,6 +26,8 @@ use ultar_ui::Color;
 const PAD: f32 = 8.0;
 /// Width of the caret, in points.
 const CARET_W: f32 = 1.5;
+/// Lines of the text for one turn of the wheel.
+const WHEEL: f32 = 3.0;
 
 /// A place in the text: line number and byte offset inside that line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -104,6 +106,8 @@ pub struct TextView {
     pub first: usize,
     /// Line numbers at the start edge (editor).
     pub numbers: bool,
+    /// The part of a line the wheel turned beside the whole ones.
+    turned: f32,
 }
 
 impl TextView {
@@ -118,6 +122,7 @@ impl TextView {
             spec: TextSpec::new(typography::BODY).role(role),
             first: 0,
             numbers: false,
+            turned: 0.0,
         })
     }
 
@@ -172,6 +177,20 @@ impl TextView {
         let last = total.saturating_sub(rows.max(1));
         let next = self.first as isize + lines;
         self.first = (next.max(0) as usize).min(last);
+    }
+
+    /// The lines of the text for `turns` of the wheel: three each. A touchpad and a finger turn
+    /// it by parts of one; what is over or lacks a whole line counts with the next turn.
+    pub fn wheel(&mut self, turns: f32) -> isize {
+        let all = self.turned + turns * WHEEL;
+        let whole = all.round();
+        self.turned = if all.is_finite() { all - whole } else { 0.0 };
+        whole as isize
+    }
+
+    /// How far one turn of the wheel moves the text, in points.
+    pub fn wheel_turn(&mut self) -> f32 {
+        WHEEL * self.line_height() / self.env.scale
     }
 
     fn gutter(&mut self, total: usize) -> f32 {
