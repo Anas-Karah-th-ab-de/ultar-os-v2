@@ -261,9 +261,7 @@ pub struct CameraApp {
 /// pairing or of a network (the password stands in it).
 fn found(code: &Code) -> Label {
     match code.leads() {
-        Leads::Pair(join) => {
-            Label::key_with("camera.pair.found", &[("code", &spaced(&join.code))])
-        }
+        Leads::Pair(join) => Label::key_with("camera.pair.found", &[("code", &spaced(&join.code))]),
         Leads::Net(net) if net.joinable() => {
             Label::key_with("camera.net.found", &[("name", &net.ssid)])
         }
@@ -399,8 +397,8 @@ impl CameraApp {
                 (Mode::Code, Some(code)) => found(code),
                 _ => self.hint(),
             },
-            Notice::Counting(left) => {
-                let n = i64::try_from(*left).unwrap_or(0);
+            Notice::Counting(rest) => {
+                let n = i64::try_from(*rest).unwrap_or(0);
                 Label::key_count("camera.timer.left", "count", n)
             }
             Notice::Opening(host) => Label::key_with("camera.open.opening", &[("host", host)]),
@@ -483,10 +481,10 @@ impl CameraApp {
         }
         let canvas = Canvas::from_bgrx(area.0, area.1, data);
         let mut canvas = canvas.map_err(|_| UiError::InvalidSize)?;
-        if let Notice::Counting(left) = self.notice {
+        if let Notice::Counting(rest) = self.notice {
             let env = *self.ui.env();
             if let Some(figures) = self.set.figures.as_mut() {
-                figures.draw(&mut canvas, env, left);
+                figures.draw(&mut canvas, env, rest);
             }
         }
         self.ui.set_picture(node, canvas)

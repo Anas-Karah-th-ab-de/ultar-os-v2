@@ -8,9 +8,9 @@
 //! the service loop when the connection changes. [`care`] is what the cards do beside that: save
 //! power, keep to the rules of the country.
 
-pub mod care;
 pub mod cards;
 mod cards_host;
+pub mod care;
 pub mod choose;
 pub mod core;
 pub mod driver;

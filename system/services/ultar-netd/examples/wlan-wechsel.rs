@@ -39,10 +39,17 @@ fn run(seconds: u64, name: &str, password: &str, moves: bool) -> Result<(), Stri
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let random = Box::new(|b: &mut [u8]| getrandom::getrandom(b).is_ok());
     let ip = Box::new(LinuxIp::default());
-    let core = WifiCore::new(Some(Box::new(radio)), ip, Saved::load(dir.join("wifi")), random);
+    let core = WifiCore::new(
+        Some(Box::new(radio)),
+        ip,
+        Saved::load(dir.join("wifi")),
+        random,
+    );
     let start = Instant::now();
     let changed = Box::new(move |cards: Vec<Card>, _| {
-        cards.iter().for_each(|c| println!("{}", line(start.elapsed(), c)));
+        cards
+            .iter()
+            .for_each(|c| println!("{}", line(start.elapsed(), c)));
     });
     let wifi = worker::start(Cards::new(core, None), changed).map_err(|e| e.to_string())?;
     wifi.send(Command::Roaming(moves));

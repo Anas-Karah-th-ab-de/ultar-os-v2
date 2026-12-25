@@ -120,8 +120,8 @@ impl CameraApp {
     pub(crate) fn code_action(&mut self, a: &Action) -> Result<bool, UiError> {
         let (at, nodes) = (Some(a.node), &self.nodes.code);
         let pressed = a.kind == ActionKind::Activated;
-        let left = a.kind == ActionKind::Closed && at == nodes.ask;
-        if left || pressed && at == nodes.no {
+        let away = a.kind == ActionKind::Closed && at == nodes.ask;
+        if away || pressed && at == nodes.no {
             self.live.ask = false;
             self.say(Notice::Ready)?;
             return Ok(true);

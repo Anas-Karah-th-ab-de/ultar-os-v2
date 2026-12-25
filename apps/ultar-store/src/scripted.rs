@@ -233,10 +233,10 @@ impl Backend for ScriptedBackend {
                     send(StoreEvent::Runtime(area));
                 }
                 send(StoreEvent::Held(self.edit(|s| {
-                    let left = |(app, h): (&String, &crate::versions::AppHistory)| {
+                    let held = |(app, h): (&String, &crate::versions::AppHistory)| {
                         Some((app.clone(), h.held()?.to_owned()))
                     };
-                    s.histories.iter().filter_map(left).collect()
+                    s.histories.iter().filter_map(held).collect()
                 })));
                 send(StoreEvent::Installed(snap.installed));
             }

@@ -254,7 +254,12 @@ pub fn around(data: &mut [u8], area: (u32, u32), corners: [(f32, f32); 4], colou
 pub fn shade(data: &mut [u8], area: (u32, u32), corners: [(f32, f32); 4], part: u32) {
     let range = |v: fn(&(f32, f32)) -> f32, long: u32| {
         let all = corners.map(|p| v(&p));
-        let low = all.iter().copied().fold(f32::MAX, f32::min).floor().max(0.0) as u32;
+        let low = all
+            .iter()
+            .copied()
+            .fold(f32::MAX, f32::min)
+            .floor()
+            .max(0.0) as u32;
         let high = all.iter().copied().fold(0.0, f32::max).ceil() as u32;
         low..high.min(long)
     };

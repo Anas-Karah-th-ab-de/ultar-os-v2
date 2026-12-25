@@ -207,8 +207,8 @@ impl Watcher {
     fn waiting(&mut self, desk: &dyn Desk) -> Vec<Pending> {
         self.store.page.held.clear();
         let offered = pending(&self.store);
-        let left = |p: &Pending| Some((p.id.clone(), desk.held(&p.id)?));
-        self.store.page.held = offered.iter().filter_map(left).collect();
+        let held = |p: &Pending| Some((p.id.clone(), desk.held(&p.id)?));
+        self.store.page.held = offered.iter().filter_map(held).collect();
         pending(&self.store)
     }
 

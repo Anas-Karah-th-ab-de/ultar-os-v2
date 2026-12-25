@@ -218,12 +218,12 @@ impl CameraApp {
         let Some((due, wall)) = self.set.due else {
             return Ok(());
         };
-        match timer::left(due, now) {
+        match timer::seconds_to(due, now) {
             0 => {
                 self.set.due = None;
                 self.take_photo(wall + self.set.timer.seconds())
             }
-            left => self.count(Notice::Counting(left)),
+            rest => self.count(Notice::Counting(rest)),
         }
     }
 

@@ -74,7 +74,9 @@ impl Spelling {
     pub fn answer(&self, action: &Action) -> Option<Answer> {
         let pressed = matches!(action.kind, ActionKind::Activated);
         let mut nodes = self.nodes.iter().filter(|_| pressed);
-        nodes.find(|(n, _)| *n == action.node).map(|(_, a)| a.clone())
+        nodes
+            .find(|(n, _)| *n == action.node)
+            .map(|(_, a)| a.clone())
     }
 
     /// The button of `answer` in the question as it was built last.

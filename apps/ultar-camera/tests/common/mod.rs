@@ -159,7 +159,10 @@ pub fn qr(text: &str) -> Vec<u8> {
     let (scale, border) = (6usize, 40usize);
     let side = n * scale + 2 * border;
     let at = |i: usize| {
-        let (x, y) = ((i % side).wrapping_sub(border), (i / side).wrapping_sub(border));
+        let (x, y) = (
+            (i % side).wrapping_sub(border),
+            (i / side).wrapping_sub(border),
+        );
         let inside = x < n * scale && y < n * scale;
         let on = inside && dark[(y / scale) * n + x / scale] == qrcode::Color::Dark;
         if on {

@@ -49,7 +49,10 @@ fn lines() -> Vec<TextLine> {
     };
     // "Konto" on the left half of its line, "4711" on the right
     let first = [0.05, 0.15, 0.25, 0.35, 0.45, 0.54, 0.62, 0.73, 0.84, 0.95];
-    vec![line("Konto 4711", 100, 240, &first), line("Betrag", 250, 180, &[])]
+    vec![
+        line("Konto 4711", 100, 240, &first),
+        line("Betrag", 250, 180, &[]),
+    ]
 }
 
 fn opened(root: &Root, lang: Lang, size: Size, lines: Vec<TextLine>) -> ImagesApp {
@@ -129,7 +132,10 @@ fn a_tapped_word_is_gone_from_the_picture_and_the_new_file() {
     until(&mut app, "saved", |app| !app.saving());
     let saved = decode::decode(&std::fs::read(&new).unwrap()).unwrap();
     assert!((240..340).all(|x| (100..140).all(|y| saved.pixel(x, y) == [0, 0, 0, 255])));
-    assert_eq!(std::fs::read(root.0.join(format!("{TRIP}/b.png"))).unwrap(), old);
+    assert_eq!(
+        std::fs::read(root.0.join(format!("{TRIP}/b.png"))).unwrap(),
+        old
+    );
     // "Undo" brings the picture back as long as the window is open
     app.command(Command::Undo).unwrap();
     assert!(inked(&app, 240..340, 120));
@@ -175,9 +181,15 @@ fn two_fingers_zoom_and_escape_puts_the_marks_away() {
     for event in [
         Event::TouchDown { id: 1, pos: a },
         Event::TouchDown { id: 2, pos: b },
-        Event::TouchMove { id: 2, pos: Point::new(b.x + 40.0, b.y) },
+        Event::TouchMove {
+            id: 2,
+            pos: Point::new(b.x + 40.0, b.y),
+        },
         Event::TouchUp { id: 1, pos: a },
-        Event::TouchUp { id: 2, pos: Point::new(b.x + 40.0, b.y) },
+        Event::TouchUp {
+            id: 2,
+            pos: Point::new(b.x + 40.0, b.y),
+        },
     ] {
         app.touch(event).unwrap();
     }
@@ -186,7 +198,10 @@ fn two_fingers_zoom_and_escape_puts_the_marks_away() {
     assert_eq!(app.black_marks(), Some(1));
     key(&mut app, Key::Escape);
     assert_eq!(app.black_marks(), None);
-    assert!(matches!(app.text(), TextState::Lines(l) if l.len() == 2), "the text stays");
+    assert!(
+        matches!(app.text(), TextState::Lines(l) if l.len() == 2),
+        "the text stays"
+    );
     assert!(inked(&app, 100..280, 270));
     // Enter does what the main button does
     bar(&mut app, TextCommand::Black);

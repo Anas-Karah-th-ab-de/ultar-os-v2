@@ -315,8 +315,8 @@ impl Store {
         }
         match (&self.catalog.data, self.installed_app(id)) {
             (Some(c), Some(inst)) => c.app(id).is_some_and(|a| {
-                let left = self.page.held.get(id);
-                a.is_update_for(&inst.version) && left.is_none_or(|v| a.is_update_for(v))
+                let held = self.page.held.get(id);
+                a.is_update_for(&inst.version) && held.is_none_or(|v| a.is_update_for(v))
             }),
             _ => false,
         }

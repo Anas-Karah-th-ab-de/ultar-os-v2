@@ -107,7 +107,10 @@ mod tests {
     fn one_finger_is_the_pointer() {
         let mut f = Fingers::default();
         let button = PointerButton::Primary;
-        let down = f.touch(Event::TouchDown { id: 7, pos: at(10.0) });
+        let down = f.touch(Event::TouchDown {
+            id: 7,
+            pos: at(10.0),
+        });
         let pos = at(10.0);
         assert_eq!(down, Some(Did::Pointer(Event::PointerDown { pos, button })));
         let pos = at(20.0);
@@ -121,8 +124,14 @@ mod tests {
     #[test]
     fn two_fingers_zoom_and_let_go_of_what_the_first_held() {
         let mut f = Fingers::default();
-        f.touch(Event::TouchDown { id: 1, pos: at(100.0) });
-        let second = f.touch(Event::TouchDown { id: 2, pos: at(200.0) });
+        f.touch(Event::TouchDown {
+            id: 1,
+            pos: at(100.0),
+        });
+        let second = f.touch(Event::TouchDown {
+            id: 2,
+            pos: at(200.0),
+        });
         let Some(Did::Pointer(Event::PointerUp { pos, .. })) = second else {
             panic!("{second:?}");
         };
@@ -134,12 +143,21 @@ mod tests {
         assert_eq!(to(1, 60.0), Some(Did::Zoom(true)));
         assert_eq!(to(2, 180.0), Some(Did::Zoom(false)));
         // one finger lifted: the other does not become a pointer in the middle of it
-        assert_eq!(f.touch(Event::TouchUp { id: 1, pos: at(60.0) }), None);
+        assert_eq!(
+            f.touch(Event::TouchUp {
+                id: 1,
+                pos: at(60.0)
+            }),
+            None
+        );
         let pos = at(300.0);
         assert_eq!(f.touch(Event::TouchMove { id: 2, pos }), None);
         assert_eq!(f.touch(Event::TouchCancel { id: 2 }), None);
         // all lifted: the next one is the pointer again
         let down = f.touch(Event::TouchDown { id: 3, pos });
-        assert!(matches!(down, Some(Did::Pointer(Event::PointerDown { .. }))));
+        assert!(matches!(
+            down,
+            Some(Did::Pointer(Event::PointerDown { .. }))
+        ));
     }
 }

@@ -164,9 +164,9 @@ impl CameraApp {
         self.ui.set_root_flex(row);
         let root = self.ui.root();
         let column = Flex::column().gap(Space::S8);
-        let left = self.ui.add_sized(root, column, Sizing::grow(1))?;
-        self.build_picture(left)?;
-        self.build_note(left)?;
+        let main = self.ui.add_sized(root, column, Sizing::grow(1))?;
+        self.build_picture(main)?;
+        self.build_note(main)?;
         let side = self.ui.add_sized(root, column, Sizing::width(BESIDE))?;
         let rest = self.ui.add_sized(side, Scroll::new(), Sizing::grow(1))?;
         let rest = self.ui.add(rest, column)?;

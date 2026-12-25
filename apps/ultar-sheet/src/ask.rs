@@ -77,11 +77,8 @@ impl SheetApp {
 
     /// Title, OK key, optional text field (key and start text) and message of a question.
     fn dialog_parts(&self, ask: &Ask) -> DialogParts {
-        let name = self
-            .core
-            .book
-            .name()
-            .unwrap_or_else(|| self.t("sheet.untitled"));
+        let name = self.core.book.name();
+        let name = name.unwrap_or_else(|| self.t("sheet.untitled"));
         let plain = |title, ok_key, message: Option<Label>| DialogParts {
             title,
             ok_key,
@@ -120,7 +117,11 @@ impl SheetApp {
             }
             Ask::Recover(_) => {
                 let message = said("sheet.recover.message");
-                plain(Label::key("sheet.recover.title"), "sheet.recover.ok", message)
+                plain(
+                    Label::key("sheet.recover.title"),
+                    "sheet.recover.ok",
+                    message,
+                )
             }
             Ask::Lossy => {
                 let message = Some(self.lossy_message(&name));

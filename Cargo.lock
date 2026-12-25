@@ -6867,6 +6867,7 @@ dependencies = [
  "ultar-settingsd",
  "ultar-store",
  "ultar-surface",
+ "ultar-svckit",
  "ultar-ui",
  "ultar-update",
  "ultar-volumed",
