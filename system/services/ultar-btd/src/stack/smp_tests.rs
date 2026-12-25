@@ -119,6 +119,20 @@ fn numeric_comparison_rejected_on_either_side() {
 }
 
 #[test]
+fn a_security_request_while_we_pair_changes_nothing() {
+    let (mut a, mut b) = pair(Io::DisplayYesNo, Io::NoIo);
+    let asks = |a: &mut Side| assert_eq!(a.smp.pdu(&[0x0B, 0x0D], false), vec![]);
+    let first = a.smp.start();
+    asks(&mut a);
+    run(&mut a, &mut b, first, &|_| {});
+    asks(&mut a);
+    answer(&mut a, &mut b, true, true);
+    asks(&mut a);
+    encrypt(&mut a, &mut b);
+    assert!(a.done.is_some() && a.failed.is_none());
+}
+
+#[test]
 fn just_works_with_a_device_without_display() {
     let (mut a, mut b) = pair(Io::DisplayYesNo, Io::NoIo);
     let first = a.smp.start();

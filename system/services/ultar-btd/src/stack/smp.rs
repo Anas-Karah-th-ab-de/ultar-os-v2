@@ -182,7 +182,8 @@ impl Smp {
                 Ok(Vec::new())
             }
             (0x09, Phase::WaitIdentityAddr) => Ok(self.identified(identity_addr(body)?)),
-            (0x0B, Phase::Idle) if self.central => Ok(self.start()),
+            // most keyboards ask at once, while our request is on its way: nothing starts twice
+            (0x0B, _) if self.central => Ok(self.start()),
             (0x01, _) if !pairable => Err(reason::NOT_SUPPORTED),
             _ => Err(reason::UNSPECIFIED),
         }
@@ -520,8 +521,7 @@ impl Smp {
     /// says: some mice name another one, under which nobody reaches them.
     fn identified(&mut self, addr: Addr) -> Vec<Out> {
         let fixed = !self.peer.random || self.peer.bytes[5] >> 6 == 0b11;
-        let irk = self.k.irk.take();
-        let irk = irk.filter(|_| !fixed || addr == self.peer);
+        let irk = self.k.irk.take().filter(|_| !fixed || addr == self.peer);
         self.finish(irk.map(|irk| (irk, addr)))
     }
 
