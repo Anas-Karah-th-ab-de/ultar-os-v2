@@ -1,5 +1,5 @@
-//! The times in an inode (`ext4/times.rs`): given ones come back to the nanosecond, on every kind of
-//! volume, and `debugfs` reads the same; content, names and attributes note theirs; and nobody
+//! The times in an inode (`ext4/times.rs`): given ones come back to the nanosecond, on every kind
+//! of volume, and `debugfs` reads the same; content, names and attributes note theirs; and nobody
 //! reaches a file through a link.
 
 use crate::syscall::{set_wall_ns, wall_ns};
