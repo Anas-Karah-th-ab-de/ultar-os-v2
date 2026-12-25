@@ -92,7 +92,7 @@ bus         = [
     "hears:agent.state", "hears:model.state",
     # Paired devices; the developer access's keys.
     "mesh.*", "ssh.keys", "ssh.add_key", "ssh.remove_key", "hears:ssh.state", "hears:mesh.state",
-    "hears:mesh.handoff_progress",
+    "hears:mesh.relay", "hears:mesh.handoff_progress",
                "hears:apptest.state", "apptest.start", "apptest.stop", "apptest.report",
     "docsign.forget_provider"]
 files       = ["documents", "home", "downloads", "media:pictures", "desktop"]

@@ -72,20 +72,22 @@ impl<S: Screen> Engine<S> {
             self.differ = Differ::new(size.0, size.1);
         }
         let rects = self.differ.changed(&frame.data, RECTS_PER_LOOK);
-        let mut dropped = false;
+        let mut taken = 0;
         for rect in &rects {
             let data = self.differ.extract(&frame.data, *rect);
-            if sink.picture(*rect, data) {
-                self.differ.commit(&frame.data, *rect);
-            } else {
-                dropped = true;
+            if !sink.picture(*rect, data) {
                 break;
             }
+            self.differ.commit(&frame.data, *rect);
+            taken += 1;
         }
-        match (rects.is_empty(), dropped) {
-            (_, true) => self.pacer.slow(),
-            (true, false) => self.pacer.idle(),
-            (false, false) => self.pacer.busy(),
+        // The mesh keeps only a few rectangles on their way, so a large change never goes in one
+        // look. The link is slow when it took none since the last look; as long as it takes some,
+        // the rest follows at full speed (a whole screen needed ten seconds on a fast link).
+        match (rects.is_empty(), taken) {
+            (true, _) => self.pacer.idle(),
+            (false, 0) => self.pacer.slow(),
+            (false, _) => self.pacer.busy(),
         }
         Step::Wait(self.pacer.interval())
     }

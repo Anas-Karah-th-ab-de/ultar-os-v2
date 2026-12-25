@@ -9,12 +9,21 @@ use crate::shell::Outcome;
 use ultar_shell_host::clip::kept_type;
 
 impl DesktopApp {
-    /// Somebody copied something (`Event::SelectionChange`).
+    /// Somebody copied something (`Event::SelectionChange`); no types: the program that had copied
+    /// is gone, and what it copied stays on the clipboard from the history.
     pub(super) fn copy_made(
         &mut self,
         mimes: &[String],
         confidential: bool,
     ) -> Result<Outcome, AppError> {
+        if mimes.is_empty() {
+            if let Some(clip) = self.shell.d.overview.clips.on_clipboard() {
+                let (mime, data) = clip.content.offer();
+                self.host.offer(mime, data)?;
+            }
+            return Ok(Outcome::none());
+        }
+        self.shell.d.overview.clips.copied_anew();
         let kept = kept_type(mimes).filter(|_| !confidential && self.shell.d.overview.clips.on);
         if let Some(mime) = kept {
             self.host.read_copy(mime)?;

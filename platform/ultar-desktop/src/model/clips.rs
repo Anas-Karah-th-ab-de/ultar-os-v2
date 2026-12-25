@@ -114,6 +114,8 @@ pub struct Clips {
     pub on: bool,
     list: Vec<Clip>,
     next: u32,
+    /// The entry that is what the clipboard holds.
+    current: Option<u32>,
 }
 
 impl Default for Clips {
@@ -122,6 +124,7 @@ impl Default for Clips {
             on: true,
             list: Vec::new(),
             next: 1,
+            current: None,
         }
     }
 }
@@ -148,6 +151,17 @@ impl Clips {
         self.list.iter().find(|c| c.id == id)
     }
 
+    /// The entry the clipboard holds: it stays there when its program is gone. `None`: a password
+    /// was copied since, something that is not kept, or the person forgot the entry.
+    pub fn on_clipboard(&self) -> Option<&Clip> {
+        self.get(self.current?)
+    }
+
+    /// Something else is copied: what the clipboard holds is no entry (until it is taken in).
+    pub fn copied_anew(&mut self) {
+        self.current = None;
+    }
+
     /// Takes a copy in: the same content once, at the top, with its pin.
     pub fn add(&mut self, content: Content, at_ms: u64) {
         if !self.on || content.bytes() > MAX_BYTES {
@@ -168,6 +182,7 @@ impl Clips {
             }
         };
         clip.at_ms = at_ms;
+        self.current = Some(clip.id);
         self.list.insert(0, clip);
         self.trim();
     }
@@ -235,6 +250,7 @@ pub fn load(dir: Option<&Path>, user: &str) -> Clips {
             clips.pin(id, true);
         }
     }
+    clips.copied_anew();
     clips
 }
 

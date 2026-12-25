@@ -178,12 +178,19 @@ impl Ext4 {
 
     /// Block `b` when it is not in its place yet.
     pub(super) fn newer(&self, b: u64) -> Option<Vec<u8>> {
+        let copy = |data: &[u8]| {
+            let mut out = crate::mem::try_vec(data.len())?;
+            out.copy_from_slice(data);
+            Some(out)
+        };
+        self.with_newer(b, copy)?
+    }
+
+    /// `f` on block `b` when it is not in its place yet, where it lies in memory.
+    pub(super) fn with_newer<R>(&self, b: u64, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
         let log = self.log.lock();
         let l = log.as_ref()?;
-        let data = l.txn.as_ref().and_then(|t| t.blocks.get(&b)).or_else(|| l.open.blocks.get(&b)).or_else(|| l.waiting.get(&b))?;
-        let mut out = crate::mem::try_vec(data.len())?;
-        out.copy_from_slice(data);
-        Some(out)
+        l.txn.as_ref().and_then(|t| t.blocks.get(&b)).or_else(|| l.open.blocks.get(&b)).or_else(|| l.waiting.get(&b)).map(|data| f(data))
     }
 
     /// Runs inside blocks `start..start + len` (relative to `start`) that are free but wait.

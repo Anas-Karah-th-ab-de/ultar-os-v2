@@ -4,13 +4,10 @@ use super::actions::NOTHING;
 use super::{AppError, Browser, Pending, MAX_PENDING_PROMPTS};
 use crate::engine::{DownloadId, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::permissions::Decision;
-use crate::model::tabs::Tab;
+use crate::model::tabs::Asked;
 use crate::privacy::gate::sites::Why;
 use crate::privacy::guard::{self, Blocked};
-use std::time::{Duration, Instant};
-
-/// How long before the window hears of a new page the engine may have asked for it.
-const SET_OUT: Duration = Duration::from_secs(2);
+use std::time::Duration;
 
 impl<E: WebEngine> Browser<E> {
     /// Takes the engine's events (waiting up to `timeout`) and applies them.
@@ -42,7 +39,7 @@ impl<E: WebEngine> Browser<E> {
             event @ (EngineEvent::Title { .. }
             | EngineEvent::Progress { .. }
             | EngineEvent::Security { .. }
-            | EngineEvent::Blocked { .. }) => self.tab_state(event),
+            | EngineEvent::Blocked { .. }) => self.tab_state(event)?,
             EngineEvent::Frame { tab, damage } => self.frame_arrived(tab, damage)?,
             EngineEvent::Permission {
                 tab,
@@ -106,18 +103,17 @@ impl<E: WebEngine> Browser<E> {
     }
 
     /// Title, progress, connection state and blocked count of a tab.
-    fn tab_state(&mut self, event: EngineEvent) {
+    fn tab_state(&mut self, event: EngineEvent) -> Result<(), AppError> {
         let (EngineEvent::Title { tab, .. }
         | EngineEvent::Progress { tab, .. }
         | EngineEvent::Security { tab, .. }
         | EngineEvent::Blocked { tab, .. }) = event
         else {
-            return;
+            return Ok(());
         };
         // (of the empty page behind a refused address)
-        let refused = |t: &mut Tab| t.refused.is_some();
-        if self.state.tabs.by_engine(tab).is_some_and(refused) {
-            return;
+        if self.is_refused(tab) {
+            return Ok(());
         }
         match event {
             EngineEvent::Title { tab, title } => {
@@ -137,11 +133,10 @@ impl<E: WebEngine> Browser<E> {
                 if let Some(t) = self.state.tabs.by_engine(tab) {
                     t.loading = loading;
                     t.progress = progress;
-                    // the gate did not get there: a tunnel has no page that says so
-                    let host = crate::url::host_of(&t.url).filter(|_| !loading);
-                    let why = host.and_then(|h| self.outside.sites.why(&h, t.began));
-                    if why.is_some() {
-                        (t.refused, t.secure, t.text_field) = (why, false, None);
+                    // reloaded, and the site was not reached: the engine still shows the page
+                    // of before
+                    if !loading && std::mem::take(&mut t.asked.anew) {
+                        return self.not_reached(tab);
                     }
                 }
             }
@@ -157,6 +152,7 @@ impl<E: WebEngine> Browser<E> {
             }
             _ => {}
         }
+        Ok(())
     }
 
     fn navigated(
@@ -169,16 +165,26 @@ impl<E: WebEngine> Browser<E> {
         let Some(t) = self.state.tabs.by_engine(tab) else {
             return Ok(());
         };
-        if t.refused.is_some() && (url.is_empty() || url == NOTHING) {
+        if t.refused.is_some() {
             (t.can_back, t.can_forward) = (can_back, can_forward);
+            // back at the page before without being told to: the engine gave the address up. That
+            // page ends, as with every other address; "Back" leads to it
+            if ![NOTHING, "", t.url.as_str()].contains(&url.as_str()) {
+                self.engine.load(tab, NOTHING)?;
+            }
             return Ok(());
         }
-        // (back to a page that was open before the refused address)
-        t.refused = None;
+        // the same with a site that the gate did not reach. (Over TLS: a plain request gets a
+        // page of the gate that says so)
+        if (t.loading || url.is_empty()) && url != t.url {
+            self.not_reached(tab)?;
+        }
+        let refused = self.is_refused(tab);
+        let Some(t) = self.state.tabs.by_engine(tab).filter(|_| !refused) else {
+            return Ok(());
+        };
         if !t.loading {
-            // (the engine set out before this was told)
-            let now = Instant::now();
-            t.began = now.checked_sub(SET_OUT).unwrap_or(now);
+            t.asked = Asked::told();
         }
         // the engine gave the address up (its page process did not start or ended at once): keep
         // the address the person asked for and say why, with the engine's last line – an empty
@@ -195,14 +201,32 @@ impl<E: WebEngine> Browser<E> {
         // a link of a page, or a site that sends the browser on into the home network: the gate
         // refuses it (over TLS without a word), here stands why
         if guard::check(&url) == Err(Blocked::Local) {
-            (t.refused, t.loading) = (Some(Why::Local), false);
-            (t.secure, t.text_field) = (false, None);
+            t.refuse(Why::Local);
             return Ok(());
         }
         let (private, title) = (t.private, t.title.clone());
         if !private && crate::url::host_of(&url).is_some() {
             self.state.history.visit(&url, &title);
             self.note_visit()?;
+        }
+        Ok(())
+    }
+
+    fn is_refused(&mut self, tab: TabId) -> bool {
+        let tab = self.state.tabs.by_engine(tab);
+        tab.is_some_and(|t| t.refused.is_some())
+    }
+
+    /// The engine is done with the page of `tab`. If the gate did not get to its site, the window
+    /// says so in place of what the engine shows: an empty page, or the one of before.
+    fn not_reached(&mut self, tab: TabId) -> Result<(), AppError> {
+        let Some(t) = self.state.tabs.by_engine(tab) else {
+            return Ok(());
+        };
+        let host = crate::url::host_of(&t.url);
+        if let Some(why) = host.and_then(|h| self.outside.sites.why(&h, t.asked.at)) {
+            t.refuse(why);
+            self.engine.load(tab, NOTHING)?;
         }
         Ok(())
     }

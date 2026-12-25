@@ -2,7 +2,7 @@
 //! app with Ctrl+C, Super+V shows it, and a click puts it where the person was typing.
 
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -45,8 +45,9 @@ struct World {
 }
 
 impl World {
-    fn new() -> World {
-        let dir = std::env::temp_dir().join(format!("udesk-clips-e2e-{}", std::process::id()));
+    fn new(name: &str) -> World {
+        let name = format!("udesk-clips-{name}-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (a, _b) = UnixStream::pair().unwrap();
@@ -99,6 +100,18 @@ impl World {
             kind,
         }]);
         self.pump(30);
+    }
+
+    /// Waits until the threads are over.
+    fn ends(&mut self, threads: Vec<JoinHandle<()>>) {
+        let start = Instant::now();
+        while !threads.iter().all(JoinHandle::is_finished) {
+            assert!(start.elapsed() < Duration::from_secs(20), "a thread hangs");
+            self.pump(10);
+        }
+        for t in threads {
+            t.join().unwrap();
+        }
     }
 
     /// Presses `code` while `held` is down.
@@ -155,16 +168,16 @@ fn run_shell(w: &World) -> JoinHandle<()> {
     })
 }
 
-/// An app with one text field that has the keys.
-fn run_editor(socket: &Path, w: &World) -> JoinHandle<()> {
-    let (socket, stop, seen) = (socket.to_owned(), w.stop.clone(), w.seen.clone());
+/// An app with one text field that has the keys, until `stop`.
+fn run_editor(w: &World, text: &'static str, stop: &Arc<AtomicBool>) -> JoinHandle<()> {
+    let (socket, stop, seen) = (w.dir.join("c.sock"), stop.clone(), w.seen.clone());
     std::thread::spawn(move || {
         let size = Size::new(480.0, 160.0);
         let env = PaintEnv::new(Lang::En, ThemeKind::Dark);
         let tr = ultar_i18n::Translator::empty(Lang::En);
         let mut ui = Ui::new(env, InputMode::Pointer, size, tr).unwrap();
         let root = ui.root();
-        let field = TextField::new(Label::data("Note")).text("Gate 14");
+        let field = TextField::new(Label::data("Note")).text(text);
         let field = ui.add(root, field).unwrap();
         ui.focus(field).unwrap();
         let client = Client::connect(&socket, "org.ultar.editor").unwrap();
@@ -182,9 +195,9 @@ fn run_editor(socket: &Path, w: &World) -> JoinHandle<()> {
 #[test]
 fn a_copied_text_comes_back_with_super_v_where_the_person_types() {
     let (a, c, v) = (30, 46, 47); // Linux key codes: A, C, V
-    let mut w = World::new();
+    let mut w = World::new("e2e");
     let shell = run_shell(&w);
-    let editor = run_editor(&w.dir.join("c.sock"), &w);
+    let editor = run_editor(&w, "Gate 14", &w.stop);
     w.until("the app's window", |s| s.field == "Gate 14");
     w.pump(300);
     w.chord(CTRL, a);
@@ -203,12 +216,35 @@ fn a_copied_text_comes_back_with_super_v_where_the_person_types() {
     drop(seen);
 
     w.stop.store(true, Ordering::SeqCst);
-    let start = Instant::now();
-    while !(shell.is_finished() && editor.is_finished()) {
-        assert!(start.elapsed() < Duration::from_secs(20), "a thread hangs");
-        w.pump(10);
-    }
-    shell.join().unwrap();
-    editor.join().unwrap();
+    w.ends(vec![shell, editor]);
+    let _ = std::fs::remove_dir_all(&w.dir);
+}
+
+/// Found in the VM before the device run of 25 December 2026: the key copied in the text
+/// editor could not be pasted in Settings once the editor was closed.
+#[test]
+fn a_copied_text_is_pasted_after_its_app_was_closed() {
+    let (a, c, v) = (30, 46, 47); // Linux key codes: A, C, V
+    let mut w = World::new("closed");
+    let shell = run_shell(&w);
+    let first = Arc::default();
+    let editor = run_editor(&w, "Gate 14", &first);
+    w.until("the app's window", |s| s.field == "Gate 14");
+    w.pump(300);
+    w.chord(CTRL, a);
+    w.chord(CTRL, c);
+    w.until("the copy in the history", |s| s.clips == 1);
+    first.store(true, Ordering::SeqCst);
+    w.ends(vec![editor]);
+    let other = run_editor(&w, "Row ", &w.stop);
+    w.until("another app's window", |s| s.field == "Row ");
+    w.pump(300);
+    let end = |state| InputEventKind::Key { code: 107, state };
+    w.input(end(KeyState::Pressed));
+    w.input(end(KeyState::Released));
+    w.chord(CTRL, v);
+    w.until("the text in the field", |s| s.field == "Row Gate 14");
+    w.stop.store(true, Ordering::SeqCst);
+    w.ends(vec![shell, other]);
     let _ = std::fs::remove_dir_all(&w.dir);
 }

@@ -23,10 +23,12 @@
 #    over the sound bridge as /dev/ultar/pcm-usb0; pcmtest plays 2 s of 440 Hz through it at the
 #    card's pace (the tone is in what QEMU wrote into a WAV file), again after pulling and plugging
 #    the card (its node goes and comes) and after killing and restarting the driver;
-#  - the camera bridge (QEMU has no USB camera): in place of the driver a made-up one
-#    (`usbproz geber`) announces a camera behind the controller and hands over pictures; a program
-#    reads the small and the full picture from /dev/ultar/kamera(-voll), a second opener gets
-#    EBUSY, the node goes when the camera is taken away (`usbproz kamera`);
+#  - the camera bridge: in place of the driver a made-up one (`usbproz geber`) announces a camera
+#    behind the controller and hands over pictures; a program reads the small and the full picture
+#    from /dev/ultar/kamera(-voll), a second opener gets EBUSY, the node goes when the camera is
+#    taken away (`usbproz kamera`);
+#  - a scripted USB camera (kamera-usb.py, an isochronous one that refuses every video request before
+#    its first SET_INTERFACE) behind the driver itself: kameratest reads its small and its full picture;
 #  - the Bluetooth bridge, again with a made-up driver (`usbproz bt-geber`, QEMU has no USB
 #    Bluetooth controller): HCI_Reset answers, ACL data comes back, vendor commands EPERM, a
 #    restarted driver serves the same node, the node goes when the controller is taken away
@@ -40,7 +42,8 @@
 #    gen-xhci keeps it and the process ends with nothing to do; the sound card plays through the
 #    kernel's own class driver behind /dev/ultar/pcm-usb0.
 # TEILE=ton: only what measures the pace of sound (the sound card behind the process and, without the IOMMU, behind the
-# kernel's driver; in the CI a gate of its own that runs alone), TEILE=rest: the others. Without it: everything.
+# kernel's driver; in the CI a gate of its own that runs alone), TEILE=rest: the others, TEILE=kamera: only the scripted
+# camera. Without it: everything.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: USB-TREIBER: ALLES OK.
 # Log: $USB_TREIBER_LOG (default out/usb-treiber.log).
 set -u
@@ -76,12 +79,12 @@ done
 source tools/kern-test/namensdienst.sh; dns_watch "$SCRATCH"
 trap 'kill $LISTENER $DNS_WATCH 2>/dev/null; rm -rf "$SCRATCH"' EXIT
 source tools/kern-test/gate-bin.sh; gate_bin usb-treiber "${USB_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-usbtreiber
-gate_bin usb-treiber "${USB_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-call --example pcmtest
+gate_bin usb-treiber "${USB_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-call --example pcmtest --example kameratest
 cp "$IMG" "$SCRATCH/esp.img"
 # room for the driver: the CI image also carries the compositor (static, large), which this gate does
 # not use - without this the 64 MiB image of the CI runner is full ("Disk full" at mcopy)
 mdel -i "$SCRATCH/esp.img" ::/bin/ultar-compositor ::/bin/ultar-compositor-testclient 2>/dev/null || true
-mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-usbtreiber" "$BIN/examples/pcmtest" ::/bin/ || { echo "FAIL  usb-treiber: copy into the image"; exit 1; }
+mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-usbtreiber" "$BIN/examples/pcmtest" "$BIN/examples/kameratest" ::/bin/ || { echo "FAIL  usb-treiber: copy into the image"; exit 1; }
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 printf '1b36:000d\n' > "$SCRATCH/treiberprozess"
 mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
@@ -190,6 +193,20 @@ if power(440) < 50 * power(300):
 print("ok    usb-treiber ton: 440 Hz in what the card played (%d loud frames)" % len(loud))
 PY
 }
+# a scripted camera behind the driver itself
+kamera() {
+local cam
+python3 tools/kern-test/kamera-usb.py "$SCRATCH/cam.sock" "$SCRATCH/cam.log" iso & cam=$!
+for _ in $(seq 50); do [ -S "$SCRATCH/cam.sock" ] && break; sleep 0.1; done
+QARGS="-chardev socket,id=cam,path=$SCRATCH/cam.sock -device usb-redir,chardev=cam,bus=xhci.0" SMP="${SMP:-2}" timeout 600 \
+  python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "?-> /dev/ultar/kamera" "/bin/kameratest" \
+  "/bin/kameratest /dev/ultar/kamera-voll" > "$LOG.usbkamera" 2>&1 || true
+kill $cam 2>/dev/null; wait $cam 2>/dev/null
+for pair in "1:-> /dev/ultar/kamera (320x240, voll 1280x720, treiberprozess, kamerabruecke)" "2:KAMERA: ALLES OK"; do
+  n=$(grep -acF -- "${pair#*:}" "$LOG.usbkamera" || true)
+  if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber usb camera: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber usb camera: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
+done
+}
 # the camera bridge with a made-up driver: the kernel's side of a camera behind the driver process
 bruecken_und_stick() {
 SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
@@ -258,8 +275,9 @@ if grep -aqF -- "xhci gebunden" "$LOG.ohne"; then echo "FAIL  usb-treiber ohne i
 rm -f "$LOG" "$LOG".*
 case "${TEILE:-}" in
   ton) ton; ohne_iommu ;;
-  rest) eingabe_und_netz; bruecken_und_stick ;;
-  *) eingabe_und_netz; ton; bruecken_und_stick; ohne_iommu ;;
+  kamera) kamera ;;
+  rest) eingabe_und_netz; kamera; bruecken_und_stick ;;
+  *) eingabe_und_netz; ton; kamera; bruecken_und_stick; ohne_iommu ;;
 esac
 if cat "$LOG" "$LOG".* 2>/dev/null | grep -aqiE "kernel panic|PANIK"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
 grep -ahE "^(FEHLER |PCM: (FEHLER|places|written))" "$LOG" "$LOG".* 2>/dev/null | sed 's/^/      /'

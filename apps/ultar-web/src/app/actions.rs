@@ -9,10 +9,9 @@ use crate::chrome::panels::{
 };
 use crate::chrome::Act;
 use crate::engine::WebEngine;
-use crate::model::tabs::Tab;
+use crate::model::tabs::{Asked, Tab};
 use crate::privacy::gate::sites::Why;
 use crate::privacy::guard::{self, Blocked};
-use std::time::Instant;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
@@ -56,22 +55,13 @@ impl<E: WebEngine> Browser<E> {
     }
 
     fn act(&mut self, act: Act, kind: ActionKind) -> Result<(), AppError> {
-        let active = self.state.tabs.active().map(|t| (t.engine, t.loading));
         match (act, kind) {
             (Act::Tab(i), ActionKind::Activated) => self.select_tab(i)?,
             (Act::Tab(i), ActionKind::MiddleClicked)
             | (Act::TabClose(i), ActionKind::Activated) => self.close_tab(i)?,
             (Act::NewTab, ActionKind::Activated) => self.new_tab(false)?,
-            (Act::Back, ActionKind::Activated) => {
-                if let Some((tab, _)) = active {
-                    self.engine.back(tab)?;
-                }
-            }
-            (Act::Forward, ActionKind::Activated) => {
-                if let Some((tab, _)) = active {
-                    self.engine.forward(tab)?;
-                }
-            }
+            (Act::Back, ActionKind::Activated) => self.history_step(true)?,
+            (Act::Forward, ActionKind::Activated) => self.history_step(false)?,
             (Act::Reload, ActionKind::Activated) => self.reload_or_stop()?,
             (Act::Address | Act::StartSearch, ActionKind::Submitted) => {
                 let Some(node) = self.chrome.node(act) else {
@@ -118,7 +108,17 @@ impl<E: WebEngine> Browser<E> {
         if tab.loading {
             self.engine.stop(tab.engine)?;
         } else {
-            self.engine.reload(tab.engine)?;
+            self.reload()?;
+        }
+        Ok(())
+    }
+
+    /// Loads the page of the shown tab again, from its site.
+    pub(super) fn reload(&mut self) -> Result<(), AppError> {
+        if let Some(tab) = self.state.tabs.active_mut() {
+            tab.asked = Asked::now(true);
+            let id = tab.engine;
+            self.engine.reload(id)?;
         }
         Ok(())
     }
@@ -163,9 +163,9 @@ impl<E: WebEngine> Browser<E> {
         tab.url = url.to_string();
         tab.title.clear();
         tab.crashed = false;
-        tab.began = Instant::now();
-        tab.refused = (guard::check(url) == Err(Blocked::Local)).then_some(Why::Local);
-        if tab.refused.is_some() {
+        tab.asked = Asked::now(false);
+        tab.refused = None;
+        if guard::check(url) == Err(Blocked::Local) {
             return self.refuse();
         }
         let protects = crate::url::host_of(url).map_or(self.state.settings.protection, |h| {
@@ -187,7 +187,7 @@ impl<E: WebEngine> Browser<E> {
         let Some(tab) = self.state.tabs.active_mut() else {
             return Ok(());
         };
-        (tab.loading, tab.secure, tab.blocked, tab.text_field) = (false, false, None, None);
+        tab.refuse(Why::Local);
         let id = tab.engine;
         if self.engine.unable().is_none() {
             self.engine.load(id, NOTHING)?;
