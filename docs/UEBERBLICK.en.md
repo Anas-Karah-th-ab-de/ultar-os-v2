@@ -1,6 +1,6 @@
 # Ultar OS – Overview
 
-Status: 2026-12-25 · Based on: `main` bca20d3b8 and PR #238 · For: investors, partners, customers, new staff
+Status: 2026-12-26 · Based on: `main` bca20d3b8 and PR #238 · For: investors, partners, customers, new staff
 
 Also in [German](UEBERBLICK.md) (reference version) and [Arabic](UEBERBLICK.ar.md). No prior knowledge needed.
 
@@ -36,14 +36,15 @@ target platform is the x86-64 PC: desktop, server and workstation for local AI. 
 |---|---|
 | Installation, update, automatic fallback, rescue, and repair that keeps the data | Device, 2026-12-24 (laboratory image) |
 | Start with Secure Boot and own keys, data key in the TPM | Device, 2026-12-25 (test keys) |
-| Desktop with 17 system apps | QEMU, 2026-12-25; 15 of them also started on the device, 2026-12-11. Calendar and backup are new and have not run there yet |
-| Several people on one device, each with their own files | Device, 2026-12-25 |
-| Wired network, Wi-Fi, USB, sound, camera, NVMe | Device |
-| Helper with a local language model | Device, 2026-12-24 (it answers and reads the person's documents); protection against injected instructions tested on Linux |
-| Linux and Windows programs in cells, with their windows | QEMU, individual programs, 2026-12-25; not proven on the device |
+| Desktop with 17 system apps | Device: 15 started on 2026-12-11, calendar and backup ran on 2026-12-25; every function was used only in QEMU, 2026-12-25 |
+| Several people on one device, each with their own files | Device, 2026-12-25; a fault when switching has been fixed since, but not repeated there |
+| Wired network, Wi-Fi, USB, sound, camera, Bluetooth keyboard, NVMe | Device, in part with a self-built test device as the counterpart |
+| Opening, changing and saving Word, Excel and PowerPoint files in Ultar Office | Device, 2026-12-25, with our own test files |
+| Helper with a local language model | Device, 2026-12-25 (it reads the person's documents and changes a table after asking); protection against injected instructions tested on Linux |
+| Linux and Windows programs in cells, with their windows | QEMU, individual programs, 2026-12-25; on the device only the Linux component has been installed |
 | Android programs | QEMU, 2026-12-25: our own test app on the real runtime; third-party apps and the reference device are still to be tested |
 | Several devices working together (mesh) | QEMU with two installations, 2026-12-25; not proven between two real devices |
-| Encrypted backup to a drive | QEMU, 2026-12-25 |
+| Encrypted backup to a drive | Device, 2026-12-25 |
 
 The full list is in [STAND.md](STAND.md) (German).
 

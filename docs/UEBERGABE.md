@@ -1,6 +1,6 @@
 # Übergabe und Prüfung vor Übernahme
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: übernehmende Unternehmen, Prüfer, Investoren mit technischer Prüfung
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: übernehmende Unternehmen, Prüfer, Investoren mit technischer Prüfung
 
 Dieses Dokument sagt, was zum Projekt gehört, was außerhalb des Repositories übergeben werden muss und woran man erkennt, dass die
 Übergabe gelungen ist. Geheimnisse, Kontodaten und interne Adressen stehen hier bewusst nicht.

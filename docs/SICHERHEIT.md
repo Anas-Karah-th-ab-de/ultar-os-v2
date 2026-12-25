@@ -1,6 +1,6 @@
 # Sicherheit
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
 
 **Kurz:** Ultar OS erlaubt im Grundzustand nichts und gibt Rechte einzeln frei. Die Schutzmechanismen sind im Emulator umfangreich
 und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher nicht. Niemand sollte daraus „100 % sicher“ ableiten.
@@ -19,11 +19,12 @@ und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher
 | Apps | eigene Zelle und Kennung, Rechte aus signiertem Manifest, Nachfrage im Systemfenster, Dateien nur über das Auswahlfenster | QEMU (25.12.2026: 17 Angriffe aus einer Zelle, 16 abgewehrt; viele Prozesse starten darf sie bis zu ihrer Grenze) |
 | Seiten im Browser | eine Seite aus dem Internet erreicht weder dieses Gerät noch das Heimnetz, auch wenn die Person dort eine Adresse geöffnet hat: Die hat ein eigenes Tor, das nur zu ihr führt | QEMU (25.12.2026), am Gerät offen |
 | Personen | Dateien, App-Daten und Rechte je Person getrennt; ohne Anmeldung startet keine App. Eine eigene Verschlüsselung je Person gibt es nicht | Gerät (Trennung, 25.12.2026), QEMU |
-| Mikrofon | läuft nur, solange jemand aufnimmt | QEMU (25.12.2026) |
+| Mikrofon | läuft nur, solange jemand aufnimmt | Gerät (an einem Headset, 25.12.2026) und QEMU |
 | Wechsellaufwerke | auf Wunsch verschlüsselt (LUKS2); das Kennwort sieht keine App | QEMU (25.12.2026) |
-| Netz | eingehend alles zu außer dem Verbund-Port, solange der Verbund an ist; ausgehend erlaubt, solange keine Regel sperrt; IPv6 ist aus | Gerät (Portscan, 21.12.2026) |
+| Netz | eingehend alles zu außer dem Verbund-Port, solange der Verbund an ist; ausgehend erlaubt, solange keine Regel sperrt; IPv6 ist aus | Gerät (Portscan, 21.12.2026; über WLAN nur der geöffnete Anschluss, 25.12.2026) |
+| Internet teilen | ein Gast kommt nur ins Internet, nicht ins eigene Netz und nicht auf dieses Gerät | Gerät (über WLAN, 25.12.2026), QEMU (über Kabel, 25.12.2026) |
 | VPN | WireGuard; ein voller Tunnel sperrt im Kern alles, was an ihm vorbei will, auch nach einem Absturz des Dienstes und schon ab dem Einschalten | QEMU (25.12.2026) |
-| Helfer | feste Werkzeugliste, Gefährliches nur mit Bestätigung, Inhalte gelten nie als Auftrag | Linux (84 Fälle, ein Modell) |
+| Helfer | feste Werkzeugliste, Gefährliches nur mit Bestätigung, Inhalte gelten nie als Auftrag | Gerät (Rückfrage vor jeder Änderung, 25.12.2026); eingeschleuste Aufträge nur unter Linux (84 Fälle, ein Modell) |
 | Fernzugang | SSH aus; eingeschaltet nur mit Schlüssel und eigener Kennung, jede Verbindung in einem Prozess ohne Kernrechte | Gerät; Prozess je Verbindung QEMU (24.12.2026) |
 
 Rechte und Netz je Dienst: [referenz/DIENSTE.md](referenz/DIENSTE.md). Prüfbare Kriterien mit Tor: [referenz/NACHWEISE.md](referenz/NACHWEISE.md).
