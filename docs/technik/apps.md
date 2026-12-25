@@ -126,8 +126,9 @@ Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFF
 | Diaschau | ganzer Bildschirm, hält ihn wach, überspringt Unlesbares |
 | Als Hintergrund | Die App rechnet das Bild auf die Größe des Bildschirms (`shell.wallpaper_room`) und gibt der Hülle nur Bildpunkte in einem Speicher-Deskriptor (`shell.wallpaper`, höchstens 4096 × 2304). Die Hülle liest keine Bilddatei. Sie behält die Punkte je Person (`/data/ultar/desktop/<person>/wallpaper.rgb`) und stellt `appearance.wallpaper.mode` um |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart -p ultar-files`, `ultar-desktop --test e2e_wallpaper`); Zuschneiden und
-Speichern auch mit dem Gerätepaket in QEMU/KVM, damals las noch das Fenster selbst; am Gerät offen (OFFEN-PLAN 9.12, 9.20).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart -p ultar-files`, `ultar-desktop --test e2e_wallpaper`). Mit dem
+Gerätepaket auf dem Ultar-Kern in QEMU, 25.12.2026 (`tools/kern-test/apps-funktion.sh`): anzeigen, blättern, kaputte Dateien, Vorschau in
+„Dateien“; Zuschneiden und Speichern dort nur, als noch das Fenster selbst las. Am Gerät offen (OFFEN-PLAN 9.12, 9.20).
 
 ### PDF
 
@@ -144,7 +145,9 @@ Speichern auch mit dem Gerätepaket in QEMU/KVM, damals las noch das Fenster sel
 | Kein zweiter Prozess | Lässt sich keiner starten, liest das Fenster selbst und schreibt das ins Protokoll |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-pdf`; `--test apart` mit einer Seite, die allen Speicher will, einer, die nie endet, und einem
-Leser, der beim Ändern abstürzt, hängt oder ohne Ende schreibt); auf dem Kern und am Gerät offen.
+Leser, der beim Ändern abstürzt, hängt oder ohne Ende schreibt). Mit dem Gerätepaket auf dem Ultar-Kern in QEMU, 25.12.2026
+(`tools/kern-test/apps-funktion.sh`, Teil „kaputt“): `zuviel.pdf` will mehr Speicher, als die App hat, `zulang.pdf` endet nie; das Fenster
+lebt, und die Seite danach steht nach höchstens 3 s da. Am Gerät offen (OFFEN-PLAN 9.20).
 
 ### Medien
 
