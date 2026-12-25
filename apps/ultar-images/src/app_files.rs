@@ -12,8 +12,9 @@ use std::fs::File;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
+use std::time::Instant;
 use ultar_i18n::Arg;
-use ultar_pick::{Kept, Next, Picked, Picker, Purpose, Saves};
+use ultar_pick::{Kept, Next, Picked, Picker, Purpose, Saves, TELL_AFTER};
 use ultar_place::locate::{self, Search};
 use ultar_place::Place;
 use ultar_ui::ui::UiError;
@@ -36,6 +37,8 @@ pub(crate) struct Files {
     /// The picture being written as a file's bytes, and the number of its cut.
     coding: Option<(u64, Receiver<Coded>)>,
     saves: Saves<Then>,
+    /// Since when a file is written and its name, until the person was told of it.
+    writing: Option<(Instant, String)>,
     /// What follows the save that was asked for.
     then: Then,
 }
@@ -114,7 +117,21 @@ impl ImagesApp {
         changed |= self.take_place()?;
         changed |= self.take_coded()?;
         changed |= self.take_saved()?;
+        changed |= self.tell_saving()?;
         Ok(changed)
+    }
+
+    /// Says once that the picture is being saved, when that takes its time.
+    fn tell_saving(&mut self) -> Result<bool, UiError> {
+        let slow = |(since, _): &mut (Instant, String)| since.elapsed() >= TELL_AFTER;
+        let Some((_, name)) = self.tools.files.writing.take_if(slow) else {
+            return Ok(false);
+        };
+        self.toast(
+            Tone::Info,
+            Label::key_with("images.saving", &[("name", &name)]),
+        )?;
+        Ok(true)
     }
 
     fn toast(&mut self, tone: Tone, label: Label) -> Result<(), UiError> {
@@ -148,6 +165,7 @@ impl ImagesApp {
             return;
         };
         let (picture, turn, name) = (picture.clone(), self.view.turn, name.to_owned());
+        self.tools.files.writing = Some((Instant::now(), name.clone()));
         let (tell, coded) = channel();
         let work = move || {
             let picture = match turn % 4 {
@@ -189,6 +207,7 @@ impl ImagesApp {
 
     fn not_saved(&mut self) -> Result<(), UiError> {
         self.tools.files.then = Then::Stay;
+        self.tools.files.writing = None;
         self.toast(Tone::Danger, Label::key("images.save.failed"))
     }
 
@@ -206,6 +225,7 @@ impl ImagesApp {
                 return Ok(true);
             }
         };
+        self.tools.files.writing = None;
         self.tools.changes.saved = ended.revision;
         let label = Label::key_with("images.save.done", &[("name", &ended.name)]);
         self.toast(Tone::Success, label)?;

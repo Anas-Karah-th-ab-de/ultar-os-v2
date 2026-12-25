@@ -8,6 +8,7 @@ mod slow;
 
 use common::*;
 use slow::{World, SLOW};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_pdf::app::{App, Out};
@@ -148,4 +149,31 @@ fn a_slow_launcher_does_not_hold_the_window_and_closing_waits_for_it() {
     assert!(pump_until(&mut app, LIMIT, |a| !a.unsaved()));
     assert!(app.take_out().contains(&Out::Close));
     assert!(std::fs::read(w.file()).expect("file").starts_with(b"%PDF"));
+}
+
+/// A save that takes its time is told of in the edit bar; when the window waits for it, the bar
+/// says so.
+#[test]
+fn a_save_that_takes_its_time_is_told_of() {
+    let w = World::new("leave-tell");
+    let mut app = opened("leave-tell");
+    note(&mut app, "abc");
+    written(&mut app);
+    w.hold.store(true, Ordering::Relaxed);
+    app.picked_save(w.kept(), "neu.pdf").expect("save");
+    let shows = |app: &mut App, key: &str| {
+        let wanted = Some(Label::key(key));
+        app.ui.a11y_tree().into_iter().any(|n| n.name == wanted)
+    };
+    let saving = |a: &App| a.edit_status() == Some("pdf.edit.saving");
+    assert!(pump_until(&mut app, LIMIT, saving));
+    app.poll().expect("poll");
+    assert!(shows(&mut app, "pdf.edit.saving"));
+    app.close_requested().expect("close");
+    assert!(shows(&mut app, "pdf.edit.saving.close"));
+    assert!(!app.take_out().contains(&Out::Close));
+    w.hold.store(false, Ordering::Relaxed);
+    assert!(pump_until(&mut app, LIMIT, |a| !a.unsaved()));
+    assert!(shows(&mut app, "pdf.edit.saved") && !shows(&mut app, "pdf.edit.saving.close"));
+    assert!(app.take_out().contains(&Out::Close));
 }

@@ -124,7 +124,7 @@ impl App {
     }
 
     /// Shows how the save ended; a question that is open keeps what was typed into it.
-    fn save_shown(&mut self) -> Result<(), UiError> {
+    pub(crate) fn save_shown(&mut self) -> Result<(), UiError> {
         match self.edit.ask {
             None | Some(EditAsk::Leave) => self.rebuild(),
             Some(_) => Ok(()),
@@ -166,8 +166,20 @@ impl App {
         self.save_poll()
     }
 
+    /// What the edit bar says while a save takes its time or the person waits for it.
+    pub(crate) fn saving_said(&self) -> Option<&'static str> {
+        self.edit.writing.saves.telling()?;
+        Some(match self.edit.leave {
+            Leaving::Close => "pdf.edit.saving.close",
+            _ => "pdf.edit.saving",
+        })
+    }
+
     /// Takes the end of the save under way, if it has ended.
     pub(crate) fn save_poll(&mut self) -> Result<(), UiError> {
+        if self.edit.writing.saves.told() {
+            self.save_shown()?;
+        }
         let Some(ended) = self.edit.writing.saves.ended() else {
             return Ok(());
         };

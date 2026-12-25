@@ -25,7 +25,7 @@ impl App {
         self.edit.leave = to;
         let now = self.edit.steps.now;
         if self.edit.ask.is_none() && !again && self.edit.writing.saves.covers(now, ()) {
-            return Ok(());
+            return self.save_shown();
         }
         self.ask = None;
         self.edit.ask = Some(EditAsk::Leave);
