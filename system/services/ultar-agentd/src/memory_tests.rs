@@ -75,6 +75,8 @@ fn notes_are_kept_listed_and_forgotten() {
         book.remember("Mona's birthday is in May", 11).unwrap(),
         "kept as note #2"
     );
+    let twice = book.remember(" The door code is  4711", 12).unwrap();
+    assert_eq!((twice.as_str(), book.notes().len()), ("kept as note #1", 2));
     // they survive a restart, newest first, under the heading that calls them data
     let again = Book::open(&dir);
     let all = again.recall("", 0);

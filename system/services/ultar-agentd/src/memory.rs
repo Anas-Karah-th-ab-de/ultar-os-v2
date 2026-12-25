@@ -208,9 +208,13 @@ impl Book {
         }
     }
 
-    /// Keeps a note; what a model is told about it.
+    /// Keeps a note; what a model is told about it. The same words again are the same note.
     pub fn remember(&self, text: &str, now: u64) -> Result<String, &'static str> {
         let text = clean(text).ok_or(TOO_LONG)?;
+        let notes = self.notes();
+        if let Some((id, _)) = notes.iter().find(|(_, n)| n.text == text) {
+            return Ok(format!("kept as note #{id}"));
+        }
         let note = Note {
             at: now,
             text,
