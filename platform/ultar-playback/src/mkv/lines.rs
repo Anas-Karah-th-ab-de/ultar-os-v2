@@ -143,8 +143,8 @@ type Shown = (Duration, Option<Duration>);
 
 /// The subtitle tracks of the Matroska or WebM file in `source`, in the order of the file; tracks
 /// without a line are left out. Not such a file, or none: empty. Every block's head is looked
-/// at, so a long film takes a while: the walk ends when `effort` is spent (what was found until
-/// then is the answer) or stopped (the answer is empty then).
+/// at, so a long film takes a while: the walk ends with `effort`, and what was found until then is
+/// the answer.
 pub fn subtitle_tracks(source: &Source, effort: &Effort) -> Vec<Subtitles> {
     let mut e = Ebml::within(source, effort);
     let Some(head) = Head::read(&mut e) else {
@@ -170,9 +170,6 @@ pub fn subtitle_tracks(source: &Source, effort: &Effort) -> Vec<Subtitles> {
             Lines::Text(texts) => texts.block(&mut walk.e, place, &mut budget, (time, length)),
             Lines::Pictures(collect) => collect.block(&mut walk.e, place, time, length),
         }
-    }
-    if effort.is_stopped() {
-        return Vec::new();
     }
     let tracks = tracks.into_iter().map(|t| t.1);
     tracks.filter_map(Lines::finish).collect()

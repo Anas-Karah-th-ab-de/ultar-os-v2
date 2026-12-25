@@ -47,14 +47,9 @@ impl Effort {
         }))
     }
 
-    /// Nobody waits any more: the search ends, and its answer is empty.
+    /// Nobody waits any more: the search ends where it is.
     pub fn stop(&self) {
         self.0.stopped.store(true, Ordering::Relaxed);
-    }
-
-    /// Nobody waits any more.
-    pub(crate) fn is_stopped(&self) -> bool {
-        self.0.stopped.load(Ordering::Relaxed)
     }
 
     /// The sum is used up.
@@ -76,7 +71,7 @@ impl Effort {
         let less = |left: u64| Some(left.saturating_sub(work));
         let order = Ordering::Relaxed;
         let before = self.0.left.fetch_update(order, order, less);
-        before.is_ok_and(|left| left >= work) && !self.is_stopped()
+        before.is_ok_and(|left| left >= work) && !self.0.stopped.load(order)
     }
 }
 
@@ -89,7 +84,7 @@ mod tests {
         let effort = Effort::new(Duration::from_nanos(2 * STEP + 10 + BEGIN));
         let other = effort.clone();
         assert!(effort.read(10 * READ as usize) && other.read(0) && other.unpacked(0));
-        assert!(effort.is_spent() && !other.read(0) && !other.is_stopped());
+        assert!(effort.is_spent() && !other.read(0));
         let effort = Effort::new(Duration::from_nanos(BEGIN + 9 * UNPACKED));
         assert!(!effort.unpacked(10) && effort.is_spent(), "nothing is owed");
         assert!(!effort.read(0));
@@ -101,6 +96,6 @@ mod tests {
         let effort = Effort::default();
         assert!(effort.read(1 << 20));
         effort.clone().stop();
-        assert!(!effort.read(0) && effort.is_stopped() && !effort.is_spent());
+        assert!(!effort.read(0) && !effort.is_spent());
     }
 }

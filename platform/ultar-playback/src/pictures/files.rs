@@ -15,8 +15,7 @@ use ultar_subpictures::{idx, pgs, vobsub};
 const MAX_PACKET: usize = 1 << 16;
 const MAX_AROUND: u64 = 1 << 20;
 
-/// The track of the `.sup` file in `source`, as far as `effort` lasts; `None`: it is none, or
-/// nobody waits for it any more.
+/// The track of the `.sup` file in `source`, as far as `effort` lasts; `None`: it is none.
 pub fn sup_track(source: &Source, effort: &Effort) -> Option<Track> {
     let mut file = Ebml::within(source, effort);
     let mut collect = Collect::new(source, Form::Pgs { headed: true }, "");
@@ -43,7 +42,7 @@ pub fn sup_track(source: &Source, effort: &Effort) -> Option<Track> {
         let end = at.min(file.len());
         collect.block(&mut file, (from, end), time, None);
     }
-    collect.finish().filter(|_| !effort.is_stopped())
+    collect.finish()
 }
 
 /// The tracks an `.idx` file names, one for each language, their pictures out of the `.sub` file
@@ -60,9 +59,6 @@ pub fn idx_tracks(index: &str, sub: &Source, effort: &Effort) -> Vec<Track> {
             collect.packets(&mut file, (at, end), time);
         }
         tracks.extend(collect.finish());
-    }
-    if effort.is_stopped() {
-        tracks.clear();
     }
     tracks
 }
@@ -85,8 +81,7 @@ pub fn sub_track(sub: &Source, effort: &Effort) -> Option<Track> {
         }
         at += packet.long;
     }
-    let track = collect.and_then(|(collect, _)| collect.finish());
-    track.filter(|_| !effort.is_stopped())
+    collect.and_then(|(collect, _)| collect.finish())
 }
 
 impl Collect {
