@@ -23,6 +23,7 @@ use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_files::fs::Fs;
 use ultar_files::service::bus::{BusForeign, BusLauncher, BusPick, BusVolumes};
 use ultar_files::service::front::Fronted;
+use ultar_files::service::places::BusPlaces;
 use ultar_files::window::turn;
 use ultar_files::{App, Mode, Ports};
 use ultar_i18n::Lang;
@@ -185,11 +186,11 @@ fn bus_ports(bus: Bus, window: &Shared) -> Ports {
     let window = window.clone();
     let buy = move || window.try_borrow_mut().ok()?.activation_token().ok()?;
     Ports {
-        launcher: Box::new(Fronted::new(BusLauncher(bus.clone()), buy)),
+        launcher: Box::new(Fronted::new(BusLauncher(bus.clone()), buy.clone())),
         foreign: Box::new(BusForeign::new(bus.clone())),
         pick: Box::new(BusPick(bus.clone())),
         mesh: Box::new(ultar_files::service::bus::BusMesh::new(bus.clone())),
-        places: Box::new(ultar_files::service::places::BusPlaces::new(bus.clone())),
+        places: Box::new(BusPlaces::new(bus.clone(), buy)),
         volumes: Box::new(BusVolumes::new(bus)),
     }
 }
