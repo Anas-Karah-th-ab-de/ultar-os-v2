@@ -146,20 +146,40 @@ def answers(m, box):
     note("eingabe", f"the picture changed ({m.change(before, m.shot('2-eingabe'))[0]:.1%} of the screen)")
 
 
-def appears(m, program):
+def head(m, name):
+    """The words of the window's upper part (title, menus), its rows read one after the other and large: over the whole
+    screen the recogniser misses small ones and those of an old program with their underlined letters."""
+    box = m.frame(name)
+    if not box or size(box)[0] < 200 or size(box)[1] < 150:
+        return ""
+    rows = (af.wide_words(f"{m.prefix}-{name}.png", (box[0], y, box[2], y + 50)) for y in range(box[1], box[1] + 100, 25))
+    return " ".join(w for row in rows for w, _, _ in row)
+
+
+def cell(m):
+    """What runs in the app's cell."""
+    at = m.tell("wer")
+    return m.reply(rb"FOREIGN-APP: WER ([^\r\n]*)", 30, at).group(1).decode()
+
+
+def appears(m, program, seconds):
     """The program's window (after an installer's own windows): its words are on the screen."""
-    begin, end = time.time(), time.time() + 900
+    begin, told = time.time(), 0
     while True:
         m.pump(2)
+        waited = time.time() - begin
+        if waited > told + 60:
+            told = waited
+            note("warten", f"{waited:.0f} s, in the cell: {cell(m)}")
         if program["words"]:
-            text = m.read("1-fenster")
+            text = m.read("1-fenster") + " " + head(m, "1-fenster")
             if sum(w.lower() in text.lower() for w in program["words"]) >= 3:
                 break
         else:
             text = drawn(m)
             if not text:
                 break
-        if time.time() > end:
+        if waited > seconds:
             raise Fehler(f"the program's window did not come (read: {text[:200]})")
     box = m.still("1-fenster", 60, lambda b: size(b)[0] > 200 and size(b)[1] > 150)
     share, _ = m.change(m.empty, m.shot("1-fenster"))
@@ -205,8 +225,7 @@ def pulled(m, box):
 
 def closed(m, program, box):
     """The program's own close button; it ends and its window is gone."""
-    at = m.tell("wer")
-    note("zelle", m.reply(rb"FOREIGN-APP: WER ([^\r\n]*)", 30, at).group(1).decode())
+    note("zelle", cell(m))
     m.click(box[2] - 18, box[1] + 18)
     if program["answer"] and program["text"]:
         m.pump(3)
@@ -229,7 +248,8 @@ def main():
     m = Tisch(img, disk, prefix, "restrict=on")
     try:
         app = install(m, file)
-        box = appears(m, program)
+        # a Windows program installs itself at its first start: the prefix, then its own installer
+        box = appears(m, program, 2400 if name.endswith((".msi", ".exe")) else 900)
         if program["words"]:
             typed(m, program, box)
             if program["menu"]:
