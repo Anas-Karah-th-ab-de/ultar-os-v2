@@ -9,17 +9,19 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   app <name> [uri]       ulaunch start (als root)
   warte <text> [:: s]    bis der Text da ist (15 s), sonst Fehler       weg <text> [:: s]   bis er verschwunden ist
   klick <text> [#n]      auf den n-ten Fund (von oben) klicken; `klick <text> [#n] @dx,dy` versetzt in Pixeln; doppelklick, rechts ebenso
+                         `=text` (überall, wo Text gesucht wird): die ganze gelesene Zeile muss so lauten, z. B. `klick =OK`
   tippe x y              auf die Stelle (Anteile 0..1)    ziehe x1 y1 x2 y2 [ms]    rolle x y n
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
   lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
-  anmelden               am Sperrbildschirm mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll)
+  anmelden               ist der Bildschirm gesperrt, mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll); bis zum Ende der Liste
+                         dunkelt und sperrt er dann nicht mehr von selbst
   kennwort               dasselbe Kennwort in das offene Feld tippen, Eingabe
   ziel a|b               ab hier das erste oder das zweite Gerät bedienen
   merke <name> <regex> [:: <befehl>]   die erste Klammer aus der Ausgabe des Befehls (als root), ohne Befehl aus dem Text auf dem Bildschirm (15 s);
                          danach steht {name} in jedem Schritt dafür, auch auf dem anderen Gerät
   neu                    alle Apps beenden, Startmenü zu"""
-import csv, difflib, io, json, os, re, shlex, subprocess, sys, tarfile, time
+import csv, difflib, io, json, os, re, shlex, subprocess, sys, tarfile, tempfile, time
 Z, P = os.environ.get("GUI_ZIEL", "192.168.10.247"), os.environ.get("GUI_PORT", "2222")
 KEY = os.path.expanduser(os.environ.get("GUI_KEY", "~/w4/sitzung_ed25519"))
 AUS = os.environ.get("GUI_AUS", "/tmp/gui"); os.makedirs(AUS, exist_ok=True)
@@ -51,7 +53,7 @@ def bef(cmd, **k):
 NR = [0]
 def root(cmd, zeit=120):
     NR[0] += 1; n = f"gui{os.getpid()}-{NR[0]}"; h = f"{HEIM}/auftrag"
-    bef(f"cat > {h}/{n}.tmp; mv {h}/{n}.tmp {h}/{n}.sh", ein=(cmd + "\n").encode())
+    bef(f"cat > {h}/{n}.tmp; mv {h}/{n}.tmp {h}/{n}.sh", ein=("export ULTAR_BUS_SOCKET=/run/ultar/bus/system.sock\n" + cmd + "\n").encode())
     t = time.time()
     while time.time() - t < zeit:
         rc, o = roh(f"cat {h}/{n}.rc 2>/dev/null")
@@ -86,29 +88,38 @@ def zeilen():
             LESER[1] = 0; return out
         LESER[1] += 1; sag("   (Texterkennung des Geräts:", o.strip()[:80], "- tesseract)")
         if LESER[1] == 3: LESER[0] = "tesseract"
+    return tesseract_zeilen(foto(None))
+def tesseract_zeilen(png):   # zwei Blicke nebeneinander: der eine liest gefüllte Knöpfe, der andere graue Schrift
     from PIL import Image
-    b = Image.open(io.BytesIO(foto(None))).convert("L"); b = b.resize((b.width * 2, b.height * 2), Image.LANCZOS); f = io.BytesIO(); b.save(f, "PNG")
-    r = subprocess.run(["tesseract", "-", "-", "--psm", "11", "-l", os.environ.get("GUI_SPRACHE", "eng"), "tsv"], input=f.getvalue(), capture_output=True, env=dict(os.environ, OMP_THREAD_LIMIT="2"))
-    zl = {}
-    for w in csv.DictReader(io.StringIO(r.stdout.decode("utf-8", "replace")), delimiter="\t", quoting=csv.QUOTE_NONE):
-        if (w.get("text") or "").strip() and float(w["conf"]) > 20: zl.setdefault((w["block_num"], w["par_num"], w["line_num"]), []).append((int(w["left"]), int(w["top"]), int(w["width"]), int(w["height"]), w["text"].strip()))
-    out = []
-    for ws in zl.values():
-        x, y = min(w[0] for w in ws), min(w[1] for w in ws); r, u = max(w[0] + w[2] for w in ws), max(w[1] + w[3] for w in ws)
-        out.append((x // 2, y // 2, (r - x) // 2, (u - y) // 2, " ".join(w[4] for w in ws)))
-    return out
-def norm(s): return "".join(c.lower() for c in s if c.isalnum())
+    bild, laeufe, out = Image.open(io.BytesIO(png)).convert("RGB"), [], []
+    for b, art in ((bild.getchannel("R"), "0"), (bild.convert("L"), "1")):
+        f = tempfile.TemporaryFile(); b.resize((b.width * 2, b.height * 2), Image.LANCZOS).save(f, "PNG", compress_level=1); f.seek(0)
+        laeufe.append(subprocess.Popen(["tesseract", "-", "-", "--psm", "11", "-l", os.environ.get("GUI_SPRACHE", "eng"), "-c", "thresholding_method=" + art, "tsv"],
+                                       stdin=f, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=dict(os.environ, OMP_THREAD_LIMIT="1")))
+    for l in laeufe:
+        zl = {}
+        for w in csv.DictReader(io.StringIO(l.communicate()[0].decode("utf-8", "replace")), delimiter="\t", quoting=csv.QUOTE_NONE):
+            if (w.get("text") or "").strip() and float(w["conf"]) > 20: zl.setdefault((w["block_num"], w["par_num"], w["line_num"]), []).append((int(w["left"]), int(w["top"]), int(w["width"]), int(w["height"]), w["text"].strip()))
+        for ws in zl.values():
+            x, y = min(w[0] for w in ws), min(w[1] for w in ws); r, u = max(w[0] + w[2] for w in ws), max(w[1] + w[3] for w in ws)
+            z = (x // 2, y // 2, (r - x) // 2, (u - y) // 2, " ".join(w[4] for w in ws))
+            if not any(abs(z[0] - o[0]) < 9 and abs(z[1] - o[1]) < 9 and norm(z[4]) == norm(o[4]) for o in out): out.append(z)
+    return sorted(out, key=lambda z: (z[1] // 12, z[0]))
+def norm(s): return "".join(c for c in s.lower().translate(UMLAUT) if c.isalnum())
+UMLAUT = str.maketrans("äöüß", "aous")   # so liest sie tesseract
 def funde(phrase, zl=None):
-    p, out = norm(phrase), []
+    ganz = phrase.startswith("="); p, out = norm(phrase), []; genug = 0.78 if norm(phrase) != "".join(c for c in phrase.lower() if c.isalnum()) else 0.84
     for x, y, b, h, t in zl if zl is not None else zeilen():
-        idx = [i for i, c in enumerate(t) if c.isalnum()]; n = "".join(t[i].lower() for i in idx)
+        idx = [i for i, c in enumerate(t) if c.isalnum()]; n = "".join(norm(t[i]) for i in idx)
+        if ganz and abs(len(n) - len(p)) > len(p) // 6: continue
         a = n.find(p) if p else -1
         if a < 0 and len(p) >= 4:   # ein, zwei Zeichen falsch gelesen
             beste = max(((difflib.SequenceMatcher(None, p, n[i:i + len(p)]).ratio(), i) for i in range(max(1, len(n) - len(p) + 1))), default=(0, 0))
-            a = beste[1] if beste[0] >= 0.84 and len(n) >= len(p) - 1 else -1
+            a = beste[1] if beste[0] >= genug and len(n) >= len(p) - 1 else -1
         if a >= 0:
             i, j = idx[a], idx[min(a + len(p), len(idx)) - 1] + 1; l = max(len(t), 1)
             out.append((x + b * (i + j) / 2 / l, y + h / 2, t))
+    out = [f for i, f in enumerate(out) if not any(abs(f[0] - o[0]) < 14 and abs(f[1] - o[1]) < 9 for o in out[:i])]   # zweimal gelesen, einmal da
     return sorted(out, key=lambda f: (round(f[1] / 12), f[0]))
 def warte(phrase, s=15, weg=False):
     t = time.time()
@@ -135,11 +146,13 @@ def kennwort():
     rc, o = roh("text " + pw)
     if rc: raise Fehler("Kennwort nicht getippt")
     time.sleep(0.3); bef("taste enter")
+WACH = ["privacy.lock.after", "power.screen_dim_after", "power.screen_off_after", "power.suspend_after_ac"]   # Sekunden, 0 = nie
 def anmelden():   # gesperrt ist, solange das Gerät seinen eigenen Bildschirm nicht liest; das erste Kennwort nach dem Start kommt manchmal nicht an
     for v in range(4):
-        if "Failed" not in roh("lesen")[1]: return
+        if "Failed" not in roh("lesen")[1]: break
         bef("taste esc"); time.sleep(0.5); kennwort(); time.sleep(4)
-    raise Fehler("nicht angemeldet")
+    else: raise Fehler("nicht angemeldet")
+    if WACH[-1] != "an": root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACH.append("an")
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def merke(name, muster, cmd):

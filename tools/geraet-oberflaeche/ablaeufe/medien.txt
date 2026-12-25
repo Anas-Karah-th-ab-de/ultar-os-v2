@@ -35,8 +35,8 @@ weg Ganzes Bild
 taste strg+s
 warte Datei speichern
 foto speichern
-# „Speichern“ liegt rechts neben „Abbrechen“ (die Eingabetaste reicht erst ab 8a871943f)
-klick Abbrechen @124,0
+# (die Eingabetaste reicht erst ab 8a871943f)
+klick =Speichern
 weg Ultar fragt
 root? OK +9\.12 Zuschnitt als neue Datei :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
 klick Ultar-Textprobe
@@ -121,5 +121,7 @@ foto dialog
 lies
 klick Adresse des Druckers @0,30
 text 10.0.2.2:8631
-foto adresse
+taste enter
+pause 4
+foto hinzufuegen
 lies
