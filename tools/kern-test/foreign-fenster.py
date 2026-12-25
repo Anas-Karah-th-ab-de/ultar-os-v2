@@ -34,7 +34,7 @@ PROGRAMS = {
     "npp": {"words": ["File", "Edit", "Search", "Encoding"], "menu": ("Search", "Replace"), "text": True,
             "answer": "No"},
     # WINDOWS=1: Wine's own editor
-    "notepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Search", "Find"), "text": True, "answer": "No"},
+    "notepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Search", "Replace"), "text": True, "answer": "No"},
     "7z": {"words": ["File", "Edit", "Favorites", "Extract"], "menu": ("Tools", "Options"), "text": False,
            "answer": None},
     # X11=1: an editor of the old kind (Motif) that knows only X11
@@ -242,13 +242,31 @@ def pulled(m, box):
     return box
 
 
+def answered(m, words):
+    """The question's button with exactly these words pressed. A short word alone on the wide button of an old program is
+    read only at some sizes and places, and as scattered text."""
+    _, png = m.picture("6-frage")
+    box = m.frame("6-frage")
+    want = [w.lower() for w in words.split()]
+    for times in (3, 5, 2):
+        for y in range(box[1] + 40, box[3] - 30, 10):
+            found = [(w.strip("|[]()_.,").replace("\u2019", "'").lower(), b)
+                     for w, b, _ in af.wide_words(png, (box[0], y, box[2], min(y + 50, box[3])), times, 11)]
+            for i in range(len(found) - len(want) + 1):
+                part = found[i:i + len(want)]
+                if [w for w, _ in part] == want:
+                    m.click((part[0][1][0] + part[-1][1][2]) // 2, (part[0][1][1] + part[0][1][3]) // 2)
+                    return
+    raise Fehler(f"no button “{words}” (read: {m.read('6-frage')[:300]})")
+
+
 def closed(m, program, box):
     """The program's own close button; it ends and its window is gone."""
     note("zelle", cell(m))
     m.click(box[2] - 18, box[1] + 18)
     if program["answer"] and program["text"]:
         m.pump(3)
-        m.click_text("6-frage", program["answer"])
+        answered(m, program["answer"])
     at = m.tell("zu")
     answer = m.reply(rb"FOREIGN-APP: ZU ([^\r\n]*)", 120, at).group(1).decode()
     if not answer.startswith("ended"):

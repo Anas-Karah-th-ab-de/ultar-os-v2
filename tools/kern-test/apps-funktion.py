@@ -78,13 +78,14 @@ class Fehler(Exception):
     """A step did not do what it should."""
 
 
-def wide_words(png, box, times=3):
-    """The words of a strip of the screen (as `screen_text.words`), three `times` as large, English only."""
+def wide_words(png, box, times=3, mode=6):
+    """The words of a strip of the screen (as `screen_text.words`), three `times` as large, English only; `mode`: how
+    tesseract looks at it (6: a block of text, 11: words scattered anywhere)."""
     from PIL import Image, ImageOps
     x0, y0, _, _ = box
     strip = ImageOps.autocontrast(Image.open(png).convert("L").crop(box))
     strip.resize((strip.width * times, strip.height * times)).save(png + ".row.png")
-    out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", "6", "tsv"],
+    out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", str(mode), "tsv"],
                          capture_output=True, text=True, timeout=120).stdout
     found = []
     for f in (line.split("\t") for line in out.splitlines()[1:]):
