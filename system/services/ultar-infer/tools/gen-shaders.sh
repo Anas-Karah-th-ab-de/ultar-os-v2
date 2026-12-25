@@ -43,7 +43,7 @@ for t in q4_k q5_k; do
   done
 done
 # 5.1g (d): breite Prompt-Bloecke, eine Lane je Zeile, N Spalten je Subgruppe
-for t in q8_0 q4_k q5_k q6_k f32; do
+for t in q8_0 q4_k q5_k q6_k; do
   { printf '#version 460\n// Erzeugt von tools/gen-shaders.sh – nicht von Hand aendern. Format %s, Teil mm.\n' $t
     echo '#include "mm_head.glsl"'; echo "#include \"mm_w_$t.glsl\""; echo '#include "mm_main.glsl"'; } > mm_$t.comp
 done

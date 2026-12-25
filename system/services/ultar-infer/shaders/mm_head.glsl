@@ -1,8 +1,8 @@
 // Kopf der Kerne `mm_*` (siehe mm_main.glsl)
 #extension GL_EXT_control_flow_attributes : require
 #include "common.glsl"
-layout(constant_id = 1) const uint N = 8;      // Spalten je Einheit: 1, 2, 4 oder 8
-layout(constant_id = 2) const uint KX = 2048;  // Zeilenlaenge, Vielfaches von 64 (K-Quants: 256, Q6_K: 512)
+layout(constant_id = 1) const bool DENSE = true;  // dicht: jede Einheit hat 8 Spalten desselben x
+layout(constant_id = 2) const uint KX = 2048;     // Zeilenlaenge, Vielfaches von 64 (K-Quants 256, Q6_K 512)
 layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer RU4a { uvec4 v[]; };
 float w_scale;
 

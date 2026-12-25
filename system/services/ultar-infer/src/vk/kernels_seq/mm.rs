@@ -15,8 +15,6 @@ use crate::vk::WRef;
 pub const MM_COLS: u32 = 8;
 /// Höchstens so viele Paare (Spalte, Expertenplatz) je Block (`shaders/mm_tab.glsl`)
 pub const MM_PAIRS: u32 = 2048;
-/// Wörter je Liste der Tabelle
-const LIST: u32 = 520;
 /// Subgruppen je Arbeitsgruppe
 const NSG: u32 = 4;
 
@@ -55,14 +53,13 @@ pub struct MmSum {
 impl SeqKernels {
     /// Bytes der Tabelle von [`Self::mm_group`]
     pub fn mm_tab_bytes() -> u64 {
-        (4 * LIST + 3 * MM_PAIRS) as u64 * 4
+        (1 + 5 * MM_PAIRS) as u64 * 4
     }
 
     fn mm_name(w: &WRef) -> Option<&'static str> {
         let k = w.ne[0];
         Some(match w.ty {
             GgmlType::Q8_0 if k.is_multiple_of(64) => "mm_q8_0",
-            GgmlType::F32 if k.is_multiple_of(64) => "mm_f32",
             GgmlType::Q4K if k.is_multiple_of(256) => "mm_q4_k",
             GgmlType::Q5K if k.is_multiple_of(256) => "mm_q5_k",
             GgmlType::Q6K if k.is_multiple_of(512) => "mm_q6_k",
@@ -75,11 +72,11 @@ impl SeqKernels {
         Self::mm_name(w).is_some()
     }
 
+    /// `units`: (Adresse der Einheiten, höchstens so viele), Adresse 0 = dicht
     fn mm_dispatch(
         &self,
         rec: &mut Recorder,
         w: &WRef,
-        n: u32,
         units: (u64, u32),
         xp: u64,
         (y, y_stride): (u64, u32),
@@ -91,7 +88,8 @@ impl SeqKernels {
                 w.ty, w.ne[0]
             ));
         };
-        let k = self.get(name, 16 * NSG, 16, &[n, w.ne[0] as u32], 56)?;
+        let spec = [(units.0 == 0) as u32, w.ne[0] as u32];
+        let k = self.get(name, 16 * NSG, 16, &spec, 56)?;
         let m = w.ne[1] as u32;
         let p = Push::new()
             .u64(w.addr)
@@ -122,7 +120,7 @@ impl SeqKernels {
                 "mm: {ncols} Spalten sind kein Vielfaches von {MM_COLS}"
             ));
         }
-        self.mm_dispatch(rec, w, MM_COLS, (0, ncols / MM_COLS), xp, y, accumulate)
+        self.mm_dispatch(rec, w, (0, ncols / MM_COLS), xp, y, accumulate)
     }
 
     /// d[p] = W_e·x[p] für alle Stellen p der Tabelle, e = Experte der Stelle; `xp` nach Stellen gepackt
@@ -134,19 +132,9 @@ impl SeqKernels {
         xp: u64,
         d: u64,
     ) -> VkResult<()> {
-        for i in 0..4 {
-            let n = 8 >> i;
-            // Einheiten zu 8 höchstens so viele, wie Paare da sind, die übrigen höchstens eine je Experte
-            let most = match i {
-                0 => pairs / n,
-                _ => (pairs / n).min(w.ne[2] as u32),
-            };
-            let units = (tab + (i * LIST) as u64 * 4, most);
-            if most > 0 {
-                self.mm_dispatch(rec, w, n, units, xp, (d, w.ne[1] as u32), false)?;
-            }
-        }
-        Ok(())
+        // je Experte höchstens drei Einheiten unter 8 Paaren
+        let most = pairs.min(3 * w.ne[2] as u32 + pairs / 8);
+        self.mm_dispatch(rec, w, (tab, most), xp, (d, w.ne[1] as u32), false)
     }
 
     /// Paare (Spalte, Platz) nach Experten ordnen: ids u32 [Paar] → Tabelle

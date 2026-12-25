@@ -70,8 +70,7 @@ fn layout(ty: GgmlType) -> (usize, usize, &'static [usize]) {
         GgmlType::Q8_0 => (34, 32, &[0]),
         GgmlType::Q4K => (144, 256, &[0, 2]),
         GgmlType::Q5K => (176, 256, &[0, 2]),
-        GgmlType::Q6K => (210, 256, &[208]),
-        _ => (256, 64, &[]),
+        _ => (210, 256, &[208]),
     }
 }
 
@@ -80,15 +79,11 @@ fn mat(ctx: &Ctx, r: &mut Rng, ty: GgmlType, ne: [usize; 3]) -> Mat {
     let (k, rows) = (ne[0], ne[1] * ne[2]);
     let rb = k / vals * bytes;
     let mut raw = vec![0u8; rb * rows];
-    if ty == GgmlType::F32 {
-        raw.copy_from_slice(bytemuck::cast_slice(&r.v(k * rows)));
-    } else {
-        raw.iter_mut().for_each(|b| *b = r.u() as u8);
-        for block in raw.chunks_exact_mut(bytes) {
-            for &at in scales {
-                let d = half::f16::from_f32(r.f().abs() * 0.01 + 1e-4);
-                block[at..at + 2].copy_from_slice(&d.to_le_bytes());
-            }
+    raw.iter_mut().for_each(|b| *b = r.u() as u8);
+    for block in raw.chunks_exact_mut(bytes) {
+        for &at in scales {
+            let d = half::f16::from_f32(r.f().abs() * 0.01 + 1e-4);
+            block[at..at + 2].copy_from_slice(&d.to_le_bytes());
         }
     }
     let mut f = vec![0f32; k * rows];
@@ -110,12 +105,11 @@ fn dot(w: &[f32], x: &[f32]) -> f64 {
     w.iter().zip(x).map(|(&a, &b)| a as f64 * b as f64).sum()
 }
 
-const TYPES: [GgmlType; 5] = [
+const TYPES: [GgmlType; 4] = [
     GgmlType::Q8_0,
     GgmlType::Q4K,
     GgmlType::Q5K,
     GgmlType::Q6K,
-    GgmlType::F32,
 ];
 
 /// Dichte Matrizen über 24 Spalten: gegen f64, auch mit `y +=` und einer Zeilenzahl, die nicht aufgeht
@@ -183,8 +177,8 @@ fn experten_nach_gruppen_gegen_f64() {
     let mut r = Rng(11);
     let (k, m, nc) = (512usize, 128usize, 40usize);
     let pairs = nc * SLOTS;
-    for ty in &TYPES[..4] {
-        let a = mat(&ctx, &mut r, *ty, [k, m, N_EXP]);
+    for ty in TYPES {
+        let a = mat(&ctx, &mut r, ty, [k, m, N_EXP]);
         let ids = choice(&mut r, nc);
         let (x, wts) = (r.v(k * nc), r.v(pairs));
         let (sy, sw, x0) = (r.v(m * nc), r.v(nc), r.v(m * nc));

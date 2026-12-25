@@ -17,11 +17,10 @@ const N_EXP: u64 = 256;
 /// Eine Matrix der Messung: Name, Format, Spalten·Zeilen·Experten
 type Shape = (&'static str, GgmlType, [u64; 3]);
 
-const DENSE: [Shape; 4] = [
+const DENSE: [Shape; 3] = [
     ("qkv Q8_0 2048→8192", GgmlType::Q8_0, [2048, 8192, 1]),
     ("ssm_out Q8_0 4096→2048", GgmlType::Q8_0, [4096, 2048, 1]),
     ("shexp Q8_0 2048→512", GgmlType::Q8_0, [2048, 512, 1]),
-    ("Router F32 2048→256", GgmlType::F32, [2048, 256, 1]),
 ];
 const EXPERTS: [Shape; 4] = [
     ("gate Q4_K 2048→512", GgmlType::Q4K, [2048, 512, N_EXP]),

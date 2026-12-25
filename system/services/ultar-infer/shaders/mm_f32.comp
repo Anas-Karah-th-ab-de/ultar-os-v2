@@ -1,5 +1,0 @@
-#version 460
-// Erzeugt von tools/gen-shaders.sh – nicht von Hand aendern. Format f32, Teil mm.
-#include "mm_head.glsl"
-#include "mm_w_f32.glsl"
-#include "mm_main.glsl"
