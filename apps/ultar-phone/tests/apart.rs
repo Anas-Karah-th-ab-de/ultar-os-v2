@@ -48,7 +48,7 @@ fn a_picture_that_ends_its_reader_costs_only_itself() {
     assert!(reader.canvas(&large, None).is_none());
     assert!(reader.canvas(&vec![0xFF; 1 << 20], None).is_none());
     assert_eq!(size(reader.canvas(&good, None)), Some((320, 240)));
-    assert_eq!(helper.started().len(), 3, "one for each that was lost, and one");
+    assert_eq!(helper.started().len(), 3, "two were lost");
     // it goes with the call
     let mut app = app(with_calls(vec![call(7, Phase::Active, true)]));
     assert!(app.set_picture(false, &good).unwrap());

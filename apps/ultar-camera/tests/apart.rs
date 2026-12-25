@@ -39,6 +39,6 @@ fn a_shot_that_ends_its_reader_costs_only_its_small_picture() {
         assert!(small.rgba()[0].abs_diff(180) < 4);
     }
     assert!(reader.thumb(&other).is_none());
-    assert_eq!(helper.started().len(), 2, "one reader for all that did not end it");
+    assert_eq!(helper.started().len(), 2, "one for all the others");
     let _ = std::fs::remove_dir_all(folder);
 }

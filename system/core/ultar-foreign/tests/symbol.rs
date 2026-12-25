@@ -60,6 +60,6 @@ fn a_picture_that_ends_its_reader_costs_only_its_symbol() {
     assert_eq!(helper.started().len(), 3);
     assert_eq!(refresh(&apps), 1, "a reader that lives reads it");
     assert_eq!(refresh(&apps), 0);
-    assert_eq!(helper.started().len(), 4, "nothing is asked for that is there");
+    assert_eq!(helper.started().len(), 4, "it is there");
     let _ = std::fs::remove_dir_all(folder);
 }
