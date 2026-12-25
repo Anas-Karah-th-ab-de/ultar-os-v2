@@ -1,6 +1,6 @@
 # Ton-Controller als Prozess (`ultar-tontreiber`)
 
-Stand: 25.12.2026 (Lage des Tons, 8.4: Zweig `offen/w4-treiber`) / 23.12.2026 (stillstehende Ausgabe, Zweig `offen/prod-treiber`, QEMU/KVM) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 25.12.2026 (Lage des Tons, 8.4; Aufnahme bei AC'97, 4.22: Zweig `offen/w4-treiber`) / 23.12.2026 (stillstehende Ausgabe, Zweig `offen/prod-treiber`, QEMU/KVM) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -98,6 +98,7 @@ Absturz, `pcmtest` (`ultar-call`) den Ton.
 | QEMU-Ausgabe als WAV | 440 Hz in dem, was die Karte gespielt hat (72 577 laute Rahmen) |
 | Gegenprobe ohne IOMMU, Schalter gesetzt | `gen-hda` behält den Controller, Prozess endet mit „nichts zu tun“, `pcmtest` über den Kerntreiber grün |
 | AC'97 (QEMU `AC97` 8086:2415 hinter VT-d, 18.12.2026) | Brücke „nur ausgabe“, Leitungsunterbrechung; `pcmtest --output-only` zweimal grün, 440 Hz in der WAV-Datei von QEMU; zweiter Binder `EBUSY`; `SIGKILL`: Karte ohne Treiber, Neustart übernimmt; ohne IOMMU behält `gen-ac97` den Controller |
+| AC'97 in beide Richtungen (25.12.2026, Stand 9f998d248, QEMU am G1 ohne KVM) | als Prozess hinter VT-d und als `gen-ac97` ohne IOMMU: `pcmtest` spielt und nimmt zugleich auf, `PCM: ALLES OK`; aufgenommen wird Stille, mehr liefert QEMU ohne Mikrofon nicht |
 
 CI unter KVM (main-Läufe 17.12.2026 bis `55b7f091`): `TON-TREIBER: ALLES OK`. Mit TR-9 (#168, CI-Lauf von PR #170) rot, weil das
 64-MiB-Startabbild der CI (dort mit Compositor und busybox) voll war: `mcopy` brach mit „Disk full“ vor `pcmtest` ab,
