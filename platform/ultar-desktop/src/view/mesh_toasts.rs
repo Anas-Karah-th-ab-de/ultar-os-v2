@@ -1,5 +1,5 @@
 //! The toasts of the mesh (board MeshStates, docs/archiv/ui/mesh.md §2.6): the toolkit's toast –
-//! one line with the tone's icon, an optional button (Cancel, Retry, Open) and Close – in a
+//! a line or two with the tone's icon, an optional button (Cancel, Retry, Open) and Close – in a
 //! surface of its own above the bar, centred. The toolkit times them out (ten seconds with a
 //! button, longer while the pointer or the focus is on them) and reports the button and the
 //! closing; the shell answers through the root node ([`Target::MeshToasts`]).
@@ -16,8 +16,6 @@ use ultar_ui::widgets::{Label, Toast};
 
 /// Space around the toasts inside the surface (the toolkit keeps its toasts 16 from the edge).
 const EDGE: f32 = 16.0;
-/// Gap between two toasts (the toolkit's).
-const GAP: f32 = Space::S8.points();
 /// Distance of the surface from the bar.
 const ABOVE_BAR: f32 = Space::S8.points();
 
@@ -44,17 +42,17 @@ pub fn build(
     if toasts.is_empty() {
         return Ok(None);
     }
-    let each = look.mode.min_target() + 2.0 * Space::S8.points();
-    let count = toasts.len() as f32;
-    let height = 2.0 * EDGE + count * each + (count - 1.0) * GAP;
     let width = (size::TOAST_WIDTH + 2.0 * EDGE).min(screen.w);
-    let surface = Size::new(width, height);
-    let mut ui = new_ui(look, surface, tr)?;
+    let mut ui = new_ui(look, Size::new(width, screen.h), tr)?;
     ui.set_transparent_background();
     ui.advance_to(now_ms);
     for t in toasts {
         ui.show_toast(toolkit(t))?;
     }
+    // as high as the toasts are: a longer message takes a second line
+    let height = (ui.toasts_height() + EDGE).ceil();
+    let surface = Size::new(width, height);
+    ui.set_size(surface)?;
     let root = ui.root();
     let mut view = View::new(ui);
     view.mark(root, Target::MeshToasts);

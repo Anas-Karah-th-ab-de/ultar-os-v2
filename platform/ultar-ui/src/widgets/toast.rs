@@ -6,8 +6,9 @@ use super::{Label, MeasureCx, PaintCx, Tone};
 use crate::geom::{Rect, Size};
 use crate::icon::{IconId, QuarterTurns};
 use crate::paint::Painter;
-use crate::text::{TextAlign, Weight};
-use crate::tokens::{size, ColorRole, InputMode, Radius, Space};
+use crate::paint::TextSpec;
+use crate::text::{Overflow, TextAlign, Weight};
+use crate::tokens::{size, ColorRole, Radius, Space};
 use ultar_i18n::Direction;
 
 /// Most toasts visible at once; a further one replaces the oldest.
@@ -20,7 +21,7 @@ pub struct Toast {
     pub id: u32,
     /// The meaning (icon and spoken name).
     pub tone: Tone,
-    /// The message in one line.
+    /// The message: one line, or two in a taller toast when it is longer.
     pub message: Label,
     /// The label of the action button. A toast with an action stays `motion.toast_action`
     /// instead of `motion.toast`, longer while the pointer or the keyboard is on it.
@@ -32,6 +33,8 @@ const GAP: Space = Space::S8;
 const EDGE: Space = Space::S16;
 /// Width of a toast (boards and toolkit: `size.toast_width`), less on a narrow surface.
 const MAX_W: f32 = size::TOAST_WIDTH;
+/// The message. Who or what it is about often stands at its end: a second line shows it.
+const MESSAGE: TextSpec = style::CONTROL_TEXT.overflow(Overflow::Lines(2));
 
 /// Where a shown toast and its parts are.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -80,36 +83,43 @@ impl Toast {
         self
     }
 
-    /// Height of a toast for an input mode.
-    pub(crate) fn height(mode: InputMode) -> f32 {
-        mode.min_target() + 2.0 * Space::S8.points()
-    }
-
-    /// Geometry of the toast that is `index` places above the lowest one.
-    pub(crate) fn view(&self, cx: &mut MeasureCx<'_>, surface: Size, index: usize) -> ToastView {
-        let height = Toast::height(cx.mode);
+    /// Geometry of the toast whose lower edge is at `bottom`, and that of the next one above it.
+    pub(crate) fn view(
+        &self,
+        cx: &mut MeasureCx<'_>,
+        surface: Size,
+        bottom: Option<f32>,
+    ) -> (ToastView, f32) {
         let width = MAX_W.min(surface.w - 2.0 * EDGE.points()).max(0.0);
         let x = (surface.w - width) / 2.0;
-        let step = height + GAP.points();
-        let y = surface.h - EDGE.points() - height - index as f32 * step;
-        let rect = Rect::new(x, y, width, height);
         let direction = cx.env.direction;
-        let mut inner = style::inset_inline(rect, PAD);
+        let mut inner = style::inset_inline(Rect::new(x, 0.0, width, 0.0), PAD);
         let target = cx.mode.min_target();
         let close = style::take_end(&mut inner, target, direction);
-        let close = Rect::new(close.x, rect.y + (height - target) / 2.0, target, target);
         // Boards ("Bricks"): the parts 8 apart, the action button padded 8 on each side.
         style::take_end(&mut inner, GAP.points(), direction);
         let action = self.action.as_ref().map(|label| {
             let width = cx.text_size(label, style::BUTTON_TEXT, None).w + 2.0 * GAP.points();
             let slot = style::take_end(&mut inner, width, direction);
-            Rect::new(slot.x, close.y, slot.w, target)
+            style::take_end(&mut inner, GAP.points(), direction);
+            slot
         });
-        ToastView {
+        style::take_start(&mut inner, size::ICON + GAP.points(), direction);
+        let text = cx.text_size(&self.message, MESSAGE, Some(inner.w.max(0.0)));
+        let height = target.max(text.h) + 2.0 * Space::S8.points();
+        let bottom = bottom.unwrap_or(surface.h - EDGE.points());
+        let rect = Rect::new(x, bottom - height, width, height);
+        let button = |slot: Rect| {
+            let y = rect.y + (height - target) / 2.0;
+            Rect::new(slot.x, y, slot.w, target)
+        };
+        let (close, action) = (button(close), action.map(button));
+        let view = ToastView {
             rect,
             action,
             close,
-        }
+        };
+        (view, rect.y - GAP.points())
     }
 
     /// Paints the toast; `focus` is its button with the keyboard focus.
@@ -136,8 +146,7 @@ impl Toast {
         style::take_start(&mut inner, GAP.points(), direction);
         p.icon(self.tone.icon(), slot, size::ICON, QuarterTurns::None, tone);
         let text = p.color(ColorRole::Text);
-        let spec = style::CONTROL_TEXT;
-        style::draw_label(p, cx, &self.message, spec, inner, TextAlign::Start, text);
+        style::draw_label(p, cx, &self.message, MESSAGE, inner, TextAlign::Start, text);
         if let (Some(rect), Some(label)) = (view.action, &self.action) {
             let accent = p.color(ColorRole::AccentText);
             let spec = style::CONTROL_TEXT.weight(Weight::Semibold);
