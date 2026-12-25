@@ -4827,8 +4827,11 @@ version = "0.9.10"
 dependencies = [
  "png 0.17.16",
  "ultar-bus",
+ "ultar-camera",
  "ultar-i18n",
  "ultar-ocr",
+ "ultar-office",
+ "ultar-textscan",
  "ultar-ui",
 ]
 
