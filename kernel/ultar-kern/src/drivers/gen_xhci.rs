@@ -841,9 +841,9 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
         }
     }
     hotplug::register(hc, &lage, slot, speed, &dd, &ifs);
-    if let Some((nports, pwr, ss)) = hub {
+    if let Some((ports, pwr_ms, ss)) = hub {
         crate::kprintln!("[xhci] Port {}: {what}", lage.name());
-        hub::start(hc, hub::Hub { slot, ports: nports, pwr_ms: pwr, ss, speed, lage, buf: 0 });
+        hub::start(hc, hub::Hub { slot, ports, pwr_ms, ss, speed, lage, buf: 0, again: 0 });
         return Ok(format!("Hub {vid:04x}:{pid:04x} fertig"));
     }
     Ok(what)

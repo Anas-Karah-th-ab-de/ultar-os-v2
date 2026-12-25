@@ -5,7 +5,7 @@
 # memory; put in again it is a new drive with the files written before. fsck finds nothing on both.
 # A third disk is prepared to do harm: the chains of its folders run in a circle; it is read all the same, and soon.
 # So are two last sticks (stick_falsch.py): one names blocks of 256 bytes, one a configuration of 4 bytes; they are turned
-# away and the system goes on.
+# away and the system goes on. In a second run with one processor a hub of 120 ports stops answering: it is left alone.
 # Needs: mkfs.fat, mkfs.ext4, fsck.fat, e2fsck, mtools, debugfs, python3, the image from
 # `IMG=1 scripts/build-kern.sh`.
 set -uo pipefail
@@ -30,8 +30,9 @@ with open(sys.argv[1], "r+b") as f:
 PY
 python3 tools/kern-test/stick_falsch.py "$T/falsch" 256 & sticks=$!
 python3 tools/kern-test/stick_falsch.py "$T/kurz" 512 4 & sticks="$sticks $!"
+python3 tools/kern-test/stick_falsch.py "$T/stumm" hub 120 & sticks="$sticks $!"
 trap 'kill $sticks 2>/dev/null; rm -rf "$T"' EXIT
-for _ in {1..50}; do [ -S "$T/falsch" ] && [ -S "$T/kurz" ] && break; sleep 0.1; done
+for _ in {1..50}; do [ -S "$T/falsch" ] && [ -S "$T/kurz" ] && [ -S "$T/stumm" ] && break; sleep 0.1; done
 Q="-monitor unix:$T/mon,server,nowait -device qemu-xhci,id=xhci -drive file=$T/kreis.img,if=none,id=k,format=raw -device virtio-blk-pci,drive=k"
 Q="$Q -chardev socket,id=falsch,path=$T/falsch -chardev socket,id=kurz,path=$T/kurz"
 for k in fat ext4; do Q="$Q -blockdev driver=file,node-name=f$k,filename=$T/$k.img -blockdev driver=raw,node-name=s$k,file=f$k"; done
@@ -57,6 +58,10 @@ weg)
   echo x > $d/verloren.txt 2>/dev/null && echo "FALSCH: nach dem abziehen geschrieben" || echo "FEHLER-STATT-SPEICHER $2" ;;
 lesen) echo "DA $2 $($b cat $d/datei.txt) $($b cat $d/zweite.txt)" ;;
 kreis) echo "KREIS $($b ls /media/vdb-0/KREIS | $b sort -u) $($b cat /media/vdb-0/KREIS/DATEI.TXT)" ;;
+hub)
+  t=$($b date +%s)
+  for i in 1 2 3 4 5 6 7 8; do $b sleep 1; done
+  echo "HUB $(($($b date +%s) - t))" ;;
 esac
 EOS
 cp "$IMG" "$T/esp.img"; mcopy -o -i "$T/esp.img" "$T/a.sh" ::/bin/wechsel.sh
@@ -70,6 +75,9 @@ steps+=("!device_add usb-storage,id=u3,bus=xhci.0,drive=sfat" "?nachtraeglich" "
   "!device_add usb-redir,id=uf,bus=xhci.0,chardev=falsch" "?Sektoren zu 256 Byte" "/bin/busybox echo STEHT-NOCH"
   "!device_add usb-redir,id=uk,bus=xhci.0,chardev=kurz" "?Konfiguration zu kurz" "/bin/busybox echo STEHT-WEITER")
 MONITOR="$T/mon" QARGS="$Q" SMP="${SMP:-2}" MEM=1024 WAIT="${WAIT:-60}" timeout 900 python3 tools/kern-test/qtest.py "$T/esp.img" "${steps[@]}" > "$LOG" 2>&1 || true
+HUB="-monitor unix:$T/mon2,server,nowait -device qemu-xhci,id=xhci -chardev socket,id=stumm,path=$T/stumm"
+MONITOR="$T/mon2" QARGS="$HUB" SMP=1 MEM=1024 WAIT="${WAIT:-60}" timeout 400 python3 tools/kern-test/qtest.py "$T/esp.img" \
+  "!device_add usb-redir,id=uh,bus=xhci.0,chardev=stumm" "?Hub mit 120" "/bin/busybox sh /bin/wechsel.sh hub" >> "$LOG" 2>&1 || true
 fail=0
 want() { grep -aq -- "^$1" "$LOG" && echo "ok    $2" || { echo "FAIL  $2"; fail=1; }; }
 for k in fat ext4; do
@@ -87,6 +95,8 @@ want ".*Sektoren zu 256 Byte" "a stick with blocks of 256 bytes is turned away"
 want "STEHT-NOCH" "the system goes on after it"
 want ".*Konfiguration zu kurz" "a stick with a configuration of 4 bytes is turned away"
 want "STEHT-WEITER" "the system goes on after that one"
+want "HUB [0-9]" "a hub that does not answer is given up, the system goes on"
+want "HUB \([89]\|1[0-5]\)[^0-9]*$" "afterwards it is asked only now and then: eight seconds take $(grep -aoP '^HUB \K[0-9]+' "$LOG")"
 grep -aq "FALSCH" "$LOG" && { echo "FAIL  $(grep -a FALSCH "$LOG" | head -3)"; fail=1; }
 fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n" || { echo "FAIL  fsck.fat -n"; tail -5 "$T/f1"; fail=1; }
 # (no journal replay first: after a quiet moment the kernel has emptied it)

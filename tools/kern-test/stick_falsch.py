@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """A USB stick for QEMU (`-device usb-redir`) that says of itself what no stick should (stick-wechsel.sh):
     stick_falsch.py <unix socket path> <bytes of a block> [<bytes of its configuration>]
+    stick_falsch.py <unix socket path> hub <ports>
 Bulk-Only transport, interface 8/6/0x50; every command succeeds, and what is read is zero. QEMU's own `usb-storage`
-refuses blocks below 512 bytes. The connection and its messages are those of hid_kombi.py."""
+refuses blocks below 512 bytes. The hub describes itself and answers no request to one of its ports, as one that hangs.
+The connection and its messages are those of hid_kombi.py."""
 import struct, sys, threading
 from hid_kombi import CONTROL, EP_INFO, IFACE_INFO, RESET, Kombi
 
@@ -71,6 +73,24 @@ class Stick(Kombi):
         super().handle(typ, ident, body)
 
 
+class Hub(Kombi):
+    def __init__(self, path, ports):
+        body = bytes([9, 4, 0, 0, 1, 9, 0, 0, 0, 7, 5, IN, 3, 1, 0, 12])
+        config = CONFIG[:2] + struct.pack("<H", 9 + len(body)) + CONFIG[4:9] + body
+        self.described = {1: DEVICE[:4] + bytes([9]) + DEVICE[5:], 2: config, 0x29: bytes([9, 0x29, ports]) + bytes(6)}
+        super().__init__(path)
+
+    def control(self, ident, hdr):
+        ep, req, rtype, _, value, index, length = struct.unpack("<BBBBHHH", hdr)
+        if rtype & 0x7F == 0x23:
+            return
+        data = self.described.get(value >> 8, b"")[:length] if req == 6 else b""
+        status = 4 if rtype & 0x80 and not data else 0
+        n = len(data) if rtype & 0x80 else length
+        self.send(CONTROL, ident, struct.pack("<BBBBHHH", ep, req, rtype, status, value, index, n), data)
+
+
 if __name__ == "__main__":
-    Stick(sys.argv[1], *map(int, sys.argv[2:]))
+    made, numbers = (Hub, sys.argv[3:]) if sys.argv[2] == "hub" else (Stick, sys.argv[2:])
+    made(sys.argv[1], *map(int, numbers))
     threading.Event().wait()
