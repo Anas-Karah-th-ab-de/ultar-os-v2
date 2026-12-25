@@ -20,6 +20,7 @@ mod paths;
 mod spool;
 mod times;
 mod tree;
+pub use journal::any_stopped;
 pub use spool::Spool;
 pub use times::{Ns, Times, SECOND};
 
@@ -1632,7 +1633,7 @@ impl Ext4 {
     fn rename_dir_now(&self, old: &str, new: &str) -> WResult<()> {
         let ((op, oname), (np, nname)) = (Self::split(old), Self::split(new));
         if nname.is_empty() || nname.len() > 255 {
-            return Err(NO_DIR);
+            return Err(BAD_NAME);
         }
         let ((odino, onode), (ndino, nnode)) = (self.folder(op)?, self.folder(np)?);
         let ino = self.find(&onode, oname)?.ok_or(NOT_FOUND)?;

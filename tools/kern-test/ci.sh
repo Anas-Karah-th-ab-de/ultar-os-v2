@@ -263,7 +263,8 @@ tor PLATTEN-TREIBER 160 braucht=kern,programme -- bash tools/kern-test/platten-t
 # garbage in its DMA buffers, real DMA faults, a crash loop - the device works again after each, nothing leaks (7.27)
 tor TREIBER-RECOVERY 220 aus=TREIBER_RECOVERY braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-recovery.sh
 # Drivers of the kernel taken off their devices and given back 40 times through sysfs (OFFEN-PLAN 3.20); the kernel's xHCI driver
-# with its interrupt and with a controller that gives up (4.7b, 7.18); NVMe and SATA drives that fail or do not answer (7.18)
+# with its interrupt and with a controller that gives up (4.7b, 7.18); NVMe and SATA drives that fail or do not answer (7.18),
+# a data disk whose journal cannot be written
 tor TREIBER-ABBAU 47 braucht=kern -- bash tools/kern-test/treiber-abbau.sh
 # PCI Express while the system runs: hot-plug slots, a port to the outside (nothing behind it before a yes, 4.10), errors of the
 # link (AER), devices that forget what they were told (3.20, 7.18). Driver processes class by class under the service manager:
@@ -272,7 +273,7 @@ tor PCI-HOTPLUG 520 frist=1800 braucht=kern,kern-recovery,programme -- bash tool
 tor TREIBER-PROZESS 180 braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-prozess.sh
 tor HELLIGKEIT-VM 30 braucht=kern,kern-recovery,programme -- bash tools/kern-test/helligkeit.sh
 tor XHCI-KERN 190 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
-tor PLATTEN-FEHLER 25 darf="a drive that does not answer" braucht=kern -- bash tools/kern-test/platten-fehler.sh
+tor PLATTEN-FEHLER 45 darf="a drive that does not answer" werkzeug=mke2fs,debugfs braucht=kern -- bash tools/kern-test/platten-fehler.sh
 # The boot disk driven by a process: a kernel that carries the block driver starts from virtio-blk, NVMe and AHCI through the
 # block bridge, the driver is killed while a program writes; fallback to the kernel driver
 tor START-PLATTE 230 braucht=kern,kern-start -- env -u IMG ESP="${IMG:-}" bash tools/kern-test/start-platte.sh
@@ -345,7 +346,7 @@ tor "GRENZTEST (ein Prozessor)" 40 braucht=kern -- grenztest_allein
 # What programs of other systems need (exec signal reset, rmdir/unlink, close_range, fchdir, ptys) and what Wine needs (mmap
 # address wishes and the second low window, fault siginfo, waitid, the GS base, sigaltstack, MAP_SHARED on files)
 tor FREMD-KERN 4 aus=FREMD_KERN braucht=kern -- bash tools/kern-test/fremd-kern.sh
-tor WINE-KERN 4 aus=WINE_KERN braucht=kern -- bash tools/kern-test/wine-kern.sh
+tor WINE-KERN 4 aus=WINE_KERN darf="no memory for another program" braucht=kern -- bash tools/kern-test/wine-kern.sh
 # A program from another system the way a person gets it: install through the service, start through the launcher in its cell
 # behind the bridge, screenshot, stop, removal
 tor FOREIGN-APP-KERN 215 aus=FOREIGN_APP root werkzeug=mmdebstrap braucht=kern,programme,fremdbereich -- bash tools/kern-test/foreign-app-kern.sh

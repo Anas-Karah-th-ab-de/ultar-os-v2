@@ -56,7 +56,8 @@ ipv6() {
 hotspot() {
   p=${2:-$(dirname "$0")/zugangspunkt}; [ -x "$p" ] || { sag "hotspot: $p fehlt FEHLER"; return 1; }
   sag "vorher $(grep -h '^state' /sys/kernel/ultar/wlan)"
-  "$p" wlan0 "${1:-60}" | sed 's/^/netz-geraet: /'
+  # (Zeile für Zeile: sed gibt in eine Datei erst am Ende aus, die Bedienung liest aber mit)
+  "$p" wlan0 "${1:-60}" | while IFS= read -r z; do sag "$z"; done
   sag "nachher $(grep -h '^state' /sys/kernel/ultar/wlan)"
 }
 

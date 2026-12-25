@@ -38,6 +38,8 @@ for run in "$IMG 1024 $LOG without /bin/winetest" "$S/kpti.img 4096 $S/kpti with
   for want in "WINETEST: ALLES OK" "VORLADER: ALLES OK" "ok     it begins $begins a view"; do
     grep -aq "^$want" "$log" || { tail -30 "$log"; echo "FEHLER missing: $want"; bad=1; }
   done
+  # (1 GiB has no room for a second large program, vorlader says so; the other machines have it)
+  [ "$mem" -le 1024 ] || grep -aq "^ok     beside a program that holds" "$log" || { echo "FEHLER missing: beside a program ($mem MiB)"; bad=1; }
   if grep -aqiE "kernel panic|PANIK" "$log"; then tail -30 "$log"; bad=1; fi
 done
 if [ "$bad" = 0 ]; then

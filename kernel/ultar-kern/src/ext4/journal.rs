@@ -31,6 +31,7 @@ use ultar_ext4::journal::{Format, Super};
 
 mod open;
 mod rest;
+pub use rest::any_stopped;
 
 pub(super) const WRITE_FAILED: &str = "Schreibfehler";
 /// `s_feature_incompat`: the journal holds changes that are not in their places.
@@ -67,7 +68,7 @@ pub(super) struct Log {
     format: Format,
     /// The file system is marked "journal in use" on the disk.
     armed: bool,
-    /// Writing the journal failed: no change is made any more.
+    /// Writing the journal failed: no change is made any more ([`Ext4::stopped`]).
     broken: bool,
     /// Next journal block to write, and how many are in use.
     head: u32,
@@ -373,7 +374,7 @@ impl Ext4 {
             if let Some(l) = self.log.lock().as_mut() {
                 l.txn = None;
                 l.open = Txn::default();
-                l.broken = true;
+                l.stop();
             }
             self.gd_cache.lock().clear();
             self.forget_paths();

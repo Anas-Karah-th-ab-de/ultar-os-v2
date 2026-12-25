@@ -20,7 +20,10 @@ root? ^bss \S+ ch 6 -\d+ dBm rsn "Ultar-Pruef-WLAN" :: for i in $(seq 30); do ec
 anmelden
 app settings settings://wifi
 warte Zustand :: 30
-rolle 0.6 0.6 60
+# (der Suchlauf füllt die Liste und schiebt „Gespeicherte Netze“ nach unten: erst abwarten)
+pause 9
+rolle 0.6 0.6 90
+pause 2
 wenn =Vergessen :: klick =Vergessen
 weg =Vergessen :: 15
 # (im großen Fenster steht die Liste ganz da, im kleinen schneidet der Rand die erste Zeile ab)
@@ -45,7 +48,10 @@ esp? gaeste=1 gast=192\.168\.77\. :: WLAN STAND
 anmelden
 app settings settings://wifi
 warte Zustand :: 30
-rolle 0.6 0.6 60
+# (der Suchlauf füllt die Liste und schiebt „Gespeicherte Netze“ nach unten: erst abwarten)
+pause 9
+rolle 0.6 0.6 90
+pause 2
 wenn =Vergessen :: klick =Vergessen
 weg =Vergessen :: 15
 neu
@@ -192,7 +198,10 @@ anmelden
 esp WLAN AUS
 app settings settings://wifi
 warte Zustand :: 30
-rolle 0.6 0.6 60
+# (der Suchlauf füllt die Liste und schiebt „Gespeicherte Netze“ nach unten: erst abwarten)
+pause 9
+rolle 0.6 0.6 90
+pause 2
 wenn =Vergessen :: klick =Vergessen
 weg =Vergessen :: 15
 root! (setsid sh /data/geraet-netz/netz-geraet.sh hotspot 90 > /tmp/hotspot.txt 2>&1 < /dev/null &)
