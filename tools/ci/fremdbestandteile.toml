@@ -90,6 +90,16 @@ dateien = ["assets/fonts/packs/Zsym/*.ttf"]
 texte = ["assets/fonts/packs/Zsym/LICENSE-DejaVu.txt"]
 
 [[teil]]
+name = "Noto Color Emoji"
+version = "2.051"
+art = "schrift"
+ort = "abbild"
+lizenz = "OFL-1.1"
+urheber = "Copyright 2022 Google Inc."
+quelle = "https://github.com/googlefonts/noto-emoji"
+textweg = "scripts/font-packs.sh (usr/share/ultar/fonts/Zsye/OFL.txt)"
+
+[[teil]]
 name = "Terminus (console font)"
 art = "schrift"
 ort = "abbild"

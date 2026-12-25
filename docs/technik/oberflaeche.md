@@ -87,12 +87,24 @@ Rohre, Speicher, Ende); dann wird er zu eSpeak NG. Darin öffnet sich keine Date
 Standardeingabe hinein, Ton über die Standardausgabe heraus. Zwei Eigenheiten fängt die Kiste ab: Das Programm verschluckt das letzte
 Zeichen seiner Eingabe (darum folgt immer ein Zeilenende), und Steuerzeichen im Text wären Befehle an die Stimme.
 
+## Schrift und Emoji
+
+Arabisch, Latein, Griechisch und Kyrillisch sind im Baukasten eingebaut; jede andere Schrift ist ein Schriftpaket, das der Textteil beim
+ersten Zeichen liest (`platform/ultar-ui/src/text/font_packs.rs`). `scripts/font-packs.sh` legt die Pakete ins Abbild. Darunter ist
+Noto Color Emoji 2.051 (OFL) aus dem festen Release, mit SHA-256 geprüft und nicht im Git; `EMOJI=0` lässt es weg.
+
+Ob ein Zeichen farbig kommt, regelt der Standard (UTS #51, `text/emoji.rs`): ein Gesicht immer, ein Herz nur mit U+FE0F, mit U+FE0E nie.
+Verbundene Zeichen, Hauttöne, Flaggen und Tasten werden ein Bild. Die Farben malt `text/colour.rs` aus den Formen der Schrift (`COLR`),
+einmal je Größe. Alle 1.425 einzelnen Zeichen stimmen mit Skia überein (mittlere Abweichung 0,3 von 255, höchstens 1,9; Linux,
+25.12.2026). Ein Programm liest die 5 MB erst, wenn es ein Emoji zeigt.
+
 ## Bekannte Lücken
 
 | Lücke | Nummer |
 |---|---|
 | Der Bildschirmleser ist am Gerät nie gelaufen | OFFEN-PLAN 1.5, 1.9 |
 | Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü am Gerät | OFFEN-PLAN 11.12, 11.14 |
+| Die volle Browser-Engine hat ihre eigenen Schriften, darunter noch keine für Emoji (`tools/release/web-bundle.sh`) | OFFEN-PLAN 1.5 |
 | Helligkeit, Nachtlicht und Farbprofile sind nur in QEMU belegt, nicht an einem echten Monitor | OFFEN-PLAN 4.15 |
 
 ## Entwurf und Umsetzung abgleichen

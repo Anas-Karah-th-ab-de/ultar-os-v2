@@ -52,7 +52,8 @@ fn symbols_emoticons_and_thai_have_glyphs() {
         }
         assert!(font_packs::drawable(text), "{text}");
     }
-    assert!(!font_packs::drawable("🦭"), "in no shipped face");
+    // only the pack of the emoji has it, which is not in the source tree
+    assert!(!font_packs::drawable("🦭"));
 }
 
 /// What `scripts/font-packs.sh` puts into the image: folders the toolkit reads, each with its
@@ -62,9 +63,11 @@ fn the_image_gets_a_pack_for_every_shipped_script() {
     let out = std::env::temp_dir().join(format!("ultar-ui-packs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out);
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/font-packs.sh");
+    // without the emoji, which are fetched for the image (`src/text/colour_tests.rs` has a few of them)
     let made = std::process::Command::new("sh")
         .arg(script)
         .arg(&out)
+        .env("EMOJI", "0")
         .status();
     assert!(made.unwrap().success());
     for (name, text) in [
