@@ -83,10 +83,10 @@ warte Diese Adresse :: 10
 da example.org
 foto adresse-frage
 klick =Öffnen
-pause 4
+warte öffnet sich im Browser :: 5
+root? ^browser.*running :: for i in $(seq 40); do ulaunch list | grep -q "^browser.*running" && break; sleep 1; done; ulaunch list | grep ^browser
+pause 5
 foto adresse-offen
-lies
-root? browser :: ulaunch list
 neu
 esp J kamera/wlan.jpg
 app camera
@@ -95,9 +95,10 @@ klick =Code
 warte Ultar-Pruefnetz :: 15
 foto wlan
 klick Verbinden
-pause 4
+warte Der Code nennt das Netz :: 40
+da Ultar-Pruefnetz
 foto wlan-frage
-lies
+klick Abbrechen
 neu
 esp J kamera/strichcode.jpg
 app camera
