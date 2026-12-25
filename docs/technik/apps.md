@@ -388,11 +388,7 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
 | Drucken: nur gegen einen Ersatzdrucker geprüft | OFFEN-PLAN 11.20 |
 | Kamera in einer gebauten App und Sicherung auf einen echten Stick am Gerät | OFFEN-PLAN 11.13, 11.23 |
-| Browser: Hat eine Seite im Internet ein ungültiges Zertifikat, bleibt sie zu, aber das Fenster nennt den falschen Grund („funktioniert nicht mehr“) | OFFEN-PLAN 2.25 |
-| Browser: Knöpfe und Hinweise, die die Engine selbst zeichnet („Choose Files“, Formulare), sind englisch | OFFEN-PLAN 2.26 |
-| Browser: Ein Gerät im Heimnetz, das nur eine verschlüsselte Verbindung zugleich annimmt, kann beim Öffnen hängen, weil WebKit eine zweite auf Vorrat öffnet | OFFEN-PLAN 2.27 |
 | Browser: Hat ein Haushalt mehrere IPv6-Teilnetze (Gastnetz, zweiter Router), gilt das andere weiter als Internet | OFFEN-PLAN 8.6 |
-| Stürzt ein Leser für fremde Punktbilder („Bilder“) oder PDFs ab, endet das Fenster: Beide lesen im eigenen Prozess (N-142) | OFFEN-PLAN 9.20 |
 | Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 
 ## Prüfen
