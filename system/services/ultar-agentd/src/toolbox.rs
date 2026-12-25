@@ -306,6 +306,11 @@ impl Toolbox for BusTools<'_> {
         self.stop.load(SeqCst)
     }
 
+    fn may_recall(&self, request: &str) -> bool {
+        let book = self.memory.as_ref();
+        book.is_some_and(|book| book.may_answer(request))
+    }
+
     fn audit(&self, entry: &crate::audit::Entry) -> bool {
         let record = entry.record(self.id);
         if entry.intent {

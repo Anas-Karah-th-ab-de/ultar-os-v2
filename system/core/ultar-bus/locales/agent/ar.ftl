@@ -35,6 +35,9 @@ agent.tells.notes_none = لا أحتفظ بشيء عن هذا.
 agent.tells.tasks = مهامك:
     {arg0}
 agent.tells.tasks_none = لا توجد مهام.
+agent.tells.update_none = الإصدار {arg0} قيد التشغيل. لا يُعرف إصدار أحدث؛ يمكنك البحث عنه في الإعدادات › التحديثات.
+agent.tells.update_new = الإصدار {arg0} قيد التشغيل. يوجد إصدار أحدث: الإعدادات › التحديثات.
+agent.tells.update_restart = الإصدار {arg0} قيد التشغيل. ثُبّت إصدار أحدث ويسري بعد إعادة التشغيل القادمة.
 agent.sources = المصادر:
 agent.looked = بُحث في:
 agent.reminder = تذكير: {arg0}
