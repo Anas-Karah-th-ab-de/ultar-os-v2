@@ -383,7 +383,7 @@ impl Turn {
     }
 
     /// The system's sentence for the one thing this request did or read, where the model's words
-    /// show another language than the person's, or none; `None` when there is no such sentence.
+    /// are in another language than the person's, or the tool's own; `None` when there is none.
     fn own_sentence(&self, tongue: Tongue) -> Option<Text> {
         let one = self.last.as_ref().filter(|_| self.steps.len() == 1);
         let (call, (outcome, told)) = one.filter(|_| tongue != Tongue::Fits)?;

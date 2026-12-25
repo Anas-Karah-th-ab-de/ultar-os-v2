@@ -5,17 +5,15 @@
 //! sentence for what was done or read, or lets the model say it once more.
 
 use crate::manual;
-use crate::msg::manual as msg;
-use std::cmp::Ordering;
 use std::collections::HashSet;
 
 /// How the words of a model stand to the language of the request.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tongue {
-    /// They are in it, or the request leaves the language open.
+    /// They are in it, or nothing speaks against it.
     Fits,
-    /// Nothing in them shows a language ("82 percent", a name, a number).
-    Unsure,
+    /// Nothing but what the tool told, word for word ("82 percent, charging").
+    Echo,
     /// They are in another one, or in none.
     Other,
 }
@@ -33,45 +31,57 @@ pub fn again(language: &str) -> String {
     )
 }
 
-/// The language `answer` is in, measured by the one of `request`. What stands in `known` – what
-/// the tools told: names of files, apps, networks – shows nothing about it.
-pub fn of_answer(request: &str, known: &str, answer: &str) -> Tongue {
+/// The language `answer` is in, measured by the one of `request`. What the tools `told` – names
+/// of files, apps, networks – shows nothing about it.
+pub fn of_answer(request: &str, told: &str, answer: &str) -> Tongue {
     let Some(wanted) = manual::language_name(request) else {
         return Tongue::Fits;
     };
-    let known: HashSet<String> = split(request).chain(split(known)).collect();
-    let mut own: Vec<String> = split(answer).collect();
-    if own.iter().any(|w| is_torn(w)) {
+    let words: Vec<String> = split(answer).collect();
+    if words.iter().any(|w| is_torn(w)) {
         return Tongue::Other;
     }
-    own.retain(|w| !known.contains(w));
-    let letters = own.iter().fold(Letters::default(), |sum, w| sum.and(w));
-    if letters.arabic + letters.latin + letters.other == 0 {
-        return Tongue::Unsure;
+    let told: HashSet<String> = split(told).collect();
+    let mut own = words.clone();
+    own.retain(|w| !told.contains(w) && w.contains(char::is_alphabetic));
+    if own.is_empty() {
+        return Tongue::Echo;
     }
-    if wanted == "Arabic" {
-        let weight = if answer.len() > LONG { 4 } else { 1 };
-        return if letters.arabic * weight < letters.latin + letters.other {
-            Tongue::Other
-        } else {
-            Tongue::Fits
-        };
-    }
-    if letters.arabic + letters.other > letters.latin {
-        return Tongue::Other;
-    }
-    let count = |list: &[&str]| own.iter().filter(|w| list.contains(&w.as_str())).count();
-    let (german, english) = (count(&msg::GERMAN_TELLS), count(&msg::ENGLISH_TELLS));
-    let (mine, others) = if wanted == "German" {
-        (german, english)
-    } else {
-        (english, german)
+    let fits = match wanted {
+        "Arabic" => {
+            // a Latin name the person wrote themselves may stand in the answer too
+            let asked: HashSet<String> = split(request).collect();
+            own.retain(|w| !asked.contains(w));
+            is_arabic(&words, &own, answer.len() > LONG)
+        }
+        _ => {
+            let (german, english) = manual::german_or_english(own.iter().map(String::as_str));
+            let mine_first = if wanted == "German" {
+                german >= english
+            } else {
+                english >= german
+            };
+            let letters = Letters::of(&own);
+            mine_first && letters.latin >= letters.arabic + letters.other
+        }
     };
-    match mine.cmp(&others) {
-        Ordering::Greater => Tongue::Fits,
-        Ordering::Equal => Tongue::Unsure,
-        Ordering::Less => Tongue::Other,
+    if fits {
+        Tongue::Fits
+    } else {
+        Tongue::Other
     }
+}
+
+/// Whether an Arabic answer of `words` is one; `own` are those no tool told and the person did
+/// not write. In a few sentences a single „of“ or „now“ shows a broken one.
+fn is_arabic(words: &[String], own: &[String], is_long: bool) -> bool {
+    let strange = Letters::of(own);
+    let (arabic, strange) = (Letters::of(words).arabic, strange.latin + strange.other);
+    if is_long {
+        return arabic * 4 >= strange;
+    }
+    let small = manual::german_or_english(own.iter().map(String::as_str));
+    small == (0, 0) && arabic >= strange
 }
 
 /// The words of `text` in small letters.
@@ -90,21 +100,23 @@ struct Letters {
 }
 
 impl Letters {
-    fn and(mut self, word: &str) -> Self {
-        for c in word.chars().filter(|c| c.is_alphabetic()) {
+    fn of(words: &[impl AsRef<str>]) -> Self {
+        let mut sum = Self::default();
+        for c in words.iter().flat_map(|w| w.as_ref().chars()) {
             match c {
-                '\u{0600}'..='\u{08FF}' | '\u{FB50}'..='\u{FEFF}' => self.arabic += 1,
-                '\0'..='\u{024F}' => self.latin += 1,
-                _ => self.other += 1,
+                _ if !c.is_alphabetic() => {}
+                '\u{0600}'..='\u{08FF}' | '\u{FB50}'..='\u{FEFF}' => sum.arabic += 1,
+                '\0'..='\u{024F}' => sum.latin += 1,
+                _ => sum.other += 1,
             }
         }
-        self
+        sum
     }
 }
 
 /// One word of Arabic letters and those of a third script (الأプリ): no language writes that.
 fn is_torn(word: &str) -> bool {
-    let letters = Letters::default().and(word);
+    let letters = Letters::of(&[word]);
     letters.arabic > 0 && letters.other > 0
 }
 
@@ -135,6 +147,7 @@ mod tests {
             ],
             ["ما التطبيقات المثبتة؟", APPS, broken],
             ["شغّل الواي فاي", "", "Wi-Fi is turned on."],
+            ["أطفئ البلوتوث من فضلك", "", "البلوتوث اكتم now."],
             ["Mach den Ton aus", "", "The sound has been turned off."],
             [
                 "Sperr den Bildschirm",
@@ -176,6 +189,9 @@ mod tests {
                 "Die Hauptstadt von Syrien ist Damaskus.",
             ],
             ["what is 12 times 12?", "144", "12 times 12 is 144."],
+            // too short to show anything: nothing speaks against it
+            ["Mach den Ton aus", "", "Erledigt."],
+            ["شغّل Bluetooth", "", "تم، Bluetooth"],
         ];
         all(&cases, Tongue::Fits);
     }
@@ -203,15 +219,16 @@ mod tests {
         all(&[["ما هي عاصمة فرنسا؟", "", paris]], Tongue::Other);
     }
 
+    /// What the tool told for the model is no sentence for the person.
     #[test]
-    fn numbers_and_names_alone_show_no_language() {
+    fn the_words_of_the_tool_alone_are_an_echo() {
         let battery = "82 percent, charging true";
         let cases = [
             ["Was ist 12 mal 12?", "144", "144"],
             ["كم نسبة البطارية؟", battery, "82 percent, charging"],
             ["Wie viel Akku habe ich noch?", battery, "82 percent"],
         ];
-        all(&cases, Tongue::Unsure);
+        all(&cases, Tongue::Echo);
     }
 
     /// A program in an Arabic explanation has more Latin letters than the words around it.

@@ -176,16 +176,24 @@ fn language_signs(text: &str) -> Option<&'static str> {
     if lower.chars().any(|c| matches!(c, 'ä' | 'ö' | 'ü' | 'ß')) {
         return Some("de");
     }
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|w| !w.is_empty())
-        .collect();
-    let count = |list: &[&str]| words.iter().filter(|w| list.contains(w)).count();
-    match count(&msg::GERMAN_SIGNS).cmp(&count(&msg::ENGLISH_SIGNS)) {
+    let words = lower.split(|c: char| !c.is_alphanumeric() && c != '\'');
+    let (german, english) = german_or_english(words);
+    match german.cmp(&english) {
         std::cmp::Ordering::Greater => Some("de"),
         std::cmp::Ordering::Less => Some("en"),
         std::cmp::Ordering::Equal => None,
     }
+}
+
+/// How many of `words` (in small letters) only German has, and how many only English.
+pub(crate) fn german_or_english<'a>(words: impl Iterator<Item = &'a str>) -> (usize, usize) {
+    let is_umlaut = |c| matches!(c, 'ä' | 'ö' | 'ü' | 'ß');
+    words.fold((0, 0), |(german, english), w| {
+        let de = msg::GERMAN_SIGNS.contains(&w) || msg::GERMAN_TELLS.contains(&w);
+        let en = msg::ENGLISH_SIGNS.contains(&w) || msg::ENGLISH_TELLS.contains(&w);
+        let de = de || w.contains(is_umlaut);
+        (german + usize::from(de), english + usize::from(en))
+    })
 }
 
 /// `text` folded for search: lower case, umlauts and Arabic letter forms unified, Arabic

@@ -44,20 +44,20 @@ pub const ENGLISH_SIGNS: [&str; 26] = [
     "on", "a", "can", "do", "does", "work", "works", "won't", "can't", "to", "it", "get", "me",
 ];
 
-/// Words of a German answer that no English one has.
+/// More words only German has, as they stand in short commands and in answers.
 #[rustfmt::skip]
-pub const GERMAN_TELLS: [&str; 32] = [
-    "der", "das", "den", "dem", "des", "ein", "eine", "einen", "ist", "sind", "ich", "sie", "ihr",
-    "ihre", "haben", "habe", "wurde", "wird", "und", "oder", "nicht", "kein", "keine", "zu", "von",
-    "im", "mit", "auf", "für", "jetzt", "noch", "ab",
+pub const GERMAN_TELLS: &[&str] = &[
+    "den", "dem", "des", "einen", "sind", "sie", "ihr", "ihre", "haben", "habe", "wurde", "wird",
+    "oder", "zu", "von", "im", "jetzt", "noch", "ab", "aus", "wieder", "bitte", "mach", "schalte",
+    "zeig", "zeige", "stelle", "alle", "viel", "welche", "welches", "welcher", "gibt", "heute",
 ];
 
-/// Words of an English answer that no German one has.
+/// More words only English has, as they stand in short commands and in answers.
 #[rustfmt::skip]
-pub const ENGLISH_TELLS: [&str; 32] = [
-    "the", "a", "is", "are", "you", "your", "have", "has", "been", "and", "or", "not", "no", "to",
-    "of", "for", "with", "on", "off", "now", "it", "this", "there", "from", "turned", "set",
-    "taken", "opened", "deleted", "my", "i", "current",
+pub const ENGLISH_TELLS: &[&str] = &[
+    "are", "you", "your", "have", "has", "been", "or", "of", "for", "off", "now", "this", "there",
+    "from", "turned", "turn", "set", "taken", "take", "opened", "open", "deleted", "current",
+    "please", "show", "put", "which", "who", "much", "many", "all", "today",
 ];
 
 /// Words that name a language or a translation (as `manual::words` makes them): such a request
