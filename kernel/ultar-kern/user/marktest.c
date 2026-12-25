@@ -1,4 +1,4 @@
-/* Threads of one program that want into the kernel while a sibling is at work there (paging/mark.rs, OFFEN-PLAN 3.29): one of
+/* Threads of one program that want into the kernel while a sibling is at work there (paging/mark.rs, OFFEN-PLAN 3.32): one of
  * them works in the kernel for an address space at a time, and who waits for longer than a moment gives its processor up and makes
  * its call when it is its turn. Under the load of threads that make one long call after the other:
  *  1. every call happens exactly once: what the others write into pipes of their own comes out in order, complete, under a

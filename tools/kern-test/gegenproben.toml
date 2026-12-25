@@ -905,7 +905,7 @@ fehler = "a USB network adapter waits for the controllers with the list of the c
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/net_common.rs"
 alt = '    (0..LOOKS).find_map(|_| {'
 neu = """    if LOOKS > 0 {
-        return Some(super::HC.lock());
+        return Some(shared::all());
     }
     (0..LOOKS).find_map(|_| {"""
 rot = 'FAIL  RNDIS: unplugged and replugged under load'

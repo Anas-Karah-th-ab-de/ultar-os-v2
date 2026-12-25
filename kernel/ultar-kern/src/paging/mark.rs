@@ -6,7 +6,7 @@
 //! processor. Everything the kernel does to one address space – page tables, reserved ranges, the
 //! group's state – stays the work of one core at a time, as it was while a group ran on one core only.
 //!
-//! Who does not get it (OFFEN-PLAN 3.29). One call may store a file for half a minute. A thread that makes a call or
+//! Who does not get it (OFFEN-PLAN 3.32). One call may store a file for half a minute. A thread that makes a call or
 //! touches a missing page meanwhile looks for the mark for [`SPIN_NS`] and then gives its processor up
 //! (`proc::step_aside`): it is an ordinary ready thread before its call, passed by the scheduler until the mark is
 //! free. An interrupt needs nothing of the address space and goes on without the mark, and so does a thread that is

@@ -10,7 +10,7 @@
 #      theirs, nor does a keyboard that is put in beside the stick and answers nothing: setting it up takes ten seconds (4.23)
 #   3. two processors, and the program that stores has a second thread. Its next system call waits until the file is stored, but not
 #      on its processor: that is the only one for the program that waits for the keys, which got none of them until 25.12.2026. And
-#      one that only computes does not wait at all (3.29)
+#      one that only computes does not wait at all (3.32)
 # Needs: mke2fs, mkfs.fat, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
