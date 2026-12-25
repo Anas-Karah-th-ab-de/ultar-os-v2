@@ -390,15 +390,17 @@ impl LockApp {
                     self.apply_access();
                 }
             }
-            (Some(Target::Keyboard), ActionKind::Activated) => {
-                let (names, active) = &self.state.layouts;
-                let next = (usize::from(*active) + 1) % names.len().max(1);
-                self.run_effect(Some(LockEffect::Layout(next as u8)))?;
-                return Ok(());
-            }
+            (Some(Target::Keyboard), ActionKind::Activated) => return self.next_layout(),
             _ => return Ok(()),
         }
         self.show()
+    }
+
+    /// The keyboard after the one in use, the first one behind the last.
+    fn next_layout(&mut self) -> Result<(), AppError> {
+        let (names, active) = &self.state.layouts;
+        let next = (usize::from(*active) + 1) % names.len().max(1);
+        self.run_effect(Some(LockEffect::Layout(next as u8)))
     }
 
     /// Takes the typed secret out of the field (the field is wiped) and checks it.

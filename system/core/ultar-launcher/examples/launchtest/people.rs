@@ -294,13 +294,16 @@ fn owner(root: &Path) -> Result<Option<u32>, String> {
 /// The launcher on the folder of a disk after a power cut, without cells (nothing is started).
 fn launcher_on(dir: &Path) -> Result<std::sync::Arc<Launcher>, String> {
     let d = dir.display();
+    // the launcher reads what it kept only for the range of user ids it was made for: the device's
+    let uids = Config::parse(super::CONFIG).map_err(text)?.uids;
     let config = format!(
-        "uid_first = 20000\nuid_last = 20063\nsystem_view = [\"/usr\"]\n\
+        "uid_first = {}\nuid_last = {}\nsystem_view = [\"/usr\"]\n\
          accept_missing = [\"ids\", \"cell\", \"groups\", \"net\"]\n[paths]\n\
          state_dir = \"{d}/launcher\"\ndata_root = \"{d}/appdata\"\ncell_root = \"{d}/cells\"\n\
          system_keys = \"{d}/keys/system\"\nstore_keys = \"{d}/keys\"\n\
          programs_root = \"{d}/programs\"\nident_secret = \"{d}/ident\"\n\
-         areas_root = \"{d}/areas\"\npeople_root = \"{d}/people\"\n"
+         areas_root = \"{d}/areas\"\npeople_root = \"{d}/people\"\n",
+        uids.first, uids.last
     );
     for sub in ["keys/system", "cells"] {
         std::fs::create_dir_all(dir.join(sub)).map_err(text)?;
