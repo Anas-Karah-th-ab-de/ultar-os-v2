@@ -134,6 +134,13 @@ from = "system-services"
 to = "system-hal"
 crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-linux", "system/hal/ultar-hal-netlink", "system/hal/ultar-hal-pci"]
 
+# ultar-sys: the cell of the application check (ultar-apptestd) confines itself before it reads a word from outside: no new
+# privileges, no Ultar rights, no network, the system call filter – the safe calls of the HAL, no unsafe in the service.
+[[allow]]
+from = "system-services"
+to = "system-hal"
+crates = ["system/hal/ultar-sys"]
+
 # ultar-uac: the pure rules of USB Audio Class 1.0 (descriptors, choice of setting and rate, packet
 # sizes, conversion to 48 kHz stereo; no_std, no unsafe, no hardware access). The kernel's class
 # driver and the USB driver process (ultar-usbtreiber, docs/integration/usb-treiber.md) read a
@@ -269,6 +276,13 @@ crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-
 from = "apps"
 to = "system-core"
 crates = ["system/core/ultar-catalog"]
+
+# ultar-ical: the calendar file format (events, series, rules) without any access; the calendar service keeps what the
+# calendar app reads from an invitation, so both read it with the same library.
+[[allow]]
+from = "apps"
+to = "system-core"
+crates = ["system/core/ultar-ical"]
 
 # The browser plays the sound of pages through the sound server's stream socket
 # (docs/integration/ultar-audiod.md): the stream protocol client, no window, no process.

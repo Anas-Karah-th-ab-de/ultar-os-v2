@@ -5,6 +5,9 @@
 use rustix::ioctl::{ioctl, Getter, Opcode};
 use std::os::fd::AsFd;
 
+/// Where the Ultar kernel says what the monitor calls itself (line `ton-bild=<name>`).
+pub const DISPLAY_STATE: &str = "/proc/ultar/anzeige";
+
 /// `PCM_POSITION` of the kernel's `svcdev/pcm.rs`: four `u64`.
 pub const POSITION: Opcode = 0x5550_5001;
 

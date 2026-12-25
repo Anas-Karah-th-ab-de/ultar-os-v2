@@ -71,7 +71,7 @@ impl LocalTime {
 /// The short name of a month in the bar: `Nov.`, `تشرين الثاني`. The other Arabic names
 /// (`region.month_names`) are short themselves.
 fn short_month(month: u8, tr: &Translator) -> String {
-    let other = tr.lang() == Lang::Ar && reading().months == MonthNames::Alternative;
+    let other = tr.lang().is_arabic_script() && reading().months == MonthNames::Alternative;
     let key = match other {
         true => format!("cal.month.alt.{month}"),
         false => format!("desk.month.bar.{month}"),

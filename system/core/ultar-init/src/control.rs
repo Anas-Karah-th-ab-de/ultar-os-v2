@@ -33,8 +33,6 @@ use ultar_service::{BusSession, Lifecycle, SessionOptions, StopCause};
 
 /// Pause before the bus is tried again.
 const RETRY: Duration = Duration::from_secs(1);
-/// What the cores prefer, speed or saving (Ultar kernel, `takt.rs`).
-const ENERGY_FILE: &str = "/sys/kernel/ultar/energy";
 
 /// The bus side of init, owned by the main loop.
 pub struct BusLink {
@@ -261,7 +259,7 @@ fn answer_energy(
         return None;
     }
     let _ = request.respond::<Energy>(|energy| {
-        let taken = give_energy(Path::new(ENERGY_FILE), energy.profile);
+        let taken = give_energy(Path::new(ultar_hal_system::ENERGY_PREFERENCE), energy.profile);
         Ok(EnergyReply { taken })
     });
     None
