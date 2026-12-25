@@ -42,7 +42,8 @@ static const char *const SCRIPT =
     "if(all[i].defaultPrevented||!f.isConnected||!f.getClientRects().length)continue;"
     "var said=lacks(f);tell.postMessage(said[0]+'\\n'+(said[1]===undefined?'':said[1]));return;}}"
     "window.addEventListener('invalid',function(e){"
-    "if(!/^(input|select|textarea)$/.test(e.target.localName))return;"
+    /* (one a page made up says nothing about a form) */
+    "if(!e.isTrusted||!/^(input|select|textarea)$/.test(e.target.localName))return;"
     /* a page that only looks (checkValidity) wants nothing said */
     "if(/(^|\\n)checkValidity@\\[native code\\]/.test(new Error().stack))return;"
     "if(asked.push(e)===1)setTimeout(report,0);"

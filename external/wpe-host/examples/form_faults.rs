@@ -88,7 +88,7 @@ const CASES: [Case; 24] = [
         "held, Select this checkbox",
     ),
     case(
-        "<input type=radio name=r required><input type=radio name=r>",
+        "<input type=radio required>",
         Some((FormKind::Choose, "")),
         "held, Select one of these options",
     ),

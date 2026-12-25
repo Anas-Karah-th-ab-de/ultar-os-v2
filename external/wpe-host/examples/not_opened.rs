@@ -41,7 +41,7 @@ const GOOD: &str = "https://gut.example:8451/seite.html";
 /// A site whose certificate is not taken: the step, its address, and the reason to be named.
 type Bad = (&'static str, &'static str, fn(Flaw) -> bool);
 
-const BAD: [Bad; 4] = [
+const BAD: [Bad; 5] = [
     (
         "nobody vouches for it",
         "https://selbst.example:8452/falsch.html",
@@ -63,6 +63,12 @@ const BAD: [Bad; 4] = [
         "the clock is wrong",
         "https://neu.example:8454/falsch.html",
         |flaw| matches!(flaw, Flaw::Clock { from, .. } if from == 4_102_444_800),
+    ),
+    // (the site says so itself, in what it sends along with its certificate)
+    (
+        "withdrawn",
+        "https://weg.example:8455/falsch.html",
+        |flaw| flaw == Flaw::Revoked,
     ),
 ];
 
