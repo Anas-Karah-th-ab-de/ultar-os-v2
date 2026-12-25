@@ -382,6 +382,8 @@ tor FREMD-PLATTEN 85 root werkzeug=mkntfs,ntfs-3g,mkfs.exfat braucht=kern -- als
 tor STICK-SCHREIBEN 53 root werkzeug=mkfs.fat,mkfs.exfat,fsck.exfat braucht=kern -- als_root env SMP="$SMP" IMG="${IMG:-}" bash tools/kern-test/stick-schreiben.sh
 # put in, ejected, pulled out (9.10d); a new file system (9.9d)
 tor STICK-WECHSEL 25 werkzeug=fsck.fat,debugfs braucht=kern -- bash tools/kern-test/stick-wechsel.sh
+# the encrypted backup on FAT32 and exFAT: versions, the way back, damage, a hard stop in the middle of a run (11.23 b)
+tor SICHERUNG 180 werkzeug=mkfs.exfat,fsck.exfat,fsck.fat braucht=kern,programme -- bash tools/kern-test/sicherung.sh
 tor STICK-FORMATIEREN 42 werkzeug=fsck.fat,debugfs braucht=kern,programme -- bash tools/kern-test/stick-formatieren.sh
 # the scripts somebody runs on a device: files, disk and a stick of their own (geraet-platte.sh, geraet-stick.sh)
 tor GERAET-SKRIPTE 150 werkzeug=mke2fs,fsck.fat braucht=kern,programme -- bash tools/kern-test/geraet-skripte.sh

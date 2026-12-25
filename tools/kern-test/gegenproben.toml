@@ -720,6 +720,14 @@ neu = 'crate::fs::foreign_read(mount, rel, first * PAGE & 0x7fff_ffff, &mut out)
 rot = 'FAIL  the (2.2 GiB file|end of the 2.2 GiB file)'
 
 [[probe]]
+tor = ["SICHERUNG"]
+fehler = "a damaged backup is told to be whole"
+datei = "apps/ultar-backup/src/vault.rs"
+alt = 'self.told(found.is_ok())'
+neu = 'self.told(found.is_ok()).or(Ok(()))'
+rot = 'FAIL  SICHERUNG: alles.log'
+
+[[probe]]
 tor = ["STICK-SCHREIBEN"]
 fehler = "the count of free clusters on a FAT stick is wrong"
 datei = "drivers/kernel/fatw/src/fat.rs"
