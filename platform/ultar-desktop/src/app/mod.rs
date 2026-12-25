@@ -8,6 +8,7 @@ mod lock_carry;
 mod lock_follow;
 mod lock_net;
 mod lock_power;
+mod lock_session;
 pub mod look_follow;
 pub mod osk;
 pub mod sysdialog;

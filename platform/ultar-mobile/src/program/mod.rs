@@ -16,6 +16,7 @@ pub mod dialog_bus;
 pub mod lock;
 pub mod lock_bus;
 pub mod look;
+mod person;
 pub mod shell;
 pub mod shown;
 pub mod tz;

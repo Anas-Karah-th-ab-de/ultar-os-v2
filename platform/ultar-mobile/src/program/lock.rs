@@ -1,7 +1,7 @@
 //! `ultar-mobile-lock`: the phone's lock screen. It stays connected all session; on
 //! `SessionLocked` it shows the cover (clock, waiting notifications, unlock), a tap on
 //! unlock or a swipe up shows the sign-in, and only after `auth.verify` said yes – and the
-//! shared lock state agreed that this person may lift this lock – it sends `Unlock`.
+//! session service let the person in, their files being in place – it sends `Unlock`.
 //!
 //! The decisions are the shared lock state's (`ultar-lock-core`, the same as the desktop's
 //! lock screen); this program only wires them to the compositor, the bus and the views.
@@ -17,6 +17,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::auth::{Outcome, Secret};
 use ultar_bus::messages::lock::LockReply;
+use ultar_bus::messages::session::SessionOutcome;
 use ultar_bus::IncomingRequest;
 use ultar_i18n::Translator;
 use ultar_lock_core::{LockEffect, LockState, Stage};
@@ -46,6 +47,8 @@ pub struct LockProgram {
     built: Built,
     waiting: Vec<IncomingRequest>,
     verify: Option<Receiver<Option<Outcome>>>,
+    /// The session service lets the person in.
+    session: Option<Receiver<Option<SessionOutcome>>>,
     /// The last frame showed a wait after a wrong try (one more frame when it ends).
     wait_shown: bool,
     /// The minute the cover shows.
@@ -112,6 +115,7 @@ impl LockProgram {
             built: Built::default(),
             waiting: Vec::new(),
             verify: None,
+            session: None,
             wait_shown: false,
             minute: 0,
             cover: CoverFacts::default(),
@@ -145,6 +149,12 @@ impl LockProgram {
             self.effect(effect)?;
             self.show()?;
         }
+        if let Some(outcome) = self.session.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.session = None;
+            let effect = self.state.came(outcome);
+            self.effect(effect)?;
+            self.show()?;
+        }
         let waiting = self.state.stage == Stage::SignIn && self.state.wait_ms(now_ms()) > 0;
         let minute = now_ms() / 60_000;
         let new_minute = self.state.stage == Stage::Cover && minute != self.minute;
@@ -160,6 +170,7 @@ impl LockProgram {
     }
 
     fn bus(&mut self) -> Result<(), ProgramError> {
+        self.follow_session()?;
         let Some(link) = self.link.as_mut() else {
             return Ok(());
         };
@@ -187,6 +198,29 @@ impl LockProgram {
             self.waiting.extend(requests);
             self.show()?;
         } else if notes && self.state.stage == Stage::Cover {
+            self.show()?;
+        }
+        Ok(())
+    }
+
+    /// `session.state`: whose session this is. When one ended, nothing of that person stays on
+    /// this screen, and whoever comes next signs in.
+    fn follow_session(&mut self) -> Result<(), ProgramError> {
+        while let Some(front) = self.link.as_ref().and_then(LockLink::poll_session) {
+            let Some(left) = self.state.in_front(front.as_deref()) else {
+                continue;
+            };
+            if let Some(link) = self.link.as_mut() {
+                link.forget_notes();
+            }
+            // (somebody may have chosen their name while the apps of the person before ended)
+            let at_work = self.state.stage != Stage::Cover;
+            let chosen = self.state.user.take().filter(|u| at_work && u.name != left);
+            self.refresh_user();
+            if chosen.is_some() {
+                self.state.user = chosen;
+            }
+            self.state.next_person(&left);
             self.show()?;
         }
         Ok(())
@@ -257,6 +291,10 @@ impl LockProgram {
             (None, ActionKind::Submitted) if field => return self.submit(),
             (Some(Click::Method), ActionKind::Activated) => self.state.switch_method(),
             (Some(Click::SignInBack), ActionKind::Activated) => self.state.back(),
+            (Some(Click::SignInUser(i)), ActionKind::Activated) => {
+                self.wipe_secret();
+                self.state.choose_user(i);
+            }
             _ => return Ok(()),
         }
         self.show()
@@ -283,8 +321,20 @@ impl LockProgram {
         self.host.view(self.surface?)?.rect(self.built.password?)
     }
 
+    /// Empties the password field: what was typed is not carried over to another person.
+    fn wipe_secret(&mut self) {
+        let view = self.surface.and_then(|id| self.host.view_mut(id));
+        if let (Some(ui), Some(field)) = (view, self.built.password) {
+            let _ = ui.set_text(field, "");
+        }
+    }
+
     fn sign_in(&mut self) {
         self.state.show_sign_in();
+        self.refresh_user();
+    }
+
+    fn refresh_user(&mut self) {
         if let Some(users) = self.link.as_ref().and_then(LockLink::users) {
             let wanted = self.state.owner.clone();
             self.state.user = users
@@ -364,9 +414,14 @@ impl LockProgram {
                 }
                 // Hidden at once: every frame of a lock surface locks again (COMPOSITOR.md §8a).
                 self.state.unlocked();
-                if let (Some(link), Some(user)) = (&self.link, self.state.user.as_ref()) {
-                    link.signed_in(&user.name);
-                }
+            }
+            Some(LockEffect::SignIn { user }) => {
+                let (tx, rx) = channel();
+                let open = self.link.as_ref().map(LockLink::session_opener);
+                std::thread::spawn(move || {
+                    let _ = tx.send(open.and_then(|open| open(user)));
+                });
+                self.session = Some(rx);
             }
             Some(LockEffect::Layout(index)) => {
                 self.host

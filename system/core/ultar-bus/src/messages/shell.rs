@@ -1,5 +1,6 @@
-//! Contract of the shell: which experience is currently shown, which apps show a window, and
-//! the handbook's question about a section for the helper ([`AskAbout`]).
+//! Contract of the shell: which experience is currently shown, which apps show a window, whose
+//! desktop it shows ([`ShellPerson`]), and the handbook's question about a section for the
+//! helper ([`AskAbout`]).
 
 use super::app_set::{app_set, is_app_set};
 use crate::message::{Message, Topic};
@@ -61,6 +62,26 @@ impl Message for ShellWindows {
 
 impl Topic for ShellWindows {
     const TOPIC: &'static str = "shell.windows";
+    const RETAINED: bool = true;
+}
+
+/// `shell.person` – whose desktop the shell shows (retained): said when the first picture for
+/// that person is drawn. For each person the shell starts anew
+/// (`docs/architecture/adr-personen.md`); the lock screen waits for this before it lifts the
+/// lock for somebody who signed in, so nobody sees the desktop of the person before, nor an
+/// empty one. Only the shell publishes it, only the lock screen takes it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct ShellPerson {
+    /// Account name; `None`: nobody's (nobody is signed in).
+    pub user: Option<String>,
+}
+
+impl Message for ShellPerson {
+    const VERSION: u16 = 1;
+}
+
+impl Topic for ShellPerson {
+    const TOPIC: &'static str = "shell.person";
     const RETAINED: bool = true;
 }
 
@@ -131,6 +152,16 @@ mod tests {
         assert!(!unsorted.is_valid());
         assert_eq!(ShellWindows::TOPIC, "shell.windows");
         assert_eq!(ShellWindows::VERSION, 1);
+    }
+
+    #[test]
+    fn whose_desktop_is_shown_round_trips() {
+        for user in [None, Some("leila".to_owned())] {
+            let shown = ShellPerson { user };
+            let back: ShellPerson = decode(&encode(&shown).unwrap()).unwrap();
+            assert_eq!(back, shown);
+        }
+        assert_eq!(ShellPerson::TOPIC, "shell.person");
     }
 
     #[test]

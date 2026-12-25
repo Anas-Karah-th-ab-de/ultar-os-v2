@@ -141,6 +141,14 @@ desk.ov.search = Tippen, um Apps, Einstellungen und Dateien zu suchen
 desk.ov.window = {app}: {title}
 desk.ov.workspace = Arbeitsfläche {n}
 desk.ov.workspaces = Arbeitsflächen
+desk.leave.cancel = Abbrechen
+desk.leave.more = {count ->
+    [one] und eine weitere App
+   *[other] und {count} weitere Apps
+}
+desk.leave.sign_out.title = Abmelden?
+desk.leave.switch_user.title = Benutzer wechseln?
+desk.leave.text = Diese Apps werden beendet. Speichere vorher, was du behalten willst.
 desk.power.balanced = Ausgewogen
 desk.power.off = Ausschalten
 desk.power.performance = Leistung
@@ -285,9 +293,10 @@ lock.emergency.empty = Noch keine Notfallangaben gespeichert. In Einstellungen �
 lock.emergency.failed = Der Anruf war nicht möglich: kein Telefondienst.
 lock.emergency.medical = Medizinische Angaben
 lock.emergency.phone = Telefonnummer des Kontakts
+lock.error.files = Die Dateien dieser Person ließen sich nicht bereitstellen. Gerät neu starten, dann erneut anmelden.
 lock.error.no_service = Der Anmeldedienst antwortet nicht. Erneut versuchen.
 lock.error.no_user = Auf diesem Gerät gibt es keinen Benutzer.
-lock.error.other_user = Nur die Person, der diese Sitzung gehört, kann sie entsperren.
+lock.error.other_user = Nur die Person, der diese Sitzung gehört, kann sie entsperren. Andere melden sich an, nachdem sie sich abgemeldet hat.
 lock.error.outside_hours = Anmeldung ist zwischen {from} und {until} erlaubt.
 lock.error.unavailable = Anmeldung unmöglich: die Kontodatei ist beschädigt.
 lock.error.wait = Falsches Kennwort. Erneut in {seconds} s.
@@ -302,6 +311,8 @@ lock.notes_hidden = {count ->
     [one] 1 Benachrichtigung · Inhalt verborgen
    *[other] {count} Benachrichtigungen · Inhalt verborgen
 }
+lock.opening = Dateien werden bereitgestellt …
+lock.others_wait = Andere melden sich an, nachdem {user} sich abgemeldet hat.
 lock.password = Kennwort von {user}
 lock.password.hint = Kennwort
 lock.pin = PIN von {user}
@@ -312,7 +323,6 @@ lock.reason.no_emergency = Nicht verfügbar: der Notfalldienst fehlt noch
 lock.reason.no_media = Nicht verfügbar: Der Mediendienst fehlt noch
 lock.reason.no_power = Nicht verfügbar: der Energiedienst fehlt noch
 lock.reason.no_settings = Nicht verfügbar: der Einstellungsdienst antwortet nicht
-lock.reason.other_user = Ein anderer Benutzer kann eine gesperrte Sitzung nicht übernehmen; Benutzerwechsel gibt es noch nicht.
 lock.submit = Anmelden
 lock.unlock = Entsperren
 lock.use_password = Kennwort verwenden

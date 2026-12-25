@@ -3,6 +3,7 @@
 //! the presence flags of the quick settings follow from them.
 
 use crate::model::Desktop;
+use ultar_bus::messages::account_local::LocalUsers;
 use ultar_bus::messages::agent_marks::Operating;
 use ultar_bus::messages::audio::{AudioState, InputLevel, MicState};
 use ultar_bus::messages::bluetooth::BluetoothState;
@@ -46,6 +47,7 @@ pub struct ServiceTopics {
     signs: SignTopics,
     agent: AgentTopics,
     phone: CallTopics,
+    accounts: Option<TypedSubscription<LocalUsers>>,
 }
 
 /// The network: its state, the Wi-Fi link and the tunnel.
@@ -123,6 +125,7 @@ impl ServiceTopics {
         ServiceTopics {
             power: client.subscribe().ok(),
             session: client.subscribe().ok(),
+            accounts: client.subscribe().ok(),
             audio: SoundTopics {
                 state: client.subscribe().ok(),
                 level: client.subscribe().ok(),
@@ -174,6 +177,7 @@ impl ServiceTopics {
         let svc = &mut d.svc;
         let mut any = drain(&self.power, |m| svc.power.actions = Some(m));
         any |= drain(&self.session, |m| svc.power.session = Some(m));
+        any |= drain(&self.accounts, |m| svc.power.accounts = m.users.len());
         any |= drain(&self.audio.state, |m| svc.audio = Some(m));
         any |= drain(&self.audio.level, |m| {
             svc.more.mic_level = Some(m.percent.min(100));

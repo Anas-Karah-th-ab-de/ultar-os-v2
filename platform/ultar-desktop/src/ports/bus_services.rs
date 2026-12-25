@@ -150,15 +150,26 @@ impl BusPorts {
         })
     }
 
+    /// Signing out and switching users: answered once the person's apps have ended.
+    fn leaves<C>(&self, call: &C) -> Result<Answer, PortError>
+    where
+        C: ultar_bus::Call<Reply = session::SessionReply>,
+    {
+        let wait = Duration::from_secs(session::SESSION_CALL_SECONDS);
+        let reply = self.ask_within(call, wait)?;
+        Ok(done(reply.outcome == session::SessionOutcome::Done))
+    }
+
     fn system(&self, call: &Call) -> Result<Answer, PortError> {
         let power_done = |r: power::ActionReply| done(r.outcome == power::ActionOutcome::Done);
         Ok(match call {
             Call::Suspend => power_done(self.ask(&power::Suspend {})?),
             Call::Restart => power_done(self.ask(&power::Restart {})?),
             Call::PowerOff => power_done(self.ask(&power::PowerOff {})?),
-            Call::SignOut => {
-                let r = self.ask(&session::SignOut {})?;
-                done(r.outcome == session::SessionOutcome::Done)
+            Call::SignOut => self.leaves(&session::SignOut {})?,
+            Call::SwitchUser => {
+                let user = String::new();
+                self.leaves(&session::SwitchUser { user })?
             }
             Call::Screenshot => match self.ask(&capture::Screenshot { output: None })?.outcome {
                 capture::ShotOutcome::Saved(path) => Answer::Saved(path),
@@ -196,8 +207,6 @@ impl BusPorts {
 /// What the lock screen asks of the system services.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LockCall {
-    /// `session.signed_in {user}`: who signed in on the seat (after the password check).
-    SignedIn(String),
     /// `power.off` (lock.power).
     PowerOff,
     /// `power.restart` (login.power).
@@ -211,13 +220,19 @@ pub enum LockCall {
 }
 
 impl BusPorts {
+    /// `session.signed_in {user}` after the password check: whether the person is let in. The
+    /// answer comes once their files are in place (off the loop: that may take a while);
+    /// `None`: the session service did not answer.
+    pub fn signed_in(&self, user: &str) -> Option<session::SessionOutcome> {
+        let user = user.to_owned();
+        let wait = Duration::from_secs(session::SESSION_CALL_SECONDS);
+        let reply = self.ask_within(&session::SignedIn { user }, wait);
+        reply.ok().map(|r| r.outcome)
+    }
+
     /// One call of the lock screen; `false` when the service could not.
     pub fn lock_call(&self, call: &LockCall) -> Result<bool, PortError> {
         Ok(match call {
-            LockCall::SignedIn(user) => {
-                let r = self.ask(&session::SignedIn { user: user.clone() })?;
-                r.outcome == session::SessionOutcome::Done
-            }
             LockCall::PowerOff => {
                 self.ask(&power::PowerOff {})?.outcome == power::ActionOutcome::Done
             }
@@ -332,6 +347,7 @@ impl ServicesPort for BusPorts {
             | Call::Restart
             | Call::PowerOff
             | Call::SignOut
+            | Call::SwitchUser
             | Call::Screenshot
             | Call::Eject(_) => self.system(call),
             Call::Networks

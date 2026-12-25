@@ -141,6 +141,18 @@ desk.ov.search = اكتب للبحث في التطبيقات والإعدادا�
 desk.ov.window = {app}: {title}
 desk.ov.workspace = مساحة العمل {n}
 desk.ov.workspaces = مساحات العمل
+desk.leave.cancel = إلغاء
+desk.leave.more = {count ->
+    [zero] ولا تطبيقات أخرى
+    [one] وتطبيق واحد آخر
+    [two] وتطبيقان آخران
+    [few] و{count} تطبيقات أخرى
+    [many] و{count} تطبيقًا آخر
+   *[other] و{count} تطبيق آخر
+}
+desk.leave.sign_out.title = تسجيل الخروج؟
+desk.leave.switch_user.title = تبديل المستخدم؟
+desk.leave.text = ستُغلق هذه التطبيقات. احفظ أولاً ما تريد الاحتفاظ به.
 desk.power.balanced = متوازن
 desk.power.off = إيقاف التشغيل
 desk.power.performance = الأداء
@@ -285,9 +297,10 @@ lock.emergency.empty = لا توجد تفاصيل طوارئ محفوظة بعد
 lock.emergency.failed = تعذّر إجراء المكالمة: لا توجد خدمة هاتف.
 lock.emergency.medical = التفاصيل الطبية
 lock.emergency.phone = هاتف جهة الاتصال
+lock.error.files = تعذّر تجهيز ملفات هذا الشخص. أعد تشغيل الجهاز ثم سجّل الدخول من جديد.
 lock.error.no_service = خدمة التحقق لا تستجيب. حاول مجدداً.
 lock.error.no_user = لا يوجد مستخدم على هذا الجهاز.
-lock.error.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها.
+lock.error.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها. يسجّل غيره الدخول بعد أن يسجّل صاحبها الخروج.
 lock.error.outside_hours = يُسمح بتسجيل الدخول بين {from} و{until}.
 lock.error.unavailable = لا يمكن تسجيل الدخول: ملف الحسابات تالف.
 lock.error.wait = كلمة المرور غير صحيحة. حاول مجدداً بعد {seconds} ث.
@@ -306,6 +319,8 @@ lock.notes_hidden = {count ->
     [many] {count} إشعارًا · المحتوى مخفي
    *[other] {count} إشعار · المحتوى مخفي
 }
+lock.opening = يجري تجهيز الملفات …
+lock.others_wait = يسجّل الآخرون الدخول بعد أن يسجّل {user} الخروج.
 lock.password = كلمة مرور {user}
 lock.password.hint = كلمة المرور
 lock.pin = الرمز PIN لـ {user}
@@ -316,7 +331,6 @@ lock.reason.no_emergency = غير متاح: خدمة الطوارئ غير مو�
 lock.reason.no_media = غير متاح: خدمة الوسائط غير موجودة بعد
 lock.reason.no_power = غير متاح: خدمة الطاقة غير موجودة بعد
 lock.reason.no_settings = غير متاح: خدمة الإعدادات لا تجيب
-lock.reason.other_user = لا يمكن لمستخدم آخر الدخول إلى جلسة مقفلة؛ تبديل المستخدم غير متاح بعد.
 lock.submit = تسجيل الدخول
 lock.unlock = فتح القفل
 lock.use_password = استخدام كلمة المرور

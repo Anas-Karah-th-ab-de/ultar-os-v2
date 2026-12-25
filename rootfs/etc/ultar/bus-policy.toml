@@ -88,7 +88,7 @@ pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick", "la
 # launcher.admin as well, which only the administrator has.
 [[rule]]
 identity  = "system.shell"
-publish   = ["shell.windows"]
+publish   = ["shell.windows", "shell.person"]
 call      = ["net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.set", "launcher.start", "launcher.stop", "launcher.list", "launcher.resolve", "launcher.permissions", "launcher.grant", "launcher.revoke", "settings.get", "settings.set", "lock.lock", "sysdialog.permission", "display.apply", "display.keep", "display.revert", "display.identify", "account.users_list", "account.user_picture_get", "power.suspend", "power.restart", "power.off", "power.system", "session.switch_user", "session.sign_out", "session.users", "session.system", "notify.invoke", "notify.dismiss", "notify.list", "notify.system", "calendar.day", "modem.set_data", "power.torch", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "media.play_pause", "media.next", "media.previous", "media.system", "capture.screenshot", "capture.text", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "volumes.eject", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "audio.watch_level", "net.join_hidden", "net.saved", "net.set_auto_connect"]
 subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state", "audio.level", "modem.summary", "launcher.locales"]
 
@@ -104,14 +104,15 @@ register  = ["auth"]
 # Lock screen (814): offers `lock`, checks passwords, sees how many
 # notifications wait (never their content). It follows `users.*` (the user list, the
 # parental time window), the user the account service marks for automatic sign-in at a
-# fresh start (`account.users_list`, read only) and `emergency.*`
+# fresh start (`account.users_list`, read only), whose session this is (`session.state`),
+# whose desktop the shell shows (`shell.person`: the lock lifts for a person only then) and `emergency.*`
 # (the panel on the cover, the SOS light); `call.emergency` carries no number –
 # the call service dials the configured one itself.
 [[rule]]
 identity  = "system.lock"
 register  = ["lock"]
 call      = ["settings.set_accessibility", "settings.accessibility", "settings.get", "power.torch", "auth.users", "auth.verify", "account.users_list", "account.user_picture_get", "power.restart", "power.off", "power.system", "session.signed_in", "session.signin", "session.users", "session.system", "media.play_pause", "media.next", "media.previous", "media.system", "call.emergency"]
-subscribe = ["notify.posted", "power.actions", "session.state", "media.state", "settings.changed", "call.state", "net.state"]
+subscribe = ["notify.posted", "power.actions", "session.state", "shell.person", "media.state", "settings.changed", "call.state", "net.state"]
 
 
 # On-screen keyboard (839): reads its settings (keyboard.on_screen, .suggestions,

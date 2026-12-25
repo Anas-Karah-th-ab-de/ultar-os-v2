@@ -19,6 +19,7 @@
 //! | `power.state` | topic | yes | power service |
 //! | `shell.mode` | topic | yes | shell |
 //! | `shell.windows` | topic | yes | shell; only the launcher takes it (light sleep of apps) |
+//! | `shell.person` | topic | yes | shell: whose desktop it shows; only the lock screen takes it |
 //! | `log.query` / `log.stats` | calls | – | log service |
 //! | `init.status` / `init.control` | calls | – | `ultar-init` |
 //! | `launcher.list` / `start` / `stop` / `permissions` / `grant` / `revoke` / `install` / `uninstall` / `install_foreign` | calls | – | `ultar-launcher` |
@@ -524,6 +525,7 @@ mod tests {
             retained::<super::voice::VoiceState>(),
             retained::<super::voice::MicChunk>(),
             retained::<super::shell::ShellWindows>(),
+            retained::<super::shell::ShellPerson>(),
             retained::<super::audio::AudioStreams>(),
         ];
         let expected = [
@@ -538,6 +540,8 @@ mod tests {
             ("audio.mic", false),
             // whole sets for the launcher: it must hear them when it starts later
             ("shell.windows", true),
+            // the lock screen may start after the shell
+            ("shell.person", true),
             ("audio.streams", true),
         ];
         assert_eq!(table, expected);

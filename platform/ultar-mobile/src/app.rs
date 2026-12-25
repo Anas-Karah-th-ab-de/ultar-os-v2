@@ -80,6 +80,8 @@ pub enum Effect {
     PowerOff,
     /// Lock the screen now (`lock.lock`).
     LockNow,
+    /// Sign out (`session.sign_out`): the person's apps end, the sign-in shows.
+    SignOut,
     /// Act on an app's window.
     Window(u32, crate::model::WinAction),
     /// Continue `app` on another device: `device` chosen, or `None` – wherever it can go
@@ -369,9 +371,20 @@ pub fn apply_click(
             m.started(&id);
         }
         c if home::owns(&c) => return home::click(m, c, per_page, effects),
-        Click::Power => m.power_menu = true,
+        Click::Power => {
+            m.power_menu = true;
+            m.status.session.asks = false;
+        }
         c if crate::app_mesh::owns(&c) => crate::app_mesh::click(m, c, effects),
-        Click::PowerCancel => m.power_menu = false,
+        Click::PowerCancel => {
+            m.power_menu = false;
+            m.status.session.asks = false;
+        }
+        Click::SignOut => {
+            if crate::model::session::sign_out(m) {
+                effects.push(Effect::SignOut);
+            }
+        }
         c if is_quick(&c) => quick_click(m, c, effects),
         other => navigate(m, other, per_page, effects),
     }
