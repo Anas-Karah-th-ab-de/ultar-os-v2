@@ -263,7 +263,8 @@ fn a_public_address_at_home_has_a_gate_of_its_own() {
     let house = House::new();
     house.leads("router.example", ROUTER6);
     house.leads("store.example", STORE6);
-    assert_eq!(leads(&*house, "router.example"), Leads::Home(ROUTER6.into()));
+    let found = leads(&*house, "router.example");
+    assert_eq!(found, Leads::Home(ROUTER6.into()));
     assert_eq!(leads(&*house, "2001:db8:77::9"), Leads::Here);
     assert_eq!(leads(&*house, "2001:db8:78::1"), Leads::Elsewhere);
     for no in [SELF6, FAR6] {
