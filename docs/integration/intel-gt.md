@@ -153,7 +153,9 @@ for G4: `include/uapi/drm/xe_drm.h`; register and command layouts: Mesa `src/int
    the PPGTT entries are written; unmap and `VM_DESTROY` remove it after the GPU's TLB invalidation
    (`PPGTT::mapped` names every page of an address space once). An IOTLB invalidation the VT-d unit does not confirm
    makes unmap fail with `EBUSY` and turns off bus mastering of the GPU until the next start. Framebuffer pages in
-   stolen memory (GGTT bit 1) are offsets, not RAM, and are never treated as program memory (`gt_userptr.rs`).
+   stolen memory (GGTT bit 1) are offsets, not RAM: they are bound with the mark `ppgtt::DEVICE_MEMORY` (bit 11 of the
+   entry), never enter the domain and are never reported as memory of an address space (`gt_userptr.rs`, `gt_vm.rs`;
+   until 2026-12-25 such a binding was refused, and with it every GPU copy to the screen on bare metal).
    Built and host-tested (142 tests); not run on the Beelink yet (`TREIBER-STAND.md` B14).
 
 ## Verification
