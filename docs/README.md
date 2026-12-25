@@ -167,7 +167,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 | Starter, Store, Apps | `ultar-launcher.md`, `ultar-store.md`, `file-picker.md`, `ultar-files.md`, `ultar-editor.md`, `ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`, `ultar-images.md`, `ultar-media.md`, `ultar-disks.md`, `ultar-tasks.md`, `volumes-format.md`, `kamera-app.md`, `ultar-phone.md`, `ultar-terminal.md`, `remote-view.md` |
 | Browser | `ultar-web.md`, `wpe-engine.md` (Servo am 21.12.2026 entfernt: `legacy/servo-engine.md`, `servo-cell.md`, `servo-bundle.md`) |
 | Fremd-Apps | `ultar-foreign.md` |
-| Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-modeld.md` (Modellpakete einrichten), `ultar-llm-cloud.md`, `ultar-prueffreigabe.md` (Tor des Prüfmodus), `ultar-infer.md`, `texterkennung.md`, `ultar-codewerk.md` (Code-Werkstatt: programmierte Apps W3, Windows-Nachbau W5) |
+| Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-modeld.md` (Modellpakete einrichten), `ultar-llm-cloud.md`, `ultar-prueffreigabe.md` (Prüfmodus für eigene Anwendungen: Tor, Dienst, Zelle), `ultar-infer.md`, `texterkennung.md`, `ultar-codewerk.md` (Code-Werkstatt: programmierte Apps W3, Windows-Nachbau W5) |
 | Verbund | `ultar-mesh.md`, `mesh-calls.md`, `mesh-clipboard.md`, `mesh-handoff.md` |
 | Installation, Release | `installer-boot.md`, `release.md`, `delivery.md` (Lieferung über GitHub Actions, AWS KMS und das Portal), `portal-publish.md`, `server-store-updates.md`, `ultar-check.md`, `ci.md` (Jobauswahl der CI) |
 | Sicherheit belegen | `angriffstest.md` (gleicher Angriff gegen Ultar und Ubuntu, Prompt für erlaubte Angriffstests, `security.txt`), `pruefpaket.md` (Prüfpaket für eine Prüfung von außen: Umfang, Bau- und Prüfweg, Restrisiken) |
