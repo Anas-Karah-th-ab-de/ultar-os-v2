@@ -6,7 +6,8 @@ use crate::config::Config;
 use crate::instances::tests::ended;
 use crate::platform::Platform;
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Arc};
+use std::sync::mpsc;
+use std::time::Instant;
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::notify::{PostReply, SERVICE};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
@@ -124,8 +125,13 @@ fn the_person_hears_once_which_file_lies_in_which_folder_when_the_program_has_en
     ended(&d.launcher, &key);
     let one = said("one", &["Brief an Oma.txt"]);
     assert_eq!(d.told(), [one, said("where", &["Büro", UNSAVED])]);
+    // (the end is heard on a thread of its own)
+    let until = Instant::now() + SOON;
+    while d.list().exists() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     assert!(!d.list().exists());
-    ended(&d.launcher, &key);
+    d.launcher.tell_unsaved(&key.0);
     d.silent();
     // several at once are one notification; what is no name is left out
     std::fs::write(d.list(), "a.txt\n\nb.txt\na.txt\n \n").unwrap();
