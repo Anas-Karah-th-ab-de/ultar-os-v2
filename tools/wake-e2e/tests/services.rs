@@ -302,7 +302,7 @@ fn the_drive_service_runs_while_a_drive_can_be_pulled_out() {
 /// Without a settings service it asked every two seconds, for ever, and never went to rest.
 #[test]
 fn the_drive_service_rests_where_nobody_answers_for_the_settings() {
-    let mut world = World::new("volumed-alone", "system.volumed", &["system.shell"]);
+    let mut world = World::new("volumed", "system.volumed", &["system.shell"]);
     let root = world.dir.join("root");
     mounts(&root, &[]);
     let bus = world.socket("system.volumed");
