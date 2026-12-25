@@ -10,6 +10,7 @@
 //! * input: a reader that falls behind more than the ring loses the oldest part, never the newest.
 
 use super::{r32, r8, w16, w32, w8, wait, Hda, FORMAT};
+use ultar_ringe::richtung::Dirs;
 
 /// Bytes of one ring.
 pub(super) const RING: usize = 16 * 4096;
@@ -189,12 +190,14 @@ impl Ring {
 }
 
 impl Hda {
-    /// Starts both streams (the input only if the codec has a way from a microphone or line in).
-    pub(super) fn pcm_start(&mut self) {
-        let _ = self.cmd(self.dac, 0x2_0000 | FORMAT as u32);
-        let _ = self.cmd(self.dac, 0x7_0600 | (TAG_OUT as u32) << 4);
-        self.out.start(TAG_OUT);
-        if let Some(adc) = self.adc {
+    /// Starts the streams of `dirs` (the input only if the codec has a way from a microphone or line in).
+    pub(super) fn pcm_start(&mut self, dirs: Dirs) {
+        if dirs.plays() {
+            let _ = self.cmd(self.dac, 0x2_0000 | FORMAT as u32);
+            let _ = self.cmd(self.dac, 0x7_0600 | (TAG_OUT as u32) << 4);
+            self.out.start(TAG_OUT);
+        }
+        if let Some(adc) = self.adc.filter(|_| dirs.records()) {
             let _ = self.cmd(adc, 0x2_0000 | FORMAT as u32);
             let _ = self.cmd(adc, 0x7_0600 | (TAG_IN as u32) << 4);
             if let Some(r) = self.inn.as_mut() {
@@ -203,10 +206,12 @@ impl Hda {
         }
     }
 
-    /// Stops both streams.
-    pub(super) fn pcm_stop(&self) {
-        self.out.stop();
-        if let Some(r) = self.inn.as_ref() {
+    /// Stops the streams of `dirs`.
+    pub(super) fn pcm_stop(&self, dirs: Dirs) {
+        if dirs.plays() {
+            self.out.stop();
+        }
+        if let Some(r) = self.inn.as_ref().filter(|_| dirs.records()) {
             r.stop();
         }
     }

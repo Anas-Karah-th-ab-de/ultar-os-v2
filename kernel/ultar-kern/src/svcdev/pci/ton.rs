@@ -8,8 +8,8 @@
 //! same hub stayed without a driver. The node with its rights, its single opener and its format
 //! (48 kHz, 16 bit, stereo interleaved, little endian).
 //!
-//! The process announces the card (`UPCI_SND_ATTACH`), asks whether a program holds the streams
-//! (`UPCI_SND_STATE`), fetches what that program wrote (`UPCI_SND_FETCH`) into its device's
+//! The process announces the card (`UPCI_SND_ATTACH`), asks which directions programs hold
+//! (`UPCI_SND_STATE`: it runs those and no other, a microphone nobody listens to is off), fetches what that program wrote (`UPCI_SND_FETCH`) into its device's
 //! output ring and hands over what the card recorded (`UPCI_SND_DELIVER`). Bit 62 of the handle's
 //! `read` mask says that something changed for the process: a program opened or closed the node,
 //! or wrote sound.
@@ -33,8 +33,9 @@ use alloc::collections::VecDeque;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use spin::Mutex;
+use ultar_ringe::richtung::Dirs;
 
 /// Announce the card; argument bit 0: it records (a way from a microphone or line in).
 pub const UPCI_SND_ATTACH: u64 = 0x5550_430c;
@@ -43,7 +44,7 @@ pub const UPCI_SND_ATTACH: u64 = 0x5550_430c;
 pub const UPCI_SND_FETCH: u64 = 0x5550_430d;
 /// Hand over recorded sound; argument `buffer | length << 48` (whole frames). Returns the length.
 pub const UPCI_SND_DELIVER: u64 = 0x5550_430e;
-/// Returns bit 0 set while a program holds the streams (the process runs them only then).
+/// Returns the directions programs hold ([`Dirs::bits`]: 1 plays, 2 records); the process runs them only then.
 pub const UPCI_SND_STATE: u64 = 0x5550_430f;
 /// The card of this handle is gone (a USB sound card unplugged): its node goes.
 pub const UPCI_SND_DETACH: u64 = 0x5550_4316;
@@ -94,8 +95,8 @@ struct Card {
     records: AtomicBool,
     /// It plays (a USB card that only records takes what is written and plays nothing).
     plays: AtomicBool,
-    /// A program holds `/dev/ultar/pcm`.
-    open: AtomicBool,
+    /// The directions programs hold of its node ([`Dirs::bits`]).
+    open: AtomicU8,
     out: Mutex<VecDeque<u8>>,
     inn: Mutex<VecDeque<u8>>,
     /// Where the process said its card is, and when (`uptime_ns`; 0: never). Locked after `out`/`inn`.
@@ -107,6 +108,28 @@ struct Card {
 }
 
 impl Card {
+    /// The directions programs hold.
+    fn held(&self) -> Dirs {
+        Dirs::from_bits(self.open.load(Ordering::Acquire))
+    }
+
+    /// Nothing waits any more in the queues of `dirs`, and their places count from the start.
+    fn empty(&self, dirs: Dirs) {
+        if dirs.plays() {
+            self.out.lock().clear();
+        }
+        if dirs.records() {
+            self.inn.lock().clear();
+        }
+        let mut place = self.place.lock();
+        if dirs.plays() {
+            (place.1.written, place.1.played) = (0, 0);
+        }
+        if dirs.records() {
+            (place.1.recorded, place.1.read) = (0, 0);
+        }
+    }
+
     /// Tells the driver process that something changed.
     fn nudge(&self) {
         let h = self.holder.load(Ordering::Acquire);
@@ -136,28 +159,31 @@ pub fn usb_plays(index: usize) -> Option<bool> {
     card(USB + index).map(|c| c.plays.load(Ordering::Relaxed))
 }
 
-/// Opens the streams of card `i` for one program.
-pub fn open(i: usize) -> Result<(), Refused> {
+/// Opens the streams `dirs` of card `i` for one program.
+pub fn open(i: usize, dirs: Dirs) -> Result<(), Refused> {
     let c = card(i).ok_or(Refused::Gone)?;
     if c.holder.load(Ordering::Acquire) == 0 {
         return Err(Refused::Gone);
     }
-    if c.open.swap(true, Ordering::AcqRel) {
-        return Err(Refused::Busy);
+    let take = |held| {
+        let mut held = Dirs::from_bits(held);
+        held.take(dirs).then_some(held.bits())
+    };
+    let before = c.open.fetch_update(Ordering::AcqRel, Ordering::Acquire, take).map_err(|_| Refused::Busy)?;
+    c.empty(dirs);
+    if before == 0 {
+        // nothing ran: what its process said is old
+        c.place.lock().0 = 0;
     }
-    c.out.lock().clear();
-    c.inn.lock().clear();
-    *c.place.lock() = (0, Position::default());
     c.nudge();
     Ok(())
 }
 
-/// The program let go: the process stops the streams.
-pub fn close(i: usize) {
+/// The program let go: the process stops the streams of its directions.
+pub fn close(i: usize, dirs: Dirs) {
     if let Some(c) = card(i) {
-        c.open.store(false, Ordering::Release);
-        c.out.lock().clear();
-        c.inn.lock().clear();
+        c.open.fetch_and(!dirs.bits(), Ordering::AcqRel);
+        c.empty(dirs);
         c.nudge();
     }
 }
@@ -200,12 +226,13 @@ pub fn position(i: usize) -> Option<Position> {
     }
     let ns = crate::arch::uptime_ns().saturating_sub(at).min(STALE_NS);
     let since = ns * 48 / 1_000_000;
-    if c.plays.load(Ordering::Relaxed) {
+    let held = c.held();
+    if held.plays() && c.plays.load(Ordering::Relaxed) {
         p.played += since;
         // (the card goes on with silence: what is written next comes after it)
         p.written = p.written.max(p.played) + out.len() as u64 / 4;
     }
-    if c.records.load(Ordering::Relaxed) {
+    if held.records() && c.records.load(Ordering::Relaxed) {
         // a card records in steps: what was handed over since it was asked is recorded, whatever the clock says
         p.recorded = (p.recorded + since).max(p.read);
         p.read = p.read.saturating_sub(inn.len() as u64 / 4);
@@ -264,7 +291,7 @@ fn claim_card(i: usize, addr: u16, local: u8, b: &Bound) -> Option<Arc<Card>> {
                 holder: AtomicUsize::new(0),
                 records: AtomicBool::new(false),
                 plays: AtomicBool::new(true),
-                open: AtomicBool::new(false),
+                open: AtomicU8::new(0),
                 out: Mutex::new(VecDeque::new()),
                 inn: Mutex::new(VecDeque::new()),
                 place: Mutex::new((0, Position::default())),
@@ -327,7 +354,7 @@ fn attach(b: &Bound, arg: u64, local: u8) -> i64 {
     c.plays.store(arg & ATTACH_NO_OUTPUT == 0, Ordering::Relaxed);
     announce(b, i, arg);
     // a program that held the node across a restart: the new process starts the streams
-    if c.open.load(Ordering::Acquire) {
+    if c.held().any() {
         c.nudge();
     }
     // the node's number (`pcm-usb<N>`) for the process's log; the sound node itself: 0
@@ -367,7 +394,7 @@ fn deliver(c: &Card, arg: u64) -> i64 {
         return -EINVAL;
     }
     let Some(data) = with(|p| proc::read_user(p.space(), buf, len)).flatten() else { return -EFAULT };
-    if !c.open.load(Ordering::Acquire) {
+    if !c.held().records() {
         return len as i64;
     }
     let mut q = c.inn.lock();
@@ -420,7 +447,7 @@ pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
             proc::device_wake();
             0
         }
-        _ => c.open.load(Ordering::Acquire) as i64,
+        _ => i64::from(c.held().bits()),
     })
 }
 
@@ -441,10 +468,11 @@ pub fn detach(slot: usize) {
 pub fn text(out: &mut String) {
     use core::fmt::Write;
     for c in (0..CARDS.len()).filter_map(card) {
-        let state = match (c.holder.load(Ordering::Acquire) != 0, c.open.load(Ordering::Acquire)) {
-            (false, _) => "ohne-treiber",
-            (true, true) => "spielt",
-            (true, false) => "bereit",
+        let state = match (c.holder.load(Ordering::Acquire), c.held()) {
+            (0, _) => "ohne-treiber",
+            (_, d) if d.plays() => "spielt",
+            (_, d) if d.records() => "nimmt-auf",
+            _ => "bereit",
         };
         let _ = writeln!(
             out,

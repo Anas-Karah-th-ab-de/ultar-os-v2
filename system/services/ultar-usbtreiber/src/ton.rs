@@ -8,9 +8,10 @@
 //!
 //! * Plugged in: the descriptors are read (`ultar_uac::desc`), a class 2.0 card is asked for the
 //!   rates of its clocks (RANGE, `ultar_uac::v2`), and the card is announced.
-//! * While a program holds the node: the isochronous endpoints are configured, the alternate
-//!   settings selected, the rate set where the card has a control for it, and [`TDS`] transfers
-//!   per direction stay queued. Without sound to play a packet carries silence.
+//! * While a program holds a direction of the node (it plays, it records): that isochronous
+//!   endpoint is configured, its alternate setting selected, the rate set where the card has a
+//!   control for it, and [`TDS`] transfers stay queued. Without sound to play a packet carries
+//!   silence. A direction nobody holds is off: no microphone runs for nobody.
 //! * Playing: what the program wrote is fetched (48 kHz stereo), converted to the card's rate and
 //!   format and waits for its packets, at most [`AHEAD_MS`] ahead.
 //! * Recording: every packet is converted to 48 kHz stereo and handed to the kernel once per turn
@@ -24,7 +25,7 @@ use crate::ton_rueck::{Fb, FB_SLOT, FB_TDS};
 use crate::xhci::Controller;
 use std::collections::VecDeque;
 use std::io;
-use ultar_hal_pci::MAX_SOUND_IO;
+use ultar_hal_pci::{Held, MAX_SOUND_IO};
 use ultar_uac::conv::{self, Resampler};
 use ultar_uac::desc::{self, Choice, Layout};
 use ultar_uac::pace::{interval_us, Pacer};
@@ -216,8 +217,8 @@ pub(crate) struct Sound {
     record: Option<Dir>,
     /// Recorded sound not yet handed to the kernel.
     recorded: Vec<u8>,
-    /// Starting failed while the node is open: not tried again before it is closed.
-    refused: bool,
+    /// Directions whose start failed while they are held: not tried again before they are let go.
+    refused: Held,
 }
 
 impl Sound {
@@ -338,7 +339,7 @@ impl Usb<'_> {
             play: None,
             record: None,
             recorded: Vec::new(),
-            refused: false,
+            refused: Held::default(),
         });
         Some(format!(
             "tonkarte {node} (ausgabe {plays} hz, eingabe {records} hz, 0: keine)"
@@ -367,18 +368,25 @@ impl Usb<'_> {
         else {
             return;
         };
-        let want = self.c.dev.snd_open_n(no).unwrap_or(false);
-        let (running, refused) = match self.devs[i].sound.as_ref() {
-            Some(s) => (s.running(), s.refused),
-            None => return,
+        let held = self.c.dev.snd_held_n(no).unwrap_or_default();
+        let Some(s) = self.devs[i].sound.as_mut() else {
+            return;
         };
-        if want != running && !(want && refused) {
+        s.refused.plays &= held.plays;
+        s.refused.records &= held.records;
+        // a direction the card does not have, or that did not start, is none to run
+        let want = Held {
+            plays: held.plays && s.layout.play.is_some() && !s.refused.plays,
+            records: held.records && s.layout.record.is_some() && !s.refused.records,
+        };
+        let runs = Held {
+            plays: s.play.is_some(),
+            records: s.record.is_some(),
+        };
+        if want != runs {
             let mut d = self.devs.swap_remove(i);
-            if want {
-                self.sound_start(&mut d);
-            } else {
-                self.sound_stop(&mut d);
-            }
+            self.sound_stop(&mut d, runs, want);
+            self.sound_start(&mut d, runs, want);
             self.devs.push(d);
             // what came for its other endpoints meanwhile goes where it belongs
             let devs = &self.devs;
@@ -389,33 +397,31 @@ impl Usb<'_> {
             .iter_mut()
             .find_map(|d| d.sound.as_mut().filter(|s| s.no == no))
         {
-            if !want {
-                s.refused = false;
-            }
             s.pump(&self.c);
         }
     }
 
-    fn sound_start(&mut self, d: &mut UsbDevice) {
+    /// Starts the directions of `want` that do not run yet.
+    fn sound_start(&mut self, d: &mut UsbDevice, runs: Held, want: Held) {
         let Some(layout) = d.sound.as_ref().map(|s| s.layout.clone()) else {
             return;
         };
-        let mut start = |ch: &Option<Choice>, what: &str| {
-            let dir = self.sound_dir(d, ch.as_ref()?);
+        let mut start = |wanted: bool, ch: &Option<Choice>, what: &str| {
+            let dir = self.sound_dir(d, ch.as_ref().filter(|_| wanted)?);
             dir.map_err(|e| ultar_hal_pci::meldung!("usbtreiber: tonkarte: {what}: {e}"))
                 .ok()
         };
-        let mut play = start(&layout.play, "ausgabe");
-        let mut record = start(&layout.record, "eingabe");
+        let (plays, records) = (want.plays && !runs.plays, want.records && !runs.records);
+        let mut play = start(plays, &layout.play, "ausgabe");
+        let mut record = start(records, &layout.record, "eingabe");
         let Some(s) = d.sound.as_mut() else { return };
-        if play.is_none() && record.is_none() {
-            s.refused = true;
-            return;
-        }
+        s.refused.plays |= plays && play.is_none();
+        s.refused.records |= records && record.is_none();
         if let Some(p) = play.as_mut() {
             p.feed(&self.c, s.no);
         }
-        for dir in play.iter_mut().chain(record.iter_mut()) {
+        let started = [(play.as_mut(), "ausgabe"), (record.as_mut(), "eingabe")];
+        for (dir, what) in started.into_iter().filter_map(|(d, w)| d.map(|d| (d, w))) {
             for i in 0..dir.tds {
                 dir.arm(&self.c, i);
             }
@@ -424,14 +430,16 @@ impl Usb<'_> {
                 (0..FB_TDS).for_each(|i| fb.arm(&self.c, i));
                 self.c.doorbell(d.slot, fb.dci);
             }
+            let rate = dir.choice.rate;
+            ultar_hal_pci::meldung!("usbtreiber: tonkarte laeuft: {what} {rate} hz");
         }
-        let rate = |x: &Option<Dir>| x.as_ref().map_or(0, |x| x.choice.rate);
-        ultar_hal_pci::meldung!(
-            "usbtreiber: tonkarte laeuft: ausgabe {} hz, eingabe {} hz (0: keine)",
-            rate(&play),
-            rate(&record)
-        );
-        (s.play, s.record) = (play, record);
+        if plays {
+            s.play = play;
+        }
+        if records {
+            s.record = record;
+            s.recorded.clear();
+        }
     }
 
     /// Configures the endpoint of one direction, selects its alternate setting and sets its rate.
@@ -489,12 +497,12 @@ impl Usb<'_> {
         Ok(dir)
     }
 
-    fn sound_stop(&mut self, d: &mut UsbDevice) {
+    /// Stops the running directions that are not in `want`.
+    fn sound_stop(&mut self, d: &mut UsbDevice, runs: Held, want: Held) {
         let Some(s) = d.sound.as_mut() else { return };
-        let dirs: Vec<Dir> = [s.play.take(), s.record.take()]
-            .into_iter()
-            .flatten()
-            .collect();
+        let play = s.play.take_if(|_| runs.plays && !want.plays);
+        let record = s.record.take_if(|_| runs.records && !want.records);
+        let dirs: Vec<Dir> = [play, record].into_iter().flatten().collect();
         for dir in dirs {
             ultar_hal_pci::meldung!(
                 "usbtreiber: tonkarte endpunkt {} steht: {} uebertragungen, {} verloren oder mit fehler, {} mit stille",

@@ -1,8 +1,11 @@
 //! The sound card as the engine sees it: 48 kHz, 16 bit, interleaved stereo, little
 //! endian, and never blocking.
 //!
+//! A card runs only what is used: the microphone while somebody hears it ([`Device::listen`]), the
+//! output until nobody has played anything for a while ([`Device::rest`]).
+//!
 //! * [`NodeDevice`]: the running streams of the Ultar kernel (`/dev/ultar/pcm`, kernel
-//!   right `sound`, one holder at a time: this service). It says where its sound is.
+//!   right `sound`, one holder of each direction: this service). It says where its sound is.
 //! * [`FileDevice`]: two plain files, one that everything played is appended to and one
 //!   that is read as the microphone (a regular file at its end reads nothing, like a
 //!   microphone that is quiet). For development and the process tests; no card needed.
@@ -12,7 +15,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use ultar_audio_stream::CARD_RATE;
 use ultar_hal_linux::sound::node::{self, Position};
 use ultar_hal_linux::sound::pcm::{Direction, Pcm};
@@ -21,6 +24,16 @@ use ultar_hal_linux::sound::pcm::{Direction, Pcm};
 const NONBLOCK: i32 = 0o4000;
 /// How often the second half of a cut frame is tried before the card counts as stuck.
 const FINISH_TRIES: usize = 64;
+
+/// The microphones somebody hears now; every other one is off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Listen {
+    /// The card's microphone, or the one of another card that records in its place
+    /// ([`SplitDevice`]).
+    pub main: bool,
+    /// The microphone of the card that plays ([`Device::read_own`]).
+    pub own: bool,
+}
 
 /// The card's two streams.
 pub trait Device: Send {
@@ -43,6 +56,22 @@ pub trait Device: Send {
     /// The same of the card that plays, with its own microphone.
     fn position_own(&mut self) -> Option<Position> {
         self.position()
+    }
+    /// Somebody hears the microphones `who`: those run, every other one is switched off, not only
+    /// unread. `Err`: one that is wanted does not start (it records nothing).
+    fn listen(&mut self, who: Listen) -> io::Result<()> {
+        let _ = who;
+        Ok(())
+    }
+    /// Nobody has played anything for a while: the output stops until the next write.
+    fn rest(&mut self) {}
+    /// The output is stopped, or never ran yet.
+    fn resting(&self) -> bool {
+        false
+    }
+    /// The card is there; asked while its output rests and no write would tell.
+    fn there(&self) -> bool {
+        true
     }
 }
 
@@ -103,36 +132,29 @@ fn read_frames(file: &mut File, carry: &mut Vec<u8>, out: &mut [i16]) -> io::Res
     Ok(whole / 2)
 }
 
-/// The kernel node.
+/// The kernel's node of a card. Its two directions are opened apart: the output with the first
+/// sound, the microphone while somebody hears it.
 pub struct NodeDevice {
-    file: File,
+    path: PathBuf,
+    play: Option<File>,
+    mic: Option<File>,
     rcarry: Vec<u8>,
 }
 
-impl NodeDevice {
-    /// Opens the node (`EBUSY` when another program holds it, `ENODEV` without a card).
-    pub fn open(path: &Path) -> io::Result<Self> {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .custom_flags(NONBLOCK)
-            .open(path)?;
-        Ok(Self {
-            file,
-            rcarry: Vec::new(),
-        })
-    }
+fn open_node(path: &Path, write: bool) -> io::Result<File> {
+    let mut how = OpenOptions::new();
+    how.read(!write).write(write).custom_flags(NONBLOCK);
+    how.open(path)
 }
 
 impl NodeDevice {
-    /// Opens a node only to record from it (a microphone beside the card that plays).
-    pub fn open_mic(path: &Path) -> io::Result<Self> {
-        let file = OpenOptions::new()
-            .read(true)
-            .custom_flags(NONBLOCK)
-            .open(path)?;
+    /// The card of the node `path`; nothing of it runs yet. `Err`: there is no such node.
+    pub fn open(path: &Path) -> io::Result<Self> {
+        std::fs::metadata(path)?;
         Ok(Self {
-            file,
+            path: path.to_path_buf(),
+            play: None,
+            mic: None,
             rcarry: Vec::new(),
         })
     }
@@ -161,28 +183,78 @@ impl Device for SplitDevice {
     }
 
     fn position(&mut self) -> Option<Position> {
-        let mut p = self.play.position()?;
-        let mic = self.mic.position()?;
-        (p.recorded, p.read) = (mic.recorded, mic.read);
-        Some(p)
+        self.mic.position()
     }
 
     fn position_own(&mut self) -> Option<Position> {
-        self.play.position()
+        self.play.position_own()
+    }
+
+    fn listen(&mut self, who: Listen) -> io::Result<()> {
+        let alone = |main| Listen { main, own: false };
+        let own = self.play.listen(alone(who.own));
+        self.mic.listen(alone(who.main)).and(own)
+    }
+
+    fn rest(&mut self) {
+        self.play.rest();
+    }
+
+    fn resting(&self) -> bool {
+        self.play.resting()
+    }
+
+    fn there(&self) -> bool {
+        self.play.there()
     }
 }
 
 impl Device for NodeDevice {
     fn write(&mut self, samples: &[i16]) -> io::Result<usize> {
-        write_frames(&mut self.file, samples)
+        let file = match &mut self.play {
+            Some(f) => f,
+            none => none.insert(open_node(&self.path, true)?),
+        };
+        write_frames(file, samples)
     }
 
     fn read(&mut self, out: &mut [i16]) -> io::Result<usize> {
-        read_frames(&mut self.file, &mut self.rcarry, out)
+        match &mut self.mic {
+            Some(f) => read_frames(f, &mut self.rcarry, out),
+            None => Ok(0),
+        }
     }
 
     fn position(&mut self) -> Option<Position> {
-        node::position(&self.file).ok()
+        node::position(self.mic.as_ref()?).ok()
+    }
+
+    fn position_own(&mut self) -> Option<Position> {
+        node::position(self.play.as_ref()?).ok()
+    }
+
+    fn listen(&mut self, who: Listen) -> io::Result<()> {
+        let on = who.main || who.own;
+        if on != self.mic.is_some() {
+            self.rcarry.clear();
+            self.mic = None;
+            if on {
+                self.mic = Some(open_node(&self.path, false)?);
+            }
+        }
+        Ok(())
+    }
+
+    fn rest(&mut self) {
+        self.play = None;
+    }
+
+    fn resting(&self) -> bool {
+        self.play.is_none()
+    }
+
+    fn there(&self) -> bool {
+        self.path.exists()
     }
 }
 
@@ -227,34 +299,42 @@ impl Device for FileDevice {
 
 /// The ALSA streams of a Linux card (`/dev/snd/pcmC<N>D<M>p` and `...c`).
 pub struct AlsaDevice {
-    play: Pcm,
+    paths: (PathBuf, Option<PathBuf>),
+    play: Option<Pcm>,
     capture: Option<Pcm>,
+    /// Under- and overruns of streams that were closed since.
+    before: (u64, u64),
 }
 
 impl AlsaDevice {
-    /// Opens the playback stream and, when `capture` is given, the capture stream (both
-    /// 48 kHz, stereo, 16 bit).
+    /// Opens the playback stream; the capture stream (`capture`, if the card has one) is opened
+    /// while somebody hears it (both 48 kHz, stereo, 16 bit).
     pub fn open(play: &Path, capture: Option<&Path>) -> io::Result<Self> {
         Ok(Self {
-            play: Pcm::open(play, Direction::Playback, CARD_RATE)?,
-            capture: capture
-                .map(|p| Pcm::open(p, Direction::Capture, CARD_RATE))
-                .transpose()?,
+            paths: (play.to_path_buf(), capture.map(Path::to_path_buf)),
+            play: Some(Pcm::open(play, Direction::Playback, CARD_RATE)?),
+            capture: None,
+            before: (0, 0),
         })
     }
 
     /// Under- and overruns recovered so far (playback, capture).
     pub fn xruns(&self) -> (u64, u64) {
+        let of = |p: &Option<Pcm>| p.as_ref().map_or(0, Pcm::xruns);
         (
-            self.play.xruns(),
-            self.capture.as_ref().map_or(0, Pcm::xruns),
+            self.before.0 + of(&self.play),
+            self.before.1 + of(&self.capture),
         )
     }
 }
 
 impl Device for AlsaDevice {
     fn write(&mut self, samples: &[i16]) -> io::Result<usize> {
-        self.play.write(samples)
+        let play = match &mut self.play {
+            Some(p) => p,
+            none => none.insert(Pcm::open(&self.paths.0, Direction::Playback, CARD_RATE)?),
+        };
+        play.write(samples)
     }
 
     fn read(&mut self, out: &mut [i16]) -> io::Result<usize> {
@@ -263,12 +343,38 @@ impl Device for AlsaDevice {
             None => Ok(0),
         }
     }
+
+    fn listen(&mut self, who: Listen) -> io::Result<()> {
+        let on = who.main || who.own;
+        let Some(path) = self.paths.1.as_ref().filter(|_| on) else {
+            self.before.1 = self.xruns().1;
+            self.capture = None;
+            return Ok(());
+        };
+        if self.capture.is_none() {
+            self.capture = Some(Pcm::open(path, Direction::Capture, CARD_RATE)?);
+        }
+        Ok(())
+    }
+
+    fn rest(&mut self) {
+        self.before.0 = self.xruns().0;
+        self.play = None;
+    }
+
+    fn resting(&self) -> bool {
+        self.play.is_none()
+    }
+
+    fn there(&self) -> bool {
+        self.paths.0.exists()
+    }
 }
 
 #[cfg(test)]
 pub mod fake {
     //! A card in memory for the engine tests.
-    use super::Device;
+    use super::{Device, Listen};
     use std::collections::VecDeque;
     use std::io;
     use std::sync::{Arc, Mutex};
@@ -284,6 +390,12 @@ pub mod fake {
         pub room: Option<usize>,
         /// The card is gone.
         pub gone: bool,
+        /// The microphones that run now, and how often one was switched on.
+        pub listens: Listen,
+        pub listened: u32,
+        /// The output is stopped, and how often it was.
+        pub rests: bool,
+        pub rested: u32,
     }
 
     /// The device end of a [`Card`].
@@ -303,6 +415,7 @@ pub mod fake {
             if c.gone {
                 return Err(io::Error::from(io::ErrorKind::BrokenPipe));
             }
+            c.rests = false;
             let take = c.room.map_or(samples.len(), |r| r.min(samples.len())) / 2 * 2;
             c.played.extend_from_slice(&samples[..take]);
             Ok(take)
@@ -314,10 +427,32 @@ pub mod fake {
                 return Err(io::Error::from(io::ErrorKind::BrokenPipe));
             }
             let n = (out.len() / 2 * 2).min(c.mic.len() / 2 * 2);
+            assert!(c.listens != Listen::default(), "read while it is off");
             for o in out.iter_mut().take(n) {
                 *o = c.mic.pop_front().unwrap_or(0);
             }
             Ok(n)
+        }
+
+        fn listen(&mut self, who: Listen) -> io::Result<()> {
+            let mut c = self.0.lock().unwrap();
+            c.listened += u32::from(c.listens == Listen::default() && who != c.listens);
+            c.listens = who;
+            Ok(())
+        }
+
+        fn rest(&mut self) {
+            let mut c = self.0.lock().unwrap();
+            c.rested += 1;
+            c.rests = true;
+        }
+
+        fn resting(&self) -> bool {
+            self.0.lock().unwrap().rests
+        }
+
+        fn there(&self) -> bool {
+            !self.0.lock().unwrap().gone
         }
     }
 }

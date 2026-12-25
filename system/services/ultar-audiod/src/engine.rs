@@ -49,6 +49,11 @@ const MAX_CONNS: usize = 32;
 const MAX_STEP_FRAMES: u64 = CARD_RATE as u64;
 /// How long a missing card waits before it is looked for again.
 pub const REOPEN: Duration = Duration::from_secs(2);
+/// How long the microphone stays on after the last one who heard it, so that whoever listens in
+/// pieces does not switch it on and off; the person's master switch turns it off at once.
+pub const LINGER: Duration = Duration::from_secs(1);
+/// Silence after which the output of a card stops until the next sound.
+pub const REST: Duration = Duration::from_secs(10);
 /// Samples of one chunk of the microphone for the bus (20 ms at 16 kHz).
 pub const CHUNK: usize = 320;
 
@@ -165,6 +170,10 @@ struct CardState {
     frac: f64,
     queue: play::Queue,
     fresh: bool,
+    /// When somebody heard the microphone last.
+    heard: Option<Instant>,
+    /// The microphone did not start: it is tried again then.
+    deaf: Option<Instant>,
 }
 
 struct EchoState {
@@ -238,6 +247,8 @@ impl Engine {
                 frac: 0.0,
                 queue: play::Queue::default(),
                 fresh: true,
+                heard: None,
+                deaf: None,
             },
             echo: EchoState::new(),
             outs: sides::Outs::default(),
@@ -299,8 +310,13 @@ impl Engine {
         self.card.device.is_some()
     }
 
-    /// Nothing connected and nothing playing: the loop may sleep longer.
+    /// Nothing connected and nothing playing, and the card stands still: the loop may sleep longer.
     pub fn idle(&self) -> bool {
+        self.quiet() && self.card.heard.is_none() && self.card.device.as_ref().is_none_or(|d| d.resting())
+    }
+
+    /// Nothing connected and nothing playing.
+    fn quiet(&self) -> bool {
         self.conns.is_empty()
             && self.mix.is_empty()
             && self.echo.bus_users.is_empty()
@@ -415,7 +431,19 @@ impl Engine {
     }
 
     fn maintain_card(&mut self, now: Instant) {
-        if self.card.device.is_some() || self.card.next_open.is_some_and(|t| now < t) {
+        if let Some(dev) = &self.card.device {
+            // no write tells while it rests: a card that was pulled out is noticed here
+            let due = self.card.next_open.is_none_or(|t| now >= t);
+            if !due || !dev.resting() {
+                return;
+            }
+            self.card.next_open = Some(now + REOPEN);
+            if dev.there() {
+                return;
+            }
+            self.reopen();
+        }
+        if self.card.next_open.is_some_and(|t| now < t) {
             return;
         }
         match (self.opener)(self.output.as_deref()) {
