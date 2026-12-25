@@ -100,7 +100,11 @@ answers). The build ends with an error when anything of it is left (`tools/vm/oh
 An update brings what **its** image holds: such a device needs its updates built with the same switch, from a channel
 of its own. "Off" in Settings › Mesh remains the ordinary way: the service is there and listens to nothing.
 Test: `tools/vm/test-ohne-verbund.sh` (lists, configuration, manifest), `ultar-settings` `tests/groups.rs`
-`an_image_without_the_mesh_offers_no_page_for_it`. No such image has been built or started yet.
+`an_image_without_the_mesh_offers_no_page_for_it`. Such an image is built and started by
+`tools/vm/abbild-ohne-verbund.sh`: the build itself with the switch, then the image in QEMU up to the desktop and
+Settings, whose window is read (no mesh page), and a look into the image (no program, no service file, no port rule).
+First green on server1 on 2026-12-25; since then a gate of `tools/kern-test/ci.sh` (`ABBILD-OHNE-VERBUND`, run
+`eingabe`) with a fault of its own in `gegenproben.toml`.
 
 ### The mesh key is bound to the device identity
 
@@ -243,7 +247,7 @@ over the bus (`src/file_gate.rs`; launcher side `ultar-launcher/src/handover.rs`
 |---|---|
 | Sending | **Only against a ticket** ("A file is sent only when the person chose it" below). The person chooses the file, the launcher opens it `O_RDONLY` – a regular file of one of the person's areas (not the trash), every folder on the way opened one name at a time with `O_NOFOLLOW`, at most 4 GiB – and answers with the descriptor and the name. Anything else: no file, the send ends as "nothing to send" |
 | Receiving | Only after the person accepted (unchanged): `launcher.file_receive { name, size }` makes a hidden part file in the **downloads** (`.ultar-part-<n>`, `O_CREAT \| O_EXCL`, mode 0660, the person's files group) and answers with a write-only descriptor and a ticket. The mesh writes the pieces and checks size and SHA-256 as before, then `launcher.file_keep { ticket, keep: true }`: the launcher checks the size again and gives the file a free name (`name`, `name (2).ext`, …) – it takes the name by making it (`O_EXCL`) and moves the part file onto its own empty file, so nothing is ever replaced and a link under that name is not followed. Then it moves into the folder the person chose (next row) – opened again at that moment one name at a time with `O_NOFOLLOW`; when that folder is not there (any more) or the file cannot move there, it stays in the downloads. The answer is its `files://…` URI, which is what is opened |
-| The folder for received files | Settings › Mesh, row "Folder for received files" (`docs/ui/mesh.md` §2.1): Change opens Files as the picker for a folder; its `files://` URI goes to `mesh.set_inbox { place }`, `mesh.inbox` reads it (contract `mesh_received.rs`). Taken is only a folder of the person's areas – `home`, `documents`, `downloads`, `media-pictures`, `media-music`, `media-videos`, `desktop`; never the trash or a drive, no `.`/`..`, no hidden name, no encoded `/`, no control character, at most 16 folders deep and 1024 bytes (`inbox_ok`); empty = the downloads (the default). The mesh keeps it in its state (`inbox-place`) and names it with each file (`launcher.file_receive { name, size, folder }`, version 2); the launcher checks it again (`inbox_folders`) and refuses anything else. The mesh itself still reaches no folder. Without `--files launcher` the mesh offers neither call (`UnknownMethod`) and Settings shows no row. Who may set it: whoever may call `mesh.*` (`app.settings`, `system.shell`) |
+| The folder for received files | Settings › Mesh, row "Folder for received files" (`docs/ui/mesh.md` §2.1): Change opens Files as the picker for a folder; its `files://` URI goes to `mesh.set_inbox { place }`, `mesh.inbox` reads it (contract `mesh_received.rs`). Taken is only a folder of the person's areas – `home`, `documents`, `downloads`, `media-pictures`, `media-music`, `media-videos`, `desktop`; never the trash or a drive, no `.`/`..`, no hidden name, no encoded `/`, no control character, at most 16 folders deep and 1024 bytes (`inbox_ok`); empty = the downloads (the default). The mesh keeps it in its state (`inbox-place`) and names it with each file (`launcher.file_receive { name, size, folder }`, version 2); since 2026-12-25 each person has their own choice (`people/<account>/inbox-place`, OFFEN-PLAN 1.6), a removed account's goes; the launcher checks it again (`inbox_folders`) and refuses anything else. The mesh itself still reaches no folder. Without `--files launcher` the mesh offers neither call (`UnknownMethod`) and Settings shows no row. Who may set it: whoever may call `mesh.*` (`app.settings`, `system.shell`) |
 | Ended early | Declined: nothing is made. Wrong hash, cancelled, silence, link down, the transfer dropped for any other reason: `file_keep { keep: false }` removes the part file. A mesh that starts sends `file_keep { ticket: FILE_KEEP_ALL (0), keep: false }`: the launcher removes every part file that caller still has open (a mesh that died while receiving leaves nothing behind; other callers' files stay; `keep: true` with ticket 0 is refused). A launcher that starts removes part files of its previous run; one nobody ended is removed after 24 hours |
 | Opened at the place | A file the launcher keeps opens at the place the sender named: the fragment of a `file://` or `files://` URI (`#line=…`, `?…`) is put on the kept `files://` URI (`handoff::kept_uri`; a URI that already names a place keeps its own) |
 | Large files | Up to 8 MiB a file is hashed in the service loop as before; a larger one in a thread of its own (`transfer::Prepared::Hashing`, read with `read_at`, stops when the offer is taken back). The offer goes out at the next tick after its hash is known (at most 10 minutes, `HASH_TIME`; a file that cannot be read fails the offer) |
@@ -310,12 +314,12 @@ Bus policy: `app.files` – `launcher.file_ticket`, `launcher.choice`, `mesh.sen
 "Continue on another device" for a document is the person's gesture on a file they already chose – it is
 open in the app. The mesh still names no file, and neither does the app:
 
-1. **The app offers** the saved file it shows: `launcher.file_offer` with its open descriptor as the proof
+1. **The app offers** what it shows: `launcher.file_offer` with its open descriptor as the proof
    (`docs/integration/file-picker.md`). The answer is an offer id; the app reports it as the
-   activity's file: `mesh.set_activity { app, title, uri, file: <offer> }`. `editor`, `doc`, `sheet`, `pdf`
-   do this (the editor reports an activity for the first time; `sheet` offers only while there are no
-   unsaved changes, the others offer the saved state). Files reports the folder it shows, without a file,
-   as before.
+   activity's file: `mesh.set_activity { activity { app, title, uri, file: <offer> }, window }`. `editor`, `doc`,
+   `sheet`, `pdf` and `media` do this through one building block, `ultar_pick::Continued`: the saved file, or – when
+   there are unsaved changes that rested for 1.5 s – a **draft** of them (below). Files reports the folder it shows
+   and the browser its page, both without a file.
 2. **The person hands over**: the shell (desktop and phone) and the helper's `continue_on` call
    `launcher.file_offer_arm` and then `mesh.handoff_send` as before.
 3. **The mesh** passes the activity's file to its gate, `launcher.file_send { ticket: <offer> }`. The
@@ -324,14 +328,33 @@ open in the app. The mesh still names no file, and neither does the app:
    a free name, opened with `launcher.start` in the same app or the opener.
 
 What the mesh can reach now: a file an app shows and offered, in the minute after the person's gesture, once.
-What an app can make travel: a file the person chose for it, never another. A place or a made-up id as the
-activity's file sends nothing (`NoActivity`), with or without the gesture.
+What an app can make travel: a file the person chose for it, one in an area its signed manifest gives it (the next
+song of an album: `FileOffer::place`, checked against the open descriptor), or its own draft – never another. A
+place or a made-up id as the activity's file sends nothing (`NoActivity`), with or without the gesture.
+
+**Unsaved changes travel as a draft** (OFFEN-PLAN 6.4, 2026-12-25). The app hands the launcher a sealed copy in
+memory of what a save would write (at most 32 MiB; `launcher.file_offer { draft: <name> }`); nothing of it is written
+on this device. When the person hands over, the draft goes like a file, marked as one (`Frame::Offer.draft`; a device
+with an older version ignores the mark and takes it as a file). The question on the other device says so ("Draft: the
+changes are not saved on … yet"), and only after "Accept" it is stored there, under a free name in the folder for
+received files. The file here stays as it was last saved, and the app here keeps its unsaved changes.
+
+**The window in front decides** (2026-12-25). Every window of an app is a program of its own; `window` names it (its
+process id) and the mesh keeps the last word of each (at most 8 per app). When the shell names the app and the title
+in front, the report whose title the window's title contains counts, else the newest one. Before, the last window that
+spoke won: with two PDF windows open, "continue" on the first handed over the second one's file. A program from
+another system (Ultar Office) can only say which file it opened, not where it shows it or when it closed it: it names
+no window, and its word counts only for a window whose title names the file.
+
+**The place** travels behind `#`: `#line=N` (editor), `#bN` (block of a document), `#sheet=…&cell=…` (workbook),
+`#page=N` (PDF), `#t=<second>` with `&since=<unix time>` while it plays (media: the other device counts on from there,
+so nothing has to be said while a film runs). The app there goes to it when it opens the file.
 
 ## Behaviour and limits
 
 ### Handoff, step by step
 
-1. An app (or the shell for it) reports what is in front: `mesh.set_activity { app, title, uri, file }`.
+1. An app (or the shell for it) reports what is in front: `mesh.set_activity { activity, window }`.
    An app may only speak for itself.
 2. The shell asks `mesh.handoff_targets` or sends at once with `mesh.handoff_send`.
 3. Stage per target: same app installed → `State` (the file travels if there is one, the place in it –
@@ -339,9 +362,11 @@ activity's file sends nothing (`NoActivity`), with or without the gesture.
    show its windows, a device with a screen → `RemoteView`.
 4. Receiver: right `Handoff` (plain file: `Files`) is checked first; without it the offer is declined
    without bothering the person. Then `mesh.handoff_incoming`.
-5. Accepted → pieces → verified file in the inbox → `launcher.start { app, uri }` (`File` stage: the
-   opener app, default `files`). `mesh.handoff_progress` on both devices: Asked → Accepted → Opened, or
-   Declined / Expired (60 s) / Failed.
+5. Accepted → pieces → verified file in the inbox → `launcher.start { app, uri }`, with the activation token of the
+   press on "Accept", so the window takes the keyboard. `File` stage: what the person went on with in an app this
+   device lacks opens in the app that opens such files here (`launcher.resolve`: a letter of the phone's word
+   processor in Ultar Office); a file sent as such is shown by the opener app (default `files`).
+   `mesh.handoff_progress` on both devices: Asked → Accepted → Opened, or Declined / Expired (60 s) / Failed.
 
 **The apps a device has** travel in its `hello`. Since 2026-12-24 the mesh asks its launcher while it is switched on
 (every 60 s, every 3 s while the launcher knows none) and tells the linked devices when the list changed
@@ -387,10 +412,11 @@ is "no". A lender with an older version still says "no" after 120 s. Test `tests
 
 ### What is open, per app
 
-- An app reports with `mesh.set_activity` what is open in it; the mesh remembers it per app (at most 16).
+- An app reports with `mesh.set_activity` what is open in it; the mesh remembers it per app (at most 16) and
+  window (at most 8 of an app).
 - The shell names the app in front with the same call (app and title). If that app reported something
-  itself, its report counts (place or file); otherwise the app is simply opened on the other device, if it
-  is installed there.
+  itself about that window, its report counts (place or file); otherwise the app is simply opened on the other
+  device, if it is installed there.
 - An activity is kept under the id the launcher knows (`launcher_id`: `org.ultar.files` → `files`). An app's
   bus name is the same id; only under it may it report.
 - In the contract (`messages/mesh.rs`): `Grant` (another name for `Right`, for surface code), `Peer::new`,
@@ -447,18 +473,19 @@ confirmation on the joining device.
   make a ticket for itself.
 * If the broker drops the launcher's answer (a policy without `pass_fd`), the hidden part file stays until the
   mesh's or the launcher's next start or 24 hours.
-* The phone shell sets its own activity (app and title, no file) right before it hands over
-  (`ultar-mobile/src/program/bus.rs`, as before): from the phone the app's offered file does not travel
-  until the phone shell passes the app's activity on. Not changed here.
-* Ultar Office reports nothing itself (6.4); the browser does since 2026-12-23 (`ultar-web.md`). The receiving
-  dialog is built (boards MeshIncoming, CompactMeshIncoming; `dialog/handoff.rs` of the desktop and the phone).
-* Unsaved changes do not travel (`editor`, `doc`, `pdf` offer the saved file; `sheet` offers nothing
-  while there are changes).
+* The phone shell names its app in front right before it hands over, as the desktop does; what the app itself
+  reported counts, so its file and its draft travel from the phone too (`ultar-mobile/tests/handoff_flow.rs`).
+* Ultar Office says nothing itself: its starter and its file window tell the mesh which document it opens or saves
+  and offer the file (`ultar_pick::opened`, `external/ibis-office/README.md`, "Continue on another device"). Its
+  unsaved changes and the place in the document stay on the device – the program gives them to nobody. The browser
+  reports its page since 2026-12-23 (`ultar-web.md`).
+* A draft is what a save would write. A workbook or document whose format cannot be written, and one of more than
+  32 MiB, has none: then the saved file goes, as it is.
 * The gesture arms the next offer the mesh redeems, whichever app made it; the mesh redeems the one of the
   activity in front. An offer stays until the launcher restarts (it is a place, no open file).
-* The place in the file: `doc` reports the block, `sheet` sheet and cell, `pdf` the page, the editor since 2026-12-24
-  the line (`files:///#line=N`, said when the caret stayed 0.7 s in it; `ultar-editor` `src/place.rs`,
-  `tests/continue_at.rs`). Before that the editor would not even have opened a file with a place behind its name.
+* The place in the file is said when the person stayed 0.7 s at it. Until 2026-12-24 the editor would not have opened
+  a file with a place behind its name, until 2026-12-25 the word processor would not: `#b12` counted as part of the
+  name, so a document that was handed over did not open at all.
 * An app asks the launcher on its window's thread when it shows another file (at most 300 ms).
 - A speaker or TV is found and paired but has nothing it can be handed. Remote view:
   `docs/integration/remote-view.md` (whether `Config::remote_view` is still off: unchecked at 4eee87dd).
@@ -543,9 +570,12 @@ a folder, a device; a named place or a made-up id as the activity's file). `carg
 -p ultar-desktop -p ultar-agentd`: green.
 - Surfaces, 2026-12-10 (Linux): `ultar-verbund` 4; shell `ultar-desktop` `tests/mesh.rs` 3 and `mesh_clicks.rs` 7;
   Settings `tests/mesh.rs` 11; phone `ultar-mobile` `mesh_e2e` 1, `clicks` 17, `handoff_flow` 1, `dialog_clicks` 5,
-  `mesh_conformance` 3 – all green. `tools/verbund-chaos` (v1) did not run then (no `ip`);
-  2026-12-24 on a Linux machine as root 13 of 17: the four that need account and relay fail, because the server asks
-  for the binding v1 does not send (`tools/verbund-chaos/ERGEBNIS.md`).
+  `mesh_conformance` 3 – all green.
+- Under faults (OFFEN-PLAN 11.16): `tools/verbund-chaos/chaos.sh` drives today's mesh since 2026-12-24 – five devices
+  in network spaces of their own (four at home, one away), each with the program `ultar-mesh` and a bus with the
+  image's rules, and the real account server with its relay. Distributed jobs are computed while devices are killed,
+  a cable is pulled, the relay dies, lines lose and corrupt packets, devices are switched off; pairing, rights and
+  attacks besides. Results by date: `tools/verbund-chaos/ERGEBNIS.md`.
 
 Counter-checks (each fault built in, the named test red, then taken back):
 
@@ -614,9 +644,8 @@ Not run: Files, helper, shells and apps together as processes; two real devices.
 - see OFFEN-PLAN 6.1c – launcher and mesh together as real services on the device (Linux: `tests/real_launcher/`).
 - see OFFEN-PLAN 6.2 – two real devices.
 - see OFFEN-PLAN 6.3a–6.3e – roll out the statement on the real server; freshness; relay state in Settings.
-- see OFFEN-PLAN 6.4 – "continue there": Ultar Office, unsaved changes, the place in the file (the dialog is built, the browser reports).
+- see OFFEN-PLAN 6.4 – "continue there" on two devices (Linux: two services, the launcher's code, the apps).
 - see OFFEN-PLAN 6.5a–6.5c – `jobs` in parallel and a lent job on the device; nothing is lent in the image.
-- see OFFEN-PLAN 6.6 – no image was built with `OHNE_VERBUND=1` yet.
 - see OFFEN-PLAN 5.12.
 - see OFFEN-PLAN 6.13 – pairing by a QR code: remainders.
 - see OFFEN-PLAN Abschnitt D.

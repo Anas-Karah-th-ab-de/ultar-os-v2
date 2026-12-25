@@ -73,6 +73,17 @@ impl Launcher {
         }
     }
 
+    /// The data directory of `app` when it is installed, does not run now and has a cache.
+    pub(crate) fn resting_data(&self, app: &str) -> Option<Root> {
+        let id = app_id(app).ok()?;
+        let data_root = {
+            let core = lock(&self.core);
+            let rests = core.store.state.get(&id).is_some() && !core.live(&id);
+            rests.then(|| core.config.paths.data_root.clone())?
+        };
+        Root::open(&data_root.join(id.as_str())).filter(|root| root.holds_dir(FOLDER))
+    }
+
     /// Empties the caches of `apps`; an app that runs, is not installed or has none is passed
     /// over. Too many or an invalid app id frees nothing.
     pub fn cache_free(&self, apps: &[String]) -> Result<FreeReply, LaunchError> {
@@ -85,13 +96,7 @@ impl Launcher {
             .collect::<Result<_, _>>()?;
         let mut reply = FreeReply::default();
         for id in &apps {
-            let data_root = {
-                let core = lock(&self.core);
-                let rests = core.store.state.get(id).is_some() && !core.live(id);
-                rests.then(|| core.config.paths.data_root.clone())
-            };
-            let root = data_root.and_then(|root| Root::open(&root.join(id.as_str())));
-            let Some(root) = root.filter(|root| root.holds_dir(FOLDER)) else {
+            let Some(root) = self.resting_data(id.as_str()) else {
                 continue;
             };
             let mut removal = Removal::within(&root, MAX_REMOVED);

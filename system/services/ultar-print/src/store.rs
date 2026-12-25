@@ -69,6 +69,21 @@ impl From<OldBook> for Book {
     }
 }
 
+/// The printer used last (`None`: none yet).
+pub fn last(dir: &Path) -> Option<u32> {
+    store::load(&last_file(dir)).ok()
+}
+
+/// Notes that the printer `id` took a job.
+pub fn used(dir: &Path, id: u32) {
+    // not kept: the next dialog starts with the first printer
+    let _ = store::save(&last_file(dir), &id);
+}
+
+fn last_file(dir: &Path) -> PathBuf {
+    dir.join("last.state")
+}
+
 impl Book {
     /// The book of `dir` (empty when there is none or it is damaged).
     pub fn load(dir: &Path) -> Book {

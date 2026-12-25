@@ -38,6 +38,7 @@
 pub mod appid;
 pub mod areas;
 pub mod atomic;
+pub mod autoclean;
 pub mod busnames;
 pub mod caches;
 mod callerpath;

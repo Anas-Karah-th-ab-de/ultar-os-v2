@@ -162,6 +162,29 @@ fn media_subtitles_lists_the_tracks_and_media_subtitle_track_chooses_one() {
     assert_eq!(seek(&mut app), None, "off");
 }
 
+/// `accessibility.captions` off: no track by itself – not of the first video, not of the next –
+/// and the menu still shows one.
+#[test]
+fn without_captions_a_video_starts_without_subtitles() {
+    let root = Root::new();
+    let film = mp4_file_with_text(50, &[(0, 900, "inside")]);
+    for name in ["a.mp4", "b.mp4"] {
+        std::fs::write(root.folder().join(name), &film).unwrap();
+    }
+    let mut app = open(&root, "a.mp4", Lang::De);
+    assert_eq!(app.track(), Some(0), "shown by itself");
+    app.hide_captions().unwrap();
+    assert_eq!((app.track(), app.tracks().len()), (None, 1));
+    press(&mut app, Command::Next);
+    assert!(until(&mut app, |a| a.status() == Some(Status::Playing)));
+    assert_eq!((app.track(), app.tracks().len()), (None, 1));
+    assert_eq!(app.subtitle(), None);
+    let menu = app.button(Command::Subtitles).unwrap();
+    press(&mut app, Command::Subtitles);
+    act(&mut app, menu, ActionKind::MenuChosen(10));
+    assert_eq!(app.track(), Some(0), "chosen in the menu");
+}
+
 #[test]
 fn media_fullscreen_asks_for_full_screen_and_esc_leaves_it() {
     let root = Root::new();

@@ -11,7 +11,7 @@ des Helfers an den gewählten Anbieter weiter.
 ## Aufbau
 
 Crate `system/services/ultar-llm-cloud`; Dienstdatei `rootfs/etc/ultar/services/llmcloud.toml` (Benutzer 837,
-Start bei Bedarf: `wake = ["call:llmcloud", "topic:session.state"]`, `idle_stop = 120`).
+Start bei Bedarf: `wake = ["call:llmcloud", "topic:session.state", "topic:account.removed"]`, `idle_stop = 120`).
 
 ### Vertrag (`ultar_bus::messages::llm_cloud`)
 
@@ -37,7 +37,8 @@ der Person, die ihn eingetragen hat – sie bezahlt ihn, und ihre Worte gehen an
 Dienst folgt `session.state`: für die nächste Person ist kein Schlüssel da (`configured = false`), nichts verlässt das
 Gerät; was die vorige noch gefragt hatte, endet, und Antworten auf ihre Prüfung zählen nicht mehr. Der Wechsel weckt
 den ruhenden Dienst, damit `llmcloud.state` stimmt. Die erste Person vorn übernimmt den bisherigen Schlüssel. Der
-gekaufte Helfer-Schlüssel hängt am Konto des Geräts und gilt für alle. Test `tests/people.rs`.
+gekaufte Helfer-Schlüssel hängt am Konto des Geräts und gilt für alle. Wird ein Konto entfernt (`account.removed`),
+löscht der Dienst dessen Schlüssel, Wahl und Zähler. Test `tests/people.rs`.
 
 ### Anbieter (`src/provider.rs`)
 

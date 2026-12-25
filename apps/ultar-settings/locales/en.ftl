@@ -148,6 +148,14 @@ app.settings.apps.none = No apps installed
 app.settings.apps.no_permissions = Asks for no permissions
 app.settings.apps.permission.name = Permission {permission} of {app}
 app.settings.apps.grant_note = A permission is granted when the app asks for it, in the system dialog
+app.settings.apps.rest = Apps in the background
+app.settings.apps.rest.sub = An app without a window stands still until it is needed. One that wakes too often keeps running, and that costs power.
+app.settings.apps.rest.asleep = Stands still until it is needed
+app.settings.apps.rest.throttled = { $times ->
+    [one] Woke { $times } time and keeps running until you open it again
+   *[other] Woke { $times } times and keeps running until you open it again
+}
+app.settings.apps.rest.badge = Costs power
 app.settings.storage.title = Space used
 app.settings.storage.sub = How full this device and the connected drives are.
 app.settings.storage.none = The storage could not be measured
@@ -1439,3 +1447,32 @@ app.settings.notify.state.silent = Without sound
 app.settings.notify.state.no_banner = With sound, not shown on the screen
 app.settings.notify.state.list = Only in the list
 app.settings.notify.state.important = Important: shown during do not disturb as well
+# Sharing › Test your application (draft of wave 4, OFFEN-PLAN 5.16)
+app.settings.apptest.title = Test your application
+app.settings.apptest.sub = Looks at which ports of an application are open and what its pages give away.
+app.settings.apptest.open = Open the test mode
+app.settings.apptest.never = No test yet
+app.settings.apptest.asking = Waiting for the confirmation in the system dialog
+app.settings.apptest.asking.sub = No request goes out before that.
+app.settings.apptest.running = The test is running
+app.settings.apptest.count = {sent} of at most {most} requests · {found} findings
+app.settings.apptest.stop = Stop
+app.settings.apptest.own = Only for applications that are yours
+app.settings.apptest.own.sub = Or when the owner asked you to. Testing other people’s computers is a crime in many countries. An application on the internet has to show your code first.
+app.settings.apptest.new = New test
+app.settings.apptest.new.sub = An administrator confirms names, addresses, ports and limits. It only reads: no password is tried, nothing is changed.
+app.settings.apptest.address = Address of the application
+app.settings.apptest.ports = More ports (optional)
+app.settings.apptest.start = Test
+app.settings.apptest.last = Last test
+app.settings.apptest.nothing = Nothing found
+app.settings.apptest.nothing.sub = That does not mean it is safe: open ports and what the pages give away were looked at.
+app.settings.apptest.sent = {sent} requests, every decision written down
+app.settings.apptest.journal = Journal
+app.settings.apptest.journal.show = Show
+app.settings.apptest.journal.hide = Hide
+app.settings.apptest.weight.high = Urgent
+app.settings.apptest.weight.medium = Important
+app.settings.apptest.weight.low = Advisable
+app.settings.apptest.weight.info = Note
+app.settings.apptest.unavailable = This device has no test mode

@@ -10,8 +10,10 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::time::Duration;
 use ultar_bus::messages::print::{
-    AddOutcome, AddPrinter, Format, PrintJob, PrintOutcome, Printer, Printers, RemovePrinter,
+    AddOutcome, AddPrinter, Format, PrintDefaults, PrintJob, PrintOutcome, Printer, Printers,
+    RemovePrinter,
 };
+use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
 use ultar_bus::{BusError, Client, ErrorCode};
 use ultar_print::ipp;
 use ultar_svckit::testkit::WAIT;
@@ -145,4 +147,43 @@ fn other_apps_may_not_print_or_add_printers() {
         refused,
         Err(BusError::Remote(ErrorCode::PermissionDenied))
     ));
+}
+
+/// What the person set for printing (`printers.*`): the dialog starts with it, the printer hears
+/// the paper and the quality, and without a name the printer used last comes first.
+#[test]
+fn the_persons_wishes_reach_the_dialog_and_the_printer() {
+    let r = rig("printd-wishes");
+    r.world.serve("system.settingsd", "settings", |q| {
+        let _ = q.respond::<Get>(|get| {
+            let text = |t: &str| Some(SettingValue::Text(t.into()));
+            let value = match get.key.as_str() {
+                "printers.default" => text(""),
+                "printers.duplex" => text("long_edge"),
+                "printers.greyscale" => Some(SettingValue::Flag(true)),
+                "printers.paper" => text("letter"),
+                "printers.quality" => text("high"),
+                _ => None,
+            };
+            Ok(GetReply { value })
+        });
+    });
+    let (address, got) = printer();
+    let pdf = r.world.client("app.pdf");
+    let added = added_after_yes(&r, &pdf, &address, &got);
+    let wanted = PrintDefaults {
+        printer: None,
+        duplex: true,
+        short_edge: false,
+        greyscale: true,
+    };
+    assert_eq!(call(&pdf, &Printers).unwrap().defaults, wanted);
+    let sent = print(&pdf, &job(added.id), b"%PDF-1.7\n%%EOF\n");
+    assert_eq!(sent, PrintOutcome::Sent { job: 7 });
+    let (_, request, _) = got.recv_timeout(WAIT).unwrap();
+    let media = request.get("media").unwrap();
+    assert_eq!(media.strings().next(), Some("na_letter_8.5x11in"));
+    assert_eq!(request.get("print-quality").unwrap().values[0].1, [0, 0, 0, 5]);
+    let now = call(&pdf, &Printers).unwrap().defaults;
+    assert_eq!(now.printer, Some(added.id), "the one used last");
 }

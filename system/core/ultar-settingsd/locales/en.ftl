@@ -279,6 +279,7 @@ settings.region.format.date.choice.mdy = Month/day/year
 settings.region.format.date.choice.ymd = Year-month-day
 settings.region.format.numbers.label = Number format
 settings.region.format.numbers.desc = The sign that separates decimals
+settings.region.format.numbers.choice.language = As in the language
 settings.region.format.numbers.choice.point = Point (1,234.5)
 settings.region.format.numbers.choice.comma = Comma (1.234,5)
 settings.region.format.currency.label = Currency

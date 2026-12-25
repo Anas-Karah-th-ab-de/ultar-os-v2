@@ -37,6 +37,30 @@ pub struct Ipv4State {
     pub traffic: Option<(u64, u64)>,
     /// Its router is a way to the internet (`None`: the kernel does not say).
     pub way_out: Option<bool>,
+    /// What the devices behind it may use of this device's networks (`None`: the kernel does not
+    /// say, or cannot share).
+    pub share: Option<Share>,
+}
+
+/// Whether the devices behind an interface are guests that use this device's way out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Share {
+    /// They are none.
+    No,
+    /// They have the internet.
+    Internet,
+    /// The internet and the networks this device is in.
+    Lan,
+}
+
+impl Share {
+    fn word(self) -> &'static str {
+        match self {
+            Share::No => "aus",
+            Share::Internet => "an",
+            Share::Lan => "lan",
+        }
+    }
 }
 
 impl Ipv4State {
@@ -59,6 +83,10 @@ impl Ipv4State {
                 "metric" => s.metric = v.parse().ok(),
                 "metric_auto" => s.metric_auto = v == "1",
                 "internet" => s.way_out = Some(v == "an"),
+                "teilen" => {
+                    let all = [Share::No, Share::Internet, Share::Lan];
+                    s.share = all.into_iter().find(|s| s.word() == v);
+                }
                 "rx_bytes" => {
                     s.traffic = Some((v.parse().unwrap_or(0), s.traffic.map_or(0, |t| t.1)))
                 }
@@ -264,6 +292,20 @@ impl Interfaces {
         self.command(name, "ultar_ipv4", text)
     }
 
+    /// Shares this device's way out with the devices behind interface `name`, or ends it (Ultar
+    /// kernel). Such an interface is closed for everything but the ports opened on it alone.
+    pub fn set_share(&self, name: &str, share: Share) -> Result<(), HalError> {
+        self.command(name, "ultar_ipv4", &format!("teilen {}", share.word()))
+    }
+
+    /// The IPv4 state of interface `name`, also of a tunnel ([`Interfaces::list`] leaves it out).
+    pub fn ipv4(&self, name: &str) -> Option<Ipv4State> {
+        if name.is_empty() || name.contains(['/', '.']) {
+            return None;
+        }
+        text(&self.dir().join(name).join("ultar_ipv4")).map(|t| Ipv4State::parse(&t))
+    }
+
     /// Adds (`Some(metric)`) or removes a route to `destination` (`a.b.c.d/nn`) through
     /// interface `name`, by way of `router` if given (Ultar kernel).
     pub fn set_route(
@@ -417,6 +459,16 @@ mod tests {
             dns: vec![],
         });
         assert_eq!(local.command(), "static 10.1.1.2/8 -");
+        for (share, word) in [(Share::No, "aus"), (Share::Internet, "an"), (Share::Lan, "lan")] {
+            i.set_share("eth0", share).unwrap();
+            let file = root.join("sys/class/net/eth0/ultar_ipv4");
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), format!("teilen {word}"));
+            std::fs::write(&file, format!("mode=static\nteilen={word}\n")).unwrap();
+            assert_eq!(i.ipv4("eth0").unwrap().share, Some(share));
+        }
+        assert_eq!(i.set_share("eth1", Share::No), Err(HalError::NotSupported));
+        assert!(i.ipv4("eth1").is_none() && i.ipv4("../eth0").is_none());
+        assert_eq!(Ipv4State::parse("teilen=x\n").share, None);
         assert_eq!(
             i.set_ipv4("eth1", &Ipv4Request::Dhcp),
             Err(HalError::NotSupported)

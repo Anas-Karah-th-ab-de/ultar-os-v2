@@ -111,6 +111,7 @@ agent.action.task_add = إضافة هذه المهمة إلى قائمتك: «{a
 agent.action.task_done = تعليم المهمة {arg0} كمنجزة
 agent.action.build_package = بناء الحزمة الموقّعة لمشروع التطبيق {arg0} بمفتاح المطوّر الخاص بك
 agent.action.install_package = تثبيت الحزمة {arg0} على هذا الجهاز للتجربة
+agent.action.test_app = فحص التطبيق {arg0} بحثًا عن نقاط ضعف (منافذ أخرى: {arg1})
 agent.action.app_start = إنشاء التطبيق "{arg1}" من القالب {arg0}{arg2} في مستنداتك داخل Apps
 agent.action.code_start = إنشاء مشروع تطبيق Rust باسم "{arg0}" في مستنداتك داخل Apps
 agent.action.rebuild_start = دراسة برنامج ويندوز {arg0} وبدء إعادة بنائه "{arg1}" في مستنداتك داخل Werkstatt

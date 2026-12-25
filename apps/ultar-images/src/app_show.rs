@@ -251,7 +251,7 @@ impl ImagesApp {
         // (the bar stands off the edge of the screen)
         let room = self.ui.add(
             root,
-            Flex::column().padding(Padding::symmetric(Space::S8, Space::S24)),
+            Flex::row().padding(Padding::symmetric(Space::S8, Space::S24)),
         )?;
         let row = Flex::row()
             .padding(Padding::all(Space::S8))

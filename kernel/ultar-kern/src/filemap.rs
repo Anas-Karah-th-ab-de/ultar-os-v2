@@ -172,7 +172,7 @@ fn store(node: &Node, obj: &MemObj, large: Option<&Arc<OpenFile>>) -> bool {
     match large {
         // (emptied with `O_TRUNC` since, it is a file held in memory)
         Some(of) if of.spooled() => store_large(obj, of),
-        _ => content(obj).is_some_and(|bytes| node.store_mapped(bytes)),
+        _ => content(obj).is_some_and(|bytes| node.store_mapped(bytes, || content(obj))),
     }
 }
 

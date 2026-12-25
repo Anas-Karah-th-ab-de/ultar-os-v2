@@ -6,6 +6,7 @@
 
 mod about;
 mod account;
+pub mod app_test;
 pub mod bluetooth;
 mod cloud;
 pub mod cloud_limits;
@@ -182,13 +183,17 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         (PageKind::Panel("assistant"), SubPage::HelperFlows) => flows::page(cx, content),
         (PageKind::Panel("assistant"), SubPage::HelperMemory) => memory::build(cx, content),
         (PageKind::Panel("sharing"), SubPage::Developer) => developer::build(cx, content),
+        (PageKind::Panel("sharing"), SubPage::AppTest) => app_test::build(cx, content),
         (PageKind::Panel(notify_app::PANEL), SubPage::NotifyApp(n)) => {
             notify_app::page(cx, content, n)
         }
         (PageKind::Panel(id), _) => {
             panel::generic(cx, content, id)?;
             match id {
-                "sharing" => developer::entry(cx, content)?,
+                "sharing" => {
+                    developer::entry(cx, content)?;
+                    app_test::entry(cx, content)?;
+                }
                 "accessibility" => reader::keys(cx, content)?,
                 notify_app::PANEL => notify_app::list(cx, content)?,
                 _ => {}

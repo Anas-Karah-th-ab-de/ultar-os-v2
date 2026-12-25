@@ -111,6 +111,7 @@ agent.action.task_add = Add this task to your list: “{arg0}”
 agent.action.task_done = Mark the task {arg0} as done
 agent.action.build_package = Build the signed package of the app project {arg0} with your developer key
 agent.action.install_package = Install the package {arg0} on this device for testing
+agent.action.test_app = Test the application {arg0} (more ports: {arg1}) for weak spots
 agent.action.app_start = Make the app "{arg1}" from the template {arg0}{arg2} in your documents under Apps
 agent.action.code_start = Make the Rust app project "{arg0}" in your documents under Apps
 agent.action.rebuild_start = Study the Windows program {arg0} and start its rebuild "{arg1}" in your documents under Werkstatt

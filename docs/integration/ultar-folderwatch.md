@@ -33,7 +33,9 @@ etwas Neues liegt – keinen Pfad, keinen Namen, keinen Inhalt.
 - Alle 5 s (`LOOK_EVERY`) liest der Dienst die Namen in jedem Ordner (nur eine Ebene, höchstens 20 000 Namen);
   der erste Blick merkt nur, was da ist. Ein neuer Name ergibt einmal `folders.added { id }`. Ein unlesbarer
   Ordner beginnt von vorn, sobald er wieder lesbar ist.
-- Was beobachtet wird, liegt in einer Datei (`/data/ultar/folderwatch/watched`) und übersteht einen Neustart.
+- Was beobachtet wird, liegt je Person in einer Datei (`/data/ultar/folderwatch/people/<konto>/watched`, seit 25.12.2026,
+  OFFEN-PLAN 1.6) und übersteht einen Neustart; beobachtet wird nur für die Person, die vorn ist. Die Liste eines entfernten
+  Kontos wird gelöscht.
 - Der Helfer startet den Ablauf nur, wenn er eingeschaltet ist, die Person dem Auslöser zugestimmt hat und das
   Gerät entsperrt ist (sonst wartet er); jeder Start steht im Prüfprotokoll (`integration/ultar-agentd.md`).
 - Grenzen: Abfragen statt Kernel-Ereignissen (bis zu 5 s Verzug); umbenannte Dateien zählen als neu; entfernte

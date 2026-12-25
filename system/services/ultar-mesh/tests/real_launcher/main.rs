@@ -209,6 +209,7 @@ fn what_is_handed_over_opens_also_in_an_app_that_runs_there_already() {
             uri: uri.map(str::to_owned),
             file: None,
         }),
+        window: Some(1),
     };
     assert!(call(&a.browser, &shows(Some(page))).unwrap().ok);
     // the person has it in front now

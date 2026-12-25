@@ -14,6 +14,8 @@
 //! * A declined address (the client found it in use) is not offered for
 //!   [`DECLINED_SECONDS`]; a released one is free at once.
 //! * The pool bounds the number of clients: when it is empty, a new client gets nothing.
+//! * A client that renews an address this server knows nothing of (it started anew meanwhile)
+//!   keeps it when nobody else has it: it uses it right now, and there is no other server here.
 
 use super::msg::{opt, Message, MessageType, BROADCAST};
 use crate::Mac;
@@ -79,12 +81,34 @@ struct Binding {
     until: u64,
 }
 
+/// A client with an address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Guest {
+    /// Its hardware address.
+    pub mac: Mac,
+    /// Its address.
+    pub address: Ipv4Addr,
+    /// What it calls itself, as far as one can show it.
+    pub name: Option<String>,
+}
+
 /// The server of one interface.
 #[derive(Debug)]
 pub struct Server {
     config: Config,
     bindings: BTreeMap<Mac, Binding>,
+    names: BTreeMap<Mac, String>,
     declined: BTreeMap<Ipv4Addr, u64>,
+}
+
+/// The name a client gave itself: letters, digits and what stands in a name between them, at most
+/// 63 of them. (Anybody can send one: nothing in it steers a terminal or turns the writing.)
+fn name_of(m: &Message) -> Option<String> {
+    let raw = m.options.iter().find(|o| o.0 == opt::NAME)?;
+    let text = String::from_utf8_lossy(&raw.1);
+    let shown = |c: &char| c.is_alphanumeric() || " -_.'".contains(*c);
+    let name: String = text.chars().filter(shown).take(63).collect();
+    Some(name.trim().to_owned()).filter(|n| !n.is_empty())
 }
 
 fn mask(prefix: u8) -> u32 {
@@ -122,6 +146,7 @@ impl Server {
         Ok(Server {
             config,
             bindings: BTreeMap::new(),
+            names: BTreeMap::new(),
             declined: BTreeMap::new(),
         })
     }
@@ -135,9 +160,23 @@ impl Server {
             .collect()
     }
 
+    /// The clients with an address, in the order of their addresses.
+    pub fn guests(&self) -> Vec<Guest> {
+        let mut all: Vec<Guest> = (self.leases().into_iter())
+            .map(|(mac, address, _)| Guest {
+                mac,
+                address,
+                name: self.names.get(&mac).cloned(),
+            })
+            .collect();
+        all.sort_by_key(|g| g.address);
+        all
+    }
+
     /// Forgets what ran out by `now`.
     pub fn expire(&mut self, now: u64) {
         self.bindings.retain(|_, b| b.until > now);
+        self.names.retain(|mac, _| self.bindings.contains_key(mac));
         self.declined.retain(|_, until| *until > now);
     }
 
@@ -173,7 +212,14 @@ impl Server {
         }
         match m.kind()? {
             MessageType::Discover => self.discover(&m, now),
-            MessageType::Request => self.request(&m, now),
+            MessageType::Request => {
+                let answer = self.request(&m, now);
+                // (only of a client with an address: their number is bounded)
+                if let Some(name) = name_of(&m).filter(|_| self.bindings.contains_key(&m.chaddr)) {
+                    self.names.insert(m.chaddr, name);
+                }
+                answer
+            }
             MessageType::Decline => {
                 self.decline(&m, now);
                 None
@@ -234,13 +280,15 @@ impl Server {
         })?;
         let known = self.bindings.get(&m.chaddr).map(|b| b.address);
         let free = self.config.in_pool(wanted) && !self.taken(wanted, &m.chaddr);
-        if known.is_none() && self.ours(m).is_none() && free {
+        let in_use = m.ciaddr == wanted;
+        if known.is_none() && self.ours(m).is_none() && free && !in_use {
             // a client this server has no record of, for a free address (after a new
             // start of the hotspot): silent (RFC 2131 4.3.2); it asks anew when its
             // request times out. An address another client holds gets a NAK.
             return None;
         }
-        if known != Some(wanted) || self.taken(wanted, &m.chaddr) {
+        let kept = known.is_none() && self.ours(m).is_none() && free && in_use;
+        if !kept && known != Some(wanted) || self.taken(wanted, &m.chaddr) {
             self.bindings.remove(&m.chaddr);
             return Some(self.nak(m));
         }

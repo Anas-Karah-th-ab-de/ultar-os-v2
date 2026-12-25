@@ -17,6 +17,7 @@ ultar-images         ultar-images       -         system
 ultar-media          ultar-media        -         system
 ultar-disks          ultar-disks        -         system
 ultar-tasks          ultar-tasks        -         system
+ultar-calendar       ultar-calendar     -         system
 ultar-manual         ultar-manual       -         system
 ultar-web            ultar-web          -         system
 ultar-phone          ultar-phone        -         system

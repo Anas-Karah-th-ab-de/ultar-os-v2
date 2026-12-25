@@ -2,6 +2,7 @@
 //! language (Saturday in Arabic), days of the neighbour months muted.
 
 use ultar_i18n::calendar::{days_in_month, Date, WeekStart};
+use ultar_i18n::datefmt::{self, MonthNames};
 use ultar_i18n::Translator;
 
 /// One day of the grid.
@@ -64,9 +65,7 @@ pub fn grid(month: Month, today: Date, start: WeekStart) -> Vec<Day> {
 
 /// `تشرين الثاني 2026`.
 pub fn title(month: Month, tr: &Translator) -> String {
-    let name = tr
-        .t(&format!("desk.month.long.{}", month.month))
-        .into_owned();
+    let name = datefmt::month_name(month.month, MonthNames::default(), tr);
     tr.t_args(
         "desk.cal.title",
         &[

@@ -138,7 +138,8 @@ den Socket `app.camera.sock` (`app.camera:launcher`), aber selbst kein `audio.ca
 Engine ihren Aufnahme-Strom nur zu, solange die Person es erlaubt (die Benutzer-ID der App steht dann in den
 `Members` ihres Sockets; Zurücknehmen beendet eine laufende Aufnahme wie bei `app.foreign`). Vor einer Aufnahme ruft
 die App `audio.prepare_mic`; beim ersten Mal fragt `audiod` im Systemdialog (`sysdialog.permission`, Mikrofon, auf einem
-Hilfsfaden). „Immer“ steht in `/data/ultar/audio/mic-apps` (eine Kennung je Zeile), „Dieses Mal“ gilt bis zum Ende
+Hilfsfaden). „Immer“ gilt für die Person, die es sagte, und steht in `/data/ultar/audio/people/<konto>/mic-apps` (eine Kennung
+je Zeile; seit 25.12.2026, OFFEN-PLAN 1.6; geht mit einem entfernten Konto), „Dieses Mal“ gilt bis zum Ende
 ihrer Ströme, „Nein“ und keine Antwort behalten nichts. Die Frage trägt den Grund `dialog.permission.video_sound`;
 Desktop und Telefon zeigen dafür zwei Knöpfe („Video ohne Ton“ = Nein, „Erlauben“ = Immer; Tafeln CameraMic,
 CompactCameraMic). Die Einstellungen (`app.settings`) lesen die Liste mit `audio.mic_apps` und nehmen „Immer“ mit

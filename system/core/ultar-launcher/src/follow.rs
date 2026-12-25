@@ -2,8 +2,9 @@
 //! reads `apps.default.*`, `apps.autostart` and the downloads clean-up
 //! (`storage.clean_downloads`, `_days`) at start, takes `settings.changed` at runtime
 //! ([`crate::defaults`], [`crate::clean`]), starts the autostart apps and the apps' background
-//! services once after a sign-in (`session.state`) and cleans the person in front's downloads folder once a day (their
-//! id from `account.users`). Where people are told apart ([`crate::people`]) both wait until the
+//! services once after a sign-in (`session.state`) and once a day cleans the downloads folder,
+//! the trash and the caches of the person in front ([`crate::autoclean`]; their id from
+//! `account.users`). Where people are told apart ([`crate::people`]) both wait until the
 //! person's files are in place and the settings in effect are theirs (`settings.person`): never
 //! the list of the person before, never their clean-up in somebody else's folder. The
 //! launcher owns the file areas, so this work is its own –
@@ -47,6 +48,7 @@ fn read_start(client: &Client, launcher: &Launcher) {
     }
     let keys = [AUTOSTART, CLEAN_DOWNLOADS, CLEAN_DAYS]
         .into_iter()
+        .chain(crate::autoclean::KEYS)
         .chain(crate::look::KEYS);
     for key in keys {
         let key = key.to_owned();
@@ -71,8 +73,9 @@ fn sign_in(launcher: &Arc<Launcher>, state: &SessionState) {
     }
 }
 
-/// The daily downloads clean-up for the person in front (their id from `account.users`):
-/// only their regular files in the downloads area, once a day while it is switched on.
+/// The daily clean-ups for the person in front (their id from `account.users`): only their
+/// regular files in the downloads area, what has been in their trash for long and old files in
+/// the caches of the apps, each once a day while it is switched on.
 fn clean(launcher: &Launcher, user: &str, uids: &BTreeMap<String, u32>) {
     let Some(uid) = uids.get(user).copied() else {
         return;
@@ -85,6 +88,14 @@ fn clean(launcher: &Launcher, user: &str, uids: &BTreeMap<String, u32>) {
         launcher
             .logger
             .emit(Record::new(Level::Info, "launcher.cleaned").count("files", removed as u64));
+    }
+    let (trashed, cached) = launcher.auto_clean_due(uid, now);
+    if trashed > 0 || cached > 0 {
+        launcher.logger.emit(
+            Record::new(Level::Info, "launcher.auto_cleaned")
+                .count("trashed", trashed as u64)
+                .count("cached_bytes", cached),
+        );
     }
 }
 

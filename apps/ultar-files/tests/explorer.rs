@@ -7,9 +7,11 @@ use common::*;
 use ultar_files::action::{Command, Target};
 use ultar_files::fs::{AreaId, Loc};
 use ultar_files::overview::Page;
+use ultar_files::start::Start;
 use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
 use ultar_ui::event::ActionKind;
+use ultar_ui::widgets::Label;
 
 fn root() -> Root {
     let r = Root::new();
@@ -95,6 +97,30 @@ fn files_start_files_pin_and_files_recent() {
     let items = again.built().items.unwrap();
     act(&mut again, items, ActionKind::MenuChosen(Command::Pin.id()));
     assert!(again.state.sides.over.start.pins.is_empty());
+}
+
+/// `privacy.file_history` off: what was remembered goes from the home folder too, nothing new
+/// comes into the list, the pins stay, and the page says why it is empty.
+#[test]
+fn without_a_file_history_the_start_page_keeps_only_the_pins() {
+    let r = root();
+    let kept = "pin\tdocuments/مشاريع\nrecent\t5\tdocuments/عقد.docx\n";
+    r.write("home/.ultar-files-start", kept.as_bytes());
+    let (mut app, _) = app_of(&r);
+    assert_eq!(app.state.sides.over.start.recent.len(), 1);
+    app.state.sides.over.start = Start::load_as(&r.fs(), true);
+    let text = std::fs::read_to_string(r.path("home/.ultar-files-start")).unwrap();
+    assert_eq!(text, "pin\tdocuments/مشاريع\n");
+    app.state.selected = vec!["عقد.docx".into()];
+    let items = app.built().items.unwrap();
+    act(&mut app, items, ActionKind::MenuChosen(Command::Open.id()));
+    press(&mut app, Target::StartPage);
+    assert!(app.built().node(&Target::Recent(0)).is_none());
+    assert!(app.built().node(&Target::Pin(0)).is_some());
+    let why = Label::key("files.start.off");
+    let said = app.ui.a11y_tree().into_iter().any(|n| n.name.as_ref() == Some(&why));
+    assert!(said, "the page says why it is empty");
+    assert_eq!(Start::load_as(&r.fs(), false).recent, []);
 }
 
 fn app_of(
@@ -212,7 +238,13 @@ fn on_a_phone_the_start_page_shows_the_storages_and_recent_files() {
     let (mut app, _) = app(&r, Mode::Window, Lang::Ar, Some("files://documents/"));
     app.ui.set_size(ultar_ui::Size::new(360.0, 700.0)).unwrap();
     app.rebuild().unwrap();
-    press(&mut app, Target::StartPage);
+    // "Places" leads there: after the places, the drive and the trash
+    press(&mut app, Target::PlacesMenu);
+    app.ui.close_menu();
+    let menu = node(&app, &Target::PlacesMenu);
+    let start = app.state.places.len() + app.state.drives.len() + 1;
+    act(&mut app, menu, ActionKind::MenuChosen(1000 + start as u32));
+    assert_eq!(app.state.sides.over.page, Page::Start);
     assert!(app.built().node(&Target::Volume(0)).is_some());
     assert!(app.built().node(&Target::Volume(1)).is_some());
     app.ui.layout();

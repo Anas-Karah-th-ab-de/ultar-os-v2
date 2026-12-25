@@ -117,6 +117,16 @@ chosen, as if it had been opened in "Files"; when it does not, it plays alone an
 bus there is no button and the window says where files come from. Board: draft of wave 4, the owner's approval is
 pending (`design/entwuerfe/medien.py`).
 
+### Continue on another device (OFFEN-PLAN 6.4, 2026-12-25)
+
+`continued.rs` tells the device mesh what plays: name, file and second, `files://media-music/a.mp3#t=83` (a file from
+the picker that lies in none of the app's places: `files:///#t=83`). While it plays the address also says when that
+second was reached (`&since=<unix time>`), and the other device counts on from there – so the mesh hears only of a
+start, a pause, a jump and the next file, not of every second. With a longer gap than 12 hours, a clock that is behind
+or a place past the end the second itself counts. A window started with such an address moves there as soon as the file
+plays. The file is offered to the launcher, the next song of the folder too, although nobody chose it one by one: the
+app says where it lies and holds it open (`file-picker.md`, "Offering takes two more cases").
+
 ### Boards MediaVideo and MediaMusic (UI-9, 2026-12-21)
 
 - **Volume of the app** (`app_more.rs`, `ultar-playback` `gain.rs`): a slider 0–100 % and Mute (key M)
@@ -136,6 +146,8 @@ pending (`design/entwuerfe/medien.py`).
 
 ## Verification
 
+- "Continue on another device": `tests/continue_at.rs` (starts at the second, what is told and offered while it plays,
+  is paused and goes on to the next song; launcher and mesh are stand-ins on a real broker) and a unit test of the place.
 - 2026-12-24 ("Open…"): `cargo test --locked -p ultar-media --test open` (5: button of the empty window and Ctrl+O
   against a stand-in for the launcher on a real broker, the folder and the subtitles follow, a file from elsewhere plays
   alone, cancelling changes nothing, without a launcher no button, button inside the window in ar/de/en on a phone and

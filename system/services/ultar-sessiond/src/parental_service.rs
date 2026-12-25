@@ -9,6 +9,7 @@ use crate::turns::What;
 use ultar_bus::messages::notify::{Body, Category, Post, Urgency};
 use ultar_bus::messages::settings::{Get, SettingValue};
 use ultar_bus::{Text, TextArg};
+use ultar_i18n::session::clock_key;
 use ultar_service::log::{Level, Record};
 use ultar_svckit::serve::Done;
 use ultar_svckit::Bus;
@@ -114,7 +115,6 @@ fn standard_users(signed_in: &[String], kinds: Option<&[(String, String, bool)]>
 
 /// The warning notification (the shell shows it; the texts are in its catalogs).
 fn warn_child(bus: &Bus<'_, SessionService>, name: &str, until_min: u16) {
-    let until = format!("{:02}:{:02}", until_min / 60, until_min % 60);
     let post = Post {
         urgency: Urgency::Normal,
         category: Category::System,
@@ -123,7 +123,7 @@ fn warn_child(bus: &Bus<'_, SessionService>, name: &str, until_min: u16) {
         body: Body::Localized(
             Text::key("sessiond.parental.body")
                 .with(TextArg::Verbatim(name.to_owned()))
-                .with(TextArg::Verbatim(until)),
+                .with(TextArg::Key(clock_key(until_min))),
         ),
         actions: Vec::new(),
     };
