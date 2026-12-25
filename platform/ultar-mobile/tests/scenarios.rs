@@ -243,7 +243,10 @@ fn s23_who_records_is_named_with_stop_and_the_marks_keep_their_place() {
     a.model.status.signs = Default::default();
     rebuilt(&mut a);
     assert_eq!(ultar_mobile::view::bars::marks_room(&a.model), 0.0);
-    assert!(a.built().node(&Click::StopSensor("camera".into())).is_none());
+    assert!(a
+        .built()
+        .node(&Click::StopSensor("camera".into()))
+        .is_none());
 }
 
 /// A window that opened behind the app in front (nobody asked for it here): "recent apps" in

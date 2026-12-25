@@ -64,7 +64,11 @@ fn files(names: &[&str]) -> Vec<DeskFile> {
 #[test]
 fn quit_means_the_app_the_menu_was_opened_for() {
     let mut s = shell();
-    s.on_windows(vec![window(1, "org.a"), window(2, "org.b"), window(3, "org.c")]);
+    s.on_windows(vec![
+        window(1, "org.a"),
+        window(2, "org.b"),
+        window(3, "org.c"),
+    ]);
     let tiles = s.d.bar_apps();
     let b = tiles.iter().position(|t| t.app.id == "org.b").unwrap();
     s.d.open = Open::TileMenu(b);
@@ -110,7 +114,10 @@ fn eject_and_the_trash_mean_the_icon_the_menu_was_opened_for() {
     assert_eq!(s.d.places.selected, Some(DeskItem::File(1)));
     let trash = s.on_menu(item::TRASH).effects;
     let named = format!("{trash:?}");
-    assert!(named.contains("b.txt") && !named.contains("a.txt"), "{named}");
+    assert!(
+        named.contains("b.txt") && !named.contains("a.txt"),
+        "{named}"
+    );
     s.following(|s| s.d.places.files = files(&["a.txt"]));
     assert_eq!(s.d.places.selected, None);
 }

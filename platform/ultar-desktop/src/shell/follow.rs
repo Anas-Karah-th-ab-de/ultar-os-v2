@@ -81,7 +81,9 @@ impl Shell {
             DeskItem::Home => Some(item),
             DeskItem::Drive(_) => {
                 let at = self.d.svc.drives.iter().flatten();
-                at.map(|d| &d.id).position(|id| id == name).map(DeskItem::Drive)
+                at.map(|d| &d.id)
+                    .position(|id| id == name)
+                    .map(DeskItem::Drive)
             }
             DeskItem::Shortcut(_) => {
                 let at = places.shortcuts.iter().position(|c| c.app == name);

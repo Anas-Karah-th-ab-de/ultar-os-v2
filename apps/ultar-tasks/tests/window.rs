@@ -308,7 +308,11 @@ fn what_comes_while_a_row_is_held_waits_for_the_release() {
     let down = app.ui.handle(Event::TouchDown { id: 1, pos }).actions;
     fake.borrow_mut().snapshots = [reading(&[1, 2, 3, 4], |pid| 100 + pid)].into();
     app.turn(down, true).unwrap();
-    assert_eq!(pids(&app), [1, 2, 3, 4], "the list stands still under the finger");
+    assert_eq!(
+        pids(&app),
+        [1, 2, 3, 4],
+        "the list stands still under the finger"
+    );
     let up = app.ui.handle(Event::TouchUp { id: 1, pos }).actions;
     app.turn(up, false).unwrap();
     assert_eq!(app.chosen().pid, Some(2));

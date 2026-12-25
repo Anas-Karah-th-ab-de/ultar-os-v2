@@ -168,7 +168,10 @@ fn a_button_that_is_held_outlives_the_end_of_the_save() {
     a.ui.handle(Event::PointerDown { pos, button });
     std::thread::sleep(SLOW * 4);
     a.poll_saves().unwrap();
-    assert!(read(&w) == "neu alt" && a.saving(), "it ended, and that waits");
+    assert!(
+        read(&w) == "neu alt" && a.saving(),
+        "it ended, and that waits"
+    );
     let actions = a.ui.handle(Event::PointerUp { pos, button }).actions;
     a.actions(actions).unwrap();
     assert_ne!(text(&a, 0), "neu alt");

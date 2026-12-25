@@ -35,7 +35,10 @@ fn what_the_engine_tells_waits_for_the_release() {
     b.pointer(Event::PointerUp { pos, button }).unwrap();
     assert_eq!(b.state().tabs.index_of(first), None, "that tab closed");
     b.pump(None).unwrap();
-    assert_eq!(b.state().tabs.active().unwrap().url, "https://popup.example/");
+    assert_eq!(
+        b.state().tabs.active().unwrap().url,
+        "https://popup.example/"
+    );
     let menu = b.chrome().menu;
     click(&mut b, menu);
     popup(&mut b);

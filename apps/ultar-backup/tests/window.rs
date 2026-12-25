@@ -335,7 +335,10 @@ fn what_happens_outside_waits_for_the_release() {
     let release = hold(&mut app, Target::Stop);
     std::thread::sleep(Duration::from_millis(1100));
     app.poll().unwrap();
-    assert!(app.job().is_some_and(|j| !j.stopping()), "it has ended long ago");
+    assert!(
+        app.job().is_some_and(|j| !j.stopping()),
+        "it has ended long ago"
+    );
     let actions = app.ui.handle(release).actions;
     app.actions(actions).unwrap();
     assert!(app.job().is_some_and(|j| j.stopping()));

@@ -24,10 +24,10 @@ mod state;
 mod toasts;
 mod tree;
 
-pub use carry::Rebuild;
 pub use access::{
     A11yNode, A11yState, Role, CELL_PARTS, MENU_LEVEL_PARTS, MENU_PARTS, TOAST_PARTS,
 };
+pub use carry::Rebuild;
 pub use edit_menu::{about_entry, edit_item, PasteFrom};
 pub use error::UiError;
 pub use settings::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
