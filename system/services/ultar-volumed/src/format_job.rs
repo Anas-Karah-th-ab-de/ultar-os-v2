@@ -123,11 +123,11 @@ impl VolumeService {
         if let Err(outcome) = self.may_format(&request.id) {
             return outcome;
         }
-        let (kind, size_bytes) = self.shown_as(&request.id);
+        let shown = self.shown_as(&request.id);
         let question = AskDrivePassword {
             drive: crate::format::kept_label(request.fs, &request.label),
-            kind,
-            size_bytes,
+            kind: shown.0,
+            size_bytes: shown.1,
             purpose: DriveSecret::New,
         };
         let wanted = request.clone();
@@ -138,7 +138,14 @@ impl VolumeService {
                 let Some(password) = password else {
                     return;
                 };
-                if service.format_now(&wanted, Some(password), bus) != FormatOutcome::Started {
+                // (pulled out while the person typed: another drive has its name now)
+                service.see_encrypted();
+                let same = !service.ejected.crypt.pulled && service.shown_as(&wanted.id) == shown;
+                let done = match same {
+                    true => service.format_now(&wanted, Some(password), bus),
+                    false => FormatOutcome::Unknown,
+                };
+                if done != FormatOutcome::Started {
                     let _ = bus.call(&jobs::format_post(&wanted.label, false), CALL_TIME);
                 }
             })
@@ -146,7 +153,8 @@ impl VolumeService {
         if !started {
             return FormatOutcome::Busy;
         }
-        self.ejected.crypt.asking = Some(request.id.clone());
+        let asked = &mut self.ejected.crypt;
+        (asked.asking, asked.pulled) = (Some(request.id.clone()), false);
         FormatOutcome::Started
     }
 
@@ -176,14 +184,15 @@ impl VolumeService {
         self.start_format(&request.id, work, bus)
     }
 
-    /// What the drive `id` is and how big, for the question.
-    fn shown_as(&self, id: &str) -> (DriveKind, u64) {
+    /// What the drive `id` is, how big and how it is called: for the question, and to see that it
+    /// is the same one afterwards.
+    fn shown_as(&self, id: &str) -> (DriveKind, u64, String) {
         let state = self.state();
-        if let Some(e) = state.encrypted.iter().find(|e| e.id == id) {
-            return (e.kind, e.size_bytes);
+        if let Some(e) = state.encrypted.into_iter().find(|e| e.id == id) {
+            return (e.kind, e.size_bytes, String::new());
         }
-        let mounted = state.mounted.iter().find(|m| m.id == id);
-        mounted.map_or_else(Default::default, |m| (m.kind, m.size_bytes))
+        let mounted = state.mounted.into_iter().find(|m| m.id == id);
+        mounted.map_or_else(Default::default, |m| (m.kind, m.size_bytes, m.label))
     }
 
     /// Whether the drive `id` may be formatted for the person in front: one that can be pulled,
