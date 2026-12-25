@@ -329,7 +329,7 @@ fn pasted(r: &mut Run) -> Result<(), Failure> {
         println!("step {step}: ok");
     }
     let seen = paste(r, "paste editable", EDITABLE, "c:")?;
-    if !seen.contains("Zeile 1\\n") {
+    if !seen.starts_with("\"Zeile 1\\nسطر 2") {
         return Err(format!("step paste editable: {seen}").into());
     }
     println!("step paste editable: ok");
