@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use ultar_audio_stream::{Class, Direction, Hello, Stream};
 use ultar_bus::messages::audio::{
-    AudioOutcome, AudioState, Inputs, Output, Outputs, Routes, RoutesReply, SetAppOutput, SetCallDevice,
-    SetOutput, SetVolume,
+    AudioOutcome, AudioState, Inputs, Output, Outputs, Routes, RoutesReply, SetAppOutput,
+    SetCallDevice, SetOutput, SetVolume,
 };
 use ultar_bus::Call;
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
