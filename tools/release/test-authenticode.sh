@@ -129,7 +129,6 @@ expect 0 "... the result: Authenticode image + valid trailer behind it" bash -c 
 has "after=data" || bad "... trailer behind the image"
 
 # 5) the db key on a PKCS#11 token (SoftHSM stands in for a smartcard)
-SOFTHSM=/usr/lib/softhsm/libsofthsm2.so
 # an openssl without engines (OpenSSL 4, Ubuntu 26.10; device check HW-5f70e717 C1) cannot use the token: the
 # script says so and refuses. Checked on every computer with an openssl in front that answers as that one does.
 mkdir -p "$T/ohne-engine"
@@ -137,27 +136,12 @@ printf '%s\n' '#!/bin/sh' 'if [ "$1 $2" = "version -e" ]; then echo "version: Un
   "exec $(command -v openssl) \"\$@\"" >"$T/ohne-engine/openssl"
 chmod 0755 "$T/ohne-engine/openssl"
 expect 1 "PKCS#11 token: refused with its reason where openssl has no engines" env -u SB_PASS_FILE PATH="$T/ohne-engine:$PATH" \
-  SB_PKCS11_MODULE="$SOFTHSM" SB_DB_KEY="pkcs11:token=ultar-sb;object=db" bash -c ". '$LIB'; sb_open"
+  SB_PKCS11_MODULE=/usr/lib/softhsm/libsofthsm2.so SB_DB_KEY="pkcs11:token=ultar-sb;object=db" bash -c ". '$LIB'; sb_open"
 has "has no engines" || bad "... the reason is named"
-if ! openssl version -e >/dev/null 2>&1; then
-  echo "skip  PKCS#11 token (this openssl has no engines: the token path needs OpenSSL 3)"
-elif command -v softhsm2-util >/dev/null && command -v pkcs11-tool >/dev/null && [ -r "$SOFTHSM" ]; then
-  mkdir -p "$T/hsm"; printf 'directories.tokendir = %s\nobjectstore.backend = file\n' "$T/hsm" >"$T/softhsm.conf"
-  export SOFTHSM2_CONF=$T/softhsm.conf
-  softhsm2-util --init-token --free --label ultar-sb --pin 246810 --so-pin 13579135 >/dev/null
-  openssl pkey -in "$O/keys/db.key" -passin "file:$T/pass" -outform DER -out "$T/db.der"
-  pkcs11-tool --module "$SOFTHSM" --login --pin 246810 --token-label ultar-sb --write-object "$T/db.der" --type privkey \
-    --id 01 --label db >/dev/null 2>&1; rm -f "$T/db.der"
-  printf '246810' >"$T/pin"
-  cp "$KERN" "$T/tok.efi"
-  expect 0 "PKCS#11 token: Authenticode with the db key on the token" env -u SB_PASS_FILE SB_PKCS11_MODULE="$SOFTHSM" \
-    SB_DB_KEY="pkcs11:token=ultar-sb;object=db;type=private?pin-source=file:$T/pin" \
-    bash -c ". '$LIB'; sb_open; sb_file '$MK' '$T/tok.efi'; sb_check '$MK' '$T/tok.efi'; sb_close"
-  expect 1 "PKCS#11 token: without SB_PKCS11_MODULE refused" env -u SB_PASS_FILE SB_DB_KEY="pkcs11:token=ultar-sb;object=db" \
-    bash -c ". '$LIB'; sb_open"
-else
-  echo "skip  PKCS#11 token (softhsm2, opensc missing)"
-fi
+# the token itself, where this computer can use one
+if bash tools/release/test-token.sh "$MK" "$KERN" "$O/keys/db.key" "$O/keys/db.crt" "$T/pass" >"$T/out" 2>&1; then
+  if grep -q '^skip' "$T/out"; then grep '^skip' "$T/out"; else ok "PKCS#11 token: signs, and is refused without its module"; fi
+else bad "PKCS#11 token (test-token.sh)"; sed 's/^/      /' "$T/out" | tail -8; fi
 
 # 6) the db key in a key service (ext:<name>; AWS KMS in the GitHub delivery, docs/archiv/integration/delivery.md): ultar-sb-sign
 #    builds Authenticode itself and lets the signer program (here the stand-in test-signer.sh, holding the SAME test db

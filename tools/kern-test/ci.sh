@@ -90,8 +90,10 @@ tor STARTBILD 8 aus=STARTBILD frist=1200 braucht=kern,lader -- bash tools/kern-t
 # Secure Boot with own keys, the loader's rollback floor and its TPM measurement (P3.1/P3.3): db-signed loader starts,
 # unsigned/changed loader refused by the firmware, kernel needs Authenticode + start-image signature, older signed kernel
 # refused once a newer one was confirmed, PCR 9 of the started image, the floor anchored in TPM NV indices, fail-closed
-# measurement (B-09), the release loader and the installation medium as the release chain signs them (B-07)
-tor SECUREBOOT 500 aus=SECUREBOOT frist=2700 werkzeug=swtpm,openssl,sbsign,virt-fw-vars braucht=kern,lader,kern-verity \
+# measurement (B-09), the release loader and the installation medium as the release chain signs them (B-07); the db key
+# on a token needs OpenSSL 3: where there is a newer one, the job "Signing chain" is the one that checks it
+tor SECUREBOOT 500 aus=SECUREBOOT frist=2700 darf="PKCS#11 token .this openssl has no engines" \
+  werkzeug=swtpm,openssl,sbsign,virt-fw-vars braucht=kern,lader,kern-verity \
   -- bash tools/kern-test/secureboot.sh
 # the data key sealed in the TPM (VS-1, V-05): enrolment, PIN (wrong refused, right opens /data), a foreign boot program first
 # → start chain changed, no PIN asked; tpm2-tools as another OS refused; Escape keeps /data locked. Then the same with a CRB

@@ -56,22 +56,24 @@ Bildschirm.
 
 | Funktion | Höchster Beleg | Grenze |
 |---|---|---|
-| Desktop, Sperre, Einstellungen | Gerät | einzelne Schalter ohne Wirkung (11.12) |
+| Desktop, Sperre, Einstellungen | Gerät | Farben je Bildschirm, Hintergrundbild und Leiste auf weiteren Bildschirmen in Arbeit (11.12) |
 | Dateien, Editor, PDF, Bilder, Medien, Terminal, Aufgaben, Datenträger, Handbuch | QEMU, 24.12.2026, 88 Prüfungen (mit Kamera) | am Gerät nur Start und einzelne Bedienung |
-| Browser (WPE WebKit) | Gerät, 16.12.2026 | Kennwörter speichern fehlt |
+| Browser (WPE WebKit) | Gerät, 16.12.2026 | Verwaltung von Lesezeichen, Verlauf und Kennwörtern nur unter Linux geprüft (11.8) |
 | Store: installieren, aktualisieren, entfernen, Fremdes ablehnen | QEMU, 23.12.2026 | Zurückrollen am Gerät offen |
 | Kamera-App | QEMU, 24.12.2026 | am Gerät offen |
 | Fernzugriff | QEMU, nur Start und Leerzustand | zweites Gerät fehlt |
 | Telefon | QEMU | echter Anruf ungeprüft |
-| Drucken | Linux | echter Drucker ungeprüft |
+| Drucken | Linux, 25.12.2026: Ersatzdrucker, verschlüsselt, PDF und Raster | echter Drucker ungeprüft (11.20) |
 | Ultar Office | gebaut | Lauf mit echter Laufzeit offen |
-| Linux-Programme | QEMU | am Gerät nur Laufzeit angezeigt |
-| Windows-Programme | QEMU, 24.12.2026: `cmd`, 7-Zip, Installation von Notepad++ | Fenster nur unter Linux; `foreign-e2e.sh` rot, weil `wineboot -i` mit Fehler endet (7.35) |
+| Linux-Programme | QEMU, 25.12.2026: Fenster von `nedit` und `mousepad`, Text getippt | Installation aus „Dateien“ auf dem Kern in Arbeit; am Gerät nur Laufzeit angezeigt (2.20) |
+| Windows-Programme | QEMU, 25.12.2026: `cmd`, 7-Zip, Installation von Notepad++ | Fenster auf dem Ultar-Kern in Prüfung, bisher nur unter Linux; Gerät offen (2.19) |
 | Android-Programme | QEMU, nur Laufzeit | keine echte App |
 | Helfer | Gerät (antwortet) | Handlungen am Gerät offen |
 | Verbund | QEMU, 24.12.2026: zwei Maschinen gekoppelt, Dateien, Neustart | nie zwischen zwei echten Geräten |
-| IPv6 | QEMU, 24.12.2026 | ausgeliefert ausgeschaltet (3.18) |
-| VPN mit WireGuard und Sperre | QEMU, 24.12.2026 | nur IPv4 im Tunnel, Gerät offen (8.5) |
+| IPv6 | QEMU, 24.12.2026 | ausgeliefert ausgeschaltet, bis der Gerätelauf da ist (3.18) |
+| VPN mit WireGuard und Sperre, IPv6 im Tunnel; Anmeldung am Kabel (802.1X) | QEMU, 24.12.2026 | Gerät offen (8.5) |
+| Zugangspunkt („Internet teilen“) | Linux, 25.12.2026: gegen nl80211 von Linux und `wpa_supplicant`, WPA2 und WPA3 | ausgeliefert ausgeschaltet, Gerät offen (4.3f, 8.1) |
+| Mehrere Personen an einem Gerät | QEMU, 25.12.2026 | Gerät offen (1.6) |
 | Kundenkonto | gebaut | nicht ausgerollt |
 
 Hardware im Einzelnen: [HARDWARE.md](HARDWARE.md). Sicherheit je Kriterium: [referenz/NACHWEISE.md](referenz/NACHWEISE.md).

@@ -270,6 +270,10 @@ printf 'displayName = "Ultar OS v2 staging"\nsata0:0.fileName = "UltarOS-v2-medi
 python3 tools/vm/vmware-vm.py zip "$IVM" "$T/files/${IMGN%.img}-vmware.zip"
 rm -rf "$M" "$T/vm" "$T/tree"
 ok "system.ext4 (root ${ROOT:0:16}…), kernel.efi, $(basename "$T/files/$IMGN.xz"), $(basename "$T/files/${IMGN%.img}-vmware.zip"), upload ZIP"
+if [ "$CHAIN" = server ]; then
+  # the same db key on a smartcard (SoftHSM); PFLICHT=1 in the CI: there it must not be left out
+  bash tools/release/test-token.sh "$RMK" "$T/kernel.efi" "$SB_DB_KEY" "$SB_DB_CERT" "$SB_PASS_FILE" || fail "db key on a PKCS#11 token"
+fi
 
 if [ "$CHAIN" = delivery ]; then
 DL=$T/web/downloads; mkdir -p "$DL" "$T/served" "$T/gh"
