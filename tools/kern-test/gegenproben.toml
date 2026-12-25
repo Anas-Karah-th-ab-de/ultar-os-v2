@@ -1294,29 +1294,42 @@ rot = 'FAIL  a stick with a configuration of 4 bytes'
 tor = ["STICK-WECHSEL"]
 fehler = "a request without an answer stays with the controller: what a USB device answers late lands in memory that is somebody else's"
 datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
-alt = """
-            self.let_go(slot, 1);
-            return None;
-"""
-neu = """
-            return None;
-"""
+alt = 'self.let_go(slot, 1);'
+neu = ''
 rot = 'FAIL  a request without an answer is taken back'
 
 [[probe]]
 tor = ["STICK-WECHSEL"]
 fehler = "a hub that does not answer is asked for each of its 120 ports, two seconds every time"
+rot = 'FAIL  a hub that does not answer is given up'
+[[probe.aenderung]]
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/hub.rs"
 alt = 'const POWER_MS: u64 = 5_000;'
 neu = 'const POWER_MS: u64 = 5_000_000;'
-rot = 'FAIL  a hub that does not answer is given up'
+[[probe.aenderung]]
+datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
+alt = 'const SILENT: u32 = 3;'
+neu = 'const SILENT: u32 = u32::MAX;'
 
 [[probe]]
 tor = ["STICK-WECHSEL"]
 fehler = "a hub that does not answer is asked again at every look: the first processor is hardly ever free"
+rot = 'FAIL  afterwards it is asked only now and then'
+[[probe.aenderung]]
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/hub.rs"
 alt = 'const REST: u64 = 20;'
 neu = 'const REST: u64 = 0;'
-rot = 'FAIL  afterwards it is asked only now and then'
+[[probe.aenderung]]
+datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
+alt = 'const SILENT: u32 = 3;'
+neu = 'const SILENT: u32 = u32::MAX;'
+
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a keyboard that answers nothing gets two seconds for each request, whatever it left without an answer before"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
+alt = 'const SILENT: u32 = 3;'
+neu = 'const SILENT: u32 = u32::MAX;'
+rot = 'FAIL  a keyboard of 15 interfaces that does not answer keeps the first processor seconds'
 
 [ohne]

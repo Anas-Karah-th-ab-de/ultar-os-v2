@@ -23,15 +23,16 @@ const C_CONNECTION: u32 = 1;
 const CHANGES: [(u32, u16); 6] = [(0, 16), (1, 17), (4, 20), (5, 29), (6, 25), (7, 26)];
 /// Deepest hub below a root port that gets its ports served.
 const MAX_DEPTH: u32 = 5;
-/// The requests run in the timer interrupt of the first processor, one without an answer waits
-/// two seconds, and a hub may name 255 ports: a new hub that has not taken the power requests in
-/// this time (the third one without an answer) is not asked further …
+/// The requests run in the timer interrupt of the first processor, the first ones without an answer
+/// wait two seconds each ([`super::HURRY_MS`]), and a hub may name 255 ports: a new hub that has not
+/// taken the power requests in this time (the third one without an answer) is not asked further …
 const POWER_MS: u64 = 5_000;
 /// … its start as a whole ends after this time (what is plugged in at the ports left over still
 /// has its change bit set and is found by [`poll`]) …
 const START_MS: u64 = 30_000;
-/// … and a look that took longer than this is broken off; the hub then has rest for `REST` times
-/// as long. Else the core is away for minutes, and the watchdog restarts the device after one.
+/// … and a look that took longer than this, or got no answer, is broken off; the hub then has rest
+/// for `REST` times as long. Else the core is away for minutes, and the watchdog restarts the
+/// device after one.
 const LOOK_MS: u64 = 1_000;
 const REST: u64 = 20;
 
@@ -174,11 +175,10 @@ pub(super) fn poll(hc: &mut Hc) {
     for p in 1..=hub.ports {
         let answer = status(hc, &hub, p);
         let took = crate::arch::uptime_ms().saturating_sub(now);
-        if took > LOOK_MS {
+        let Some((s, c)) = answer.filter(|_| took <= LOOK_MS) else {
             hc.hubs[i].again = now + took * (1 + REST);
             return;
-        }
-        let Some((s, c)) = answer else { return };
+        };
         if c & C_CONNECTION == 0 {
             continue;
         }
