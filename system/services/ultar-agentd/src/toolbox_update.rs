@@ -189,6 +189,7 @@ impl BusTools<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ultar_bus::TextArg;
 
     fn status() -> StatusReply {
         StatusReply {
@@ -227,6 +228,27 @@ mod tests {
         idle.progress.phase = Phase::Idle;
         let text = sentence(&idle);
         assert!(text.contains("update_check") && !text.contains("up to date"));
+    }
+
+    /// A small model only asks again (test VM, 25.12.2026): the person then reads their own
+    /// language, not the sentence for the model.
+    #[test]
+    fn the_person_reads_every_phase_in_their_language() {
+        let key = |phase: Phase| {
+            let mut now = status();
+            now.progress.phase = phase;
+            let text = crate::plain::said("updates", &sentence(&now));
+            assert!(text.iter().all(|t| t.args == [TextArg::Verbatim("0.9.0".to_owned())]));
+            text.map(|t| t.key.replace("agent.tells.update_", ""))
+        };
+        use Phase::*;
+        assert_eq!(key(Idle).as_deref(), Some("none"));
+        for new in [Available, Downloading, Paused, Staged, Applying] {
+            assert_eq!(key(new).as_deref(), Some("new"), "{new:?}");
+        }
+        assert_eq!(key(RebootRequired).as_deref(), Some("restart"));
+        // on its way: the model says it
+        assert_eq!((key(Checking), key(Verifying)), (None, None));
     }
 
     /// The copy encodes exactly as the updater's own type does.

@@ -35,6 +35,9 @@ agent.tells.notes_none = Dazu habe ich mir nichts gemerkt.
 agent.tells.tasks = Deine Aufgaben:
     {arg0}
 agent.tells.tasks_none = Es gibt keine Aufgaben.
+agent.tells.update_none = Es läuft Version {arg0}. Eine neuere ist nicht bekannt; nachsehen kannst du in Einstellungen › Aktualisierungen.
+agent.tells.update_new = Es läuft Version {arg0}. Eine neuere ist da: Einstellungen › Aktualisierungen.
+agent.tells.update_restart = Es läuft Version {arg0}. Eine neuere ist installiert und gilt ab dem nächsten Neustart.
 agent.sources = Quellen:
 agent.looked = Nachgesehen in:
 agent.reminder = Erinnerung: {arg0}

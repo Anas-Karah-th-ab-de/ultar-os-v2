@@ -36,7 +36,7 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 |---|---|
 | Datei senden | „Senden an“ in „Dateien“ und auf dem Schreibtisch; ein Gerät, das gerade weg ist, steht ausgegraut da |
 | Dateisystem des anderen | was die Person dort „Freigeben für“ dieses Gerät gestellt hat, nur lesend, unter dem Namen des Geräts in der Seitenleiste. Ein Doppelklick holt die Datei in die Downloads und öffnet sie in ihrer App |
-| Dort weitermachen | Datei, Stelle und Ungespeichertes gehen mit. Ungespeichertes reist nur im Speicher und heißt im Dialog „Entwurf“; auf keiner Platte liegt etwas, bevor drüben jemand Ja sagt |
+| Dort weitermachen | Datei, Stelle und Ungespeichertes gehen mit. Ungespeichertes reist nur im Speicher und heißt im Dialog „Entwurf“; auf keiner Platte liegt etwas, bevor drüben jemand Ja sagt. Es geht mit, sobald 0,4 s nichts mehr getippt wurde (große Dokumente: bis 1,5 s) |
 | Zwischenablage | erscheint auf dem anderen Gerät mit Herkunft und verschwindet nach zwei Minuten |
 | Fernansicht | erlaubt der Schalter „Dieses Gerät steuern“, gefragt wird trotzdem jedes Mal; ganzer Bildschirm oder ein einzelnes Fenster; Getipptes kommt in jeder Schrift an. Höchstens acht Rechtecke sind unbestätigt unterwegs; solange die Leitung etwas annimmt, folgt der Rest im vollen Takt (30 Blicke je Sekunde), erst wenn sie nichts nimmt, wartet die Quelle länger. Endet der Betrachter ohne ein Wort (Absturz), endet die Sitzung auch drüben: Er hält auf dem Bus das Thema `mesh.viewing`, und das geht mit seiner Verbindung |
 | Anrufe | Sprache als Opus (rund 32 kbit/s). Ein Videoanruf am anderen Gerät schaltet die Kamera des Telefons nicht ein |

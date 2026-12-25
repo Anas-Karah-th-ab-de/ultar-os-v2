@@ -1,6 +1,6 @@
 # Regeln für Apps
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: App-Entwickler, Prüfer. Die Abschnittsnummern sind fest, Code und Manifeste verweisen darauf.
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: App-Entwickler, Prüfer. Die Abschnittsnummern sind fest, Code und Manifeste verweisen darauf.
 
 Verbindlich für jede App unter `apps/` und `external/`.
 

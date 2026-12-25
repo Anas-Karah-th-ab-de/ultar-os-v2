@@ -1,5 +1,5 @@
 //! When the files are backed up by themselves: the person's settings (`backup.*`, Settings ›
-//! Backup) and what follows from them.
+//! Backup) and what follows from them. And the name the person gave this device.
 
 use ultar_bus::messages::settings::SettingValue;
 
@@ -32,14 +32,17 @@ pub struct Plan {
     pub at: i64,
     /// `backup.keep_versions`: how many versions stay.
     pub keep: usize,
+    /// `sharing.device_name`: what the person calls this device. It stands in its versions.
+    pub called: String,
 }
 
 /// The settings of [`Plan`].
-pub const KEYS: [&str; 4] = [
+pub const KEYS: [&str; 5] = [
     "backup.enabled",
     "backup.schedule",
     "backup.time",
     "backup.keep_versions",
+    "sharing.device_name",
 ];
 
 impl Default for Plan {
@@ -50,6 +53,7 @@ impl Default for Plan {
             every: Every::Day,
             at: 21 * 60,
             keep: 10,
+            called: String::new(),
         }
     }
 }
@@ -81,6 +85,7 @@ impl Plan {
             ("backup.keep_versions", SettingValue::Integer(keep)) => {
                 self.keep = usize::try_from(*keep).unwrap_or(1).max(1);
             }
+            ("sharing.device_name", SettingValue::Text(name)) => self.called.clone_from(name),
             _ => {}
         }
         *self != before
@@ -200,11 +205,13 @@ mod tests {
         assert!(p.take("backup.schedule", &text("weekly")));
         assert!(p.take("backup.time", &text("06:30")));
         assert!(p.take("backup.keep_versions", &SettingValue::Integer(3)));
+        assert!(p.take("sharing.device_name", &text("laptop")));
         let wanted = Plan {
             on: true,
             every: Every::Week,
             at: 390,
             keep: 3,
+            called: "laptop".into(),
         };
         assert_eq!(p, wanted);
         assert!(!p.take("backup.time", &text("25:00")));

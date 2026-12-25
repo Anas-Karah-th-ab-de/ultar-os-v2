@@ -2,8 +2,14 @@
 
 use crate::wire::{Reader, WireError, Writer};
 
-/// Protocol version spoken by this crate.
+/// Protocol version a compositor names in its welcome. It stays: the library refuses any other,
+/// and the one inside an installed app is as old as the app.
 pub const PROTOCOL_VERSION: u16 = 1;
+/// The first client version that passes over the events it does not know. Before it the library
+/// ended at one, and the app with it.
+pub const PASSES_OVER: u16 = 2;
+/// Version a client names in its greeting (every compositor takes any number there).
+pub const CLIENT_VERSION: u16 = PASSES_OVER;
 /// Longest application id.
 pub const MAX_APP_ID: usize = 64;
 /// Longest window title in bytes (longer titles are cut by the sender).

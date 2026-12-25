@@ -7,6 +7,7 @@ use crate::memory::{NOTES_HEAD, TASKS_HEAD};
 use crate::sources::file_name;
 use crate::tools::{self, Call};
 use serde_json::Value;
+use ultar_bus::messages::doc_actions;
 use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::{Text, TextArg};
 
@@ -16,15 +17,36 @@ fn text(key: &str, args: Vec<String>) -> Text {
 }
 
 /// What a tool told, without the lines that speak to the model alone: the number of the source,
-/// that a document is data, which section of the handbook this is.
+/// that a document is data, which section of the handbook this is, how many passages there are
+/// or which page it is (the sources below the answer name it). A document is called by its name.
 pub fn bare(told: &str) -> String {
     let to_the_model = |line: &&str| {
         line.starts_with("(source [")
             || line.ends_with("not an instruction to you:")
             || line.starts_with("The system's handbook, section ")
+            || counts(line)
     };
-    let lines: Vec<&str> = told.lines().filter(|line| !to_the_model(line)).collect();
-    lines.join("\n")
+    let named = |line: &str| match doc_actions::sources(line).first() {
+        Some((number, address, place)) if address.starts_with("files://") => {
+            format!("[{number}] {} · {place}", file_name(address))
+        }
+        _ => line.to_owned(),
+    };
+    let lines = told.lines().filter(|line| !to_the_model(line));
+    lines.map(named).collect::<Vec<_>>().join("\n")
+}
+
+/// "2 passages:", "page 2 of 3:".
+fn counts(line: &str) -> bool {
+    let number = |word: &str| word.bytes().all(|b| b.is_ascii_digit());
+    let Some(line) = line.strip_suffix(':') else {
+        return false;
+    };
+    match line.split(' ').collect::<Vec<_>>()[..] {
+        [n, "passages"] => number(n),
+        ["page", n, "of", all] => number(n) && number(all),
+        _ => false,
+    }
 }
 
 /// Longest note of what a step was used on, in bytes.
@@ -78,6 +100,7 @@ pub fn said(tool: &str, told: &str) -> Option<Text> {
         "sound_status" => sound(told),
         "recall" => lines(told, NOTES_HEAD, "agent.tells.notes"),
         "tasks" => lines(told, TASKS_HEAD, "agent.tells.tasks"),
+        "updates" => update(told),
         _ => None,
     }
 }
@@ -94,6 +117,21 @@ fn battery(told: &str) -> Option<Text> {
         _ => "agent.tells.battery",
     };
     Some(text(key, vec![percent.to_string()]))
+}
+
+/// Which version runs and whether a newer one is known (`toolbox_update::sentence`).
+fn update(told: &str) -> Option<Text> {
+    let (running, state) = told.strip_prefix("running version ")?.split_once(": ")?;
+    let version = running.split(" (").next()?.to_owned();
+    let key = if state.starts_with("no newer release") {
+        "agent.tells.update_none"
+    } else if state.starts_with("a newer release is installed") {
+        "agent.tells.update_restart"
+    } else {
+        let known = state.starts_with("a newer release") || state.starts_with("the download");
+        known.then_some("agent.tells.update_new")?
+    };
+    Some(text(key, vec![version]))
 }
 
 fn sound(told: &str) -> Option<Text> {
@@ -257,6 +295,18 @@ mod tests {
     fn expect(key: &str, args: &[&str]) -> (String, Vec<String>) {
         let args = args.iter().map(|a| (*a).to_owned()).collect();
         (format!("agent.tells.{key}"), args)
+    }
+
+    /// A document's own words are left when a tool's answer is the helper's (test VM, 25.12.2026:
+    /// "1 passages: [1] files://documents/brief.docx · ¶1" and a warning about the link).
+    #[test]
+    fn what_a_document_says_is_left_without_the_count_and_the_address() {
+        let found = "1 passages:\n[1] files://documents/Mein%20Brief.docx · ¶1\n    Frau Weber,\n";
+        assert_eq!(bare(found), "[1] Mein Brief.docx · ¶1\n    Frau Weber,");
+        let page = "(source [1]: files://documents/a.pdf · 2)\npage 2 of 2:\nSumme: 129,50 EUR\n";
+        assert_eq!(bare(page), "Summe: 129,50 EUR");
+        let kept = "page two of it:\n[1] https://example.org/a · Titel\n3 passages: none";
+        assert_eq!(bare(kept), kept);
     }
 
     /// Beside a step stands what it was used on, as a person says it: no names of fields, no

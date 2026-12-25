@@ -87,6 +87,28 @@ pub fn clean(text: &str) -> Option<String> {
     (!line.is_empty() && line.len() <= MAX_TEXT).then_some(line)
 }
 
+/// Words of a question that say nothing about what it is about.
+const COMMON: [&str; 40] = [
+    "wann", "welche", "welcher", "welches", "warum", "wieso", "wird", "werden", "sind", "habe",
+    "hast", "kann", "kannst", "gibt", "eine", "einen", "einer", "mein", "meine", "meinen", "meiner",
+    "nicht", "oder", "bitte", "mach", "zeig", "what", "when", "where", "which", "does", "have",
+    "with", "this", "that", "from", "your", "please", "ماذا", "لماذا",
+];
+
+/// The words of `text` (in small letters) that may say what it is about.
+fn telling(text: &str) -> Vec<&str> {
+    let words = text.split(|c: char| !c.is_alphanumeric());
+    words
+        .filter(|w| w.chars().count() >= 4 && !COMMON.contains(w))
+        .collect()
+}
+
+/// Whether one of `words` stands in `text`.
+fn has_one(text: &str, words: &[&str]) -> bool {
+    let text = text.to_lowercase();
+    telling(&text).iter().any(|w| words.contains(w))
+}
+
 /// The number an entry is named by (`12` or `#12`).
 pub fn id_of(text: &str) -> Option<u32> {
     let text = text.trim();
@@ -216,17 +238,29 @@ impl Book {
         .collect()
     }
 
-    /// The notes for a model, newest first: all, or those that contain `about`. The ones that
-    /// were looked up like this are the ones the helper needs: they keep the day (the person
-    /// sees it, "what the helper knows"). Asking for all of them says nothing about any.
+    /// Whether a note has a word of `request` in it: the helper then knows that it may look.
+    pub fn may_answer(&self, request: &str) -> bool {
+        let request = request.to_lowercase();
+        let words = telling(&request);
+        let notes = self.notes();
+        notes.iter().any(|(_, n)| has_one(&n.text, &words))
+    }
+
+    /// The notes for a model, newest first: all, those that contain `about`, or – when none
+    /// does – those with a word of it. The ones that were looked up like this are the ones the
+    /// helper needs: they keep the day (the person sees it, "what the helper knows"). Asking for
+    /// all of them says nothing about any.
     pub fn recall(&self, about: &str, now: u64) -> String {
         let about = clean(about).unwrap_or_default().to_lowercase();
         let notes = self.notes();
-        let fits = notes
-            .iter()
-            .rev()
-            .filter(|(_, n)| n.text.to_lowercase().contains(&about));
-        let fits: Vec<&(u32, Note)> = fits.collect();
+        let find = |fits: &dyn Fn(&str) -> bool| -> Vec<&(u32, Note)> {
+            notes.iter().rev().filter(|(_, n)| fits(&n.text)).collect()
+        };
+        let mut fits = find(&|text| text.to_lowercase().contains(&about));
+        if fits.is_empty() {
+            let words = telling(&about);
+            fits = find(&|text| has_one(text, &words));
+        }
         let line = |(id, n): &&(u32, Note)| format!("#{id}: {}", n.text);
         let lines: Vec<String> = fits.iter().map(line).collect();
         if !about.is_empty() {

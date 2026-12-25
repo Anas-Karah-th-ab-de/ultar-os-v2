@@ -414,7 +414,7 @@ fn what_a_tool_tells_the_model_is_put_into_words_for_the_person() {
     // a model without words even then: what was read, without what is for the model
     let b = ask(&[read; 4]);
     assert_eq!(b.text.key, "agent.says_sources");
-    assert_eq!(words(&b), "page 2 of 2:\nTotal: 129,50 EUR");
+    assert_eq!(words(&b), "Total: 129,50 EUR");
 }
 
 /// The same with a section of the handbook: its title and short answer, not the whole of it

@@ -10,6 +10,7 @@
 use bytes::Bytes;
 use rustic_core::{BytesList, ErrorKind, FileType, Id, ReadBackend, RusticError, RusticResult};
 use rustic_core::{RepositoryBackends, WriteBackend};
+use rustix::fs::{flock, FlockOperation};
 use std::fs::File;
 use std::io::{self, Write};
 use std::os::unix::fs::FileExt;
@@ -48,6 +49,18 @@ impl Meter {
             true => Err(io::ErrorKind::Interrupted.into()),
             false => Ok(()),
         }
+    }
+}
+
+/// Somebody is at the backup as long as this is held. Two persons of a device can use the same one,
+/// each in a session of their own; a process that ends lets go.
+#[derive(Debug)]
+pub struct Held(File);
+
+impl Held {
+    /// Nobody else is at it from now on. An error while somebody is; it is let go of then.
+    pub fn alone(&self) -> io::Result<()> {
+        flock(&self.0, FlockOperation::NonBlockingLockExclusive).map_err(io::Error::from)
     }
 }
 
@@ -93,6 +106,16 @@ impl Drive {
             eprintln!("ultar-backup: \"config\" on the drive: {e}");
         }
         config.is_ok_and(|c| c.is_file())
+    }
+
+    /// Comes to the backup, beside others who are at it. An error while somebody is at it alone.
+    pub fn hold(&self) -> io::Result<Held> {
+        let config = File::open(self.dir.join("config"))?;
+        match flock(&config, FlockOperation::NonBlockingLockShared) {
+            Err(rustix::io::Errno::WOULDBLOCK) => Err(io::ErrorKind::WouldBlock.into()),
+            // (where nothing can be locked nobody is known to be at it)
+            _ => Ok(Held(config)),
+        }
     }
 
     /// The first thing that failed on the drive.
@@ -180,6 +203,18 @@ impl Drive {
             let _ = std::fs::remove_file(&part);
         }
         written
+    }
+
+    fn erase(&self, tpe: FileType, path: &Path) -> io::Result<()> {
+        self.meter.stopped()?;
+        self.close(path);
+        std::fs::remove_file(path)?;
+        match path.parent() {
+            // the pieces a part of the index names go after it: it must not come back when the
+            // drive is pulled out
+            Some(dir) if tpe == FileType::Index => File::open(dir)?.sync_all(),
+            _ => Ok(()),
+        }
     }
 
     /// The file at `path`, open. Who wants one that is just being opened waits: it is read once.
@@ -273,8 +308,7 @@ impl WriteBackend for Drive {
 
     fn remove(&self, tpe: FileType, id: &Id, _cacheable: bool) -> RusticResult<()> {
         let path = self.path(tpe, id);
-        self.close(&path);
-        self.told(&path, std::fs::remove_file(&path))
+        self.told(&path, self.erase(tpe, &path))
     }
 }
 

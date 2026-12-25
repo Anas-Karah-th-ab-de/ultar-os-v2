@@ -13,7 +13,7 @@ pub enum Request {
     /// dock and logs, not an identity) and whether the client can send
     /// shared-memory buffers.
     Hello {
-        /// Protocol version of the client.
+        /// Version of the client ([`CLIENT_VERSION`]).
         version: u16,
         /// Application id such as `org.ultar.files`.
         app_id: String,

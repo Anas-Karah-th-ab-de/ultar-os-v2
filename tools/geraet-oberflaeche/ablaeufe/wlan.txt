@@ -25,7 +25,7 @@ warte Ultar-Pruef-WLAN :: 40
 ort netz Ultar-Pruef-WLAN
 ort knopf Erneut suchen
 merke dx (-?\d+) :: echo $(({knopfx}-{netzx}))
-klick Ultar-Pruef-WLAN @{dx},0
+klick Ultar-Pruef-WLAN @{dx},10
 warte Gib das Kennwort von :: 15
 foto kennwort
 text nur-zum-pruefen
@@ -34,6 +34,32 @@ warte Verbundenes Netz :: 60
 da Ultar-Pruef-WLAN
 foto verbunden
 esp? gaeste=1 gast=192\.168\.77\. :: WLAN STAND
+== 9.11 Den Code des Netzes vor die Kamera halten: nach zwei Klicks verbunden (das Netz ist vorher vergessen)
+anmelden
+app settings settings://wifi
+warte Verfügbare Netze :: 30
+rolle 0.6 0.6 60
+wenn =Vergessen :: klick =Vergessen
+weg =Vergessen :: 15
+neu
+esp U 1
+esp QR WIFI:T:WPA;S:Ultar-Pruef-WLAN;P:nur-zum-pruefen;;
+pause 3
+app camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte Ultar-Pruef-WLAN :: 15
+foto code
+klick Verbinden
+warte Der Code nennt das Netz :: 40
+foto frage
+klick =Verbinden #-1
+warte Verbundenes Netz :: 60
+foto verbunden
+esp? gaeste=1 gast=192\.168\.77\. :: WLAN STAND
+neu
+esp J 0
+esp U 0
 == 4.3m Kabel und WLAN zugleich (auch 8.2a): beide mit Adresse und ruhig, das schnellere Kabel trägt das Internet
 root! grep -q '^state connected' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
 root? ^[\s\S]*wlan0 link_changes ruhig[^\n]*OK :: sh /data/geraet-netz/netz-geraet.sh lesen | grep -v ' bss '
@@ -44,9 +70,10 @@ root? Selbst gebaut :: busybox wget -q -T 10 -O - http://192.168.77.1/ | grep -o
 root! grep -q '^state connected' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
 merke adresse address=(192\.168\.77\.\d+) :: cat /sys/class/net/wlan0/ultar_ipv4
 root grep -E 'arp_requests_for_me|arp_replies_sent' /sys/class/net/wlan0/ultar_ipv4
-esp? verbunden ms=\d+ antwort=SSH-2 :: WLAN RUF {adresse} 2222
+esp? verbunden=1 ms=\d+ antwort=SSH-2 :: WLAN RUF {adresse} 2222
 root grep -E 'arp_requests_for_me|arp_replies_sent' /sys/class/net/wlan0/ultar_ipv4
-esp? keine Verbindung :: WLAN RUF {adresse} 9
+# ein Anschluss, den niemand geöffnet hat, bleibt zu
+esp? verbunden=0 :: WLAN RUF {adresse} 9
 == 4.3e Stromsparen: Antwortzeiten wach und schlafend
 root! grep -q '^state connected' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
 root? nahm das Schlafen an OK :: sh /data/geraet-netz/netz-geraet.sh sparen 192.168.77.1
@@ -74,12 +101,20 @@ esp? gaeste=1 gast= :: WLAN STAND
 esp WLAN PUNKT 0
 esp WLAN KANAL 6
 esp WLAN AN
-== 4.3b 48 Beitritte hintereinander, jeder bis zur Adresse; das Prüfgerät zählt mit
+== 4.3b 48 Beitritte hintereinander, jeder bis zur Adresse; das Prüfgerät zählt mit; dazu je vier nur mit WPA3 und nur mit WPA2
 esp WLAN AN
 esp WLAN STAND
 root? 24 von 24 :: WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen sh /data/geraet-netz/netz-geraet.sh beitritte Ultar-Pruef-WLAN 24
 root? 24 von 24 :: WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen sh /data/geraet-netz/netz-geraet.sh beitritte Ultar-Pruef-WLAN 24
 esp WLAN STAND
+esp WLAN ART wpa3
+esp WLAN AN
+root? 4 von 4 :: WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen sh /data/geraet-netz/netz-geraet.sh beitritte Ultar-Pruef-WLAN 4
+esp WLAN ART wpa2
+esp WLAN AN
+root? 4 von 4 :: WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen sh /data/geraet-netz/netz-geraet.sh beitritte Ultar-Pruef-WLAN 4
+esp WLAN ART gemischt
+esp WLAN AN
 == 8.2b Regeln je Netz und Netze je App: wer das Internet trägt, sagt die Seite selbst
 # Das Kabel wird Reserve, nicht „Nur eigene Geräte“: Der Rechner, der hier bedient, käme sonst vielleicht nicht mehr heran.
 anmelden
@@ -120,17 +155,16 @@ klick WLAN „Ultar
 foto wahl
 klick =Speichern
 warte Nur: WLAN :: 10
-app browser http://example.com/
+app browser http://192.168.77.1/
 warte hier ist kein Internet :: 60
 foto browser-ueber-wlan
-root? kam über kabel OK :: sh /data/geraet-netz/netz-geraet.sh woher kabel
-esp WLAN AUS
-root! for i in $(seq 40); do grep -q '^address=192.168.77' /sys/class/net/wlan0/ultar_ipv4 || exit 0; sleep 1; done; exit 1
-taste f5
-pause 12
-fehlt hier ist kein Internet
+# über das Kabel darf er nicht: die echte Seite erscheint nicht, alle anderen bekommen sie
+taste strg+l
+text http://example.com/
+taste enter
+pause 15
 fehlt Example Domain
-foto browser-ohne-netz
+foto browser-nicht-ueber-kabel
 root? kam über kabel OK :: sh /data/geraet-netz/netz-geraet.sh woher kabel
 app settings settings://apps
 warte Installierte Apps :: 30
@@ -143,11 +177,12 @@ anmelden
 esp WLAN AUS
 app settings settings://wifi
 warte Verfügbare Netze :: 30
+rolle 0.6 0.6 60
 wenn =Vergessen :: klick =Vergessen
 weg =Vergessen :: 15
 root! (setsid sh /data/geraet-netz/netz-geraet.sh hotspot 90 > /tmp/hotspot.txt 2>&1 < /dev/null &)
 root? on: "Ultar-Probe", channel \d+ :: for i in $(seq 60); do sleep 1; grep 'on: "Ultar' /tmp/hotspot.txt && break; done
-esp? kanal=\d+ signal=-\d+ :: WLAN SUCHE Ultar-Probe
+esp? gefunden=1 kanal=\d+ signal=-\d+ :: WLAN SUCHE Ultar-Probe
 esp? beigetreten=1 :: WLAN GAST probe-ohne-inhalt Ultar-Probe
 root? guest \S+ aid \d+ 802.11\S+ open :: grep -E '^(state|guest)' /sys/kernel/ultar/wlan
 esp WLAN STAND
@@ -183,8 +218,8 @@ esp? status=200 .*titel=Example Domain :: WLAN HOLE http://example.com/
 # nicht ins Netz des Gastgebers und nicht auf ihn selbst
 merke router gateway=(\S+) :: cat $(grep -l '^gateway=' /sys/class/net/eth*/ultar_ipv4 | head -1)
 merke selbst address=(\d+\.\d+\.\d+\.\d+) :: cat /sys/class/net/wlan0/ultar_ipv4
-esp? keine Verbindung :: WLAN RUF {router} 80
-esp? keine Verbindung :: WLAN RUF {selbst} 2222
+esp? verbunden=0 :: WLAN RUF {router} 80
+esp? verbunden=0 :: WLAN RUF {selbst} 2222
 warte Ultar-Pruef-Gast :: 20
 foto gast
 esp WLAN AUS
@@ -198,6 +233,7 @@ anmelden
 esp WLAN AUS
 app settings settings://wifi
 warte Verfügbare Netze :: 30
+rolle 0.6 0.6 60
 wenn =Vergessen :: klick =Vergessen
 esp WLAN NETZ nur-zum-pruefen Ultar-Pruef-WLAN
 esp WLAN PUNKT 0
