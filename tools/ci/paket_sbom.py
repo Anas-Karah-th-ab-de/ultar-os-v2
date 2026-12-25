@@ -168,7 +168,7 @@ def fertige_teile(crate, teile):
     if crate == "ultar-office-suite":
         ibis = [t for t in teile if t["name"] == "ibisOffice"]
         laufzeit = [c for c in lieferkette.recipe_components() if any(p["value"] in ("grafik-laufzeit", "buero-laufzeit") for p in c["properties"])]
-        fonts = [t for t in teile if t["art"] == "schrift" and any(m.startswith("assets/fonts/") and m.count("/") == 2 for m in t["dateien"])]
+        fonts = [t for t in teile if t["art"] == "schrift" and any(m.startswith("assets/fonts/") and m.count("/") == 2 for m in t.get("dateien", []))]
         alle = lieferkette.catalogue_components(ibis + fonts, lieferkette.tracked())
         return [("assets/libexec/", alle[:1]), ("assets/runtime/", laufzeit), ("assets/fonts/", alle[1:])]
     if crate == "ultar-codewerk":
@@ -319,6 +319,9 @@ def selbsttest():
                        (hashlib.sha256(b"b").hexdigest(), 2, 2)))
     teile = rust_teile()
     faelle.append(("the toolchain's table", (len(teile), {c["name"] for c in teile}), (5, {"rustc", "cargo", "rust-std", "musl", "libgcc"})))
+    buero = {ordner: len(c) for ordner, c in fertige_teile("ultar-office-suite", lieferkette.catalogue())}
+    faelle.append(("what the office package carries ready-made: program, runtime, fonts", (sorted(buero), all(buero.values())),
+                   (["assets/fonts/", "assets/libexec/", "assets/runtime/"], True)))
     falsch = [f"FAIL  {n}: {got!r} statt {want!r}" for n, got, want in faelle if got != want]
     print("\n".join(falsch + [f"PAKET-SBOM-SELBSTTEST: {'FEHLER' if falsch else 'ALLES OK'} ({len(faelle)} Faelle)"]))
     return 1 if falsch else 0

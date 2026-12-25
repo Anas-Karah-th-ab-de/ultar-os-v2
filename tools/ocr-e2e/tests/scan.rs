@@ -67,7 +67,13 @@ fn scanned(photo: &Frame, reader: &Reader) -> Page {
     eprintln!("{}", text.iter().map(said).collect::<Vec<_>>().join("\n"));
     assert_eq!(text.len(), LINES.len(), "every line is found");
     let (gray, text) = (true, Some(text));
-    Page { w, h, jpeg, gray, text }
+    Page {
+        w,
+        h,
+        jpeg,
+        gray,
+        text,
+    }
 }
 
 #[test]
