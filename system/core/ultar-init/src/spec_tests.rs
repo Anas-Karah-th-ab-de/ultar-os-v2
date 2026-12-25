@@ -52,11 +52,15 @@ fn defaults_are_root_without_rights_in_the_system_slice() {
 
 #[test]
 fn faulty_files_are_refused_as_a_whole() {
-    let cases: [(&str, &str); 10] = [
+    let cases: [(&str, &str); 11] = [
         ("exec = \"/bin/true\"\nfrob = 1", "syntax"),
         ("exec = \"/bin/true\"\nrights = [\"root\"]", "unknown right"),
         ("exec = \"bin/true\"", "path"),
         ("exec = \"/bin/true\"\ndirs = [\"rel\"]", "path"),
+        (
+            "exec = \"/bin/true\"\ndirs = [\"/a\"]\nowners_kept = [\"/a/b\", \"/ab\"]",
+            "path",
+        ),
         ("exec = \"/bin/true\"\nname = \"Bad Name\"", "name"),
         ("exec = \"/bin/true\"\nafter = [\"../x\"]", "name"),
         ("exec = \"/bin/true\"\nstart_timeout_ms = 0", "bounds"),

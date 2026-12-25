@@ -126,6 +126,17 @@ pub fn stack_pointer() -> u64 {
     rsp
 }
 
+/// Goes on in `f(arg)` on the stack that ends at `top`; what stood on the old one is left for good.
+///
+/// # Safety
+/// `top` is the upper end, divisible by 16, of a writable stack nobody else uses, which lives for ever;
+/// `arg` does not lie on the old stack.
+// SAFETY: (contract) see `# Safety`.
+pub unsafe fn continue_on<T>(top: u64, f: extern "sysv64" fn(&'static T) -> !, arg: &'static T) -> ! {
+    // SAFETY: the caller's duty; an interrupt finds either the old or the new stack, `call` aligns as the ABI wants.
+    unsafe { asm!("mov rsp, {}", "xor ebp, ebp", "call {}", "ud2", in(reg) top, in(reg) f, in("rdi") arg, options(noreturn)) }
+}
+
 /// Switches this core to the kernel's own page table (`paging::kernel_pml4`): user pages vanish,
 /// everything the kernel itself uses stays where it was.
 #[inline(always)]

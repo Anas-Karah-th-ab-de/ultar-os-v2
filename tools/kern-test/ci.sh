@@ -222,7 +222,7 @@ tor VIRTIO-GPU 19 aus=VIRTIO_GPU braucht=kern -- bash tools/kern-test/virtio-gpu
 tor OHNE-BILDSCHIRM 113 braucht=kern,programme -- env SITZUNG=1 bash tools/kern-test/ohne-bildschirm.sh
 # The kernel stop (K-08) and the stack/watchdog protections (K-09): a panic halts the other cores, keeps its record and
 # restarts; a series of stops stays down; stack overruns caught; a hanging kernel restarted by the TCO watchdog
-tor PANIK-TEST 260 aus=PANIK_TEST braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
+tor PANIK-TEST 330 aus=PANIK_TEST werkzeug=mke2fs braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
 # the laboratory's remote test never needs a hand at the machine (ferntest.rs)
 tor FERNTEST-ENDE 310 aus=FERNTEST_ENDE braucht=kern,kern-ferntest -- bash tools/kern-test/ferntest-ende.sh
 
@@ -354,6 +354,9 @@ tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmde
 # Windows programs with the area their component has (OFFEN-PLAN 3.16): Wine's prefix, its server, a program; emulated it takes hours
 tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap braucht=kern,programme,fremdwindows \
   -- env DEB= MEM=2700 WAIT=1200 bash tools/kern-test/foreign-e2e.sh
+# … and the window of one, used as a person uses it: typed into, a menu, pulled larger and smaller, closed (OFFEN-PLAN 2.19)
+tor "FOREIGN-FENSTER (Windows)" 700 aus=WINE_E2E frist=2700 kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdwindows \
+  -- env HAND=1 WINDOWS=1 SHOT=out/foreign-fenster/windows bash tools/kern-test/foreign-app-kern.sh
 # USB network: bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM cannot be driven in QEMU (the driver, like Linux,
 # picks the device's RNDIS configuration first): "TEILWEISE cdc-ecm"
 tor USBNET 16 aus=USBNET 'urteil=^USBNET: (ALLES OK|TEILWEISE cdc-ecm)' braucht=kern -- bash tools/kern-test/usb-net-e2e.sh
@@ -408,6 +411,12 @@ tor DESKTOP 105 braucht=kern,programme -- bash tools/kern-test/desktop-e2e.sh
 # disk, restarted, measured
 tor APPS 390 lauf=apps aus=APPS_E2E frist=9000 braucht=kern,programme -- bash tools/kern-test/apps-e2e.sh
 tor APPS-FUNKTION 600 lauf=apps aus=APPS_FUNKTION frist=9000 werkzeug=tesseract braucht=kern,programme -- bash tools/kern-test/apps-funktion.sh
+# … and what the desktop shell adds to them: the clipboard's history, the window menu, a second display with picture and bar
+tor "APPS-FUNKTION (huelle)" 150 lauf=apps aus=APPS_FUNKTION werkzeug=tesseract braucht=kern,programme \
+  -- env PARTS=huelle SHOTS=out/apps-funktion-huelle/bild bash tools/kern-test/apps-funktion.sh
+# … and “Remote view” with a second device: two machines on one cable, paired; asked, declined, allowed, seen, typed into
+tor "APPS-FUNKTION (fern)" 200 lauf=apps aus=APPS_FUNKTION werkzeug=tesseract braucht=kern,programme \
+  -- env PARTS=fern MEM=2048 SHOTS=out/apps-funktion-fern/bild bash tools/kern-test/apps-funktion.sh
 # The display and account services (keep-or-revert across service crashes); every page of the Settings app on the real settings
 # service in three languages; the services behind the shell (power, session, notifications, calendar, audio; power off via init)
 tor SVC 14 braucht=kern,programme -- bash tools/kern-test/svc-e2e.sh

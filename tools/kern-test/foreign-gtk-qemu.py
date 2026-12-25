@@ -10,6 +10,8 @@ looked at; the numbers only say something was drawn). Environment: SMP (2), MEM 
 WAIT_DRAW (120 s)."""
 import os, re, select, socket, struct, subprocess, sys, time, zlib
 
+import zeilen  # beside this script
+
 img, disk, shot = sys.argv[1], sys.argv[2], sys.argv[3]
 program = sys.argv[sys.argv.index("--") + 1:]
 mon = f"/tmp/ultar-fg-mon-{os.getpid()}.sock"
@@ -41,8 +43,7 @@ def read_until(pattern, timeout):
             if not d:
                 return None
             log += d
-            sys.stdout.write(d.decode("utf-8", "replace"))
-            sys.stdout.flush()
+            zeilen.heard(d)
             if pattern is not None and re.search(pattern, log):
                 return True
     return None
@@ -93,6 +94,7 @@ try:
     print(f"\nFOREIGN-GTK: SHOT {shot} {width}x{height} colours={len(counts)} busy={busy}")
 finally:
     p.kill()
+    zeilen.rest()
     for f in (vars_, ppm):
         try:
             os.remove(f)

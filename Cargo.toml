@@ -8,6 +8,7 @@ members = [
     "system/core/ultar-prueffreigabe",
     "system/core/ultar-i18n",
     "system/core/ultar-ical",
+    "system/core/ultar-speech",
     "system/core/ultar-update",
     "system/core/ultar-slots",
     "system/core/ultar-verity",

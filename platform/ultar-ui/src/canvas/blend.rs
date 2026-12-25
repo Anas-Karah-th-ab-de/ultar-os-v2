@@ -6,7 +6,7 @@ const FULL: u32 = 255;
 
 /// Exact `v / 255` with rounding for `v` in `0..=255*255`.
 #[inline]
-fn div255(v: u32) -> u32 {
+pub(crate) fn div255(v: u32) -> u32 {
     let t = v + 128;
     (t + (t >> 8)) >> 8
 }

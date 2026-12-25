@@ -367,16 +367,10 @@ pub fn no_programs() -> [Instruction; 5] {
     ]
 }
 
-/// The program of [`allow_only`] on Linux: the calls of `wanted` go on, every other one – also of
-/// another architecture's table – fails. `None` where it would not fit, or on a machine whose
-/// calls have other numbers than the filter's (x86_64).
-pub fn only(wanted: &ultar_sysfilter::Filter) -> Option<Vec<Instruction>> {
-    if !cfg!(target_arch = "x86_64") {
-        return None;
-    }
+/// The program that lets the calls of `numbers` (this machine's) go on; every other one – also of
+/// another architecture's table – fails. `None` where it would not fit.
+pub(crate) fn pass(numbers: &[u32]) -> Option<Vec<Instruction>> {
     let step = |code, k, jt| Instruction { code, jt, jf: 0, k };
-    let numbers = (0..ultar_sysfilter::NUMMERN as u32).filter(|n| wanted.erlaubt(u64::from(*n)));
-    let numbers: Vec<u32> = numbers.collect();
     let mut program = vec![
         step(LOAD, ARCHITECTURE, 0),
         step(IF_EQUAL, calls::ARCHITECTURE, 1),
@@ -390,6 +384,16 @@ pub fn only(wanted: &ultar_sysfilter::Filter) -> Option<Vec<Instruction>> {
     }
     program.extend([step(RETURN, refuse(EPERM), 0), step(RETURN, ALLOW, 0)]);
     Some(program)
+}
+
+/// The program of [`allow_only`] on Linux ([`pass`]). `None` where it would not fit, or on a
+/// machine whose calls have other numbers than the filter's (x86_64).
+pub fn only(wanted: &ultar_sysfilter::Filter) -> Option<Vec<Instruction>> {
+    if !cfg!(target_arch = "x86_64") {
+        return None;
+    }
+    let numbers = (0..ultar_sysfilter::NUMMERN as u32).filter(|n| wanted.erlaubt(u64::from(*n)));
+    pass(&numbers.collect::<Vec<u32>>())
 }
 
 /// From now on this thread, everything it starts and the program it becomes may make only the
@@ -434,4 +438,4 @@ pub fn refuse_programs() -> Result<bool, Errno> {
 
 #[cfg(test)]
 #[path = "seccomp_tests.rs"]
-mod tests;
+pub(crate) mod tests;

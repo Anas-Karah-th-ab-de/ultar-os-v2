@@ -18,6 +18,7 @@ path = "src/bin/ultar-voiced.rs"
 ultar-bus = { path = "../../core/ultar-bus" }
 ultar-i18n = { path = "../../core/ultar-i18n" }
 ultar-service = { path = "../../core/ultar-service" }
+ultar-speech = { path = "../../core/ultar-speech" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
 # the installer's choice "Hey KM" (`[models]` of selection.toml, OFFEN-PLAN 5.14c)
 ultar-modelpack = { path = "../../core/ultar-modelpack" }

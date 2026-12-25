@@ -100,12 +100,13 @@ The most important ones: Super opens the start surface, Super+S searches, Super+
 - Super+K: continue on another device
 - Print or Super+Shift+S: screenshot (whole screen, saved in the Pictures folder)
 - Super+H: helper · Super+Shift+H: the helper explains the screen · Super+Shift+P: incognito of the helper
+- Super+V: clipboard history · Alt+Space: menu of the window
 - Super+Space: switch the input language
 - Esc: closes what is open
 
 None of them works while the screen is locked.
 
-> Planned: Super+V for the clipboard history, and screenshots of a part of the screen.
+> Planned: screenshots of a part of the screen.
 
 ## windows · Using windows
 <!-- such: window, maximise, maximize, minimise, minimize, close, move, snap, title bar, full screen, window gone, finger, touch screen, touch, scroll -->
@@ -114,9 +115,9 @@ Every window has a title bar at the top with minimise, maximise and close. A dou
 
 Drag a window to the edge of the screen and it settles there (half or in a corner); Super+arrow key does the same. You bring a minimised window back with Alt+Tab, through the overview (Super+Tab) or with Super+Shift+M. Snapping at the edge can be switched off under Settings › Windows and workspaces.
 
-With a finger, on a phone or a touch screen: a tap is a click, and the content goes with the finger. You mark text by resting the finger for a moment and then dragging; on a web page a resting finger opens the menu.
+A right click on the title bar or Alt+Space opens the menu of the window. “Move” and “Resize” work with the arrow keys there (Enter confirms, Esc puts the window back where it was). “Always on top” keeps the window above the others. The menu also puts it on another workspace, on all of them, or on another display.
 
-> Planned: a window menu (right click on the title bar).
+With a finger, on a phone or a touch screen: a tap is a click, and the content goes with the finger. You mark text by resting the finger for a moment and then dragging; on a web page a resting finger opens the menu.
 
 ## quick-settings · Quick settings, notifications and calendar
 <!-- such: quick settings, tiles, notifications, do not disturb, calendar, appointments, events, clock, date -->
@@ -145,7 +146,7 @@ Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes – also from one app into another. Th
 
 With the mesh, paired devices share the clipboard (text and pictures up to 4 MiB) when you allowed that for the device. Content marked as confidential (for example passwords) never goes across.
 
-> Planned: clipboard history with Super+V.
+Super+V shows what you copied last: texts and pictures, those from paired devices too. A click or Enter pastes the entry where you are typing. The pin keeps an entry at the top, the bin deletes it, “Clear” deletes everything that is not pinned. What a password manager copies as confidential never gets into the history. It goes when you sign out; pinned texts stay. You switch it off under Settings › Privacy and security, which also deletes it.
 
 ## print · Printing
 <!-- such: print, printing, printer, add printer, set up printer, both sides, duplex, black and white, copies, choose pages, network printer, ipp -->
@@ -468,6 +469,8 @@ Known limit: the page in Settings only shows "Bluetooth: off", it does not switc
 Under Settings › Displays you set arrangement, mode (extend, mirror, only one), resolution, scaling, refresh rate and brightness, switch the night light and show numbers on the screens. "Detect" looks for newly connected displays.
 
 Super+P switches the display mode quickly: press several times, Enter confirms, Esc cancels. Brightness and night light are in the quick settings too.
+
+The wallpaper is shown on every display, the icons are on the main one. If every display is to have a bar, choose “All displays” at “Bar on displays” under Settings › Desktop and dock; what you open there appears on the same display. A colour profile (ICC) belongs to one display; “Colour management” under Settings › Colour switches all profiles off at once.
 
 ## sound · Sound
 <!-- such: sound, volume, speaker, speakers, headphones, microphone, mute, audio, output device, level -->

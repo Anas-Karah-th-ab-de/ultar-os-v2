@@ -13,7 +13,9 @@
 # decline) above the lock screen. The right comes from this file only: an app never
 # gets ui.call-screen through its own rights (security rule S-7).
 815 = "ui.system-dialog, ui.call-screen"
-816 = "ui.shell"
+# The desktop shell; it also keeps the clipboard's history (Super+V, OFFEN-PLAN 11.14): told of every
+# copy, reads it (never a password, nothing while locked) and has the chosen one pasted.
+816 = "ui.shell, ui.clipboard-history"
 # The on-screen keyboard (ultar-osk): shows the input panel and types into the focused
 # text field only.
 839 = "ui.input-method"

@@ -125,6 +125,45 @@ fn maximize_resizes_the_window() {
     h.shot("maximized");
 }
 
+/// Pulled at its corner a window is told its new size together with „being resized“ (3) – Wine keeps
+/// its own size otherwise – and, when the hand rests, once more without it.
+#[test]
+fn a_window_pulled_at_its_corner_is_told_so_and_when_it_rests() {
+    let mut h = Harness::start("pulled", &["sleep", "30"]);
+    let mut app = App::connect(&mut h);
+    let mut win = app.window(&mut h, "Pulled", (300, 200), BLUE);
+    let (_, _, right, bottom) = mapped(&mut h, &mut app, BLUE, 300 * 200 * 9 / 10);
+    app.roundtrip(&mut h);
+    assert!(!app.ack_latest(&mut win).contains(&3), "nobody pulls yet");
+    app.paint(&win, win.size, BLUE);
+    app.roundtrip(&mut h);
+    let (before, top) = (win.size, win.top);
+    let (x, y) = (f64::from(right) + 4.0, f64::from(bottom) + 4.0);
+    let hold = |h: &mut Harness, pressed| {
+        h.inject(ultar_hal::InputEventKind::PointerButton {
+            button: ultar_hal::PointerButton::Primary,
+            pressed,
+        });
+    };
+    h.move_to(x, y);
+    hold(&mut h, true);
+    h.move_to(x - 30.0, y - 20.0);
+    h.move_to(x - 60.0, y - 40.0);
+    hold(&mut h, false);
+    assert!(
+        app.until(&mut h, T, |w| has_state(w, top, 3)),
+        "configure with the resizing state"
+    );
+    // at rest: the last configure names the same size and no longer the state
+    std::thread::sleep(Duration::from_millis(400));
+    app.roundtrip(&mut h);
+    app.roundtrip(&mut h);
+    let states = app.ack_latest(&mut win);
+    assert!(!states.contains(&3), "still being resized: {states:?}");
+    assert_eq!(win.size, (before.0 - 60, before.1 - 40));
+    assert!(app.wl.error().is_none());
+}
+
 #[test]
 fn popup_shows_and_closes_on_outside_click() {
     let mut h = Harness::start("popup", &["sleep", "30"]);

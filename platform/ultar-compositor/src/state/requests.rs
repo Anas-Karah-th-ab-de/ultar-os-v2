@@ -268,12 +268,16 @@ impl State {
             Request::SetKeyboardLayout { index } => self.set_keyboard_layout(client, index),
             Request::SetKeyboardLayouts { names } => self.set_keyboard_layouts(client, &names),
             Request::SetPhoneMode { on } => self.set_phone_mode(client, on),
+            Request::SurfaceOnOutput { surface, output } => {
+                self.surface_on_output(client, surface, output)
+            }
             Request::SetPanelHidden { surface, hidden } => {
                 self.set_panel_hidden(client, surface, hidden)
             }
             Request::WindowThumbnail { .. }
             | Request::SwitchWorkspace { .. }
-            | Request::MoveToWorkspace { .. } => self.apply_overview(client, request),
+            | Request::MoveToWorkspace { .. }
+            | Request::WindowToOutput { .. } => self.apply_overview(client, request),
             Request::Capture { output } => self.capture(client, output, false),
             Request::CaptureMasked { output } => self.capture(client, output, true),
             Request::CaptureWindow { window, raise } => self.capture_window(client, window, raise),

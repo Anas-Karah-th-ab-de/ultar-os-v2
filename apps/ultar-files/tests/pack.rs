@@ -3,13 +3,14 @@
 //! nothing; the question in the window.
 mod common;
 
+use common::packing::{filled, noise, packed, run, same, WORD};
 use common::*;
 use std::io::{Read, Seek, SeekFrom, Write};
 use ultar_files::action::{Command, Target};
 use ultar_files::fs::archive::{extract_with, format_of, pack, How, PackFormat};
 use ultar_files::fs::archive_more::{list, locked};
-use ultar_files::fs::copy::{Cancel, Job, Progress, Report};
-use ultar_files::fs::{AreaId, Fs, FsError};
+use ultar_files::fs::copy::{Cancel, Job, Progress};
+use ultar_files::fs::{AreaId, FsError};
 use ultar_files::model::Dialog;
 use ultar_files::packing::{Field, PARTS};
 use ultar_files::Mode;
@@ -18,47 +19,6 @@ use ultar_ui::event::{ActionKind, Key, Modifiers};
 use ultar_ui::snapshot::{render, write_atomic, Image};
 use ultar_ui::Size;
 
-const WORD: &str = "Grüße 7 مرحبا";
-
-fn run(root: &Root, f: impl FnOnce(&mut Job<'_>, &Fs) -> Report) -> Report {
-    let fs = root.fs();
-    let mut sink = |_: Progress| {};
-    let mut job = Job::new(&fs, Cancel::default(), &mut sink);
-    f(&mut job, &fs)
-}
-
-/// Bytes that do not pack to nothing.
-fn noise(len: usize) -> Vec<u8> {
-    let mut x = 0x9E37_79B9_7F4A_7C15u64;
-    let mut out = Vec::with_capacity(len + 8);
-    while out.len() < len {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        out.extend(x.to_le_bytes());
-    }
-    out.truncate(len);
-    out
-}
-
-/// A folder with everything that can go wrong in a name or a size.
-fn filled() -> Root {
-    let root = Root::new();
-    root.write("documents/Reise/عقود/a.txt", b"alpha");
-    root.write("documents/Reise/Bild.raw", &noise(700_000));
-    root.write("documents/Reise/leer.txt", b"");
-    root.write("documents/c.txt", &b"gamma\n".repeat(40_000));
-    std::fs::create_dir_all(root.path("documents/Reise/empty")).unwrap();
-    std::os::unix::fs::symlink("/etc/passwd", root.path("documents/Reise/link")).unwrap();
-    root
-}
-
-fn packed(root: &Root, name: &str, how: &How) -> Report {
-    let docs = loc(AreaId::Documents, &[]);
-    let sources = ["Reise", "c.txt"].map(|n| loc(AreaId::Documents, &[n]));
-    run(root, |job, fs| pack(job, fs, &sources, (&docs, name), how))
-}
-
 /// Names in the folder "documents" but the ones packed.
 fn made(root: &Root) -> Vec<String> {
     let all = std::fs::read_dir(root.path("documents")).unwrap();
@@ -66,24 +26,6 @@ fn made(root: &Root) -> Vec<String> {
     let mut names: Vec<String> = names.filter(|n| n != "Reise" && n != "c.txt").collect();
     names.sort();
     names
-}
-
-fn same(root: &Root, name: &str, below: &str) {
-    let read = |rel: &str| std::fs::read(root.path(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
-    for file in [
-        "Reise/عقود/a.txt",
-        "Reise/Bild.raw",
-        "Reise/leer.txt",
-        "c.txt",
-    ] {
-        let (from, back) = (
-            format!("documents/{file}"),
-            format!("documents/{below}/{file}"),
-        );
-        assert!(read(&from) == read(&back), "{name}: {file}");
-    }
-    let folder = root.path(&format!("documents/{below}/Reise"));
-    assert!(folder.join("empty").is_dir() && !exists(&folder.join("link")));
 }
 
 #[test]

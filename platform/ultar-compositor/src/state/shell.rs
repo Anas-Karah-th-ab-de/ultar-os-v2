@@ -41,6 +41,8 @@ pub struct ShellSession {
     pub(super) thumbs: std::collections::HashMap<ClientId, (u64, u32)>,
     /// Phone mode and the edge gesture under way.
     pub phone: super::phone::Phone,
+    /// The backgrounds and panels that stand on another display (`placed.rs`).
+    pub(super) on_output: std::collections::HashMap<SurfaceKey, ultar_surface::proto::OutputId>,
     /// Panels hidden in place and the work area the windows follow (`panel_hide.rs`).
     pub(super) hide: super::panel_hide::PanelHide,
     /// The recording marks the shell reported (`Request::SensorMarks`, `marks.rs`).
@@ -92,7 +94,16 @@ impl State {
         (w, h): (i32, i32),
     ) -> Option<Rect> {
         let base = self.layer_rect(parent)?;
-        let screen = self.layout.primary()?.logical_rect();
+        // (on the display its middle lies on: the menu of a window stands beside the window)
+        let middle = (
+            base.x.saturating_add(x).saturating_add(w / 2),
+            base.y.saturating_add(y).saturating_add(h / 2),
+        );
+        let screen = self
+            .layout
+            .output_at(middle.0, middle.1)
+            .or_else(|| self.layout.primary())?
+            .logical_rect();
         let (w, h) = (w.min(screen.w).max(1), h.min(screen.h).max(1));
         let cx = base
             .x
@@ -280,6 +291,9 @@ impl State {
                 self.set_window_state(i, state, None);
             }
             WindowAction::Close => self.request_close(key),
+            WindowAction::ToggleOnTop => self.toggle_on_top(i),
+            WindowAction::Move => self.hold_window(i, false),
+            WindowAction::Resize => self.hold_window(i, true),
         }
         Ok(())
     }
@@ -384,6 +398,7 @@ impl State {
                     output: self.window_output(w.frame).unwrap_or_default(),
                     workspace: w.place.workspace,
                     waiting: w.place.waiting,
+                    on_top: w.place.on_top,
                 }
             })
             .collect()
@@ -477,6 +492,7 @@ impl State {
         if self.session.shell.figure == Some(key) {
             self.session.shell.figure = None;
         }
+        self.session.shell.on_output.remove(&key);
         if matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. })) {
             self.panel_gone(key);
         }

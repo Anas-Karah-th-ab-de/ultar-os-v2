@@ -14,6 +14,7 @@ impl State {
     fn system_key(&mut self, code: u16, state: KeyState, mods: Modifiers) -> bool {
         self.reader_key(code, state, mods)
             || self.secure_attention(code, state)
+            || self.hold_key(code, state)
             || self.drag_key(code, state)
     }
 
@@ -178,6 +179,7 @@ impl State {
     }
 
     pub(super) fn touch_down(&mut self, id: u32, x: u16, y: u16) {
+        self.end_hold(true);
         let (lx, ly) = self.absolute(x, y);
         if self.edge_begin(super::phone::Contact::Touch(id), lx, ly) {
             return;

@@ -97,6 +97,7 @@ mod proc;
 mod pty;
 mod procfs;
 mod rawpart;
+mod reclock;
 mod verity;
 mod vpn;
 mod weiter;
@@ -308,6 +309,30 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         }
         apic::start_aps(boot.rsdp, tramp);
     }
+    let Some(top) = apic::sched_stack() else {
+        kprintln!("[smp] {}", msg::NO_FIRST_STACK);
+        ferntest::vor_halt();
+        arch::halt_forever();
+    };
+    // SAFETY: a new stack that lives for ever; `boot` moves to the heap, nothing else is taken along.
+    unsafe { arch::continue_on(top, weiter, alloc::boxed::Box::leak(alloc::boxed::Box::new(boot))) }
+}
+
+/// The start goes on here on a stack of the first core's own with a guard page below it, like those of the other
+/// cores: its scheduler loop never leaves it (until 25.12.2026 it stayed on the firmware's stack, N-35).
+extern "sysv64" fn weiter(boot: &'static efi::Boot) -> ! {
+    let ruhig = sprache::FEST.load(core::sync::atomic::Ordering::Relaxed);
+    maschine_melden(boot);
+    treiber_binden(boot);
+    netz_und_platten();
+    dienste_des_kerns();
+    let installiert = bereit(ruhig);
+    // keine Sitzung (mehr): zwei Tasten; ein Testkern hat hier seine Konsole
+    shell::nach_dem_start(boot.runtime, installiert)
+}
+
+/// What machine this is: the kernel's first lines, power, TPM and the screen of the firmware.
+fn maschine_melden(boot: &'static efi::Boot) {
     kernspeed::mark("kern");
     startseite::startbild(15, "p_kern");
     kprintln!(concat!("Ultar-Kern {} – eigener Kernel von ", ultar_brand::vendor!(), " (Rust, ohne Linux)"), env!("CARGO_PKG_VERSION"));
@@ -321,7 +346,10 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     grafik::init_gop(boot.fb);
     geraet::init(boot.smbios, boot.rsdp);
     start::info();
+}
 
+/// Finds the devices, puts the DMA protection between them and the memory, and starts their drivers.
+fn treiber_binden(boot: &'static efi::Boot) {
     kernspeed::mark("hardware");
     startseite::startbild(35, "p_hw");
     match pci::init_ecam(boot.rsdp) {
@@ -339,7 +367,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         kprintln!("[iommu] off for this remote test (noiommu)");
         iommu::protection_ranges_off(boot.rsdp);
     } else {
-        iommu::init(boot.rsdp, &boot, &devs);
+        iommu::init(boot.rsdp, boot, &devs);
     }
     driver::bind_all(devs);
     pcie::start();
@@ -349,6 +377,10 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     proc::carried::start_disks();
     kernspeed::mark("treiber gebunden");
     iommu::report();
+}
+
+/// An address for the network, the partitions of the disks and their file systems.
+fn netz_und_platten() {
     kernspeed::mark("netz");
     startseite::startbild(60, "p_net");
     if !driver::NET.lock().is_empty() {
@@ -372,6 +404,10 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     drivers::disk_irq::confirm_start();
     drivers::gen_iwl::after_mount();
     kernspeed::mark("dateisysteme");
+}
+
+/// What the kernel reads from its file systems before the first program: rights, language, firewall, clock.
+fn dienste_des_kerns() {
     perm::standard_dirs();
     sprache::laden();
     power::optionen();
@@ -381,6 +417,11 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     start::entwickler_starten();
     ferntest::starten();
     verity::kennung();
+}
+
+/// The start is over: the self test of a test kernel, or the session of the installer or of the installed
+/// system. Returns whether this is an installed system.
+fn bereit(ruhig: bool) -> bool {
     kernspeed::mark("bereit");
     if selftest::wanted() {
         selftest::run();
@@ -393,6 +434,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     let installiert = bootslot::rescue()
         || (!install::startmedium_ist_installer() && (ruhig || bootslot::slot().is_some() || fs::stat("/etc/ultar/sprache").is_some()));
     start::set_installed(installiert);
+    // the start itself may have gone deep; from here on what the scheduler loop needs is watched (`proc.rs`)
+    let _ = apic::sched_stack_deep();
     // Installationsmedium (Startpartition ULTAR-INSTALL): die Sitzung des Installers starten (ultar-init, Profil
     // installer: ultar-installer-ui). Der Kern selbst hat keinen Installer.
     if install::startmedium_ist_installer() {
@@ -404,8 +447,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         startseite::startbild(100, "p_fertig");
         start::sitzung();
     }
-    // keine Sitzung (mehr): zwei Tasten; ein Testkern hat hier seine Konsole
-    shell::nach_dem_start(boot.runtime, installiert)
+    installiert
 }
 
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)

@@ -84,7 +84,7 @@ fn escape_stays_and_the_safe_answer_has_the_focus() {
     let popup = h.popup.as_ref().unwrap();
     let cancel = popup.view.node(&Target::LeaveCancel);
     assert!(cancel.is_some() && popup.view.ui.focused() == cancel);
-    let out = h.shell.on_popup_key(&Key::Escape);
+    let out = h.shell.on_popup_key(&Key::Escape, None);
     h.apply(out);
     assert_eq!(h.shell.d.open, Open::None);
     assert!(h.take().is_empty());

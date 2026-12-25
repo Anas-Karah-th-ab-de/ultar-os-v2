@@ -1698,6 +1698,12 @@
    "used_in": []
   },
   {
+   "name": "pin",
+   "meaning": "pin: stays until it is taken away",
+   "mirrored_in_rtl": false,
+   "used_in": []
+  },
+  {
    "name": "folder",
    "meaning": "Files (app)",
    "mirrored_in_rtl": false,

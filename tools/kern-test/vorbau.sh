@@ -118,7 +118,7 @@ bau_kern-start() {
 PROBEN="ultar-init:inittest ultar-launcher:launchtest ultar-launcher:foreignapp ultar-launcher:appstest ultar-launcher:appsprobe \
   ultar-desktop:desktoptest ultar-shell-host:huelldoppel phone-e2e:modemdoppel phone-e2e:telefontest ultar-displayd:svctest settings-e2e:settingstest \
   ultar-powerd:dienstetest ultar-hal-gfx:helligkeit ultar-btd:btd-e2e ultar-call:pcmtest ultar-call:kameratest ultar-volumed:formatieren \
-  ultar-volumed:platten ultar-vpnd:vpnprobe ultar-eap:eap-partner ultar-foreign:componenttest ultar-foreign:foreigntest \
+  ultar-volumed:platten ultar-vpnd:vpnprobe ultar-eap:eap-partner ultar-foreign:componenttest ultar-foreign:foreigntest ultar-foreign:foreigninstall \
   ultar-mesh:meshpaar ultar-catalog:catalog-sign"
 HOST_PROGRAMME="ultar-driverpkg:udrv ultar-ext4grow:ultar-ext4grow ultar-luks:ultar-luks ultar-modelpack:ultar-modelpack \
   ultar-fertigung:ultar-fertigung"
