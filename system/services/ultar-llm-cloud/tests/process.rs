@@ -16,7 +16,7 @@ use ultar_bus::messages::account_service::{
 };
 use ultar_bus::messages::llm::Trouble;
 use ultar_bus::messages::llm_cloud::{ClearKey, Limits, Refusal, Saved, SetLimits};
-use ultar_bus::{Client, ErrorCode};
+use ultar_bus::{Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, World, WAIT};
 
 #[test]
