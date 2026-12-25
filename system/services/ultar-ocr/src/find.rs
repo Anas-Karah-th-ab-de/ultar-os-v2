@@ -80,7 +80,9 @@ fn joined(areas: Vec<lay::Area>, strips: &[Strip]) -> Vec<lay::Area> {
     for b in 1..areas.len() {
         for a in (0..b).filter(|a| lay::touch(&whole[*a], &whole[b])) {
             let (from, to) = (line[b].max(line[a]), line[b].min(line[a]));
-            line.iter_mut().filter(|l| **l == from).for_each(|l| *l = to);
+            line.iter_mut()
+                .filter(|l| **l == from)
+                .for_each(|l| *l = to);
         }
     }
     let mut out = vec![lay::Area::new(); areas.len()];
@@ -101,7 +103,10 @@ pub fn lines(map: &[f32], w: usize) -> (Vec<Strip>, f32) {
     let (strips, _) = lay::strips(&found, w);
     let (strips, page) = lay::strips(&joined(found, &strips), w);
     let lines = strips.iter().filter(|s| s.w >= 4.0 && s.h >= 4.0);
-    (lay::in_order(lines.map(grown).collect(), page, false, |s| *s), page)
+    (
+        lay::in_order(lines.map(grown).collect(), page, false, |s| *s),
+        page,
+    )
 }
 
 /// How much smaller (or larger) `picture` is in the model's input.

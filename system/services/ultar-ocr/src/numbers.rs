@@ -130,8 +130,12 @@ pub fn found(
         loose,
     };
     if best.is_empty() && !line.iter().any(|m| is(m, |c| c.is_ascii_digit())) {
-        let mut read = [arabic, latin].into_iter().filter_map(|r| looks_like_a_number(r));
-        return read.find_map(|r| signs(&r)).map(|read| told(line, gap, read));
+        let mut read = [arabic, latin]
+            .into_iter()
+            .filter_map(|r| looks_like_a_number(r));
+        return read
+            .find_map(|r| signs(&r))
+            .map(|read| told(line, gap, read));
     }
     let letters = |r: &[Mark]| weight(r.iter().filter(|m| sure_letter(m)));
     if best.is_empty() || weight(best) <= letters(latin).max(letters(arabic)) {
@@ -139,7 +143,10 @@ pub fn found(
     }
     let of_arabic = |r: &&[Mark]| script(r) > 0.0;
     // (a letter that looks like no digit of Arabic is one)
-    let word = |r: &[Mark]| r.iter().any(|m| latin_letter(m) && look_alike(&m.text).is_none());
+    let word = |r: &[Mark]| {
+        r.iter()
+            .any(|m| latin_letter(m) && look_alike(&m.text).is_none())
+    };
     if of_arabic(&best) && !word(best) {
         let mut read = [number(arabic), number(mine)].into_iter().filter(of_arabic);
         if let Some(read) = read.find_map(signs) {
@@ -149,7 +156,11 @@ pub fn found(
         return Some(part(set(best, mine, gap), true));
     }
     let own = best == said(mine);
-    let read = if own { mine.to_vec() } else { set(best.to_vec(), mine, gap) };
+    let read = if own {
+        mine.to_vec()
+    } else {
+        set(best.to_vec(), mine, gap)
+    };
     Some(part(read, false))
 }
 
@@ -177,7 +188,11 @@ pub fn word(gap: &Gap, read: &[Mark]) -> Option<Part> {
     word.then(|| Part {
         marks: gap.marks.clone(),
         cut: gap.cut,
-        read: before.into_iter().chain(read.to_vec()).chain(behind).collect(),
+        read: before
+            .into_iter()
+            .chain(read.to_vec())
+            .chain(behind)
+            .collect(),
         loose: false,
     })
 }
@@ -365,7 +380,11 @@ mod tests {
         let latin = line(&[("1", 0.9, 0.1), ("0", 0.95, 0.6)]);
         let arabic = line(&[("١", 0.8, 0.1), ("٥", 0.7, 0.6)]);
         let signs = |m: &[Mark]| {
-            assert_eq!(read::seen(m), "١٥", "the signs are looked for in this one first");
+            assert_eq!(
+                read::seen(m),
+                "١٥",
+                "the signs are looked for in this one first"
+            );
             Some(m.to_vec())
         };
         let read = found(&marks, gap, &on(gap, [latin.clone(), arabic]), signs);
@@ -397,7 +416,10 @@ mod tests {
             read: line(&[(" ", 0.5, 0.3), ("7", 1.0, 0.4), (" ", 0.5, 0.5)]),
             loose: false,
         };
-        assert!(beside(&marks, &mut []).is_empty(), "no number, nothing to do");
+        assert!(
+            beside(&marks, &mut []).is_empty(),
+            "no number, nothing to do"
+        );
         let words = beside(&marks, &mut [number.clone()]);
         let places: Vec<_> = words.iter().map(|w| (w.marks.clone(), w.cut)).collect();
         assert_eq!(places, [(0..2, (0.0, 0.27)), (4..7, (0.53, 1.0))]);
@@ -417,8 +439,14 @@ mod tests {
         assert_eq!(parts.len(), 2);
         let read = put(marks, parts);
         assert_eq!(text(&read), "الخصم 7 من");
-        assert!((read[5].from - 0.577).abs() < 0.001, "in its place: {read:?}");
-        // a number the line gave no mark for stands before the word behind it as well
+        assert!(
+            (read[5].from - 0.577).abs() < 0.001,
+            "in its place: {read:?}"
+        );
+    }
+
+    #[test]
+    fn a_number_without_a_mark_stands_before_the_word_behind_it() {
         let marks = line(&[("ن", 0.5, 0.05), ("م", 0.5, 0.2), ("ل", 0.5, 0.8)]);
         let part = |marks: Range<usize>, from: f32, read: &[(&str, f32, f32)]| Part {
             marks,
@@ -426,8 +454,16 @@ mod tests {
             read: line(read),
             loose: false,
         };
-        let number = part(2..2, 0.3, &[(" ", 0.5, 0.3), ("7", 1.0, 0.4), (" ", 0.5, 0.5)]);
-        let words = part(2..3, 0.6, &[(" ", 0.5, 0.6), ("م", 0.9, 0.7), ("ك", 0.9, 0.8)]);
+        let number = part(
+            2..2,
+            0.3,
+            &[(" ", 0.5, 0.3), ("7", 1.0, 0.4), (" ", 0.5, 0.5)],
+        );
+        let words = part(
+            2..3,
+            0.6,
+            &[(" ", 0.5, 0.6), ("م", 0.9, 0.7), ("ك", 0.9, 0.8)],
+        );
         assert_eq!(text(&put(marks, vec![number, words])), "كم 7 من");
     }
 
@@ -466,7 +502,12 @@ mod tests {
     fn a_word_of_latin_beside_a_number_stays_with_it() {
         let marks = line(&[("ن", 0.97, 0.24), ("3", 0.6, 0.4), ("ر", 0.99, 0.57)]);
         let gap = &one(between(&marks, &INK, 1000));
-        let name = [("U", 1.0, 0.1), ("S", 1.0, 0.2), ("B", 1.0, 0.3), (" ", 1.0, 0.4)];
+        let name = [
+            ("U", 1.0, 0.1),
+            ("S", 1.0, 0.2),
+            ("B", 1.0, 0.3),
+            (" ", 1.0, 0.4),
+        ];
         let read = |number: &[(&str, f32, f32)], other: &[(&str, f32, f32)]| {
             let latin = line(&[&name[..], number].concat());
             text(&with(&marks, gap, [latin, line(other)]))
@@ -475,7 +516,10 @@ mod tests {
         assert_eq!(read(&number, &number), "ر USB 3.0 ن");
         // the same with a digit of Arabic, which the other model does not know
         let arabic = [&name[..], &[("٣", 0.9, 0.6)]].concat();
-        assert_eq!(text(&with(&marks, gap, [Vec::new(), line(&arabic)])), "ر USB ٣ ن");
+        assert_eq!(
+            text(&with(&marks, gap, [Vec::new(), line(&arabic)])),
+            "ر USB ٣ ن"
+        );
         // a letter alone that looks like one of its digits is no word
         let seven = line(&[("V", 0.6, 0.2), ("٢", 0.9, 0.6)]);
         assert_eq!(text(&with(&marks, gap, [Vec::new(), seven])), "ر ٧٢ ن");
@@ -495,7 +539,10 @@ mod tests {
         // (what is in a gap nobody reads parts two words all the same)
         let parted = |gap: &Gap| blank(gap).map(|part| read::seen(&part.read));
         assert_eq!(parted(gap).as_deref(), Some(" "));
-        let one_side = Gap { blank: (None, Some(true)), ..gap.clone() };
+        let one_side = Gap {
+            blank: (None, Some(true)),
+            ..gap.clone()
+        };
         assert_eq!(parted(&one_side), None);
         // a stroke or a word is none, and beside digits of ASCII the letter is a letter
         assert_eq!(read(&[("|", 0.9, 0.5)], &marks), None);
@@ -510,7 +557,12 @@ mod tests {
         let marks = line(&[(":", 0.9, 0.345), ("غ", 0.99, 0.4)]);
         let latin = |stop: &[(&str, f32, f32)]| {
             let number = [("€", 1.0, 0.0), (" ", 1.0, 0.2), ("1", 1.0, 0.3)];
-            let rest = [("9", 1.0, 0.5), (",", 1.0, 0.6), ("9", 1.0, 0.7), ("0", 1.0, 0.8)];
+            let rest = [
+                ("9", 1.0, 0.5),
+                (",", 1.0, 0.6),
+                ("9", 1.0, 0.7),
+                ("0", 1.0, 0.8),
+            ];
             line(&[&number[..], &rest, stop].concat())
         };
         let arabic = line(&[("9", 1.0, 0.5), ("،", 0.9, 0.6), ("9", 1.0, 0.7)]);

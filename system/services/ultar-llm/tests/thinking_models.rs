@@ -438,7 +438,10 @@ fn a_key_takes_no_bracket_and_the_object_ends() {
         true
     };
     let stats = s.generate(&prompt, &p, &mut take).unwrap();
-    assert_eq!((stats.finish.as_str(), text), ("stop", format!("{OPEN}{REST}")));
+    assert_eq!(
+        (stats.finish.as_str(), text),
+        ("stop", format!("{OPEN}{REST}"))
+    );
 }
 
 /// Gemma 4 steht nicht in der Liste der Vorlagen von llama.cpp: Ohne eigene Regel bekam es ein

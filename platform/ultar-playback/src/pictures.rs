@@ -12,8 +12,8 @@ use crate::source::Source;
 pub use files::{idx_tracks, sub_track, sup_track};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-pub use ultar_subpictures::{Drawn, Patch};
 use ultar_subpictures::{pgs, vobsub};
+pub use ultar_subpictures::{Drawn, Patch};
 
 /// Most lines of a track.
 pub const MAX_LINES: usize = ultar_subpictures::idx::MAX_LINES;

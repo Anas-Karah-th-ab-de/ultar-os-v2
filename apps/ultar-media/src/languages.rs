@@ -4,7 +4,7 @@
 /// The code of two letters, those of three, the name. Only languages whose letters the system's
 /// own fonts have.
 const NAMES: [(&str, &str, &str); 34] = [
-    ("ar", "ara", "العربية"),
+    ("ar", "ara", "\u{627}\u{644}\u{639}\u{631}\u{628}\u{64a}\u{629}"),
     ("bg", "bul", "Български"),
     ("bs", "bos", "Bosanski"),
     ("ca", "cat", "Català"),
@@ -15,7 +15,7 @@ const NAMES: [(&str, &str, &str); 34] = [
     ("en", "eng", "English"),
     ("es", "spa", "Español"),
     ("et", "est", "Eesti"),
-    ("fa", "per fas", "فارسی"),
+    ("fa", "per fas", "\u{641}\u{627}\u{631}\u{633}\u{6cc}"),
     ("fi", "fin", "Suomi"),
     ("fr", "fre fra", "Français"),
     ("hr", "hrv", "Hrvatski"),
@@ -36,8 +36,8 @@ const NAMES: [(&str, &str, &str); 34] = [
     ("sl", "slv", "Slovenščina"),
     ("sr", "srp", "Српски"),
     ("sv", "swe", "Svenska"),
-    ("tr", "tur", "Türkçe"),
-    ("ur", "urd", "اردو"),
+    ("tr", "tur", "T\u{fc}rk\u{e7}e"),
+    ("ur", "urd", "\u{627}\u{631}\u{62f}\u{648}"),
 ];
 
 /// The name of the language `code` (`ger`, `de`, `de-AT`); a code that is not known stands for

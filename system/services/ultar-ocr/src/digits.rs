@@ -63,9 +63,7 @@ pub fn one_alphabet(marks: &mut [Mark]) {
 /// Between two digits of Arabic stand no letters: a reh is the sign of their decimals (the same
 /// stroke, smaller), a heh the round five, an alef the one.
 pub fn no_letters_in_numbers(marks: &mut [Mark]) {
-    let digit = |m: Option<&Mark>| {
-        m.is_some_and(|m| is(m, |c| read::digit(c) && !c.is_ascii()))
-    };
+    let digit = |m: Option<&Mark>| m.is_some_and(|m| is(m, |c| read::digit(c) && !c.is_ascii()));
     let sign = |m: &Mark| match m.text.as_str() {
         "\u{631}" => Some(DECIMALS),
         "\u{647}" => Some("\u{665}"),
@@ -74,7 +72,10 @@ pub fn no_letters_in_numbers(marks: &mut [Mark]) {
     };
     let mut start = 0;
     while start < marks.len() {
-        let run = marks[start..].iter().take_while(|m| sign(m).is_some()).count();
+        let run = marks[start..]
+            .iter()
+            .take_while(|m| sign(m).is_some())
+            .count();
         let end = start + run;
         if start > 0 && digit(marks.get(start - 1)) && digit(marks.get(end)) {
             for m in &mut marks[start..end] {
@@ -125,11 +126,21 @@ mod tests {
     #[test]
     fn between_two_digits_stands_no_letter() {
         // a reh or an Arabic comma between digits is the sign of the decimals
-        let number = [("٣", 1.0, 0.1), ("ر", 0.8, 0.2), ("٥", 1.0, 0.3), ("ر", 0.9, 0.4)];
+        let number = [
+            ("٣", 1.0, 0.1),
+            ("ر", 0.8, 0.2),
+            ("٥", 1.0, 0.3),
+            ("ر", 0.9, 0.4),
+        ];
         let mut number = line(&number);
         no_letters_in_numbers(&mut number);
         assert_eq!(read::seen(&number), "٣٫٥ر");
-        let number = [("٩", 1.0, 0.1), ("ر", 0.8, 0.2), ("ه", 0.8, 0.3), ("٣", 1.0, 0.4)];
+        let number = [
+            ("٩", 1.0, 0.1),
+            ("ر", 0.8, 0.2),
+            ("ه", 0.8, 0.3),
+            ("٣", 1.0, 0.4),
+        ];
         let mut number = [line(&number), line(&[("ه", 0.9, 0.5)])].concat();
         no_letters_in_numbers(&mut number);
         assert_eq!(read::seen(&number), "٩٫٥٣ه");
