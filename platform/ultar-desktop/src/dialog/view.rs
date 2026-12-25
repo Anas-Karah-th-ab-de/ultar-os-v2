@@ -11,7 +11,7 @@ use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
 use ultar_bus::messages::print::{AskPrint, Connection};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::AskPermission;
-use ultar_i18n::Translator;
+use ultar_i18n::{Arg, Translator};
 use ultar_ui::geom::Size;
 use ultar_ui::layout::{Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -26,10 +26,15 @@ pub const WIDTH: f32 = 120.0 * Space::S4.points();
 /// The name of who asks as a person reads it: callers hand over a bus identity
 /// (`system.power`, `app.settings`), the helper's `helper` or an app id – those are named
 /// from the catalog in the person's language and never shown raw (plan B6); anything else
-/// is the app's own name (an Android app's label) and stays as it is.
+/// is the app's own name (an Android app's label) and stays as it is. An app made on this device
+/// has no entry there: it is named by its id, and that it was made here.
 pub fn asker_name(raw: &str, tr: &Translator) -> String {
     if raw == "helper" {
         return tr.t("desk.helper.title").into_owned();
+    }
+    if raw.starts_with("app.local.") {
+        let name = crate::model::faces::name_of_id(raw);
+        return tr.t_args("dialog.made_here", &[("app", Arg::Str(&name))]);
     }
     let system = raw.starts_with("system.");
     let id = match raw.split_once('.') {
@@ -502,5 +507,7 @@ mod asker_tests {
             assert!(!name.contains('.') && name != "helper", "{raw} -> {name}");
         }
         assert_eq!(asker_name("WhatsApp", &tr), "WhatsApp");
+        let made = asker_name("app.local.lager", &tr);
+        assert!(made.contains("Lager") && !made.contains("local"), "{made}");
     }
 }

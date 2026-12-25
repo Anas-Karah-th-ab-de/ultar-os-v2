@@ -13,6 +13,7 @@ appbuilder.key.title = Developer key
 appbuilder.key.id = Key id: { $id }
 appbuilder.key.public = Public key: { $key }
 appbuilder.key.trust = For this device to accept your packages, an administrator must add this public key as { $file } to the trusted keys.
+appbuilder.key.here = This device installs the package once an administrator confirms it. Other devices accept it only after an administrator there added this public key as { $file } to the trusted keys.
 appbuilder.issue.no-manifest = There is no ultar-app.toml in the folder.
 appbuilder.issue.manifest-damaged = The manifest cannot be understood (invalid TOML).
 appbuilder.issue.bad-id = The id must be <publisher>.<app> in lowercase Latin letters, digits and hyphens, and the publisher must match the publisher field.

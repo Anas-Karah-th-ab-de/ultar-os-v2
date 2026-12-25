@@ -20,7 +20,7 @@ pub struct Places {
     pub data: PathBuf,
     /// The package's folder (`/app`): the plan and the starting rows.
     pub seed: PathBuf,
-    /// The folder for documents (none: the app may not write documents).
+    /// The folder for documents (none: the app has no such area and asks for each place).
     pub out: Option<PathBuf>,
 }
 
@@ -45,6 +45,16 @@ pub enum Note {
     NoCode,
     /// Writing failed (or the app may not write documents).
     Failed,
+    /// So many rows of a sheet were added.
+    Added(usize),
+    /// The file holds no sheet that can be read, or the picker could not ask.
+    NoSheet,
+    /// No column of the sheet has the name of a field (the fields' names).
+    NoColumn(String),
+    /// No row has the code the camera read; the form holds it for a new row.
+    NewCode(String),
+    /// The camera gives no picture.
+    Camera(CameraFault),
 }
 
 /// A press of the person.
@@ -89,6 +99,8 @@ pub enum Act {
     Export(String),
     /// Moves the calendar by months.
     Month(i32),
+    /// A step of what comes in from outside: a sheet, the camera.
+    Bring(Bring),
 }
 
 /// The running app.
@@ -118,8 +130,13 @@ pub struct App {
     pub sure: Option<String>,
     /// What the last press told.
     pub note: Option<Note>,
+    /// What comes in from outside: a sheet, a code from the camera.
+    pub intake: Intake,
     places: Places,
 }
+
+/// A file to be written: its name and what is in it (`None`: it could not be made).
+type Paper = (String, Option<Vec<u8>>);
 
 fn rows_file(dir: &Path, table: &str) -> PathBuf {
     dir.join(format!("rows-{table}.json"))
@@ -199,6 +216,7 @@ impl App {
             month: 0,
             sure: None,
             note: None,
+            intake: Intake::default(),
             places,
         }
     }
@@ -396,21 +414,29 @@ impl App {
         }
     }
 
-    fn write(&self, name: &str, bytes: Option<Vec<u8>>) -> Note {
-        let (Some(out), Some(bytes)) = (&self.places.out, bytes) else {
-            return Note::Failed;
+    /// Writes a file into the app's folder of the documents; an app without that area asks the
+    /// person for the place ([`Intake::save`]).
+    fn write(&mut self, (name, bytes): Paper) -> Option<Note> {
+        let Some(bytes) = bytes else {
+            return Some(Note::Failed);
         };
-        let file = out.join(name);
+        let Some(out) = &self.places.out else {
+            if !self.intake.files {
+                return Some(Note::Failed);
+            }
+            self.intake.save = Some((name, bytes));
+            return None;
+        };
+        let file = out.join(&name);
         let part = out.join(format!(".{name}.part"));
         let written = std::fs::create_dir_all(out).is_ok()
             && std::fs::write(&part, bytes).is_ok()
             && std::fs::rename(&part, &file).is_ok();
         if written {
-            Note::Written(name.to_owned())
-        } else {
-            let _ = std::fs::remove_file(&part);
-            Note::Failed
+            return Some(Note::Written(name));
         }
+        let _ = std::fs::remove_file(&part);
+        Some(Note::Failed)
     }
 
     fn file_name(&self, part: &str, table: &str, end: &str) -> String {
@@ -418,13 +444,10 @@ impl App {
         format!("{base}-{table}-{part}.{end}")
     }
 
-    fn document(&self, n: usize, tr: &Translator) -> Note {
-        let Some(u) = self.plan.documents.get(n) else {
-            return Note::Failed;
-        };
-        let Some(table) = self.table(&u.table) else {
-            return Note::Failed;
-        };
+    /// Standard document `n`: its file name and what is in it, or what is missing for it.
+    fn document(&self, n: usize, tr: &Translator) -> Result<Paper, Note> {
+        let u = self.plan.documents.get(n).ok_or(Note::Failed)?;
+        let table = self.table(&u.table).ok_or(Note::Failed)?;
         let rows = self.rows_of(&u.table);
         let (y, m, d) = today();
         let date = format!("{y:04}-{m:02}-{d:02}");
@@ -438,16 +461,16 @@ impl App {
             "pdf_stock" => report::stock(table, rows, &title, &date, tr),
             "pdf_row" => match self.chosen_row(&u.table) {
                 Some(row) => report::row(table, row, &title, &date, tr),
-                None => return Note::NoRow,
+                None => return Err(Note::NoRow),
             },
             "sheet" => {
                 let name = self.file_name("sheet", &u.table, "xlsx");
-                return self.write(&name, report::sheet(table, rows));
+                return Ok((name, report::sheet(table, rows)));
             }
-            _ => return Note::Failed,
+            _ => return Err(Note::Failed),
         };
         let name = self.file_name(&u.part, &u.table, "pdf");
-        self.write(&name, report::pdf(doc, &title))
+        Ok((name, report::pdf(doc, &title)))
     }
 
     fn find_code(&mut self, table: &str, field: &str) -> Note {
@@ -465,6 +488,20 @@ impl App {
         }
     }
 
+    /// Chooses the row that is shown at `row` of the screen's part `part`.
+    fn choose_shown(&mut self, part: usize, row: usize) {
+        let Some(u) = self.parts().get(part).cloned() else {
+            return;
+        };
+        let rows = match u.part.as_str() {
+            "calendar" => self.calendar(&u).into_iter().map(|(_, i)| i).collect(),
+            _ => self.shown(&u),
+        };
+        if let Some(&index) = rows.get(row) {
+            self.choose(&u.table, index);
+        }
+    }
+
     /// Does what the person pressed; `tr` names the documents' words.
     pub fn act(&mut self, act: Act, tr: &Translator) {
         let waiting = self.sure.take();
@@ -476,16 +513,7 @@ impl App {
             }
             Act::Screen(_) => None,
             Act::Choose { part, row } => {
-                let Some(u) = self.parts().get(part).cloned() else {
-                    return;
-                };
-                let rows = match u.part.as_str() {
-                    "calendar" => self.calendar(&u).into_iter().map(|(_, i)| i).collect(),
-                    _ => self.shown(&u),
-                };
-                if let Some(&index) = rows.get(row) {
-                    self.choose(&u.table, index);
-                }
+                self.choose_shown(part, row);
                 None
             }
             Act::New(table) => {
@@ -510,24 +538,31 @@ impl App {
                 }
                 None
             }
-            Act::Document(n) => Some(self.document(n, tr)),
+            Act::Document(n) => match self.document(n, tr) {
+                Ok(paper) => self.write(paper),
+                Err(note) => Some(note),
+            },
             Act::Export(table) => {
                 let rows = self.rows_of(&table);
                 let bytes = self.table(&table).and_then(|t| report::sheet(t, rows));
-                let name = self.file_name("sheet", &table, "xlsx");
-                Some(self.write(&name, bytes))
+                self.write((self.file_name("sheet", &table, "xlsx"), bytes))
             }
             Act::Month(by) => {
                 self.month = (self.month + by).clamp(-1200, 1200);
                 None
             }
+            Act::Bring(step) => self.bring(step),
         };
         self.note = note;
     }
 }
 
+#[path = "run_intake.rs"]
+mod intake;
 #[path = "run_show.rs"]
 mod show;
+
+pub use intake::{Bring, CameraFault, Intake};
 
 #[cfg(test)]
 #[path = "run_tests.rs"]

@@ -167,7 +167,7 @@ PROGRAMS="$PROGRAMS ultar-ident"
 # first driver in user mode (docs/archiv/integration/pci-griff.md): ends at once where no virtio-rng 1af4:1044 is left to it
 PROGRAMS="$PROGRAMS ultar-zufallsquelle ultar-netztreiber ultar-usbtreiber ultar-tontreiber ultar-anzeigetreiber ultar-usb4treiber ultar-wlantreiber ultar-npu-treiber"
 # the system apps (installed as signed packages through the launcher, step 2)
-PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks ultar-calendar ultar-manual"
+PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks ultar-backup ultar-calendar ultar-manual"
 # the small office apps only on the phone: the desktop has Ultar Office (OFFICE_STAGING, step 2; system-apps.sh)
 [ "$EDITION" = phone ] && PROGRAMS="$PROGRAMS ultar-doc ultar-sheet"
 INSTALLER_IMG=${INSTALLER_IMG:-}

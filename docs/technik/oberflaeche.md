@@ -34,6 +34,8 @@ nachahmen, bedienen oder mitlesen.
 - Ein Schalter, der nichts bewirkt, wird nicht angeboten.
 - Ein Fenster kommt nur mit dem Zeichen der Person nach vorn (Klick, Taste, oder die Hülle bürgt mit `shell.sign`). Ohne Zeichen geht es
   hinter dem benutzten auf, und die Leiste trägt einen goldenen Punkt an der App; ist kein Fenster in Gebrauch, bekommt es die Tastatur.
+- Bringt ein Programm seine eigene Fenstergröße mit (Linux, Windows, Android), öffnet das Fenster in der Mitte und liegt ganz auf dem
+  Bildschirm, solange es darauf passt (`ultar-compositor/tests/open_size.rs`; Notepad++ in QEMU/KVM, 25.12.2026).
 - Zeichnet eine App ihr Bild selbst, sagt sie dem Fenster, was ein Finger darin tut (`UiWindow::set_finger`: Tippen ist ein Klick, Bewegen das
   Rad, ein ruhender Finger markiert oder öffnet das Menü), oder sie liest die Finger selbst (`take_touch_events`). Ohne beides tut er dort nichts.
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.

@@ -202,6 +202,7 @@ fn a_setting_is_followed_or_says_why_it_is_not() {
             "{key}"
         );
     }
-    assert!(why("backup.schedule").is_some() && why("backup").is_none());
+    assert!(why("backup.folders").is_some() && why("backup").is_none());
+    assert!(why("backup.schedule").is_none() && takes_effect("backup", "backup.schedule"));
     assert!(why("region.language").is_none());
 }

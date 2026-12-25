@@ -13,7 +13,7 @@ use ultar_bus::messages::appbuilder::{
     AppTemplates, BuildPackage, ChangeApp, CheckProject, InstallPackage, ShowApp, StartApp,
     ERROR_PLACE, ERROR_PLAN, ERROR_REFUSED, ERROR_TEMPLATE,
 };
-use ultar_bus::messages::launcher::{Install, InstallReply};
+use ultar_bus::messages::launcher::{InstallMade, InstallReply};
 use ultar_bus::{
     Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
 };
@@ -22,7 +22,7 @@ const POLICY: &str = r#"
 [[rule]]
 identity = "app.km-code-craft.appbuilder"
 register = ["appbuilder"]
-call     = ["launcher.install"]
+call     = ["launcher.install_made"]
 
 [[rule]]
 identity = "system.launcher"
@@ -98,7 +98,12 @@ fn serve_launcher(launcher: &Client, asked: Arc<Mutex<Vec<String>>>, refuse: boo
     let endpoint = launcher.register("launcher").unwrap();
     std::thread::spawn(move || {
         endpoint.run(|request| {
-            let _ = request.respond(|install: Install| {
+            let _ = request.respond(|install: InstallMade| {
+                // the key that comes with it is the one it is signed with
+                let trust = tempfile::tempdir().unwrap();
+                std::fs::write(trust.path().join("any.ed25519"), &install.key).unwrap();
+                let package = Path::new(&install.package);
+                assert!(ultar_pkg::verify(package, trust.path()).is_ok());
                 asked.lock().unwrap().push(install.package);
                 if refuse {
                     return Err(ErrorCode::Service(7));
@@ -147,7 +152,8 @@ fn bench(refuse: bool) -> Bench {
     std::fs::write(&place.runtime, b"\x7fELF runtime").unwrap();
     let service = app.clone();
     std::thread::spawn(move || {
-        let installer = |p: &Path| package::install(&service, p);
+        let key = |p: &Path| devkey::load_or_create(p);
+        let installer = |p: &Path| package::install(&service, p, &key(&place.data)?);
         while let Ok(request) = endpoint.recv_timeout(Duration::from_secs(60)) {
             agent::serve(&place, request, &installer);
         }
@@ -422,7 +428,9 @@ fn the_helper_makes_an_app_from_a_template_and_extends_it() {
     assert_eq!(report.version, "1.0.3", "every kept change counts up");
     let dir = b.documents().join("Apps/meine-aufgaben");
     let manifest = std::fs::read_to_string(dir.join("ultar-app.toml")).unwrap();
-    assert!(manifest.contains("\"documents:rw\"") && manifest.contains("network     = \"none\""));
+    // no area of the person: what it writes goes where they choose, through the picker
+    assert!(manifest.contains("files       = [\"app:data:rw\"]"), "{manifest}");
+    assert!(manifest.contains("network     = \"none\"") && manifest.contains("\"launcher.pick\""));
     let built = b
         .helper
         .call(

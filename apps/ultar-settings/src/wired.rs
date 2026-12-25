@@ -341,6 +341,11 @@ pub const WIRED: &[(&str, &str)] = &[
     ("apps.removable_media", "shell"),
     // The volume service (ultar-volumed) follows these: it warns once when the data
     // partition runs low and offers a drive with a "Mount" button when automount is off.
+    // when the files are backed up by themselves (the app Backup's background program)
+    ("backup.enabled", "ultar-backup"),
+    ("backup.schedule", "ultar-backup"),
+    ("backup.time", "ultar-backup"),
+    ("backup.keep_versions", "ultar-backup"),
     ("storage.low_space_percent", "volumed"),
     ("storage.automount", "volumed"),
     // The launcher owns the person's file areas and cleans their downloads folder once a

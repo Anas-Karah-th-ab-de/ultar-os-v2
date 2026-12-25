@@ -480,7 +480,7 @@ jobs:
           # Then the Files and Tasks apps.
           for dir in apps/ultar-settings system/core/ultar-settingsd system/core/ultar-devd \
                      system/core/ultar-update system/services/ultar-accountd apps/ultar-files apps/ultar-tasks \
-                     apps/ultar-calendar; do
+                     apps/ultar-calendar apps/ultar-backup; do
             cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- "$dir/locales"
           done
 

@@ -20,7 +20,7 @@ system_apps() {
   settings=$ui
   # an image without the device mesh (tools/vm/ohne-verbund.sh): Settings has no page for it
   [ "${OHNE_VERBUND:-0}" = 1 ] && settings="$ui, \"--without\", \"mesh\""
-  SYSTEM_APPS="settings:ultar-settings:$settings|files:ultar-files:$ui|store:ultar-store:|phone:ultar-phone:$ui|editor:ultar-editor:$ui|pdf:ultar-pdf:$ui|terminal:ultar-terminal:$ui|remote:ultar-remote:$ui|camera:ultar-camera:$ui|images:ultar-images:$ui|media:ultar-media:$ui|disks:ultar-disks:$ui|tasks:ultar-tasks:$ui|calendar:ultar-calendar:$ui|manual:ultar-manual:$ui|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\"${lang:+, \"--lang\", \"$lang\"}"
+  SYSTEM_APPS="settings:ultar-settings:$settings|files:ultar-files:$ui|store:ultar-store:|phone:ultar-phone:$ui|editor:ultar-editor:$ui|pdf:ultar-pdf:$ui|terminal:ultar-terminal:$ui|remote:ultar-remote:$ui|camera:ultar-camera:$ui|images:ultar-images:$ui|media:ultar-media:$ui|disks:ultar-disks:$ui|tasks:ultar-tasks:$ui|backup:ultar-backup:$ui|calendar:ultar-calendar:$ui|manual:ultar-manual:$ui|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\"${lang:+, \"--lang\", \"$lang\"}"
   # The desktop's documents and workbooks are Ultar Office's (external/ibis-office, the package office-suite that
   # make-vmware.sh adds with OFFICE_STAGING); the small apps doc and sheet are the phone's only.
   if [ "$edition" = phone ]; then SYSTEM_APPS="$SYSTEM_APPS|doc:ultar-doc:$ui|sheet:ultar-sheet:$ui"; fi

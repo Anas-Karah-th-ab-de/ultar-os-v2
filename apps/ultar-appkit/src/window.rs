@@ -3,10 +3,12 @@
 //! ([`Target`]); the program hands presses back to [`crate::run::App::act`].
 
 use crate::plan::{FieldKind, Use};
-use crate::run::{Act, App, Note};
+use crate::run::{Act, App, Bring, CameraFault, Note};
 use std::collections::HashMap;
 use ultar_ui::layout::{Flex, Padding, Sizing};
-use ultar_ui::tokens::{ColorRole, Space};
+use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
     Button, ButtonVariant, Card, Label, List, ListItem, Progress, Scroll, Select, Switch, Table,
@@ -54,6 +56,8 @@ pub enum Target {
 pub struct Built {
     /// Node → what it means.
     pub targets: HashMap<NodeId, Target>,
+    /// Where the camera's picture is shown while it reads a code.
+    pub picture: Option<NodeId>,
 }
 
 impl Built {
@@ -65,6 +69,10 @@ impl Built {
             .map(|(n, _)| *n)
     }
 }
+
+#[path = "window_intake.rs"]
+mod intake;
+pub use intake::show;
 
 fn words(title: &str) -> Label {
     if title.starts_with("appkit.") {
@@ -327,10 +335,10 @@ impl Cx<'_> {
                 let export = Label::key("appkit.run.export");
                 self.button(parent, export, Act::Export(table), false)?;
             }
-            "import_sheet" => {
-                let hint =
-                    Text::new(Label::key("appkit.run.import_later")).color(ColorRole::TextMuted);
-                self.ui.add(parent, hint)?;
+            // (an app without the picker's right has no button that does nothing)
+            "import_sheet" if self.app.intake.files => {
+                let read = Label::key("appkit.run.import");
+                self.button(parent, read, Act::Bring(Bring::Sheet(table)), false)?;
             }
             "count" | "sum" | "average" | "low_stock" | "stock_value" => {
                 self.function(parent, u)?;
@@ -414,10 +422,14 @@ impl Cx<'_> {
             .labelled();
         let id = self.ui.add(bar, field)?;
         self.built.targets.insert(id, Target::Code);
-        let act = Act::FindCode {
-            table: u.table.clone(),
-            field: u.params.get("field").cloned().unwrap_or_default(),
-        };
+        let (table, field) = (u.table.clone(), u.params.get("field").cloned());
+        let field = field.unwrap_or_default();
+        if self.app.intake.camera {
+            let (table, field) = (table.clone(), field.clone());
+            let act = Act::Bring(Bring::Scan { table, field });
+            self.button(bar, Label::key("appkit.run.scan"), act, true)?;
+        }
+        let act = Act::FindCode { table, field };
         self.button(bar, Label::key("appkit.run.find"), act, false)?;
         Ok(())
     }
@@ -480,6 +492,18 @@ fn note_label(note: &Note) -> Label {
         Note::Written(file) => Label::key_with("appkit.run.note.written", &[("file", file)]),
         Note::NoCode => Label::key("appkit.run.note.no_code"),
         Note::Failed => Label::key("appkit.run.note.failed"),
+        Note::Added(n) => Label::key_count("appkit.run.note.added", "count", *n as i64),
+        Note::NoSheet => Label::key("appkit.run.note.no_sheet"),
+        Note::NoColumn(names) => {
+            Label::key_with("appkit.run.note.no_column", &[("fields", names)])
+        }
+        Note::NewCode(code) => Label::key_with("appkit.run.note.new_code", &[("code", code)]),
+        Note::Camera(fault) => Label::key(match fault {
+            CameraFault::Missing => "appkit.run.scan.missing",
+            CameraFault::Busy => "appkit.run.scan.busy",
+            CameraFault::Denied => "appkit.run.scan.denied",
+            CameraFault::Broken => "appkit.run.scan.broken",
+        }),
     }
 }
 
@@ -491,17 +515,18 @@ pub fn build(ui: &mut Ui, app: &App) -> Result<Built, UiError> {
             .gap(Space::S12)
             .padding(Padding::all(Space::S16)),
     );
-    let root = ui.root();
-    let scroll = ui.add_sized(
-        root,
-        Scroll::new().flex(Flex::column().gap(Space::S12)),
-        Sizing::grow(1),
-    )?;
     let mut cx = Cx {
         ui,
         app,
         built: Built::default(),
     };
+    if app.intake.scan.is_some() {
+        cx.camera()?;
+        return Ok(cx.built);
+    }
+    let root = cx.ui.root();
+    let scroll = Scroll::new().flex(Flex::column().gap(Space::S12));
+    let scroll = cx.ui.add_sized(root, scroll, Sizing::grow(1))?;
     let parts = app.parts().to_vec();
     let navigates = parts
         .iter()
@@ -525,10 +550,15 @@ pub fn build(ui: &mut Ui, app: &App) -> Result<Built, UiError> {
     }
     if let Some(note) = &app.note {
         let tone = match note {
-            Note::Saved | Note::Deleted | Note::Written(_) => ColorRole::Text,
+            Note::Saved | Note::Deleted | Note::Written(_) | Note::Added(_) => ColorRole::Text,
             _ => ColorRole::Danger,
         };
-        cx.ui.add(root, Text::new(note_label(note)).color(tone))?;
+        let long = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+        let note = Text::new(note_label(note)).spec(long).color(tone);
+        cx.ui.add(root, note)?;
+    }
+    if let Some(new) = &app.intake.rows {
+        cx.incoming(new)?;
     }
     Ok(cx.built)
 }
