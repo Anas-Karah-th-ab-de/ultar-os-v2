@@ -10708,6 +10708,7 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.11.1",
  "ultar-brand",
+ "ultar-ext4grow",
  "ultar-hal-system",
  "ultar-integritaet",
  "ultar-slots",

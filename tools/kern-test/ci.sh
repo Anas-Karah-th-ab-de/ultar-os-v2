@@ -373,6 +373,8 @@ tor "EXT4TEST (1 KiB)" 13 'urteil=^ok +EXT4TEST: ALLES OK' werkzeug=mke2fs,debug
 tor "EXT4TEST (4 KiB)" 13 'urteil=^ok +EXT4TEST: ALLES OK' werkzeug=mke2fs,debugfs,e2fsck braucht=kern -- env EXT4_BLOCK=4096 bash tools/kern-test/ext4-durable.sh
 tor GROSSDATEI 150 werkzeug=mke2fs,debugfs,e2fsck braucht=kern -- bash tools/kern-test/ext4-gross.sh
 tor GROWTEST 13 werkzeug=mke2fs,debugfs,e2fsck braucht=kern,programme -- bash tools/kern-test/ext4-grow.sh
+# … and grown on a disk that was used before, behind the checksums per block: what nobody wrote cannot be read there
+tor GEBRAUCHT 90 werkzeug=mke2fs,e2fsck braucht=kern,programme -- bash tools/kern-test/gebraucht.sh
 # threads of one program run on several cores at once (measures the gain)
 tor MEHRKERN 130 allein 'urteil=^ok +MEHRKERN' braucht=kern -- bash tools/kern-test/mehrkern.sh
 # encrypted data partition (LUKS2): the format against cryptsetup, kernel decryption against dm-crypt, the unlock at start on the

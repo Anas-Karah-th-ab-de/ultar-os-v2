@@ -1191,6 +1191,14 @@ alt = 'let free_blocks = get64(&s, sb::FREE_BLOCKS_LO, sb::FREE_BLOCKS_HI) + fre
 neu = 'let free_blocks = get64(&s, sb::FREE_BLOCKS_LO, sb::FREE_BLOCKS_HI) + free / 2;'
 rot = 'FAIL  e2fsck after the growth'
 
+[[probe]]
+tor = ["GEBRAUCHT"]
+fehler = "a block of an inode table that nobody ever wrote is read before the first inode goes into it"
+datei = "kernel/ultar-kern/src/ext4/inodes.rs"
+alt = 'let fresh = !(from..(from + per).min(ipg)).any(used);'
+neu = 'let fresh = per == 0;'
+rot = 'FAIL  GEBRAUCHT: /bin/growtest'
+
 # ---- services, session, apps ----
 
 [[probe]]
