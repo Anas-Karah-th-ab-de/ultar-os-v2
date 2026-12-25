@@ -25,9 +25,9 @@ pub const LANE_UP_US: u64 = 1_000_000;
 /// How long a router may take to report "configuration ready".
 pub const CONFIG_READY_US: u64 = 500_000;
 /// How long reading, clearing (`leftover`: some two thousand writes) and configuring a new router
-/// may take in all. One that answers each request just before its time is over would keep the core
-/// that looks at USB4 for minutes, and with it the pointer; the watchdog then restarts the machine.
-pub const MEET_US: u64 = 10_000_000;
+/// may take in all ([`Cfg::limit`]). One that answers each request just before its time is over would
+/// keep the core that looks at USB4 for minutes, and the watchdog then restarts the machine.
+pub const MEET_US: u64 = 20_000_000;
 /// Lines kept in [`Cm::log`].
 pub const LOG_LINES: usize = 64;
 

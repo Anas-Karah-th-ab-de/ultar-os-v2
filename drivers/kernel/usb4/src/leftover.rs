@@ -102,14 +102,19 @@ mod tests {
         before.start(&mut c).unwrap();
         before.poll(&mut c);
         assert_eq!(before.tunnels.len(), 3, "{:?}", before.log);
-        // from now on it answers just in time
-        late.set(900_000);
-        let from = f.borrow().now;
-        let mut cm = Cm::new(policy(Access::Asked));
-        cm.start(&mut c).unwrap();
-        let took = f.borrow().now - from;
-        assert!(took < MEET_US + 2_000_000, "{took} us, {:?}", cm.log);
-        assert_eq!(cm.routers.len(), 1, "{:?}", cm.log);
+        // from now on it answers just in time, for any time it is given
+        let mut slow = |time, most| {
+            late.set(time);
+            let from = f.borrow().now;
+            let mut cm = Cm::new(policy(Access::Asked));
+            cm.start(&mut c).unwrap();
+            let took = f.borrow().now - from;
+            assert!(took < most, "{time}: {took} us, {:?}", cm.log);
+            assert_eq!(cm.routers.len(), 1, "{:?}", cm.log);
+            cm
+        };
+        slow(900_000, MEET_US / 3);
+        let mut cm = slow(99_000, MEET_US + 1_000_000);
         // another one is met as ever, and so is this one once it answers
         late.set(0);
         f.borrow_mut().routers.push(dock(false));
