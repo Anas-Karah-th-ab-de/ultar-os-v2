@@ -142,7 +142,8 @@ Kurze Jobs (`gate`, `changes`, `supply-chain`, `static-aarch64`, Vergleich, `ker
 749 s gewartet, die Zusammenfassung `kernel` bis 5029 s; der A/B-Vergleich der Oberfläche belegte bei jedem Push beide Bau-Runner und läuft
 seitdem nur nachts, von Hand oder mit dem Label `ci-ab`.
 
-Ein eigener Runner dafür auf server1 (freiwillig, Inhaber; der Zug wird damit rund zwei Minuten kürzer):
+Ein eigener Runner dafür auf server1 (freiwillig, Inhaber; im Modell wird der Zug damit rund zehn Minuten kürzer, weil die langen Bauten
+dann einen dritten und vierten Platz haben):
 
 ```
 mkdir ~/actions-runner-klein && cd ~/actions-runner-klein && tar xf <Paket der anderen Runner>
