@@ -7,7 +7,8 @@ import socket
 import subprocess
 import time
 
-PROMPT = re.compile(rb"ultar-kern:[^\n>]*> $")
+# the prompt at the end; lines of the kernel may follow it (a message that came while it was printed)
+PROMPT = re.compile(rb"ultar-kern:[^\n>]*> (?:\[[^\n]*\n)*$")
 
 
 class Gone(Exception):
