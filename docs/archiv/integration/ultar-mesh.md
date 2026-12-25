@@ -111,6 +111,8 @@ A device is reached in the local network or through the relay, by one channel at
   options: Linux acts on them, Ultar's own kernel takes them and does nothing (`sockopt.rs` there), so on the device only
   the word counts. Before, a channel nobody wrote to stood for ever, and a phone that left the house was not looked for at
   the relay.
+- **A device that takes nothing more** (gone in the middle of a call or a remote view). One thread sends for all devices:
+  when nothing at all of what is sent is taken for 5 s, the channel ends (`STUCK`), and the others go on.
 - **Strangers.** Anybody in the local network can connect, to be paired with. What one that is not paired gets is
   bounded, so that it cannot take the mesh from the person's own devices: 16 channels being opened at a time and 4 with one
   address (`net.rs`), 10 s for a whole handshake (`secure.rs`), 32 channels in all and 64 frames in 10 s

@@ -26,6 +26,9 @@ pub const QUIET: Duration = Duration::from_secs(15);
 const ASK_EVERY: Duration = Duration::from_secs(5);
 /// and gives the channel up when nothing answered for this long in all.
 pub const GONE: Duration = Duration::from_secs(30);
+/// Longest that nothing at all of what is sent over a channel is taken; then it ends. The one
+/// thread that serves every device waits for it.
+const STUCK: Duration = Duration::from_secs(5);
 /// Devices this one is not paired with that have a channel at most: each takes a thread here, and
 /// anybody in the local network can be as many devices as it likes.
 pub const STRANGERS: usize = 32;
@@ -165,6 +168,8 @@ pub(crate) fn notice_loss(stream: &TcpStream) {
     let _ = sockopt::set_tcp_keepintvl(stream, ASK_EVERY);
     let _ = sockopt::set_tcp_keepcnt(stream, 3);
     let _ = sockopt::set_tcp_user_timeout(stream, 30_000);
+    // (this one Ultar's kernel acts on as well)
+    let _ = stream.set_write_timeout(Some(STUCK));
 }
 
 impl Node {
@@ -318,5 +323,6 @@ mod tests {
         assert_eq!(idle + every * times, GONE);
         let stuck = sockopt::tcp_user_timeout(&stream).unwrap();
         assert_eq!(Duration::from_millis(stuck.into()), GONE);
+        assert_eq!(stream.write_timeout().unwrap(), Some(STUCK));
     }
 }

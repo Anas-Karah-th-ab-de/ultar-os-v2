@@ -116,8 +116,13 @@ impl Tcp {
 impl Tx for Tcp {
     fn send(&mut self, bytes: &[u8]) -> std::io::Result<()> {
         let len = u16::try_from(bytes.len()).map_err(|_| ErrorKind::InvalidInput)?;
-        self.stream.write_all(&len.to_be_bytes())?;
-        self.stream.write_all(bytes)
+        let head = self.stream.write_all(&len.to_be_bytes());
+        let sent = head.and_then(|()| self.stream.write_all(bytes));
+        if sent.is_err() {
+            // part of the message may be out: nothing behind it could be read any more
+            self.close();
+        }
+        sent
     }
 
     fn close(&mut self) {
@@ -354,6 +359,26 @@ mod tests {
         rx.limit(Some(Duration::from_millis(400)));
         assert!(rx.recv().is_err());
         assert!(begin.elapsed() < Duration::from_secs(3), "still waiting");
+    }
+
+    /// A device that is gone, or takes nothing any more, in the middle of a call: the thread that
+    /// serves the others as well goes on, and the channel is over at both ends.
+    #[test]
+    fn who_takes_nothing_any_more_loses_the_channel() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut there, _) = listener.accept().unwrap();
+        let (soon, late) = (Duration::from_millis(300), Duration::from_secs(5));
+        stream.set_write_timeout(Some(soon)).unwrap();
+        there.set_read_timeout(Some(late)).unwrap();
+        let mut tx = Tcp::new(stream);
+        let begin = Instant::now();
+        while tx.send(&[7; 60_000]).is_ok() {
+            assert!(begin.elapsed() < Duration::from_secs(20), "it waits on");
+        }
+        assert!(tx.send(b"more").is_err(), "nothing goes behind half a message");
+        // the other end reads what was sent, and then the end
+        assert!(std::io::copy(&mut there, &mut std::io::sink()).is_ok());
     }
 
     #[test]
