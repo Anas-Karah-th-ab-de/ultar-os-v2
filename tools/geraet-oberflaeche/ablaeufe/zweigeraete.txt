@@ -344,7 +344,8 @@ warte Im Gespräch mit Samer :: 20
 da Der Ton läuft über Arbeitsplatz
 pause 5
 foto b-gespraech
-klick =Auflegen
+# (rechts neben „Stumm“ steht „Auflegen“, neben „Annehmen“ steht „Ablehnen“)
+klick =Stumm @103,0
 weg Im Gespräch mit Samer :: 20
 ziel a
 # (gehoert: Rahmen von 20 ms aus dem Mikrofon von b; aus der Leitung kam die Melodie)
@@ -363,7 +364,7 @@ root? aufgelegt hier :: tail -1 /tmp/anruf.log
 root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer 6 > /tmp/anruf.log 2>&1 < /dev/null &)
 ziel b
 warte Eingehender Anruf von Samer :: 30
-klick Annehmen #-1 @-135,0
+klick Annehmen #-1 @119,0
 weg Eingehender Anruf von Samer :: 15
 ziel a
 root? abgelehnt :: sleep 1; tail -1 /tmp/anruf.log
