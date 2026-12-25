@@ -115,6 +115,8 @@ pub(crate) struct Popup {
     pub(crate) select: NodeId,
     pub(crate) highlight: usize,
     pub(crate) scroll: usize,
+    /// What the list needs to show its options in full (points).
+    pub(crate) width: u16,
 }
 
 /// A widget held down by one pointer, and which of its parts (tab, radio option).

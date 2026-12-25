@@ -103,6 +103,7 @@ pub fn owns(act: Act) -> bool {
             | Act::MeshPair
             | Act::MeshDevice(_)
             | Act::MeshNearPair(_)
+            | Act::MeshForget(_)
             | Act::MeshBack
             | Act::MeshGrant(_)
             | Act::MeshUnpair
@@ -198,6 +199,17 @@ fn grant(c: &mut Ctl<'_>, n: usize, on: bool) -> Outcome {
     reload(c, result)
 }
 
+/// A refused device has no page: "Remove" on its card asks as its page would.
+fn forget(c: &mut Ctl<'_>, n: usize) -> Outcome {
+    let mesh = &mut c.state.status.mesh;
+    let id = mesh.refused().get(n).map(|(p, _, _)| p.id.clone());
+    if id.is_none() {
+        return Outcome::default();
+    }
+    mesh.device = id;
+    ask(c.state, DialogPurpose::MeshUnpair)
+}
+
 fn open_device(c: &mut Ctl<'_>, n: usize) -> Outcome {
     let id = c.state.status.mesh.paired().get(n).map(|p| p.id.clone());
     if id.is_none() {
@@ -236,6 +248,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             c.state.sub = SubPage::None;
             Outcome::rebuild()
         }
+        (Act::MeshForget(n), ActionKind::Activated) => forget(c, n),
         (Act::MeshUnpair, ActionKind::Activated) => ask(c.state, DialogPurpose::MeshUnpair),
         _ => Outcome::default(),
     }

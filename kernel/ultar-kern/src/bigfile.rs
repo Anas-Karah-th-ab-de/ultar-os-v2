@@ -5,7 +5,8 @@
 //!
 //! Applies to files from [`MIN_BYTES`] on that are opened for reading only, on every disk file system:
 //! ext4 by its extents, a FAT or exFAT that is written by its clusters, one that is not and NTFS by name and
-//! offset (OFFEN-PLAN 9.10a; before 23.12.2026 those were read whole into memory, at most 2 GiB).
+//! offset (OFFEN-PLAN 9.10a; before 23.12.2026 those were read whole into memory, at most 2 GiB) – and to a
+//! smaller one when there is no memory for all of it at once ([`open_refused`]).
 //!
 //! Who has a file open reads what it was when it was opened, also after it was replaced or removed: its
 //! blocks go to nobody else before the last reader is done (`ext4/hold.rs`, `reading.rs` of `ultar-fatw`).
@@ -68,6 +69,23 @@ fn held_pages(mount: usize, held: &ultar_fatw::Reading, first: u64, pages: usize
 /// a file (the caller opens it the ordinary way). The file counts as open as long as the object is there,
 /// also when only a mapping holds it.
 pub fn open(path: &str) -> Option<(Arc<MemObj>, Arc<Node>)> {
+    open_from(path, MIN_BYTES)
+}
+
+/// The same for a file of any size whose content was refused its memory: read page by page it needs none of its
+/// own size. A reader in a small group, or on a machine whose free memory lay in pieces, got `ENOMEM` for a file of
+/// 16 MiB (CI 25.12.2026, OFFEN-PLAN 11.23 b). `None`: nothing was refused, or somebody has the file open – its bytes
+/// are in memory then, and the disk may hold older ones.
+pub fn open_refused(path: &str) -> Option<(Arc<MemObj>, Arc<Node>)> {
+    if crate::heap::last_denial().is_none() || crate::ofile::is_open(path) {
+        return None;
+    }
+    let found = open_from(path, 1)?;
+    crate::heap::take_refused();
+    Some(found)
+}
+
+fn open_from(path: &str, least: u64) -> Option<(Arc<MemObj>, Arc<Node>)> {
     if crate::fs::ram_has(path) {
         return None;
     }
@@ -83,7 +101,7 @@ pub fn open(path: &str) -> Option<(Arc<MemObj>, Arc<Node>)> {
     };
     let obj = match crate::fs::ext4_at(path) {
         Some((mount, rel)) => {
-            let l = crate::fs::with_ext4(mount, |x| x.layout(&rel, MIN_BYTES))??;
+            let l = crate::fs::with_ext4(mount, |x| x.layout(&rel, least))??;
             let (size, file) = (l.size, keep()?);
             let pages_of = move |first, pages| {
                 // (all of the layout moves in: its hold lives as long as the object, and so does the file)
@@ -93,7 +111,7 @@ pub fn open(path: &str) -> Option<(Arc<MemObj>, Arc<Node>)> {
             MemObj::from_source(size, alloc::boxed::Box::new(pages_of))?
         }
         None if crate::fs::rw_target(path).is_some() => {
-            let (mount, held) = crate::fs::held_open(path).filter(|h| h.1.size() >= MIN_BYTES)?;
+            let (mount, held) = crate::fs::held_open(path).filter(|h| h.1.size() >= least)?;
             let (bytes, file) = (held.size(), keep()?);
             let pages_of = move |first, pages| {
                 let _ = &file;
@@ -102,7 +120,7 @@ pub fn open(path: &str) -> Option<(Arc<MemObj>, Arc<Node>)> {
             MemObj::from_source(bytes, alloc::boxed::Box::new(pages_of))?
         }
         None => {
-            let (mount, rel, size) = crate::fs::foreign_file(path).filter(|f| f.2 >= MIN_BYTES)?;
+            let (mount, rel, size) = crate::fs::foreign_file(path).filter(|f| f.2 >= least)?;
             let file = keep()?;
             let pages_of = move |first, pages| {
                 let _ = &file;
@@ -128,12 +146,6 @@ pub fn open_now() -> Vec<Arc<MemObj>> {
         out.extend(open.values().filter_map(Weak::upgrade));
     }
     out
-}
-
-/// Whether a large file below the directory `at` is open or mapped.
-pub fn open_below(at: &str) -> bool {
-    let below = alloc::format!("{at}/");
-    OPEN.lock().iter().any(|(p, o)| o.strong_count() > 0 && p.starts_with(&below))
 }
 
 /// The file at host path `path` got new content on its disk, or is there no more: the next `open` looks

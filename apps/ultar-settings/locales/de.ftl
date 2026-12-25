@@ -196,16 +196,11 @@ app.settings.display.single = Bildschirm, der an bleibt
 app.settings.display.night = Nachtlicht
 app.settings.display.night.sub = Wärmere Farben von Sonnenuntergang bis -aufgang
 app.settings.display.night.more = Nachtlicht: Zeitplan und Wärme
-app.settings.display.auto_brightness = Automatische Helligkeit
-app.settings.display.auto_brightness.sub = Folgt dem Licht um dich herum
 app.settings.display.remember = Fensterpositionen je Bildschirm merken
 app.settings.display.remember.sub = Fenster kehren auf ihren Bildschirm zurück, wenn er wieder verbunden wird
 app.settings.display.bar = Leiste zeigen
 app.settings.display.bar.primary = Auf dem Hauptbildschirm
 app.settings.display.bar.all = Auf allen Bildschirmen
-app.settings.display.lid = Deckel zu mit externem Bildschirm
-app.settings.display.lid.stay_on = Auf dem externen Bildschirm weiterarbeiten
-app.settings.display.lid.suspend = Ruhezustand
 app.settings.display.summary.internal = {res} · interner Bildschirm
 app.settings.display.summary.external = {res} · externer Bildschirm
 app.settings.display.primary = Hauptbildschirm
@@ -565,6 +560,8 @@ app.settings.mesh.relay.binding_refused.sub = Dieses Gerät ist beim Relais kein
 app.settings.mesh.refused = Abgewiesen
 app.settings.mesh.refused.pair = Erneut koppeln
 app.settings.mesh.refused.pair.name = Erneut koppeln mit { $name }
+app.settings.mesh.refused.remove = Entfernen
+app.settings.mesh.refused.remove.name = { $name } entfernen
 app.settings.mesh.refused.expired = { $days ->
     [0] Abgewiesen: die Bescheinigung des Geräts ist heute abgelaufen (sie gilt 90 Tage). Mit einem neuen Code erneut koppeln.
     [one] Abgewiesen: die Bescheinigung des Geräts ist vor { $days } Tag abgelaufen (sie gilt 90 Tage). Mit einem neuen Code erneut koppeln.

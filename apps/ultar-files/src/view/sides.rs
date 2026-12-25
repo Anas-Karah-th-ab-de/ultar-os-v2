@@ -28,7 +28,7 @@ pub const MAX_TAB_LABEL: usize = 24;
 /// The name of a folder as the window shows it.
 pub fn folder_label(s: &State, loc: &Loc) -> Label {
     match loc.name() {
-        Some(name) => Label::data(name),
+        Some(name) => Label::name(name),
         None => super::area_label(s, &loc.area),
     }
 }
@@ -50,7 +50,7 @@ fn short_label(s: &State, loc: &Loc) -> Label {
     match loc.name() {
         Some(name) if name.chars().count() > MAX_TAB_LABEL => {
             let cut: String = name.chars().take(MAX_TAB_LABEL - 1).collect();
-            Label::data(&format!("{cut}…"))
+            Label::name(&format!("{cut}…"))
         }
         _ => folder_label(s, loc),
     }
@@ -197,7 +197,7 @@ pub fn other(
             let list = ui.add(scroll, list)?;
             for (row, &i) in shown.iter().enumerate() {
                 let item = &p.items[i];
-                let mut tile = ListItem::new(Label::data(&item.entry.name))
+                let mut tile = ListItem::new(Label::name(&item.entry.name))
                     .icon(item_icon(item))
                     .tile();
                 if marked.contains(&row) {

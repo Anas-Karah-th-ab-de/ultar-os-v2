@@ -57,5 +57,7 @@ restart     = "never"
 start       = "on-call"
 
 [limits]
-memory_mb   = 256
+# The largest list that is opened has four million cells: with the copy for a crash they stay below
+# three quarters of this (tests/large.rs says how much), the rest is for the window.
+memory_mb   = 1024
 cpu         = "foreground"

@@ -25,12 +25,16 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
   liegt danach trotzdem genau eine Person ganz vorn (Linux, 25.12.2026; Wechsel am Gerät, 25.12.2026).
 - **Abmelden, Neustart, Ausschalten** warten auf die offenen Apps, am Rechner (`ultar-desktop`, `model/leave.rs`) wie am Handy (`ultar-mobile`,
   `app_leave.rs`): Jede wird gebeten zu schließen, eine mit Ungespeichertem fragt selbst. Am Handy kommt sie dafür nach vorn, eine nach der
-  anderen; „Trotzdem“ beendet ohne Warten, „Bleiben“ gar nicht (Linux mit echtem Compositor, 25.12.2026).
+  anderen; „Trotzdem“ beendet ohne Warten, „Bleiben“ gar nicht (Linux mit echtem Compositor, 25.12.2026). Danach hat jede Zelle 3 s
+  (`stop_grace_ms`); bringt sie gerade eine Datei in die der Person zurück, wartet der Starter bis zu 60 s (`instances/stop.rs`).
 - **Was vor der Trennung da war, gehört dem ersten Verwalter:** Dateien und App-Daten (Starter) ebenso wie die Anordnung des Startbildschirms am
   Handy, die bis dahin unter `default` lag (`model::home::adopt`). Meldet sich zuerst jemand anderes an, bleibt sie liegen und wird niemandem
   gezeigt. Ein Gerät ohne Konto schreibt weiter dorthin (Linux, 25.12.2026).
 - **Aufräumen** (Einstellungen: Downloads, Papierkorb, Zwischenspeicher; ab Werk aus) nimmt alte Dateien der Person, die vorn ist, gleich welche
-  App sie schrieb, höchstens einmal am Tag. Was keine glaubwürdige Zeit trägt (Uhr noch nicht gestellt), bleibt (Linux, 25.12.2026).
+  App sie schrieb, höchstens einmal am Tag. Das Alter zählt ab dem Tag, an dem eine Datei hierher kam oder zuletzt geschrieben wurde: Ein Foto
+  von 2011, heute kopiert, ist neu (`clean::here_since`). Was keine glaubwürdige Zeit trägt (Uhr noch nicht gestellt), bleibt (Linux, 25.12.2026).
+- **Das Datum geht mit:** Entpacken, Kopieren und Verschieben auf ein anderes Laufwerk in „Dateien“ (`fs/dates.rs`) und das Zurückholen einer
+  Datensicherung behalten es, auch bei Ordnern. Zip und RAR bis Version 4 nennen oft nur eine Uhrzeit ohne Zeitzone; sie gilt als hiesige.
 - **Zweite Datei.** Ist eine App schon offen, öffnet die nächste Datei ein weiteres Fenster oder das vorhandene nimmt sie an.
 - **Neuer Schlüssel eines Herausgebers** gilt nur, wenn der alte ihn unterschrieben übergibt (`ultar_pkg::handover`). Sonst ist es eine andere App.
 - **Große Pakete** liest der Starter stückweise: Ultar Office mit 98 MiB brauchte am Gerät höchstens 47 von 64 MiB (25.12.2026).
@@ -121,7 +125,9 @@ Handy-Abbild; der Desktop hat dafür Ultar Office.
 |---|---|
 | Was verloren ginge | `docx::lossy_features` und `xlsx::lossy_features` nennen beim Öffnen jeden Teil, den das Modell nicht trägt. Die Tabelle zeigt ihn in einer eigenen Ansicht (Inhalte, Aussehen, was bleibt), aus der Leiste jederzeit wieder; das Dokument in einer Meldung |
 | Original | vor dem ersten Speichern als „….original.xlsx“ oder „….original.docx“ daneben. Ist dort kein Platz (einzeln übergebene Datei, `.xlsm`), fragt „Speichern“ nach einer neuen Datei |
-| Sehr lange Listen | ein Blatt zeigt höchstens 1 048 576 Zeilen und 16 384 Spalten. Eine CSV mit mehr wird ganz geöffnet und ganz als Text gespeichert, auch die Wiederherstellungskopie hält jede Zelle an ihrem Platz; als `.xlsx` (dort nennen sie andere Programme beschädigt) und zum Drucken ist sie „zu groß“ |
+| Sehr lange Listen | ein Blatt zeigt höchstens 1 048 576 Zeilen und 16 384 Spalten. Eine CSV mit mehr wird ganz geöffnet, das sagt beim Öffnen eine Meldung, und ganz als Text gespeichert; auch die Wiederherstellungskopie hält jede Zelle an ihrem Platz. Als `.xlsx` (dort nennen sie andere Programme beschädigt) und zum Drucken ist sie „zu groß“ |
+| Grenzen | geöffnet werden 4 Mio. Zellen und 64 MB Text. Texte stehen in der `.xlsx` wie bei Excel einmal (`xlsx/strings.rs`), Blätter werden stückweise geschrieben und gelesen (`xlsx/package.rs`): Was gespeichert wird, lässt sich hier wieder öffnen (`ultar-sheet/tests/large.rs` misst Zeit und Speicher) |
+| Eine Zelle in der letzten Ecke | macht den benutzten Bereich 17 Milliarden Plätze groß. `SUM`, `COUNT`, `MAX`, `COUNTBLANK` und ihre Verwandten fassen nur belegte Zellen an; was jeden Platz der Reihe nach braucht (`VLOOKUP`, `SUMIF`, Rechnen mit Blöcken), ist ab 4 Mio. Plätzen `#NUM!`; Speichern als CSV, Kopieren und Füllen sagen, dass es zu viel ist |
 | Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
 | Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0) |
 | Zeit am Gerät | `tools/kern-test/buero-zeit.sh proben` baut die Zeitprüfungen als Programme ohne Bibliotheken; am Gerät misst `sh geraet-medien.sh zeit` Öffnen, Rollen, Tippen und Speichern gegen die Vorgaben |
@@ -184,6 +190,12 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
   Passphrase, im Datenbereich der App (`backup.json`, nur für die App lesbar).
 - **Von selbst:** Ein Hintergrundprogramm folgt `backup.enabled`, `.schedule`, `.time` und `.keep_versions`. Ist das Laufwerk nicht da,
   sichert es, sobald es wieder da ist, und erinnert nach einigen Tagen. Es sieht nur die Dateien der Person, die vorn ist.
+- **Lesen vom Laufwerk:** Die acht zuletzt gelesenen Packdateien bleiben offen; wer eine bis zum Ende liest, schließt sie (`drive.rs`).
+  Der Kern liest eine Datei unter 64 MiB beim Öffnen ganz; neu geöffnet für jedes Stück, kostete das Zurückholen von 42 MB rund 4 GB.
+  Das Tor SICHERUNG liest die Sicherung viermal ganz (zurückholen, zweimal prüfen, beschädigen), dazu die Ordner auf dem Weg zu jeder
+  Datei: 168 MB auf FAT und 223 MB auf exFAT für 38 MB (25.12.2026). Mehr als das Siebenfache lässt es nicht zu.
+- **Fehler:** Die Person liest einen Satz, das Protokoll nennt Stelle und Grund (`ultar-backup: "data/…" on the drive: …`). Zu wenig
+  freier Arbeitsspeicher ist ein eigener Satz, kein „Das Laufwerk antwortet nicht mehr“ (`fault.rs`).
 - **Abbruch:** Jede Datei bekommt ihren Namen erst, wenn sie auf dem Laufwerk steht, die Fassung zuletzt. Bricht ein Lauf ab, bleiben
   die früheren Fassungen, wie sie waren.
 - **Zurückholen:** immer ein ganzer Bereich in einen neuen Ordner der Dokumente; überschrieben wird nichts.
@@ -243,7 +255,7 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | `/dev` | `null`, `zero`, `random`, `urandom`, eigene Terminals; `stdin`, `stdout`, `stderr`, `fd`; `shm` ist sein eigenes `/tmp` |
 | Fenster | die Brücke `ultar-wayland`; zieht die Person am Rand, erfährt das Programm „wird gezogen“, sonst bliebe Wine bei seiner Größe |
 | Signale | Prozesse derselben Kennung dürfen einander wecken und beenden, wie unter Linux (Entscheidung E-12); Wines Server braucht das |
-| Datei der Person | eine Kopie im eigenen Ordner; was das Programm darin speichert, kommt ganz oder gar nicht in die Datei zurück, auch wenn die Zelle gerade endet (Abmelden, Ausschalten). Geht das nicht, bleibt es in `Ultar-unsaved` |
+| Datei der Person | eine Kopie im eigenen Ordner; was das Programm darin speichert, kommt ganz oder gar nicht in die Datei zurück, auch wenn die Zelle gerade endet (Abmelden, Ausschalten). Geht das nicht, bleibt es in `Ultar-unsaved` in seinem Ordner, und eine Mitteilung nennt Datei und Ordner: am Ende des Programms, sonst nach der nächsten Anmeldung (`ultar-launcher`, `unsaved.rs`) |
 | Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
 
 Der Dienst läuft als eigener Benutzer, nicht als root. In seinen Zellen richtet er Geräteknoten und Rechte so ein, dass die App sie

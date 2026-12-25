@@ -1,8 +1,9 @@
 //! Reacting to output changes: tell clients, move windows back onto a
-//! display, resize maximised/snapped windows and layers.
+//! display (`homes.rs`), resize maximised/snapped windows and layers.
 
 use super::State;
 use crate::decor::TITLEBAR;
+use crate::geom::Rect;
 use crate::wm;
 use ultar_surface::proto::{Event, WindowState};
 
@@ -16,37 +17,11 @@ impl State {
                 self.send(client, Event::Output(info.clone()));
             }
         }
-        let bounds = self.layout.bounds();
+        let came = self.follow_displays();
         for i in 0..self.windows.len() {
-            let w = &self.windows[i];
-            let (state, snap, frame) = (w.state, w.snap, w.frame);
-            let on_screen = self
-                .layout
-                .enabled()
-                .any(|o| o.logical_rect().intersect(&frame).is_some());
-            match state {
-                WindowState::Maximized | WindowState::Fullscreen => {
-                    self.set_window_state(i, state, None)
-                }
-                WindowState::Normal if snap.is_some() => self.set_window_state(i, state, snap),
-                _ if !on_screen => {
-                    // The display it was on is gone: back to the primary.
-                    let work = self
-                        .layout
-                        .primary()
-                        .map(|o| o.logical_rect())
-                        .unwrap_or(bounds);
-                    let target = wm::place_new(work, frame.w, frame.h - TITLEBAR, TITLEBAR, 0);
-                    self.windows[i].frame = target;
-                    self.windows[i].back.frame = target;
-                    self.configure_window(i, target);
-                }
-                _ => {
-                    let target = wm::constrain(frame, bounds, TITLEBAR);
-                    self.windows[i].frame = target;
-                }
-            }
+            self.refit(i);
         }
+        self.go_home(&came);
         let layers = self.layers.clone();
         for key in layers {
             self.configure_layer(key);
@@ -63,6 +38,34 @@ impl State {
             if let Some(r) = self.layout.primary().map(|o| o.logical_rect()) {
                 self.pointer_to(f64::from(r.x + r.w / 2), f64::from(r.y + r.h / 2));
             }
+        }
+    }
+
+    /// Window `i` after the displays changed: as it stands, on its display; when that one is
+    /// gone, on the main one.
+    fn refit(&mut self, i: usize) {
+        let bounds = self.layout.bounds();
+        let main = self.layout.primary().map_or(bounds, |o| o.logical_rect());
+        let on_main = |r: Rect| wm::place_new(main, r.w, r.h - TITLEBAR, TITLEBAR, 0);
+        let on_screen = |r: Rect| {
+            let mut displays = self.layout.enabled();
+            displays.any(|o| o.logical_rect().intersect(&r).is_some())
+        };
+        let w = &self.windows[i];
+        let (state, snap, frame, back) = (w.state, w.snap, w.frame, w.back.frame);
+        let docked = state == WindowState::Normal && snap.is_some();
+        if docked || matches!(state, WindowState::Maximized | WindowState::Fullscreen) {
+            // (what it returns to has to be on a display, too)
+            let back = if on_screen(back) { back } else { on_main(back) };
+            self.windows[i].back.frame = back;
+            self.set_window_state(i, state, snap);
+        } else if on_screen(frame) {
+            self.windows[i].frame = wm::constrain(frame, bounds, TITLEBAR);
+        } else {
+            let target = on_main(frame);
+            self.windows[i].frame = target;
+            self.windows[i].back.frame = target;
+            self.configure_window(i, target);
         }
     }
 }

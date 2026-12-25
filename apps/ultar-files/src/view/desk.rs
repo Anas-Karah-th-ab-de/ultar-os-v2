@@ -47,7 +47,7 @@ pub fn build(ui: &mut Ui, s: &State, fs: &crate::fs::Fs) -> Result<Built, UiErro
     }
     for &i in &update::visible(s) {
         let item = &s.items[i];
-        let mut tile = ListItem::new(Label::data(&item.entry.name))
+        let mut tile = ListItem::new(Label::name(&item.entry.name))
             .icon(item_icon(item))
             .tile();
         if let Some(t) = &item.thumb {

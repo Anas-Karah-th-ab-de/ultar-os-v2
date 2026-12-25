@@ -303,7 +303,9 @@ fn a_long_message_takes_a_second_line() {
     let of = |text: &str| {
         let name = Some(Label::data(text));
         let at = tree.iter().position(|n| n.name == name).expect(text);
-        let button = tree[at + 1..].iter().find(|n| n.name == Some(Label::data("Abbrechen")));
+        let button = tree[at + 1..]
+            .iter()
+            .find(|n| n.name == Some(Label::data("Abbrechen")));
         (tree[at].rect, button.expect("its button").rect)
     };
     let ((first, _), (second, button), (third, _)) = (of("Gespeichert"), of(long), of("Kopiert"));

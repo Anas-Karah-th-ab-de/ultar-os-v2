@@ -9,7 +9,7 @@ use crate::isolation::rights::Rights;
 use crate::paging::{AddrSpace, USER_LOW, USER_LOW_END};
 use crate::trap::{ultar_back, ultar_resume, TrapFrame};
 use alloc::boxed::Box;
-use alloc::string::{String, ToString};
+use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -22,6 +22,7 @@ pub mod carried;
 mod grave;
 pub mod lend;
 pub mod list;
+mod loader;
 pub mod nap;
 
 pub const KSTACK: usize = 128 * 1024;
@@ -912,12 +913,8 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     let lay = Layout::draw();
     let stack_top = lay.stack_top;
     let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
-    let interp = data[phoff..].chunks_exact(phent).take(phnum).find(|p| u32le(p, 0) == 3).map(|p| {
-        // the loader's name: the part of it that lies inside the file
-        let o = usize::try_from(u64le(p, 8)).unwrap_or(usize::MAX).min(data.len());
-        let n = usize::try_from(u64le(p, 32)).unwrap_or(usize::MAX);
-        String::from_utf8_lossy(&data[o..o.saturating_add(n).min(data.len())]).trim_end_matches('\0').to_string()
-    });
+    let interp = data[phoff..].chunks_exact(phent).take(phnum).find(|p| u32le(p, 0) == 3);
+    let interp = interp.map(|p| loader::name(data, u64le(p, 8), u64le(p, 32)));
     let base = match typ {
         2 => {
             if !WINDOW_OK.load(Ordering::Relaxed) {

@@ -407,7 +407,10 @@ fn what_a_tool_tells_the_model_is_put_into_words_for_the_person() {
     };
     let a = ask(&[read, read, r#"{"say":"129,50 EUR, on page 2 [1]."}"#]);
     assert_eq!(a.text.key, "agent.says_sources");
-    assert_eq!((words(&a).as_str(), a.steps.len()), ("129,50 EUR, on page 2 [1].", 1));
+    assert_eq!(
+        (words(&a).as_str(), a.steps.len()),
+        ("129,50 EUR, on page 2 [1].", 1)
+    );
     // a model without words even then: what was read, without what is for the model
     let b = ask(&[read; 4]);
     assert_eq!(b.text.key, "agent.says_sources");
@@ -429,7 +432,13 @@ fn a_model_that_only_looks_into_the_handbook_leaves_its_short_answer() {
     }
     let help = r#"{"tool":"help","args":{"topic":"Warum habe ich keinen Ton?"}}"#;
     let request = "Warum habe ich keinen Ton?";
-    let a = answer(request, Brain::Local, &script(&[help; 4]), &Handbook, &open());
+    let a = answer(
+        request,
+        Brain::Local,
+        &script(&[help; 4]),
+        &Handbook,
+        &open(),
+    );
     assert_eq!(a.text.key, "agent.manual");
     assert_eq!(a.text.args[0], TextArg::Verbatim("Kein Ton".to_owned()));
 }
@@ -447,13 +456,19 @@ fn a_note_said_outright_is_kept_without_a_model() {
         (first, asked, a)
     };
     for (request, note) in [
-        ("Merk dir: Der Code wechselt im Mai.", "Der Code wechselt im Mai."),
+        (
+            "Merk dir: Der Code wechselt im Mai.",
+            "Der Code wechselt im Mai.",
+        ),
         ("Remember: the rent is due", "the rent is due"),
         ("تذكّر: الموعد يوم الأحد", "الموعد يوم الأحد"),
     ] {
         let (first, asked, a) = ask(request);
         assert_eq!((first.tool.as_str(), first.arg("text")), ("remember", note));
-        assert_eq!((asked, a.brain, a.text.key.as_str()), (0, Brain::Local, "agent.done"));
+        assert_eq!(
+            (asked, a.brain, a.text.key.as_str()),
+            (0, Brain::Local, "agent.done")
+        );
     }
     for request in [
         "Merk dir die offenen Apps als Arbeit.",

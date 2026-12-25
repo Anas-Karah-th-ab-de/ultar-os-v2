@@ -60,7 +60,7 @@ fn read(dir: &std::path::Path, models: &mut Models, call: &Read) -> ReadOutcome 
         };
     }
     match models {
-        Models::Loaded(engine) => match engine.recognize(&picture) {
+        Models::Loaded(engine) => match engine.recognize(&picture, call.screen) {
             Ok(lines) => {
                 let size = (picture.w, picture.h);
                 ReadOutcome::Lines(lines.iter().map(|l| line(l, size)).collect())
@@ -154,11 +154,13 @@ mod tests {
         let big = Read {
             coding: Coding::Png,
             data: vec![0; MAX_PICTURE + 1],
+            screen: false,
         };
         assert_eq!(service.read_now(&big), ReadOutcome::TooLarge);
         let rubbish = Read {
             coding: Coding::Jpeg,
             data: vec![1, 2, 3],
+            screen: false,
         };
         assert_eq!(service.read_now(&rubbish), ReadOutcome::BadPicture);
     }
@@ -179,6 +181,7 @@ mod tests {
         let call = Read {
             coding: Coding::Png,
             data: png_file,
+            screen: true,
         };
         assert_eq!(service.read_now(&call), ReadOutcome::NoModels);
         assert_eq!(service.read_now(&call), ReadOutcome::NoModels, "asked once");

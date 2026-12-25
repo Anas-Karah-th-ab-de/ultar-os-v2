@@ -556,6 +556,18 @@ static int tmpfs_modes(void) {
     return fails;
 }
 
+/* a tmpfs belongs to who mounts it, unless the options say whose it is (Linux: fsuid, fsgid) */
+static int tmpfs_of_its_mounter(void) {
+    check("tmpfs: Benutzer mit dem Recht einzuhängen, eigener Namensraum", syscall(SYS_unshare, CLONE_NEWNS) == 0);
+    check("tmpfs: ohne Angabe gehört die Wurzel dem, der es einhängt", mount("tmpfs", "/tmp", "tmpfs", 0, NULL) == 0 && mode_is("/tmp", S_IFDIR | 0755, ALICE, STAFF));
+    check("tmpfs: er legt darin an", mkdir("/tmp/a", 0755) == 0 && put_file("/tmp/f", "f", 0600) == 0);
+    check("tmpfs: nur die Gruppe genannt", mount("tmpfs", "/tmp/a", "tmpfs", 0, "mode=1770,gid=12") == 0 && mode_is("/tmp/a", S_IFDIR | 01770, ALICE, 12) && umount2("/tmp/a", 0) == 0);
+    check("tmpfs: uid=0,gid=0 genannt: es gehört root", mount("tmpfs", "/tmp/a", "tmpfs", 0, "uid=0,gid=0") == 0 && mode_is("/tmp/a", S_IFDIR | 0755, 0, 0));
+    denied("tmpfs: darin legt der Einhängende nichts an", mkdir("/tmp/a/neu", 0755), EACCES);
+    denied("tmpfs: eine Kennung, die keine ist (-1)", mount("tmpfs", "/tmp", "tmpfs", 0, "uid=4294967295"), EINVAL);
+    return fails;
+}
+
 /* what a member of the group makes in a folder with the set-group-id bit belongs to that group (the person's
  * file areas: every app with the area works on it); a folder made there carries the bit on */
 static const char *shared_dir;
@@ -626,6 +638,7 @@ static void mode_tests(void) {
     st = -1;
     waitpid(c, &st, 0);
     check("tmpfs: Prüfungen im eigenen Dateibaum liefen durch", WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    as_with(ALICE, STAFF, 0, R_MOUNT, tmpfs_of_its_mounter);
 }
 
 /* ------------------------------------------------------------------ Unix sockets */

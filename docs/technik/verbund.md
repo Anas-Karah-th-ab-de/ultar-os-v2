@@ -23,7 +23,7 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 | Kopplung | Code über SPAKE2, auch als QR-Code; fünf Versuche, fünf Minuten |
 | Netz | Port 47810 (UDP zum Finden, TCP für den Kanal), nur offen, solange der Verbund an ist. Der Rundruf geht in jedes Netz, in dem das Gerät ist, nicht nur in das mit dem Weg ins Internet |
 | Name | der Gerätename aus den Einstellungen (`sharing.device_name`); wird er geändert, erfahren es die verbundenen Geräte sofort |
-| Andere Netze | Relais des Konto-Servers leitet nur verschlüsselte Daten weiter. Ob es erreicht wird und warum ein gekoppeltes Gerät abgewiesen ist, sagt der Verbund am Bus (`mesh.relay`) und zeigt Einstellungen › Verbund |
+| Andere Netze | Relais des Konto-Servers leitet nur verschlüsselte Daten weiter. Ob es erreicht wird und warum ein gekoppeltes Gerät abgewiesen ist, sagt der Verbund am Bus (`mesh.relay`) und zeigt Einstellungen › Verbund; dort lässt sich das Gerät neu koppeln oder entfernen |
 | Identität | Verbundschlüssel an den Geräteschlüssel gebunden; die Beglaubigung gilt 90 Tage und erneuert sich von selbst, eine Kopie auf einem fremden Rechner wird abgewiesen |
 | Wechsel der Beglaubigung | vorgezeigt wird, was jetzt in ihrer Datei steht: beim Koppeln und bei jedem neuen Kanal, sonst alle 2 s nachgesehen; wechselt sie, enden die übrigen Kanäle |
 | Rechenaufgaben | nur Programme aus einem festen Ordner, in einer Zelle; ab Werk aus |

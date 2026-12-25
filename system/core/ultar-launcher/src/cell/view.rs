@@ -24,8 +24,11 @@ pub const TMP: &str = "/tmp";
 pub const VAR_TMP: &str = "/var/tmp";
 /// Name of the old root during the switch.
 const OLD: &str = ".old";
-/// Size of the cell's root tree (only directories for mount points).
-const ROOT_OPTIONS: &str = "size=1048576,mode=0755";
+/// The cell's root tree (only directories for mount points): root's, as everywhere – without a name
+/// it would belong to the launcher, which mounts it.
+const ROOT_OPTIONS: &str = "size=1048576,mode=0755,uid=0,gid=0";
+/// The cell's `/dev`: only the nodes bound there, root's too.
+const DEV_OPTIONS: &str = "size=65536,mode=0755,uid=0,gid=0";
 
 /// `root` + host path `path` (absolute).
 fn inside(root: &Path, path: &Path) -> PathBuf {
@@ -136,8 +139,7 @@ fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
         }
         DevMode::Binds => {
             let target = mount_point(root, dev)?;
-            sys_cell::mount_tmpfs(&target, "size=65536,mode=0755")
-                .map_err(|_| CellFailure::Mounts)?;
+            sys_cell::mount_tmpfs(&target, DEV_OPTIONS).map_err(|_| CellFailure::Mounts)?;
             for node in sys_cell::DEV_NODES {
                 bind_node(dev, &target, node)?;
             }

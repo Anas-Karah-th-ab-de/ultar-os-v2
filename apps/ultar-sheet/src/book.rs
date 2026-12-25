@@ -15,6 +15,9 @@ use ultar_office::style::CellStyle;
 
 /// Steps kept for undo.
 const HISTORY: usize = 100;
+/// Cells these steps hold together: the app's memory has room for one more copy of the largest
+/// list, not for a hundred of them.
+const HISTORY_CELLS: usize = ultar_office::xlsx::MAX_CELLS;
 
 /// One cell of a change: content and formatting before and after.
 #[derive(Debug, Clone)]
@@ -65,6 +68,16 @@ enum Step {
     Cells { sheet: usize, edits: Vec<Edit> },
     /// The whole workbook before (and after, when undone) a structural change.
     Whole { book: Box<Workbook>, active: usize },
+}
+
+impl Step {
+    fn cells(&self) -> usize {
+        match self {
+            Step::View { .. } => 0,
+            Step::Cells { edits, .. } => edits.len(),
+            Step::Whole { book, .. } => book.sheets.iter().map(|s| s.cells.len()).sum(),
+        }
+    }
 }
 
 /// How a cell is shown.
@@ -257,10 +270,11 @@ impl Book {
     fn push(&mut self, step: Step) {
         self.dragging = false;
         self.undo.push(step);
-        if self.undo.len() > HISTORY {
+        self.redo.clear();
+        let full = |s: &[Step]| s.iter().map(Step::cells).sum::<usize>() > HISTORY_CELLS;
+        while self.undo.len() > HISTORY || (self.undo.len() > 1 && full(&self.undo)) {
             self.undo.remove(0);
         }
-        self.redo.clear();
         self.touch();
     }
 

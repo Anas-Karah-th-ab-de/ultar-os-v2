@@ -46,6 +46,9 @@ syscalls = "cell"
 # Netz: die Apps, die er startet, erben seinen Stand
 netz = "an"
 restart = "always"
+# Going off waits for a program that brings a file back into the person's (a minute at most, instances/stop.rs
+# SAVING), then for the two steps by force; everything else ends within stop_grace_ms (launcher.toml).
+stop_timeout_ms = 75000
 
 [cgroup]
 "memory.max" = "64M"

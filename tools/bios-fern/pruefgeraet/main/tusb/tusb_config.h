@@ -1,4 +1,4 @@
-// Einstellungen für tinyusb: ein Eingabegerät (Tastatur und Maus) und eine Kamera mit Mikrofon
+// Einstellungen für tinyusb: ein Eingabegerät (Tastatur und Maus) und eine Kamera mit Mikrofon oder ein Headset
 #pragma once
 #define CFG_TUSB_RHPORT0_MODE (OPT_MODE_DEVICE | OPT_MODE_FULL_SPEED)
 #define CFG_TUSB_OS OPT_OS_FREERTOS
@@ -14,5 +14,8 @@
 #define CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE 512
 #define CFG_TUD_AUDIO 1
 #define CFG_TUD_AUDIO_ENABLE_EP_IN 1
-#define CFG_TUD_AUDIO_FUNC_1_EP_IN_SZ_MAX 34
-#define CFG_TUD_AUDIO_FUNC_1_EP_IN_SW_BUF_SZ 512
+#define CFG_TUD_AUDIO_FUNC_1_EP_IN_SZ_MAX 98
+#define CFG_TUD_AUDIO_FUNC_1_EP_IN_SW_BUF_SZ 1536
+#define CFG_TUD_AUDIO_ENABLE_EP_OUT 1
+#define CFG_TUD_AUDIO_FUNC_1_EP_OUT_SZ_MAX 196
+#define CFG_TUD_AUDIO_FUNC_1_EP_OUT_SW_BUF_SZ 4096
