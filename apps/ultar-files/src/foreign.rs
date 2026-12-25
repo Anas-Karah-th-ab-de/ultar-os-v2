@@ -280,6 +280,7 @@ pub fn failure_key(f: Failure) -> &'static str {
         Failure::SignerChanged => "files.foreign.failed.signer_changed",
         Failure::Older => "files.foreign.failed.older",
         Failure::Internal => "files.foreign.failed.internal",
+        Failure::NotWritten => "files.foreign.failed.not_written",
     }
 }
 

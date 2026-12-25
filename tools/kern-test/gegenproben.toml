@@ -857,6 +857,22 @@ neu = 'if !admin && cred.euid() != a.uid {'
 rot = 'FAIL  FOREIGN-APP-KERN'
 
 [[probe]]
+tor = ["FOREIGN-APP-KERN"]
+fehler = "the cell that empties an area needs a new directory on the disk: what an unpacking left on a full one stays"
+datei = "system/core/ultar-foreign/src/cellrun/view.rs"
+alt = 'let at = mount_point(root, AREA).map_err(|()| S::Area)?;'
+neu = 'let at = mount_point(root, AREA).map_err(|()| S::Area)?; mount_point(&job.runtime, OLD_IN_AREA).map_err(|()| S::Root)?;'
+rot = 'COMPONENT: FEHLER at the next start the leftover stays'
+
+[[probe]]
+tor = ["FOREIGN-APP-KERN"]
+fehler = "a component the device could not write is called damaged"
+datei = "system/core/ultar-foreign/src/fault.rs"
+alt = 'Cause::Device(_) => Failure::NotWritten,'
+neu = 'Cause::Device(_) => Failure::Damaged,'
+rot = 'COMPONENT: FEHLER a read-only disk: Err\(Damaged\)'
+
+[[probe]]
 tor = ["APPS-FUNKTION (fremd)"]
 fehler = "an app of another system gets a folder of the person without the administrator's password"
 datei = "system/core/ultar-foreign/src/service.rs"
@@ -867,7 +883,7 @@ rot = 'einstellungen: FEHLER .*Administrator permission'
 [[probe]]
 tor = ["APPS-FUNKTION (fremd)"]
 fehler = "only root makes entries in the folders of the reading cell: the service, which is not root on a device, builds none"
-datei = "system/core/ultar-foreign/src/cellrun.rs"
+datei = "system/core/ultar-foreign/src/cellrun/view.rs"
 alt = 'format!("size={size},mode=0775,uid=0,gid={}", ultar_sys::gid())'
 neu = 'format!("size={size},mode=0755,uid=0,gid={}", ultar_sys::gid())'
 rot = 'dateien: FEHLER .*dpkg-deb code Some\(146\)'

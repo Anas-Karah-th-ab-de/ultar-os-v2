@@ -254,7 +254,8 @@ impl ForeignService {
             }
             Ok(None) => bus.publish(&progress(Step::Cancelled, Vec::new())),
             Err(failure) => {
-                bus.log(Record::new(Level::Warn, "foreign.install_failed"));
+                let why = crate::fault::word(failure);
+                bus.log(Record::new(Level::Warn, "foreign.install_failed").word("why", why));
                 bus.publish(&progress(Step::Failed(failure), Vec::new()));
             }
         }
@@ -434,14 +435,12 @@ impl Service for ForeignService {
         if self.ctx.layout.ensure().is_err() {
             bus.log(Record::new(Level::Error, "foreign.root_not_usable"));
         }
+        crate::component::settle(&self.ctx.layout);
         // apps installed before there were raw symbols
         crate::symbol::refresh(&self.state.apps);
-        // an area replaced before the last start is emptied now, before any app of it runs
-        let root = &self.ctx.layout.root;
-        if ["linux.old", "linux.new"]
-            .iter()
-            .any(|n| root.join(n).exists())
-        {
+        // an area replaced before the last start is emptied now, before any app of it runs, and what
+        // an aborted unpacking left
+        if !crate::component::leftovers(&self.ctx.layout.root).is_empty() {
             let ctx = self.ctx.clone();
             self.busy = bus.later(move |_client: &Client| {
                 crate::component::tidy(&ctx);

@@ -225,6 +225,7 @@ files.foreign.failed.refused = رفضت منطقة لينكس الحزمة (أج
 files.foreign.failed.no_programs = الحزمة لا تحتوي برنامجاً بنافذة. لم يُثبَّت شيء.
 files.foreign.failed.network = فشل تنزيل لازم للتثبيت. لم يُثبَّت شيء.
 files.foreign.failed.space = لا توجد مساحة كافية. لم يُثبَّت شيء.
+files.foreign.failed.not_written = تعذّر على الجهاز الكتابة على وحدة التخزين. لم يُثبَّت شيء.
 files.foreign.failed.launcher = تعذّرت إضافة التطبيق. لم يُثبَّت شيء.
 files.foreign.failed.no_confirmation = تعذّر طلب التأكيد. لم يُثبَّت شيء.
 files.foreign.failed.signer_changed = التحديث موقّع من جهة أخرى غير التطبيق المثبّت، فلم يُثبَّت.

@@ -5,10 +5,16 @@
 //! is counted, unpacked in the unpacking cell (owners kept, set-id bits, device nodes and
 //! the insides of `proc` gone), put in place, replaced by a newer one and the old one
 //! emptied; a component signed by an unknown key and a damaged archive change nothing.
+//! A disk that is read-only or full is named as that, not as a damaged component, and what an
+//! unpacking left that was cut off goes, also from a disk that is full to the last byte. On the
+//! Ultar kernel all of it again as the user the service is on a device, with its three rights.
 //!
 //! ```text
-//! componenttest --helper /bin/ultar-foreign [--work DIR]
+//! componenttest --helper /bin/ultar-foreign [--work DIR] [--disk DIR]
 //! ```
+//!
+//! `--disk`: the full disk is not only one in memory but also the one below this directory. It is
+//! filled to the last byte: only for the disk of a test machine.
 //!
 //! Runs as root. Last line `COMPONENT: ALLES OK` or `COMPONENT: FEHLER <what>`.
 
@@ -19,6 +25,7 @@ use ultar_bus::messages::foreign::{Failure, Step};
 use ultar_foreign::component::{self, Found};
 use ultar_foreign::jobs::Ctx;
 use ultar_foreign::layout::{area_ok, field_in, Layout};
+use ultar_sys::cell::{self as sys_cell, BindMode, Namespaces};
 
 fn fail(what: &str) -> ! {
     println!("COMPONENT: FEHLER {what}");
@@ -153,8 +160,8 @@ const ENTRIES: [Entry; 8] = [
     ),
 ];
 
-/// The archive of a small Linux area of `version` at `archive`.
-fn write_area(archive: &Path, version: &str) {
+/// The archive of a small Linux area of `version` at `archive`, with a file of `more` zeros.
+fn write_area(archive: &Path, version: &str, more: usize) {
     let gz = flate2::write::GzEncoder::new(
         std::fs::File::create(archive).or_fail("archive"),
         flate2::Compression::fast(),
@@ -168,6 +175,9 @@ fn write_area(archive: &Path, version: &str) {
     for (path, kind, mode, uid, data, link) in ENTRIES {
         add(&mut b, path, kind, mode, uid, data, link);
     }
+    let zeros = vec![0u8; more];
+    let file = tar::EntryType::Regular;
+    add(&mut b, "usr/zeros", file, 0o644, 0, &zeros, None);
     let runtime = format!(
         "version={version}\nsuite=test\narch={}\ncomponents=\n",
         std::env::consts::ARCH
@@ -188,19 +198,20 @@ fn write_area(archive: &Path, version: &str) {
         .or_fail("archive");
 }
 
-/// A component `version` below `media/stick` signed with `key`; returns the archive.
-fn component(work: &Path, version: &str, key: &str, name: &str) -> PathBuf {
+/// A component `version` below `media/stick` signed with `key`, its area with a file of `more`
+/// zeros; returns the archive.
+fn component(work: &Path, version: &str, key: &str, more: usize) -> PathBuf {
     let stick = work.join("media/stick");
     std::fs::create_dir_all(&stick).or_fail("media/stick");
     let stem = format!("{}{version}-{}", component::PREFIX, std::env::consts::ARCH);
     let archive = stick.join(format!("{stem}.tar.gz"));
-    write_area(&archive, version);
+    write_area(&archive, version, more);
     let bytes = std::fs::read(&archive).or_fail("archive");
     let digest: String = Sha256::digest(&bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let p = work.join(format!("pkg-{name}"));
+    let p = work.join(format!("pkg-{version}"));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(p.join("payload")).or_fail("payload");
     std::fs::write(p.join("payload/runtime.txt"), b"test").or_fail("payload");
@@ -251,11 +262,25 @@ fn prepare(work: &Path) {
 /// Nothing to report while a step runs.
 fn quiet(_: Step, _: u8) {}
 
+/// The newest component the device takes.
+fn newest(ctx: &Ctx, dir: &Path) -> Found {
+    let found = component::newest(ctx, dir).or_fail("the components cannot be looked at");
+    found.or_fail("no component is found")
+}
+
+/// The component of this version.
+fn named(ctx: &Ctx, dir: &Path, version: &str) -> Found {
+    let arch = std::env::consts::ARCH;
+    let package = format!("{}{version}-{arch}.uap", component::PREFIX);
+    let found = component::newest_named(ctx, dir, &package).or_fail("a component cannot be read");
+    found.or_fail("a named component is not found")
+}
+
 /// 1. a component of an unknown publisher (even a newer one) is not taken.
 fn signature(ctx: &Ctx, dir: &Path, work: &Path, keys: (&str, &str)) -> Found {
-    component(work, "26.04.1", keys.0, "one");
-    component(work, "26.04.9", keys.1, "stranger");
-    let found: Found = component::newest(ctx, dir).or_fail("the component is not found");
+    component(work, "26.04.1", keys.0, 0);
+    component(work, "26.04.9", keys.1, 0);
+    let found = newest(ctx, dir);
     check(
         found.manifest.version == "26.04.1",
         &format!(
@@ -268,12 +293,17 @@ fn signature(ctx: &Ctx, dir: &Path, work: &Path, keys: (&str, &str)) -> Found {
     found
 }
 
+/// Whether the area in place says it is `version`.
+fn in_place(ctx: &Ctx, version: &str) -> bool {
+    field_in(&ctx.layout.runtime(), "version") == version
+}
+
 /// 2. installed: owners kept, set-id bits, device nodes and the insides of proc gone.
 fn unpacked(ctx: &Ctx, dir: &Path, found: &Found) {
     let version = component::put_in_place(ctx, found, dir, &quiet).or_fail("install");
     let area = ctx.layout.runtime();
     check(
-        version == "26.04.1" && area_ok(&area) && field_in(&area, "version") == "26.04.1",
+        version == found.manifest.version && in_place(ctx, &version) && area_ok(&area),
         "the area is not in place",
     );
     let meta = |p: &str| std::fs::symlink_metadata(area.join(p)).or_fail(p);
@@ -313,8 +343,8 @@ fn unpacked(ctx: &Ctx, dir: &Path, found: &Found) {
 
 /// 3. a damaged archive (same size, other bytes) changes nothing.
 fn damaged(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
-    let archive = component(work, "26.04.2", key, "two");
-    let found = component::newest(ctx, dir).or_fail("the newer one is not found");
+    let archive = component(work, "26.04.2", key, 0);
+    let found = newest(ctx, dir);
     check(
         found.manifest.version == "26.04.2",
         "the newer one is not taken",
@@ -328,22 +358,18 @@ fn damaged(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
         damaged == Err(Failure::Damaged),
         &format!("damaged archive: {damaged:?}"),
     );
-    let area = ctx.layout.runtime();
     check(
-        field_in(&area, "version") == "26.04.1" && !ctx.layout.root.join("linux.new").exists(),
+        in_place(ctx, "26.04.1") && !ctx.layout.root.join("linux.new").exists(),
         "a damaged archive changed the area",
     );
     println!("COMPONENT: damaged ok");
 }
 
 /// 4. replaced by a newer one; the old one is emptied (at the next start: tidy).
-fn replaced(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
-    component(work, "26.04.3", key, "three");
-    let found = component::newest(ctx, dir).or_fail("the newest is not found");
-    let version = component::put_in_place(ctx, &found, dir, &quiet).or_fail("replace");
-    let area = ctx.layout.runtime();
+fn replaced(ctx: &Ctx, dir: &Path, found: &Found) {
+    let version = component::put_in_place(ctx, found, dir, &quiet).or_fail("replace");
     check(
-        version == "26.04.3" && field_in(&area, "version") == "26.04.3",
+        version == found.manifest.version && in_place(ctx, &version),
         "not replaced",
     );
     check(
@@ -362,6 +388,190 @@ fn replaced(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
     println!("COMPONENT: replaced ok");
 }
 
+/// 5. a disk that cannot be written to is no damaged component, and the area in place stays.
+fn read_only(ctx: &Ctx, dir: &Path) {
+    let before = field_in(&ctx.layout.runtime(), "version");
+    let found = named(ctx, dir, SMALL);
+    let root = &ctx.layout.root;
+    sys_cell::bind(root, root, BindMode::ReadOnly).or_fail("a read-only disk");
+    let refused = component::put_in_place(ctx, &found, dir, &quiet);
+    let looked = component::newest(ctx, dir);
+    sys_cell::detach(root).or_fail("the disk writable again");
+    check(
+        refused == Err(Failure::NotWritten),
+        &format!("a read-only disk: {refused:?}"),
+    );
+    check(
+        looked.is_err(),
+        "nothing could be copied, and it is „no component“",
+    );
+    check(in_place(ctx, &before), "a refused component changed the area");
+    println!("COMPONENT: read-only disk ok");
+}
+
+/// Fills the disk with the file `at` until `spare` bytes are left; 0: to the last byte.
+fn fill(at: &Path, spare: u64) {
+    use std::io::Write;
+    let mut rest = std::fs::File::options()
+        .create(true)
+        .append(true)
+        .open(at)
+        .or_fail("a file that fills the disk");
+    let disk = at.parent().or_fail("the disk");
+    for piece in [1 << 20, 1 << 16, 1 << 12, 256, 16, 1] {
+        let zeros = vec![0u8; piece];
+        while ultar_foreign::fault::free(disk) >= spare + piece as u64 || spare == 0 {
+            if rest.write_all(&zeros).is_err() {
+                break;
+            }
+        }
+    }
+}
+
+/// What an unpacking leaves that was cut off: files, a link, a folder closed to all but its user.
+fn cut_off(ctx: &Ctx) -> PathBuf {
+    let new = ctx.layout.root.join("linux.new");
+    for n in 0..30 {
+        let d = new.join(format!("usr/share/doc/{n}"));
+        std::fs::create_dir_all(&d).or_fail("a leftover");
+        std::fs::write(d.join("copyright"), vec![0u8; 40 << 10]).or_fail("a leftover");
+    }
+    let partial = new.join("var/cache/partial");
+    std::fs::create_dir_all(&partial).or_fail("a leftover");
+    std::fs::write(partial.join("lock"), b"").or_fail("a leftover");
+    std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o700))
+        .or_fail("a leftover");
+    if ultar_sys::euid() == 0 {
+        let _ = std::os::unix::fs::chown(&partial, Some(1234), Some(1234));
+    }
+    new
+}
+
+/// 6. a full disk is „no space“; what an aborted unpacking left goes at the next start and before
+/// the next installation, although the full disk takes no new entry (G1, 25.12.2026: 16 966
+/// entries stayed, the cell that empties an area needed a new directory for its old root).
+fn full(ctx: &Ctx, root: &Path) {
+    let small = Ctx {
+        layout: Layout::new(root),
+        ..ctx.clone()
+    };
+    let dir = inbox(&small);
+    let found = named(&small, &dir, SMALL);
+    let big = named(&small, &dir, BIG);
+    // (the disk may be larger than the big area)
+    let rest = root.join("rest");
+    fill(&rest, 2 << 20);
+    let refused = component::put_in_place(&small, &big, &dir, &quiet);
+    check(
+        refused == Err(Failure::Space),
+        &format!("a full disk: {refused:?}"),
+    );
+    check(
+        component::leftovers(root).is_empty(),
+        "what did not fit stayed",
+    );
+    let left = cut_off(&small);
+    fill(&rest, 0);
+    // (a tmpfs of Linux counts no directories: there the disk still takes one)
+    let more = std::fs::create_dir(root.join("more"));
+    check(
+        more.is_err() || ultar_sys::ultar_rights().is_err(),
+        "the disk is not full",
+    );
+    component::tidy(&small);
+    check(!left.exists(), "at the next start the leftover stays");
+    cut_off(&small);
+    fill(&rest, 0);
+    let next = component::put_in_place(&small, &found, &dir, &quiet);
+    check(
+        next == Ok(SMALL.to_owned()) && in_place(&small, SMALL),
+        &format!("the next installation beside a leftover: {next:?}"),
+    );
+    let _ = std::fs::remove_file(&rest);
+    println!("COMPONENT: full disk ok, leftovers ok");
+}
+
+/// Versions the parent signs for [`apart`]: one that fits a small disk, one that does not.
+const SMALL: &str = "26.04.5";
+const BIG: &str = "26.04.6";
+
+/// The inbox directory of the test's jobs.
+fn inbox(ctx: &Ctx) -> PathBuf {
+    ctx.layout.ensure().or_fail("layout");
+    let dir = ctx.layout.inbox().join("componenttest");
+    std::fs::create_dir_all(&dir).or_fail("inbox");
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).or_fail("inbox");
+    dir
+}
+
+/// From here on what the service is on a device (`rootfs/etc/ultar/services/foreign.toml`): its
+/// own user, three rights, root only inside its cells, the strict umask.
+fn as_on_a_device() {
+    let identity = ultar_sys::Identity {
+        uid: SERVICE,
+        gid: SERVICE,
+        groups: Vec::new(),
+    };
+    ultar_sys::switch_identity(&identity).or_fail("the service's user");
+    let kept = (1 << 0) | (1 << 8) | ultar_foreign::cellrun::CELL_CHOWN;
+    ultar_sys::ultar_drop_rights(!kept).or_fail("the service's rights");
+    ultar_sys::ultar_id_window_cell_root(65534, 65534).or_fail("the service's ids");
+    rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
+}
+
+/// The service's user on a device.
+const SERVICE: u32 = 844;
+
+/// A part in a process of its own (`--part`): as root the disks that refuse, as the service's user an
+/// installation and a replacement before them.
+fn apart(ctx: &Ctx, part: &str, disk: Option<&Path>) {
+    if part == "service" {
+        as_on_a_device();
+    }
+    let dir = inbox(ctx);
+    if part == "service" {
+        unpacked(ctx, &dir, &named(ctx, &dir, "26.04.1"));
+        replaced(ctx, &dir, &named(ctx, &dir, "26.04.3"));
+    }
+    let own = Namespaces {
+        mount: true,
+        ..Namespaces::default()
+    };
+    sys_cell::unshare(own).or_fail("a mount tree of its own");
+    sys_cell::make_mounts_private().or_fail("a mount tree of its own");
+    read_only(ctx, &dir);
+    let small = ctx.layout.root.join("small");
+    std::fs::create_dir(&small).or_fail("a small disk");
+    sys_cell::mount_tmpfs(&small, "size=4194304,mode=0755").or_fail("a small disk");
+    full(ctx, &small);
+    sys_cell::detach(&small).or_fail("the small disk away");
+    if let Some(disk) = disk {
+        full(ctx, disk);
+    }
+}
+
+/// A folder that belongs to `user`.
+fn folder(at: &Path, user: u32) {
+    let _ = std::fs::remove_dir_all(at);
+    std::fs::create_dir_all(at).or_fail("a folder");
+    std::os::unix::fs::chown(at, Some(user), Some(user)).or_fail("a folder");
+}
+
+/// Runs a part, with the words it was started with, as `user`; ends when it fails.
+fn run_part(words: &[String], part: &str, disk: Option<&Path>, user: u32) {
+    println!("COMPONENT: as {part}");
+    if let Some(disk) = disk {
+        folder(disk, user);
+    }
+    let me = std::env::current_exe().or_fail("this program");
+    let ended = std::process::Command::new(me)
+        .args(["--part", part])
+        .args(words)
+        .status()
+        .or_fail("a part");
+    check(ended.success(), &format!("as {part}: {ended}"));
+}
+
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let arg = |name: &str| {
@@ -373,25 +583,38 @@ fn main() {
     };
     let helper = PathBuf::from(arg("--helper").unwrap_or_else(|| fail("--helper fehlt")));
     let work = PathBuf::from(arg("--work").unwrap_or_else(|| "/data/componenttest".into()));
-    prepare(&work);
-    let (secret, public) = ultar_pkg::keygen();
-    let (stranger, _) = ultar_pkg::keygen();
-    std::fs::write(work.join("keys/test.ed25519"), public).or_fail("key");
+    let (part, disk) = (arg("--part"), arg("--disk").map(PathBuf::from));
+    let service = work.join("service");
     let ctx = Ctx {
-        layout: Layout::new(&work.join("root")),
+        layout: Layout::new(&match part.as_deref() {
+            Some("service") => service.clone(),
+            _ => work.join("root"),
+        }),
         helper,
         sources: vec![work.join("media")],
         trusted: work.join("keys"),
         room: std::path::Path::new("/").join(ultar_foreign::memory::ROOM),
     };
-    ctx.layout.ensure().or_fail("layout");
-    let dir = ctx.layout.inbox().join("componenttest");
-    std::fs::create_dir_all(&dir).or_fail("inbox");
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).or_fail("inbox");
+    if let Some(part) = part {
+        return apart(&ctx, &part, disk.as_deref());
+    }
+    prepare(&work);
+    let (secret, public) = ultar_pkg::keygen();
+    let (stranger, _) = ultar_pkg::keygen();
+    std::fs::write(work.join("keys/test.ed25519"), public).or_fail("key");
+    let dir = inbox(&ctx);
     let found = signature(&ctx, &dir, &work, (&secret, &stranger));
     unpacked(&ctx, &dir, &found);
     damaged(&ctx, &dir, &work, &secret);
-    replaced(&ctx, &dir, &work, &secret);
+    component(&work, "26.04.3", &secret, 0);
+    replaced(&ctx, &dir, &newest(&ctx, &dir));
+    component(&work, SMALL, &secret, 0);
+    component(&work, BIG, &secret, 6 << 20);
+    run_part(&words, "root", disk.as_deref(), 0);
+    if ultar_sys::ultar_rights().is_ok() {
+        folder(&service, SERVICE);
+        run_part(&words, "service", disk.as_deref(), SERVICE);
+    }
     let _ = std::fs::remove_dir_all(&work);
     println!("COMPONENT: ALLES OK");
 }

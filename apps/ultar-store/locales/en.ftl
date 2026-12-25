@@ -242,6 +242,7 @@ store.error.component.no-confirmation = The confirmation could not be asked (no 
 store.error.component.kept = The Linux area was not replaced: it holds programs you installed, or a part this component does not have. Remove those programs first.
 store.error.component.damaged = The system found the component damaged. It was deleted and not installed.
 store.error.component.no-space = Not enough free space for the Linux area. Nothing was installed.
+store.error.component.not-written = The device could not write the component to its storage. Nothing was installed; the download is kept for the next try, and the system log has the details.
 store.error.component.not-accepted = The system did not accept the component (publisher not built into this device, or made for another device type).
 store.error.component.failed = The installation failed in the system. Nothing was changed; the system log has the details.
 
