@@ -79,6 +79,14 @@ impl Compositor {
             self.state
                 .send(client, Event::OutputSetupDone { serial, outcome });
         }
+        for (output, permille) in self.state.session.manage.pictures.take_brightness() {
+            let Some(hal) = self.state.layout.get(output).map(|o| o.hal) else {
+                continue;
+            };
+            if let Err(e) = self.backend.set_brightness(hal, permille) {
+                eprintln!("compositor: output {hal} brightness: {e:?}");
+            }
+        }
         let detect = std::mem::take(&mut self.state.session.manage.detect);
         if !detect.is_empty() {
             self.rescan_outputs();

@@ -469,12 +469,15 @@ impl Display for FbDev {
         Ok(())
     }
 
-    fn brightness(&self, _id: DisplayId) -> HalResult<Level> {
-        Err(HalError::NotSupported)
+    /// The monitor's own (Ultar kernel, DDC/CI): its value of its largest one.
+    fn brightness(&self, id: DisplayId) -> HalResult<Level> {
+        self.check(id)?;
+        crate::fblight::get(&self.file)
     }
 
-    fn set_brightness(&self, _id: DisplayId, _level: Level) -> HalResult<()> {
-        Err(HalError::NotSupported)
+    fn set_brightness(&self, id: DisplayId, level: Level) -> HalResult<()> {
+        self.check(id)?;
+        crate::fblight::set(&self.file, level)
     }
 
     fn rotation(&self, id: DisplayId) -> HalResult<Rotation> {

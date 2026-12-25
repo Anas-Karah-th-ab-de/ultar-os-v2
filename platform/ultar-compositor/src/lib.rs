@@ -22,6 +22,7 @@ pub mod app_pickers;
 pub mod app_rights;
 pub mod backend;
 pub mod clock;
+pub mod colour;
 pub mod config;
 pub mod conn;
 pub mod cursor;

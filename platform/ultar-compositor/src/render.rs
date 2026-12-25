@@ -21,6 +21,8 @@ pub struct Renderer {
     /// The frame to present with the accessibility view effects applied (only
     /// while an effect is active; the clean `frames` keep the incremental composition).
     shown: HashMap<u32, Image>,
+    /// The picture in the display's own colours (`colour.rs`), for outputs that have some.
+    coloured: HashMap<u32, Image>,
     /// Pointer images by output scale, pointer size and shape.
     cursors: HashMap<CursorKey, Image>,
     masks: HashMap<u32, pixels::CornerMask>,
@@ -69,10 +71,16 @@ impl Renderer {
         self.shown.get(&output).or_else(|| self.frames.get(&output))
     }
 
+    /// What the display gets: [`Renderer::frame`], in its own colours where it has some.
+    pub fn presented(&self, output: u32) -> Option<&Image> {
+        self.coloured.get(&output).or_else(|| self.frame(output))
+    }
+
     /// Forgets the frame of a removed output.
     pub fn forget(&mut self, output: u32) {
         self.frames.remove(&output);
         self.shown.remove(&output);
+        self.coloured.remove(&output);
         self.shadow_cache.remove(&output);
     }
 
@@ -115,6 +123,31 @@ impl Renderer {
         }
         let damage = self.apply_effects(state, output, &frame, rects);
         self.frames.insert(output.id.0, frame);
+        self.apply_colours(state, output, damage)
+    }
+
+    /// Works the presented picture out in the display's colours: only what changed, everything
+    /// when there is none yet (or of another size). Returns the damage to present.
+    fn apply_colours(&mut self, state: &State, o: &Output, damage: Vec<Rect>) -> Vec<Rect> {
+        let before = self.coloured.remove(&o.id.0);
+        let Some(table) = state.session.manage.pictures.colours(o.id) else {
+            return damage;
+        };
+        let Some(from) = self.frame(o.id.0) else {
+            return damage;
+        };
+        let same = |i: &Image| (i.width(), i.height()) == (from.width(), from.height());
+        let (mut to, damage) = match before.filter(same) {
+            Some(to) => (to, damage),
+            None => match Image::new(from.width(), from.height(), 0) {
+                Some(to) => (to, vec![from.bounds()]),
+                None => return damage,
+            },
+        };
+        for area in &damage {
+            table.copy(from, &mut to, area);
+        }
+        self.coloured.insert(o.id.0, to);
         damage
     }
 

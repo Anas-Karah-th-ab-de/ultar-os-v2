@@ -52,6 +52,8 @@ pub struct OutputManagement {
     pub idle: super::idle::Idle,
     /// The person's look for every app window, once the display service told it (`visual.rs`).
     pub app_look: Option<ultar_surface::proto::AppLook>,
+    /// Brightness and colours of the displays (`picture.rs`).
+    pub pictures: super::picture::Pictures,
 }
 
 impl State {
@@ -318,9 +320,11 @@ impl State {
         let manage = &self.session.manage;
         let identify = manage.identify.as_ref().map(|i| i.until);
         let provisional = manage.provisional.as_ref().map(|p| p.deadline);
-        let now_due =
-            (manage.revert_due.is_some() || !manage.queued.is_empty() || !manage.detect.is_empty())
-                .then_some(self.now);
+        let now_due = (manage.revert_due.is_some()
+            || !manage.queued.is_empty()
+            || !manage.detect.is_empty()
+            || manage.pictures.waiting())
+        .then_some(self.now);
         let flash =
             (self.session.visual.flash_until > self.now).then_some(self.session.visual.flash_until);
         [identify, provisional, now_due, flash]
