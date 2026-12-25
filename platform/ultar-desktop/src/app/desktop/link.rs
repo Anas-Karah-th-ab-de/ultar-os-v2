@@ -11,7 +11,7 @@ use ultar_bus::messages::devices::{Availability, Capabilities};
 use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::power::PowerState;
 use ultar_bus::messages::settings::{Changed, SettingValue};
-use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::messages::shell::{ShellPerson, ShellWindows};
 use ultar_bus::{Client, ClientOptions, Kept, TypedSubscription};
 use ultar_i18n::datefmt::ClockStyle;
 use ultar_look::keys;
@@ -46,10 +46,11 @@ pub struct Link {
     power: Option<TypedSubscription<PowerState>>,
     caps: Option<TypedSubscription<Capabilities>>,
     services: super::topics::ServiceTopics,
-    /// `shell.windows` as last told: the apps that show a window (the launcher's light sleep).
+    /// What was last told: the apps that show a window (light sleep), whose desktop this is.
     shown: Kept<ShellWindows>,
     /// `shell.places` and `shell.arrange`: the windows' places for the helper.
     pub(super) door: super::places::Door,
+    pub(super) person: Kept<ShellPerson>,
 }
 
 impl Link {
@@ -65,20 +66,20 @@ impl Link {
             door: super::places::Door::open(&client),
             ports: BusPorts::new(client),
             shown: Kept::default(),
+            person: Kept::default(),
         })
     }
 
     /// The compositor's window list changed: tells the launcher which apps show a window
     /// (`shell.windows`), only when that set changed – a focus or a title changes nothing.
     pub fn show(&mut self, windows: &[ShellWindow]) {
-        let apps = crate::ports::bus::shown_apps(windows);
-        self.shown.set(self.ports.client(), apps);
+        self.shown.set(self.ports.client(), crate::ports::bus::shown_apps(windows));
     }
 
-    /// Tells the set again where the broker does not have it (it was restarted, or there
-    /// was no connection when the set changed). One comparison while nothing is due.
+    /// Tells again what the broker does not have (it was restarted, there was no connection).
     pub fn keep_told(&mut self) {
         self.shown.flush(self.ports.client());
+        self.person.flush(self.ports.client());
     }
 
     /// Reads the followed settings once (and learns whether the service answers).

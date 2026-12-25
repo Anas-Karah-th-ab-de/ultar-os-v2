@@ -118,6 +118,7 @@ pub fn build_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>,
         Open::Overview | Open::Apps(_) | Open::Start(_) | Open::Helper => Some(Target::SearchField),
         Open::Projection(mode) => Some(Target::Mode(mode)),
         Open::MeshSend => Some(Target::MeshSendCancel),
+        Open::Leave(_) => Some(Target::LeaveCancel),
         Open::Rename(_) => Some(Target::RenameField),
         // The join step: typing goes to its first field.
         Open::Quick(crate::model::QuickPage::WifiJoin) => {
@@ -199,6 +200,11 @@ fn desktop_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, U
         }
         Open::MeshSend => {
             let (v, p) = view::mesh_send::build(&s.d, look, screen, &s.tr)?;
+            sheet(v, p)
+        }
+        Open::Leave(how) => {
+            let apps = super::open_apps(&s.d);
+            let (v, p) = view::leave::build(how, &apps, (look, screen), &s.tr)?;
             sheet(v, p)
         }
         Open::Overview => {

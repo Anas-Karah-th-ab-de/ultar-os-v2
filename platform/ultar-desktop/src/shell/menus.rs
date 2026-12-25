@@ -7,6 +7,7 @@
 use super::bar::{launch, FILES, SETTINGS, STORE, TRASH_URI};
 use super::{Effect, Opening, Outcome, Shell};
 use crate::model::services::Call;
+use crate::model::state::Leaving;
 use crate::model::Open;
 use crate::view::Target;
 use ultar_surface::proto::WindowAction;
@@ -59,8 +60,9 @@ const WINDOW_BASE: u32 = 300;
 /// Audio output entries start here (index into `Services::outputs`).
 const OUTPUT_BASE: u32 = 400;
 
-/// Power menu entries: suspend, restart, power off (`power.actions`), sign out (session
-/// service), switch user (the lock screen offers the accounts).
+/// Power menu entries: suspend, restart, power off (`power.actions`), sign out and switch user
+/// (session service: both end the person's apps, asked about first – `leave.rs`; the sign-in
+/// then offers the accounts).
 const POWER: [&str; 5] = [
     "desk.power.suspend",
     "desk.power.restart",
@@ -178,7 +180,8 @@ fn app_menu(s: &Shell) -> Menu {
 /// qs.power: each entry enabled when its service offers it.
 fn power_menu(s: &Shell) -> Menu {
     let (suspend, restart, off, sign_out) = s.d.svc.power_entries();
-    let enabled = [suspend, restart, off, sign_out, true];
+    let switch_user = s.d.svc.power.can_switch_user();
+    let enabled = [suspend, restart, off, sign_out, switch_user];
     Menu::new(
         POWER
             .iter()
@@ -197,17 +200,15 @@ fn power_menu(s: &Shell) -> Menu {
 }
 
 /// A chosen power menu entry.
-fn power_chosen(s: &Shell, id: u32) -> Outcome {
+fn power_chosen(s: &mut Shell, id: u32) -> Outcome {
     let call = match id.checked_sub(POWER_BASE) {
         Some(0) => Call::Suspend,
         Some(1) => Call::Restart,
         Some(2) => Call::PowerOff,
-        Some(3) => Call::SignOut,
-        // Switch user: the lock screen shows the accounts (session.switch_user from there).
-        Some(4) => return Outcome::effect(Effect::Lock),
+        Some(3) => return super::leave::asked(s, Leaving::SignOut),
+        Some(4) => return super::leave::asked(s, Leaving::SwitchUser),
         _ => return Outcome::none(),
     };
-    let _ = s;
     Outcome::effect(Effect::Service(call))
 }
 

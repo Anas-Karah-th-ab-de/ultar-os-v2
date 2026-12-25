@@ -10,6 +10,7 @@ mod handoff;
 mod helper;
 mod history;
 mod keys;
+mod leave;
 mod media;
 mod menus;
 mod network;
@@ -23,6 +24,7 @@ mod system_menu;
 
 pub use desk::{item as desk_item, shortcut as shortcut_item};
 pub use desk_items::{item as icon_item, HOME_URI};
+pub use leave::open_apps;
 pub use menus::{open_menu, MenuKind, MENU_KEYBOARD_SETTINGS};
 pub use render::{build_bar, build_popup, status_icons, Popup};
 pub use shapes::{bar_panel, build_second, second_panel};
@@ -349,6 +351,9 @@ impl Shell {
                     return out;
                 }
                 if let Some(out) = sound::on_popup(self, target, kind) {
+                    return out;
+                }
+                if let Some(out) = leave::on_popup(self, target, kind) {
                     return out;
                 }
                 match handoff::on_popup(self, target, kind) {

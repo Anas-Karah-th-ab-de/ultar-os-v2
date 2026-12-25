@@ -101,6 +101,7 @@ struct RawPaths {
 struct RawAppPaths {
     publish_root: Option<String>,
     programs_root: Option<String>,
+    people_root: Option<String>,
     compositor_socket: Option<String>,
     drives_root: Option<String>,
     apps_camera: Option<String>,
@@ -139,6 +140,7 @@ impl RawPaths {
             apps: AppPaths {
                 publish_root: optional("publish_root", self.apps.publish_root)?,
                 programs_root: optional("programs_root", self.apps.programs_root)?,
+                people_root: optional("people_root", self.apps.people_root)?,
                 compositor_socket: optional("compositor_socket", self.apps.compositor_socket)?,
                 drives_root: optional("drives_root", self.apps.drives_root)?,
                 camera: optional("apps_camera", self.apps.apps_camera)?,
@@ -206,6 +208,10 @@ pub struct AppPaths {
     /// launcher's own `0755` tree; an app's cell sees its directory read-only at `/app`).
     /// `None`: nothing is unpacked and a package that names a program of its own is refused.
     pub programs_root: Option<PathBuf>,
+    /// Where the files and the app data of the persons who are not in front lie
+    /// (`<people_root>/<uid>`, the launcher's own `0700`; [`crate::people`]). On the file system
+    /// of `areas_root` and `data_root`. `None`: people are not told apart.
+    pub people_root: Option<PathBuf>,
     /// The compositor's socket (in a directory of `shares`): handed to every native app as
     /// `ULTAR_COMPOSITOR`, so a package needs no arguments to find its window server.
     pub compositor_socket: Option<PathBuf>,

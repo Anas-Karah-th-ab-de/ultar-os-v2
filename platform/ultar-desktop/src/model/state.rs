@@ -103,6 +103,17 @@ pub enum Open {
     Rename(usize),
     /// Who records now, each with "Stop" (the recording marks of the bar).
     SignsMenu,
+    /// The question before signing out or switching users: which apps end.
+    Leave(Leaving),
+}
+
+/// How the person in front leaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaving {
+    /// "Sign out".
+    SignOut,
+    /// "Switch user": the sign-in offers the accounts.
+    SwitchUser,
 }
 
 /// Pages of the quick settings sheet.

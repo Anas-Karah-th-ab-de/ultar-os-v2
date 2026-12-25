@@ -141,6 +141,14 @@ desk.ov.search = Type to search apps, settings and files
 desk.ov.window = {app}: {title}
 desk.ov.workspace = Workspace {n}
 desk.ov.workspaces = Workspaces
+desk.leave.cancel = Cancel
+desk.leave.more = {count ->
+    [one] and one more app
+   *[other] and {count} more apps
+}
+desk.leave.sign_out.title = Sign out?
+desk.leave.switch_user.title = Switch user?
+desk.leave.text = These apps will close. Save what you want to keep first.
 desk.power.balanced = Balanced
 desk.power.off = Power off
 desk.power.performance = Performance
@@ -292,9 +300,10 @@ lock.emergency.empty = No emergency details stored yet. Add them in Settings ›
 lock.emergency.failed = The call could not be placed: no phone service.
 lock.emergency.medical = Medical details
 lock.emergency.phone = Contact phone
+lock.error.files = This person’s files could not be made ready. Restart the device, then sign in again.
 lock.error.no_service = The sign-in service does not answer. Try again.
 lock.error.no_user = There is no user on this device.
-lock.error.other_user = Only the person whose session this is can unlock it.
+lock.error.other_user = Only the person whose session this is can unlock it. Others sign in after that person signed out.
 lock.error.outside_hours = Sign-in is allowed between {from} and {until}.
 lock.error.unavailable = Sign-in impossible: the account file is damaged.
 lock.error.wait = Wrong password. Try again in {seconds} s.
@@ -309,6 +318,8 @@ lock.notes_hidden = {count ->
     [one] 1 notification · content hidden
    *[other] {count} notifications · content hidden
 }
+lock.opening = Getting the files ready …
+lock.others_wait = Others sign in after {user} has signed out.
 lock.password = Password of {user}
 lock.password.hint = Password
 lock.pin = PIN of {user}
@@ -319,7 +330,6 @@ lock.reason.no_emergency = Unavailable: the emergency service is not there yet
 lock.reason.no_media = Unavailable: the media service is not there yet
 lock.reason.no_power = Unavailable: the power service is not there yet
 lock.reason.no_settings = Unavailable: the settings service does not answer
-lock.reason.other_user = Another user cannot enter a locked session; switching users is not available yet.
 lock.submit = Sign in
 lock.unlock = Unlock
 lock.use_password = Use password

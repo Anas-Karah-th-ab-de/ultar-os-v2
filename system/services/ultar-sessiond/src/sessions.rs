@@ -1,29 +1,21 @@
-//! The signed-in people, without the bus.
+//! Who is signed in, without the bus: one person at a time.
 
 use serde::{Deserialize, Serialize};
 use ultar_bus::messages::session::{SessionState, MAX_SIGNED_IN};
 
-/// Why a change was refused.
+/// Somebody else's session is in front.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SessionError {
-    /// [`MAX_SIGNED_IN`] people are signed in already.
-    Full,
-    /// Nobody is in front.
-    NobodyActive,
-}
+pub struct Occupied;
 
-impl std::fmt::Display for SessionError {
+impl std::fmt::Display for Occupied {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Full => f.write_str("too many people signed in"),
-            Self::NobodyActive => f.write_str("nobody is signed in"),
-        }
+        f.write_str("somebody else is signed in")
     }
 }
 
-impl std::error::Error for SessionError {}
+impl std::error::Error for Occupied {}
 
-/// Who is signed in, in sign-in order, and who is in front.
+/// Who is signed in (at most [`MAX_SIGNED_IN`]) and in front.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Sessions {
     signed_in: Vec<String>,
@@ -49,62 +41,26 @@ impl Sessions {
         &self.signed_in
     }
 
-    /// `user` signed in (or came back to the front).
-    pub fn sign_in(&mut self, user: &str) -> Result<(), SessionError> {
-        if !self.signed_in.iter().any(|u| u == user) {
-            if self.signed_in.len() >= MAX_SIGNED_IN {
-                return Err(SessionError::Full);
-            }
-            self.signed_in.push(user.to_owned());
+    /// `user` signed in, or came back to their own session. Nobody takes the place of
+    /// somebody whose session is in front.
+    pub fn sign_in(&mut self, user: &str) -> Result<(), Occupied> {
+        if self.active().is_some_and(|front| front != user) {
+            return Err(Occupied);
         }
+        self.signed_in = vec![user.to_owned()];
         self.active = Some(user.to_owned());
         Ok(())
     }
 
-    /// The person in front leaves the front (switching users): signed in, not active.
-    pub fn leave_front(&mut self) {
-        self.active = None;
-    }
-
-    /// The person in front signs out; returns who it was.
-    pub fn sign_out(&mut self) -> Result<String, SessionError> {
-        let user = self.active.take().ok_or(SessionError::NobodyActive)?;
-        self.signed_in.retain(|u| *u != user);
-        Ok(user)
-    }
-
-    /// Ends one person's session (the parental window ended): signed out, and nobody
-    /// in front when it was them. `true` when they were signed in.
-    pub fn end(&mut self, user: &str) -> bool {
-        let was = self.signed_in.iter().any(|u| u == user);
-        self.signed_in.retain(|u| u != user);
-        if self.active.as_deref() == Some(user) {
-            self.active = None;
-        }
-        was
-    }
-
-    /// Drops people whose account no longer exists (removed by an administrator).
-    pub fn keep_only(&mut self, accounts: &[String]) {
-        self.signed_in.retain(|u| accounts.contains(u));
-        if self.active.as_ref().is_some_and(|a| !accounts.contains(a)) {
-            self.active = None;
-        }
+    /// The session of the person in front ended; who it was.
+    pub fn sign_out(&mut self) -> Option<String> {
+        self.signed_in.clear();
+        self.active.take()
     }
 
     /// A state read from disk is checked before it is used.
     pub fn is_valid(&self) -> bool {
-        let unique = self
-            .signed_in
-            .iter()
-            .enumerate()
-            .all(|(i, u)| !self.signed_in[..i].contains(u));
-        unique
-            && self.signed_in.len() <= MAX_SIGNED_IN
-            && self
-                .active
-                .as_ref()
-                .is_none_or(|a| self.signed_in.contains(a))
+        self.signed_in.len() <= MAX_SIGNED_IN && self.signed_in.first() == self.active.as_ref()
     }
 }
 
@@ -113,56 +69,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sign_in_switch_and_sign_out() {
+    fn one_person_at_a_time() {
         let mut s = Sessions::default();
-        assert_eq!(s.sign_out(), Err(SessionError::NobodyActive));
+        assert_eq!(s.sign_out(), None);
         s.sign_in("amal").unwrap();
+        assert_eq!(s.sign_in("badr"), Err(Occupied), "S-1");
+        assert_eq!(s.active(), Some("amal"));
+        s.sign_in("amal").unwrap();
+        assert_eq!(s.state().signed_in, ["amal"]);
+        assert_eq!(s.sign_out().as_deref(), Some("amal"));
+        assert_eq!(s.state(), SessionState::default());
         s.sign_in("badr").unwrap();
-        assert_eq!(s.active(), Some("badr"));
-        s.leave_front();
-        assert_eq!(s.state().user, None);
-        s.sign_in("amal").unwrap();
-        assert_eq!(s.signed_in(), ["amal", "badr"]);
-        assert_eq!(s.sign_out().unwrap(), "amal");
-        assert_eq!(s.state().signed_in, vec!["badr".to_owned()]);
+        assert_eq!(s.signed_in(), ["badr"]);
         assert!(s.is_valid());
     }
 
     #[test]
-    fn ending_one_session_leaves_the_others() {
-        let mut s = Sessions::default();
-        s.sign_in("amal").unwrap();
-        s.sign_in("badr").unwrap();
-        assert!(!s.end("ghost"));
-        assert!(s.end("badr"), "the one in front");
-        assert_eq!(s.active(), None);
-        assert_eq!(s.signed_in(), ["amal"]);
-        assert!(s.end("amal"));
-        assert!(s.signed_in().is_empty());
-        assert!(!s.end("amal"), "already gone");
-    }
-
-    #[test]
-    fn limits_removed_accounts_and_damaged_state() {
-        let mut s = Sessions::default();
-        for i in 0..MAX_SIGNED_IN {
-            s.sign_in(&format!("u{i}")).unwrap();
-        }
-        assert_eq!(s.sign_in("one-more"), Err(SessionError::Full));
-        s.sign_in("u0").unwrap();
-        s.keep_only(&["u1".to_owned()]);
-        assert_eq!((s.signed_in().len(), s.active()), (1, None));
-        let bad = Sessions {
-            signed_in: vec!["a".into(), "a".into()],
-            active: None,
+    fn a_state_that_cannot_be_is_not_used() {
+        let state = |signed_in: &[&str], active: Option<&str>| Sessions {
+            signed_in: signed_in.iter().map(|u| (*u).to_owned()).collect(),
+            active: active.map(str::to_owned),
         };
-        assert!(!bad.is_valid());
-        let bad = Sessions {
-            signed_in: vec![],
-            active: Some("ghost".into()),
-        };
-        assert!(!bad.is_valid());
-        assert!(!SessionError::Full.to_string().is_empty());
-        assert!(!SessionError::NobodyActive.to_string().is_empty());
+        assert!(state(&[], None).is_valid());
+        assert!(state(&["a"], Some("a")).is_valid());
+        // two people, as a version before this one kept them
+        assert!(!state(&["a", "b"], Some("a")).is_valid());
+        assert!(!state(&["a"], None).is_valid());
+        assert!(!state(&["a"], Some("b")).is_valid());
+        assert!(!state(&[], Some("ghost")).is_valid());
+        assert!(!Occupied.to_string().is_empty());
     }
 }

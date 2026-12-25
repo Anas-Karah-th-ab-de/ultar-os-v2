@@ -81,9 +81,12 @@ mobile.status = الإعدادات السريعة
 mobile.voice = بحث صوتي
 mobile.signin.back = رجوع
 mobile.signin.caps = مفتاح الأحرف الكبيرة مفعّل
+mobile.signin.files = تعذّر تجهيز ملفات هذا الشخص. أعد تشغيل الجهاز ثم سجّل الدخول من جديد.
 mobile.signin.no_service = خدمة التحقق لا تستجيب. حاول مجدداً.
 mobile.signin.no_user = لا يوجد مستخدم على هذا الجهاز.
-mobile.signin.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها.
+mobile.signin.opening = يجري تجهيز الملفات …
+mobile.signin.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها. يسجّل غيره الدخول بعد أن يسجّل صاحبها الخروج.
+mobile.signin.others_wait = يسجّل الآخرون الدخول بعد أن يسجّل {user} الخروج.
 mobile.signin.outside_hours = يُسمح بتسجيل الدخول بين {from} و{until}.
 mobile.signin.password = كلمة مرور {user}
 mobile.signin.password_hint = كلمة المرور
@@ -100,6 +103,17 @@ mobile.power.title = التشغيل
 mobile.power.restart = إعادة التشغيل
 mobile.power.off = إيقاف التشغيل
 mobile.power.lock = قفل الشاشة
+mobile.power.sign_out = تسجيل الخروج
+mobile.power.sign_out.title = تسجيل الخروج؟
+mobile.power.sign_out.text = ستُغلق هذه التطبيقات. احفظ أولاً ما تريد الاحتفاظ به.
+mobile.power.sign_out.more = {count ->
+    [zero] ولا تطبيقات أخرى
+    [one] وتطبيق واحد آخر
+    [two] وتطبيقان آخران
+    [few] و{count} تطبيقات أخرى
+    [many] و{count} تطبيقًا آخر
+   *[other] و{count} تطبيق آخر
+}
 mobile.power.cancel = إلغاء
 mobile.mesh.choose = المتابعة على جهاز آخر
 mobile.mesh.choose.hint = اضغط مطوّلاً على تطبيق في التطبيقات الأخيرة ثم اسحب للأعلى لفتح هذه القائمة. يُسأل صاحب الجهاز هناك قبل الفتح.

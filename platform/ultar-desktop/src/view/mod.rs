@@ -15,6 +15,7 @@ pub mod geometry;
 pub mod helper;
 pub mod helper_model;
 pub mod helper_steps;
+pub mod leave;
 pub mod menu;
 pub mod mesh_list;
 pub mod mesh_send;
@@ -288,6 +289,10 @@ pub enum Target {
     RenameSave,
     /// Rename dialog: cancel.
     RenameCancel,
+    /// The question before signing out or switching users: yes.
+    LeaveConfirm,
+    /// The same question: stay.
+    LeaveCancel,
 }
 
 /// A built tree and what its nodes mean.

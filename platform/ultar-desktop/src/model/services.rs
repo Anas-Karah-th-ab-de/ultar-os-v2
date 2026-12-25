@@ -52,8 +52,10 @@ pub enum Call {
     Restart,
     /// `power.off`.
     PowerOff,
-    /// `session.sign_out`.
+    /// `session.sign_out` (answered when the person's apps have ended: run off the loop).
     SignOut,
+    /// `session.switch_user` without a name: the same, whoever signs in next.
+    SwitchUser,
     /// `notify.invoke {id, action}`.
     NoteAction(u64, String),
     /// `notify.dismiss {id}`.
@@ -134,6 +136,8 @@ impl Call {
         matches!(
             self,
             Call::Networks
+                | Call::SignOut
+                | Call::SwitchUser
                 | Call::Join(..)
                 | Call::JoinHidden(..)
                 | Call::SetVpn(..)
@@ -224,6 +228,8 @@ pub struct PowerReports {
     pub actions: Option<PowerActions>,
     /// `session.state`.
     pub session: Option<SessionState>,
+    /// How many people have an account (`account.users`).
+    pub accounts: usize,
 }
 
 impl Services {
@@ -275,6 +281,18 @@ impl Services {
             p.is_some_and(|p| p.power_off),
             self.power.session.is_some(),
         )
+    }
+}
+
+impl PowerReports {
+    /// Whether "Switch user" leads anywhere: somebody else has an account.
+    pub fn can_switch_user(&self) -> bool {
+        self.session.is_some() && self.accounts > 1
+    }
+
+    /// Whose session is in front (`None`: the session service has not said).
+    pub fn front(&self) -> Option<Option<&str>> {
+        self.session.as_ref().map(|s| s.user.as_deref())
     }
 }
 
