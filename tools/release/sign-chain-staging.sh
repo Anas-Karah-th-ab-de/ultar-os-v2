@@ -53,6 +53,10 @@ export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
 TD=${CARGO_TARGET_DIR:-$REPO/target}
 V=$REPO/tools/release/vps
 T=$(mktemp -d); chmod 0755 "$T"
+# started as root, the signing service runs as nobody (svc below), who cannot get into a TMPDIR below /root
+if [ "$(id -u)" = 0 ] && ! setpriv --reuid=65534 --regid=65534 --clear-groups -- test -x "$T"; then
+  rmdir "$T"; T=$(mktemp -d -p /tmp); chmod 0755 "$T"
+fi
 SIGND_PID=
 # the Secure Boot db key of the run (SB_DB_KEY, SB_DB_CERT, SB_PASS_FILE; set below) goes along through sudo
 asroot() {
