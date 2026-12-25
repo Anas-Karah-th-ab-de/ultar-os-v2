@@ -1,6 +1,6 @@
-# Single files in a cell's view and `chown` inside a cell
+# Single files in a cell's view, `chown` inside a cell, links of an app
 
-Status: 2026-12-14 · checked against `main` 4eee87dd, own mounts against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a · Evidence: QEMU (`zell-bind-e2e.sh` and `rechtetest` in `ci.sh`)
+Status: 2026-12-25 (links of an app) / 2026-12-14 (the rest) · checked against `main` 4eee87dd, own mounts against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a · Evidence: QEMU (`zell-bind-e2e.sh`, `rechtetest` and `rechte-ext4.sh` in `ci.sh`)
 
 ## Purpose
 
@@ -79,6 +79,28 @@ opened, since it runs as uid 0):
   always did: before, a uid-0 cell could change the mode of a root-owned system file through a
   descriptor opened read-only from a read-only bind.
 
+### Links of an app (`isolation/links.rs`)
+
+Programs of other systems count on symbolic links in their home: Wine reaches drive `C:` and its own libraries through
+them, a browser locks its profile with one. On a disk only the install cell could make them; an app got `EPERM`, and no
+Windows program started in its cell on the Ultar kernel (`wineboot` ended with 1 and no prefix; the checks before
+2026-12-25 kept Wine's prefix in a tmpfs, where links always worked).
+
+**Decision of the session of 2026-12-25, the owner may change it:** an app makes links in its own data, and the reason
+for the old rule – no service of the system may meet a link an app planted – is kept by who *follows* one:
+
+| Question | Rule |
+|---|---|
+| Who makes a link on a disk | the install cell on its own writable mounts (`cell_chown`; root's), and an app (user id 20000 and up) in a cell, below a mount whose top folder belongs to it: its own data. Not in a folder of the person it was given, not outside a cell, not in the host's `/tmp` (OFFEN-PLAN 3.13): `EPERM` as before |
+| Whose it is | the app's; the owner stands in the link's inode, `lstat` shows it |
+| Who follows it | only a process with the same user id. Everybody else – a service, another app, the install cell, root – gets `EACCES` for any path through it, as with Linux' `fs.protected_symlinks`, but in every folder. `lstat`, `readlink`, `unlink`, `rename` and `lchown` work for whoever may do them |
+| Links of the system, of a package, on a person's drive | belong to no app and are followed as before |
+
+Found on the way and closed: `lchown` on a link on a disk went through to the entry behind it, which got the new owner
+**and the mode 0777** (`dpkg` calls it for every link of a package), and `chmod` through a link outside a cell gave the
+entry to root. A link now keeps its owner in its own inode, a change through it leaves the owner of the entry alone, and
+`chmod` of the link itself is `EOPNOTSUPP` as on Linux.
+
 ### Limits
 
 * No user namespaces: cell root is uid 0 of the machine, kept small by the missing rights and the
@@ -108,6 +130,12 @@ opened, since it runs as uid 0):
   read-only bind and through a descriptor opened before the cell `EROFS`; `/dev/null` `EPERM`; without
   the right (dropped with `CAP_CHOWN`) `EPERM`; a host process with the right but outside a cell
   `EPERM`; afterwards the host sees the owners the cell set in the area and nothing else changed.
+
+`tools/kern-test/rechte-ext4.sh` with `kernel/ultar-kern/user/rechtetest-zeiger.c` (verdict `RECHTETEST-EXT4: ALLES OK`):
+an app in its cell makes, renames, removes and follows links in its data (short and long targets), gets `EPERM` in a folder
+of the person and in one of its own there; another app and root get `EACCES` for reading, writing, `stat` and `chown` through
+them, the file of the system behind one stays as it was; `lchown` and `chmod` reach what they were meant for; the owners stand
+on the disk after a hard stop (`debugfs`, `e2fsck`).
 
 Unit tests: the right lists of `ultar-service`, `ultar-init` and the launcher agree with the kernel
 bits; `rechtetest`, `zelltest` and `grenztest` expect the full set.

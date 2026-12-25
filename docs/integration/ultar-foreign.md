@@ -966,7 +966,7 @@ binds, read-only binds, remount nosuid/nodev, tmpfs, proc, `pivot_root`, `PR_SET
 own programs (`dpkg-deb`, `apt-get`, glibc, ld.so). Both service cells run; the package fields are read.
 For dpkg the integration added to the kernel: rename of an empty directory, `link`/`linkat` as a copy of a
 regular file, symbolic links and their rename on a disk by a cell holding `CELL_CHOWN` (only on its own
-writable mounts), ext4 `unlink` that removes a link as a link, fast links never freed as block pointers,
+writable mounts; an app's own links in its data: `zell-chown.md`, "Links of an app"), ext4 `unlink` that removes a link as a link, fast links never freed as block pointers,
 `ENOTEMPTY` for `rmdir` of a directory with entries.
 
 The kernel gaps that stopped `apt-get install` of a `.deb` are closed (`foreign-e2e.sh` → `FOREIGN: ALLES OK`
