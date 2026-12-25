@@ -86,7 +86,8 @@ pause 1
 taste enter
 pause 2
 foto frage
-wenn Video ohne Ton :: klick Erlauben #-1
+# („Erlauben“ steht rechts daneben; allein liest die Texterkennung den goldenen Knopf nicht immer)
+wenn Video ohne Ton :: klick Video ohne Ton @130,0
 warte Aufnahme 0 :: 10
 pause 6
 foto laeuft
