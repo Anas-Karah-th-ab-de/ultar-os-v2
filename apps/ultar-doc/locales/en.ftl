@@ -62,6 +62,7 @@ doc.more = More
 doc.close = Close
 doc.ok = OK
 doc.find = Find
+doc.spell = Spelling
 doc.find.title = Find and replace
 doc.find.field = Find
 doc.replace.field = Replace with
