@@ -64,6 +64,21 @@ fn problems_give_exit_code_one() {
 }
 
 #[test]
+fn a_german_text_that_says_sie_gives_exit_code_one() {
+    let dir = temp_dir("formal");
+    fs::write(dir.join("ar.ftl"), "a = اختر ملفاً\n").unwrap();
+    fs::write(dir.join("de.ftl"), "a = Wählen Sie eine Datei\n").unwrap();
+    let output = run(&[dir.to_str().unwrap()], "de");
+    let text = stdout(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(text.contains("de.ftl: Schlüssel „a“ sagt „Sie“"), "{text}");
+    fs::write(dir.join("de.ftl"), "a = Wähle eine Datei\n").unwrap();
+    let output = run(&[dir.to_str().unwrap()], "de");
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn usage_and_directory_errors_give_exit_code_two() {
     let none = run(&[], "en");
     assert_eq!(none.status.code(), Some(2));
