@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 const PATTERN: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";
 const MAX_MESSAGE: usize = 65_535;
-/// The whole handshake takes no longer.
+/// The whole handshake takes no longer (through the relay: each of its messages).
 const HANDSHAKE_TIME: Duration = Duration::from_secs(10);
 
 /// Why a channel failed.
