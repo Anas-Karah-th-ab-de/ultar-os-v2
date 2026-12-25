@@ -153,6 +153,16 @@ impl<T: Tree> Host<T> {
         }
     }
 
+    /// Tells the compositor the least size of a window or dialog, in points: what it shows now
+    /// needs that much.
+    pub fn needs(&mut self, id: SurfaceId, size: (u32, u32)) -> Result<(), ClientError> {
+        self.client.send(&Request::SetSizeLimits {
+            surface: id,
+            min: size,
+            max: (0, 0),
+        })
+    }
+
     /// Removes a surface.
     pub fn close(&mut self, id: SurfaceId) -> Result<(), ClientError> {
         match self.surfaces.remove(&id) {

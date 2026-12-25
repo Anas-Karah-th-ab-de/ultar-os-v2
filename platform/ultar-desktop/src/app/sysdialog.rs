@@ -422,7 +422,12 @@ impl DialogApp {
         match (built, self.shown) {
             (Some(v), Some((surface, shown))) if Some(shown) == current => {
                 let size = v.ui.size();
-                let focus = self.host.view(surface).and_then(|old| old.ui.focused());
+                let old = self.host.view(surface);
+                let (before, focus) =
+                    old.map_or((None, None), |o| (Some(o.ui.size()), o.ui.focused()));
+                if before != Some(size) {
+                    self.host.needs(surface, points(size))?;
+                }
                 self.host.replace(surface, v, Some(size));
                 restore_focus(&mut self.host, surface, focus);
             }
@@ -432,7 +437,8 @@ impl DialogApp {
                 }
                 let size: Size = v.ui.size();
                 let title = view::frame_title(&self.dialogs, &tr);
-                let config = WindowConfig::with_role(Role::SystemDialog, &title, false);
+                let mut config = WindowConfig::with_role(Role::SystemDialog, &title, false);
+                config.min_size = points(size); // the answers are seen on a small screen too
                 let surface = self.host.open(&config, v, Some(size))?;
                 self.shown = current.map(|c| (surface, c));
             }
@@ -444,6 +450,11 @@ impl DialogApp {
         }
         Ok(())
     }
+}
+
+/// A size in whole points, never less.
+fn points(size: Size) -> (u32, u32) {
+    (size.w.ceil() as u32, size.h.ceil() as u32)
 }
 
 /// Keeps the keyboard where it was when a dialog's tree is rebuilt (the countdown).
