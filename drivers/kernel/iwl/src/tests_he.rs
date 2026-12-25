@@ -1,4 +1,5 @@
-//! 802.11ax: rates against the tables of the standard, elements put together byte by byte.
+//! 802.11ax: rates against the tables of the standard, elements as Linux sent them and others put
+//! together byte by byte.
 
 use super::*;
 use crate::{ht, vht};
@@ -84,6 +85,39 @@ fn what_an_access_point_offers() {
     // MCS 0–7 at 160 MHz still beats 0–11 at 80; one stream at 160 does not beat two at 80
     assert_eq!(at(&network(160, 0x0c, &[FULL, PLAIN]), 160), rate(160, 2, 7));
     assert_eq!(at(&network(160, 0x0c, &[FULL, 0xfffe]), 160), rate(80, 2, 11));
+}
+
+/// Elements of access points with 802.11ax as Linux 7.3 showed them to a searching station
+/// (25.12.2026, `mac80211_hwsim`, `wpa_supplicant` 2.11 as the access point): the HT, VHT and HE
+/// ones, on channel 36 with 40 and with 20 MHz, on channel 6.
+const LINUX_40: &str = concat!(
+    "2d1afe031bffff0000000000000000000001000000000000000000003d162405000000000000000000000000",
+    "0000000000000000bf0cfa048003aaaa0000aaaa0000c005002600fcffff16230178c81a400004bfce000000",
+    "0000000000fafffaffff0724f03f0083fcff",
+);
+const LINUX_20: &str = concat!(
+    "2d1afc031bffff0000000000000000000001000000000000000000003d162400000000000000000000000000",
+    "0000000000000000bf0cfa048003aaaa0000aaaa0000c005002400fcffff16230178c81a400004bfce000000",
+    "0000000000fafffaffff0724f03f00bdfcff",
+);
+const LINUX_LOW: &str = concat!(
+    "2d1afc031bffff0000000000000000000001000000000000000000003d160600000000000000000000000000",
+    "0000000000000000ff16230178c81a400002bfce0000000000000000fafffaffff0724f03f00b9fcff",
+);
+
+#[test]
+fn an_access_point_of_linux_is_read() {
+    use crate::tests::hex;
+    let fastest = |mhz| Some(Rate { mhz, streams: 2, mcs: 11 });
+    for (ies, low, mhz, kbit) in [(LINUX_40, false, 40, 573_529), (LINUX_20, false, 20, 286_764), (LINUX_LOW, true, 20, 286_764)] {
+        let p = HePeer::parse(&hex(ies), low).unwrap();
+        assert_eq!((p.widest, p.colour), (mhz, None), "its colour is switched off");
+        assert_eq!(p.best(160), fastest(mhz));
+        assert_eq!(p.best(160).unwrap().kbit(), kbit);
+        // the same bytes without the HE elements: 802.11ac or 802.11n
+        let at = ies.find("ff1623").unwrap();
+        assert_eq!(HePeer::parse(&hex(&ies[..at]), low), None);
+    }
 }
 
 #[test]

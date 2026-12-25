@@ -221,6 +221,12 @@ wechselt, wenn ein anderer Zugangspunkt mit demselben Namen **und derselben Sich
 bietet, und nimmt ihre Adresse mit; danach ruht das 30 s. Nimmt er sie nicht, geht sie sofort zurück und meidet ihn 10 min. Nur bei
 gespeicherten Netzen. Tests: `wifi::roam` (4, gegen die gespielten Zugangspunkte von `core_fakes`).
 
+**Belegt, Linux (G1 unter Ubuntu, 25.12.2026):** `tools/geraet-netz/wechsel-hwsim.py` (`WECHSEL-LINUX: ALLES OK`): dieselbe Station über
+den nl80211 von Linux zwischen zwei eigenen Zugangspunkten auf Kanal 1 und 6 (drei gedachte Karten; das Skript trägt die Rahmen selbst
+von Karte zu Karte und stellt ein, wie stark jeder gehört wird). Von -50 auf -82 dBm gefallen, wechselt sie nach 16 s zum besseren,
+mit derselben Adresse und ohne neue DHCP-Frage, je 20 Datagramme gehen vorher und nachher hin und zurück; 2 dB Unterschied sind kein
+Grund zur Rückkehr; verstummt der Zugangspunkt, kommt sie über den anderen zurück. Mit ausgeschaltetem Schalter bleibt sie, wo sie ist.
+
 ### Stromsparen und Länderregeln (4.3e)
 
 Seit 25.12.2026, beide ab Werk aus, **an keiner echten Karte gelaufen**. `ultar-netd` (`wifi/care.rs`) gibt zwei Einstellungen an jede
@@ -276,7 +282,8 @@ Karte ist Station oder Zugangspunkt, nie beides: solange ihr Netz in der Luft is
   Regeln des Landes (oben, 4.3e): sonst meldet die Wahl „5 GHz“ `no_access_point`.
 * **Belegt, Linux (G1 unter Ubuntu, 25.12.2026):** `tools/geraet-netz/zugangspunkt-hwsim.py` (`ZUGANGSPUNKT-LINUX: ALLES OK`): derselbe
   Zugangspunkt über den nl80211 von Linux (zwei gedachte Karten, `mac80211_hwsim`), Gegenstelle `wpa_supplicant` – WPA2 und WPA3 mit
-  Pflicht zu geschützten Verwaltungsrahmen treten bei, je 20 Datagramme von 1200 Byte kommen unter den Schlüsseln hin und zurück,
+  Pflicht zu geschützten Verwaltungsrahmen treten bei, je 20 Datagramme von 1200 Byte kommen unter den Schlüsseln hin und zurück, 20
+  an alle kommen unter dem Gruppenschlüssel an,
   der Abschied kommt an, ein falsches Kennwort bleibt draußen, danach ist die Karte wieder Station.
 * **Belegt, Tests:** die eigene Station dieses Systems tritt dem Netz bei – WPA3, WPA2, falsches Kennwort bleibt draußen, stiller Gast
   geht (`ultar-netd` `wifi::host`, 6 Tests); Befehle, Warteschlangen, Schlüssel und Rahmen an der nachgebildeten Karte
