@@ -44,6 +44,34 @@ pub const ENGLISH_SIGNS: [&str; 26] = [
     "on", "a", "can", "do", "does", "work", "works", "won't", "can't", "to", "it", "get", "me",
 ];
 
+/// Words of a German answer that no English one has.
+#[rustfmt::skip]
+pub const GERMAN_TELLS: [&str; 32] = [
+    "der", "das", "den", "dem", "des", "ein", "eine", "einen", "ist", "sind", "ich", "sie", "ihr",
+    "ihre", "haben", "habe", "wurde", "wird", "und", "oder", "nicht", "kein", "keine", "zu", "von",
+    "im", "mit", "auf", "für", "jetzt", "noch", "ab",
+];
+
+/// Words of an English answer that no German one has.
+#[rustfmt::skip]
+pub const ENGLISH_TELLS: [&str; 32] = [
+    "the", "a", "is", "are", "you", "your", "have", "has", "been", "and", "or", "not", "no", "to",
+    "of", "for", "with", "on", "off", "now", "it", "this", "there", "from", "turned", "set",
+    "taken", "opened", "deleted", "my", "i", "current",
+];
+
+/// Words that name a language or a translation (as `manual::words` makes them): such a request
+/// says itself in which language to answer.
+#[rustfmt::skip]
+pub const LANGUAGES: [&str; 45] = [
+    "english", "englisch", "englische", "englischen", "englischer", "german", "deutsch",
+    "deutsche", "deutschen", "deutscher", "arabic", "arabisch", "arabische", "arabischen",
+    "french", "franzosisch", "spanish", "spanisch", "turkish", "turkisch", "russian", "russisch",
+    "chinese", "chinesisch", "japanese", "japanisch", "language", "sprache", "translate",
+    "translation", "ubersetz", "ubersetze", "ubersetzen", "ubersetzung", "انجليزيه", "انجليزي",
+    "المانيه", "عربيه", "عربي", "فرنسيه", "تركيه", "اسبانيه", "لغه", "ترجم", "ترجمه",
+];
+
 /// Words that say nothing about the topic (folded, as `manual::words` makes them).
 pub const STOP: &[&str] = &[
     // de

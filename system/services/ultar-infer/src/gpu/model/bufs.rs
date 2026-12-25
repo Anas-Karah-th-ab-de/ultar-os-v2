@@ -1,5 +1,7 @@
-//! Arbeits- und Zustandspuffer der Grafik-Rechnung (fuer MAXN Spalten), nach Zweck gruppiert.
+//! Arbeits- und Zustandspuffer der Grafik-Rechnung (fuer MAXN Spalten, die Aktivierungen fuer die breiten
+//! Prompt-Bloecke), nach Zweck gruppiert.
 
+use super::wide::WideBufs;
 use super::{Opts, CONV_BYTES, D, HD, MAXN, NH, NKV, QG, QKV, SNAPN, SSM_BYTES, ZD};
 use crate::vk::kernels_seq::SeqKernels;
 use crate::vk::{Buffer, Ctx, Kernels, MemKind, QAct, VkResult};
@@ -17,7 +19,7 @@ pub struct ActBufs {
     pub vv: Buffer,
     pub qr: Buffer,
     pub y: Buffer,
-    /// normierter Endzustand je Spalte [MAXN][2048] (ADV_HM)
+    /// normierter Endzustand je Spalte [2048] (ADV_HM)
     pub hm: Buffer,
     /// 8-Bit-Aktivierungen von xn bzw. o
     pub qx: Buffer,
@@ -72,12 +74,14 @@ pub struct StateBufs {
     pub ssm_hist: Option<Buffer>,
 }
 
-/// Arbeits- und Zustandspuffer (fuer MAXN Spalten)
+/// Arbeits- und Zustandspuffer
 pub struct Bufs {
     pub act: ActBufs,
     pub moe: MoeBufs,
     pub io: IoBufs,
     pub mem: StateBufs,
+    /// nur, wenn das Modell breite Prompt-Bloecke rechnen kann
+    pub wide: Option<WideBufs>,
 }
 
 /// Groessen, von denen die Puffer abhaengen
@@ -87,6 +91,8 @@ pub(super) struct Sizes {
     pub n_vocab: u32,
     pub max_chunks: u32,
     pub n_rot: u64,
+    /// Spalten der Aktivierungen und Token
+    pub cols: u32,
 }
 
 /// Geraetepuffer fuer `len` f32 je Spalte (MAXN Spalten)
@@ -101,10 +107,14 @@ fn buf(ctx: &Ctx, bytes: u64) -> VkResult<Buffer> {
 impl Bufs {
     pub(super) fn new(ctx: &Ctx, opts: &Opts, sz: &Sizes) -> VkResult<Bufs> {
         let b = Bufs {
-            act: ActBufs::new(ctx)?,
+            act: ActBufs::new(ctx, sz.cols)?,
             moe: MoeBufs::new(ctx)?,
-            io: IoBufs::new(ctx, opts, sz.n_vocab)?,
+            io: IoBufs::new(ctx, opts, sz)?,
             mem: StateBufs::new(ctx, opts, sz)?,
+            wide: match sz.cols > MAXN {
+                true => Some(WideBufs::new(ctx)?),
+                false => None,
+            },
         };
         b.moe.zero.write(0, &[0u32; MAXN as usize])?;
         Ok(b)
@@ -112,21 +122,22 @@ impl Bufs {
 }
 
 impl ActBufs {
-    fn new(ctx: &Ctx) -> VkResult<ActBufs> {
+    fn new(ctx: &Ctx, cols: u32) -> VkResult<ActBufs> {
+        let act = |len: u32| buf(ctx, len as u64 * 4 * cols as u64);
         Ok(ActBufs {
-            x: dev(ctx, D as u64)?,
-            xn: dev(ctx, D as u64)?,
-            big: dev(ctx, QG.max(QKV) as u64)?,
-            z: dev(ctx, ZD as u64)?,
-            ab: dev(ctx, 64)?,
-            u: dev(ctx, QKV as u64)?,
-            o: dev(ctx, ZD as u64)?,
-            kk: dev(ctx, (NKV * HD) as u64)?,
-            vv: dev(ctx, (NKV * HD) as u64)?,
-            qr: dev(ctx, (NH * HD) as u64)?,
+            x: act(D)?,
+            xn: act(D)?,
+            big: act(QG.max(QKV))?,
+            z: act(ZD)?,
+            ab: act(64)?,
+            u: act(QKV)?,
+            o: act(ZD)?,
+            kk: act(NKV * HD)?,
+            vv: act(NKV * HD)?,
+            qr: act(NH * HD)?,
             y: dev(ctx, D as u64)?,
-            // breit genug fuer den Residualstrom von Qwen4 (4 Stroeme)
-            hm: dev(ctx, 4 * D as u64)?,
+            // breit genug fuer den Residualstrom von Qwen4 (4 Stroeme; rechnet keine breiten Bloecke)
+            hm: act(if cols > MAXN { D } else { 4 * D })?,
             qx: buf(ctx, QAct::bytes(D, MAXN))?,
             qo: buf(ctx, QAct::bytes(ZD, MAXN))?,
         })
@@ -156,11 +167,12 @@ impl MoeBufs {
 }
 
 impl IoBufs {
-    fn new(ctx: &Ctx, opts: &Opts, n_vocab: u32) -> VkResult<IoBufs> {
+    fn new(ctx: &Ctx, opts: &Opts, sz: &Sizes) -> VkResult<IoBufs> {
+        let n_vocab = sz.n_vocab;
         Ok(IoBufs {
             logits: dev(ctx, n_vocab as u64)?,
             scratch: buf(ctx, Kernels::argmax_scratch_bytes(n_vocab, MAXN))?,
-            tok: dev(ctx, 1)?,
+            tok: buf(ctx, sz.cols as u64 * 4)?,
             st: buf(ctx, 16)?,
             out_ids: buf(ctx, (opts.ctx as u64 + 64) * 4)?,
             acc: buf(ctx, 16)?,

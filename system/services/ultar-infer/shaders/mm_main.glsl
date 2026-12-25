@@ -5,8 +5,8 @@
 // Teilsummen je 32 Werte halten den Rundungsfehler so klein wie bei den Kernen je Spalte (`mvf`, `moef`).
 // Das Ergebnis einer Spalte haengt nicht von den anderen Spalten der Einheit ab.
 //
-// Einheit u: dicht die Spalten 8u … 8u + 7, sonst der Eintrag u der Tabelle aus `mm_group`: 8, 4, 2 oder 1 Paare
-// (Spalte, Platz) mit demselben Experten. Raster: x = Einheiten, y = Zeilenbloecke – dieselben Zeilen rechnen fuer alle
+// Einheit u: dicht die Spalten 8u … 8u + 7, sonst der Eintrag u der Tabelle aus `mm_group`: 8, 4, 2 oder 1 Plaetze
+// fuer Paare (Spalte, Expertenplatz) mit demselben Experten. Raster: x = Einheiten, y = Zeilenbloecke – dieselben Zeilen rechnen fuer alle
 // Einheiten (bzw. alle Einheiten eines Experten, sie stehen nebeneinander) zur selben Zeit: der Speicher wird einmal
 // gelesen, die uebrigen Einheiten finden die Gewichte im Cache.
 //

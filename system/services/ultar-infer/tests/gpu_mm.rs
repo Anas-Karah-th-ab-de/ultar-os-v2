@@ -184,7 +184,8 @@ fn experten_nach_gruppen_gegen_f64() {
         let (sy, sw, x0) = (r.v(m * nc), r.v(nc), r.v(m * nc));
         let (bi, bx, bw) = (buf(&ctx, &ids), buf(&ctx, &x), buf(&ctx, &wts));
         let (bsy, bsw, by) = (buf(&ctx, &sy), buf(&ctx, &sw), buf(&ctx, &x0));
-        let (bq, bd) = (out(&ctx, k * pairs), out(&ctx, m * pairs));
+        let spots = pairs + 3 * N_EXP;
+        let (bq, bd) = (out(&ctx, k * spots), out(&ctx, m * spots));
         let tab = ctx
             .buffer(SeqKernels::mm_tab_bytes(), MemKind::Device)
             .unwrap();
@@ -205,7 +206,7 @@ fn experten_nach_gruppen_gegen_f64() {
         run(&ctx, |rec| {
             s.mm_group(rec, bi.addr, tab.addr, nc as u32, SLOTS as u32)?;
             rec.barrier();
-            let rows = MmRows::PairsOfCols(tab.addr, np);
+            let rows = MmRows::PairsOfCols(tab.addr, np, SLOTS as u32);
             s.mm_pack(rec, src, rows, k as u32, bq.addr)?;
             rec.barrier();
             s.mm_experts(rec, &a.w, (tab.addr, np), bq.addr, bd.addr)?;

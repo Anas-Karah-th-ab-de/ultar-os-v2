@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn der_prompt_kommt_in_ganzen_bloecken() {
-    assert_eq!(ASK_EVERY % MAXN as usize, 0);
+    assert_eq!(ASK_EVERY % WIDE as usize, 0);
     let all: Vec<_> = pieces(5, 2 * ASK_EVERY + 6).collect();
     let e = ASK_EVERY;
     assert_eq!(

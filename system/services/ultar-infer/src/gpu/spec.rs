@@ -75,6 +75,8 @@ pub struct Mtp {
     /// Zeilen des Ausgabekopfs fuer Entwuerfe (Teilvokabular moeglich, Pruefung immer voll)
     pub head_rows: u32,
     mtok: Buffer,
+    /// breiteste Prompt-Bloecke, die auch durch den MTP-Block gehen
+    cols: u32,
     recs: HashMap<(u32, u32, Option<u32>), Recorder>,
     /// Entwurfskopf ueber ein Teilvokabular: kompakte Zeilen, Index → Token-ID, Matrix
     sub: Option<(Buffer, Buffer, WRef)>,
@@ -133,11 +135,16 @@ impl Mtp {
                 shn: wget(m, w, &format!("{p}shared_head_norm.weight"))?,
             })),
         };
+        let cols = match &blk {
+            Block::Std(b) => m.cols_with(&b.layer),
+            Block::Q4(_) => MAXN,
+        };
         Ok(Mtp {
             blk,
             k,
             head_rows: head_rows.clamp(1, m.n_vocab),
-            mtok: m.ctx.buffer(MAXN as u64 * 4, MemKind::Device)?,
+            mtok: m.ctx.buffer(cols as u64 * 4, MemKind::Device)?,
+            cols,
             recs: HashMap::new(),
             sub: None,
             adaptive: false,
@@ -506,30 +513,27 @@ impl Mtp {
     /// Prefill: Hauptblock (Endzustaende → hm), dann MTP-Block ueber dieselben Positionen um eins versetzt;
     /// liefert den ersten erzeugten Token
     fn prefill(&mut self, m: &mut GpuModel, prompt: &[u32], k: u32) -> VkResult<u32> {
-        let nb = prompt.len().div_ceil(MAXN as usize);
-        let mut first = 0;
-        for (i, ch) in prompt.chunks(MAXN as usize).enumerate() {
-            let p0 = (i * MAXN as usize) as u32;
-            let last = i + 1 == nb;
+        let (mut first, mut p0) = (0, 0u32);
+        for ch in m.blocks(prompt, self.cols) {
+            let n = ch.len() as u32;
+            let last = (p0 + n) as usize == prompt.len();
             m.b.io.tok.write(0, ch)?;
-            let out = if last { Out::Last } else { Out::None };
             m.run(Key {
-                n: ch.len() as u32,
-                out,
+                n,
+                out: if last { Out::Last } else { Out::None },
                 adv: ADV_POS | ADV_HM | ADV_VOUT,
                 reps: 1,
             })?;
             let next = if last {
                 m.b.io.vout.read::<u32>(0, 1)?[0]
             } else {
-                prompt[p0 as usize + ch.len()]
+                prompt[(p0 + n) as usize]
             };
             first = next;
-            let mut mt: Vec<u32> = ch[1..].to_vec();
-            mt.push(next);
-            self.mtok.write(0, &mt)?;
+            self.mtok.write(0, &[&ch[1..], &[next]].concat())?;
             m.b.io.st.write(8, &[p0 + 1])?;
-            self.run(m, ch.len() as u32, if last { k - 1 } else { 0 }, None)?;
+            self.run(m, n, if last { k - 1 } else { 0 }, None)?;
+            p0 += n;
         }
         Ok(first)
     }

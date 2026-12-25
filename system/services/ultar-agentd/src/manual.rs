@@ -152,8 +152,13 @@ pub fn language_of(text: &str) -> &'static str {
     language_signs(text).unwrap_or("en")
 }
 
-/// The name of the language `text` is written in, for a model; `None` when its signs do not decide.
+/// The name of the language to answer `text` in, for a model; `None` when its signs do not
+/// decide, or it names a language itself („Schreib Sami auf Englisch“).
 pub(crate) fn language_name(text: &str) -> Option<&'static str> {
+    let named = |w: &String| msg::LANGUAGES.contains(&w.as_str());
+    if words(text).iter().any(named) {
+        return None;
+    }
     Some(match language_signs(text)? {
         "ar" => "Arabic",
         "de" => "German",

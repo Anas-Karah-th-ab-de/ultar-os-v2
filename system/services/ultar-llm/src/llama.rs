@@ -432,6 +432,7 @@ fn sample_loop(
             sink(&r);
         }
     }
+    st.thought = filter.thought();
     st.gen_ms = t1.elapsed().as_secs_f64() * 1000.0;
     Ok(st)
 }

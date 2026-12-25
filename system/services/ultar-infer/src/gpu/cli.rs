@@ -3,12 +3,12 @@
 //!   bench <modell> [--q8] [--reps K] [--bs N] [--runs R] [--profile]
 //!   gcheck <modell> <prompt|@datei> --ref <logits.bin> --force <ids|@datei> [--chat] [--q8] [--bs N] [-v]
 //!   spec <modell> <prompt|@datei> <n> [--chat] [--q8] [--k K]  (MTP-Entwurf, siehe `spec.rs`)
-//! `ULTAR_Q8=1` entspricht `--q8`.
+//! `ULTAR_Q8=1` entspricht `--q8`. `--bs`: höchste Blockbreite beim Einlesen des Prompts (256; 16 = Kerne je Spalte).
 
 use std::path::Path;
 use std::time::Instant;
 
-use super::model::{GpuModel, Opts};
+use super::model::{GpuModel, Opts, WIDE};
 use super::run;
 use crate::gguf::Gguf;
 use crate::tokenizer::{chatml, chatml_qwen4, ChatMsg, Tokenizer};
@@ -114,7 +114,7 @@ pub fn gen(args: &[String]) -> Res {
     o.snapshots = k > 0;
     let mut m = GpuModel::new(&ctx, &g, &w, o)?;
     let eos = run::eos_ids(&g, &tok);
-    let (bs, reps) = (value(args, "--bs", 16u32), value(args, "--reps", 1u32));
+    let (bs, reps) = (value(args, "--bs", WIDE), value(args, "--reps", 1u32));
     let (out, tp, tg) = if k > 0 {
         let mut mtp = super::spec::Mtp::new(&m, &w, k, m.n_vocab)?;
         let sub: String = value(args, "--subset", String::new());
@@ -162,7 +162,7 @@ pub fn bench(args: &[String]) -> Res {
         &mut m,
         &label,
         value(args, "--runs", 2usize),
-        value(args, "--bs", 16u32),
+        value(args, "--bs", WIDE),
         value(args, "--reps", 1u32),
     )?;
     println!("Ladezeit {tl:.2} s");
@@ -190,13 +190,13 @@ pub fn gcheck(args: &[String]) -> Res {
         &ids,
         &forced,
         &refl,
-        value(args, "--bs", 16u32),
+        value(args, "--bs", WIDE),
         flag(args, "-v"),
     )?;
     println!(
         "gcheck q8={} bs={}: {} Schritte, Top-1 gleich {}/{}, max. rel. Logit-Fehler {:.3e}, Mittel {:.3e}",
         o.q8,
-        value(args, "--bs", 16u32),
+        value(args, "--bs", WIDE),
         r.steps,
         r.top1_same,
         r.steps,
@@ -210,13 +210,13 @@ pub fn spec(args: &[String]) -> Res {
     super::spec::cli(args)
 }
 
-/// gcheck mit Referenzordner (`ref.sh`): `gcheck <modell> <ordner> [--bs 16,1] [--q8] [--both] [-v]`
+/// gcheck mit Referenzordner (`ref.sh`): `gcheck <modell> <ordner> [--bs 256,16,1] [--q8] [--both] [-v]`
 /// prueft en/ar/code je Blockgroesse; `--both` prueft f32- und 8-Bit-Weg in einem Lauf.
 pub fn gcheck_dir(args: &[String]) -> Res {
     let (ctx, g, w, _) = load(Path::new(&args[0]))?;
     let tok = Tokenizer::from_gguf(&g)?;
     let dir = Path::new(&args[1]);
-    let bss: Vec<u32> = value(args, "--bs", String::from("16"))
+    let bss: Vec<u32> = value(args, "--bs", String::from("256,16"))
         .split(',')
         .filter_map(|s| s.parse().ok())
         .collect();
@@ -286,7 +286,7 @@ pub fn ppl(args: &[String]) -> Res {
     };
     let mut a = GpuModel::new(&ctx, &g, &w, Opts { ctx: o.ctx, ..oa })?;
     let mut b = GpuModel::new(&ctx, &g, &w, o)?;
-    let r = run::ppl_kl(&mut a, &mut b, &ids, value(args, "--bs", 16u32))?;
+    let r = run::ppl_kl(&mut a, &mut b, &ids, value(args, "--bs", WIDE))?;
     let se = r.dnll_sd / (r.n as f64).sqrt();
     println!(
         "ppl {} Positionen: f32 PPL {:.4} (NLL {:.5}), Weg q8={} q8moe={} kv32={} PPL {:.4} (NLL {:.5}), ΔNLL {:+.5} ± {:.5} (Standardfehler), KL Mittel {:.3e} max {:.3e}, Top-1 gleich {}/{}",

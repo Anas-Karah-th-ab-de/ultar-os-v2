@@ -6,7 +6,7 @@ vec2 wm;
 void w_load(uint64_t ra, uint ch, const uint hh) {
     uint64_t ba = ra + uint64_t((ch >> 2) * 144u);
     if (hh == 0u) {
-        wh = RU4(ba).v[0];
+        if ((ch & 3u) == 0u) wh = RU4(ba).v[0];
         RU4 p = RU4(ba + 16u + (ch & 3u) * 32u);
         wa = p.v[0];
         wb = p.v[1];

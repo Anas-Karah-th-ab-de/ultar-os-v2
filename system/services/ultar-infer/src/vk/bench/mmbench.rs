@@ -7,7 +7,7 @@ use crate::quant::GgmlType;
 use crate::vk::buffer::{Buffer, MemKind};
 use crate::vk::ctx::{Ctx, VkResult};
 use crate::vk::kernels::Kernels;
-use crate::vk::kernels_seq::{MmRows, MmSrc, MmSum, SeqKernels};
+use crate::vk::kernels_seq::{MmRows, MmSrc, MmSum, SeqKernels, MM_SPOTS};
 use crate::vk::weights::WRef;
 
 const LAYERS: u32 = 12;
@@ -74,8 +74,8 @@ pub fn mmbench(ctx: &Ctx, cols: &[u32]) -> VkResult<()> {
         s: SeqKernels::new(ctx)?,
         w: dev(1600 << 20)?,
         x: dev(most as u64 * 8192 * 4)?,
-        xp: dev((most * SLOTS) as u64 * 2048 * 4)?,
-        y: dev((most * SLOTS) as u64 * 8192 * 4)?,
+        xp: dev(MM_SPOTS as u64 * 2048 * 4)?,
+        y: dev(MM_SPOTS as u64 * 8192 * 4)?,
     };
     let mut rec = ctx.recorder()?;
     rec.begin()?;
@@ -181,8 +181,8 @@ impl Bench<'_> {
                 b: None,
                 stride: k_in,
             };
-            self.s
-                .mm_pack(rec, src, MmRows::PairsOfCols(t, pairs), k_in, xp)?;
+            let rows = MmRows::PairsOfCols(t, pairs, SLOTS);
+            self.s.mm_pack(rec, src, rows, k_in, xp)?;
             rec.barrier();
             self.s.mm_experts(rec, &w, (t, pairs), xp, y)?;
             if k_in != 512 {

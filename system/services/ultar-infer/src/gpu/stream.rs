@@ -13,7 +13,7 @@
 
 use std::time::Instant;
 
-use super::model::{GpuModel, Key, Opts, Out, ADV_POS, MAXN};
+use super::model::{GpuModel, Key, Opts, Out, ADV_POS, WIDE};
 use super::spec::{Mtp, SpecStats};
 use crate::gguf::Gguf;
 use crate::vk::{Buffer, CopyRegion, Ctx, MemKind, VkError, VkResult, Weights};
@@ -105,9 +105,9 @@ struct Mark {
     ple: Option<Buffer>,
 }
 
-/// So viele Prompt-Token werden am Stück eingelesen, bevor gefragt wird, ob noch jemand wartet: ein
-/// Vielfaches der Blöcke des Modells (`MAXN`), damit genau dieselben Blöcke gerechnet werden wie am Stück.
-pub const ASK_EVERY: usize = 4 * MAXN as usize;
+/// So viele Prompt-Token werden am Stück eingelesen, bevor gefragt wird, ob noch jemand wartet: der breiteste
+/// Block des Modells (rund eine Sekunde), damit genau dieselben Blöcke gerechnet werden wie am Stück.
+pub const ASK_EVERY: usize = WIDE as usize;
 
 /// Argmax nach dem Einlesen, dazu die Logits, wenn es nicht zugelassen ist
 type Read = (u32, Option<Vec<f32>>);
@@ -363,7 +363,7 @@ impl<'a> Session<'a> {
             }
             None => {
                 self.m.b.io.st.write(0, &[from as u32])?;
-                let a = self.m.prefill(&prompt[from..to], 16)?;
+                let a = self.m.prefill(&prompt[from..to], WIDE)?;
                 let l = if to == prompt.len() && !keep(a) {
                     Some(self.m.logits(0)?)
                 } else {

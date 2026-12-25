@@ -15,6 +15,8 @@ use crate::vk::WRef;
 pub const MM_COLS: u32 = 8;
 /// Höchstens so viele Paare (Spalte, Expertenplatz) je Block (`shaders/mm_tab.glsl`)
 pub const MM_PAIRS: u32 = 2048;
+/// So viele Stellen brauchen die Puffer je Paar höchstens: je Experte bleiben bis zu drei leer
+pub const MM_SPOTS: u32 = MM_PAIRS + 3 * 256;
 /// Subgruppen je Arbeitsgruppe
 const NSG: u32 = 4;
 
@@ -31,9 +33,9 @@ pub struct MmSrc {
 pub enum MmRows {
     /// Spalten des Blocks, Einheiten zu [`MM_COLS`]
     Cols(u32),
-    /// Stellen der Tabelle (Adresse, Paare), Quelle je Spalte
-    PairsOfCols(u64, u32),
-    /// Stellen der Tabelle, Quelle schon nach Stellen geordnet
+    /// Paare der Tabelle (Adresse, Paare, Paare je Spalte), Quelle je Spalte
+    PairsOfCols(u64, u32, u32),
+    /// Paare der Tabelle (Adresse, Paare), Quelle schon nach Stellen geordnet
     Pairs(u64, u32),
 }
 
@@ -53,7 +55,7 @@ pub struct MmSum {
 impl SeqKernels {
     /// Bytes der Tabelle von [`Self::mm_group`]
     pub fn mm_tab_bytes() -> u64 {
-        (1 + 5 * MM_PAIRS) as u64 * 4
+        (1 + 2 * (MM_PAIRS / MM_COLS + 256) + 2 * MM_PAIRS) as u64 * 4
     }
 
     fn mm_name(w: &WRef) -> Option<&'static str> {
@@ -132,8 +134,8 @@ impl SeqKernels {
         xp: u64,
         d: u64,
     ) -> VkResult<()> {
-        // je Experte höchstens drei Einheiten unter 8 Paaren
-        let most = pairs.min(3 * w.ne[2] as u32 + pairs / 8);
+        // je Experte höchstens eine Einheit, die nicht voll ist
+        let most = pairs.min(w.ne[2] as u32 + pairs / MM_COLS);
         self.mm_dispatch(rec, w, (tab, most), xp, (d, w.ne[1] as u32), false)
     }
 
@@ -151,12 +153,8 @@ impl SeqKernels {
                 "mm_group: {ncols}·{slots} Paare, höchstens {MM_PAIRS}"
             ));
         }
-        let k = self.get("mm_group", 256, 0, &[], 24)?;
-        let p = Push::new()
-            .u64(ids)
-            .u64(tab)
-            .u32(ncols * slots)
-            .u32(slots);
+        let k = self.get("mm_group", 256, 0, &[], 20)?;
+        let p = Push::new().u64(ids).u64(tab).u32(ncols * slots);
         rec.dispatch(&k, [1, 1, 1], &p);
         Ok(())
     }
@@ -170,12 +168,12 @@ impl SeqKernels {
         k: u32,
         dst: u64,
     ) -> VkResult<()> {
-        let (tab, n, sorted) = match rows {
-            MmRows::Cols(n) => (0, n, 0),
-            MmRows::PairsOfCols(t, n) => (t, n, 0),
-            MmRows::Pairs(t, n) => (t, n, 2),
+        let (tab, n, slots, sorted) = match rows {
+            MmRows::Cols(n) => (0, n, 1, 0),
+            MmRows::PairsOfCols(t, n, slots) => (t, n, slots, 0),
+            MmRows::Pairs(t, n) => (t, n, 1, 2),
         };
-        let kern = self.get("mm_pack", 256, 0, &[], 44)?;
+        let kern = self.get("mm_pack", 256, 0, &[], 48)?;
         let p = Push::new()
             .u64(src.a)
             .u64(src.b.unwrap_or(0))
@@ -183,6 +181,7 @@ impl SeqKernels {
             .u64(tab)
             .u32(k)
             .u32(src.stride)
+            .u32(slots)
             .u32(src.b.is_some() as u32 | sorted);
         rec.dispatch(&kern, [k.div_ceil(256), n, 1], &p);
         Ok(())
