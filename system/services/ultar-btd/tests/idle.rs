@@ -1,6 +1,6 @@
 //! 4.2b: the stack thread sleeps while nothing is due - no 50 ms poll - and a wish of the
 //! service wakes it at once. The controller answers every command (like `live.rs`); its
-//! transport counts how often the thread waits.
+//! transport counts how often the thread waits. The whole program is measured in `process.rs`.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -16,7 +16,7 @@ fn evt(code: u8, params: &[u8]) -> Vec<u8> {
 }
 
 /// Answers every command at once. `wakes`: waits on the wake pipe like the real transports
-/// (`false`: the trait's fallback, which looks every 50 ms).
+/// (`false`: looks every 50 ms, as the trait's default did until 25.12.2026).
 struct Answering {
     inbox: VecDeque<Vec<u8>>,
     waits: Arc<AtomicU32>,
@@ -74,6 +74,15 @@ fn until(what: &str, mut f: impl FnMut() -> bool) {
 }
 
 fn spawn(wakes: bool, name: &str) -> (Stack, Arc<AtomicU32>, std::path::PathBuf) {
+    spawn_told(wakes, name, Arc::default())
+}
+
+/// Like [`spawn`]; `told` counts how often the service would look.
+fn spawn_told(
+    wakes: bool,
+    name: &str,
+    told: Arc<AtomicU32>,
+) -> (Stack, Arc<AtomicU32>, std::path::PathBuf) {
     let waits = Arc::new(AtomicU32::new(0));
     let t = Answering {
         inbox: VecDeque::new(),
@@ -87,6 +96,9 @@ fn spawn(wakes: bool, name: &str) -> (Stack, Arc<AtomicU32>, std::path::PathBuf)
         dir.join("bonds"),
         Box::new(NoInput),
         Config::default(),
+        Box::new(move || {
+            told.fetch_add(1, Ordering::Relaxed);
+        }),
     )
     .unwrap();
     until("ready", || stack.snapshot().ready);
@@ -108,6 +120,43 @@ fn an_idle_stack_sleeps_and_a_wish_wakes_it_at_once() {
     assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
     until("scanning", || stack.snapshot().scanning);
     stack.command(Cmd::Scan(false)).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_service_is_told_of_a_change_at_once_and_of_a_burst_once() {
+    let told = Arc::new(AtomicU32::new(0));
+    let (stack, _, dir) = spawn_told(true, "told", told.clone());
+    until("told that it is ready", || told.load(Ordering::Relaxed) > 0);
+    std::thread::sleep(Duration::from_millis(700));
+    let before = told.load(Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(told.load(Ordering::Relaxed), before, "nothing changed");
+    let t = Instant::now();
+    stack.command(Cmd::Scan(true)).unwrap();
+    until("told of the scan", || {
+        told.load(Ordering::Relaxed) == before + 1
+    });
+    assert!(t.elapsed() < Duration::from_millis(400), "{:?}", t.elapsed());
+    // on and off many times: at most the news of one and a half seconds
+    for on in [false, true].repeat(10) {
+        stack.command(Cmd::Scan(on)).unwrap();
+    }
+    until("the last change is told too", || {
+        std::thread::sleep(Duration::from_millis(700));
+        let s = stack.snapshot();
+        s.scanning && told.load(Ordering::Relaxed) > before + 1
+    });
+    let more = told.load(Ordering::Relaxed) - before - 1;
+    assert!(more <= 3, "told {more} times of one burst");
+    // let go, the thread ends and says so
+    let shared = stack.shared.clone();
+    let so_far = told.load(Ordering::Relaxed);
+    drop(stack);
+    until("ended", || shared.lock().unwrap().ended);
+    until("told of the end", || {
+        told.load(Ordering::Relaxed) > so_far
+    });
     let _ = std::fs::remove_dir_all(&dir);
 }
 

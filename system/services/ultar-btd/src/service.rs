@@ -20,10 +20,11 @@ use ultar_hal_linux::rfkill::{RadioKind, Rfkill};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{store, Bus, Service};
 
-/// How often the switch and the stack are looked at.
-pub const TICK: Duration = Duration::from_millis(500);
-/// A controller that could not be opened is tried again after this.
-pub const RETRY: Duration = Duration::from_secs(10);
+/// How often the service looks by itself: for a controller to try again. What changes is told by
+/// the stack and by the kernel's radio switches (4.2b: every 500 ms until 25.12.2026).
+pub const LOOK: Duration = Duration::from_secs(10);
+/// A controller that could not be opened is not tried again before this.
+pub const RETRY: Duration = Duration::from_secs(5);
 
 /// What is kept across restarts.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -193,10 +194,21 @@ impl BtService {
             t,
             self.root.join("lib/firmware"),
         ));
-        self.stack = Stack::spawn(t, self.bonds_file.clone(), sink, Config::default());
+        let poster = bus.poster();
+        let tell = Box::new(move || {
+            poster.post(Box::new(|svc: &mut Self, bus: &Bus<'_, Self>| svc.look(bus)));
+        });
+        self.stack = Stack::spawn(t, self.bonds_file.clone(), sink, Config::default(), tell);
         if self.stack.is_some() {
             bus.log(Record::new(Level::Info, "btd.controller_open"));
         }
+    }
+
+    /// Something changed, or it is time to try the controller again.
+    fn look(&mut self, bus: &Bus<'_, Self>) {
+        self.keep_stack(bus);
+        self.news(bus);
+        self.publish(bus);
     }
 
     fn news(&mut self, bus: &Bus<'_, Self>) {
@@ -380,13 +392,17 @@ impl Service for BtService {
     }
 
     fn tick_every(&self) -> Option<Duration> {
-        Some(TICK)
+        Some(LOOK)
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
         if let Some(saved) = self.saved {
             let _ = self.set(saved.on);
         }
+        let poster = bus.poster();
+        self.rfkill.follow(move || {
+            poster.post(Box::new(|svc: &mut Self, bus: &Bus<'_, Self>| svc.look(bus)))
+        });
         self.keep_stack(bus);
         self.publish(bus);
     }
@@ -413,7 +429,7 @@ impl Service for BtService {
         match self.change(&request, bus) {
             Ok(outcome) => {
                 let _ = request.reply(&BtReply { outcome });
-                self.publish(bus);
+                self.look(bus);
             }
             Err(()) => {
                 let _ = request.fail(ErrorCode::BadPayload);
@@ -422,9 +438,7 @@ impl Service for BtService {
     }
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {
-        self.keep_stack(bus);
-        self.news(bus);
-        self.publish(bus);
+        self.look(bus);
     }
 
     /// The controller is open (devices connect to it by themselves), or there is one that is

@@ -4,7 +4,8 @@
 //! cannot be lifted by software and is reported as it is.
 
 use crate::sysfs::{entries, number, text};
-use std::io::Write;
+use std::io::{Read, Write};
+use std::os::unix::fs::FileTypeExt;
 use std::path::PathBuf;
 use ultar_hal::{HalError, HalResult};
 
@@ -107,6 +108,33 @@ impl Rfkill {
         dev.write_all(&change_all(kind, block))
             .map_err(|e| HalError::Io(e.raw_os_error().unwrap_or(0)))
     }
+
+    /// Calls `tell` on a thread of its own whenever a radio comes, goes or is switched, by whom
+    /// ever, until it answers `false`. Nothing starts where the kernel has no such device (Ultar).
+    pub fn follow(&self, tell: impl Fn() -> bool + Send + 'static) {
+        let Ok(dev) = std::fs::File::open(self.root.join("dev/rfkill")) else {
+            return;
+        };
+        if dev
+            .metadata()
+            .is_ok_and(|m| m.file_type().is_char_device())
+        {
+            let thread = std::thread::Builder::new().stack_size(64 * 1024);
+            let _ = thread.spawn(move || events(dev, tell));
+        }
+    }
+}
+
+/// Waits in `read` for the next event (8 bytes each) and tells it, until there are no more.
+fn events(mut from: impl Read, tell: impl Fn() -> bool) {
+    let mut event = [0; 8];
+    loop {
+        match from.read(&mut event) {
+            Ok(1..) if tell() => {}
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            _ => return,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -147,5 +175,29 @@ mod tests {
         );
         assert_eq!(change_all(RadioKind::Wwan, true), [0, 0, 0, 0, 5, 3, 1, 0]);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn every_event_is_told_until_nobody_listens() {
+        use std::cell::Cell;
+        let feed = |count: usize| {
+            let (mut kernel, reader) = std::os::unix::net::UnixStream::pair().unwrap();
+            for _ in 0..count {
+                let event = change_all(RadioKind::Bluetooth, true);
+                kernel.write_all(&event).unwrap();
+            }
+            reader // the kernel's end is gone: `read` ends after what waits
+        };
+        let told = Cell::new(0);
+        events(feed(3), || {
+            told.set(told.get() + 1);
+            true
+        });
+        assert_eq!(told.replace(0), 3);
+        events(feed(3), || {
+            told.set(told.get() + 1);
+            false
+        });
+        assert_eq!(told.get(), 1, "the listener is gone");
     }
 }
