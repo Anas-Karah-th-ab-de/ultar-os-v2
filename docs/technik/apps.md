@@ -40,6 +40,53 @@ bevorsteht. Eine `.ics`-Datei liest die App in ihrer Zelle (`ultar-ical`): Der D
 Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht.
 Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
 
+### Bilder
+
+`ultar-images` zeigt JPEG, PNG, GIF, WebP, BMP, TIFF und SVG; was eine Datei ist, sagt ihr Inhalt, nicht ihr Name.
+
+| Teil | Umsetzung |
+|---|---|
+| Zeichnung (SVG) | malt ein zweiter Prozess derselben App ohne Rechte (`apps/ultar-apart`): kein Programm, keine Datei, 1 GiB Adressraum, höchstens 20 s. Er endet sofort, wenn die Person weitergeht |
+| Zuschneiden, Drehen, Schwärzen | nur im Speicher; „Speichern unter“ schreibt über das Auswahlfenster eine neue Datei (ein JPEG bleibt eines, sonst PNG) ohne Angaben zu Ort und Kamera. Bevor etwas verloren geht, fragt die App |
+| Diaschau | ganzer Bildschirm, hält ihn wach, überspringt Unlesbares |
+| Als Hintergrund | Die App rechnet das Bild auf die Größe des Bildschirms (`shell.wallpaper_room`) und gibt der Hülle nur Bildpunkte in einem Speicher-Deskriptor (`shell.wallpaper`, höchstens 4096 × 2304). Die Hülle liest keine Bilddatei. Sie behält die Punkte je Person (`/data/ultar/desktop/<person>/wallpaper.rgb`) und stellt `appearance.wallpaper.mode` um |
+
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart`, `ultar-desktop --test e2e_wallpaper`); am Gerät offen (OFFEN-PLAN 9.12).
+
+### Drucken
+
+Apps mit „Drucken“ setzen die Seiten selbst (`apps/ultar-printing`) und reichen PDF oder PWG-Raster über eine Pipe an `ultar-printd`.
+
+- Der Dienst liest kein Dokument. Er spricht IPP Everywhere, nur im Heimnetz, und fragt vor jedem Drucker und jedem Auftrag im Systemfenster.
+- Kann der Drucker verschlüsseln, merkt sich der Dienst beim Hinzufügen seinen Schlüssel und nimmt danach nur noch ihn. Zeigt er einen anderen,
+  fragt das System, bevor etwas gesendet ist. Kann er es nicht, steht das im Dialog.
+- Ohne echten Drucker prüfen: `python3 tools/druck/ersatzdrucker.py` ist ein Drucker als Programm. Er meldet sich im Netz, legt jeden Auftrag ab
+  und beschreibt ihn in einer Zeile.
+
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-print -p ultar-printing`); am Gerät offen (OFFEN-PLAN 11.20).
+
+### Dokument und Tabelle
+
+`ultar-doc` und `ultar-sheet` lesen und schreiben Word- und Excel-Dateien mit eigenem Code (`apps/ultar-office`). Sie gehören zum
+Handy-Abbild; der Desktop hat dafür Ultar Office.
+
+| Teil | Umsetzung |
+|---|---|
+| Was verloren ginge | `docx::lossy_features` und `xlsx::lossy_features` nennen beim Öffnen jeden Teil, den das Modell nicht trägt. Die Tabelle zeigt ihn in einer eigenen Ansicht (Inhalte, Aussehen, was bleibt), aus der Leiste jederzeit wieder; das Dokument in einer Meldung |
+| Original | vor dem ersten Speichern als „….original.xlsx“ oder „….original.docx“ daneben. Ist dort kein Platz (einzeln übergebene Datei, `.xlsm`), fragt „Speichern“ nach einer neuen Datei |
+| Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
+| Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0) |
+| Zeit am Gerät | `tools/kern-test/buero-zeit.sh proben` baut die Zeitprüfungen als Programme ohne Bibliotheken; am Gerät misst `sh geraet-medien.sh zeit` Öffnen, Rollen, Tippen und Speichern gegen die Vorgaben |
+
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten am Gerät offen (OFFEN-PLAN 9.14).
+
+### Bilder, Medien und Drucken am Gerät prüfen
+
+`tools/kern-test/geraet-medien.sh` läuft in Ultar als root und braucht den Ordner `proben` daneben (`geraet-medien-proben.py`). `vor` legt
+Prüfdateien in die Ordner der Person, `auf text|film|drucken|word|excel|powerpoint` öffnet sie, `nach` liest ab, was die Apps daraus gemacht
+haben. Letzte Zeile: „GERAET-MEDIEN: ALLES OK“. Medien und Bilder schreiben dafür ins Protokoll, wie lange gespielt, wie viel Ton angenommen
+und wie viele Textzeilen gelesen wurden, nie einen Namen.
+
 ## Eine App bauen
 
 1. Crate unter `apps/ultar-<name>` mit `ultar-app.toml` und `locales/{ar,en,de}.ftl` anlegen; `apps/ultar-pdf` ist ein gutes Vorbild.
@@ -106,5 +153,6 @@ cargo test -p ultar-camera            # Fenster mit gespielter Kamera
 [Starter](../archiv/integration/ultar-launcher.md) · [Store](../archiv/integration/ultar-store.md) ·
 [Fremd-Apps](../archiv/integration/ultar-foreign.md) · [Browser](../archiv/integration/ultar-web.md) und
 [Engine](../archiv/integration/wpe-engine.md) · [Dateien](../archiv/integration/ultar-files.md) ·
-[PDF](../archiv/integration/ultar-pdf.md) · [Telefon](../archiv/integration/ultar-phone.md) ·
+[PDF](../archiv/integration/ultar-pdf.md) · [Bilder](../archiv/integration/ultar-images.md) ·
+[Medien](../archiv/integration/ultar-media.md) · [Drucken](../archiv/integration/ultar-print.md) · [Telefon](../archiv/integration/ultar-phone.md) ·
 [Kamera](../archiv/integration/kamera-app.md)

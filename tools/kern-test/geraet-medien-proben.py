@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Prüfdateien für geraet-medien.sh (OFFEN-PLAN 9.7a, 9.12, 11.4, 11.20): ein Bild mit Text, ein Film mit Ton
-(H.264 und AAC im MP4, je Sekunde ein anderer Ton), ein Text von drei Seiten zum Drucken, ein Dokument, eine Tabelle.
+(H.264 und AAC im MP4, je Sekunde ein anderer Ton), ein Text von drei Seiten zum Drucken, je eine docx-, xlsx- und
+pptx-Datei.
 
-    python3 geraet-medien-proben.py <Ordner>      braucht Pillow, python-docx, openpyxl und ffmpeg
+    python3 geraet-medien-proben.py <Ordner>      braucht Pillow, python-docx, openpyxl, python-pptx und ffmpeg
 """
 import pathlib
 import subprocess
@@ -10,6 +11,7 @@ import sys
 
 import docx
 import openpyxl
+import pptx
 from PIL import Image, ImageDraw, ImageFont
 
 ZEILEN = ["Rechnung Nr. 4711", "Datum: 25.12.2026", "Summe: 128,50 Euro", "Vielen Dank"]
@@ -48,6 +50,10 @@ def main():
     for reihe in (["Posten", "Betrag"], ["Miete", 700], ["Strom", 85], ["Summe", "=B2+B3"]):
         blatt.append(reihe)
     mappe.save(ordner / "Ultar-Excelprobe.xlsx")
+    vortrag = pptx.Presentation()
+    folie = vortrag.slides.add_slide(vortrag.slide_layouts[0])
+    folie.shapes.title.text, folie.placeholders[1].text = "Ultar-Powerpointprobe", "Hier steht der alte Text."
+    vortrag.save(ordner / "Ultar-Powerpointprobe.pptx")
     for datei in sorted(ordner.iterdir()):
         print(f"{datei.name}: {datei.stat().st_size} Byte")
 
