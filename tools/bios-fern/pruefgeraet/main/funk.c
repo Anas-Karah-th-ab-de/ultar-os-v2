@@ -250,13 +250,19 @@ static const char *koppelart_setzen(const char *rest) {
   return war && !einschalten() ? "Funk startet nicht" : NULL;
 }
 
+// mitten in der Verbindung neu starten: der Rechner merkt es erst an der Stille; die Antwort auf den Befehl kommt noch
+static void verstummen(void *egal) {
+  vTaskDelay(pdMS_TO_TICKS(200));
+  esp_restart();
+}
+
 static const char *funk_befehl(const char *z, char *aus, size_t n) {
   const char *rest = z + strcspn(z, " ");
   while (*rest == ' ') rest++;
 #define IST(wort) (!strncmp(z, wort, sizeof wort - 1) && (!z[sizeof wort - 1] || z[sizeof wort - 1] == ' '))
   if (IST("AN")) return merken("funk", 1), einschalten() ? NULL : "Funk startet nicht";
   if (IST("AUS")) return merken("funk", 0), ausschalten(), NULL;
-  if (IST("WEG")) merken("funk", 0), esp_restart();
+  if (IST("WEG")) return merken("funk", 0), xTaskCreate(verstummen, "weg", 2048, NULL, 5, NULL), NULL;
   if (IST("STAND")) return stand(aus, n), NULL;
   if (IST("ART")) return koppelart_setzen(rest);
   if (IST("PIN")) return zahl_tippen(rest);

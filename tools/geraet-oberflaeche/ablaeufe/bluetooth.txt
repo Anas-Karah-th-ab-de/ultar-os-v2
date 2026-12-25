@@ -1,6 +1,6 @@
 # Bluetooth-Tastatur und -Maus (4.2a): dafür steht das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet) mit seinem Funk ein: eine
-# Tastatur mit Mausteil nach HOGP, die beim Koppeln die Zahl vom Bildschirm verlangt. `esp BT …` sind ihre Tasten. Der Neustart liegt zwischen
-# „tippen“ und „wieder“: am Gerät neu starten (root reboot), in der Probe-VM die Sitzung beenden und neu beginnen.
+# Tastatur mit Mausteil nach HOGP, die beim Koppeln die Zahl vom Bildschirm verlangt. `esp BT …` sind ihre Tasten (US-Belegung: kein y und z). Der Neustart liegt zwischen
+# „weg“ und „wieder“: am Gerät neu starten (root reboot), in der Probe-VM die Sitzung beenden und neu beginnen.
 == koppeln Suchen, Zahl tippen, verbunden
 anmelden
 esp U 0
@@ -12,7 +12,7 @@ warte Bluetooth-Adapter :: 20
 klick Nach Geräten suchen @664,8
 warte Ultar-Pruef-Funk :: 40
 foto gefunden
-klick Ultar-Pruef-Funk
+klick Ultar-Pruef-Funk @400,0
 warte Tippe :: 30
 foto zahl
 merke zahl Tippe (\d{6}) auf
@@ -20,4 +20,57 @@ esp BT PIN {zahl}
 warte zum Trennen klicken :: 30
 foto verbunden
 esp BT STAND
-lies
+== tippen Über Funk schreiben, zeigen, klicken
+anmelden
+app editor
+warte Neues Dokument :: 25
+esp BT K ctrl+a
+esp BT T ueber Funk getippt 4711
+warte ueber Funk getippt 4711 :: 10
+foto text
+esp BT K ctrl+a
+esp BT T Anderer Text
+warte Anderer Text :: 10
+fehlt getippt 4711
+neu
+esp BT M -4000 -4000
+esp BT M 500 500
+foto maus
+esp BT C r
+pause 1
+foto rechtsklick
+da Hintergrund ändern
+esp BT K esc
+== klick Mit einem Klick getrennt, das bleibt so; mit einem Klick wieder verbunden
+anmelden
+esp BT AN
+app settings settings://bluetooth
+warte zum Trennen klicken :: 30
+klick Ultar-Pruef-Funk @400,0
+warte zum Verbinden klicken :: 30
+pause 15
+da zum Verbinden klicken
+foto getrennt
+klick Ultar-Pruef-Funk @400,0
+warte zum Trennen klicken :: 30
+esp BT STAND
+== weg Ausgeschaltet, wieder an: verbindet sich von selbst; ohne Abschied verstummt: ebenso
+anmelden
+app settings settings://bluetooth
+warte zum Trennen klicken :: 30
+esp BT AUS
+warte zum Verbinden klicken :: 30
+foto weg
+esp BT AN
+warte zum Trennen klicken :: 60
+esp BT STAND
+esp BT WEG
+warte zum Verbinden klicken :: 40
+foto verstummt
+esp BT AN
+warte zum Trennen klicken :: 60
+app editor
+warte Neues Dokument :: 25
+esp BT T wieder da 815
+warte wieder da 815 :: 10
+foto wieder
