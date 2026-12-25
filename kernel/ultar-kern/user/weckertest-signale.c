@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,6 +15,7 @@
 #include <sys/file.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -84,4 +86,50 @@ void signals_at_look(void (*check)(const char *, int)) {
                  restart && kind == READ ? "wartet weiter und liest" : "EINTR", got == 0 ? " (hängt)" : "");
         check(t, got == c[i] && WIFEXITED(st) && WEXITSTATUS(st) == 0);
     }
+}
+
+static void *catcher(void *set) {
+    int s = 0;
+    return (void *)(long)(sigwait(set, &s) == 0 ? s : -1);
+}
+
+/* A thread takes the signals it blocks itself (sigwait and its relatives): ART, the runtime of Android apps, keeps one
+ * for it and ended at its start with "sigwait failed" (OFFEN-PLAN 3.1, 25.12.2026). */
+void signals_taken(void (*check)(const char *, int)) {
+    struct timespec now = {0, 0}, tenth = {0, 100000000}, bad = {0, 1000000000};
+    struct sigaction sa = {.sa_handler = ring, .sa_flags = SA_RESTART};
+    sigset_t set, old;
+    siginfo_t si = {0};
+    pthread_t t;
+    void *got = NULL;
+    sigemptyset(&set), sigaddset(&set, SIGQUIT), sigaddset(&set, SIGUSR1);
+    pthread_sigmask(SIG_BLOCK, &set, &old);
+    kill(getpid(), SIGUSR1);
+    check("sigwaitinfo: ein Signal, das schon wartet", sigwaitinfo(&set, &si) == SIGUSR1 && si.si_signo == SIGUSR1);
+    check("sigtimedwait ohne Wartezeit: keins da", sigtimedwait(&set, NULL, &now) == -1 && errno == EAGAIN);
+    long at = ms();
+    int r = sigtimedwait(&set, NULL, &tenth), e = errno;
+    at = ms() - at;
+    check("sigtimedwait: nach 100 ms EAGAIN", r == -1 && e == EAGAIN && at >= 95 && at < 1000);
+    r = sigtimedwait(&set, NULL, &bad) == -1 && errno == EINVAL;
+    check("sigtimedwait: falsche Zeit und Maskenlänge sind EINVAL",
+          r && syscall(SYS_rt_sigtimedwait, &set, NULL, &now, 4) == -1 && errno == EINVAL);
+    pid_t c = fork();
+    if (c == 0) usleep(300000), _exit(kill(getppid(), SIGQUIT) != 0);
+    check("sigwaitinfo: wartet auf das Signal eines anderen Prozesses", sigwaitinfo(&set, &si) == SIGQUIT);
+    waitpid(c, NULL, 0);
+    pthread_create(&t, NULL, catcher, &set);
+    usleep(200000);
+    kill(getpid(), SIGQUIT);
+    pthread_join(t, &got);
+    check("sigwait in einem Faden: das Signal an den Prozess", (long)got == SIGQUIT);
+    sigaction(SIGALRM, &sa, NULL);
+    rang = 0;
+    alarm(1);
+    r = sigwaitinfo(&set, NULL), e = errno;
+    check("sigwaitinfo: ein Handler beendet das Warten, auch mit SA_RESTART", r == -1 && e == EINTR && rang == 1);
+    alarm(0);
+    /* (what still waits after a failure must not end the test) */
+    signal(SIGQUIT, SIG_IGN), signal(SIGUSR1, SIG_IGN);
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
 }

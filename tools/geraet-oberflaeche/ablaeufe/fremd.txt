@@ -42,7 +42,8 @@ root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log &&
 root for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done
 root? GERAET-BAUSTEINE: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
 foto danach
-== 3.1a Eigene Prüfapp einbauen und starten, drei Fragen am Bildschirm, ihr Fenster, ihre Mitteilung
+== 3.1a Eigene Prüfapp einbauen und starten, vier Fragen am Bildschirm, ihr Fenster, ihre Mitteilung
+# Der erste Start übersetzt das Startabbild der Laufzeit: in der Probe-VM eine gute halbe Minute bis zum Fenster.
 root rm -f /data/geraet-fremd/ein.log; setsid sh /data/geraet-fremd/geraet-einbau.sh /data/geraet-fremd/asktest.apk > /data/geraet-fremd/ein.log 2>&1 < /dev/null &
 root? wartet auf das Kennwort :: for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 warte Kennwort von
@@ -51,20 +52,22 @@ kennwort
 root? GERAET-EINBAU: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 merke app (foreign\.apk-\S+) :: ulaunch list
 app {app}
-warte Einmal erlauben :: 400
+warte Benachrichtigungen verwenden :: 400
 foto frage
 klick =Einmal erlauben
-pause 2
-warte Einmal erlauben :: 60
-foto frage-2
+warte die Kamera verwenden :: 60
 klick =Einmal erlauben
-pause 2
-warte Einmal erlauben :: 60
-foto frage-3
+warte Telefon verwenden :: 60
 klick =Einmal erlauben
-warte Ultar Asktest :: 60
+warte das Mikrofon verwenden :: 60
+foto frage-4
+klick =Einmal erlauben
+weg Einmal erlauben
+warte Ultar Asktest
 foto fenster
 root? GERAET-FREMD: ALLES OK :: sh /data/geraet-fremd/geraet-fremd.sh
+# was das System der App geantwortet hat (0 = erlaubt; SMS gibt es nicht: -1), Mitteilung und Aufnahme hinter sich
+root? ^end ok :: for i in $(seq 30); do f=$(find /data/ultar/appdata/{app} -name asktest.txt | head -n 1); [ -n "$f" ] && grep -q '^end ok' "$f" && break; sleep 2; done; cat "$f"
 # die Mitteilung der App in der Liste hinter der Uhr
 tippe 0.967 0.975
 warte Ultar test
@@ -75,6 +78,8 @@ oeffne settings://foreign
 warte Installierte Apps
 foto seite
 klick Asktest
+warte Alle Apps aus anderen Systemen
+rolle 0.65 0.6 40
 warte App entfernen
 klick =App entfernen
 warte App entfernen?

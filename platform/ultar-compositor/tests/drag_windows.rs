@@ -31,10 +31,15 @@ struct Two {
 }
 
 fn two() -> Two {
+    two_with(Peer::hello_as)
+}
+
+/// As [`two`]; B greets with `hello_b`.
+fn two_with(hello_b: fn(&mut Compositor, u32) -> Peer) -> Two {
     let mut comp = compositor(test_config(), &[(1280, 800)]);
     // two apps: each has a user id of its own
     let mut a = Peer::hello_as(&mut comp, 20_001);
-    let mut b = Peer::hello_as(&mut comp, 20_002);
+    let mut b = hello_b(&mut comp, 20_002);
     a.window(&mut comp, S.0, 0xff0000);
     person_asks(&mut comp);
     b.window(&mut comp, S.0, 0x0000ff);
@@ -283,6 +288,19 @@ fn a_window_that_does_not_know_of_drags_is_still_offered_the_drop() {
     primary(&mut t.comp, false);
     let (_, b) = t.hear();
     assert!(b.iter().any(|e| matches!(e, Event::DropOffer { .. })));
+}
+
+/// An app from before the drags: its library ends at an event it does not know.
+#[test]
+fn an_app_from_before_the_drags_hears_only_the_drop() {
+    let mut t = two_with(Peer::hello_older);
+    t.start();
+    t.over_b();
+    let (_, mut b) = t.hear();
+    primary(&mut t.comp, false);
+    b.extend(t.hear().1);
+    assert!(b.iter().any(|e| matches!(e, Event::DropOffer { .. })));
+    assert!(!b.iter().any(|e| matches!(e, Event::Drag(_))), "{b:?}");
 }
 
 #[test]
