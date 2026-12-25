@@ -493,7 +493,7 @@ jobs:
           # Every folder of catalogs of the system: a key missing in one language fails, and so does a German text
           # that says "Sie" (the system says "du", docs/ENTWICKLUNG.md).
           rc=0
-          for ar in $(git ls-files 'apps/*/ar.ftl' 'platform/*/ar.ftl' 'system/*/ar.ftl'); do
+          for ar in $(git ls-files '*/ar.ftl'); do
             echo "${ar%/ar.ftl}"
             cargo run --quiet --locked -p ultar-i18n --bin ultar-i18n-check -- "${ar%/ar.ftl}" || rc=1
           done
