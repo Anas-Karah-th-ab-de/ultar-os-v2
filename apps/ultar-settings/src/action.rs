@@ -271,6 +271,8 @@ pub enum Act {
     MeshDevice(usize),
     /// Type the code of the nearby device with this index.
     MeshNearPair(usize),
+    /// Unpair the n-th refused device (it has no page of its own).
+    MeshForget(usize),
     /// Back from a device's page.
     MeshBack,
     /// The right with this index ([`crate::state::mesh::GRANTS`]).
@@ -440,7 +442,7 @@ impl Act {
             Act::MeshNearPair(_) => "mesh.near.pair",
             Act::MeshBack => "mesh.back",
             Act::MeshGrant(_) => "mesh.right",
-            Act::MeshUnpair => "mesh.unpair",
+            Act::MeshUnpair | Act::MeshForget(_) => "mesh.unpair",
             Act::MeshScan => "mesh.pair.scan",
             Act::ForeignApp(_) => "foreign.app",
             Act::ForeignBack => "foreign.back",
