@@ -10660,6 +10660,7 @@ dependencies = [
 name = "ultar-shell-host"
 version = "0.9.10"
 dependencies = [
+ "ultar-bus",
  "ultar-i18n",
  "ultar-surface",
  "ultar-ui",

@@ -27,10 +27,21 @@ fn only_the_lock_screen_says_whether_the_session_is_locked() {
     for follower in ["system.agentd", "system.voiced"] {
         assert!(policy.may_subscribe(&id(follower), &pattern), "{follower}");
     }
-    // whose notes, flows and settings count is told by the session service alone (5.3a)
+    // whose notes, words, flows and settings count is told by the session service alone (5.3a,
+    // 1.6), whose values the settings are by the settings service
+    for (told, by) in [
+        ("session.state", "system.sessiond"),
+        ("settings.person", "system.settingsd"),
+    ] {
+        let person = Pattern::parse(told).unwrap();
+        assert!(policy.may_subscribe(&id("system.agentd"), &person), "{told}");
+        assert!(policy.may_publish(&id(by), told), "{told}");
+        for other in ["system.agentd", "system.voiced", "system.shell"] {
+            assert!(!policy.may_publish(&id(other), told), "{other} {told}");
+        }
+    }
     let person = Pattern::parse("session.state").unwrap();
-    assert!(policy.may_subscribe(&id("system.agentd"), &person));
-    assert!(!policy.may_publish(&id("system.agentd"), "session.state"));
+    assert!(policy.may_subscribe(&id("system.voiced"), &person));
     // the mesh asks the helper (as a request from outside, see ultar-agentd), never as the lock
     let mesh = id("system.mesh");
     assert!(policy.may_call(&mesh, "agent", "ask"));

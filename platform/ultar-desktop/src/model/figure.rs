@@ -3,7 +3,6 @@
 //! Arabic, bottom right otherwise, as the helper's cards – until the person drags it
 //! elsewhere; how it looks says how the helper is.
 
-use super::helper::{Helper, Live};
 use super::Desktop;
 use std::path::Path;
 pub use ultar_shell_host::helper::{moved, place, Panels, INSET};
@@ -15,33 +14,16 @@ pub fn shown(d: &Desktop) -> bool {
     d.overview.sources.helper
         && !d.overview.helper.figure.hidden
         && d.open != super::Open::Helper
-        && thinks(&d.overview.helper)
-}
-
-/// The helper can do more than its fixed commands – a model on this device, on a paired one or
-/// in the internet – or a request of the person runs. Without a model the figure stays away:
-/// it promised a helper that was not there (DEMO-1, G1 20.12.2026); the sheet still opens from
-/// the bar and says how to get a model.
-fn thinks(helper: &Helper) -> bool {
-    use ultar_bus::messages::agent::Brain;
-    matches!(
-        helper.brain,
-        Some(Brain::Local | Brain::Mesh(_) | Brain::Cloud)
-    ) || helper.turns.last().and_then(Helper::live).is_some()
+        && d.overview.helper.turns.thinks(d.overview.helper.brain.as_ref())
 }
 
 /// How the helper is, as the figure shows it.
 pub fn mood(d: &Desktop) -> FigureMood {
-    let helper: &Helper = &d.overview.helper;
     if !d.overview.sources.helper {
         return FigureMood::Off;
     }
-    match helper.turns.last().and_then(Helper::live) {
-        Some(Live::Waiting(_)) => FigureMood::Waiting,
-        Some(Live::Running) => FigureMood::Working,
-        None if helper.incognito => FigureMood::Incognito,
-        None => FigureMood::Rest,
-    }
+    let helper = &d.overview.helper;
+    helper.turns.mood(helper.incognito)
 }
 
 /// The person's file beside the shell.

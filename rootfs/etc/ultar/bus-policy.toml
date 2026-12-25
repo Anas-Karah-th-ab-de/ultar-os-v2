@@ -718,7 +718,8 @@ subscribe = ["shell.ask_about"]
 identity  = "system.llmcloud"
 register  = ["llmcloud"]
 publish   = ["llmcloud.state"]
-subscribe = ["account.features"]
+# session.state: whose key it is – it is paid by the person who entered it, and thinks for nobody else
+subscribe = ["account.features", "session.state"]
 call      = ["account.helper_ticket"]
 
 [[rule]]
@@ -738,8 +739,9 @@ subscribe = ["llmcloud.state", "agent.state"]
 identity  = "system.agentd"
 register  = ["agent"]
 publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-# session.state: whose notes, flows and settings count (the person in front, OFFEN-PLAN 5.3a)
-subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "session.state",
+# session.state: whose notes, flows and settings count (the person in front, OFFEN-PLAN 5.3a);
+# settings.person: whose values the settings are – what the person before allowed counts for nobody else
+subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "settings.person", "session.state",
              "net.state", "bluetooth.state", "audio.state", "power.state", "power.actions"]
 call      = ["capture.text", "capture.look", "capture.focus", "capture.tree", "capture.at", "capture.region", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
              "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.complete_stream", "llm.see", "llm.cancel", "llmcloud.complete",
@@ -1038,9 +1040,11 @@ publish  = ["folders.added"]
 identity = "app.settings"
 call     = ["folders.watch", "folders.unwatch"]
 
+# session.state: whose voice control it is – the trained words and the switch are the person's own
+# (OFFEN-PLAN 1.6).
 [[rule]]
 identity  = "system.voiced"
-subscribe = ["lock.state"]
+subscribe = ["lock.state", "session.state"]
 
 # Taking back what the helper changed for one request (SECURITY-AUDIT S-13, `agent.undo`): only
 # the person's own surfaces – the shell (the "Undo" of a card) and Settings (the list of what
