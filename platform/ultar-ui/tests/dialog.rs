@@ -300,7 +300,9 @@ fn a_dialog_that_asks_for_a_text_starts_in_its_first_field() {
         let dialog = ui.add(root, dialog).unwrap();
         let fields = [Label::data("Name"), Label::key("demo.password")]
             .map(|label| ui.add(dialog, TextField::new(label)).unwrap());
-        let cancel = ui.add(dialog, Button::new(Label::key("demo.cancel"))).unwrap();
+        let cancel = ui
+            .add(dialog, Button::new(Label::key("demo.cancel")))
+            .unwrap();
         let ok = Button::new(Label::key("demo.save")).variant(button);
         let ok = ui.add(dialog, ok).unwrap();
         ui.set_default_action(dialog, Some(ok)).unwrap();
@@ -314,7 +316,12 @@ fn a_dialog_that_asks_for_a_text_starts_in_its_first_field() {
         let entered = acts(&key(&mut ui, Key::Enter));
         ui.close_dialog(dialog).unwrap();
         let entered = entered.contains(&(ok, ActionKind::Activated));
-        (first == Some(fields[0]), typed, first == Some(cancel), entered)
+        (
+            first == Some(fields[0]),
+            typed,
+            first == Some(cancel),
+            entered,
+        )
     };
     let title = || Label::key("demo.dialog.title");
     let (field, typed, _, entered) = ask(Dialog::new(title()), ButtonVariant::Primary);

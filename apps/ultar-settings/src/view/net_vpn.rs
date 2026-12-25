@@ -110,7 +110,8 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         .icon(IconId::Plus)
         .variant(ButtonVariant::Primary);
     let add = cx.act(header, add, Act::Net(NetAct::VpnImport))?;
-    cx.ui.set_disabled(add, vpn.profiles.len() >= MAX_PROFILES)?;
+    cx.ui
+        .set_disabled(add, vpn.profiles.len() >= MAX_PROFILES)?;
     if vpn.profiles.is_empty() {
         let none = Row::new(k("app.settings.net.vpn.none"));
         let none = none.sublabel(k("app.settings.net.vpn.none.sub"));

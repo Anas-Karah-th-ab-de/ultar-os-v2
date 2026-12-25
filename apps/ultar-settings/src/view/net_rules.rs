@@ -24,15 +24,15 @@ pub const ROLES: [NetworkRole; 4] = [
 ];
 
 /// Whom it can belong to, in the order offered.
-pub const TRUSTS: [NetworkTrust; 3] = [
-    NetworkTrust::Auto,
-    NetworkTrust::Home,
-    NetworkTrust::Public,
-];
+pub const TRUSTS: [NetworkTrust; 3] =
+    [NetworkTrust::Auto, NetworkTrust::Home, NetworkTrust::Public];
 
 const fn role_key(role: NetworkRole) -> (&'static str, &'static str) {
     match role {
-        NetworkRole::Auto => ("app.settings.net.role.auto", "app.settings.net.role.auto.sub"),
+        NetworkRole::Auto => (
+            "app.settings.net.role.auto",
+            "app.settings.net.role.auto.sub",
+        ),
         NetworkRole::Internet => (
             "app.settings.net.role.internet",
             "app.settings.net.role.internet.sub",
@@ -50,8 +50,14 @@ const fn role_key(role: NetworkRole) -> (&'static str, &'static str) {
 
 const fn trust_key(trust: NetworkTrust) -> (&'static str, &'static str) {
     match trust {
-        NetworkTrust::Auto => ("app.settings.net.trust.auto", "app.settings.net.trust.auto.sub"),
-        NetworkTrust::Home => ("app.settings.net.trust.home", "app.settings.net.trust.home.sub"),
+        NetworkTrust::Auto => (
+            "app.settings.net.trust.auto",
+            "app.settings.net.trust.auto.sub",
+        ),
+        NetworkTrust::Home => (
+            "app.settings.net.trust.home",
+            "app.settings.net.trust.home.sub",
+        ),
         NetworkTrust::Public => (
             "app.settings.net.trust.public",
             "app.settings.net.trust.public.sub",
@@ -66,9 +72,7 @@ pub(crate) fn name(network: &NetworkId) -> Label {
             let ssid = ultar_netui::wifi::shown_name(ssid);
             Label::key_with("app.settings.net.name.wifi", &[("name", &ssid)])
         }
-        NetworkId::Wired(card) => {
-            Label::key_with("app.settings.net.name.cable", &[("name", card)])
-        }
+        NetworkId::Wired(card) => Label::key_with("app.settings.net.name.cable", &[("name", card)]),
         NetworkId::Vpn => k("app.settings.net.name.vpn"),
     }
 }
@@ -177,10 +181,22 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     if *network != NetworkId::Vpn {
         let role = ROLES.iter().position(|r| *r == rule.role).unwrap_or(0);
         let roles = ROLES.iter().map(|r| role_key(*r)).collect();
-        choice(cx, card, ("app.settings.net.role", NetAct::Role), roles, role)?;
+        choice(
+            cx,
+            card,
+            ("app.settings.net.role", NetAct::Role),
+            roles,
+            role,
+        )?;
         let trust = TRUSTS.iter().position(|t| *t == rule.trust).unwrap_or(0);
         let trusts = TRUSTS.iter().map(|t| trust_key(*t)).collect();
-        choice(cx, card, ("app.settings.net.trust", NetAct::Trust), trusts, trust)?;
+        choice(
+            cx,
+            card,
+            ("app.settings.net.trust", NetAct::Trust),
+            trusts,
+            trust,
+        )?;
         let metered = k("app.settings.net.rule.metered");
         let row = Row::new(metered.clone()).sublabel(k("app.settings.net.rule.metered.sub"));
         let row = cx.ui.add(card, row)?;

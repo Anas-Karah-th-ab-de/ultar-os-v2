@@ -137,14 +137,23 @@ fn an_earlier_copy_is_chosen_and_pasted_where_the_person_types() {
                 character,
                 serial,
                 ..
-            } => Some((code, state, modifiers.has(Modifiers::CTRL), character, serial)),
+            } => Some((
+                code,
+                state,
+                modifiers.has(Modifiers::CTRL),
+                character,
+                serial,
+            )),
             _ => None,
         })
         .collect();
     let shape: Vec<_> = keys.iter().map(|k| (k.0, k.1, k.2, k.3)).collect();
     let v = u32::from('v');
     let down = [(29, 1, true, 0), (47, 1, true, v)];
-    assert_eq!(shape, [down, [(47, 0, true, 0), (29, 0, false, 0)]].concat());
+    assert_eq!(
+        shape,
+        [down, [(47, 0, true, 0), (29, 0, false, 0)]].concat()
+    );
     // the app pastes for this press, and the shell is asked for the text
     app.send(&Request::ReadSelection {
         serial: keys[1].4,

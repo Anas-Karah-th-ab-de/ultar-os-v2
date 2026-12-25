@@ -210,11 +210,7 @@ pub fn app_ok(c: &mut Ctl<'_>, n: usize) -> Outcome {
 }
 
 /// The answer of Files for a file of the sign-in or a tunnel.
-pub(super) fn picked(
-    state: &mut State,
-    ports: &mut Ports,
-    answers: &[Picked],
-) -> Option<Outcome> {
+pub(super) fn picked(state: &mut State, ports: &mut Ports, answers: &[Picked]) -> Option<Outcome> {
     let more = &mut state.status.lines.more;
     let ticket = more.picking.as_ref().map(|(ticket, _)| ticket.clone())?;
     let answer = answers.iter().find(|a| a.ticket == ticket)?;

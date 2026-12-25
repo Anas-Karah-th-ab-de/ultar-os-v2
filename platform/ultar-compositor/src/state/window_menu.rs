@@ -45,7 +45,11 @@ impl State {
         let Some(w) = window.filter(|w| !w.secure && !phone && !shells.is_empty()) else {
             return false;
         };
-        let start = if self.rtl() { w.frame.max_x() } else { w.frame.x };
+        let start = if self.rtl() {
+            w.frame.max_x()
+        } else {
+            w.frame.x
+        };
         let (x, y) = match at {
             Some((x, y)) => (x as i32, y as i32),
             None => (start, w.frame.y + TITLEBAR),
@@ -60,9 +64,7 @@ impl State {
     /// Where a window that is raised goes: below those that stay on top.
     pub(super) fn stack_end(&self, on_top: bool) -> usize {
         let first = self.windows.iter().position(|w| w.place.on_top);
-        first
-            .filter(|_| !on_top)
-            .unwrap_or(self.windows.len())
+        first.filter(|_| !on_top).unwrap_or(self.windows.len())
     }
 
     /// The window is the uppermost of its kind.

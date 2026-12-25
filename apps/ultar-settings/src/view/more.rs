@@ -131,7 +131,9 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         for (p, (permission, granted)) in app.permissions.iter().enumerate() {
             shown += 1;
             let networks = super::net_apps::offered(cx.state, app, &app.permissions[p]);
-            let only = networks.as_ref().and_then(|n| super::net_apps::line(n, cx.tr));
+            let only = networks
+                .as_ref()
+                .and_then(|n| super::net_apps::line(n, cx.tr));
             let what = only.unwrap_or_else(|| names::permission(cx.tr, permission));
             let mut row = Row::new(names::app(cx.tr, &app.id)).sublabel(what);
             if shown == rows {
@@ -149,7 +151,8 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             let name = Label::key_with("app.settings.apps.permission.name", &args);
             let switch = cx.act(row, Switch::new(name, *granted), Act::AppRevoke(a, p))?;
             // switched on, the launcher asks in the system dialog; meanwhile the switch waits
-            cx.ui.set_disabled(switch, more.apps_view.asking.is_some())?;
+            cx.ui
+                .set_disabled(switch, more.apps_view.asking.is_some())?;
         }
     }
     Ok(())

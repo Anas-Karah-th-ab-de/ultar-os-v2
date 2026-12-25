@@ -5,9 +5,7 @@
 use super::{Effect, Outcome, Shell};
 use crate::model::Open;
 use crate::view::overview::MAX_WORKSPACES;
-use ultar_surface::proto::{
-    OutputInfo, ShellWindow, WindowAction, WindowState, ALL_WORKSPACES,
-};
+use ultar_surface::proto::{OutputInfo, ShellWindow, WindowAction, WindowState, ALL_WORKSPACES};
 use ultar_ui::geom::{Point, Rect};
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
@@ -114,7 +112,10 @@ fn displays(s: &Shell, w: &ShellWindow) -> Menu {
             "desk.win.display"
         };
         let label = Label::key_with(key, &[("n", &n)]);
-        only(MenuItem::new(DISPLAY_BASE + i as u32, label), o.id != w.output)
+        only(
+            MenuItem::new(DISPLAY_BASE + i as u32, label),
+            o.id != w.output,
+        )
     };
     Menu::new(s.d.outputs.iter().enumerate().map(line).collect())
 }
@@ -163,9 +164,7 @@ fn place(o: &OutputInfo) -> Rect {
 /// The display a point of the desktop lies on, and the main one: their places.
 pub(super) fn display_at(outputs: &[OutputInfo], at: Point) -> Option<(Rect, Rect)> {
     let main = outputs.iter().find(|o| o.primary).or(outputs.first())?;
-    let holds = |r: &Rect| {
-        (r.x..r.x + r.w).contains(&at.x) && (r.y..r.y + r.h).contains(&at.y)
-    };
+    let holds = |r: &Rect| (r.x..r.x + r.w).contains(&at.x) && (r.y..r.y + r.h).contains(&at.y);
     let here = outputs.iter().map(place).find(holds);
     Some((here.unwrap_or(place(main)), place(main)))
 }

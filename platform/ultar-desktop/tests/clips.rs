@@ -83,7 +83,10 @@ fn an_entry_is_pinned_forgotten_and_the_rest_cleared() {
     assert_eq!(h.take(), [Effect::KeepClips]);
     let page = said(&mut h);
     assert!(page.contains("„eins“ lösen"), "{page}");
-    assert!(page.find("eins") < page.find("drei"), "pinned first: {page}");
+    assert!(
+        page.find("eins") < page.find("drei"),
+        "pinned first: {page}"
+    );
     // Delete forgets the entry that has the keys, its button too
     let popup = &mut h.popup.as_mut().unwrap().view;
     let node = popup.node(&Target::Clip(2)).unwrap();
@@ -125,8 +128,16 @@ fn the_sheet_looks_as_designed() {
     for (lang, theme) in VARIANTS {
         let mut h = Harness::new(lang, theme);
         let words = match lang {
-            Lang::Ar => ["البوابة 14، الصعود 9:30", "info@example.org", "شارع الزيتون 12"],
-            _ => ["Gate 14, boarding at 9:30", "info@example.org", "12 Olive Street"],
+            Lang::Ar => [
+                "البوابة 14، الصعود 9:30",
+                "info@example.org",
+                "شارع الزيتون 12",
+            ],
+            _ => [
+                "Gate 14, boarding at 9:30",
+                "info@example.org",
+                "12 Olive Street",
+            ],
         };
         for s in words {
             copied(&mut h, text(s));
