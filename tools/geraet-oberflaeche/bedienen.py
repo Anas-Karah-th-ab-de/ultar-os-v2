@@ -242,8 +242,16 @@ def frage(r, taste="enter"):
         if steht(tesseract_zeilen(foto(None)), *BLATT): break
         bef("taste super+h"); time.sleep(1.5)
     else: raise Fehler("das Blatt des Helfers geht nicht auf")
-    bef("text " + t); time.sleep(0.3); bef("taste " + taste); time.sleep(2.5)
+    ruhig(); bef("taste strg+a"); bef("text " + t); time.sleep(0.3); bef("taste " + taste); time.sleep(2.5)
     return fertig(s or 900)
+def ruhig(s=900):   # arbeitet er noch an der vorigen Frage, nimmt das Blatt keine neue an: „Senden“ ist so lange nicht golden
+    t = time.time()
+    while time.time() - t < s:
+        png = foto(None); zl = tesseract_zeilen(png); kn, _ = golden(png)
+        if steht(zl, *FRAGT): bef("taste esc")   # eine Frage des Systems, die zur vorigen gehört
+        elif any(a < f[0] < c and b < f[1] < d for f in suche("Senden", zl) for a, b, c, d in kn): return
+        time.sleep(1)
+    raise Fehler("der Helfer arbeitet noch an der vorigen Frage")
 def verlauf():   # sein Protokoll seit der letzten Frage und der jüngste Eintrag seines Verlaufs
     o = root("ulog query --service system.agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-; echo; echo =VERLAUF=; "
              "cat \"$(ls -t /data/ultar/agentd/people/*/activity.json | head -n 1)\"")[1]

@@ -18,7 +18,7 @@ const LOOK: Duration = Duration::from_millis(250);
 pub(crate) struct Leave {
     /// Somebody asked for it.
     pub(crate) requested: bool,
-    /// Steps taken: 0 `SIGTERM`, 1 end the cell, 2 hard end.
+    /// Steps taken: 0 `SIGTERM`, 1 end the cell, 2 hard end, 3 given up.
     pub(crate) step: u8,
     /// Until then a cell that saves is waited for.
     at_most: Option<Instant>,
@@ -78,26 +78,29 @@ impl Instance {
         more
     }
 
+    /// Whether the launcher waits for it before it ends itself: not for one that even the hard
+    /// end did not end (it hangs in the kernel) – the device goes off without it.
+    pub(crate) fn holds_up(&self) -> bool {
+        self.state.is_active() && self.leave.step < 3
+    }
+
     /// The next step of a stop whose deadline passed: end the cell, then
-    /// end stage 1. At the hard end it returns the role's memory group,
-    /// which the caller empties once it let go of the launcher's lock
-    /// ([`crate::cleanup::end_group`] waits; review R2-3).
+    /// end stage 1, then give it up. At the hard end it returns the role's
+    /// memory group, which the caller empties once it let go of the launcher's
+    /// lock ([`crate::cleanup::end_group`] waits; review R2-3).
     pub(crate) fn escalate(&mut self, grace: Duration, now: Instant) -> Option<PathBuf> {
         self.nap.rouse(now);
-        if self.leave.step == 0 {
-            self.leave.step = 1;
-            self.deadline = Some(now + grace);
-            if self.helper != 0 {
-                let _ = send_signal(self.helper, StopSignal::KillRequest);
-            }
-            return None;
-        }
-        self.leave.step = 2;
-        self.deadline = None;
+        self.leave.step = self.leave.step.saturating_add(1);
+        self.deadline = (self.leave.step < 3).then_some(now + grace);
+        let signal = match self.leave.step {
+            1 => StopSignal::KillRequest,
+            2 => StopSignal::Kill,
+            _ => return None,
+        };
         if self.helper != 0 {
-            let _ = send_signal(self.helper, StopSignal::Kill);
+            let _ = send_signal(self.helper, signal);
         }
-        self.group.clone()
+        self.group.clone().filter(|_| self.leave.step == 2)
     }
 }
 
@@ -129,6 +132,21 @@ mod tests {
         // and once the cell is being ended nothing counts any more
         assert_eq!(cell.escalate(GRACE, now + GRACE), None);
         assert!(!cell.is_waited_for() && !cell.waits(over, || true));
+    }
+
+    #[test]
+    fn a_cell_that_nothing_ends_does_not_hold_the_launcher_up() {
+        let (mut cell, now) = asked_to_end(false);
+        cell.group = Some(PathBuf::from("/group"));
+        let steps = [(1, false), (2, true), (3, false)];
+        for (step, hard_end) in steps {
+            assert!(cell.holds_up());
+            let group = cell.escalate(GRACE, now + step * GRACE);
+            assert_eq!(group.is_some(), hard_end, "step {step}");
+            let next = (step < 3).then(|| now + (step + 1) * GRACE);
+            assert_eq!(cell.deadline, next);
+        }
+        assert!(!cell.holds_up() && cell.state.is_active());
     }
 
     #[test]

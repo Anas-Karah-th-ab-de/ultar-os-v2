@@ -6,6 +6,7 @@ use crate::service::Ports;
 use crate::state::{PendingPick, State};
 use crate::view::panel::{is_place_format, LIST_SEPARATOR};
 use ultar_bus::messages::agent::ACT_KEY;
+use ultar_bus::messages::docsign::PROVIDER_SETTING;
 use ultar_bus::messages::filepick::{Picked, Purpose};
 use ultar_bus::messages::settings::{ItemKind, SettingValue};
 use ultar_ui::event::ActionKind;
@@ -93,8 +94,8 @@ fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcom
 
 /// After a row was stored: the panels read again; the developer option "show planned
 /// settings" shows or hides the planned rows at once. A switch changes in place; the page is
-/// built again only where it says the same a second time: "what the helper may do" above the
-/// rows of Assistant.
+/// built again only where it says more of the value: "what the helper may do" above the rows of
+/// Assistant, the warning below a provider of time stamps without TLS.
 fn stored(c: &mut Ctl<'_>, key: &str, out: Outcome) -> Outcome {
     if out.toast.is_some() {
         return out;
@@ -108,7 +109,7 @@ fn stored(c: &mut Ctl<'_>, key: &str, out: Outcome) -> Outcome {
         };
     }
     Outcome {
-        rebuild: out.rebuild || key == ACT_KEY,
+        rebuild: out.rebuild || key == ACT_KEY || key == PROVIDER_SETTING,
         ..out
     }
 }

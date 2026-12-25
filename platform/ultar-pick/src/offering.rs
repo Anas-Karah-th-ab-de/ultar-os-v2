@@ -14,10 +14,15 @@ use ultar_bus::{BusError, Client, ErrorCode};
 /// window's thread).
 const OFFER_TIME: Duration = Duration::from_millis(300);
 /// How long a document must not have changed before it is offered as a draft: typing does not
-/// write the whole document again with every key.
+/// write the whole document again with every key. So long for a large one; one that is written
+/// quickly goes after [`DRAFT_SOON`].
 pub const DRAFT_REST: Duration = Duration::from_millis(1500);
+/// The shortest rest: who types and goes on elsewhere at once takes the last word along.
+pub const DRAFT_SOON: Duration = Duration::from_millis(400);
+/// The rest is so many times what the last draft took of the window's time.
+const REST_PER_WORK: u32 = 20;
 /// How often in a row a launcher that does not answer in [`OFFER_TIME`] (a busy device) is asked
-/// again, first after [`DRAFT_REST`], then after twice as long as the time before.
+/// again, each time after twice as long as the time before.
 const MOST_LATE: u32 = 6;
 /// The bus identity of the service that sends files to the person's devices.
 pub const SENDER: &str = "system.mesh";
@@ -124,18 +129,20 @@ pub struct Offering {
     id: Option<String>,
     /// The document the offer is of.
     document: Option<String>,
-    /// The change that shall be offered once it stood for [`DRAFT_REST`], and since when.
+    /// The change that shall be offered once it stood for a while, and since when.
     waits: Option<(u64, Duration)>,
     /// How often in a row the launcher did not answer in time.
     late: u32,
     /// Not before then is it asked again about a saved file.
     again: Option<Instant>,
+    /// How long the last draft took.
+    work: Duration,
 }
 
 impl Offering {
     /// How long to wait before the launcher is asked (again).
     fn rest(&self) -> Duration {
-        DRAFT_REST * (1 << self.late)
+        (self.work * REST_PER_WORK).clamp(DRAFT_SOON, DRAFT_REST) * (1 << self.late)
     }
 
     /// The offer's id for the file the app shows now. `shown` names that file for the app
@@ -187,8 +194,9 @@ impl Offering {
     /// it lives in (as in [`Offering::id`]; `None`: it was never saved), `change` differs after
     /// every change (counted from [`first_change`]), `now` is any clock that runs on, `content`
     /// gives the name the file shall get and what a save would write. Offered once nothing
-    /// changed for [`DRAFT_REST`]; until then, and when no draft can be made of it, what was
-    /// offered of this document before stands – the saved file, or an older draft.
+    /// changed for a while ([`DRAFT_SOON`] to [`DRAFT_REST`]); until then, and when no draft can
+    /// be made of it, what was offered of this document before stands – the saved file, or an
+    /// older draft.
     pub fn draft(
         &mut self,
         bus: &Client,
@@ -217,7 +225,9 @@ impl Offering {
         };
         self.waits = Some((change, since));
         if now.saturating_sub(since) >= self.rest() {
+            let begun = Instant::now();
             let made = content().map(|(name, bytes)| drafted(bus, &name, &bytes));
+            self.work = begun.elapsed();
             if matches!(made, Some(Offered::Late)) && self.late < MOST_LATE {
                 self.waits = Some((change, now));
                 self.late += 1;

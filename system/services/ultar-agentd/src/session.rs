@@ -220,6 +220,16 @@ fn show_words(answer: &str, toolbox: &dyn Toolbox, limits: &Limits) {
     }
 }
 
+/// The start of the work on `request`; a note that may answer it is pointed to, never told.
+fn begin(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> crate::workshop::Work {
+    let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
+    let open = tools::find("recall").is_some_and(|t| limits.closes(t).is_none());
+    if open && toolbox.may_recall(request) {
+        work.add(planner::KEPT);
+    }
+    work
+}
+
 /// Lets a model work on the request; `None` when the model did not keep to the form, also after
 /// one more try (the caller falls back to the smallest help).
 pub(crate) fn with_model(
@@ -228,7 +238,7 @@ pub(crate) fn with_model(
     toolbox: &dyn Toolbox,
     limits: &Limits,
 ) -> Option<(Text, Vec<Step>)> {
-    let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
+    let mut work = begin(request, toolbox, limits);
     let mut turn = Turn::new(limits);
     let mut taken = 0;
     // an answer the planner sent back once
@@ -432,6 +442,14 @@ impl Turn {
         });
         if let Some((_, result)) = again {
             return self.asked_again(&call, result, limits, work);
+        }
+        // the person is not asked a second time for what they agreed to and what is done
+        if self.planner.done_before(&call) {
+            let Some(done) = self.planner.remind() else {
+                return Some(says(outcome_key(StepOutcome::Done)));
+            };
+            work.add(done);
+            return None;
         }
         let mut result = run(&call, toolbox, limits, &mut self.steps);
         let outcome = result.0;

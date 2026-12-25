@@ -191,7 +191,12 @@ fn a_mark_nobody_sees_is_seen_in_a_name() {
     // the rest of the name would stand in a line of its own
     assert_eq!(plain_name("Bild.jpg\n.exe"), "Bild.jpg\u{FFFD}.exe");
     // a name without them is the same, with the joiners of Persian and of an emoji in it
-    for name in ["صورة 1.jpg", "می\u{200C}خواهم.txt", "👩\u{200D}💻.png", "a – b.txt"] {
+    for name in [
+        "صورة 1.jpg",
+        "می\u{200C}خواهم.txt",
+        "👩\u{200D}💻.png",
+        "a – b.txt",
+    ] {
         assert!(matches!(plain_name(name), std::borrow::Cow::Borrowed(n) if n == name));
     }
 }

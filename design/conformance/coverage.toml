@@ -3465,3 +3465,84 @@ boards = "SheetLosses:1, SheetLossesPhone:1"
 note = "Cmd::Losses"
 
 # medien-w4: Ende
+
+# browser-w4: Anfang (Tafeln design/entwuerfe/ober_apps.py)
+
+[action."browser.settings.search"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_settings) + app/overlay.rs"
+test = "apps/ultar-web/tests/protection.rs (search_engine_and_tor_are_kept)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.settings.protection"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/protection.rs (add_switch) + app/overlay.rs"
+test = "apps/ultar-web/tests/protection.rs, apps/ultar-web/tests/clicks.rs (menu_settings_and_shortcuts)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4; locked without a filter list, as the engine says it (engine::Filter)"
+
+[action."browser.settings.tor"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_settings) + app/overlay.rs"
+test = "apps/ultar-web/tests/protection.rs (search_engine_and_tor_are_kept)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.settings.clear"]
+status = "ok"
+impl = "apps/ultar-web/src/app/places.rs (clear_history)"
+test = "apps/ultar-web/tests/clicks.rs (the_history_outlives_the_window_and_settings_clear_it)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.settings.close"]
+status = "ok"
+impl = "apps/ultar-web/src/app/overlay.rs (settings_action)"
+test = "apps/ultar-web/tests/protection.rs"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.local.open"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/home.rs (open_refused)"
+test = "apps/ultar-web/tests/local.rs"
+boards = "BrowserLocalAsk:1, BrowserLocalOffer:1"
+note = "Entwurf Welle 4; the person is asked in the system dialog, once per address"
+
+[action."browser.local.outside"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/home.rs (open_refused)"
+test = "apps/ultar-web/tests/local.rs (a_page_at_home_that_leads_out_of_it_is_stopped_and_can_go_on_apart)"
+boards = "BrowserLocalOutside:1"
+note = "Entwurf Welle 4"
+
+[action."browser.local.keep"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/home.rs (keep_home)"
+test = "apps/ultar-web/tests/local.rs (the_answer_counts_until_the_browser_ends_or_from_now_on)"
+boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."browser.page.protection"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/overlay.rs (shield_action)"
+test = "apps/ultar-web/tests/clicks.rs, apps/ultar-web/tests/protection.rs"
+boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."browser.page.close"]
+status = "ok"
+impl = "apps/ultar-web/src/app/overlay.rs (shield_action)"
+test = "apps/ultar-web/tests/clicks.rs"
+boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."perm.once"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (permission)"
+test = "platform/ultar-desktop/tests/home_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs (the_browsers_question_for_an_address_at_home_has_three_answers)"
+boards = "BrowserLocalAsk:1"
+note = "Entwurf Welle 4"
+
+# browser-w4: Ende

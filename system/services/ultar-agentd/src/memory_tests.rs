@@ -286,9 +286,46 @@ impl Toolbox for WithBook {
             ),
         }
     }
+    fn may_recall(&self, request: &str) -> bool {
+        self.0.may_answer(request)
+    }
     fn audit(&self, _: &crate::audit::Entry) -> bool {
         true
     }
+}
+
+/// Asked for what the person told the helper to keep, the model hears that there is a note, not
+/// what stands in it; the note is found by one of its words too (test VM, 25.12.2026: a small
+/// model looked into the handbook instead).
+#[test]
+fn a_question_a_note_may_answer_points_to_the_notes() {
+    let dir = home("points");
+    let tools = WithBook(Book::open(&dir), RefCell::new(Vec::new()));
+    let note = "Der Türcode wechselt im Mai.";
+    tools.0.remember(note, 1).unwrap();
+    let first = |question: &str, limits: &Limits| {
+        let model = script(vec!["{\"say\":\"Ich weiß es nicht.\"}"; 2]);
+        session::answer(question, Brain::Local, &model, &tools, limits);
+        let given = model.1.borrow();
+        given[0].1.clone()
+    };
+    let asked = first("Wann wechselt der Türcode?", &acting());
+    assert!(
+        asked.contains(crate::planner::KEPT) && !asked.contains("Mai"),
+        "{asked}"
+    );
+    assert!(!first("Wann kommt der Zug an?", &acting()).contains(crate::planner::KEPT));
+    let locked = Limits {
+        locked: true,
+        ..acting()
+    };
+    assert!(!first("Wann wechselt der Türcode?", &locked).contains(crate::planner::KEPT));
+
+    for about in ["Türcode", "Wechsel Türcode", "wann wechselt der türcode?"] {
+        assert!(tools.0.recall(about, 2).contains(note), "{about}");
+    }
+    assert!(!tools.0.recall("Zug", 2).contains(note));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 fn acting() -> Limits {

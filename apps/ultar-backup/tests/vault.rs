@@ -403,9 +403,15 @@ fn a_removal_waits_for_others_and_the_next_run_makes_up_for_one_that_broke_off()
     let before = t.size();
     t.new.change(|k| k.uncleared = true).unwrap();
     assert_eq!(t.vault().forget(&laptop), Ok(1));
-    assert!(before - t.size() < 100_000, "what they needed is there still");
+    assert!(
+        before - t.size() < 100_000,
+        "what they needed is there still"
+    );
     t.run(Order::Run).unwrap();
-    assert!(before - t.size() > 2_900_000, "the next run cleared it away");
+    assert!(
+        before - t.size() > 2_900_000,
+        "the next run cleared it away"
+    );
     let kept = t.new.read();
     assert_eq!((kept.others.len(), kept.uncleared), (1, false));
     assert_eq!(t.run(Order::Check), Ok(Outcome::Whole));

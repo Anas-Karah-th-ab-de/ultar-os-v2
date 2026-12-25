@@ -30,9 +30,11 @@ pub mod devnum;
 pub mod script;
 
 /// How the kernel reads the loader a program names (`proc/loader.rs`, pure), unchanged – with its tests.
-#[path = "../../../../kernel/ultar-kern/src/proc/loader.rs"]
+#[path = "../../../../kernel/ultar-kern/src/proc"]
 #[rustfmt::skip]
-pub mod loader;
+pub mod start {
+    pub mod loader;
+}
 
 /// The kernel's little-endian readers, unchanged.
 #[path = "../../../../kernel/ultar-kern/src/le.rs"]

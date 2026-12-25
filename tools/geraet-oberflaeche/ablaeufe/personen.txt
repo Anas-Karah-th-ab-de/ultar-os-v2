@@ -163,15 +163,17 @@ anmelden
 root! test -f /data/ultar/areas/documents/personen-lager.csv || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
 root for a in $(ulaunch list | awk -F'\t' '$1 ~ /^local\./ {print $1}' | sort -u); do ulaunch uninstall $a; done; rm -rf /data/ultar/probe-bau /tmp/made.txt; find /data/ultar/areas/documents -maxdepth 1 -name '*.xlsx' -exec rm {} +
 root! cd /data/ultar/entwickler-heim/geraet && ls -l made_app ultar-appkit-run
+# jedes Mal ein neuer Name: den einer entfernten App gibt das Gerät nur dem Schlüssel wieder, mit dem sie gebaut war, und made_app macht je Lauf einen
+merke nr (\d+) :: date +%H%M
 # a) einmal ablehnen: sie steht danach nicht da
-root (mkdir -p /data/ultar/probe-bau/1; /data/ultar/entwickler-heim/geraet/made_app stock "Mein Lager" /data/ultar/entwickler-heim/geraet/ultar-appkit-run /data/ultar/probe-bau/1 de) >/tmp/made.txt 2>&1 </dev/null &
+root (mkdir -p /data/ultar/probe-bau/1; /data/ultar/entwickler-heim/geraet/made_app stock "Mein Lager {nr}" /data/ultar/entwickler-heim/geraet/ultar-appkit-run /data/ultar/probe-bau/1 de) >/tmp/made.txt 2>&1 </dev/null &
 warte Diese App hat dieses Gerät selbst gebaut :: 120
 foto einbau-frage
 klick Abbrechen
 root? MADE-APP: FEHLER :: for i in $(seq 30); do grep MADE-APP /tmp/made.txt && break; sleep 1; done; cat /tmp/made.txt
 root? ^nicht da$ :: ulaunch list | grep -q '^local\.' && echo da || echo nicht da
 # dann noch einmal, mit dem Kennwort eines Verwalters
-root (mkdir -p /data/ultar/probe-bau/2; /data/ultar/entwickler-heim/geraet/made_app stock "Mein Lager" /data/ultar/entwickler-heim/geraet/ultar-appkit-run /data/ultar/probe-bau/2 de) >/tmp/made.txt 2>&1 </dev/null &
+root (mkdir -p /data/ultar/probe-bau/2; /data/ultar/entwickler-heim/geraet/made_app stock "Mein Lager {nr}" /data/ultar/entwickler-heim/geraet/ultar-appkit-run /data/ultar/probe-bau/2 de) >/tmp/made.txt 2>&1 </dev/null &
 warte Diese App hat dieses Gerät selbst gebaut :: 120
 kennwort
 root? MADE-APP: local :: for i in $(seq 60); do grep MADE-APP /tmp/made.txt && break; sleep 1; done; cat /tmp/made.txt

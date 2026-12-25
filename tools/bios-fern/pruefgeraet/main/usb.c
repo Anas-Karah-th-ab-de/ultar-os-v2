@@ -140,7 +140,8 @@ bool usb_da(void) { return tud_mounted(); }
 
 void usb_art(int neu) {
   tud_disconnect();
-  vTaskDelay(pdMS_TO_TICKS(500));
+  // länger als 2 s weg: QEMU sieht nur alle 2 s nach und gibt ein Gerät nach drei Fehlversuchen auf, solange es nicht einmal fehlte
+  vTaskDelay(pdMS_TO_TICKS(2500));
   art = neu;
   tud_connect();
 }

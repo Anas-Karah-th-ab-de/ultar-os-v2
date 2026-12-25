@@ -7,27 +7,45 @@ use std::time::{Duration, Instant};
 /// How long before the window hears of a page the engine may have set out for it.
 const SET_OUT: Duration = Duration::from_secs(2);
 
-/// When a page was asked for.
+/// Who wanted a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum By {
+    /// The person: typed, or chosen from what the browser keeps.
+    Person,
+    /// The person, who typed the name alone: the browser put `https` before it.
+    PersonByName,
+    /// A page (a link, a site that sends the browser on), or another app.
+    Page,
+}
+
+/// When a page was asked for, and by whom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Asked {
     /// Since then something of it can have come.
     pub at: Instant,
     /// It was reloaded: it comes from the site, not out of a store.
     pub anew: bool,
+    /// Who wanted it. Unless the window knows better it was a page: what a page wants is never
+    /// opened in the home network by itself.
+    pub by: By,
 }
 
 impl Asked {
     /// The window asks for it now.
     pub fn now(anew: bool) -> Asked {
-        let at = Instant::now();
-        Asked { at, anew }
+        let (at, by) = (Instant::now(), By::Page);
+        Asked { at, anew, by }
     }
 
-    /// The engine said that it is on the way to it.
-    pub fn told() -> Asked {
+    /// The engine said that it is on the way to it. For the address the window asked for itself
+    /// (`same`) nothing counts that came before that: a page of the same name in another tab.
+    pub fn told(self, same: bool) -> Asked {
         let now = Instant::now();
         let at = now.checked_sub(SET_OUT).unwrap_or(now);
-        Asked { at, anew: false }
+        Asked {
+            at: if same { at.max(self.at) } else { at },
+            ..Asked::now(false)
+        }
     }
 }
 
@@ -58,7 +76,8 @@ pub struct Tab {
     pub crashed: bool,
     /// The page was not opened, and why: the window says so in its place. Its address lies on
     /// this device or in the home network ([`crate::privacy::guard`]), or the gate did not reach
-    /// it ([`crate::privacy::gate::sites`]). The engine shows an empty page meanwhile.
+    /// it ([`crate::privacy::gate::sites`]). The engine shows an empty page meanwhile. One in the
+    /// home network can be opened from there (`app/home.rs`).
     pub refused: Option<Why>,
     /// When this page was asked for.
     pub asked: Asked,

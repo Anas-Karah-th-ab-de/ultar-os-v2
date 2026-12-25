@@ -104,7 +104,12 @@ impl BackupApp {
             ButtonVariant::Danger,
             Target::Forget,
         )?;
-        let keep = self.button(row, "backup.others.keep", ButtonVariant::Plain, Target::Keep)?;
+        let keep = self.button(
+            row,
+            "backup.others.keep",
+            ButtonVariant::Plain,
+            Target::Keep,
+        )?;
         self.ui.set_default_action(dialog, Some(keep))?;
         self.ui.set_cancel_action(dialog, Some(keep))?;
         self.ui.open_dialog(dialog)

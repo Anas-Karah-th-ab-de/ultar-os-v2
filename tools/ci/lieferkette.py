@@ -293,6 +293,8 @@ BEDINGT = (
     ("usr/lib/ultar/pkg/espeak-ng", tuple(f"usr/share/ultar/lizenzen/espeak-ng/{f}"
                                           for f in ("COPYING", "QUELLE.txt", "baue-espeak.sh", "eingebaut.c"))),
     ("usr/share/ultar/fonts/Zsye", ("usr/share/ultar/fonts/Zsye/OFL.txt",)),
+    ("usr/lib/ultar/web/share/ultar-web/filter.json", tuple(f"usr/lib/ultar/web/share/licenses/{f}"
+                                                            for f in ("EasyList.txt", "GPL-3.txt"))),
     ("usr/share/ultar/rechtschreibung/ar.dic", ("usr/share/ultar/rechtschreibung/README_ar.txt",)),
     ("usr/share/ultar/rechtschreibung/de_DE.dic", ("usr/share/ultar/rechtschreibung/README_de_DE_frami.txt",)),
     ("usr/share/ultar/rechtschreibung/en_US.dic", ("usr/share/ultar/rechtschreibung/README_en_US.txt",)),
@@ -349,9 +351,13 @@ def image_selftest(tmp):
     (tree / "bin").mkdir()
     (tree / "bin/busybox").write_text("x")
     busybox = image_findings(tree, [part], {"x 1"})
+    (tree / "usr/lib/ultar/web/share/ultar-web").mkdir(parents=True)
+    (tree / "usr/lib/ultar/web/share/ultar-web/filter.json").write_text("[]")
+    lists = image_findings(tree, [part], {"x 1"})
     (base / "teile/a_OFL.txt").write_text("")
     return [("texts of the image complete", good, []), ("crate without an entry in the image", crate, ["rust-kisten.txt: y 2 fehlt"]),
             ("BusyBox without its texts", len(busybox), 2),
+            ("filter lists without their texts", len(lists) - len(busybox), 2),
             ("empty text of a part", [b for b in image_findings(tree, [part], set()) if "teile" in b], ["F: teile/a_OFL.txt fehlt"])]
 
 

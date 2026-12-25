@@ -407,7 +407,11 @@ mod tests {
         let (ltr, rtl) = (Direction::Ltr, Direction::Rtl);
         assert_eq!(at(20.0, 60.0, ltr), (20.0, 100.0), "as wide as its field");
         assert_eq!(at(20.0, 180.0, ltr), (20.0, 180.0));
-        assert_eq!(at(190.0, 180.0, ltr), (110.0, 180.0), "up to the field's end");
+        assert_eq!(
+            at(190.0, 180.0, ltr),
+            (110.0, 180.0),
+            "up to the field's end"
+        );
         assert_eq!(at(190.0, 180.0, rtl), (110.0, 180.0));
         assert_eq!(at(20.0, 180.0, rtl), (20.0, 180.0));
         assert_eq!(at(100.0, 250.0, ltr), (50.0, 250.0), "beside its field");

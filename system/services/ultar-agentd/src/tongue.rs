@@ -155,6 +155,12 @@ mod tests {
             ["شغّل Bluetooth", "", "Bluetooth is on."],
             ["أطفئ البلوتوث من فضلك", "", "البلوتوث اكتم now."],
             ["Mach den Ton aus", "", "The sound has been turned off."],
+            // (a command of two words: test VM, 25.12.2026)
+            [
+                "Starte Arbeit.",
+                "",
+                "The apps 'terminal' and 'files' are open where they were saved.",
+            ],
             [
                 "Sperr den Bildschirm",
                 "",

@@ -4,6 +4,7 @@
 import b14
 import ober
 from gen import *
+from b3 import settings
 from b7 import panel
 from ober import begin_, board, done_, said, stack, value, W, H
 
@@ -53,16 +54,35 @@ ober.NEW.update({
 })
 
 
+ober.NEW.update({
+    'browser.settings.search': ('The search engine for words typed into the address field.', '2.10b'),
+    'browser.settings.protection': ('Blocks ads and trackers on every page. Without a filter list it is off and locked, and the row says why.', '2.10b'),
+    'browser.settings.tor': ('Pages go through Tor from the next start of the browser on.', '2.10b'),
+    'browser.settings.clear': ('Clears the history.', '2.10b'),
+    'browser.settings.close': ('Closes the settings.', '2.10b'),
+    'browser.local.open': ('The system dialog asks once per address; then the page opens in this tab, through a way of its own that leads to this device alone.', '2.10b'),
+    'browser.local.outside': ('Opens the address in a new tab, apart from the home network.', '2.10b'),
+    'browser.page.protection': ('Blocks ads and trackers on this site; the page loads again.', '2.10b'),
+    'browser.page.close': ('Closes the sheet of the page.', '2.10b'),
+    'browser.local.keep': ('Whether this address of the home network opens without a question; off: it asks again after the browser was closed.', '2.10b'),
+    'perm.once': ('System question: allows it this time. An address in the home network: until the browser is closed.', '2.10b'),
+})
+
+
 # ---------- Browser ----------
-def browser(title, address, overlay='', instead=''):
-    """The browser's window with one tab and what lies over the page, or what stands instead of the page."""
+def browser(title, address, overlay='', instead='', shield='on', lock='secure'):
+    """The browser's window with one tab and what lies over the page, or what stands instead of the page; shield: what the
+    button of the tracking protection says (web.shield.…); lock: the icon before the address of a page."""
     tab = (f'<div style="height: {tgt}; display: flex; align-items: center; border-radius: {r_ctl}; background: {t.surface}; border: {HAIR} solid {t.ctl}; box-sizing: border-box">'
            f'<button role="tab" aria-selected="true"{act("browser.tab", title)} style="height: 100%; padding: 0 {s3}; font-weight: {w6}">{tx(title)}</button>{ibtn(L("إغلاق علامة التبويب", "Close tab"), "close", "browser.tabclose")}</div>')
     tabs = f'<div role="tablist" aria-label="{L("علامات التبويب", "Tabs")}" style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s1}; padding: 0 {s2}; background: {t.raised}; border-bottom: {HAIR} solid {t.line}">{tab}{ibtn(L("علامة تبويب جديدة", "New tab"), "plus", "browser.newtab")}</div>'
+    says, at_work = web('shield.' + shield), shield == 'on'
+    protect = (f'<button{act("browser.shield", says)} aria-label="{says}" aria-haspopup="dialog" style="height: {tgt}; padding: 0 {s2}; border-radius: {r_ctl}; display: inline-flex; align-items: center; gap: {s1}; color: {t.ok if at_work else t.mute}">'
+               f'{ic("block", True)}{ic("check" if at_work else "close", True)}</button>')
     bar = (f'<div style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s2}; padding: 0 {s3}; border-bottom: {HAIR} solid {t.line}">'
            + ibtn(L('رجوع', 'Back'), 'back', 'browser.back') + ibtn(L('تقدّم', 'Forward'), 'forward', 'browser.forward', state='disabled') + ibtn(L('إعادة التحميل', 'Reload'), 'reload', 'browser.reload')
-           + field(L('ابحث أو اكتب عنواناً', 'Search or enter address'), 'browser.address', value=address, icon='secure' if not instead else 'search', show_label=False, direction='ltr', state='focus' if instead else '')
-           + ibtn(L('التنزيلات', 'Downloads'), 'download', 'browser.downloads') + ibtn(L('قائمة المتصفح', 'Browser menu'), 'more', 'browser.menu') + '</div>')
+           + field(L('ابحث أو اكتب عنواناً', 'Search or enter address'), 'browser.address', value=address, icon=lock if not instead else 'search', show_label=False, direction='ltr', state='focus' if instead else '')
+           + protect + ibtn(L('التنزيلات', 'Downloads'), 'download', 'browser.downloads') + ibtn(L('قائمة المتصفح', 'Browser menu'), 'more', 'browser.menu') + '</div>')
     page = instead or f'<div aria-hidden="true" style="flex: 1; padding: {s6}; display: flex; flex-direction: column; gap: {s3}">' + ''.join(f'<div style="height: {s3}; width: {w}%; border-radius: {r_round}; background: {t.raised}"></div>' for w in (40, 86, 78, 90, 52)) + '</div>'
     return appwindow('Ultar Browser', f'<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">{tabs}{bar}{page}</div>', overlay=overlay)
 
@@ -114,9 +134,35 @@ def BrowserVaultNew():
           'Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld')
 
 
-def not_opened(icon, why):
-    """What stands in place of a page that was not opened."""
-    return f'<div role="status" style="flex: 1; display: flex; align-items: center; justify-content: center">{empty(icon, web("reader.failed"), web(why))}</div>'
+def start_page(line):
+    """The browser's start page with what it says below the search field."""
+    small = f'<div role="status" style="font-size: {f12}; color: {t.mute}; display: flex; align-items: center; gap: {s1}">{ic("block", True)}<span>{line}</span></div>'
+    return (f'<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: {s5}"><div style="display: flex; align-items: center; gap: {s3}">{mark()}<span style="font-family: {FF_TITLE}; font-size: {f24}; font-weight: {w7}">{tx(web("title"))}</span></div>'
+            f'{field(web("start.search"), "browser.address", hint=web("start.search"), icon="search", show_label=False, width=g(120))}{small}</div>')
+
+
+@board('2.10b')
+def BrowserNoFilter():
+    begin_('BrowserNoFilter')
+    done_('Ultar OS – ' + web('shield.missing'), browser(web('tab.new'), '', instead=start_page(web('start.missing')), shield='missing'),
+          'Browser ohne Filterliste, Startseite · dunkel · Arabisch: Startseite und Schild sagen es, nichts verspricht einen Schutz; dasselbe Bild mit anderen Worten, solange eine neue Liste übersetzt wird oder der Schutz ausgeschaltet ist')
+
+
+@board('2.10b')
+def BrowserNoFilterSetting():
+    begin_('BrowserNoFilterSetting', 'light', False)
+    protection = web('settings.protection')
+    rows = (row(web('settings.search'), '', select('DuckDuckGo', web('settings.search'), 'browser.settings.search'))
+            + row(protection, web('protection.missing'), switch(False, protection, 'browser.settings.protection', state='disabled'))
+            + row(web('settings.tor'), '', switch(False, web('settings.tor'), 'browser.settings.tor'), True))
+    dlg = dialog(web('settings.title'), '', button(web('settings.clear'), 'browser.settings.clear') + button(web('settings.close'), 'browser.settings.close', 'primary'), live=card(rows), width=140)
+    done_('Ultar OS – ' + web('protection.missing'), browser(web('tab.new'), '', dlg, instead=start_page(web('start.missing')), shield='missing'),
+          'Browser ohne Filterliste, Einstellungen · hell · Englisch: der Schalter ist aus und gesperrt, darunter steht, warum; im Blatt einer Seite ebenso')
+
+
+def not_opened(icon, why, actions=''):
+    """What stands in place of a page that was not opened, and what can be done about it."""
+    return f'<div role="status" style="flex: 1; display: flex; align-items: center; justify-content: center">{empty(icon, web("reader.failed"), web(why), actions)}</div>'
 
 
 @board('2.10b')
@@ -129,9 +175,57 @@ def BrowserUnreachable():
 @board('2.10b')
 def BrowserRefused():
     begin_('BrowserRefused', 'light', False)
-    says = not_opened('block', 'refused.local')
-    done_('Ultar OS – ' + web('reader.failed'), browser('192.168.1.1', 'http://192.168.1.1/', instead=says),
-          'Browser: eine Adresse dieses Geräts oder des Heimnetzes (getippt, angeklickt oder als Weiterleitung) wird nicht geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus')
+    says = not_opened('block', 'refused.device')
+    done_('Ultar OS – ' + web('reader.failed'), browser('localhost', 'http://localhost:8096/', instead=says),
+          'Browser: eine Adresse dieses Geräts (getippt, angeklickt oder als Weiterleitung) wird nie geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus')
+
+
+@board('2.10b')
+def BrowserLocalOffer():
+    begin_('BrowserLocalOffer')
+    says = not_opened('block', 'refused.home', button(web('refused.home.open'), 'browser.local.open'))
+    done_('Ultar OS – ' + web('reader.failed'), browser('192.168.0.1', 'http://192.168.0.1/', instead=says),
+          'Browser: eine Adresse im Heimnetz · dunkel · Arabisch: von selbst öffnet er sie nicht, der Knopf fragt im Systemdialog; hat eine Seite oder App die Adresse genannt, steht das da, und geöffnet wird nur die Startseite des Geräts')
+
+
+@board('2.10b')
+def BrowserLocalAsk():
+    begin_('BrowserLocalAsk', 'light', False)
+    title = said('desk', 'dialog.permission.title', app='Ultar Browser', what=said('desk', 'dialog.permission.local_network'))
+    ask = dialog(title, said('desk', 'dialog.permission.local_site', arg0='192.168.0.1'),
+                 button(said('desk', 'dialog.deny'), 'perm.deny') + button(said('desk', 'dialog.allow_once'), 'perm.once') + button(said('desk', 'dialog.allow_always'), 'perm.allow', 'primary'), width=140)
+    says = not_opened('block', 'refused.home', button(web('refused.home.open'), 'browser.local.open', state='disabled'))
+    done_('Ultar OS – home network', browser('192.168.0.1', 'http://192.168.0.1/', ask, instead=says),
+          'Systemdialog · hell · Englisch: einmal je Adresse; nennt sie, sagt, wie weit die Antwort reicht und dass Seiten aus dem Internet auch danach nicht ins Heimnetz kommen; „Ablehnen“ hat den Fokus')
+
+
+@board('2.10b')
+def BrowserLocalPage():
+    begin_('BrowserLocalPage')
+    rows = (row(web('panel.site'), '', switch(True, web('panel.site'), 'browser.page.protection')) + row(web('panel.home'), '', switch(True, web('panel.home'), 'browser.local.keep'), True))
+    line = f'<div style="display: flex; align-items: center; gap: {s1}">{ic("warning", True)}{sub(web("panel.insecure"))}</div>'
+    sheet = at_end(web('panel.title'), sub('192.168.0.1') + rows + line + button(web('panel.close'), 'browser.page.close', 'quiet'), 88, False)
+    done_('Ultar OS – ' + web('panel.title'), browser('192.168.0.1', 'http://192.168.0.1/', sheet, lock='search'),
+          'Browser, Blatt einer Seite im Heimnetz · dunkel · Arabisch: „ohne Nachfrage öffnen“ lässt sich hier zurücknehmen; die Rechte der Seite wie bei jeder anderen (hier weggelassen)')
+
+
+@board('2.10b')
+def BrowserLocalOutside():
+    begin_('BrowserLocalOutside', 'light', False)
+    says = not_opened('block', 'refused.outside', button(web('library.new_tab'), 'browser.local.outside'))
+    done_('Ultar OS – ' + web('reader.failed'), browser('hersteller.example', 'https://hersteller.example/', instead=says),
+          'Browser: eine Seite aus dem Heimnetz führt hinaus · hell · Englisch: ihr Weg endet am Gerät; die Adresse öffnet sich in einem eigenen Tab, getrennt vom Heimnetz')
+
+
+# ---------- Einstellungen › Datenschutz und Sicherheit: Anbieter von Zeitstempeln ohne TLS (Tafel SettingsTimeStamp: medien.py) ----------
+@board('11.3')
+def SettingsTimeStampPlain():
+    begin_('SettingsTimeStampPlain', 'light', False)
+    label = said('keys', 'settings.privacy.time_stamp.label')
+    entry = f'<div style="width: {g(64)}">{field(label, "privacy.time_stamp", value="http://stamp.example/tsr", show_label=False, direction="ltr")}</div>'
+    warns = f'<div style="padding: 0 {s4} {s3}">{hint("warn", said("settings", "app.settings.time_stamp.plain"), said("settings", "app.settings.time_stamp.plain.sub"))}</div>'
+    done_('Ultar OS – ' + label, settings('shield', h1('Privacy and security') + card(row(label, said('keys', 'settings.privacy.time_stamp.desc'), entry, True) + warns)),
+          'Einstellungen › Datenschutz und Sicherheit · hell · Englisch: eine Adresse mit http:// wird angenommen, darunter steht, was dann geschehen kann; mit https:// verschwindet der Hinweis')
 
 
 # ---------- Kalender ----------
