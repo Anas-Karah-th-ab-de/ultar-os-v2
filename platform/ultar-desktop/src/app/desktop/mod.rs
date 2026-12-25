@@ -3,11 +3,14 @@
 mod actions;
 mod autohide;
 mod banners;
+mod clips;
+mod displays;
 mod effects;
 mod faces;
 mod figure;
 mod file_scan;
 mod followed;
+mod heard;
 pub mod link;
 mod locales;
 mod mesh_toasts;
@@ -33,7 +36,7 @@ use link::Link;
 pub use person::run;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_surface::proto::{Event, Request, SurfaceId};
+use ultar_surface::proto::{Request, Rights, SurfaceId};
 use ultar_ui::event::Key;
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
@@ -53,6 +56,8 @@ struct PopupSurface {
     id: SurfaceId,
     open: Open,
     offset: (i32, i32),
+    /// The bar it belongs to.
+    bar: SurfaceId,
 }
 
 /// The banners' surface.
@@ -139,6 +144,9 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
     if !d.overview.sources.opened_files {
         d.overview.history.forget_files();
     }
+    let on = d.overview.clips.on;
+    d.overview.clips = crate::model::clips::load(state, user);
+    d.overview.clips.switch(on);
     d.places.shortcuts = crate::model::places::load(state, user);
     d.places.wallpaper = crate::model::wallpaper::Picture::load(state, user).map(Arc::new);
     d.overview.helper.figure.at = crate::model::figure::load(state, user);
@@ -161,6 +169,9 @@ impl DesktopApp {
         clock: Arc<dyn Clock>,
     ) -> Result<DesktopApp, AppError> {
         let mut host = Host::connect(&options.compositor, APP_ID)?;
+        if host.client.rights().contains(Rights::CLIPBOARD_HISTORY) {
+            host.keep_clipboard();
+        }
         let mut d = Desktop::new(options.lang);
         if options.light {
             d.theme = ThemeKind::Light;
@@ -205,14 +216,21 @@ impl DesktopApp {
             history_dir: options.state.clone(),
             faces: faces::Faces::default(),
         };
-        app.show_faces();
-        app.apply_keyboard()?;
-        app.open_side_panels()?;
-        app.sync_background()?;
-        app.sync_figure()?;
-        app.sync_watched()?;
-        app.follow_displays();
+        app.show_first()?;
         Ok(app)
+    }
+
+    /// Everything beside the bar for the first time.
+    fn show_first(&mut self) -> Result<(), AppError> {
+        self.show_faces();
+        self.apply_keyboard()?;
+        self.open_side_panels()?;
+        self.sync_background()?;
+        self.sync_others(false)?;
+        self.sync_figure()?;
+        self.sync_watched()?;
+        self.follow_displays();
+        Ok(())
     }
 
     /// The shell's state (tests, diagnosis).
@@ -375,6 +393,7 @@ impl DesktopApp {
     fn sync_local(&mut self, keys: &[String]) -> Result<(), AppError> {
         self.sync_store_catalog(keys);
         self.resize_dock(keys)?;
+        self.sync_clips(keys)?;
         self.sync_history(keys)
     }
 
@@ -416,15 +435,9 @@ impl DesktopApp {
         let outcome = match event {
             HostEvent::Action(id, action) => self.action(id, &action.kind, action.node),
             HostEvent::Key(id, key, _) if Some(id) == self.popup.map(|p| p.id) => {
-                if key == Key::Escape && self.shell.d.notes.hide_newest_banner() {
-                    // Esc closes the newest banner first, then what is open (the shell
-                    // has the keyboard only while one of its popups is open).
-                    Outcome::none()
-                } else {
-                    self.shell.on_popup_key(&key)
-                }
+                self.popup_key(id, &key)
             }
-            HostEvent::Key(id, Key::Escape, _) if id == self.bar => {
+            HostEvent::Key(id, Key::Escape, _) if self.is_bar(id) => {
                 // Esc closes the newest banner first, then gives the keyboard back.
                 if self.shell.d.notes.hide_newest_banner() {
                     Outcome::surfaces()
@@ -432,7 +445,8 @@ impl DesktopApp {
                     self.release()
                 }
             }
-            HostEvent::Menu(id, node, _) if id == self.bar || self.is_panel(id) => {
+            HostEvent::Menu(id, node, _) if self.is_bar(id) || self.is_panel(id) => {
+                self.opened_from(id);
                 match self.target(id, node) {
                     Some(t) => self.shell.on_bar_menu(&t),
                     None => Outcome::none(),
@@ -445,18 +459,31 @@ impl DesktopApp {
                 self.shell.on_desk_menu(target.as_ref(), at)
             }
             HostEvent::Resized(id, _) if id == self.bar => self.resized()?,
-            HostEvent::Compositor(e) => self.compositor(e)?,
+            HostEvent::Compositor(e) => self.heard(e)?,
             HostEvent::Clipboard(text) => self.shell.on_passage(&text),
+            HostEvent::Copied(mime, data) => self.copy_came(mime, data),
             _ => Outcome::none(),
         };
         self.shell.opened_at(before, control);
         self.apply(outcome)
     }
 
+    /// A key the open popup's tree did not use.
+    fn popup_key(&mut self, id: SurfaceId, key: &Key) -> Outcome {
+        if *key == Key::Escape && self.shell.d.notes.hide_newest_banner() {
+            // Esc closes the newest banner first, then what is open (the shell
+            // has the keyboard only while one of its popups is open).
+            return Outcome::none();
+        }
+        let focused = self.host.view(id).and_then(|v| v.ui.focused());
+        let focused = focused.and_then(|node| self.target(id, node));
+        self.shell.on_popup_key(key, focused.as_ref())
+    }
+
     /// The middle of a node in screen points from the left: the bar and the side panels
     /// span the screen's width, a popup lies at its offset.
     fn control_x(&self, id: SurfaceId, node: ultar_ui::ui::NodeId) -> Option<f32> {
-        let origin = if id == self.bar || self.is_panel(id) || self.is_background(id) {
+        let origin = if self.is_bar(id) || self.is_panel(id) || self.is_background(id) {
             0.0
         } else {
             self.popup.filter(|p| p.id == id)?.offset.0 as f32
@@ -471,65 +498,6 @@ impl DesktopApp {
             surface: SurfaceId(0),
         });
         Outcome::none()
-    }
-
-    fn compositor(&mut self, event: Event) -> Result<Outcome, AppError> {
-        let d = &mut self.shell.d;
-        Ok(match event {
-            Event::ShellKey {
-                code, modifiers, ..
-            } => {
-                let shift = modifiers.has(ultar_surface::proto::Modifiers::SHIFT);
-                self.shell.on_shell_key_with(code, shift)
-            }
-            Event::WindowsChanged { windows } => {
-                self.link.iter_mut().for_each(|l| l.show(&windows));
-                let out = self.shell.on_windows(windows);
-                self.follow_new_apps();
-                out
-            }
-            Event::Places(places) => {
-                self.link
-                    .iter_mut()
-                    .for_each(|l| l.door.answer(places.clone()));
-                Outcome::none()
-            }
-            Event::Workspaces { current, count } => {
-                d.overview.workspaces = Some((current, count));
-                Outcome::surfaces()
-            }
-            Event::WindowThumbnail {
-                window,
-                width,
-                height,
-                data,
-            } => match ultar_ui::widgets::Thumbnail::new(width.into(), height.into(), data) {
-                Some(thumb) => {
-                    d.overview.keep_thumb(window, thumb);
-                    Outcome::surfaces()
-                }
-                None => Outcome::none(),
-            },
-            Event::KeyboardLayouts { names, active } => {
-                let save = self.layouts.announced(&names, active);
-                d.layouts = crate::model::state::Layouts { names, active };
-                self.save_layout(save);
-                Outcome::surfaces()
-            }
-            Event::ShellFocusLost { .. } | Event::SessionLocked { locked: true } => {
-                self.shell.close()
-            }
-            Event::Output(_) | Event::OutputRemoved { .. } => {
-                d.outputs = self.host.client.outputs().to_vec();
-                self.follow_displays();
-                Outcome::surfaces()
-            }
-            Event::ActivationToken { token } => {
-                self.launch_due(Some(token))?;
-                Outcome::none()
-            }
-            _ => Outcome::none(),
-        })
     }
 
     /// Gives the compositor the input languages of the settings service (list, then the

@@ -220,6 +220,9 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
             surface: surface(r)?,
             shape: super::CursorShape::decode(r)?,
         },
+        super::CLIPBOARD_PASTE => Request::ClipboardPaste { serial: r.u32()? },
+        super::window_menu::WINDOW_TO_OUTPUT => super::window_menu::decode_request(r)?,
+        super::placed::SURFACE_ON_OUTPUT => super::placed::decode(r)?,
         _ => return Err(WireError::BadValue),
     })
 }

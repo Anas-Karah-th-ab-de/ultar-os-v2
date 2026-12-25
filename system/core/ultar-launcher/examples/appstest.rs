@@ -28,7 +28,8 @@
 //!
 //! ```text
 //! appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait SECONDS]
-//!          [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste] [--fremd]
+//!          [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste] [--verbund]
+//!          [--fremd] [--huelle]
 //! ```
 //!
 //! `--konsole`: the host drives with commands (`appstest/konsole.rs`,
@@ -40,8 +41,10 @@
 //! `--laden KEY` (with `--konsole`): the Store's part – KEY is the public key of the test's publisher
 //! (`<publisher>.ed25519`, trusted like a store key), the authentication service and the system
 //! dialogs run too, with one administrator (`appstest/asking.rs`). `--dienste`: those two and the services behind
-//! the apps for drives, phone, sound and camera, with a stand-in modem ([`BEHIND`]). `--fremd`: those two and the
-//! service for apps from other systems, with the Linux area at `<work>/data/foreign/linux`.
+//! the apps for drives, phone, sound and camera, with a stand-in modem ([`BEHIND`]). `--verbund`: the device mesh
+//! and the service that shows the screen to a paired device too ([`MESH`]). `--fremd`: those two and the service for
+//! apps from other systems, with the Linux area at `<work>/data/foreign/linux`. `--huelle`: the desktop shell itself
+//! in place of its stand-in.
 //!
 //! `--apps DIR`: `apps.txt` (the ids in order) and `<id>.toml` for each. Runs as root on the
 //! Ultar kernel (`tools/kern-test/apps-e2e.sh`); it writes below `/run/ultar`, so it refuses to
@@ -53,6 +56,8 @@ mod asking;
 mod konsole;
 #[path = "appstest/layout.rs"]
 mod layout;
+#[path = "appstest/verbund.rs"]
+mod verbund;
 #[path = "appstest/widerruf.rs"]
 mod widerruf;
 
@@ -133,8 +138,8 @@ const ASKING: [(&str, &str); 3] = [
     ),
 ];
 /// The services behind the apps that show nothing without them (`--dienste`): the drives, the phone
-/// (its modem is `modemdoppel`, tools/phone-e2e), the sound server and the camera.
-const BEHIND: [(&str, &str); 4] = [
+/// (its modem is `modemdoppel`, tools/phone-e2e), the sound server, the camera and the screen reader.
+const BEHIND: [(&str, &str); 5] = [
     (
         "volumed",
         include_str!("../../../../rootfs/etc/ultar/services/volumed.toml"),
@@ -150,6 +155,21 @@ const BEHIND: [(&str, &str); 4] = [
     (
         "camerad",
         include_str!("../../../../rootfs/etc/ultar/services/camerad.toml"),
+    ),
+    (
+        "reader",
+        include_str!("../../../../rootfs/etc/ultar/services/reader.toml"),
+    ),
+];
+/// The device mesh and the service that shows this screen to a paired device (`--verbund`).
+const MESH: [(&str, &str); 2] = [
+    (
+        "mesh",
+        include_str!("../../../../rootfs/etc/ultar/services/mesh.toml"),
+    ),
+    (
+        "screend",
+        include_str!("../../../../rootfs/etc/ultar/services/screend.toml"),
     ),
 ];
 /// The service for apps from other systems (`--fremd`).
@@ -204,8 +224,12 @@ struct Run {
     publisher: Option<PathBuf>,
     /// The part of the apps with their services.
     behind: bool,
+    /// The part with a second machine.
+    mesh: bool,
     /// The part of the apps from other systems.
     foreign: bool,
+    /// The part with the desktop shell itself.
+    desktop: bool,
 }
 
 /// Signs every manifest with a fresh system key (its public half trusted as the image's) and
@@ -536,7 +560,7 @@ fn main() {
     let (Some(bin), Some(work), Some(apps)) = (value("--bin"), value("--work"), value("--apps"))
     else {
         println!(
-            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste] [--fremd]"
+            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste] [--verbund] [--fremd] [--huelle]"
         );
         return;
     };
@@ -553,6 +577,8 @@ fn main() {
         again: words.iter().any(|w| w == "--wieder"),
         publisher: value("--laden").map(PathBuf::from),
         behind: words.iter().any(|w| w == "--dienste"),
+        mesh: words.iter().any(|w| w == "--verbund"),
+        desktop: words.iter().any(|w| w == "--huelle"),
         foreign: words.iter().any(|w| w == "--fremd"),
     };
     match test(&run, answer_wait) {

@@ -39,22 +39,19 @@ pub(super) fn check_switch(file: &ServiceFile) -> Result<(), SpecError> {
 
 pub(super) fn check_lists(file: &ServiceFile) -> Result<(), SpecError> {
     let (life, confine) = (&file.life, &file.confine);
-    let dirs = confine.dirs.len() + confine.public_dirs.len() + confine.owners_kept.len();
+    let folders = &confine.folders;
+    let dirs = folders.own().count() + folders.owners_kept.len();
     if life.after.len() > MAX_LIST || dirs > MAX_LIST || file.program.env.len() > MAX_LIST {
         return Err(SpecError::Bound("list"));
     }
     if confine.groups.len() > ultar_sys::MAX_GROUPS {
         return Err(SpecError::Bound("groups"));
     }
-    let relative = confine
-        .dirs
-        .iter()
-        .chain(&confine.public_dirs)
-        .any(|dir| !dir.starts_with('/'));
+    let relative = folders.own().any(|dir| !dir.starts_with('/'));
     // (a folder that is not below one of its own is not touched anyway: a slip of the pen)
-    let astray = confine.owners_kept.iter().any(|kept| {
+    let astray = folders.owners_kept.iter().any(|kept| {
         let below = |dir: &String| kept.strip_prefix(dir.as_str());
-        let mut own = confine.dirs.iter().chain(&confine.public_dirs);
+        let mut own = folders.own();
         !own.any(|dir| below(dir).is_some_and(|rest| rest.starts_with('/')))
     });
     if !file.program.exec.starts_with('/') || relative || astray {

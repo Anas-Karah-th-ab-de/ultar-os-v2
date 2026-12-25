@@ -322,6 +322,17 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
 /// cores: its scheduler loop never leaves it (until 25.12.2026 it stayed on the firmware's stack, N-35).
 extern "sysv64" fn weiter(boot: &'static efi::Boot) -> ! {
     let ruhig = sprache::FEST.load(core::sync::atomic::Ordering::Relaxed);
+    maschine_melden(boot);
+    treiber_binden(boot);
+    netz_und_platten();
+    dienste_des_kerns();
+    let installiert = bereit(ruhig);
+    // keine Sitzung (mehr): zwei Tasten; ein Testkern hat hier seine Konsole
+    shell::nach_dem_start(boot.runtime, installiert)
+}
+
+/// What machine this is: the kernel's first lines, power, TPM and the screen of the firmware.
+fn maschine_melden(boot: &'static efi::Boot) {
     kernspeed::mark("kern");
     startseite::startbild(15, "p_kern");
     kprintln!(concat!("Ultar-Kern {} – eigener Kernel von ", ultar_brand::vendor!(), " (Rust, ohne Linux)"), env!("CARGO_PKG_VERSION"));
@@ -335,7 +346,10 @@ extern "sysv64" fn weiter(boot: &'static efi::Boot) -> ! {
     grafik::init_gop(boot.fb);
     geraet::init(boot.smbios, boot.rsdp);
     start::info();
+}
 
+/// Finds the devices, puts the DMA protection between them and the memory, and starts their drivers.
+fn treiber_binden(boot: &'static efi::Boot) {
     kernspeed::mark("hardware");
     startseite::startbild(35, "p_hw");
     match pci::init_ecam(boot.rsdp) {
@@ -363,6 +377,10 @@ extern "sysv64" fn weiter(boot: &'static efi::Boot) -> ! {
     proc::carried::start_disks();
     kernspeed::mark("treiber gebunden");
     iommu::report();
+}
+
+/// An address for the network, the partitions of the disks and their file systems.
+fn netz_und_platten() {
     kernspeed::mark("netz");
     startseite::startbild(60, "p_net");
     if !driver::NET.lock().is_empty() {
@@ -386,6 +404,10 @@ extern "sysv64" fn weiter(boot: &'static efi::Boot) -> ! {
     drivers::disk_irq::confirm_start();
     drivers::gen_iwl::after_mount();
     kernspeed::mark("dateisysteme");
+}
+
+/// What the kernel reads from its file systems before the first program: rights, language, firewall, clock.
+fn dienste_des_kerns() {
     perm::standard_dirs();
     sprache::laden();
     power::optionen();
@@ -395,6 +417,11 @@ extern "sysv64" fn weiter(boot: &'static efi::Boot) -> ! {
     start::entwickler_starten();
     ferntest::starten();
     verity::kennung();
+}
+
+/// The start is over: the self test of a test kernel, or the session of the installer or of the installed
+/// system. Returns whether this is an installed system.
+fn bereit(ruhig: bool) -> bool {
     kernspeed::mark("bereit");
     if selftest::wanted() {
         selftest::run();
@@ -420,8 +447,7 @@ extern "sysv64" fn weiter(boot: &'static efi::Boot) -> ! {
         startseite::startbild(100, "p_fertig");
         start::sitzung();
     }
-    // keine Sitzung (mehr): zwei Tasten; ein Testkern hat hier seine Konsole
-    shell::nach_dem_start(boot.runtime, installiert)
+    installiert
 }
 
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)

@@ -173,6 +173,8 @@ pub(super) fn privacy() -> Vec<SettingDef> {
         SettingDef::int("privacy.lock.after", P, (0, 3600, 1), 300),
         SettingDef::flag("privacy.lock.on_suspend", P, true),
         SettingDef::flag("privacy.file_history", P, true),
+        // Super+V: what was copied last (the desktop shell keeps it)
+        SettingDef::flag("privacy.clipboard_history", P, true).needs(&[Capability::Keyboard]),
         SettingDef::flag("privacy.auto_clean.trash", P, false),
         SettingDef::flag("privacy.auto_clean.temp", P, false),
         SettingDef::int("privacy.auto_clean.after_days", P, (1, 365, 1), 30),

@@ -31,6 +31,8 @@ screenshots are then the kernel's stand-in behind /dev/fb0, read from the guest'
 Screenshots: <shot-prefix>-desktop.ppm, -locked.ppm, -wrong.ppm, -unlocked.ppm."""
 import os, re, select, socket, subprocess, sys, time
 
+import zeilen  # beside this script
+
 img, prefix = sys.argv[1], sys.argv[2]
 PASSWORD = os.environ.get("PASSWORD", "739104826153")
 mon = f"/tmp/ultar-desk-mon-{os.getpid()}.sock"
@@ -74,8 +76,7 @@ def read_until(pattern, timeout):
             if not d:
                 return None
             log += d
-            sys.stdout.write(d.decode("utf-8", "replace"))
-            sys.stdout.flush()
+            zeilen.heard(d)
             m = re.search(pattern, log)
             if m:
                 return m
@@ -404,6 +405,7 @@ try:
             verdict = "DESKTOP: FEHLER kernel panic"
 finally:
     p.kill()
+    zeilen.rest()
     for f in (mon, mon + ".qmp", vars_):
         if os.path.exists(f):
             os.remove(f)

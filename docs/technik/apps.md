@@ -96,7 +96,6 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
 | Eine echte Android-App mit Fenster ist nie gelaufen | OFFEN-PLAN 3.1 |
 | Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
-| Der Bildschirmleser ist gebaut, aber stumm: Im Abbild fehlen die Sprachausgabe (`espeak-ng`) und die farbige Emoji-Schrift | OFFEN-PLAN 1.5 |
 | Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
 | Drucken: nur gegen einen Ersatzdrucker unter Linux geprüft | OFFEN-PLAN 11.20 |
 | Untertitel, die als Bilder im Film liegen | OFFEN-PLAN 9.7c |

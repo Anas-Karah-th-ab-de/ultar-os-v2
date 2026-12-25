@@ -245,18 +245,32 @@ struct ConfineFile {
     slice: Slice,
     #[serde(default)]
     cgroup: BTreeMap<String, String>,
-    #[serde(default)]
-    dirs: Vec<String>,
-    #[serde(default)]
-    public_dirs: Vec<String>,
-    #[serde(default)]
-    owners_kept: Vec<String>,
+    #[serde(flatten)]
+    folders: FolderKeys,
     #[serde(default)]
     root_on_linux: bool,
     #[serde(default)]
     syscalls: Option<String>,
     #[serde(default)]
     netz: Option<Netz>,
+}
+
+/// The folders of a service.
+#[derive(Debug, Deserialize, Clone)]
+struct FolderKeys {
+    #[serde(default)]
+    dirs: Vec<String>,
+    #[serde(default)]
+    public_dirs: Vec<String>,
+    #[serde(default)]
+    owners_kept: Vec<String>,
+}
+
+impl FolderKeys {
+    /// Those the service gets as its own.
+    fn own(&self) -> impl Iterator<Item = &String> {
+        self.dirs.iter().chain(&self.public_dirs)
+    }
 }
 
 /// Whether a service may open internet sockets (`netz`).

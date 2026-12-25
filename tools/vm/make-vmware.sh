@@ -261,15 +261,14 @@ if [ -n "${GPU_RUNTIME:-}" ]; then
     cp -r "${GPU_RUNTIME_LICENSES:?}/$part" "$R/usr/share/ultar/lizenzen/grafik-laufzeit/" || fail "GPU_RUNTIME_LICENSES: $part"
   done
 fi
-# SPEECH_DIR=<shipped copy of the package espeak-ng> with SPEECH_LICENSES=<its licence texts, one folder per part>: the
-# voice of the screen reader and of voice control (docs/archiv/integration/ultar-reader.md), a GPL program of its own; it runs
-# with the loader and C library of GPU_RUNTIME. Without it both services say that there is no speech output.
-if [ -n "${SPEECH_DIR:-}" ]; then
-  [ -n "${GPU_RUNTIME:-}" ] || fail "SPEECH_DIR needs GPU_RUNTIME (its loader and C library)"
-  [ -x "$SPEECH_DIR/bin/espeak-ng" ] || fail "SPEECH_DIR: no bin/espeak-ng in $SPEECH_DIR"
-  mkdir -p "$R/usr/lib/ultar/pkg/espeak-ng" "$R/usr/share/ultar/lizenzen/espeak-ng"
-  cp -r "$SPEECH_DIR/bin" "$SPEECH_DIR/lib" "$SPEECH_DIR/share" "$R/usr/lib/ultar/pkg/espeak-ng/"
-  cp -r "${SPEECH_LICENSES:?}/espeak-ng" "$R/usr/share/ultar/lizenzen/" || fail "SPEECH_LICENSES: espeak-ng"
+# The voice of the screen reader and of voice control (docs/technik/oberflaeche.md): eSpeak NG, a GPL program of its
+# own, built from a fixed release (SHA-256; the source stays in out/lager, a second build needs no network). SPEECH=0 leaves it
+# out: both services then say that there is no speech output. Not in a TREE_ONLY tree: it is built for this computer's processor.
+if [ "${SPEECH:-1}" != 0 ] && [ -z "$TREE_ONLY" ]; then
+  bash tools/sprachausgabe/baue-espeak.sh out/sprachausgabe || fail "speech output (SPEECH=0 leaves it out)"
+  mkdir -p "$R/usr/lib/ultar/pkg/espeak-ng" "$R/usr/share/ultar/lizenzen"
+  cp -r out/sprachausgabe/bin "$R/usr/lib/ultar/pkg/espeak-ng/"
+  cp -r out/sprachausgabe/lizenzen/espeak-ng "$R/usr/share/ultar/lizenzen/"
 fi
 if [ -n "${LLM_AVX2_DIR:-}" ]; then
   [ -x "$LLM_AVX2_DIR/ultar-llm" ] || fail "LLM_AVX2_DIR: no ultar-llm in $LLM_AVX2_DIR"

@@ -287,6 +287,10 @@ pub const WIRED: &[(&str, &str)] = &[
     // The files opened lately: the shell's search and start surface, the start page of Files, the
     // PDF reader's list. Off forgets them.
     ("privacy.file_history", "shell + launcher + files + pdf"),
+    ("privacy.clipboard_history", "shell"),
+    ("bar.displays", "shell"),
+    // the profile of each display (`display.<id>.color_profile`) is used or not
+    ("colour.management", "displayd + compositor"),
     // The search of the shell's overview (model/search.rs `Sources`, read at start and on
     // settings.changed); the characters come from the shell's own table (model/characters.rs),
     // the history is kept beside the shell per person (model/history.rs); off deletes it.

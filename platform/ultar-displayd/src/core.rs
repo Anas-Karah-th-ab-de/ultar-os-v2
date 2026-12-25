@@ -89,8 +89,10 @@ pub struct Core {
     notes: Vec<Note>,
 }
 
-fn key_of_display(key: &str) -> bool {
-    key.starts_with("display.")
+/// Whether [`Core`] keeps the value of this setting: a display's, or whether colours are worked
+/// on ([`crate::picture::MANAGEMENT`]).
+pub fn followed(key: &str) -> bool {
+    key.starts_with("display.") || key == crate::picture::MANAGEMENT
 }
 
 impl Core {
@@ -184,7 +186,7 @@ impl Core {
 
     /// `settings.changed` for a display key.
     pub fn on_changed(&mut self, key: &str, value: SettingValue) {
-        if key_of_display(key) {
+        if followed(key) {
             self.values.take(key, &value);
             self.kept.raw.insert(key.to_owned(), value);
         }
@@ -193,7 +195,7 @@ impl Core {
     /// `settings.changed` as announced on the bus: the value, and a short
     /// wait for the event that says whether it is provisional.
     pub fn on_announced(&mut self, key: &str, value: SettingValue, now: u64) {
-        if key_of_display(key) {
+        if followed(key) {
             self.kept.untouched.remove(key);
             self.on_changed(key, value);
             self.awaiting.insert(key.to_owned(), now + COMPANION_MS);
@@ -203,7 +205,7 @@ impl Core {
     /// `settings.pending` for a display key.
     pub fn on_pending(&mut self, key: &str, seconds: u32, now: u64) {
         self.awaiting.remove(key);
-        if key_of_display(key) {
+        if followed(key) {
             // A new waiting change is a new attempt: an earlier refusal or
             // step back of the compositor no longer holds the arrangement.
             self.held = false;

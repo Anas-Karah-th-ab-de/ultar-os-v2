@@ -59,6 +59,18 @@ fn same_surface(a: Open, b: Open) -> bool {
         )
 }
 
+/// The request an effect is that only the compositor carries out.
+fn asked_of_compositor(effect: &Effect) -> Option<Request> {
+    Some(match *effect {
+        Effect::Window(window, action) => Request::WindowAction { window, action },
+        Effect::Workspace(index) => Request::SwitchWorkspace { index },
+        Effect::ToWorkspace(window, index) => Request::MoveToWorkspace { window, index },
+        Effect::ToDisplay(window, output) => Request::WindowToOutput { window, output },
+        Effect::Layout(index) => Request::SetKeyboardLayout { index },
+        _ => return None,
+    })
+}
+
 impl DesktopApp {
     /// Runs the effects, then rebuilds what changed.
     pub(super) fn apply(&mut self, outcome: Outcome) -> Result<(), AppError> {
@@ -83,12 +95,6 @@ impl DesktopApp {
                 self.starts.pending = Some((app.clone(), open.clone(), deadline));
                 self.launch_due(None)?;
             }
-            Effect::Window(id, action) => {
-                self.host.client.send(&Request::WindowAction {
-                    window: *id,
-                    action: *action,
-                })?;
-            }
             Effect::Setting(key, value) => {
                 if let Some(link) = &self.link {
                     let _ = link.ports.set(key, value.clone());
@@ -103,11 +109,6 @@ impl DesktopApp {
                     self.say("desk.service.failed");
                 }
             }
-            Effect::Workspace(index) => {
-                self.host
-                    .client
-                    .send(&Request::SwitchWorkspace { index: *index })?;
-            }
             Effect::Thumbnails(windows, (max_width, max_height)) => {
                 for window in windows {
                     self.host.client.send(&Request::WindowThumbnail {
@@ -120,14 +121,19 @@ impl DesktopApp {
             Effect::ReadPassage => self.read_passage()?,
             Effect::Service(call) if call.ends_session() => self.leave(call)?,
             Effect::Service(call) => self.service(call),
-            Effect::Layout(index) => {
-                self.host
-                    .client
-                    .send(&Request::SetKeyboardLayout { index: *index })?;
-            }
             Effect::History => self.keep_history(),
             e @ (Effect::Shortcuts | Effect::StartPins | Effect::BarPins) => self.keep_places(e),
             Effect::OpenFile { uri, .. } => self.open_file(uri)?,
+            Effect::PasteClip(id) => self.paste_clip(*id)?,
+            Effect::KeepClips => self.keep_clips(),
+            Effect::Window(..)
+            | Effect::Workspace(_)
+            | Effect::ToWorkspace(..)
+            | Effect::ToDisplay(..)
+            | Effect::Layout(_) => {}
+        }
+        if let Some(request) = asked_of_compositor(effect) {
+            self.host.client.send(&request)?;
         }
         Ok(())
     }
@@ -441,17 +447,18 @@ impl DesktopApp {
         if let Some(ms) = v.double_click_ms {
             self.look.double_click_ms = ms;
         }
-        let screen = screen(&self.host);
         if outcome.bar {
+            let screen = screen(&self.host);
             let view = build_bar(&self.shell, self.look, screen.w)?;
             self.host.replace(self.bar, view, None);
             self.rebuild_side_panels(screen)?;
             self.sync_background()?;
+            self.sync_others(true)?;
         }
         // a hidden bar is shown before its popups are opened (`autohide.rs`)
         self.sync_autohide()?;
         if outcome.popup {
-            self.sync_popup(screen)?;
+            self.sync_popup()?;
         }
         self.sync_banners()?;
         self.sync_figure()?;
@@ -459,7 +466,8 @@ impl DesktopApp {
         self.sync_mesh_toasts()
     }
 
-    fn sync_popup(&mut self, screen: ultar_ui::geom::Size) -> Result<(), AppError> {
+    fn sync_popup(&mut self) -> Result<(), AppError> {
+        let (bar, screen) = self.here();
         let open = self.shell.d.open;
         let opening = !self.popup.is_some_and(|p| same_surface(p.open, open));
         if opening && matches!(open, Open::Apps(_) | Open::Start(_) | Open::Overview) {
@@ -478,10 +486,12 @@ impl DesktopApp {
                 })?;
             }
             self.shell.d.open = Open::None;
+            self.side.at = None;
             return Ok(());
         };
+        let place = (bar, popup.offset);
         match self.popup {
-            Some(p) if same_surface(p.open, open) && p.offset == popup.offset => {
+            Some(p) if same_surface(p.open, open) && (p.bar, p.offset) == place => {
                 let mut view = popup.view;
                 if let Some(old) = self.host.view_mut(p.id) {
                     carry_password(old, &mut view);
@@ -493,7 +503,7 @@ impl DesktopApp {
                     self.host.close(old.id)?;
                 }
                 let role = Role::Popup {
-                    parent: self.bar,
+                    parent: bar,
                     x: popup.offset.0,
                     y: popup.offset.1,
                 };
@@ -503,6 +513,7 @@ impl DesktopApp {
                     id,
                     open,
                     offset: popup.offset,
+                    bar,
                 });
             }
         }

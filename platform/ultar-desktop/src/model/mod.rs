@@ -8,6 +8,7 @@ pub mod calc;
 pub mod calendar;
 pub mod calls;
 pub mod characters;
+pub mod clips;
 pub mod desk_files;
 pub mod drive_name;
 pub mod faces;

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::icc::tests::plain;
-use crate::picture::Pictures;
+use crate::picture::{Pictures, MANAGEMENT};
 use crate::profiles::Store;
 use ultar_bus::messages::display_service::{AddProfile, RemoveProfile, PROFILE_OWN};
 use ultar_surface::proto::ColourMap;
@@ -178,6 +178,30 @@ fn a_profile_is_used_when_named_and_gone_when_removed() {
     // a name nobody knows is automatic
     b.change(PROFILE, text("Gone"));
     assert_eq!(b.settle(), []);
+}
+
+/// `colour.management` off: every display shows pictures as they are, until it is on again.
+#[test]
+fn switched_off_no_profile_is_used() {
+    let own = [(BRIGHTNESS, int(30)), (PROFILE, text(PROFILE_OWN))];
+    let mut b = Bench::new(&own);
+    let told = b.settle();
+    assert!(matches!(&told[..], [Told::Colours(0, Some(_))]), "{told:?}");
+    b.change(MANAGEMENT, SettingValue::Flag(false));
+    assert_eq!(b.settle(), [Told::Colours(0, None)]);
+    b.change(MANAGEMENT, SettingValue::Flag(true));
+    assert_eq!(b.settle(), told);
+    // said at the start already, and the night light still warms
+    let night = "display.night_light.";
+    let mut b = Bench::new(&[
+        (BRIGHTNESS, int(30)),
+        (PROFILE, text(PROFILE_OWN)),
+        (MANAGEMENT, SettingValue::Flag(false)),
+        (&format!("{night}enabled"), SettingValue::Flag(true)),
+        (&format!("{night}schedule"), text("always")),
+    ]);
+    let warm = b.settle();
+    assert!(matches!(&warm[..], [Told::Colours(0, Some(_))]) && warm != told);
 }
 
 #[test]

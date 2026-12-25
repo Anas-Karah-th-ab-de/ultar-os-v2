@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **74 Tafeln, 1142 klickbare Elemente**, davon 134 neue Aktionen.
+Gesamt: **98 Tafeln, 2055 klickbare Elemente**, davon 208 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -88,6 +88,30 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [CameraCodeBar](vorschau/CameraCodeBar.png) | 9.11 | Kamera, Code · hell · Englisch: Ein Strichcode nennt seine Art und seine Nummer; sie lässt sich kopieren (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 11 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsWifiCode](vorschau/SettingsWifiCode.png) | 9.11 | Einstellungen, WLAN · hell · Englisch: Das Netz aus einem gescannten Code; verbunden wird erst nach „Verbinden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 40 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsWifiOpen](vorschau/SettingsWifiOpen.png) | 9.11 | Einstellungen, WLAN · dunkel · Arabisch: Ein offenes Netz aus einem Code ist eine Frage ohne Eingabe; „Abbrechen“ hat die Tastatur (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 39 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsDeveloper](vorschau/SettingsDeveloper.png) | 7.6a | Einstellungen › Freigaben › Entwicklerzugang · dunkel · Arabisch: Schalter, erlaubte Schlüssel mit Fingerabdruck; Hinzufügen und Entfernen bestätigt ein Verwalter im Systemdialog; der Sperrbildschirm zeigt den offenen Zugang (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 41 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [AssistantCloudLimits](vorschau/AssistantCloudLimits.png) | 5.8 | Einstellungen › Assistent, Karte „Cloud-Modell“ · hell · Englisch: Anfragen des Tages und Tokens des Monats mit eigener Grenze; darüber der Hinweis, wenn eine erreicht ist; der gekaufte Helfer-Schlüssel zählt für sich (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 38 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsSoundRoutes](vorschau/SettingsSoundRoutes.png) | 8.2c | Einstellungen › Ton · dunkel · Arabisch: je App, die spielt, Lautstärke und Ausgang; für Anrufe eigener Ausgang und eigenes Mikrofon. Nur mit mehr als einem Gerät (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsNetworkIpv6](vorschau/SettingsNetworkIpv6.png) | 3.18 | Einstellungen › Netzwerk, Abschnitt IPv6 · hell · Englisch: Schalter (ab Werk aus), jede Adresse mit ihrer Herkunft, Router und Namensserver; je Kabelanschluss eine feste Adresse oder zurück auf automatisch (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 38 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsScreenReader](vorschau/SettingsScreenReader.png) | 1.5 | Einstellungen › Bedienungshilfen · dunkel · Arabisch: der Schalter und, solange er an ist, die Tasten des Bildschirmlesers; ohne Sprachausgabe steht darüber, dass nichts zu hören ist (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 37 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsNotifyApps](vorschau/SettingsNotifyApps.png) | 11.12 | Einstellungen › Benachrichtigungen, Abschnitt „Apps“ · hell · Englisch: jede App mit einem Satz, wie ihre Benachrichtigungen ankommen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsNotifyApp](vorschau/SettingsNotifyApp.png) | 11.12 | Benachrichtigungen einer App · dunkel · Arabisch: erlaubt, sichtbar, mit Ton, am Sperrbildschirm, wichtig; was der Sperrbildschirm insgesamt nicht zeigt, ist hier gesperrt und sagt warum (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsNetworkRules](vorschau/SettingsNetworkRules.png) | 8.2b | Einstellungen › Netzwerk › Regeln je Netz · dunkel · Arabisch: Aufgabe, Vertrauen, begrenztes Datenvolumen, Rang und Namen eines Netzes; bei einem Kabel die Anmeldung (802.1X) (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 44 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsSignIn](vorschau/SettingsSignIn.png) | 8.2b | Anmeldung an einem Firmennetz (802.1X) · hell · Englisch: Art der Anmeldung, die Felder dazu, das Zertifikat der Firma aus „Dateien“; dieselbe Frage für ein Kabel (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 45 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsNetworkVpn](vorschau/SettingsNetworkVpn.png) | 8.2b | Einstellungen › Netzwerk › VPN · dunkel · Arabisch: gespeicherte Tunnel (WireGuard) mit Zustand, einer zugleich; ein neuer kommt aus der Datei des Betreibers (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsAppNetworks](vorschau/SettingsAppNetworks.png) | 8.2b | Einstellungen › Apps, Zeile „Netz“ je App · hell · Englisch: jedes Netz, nur ohne Datengrenze, nur gewählte, keines; der Schalter daneben nimmt das Recht ganz (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsNetworkMore](vorschau/SettingsNetworkMore.png) | 8.2b | Einstellungen › Netzwerk, die beiden Einstiege · dunkel · Arabisch: „Regeln je Netz“ und „VPN“, jeder mit seinem Stand (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 38 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsAppsRest](vorschau/SettingsAppsRest.png) | 3.2c | Einstellungen › Apps, Abschnitt „Apps im Hintergrund“ · dunkel · Arabisch: wer still steht und wer zu oft aufwacht und deshalb Strom kostet (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 36 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsNotSaved](vorschau/SettingsNotSaved.png) | 1.6 | Jede Seite der Einstellungen, solange der Dienst eine Änderung nicht auf die Platte bringt · hell · Englisch: die Änderung gilt, geht aber beim Neustart verloren (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 38 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserLibrary](vorschau/BrowserLibrary.png) | 11.8 | Browser, Bibliothek (Strg+H, Strg+Umschalt+O) · dunkel · Arabisch: Lesezeichen und Verlauf in einem Blatt am Ende des Fensters, Suche, Menü je Zeile, der Verlauf eines Zeitraums löschbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 26 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserVaultSave](vorschau/BrowserVaultSave.png) | 11.8 | Browser, Kennwörter: eine Anmeldung für diese Seite sichern · hell · Englisch: Name, Kennwort (auch erzeugt), geschrieben in den Tresor (KeePass); nur auf verschlüsselten Seiten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserVaultNew](vorschau/BrowserVaultNew.png) | 11.8 | Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [Calendar](vorschau/Calendar.png) | 11.14 | Kalender · dunkel · Arabisch: Monat (mit Hidschra-Monat und Woche nach der Region), daneben der gewählte Tag und was danach kommt; am Handy untereinander (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 47 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CalendarEvent](vorschau/CalendarEvent.png) | 11.14 | Kalender, ein Termin · hell · Englisch: wann, wie oft, Erinnerung, Ort, Notiz; ändern, löschen (mit „Rückgängig“), als Datei sichern (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 51 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CalendarSeries](vorschau/CalendarSeries.png) | 11.14 | Kalender, Serie löschen · dunkel · Arabisch: nur dieser Termin oder alle; dieselbe Frage beim Ändern (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 50 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CalendarForm](vorschau/CalendarForm.png) | 11.14 | Kalender, neuer Termin · hell · Englisch: Titel, ganztägig, Beginn und Ende, Wiederholung, Erinnerung, Ort, Notiz; ein Ende vor dem Beginn sagt es unter dem Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 59 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CalendarFile](vorschau/CalendarFile.png) | 11.23a | Kalender, Datei .ics öffnen (auch eine Einladung aus „Dateien“ oder dem Browser) · dunkel · Arabisch: wer sie schickt, was darin steht, was abgesagt ist; erst „Übernehmen“ ändert den Kalender (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 49 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ClipboardHistory](vorschau/ClipboardHistory.png) | 11.14 | Hülle, Verlauf der Zwischenablage (Super+V) · dunkel · Arabisch: was zuletzt kopiert wurde, Kennwörter nie; ein Eintrag wird ins Fenster dahinter eingefügt; anheften, löschen, leeren; in den Einstellungen abschaltbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 27 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [FilesPickSave](vorschau/FilesPickSave.png) | 11.18 | Dateien als Dialog „Sichern unter“ · hell · Englisch: das Feld für den Namen und beide Knöpfe stehen in jeder Fensterbreite in einer Reihe unter dem Ordner (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 6 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 
 ## Neue Symbole (noch nicht in `ultar-ui`)
 
@@ -1605,3 +1629,1036 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 37 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 38 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 39 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsDeveloper (41)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | الدخول عن بعد (SSH) | `sharing.developer` | Opens Sharing › Developer access. | NEU (7.6a, Definition im Entwurf, Freigabe offen) |
+| 2 | التحكم عن بعد من قبل المطوّر | `sharing.developer` | Opens Sharing › Developer access. | NEU (7.6a, Definition im Entwurf, Freigabe offen) |
+| 3 | إزالة: Laptop | `sharing.key.remove` | Removes this key after an administrator confirmed it; open sessions of the key end. | NEU (7.6a, Definition im Entwurf, Freigabe offen) |
+| 4 | السماح بمفتاح… | `sharing.key.add` | Asks for a public key (one line); an administrator confirms its name and fingerprint in the system dialog. | NEU (7.6a, Definition im Entwurf, Freigabe offen) |
+| 5 | رجوع | `settings.page.back` | Back from a page inside an area to the area. | NEU (7.6a, Definition im Entwurf, Freigabe offen) |
+| 6 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 7 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 40 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 41 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## AssistantCloudLimits (38)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Requests today, At most | `assistant.cloud.requests` | The most requests a day with the person's own key; beyond it the service refuses. | NEU (5.8, Definition im Entwurf, Freigabe offen) |
+| 2 | Tokens this month, At most | `assistant.cloud.tokens` | The most tokens a month with the person's own key; beyond it the service refuses. | NEU (5.8, Definition im Entwurf, Freigabe offen) |
+| 3 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 4 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 5 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 6 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 37 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 38 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsSoundRoutes (42)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | مستوى صوت الوسائط | `sound.app.output` | Where this app is heard; an output that is unplugged stays in the list and the app plays at the chosen one meanwhile. | NEU (8.2c, Definition im Entwurf, Freigabe offen) |
+| 2 | مخرج الوسائط | `sound.app.output` | Where this app is heard; an output that is unplugged stays in the list and the app plays at the chosen one meanwhile. | NEU (8.2c, Definition im Entwurf, Freigabe offen) |
+| 3 | مستوى صوت المتصفح | `sound.app.output` | Where this app is heard; an output that is unplugged stays in the list and the app plays at the chosen one meanwhile. | NEU (8.2c, Definition im Entwurf, Freigabe offen) |
+| 4 | مخرج المتصفح | `sound.app.output` | Where this app is heard; an output that is unplugged stays in the list and the app plays at the chosen one meanwhile. | NEU (8.2c, Definition im Entwurf, Freigabe offen) |
+| 5 | مخرج المكالمات | `sound.call.output` | Where calls are heard, apart from everything else. | NEU (8.2c, Definition im Entwurf, Freigabe offen) |
+| 6 | ميكروفون المكالمات | `sound.call.input` | The microphone of calls; “Automatic” takes the one of the output for calls when it has one. | NEU (8.2c, Definition im Entwurf, Freigabe offen) |
+| 7 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 8 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 40 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 41 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 42 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsNetworkIpv6 (38)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | IPv6 | `network.ipv6.auto` | Back to the address the network gives. | NEU (3.18, Definition im Entwurf, Freigabe offen) |
+| 2 | Fixed address… | `network.ipv6.fixed` | Asks for a fixed IPv6 address, router and name servers of this wired interface. | NEU (3.18, Definition im Entwurf, Freigabe offen) |
+| 3 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 4 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 5 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 6 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 37 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 38 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsScreenReader (37)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | قارئ الشاشة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 2 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 3 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 4 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 5 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 6 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 36 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 37 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsNotifyApps (42)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Notifications from Browser | `notifications.app` | Opens the page of this app's notifications. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 2 | Notifications from Calendar | `notifications.app` | Opens the page of this app's notifications. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 3 | Notifications from Files | `notifications.app` | Opens the page of this app's notifications. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 4 | Notifications from Media | `notifications.app` | Opens the page of this app's notifications. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 5 | Notifications from Ultar Store | `notifications.app` | Opens the page of this app's notifications. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 6 | Notifications from Phone | `notifications.app` | Opens the page of this app's notifications. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 7 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 8 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 40 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 41 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 42 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsNotifyApp (42)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إشعارات التطبيق | `notifications.app.set` | Switches this one way of the app's notifications; “On” off switches the others off as well. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 2 | إشعار منبثق | `notifications.app.set` | Switches this one way of the app's notifications; “On” off switches the others off as well. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 3 | صوت الإشعار | `notifications.app.set` | Switches this one way of the app's notifications; “On” off switches the others off as well. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 4 | على شاشة القفل | `notifications.app.set` | Switches this one way of the app's notifications; “On” off switches the others off as well. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 5 | إشعارات مهمّة | `notifications.app.set` | Switches this one way of the app's notifications; “On” off switches the others off as well. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 6 | رجوع | `settings.page.back` | Back from a page inside an area to the area. | NEU (7.6a, Definition im Entwurf, Freigabe offen) |
+| 7 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 8 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 40 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 41 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 42 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsNetworkRules (44)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | الشبكة | `network.rule.of` | The network the rules below are for: what is connected or saved, the cable, VPN tunnels. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | الغرض | `network.rule.role` | Decided by the device, internet, only its own network, or a spare one. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | لمن هي | `network.rule.trust` | Decided by the device, the person's own network, or a public one. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 4 | حدّ بيانات | `network.rule.metered` | The network has a data limit: updates and large downloads wait. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 5 | الترتيب والأسماء | `network.rule.more` | Asks for the rank among the networks and the names that are asked only here. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 6 | إزالة | `network.signin.cable.remove` | Forgets the sign-in for the cable. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 7 | تسجيل الدخول عبر الكابل | `network.signin.cable` | Opens the sign-in for the cable (802.1X). | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 8 | رجوع | `settings.page.back` | Back from a page inside an area to the area. | NEU (7.6a, Definition im Entwurf, Freigabe offen) |
+| 9 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 10 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 40 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 41 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 42 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 43 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 44 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsSignIn (45)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Name, e.g. name@company.example | `network.signin.field` | Name, password, name of the sign-in server, anonymous name; a wrong one says so below it. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | Password | `network.signin.field` | Name, password, name of the sign-in server, anonymous name; a wrong one says so below it. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | Name of the server or its domain | `network.signin.field` | Name, password, name of the sign-in server, anonymous name; a wrong one says so below it. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 4 | Name shown to everybody (optional) | `network.signin.field` | Name, password, name of the sign-in server, anonymous name; a wrong one says so below it. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 5 | Method | `network.signin.method` | How the network checks the person; the fields below follow it. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 6 | Choose a file: Certificate of the operator | `network.signin.file` | Opens Files to choose the certificate or the key. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 7 | Save the network and connect automatically | `network.signin.remember` | Signs in again by itself at this Wi-Fi. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 8 | Cancel | `network.signin.cancel` | Closes the dialog; nothing is kept. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 9 | Connect | `network.signin.ok` | Connects, or saves the sign-in of the cable. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 10 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 11 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 40 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 41 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 42 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 43 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 44 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 45 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsNetworkVpn (42)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | تشغيل النفق «firma» | `network.vpn.switch` | Switches this tunnel on (and another one off), or off. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | إزالة النفق «firma» | `network.vpn.remove` | Asks “Remove the tunnel?” and deletes it together with its key. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | تشغيل النفق «zuhause» | `network.vpn.switch` | Switches this tunnel on (and another one off), or off. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 4 | إزالة النفق «zuhause» | `network.vpn.remove` | Asks “Remove the tunnel?” and deletes it together with its key. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 5 | من ملف | `network.vpn.import` | Opens Files to choose the tunnel's file (.conf); its key goes into the store of the VPN service. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 6 | رجوع | `settings.page.back` | Back from a page inside an area to the area. | NEU (7.6a, Definition im Entwurf, Freigabe offen) |
+| 7 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 8 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 40 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 41 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 42 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsAppNetworks (42)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Networks for Browser | `apps.networks` | On which networks the app may be: every one, only without a data limit, chosen ones, none. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | Permission network of Browser | `apps.permission` | Takes this permission back, or gives a permission back that was taken here. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | Networks for Media | `apps.networks` | On which networks the app may be: every one, only without a data limit, chosen ones, none. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 4 | Permission network of Media | `apps.permission` | Takes this permission back, or gives a permission back that was taken here. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 5 | Networks for Ultar Store | `apps.networks` | On which networks the app may be: every one, only without a data limit, chosen ones, none. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 6 | Permission network of Ultar Store | `apps.permission` | Takes this permission back, or gives a permission back that was taken here. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 7 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 8 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 40 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 41 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 42 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsNetworkMore (38)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | قواعد لكل شبكة | `network.rules` | Opens Network › Rules per network. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 2 | VPN | `network.vpn` | Opens Network › VPN. | NEU (8.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 4 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 5 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 6 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 37 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 38 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsAppsRest (36)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 2 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 3 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 4 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 5 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 6 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 35 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 36 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsNotSaved (38)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Theme | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 2 | Text size | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 3 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 4 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 5 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 6 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 37 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 38 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserLibrary (26)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | الإشارات | `browser.library.tab` | Bookmarks or history (Ctrl+Shift+O, Ctrl+H). | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 2 | السجل | `browser.library.tab` | Bookmarks or history (Ctrl+Shift+O, Ctrl+H). | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 3 | البحث بالاسم أو العنوان | `browser.library.search` | Shows only pages with this in their name or address, while typing. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 4 | مكتبة المدينة | `browser.library.open` | Opens the page here; with the middle button or Ctrl in a new tab. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 5 | خيارات مكتبة المدينة | `browser.library.more` | Open in a new tab, copy address, rename (bookmark), delete; deleting can be undone. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 6 | Ultar OS | `browser.library.open` | Opens the page here; with the middle button or Ctrl in a new tab. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 7 | خيارات Ultar OS | `browser.library.more` | Open in a new tab, copy address, rename (bookmark), delete; deleting can be undone. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 8 | الطقس في حلب | `browser.library.open` | Opens the page here; with the middle button or Ctrl in a new tab. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 9 | خيارات الطقس في حلب | `browser.library.more` | Open in a new tab, copy address, rename (bookmark), delete; deleting can be undone. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 10 | وصفات الشتاء | `browser.library.open` | Opens the page here; with the middle button or Ctrl in a new tab. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 11 | خيارات وصفات الشتاء | `browser.library.more` | Open in a new tab, copy address, rename (bookmark), delete; deleting can be undone. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 12 | المدة المراد حذفها | `browser.library.span` | The period “Delete” is about: the last hour, today, everything. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 13 | حذف | `browser.library.forget` | Deletes the history of the chosen period. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 14 | إغلاق | `browser.library.close` | Closes the library; the page is there again. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 15 | code-craft.tech | `browser.tab` | Shows this tab. | vorhanden |
+| 16 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 17 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 18 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 19 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 20 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 21 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 22 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 23 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 24 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 25 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 26 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserVaultSave (17)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | User name | `browser.vault.user` | The user name of the login for this page. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 2 | Password | `browser.vault.password` | The password; the eye shows it. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 3 | Make a password | `browser.vault.make` | Fills in a password of 20 characters. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 4 | Cancel | `browser.vault.cancel` | Nothing is written. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 5 | Save | `browser.vault.save` | Writes the login into the vault (KeePass, KDBX 4); a file another program changed is not overwritten. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 6 | bank.example | `browser.tab` | Shows this tab. | vorhanden |
+| 7 | Close tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 8 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 9 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 10 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 11 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 12 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 13 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 14 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 15 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 16 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 17 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserVaultNew (16)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | كلمة المرور الرئيسية | `browser.vault.master` | The master password of the new vault, twice; at least 12 characters. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 2 | كلمة المرور الرئيسية مرة أخرى | `browser.vault.master` | The master password of the new vault, twice; at least 12 characters. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 3 | إلغاء | `browser.vault.cancel` | Nothing is written. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 4 | إنشاء | `browser.vault.create` | Makes the vault, a KeePass file kept by the browser. | NEU (11.8, Definition im Entwurf, Freigabe offen) |
+| 5 | bank.example | `browser.tab` | Shows this tab. | vorhanden |
+| 6 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 7 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 8 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 9 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 10 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 11 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 12 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 13 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 14 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## Calendar (47)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | موعد جديد | `calendar.new` | Opens the form for a new event on the chosen day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 2 | الملفات | `calendar.files` | Open a calendar file, or save all events as one (.ics). | NEU (11.23a, Definition im Entwurf, Freigabe offen) |
+| 3 | 31 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 4 | 1 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 5 | 2 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 6 | 3 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 7 | 4 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 8 | 5 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 9 | 6 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 10 | 7 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 11 | 8 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 12 | 9 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 13 | 10 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 14 | 11 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 15 | 12 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 16 | 13 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 17 | 14 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 18 | 15 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 19 | 16 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 20 | 17 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 21 | 18 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 22 | 19 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 23 | 20 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 24 | 21 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 25 | 22 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 26 | 23 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 27 | 24 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 28 | 25 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 29 | 26 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 30 | 27 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 31 | 28 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 32 | 29 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 33 | 30 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 34 | 1 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 35 | 2 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 36 | 3 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 37 | 4 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 38 | الشهر السابق | `calendar.month` | The month before or after. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 39 | الشهر التالي | `calendar.month` | The month before or after. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 40 | اليوم | `calendar.today` | Back to today. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 41 | اجتماع فريق التصميم | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 42 | موعد طبيب الأسنان | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 43 | عيد ميلاد منى | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 44 | ورشة | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 45 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 46 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 47 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CalendarEvent (51)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Save as a file… | `calendar.event.export` | Saves this event as a file (.ics). | NEU (11.23a, Definition im Entwurf, Freigabe offen) |
+| 2 | Delete | `calendar.event.remove` | Deletes the event; “Undo” brings it back. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 3 | Edit | `calendar.event.edit` | Opens the form; a repeating event first asks which ones are meant. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 4 | Close | `calendar.event.close` | Closes the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 5 | New event | `calendar.new` | Opens the form for a new event on the chosen day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 6 | Files | `calendar.files` | Open a calendar file, or save all events as one (.ics). | NEU (11.23a, Definition im Entwurf, Freigabe offen) |
+| 7 | 26 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 8 | 27 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 9 | 28 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 10 | 29 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 11 | 30 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 12 | 31 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 13 | 1 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 14 | 2 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 15 | 3 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 16 | 4 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 17 | 5 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 18 | 6 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 19 | 7 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 20 | 8 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 21 | 9 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 22 | 10 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 23 | 11 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 24 | 12 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 25 | 13 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 26 | 14 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 27 | 15 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 28 | 16 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 29 | 17 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 30 | 18 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 31 | 19 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 32 | 20 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 33 | 21 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 34 | 22 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 35 | 23 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 36 | 24 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 37 | 25 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 38 | 26 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 39 | 27 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 40 | 28 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 41 | 29 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 42 | Previous month | `calendar.month` | The month before or after. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 43 | Next month | `calendar.month` | The month before or after. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 44 | Today | `calendar.today` | Back to today. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 45 | Design team meeting | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 46 | Dentist | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 47 | Mona's birthday | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 48 | Workshop | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 49 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 50 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 51 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CalendarSeries (50)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إلغاء | `calendar.which.cancel` | Nothing is changed. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 2 | كل المواعيد | `calendar.which.all` | All events of the series. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 3 | هذا الموعد فقط | `calendar.which.one` | Only this event of the series. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 4 | موعد جديد | `calendar.new` | Opens the form for a new event on the chosen day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 5 | الملفات | `calendar.files` | Open a calendar file, or save all events as one (.ics). | NEU (11.23a, Definition im Entwurf, Freigabe offen) |
+| 6 | 31 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 7 | 1 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 8 | 2 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 9 | 3 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 10 | 4 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 11 | 5 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 12 | 6 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 13 | 7 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 14 | 8 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 15 | 9 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 16 | 10 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 17 | 11 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 18 | 12 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 19 | 13 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 20 | 14 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 21 | 15 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 22 | 16 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 23 | 17 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 24 | 18 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 25 | 19 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 26 | 20 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 27 | 21 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 28 | 22 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 29 | 23 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 30 | 24 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 31 | 25 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 32 | 26 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 33 | 27 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 34 | 28 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 35 | 29 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 36 | 30 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 37 | 1 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 38 | 2 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 39 | 3 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 40 | 4 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 41 | الشهر السابق | `calendar.month` | The month before or after. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 42 | الشهر التالي | `calendar.month` | The month before or after. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 43 | اليوم | `calendar.today` | Back to today. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 44 | اجتماع فريق التصميم | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 45 | موعد طبيب الأسنان | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 46 | عيد ميلاد منى | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 47 | ورشة | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 48 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 49 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 50 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CalendarForm (59)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Title | `calendar.form.field` | Title, start, end, place, note; a wrong time says so below the field. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 2 | All day | `calendar.form.all_day` | The event has no times. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 3 | Start | `calendar.form.field` | Title, start, end, place, note; a wrong time says so below the field. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 4 | Start time | `calendar.form.field` | Title, start, end, place, note; a wrong time says so below the field. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 5 | End | `calendar.form.field` | Title, start, end, place, note; a wrong time says so below the field. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 6 | End time | `calendar.form.field` | Title, start, end, place, note; a wrong time says so below the field. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 7 | Repeat | `calendar.form.repeat` | Never, every day, week, two weeks, month, year; one from a file stays as it was. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 8 | Reminder | `calendar.form.reminder` | When the notification comes. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 9 | Place | `calendar.form.field` | Title, start, end, place, note; a wrong time says so below the field. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 10 | Note | `calendar.form.field` | Title, start, end, place, note; a wrong time says so below the field. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 11 | Cancel | `calendar.form.cancel` | Closes the form; what was typed asks first. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 12 | Save | `calendar.form.save` | Saves the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 13 | New event | `calendar.new` | Opens the form for a new event on the chosen day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 14 | Files | `calendar.files` | Open a calendar file, or save all events as one (.ics). | NEU (11.23a, Definition im Entwurf, Freigabe offen) |
+| 15 | 26 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 16 | 27 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 17 | 28 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 18 | 29 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 19 | 30 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 20 | 31 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 21 | 1 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 22 | 2 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 23 | 3 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 24 | 4 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 25 | 5 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 26 | 6 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 27 | 7 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 28 | 8 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 29 | 9 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 30 | 10 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 31 | 11 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 32 | 12 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 33 | 13 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 34 | 14 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 35 | 15 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 36 | 16 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 37 | 17 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 38 | 18 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 39 | 19 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 40 | 20 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 41 | 21 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 42 | 22 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 43 | 23 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 44 | 24 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 45 | 25 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 46 | 26 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 47 | 27 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 48 | 28 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 49 | 29 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 50 | Previous month | `calendar.month` | The month before or after. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 51 | Next month | `calendar.month` | The month before or after. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 52 | Today | `calendar.today` | Back to today. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 53 | Design team meeting | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 54 | Dentist | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 55 | Mona's birthday | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 56 | Workshop | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 57 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 58 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 59 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CalendarFile (49)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إلغاء | `calendar.file.cancel` | Nothing is added. | NEU (11.23a, Definition im Entwurf, Freigabe offen) |
+| 2 | تطبيق | `calendar.file.take` | Adds the events of the file, changes those that are there already, deletes those that were called off. | NEU (11.23a, Definition im Entwurf, Freigabe offen) |
+| 3 | موعد جديد | `calendar.new` | Opens the form for a new event on the chosen day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 4 | الملفات | `calendar.files` | Open a calendar file, or save all events as one (.ics). | NEU (11.23a, Definition im Entwurf, Freigabe offen) |
+| 5 | 31 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 6 | 1 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 7 | 2 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 8 | 3 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 9 | 4 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 10 | 5 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 11 | 6 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 12 | 7 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 13 | 8 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 14 | 9 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 15 | 10 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 16 | 11 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 17 | 12 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 18 | 13 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 19 | 14 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 20 | 15 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 21 | 16 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 22 | 17 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 23 | 18 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 24 | 19 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 25 | 20 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 26 | 21 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 27 | 22 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 28 | 23 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 29 | 24 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 30 | 25 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 31 | 26 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 32 | 27 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 33 | 28 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 34 | 29 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 35 | 30 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 36 | 1 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 37 | 2 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 38 | 3 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 39 | 4 | `calendar.day` | Shows this day and what comes after it; the arrow keys go from day to day. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 40 | الشهر السابق | `calendar.month` | The month before or after. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 41 | الشهر التالي | `calendar.month` | The month before or after. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 42 | اليوم | `calendar.today` | Back to today. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 43 | اجتماع فريق التصميم | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 44 | موعد طبيب الأسنان | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 45 | عيد ميلاد منى | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 46 | ورشة | `calendar.event` | Opens the event. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 47 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 48 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 49 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## ClipboardHistory (27)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إفراغ | `clipboard.clear` | Deletes every entry that is not pinned. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 2 | تثبيت «العنوان: شارع النيل 12، حلب» | `clipboard.pin` | Keeps the entry when the history is cleared and over a restart of the session; again: lets it go. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 3 | العنوان: شارع النيل 12، حلب | `clipboard.entry` | Puts this entry back into the clipboard and pastes it into the window behind. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 4 | حذف «العنوان: شارع النيل 12، حلب» | `clipboard.forget` | Deletes this entry. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 5 | تثبيت «صورة، 1280 × 800» | `clipboard.pin` | Keeps the entry when the history is cleared and over a restart of the session; again: lets it go. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 6 | صورة، 1280 × 800 | `clipboard.entry` | Puts this entry back into the clipboard and pastes it into the window behind. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 7 | حذف «صورة، 1280 × 800» | `clipboard.forget` | Deletes this entry. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 8 | إلغاء تثبيت «mona@post.example» | `clipboard.pin` | Keeps the entry when the history is cleared and over a restart of the session; again: lets it go. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 9 | mona@post.example | `clipboard.entry` | Puts this entry back into the clipboard and pastes it into the window behind. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 10 | حذف «mona@post.example» | `clipboard.forget` | Deletes this entry. | NEU (11.14, Definition im Entwurf, Freigabe offen) |
+| 11 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 12 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 14 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | vorhanden |
+| 15 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | vorhanden |
+| 16 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | vorhanden |
+| 17 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | vorhanden |
+| 18 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | vorhanden |
+| 19 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 20 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 21 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 22 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 23 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 24 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 25 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
+| 26 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
+| 27 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
+
+## FilesPickSave (6)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | File name | `files.pick.name` | The name of the file to be saved; the end of the name is not marked. | NEU (11.18, Definition im Entwurf, Freigabe offen) |
+| 2 | Cancel | `files.pick.cancel` | The app gets nothing. | NEU (9.2b, Definition im Entwurf, Freigabe offen) |
+| 3 | Save | `files.pick.save` | Saves here; a file of this name asks “Replace?”. | NEU (11.18, Definition im Entwurf, Freigabe offen) |
+| 4 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 5 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 6 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |

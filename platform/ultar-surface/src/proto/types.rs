@@ -16,6 +16,11 @@ pub const MAX_MIMES: usize = 8;
 pub const MAX_DAMAGE: usize = 32;
 /// Largest chunk of clipboard/drag data or captured pixels in one message.
 pub const MAX_CHUNK: usize = 1 << 20;
+/// Opcode of `Request::ClipboardPaste`.
+pub(crate) const CLIPBOARD_PASTE: u16 = 92;
+/// The type a password manager offers beside its text (as KDE's and KeePassXC's do): the copy is
+/// confidential – it stays out of the history and never leaves the device.
+pub const CONFIDENTIAL_MIME: &str = "x-kde-passwordManagerHint";
 /// MIME type of a clipboard text entry that travels between devices.
 pub const CLIP_TEXT_MIME: &str = "text/plain;charset=utf-8";
 /// MIME type of a clipboard picture that travels between devices.
@@ -342,8 +347,12 @@ impl Rights {
     /// done there (`ui.remote-input`, granted only to the screen service of the mesh;
     /// `proto::remote`).
     pub const REMOTE_INPUT: Rights = Rights(4096);
+    /// The clipboard's history of the desktop (`ui.clipboard-history`, granted only to the
+    /// desktop shell): told of every copy, reads it (never a password), offers an earlier one
+    /// again and has it pasted where the person types.
+    pub const CLIPBOARD_HISTORY: Rights = Rights(8192);
     /// Every right.
-    pub const ALL: Rights = Rights(8191);
+    pub const ALL: Rights = Rights(16383);
     /// Not a right: the compositor asks for operating trees, and a client may say that it
     /// tells them (`TreeRequest::Tell`). Every `Welcome` carries it.
     pub const TREES: Rights = Rights(1 << 31);

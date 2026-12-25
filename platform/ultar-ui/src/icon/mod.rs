@@ -295,6 +295,8 @@ icons! {
         "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.500 9.500h.01";
     Calendar, "calendar", false, "Calendar (app).",
         "M4 5.5h16v14H4zM4 10h16M8 3.5v4M16 3.5v4";
+    Pin, "pin", false, "Pin: stays until it is taken away.",
+        "M8.5 3.5h7M10 3.5v6l-3 4h10l-3-4v-6M12 13.5v7";
 }
 
 impl IconId {

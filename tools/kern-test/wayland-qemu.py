@@ -10,6 +10,8 @@ The image must carry /bin/ultar-compositor, /bin/ultar-wayland, /bin/uwl-demo an
 Environment: SMP (2), MEM (1024), WAIT (seconds for the start line, 120)."""
 import os, re, select, socket, subprocess, sys, time
 
+import zeilen  # beside this script
+
 img, shot = sys.argv[1], sys.argv[2]
 mon = f"/tmp/ultar-wl-mon-{os.getpid()}.sock"
 code = "/usr/share/OVMF/OVMF_CODE_4M.fd"
@@ -36,8 +38,7 @@ def read_until(pattern, timeout):
             if not d:
                 return None
             log += d
-            sys.stdout.write(d.decode("utf-8", "replace"))
-            sys.stdout.flush()
+            zeilen.heard(d)
             m = re.search(pattern, log)
             if m:
                 return m
@@ -85,6 +86,7 @@ try:
     verdict = screen_verdict(shot)
 finally:
     p.kill()
+    zeilen.rest()
     for f in (mon, vars_):
         if os.path.exists(f):
             os.remove(f)

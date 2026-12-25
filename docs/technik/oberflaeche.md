@@ -49,16 +49,62 @@ Diese Anfragen an den Compositor nimmt er nur von einem Programm mit dem Recht d
 | `HelperSign` | ruhiges Licht am Rand der Bildschirme, solange der Helfer zuhört oder arbeitet, nie bei Sperre oder Systemdialog; nennt das Popup, das bei ausgeblendeter Leiste stehen bleibt | `tests/helper_sign.rs` |
 | `ShellFocus` | gibt einem Blatt der Hülle die Tasten; ohne sie erreicht weder die Tastatur noch die Bildschirmtastatur ein Feld darin. Ein Druck auf die Bildschirmtastatur nimmt sie ihm nicht | `tests/ime_keyboard.rs`, `ultar-mobile/tests/helper_e2e.rs` |
 
+| `SurfaceOnOutput` | stellt Hintergrund oder Leiste auf einen anderen Bildschirm; ein Fenster, das dort den ganzen Platz nimmt, lässt der Leiste ihren | `tests/placed.rs` |
+| `WindowToOutput` | bringt ein Fenster auf einen anderen Bildschirm (Fenstermenü) | `tests/window_menu.rs` |
+
 Welche Texte und Knöpfe ein Fenster hat, sagt nur seine App, nur dem Compositor und nur auf Frage des Vorlesers oder des Helfers
 (`proto/tree.rs`); ein Kennwortfeld hat darin keinen Inhalt.
+
+## Mehrere Bildschirme
+
+Jeder Bildschirm zeigt das Hintergrundbild. Mit „Leiste auf Bildschirmen: alle“ (`bar.displays`) hat jeder eine eigene Leiste, die sich
+für sich verbirgt; was man dort öffnet, geht auf demselben Bildschirm auf. Symbole, Dock und Meldungen bleiben auf dem Hauptbildschirm.
+Das Farbprofil gilt je Bildschirm; „Farbverwaltung“ aus (`colour.management`) schaltet alle ab. Unter Linux geprüft (25.12.2026,
+`ultar-desktop/tests/e2e_displays.rs`), am Gerät offen.
+
+## Zwischenablage und Fenstermenü
+
+- **Verlauf (Super+V):** die letzten 25 Texte und Bilder, höchstens 16 MB, nur im Speicher der Hülle der Person im Vordergrund; mit ihr
+  ist er weg. Nur ein angehefteter Text (höchstens 10) übersteht einen Neustart. Ein vertraulich kopierter Text (Kennwortfeld,
+  Tresor) kommt nie hinein, bei Sperre wird nichts gelesen oder eingefügt. Das Recht dazu heißt `ui.clipboard-history`; die Hülle
+  schickt den gewählten Eintrag mit `ClipboardPaste` an das Fenster, das die Tasten hat. Aus: `privacy.clipboard_history`.
+- **Fenstermenü (Alt+Leertaste, Rechtsklick auf die Titelleiste):** verschieben und Größe ändern mit den Pfeiltasten, immer oben,
+  anordnen, anderer Arbeitsbereich oder Bildschirm, schließen.
+
+Unter Linux geprüft (25.12.2026, `ultar-compositor/tests/{clipboard_history,window_menu}.rs`, `ultar-desktop/tests/e2e_clips.rs`).
+
+## Bildschirmleser und Sprachausgabe
+
+Leser und Sprachsteuerung sprechen mit eSpeak NG 1.52.0 (GPL-3.0-or-later). Es ist ein eigenes Programm, nichts davon ist in ein Programm
+von Ultar gebunden. `tools/sprachausgabe/baue-espeak.sh` baut es beim Abbildbau aus dem festen Release (SHA-256), statisch und mit den
+Stimmen für Arabisch, Deutsch und Englisch **im Programm**; Lizenztexte und Quellenangabe liegen im Abbild unter
+`usr/share/ultar/lizenzen/espeak-ng`, die Quelle im Quelltextpaket. `SPEECH=0` lässt es weg; beide Dienste sagen dann, dass es keine
+Sprachausgabe gibt.
+
+Das Programm liest, was irgendwer geschrieben hat: jede Webseite, jede Mail. Deshalb startet `system/core/ultar-speech` es in einer
+Zelle. Der Dienst ruft sich selbst noch einmal auf, gibt alle Rechte ab und lässt nur 24 Systemaufrufe übrig (`ultar_sys::pipe`:
+Rohre, Speicher, Ende); dann wird er zu eSpeak NG. Darin öffnet sich keine Datei, kein Socket und kein Prozess. Text geht über die
+Standardeingabe hinein, Ton über die Standardausgabe heraus. Zwei Eigenheiten fängt die Kiste ab: Das Programm verschluckt das letzte
+Zeichen seiner Eingabe (darum folgt immer ein Zeilenende), und Steuerzeichen im Text wären Befehle an die Stimme.
+
+## Schrift und Emoji
+
+Arabisch, Latein, Griechisch und Kyrillisch sind im Baukasten eingebaut; jede andere Schrift ist ein Schriftpaket, das der Textteil beim
+ersten Zeichen liest (`platform/ultar-ui/src/text/font_packs.rs`). `scripts/font-packs.sh` legt die Pakete ins Abbild. Darunter ist
+Noto Color Emoji 2.051 (OFL) aus dem festen Release, mit SHA-256 geprüft und nicht im Git; `EMOJI=0` lässt es weg.
+
+Ob ein Zeichen farbig kommt, regelt der Standard (UTS #51, `text/emoji.rs`): ein Gesicht immer, ein Herz nur mit U+FE0F, mit U+FE0E nie.
+Verbundene Zeichen, Hauttöne, Flaggen und Tasten werden ein Bild. Die Farben malt `text/colour.rs` aus den Formen der Schrift (`COLR`),
+einmal je Größe. Alle 1.425 einzelnen Zeichen stimmen mit Skia überein (mittlere Abweichung 0,3 von 255, höchstens 1,9; Linux,
+25.12.2026). Ein Programm liest die 5 MB erst, wenn es ein Emoji zeigt.
 
 ## Bekannte Lücken
 
 | Lücke | Nummer |
 |---|---|
-| Der Bildschirmleser ist stumm, solange `espeak-ng` im Abbild fehlt; am Gerät ist er nie gelaufen | OFFEN-PLAN 1.5, 1.9 |
-| Farben je Bildschirm, Hintergrundbild und Leiste auf weiteren Bildschirmen | OFFEN-PLAN 11.12 |
-| Verlauf der Zwischenablage und Fenstermenü | OFFEN-PLAN 11.14 |
+| Der Bildschirmleser ist am Gerät nie gelaufen | OFFEN-PLAN 1.5, 1.9 |
+| Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü am Gerät | OFFEN-PLAN 11.12, 11.14 |
+| Die volle Browser-Engine hat ihre eigenen Schriften, darunter noch keine für Emoji (`tools/release/web-bundle.sh`) | OFFEN-PLAN 1.5 |
 | Helligkeit, Nachtlicht und Farbprofile sind nur in QEMU belegt, nicht an einem echten Monitor | OFFEN-PLAN 4.15 |
 
 ## Entwurf und Umsetzung abgleichen
