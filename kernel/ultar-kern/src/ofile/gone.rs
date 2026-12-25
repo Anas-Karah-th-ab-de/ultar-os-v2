@@ -25,7 +25,7 @@ pub struct Gone {
 }
 
 /// Neither the inode numbers of the disks (`fs::disk_ino_links`) reach this bit, nor are they even in
-/// the memory trees (`syscall::ino` sets bit 0).
+/// the memory trees (`perm::number`: made from a path they are odd, those of entries in memory small).
 const MARK: u64 = 1 << 62;
 
 impl OpenFile {

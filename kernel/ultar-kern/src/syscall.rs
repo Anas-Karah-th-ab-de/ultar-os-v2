@@ -1797,14 +1797,15 @@ fn stat_buf(mode: u32, size: u64, ino: u64, rdev: u64) -> Vec<u8> {
 /// `fallback` is the mode of an entry that has gone meanwhile.
 fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     let a = crate::perm::of(host).unwrap_or(crate::perm::Attr { mode: fallback, uid: 0, gid: 0 });
-    let mut b = stat_buf(a.mode, size, ino(host), crate::perm::rdev(host));
+    let mut b = stat_buf(a.mode, size, crate::perm::number(host), crate::perm::rdev(host));
     // the place the entry lives on: one number per mount, tmpfs and kernel tree (OFFEN-PLAN 3.27)
     b[0..8].copy_from_slice(&fs::device_of(host).to_le_bytes());
     crate::ftime::put(&mut b, crate::ftime::of(host));
     b[28..32].copy_from_slice(&a.uid.to_le_bytes());
     b[32..36].copy_from_slice(&a.gid.to_le_bytes());
-    // a regular file on ext4: its inode and link count (two names of a hard link are one file)
-    if a.mode & 0o170000 == 0o100000 {
+    // a file or folder on ext4: its inode and link count (two names of a hard link are one file, a renamed folder is
+    // the one it was)
+    if matches!(a.mode & 0o170000, 0o100000 | 0o040000) {
         if let Some((ino, links)) = fs::disk_ino_links(host) {
             b[8..16].copy_from_slice(&ino.to_le_bytes());
             b[16..24].copy_from_slice(&links.max(1).to_le_bytes());
@@ -1823,10 +1824,6 @@ pub(crate) fn sys_close(fd: u64) -> i64 {
         Some(f) => crate::ofile::close(f),
         None => -EBADF,
     }
-}
-
-pub(crate) fn ino(path: &str) -> u64 {
-    path.bytes().fold(1469598103934665603u64, |h, c| (h ^ c as u64).wrapping_mul(1099511628211)) | 1
 }
 
 fn sys_stat_path(dirfd: i64, path: u64, buf: u64, flags: u64) -> i64 {
