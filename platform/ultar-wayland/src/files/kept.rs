@@ -60,6 +60,8 @@ pub struct Copies {
     root: PathBuf,
     kept: Vec<Kept>,
     last: u32,
+    /// Something in `root` could be put nowhere else: it stays for the next run.
+    stays: bool,
     /// The program ended: a copy that is still being made for it is given up.
     stop: Arc<AtomicBool>,
 }
@@ -106,14 +108,16 @@ fn mark(folder: &Path) -> PathBuf {
 
 impl Copies {
     /// Below `home`. What an earlier run left (its cell was ended hard) is tidied up; a copy
-    /// whose content never reached the person's file is kept in [`UNSAVED`].
+    /// whose content never reached the person's file is kept in [`UNSAVED`]. Where that cannot be
+    /// (a full disk) it stays for the next run.
     pub fn new(home: &Path) -> std::io::Result<Self> {
         let root = home.join(FOLDER);
-        let copies = Self {
+        let mut copies = Self {
             home: home.to_owned(),
             root,
             kept: Vec::new(),
             last: 0,
+            stays: false,
             stop: Arc::default(),
         };
         for entry in std::fs::read_dir(&copies.root)
@@ -122,30 +126,38 @@ impl Copies {
             .flatten()
         {
             let folder = entry.path();
-            // each copy has a folder with a number (the questions of Windows programs have none)
-            let numbered = entry
-                .file_name()
-                .to_str()
-                .is_some_and(|n| n.parse::<u32>().is_ok());
-            if !numbered || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
+            // each copy has a folder with a number (the questions of Windows programs have none)
+            let name = entry.file_name();
+            let Some(number) = name.to_str().and_then(|n| n.parse().ok()) else {
+                remove(&folder);
+                continue;
+            };
             let known = std::fs::read_to_string(mark(&folder)).unwrap_or_default();
             let files = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+            let mut safe = true;
             for file in files.filter(|_| known != "read-only") {
                 let state = stamp(&file.path());
                 if state.is_some() && format!("{state:?}") != known {
-                    copies.keep_unsaved(&file.path());
+                    safe &= copies.keep_unsaved(&file.path());
                 }
             }
-            remove(&folder);
+            match safe {
+                true => remove(&folder),
+                false => (copies.stays, copies.last) = (true, copies.last.max(number)),
+            }
         }
-        let _ = std::fs::remove_dir_all(&copies.root);
-        DirBuilder::new().mode(0o700).create(&copies.root)?;
+        if !copies.stays {
+            let _ = std::fs::remove_dir_all(&copies.root);
+            DirBuilder::new().mode(0o700).create(&copies.root)?;
+        }
         Ok(copies)
     }
 
-    fn keep_unsaved(&self, path: &Path) {
+    /// `false`: it could not be put there and lies where it was.
+    fn keep_unsaved(&self, path: &Path) -> bool {
         let to = self.home.join(UNSAVED);
         let _ = std::fs::create_dir_all(&to);
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -158,11 +170,10 @@ impl Copies {
                 })
             })
             .find(|p| std::fs::symlink_metadata(p).is_err());
-        if let Some(free) = free {
-            if std::fs::rename(path, &free).is_ok() {
-                eprintln!("ultar-wayland: not saved, kept as {}", free.display());
-            }
-        }
+        let kept = free.filter(|free| std::fs::rename(path, free).is_ok());
+        let place = kept.as_deref().unwrap_or(path);
+        eprintln!("ultar-wayland: not saved, kept as {}", place.display());
+        kept.is_some()
     }
 
     /// The folder they lie in.
@@ -258,12 +269,15 @@ impl Copies {
         self.save(saver, true);
         for kept in std::mem::take(&mut self.kept) {
             let state = stamp(&kept.path);
-            if kept.writable && state.is_some() && state != kept.saved {
-                self.keep_unsaved(&kept.path);
+            let unsaved = kept.writable && state.is_some() && state != kept.saved;
+            match !unsaved || self.keep_unsaved(&kept.path) {
+                true => remove(&kept.folder),
+                false => self.stays = true,
             }
-            remove(&kept.folder);
         }
-        let _ = std::fs::remove_dir_all(&self.root);
+        if !self.stays {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
     }
 }
 

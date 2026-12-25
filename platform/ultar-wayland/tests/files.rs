@@ -305,6 +305,30 @@ fn content_that_cannot_be_saved_is_kept_and_never_lost() {
     assert_eq!(unsaved, ["left behind", "work of an hour"]);
 }
 
+/// A full disk takes no new folder; here something is in its place.
+#[test]
+fn content_that_can_be_put_nowhere_stays_where_it_is() {
+    let scene = Scene::new("full");
+    let person = scene.person("a.txt", "old");
+    let place = scene.dir.join("home/Ultar-unsaved");
+    std::fs::write(&place, "").unwrap();
+    let mut scene = scene.serve(Choice::File(person.clone(), true), false);
+    let path = scene.program().choose("OpenFile", None, false).1.unwrap();
+    std::fs::write(&path, "work of an hour").unwrap();
+    scene.files.take().unwrap().finish();
+    let both = |other: &Path| [text(other), text(&path)];
+    assert_eq!(both(&person), ["old", "work of an hour"]);
+    // the next run gets files all the same, and does not take that one's place
+    let mut scene = scene.serve(Choice::File(person, true), true);
+    let next = scene.program().choose("OpenFile", None, false).1.unwrap();
+    assert_eq!(both(&next), ["old", "work of an hour"]);
+    scene.files.take().unwrap().finish();
+    std::fs::remove_file(&place).unwrap();
+    let mut scene = scene.serve(Choice::Nothing, true);
+    scene.files.take().unwrap().finish();
+    assert_eq!(scene.unsaved(), ["work of an hour"]);
+}
+
 #[test]
 fn cancelled_refused_and_folders_give_nothing() {
     for (tag, choice, want) in [
