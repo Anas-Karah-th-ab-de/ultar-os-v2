@@ -192,7 +192,7 @@ impl Canvas {
         }
     }
     /// gerahmtes Feld: Rahmen in `b`, Fläche in `c`
-    pub(crate) fn frame(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, b: u32, c: u32, dicke: i32) {
+    pub(crate) fn frame(&mut self, (x, y, w, h): (i32, i32, i32, i32), r: i32, (b, c): (u32, u32), dicke: i32) {
         self.rrect(x, y, w, h, r, b);
         self.rrect(x + dicke, y + dicke, w - 2 * dicke, h - 2 * dicke, (r - dicke).max(0), c);
     }

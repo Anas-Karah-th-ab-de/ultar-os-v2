@@ -65,11 +65,6 @@ pub unsafe fn load_user_segs(segs: &[u16; 3], tls: &[u64; TLS_COUNT]) {
     asm!("mov ds, {0:x}", "mov es, {1:x}", "mov fs, {2:x}", in(reg) ds, in(reg) es, in(reg) fs, options(nostack, preserves_flags));
 }
 
-/// The selector a TLS entry has (`entry` 12..=14).
-pub fn tls_selector(entry: usize) -> u16 {
-    (entry * 8 + 3) as u16
-}
-
 /// Whether `sel` may stay in a user data segment register when the thread runs again: null, the user
 /// data segment, the 32-bit code segment (readable) or one of the thread's present TLS entries.
 pub fn user_selector_ok(sel: u16, tls: &[u64; TLS_COUNT]) -> bool {

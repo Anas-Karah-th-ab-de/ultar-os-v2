@@ -26,4 +26,4 @@ id = "files"
 [app.permissions.reason]
 ar = "يفتح ملفاتك النصية ويحفظها في الأماكن التي سمحت بها"
 en = "Opens and saves your text files in the places you allowed"
-de = "Öffnet und speichert Ihre Textdateien an den freigegebenen Orten"
+de = "Öffnet und speichert deine Textdateien an den freigegebenen Orten"

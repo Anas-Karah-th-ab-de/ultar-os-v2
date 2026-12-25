@@ -54,6 +54,7 @@ foto danach
 taste esc
 == 2.6a Kein Platz: vor dem Laden gefragt, freigegeben, eingebaut (dazu 2.6b)
 # In QEMU nur mit einer kleinen Platte: „voll“ schreibt sie wirklich voll, also auch die des Rechners darunter.
+# Am Gerät vorher „sh geraet-store.sh voll 20000“ laufen lassen, etwa neben dem Ablauf wlan (809 GiB: rund 25 Minuten); hier fehlt dann nur der Rest.
 root! f=$(df -m /data | awk 'END {print $(NF-2)}'); echo "frei $f MiB"; ! grep -q QEMU /proc/ultar/geraet || [ "$f" -lt 16000 ]
 root ulaunch uninstall sheet; true
 root? voll, .* OK :: sh /data/ultar/entwickler-heim/store/geraet-store.sh voll

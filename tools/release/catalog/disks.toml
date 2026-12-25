@@ -27,7 +27,7 @@ id = "files"
 [app.permissions.reason]
 ar = "لا يفتح ملفاتك؛ يسأل خدمة الأقراص فقط"
 en = "Does not open your files; it only asks the drive service"
-de = "Öffnet keine Ihrer Dateien; fragt nur den Laufwerksdienst"
+de = "Öffnet keine deiner Dateien; fragt nur den Laufwerksdienst"
 [[app.permissions]]
 id = "network.none"
 [app.permissions.reason]

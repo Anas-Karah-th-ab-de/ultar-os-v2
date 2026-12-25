@@ -89,17 +89,22 @@ pub fn says<E: WebEngine>(b: &mut Browser<E>, key: &str) -> bool {
     texts(b).iter().any(|t| t.contains(&wanted))
 }
 
-/// Nothing the window shows is cut; with `ULTAR_TAFELN=<dir>` it is written as a picture.
-pub fn nothing_cut(b: &mut Browser<TestEngine>, name: &str) {
+/// The texts of the window that are cut; with `ULTAR_TAFELN=<dir>` it is written as a picture.
+pub fn cut(b: &mut Browser<TestEngine>, name: &str) -> Vec<String> {
     let (canvas, drawn) = audit::record(|| ultar_ui::snapshot::render(b.ui_mut()).unwrap());
-    let problems = audit::problems(&drawn);
-    let cut = |p: &&Problem| matches!(p, Problem::Cut { .. });
-    let cut: Vec<String> = problems.iter().filter(cut).map(|p| p.to_string()).collect();
-    assert!(cut.is_empty(), "{name}: {cut:?}");
     if let Some(dir) = std::env::var_os("ULTAR_TAFELN") {
         let png = ultar_ui::snapshot::Image::from_canvas(&canvas).encode_png();
         std::fs::write(Path::new(&dir).join(format!("{name}.png")), png.unwrap()).unwrap();
     }
+    let problems = audit::problems(&drawn);
+    let cut = |p: &&Problem| matches!(p, Problem::Cut { .. });
+    problems.iter().filter(cut).map(|p| p.to_string()).collect()
+}
+
+/// Nothing the window shows is cut.
+pub fn nothing_cut(b: &mut Browser<TestEngine>, name: &str) {
+    let cut = cut(b, name);
+    assert!(cut.is_empty(), "{name}: {cut:?}");
 }
 
 pub fn center(b: &mut Browser<TestEngine>, node: NodeId) -> Point {

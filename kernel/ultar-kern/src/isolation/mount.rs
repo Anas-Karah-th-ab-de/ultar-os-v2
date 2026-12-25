@@ -258,7 +258,7 @@ impl MountNs {
                 below(host, &root).map(|rest| (root.len(), join(&m.at, rest)))
             })
             .collect();
-        found.sort_by(|a, b| b.0.cmp(&a.0));
+        found.sort_by_key(|f| core::cmp::Reverse(f.0));
         found.into_iter().map(|f| f.1).collect()
     }
 

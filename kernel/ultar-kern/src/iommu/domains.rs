@@ -77,8 +77,11 @@ fn dma_ranges(
     (ranges, ram_n)
 }
 
+/// Pieces of memory, first and last address (or page) of each.
+pub(super) type Runs = alloc::vec::Vec<(u64, u64)>;
+
 /// `r` through [`ultar_iommu::normalize`] for a table of depth `levels`.
-pub(super) fn normalized(mut r: alloc::vec::Vec<(u64, u64)>, levels: u32) -> alloc::vec::Vec<(u64, u64)> {
+pub(super) fn normalized(mut r: Runs, levels: u32) -> Runs {
     let kept = ultar_iommu::normalize(&mut r, 1u64 << (12 + 9 * levels));
     r.truncate(kept);
     r
@@ -102,7 +105,7 @@ fn device_domains(
     did_count: u32,
     reserved: &[Rmrr],
     levels: u32,
-) -> Option<alloc::vec::Vec<(Domain, alloc::vec::Vec<(u64, u64)>)>> {
+) -> Option<alloc::vec::Vec<(Domain, Runs)>> {
     let mut domains = alloc::vec::Vec::new();
     for (i, d) in devs.iter().enumerate() {
         let Some(did) = ultar_iommu::device_domain(i, did_count) else {

@@ -131,7 +131,7 @@ impl Screen {
             return Ok(());
         }
         let size = (dev.get_edid(self.scanout)? as usize).min(EDID_MAX);
-        if size < EDID_BLOCK || size % EDID_BLOCK != 0 {
+        if size < EDID_BLOCK || !size.is_multiple_of(EDID_BLOCK) {
             return Ok(());
         }
         dev.copy(HDR + 8, &mut self.edid.bytes[..size]);

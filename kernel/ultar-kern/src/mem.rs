@@ -27,10 +27,12 @@ static TOTAL: AtomicU64 = AtomicU64::new(0);
 static REGIONS: AtomicU64 = AtomicU64::new(0);
 static RESERVE: AtomicU64 = AtomicU64::new(0);
 static BAD_FREE: AtomicU64 = AtomicU64::new(0);
-/// The first refused frees: (address, pages, kind, caller's line, caller's file). No heap: a refused
-/// free may come from the heap itself. A bad free stays rare and must be found from one device run
-/// (HW-7 D1: one under KVM with 16 cores, no reproduction): `/proc/ultar/gruppen` names the caller.
-static BAD_FREE_AT: spin::Mutex<[(u64, u64, &str, u32, &str); 4]> = spin::Mutex::new([(0, 0, "", 0, ""); 4]);
+/// A refused free: address, pages, kind, the caller's line, the caller's file.
+type Refused = (u64, u64, &'static str, u32, &'static str);
+/// The first refused frees. No heap: a refused free may come from the heap itself. A bad free stays
+/// rare and must be found from one device run (HW-7 D1: one under KVM with 16 cores, no
+/// reproduction): `/proc/ultar/gruppen` names the caller.
+static BAD_FREE_AT: spin::Mutex<[Refused; 4]> = spin::Mutex::new([(0, 0, "", 0, ""); 4]);
 
 /// Counts a free the page allocator refused and remembers where it came from (first four).
 #[track_caller]

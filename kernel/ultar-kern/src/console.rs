@@ -293,8 +293,8 @@ impl Screen {
         }
         let mut vis = [' '; LINE];
         let n = visual(&self.cells[..self.len], &mut vis);
-        for x in 0..n.min(self.cols) {
-            draw_char(f, x, self.row, vis[x], self.fg, self.bg, 0);
+        for (x, &c) in vis.iter().enumerate().take(n.min(self.cols)) {
+            draw_char(f, x, self.row, c, self.fg, self.bg, 0);
         }
         for x in n..self.drawn.max(self.len).min(self.cols) {
             draw_char(f, x, self.row, ' ', self.fg, self.bg, 0);
