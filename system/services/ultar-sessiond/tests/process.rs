@@ -446,9 +446,10 @@ fn only_a_device_without_any_account_starts_apps_without_a_person() {
         .unwrap();
     assert!(wait_until(WAIT, || !seen.lock().unwrap().asked.is_empty()));
     assert_eq!(asked(300), ["none"]);
-    // the first account is made: from the next start on somebody has to sign in
-    seen.lock().unwrap().empty = false;
+    // the first account is made: from the next start on somebody has to sign in, also when only
+    // the account service knows of it yet (an answer on the same connection: that was taken in)
     accountd.publish(&accounts(&["badr"])).unwrap();
+    let _ = accountd.call(&Users {}, Duration::from_secs(5));
     world
         .client("system.launcher")
         .publish(&PersonWanted {})

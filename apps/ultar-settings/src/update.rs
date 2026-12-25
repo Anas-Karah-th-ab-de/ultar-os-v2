@@ -19,6 +19,9 @@ mod memory;
 mod mesh;
 pub(crate) mod models;
 mod more;
+pub mod net;
+pub mod net_sign_in;
+pub mod net_vpn;
 mod network;
 pub mod network_ipv6;
 pub mod network_share;
@@ -126,6 +129,8 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
                 crate::areas::StatusKind::Network => {
                     network::load_trial(state, ports);
                     network_ipv6::load(state, ports);
+                    wifi::load_known(state, ports);
+                    net::load(state, ports);
                     state.status.lines.hotspot_password = None;
                     network_share::load(state, ports);
                 }
@@ -230,6 +235,7 @@ pub fn load_page_light(state: &mut State, ports: &mut Ports) {
                 crate::areas::StatusKind::Sound => sound::follow(state, ports),
                 crate::areas::StatusKind::Network => {
                     network_ipv6::load(state, ports);
+                    net::follow(state, ports);
                     network_share::load(state, ports);
                 }
                 _ => {}
@@ -299,6 +305,12 @@ pub fn poll_pairing(state: &mut State, now: std::time::Instant) -> Option<Outcom
     mesh::poll_offer(state, now)
 }
 
+/// A network the camera read from a QR code (`settings://wifi/join?…`): the dialog of its page
+/// asks the person.
+pub fn offer_network(state: &mut State, net: &ultar_bus::messages::net::NetCode) -> Outcome {
+    wifi::offer(state, net)
+}
+
 /// The answer of the picker for the setting that waits for one; `Some` when the page must
 /// be redrawn.
 pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
@@ -316,8 +328,9 @@ pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     let picture = users::picked(state, ports, &answers);
     let inbox = mesh::picked(state, ports, &answers);
     let folder = flows::picked(state, ports, &answers);
+    let network = net::picked(state, ports, &answers);
     // the later answer counts, a toast of an earlier one is kept when it has none
-    [setting, picture, inbox, folder]
+    [setting, picture, inbox, folder, network]
         .into_iter()
         .flatten()
         .reduce(|earlier, mut later| {
@@ -380,6 +393,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if wifi::owns(a) => wifi::handle(c, a, kind),
         a if network::owns(a) => network::handle(c, a, kind),
         a if network_ipv6::owns(a) => network_ipv6::handle(c, a, kind),
+        Act::Net(a) => net::handle(c, a, kind),
         a if network_share::owns(a) => network_share::handle(c, a, kind),
         a if sound::owns(a) => sound::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),
@@ -490,10 +504,12 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         DialogPurpose::WifiHidden => return wifi::hidden_dialog(c, act, kind),
         DialogPurpose::NetIpv4(n) => return network::ipv4_dialog(c, n, act, kind),
         DialogPurpose::Fix => return fix::dialog(c, act, kind),
+        DialogPurpose::SignIn => return net_sign_in::dialog(c, act, kind),
         _ => {}
     }
     if act == Act::DialogCancel || kind == ActionKind::Closed {
-        if let DialogPurpose::DriverSwitch { .. } = purpose {
+        // the list beside the dialog shows the choice that was not made
+        if let DialogPurpose::DriverSwitch { .. } | DialogPurpose::AppNetworks(_) = purpose {
             let out = close(c.state);
             return Outcome {
                 rebuild: true,
@@ -528,10 +544,6 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         | DialogPurpose::DeleteAccount
         | DialogPurpose::RemoveDevice(_) => account::dialog_ok(c, purpose),
         DialogPurpose::ForeignRemove => foreign::dialog_ok(c),
-        DialogPurpose::WifiJoin => wifi::dialog(c, act, kind),
-        DialogPurpose::WifiHidden => wifi::hidden_dialog(c, act, kind),
-        DialogPurpose::NetIpv4(n) => network::ipv4_dialog(c, n, act, kind),
-        DialogPurpose::Fix => fix::dialog_ok(c, true),
         DialogPurpose::FlowTrigger | DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => {
             flows::dialog_ok(c, purpose)
         }

@@ -8,7 +8,7 @@ use common::{center, click, key, press, release, shift_tab};
 use ultar_ui::event::{ActionKind, Event, Key, Response};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{NodeId, Role, Ui, UiError};
-use ultar_ui::widgets::{Button, Dialog, Label, TextField};
+use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, TextField};
 use ultar_ui::{Lang, Point, Size};
 
 const SURFACE: Size = Size::new(720.0, 560.0);
@@ -287,6 +287,50 @@ fn a_sheet_hugs_an_edge_and_a_press_beside_it_dismisses_it() {
             "the release does not click what was behind"
         );
     }
+}
+
+/// Finding on the G1 (25.12.2026): "Add a user" opened with the focus on its button, the person had
+/// to click the first field before typing. Enter still confirms, a dialog that deletes still
+/// starts on Cancel, and a sheet does not bring up a phone's keyboard.
+#[test]
+fn a_dialog_that_asks_for_a_text_starts_in_its_first_field() {
+    let mut ui = common::ui(Lang::En, ThemeKind::Dark, SURFACE);
+    let root = ui.root();
+    let mut ask = |dialog: Dialog, button: ButtonVariant| {
+        let dialog = ui.add(root, dialog).unwrap();
+        let fields = [Label::data("Name"), Label::key("demo.password")]
+            .map(|label| ui.add(dialog, TextField::new(label)).unwrap());
+        let cancel = ui
+            .add(dialog, Button::new(Label::key("demo.cancel")))
+            .unwrap();
+        let ok = Button::new(Label::key("demo.save")).variant(button);
+        let ok = ui.add(dialog, ok).unwrap();
+        ui.set_default_action(dialog, Some(ok)).unwrap();
+        ui.set_cancel_action(dialog, Some(cancel)).unwrap();
+        ui.open_dialog(dialog).unwrap();
+        let first = ui.focused();
+        for c in "anna".chars() {
+            key(&mut ui, Key::Char(c));
+        }
+        let typed = ui.text(fields[0]).unwrap().to_owned();
+        let entered = acts(&key(&mut ui, Key::Enter));
+        ui.close_dialog(dialog).unwrap();
+        let entered = entered.contains(&(ok, ActionKind::Activated));
+        (
+            first == Some(fields[0]),
+            typed,
+            first == Some(cancel),
+            entered,
+        )
+    };
+    let title = || Label::key("demo.dialog.title");
+    let (field, typed, _, entered) = ask(Dialog::new(title()), ButtonVariant::Primary);
+    assert!(field && entered);
+    assert_eq!(typed, "anna", "typing goes there at once");
+    let (field, typed, cancel, _) = ask(Dialog::new(title()), ButtonVariant::Danger);
+    assert!(!field && cancel && typed.is_empty());
+    let (field, ..) = ask(Dialog::sheet(title()), ButtonVariant::Primary);
+    assert!(!field);
 }
 
 #[test]

@@ -270,12 +270,21 @@ fn on_every_ring(words: [&str; 5]) -> ultar_settings::service::fake::Shared {
     world
 }
 
-const WORDS: [&str; 5] = ["door code", "tea for Mona", "old printer", "call the bank", "report"];
+const WORDS: [&str; 5] = [
+    "door code",
+    "tea for Mona",
+    "old printer",
+    "call the bank",
+    "report",
+];
 
 /// Which entries the page lists (their numbers), and whether it says that a ring is empty.
 fn listed(app: &App) -> (Vec<usize>, bool) {
     let there = (0..5).filter(|i| app.view.node(Act::MemoryForget(*i)).is_some());
-    (there.collect(), shown(app).contains("app.settings.memory.ring.none"))
+    (
+        there.collect(),
+        shown(app).contains("app.settings.memory.ring.none"),
+    )
 }
 
 #[test]
@@ -285,7 +294,9 @@ fn the_rings_say_how_near_each_entry_is_and_one_ring_shows_only_what_is_on_it() 
     // the picture says its numbers, from the innermost ring out
     let tr = app.ui.translator().clone();
     let nodes = app.ui.a11y_tree();
-    let picture = nodes.iter().find(|n| n.role == Role::Image && n.value.is_some());
+    let picture = nodes
+        .iter()
+        .find(|n| n.role == Role::Image && n.value.is_some());
     let said = picture.and_then(|n| n.value.as_ref()).expect("its value");
     let said = said.resolve(&tr);
     let numbers: String = said.chars().filter(char::is_ascii_digit).collect();
@@ -301,7 +312,11 @@ fn the_rings_say_how_near_each_entry_is_and_one_ring_shows_only_what_is_on_it() 
     press(&mut app, Act::MemoryForget(2));
     app.poll().unwrap();
     assert_eq!(last(&world), "agent.memory_forget Note Some(3)");
-    assert_eq!(listed(&app), (vec![3], false), "the done task is left on this ring");
+    assert_eq!(
+        listed(&app),
+        (vec![3], false),
+        "the done task is left on this ring"
+    );
     // chosen again: everything
     press(&mut app, Act::MemoryRing(3));
     assert_eq!(listed(&app).0, [0, 1, 2, 3]);
@@ -331,7 +346,10 @@ fn on_the_phone_a_chosen_ring_leads_to_the_top_of_the_lists() {
     app.ui.layout();
     let first = node(&app, Act::MemoryForget(2));
     let (line, first) = (app.ui.rect(line), app.ui.rect(first));
-    assert!(line.unwrap().y < first.unwrap().y, "the line is over the lists");
+    assert!(
+        line.unwrap().y < first.unwrap().y,
+        "the line is over the lists"
+    );
     press(&mut app, Act::MemoryRingAll);
     assert_eq!(listed(&app).0.len(), 5);
 }

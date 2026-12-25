@@ -5,6 +5,7 @@
 
 #![allow(dead_code)]
 
+pub mod devnames;
 pub mod folders;
 
 use crate::common::{World, WAIT};

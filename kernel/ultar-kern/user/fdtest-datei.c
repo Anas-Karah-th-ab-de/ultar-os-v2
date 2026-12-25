@@ -3,6 +3,7 @@
 // tools/kern-test/ext4-gross.sh).
 //   - flock: lies on the file (found under its new name after a rename, not on what took the old name),
 //     belongs to the open description (dup, fork, close), is shared or not, waits,
+//   - fcntl: record locks (fdtest-bereich.c),
 //   - MAP_SHARED: stored where the file is by then, nowhere when it was removed or replaced; seen by who
 //     has the file open; a file that was cut stays cut; fsync stores what a mapping changed,
 //   - statfs: of the disk the file lies on now,
@@ -256,6 +257,16 @@ static void numbers(void) {
     unlink("nr-neu/tief/datei"), rmdir("nr-neu/tief"), rmdir("nr-neu");
 }
 
+// nothing is made below a folder that is not there, nor below a file (in memory a folder was, and the missing one was
+// there as long as it; 25.12.2026)
+static void nowhere(void) {
+    check(mkdir("fehlt/neu", 0755) == -1 && errno == ENOENT && gone("fehlt"), "mkdir below a missing folder: ENOENT, and neither is there");
+    check(open("fehlt/neu", O_WRONLY | O_CREAT, 0644) == -1 && errno == ENOENT, "a file below a missing folder: ENOENT");
+    close(made("keiner", "x", 1));
+    check(mkdir("keiner/neu", 0755) == -1 && errno == ENOTDIR, "mkdir below a file: ENOTDIR");
+    unlink("keiner");
+}
+
 static const char *fd_path(int fd, const char *rest) {
     static char b[4][96];
     static int next;
@@ -417,8 +428,10 @@ static void at_once(void) {
 void files(const char *dir) {
     if (chdir(dir) != 0) return check(0, "the working directory of part 8");
     locks();
+    record_locks();
     mappings();
     file_systems(dir);
+    nowhere();
     numbers();
     through_proc(dir);
     kinds();

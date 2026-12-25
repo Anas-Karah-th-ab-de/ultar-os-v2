@@ -454,6 +454,13 @@ impl State {
 
     pub(super) fn button(&mut self, code: u16, pressed: bool) {
         let gesture = super::phone::Contact::Pointer;
+        if self.session.hold.is_some() {
+            // a click lets go of a window held from its menu and does nothing else
+            if pressed {
+                self.end_hold(true);
+            }
+            return;
+        }
         if pressed {
             self.pointer.held = self.pointer.held.saturating_add(1);
             // Phone mode: a mouse drag from a screen edge is the shell's gesture too.
@@ -500,7 +507,7 @@ impl State {
         let Some((key, part, _)) = hit else {
             return;
         };
-        let on_top = self.windows.last().map(|w| w.key) == Some(key);
+        let on_top = self.is_raised(key);
         if self.window_index(key).is_some() && (self.focus != Some(key) || !on_top) {
             self.user_focus(key);
         }
@@ -531,6 +538,10 @@ impl State {
                     key,
                     start: (self.pointer.x, self.pointer.y),
                 }
+            }
+            Part::Title | Part::Button(_) if code == BTN_SECONDARY => {
+                self.ask_window_menu(key, Some((self.pointer.x, self.pointer.y)));
+                return;
             }
             Part::Button(button) if code == BTN_PRIMARY => {
                 self.hover_button(key, Some(button));

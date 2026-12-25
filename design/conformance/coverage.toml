@@ -1642,16 +1642,16 @@ note = ""
 # 4.1c – the camera's microphone (boards CameraMic, CompactCameraMic; approved 21.12.2026)
 [action."camera.mode"]
 status = "different"
-impl = "apps/ultar-camera/src/app.rs (Tabs camera.mode)"
-test = "apps/ultar-camera/tests/{window,video_sound}.rs"
+impl = "apps/ultar-camera/src/app_bar.rs (Tabs camera.mode; beside the picture a Select)"
+test = "apps/ultar-camera/tests/{window,video_sound,lens}.rs"
 boards = "CameraMic:3, CompactCameraMic:3"
-note = "click proven; the app has a fourth tab (QR code) and draws tabs, not round radio buttons"
+note = "click proven; the app has a fourth choice (codes), and its pills have the corners of the toolkit"
 [action."camera.record"]
-status = "different"
-impl = "apps/ultar-camera/src/app.rs (button camera.record / camera.stop), app_work.rs begin_recording"
-test = "apps/ultar-camera/tests/video_sound.rs (the_board_clicks_record_and_name_a_silent_video)"
+status = "ok"
+impl = "apps/ultar-camera/src/app_bar.rs (BrickKind::Shutter; camera.record / camera.stop), app_work.rs begin_recording"
+test = "apps/ultar-camera/tests/video_sound.rs (the_board_clicks_record_and_name_a_silent_video), platform/ultar-ui/tests/shutter.rs"
 boards = "CameraMic:1, CompactCameraMic:1"
-note = "click proven (question, then recording; after no the line says \"video without sound\"); the button is a text button, not the round red one of the board"
+note = "click proven (question, then recording; after no the line says \"video without sound\")"
 [action."perm.allow"]
 status = "ok"
 impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (two_choices)"
@@ -2692,3 +2692,105 @@ boards = "ViewIncoming:3, ViewIncomingMany:6"
 note = "Entwurf Welle 4; cards up to three windows, more of them one line each"
 
 # verbund-w4: Ende
+
+# kamera-w4: Anfang (Tafeln: design/entwuerfe/kamera.py; Entwurf Welle 4, Freigabe des Inhabers steht aus)
+
+[action."camera.copy"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_code.rs (code_action)"
+test = "apps/ultar-camera/tests/codes.rs (a_bar_code_is_read_and_copied)"
+boards = "CameraCodeBar:1, CameraCodeWeb:1, CompactCameraCodeWeb:1"
+note = "Entwurf Welle 4; never offered where a password or a pairing stands in the code"
+
+[action."camera.gallery"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_gallery.rs"
+test = "apps/ultar-camera/tests/gallery.rs"
+boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
+note = "Entwurf Welle 4; on a phone the symbol alone"
+
+[action."camera.net.join"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_code.rs (to_settings)"
+test = "apps/ultar-camera/tests/codes.rs (a_network_goes_to_settings_and_its_password_nowhere_else)"
+boards = "CameraCodeNet:1"
+note = "Entwurf Welle 4; Settings ask before anything is joined"
+
+[action."camera.next"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_bar.rs (build_next), app_work.rs (next_camera)"
+test = "apps/ultar-camera/tests/lens.rs (another_camera_takes_over_while_the_first_still_runs)"
+boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
+note = "Entwurf Welle 4; only with more than one camera"
+
+[action."camera.open"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_code.rs (build_question)"
+test = "apps/ultar-camera/tests/codes.rs (a_web_address_opens_after_the_persons_yes)"
+boards = "CameraCodeWeb:1, CompactCameraCodeWeb:1"
+note = "Entwurf Welle 4"
+
+[action."camera.open.no"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_code.rs"
+test = "apps/ultar-camera/tests/codes.rs (no_and_escape_open_nothing)"
+boards = "CameraCodeWeb:1, CompactCameraCodeWeb:1"
+note = "Entwurf Welle 4; has the focus"
+
+[action."camera.open.yes"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_code.rs (follow); src/bin/ultar-camera.rs (launcher.resolve, launcher.start)"
+test = "apps/ultar-camera/tests/codes.rs"
+boards = "CameraCodeWeb:1, CompactCameraCodeWeb:1"
+note = "Entwurf Welle 4"
+
+[action."camera.shoot"]
+status = "ok"
+impl = "apps/ultar-camera/src/app_bar.rs (BrickKind::Shutter), app_work.rs (shoot)"
+test = "apps/ultar-camera/tests/window.rs, lens.rs"
+boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
+note = "Entwurf Welle 4; pressed again it stops the self-timer"
+
+[action."camera.timer"]
+status = "ok"
+impl = "apps/ultar-camera/src/timer.rs, app_work.rs (count_down)"
+test = "apps/ultar-camera/tests/lens.rs (the_self_timer_counts_and_then_takes_the_photo)"
+boards = "CameraPhoto:1, CameraTimer:1, CompactCameraPhoto:1"
+note = "Entwurf Welle 4; the seconds stand in the picture, 40 % of its shorter side"
+
+[action."camera.zoom"]
+status = "ok"
+impl = "apps/ultar-camera/src/zoom.rs, app_input.rs (keys, wheel), fingers.rs"
+test = "apps/ultar-camera/tests/lens.rs (the_middle_of_the_picture_is_shown_and_taken)"
+boards = "CameraCodeBar:3, CameraCodeNet:3, CameraCodeWeb:3, CameraPhoto:3, CameraTimer:3, CompactCameraCodeWeb:3, CompactCameraPhoto:3"
+note = "Entwurf Welle 4; a part of the picture, no lens"
+
+[action."net.code.cancel"]
+status = "ok"
+impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
+test = "apps/ultar-settings/tests/wifi_code.rs"
+boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
+note = "Entwurf Welle 4; has the focus for an open network"
+
+[action."net.code.connect"]
+status = "ok"
+impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
+test = "apps/ultar-settings/tests/wifi_code.rs"
+boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
+note = "Entwurf Welle 4; one net.join (net.join_hidden for a hidden one)"
+
+[action."net.code.password"]
+status = "ok"
+impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
+test = "apps/ultar-settings/tests/wifi_code.rs"
+boards = "SettingsWifiCode:1"
+note = "Entwurf Welle 4; filled in from the code; the state never holds it"
+
+[action."net.code.remember"]
+status = "ok"
+impl = "apps/ultar-settings/src/app/address.rs (offer_network), src/view/wifi_join.rs, src/update/wifi.rs"
+test = "apps/ultar-settings/tests/wifi_code.rs"
+boards = "SettingsWifiCode:1, SettingsWifiOpen:1"
+note = "Entwurf Welle 4"
+
+# kamera-w4: Ende

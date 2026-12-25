@@ -100,12 +100,13 @@ Die wichtigsten Kürzel: Super öffnet die Startfläche, Super+S sucht, Super+Ta
 - Super+K: auf anderem Gerät weitermachen
 - Druck oder Super+Umschalt+S: Bildschirmfoto (ganzer Bildschirm, landet im Ordner Bilder)
 - Super+H: Helfer · Super+Umschalt+H: Helfer erklärt den Bildschirm · Super+Umschalt+P: Inkognito des Helfers
+- Super+V: Verlauf der Zwischenablage · Alt+Leertaste: Menü des Fensters
 - Super+Leertaste: Eingabesprache wechseln
 - Esc: schließt, was offen ist
 
 Bei gesperrtem Bildschirm wirkt keines davon.
 
-> Ziel: Super+V für den Verlauf der Zwischenablage und Bildschirmfotos eines Ausschnitts.
+> Ziel: Bildschirmfotos eines Ausschnitts.
 
 ## windows · Fenster bedienen
 <!-- such: fenster, maximieren, minimieren, schließen, verschieben, andocken, titelleiste, vollbild, fenster weg -->
@@ -114,7 +115,7 @@ Jedes Fenster hat oben eine Titelleiste mit Minimieren, Maximieren und Schließe
 
 Zieh ein Fenster an den Bildschirmrand, legt es sich dort an (halb oder in eine Ecke); das gleiche geht mit Super+Pfeiltaste. Ein minimiertes Fenster holst du mit Alt+Tab, über die Übersicht (Super+Tab) oder mit Super+Umschalt+M zurück. Das Andocken am Rand schaltest du unter Einstellungen › Fenster und Arbeitsflächen ab.
 
-> Ziel: ein Fenstermenü (Rechtsklick auf die Titelleiste).
+Ein Rechtsklick auf die Titelleiste oder Alt+Leertaste öffnet das Menü des Fensters. „Verschieben“ und „Größe ändern“ gehen darin mit den Pfeiltasten (Enter bestätigt, Esc stellt den alten Platz wieder her). „Immer im Vordergrund“ hält das Fenster über den anderen. Außerdem legst du es dort auf eine andere Arbeitsfläche, auf alle oder auf einen anderen Bildschirm.
 
 ## quick-settings · Schnelleinstellungen, Benachrichtigungen und Kalender
 <!-- such: schnelleinstellungen, kacheln, mitteilungen, benachrichtigungen, nicht stören, kalender, termine, uhr, datum -->
@@ -143,7 +144,7 @@ Strg+C kopiert, Strg+X schneidet aus, Strg+V fügt ein – auch von einer App in
 
 Mit dem Verbund teilen gekoppelte Geräte die Zwischenablage (Text und Bilder bis 4 MiB), wenn du das für das Gerät erlaubt hast. Als vertraulich markierte Inhalte (zum Beispiel Kennwörter) gehen nie hinüber.
 
-> Ziel: Verlauf der Zwischenablage mit Super+V.
+Super+V zeigt, was du zuletzt kopiert hast: Texte und Bilder, auch die von gekoppelten Geräten. Ein Klick oder Enter fügt den Eintrag dort ein, wo du gerade schreibst. Die Stecknadel hält einen Eintrag oben, der Papierkorb löscht ihn, „Leeren“ löscht alle nicht angehefteten. Was ein Kennwortspeicher als vertraulich kopiert, kommt nie in den Verlauf. Beim Abmelden verschwindet er, angeheftete Texte bleiben. Unter Einstellungen › Datenschutz und Sicherheit schaltest du ihn ab; das löscht ihn auch.
 
 ## print · Drucken
 <!-- such: drucken, drucker, drucker hinzufügen, drucker einrichten, ausdrucken, beidseitig, schwarzweiß, exemplare, seiten auswählen, netzwerkdrucker, ipp -->
@@ -349,18 +350,21 @@ Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen u
 Unten stehen Lautstärke und Stumm (M) dieser App, Untertitel, Vollbild (F) und die Wiedergabeliste mit Zufall, Wiederholen und „Liste speichern“. Video spielt Medien als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Was sich nicht abspielen lässt, nennt den Grund.
 
 ## app-camera · Kamera
-<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen -->
+<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen, zoom, selbstauslöser, zweite kamera, kamera wechseln, strichcode, barcode, wlan code scannen -->
 
-Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument scannen und QR-Code. Deine Aufnahmen siehst du in der Galerie der Kamera.
+Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument und Code. Deine Aufnahmen siehst du in der Galerie der Kamera.
 
-- Fotos landen im Ordner Bilder. Video nimmt auf, bis du „Stopp“ drückst oder den Reiter wechselst.
+- Fotos landen im Ordner Bilder. Video nimmt auf, bis du den runden Knopf noch einmal drückst oder den Reiter wechselst; Ton gibt es, wenn du das Mikrofon erlaubst.
+- Zoom: 1×, 2× oder 4× unter dem Bild, mit + und −, dem Mausrad oder zwei Fingern. Gezeigt und gespeichert wird die Mitte des Bildes. Während einer Aufnahme bleibt der Zoom, wie er ist.
+- Selbstauslöser: „Auslöser 3 s“ oder „10 s“ wählen und den runden Knopf drücken; die Sekunden stehen groß im Bild. Esc oder der Knopf hält an.
+- Mehrere Kameras: Der Knopf mit den zwei Pfeilen wechselt zur nächsten. Er erscheint nur, wenn mehr als eine angeschlossen ist.
 - Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF.
-- QR-Code: Der Inhalt wird gezeigt und lässt sich kopieren.
+- Code: Halte einen QR-Code oder Strichcode ins Bild. Eine Webadresse öffnet sich erst, nachdem du den Namen der Seite bestätigt hast. Ein WLAN-Code öffnet die Einstellungen; dort verbindest du. Texte und Nummern lassen sich kopieren.
 - Galerie: Neben dem Auslöser zeigt ein kleines Bild die letzte Aufnahme; ein Tipp darauf oder auf „Galerie“ zeigt alle Fotos und Videos der Kamera, neueste zuerst. Ein Foto öffnet sich in Bilder, ein Video in Medien. „Zurück zur Kamera“ (oder Esc) kehrt zurück.
 
 Ohne Kamera sagt die App das und versucht es erneut. Wird die Kamera im Betrieb abgezogen, geht nichts Aufgenommenes verloren; „Erneut versuchen“ verbindet wieder.
 
-> Ziel: Ton im Video, eine zweite Kamera wählen und Zoom.
+> Ziel: Text aus dem Kamerabild übernehmen und eine Kamera mit beweglichem Objektiv steuern.
 
 ## app-calendar · Kalender
 <!-- such: kalender, termin, termine, termin anlegen, serie, wiederholen, erinnerung, erinnern, einladung, ics, icalendar, geburtstag, monat -->
@@ -463,6 +467,8 @@ Bekannte Grenze: Die Seite in den Einstellungen zeigt nur „Bluetooth: aus“, 
 Unter Einstellungen › Bildschirme stellst du Anordnung, Modus (erweitern, spiegeln, nur einer), Auflösung, Skalierung, Bildrate und Helligkeit ein, schaltest das Nachtlicht und lässt Nummern auf den Bildschirmen zeigen. „Erkennen“ sucht neu angeschlossene Bildschirme.
 
 Super+P wechselt schnell den Anzeigemodus: mehrfach drücken, Enter bestätigt, Esc bricht ab. Helligkeit und Nachtlicht gibt es auch in den Schnelleinstellungen.
+
+Das Hintergrundbild ist auf jedem Bildschirm zu sehen, die Symbole liegen auf dem Hauptbildschirm. Soll jeder Bildschirm eine Leiste haben, wähle unter Einstellungen › Schreibtisch und Dock bei „Leiste auf Bildschirmen“ „Alle Bildschirme“; was du dort öffnest, erscheint auf demselben Bildschirm. Ein Farbprofil (ICC) gilt je Bildschirm; mit „Farbverwaltung“ unter Einstellungen › Farben schaltest du alle Profile auf einmal aus.
 
 ## sound · Ton
 <!-- such: ton, lautstärke, lautsprecher, kopfhörer, mikrofon, stumm, audio, ausgabegerät, pegel -->

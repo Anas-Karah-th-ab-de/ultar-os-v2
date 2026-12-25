@@ -49,6 +49,8 @@ sheet.row_del = − Row
 sheet.col_add = + Column
 sheet.col_del = − Column
 sheet.find = Find
+sheet.spell = Spelling
+sheet.spell.cell = {sheet}, cell {cell}
 sheet.extend = Extend selection
 
 sheet.formula = Formula bar

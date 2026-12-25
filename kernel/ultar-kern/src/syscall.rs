@@ -316,7 +316,7 @@ pub(crate) fn locate(dirfd: i64, path: &str, follow: bool) -> Result<Loc, i64> {
 }
 
 /// Number under which the calling thread sees the kernel-wide thread number `global` (0: not visible).
-fn shown(p: &Proc, global: u64) -> i64 {
+pub(crate) fn shown(p: &Proc, global: u64) -> i64 {
     p.link.ns().local(global).unwrap_or(0) as i64
 }
 
@@ -342,6 +342,14 @@ enum Res {
     /// `writev` delivered this many bytes (in this round) and must wait for room: the same call is
     /// repeated unchanged, it skips what earlier rounds delivered (`io_done`), its result is the sum
     PartialSame(u64, Wait),
+}
+
+/// What a call for a file lock answers: done, or again when a lock went.
+fn locked(a: crate::flock::Answer) -> Res {
+    match a {
+        crate::flock::Answer::Val(v) => Res::Val(v),
+        crate::flock::Answer::Wait(seen) => Res::Block(Wait::Net(seen)),
+    }
 }
 
 /// Error number of a refused request for memory.
@@ -616,11 +624,10 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         },
         62 => Res::Val(sys_kill(a[0] as i32 as i64, a[1])),
         63 => Res::Val(sys_uname(a[0])),
+        // F_GETLK, F_SETLK, F_SETLKW and the same for a description (F_OFD_)
+        72 if matches!(a[1], 5..=7 | 36..=38) => locked(crate::reclock::sys_lock(a[0], a[1], a[2])),
         72 => Res::Val(sys_fcntl(a[0], a[1], a[2])),
-        73 => match crate::flock::sys_flock(a[0], a[1]) {
-            crate::flock::Answer::Val(v) => Res::Val(v),
-            crate::flock::Answer::Wait(seen) => Res::Block(Wait::Net(seen)),
-        },
+        73 => locked(crate::flock::sys_flock(a[0], a[1])),
         79 => Res::Val(sys_getcwd(a[0], a[1])),
         80 => Res::Val(sys_chdir(a[0])),
         83 => Res::Val(sys_mkdir(-100, a[0], a[1])),
@@ -1800,9 +1807,8 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             if loc.confined && kernel_tree(&path) {
                 return -EPERM;
             }
-            let parent = fs::normalize(&path, "..");
-            if !matches!(fs::stat(&parent), Some((1, _))) {
-                return -ENOENT;
+            if let Err(e) = folder_of(&path) {
+                return e;
             }
             // nothing can be created in the kernel's control trees; elsewhere the RAM tree may be full
             if path.starts_with("/proc/") || crate::groups::files::is_tree(&path) {
@@ -1889,7 +1895,10 @@ fn sys_fsync(fd: u64) -> i64 {
 /// `close`: a written file is stored first, and an error doing so is the result (ofile/durable.rs).
 pub(crate) fn sys_close(fd: u64) -> i64 {
     match with(|p| p.g.fds.get_mut(fd as u32 as usize).and_then(Option::take)).flatten() {
-        Some(f) => crate::ofile::close(f),
+        Some(f) => {
+            crate::reclock::closing(&f);
+            crate::ofile::close(f)
+        }
         None => -EBADF,
     }
 }
@@ -1992,7 +2001,7 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
             FdKind::Hci(_) | FdKind::Uinput(_) => Ok(stat_buf(0o020600, 0, 14, 0)),
             FdKind::Pci(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::pci::NODE).unwrap_or(0))),
             FdKind::Pcm(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::pcm::NODE).unwrap_or(0))),
-            FdKind::Kamera(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::kamera::NODE).unwrap_or(0))),
+            FdKind::Kamera(k) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(k.2).unwrap_or(0))),
             FdKind::Dri(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::dri::NODE).unwrap_or(0))),
             FdKind::Accel(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::accel::NODE).unwrap_or(0))),
         })
@@ -2312,12 +2321,12 @@ fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
         crate::ofile::removed(&nl.host);
     });
     let made = if tmp {
-        crate::isolation::tmpfs::symlink(&nl.host, target)
+        crate::isolation::tmpfs::symlink(&nl.host, target).then_some(()).ok_or(-EEXIST)
     } else {
         fs::disk_symlink(&nl.host, target, owner)
     };
-    if !made {
-        return -EEXIST;
+    if let Err(e) = made {
+        return e;
     }
     if tmp {
         crate::perm::moved(&ol.host, &nl.host);
@@ -2633,19 +2642,32 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
 
 fn sys_mkdir(dirfd: i64, path: u64, mode: u64) -> i64 {
     let Some(p) = ustr(path) else { return -EFAULT };
-    match locate(dirfd, &p, false) {
-        // an existing entry first, as on Linux: `mkdir -p` of a directory on a read-only mount succeeds
-        Ok(loc) if fs::stat(&loc.host).is_some() => -EEXIST,
-        Ok(loc) if loc.read_only => -EROFS,
-        Ok(loc) if loc.confined && kernel_tree(&loc.host) => -EPERM,
-        Ok(loc) if fs::stat(&loc.host).is_none() && crate::perm::may_create(&loc.host).is_err() => -EACCES,
-        Ok(loc) => match fs::mkdir_res(&loc.host) {
-            Ok(()) => {
-                crate::perm::created(&loc.host, crate::perm::S_IFDIR, mode as u32);
-                0
-            }
-            Err(e) => e,
-        },
+    let loc = match locate(dirfd, &p, false) {
+        Ok(loc) => loc,
+        Err(e) => return e,
+    };
+    // an existing entry first, as on Linux: `mkdir -p` of a directory on a read-only mount succeeds
+    if fs::stat(&loc.host).is_some() {
+        return -EEXIST;
+    }
+    if loc.read_only {
+        return -EROFS;
+    }
+    if loc.confined && kernel_tree(&loc.host) {
+        return -EPERM;
+    }
+    // (in memory a directory was made below a missing one, which was there only as long as it; 25.12.2026)
+    if let Err(e) = folder_of(&loc.host) {
+        return e;
+    }
+    if crate::perm::may_create(&loc.host).is_err() {
+        return -EACCES;
+    }
+    match fs::mkdir_res(&loc.host) {
+        Ok(()) => {
+            crate::perm::created(&loc.host, crate::perm::S_IFDIR, mode as u32);
+            0
+        }
         Err(e) => e,
     }
 }
@@ -2828,6 +2850,7 @@ fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
         }
     })
     .unwrap_or(-EBADF);
+    replaced.iter().for_each(crate::reclock::closing);
     drop(replaced);
     r
 }
@@ -2893,17 +2916,6 @@ fn sys_fcntl(fd: u64, cmd: u64, arg: u64) -> i64 {
                 Some(cap) => cap as i64,
                 None => -16,
             }
-        }
-        // F_GETLK / F_OFD_GETLK: record locks are not kept (F_SETLK/F_SETLKW always succeed), so
-        // nothing ever conflicts – the answer must say so (`l_type = F_UNLCK`). Before, the caller's
-        // own request came back unchanged, i.e. "someone holds this lock": SQLite in WAL mode then
-        // waited for a holder that did not exist, and a page's localStorage blocked the page
-        // (YouTube in the browser with its profile on disk, G1 16.12.2026).
-        5 | 36 => {
-            if with(|p| p.fd(fd).is_none()).unwrap_or(true) {
-                return -EBADF;
-            }
-            if put(arg, &2u16.to_le_bytes()) { 0 } else { -EFAULT }
         }
         _ => 0,
     }
@@ -5094,6 +5106,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         closed
     })
     .unwrap_or_default();
+    closed.iter().for_each(crate::reclock::closing);
     drop(closed);
     // this core works in the new address space from here on; the old one goes when no core uses it
     if let Some(sp) = with(|p| p.g.space.clone()).flatten() {

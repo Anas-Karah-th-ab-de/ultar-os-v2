@@ -1,24 +1,30 @@
-//! What the camera window does: look at the camera, take photos, record, scan, read codes,
-//! and answer the pointer, the keys and the buttons.
+//! What the camera window does: look at the camera, take photos, record, scan, read codes
+//! (`app_input.rs` answers the buttons, the pointer, fingers and keys).
 
-use crate::app::{CameraApp, Mode, Notice, Recording, Wish, MAX_PAGES};
-use crate::frame::{self, Frame};
+use crate::app::{CameraApp, Mode, Notice, Recording, MAX_PAGES};
+use crate::frame::Frame;
 use crate::pdf::{self, Page};
 use crate::scan::{self, Tone};
+use crate::source::Fault;
+use crate::timer::{self, Figures, Timer};
 use crate::video::Recorder;
-use crate::{code, corners, store};
+use crate::zoom::Zoom;
+use crate::{code, store};
 use std::path::Path;
 use std::time::Instant;
-use ultar_ui::event::{Action, ActionKind, Event, Key, PointerButton};
 use ultar_ui::ui::UiError;
-use ultar_ui::Point;
 
 /// Quality of the JPEG of a scanned page.
 const PAGE_QUALITY: u8 = 85;
 /// The sheet and codes are searched in every n-th picture.
 const SEARCH_EVERY: u64 = 4;
-/// How near (pixels of the window) the pointer must be to grab a corner.
-const REACH: f32 = 28.0;
+
+/// A picture of the camera on its way to the window and into the film.
+struct Taken {
+    jpeg: Vec<u8>,
+    /// The part that is shown, when it had to be made already.
+    frame: Option<Frame>,
+}
 
 impl CameraApp {
     /// Looks at the camera: the newest picture is shown, a running recording gets every
@@ -26,27 +32,24 @@ impl CameraApp {
     pub fn poll(&mut self, now: Instant) -> Result<(), UiError> {
         self.mic_answered(now)?;
         self.hear();
-        let Some(source) = self.source.as_mut() else {
+        self.count_cameras()?;
+        if self.source.is_none() {
             return Ok(());
-        };
-        let mut newest = None;
-        let mut broken = false;
-        // pictures that queued up are not shown: only the newest is worth it
-        for _ in 0..8 {
-            let Some(jpeg) = source.take() else { break };
-            if let Some(rec) = self.rec.as_mut() {
-                broken |= rec.recorder.frame(&jpeg).is_err();
-            }
-            newest = Some(jpeg);
         }
-        if broken || self.rec.as_ref().is_some_and(|r| r.recorder.full()) {
+        let Ok(newest) = self.pictures() else {
+            return self.stop_recording(now);
+        };
+        if self.rec.as_ref().is_some_and(|r| r.recorder.full()) {
             return self.stop_recording(now);
         }
         self.tick(now)?;
-        let Some(jpeg) = newest else {
+        self.count_down(now)?;
+        let Some(Taken { jpeg, frame }) = newest else {
             return self.ended(now);
         };
-        let Some(frame) = Frame::from_jpeg(&jpeg) else {
+        let zoom = self.set.zoom;
+        let frame = frame.or_else(|| Frame::from_jpeg(&jpeg).map(|f| zoom.of(f)));
+        let Some(frame) = frame else {
             return Ok(());
         };
         self.live.seen += 1;
@@ -58,13 +61,96 @@ impl CameraApp {
         self.redraw()
     }
 
+    /// The pictures that waited: a running recording gets every one, the newest is shown.
+    /// `Err`: the film cannot be written.
+    fn pictures(&mut self) -> std::io::Result<Option<Taken>> {
+        let mut newest = None;
+        // pictures that queued up are not shown: only the newest is worth it
+        for _ in 0..8 {
+            let Some(jpeg) = self.source.as_mut().and_then(|s| s.take()) else {
+                break;
+            };
+            let mut taken = Taken { jpeg, frame: None };
+            if let Some(rec) = self.rec.as_mut() {
+                match self.set.zoom {
+                    Zoom::One => rec.recorder.frame(&taken.jpeg)?,
+                    zoom => {
+                        let frame = Frame::from_jpeg(&taken.jpeg).map(|f| zoom.of(f));
+                        let kept = frame.as_ref().and_then(|f| zoom.kept(&taken.jpeg, f));
+                        // a damaged picture is left out of the film
+                        if let Some(part) = kept {
+                            rec.recorder.frame(&part)?;
+                        }
+                        taken.frame = frame;
+                    }
+                }
+            }
+            newest = Some(taken);
+        }
+        Ok(newest)
+    }
+
+    /// A camera was plugged in or unplugged: the button to the next one comes or goes.
+    fn count_cameras(&mut self) -> Result<(), UiError> {
+        let count = self.source.as_ref().map_or(0, |s| s.cameras());
+        let before = std::mem::replace(&mut self.set.cameras, count);
+        if (before > 1) != (count > 1) && !self.shots.open {
+            return self.rebuild();
+        }
+        Ok(())
+    }
+
+    /// What belongs to the picture shown so far is forgotten: another camera, another part of the
+    /// picture or another tab follows.
+    pub(crate) fn forget(&mut self) {
+        self.live.quad = None;
+        self.live.manual = false;
+        self.live.grab = None;
+        self.live.code = None;
+        self.live.ask = false;
+        self.live.seen = 0;
+    }
+
+    /// The next camera. It is opened while the one in use still runs: a permission for "only this
+    /// time" lasts as long as the app looks, and when the other gives no picture this one goes on.
+    pub(crate) fn next_camera(&mut self) -> Result<(), UiError> {
+        if self.rec.is_some() || self.set.due.is_some() || self.set.cameras < 2 {
+            return Ok(());
+        }
+        let next = (self.set.camera + 1) % self.set.cameras;
+        match (self.opener)(next) {
+            Ok(source) => {
+                self.source = Some(source);
+                self.set.camera = next;
+                self.live.frame = None;
+                self.live.jpeg.clear();
+                self.forget();
+                self.say(Notice::Ready)
+            }
+            Err(_) => self.say(Notice::NoSwitch),
+        }
+    }
+
+    /// Opens the camera in use again; when it is one of several and gone, the first.
+    fn open_again(&mut self) -> Result<(), Fault> {
+        let mut opened = (self.opener)(self.set.camera);
+        if self.set.camera > 0 && matches!(opened, Err(Fault::Missing)) {
+            self.set.camera = 0;
+            opened = (self.opener)(0);
+        }
+        self.source = Some(opened?);
+        Ok(())
+    }
+
     /// No picture came: when the stream ended (camera unplugged, permission taken back, service
     /// gone) a running recording is completed and the window says why, with "Try again" – the
-    /// last picture does not stay on the screen as if it were live.
+    /// last picture does not stay on the screen as if it were live. When one of several cameras
+    /// was unplugged, the first goes on.
     fn ended(&mut self, now: Instant) -> Result<(), UiError> {
-        let Some(fault) = self.source.as_mut().and_then(|s| s.ended()) else {
+        let Some(mut fault) = self.source.as_mut().and_then(|s| s.ended()) else {
             return Ok(());
         };
+        self.set.due = None;
         // a recording that ran is completed and named on the notice line
         let notice = if self.rec.is_some() {
             self.stop_recording(now)?;
@@ -73,11 +159,17 @@ impl CameraApp {
             Notice::Ready
         };
         self.source = None;
-        self.fault = Some(fault);
         self.live.frame = None;
         self.live.jpeg.clear();
         self.live.quad = None;
         self.live.code = None;
+        if self.set.camera > 0 && fault == Fault::Missing {
+            match self.open_again() {
+                Ok(()) => return self.say(notice),
+                Err(other) => fault = other,
+            }
+        }
+        self.fault = Some(fault);
         self.say(notice)
     }
 
@@ -85,7 +177,8 @@ impl CameraApp {
     fn search(&mut self, frame: &Frame) -> Result<(), UiError> {
         match self.mode {
             Mode::Document if !self.live.manual => self.live.quad = scan::detect(frame),
-            Mode::Code => {
+            // not while the person is asked about the one before
+            Mode::Code if !self.live.ask => {
                 let found = code::read(frame);
                 // a code stays shown after it left the picture, until another is read
                 if found.is_some() && found != self.live.code {
@@ -104,14 +197,42 @@ impl CameraApp {
             return Ok(());
         };
         let secs = now.saturating_duration_since(rec.since).as_secs();
-        if self.notice != Notice::Recording(secs) {
-            self.notice = Notice::Recording(secs);
+        self.count(Notice::Recording(secs))
+    }
+
+    /// A number on the notice line that changes while something runs: only the line is written
+    /// again.
+    fn count(&mut self, notice: Notice) -> Result<(), UiError> {
+        if self.notice != notice {
+            self.notice = notice;
             if let Some(note) = self.nodes.note {
                 let label = self.notice_label();
                 self.ui.set_label(note, label)?;
             }
         }
         Ok(())
+    }
+
+    /// The self-timer runs: the seconds left, and the photo when there are none.
+    fn count_down(&mut self, now: Instant) -> Result<(), UiError> {
+        let Some((due, wall)) = self.set.due else {
+            return Ok(());
+        };
+        match timer::seconds_to(due, now) {
+            0 => {
+                self.set.due = None;
+                self.take_photo(wall + self.set.timer.seconds())
+            }
+            rest => self.count(Notice::Counting(rest)),
+        }
+    }
+
+    /// The self-timer is stopped before the photo.
+    pub(crate) fn stop_timer(&mut self) -> Result<(), UiError> {
+        match self.set.due.take() {
+            Some(_) => self.say(Notice::Ready),
+            None => Ok(()),
+        }
     }
 
     pub(crate) fn say(&mut self, notice: Notice) -> Result<(), UiError> {
@@ -257,8 +378,8 @@ impl CameraApp {
         if self.pages.len() >= MAX_PAGES {
             return Notice::Full;
         }
-        let page = scan::page(frame, self.live.quad, self.tone);
-        let gray = self.tone != Tone::Color;
+        let page = scan::page(frame, self.live.quad, self.set.tone);
+        let gray = self.set.tone != Tone::Color;
         let Some(jpeg) = page.to_jpeg(PAGE_QUALITY, gray) else {
             return Notice::Failed;
         };
@@ -271,16 +392,35 @@ impl CameraApp {
         Notice::Page(self.pages.len())
     }
 
-    /// The main button: a photo, start or stop of a recording, or one more page. `wall`:
-    /// seconds since 1970 (for the file's name).
+    /// Stores what the camera shows now: its own picture, or the part of it that is shown.
+    fn take_photo(&mut self, wall: u64) -> Result<(), UiError> {
+        let Some(frame) = self.live.frame.as_ref() else {
+            return self.say(Notice::Ready);
+        };
+        let stem = format!("Foto_{}", store::stamp(store::local(wall)));
+        let notice = match self.set.zoom.kept(&self.live.jpeg, frame) {
+            Some(jpeg) => Self::keep(self.places.photos.as_deref(), &stem, "jpg", &jpeg),
+            None => Notice::Failed,
+        };
+        self.say(notice)
+    }
+
+    /// The round button: a photo (or the self-timer before it, and pressed again its end), start
+    /// or stop of a recording, or one more page. `wall`: seconds since 1970 (for the file's
+    /// name).
     pub fn shoot(&mut self, wall: u64, now: Instant) -> Result<(), UiError> {
         if self.live.frame.is_none() {
             return Ok(());
         }
         let notice = match self.mode {
+            Mode::Photo if self.set.due.is_some() => return self.stop_timer(),
+            Mode::Photo if self.set.timer == Timer::Off => return self.take_photo(wall),
             Mode::Photo => {
-                let stem = format!("Foto_{}", store::stamp(store::local(wall)));
-                Self::keep(self.places.photos.as_deref(), &stem, "jpg", &self.live.jpeg)
+                self.set.due = Some((timer::due(self.set.timer, now), wall));
+                if self.set.figures.is_none() {
+                    self.set.figures = Figures::load();
+                }
+                Notice::Counting(self.set.timer.seconds())
             }
             Mode::Video if self.rec.is_some() => return self.stop_recording(now),
             Mode::Video => return self.begin_recording(wall, now),
@@ -305,177 +445,30 @@ impl CameraApp {
 
     /// Tries the camera again.
     pub fn retry(&mut self) -> Result<(), UiError> {
-        match (self.opener)() {
-            Ok(source) => {
-                self.source = Some(source);
-                self.fault = None;
-            }
-            Err(fault) => self.fault = Some(fault),
-        }
+        self.fault = self.open_again().err();
         self.rebuild()
     }
 
-    fn set_mode(&mut self, mode: Mode, now: Instant) -> Result<(), UiError> {
+    pub(crate) fn set_mode(&mut self, mode: Mode, now: Instant) -> Result<(), UiError> {
         if mode == self.mode {
             return Ok(());
         }
-        // leaving the video tab ends the recording
+        // leaving the video tab ends the recording, leaving the photos the self-timer
         self.stop_recording(now)?;
+        self.set.due = None;
         self.mode = mode;
-        self.live.quad = None;
-        self.live.manual = false;
-        self.live.grab = None;
-        self.live.code = None;
-        self.live.seen = 0;
+        self.forget();
         self.say(Notice::Ready)
     }
 
-    /// The window's actions.
-    pub fn actions(
-        &mut self,
-        actions: Vec<Action>,
-        wall: u64,
-        now: Instant,
-    ) -> Result<(), UiError> {
-        for a in actions {
-            if self.gallery_action(&a)? {
-                continue;
-            }
-            let at = Some(a.node);
-            match a.kind {
-                ActionKind::Selected(i) if at == self.nodes.mode => {
-                    let mode = Mode::ALL.get(i).copied().unwrap_or_default();
-                    self.set_mode(mode, now)?;
-                }
-                ActionKind::Selected(i) if at == self.nodes.tone => {
-                    self.tone = Tone::ALL.get(i).copied().unwrap_or_default();
-                }
-                ActionKind::Activated if at == self.nodes.shoot => self.shoot(wall, now)?,
-                ActionKind::Activated if at == self.nodes.finish => self.finish(wall)?,
-                ActionKind::Activated if at == self.nodes.discard => {
-                    self.pages.clear();
-                    self.say(Notice::Ready)?;
-                }
-                ActionKind::Activated if at == self.nodes.auto => {
-                    self.live.manual = false;
-                    self.live.quad = None;
-                    // the next picture is searched at once
-                    self.live.seen = 0;
-                    self.say(Notice::Ready)?;
-                }
-                ActionKind::Activated if at == self.nodes.copy => {
-                    if let Some(code) = self.live.code.as_ref() {
-                        self.wish = Some(Wish::Copy(code.text.clone()));
-                        self.say(Notice::Copied)?;
-                    }
-                }
-                ActionKind::Activated if at == self.nodes.pair => {
-                    let join = self.live.code.as_ref().and_then(|c| c.pairing());
-                    if let Some(join) = join {
-                        // Settings ask the person before anything is paired
-                        self.wish = Some(Wish::Open {
-                            app: crate::app::SETTINGS,
-                            uri: join.link(),
-                        });
-                        self.say(Notice::Pairing(crate::app::spaced(&join.code)))?;
-                    }
-                }
-                ActionKind::Activated if at == self.nodes.retry => self.retry()?,
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-
-    /// Keys the tree did not take: Space and Enter are the main button.
-    pub fn key(&mut self, event: Event, wall: u64, now: Instant) -> Result<(), UiError> {
-        if self.shots.open {
-            // Escape returns to the camera; nothing is taken while the gallery shows
-            if let Event::Key {
-                key: Key::Escape, ..
-            } = event
-            {
-                self.show_gallery(false)?;
-            }
+    /// Another part of the picture is shown (a film keeps the one it began with).
+    pub(crate) fn set_zoom(&mut self, zoom: Zoom) -> Result<(), UiError> {
+        if zoom == self.set.zoom || self.rec.is_some() || self.shots.open || self.live.ask {
             return Ok(());
         }
-        if let Event::Key {
-            key: Key::Space | Key::Enter,
-            ..
-        } = event
-        {
-            self.shoot(wall, now)?;
-        }
-        Ok(())
-    }
-
-    /// The place in the camera's picture under a point of the window, and how many pixels of
-    /// the picture one pixel of the window covers.
-    fn in_picture(&mut self, pos: Point) -> Option<((f32, f32), f32)> {
-        let (x, y, w, h) = self.place()?;
-        let scale = self.ui.env().scale;
-        let frame = self.live.frame.as_ref()?;
-        let fit = frame::fit((frame.w, frame.h), (w, h));
-        let per = frame.w as f32 / fit.w.max(1) as f32;
-        let px = ((pos.x - x) * scale - fit.x as f32) * per;
-        let py = ((pos.y - y) * scale - fit.y as f32) * per;
-        Some(((px, py), per))
-    }
-
-    /// The pointer over the picture: in the document tab a corner of the outline is grabbed
-    /// and dragged.
-    pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
-        if let Event::PointerUp {
-            pos,
-            button: PointerButton::Primary,
-        } = event
-        {
-            if self.click_last(pos)? {
-                return Ok(());
-            }
-        }
-        if self.mode != Mode::Document {
-            return Ok(());
-        }
-        match event {
-            Event::PointerDown {
-                pos,
-                button: PointerButton::Primary,
-            } => {
-                let Some((p, per)) = self.in_picture(pos) else {
-                    return Ok(());
-                };
-                let Some(size) = self.live.frame.as_ref().map(|f| (f.w, f.h)) else {
-                    return Ok(());
-                };
-                let quad = (self.live.quad).unwrap_or_else(|| corners::start(size.0, size.1));
-                if let Some(at) = corners::nearest(&quad, p, REACH * per) {
-                    self.live.grab = Some(at);
-                    self.live.quad = Some(quad);
-                    if !self.live.manual {
-                        self.live.manual = true;
-                        // the button back to the search appears
-                        return self.rebuild();
-                    }
-                }
-            }
-            Event::PointerMove { pos } => {
-                let (Some(at), Some(quad)) = (self.live.grab, self.live.quad) else {
-                    return Ok(());
-                };
-                let Some((p, _)) = self.in_picture(pos) else {
-                    return Ok(());
-                };
-                let Some(size) = self.live.frame.as_ref().map(|f| (f.w, f.h)) else {
-                    return Ok(());
-                };
-                self.live.quad = Some(corners::moved(&quad, at, p, size));
-                return self.redraw();
-            }
-            Event::PointerUp { .. } => self.live.grab = None,
-            _ => {}
-        }
-        Ok(())
+        self.set.zoom = zoom;
+        self.forget();
+        self.rebuild()
     }
 }
 

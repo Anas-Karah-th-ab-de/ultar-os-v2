@@ -1,6 +1,6 @@
 # Sicherheit
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
 
 **Kurz:** Ultar OS erlaubt im Grundzustand nichts und gibt Rechte einzeln frei. Die Schutzmechanismen sind im Emulator umfangreich
 und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher nicht. Niemand sollte daraus „100 % sicher“ ableiten.
@@ -9,17 +9,21 @@ und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher
 
 | Schicht | Schutz | Belegstufe |
 |---|---|---|
-| Start | Secure Boot mit eigenen Schlüsseln, signierter Lader und Kern, Systempartition blockweise geprüft (Verity), Messung ins TPM | Gerät (Prüfschlüssel, 24.12.2026) |
+| Start | Secure Boot mit eigenen Schlüsseln, signierter Lader und Kern, Systempartition blockweise geprüft (Verity), Messung ins TPM | Gerät (Prüfschlüssel, 24. und 25.12.2026) |
 | Update | signiert, zweiter Slot, Probestart, automatischer Rückfall, ältere Fassungen abgelehnt | Gerät (Laborabbild, 24.12.2026) |
-| Daten | `/data` immer verschlüsselt und mit Prüfsumme je Block; Schlüssel im TPM mit PIN oder über Passphrase | Gerät (TPM); Prüfsummen QEMU |
-| Kern | ASLR, KASLR, W^X, SMEP/SMAP, KPTI bei Bedarf, Systemaufruf-Filter für jeden Dienst | Gerät und QEMU |
-| Geräte | jedes Gerät erreicht per DMA nur seinen eigenen Speicher (VT-d, AMD-Vi); ohne IOMMU bleiben DMA-Geräte gesperrt | Gerät (VT-d), QEMU (AMD-Vi) |
+| Daten | `/data` immer verschlüsselt und mit Prüfsumme je Block; Schlüssel im TPM mit PIN oder über Passphrase | Gerät (25.12.2026); Abweisen veränderter Blöcke QEMU |
+| Kern | ASLR, KASLR, W^X, SMEP/SMAP, KPTI bei Bedarf, Schutzseite unter jedem Stapel, Systemaufruf-Filter für jeden Dienst | Gerät (`schutztest`, 25.12.2026) und QEMU |
+| Geräte | jedes Gerät erreicht per DMA nur seinen eigenen Speicher (VT-d, AMD-Vi); ohne IOMMU bleiben DMA-Geräte gesperrt | Gerät (VT-d, 25.12.2026: 31 Bereiche, kein Verstoß), QEMU (AMD-Vi) |
+| Anschlüsse nach außen | ein Gerät an USB4 bekommt PCIe erst nach einem Ja zu genau diesem Gerät | QEMU (25.12.2026); ein Dock fehlt |
 | Dienste | eigene Benutzerkennung, nur erklärte Rechte, Netz je Dienst abschaltbar | QEMU |
-| Apps | eigene Zelle und Kennung, Rechte aus signiertem Manifest, Nachfrage im Systemfenster | QEMU |
+| Apps | eigene Zelle und Kennung, Rechte aus signiertem Manifest, Nachfrage im Systemfenster, Dateien nur über das Auswahlfenster | QEMU (17 Angriffe aus einer Zelle abgewehrt, 25.12.2026) |
+| Personen | Dateien, App-Daten und Rechte je Person getrennt; ohne Anmeldung startet keine App. Eine eigene Verschlüsselung je Person gibt es nicht | Gerät (Trennung, 25.12.2026), QEMU |
+| Mikrofon | läuft nur, solange jemand aufnimmt | QEMU (25.12.2026) |
+| Wechsellaufwerke | auf Wunsch verschlüsselt (LUKS2); das Kennwort sieht keine App | QEMU (25.12.2026) |
 | Netz | eingehend alles zu außer dem Verbund-Port, solange der Verbund an ist; ausgehend erlaubt, solange keine Regel sperrt; IPv6 ist aus | Gerät (Portscan, 21.12.2026) |
-| VPN | WireGuard; ein voller Tunnel sperrt im Kern alles, was an ihm vorbei will, auch nach einem Absturz des Dienstes | QEMU (24.12.2026) |
+| VPN | WireGuard; ein voller Tunnel sperrt im Kern alles, was an ihm vorbei will, auch nach einem Absturz des Dienstes und schon ab dem Einschalten | QEMU (25.12.2026) |
 | Helfer | feste Werkzeugliste, Gefährliches nur mit Bestätigung, Inhalte gelten nie als Auftrag | Linux (84 Fälle, ein Modell) |
-| Fernzugang | SSH aus; eingeschaltet nur mit Schlüssel und eigener Kennung | Gerät |
+| Fernzugang | SSH aus; eingeschaltet nur mit Schlüssel und eigener Kennung, jede Verbindung in einem Prozess ohne Kernrechte | Gerät; Prozess je Verbindung QEMU (24.12.2026) |
 
 Rechte und Netz je Dienst: [referenz/DIENSTE.md](referenz/DIENSTE.md). Prüfbare Kriterien mit Tor: [referenz/NACHWEISE.md](referenz/NACHWEISE.md).
 
@@ -28,12 +32,12 @@ Rechte und Netz je Dienst: [referenz/DIENSTE.md](referenz/DIENSTE.md). Prüfbare
 | Angreifer | Grenze | Restrisiko |
 |---|---|---|
 | Aus dem Netz | Brandmauer im Kern, keine offenen Ports im Grundzustand | Fehler im Netzstapel oder in Kerntreibern; WLAN-Firmware ungeprüft |
-| Lokales Programm ohne Rechte | Kennungen, Rechte-Bits, Filter, Zellen | Kernfehler ohne unabhängige Durchsicht |
+| Lokales Programm ohne Rechte | Kennungen, Rechte-Bits, Filter, Zellen | Kernfehler ohne unabhängige Durchsicht; zwei schwere fand die eigene Prüfung erst am 24. und 25.12.2026 (N-25, N-26) |
 | Kompromittierte App | Zelle und Bus-Regeln; Fenster mit bedientem Kennwortfeld sind in Aufnahmen schwarz | Kern und Starter ohne unabhängige Durchsicht |
 | Kompromittierter Dienst | eigene Kennung, nur erklärte Rechte | Dienste mit `file_admin` oder `raw_device` |
 | Kompromittierter Treiber | als Prozess: nur sein Gerät; im Kern: nur die DMA-Grenze | Intel-Grafik und weitere Treiber im Kern (V-07) |
 | Gefälschtes Update | Signatur, Rückfallgrenze | wer die Online-Schlüssel besitzt, gilt als Herausgeber (V-02) |
-| Person am Gerät | Secure Boot, verschlüsselte Daten | ohne Firmware-Kennwort lässt sich Secure Boot abschalten (N-13) |
+| Person am Gerät | Secure Boot, verschlüsselte Daten, Freigabe für Geräte an USB4 | ohne Firmware-Kennwort lässt sich Secure Boot abschalten (N-13) |
 | Betrug in der Lieferkette | gepinnte Abhängigkeiten, Lizenz- und Meldungsprüfung, bitgleiche Abbilder | keine zweite Person, Verwalter umgehen den Schutz (V-03, N-03) |
 
 **Nicht abgedeckt:** Angriffe auf Firmware und Management-Prozessor, Seitenkanäle außerhalb der bekannten Prozessorlücken, Schadcode
@@ -61,17 +65,24 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | V-02 | hoch | Verity und Update tragen denselben Online-Schlüssel | 7.34 |
 | V-03, N-03 | hoch (Prozess) | keine zweite Person, `enforce_admins` aus | B32 |
 | V-17 | mittel (Prozess) | Signierrechner führt auch Prüfläufe aus; Risiko vom Inhaber am 24.12.2026 angenommen. Schutz der Signierumgebung nicht belegt | B32 |
-| V-04 | hoch | Schlüsselwechsel in der Firmware, Lauf mit Lieferschlüssel | 7.26, 7.32 |
+| V-04 | hoch | Schlüsselwechsel in der Firmware, Lauf mit Lieferschlüssel | 7.32, B31 |
 | V-05 | mittel | TPM muss nach geänderter Startkette verweigern – am Gerät ungeprüft | 7.32 |
-| V-07 | mittel | Treiber im Kern | 7.24 |
-| V-09 | mittel (Prozess) | 20 grüne Läufe in Folge | 7.28 |
+| V-07 | mittel | Treiber im Kern; der Umzug je Klasse ist gebaut, am Gerät fehlt er | 7.24 |
+| V-09 | mittel (Prozess) | 20 grüne Läufe und 14 grüne Nächte in Folge | 7.28 |
 | V-06, V-14, V-15 | niedrig | in QEMU/KVM behoben (24.12.2026); Durchsicht durch eine zweite Person und Gerät fehlen | 7.23 |
-| V-13 | niedrig | Retpoline im ausgelieferten Bau | 7.23 |
+| V-13 | niedrig | Retpoline im ausgelieferten Bau; Ablesen der Maßnahmen am Gerät | 7.16 |
 | N-16 | mittel | Kennwortrest auf dem Installationsstick, Gegenprobe am Gerät | 7.32 |
 | N-18, N-23 | mittel | Weg für Installationen mit altem Prüfsummenformat | 7.34 |
+| N-46 | hoch | Auf dem Konto-Server gilt die Marke eines entfernten Geräts bis zu 30 Tage weiter; behoben im Code, nicht ausgerollt | 7.9 |
+
+**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 31 weitere Befunde (N-25 bis N-55), 17 davon stehen als hoch
+im Register. Die schwersten: Jedes Programm konnte den Kern anhalten (N-25, N-26), die Schutzseite unter dem Kernstapel wirkte im Systemaufruf nicht
+(N-27), und Daten aus geteilten Dateiabbildungen gingen verloren (N-32). Bis auf N-46 und N-52 sind alle im Code behoben und in QEMU oder
+unter Linux geprüft; für die meisten fehlt der Lauf am Gerät. **Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.**
 
 **Angenommene Restrisiken** (Inhaber, 21.12.2026): V-11 zwei Meldungen zu Abhängigkeiten, N-04 Zufallsquelle von KASLR ohne RDRAND,
 N-06 Verfügbarkeit bei verändertem Startmenü, N-13 kein Firmware-Kennwort am Prüfgerät. Für Kundengeräte ist N-13 neu zu entscheiden.
+Vorläufig hingenommen (Arbeitssitzung, 25.12.2026, änderbar): N-52, zwei Abhängigkeiten, die niemand mehr betreut.
 
 Behobene Befunde mit Nachweis: [archiv/security/VULNERABILITY-REGISTER.md](archiv/security/VULNERABILITY-REGISTER.md).
 
@@ -84,6 +95,8 @@ Empfohlener Umfang: Kern und Systemaufrufe, Geräte-Handle und Treiberprozesse, 
 | Regeln und Tests | `cargo run -p ultar-check -- all`, `cargo test --workspace --exclude ultar-llm` |
 | Kern im Emulator mit Angriffs- und Rechtetests | `tools/kern-test/ci.sh` |
 | Fuzzing | `bash tools/fuzz/run.sh` |
+| Jede `unsafe`-Stelle nach Risiko und wer sie gelesen hat (heute niemand außer dem Autor) | `python3 -I tools/ci/unsafe_liste.py liste` |
+| Schlägt jedes Tor an, wenn der Fehler eingebaut wird? | `python3 tools/kern-test/gegenprobe.py --lauf` |
 | Vergleich gleicher Angriffe mit Ubuntu | `tools/angriffstest/vergleich.sh` |
 
 ## Schwachstelle melden

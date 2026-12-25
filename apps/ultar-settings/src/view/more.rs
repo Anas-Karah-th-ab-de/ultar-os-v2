@@ -3,7 +3,7 @@
 //! storage and the mounted drives with how full they are, and the updater's state with "Check now" and "Update from a drive".
 
 use super::{k, names, section, Cx};
-use crate::action::Act;
+use crate::action::{Act, NetAct};
 use crate::i18n::label;
 use crate::service::system::AppEntry;
 use ultar_bus::messages::launcher::Rest;
@@ -104,7 +104,7 @@ fn background(cx: &mut Cx<'_>, content: NodeId, apps: &[AppEntry]) -> Result<(),
 
 fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let more = cx.state.more.clone();
-    if let Some(error) = &more.apps_error {
+    if let Some(error) = &more.apps_view.error {
         return unread(cx, content, error);
     }
     background(cx, content, &more.apps)?;
@@ -130,23 +130,29 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         }
         for (p, (permission, granted)) in app.permissions.iter().enumerate() {
             shown += 1;
-            let what = names::permission(cx.tr, permission);
+            let networks = super::net_apps::offered(cx.state, app, &app.permissions[p]);
+            let only = networks
+                .as_ref()
+                .and_then(|n| super::net_apps::line(n, cx.tr));
+            let what = only.unwrap_or_else(|| names::permission(cx.tr, permission));
             let mut row = Row::new(names::app(cx.tr, &app.id)).sublabel(what);
             if shown == rows {
                 row = row.last();
             }
             let row = cx.ui.add(card, row)?;
+            let row = super::controls(cx, row)?;
             let app_name = names::app_text(cx.tr, &app.id);
+            if let Some(networks) = &networks {
+                let select = super::net_apps::select(networks, &app_name);
+                cx.act(row, select, Act::Net(NetAct::AppNetworks(a)))?;
+            }
             let what = names::permission_text(cx.tr, permission);
             let args = [("app", app_name.as_str()), ("permission", what.as_str())];
             let name = Label::key_with("app.settings.apps.permission.name", &args);
             let switch = cx.act(row, Switch::new(name, *granted), Act::AppRevoke(a, p))?;
-            if !*granted {
-                // A permission is granted only when the app asks, in the system dialog.
-                cx.ui.set_disabled(switch, true)?;
-                cx.ui
-                    .set_tooltip(switch, Some(k("app.settings.apps.grant_note")))?;
-            }
+            // switched on, the launcher asks in the system dialog; meanwhile the switch waits
+            cx.ui
+                .set_disabled(switch, more.apps_view.asking.is_some())?;
         }
     }
     Ok(())

@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 use ultar_camstream::client::Stream;
-use ultar_camstream::proto::{Mode, Status};
+use ultar_camstream::proto::{Ask, Mode, Status};
 
 /// Names the camera service's socket for this start (set by the launcher for an app that
 /// declares the camera).
@@ -50,26 +50,36 @@ pub trait Source {
     fn ended(&mut self) -> Option<Fault> {
         None
     }
+
+    /// How many cameras there are now, as far as the source knows.
+    fn cameras(&self) -> u8 {
+        1
+    }
 }
 
-/// The camera through the camera service: full pictures (photos, videos, the scanner).
+/// A camera through the camera service: full pictures (photos, videos, the scanner).
 pub struct ServiceCamera {
     stream: Stream,
 }
 
 impl ServiceCamera {
-    /// Opens the camera through the service's socket; without one named the app may not
-    /// use the camera.
-    pub fn open_named(socket: Option<&Path>) -> Result<ServiceCamera, Fault> {
-        ServiceCamera::open(socket.ok_or(Fault::Denied)?)
+    /// Opens camera `number` (0: the first) through the service's socket; without one named the
+    /// app may not use the camera.
+    pub fn open_named(socket: Option<&Path>, number: u8) -> Result<ServiceCamera, Fault> {
+        ServiceCamera::open(socket.ok_or(Fault::Denied)?, number)
     }
 
-    /// Opens the camera through the socket at `socket` (the service starts the camera).
-    pub fn open(socket: &Path) -> Result<ServiceCamera, Fault> {
+    /// Opens camera `number` through the socket at `socket` (the service starts the camera).
+    pub fn open(socket: &Path, number: u8) -> Result<ServiceCamera, Fault> {
         if !socket.exists() {
             return Err(Fault::Missing);
         }
-        let stream = Stream::open(socket, Mode::Full).map_err(Fault::of)?;
+        let ask = Ask {
+            mode: Mode::Full,
+            camera: number,
+            count: true,
+        };
+        let stream = Stream::open(socket, ask).map_err(Fault::of)?;
         Ok(ServiceCamera { stream })
     }
 }
@@ -82,6 +92,10 @@ impl Source for ServiceCamera {
     fn ended(&mut self) -> Option<Fault> {
         // `Ok` here: the connection went away without a reason (the service stopped)
         self.stream.ended().map(Fault::of)
+    }
+
+    fn cameras(&self) -> u8 {
+        self.stream.cameras()
     }
 }
 
@@ -109,9 +123,10 @@ mod tests {
 
     #[test]
     fn without_the_service_there_is_no_camera() {
-        let none = ServiceCamera::open(Path::new("/nonexistent/camera.sock"));
+        let none = ServiceCamera::open(Path::new("/nonexistent/camera.sock"), 0);
         assert_eq!(none.err(), Some(Fault::Missing));
-        assert_eq!(ServiceCamera::open_named(None).err(), Some(Fault::Denied));
+        let none = ServiceCamera::open_named(None, 0);
+        assert_eq!(none.err(), Some(Fault::Denied));
         assert_eq!(Fault::of(Status::Busy), Fault::Busy);
         assert_eq!(Fault::of(Status::Denied), Fault::Denied);
         assert_eq!(Fault::of(Status::NoCamera), Fault::Missing);
@@ -127,16 +142,17 @@ mod tests {
             let (mut s, _) = listener.accept().unwrap();
             let mut hello = [0u8; ultar_camstream::proto::HEAD];
             s.read_exact(&mut hello).unwrap();
-            let full = ultar_camstream::proto::parse_hello(&hello).map(|ask| ask.mode);
-            s.write_all(&ultar_camstream::proto::answer(Status::Ok, 1))
+            let asked = ultar_camstream::proto::parse_hello(&hello);
+            s.write_all(&ultar_camstream::proto::answer(Status::Ok, 2))
                 .unwrap();
             s.write_all(&ultar_camstream::proto::frame_head(3).unwrap())
                 .unwrap();
             s.write_all(b"jpg").unwrap();
             std::thread::sleep(std::time::Duration::from_millis(300));
-            full
+            asked
         });
-        let mut camera = ServiceCamera::open(&path).unwrap();
+        let mut camera = ServiceCamera::open(&path, 1).unwrap();
+        assert_eq!(camera.cameras(), 2);
         let mut got = None;
         for _ in 0..50 {
             got = camera.take();
@@ -146,11 +162,9 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(got, Some(b"jpg".to_vec()));
-        assert_eq!(
-            service.join().unwrap(),
-            Some(Mode::Full),
-            "the full picture is asked for"
-        );
+        let asked = service.join().unwrap().unwrap();
+        assert_eq!(asked.mode, Mode::Full, "the full picture is asked for");
+        assert_eq!((asked.camera, asked.count), (1, true));
         let _ = std::fs::remove_file(path);
     }
 }

@@ -82,6 +82,8 @@ pub fn own_code(name: &str, tgid: u64) -> alloc::string::String {
 
 /// Boot line: no memory for the scheduler stack of a further core (the remaining cores stay off).
 pub const NO_SCHED_STACK: &str = "kein Speicher für den Stapel eines weiteren Kerns – die übrigen Kerne bleiben aus";
+/// Stop line of the start: no memory for the first core's own scheduler stack.
+pub const NO_FIRST_STACK: &str = "kein Speicher für den eigenen Stapel des ersten Kerns – der Start endet hier";
 /// Stop line: the fault lies in the guard page below a kernel stack.
 pub const KSTACK_OVERRUN: &str = "Kernel-Stapel übergelaufen (Schutzseite getroffen)";
 /// Boot line: no TCO timer of a known chipset.

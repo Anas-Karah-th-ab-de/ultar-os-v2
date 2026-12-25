@@ -23,7 +23,7 @@ const USB_IF_FILES: [&str; 5] = ["bInterfaceClass", "bInterfaceNumber", "bInterf
 const KERNEL_ULTAR: [&str; 13] = ["crypt", "devices", "driver_abi", "drivers", "energy", "floor", "laufwerke", "platten", "seal", "uevents", "usb4", "vpn", "wlan"];
 
 /// Developer control of the Wi-Fi card (`scan`, `connect`, `disconnect`); `netd` uses nl80211.
-const WLAN_CONTROL: &str = "/sys/kernel/ultar/wlan";
+pub(crate) const WLAN_CONTROL: &str = "/sys/kernel/ultar/wlan";
 /// The VPN lock (vpn.rs), written by the network service.
 const VPN_CONTROL: &str = "/sys/kernel/ultar/vpn";
 /// Speed or saving (`takt.rs`): read by anybody, written with the right for the machine's power.

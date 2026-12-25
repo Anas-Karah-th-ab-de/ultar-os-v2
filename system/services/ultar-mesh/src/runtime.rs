@@ -17,14 +17,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::{Capability, Right};
 
+mod own_binding;
+pub use own_binding::BINDING_LOOK;
+
 /// Longest output of a job that is sent back.
 pub const MAX_OUTPUT: usize = 16 * 1024;
 const ALIVE_EVERY: Duration = Duration::from_secs(2);
 /// How often the bindings are checked against the time and the own one read again.
 pub const BINDINGS_EVERY: Duration = Duration::from_secs(30);
-
-/// How often the binding file is looked at for a withdrawn or replaced binding.
-pub const BINDING_LOOK: Duration = Duration::from_secs(2);
 
 /// A node with its channels.
 pub struct Runtime {
@@ -144,44 +144,6 @@ impl Runtime {
         self.clock = clock;
     }
 
-    fn read_binding(&mut self) {
-        let now = (self.clock)();
-        // only the time is set here; ended links are closed by the next check
-        let _ = self.node.set_time(now);
-        if let Some(file) = &self.binding {
-            let binding = crate::binding::Binding::read(file, &self.node.key, now);
-            self.node.set_binding(binding.clone());
-            self.binding_seen = Some((binding, Instant::now()));
-        }
-    }
-
-    /// Looks at the binding file every [`BINDING_LOOK`]: when the account service withdrew
-    /// or replaced this device's binding (signed out, removed from the account), every
-    /// standing channel ends, so the paired devices check again on the next link instead
-    /// of trusting the old one until it breaks (`docs/OFFEN-PLAN.md` 6.3b).
-    fn follow_binding(&mut self, now: Instant) {
-        let Some(file) = &self.binding else {
-            return;
-        };
-        let due = self
-            .binding_seen
-            .as_ref()
-            .is_none_or(|(_, at)| now.saturating_duration_since(*at) >= BINDING_LOOK);
-        if !due {
-            return;
-        }
-        let binding = crate::binding::Binding::read(file, &self.node.key, (self.clock)());
-        let changed = self
-            .binding_seen
-            .as_ref()
-            .is_some_and(|(seen, _)| *seen != binding);
-        self.node.set_binding(binding.clone());
-        self.binding_seen = Some((binding, now));
-        if changed {
-            self.close_all();
-        }
-    }
-
     fn close_all(&mut self) {
         for (_, open) in std::mem::take(&mut self.senders) {
             open.sender.close();
@@ -198,35 +160,6 @@ impl Runtime {
             run.gone(peer);
         }
         self.node.link_down(peer)
-    }
-
-    /// Checks the bindings at `now` (Unix seconds): the channels of paired devices whose
-    /// binding ended (or did not hold) are closed; this device's own binding is read again –
-    /// withdrawn or ended, every channel is closed (the others see this device anew, and one
-    /// that kept its device key no longer takes it as paired); renewed, it goes to every
-    /// paired device linked now. Returns what is left for the host.
-    pub fn check_bindings(&mut self, now: u64) -> Vec<Effect> {
-        let mut effects = Vec::new();
-        for peer in self.node.set_time(now) {
-            effects.extend(self.drop_link(&peer));
-        }
-        let before = self.node.binding().cloned();
-        let fresh = match &self.binding {
-            Some(file) => crate::binding::Binding::read(file, &self.node.key, now),
-            None => before.clone(),
-        };
-        self.node.set_binding(fresh);
-        let after = self.node.binding().cloned();
-        if before.is_some() && after.is_none() {
-            let peers: Vec<String> = self.senders.keys().cloned().collect();
-            for peer in peers {
-                effects.extend(self.drop_link(&peer));
-            }
-            effects.push(Effect::Changed);
-        } else if after.is_some() && after != before {
-            effects.extend(self.node.rebind());
-        }
-        self.apply(effects)
     }
 
     fn refuse(&mut self, peer: &str, id: String) {
@@ -421,17 +354,18 @@ impl Runtime {
         if let Some(old) = self.senders.insert(peer.to_owned(), new) {
             old.sender.close();
         }
-        self.read_binding();
-        let mut effects = self.node.link_up(peer, key);
+        let mut ended = self.read_binding(peer);
+        let effects = self.node.link_up(peer, key);
         if effects.is_empty() {
             if let Some(refused) = self.senders.remove(peer) {
                 refused.sender.close();
             }
         } else {
-            effects.extend(self.node.set_link_hash(peer, hash));
+            ended.extend(effects);
+            ended.extend(self.node.set_link_hash(peer, hash));
             self.node.set_route(peer, relayed);
         }
-        effects
+        ended
     }
 
     /// Whether something runs with `peer` that would end with its channel.
@@ -442,6 +376,19 @@ impl Runtime {
 
     fn is_current(&self, peer: &str, link: u64) -> bool {
         self.senders.get(peer).is_some_and(|open| open.link == link)
+    }
+
+    /// A frame of the channel in use.
+    fn frame(&mut self, peer: &str, frame: Frame, now: Instant) -> Vec<Effect> {
+        // a pairing that ends presents the binding: the one the file holds now
+        let ends = matches!(frame, Frame::PairReply { .. } | Frame::PairConfirm { .. });
+        let mut ended = if ends {
+            self.read_binding(peer)
+        } else {
+            Vec::new()
+        };
+        ended.extend(self.node.frame(peer, frame, now));
+        ended
     }
 
     /// Something happened on the network; returns what is left for the host.
@@ -470,7 +417,7 @@ impl Runtime {
                 self.up(&peer, &key, new)
             }
             NetEvent::Frame { peer, link, frame } if self.is_current(&peer, link) => {
-                self.node.frame(&peer, frame, now)
+                self.frame(&peer, frame, now)
             }
             NetEvent::Frame { .. } => Vec::new(),
             NetEvent::Closer { peer, answer } => {
@@ -534,7 +481,7 @@ impl Runtime {
 
     /// Regular work; returns what is left for the host.
     pub fn tick(&mut self, now: Instant) -> Vec<Effect> {
-        self.follow_binding(now);
+        let mut left = self.follow_binding(now);
         let orders = self.run.as_mut().map_or_else(Vec::new, |r| r.step(now));
         for (worker, job) in orders {
             if worker == LOCAL {
@@ -553,7 +500,7 @@ impl Runtime {
             }
         }
         let effects = self.node.tick(now);
-        let mut left = self.apply(effects);
+        left.extend(self.apply(effects));
         if self.bindings_at.is_none_or(|at| now >= at) {
             self.bindings_at = Some(now + BINDINGS_EVERY);
             let clock = (self.clock)();

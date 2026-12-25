@@ -60,7 +60,10 @@ impl Roam {
 
     /// Whether `s` is not one that is left alone.
     fn takes(&self, s: &Seen, now: u64) -> bool {
-        !self.bad.iter().any(|(b, until)| *b == s.bss.bssid && now < *until)
+        !self
+            .bad
+            .iter()
+            .any(|(b, until)| *b == s.bss.bssid && now < *until)
     }
 }
 
@@ -108,7 +111,10 @@ impl WifiCore {
         }
         let Some(l) = &self.link else { return };
         let seen = self.seen();
-        let here = seen.iter().find(|s| s.bss.bssid == l.bssid).map(|s| s.bss.signal_mbm);
+        let here = seen
+            .iter()
+            .find(|s| s.bss.bssid == l.bssid)
+            .map(|s| s.bss.signal_mbm);
         let here = here.unwrap_or_else(|| i32::from(l.dbm.unwrap_or(i8::MIN)) * 100);
         let same = |s: &&Seen| s.ssid == l.ssid && s.security == l.air.security;
         let others = seen.iter().filter(same).filter(|s| s.bss.bssid != l.bssid);

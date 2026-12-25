@@ -69,6 +69,9 @@ pub mod genl;
 /// What rtnl.rs and genl.rs take from the rest of the kernel.
 pub mod netlink;
 pub use netlink::{dhcp, drivers, ip6, isolation, net, pipe, proc, route};
+/// nl80211: saving power, the rules of the country, where a network may begin (4.3e).
+#[cfg(test)]
+mod wlan_tests;
 
 /// The kernel's HID report reader of pointing devices (`drivers/gen_xhci/hid.rs`), unchanged: its
 /// bytes come from a USB device.
@@ -364,6 +367,14 @@ pub mod sockopt;
 
 #[cfg(test)]
 mod sockopt_tests;
+
+/// The rules of record locks (`kernel/ultar-kern/src/reclock/table.rs`), unchanged (`reclock_tests.rs`).
+#[path = "../../../../kernel/ultar-kern/src/reclock/table.rs"]
+#[rustfmt::skip]
+pub mod reclock_table;
+
+#[cfg(test)]
+mod reclock_tests;
 
 /// The kernel's user namespace rules (`kernel/ultar-kern/src/isolation/userns.rs`), unchanged: the maps a
 /// process writes are hostile input; tested here (`userns_tests.rs`).

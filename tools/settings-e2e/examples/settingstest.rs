@@ -84,10 +84,11 @@ fn ports(bus: &Client, run: &Run) -> Ports {
         devices: Box::new(BusDevices(bus.clone())),
         update: Box::new(BusUpdate::new(bus.clone())),
         account: Box::new(BusAccount(bus.clone())),
+        net: Box::new(ultar_settings::service::net::BusNet::new(bus.clone())),
         mesh: Box::new(ultar_settings::service::mesh::BusMesh::new(bus)),
         foreign: Box::new(ultar_settings::service::foreign::BusForeign::new(bus)),
-        cloud: Box::new(ultar_settings::service::cloud::BusCloud::new(bus)),
         assistant: ultar_settings::service::AssistantPorts {
+            cloud: Box::new(ultar_settings::service::cloud::BusCloud::new(bus)),
             voice: Box::new(ultar_settings::service::voice::BusVoice::new(bus)),
             models: Box::new(ultar_settings::service::models::BusModels::new(bus)),
             flows: Box::new(ultar_settings::service::flows::BusFlows::new(bus)),

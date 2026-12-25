@@ -2,7 +2,7 @@
 //   tastebild <x> <y> <w> <h> [<presses>]
 // A text field has the focus and the caret stands in the rectangle (screen pixels). The program presses
 // the key `m` and then Backspace, in turn, through the kernel's keyboard node (the way the remote control
-// takes, docs/integration/ultar-ssh.md) and reads the rectangle until its picture has changed: compositor, program and compositor again are
+// takes, docs/archiv/integration/ssh.md) and reads the rectangle until its picture has changed: compositor, program and compositor again are
 // in the time, the way of the key over USB (one polling interval) and the panel's own delay are not. A
 // blinking caret changes fewer points than a letter and does not count. The pauses between the presses
 // are uneven, so that they do not fall into step with the screen.

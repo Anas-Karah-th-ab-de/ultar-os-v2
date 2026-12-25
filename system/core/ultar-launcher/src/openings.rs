@@ -70,11 +70,16 @@ impl Launcher {
     }
 
     /// Says which files apps got (`launcher.file_used`, for the shell's "Recent"). Only for an
-    /// app that opens files by its manifest; Files itself shows places, it opens nothing.
+    /// app that opens files by its manifest; Files itself shows places, it opens nothing. A file
+    /// the app shows out of an area of its own counts where it may write.
     pub(crate) fn say_used(&self) {
         for used in self.handover.take_used() {
             let app = used.caller.strip_prefix("app.").unwrap_or_default();
             if app == crate::service::PICKER_APP || !self.opens_files(app) {
+                continue;
+            }
+            let looks = |area: &String| !self.writable_places(&used.caller).contains(area);
+            if used.own.as_ref().is_some_and(looks) {
                 continue;
             }
             if let Some(bus) = lock(&self.bus).clone() {

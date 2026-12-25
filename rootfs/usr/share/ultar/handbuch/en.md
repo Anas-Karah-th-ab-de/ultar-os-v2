@@ -100,12 +100,13 @@ The most important ones: Super opens the start surface, Super+S searches, Super+
 - Super+K: continue on another device
 - Print or Super+Shift+S: screenshot (whole screen, saved in the Pictures folder)
 - Super+H: helper · Super+Shift+H: the helper explains the screen · Super+Shift+P: incognito of the helper
+- Super+V: clipboard history · Alt+Space: menu of the window
 - Super+Space: switch the input language
 - Esc: closes what is open
 
 None of them works while the screen is locked.
 
-> Planned: Super+V for the clipboard history, and screenshots of a part of the screen.
+> Planned: screenshots of a part of the screen.
 
 ## windows · Using windows
 <!-- such: window, maximise, maximize, minimise, minimize, close, move, snap, title bar, full screen, window gone -->
@@ -114,7 +115,7 @@ Every window has a title bar at the top with minimise, maximise and close. A dou
 
 Drag a window to the edge of the screen and it settles there (half or in a corner); Super+arrow key does the same. You bring a minimised window back with Alt+Tab, through the overview (Super+Tab) or with Super+Shift+M. Snapping at the edge can be switched off under Settings › Windows and workspaces.
 
-> Planned: a window menu (right click on the title bar).
+A right click on the title bar or Alt+Space opens the menu of the window. “Move” and “Resize” work with the arrow keys there (Enter confirms, Esc puts the window back where it was). “Always on top” keeps the window above the others. The menu also puts it on another workspace, on all of them, or on another display.
 
 ## quick-settings · Quick settings, notifications and calendar
 <!-- such: quick settings, tiles, notifications, do not disturb, calendar, appointments, events, clock, date -->
@@ -143,7 +144,7 @@ Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes – also from one app into another. Th
 
 With the mesh, paired devices share the clipboard (text and pictures up to 4 MiB) when you allowed that for the device. Content marked as confidential (for example passwords) never goes across.
 
-> Planned: clipboard history with Super+V.
+Super+V shows what you copied last: texts and pictures, those from paired devices too. A click or Enter pastes the entry where you are typing. The pin keeps an entry at the top, the bin deletes it, “Clear” deletes everything that is not pinned. What a password manager copies as confidential never gets into the history. It goes when you sign out; pinned texts stay. You switch it off under Settings › Privacy and security, which also deletes it.
 
 ## print · Printing
 <!-- such: print, printing, printer, add printer, set up printer, both sides, duplex, black and white, copies, choose pages, network printer, ipp -->
@@ -349,18 +350,21 @@ Media plays music and videos: play, pause, seek with the slider, jumps and keys.
 Below are the volume and mute (M) of this app, subtitles, full screen (F) and the playlist with shuffle, repeat and “Save list”. Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. What cannot be played names the reason.
 
 ## app-camera · Camera
-<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos -->
+<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos, zoom, self-timer, timer, second camera, switch camera, bar code, barcode, scan wifi code -->
 
-The camera shows the live picture and has tabs for photo, video, document scan and QR code. You see your shots in the camera's gallery.
+The camera shows the live picture and has tabs for photo, video, document and code. You see your shots in the camera's gallery.
 
-- Photos go into the Pictures folder. Video records until you press "Stop" or change the tab.
+- Photos go into the Pictures folder. Video records until you press the round button again or change the tab; there is sound if you allow the microphone.
+- Zoom: 1×, 2× or 4× below the picture, with + and −, the mouse wheel or two fingers. The middle of the picture is shown and saved. While a video is recorded the zoom stays as it is.
+- Self-timer: choose "Timer 3 s" or "10 s" and press the round button; the seconds stand large in the picture. Esc or the button stops it.
+- Several cameras: the button with the two arrows turns to the next one. It appears only with more than one camera connected.
 - Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF.
-- QR code: the content is shown and can be copied.
+- Code: hold a QR code or a bar code into the picture. A web address opens only after you confirmed the name of the site. A Wi-Fi code opens Settings; you connect there. Texts and numbers can be copied.
 - Gallery: beside the shutter a small picture shows the latest shot; a tap on it or on "Gallery" shows all photos and videos of the camera, newest first. A photo opens in Pictures, a video in Media. "Back to camera" (or Esc) returns.
 
 Without a camera the app says so and tries again. If the camera is unplugged while in use, nothing recorded is lost; "Try again" connects again.
 
-> Planned: sound in videos, choosing a second camera and zoom.
+> Planned: taking text out of the camera picture, and driving a camera whose lens moves.
 
 ## app-calendar · Calendar
 <!-- such: calendar, event, events, appointment, create event, series, repeat, reminder, invitation, ics, icalendar, birthday, month -->
@@ -463,6 +467,8 @@ Known limit: the page in Settings only shows "Bluetooth: off", it does not switc
 Under Settings › Displays you set arrangement, mode (extend, mirror, only one), resolution, scaling, refresh rate and brightness, switch the night light and show numbers on the screens. "Detect" looks for newly connected displays.
 
 Super+P switches the display mode quickly: press several times, Enter confirms, Esc cancels. Brightness and night light are in the quick settings too.
+
+The wallpaper is shown on every display, the icons are on the main one. If every display is to have a bar, choose “All displays” at “Bar on displays” under Settings › Desktop and dock; what you open there appears on the same display. A colour profile (ICC) belongs to one display; “Colour management” under Settings › Colour switches all profiles off at once.
 
 ## sound · Sound
 <!-- such: sound, volume, speaker, speakers, headphones, microphone, mute, audio, output device, level -->

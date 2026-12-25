@@ -23,10 +23,10 @@ mod annot;
 mod form;
 mod layer;
 pub mod place;
-pub mod redact;
 #[cfg(test)]
 mod place_tests;
 pub(crate) mod raw;
+pub mod redact;
 mod sigfield;
 #[cfg(test)]
 mod sigfield_tests;

@@ -25,7 +25,7 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Power, 12),
             (Panel::Region, 11),
             (Panel::DateTime, 5),
-            (Panel::Privacy, 14),
+            (Panel::Privacy, 15),
             (Panel::Account, 6),
             (Panel::Mobile, 9),
             (Panel::Network, 1),
@@ -36,7 +36,7 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Printers, 7),
             (Panel::Colour, 4),
             (Panel::Accessibility, 20),
-            (Panel::Sharing, 14),
+            (Panel::Sharing, 16),
             (Panel::Users, 7),
             (Panel::Storage, 6),
             (Panel::Updates, 8),
@@ -47,7 +47,7 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Emergency, 8),
         ]
     );
-    assert_eq!(registry.defs().len(), 294);
+    assert_eq!(registry.defs().len(), 297);
 }
 
 #[test]
@@ -207,6 +207,8 @@ fn scopes_and_admin_settings() {
             "sharing.remote_control",
             "developer.wifi_hotspot",
             "developer.wifi_roaming",
+            "developer.wifi_power_save",
+            "developer.wifi_country",
             "users.guest",
             "users.auto_login",
             "users.new_kind",

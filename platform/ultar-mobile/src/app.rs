@@ -491,6 +491,10 @@ fn quick_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
             ultar_netui::NetworkClick::AskPassword(ssid, security) => {
                 m.wifi.ask_password(&ssid, security)
             }
+            // a company's network asks for more than a password: Settings has the whole form
+            ultar_netui::NetworkClick::AskSignIn(_) => {
+                effects.push(Effect::Settings(Some("wifi")));
+            }
             ultar_netui::NetworkClick::Disconnect => effects.push(Effect::WifiDisconnect),
             ultar_netui::NetworkClick::Nothing => {}
         },

@@ -37,6 +37,7 @@
 
 pub mod appid;
 pub mod areas;
+mod askright;
 pub mod atomic;
 pub mod autoclean;
 pub mod busnames;

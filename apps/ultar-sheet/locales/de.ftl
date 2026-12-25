@@ -49,6 +49,8 @@ sheet.row_del = − Zeile
 sheet.col_add = + Spalte
 sheet.col_del = − Spalte
 sheet.find = Suchen
+sheet.spell = Rechtschreibung
+sheet.spell.cell = {sheet}, Zelle {cell}
 sheet.extend = Auswahl erweitern
 
 sheet.formula = Formelleiste

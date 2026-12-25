@@ -5,6 +5,7 @@
 //!
 //! Constants are those of `linux/nl80211.h` (checked against the header).
 
+mod care;
 pub mod host;
 mod parse;
 

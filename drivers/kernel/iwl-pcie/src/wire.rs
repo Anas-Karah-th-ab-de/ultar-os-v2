@@ -10,9 +10,11 @@
 
 use crate::dev::Event;
 use crate::host::{Order, Seen};
+use crate::wish::Wish;
 use alloc::string::String;
 use alloc::vec::Vec;
 use ultar_iwl::frame::Bss;
+use ultar_iwl::regulatory::Rules;
 use ultar_iwl::Mac;
 
 /// Longest request, answer or event either side takes (a scan list of about 40 access points): the
@@ -38,6 +40,10 @@ pub enum Request {
     Host(Order),
     /// Who is a guest of it.
     Guests,
+    /// Save power, keep to the rules of the country.
+    Wish(Wish),
+    /// The rules of the country, if the card keeps to them.
+    Rules,
 }
 
 /// What the process answers (an error is a line of text).
@@ -49,9 +55,11 @@ pub enum Answer {
     Link(Option<(Mac, u8, i8)>),
     Text(String),
     Guests(Vec<Seen>),
+    Rules(Option<Rules>),
 }
 
 mod host;
+mod rules;
 
 struct W(Vec<u8>);
 
@@ -159,6 +167,8 @@ pub fn encode_request(id: u32, r: &Request) -> Vec<u8> {
             &mut w
         }
         Request::Guests => w.u8(14),
+        Request::Wish(wish) => w.u8(15).u8(wish.bits()),
+        Request::Rules => w.u8(16),
     };
     w.0
 }
@@ -182,6 +192,8 @@ pub fn decode_request(b: &[u8]) -> Option<(u32, Request)> {
         12 => Request::Text,
         13 => Request::Host(host::get_order(&mut r)?),
         14 => Request::Guests,
+        15 => Request::Wish(Wish::from_bits(r.u8()?)?),
+        16 => Request::Rules,
         _ => return None,
     };
     r.end((id, req))
@@ -220,6 +232,10 @@ pub fn encode_answer(id: u32, a: &Result<Answer, String>) -> Vec<u8> {
                     host::put_guests(w.u8(5), list);
                     &mut w
                 }
+                Answer::Rules(r) => {
+                    rules::put(w.u8(6), r.as_ref());
+                    &mut w
+                }
             };
         }
     }
@@ -248,6 +264,7 @@ pub fn decode_answer(b: &[u8]) -> Option<(u32, Result<Answer, String>)> {
         3 => Answer::Link(if r.flag()? { Some((r.mac()?, r.u8()?, r.u8()? as i8)) } else { None }),
         4 => Answer::Text(String::from_utf8_lossy(&r.bytes()?).into_owned()),
         5 => Answer::Guests(host::get_guests(&mut r)?),
+        6 => Answer::Rules(rules::get(&mut r)?),
         _ => return None,
     };
     r.end((id, Ok(a)))
@@ -321,6 +338,8 @@ pub fn execute(req: Request) -> Result<Answer, String> {
         Request::Text => Ok(Answer::Text(dev::text())),
         Request::Host(order) => crate::host::order(order).map(|_| Answer::Done),
         Request::Guests => Ok(Answer::Guests(crate::host::guests())),
+        Request::Wish(wish) => crate::wish::wish(wish).map(|_| Answer::Done),
+        Request::Rules => Ok(Answer::Rules(crate::wish::rules())),
     }
 }
 

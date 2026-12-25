@@ -268,6 +268,7 @@ files.format.quick = تهيئة فقط
 files.format.full = محو كامل
 files.notice.formatting = تجري تهيئة «{name}». سيظهر من جديد عند الانتهاء.
 files.notice.format_refused = لا يمكن تهيئة «{name}» الآن (قيد الاستخدام أو ليس قرصًا قابلًا للإزالة).
+files.text.title = النص في «{name}»
 files.contents.title = محتويات «{name}»
 files.contents.count = {count} عنصرًا
 files.contents.more = أكثر من {count} عنصر؛ الأولى منها:

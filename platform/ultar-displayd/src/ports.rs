@@ -63,7 +63,7 @@ pub struct Item {
 pub trait SettingsPort {
     /// Reports the connected displays; returns their ids in the same order.
     fn set_displays(&self, displays: &[DisplayDescriptor]) -> Result<Vec<String>, PortError>;
-    /// Every setting of the display panel.
+    /// Every setting of the display panel, and whether colours are worked on at all.
     fn display_items(&self) -> Result<Vec<Item>, PortError>;
     /// Sets one setting.
     fn set(&self, key: &str, value: SettingValue) -> Result<(), PortError>;
@@ -117,22 +117,22 @@ impl SettingsPort for BusSettings {
     }
 
     fn display_items(&self) -> Result<Vec<Item>, PortError> {
-        let call = ListRequest {
-            panel: Some("display".to_owned()),
-        };
-        let reply = self.client.call(&call, SETTINGS_TIMEOUT)?;
-        Ok(reply
-            .panels
-            .into_iter()
-            .flat_map(|p| p.items)
-            .filter(|i| !i.template)
-            .map(|i| Item {
+        let mut items = Vec::new();
+        for panel in ["display", "colour"] {
+            let call = ListRequest {
+                panel: Some(panel.to_owned()),
+            };
+            let reply = self.client.call(&call, SETTINGS_TIMEOUT)?;
+            let listed = reply.panels.into_iter().flat_map(|p| p.items);
+            let followed = listed.filter(|i| !i.template && crate::core::followed(&i.key));
+            items.extend(followed.map(|i| Item {
                 key: i.key,
                 untouched: i.value == i.default,
                 value: i.value,
                 pending: i.pending,
-            })
-            .collect())
+            }));
+        }
+        Ok(items)
     }
 
     fn input_items(&self) -> Option<Vec<(String, SettingValue)>> {

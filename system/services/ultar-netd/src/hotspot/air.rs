@@ -87,8 +87,7 @@ fn kept(card: &Interface, s: &Scene<'_>) -> Option<Ipv4Addr> {
             .iter()
             .any(|t| subnet::clash(*t, (a, subnet::PREFIX)))
     };
-    mine.map(|m| m.0)
-        .filter(|a| subnet::ours(*a) && !clash(*a))
+    mine.map(|m| m.0).filter(|a| subnet::ours(*a) && !clash(*a))
 }
 
 /// The network's name when the person gave none: this device's, told apart by its card.

@@ -17,7 +17,8 @@ fn walk(tag: &str, dbm: i8, other_mbm: i32) -> Rig {
     let mut a = r.air.lock().unwrap();
     a.dbm = Some(dbm);
     a.aps[0].bss.signal_mbm = i32::from(dbm) * 100;
-    a.aps.push(ap(9, b"home", other_mbm, Some(PASS), Some(rsn_psk())));
+    a.aps
+        .push(ap(9, b"home", other_mbm, Some(PASS), Some(rsn_psk())));
     drop(a);
     r
 }
@@ -28,7 +29,7 @@ fn at(r: &Rig) -> Option<u8> {
 }
 
 fn scans(r: &Rig) -> usize {
-    r.air.lock().unwrap().scans
+    r.air.lock().unwrap().scans.count
 }
 
 #[test]
@@ -38,9 +39,16 @@ fn a_weak_connection_moves_to_the_better_access_point_and_keeps_its_address() {
     assert!(address.is_some());
     let taken = r.net.lock().unwrap().taken;
     r.run(8_000);
-    assert_eq!((at(&r), r.core.status().phase), (Some(9), WifiPhase::Connected));
+    assert_eq!(
+        (at(&r), r.core.status().phase),
+        (Some(9), WifiPhase::Connected)
+    );
     assert_eq!(r.core.status().address, address);
-    assert_eq!(r.net.lock().unwrap().taken, taken, "the address was never gone");
+    assert_eq!(
+        r.net.lock().unwrap().taken,
+        taken,
+        "the address was never gone"
+    );
     // the new one is good: nobody looks around any more
     r.air.lock().unwrap().dbm = Some(-55);
     r.run(40_000);
@@ -66,7 +74,11 @@ fn without_the_setting_or_the_need_it_stays_and_looks_around_seldom() {
     let looked = scans(&r);
     r.run(600_000);
     assert_eq!(at(&r), Some(1));
-    assert!((3..=8).contains(&(scans(&r) - looked)), "{}", scans(&r) - looked);
+    assert!(
+        (3..=8).contains(&(scans(&r) - looked)),
+        "{}",
+        scans(&r) - looked
+    );
 }
 
 #[test]
@@ -81,7 +93,11 @@ fn a_faster_band_is_better_a_network_without_a_password_never() {
     a.aps.push(ap(9, b"home", -3000, None, None));
     drop(a);
     r.run(60_000);
-    assert_eq!(at(&r), Some(1), "the same name does not make it the same network");
+    assert_eq!(
+        at(&r),
+        Some(1),
+        "the same name does not make it the same network"
+    );
 }
 
 #[test]
@@ -89,11 +105,21 @@ fn one_that_does_not_take_this_device_is_left_alone_and_the_way_back_is_short() 
     let mut r = walk("roam-refused", -78, -5500);
     r.air.lock().unwrap().aps.last_mut().unwrap().pass = Some("another password");
     r.run(30_000);
-    assert_eq!((at(&r), r.core.status().phase), (Some(1), WifiPhase::Connected));
+    assert_eq!(
+        (at(&r), r.core.status().phase),
+        (Some(1), WifiPhase::Connected)
+    );
     let tried = r.air.lock().unwrap().connects;
     r.run(300_000);
-    assert_eq!((at(&r), r.air.lock().unwrap().connects), (Some(1), tried), "not again so soon");
+    assert_eq!(
+        (at(&r), r.air.lock().unwrap().connects),
+        (Some(1), tried),
+        "not again so soon"
+    );
     r.run(600_000);
-    assert!(r.air.lock().unwrap().connects > tried, "later it may be another one");
+    assert!(
+        r.air.lock().unwrap().connects > tried,
+        "later it may be another one"
+    );
     assert_eq!(at(&r), Some(1));
 }

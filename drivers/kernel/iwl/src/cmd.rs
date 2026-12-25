@@ -202,14 +202,6 @@ pub fn device_power() -> Vec<u8> {
     1u32.to_le_bytes().to_vec()
 }
 
-/// `MCC_UPDATE_CMD` with a two-letter country code (`b"ZZ"`: world rules).
-pub fn mcc_update(cc: [u8; 2]) -> Vec<u8> {
-    let mut b = vec![0u8; 28];
-    put16(&mut b, 0, u16::from_be_bytes(cc));
-    b[2] = 0x10; // source: driver (as Linux at start-up)
-    b
-}
-
 /// Association state for [`mac_config`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MacAssoc {

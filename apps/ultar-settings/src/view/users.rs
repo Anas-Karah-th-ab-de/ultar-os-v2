@@ -1,5 +1,6 @@
 //! The Users page above its settingsd rows: every local user of the account service with
-//! what may be changed. A user that can sign in has the "Administrator" switch (off-limits
+//! what may be changed. A user that can sign in has, each with its word beside it, the
+//! "Administrator" switch (off-limits
 //! for the only administrator), "Change name", "Picture", "Change password" and "Remove"
 //! (not for the signed-in user); a user the credential store forgot is marked "cannot sign
 //! in" and offers only "Remove". The reason a change of a user was refused stands under its
@@ -17,7 +18,7 @@ use ultar_bus::messages::account_local::{LocalUser, UserKind};
 use ultar_ui::layout::{CrossAlign, Flex};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, InfoBar, Label, Row, Switch, Tone};
+use ultar_ui::widgets::{Button, ButtonVariant, InfoBar, Label, Row, Switch, Text, Tone};
 
 /// An administrator that can sign in (the only kind that keeps the device managed).
 fn manages(u: &LocalUser) -> bool {
@@ -68,6 +69,21 @@ pub(super) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     Ok(())
 }
 
+/// A switch with its word before it (finding on the G1: two switches side by side said nothing
+/// about what they switch).
+fn named(
+    cx: &mut Cx<'_>,
+    end: NodeId,
+    key: &'static str,
+    on: bool,
+    act: Act,
+) -> Result<NodeId, UiError> {
+    let pair = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
+    let pair = cx.ui.add(end, pair)?;
+    cx.ui.add(pair, Text::new(k(key)))?;
+    cx.act(pair, Switch::new(k(key), on), act)
+}
+
 /// Switch, name, picture and password of a user that can sign in.
 fn changes(
     cx: &mut Cx<'_>,
@@ -78,8 +94,7 @@ fn changes(
 ) -> Result<(), UiError> {
     let who = [("name", user.display_name.as_str())];
     let on = user.kind == UserKind::Administrator;
-    let switch = Switch::new(k("app.settings.users.admin"), on);
-    let switch = cx.act(end, switch, Act::UserAdmin(n))?;
+    let switch = named(cx, end, "app.settings.users.admin", on, Act::UserAdmin(n))?;
     let name = Label::key_with("app.settings.users.admin.name", &who);
     cx.ui.set_accessible_name(switch, Some(name))?;
     if manages(user) && admins <= 1 {
@@ -87,8 +102,14 @@ fn changes(
         cx.ui
             .set_tooltip(switch, Some(k("app.settings.users.admin.last")))?;
     }
-    let auto = Switch::new(k("app.settings.users.auto"), user.auto_login);
-    let auto = cx.act(end, auto, Act::UserAutoLogin(n))?;
+    let on = user.auto_login;
+    let auto = named(
+        cx,
+        end,
+        "app.settings.users.auto",
+        on,
+        Act::UserAutoLogin(n),
+    )?;
     let name = Label::key_with("app.settings.users.auto.name", &who);
     cx.ui.set_accessible_name(auto, Some(name))?;
     if !cx.state.more.auto_login_possible {

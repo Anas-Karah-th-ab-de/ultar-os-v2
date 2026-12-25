@@ -243,7 +243,13 @@ impl Book {
         let just = |at: u64| now.saturating_sub(at) < USED_AGAIN;
         if !note.used.is_some_and(just) {
             let used = Some(now);
-            self.notes.put(id, &Note { used, ..note.clone() });
+            self.notes.put(
+                id,
+                &Note {
+                    used,
+                    ..note.clone()
+                },
+            );
         }
     }
 

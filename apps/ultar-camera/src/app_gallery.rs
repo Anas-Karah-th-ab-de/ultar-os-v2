@@ -1,4 +1,4 @@
-//! The gallery in the camera window (OFFEN-PLAN 11.7): beside the main button of the photo and
+//! The gallery in the camera window (OFFEN-PLAN 11.7): before the round button of the photo and
 //! video tabs the newest shot as a small picture (a click opens the gallery) and a "Gallery"
 //! button; the gallery shows what the camera took, newest first, as tiles with small pictures.
 //! A tile opens the shot in Images or Media; "Back to camera" (also Escape) returns. While a
@@ -91,7 +91,7 @@ impl CameraApp {
 
     /// Opens or closes the gallery.
     pub fn show_gallery(&mut self, open: bool) -> Result<(), UiError> {
-        if open && self.rec.is_some() {
+        if open && (self.rec.is_some() || self.set.due.is_some()) {
             return Ok(());
         }
         self.shots.open = open;
@@ -101,8 +101,9 @@ impl CameraApp {
         self.rebuild()
     }
 
-    /// The newest shot's small picture and the "Gallery" button (photo and video tabs).
-    pub(crate) fn build_last(&mut self, row: NodeId) -> Result<(), UiError> {
+    /// The newest shot's small picture and the "Gallery" button (photo and video tabs); without
+    /// room for its word (`roomy`) the button shows its symbol.
+    pub(crate) fn build_last(&mut self, row: NodeId, roomy: bool) -> Result<(), UiError> {
         let can = self.places.photos.is_some() || self.places.videos.is_some();
         if !matches!(self.mode, Mode::Photo | Mode::Video) || !can {
             return Ok(());
@@ -114,9 +115,15 @@ impl CameraApp {
                 self.nodes.last = Some(self.ui.add_sized(row, area, size)?);
             }
         }
-        let open = Button::new(Label::key("camera.gallery")).icon(IconId::Grid);
-        let open = self.ui.add(row, open)?;
-        self.ui.set_disabled(open, self.rec.is_some())?;
+        let name = Label::key("camera.gallery");
+        let open = if roomy {
+            let button = Button::new(name).icon(IconId::Grid);
+            self.ui.add(row, button)?
+        } else {
+            self.ui.add(row, IconButton::new(IconId::Grid, name))?
+        };
+        let busy = self.rec.is_some() || self.set.due.is_some();
+        self.ui.set_disabled(open, busy)?;
         self.nodes.gallery = Some(open);
         Ok(())
     }

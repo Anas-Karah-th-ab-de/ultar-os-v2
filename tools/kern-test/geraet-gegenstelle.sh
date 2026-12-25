@@ -22,6 +22,7 @@ verbund() {
     --name Pruefhandy --kind phone --port 47899 --announce off --peer "$ZIEL" --public-key-file "$W/schluessel.pub" \
     --binding-file "$W/beglaubigung" >> "$W/log" 2>&1 < /dev/null & echo $! > "$W/pid-verbund"
 }
+weg() { p=$(cat "$W/pid-$1" 2>/dev/null) || return 0; kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; sleep 1; }
 gesehen() { for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do n=$(name); [ -n "$n" ] && return 0; sleep 1; done; return 1; }
 was=${1:-geraete}; [ $# -gt 0 ] && shift
 [ "$was" = an ] || [ "$was" = aus ] || [ -S "$W/bus/system.shell" ] || nein "läuft nicht (erst: an)"
@@ -34,15 +35,16 @@ case $was in
     : > "$W/nimmt"; echo "Gruß vom Prüfhandy, $(date)" > "$W/share/Gruss.txt"
     "$W/gegenstelle" geraet "$W" > "$W/log" 2>&1 < /dev/null & echo $! > "$W/pid-umfeld"
     for i in 1 2 3 4 5 6 7 8 9 10; do grep -q bereit "$W/log" && break; sleep 1; done
-    verbund; tu an || nein "einschalten"; "$W/gegenstelle" bescheinigen "$W" || nein "bescheinigen"
+    # erst sein Schlüssel, dann die Bescheinigung dafür, dann der Verbund: sie liegt vor der ersten Verbindung bereit
+    verbund; "$W/gegenstelle" bescheinigen "$W" || nein "bescheinigen"; weg verbund; verbund; tu an || nein "einschalten"
     gesehen && gut "sieht $n"; nein "sieht den laufenden Verbund nicht (in den Einstellungen eingeschaltet?)" ;;
   koppeln) gesehen || nein "kein Gerät da"
     tu koppeln "$n" "${1:?Code}" && tu rechte "$n" ablage && gut "gekoppelt mit $n" || nein "koppeln" ;;
   geraete) tu geraete && gut "Geräte" || nein "Geräte" ;;
   datei) n=$(name); SAG_WARTEN=90 tu sende "$n" Gruss.txt && gut "Datei an $n" || nein "Datei nicht angenommen" ;;
   ablage) [ $# -gt 0 ] || set -- "Text vom Prüfhandy"; tu ablage "$@" && gut "kopiert: $*" || nein "ablage" ;;
-  abweisen) kill "$(cat "$W/pid-verbund")" 2>/dev/null; sleep 1; rm -f "$W/beglaubigung"; verbund
+  abweisen) weg verbund; rm -f "$W/beglaubigung"; verbund
     tu an; gesehen && gut "ohne Bescheinigung wieder bei $n"; nein "nicht wieder da" ;;
-  aus) for f in verbund umfeld; do [ -f "$W/pid-$f" ] && kill "$(cat "$W/pid-$f")" 2>/dev/null; done; sleep 1; rm -rf "$W"; gut "aus" ;;
+  aus) weg verbund; weg umfeld; rm -rf "$W"; gut "aus" ;;
   *) sed -n '6,13p' "$0"; exit 2 ;;
 esac

@@ -121,6 +121,15 @@ impl Desk for BusDesk {
     fn tell(&self, note: Note) -> bool {
         self.0.call(&post_for(note), CALL_TIMEOUT).is_ok()
     }
+
+    fn held(&self, app: &str) -> Option<String> {
+        let ask = launcher::History {
+            app: app.to_owned(),
+        };
+        let reply = self.0.call(&ask, CALL_TIMEOUT).ok()?;
+        let history = crate::backend::versions::history_of(app, reply);
+        history.held().map(str::to_owned)
+    }
 }
 
 /// Opens the Store's Updates page: with the URI for a fresh window, else the window that is

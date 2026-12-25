@@ -348,7 +348,7 @@ pub unsafe fn init() {
 
 // ------------------------------------------------------------------ SMP
 
-/// Stack of each further core: its scheduler loop runs on it, with everything the loop does for a
+/// Stack of each core: its scheduler loop runs on it, with everything the loop does for a
 /// process (ending a group: closing its files, freeing its address space; delivering signals) and
 /// the interrupts that arrive meanwhile, each with a saved frame of more than 1 KiB. The 32 KiB it
 /// had were not enough: the stack ran into the page in front of it (free pages and blocks damaged
@@ -356,8 +356,17 @@ pub unsafe fn init() {
 const SCHED_STACK: usize = 256 * 1024;
 /// Depth (from the top) beyond which [`sched_stack_deep`] reports a stack: the size it had before.
 const SCHED_DEEP: usize = 32 * 1024;
-/// Lowest address of each further core's stack (0 = unused slot).
+/// Lowest address of each core's stack (0 = unused slot).
 static SCHED_STACKS: [AtomicU64; arch::MAXCPU] = [const { AtomicU64::new(0) }; arch::MAXCPU];
+
+/// A scheduler stack with a guard page below it, for ever; its upper end. `None`: no memory for it.
+pub fn sched_stack() -> Option<u64> {
+    let stack = crate::kstack::KStack::new(SCHED_STACK)?.leak();
+    if let Some(slot) = SCHED_STACKS.iter().find(|s| s.load(Ordering::Relaxed) == 0) {
+        slot.store(stack.as_ptr() as u64, Ordering::Relaxed);
+    }
+    Some((stack.as_ptr() as u64 + stack.len() as u64) & !15)
+}
 
 /// How many scheduler stacks got deeper than the old size since the last call (their marks are
 /// cleared), and whether one ran over its whole size.
@@ -368,7 +377,7 @@ pub fn sched_stack_deep() -> (usize, bool) {
         if base == 0 {
             continue;
         }
-        // SAFETY: the stack was leaked in `start_aps` and lives for ever; the mark and the lowest
+        // SAFETY: the stack was leaked in `sched_stack` and lives for ever; the mark and the lowest
         // bytes lie inside it. Another core may write there at the same time: the bytes are only
         // compared with zero and cleared.
         unsafe {
@@ -454,16 +463,13 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     let vars = unsafe { write_start_code(tramp) };
     for &c in cpus.iter().filter(|&&c| c != me) {
         let before = ONLINE.load(Ordering::SeqCst);
-        let Some(stack) = crate::kstack::KStack::new(SCHED_STACK).map(|s| s.leak()) else {
+        let Some(top) = sched_stack() else {
             crate::kprintln!("[smp] {}", crate::msg::NO_SCHED_STACK);
             break;
         };
-        if let Some(slot) = SCHED_STACKS.iter().find(|s| s.load(Ordering::Relaxed) == 0) {
-            slot.store(stack.as_ptr() as u64, Ordering::Relaxed);
-        }
         // W^X: the start code is written while it is not executable, runs while it is read-only
         crate::paging::wx::set_kind(tramp, Kind::Writable);
-        *((vars + 16) as *mut u64) = (stack.as_ptr() as u64 + stack.len() as u64) & !15;
+        *((vars + 16) as *mut u64) = top;
         crate::paging::wx::set_kind(tramp, Kind::Code);
         icr(c, 0x4500);
         arch::sleep_us(10_000);

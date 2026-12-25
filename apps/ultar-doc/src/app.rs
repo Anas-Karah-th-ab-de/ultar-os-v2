@@ -64,6 +64,8 @@ pub(crate) struct Io {
     pub(crate) rich: Option<(String, Vec<Block>)>,
     /// The print dialog (`crate::print`).
     pub(crate) print: ultar_printing::Printing,
+    /// The spelling check (`crate::spell`).
+    pub(crate) spell: ultar_spelling::Spelling,
 }
 
 /// The state of the pointer and of vertical caret movement.
@@ -389,6 +391,7 @@ impl App {
         self.scroll = (0.0, 0.0);
         self.message = None;
         self.find = Find::default();
+        self.io.spell.set_skipped(Vec::new());
         self.memo.auto_view = true;
         self.first_question();
         self.touch_title();

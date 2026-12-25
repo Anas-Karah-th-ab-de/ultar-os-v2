@@ -221,7 +221,11 @@ fn the_four_services_are_ordered_restarted_and_limited() {
         // readiness; root is neither needed nor declared. The device service keeps the one internal
         // right to say which USB4 devices a person allowed PCIe.
         assert_eq!(file.user, Some(uid_of(name)), "{name}");
-        let kept: &[&str] = if name == "devd" { &["device_consent"] } else { &[] };
+        let kept: &[&str] = if name == "devd" {
+            &["device_consent"]
+        } else {
+            &[]
+        };
         assert!(file.rights == kept && file.notify, "{name}");
         assert!(!file.args.iter().any(|arg| arg == "--allow-root"), "{name}");
         // Every service has a policy and nobody runs with --allow-all.

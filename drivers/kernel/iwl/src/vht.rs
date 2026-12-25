@@ -30,7 +30,7 @@ pub mod cap {
 }
 
 /// Centre channels of the 80 MHz blocks of the 5 GHz band.
-const CENTRES_80: [u8; 7] = [42, 58, 106, 122, 138, 155, 171];
+pub(crate) const CENTRES_80: [u8; 7] = [42, 58, 106, 122, 138, 155, 171];
 
 /// What a VHT access point offers and where its 80 MHz block lies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

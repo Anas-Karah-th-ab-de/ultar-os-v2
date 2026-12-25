@@ -67,15 +67,20 @@ fn itemise(
 ) -> Vec<(Range<usize>, Level, FontId)> {
     let mut runs: Vec<(Range<usize>, Level, FontId)> = Vec::new();
     let mut open = false;
+    let mut before = '\0';
     for (i, ch) in text.char_indices() {
         if ends_run(ch) {
             open = false;
             continue;
         }
         let level = levels.get(i).copied().unwrap_or_else(Level::ltr);
-        let previous = runs.last().filter(|_| open);
-        let font = fonts.pick(ch, previous.map(|r| r.2), style.role, style.weight);
+        let previous = runs.last().filter(|_| open).map(|r| r.2);
         let end = i + ch.len_utf8();
+        let rest = text.get(end..).unwrap_or_default();
+        let font = fonts
+            .pick_picture(ch, rest, previous.map(|font| (before, font)))
+            .unwrap_or_else(|| fonts.pick(ch, previous, style.role, style.weight));
+        before = ch;
         match runs.last_mut() {
             Some(run) if open && run.1 == level && run.2 == font => run.0.end = end,
             _ => runs.push((i..end, level, font)),

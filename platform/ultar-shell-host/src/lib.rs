@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+pub mod clip;
 pub mod helper;
 pub mod sign;
 mod surface;
@@ -72,6 +73,8 @@ pub enum HostEvent {
     /// The clipboard's text the program asked for ([`Host::read_clipboard`]); empty when there
     /// is none, or the compositor gave none.
     Clipboard(String),
+    /// A copy that was made, for the history: its type ([`clip::kept_type`]) and its content.
+    Copied(&'static str, Vec<u8>),
 }
 
 /// One connection and its surfaces.
@@ -85,15 +88,12 @@ pub struct Host<T: Tree> {
     press: Option<Press>,
     /// The kind of each surface's focused text field last told to the compositor.
     text_fields: BTreeMap<SurfaceId, u8>,
-    /// The clipboard's text as it arrives (`None`: not asked for).
-    reading: Option<Vec<u8>>,
+    /// The clipboard: what is read, what is offered.
+    clip: clip::Clip,
     /// Who waits for the activation tokens on their way, in the order they were asked for: a
     /// caller on the bus ([`Host::sign_for`]), else the program itself.
     tokens: VecDeque<Option<IncomingRequest>>,
 }
-
-/// Longest clipboard text taken ([`Host::read_clipboard`]), in bytes; the rest is left out.
-pub const MAX_CLIPBOARD: usize = 64 * 1024;
 
 impl<T: Tree> std::fmt::Debug for Host<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -121,7 +121,7 @@ impl<T: Tree> Host<T> {
             caps_lock: false,
             press: None,
             text_fields: BTreeMap::new(),
-            reading: None,
+            clip: clip::Clip::default(),
             tokens: VecDeque::new(),
         }
     }
@@ -198,40 +198,6 @@ impl<T: Tree> Host<T> {
         }
     }
 
-    /// Asks for the clipboard's text for the program itself, for the person's last press or key;
-    /// it comes as [`HostEvent::Clipboard`]. `false`: nothing was pressed yet, or it is on its
-    /// way. Only for programs with the shell right: the compositor answers them with nothing
-    /// when the keyboard is elsewhere by now; another client would lose its connection.
-    pub fn read_clipboard(&mut self) -> Result<bool, ClientError> {
-        let Some(serial) = self.serial.filter(|_| self.reading.is_none()) else {
-            return Ok(false);
-        };
-        self.client.send(&Request::ReadSelection {
-            serial,
-            mime: ultar_surface::ui::TEXT_MIME.to_owned(),
-        })?;
-        self.reading = Some(Vec::new());
-        Ok(true)
-    }
-
-    /// Takes an answer to [`Host::read_clipboard`]; `None`: the event is none.
-    fn clipboard(&mut self, event: &Event) -> Option<Option<String>> {
-        let text = self.reading.as_mut()?;
-        match event {
-            Event::Data { data, last, .. } => {
-                let room = MAX_CLIPBOARD.saturating_sub(text.len());
-                text.extend_from_slice(&data[..data.len().min(room)]);
-                if !*last {
-                    return Some(None);
-                }
-            }
-            Event::TransferCancelled { .. } => text.clear(),
-            _ => return None,
-        }
-        let text = self.reading.take().unwrap_or_default();
-        Some(Some(String::from_utf8_lossy(&text).into_owned()))
-    }
-
     /// Milliseconds since the host started (the trees' clock).
     pub fn now_ms(&self) -> u64 {
         u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
@@ -262,6 +228,7 @@ impl<T: Tree> Host<T> {
                     .map(|a| HostEvent::Action(*id, a)),
             );
         }
+        self.field_edits(&mut out)?;
         self.announce_text_fields()?;
         for s in self.surfaces.values_mut() {
             s.tell_tree(&mut self.client)?;
@@ -338,8 +305,7 @@ impl<T: Tree> Host<T> {
         }
         let target = surface_of(event);
         self.note_press(event);
-        if let Some(read) = self.clipboard(event) {
-            out.extend(read.map(HostEvent::Clipboard));
+        if self.clipboard(event, out)? {
             return Ok(());
         }
         let Some(id) = target.filter(|id| self.surfaces.contains_key(id)) else {

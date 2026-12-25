@@ -141,6 +141,8 @@ fn world(flags: u8) {
         results: Vec::new(),
         events: VecDeque::new(),
         link: None,
+        wish: Default::default(),
+        country: None,
     });
     netlink::reset(cards, wlan, flags & 1 != 0);
 }
@@ -184,10 +186,12 @@ pub fn run(data: &[u8]) {
     let route = rtnl::socket(SOCK_RAW_CLOEXEC, 0);
     let generic = rtnl::socket(SOCK_RAW_CLOEXEC, GENERIC);
     assert!(route >= 0 && generic >= 0, "sockets {route} {generic}");
-    // the generic socket joins the groups scan (1) and mlme (2)
+    // the generic socket joins the groups scan (1) and mlme (2); from a cell it may not
+    let joined = if flags & 1 != 0 { 0 } else { -1 };
     for group in [1u32, 2] {
         netlink::set_memory(&group.to_le_bytes());
-        assert_eq!(rtnl::setsockopt(generic as u64, 270, 1, 0x1000, 4), Some(0));
+        let answer = rtnl::setsockopt(generic as u64, 270, 1, 0x1000, 4);
+        assert_eq!(answer, Some(joined));
     }
     for (control, bytes) in pieces(data.get(1..).unwrap_or_default()) {
         if control & 0x10 != 0 {
@@ -347,10 +351,53 @@ fn handshake() -> Vec<(u8, Vec<u8>)> {
     ]
 }
 
+/// The card as an access point (what it can, beacon, a guest, its frames), and what it does beside
+/// connecting: power saving, the rules of the country.
+fn host_seed() -> Vec<u8> {
+    let u32le = |v: u32| v.to_le_bytes();
+    let beacon = [
+        attr(38, &u32le(2412)),
+        attr(12, &u32le(100)),
+        attr(13, &u32le(2)),
+        attr(14, &[0x80; 60]),
+        attr(15, &[48, 2, 1, 0]),
+    ];
+    let guest = [
+        attr(6, &AP),
+        attr(16, &[1, 0]),
+        attr(19, &[0x82, 0x84]),
+        attr(67, &[0xa0, 0, 0, 0, 0xa0, 0, 0, 0]),
+    ];
+    let country = [
+        attr(195, &u32le(0x02_554c)),
+        attr(196, &u32le(1)),
+        attr(197, &[1]),
+    ];
+    let all: [(u8, &[Vec<u8>]); 11] = [
+        (1, &[]),
+        (6, &[attr(5, &u32le(3))]),
+        (15, &beacon),
+        (19, &guest),
+        (59, &[attr(51, &[0xd0; 28])]),
+        (17, &[]),
+        (61, &[attr(93, &u32le(1))]),
+        (62, &[]),
+        (103, &country),
+        (1, &[]),
+        (16, &[]),
+    ];
+    let asks = (1u32..).zip(all);
+    let asks: Vec<_> = asks
+        .map(|(seq, (command, attrs))| (1, genl_req(NL80211, command, seq, attrs)))
+        .collect();
+    [vec![1 | 2], sequence(&asks)].concat()
+}
+
 /// Start inputs: the route dumps; nl80211 as `ultar-netd` speaks it (family, interface, scan,
-/// connect with an RSN element, keys, port open, station) with the events of a handshake.
+/// connect with an RSN element, keys, port open, station) with the events of a handshake, and as an
+/// access point.
 pub fn seeds() -> Vec<Vec<u8>> {
-    vec![route_seed(), wlan_seed()]
+    vec![route_seed(), wlan_seed(), host_seed()]
 }
 
 #[cfg(test)]
@@ -386,5 +433,23 @@ mod tests {
         rtnl::request(&q, &nl(18, 0x301, 1, &[0; 16]));
         let all = q.packets.lock().drain(..).collect::<Vec<_>>().concat();
         assert!(all.windows(5).any(|w| w == b"eth0\0") && all.windows(6).any(|w| w == b"wlan0\0"));
+    }
+
+    /// Without a fuzzer at hand: seeds with changed bytes. `ULTAR_FUZZ_ROUNDS` for more.
+    #[test]
+    fn many_inputs_run() {
+        let rounds = std::env::var("ULTAR_FUZZ_ROUNDS").ok();
+        let rounds = rounds.and_then(|r| r.parse().ok()).unwrap_or(4000u64);
+        let seeds = seeds();
+        for round in 0..rounds {
+            let mut d = crate::tcp::way::Dice(round);
+            let mut s = seeds[d.roll() as usize % seeds.len()].clone();
+            for _ in 0..d.roll() % 24 {
+                let at = d.roll() as usize % s.len();
+                s[at] = d.roll() as u8;
+            }
+            let run = std::panic::catch_unwind(|| run(&s));
+            assert!(run.is_ok(), "round {round}: {s:?}");
+        }
     }
 }

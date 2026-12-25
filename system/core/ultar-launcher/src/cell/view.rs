@@ -151,6 +151,25 @@ fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
     }
 }
 
+/// What Linux programs look for in `/dev` beside the nodes: their own streams by name (`… | tail`,
+/// bash's `<(…)`) and a place for shared memory (`shm_open`, named semaphores) – the cell's private
+/// `/tmp`, with its limit and gone with it.
+const DEV_LINKS: [(&str, &str); 5] = [
+    ("fd", "/proc/self/fd"),
+    ("stdin", "/proc/self/fd/0"),
+    ("stdout", "/proc/self/fd/1"),
+    ("stderr", "/proc/self/fd/2"),
+    ("shm", TMP),
+];
+
+/// Makes [`DEV_LINKS`] in the cell's own `/dev` (`dev`, before the switch).
+fn dev_links(dev: &Path) -> Result<(), CellFailure> {
+    DEV_LINKS
+        .iter()
+        .try_for_each(|(name, to)| std::os::unix::fs::symlink(to, dev.join(name)))
+        .map_err(|_| CellFailure::Mounts)
+}
+
 /// The directories an app from another system sees besides the Linux area, each read-only:
 /// the bridge, the sockets of the sound server and (Android apps, and the system's own apps
 /// that declare the camera) of the camera service, and a Windows program's own installer.
@@ -318,6 +337,9 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
     }
     let kept = plan.limits.drop_rights.map_or(0, |drop| !drop);
     devices(root, plan.dev, kept)?;
+    if plan.foreign.runtime.is_some() && plan.dev == DevMode::Binds {
+        dev_links(&inside(root, Path::new(sys_cell::DEV)))?;
+    }
     bind_dirs(root, &plan.shares)?;
     bind_areas(root, plan)?;
     if let Some(host) = plan.own.publish.as_ref().filter(|h| h.is_dir()) {

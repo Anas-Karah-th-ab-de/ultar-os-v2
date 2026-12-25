@@ -334,7 +334,11 @@ const NEAR: usize = 4;
 /// a small model otherwise tells the person that it was.
 pub fn unknown(name: &str) -> String {
     let asked: Vec<String> = name.split('_').map(str::to_lowercase).collect();
-    let shared = |tool: &str| tool.split('_').filter(|w| asked.iter().any(|a| a == w)).count();
+    let shared = |tool: &str| {
+        tool.split('_')
+            .filter(|w| asked.iter().any(|a| a == w))
+            .count()
+    };
     let mut near: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
     near.retain(|tool| shared(tool) > 0);
     // the ones that share the most first, then the shortest name

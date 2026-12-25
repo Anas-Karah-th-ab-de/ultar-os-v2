@@ -56,7 +56,7 @@ fn app(feed: &Feed, dir: &std::path::Path) -> CameraApp {
     )
     .unwrap();
     let feed = feed.clone();
-    let opener: Opener = Box::new(move || Ok(Box::new(feed.clone()) as Box<dyn Source>));
+    let opener: Opener = Box::new(move |_| Ok(Box::new(feed.clone()) as Box<dyn Source>));
     CameraApp::new(ui, opener, Places::in_areas(dir)).unwrap()
 }
 

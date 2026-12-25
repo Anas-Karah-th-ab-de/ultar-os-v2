@@ -148,12 +148,12 @@ fn keys_go_to_the_station_they_are_for() {
     let key: [u8; 16] = core::array::from_fn(|i| 0x10 + i as u8);
     let as_station = cmd::sec_key_add(0, KeyKind::Pairwise { mfp: true }, &key, 0);
     let guest = Key::Guest { id: 5, mfp: true };
-    assert_eq!(differ(&as_station, &guest.add(&key)), [(4, 1, 1 << 5)]);
+    assert_eq!(differ(&as_station, &guest.put(&key)), [(4, 1, 1 << 5)]);
     // the key for all: for the group station, and to send with (a station only receives with it)
     let as_station = cmd::sec_key_add(1, KeyKind::Group, &key, 0);
-    assert_eq!(differ(&as_station, &Key::Group(1).add(&key)), [(4, 1, 1 << 1), (12, 0x4a, 0x42)]);
+    assert_eq!(differ(&as_station, &Key::Group(1).put(&key)), [(4, 1, 1 << 1), (12, 0x4a, 0x42)]);
     let as_station = cmd::sec_key_add(4, KeyKind::Igtk, &key, 0);
-    assert_eq!(differ(&as_station, &Key::Frames(4).add(&key)), [(4, 1, 1 << 2), (12, 0x6a, 0x62)]);
+    assert_eq!(differ(&as_station, &Key::Frames(4).put(&key)), [(4, 1, 1 << 2), (12, 0x6a, 0x62)]);
     let gone = guest.remove();
     assert_eq!((get32(&gone, 0), get32(&gone, 4), get32(&gone, 12)), (3, 1 << 5, 0x22));
     assert!(gone[16..].iter().all(|b| *b == 0));

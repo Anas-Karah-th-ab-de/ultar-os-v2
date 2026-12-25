@@ -161,6 +161,9 @@ pub const WIRED: &[(&str, &str)] = &[
     ("developer.wifi_hotspot", "netd"),
     // A connection moves on to a better access point of its network (`ultar-netd` `wifi/roam.rs`).
     ("developer.wifi_roaming", "netd"),
+    // The Wi-Fi card saves power, keeps to the rules of the country (`ultar-netd` `wifi/care.rs`).
+    ("developer.wifi_power_save", "netd"),
+    ("developer.wifi_country", "netd"),
     // The energy mode: the power service puts the profile in effect into `power.state` (the
     // network service weighs its ways with it) and has init tell the kernel what the
     // processor's cores prefer. At a low battery it saves by itself.
@@ -284,6 +287,10 @@ pub const WIRED: &[(&str, &str)] = &[
     // The files opened lately: the shell's search and start surface, the start page of Files, the
     // PDF reader's list. Off forgets them.
     ("privacy.file_history", "shell + launcher + files + pdf"),
+    ("privacy.clipboard_history", "shell"),
+    ("bar.displays", "shell"),
+    // the profile of each display (`display.<id>.color_profile`) is used or not
+    ("colour.management", "displayd + compositor"),
     // The search of the shell's overview (model/search.rs `Sources`, read at start and on
     // settings.changed); the characters come from the shell's own table (model/characters.rs),
     // the history is kept beside the shell per person (model/history.rs); off deletes it.

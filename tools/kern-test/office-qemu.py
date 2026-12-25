@@ -9,6 +9,8 @@ Prints "OFFICE-KERN-SHOT: <png> <w>x<h> colours=<n>" after the screenshot and pa
 through. Environment: SMP (2), MEM (3072), WAIT (until the shot, 4200 s), WAIT_DRAW (30 s), WAIT_END (1200 s)."""
 import os, re, select, socket, struct, subprocess, sys, time, zlib
 
+import zeilen  # beside this script
+
 img, disk, shot, command = sys.argv[1:5]
 mon = f"/tmp/ultar-ok-mon-{os.getpid()}.sock"
 ppm = f"/tmp/ultar-ok-{os.getpid()}.ppm"
@@ -42,8 +44,7 @@ def read_until(pattern, timeout):
             if not d:
                 return None
             log += d
-            sys.stdout.write(d.decode("utf-8", "replace"))
-            sys.stdout.flush()
+            zeilen.heard(d)
             if pattern is not None and re.search(pattern, log):
                 return True
     return None
@@ -94,6 +95,7 @@ try:
     read_until(rb"OFFICE-KERN: (ALLES OK|FEHLER)[^\n]*\n", float(os.environ.get("WAIT_END", "1200")))
 finally:
     p.kill()
+    zeilen.rest()
     for f in (vars_, ppm):
         try:
             os.remove(f)

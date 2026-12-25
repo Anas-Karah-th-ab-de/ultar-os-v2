@@ -193,6 +193,7 @@ mod tests {
             output: ultar_surface::proto::OutputId::default(),
             workspace: 0,
             waiting: false,
+            on_top: false,
         };
         let mut list = vec![
             window(1, "org.ultar.files", WindowState::Maximized),

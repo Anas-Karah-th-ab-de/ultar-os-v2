@@ -96,6 +96,8 @@ pub struct Place {
     /// It came without the person's sign and opened behind the window in use; nobody has turned
     /// to it yet (`windows.rs`, `put_behind`): the bar marks its app.
     pub waiting: bool,
+    /// The person keeps it above the others (`window_menu.rs`).
+    pub on_top: bool,
 }
 
 impl Window {
@@ -123,6 +125,7 @@ impl Window {
                 bare: false,
                 wish: None,
                 waiting: false,
+                on_top: false,
             },
             layout: None,
         }

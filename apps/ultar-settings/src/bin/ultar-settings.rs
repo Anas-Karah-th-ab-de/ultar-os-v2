@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::time::Duration;
 use ultar_bus::messages::mesh::PairJoin;
+use ultar_bus::messages::net::NetCode;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_pick::Openings;
@@ -53,6 +54,8 @@ struct Options {
     documents: Option<PathBuf>,
     /// A pairing the camera read from a QR code (`settings://mesh/pair?device=…&code=…`).
     pair: Option<PairJoin>,
+    /// The Wi-Fi network of a code the camera read.
+    net: Option<NetCode>,
 }
 
 fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
@@ -74,6 +77,9 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
         pair: std::env::var("ULTAR_OPEN_URI")
             .ok()
             .and_then(|uri| PairJoin::from_link(&uri)),
+        net: std::env::var("ULTAR_OPEN_URI")
+            .ok()
+            .and_then(|uri| NetCode::from_link(&uri)),
     };
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
@@ -114,10 +120,11 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue, window: &Shar
         devices: Box::new(BusDevices(bus.clone())),
         update: Box::new(BusUpdate::new(bus.clone())),
         account: Box::new(BusAccount(bus.clone())),
+        net: Box::new(ultar_settings::service::net::BusNet::new(bus.clone())),
         mesh: Box::new(BusMesh::new(bus).brings_up(token)),
         foreign: Box::new(ultar_settings::service::foreign::BusForeign::new(bus)),
-        cloud: Box::new(ultar_settings::service::cloud::BusCloud::new(bus)),
         assistant: ultar_settings::service::AssistantPorts {
+            cloud: Box::new(ultar_settings::service::cloud::BusCloud::new(bus)),
             voice: Box::new(ultar_settings::service::voice::BusVoice::new(bus)),
             models: Box::new(ultar_settings::service::models::BusModels::new(bus)),
             flows: Box::new(ultar_settings::service::flows::BusFlows::new(bus)),
@@ -199,6 +206,9 @@ fn run(o: Options) -> Result<(), AppError> {
     }
     if let Some(join) = o.pair.clone() {
         app.offer_pairing(join)?;
+    }
+    if let Some(net) = &o.net {
+        app.offer_network(net)?;
     }
     std::mem::swap(window.borrow_mut().ui_mut(), &mut app.ui);
     // Alt+arrow (back, S15) reaches the app before the widget tree moves the focus with it.

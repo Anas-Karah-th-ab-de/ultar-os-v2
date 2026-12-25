@@ -15,9 +15,12 @@ use std::process::{Command, ExitCode};
 fn look() -> ExitCode {
     let me = std::env::args_os().next().unwrap_or_default();
     let tried = [
-        ("read", std::fs::read("/proc/self/status").err()),
+        ("read", std::fs::read(&me).err()),
         ("list", std::fs::read_dir("/").err()),
-        ("make", std::fs::write("ultar-codewerk-zelle.probe", "x").err()),
+        (
+            "make",
+            std::fs::write("ultar-codewerk-zelle.probe", "x").err(),
+        ),
         ("net", std::net::TcpStream::connect(("127.0.0.1", 9)).err()),
         ("program", Command::new(me).status().err()),
     ];

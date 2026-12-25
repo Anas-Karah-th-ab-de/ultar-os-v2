@@ -14,6 +14,7 @@ pub mod ident;
 pub mod memory;
 pub mod mesh;
 pub mod models;
+pub mod net;
 pub mod picker;
 pub mod ssh;
 pub mod system;
@@ -267,13 +268,13 @@ pub struct Ports {
     /// Network, Bluetooth, sound and power state, and the changes of the Wi-Fi, Network
     /// and Sound pages.
     pub status: Box<dyn StatusPort>,
+    /// The rules per network and app, the sign-in at a network, the VPN, sharing the internet.
+    pub net: Box<dyn net::NetPort>,
     /// The device mesh.
     pub mesh: Box<dyn mesh::MeshPort>,
     /// Apps from other systems.
     pub foreign: Box<dyn foreign::ForeignPort>,
-    /// The cloud model (the helper's last way to think).
-    pub cloud: Box<dyn cloud::CloudPort>,
-    /// Voice control and the helper's model packs (Settings › Assistant).
+    /// The cloud model, voice control and the helper's model packs (Settings › Assistant).
     pub assistant: AssistantPorts,
     /// Users, apps and drives (Users, Apps and Storage pages).
     pub system: Box<dyn system::SystemPort>,
@@ -288,8 +289,10 @@ pub struct Ports {
     pub os_release: Option<std::path::PathBuf>,
 }
 
-/// The ports of Settings › Assistant beyond the cloud model.
+/// The ports of Settings › Assistant.
 pub struct AssistantPorts {
+    /// The cloud model (the helper's last way to think).
+    pub cloud: Box<dyn cloud::CloudPort>,
     /// Voice control ("Hey KM").
     pub voice: Box<dyn voice::VoicePort>,
     /// The model packs of the helper.

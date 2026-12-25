@@ -10,12 +10,13 @@
 //! * [`decode`]: the file as pixels – the `image` crate's decoders with explicit limits.
 //! * [`svg`], [`drawing`]: a drawing as pixels, painted in a process apart that can be stopped.
 //! * [`view`]: how the picture sits in the window (fit, zoom, move, turn) and its pixels.
-//! * [`text`]: the text in the picture, read by the device's text recognition service.
+//! * `ultar_textscan` (a library of its own): the text in the picture, read by the device's text
+//!   recognition service.
 //! * [`crop`], [`change`], [`save`], [`paper`]: a part of the picture, the picture turned or made
 //!   smaller, as the bytes of a new file, and as a page for the printer.
 //! * [`app`]: the window; its parts are the cut ([`app_cut`]), the slide show ([`app_show`]), the
-//!   text ([`app_text`]), the desktop's background ([`app_wall`]) and the question about a cut
-//!   that is not saved ([`app_leave`]).
+//!   text ([`app_text`]) and what is blacked out of it ([`app_black`]), the desktop's background
+//!   ([`app_wall`]) and the question about a changed picture that is not saved ([`app_leave`]).
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
@@ -23,6 +24,7 @@
 
 pub mod app;
 mod app_bar;
+pub mod app_black;
 pub mod app_cut;
 mod app_files;
 mod app_focus;
@@ -45,5 +47,4 @@ pub mod paper;
 pub mod place;
 pub mod save;
 pub mod svg;
-pub mod text;
 pub mod view;

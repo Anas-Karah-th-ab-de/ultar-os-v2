@@ -1,6 +1,6 @@
 # Installation, Update und Wiederherstellung
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Anwender, Administratoren, Support
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Anwender, Administratoren, Support
 
 > **Vor der Installation Daten sichern.** Bei der Wahl „ganzer Datenträger“ wird die Zielplatte vollständig überschrieben.
 > Bewahren Sie den 48-stelligen Wiederherstellungsschlüssel getrennt vom Gerät auf. Ohne PIN oder Passphrase und ohne diesen Schlüssel
@@ -25,11 +25,23 @@ Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Anwender, Administrator
 1. Vom Stick starten. „Ultar OS testen“ ändert nichts, „Ultar OS installieren“ führt weiter.
 2. Sprache, Tastatur und Netz wählen; das Netz ist nicht nötig.
 3. Treiberprüfung abwarten. Fehlt ein Treiber, geht es trotzdem weiter.
-4. Komponenten wählen; sie lassen sich später im Store ändern.
+4. Komponenten wählen; sie lassen sich später im Store ändern. Liegt auf dem Stick ein Modellpaket für den Helfer, schlägt der Assistent die
+   passende Größe vor (QEMU, 21.12.2026; am Gerät offen, OFFEN-PLAN 5.14c).
 5. Datenträger wählen.
 6. Verschlüsselung einrichten: mit TPM eine PIN, sonst eine Passphrase. Wiederherstellungsschlüssel notieren.
 7. Konto anlegen und Zusammenfassung prüfen. **Erst nach dieser Bestätigung wird geschrieben.**
 8. Stick entfernen und neu starten.
+
+## Nach der Installation
+
+| Wunsch | Weg |
+|---|---|
+| Weitere Person | Einstellungen › Benutzer › „Benutzer hinzufügen“; ein Verwalter bestätigt. Jede Person hat eigene Dateien, App-Daten und Einstellungen |
+| Person wechseln | Schnelleinstellungen › „Ein/Aus“ › „Benutzer wechseln“. Offene Apps werden beendet, vorher fragt das System |
+| Stick mit Kennwort | App „Datenträger“ › Formatieren › „Mit Kennwort verschlüsseln“. Der Stick öffnet sich auch unter Linux, nicht unter Windows und macOS |
+
+Einen Stick oder eine Platte zu löschen lässt sich nicht rückgängig machen. Platten ändert nur ein Verwalter; die Platte, von der Ultar OS
+läuft, bietet die App nicht an.
 
 ## Aktualisieren
 
@@ -46,6 +58,7 @@ Geräte mit Version 0.9.9 oder älter haben noch die alte Vertrauenswurzel und m
 | PIN wird nicht angenommen | Wiederherstellungsschlüssel eingeben. Nach einer Änderung an Firmware oder Startmenü ist das normal |
 | Neue Version startet nicht | Dreimal starten lassen; danach läuft die vorige |
 | Rettungssystem erscheint | Beide Systembereiche sind unbrauchbar. Vom Stick neu installieren. „Reparieren“ mit erhaltenen Daten ist gebaut, aber noch nicht im Assistenten |
+| Kein Bild nach dem Einschalten | Kabel und Eingang des Bildschirms prüfen. Das System läuft auch ohne Bildschirm und übernimmt einen später angesteckten (QEMU, 23.12.2026; am Gerät offen) |
 | Gerät ohne Netz | Einstellungen › Treiber und Hardware öffnen; Kabel statt WLAN versuchen |
 | Kern hält an | Das Gerät startet nach 10 Sekunden neu. Grund: `/proc/ultar/absturz`, nur für Verwalter |
 

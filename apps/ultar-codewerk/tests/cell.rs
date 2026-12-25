@@ -39,7 +39,11 @@ fn opens(file: &Path) -> Vec<u8> {
     code.extend([0xb8, 1, 0, 0, 0, 0xbf, 1, 0, 0, 0, 0x0f, 0x05]);
     code.extend([0x31, 0xff, 0xb8, 60, 0, 0, 0, 0x0f, 0x05]);
     let mut data = code.len();
-    for (at, text) in [(path_at, &path[..]), (closed_at, CLOSED), (opened_at, OPENED)] {
+    for (at, text) in [
+        (path_at, &path[..]),
+        (closed_at, CLOSED),
+        (opened_at, OPENED),
+    ] {
         let way = (data - (at + 4)) as u32;
         code[at..at + 4].copy_from_slice(&way.to_le_bytes());
         data += text.len();
@@ -85,7 +89,10 @@ fn a_test_that_got_past_the_judge_opens_no_document() {
         r#"{{"reason":"compiler-artifact","target":{{"name":"logik"}},"executable":"{}"}}"#,
         test.display()
     );
-    program(&rust.join("bin/cargo"), format!("#!/bin/sh\necho '{said}'\n").as_bytes());
+    program(
+        &rust.join("bin/cargo"),
+        format!("#!/bin/sh\necho '{said}'\n").as_bytes(),
+    );
     std::fs::create_dir_all(rust.join("sdk/vendor")).unwrap();
     let mut place = Place {
         areas: tmp.path().join("areas"),
@@ -110,15 +117,24 @@ fn a_test_that_got_past_the_judge_opens_no_document() {
 fn the_cell_reads_makes_reaches_and_starts_nothing() {
     let tmp = tempfile::tempdir().unwrap();
     let said = |word: &str| {
-        let ran = Command::new(CELL).arg(word).current_dir(tmp.path()).output();
+        let ran = Command::new(CELL)
+            .arg(word)
+            .current_dir(tmp.path())
+            .output();
         let ran = ran.unwrap();
         (ran.status.code(), String::from_utf8(ran.stdout).unwrap())
     };
     let (code, text) = said("check");
-    assert!(code == Some(0) && text.contains("codewerk-zelle: closed"), "{text}");
+    assert!(
+        code == Some(0) && text.contains("codewerk-zelle: closed"),
+        "{text}"
+    );
     // (the same questions with nothing given up)
     let (code, text) = said("look");
-    assert!(code == Some(1) && text.contains("codewerk-zelle: OPEN"), "{text}");
+    assert!(
+        code == Some(1) && text.contains("codewerk-zelle: OPEN"),
+        "{text}"
+    );
     // a program that is not there, and none at all
     assert_eq!(said("/none").0, Some(71));
     assert_eq!(Command::new(CELL).status().unwrap().code(), Some(64));
