@@ -127,6 +127,9 @@ Protokolle unter `gegenprobe/<TOR>/ausgabe.txt`. Passt eine Zeile nicht mehr zum
   der eigene. Was der Rechner schon hat (Rust, Pakete), lädt niemand mehr.
 - **Tore:** scheitert eines an der Umgebung (75, Ladefehler im Protokoll, unter 1 GiB frei, KVM weg), läuft es einmal neu; scheitert es wieder, steht
   `FAIL NAME: UMGEBUNG, nicht der Code: …` da. Rot ist es trotzdem. `stabilitaet.py` zählt solche Läufe in einer eigenen Spalte.
+- **Zeitmaße:** „Frame budgets“ läuft über `messen` (`umgebung.sh`): rot neben anderer Arbeit (Last über der Hälfte der Prozessoren) heißt warten und noch einmal
+  messen, dreimal höchstens, dann 75 und `UMGEBUNG: … kein Urteil über den Code`; rot auf einem ruhigen Rechner gilt sofort. Die Grenzen (8 und 16 ms) sind
+  unverändert. Anlass: Lauf 51703965365, dasselbe Bild 5, 9 und 13 ms bei Last 40 auf 16 Prozessoren.
 - **Falscher Runner:** `runner-prep.sh` prüft zuerst Betriebssystem, KVM und `sudo`, `bau-rechner.sh` den Signierrechner; die Meldung „Falscher Runner für diesen
   Job“ mit Rechner und Grund steht nach Sekunden da, vor jeder Installation.
 
