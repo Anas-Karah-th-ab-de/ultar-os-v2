@@ -98,7 +98,8 @@ impl Engine {
         strip: Strip,
         mut marks: Vec<read::Mark>,
     ) -> TractResult<Vec<read::Mark>> {
-        let holes = numbers::holes(&marks, strip.w / strip.h.max(1.0));
+        let length = strip.w / strip.h.max(1.0);
+        let holes = numbers::holes(&marks, length);
         let Some(latin) = self.latin.as_mut().filter(|_| !holes.is_empty()) else {
             return Ok(marks);
         };
@@ -118,7 +119,7 @@ impl Engine {
                     better(&mut best, hole.number(&numbers::placed(read, part)));
                 }
             }
-            marks = numbers::put(marks, hole, best);
+            marks = numbers::put(marks, hole, best, length);
         }
         Ok(marks)
     }
