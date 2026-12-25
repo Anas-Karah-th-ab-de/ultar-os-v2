@@ -1739,17 +1739,14 @@ fn move_dir(old: &str, new: &str) -> Result<(), i64> {
     }
 }
 
-/// Moves a file within one writable ext4 file system by its name alone (`rename`): `None` when that is
-/// not possible there – another file system, no journal, the memory layer holds it – the caller copies.
+/// Moves a file within one writable file system by its name alone (`rename`): `None` when that is not
+/// possible there – another file system, no journal, the memory layer holds it, a FAT where somebody has the
+/// new name – the caller copies.
 pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
-    let ((i, rel_old), (j, rel_new)) = (ext4_target(old)?, ext4_target(new)?);
-    if i != j || RAM.lock().contains_key(old) {
+    if RAM.lock().contains_key(old) {
         return None;
     }
-    let done = with_ext4(i, |x| x.rename_file(&rel_old, &rel_new))??;
-    if let Some(e) = done.as_ref().err().filter(|e| ext4_errno(e) == -5) {
-        crate::kprintln!("[fs] {old} -> {new}: {e}");
-    }
+    let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new))?;
     if done.is_ok() {
         crate::ftime::forget(old);
         crate::ftime::forget(new);
@@ -1759,7 +1756,31 @@ pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
         crate::bigfile::forget(old);
         crate::bigfile::forget(new);
     }
+    Some(done)
+}
+
+fn rename_on_ext4(old: &str, new: &str) -> Option<Result<(), i64>> {
+    let ((i, rel_old), (j, rel_new)) = (ext4_target(old)?, ext4_target(new)?);
+    if i != j {
+        return None;
+    }
+    let done = with_ext4(i, |x| x.rename_file(&rel_old, &rel_new))??;
+    if let Some(e) = done.as_ref().err().filter(|e| ext4_errno(e) == -5) {
+        crate::kprintln!("[fs] {old} -> {new}: {e}");
+    }
     Some(done.map_err(ext4_errno))
+}
+
+/// On a FAT or exFAT. (Until 25.12.2026 every file was copied: a film took minutes or did not fit in the memory, a
+/// backup was written twice.)
+fn rename_on_fat(old: &str, new: &str) -> Option<Result<(), i64>> {
+    let ((i, rel_old), (j, rel_new)) = (rw_target(old)?, rw_target(new)?);
+    if i != j {
+        return None;
+    }
+    // (EEXIST: a file that has the new name cannot be replaced in one step, the copy leaves it whole until its
+    // successor is)
+    with_rw(i, |x| x.rename(&rel_old, &rel_new)).filter(|done| *done != Err(-17))
 }
 
 /// A hard link on one writable ext4 file system (`link`): `None` when not possible there (another

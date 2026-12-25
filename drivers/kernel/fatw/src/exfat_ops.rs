@@ -1,6 +1,6 @@
 //! exFAT: folders, removing, renaming, and a folder growing by a cluster.
 
-use crate::common::{split, write_bytes, Dev, Error, R};
+use crate::common::{flush, split, write_bytes, Dev, Error, R};
 use crate::exfat::{ExFat, XPlace};
 use crate::exfat_dir::{Stream, XEnt, XListing, DIR};
 use crate::name;
@@ -166,12 +166,16 @@ impl ExFat {
                     valid: e.valid,
                 };
                 x.add(dev, dest, &units, e.attr, &st, times)?;
+                // (a stick that keeps writes for itself: the new name is there before the old goes)
+                flush(dev)?;
                 let (_, l, old) = x.entry(dev, from)?;
                 let old = old.ok_or(Error::NotFound)?;
                 x.drop_set(dev, &l, old.slot, old.count)
             },
             1,
-        )
+        )?;
+        self.grow_renamed(from, to);
+        Ok(())
     }
 
     /// Whether the folders `parts` pass through the folder that starts at `first`.

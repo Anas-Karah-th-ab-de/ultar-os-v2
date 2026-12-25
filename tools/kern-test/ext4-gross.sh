@@ -51,7 +51,7 @@ run() { # log, command, [text that ends the run instead of the prompt]
 fail=0
 step() { # log, command, expected line, name, [text that ends the run]
   run "$1" "$2" "${5:-}"
-  grep -aq "$3" "$LOGS/$1" || { echo "FAIL  GROSSDATEI ($4)"; grep -a "GROSSDATEI\|\[fs\]\|FEHLER" "$LOGS/$1" | tail -12; fail=1; }
+  grep -aq "$3" "$LOGS/$1" || { echo "FAIL  GROSSDATEI ($4)"; grep -a "GROSSDATEI\|\[fs\]\|FEHLER" "$LOGS/$1" | tail -20; fail=1; }
 }
 from_disk() { # the partition as the hard stop left it; its journal first, as at every mount (7.35 a)
   dd if="$DISK" of="$D" bs=512 skip=2048 count=$(( $(stat -c %s "$D") / 512 )) conv=notrunc status=none

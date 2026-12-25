@@ -581,4 +581,5 @@ fn a_hard_stop_while_a_file_grows_is_put_right() {
 
 // (behind the macro it uses)
 mod held;
+mod rename;
 mod times;

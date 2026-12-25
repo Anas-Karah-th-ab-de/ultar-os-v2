@@ -9,9 +9,11 @@
 //! which each step leaves a volume that is whole, only possibly with clusters that nothing
 //! names: the data, then the cluster chain (all copies of the table), then the one directory
 //! entry that names it, then the old chain is freed; the volume is marked clean at the end.
+//! What is renamed has its new name before the old one goes.
 //! Mounting a volume that is still marked dirty runs [`Fat::repair`] / [`ExFat::repair`] first:
-//! orphaned name entries are dropped, chains are cut to what their entries name, clusters
-//! nothing names are freed, all table copies (exFAT: the allocation bitmap) are written anew.
+//! orphaned name entries are dropped, and one of two names for the same file, chains are cut to
+//! what their entries name, clusters nothing names are freed, all table copies (exFAT: the
+//! allocation bitmap) are written anew.
 //! Afterwards `fsck.fat` / `fsck.exfat` find nothing (tests: `tests/`).
 //!
 //! Every byte of the volume is hostile input: cluster numbers are checked against the volume,

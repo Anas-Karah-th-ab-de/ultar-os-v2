@@ -385,6 +385,30 @@ static mode_t shown(const char *path, mode_t mode) {
   int drive = !strncmp(path, "/media/", 7) && statfs(path, &s) == 0 && s.f_type == 0xEF53;
   return drive ? mode | (mode >> 3 & 070) : mode;
 }
+static long number_in(const char *path, const char *key);
+// Bytes the drives have read and written for this program (booked when it leaves the processor)
+static long moved_so_far(void) {
+  usleep(2000);
+  return number_in("/proc/self/io", "read_bytes: ") + number_in("/proc/self/io", "write_bytes: ");
+}
+// A large file gets another name while it is open and grows: it goes on there, and only its entry is written. (Until
+// 25.12.2026 a FAT stick got a second copy of it; a file larger than the memory could not be renamed.)
+static int do_other_name(const char *dir) {
+  char a[512], b[512], end[9] = "";
+  snprintf(a, sizeof a, "%s/Der Film.bin", dir);
+  snprintf(b, sizeof b, "%s/Derselbe Film.bin", dir);
+  int ok = line(fill_with(a, 0x44), "a large file that gets another name"), fd = open(a, O_WRONLY | O_APPEND);
+  long before = moved_so_far();
+  ok = line(fd >= 0 && write(fd, "eins", 4) == 4 && rename(a, b) == 0 && access(a, F_OK) < 0, "renamed while it grows") && ok;
+  long moved = moved_so_far() - before;
+  if (moved >= 8 * MB) printf("GROSSDATEI: %ld MiB moved\n", moved / MB);
+  ok = line(moved < 8 * MB, "renamed by its name alone") && ok;
+  ok = line(write(fd, "zwei", 4) == 4 && close(fd) == 0 && (fd = open(b, O_RDONLY)) >= 0 && size_of(fd, 0) == HELD + 8
+                && all_is(fd, 0x44) && pread(fd, end, 8, HELD) == 8 && !strcmp(end, "einszwei") && access(a, F_OK) < 0,
+            "written on under its new name") && ok;
+  close(fd), unlink(b);
+  return ok;
+}
 static int do_held(const char *dir) {
   char a[512], b[512];
   snprintf(a, sizeof a, "%s/gelesen", dir);
@@ -403,6 +427,7 @@ static int do_held(const char *dir) {
             "fstat of a large file: the file, its mode and size") && ok;
   ok = line(fstat(fd, &f) == 0 && f.st_nlink == 0 && f.st_ino != p.st_ino, "fstat of the replaced one: a file without a name") && ok;
   close(fd), close(now), unlink(a), unlink(b);
+  ok = do_other_name(dir) && ok;
   return ok ? printf("GROSSDATEI: GEHALTEN OK\n"), 0 : 1;
 }
 

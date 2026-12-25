@@ -2372,7 +2372,7 @@ fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
 /// The renaming itself ([`rename_file`]).
 fn replace_file(o: &str, n: &str, replaced_link: bool) -> i64 {
     crate::ofile::leaving(n);
-    // on one ext4 only the name moves: a file of any size at once, and a power cut leaves the old or
+    // on one disk only the name moves: a file of any size at once, and a power cut leaves the old or
     // the new state (3.9, 7.35 a)
     if let Some(done) = fs::rename_disk_file(o, n) {
         if let Err(e) = done {

@@ -1,6 +1,6 @@
 //! FAT: renaming and moving a file or a folder.
 
-use crate::common::{read_bytes, split, write_bytes, Dev, Error, R};
+use crate::common::{flush, read_bytes, split, write_bytes, Dev, Error, R};
 use crate::fat::{Fat, Place};
 use crate::fat_dir::{set_first, Ent};
 use crate::name;
@@ -25,7 +25,9 @@ impl Fat {
             dev,
             |fat, dev| fat.move_entry(dev, &e, (dest, n, &units), from, times),
             1,
-        )
+        )?;
+        self.grow_renamed(from, to);
+        Ok(())
     }
 
     fn move_entry(
@@ -49,6 +51,8 @@ impl Fat {
                 write_bytes(dev, at, &dd)?;
             }
         }
+        // (a stick that keeps writes for itself: the new name is there before the old one goes)
+        flush(dev)?;
         // the old name's listing read again: the folder may have grown for the new name
         let (_, l, old) = self.entry(dev, from)?;
         let old = old.ok_or(Error::NotFound)?;
