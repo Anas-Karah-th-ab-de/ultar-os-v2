@@ -87,9 +87,15 @@ warte Abgewiesen :: 20
 da Erneut koppeln
 fehlt Noch kein Gerät gekoppelt
 foto abgewiesen
+# „Entfernen“ auf seiner Karte fragt wie die Seite des Geräts (ab f482f0113)
+klick =Entfernen #-1
+warte Kopplung mit diesem Gerät aufheben
+foto entfernen
+klick =Kopplung aufheben #1
+warte Noch kein Gerät gekoppelt
 == weg Gegenstelle beenden, Verbund aus
 root? aus OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
-# (ein abgewiesenes Gerät lässt sich auf der Seite nicht entfernen: hier nimmt es root weg)
+# (nach einem Abbruch weiter oben kann das Handy noch gekoppelt sein)
 root rm -f /data/ultar/mesh/state/peers*; killall -9 ultar-mesh; sleep 3; ls /data/ultar/mesh/state
 app settings settings://mesh
 warte Noch kein Gerät gekoppelt
