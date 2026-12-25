@@ -72,6 +72,8 @@ pub enum Target {
     Background,
 }
 
+/// The notice while a drive is formatted.
+const FORMATTING: &str = "disks.notice.formatting";
 /// Below this width the question is laid out for a phone.
 const COMPACT: f32 = 600.0;
 /// What the question needs besides its scrolling part: title, buttons, margins.
@@ -272,6 +274,10 @@ impl DisksApp {
         self.ask_plates();
         let running: Vec<String> = self.formatting.iter().map(|f| f.id.clone()).collect();
         self.background.retain(|id| running.contains(id));
+        // done: the drive stands there again, under its new name
+        if self.formatting.is_empty() && self.notice.as_ref().is_some_and(|n| n.0 == FORMATTING) {
+            self.notice = None;
+        }
     }
 
     /// Asks the service how things stand; `true` when something the window shows changed.
@@ -461,24 +467,6 @@ impl DisksApp {
             Target::Go => self.go(),
         }
         self.rebuild()
-    }
-
-    /// "Format…": only a removable drive is ever asked about (the service refuses others too).
-    /// One that has a password now is offered one again.
-    fn ask_format(&mut self, id: String) {
-        let locked = self.encrypted.iter().any(|e| e.id == id);
-        // it keeps its label, when it has one that can be read
-        let drive = self.drives.iter().find(|d| d.id == id);
-        let name = drive.map(|d| d.label.clone()).unwrap_or_default();
-        self.asking = self.formats(&id).then_some(Ask {
-            id,
-            name,
-            fs: FileSystem::ExFat,
-            wipe: false,
-            encrypt: locked,
-            locked,
-        });
-        self.notice = None;
     }
 
     /// The drive `id` was ejected: its card stays, with "Mount" where "Eject" was, until the

@@ -426,10 +426,12 @@ fn the_per_cent_of_a_running_format_and_in_the_background() {
     fake.borrow_mut().states.push_back(running(80));
     app.poll().unwrap();
     assert!(app.progress().is_none(), "and stays gone for this format");
+    assert_eq!(app.notice().map(|n| n.0), Some("disks.notice.formatting"));
     // done: the drive is back, nothing is running
     fake.borrow_mut()
         .states
         .push_back(state(vec![drive("sdb1", "STICK", false)], vec![]));
     app.poll().unwrap();
     assert!(app.progress().is_none() && app.drives().len() == 1);
+    assert_eq!(app.notice(), None, "the window no longer says that it runs");
 }

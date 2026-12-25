@@ -295,6 +295,7 @@ impl VolumeService {
     ) {
         self.doing.formatting = None;
         self.failed.retain(|d| d != id);
+        self.learn_places_anew();
         if let Some(name) = id.strip_prefix(KERN) {
             // (pulled out meanwhile, or nothing on it the kernel knows: no such place then)
             let _ = self.drives.mount_by_kernel(name);
