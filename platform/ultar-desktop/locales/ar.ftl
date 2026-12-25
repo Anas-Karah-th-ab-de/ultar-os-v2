@@ -326,6 +326,7 @@ lock.media.next = المقطع التالي
 lock.media.pause = إيقاف مؤقت
 lock.media.play = تشغيل
 lock.media.prev = المقطع السابق
+lock.name = اسم المستخدم
 lock.notes = الإشعارات
 lock.notes_count = {count ->
     [zero] لا إشعارات

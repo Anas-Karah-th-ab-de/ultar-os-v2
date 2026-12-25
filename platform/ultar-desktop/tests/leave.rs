@@ -191,6 +191,10 @@ fn the_question_and_the_sign_in_look_as_designed() {
         };
         s.error = None;
         shows("signin-owner", &s);
+        // nobody is signed in, and the accounts are not to be listed
+        s.owner = None;
+        s.prefs.list_on_login = false;
+        shows("signin-name", &s);
     }
     assert!(problems.is_empty(), "{problems:#?}");
 }

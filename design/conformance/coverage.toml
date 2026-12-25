@@ -2511,6 +2511,13 @@ test = "platform/ultar-desktop/tests/{leave,leave_windows,e2e_person}.rs, tools/
 boards = "LeaveSession:1"
 note = "Entwurf Welle 4; without open apps nobody is asked; the windows are asked to close first"
 
+[action."login.name"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs (heading), platform/ultar-desktop/src/app/lock_carry.rs, platform/ultar-lock-core/src/session.rs (asks_name, name_typed)"
+test = "platform/ultar-desktop/tests/e2e_session.rs, platform/ultar-lock-core/src/session.rs"
+boards = "LoginByName:1"
+note = "Entwurf Welle 4; only while the accounts are not listed (users.list_on_login)"
+
 [action."mobile.power.cancel"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/app.rs"

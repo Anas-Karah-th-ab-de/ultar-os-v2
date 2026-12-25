@@ -318,6 +318,7 @@ lock.media.next = Next track
 lock.media.pause = Pause
 lock.media.play = Play
 lock.media.prev = Previous track
+lock.name = User name
 lock.notes = Notifications
 lock.notes_count = {count ->
     [one] 1 notification

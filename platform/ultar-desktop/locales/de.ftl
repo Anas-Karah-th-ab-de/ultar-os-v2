@@ -318,6 +318,7 @@ lock.media.next = Nächster Titel
 lock.media.pause = Pause
 lock.media.play = Wiedergabe
 lock.media.prev = Vorheriger Titel
+lock.name = Benutzername
 lock.notes = Benachrichtigungen
 lock.notes_count = {count ->
     [one] 1 Benachrichtigung
