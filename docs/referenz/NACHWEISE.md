@@ -1,6 +1,6 @@
 # Nachweise je Kriterium
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Sicherheitsprüfer, Freigabe
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Sicherheitsprüfer, Freigabe
 
 Jede Zeile mit `PASS` nennt ihr automatisches Tor. `tools/ci/nachweise.py` prüft in der CI, dass es das Tor gibt und dass es im Lauf
 grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
@@ -11,7 +11,7 @@ grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 |---|---|---|---|---|
 | Kernel | Keine bekannten kritischen Lücken | PARTIAL | Offline-Wurzel seit 23.12.2026; Verity und Update teilen noch einen Online-Schlüssel | V-02 |
 | Kernel | Kernstopp führt in definierten Zustand | PASS | `panik-test.sh` | – |
-| Kernel | Fremddaten lösen keinen Kernstopp aus | PARTIAL | `sysfuzz`, Durchsicht der Pfade; Netlink nur gefuzzt | – |
+| Kernel | Fremddaten lösen keinen Kernstopp aus | PARTIAL | `sysfuzz`, `tools/fuzz`, Durchsicht der Pfade; am 25.12.2026 fanden sich noch sechs Wege (behoben) | N-57, N-65 bis N-67, N-69, N-114 |
 | Kernel | Jede `unsafe`-Stelle begründet | PARTIAL | `ultar-check all`; keine Zweitprüfung | – |
 | Speicher | Kein Speicher im Kern schreibbar und ausführbar | PASS | `tools/kern-test/ci.sh` (Prüfung `w+x-seiten 0`) | – |
 | Speicher | Dasselbe für Programme | PASS | `schutztest` | – |
@@ -32,14 +32,14 @@ grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 | Schlüssel | Offline, je Rolle, rotierbar, widerrufbar | PARTIAL | `test-wurzel.sh`; Verity-Unterschlüssel nicht eingeschaltet | V-02 |
 | Schlüssel | Signaturprüfung vollständig | PARTIAL | `startbild-signatur.sh`, Sperrliste in `apps-e2e.sh`; Lieferweg am Gerät offen | – |
 | Netz | Brandmauer geprüft | PASS | `angriff-test.sh` | – |
-| Netz | Netz je Dienst und App abschaltbar | PARTIAL | `zell-netz-e2e.sh`; Schalter für das lokale Netz fehlt | – |
-| Netz | Fernzugang abgesichert | PARTIAL | `ssh-e2e.sh`; Teil vor der Anmeldung nicht getrennt | V-15 |
+| Netz | Netz je Dienst und App abschaltbar | PARTIAL | `zell-netz-e2e.sh`; Heimnetz je App schaltbar seit 25.12.2026, Gerät offen | – |
+| Netz | Fernzugang abgesichert | PARTIAL | `ssh-e2e.sh`; je Verbindung ein eigener Prozess ohne Kernrechte, der aber den Wirtsschlüssel hält | V-15 |
 | Helfer | Nur freigegebene Handlungen mit Bestätigung | PASS | `system/services/ultar-agentd/tests/grant.rs` | – |
 | Helfer | Kann eigene Rechte nicht erweitern | PASS | `system/core/ultar-settingsd/src/core/tests/helper.rs` | – |
 | Helfer | Schutz vor eingeschleusten Anweisungen | PARTIAL | `injektion.sh`, ein Modell | – |
 | Helfer | Protokoll vor jeder Änderung | PARTIAL | `system/services/ultar-agentd/tests/injection.rs`; Anker nicht automatisch nach außen | – |
-| Helfer | Anhalten und Zurücknehmen | PARTIAL | am Bus gebaut; Knopf in der Oberfläche fehlt | – |
-| Tests | Alle Testarten vorhanden | PARTIAL | Tests, QEMU, Fuzzing; Prüfung der Fremdplatten nicht in jedem Lauf | – |
+| Helfer | Anhalten und Zurücknehmen | PARTIAL | „Anhalten“ steht im Blatt des Helfers; Zurücknehmen ist am Bus gebaut, der Knopf fehlt | – |
+| Tests | Alle Testarten vorhanden | PARTIAL | Tests, QEMU, Fuzzing mit 19 Zielen, Fremdplatten in jedem Lauf; Bilder und Filme ohne Fuzz-Ziel | – |
 | CI | Prüfungen verpflichtend | FAIL | „CI result“ ist Pflicht, Verwalter dürfen es umgehen, kein Pflicht-Review | V-03 |
 | CI | Hauptzweig dauerhaft grün | FAIL | Zähler siehe `release-tor.py stand` | V-09 |
 | CI | Strenges Clippy für Sicherheitsdienste | PASS | `.github/workflows/ci.yml` (`STRICT_PACKAGES`) | – |

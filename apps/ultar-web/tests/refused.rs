@@ -13,20 +13,6 @@ use ultar_web::engine::test_engine::TestEngine;
 use ultar_web::engine::EngineEvent;
 use ultar_web::privacy::gate::sites::{Sites, Why};
 
-/// Every text of the window, in its language.
-fn texts(b: &mut Browser<TestEngine>) -> Vec<String> {
-    let tree = b.ui_mut().a11y_tree();
-    let tr = b.ui().translator();
-    let said = tree.into_iter().flat_map(|n| [n.name, n.value]);
-    let said = said.flatten().map(|l| l.resolve(tr).into_owned());
-    said.collect()
-}
-
-fn says(b: &mut Browser<TestEngine>, key: &str) -> bool {
-    let wanted = b.ui().translator().t(key).into_owned();
-    texts(b).iter().any(|t| t.contains(&wanted))
-}
-
 /// The address the engine shows in the tab in front.
 fn loaded(b: &Browser<TestEngine>) -> Option<String> {
     let tab = b.state().tabs.active().unwrap().engine;
@@ -182,6 +168,28 @@ fn a_site_that_was_not_reached_is_said_and_reload_tries_again() {
         assert!(b.chrome().page.is_some() && !says(&mut b, key));
         assert_eq!(loaded(&b).as_deref(), Some("https://b.example/"));
     }
+}
+
+/// A name that leads elsewhere from one moment to the next: what came of it just before, for
+/// another tab, is no page for the address typed now.
+#[test]
+fn what_came_a_moment_before_is_not_what_was_asked_for_now() {
+    let sites = Sites::default();
+    let mut b = browser(Lang::De, ThemeKind::Light).with_sites(sites.clone());
+    drop(sites.reached("b.example"));
+    let field = b.chrome().address;
+    b.open_typed("http://b.example/", field).unwrap();
+    sites.refused("b.example", Why::Local);
+    let tab = b.state().tabs.active().unwrap().engine;
+    let done = EngineEvent::Progress {
+        tab,
+        loading: false,
+        progress: 1.0,
+    };
+    let on_the_way = moved(&b, "http://b.example/", false);
+    let told = vec![on_the_way, loads(&b), done];
+    hear(&mut b, told);
+    assert!(says(&mut b, "web.refused.local"));
 }
 
 /// A page that came is not covered because something of it did not; reloaded without an answer

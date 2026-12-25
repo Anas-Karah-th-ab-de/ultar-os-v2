@@ -1,6 +1,7 @@
 # Bluetooth-Tastatur und -Maus (4.2a): dafür steht das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet) mit seinem Funk ein: eine
 # Tastatur mit Mausteil nach HOGP, die beim Koppeln die Zahl vom Bildschirm verlangt. `esp BT …` sind ihre Tasten (US-Belegung: kein y und z). Der Neustart liegt zwischen
 # „weg“ und „wieder“: am Gerät neu starten (root reboot), in der Probe-VM die Sitzung beenden und neu beginnen.
+# Vor dem Klick auf das Gerät endet die Suche: solange sie läuft, wandern die Zeilen, und der Klick träfe ein fremdes Gerät.
 == koppeln Suchen, Zahl tippen, verbunden
 anmelden
 esp U 0
@@ -12,6 +13,8 @@ warte Bluetooth-Adapter :: 20
 klick Nach Geräten suchen @664,8
 warte Ultar-Pruef-Funk :: 40
 foto gefunden
+klick Nach Geräten suchen @664,8
+pause 2
 klick Ultar-Pruef-Funk @400,0
 warte Tippe :: 30
 foto zahl
@@ -33,8 +36,9 @@ esp BT T Anderer Text
 warte Anderer Text :: 10
 fehlt getippt 4711
 neu
+# (der Zeiger beschleunigt: schnelle Bewegungen gehen bis zum Dreifachen)
 esp BT M -4000 -4000
-esp BT M 500 500
+esp BT M 120 120
 foto maus
 esp BT C r
 pause 1
@@ -100,10 +104,12 @@ esp? verbunden=0 .*kopplungen=0 :: BT STAND
 app settings settings://bluetooth
 warte zum Verbinden klicken :: 30
 klick Ultar-Pruef-Funk @690,6
-weg Ultar-Pruef-Funk :: 10
+weg zum Verbinden klicken :: 10
 esp BT ART einfach
 klick Nach Geräten suchen @664,8
 warte Ultar-Pruef-Funk :: 40
+klick Nach Geräten suchen @664,8
+pause 2
 klick Ultar-Pruef-Funk @400,0
 warte Mit Ultar-Pruef-Funk koppeln :: 30
 foto frage
@@ -112,18 +118,68 @@ warte zum Trennen klicken :: 30
 esp? tasten=1 maus=1 :: BT STAND
 neu
 esp BT M -4000 -4000
-esp BT M 700 500
+esp BT M 120 120
 esp BT C r
 warte Hintergrund ändern :: 10
 foto rechtsklick
 esp BT K esc
-== ende Kopplung auf beiden Seiten weg, Prüfgerät wie vorher
+== privat Die Tastatur wechselt alle zehn Sekunden ihre Adresse und bleibt doch dasselbe Gerät
+# (so werben viele neuere Tastaturen, Mäuse und Handys; das Prüfgerät zählt mit, unter wie vielen Adressen es nacheinander verbunden war)
 anmelden
+esp BT AN
+esp BT VERGISS
+esp BT ART tastatur
+esp BT ADRESSE privat
+app settings settings://bluetooth
+warte Bluetooth-Adapter :: 20
+klick Nach Geräten suchen @664,8
+warte Ultar-Pruef-Funk :: 40
+klick Nach Geräten suchen @664,8
+pause 2
+klick Ultar-Pruef-Funk @400,0
+warte Tippe :: 30
+merke zahl Tippe (\d{6}) auf
+esp BT PIN {zahl}
+warte zum Trennen klicken :: 30
+esp? verbunden=1 verschluesselt=1 .*adresse=privat .*adressen=1 :: BT STAND
+esp BT AUS
+warte zum Verbinden klicken :: 30
+pause 15
+esp BT AN
+warte zum Trennen klicken :: 60
+esp? verbunden=1 verschluesselt=1 .*adressen=2 :: BT STAND
+klick Ultar-Pruef-Funk @400,0
+warte zum Verbinden klicken :: 30
+pause 15
+da zum Verbinden klicken
+klick Ultar-Pruef-Funk @400,0
+warte zum Trennen klicken :: 30
+foto andere-adresse
+esp? verbunden=1 verschluesselt=1 .*adressen=3 :: BT STAND
+neu
+app editor
+warte Texteditor :: 25
+esp BT K ctrl+a
+esp BT T unter anderer Adresse 340
+warte unter anderer Adresse 340 :: 10
+neu
 app settings settings://bluetooth
 warte Ultar-Pruef-Funk :: 30
 klick Ultar-Pruef-Funk @690,6
-weg Ultar-Pruef-Funk :: 10
+weg zum Trennen klicken :: 10
+fehlt zum Verbinden klicken
+esp BT VERGISS
+esp BT ADRESSE fest
+== ende Kopplung auf beiden Seiten weg, Prüfgerät wie vorher
+anmelden
+app settings settings://bluetooth
+warte Bluetooth-Adapter :: 20
+pause 2
+wenn Ultar-Pruef-Funk :: klick Ultar-Pruef-Funk @690,6
+weg zum Trennen klicken :: 10
+fehlt zum Verbinden klicken
 esp BT VERGISS
 esp BT ART tastatur
+esp BT ADRESSE fest
 esp BT AUS
 esp U 0

@@ -8,7 +8,7 @@ edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
 publish = false
-description = "Fuzz targets for the parsers of disks (ext4, exFAT, NTFS, LVM, the loader's GPT and slot table), the verified start, packages, network protocols, the system bus, USB devices, the kernel's netlink and TCP"
+description = "Fuzz targets for the parsers of disks (ext4, exFAT, NTFS, LVM, the loader's GPT and slot table), the verified start, packages, network protocols, the system bus, USB devices, the kernel's netlink and TCP, documents and archives"
 
 [package.metadata]
 cargo-fuzz = true
@@ -46,11 +46,21 @@ rarchive = "=0.1.2"
 ultar-codes = { path = "../../platform/ultar-codes" }
 # subtitles of a Blu-ray or a DVD, as pictures in a film or beside it
 ultar-subpictures = { path = "../../platform/ultar-subpictures", features = ["fixtures"] }
+# documents from elsewhere: Word and Excel files, PDF, calendar files, archives (the readers of Files without its window)
+ultar-office = { path = "../../apps/ultar-office" }
+ultar-ical = { path = "../../system/core/ultar-ical", features = ["ics"] }
+ultar-fuzz-files = { path = "files" }
+# the packages around the parts of a document, and the packed forms Files only reads (seeds)
+zip = { version = "9", default-features = false, features = ["deflate"] }
+tar = { version = "0.4", default-features = false }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "encoder", "xz"] }
+bzip2 = "0.6"
 # the access point's side of the WPA handshake (key data wrapped as an access point does)
 aes-kw = "0.3"
 
 [workspace]
-members = [".", "kern"]
+members = [".", "files", "kern"]
 
 # libFuzzer needs the symbols; overflow checks are on (`cargo fuzz build -a`, run.sh)
 [profile.release]
@@ -157,6 +167,34 @@ bench = false
 [[bin]]
 name = "subpictures"
 path = "fuzz_targets/subpictures.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "office"
+path = "fuzz_targets/office.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf"
+path = "fuzz_targets/pdf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ics"
+path = "fuzz_targets/ics.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archives"
+path = "fuzz_targets/archives.rs"
 test = false
 doc = false
 bench = false

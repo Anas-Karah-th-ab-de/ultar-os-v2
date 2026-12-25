@@ -410,7 +410,11 @@ fn the_heading_of_the_notifications_is_one_line() {
         let title = tr.t("desk.cal.notes");
         let sheet = h.popup.as_mut().expect("the sheet");
         let (_, drawn) = audit::record(|| render(&mut sheet.view, sheet.size));
-        let heading = drawn.texts.iter().find(|t| t.text == title).expect("the heading");
+        let heading = drawn
+            .texts
+            .iter()
+            .find(|t| t.text == title)
+            .expect("the heading");
         assert_eq!(heading.lines.len(), 1, "{lang:?}: {:?}", heading.lines);
     }
 }

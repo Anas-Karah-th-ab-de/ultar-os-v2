@@ -3,10 +3,12 @@
 //! file is gone after the next save. This module names those things, so the app can warn before
 //! it writes over the file (and keep the original beside it), as `docx::lossy_features` does.
 
+use super::package::{archive, open};
+use super::strings::PART;
 use super::{attr, local, read_zip_entry, sheet_list};
 use quick_xml::events::Event;
 use quick_xml::Reader;
-use std::io::Cursor;
+use std::io::{BufRead, Cursor};
 
 /// Every key [`lossy_features`] can name, in the order it names them.
 pub const FEATURES: [&str; 22] = [
@@ -77,7 +79,7 @@ fn on(e: &quick_xml::events::BytesStart, key: &[u8]) -> bool {
 }
 
 /// Calls `see` with every element of `xml` that starts.
-fn elements(xml: &[u8], see: &mut dyn FnMut(&quick_xml::events::BytesStart)) {
+fn elements(xml: impl BufRead, see: &mut dyn FnMut(&quick_xml::events::BytesStart)) {
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
     loop {
@@ -185,7 +187,7 @@ pub fn lossy_features(bytes: &[u8]) -> Vec<&'static str> {
         }
     }
     let read = |name: &str| read_zip_entry(bytes, name).unwrap_or_default();
-    elements(&read("xl/workbook.xml"), &mut |e| {
+    elements(&read("xl/workbook.xml")[..], &mut |e| {
         if let Some(key) = of_element(e) {
             add(key);
         }
@@ -194,10 +196,14 @@ pub fn lossy_features(bytes: &[u8]) -> Vec<&'static str> {
         of_sheet(&read(&path), &mut add);
     }
     of_styles(&read("xl/styles.xml"), &mut add);
-    elements(&read("xl/sharedStrings.xml"), &mut |e| {
-        if local(e.name().as_ref()) == b"rPr" {
-            add("rich_text");
-        }
-    });
+    let mut file = archive(bytes);
+    let texts = file.as_mut().map(|file| open(file, PART));
+    if let Ok(Ok(Some(texts))) = texts {
+        elements(texts, &mut |e| {
+            if local(e.name().as_ref()) == b"rPr" {
+                add("rich_text");
+            }
+        });
+    }
     FEATURES.into_iter().filter(|k| found.contains(k)).collect()
 }

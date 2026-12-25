@@ -3,6 +3,7 @@
 //! often it is the same person again.
 
 use super::Gate;
+use crate::instances::{Instance, SAVING};
 use crate::launcher::{lock, Core, Launcher};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -11,6 +12,8 @@ use ultar_service::log::{Level, Record};
 
 /// How long the cells may take beyond the two times of grace a stop has (ended by force).
 const FORCED: Duration = Duration::from_secs(8);
+/// How often it is looked whether one of them still saves (its end is heard at once).
+const LOOK: Duration = Duration::from_millis(500);
 
 impl Launcher {
     /// `launcher.person_end`: every app is asked to end and gets its usual time to save, then
@@ -54,13 +57,16 @@ impl Launcher {
         self.wake.notify_all();
         let deadline = now + grace * 2 + FORCED;
         while core.active() > 0 {
+            // (the timer lets a cell that still saves go on)
+            let saves = core.instances.values().any(Instance::is_waited_for);
+            let deadline = if saves { deadline + SAVING } else { deadline };
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;
             }
             core = self
                 .wake
-                .wait_timeout(core, left)
+                .wait_timeout(core, left.min(LOOK))
                 .map_or_else(|e| e.into_inner().0, |(guard, _)| guard);
         }
         let running = core.active();

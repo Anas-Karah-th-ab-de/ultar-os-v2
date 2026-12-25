@@ -3,27 +3,31 @@
 //! Formeln und Spaltenbreiten. Geschrieben werden Formeln mitsamt berechnetem Ergebnis, damit auch Programme ohne
 //! Neuberechnung (Vorschau, Handy) die Werte zeigen.
 
-use crate::docx::{esc, zip_write};
+use crate::docx::esc;
 use std::io::Read;
 
 mod lossy;
 mod names;
+mod package;
 mod sheet_in;
 mod sheet_out;
+mod strings;
 mod styles_in;
 mod styles_out;
 mod theme;
 
 pub use self::lossy::{lossy_features, FEATURES};
 
-use self::sheet_in::read_sheet;
-use self::sheet_out::sheet_xml;
+use self::package::Package;
+use self::sheet_in::{read_sheet, Room};
+use self::sheet_out::write_sheet;
+use self::strings::{text_of, Numbers, Texts};
 use self::styles_in::read_styles;
 use self::styles_out::{build_style_tables, styles_xml};
 
 /// Largest decompressed part of an .xlsx that is read (a zip bomb stops here).
 pub const MAX_PART_BYTES: u64 = 256 << 20;
-/// Most cells of one sheet that are read; more is TOO_LARGE.
+/// Most cells of a workbook that are read; more is TOO_LARGE.
 pub const MAX_CELLS: usize = 4_000_000;
 /// The error of a workbook that is too large to open.
 pub const TOO_LARGE: &str = "too large";
@@ -70,46 +74,6 @@ fn attr(e: &quick_xml::events::BytesStart, key: &[u8]) -> Option<String> {
                 .map(|v| v.into_owned())
                 .unwrap_or_else(|_| a.value.into_owned())
         })
-}
-
-fn shared_strings(bytes: &[u8]) -> Vec<String> {
-    let Ok(x) = read_zip_entry(bytes, "xl/sharedStrings.xml") else {
-        return Vec::new();
-    };
-    let mut r = Reader::from_reader(&x[..]);
-    let mut buf = Vec::new();
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let (mut in_si, mut in_t, mut in_rph) = (false, false, false);
-    loop {
-        match r.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => match local(e.name().as_ref()) {
-                b"si" => {
-                    in_si = true;
-                    cur.clear();
-                }
-                b"t" if in_si && !in_rph => in_t = true,
-                b"rPh" => in_rph = true,
-                _ => {}
-            },
-            Ok(Event::Empty(e)) if local(e.name().as_ref()) == b"si" => out.push(String::new()),
-            Ok(Event::Text(t)) if in_t => cur.push_str(&crate::xml_text::text(&t)),
-            Ok(Event::GeneralRef(g)) if in_t => cur.push_str(&crate::xml_text::reference(&g)),
-            Ok(Event::End(e)) => match local(e.name().as_ref()) {
-                b"t" => in_t = false,
-                b"rPh" => in_rph = false,
-                b"si" => {
-                    in_si = false;
-                    out.push(std::mem::take(&mut cur));
-                }
-                _ => {}
-            },
-            Ok(Event::Eof) | Err(_) => break,
-            _ => {}
-        }
-        buf.clear();
-    }
-    out
 }
 
 /// Blätter in Reihenfolge: (Name, Pfad im Archiv)
@@ -167,21 +131,24 @@ fn sheet_list(bytes: &[u8]) -> Result<Vec<(String, String)>, String> {
 
 /// .xlsx lesen
 pub fn read(bytes: &[u8]) -> Result<Workbook, String> {
-    let ss = shared_strings(bytes);
+    let texts = Texts::read(bytes)?;
     let styles = read_styles(bytes);
+    let mut file = package::archive(bytes)?;
+    let mut room = Room::new();
     let mut wb = Workbook { sheets: Vec::new() };
     let sheets = sheet_list(bytes)?;
     let names = names::Names::read(bytes, &sheets);
     for (i, (name, path)) in sheets.iter().enumerate() {
-        let x = match read_zip_entry(bytes, path) {
-            Ok(x) => x,
-            Err(e) if e == TOO_LARGE => return Err(e),
-            Err(_) => Vec::new(),
+        // (a sheet that is named and not there is empty; one that is damaged is an error)
+        let mut sheet = match package::open(&mut file, path)? {
+            Some(part) => read_sheet(part, name, (&texts, &styles), &mut room)?,
+            None => Sheet::new(name),
         };
-        let mut sheet = read_sheet(&x, name, &ss, &styles)?;
         for ((row, _), raw) in &mut sheet.cells {
             if let Some(formula) = raw.strip_prefix('=') {
-                *raw = format!("={}", names.plain(formula, i, *row));
+                let plain = format!("={}", names.plain(formula, i, *row));
+                room.more(plain.len().saturating_sub(raw.len()))?;
+                *raw = plain;
             }
         }
         wb.sheets.push(sheet);
@@ -192,61 +159,84 @@ pub fn read(bytes: &[u8]) -> Result<Workbook, String> {
     Ok(wb)
 }
 
-/// .xlsx schreiben
-pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
-    let tables = build_style_tables(wb);
-    let n = wb.sheets.len().max(1);
+/// The kinds of the parts of a workbook with `n` sheets; `texts`: it has shared texts.
+fn content_types(n: usize, texts: bool) -> String {
     let mut ct = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>"#,
     );
-    let mut wbx = String::from(
+    if texts {
+        ct.push_str(r#"<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>"#);
+    }
+    for i in 1..=n {
+        ct.push_str(&format!(r#"<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#));
+    }
+    ct + "</Types>"
+}
+
+/// The workbook part: the sheets with their names.
+fn workbook_xml(wb: &Workbook) -> String {
+    let mut x = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>"#,
     );
+    for (sheet, i) in wb.sheets.iter().zip(1..) {
+        let name = esc(&sheet.name);
+        x.push_str(&format!(
+            r#"<sheet name="{name}" sheetId="{i}" r:id="rId{i}"/>"#
+        ));
+    }
+    x + r#"</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>"#
+}
+
+/// Where the parts the workbook names are: its `n` sheets, the styles and the shared texts.
+fn workbook_rels(n: usize, texts: bool) -> String {
     let mut rels = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#,
     );
-    let mut sheets_xml = Vec::new();
-    let mut calc = crate::calc::Calc::new(crate::sheet::excel_now());
-    let empty = Workbook::new();
-    let w = if wb.sheets.is_empty() { &empty } else { wb };
-    for i in 0..n {
-        ct.push_str(&format!(r#"<Override PartName="/xl/worksheets/sheet{}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#, i + 1));
-        wbx.push_str(&format!(
-            r#"<sheet name="{}" sheetId="{}" r:id="rId{}"/>"#,
-            esc(&w.sheets[i].name),
-            i + 1,
-            i + 1
-        ));
-        rels.push_str(&format!(r#"<Relationship Id="rId{0}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{0}.xml"/>"#, i + 1));
-        sheets_xml.push(sheet_xml(w, i, &tables, &mut calc));
+    let mut add = |id: usize, kind: &str, target: &str| {
+        rels.push_str(&format!(r#"<Relationship Id="rId{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}" Target="{target}"/>"#));
+    };
+    for i in 1..=n {
+        add(i, "worksheet", &format!("worksheets/sheet{i}.xml"));
     }
-    ct.push_str("</Types>");
-    wbx.push_str(r#"</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>"#);
-    rels.push_str(&format!(r#"<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>"#, n + 1));
-    let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    add(n + 1, "styles", "styles.xml");
+    if texts {
+        add(n + 2, "sharedStrings", "sharedStrings.xml");
+    }
+    rels + "</Relationships>"
+}
+
+const ROOT_RELS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>"#;
-    let core = crate::docx::core_xml(&w.sheets[0].name);
-    let app = crate::docx::app_xml("Sheets");
-    let names: Vec<String> = (1..=n)
-        .map(|i| format!("xl/worksheets/sheet{i}.xml"))
-        .collect();
-    let styles = styles_xml(&tables);
-    let mut files: Vec<(&str, &[u8])> = vec![
-        ("[Content_Types].xml", ct.as_bytes()),
-        ("_rels/.rels", root_rels.as_bytes()),
-        ("xl/workbook.xml", wbx.as_bytes()),
-        ("xl/_rels/workbook.xml.rels", rels.as_bytes()),
-        ("xl/styles.xml", styles.as_bytes()),
-        ("docProps/core.xml", core.as_bytes()),
-        ("docProps/app.xml", app.as_bytes()),
-    ];
+
+/// .xlsx schreiben
+pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
+    let empty = Workbook::new();
+    let wb = if wb.sheets.is_empty() { &empty } else { wb };
+    let n = wb.sheets.len();
+    let tables = build_style_tables(wb);
+    let mut cells = wb.sheets.iter().flat_map(|sh| sh.cells.values());
+    let texts = cells.any(|raw| text_of(raw).is_some());
+    let mut out = Package::new();
+    out.whole("[Content_Types].xml", &content_types(n, texts))?;
+    out.whole("_rels/.rels", ROOT_RELS)?;
+    out.whole("xl/workbook.xml", &workbook_xml(wb))?;
+    out.whole("xl/_rels/workbook.xml.rels", &workbook_rels(n, texts))?;
+    out.whole("xl/styles.xml", &styles_xml(&tables))?;
+    let core = crate::docx::core_xml(&wb.sheets[0].name);
+    out.whole("docProps/core.xml", &core)?;
+    out.whole("docProps/app.xml", &crate::docx::app_xml("Sheets"))?;
+    let mut calc = crate::calc::Calc::new(crate::sheet::excel_now());
+    let mut numbers = Numbers::default();
     for i in 0..n {
-        files.push((names[i].as_str(), sheets_xml[i].as_bytes()));
+        write_sheet(&mut out, (wb, i), &tables, &mut calc, &mut numbers)?;
     }
-    zip_write(&files)
+    if texts {
+        strings::write(&mut out, wb, &numbers)?;
+    }
+    out.finish()
 }
 
 #[cfg(test)]

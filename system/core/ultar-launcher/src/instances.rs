@@ -19,7 +19,10 @@ use ultar_bus::messages::launcher::{
 };
 use ultar_service::log::output::Stream;
 use ultar_service::log::{Level, Record};
-use ultar_sys::cell::{send_signal, StopSignal};
+
+mod stop;
+
+pub(crate) use stop::{Leave, SAVING};
 
 /// Key of an instance.
 pub(crate) type Key = (AppId, Role);
@@ -43,14 +46,13 @@ pub(crate) struct Instance {
     /// The memory group of this instance's role, below the app's group
     /// (`apps/<app>/<role>`; the last resort of a stop).
     pub(crate) group: Option<std::path::PathBuf>,
-    /// Steps of a stop taken: 0 `SIGTERM`, 1 end the cell, 2 hard end.
-    pub(crate) escalated: u8,
+    /// Its stop.
+    pub(crate) leave: Leave,
     /// When the run began (the restart rules count short runs).
     pub(crate) started: Instant,
     pub(crate) generation: u64,
     pub(crate) ends: Ends,
     pub(crate) history: History,
-    pub(crate) requested: bool,
     /// Stopped to start again at once: the app was updated while this run held the version
     /// before (a background service, OFFEN-PLAN 2.14).
     pub(crate) renew: bool,
@@ -69,12 +71,11 @@ impl Instance {
             pid: 0,
             helper: 0,
             group: None,
-            escalated: 0,
+            leave: Leave::default(),
             started: Instant::now(),
             generation,
             ends: Ends::default(),
             history: History::default(),
-            requested: false,
             renew: false,
             deadline: None,
             restart,
@@ -91,62 +92,6 @@ impl Instance {
             restarts: self.ends.restarts,
             last_exit: self.ends.last,
         }
-    }
-
-    /// Asks the instance to end (`hard`: the whole cell at once). Only
-    /// stage 1 is signalled; it passes the request on.
-    pub(crate) fn stop(&mut self, hard: bool, grace: Duration, now: Instant) -> bool {
-        match self.state {
-            InstanceState::Starting | InstanceState::Running | InstanceState::Stopping => {
-                // a held cell takes no signal: it goes on first
-                self.nap.rouse(now);
-                self.requested = true;
-                if self.helper != 0 {
-                    let signal = if hard {
-                        StopSignal::KillRequest
-                    } else {
-                        StopSignal::Terminate
-                    };
-                    let _ = send_signal(self.helper, signal);
-                }
-                if hard {
-                    self.escalated = self.escalated.max(1);
-                }
-                if self.state != InstanceState::Stopping || hard {
-                    self.deadline = Some(now + grace);
-                }
-                self.state = InstanceState::Stopping;
-                true
-            }
-            InstanceState::Backoff => {
-                self.state = InstanceState::Stopped;
-                self.deadline = None;
-                false
-            }
-            _ => false,
-        }
-    }
-
-    /// The next step of a stop whose deadline passed: end the cell, then
-    /// end stage 1. At the hard end it returns the role's memory group,
-    /// which the caller empties once it let go of the launcher's lock
-    /// ([`crate::cleanup::end_group`] waits; review R2-3).
-    pub(crate) fn escalate(&mut self, grace: Duration, now: Instant) -> Option<std::path::PathBuf> {
-        self.nap.rouse(now);
-        if self.escalated == 0 {
-            self.escalated = 1;
-            self.deadline = Some(now + grace);
-            if self.helper != 0 {
-                let _ = send_signal(self.helper, StopSignal::KillRequest);
-            }
-            return None;
-        }
-        self.escalated = 2;
-        self.deadline = None;
-        if self.helper != 0 {
-            let _ = send_signal(self.helper, StopSignal::Kill);
-        }
-        self.group.clone()
     }
 }
 
@@ -221,6 +166,9 @@ impl Events for Watcher {
             }
         }
         self.launcher.ended(&self.key, self.generation, exit);
+        if crate::cellfiles::has_channel(&self.key) {
+            self.launcher.tell_unsaved_aside(&self.key.0);
+        }
     }
 }
 
@@ -322,11 +270,10 @@ impl Core {
         instance.generation = generation;
         instance.restart = prepared.restart;
         instance.state = InstanceState::Starting;
-        instance.requested = false;
+        instance.leave = Leave::default();
         instance.deadline = None;
         instance.pid = 0;
         instance.helper = 0;
-        instance.escalated = 0;
         instance.group = prepared.plan.group_dir.clone();
         instance.started = Instant::now();
         instance.nap =
@@ -437,10 +384,10 @@ impl Launcher {
             return false;
         };
         i.pid = pid;
-        if i.requested || stopping {
+        if i.leave.requested || stopping {
             // the caller ends the cell (stage 1 is asked to)
             i.state = InstanceState::Stopping;
-            i.escalated = 1;
+            i.leave.step = 1;
             i.deadline = Some(Instant::now() + grace);
             return false;
         }
@@ -523,16 +470,15 @@ impl Launcher {
         };
         let now = Instant::now();
         let ran = now.saturating_duration_since(i.started);
-        let next = i
-            .history
-            .after_end(key.1, i.restart, exit, i.requested || stopping, ran, now);
+        let asked = i.leave.requested || stopping;
+        let next = i.history.after_end(key.1, i.restart, exit, asked, ran, now);
         i.ends.last = Some(exit);
         i.nap.ended();
         i.more = None;
         i.pid = 0;
         // reported before stage 1 is reaped: no signal goes to its number later
         i.helper = 0;
-        i.escalated = 0;
+        i.leave.step = 0;
         (i.state, i.deadline) = match next {
             _ if std::mem::take(&mut i.renew) && !stopping => (InstanceState::Backoff, Some(now)),
             Next::Stay(state) => (state, None),
@@ -549,9 +495,8 @@ impl Launcher {
         drop(core);
         if gone {
             // empty "save as" files and unfinished save copies it left (OFFEN 9.15)
-            let app = ultar_bus::messages::launcher::launcher_id(key.0.as_str());
             self.handover
-                .app_ended(&crate::rightsfile::bus_identity(app));
+                .app_ended(&crate::rightsfile::app_identity(&key.0));
         }
         self.logger.emit(exit_record(key, exit));
         self.wake.notify_all();
@@ -559,8 +504,13 @@ impl Launcher {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// The run of `key` is over, as its watcher says it.
+    pub(crate) fn ended(launcher: &Arc<Launcher>, key: &Key) {
+        launcher.watcher(key, 1).ended(Exit::Code(0));
+    }
 
     #[test]
     fn every_app_of_another_system_has_a_way_to_the_persons_files() {

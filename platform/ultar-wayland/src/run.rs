@@ -24,7 +24,8 @@ pub const EXIT_START: i32 = 127;
 const TICK: Duration = Duration::from_millis(50);
 /// How long a program that has files of the person goes on after the cell was asked to end, before
 /// it is asked itself: one that is on its way out has just written them – its windows are closed
-/// before the device goes off. (The launcher ends the cell after three seconds.)
+/// before the device goes off. (The launcher ends the cell after three seconds – later only while
+/// a save is under way.)
 const LEAVE: Duration = Duration::from_millis(1500);
 
 struct Conn;

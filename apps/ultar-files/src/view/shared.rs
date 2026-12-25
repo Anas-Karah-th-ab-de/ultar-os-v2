@@ -15,6 +15,7 @@ use crate::service::Share;
 use ultar_bus::messages::launcher::{TARGET_APP, TARGET_DEVICE};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -84,6 +85,7 @@ fn row(
     let loc = share_loc(share);
     let name = (loc.as_ref().and_then(|l| l.name().map(str::to_owned)))
         .unwrap_or_else(|| crate::uri::name_of(&share.place));
+    let name = plain_name(&name);
     let to = target_name(s, &share.target);
     let gone = s.outside.outer.gone.contains(&share.id);
     let sub = if gone {

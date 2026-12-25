@@ -80,11 +80,16 @@ impl App {
     }
 
     /// The page was built again after one of its controls was used: that control has the
-    /// keyboard still (the next key, and the screen reader, go on from there).
+    /// keyboard still (the next key, and the screen reader, go on from there). What the page now
+    /// warns of stands below it and comes into view: at the lower edge of a phone nobody saw it.
     pub(super) fn focus_again(&mut self, used: Option<Act>) {
         if self.ui.focused().is_none() && self.state.dialog.is_none() {
             if let Some(node) = used.and_then(|act| self.view.node(act)) {
                 let _ = self.ui.focus(node);
+            }
+            let warning = self.view.warning.filter(|(act, _)| used == Some(*act));
+            if let Some((_, bar)) = warning {
+                let _ = self.ui.scroll_into_view(bar);
             }
         }
     }

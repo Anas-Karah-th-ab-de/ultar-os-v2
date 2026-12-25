@@ -1,19 +1,61 @@
 //! One worksheet part (`xl/worksheets/sheetN.xml`): cells, column widths, row heights,
 //! the frozen pane and the direction.
 
-use super::{attr, local, MAX_CELLS, TOO_LARGE};
-use crate::sheet::{fmt_num, parse_cell, Sheet, Value};
+use super::package::broken;
+use super::strings::Texts;
+use super::{attr, local, MAX_CELLS, MAX_PART_BYTES, TOO_LARGE};
+use crate::sheet::{exact, parse_cell, Sheet, Value};
 use crate::sheet_refs::{move_refs, MAX_COLS, MAX_ROWS};
 use crate::style::CellStyle;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use std::collections::HashMap;
+use std::io::BufRead;
+
+/// What the sheets of a workbook may still hold together. Whoever made the file says how often a
+/// text stands in its cells: a few kilobytes could ask for any amount of memory.
+pub(super) struct Room {
+    cells: usize,
+    /// Bytes of what stands in them.
+    content: usize,
+}
+
+impl Room {
+    pub(super) fn new() -> Room {
+        Room {
+            cells: MAX_CELLS,
+            content: MAX_PART_BYTES as usize,
+        }
+    }
+
+    /// One more cell with `content`.
+    fn take(&mut self, content: &str) -> Result<(), String> {
+        self.cells = self.cells.checked_sub(1).ok_or(TOO_LARGE)?;
+        self.more(content.len())
+    }
+
+    /// So many bytes more in the cells there are.
+    pub(super) fn more(&mut self, content: usize) -> Result<(), String> {
+        self.content = self.content.checked_sub(content).ok_or(TOO_LARGE)?;
+        Ok(())
+    }
+}
+
+/// What the text that comes next belongs to.
+#[derive(Clone, Copy, PartialEq)]
+enum Inside {
+    Nothing,
+    /// The value of the cell (`<v>`) or its text (`<t>`).
+    Value,
+    Formula,
+}
 
 /// The state while the events of one sheet go by.
 struct SheetReader<'a> {
     sh: Sheet,
-    ss: &'a [String],
+    texts: &'a Texts,
     styles: &'a [CellStyle],
+    room: &'a mut Room,
     /// Position of the cell whose content is being read.
     cur: Option<(u32, u32)>,
     typ: String,
@@ -23,9 +65,7 @@ struct SheetReader<'a> {
     shared: Option<u32>,
     /// The shared formulas so far: the cell that spells one out, and its text.
     shares: HashMap<u32, ((u32, u32), String)>,
-    in_v: bool,
-    in_f: bool,
-    in_is_t: bool,
+    inside: Inside,
     next_col: u32,
     row_no: u32,
     style_idx: Option<u32>,
@@ -56,7 +96,7 @@ impl SheetReader<'_> {
     fn cols(&mut self, e: &BytesStart) {
         if let (Some(a), Some(b), Some(w)) = (attr(e, b"min"), attr(e, b"max"), attr(e, b"width")) {
             if let (Ok(a), Ok(b), Ok(w)) = (a.parse::<u32>(), b.parse::<u32>(), w.parse::<f32>()) {
-                for c in a..=b.min(a + 200) {
+                for c in a..=b.min(a.saturating_add(200)).min(MAX_COLS) {
                     self.sh.widths.insert(c.saturating_sub(1), w);
                 }
             }
@@ -72,13 +112,14 @@ impl SheetReader<'_> {
             let col = parse_cell(&format!("{letters}1")).map_or(self.next_col, |(_, c)| c);
             (self.row_no, col)
         });
-        self.next_col = pos.1 + 1;
+        self.next_col = pos.1.saturating_add(1);
         self.typ = attr(e, b"t").unwrap_or_default();
         self.style_idx = attr(e, b"s").and_then(|v| v.parse().ok());
         self.val.clear();
         self.formula = None;
         self.shared = None;
-        self.cur = if empty { None } else { Some(pos) };
+        // (one without a name beside the last column stands nowhere)
+        self.cur = Some(pos).filter(|(_, c)| !empty && *c < MAX_COLS);
     }
 
     fn open(&mut self, e: &BytesStart, empty: bool) {
@@ -90,27 +131,28 @@ impl SheetReader<'_> {
             }
             b"pane" if attr(e, b"state").as_deref() == Some("frozen") => self.pane(e),
             b"c" => self.cell(e, empty),
-            b"v" if !empty => self.in_v = true,
+            b"v" | b"t" if !empty => self.inside = Inside::Value,
             b"f" => {
-                self.in_f = !empty;
+                self.inside = if empty {
+                    Inside::Nothing
+                } else {
+                    Inside::Formula
+                };
                 self.formula = Some(String::new());
                 let shared = attr(e, b"t").as_deref() == Some("shared");
                 let number = attr(e, b"si").and_then(|v| v.parse().ok());
                 self.shared = number.filter(|_| shared);
             }
-            b"t" if !empty => self.in_is_t = true,
             b"col" => self.cols(e),
             _ => {}
         }
     }
 
     fn text(&mut self, s: &str) {
-        if self.in_v || self.in_is_t {
-            self.val.push_str(s);
-        } else if self.in_f {
-            if let Some(f) = self.formula.as_mut() {
-                f.push_str(s);
-            }
+        match (self.inside, self.formula.as_mut()) {
+            (Inside::Value, _) => self.val.push_str(s),
+            (Inside::Formula, Some(formula)) => formula.push_str(s),
+            _ => {}
         }
     }
 
@@ -124,8 +166,9 @@ impl SheetReader<'_> {
                 .trim()
                 .parse::<usize>()
                 .ok()
-                .and_then(|i| self.ss.get(i).cloned())
-                .unwrap_or_default(),
+                .and_then(|i| self.texts.get(i))
+                .unwrap_or_default()
+                .to_owned(),
             (_, "b") => {
                 if self.val.trim() == "1" {
                     "TRUE".into()
@@ -137,8 +180,8 @@ impl SheetReader<'_> {
             // an error value typed into a cell: kept as the error it is
             (_, "e") => format!("={}", self.val.trim()),
             _ => match self.val.trim().parse::<f64>() {
-                Ok(n) => fmt_num(n),
-                Err(_) => self.val.clone(),
+                Ok(n) if n.is_finite() => exact(n),
+                _ => self.val.clone(),
             },
         };
         // text that looks like a number or a formula stays text
@@ -175,9 +218,11 @@ impl SheetReader<'_> {
         };
         self.share((r, c));
         let raw = self.raw();
-        self.sh.set(r, c, &raw);
-        if self.sh.cells.len() > MAX_CELLS {
-            return Err(TOO_LARGE.into());
+        self.room.take(&raw)?;
+        if raw.is_empty() {
+            self.sh.cells.remove(&(r, c));
+        } else {
+            self.sh.cells.insert((r, c), raw);
         }
         let style = self.style_idx.and_then(|i| self.styles.get(i as usize));
         if let Some(st) = style.filter(|st| !st.is_default()) {
@@ -188,10 +233,8 @@ impl SheetReader<'_> {
 
     fn close(&mut self, name: &[u8]) -> Result<(), String> {
         match name {
-            b"v" => self.in_v = false,
-            b"f" => self.in_f = false,
-            b"t" => self.in_is_t = false,
-            b"row" => self.row_no += 1,
+            b"v" | b"t" | b"f" => self.inside = Inside::Nothing,
+            b"row" => self.row_no = self.row_no.saturating_add(1),
             b"c" => return self.end_cell(),
             _ => {}
         }
@@ -200,29 +243,28 @@ impl SheetReader<'_> {
 }
 
 pub(super) fn read_sheet(
-    x: &[u8],
+    part: impl BufRead,
     name: &str,
-    ss: &[String],
-    styles: &[CellStyle],
+    (texts, styles): (&Texts, &[CellStyle]),
+    room: &mut Room,
 ) -> Result<Sheet, String> {
     let mut rd = SheetReader {
         sh: Sheet::new(name),
-        ss,
+        texts,
         styles,
+        room,
         cur: None,
         typ: String::new(),
         val: String::new(),
         formula: None,
         shared: None,
         shares: HashMap::new(),
-        in_v: false,
-        in_f: false,
-        in_is_t: false,
+        inside: Inside::Nothing,
         next_col: 0,
         row_no: 0,
         style_idx: None,
     };
-    let mut r = Reader::from_reader(x);
+    let mut r = Reader::from_reader(part);
     let mut buf = Vec::new();
     loop {
         match r.read_event_into(&mut buf) {
@@ -232,7 +274,7 @@ pub(super) fn read_sheet(
             Ok(Event::GeneralRef(g)) => rd.text(&crate::xml_text::reference(&g)),
             Ok(Event::End(ref e)) => rd.close(local(e.name().as_ref()))?,
             Ok(Event::Eof) => break,
-            Err(e) => return Err(format!("{name}: {e}")),
+            Err(e) => return Err(broken(name, &e)),
             _ => {}
         }
         buf.clear();
@@ -246,7 +288,8 @@ mod tests {
 
     #[test]
     fn far_rows_keep_their_columns_and_frozen_ones_end_with_the_sheet() {
-        let read = |x: &str| read_sheet(x.as_bytes(), "S", &[], &[]).unwrap();
+        let none = (&Texts::default(), &[][..]);
+        let read = |x: &str| read_sheet(x.as_bytes(), "S", none, &mut Room::new()).unwrap();
         let far = r#"<row r="1048577"><c r="A1048577"><v>1</v></c><c r="C1048577"><v>2</v></c>"#;
         let far = read(&format!("{far}<c><v>3</v></c></row>"));
         assert_eq!((far.get(MAX_ROWS, 1), far.get(MAX_ROWS, 2)), ("", "2"));
@@ -255,5 +298,13 @@ mod tests {
         let pane = read(r#"<pane state="frozen" xSplit="9e18" ySplit="9e18"/>"#);
         let frozen = (pane.frozen_rows, pane.frozen_cols);
         assert_eq!(frozen, (MAX_ROWS - 1, MAX_COLS - 1));
+        // the numbers end, and the sheet has a last column
+        let last = r#"<row r="4294967295"></row><row><c><v>1</v></c></row><row/>"#;
+        assert_eq!(read(last).cells.len(), 1);
+        let last = r#"<col min="4294967295" max="4294967295" width="9"/>"#;
+        let over = r#"<col min="16384" max="16390" width="8"/>"#;
+        assert_eq!(read(&format!("{last}{over}")).widths.len(), 1);
+        let beside = r#"<row r="1"><c r="XFD1"><v>1</v></c><c><v>2</v></c></row>"#;
+        assert_eq!(read(beside).cells.len(), 1);
     }
 }

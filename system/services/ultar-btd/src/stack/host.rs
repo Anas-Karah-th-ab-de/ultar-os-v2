@@ -80,6 +80,8 @@ pub struct Device {
     pub appearance: Option<u16>,
     /// Last RSSI.
     pub rssi: Option<i8>,
+    /// RSSI when it was found: the lists go by it, so they stay as they are while a person aims.
+    pub found: Option<i8>,
     /// LE.
     pub le: bool,
     /// Lists the HID service (LE).
@@ -457,6 +459,12 @@ impl Host {
             Cmd::Disconnect(a) => self.disconnect(&a).ok_or(Refusal::Unknown)?,
             Cmd::Forget(a) => {
                 let _ = self.disconnect(&a);
+                let bond = self.bonds.find(&a);
+                if bond.is_some_and(|b| b.irk.is_some()) {
+                    // without its key nobody finds it under this address: the next scan does
+                    self.devices.remove(&a);
+                    self.keys_changed();
+                }
                 if !self.bonds.remove(&a) {
                     return Err(Refusal::Unknown);
                 }
@@ -718,6 +726,7 @@ impl Host {
     }
 
     pub(crate) fn store_bond(&mut self, bond: Bond) {
+        self.keys_changed();
         self.bonds.put(bond);
         self.up.push(Up::BondsChanged);
     }

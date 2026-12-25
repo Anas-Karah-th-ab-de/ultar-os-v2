@@ -12,7 +12,9 @@
 #   usr/lib/ultar/web/etc/fonts/fonts.conf         fontconfig knows only the fonts of the bundle
 #   usr/lib/ultar/web/etc/ssl/certs/ca-certificates.crt   GnuTLS' trust store (path compiled in, external.mk)
 #   usr/lib/ultar/web/share/ultar-web/filter.json  tracking protection (--filter): the browser hands it to the engine;
-#     filter.json.id (its hash, names the compiled automaton), filter.json.store/ (compiled for ARMv7, --filter-store)
+#     filter.json.id (its hash, names the compiled automaton), filter.json.store/ (compiled by this engine)
+#   usr/lib/ultar/web/share/licenses/EasyList.txt  the lists' authors, licence, versions and dates (--filter-notice),
+#     GPL-3.txt beside it
 #   usr/libexec/wpe-webkit-2.0 -> the bundle's     WebKit looks its processes up at this path, compiled in
 #   usr/lib/wpe-webkit-2.0     -> the bundle's     and its injected bundle at this one
 # The engine host sets what the libraries look up by a path of their own (external/wpe-host/src/runtime.rs).
@@ -20,31 +22,35 @@
 # plug-in completely (armv7: under qemu-arm, the bundle at its real place through -L; x86_64: the bundle's loader
 # itself), and packs it.
 #
-# Usage: tools/release/web-bundle.sh [--arch armv7|x86_64] --runtime FILE --engine DIR [--filter FILE [--filter-store DIR]] [--out DIR]
+# Usage: tools/release/web-bundle.sh [--arch armv7|x86_64] --runtime FILE --engine DIR
+#                                    [--filter FILE --filter-notice FILE [--filter-store DIR]] [--out DIR]
 #   --runtime FILE  ultar-web-runtime-armv7.tar.zst, artefact of the workflow tvbox-web (the runtime as a root
 #                   file system, built by tools/ultar-web-br)
 #   --engine DIR    artefact ultar-web-engine-armv7 of the workflow tvbox-web-host: libexec/ultar-web-engine and
 #                   lib/gstreamer-1.0/libgstultaraudio.so
 #   --filter FILE   content-blocker rules compiled from ad-block lists by ultar-web-filter (apps/ultar-web, e.g.
 #                   EasyList and EasyPrivacy); without it the pages of the full engine have no tracking protection
+#   --filter-notice FILE  the lists' authors, licence, versions and dates (tools/release/web-pc.sh writes it)
 #   --filter-store DIR  WebKit's compiled automaton of that list, ContentRuleList-ultar-<first 16 hex digits of its
-#                   SHA-256> (compiled by the same WebKit for ARMv7, workflow tvbox-web-host); without it the box
-#                   compiles the list at the first start (about a minute and 300 MB)
+#                   SHA-256>, compiled by the same WebKit. Not named: for x86_64 the engine of this bundle compiles it here
+#                   (tools/release/web-filter-store.py); an ARMv7 box compiles the list at its first start (about a
+#                   minute and 300 MB)
 #   --out DIR       result folder (default out/tvbox-web): the tree, CHECK.txt, ultar-web-bundle-$ARCH.tar.zst
 # Into the box image: tar --zstd -xpf ultar-web-bundle-$ARCH.tar.zst -C <tree> (the browser starts the full engine
 # once usr/lib/ultar/web/libexec/ultar-web-engine is there). Needs: patchelf, readelf, qemu-arm (QEMU=other name),
-# tar, zstd.
+# tar, zstd; for the automaton of x86_64 bwrap and python3.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
 BUNDLE=/usr/lib/ultar/web
 ARCH=armv7
-runtime=""; engine=""; filter=""; store=""; out=""
+runtime=""; engine=""; filter=""; notice=""; store=""; out=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --arch) ARCH=$2; shift 2 ;;
     --runtime) runtime=$2; shift 2 ;;
     --engine) engine=$2; shift 2 ;;
     --filter) filter=$2; shift 2 ;;
+    --filter-notice) notice=$2; shift 2 ;;
     --filter-store) store=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
@@ -56,10 +62,15 @@ case "$ARCH" in
   *) echo "--arch: armv7 or x86_64" >&2; exit 2 ;;
 esac
 [ -f "$runtime" ] && [ -f "$engine/libexec/ultar-web-engine" ] \
-  || { echo "usage: $0 --runtime ultar-web-runtime-armv7.tar.zst --engine DIR [--filter FILE] [--out DIR]" >&2; exit 2; }
+  || { echo "usage: $0 --runtime ultar-web-runtime-armv7.tar.zst --engine DIR [--filter FILE --filter-notice FILE] [--out DIR]" >&2; exit 2; }
 [ -z "$filter" ] || [ "$(head -c1 "$filter" 2>/dev/null)" = "[" ] || { echo "--filter: no rule list in $filter" >&2; exit 2; }
+[ -z "$filter" ] || [ -s "$notice" ] || { echo "--filter needs --filter-notice: whose lists they are and under which licence" >&2; exit 2; }
 [ -z "$store" ] || [ -n "$filter" ] || { echo "--filter-store needs --filter" >&2; exit 2; }
-for t in patchelf readelf ${QEMU:+"$QEMU"} tar zstd; do command -v "$t" >/dev/null || { echo "$t missing" >&2; exit 2; }; done
+translate=0; [ -n "$filter" ] && [ -z "$store" ] && [ "$ARCH" = x86_64 ] && translate=1
+GPL=${COMMON:-/usr/share/common-licenses}/GPL-3
+[ -z "$filter" ] || [ -s "$GPL" ] || { echo "$GPL missing: the licence of the filter lists goes with them" >&2; exit 2; }
+needs="patchelf readelf $QEMU tar zstd"; [ "$translate" = 0 ] || needs="$needs bwrap python3"
+for t in $needs; do command -v "$t" >/dev/null || { echo "$t missing" >&2; exit 2; }; done
 fail() { echo "WEB-BUNDLE: ERROR ($*)" >&2; exit 1; }
 is_elf() { [ "$(head -c4 "$1" 2>/dev/null | od -An -c | tr -d ' ')" = '177ELF' ]; }
 
@@ -119,6 +130,8 @@ cp "$here/assets/fonts/web/SOURCES.md" "$root/share/licenses/SOURCES-web-fonts.m
 if [ -n "$filter" ]; then
   web="$root/share/ultar-web"
   install -D -m 0644 "$filter" "$web/filter.json"
+  install -m 0644 "$notice" "$root/share/licenses/EasyList.txt"
+  install -m 0644 "$GPL" "$root/share/licenses/GPL-3.txt"
   # the name of the compiled automaton (filter_identifier in system/hal/ultar-hal-wpe/shim/uw.c)
   id=$(sha256sum "$web/filter.json" | cut -c1-16)
   echo "$id" > "$web/filter.json.id"
@@ -226,7 +239,18 @@ done < <(find "$root" -type f -print0)
 echo "checked $n programs and libraries, problems: $bad" | tee -a "$check"
 [ "$bad" = 0 ] || fail "$bad problems, see $check"
 
-# 7) the package for the image
+# 7) the automaton of the filter list, made by the engine of this bundle, so that no device has to: until it is there
+#    a browser blocks nothing
+if [ -n "$filter" ]; then
+  sed -n 's/^\([A-Z].* [0-9]\{12\}, .*\|rules=.*\)$/filter: \1/p' "$notice" | tee -a "$check"
+  if [ "$translate" = 1 ]; then
+    python3 -I "$here/tools/release/web-filter-store.py" "$tree" | tee -a "$check" || fail "the engine did not translate its filter list"
+  fi
+else
+  echo "filter: none, the browser blocks neither ads nor trackers" | tee -a "$check"
+fi
+
+# 8) the package for the image
 rm -rf "$rt"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$tree" -cf - usr | zstd -q -19 -T0 -o "$out/ultar-web-bundle-$ARCH.tar.zst"
 (cd "$out" && sha256sum ultar-web-bundle-$ARCH.tar.zst > SHA256SUMS)

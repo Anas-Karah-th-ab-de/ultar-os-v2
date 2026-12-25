@@ -38,3 +38,95 @@ pub fn clear(c: &mut impl Cfg, r: &Router) -> Result<usize> {
     }
     Ok(on)
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::chan::{Chan, Transport};
+    use crate::cm::{Cm, Policy, MEET_US};
+    use crate::consent::Access;
+    use crate::ctl::Packet;
+    use crate::error::Result;
+    use crate::route::Route;
+    use crate::sim::build::{beelink_host, dock};
+    use crate::sim::{Fabric, SimLink};
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    /// The simulated fabric; the routers behind the host take `late` microseconds for each answer.
+    struct Late {
+        link: SimLink,
+        late: Rc<Cell<u64>>,
+        ready: u64,
+    }
+
+    impl Transport for Late {
+        fn send(&mut self, f: &crate::ctl::Frame) -> Result<()> {
+            let to = match Packet::decode(f, true) {
+                Ok(Packet::ReadReq { route, .. } | Packet::WriteReq { route, .. }) => route,
+                _ => Route::HOST,
+            };
+            if to != Route::HOST {
+                self.ready = self.link.0.borrow().now + self.late.get();
+            }
+            self.link.send(f)
+        }
+
+        fn recv(&mut self) -> Option<Result<crate::ctl::Frame>> {
+            let now = self.link.0.borrow().now;
+            if now < self.ready {
+                return None;
+            }
+            self.link.recv()
+        }
+    }
+
+    #[test]
+    fn a_router_that_takes_its_time_for_every_answer_is_given_up() {
+        let f = Rc::new(RefCell::new(Fabric::new(beelink_host())));
+        let late = Rc::new(Cell::new(0));
+        let link = Late {
+            link: SimLink(f.clone()),
+            late: late.clone(),
+            ready: 0,
+        };
+        let mut c = Chan::new(link, SimLink(f.clone()));
+        let policy = |pcie| Policy {
+            usb3: true,
+            pcie,
+            dp: true,
+        };
+        // the firmware's manager left the tunnels of a dock behind
+        f.borrow_mut().routers.push(dock(true));
+        f.borrow_mut().plug(0, 1, 1, 10_000);
+        let mut before = Cm::new(policy(Access::Always));
+        before.start(&mut c).unwrap();
+        before.poll(&mut c);
+        assert_eq!(before.tunnels.len(), 3, "{:?}", before.log);
+        // it names as many hop ids as there are, and from now on answers just in time, for any time it is given
+        for a in f.borrow_mut().routers[1].adapters.values_mut() {
+            a.space[5] |= 0x7ff;
+            a.path.resize(0x800 * 2, 0);
+        }
+        let mut slow = |time, most| {
+            late.set(time);
+            let from = f.borrow().now;
+            let mut cm = Cm::new(policy(Access::Asked));
+            cm.start(&mut c).unwrap();
+            let took = f.borrow().now - from;
+            assert!(took < most, "{time}: {took} us, {:?}", cm.log);
+            assert_eq!(cm.routers.len(), 1, "{:?}", cm.log);
+            cm
+        };
+        slow(900_000, MEET_US / 3);
+        let mut cm = slow(99_000, MEET_US + 1_000_000);
+        // another one is met as ever, and so is this one once it answers
+        late.set(0);
+        f.borrow_mut().routers.push(dock(false));
+        f.borrow_mut().plug(0, 3, 2, 10_000);
+        cm.poll(&mut c);
+        assert_eq!(cm.routers.len(), 2, "{:?}", cm.log);
+        let mut again = Cm::new(policy(Access::Asked));
+        again.start(&mut c).unwrap();
+        assert_eq!(again.routers.len(), 3, "{:?}", again.log);
+    }
+}

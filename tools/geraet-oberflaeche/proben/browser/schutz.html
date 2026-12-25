@@ -1,0 +1,13 @@
+<!doctype html><html lang=de><head><meta charset=utf-8><title>Schutz</title><style>
+body{margin:40px;font:24px sans-serif;background:#fff;color:#111}</style></head><body><h1 id=n>Bilder werden geladen</h1>
+<script>
+// Ein gewöhnliches Bild und vier, die allgemeine Regeln der Listen treffen: /adbanners/* und /ads/banners/* (EasyList), /tracking/events/* und
+// /trackpageview/* (EasyPrivacy). Was davon beim Server ankommt, steht in seinem Protokoll (geraet-ober.sh: seite.log); die Marke hinter dem
+// Fragezeichen unterscheidet die Läufe. Keines der Bilder gibt es wirklich.
+var marke=location.search.slice(1)||'ohne', fertig=0, wege=['gewoehnlich','adbanners','ads/banners','tracking/events','trackpageview'];
+wege.forEach(function(w){
+  var b=new Image();
+  b.onload=b.onerror=function(){if(++fertig==wege.length)document.getElementById('n').textContent='Alle Bilder versucht'};
+  b.src='/'+w+'/'+marke+'.png';
+});
+</script></body></html>

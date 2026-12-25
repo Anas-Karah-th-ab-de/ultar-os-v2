@@ -77,6 +77,7 @@ impl SheetApp {
                 self.state = State::Ready;
                 self.ask = None;
                 self.warn_lossy();
+                self.warn_beyond();
             }
             Err(DocError::TooBig) => self.state = State::TooBig,
             Err(e) => self.state = State::Damaged(e),

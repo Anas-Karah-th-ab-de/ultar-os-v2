@@ -3,6 +3,7 @@
 use crate::plan::{FieldKind, Table};
 use std::collections::BTreeMap;
 use std::path::Path;
+use ultar_i18n::Lang;
 
 /// One row: field id → what the person entered (text, as entered).
 pub type Row = BTreeMap<String, String>;
@@ -118,7 +119,8 @@ fn value(row: &Row, field: &str) -> f64 {
 
 /// The sum of a number field (rows without a number count as 0).
 pub fn sum(rows: &[Row], field: &str) -> f64 {
-    rows.iter().map(|r| value(r, field)).sum()
+    // (the sum of nothing is -0.0)
+    0.0 + rows.iter().map(|r| value(r, field)).sum::<f64>()
 }
 
 /// The average of a number field over the rows that hold a number (0 without any).
@@ -150,9 +152,10 @@ pub fn stock_value(table: &Table, rows: &[Row], price: &str) -> f64 {
     let Some(stock) = &table.stock else {
         return 0.0;
     };
-    rows.iter()
-        .map(|r| value(r, &stock.quantity) * value(r, price))
-        .sum()
+    let values = rows
+        .iter()
+        .map(|r| value(r, &stock.quantity) * value(r, price));
+    0.0 + values.sum::<f64>()
 }
 
 /// Adds `amount` to the row's stock quantity (negative: takes out); never below zero.
@@ -184,6 +187,13 @@ pub fn next_number(rows: &[Row], field: &str, prefix: &str) -> String {
             .ok()
     });
     format!("{prefix}{}", held.max().unwrap_or(0) + 1)
+}
+
+/// `n` with two decimals, as a person who reads `lang` writes it (`1.234,50`).
+pub fn amount(n: f64, lang: Lang) -> String {
+    #[allow(clippy::cast_possible_truncation)]
+    let hundredths = (n * 100.0).round() as i64;
+    ultar_i18n::numbers::format_fixed(hundredths, 2, lang)
 }
 
 /// A number without needless decimals (`12`, `12.5`, `0.25`).

@@ -4,6 +4,51 @@
 //! the calculator takes the cell in the formula's own row or column.
 
 use crate::sheet::Value;
+use std::collections::BTreeMap;
+
+/// Most places of a block that a formula calculates with one by one: four columns down to the
+/// last row. A sheet may have four thousand times as many, and one cell in its last corner makes
+/// `A1:XFD1048576` that large.
+pub(crate) const MOST: u64 = 1 << 22;
+
+/// A place on a sheet: row, column.
+type At = (u32, u32);
+
+/// How many cells the rectangle from `from` to `to` has.
+pub(crate) fn area(from: At, to: At) -> u64 {
+    let long = |from: u32, to: u32| u64::from(to.saturating_sub(from)) + 1;
+    long(from.0, to.0) * long(from.1, to.1)
+}
+
+/// The value of a formula with a block of more than [`MOST`] places (Excel before 2007 said the
+/// same to a formula over whole columns).
+pub(crate) fn too_large() -> Value {
+    Value::Err("#NUM!".into())
+}
+
+/// What `cells` has in the rectangle from `from` to `to`, row by row. The empty places cost
+/// nothing, however large the rectangle is.
+pub(crate) fn used<T>(
+    cells: &BTreeMap<At, T>,
+    from: At,
+    to: At,
+) -> impl Iterator<Item = (At, &T)> + '_ {
+    let mut at = from;
+    std::iter::from_fn(move || loop {
+        let (&(r, c), held) = cells.range(at..).next()?;
+        if r > to.0 {
+            return None;
+        }
+        if c < from.1 {
+            at = (r, from.1);
+        } else if c > to.1 {
+            at = (r + 1, from.1);
+        } else {
+            at = (r, c + 1);
+            return Some(((r, c), held));
+        }
+    })
+}
 
 /// One value, or a block of rows and columns.
 pub(crate) enum Arg {
@@ -51,6 +96,10 @@ impl Arg {
         }
         let larger = |a: (usize, usize), b: (usize, usize)| (a.0.max(b.0), a.1.max(b.1));
         let (rows, cols) = parts.iter().map(Arg::size).fold((0, 0), larger);
+        // (a long column beside a wide row: a place for every pair)
+        if rows as u64 * cols as u64 > MOST {
+            return Arg::One(too_large());
+        }
         let row = |r| (0..cols).map(|c| at(r, c)).collect();
         Arg::Range((0..rows).map(row).collect())
     }

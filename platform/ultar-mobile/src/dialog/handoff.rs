@@ -92,7 +92,7 @@ fn offered(b: &mut Sheet<'_>, body: NodeId, p: &AskHandoff) -> Result<(), UiErro
         .overflow(Overflow::Wrap);
     b.add(
         column,
-        Text::new(Label::data(&what)).spec(strong),
+        Text::new(Label::name(&what)).spec(strong),
         Sizing::AUTO,
     )?;
     let line = detail(p, b.ui.translator());

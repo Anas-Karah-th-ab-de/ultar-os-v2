@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ultar_bus::cellfiles::{UNSAVED, UNSAVED_LIST};
 
 /// Bytes copied at a time: a file of any size needs no more memory than this.
 const PIECE: usize = 1 << 20;
@@ -22,8 +23,6 @@ const CALM: Duration = Duration::from_millis(800);
 const AGAIN: Duration = Duration::from_secs(5);
 /// Where the copies lie, below the app's home.
 const FOLDER: &str = ".ultar-files";
-/// Where a copy goes that could not be saved into the person's file.
-const UNSAVED: &str = "Ultar-unsaved";
 
 /// What tells one state of a file from another.
 type Stamp = (u64, u64, i64, i64);
@@ -62,6 +61,8 @@ pub struct Copies {
     last: u32,
     /// Something in `root` could be put nowhere else: it stays for the next run.
     stays: bool,
+    /// Work an earlier run left lies in [`UNSAVED`] now.
+    found: bool,
     /// The program ended: a copy that is still being made for it is given up.
     stop: Arc<AtomicBool>,
     /// The program was ended in the middle of its work.
@@ -120,6 +121,7 @@ impl Copies {
             kept: Vec::new(),
             last: 0,
             stays: false,
+            found: false,
             stop: Arc::default(),
             cut: Arc::default(),
         };
@@ -144,7 +146,8 @@ impl Copies {
             for file in files.filter(|_| known != "read-only") {
                 let state = stamp(&file.path());
                 if state.is_some() && format!("{state:?}") != known {
-                    safe &= copies.keep_unsaved(&file.path());
+                    let kept = copies.keep_unsaved(&file.path());
+                    (safe, copies.found) = (safe && kept, copies.found || kept);
                 }
             }
             match safe {
@@ -176,7 +179,25 @@ impl Copies {
         let kept = free.filter(|free| std::fs::rename(path, free).is_ok());
         let place = kept.as_deref().unwrap_or(path);
         eprintln!("ultar-wayland: not saved, kept as {}", place.display());
+        if let Some(name) = kept.as_deref().and_then(Path::file_name) {
+            self.list(&name.to_string_lossy());
+        }
         kept.is_some()
+    }
+
+    /// Puts `name` on the list from which the launcher tells the person.
+    fn list(&self, name: &str) {
+        let mut list = OpenOptions::new();
+        let list = list.append(true).create(true).mode(0o600);
+        // a line is a name: no name is two
+        let line = name.replace(char::is_control, "?") + "\n";
+        let list = list.open(self.home.join(UNSAVED_LIST));
+        let _ = list.and_then(|mut list| list.write_all(line.as_bytes()));
+    }
+
+    /// Whether work an earlier run left lies in [`UNSAVED`] since this start.
+    pub fn found(&self) -> bool {
+        self.found
     }
 
     /// The folder they lie in.

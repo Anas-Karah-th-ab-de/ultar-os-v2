@@ -1389,7 +1389,8 @@ jobs:
   # Coverage-guided fuzzing (PRE-PRODUCTION-REMEDIATION-PLAN 6.1, SECURITY-AUDIT K-10): libFuzzer through cargo-fuzz on
   # the parsers of hostile bytes (tools/fuzz: the kernel's ext4 code, exFAT, NTFS, LVM, the loader's GPT and slot
   # table, the verified start, app packages, network protocols, RAR archives, the system bus's routing step, what USB
-  # devices hand the driver process and the kernel's HID reader, the kernel's netlink: rtnl, nlctrl, nl80211). Runs when one of the crates the targets build
+  # devices hand the driver process and the kernel's HID reader, the kernel's netlink: rtnl, nlctrl, nl80211, Word and
+  # Excel files, PDF, calendar files, the other archives Files opens). Runs when one of the crates the targets build
   # changes (betroffen.py follows their path dependencies). The harness tests first (every seed reaches deep: volumes
   # open, signatures pass; the inputs of tools/fuzz/regressions, each a fixed finding, run clean), then those inputs
   # once more under the fuzzer's limits, then each target FUZZ_SECONDS long from the
@@ -1400,11 +1401,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.fuzz != 'false'
     runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 85
+    timeout-minutes: 120
     env:
       # cargo-fuzz needs a nightly compiler (-Zsanitizer); pinned like the stable one
       FUZZ_TOOLCHAIN: nightly-2026-12-01
-      # seconds per target: 12 targets, the nightly run five times as long (12 x 300 s plus the build: hence 85 minutes)
+      # seconds per target, the nightly run five times as long. 19 targets, a third of the processors at once (run.sh): some
+      # 4 minutes on 16 processors, 20 in the night; on one of GitHub's computers one after the other (19 x 300 s plus the
+      # build: hence 120 minutes)
       FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '300' || (needs.changes.outputs.tiefe != 'voll' && '15' || '60') }}
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:

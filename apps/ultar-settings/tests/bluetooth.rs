@@ -9,6 +9,7 @@ use ultar_bus::messages::bluetooth::{BluetoothState, Device, DeviceKind};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::App;
+use ultar_ui::event::{Event, PointerButton};
 use ultar_ui::tokens::ThemeKind;
 
 fn found(id: &str, name: &str, rssi: i8) -> Device {
@@ -68,11 +69,12 @@ fn the_list_follows_a_search_and_pairs_a_found_device() {
     assert!(text.contains("app.settings.bt.searching"));
     assert!(app.view.node(Act::BtScan).is_some(), "the search switch");
 
-    // the service found devices: the next poll shows them, nearer and named first
+    // the service found devices: the next poll shows them, named first, else in its order, also
+    // when another one is louder just now
     world.borrow_mut().bt_devices = Some(vec![
         found("C0:BB:AA:00:00:D4/r", "", -50),
-        found("11:22:33:44:55:B2", "BT-Tastatur", -70),
         found("C0:BB:AA:00:00:C3/r", "BT-Maus", -60),
+        found("11:22:33:44:55:B2", "BT-Tastatur", -40),
     ]);
     world.borrow_mut().bluetooth = Some(state(true, 2, 3));
     app.poll().unwrap();
@@ -103,6 +105,33 @@ fn the_list_follows_a_search_and_pairs_a_found_device() {
         log(&world).last().map(String::as_str),
         Some("bluetooth.scan true")
     );
+}
+
+/// While a search runs the list is new at every look; with the mouse button down the page stays,
+/// and the release is a click on the device the person pressed on.
+#[test]
+fn a_click_holds_while_the_search_brings_a_nearer_device() {
+    let world = board_world(1, true);
+    world.borrow_mut().bluetooth = Some(state(true, 1, 1));
+    world.borrow_mut().bt_devices = Some(vec![found("11:22:33:44:55:B2", "BT-Tastatur", -70)]);
+    let size = content_size(1440.0, 900.0);
+    let mut app = app(&world, Lang::En, ThemeKind::Dark, size, "bluetooth");
+    let row = app.view.node(Act::BtPair(0)).expect("the keyboard");
+    app.ui.scroll_into_view(row).unwrap();
+    let pos = center(&mut app, row);
+    let button = PointerButton::Primary;
+    app.handle(Event::PointerDown { pos, button }).unwrap();
+    let nearer = found("C0:BB:AA:00:00:C3/r", "BT-Maus", -40);
+    world.borrow_mut().bt_devices.as_mut().unwrap().push(nearer);
+    world.borrow_mut().bluetooth = Some(state(true, 2, 2));
+    app.poll().unwrap();
+    app.handle(Event::PointerUp { pos, button }).unwrap();
+    assert_eq!(
+        log(&world).last().map(String::as_str),
+        Some("bluetooth.pair 11:22:33:44:55:B2")
+    );
+    app.poll().unwrap();
+    assert!(shown(&app).contains("BT-Maus"), "then the list goes on");
 }
 
 /// N5 (device test .70): the page lists the devices and works with them - a paired device

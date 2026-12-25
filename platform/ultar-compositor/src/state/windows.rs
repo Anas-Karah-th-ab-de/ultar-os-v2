@@ -4,6 +4,7 @@ use super::window::{content_of, Window};
 use super::{ClientId, State, SurfaceKey};
 use crate::decor::TITLEBAR;
 use crate::geom::Rect;
+use crate::output::DisplayMode;
 use crate::wm::{self, Snap};
 use ultar_surface::proto::{Configure, Event, OutputId, Role, WindowState};
 
@@ -25,8 +26,11 @@ impl State {
         self.windows.iter().position(|w| w.key == key)
     }
 
-    /// The output a window is on (most of its frame), else the primary.
+    /// The output a window is on (most of its frame), else the primary; mirrors show that one.
     pub fn window_output(&self, frame: Rect) -> Option<OutputId> {
+        if self.layout.mode() == DisplayMode::Mirror {
+            return self.layout.primary().map(|o| o.id);
+        }
         let best = self
             .layout
             .enabled()
@@ -158,7 +162,9 @@ impl State {
         let Some(frame) = self.dialog_frame(key) else {
             return;
         };
-        let asked = self.windows[i].pending.map_or(self.windows[i].frame, |p| p.1);
+        let asked = self.windows[i]
+            .pending
+            .map_or(self.windows[i].frame, |p| p.1);
         if (frame.w, frame.h) != (asked.w, asked.h) {
             self.configure_window(i, frame);
         } else if frame != asked {

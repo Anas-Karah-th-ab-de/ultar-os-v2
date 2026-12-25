@@ -3,7 +3,8 @@
 //! Finds the lines of text in a picture and reads them, on the device and without a network.
 //! Two models do the work (PP-OCRv5, Apache-2.0, run in `tract`): one marks where text is
 //! ([`find`]), one reads a line ([`read`]). Lines are read as they lie on the picture ([`lay`]): a
-//! photo taken at an angle, a page on its side or upside down. Arabic lines come out in reading
+//! photo taken at an angle, a page on its side or upside down – but a page is only turned round
+//! when enough text says so, and the picture of a screen never. Arabic lines come out in reading
 //! order, their numbers as they are written ([`numbers`]). Where the device has an NPU and the
 //! translated models are there, both run on it ([`npu`]).
 //!
@@ -14,7 +15,7 @@
 //!
 //! ```text
 //! let engine = Engine::load(Path::new("/usr/lib/ultar/ocr"))?;
-//! for line in engine.recognize(&picture)? { println!("{}", line.text); }
+//! for line in engine.recognize(&picture, false)? { println!("{}", line.text); }
 //! ```
 
 #![forbid(unsafe_code)]
@@ -75,8 +76,11 @@ const LATIN_BONUS: f32 = 0.05;
 const ASKED: usize = 3;
 /// They are read from the other end as well when they are less sure than this ...
 const DOUBT: f32 = 0.8;
-/// ... and that is taken when it is this much surer.
+/// ... and that is taken when it is this much surer ...
 const CLEARER: f32 = 0.1;
+/// ... and so many letters and digits say so. A few signs prove nothing: seen from the other side
+/// a clock that shows `13:57` says `LS:EL`, and is surer of it.
+const ENOUGH: usize = 12;
 
 /// A line read: its text in reading order, where its characters stand, and how sure it is.
 struct Reading {
@@ -163,31 +167,35 @@ impl Engine {
     }
 
     /// Whether the page is upside down: its longest lines are read with little certainty, and from
-    /// the other end with much more.
-    fn upside_down(&mut self, picture: &Picture, read: &[(Strip, Reading)]) -> TractResult<bool> {
+    /// the other end with much more. `page`: which way its text runs.
+    fn upside_down(
+        &mut self,
+        picture: &Picture,
+        read: &[(Strip, Reading)],
+        page: f32,
+    ) -> TractResult<bool> {
         let mut longest: Vec<&(Strip, Reading)> = read.iter().collect();
         longest.sort_by(|a, b| b.0.w.total_cmp(&a.0.w));
         longest.truncate(ASKED);
-        let mean = |sum: f32| sum / longest.len().max(1) as f32;
-        let sure = mean(longest.iter().map(|(_, r)| r.sure).sum());
-        if longest.is_empty() || sure >= DOUBT {
+        if longest.is_empty() || sure(longest.iter().map(|(_, r)| r)) >= DOUBT {
             return Ok(false);
         }
-        let mut other = 0.0;
+        let mut other = Vec::new();
         for (strip, _) in &longest {
-            other += self.read(picture, strip.flipped())?.sure;
+            other.push(self.read(picture, strip.flipped())?);
         }
-        Ok(mean(other) > sure + CLEARER)
+        Ok(turned_round(page, longest.iter().map(|(_, r)| r), &other))
     }
 
-    /// The lines of text of `picture`, from the top down as the page lies.
-    pub fn recognize(&mut self, picture: &Picture) -> TractResult<Vec<Line>> {
-        let (strips, mut page) = self.finder.find(picture)?;
+    /// The lines of text of `picture`, from the top down as the page lies. `screen`: it shows a
+    /// screen, on which nothing is turned.
+    pub fn recognize(&mut self, picture: &Picture, screen: bool) -> TractResult<Vec<Line>> {
+        let (strips, mut page) = self.finder.find(picture, screen)?;
         let mut read = Vec::with_capacity(strips.len());
         for strip in strips {
             read.push((strip, self.read(picture, strip)?));
         }
-        if self.upside_down(picture, &read)? {
+        if !screen && self.upside_down(picture, &read, page)? {
             for (strip, reading) in &mut read {
                 *strip = strip.flipped();
                 *reading = self.read(picture, *strip)?;
@@ -205,6 +213,26 @@ impl Engine {
         };
         Ok(read.into_iter().map(line).collect())
     }
+}
+
+/// How sure these readings are, on the whole.
+fn sure<'a>(readings: impl ExactSizeIterator<Item = &'a Reading>) -> f32 {
+    let count = readings.len().max(1) as f32;
+    readings.map(|r| r.sure).sum::<f32>() / count
+}
+
+/// Whether the readings from the other end, `there`, say that a page that runs in the direction
+/// `page` lies the other way round than it was read, `here`.
+fn turned_round<'a>(
+    page: f32,
+    here: impl ExactSizeIterator<Item = &'a Reading>,
+    there: &[Reading],
+) -> bool {
+    let letters = there.iter().flat_map(|r| r.text.chars());
+    let said = letters.filter(|c| c.is_alphanumeric()).count();
+    // (a page on its side lies one way as likely as the other: there the surer reading is enough)
+    let side = page.cos().abs() < 0.5;
+    (side || said >= ENOUGH) && sure(there.iter()) > sure(here) + CLEARER
 }
 
 /// Whether the page is written from the right: more of its lines Arabic than Latin.
@@ -242,5 +270,28 @@ mod tests {
         ])));
         assert!(!from_the_right(&page(&["Name", "19,90"])));
         assert!(!from_the_right(&page(&["\u{634}\u{627}\u{64a}", "Tea"])));
+    }
+    /// A screen with nothing but a clock on it was read upside down (`LS:EL`).
+    #[test]
+    fn a_few_signs_do_not_turn_a_page_round() {
+        let read = |lines: &[(&str, f32)]| -> Vec<Reading> {
+            let one = |(text, sure): &(&str, f32)| Reading {
+                text: (*text).to_owned(),
+                places: Vec::new(),
+                sure: *sure,
+            };
+            lines.iter().map(one).collect()
+        };
+        let clock = read(&[("13:57", 0.6)]);
+        let round =
+            |page: f32, there: &[(&str, f32)]| turned_round(page, clock.iter(), &read(there));
+        assert!(!round(0.0, &[("LS:EL", 0.9)]));
+        assert!(!round(0.0, &[("LS:EL", 0.9), ("OK", 0.9)]));
+        // a line of words does, when it is read much more surely
+        assert!(round(0.0, &[("Rechnung Nr. 4711", 0.9)]));
+        assert!(round(-0.1, &[("Rechnung", 0.9), ("Nr. 4711", 0.8)]));
+        assert!(!round(0.0, &[("Rechnung Nr. 4711", 0.65)]));
+        // neither side of a page that stands is the likelier one
+        assert!(round(std::f32::consts::FRAC_PI_2, &[("Seite 4", 0.9)]));
     }
 }

@@ -39,7 +39,9 @@ pub fn build(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), 
             empty = EmptyState::new(icon, Label::key_with("files.empty.peer", &args))
                 .message(Label::key_with("files.empty.peer.hint", &args));
         }
-        super::nothing(ui, main, empty)?;
+        let empty = super::nothing(ui, main, empty)?;
+        let around = ui.parent(empty).unwrap_or(empty);
+        ui.set_context_menu(around, Some(folder_menu(s)))?;
         return Ok(());
     }
     match s.look.view {
@@ -57,6 +59,7 @@ fn grid(
 ) -> Result<(), UiError> {
     let scroll = ui.add_sized(main, Scroll::new(), Sizing::grow(1))?;
     b.scroll = Some(scroll);
+    ui.set_context_menu(scroll, Some(folder_menu(s)))?;
     let flex = Flex::row()
         .wrap()
         .gap(Space::S8)
@@ -69,7 +72,7 @@ fn grid(
     for &i in shown {
         let item = &s.items[i];
         let name = &item.entry.name;
-        let mut tile = ListItem::new(Label::data(name))
+        let mut tile = ListItem::new(Label::name(name))
             .icon(item_icon(item))
             .tile();
         if let Some(t) = &item.thumb {
@@ -120,6 +123,7 @@ fn table(
     // rows inside the viewport are painted and given accessibility nodes.
     let scroll = ui.add_sized(main, Scroll::new(), Sizing::grow(1))?;
     b.scroll = Some(scroll);
+    ui.set_context_menu(scroll, Some(folder_menu(s)))?;
     let id = ui.add(scroll, t)?;
     b.items = Some(b.mark(id, Target::Items));
     b.rows = shown
@@ -159,7 +163,7 @@ pub(super) fn rows_of(
                 _ => String::new(),
             };
             vec![
-                Label::data(&e.name),
+                Label::name(&e.name),
                 Label::data(&size),
                 Label::data(&date(e.modified, order, tr)),
                 Label::key(file_kind(e).key()),
@@ -192,8 +196,12 @@ fn entry(cmd: Command) -> MenuItem {
     MenuItem::new(cmd.id(), Label::key(cmd.key()))
 }
 
-/// The menu of the selected items.
+/// The menu of the selected items; with none selected that of the folder (the table has one menu
+/// for its rows and the place beside them).
 pub fn item_menu(s: &State) -> Menu {
+    if s.selected.is_empty() {
+        return folder_menu(s);
+    }
     if s.folder.area.is_outer() {
         return super::outer::item_menu(s);
     }
@@ -272,14 +280,13 @@ fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
         let at = items.len() - 1;
         items.insert(at, share);
     }
-    if s.selected.is_empty() {
-        let hidden = entry(Command::Hidden).checked(s.sides.over.hidden);
-        items.push(hidden.separated());
-    }
-    // in the folder of a removable drive: erase and format it
-    if crate::update_jobs::drive_shown(s).is_some() {
-        items.push(entry(Command::Format).separated());
-    }
+    items.extend(format(s));
+}
+
+/// In the folder of a removable drive: erase and format it.
+fn format(s: &State) -> Option<MenuItem> {
+    let drive = crate::update_jobs::drive_shown(s);
+    drive.map(|_| entry(Command::Format).separated())
 }
 
 /// "Send to ▸" (board ExplorerSendTo, B9): the removable drives (the selection is copied
@@ -320,31 +327,40 @@ pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
 /// The menu behind "More" of a phone's toolbar: that of the folder's background, which a full
 /// folder leaves no room to press on, and how the items are shown.
 pub fn more_menu(s: &State) -> Menu {
-    let mut menu = folder_menu(s);
+    let mut items = background(s);
     if !s.in_trash() {
         let list = s.look.view == ViewMode::List;
-        let list = entry(Command::List).checked(list).separated();
-        menu.items.push(list);
+        items.push(entry(Command::List).checked(list).separated());
     }
-    if !s.in_trash() && !s.folder.area.is_outer() {
-        menu.items
-            .push(entry(Command::Hidden).checked(s.sides.over.hidden));
-    }
-    menu
+    items.extend(hidden(s));
+    Menu::new(items)
 }
 
 /// The menu of the folder background.
 pub fn folder_menu(s: &State) -> Menu {
+    let mut items = background(s);
+    items.extend(hidden(s).map(MenuItem::separated));
+    items.extend(format(s));
+    Menu::new(items)
+}
+
+/// "Show hidden files" where there can be some.
+fn hidden(s: &State) -> Option<MenuItem> {
+    let own = !s.in_trash() && !s.folder.area.is_outer();
+    own.then(|| entry(Command::Hidden).checked(s.sides.over.hidden))
+}
+
+/// What can be done with the folder itself.
+fn background(s: &State) -> Vec<MenuItem> {
     if s.folder.area.is_outer() {
-        let all = Command::SelectAll;
-        return Menu::new(vec![MenuItem::new(all.id(), Label::key(all.key()))]);
+        return vec![entry(Command::SelectAll)];
     }
     if s.in_trash() {
         let mut empty = entry(Command::EmptyTrash).danger();
         if s.items.is_empty() {
             empty = empty.disabled();
         }
-        return Menu::new(vec![empty]);
+        return vec![empty];
     }
     let mut paste = entry(Command::Paste);
     if s.edit.clipboard.is_none() {
@@ -354,11 +370,11 @@ pub fn folder_menu(s: &State) -> Menu {
     if !s.edit.undo.can_undo() {
         undo = undo.disabled();
     }
-    Menu::new(vec![
+    vec![
         entry(Command::NewFolder),
         paste,
         entry(Command::SelectAll),
         undo,
         entry(Command::Properties).separated(),
-    ])
+    ]
 }

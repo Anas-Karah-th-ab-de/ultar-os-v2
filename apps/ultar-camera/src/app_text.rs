@@ -81,7 +81,7 @@ impl Document {
 
 fn shot(frame: Frame) -> Shot {
     let Frame { w, h, rgb } = frame;
-    Shot { w, h, rgb }
+    Shot::new(w, h, rgb)
 }
 
 impl CameraApp {

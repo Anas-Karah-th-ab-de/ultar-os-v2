@@ -1,5 +1,6 @@
 //! What the writers of both formats share: the device, the errors, paths, numbers on disk.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 
 /// The partition, in whole sectors of 512 bytes: `at` and the length are multiples of 512.
@@ -80,6 +81,18 @@ pub(crate) fn filled<T: Clone>(value: T, n: usize) -> R<Vec<T>> {
     room(&mut v, n)?;
     v.resize(n, value);
     Ok(v)
+}
+
+/// What the repair of a volume knows of a cluster.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// No entry names it so far.
+    Free,
+    /// A file or folder starts with it. Another one that does is its other name: a hard stop came
+    /// between the two halves of a `rename`.
+    First,
+    /// It belongs to one.
+    Taken,
 }
 
 /// Reads `len` bytes at `at` (any alignment) through whole sectors.
@@ -178,10 +191,24 @@ pub(crate) fn flush(dev: &mut impl Dev) -> R<()> {
     }
 }
 
-/// A path split into its folders and its last name; `/a/b` and `a/b` alike. The root itself,
-/// an empty name, `.` and `..` are refused.
+/// The names of a path; `/a/b` and `a/b` alike.
+fn parts(path: &str) -> impl Iterator<Item = &str> {
+    path.split('/').filter(|p| !p.is_empty())
+}
+
+/// What follows `root` in `path`, when that lies there (empty) or below.
+pub(crate) fn below(path: &str, root: &str) -> Option<String> {
+    let mut rest = parts(path);
+    for name in parts(root) {
+        rest.next().filter(|p| crate::name::same(p, name))?;
+    }
+    Some(rest.collect::<Vec<_>>().join("/"))
+}
+
+/// A path split into its folders and its last name. The root itself, an empty name, `.` and `..`
+/// are refused.
 pub(crate) fn split(path: &str) -> R<(Vec<&str>, &str)> {
-    let mut parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let mut parts: Vec<&str> = parts(path).collect();
     let name = parts.pop().ok_or(Error::BadName)?;
     if parts.iter().chain([&name]).any(|p| *p == "." || *p == "..") {
         return Err(Error::BadName);

@@ -159,7 +159,7 @@ fn a_window_of_the_toolkit_follows_the_accessibility_settings() {
         }
     });
     let mut displayd = Peer::hello_as(&mut comp, UID_DISPLAYD);
-    let mut until = |comp: &mut Compositor, wanted| {
+    let until = |comp: &mut Compositor, wanted| {
         for _ in 0..500 {
             comp.dispatch(Some(Duration::from_millis(10))).unwrap();
             if told.try_iter().last() == Some(wanted) {

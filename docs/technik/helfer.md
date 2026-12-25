@@ -1,6 +1,6 @@
 # Helfer und lokale KI
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler des Helfers, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler des Helfers, Sicherheitsprüfer
 
 ## Zweck
 
@@ -65,7 +65,8 @@ ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert und protokol
 
 | Schritt | Was geschieht | Code |
 |---|---|---|
-| Zeilen finden | Ein Modell zeigt, wo Text steht. Jede Zeile wird gelesen, wie sie liegt: schräg, auf der Seite, auf dem Kopf | `find.rs`, `lay.rs` |
+| Zeilen finden | Ein Modell zeigt, wo Text steht. Jede Zeile wird gelesen, wie sie liegt: schräg, auf der Seite, auf dem Kopf. Höchstens 400 Stellen je Bild, die größten | `find.rs`, `lay.rs` |
+| Drehen | Umgedreht wird eine Seite nur, wenn mindestens zwölf Buchstaben und Ziffern von der anderen Seite viel sicherer zu lesen sind (`13:57` allein gibt von dort `LS:EL`). Ein Bild vom Bildschirm (`Read::screen`: der eigene, ein Bildschirmfoto nach seinem Namen) wird nie gedreht | `lib.rs`, `ultar_textscan::shot` |
 | Lesen | Jede Zeile wird dicht an ihrer Schrift ausgeschnitten, sonst fallen dünne Buchstaben zusammen. Ein Modell liest Arabisch, eines lateinische Zeilen mit ß und Akzenten (PP-OCRv5, Herkunft in `ocr/README.md`) | `ink.rs`, `read.rs` |
 | Zahlen in arabischen Zeilen | Jede Zahl wird ausgeschnitten und von beiden Modellen noch einmal gelesen, die Wörter daneben ohne sie. Welche Zeichen und Nullen zwischen arabisch-indischen Ziffern stehen, zeigt die Form der Tinte; passt die Zahl nicht dazu, wird Ziffer für Ziffer gelesen. Die Ziffern bleiben, wie sie dastehen | `gaps.rs`, `cut.rs`, `numbers.rs`, `signs.rs` |
 | Antwort | je Zeile Text, Ort, Drehung, Sicherheit und der Platz jedes Zeichens | `ultar_bus::messages::ocr` |
@@ -101,8 +102,14 @@ Ein Modellpaket ist ein signiertes Manifest mit geprüften Teilen und enthält n
 Helfer feste Befehle und antwortet aus dem Handbuch. Ist ein Modell da und antwortet nicht, steht unter der Handbuch-Antwort, warum.
 Was in einer eigenen Datei steht, beantwortet nie das Handbuch.
 
+Zum Antworten hat ein Modell 110 Sekunden, gezählt vom ersten Wort an. Laden und das Einlesen der Frage samt der rund 4000 Token Regeln
+haben ihre eigene Grenze, zusammen 300 Sekunden: Ohne Grafikeinheit braucht allein das Einlesen nach einem Start länger als die Denkzeit
+(`ultar-llm-bus` `until.rs`). Danach bleiben die Regeln eingelesen, bis das Modell nach einer halben Stunde Ruhe entladen wird.
+
 Kleine Modelle drehen sich manchmal im Kreis. Fragen sie zweimal dasselbe, ist das Ergebnis die Antwort – außer nach einem
 gescheiterten Schritt (Nachsehen ist kein Tun) und nie bei einer Liste von Werkzeugen: dann sagt das Modell, wie weit es kam (`planner.rs`).
+Was ein Werkzeug nur dem Modell sagt, steht nie in der Antwort; aus dem Handbuch bleibt dann die kurze Antwort (`plain.rs`). „Merk dir: …“
+notiert der Helfer ohne das Modell, Wort für Wort (`minimal.rs`). „Kein Update“ sagt er nur, wenn vorher jemand nachgesehen hat.
 
 ### Welches Modell
 

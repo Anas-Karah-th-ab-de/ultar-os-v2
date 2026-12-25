@@ -50,6 +50,8 @@ pub const GERMAN_TELLS: &[&str] = &[
     "den", "dem", "des", "einen", "sind", "sie", "ihr", "ihre", "haben", "habe", "wurde", "wird",
     "oder", "zu", "von", "im", "jetzt", "noch", "ab", "aus", "wieder", "bitte", "mach", "schalte",
     "zeig", "zeige", "stelle", "alle", "viel", "welche", "welches", "welcher", "gibt", "heute",
+    "starte", "schreib", "schreibe", "schick", "schicke", "sende", "merk", "merke", "suche",
+    "spiel", "spiele", "beende", "drucke", "kopiere", "vergiss", "wann", "wer",
 ];
 
 /// More words only English has, as they stand in short commands and in answers.

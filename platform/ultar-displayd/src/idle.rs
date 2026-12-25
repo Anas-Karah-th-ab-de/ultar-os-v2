@@ -1,9 +1,9 @@
 //! What the settings say about time and windows, as the compositor is told it: when an
 //! untouched device dims, goes dark and is locked (`power.screen_dim_after`,
 //! `power.screen_off_after`, `privacy.lock.after` → `Request::ConfigureIdle`), how windows and
-//! workspaces behave (`windows.*`, `workspaces.*` → `Request::ConfigureWindows`) and whether a
-//! resting pointer clicks (`accessibility.dwell_click` → `Request::ConfigureDwell`). A change
-//! in Settings takes effect at once.
+//! workspaces behave (`windows.*`, `workspaces.*`, [`REMEMBER_DISPLAYS`] →
+//! `Request::ConfigureWindows`) and whether a resting pointer clicks (`accessibility.dwell_click`
+//! → `Request::ConfigureDwell`). A change in Settings takes effect at once.
 
 use ultar_bus::messages::settings::SettingValue;
 use ultar_surface::proto::{IdleTimes, Request, WindowRules, MAX_IDLE_S, MAX_WORKSPACES};
@@ -15,7 +15,7 @@ pub const DIM_AFTER: &str = "power.screen_dim_after";
 /// Setting: seconds without input before the session is locked.
 pub const LOCK_AFTER: &str = "privacy.lock.after";
 /// The settings panels that hold them (read when the compositor comes).
-pub const PANELS: [&str; 3] = ["power", "windows", "privacy"];
+pub const PANELS: [&str; 4] = ["power", "windows", "privacy", "display"];
 /// Setting: a window dragged to an edge of the screen docks there.
 pub const EDGE_SNAP: &str = "windows.edge_snap";
 /// Setting: after docking a window the other half is offered to the other windows.
@@ -32,6 +32,8 @@ pub const WORKSPACES_MODE: &str = "workspaces.mode";
 pub const WORKSPACES_COUNT: &str = "workspaces.count";
 /// Setting: windows on other displays stay when the workspace changes.
 pub const PRIMARY_ONLY: &str = "workspaces.primary_display_only";
+/// Setting: the windows of a display go back to it when it comes again.
+pub const REMEMBER_DISPLAYS: &str = "display.remember_window_positions";
 /// Setting: the pointer clicks when it rests.
 pub const DWELL: &str = "accessibility.dwell_click";
 /// How long it rests, in milliseconds.
@@ -92,6 +94,7 @@ impl IdleSettings {
             (HOT_CORNER, SettingValue::Flag(on)) => rules.hot_corner = *on,
             (CYCLE_HERE, SettingValue::Flag(on)) => rules.cycle_here = *on,
             (PRIMARY_ONLY, SettingValue::Flag(on)) => rules.primary_only = *on,
+            (REMEMBER_DISPLAYS, SettingValue::Flag(on)) => rules.remember_displays = *on,
             (FOCUS_MODE, SettingValue::Text(mode)) => rules.focus_follows = mode == "pointer",
             (WORKSPACES_MODE, SettingValue::Text(mode)) => self.fixed = mode == "fixed",
             (WORKSPACES_COUNT, SettingValue::Integer(n)) => {
@@ -170,6 +173,7 @@ mod tests {
             idle.on_changed(key, &Flag(true));
         }
         idle.on_changed(PRIMARY_ONLY, &Flag(false));
+        idle.on_changed(REMEMBER_DISPLAYS, &Flag(false));
         want = WindowRules {
             edge_snap: false,
             snap_suggest: false,
@@ -178,6 +182,7 @@ mod tests {
             cycle_here: true,
             workspaces: 4,
             primary_only: false,
+            remember_displays: false,
         };
         assert_eq!(rules(&idle), want);
         idle.on_changed(WORKSPACES_COUNT, &Integer(99));

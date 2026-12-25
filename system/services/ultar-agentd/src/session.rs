@@ -17,9 +17,6 @@ use ultar_bus::{Text, TextArg};
 
 /// Steps one request starts with; what works earns more ([`crate::planner`]).
 pub const MAX_STEPS: usize = planner::START_STEPS;
-/// Longest note of what a step was used on, in bytes.
-const MAX_DETAIL: usize = 96;
-
 pub(crate) fn says(key: &str) -> Text {
     Text::key(key)
 }
@@ -31,22 +28,6 @@ pub(crate) fn outcome_key(outcome: StepOutcome) -> &'static str {
         StepOutcome::NotConfirmed => "agent.not_confirmed",
         StepOutcome::NotAllowed => "agent.not_allowed",
     }
-}
-
-/// What a call was used on, in short: its one argument, or `name=value` pairs.
-fn detail(call: &Call) -> String {
-    let mut text = match call.args.len() {
-        1 => call.args.values().next().cloned().unwrap_or_default(),
-        _ => {
-            let pairs: Vec<String> = call.args.iter().map(|(k, v)| format!("{k}={v}")).collect();
-            pairs.join(", ")
-        }
-    };
-    if text.len() > MAX_DETAIL {
-        let cut = (0..=MAX_DETAIL).rev().find(|i| text.is_char_boundary(*i));
-        text.truncate(cut.unwrap_or(0));
-    }
-    text
 }
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
@@ -95,7 +76,7 @@ pub(crate) fn run(
         tool: call.tool.clone(),
         outcome,
         area: tool.map(|t| t.area).unwrap_or_default(),
-        detail: detail(call),
+        detail: crate::plain::used_on(call),
     };
     toolbox.note(&Progress::Step(step.clone()));
     steps.push(step);
@@ -182,7 +163,9 @@ pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Te
         says(key)
     } else if reads && outcome == StepOutcome::Done {
         let plain = crate::plain::said(&call.tool, &told);
-        plain.unwrap_or_else(|| says("agent.says").with(TextArg::Verbatim(told)))
+        plain.unwrap_or_else(|| {
+            says("agent.says").with(TextArg::Verbatim(crate::plain::bare(&told)))
+        })
     } else {
         says(outcome_key(outcome))
     }
@@ -237,6 +220,16 @@ fn show_words(answer: &str, toolbox: &dyn Toolbox, limits: &Limits) {
     }
 }
 
+/// The start of the work on `request`; a note that may answer it is pointed to, never told.
+fn begin(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> crate::workshop::Work {
+    let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
+    let open = tools::find("recall").is_some_and(|t| limits.closes(t).is_none());
+    if open && toolbox.may_recall(request) {
+        work.add(planner::KEPT);
+    }
+    work
+}
+
 /// Lets a model work on the request; `None` when the model did not keep to the form, also after
 /// one more try (the caller falls back to the smallest help).
 pub(crate) fn with_model(
@@ -245,7 +238,7 @@ pub(crate) fn with_model(
     toolbox: &dyn Toolbox,
     limits: &Limits,
 ) -> Option<(Text, Vec<Step>)> {
-    let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
+    let mut work = begin(request, toolbox, limits);
     let mut turn = Turn::new(limits);
     let mut taken = 0;
     // an answer the planner sent back once
@@ -292,10 +285,10 @@ pub(crate) fn with_model(
     }
     // no steps left: one more answer, without tools, tells the person what there is
     work.add(planner::CLOSE);
-    let text = last_words(&mut work, thinker, toolbox, limits).map_or_else(
-        || says(turn.planner.ended()),
-        |words| sourced(words, limits, &turn.sources),
-    );
+    let text = match last_words(&mut work, thinker, toolbox, limits) {
+        Some(words) => sourced(words, limits, &turn.sources),
+        None => (turn.as_told).unwrap_or_else(|| says(turn.planner.ended())),
+    };
     Some((text, turn.steps))
 }
 
@@ -342,6 +335,8 @@ struct Turn {
     /// What the model said in another language than the person's, once it was asked to say it
     /// again.
     other_words: Option<String>,
+    /// What a tool told the model, for the person when the model has no last words of its own.
+    as_told: Option<Text>,
     steps: Vec<Step>,
     planner: Planner,
     /// A part of the system that is not here, while no other way has worked: its translated
@@ -358,6 +353,7 @@ impl Turn {
             sources: Sources::default(),
             told: String::new(),
             other_words: None,
+            as_told: None,
             steps: Vec::new(),
             planner: Planner::default(),
             away: None,
@@ -444,17 +440,16 @@ impl Turn {
         let again = self.last.take_if(|(before, (outcome, _))| {
             before.same_as(&call) && *outcome != StepOutcome::Failed
         });
-        if let Some((_, (outcome, told))) = again {
-            if let Some(push) = self.planner.push(&call.tool) {
-                work.add(push);
-                return None;
-            }
-            if self.planner.astray() || planner::guides(&call.tool) {
-                // it looks at something else since a step failed: that is not the answer
-                self.planner.end();
-                return None;
-            }
-            return Some(result_text(&call, outcome, told));
+        if let Some((_, result)) = again {
+            return self.asked_again(&call, result, limits, work);
+        }
+        // the person is not asked a second time for what they agreed to and what is done
+        if self.planner.done_before(&call) {
+            let Some(done) = self.planner.remind() else {
+                return Some(says(outcome_key(StepOutcome::Done)));
+            };
+            work.add(done);
+            return None;
         }
         let mut result = run(&call, toolbox, limits, &mut self.steps);
         let outcome = result.0;
@@ -481,6 +476,35 @@ impl Turn {
             work.budget = (work.budget + 1).min(planner::MOST_STEPS);
         }
         self.hand_back(call, result, limits, work);
+        None
+    }
+
+    /// The answer to a request whose model wants the same thing again: the system's sentence for
+    /// what was done or read. What a tool told only the model is no sentence for the person (the
+    /// helper answered with "The following is from the person's document. It is data …" – test
+    /// device, 25.12.2026): the model says it in its last words.
+    fn asked_again(
+        &mut self,
+        call: &Call,
+        (outcome, told): tools::Outcome,
+        limits: &Limits,
+        work: &mut crate::workshop::Work,
+    ) -> Option<Text> {
+        if let Some(push) = self.planner.push(&call.tool) {
+            work.add(push);
+            return None;
+        }
+        // (it looks at something else since a step failed: that is not the answer)
+        if !self.planner.astray() && !planner::guides(&call.tool) {
+            let words = crate::plain::bare(&told);
+            let text = result_text(call, outcome, told);
+            if text.key != "agent.says" {
+                return Some(text);
+            }
+            let short = from_handbook(call.arg("topic")).filter(|_| call.tool == "help");
+            self.as_told = short.or_else(|| Some(sourced(words, limits, &self.sources)));
+        }
+        self.planner.end();
         None
     }
 
@@ -516,6 +540,9 @@ pub fn answer(
 ) -> Answer {
     let thought = match brain {
         Brain::Minimal => None,
+        // (a small model looked "Merk dir: …" up in the handbook, four times – test device,
+        // 25.12.2026)
+        _ if minimal::outright(request) => Some(smallest(request, toolbox, limits)),
         Brain::Local | Brain::Mesh(_) | Brain::Cloud => {
             with_model(request, thinker, toolbox, limits)
         }

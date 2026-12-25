@@ -25,6 +25,8 @@ ultar-bus = { path = "../../system/core/ultar-bus" }
 # restic – any computer can read it with the passphrase (Apache-2.0 OR MIT).
 rustic_core = { version = "=0.14.0", default-features = false }
 bytes = "1"
+# How many threads that library may use (it has a pack in memory for each).
+rayon = "1"
 bytesize = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

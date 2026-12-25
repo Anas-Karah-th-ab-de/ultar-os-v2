@@ -254,22 +254,24 @@ pub(super) fn unrar(
     let mut run = Run::start(archive, set, true, password)?;
     loop {
         let frame = run.next(&mut || unpack.cancelled())?;
-        let (kind, packed, name) = match frame {
+        let (kind, packed, written, name) = match frame {
             Frame::Done => return Ok(()),
             Frame::Fail(why) => return Err(error_of(why)),
             Frame::Entry {
-                kind, packed, name, ..
-            } => (kind, packed, name),
+                kind,
+                packed,
+                written,
+                name,
+                ..
+            } => (kind, packed, written, name),
             // data or an end outside a file: a broken program
             _ => return Err(FsError::BadRecord),
         };
         unpack.entry()?;
         unpack.read_more(packed);
+        let date = super::dates::of_rar(written);
         match kind {
-            Kind::Folder => note(
-                parts_of(&name).and_then(|p| unpack.folder(&p).map(|_| ())),
-                failed,
-            )?,
+            Kind::Folder => note(parts_of(&name).and_then(|p| unpack.made(&p, date)), failed)?,
             Kind::Link | Kind::Locked => failed.push(FsError::Link),
             Kind::File => {
                 let mut data = Data {
@@ -279,7 +281,7 @@ pub(super) fn unrar(
                     ended: false,
                     failed: None,
                 };
-                let one = parts_of(&name).and_then(|parts| unpack.file(&parts, &mut data));
+                let one = parts_of(&name).and_then(|parts| unpack.file(&parts, date, &mut data));
                 // a stop of the program inside a file ends the archive
                 if let Some(e) = data.failed {
                     failed.push(e);

@@ -1,6 +1,6 @@
 # Oberfläche
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler und Gestalter von Oberflächen
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler und Gestalter von Oberflächen
 
 ## Zweck
 
@@ -78,12 +78,19 @@ für sich verbirgt; was man dort öffnet, geht auf demselben Bildschirm auf. Sym
 Das Farbprofil gilt je Bildschirm; „Farbverwaltung“ aus (`colour.management`) schaltet alle ab. Geprüft am 25.12.2026 unter Linux
 (`ultar-desktop/tests/e2e_displays.rs`) und in QEMU/KVM mit zwei Bildschirmen (Tor „APPS-FUNKTION (huelle)“), am Gerät offen.
 
+Ein Fenster geht mit dem Bildschirm mit, auf dem es steht. Fällt der weg (abgezogen, aus, gespiegelt), kommt es auf den Hauptbildschirm
+und kehrt zurück, sobald derselbe Bildschirm wieder da ist, auch angedockt oder maximiert; was die Person inzwischen bewegt hat, bleibt.
+Aus: „Fensterpositionen je Bildschirm merken“ (`display.remember_window_positions`). Erkannt wird er an Kennung und Anschluss oder an
+seiner Seriennummer (`ultar-compositor`, `state/homes.rs`, `tests/homes.rs`; Linux, 25.12.2026, am Gerät offen).
+
 ## Zwischenablage und Fenstermenü
 
 - **Verlauf (Super+V):** die letzten 25 Texte und Bilder, höchstens 16 MB, nur im Speicher der Hülle der Person im Vordergrund; mit ihr
   ist er weg. Nur ein angehefteter Text (höchstens 10) übersteht einen Neustart. Ein vertraulich kopierter Text (Kennwortfeld,
   Tresor) kommt nie hinein, bei Sperre wird nichts gelesen oder eingefügt. Das Recht dazu heißt `ui.clipboard-history`; die Hülle
   schickt den gewählten Eintrag mit `ClipboardPaste` an das Fenster, das die Tasten hat. Aus: `privacy.clipboard_history`.
+- **Die App ist zu, das Kopierte bleibt:** endet das Programm, aus dem zuletzt kopiert wurde, bietet die Hülle ihren Eintrag weiter an.
+  Ein vertraulich kopierter Text geht mit seinem Programm; ist der Verlauf aus, geht alles mit ihm.
 - **Fenstermenü (Alt+Leertaste, Rechtsklick auf die Titelleiste):** verschieben und Größe ändern mit den Pfeiltasten, immer oben,
   anordnen, anderer Arbeitsbereich oder Bildschirm, schließen.
 - **Andocken an eine Hälfte (Super+Pfeil, an den Rand ziehen):** ist die andere Hälfte frei, stehen in ihrer Mitte die übrigen Fenster
@@ -126,6 +133,9 @@ Die volle Browser-Engine hat ihre eigenen Schriften und findet Noto Color Emoji 
 
 Fremde Namen (Dateien, Titel, Geräte) stehen in jedem Text für sich (`text::isolate`). Zeichen, die die Schreibrichtung umkehren, fallen
 dabei weg: `Bild…gpj.exe` liest sich sonst wie `Bildexe.jpg`, in der Liste wie in jeder Rückfrage.
+Unsichtbare Marken (U+200E, U+200F, U+061C) bleiben in übersetzten Texten, vertauschen in einem Dateinamen aber dessen Teile
+(`exe.Bild.jpg` ist ein Programm). Darum zeigen „Dateien“, seine Rückfragen, die Dateiauswahl, die Arbeitsfläche, die Frage nach einer
+Datei von einem anderen Gerät und die Downloads des Browsers sie als � (`Label::name`, `text::plain_name`), ebenso Zeilenenden.
 
 ## Bekannte Lücken
 

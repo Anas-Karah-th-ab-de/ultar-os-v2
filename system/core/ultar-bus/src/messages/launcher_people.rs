@@ -29,8 +29,9 @@ pub const PEOPLE_METHOD: &str = "people";
 /// the person who used the device last).
 pub const ERROR_NOBODY: u32 = 17;
 /// How long a caller waits for [`PersonEnd`] and [`PersonFront`]: every app has its time to
-/// save, then the time until its cell is ended by force.
-pub const PERSON_CALL_SECONDS: u64 = 30;
+/// save – a minute, while it brings a file back to the person –, then the time until its cell is
+/// ended by force.
+pub const PERSON_CALL_SECONDS: u64 = 90;
 
 /// `launcher.person_front` – `user` signed in: their files and app data are put in place (those
 /// of the person before are put away first), then apps start again. The apps of the person
