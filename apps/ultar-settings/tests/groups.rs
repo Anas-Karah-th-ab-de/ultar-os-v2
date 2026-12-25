@@ -10,7 +10,7 @@ use groups_world::*;
 // the wide window of the groups world, not the one of the click tests in `common`
 use groups_world::wide;
 use ultar_bus::messages::account_local::UserKind;
-use ultar_bus::messages::settings::{ItemKind, SettingValue};
+use ultar_bus::messages::settings::{ItemInfo, ItemKind, SettingValue};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::areas::{index_of, PageKind, AREAS, GROUPS};
@@ -331,6 +331,47 @@ fn apps_storage_and_updates_show_their_services() {
         app.state.dialog.as_ref().map(|d| d.purpose),
         Some(DialogPurpose::FirmwareUsb)
     );
+}
+
+#[test]
+fn the_time_window_for_updates_names_the_time_zone() {
+    let world = world();
+    let typed = |key: &str, value: &str| {
+        let format = "time".into();
+        row(
+            key,
+            ItemKind::Text { format },
+            SettingValue::Text(value.into()),
+        )
+    };
+    let put = |id: &str, items: Vec<ItemInfo>| {
+        let mut w = world.borrow_mut();
+        let panels = w.panels.as_mut().expect("panels");
+        panels.retain(|p| p.id != id);
+        panels.push(panel(id, items));
+    };
+    put(
+        "updates",
+        vec![
+            typed("updates.window.from", "02:00"),
+            typed("updates.window.until", "05:00"),
+        ],
+    );
+    let said = |what: &str| format!("{what} of the time for installing in local time (HH:MM)");
+    let lines = |lang| {
+        let shown = texts(&mut wide(&world, lang, "updates"));
+        let here = shown.into_iter().filter(|t| t.contains("Europe/Berlin"));
+        here.collect::<Vec<String>>()
+    };
+    let shown = texts(&mut wide(&world, Lang::En, "updates"));
+    assert!(shown.contains(&said("Start")), "no zone is set: {shown:?}");
+    put(
+        "date_time",
+        vec![typed("datetime.timezone.name", "Europe/Berlin")],
+    );
+    let named = ["Start", "End"].map(|what| said(what) + " · Europe/Berlin");
+    assert_eq!(lines(Lang::En), named);
+    assert_eq!(lines(Lang::Ar).len(), 2);
 }
 
 #[test]

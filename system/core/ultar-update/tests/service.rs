@@ -208,6 +208,10 @@ fn policy_is_validated_and_stored() {
             ..policy.clone()
         },
         PolicyMessage {
+            zone: "/etc/localtime".into(),
+            ..policy.clone()
+        },
+        PolicyMessage {
             rate_limit_kib: u32::MAX,
             ..policy.clone()
         },
@@ -263,6 +267,27 @@ fn automatic_updates_follow_policy_network_and_window() {
     assert_eq!(rig.device.images(Slot::B), new.payloads);
     assert_eq!(rig.device.boot.table().unwrap().last_booted, Some(Slot::A));
     rig.core.tick().unwrap(); // nothing more to do while waiting for the restart
+    assert_eq!(
+        rig.core.status().unwrap().progress.phase,
+        Phase::RebootRequired
+    );
+}
+
+#[test]
+fn the_window_goes_by_the_clock_of_the_device() {
+    let rig = rig();
+    rig.publish(&release((0, 7, 1), 2));
+    rig.core.network(NET, false).unwrap();
+    // it begins in three hours by UTC: now, by the clock of Damascus
+    let minute = |of: u64| ((of / 60) % 1440) as u16;
+    let mut policy = rig.core.policy();
+    policy.window = Some((minute(NOW + 3 * 3600), minute(NOW + 4 * 3600)));
+    rig.core.set_policy(ADMIN, &policy).unwrap();
+    rig.core.tick().unwrap();
+    assert!(rig.device.slot_b_untouched());
+    policy.zone = "Asia/Damascus".into();
+    rig.core.set_policy(ADMIN, &policy).unwrap();
+    rig.core.tick().unwrap();
     assert_eq!(
         rig.core.status().unwrap().progress.phase,
         Phase::RebootRequired

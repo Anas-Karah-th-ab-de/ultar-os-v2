@@ -12,8 +12,8 @@ use ultar_store::settings::AppUpdateSettings;
 pub(crate) fn auto_apps(bus: &Client, admin: &Client, run: &Run) -> Result<(), String> {
     let store = Follower::connect(run, "the Store", "store")?;
     let mut s = AppUpdateSettings::default();
-    // 03:00 UTC on a fixed day: inside the default 02:00–05:00 window.
-    let now = 86_400 * 3 + 3 * 3600;
+    // 03:00 in Damascus (the default zone) on a fixed day: inside the default 02:00–05:00 window.
+    let now = 86_400 * 3;
     if !s.allowed_now(now, Some(false)) {
         return Err("by default automatic app updates run in the window".into());
     }

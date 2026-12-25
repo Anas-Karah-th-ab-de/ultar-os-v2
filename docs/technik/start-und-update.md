@@ -45,6 +45,21 @@ aktualisieren“ an (`updates.auto_system`, ab Werk), sucht, lädt und schreibt 
 Einstellung nennt die Weltzeit nicht, OFFEN-PLAN 2.24), und nie über getaktete Verbindungen, solange das nicht erlaubt ist. Neu gestartet wird nur
 mit der Person. In der Version 0.9.9 lief das nie (N-127). Beleg: Linux, 24.12.2026 (`ultar-update/tests/quiet.rs`); am Gerät offen.
 
+## Wann das Gerät von selbst sucht
+
+Von selbst sucht, lädt und installiert das Gerät nur im **Zeitfenster**, ab Werk 02:00–05:00, und nur über ein Netz ohne Volumengrenze.
+Neu gestartet wird nie von selbst. Das Fenster gilt in der Ortszeit des Geräts, also nach der Zeitzone der Einstellungen
+(`datetime.timezone.name`): für das System (`ultar-updated`) wie für die Apps (Store). Beide rechnen mit `ultar_i18n::daily`; die Seite
+„Updates“ und `uupdate policy` nennen die Zone.
+
+| Zeitumstellung | Fenster an diesem Tag (Beispiel Berlin) |
+|---|---|
+| Eine Stunde fehlt | 02:00–05:00 beginnt um 03:00. Läge es ganz in der fehlenden Stunde, beginnt es mit der Umstellung und dauert so lange wie sonst |
+| Eine Stunde kommt doppelt | 02:00–05:00 beginnt beim ersten 02:00 und dauert vier Stunden; 02:10–02:50 gilt nur beim ersten Mal |
+
+`ultar-updated` schläft zwischen zwei Läufen bis zu einer Stunde. Ist das Fenster, auch durch die Umstellung, kürzer, bleibt er dafür wach.
+Die Zone liegt neben der Regel in der Datei `policy.zone`: So liest die vorige Fassung nach einem Rückfall die Regel weiter.
+
 ## Eigene Secure-Boot-Schlüssel eintragen
 
 1. Schlüssel erzeugen: `tools/secureboot/sb.sh` (PK, KEK, db). PK und KEK bleiben offline.
@@ -77,6 +92,7 @@ Update-Bündel tragen noch denselben Online-Schlüssel (OFFEN-PLAN 7.34).
 ## Prüfen
 
 ```bash
+cargo test -p ultar-i18n daily        # Zeitfenster in Ortszeit, beide Umstellungen
 tools/kern-test/ab-test.sh            # Update, Rückfall, Rettung
 tools/kern-test/secureboot.sh         # Secure Boot und TPM in QEMU
 tools/kern-test/seal-e2e.sh           # Datenschlüssel im TPM
