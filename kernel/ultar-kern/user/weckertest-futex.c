@@ -1,6 +1,8 @@
-/* weckertest, part 3: one call that changes a second word and wakes who waits on either (FUTEX_WAKE_OP). Qt 6 gives its
- * semaphores back this way; who takes several at once waits on the second word, was never woken, and the program stood
- * still while it painted its window (OFFEN-PLAN 2.19, 25.12.2026). */
+/* weckertest, part 3: waiting on a word (futex) as the C libraries and the runtimes of foreign programs use it.
+ * One call that changes a second word and wakes who waits on either (FUTEX_WAKE_OP): Qt 6 gives its semaphores back this
+ * way; who takes several at once waits on the second word, was never woken, and the program stood still while it painted
+ * its window (OFFEN-PLAN 2.19, 25.12.2026). Then: waits that are not over early, waits for one of several things, and
+ * waiters who are handed on to another word. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <limits.h>
@@ -13,18 +15,24 @@
 #include <time.h>
 #include <unistd.h>
 
+#define SECOND 1000000000L
+
 static _Alignas(8) uint32_t half[2]; /* the two halves of a semaphore's counter */
+
+static long futex(uint32_t *w, int op, uint32_t v, const void *t, uint32_t *second, uint32_t last) {
+    return syscall(SYS_futex, w, op, v, t, second, last);
+}
 
 /* wakes up to one who waits on the first half; the second one as `op` says */
 static long wake_op(uint32_t *second, uint32_t op) {
-    return syscall(SYS_futex, &half[0], FUTEX_WAKE_OP | FUTEX_PRIVATE_FLAG, 1, (void *)(long)INT_MAX, second, op);
+    return futex(&half[0], FUTEX_WAKE_OP | FUTEX_PRIVATE_FLAG, 1, (void *)(long)INT_MAX, second, op);
 }
 
 /* waits on a word as it is now, one second at most: whether it was woken */
 static void *waiter(void *word) {
     struct timespec one = {1, 0};
     uint32_t *w = word;
-    return (void *)(long)(syscall(SYS_futex, w, FUTEX_WAIT | FUTEX_PRIVATE_FLAG, *w, &one, NULL, 0) == 0);
+    return (void *)(long)(futex(w, FUTEX_WAIT | FUTEX_PRIVATE_FLAG, *w, &one, NULL, 0) == 0);
 }
 
 /* one who waits on each half, then the call: who woke (1 the first half, 2 the second), and what the call said */
@@ -38,21 +46,21 @@ static int woke(uint32_t op, long *said) {
     return (r[0] != NULL) | (r[1] != NULL) << 1;
 }
 
-/* the same between two processes, in memory both have: the child waits on the second word */
+/* the same between two processes, each half in memory both have: the child waits on the second one */
 static int woke_in_another_process(void) {
     struct timespec one = {1, 0};
     uint32_t *w = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     pid_t c = fork();
-    if (c == 0) _exit(syscall(SYS_futex, &w[1], FUTEX_WAIT, 0, &one, NULL, 0) != 0 || w[1] != 1);
+    if (c == 0) _exit(futex(&w[1], FUTEX_WAIT, 0, &one, NULL, 0) != 0 || w[1] != 1);
     usleep(300000);
-    long n = syscall(SYS_futex, &w[0], FUTEX_WAKE_OP, 1, (void *)1L, &w[1], FUTEX_OP(FUTEX_OP_ADD, 1, FUTEX_OP_CMP_EQ, 0));
+    long n = futex(&w[0], FUTEX_WAKE_OP, 1, (void *)1L, &w[1], FUTEX_OP(FUTEX_OP_ADD, 1, FUTEX_OP_CMP_EQ, 0));
     int st = -1;
     waitpid(c, &st, 0);
     munmap(w, 4096);
     return n == 1 && st == 0;
 }
 
-void second_word(void (*check)(const char *, int)) {
+static void second_word(void (*check)(const char *, int)) {
     long said = 0;
     half[1] = 3;
     int who = woke(FUTEX_OP(FUTEX_OP_OR, 0, FUTEX_OP_CMP_NE, 0), &said);
@@ -72,4 +80,79 @@ void second_word(void (*check)(const char *, int)) {
     check("futex: ein zweites Wort, das man nicht schreiben darf, und eine unbekannte Änderung",
           r && wake_op(&half[1], 7u << 28) == -1 && errno == ENOSYS && half[1] == 7);
     munmap(fixed, 4096);
+}
+
+static long now_ns(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * SECOND + t.tv_nsec;
+}
+
+/* the most a wait of 1.7 ms ended early, in ns; `until`: with the moment it ends instead of its length */
+static long early(int until) {
+    uint32_t w = 0;
+    long most = LONG_MIN;
+    for (int i = 0; i < 20; i++) {
+        long end = now_ns() + 1700000, t = until ? end : 1700000;
+        struct timespec ts = {t / SECOND, t % SECOND};
+        int op = until ? FUTEX_WAIT_BITSET : FUTEX_WAIT;
+        long r = futex(&w, op | FUTEX_PRIVATE_FLAG, 0, &ts, NULL, FUTEX_BITSET_MATCH_ANY);
+        if (r != -1 || errno != ETIMEDOUT) return LONG_MAX;
+        long left = end - now_ns();
+        most = left > most ? left : most;
+    }
+    return most;
+}
+
+static void times(void (*check)(const char *, int)) {
+    uint32_t w = 0;
+    struct timespec bad = {0, SECOND}, none = {0, 0};
+    check("futex: eine Frist endet nie zu früh, als Dauer und als Zeitpunkt", early(0) <= 0 && early(1) <= 0);
+    int r = futex(&w, FUTEX_WAIT, 0, (void *)16L, NULL, 0) == -1 && errno == EFAULT;
+    r = r && futex(&w, FUTEX_WAIT, 0, &bad, NULL, 0) == -1 && errno == EINVAL;
+    r = r && futex(&w, FUTEX_WAIT_BITSET, 0, &none, NULL, 0) == -1 && errno == EINVAL;
+    check("futex: ein falscher Zeiger, eine falsche Zeit und ein Warten auf nichts",
+          r && futex(&w, FUTEX_WAIT, 0, &none, NULL, 0) == -1 && errno == ETIMEDOUT);
+}
+
+static uint32_t door, lock_word;
+static uint32_t came; /* one bit for each who was woken */
+
+/* waits at the door for the bit its number names, and says that it was woken */
+static void *guest(void *number) {
+    struct timespec end = {0, 0};
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    end.tv_sec += 2;
+    uint32_t bit = 1u << (long)number;
+    long r = futex(&door, FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG, 0, &end, NULL, bit);
+    if (r == 0) __atomic_or_fetch(&came, bit, __ATOMIC_SEQ_CST);
+    return NULL;
+}
+
+static uint32_t came_now(void) {
+    usleep(200000);
+    return __atomic_load_n(&came, __ATOMIC_SEQ_CST);
+}
+
+static void guests(void (*check)(const char *, int)) {
+    pthread_t t[4];
+    for (long i = 0; i < 4; i++) pthread_create(&t[i], NULL, guest, (void *)i), usleep(50000);
+    usleep(200000);
+    long n = futex(&door, FUTEX_WAKE_BITSET | FUTEX_PRIVATE_FLAG, 1, NULL, NULL, 1u << 2);
+    check("futex: geweckt wird, wer auf das Genannte wartet, nicht der Erste", n == 1 && came_now() == 1u << 2);
+    n = futex(&door, FUTEX_CMP_REQUEUE | FUTEX_PRIVATE_FLAG, 1, (void *)1L, &lock_word, 5);
+    check("futex: umgehängt wird nur, solange das Wort noch gilt", n == -1 && errno == EAGAIN && came_now() == 1u << 2);
+    n = futex(&door, FUTEX_CMP_REQUEUE | FUTEX_PRIVATE_FLAG, 1, (void *)(long)INT_MAX, &lock_word, 0);
+    int one = __builtin_popcount(came_now()) == 2;
+    check("futex: einer wird geweckt, die anderen warten am zweiten Wort weiter", n == 3 && one);
+    one = futex(&door, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, INT_MAX, NULL, NULL, 0) == 0;
+    n = futex(&lock_word, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, INT_MAX, NULL, NULL, 0);
+    check("futex: und werden dort geweckt", one && n == 2 && came_now() == 15);
+    for (int i = 0; i < 4; i++) pthread_join(t[i], NULL);
+}
+
+void words(void (*check)(const char *, int)) {
+    second_word(check);
+    times(check);
+    guests(check);
 }
