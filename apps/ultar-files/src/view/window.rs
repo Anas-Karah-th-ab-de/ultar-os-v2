@@ -11,8 +11,8 @@ use ultar_ui::text::Weight;
 use ultar_ui::tokens::{typography, ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    BarEdge, Button, ButtonVariant, Card, IconButton, Label, List, ListItem, Progress, SearchField,
-    Select, Text, TextField,
+    BarEdge, Button, ButtonVariant, Card, IconButton, Label, List, ListItem, Progress, Scroll,
+    SearchField, Select, Text, TextField,
 };
 
 /// Builds the whole window for `s` (`compact`: phone layout).
@@ -71,14 +71,15 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
         .gap(Space::S4);
     let nav = ui.add_sized(
         root,
-        Card::bar(BarEdge::End).flex(flex),
+        Card::bar(BarEdge::End).flex(Flex::column()),
         Sizing::width(SIDEBAR),
     )?;
-    let list = ui.add_sized(
-        nav,
-        List::navigation().name(Label::key("files.places")),
-        Sizing::grow(1),
-    )?;
+    // more places than the window is high (areas, devices, drives): the list scrolls
+    let places = || Label::key("files.places");
+    let scroll = Scroll::new().flex(flex).name(places());
+    let scroll = ui.add_sized(nav, scroll, Sizing::grow(1))?;
+    b.side = Some(scroll);
+    let list = ui.add(scroll, List::navigation().name(places()))?;
     let page = s.sides.over.page;
     let in_folder = page == crate::overview::Page::Folder;
     let last = s.places.len().saturating_sub(1);
