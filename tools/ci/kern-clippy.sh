@@ -34,7 +34,7 @@ fi
 
 [ $# -gt 0 ] || set -- kern lader treiber
 for t in "$@"; do case $t in kern | lader | treiber) ;; *) echo "kern-clippy.sh: no part $t (kern, lader, treiber)"; exit 2 ;; esac; done
-export ORT=${KERN_CLIPPY_ORT:-$PWD/out/kern-clippy} CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0
+export ORT=${KERN_CLIPPY_ORT:-$PWD/out/kern-clippy} CARGO_BUILD_WARNINGS=deny CARGO_INCREMENTAL=0 CARGO_TERM_COLOR=never
 unset CARGO_TARGET_DIR   # each keeps its own target folder, as its builds and tests do
 rm -rf "$ORT"; mkdir -p "$ORT"
 
