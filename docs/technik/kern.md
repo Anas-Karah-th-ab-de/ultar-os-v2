@@ -92,9 +92,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   nichts. Das endet, sobald ein Kern ab diesem Stand einmal gestartet hat. Prüfung: Tor STROMAUSFALL, `tools/fuzz/kern`.
 - **Gebrauchte Platten:** Wohin niemand geschrieben hat, stehen dort alte Bytes, und hinter den Prüfsummen von `/data` sind sie nicht
   lesbar. Der Kern liest deshalb nichts, was nie geschrieben wurde: Ein Block der Inode-Tabelle ohne benutzten Inode beginnt mit Nullen
-  (`ext4/inodes.rs`, seit 25.12.2026; davor nahm ein installiertes Gerät nach 32 768 Dateien auf `/data` keine neue mehr an). Ist bei der
-  Suche nach einem freien Platz ein Block nicht lesbar, meldet der Kern ihn einmal und nimmt die nächste Gruppe. Prüfung: Tor GEBRAUCHT,
-  `tools/fuzz/kern`.
+  (`ext4/inodes.rs`, N-157, seit 25.12.2026; davor nahm ein installiertes Gerät nach 32 768 Dateien auf `/data` keine neue mehr an). Ist
+  bei der Suche nach einem freien Platz ein Block nicht lesbar, meldet der Kern ihn einmal und nimmt die nächste Gruppe. Prüfung: Tor
+  GEBRAUCHT, `tools/fuzz/kern` (dort beginnt fast jede Schreibprüfung auf einer gebrauchten Platte).
 - `syncfs` meldet, was die Platte ablehnt (seit 25.12.2026; davor immer Erfolg). `sync` und `syncfs` speichern nicht, was in noch offenen
   Dateien steht; das tun `fsync` und `close`.
 - **Umbenennen** ändert auf ext4, FAT und exFAT nur den Eintrag, auch bei einer offenen Datei (`fs.rs`; FAT und exFAT seit 25.12.2026,
@@ -215,7 +215,6 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 168 s statt 409 s und 1 329 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
-| Auf einer schon benutzten Platte nimmt die Datenpartition nach 32 768 Dateien und Ordnern nichts Neues mehr an (N-157) | – |
 
 ## Prüfen
 
