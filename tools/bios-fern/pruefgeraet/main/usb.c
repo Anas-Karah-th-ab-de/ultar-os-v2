@@ -1,5 +1,6 @@
 // USB-Seite: Anmeldung als Tastatur und Maus (Art 0, wie die frühere Brücke), dazu eine Kamera mit MJPEG (Art 1) oder nur
-// mit unkomprimierten Bildern (Art 2). Kennung und Name bleiben, damit das Prüfgerät immer gleich zu finden ist.
+// mit unkomprimierten Bildern (Art 2). Kennung und Name bleiben, damit das Prüfgerät immer gleich zu finden ist. Die Eingabe
+// meldet sich als Starttastatur: das Firmware-Menü nimmt nur solche und bekommt dann Berichte ohne Kennzahl, also ohne Maus.
 #include "pruefgeraet.h"
 #include "esp_private/usb_phy.h"
 #include "freertos/FreeRTOS.h"
@@ -8,7 +9,7 @@
 #include "tusb.h"
 #include <string.h>
 
-enum { EP_EINGABE = 0x81, EP_KAMERA = 0x82, PAKET = 512 };
+enum { EP_LEUCHTEN = 0x01, EP_EINGABE = 0x81, EP_KAMERA = 0x82, PAKET = 512 };
 enum { SCHN_EINGABE, SCHN_STEUERUNG, SCHN_BILDER, SCHNITTSTELLEN };
 enum { KLEMME_LINSE = 1, KLEMME_USB = 2 };
 enum { TEXT_SPRACHE, TEXT_HERSTELLER, TEXT_NAME, TEXT_NUMMER, TEXT_KAMERA };
@@ -29,7 +30,7 @@ static const tusb_desc_device_t GERAET = {
 };
 
 #define FOLGE(fps) (10000000 / (fps))
-#define EINGABE_TEIL TUD_HID_DESCRIPTOR(SCHN_EINGABE, 0, HID_ITF_PROTOCOL_NONE, sizeof BERICHTE, EP_EINGABE, CFG_TUD_HID_EP_BUFSIZE, 1)
+#define EINGABE_TEIL TUD_HID_INOUT_DESCRIPTOR(SCHN_EINGABE, 0, HID_ITF_PROTOCOL_KEYBOARD, sizeof BERICHTE, EP_LEUCHTEN, EP_EINGABE, CFG_TUD_HID_EP_BUFSIZE, 1)
 // Kamera nach UVC 1.5: Steuerung mit Linse und USB-Klemme, dann die Bilder; ohne Bildstrom (0) und mit (1)
 #define KAMERA_KOPF \
   TUD_VIDEO_DESC_IAD(SCHN_STEUERUNG, 2, TEXT_KAMERA), \
@@ -73,7 +74,7 @@ uint8_t const *tud_descriptor_device_cb(void) { return (uint8_t const *)&GERAET;
 uint8_t const *tud_descriptor_configuration_cb(uint8_t nr) {
   static uint8_t ganz[TUD_CONFIG_DESC_LEN + sizeof MJPEG_TEILE + sizeof YUY2_TEILE];
   uint16_t n = TUD_CONFIG_DESC_LEN + ANMELDUNG[art].laenge;
-  const uint8_t kopf[] = {TUD_CONFIG_DESCRIPTOR(1, ANMELDUNG[art].schnittstellen, 0, n, TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 500)};
+  const uint8_t kopf[] = {TUD_CONFIG_DESCRIPTOR(1, ANMELDUNG[art].schnittstellen, 0, n, TUSB_DESC_CONFIG_ATT_SELF_POWERED | TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 500)};
   memcpy(ganz, kopf, sizeof kopf);
   memcpy(ganz + sizeof kopf, ANMELDUNG[art].teile, ANMELDUNG[art].laenge);
   return ganz;
@@ -114,6 +115,10 @@ void usb_art(int neu) {
 
 bool usb_senden(uint8_t id, const uint8_t *bericht, size_t n) {
   bool ok = false;
+  if (tud_hid_get_protocol() == HID_PROTOCOL_BOOT) {
+    if (id != ID_TASTEN) return false;
+    id = 0;
+  }
   xSemaphoreTake(eingabe_riegel, portMAX_DELAY);
   if (tud_suspended()) tud_remote_wakeup();
   for (int i = 0; i < 500 && !ok; i++) {
