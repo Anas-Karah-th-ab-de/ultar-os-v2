@@ -137,6 +137,8 @@ static int full_group(void) {
     out->done = 1;
     for (int i = 0; i < got; i++) munmap(mine[i], len[i]);
     out->after = calls();
+    /* every 64th call leaves a sample that /proc/ultar/gruppen shows: nothing of it may stay in this group */
+    for (int i = 0; i < 64; i++) epoll_wait(ep, events, 1, 0);
     return 0;
 }
 

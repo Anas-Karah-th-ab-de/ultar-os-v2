@@ -3295,7 +3295,11 @@ fn epoll_note(list: &[(i32, u32, u64)], buf: &[u8], n: u64, timeout: i64) {
     let data = u64::from_le_bytes(buf[4..12].try_into().unwrap_or([0; 8]));
     let first = list.iter().find(|x| x.2 == data).map(|x| (x.0, x.1)).unwrap_or((-1, 0));
     let kind = with(|p| fd_kind_name(p, first.0 as u64)).unwrap_or("?");
-    crate::kernspeed::epoll_sample(alloc::format!("pid {} n {n} timeout {timeout} fd {} {kind} registered {:#x} reported {ev:#x}", proc::current(), first.0, first.1));
+    // the sample stays until the next one, also when the caller has ended: the kernel's, not the caller's group's
+    // (every 64th call left 128 bytes in a group that nobody could empty, GRENZTEST 25.12.2026)
+    crate::heap::kernel(|| {
+        crate::kernspeed::epoll_sample(alloc::format!("pid {} n {n} timeout {timeout} fd {} {kind} registered {:#x} reported {ev:#x}", proc::current(), first.0, first.1))
+    });
 }
 
 /// What kind of descriptor `fd` is (diagnostics).
