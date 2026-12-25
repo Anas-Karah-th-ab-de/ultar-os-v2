@@ -1,14 +1,18 @@
-# Kamera (4.1c, 4.19, 7.10a, 9.11): als USB-Kamera dient das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet), kein Gerät von der
+# Kamera (4.1c, 4.19, 6.13, 7.10a, 9.11): als USB-Kamera dient das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet), kein Gerät von der
 # Stange. Es steckt am Gerät (in der Probe-VM durchgereicht: probe-vm.sh vm5 sitzung 6 usb) und hört über seine serielle Leitung auf `esp`.
-# Sein Testbild zeigt „ULTAR PRUEFGERAET“ und unten eine laufende Nummer.
+# Sein Testbild zeigt „ULTAR PRUEFGERAET“ und unten eine laufende Nummer. `kameratest` (cargo build -p ultar-call --example kameratest, statisch)
+# liegt in /data/geraet oder /data/ultar/entwickler-heim/geraet. Das Recht für die Kamera gibt 7.10a: einzelne Abschnitte brauchen es vorher.
 == da Kamera steckt
 anmelden
 esp J 0
 esp U 1
 pause 5
 root? kamera-voll :: ls /dev/ultar/
-root? KAMERA: ALLES OK :: /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
-== 7.10a „Immer“ geben, benutzen, zurücknehmen
+root? KAMERA: ALLES OK :: for p in /data/geraet /data/ultar/entwickler-heim/geraet; do [ -x $p/kameratest ] && exec $p/kameratest /dev/ultar/kamera; done; echo kein kameratest
+== 7.10a „Immer“ für die Kamera geben und zurücknehmen
+# (Ausgangslage: die App hat das Recht noch nicht, auch wenn der Ablauf schon einmal lief)
+esp J 0
+root uinit stop camerad; sleep 1; rm -f /data/ultar/camerad/people/*/apps; uinit start camerad; true
 app camera
 warte Immer erlauben :: 15
 foto dialog
@@ -19,12 +23,32 @@ neu
 app camera
 warte PRUEFGERAET :: 20
 fehlt Einmal erlauben
-foto ohne-frage
 neu
 app settings settings://apps
-warte Installierte Apps :: 20
-foto apps
-lies
+warte Kamera verwenden :: 20
+foto recht
+klick Kamera verwenden @690,-10
+weg Kamera verwenden :: 10
+foto zurueck
+root? ^weg$ :: grep -q "^camera$" /data/ultar/camerad/people/*/apps || echo weg
+neu
+app camera
+warte Einmal erlauben :: 15
+foto wieder-gefragt
+klick Ablehnen
+warte Die Kamera ist nicht erlaubt :: 10
+foto abgelehnt
+neu
+app camera
+warte Einmal erlauben :: 15
+klick Einmal erlauben
+warte PRUEFGERAET :: 20
+root? ^weg$ :: grep -q "^camera$" /data/ultar/camerad/people/*/apps || echo weg
+neu
+app camera
+warte Immer erlauben :: 15
+klick Immer erlauben
+warte PRUEFGERAET :: 20
 == 9.11 Foto mit Zoom und Selbstauslöser, Galerie
 esp J 0
 app camera
@@ -110,11 +134,47 @@ foto strichcode
 klick Text kopieren
 warte Kopiert :: 5
 esp J 0
+== 6.13 Der QR-Code eines zweiten Geräts: „Koppeln“ führt zur Frage in den Einstellungen, auch wenn sie schon offen sind
+# Das zweite Gerät ist das Programm „Pruefhandy“ auf demselben Rechner (docs/technik/verbund.md); seinen Code zeigt das Bild vor der Linse.
+root sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
+app settings settings://mesh
+warte Deine eigenen Geräte finden sich :: 20
+wenn Der Verbund ist aus :: klick Deine eigenen Geräte finden sich @640,-12
+warte Dieses Gerät :: 15
+fehlt Pruefhandy
+root? sieht .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh an /boot/efi/ultar/geraet
+merke verweis (settings://mesh/pair\?\S+) :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh zeigen
+esp QR {verweis}
+oeffne app:camera
+warte Leertaste oder Eingabe :: 20
+klick =Code
+warte Kopplungscode eines Geräts :: 15
+foto code
+klick =Koppeln
+warte Der gescannte QR-Code gehört zu :: 30
+da Kopple nur, wenn du dieses Gerät vor dir hast
+foto frage
+klick =Koppeln #-1
+warte Meine gekoppelten Geräte :: 20
+da Pruefhandy
+foto gekoppelt
+root? gekoppelt direkt :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh geraete
+esp J 0
+root? aus OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
+klick Pruefhandy
+warte Zurück zum Verbund
+rolle 0.58 0.6 30
+klick =Kopplung aufheben
+warte Kopplung mit diesem Gerät aufheben
+klick =Kopplung aufheben #-1
+weg Pruefhandy
+klick Deine eigenen Geräte finden sich @640,-12
+warte Der Verbund ist aus
 == 4.19 Kamera, die nur unkomprimierte Bilder liefert
 esp J 0
 esp U 2
 pause 5
-root? KAMERA: ALLES OK :: /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
+root? KAMERA: ALLES OK :: for p in /data/geraet /data/ultar/entwickler-heim/geraet; do [ -x $p/kameratest ] && exec $p/kameratest /dev/ultar/kamera; done; echo kein kameratest
 app camera
 warte selbst gebaut :: 20
 foto bild
@@ -123,3 +183,6 @@ warte Gespeichert :: 10
 root f=$(ls -t /data/ultar/areas/media-pictures/Kamera/* | head -1); ls -la $f; head -c 3 $f | od -An -tx1 | tr -d ' '
 neu
 esp U 1
+== ende Prüfgerät wie vorher: nur Tastatur und Maus
+esp J 0
+esp U 0

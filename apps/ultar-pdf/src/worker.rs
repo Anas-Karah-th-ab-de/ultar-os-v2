@@ -87,7 +87,7 @@ pub enum Cmd {
 }
 
 pub enum Evt {
-    Opened(Result<Opened, Failure>),
+    Opened(Result<Box<Opened>, Failure>),
     Rendered {
         page: usize,
         scale: f32,
@@ -187,7 +187,7 @@ pub fn run(source: Source, password: Option<String>, rx: Receiver<Cmd>, tx: Send
         outline,
         marks,
     };
-    if tx.send(Evt::Opened(Ok(opened))).is_err() {
+    if tx.send(Evt::Opened(Ok(Box::new(opened)))).is_err() {
         return;
     }
     Worker {

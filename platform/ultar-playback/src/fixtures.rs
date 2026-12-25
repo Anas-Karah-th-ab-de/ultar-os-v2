@@ -269,3 +269,52 @@ pub fn mkv_file() -> Vec<u8> {
 pub fn mkv_file_with_pictures() -> Vec<u8> {
     include_bytes!("testdata/pictures.mkv").to_vec()
 }
+
+/// Two seconds of red, 64×48 points that are shown 16:9 as on a DVD (`ffmpeg`, x264): an MP4 file
+/// whose stream says so, and a Matroska file that says it itself over a stream of square points.
+pub fn wide_files() -> [(&'static str, Vec<u8>); 2] {
+    [
+        ("wide.mp4", include_bytes!("testdata/wide.mp4").to_vec()),
+        ("wide.mkv", include_bytes!("testdata/wide.mkv").to_vec()),
+    ]
+}
+
+/// Two pictures of the four [`SQUARES`], two above and two below (`ffmpeg` from RGB, x264). Three
+/// films say how their colours were made into numbers; two do not: a small one, and one as large
+/// as new films are.
+pub fn coloured_files() -> [(&'static str, Vec<u8>); 5] {
+    [
+        (
+            "colours.mp4",
+            include_bytes!("testdata/colours.mp4").to_vec(),
+        ),
+        (
+            "colours-709.mp4",
+            include_bytes!("testdata/colours-709.mp4").to_vec(),
+        ),
+        (
+            "colours-full.mp4",
+            include_bytes!("testdata/colours-full.mp4").to_vec(),
+        ),
+        (
+            "colours-2020.mp4",
+            include_bytes!("testdata/colours-2020.mp4").to_vec(),
+        ),
+        (
+            "colours-hd.mp4",
+            include_bytes!("testdata/colours-hd.mp4").to_vec(),
+        ),
+    ]
+}
+
+/// The colours of the four squares (red, green, blue).
+pub const SQUARES: [[u8; 3]; 4] = [[200, 60, 40], [40, 180, 90], [50, 70, 210], [230, 210, 60]];
+
+/// `colours.mp4` as a phone held upright records it (`ffmpeg -display_rotation -90`): the file
+/// says that its pictures are to be turned once with the clock. As MP4 and as Matroska file.
+pub fn turned_files() -> [(&'static str, Vec<u8>); 2] {
+    [
+        ("turned.mp4", include_bytes!("testdata/turned.mp4").to_vec()),
+        ("turned.mkv", include_bytes!("testdata/turned.mkv").to_vec()),
+    ]
+}

@@ -139,11 +139,13 @@ def edged(s, x0, x1, y, ground=None):
 
 
 def place_of(found, phrase):
-    """The centre of `phrase` among those words, or None."""
+    """The centre of `phrase` among those words, or None. Tesseract leaves out a space now and then (“Allowonce”, CI
+    25.12.2026): the same letters in fewer words are the phrase, too."""
     want = phrase.lower().split()
-    for i in range(len(found) - len(want) + 1):
-        part = found[i:i + len(want)]
-        if all(w in f[0].lower() for w, f in zip(want, part)):
+    parts = [found[i:i + n] for n in range(len(want), 0, -1) for i in range(len(found) - n + 1)]
+    for part in parts:
+        words = [f[0].lower() for f in part]
+        if len(part) == len(want) and all(map(str.__contains__, words, want)) or "".join(want) in "".join(words):
             return (part[0][1][0] + part[-1][1][2]) // 2, (part[0][1][1] + part[0][1][3]) // 2
     return None
 
@@ -284,9 +286,10 @@ class Machine(vmin.Vm):
         for aside in (False, True):
             if aside:
                 self.aside()
-            _, png = self.picture(name)
+            s, png = self.picture(name)
             at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
-                  or self.in_rows(png, lambda ws: place_of(ws, phrase), box))
+                  or self.in_rows(png, lambda ws: place_of(ws, phrase), box)
+                  or not box and place_of(button_words(png, s), phrase))
             if at:
                 return at
         return None

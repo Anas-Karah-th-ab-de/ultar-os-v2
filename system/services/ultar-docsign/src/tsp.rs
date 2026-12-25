@@ -5,11 +5,13 @@
 //!
 //! The question goes over a way nobody vouches for (another service, a foreign network), so
 //! only the answer itself counts ([`judge`]): it has to be about this very question (digest
-//! and random number), signed by a certificate that is meant for time stamps and leads to the
-//! authority the owner has entered ([`Trust`]). Anything else is no time stamp. The
+//! and random number), signed by a certificate that is meant for time stamps. The person enters
+//! only the provider's address; the authority its first answer leads to is kept, and every later
+//! answer has to lead there as well ([`Trust`]). Anything else is no time stamp. The
 //! verification is done by webpki with the algorithms of Graviola (RSA, ECDSA P-256 and
 //! P-384, Ed25519; SHA-256 to SHA-512), pure Rust.
 
+use crate::cert;
 use crate::cms::{CONTENT_TYPE, MESSAGE_DIGEST, SHA256, SIGNED_DATA, SIGNING_CERTIFICATE_V2};
 use crate::der::{self, seq, tlv, Fields};
 use rustls_graviola::default_provider;
@@ -48,12 +50,24 @@ pub enum NoStamp {
     OtherQuestion,
     /// Its signature does not fit.
     NotSigned,
-    /// Its certificate does not lead to the authority entered, is out of date or is not meant
+    /// Its certificate does not lead to the authority known, is out of date or is not meant
     /// for time stamps.
     NotTrusted,
 }
 
-/// The authority the provider's certificates have to lead to: one certificate (DER).
+/// A time stamp that counts.
+pub struct Stamped<'a> {
+    /// The time stamp token (a CMS `ContentInfo`).
+    pub token: &'a [u8],
+    /// Who made it, as its certificate says.
+    pub by: String,
+    /// The authority that vouches for it.
+    pub authority: Trust,
+}
+
+/// The authority the provider's certificates have to lead to: one certificate (DER) – the
+/// provider's own when it sends no other.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Trust(Vec<u8>);
 
 impl Trust {
@@ -61,6 +75,11 @@ impl Trust {
     pub fn new(certificate: Vec<u8>) -> Option<Trust> {
         let usable = anchor_from_trusted_cert(&CertificateDer::from(&certificate[..])).is_ok();
         usable.then_some(Trust(certificate))
+    }
+
+    /// The certificate (DER).
+    pub fn certificate(&self) -> &[u8] {
+        &self.0
     }
 }
 
@@ -78,21 +97,34 @@ pub fn question(imprint: &[u8; 32], nonce: &[u8; NONCE_LEN]) -> Vec<u8> {
 }
 
 /// Judges the `TimeStampResp` `answer` to the question about `imprint` and `nonce` at the time
-/// `now` (Unix seconds): the time stamp token (a CMS `ContentInfo`), or why it is none.
+/// `now` (Unix seconds): the time stamp, or why it is none. `trust` is `None` for the first
+/// answer of a provider: the highest authority among its certificates then vouches for it.
 pub fn judge<'a>(
     answer: &'a [u8],
     (imprint, nonce): (&[u8; 32], &[u8; NONCE_LEN]),
-    trust: &Trust,
+    trust: Option<&Trust>,
     now: u64,
-) -> Result<&'a [u8], NoStamp> {
+) -> Result<Stamped<'a>, NoStamp> {
     let token = granted(answer)?;
     let parts = Parts::of(token).ok_or(NoStamp::Unreadable)?;
     if !about(parts.info, imprint, nonce).ok_or(NoStamp::Unreadable)? {
         return Err(NoStamp::OtherQuestion);
     }
     let signer = parts.signer().ok_or(NoStamp::NotSigned)?;
-    trusted(&parts, signer, trust, now)?;
-    Ok(token)
+    let authority = match trust {
+        Some(known) => known.clone(),
+        None => parts.highest(signer, now),
+    };
+    vouched(&parts, signer, &authority, now).ok_or(NoStamp::NotTrusted)?;
+    if for_time_stamps(signer) != Some(true) || cert::valid_at(signer, now) != Some(true) {
+        return Err(NoStamp::NotTrusted);
+    }
+    let by = cert::holder(signer).unwrap_or_default();
+    Ok(Stamped {
+        token,
+        by,
+        authority,
+    })
 }
 
 /// The token of an answer that grants the stamp (status 0, or 1: with changes, which show in
@@ -184,6 +216,18 @@ impl<'a> Parts<'a> {
         named.then_some(cert)
     }
 
+    /// The authority furthest up that vouches for `signer` among the certificates that came
+    /// along; `signer` itself when there is none.
+    fn highest(&self, signer: &CertificateDer<'_>, now: u64) -> Trust {
+        let others = self.certificates.iter().filter(|c| *c != signer);
+        let known = others.filter_map(|c| {
+            let trust = Trust::new(c.to_vec())?;
+            Some((vouched(self, signer, &trust, now)?, trust))
+        });
+        let highest = known.max_by_key(|(steps, _)| *steps);
+        highest.map_or_else(|| Trust(signer.to_vec()), |(_, trust)| trust)
+    }
+
     /// The value of a signed attribute that stands there once with one value, whole.
     fn attribute(&self, oid: &[u8]) -> Option<&'a [u8]> {
         let mut list = Fields::of(self.attributes, 0xa0)?;
@@ -240,27 +284,26 @@ fn about(info: &[u8], imprint: &[u8; 32], nonce: &[u8; NONCE_LEN]) -> Option<boo
     Some(algorithm == SHA256 && digest == imprint && number == Some(&asked[..]))
 }
 
-/// The certificate leads to the authority, is valid now and meant for time stamps.
-fn trusted(
+/// Whether the certificate of `signer` leads to the authority `trust` at the time `now`: over how
+/// many others (0 for the authority's own).
+fn vouched(
     parts: &Parts<'_>,
     signer: &CertificateDer<'_>,
     trust: &Trust,
     now: u64,
-) -> Result<(), NoStamp> {
-    let no = |_| NoStamp::NotTrusted;
+) -> Option<usize> {
+    if signer.as_ref() == trust.0 {
+        return Some(0);
+    }
     let root = CertificateDer::from(&trust.0[..]);
-    let anchors = [anchor_from_trusted_cert(&root).map_err(no)?];
-    let cert = EndEntityCert::try_from(signer).map_err(no)?;
+    let anchors = [anchor_from_trusted_cert(&root).ok()?];
+    let cert = EndEntityCert::try_from(signer).ok()?;
     let at = UnixTime::since_unix_epoch(std::time::Duration::from_secs(now));
     // the authorities on the way may leave their purpose open, the signer may not
     let usage = KeyUsage::required_if_present(&TIME_STAMPING);
-    if for_time_stamps(signer) != Some(true) {
-        return Err(NoStamp::NotTrusted);
-    }
     let way = &parts.certificates[..];
-    cert.verify_for_usage(algorithms(), &anchors, way, at, usage, None, None)
-        .map(|_| ())
-        .map_err(no)
+    let led = cert.verify_for_usage(algorithms(), &anchors, way, at, usage, None, None);
+    Some(led.ok()?.intermediate_certificates().count())
 }
 
 /// Whether a certificate is meant for time stamps and nothing else (RFC 3161 §2.3).

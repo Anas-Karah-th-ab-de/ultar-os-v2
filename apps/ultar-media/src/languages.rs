@@ -4,7 +4,11 @@
 /// The code of two letters, those of three, the name. Only languages whose letters the system's
 /// own fonts have.
 const NAMES: [(&str, &str, &str); 34] = [
-    ("ar", "ara", "\u{627}\u{644}\u{639}\u{631}\u{628}\u{64a}\u{629}"),
+    (
+        "ar",
+        "ara",
+        "\u{627}\u{644}\u{639}\u{631}\u{628}\u{64a}\u{629}",
+    ),
     ("bg", "bul", "Български"),
     ("bs", "bos", "Bosanski"),
     ("ca", "cat", "Català"),

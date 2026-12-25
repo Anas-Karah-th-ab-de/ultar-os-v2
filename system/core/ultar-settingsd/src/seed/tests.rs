@@ -25,7 +25,7 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Power, 12),
             (Panel::Region, 11),
             (Panel::DateTime, 5),
-            (Panel::Privacy, 15),
+            (Panel::Privacy, 16),
             (Panel::Account, 6),
             (Panel::Mobile, 9),
             (Panel::Network, 1),
@@ -47,7 +47,7 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Emergency, 8),
         ]
     );
-    assert_eq!(registry.defs().len(), 297);
+    assert_eq!(registry.defs().len(), 298);
 }
 
 #[test]

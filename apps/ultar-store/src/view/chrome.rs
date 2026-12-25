@@ -79,15 +79,12 @@ pub(crate) fn wide_root(
     let head = ui.add(page, Flex::row().gap(Space::S16).cross(CrossAlign::Center))?;
     ui.add(
         head,
-        Text::new(Label::key(page_title_key(store))).spec(TextSpec::title(TypeSize::S20)),
+        Text::new(Label::key(area_key(current_nav_area(store))))
+            .spec(TextSpec::title(TypeSize::S20)),
     )?;
     ui.add_sized(head, Flex::row(), Sizing::grow(1))?;
     search_field(ui, head, store, hits, Some(320.0))?;
     states::surface_body(ui, page, store, hits)
-}
-
-fn page_title_key(_store: &Store) -> &'static str {
-    "store.discover.title"
 }
 
 fn nav(ui: &mut Ui, root: NodeId, store: &Store, hits: &mut HitMap) -> Result<NodeId, UiError> {

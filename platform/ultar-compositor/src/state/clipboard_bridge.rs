@@ -68,7 +68,8 @@ impl State {
         if history {
             // chosen again: as if it had been copied again, for the paired devices too
             self.notify_bridge_selection(client, mimes, false);
-        } else {
+        } else if !mimes.is_empty() {
+            // (an offer taken back stays away: the history hears nothing it could offer again)
             self.notify_history(client, &mimes, false);
         }
         Ok(())

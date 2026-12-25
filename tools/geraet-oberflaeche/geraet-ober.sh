@@ -18,7 +18,7 @@ export ULTAR_BUS_SOCKET="${ULTAR_BUS_SOCKET:-/run/ultar/bus/system.sock}" # ohne
 A=$R/data/ultar/areas; D=$A/documents; W=$R/data/ultar/ober-probe; V=$W/verlauf
 SSH=$R/data/ultar/entwickler/authorized_keys; CAM=$R/data/ultar/camerad/people/$P/apps
 WEB=$R/data/ultar/appdata/browser; BAR=$R/data/ultar/desktop/$P/bar.json
-TERMINE=$R/data/ultar/calendar/people/$P; PKG=$R/usr/lib/ultar/pkg/espeak-ng/bin/espeak-ng
+TERMINE=$R/data/ultar/calendar; PKG=$R/usr/lib/ultar/pkg/espeak-ng/bin/espeak-ng
 KEY=AAAAC3NzaC1lZDI1NTE5AAAAICvYc9VDJeQqNPKSLFUyXB/HGbgfmFdE/VQlZLkOwNEU
 ok() { echo "OK          $*"; }
 nein() { echo "FEHLER      $*"; F=$((F + 1)); }

@@ -378,7 +378,7 @@ fn draw_text(p: &mut Painter<'_>, b: &Placed, top: f32) {
 fn draw_media(p: &mut Painter<'_>, rect: Rect, name: &TextLayout, view: &MediaView) {
     p.fill(rect, None, Color::rgb(16, 16, 20));
     if let Some(pic) = &view.picture {
-        let (pw, ph) = (pic.width.max(1) as f32, pic.height.max(1) as f32);
+        let (pw, ph) = (pic.shape.0.max(1) as f32, pic.shape.1.max(1) as f32);
         let k = (rect.w / pw).min(rect.h / ph);
         let (w, h) = (pw * k, ph * k);
         let fitted = Rect::new(

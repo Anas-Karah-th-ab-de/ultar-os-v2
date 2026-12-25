@@ -6,8 +6,9 @@ use crate::policy_tests::{id, policy};
 use ultar_bus::Pattern;
 
 /// The signing service (OFFEN-PLAN 11.3): offers `docsign`, follows who is in front, asks the
-/// system dialog and reads the shown names – nothing else. Only the PDF reader may ask it for a
-/// signature; no other app and no other service can, and nobody else can offer `docsign`.
+/// system dialog and reads the shown names and the person's provider of time stamps – nothing
+/// else. Only the PDF reader may ask it for a signature; no other app and no other service can,
+/// and nobody else can offer `docsign`. Only the Settings app says that the provider is new.
 #[test]
 fn the_signing_service_gets_exactly_its_part() {
     let policy = policy();
@@ -18,11 +19,12 @@ fn the_signing_service_gets_exactly_its_part() {
     assert!(policy.may_call(&docsignd, "sysdialog", "doc_sign"));
     assert!(policy.may_call(&docsignd, "session", "users"));
     assert!(policy.may_call(&docsignd, "timestamp", "stamp"));
+    assert!(policy.may_call(&docsignd, "settings", "get"));
     for (service, method) in [
         ("sysdialog", "authenticate"),
         ("sysdialog", "permission"),
         ("launcher", "list"),
-        ("settings", "get"),
+        ("settings", "set"),
         ("contacts", "list"),
         ("net", "join"),
     ] {
@@ -32,7 +34,11 @@ fn the_signing_service_gets_exactly_its_part() {
         );
     }
     assert!(policy.may_call(&id("app.pdf"), "docsign", "sign_pdf"));
+    let anew = "forget_provider";
+    assert!(policy.may_call(&id("app.settings"), "docsign", anew));
+    assert!(!policy.may_call(&id("app.pdf"), "docsign", anew));
     for caller in [
+        "app.settings",
         "app.doc",
         "app.editor",
         "app.files",

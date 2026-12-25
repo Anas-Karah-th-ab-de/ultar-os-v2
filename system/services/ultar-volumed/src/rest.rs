@@ -71,8 +71,10 @@ impl VolumeService {
         self.memory.places.look(&self.drives, &names);
         names.extend(self.encrypted_names().map(str::to_owned));
         let ids = own.iter().map(|v| v.device.clone());
-        let ids = ids.chain(names.iter().map(|name| kern_id(name)));
-        self.memory.present.look(ids);
+        let ids: Vec<String> = ids.chain(names.iter().map(|name| kern_id(name))).collect();
+        let asked = &mut self.ejected.crypt;
+        asked.pulled |= asked.asking.as_ref().is_some_and(|id| !ids.contains(id));
+        self.memory.present.look(ids.into_iter());
         // (what it is says the disk: a partition made on a built-in one is written too)
         let pulled = |name: &String| !drive_of(&disks, name).1;
         self.memory.removable = own.iter().any(|v| !v.fixed) || names.iter().any(pulled);

@@ -122,7 +122,7 @@ fn shadow_darkens_around_the_frame_only() {
     let shadow = Shadow::new(frame, 8, 4, 0.4);
     assert_eq!(shadow.area, Rect::new(12, 16, 36, 36));
     let mut dst = Image::new(60, 60, 0xffff_ffff).unwrap();
-    shadow.paint(&mut dst, &ALL, &frame);
+    shadow.paint(&mut dst, &ALL, (&frame, 0));
     assert_eq!(dst.pixel(30, 30), Some(0xffff_ffff), "inside the hole");
     let below = dst.pixel(30, 42).unwrap() & 0xff;
     assert!(below < 0xf0 && below > 0x90, "{below:x}");
@@ -132,4 +132,18 @@ fn shadow_darkens_around_the_frame_only() {
     assert!(
         (erf(0.0)).abs() < 1e-6 && (erf(3.0) - 1.0).abs() < 1e-4 && (erf(-3.0) + 1.0).abs() < 1e-4
     );
+}
+
+/// Seen on a light wallpaper in the VM on 25 December 2026: a bright notch at every corner.
+#[test]
+fn the_shadow_goes_on_under_the_rounded_corners() {
+    let frame = Rect::new(20, 20, 20, 20);
+    let shadow = Shadow::new(frame, 8, 4, 0.4);
+    let mut dst = Image::new(60, 60, 0xffff_ffff).unwrap();
+    shadow.paint(&mut dst, &ALL, (&frame, 4));
+    let at = |x, y| dst.pixel(x, y).unwrap() & 0xff;
+    let (corner, beside) = (at(39, 39), at(40, 39));
+    assert!(corner <= beside && beside < 0xf0, "{corner:x} {beside:x}");
+    assert!(beside - corner < 0x18, "no step: {corner:x} {beside:x}");
+    assert_eq!((at(30, 39), at(39, 30)), (0xff, 0xff), "the window covers the rest");
 }

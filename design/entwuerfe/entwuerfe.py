@@ -179,12 +179,13 @@ for r_ in sorted({gen.boards[n]['row'] for n in NAMES}):
     y += hmax + GAP_Y
 json.dump(layout, open(os.path.join(DRAFTS, 'boards-layout.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
-lines = ['# Tafel-Entwürfe – Klickverzeichnis', '', '**Alle Tafeln freigegeben vom Inhaber 21.12.2026** („Freigabe alle entwurf“, PR #199); Umsetzung offen. Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.', '',
+stand_ = '%d Tafeln, davon %d als Entwurf: die Freigabe durch den Inhaber steht aus' % (len(NAMES), len([n for n in NAMES if n in PENDING]))
+lines = ['# Tafel-Entwürfe – Klickverzeichnis', '', '**' + stand_ + '** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.', '',
          '**Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),',
          'nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.',
          'Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.', '',
          'Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vorschau/`, die Tafeln selbst in `project/`).', '',
-         'Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`; **NEU** = neue Aktion dieser Tafeln (Text = freigegebene Definition; kommt bei der Umsetzung nach `actions.py`).', '',
+         'Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`; **NEU** = neue Aktion dieser Tafeln (kommt mit der Freigabe nach `actions.py`).', '',
          '| Tafel | Zeile(n) in OFFEN-PLAN | Was sie zeigt | Klicks | Status |', '|---|---|---|---|---|']
 for n in NAMES:
     rows_, text_ = META[n]
@@ -207,12 +208,11 @@ open(os.path.join(DRAFTS, 'KLICKS.md'), 'w', encoding='utf-8').write('\n'.join(l
 warn = THEMES['dark'].warn
 cards_ = ''.join(f'<figure><figcaption><b>{status_of(n) if n in PENDING else "FREIGEGEBEN vom Inhaber 21.12.2026"}</b> · <code>{n[:-8]}</code> · OFFEN-PLAN {META[n][0]}<br>{META[n][1]}</figcaption>'
                  f'<a href="project/{n}"><img loading="lazy" src="vorschau/{n[:-8]}.png" alt="{n[:-8]}"></a></figure>' for n in NAMES)
-entwurf_ = ', %d als ENTWURF (Freigabe durch den Inhaber offen)' % len(PENDING) if PENDING else ''
 open(os.path.join(DRAFTS, 'index.html'), 'w', encoding='utf-8').write(
-    '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Ultar OS – Tafeln (freigegeben 21.12.2026, Umsetzung offen)</title>'
+    '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Ultar OS – Tafel-Entwürfe</title>'
     f'<style>body{{margin:0;padding:2em;font-family:"Noto Sans",sans-serif;background:{THEMES["dark"].ground};color:{THEMES["dark"].text}}}'
     f'figure{{margin:0 0 3em}}figcaption{{padding:.6em 1em;border-inline-start:.4em solid {warn};margin-bottom:.6em}}img{{max-width:100%;border:{HAIR} solid {THEMES["dark"].line}}}a{{color:{THEMES["dark"].accent_text if hasattr(THEMES["dark"], "accent_text") else THEMES["dark"].acctext}}}</style></head>'
-    f'<body><h1>Ultar OS – Tafeln (freigegeben 21.12.2026)</h1><p>{len(NAMES)} Tafeln für blockierte Zeilen in <code>docs/OFFEN-PLAN.md</code>, {len(NAMES) - len(PENDING)} freigegeben vom Inhaber am 21.12.2026{entwurf_}; Umsetzung offen (Ablauf in <code>KLICKS.md</code>). Klick auf ein Bild öffnet die Tafel selbst; Klickverzeichnis: <code>KLICKS.md</code>.</p>{cards_}</body></html>')
+    f'<body><h1>Ultar OS – Tafel-Entwürfe</h1><p>{stand_}. Was sie zeigen, ist gebaut, wo es dabeisteht. Klick auf ein Bild öffnet die Tafel selbst; Klickverzeichnis: <code>KLICKS.md</code>.</p>{cards_}</body></html>')
 
 for m in fails: print('FAIL', m)
 print('entwuerfe: %d boards, %d clickable elements, %d new actions, %d new icons, %d failures' % (len(NAMES), total, len(NEW), len(NEW_ICONS), len(fails)))

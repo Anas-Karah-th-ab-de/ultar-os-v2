@@ -480,7 +480,8 @@ static int tight(const char *path, long mb, long more) {
   for (long i = 0; i < more * MB; i += 4096) own[i] = 1;
   long ms = ms_now() - t0;
   printf("GROSSDATEI: (%ld MiB with %ld MiB of the file read, then %ld MiB more in %ld ms)\n", held, mb, more, ms);
-  int ok = held >= mb && ms < 3000 && same(fd, 0, 16 * (uint64_t)MB, 0);
+  // a reader slowed down at memory.high needs many times this; a busy host alone took 3048 ms for 855 MiB (CI 25.12.2026)
+  int ok = held >= mb && ms < 3000 + 5 * more && same(fd, 0, 16 * (uint64_t)MB, 0);
   fflush(stdout);
   return ok ? 0 : 1;
 }

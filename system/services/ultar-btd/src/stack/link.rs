@@ -39,6 +39,8 @@ pub struct Link {
     pub central: bool,
     /// Encrypted.
     pub encrypted: bool,
+    /// LE: encryption with the bond's key was asked for, the answer is still to come.
+    encrypting: bool,
     /// LE pairing.
     pub smp: Option<Smp>,
     rx: Reassembly,
@@ -64,6 +66,7 @@ impl Link {
             le,
             central,
             encrypted: false,
+            encrypting: false,
             smp: None,
             rx: Reassembly::default(),
             sig: Signaling::default(),
@@ -126,7 +129,11 @@ impl Host {
         let l = &self.links[i];
         let (central, h, id) = (l.central, l.handle, l.id_addr);
         if central && pdu.first() == Some(&0x0B) && l.smp.as_ref().is_none_or(|s| !s.active()) {
-            // Security request: encrypt with the bond, pair only if the person asked.
+            // Security request: encrypt with the bond, pair only if the person asked. A device
+            // that comes back often asks although this host is at it already.
+            if l.encrypted || l.encrypting {
+                return;
+            }
             if let Some(b) = self.bonds.find(&id).filter(|b| b.le) {
                 let key = b.key;
                 self.start_encryption(h, &key);
@@ -155,6 +162,9 @@ impl Host {
         p.extend_from_slice(&[0; 10]); // random number and EDIV: 0 for Secure Connections
         p.extend_from_slice(ltk);
         self.cmd(op::LE_START_ENCRYPTION, &p);
+        if let Some(i) = self.link(h) {
+            self.links[i].encrypting = true;
+        }
     }
 
     pub(crate) fn smp_outs(&mut self, i: usize, outs: Vec<Out>) {
@@ -314,6 +324,7 @@ impl Host {
     /// device whose key no longer works is dropped (no pairing behind the person's back).
     pub(crate) fn encrypted(&mut self, i: usize, ok: bool) {
         self.links[i].encrypted = ok;
+        self.links[i].encrypting = false;
         let pairing = self.links[i].smp.as_ref().is_some_and(|s| s.active());
         if !ok && !pairing {
             let (h, a) = (self.links[i].handle, self.links[i].id_addr);

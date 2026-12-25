@@ -1,8 +1,8 @@
 # Time stamp service (docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3): the way of a time stamp
-# request (RFC 3161) from the signing service to the provider the owner has entered in
-# timestamp.toml, and of the answer back (timestamp.stamp). It holds no key, sees only the digest
-# of a signature and judges nothing; the signing service, which holds the keys and has no network,
-# checks the answer. Delivered without a provider: then it is never started.
+# request (RFC 3161) from the signing service to the provider the person has entered in the settings,
+# and of the answer back (timestamp.stamp). It holds no key, sees only the digest of a signature and
+# judges nothing; the signing service, which holds the keys and has no network, checks the answer.
+# Delivered without a provider: then it is never started.
 #
 # Its own user (879), its own sockets at the bus and the log (identity system.stampd), no kernel
 # right, no group besides its own, no folder.
@@ -10,7 +10,6 @@ editions = ["phone", "desktop"]
 exec = "/usr/bin/ultar-stampd"
 args = [
     "--bus", "/run/ultar/bus/stampd.sock",
-    "--provider", "/etc/ultar/timestamp.toml",
     "--log-socket", "/run/ultar/log/stampd.sock",
 ]
 user = 879
