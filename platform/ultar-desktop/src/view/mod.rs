@@ -6,12 +6,14 @@
 pub mod apps;
 pub mod banners;
 pub mod bar;
+pub mod beside;
 pub mod bluetooth;
 pub mod calendar;
 pub mod clips;
 pub mod desk;
 pub mod dock;
 pub mod figure;
+pub mod fitted;
 pub mod geometry;
 pub mod helper;
 pub mod helper_model;

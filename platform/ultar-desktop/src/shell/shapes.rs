@@ -108,6 +108,7 @@ pub(super) fn for_top_bar(open: Open, popup: &mut Popup, screen: Size, dock: u16
         | Open::Leave(_)
         | Open::DeskMenu(..)
         | Open::WindowMenu(..)
+        | Open::Beside(_)
         | Open::ItemMenu(..)
         | Open::Rename(_) => popup.offset.1 += bottom_panel,
     }

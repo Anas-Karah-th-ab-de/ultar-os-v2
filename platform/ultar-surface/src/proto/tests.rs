@@ -64,6 +64,7 @@ fn sample_requests() -> Vec<Request> {
         Request::SwitchWorkspace { index: 2 },
         Request::MoveToWorkspace { window: 7, index: ALL_WORKSPACES },
         Request::WindowToOutput { window: 7, output: OutputId(2) },
+        Request::WindowBeside { window: 7, beside: 3 },
         Request::SurfaceOnOutput { surface: s, output: OutputId(2) },
         Request::WindowAction { window: 7, action: WindowAction::ToggleOnTop },
         Request::WindowAction { window: 7, action: WindowAction::Move },
@@ -128,6 +129,7 @@ fn sample_events() -> Vec<Event> {
         Event::WindowThumbnail { window: 3, width: 0, height: 0, data: vec![] },
         Event::Workspaces { current: 1, count: 2 },
         Event::WindowMenu { window: 7, x: -5, y: 640 },
+        Event::FreeHalf { window: 7, half: (-640, 0, 640, 744) },
         Event::EdgeSwipe { edge: SwipeEdge::Bottom, held: true },
         Event::EdgeSwipe { edge: SwipeEdge::Side, held: false },
         Event::OutputDetails(Box::new(OutputDetails { id: OutputId(2), connector: "eDP-1".into(), identity: OutputIdentity { manufacturer: "BOE".into(), product: 0x0abc, serial: 0, name: String::new() }, internal: true, size_mm: (344, 194), preferred: OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }, current: OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }, modes: vec![OutputMode { width: 1920, height: 1080, refresh_mhz: 60_000 }], picture: PICTURE })),
@@ -272,6 +274,7 @@ fn each_number_stands_for_one_request() {
         super::behaviour::CONFIGURE_DWELL,
         super::CLIPBOARD_PASTE,
         super::window_menu::WINDOW_TO_OUTPUT,
+        super::beside::WINDOW_BESIDE,
         super::placed::SURFACE_ON_OUTPUT,
     ];
     let tree = super::tree_codec::FIRST_REQUEST..=super::tree_codec::LAST_REQUEST;

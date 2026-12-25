@@ -148,6 +148,7 @@ fn the_first_panels_say_which_rows_take_effect() {
         "desktop.icons.start_corner",
         "desktop.metrics.enabled",
         "appearance.wallpaper.mode",
+        "windows.snap_suggest",
     ] {
         assert!(takes_effect(panel(key), key), "{key}");
     }
@@ -159,7 +160,6 @@ fn the_first_panels_say_which_rows_take_effect() {
         "appearance.icon_size",
         "region.format.currency",
         "power.lid_action",
-        "windows.snap_suggest",
         "dock.position",
         "datetime.timezone.automatic",
     ] {

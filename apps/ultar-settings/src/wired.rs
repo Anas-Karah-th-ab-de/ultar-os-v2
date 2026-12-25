@@ -143,6 +143,10 @@ pub const WIRED: &[(&str, &str)] = &[
     // the window under the pointer, the hot corner, Alt+Tab, the number of workspaces and
     // the other displays.
     ("windows.edge_snap", "displayd + compositor"),
+    (
+        "windows.snap_suggest",
+        "displayd + compositor, desktop shell",
+    ),
     ("windows.focus_mode", "displayd + compositor"),
     ("windows.hot_corner", "displayd + compositor"),
     (

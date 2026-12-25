@@ -4,6 +4,7 @@
 
 pub mod apps;
 pub mod autohide;
+pub mod beside;
 pub mod calc;
 pub mod calendar;
 pub mod calls;

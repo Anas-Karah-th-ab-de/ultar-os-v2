@@ -47,6 +47,7 @@ ober.NEW.update({
     'clipboard.pin': ('Keeps the entry when the history is cleared and over a restart of the session; again: lets it go.', '11.14'),
     'clipboard.forget': ('Deletes this entry.', '11.14'),
     'clipboard.clear': ('Deletes every entry that is not pinned.', '11.14'),
+    'win.beside': ('This window fills the free half beside the docked one and has the keys; Escape or a click elsewhere leaves the half free.', '11.12'),
     'files.pick.name': ('The name of the file to be saved; the end of the name is not marked.', '11.18'),
     'files.pick.save': ('Saves here; a file of this name asks “Replace?”.', '11.18'),
 })
@@ -220,6 +221,21 @@ def ClipboardHistory():
     window_ = window(40, 20, 200, 130, S()['editor'], f'<div style="flex: 1; padding: {s4}">{tx("رسالة إلى المكتب")}</div>')
     done_('Ultar OS – ' + desk('title'), window_ + sheet(desk('title'), head + f'<ul role="list" style="display: flex; flex-direction: column">{entries}</ul>', 96) + bottombar(running=(('editor', 1),), active='editor'),
           'Hülle, Verlauf der Zwischenablage (Super+V) · dunkel · Arabisch: was zuletzt kopiert wurde, Kennwörter nie; ein Eintrag wird ins Fenster dahinter eingefügt; anheften, löschen, leeren; in den Einstellungen abschaltbar')
+
+
+# ---------- 11.12: die freie Hälfte neben einem angedockten Fenster ----------
+@board('11.12')
+def WindowBeside():
+    begin_('WindowBeside', 'light', False)
+    item = lambda icon, name, app: (f'<li><button{act("win.beside", name)} style="width: 100%; min-height: {ROW_MIN}; padding: {s1} {s2}; box-sizing: border-box; text-align: start; border-radius: {r_ctl}; display: flex; align-items: center; gap: {s3}">'  # noqa: E731
+                                    f'<span style="display: inline-flex; color: {t.mute}">{ic(icon)}</span><span style="flex: 1"><span style="display: block; font-weight: {w5}">{name}</span>{sub(app)}</span></button></li>')
+    title = said('desk', 'desk.beside.title')
+    rows = item('folder', 'Documents', 'Files') + item('browser', 'code-craft.tech', 'Browser') + item('gear', 'Appearance', 'Settings')
+    ask = (f'<section role="dialog" aria-label="{title}" style="position: absolute; inset-inline-start: {g(222)}; top: {g(74)}; z-index: 3; width: {g(96)}; padding: {s4}; box-sizing: border-box; border-radius: {r_card}; background: {t.raised}; '
+           f'border: {HAIR} solid {t.line}; box-shadow: {t.shadow}; display: flex; flex-direction: column; gap: {s4}">{h2(title)}<ul role="list" style="display: flex; flex-direction: column">{rows}</ul></section>')
+    docked = window(0, 0, 180, 211, 'Letter to the office.txt', f'<div style="flex: 1; padding: {s4}">Dear Mona,</div>')
+    done_('Ultar OS – ' + title, docked + ask + bottombar(running=(('editor', 1), ('files', 1), ('browser', 1), ('settings', 1)), active='editor'),
+          'Hülle: ein Fenster ist an eine Hälfte angedockt (an den Rand gezogen oder Super+Pfeil), in der freien Hälfte stehen die anderen Fenster · hell · Englisch: ein Klick oder Eingabe füllt die Hälfte, Escape lässt sie frei; in den Einstellungen abschaltbar')
 
 
 # ---------- 11.18: „Sichern unter“ ----------
