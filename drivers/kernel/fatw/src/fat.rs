@@ -1,7 +1,8 @@
 //! FAT16 and FAT32: the volume, its dirty bit, and the changes a person makes on a stick.
 
 use crate::common::{
-    dos_time, flush, le16, le32, put32, read_bytes, split, write_bytes, write_chain, Dev, Error, R,
+    dos_time, filled, flush, le16, le32, pieces, put32, read_bytes, read_chain, split, write_bytes,
+    write_chain, Dev, Error, R,
 };
 use crate::fat_dir::{long_entries, set_first, short_entry, Ent, Listing, DIR, FREE, MAX_SLOTS};
 use crate::grow::Growing;
@@ -171,12 +172,10 @@ impl Fat {
         let (mut raw, mut at) = (Vec::new(), Vec::new());
         let runs: Vec<(u64, u64)> = match place {
             Place::Root16 => vec![(self.geo.root_at, self.geo.root_bytes)],
-            Place::Chain(first) => self
-                .table
-                .chain(first)?
-                .into_iter()
-                .map(|c| (self.offset(c), self.geo.cluster))
-                .collect(),
+            Place::Chain(first) => {
+                let chain = self.table.chain(first)?;
+                pieces(&chain, self.geo.cluster, |c| self.offset(c))?
+            }
         };
         for (off, len) in runs {
             if at.len() >= MAX_SLOTS {
@@ -246,19 +245,17 @@ impl Fat {
         if e.dir() {
             return Err(Error::WrongKind);
         }
-        let mut out = Vec::with_capacity(e.size as usize);
-        if e.size > 0 {
-            for c in self.table.chain(e.first)? {
-                let take = (u64::from(e.size) - out.len() as u64).min(self.geo.cluster);
-                out.extend(read_bytes(dev, self.offset(c), take as usize)?);
-                if out.len() as u64 >= u64::from(e.size) {
-                    break;
-                }
-            }
+        if e.size == 0 {
+            return Ok(Vec::new());
         }
-        if out.len() as u64 != u64::from(e.size) {
+        // (a chain shorter than the size says: damaged; asked before room is made for what is not there)
+        let chain = self.table.chain(e.first)?;
+        if (chain.len() as u64) * self.geo.cluster < u64::from(e.size) {
             return Err(Error::Damaged);
         }
+        let mut out = filled(0u8, e.size as usize)?;
+        let whole = (&chain[..], self.geo.cluster);
+        read_chain(dev, whole, |c| self.offset(c), 0, &mut out)?;
         Ok(out)
     }
 

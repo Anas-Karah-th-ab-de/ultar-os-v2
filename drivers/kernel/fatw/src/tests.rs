@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// A partition in a file; `budget`: sectors that may still be written (a hard stop after them:
-/// later writes do not reach the disk, a write is cut at a sector).
+/// later writes do not reach the disk, a write is cut at a sector); `asked`: requests so far.
 struct Img {
     f: File,
     budget: Option<u64>,
+    asked: u64,
 }
 
 impl Img {
@@ -20,6 +21,7 @@ impl Img {
         Img {
             f: OpenOptions::new().read(true).write(true).open(p).unwrap(),
             budget: None,
+            asked: 0,
         }
     }
     fn stopping(p: &Path, after: u64) -> Img {
@@ -36,6 +38,7 @@ impl Dev for Img {
             at.is_multiple_of(512) && buf.len().is_multiple_of(512),
             "whole sectors"
         );
+        self.asked += 1;
         self.f.read_exact_at(buf, at).is_ok()
     }
     fn write(&mut self, at: u64, data: &[u8]) -> bool {
@@ -43,6 +46,7 @@ impl Dev for Img {
             at.is_multiple_of(512) && data.len().is_multiple_of(512),
             "whole sectors"
         );
+        self.asked += 1;
         let n = (data.len() / 512) as u64;
         let can = self.budget.map_or(n, |b| b.min(n));
         if let Some(b) = self.budget.as_mut() {
@@ -579,5 +583,6 @@ fn a_hard_stop_while_a_file_grows_is_put_right() {
     }
 }
 
-// (behind the macro it uses)
+// (behind the macro they use)
+mod few;
 mod held;
