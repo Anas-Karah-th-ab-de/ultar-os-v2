@@ -200,7 +200,7 @@ def frage(r):
         if time.time() > ende: raise Fehler(f"der Helfer denkt noch nach {s or 900} s")
         time.sleep(1)
 def schritte():
-    return root("ulog query --service agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-")[1]
+    return root("ulog query --service system.agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-")[1]
 def merke(name, muster, cmd):
     t = time.time()
     while True:
