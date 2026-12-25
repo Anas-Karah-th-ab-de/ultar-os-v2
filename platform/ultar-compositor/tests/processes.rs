@@ -84,7 +84,22 @@ fn ultar_ui_app_in_its_own_process() {
         click(&mut comp, f64::from(c.x + 30), f64::from(c.y + dy));
         app.wait_line(&mut comp, "activated", Duration::from_millis(300))
     });
-    assert!(hit.is_some(), "button reachable by pointer: {:?}", app.seen);
+    let hit = hit.unwrap_or_else(|| panic!("button reachable by pointer: {:?}", app.seen));
+
+    // a finger presses it too, while the pointer is somewhere else
+    move_to(&mut comp, 5.0, 5.0);
+    app.seen.clear();
+    let (x, y) = raw((f64::from(c.x + 30), f64::from(c.y + hit)), (1024.0, 640.0));
+    comp.inject(&[ev(InputEventKind::TouchDown { slot: 3, x, y })]);
+    comp.inject(&[ev(InputEventKind::TouchUp { slot: 3 })]);
+    let pressed = app.wait_line(&mut comp, "activated", WAIT);
+    assert!(pressed, "{:?}", app.seen);
+}
+
+/// A place on a screen of `size` as a touch screen reports it.
+fn raw(at: (f64, f64), size: (f64, f64)) -> (u16, u16) {
+    let part = |p: f64, of: f64| ((p + 0.5) * 65536.0 / of) as u16;
+    (part(at.0, size.0), part(at.1, size.1))
 }
 
 /// An app that draws its text itself (editor, document, table) has no field for the text the
@@ -113,9 +128,8 @@ fn a_key_that_writes_two_letters_reaches_an_app_without_a_field() {
     let page = comp.state.windows[0].key;
     let wanted = |c: &ultar_compositor::Compositor| c.state.surface(page).unwrap().field.kind;
     assert_eq!(wanted(&comp), None);
-    let (at, screen) = (comp.state.windows[0].content(), (1024.0, 640.0));
-    let raw = |p: i32, of: f64| ((f64::from(p) + 40.5) * 65536.0 / of) as u16;
-    let (x, y) = (raw(at.x, screen.0), raw(at.y, screen.1));
+    let c = comp.state.windows[0].content();
+    let (x, y) = raw((f64::from(c.x + 40), f64::from(c.y + 40)), (1024.0, 640.0));
     comp.inject(&[ev(InputEventKind::TouchDown { slot: 0, x, y })]);
     comp.inject(&[ev(InputEventKind::TouchUp { slot: 0 })]);
     assert!(pump_until(&mut comp, WAIT, |c| wanted(c) == Some(0)));

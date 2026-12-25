@@ -4,34 +4,64 @@
 mod common;
 
 use common::*;
+use std::cell::RefCell;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh_view::{Button, RemoteInput};
 use ultar_i18n::Lang;
 use ultar_remote::app::{RemoteApp, LONG_PRESS};
 use ultar_remote::port::FakePort;
+use ultar_surface::proto::{Event as Wire, SurfaceId, FIXED_ONE};
+use ultar_surface::ui::Contacts;
 use ultar_ui::event::Event;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::{audit, Point, Size};
 
-/// A touch as the window brings it: to the widget tree and to the app.
-fn touch(app: &mut RemoteApp, event: Event, now: Instant) {
+const SURFACE: SurfaceId = SurfaceId(1);
+
+thread_local! {
+    /// What the window knows of the fingers (one test, one thread).
+    static WINDOW: RefCell<Contacts> = RefCell::default();
+}
+
+/// A touch as the compositor says it; the window brings it to the widget tree and to the app.
+fn touch(app: &mut RemoteApp, event: &Wire, now: Instant) {
+    let event = WINDOW.with_borrow_mut(|w| w.translate(event)).unwrap();
     let actions = app.ui.handle(event).actions;
     app.actions(actions, now).unwrap();
     app.touch(event, now).unwrap();
 }
 
-fn down(app: &mut RemoteApp, id: u64, pos: Point, now: Instant) {
-    touch(app, Event::TouchDown { id, pos }, now);
+fn fixed(v: f32) -> i32 {
+    (v * FIXED_ONE as f32).round() as i32
 }
 
-fn moves(app: &mut RemoteApp, id: u64, pos: Point, now: Instant) {
-    touch(app, Event::TouchMove { id, pos }, now);
+fn down(app: &mut RemoteApp, id: u32, pos: Point, now: Instant) {
+    let event = Wire::TouchDown {
+        surface: SURFACE,
+        id,
+        x: fixed(pos.x),
+        y: fixed(pos.y),
+        serial: 1,
+    };
+    touch(app, &event, now);
 }
 
-/// (The window does not know where a finger went up.)
-fn up(app: &mut RemoteApp, id: u64, now: Instant) {
-    let pos = Point { x: 0.0, y: 0.0 };
-    touch(app, Event::TouchUp { id, pos }, now);
+fn moves(app: &mut RemoteApp, id: u32, pos: Point, now: Instant) {
+    let event = Wire::TouchMove {
+        surface: SURFACE,
+        id,
+        x: fixed(pos.x),
+        y: fixed(pos.y),
+    };
+    touch(app, &event, now);
+}
+
+fn up(app: &mut RemoteApp, id: u32, now: Instant) {
+    let event = Wire::TouchUp {
+        surface: SURFACE,
+        id,
+    };
+    touch(app, &event, now);
 }
 
 fn sent(port: &FakePort) -> Vec<RemoteInput> {
@@ -114,12 +144,13 @@ fn two_fingers_turn_the_wheel_and_press_nothing() {
 fn a_cancelled_touch_lets_go() {
     let (mut app, port, now) = session();
     let (from, to) = (at(&mut app, 40, 50), at(&mut app, 140, 90));
+    let cancel = Wire::TouchCancel { surface: SURFACE };
     down(&mut app, 1, from, now);
-    touch(&mut app, Event::TouchCancel { id: 0 }, now);
+    touch(&mut app, &cancel, now);
     assert_eq!(sent(&port), []);
     down(&mut app, 1, from, now);
     moves(&mut app, 1, to, now);
-    touch(&mut app, Event::TouchCancel { id: 0 }, now);
+    touch(&mut app, &cancel, now);
     let last = button(140, 90, Button::Left, false);
     assert_eq!(sent(&port).last(), Some(&last));
 }

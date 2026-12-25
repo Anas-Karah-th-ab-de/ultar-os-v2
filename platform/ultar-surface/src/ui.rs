@@ -22,7 +22,7 @@ pub struct UiWindow {
     ui: Ui,
     canvas: Option<Canvas>,
     modifiers: Modifiers,
-    pointer: Point,
+    contacts: Contacts,
     started: Instant,
     /// Serial of the last key, button or touch (copy needs a user action).
     serial: u32,
@@ -44,10 +44,14 @@ pub struct UiWindow {
 
 #[path = "ui_app_input.rs"]
 mod app_input;
+#[path = "ui_contacts.rs"]
+mod contacts;
 #[path = "ui_look.rs"]
 pub mod look;
 #[path = "ui_text_input.rs"]
 pub mod text_input;
+
+pub use contacts::Contacts;
 
 /// Largest clipboard text a field takes (more is cut off: a field holds one line).
 pub const MAX_PASTE: usize = 64 * 1024;
@@ -112,8 +116,8 @@ fn button(code: u16) -> Option<PointerButton> {
 }
 
 /// Turns a compositor event into a toolkit event (None for events the
-/// toolkit does not take).
-pub fn translate(event: &Event, last_pointer: Point) -> Option<UiEvent> {
+/// toolkit does not take). A finger that goes up has no place yet: [`Contacts`] knows it.
+fn translate(event: &Event, last_pointer: Point) -> Option<UiEvent> {
     Some(match *event {
         Event::PointerEnter { x, y, .. } | Event::PointerMotion { x, y, .. } => {
             UiEvent::PointerMove { pos: point(x, y) }
@@ -191,7 +195,7 @@ impl UiWindow {
             ui,
             canvas: None,
             modifiers: Modifiers::default(),
-            pointer: Point::new(0.0, 0.0),
+            contacts: Contacts::default(),
             started: Instant::now(),
             serial: 0,
             offered: None,
@@ -398,10 +402,7 @@ impl UiWindow {
         if let Event::Key { modifiers: m, .. } = event {
             self.modifiers = modifiers(*m);
         }
-        if let Event::PointerEnter { x, y, .. } | Event::PointerMotion { x, y, .. } = event {
-            self.pointer = point(*x, *y);
-        }
-        match translate(event, self.pointer) {
+        match self.contacts.translate(event) {
             Some(ui_event) => {
                 self.note_pointer(&ui_event);
                 Ok(self.feed(ui_event, MAX_UNHANDLED))
