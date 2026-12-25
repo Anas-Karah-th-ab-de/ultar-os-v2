@@ -154,6 +154,21 @@ pub fn plain(app: &mut SheetApp, k: Key) {
     key(app, k, Modifiers::NONE);
 }
 
+/// Escape the way the window delivers it: to the widgets first, to the app if unused.
+pub fn escape(a: &mut SheetApp) {
+    let ev = Event::Key {
+        key: Key::Escape,
+        modifiers: Modifiers::NONE,
+    };
+    let r = a.ui.handle(ev);
+    let mut actions = r.actions;
+    actions.extend(a.ui.take_actions());
+    a.actions(actions).unwrap();
+    if !r.consumed {
+        a.key(ev).unwrap();
+    }
+}
+
 pub fn ctrl(app: &mut SheetApp, c: char) {
     key(
         app,

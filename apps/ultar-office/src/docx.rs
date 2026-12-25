@@ -37,7 +37,7 @@ pub(crate) use write::zip_write;
 pub use write::{esc, write};
 #[cfg(test)]
 mod tests;
-pub use lossy::lossy_features;
+pub use lossy::{lossy_features, FEATURES};
 
 /// The colour of a Word highlighter name (`w:highlight`) as six hex digits.
 fn highlight_hex(name: &str) -> Option<String> {
@@ -361,6 +361,13 @@ pub fn read(bytes: &[u8]) -> Result<Document, String> {
                     b"tab" if !in_ppr => {
                         if let Some(rr) = run.as_mut() {
                             rr.text.push('\t');
+                        }
+                    }
+                    // hyphens Word keeps as elements: they are letters of the text
+                    b"noBreakHyphen" | b"softHyphen" if !in_ppr => {
+                        let soft = local(e.name().as_ref()) == b"softHyphen";
+                        if let Some(rr) = run.as_mut() {
+                            rr.text.push(if soft { '\u{ad}' } else { '\u{2011}' });
                         }
                     }
                     b"br" | b"cr" => {

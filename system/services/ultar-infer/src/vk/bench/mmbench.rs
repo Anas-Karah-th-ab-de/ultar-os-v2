@@ -154,11 +154,9 @@ impl Bench<'_> {
             let w = wref(&self.w, sh, i);
             if k_in == 512 {
                 let h = self.xp.addr;
-                self.k
-                    .moe_down(rec, &w, h, ids, x, SLOTS, y, m, n, false)
+                self.k.moe_down(rec, &w, h, ids, x, SLOTS, y, m, n, false)
             } else {
-                self.k
-                    .moe_gate_up(rec, &w, &w, x, k_in, ids, SLOTS, y, n)
+                self.k.moe_gate_up(rec, &w, &w, x, k_in, ids, SLOTS, y, n)
             }
         })
     }

@@ -191,6 +191,83 @@ fn what_cannot_be_played_says_why_and_links_are_never_followed() {
     assert_eq!(open(&root, None, Lang::En, WIDE).status(), None);
 }
 
+/// Keeps the window as a picture below `ULTAR_MEDIA_SHOTS`.
+fn keep(app: &mut MediaApp, name: &str) {
+    if let Ok(dir) = std::env::var("ULTAR_MEDIA_SHOTS") {
+        let canvas = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+        let png = ultar_ui::snapshot::Image::from_canvas(&canvas).encode_png();
+        let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+        ultar_ui::snapshot::write_atomic(&path, &png.unwrap()).unwrap();
+    }
+}
+
+/// The tools below the commands.
+const TOOLS: [Command; 6] = [
+    Command::Shuffle,
+    Command::Repeat,
+    Command::Mute,
+    Command::Subtitles,
+    Command::List,
+    Command::Fullscreen,
+];
+
+/// Everything that can be pressed or moved lies inside the window, nothing over anything else, no
+/// word is shortened, and the tools leave the film its room: two rows at most.
+fn assert_all_in_reach(app: &mut MediaApp, what: &str) {
+    let mut nodes: Vec<_> = Command::ALL
+        .into_iter()
+        .chain(TOOLS)
+        .map(|c| app.button(c).unwrap_or_else(|| panic!("{what}: {c:?}")))
+        .collect();
+    nodes.extend([app.volume_node().unwrap(), app.slider().unwrap()]);
+    app.ui.layout();
+    let size = app.ui.size();
+    let rects: Vec<_> = nodes.iter().map(|n| app.ui.rect(*n).unwrap()).collect();
+    for (i, r) in rects.iter().enumerate() {
+        let (right, below) = (r.x + r.w, r.y + r.h);
+        let inside = r.x >= 0.0 && right <= size.w + 0.5 && below <= size.h + 0.5;
+        assert!(inside, "{what}: {i} at {r:?}");
+        let over = |o: &&ultar_ui::Rect| {
+            o.x < right - 0.5 && r.x < o.x + o.w - 0.5 && o.y < below - 0.5 && r.y < o.y + o.h - 0.5
+        };
+        assert_eq!(rects[i + 1..].iter().find(over), None, "{what}: over {i}");
+    }
+    let mut rows: Vec<_> = rects.iter().map(|r| (r.y + r.h / 2.0) as i32).collect();
+    rows.sort_unstable();
+    rows.dedup();
+    // (the time and the commands stand above them)
+    assert!(rows.len() <= 2 + 2, "{what}: {rows:?}");
+    let (_, seen) = ultar_ui::audit::record(|| ultar_ui::snapshot::render(&mut app.ui).unwrap());
+    let cut: Vec<_> = seen.texts.into_iter().filter(|t| t.truncated).collect();
+    assert!(cut.is_empty(), "{what}: {cut:?}");
+}
+
+/// The tools of a phone's window are as near as those of a wide one, on and off: before, the
+/// words of the first two took the whole width.
+#[test]
+fn every_tool_is_in_reach_in_every_window_and_language() {
+    let root = Root::new();
+    for lang in [Lang::En, Lang::De, Lang::Ar] {
+        for (w, h) in [
+            (360.0, 640.0),
+            (640.0, 360.0),
+            (900.0, 600.0),
+            (1200.0, 800.0),
+        ] {
+            let what = format!("{lang:?} {w} × {h}");
+            let mut app = open(&root, Some("a.wav"), lang, Size::new(w, h));
+            until(&mut app, |a| a.status() == Some(Status::Playing));
+            press(&mut app, Command::Toggle);
+            assert_all_in_reach(&mut app, &what);
+            for command in [Command::Shuffle, Command::Repeat, Command::Mute] {
+                press(&mut app, command);
+            }
+            assert_all_in_reach(&mut app, &format!("{what}, on"));
+            keep(&mut app, &format!("media-leiste-{}-{w}", lang.code()));
+        }
+    }
+}
+
 #[test]
 fn every_button_is_inside_the_window_on_a_phone_and_wide() {
     let root = Root::new();
@@ -225,11 +302,7 @@ fn every_button_is_inside_the_window_on_a_phone_and_wide() {
                 .count();
             assert!(red > 2000, "{lang:?}: {red} red pixels");
         }
-        if let Ok(dir) = std::env::var("ULTAR_MEDIA_SHOTS") {
-            let file = format!("media-{}-{}.png", lang.code(), size.w as u32);
-            let png = img.encode_png().unwrap();
-            ultar_ui::snapshot::write_atomic(&std::path::Path::new(&dir).join(file), &png).unwrap();
-        }
+        keep(&mut app, &format!("media-{}-{}", lang.code(), size.w));
     }
     assert_eq!(clock_text(Duration::from_secs(75)), "1:15");
     assert_eq!(clock_text(Duration::from_secs(3725)), "1:02:05");

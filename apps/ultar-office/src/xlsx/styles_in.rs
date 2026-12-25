@@ -7,15 +7,18 @@ use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use std::collections::HashMap;
 
-/// The custom number formats of `styles.xml` (id → code).
+/// The custom number formats of `styles.xml` (id → code). Only those of the cells: the formats
+/// for conditional formatting further down (`dxfs`) reuse numbers with another meaning.
 fn styles_num_fmts(x: &[u8]) -> HashMap<u32, String> {
     let mut r = Reader::from_reader(x);
     let mut buf = Vec::new();
-    let mut map = HashMap::new();
+    let (mut map, mut of_cells) = (HashMap::new(), false);
     loop {
         match r.read_event_into(&mut buf) {
+            Ok(Event::Start(ref e)) if local(e.name().as_ref()) == b"numFmts" => of_cells = true,
+            Ok(Event::End(ref e)) if local(e.name().as_ref()) == b"numFmts" => break,
             Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e))
-                if local(e.name().as_ref()) == b"numFmt" =>
+                if of_cells && local(e.name().as_ref()) == b"numFmt" =>
             {
                 if let (Some(id), Some(code)) = (
                     attr(e, b"numFmtId").and_then(|v| v.parse().ok()),
@@ -139,10 +142,12 @@ fn styles_fills(x: &[u8], theme: &Theme) -> Vec<Option<u32>> {
     fills
 }
 
-/// The format code of a (possibly built-in) number format id.
+/// The format code of a (possibly built-in) number format id; empty for "General".
 fn num_fmt_code(id: u32, custom: &HashMap<u32, String>) -> String {
-    if let Some(c) = custom.get(&id) {
-        return c.clone();
+    match custom.get(&id) {
+        Some(code) if code == "General" => return String::new(),
+        Some(code) => return code.clone(),
+        None => {}
     }
     match id {
         1 => "0".into(),
@@ -268,4 +273,24 @@ pub(super) fn read_styles(bytes: &[u8]) -> Vec<CellStyle> {
     let fonts = styles_fonts(&x, &theme);
     let fills = styles_fills(&x, &theme);
     styles_cell_xfs(&x, &num_fmts, &fonts, &fills)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A conditional format brings a number format of its own, often under a number the cells
+    /// use as well: their dates stay dates. "General" is no format.
+    #[test]
+    fn formats_of_conditions_are_none_of_the_cells() {
+        let own = r#"<numFmts><numFmt numFmtId="164" formatCode="General"/></numFmts>"#;
+        let foreign = r#"<dxfs><dxf><numFmt numFmtId="14" formatCode="0.0"/></dxf></dxfs>"#;
+        for (first, wanted) in [(own, 1), ("", 0)] {
+            let xml = format!("<styleSheet>{first}{foreign}</styleSheet>");
+            let map = styles_num_fmts(xml.as_bytes());
+            assert_eq!(map.len(), wanted, "{map:?}");
+            assert_eq!(num_fmt_code(14, &map), "dd.mm.yyyy");
+            assert_eq!(num_fmt_code(164, &map), "");
+        }
+    }
 }

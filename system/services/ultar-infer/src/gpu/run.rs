@@ -117,9 +117,12 @@ pub fn profile(ctx: &Ctx, g: &Gguf, w: &Weights, opts: Opts, steps: u32) -> VkRe
             continue; // dieses Modell rechnet keine breiten Bloecke
         }
         m.reset()?;
-        profile_steps(&mut m, &format!("Prompt-Block {n} Token"), steps.div_ceil(10), |m| {
-            m.prefill(&ids, n).map(|_| ())
-        })?;
+        profile_steps(
+            &mut m,
+            &format!("Prompt-Block {n} Token"),
+            steps.div_ceil(10),
+            |m| m.prefill(&ids, n).map(|_| ()),
+        )?;
     }
     Ok(())
 }

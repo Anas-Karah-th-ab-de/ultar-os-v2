@@ -1,0 +1,15 @@
+[package]
+name = "ultar-subpictures"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS subtitles that are pictures: those of a Blu-ray (PGS) and of a DVD (VobSub) out of hostile bytes – no file, no window, no memory beyond one line (area 6)"
+
+[lib]
+name = "ultar_subpictures"
+path = "src/lib.rs"
+
+[features]
+# Small subtitles made in memory, for the tests of the crates on top.
+fixtures = []
