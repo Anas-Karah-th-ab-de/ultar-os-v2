@@ -15,7 +15,7 @@ Datum; die Stufen erklärt [ENTWICKLUNG.md](ENTWICKLUNG.md). Ein Beleg gilt für
 | Kern | 6 | viele Prüfungen; mehrere schwere Fehler erst vom 23. bis 25.12.2026 gefunden und behoben |
 | Hardware und Treiber | 5 | ein Gerätetyp |
 | Installation, Update, Wiederherstellung | 7 | am Gerät zweimal vollständig bestanden |
-| Sicherheit | 6 | keine Prüfung von außen; die eigene Arbeit fand am 24. und 25.12.2026 noch 130 Fehler, 35 davon hoch |
+| Sicherheit | 6 | keine Prüfung von außen; die eigene Arbeit fand am 24. und 25.12.2026 noch 131 Fehler, 35 davon hoch |
 | Startkette und Schlüssel | 7 | Offline-Wurzel; am Gerät mit Prüfschlüssel |
 | Datensicherheit | 7 | 60 Stromausfälle ohne Verlust in QEMU |
 | Stabilität | 4 | 72 Stunden und Nachtläufe fehlen |
