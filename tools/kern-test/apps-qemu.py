@@ -31,6 +31,8 @@ import sys
 import time
 import zlib
 
+import zeilen  # beside this script
+
 img, prefix, command = sys.argv[1], sys.argv[2], sys.argv[3]
 mon = f"/tmp/ultar-apps-mon-{os.getpid()}.sock"
 ppm = f"/tmp/ultar-apps-{os.getpid()}.ppm"
@@ -71,8 +73,7 @@ def read_until(pattern, timeout):
             if not d:
                 return None
             log += d
-            sys.stdout.write(d.decode("utf-8", "replace"))
-            sys.stdout.flush()
+            zeilen.heard(d)
 
 
 def pump(seconds):
@@ -86,8 +87,7 @@ def pump(seconds):
             if not d:
                 return
             log += d
-            sys.stdout.write(d.decode("utf-8", "replace"))
-            sys.stdout.flush()
+            zeilen.heard(d)
 
 
 def answer():
@@ -278,8 +278,7 @@ try:
                                  else f"OK (launcher pid, window after {took:.0f} s with content, still there "
                                       f"{HOLD:.0f} s later, running {ran})"), flush=True)
     if verdict is None:
-        # the driver ends init and the services: a machine that restarts by itself then ends QEMU (-no-reboot). In the CI
-        # run of 25.12.2026 (kernel before e081fe382) that looked like services that do not stop
+        # the driver ends init and the services: a machine that restarts by itself then ends QEMU (-no-reboot)
         ended = read_until(rb"APPTEST: (ALLES OK|FEHLER[^\r\n]*)", 300)
         bad = [a for a, pr in results.items() if pr]
         if not results:
@@ -301,6 +300,7 @@ try:
         verdict = "APPS: FEHLER kernel panic"
 finally:
     p.kill()
+    zeilen.rest()
     for f in (mon, vars_, ppm):
         if os.path.exists(f):
             os.remove(f)
