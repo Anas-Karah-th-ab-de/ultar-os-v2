@@ -11,6 +11,7 @@ use std::io;
 use ultar_i18n::{Direction, Lang};
 use ultar_office::numfmt::Names;
 use ultar_office::sheet::{Sheet, Workbook};
+use ultar_office::sheet_refs::{MAX_COLS, MAX_ROWS};
 use ultar_office::style::{Align, CellStyle};
 use ultar_printing::ink::Ink;
 use ultar_printing::text::{A4, MAX_PAGES};
@@ -63,6 +64,7 @@ struct Cut {
 /// Fills pages of `room` with `sizes` in their order; the first `frozen` come back on every
 /// page when they leave at least half of it. One that is larger than a page has its own.
 fn split(sizes: &[f32], frozen: usize, room: f32) -> Vec<Vec<u32>> {
+    let frozen = frozen.min(sizes.len());
     let kept: f32 = sizes.iter().take(frozen).sum();
     let frozen = if kept <= room / 2.0 { frozen } else { 0 };
     let kept = if frozen == 0 { 0.0 } else { kept };
@@ -259,6 +261,11 @@ pub fn pdf(printed: &Printed) -> io::Result<Vec<u8>> {
     book.active = printed.active;
     book.names = printed.names.clone();
     let sheet = book.sheet().clone();
+    // a file may name any row: nothing is laid out up to one that no sheet has
+    let (rows, cols) = sheet.extent();
+    if rows > MAX_ROWS || cols > MAX_COLS {
+        return Err(io::Error::from(io::ErrorKind::FileTooLarge));
+    }
     let name = format!("{} – {}", printed.title, sheet.name);
     let mut w = Writer {
         ink: Ink::new(&name),

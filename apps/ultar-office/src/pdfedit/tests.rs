@@ -287,9 +287,16 @@ fn encrypted_and_broken_files_are_refused() {
     );
     let base = classic(&page_doc(""));
     assert_eq!(
-        update(&arc(base), &[highlight(3, [0.0; 4])], STAMP),
+        update(&arc(base.clone()), &[highlight(3, [0.0; 4])], STAMP),
         Err(EditError::Missing)
     );
+    // a trailer that counts to the end of the numbers: the next free one would be 0
+    let endless = String::from_utf8_lossy(&base).replace("/Size 5", "/Size 4294967295");
+    let (endless, place) = (arc(endless.into_bytes()), [20.0, 150.0, 180.0, 170.0]);
+    let refused = Err(EditError::Unreadable);
+    assert_eq!(update(&endless, &[highlight(0, place)], STAMP), refused);
+    let boxes = vec![place];
+    assert_eq!(redact(&endless, &[Blackout { page: 0, boxes }]), refused);
 }
 
 #[test]

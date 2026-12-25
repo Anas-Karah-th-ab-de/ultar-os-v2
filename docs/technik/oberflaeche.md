@@ -120,6 +120,9 @@ Die volle Browser-Engine hat ihre eigenen Schriften und findet Noto Color Emoji 
 (`tools/vm/make-vmware.sh`). Mit echtem WebKit zeigt eine Webseite damit sechs von sechs Emoji in Farbe, ohne das Paket keines (Linux,
 25.12.2026, `external/wpe-host/examples/glyphs.rs`).
 
+Fremde Namen (Dateien, Titel, Geräte) stehen in jedem Text für sich (`text::isolate`). Zeichen, die die Schreibrichtung umkehren, fallen
+dabei weg: `Bild…gpj.exe` liest sich sonst wie `Bildexe.jpg`, in der Liste wie in jeder Rückfrage.
+
 ## Bekannte Lücken
 
 | Lücke | Nummer |

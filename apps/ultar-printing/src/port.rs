@@ -42,6 +42,17 @@ pub struct BusPrinter(pub Client);
 /// How long a job may take: the person's answer, then the data to the printer.
 const JOB_WAIT: Duration = Duration::from_secs(15 * 60);
 
+/// What became of a job the service answered with `reply` and whose data was `written` so. The
+/// service only sees the data end: a document that could not be read to its end did not go out,
+/// whatever it says. (It closes the pipe itself when the person says no.)
+fn outcome(reply: PrintOutcome, written: io::Result<()>) -> PrintOutcome {
+    let failed = written.is_err_and(|e| e.kind() != io::ErrorKind::BrokenPipe);
+    match reply {
+        PrintOutcome::Sent { .. } if failed => PrintOutcome::BadJob,
+        reply => reply,
+    }
+}
+
 impl PrintPort for BusPrinter {
     fn printers(&self) -> Vec<Printer> {
         self.listed().printers
@@ -78,16 +89,12 @@ impl PrintPort for BusPrinter {
         };
         let writing = std::thread::Builder::new()
             .name("print-data".into())
-            .spawn(move || {
-                // a closed pipe (the person said no) ends the writing
-                let _ = feed(&mut writer);
-            });
+            .spawn(move || feed(&mut writer));
         let reply = self.0.call_with_fds(job, &[reader.as_fd()], JOB_WAIT);
         drop(reader);
-        if let Ok(handle) = writing {
-            let _ = handle.join();
-        }
-        reply.map_or(PrintOutcome::Unreachable, |(r, _)| r.outcome)
+        let written = writing.and_then(|w| w.join().unwrap_or_else(|_| Err(io::Error::other(""))));
+        let reply = reply.map_or(PrintOutcome::Unreachable, |(r, _)| r.outcome);
+        outcome(reply, written)
     }
 
     fn discover(&self) -> Vec<Found> {
@@ -97,5 +104,29 @@ impl PrintPort for BusPrinter {
             .call(&Discover, wait)
             .map(|r| r.found)
             .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_job_whose_document_could_not_be_read_was_not_sent() {
+        let sent = PrintOutcome::Sent { job: 7 };
+        let with = |reply: &PrintOutcome, kind: io::ErrorKind| {
+            let written: io::Result<()> = Err(kind.into());
+            outcome(reply.clone(), written)
+        };
+        assert_eq!(outcome(sent.clone(), Ok(())), sent);
+        // the stick with the file was pulled out; the printer got nothing, or a part
+        for gone in [io::ErrorKind::NotFound, io::ErrorKind::InvalidData] {
+            assert_eq!(with(&sent, gone), PrintOutcome::BadJob);
+        }
+        // who closed the pipe says why
+        let closed = io::ErrorKind::BrokenPipe;
+        assert_eq!(with(&sent, closed), sent);
+        let no = PrintOutcome::Declined;
+        assert_eq!(with(&no, closed), no);
     }
 }

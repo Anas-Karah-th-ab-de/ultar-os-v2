@@ -156,6 +156,25 @@ fn without_isolation_the_bidi_algorithm_reorders_number_groups() {
     assert_eq!(shown, "3840 × 2160");
 }
 
+/// The name of a file, a title: whoever chose it does not decide how it is read, nor how the
+/// question goes on in which it stands.
+#[test]
+fn a_strange_name_turns_nothing_round() {
+    let mut e = engine();
+    let mut shown = |name: &str| {
+        let text = format!("Open {} now?", isolate(name));
+        visual(&e.layout(&text, &en(), None))
+    };
+    assert_eq!(shown("Bild\u{202E}gpj.exe"), "Open Bildgpj.exe now?");
+    // parts in the order of the other direction, and an end that is not its own
+    let parts = "Bild\u{2067}\u{2066}.jpg\u{2069}\u{2066}.exe";
+    assert_eq!(shown(parts), "Open Bild.jpg.exe now?");
+    assert_eq!(shown("a\u{2069}\u{202E}b"), "Open ab now?");
+    // a text that was put together keeps the directions of its parts
+    let whole = format!("x {} \u{2066}y\u{2069}", isolate("ج 1"));
+    assert_eq!(isolate(&whole), format!("\u{2068}{whole}\u{2069}"));
+}
+
 #[test]
 fn mixed_arabic_and_latin_runs() {
     let mut e = engine();
