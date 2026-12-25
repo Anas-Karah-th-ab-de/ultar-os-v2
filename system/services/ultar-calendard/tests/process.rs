@@ -20,7 +20,7 @@ const POLICY: &str = r#"
 identity = "system.calendard"
 register = ["calendar"]
 publish = ["calendar.changed"]
-subscribe = ["session.state", "settings.changed"]
+subscribe = ["session.state", "settings.changed", "account.removed"]
 call = ["settings.get", "notify.post"]
 
 [[rule]]
@@ -49,6 +49,10 @@ register = ["notify"]
 [[rule]]
 identity = "app.other"
 call = []
+
+[[rule]]
+identity = "system.accountd"
+publish = ["account.removed"]
 "#;
 
 const TODAY: Date = Date {
@@ -363,4 +367,19 @@ fn the_file_of_the_version_before_is_read_and_stays_for_a_way_back() {
     assert_eq!(std::fs::read(books.join("amal.cal")).unwrap(), before);
     let kept: (u64, Vec<(u64, Entry)>) = store::load(&books.join("amal.events")).unwrap();
     assert_eq!((kept.0, kept.1.len()), (5, 2));
+}
+
+/// Nothing of a removed account stays (OFFEN-PLAN 1.6); the others keep their events.
+#[test]
+fn the_events_of_a_removed_account_are_deleted() {
+    let world = World::new("calendar-removed", POLICY, &IDS);
+    let books = world.subdir("books");
+    let of = |name: &str| ["events", "given", "cal"].map(|kind| books.join(format!("{name}.{kind}")));
+    for file in ["anna", "bert"].iter().flat_map(|name| of(name)) {
+        std::fs::write(file, "x").unwrap();
+    }
+    let _daemon = start(&world);
+    world.accounts_removed(&["anna"]);
+    assert!(wait_until(WAIT, || of("anna").iter().all(|f| !f.exists())));
+    assert!(of("bert").iter().all(|f| f.exists()));
 }

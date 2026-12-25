@@ -5,6 +5,7 @@ use crate::mixer::{Mixer, Saved};
 use crate::sound::{is_sound_call, Sound};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::audio::{
     AppStreams, AppStreamsReply, AudioOutcome, AudioReply, AudioState, Inputs, InputsReply,
     Outputs, OutputsReply, SetAppVolume, SetInput, SetMute, SetOutput, SetVolume, WatchLevel,
@@ -18,6 +19,7 @@ use ultar_bus::messages::voice::{AudioDone, Capture, Play};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_hal_linux::CardControls;
 use ultar_service::log::{Level, Record};
+use ultar_svckit::person::forget_removed;
 use ultar_svckit::{store, Bus, Service};
 
 /// How often the cards are looked at again (hot-plug, changes by other programs).
@@ -402,10 +404,17 @@ impl Service for AudioService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![Changed::TOPIC, SessionState::TOPIC]
+        vec![
+            Changed::TOPIC,
+            SessionState::TOPIC,
+            RemovedAccounts::TOPIC,
+        ]
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        if forget_removed(self.apps_file.parent(), &event) {
+            return;
+        }
         if event.topic == SessionState::TOPIC {
             if let Ok(state) = event.decode::<SessionState>() {
                 self.mic_person(state);

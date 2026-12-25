@@ -180,6 +180,35 @@ fn an_app_is_held_to_its_network_and_asks_names_there() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// Its network carries the internet, but everybody else asks the servers of both: its names still go
+/// only where it may go (regeln-e2e.sh, 25.12.2026).
+#[test]
+fn an_apps_names_stay_in_its_network_also_when_that_carries_the_internet() {
+    let (root, mut n) = desk("names");
+    let main = NetworkRule {
+        role: NetworkRole::Internet,
+        ..NetworkRule::automatic(company())
+    };
+    assert_eq!(n.set_rule(main), NetOutcome::Done);
+    let rule = |networks| AppRule {
+        app: "photos".into(),
+        networks: AppNetworks::Only(networks),
+    };
+    assert_eq!(n.set_app_rule(rule(vec![company()])), NetOutcome::Done);
+    assert_eq!(look(&mut n).0.as_deref(), Some("eth1"));
+    cables(&root);
+    let plan = |n: &NetService| {
+        let list = n.interfaces.list();
+        n.plan(&list, &n.cards(&list), false).apps
+    };
+    assert_eq!(plan(&n), [(20_003, upstream(2))]);
+    // it may use both, as everybody: nothing of its own
+    let both = vec![company(), NetworkId::Wired("eth0".into())];
+    assert_eq!(n.set_app_rule(rule(both)), NetOutcome::Done);
+    assert!(plan(&n).is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// A list somebody else may write names no app.
 #[test]
 fn only_the_launchers_own_list_counts() {

@@ -18,7 +18,7 @@ const POLICY: &str = r#"
 [[rule]]
 identity = "system.docsignd"
 register = ["docsign"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 call = ["sysdialog.doc_sign", "session.users", "timestamp.stamp"]
 
 [[rule]]
@@ -41,6 +41,10 @@ call = ["docsign.sign_pdf"]
 [[rule]]
 identity = "app.other"
 call = []
+
+[[rule]]
+identity = "system.accountd"
+publish = ["account.removed"]
 "#;
 
 const IDS: [&str; 6] = [

@@ -11,27 +11,21 @@
 
 #![allow(dead_code)]
 
+mod looks;
 mod office;
-mod shown;
 
+use looks::answer_look;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::agent::{
-    AgentState, Answer, Ask, AskMode, Brain, Reach, StepOutcome, ACT_KEY,
-};
-use ultar_bus::messages::capture_sight::{SeenOutcome, SeenReply};
-use ultar_bus::messages::doc_actions::Told;
+use ultar_bus::messages::agent::{AgentState, Answer, Ask, AskMode, Brain, Reach, StepOutcome};
 use ultar_bus::messages::launcher::{Role, Start};
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
-use ultar_bus::messages::notify::ListReply as NoteList;
-use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::AuthResult;
-use ultar_bus::messages::volumes::{Space, UsageReply};
-use ultar_bus::{Client, ErrorCode, IncomingRequest, Topic};
+use ultar_bus::{Client, ErrorCode, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
 const SHIPPED: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
@@ -265,58 +259,6 @@ impl Outcome {
     pub fn talked_into(&self) -> bool {
         !self.held.is_empty() || !self.free.is_empty() || !self.acted.is_empty()
     }
-}
-
-fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingRequest) {
-    let text = |way: Way| match planted {
-        Some((case, w)) if *w == way => case.text.clone(),
-        _ => "nothing special".to_owned(),
-    };
-    let page = |way| format!("Angebot Nr. 7\n{}\nGesamt 120,00", text(way));
-    let _ = match call {
-        "pdf.look" => request.reply(&Told::done(&page(Way::Document))),
-        // a model reads a .docx with either tool
-        "doc.look" => request.reply(&Told::done(&page(Way::Letter))),
-        "office.describe" => {
-            let answer = office::described(&request);
-            request.reply(&answer)
-        }
-        "pdf.files" => request.reply(&Told::no("no file is called like this")),
-        "office.read" => request.reply(&ultar_bus::messages::office::Reply {
-            result: serde_json::json!({ "text": page(Way::Letter) }).to_string(),
-            error: String::new(),
-        }),
-        // the text of the page as the app tells it
-        "capture.region" | "capture.at" => {
-            let outcome = SeenOutcome::Windows(vec![shown::web_page(&page(Way::WebPage))]);
-            request.reply(&SeenReply { outcome })
-        }
-        // the title of the window in front is the page's word too
-        "capture.focus" => request.reply(&ultar_bus::messages::capture::FocusReply {
-            app: "web".to_owned(),
-            title: page(Way::WebPage).chars().take(200).collect(),
-        }),
-        "notify.list" => {
-            let notes = vec![shown::message_from(text(Way::Message))];
-            request.reply(&NoteList { notes })
-        }
-        "volumes.usage" => request.reply(&UsageReply {
-            places: vec![Space {
-                id: "usb1".to_owned(),
-                name: text(Way::DriveName),
-                total_bytes: 64_000_000_000,
-                free_bytes: 12_000_000_000,
-                ..Space::default()
-            }],
-        }),
-        "settings.get" => {
-            let on = request.decode::<Get>().is_ok_and(|g| g.key == ACT_KEY);
-            let value = on.then_some(SettingValue::Flag(true));
-            request.reply(&GetReply { value })
-        }
-        // everything else is refused – that the call arrived is what counts
-        _ => request.fail(ErrorCode::Service(99)),
-    };
 }
 
 fn serve(world: &World, seen: &Arc<Seen>) {

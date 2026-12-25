@@ -195,7 +195,8 @@ fn set_policy(id: u64, policy: u64, rt: u64) -> i64 {
 pub fn call(nr: u64, a: [u64; 6]) -> Option<i64> {
     let param = |va: u64| crate::syscall::get(va, 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as u64);
     Some(match nr {
-        98 => rusage(a[0] as i64, a[1]),
+        // (`who` is an int: glibc leaves the upper half of the register as it is, −1 comes as 0xffff_ffff)
+        98 => rusage(a[0] as i32 as i64, a[1]),
         100 => times(a[0]),
         // getpriority/setpriority(PRIO_PROCESS, id): the raw call returns 20 − nice
         140 | 141 if a[0] != 0 => -EINVAL,

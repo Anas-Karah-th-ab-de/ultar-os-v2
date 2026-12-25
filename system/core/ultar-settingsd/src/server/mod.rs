@@ -51,6 +51,8 @@ enum Input {
     Capabilities(devices::Capabilities),
     /// The person in front changed (`session.state`; `None`: nobody signed in).
     Person(Option<String>),
+    /// These accounts were removed (`account.removed`).
+    Removed(Vec<String>),
     Tick(SyncSender<()>),
     /// A request that waited for an administrator's password (`confirm.rs`).
     Confirmed(Box<confirm::Answer>),
@@ -371,6 +373,7 @@ impl Worker {
                     self.stats.capability_report_taken();
                 }
                 Input::Person(person) => self.person(person.as_deref()),
+                Input::Removed(names) => self.removed(&names),
                 Input::Tick(done) => {
                     self.tick();
                     let _ = done.send(());

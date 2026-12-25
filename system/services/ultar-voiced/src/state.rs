@@ -7,6 +7,7 @@ use crate::detect::{VoicePrint, WakeWord};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ultar_bus::RawEvent;
 use ultar_svckit::{person, store};
 
 /// The standard wake word, shown in Settings.
@@ -73,6 +74,12 @@ impl Store {
     /// `user` is in front now (`None`: nobody): from here on their files count.
     pub fn turn_to(&mut self, user: Option<&str>) {
         self.own = person::own_folder(&self.state, user, &[SETTINGS, ENROLLMENT]);
+    }
+
+    /// Deletes the settings and the voice prints of removed accounts; `true` when `event` was
+    /// about them.
+    pub fn forget_removed(&self, event: &RawEvent) -> bool {
+        person::forget_removed(Some(&self.state), event)
     }
 
     fn read<T: Default + DeserializeOwned>(&self, name: &str) -> T {

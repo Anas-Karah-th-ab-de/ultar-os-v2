@@ -23,9 +23,9 @@ echo "ORT $d"
 case $1 in
 schreiben)
   echo "inhalt $2" > $d/datei.txt && echo "GESCHRIEBEN $2"
-  $b sleep 1000 < $d/datei.txt &
+  exec 3< $d/datei.txt
   $b umount $d 2>/dev/null && echo "FALSCH: ausgehaengt mit offener datei" || echo "BELEGT $2"
-  kill $!; wait 2>/dev/null
+  exec 3<&-
   $b umount $d && echo "AUSGEHAENGT $2"
   $b grep -q " $d " /proc/mounts && echo "FALSCH: noch in /proc/mounts"
   echo x > $d/nachher.txt 2>/dev/null && echo "FALSCH: in den speicher geschrieben" || echo "KEIN-ORT $2"

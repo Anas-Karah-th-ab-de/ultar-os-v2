@@ -9,6 +9,7 @@ use crate::provider::{
 use crate::usage::{Counter, Payer};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::account_service::{AccountFeatures, HelperTicket};
 use ultar_bus::messages::llm::{Completion, Trouble, MAX_PROMPT};
 use ultar_bus::messages::llm_cloud::{
@@ -17,7 +18,7 @@ use ultar_bus::messages::llm_cloud::{
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
-use ultar_svckit::person::{own_folder, InFront};
+use ultar_svckit::person::{forget_removed, own_folder, InFront};
 use ultar_svckit::{Bus, Service};
 
 /// Longest wait for a ticket of the account service.
@@ -456,7 +457,11 @@ impl Service for LlmCloud {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![AccountFeatures::TOPIC, SessionState::TOPIC]
+        vec![
+            AccountFeatures::TOPIC,
+            SessionState::TOPIC,
+            RemovedAccounts::TOPIC,
+        ]
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
@@ -466,7 +471,10 @@ impl Service for LlmCloud {
             }
             return;
         }
-        if event.topic != AccountFeatures::TOPIC {
+        // (the key of a removed account goes: nobody pays for what they no longer see)
+        if forget_removed(Some(&self.whose.state), &event)
+            || event.topic != AccountFeatures::TOPIC
+        {
             return;
         }
         let Ok(features) = event.decode::<AccountFeatures>() else {

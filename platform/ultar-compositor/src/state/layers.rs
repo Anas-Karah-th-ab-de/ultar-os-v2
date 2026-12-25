@@ -64,6 +64,9 @@ fn call_band(screen: Rect) -> Rect {
     )
 }
 
+/// The [`rank`] of the shell's panels.
+const PANELS: u8 = 2;
+
 /// Stacking rank of non-window surfaces above the windows. The call screen is above the
 /// lock screen only while locked (a ringing call is answered without unlocking); unlocked
 /// it stays below system dialogs, so it can never hide a permission or password prompt
@@ -71,7 +74,7 @@ fn call_band(screen: Rect) -> Rect {
 fn rank(role: Role, locked: bool) -> u8 {
     match role {
         Role::CallScreen if !locked => 3,
-        Role::Panel { .. } => 2,
+        Role::Panel { .. } => PANELS,
         Role::Overlay => 3,
         Role::SystemDialog => 4,
         Role::InputPanel => 5,
@@ -206,6 +209,8 @@ impl State {
             };
             match s.role {
                 Role::Background => out.push(placed),
+                // the helper's figure stays where the panel it is attached to is not drawn
+                Role::Popup { .. } if self.figure_alone(key) => above.push((PANELS, placed)),
                 Role::Popup { parent, .. } => popups
                     .entry(SurfaceKey {
                         client: key.client,
