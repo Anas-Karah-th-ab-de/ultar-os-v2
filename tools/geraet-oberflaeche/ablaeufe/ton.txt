@@ -14,7 +14,7 @@ root (echo nichts; ls /dev/ultar | grep '^pcm-usb') > /data/ultar/entwickler-hei
 esp U 3
 root? ^pcm-usb\d+$ :: for i in $(seq 25); do ls /dev/ultar | grep '^pcm-usb' | grep -vxFf /data/ultar/entwickler-heim/ton/vorher > /tmp/ton-neu && break; sleep 1; done; cat /tmp/ton-neu
 app settings settings://sound
-warte Ausgabe für Gespräche :: 20
+warte Ausgabegerät :: 20
 klick Ausgabegerät @640,0
 merke karte pcm-usb(\d+) :: cat /tmp/ton-neu
 warte USB Audio {karte} :: 10
