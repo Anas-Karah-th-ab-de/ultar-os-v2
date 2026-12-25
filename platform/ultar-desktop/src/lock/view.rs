@@ -85,8 +85,11 @@ pub fn build(
 /// Width of the company logo on the cover (points).
 const COVER_LOGO: u16 = 160;
 
-/// Most user cards shown (the rest sign in through user switching later).
-const MAX_USER_CARDS: usize = 4;
+/// Most user cards shown, and how many stand side by side.
+const MAX_USER_CARDS: usize = 12;
+const CARDS_IN_ROW: usize = 4;
+/// Width of one row of cards (points; the card's own size is the kit's).
+const CARDS_WIDTH: f32 = 700.0;
 
 /// The product above the clock; the company logo stands small at the bottom (`bottom`).
 fn product_line(view: &mut View, middle: NodeId) -> Result<(), UiError> {
@@ -242,6 +245,7 @@ fn error_label(s: &LockState, now: u64) -> Option<Label> {
         SignInError::NoService => Some(Label::key("lock.error.no_service")),
         SignInError::NoUser => Some(Label::key("lock.error.no_user")),
         SignInError::OtherUser => Some(Label::key("lock.error.other_user")),
+        SignInError::Files => Some(Label::key("lock.error.files")),
         SignInError::OutsideHours => Some(Label::key_with(
             "lock.error.outside_hours",
             &[
@@ -279,7 +283,7 @@ fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiE
         .user
         .as_ref()
         .map_or(String::new(), |u| u.display_name.clone());
-    if s.users.len() > 1 && s.prefs.list_on_login {
+    if s.offers_people() {
         users(view, middle, s)?;
     } else {
         let who = view.ui.add(
@@ -293,6 +297,11 @@ fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiE
         let strong = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
         view.ui
             .add(who, Text::new(Label::data(&name)).spec(strong))?;
+        if s.others_wait() {
+            let others = Label::key_with("lock.others_wait", &[("user", &name)]);
+            let others = Text::new(others).spec(TextSpec::new(TypeSize::S13));
+            view.ui.add(who, others.color(ColorRole::TextMuted))?;
+        }
     }
     Ok(name)
 }
@@ -310,7 +319,7 @@ fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(
         .ui
         .add_sized(middle, field, Sizing::width(fitting(view, FIELD_WIDTH)))?;
     view.mark(field, Target::Password);
-    let busy = s.stage == Stage::Checking || s.wait_ms(now) > 0 || s.user.is_none();
+    let busy = s.busy() || s.wait_ms(now) > 0 || s.user.is_none();
     view.ui.set_disabled(field, busy)?;
     view.ui.set_error(field, error_label(s, now))?;
     if !busy {
@@ -325,7 +334,12 @@ fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(
     let submit = view.ui.add(middle, submit)?;
     view.mark(submit, Target::Submit);
     view.ui.set_disabled(submit, busy)?;
-    view.ui.set_loading(submit, s.stage == Stage::Checking)?;
+    view.ui.set_loading(submit, s.busy())?;
+    if s.stage == Stage::Opening {
+        // the files are put in place; after a change of persons that waits for apps that save
+        let opening = Text::new(Label::key("lock.opening")).spec(TextSpec::new(TypeSize::S13));
+        view.ui.add(middle, opening.color(ColorRole::TextMuted))?;
+    }
     if s.user.as_ref().is_some_and(|u| u.has_pin) {
         let other = match s.method {
             Method::Password => "lock.use_pin",
@@ -341,7 +355,14 @@ fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(
 /// Board Login: the accounts as cards; the one signing in is chosen, a click on another
 /// chooses that person (login.user: the session service learns who signed in).
 fn users(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), UiError> {
-    let row = view.ui.add(middle, Flex::row().gap(Space::S12))?;
+    let row = Flex::row().gap(Space::S12);
+    let row = if s.users.len() > CARDS_IN_ROW {
+        let width = Sizing::width(fitting(view, CARDS_WIDTH));
+        let rows = row.wrap().main(MainAlign::Center);
+        view.ui.add_sized(middle, rows, width)?
+    } else {
+        view.ui.add(middle, row)?
+    };
     let own = s.user.as_ref().map(|u| u.name.as_str());
     for (i, u) in s.users.iter().take(MAX_USER_CARDS).enumerate() {
         let chosen = Some(u.name.as_str()) == own;

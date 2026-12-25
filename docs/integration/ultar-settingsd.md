@@ -256,12 +256,10 @@ resolution, scale, refresh rate.
   the derived theme included, and keeps the file of the person before in memory until its changes are written
   (`MAX_PARKED` = 16). A name that cannot be a file name counts as nobody. The history (`history.bin` format 2,
   format 1 still read) notes whose own value a change was; `settings.history` and `undo` show a person only their
-  own and the shared changes. Changes kept before 1.6 count as shared. **Apps behind the person in front** (since
-  2026-12-24): the launcher says for whom each app runs (`launcher.owners`, heard only by this service); an app of a
-  person who is signed in but not in front reads and changes the values of **its own** person (`server/whose.rs`,
-  `Core::as_person`), and hears of no change to the values of the person in front. A change that must be confirmed on
-  the screen (`ConfirmRevert`) is refused there (`UNAVAILABLE`). Tests `tests/person.rs`
-  `an_app_behind_the_person_in_front_keeps_the_values_of_its_own_person`, `server::whose` (Linux; counter-test red).
+  own and the shared changes. Changes kept before 1.6 count as shared. No app runs behind the
+  person in front: one person at a time, and signing out or switching ends the apps
+  (`architecture/adr-personen.md`). The retained topic `settings.person` says whose values are in effect
+  (`PersonValues`).
   QEMU 21.12.2026:
   `tools/kern-test/settings-e2e.sh` step "values per person" (settingstest publishes `session.state` on the session
   service's socket, Anna/Bert/nobody). Not run on the device.

@@ -16,7 +16,7 @@ use ultar_bus::messages::agent::{
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, Set, SetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -27,7 +27,7 @@ register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
 subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "llm.complete_stream", "settings.get", "settings.set", "sysdialog.authenticate"]
+call = ["llm.complete", "llm.complete_stream", "settings.get", "settings.set", "sysdialog.authenticate", "sysdialog.consent"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -107,7 +107,7 @@ fn serve(world: &World, seen: &Arc<Seen>) {
     });
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
-        if let Ok(ask) = request.decode::<Authenticate>() {
+        if let Ok(ask) = ultar_svckit::testkit::dialog_asked(&request) {
             let asked = ask.clone();
             s.asked_to_confirm.lock().unwrap().push(ask.action.key);
             let result = if s.confirm.load(Ordering::SeqCst) {
@@ -136,6 +136,7 @@ fn bench(tag: &str) -> Bench {
         ready: true,
         model: "own".into(),
         class: ModelClass::Small,
+        loading: false,
     };
     stand_in.publish(&ready).unwrap();
     let state = world.subdir("agent-state");

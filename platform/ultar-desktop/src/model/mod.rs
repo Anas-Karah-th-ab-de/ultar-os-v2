@@ -29,6 +29,7 @@ pub mod signs;
 pub mod start;
 pub mod state;
 pub mod store;
+pub mod suggest;
 pub mod time;
 pub mod wifi;
 

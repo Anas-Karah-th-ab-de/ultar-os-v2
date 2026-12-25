@@ -3,11 +3,13 @@
 //! the presence flags of the quick settings follow from them.
 
 use crate::model::Desktop;
+use ultar_bus::messages::account_local::LocalUsers;
 use ultar_bus::messages::agent_marks::Operating;
 use ultar_bus::messages::audio::{AudioState, InputLevel, MicState};
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::calendar::Changed as CalendarChanged;
 use ultar_bus::messages::display_service::Outputs;
+use ultar_bus::messages::launcher::{FileUsed, LocalesChanged};
 use ultar_bus::messages::media::MediaState;
 use ultar_bus::messages::mesh::{HandoffProgress, MeshState};
 use ultar_bus::messages::mesh_calls::{CallIncoming, CallProgress, MeshCallState};
@@ -48,6 +50,7 @@ pub struct ServiceTopics {
     signs: SignTopics,
     agent: AgentTopics,
     phone: CallTopics,
+    accounts: Option<TypedSubscription<LocalUsers>>,
     standing: StandingTopics,
 }
 
@@ -74,10 +77,12 @@ struct SoundTopics {
 }
 
 /// What makes the shell ask again or build every text again: the calendar's day changed, a
-/// language pack came or went (`launcher.locales`, OFFEN-PLAN 1.10).
+/// language pack came or went (`launcher.locales`, OFFEN-PLAN 1.10), an app used a file.
 struct AgainTopics {
     calendar: Option<TypedSubscription<CalendarChanged>>,
-    locales: Option<TypedSubscription<ultar_bus::messages::launcher::LocalesChanged>>,
+    locales: Option<TypedSubscription<LocalesChanged>>,
+    /// Files that apps opened or saved: the start's "Recent" (OFFEN-PLAN 11.24 c).
+    files: Option<TypedSubscription<FileUsed>>,
 }
 
 /// What the signs of the bar are built from (`model/signs.rs`).
@@ -109,6 +114,10 @@ struct AgentTopics {
     models: Option<TypedSubscription<ultar_bus::messages::model::ModelState>>,
     /// The handbook asks about a section (`shell.ask_about`, board ManualReader).
     about: Option<TypedSubscription<ultar_bus::messages::shell::AskAbout>>,
+    /// What the helper proposes by itself (board HelperSuggestion).
+    proposed: Option<TypedSubscription<ultar_bus::messages::agent_suggest::Suggestion>>,
+    /// Voice control hears a request (board HelperGlow).
+    voice: Option<TypedSubscription<ultar_bus::messages::voice::VoiceState>>,
 }
 
 /// The calls of the person's other devices.
@@ -134,6 +143,7 @@ impl ServiceTopics {
         ServiceTopics {
             power: client.subscribe().ok(),
             session: client.subscribe().ok(),
+            accounts: client.subscribe().ok(),
             audio: SoundTopics {
                 state: client.subscribe().ok(),
                 level: client.subscribe().ok(),
@@ -151,6 +161,7 @@ impl ServiceTopics {
             again: AgainTopics {
                 calendar: client.subscribe().ok(),
                 locales: client.subscribe().ok(),
+                files: client.subscribe().ok(),
             },
             handoff: MeshFlow {
                 state: client.subscribe().ok(),
@@ -170,6 +181,8 @@ impl ServiceTopics {
                 cards: client.subscribe().ok(),
                 models: client.subscribe().ok(),
                 about: client.subscribe().ok(),
+                proposed: client.subscribe().ok(),
+                voice: client.subscribe().ok(),
             },
             phone: CallTopics {
                 ringing: client.subscribe().ok(),
@@ -189,6 +202,7 @@ impl ServiceTopics {
         let svc = &mut d.svc;
         let mut any = drain(&self.power, |m| svc.power.actions = Some(m));
         any |= drain(&self.session, |m| svc.power.session = Some(m));
+        any |= drain(&self.accounts, |m| svc.power.accounts = m.users.len());
         any |= drain(&self.audio.state, |m| svc.audio = Some(m));
         any |= drain(&self.audio.level, |m| {
             svc.more.mic_level = Some(m.percent.min(100));
@@ -211,6 +225,12 @@ impl ServiceTopics {
         any |= drain(&standing.written, |m| d.notes.unsaved(m.failed, now));
         any |= drain(&standing.reader, |m| {
             d.notes.reader_without_voice(m.on && !m.voice, now);
+        });
+        let overview = &mut d.overview;
+        any |= drain(&self.again.files, |used| {
+            if overview.sources.history {
+                overview.history.file_used(&used);
+            }
         });
         let calendar = drain(&self.again.calendar, |_| {});
         // the rebuild switches every text when the pack of the language in use is gone
@@ -239,6 +259,7 @@ impl ServiceTopics {
         let (sources, helper) = (&mut overview.sources, &mut overview.helper);
         any |= drain(&self.agent.helper, |m| {
             sources.helper = true;
+            helper.loading = m.loading;
             helper.brain = Some(m.brain);
             helper.lender = m.lender.chars().take(64).collect();
         });
@@ -257,6 +278,16 @@ impl ServiceTopics {
         for card in cards {
             crate::model::helper::show(d, card, now);
         }
+        any |= drain(&self.agent.proposed, |m| crate::model::suggest::show(d, m, now));
+        // (only the glow follows it: nothing of the shell is built again)
+        drain(&self.agent.voice, |m| {
+            use ultar_bus::messages::voice::Phase;
+            d.overview.helper.glow.set_voice(match m.phase {
+                Phase::Recording => ultar_surface::proto::Glow::Listens,
+                Phase::Thinking => ultar_surface::proto::Glow::Works,
+                _ => ultar_surface::proto::Glow::Off,
+            });
+        });
         let notes = &mut d.notes;
         any |= drain(&self.dismissed, |m| {
             notes.dismiss(m.id);

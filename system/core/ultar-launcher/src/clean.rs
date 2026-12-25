@@ -79,6 +79,14 @@ impl Clean {
                 .is_none_or(|last| now.saturating_sub(last) >= DAY)
     }
 
+    /// The same settings before another person's folder was ever cleaned.
+    pub(crate) fn for_another(self) -> Self {
+        Self {
+            last_clean: None,
+            ..self
+        }
+    }
+
     /// Records that the clean-up ran at `now`.
     pub fn ran(&mut self, now: u64) {
         self.last_clean = Some(now);
@@ -138,7 +146,7 @@ impl Launcher {
     /// Returns how many were removed and records the run, so the next is a day away.
     pub fn clean_downloads_due(&self, uid: u32, now: u64) -> usize {
         let mut core = lock(&self.core);
-        if !core.clean.due(now) {
+        if !core.clean.due(now) || !core.people.is_uid_in_front(uid) {
             return 0;
         }
         let Some(root) = core.config.paths.areas_root.clone() else {

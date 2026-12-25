@@ -46,6 +46,7 @@ pub mod keys;
 pub mod layout;
 pub mod library;
 pub mod look;
+pub mod names;
 pub mod paint;
 pub mod place;
 pub mod print;

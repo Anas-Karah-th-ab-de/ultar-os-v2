@@ -3,9 +3,11 @@
 //! (`storage.clean_downloads`, `_days`) at start, takes `settings.changed` at runtime
 //! ([`crate::defaults`], [`crate::clean`]), starts the autostart apps and the apps' background
 //! services once after a sign-in (`session.state`) and cleans the person in front's downloads folder once a day (their
-//! id from `account.users`). The launcher owns the file areas, so this work is its own –
+//! id from `account.users`). Where people are told apart ([`crate::people`]) both wait until the
+//! person's files are in place and the settings in effect are theirs (`settings.person`): never
+//! the list of the person before, never their clean-up in somebody else's folder. The
+//! launcher owns the file areas, so this work is its own –
 //! the volume service handles untrusted USB file systems and must not reach the areas.
-//! It tells the settings service whom the apps in the background run for ([`crate::owners`]).
 //! Where cells are put to sleep it also takes the two reports the light sleep needs
 //! (`shell.windows`, `audio.streams`: [`crate::sleep`]).
 //! Without the bus the launcher still starts apps on request; only the defaults stay at
@@ -20,10 +22,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::account_local::LocalUsers;
-use ultar_bus::messages::launcher::{Kind, Owners, Role};
+use ultar_bus::messages::launcher::{Kind, Role};
 use ultar_bus::messages::session::SessionState;
-use ultar_bus::messages::settings::{Changed, Get};
-use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::messages::settings::{Changed, Get, PersonValues};
 use ultar_bus::{BusError, Client, TypedSubscription};
 use ultar_service::log::{Level, Record};
 use ultar_service::{BusSession, Lifecycle, SessionOptions, State};
@@ -72,8 +73,8 @@ fn sign_in(launcher: &Arc<Launcher>, state: &SessionState) {
 
 /// The daily downloads clean-up for the person in front (their id from `account.users`):
 /// only their regular files in the downloads area, once a day while it is switched on.
-fn clean(launcher: &Launcher, user: Option<&str>, uids: &BTreeMap<String, u32>) {
-    let Some(uid) = user.and_then(|u| uids.get(u).copied()) else {
+fn clean(launcher: &Launcher, user: &str, uids: &BTreeMap<String, u32>) {
+    let Some(uid) = uids.get(user).copied() else {
         return;
     };
     let now = std::time::SystemTime::now()
@@ -87,11 +88,36 @@ fn clean(launcher: &Launcher, user: Option<&str>, uids: &BTreeMap<String, u32>) 
     }
 }
 
-/// Tells the settings service whose apps run, when that changed (`launcher.owners`).
-fn tell_owners(client: &Client, launcher: &Launcher, told: &mut Option<Owners>) {
-    let now = launcher.owners();
-    if told.as_ref() != Some(&now) && client.publish(&now).is_ok() {
-        *told = Some(now);
+/// Who is in front, whose values the settings service has in effect, and what is still to do for
+/// a sign-in.
+#[derive(Default)]
+struct Front {
+    user: Option<String>,
+    values: Option<String>,
+    due: Option<SessionState>,
+}
+
+impl Front {
+    fn session(&mut self, launcher: &Launcher, state: SessionState) {
+        if self.user != state.user {
+            // somebody left: the next sign-in is a new one, whoever it is
+            launcher.sign_in_due(&SessionState::default());
+        }
+        self.user.clone_from(&state.user);
+        self.due = state.user.is_some().then_some(state);
+    }
+
+    fn work(&mut self, launcher: &Arc<Launcher>, uids: &BTreeMap<String, u32>) {
+        let Some(user) = self.user.as_deref() else {
+            return;
+        };
+        if !launcher.serves(user, self.values.as_deref()) {
+            return;
+        }
+        if let Some(state) = self.due.take() {
+            sign_in(launcher, &state);
+        }
+        clean(launcher, user, uids);
     }
 }
 
@@ -113,6 +139,7 @@ fn drain<T: ultar_bus::Topic>(sub: &Option<TypedSubscription<T>>, mut take: impl
 /// Keeps the launcher following the settings and the session at `socket` (again whenever
 /// the broker comes back) until `lifecycle` stops.
 pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
+    let mut front = Front::default();
     while !lifecycle.is_stopping() {
         let mut options = SessionOptions::named("ultar-launcher");
         options.connect_wait = RETRY;
@@ -121,24 +148,21 @@ pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
             continue;
         };
         let client = session.client().clone();
-        read_start(&client, &launcher);
+        // (first the topics: a change while the values are read is not lost)
         let changed = client.subscribe::<Changed>().ok();
+        let values = client.subscribe::<PersonValues>().ok();
+        read_start(&client, &launcher);
         let sessions = client.subscribe::<SessionState>().ok();
         let users = client.subscribe::<LocalUsers>().ok();
-        let windows = client.subscribe::<ShellWindows>().ok();
         let mut reports = Reports::follow(&client, &launcher);
-        let mut user: Option<String> = None;
+        front.values = None;
         let mut uids: BTreeMap<String, u32> = BTreeMap::new();
-        let mut told: Option<Owners> = None;
         while !lifecycle.is_stopping() {
-            let alive = drain(&changed, |c| launcher.follow_setting(&c.key, &c.value));
-            let alive = drain(&sessions, |s| {
-                user = s.user.clone();
-                launcher.on_people(&s);
-                sign_in(&launcher, &s);
-            }) && alive;
-            let alive = drain(&windows, |w| launcher.on_shown(w)) && alive;
-            tell_owners(&client, &launcher, &mut told);
+            // whose values these are is said after the last change: read before the changes,
+            // so that every one of them is taken when it counts
+            let alive = drain(&values, |v| front.values = v.user);
+            let alive = drain(&changed, |c| launcher.follow_setting(&c.key, &c.value)) && alive;
+            let alive = drain(&sessions, |s| front.session(&launcher, s)) && alive;
             let alive = drain(&users, |u| {
                 uids = u.users.into_iter().map(|u| (u.name, u.uid)).collect();
             }) && alive;
@@ -146,7 +170,7 @@ pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
             if !alive {
                 break;
             }
-            clean(&launcher, user.as_deref(), &uids);
+            front.work(&launcher, &uids);
             lifecycle.wait_for_timeout(State::Stopping, POLL);
         }
         if reports.is_some() {

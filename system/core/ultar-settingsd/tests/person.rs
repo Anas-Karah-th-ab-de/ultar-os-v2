@@ -7,9 +7,8 @@ mod common;
 
 use common::{Rig, WAIT};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::{AppOwner, Owners};
 use ultar_bus::messages::session::SessionState;
-use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
+use ultar_bus::messages::settings::{Changed, Get, PersonValues, Set, SettingValue};
 use ultar_bus::messages::settings_history::History;
 use ultar_bus::{BusError, Client, ErrorCode};
 use ultar_settingsd::server::Server;
@@ -128,66 +127,36 @@ fn every_person_reads_and_changes_only_their_own_values() {
     drop(server);
 }
 
-/// An app of Anna's that goes on in the background while Bert is in front (she is still signed
-/// in) reads and changes Anna's values: it does not learn Bert's, and what it changes neither
-/// reaches Bert nor is announced to anybody. Once it is Bert's app it reads his.
+/// Whoever acts once for the person who signed in waits for `settings.person`: every change of
+/// the values has arrived before it.
 #[test]
-fn an_app_behind_the_person_in_front_keeps_the_values_of_its_own_person() {
-    let rig = Rig::new("svc-person-behind");
+fn whose_values_are_in_effect_is_said_after_the_last_change() {
+    let rig = Rig::new("svc-person-said");
     let server = rig.start();
     let sessiond = rig.client("system.sessiond");
-    let launcher = rig.client("system.launcher");
     let app = rig.client("app.settings");
-    let game = rig.client("app.game");
-    let changes = app.subscribe::<Changed>().unwrap();
+    let viewer = rig.client("app.viewer");
+    let persons = viewer.subscribe::<PersonValues>().unwrap();
+    let changes = viewer.subscribe::<Changed>().unwrap();
+    let said = |user: Option<&str>| {
+        let values = persons.recv_timeout(WAIT).unwrap();
+        assert_eq!(values.user.as_deref(), user);
+    };
     in_front(&sessiond, Some("anna"));
-    written(&rig, &server, "person-anna.toml");
+    said(Some("anna"));
     set(&app, "appearance.theme", "light");
-    changed_to(&changes, "appearance.theme", "light");
-
-    let both = SessionState {
-        user: Some("bert".into()),
-        signed_in: vec!["anna".into(), "bert".into()],
-    };
-    sessiond.publish(&both).unwrap();
-    changed_to(&changes, "appearance.theme", "dark");
-    let owned = |person: &str| Owners {
-        apps: vec![AppOwner {
-            app: "game".into(),
-            person: person.into(),
-        }],
-    };
-    launcher.publish(&owned("anna")).unwrap();
-    let until = Instant::now() + WAIT;
-    while get(&game, "appearance.theme") != text("light") {
-        assert!(Instant::now() < until, "the app reads the values in front");
+    for (user, theme) in [("bert", "dark"), ("anna", "light")] {
+        in_front(&sessiond, Some(user));
+        said(Some(user));
+        assert_eq!(get(&app, "appearance.theme"), text(theme), "{user}");
+        changed_to(&changes, "appearance.theme", theme);
     }
-    assert_eq!(get(&game, "appearance.theme.effective"), text("light"));
-    // counter-check: everybody else reads Bert's
-    assert_eq!(get(&app, "appearance.theme"), text("dark"));
-    assert_eq!(get(&app, "appearance.theme.effective"), text("dark"));
-    // what it changes is Anna's; the device's values stay shared
-    set(&game, "appearance.accent_color", "blue");
-    set(&game, "power.mode", "performance");
-    assert_eq!(get(&game, "appearance.accent_color"), text("blue"));
-    assert_eq!(get(&app, "appearance.accent_color"), text("gold"));
-    let mut told = Vec::new();
-    while told.last().map(String::as_str) != Some("power.mode") {
-        told.push(changes.recv_timeout(WAIT).unwrap().key);
-    }
-    assert!(
-        !told.contains(&"appearance.accent_color".to_owned()),
-        "Anna's change was announced: {told:?}"
-    );
-
-    // Anna comes back: what her app changed is in effect now
-    in_front(&sessiond, Some("anna"));
-    changed_to(&changes, "appearance.accent_color", "blue");
-    // … and an app that runs for Bert now reads his values while he is in front
-    launcher.publish(&owned("bert")).unwrap();
-    sessiond.publish(&both).unwrap();
-    changed_to(&changes, "appearance.accent_color", "gold");
-    assert_eq!(get(&game, "appearance.theme"), text("dark"));
+    in_front(&sessiond, None);
+    said(None);
+    // whoever comes later still learns whose values these are
+    let game = rig.client("app.viewer");
+    let late = game.subscribe::<PersonValues>().unwrap();
+    assert_eq!(late.recv_timeout(WAIT).unwrap().user, None);
     drop(server);
 }
 

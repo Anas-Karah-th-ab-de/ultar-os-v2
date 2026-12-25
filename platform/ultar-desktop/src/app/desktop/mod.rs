@@ -7,10 +7,13 @@ mod effects;
 mod faces;
 mod figure;
 mod file_scan;
+mod followed;
 pub mod link;
 mod locales;
 mod mesh_toasts;
 mod panels;
+mod person;
+mod places;
 mod relaunch;
 mod settings;
 mod signs;
@@ -20,11 +23,12 @@ mod topics;
 use super::keyboard;
 use super::{primary, AppError, Options};
 use crate::host::{Host, HostEvent};
-use crate::model::time::{Clock, SystemClock};
+use crate::model::time::Clock;
 use crate::model::{Desktop, Open, Shape};
 use crate::shell::{build_bar, Outcome, Shell};
 use crate::view::{Look, Target};
 use link::Link;
+pub use person::run;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_surface::proto::{Event, Request, SurfaceId};
@@ -129,7 +133,7 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
         d.overview.history.clear();
     }
     d.places.shortcuts = crate::model::places::load(state, user);
-    d.overview.helper.figure_at = crate::model::figure::load(state, user);
+    d.overview.helper.figure.at = crate::model::figure::load(state, user);
     if let Some(pins) = crate::model::start::load(state, user) {
         d.places.start = pins;
     }
@@ -235,12 +239,13 @@ impl DesktopApp {
     pub fn turn(&mut self) -> Result<(), AppError> {
         let seconds = self.shell.d.prefs.clock.seconds;
         let wait = time_to_tick(self.shell.clock.as_ref(), seconds);
-        let wait = self.wait_for_autohide(wait.min(BUS_POLL));
+        let wait = self.wait_for_autohide(wait.min(self.bus_poll()));
         let events = self.host.dispatch(Some(wait))?;
         for event in events {
             self.event(event)?;
         }
         self.link.iter_mut().for_each(Link::keep_told);
+        self.serve_places();
         self.poll_bus()?;
         self.scan_desk_folder()?;
         self.scan_files()?;
@@ -375,8 +380,10 @@ impl DesktopApp {
 
     /// search.history changed: keep the file beside the shell in step (save when on, delete
     /// when off). The entries are already in the state (`apply_setting` clears them on off).
+    /// So is a file an app opened (`launcher.file_used`).
     fn sync_history(&mut self, keys: &[String]) -> Result<(), AppError> {
-        if keys.iter().any(|k| k == "search.history") {
+        let used = self.shell.d.overview.history.take_unsaved();
+        if used || keys.iter().any(|k| k == "search.history") {
             self.apply(Outcome::effect(crate::shell::Effect::History))?;
         }
         Ok(())
@@ -472,6 +479,10 @@ impl DesktopApp {
                 let out = self.shell.on_windows(windows);
                 self.follow_new_apps();
                 out
+            }
+            Event::Places(places) => {
+                self.link.iter_mut().for_each(|l| l.door.answer(places.clone()));
+                Outcome::none()
             }
             Event::Workspaces { current, count } => {
                 d.overview.workspaces = Some((current, count));
@@ -569,10 +580,4 @@ fn time_to_tick(clock: &dyn Clock, seconds: bool) -> Duration {
     } else {
         Duration::from_millis(crate::model::time::LocalTime::ms_to_next_minute(now))
     }
-}
-
-/// Starts the shell on the system clock.
-pub fn run(options: &Options, user: &str, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
-    let mut app = DesktopApp::start(options, user, Arc::new(SystemClock::default()))?;
-    app.run(stop)
 }

@@ -124,7 +124,7 @@ Passwort fragt noch einmal.
 
 ### Handlungen des Helfers (`[agent]`)
 
-`open`, `go_to_page`, `search`, `copy_text`, `find_documents` – alle frei (sie zeigen oder lesen nur, was der Nutzer
+`open`, `go_to_page`, `search`, `copy_text`, `find_documents`, `find_files` – alle frei (sie zeigen oder lesen nur, was der Nutzer
 von Hand auch kann), `confirm = []`. Jede zeigt eine Meldung („Der Helfer …“). Umgesetzt in
 `App::agent(AgentAction)` mit den Antworten `Done`, `NotOpen`, `OutOfRange { pages }`, `Invalid`.
 **Über den Bus (seit 23.12.2026, OFFEN-PLAN 5.11, `src/helper.rs`):** dasselbe Programm mit `--helper` öffnet kein Fenster,
@@ -137,6 +137,10 @@ in PDF, docx, xlsx, csv, txt und md unter Dokumente, Downloads, Schreibtisch und
 eigenen Ordner der App (`library.json`, 0600) und verlässt das Gerät nicht; er wird nur bei einer Frage nachgeführt
 (höchstens 25 s je Frage, der Rest beim nächsten Mal), folgt keinem Verweis und lässt versteckte Dateien aus. Seltene
 Wörter zählen mehr; zurück kommen Ort, Stelle und ein Ausschnitt.
+**Dateien nach dem Namen (seit 25.12.2026, `src/names.rs`):** `pdf.files` (`find_files`) sucht jede Datei, nicht nur
+Dokumente, in denselben Orten und auf jedem angesteckten Speicher (`removable/<Speicher>`), auch nach einem Teil des Namens
+und mit einem Ordner davor. Gelesen werden nur Namen; Verweise und Verstecktes bleiben außen vor. Höchstens 10 s, 100 000
+Einträge und 20 Treffer; was nicht durchgesehen wurde, sagt die Antwort. Tests in `src/names.rs`.
 Ein PDF mit Kennwort bleibt für den Helfer zu; ändern kann er keines (`pdf.change` gibt es nicht).
 
 Seit dem 23.12.2026 nennt das Manifest unter `bus`, was die App ruft. Vorher stand dort nichts, und der Starter bindet

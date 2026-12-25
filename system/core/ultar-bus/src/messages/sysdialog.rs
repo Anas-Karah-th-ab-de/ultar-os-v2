@@ -306,15 +306,28 @@ impl AuthenticateReply {
 
     /// The answer to `ask`: a grant only when authorised and `ask` names a subject.
     pub fn to(ask: &Authenticate, result: AuthResult, nonce: [u8; 16], issued_ms: u64) -> Self {
-        let grant = match (&ask.subject, result) {
-            (Some(subject), AuthResult::Authorized) => Some(Grant::new(subject, nonce, issued_ms)),
-            _ => None,
-        };
+        Self::about(ask.subject.as_ref(), result, nonce, issued_ms)
+    }
+
+    /// The same for the question about `subject` ([`AskConsent`] always names one).
+    pub fn about(
+        subject: Option<&ActionSubject>,
+        result: AuthResult,
+        nonce: [u8; 16],
+        issued_ms: u64,
+    ) -> Self {
+        let subject = subject.filter(|_| result == AuthResult::Authorized);
+        let grant = subject.map(|subject| Grant::new(subject, nonce, issued_ms));
         Self { result, grant }
     }
 }
 
+mod consent;
 pub mod grant;
+mod owner;
+
+pub use consent::AskConsent;
+pub use owner::{AskOwner, Doubt};
 
 macro_rules! version {
     ($v:literal: $($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = $v; } )* };

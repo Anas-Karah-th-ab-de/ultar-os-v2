@@ -1,5 +1,6 @@
-//! Signing out, restarting and switching off wait for the open windows: every app is asked to
-//! close its windows first, as with the close button. An app with unsaved work asks its own
+//! Signing out, switching users, restarting and switching off wait for the open windows (each of
+//! them ends the apps, `docs/architecture/adr-personen.md`): every app is asked to close its
+//! windows first, as with the close button. An app with unsaved work asks its own
 //! question then and keeps the window; what was asked for happens as soon as the last window is
 //! gone. When some stay for a moment, a notice names them and offers "anyway" and "cancel" –
 //! nothing typed is lost without a word (found 24.12.2026: the apps ended without being asked).
@@ -36,7 +37,10 @@ pub struct Leave {
 impl Call {
     /// It ends the session: every open window would end with it.
     pub fn ends_session(&self) -> bool {
-        matches!(self, Call::SignOut | Call::Restart | Call::PowerOff)
+        matches!(
+            self,
+            Call::SignOut | Call::SwitchUser | Call::Restart | Call::PowerOff
+        )
     }
 }
 

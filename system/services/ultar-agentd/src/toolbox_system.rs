@@ -5,6 +5,7 @@
 //! own switches, the settings service refuses what only an administrator may change, and
 //! the person confirms a change in a sensitive panel in the system dialog first.
 
+use crate::plain::{storage_told, Place};
 use crate::toolbox::{done, BusTools, BAD, CALL_TIME};
 use crate::tools::Outcome;
 use ultar_bus::messages::agent::{StepOutcome, OWN_SETTINGS};
@@ -19,7 +20,9 @@ use ultar_bus::messages::settings::{
     ItemInfo, ItemKind, ListRequest, PanelInfo, RiskInfo, Set, SettingValue,
 };
 use ultar_bus::messages::sysdialog::ActionSubject;
-use ultar_bus::messages::volumes::{Eject, EjectOutcome, Usage};
+use ultar_bus::messages::volumes::{
+    Eject, EjectOutcome, Mounted, Space, Usage, VolumesState, INTERNAL,
+};
 use ultar_bus::{Message, Topic};
 
 /// Panels whose settings the person confirms before the helper changes them.
@@ -36,6 +39,8 @@ pub const SENSITIVE_PANELS: [&str; 9] = [
 ];
 /// Longest text a tool tells the model.
 const MAX_TOLD: usize = 1500;
+/// How long a retained state may take to arrive.
+const STATE_TIME: std::time::Duration = std::time::Duration::from_millis(500);
 
 fn short(mut text: String) -> String {
     if text.len() > MAX_TOLD {
@@ -180,7 +185,7 @@ impl BusTools<'_> {
         if SENSITIVE_PANELS.contains(&panel.as_str()) && !confirmed {
             let action = ActionSubject::new("setting_set", &[("key", key), ("value", shown_value)]);
             if !self
-                .confirmed_for(&action)
+                .confirmed_for(&action, None)
                 .is_some_and(|approval| approval.spend(&action))
             {
                 return (
@@ -262,25 +267,42 @@ impl BusTools<'_> {
         done(self.client.call(&Dismiss { id }, CALL_TIME).is_ok(), "")
     }
 
+    /// The drives that are mounted now (the state is retained: it is there at once or not at all).
+    fn drives(&self) -> Vec<Mounted> {
+        let state = self.client.subscribe::<VolumesState>();
+        let state = state.and_then(|state| state.recv_timeout(STATE_TIME));
+        state.map_or_else(|_| Vec::new(), |state| state.mounted)
+    }
+
     pub(crate) fn storage(&self) -> Outcome {
         let Ok(usage) = self.client.call(&Usage {}, CALL_TIME) else {
             return done(false, "the storage is not reachable");
         };
-        let lines: Vec<String> = usage
-            .places
-            .iter()
-            .map(|s| {
-                let gb = |bytes: u64| bytes / 1_000_000_000;
-                format!(
-                    "{} {}: {} of {} GB free",
-                    s.id,
-                    s.name,
-                    gb(s.free_bytes),
-                    gb(s.total_bytes)
-                )
-            })
-            .collect();
-        done(true, &lines.join("; "))
+        // where the files of a drive are: the folder it is mounted at is its name in `removable`
+        let drives = if usage.places.iter().any(|space| space.id != INTERNAL) {
+            self.drives()
+        } else {
+            Vec::new()
+        };
+        let address = |id: &str| {
+            let drive = drives.iter().find(|drive| drive.id == id)?;
+            let folder = drive.uri.trim_end_matches('/').rsplit('/').next()?;
+            (!folder.is_empty()).then(|| format!("files://removable/{folder}/"))
+        };
+        let place = |space: Space| {
+            let gb = |bytes: u64| bytes / 1_000_000_000;
+            let room = (gb(space.free_bytes), gb(space.total_bytes));
+            let address = address(&space.id).unwrap_or_default();
+            let own = space.id == INTERNAL;
+            Place {
+                id: if own { String::new() } else { space.id },
+                name: space.name,
+                address,
+                room,
+            }
+        };
+        let places: Vec<Place> = usage.places.into_iter().map(place).collect();
+        done(true, &storage_told(&places))
     }
 
     pub(crate) fn eject(&self, drive: &str) -> Outcome {

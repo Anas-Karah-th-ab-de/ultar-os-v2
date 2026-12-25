@@ -90,6 +90,9 @@ pub struct Place {
     pub shown: bool,
     /// Phone mode: no title bar.
     pub bare: bool,
+    /// Before its first frame: the frame it opens with instead of the usual one – the place
+    /// the person kept for its app (`places.rs`).
+    pub wish: Option<Rect>,
 }
 
 impl Window {
@@ -115,6 +118,7 @@ impl Window {
                 workspace,
                 shown: true,
                 bare: false,
+                wish: None,
             },
             layout: None,
         }

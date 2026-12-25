@@ -10,12 +10,14 @@ use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Weight;
-use ultar_ui::tokens::{Space, TypeSize};
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
     Brick, BrickKind, Button, ButtonVariant, IconButton, InfoBar, Label, Text, TextField, Tone,
 };
 
+/// Most people offered beside the chosen one.
+const MAX_PEOPLE: usize = 12;
 /// Longest secret the field takes (the authentication service's limit).
 pub const MAX_SECRET: usize = ultar_bus::messages::auth::MAX_SECRET;
 
@@ -35,6 +37,7 @@ pub fn error_label(s: &LockState, now_ms: u64) -> Option<Label> {
         SignInError::NoService => "mobile.signin.no_service",
         SignInError::NoUser => "mobile.signin.no_user",
         SignInError::OtherUser => "mobile.signin.other_user",
+        SignInError::Files => "mobile.signin.files",
         SignInError::OutsideHours => {
             let clock = ultar_lock_core::prefs::clock_text;
             return Some(Label::key_with(
@@ -75,6 +78,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, s: &LockState, now_ms: u64) -> Re
         Text::new(Label::data(&name)).spec(strong),
         Sizing::AUTO,
     )?;
+    people(b, main, s, &name)?;
     let pin = s.method == ultar_bus::messages::auth::Method::Pin;
     let key = if pin {
         "mobile.signin.pin"
@@ -87,13 +91,37 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, s: &LockState, now_ms: u64) -> Re
     let width = b.screen().w - 2.0 * Space::S24.points();
     let field = b.add(main, field, Sizing::width(width))?;
     b.built.password = Some(field);
-    let busy = s.stage == Stage::Checking || s.wait_ms(now_ms) > 0 || s.user.is_none();
+    let busy = s.busy() || s.wait_ms(now_ms) > 0 || s.user.is_none();
     b.ui.set_disabled(field, busy)?;
     b.ui.set_error(field, error_label(s, now_ms))?;
     if !busy {
         b.ui.focus(field)?;
     }
     actions(b, main, s, busy, width)
+}
+
+/// Where several people have an account: the others to choose from while nobody is signed in;
+/// at a locked session who they wait for.
+fn people(b: &mut Builder<'_>, main: NodeId, s: &LockState, name: &str) -> Result<(), UiError> {
+    if s.others_wait() {
+        let text = Label::key_with("mobile.signin.others_wait", &[("user", name)]);
+        let text = Text::new(text).spec(TextSpec::new(TypeSize::S13));
+        b.add(main, text.color(ColorRole::TextMuted), Sizing::AUTO)?;
+    }
+    if !s.offers_people() {
+        return Ok(());
+    }
+    let row = Flex::row().wrap().gap(Space::S8);
+    let row = b.flex(main, row, Sizing::AUTO)?;
+    let chosen = s.user.as_ref().map(|u| u.name.as_str());
+    for (i, user) in s.users.iter().enumerate().take(MAX_PEOPLE) {
+        if Some(user.name.as_str()) != chosen {
+            let other = Button::new(Label::data(&user.display_name)).icon(IconId::User);
+            let other = other.variant(ButtonVariant::Quiet);
+            b.click(row, other, Sizing::AUTO, Click::SignInUser(i))?;
+        }
+    }
+    Ok(())
 }
 
 /// Caps Lock hint, unlock, and password ↔ PIN.
@@ -112,7 +140,12 @@ fn actions(
     let submit = Button::new(Label::key("mobile.signin.submit")).variant(ButtonVariant::Primary);
     let submit = b.click(main, submit, Sizing::width(width), Click::Submit)?;
     b.ui.set_disabled(submit, busy)?;
-    b.ui.set_loading(submit, s.stage == Stage::Checking)?;
+    b.ui.set_loading(submit, s.busy())?;
+    if s.stage == Stage::Opening {
+        let opening = Text::new(Label::key("mobile.signin.opening"));
+        let opening = opening.spec(TextSpec::new(TypeSize::S13));
+        b.add(main, opening.color(ColorRole::TextMuted), Sizing::AUTO)?;
+    }
     if s.user.as_ref().is_some_and(|u| u.has_pin) {
         let other = if pin {
             "mobile.signin.use_password"

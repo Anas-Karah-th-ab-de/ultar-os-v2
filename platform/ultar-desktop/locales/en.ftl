@@ -141,6 +141,14 @@ desk.ov.search = Type to search apps, settings and files
 desk.ov.window = {app}: {title}
 desk.ov.workspace = Workspace {n}
 desk.ov.workspaces = Workspaces
+desk.leave.cancel = Cancel
+desk.leave.more = {count ->
+    [one] and one more app
+   *[other] and {count} more apps
+}
+desk.leave.sign_out.title = Sign out?
+desk.leave.switch_user.title = Switch user?
+desk.leave.text = These apps will close. Save what you want to keep first.
 desk.power.balanced = Balanced
 desk.power.off = Power off
 desk.power.performance = Performance
@@ -237,6 +245,13 @@ dialog.auth.password = Password of {user}
 dialog.auth.text = “{app}” wants to: {action}
 dialog.auth.title = Administrator permission needed
 dialog.cancel = Cancel
+dialog.consent.title = Do you allow this?
+dialog.owner.title = Was that you?
+dialog.owner.voice = Voice control heard a request in another voice and did nothing with it. If it was you, confirm it here. Your next request then counts.
+dialog.owner.pin = PIN of {user}
+dialog.owner.nobody = Nobody is signed in who could be asked.
+dialog.owner.wrong = Wrong PIN.
+dialog.owner.wait = Wrong PIN. Try again in {seconds} s.
 dialog.deny = Deny
 dialog.allow = Allow
 dialog.deny_video_silent = Don't allow: video without sound
@@ -285,9 +300,10 @@ lock.emergency.empty = No emergency details stored yet. Add them in Settings ›
 lock.emergency.failed = The call could not be placed: no phone service.
 lock.emergency.medical = Medical details
 lock.emergency.phone = Contact phone
+lock.error.files = This person’s files could not be made ready. Restart the device, then sign in again.
 lock.error.no_service = The sign-in service does not answer. Try again.
 lock.error.no_user = There is no user on this device.
-lock.error.other_user = Only the person whose session this is can unlock it.
+lock.error.other_user = Only the person whose session this is can unlock it. Others sign in after that person signed out.
 lock.error.outside_hours = Sign-in is allowed between {from} and {until}.
 lock.error.unavailable = Sign-in impossible: the account file is damaged.
 lock.error.wait = Wrong password. Try again in {seconds} s.
@@ -306,6 +322,8 @@ lock.notes_hidden = {count ->
     [one] 1 notification · content hidden
    *[other] {count} notifications · content hidden
 }
+lock.opening = Getting the files ready …
+lock.others_wait = Others sign in after {user} has signed out.
 lock.password = Password of {user}
 lock.password.hint = Password
 lock.pin = PIN of {user}
@@ -316,7 +334,6 @@ lock.reason.no_emergency = Unavailable: the emergency service is not there yet
 lock.reason.no_media = Unavailable: the media service is not there yet
 lock.reason.no_power = Unavailable: the power service is not there yet
 lock.reason.no_settings = Unavailable: the settings service does not answer
-lock.reason.other_user = Another user cannot enter a locked session; switching users is not available yet.
 lock.submit = Sign in
 lock.unlock = Unlock
 lock.use_password = Use password
@@ -488,6 +505,7 @@ desk.helper.suggest.open = Open the settings
 desk.helper.suggest.battery = How full is the battery?
 desk.helper.suggest.dark = Turn on the dark style
 desk.helper.thinking = Thinking…
+desk.helper.thinking.loading = The language model is loading, then it thinks…
 desk.helper.off = The helper is off
 desk.helper.off.text = Switch it on in Settings. There you also decide what it may reach.
 desk.helper.off.open = Open Settings › Assistant
@@ -495,6 +513,7 @@ desk.helper.waiting = The system is asking you now, in its own window
 desk.helper.waiting.text = Without your confirmation nothing happens.
 desk.helper.waiting.dialog = The system shows exactly what in its own frame.
 desk.helper.brain.local = Local · on this device
+desk.helper.brain.loading = Model is loading…
 desk.helper.brain.mesh = Through mesh device { $device }
 desk.helper.brain.cloud = Cloud · switched on by you
 desk.helper.brain.minimal = Fixed commands only
@@ -545,6 +564,9 @@ desk.helper.incognito.off = Incognito
 desk.helper.incognito.note = Incognito: nothing of your questions is kept, and the helper does not see the screen.
 desk.helper.needs_you = The helper is waiting for you
 desk.helper.needs_you.body = The system asks you in its own window. Nothing happens without your confirmation.
+desk.helper.suggestion = Suggestion
+desk.helper.suggestion.no = Not now
+desk.helper.suggestion.yes = Do it
 
 # The volume service's notifications (removable drives, low space).
 volumed.low_space.title = Storage is almost full

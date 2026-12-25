@@ -82,21 +82,6 @@ impl Instance {
         }
     }
 
-    /// A new run begins (its process does not exist yet).
-    fn begin(&mut self, generation: u64, prepared: &Prepared, may_sleep: bool) {
-        self.generation = generation;
-        self.restart = prepared.restart;
-        self.state = InstanceState::Starting;
-        self.requested = false;
-        self.deadline = None;
-        self.pid = 0;
-        self.helper = 0;
-        self.escalated = 0;
-        self.group = prepared.plan.group_dir.clone();
-        self.started = Instant::now();
-        self.nap = crate::sleep::Nap::for_cell(self.group.as_deref(), may_sleep, self.started);
-    }
-
     pub(crate) fn status(&self, role: Role) -> InstanceStatus {
         InstanceStatus {
             role,
@@ -276,6 +261,21 @@ impl Core {
         }
     }
 
+    /// Whether anything of the app `id` starts at all now.
+    fn starts_now(&self, id: &AppId) -> Result<(), LaunchError> {
+        if self.stopping {
+            return Err(LaunchError::ShuttingDown);
+        }
+        // nobody in front: what lies in place is somebody else's
+        if !self.people.may_start() {
+            return Err(LaunchError::Nobody);
+        }
+        if self.removing.contains(id) {
+            return Err(LaunchError::Busy);
+        }
+        Ok(())
+    }
+
     /// Reserves the instance `key` for a start; `Err(Some(reply))`: it runs.
     fn reserve(
         &mut self,
@@ -283,18 +283,12 @@ impl Core {
         opening: &Opening,
         again: bool,
     ) -> Result<(Prepared, u64), Result<StartReply, LaunchError>> {
-        if self.stopping {
-            return Err(Err(LaunchError::ShuttingDown));
-        }
-        if self.removing.contains(&key.0) {
-            return Err(Err(LaunchError::Busy));
-        }
+        self.starts_now(&key.0).map_err(Err)?;
         let to_open = self.check_opening(key, opening).map_err(Err)?;
         let may_sleep = self.may_sleep(key);
         if let Some(i) = self.instances.get_mut(key).filter(|i| i.state.is_active()) {
             // the app is asked for: it goes on before anything is answered
             i.nap.rouse(Instant::now());
-            self.people.opened(key);
             // a URI or a second window: another process of the app in its running cell, where
             // the app is made for that (`[open] extra_process`)
             let more = opening.uri.is_some() || (opening.new_window && to_open);
@@ -323,9 +317,19 @@ impl Core {
             instance.ends.restarts = instance.ends.restarts.saturating_add(1);
         } else {
             instance.history.reset();
-            self.people.opened(key);
         }
-        instance.begin(generation, &prepared, may_sleep);
+        instance.generation = generation;
+        instance.restart = prepared.restart;
+        instance.state = InstanceState::Starting;
+        instance.requested = false;
+        instance.deadline = None;
+        instance.pid = 0;
+        instance.helper = 0;
+        instance.escalated = 0;
+        instance.group = prepared.plan.group_dir.clone();
+        instance.started = Instant::now();
+        instance.nap =
+            crate::sleep::Nap::for_cell(instance.group.as_deref(), may_sleep, instance.started);
         Ok((prepared, generation))
     }
 }

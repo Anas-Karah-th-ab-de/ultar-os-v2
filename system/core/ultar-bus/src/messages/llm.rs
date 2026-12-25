@@ -20,6 +20,23 @@ pub const MAX_ANSWER: usize = 32 * 1024;
 /// was switched on, or after it was unloaded): added to the time for thinking, by the model
 /// service and by whoever waits for its answer (OFFEN-PLAN 11.24 a).
 pub const LOAD_TIME: Duration = Duration::from_secs(300);
+/// How long the model may take for one short answer, once it is loaded.
+pub const THINK_TIME: Duration = Duration::from_secs(110);
+/// The way to the model service and back.
+const WAY_TIME: Duration = Duration::from_secs(10);
+
+/// How long the model may take for an answer of `max_tokens`, once it is loaded:
+/// [`THINK_TIME`], longer for a long answer (a source file in the workshop) at a tenth of a
+/// second per token (the device makes 14–17 tokens/s with the 35B model).
+pub fn think_time(max_tokens: u32) -> Duration {
+    THINK_TIME.max(Duration::from_millis(u64::from(max_tokens) * 100))
+}
+
+/// How long to wait for the answer to [`Complete`]: the model service itself ends thinking
+/// ([`think_time`]) and loading ([`LOAD_TIME`]) that take too long, and says why.
+pub fn answer_time(max_tokens: u32) -> Duration {
+    think_time(max_tokens) + LOAD_TIME + WAY_TIME
+}
 
 /// How much a model can be trusted with (ordered: a larger class thinks better).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -33,15 +50,17 @@ pub enum ModelClass {
     Large,
 }
 
-/// `llm.state` – the model of this device (retained).
+/// `llm.state` – the model of this device (retained). Version 2: with `loading`.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct LlmState {
-    /// A model is installed and the device can run it now.
+    /// A model is installed and the device can run it now (also while it is loaded for that).
     pub ready: bool,
     /// Its name (data).
     pub model: String,
     /// Its class.
     pub class: ModelClass,
+    /// It is being loaded right now: an answer comes when that is done ([`LOAD_TIME`]).
+    pub loading: bool,
 }
 
 /// `llm.complete` – let the model answer one prompt.
@@ -211,7 +230,7 @@ impl Call for See {
 }
 
 impl Message for LlmState {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 impl Message for Complete {
     const VERSION: u16 = 1;

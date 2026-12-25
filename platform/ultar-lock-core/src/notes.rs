@@ -108,6 +108,13 @@ impl Follow {
     pub fn waiting(&self) -> Vec<Waiting> {
         self.notes.waiting()
     }
+
+    /// The person they were for left (one person at a time, OFFEN-PLAN 1.6): nothing of them
+    /// stays, not even what is on its way here.
+    pub fn clear(&mut self) {
+        self.poll();
+        self.notes = LockNotes::default();
+    }
 }
 
 #[cfg(test)]

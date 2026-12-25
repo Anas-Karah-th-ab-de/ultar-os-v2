@@ -1,33 +1,25 @@
 //! The tools on the real system: each one is a typed call on the system bus, made with
 //! the helper's own identity. What the bus policy does not allow the helper, it cannot do.
 
-use crate::model::{Thinker, MAX_TOKENS, WORKSHOP_TOKENS};
 use crate::tools::{self, Call, Outcome, Toolbox};
+use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
-use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
+use ultar_bus::messages::agent::{Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
 use ultar_bus::messages::launcher::{launcher_id, List, Role, Start};
 use ultar_bus::messages::launcher::{FileOfferArm, PickTicket};
-use ultar_bus::messages::llm::{Complete, CompleteStream, Completion, Piece, Trouble, LOAD_TIME};
-use ultar_bus::messages::llm_cloud::CloudComplete;
 use ultar_bus::messages::mesh::{HandoffSend, MeshState, SendFile, SendOutcome};
-use ultar_bus::messages::mesh_model::Think;
-use ultar_bus::messages::mesh_remote::Act;
+use ultar_bus::messages::mesh_remote::{Act, ACT_TIME};
 use ultar_bus::messages::net::{NetOutcome, SetWifi};
 use ultar_bus::messages::power::{ActionOutcome, PowerOff, Restart};
-use ultar_bus::messages::sysdialog::{self, ActionSubject, AuthResult, Authenticate, Grant};
-use ultar_bus::{BusError, Client, ErrorCode, Text, TextArg, TypedSubscription};
+use ultar_bus::messages::sysdialog::ActionSubject;
+use ultar_bus::{Client, Text, TextArg};
 
 pub(crate) const CALL_TIME: Duration = Duration::from_secs(5);
-/// How long another device's helper may take.
-const REMOTE_TIME: Duration = Duration::from_secs(155);
+/// How long another device's helper may take (the mesh says earlier when the device is gone).
+const REMOTE_TIME: Duration = ACT_TIME.saturating_add(CALL_TIME);
 /// The bus identity of the service that sends files to the person's devices.
 const MESH_IDENTITY: &str = "system.mesh";
-/// How long a model may take for one answer; this device's model also gets [`LOAD_TIME`].
-pub const THINK_TIME: Duration = Duration::from_secs(125);
-/// How long a long answer in the workshop may take: the model service's time for 4096 tokens
-/// (`ultar-llm-bus` `think_time`, 410 s) and the way there and back.
-pub const WORKSHOP_THINK_TIME: Duration = Duration::from_secs(450);
 /// The tool that lets the person choose a file and offers it to a paired device.
 const SEND_FILE: &str = "send_file";
 /// The helper's app id in the trusted dialog.
@@ -58,6 +50,8 @@ pub struct BusTools<'a> {
     /// Where the ways back of its changes are kept (S-13; `None`: they are not kept – the
     /// ways back themselves).
     pub undo: Option<crate::undo::Journal>,
+    /// Steps in a row that failed although the person had agreed to them ([`tools::IN_VAIN`]).
+    pub vain: std::sync::atomic::AtomicU8,
 }
 
 pub(crate) fn done(ok: bool, told: &str) -> Outcome {
@@ -225,59 +219,12 @@ impl BusTools<'_> {
         }
     }
 
-    /// The person confirms a dangerous action without arguments in the system dialog (an
-    /// administrator's password) and the grant is spent at once; without that nothing happens.
-    pub(crate) fn confirmed(&self, tool: &str) -> bool {
-        let action = ActionSubject::new(tool, &[]);
-        self.confirmed_for(&action)
-            .is_some_and(|approval| approval.spend(&action))
-    }
-
-    /// Asks the person to confirm `action` in the system dialog: the dialog shows the text made
-    /// from `action` (the tool and every argument, verbatim) and answers with a grant bound to
-    /// its digest. `None`: not confirmed. The grant is spent right before the action runs
-    /// ([`Approval::spend`]), with the action as it is then.
-    pub(crate) fn confirmed_for(&self, action: &ActionSubject) -> Option<Approval> {
-        // whoever watches sees that this step waits for the person
-        self.note(&Progress::Waiting(action.tool.clone()));
-        let ask = Authenticate {
-            app_id: APP_ID.to_owned(),
-            app_name: "helper".to_owned(),
-            action: action.text(),
-            subject: Some(action.clone()),
-        };
-        let asked_ms = crate::grant::now_ms();
-        let wait = Duration::from_millis(sysdialog::CALL_TIMEOUT_MS);
-        let reply = self.client.call(&ask, wait).ok()?;
-        (reply.result == AuthResult::Authorized).then_some(Approval {
-            grant: reply.grant,
-            asked_ms,
-        })
-    }
-
     fn power(&self, tool: &str) -> Outcome {
         let reply = match tool {
             "restart" => self.client.call(&Restart {}, CALL_TIME),
             _ => self.client.call(&PowerOff {}, CALL_TIME),
         };
         done(reply.is_ok_and(|r| r.outcome == ActionOutcome::Done), "")
-    }
-}
-
-/// A confirmation the person gave, not yet used.
-pub(crate) struct Approval {
-    grant: Option<Grant>,
-    asked_ms: u64,
-}
-
-impl Approval {
-    /// Spends the grant for `action`, the action exactly as it runs now: `false` when the
-    /// grant is for another action, used already, older than its question or than a minute.
-    pub(crate) fn spend(self, action: &ActionSubject) -> bool {
-        let now = crate::grant::now_ms();
-        crate::grant::ledger()
-            .spend(self.grant.as_ref(), action, self.asked_ms, now)
-            .is_ok()
     }
 }
 
@@ -290,17 +237,14 @@ pub(crate) fn subject_of(tool: &tools::Tool, call: &Call) -> ActionSubject {
 
 impl BusTools<'_> {
     /// The refusal before any dialog (`Err`: the step cannot happen, so nobody is asked to
-    /// confirm it): a change of a document needs Ultar Office and a valid change, a message a
-    /// number and words. What the dialog then names is [`subject_of`]: every argument of the
+    /// confirm it): a change of a document needs Ultar Office, arguments that fit its tool and a
+    /// document that opens, a message a number and words. What the dialog then names is [`subject_of`]: every argument of the
     /// tool, in declared order – the receiver and the words of a message, the app, the
     /// document – not only the kind of action.
     fn refused_before_dialog(&self, tool: &tools::Tool, call: &Call) -> Result<(), Outcome> {
         if tool.name == "office_change" {
-            if let Some(why) = crate::toolbox_office::refused(call) {
-                return Err(done(false, why));
-            }
-            if !self.office_there() {
-                return Err(done(false, tools::OFFICE_AWAY));
+            if let Some(why) = self.office_refuses(call, true) {
+                return Err(done(false, &why));
             }
         }
         if let Some(refused) = self.appbuilder_before_dialog(tool.name, call) {
@@ -337,7 +281,7 @@ impl Toolbox for BusTools<'_> {
     }
 
     fn stopped(&self) -> bool {
-        self.stop.load(std::sync::atomic::Ordering::SeqCst)
+        self.stop.load(SeqCst)
     }
 
     fn audit(&self, entry: &crate::audit::Entry) -> bool {
@@ -360,52 +304,47 @@ impl Toolbox for BusTools<'_> {
             return refused;
         }
         // dangerous in itself, or a change after the request read data from outside (P6.7)
-        if crate::untrusted::confirm_reason(tool, call).is_some() {
-            let approval = self.confirmed_for(&subject_of(tool, call));
-            // a confirmation that arrives after the person stopped the request counts for
-            // nothing; one for another action (or a used one) neither
-            let Some(approval) = approval.filter(|_| !self.stopped()) else {
-                return (
-                    StepOutcome::NotConfirmed,
-                    "the person did not confirm".to_owned(),
-                );
-            };
-            if !approval.spend(&subject_of(tool, call)) {
-                return (
-                    StepOutcome::NotConfirmed,
-                    "the confirmation does not fit this action".to_owned(),
-                );
+        let reason = crate::untrusted::confirm_reason(tool, call);
+        if let Some(reason) = reason {
+            if self.vain.load(SeqCst) >= tools::IN_VAIN {
+                return done(false, tools::ASKED_ENOUGH);
+            }
+            if let Err(refused) = self.agreed(&subject_of(tool, call), reason) {
+                return refused;
             }
         }
         // a change that is done is kept with its way back (S-13)
         let before = self.before_change(tool, call);
         let outcome = self.dispatch(tool.name, call);
         self.after_change(tool, call, before, &outcome);
+        if reason.is_some() {
+            let failed = outcome.0 == StepOutcome::Failed;
+            let vain = if failed { self.vain.load(SeqCst) + 1 } else { 0 };
+            self.vain.store(vain, SeqCst);
+        }
         outcome
     }
 }
 
-/// How long the helper waits for the next words before it looks whether the answer is there.
-const PIECE_WAIT: Duration = Duration::from_millis(40);
-
-/// A number for one answer that no other caller of the model is likely to use.
-fn next_stream() -> u64 {
-    static NEXT: std::sync::OnceLock<std::sync::atomic::AtomicU64> = std::sync::OnceLock::new();
-    let first = || u64::from_str_radix(&crate::untrusted::nonce(), 16).unwrap_or_default();
-    let next = NEXT.get_or_init(|| first().into());
-    next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-}
-
-/// The model on the bus: this device's, or a paired device's through the mesh.
-pub struct BusThinker<'a> {
-    /// The helper's connection.
-    pub client: &'a Client,
-    /// Where to think.
-    pub brain: Brain,
-    /// Why the last answer did not come.
-    trouble: std::cell::Cell<Trouble>,
-    /// The words of answers being written (`llm.piece`), followed from the first one on.
-    pieces: std::cell::OnceCell<Option<TypedSubscription<Piece>>>,
+impl BusTools<'_> {
+    /// The person agrees to exactly `action`; `Err`: they did not.
+    fn agreed(
+        &self,
+        action: &ActionSubject,
+        reason: crate::untrusted::Confirm,
+    ) -> Result<(), Outcome> {
+        let no = |told: &str| Err((StepOutcome::NotConfirmed, told.to_owned()));
+        // a confirmation that arrives after the person stopped the request counts for
+        // nothing; one for another action (or a used one) neither
+        let approval = self.confirmed_for(action, reason.why());
+        let Some(approval) = approval.filter(|_| !self.stopped()) else {
+            return no("the person did not confirm");
+        };
+        if !approval.spend(action) {
+            return no("the confirmation does not fit this action");
+        }
+        Ok(())
+    }
 }
 
 impl BusTools<'_> {
@@ -456,145 +395,6 @@ impl BusTools<'_> {
             // a tool of the list without a line here does nothing (it must never fall through to
             // the power switch); `tests/inventory.rs` holds every tool against the bus
             _ => done(false, "this tool is not connected"),
-        }
-    }
-}
-
-impl Thinker for BusThinker<'_> {
-    fn think(&self, system: &str, prompt: &str) -> Option<String> {
-        self.ask(system, prompt, MAX_TOKENS, THINK_TIME)
-    }
-
-    fn think_long(&self, system: &str, prompt: &str) -> Option<String> {
-        self.ask(system, prompt, WORKSHOP_TOKENS, WORKSHOP_THINK_TIME)
-    }
-
-    fn think_shown(
-        &self,
-        system: &str,
-        prompt: &str,
-        long: bool,
-        show: &mut dyn FnMut(&str),
-    ) -> Option<String> {
-        let (max_tokens, wait) = if long {
-            (WORKSHOP_TOKENS, WORKSHOP_THINK_TIME)
-        } else {
-            (MAX_TOKENS, THINK_TIME)
-        };
-        if self.brain != Brain::Local {
-            return self.ask(system, prompt, max_tokens, wait);
-        }
-        let ask = CompleteStream {
-            system: system.to_owned(),
-            prompt: prompt.to_owned(),
-            max_tokens,
-            stream: next_stream(),
-        };
-        self.heard(self.streamed(&ask, wait + LOAD_TIME, show))
-    }
-
-    fn trouble(&self) -> Trouble {
-        self.trouble.get()
-    }
-}
-
-impl<'a> BusThinker<'a> {
-    /// The model at `brain`.
-    pub fn new(client: &'a Client, brain: Brain) -> Self {
-        Self {
-            client,
-            brain,
-            trouble: Default::default(),
-            pieces: Default::default(),
-        }
-    }
-
-    /// Asks this device's model and shows its words while it writes. The answer is the reply of
-    /// the call; a piece that is missing only ends the showing.
-    fn streamed(
-        &self,
-        ask: &CompleteStream,
-        wait: Duration,
-        show: &mut dyn FnMut(&str),
-    ) -> Result<Completion, BusError> {
-        let client = self.client;
-        let pieces = self.pieces.get_or_init(|| client.subscribe().ok());
-        let Some(pieces) = pieces else {
-            return client.call(ask, wait);
-        };
-        std::thread::scope(|scope| {
-            let call = std::thread::Builder::new()
-                .name("think".into())
-                .spawn_scoped(scope, || client.call(ask, wait));
-            let Ok(call) = call else {
-                return client.call(ask, wait);
-            };
-            let (mut words, mut next, mut whole) = (String::new(), 0, true);
-            while !call.is_finished() {
-                match pieces.recv_timeout(PIECE_WAIT) {
-                    Ok(piece) if piece.stream != ask.stream => {}
-                    Ok(piece) if whole && piece.seq == next => {
-                        next += 1;
-                        words.push_str(&piece.text);
-                        show(&words);
-                    }
-                    Err(BusError::Timeout) => {}
-                    // one is missing, or the bus is going
-                    Ok(_) => whole = false,
-                    Err(_) => {
-                        whole = false;
-                        std::thread::sleep(PIECE_WAIT);
-                    }
-                }
-            }
-            call.join().unwrap_or(Err(BusError::Closed))
-        })
-    }
-
-    /// The model's words, or none – then why is kept for the person.
-    fn heard(&self, reply: Result<Completion, BusError>) -> Option<String> {
-        let trouble = match reply {
-            Ok(said) if said.ok => return Some(said.text),
-            Ok(said) => said.trouble,
-            Err(BusError::Timeout) => Trouble::Slow,
-            // the service that has the model is not on the bus (it ended, it is starting)
-            Err(BusError::Remote(ErrorCode::UnknownService)) => Trouble::Gone,
-            Err(_) => Trouble::Other,
-        };
-        self.trouble.set(trouble);
-        None
-    }
-
-    fn ask(&self, system: &str, prompt: &str, max_tokens: u32, wait: Duration) -> Option<String> {
-        let (system, prompt) = (system.to_owned(), prompt.to_owned());
-        match &self.brain {
-            Brain::Minimal => None,
-            Brain::Local => {
-                let ask = Complete {
-                    system,
-                    prompt,
-                    max_tokens,
-                };
-                self.heard(self.client.call(&ask, wait + LOAD_TIME))
-            }
-            Brain::Cloud => {
-                let ask = CloudComplete {
-                    system,
-                    prompt,
-                    max_tokens,
-                };
-                self.heard(self.client.call(&ask, wait))
-            }
-            Brain::Mesh(device) => {
-                let ask = Think {
-                    device: Some(device.clone()),
-                    system,
-                    prompt,
-                    max_tokens,
-                };
-                let reply = self.client.call(&ask, wait).ok()?;
-                reply.ok.then_some(reply.text)
-            }
         }
     }
 }

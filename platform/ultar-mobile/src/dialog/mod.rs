@@ -9,6 +9,7 @@
 
 pub mod handoff;
 pub mod questions;
+pub mod secret;
 pub mod sheet;
 
 use ultar_bus::messages::sysdialog::Decision;
@@ -84,6 +85,7 @@ pub fn choose(d: &mut Dialogs, click: DialogClick, now_ms: u64) -> Choice {
         (DialogClick::Accept, Some(Question::DocSign(_))) => Answer::DocSign(true),
         (DialogClick::Accept, Some(Question::Print(_))) => Answer::Print(true),
         (DialogClick::Accept, Some(Question::Forget(_))) => Answer::Forget(true),
+        (DialogClick::Accept, Some(Question::Consent(_))) => Answer::Consent(true),
         (DialogClick::AllowOnce, Some(Question::Permission(_))) => {
             Answer::Permission(Decision::AllowOnce)
         }
@@ -94,23 +96,26 @@ pub fn choose(d: &mut Dialogs, click: DialogClick, now_ms: u64) -> Choice {
         (DialogClick::MoreTime, Some(Question::Keep { .. })) => {
             return Choice::Effects(d.more_time(now_ms))
         }
-        (DialogClick::Authenticate, Some(Question::Authenticate(_) | Question::BtPair(_))) => {
-            return Choice::Submit
-        }
+        (
+            DialogClick::Authenticate,
+            Some(Question::Authenticate(_) | Question::Owner(_) | Question::BtPair(_)),
+        ) => return Choice::Submit,
         _ => return Choice::Effects(Vec::new()),
     };
     Choice::Effects(d.answer(answer))
 }
 
-/// The title of the compositor's trusted frame: the app that asks (data), or the system.
+/// The title of the compositor's trusted frame: the app that asks, or the system.
 pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
-    match d.current().map(|e| &e.question) {
-        Some(Question::Permission(p)) => p.app_name.clone(),
-        Some(Question::Authenticate(a)) => a.app_name.clone(),
-        Some(Question::DocSign(a)) => a.app_name.clone(),
-        Some(Question::Print(a)) => a.app_name.clone(),
-        _ => tr.t("mobile.dialog.system").into_owned(),
-    }
+    let asks = match d.current().map(|e| &e.question) {
+        Some(Question::Permission(p)) => &p.app_name,
+        Some(Question::Authenticate(a)) => &a.app_name,
+        Some(Question::Consent(a)) => &a.app_name,
+        Some(Question::DocSign(a)) => &a.app_name,
+        Some(Question::Print(a)) => &a.app_name,
+        _ => return tr.t("mobile.dialog.system").into_owned(),
+    };
+    handoff::asker(asks, tr)
 }
 
 /// Builds the current question into `ui` (cleared first); `None` when nothing is asked.
@@ -129,7 +134,9 @@ pub fn build(ui: &mut Ui, d: &Dialogs, now_ms: u64) -> Result<Option<DialogBuilt
         Question::DocSign(a) => questions::doc_sign(&mut b, a)?,
         Question::Print(a) => questions::print(&mut b, a)?,
         Question::Forget(a) => questions::forget(&mut b, a)?,
-        Question::Authenticate(a) => questions::auth(&mut b, body, d, a, now_ms)?,
+        Question::Consent(a) => questions::consent(&mut b, a)?,
+        Question::Authenticate(a) => secret::auth(&mut b, d, a, now_ms)?,
+        Question::Owner(a) => secret::owner(&mut b, d, a, now_ms)?,
         Question::Keep { value, .. } => {
             let remaining = entry.deadline_ms.saturating_sub(now_ms);
             questions::keep(&mut b, body, value, remaining)?;

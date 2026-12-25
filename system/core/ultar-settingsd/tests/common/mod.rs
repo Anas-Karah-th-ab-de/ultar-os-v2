@@ -43,7 +43,7 @@ pub const POLICY: &str = r#"
 identity  = "system.settingsd"
 register  = ["settings", "history"]
 publish   = ["settings.*"]
-subscribe = ["devices.*", "session.state", "launcher.owners"]
+subscribe = ["devices.*", "session.state"]
 
 [[rule]]
 identity  = "system.sessiond"
@@ -52,7 +52,6 @@ publish   = ["session.state"]
 [[rule]]
 identity  = "system.launcher"
 call      = ["history.record"]
-publish   = ["launcher.owners"]
 
 [[rule]]
 identity  = "system.devd"

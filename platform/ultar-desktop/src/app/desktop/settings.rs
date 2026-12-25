@@ -1,6 +1,7 @@
 //! The settings the shell follows and how each one reaches its state: read when the shell
 //! starts, applied again whenever the settings service says that one changed.
 
+pub use super::followed::FOLLOWED;
 use crate::model::quick::{PowerMode, RemovableMedia};
 use crate::model::Desktop;
 use ultar_bus::messages::settings::SettingValue;
@@ -15,57 +16,6 @@ pub const BAR_POSITION: &str = "bar.layout";
 /// The setting of the dock's height (`dock.size`, points; shape "top bar and dock").
 pub const DOCK_SIZE: &str = "dock.size";
 
-/// Settings the bar follows.
-pub const FOLLOWED: [&str; 47] = [
-    "region.language",
-    "region.first_weekday",
-    keys::THEME_EFFECTIVE,
-    keys::THEME_PACK,
-    keys::ACCENT,
-    keys::FONT_SIZE,
-    "datetime.clock_format",
-    "datetime.timezone.name",
-    "bar.clock.show_seconds",
-    "bar.clock.show_weekday",
-    "bar.clock.show_date",
-    "bar.clock.show_hijri",
-    "bar.icon_alignment",
-    "bar.show_trash",
-    "bar.show_volumes",
-    "bar.autohide",
-    "dock.size",
-    "power.show_battery_percent",
-    "accessibility.high_contrast",
-    "accessibility.large_text",
-    "accessibility.reduce_motion",
-    "accessibility.double_click_ms",
-    "accessibility.visual_alert",
-    "accessibility.show_in_bar",
-    "search.source.apps",
-    "search.source.store",
-    "search.source.settings",
-    "search.source.files",
-    "search.file_places",
-    "search.source.calculator",
-    "search.source.commands",
-    "search.source.characters",
-    "search.history",
-    "search.arabic_variants",
-    "notifications.do_not_disturb",
-    "display.night_light.enabled",
-    "power.mode",
-    "apps.removable_media",
-    "desktop.icons.enabled",
-    "desktop.icons.size",
-    "desktop.icons.start_corner",
-    "desktop.metrics.enabled",
-    "workspaces.mode",
-    "assistant.incognito",
-    "assistant.act",
-    "assistant.figure",
-    crate::model::signs::UNSIGNED,
-];
-
 /// The setting of the theme pack in use.
 pub const THEME_PACK: &str = keys::THEME_PACK;
 
@@ -78,7 +28,8 @@ pub fn apply_setting(d: &mut Desktop, key: &str, value: &SettingValue) {
         ("notifications.do_not_disturb", SettingValue::Flag(on)) => d.values.dnd = *on,
         ("assistant.incognito", SettingValue::Flag(on)) => d.overview.helper.incognito = *on,
         ("assistant.act", SettingValue::Flag(on)) => d.overview.helper.acts = Some(*on),
-        ("assistant.figure", SettingValue::Flag(on)) => d.overview.helper.figure_hidden = !*on,
+        ("assistant.figure", SettingValue::Flag(on)) => d.overview.helper.figure.hidden = !*on,
+        ("assistant.glow", SettingValue::Flag(on)) => d.overview.helper.glow.set_on(*on),
         (crate::model::signs::UNSIGNED, SettingValue::Flag(on)) => d.svc.signs.unsigned = Some(*on),
         ("accessibility.high_contrast", SettingValue::Flag(on)) => d.values.high_contrast = *on,
         ("accessibility.large_text", SettingValue::Flag(on)) => d.values.large_text = *on,

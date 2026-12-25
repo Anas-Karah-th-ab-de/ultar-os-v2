@@ -352,7 +352,18 @@ pub struct WriteState {
     pub text: Option<Text>,
 }
 
+/// `settings.person` – whose own values are in effect (retained). Said after the last
+/// [`super::settings::Changed`] of a change of persons: whoever acts once for the person who
+/// signed in (the launcher's autostart apps, its daily clean-up) waits for this name, not only
+/// for `session.state` – until then the values may still be those of the person before.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct PersonValues {
+    /// Account name; `None`: nobody is signed in (the defaults are in effect).
+    pub user: Option<String>,
+}
+
 message!(
+    PersonValues,
     Reset,
     ResetReply,
     ListRequest,
@@ -386,6 +397,11 @@ impl Topic for PendingResolved {
 
 impl Topic for WriteState {
     const TOPIC: &'static str = "settings.write_state";
+    const RETAINED: bool = true;
+}
+
+impl Topic for PersonValues {
+    const TOPIC: &'static str = "settings.person";
     const RETAINED: bool = true;
 }
 

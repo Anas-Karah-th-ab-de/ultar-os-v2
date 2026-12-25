@@ -74,6 +74,33 @@ pub(crate) fn encode(part: &str) -> String {
     out
 }
 
+/// A `files://` URI in Files' form ([`encode`]), however its parts were encoded: the same file
+/// has one address (`None`: no such URI).
+pub(crate) fn files_form(uri: &str) -> Option<String> {
+    let rest = uri.strip_prefix("files://")?;
+    let parts: Option<Vec<String>> = rest.split('/').map(|p| Some(encode(&decode(p)?))).collect();
+    let parts = parts.filter(|p| p.len() > 1 && p.iter().all(|p| !p.is_empty()))?;
+    Some(format!("files://{}", parts.join("/")))
+}
+
+/// A part of a URI without its percent signs (`None`: not UTF-8 or no hex digits).
+fn decode(part: &str) -> Option<String> {
+    let raw = part.as_bytes();
+    let (mut out, mut i) = (Vec::with_capacity(raw.len()), 0);
+    while let Some(&b) = raw.get(i) {
+        let hex = (b == b'%').then(|| raw.get(i + 1..i + 3));
+        let Some(hex) = hex else {
+            out.push(b);
+            i += 1;
+            continue;
+        };
+        let hex = std::str::from_utf8(hex?).ok()?;
+        out.push(u8::from_str_radix(hex, 16).ok()?);
+        i += 3;
+    }
+    String::from_utf8(out).ok()
+}
+
 /// The icon of an item by its kind (Files' kinds: folder, text, sheet, picture, sound,
 /// film, archive, web page).
 pub fn icon(f: &DeskFile) -> IconId {

@@ -101,10 +101,6 @@ impl Core {
             return Ok(true);
         }
         match found.def.risk {
-            // "Keep?" is asked of the person in front, about what is on the screen
-            Risk::ConfirmRevert { .. } if self.behind && found.def.scope == Scope::User => {
-                Err(SettingsError::Unavailable)
-            }
             Risk::ConfirmRevert { seconds } => {
                 self.change_provisional(found, target, new, old, seconds)
             }

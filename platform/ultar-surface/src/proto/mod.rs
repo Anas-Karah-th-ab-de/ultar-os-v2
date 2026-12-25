@@ -13,12 +13,14 @@ mod cursor;
 mod event;
 mod event_codec;
 mod front_window;
+mod helper_sign;
 mod ime;
 mod input_config;
 mod key_helpers;
 mod look;
 mod marks;
 mod outputs;
+mod places;
 mod request;
 mod request_decode;
 mod shell;
@@ -40,6 +42,7 @@ pub use clip_origin::{ClipOrigin, MAX_ORIGIN_NAME};
 pub use cursor::CursorShape;
 pub use event::{Configure, ErrorCode, Event, OutputInfo};
 pub use front_window::FrontWindow;
+pub use helper_sign::{Glow, HelperSign};
 pub use ime::ImeKey;
 pub use input_config::{
     PointerSize, SwitchShortcut, DEFAULT_DOUBLE_CLICK_MS, MAX_DOUBLE_CLICK_MS,
@@ -53,6 +56,9 @@ pub use outputs::{
     Arrangement, OutputDetails, OutputIdentity, OutputMode, OutputSetup, Setup, SetupOutcome,
     SetupRefusal, Transform, MAX_CONNECTOR, MAX_IDENTIFY_MS, MAX_OUTPUT_MODES, MAX_PRODUCT_NAME,
     MAX_PROVISIONAL_MS, MAX_SETUP_OUTPUTS,
+};
+pub use places::{
+    Dock, PlacesRequest, Spot, WindowPlace, MAX_PLACES, MAX_PLACE_DISPLAYS, WHOLE,
 };
 pub use request::Request;
 use shell::PICKER_FRAME;

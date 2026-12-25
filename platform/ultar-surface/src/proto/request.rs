@@ -516,6 +516,10 @@ pub enum Request {
     /// The operating tree of windows: an app's answer, the helper's look, the screen reader
     /// (`proto::tree`).
     Tree(super::TreeRequest),
+    /// Where the windows stand and where they go, for the shell (`proto::places`).
+    Places(super::PlacesRequest),
+    /// The helper's glow and figure over everything, for the shell (`proto::helper_sign`).
+    HelperSign(super::HelperSign),
 }
 
 impl Request {
@@ -596,6 +600,8 @@ impl Request {
             Request::CaptureMasked { .. } => super::capture::CAPTURE_MASKED,
             Request::FrontWindow => super::front_window::REQUEST_OPCODE,
             Request::Tree(tree) => tree.opcode(),
+            Request::Places(places) => places.opcode(),
+            Request::HelperSign(_) => super::helper_sign::REQUEST_OPCODE,
             _ => 0,
         }
     }
@@ -722,6 +728,8 @@ impl Request {
             }
             Request::ConfigureAppLook(look) => look.encode(w),
             Request::Tree(tree) => tree.encode(w),
+            Request::Places(places) => places.encode(w),
+            Request::HelperSign(sign) => super::helper_sign::encode(*sign, w),
             Request::BridgeSetOrigin(origin) => super::clip_origin::encode_request(origin, w),
             other => other.encode_session(w),
         }

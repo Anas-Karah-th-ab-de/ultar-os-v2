@@ -76,45 +76,6 @@ impl Core {
         Ok(())
     }
 
-    /// Runs `run` on the values of `person`, who is signed in but not in front (an app of theirs
-    /// that goes on in the background). What it changes among them is kept for that person and
-    /// neither takes effect nor is announced now; the device-wide values are shared as always.
-    /// Also returns what loading the person's file found.
-    pub fn as_person<R>(
-        &mut self,
-        person: &str,
-        run: impl FnOnce(&mut Core) -> R,
-    ) -> Result<(R, Vec<Notice>), SettingsError> {
-        if self.store.person() == Some(person) {
-            return Ok((run(self), Vec::new()));
-        }
-        let registry = Arc::clone(&self.registry);
-        // (the theme in effect is derived from a value of the person and declared nowhere)
-        let personal = |key: &str| {
-            registry
-                .resolve(key)
-                .map_or(true, |found| found.def.scope == Scope::User)
-        };
-        let front = self.store.person().map(str::to_owned);
-        let mut notices = self.store.switch_person(Some(person), &registry)?;
-        let pending = std::mem::take(&mut self.pending);
-        let (theirs, shared): (BTreeMap<_, _>, BTreeMap<_, _>) =
-            pending.into_iter().partition(|(key, _)| personal(key));
-        self.pending = shared;
-        let (derived, told) = (self.derived, self.events.len());
-        self.behind = true;
-        self.derive_quietly();
-        let answer = run(self);
-        self.behind = false;
-        self.derived = derived;
-        self.pending.extend(theirs);
-        let said = self.events.split_off(told);
-        self.events
-            .extend(said.into_iter().filter(|event| !personal(event.key())));
-        notices.extend(self.store.switch_person(front.as_deref(), &registry)?);
-        Ok((answer, notices))
-    }
-
     /// Puts the own values of `person` into effect (`None`: nobody signed in; a name that
     /// cannot be a file name counts as nobody). Provisional changes of the person before are
     /// taken back without being kept; every value that differs is applied and announced

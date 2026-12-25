@@ -151,10 +151,10 @@ impl Pipeline {
         }
     }
 
-    /// The next request is accepted without the speaker check (the person confirmed by
-    /// fingerprint or face).
-    pub fn accept_next_speaker(&mut self) {
-        self.owner_ok = true;
+    /// Whether the next request is accepted without the speaker check (the person confirmed
+    /// that it was them; the service ends that after a while and when the screen locks).
+    pub fn accept_next_speaker(&mut self, yes: bool) {
+        self.owner_ok = yes;
     }
 
     fn clear(&mut self) {

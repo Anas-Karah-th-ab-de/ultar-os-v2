@@ -1,293 +1,196 @@
-//! End to end: "Sign out" in the power menu waits for the open windows. The real compositor
-//! (headless), the real shell, a stand-in session service and two apps over real sockets: one
-//! closes its window when it is asked to, the other keeps it as an app with unsaved work does.
-//! Nobody is signed out before the second window is gone too.
+//! Signing out and switching users end the person's apps (OFFEN-PLAN 1.6): the shell names the
+//! open ones and asks first (board LeaveSession, draft of wave 4).
 
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
-use ultar_bus::messages::session::{SessionOutcome, SessionReply, SessionState, SignOut};
-use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
-use ultar_compositor::backend::Headless;
-use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
-use ultar_desktop::app::{desktop::DesktopApp, Options};
-use ultar_desktop::model::{leave, Open};
-use ultar_desktop::view::Target;
-use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, KeyState, PointerButton};
-use ultar_surface::client::{Client as Surface, Window, WindowConfig};
-use ultar_surface::proto::{Event, Rights, Role};
-use ultar_ui::geom::Rect;
+mod common;
 
-const W: u32 = 1280;
-const H: u32 = 800;
-const DOWN: u16 = 108;
-const ENTER: u16 = 28;
+use common::shots::*;
+use common::*;
+use ultar_bus::messages::auth::UserInfo;
+use ultar_bus::messages::session::{SessionOutcome, SessionState};
+use ultar_desktop::lock::{view, LockState};
+use ultar_desktop::model::services::Call;
+use ultar_desktop::model::state::Leaving;
+use ultar_desktop::model::{Desktop, Open};
+use ultar_desktop::shell::{open_menu, Effect, Outcome};
+use ultar_desktop::view::{Look, Target};
+use ultar_i18n::Lang;
+use ultar_ui::event::Key;
+use ultar_ui::geom::Size;
+use ultar_ui::tokens::ThemeKind;
 
-/// What the shell shows: open sheet, the two controls clicked here, the waiting notice.
-#[derive(Default)]
-struct Seen {
-    open: Open,
-    places: Vec<(Target, bool, Rect)>,
-    windows: usize,
-    notice: Option<u64>,
-}
+const SIGN_OUT: u32 = 203;
+const SWITCH_USER: u32 = 204;
 
-struct World {
-    comp: Compositor,
-    socket: PathBuf,
-    seen: Arc<Mutex<Seen>>,
-    signed_out: Arc<AtomicU32>,
-    stop: Arc<AtomicBool>,
-}
-
-fn session(bus: &Path, stop: Arc<AtomicBool>, signed_out: Arc<AtomicU32>) {
-    let client = Client::connect(bus, ClientOptions::named("session")).unwrap();
-    let endpoint = client.register("session").unwrap();
-    let state = SessionState {
+fn desktop(lang: Lang, theme: ThemeKind) -> Desktop {
+    let mut d = board_desktop(lang, theme);
+    d.svc.power.session = Some(SessionState {
         user: Some("anas".into()),
         signed_in: vec!["anas".into()],
-    };
-    client.publish(&state).unwrap();
-    std::thread::spawn(move || {
-        let _keep = client;
-        while !stop.load(Ordering::SeqCst) {
-            let Ok(request) = endpoint.recv_timeout(Duration::from_millis(50)) else {
-                continue;
-            };
-            let _ = request.respond::<SignOut>(|_| {
-                signed_out.fetch_add(1, Ordering::SeqCst);
-                Ok(SessionReply {
-                    outcome: SessionOutcome::Done,
-                })
-            });
-        }
     });
+    d.svc.power.accounts = 2;
+    d
 }
 
-impl World {
-    fn new() -> (World, JoinHandle<()>) {
-        let dir = std::env::temp_dir().join(format!("udesk-leave-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let (a, _b) = UnixStream::pair().unwrap();
-        let mut rights = RightsTable::default();
-        rights.grant(ultar_compositor::server::peer_of(&a).uid, Rights::ALL);
-        let config = Config {
-            rights,
-            inline_only: true,
-            cursor: false,
-            lang: ultar_ui::Lang::En,
-            ..Config::default()
-        };
-        let mut comp = Compositor::new(
-            config,
-            Box::new(Headless::new(&[(W, H)])),
-            Box::new(MonotonicClock::default()),
-        );
-        let (socket, bus) = (dir.join("c.sock"), dir.join("bus.sock"));
-        comp.set_listener(UnixListener::bind(&socket).unwrap())
-            .unwrap();
-        let identity = Arc::new(FixedIdentity::new(Identity::new("ui.test").unwrap()));
-        let broker = Broker::builder(Policy::allow_all())
-            .listen(&bus, identity)
-            .start()
-            .unwrap();
-        std::mem::forget(broker);
-        let w = World {
-            comp,
-            socket: socket.clone(),
-            seen: Arc::default(),
-            signed_out: Arc::default(),
-            stop: Arc::default(),
-        };
-        session(&bus, w.stop.clone(), w.signed_out.clone());
-        let options = Options {
-            compositor: socket,
-            bus: Some(bus),
-            lang: ultar_i18n::Lang::En,
-            light: false,
-            bar: None,
-            state: None,
-            desk_folder: None,
-            areas: None,
-        };
-        let shell = run_shell(options, w.stop.clone(), w.seen.clone());
-        (w, shell)
-    }
-
-    fn pump(&mut self, ms: u64) {
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(ms) {
-            self.comp.dispatch(Some(Duration::from_millis(5))).unwrap();
-        }
-    }
-
-    fn until(&mut self, what: &str, done: impl Fn(&Seen) -> bool) {
-        let start = Instant::now();
-        while !done(&self.seen.lock().unwrap()) {
-            assert!(
-                start.elapsed() < Duration::from_secs(20),
-                "timed out waiting for: {what}"
-            );
-            self.comp.dispatch(Some(Duration::from_millis(10))).unwrap();
-        }
-        self.pump(80);
-    }
-
-    fn input(&mut self, kind: InputEventKind) {
-        self.comp.inject(&[InputEvent {
-            device: InputDeviceId(0),
-            time_us: 0,
-            kind,
-        }]);
-        self.pump(60);
-    }
-
-    fn key(&mut self, code: u16) {
-        for state in [KeyState::Pressed, KeyState::Released] {
-            self.input(InputEventKind::Key { code, state });
-        }
-    }
-
-    /// The screen place of the shell's popup (or its bar).
-    fn layer(&self, popup: bool) -> Option<Rect> {
-        let c = &self.comp;
-        let key = *c.state.layers.iter().find(|k| {
-            let role = c.state.surface(**k).map(|s| s.role);
-            match role {
-                Some(Role::Popup { .. }) => popup,
-                Some(Role::Panel { .. }) => !popup,
-                _ => false,
-            }
-        })?;
-        let r = c.state.layer_rect(key)?;
-        Some(Rect::new(r.x as f32, r.y as f32, r.w as f32, r.h as f32))
-    }
-
-    /// Clicks the control `target`, `share` of its width from its left edge.
-    fn click(&mut self, target: &Target, share: f32) {
-        let shown = |s: &Seen| s.places.iter().any(|(t, ..)| t == target);
-        self.until(&format!("{target:?}"), shown);
-        let (popup, r) = {
-            let seen = self.seen.lock().unwrap();
-            let (_, popup, r) = seen.places.iter().find(|(t, ..)| t == target).unwrap();
-            (*popup, *r)
-        };
-        // the shell has placed it; its surface may still be on its way
-        let start = Instant::now();
-        let at = loop {
-            if let Some(at) = self.layer(popup) {
-                break at;
-            }
-            assert!(start.elapsed() < Duration::from_secs(20), "its surface");
-            self.pump(10);
-        };
-        let place = (at.x + r.x + r.w * share, at.y + r.y + r.h / 2.0);
-        let abs = |v: f32, size: u32| ((v / size as f32) * 65536.0).clamp(0.0, 65535.0) as u16;
-        let (x, y) = (abs(place.0, W), abs(place.1, H));
-        self.input(InputEventKind::PointerAbsolute { x, y });
-        for pressed in [true, false] {
-            let button = PointerButton::Primary;
-            self.input(InputEventKind::PointerButton { button, pressed });
-        }
-    }
-
-    fn end(&mut self, threads: Vec<JoinHandle<()>>) {
-        self.stop.store(true, Ordering::SeqCst);
-        let start = Instant::now();
-        while threads.iter().any(|t| !t.is_finished()) {
-            assert!(start.elapsed() < Duration::from_secs(20), "a thread hangs");
-            self.pump(10);
-        }
-        threads.into_iter().for_each(|t| t.join().unwrap());
-    }
+fn harness(lang: Lang) -> Harness {
+    Harness::with(desktop(lang, ThemeKind::Dark), lang, ThemeKind::Dark)
 }
 
-fn run_shell(options: Options, stop: Arc<AtomicBool>, seen: Arc<Mutex<Seen>>) -> JoinHandle<()> {
-    std::thread::spawn(move || {
-        let clock = Arc::new(ultar_desktop::model::time::SystemClock::default());
-        let mut app = DesktopApp::start(&options, "anas", clock).unwrap();
-        while !stop.load(Ordering::SeqCst) && app.turn().is_ok() {
-            let d = &app.shell().d;
-            let notes = d.notes.banners(0);
-            let notice = notes.iter().find(|n| n.title.key == "desk.leave.open");
-            let places = [Target::Status, Target::Power].into_iter();
-            *seen.lock().unwrap() = Seen {
-                open: d.open,
-                windows: d.windows.len(),
-                notice: notice.map(|n| n.id),
-                places: places
-                    .filter_map(|t| app.locate(&t).map(|(popup, r)| (t, popup, r)))
-                    .collect(),
-            };
-        }
-    })
+fn choose(h: &mut Harness, item: u32) {
+    h.shell.d.open = Open::PowerMenu;
+    let out = h.shell.on_menu(item);
+    h.apply(out);
 }
 
-/// An app with one window. Asked to close it, it does so once `may_close` says it may (an app
-/// with unsaved work asks the person first); `asked` counts the requests.
-fn app(
-    w: &World,
-    title: &'static str,
-    may_close: Arc<AtomicBool>,
-    asked: Arc<AtomicU32>,
-) -> JoinHandle<()> {
-    let (socket, stop) = (w.socket.clone(), w.stop.clone());
-    std::thread::spawn(move || {
-        let mut c = Surface::connect(&socket, "org.ultar.editor").unwrap();
-        let mut win = Window::create(&mut c, &WindowConfig::toplevel(title)).unwrap();
-        let mut wanted = false;
-        while !stop.load(Ordering::SeqCst) && !(wanted && may_close.load(Ordering::SeqCst)) {
-            let Ok(event) = c.next_event(Some(Duration::from_millis(20))) else {
-                break;
-            };
-            let Some(e) = event else { continue };
-            if let Event::CloseRequested { .. } = e {
-                asked.fetch_add(1, Ordering::SeqCst);
-                wanted = true;
-            }
-            if let (true, Event::Configure(cf), true) = (win.handle(&e), &e, win.can_draw()) {
-                let px = vec![0x80u8; (cf.width * cf.height * 4) as usize];
-                let _ = win.present(&mut c, &px, (cf.width, cf.height), &[]);
-            }
-        }
-    })
+/// Every text the open popup shows.
+fn texts(h: &mut Harness) -> Vec<String> {
+    let popup = h.popup.as_mut().unwrap();
+    let tree = popup.view.ui.a11y_tree();
+    let names = tree.iter().filter_map(|n| n.name.clone());
+    names.map(|l| l.resolve(&h.shell.tr).into_owned()).collect()
 }
 
 #[test]
-fn signing_out_waits_for_a_window_with_unsaved_work() {
-    let (mut w, shell) = World::new();
-    let (yes, saved) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
-    let asked = Arc::new(AtomicU32::new(0));
-    let ready = app(&w, "a.txt", yes, asked.clone());
-    let unsaved = app(&w, "b.txt", saved.clone(), asked.clone());
-    w.until("both windows", |s| s.windows == 2);
-
-    // the power menu's entry "Sign out" (the only one offered first: no power service here)
-    w.click(&Target::Status, 0.05);
-    w.click(&Target::Power, 0.5);
-    w.until("the power menu", |s| s.open == Open::PowerMenu);
-    w.key(DOWN);
-    w.key(ENTER);
-
-    // both apps were asked; the one that may closes, the other stays and nobody is signed out
-    w.until("one window left", |s| s.windows == 1);
-    w.until("the notice", |s| s.notice.is_some());
-    assert_eq!(asked.load(Ordering::SeqCst), 2, "each window asked once");
-    assert_eq!(w.signed_out.load(Ordering::SeqCst), 0, "signed out too early");
-    w.pump(leave::CLOSE_MS / 2);
-    assert_eq!(w.signed_out.load(Ordering::SeqCst), 0);
-
-    // saved: its window closes and the sign-out goes on by itself, the notice is gone
-    saved.store(true, Ordering::SeqCst);
-    w.until("no window", |s| s.windows == 0 && s.notice.is_none());
-    let start = Instant::now();
-    while w.signed_out.load(Ordering::SeqCst) == 0 && start.elapsed() < Duration::from_secs(20) {
-        w.pump(20);
+fn the_open_apps_are_named_before_they_end() {
+    for (item, how, call) in [
+        (SIGN_OUT, Leaving::SignOut, Call::SignOut),
+        (SWITCH_USER, Leaving::SwitchUser, Call::SwitchUser),
+    ] {
+        let mut h = harness(Lang::En);
+        choose(&mut h, item);
+        assert_eq!(h.shell.d.open, Open::Leave(how));
+        assert!(h.take().is_empty(), "nothing happens before the answer");
+        let shown = texts(&mut h);
+        for app in ["Files", "Terminal"] {
+            assert!(shown.iter().any(|t| t == app), "{app}: {shown:?}");
+        }
+        // staying: nothing ends
+        h.click_popup(Target::LeaveCancel);
+        assert!(h.take().is_empty() && h.popup.is_none());
+        choose(&mut h, item);
+        h.click_popup(Target::LeaveConfirm);
+        assert_eq!(h.take(), vec![Effect::Service(call.clone())]);
+        assert!(h.popup.is_none(), "the question is gone");
+        // with no app open nobody is asked
+        h.shell.d.windows.clear();
+        choose(&mut h, item);
+        assert_eq!(h.take(), vec![Effect::Service(call)]);
     }
-    assert_eq!(w.signed_out.load(Ordering::SeqCst), 1, "signed out once");
-    w.end(vec![shell, ready, unsaved]);
+}
+
+#[test]
+fn escape_stays_and_the_safe_answer_has_the_focus() {
+    let mut h = harness(Lang::De);
+    choose(&mut h, SIGN_OUT);
+    let popup = h.popup.as_ref().unwrap();
+    let cancel = popup.view.node(&Target::LeaveCancel);
+    assert!(cancel.is_some() && popup.view.ui.focused() == cancel);
+    let out = h.shell.on_popup_key(&Key::Escape);
+    h.apply(out);
+    assert_eq!(h.shell.d.open, Open::None);
+    assert!(h.take().is_empty());
+}
+
+#[test]
+fn many_apps_are_counted_and_one_window_or_five_name_an_app_once() {
+    let mut h = harness(Lang::En);
+    let apps = ["calendar", "contacts", "mail", "media", "images", "notes", "browser"];
+    for (i, app) in apps.iter().enumerate() {
+        let id = 10 + i as u32;
+        let app = format!("org.ultar.{app}");
+        h.shell.d.windows.push(window(id, &app, "a", false));
+        h.shell.d.windows.push(window(id + 50, &app, "b", false));
+    }
+    choose(&mut h, SIGN_OUT);
+    let shown = texts(&mut h);
+    let more: Vec<_> = shown.iter().filter(|t| t.contains("more app")).collect();
+    assert_eq!(more, ["and 3 more apps"], "{shown:?}");
+}
+
+/// Nobody else has an account: switching leads nowhere, so it cannot be chosen.
+#[test]
+fn switching_needs_a_second_account() {
+    for (accounts, enabled) in [(0, false), (1, false), (2, true)] {
+        let mut h = harness(Lang::Ar);
+        h.shell.d.svc.power.accounts = accounts;
+        h.shell.d.open = Open::PowerMenu;
+        h.apply(Outcome::surfaces());
+        let (_, menu) = open_menu(&h.shell).unwrap();
+        let item = menu.items.iter().find(|i| i.id == SWITCH_USER).unwrap();
+        assert_eq!(!item.disabled, enabled, "{accounts}");
+    }
+}
+
+/// Right to left the buttons stand on the left; every text is there in every language.
+#[test]
+fn the_question_in_three_languages() {
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        let mut h = harness(lang);
+        choose(&mut h, SWITCH_USER);
+        let popup = h.popup.as_ref().unwrap();
+        let x = |t: &Target| {
+            let node = popup.view.node(t).unwrap();
+            popup.view.ui.rect(node).unwrap().x
+        };
+        let (go, cancel) = (x(&Target::LeaveConfirm), x(&Target::LeaveCancel));
+        assert_eq!(go < cancel, lang == Lang::Ar, "{lang:?}");
+        let shown = texts(&mut h);
+        assert!(!shown.iter().any(|t| t.contains("desk.")), "{shown:?}");
+    }
+}
+
+fn person(name: &str, shown: &str) -> UserInfo {
+    UserInfo {
+        name: name.into(),
+        display_name: shown.into(),
+        has_pin: false,
+        admin: name == "anas",
+    }
+}
+
+/// The built question and the sign-in around a change of persons (`ULTAR_SHOTS_DIR=<dir>` keeps
+/// the pictures, `ULTAR_UPDATE_SNAPSHOTS=1` writes the references).
+#[test]
+fn the_question_and_the_sign_in_look_as_designed() {
+    let mut problems = Vec::new();
+    for (lang, theme) in VARIANTS {
+        let mut h = Harness::with(desktop(lang, theme), lang, theme);
+        choose(&mut h, SWITCH_USER);
+        let popup = h.popup.as_mut().unwrap();
+        let mut picture = blank_of(theme, popup.size);
+        over(&mut picture, &mut popup.view, popup.size, (0, 0));
+        check("leave-question", lang, theme, &picture, &mut problems);
+
+        let tr = ultar_desktop::i18n::translator(lang).unwrap();
+        let mut shows = |name: &str, s: &LockState| {
+            let look = Look::new(lang, theme);
+            let size = Size::new(1024.0, 768.0);
+            let v = view::build(s, (0, None), look, size, &tr).unwrap();
+            let mut picture = blank_of(theme, size);
+            over(&mut picture, &mut v.unwrap(), size, (0, 0));
+            check(name, lang, theme, &picture, &mut problems);
+        };
+        // somebody signed out: the others are offered
+        let mut s = LockState {
+            users: vec![person("anas", "أنس"), person("leila", "Leila")],
+            ..LockState::default()
+        };
+        s.locked();
+        s.next_person("anas");
+        shows("signin-next", &s);
+        // her password was right: her files are put in place
+        s.opens("leila".into());
+        shows("signin-opening", &s);
+        // that failed
+        s.came(Some(SessionOutcome::Files));
+        shows("signin-files", &s);
+        // her session, locked: the others wait
+        let mut s = LockState {
+            user: Some(person("leila", "Leila")),
+            owner: Some("leila".into()),
+            ..s
+        };
+        s.error = None;
+        shows("signin-owner", &s);
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
 }

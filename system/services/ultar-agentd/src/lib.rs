@@ -27,11 +27,14 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod activity;
+pub mod approval;
 pub mod audit;
 pub mod brain;
+pub mod bus_thinker;
 pub mod calc;
 pub mod flows;
 pub mod grant;
+pub mod habits;
 pub mod help;
 pub mod links;
 pub mod manual;
@@ -42,7 +45,10 @@ mod msg;
 pub mod offer;
 pub mod origin;
 pub mod person;
+pub mod place;
+pub mod plain;
 pub mod planner;
+pub mod schema;
 pub mod service;
 pub mod session;
 mod session_screen;
@@ -58,6 +64,7 @@ mod toolbox_marks;
 pub mod toolbox_memory;
 mod toolbox_more;
 pub mod toolbox_office;
+mod toolbox_office_check;
 pub mod toolbox_send;
 mod toolbox_sight;
 pub mod toolbox_store;

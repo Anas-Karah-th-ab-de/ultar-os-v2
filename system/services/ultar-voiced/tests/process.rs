@@ -7,11 +7,13 @@
 mod common;
 
 use common::*;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use ultar_bus::messages::lock::LockStatus;
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::messages::voice::{
-    EnrollKind, Forget, OwnerConfirmed, Phase, SetEnabled, SetLanguage, SetLocked, SetModel, Test,
-    TestResult, VoiceError, VoiceOutcome, VoiceState,
+    EnrollKind, Forget, Phase, SetEnabled, SetLanguage, SetLocked, SetModel, Test, TestResult,
+    VoiceError, VoiceOutcome, VoiceState,
 };
 use ultar_bus::Text;
 use ultar_svckit::testkit::{wait_until, WAIT};
@@ -137,33 +139,70 @@ fn on_a_locked_screen_only_the_secret_word_wakes_and_the_helper_is_told() {
     assert!(!b.seen.asked.lock().unwrap()[1].1);
 }
 
+/// What the service said so far contains the sentence `key` this often.
+fn said(b: &Bench, key: &str) -> usize {
+    let tr = ultar_voiced::speech::translator("ar");
+    let sentence = ultar_voiced::speech::say(&tr, &Text::key(key));
+    assert!(!sentence.is_empty() && sentence != key);
+    b.log("said.log").matches(sentence.trim()).count()
+}
+
+/// OFFEN-PLAN 5.6: a stranger's request is refused aloud; the system dialog asks the person in
+/// front once whether it was them, and with their PIN the next request passes once.
 #[test]
-fn another_voice_is_refused_aloud_until_the_owner_confirmed() {
+fn another_voice_is_refused_aloud_until_the_person_typed_their_pin() {
     let b = listening("voice-stranger");
+    let questions = || b.seen.questions.load(Ordering::SeqCst);
+    let answer = |result| *b.seen.answer.lock().unwrap() = Some(result);
+    let refused = |times: usize| {
+        let heard = || said(&b, "voice.say.not_standard_user") == times;
+        assert!(wait_until(WAIT, heard), "{}", b.log("said.log"));
+        b.until("listening again", |s| s.phase == Phase::Listening);
+    };
     let stranger = word_then_request(400.0, &word(2_600.0, 1.0, 2.0));
     b.speak(&stranger);
-    b.until("the speaker is refused", |s| s.verify_needed);
-    assert!(wait_until(WAIT, || b.log("said.log").lines().count() >= 2));
-    let tr = ultar_voiced::speech::translator("ar");
-    let refusal = ultar_voiced::speech::say(&tr, &Text::key("voice.say.not_standard_user"));
-    assert!(!refusal.is_empty());
-    assert!(
-        b.log("said.log").contains(refusal.trim()),
-        "the refusal was not spoken: {}",
-        b.log("said.log")
-    );
-    assert_eq!(b.asked(), 0, "a stranger reached the helper");
-    b.until("listening again", |s| s.phase == Phase::Listening);
-    // the owner confirms (fingerprint or face): the next request passes once
-    assert_eq!(b.ask(&OwnerConfirmed {}).outcome, VoiceOutcome::Done);
+    b.until("the question is on the screen", |s| s.verify_needed);
+    refused(1);
+    assert_eq!(said(&b, "voice.say.confirm_owner"), 1);
+    // while it is there no second one is put before the person
+    b.speak(&stranger);
+    refused(2);
+    assert_eq!((questions(), b.asked()), (1, 0), "a stranger was heard");
+    // the right PIN: the person hears it, the next request passes – once
+    answer(AuthResult::Authorized);
     b.until("confirmed", |s| !s.verify_needed);
+    assert!(wait_until(WAIT, || said(&b, "voice.say.owner_ok") == 1));
+    b.until("listening again", |s| s.phase == Phase::Listening);
     b.set_text("call mum");
     b.speak(&stranger);
     assert!(wait_until(WAIT, || b.asked() == 1));
     assert_eq!(b.seen.asked.lock().unwrap()[0].0, "call mum");
     b.until("listening again", |s| s.phase == Phase::Listening);
-    // a confirmation without a refusal does nothing
-    assert_eq!(b.ask(&OwnerConfirmed {}).outcome, VoiceOutcome::Nothing);
+    // cancelled: nothing passes, and the next stranger does not bring the question back at once
+    b.speak(&stranger);
+    b.until("asked again", |s| s.verify_needed);
+    refused(3);
+    answer(AuthResult::Cancelled);
+    b.until("cancelled", |s| !s.verify_needed);
+    b.speak(&stranger);
+    refused(4);
+    assert_eq!((questions(), b.asked()), (2, 1));
+    assert_eq!(said(&b, "voice.say.owner_ok"), 1);
+}
+
+/// On a locked screen the PIN belongs to the lock screen: a refused voice opens no question.
+#[test]
+fn a_refused_voice_puts_no_question_over_a_locked_screen() {
+    let b = listening("voice-stranger-locked");
+    b.ask(&SetLocked { locked: true });
+    b.until("locked", |s| s.locked && s.phase == Phase::Listening);
+    b.speak(&word_then_request(1_500.0, &word(2_600.0, 1.0, 2.0)));
+    let refused = || said(&b, "voice.say.not_standard_user") == 1;
+    assert!(wait_until(WAIT, refused), "{}", b.log("said.log"));
+    b.until("listening again", |s| s.phase == Phase::Listening);
+    assert_eq!(said(&b, "voice.say.confirm_owner"), 0);
+    assert_eq!(b.seen.questions.load(Ordering::SeqCst), 0);
+    assert_eq!(b.asked(), 0);
 }
 
 #[test]
