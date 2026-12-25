@@ -390,9 +390,49 @@ rot = 'FEHLER'
 tor = ["VPN-E2E"]
 fehler = "the VPN service opens the lock once the server is known"
 datei = "system/services/ultar-vpnd/src/ultar.rs"
-alt = 'self.lock(&format!("{word} {ip} {}{names}", at.port()))'
-neu = 'self.lock(["aus", word, names, &ip.to_string()][0])'
+alt = 'self.lock(&format!("{word} {} {}{names}", at.ip(), at.port()))'
+neu = 'self.lock(["aus", word, names, &at.ip().to_string()][0])'
 rot = 'FEHLER'
+
+[[probe]]
+tor = ["TCP-VERLUST"]
+fehler = "the kernel does not offer selective acknowledgements"
+datei = "drivers/kernel/tcp/src/options.rs"
+alt = 'w.put(if sack { &[4, 2] } else { &[1, 1] });'
+neu = 'w.put(if sack && o.mss == 0 { &[4, 2] } else { &[1, 1] });'
+rot = 'FEHLER .*SACK'
+
+[[probe]]
+tor = ["KARTEN-E2E"]
+fehler = "an app bound to one network goes out over the other"
+datei = "kernel/ultar-kern/src/karten.rs"
+alt = 'USERS.lock().iter().find(|u| u.0 == uid).map_or(Cards::ALL, |u| u.1)'
+neu = 'USERS.lock().iter().find(|u| u.0 == uid && uid == u32::MAX).map_or(Cards::ALL, |u| u.1)'
+rot = 'FEHLER .*only over its card'
+
+[[probe]]
+tor = ["REGELN-E2E"]
+fehler = "a name of the company's network is asked at the other network's server"
+datei = "system/services/ultar-netd/src/names.rs"
+alt = 'fits.max_by_key(|(e, _)| e.len()).map(|(_, u)| u)'
+neu = 'fits.max_by_key(|(e, _)| e.len()).map(|(_, u)| u).filter(|_| self.apps.len() > 64)'
+rot = 'REGELN-NETZ: FEHLER'
+
+[[probe]]
+tor = ["EAP-PARTNER"]
+fehler = "the key for the network is derived under another label"
+datei = "system/core/ultar-eap/src/tunnel.rs"
+alt = '(b"client EAP encryption", None)'
+neu = '(b"client EAP encryptioN", None)'
+rot = 'FEHLER PEAP'
+
+[[probe]]
+tor = ["EAP-E2E"]
+fehler = "the sign-in at the cable takes a server with another name"
+datei = "system/core/ultar-eap/src/verify.rs"
+alt = 'if !self.named(cert) {'
+neu = 'if !self.named(cert) && cert.is_empty() {'
+rot = '(EAP-KABEL: FEHLER|FAIL  EAP-E2E)'
 
 [[probe]]
 tor = ["ZELL-NETZ"]
