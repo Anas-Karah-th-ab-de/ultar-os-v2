@@ -52,20 +52,33 @@ fn button_number(button: PointerButton) -> u8 {
 impl<E: WebEngine> Browser<E> {
     /// A key from the compositor (`ui_event` is the toolkit's form of it, if it has one).
     pub fn key(&mut self, key: KeyInput, ui_event: Option<Event>) -> Result<(), AppError> {
-        if key.pressed && self.shortcut(key)? {
-            return Ok(());
+        if !(key.pressed && self.shortcut(key)?) {
+            self.plain_key(key, ui_event)?;
         }
+        self.make_room()
+    }
+
+    fn plain_key(&mut self, key: KeyInput, ui_event: Option<Event>) -> Result<(), AppError> {
         if let Some(tab) = self.page_tab() {
             if !self.typing_key(key) && !self.paste_key(tab, key) {
                 self.engine.key(tab, key)?;
             }
             return Ok(());
         }
-        if let Some(event) = ui_event {
-            let response = self.ui.handle(event);
-            self.handle_actions(&response.actions)?;
+        let Some(event) = ui_event else {
+            return Ok(());
+        };
+        let tab = matches!(event, Event::Key { key: Key::Tab, .. });
+        if tab {
+            // (the keyboard goes on to the button beside the address)
+            self.whole_bar()?;
         }
-        Ok(())
+        let before = self.ui.focused();
+        let response = self.ui.handle(event);
+        if tab && before != self.ui.focused() && self.types_address() {
+            self.mark_address();
+        }
+        self.handle_actions(&response.actions)
     }
 
     fn shortcut(&mut self, key: KeyInput) -> Result<bool, AppError> {
@@ -79,16 +92,9 @@ impl<E: WebEngine> Browser<E> {
             (x, code::N) if x == CTRL | SHIFT => self.new_tab(true)?,
             (CTRL, code::W) => self.close_tab(index)?,
             (CTRL, code::L) => {
-                // the address is marked: what is typed takes its place (before, it was put in
-                // front of the open page's address)
+                // (what is typed takes the place of the open page's address)
                 if self.ui.focus(self.chrome.address).is_ok() {
-                    self.ui.handle(Event::Key {
-                        key: Key::Char('a'),
-                        modifiers: ultar_ui::event::Modifiers {
-                            ctrl: true,
-                            ..Default::default()
-                        },
-                    });
+                    self.mark_address();
                 }
             }
             (CTRL, code::TAB) => {
@@ -117,6 +123,10 @@ impl<E: WebEngine> Browser<E> {
             (0, code::ESC) if self.chrome.is_loading() && matches!(self.overlay, Overlay::None) => {
                 self.reload_or_stop()?
             }
+            // (by itself the field would only be emptied, and nothing have the keyboard)
+            (0, code::ESC) if self.types_address() && self.ui.menu_owner().is_none() => {
+                self.end_typing()?
+            }
             // with something open, Back closes it (the toolkit takes it as Escape)
             (0, code::BACK)
                 if matches!(self.overlay, Overlay::None) && self.ui.menu_owner().is_none() =>
@@ -133,12 +143,14 @@ impl<E: WebEngine> Browser<E> {
     fn back(&mut self) -> Result<bool, AppError> {
         let typing = ultar_surface::ui::text_input::focused(&self.ui).is_some();
         let behind = self.state.tabs.active().is_some_and(|t| t.can_back);
+        let address = self.types_address();
         match self.chrome.page {
             // from the address field back to the page
             Some(page) if self.ui.focused() == Some(self.chrome.address) => {
                 let _ = self.ui.focus(page);
             }
             _ if typing && self.is_remote() => return Ok(false),
+            _ if address => self.end_typing()?,
             // nothing behind: the menu, from where a remote control reaches everything else
             _ if self.is_remote() && !behind => self.open_menu()?,
             _ => self.history_step(true)?,
@@ -172,6 +184,12 @@ impl<E: WebEngine> Browser<E> {
     /// to the engine in page pixels and a press gives the page the keyboard focus; else to
     /// the widgets. A secondary click on the tab strip or the toolbar opens the menu.
     pub fn pointer(&mut self, event: Event) -> Result<(), AppError> {
+        self.point(event)?;
+        self.pressed_beside(&event)?;
+        self.make_room()
+    }
+
+    fn point(&mut self, event: Event) -> Result<(), AppError> {
         self.page_finger(&event)?;
         if let Some(input) = self.page_input(&event) {
             if let (Some(tab), Some(page)) =
@@ -252,7 +270,8 @@ impl<E: WebEngine> Browser<E> {
         self.page_rests()?;
         self.vault_tick(now_ms)?;
         let actions = self.ui.take_actions();
-        self.handle_actions(&actions)
+        self.handle_actions(&actions)?;
+        self.make_room()
     }
 
     /// Escape key for tests and the window: closes what is open.
@@ -261,6 +280,7 @@ impl<E: WebEngine> Browser<E> {
             key: Key::Escape,
             modifiers: ultar_ui::event::Modifiers::NONE,
         });
-        self.handle_actions(&response.actions)
+        self.handle_actions(&response.actions)?;
+        self.make_room()
     }
 }

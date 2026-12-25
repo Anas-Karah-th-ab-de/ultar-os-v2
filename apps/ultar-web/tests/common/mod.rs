@@ -74,6 +74,12 @@ pub fn browser_with_profile(name: &str, files: Files) -> (Browser<TestEngine>, P
     (b, paths)
 }
 
+/// The window gets another size, as from the compositor.
+pub fn resize<E: WebEngine>(b: &mut Browser<E>, w: f32, h: f32) {
+    b.ui_mut().set_size(Size::new(w, h)).unwrap();
+    b.refresh().unwrap();
+}
+
 /// Every text of the window, in its language.
 pub fn texts<E: WebEngine>(b: &mut Browser<E>) -> Vec<String> {
     let tree = b.ui_mut().a11y_tree();

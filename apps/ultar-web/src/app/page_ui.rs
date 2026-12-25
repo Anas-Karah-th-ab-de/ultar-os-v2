@@ -295,7 +295,7 @@ impl<E: WebEngine> Browser<E> {
             )?),
             _ => None,
         };
-        let row = self.ui.add(dialog, Flex::row().gap(Space::S8))?;
+        let row = self.ui.add(dialog, Flex::row().gap(Space::S8).wrap())?;
         let (ok_key, cancel_key) = match kind {
             DialogKind::BeforeUnload => ("web.page.leave", Some("web.page.stay")),
             DialogKind::Alert => ("web.page.ok", None),
@@ -426,7 +426,7 @@ impl<E: WebEngine> Browser<E> {
             self.ui.root(),
             Dialog::new(Label::key_with("web.page.files.more", &[("count", &count)])),
         )?;
-        let row = self.ui.add(dialog, Flex::row().gap(Space::S8))?;
+        let row = self.ui.add(dialog, Flex::row().gap(Space::S8).wrap())?;
         let add = self
             .ui
             .add(row, Button::new(Label::key("web.page.files.add")))?;
