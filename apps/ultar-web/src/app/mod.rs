@@ -417,6 +417,7 @@ impl<E: WebEngine> Browser<E> {
                 self.overlay.forget();
                 self.page.size = None;
                 self.show_page_frame()?;
+                self.ask_again()?;
             }
             Anew::Bars => self.fit_overlay()?,
             Anew::Nothing => {}

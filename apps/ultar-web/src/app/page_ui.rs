@@ -104,7 +104,7 @@ pub enum Shown {
 /// The page's questions of the window.
 pub struct PageQuestions {
     waiting: VecDeque<(TabId, RequestId, PageAsk)>,
-    shown: Option<(TabId, RequestId, Shown)>,
+    shown: Option<(TabId, RequestId, PageAsk, Shown)>,
     pub(super) files: Box<dyn FileSource>,
     /// The copies of the files chosen so far for the shown file field.
     chosen: Vec<String>,
@@ -173,7 +173,7 @@ impl<E: WebEngine> Browser<E> {
 
     /// The page question shown now (tests).
     pub fn page_question(&self) -> Option<&Shown> {
-        self.state.page.shown.as_ref().map(|(_, _, s)| s)
+        self.state.page.shown.as_ref().map(|(.., s)| s)
     }
 
     /// A page asked: it waits for its turn (too many: refused at once).
@@ -229,8 +229,25 @@ impl<E: WebEngine> Browser<E> {
                 }
             }
         };
-        self.state.page.shown = Some((tab, request, shown));
+        self.state.page.shown = Some((tab, request, ask, shown));
         Ok(())
+    }
+
+    /// The window was built anew, and the dialog of a question went with it: it is asked again.
+    pub(super) fn ask_again(&mut self) -> Result<(), AppError> {
+        let front = self.state.tabs.active().map(|t| t.engine);
+        match &self.state.page.shown {
+            // (the picker is a window of its own)
+            None | Some((.., Shown::Files { .. })) => return Ok(()),
+            Some((tab, _, _, Shown::More { .. })) if front == Some(*tab) => {
+                return self.more_files();
+            }
+            _ => {}
+        }
+        if let Some((tab, request, ask, _)) = self.state.page.shown.take() {
+            self.state.page.waiting.push_front((tab, request, ask));
+        }
+        self.next_page_question()
     }
 
     /// The options of a `<select>` as buttons in a dialog of the browser; a heading or a
@@ -320,7 +337,7 @@ impl<E: WebEngine> Browser<E> {
 
     /// Answers the shown question and shows the next one.
     fn page_answer(&mut self, answer: PageAnswer) -> Result<(), AppError> {
-        let Some((_, request, shown)) = self.state.page.shown.take() else {
+        let Some((_, request, _, shown)) = self.state.page.shown.take() else {
             return Ok(());
         };
         if let Shown::Dialog { dialog, .. }
@@ -336,7 +353,7 @@ impl<E: WebEngine> Browser<E> {
 
     /// An action on the shown page question; `false` when it was none.
     pub(super) fn page_action(&mut self, action: &Action) -> Result<bool, AppError> {
-        let Some((_, _, shown)) = self.state.page.shown.clone() else {
+        let Some((_, _, ask, shown)) = self.state.page.shown.clone() else {
             return Ok(false);
         };
         let node = action.node;
@@ -359,17 +376,14 @@ impl<E: WebEngine> Browser<E> {
                     };
                     PageAnswer::Dialog { ok: true, text }
                 } else if closed || (kind == ActionKind::Activated && Some(node) == *cancel) {
-                    PageAnswer::Dialog {
-                        ok: false,
-                        text: String::new(),
-                    }
+                    refusal(&ask)
                 } else {
                     return Ok(false);
                 }
             }
             (Shown::Choose { dialog, options }, kind) => {
                 if kind == ActionKind::Closed && node == *dialog {
-                    PageAnswer::Choose(None)
+                    refusal(&ask)
                 } else if let (ActionKind::Activated, Some((_, i))) =
                     (kind, options.iter().find(|(n, _)| *n == node))
                 {
@@ -392,7 +406,7 @@ impl<E: WebEngine> Browser<E> {
     /// asks for another one; otherwise (or after a cancel) the copies go to the page.
     pub(super) fn take_file(&mut self) -> Result<(), AppError> {
         let multiple = match self.state.page.shown {
-            Some((_, _, Shown::Files { multiple })) => multiple,
+            Some((.., Shown::Files { multiple })) => multiple,
             _ if self.picking_save() => {
                 return match self.state.page.files.take() {
                     Some(answer) => self.save_target(answer),
@@ -435,7 +449,7 @@ impl<E: WebEngine> Browser<E> {
             Button::new(Label::key("web.page.files.done")).variant(ButtonVariant::Primary),
         )?;
         self.ui.open_dialog(dialog)?;
-        if let Some((_, _, shown)) = self.state.page.shown.as_mut() {
+        if let Some((.., shown)) = self.state.page.shown.as_mut() {
             *shown = Shown::More { dialog, add, done };
         }
         Ok(())
@@ -453,7 +467,7 @@ impl<E: WebEngine> Browser<E> {
         if activated && node == add {
             crate::chrome::panels::close(&mut self.ui, dialog);
             if self.state.page.files.ask() {
-                if let Some((_, _, shown)) = self.state.page.shown.as_mut() {
+                if let Some((.., shown)) = self.state.page.shown.as_mut() {
                     *shown = Shown::Files { multiple: true };
                 }
                 return Ok(true);
@@ -511,21 +525,11 @@ impl<E: WebEngine> Browser<E> {
         for (request, answer) in gone {
             self.engine.answer_page(request, answer)?;
         }
-        if matches!(&self.state.page.shown, Some((t, _, _)) if *t == tab) {
-            let answer = match &self.state.page.shown {
-                Some((_, _, Shown::Dialog { .. })) => PageAnswer::Dialog {
-                    ok: false,
-                    text: String::new(),
-                },
-                Some((_, _, Shown::Choose { .. })) => PageAnswer::Choose(None),
-                _ => {
-                    self.state.page.chosen.clear();
-                    PageAnswer::Files(Vec::new())
-                }
-            };
-            self.page_answer(answer)?;
-        }
-        Ok(())
+        let no = match &self.state.page.shown {
+            Some((t, _, ask, _)) if *t == tab => refusal(ask),
+            _ => return Ok(()),
+        };
+        self.page_answer(no)
     }
 }
 
