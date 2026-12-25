@@ -46,16 +46,14 @@ impl Fault {
     pub(crate) fn of_the_way_back(drive: &Drive, trouble: &Trouble) -> Fault {
         match trouble {
             Trouble::Backup(e) => fault(drive, e),
-            Trouble::Folder(e) => match e.kind() {
-                ErrorKind::Interrupted => Fault::Stopped,
-                kind => {
-                    eprintln!("ultar-backup: the new folder: {e}");
-                    match kind {
-                        ErrorKind::OutOfMemory => Fault::Memory,
-                        _ => Fault::Files,
-                    }
+            Trouble::Folder(e) if e.kind() == ErrorKind::Interrupted => Fault::Stopped,
+            Trouble::Folder(e) => {
+                eprintln!("ultar-backup: the new folder: {e}");
+                match e.kind() {
+                    ErrorKind::OutOfMemory => Fault::Memory,
+                    _ => Fault::Files,
                 }
-            },
+            }
         }
     }
 }
