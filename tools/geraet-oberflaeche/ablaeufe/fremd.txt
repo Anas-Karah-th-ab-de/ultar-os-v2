@@ -6,13 +6,12 @@ anmelden
 root! [ -d /data/geraet-fremd ] || mv /data/ultar/entwickler-heim/geraet-fremd /data/geraet-fremd; chown -R 0:0 /data/geraet-fremd; ls -la /data/geraet-fremd; df -m /data | tail -1
 == angebot was der Store anbietet
 root? GERAET-BAUSTEINE: ANGEBOT OK :: sh /data/geraet-fremd/geraet-bausteine.sh
-== 2.21a Baustein „Linux-Programme“ aus dem Store einbauen
+== 2.21a Baustein „Linux-Programme“ aus dem Store einbauen (253 MiB aus dem Netz)
 root rm -f /data/geraet-fremd/bau.log; setsid sh /data/geraet-fremd/geraet-bausteine.sh foreign.linux-programs > /data/geraet-fremd/bau.log 2>&1 < /dev/null &
-pause 20
-root cat /data/geraet-fremd/bau.log
-foto a
+root? wartet auf das Kennwort :: for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
+pause 1
+foto dialog
 lies
-pause 40
-root cat /data/geraet-fremd/bau.log
-foto b
-lies
+kennwort
+root? GERAET-BAUSTEINE: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
+foto danach
