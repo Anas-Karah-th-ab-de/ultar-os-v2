@@ -19,6 +19,23 @@ die Platte beschädigen, von der das System läuft.
 
 Der Dienst läuft nur, solange ein Wechsellaufwerk steckt oder jemand fragt. Er hat das eine Kernrecht `mount` und kein Netz.
 
+## Wie ein Laufwerk heißt
+
+Der Kern benennt den Ordner eines Laufwerks und die Platten selbst (`usb0-2048`, `nvme0n1`). Das sagt niemandem etwas. Angezeigt wird
+überall derselbe Name; er entsteht an zwei Stellen (seit 25.12.2026):
+
+| Bekannt ist | Name | Stelle |
+|---|---|---|
+| Art, Name, Größe | der Name vom Formatieren, sonst Art und Größe: „USB-Speicher 32,0 GB“ | `ultar-i18n`, `units::drive_name` |
+| nur Ordner, Adresse oder Kennung | nachgeschlagen in `volumes.state`; ein unbekanntes heißt „USB-Speicher“ | `ultar-bus`, `messages/volumes_names.rs` |
+| nur der Name der ganzen Platte (Aufgaben, Einrichtung) | die Art, bei mehreren mit Nummer: „Festplatte 2“ | ebenda, `disks_called` |
+
+- **Systemdialog:** Er hört `volumes.state` mit (nur lesen) und wartet nie auf den Dienst. Kommt der Name erst nach der Frage, wird sie neu
+  geschrieben. Die Zustimmung gilt der Adresse, nicht dem Namen.
+- **Store, Offline-Quellen:** Er liest `volumes.state`, wenn er Quellen findet, und wartet höchstens eine Sekunde. Partitionen, von denen ein
+  Rechner nur startet, bietet er nicht an.
+- Wer einen Ordner unter `removable` oder `/media` anzeigt, nimmt eine dieser Stellen, nie den Ordnernamen.
+
 ## Verschlüsselte Laufwerke
 
 - **Anlegen:** beim Formatieren „Mit Kennwort verschlüsseln“, mindestens acht Zeichen. Es entsteht ein LUKS2-Laufwerk (AES-XTS, Argon2id), das
@@ -67,6 +84,7 @@ Beleg: Tests der Kisten und die Fuzz-Ziele der Dateisysteme (`tools/fuzz`), Linu
 | Aussage | Beleg |
 |---|---|
 | Stick auswerfen | Gerät, 24.12.2026 |
+| Name statt Kernel-Name in Dialog, Store, Dateien, Einstellungen, Aufgaben, Einrichtung | Tests der Kisten, Linux, 25.12.2026; Gerät offen |
 | Formatieren mit FAT32, exFAT und ext4; Stick im Betrieb wechseln | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 9.9d, 9.10d) |
 | Verschlüsselter Stick, gegengelesen mit `cryptsetup` | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 9.9b) |
 | Verschlüsselte Partition eines anderen Systems, nur lesend | QEMU/KVM, 24.12.2026; Gerät offen (OFFEN-PLAN 9.6a) |
