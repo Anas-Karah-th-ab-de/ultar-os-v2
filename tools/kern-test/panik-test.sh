@@ -87,6 +87,10 @@ check "kernel stack: record kept and restart" "$(grep -aq "Absturzprotokoll gesi
 SMP=2 WAIT=120 q "$W/test.img" "testfehler kstapel-aufruf" "/bin/kerntest" > "$W/kstapel2.log" 2>&1
 check "kernel stack in a system call: the overrun was made" "$(has "$W/kstapel2.log" "[test] Kernel-Stapel im Aufruf von Prozess")"
 check "kernel stack in a system call: the guard page catches it there too" "$(has "$W/kstapel2.log" "Kernel-Stapel übergelaufen (Schutzseite getroffen)")"
+# the stack the scheduler loop of the first core stays on (N-35; until 25.12.2026 the firmware's, without a guard page)
+SMP=2 WAIT=120 q "$W/test.img" "testfehler planer" > "$W/planer.log" 2>&1
+check "scheduler stack of the first core: the overrun was made" "$(has "$W/planer.log" "[test] Stapel des Planers auf Kern 0: laeuft ueber sein unteres Ende")"
+check "scheduler stack of the first core: the guard page catches it" "$(has "$W/planer.log" "Kernel-Stapel übergelaufen (Schutzseite getroffen)")"
 
 # --- 4. hanging kernel: the TCO watchdog restarts the machine
 t0=$(date +%s)

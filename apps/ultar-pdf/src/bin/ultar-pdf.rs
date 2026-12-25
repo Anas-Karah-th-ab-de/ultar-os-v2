@@ -115,6 +115,9 @@ fn open(o: &Options) -> Result<(UiWindow, App, Option<Bus>), String> {
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let app = App::new(tree, doc, o.areas.clone(), o.data.clone()).map_err(|e| format!("{e:?}"))?;
     let mut app = app;
+    let reader = o.bus.clone();
+    let reader = reader.map(|bus| ultar_textscan::bus_reader(bus, service::APP_ID));
+    app.set_reader(reader).map_err(|e| format!("{e:?}"))?;
     std::mem::swap(window.ui_mut(), &mut app.ui);
     Ok((window, app, bus))
 }

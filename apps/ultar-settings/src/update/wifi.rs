@@ -15,7 +15,7 @@ use crate::service::connect::{JoinCall, NetCall};
 use crate::service::{PortError, PortResult, Ports};
 use crate::state::{DialogPurpose, State};
 use ultar_bus::messages::auth::Secret;
-use ultar_bus::messages::net::JoinOutcome;
+use ultar_bus::messages::net::{JoinOutcome, NetCode};
 use ultar_bus::Text;
 use ultar_netui::{Joined, NetworkClick, WifiPage, HIDDEN_SECURITY};
 use ultar_ui::event::ActionKind;
@@ -165,6 +165,20 @@ fn network(c: &mut Ctl<'_>, n: usize) -> Outcome {
     }
 }
 
+/// A network of a code the camera read: the dialog asks the person about it, with its name and
+/// security filled in (the password goes into the field, `App::offer_network`).
+pub fn offer(state: &mut State, net: &NetCode) -> Outcome {
+    if !state.status.wifi.ask_offered(net) {
+        return Outcome::toast(Tone::Info, "app.settings.wifi.join.busy");
+    }
+    let purpose = if net.hidden {
+        DialogPurpose::WifiHidden
+    } else {
+        DialogPurpose::WifiJoin
+    };
+    ask(state, purpose)
+}
+
 /// Sends a join; a fast answer is taken at once, a slow one at a later look ([`poll_join`]).
 /// Meanwhile the page says that it connects and stays usable.
 fn start(c: &mut Ctl<'_>, join: JoinCall) -> Outcome {
@@ -199,7 +213,7 @@ pub fn poll_join(c: &mut Ctl<'_>) -> Option<Outcome> {
 }
 
 /// The password dialog: Cancel closes it; Connect (or Enter in the field) joins with the
-/// typed password.
+/// typed password – an open network, which a code named, without one.
 pub fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     if act == Act::DialogCancel || kind == ActionKind::Closed {
         c.state.status.wifi.cancel_join();
@@ -210,8 +224,10 @@ pub fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         .and_then(|f| c.ui.text(f).ok())
         .map(str::to_owned)
         .unwrap_or_default();
+    let open = field.is_none();
     let secret = Secret::new(typed);
-    let Some((ssid, remember)) = c.state.status.wifi.begin_join(!secret.is_empty()) else {
+    let wifi = &mut c.state.status.wifi;
+    let Some((ssid, remember)) = wifi.begin_join(open || !secret.is_empty()) else {
         if let (Some(f), false) = (field, c.state.status.wifi.join_running().is_some()) {
             let _ =
                 c.ui.set_error(f, Some(Label::key("app.settings.wifi.join.empty")));
@@ -220,7 +236,7 @@ pub fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     };
     let join = JoinCall {
         ssid,
-        secret: Some(secret),
+        secret: (!open).then_some(secret),
         remember,
         hidden: None,
     };
@@ -229,8 +245,9 @@ pub fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
 
 /// What the answer of a join changes: connected - the dialog closes and the page shows the
 /// network on top; failed - the reason at the field, the typed text stays, the button says
-/// "type again" when the password was the cause; a saved network whose password no longer
-/// fits - the dialog opens.
+/// "type again" when the password was the cause (the question about an open network has no
+/// field: it is built again with the reason); a saved network whose password no longer fits -
+/// the dialog opens.
 fn joined(c: &mut Ctl<'_>, ssid: &str, answer: PortResult<JoinOutcome>) -> Outcome {
     let port_error = answer.as_ref().err().map(PortError::text);
     busy(c, false);
@@ -245,6 +262,7 @@ fn joined(c: &mut Ctl<'_>, ssid: &str, answer: PortResult<JoinOutcome>) -> Outco
                 ..Outcome::default()
             }
         }
+        Joined::Failed if c.view.dialog_fields.is_empty() => Outcome::dialog(),
         Joined::Failed => {
             show_failure(c, port_error);
             Outcome::default()

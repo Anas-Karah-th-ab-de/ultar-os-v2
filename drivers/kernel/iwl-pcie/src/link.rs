@@ -68,6 +68,7 @@ impl Wlan {
         self.note(&s);
         let ht = crate::ht::offered(&bss);
         let (vht, vht_skipped) = crate::ht::offered_vht(&bss, ht.as_ref());
+        let (ht, vht) = self.as_allowed(bss.channel, ht, vht);
         let phy = ht.map_or((0, 0), |h| (h.width() as u8, h.ctrl_pos()));
         self.send(cmd::PHY_CONTEXT, &cmd::phy_context(cmd::ADD, bss.channel, Band::of_channel(bss.channel), phy.0, phy.1))?;
         self.ap = Some(Ap { radio: crate::dev::Radio { ht, vht, vht_skipped, phy, ..Default::default() }, ..Ap::new(&bss) });
@@ -288,25 +289,8 @@ impl Wlan {
         if let Some(a) = self.ap.as_mut() {
             a.link = Some(l);
         }
-        self.stay_awake(bss);
+        self.power(false);
         self.send(cmd::MCAST_FILTER, &cmd::mcast_pass_all(bss.bssid)).map(|_| ())
-    }
-
-    /// Die Station bleibt wach (wie Linux ohne Energiesparen): der Zugangspunkt hält keine Rahmen
-    /// für sie zurück, eingehende Verbindungen und Rundrufe (ARP) kommen sofort an. Dazu der
-    /// Abstand der Lebenszeichen nach dem Bakentakt. Lehnt die Firmware ab, bleibt die Verbindung.
-    fn stay_awake(&mut self, bss: &Bss) {
-        let keep_alive = ultar_iwl::power::keep_alive_s(bss.beacon_interval, bss.dtim_period());
-        let version = match crate::fw::MAC_POWER_VERSION.load(core::sync::atomic::Ordering::Relaxed) {
-            0 => None,
-            v => Some(v),
-        };
-        let c = ultar_iwl::power::mac_power_awake(keep_alive, version);
-        let s = match self.send(ultar_iwl::power::MAC_POWER, &c) {
-            Ok(_) => format!("power: always awake, keep-alive {keep_alive} s"),
-            Err(e) => format!("power: command refused ({e})"),
-        };
-        self.note(&s);
     }
 
     /// Den Zugangspunkt geschützt fragen, ob die Verbindung noch besteht (höchstens eine Frage zugleich).
@@ -366,6 +350,9 @@ impl Wlan {
         }
         crate::lauf::healthy();
         self.note("port open");
+        if self.local.wish.save_power {
+            self.power(true);
+        }
         Ok(())
     }
 

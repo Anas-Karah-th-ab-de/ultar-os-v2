@@ -1,28 +1,34 @@
-//! The window of the camera: the live picture, a tab for photos and one for documents.
+//! The window of the camera: the live picture and what it is used for – photos, videos,
+//! documents, codes (how the parts lie: `app_bar.rs`).
 //!
-//! * Photo: "Take photo" (also Space and Enter) stores the camera's own JPEG - nothing is
-//!   encoded twice.
-//! * Video: "Start recording" writes the camera's pictures into a video file until "Stop".
-//! * Document: the sheet found in the picture is outlined, its corners can be dragged; "Scan
-//!   page" straightens and cleans it and adds it to the document, "Save as PDF" writes all
-//!   pages into one file.
-//! * Code: a QR code held into the picture is read; its text can be copied.
+//! * Photo: the round button (also Space and Enter) stores the camera's own JPEG - nothing is
+//!   encoded twice, unless only the middle of the picture is kept ([`crate::zoom`]). With the
+//!   self-timer it waits 3 or 10 seconds ([`crate::timer`]).
+//! * Video: the button writes the camera's pictures into a video file until it is pressed again.
+//! * Document: the sheet found in the picture is outlined, its corners can be dragged; the
+//!   button straightens and cleans the page and adds it to the document, "Save as PDF" writes
+//!   all pages into one file.
+//! * Code: a QR or bar code held into the picture is read (`app_code.rs`): a web address opens
+//!   after a question, a Wi-Fi network and a pairing go to Settings, a text can be copied.
+//! * With more than one camera a button turns to the next.
 //! * Without a picture the window says why (no camera, in use, not allowed) and offers to try
 //!   again.
 
-use crate::code::Code;
+use crate::code::{bar_name, Code, Leads};
+use crate::fingers::Fingers;
 use crate::frame::{self, Frame};
 use crate::pdf::Page;
 use crate::scan::{Quad, Tone};
 use crate::source::{Fault, Source};
 use crate::store::Places;
+use crate::timer::{Figures, Timer};
 use crate::video::Recorder;
+use crate::zoom::Zoom;
+use std::time::Instant;
 use ultar_ui::canvas::Canvas;
-use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
-use ultar_ui::tokens::{ColorRole, Space};
+use ultar_ui::tokens::{ColorRole, InputMode};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, EmptyState, Label, PixelArea, Select, Tabs, Text};
+use ultar_ui::widgets::Label;
 
 /// Most pages of one document.
 pub const MAX_PAGES: usize = 50;
@@ -39,7 +45,7 @@ pub enum Mode {
     Video,
     /// Scanning documents.
     Document,
-    /// Reading QR codes.
+    /// Reading QR codes and bar codes.
     Code,
 }
 
@@ -53,12 +59,14 @@ impl Mode {
 pub enum Wish {
     /// Put this text on the clipboard.
     Copy(String),
-    /// Start `app` (launcher id) to open `uri`: a shot of the gallery, or the pairing a QR
-    /// code of the mesh asks for.
+    /// Open this web address in the person's browser (the person said yes to it).
+    Web(String),
+    /// Start `app` (launcher id) to open `uri`: a shot of the gallery, or what a code asks of
+    /// Settings.
     Open {
-        /// Images for a photo, Media for a video, Settings for a pairing.
+        /// Images for a photo, Media for a video, Settings for a pairing or a Wi-Fi network.
         app: &'static str,
-        /// The shot's `files://` address, or the `settings://mesh/pair?…` address of the code.
+        /// The shot's `files://` address, or the `settings://…` address for the code.
         uri: String,
     },
 }
@@ -85,11 +93,21 @@ pub enum Notice {
     Copied,
     /// Settings were asked to pair with the device whose code (in two groups) was read.
     Pairing(String),
+    /// Settings were asked to join the network of this name.
+    Joining(String),
+    /// The web page of this site is being opened.
+    Opening(String),
+    /// No app opens web addresses, or it did not start.
+    NotOpened,
+    /// The photo is taken in so many seconds.
+    Counting(u64),
+    /// The other camera gives no picture; this one goes on.
+    NoSwitch,
     /// The microphone is being asked for (the system dialog may be open); recording follows.
     AskingMic,
 }
 
-/// The launcher id of Settings, which pairs after the person confirmed.
+/// The launcher id of Settings, which pairs and joins after the person confirmed.
 pub(crate) const SETTINGS: &str = "settings";
 
 /// A pairing code as it is read aloud and typed: two groups of three.
@@ -100,22 +118,23 @@ pub(crate) fn spaced(code: &str) -> String {
     }
 }
 
-/// Opens the camera (again).
-pub type Opener = Box<dyn FnMut() -> Result<Box<dyn Source>, Fault>>;
+/// Opens the camera with this number (again); 0 is the first.
+pub type Opener = Box<dyn FnMut(u8) -> Result<Box<dyn Source>, Fault>>;
 
 #[derive(Default)]
 pub(crate) struct Nodes {
     pub(crate) mode: Option<NodeId>,
-    pub(crate) tone: Option<NodeId>,
     pub(crate) picture: Option<NodeId>,
     pub(crate) shoot: Option<NodeId>,
     pub(crate) finish: Option<NodeId>,
     pub(crate) discard: Option<NodeId>,
     pub(crate) retry: Option<NodeId>,
     pub(crate) auto: Option<NodeId>,
-    pub(crate) copy: Option<NodeId>,
-    pub(crate) pair: Option<NodeId>,
     pub(crate) note: Option<NodeId>,
+    /// How the picture is taken: the look of pages, the zoom, the self-timer, the next camera.
+    pub(crate) set: SetNodes,
+    /// What a code leads to.
+    pub(crate) code: CodeNodes,
     /// The gallery: its button, the newest shot in the bar, "Back to camera", the tiles.
     pub(crate) gallery: Option<NodeId>,
     pub(crate) last: Option<NodeId>,
@@ -123,12 +142,60 @@ pub(crate) struct Nodes {
     pub(crate) items: Vec<NodeId>,
 }
 
+#[derive(Default)]
+pub(crate) struct SetNodes {
+    pub(crate) tone: Option<NodeId>,
+    pub(crate) zoom: Option<NodeId>,
+    pub(crate) timer: Option<NodeId>,
+    pub(crate) next: Option<NodeId>,
+}
+
+#[derive(Default)]
+pub(crate) struct CodeNodes {
+    pub(crate) copy: Option<NodeId>,
+    pub(crate) pair: Option<NodeId>,
+    pub(crate) join: Option<NodeId>,
+    pub(crate) open: Option<NodeId>,
+    /// The question before a web address is opened, its "Open" and its "Cancel".
+    pub(crate) ask: Option<NodeId>,
+    pub(crate) yes: Option<NodeId>,
+    pub(crate) no: Option<NodeId>,
+}
+
+impl Nodes {
+    /// The controls that can hold the keyboard, always in this order: the window is built anew
+    /// after most actions, and the same control has the keyboard again.
+    pub(crate) fn controls(&self) -> [Option<NodeId>; 18] {
+        let (s, c) = (&self.set, &self.code);
+        [
+            self.mode,
+            self.shoot,
+            self.finish,
+            self.discard,
+            self.retry,
+            self.auto,
+            self.gallery,
+            self.back,
+            s.tone,
+            s.zoom,
+            s.timer,
+            s.next,
+            c.copy,
+            c.pair,
+            c.join,
+            c.open,
+            c.yes,
+            c.no,
+        ]
+    }
+}
+
 /// A recording that runs.
 pub(crate) struct Recording {
     pub(crate) recorder: Recorder<std::fs::File>,
     pub(crate) part: std::path::PathBuf,
     pub(crate) path: std::path::PathBuf,
-    pub(crate) since: std::time::Instant,
+    pub(crate) since: Instant,
     /// The microphone, while the person allows it and the stream lasts.
     pub(crate) mic: Option<Box<dyn crate::mic::Mic>>,
 }
@@ -146,6 +213,27 @@ pub(crate) struct Live {
     pub(crate) grab: Option<usize>,
     /// The code read last.
     pub(crate) code: Option<Code>,
+    /// The person is asked whether its web address shall be opened.
+    pub(crate) ask: bool,
+    /// The fingers on the window, and the lines the wheel turned since the last step.
+    pub(crate) fingers: Fingers,
+    pub(crate) wheel: f32,
+}
+
+/// How pictures are taken.
+#[derive(Default)]
+pub(crate) struct Setup {
+    /// How scanned pages are stored.
+    pub(crate) tone: Tone,
+    pub(crate) zoom: Zoom,
+    pub(crate) timer: Timer,
+    /// The photo is taken then, under the name of that second (since 1970).
+    pub(crate) due: Option<(Instant, u64)>,
+    /// Draws the seconds over the picture (from the first countdown on).
+    pub(crate) figures: Option<Figures>,
+    /// The number of the camera in use, and how many there are.
+    pub(crate) camera: u8,
+    pub(crate) cameras: u8,
 }
 
 /// The camera window.
@@ -157,7 +245,7 @@ pub struct CameraApp {
     pub(crate) fault: Option<Fault>,
     pub(crate) places: Places,
     pub(crate) mode: Mode,
-    pub(crate) tone: Tone,
+    pub(crate) set: Setup,
     pub(crate) live: Live,
     pub(crate) pages: Vec<Page>,
     pub(crate) notice: Notice,
@@ -169,48 +257,29 @@ pub struct CameraApp {
     pub(crate) mic: crate::mic::MicSide,
 }
 
-/// A bar of controls above or below the picture.
-fn bar(ui: &mut Ui) -> Result<NodeId, UiError> {
-    let root = ui.root();
-    ui.add(
-        root,
-        Flex::row()
-            .gap(Space::S8)
-            .padding(Padding::all(Space::S8))
-            .cross(CrossAlign::Center),
-    )
-}
-
-fn fault_text(fault: Fault) -> (&'static str, &'static str) {
-    match fault {
-        Fault::Missing => ("camera.none.title", "camera.none.message"),
-        Fault::Busy => ("camera.busy.title", "camera.busy.message"),
-        Fault::Denied => ("camera.denied.title", "camera.denied.message"),
-        Fault::Broken => ("camera.broken.title", "camera.broken.message"),
-    }
-}
-
-fn mode_key(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Photo => "camera.mode.photo",
-        Mode::Video => "camera.mode.video",
-        Mode::Document => "camera.mode.document",
-        Mode::Code => "camera.mode.code",
-    }
-}
-
-fn tone_key(tone: Tone) -> &'static str {
-    match tone {
-        Tone::Color => "camera.tone.color",
-        Tone::Gray => "camera.tone.gray",
-        Tone::BlackWhite => "camera.tone.bw",
+/// What the line below the picture says about a code: what it leads to, never the raw text of a
+/// pairing or of a network (the password stands in it).
+fn found(code: &Code) -> Label {
+    match code.leads() {
+        Leads::Pair(join) => Label::key_with("camera.pair.found", &[("code", &spaced(&join.code))]),
+        Leads::Net(net) if net.joinable() => {
+            Label::key_with("camera.net.found", &[("name", &net.ssid)])
+        }
+        Leads::Net(net) => Label::key_with("camera.net.unsupported", &[("name", &net.ssid)]),
+        Leads::Web(_) | Leads::Nowhere => match bar_name(code.kind) {
+            Some(kind) => {
+                let text = code.shown();
+                Label::key_with("camera.bar.found", &[("kind", kind), ("text", &text)])
+            }
+            None => Label::data(&code.shown()),
+        },
     }
 }
 
 impl CameraApp {
     /// A window over `ui`; `opener` opens the camera now and on "Try again".
     pub fn new(ui: Ui, mut opener: Opener, places: Places) -> Result<CameraApp, UiError> {
-        let (source, fault) = match opener() {
+        let (source, fault) = match opener(0) {
             Ok(source) => (Some(source), None),
             Err(fault) => (None, Some(fault)),
         };
@@ -221,7 +290,7 @@ impl CameraApp {
             fault,
             places,
             mode: Mode::Photo,
-            tone: Tone::default(),
+            set: Setup::default(),
             live: Live::default(),
             pages: Vec::new(),
             notice: Notice::Ready,
@@ -273,6 +342,21 @@ impl CameraApp {
         self.live.quad
     }
 
+    /// How much of the picture is shown.
+    pub fn zoom(&self) -> Zoom {
+        self.set.zoom
+    }
+
+    /// The self-timer.
+    pub fn timer(&self) -> Timer {
+        self.set.timer
+    }
+
+    /// The number of the camera in use, and how many there are.
+    pub fn camera(&self) -> (u8, u8) {
+        (self.set.camera, self.set.cameras)
+    }
+
     /// The code read last.
     pub fn code(&self) -> Option<&Code> {
         self.live.code.as_ref()
@@ -283,27 +367,44 @@ impl CameraApp {
         self.rec.is_some()
     }
 
+    /// Whether the self-timer runs.
+    pub fn counting(&self) -> bool {
+        self.set.due.is_some()
+    }
+
     /// What the window asks of its host since the last call.
     pub fn take_wish(&mut self) -> Option<Wish> {
         self.wish.take()
+    }
+
+    /// What to do in this tab: with a finger there are no keys to name.
+    fn hint(&self) -> Label {
+        let finger = self.ui.input_mode() == InputMode::Touch;
+        Label::key(match self.mode {
+            Mode::Photo if finger => "camera.hint.photo.touch",
+            Mode::Photo => "camera.hint.photo",
+            Mode::Video if finger => "camera.hint.video.touch",
+            Mode::Video => "camera.hint.video",
+            Mode::Document => "camera.hint.document",
+            Mode::Code => "camera.hint.code",
+        })
     }
 
     /// What the line beside the buttons shows.
     pub fn notice_label(&self) -> Label {
         match &self.notice {
             Notice::Ready => match (self.mode, &self.live.code) {
-                (Mode::Photo, _) => Label::key("camera.hint.photo"),
-                (Mode::Video, _) => Label::key("camera.hint.video"),
-                (Mode::Document, _) => Label::key("camera.hint.document"),
-                (Mode::Code, Some(code)) => match code.pairing() {
-                    // never the raw address: the person reads what the other screen shows
-                    Some(join) => {
-                        Label::key_with("camera.pair.found", &[("code", &spaced(&join.code))])
-                    }
-                    None => Label::data(&code.text),
-                },
-                (Mode::Code, None) => Label::key("camera.hint.code"),
+                (Mode::Code, Some(code)) => found(code),
+                _ => self.hint(),
             },
+            Notice::Counting(rest) => {
+                let n = i64::try_from(*rest).unwrap_or(0);
+                Label::key_count("camera.timer.left", "count", n)
+            }
+            Notice::Opening(host) => Label::key_with("camera.open.opening", &[("host", host)]),
+            Notice::NotOpened => Label::key("camera.open.failed"),
+            Notice::Joining(name) => Label::key_with("camera.net.opening", &[("name", name)]),
+            Notice::NoSwitch => Label::key("camera.next.failed"),
             Notice::Recording(secs) => {
                 let time = format!("{:02}:{:02}", secs / 60, secs % 60);
                 // after "Don't allow" (or a microphone taken back) the line says so (board
@@ -325,98 +426,6 @@ impl CameraApp {
             Notice::NoPlace => Label::key("camera.no_place"),
             Notice::Full => Label::key("camera.full"),
         }
-    }
-
-    fn build_top(&mut self) -> Result<(), UiError> {
-        let row = bar(&mut self.ui)?;
-        let tabs = Mode::ALL.iter().map(|m| Label::key(mode_key(*m))).collect();
-        let mut tabs = Tabs::new(Label::key("camera.mode"), tabs).pills();
-        tabs.selected = Mode::ALL.iter().position(|m| *m == self.mode).unwrap_or(0);
-        self.nodes.mode = Some(self.ui.add_sized(row, tabs, Sizing::grow(1))?);
-        if self.mode == Mode::Document {
-            let tones = Tone::ALL.iter().map(|t| Label::key(tone_key(*t))).collect();
-            let select = self
-                .ui
-                .add(row, Select::new(Label::key("camera.tone"), tones))?;
-            let at = Tone::ALL.iter().position(|t| *t == self.tone).unwrap_or(0);
-            self.ui.set_selected(select, at)?;
-            self.nodes.tone = Some(select);
-        }
-        Ok(())
-    }
-
-    fn build_bottom(&mut self) -> Result<(), UiError> {
-        let row = bar(&mut self.ui)?;
-        self.build_last(row)?;
-        let note = Text::new(self.notice_label());
-        self.nodes.note = Some(self.ui.add_sized(row, note, Sizing::grow(1))?);
-        if self.fault.is_some() {
-            let retry = Button::new(Label::key("camera.retry")).variant(ButtonVariant::Primary);
-            self.nodes.retry = Some(self.ui.add(row, retry)?);
-        } else if self.mode == Mode::Document && self.live.manual {
-            let auto = Button::new(Label::key("camera.auto"));
-            self.nodes.auto = Some(self.ui.add(row, auto)?);
-        }
-        // pages scanned before the camera went away can still be saved or discarded
-        if self.mode == Mode::Document && !self.pages.is_empty() {
-            let discard = Button::new(Label::key("camera.discard"));
-            self.nodes.discard = Some(self.ui.add(row, discard)?);
-            let finish = Button::new(Label::key("camera.finish"));
-            self.nodes.finish = Some(self.ui.add(row, finish)?);
-        }
-        if self.fault.is_some() {
-            return Ok(());
-        }
-        let shoot = match (self.mode, self.rec.is_some()) {
-            (Mode::Photo, _) => "camera.shoot",
-            (Mode::Video, false) => "camera.record",
-            (Mode::Video, true) => "camera.stop",
-            (Mode::Document, _) => "camera.scan",
-            (Mode::Code, _) => {
-                let pairs = self.live.code.as_ref().map(|c| c.pairing().is_some());
-                if pairs == Some(true) {
-                    let pair =
-                        Button::new(Label::key("camera.pair")).variant(ButtonVariant::Primary);
-                    self.nodes.pair = Some(self.ui.add(row, pair)?);
-                } else if pairs == Some(false) {
-                    let copy =
-                        Button::new(Label::key("camera.copy")).variant(ButtonVariant::Primary);
-                    self.nodes.copy = Some(self.ui.add(row, copy)?);
-                }
-                return Ok(());
-            }
-        };
-        let shoot = Button::new(Label::key(shoot)).variant(ButtonVariant::Primary);
-        self.nodes.shoot = Some(self.ui.add(row, shoot)?);
-        Ok(())
-    }
-
-    /// Builds the tree (also after a size change).
-    pub fn rebuild(&mut self) -> Result<(), UiError> {
-        self.nodes = Nodes::default();
-        self.ui.clear();
-        self.ui
-            .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
-        if self.shots.open {
-            return self.build_gallery();
-        }
-        self.build_top()?;
-        let root = self.ui.root();
-        match self.fault {
-            Some(fault) => {
-                let (title, message) = fault_text(fault);
-                let empty =
-                    EmptyState::new(IconId::Video, Label::key(title)).message(Label::key(message));
-                self.ui.add_sized(root, empty, Sizing::grow(1))?;
-            }
-            None => {
-                let area = PixelArea::new(Label::key("camera.picture"));
-                self.nodes.picture = Some(self.ui.add_sized(root, area, Sizing::grow(1))?);
-            }
-        }
-        self.build_bottom()?;
-        self.paint_last()?;
-        self.redraw()
     }
 
     /// The picture area: its place in the window and its size in pixels.
@@ -470,7 +479,14 @@ impl CameraApp {
                 }
             }
         }
-        let canvas = Canvas::from_bgrx(area.0, area.1, data).map_err(|_| UiError::InvalidSize)?;
+        let canvas = Canvas::from_bgrx(area.0, area.1, data);
+        let mut canvas = canvas.map_err(|_| UiError::InvalidSize)?;
+        if let Notice::Counting(rest) = self.notice {
+            let env = *self.ui.env();
+            if let Some(figures) = self.set.figures.as_mut() {
+                figures.draw(&mut canvas, env, rest);
+            }
+        }
         self.ui.set_picture(node, canvas)
     }
 }

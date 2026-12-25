@@ -419,7 +419,7 @@ tor DIENSTE 18 braucht=kern,programme -- bash tools/kern-test/dienste-e2e.sh
 tor TELEFON 10 braucht=kern,programme -- bash tools/kern-test/telefon-e2e.sh
 tor PCM-E2E 44 allein braucht=kern,programme -- bash tools/kern-test/pcm-e2e.sh
 tor USB-TON-E2E 6 allein braucht=kern,programme -- bash tools/kern-test/usb-ton-e2e.sh
-tor KAMERA-E2E 45 braucht=kern,programme -- bash tools/kern-test/kamera-e2e.sh
+tor KAMERA-E2E 60 braucht=kern,programme -- bash tools/kern-test/kamera-e2e.sh
 tor BT 6 braucht=kern,programme -- bash tools/kern-test/bt-e2e.sh
 
 # ---- installation (job "installer") and the VMware disk (job "eingabe") ----

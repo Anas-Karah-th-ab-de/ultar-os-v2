@@ -93,6 +93,45 @@ fn larger(picture: &Picture, w: u32, h: u32) -> Picture {
     Picture::new(w, h, rgba).unwrap_or_else(|| picture.clone())
 }
 
+/// Whether the point `p` lies between the four corners (in their order around, either way).
+pub fn within(corners: &[(f32, f32); 4], p: (f32, f32)) -> bool {
+    let side = |i: usize| {
+        let ((ax, ay), (bx, by)) = (corners[i], corners[(i + 1) % 4]);
+        (bx - ax) * (p.1 - ay) - (by - ay) * (p.0 - ax)
+    };
+    let sides = [side(0), side(1), side(2), side(3)];
+    sides.iter().all(|s| *s >= 0.0) || sides.iter().all(|s| *s <= 0.0)
+}
+
+/// `picture` with every pixel between the corners of one of `marks` black: nothing of what was
+/// there is left in it.
+pub fn black(picture: &Picture, marks: &[[(f32, f32); 4]]) -> Picture {
+    let (w, h) = (picture.width, picture.height);
+    let mut rgba = picture.rgba().into_owned();
+    for mark in marks {
+        let range = |v: fn(&(f32, f32)) -> f32, long: u32| {
+            let all = mark.map(|p| v(&p));
+            let low = all
+                .iter()
+                .copied()
+                .fold(f32::MAX, f32::min)
+                .floor()
+                .max(0.0) as u32;
+            let high = all.iter().copied().fold(0.0, f32::max).ceil() as u32;
+            low..high.min(long)
+        };
+        for y in range(|p| p.1, h) {
+            for x in range(|p| p.0, w) {
+                if within(mark, (x as f32 + 0.5, y as f32 + 0.5)) {
+                    let at = (y as usize * w as usize + x as usize) * 4;
+                    rgba[at..at + 4].copy_from_slice(&[0, 0, 0, 255]);
+                }
+            }
+        }
+    }
+    Picture::new(w, h, rgba).unwrap_or_else(|| picture.clone())
+}
+
 /// `picture`, turned by `turn` quarters, as it fills a background of `w` × `h` pixels: cut
 /// evenly at two sides when its proportion is another, what shines through black. Red, green
 /// and blue, row by row.

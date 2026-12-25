@@ -118,7 +118,12 @@ impl App {
 
     /// The strokes of a signature being drawn.
     pub fn ink_strokes(&self) -> usize {
-        self.edit.ink.len()
+        self.edit.drawn.ink.len()
+    }
+
+    /// The boxes marked to be blacked out, each on its page.
+    pub fn black_boxes(&self) -> &[(usize, [f32; 4])] {
+        &self.edit.drawn.black
     }
 
     /// Night mode is on.

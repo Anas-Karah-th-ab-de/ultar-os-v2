@@ -226,24 +226,13 @@ impl SheetApp {
         }
         self.plain(bar, Cmd::Italic, "sheet.italic", st.italic)?;
         self.plain(bar, Cmd::Wrap, "sheet.wrap", st.wrap)?;
-        self.plain(
-            bar,
-            Cmd::Align(Align::Start),
-            "sheet.align_start",
-            st.align == Align::Start,
-        )?;
-        self.plain(
-            bar,
-            Cmd::Align(Align::Center),
-            "sheet.align_center",
-            st.align == Align::Center,
-        )?;
-        self.plain(
-            bar,
-            Cmd::Align(Align::End),
-            "sheet.align_end",
-            st.align == Align::End,
-        )?;
+        for (align, key) in [
+            (Align::Start, "sheet.align_start"),
+            (Align::Center, "sheet.align_center"),
+            (Align::End, "sheet.align_end"),
+        ] {
+            self.plain(bar, Cmd::Align(align), key, st.align == align)?;
+        }
         self.plain(bar, Cmd::Color, "sheet.color", st.color.is_some())?;
         self.plain(bar, Cmd::Fill, "sheet.fill", st.fill.is_some())?;
         for (f, key) in [
@@ -267,6 +256,7 @@ impl SheetApp {
         self.plain(bar, Cmd::InsCol, "sheet.col_add", false)?;
         self.plain(bar, Cmd::DelCol, "sheet.col_del", false)?;
         self.plain(bar, Cmd::Find, "sheet.find", self.core.find.open)?;
+        self.plain(bar, Cmd::Spell, "sheet.spell", false)?;
         Ok(())
     }
 

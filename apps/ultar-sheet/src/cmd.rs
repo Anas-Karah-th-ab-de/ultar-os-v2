@@ -91,6 +91,8 @@ pub enum Cmd {
     ReplaceAll,
     /// Close the find bar.
     CloseFind,
+    /// Check the spelling.
+    Spell,
     /// Touch: the next tap extends the selection.
     Extend,
     /// Show a sheet.
@@ -168,6 +170,7 @@ impl SheetApp {
                 self.core.find.open = false;
                 self.rebuild()
             }
+            Cmd::Spell => self.open_spell(),
             Cmd::Extend => {
                 self.core.extend = !self.core.extend;
                 self.rebuild()
@@ -267,6 +270,7 @@ impl SheetApp {
         self.upkeep.recovery.clear();
         let dir = self.upkeep.recovery.dir().to_owned();
         self.core = crate::core::Core::new(crate::book::Book::new());
+        self.waiting.spell.set_skipped(Vec::new());
         self.upkeep.recovery = crate::recover::Recovery::new(&dir, None);
         self.state = crate::app::State::Ready;
         self.upkeep.title_version = u64::MAX;

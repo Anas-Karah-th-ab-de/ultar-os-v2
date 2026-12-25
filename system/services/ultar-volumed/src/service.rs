@@ -74,8 +74,21 @@ fn answer<C: Call>(request: IncomingRequest, how: impl FnOnce(&C) -> C::Reply) {
     };
 }
 
+/// What a file `.space` at `path` says of it, two numbers. Only a debug build looks: no test can
+/// fill the disk it runs on.
+#[cfg(debug_assertions)]
+fn space_said(path: &Path) -> Option<(u64, u64)> {
+    let said = std::fs::read_to_string(path.join(".space")).ok()?;
+    let (total, free) = said.trim().split_once(' ')?;
+    Some((total.parse().ok()?, free.parse().ok()?))
+}
+
 /// Size and free bytes (for a person without special rights) of the file system at `path`.
 pub fn space_of(path: &Path) -> Option<(u64, u64)> {
+    #[cfg(debug_assertions)]
+    if let Some(said) = space_said(path) {
+        return Some(said);
+    }
     let stat = rustix::fs::statvfs(path).ok()?;
     let block = stat.f_frsize;
     Some((

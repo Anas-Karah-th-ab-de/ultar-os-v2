@@ -27,6 +27,8 @@ ultar-place = { path = "../../platform/ultar-place" }
 ultar-office = { path = "../ultar-office" }
 # The print dialog the apps share (docs/archiv/integration/ultar-print.md).
 ultar-printing = { path = "../ultar-printing" }
+# The spelling check the writing apps share (F7).
+ultar-spelling = { path = "../ultar-spelling" }
 
 [dev-dependencies]
 # (tests/slow_save.rs: a real broker with a slow launcher)

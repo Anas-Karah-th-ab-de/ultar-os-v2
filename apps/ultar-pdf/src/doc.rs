@@ -219,6 +219,11 @@ impl Doc {
         doc
     }
 
+    /// The words of the pages are read again when they are wanted.
+    pub(crate) fn forget_texts(&mut self) {
+        self.texts = Texts::default();
+    }
+
     /// The same file again with a password (the password dialog).
     pub fn with_password(&self, password: &str) -> Doc {
         match &self.source {

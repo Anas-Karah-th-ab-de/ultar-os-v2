@@ -398,6 +398,7 @@ impl Shell {
             .map(|w| w.id)
             .collect();
         crate::model::apps::closed_apps(&mut self.closed_apps, &self.d.windows, &windows);
+        out.effects.extend(history::windows_opened(self, &windows));
         self.d.windows = windows;
         if self.d.open == Open::Overview && !fresh.is_empty() {
             out.effects

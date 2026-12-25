@@ -51,7 +51,11 @@ fn a_note_that_answered_a_question_keeps_the_day() {
     book.remember("number of the plumber", 10).unwrap();
     book.recall("number", 30 * DAY);
     let count = used().iter().filter(|at| **at == Some(30 * DAY)).count();
-    assert_eq!((count, used()[3]), (MAX_TOLD, None), "the oldest was left out");
+    assert_eq!(
+        (count, used()[3]),
+        (MAX_TOLD, None),
+        "the oldest was left out"
+    );
     // a note of before knows no such day
     std::fs::write(dir.join("memory/90.note"), r#"{"at":5,"text":"old"}"#).unwrap();
     assert_eq!(used().last(), Some(&None));

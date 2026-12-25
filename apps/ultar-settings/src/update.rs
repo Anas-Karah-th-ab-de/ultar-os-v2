@@ -299,6 +299,12 @@ pub fn poll_pairing(state: &mut State, now: std::time::Instant) -> Option<Outcom
     mesh::poll_offer(state, now)
 }
 
+/// A network the camera read from a QR code (`settings://wifi/join?…`): the dialog of its page
+/// asks the person.
+pub fn offer_network(state: &mut State, net: &ultar_bus::messages::net::NetCode) -> Outcome {
+    wifi::offer(state, net)
+}
+
 /// The answer of the picker for the setting that waits for one; `Some` when the page must
 /// be redrawn.
 pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {

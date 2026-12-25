@@ -289,7 +289,7 @@ impl Key {
     }
 
     /// `SEC_KEY_CMD`: the key goes in; its packets count from the beginning.
-    pub fn add(self, key: &[u8; 16]) -> Vec<u8> {
+    pub fn put(self, key: &[u8; 16]) -> Vec<u8> {
         let mut b = self.command(cmd::ADD);
         b[16..32].copy_from_slice(key);
         b

@@ -209,6 +209,15 @@ stuecke = ["kern-panik"]
 rot = 'FAIL  series: the third stop stays down'
 
 [[probe]]
+tor = ["PANIK-TEST"]
+fehler = "the first core stays on the stack of the firmware, which has no guard page"
+datei = "kernel/ultar-kern/src/main.rs"
+alt = 'unsafe { arch::continue_on(top, weiter, alloc::boxed::Box::leak(alloc::boxed::Box::new(boot))) }'
+neu = 'let _ = top; weiter(alloc::boxed::Box::leak(alloc::boxed::Box::new(boot)))'
+stuecke = ["kern-panik"]
+rot = 'FAIL  scheduler stack of the first core: the guard page catches it'
+
+[[probe]]
 tor = ["FERNTEST-ENDE"]
 fehler = "a hanging kernel does not end the remote test"
 datei = "kernel/ultar-kern/src/ferntest.rs"
@@ -900,6 +909,14 @@ datei = "drivers/kernel/uvc/src/layout.rs"
 alt = '(b"YUY2", true) => Some(Kind::Yuy2),'
 neu = '(b"YUY2", false) => Some(Kind::Yuy2),'
 rot = 'FAIL  KAMERA'
+
+[[probe]]
+tor = ["KAMERA-E2E"]
+fehler = "the node of the second camera shows the first one"
+datei = "kernel/ultar-kern/src/svcdev/kamera.rs"
+alt = 'match uvc::open(which, full) {'
+neu = 'match uvc::open(0, full) {'
+rot = 'FAIL  KAMERA two'
 
 [[probe]]
 tor = ["PCM-E2E"]

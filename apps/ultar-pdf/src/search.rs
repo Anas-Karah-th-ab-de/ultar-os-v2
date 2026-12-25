@@ -3,6 +3,7 @@
 
 use crate::text::PageText;
 use ultar_i18n::arabic::normalize_for_search;
+use ultar_office::pdfedit::redact::ink;
 
 /// A box on a page: x0, y0, x1, y1 in PDF points (y up).
 pub type Rect = (f32, f32, f32, f32);
@@ -45,10 +46,8 @@ pub fn find_in_text(page: usize, text: &PageText, tokens: &[String]) -> Vec<Hit>
             .all(|(k, t)| folded[first + k].contains(t.as_str()));
         if all {
             let last = first + tokens.len() - 1;
-            let rects = text.words[first..=last]
-                .iter()
-                .map(|w| (w.x0, w.y0, w.x1, w.y1))
-                .collect();
+            let words = text.words[first..=last].iter();
+            let rects = words.map(|w| ink(w).into()).collect();
             out.push(Hit {
                 page,
                 first,

@@ -51,6 +51,8 @@ pub enum Ask {
         purpose: Purpose,
     },
     Find,
+    /// A word the dictionaries do not know (`crate::spell`).
+    Spell,
     Color,
     Highlight,
     More,
@@ -160,6 +162,9 @@ impl App {
         let Some(ask) = self.ask.clone() else {
             return Ok(());
         };
+        if ask == Ask::Spell {
+            return self.io.spell.ask(&mut self.ui, None);
+        }
         self.lay_dialog(&ask, None)?;
         if let Some(high) = self.low_window() {
             if let Some(dialog) = self.nodes.dialog.take() {
@@ -196,6 +201,7 @@ impl App {
                 ..
             } => Label::key("doc.picture.title"),
             Ask::Find => Label::key("doc.find.title"),
+            Ask::Spell => Label::key("spell.title"),
             Ask::Color => Label::key("doc.color"),
             Ask::Highlight => Label::key("doc.highlight"),
             Ask::More => Label::key("doc.more"),
@@ -243,6 +249,7 @@ impl App {
                 }
             }
             Ask::Find => self.find_body(dialog)?,
+            Ask::Spell => {}
             Ask::Color => self.picks(dialog, &TEXT_COLORS, Pick::Text)?,
             Ask::Highlight => self.picks(dialog, &MARKS, Pick::Mark)?,
             Ask::More => self.more_body(dialog, high)?,
@@ -362,7 +369,7 @@ impl App {
             Ask::Recover { .. } => "doc.recover.ok",
             Ask::Agent(_) => "doc.agent.allow",
             Ask::Lossy => "doc.ok",
-            Ask::Color | Ask::Highlight | Ask::More => return Ok(()),
+            Ask::Spell | Ask::Color | Ask::Highlight | Ask::More => return Ok(()),
         };
         let ok = button(&mut self.ui, ok_key, ButtonVariant::Primary)?;
         self.nodes.ok = Some(ok);
@@ -431,6 +438,9 @@ impl App {
     /// An action of the widgets while a question is open.
     pub(crate) fn dialog_action(&mut self, a: &Action) -> Result<(), UiError> {
         let node = a.node;
+        if self.ask == Some(Ask::Spell) {
+            return self.spell_action(a);
+        }
         // the loss notice has only "OK": Escape closes it the same way, the app does not keep
         // a question nobody sees (OFFEN-PLAN 11.1)
         if a.kind == ActionKind::Closed && self.ask == Some(Ask::Lossy) {

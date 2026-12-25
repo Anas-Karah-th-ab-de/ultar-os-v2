@@ -13,7 +13,7 @@ use crate::pipe::Pipe;
 use alloc::string::String;
 use alloc::sync::Weak;
 use alloc::vec::Vec;
-use spin::Mutex;
+use spin::{Mutex, MutexGuard};
 
 /// `NETLINK_GENERIC`.
 pub const NETLINK_GENERIC: u64 = 16;
@@ -30,6 +30,7 @@ const NLM_F_MULTI: u16 = 2;
 const NLM_F_ACK: u16 = 4;
 const NLM_F_DUMP: u16 = 0x300;
 
+const EPERM: i32 = 1;
 const ENOENT: i32 = 2;
 const EIO: i32 = 5;
 const EINVAL: i32 = 22;
@@ -40,6 +41,8 @@ const EOPNOTSUPP: i32 = 95;
 
 #[path = "genl/host.rs"]
 mod host;
+#[path = "genl/wish.rs"]
+mod wish;
 
 mod ctrl {
     pub const CMD_NEWFAMILY: u8 = 1;
@@ -113,7 +116,8 @@ const STA_FLAG_AUTHORIZED: u32 = 1 << 1;
 const STA_INFO_SIGNAL: u16 = 7;
 
 /// Der Socket, der die laufende Verbindung bestellt hat: er bekommt die EAPOL-Rahmen.
-static OWNER: Mutex<Option<Weak<Pipe>>> = Mutex::new(None);
+static OWNER: Mutex<Owner> = Mutex::new(None);
+type Owner = Option<Weak<Pipe>>;
 
 /// Eine Nachricht: Kopf (Länge wird zuletzt gesetzt), genl-Kopf, Attribute.
 struct Msg(Vec<u8>);
@@ -204,6 +208,23 @@ fn wlan_index() -> Option<u32> {
     crate::driver::NET.lock().iter().position(|d| d.name() == "wlan0").map(|i| i as u32 + 2)
 }
 
+/// Ob der Aufrufer im ersten Netz-Namensraum ist: ihm gehört die Karte, keiner Zelle.
+fn at_home() -> bool {
+    use crate::isolation::net::{NetView, HOST};
+    NetView::current().ns == HOST
+}
+
+/// Ob er das Netz verwalten darf. Wie bei Linux steuert nur er die Karte. Auch die Netze ringsum und
+/// der Zugangspunkt der Verbindung sind nur für ihn: sie verraten den Ort.
+fn manages() -> bool {
+    crate::isolation::calls::holds(crate::isolation::rights::Rights::NET_ADMIN)
+}
+
+/// Ob er die Ereignisse der Karte hören darf (einer Gruppe beitreten): sie nennen den Zugangspunkt.
+pub fn may_listen() -> bool {
+    at_home() && manages()
+}
+
 /// Eine Anfrage an einen Generic-Netlink-Socket (`p`, Port `port`); Antworten in `out`.
 pub fn request(p: &alloc::sync::Arc<Pipe>, data: &[u8], port: u32, out: &mut Vec<u8>) {
     if data.len() < 20 {
@@ -218,8 +239,13 @@ pub fn request(p: &alloc::sync::Arc<Pipe>, data: &[u8], port: u32, out: &mut Vec
     let dump = flags & NLM_F_DUMP == NLM_F_DUMP;
     let r = match typ {
         GENL_ID_CTRL if command == ctrl::CMD_GETFAMILY => family(a, seq, port, out),
-        NL80211_ID if wlan_index().is_some() => nl80211(p, command, a, dump, seq, port, out),
-        NL80211_ID => Err(ENODEV),
+        NL80211_ID if !at_home() || wlan_index().is_none() => Err(ENODEV),
+        // (welche WLAN-Karte es gibt, darf jeder wissen)
+        NL80211_ID if command != cmd::GET_INTERFACE && !manages() => Err(EPERM),
+        NL80211_ID => {
+            end_with(OWNER.lock());
+            nl80211(p, command, a, dump, seq, port, out)
+        }
         _ => Err(EOPNOTSUPP),
     };
     match r {
@@ -246,7 +272,7 @@ fn family(a: &[u8], seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32
     let name = name.split(|b| *b == 0).next().unwrap_or(&[]);
     let (id, groups): (u16, &[(&str, u32)]) = match name {
         b"nlctrl" => (GENL_ID_CTRL, &[]),
-        b"nl80211" if wlan_index().is_some() => (NL80211_ID, &[("scan", GRP_SCAN), ("mlme", GRP_MLME)]),
+        b"nl80211" if at_home() && wlan_index().is_some() => (NL80211_ID, &[("scan", GRP_SCAN), ("mlme", GRP_MLME)]),
         _ => return Err(ENOENT),
     };
     let mut list = Vec::new();
@@ -274,7 +300,7 @@ fn family(a: &[u8], seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32
 fn nl80211(p: &alloc::sync::Arc<Pipe>, command: u8, a: &[u8], dump: bool, seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32> {
     let index = wlan_index().ok_or(ENODEV)?;
     let at = Answer { index, seq, port };
-    if let Some(done) = host::command(p, command, a, at, out) {
+    if let Some(done) = host::command(p, command, a, at, out).or_else(|| wish::command(command, a, at, out)) {
         return done;
     }
     match command {
@@ -441,16 +467,24 @@ fn get_station(at: Answer, out: &mut Vec<u8>) -> Result<Reply, i32> {
 /// Ereignisse, die nach der Antwort auf eine Anfrage kommen (Ergebnis des Verbindens).
 static PENDING: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
 
-/// Aus der Netzabfrage: Ereignisse der Karte an die Sockets (ohne zu warten, wenn die Karte belegt ist).
-pub fn poll() {
-    let Some(index) = (if crate::rtnl::any_generic() { wlan_index() } else { None }) else { return };
-    // wie Linux bei NL80211_ATTR_SOCKET_OWNER: schließt der Besitzer seinen Socket (Dienst beendet),
-    // endet auch die Verbindung
-    let gone = OWNER.lock().as_ref().is_some_and(|w| w.upgrade().is_none_or(|p| p.readers.load(core::sync::atomic::Ordering::SeqCst) == 0));
+/// Wie Linux bei NL80211_ATTR_SOCKET_OWNER: schließt der Besitzer seinen Socket (Dienst beendet),
+/// endet auch sein Netz, selbst wenn danach niemand mehr einen solchen Socket hat. Die Sperre bleibt so
+/// lange zu, und vor jedem Befehl wird nachgesehen: sonst träfe das Ende das Netz eines neuen Programms.
+fn end_with(mut owner: MutexGuard<Owner>) {
+    let open = |p: alloc::sync::Arc<Pipe>| p.readers.load(core::sync::atomic::Ordering::SeqCst) != 0;
+    let gone = owner.as_ref().is_some_and(|w| !w.upgrade().is_some_and(open));
     if gone && iwl_dev::try_disconnect(3) {
-        *OWNER.lock() = None;
+        *owner = None;
         host::over();
     }
+}
+
+/// Aus der Netzabfrage: Ereignisse der Karte an die Sockets (ohne zu warten, wenn die Karte belegt ist).
+pub fn poll() {
+    if let Some(owner) = OWNER.try_lock() {
+        end_with(owner);
+    }
+    let Some(index) = (if crate::rtnl::any_generic() { wlan_index() } else { None }) else { return };
     // erst die Ereignisse der Karte (ein Trennen vor dem neuen Verbinden), dann dessen Ergebnis
     let queued: Vec<Vec<u8>> = core::mem::take(&mut *PENDING.lock());
     while let Some(e) = iwl_dev::try_next_event() {

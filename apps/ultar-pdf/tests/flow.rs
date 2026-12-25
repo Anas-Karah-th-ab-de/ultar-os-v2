@@ -327,15 +327,7 @@ fn opening_another_file_by_ctrl_o_and_the_recents_list() {
     open_and_show(&mut app);
     assert_eq!(app.page_count(), 3);
     assert!(app.title().starts_with("plain3.pdf"));
-    let saved = std::fs::read_to_string(a.join("data").join("recents")).or_else(|_| {
-        std::fs::read_dir(a.join("data"))
-            .ok()
-            .and_then(|mut d| d.next())
-            .and_then(|e| e.ok())
-            .map(|e| std::fs::read_to_string(e.path()))
-            .unwrap_or_else(|| Ok(String::new()))
-    });
-    let saved = saved.unwrap_or_default();
+    let saved = std::fs::read_to_string(a.join("data/recents.txt")).unwrap();
     assert!(
         saved.contains("plain3.pdf") && saved.contains("mixed.pdf"),
         "{saved}"

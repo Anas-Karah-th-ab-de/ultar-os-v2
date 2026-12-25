@@ -9,7 +9,6 @@ use crate::decode::Picture;
 use crate::drawing::Painter;
 use crate::load::{Loading, Read, What};
 use crate::place::{self, Place, ReadError};
-use crate::text::Reader;
 use crate::view::{self, View, Zoom};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -164,12 +163,6 @@ impl ImagesApp {
         }
         app.rebuild()?;
         Ok(app)
-    }
-
-    /// Lets the window read the text of its picture with `reader` (the bus call).
-    pub fn set_reader(&mut self, reader: Arc<Reader>) -> Result<(), UiError> {
-        self.text.reader = Some(reader);
-        self.rebuild()
     }
 
     /// What the window shows.
