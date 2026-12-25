@@ -299,6 +299,13 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 Der Dienst läuft als eigener Benutzer, nicht als root. In seinen Zellen richtet er Geräteknoten und Rechte so ein, dass die App sie
 lesen darf, obwohl seine eigene Umaske streng ist.
 
+**Einbau einer Laufzeit** (`ultar-foreign`, `component/place.rs`): Der neue Bereich entsteht neben dem alten und bekommt dessen Platz erst, wenn
+er ganz auf der Platte liegt. Geht das nicht, nennt der Store einen von drei Gründen (`fault.rs`): Die Komponente ist beschädigt (der Store
+löscht sie), es ist kein Platz, oder das Gerät konnte nicht schreiben (der Download bleibt). „Kein Platz“ heißt es nur, wenn wirklich keiner da
+ist; die Fehlernummer des Kerns und der freie Platz stehen im Systemprotokoll. Was ein abgebrochener Einbau zurücklässt, geht sofort, sonst beim
+nächsten Start des Dienstes und vor dem nächsten Einbau, auch von einer Platte, die keinen Eintrag mehr annimmt. Lässt es sich nicht löschen,
+liegt es beiseite und hält keinen neuen Bereich auf.
+
 ## Bekannte Lücken
 
 | Lücke | Nummer |

@@ -366,17 +366,25 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 public class Hello {
+  // Whether ART made an image itself: it lies in the cache in its home, beside the code of this program
+  static boolean made(File at) {
+    File[] in = at.listFiles();
+    if (in == null) return at.getName().endsWith(".art");
+    for (File f : in)
+      if (made(f)) return true;
+    return false;
+  }
+
   public static void main(String[] args) throws Exception {
     System.out.println("ultar-art-ok " + (6 * 7));
     // The image's code lies below 2 GiB, as nothing else that is executable and private; its name stands in maps on Linux
-    // only. One that ART made itself lies in the cache in its home as well
+    // only
     String image = "none";
     try (BufferedReader maps = new BufferedReader(new FileReader("/proc/self/maps"))) {
       for (String l = maps.readLine(); l != null; l = maps.readLine())
         if (l.contains(" r-xp ") && Long.parseLong(l.substring(0, l.indexOf('-')), 16) < 1L << 31) image = "component";
     }
-    String[] made = new File(System.getenv("HOME") + "/.cache/art").list();
-    if (made != null && made.length > 0) image = "own";
+    if (made(new File(System.getenv("HOME") + "/.cache/art"))) image = "own";
     System.out.println("ultar-art-image " + image);
   }
 }
