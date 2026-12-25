@@ -11,7 +11,7 @@ root? GERAET-BAUSTEINE: ANGEBOT OK :: sh /data/geraet-fremd/geraet-bausteine.sh
 == 2.21a Baustein „Linux-Programme“ aus dem Store einbauen (253 MiB aus dem Netz)
 # Bei langsamer Leitung vorher das Archiv nach /data/ultar/entwickler-heim/baustein legen: Der Store nimmt eine Datei in Downloads, deren Name,
 # Größe und Prüfsumme stimmen, statt sie zu laden; alles andere bleibt gleich (Prüfung, Kennwort, Auspacken durch das System).
-root cd /data/ultar/entwickler-heim/baustein 2>/dev/null && for f in foreign.linux-programs*; do [ -f "$f" ] && mv $f /data/ultar/areas/downloads/ && chown $(stat -c %u:%g /data/ultar/areas/downloads) /data/ultar/areas/downloads/$f && chmod 644 /data/ultar/areas/downloads/$f; done; true
+root cd /data/ultar/entwickler-heim/baustein 2>/dev/null && for f in foreign.*; do [ -f "$f" ] && mv $f /data/ultar/areas/downloads/ && chown $(stat -c %u:%g /data/ultar/areas/downloads) /data/ultar/areas/downloads/$f && chmod 644 /data/ultar/areas/downloads/$f; done; true
 root rm -f /data/geraet-fremd/bau.log; setsid sh /data/geraet-fremd/geraet-bausteine.sh foreign.linux-programs > /data/geraet-fremd/bau.log 2>&1 < /dev/null &
 root? wartet auf das Kennwort :: for i in $(seq 280); do grep -qE 'Kennwort|^GERAET-BAU' /data/geraet-fremd/bau.log && break; sleep 2; done; cat /data/geraet-fremd/bau.log
 pause 1

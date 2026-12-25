@@ -61,6 +61,11 @@ pause 1
 foto hintergrund
 root? OK +9\.12 eigenes Bild als Hintergrund :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
 root? picture :: usettings set appearance.wallpaper.mode picture; usettings get appearance.wallpaper.mode
+== 9.14 Zeiten von Dokument und Tabelle (112 Seiten Text, 100 000 Zeilen)
+# Die zwei Messprogramme (tools/kern-test/buero-zeit.sh proben) vorher nach /data/ultar/entwickler-heim/zeit legen; daneben nichts anderes laufen
+# lassen. Die Vorgaben gelten für das Gerät: In einer VM auf einem ausgelasteten Rechner belegt der Lauf nur, dass die Messung geht.
+root! cp /data/ultar/entwickler-heim/zeit/zeit-* /data/ultar/entwickler-heim/medien/proben/
+root? GERAET-MEDIEN: ZEITEN OK :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh zeit
 == 11.4 Word, Excel, PowerPoint: öffnen, ändern, speichern; Ablehnung
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf word
 warte Hier steht der alte Text :: 60
