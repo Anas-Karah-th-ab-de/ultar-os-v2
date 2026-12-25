@@ -886,6 +886,14 @@ neu = '(b"YUY2", false) => Some(Kind::Yuy2),'
 rot = 'FAIL  KAMERA'
 
 [[probe]]
+tor = ["KAMERA-E2E"]
+fehler = "the node of the second camera shows the first one"
+datei = "kernel/ultar-kern/src/svcdev/kamera.rs"
+alt = 'match uvc::open(which, full) {'
+neu = 'match uvc::open(0, full) {'
+rot = 'FAIL  KAMERA two'
+
+[[probe]]
 tor = ["PCM-E2E"]
 fehler = "the microphone runs for a program that only plays"
 datei = "kernel/ultar-kern/src/drivers/gen_hda/strom.rs"
