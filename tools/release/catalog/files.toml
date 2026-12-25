@@ -26,4 +26,4 @@ id = "files"
 [app.permissions.reason]
 ar = "يعرض ملفاتك في الأماكن التي سمحت بها"
 en = "Shows your files in the places you allowed"
-de = "Zeigt Ihre Dateien an den freigegebenen Orten"
+de = "Zeigt deine Dateien an den freigegebenen Orten"
