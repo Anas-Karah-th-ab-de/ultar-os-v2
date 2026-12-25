@@ -330,6 +330,15 @@ stuecke = ["kern-start"]
 rot = 'FAIL  start-platte .*: kerntreiber nvme uebernimmt'
 
 [[probe]]
+tor = ["START-PLATTE"]
+fehler = "who opened a file while its last mapping was being stored keeps the bytes of before"
+datei = "kernel/ultar-kern/src/ofile/node.rs"
+alt = 'if let Some(c) = self.content().filter(|_| stored) {'
+neu = 'if let Some(c) = self.content().filter(|_| stored && same) {'
+stuecke = ["kern-start"]
+rot = 'PLATTENPROZ-ABBILD: ALLES OK \(x0'
+
+[[probe]]
 tor = ["GERAETETEST-USB"]
 fehler = "a USB device that is plugged in sends no event"
 datei = "kernel/ultar-kern/src/devices/usb.rs"
