@@ -276,6 +276,7 @@ fn foreign_cell(
         .filter(|b| b.join(crate::foreign::BRIDGE_PROGRAM).is_file());
     plan.view.clear();
     plan.foreign.runtime = Some(runtime);
+    let more = crate::foreign::environment(core.look.lang(), &plan.program.exec);
     plan.program = crate::foreign::bridged(&plan.program, bridge.is_some());
     plan.foreign.bridge = bridge;
     // sound: only with the bridge directory (it holds the program that plays)
@@ -300,7 +301,7 @@ fn foreign_cell(
         plan.shares.retain(|dir| dir != app_bus);
     }
     env.retain(|(k, _)| k != "PATH");
-    env.extend(crate::foreign::environment(core.look.lang()));
+    env.extend(more);
     Ok(())
 }
 

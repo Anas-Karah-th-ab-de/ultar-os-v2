@@ -25,20 +25,19 @@ fn text(path: &Path) -> String {
 }
 
 /// Opens the person's file with Ctrl+O, writes into it and saves with Ctrl+S; saves as a new one
-/// with Ctrl+Shift+S.
-fn edits(tag: &str, program: &[&str], state: &[(&str, &str)], several: bool) {
+/// with Ctrl+Shift+S. Both programs ask for several files at once.
+fn edits(tag: &str, program: &[&str], state: &[(&str, &str)]) {
     let Some(area) = area_with(program[0]) else {
         return;
     };
     let dir = person(tag);
     let letter = dir.join("Mein Brief.txt");
     std::fs::write(&letter, "dear reader\n").unwrap();
-    let open = match several {
-        true => Choice::Files(vec![letter.clone()]),
-        false => Choice::File(letter.clone(), true),
-    };
     let new = dir.join("Neu.txt");
-    let choices = vec![open, Choice::File(new.clone(), true)];
+    let choices = vec![
+        Choice::Files(vec![letter.clone()]),
+        Choice::File(new.clone(), true),
+    ];
     let (launcher, files) = Launcher::start(choices, true);
     let mut h = Harness::in_area(tag, &area, (program, state), Some(files));
     let empty = h.frame().data().to_vec();
@@ -46,8 +45,7 @@ fn edits(tag: &str, program: &[&str], state: &[(&str, &str)], several: bool) {
     h.with(&[CTRL], 24);
     let asked = h.pump_until(LONG, |_| launcher.questions().len() == 1);
     assert!(asked, "{tag}: Ctrl+O asked nobody");
-    let purpose = if several { Purpose::Several } else { Purpose::Edit };
-    assert_eq!(launcher.questions()[0].0, purpose, "{tag}");
+    assert_eq!(launcher.questions()[0].0, Purpose::Several, "{tag}");
     h.pump(3000);
     h.shot(&format!("{tag}-opened"));
     h.write("ultar ");
@@ -68,7 +66,7 @@ fn edits(tag: &str, program: &[&str], state: &[(&str, &str)], several: bool) {
 
 #[test]
 fn a_gtk_4_program_opens_and_saves_the_files_the_person_chose() {
-    edits("gtk4", &["/usr/bin/gnome-text-editor"], &[], false);
+    edits("gtk4", &["/usr/bin/gnome-text-editor"], &[]);
 }
 
 #[test]
@@ -76,5 +74,5 @@ fn a_qt_6_program_opens_and_saves_the_files_the_person_chose() {
     // its own first-start hints would lie over the page
     let state = [(".config/featherpad/fp.conf", "[window]\nnativeDialog=true")];
     let program = ["/usr/bin/featherpad", "--standalone"];
-    edits("qt6", &program, &state, true);
+    edits("qt6", &program, &state);
 }

@@ -1,6 +1,7 @@
 //! Programs of the Linux area behind the bridge, both in the area as in a cell: the area read-only
-//! as the root, `/tmp` and `/dev` fresh, everything as the app's own user. The view is made for one
-//! test alone (own mounts, gone with it) and needs root.
+//! as the root, `/tmp` and `/dev` fresh, everything as the app's own user, which has a name there
+//! (`cell::view` of the launcher). The view is made for one test alone (own mounts, gone with it)
+//! and needs root.
 
 use super::Harness;
 use std::os::fd::OwnedFd;
@@ -29,6 +30,10 @@ for n in null zero full random urandom; do
   : >"$area/dev/$n"; mount --bind /dev/$n "$area/dev/$n"
 done
 mount -t proc proc "$area/proc"
+{ cat "$area/etc/passwd"; echo app:x:20000:20000:app:/run/home:/bin/sh; } >"$run/passwd"
+{ cat "$area/etc/group"; echo app:x:20000:; } >"$run/group"
+mount --bind "$run/passwd" "$area/etc/passwd"
+mount --bind "$run/group" "$area/etc/group"
 mount -o remount,bind,ro "$area"
 chown -R 20000:20000 "$run"
 exec chroot --userspec=20000:20000 "$area" /usr/bin/env -i "$@"
@@ -88,7 +93,7 @@ impl Harness {
             .args([VIEW, "view", area, run.to_str().unwrap()])
             .args(["PATH=/usr/bin:/bin", "HOME=/run/home", "LANG=en_US.UTF-8"])
             .args(["ULTAR_LANG=en", "LIBGL_ALWAYS_SOFTWARE=1"])
-            .arg(format!("WINEDEBUG={log}"));
+            .args(["USER=wine".to_owned(), format!("WINEDEBUG={log}")]);
         match files {
             Some(files) => cmd
                 .arg("ULTAR_FILES_FD=0")

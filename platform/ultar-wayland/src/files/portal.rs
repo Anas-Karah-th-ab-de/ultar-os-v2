@@ -6,6 +6,7 @@ use super::bus::{Bus, PORTAL_UNIQUE};
 use super::wire::{field, Msg, Reader, Writer, NO_REPLY};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::{Duration, Instant};
 use ultar_bus::cellfiles::Ask;
 use ultar_bus::messages::filepick::Purpose;
 use ultar_bus::messages::launcher::file_name_ok;
@@ -19,6 +20,8 @@ const VERSION: u32 = 3;
 const CHOSEN: u32 = 0;
 const CANCELLED: u32 = 1;
 const OTHER: u32 = 2;
+/// How long an answer waits for its program to listen.
+const PATIENCE: Duration = Duration::from_secs(2);
 
 struct Pending {
     handle: String,
@@ -37,6 +40,8 @@ struct Pending {
 #[derive(Default)]
 pub struct Portal {
     pending: BTreeMap<u32, Pending>,
+    /// Answers on their way, and since when.
+    ended: Vec<(Instant, Msg)>,
     last: u32,
 }
 
@@ -189,7 +194,22 @@ impl Portal {
             _ => w,
         });
         let msg = Msg::signal(PORTAL_UNIQUE, &to, &handle, REQUEST, "Response");
-        bus.send(msg.body("ua{sv}", body));
+        self.ended.push((Instant::now(), msg.body("ua{sv}", body)));
+        self.deliver(bus);
+    }
+
+    /// Sends the answers whose program listens; `true`: some still wait. Qt asks for the signals of
+    /// a request only once it has heard of the request: an answer that comes at once (nobody could
+    /// be asked) would be lost, and the program would wait for its dialog for ever.
+    pub fn deliver(&mut self, bus: &mut Bus) -> bool {
+        self.ended.retain(|(since, msg)| {
+            let now = bus.hears(msg) || since.elapsed() >= PATIENCE;
+            if now {
+                bus.send(msg.clone());
+            }
+            !now
+        });
+        !self.ended.is_empty()
     }
 
     /// The launcher is gone: every open question ends.

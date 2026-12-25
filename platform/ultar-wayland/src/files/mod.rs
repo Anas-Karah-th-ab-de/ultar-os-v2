@@ -38,7 +38,8 @@ use worker::{Done, Job, Question, Worker, SAVE_MARK};
 
 /// Name of the bus socket in the runtime directory.
 const SOCKET: &str = "bus";
-/// How often the bridge looks for a question of a Windows program.
+/// How often the bridge looks for a question of a Windows program, and for a program that listens
+/// to its answer at last.
 const LOOK: Timespec = Timespec {
     tv_sec: 0,
     tv_nsec: 250_000_000,
@@ -285,12 +286,13 @@ fn serve(
     worker: Worker,
     ended: &UnixStream,
 ) {
-    let limit = slips.as_ref().map(|_| &LOOK);
+    let (windows, mut late) = (slips.is_some(), false);
     let portal = Portal::default();
     let mut askers = Askers { bus, portal, slips };
     let (mut bell, mut jobs) = (worker.bell, Some(worker.jobs));
     loop {
         let ended = jobs.as_ref().map(|_| ended);
+        let limit = (windows || late).then_some(&LOOK);
         let (rung, over) = wait((&askers.bus, limit), &line, &bell, ended);
         if over {
             // no new file is begun; the worker saves what there is, then its bell closes
@@ -322,6 +324,7 @@ fn serve(
         if !line.open {
             askers.end_all();
         }
+        late = askers.portal.deliver(&mut askers.bus);
         askers.bus.flush();
     }
 }

@@ -20,6 +20,7 @@ use ultar_wayland::files::Files;
 
 const WAIT: Duration = Duration::from_secs(10);
 const DESKTOP: &str = "org.freedesktop.portal.Desktop";
+const OBJECT: &str = "/org/freedesktop/portal/desktop";
 const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
 
 struct Scene {
@@ -154,8 +155,29 @@ impl Program {
         (code, paths.into_iter().next())
     }
 
-    /// Asks the chooser with the option `wish` set; the request's handle.
+    /// The handle of its next request.
+    fn handle(&self) -> String {
+        let own = self.name.trim_start_matches(':').replace('.', "_");
+        format!("{OBJECT}/request/{own}/t1")
+    }
+
+    /// Asks the bus for the signals of its next request.
+    fn listen(&mut self) {
+        let (bus, handle) = ("org.freedesktop.DBus", self.handle());
+        let from = "type='signal',interface='org.freedesktop.portal.Request',member='Response'";
+        let rule = Writer::default().text(&format!("{from},path='{handle}'"));
+        let answer = self.call(bus, ["/", bus, "AddMatch"], "s", rule);
+        assert_eq!(answer.kind, RETURN);
+    }
+
+    /// Asks the chooser with the option `wish` set, as GTK does: it listens first. The request's
+    /// handle.
     fn ask(&mut self, member: &str, name: Option<&str>, wish: &str) -> String {
+        self.listen();
+        self.question(member, name, wish)
+    }
+
+    fn question(&mut self, member: &str, name: Option<&str>, wish: &str) -> String {
         let body = Writer::default().text("").text("Open").array(8, |w| {
             let w = w.entry().text("handle_token").signature("s").text("t1");
             let w = w.entry().text(wish).signature("b").u32(1);
@@ -164,12 +186,10 @@ impl Program {
                 None => w,
             }
         });
-        let object = "/org/freedesktop/portal/desktop";
-        let answer = self.call(DESKTOP, [object, CHOOSER, member], "ssa{sv}", body);
+        let answer = self.call(DESKTOP, [OBJECT, CHOOSER, member], "ssa{sv}", body);
         assert_eq!(answer.kind, RETURN);
         let handle = Reader::new(&answer.body).text().unwrap().to_owned();
-        let own = self.name.trim_start_matches(':').replace('.', "_");
-        assert_eq!(handle, format!("{object}/request/{own}/t1"));
+        assert_eq!(handle, self.handle());
         handle
     }
 
@@ -300,6 +320,26 @@ fn cancelled_refused_and_folders_give_nothing() {
         assert_eq!(scene.program().choose("OpenFile", None, true), (2, None));
         assert_eq!(scene.asked.lock().unwrap().len(), 1);
     }
+}
+
+/// Qt listens to a request only once it has heard of it: an answer that is there at once waits for
+/// that. A program that never says it listens (it sorts its signals itself) gets it as well.
+#[test]
+fn an_answer_waits_until_the_program_listens() {
+    let scene = Scene::new("late").serve(Choice::Refuse, true);
+    let mut qt = scene.program();
+    let handle = qt.question("OpenFile", None, "modal");
+    until("the launcher's answer", || scene.asked.lock().unwrap().len() == 1);
+    let soon = Some(Duration::from_millis(500));
+    qt.stream.set_read_timeout(soon).unwrap();
+    let early = qt.stream.read(&mut [0; 64]);
+    assert!(early.is_err(), "it came before the program listened");
+    qt.stream.set_read_timeout(Some(WAIT)).unwrap();
+    qt.listen();
+    assert_eq!(qt.chosen(&handle).0, 2);
+    let mut other = scene.program();
+    let handle = other.question("OpenFile", None, "modal");
+    assert_eq!(other.chosen(&handle).0, 2);
 }
 
 #[test]

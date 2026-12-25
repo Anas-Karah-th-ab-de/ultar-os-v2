@@ -181,7 +181,7 @@ fn answers(person: &Path) -> Vec<Choice> {
 
 fn asks_in_every_way(area: &str, bits: &str, system: &str) {
     let name = format!("wine-pick-{bits}");
-    let person = std::env::temp_dir().join(format!("uwl-{name}-{}", std::process::id()));
+    let person = std::env::temp_dir().join(format!("uwl-person-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&person);
     std::fs::create_dir_all(&person).unwrap();
     let (launcher, files) = Launcher::start(answers(&person), true);
