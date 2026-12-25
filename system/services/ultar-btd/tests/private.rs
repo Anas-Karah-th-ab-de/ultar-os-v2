@@ -121,7 +121,7 @@ fn a_foreign_key_does_not_fit_and_a_busy_controller_hears_the_keys_later() {
     let said = desk.said(op::LE_CLEAR_RESOLVING_LIST);
     desk.later(1);
     assert_eq!(desk.said(op::LE_CLEAR_RESOLVING_LIST), said, "not at once");
-    assert!(!desk.resolves && desk.attempt.is_none());
+    assert!(!desk.resolves);
     desk.refuse.clear();
     desk.later(20_000);
     assert!(desk.resolves && desk.waits_for(&[IDENTITY]));

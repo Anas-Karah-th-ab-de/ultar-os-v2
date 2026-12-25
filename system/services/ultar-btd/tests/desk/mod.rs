@@ -1,6 +1,7 @@
 //! One host on a simulated controller with the air around it: devices advertise, the controller
 //! knows the filter accept list and, with the identity keys it was given, whose private address
-//! it hears. A device can be paired: the other half of the security manager answers with real crypto.
+//! it hears. A device can be paired: the other half of the security manager answers with real
+//! crypto.
 #![allow(dead_code)] // each test file uses its part
 
 use ultar_btd::stack::bonds::{Bond, Bonds};
@@ -168,7 +169,7 @@ impl Desk {
             match out {
                 Out::Send(mut pdu) => {
                     if pdu[0] == 0x02 {
-                        pdu[6] = 1; // it will say who it is
+                        pdu[6] = 2; // it will say who it is (IdKey)
                     }
                     self.tell(&pdu);
                 }
