@@ -358,10 +358,14 @@ fn the_time_window_for_updates_names_the_time_zone() {
         ],
     );
     let said = |what: &str| format!("{what} of the time for installing in local time (HH:MM)");
-    let lines = |lang| {
-        let shown = texts(&mut wide(&world, lang, "updates"));
-        let here = shown.into_iter().filter(|t| t.contains("Europe/Berlin"));
-        here.collect::<Vec<String>>()
+    let lines = |lang: Lang| {
+        let mut app = wide(&world, lang, "updates");
+        if let Some(out) = std::env::var_os("ULTAR_TAFELN") {
+            let name = format!("ober-updates-zone-{}.png", lang.code());
+            write_png(&std::path::Path::new(&out).join(name), &mut app.ui);
+        }
+        let here = texts(&mut app).into_iter();
+        here.filter(|t| t.contains("Europe/Berlin")).count()
     };
     let shown = texts(&mut wide(&world, Lang::En, "updates"));
     assert!(shown.contains(&said("Start")), "no zone is set: {shown:?}");
@@ -369,9 +373,14 @@ fn the_time_window_for_updates_names_the_time_zone() {
         "date_time",
         vec![typed("datetime.timezone.name", "Europe/Berlin")],
     );
-    let named = ["Start", "End"].map(|what| said(what) + " · Europe/Berlin");
-    assert_eq!(lines(Lang::En), named);
-    assert_eq!(lines(Lang::Ar).len(), 2);
+    let shown = texts(&mut wide(&world, Lang::En, "updates"));
+    for what in ["Start", "End"] {
+        let line = said(what) + " · Europe/Berlin";
+        assert!(shown.contains(&line), "{shown:?}");
+    }
+    for lang in [Lang::En, Lang::Ar, Lang::De] {
+        assert_eq!(lines(lang), 2, "{}", lang.code());
+    }
 }
 
 #[test]
