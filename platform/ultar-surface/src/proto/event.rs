@@ -248,7 +248,8 @@ pub enum Event {
     /// The clipboard changed (sent to clipboard-bridge clients on a user
     /// copy). `confidential` marks the content of a password field: the
     /// bridge must never read it, and a confidential selection is never
-    /// offered to it.
+    /// offered to it. The keeper of the clipboard's history gets it too, with
+    /// no types when the program that had copied is gone.
     SelectionChange {
         /// Offered types (empty = clipboard empty).
         mimes: Vec<String>,

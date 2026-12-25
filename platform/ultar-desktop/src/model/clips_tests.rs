@@ -121,3 +121,24 @@ fn only_pinned_texts_are_kept_and_off_forgets_everything() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn the_entry_on_the_clipboard_is_the_last_copy_and_no_other() {
+    let mut c = Clips::default();
+    assert_eq!(c.on_clipboard(), None);
+    c.add(text("one"), 1);
+    c.add(text("two"), 2);
+    let on = |c: &Clips| c.on_clipboard().map(|c| c.content.clone());
+    assert_eq!(on(&c), Some(text("two")));
+    // a password, or something that is not kept
+    c.copied_anew();
+    assert_eq!(on(&c), None);
+    c.add(text("one"), 3);
+    assert_eq!(on(&c), Some(text("one")), "chosen or copied again");
+    let id = c.on_clipboard().unwrap().id;
+    c.remove(id);
+    assert_eq!(on(&c), None, "forgotten");
+    c.add(text("three"), 4);
+    c.switch(false);
+    assert_eq!(on(&c), None, "the history is off");
+}
