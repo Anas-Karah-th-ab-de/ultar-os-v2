@@ -104,7 +104,7 @@ bau_kern-ab() {
   nebeneinander "laborkern '$1' ab.efi ab 'verity-labor konsole'" "bash tools/kern-test/ab-panikkern.sh '$1/panik.efi'"
   printf 'ULTAR_PROBE_S=%s ULTAR_WDT_S=%s\n' "$ULTAR_PROBE_S" "$ULTAR_WDT_S" > "$1/fristen"
 }
-bau_kern-panik() { ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_WDT_S=10 laborkern "$1" ultar-kern.efi panik konsole; }
+bau_kern-panik() { ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_WDT_S=10 ULTAR_BLICK_S=10 laborkern "$1" ultar-kern.efi panik konsole; }
 bau_kern-ferntest() { ULTAR_TEST_FEHLER=1 ULTAR_FERNTEST_HERZ_S=20 laborkern "$1" ultar-kern.efi ferntest "ferntest konsole"; }
 bau_kern-recovery() { ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_HAENGER_S=4 laborkern "$1" ultar-kern.efi testkern konsole; }
 bau_kern-xhci() { ULTAR_TEST_FEHLER=1 laborkern "$1" ultar-kern.efi xhci-irq "konsole xhci-irq"; }

@@ -446,6 +446,15 @@ rot = 'FAIL  slow disk: keys and the network reach the other programs'
 
 [[probe]]
 tor = ["PANIK-TEST"]
+fehler = "the switch for developers is seen only when nobody stores a file any more"
+datei = "kernel/ultar-kern/src/start.rs"
+alt = 'if since < 2000 || since < patience_ms() && !crate::fs::at_rest() {'
+neu = 'if since < 2000 || patience_ms() > 0 && !crate::fs::at_rest() {'
+stuecke = ["kern-panik"]
+rot = 'FAIL  developer switch: the kernel sees it before the file is there'
+
+[[probe]]
+tor = ["PANIK-TEST"]
 fehler = "the look for the switch of USB4 comes every 20 ms in the first minute and waits behind whoever stores a file"
 stuecke = ["kern-panik"]
 rot = 'FAIL  slow disk: keys and the network reach the other programs'
