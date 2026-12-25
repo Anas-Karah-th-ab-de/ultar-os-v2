@@ -41,11 +41,14 @@ weg Datei speichern
 root? OK +9\.12 Zuschnitt als neue Datei :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
 klick Ultar-Textprobe
 taste f5
-pause 4
-foto diaschau-1
-lies
-pause 6
-foto diaschau-2
+pause 2
+foto diaschau
+# zwei Bilder im Ordner, 5 s je Bild: das Original hat „Vielen Dank“, der Zuschnitt nicht
+warte Vielen Dank :: 20
+weg Vielen Dank :: 20
+# ganzer Bildschirm heißt: ohne die Leiste (ab 60768c232)
+fehlt Suchen
+foto diaschau-weiter
 taste esc
 pause 1
 klick Mehr
