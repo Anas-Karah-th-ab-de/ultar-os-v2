@@ -189,11 +189,14 @@ impl<E: Engine> Host<E> {
         }
     }
 
-    /// What a page asks (or its context menu) goes to the browser; a question of a tab the
-    /// browser closed meanwhile is answered "no" here, so the page does not wait for ever.
+    /// What a page asks (or its context menu) goes to the browser, and what the browser's window
+    /// says in place of WebKit; a question of a tab the browser closed meanwhile is answered "no"
+    /// here, so the page does not wait for ever.
     fn page(&mut self, event: EngineEvent) -> Result<(), LinkError> {
         let tab = match &event {
-            EngineEvent::PageAsk { tab, .. } => *tab,
+            EngineEvent::PageAsk { tab, .. }
+            | EngineEvent::BadCertificate { tab, .. }
+            | EngineEvent::FormFault { tab, .. } => *tab,
             EngineEvent::PageContext(c) => c.tab,
             // what a page copied belongs to no question: it goes to the browser as it is
             EngineEvent::Copied { .. } => return self.link.send(&HostEvent::Engine(event)),
