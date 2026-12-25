@@ -177,7 +177,9 @@ mod tests {
             let docs = root().join("documents");
             std::fs::write(docs.join(&name), &seed[1..]).unwrap();
             let fs = Fs::open(root());
-            assert!(!list(&fs, &at(&name)).unwrap().entries.is_empty(), "{name}");
+            // (a locked 7z names its files only with the password: Files asks for it first)
+            let named = list(&fs, &at(&name)).is_ok_and(|found| !found.entries.is_empty());
+            assert!(named || locked(&fs, &at(&name)), "{name}");
             let mut sink = |_: Progress| {};
             let mut job = Job::new(&fs, Cancel::default(), &mut sink);
             let report = extract_with(&mut job, &fs, &at(&name), Some("x"));
