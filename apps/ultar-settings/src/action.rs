@@ -38,8 +38,6 @@ pub enum Act {
     DisplayRemember,
     /// `display.bar`.
     DisplayBar,
-    /// `display.lid`.
-    DisplayLid,
     /// Button "Make this the main display" (§13 no. 64).
     DisplayMakePrimary,
     /// `display.resolution`.
@@ -56,8 +54,6 @@ pub enum Act {
     DisplayProfile,
     /// `display.brightness`.
     DisplayBrightness,
-    /// `display.autobrightness` (only with a light sensor).
-    DisplayAutoBrightness,
     /// Night light page: schedule choice.
     NightSchedule,
     /// Night light page: warmth slider.
@@ -395,7 +391,6 @@ impl Act {
             Act::DisplayNightlightMore => "display.nightlight.more",
             Act::DisplayRemember => "display.remember",
             Act::DisplayBar => "display.bar",
-            Act::DisplayLid => "display.lid",
             Act::DisplayResolution => "display.resolution",
             Act::DisplayScale => "display.scale",
             Act::DisplayRefresh => "display.refresh",
@@ -403,7 +398,6 @@ impl Act {
             Act::DisplayHdr => "display.hdr",
             Act::DisplayProfile => "display.profile",
             Act::DisplayBrightness => "display.brightness",
-            Act::DisplayAutoBrightness => "display.autobrightness",
             Act::DriverAlt(_) => "drivers.alt",
             Act::DriverRollback(_) => "drivers.rollback",
             Act::DriverPlan(_) => "drivers.plan",
