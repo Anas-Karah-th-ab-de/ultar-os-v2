@@ -21,7 +21,7 @@ web.shield.off = Tracking-Schutz: aus
 web.shield.preparing = Tracking-Schutz: wird vorbereitet
 web.shield.missing = Tracking-Schutz: keine Filterliste vorhanden
 web.protection.preparing = Die Filterliste wird vorbereitet. Bis dahin wird nichts blockiert.
-web.protection.missing = Keine Filterliste vorhanden: Es wird nichts blockiert. Sie kommt mit einer Aktualisierung des Systems.
+web.protection.missing = Keine Filterliste vorhanden: Es wird nichts blockiert. Die Liste kommt mit einer Aktualisierung des Systems.
 web.downloads = Downloads
 web.menu.newtab = Neuer Tab
 web.menu.private = Neuer privater Tab
@@ -186,7 +186,7 @@ web.library.forget = Löschen
 
 # Kennwörter sichern (Entwurf Welle 4)
 web.vault.file_name = Kennwörter
-web.vault.err.old = Diese Datei hat ein älteres Format als KDBX 4: Sie lässt sich lesen, aber nicht beschreiben. Sichere sie einmal in KeePassXC als KDBX 4.
+web.vault.err.old = Diese Datei hat ein älteres Format als KDBX 4 und lässt sich lesen, aber nicht beschreiben. Sichere sie einmal in KeePassXC als KDBX 4.
 web.vault.err.foreign = Die Datei enthält etwas, das beim Sichern verloren ginge. Es wurde nichts geändert.
 web.vault.err.changed = Ein anderes Programm hat die Datei gerade geändert. Hier wurde nichts geändert, versuche es noch einmal.
 web.vault.err.write = Die Datei ließ sich nicht schreiben. Es wurde nichts geändert.

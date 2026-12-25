@@ -27,7 +27,7 @@ const SIZES: [Size; 3] = [WIDE, Size::new(960.0, 640.0), COMPACT];
 
 fn long() -> Loc {
     let de = "Für Entwickler: prüft ultar-app.toml, packt das Programm mit seinen Dateien und \
-              unterschreibt es mit Ihrem eigenen Schlüssel; danach liegt es im Ordner Ausgabe.";
+              unterschreibt es mit deinem eigenen Schlüssel; danach liegt es im Ordner Ausgabe.";
     let en = "For developers: checks ultar-app.toml, packs the program with its files and signs \
               it with your own key; afterwards it lies in the folder Output.";
     let ar = "للمطوّرين: يفحص ultar-app.toml ويحزم البرنامج مع ملفاته ويوقّعه بمفتاحك الخاص، \
