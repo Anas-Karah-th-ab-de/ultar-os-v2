@@ -23,7 +23,7 @@ esp BT STAND
 == tippen Über Funk schreiben, zeigen, klicken
 anmelden
 app editor
-warte Neues Dokument :: 25
+warte Texteditor :: 25
 esp BT K ctrl+a
 esp BT T ueber Funk getippt 4711
 warte ueber Funk getippt 4711 :: 10
@@ -69,8 +69,34 @@ warte zum Verbinden klicken :: 40
 foto verstummt
 esp BT AN
 warte zum Trennen klicken :: 60
+neu
 app editor
-warte Neues Dokument :: 25
+warte Texteditor :: 25
+esp BT K ctrl+a
 esp BT T wieder da 815
 warte wieder da 815 :: 10
 foto wieder
+== wieder Nach dem Neustart ist die Tastatur ohne Handgriff da
+# (vorher neu starten; hier ist noch niemand angemeldet)
+esp? verbunden=1 verschluesselt=1 :: BT STAND
+anmelden
+app settings settings://bluetooth
+warte zum Trennen klicken :: 30
+foto nach-neustart
+neu
+app editor
+warte Texteditor :: 25
+esp BT K ctrl+a
+esp BT T nach dem Neustart 16
+warte nach dem Neustart 16 :: 10
+foto text
+== maus Ein Gerät ohne Tasten: gekoppelt mit einer Frage statt einer Zahl
+anmelden
+esp BT AN
+app settings settings://bluetooth
+warte Ultar-Pruef-Funk :: 30
+klick Ultar-Pruef-Funk @690,6
+pause 2
+foto entfernt
+lies
+esp BT STAND
