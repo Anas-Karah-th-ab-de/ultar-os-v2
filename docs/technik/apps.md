@@ -97,8 +97,9 @@ Liste keiner gefragt, ohne Schutz jeder); am Gerät offen (OFFEN-PLAN 2.10b).
 Die App `ultar-calendar` zeigt Monat und Termine; die Termine selbst hält der Dienst `ultar-calendard`, je Person eine geprüfte Datei mit
 höchstens 4096 Einträgen. Er kennt Serien, ganze Tage, Zeitzonen und Erinnerungen und läuft nur, wenn jemand fragt oder eine Erinnerung
 bevorsteht. Eine `.ics`-Datei liest die App in ihrer Zelle (`ultar-ical`): Der Dienst sieht die fremde Datei nie, und nichts kommt in den
-Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht.
-Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
+Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht. Was eine Datei an Serien verlangt, hat Grenzen für
+Zeit und Speicher (N-85, N-104, N-105).
+Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFFEN-PLAN 11.14).
 
 ### Bilder
 
@@ -111,7 +112,8 @@ Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
 | Diaschau | ganzer Bildschirm, hält ihn wach, überspringt Unlesbares |
 | Als Hintergrund | Die App rechnet das Bild auf die Größe des Bildschirms (`shell.wallpaper_room`) und gibt der Hülle nur Bildpunkte in einem Speicher-Deskriptor (`shell.wallpaper`, höchstens 4096 × 2304). Die Hülle liest keine Bilddatei. Sie behält die Punkte je Person (`/data/ultar/desktop/<person>/wallpaper.rgb`) und stellt `appearance.wallpaper.mode` um |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart`, `ultar-desktop --test e2e_wallpaper`); am Gerät offen (OFFEN-PLAN 9.12).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart`, `ultar-desktop --test e2e_wallpaper`); Zuschneiden und Speichern auch mit dem
+Gerätepaket in QEMU/KVM; am Gerät offen (OFFEN-PLAN 9.12).
 
 ### Medien
 
@@ -126,7 +128,7 @@ Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart`, `ultar-de
 | Werkzeuge | unter 1024 Punkten nur die Zeichen; was an ist, hat ein zweites Zeichen daneben. Am Handy zwei Zeilen |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-subpictures -p ultar-playback -p ultar-media`; ffmpeg liest die Prüfdateien und zeigt dasselbe Bild;
-Fuzz-Ziel `subpictures` in `tools/fuzz`); Film mit Ton am Gerät offen (OFFEN-PLAN 9.7a).
+Fuzz-Ziel `subpictures` in `tools/fuzz`); Film und Untertitel mit dem Gerätepaket in QEMU/KVM; Film mit Ton am Gerät offen (OFFEN-PLAN 9.7a).
 
 ### Drucken
 
@@ -138,7 +140,8 @@ Apps mit „Drucken“ setzen die Seiten selbst (`apps/ultar-printing`) und reic
 - Ohne echten Drucker prüfen: `python3 tools/druck/ersatzdrucker.py` ist ein Drucker als Programm. Er meldet sich im Netz, legt jeden Auftrag ab
   und beschreibt ihn in einer Zeile.
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-print -p ultar-printing`); am Gerät offen (OFFEN-PLAN 11.20).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-print -p ultar-printing`) und QEMU/KVM mit dem Gerätepaket gegen den Ersatzdrucker; am Gerät offen
+(OFFEN-PLAN 11.20).
 
 ### Digital signieren
 
@@ -170,7 +173,8 @@ Handy-Abbild; der Desktop hat dafür Ultar Office.
 | Kaputte und feindliche Dateien | Word, Excel, PDF (lesen, ändern, schwärzen), `.ics` und Archive laufen als Fuzz-Ziele `office`, `pdf`, `ics`, `archives` (`tools/fuzz`); Eingaben, die einmal etwas fanden, liegen in `tools/fuzz/regressions` und laufen bei jeder Änderung an den Lesern mit |
 | Zeit am Gerät | `tools/kern-test/buero-zeit.sh proben` baut die Zeitprüfungen als Programme ohne Bibliotheken; am Gerät misst `sh geraet-medien.sh zeit` Öffnen, Rollen, Tippen und Speichern gegen die Vorgaben |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten am Gerät offen (OFFEN-PLAN 9.14).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten mit dem Gerätepaket in QEMU/KVM innerhalb der Vorgabe,
+am Gerät offen (OFFEN-PLAN 9.14).
 
 ### Bilder, Medien und Drucken am Gerät prüfen
 
@@ -308,18 +312,17 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 
 ## Bekannte Lücken
 
-- `foreign-e2e.sh` ist rot, weil `wineboot -i` mit Fehler endet (OFFEN-PLAN 7.35); es läuft nicht in der CI.
-- Ein Test mit einer echten Android-App fehlt (OFFEN-PLAN 3.1).
-- Kamera in einer gebauten App und Sicherung auf einen echten Stick sind am Gerät noch nicht gelaufen (OFFEN-PLAN 11.13, 11.23).
-
 | Lücke | Nummer |
 |---|---|
 | Windows-Programme mit fester Adresse über 4 GiB und ohne Umzugsdaten starten nicht; andere werden verschoben | OFFEN-PLAN 3.16 |
 | Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
-| Eine echte Android-App mit Fenster ist nie gelaufen | OFFEN-PLAN 3.1 |
+| Eine Android-App mit der echten Laufzeit: Der Lauf mit dem Gerätepaket fand zwei Kernfehler (N-119, N-120), sie sind behoben; der Lauf danach steht aus. Der Start dauert 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht | OFFEN-PLAN 3.1 |
 | Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
 | Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
-| Drucken: nur gegen einen Ersatzdrucker unter Linux geprüft | OFFEN-PLAN 11.20 |
+| Drucken: nur gegen einen Ersatzdrucker geprüft | OFFEN-PLAN 11.20 |
+| Kamera in einer gebauten App und Sicherung auf einen echten Stick am Gerät | OFFEN-PLAN 11.13, 11.23 |
+| Browser: Hat eine Seite im Internet ein ungültiges Zertifikat, bleibt sie zu, aber das Fenster nennt den falschen Grund („funktioniert nicht mehr“) | – |
+| Stürzt in „Bilder“ ein Leser für Punktbilder ab, endet das Fenster (N-142) | – |
 
 ## Prüfen
 
