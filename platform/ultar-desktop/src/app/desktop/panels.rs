@@ -31,6 +31,9 @@ pub(super) struct SidePanels {
     pub(super) hide: crate::model::autohide::AutoHide,
     /// The walks through the person's areas for the search (`--areas`).
     pub(super) files: super::file_scan::FileScan,
+    /// What stands on the other displays, and the one whose bar opened what is open now.
+    pub(super) others: Vec<super::displays::Other>,
+    pub(super) at: Option<ultar_surface::proto::OutputId>,
     /// The person's own background while it is read (`shell.wallpaper`).
     pub(super) incoming: Option<super::wallpaper::Incoming>,
 }
@@ -195,7 +198,7 @@ impl DesktopApp {
             self.host.close(id)?;
         }
         self.host.close(self.bar)?;
-        self.shell.shape = shape;
+        self.reshape_others(shape)?;
         let view = build_bar(&self.shell, self.look, screen(&self.host).w)?;
         self.bar = self.host.open(&bar_config(shape), view, None)?;
         self.side.hide.reset();

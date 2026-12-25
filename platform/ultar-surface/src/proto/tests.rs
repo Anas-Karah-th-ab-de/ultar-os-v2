@@ -64,6 +64,7 @@ fn sample_requests() -> Vec<Request> {
         Request::SwitchWorkspace { index: 2 },
         Request::MoveToWorkspace { window: 7, index: ALL_WORKSPACES },
         Request::WindowToOutput { window: 7, output: OutputId(2) },
+        Request::SurfaceOnOutput { surface: s, output: OutputId(2) },
         Request::WindowAction { window: 7, action: WindowAction::ToggleOnTop },
         Request::WindowAction { window: 7, action: WindowAction::Move },
         Request::WindowAction { window: 7, action: WindowAction::Resize },
@@ -271,6 +272,7 @@ fn each_number_stands_for_one_request() {
         super::behaviour::CONFIGURE_DWELL,
         super::CLIPBOARD_PASTE,
         super::window_menu::WINDOW_TO_OUTPUT,
+        super::placed::SURFACE_ON_OUTPUT,
     ];
     let tree = super::tree_codec::FIRST_REQUEST..=super::tree_codec::LAST_REQUEST;
     let mut seen: Vec<u16> = (1..=48).chain(56..=64).chain(tree).collect();

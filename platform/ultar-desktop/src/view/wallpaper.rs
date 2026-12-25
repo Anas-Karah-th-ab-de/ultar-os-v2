@@ -23,6 +23,13 @@ pub fn dress(view: &mut View, d: &Desktop, pixels: (u32, u32)) {
     }
 }
 
+/// The background of another display than the main one: the ground alone, no icons.
+pub fn plain(look: Look, screen: Size, tr: &Translator) -> Result<View, UiError> {
+    let mut ui = new_ui(look, screen, tr)?;
+    ui.set_background(ColorRole::Ground);
+    Ok(View::new(ui))
+}
+
 /// Builds the background for the whole screen; a calm ground (the product, not
 /// its maker, owns the desktop), the shortcuts in what the bar and the dock leave free.
 pub fn build(

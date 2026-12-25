@@ -33,6 +33,7 @@ mod tree;
 mod tree_codec;
 mod tree_roles;
 mod types;
+pub mod placed;
 pub mod window_menu;
 mod visual;
 mod windows;

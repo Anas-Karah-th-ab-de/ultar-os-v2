@@ -123,6 +123,7 @@ fn apply_pref(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
         ("bar.show_trash", SettingValue::Flag(on)) => p.show_trash = *on,
         ("bar.show_volumes", SettingValue::Flag(on)) => p.show_volumes = *on,
         ("bar.autohide", SettingValue::Flag(on)) => p.autohide = *on,
+        ("bar.displays", SettingValue::Text(which)) => p.bar_everywhere = which == "all",
         ("dock.size", SettingValue::Integer(v)) => p.set_dock_size(*v),
         ("power.show_battery_percent", SettingValue::Flag(on)) => p.battery_percent = *on,
         ("workspaces.mode", SettingValue::Text(t)) => p.workspaces_fixed = t == "fixed",

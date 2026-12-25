@@ -4,11 +4,13 @@ mod actions;
 mod autohide;
 mod banners;
 mod clips;
+mod displays;
 mod effects;
 mod faces;
 mod figure;
 mod file_scan;
 mod followed;
+mod heard;
 pub mod link;
 mod locales;
 mod mesh_toasts;
@@ -34,7 +36,7 @@ use link::Link;
 pub use person::run;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_surface::proto::{Event, Request, Rights, SurfaceId};
+use ultar_surface::proto::{Request, Rights, SurfaceId};
 use ultar_ui::event::Key;
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
@@ -54,6 +56,8 @@ struct PopupSurface {
     id: SurfaceId,
     open: Open,
     offset: (i32, i32),
+    /// The bar it belongs to.
+    bar: SurfaceId,
 }
 
 /// The banners' surface.
@@ -212,14 +216,21 @@ impl DesktopApp {
             history_dir: options.state.clone(),
             faces: faces::Faces::default(),
         };
-        app.show_faces();
-        app.apply_keyboard()?;
-        app.open_side_panels()?;
-        app.sync_background()?;
-        app.sync_figure()?;
-        app.sync_watched()?;
-        app.follow_displays();
+        app.show_first()?;
         Ok(app)
+    }
+
+    /// Everything beside the bar for the first time.
+    fn show_first(&mut self) -> Result<(), AppError> {
+        self.show_faces();
+        self.apply_keyboard()?;
+        self.open_side_panels()?;
+        self.sync_background()?;
+        self.sync_others(false)?;
+        self.sync_figure()?;
+        self.sync_watched()?;
+        self.follow_displays();
+        Ok(())
     }
 
     /// The shell's state (tests, diagnosis).
@@ -426,7 +437,7 @@ impl DesktopApp {
             HostEvent::Key(id, key, _) if Some(id) == self.popup.map(|p| p.id) => {
                 self.popup_key(id, &key)
             }
-            HostEvent::Key(id, Key::Escape, _) if id == self.bar => {
+            HostEvent::Key(id, Key::Escape, _) if self.is_bar(id) => {
                 // Esc closes the newest banner first, then gives the keyboard back.
                 if self.shell.d.notes.hide_newest_banner() {
                     Outcome::surfaces()
@@ -434,7 +445,8 @@ impl DesktopApp {
                     self.release()
                 }
             }
-            HostEvent::Menu(id, node, _) if id == self.bar || self.is_panel(id) => {
+            HostEvent::Menu(id, node, _) if self.is_bar(id) || self.is_panel(id) => {
+                self.opened_from(id);
                 match self.target(id, node) {
                     Some(t) => self.shell.on_bar_menu(&t),
                     None => Outcome::none(),
@@ -447,7 +459,7 @@ impl DesktopApp {
                 self.shell.on_desk_menu(target.as_ref(), at)
             }
             HostEvent::Resized(id, _) if id == self.bar => self.resized()?,
-            HostEvent::Compositor(e) => self.compositor(e)?,
+            HostEvent::Compositor(e) => self.heard(e)?,
             HostEvent::Clipboard(text) => self.shell.on_passage(&text),
             HostEvent::Copied(mime, data) => self.copy_came(mime, data),
             _ => Outcome::none(),
@@ -471,7 +483,7 @@ impl DesktopApp {
     /// The middle of a node in screen points from the left: the bar and the side panels
     /// span the screen's width, a popup lies at its offset.
     fn control_x(&self, id: SurfaceId, node: ultar_ui::ui::NodeId) -> Option<f32> {
-        let origin = if id == self.bar || self.is_panel(id) || self.is_background(id) {
+        let origin = if self.is_bar(id) || self.is_panel(id) || self.is_background(id) {
             0.0
         } else {
             self.popup.filter(|p| p.id == id)?.offset.0 as f32
@@ -486,70 +498,6 @@ impl DesktopApp {
             surface: SurfaceId(0),
         });
         Outcome::none()
-    }
-
-    fn compositor(&mut self, event: Event) -> Result<Outcome, AppError> {
-        let d = &mut self.shell.d;
-        Ok(match event {
-            Event::ShellKey {
-                code, modifiers, ..
-            } => {
-                let shift = modifiers.has(ultar_surface::proto::Modifiers::SHIFT);
-                self.shell.on_shell_key_with(code, shift)
-            }
-            Event::WindowsChanged { windows } => {
-                self.link.iter_mut().for_each(|l| l.show(&windows));
-                let out = self.shell.on_windows(windows);
-                self.follow_new_apps();
-                out
-            }
-            Event::Places(places) => {
-                self.link
-                    .iter_mut()
-                    .for_each(|l| l.door.answer(places.clone()));
-                Outcome::none()
-            }
-            Event::Workspaces { current, count } => {
-                d.overview.workspaces = Some((current, count));
-                Outcome::surfaces()
-            }
-            Event::WindowThumbnail {
-                window,
-                width,
-                height,
-                data,
-            } => match ultar_ui::widgets::Thumbnail::new(width.into(), height.into(), data) {
-                Some(thumb) => {
-                    d.overview.keep_thumb(window, thumb);
-                    Outcome::surfaces()
-                }
-                None => Outcome::none(),
-            },
-            Event::KeyboardLayouts { names, active } => {
-                let save = self.layouts.announced(&names, active);
-                d.layouts = crate::model::state::Layouts { names, active };
-                self.save_layout(save);
-                Outcome::surfaces()
-            }
-            Event::ShellFocusLost { .. } | Event::SessionLocked { locked: true } => {
-                self.shell.close()
-            }
-            Event::Output(_) | Event::OutputRemoved { .. } => {
-                d.outputs = self.host.client.outputs().to_vec();
-                self.follow_displays();
-                Outcome::surfaces()
-            }
-            Event::ActivationToken { token } => {
-                self.launch_due(Some(token))?;
-                Outcome::none()
-            }
-            Event::WindowMenu { window, x, y } => self.shell.on_window_menu(window, (x, y)),
-            Event::SelectionChange {
-                mimes,
-                confidential,
-            } => self.copy_made(&mimes, confidential)?,
-            _ => Outcome::none(),
-        })
     }
 
     /// Gives the compositor the input languages of the settings service (list, then the

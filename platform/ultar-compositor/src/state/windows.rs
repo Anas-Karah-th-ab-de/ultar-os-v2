@@ -39,21 +39,10 @@ impl State {
         let Some(o) = self.layout.get(output) else {
             return Rect::new(0, 0, 1, 1);
         };
-        let mut area = o.logical_rect();
-        if !o.primary {
-            return area;
-        }
-        for key in &self.layers {
-            if let Some((edge, size)) = self.surface(*key).and_then(|s| match s.role {
-                Role::Panel { edge, size } if s.image.is_some() => Some((edge, size as i32)),
-                _ => None,
-            }) {
-                if !self.panel_hidden(*key) {
-                    area = layers::reserve(area, edge, size, self.rtl());
-                }
-            }
-        }
-        area
+        let panels = self.panels_on(output).into_iter();
+        panels.fold(o.logical_rect(), |area, (edge, size)| {
+            layers::reserve(area, edge, size, self.rtl())
+        })
     }
 
     pub(super) fn create_toplevel(&mut self, key: SurfaceKey) {

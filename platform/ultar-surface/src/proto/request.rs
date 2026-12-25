@@ -357,6 +357,14 @@ pub enum Request {
         /// The display.
         output: OutputId,
     },
+    /// The sender's background or panel stands on this display instead of the main one, and only
+    /// there ([`placed`](super::placed); needs [`Rights::SHELL`]).
+    SurfaceOnOutput {
+        /// The surface.
+        surface: SurfaceId,
+        /// The display.
+        output: OutputId,
+    },
     /// Phone mode on or off (needs [`Rights::SHELL`]): every window without a title bar
     /// over the whole work area, and the edge gestures (`Event::EdgeSwipe`) for the shell.
     SetPhoneMode {
@@ -624,6 +632,7 @@ impl Request {
             Request::SwitchWorkspace { .. } => 39,
             Request::MoveToWorkspace { .. } => 40,
             Request::WindowToOutput { .. } => super::window_menu::WINDOW_TO_OUTPUT,
+            Request::SurfaceOnOutput { .. } => super::placed::SURFACE_ON_OUTPUT,
             Request::SetPhoneMode { .. } => 41,
             Request::ConfigureOutputs { .. } => 34,
             Request::ConfirmOutputs { .. } => 35,
@@ -850,6 +859,9 @@ impl Request {
             }
             Request::WindowToOutput { window, output } => {
                 w.u32(*window).u32(output.0);
+            }
+            Request::SurfaceOnOutput { surface, output } => {
+                super::placed::encode(*surface, *output, w);
             }
             Request::SetPhoneMode { on } => {
                 w.bool(*on);

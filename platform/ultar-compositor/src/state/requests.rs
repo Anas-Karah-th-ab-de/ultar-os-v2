@@ -268,6 +268,9 @@ impl State {
             Request::SetKeyboardLayout { index } => self.set_keyboard_layout(client, index),
             Request::SetKeyboardLayouts { names } => self.set_keyboard_layouts(client, &names),
             Request::SetPhoneMode { on } => self.set_phone_mode(client, on),
+            Request::SurfaceOnOutput { surface, output } => {
+                self.surface_on_output(client, surface, output)
+            }
             Request::SetPanelHidden { surface, hidden } => {
                 self.set_panel_hidden(client, surface, hidden)
             }

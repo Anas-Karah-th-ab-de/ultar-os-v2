@@ -41,6 +41,8 @@ pub struct ShellSession {
     pub(super) thumbs: std::collections::HashMap<ClientId, (u64, u32)>,
     /// Phone mode and the edge gesture under way.
     pub phone: super::phone::Phone,
+    /// The backgrounds and panels that stand on another display (`placed.rs`).
+    pub(super) on_output: std::collections::HashMap<SurfaceKey, ultar_surface::proto::OutputId>,
     /// Panels hidden in place and the work area the windows follow (`panel_hide.rs`).
     pub(super) hide: super::panel_hide::PanelHide,
     /// The recording marks the shell reported (`Request::SensorMarks`, `marks.rs`).
@@ -490,6 +492,7 @@ impl State {
         if self.session.shell.figure == Some(key) {
             self.session.shell.figure = None;
         }
+        self.session.shell.on_output.remove(&key);
         if matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. })) {
             self.panel_gone(key);
         }

@@ -29,6 +29,7 @@ pub mod panel_hide;
 pub mod phone;
 mod picker;
 pub mod picture;
+mod placed;
 mod places;
 mod reader;
 mod requests;

@@ -47,7 +47,10 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Opt
             s.d.overview.clips.clear();
             changed(false)
         }
-        Target::ClipsOn => Outcome::effect(Effect::Setting(SETTING.into(), SettingValue::Flag(true))),
+        Target::ClipsOn => {
+            let on = SettingValue::Flag(true);
+            Outcome::effect(Effect::Setting(SETTING.into(), on))
+        }
         _ => return None,
     })
 }
