@@ -80,6 +80,8 @@ Das Farbprofil gilt je Bildschirm; „Farbverwaltung“ aus (`colour.management`
   ist er weg. Nur ein angehefteter Text (höchstens 10) übersteht einen Neustart. Ein vertraulich kopierter Text (Kennwortfeld,
   Tresor) kommt nie hinein, bei Sperre wird nichts gelesen oder eingefügt. Das Recht dazu heißt `ui.clipboard-history`; die Hülle
   schickt den gewählten Eintrag mit `ClipboardPaste` an das Fenster, das die Tasten hat. Aus: `privacy.clipboard_history`.
+- **Die App ist zu, das Kopierte bleibt:** endet das Programm, aus dem zuletzt kopiert wurde, bietet die Hülle ihren Eintrag weiter an.
+  Ein vertraulich kopierter Text geht mit seinem Programm; ist der Verlauf aus, geht alles mit ihm.
 - **Fenstermenü (Alt+Leertaste, Rechtsklick auf die Titelleiste):** verschieben und Größe ändern mit den Pfeiltasten, immer oben,
   anordnen, anderer Arbeitsbereich oder Bildschirm, schließen.
 - **Andocken an eine Hälfte (Super+Pfeil, an den Rand ziehen):** ist die andere Hälfte frei, stehen in ihrer Mitte die übrigen Fenster
