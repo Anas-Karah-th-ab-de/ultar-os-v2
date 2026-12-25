@@ -30,7 +30,10 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
   Handy, die bis dahin unter `default` lag (`model::home::adopt`). Meldet sich zuerst jemand anderes an, bleibt sie liegen und wird niemandem
   gezeigt. Ein Gerät ohne Konto schreibt weiter dorthin (Linux, 25.12.2026).
 - **Aufräumen** (Einstellungen: Downloads, Papierkorb, Zwischenspeicher; ab Werk aus) nimmt alte Dateien der Person, die vorn ist, gleich welche
-  App sie schrieb, höchstens einmal am Tag. Was keine glaubwürdige Zeit trägt (Uhr noch nicht gestellt), bleibt (Linux, 25.12.2026).
+  App sie schrieb, höchstens einmal am Tag. Das Alter zählt ab dem Tag, an dem eine Datei hierher kam oder zuletzt geschrieben wurde: Ein Foto
+  von 2011, heute kopiert, ist neu (`clean::here_since`). Was keine glaubwürdige Zeit trägt (Uhr noch nicht gestellt), bleibt (Linux, 25.12.2026).
+- **Das Datum geht mit:** Entpacken, Kopieren und Verschieben auf ein anderes Laufwerk in „Dateien“ (`fs/dates.rs`) und das Zurückholen einer
+  Datensicherung behalten es, auch bei Ordnern. Zip und RAR bis Version 4 nennen oft nur eine Uhrzeit ohne Zeitzone; sie gilt als hiesige.
 - **Zweite Datei.** Ist eine App schon offen, öffnet die nächste Datei ein weiteres Fenster oder das vorhandene nimmt sie an.
 - **Neuer Schlüssel eines Herausgebers** gilt nur, wenn der alte ihn unterschrieben übergibt (`ultar_pkg::handover`). Sonst ist es eine andere App.
 - **Große Pakete** liest der Starter stückweise: Ultar Office mit 98 MiB brauchte am Gerät höchstens 47 von 64 MiB (25.12.2026).

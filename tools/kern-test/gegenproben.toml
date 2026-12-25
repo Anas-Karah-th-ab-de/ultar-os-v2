@@ -115,6 +115,22 @@ rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a time given to a file that is open is gone when it is closed: what is unpacked or copied is of today"
+datei = "kernel/ultar-kern/src/perm/times.rs"
+alt = '    crate::ofile::settle(host)?;'
+neu = '    let _ = crate::ofile::settle;'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "who may write a file gives it any time, although it is somebody else's"
+datei = "kernel/ultar-kern/src/perm/times.rs"
+alt = 'let writes = !given || self.drive;'
+neu = 'let writes = !given || self.drive || self.cred.euid() != 0;'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "a record lock of one process does not stop another (two writers in one database)"
 datei = "kernel/ultar-kern/src/reclock/table.rs"
 alt = '.filter(|l| l.meets(ask.from, ask.to))'
@@ -689,6 +705,14 @@ rot = 'FAIL  ZELLTEST-EXT4'
 
 [[probe]]
 tor = ["EXT4TEST (1 KiB)", "EXT4TEST (4 KiB)"]
+fehler = "a time that was given has whole seconds after the restart"
+datei = "kernel/ultar-kern/src/ext4/times.rs"
+alt = 'let nanos = if held == secs { ns.rem_euclid(SECOND) } else { 0 };'
+neu = 'let nanos = if held == i64::MAX { ns.rem_euclid(SECOND) } else { 0 };'
+rot = 'FAIL  EXT4TEST \(times after the hard stop\)'
+
+[[probe]]
+tor = ["EXT4TEST (1 KiB)", "EXT4TEST (4 KiB)"]
 fehler = "a file the disk has no room for counts as stored"
 datei = "kernel/ultar-kern/src/fs.rs"
 alt = 'let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };'
@@ -786,6 +810,14 @@ datei = "drivers/kernel/fatw/src/fat.rs"
 alt = 'put32(&mut s, 488, self.free_clusters());'
 neu = 'put32(&mut s, 488, self.free_clusters() + 1000);'
 rot = 'FAIL  fsck.fat -n'
+
+[[probe]]
+tor = ["STICK-SCHREIBEN"]
+fehler = "a FAT stick does not keep the time a file is given"
+datei = "drivers/kernel/fatw/src/times.rs"
+alt = '        put16(e, 24, date);'
+neu = '        let _ = date;'
+rot = 'FAIL  (giving times on the sticks|fat: the times on the host)'
 
 [[probe]]
 tor = ["STICK-WECHSEL"]

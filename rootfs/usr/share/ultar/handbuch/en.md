@@ -209,7 +209,7 @@ The Files app (Super+E) shows your places (Documents, Pictures, Downloads …), 
 - Rename with F2 or in the context menu; new folder through the menu.
 - Delete moves to the trash; there restore, delete for good or empty the trash (asks first).
 - Search (Ctrl+F) by name and content, Arabic tolerantly too. A click on a column header sorts.
-- Archives (zip, tar, 7z): extract, pack, view the content, also with a password.
+- Archives (zip, tar, 7z): extract, pack, view the content, also with a password. Extracted and copied files keep their date.
 - Open and eject drives.
 - Right click › "Send to device ▸" sends a file to a paired device.
 - Right click on a picture › "Scan text" reads the text in it on this device. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns for a sheet.

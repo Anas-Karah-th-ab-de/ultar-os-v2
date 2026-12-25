@@ -2,7 +2,7 @@
 //! orders, without its window.
 //!
 //! `sicherungstest alles <drive> <work>`: a backup, a second version, the first one brought back
-//! byte for byte, the whole checked, damage noticed.
+//! byte for byte and with its dates, the whole checked, damage noticed.
 //! `sicherungstest immerzu <drive> <work>`: one version after the other until the machine stops.
 //! `sicherungstest danach <drive> <work> <versions>`: the passphrase opens what is there, no
 //! version is lost or half, and the next run goes through.
@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::exit;
 use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ultar_backup::drive::Meter;
 use ultar_backup::job::{Order, Outcome};
 use ultar_backup::places::Places;
@@ -133,6 +134,18 @@ fn damage(drive: &Path) {
     need(std::fs::write(data.join(name), bytes), "the damage");
 }
 
+/// 14 November 2023.
+const LONG_AGO: Duration = Duration::from_secs(1_700_000_000);
+
+/// The date of what is at `path`; `give`: it gets [`LONG_AGO`] first.
+fn date(path: &Path, give: bool) -> SystemTime {
+    let open = need(std::fs::File::open(path), "a file with a date");
+    if give {
+        need(open.set_modified(UNIX_EPOCH + LONG_AGO), "a date");
+    }
+    need(open.metadata().and_then(|m| m.modified()), "its date")
+}
+
 fn everything(device: &Device) {
     for i in 0..200u64 {
         device.put(
@@ -147,6 +160,9 @@ fn everything(device: &Device) {
     device.put("leer.txt", b"");
     device.put("gross.bin", &noise(40_000_000, 7));
     let before = files(&device.documents());
+    for old in ["leer.txt", "Ordner"] {
+        date(&device.documents().join(old), true);
+    }
     device.create();
     println!("SICHERUNG: angelegt");
     device.put("Ordner/Blatt 7.txt", b"anders");
@@ -165,6 +181,13 @@ fn everything(device: &Device) {
     if files(&device.documents().join("zurueck")) != before {
         fail("the first version came back changed");
     }
+    for old in ["leer.txt", "Ordner"] {
+        let back = date(&device.documents().join("zurueck").join(old), false);
+        if back != UNIX_EPOCH + LONG_AGO {
+            fail(&format!("{old} came back with another date: {back:?}"));
+        }
+    }
+    println!("SICHERUNG: mit ihrem Datum zurueck");
     need(device.order(Order::Check), "the check");
     damage(&device.drive);
     match device.order(Order::Check) {

@@ -209,7 +209,7 @@ Die App Dateien (Super+E) zeigt deine Orte (Dokumente, Bilder, Downloads …), L
 - Umbenennen mit F2 oder im Kontextmenü; neuer Ordner über das Menü.
 - Löschen legt in den Papierkorb; dort Wiederherstellen, endgültig löschen oder Papierkorb leeren (fragt vorher).
 - Suchen (Strg+F) nach Name und Inhalt, auch arabisch tolerant. Klick auf einen Spaltenkopf sortiert.
-- Archive (zip, tar, 7z) entpacken, packen, Inhalt ansehen, auch mit Kennwort.
+- Archive (zip, tar, 7z) entpacken, packen, Inhalt ansehen, auch mit Kennwort. Entpackte und kopierte Dateien behalten ihr Datum.
 - Laufwerke öffnen und auswerfen.
 - Rechtsklick › „An Gerät senden ▸“ schickt eine Datei an ein gekoppeltes Gerät.
 - Rechtsklick auf ein Bild › „Text scannen“ liest den Text darin auf diesem Gerät. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle, „Als Tabelle kopieren“ Zeilen und Spalten für eine Tabelle.
