@@ -105,30 +105,30 @@ struct Mark {
     ple: Option<Buffer>,
 }
 
-/// So viele Prompt-Token werden am Stück eingelesen, bevor gefragt wird, ob noch jemand wartet: der breiteste
-/// Block des Modells (rund eine Sekunde), damit genau dieselben Blöcke gerechnet werden wie am Stück.
+/// So viele Prompt-Token werden höchstens am Stück eingelesen, bevor gefragt wird, ob noch jemand wartet: ganze
+/// Blöcke des Modells für rund eine Sekunde (`GpuModel::ask_every`), damit dieselben gerechnet werden wie am Stück.
 pub const ASK_EVERY: usize = WIDE as usize;
 
 /// Argmax nach dem Einlesen, dazu die Logits, wenn es nicht zugelassen ist
 type Read = (u32, Option<Vec<f32>>);
 
-/// `from..to` in Stücken von höchstens [`ASK_EVERY`]
-fn pieces(from: usize, to: usize) -> impl Iterator<Item = (usize, usize)> {
+/// `from..to` in Stücken von höchstens `most`
+fn pieces(from: usize, to: usize, most: usize) -> impl Iterator<Item = (usize, usize)> {
     (from..to)
-        .step_by(ASK_EVERY)
-        .map(move |a| (a, (a + ASK_EVERY).min(to)))
+        .step_by(most)
+        .map(move |a| (a, (a + most).min(to)))
 }
 
-/// `feed` für jedes Stück von `from..to`, solange vor jedem noch jemand wartet; das Ergebnis des
+/// `feed` für jedes Stück von `from..to` (höchstens `most`), solange vor jedem noch jemand wartet; das Ergebnis des
 /// letzten (`none`: es gab keins), `None`: niemand wartet mehr, das Stück davor war das letzte
 fn in_pieces<T, E>(
-    (from, to): (usize, usize),
+    (from, to, most): (usize, usize, usize),
     none: T,
     wanted: &mut dyn FnMut() -> bool,
     mut feed: impl FnMut(usize, usize) -> Result<T, E>,
 ) -> Result<Option<T>, E> {
     let mut last = none;
-    for (a, b) in pieces(from, to) {
+    for (a, b) in pieces(from, to, most) {
         if !wanted() {
             return Ok(None);
         }
@@ -339,9 +339,8 @@ impl<'a> Session<'a> {
         Ok(0)
     }
 
-    /// prompt[from..to] einspeisen; liefert das Argmax nach dem letzten Prompt-Token (wenn `to` das Ende ist)
-    /// und die Logits dazu, wenn `keep` das Argmax nicht annimmt. In Stücken von [`ASK_EVERY`] Token; will
-    /// davor niemand mehr die Antwort, endet es dort mit `None`. `seq` ist immer, was eingespeist ist.
+    /// prompt[from..to] in Stücken einspeisen; liefert das Argmax am Ende des Prompts und die Logits dazu, wenn `keep`
+    /// es nicht annimmt, und `None`, wenn vor einem Stück niemand mehr wartet. `seq` ist, was eingespeist ist.
     fn prefill(
         &mut self,
         prompt: &[u32],
@@ -349,7 +348,8 @@ impl<'a> Session<'a> {
         keep: &dyn Fn(u32) -> bool,
         wanted: &mut dyn FnMut() -> bool,
     ) -> VkResult<Option<Read>> {
-        in_pieces((from, to), (0, None), wanted, |a, b| {
+        let span = (from, to, self.m.ask_every());
+        in_pieces(span, (0, None), wanted, |a, b| {
             let read = self.prefill_piece(prompt, (a, b), keep)?;
             self.seq.truncate(a);
             self.seq.extend_from_slice(&prompt[a..b]);

@@ -142,6 +142,11 @@ impl GpuModel<'_> {
         widths.into_iter().map(take).collect()
     }
 
+    /// So viele Prompt-Token am Stück rechnen höchstens rund eine Sekunde: ein breiter Block oder vier zu [`MAXN`]
+    pub(crate) fn ask_every(&self) -> usize {
+        self.shape.cols.max(4 * MAXN) as usize
+    }
+
     /// Höchste Blockbreite, wenn der Prompt auch durch die Schicht `extra` (MTP-Block) geht
     pub(crate) fn cols_with(&self, extra: &LayerW) -> u32 {
         match fits(extra) {
