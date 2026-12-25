@@ -15,7 +15,7 @@ Datum; die Stufen erklärt [ENTWICKLUNG.md](ENTWICKLUNG.md). Ein Beleg gilt für
 | Kern | 6 | viele Prüfungen; mehrere schwere Fehler erst vom 23. bis 25.12.2026 gefunden und behoben |
 | Hardware und Treiber | 5 | ein Gerätetyp |
 | Installation, Update, Wiederherstellung | 7 | am Gerät zweimal vollständig bestanden |
-| Sicherheit | 6 | keine Prüfung von außen; die eigene Arbeit fand am 24. und 25.12.2026 noch 130 Fehler, 35 davon hoch |
+| Sicherheit | 6 | keine Prüfung von außen; die eigene Arbeit fand am 24. und 25.12.2026 noch 131 Fehler, 35 davon hoch |
 | Startkette und Schlüssel | 7 | Offline-Wurzel; am Gerät mit Prüfschlüssel |
 | Datensicherheit | 7 | 60 Stromausfälle ohne Verlust in QEMU |
 | Stabilität | 4 | 72 Stunden und Nachtläufe fehlen |
@@ -80,7 +80,7 @@ Person. Es ersetzt den Lauf am Gerät nicht.
 | Windows-Programme | QEMU, 25.12.2026: Notepad++, 7-Zip und Wines Editor mit Fenster, Tippen, Größe ändern | mit dem Gerätepaket ließ sich Notepad++ einbauen, endete aber beim Start; Klärung und Gerät offen (2.19) |
 | Android-Programme | Gerätepaket: eine eigene Prüf-App mit der echten Laufzeit aus dem Store, mit Fenster, vier Rechtefragen und Mitteilung | fremde Android-Apps ungeprüft, Start dauert rund 25 s, Gerät offen (3.1, 2.23) |
 | Helfer | Gerät, 24.12.2026: antwortet, liest Dokumente mit Quelle, merkt sich Apps | eine Tabelle ändern scheiterte am Gerät; die Behebung ist in QEMU/KVM mit einem kleinen Modell geprüft (5.9) |
-| Verbund | Gerätepaket, zwei Installationen: koppeln, Neustart, Dateien, freigegebene Ordner, Zwischenablage, Weitermachen, Anruf und Videoanruf | nie zwischen zwei echten Geräten (6.2); Aufheben der Kopplung dort noch nicht bestanden (6.3d), Echo im Raum ungeprüft (6.8) |
+| Verbund | Gerätepaket, zwei Installationen: koppeln und aufheben, Neustart, Dateien, freigegebene Ordner, Zwischenablage, Weitermachen, Anruf und Videoanruf | nie zwischen zwei echten Geräten (6.2); Echo im Raum ungeprüft (6.8) |
 | IPv6 | QEMU, 25.12.2026 | ausgeliefert ausgeschaltet, bis der Gerätelauf da ist (3.18) |
 | VPN mit WireGuard und Sperre, IPv6 im Tunnel; Anmeldung am Kabel (802.1X) | QEMU, 25.12.2026 | Gerät offen (8.5) |
 | Internet teilen über Kabel | QEMU, 25.12.2026 | ein echter Gast fehlt (8.1) |

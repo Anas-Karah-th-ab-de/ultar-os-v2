@@ -9,6 +9,8 @@
 //   - statfs: of the disk the file lies on now,
 //   - /proc/self/fd/N: a directory leads on (`/proc/self/fd/N/name`), stat and lstat, the name after a rename,
 //   - rename of a folder with what is in it: names, modes, times, links and listening sockets go along,
+//   - renameat2: "only if nothing is there" replaces nothing; what it cannot do it refuses,
+//   - syncfs: of the file system of a descriptor, which must be one,
 //   - getdents64: the kind of every entry; rewinddir reads again,
 //   - storing and renaming at once leaves one file.
 #define _GNU_SOURCE
@@ -416,6 +418,23 @@ static void folder_moves(int memory) {
     unlink("voll/x"), rmdir("voll"), unlink("alten");
 }
 
+// a rename that may not replace anything (renameat2, RENAME_NOREPLACE), and wishes nobody here can fulfil
+static void replaces_nothing(void) {
+    close(made("meins", "neu", 3)), close(made("deins", "alt", 3)), mkdir("fach", 0755);
+    int l = symlink("nirgends", "zeiger") == 0;
+    const char *taken[] = {"deins", "fach", "zeiger"};
+    int kept = 1;
+    for (int i = 0; i < 2 + l; i++) kept = kept && renameat2(AT_FDCWD, "meins", AT_FDCWD, taken[i], RENAME_NOREPLACE) == -1 && errno == EEXIST;
+    check(kept && is("deins", "alt", 3, 3) && is("meins", "neu", 3, 3), "renameat2 that may replace nothing: EEXIST, both files stay");
+    check(renameat2(AT_FDCWD, "fehlt", AT_FDCWD, "deins", RENAME_NOREPLACE) == -1 && errno == ENOENT, "a name that is not there: ENOENT");
+    int r = renameat2(AT_FDCWD, "meins", AT_FDCWD, "deins", 1 << 5) == -1 && errno == EINVAL;
+    check(r && is("deins", "alt", 3, 3), "a wish it does not know: EINVAL, nothing is replaced");
+    check(renameat2(AT_FDCWD, "meins", AT_FDCWD, "frei", RENAME_NOREPLACE) == 0 && gone("meins") && is("frei", "neu", 3, 3), "to a name that is free: moved");
+    int dir = open(".", O_RDONLY | O_DIRECTORY);
+    check(syncfs(dir) == 0 && close(dir) == 0 && syncfs(dir) == -1 && errno == EBADF, "syncfs of a folder; of no descriptor: EBADF");
+    unlink("frei"), unlink("deins"), unlink("zeiger"), rmdir("fach");
+}
+
 static volatile int storing;
 static void *store(void *arg) {
     int fd = *(int *)arg;
@@ -462,5 +481,6 @@ void files(const char *dir) {
     through_proc(dir);
     kinds();
     folder_moves(!strncmp(dir, "/tmp", 4));
+    replaces_nothing();
     at_once();
 }
