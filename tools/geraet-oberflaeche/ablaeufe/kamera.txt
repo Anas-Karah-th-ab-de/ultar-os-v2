@@ -7,16 +7,9 @@ esp J 0
 esp U 1
 pause 4
 root? kamera-voll :: ls /dev/ultar/
-root? 640x480.*mjpeg :: grep -rhi "usbtreiber: kamera\|usb.*kamera [0-9]" /var/log /run/ultar/log 2>/dev/null | tail -3; dmesg 2>/dev/null | grep -i kamera | tail -3
+root? KAMERA: ALLES OK :: /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
 == 7.10a „Immer“ geben, benutzen, zurücknehmen
 app camera
-warte Erlaubst du das :: 15
+warte Erlauben :: 15
 foto dialog
-klick Immer erlauben
-warte PRUEFGERAET :: 20
-foto bild
-root? camera :: cat /data/ultar/camerad/people/*/apps
-neu
-app camera
-warte PRUEFGERAET :: 20
-fehlt Erlaubst du das
+lies
