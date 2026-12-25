@@ -350,11 +350,32 @@ impl Desk {
     }
 }
 
+/// Reads all of `b` before `end`.
+fn read_by(s: &mut TcpStream, mut b: &mut [u8], end: Instant) -> std::io::Result<()> {
+    while !b.is_empty() {
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        s.set_read_timeout(Some(left))?;
+        match s.read(b) {
+            Ok(0) => return Err(std::io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => b = &mut b[n..],
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+/// The next message: it has [`LAST`] as a whole, so that nobody keeps a place with a byte now and
+/// then.
 fn read_message(s: &mut TcpStream) -> std::io::Result<Vec<u8>> {
+    let end = Instant::now() + LAST;
     let mut len = [0; 2];
-    s.read_exact(&mut len)?;
+    read_by(s, &mut len, end)?;
     let mut m = vec![0; usize::from(u16::from_be_bytes(len))];
-    s.read_exact(&mut m)?;
+    read_by(s, &mut m, end)?;
     Ok(m)
 }
 
@@ -367,7 +388,6 @@ fn write_message(s: &mut TcpStream, m: &[u8]) -> std::io::Result<()> {
 /// Up to sixteen questions of one connection.
 fn serve(mut client: TcpStream, plan: &Plan, uid: Option<u32>) -> std::io::Result<()> {
     client.set_nonblocking(false)?;
-    client.set_read_timeout(Some(LAST))?;
     client.set_write_timeout(Some(LAST))?;
     for _ in 0..16 {
         let m = read_message(&mut client)?;
@@ -390,7 +410,6 @@ fn over_tcp(
     q: &Question,
 ) -> Option<Vec<u8>> {
     let mut s = connect(server, from).ok()?;
-    s.set_read_timeout(Some(LAST)).ok()?;
     s.set_write_timeout(Some(LAST)).ok()?;
     let id = number()?;
     let mut ask = m.to_vec();
