@@ -19,6 +19,8 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 /// Pages waiting for the other cores' flush at most; beyond it the flush is done on the spot.
 const LATE_MAX: usize = 4096;
+/// Rounds [`AddrSpace::rights_gone`] asks the other cores (each waits some milliseconds at most).
+const ASKED: usize = 100;
 /// Pages given up because no core could be asked and nothing could remember them (`lost`).
 static LOST: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
@@ -74,11 +76,11 @@ impl AddrSpace {
         }
     }
 
-    /// Frees the own page `pa` that just left the page table – at once when only one task runs
-    /// here, else after the other cores flushed.
+    /// Gives the own page `pa` back that just left the page table – at once when only one task runs
+    /// here, else after the other cores flushed. (Freed with the last address space that maps it, `cow.rs`.)
     pub(super) fn retire(&self, pa: u64) {
         if !self.smp.multi.load(Ordering::Relaxed) {
-            crate::mem::free_page(pa);
+            crate::mem::release_page(pa);
             return;
         }
         self.smp.stale.store(true, Ordering::Relaxed);
@@ -94,10 +96,18 @@ impl AddrSpace {
         // no memory to remember the page: the other cores flush now. A page a core may still
         // reach is never handed out again – better lost than shared with a stranger.
         if crate::apic::flush_tlb_others() {
-            crate::mem::free_page(pa);
+            crate::mem::release_page(pa);
         } else {
             LOST.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    /// Pages of this address space just lost the right to be written (`cow.rs`, `fork`): no core holds a
+    /// translation with that right any more when this returns `true`. A core that does not answer is asked
+    /// again (a virtual processor can stand still for a while); `false`: one did not for [`ASKED`] rounds.
+    pub(super) fn rights_gone(&self) -> bool {
+        super::flush_all();
+        !self.is_multi() || (0..ASKED).any(|_| crate::apic::flush_tlb_others())
     }
 
     /// Lets the other cores drop what they cached of this address space, then frees the pages that
@@ -113,7 +123,7 @@ impl AddrSpace {
         }
         let pages = core::mem::take(&mut *self.smp.late.lock());
         for pa in pages.iter() {
-            crate::mem::free_page(*pa);
+            crate::mem::release_page(*pa);
         }
         crate::heap::kernel(|| drop(pages));
     }
@@ -121,7 +131,7 @@ impl AddrSpace {
     /// The address space ends: nobody runs in it any more, the waiting pages go.
     pub(super) fn free_late(&mut self) {
         for pa in core::mem::take(self.smp.late.get_mut()) {
-            crate::mem::free_page(pa);
+            crate::mem::release_page(pa);
         }
     }
 }

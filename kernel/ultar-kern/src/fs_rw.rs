@@ -9,7 +9,7 @@
 //! pulled out elsewhere) is repaired first. A file larger than the memory it may take is written
 //! piece by piece (`fs_piece.rs`), a large one read page by page (`bigfile.rs`).
 
-use super::{rd, DirEnt, Kind, Node};
+use super::{rd, Node};
 use crate::driver::BLOCK;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -139,22 +139,26 @@ impl Rw {
         Some((e.1, e.2))
     }
 
-    /// The node at `rel` (a folder's entries, or a file read whole).
-    pub fn open(&self, rel: &str) -> Option<Node> {
+    /// The node at `rel` (a folder's entries, or a file read whole); `Err`: the size of a file that is read piece by
+    /// piece (`fs_long.rs`).
+    pub fn open(&self, rel: &str) -> Option<Result<Node, u64>> {
         let (dir, size) = self.lookup(rel)?;
         if dir {
             let list = self.list(rel.trim_matches('/'))?;
-            return Some(Node::Dir(list.into_iter().map(|e| DirEnt { name: e.0, kind: Kind::of(e.1), size: e.2 }).collect()));
+            return Some(Ok(super::folder(list.into_iter())));
         }
         if size > MAX_FILE {
-            return Some(Node::Dev(super::EIO_NODE));
+            return Some(Ok(Node::Dev(super::EIO_NODE)));
+        }
+        if super::fs_long::long(size, super::fs_long::SLOW_PIECE) {
+            return Some(Err(size));
         }
         let mut p = self.part();
         let data = match &self.vol {
             Vol::Fat(f) => f.read_file(&mut p, rel),
             Vol::Exfat(x) => x.read_file(&mut p, rel),
         };
-        Some(data.map_or(Node::Dev(super::EIO_NODE), |d| Node::File(Arc::new(d))))
+        Some(Ok(data.map_or(Node::Dev(super::EIO_NODE), |d| Node::File(Arc::new(d)))))
     }
 
     /// Reads the file at `rel` from byte `at` on; the bytes read.

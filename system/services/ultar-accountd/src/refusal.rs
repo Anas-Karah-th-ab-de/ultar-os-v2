@@ -244,17 +244,16 @@ mod catalogs {
             for k in Key::ALL {
                 assert!(keys.contains(&k.key()), "{lang}: {}", k.key());
             }
-            for a in ACTIONS {
-                assert!(
-                    keys.contains(&format!("accountd.action.{a}").as_str()),
-                    "{lang}: {a}"
-                );
-            }
-            assert_eq!(
-                keys.len(),
-                Key::ALL.len() + ACTIONS.len(),
-                "{lang}: nothing extra"
-            );
+            assert_eq!(keys.len(), Key::ALL.len(), "{lang}: nothing extra");
+        }
+    }
+
+    #[test]
+    fn the_system_dialog_has_the_text_of_every_question() {
+        let ask = ultar_bus::messages::sysdialog::PART;
+        for a in ACTIONS {
+            let key = format!("accountd.action.{a} = ");
+            assert!(ask.ar.contains(&key) && ask.en.contains(&key), "{a}");
         }
     }
 }

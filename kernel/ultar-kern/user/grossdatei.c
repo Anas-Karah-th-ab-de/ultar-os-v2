@@ -14,15 +14,22 @@
 //                             machine is stopped hard, and the file must be what it was before
 //   grossdatei luecken <dir>  writes into the holes of <dir>/luecken (200 MiB with 1 MiB of data, made by
 //                             mke2fs -d), ends with "GROSSDATEI: LUECKEN OK"; verify-luecken: read back
+//   grossdatei neu <dir>      opens the existing file with O_TRUNC and writes a few bytes: it is not read before that
+//                             (refused with ENOMEM until 25.12.2026); ends with "GROSSDATEI: NEU OK"
+//   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
+//                             ended or slowed down for them (OFFEN-PLAN 7.7); ends with "GROSSDATEI: KNAPP OK"
 // Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
 // such a file work (refused before 23.12.2026: ESPIPE, EINVAL, ENOMEM).
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define MB (1 << 20)
@@ -425,8 +432,84 @@ static int do_verify_holes(const char *path) {
   return !ok;
 }
 
+// Memory is short while a large file that was read is still in memory (kernel: groups/reclaim.rs)
+#define GROUP "/sys/fs/cgroup/apps/knapp"
+static int put_in(const char *file, const char *text) {
+  char path[128];
+  snprintf(path, sizeof path, GROUP "/%s", file);
+  int fd = open(path, O_WRONLY), ok = fd >= 0 && write(fd, text, strlen(text)) == (ssize_t)strlen(text);
+  close(fd);
+  return ok;
+}
+// the number after `key` in `path` (key "": the first one)
+static long number_in(const char *path, const char *key) {
+  static char text[16384];
+  int fd = open(path, O_RDONLY);
+  ssize_t n = 0, r;
+  while (fd >= 0 && (r = read(fd, text + n, sizeof text - 1 - n)) > 0) n += r;
+  close(fd);
+  text[n] = 0;
+  char *at = strstr(text, key);
+  return at ? strtol(at + strlen(key), 0, 10) : -1;
+}
+static long ms_now(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+// child in the group: reads `mb` MiB of the file, then uses `more` MiB of its own (0: all that is free but
+// 180 MiB), then reads the file again. Ended by the kernel if the file's pages did not go
+static int tight(const char *path, long mb, long more) {
+  if (!put_in("cgroup.procs", "0")) return 2;
+  int fd = open(path, O_RDONLY);
+  if (fd < 0 || !same(fd, 0, (uint64_t)mb * MB, 0)) return 3;
+  long held = number_in(GROUP "/memory.current", "") / MB;
+  if (!more) more = number_in("/proc/meminfo", "MemFree:") / 1024 - 180;
+  unsigned char *own = mmap(0, more * MB, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  long t0 = ms_now();
+  if (own == MAP_FAILED) return 4;
+  for (long i = 0; i < more * MB; i += 4096) own[i] = 1;
+  long ms = ms_now() - t0;
+  printf("GROSSDATEI: (%ld MiB with %ld MiB of the file read, then %ld MiB more in %ld ms)\n", held, mb, more, ms);
+  int ok = held >= mb && ms < 3000 && same(fd, 0, 16 * (uint64_t)MB, 0);
+  fflush(stdout);
+  return ok ? 0 : 1;
+}
+static int in_group(const char *path, long mb, long more) {
+  int st = -1;
+  fflush(stdout);
+  pid_t c = fork();
+  if (c == 0) _exit(tight(path, mb, more));
+  if (c < 0 || waitpid(c, &st, 0) != c) return 0;
+  if (st) printf("GROSSDATEI: (the child ended with status %#x)\n", st);
+  return st == 0;
+}
+static int do_tight(const char *path) {
+  long before = number_in("/proc/ultar/gruppen", "zurueckgeholt ");
+  int ok = line(mkdir(GROUP, 0755) == 0 && put_in("memory.max", "96M"), "a group of 96 MiB");
+  ok = line(in_group(path, 40, 80), "the pages of a file that was read go before its reader is ended at memory.max") && ok;
+  ok = line(number_in(GROUP "/memory.events", "oom_kill ") == 0, "nobody was ended") && ok;
+  ok = line(put_in("memory.max", "max") && put_in("memory.high", "96M") && in_group(path, 40, 80), "they go before it is slowed down at memory.high") && ok;
+  ok = line(put_in("memory.high", "max") && in_group(path, 200, 0), "they go when the whole machine is short") && ok;
+  long back = number_in("/proc/ultar/gruppen", "zurueckgeholt ") - before;
+  printf("GROSSDATEI: (%ld MiB taken back)\n", back / MB);
+  ok = line(back >= 60 * (long)MB && number_in(GROUP "/memory.current", "") == 0 && rmdir(GROUP) == 0, "counted, and nothing stays charged") && ok;
+  if (ok) printf("GROSSDATEI: KNAPP OK\n");
+  return !ok;
+}
+
+static int do_anew(const char *path) {
+  int ok = line(size_of(-1, path) > BASE, "a file larger than memory may hold is there");
+  int fd = open(path, O_WRONLY | O_TRUNC);
+  ok = line(fd >= 0 && size_of(fd, 0) == 0, "opened with O_TRUNC it is empty") && ok;
+  if (fd < 0) return printf("GROSSDATEI: FEHLER open with O_TRUNC: %s\n", strerror(errno)), 1;
+  ok = line(write(fd, "kurz", 4) == 4 && close(fd) == 0 && size_of(-1, path) == 4, "and holds what is written then") && ok;
+  if (ok) printf("GROSSDATEI: NEU OK\n");
+  return !ok;
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|neu <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
   if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
@@ -436,6 +519,8 @@ int main(int argc, char **argv) {
     return argv[1][0] == 'v' ? do_verify_holes(path) : do_holes(path);
   }
   if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
+  if (strcmp(argv[1], "knapp") == 0) return do_tight(path);
+  if (strcmp(argv[1], "neu") == 0) return do_anew(path);
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
   if (strcmp(argv[1], "sync") == 0) return do_sync(path);

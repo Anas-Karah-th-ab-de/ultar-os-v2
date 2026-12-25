@@ -2,6 +2,8 @@
 //! removable drive's FAT or exFAT the volume's own (`ultar_fatw` `grow.rs`, by number). One set of
 //! functions for both, by the number of the mount.
 
+use super::fs_long::{pieces, SLOW_PIECE};
+use super::fs_turns::PIECE;
 use super::{ext4_target, rw_target, tmpfs, with_ext4, with_rw};
 use crate::ext4::Spool;
 use alloc::string::String;
@@ -61,28 +63,48 @@ pub fn open(i: usize, rel: &str) -> Option<Result<Opened, i64>> {
     Some(Ok(Opened { piece: Piece::Fat(id), base: size, tail: Vec::new(), block: FAT_BLOCK }))
 }
 
-/// The next bytes of the file (whole blocks, except for the last piece).
-pub fn append(i: usize, p: &mut Piece, data: &[u8]) -> bool {
-    match p {
-        Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_append(sp, data)), Some(Ok(()))),
-        Piece::Fat(id) => matches!(with_rw(i, |x| x.grow(*id, data)), Some(Ok(()))),
+impl Piece {
+    /// Bytes moved under one hold of the file systems' lock (`fs_turns.rs`).
+    fn step(&self) -> usize {
+        match self {
+            Piece::Ext4(_) => PIECE,
+            Piece::Fat(_) => SLOW_PIECE,
+        }
     }
+}
+
+/// The next bytes of the file (whole blocks, except for the last piece); how many of them are on their way: all
+/// but those from the first piece on that was refused.
+pub fn append(i: usize, p: &mut Piece, data: &[u8]) -> usize {
+    let mut done = 0;
+    pieces(0, data.len(), p.step(), |_, part| {
+        let end = part.end;
+        let ok = match p {
+            Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_append(sp, &data[part])), Some(Ok(()))),
+            Piece::Fat(id) => matches!(with_rw(i, |x| x.grow(*id, &data[part])), Some(Ok(()))),
+        };
+        if ok {
+            done = end;
+        }
+        ok
+    });
+    done
 }
 
 /// Reads the bytes from `pos` on (all of them inside the file).
 pub fn read(i: usize, p: &Piece, pos: u64, out: &mut [u8]) -> bool {
-    match p {
-        Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_read(sp, pos, out)), Some(Ok(()))),
-        Piece::Fat(id) => with_rw(i, |x| x.grow_read(*id, pos, out)).flatten() == Some(out.len()),
-    }
+    pieces(pos, out.len(), p.step(), |at, part| match p {
+        Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_read(sp, at, &mut out[part])), Some(Ok(()))),
+        Piece::Fat(id) => with_rw(i, |x| x.grow_read(*id, at, &mut out[part.clone()])).flatten() == Some(part.len()),
+    })
 }
 
 /// Overwrites the bytes from `pos` on (all of them inside the file).
 pub fn overwrite(i: usize, p: &mut Piece, pos: u64, data: &[u8]) -> bool {
-    match p {
-        Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_overwrite(sp, pos, data)), Some(Ok(()))),
-        Piece::Fat(id) => matches!(with_rw(i, |x| x.grow_over(*id, pos, data)), Some(Ok(()))),
-    }
+    pieces(pos, data.len(), p.step(), |at, part| match p {
+        Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_overwrite(sp, at, &data[part])), Some(Ok(()))),
+        Piece::Fat(id) => matches!(with_rw(i, |x| x.grow_over(*id, at, &data[part])), Some(Ok(()))),
+    })
 }
 
 /// Cuts a file on a FAT to `len` bytes; `None`: an ext4 (`Ext4::truncate`).

@@ -829,7 +829,11 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         }
     }
     // offene Signale vor der Rückkehr zustellen
-    if let Some(Err(sig)) = with(|p| crate::signal::deliver(p, f)) {
+    let over = |p: &mut Proc| {
+        proc::syscall_done(p);
+        crate::signal::deliver(p, f)
+    };
+    if let Some(Err(sig)) = with(over) {
         proc::exit_current(sig);
     }
 }
@@ -847,8 +851,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
     }
     match crate::svcdev::hci::sys_read(fd, buf, n) {
         Some(crate::svcdev::hci::Io::Val(v)) => return Res::Val(v),
-        // the driver polls: look again in 8 ms or when something happens
-        Some(crate::svcdev::hci::Io::Block) => return Res::Block(Wait::Poll(crate::waitkey::Key::BLUETOOTH.seen(), crate::arch::uptime_ms() + 8)),
+        // a record, a halted endpoint and the controller's end move the key (`gen_xhci::pump_input`, `svcdev/pci/hci.rs`)
+        Some(crate::svcdev::hci::Io::Block(seen)) => return Res::Block(Wait::Poll(seen, 0)),
         None => {}
     }
     if let Some(r) = crate::svcdev::uinput::sys_read(fd) {
@@ -976,6 +980,9 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             }
             Direct::No => {}
         }
+        // (what a queue gives away is gone: the caller's pages for it are made ready first)
+        let space = p.g.space.clone();
+        let ready = |n: usize| space.as_ref().is_some_and(|s| s.ready_to_write(buf, n));
         let Some(d) = p.fd(fd) else { return Src::Err(-EBADF) };
         match &mut d.kind {
             FdKind::Console => Src::Console,
@@ -985,7 +992,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             FdKind::Dir(_) => Src::Err(-EISDIR),
             FdKind::Ns(_) => Src::Err(-EINVAL),
             FdKind::Fb(f) => match at {
-                Some(off) => Src::Data(crate::eingabe::fb_lesen(f.1, off, n)),
+                Some(off) => crate::eingabe::fb_lesen(f.1, off, n).map_or(Src::Err(-ENOMEM), Src::Data),
                 None => Src::Err(-EINVAL),
             },
             FdKind::Eingabe(e) => {
@@ -1015,6 +1022,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     } else {
                         Src::Block(Wait::Net(seen))
                     }
+                } else if !ready(pp.next_read(&b, n)) {
+                    Src::Err(-EFAULT)
                 } else {
                     match pp.take(&mut b, n) {
                         Some(out) => {
@@ -1042,6 +1051,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     } else {
                         Src::Block(Wait::Poll(crate::waitkey::Key::of(c).seen(), 0))
                     }
+                } else if !ready(8) {
+                    Src::Err(-EFAULT)
                 } else {
                     let out = if *sem { 1 } else { *v };
                     *v -= out;
@@ -1061,6 +1072,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     } else {
                         Src::Block(Wait::Poll(crate::waitkey::Key::of(t).seen(), dl))
                     }
+                } else if !ready(8) {
+                    Src::Err(-EFAULT)
                 } else {
                     let n = if iv > 0 { 1 + (now - dl) / iv } else { 1 };
                     st.0 = if iv > 0 { dl + n * iv } else { 0 };
@@ -1087,7 +1100,10 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
         Src::Sock(id) => sock_recv(id, buf, n as u64, 0, 0, 0),
         Src::SigFd(m, nb) => {
             // read before the look: a signal sent right after it still ends the wait
-            let seen = crate::waitkey::Key::SIGNAL.seen();
+            let seen = crate::waitkey::Key::signals(proc::current_group()).seen();
+            if !ready_for(&[(buf, 128)], 128) {
+                return Res::Val(-EFAULT);
+            }
             let sig = take_signal(m);
             if sig == 0 {
                 return if nb { Res::Val(-11) } else { Res::Block(Wait::Poll(seen, 0)) };
@@ -1632,7 +1648,11 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
         let kind = FdKind::Mem(obj, crate::ofile::MemFile::new(Some(file), loc.no_exec));
         return with(|p| p.add_fd(Fd { kind, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF);
     }
-    let kind = match fs::open(&path) {
+    // a file that is emptied is not read before: beyond what memory holds that was refused, and nobody could write a
+    // file of more than 256 MiB anew (`ENOMEM`; G1, 25.12.2026)
+    let emptied = trunc && acc != 0 && matches!(fs::stat(&path), Some((0, _)));
+    let found = if emptied { Some(fs::Node::File(Arc::default())) } else { fs::open(&path) };
+    let kind = match found {
         Some(_) if creat && excl => return -EEXIST,
         Some(fs::Node::Dev(d)) => match d {
             fs::EIO_NODE => return -5,
@@ -2821,6 +2841,9 @@ fn sys_fcntl(fd: u64, cmd: u64, arg: u64) -> i64 {
 }
 
 fn sys_pipe(fds: u64, flags: u64) -> i64 {
+    if !ready_for(&[(fds, 8)], 8) {
+        return -EFAULT;
+    }
     // both ends count as open from the start: a descriptor that cannot be placed is dropped and
     // gives its count back
     let p = Pipe::new();
@@ -3092,16 +3115,11 @@ fn timer_deadline(p: &mut Proc, fds: &[i64]) -> u64 {
         // A sound stream and a camera move with time (their blocking reads look every 4 to 5 ms). Input
         // devices need no look: core 0 asks them at every tick, idle or not (`eingabe::pumpen`,
         // `gen_xhci::pump_input`), and an event moves `waitkey::Key::INPUT_NODES`; the 8-ms look they had
-        // until 24.12.2026 woke the compositor 120 times a second while idle (OFFEN-PLAN 3.10). A Bluetooth
-        // controller behind a driver process needs no look: its bridge moves `waitkey::Key::BLUETOOTH`
-        // with every packet (`svcdev/pci/hci.rs` `wake_readers`); the 8-ms look woke `ultar-btd` about
-        // 125 times a second while idle (HW-13 Teil 2, G1 21.12.2026, OFFEN-PLAN 4.2b).
-        if let Some(Fd { kind: FdKind::Hci(h), .. }) = p.fd(fd as u64) {
-            if h.bridged() {
-                continue;
-            }
-        }
-        if let Some(Fd { kind: FdKind::Hci(_) | FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
+        // until 24.12.2026 woke the compositor 120 times a second while idle (OFFEN-PLAN 3.10). Bluetooth
+        // controllers need none either: the same pump, or the bridge of a driver process, moves
+        // `waitkey::Key::BLUETOOTH` with every packet; the 8-ms look woke `ultar-btd` 135 times a second
+        // while idle (G1 24.12.2026, OFFEN-PLAN 4.2b).
+        if let Some(Fd { kind: FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
             let dl = crate::arch::uptime_ms() + 8;
             if best == 0 || dl < best {
                 best = dl;
@@ -3267,6 +3285,29 @@ fn store_edges(e: &spin::Mutex<Vec<(i32, u32, u64)>>, edges: &[(i32, u32)]) {
     }
 }
 
+type EpollList = Vec<(i32, u32, u64)>;
+
+/// What one wait works with: a copy of the list `e` (up to 65536 entries), its descriptors, and room for what the
+/// edge-triggered entries saw. `None`: no memory for them.
+#[allow(clippy::type_complexity)]
+fn epoll_copy(e: &spin::Mutex<EpollList>) -> Option<(EpollList, Vec<i64>, Vec<(i32, u32)>)> {
+    loop {
+        let n = e.lock().len();
+        let mut list = crate::mem::try_with_capacity(n)?;
+        let mut fds = crate::mem::try_with_capacity(n)?;
+        let l = e.lock();
+        // (another process that shares it may have added to it)
+        if l.len() > n {
+            continue;
+        }
+        list.extend_from_slice(&l);
+        drop(l);
+        fds.extend(list.iter().filter(|x| x.0 != EPOLL_GEN_ENTRY).map(|x| x.0 as i64));
+        let edges = crate::mem::try_with_capacity(list.iter().filter(|x| x.1 & EPOLLET != 0).count())?;
+        return Some((list, fds, edges));
+    }
+}
+
 fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     let e = with(|p| match p.fd(epfd).map(|d| &d.kind) {
         Some(FdKind::Epoll(e)) => Some(e.clone()),
@@ -3279,14 +3320,12 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     let inp = input_ready();
     // (the list's own generation from before the copy: an epoll_ctl right after it ends the wait)
     let own = crate::waitkey::Key::of(&e).seen();
-    let list = e.lock().clone();
-    let fds: Vec<i64> = list.iter().filter(|x| x.0 != EPOLL_GEN_ENTRY).map(|x| x.0 as i64).collect();
+    let Some((list, fds, mut edges)) = epoll_copy(&e) else { return Res::Val(-ENOMEM) };
     // what this wait watches, read before the descriptors are looked at: a change in between wakes the wait at once
     let seen = watch_fds(&fds, Some(own));
     let mut buf = Vec::new();
     let mut n = 0;
     let mut oneshot = Vec::new();
-    let mut edges: Vec<(i32, u32)> = Vec::new();
     let rearm = epoll_rearm(&e, &list, seen.value());
     for &(fd, events, data) in &list {
         if n >= max.min(1024) {
@@ -3330,7 +3369,7 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
 fn watch_fds(fds: &[i64], first: Option<crate::waitkey::Seen>) -> crate::waitkey::Seen {
     use crate::waitkey::{Key, Seen, MAX_WATCH};
     with(|p| {
-        let mut watch = core::mem::take(&mut p.watch);
+        let (mut watch, tgid) = (core::mem::take(&mut p.watch), p.tgid);
         watch.clear();
         // (a descriptor has two keys at most: no push below allocates)
         let whole = fds.len() <= MAX_WATCH / 2 && crate::mem::try_reserve(&mut watch, 2 * fds.len() + 1);
@@ -3338,7 +3377,7 @@ fn watch_fds(fds: &[i64], first: Option<crate::waitkey::Seen>) -> crate::waitkey
             watch.extend(first.map(|f| f.slot()));
             for &fd in fds {
                 match p.fd(fd as u64) {
-                    Some(d) => crate::waitkey::keys_of(&d.kind, |k| watch.push(k.slot())),
+                    Some(d) => crate::waitkey::keys_of(&d.kind, tgid, |k| watch.push(k.slot())),
                     // not open (any more): the wait looks again when this process gets a descriptor
                     None => watch.push(p.fd_table_key().slot()),
                 }
@@ -3676,6 +3715,9 @@ fn sys_socketpair(domain: u64, _typ: u64, sv: u64) -> i64 {
     if domain != 1 {
         return -95;
     }
+    if !ready_for(&[(sv, 8)], 8) {
+        return -EFAULT;
+    }
     // SOCK_DGRAM and SOCK_SEQPACKET keep message boundaries (WebKit's IPC: SEQPACKET pairs)
     let stype = _typ & 0xf;
     let (a, b) = match stype {
@@ -3943,6 +3985,9 @@ const IPV6_V6ONLY: u64 = 26;
 fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> Res {
     // read before the look at the socket: data or an end arriving right after still ends the wait
     let seen = crate::socket::gen(id);
+    if !ready_for(&[(buf, n)], crate::socket::waiting(id)) {
+        return Res::Val(-EFAULT);
+    }
     match crate::socket::recv(id, n.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
             if let (Some((ip, port)), true) = (from, addr != 0) {
@@ -3960,6 +4005,21 @@ fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> R
             }
         }
     }
+}
+
+/// Whether the first `n` bytes of the caller's buffers `iov` can be written, with every page of them in place
+/// and its own (paging/cow.rs): asked before bytes are taken out of a queue – what was taken and could not
+/// be handed over (no memory for the page) was lost.
+pub(crate) fn ready_for(iov: &[(u64, u64)], n: usize) -> bool {
+    let mut left = n;
+    with(|p| {
+        iov.iter().all(|&(b, l)| {
+            let k = left.min(l as usize);
+            left -= k;
+            p.space().ready_to_write(b, k)
+        })
+    })
+    .unwrap_or(false)
 }
 
 fn sys_sendto(fd: u64, buf: u64, len: u64, flags: u64, addr: u64, alen: u64) -> Res {
@@ -4199,20 +4259,15 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
         }
         return r;
     };
-    let total: u64 = v.iter().map(|x| x.1).sum();
+    let total = v.iter().fold(0u64, |a, x| a.saturating_add(x.1));
     // read before the look at the socket (as in `sock_recv`)
     let seen = crate::socket::gen(id);
+    if !ready_for(&v, crate::socket::waiting(id)) {
+        return Res::Val(-EFAULT);
+    }
     match crate::socket::recv(id, total.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
-            let mut off = 0usize;
-            for (b, l) in v {
-                if off >= d.len() {
-                    break;
-                }
-                let k = (l as usize).min(d.len() - off);
-                put(b, &d[off..off + k]);
-                off += k;
-            }
+            with(|p| crate::scm::scatter(p, &v, &d));
             if let (Some((ip, port)), true) = (from, name != 0) {
                 put_addr(id, name, m + 8, ip, port);
             }
@@ -4858,6 +4913,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             io_done: 0,
             watch: Vec::new(),
             blocked_at: 0,
+            looks: (0, false),
             ready_at: crate::arch::rdtsc(),
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)
@@ -4884,10 +4940,10 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
     {
         // the namespace's pid 1 may have ended meanwhile: checked under the same lock that ends it
         let mut ps = PROCS.lock();
-        if child.link.ns().is_dead() {
+        if child.link.ns().is_dead() || !crate::heap::kernel(|| crate::mem::try_reserve(&mut ps, 1)) {
             return -ENOMEM;
         }
-        crate::heap::kernel(|| ps.push(child));
+        ps.push(child);
     }
     if flags & VFORK != 0 {
         proc::vfork_started(pid, with(|p| p.tgid).unwrap_or(0));
@@ -4898,9 +4954,15 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
 
 fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64) -> Res {
     let cmd = op & 0x7f;
-    let Some(pa) = with(|p| p.space().translate(addr).map(|x| x.0)).flatten() else { return Res::Val(-EFAULT) };
+    // (as Linux; a word across the end of its page would be read from the frame behind it, whoever has that)
+    if addr & 3 != 0 {
+        return Res::Val(-EINVAL);
+    }
+    let Some((key, pa)) = with(|p| p.space().futex(addr)).flatten() else { return Res::Val(-EFAULT) };
     match cmd {
         0 | 9 => {
+            // before the look at the word (`proc::switch_out`)
+            let seen = proc::futex_wakes(key);
             // SAFETY: `pa` is the caller's own mapped page holding the futex word (translate above), aligned u32.
             let cur = unsafe { core::ptr::read_volatile(pa as *const u32) };
             if cur != val as u32 {
@@ -4923,14 +4985,14 @@ fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64) -> Res {
             } else {
                 0
             };
-            Res::BlockWith(Wait::Futex(pa, deadline), 0)
+            Res::BlockWith(Wait::Futex(key, deadline, seen), 0)
         }
-        1 | 10 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), pa, val.max(1)) as i64),
+        1 | 10 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
         3 | 4 => {
             // REQUEUE: alle wecken (einfach und korrekt, nur weniger effizient)
-            Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), pa, u64::MAX) as i64)
+            Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, u64::MAX) as i64)
         }
-        5 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), pa, val.max(1)) as i64),
+        5 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
         _ => Res::Val(-ENOSYS),
     }
 }
@@ -5009,10 +5071,10 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
     // descriptors closed on exec leave after the process table is released (as in `sys_dup`)
     let closed: Vec<Fd> = with(|p| {
         p.g.auxv = img.auxv.clone();
-        p.g.space = Some(Arc::new(img.space));
-        p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
         // RLIMIT_STACK as it stands now sets the stack's room for this program (OFFEN-PLAN 7.15)
         let stack_room = crate::rlimit::regel::stapel_raum(p.g.rlim.weich(crate::rlimit::STACK));
+        p.g.space = Some(Arc::new(img.space.with_stack(img.stack_top, stack_room)));
+        p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
         p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room };
         p.fs_base = 0;
         p.gs_base = 0;
@@ -5093,6 +5155,10 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
     } else {
         pid
     };
+    // (a child taken whose status could not be handed over would have ended for nobody)
+    if status != 0 && !ready_for(&[(status, 4)], 4) {
+        return Res::Val(-EFAULT);
+    }
     let mut ps = proc::PROCS.lock();
     let mine = |c: &&alloc::boxed::Box<Proc>| c.pid == c.tgid && c.ppid == me && (pid <= 0 || c.pid == pid as u64);
     if !ps.iter().any(|c| mine(&c)) {

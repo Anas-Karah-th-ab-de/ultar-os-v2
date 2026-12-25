@@ -379,7 +379,9 @@ fn a_failed_step_says_why_and_is_tried_again_when_asked_to() {
     let mark = dir.join("mark").display().to_string();
     let lines = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
     // fails the first time, then goes through
-    let args = format!("args = [\"-c\", \"[ -e {mark} ] || {{ : > {mark}; echo no-luck >&2; exit 1; }}\"]");
+    let args = format!(
+        "args = [\"-c\", \"[ -e {mark} ] || {{ : > {mark}; echo no-luck >&2; exit 1; }}\"]"
+    );
     let mut sup = supervisor(
         &dir,
         vec![spec(

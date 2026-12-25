@@ -26,6 +26,8 @@
 # before every 32-MiB piece and writing fell from 1.3 GB/s to 80 MB/s (device report HW-5f70e717 I3).
 # Steps 11 and 12: a file with holes (200 MiB, 1 MiB of data) is written into its holes, through a mapping and
 # across its end; after a hard stop it is that, e2fsck is clean and only what was written takes room.
+# Step 16 (run after 2): the pages of the file that was read go before a program is ended at `memory.max`,
+# slowed down at `memory.high`, or refused memory because the whole machine is short (OFFEN-PLAN 7.7).
 # Steps 13 to 15: the same on an ext3, whose files have no extents (3.9): written, read back, grown, holes
 # written, e2fsck clean after every hard stop. Before 24.12.2026 a file written there got extents – damage to
 # e2fsck, which clears such a file –, nothing new could be made, and opening a large one for writing was EFBIG.
@@ -60,6 +62,7 @@ step 0 "/bin/grossdatei names /tmp" "GROSSDATEI: NAMEN OK" "names in memory"
 step 0b "/bin/fdtest datei /data" "FDTEST: ALLES OK" "files behind descriptors, mappings and locks"
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
+step 16 "/bin/grossdatei knapp /data" "GROSSDATEI: KNAPP OK" "its pages go when memory is short"
 step 3 "/bin/grossdatei append /data" "GROSSDATEI: ANGEHAENGT" "read and append to the existing file"
 step 4 "/bin/grossdatei verify-append /data" "GROSSDATEI: ALLES OK" "verify the grown file after the hard stop"
 from_disk
@@ -82,8 +85,9 @@ debugfs -R "stat /gross" "$D" 2>/dev/null | grep -q "Size: $SYNCED" || { echo "F
 e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after fsync and the hard stop"; tail -12 "$LOGS/fsck"; fail=1; }
 step 9 "/bin/grossdatei verify-sync /data" "GROSSDATEI: ALLES OK" "the file fsync stored, read back after the hard stop"
 # 10: a large file removed or replaced while it is read stays what the reader opened: its blocks go to nobody
-# else before (before 23.12.2026 the reader saw what the next file had written into them)
-step 10 "/bin/busybox sh -c 'rm /data/gross; /bin/grossdatei held /data'" "GROSSDATEI: GEHALTEN OK" "read while it is removed or replaced"
+# else before (before 23.12.2026 the reader saw what the next file had written into them). And before it goes it
+# is opened with O_TRUNC, which must not read it
+step 10 "/bin/busybox sh -c '/bin/grossdatei neu /data && rm /data/gross && /bin/grossdatei held /data'" "GROSSDATEI: GEHALTEN OK" "emptied by O_TRUNC, read while it is removed or replaced"
 from_disk
 e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after files removed while they were read"; tail -12 "$LOGS/fsck"; fail=1; }
 # 7: many groups - the search for free blocks does not walk over the file's own full groups again

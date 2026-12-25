@@ -100,6 +100,9 @@ pub enum BusError {
     /// The subscription lost this many events because its buffer was full
     /// or because the broker dropped the connection as too slow.
     Lagged(u64),
+    /// The kept value of this topic ended with the connection that had sent it
+    /// ([`crate::Topic::WITH_SENDER`]).
+    SenderGone(String),
     /// The peer could not be mapped to an identity.
     AuthFailed,
     /// The socket path is already served by a live broker.
@@ -138,6 +141,7 @@ impl fmt::Display for BusError {
             Self::InvalidName => f.write_str("invalid bus name"),
             Self::Encode => f.write_str("message could not be encoded"),
             Self::Lagged(lost) => write!(f, "subscription lagged, {lost} event(s) lost"),
+            Self::SenderGone(topic) => write!(f, "the sender of {topic} is gone"),
             Self::AuthFailed => f.write_str("peer could not be authenticated"),
             Self::AddressInUse => f.write_str("bus socket already in use"),
             Self::TooManyDescriptors => f.write_str("too many descriptors for one bus message"),

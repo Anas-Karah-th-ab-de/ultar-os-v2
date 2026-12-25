@@ -31,6 +31,13 @@ pub use fs_sync::{journal_poll, settle_all, sync_all, sync_path};
 mod fs_ntfs;
 #[path = "fs_rw.rs"]
 pub mod fs_rw;
+#[path = "fs_turns.rs"]
+mod fs_turns;
+use fs_turns::Turns;
+#[path = "fs_long.rs"]
+mod fs_long;
+pub(crate) use fs_long::give_way;
+use fs_long::Long;
 
 /// What an entry of a directory is, as `d_type` of `getdents64` says it (the type bits of its mode, `mode >> 12`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -108,7 +115,7 @@ enum Mnt {
 }
 
 /// Einhängepunkte: (Pfad, Dateisystem) – längster passender Pfad gewinnt
-static MOUNTS: Mutex<Vec<(String, Mnt)>> = Mutex::new(Vec::new());
+static MOUNTS: Turns<Vec<(String, Mnt)>> = Turns::new(Vec::new());
 /// Programme, die `busybox` mitbringt (für /bin/<name> ohne eigene Datei)
 static APPLETS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// RAM-Schicht: Pfad → Inhalt; Verzeichnisse als Schlüssel mit abschließendem '/'
@@ -749,54 +756,67 @@ fn ext4_kind(x: &crate::ext4::Ext4, ino: u64, t: u8) -> Kind {
     }
 }
 
-fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
-    match m {
+fn folder(entries: impl Iterator<Item = (String, bool, u64)>) -> Node {
+    Node::Dir(entries.map(|e| DirEnt { name: e.0, kind: Kind::of(e.1), size: e.2 }).collect())
+}
+
+/// The node at `rel` on `m`, or (`Err`) a file that is too long to be read while the file systems are held.
+fn mnt_open(m: &Mnt, rel: &str) -> Option<Result<Node, Long>> {
+    let file = |d: Vec<u8>| Node::File(Arc::new(d));
+    let slow = |size: u64| fs_long::long(size, fs_long::SLOW_PIECE);
+    Some(Ok(match m {
+        Mnt::Gone => return None,
+        Mnt::Ext4(x, _) => return ext4_open(x, rel),
+        Mnt::Rw(x) => return Some(x.open(rel)?.map_err(Long::Rw)),
         Mnt::Fat(f) => match f.lookup(rel)? {
             // refused memory or a cluster that cannot be read: an I/O error (ENOMEM in a system call
             // that was refused memory), never an empty or shortened file
-            (false, size, c) => Some(f.chain(c, size).map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d)))),
-            (true, _, c) => Some(Node::Dir(f.list(c).into_iter().map(|e| DirEnt { name: e.0, kind: Kind::of(e.1), size: e.2 }).collect())),
+            (false, size, c) => f.chain(c, size).map_or(Node::Dev(EIO_NODE), file),
+            (true, _, c) => folder(f.list(c).into_iter().map(|e| (e.0, e.1, e.2))),
         },
         Mnt::Exfat(x) => match x.lookup(rel)? {
-            (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
-            (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, kind: Kind::of(e.1), size: e.2 }).collect())),
+            (false, size) if slow(size) => return Some(Err(Long::Foreign(size))),
+            (false, _) => file(x.read(rel)?),
+            (true, _) => folder(x.list(rel)?.into_iter().map(|e| (e.0, e.1, e.2))),
         },
-        Mnt::Gone => None,
-        Mnt::Rw(x) => x.open(rel),
         Mnt::Ntfs(x) => match x.lookup(rel)? {
-            (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
-            (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, kind: Kind::of(e.1), size: e.2 }).collect())),
+            (false, size) if slow(size) => return Some(Err(Long::Foreign(size))),
+            (false, _) => file(x.read(rel)?),
+            (true, _) => folder(x.list(rel)?.into_iter().map(|e| (e.0, e.1, e.2))),
         },
-        Mnt::Ext4(x, _) => {
-            // a name that was not found because a directory or an inode could not be read (a disk
-            // whose driver process is gone, a failing disk) is an I/O error, not a missing file
-            let refused = crate::ext4::read_errors(x.disk);
-            let Some((_, ino)) = x.lookup(rel) else {
-                return (crate::ext4::read_errors(x.disk) != refused).then_some(Node::Dev(EIO_NODE));
-            };
-            if ino.is_dir() {
-                Some(Node::Dir(
-                    x.list(&ino)
-                        .into_iter()
-                        .map(|(name, ino, t)| DirEnt { name, kind: ext4_kind(x, ino, t), size: 0 })
-                        .collect(),
-                ))
-            } else {
-                // a block that could not be read (a verified block that does not match its hash
-                // included, verity.rs) makes the file an I/O error instead of zeros; so does a file too
-                // large to be held here that `bigfile.rs` could not take (it was cut at 2 GiB before)
-                let whole = (ino.size <= 1 << 31).then(|| x.read_res(&ino, 1 << 31)).flatten();
-                Some(whole.map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d))))
-            }
+    }))
+}
+
+fn ext4_open(x: &crate::ext4::Ext4, rel: &str) -> Option<Result<Node, Long>> {
+    // a name that was not found because a directory or an inode could not be read (a disk
+    // whose driver process is gone, a failing disk) is an I/O error, not a missing file
+    let refused = crate::ext4::read_errors(x.disk);
+    let Some((_, ino)) = x.lookup(rel) else {
+        return (crate::ext4::read_errors(x.disk) != refused).then_some(Ok(Node::Dev(EIO_NODE)));
+    };
+    if ino.is_dir() {
+        let entries = x.list(&ino).into_iter().map(|(name, ino, t)| DirEnt { name, kind: ext4_kind(x, ino, t), size: 0 });
+        return Some(Ok(Node::Dir(entries.collect())));
+    }
+    if fs_long::long(ino.size, fs_turns::PIECE) && ino.size <= 1 << 31 {
+        if let Some(l) = x.layout_of(&ino) {
+            return Some(Err(Long::Ext4(l)));
         }
     }
+    // a block that could not be read (a verified block that does not match its hash
+    // included, verity.rs) makes the file an I/O error instead of zeros; so does a file too
+    // large to be held here that `bigfile.rs` could not take (it was cut at 2 GiB before)
+    let whole = (ino.size <= 1 << 31).then(|| x.read_res(&ino, 1 << 31)).flatten();
+    Some(Ok(whole.map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d)))))
 }
 
 fn fs_open(path: &str) -> Option<Node> {
     let m = MOUNTS.lock();
-    let best = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
+    let (i, best) = m.iter().enumerate().filter(|(_, (p, _))| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(_, (p, _))| p.len())?;
     let rel = &path[best.0.len().min(path.len())..];
-    mnt_open(&best.1, rel)
+    let found = mnt_open(&best.1, rel)?;
+    drop(m);
+    Some(found.unwrap_or_else(|long| long.read(i, rel)))
 }
 
 /// `/dev/ultar`: `part` and the raw A/B partition nodes; in installer mode `medium` and
@@ -1007,15 +1027,17 @@ pub fn developer_dir_sealed() -> bool {
     crate::perm::of(DEVELOPER_DIR).is_some_and(|a| a.mode & crate::perm::S_IFMT == crate::perm::S_IFDIR && a.uid == DEVELOPER_OWNER && a.mode & 0o077 == 0)
 }
 
-/// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): `pkg` on the
-/// data partition; with developer access on, also `pkg` of another mounted disk (a build machine's).
+/// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): the ones of the
+/// checked system image, then `pkg` on the data partition; with developer access on, first `pkg` on the data
+/// partition and of another mounted disk (a build machine's).
 pub fn packages() {
-    let developer = developer();
-    let mut places = alloc::vec![String::from("/data/pkg")];
-    if developer {
+    let mut places = alloc::vec::Vec::new();
+    if developer() {
+        places.push(String::from("/data/pkg"));
         let media = MOUNTS.lock().iter().filter(|(p, _)| p.starts_with("/media/")).map(|(p, _)| alloc::format!("{p}/pkg")).collect::<Vec<_>>();
         places.extend(media);
     }
+    places.extend([String::from("/usr/lib/ultar/pkg"), String::from("/data/pkg")]);
     if let Some(dir) = places.into_iter().find(|d| matches!(stat(d), Some((1, _)))) {
         crate::isolation::mount::set_packages(&dir);
         crate::kprintln!("[fs] packages: /pkg shows {dir}");
@@ -1381,7 +1403,7 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     }
     // a removable drive's FAT or exFAT (fs_rw): on the medium when this returns, else an error
     if let Some((i, rel)) = rw_target(path) {
-        let r = with_rw(i, |x| x.write_file(&rel, &data)).unwrap_or(Err(-EIO));
+        let r = fs_long::store_rw(i, &rel, &data).unwrap_or_else(|| with_rw(i, |x| x.write_file(&rel, &data)).unwrap_or(Err(-EIO)));
         if r.is_ok() {
             tmpfs::discard(path);
         }
@@ -1397,7 +1419,8 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
         return Err(-EIO);
     }
     let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
-    match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| !durable || x.sync())) {
+    let whole = || with_ext4(i, |x| x.write_file(&rel, &data).map(|()| !durable || x.sync()));
+    match fs_long::store_ext4(i, &rel, &data, durable).or_else(whole) {
         Some(Ok(done)) => {
             tmpfs::discard(path);
             if done { Ok(()) } else { Err(-EIO) }

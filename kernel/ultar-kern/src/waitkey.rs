@@ -46,8 +46,10 @@ use crate::kernspeed::Src;
 use crate::proc::FdKind;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-/// Generations in the table.
-const SLOTS: usize = 4096;
+/// Generations in the table: as many as a [`Key`] can name. With 4096 of them one of the few busy objects of a machine
+/// at rest (a descriptor table, a socket) shared its place with a quiet one at every other start, and the quiet one's
+/// waiter ran twenty times a second for nothing (`ultar-btd` on the G1, 25.12.2026).
+const SLOTS: usize = 1 << 16;
 /// The first keys are fixed ([`Key::ANY`] and the classes); objects hash to the rest.
 const FIXED: usize = 16;
 /// Most keys one wait notes; a wait for more watches [`Key::ANY`].
@@ -62,8 +64,6 @@ pub struct Key(u16);
 impl Key {
     /// Moves with every event of every key.
     pub const ANY: Key = Key(0);
-    /// A signal was sent to some process (`signalfd` waiters look whether it is theirs).
-    pub const SIGNAL: Key = Key(2);
     /// Events arrived at an input node `/dev/input/event*`.
     pub const INPUT_NODES: Key = Key(3);
     /// A Bluetooth controller finished a transfer (`/dev/ultar/hci*`).
@@ -98,6 +98,12 @@ impl Key {
         // (a different multiplier than `at`: an id and an address do not meet by design)
         let hash = (id ^ 0x5bd1_e995).wrapping_mul(0xC2B2_AE3D_27D4_EB4F) >> 40;
         Key((FIXED as u64 + hash % (SLOTS - FIXED) as u64) as u16)
+    }
+
+    /// Signals for the thread group `tgid` (its `signalfd` waiters). One key for all processes woke every
+    /// service each time any process ended (device 24.12.2026: 45 services, 3.6 times a second each).
+    pub fn signals(tgid: u64) -> Key {
+        Key::of_id(!tgid)
     }
 
     /// The key's index, as `Proc::watch` keeps it.
@@ -183,7 +189,8 @@ impl Seen {
 /// The keys a wait for a descriptor of `kind` watches (none: its readiness never changes by an
 /// event – a file is always ready, a timer by time; the console's key only marks that the wait
 /// watches it, the wake pass asks the terminal itself).
-pub fn keys_of(kind: &FdKind, mut add: impl FnMut(Key)) {
+/// `tgid`: the group that waits (a `signalfd` tells of the signals of whoever looks).
+pub fn keys_of(kind: &FdKind, tgid: u64, mut add: impl FnMut(Key)) {
     match kind {
         FdKind::PipeR(p) | FdKind::PipeW(p) => add(p.key()),
         FdKind::UnixConn(rx, tx) | FdKind::Pty(rx, tx, _) => {
@@ -195,7 +202,7 @@ pub fn keys_of(kind: &FdKind, mut add: impl FnMut(Key)) {
         FdKind::TimerFd(t) => add(Key::of(t)),
         FdKind::Epoll(list) => add(Key::of(list)),
         FdKind::Sock(h) => add(crate::socket::key(h.0)),
-        FdKind::SigFd(_) => add(Key::SIGNAL),
+        FdKind::SigFd(_) => add(Key::signals(tgid)),
         FdKind::Eingabe(_) => add(Key::INPUT_NODES),
         FdKind::Hci(_) => add(Key::BLUETOOTH),
         FdKind::Tun(t) => add(Key::of(t)),

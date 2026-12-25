@@ -67,7 +67,7 @@ pub const WINDOW_CLOSED: &str = "[speicher] Fenster 0x7c000000-0x80000000: Firmw
 /// Status line: the third low window (room below 2 GiB for the Android runtime).
 pub fn big_window(open: bool, low_mb: u64) -> alloc::string::String {
     let state = if open { "frei" } else { "zu (unter 4 GiB Speicher oder belegt)" };
-    alloc::format!("[speicher] Fenster 0x10000000-0x50000000 für Speicher unter 2 GiB (Android-Laufzeit): {state}; unter 2 GiB frei: {low_mb} MB")
+    alloc::format!("[speicher] Fenster 0x10000000-0x50000000 für Speicher unter 2 GiB (Android-Laufzeit): {state}; unter 2 GiB am Stück: {low_mb} MB")
 }
 
 /// Device or firmware memory the kernel reaches lies in the third low window: it closes.

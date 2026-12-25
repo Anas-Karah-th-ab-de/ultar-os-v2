@@ -7,7 +7,7 @@ use crate::error::ErrorCode;
 use crate::fds::Fds;
 use crate::policy::Policy;
 use crate::topic::{is_valid_name, is_valid_segment_name, Pattern};
-use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN};
+use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN, FLAG_WITH_SENDER};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -225,19 +225,10 @@ fn publish(
         }
         return Ok(());
     }
-    let receivers: Vec<ConnId> = state
-        .conns
-        .iter()
-        .filter(|(_, entry)| {
-            entry
-                .subscriptions
-                .iter()
-                .any(|(_, p)| p.matches(&envelope.target))
-        })
-        .map(|(id, _)| *id)
-        .collect();
+    let receivers = state.receivers(&envelope.target);
     let (id, topic) = (envelope.id, envelope.target.clone());
     let retain = envelope.flags & FLAG_RETAIN != 0;
+    let with = (envelope.flags & FLAG_WITH_SENDER != 0).then_some(conn);
     let owner = state
         .conns
         .get(&conn)
@@ -256,7 +247,7 @@ fn publish(
             state.deliver(receiver, frame.clone());
         }
     }
-    let news = !retain || keep(state, event, &owner);
+    let news = !retain || keep(state, event, &owner, with);
     if wants_ack {
         state.ack(conn, id);
     }
@@ -266,15 +257,19 @@ fn publish(
     Ok(())
 }
 
-/// Keeps what a retained topic said. `false` when it said the same before: that is no news to a
-/// sleeping service.
-fn keep(state: &mut State, event: Envelope, owner: &str) -> bool {
+/// Keeps what a retained topic said, until it says something else or (`with`) its sender leaves.
+/// `false` when it said the same before: that is no news to a sleeping service.
+fn keep(state: &mut State, event: Envelope, owner: &str, with: Option<ConnId>) -> bool {
     let retained = Retained {
         version: event.version,
         payload: event.payload,
         owner: owner.to_owned(),
+        with,
     };
-    let known = state.retained.get(&event.target) == Some(&retained);
+    let known = state.retained.get(&event.target).is_some_and(|before| {
+        (before.version, &before.payload, &before.owner)
+            == (retained.version, &retained.payload, &retained.owner)
+    });
     state.retained.insert(event.target, retained);
     !known
 }

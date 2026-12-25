@@ -95,9 +95,10 @@ pub fn report(online: usize) {
 
 /// Blocked threads made ready, by what they waited for (poll, net, futex, sleep, child, other),
 /// why the poll-like ones (6: an event, 7: terminal input, 8: deadline, 9: signal, 10: signalfd,
-/// 11: looked at again after `proc::RECHECK_MS`; 12: the same for a blocking wait),
+/// 11: looked at again after `proc::RECHECK_MS`; 12: the same for a blocking wait; 13: system calls that
+/// only such a look ended),
 /// and the scheduler's time in `wake` (TSC ticks, passes).
-static WOKE: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
+static WOKE: [AtomicU64; 14] = [const { AtomicU64::new(0) }; 14];
 static WAKE_TSC: AtomicU64 = AtomicU64::new(0);
 static WAKE_PASSES: AtomicU64 = AtomicU64::new(0);
 
@@ -156,7 +157,7 @@ pub fn events_text() -> alloc::string::String {
 
 /// One blocked thread of kind `k` was made ready.
 pub fn woke(k: usize) {
-    WOKE[k.min(12)].fetch_add(1, Ordering::Relaxed);
+    WOKE[k.min(13)].fetch_add(1, Ordering::Relaxed);
 }
 
 static WAKE_PARTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
@@ -289,11 +290,12 @@ static SYS_N: AtomicU64 = AtomicU64::new(0);
 static SYS_LOCK: AtomicU64 = AtomicU64::new(0);
 static SYS_RUN: AtomicU64 = AtomicU64::new(0);
 
-/// One system call: TSC ticks waiting for the process table, ticks in the call itself.
-pub fn syscall_time(lock: u64, run: u64) {
+/// One system call: TSC ticks waiting for the process table, its number, ticks in the call itself.
+pub fn syscall_time(lock: u64, nr: u64, run: u64) {
     SYS_N.fetch_add(1, Ordering::Relaxed);
     SYS_LOCK.fetch_add(lock, Ordering::Relaxed);
     SYS_RUN.fetch_add(run, Ordering::Relaxed);
+    syscall_nr(nr, run);
 }
 
 static PART_TSC: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
@@ -324,7 +326,7 @@ static NR_TSC: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
 static NR_N: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
 
 /// Time of one system call by its number.
-pub fn syscall_nr(nr: u64, tsc: u64) {
+fn syscall_nr(nr: u64, tsc: u64) {
     if let (Some(t), Some(n)) = (NR_TSC.get(nr as usize), NR_N.get(nr as usize)) {
         t.fetch_add(tsc, Ordering::Relaxed);
         n.fetch_add(1, Ordering::Relaxed);
@@ -350,12 +352,12 @@ pub fn syscall_text() -> alloc::string::String {
 }
 
 /// `woke poll net futex sleep child other poll-grund <5 reasons> / passes, ms in wake, events of all
-/// keys, teile <2 parts> nachschau <poll-like, blocking>` (see [`WOKE`]).
+/// keys, teile <2 parts> nachschau <poll-like, blocking, calls that only a look ended>` (see [`WOKE`]).
 pub fn wake_text() -> alloc::string::String {
     let w: alloc::vec::Vec<u64> = WOKE.iter().map(|x| x.load(Ordering::Relaxed)).collect();
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
     alloc::format!(
-        "{} {} {} {} {} {} poll-grund {} {} {} {} {} / {} {} {} teile {} {} nachschau {} {}",
+        "{} {} {} {} {} {} poll-grund {} {} {} {} {} / {} {} {} teile {} {} nachschau {} {} {}",
         w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10],
         WAKE_PASSES.load(Ordering::Relaxed),
         WAKE_TSC.load(Ordering::Relaxed) / mhz / 1000,
@@ -363,7 +365,8 @@ pub fn wake_text() -> alloc::string::String {
         WAKE_PARTS[0].load(Ordering::Relaxed) / mhz / 1000,
         WAKE_PARTS[1].load(Ordering::Relaxed) / mhz / 1000,
         w[11],
-        w[12]
+        w[12],
+        w[13]
     )
 }
 
@@ -416,4 +419,17 @@ pub fn power_sample() -> Option<([u64; 3], u32, u32)> {
     let (unit, pkg, cores, gt, unc) = unsafe { (rdmsr(0x606), rdmsr(0x611), rdmsr(0x639), rdmsr(0x641), rdmsr(0x621)) };
     let low = |v: u64| v & 0xffff_ffff;
     Some(([low(pkg), low(cores), low(gt)], ((unit >> 8) & 0x1f) as u32, (unc & 0x7f) as u32 * 100))
+}
+
+/// Root only (`perm.rs`): how much energy the work of others takes tells what they compute (CVE-2020-8694).
+pub const ENERGY_PATH: &str = "/proc/ultar/energie";
+
+/// `/proc/ultar/energie`: energy used by package, cores and graphics unit in mJ, the value at which each
+/// of them begins at 0 again, and the time (ms since the start). For the power scripts of the device
+/// (tools/kern-test/geraet-schlaf.sh).
+pub fn energy_text() -> alloc::string::String {
+    let Some((e, shift, _)) = power_sample() else { return "nicht messbar\n".into() };
+    let mj = |v: u64| v * 1000 >> shift;
+    let ms = crate::arch::uptime_ms();
+    alloc::format!("paket_mj {} kerne_mj {} grafik_mj {} beginnt_neu_bei_mj {} zeit_ms {ms}\n", mj(e[0]), mj(e[1]), mj(e[2]), mj(1 << 32))
 }

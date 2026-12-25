@@ -2,11 +2,15 @@
 //! write cache may keep any selection of what was written since the last flush, sector by sector.
 //! Every such state must be whole – for e2fsck after it replayed the journal (as Linux does), and
 //! for the kernel's own replay – and hold what a `sync` had confirmed.
+//!
+//! Blocks that were taken for a change go out without an order of their own (`driver::write_new`): on a partition with
+//! checksums such a sector may be unreadable after a cut. Here it holds noise then: whoever read it would be found
+//! out.
 
 use crate::driver::{mark, Told, TOLD};
 use crate::writer_tests::{mkfs, mkfs_as, scratch, ONE};
 use crate::{disk, set_disk, Ext4};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -144,7 +148,9 @@ fn replay_cut(state: &[u8], dice: &mut Dice) -> Vec<u8> {
     let cut = dice.below(told.len() + 1);
     let safe = told[..cut].iter().rposition(|t| matches!(t, Told::Flush)).unwrap_or(0);
     for (i, t) in told[..cut].iter().enumerate() {
-        let Told::Write(lba, data) = t else { continue };
+        let (Told::Write(lba, data) | Told::New(lba, data)) = t else {
+            continue;
+        };
         for (k, s) in data.chunks(512).enumerate() {
             if i < safe || dice.below(2) == 0 {
                 out[(*lba as usize + k) * 512..][..512].copy_from_slice(s);
@@ -167,6 +173,8 @@ struct Found {
 struct Medium<'a> {
     fixed: Vec<u8>,
     open: BTreeMap<u64, Vec<&'a [u8]>>,
+    /// Sectors written as new since the last flush.
+    new: BTreeSet<u64>,
     /// The last mark reached, and the last one all of which is durable.
     reached: usize,
     synced: usize,
@@ -176,12 +184,19 @@ impl<'a> Medium<'a> {
     fn take(&mut self, told: &'a [Told], flushes: bool) {
         for t in told {
             match t {
-                Told::Write(lba, data) => {
-                    for (k, s) in data.chunks(512).enumerate() {
-                        self.open.entry(lba + k as u64).or_default().push(s);
+                Told::Write(lba, data) | Told::New(lba, data) => {
+                    for (at, s) in (*lba..).zip(data.chunks(512)) {
+                        self.open.entry(at).or_default().push(s);
+                        // (written over like any other: the checksums' own flush came first)
+                        if matches!(t, Told::New(..)) {
+                            self.new.insert(at);
+                        } else {
+                            self.new.remove(&at);
+                        }
                     }
                 }
                 Told::Flush if flushes => {
+                    self.new.clear();
                     for (s, v) in std::mem::take(&mut self.open) {
                         self.fixed[s as usize * 512..][..512].copy_from_slice(v[v.len() - 1]);
                     }
@@ -202,9 +217,14 @@ impl<'a> Medium<'a> {
     fn cut(&self, dice: &mut Dice) -> Vec<u8> {
         let mut state = self.fixed.clone();
         for (s, v) in &self.open {
+            let sector = &mut state[*s as usize * 512..][..512];
+            if self.new.contains(s) && dice.below(2) == 0 {
+                sector.fill_with(|| dice.below(256) as u8);
+                continue;
+            }
             let k = dice.below(v.len() + 1);
             if k > 0 {
-                state[*s as usize * 512..][..512].copy_from_slice(v[k - 1]);
+                sector.copy_from_slice(v[k - 1]);
             }
         }
         state
@@ -245,6 +265,7 @@ fn cuts(
     let mut medium = Medium {
         fixed: before,
         open: BTreeMap::new(),
+        new: BTreeSet::new(),
         reached: 0,
         synced: 0,
     };

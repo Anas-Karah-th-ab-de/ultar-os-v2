@@ -11,10 +11,10 @@ pub use service::{IncomingRequest, ServiceEndpoint};
 pub use subscription::{RawEvent, Subscription, TypedSubscription};
 
 use crate::error::BusError;
-use crate::message::{decode, decode_versioned, encode, Call, Topic};
+use crate::message::{decode, decode_versioned, encode, Call, Keep, Topic};
 use crate::sync::{lock, wait_timeout};
 use crate::topic::{check_name, is_valid_segment_name, Pattern};
-use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN, MAX_FDS};
+use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN, FLAG_WITH_SENDER, MAX_FDS};
 use link::{Inner, ServiceSlot};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -295,12 +295,12 @@ impl Client {
     /// Publishes a typed message on its topic and waits until the broker
     /// accepted it (or refused it, e.g. `PermissionDenied`).
     pub fn publish<T: Topic>(&self, message: &T) -> Result<(), BusError> {
-        self.publish_raw(T::TOPIC, T::VERSION, T::RETAINED, encode(message)?, true)
+        self.publish_kept(T::TOPIC, T::VERSION, Keep::of::<T>(), encode(message)?, true)
     }
 
     /// Publishes without waiting for the broker; refusals go unnoticed.
     pub fn publish_unconfirmed<T: Topic>(&self, message: &T) -> Result<(), BusError> {
-        self.publish_raw(T::TOPIC, T::VERSION, T::RETAINED, encode(message)?, false)
+        self.publish_kept(T::TOPIC, T::VERSION, Keep::of::<T>(), encode(message)?, false)
     }
 
     /// Publishes pre-encoded bytes on any topic.
@@ -312,12 +312,27 @@ impl Client {
         payload: Vec<u8>,
         confirm: bool,
     ) -> Result<(), BusError> {
+        let keep = if retain { Keep::Last } else { Keep::No };
+        self.publish_kept(topic, version, keep, payload, confirm)
+    }
+
+    /// Publishes pre-encoded bytes on any topic; `keep`: what the broker does with them.
+    pub fn publish_kept(
+        &self,
+        topic: &str,
+        version: u16,
+        keep: Keep,
+        payload: Vec<u8>,
+        confirm: bool,
+    ) -> Result<(), BusError> {
         check_name(topic)?;
         let mut event = Envelope::new(Kind::Event, 0).with_target(topic);
         event = event.with_payload(version, payload);
-        if retain {
-            event.flags |= FLAG_RETAIN;
-        }
+        event.flags = match keep {
+            Keep::No => 0,
+            Keep::Last => FLAG_RETAIN,
+            Keep::WithSender => FLAG_RETAIN | FLAG_WITH_SENDER,
+        };
         if !confirm {
             return self.inner.send(&event, None).map(|_| ());
         }

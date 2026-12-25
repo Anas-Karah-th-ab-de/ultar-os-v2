@@ -28,6 +28,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -37,6 +38,8 @@
 #include <sys/syscall.h>
 #include <sys/eventfd.h>
 #include <sys/select.h>
+#include <sys/wait.h>
+#include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/timerfd.h>
 #include <netinet/in.h>
@@ -268,6 +271,54 @@ static void late_case(const char *name, void *(*f)(void *), int *arg, void (*pok
     if (!r || ms > 2 * LATE_MS) fail(name, -1);
 }
 
+// A signal wakes the process it is for: SIG_PROCS processes wait in poll on a signalfd each (as every service
+// of the system does), one of them gets signals and answers each through a pipe.
+#define SIG_PROCS 24
+#define SIG_ROUNDS 200
+static void signal_child(int out) {
+    sigset_t m;
+    sigemptyset(&m);
+    sigaddset(&m, SIGUSR1);
+    struct pollfd p = {.fd = signalfd(-1, &m, 0), .events = POLLIN};
+    struct signalfd_siginfo si;
+    char c = 'b';
+    if (p.fd < 0 || write(out, &c, 1) != 1) _exit(1);
+    while (poll(&p, 1, -1) == 1 && read(p.fd, &si, sizeof si) == sizeof si)
+        if (write(out, &c, 1) != 1) break;
+    _exit(1);
+}
+
+static void signal_case(void) {
+    sigset_t m, old;
+    pid_t kid[SIG_PROCS];
+    int answer[2];
+    char c;
+    unsigned long before = 0, after = 0;
+    int sent = 0, made = 0;
+    uint64_t t0 = now_ms();
+    sigemptyset(&m);
+    sigaddset(&m, SIGUSR1);
+    sigprocmask(SIG_BLOCK, &m, &old);
+    if (pipe(answer)) return fail("pipe (Signale)", -1);
+    for (; made < SIG_PROCS; made++) {
+        fflush(stdout);
+        kid[made] = fork();
+        if (kid[made] == 0) signal_child(answer[1]);
+        if (kid[made] < 0 || read(answer[0], &c, 1) != 1) break;
+    }
+    nap_us(200000);
+    int counted = kernel_wakes(&before);
+    struct pollfd p = {.fd = answer[0], .events = POLLIN};
+    while (made == SIG_PROCS && sent < SIG_ROUNDS && kill(kid[0], SIGUSR1) == 0 && poll(&p, 1, LIMIT_MS) == 1 && read(answer[0], &c, 1) == 1) sent++;
+    if (counted) kernel_wakes(&after);
+    for (int i = 0; i < made; i++) kill(kid[i], SIGKILL), waitpid(kid[i], NULL, 0);
+    close(answer[0]), close(answer[1]);
+    sigprocmask(SIG_SETMASK, &old, NULL);
+    printf("weckziel: %d Signale an einen von %d Prozessen mit signalfd: %lu Weckungen, %lu ms\n", sent, made, after - before, (unsigned long)(now_ms() - t0));
+    if (sent < SIG_ROUNDS) fail("Signal nicht angekommen", -1);
+    if (counted && after - before > SIG_ROUNDS * 6 + 200) fail("ein Signal weckt auch andere Prozesse", -1);
+}
+
 static int late_ep, late_ev, late_timer, fill_pipe[2];
 static void poke_epoll(int unused) {
     struct epoll_event e = {.events = EPOLLIN, .data.fd = late_ev};
@@ -497,6 +548,7 @@ int main(int argc, char **argv) {
     late_case("epoll_ctl ADD waehrend epoll_wait", epoll_late_main, &late_ep, poke_epoll, 0);
     late_case("timerfd_settime waehrend read", timer_late_main, &late_timer, poke_timer, 0);
     if (pipe(fill_pipe) == 0) late_case("Schreiber an vollem Rohr", filler_main, &fill_pipe[1], poke_drain, 0);
+    if (!net) signal_case();
     // 4. the end: half by a stop word, half by closing the writing end (shutdown for sockets)
     for (int i = 0; i < n; i++) {
         uint64_t stop = STOP;

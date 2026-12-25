@@ -109,6 +109,8 @@ pub mod driver {
     pub enum Told {
         /// Sectors from this one on were written.
         Write(u64, Vec<u8>),
+        /// The same with [`write_new`].
+        New(u64, Vec<u8>),
         /// Everything before is on the medium.
         Flush,
         /// The test's own mark.
@@ -152,6 +154,24 @@ pub mod driver {
 
     /// Writes whole sectors from `lba` on; drops the cached ext4 blocks they touch, as the kernel.
     pub fn write_dev(bl: &mut [Vec<u8>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+        write_as(bl, disk, lba, data, Told::Write)
+    }
+
+    /// The same for sectors nothing names before the next flush: a cut until then may leave them unreadable.
+    pub fn write_new(bl: &mut [Vec<u8>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
+        write_as(bl, disk, lba, data, Told::New)
+    }
+
+    /// [`write_dev`] or [`write_new`].
+    pub type Way = fn(&mut [Vec<u8>], usize, u64, &[u8]) -> Result<()>;
+
+    fn write_as(
+        bl: &mut [Vec<u8>],
+        disk: usize,
+        lba: u64,
+        data: &[u8],
+        how: fn(u64, Vec<u8>) -> Told,
+    ) -> Result<()> {
         let dev = bl
             .get_mut(disk)
             .ok_or_else(|| String::from("no such device"))?;
@@ -159,7 +179,7 @@ pub mod driver {
         crate::kern::ext4::disk_written(disk, lba, data.len(), 512);
         dev[r].copy_from_slice(data);
         if let Some(t) = TOLD.lock().as_mut() {
-            t.push(Told::Write(lba, data.to_vec()));
+            t.push(how(lba, data.to_vec()));
         }
         Ok(())
     }

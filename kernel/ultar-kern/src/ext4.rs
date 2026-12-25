@@ -92,6 +92,14 @@ pub fn cache_clear() {
     CACHE.lock().clear();
 }
 
+/// The machine is short of memory (`groups/reclaim.rs`): the metadata cache gives all it holds back. The bytes.
+pub fn cache_drop() -> u64 {
+    let mut c = CACHE.lock();
+    let n = c.stats().bytes as u64;
+    c.clear();
+    n
+}
+
 /// Searches for free blocks since the start and the block bitmaps they looked at (all ext4 mounts).
 static ALLOC_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 static ALLOC_BITMAPS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
@@ -356,11 +364,16 @@ impl Ext4 {
     /// file system has blocks of a page at most – so that parts of it can be read without reading all of it.
     pub fn layout(&self, path: &str, min: u64) -> Option<Layout> {
         let (_, ino) = self.lookup(path)?;
+        if ino.size < min { None } else { self.layout_of(&ino) }
+    }
+
+    /// [`Ext4::layout`] of the file with the inode `ino`, whatever its size.
+    pub fn layout_of(&self, ino: &Inode) -> Option<Layout> {
         let regular = ino.mode & 0xf000 == 0x8000;
-        if !regular || ino.size < min || self.bs > 4096 || u64::from(ino.flags) & map::INLINE != 0 {
+        if !regular || self.bs > 4096 || u64::from(ino.flags) & map::INLINE != 0 {
             return None;
         }
-        let mut runs: Vec<(u64, u64, u64)> = self.mapped(&ino)?.into_iter().filter(|e| !e.uninit).map(|e| (e.file_block, e.disk_block, e.blocks)).collect();
+        let mut runs: Vec<(u64, u64, u64)> = self.mapped(ino)?.into_iter().filter(|e| !e.uninit).map(|e| (e.file_block, e.disk_block, e.blocks)).collect();
         runs.sort_unstable();
         let hold = self.hold(runs.iter().map(|r| (r.1, r.2)));
         Some(Layout { size: ino.size, runs, block: self.bs, hold })
@@ -587,8 +600,12 @@ fn put32(b: &mut [u8], o: usize, v: u64) {
 }
 
 fn wr(disk: usize, lba: u64, data: &[u8]) -> Option<()> {
+    wr_with(crate::driver::write_dev, disk, lba, data)
+}
+
+fn wr_with(way: crate::driver::Way, disk: usize, lba: u64, data: &[u8]) -> Option<()> {
     let mut bl = crate::driver::BLOCK.lock();
-    match crate::driver::write_dev(&mut bl, disk, lba, data) {
+    match way(&mut bl, disk, lba, data) {
         Ok(()) => Some(()),
         Err(e) => {
             // the caller only knows "Schreibfehler": the device's own reason goes to the log
@@ -1211,7 +1228,7 @@ impl Ext4 {
             let e = ((logical + len) * self.bs) as usize;
             let mut chunk = data[s.min(data.len())..e.min(data.len())].to_vec();
             chunk.resize((len * self.bs) as usize, 0);
-            if let Err(e) = self.put_block_n(start, &chunk) {
+            if let Err(e) = self.put_new(start, &chunk) {
                 if mark {
                     let _ = self.free_new(&runs);
                 } else {

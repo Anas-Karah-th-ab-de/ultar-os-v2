@@ -21,22 +21,30 @@ use spin::Mutex;
 /// From this size on a file is not read as a whole.
 pub const MIN_BYTES: u64 = 64 << 20;
 const PAGE: u64 = 4096;
+/// Bytes read under one hold of the file systems' lock.
+const PIECE: u64 = 1 << 20;
 
 /// The open large files by host path: a second `open` shares the pages already read.
 static OPEN: Mutex<BTreeMap<String, Weak<MemObj>>> = Mutex::new(BTreeMap::new());
 
 /// Reads `pages` file pages from page `first` on; parts the file has no blocks for are zero. `block`: bytes
 /// of a block, a part of a page.
-fn read(mount: usize, (runs, block): (&[(u64, u64, u64)], u64), first: u64, pages: usize) -> Option<Vec<u8>> {
+pub fn read(mount: usize, (runs, block): (&[(u64, u64, u64)], u64), first: u64, pages: usize) -> Option<Vec<u8>> {
     let mut out = crate::mem::try_vec(pages * PAGE as usize)?;
     let per = PAGE / block;
     let (first, end) = (first * per, (first + pages as u64) * per);
     for &(file_block, disk_block, len) in runs.iter().filter(|r| r.0 < end && r.0 + r.2 > first) {
-        let (from, to) = (file_block.max(first), (file_block + len).min(end));
-        let data = crate::fs::with_ext4(mount, |x| x.blocks(disk_block + (from - file_block), to - from))??;
-        let at = ((from - first) * block) as usize;
-        let n = data.len().min(out.len() - at);
-        out[at..at + n].copy_from_slice(&data[..n]);
+        let (mut from, to) = (file_block.max(first), (file_block + len).min(end));
+        while from < to {
+            // whoever opens or asks for a file meanwhile goes first, before every piece (`fs_turns.rs`)
+            crate::fs::give_way();
+            let piece = (to - from).min(PIECE / block);
+            let data = crate::fs::with_ext4(mount, |x| x.blocks(disk_block + (from - file_block), piece))??;
+            let at = ((from - first) * block) as usize;
+            let n = data.len().min(out.len() - at);
+            out[at..at + n].copy_from_slice(&data[..n]);
+            from += piece;
+        }
     }
     Some(out)
 }
@@ -108,6 +116,22 @@ pub fn open(path: &str) -> Option<(Arc<MemObj>, Arc<Node>)> {
     // shared table: its nodes belong to the kernel, not to the caller's group (OFFEN-PLAN 3.24)
     crate::heap::kernel(|| open.insert(String::from(path), Arc::downgrade(&obj)));
     Some((obj, node?))
+}
+
+/// The large files open now (`groups/reclaim.rs`); as many as there is memory for the list.
+pub fn open_now() -> Vec<Arc<MemObj>> {
+    let open = OPEN.lock();
+    let mut out = Vec::new();
+    if crate::mem::try_reserve(&mut out, open.len()) {
+        out.extend(open.values().filter_map(Weak::upgrade));
+    }
+    out
+}
+
+/// Whether a large file below the directory `at` is open or mapped.
+pub fn open_below(at: &str) -> bool {
+    let below = alloc::format!("{at}/");
+    OPEN.lock().iter().any(|(p, o)| o.strong_count() > 0 && p.starts_with(&below))
 }
 
 /// The file at host path `path` got new content on its disk, or is there no more: the next `open` looks

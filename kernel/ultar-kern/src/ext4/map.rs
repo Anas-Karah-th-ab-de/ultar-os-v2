@@ -210,7 +210,7 @@ impl Ext4 {
         let need = map.blocks();
         let taken = if need > 0 { self.alloc_blocks(need)? } else { Runs::new() };
         let mut free = taken.iter().flat_map(|&(s, l)| s..s + l);
-        let root = map.write(&mut || free.next().filter(|b| *b < 1 << 32), &mut |b, data| self.put_data(b, data).ok());
+        let root = map.write(&mut || free.next().filter(|b| *b < 1 << 32), &mut |b, data| self.put_new(b, data).ok());
         match root {
             Some(root) => Ok((root, taken)),
             None => {

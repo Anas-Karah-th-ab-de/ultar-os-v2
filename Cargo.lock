@@ -9956,6 +9956,7 @@ dependencies = [
  "sha2 0.10.9",
  "toml 0.8.23",
  "ultar-hal-linux",
+ "ultar-hal-system",
  "ultar-infer",
  "ureq 2.12.1",
 ]

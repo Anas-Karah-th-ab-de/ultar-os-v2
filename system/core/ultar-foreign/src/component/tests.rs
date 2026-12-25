@@ -279,6 +279,7 @@ fn a_named_component_is_the_one_taken_and_an_unknown_signer_never_is() {
         helper: "/nonexistent/helper".into(),
         sources: vec![work.join("areas")],
         trusted: keys,
+        room: "/nonexistent/room".into(),
     };
     // unnamed: the first of the newest (as before)
     let any = newest(&ctx, &inbox).unwrap();

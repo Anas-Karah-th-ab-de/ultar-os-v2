@@ -183,7 +183,7 @@ pub(super) fn picked(ps: &[Box<Proc>], i: usize) {
     // a thread of another address space could run right now and a core sleeps: that core takes
     // it (threads of this address space follow when its mark comes back, see above)
     if NAPPING.load(Ordering::SeqCst) != 0 {
-        let spare = |p: &Proc| p.state == State::Ready && !p.on_cpu && space(p) != mine && !crate::groups::freeze::held(p.g.res) && !p.g.space.as_ref().is_some_and(|s| s.mark_taken());
+        let spare = |p: &Proc| p.state == State::Ready && !p.on_cpu && space(p) != mine && !crate::groups::share::stands_still(p.g.res) && !p.g.space.as_ref().is_some_and(|s| s.mark_taken());
         if ps.iter().enumerate().any(|(k, p)| k != i && spare(p)) {
             wake_one(SPARE);
         }

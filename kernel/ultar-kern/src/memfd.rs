@@ -9,9 +9,11 @@
 //! process can still reach is ever given back.
 
 mod calls;
+mod clean;
 mod size;
 mod zero;
 pub use calls::{create, fallocate};
+pub use clean::clean_pages;
 use zero::{flush_page, zero_uncached};
 
 use alloc::sync::Arc;
@@ -41,10 +43,6 @@ pub const MAX_BYTES: u64 = 1 << 32;
 
 /// Reads the content of `pages` pages from page `first` on (`None`: the read failed).
 pub type Reader = alloc::boxed::Box<dyn Fn(u64, usize) -> Option<Vec<u8>> + Send + Sync>;
-/// Pages a small read of a disk file takes along (512 KiB).
-const AHEAD: usize = 128;
-/// Bytes of a disk file that is only read, not mapped, that stay in memory in any case.
-const PASSING: u64 = 64 << 20;
 /// Pages a [`Reader`] is asked for at once (4 MiB).
 const READ_AHEAD: usize = 1024;
 
@@ -219,7 +217,7 @@ impl MemObj {
                 // SAFETY: `p` is a fresh page (identity-mapped); `chunk` is 4096 bytes.
                 unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), p as *mut u8, 4096) };
                 pages[k] = p;
-                self.read_ahead.fetch_add(1, Ordering::Relaxed);
+                self.came();
             }
             i = stop;
         }
@@ -262,28 +260,6 @@ impl MemObj {
         }
         self.seals.fetch_or(add, Ordering::SeqCst);
         Ok(())
-    }
-
-    /// Before a read of the pages `first..last` of a disk file: a small read takes the pages behind it along, and a file
-    /// that only passes through (a film, a copy; nothing maps it) does not stay in memory whole – when its
-    /// pages hold more than a quarter of the free memory ([`PASSING`] at least), or more than the reader's
-    /// group has left below its `memory.max`, they go again. Without the second bound the update service
-    /// (96 MiB) got no bundle of real size off a stick on a machine with 96 GiB (device G1, 23.12.2026).
-    /// Any hole counts, not only the first page: whoever reads on from the middle of a page finds that one there.
-    fn make_room(&self, pages: &mut [u64], first: usize, last: usize) {
-        let Some(at) = (first..last.min(pages.len())).find(|k| pages[*k] == HOLE) else { return };
-        // only what the disk still has: never the pages of a file open for writing. A mapping counts itself
-        // before it asks for pages (`Backing::of`), and that waits for the lock held here
-        let clean = self.seals() & SEAL_WRITE != 0 && self.maps.load(Ordering::SeqCst) == 0;
-        let most = PASSING.max(crate::mem::free_bytes() / 4).min(crate::groups::room(crate::heap::context())) / 4096;
-        if clean && self.read_ahead.load(Ordering::Relaxed) > most {
-            for p in pages.iter_mut().filter(|p| **p != HOLE) {
-                crate::mem::free_page(core::mem::replace(p, HOLE));
-            }
-            self.read_ahead.store(0, Ordering::Relaxed);
-        }
-        // (an error or refused memory here is the read's own to report)
-        let _ = self.fill(pages, at, AHEAD.min(pages.len() - at));
     }
 
     /// Copy out up to `n` bytes from `pos` (empty at or past the end). `Err(-ENOMEM)`: no memory
@@ -400,6 +376,7 @@ impl MemObj {
 
 impl Drop for MemObj {
     fn drop(&mut self) {
+        self.gone(self.read_ahead.load(Ordering::Relaxed));
         let pages = self.pages.get_mut();
         if let Some(runs) = self.runs.as_mut() {
             for (start, base) in core::mem::take(runs.get_mut()) {

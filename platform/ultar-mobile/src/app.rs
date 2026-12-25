@@ -360,14 +360,7 @@ pub fn apply_click(
                 close_app(m, &id, effects);
             }
         }
-        Click::App(id) => {
-            // Its window to the front when it has one, else start it.
-            match m.windows_of(&id).last() {
-                Some(w) => effects.push(Effect::Window(*w, WinAction::Activate)),
-                None => effects.push(Effect::Launch(id.clone())),
-            }
-            m.started(&id);
-        }
+        Click::App(id) => open_app(m, &id, effects),
         c if home::owns(&c) => return home::click(m, c, per_page, effects),
         Click::Power => m.power_menu = true,
         c if crate::app_mesh::owns(&c) => crate::app_mesh::click(m, c, effects),
@@ -376,6 +369,15 @@ pub fn apply_click(
         other => navigate(m, other, per_page, effects),
     }
     true
+}
+
+/// Opens the app `id`: its window to the front when it has one, else a start.
+pub(crate) fn open_app(m: &mut Mobile, id: &str, effects: &mut Vec<Effect>) {
+    match m.windows_of(id).last() {
+        Some(w) => effects.push(Effect::Window(*w, WinAction::Activate)),
+        None => effects.push(Effect::Launch(id.to_owned())),
+    }
+    m.started(id);
 }
 
 fn switch(m: &mut Mobile, t: Toggle, effects: &mut Vec<Effect>) {
