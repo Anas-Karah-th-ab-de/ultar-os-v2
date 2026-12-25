@@ -143,11 +143,13 @@ fn calendar(run: &Run, shell: &Client, admin: &Client) -> Result<(), String> {
         title: "doctor".into(),
     };
     // The calendar follows the session topic; it may take a moment after the sign-in.
-    wait("calendar.add", || {
-        app.call(&add, CALL)
-            .ok()
-            .filter(|r| matches!(r.outcome, CalendarOutcome::Done(_)))
-    })?;
+    let mut said = String::new();
+    let added = wait("calendar.add", || {
+        let reply = app.call(&add, CALL);
+        said = format!("{reply:?}");
+        reply.ok().filter(|r| matches!(r.outcome, CalendarOutcome::Done(_)))
+    });
+    added.map_err(|e| format!("{e}: {said}"))?;
     let day = call(shell, &Day { date }, "calendar.day")?;
     if day.events.len() != 1 {
         return Err(format!("day {day:?}"));
