@@ -3,12 +3,13 @@
 
 use ultar_i18n::Lang;
 use ultar_ocr::Picture;
+use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding};
 use ultar_ui::paint::{PaintEnv, TextSpec};
 use ultar_ui::text::Weight;
 use ultar_ui::tokens::{InputMode, Space, ThemeKind, TypeSize};
 use ultar_ui::ui::Ui;
-use ultar_ui::widgets::{Label, Text};
+use ultar_ui::widgets::{Icon, Label, Text};
 use ultar_ui::Size;
 
 /// A page with these lines, as a picture.
@@ -58,6 +59,29 @@ pub fn clock(text: &str, size: f32, theme: ThemeKind) -> Picture {
     let root = ui.root();
     let text = Text::new(Label::data(text)).spec(spec);
     ui.add(root, text).unwrap();
+    picture(&mut ui)
+}
+
+/// A screen of 1920 x 1080 pixels with nothing but `text` and two signs along its upper edge.
+pub fn bar(text: &str, theme: ThemeKind) -> Picture {
+    let mut env = PaintEnv::new(Lang::En, theme);
+    let spec = TextSpec::new(TypeSize::S13).weight(Weight::Medium);
+    env.scale = 1.5;
+    let screen = Size::new(1920.0 / env.scale, 1080.0 / env.scale);
+    let words = ultar_i18n::Translator::new(Lang::En);
+    let mut ui = Ui::new(env, InputMode::Pointer, screen, words).unwrap();
+    let column = Flex::column().cross(CrossAlign::Stretch);
+    ui.set_root_flex(column.padding(Padding::all(Space::S8)));
+    let root = ui.root();
+    let ends = Flex::row().main(MainAlign::SpaceBetween);
+    let row = ui.add(root, ends.cross(CrossAlign::Center)).unwrap();
+    let text = Text::new(Label::data(text)).spec(spec);
+    ui.add(row, text).unwrap();
+    let signs = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
+    let signs = ui.add(row, signs).unwrap();
+    for sign in [IconId::Wifi, IconId::Battery] {
+        ui.add(signs, Icon::new(sign).small()).unwrap();
+    }
     picture(&mut ui)
 }
 
