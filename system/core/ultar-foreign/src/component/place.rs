@@ -119,17 +119,16 @@ pub fn put_in_place(
         progress(Step::Install, 35);
         unpack_beside(ctx, found, dir, &new)
     });
-    // (how much room there is counts for the reason: said before anything is deleted)
     let unpacked = unpacked.map_err(|fault| fault.report(root, "the component was not unpacked"));
-    let _ = std::fs::remove_file(&archive);
     let done = unpacked.and_then(|()| {
         progress(Step::Install, 95);
         vacate(ctx, OLD)?;
         exchange(&ctx.layout, &on_medium)
             .map_err(|fault| fault.report(root, "the new area did not take its place"))
     });
+    // only now: how much room is left tells a full disk from one that refuses
+    let _ = std::fs::remove_file(&archive);
     if let Err(failure) = done {
-        // (nothing of it stays, and the archive's room is free again already)
         let _ = clear(ctx, &new);
         return Err(failure);
     }
