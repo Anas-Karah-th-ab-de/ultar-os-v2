@@ -4,13 +4,16 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::init::{Power as InitPower, PowerAction, PowerReply};
+use ultar_bus::messages::init::{
+    Energy, EnergyReply, Power as InitPower, PowerAction, PowerReply,
+};
 use ultar_bus::messages::lock::{Lock, LockReply};
 use ultar_bus::messages::power::{
-    ActionOutcome, PowerActions, PowerOff, PowerSource, PowerState, Restart, Suspend, Vibrate,
-    VibrateReply,
+    ActionOutcome, PowerActions, PowerOff, PowerProfile, PowerSource, PowerState, Restart,
+    Suspend, Vibrate, VibrateReply,
 };
 use ultar_bus::messages::session::SessionState;
+use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
@@ -20,8 +23,13 @@ const POLICY: &str = r#"
 identity = "system.powerd"
 register = ["power"]
 publish = ["power.state", "power.actions"]
-subscribe = ["session.state"]
-call = ["init.power", "lock.lock", "sysdialog.authenticate"]
+subscribe = ["session.state", "settings.changed", "settings.person"]
+call = ["init.power", "init.energy", "lock.lock", "sysdialog.authenticate", "settings.get"]
+
+[[rule]]
+identity = "system.settingsd"
+register = ["settings"]
+publish = ["settings.changed"]
 
 [[rule]]
 identity = "system.init"
@@ -53,7 +61,8 @@ identity = "system.calld"
 call = ["power.vibrate"]
 "#;
 
-const IDS: [&str; 8] = [
+const IDS: [&str; 9] = [
+    "system.settingsd",
     "system.powerd",
     "system.init",
     "system.lock",
@@ -67,6 +76,8 @@ const IDS: [&str; 8] = [
 #[derive(Default)]
 struct Seen {
     init: Vec<PowerAction>,
+    /// What init was told for the kernel.
+    energy: Vec<PowerProfile>,
     locks: u32,
     dialogs: u32,
     lock_answer: bool,
@@ -105,6 +116,13 @@ fn setup(tag: &str, sleep: bool, with_init: bool) -> Setup {
     if with_init {
         let s = seen.clone();
         world.serve("system.init", "init", move |r| {
+            if r.method() == Energy::METHOD {
+                let _ = r.respond::<Energy>(|e| {
+                    s.lock().unwrap().energy.push(e.profile);
+                    Ok(EnergyReply { taken: true })
+                });
+                return;
+            }
             let _ = r.respond::<InitPower>(|p| {
                 s.lock().unwrap().init.push(p.action);
                 Ok(PowerReply {})
@@ -175,6 +193,58 @@ fn sessions(world: &World, names: &[&str]) {
         signed_in: names.iter().map(|n| (*n).to_owned()).collect(),
     })
     .unwrap();
+}
+
+/// The energy mode is what the state says and what the kernel gets; at a low battery the device
+/// saves by itself, and no longer once it is plugged in (`power.mode`, `power.auto_saver.*`).
+#[test]
+fn the_energy_mode_and_a_low_battery_reach_the_kernel() {
+    let s = setup("energy", false, true);
+    s.world.serve("system.settingsd", "settings", |r| {
+        let _ = r.respond::<Get>(|get| {
+            let value = match get.key.as_str() {
+                "power.mode" => SettingValue::Text("performance".into()),
+                "power.auto_saver.enabled" => SettingValue::Flag(true),
+                _ => SettingValue::Integer(20),
+            };
+            Ok(GetReply { value: Some(value) })
+        });
+    });
+    let settings = s.world.client("system.settingsd");
+    let mut daemon = start(&s);
+    let shell = s.world.client("system.shell");
+    let state = shell.subscribe::<PowerState>().unwrap();
+    let becomes = |profile: PowerProfile| {
+        wait_until(WAIT, || {
+            state.try_recv().ok().flatten().is_some_and(|st| st.profile == profile)
+        })
+    };
+    let kernel = |profiles: &[PowerProfile]| {
+        wait_until(WAIT, || s.seen.lock().unwrap().energy == profiles)
+    };
+    assert!(becomes(PowerProfile::Performance));
+    assert!(kernel(&[PowerProfile::Performance]));
+    let said = |key: &str, value: SettingValue| {
+        let changed = Changed {
+            key: key.into(),
+            value,
+        };
+        settings.publish(&changed).unwrap();
+    };
+    // 64 % on the battery: low for somebody who wants it from 65 % on – that is no level of the
+    // setting, 50 % is
+    said("power.auto_saver.percent", SettingValue::Integer(65));
+    put(&s.root, "sys/class/power_supply/BAT0/capacity", "50\n");
+    said("power.auto_saver.percent", SettingValue::Integer(50));
+    assert!(becomes(PowerProfile::Saver));
+    assert!(kernel(&[PowerProfile::Performance, PowerProfile::Saver]));
+    put(&s.root, "sys/class/power_supply/BAT0/status", "Charging\n");
+    said("power.mode", SettingValue::Text("balanced".into()));
+    assert!(becomes(PowerProfile::Balanced));
+    assert!(wait_until(WAIT, || {
+        s.seen.lock().unwrap().energy.last() == Some(&PowerProfile::Balanced)
+    }));
+    daemon.stop();
 }
 
 #[test]

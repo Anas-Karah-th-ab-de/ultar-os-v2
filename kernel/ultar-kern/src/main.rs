@@ -115,6 +115,7 @@ mod slab;
 mod socket;
 mod sockopt;
 mod syscall;
+mod takt;
 mod testfehler;
 mod trap;
 mod trybuf;
