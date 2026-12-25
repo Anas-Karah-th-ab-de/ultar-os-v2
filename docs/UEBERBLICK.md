@@ -65,7 +65,7 @@ Bis zur Freigabe fehlen vor allem:
 ## Was es besonders macht
 
 - **Eigener Kern.** Rund 107 000 Zeilen Rust im Kern, dazu eigene Treiber. Der gesamte Quelltext umfasst rund 1,3 Millionen Zeilen Rust.
-- **Prüfbarkeit.** Jede Aussage nennt ihre Belegstufe. Rund 11 700 Testfunktionen und automatische Läufe im Emulator sichern sie ab.
+- **Prüfbarkeit.** Jede Aussage nennt ihre Belegstufe. Rund 11 800 Testfunktionen und automatische Läufe im Emulator sichern sie ab.
 - **Kleines System.** Das Installationsabbild 0.9.9 ist komprimiert 221 MB groß.
 - **Offene Grenzen.** Was nicht geht, steht in denselben Dokumenten wie das, was geht.
 
