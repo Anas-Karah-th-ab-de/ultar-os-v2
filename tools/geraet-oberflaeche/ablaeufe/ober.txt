@@ -445,7 +445,7 @@ klick =Probe-Termin
 klick =Löschen
 root? ^weg$ :: for i in $(seq 30); do grep -rqs Probe-Termin /data/ultar/calendar || { echo weg; break; }; sleep 1; done
 
-== 11.12a Eine App stürzt ab: die Mitteilung sagt es und öffnet sie wieder
+== absturz (11.12) Eine App stürzt ab: die Mitteilung sagt es und öffnet sie wieder
 anmelden
 app calendar
 warte Neuer Termin :: 60

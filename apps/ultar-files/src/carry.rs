@@ -106,6 +106,7 @@ mod tests {
     use super::*;
     use crate::fs::Entry;
     use crate::model::{Drive, Item};
+    use std::slice::from_ref;
 
     fn at(area: AreaId, parts: &[&str]) -> Loc {
         let root = Loc::root(area);
@@ -183,16 +184,16 @@ mod tests {
         let a = at(AreaId::Documents, &["a.txt"]);
         let folder = at(AreaId::Documents, &["Reise"]);
         // its own folder, a file, itself, a drive that is only read
-        assert_eq!(job(&s, &[a.clone()], Target::Side(false)), None);
+        assert_eq!(job(&s, from_ref(&a), Target::Side(false)), None);
         assert_eq!(
-            job(&s, &[folder.clone()], Target::Item("a.txt".into())),
+            job(&s, from_ref(&folder), Target::Item("a.txt".into())),
             None
         );
         assert_eq!(
-            job(&s, &[folder.clone()], Target::Item("Reise".into())),
+            job(&s, from_ref(&folder), Target::Item("Reise".into())),
             None
         );
-        assert_eq!(job(&s, &[a.clone()], Target::Drive(1)), None);
+        assert_eq!(job(&s, from_ref(&a), Target::Drive(1)), None);
         assert!(!takes(&s, &Target::Drive(1)) && takes(&s, &Target::Drive(0)));
         s.folder = folder.child("2026").unwrap();
         assert_eq!(job(&s, &[folder], Target::Side(false)), None, "into itself");

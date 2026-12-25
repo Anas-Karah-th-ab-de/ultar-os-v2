@@ -4,6 +4,7 @@
 //! written there.
 
 use ultar_bus::messages::auth::Secret;
+use ultar_bus::messages::bluetooth::{DeviceKind, PairConfirm, PairQuestion};
 use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DriveSecret};
 use ultar_dialog_core::{Answer, DialogEffect, Dialogs, Question};
@@ -17,9 +18,13 @@ use ultar_ui::Lang;
 const PHONE: Size = Size::new(360.0, 760.0);
 
 fn ask(purpose: DriveSecret) -> Dialogs {
+    ask_named(purpose, "")
+}
+
+fn ask_named(purpose: DriveSecret, name: &str) -> Dialogs {
     let mut d = Dialogs::default();
     let question = AskDrivePassword {
-        drive: String::new(),
+        drive: name.into(),
         purpose,
         kind: DriveKind::Usb,
         size_bytes: 64 << 30,
@@ -90,6 +95,31 @@ fn the_sheet_asks_once_to_open_and_twice_for_a_new_password() {
                 DriveSecret::Open => continue,
             };
             picture(&mut ui, &format!("{name}-{lang}"));
+        }
+    }
+}
+
+/// (as on the desktop: `ultar-desktop/tests/drive_question.rs`)
+#[test]
+fn the_name_in_a_question_hides_nothing() {
+    let strange = "FOTOS\u{202E}PYEK\u{200B}\u{7}";
+    let seen = "FOTOS\u{FFFD}PYEK\u{FFFD}\u{FFFD}";
+    for (name, seen) in [(strange, seen), ("قرص أنس", "قرص أنس")] {
+        let mut pairing = Dialogs::default();
+        let device = PairConfirm {
+            device_name: name.into(),
+            address: "AA:BB:CC:DD:EE:FF".into(),
+            kind: DeviceKind::Other,
+            question: PairQuestion::Consent,
+        };
+        pairing.ask(1, Question::BtPair(device), 0);
+        for d in [ask_named(DriveSecret::Open, name), pairing] {
+            let (mut ui, _) = sheet(&d, Lang::Ar, ThemeKind::Dark);
+            let tree = ui.a11y_tree();
+            let said = tree.iter().map(|n| n.describe(ui.translator()));
+            let said = said.collect::<Vec<_>>().join("\n");
+            let hidden = said.find(['\u{202E}', '\u{200B}', '\u{7}']);
+            assert!(hidden.is_none() && said.contains(seen), "{said:?}");
         }
     }
 }

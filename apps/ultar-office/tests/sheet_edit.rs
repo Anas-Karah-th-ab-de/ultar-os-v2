@@ -172,6 +172,22 @@ fn sort_orders_numbers_text_and_keeps_empty_last() {
     assert_eq!(there, expected);
 }
 
+/// The postal codes of a list: those a zero in front makes a text stand among the others.
+#[test]
+fn digits_that_are_text_are_sorted_with_the_numbers() {
+    let mut w = Workbook::new();
+    for (r, code) in (0..).zip(["10115", "01067", "Ort", "99", "04103", "'500"]) {
+        w.sheets[0].set(r, 0, code);
+    }
+    let cmp = |a: &str, b: &str| a.cmp(b);
+    let mut sorted = ["99", "'500", "01067", "04103", "10115", "Ort"];
+    for ascending in [true, false] {
+        w.sort_rows(0, (0, 0, 5, 0), 0, ascending, &cmp).unwrap();
+        assert!(w.sheets[0].cells.values().eq(sorted), "{:?}", w.sheets[0]);
+        sorted.reverse();
+    }
+}
+
 #[test]
 fn tab_separated_text_round_trips() {
     let w = wb(&[

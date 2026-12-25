@@ -234,7 +234,7 @@ impl App {
 
     /// The paired devices the selected file can be sent to right now ("Send to device").
     pub fn send_targets(&mut self) -> Vec<crate::service::Device> {
-        self.ports.mesh.devices()
+        self.paired()
     }
 
     /// "Send to device": offers the one selected file to the paired device `device` (the

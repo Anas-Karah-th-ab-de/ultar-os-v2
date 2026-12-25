@@ -14,7 +14,11 @@ const MESSAGE: u32 = u32::MAX;
 
 /// The message about `fault`.
 fn message(fault: &FormFault) -> Label {
-    let detail = fault.detail.split_whitespace().collect::<Vec<_>>().join(" ");
+    let detail = fault
+        .detail
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     let with = |key: &'static str| match detail.is_empty() {
         true => Label::key("web.form.value"),
         false => Label::key_with(key, &[("detail", &detail)]),

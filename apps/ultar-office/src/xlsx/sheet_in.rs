@@ -4,6 +4,7 @@
 use super::package::broken;
 use super::strings::Texts;
 use super::{attr, local, MAX_CELLS, MAX_PART_BYTES, TOO_LARGE};
+use crate::cells::At;
 use crate::sheet::{exact, parse_cell, Sheet, Value};
 use crate::sheet_refs::{move_refs, MAX_COLS, MAX_ROWS};
 use crate::style::CellStyle;
@@ -18,6 +19,8 @@ pub(super) struct Room {
     cells: usize,
     /// Bytes of what stands in them.
     content: usize,
+    /// Empty cells with a look; those behind them stay plain.
+    looks: usize,
 }
 
 impl Room {
@@ -25,6 +28,7 @@ impl Room {
         Room {
             cells: MAX_CELLS,
             content: MAX_PART_BYTES as usize,
+            looks: MAX_CELLS / 4,
         }
     }
 
@@ -119,12 +123,29 @@ impl SheetReader<'_> {
         self.formula = None;
         self.shared = None;
         // (one without a name beside the last column stands nowhere)
-        self.cur = Some(pos).filter(|(_, c)| !empty && *c < MAX_COLS);
+        let there = Some(pos).filter(|(_, c)| *c < MAX_COLS);
+        self.cur = there.filter(|_| !empty);
+        if let Some(at) = there.filter(|_| empty && self.room.looks > 0) {
+            self.room.looks -= usize::from(self.look(at));
+        }
+    }
+
+    /// Gives the cell at a place the look it names; `false`: it is a plain one.
+    fn look(&mut self, at: At) -> bool {
+        let style = self.style_idx.and_then(|i| self.styles.get(i as usize));
+        let style = style.filter(|st| !st.is_default());
+        if let Some(st) = style {
+            self.sh.styles.insert(at, st.clone());
+        }
+        style.is_some()
     }
 
     fn open(&mut self, e: &BytesStart, empty: bool) {
         match local(e.name().as_ref()) {
-            b"row" => self.row(e),
+            b"row" => {
+                self.row(e);
+                self.row_no = self.row_no.saturating_add(u32::from(empty));
+            }
             b"sheetView" => {
                 self.sh.rtl =
                     matches!(attr(e, b"rightToLeft").as_deref(), Some("1") | Some("true"));
@@ -224,10 +245,7 @@ impl SheetReader<'_> {
         } else {
             self.sh.cells.insert((r, c), raw);
         }
-        let style = self.style_idx.and_then(|i| self.styles.get(i as usize));
-        if let Some(st) = style.filter(|st| !st.is_default()) {
-            self.sh.styles.insert((r, c), st.clone());
-        }
+        self.look((r, c));
         Ok(())
     }
 
@@ -306,5 +324,27 @@ mod tests {
         assert_eq!(read(&format!("{last}{over}")).widths.len(), 1);
         let beside = r#"<row r="1"><c r="XFD1"><v>1</v></c><c><v>2</v></c></row>"#;
         assert_eq!(read(beside).cells.len(), 1);
+        // an empty row is one as well
+        assert_eq!(read("<row/><row><c><v>1</v></c></row>").get(1, 0), "1");
+    }
+
+    /// An empty cell has a look as well, but no file fills the memory with them.
+    #[test]
+    fn the_looks_of_empty_cells_end_where_the_room_does() {
+        let bold = CellStyle {
+            bold: true,
+            ..CellStyle::default()
+        };
+        let styles = (&Texts::default(), &[CellStyle::default(), bold][..]);
+        let row = r#"<row><c s="0"/><c s="1"/><c/><c s="1"/><c s="1"/><c s="1"><v>1</v></c></row>"#;
+        for (looks, there) in [(9, vec![1, 3, 4, 5]), (2, vec![1, 3, 5])] {
+            let mut room = Room {
+                looks,
+                ..Room::new()
+            };
+            let sheet = read_sheet(row.as_bytes(), "S", styles, &mut room).unwrap();
+            assert!(sheet.styles.keys().map(|at| at.1).eq(there));
+            assert_eq!(sheet.cells.len(), 1);
+        }
     }
 }

@@ -6,6 +6,7 @@
 //! read: every surface and every service shows a stranger's name with [`plain_name`].
 
 use alloc::borrow::Cow;
+use alloc::string::String;
 
 /// What stands in a name in the place of a character nobody sees.
 const SEEN: char = '\u{FFFD}';
@@ -50,6 +51,12 @@ fn judged(name: &str) -> impl Iterator<Item = (char, bool)> + '_ {
 /// Whether everything in `name` is seen.
 pub fn is_plain_name(name: &str) -> bool {
     !judged(name).any(|(_, hidden)| hidden)
+}
+
+/// `name` without what nobody sees in it: the start for a new name the person types.
+pub fn without_unseen(name: &str) -> String {
+    let seen = judged(name).filter(|(_, hidden)| !hidden);
+    seen.map(|(c, _)| c).collect()
 }
 
 /// A name as it stands in a list, a question or a message: what nobody sees in it shows as
@@ -98,6 +105,7 @@ mod tests {
             assert!(!is_plain_name(name), "{name:?}");
             // what is seen now stays as it is
             assert_eq!(plain_name(shown), shown);
+            assert_eq!(without_unseen(name), shown.replace(SEEN, ""));
         }
     }
 
@@ -121,6 +129,7 @@ mod tests {
             "שלום 日本",
         ] {
             assert!(matches!(plain_name(name), Cow::Borrowed(n) if n == name));
+            assert_eq!(without_unseen(name), name);
         }
     }
 }

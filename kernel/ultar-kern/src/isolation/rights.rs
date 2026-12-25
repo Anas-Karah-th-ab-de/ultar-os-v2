@@ -71,10 +71,14 @@ impl Rights {
     /// device service, which asks the person and remembers the answer. It names devices that are allowed or not any
     /// more; it opens no device, and what an allowed one reaches stays its own IOMMU domain.
     pub const DEVICE_CONSENT: Rights = Rights(1 << 18);
+    /// `close` need not wait for the medium for a file made new in a folder that is not finished (`*.new`,
+    /// `ofile/late.rs`): the service that unpacks Linux areas, which brings all of it to the medium before the folder
+    /// gets its name. It opens nothing and reaches no file of anybody else.
+    pub const LATE_FILES: Rights = Rights(1 << 19);
     /// No right at all.
     pub const NONE: Rights = Rights(0);
     /// Every right: the set of programs started by the kernel.
-    pub const ALL: Rights = Rights(0x7ffff);
+    pub const ALL: Rights = Rights(0xfffff);
     /// The set `ultar-init` starts with as PID 1 (SECURITY-AUDIT K-11): what the shipped service files keep
     /// and what it needs itself (mount, set_id, file_admin, manage_groups for the start of a service,
     /// reboot for power off and restart) - every right but `LOAD_DRIVER`, which no service keeps. A

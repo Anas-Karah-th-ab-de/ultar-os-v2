@@ -35,9 +35,11 @@ pub fn settle_all() {
     }
 }
 
-/// Nobody has a file or a disk at this moment: a look from the kernel's polling path would not wait for one.
+/// Nobody has a file or a disk at this moment: a look from the kernel's polling path would not wait for one. (Until
+/// 25.12.2026 it got in between two pieces of a large file, and a processor that was free for the keyboard and the
+/// network stood there for as long as a slow stick took for the next one.)
 pub fn at_rest() -> bool {
-    MOUNTS.try_lock().is_some() && crate::driver::BLOCK.try_lock().is_some()
+    MOUNTS.at_rest() && crate::driver::BLOCK.at_rest()
 }
 
 /// From the kernel's polling path (at most twice a second): file systems without a change for a moment
@@ -48,11 +50,11 @@ pub fn journal_poll() {
         return;
     }
     NEXT.store(now + 500, Ordering::Relaxed);
-    let Some(m) = MOUNTS.try_lock() else { return };
     // a device in use elsewhere: later
-    if crate::driver::BLOCK.try_lock().is_none() {
+    if !at_rest() {
         return;
     }
+    let Some(m) = MOUNTS.try_lock() else { return };
     for (_, m) in m.iter() {
         if let Mnt::Ext4(x, true) = m {
             x.idle(now);

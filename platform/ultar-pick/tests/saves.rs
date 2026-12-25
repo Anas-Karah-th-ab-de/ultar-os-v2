@@ -5,6 +5,7 @@
 mod slow;
 
 use slow::{open, World, SLOW};
+use std::io::ErrorKind;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use ultar_pick::{Ended, Kept, Next, Saves, TELL_AFTER};
@@ -115,4 +116,39 @@ fn the_window_tells_of_a_save_that_takes_its_time() {
     assert!(saves.again(8, 0));
     assert_eq!(saves.telling(), Some(("doc.txt", &0)));
     end(&mut saves);
+}
+
+/// The bytes of a large document are made on the save's thread, and one that has a place of its own
+/// is written there; what cannot be made leaves the file as it was.
+#[test]
+fn a_large_document_is_made_and_written_beside_the_caller() {
+    let w = World::new("made");
+    let mut saves = Saves::default();
+    let caller = std::thread::current().id();
+    let apart = move || assert_ne!(std::thread::current().id(), caller);
+    let made = move || {
+        apart();
+        Ok(b"made".to_vec())
+    };
+    saves.start_made(to(w.kept(), 0), Box::new(made), 7, false);
+    let ended = end(&mut saves);
+    assert!(ended.result.is_ok());
+    assert_eq!(std::fs::read(w.file()).unwrap(), b"made");
+    let too_large = || Err(ErrorKind::FileTooLarge.into());
+    saves.start_made(to(ended.kept.unwrap(), 0), Box::new(too_large), 8, false);
+    let ended = end(&mut saves);
+    assert_eq!(ended.result.unwrap_err().kind(), ErrorKind::FileTooLarge);
+    assert!(ended.kept.is_some());
+    assert_eq!(std::fs::read(w.file()).unwrap(), b"made");
+    let place = w.file();
+    let write = move || {
+        apart();
+        std::fs::write(place, "own")
+    };
+    saves.start_own(("doc.txt".into(), 0), 9, write);
+    assert!(saves.covers(9, 4) && saves.telling().is_some());
+    let ended = end(&mut saves);
+    assert!(ended.result.is_ok() && ended.kept.is_none() && !ended.new);
+    assert_eq!((ended.revision, ended.then), (9, 4));
+    assert_eq!(std::fs::read(w.file()).unwrap(), b"own");
 }

@@ -127,10 +127,10 @@ pub(crate) struct Waiting {
     pub picking: Option<crate::ask::Picking>,
     /// The picked workbook that is being read.
     pub reading: Option<std::sync::mpsc::Receiver<crate::pick::ReadPick>>,
-    /// The save into a handed-over file that is under way (`crate::saving`).
+    /// The save that is under way (`crate::saving`).
     pub saves: ultar_pick::Saves<crate::ask::Then>,
     /// How that save stores the workbook.
-    pub storing: Option<(crate::file::Format, crate::file::Saved)>,
+    pub storing: Option<crate::saving::Storing>,
     /// The spelling check (`crate::spell`).
     pub spell: ultar_spelling::Spelling,
 }
@@ -475,6 +475,11 @@ impl SheetApp {
             self.upkeep.last_copy = now;
             let _ = self.upkeep.recovery.save(&self.core.book);
         }
+    }
+
+    /// Whether that copy is being written now (on a thread of its own).
+    pub fn copying(&mut self) -> bool {
+        self.upkeep.recovery.writing()
     }
 
     /// The layout class of the window.

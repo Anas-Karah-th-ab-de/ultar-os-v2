@@ -27,6 +27,10 @@ ultar-office = { path = "../ultar-office" }
 ultar-printing = { path = "../ultar-printing" }
 # The text of pages that are pictures (docs/technik/helfer.md).
 ultar-textscan = { path = "../ultar-textscan" }
+# Documents are read in a process apart, the reader's own program once more without rights
+# (src/apart.rs); questions and answers go over in postcard's form.
+ultar-apart = { path = "../ultar-apart" }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
 # What was read of the person's documents (src/library.rs), kept as one file.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

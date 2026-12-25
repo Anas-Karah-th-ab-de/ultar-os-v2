@@ -180,6 +180,11 @@ fn a_list_an_app_made_up_leads_nowhere_and_has_a_bound() {
     d.launcher.tell_unsaved(&app);
     let cut = "ä".repeat(MAX_NAME) + "…";
     assert_eq!(d.told()[0], said("one", &[&cut]));
+    // one that is meant to be read as another name shows what it hides
+    std::fs::write(d.list(), "Brief\u{202E}fdp\u{200B}\u{7}.exe\n").unwrap();
+    d.launcher.tell_unsaved(&app);
+    let seen = "Brief\u{FFFD}fdp\u{FFFD}\u{FFFD}.exe";
+    assert_eq!(d.told()[0], said("one", &[seen]));
     let many: String = (0..100_000).map(|n| format!("{n}.txt\n")).collect();
     std::fs::write(d.list(), many).unwrap();
     d.launcher.tell_unsaved(&app);

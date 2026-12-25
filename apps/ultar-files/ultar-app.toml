@@ -53,7 +53,8 @@ network     = "none"
 background  = false
 
 [limits]
-# 60 MiB for the app itself; the rest is for the RAR unpacker, a process of its own in the same cell
-# (src/bin/ultar-unrar.rs: a dictionary of at most 256 MiB, plus the decoder's blocks in flight)
-memory_mb   = 384
+# 60 MiB for the app itself; the rest is for two processes of their own in the same cell: the RAR unpacker
+# (src/bin/ultar-unrar.rs: a dictionary of at most 256 MiB, plus the decoder's blocks in flight) and the reader
+# of the pictures for thumbnails (src/fs/pictures.rs: a photo of 24 million pixels, turned)
+memory_mb   = 768
 cpu         = "foreground"

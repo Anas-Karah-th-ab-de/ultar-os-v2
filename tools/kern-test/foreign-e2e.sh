@@ -104,8 +104,9 @@ fi
 QARGS="-drive file=$WORK/disk.img,if=none,id=c,format=raw,cache=unsafe -device virtio-blk-pci,drive=c" \
   NETDEV="$NETDEV" SMP="${SMP:-2}" MEM="${MEM:-2048}" WAIT="${WAIT:-1500}" timeout 2400 python3 tools/kern-test/qtest.py "$WORK/esp.img" \
   ${NETPRE:+"$NETPRE"} ${FOREIGN_PRE:+"$FOREIGN_PRE"} "/bin/foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux $DEB_ARG $DEXARG $SOUNDARG $SOURCEARG" \
-  > "$LOG" 2>&1 || true
-grep -aE "^FOREIGN" "$LOG" | tr -d '\r' || true
+  "cat /proc/ultar/kpti" > "$LOG" 2>&1 || true
+# (with Wine also: how many of its programs insisted on an address above 4 GiB and got a view of their own, OFFEN-PLAN 2.22)
+grep -aE "^FOREIGN|^eigene-sichten" "$LOG" | tr -d '\r' || true
 tr -d '\r' <"$LOG" | awk '/FOREIGN-WINDOWS: start/{on=1} /FOREIGN-WINDOWS: end/{on=0}
   on && /noch nicht umgesetzt:/ {print "FOREIGN-WINDOWS: syscall " $NF}' || true
 if grep -aiqE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; grep -aiE -A5 "kernel panic|PANIK" "$LOG" | head -20; exit 1; fi

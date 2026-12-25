@@ -145,9 +145,21 @@ Die volle Browser-Engine hat ihre eigenen Schriften und findet Noto Color Emoji 
 
 Fremde Namen (Dateien, Titel, Geräte) stehen in jedem Text für sich (`text::isolate`). Zeichen, die die Schreibrichtung umkehren, fallen
 dabei weg: `Bild…gpj.exe` liest sich sonst wie `Bildexe.jpg`, in der Liste wie in jeder Rückfrage.
-Unsichtbare Marken (U+200E, U+200F, U+061C) bleiben in übersetzten Texten, vertauschen in einem Dateinamen aber dessen Teile
-(`exe.Bild.jpg` ist ein Programm). Darum zeigen „Dateien“, seine Rückfragen, die Dateiauswahl, die Arbeitsfläche, die Frage nach einer
-Datei von einem anderen Gerät und die Downloads des Browsers sie als � (`Label::name`, `text::plain_name`), ebenso Zeilenenden.
+Was in einem Namen niemand sieht – Marken der Schreibrichtung (U+200F vertauscht seine Teile: `exe.Bild.jpg` ist ein Programm), Zeichen
+ohne Breite, Steuerzeichen und Zeilenenden –, steht darin überall als �. Dafür gibt es eine Funktion, `ultar_i18n::plain_name`; niemand
+baut eine eigene:
+
+| Wo der Name steht | Aufruf |
+|---|---|
+| allein im Fenster | `Label::name` |
+| in einem Satz der Oberfläche | `Label::key_seen`: jeder eingesetzte Wert ist ein Name |
+| in einer Mitteilung über den Bus | `TextArg::name` |
+| Name eines Laufwerks | `ultar_i18n::units::drive_name`, auch für eines ohne Namen |
+
+So stehen Dateien, Laufwerke, Geräte, Netze, Drucker und Tonausgaben in Dateien, Datenträger, Einstellungen, Mitteilungen, Systemdialogen
+(Rechner und Handy) und in Titeln, Fragen und Meldungen von Editor, Dokument, PDF, Bildern, Medien und Tabelle; der Helfer nennt Laufwerke
+und Geräte ebenso. Unverändert bleiben Namen in jeder Schrift, die Verbinder im Persischen und in indischen Schriften, Emoji aus mehreren
+Zeichen und übersetzte Texte: Die dürfen Marken tragen, darum geht nie ein ganzer Satz durch die Funktion.
 
 ## Bekannte Lücken
 

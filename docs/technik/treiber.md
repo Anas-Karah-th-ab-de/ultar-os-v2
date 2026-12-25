@@ -28,7 +28,15 @@ Diese Datei wird gemessen: Nach einer Änderung gibt das TPM den Datenschlüssel
 Antwortet ein Gerät nicht in der Frist, startet der Kerntreiber es neu, bevor ein Puffer wieder verwendet wird: NVMe, AHCI, xHCI, HDA und
 Netzkarten (QEMU, 25.12.2026). Meldet eine Steckkarte einen PCIe-Fehler, startet der Kern sie neu oder lässt sie los.
 Ein USB-Gerät, das drei Anfragen nicht beantwortet, hat für jede weitere nur noch 0,1 Sekunden Zeit: Ein stummer Hub oder eine stumme
-Tastatur hält den ersten Prozessor Sekunden auf, nicht Minuten. Ein USB4-Gerät, das nach 20 Sekunden nicht gelesen ist, bleibt aus.
+Tastatur ist nach Sekunden abgehandelt, nicht nach Minuten. Ein USB4-Gerät, das nach 20 Sekunden nicht gelesen ist, bleibt aus.
+
+Neue Geräte richtet ein Prozessor ein, der gerade nichts zu tun hat (`devices::idle`), nicht mehr das Programm oder der Takt, die zufällig
+vorbeikamen; nur wenn eine Sekunde lang keiner frei war, wie früher. Solange die Einrichtung auf ein Gerät wartet, liegt ihr Controller
+wieder in der Liste, und die übrigen Geräte daran arbeiten weiter (`gen_xhci/shared.rs`). Mehrere neue Geräte kommen nacheinander dran.
+
+Ein Befehl an einen Stick hält die USB-Controller nur für einzelne Schritte (`gen_xhci/bulk.rs`): Tastatur, Netzkarte und Ton an USB laufen
+neben einem langsamen Stick weiter, und ein zweiter lässt sich einstecken. Wer die Liste der Platten oder Netzkarten hält, wartet nie auf
+die Controller, außer der Stick selbst; neue Platten kommen deshalb erst in die Liste, wenn die Controller frei sind.
 Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
 
 ## Was ein präpariertes Gerät nicht mehr kann
@@ -167,7 +175,7 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Alle Treiberprozesse zusammen liefen noch nie 24 Stunden | OFFEN-PLAN 7.31 |
 | Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
 | Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 3.20, 7.18 |
-| Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
+| Neue USB-Geräte kommen eines nach dem anderen an die Reihe: Neben einem stummen wartet das nächste 6 bis 11 s, und so lange ist ein Prozessor belegt | – |
 | Unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
 

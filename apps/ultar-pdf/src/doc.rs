@@ -7,15 +7,16 @@ use crate::place::ReadError;
 use crate::search::Hit;
 use crate::text::PageText;
 use crate::tiles::{Tile, Tiles};
-use crate::worker::{self, Cmd, Evt, Failure, Source, Want};
+use crate::worker::{self, Bytes, Cmd, Evt, Failure, How, Source, Want};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
+use ultar_apart::Kept;
 use ultar_office::pdf::{OpenError, OutlineItem, PageImage, PdfInfo};
 use ultar_office::pdfedit::PageMarks;
 
-/// Bytes of page pictures kept (the manifest allows 120 MB for the whole app).
+/// Bytes of page pictures kept.
 pub const PAGE_BUDGET: usize = 40 * 1024 * 1024;
 /// Bytes of thumbnails kept.
 pub const THUMB_BUDGET: usize = 8 * 1024 * 1024;
@@ -150,27 +151,31 @@ impl Doc {
 
     /// Opens the file at `path`; the worker reads and parses it, the window does not wait.
     pub fn open_path(path: &Path, uri: Option<String>, password: Option<&str>) -> Doc {
-        Doc::start(Source::Path(path.to_owned()), uri, password)
+        Doc::with(Source::Path(path.to_owned()), uri, password)
     }
 
     /// Opens from memory (tests, fixtures).
     pub fn from_bytes(bytes: Vec<u8>, uri: Option<String>, password: Option<&str>) -> Doc {
-        Doc::start(Source::Bytes(Arc::new(bytes)), uri, password)
+        let bytes = Arc::new(Kept::whole(&[&bytes]));
+        Doc::with(Source::Bytes(bytes), uri, password)
     }
 
-    fn start(source: Source, uri: Option<String>, password: Option<&str>) -> Doc {
+    fn with(source: Source, uri: Option<String>, password: Option<&str>) -> Doc {
+        Doc::start(source, uri, How::New(password.map(str::to_owned)))
+    }
+
+    fn start(source: Source, uri: Option<String>, how: How) -> Doc {
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let (evt_tx, evt_rx) = mpsc::channel();
-        let password = password.map(str::to_owned);
         let for_worker = source.clone();
-        std::thread::spawn(move || worker::run(for_worker, password, cmd_rx, evt_tx));
+        std::thread::spawn(move || worker::run(for_worker, how, cmd_rx, evt_tx));
         Doc::new(DocState::Opening, uri, Some(source), Some((cmd_tx, evt_rx)))
     }
 
     /// Opens the open `file` the person chose in the system picker; the worker reads it.
     /// The reader has no path and no URI for it, only `name` to show.
     pub fn open_file(file: std::fs::File, name: &str) -> Doc {
-        let mut doc = Doc::start(Source::File(Arc::new(file)), None, None);
+        let mut doc = Doc::with(Source::File(Arc::new(file)), None, None);
         doc.label = Some(name.to_owned());
         doc
     }
@@ -198,8 +203,9 @@ impl Doc {
 
     /// The document again from `bytes` (after a change): it stays open meanwhile, and the
     /// pictures and texts of every page but `changed` are kept, so nothing flickers.
-    pub(crate) fn reopened(&mut self, bytes: Arc<Vec<u8>>, changed: Option<usize>) -> Doc {
-        let mut doc = Doc::start(Source::Bytes(bytes), self.uri.clone(), None);
+    pub(crate) fn reopened(&mut self, bytes: Bytes, changed: Option<usize>) -> Doc {
+        let how = How::Known(self.info.clone().unwrap_or_default(), self.sizes.clone());
+        let mut doc = Doc::start(Source::Bytes(bytes), self.uri.clone(), how);
         doc.label = self.label.clone();
         doc.state = DocState::Open;
         doc.info = self.info.clone();
@@ -228,7 +234,7 @@ impl Doc {
     pub fn with_password(&self, password: &str) -> Doc {
         match &self.source {
             Some(s) => {
-                let mut doc = Doc::start(s.clone(), self.uri.clone(), Some(password));
+                let mut doc = Doc::with(s.clone(), self.uri.clone(), Some(password));
                 doc.label = self.label.clone();
                 doc
             }
@@ -256,8 +262,8 @@ impl Doc {
     fn apply(&mut self, evt: Evt) -> Option<Change> {
         match evt {
             // the document again after a change (`reopened`): it was shown all along
-            Evt::Opened(Ok(o)) if self.state == DocState::Open => {
-                self.marks = o.marks;
+            Evt::Marks(marks) => {
+                self.marks = marks;
                 Some(Change::Marks)
             }
             Evt::Opened(Ok(o)) => {
@@ -322,7 +328,7 @@ impl Doc {
         thumbs: Vec<(usize, f32)>,
     ) {
         self.tiles.touch(&tiles);
-        tiles.retain(|t| !self.tiles.has(*t));
+        tiles.retain(|t| !self.tiles.has(*t) && !self.failed.contains(&t.page));
         let want = Want {
             tiles,
             renders: renders
@@ -358,7 +364,9 @@ impl Doc {
         a.renders
             .iter()
             .any(|&(p, s)| !self.pages.has(Key::new(p, s)) && !self.failed.contains(&p))
-            || a.tiles.iter().any(|t| !self.tiles.has(*t))
+            || a.tiles
+                .iter()
+                .any(|t| !self.tiles.has(*t) && !self.failed.contains(&t.page))
             || a.texts.iter().any(|p| !self.texts.by_page.contains_key(p))
             || a.thumbs
                 .iter()

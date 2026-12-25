@@ -29,7 +29,7 @@ Erzeugt von `tools/doku-generieren.py` aus `rootfs/etc/ultar/services/` · Für:
 | `eapd` | 877 | – | aus | phone, desktop | bei Bedarf |
 | `firstboot` | root | `raw_device`, `file_admin` | aus | alle | beim Start |
 | `folderwatch` | 864 | – | aus | phone, desktop | beim Start |
-| `foreign` | 844 | `mount`, `set_id`, `cell_chown` | an | phone, desktop | beim Start |
+| `foreign` | 844 | `mount`, `set_id`, `cell_chown`, `late_files` | an | phone, desktop | beim Start |
 | `heartbeat` | 65534 | – | aus | alle | durch das System |
 | `ident` | root | – | aus | alle | beim Start |
 | `installer` | 840 | `raw_device` | aus | desktop, phone, server | beim Start |

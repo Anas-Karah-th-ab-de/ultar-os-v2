@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
+use ultar_pdf::apart::{self, Times};
 use ultar_pdf::app::{App, Out};
 use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
 use ultar_ui::geom::Point;
@@ -28,8 +29,11 @@ pub fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// A fresh places directory with `documents/` (the files are copied from the fixtures).
+/// A fresh places directory with `documents/` (the files are copied from the fixtures). From here
+/// on documents are read as in the program, in a process apart.
 pub fn areas(test: &str, fixtures: &[&str]) -> PathBuf {
+    // (`tests/apart.rs` has set a program of its own before)
+    apart::read_apart(env!("CARGO_BIN_EXE_ultar-pdf").into(), Times::USUAL);
     // one directory per call: two tests of one binary that pass the same name (perf.rs: both 300-page tests
     // say "long300") ran in parallel, and one removed the tree the other was just creating ("create areas:
     // No such file or directory", CI 14.12.2026)
