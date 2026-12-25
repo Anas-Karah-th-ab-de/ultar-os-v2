@@ -1,8 +1,14 @@
-# Verbund am Schreibtisch mit einem zweiten Gerät auf demselben Rechner („Pruefhandy“): 6.3c, 6.10 (docs/technik/verbund.md, tools/kern-test/geraet-gegenstelle.sh)
+# Verbund am Schreibtisch mit einem zweiten Gerät auf demselben Rechner, dem Programm „Pruefhandy“: 6.3c, 6.10, dazu Übergabe einer Datei (6.1c, 6.12).
+# Es kommt aus /boot/efi/ultar/geraet/verbund-proben.tgz und muss vom selben Stand sein wie das Abbild (docs/technik/verbund.md).
 == vor Anmelden, Verbund einschalten, Gegenstelle starten
 anmelden
-root? sieht :: G=/boot/efi/ultar/geraet; usettings set mesh.enabled true; sleep 3; sh $G/geraet-gegenstelle.sh an $G
+root? sieht .* OK :: G=/boot/efi/ultar/geraet; usettings set mesh.enabled true; sleep 3; sh $G/geraet-gegenstelle.sh an $G
+== 6.3c Seite „Verbund“: Weg über das Internet, Gerät in der Nähe, koppeln
 app settings settings://mesh
-pause 4
+warte Pruefhandy :: 20
 foto seite
+lies
+klick Gerät koppeln
+pause 2
+foto code
 lies
