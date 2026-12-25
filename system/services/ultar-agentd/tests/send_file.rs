@@ -16,7 +16,9 @@ use ultar_agentd::tools::{Call, Limits, Toolbox};
 use ultar_bus::messages::agent::{Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::filepick::{split_request, Choice, Picked};
 use ultar_bus::messages::launcher::FileSend;
-use ultar_bus::messages::mesh::{DeviceKind, MeshState, Peer, SendFile, SendOutcome, Stage, Target};
+use ultar_bus::messages::mesh::{
+    DeviceKind, MeshState, Peer, SendFile, SendOutcome, Stage, Target,
+};
 use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::Client;
 use ultar_launcher::handover::Handover;
@@ -294,19 +296,23 @@ fn no_window_opens_for_a_device_that_cannot_get_the_file() {
     }
 }
 
+/// What a question of the system dialog names, by key.
+type Args = Vec<(String, String)>;
+
 /// After the request read words of others the person is asked first: the system dialog names
 /// the device, not its id.
 #[test]
 fn the_system_dialog_names_the_device() {
     let s = scene("send-file-dialog");
-    let asked: Arc<Mutex<Vec<Vec<(String, String)>>>> = Arc::default();
+    let asked: Arc<Mutex<Vec<Args>>> = Arc::default();
     let seen = Arc::clone(&asked);
-    s.world.serve("system.sysdialog", "sysdialog", move |request| {
-        let ask = dialog_asked(&request).unwrap();
-        let subject = ask.subject.clone().expect("what it is about");
-        seen.lock().unwrap().push(subject.args);
-        let _ = request.reply(&dialog_answer(&ask, AuthResult::Cancelled));
-    });
+    s.world
+        .serve("system.sysdialog", "sysdialog", move |request| {
+            let ask = dialog_asked(&request).unwrap();
+            let subject = ask.subject.clone().expect("what it is about");
+            seen.lock().unwrap().push(subject.args);
+            let _ = request.reply(&dialog_answer(&ask, AuthResult::Cancelled));
+        });
     for device in ["phone-1", "PHONE"] {
         let mut call = Call::new("send_file", &[("device", device)]);
         call.tainted = true;

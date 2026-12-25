@@ -315,6 +315,44 @@ impl Pipe {
         Some(out)
     }
 
+    /// Bytes that fit until it is full.
+    pub fn room(&self) -> usize {
+        usize::try_from(self.capacity()).unwrap_or(usize::MAX).saturating_sub(self.buf.lock().len())
+    }
+
+    /// Gets the memory for `n` more bytes now, so that [`Pipe::put`] cannot fail for want of it. `false`: refused.
+    pub fn reserve(&self, n: usize) -> bool {
+        crate::heap::fallible(|| self.buf.lock().try_reserve(n)).is_ok()
+    }
+
+    /// Appends all of `data`. Whoever moves bytes looked for [`room`](Pipe::room) before taking them from somewhere: was
+    /// another writer faster since, the pipe holds more than its capacity for a while, and nothing is lost.
+    pub fn put(&self, data: &[u8]) {
+        self.buf.lock().extend(data);
+        self.changed(crate::kernspeed::Src::PipeIn);
+    }
+
+    /// Puts back to the front what was taken there and could not be used.
+    pub fn give_back(&self, data: &[u8]) {
+        if data.is_empty() {
+            return;
+        }
+        let mut b = self.buf.lock();
+        b.extend(data);
+        b.rotate_right(data.len());
+        self.taken.fetch_sub(data.len() as u64, Ordering::SeqCst);
+        drop(b);
+        self.changed(crate::kernspeed::Src::PipeIn);
+    }
+
+    /// A copy of the first up to `max` bytes, which stay. `None`: no memory for it.
+    pub fn look(&self, max: usize) -> Option<alloc::vec::Vec<u8>> {
+        let b = self.buf.lock();
+        let mut out = crate::mem::try_with_capacity(max.min(b.len()))?;
+        out.extend(b.iter().take(max));
+        Some(out)
+    }
+
     /// Append as much of `data` as fits and return that count (never 0 for non-empty data).
     pub fn push(&self, data: &[u8]) -> Result<usize, PushError> {
         let mut b = self.buf.lock();

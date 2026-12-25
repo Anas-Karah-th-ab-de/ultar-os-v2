@@ -19,7 +19,7 @@ use ultar_ui::widgets::Label;
 /// A receipt 600 x 200 with something dark on it.
 fn receipt() -> Vec<u8> {
     let (w, h) = (600_usize, 200_usize);
-    let dark = |x: usize, y: usize| y % 50 > 20 && y % 50 < 40 && (x < 200 || x > 400);
+    let dark = |x: usize, y: usize| y % 50 > 20 && y % 50 < 40 && !(200..=400).contains(&x);
     let pixel = |i: usize| [if dark(i % w, i / w) { 30 } else { 250 }; 3];
     let rgb: Vec<u8> = (0..w * h).flat_map(pixel).collect();
     let mut out = Vec::new();

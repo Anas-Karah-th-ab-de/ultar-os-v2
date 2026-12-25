@@ -123,7 +123,11 @@ mod tests {
                 router,
                 "https://192.168.0.1:5001/a/b?c=d:1#e",
             ),
-            ("https://nas.local:5001?x", sixth, "https://[fd00::1]:5001?x"),
+            (
+                "https://nas.local:5001?x",
+                sixth,
+                "https://[fd00::1]:5001?x",
+            ),
         ] {
             assert_eq!(at_address(url, ip).as_deref(), Some(wants));
         }

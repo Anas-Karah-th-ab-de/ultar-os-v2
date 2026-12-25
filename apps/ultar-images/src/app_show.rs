@@ -140,8 +140,8 @@ impl ImagesApp {
         };
         self.slim();
         let what = What::Place(self.folder.areas.clone(), place);
-        let painter = self.tools.painter.clone();
-        let loading = Loading::start(what, painter, self.inline_work);
+        let reader = self.tools.reader.clone();
+        let loading = Loading::start(what, reader, self.inline_work);
         if let Some(show) = &mut self.tools.show {
             show.next = Some((next, by, loading));
         }

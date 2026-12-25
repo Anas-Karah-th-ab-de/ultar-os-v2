@@ -26,6 +26,7 @@ use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
 /// Number of the driver interface between this kernel and its built-in drivers (`driver.rs`).
@@ -278,7 +279,7 @@ fn detach_disks(slots: &Slots, pulled: bool) -> Vec<Box<dyn BlockDev>> {
     }
     drop(bl);
     if pulled && !gone.is_empty() {
-        crate::driver::LEFT.fetch_add(gone.len(), core::sync::atomic::Ordering::AcqRel);
+        crate::driver::LEFT.fetch_add(gone.len(), Ordering::AcqRel);
     }
     gone
 }
@@ -433,16 +434,51 @@ fn media(k: usize) -> &'static str {
     }
 }
 
-/// Called often from the kernel's polling paths: USB hot-plug (at most every 200 ms) and monitors
-/// plugged into the Intel display (at most every 500 ms). Not on a thread that drives a disk: the
-/// timer runs this on whatever thread it met on core 0, and two of these looks read a disk (the
-/// file systems of a new one, the opt-in file of USB4) - the driver would wait for itself, and
-/// every request behind that one with it (OFFEN-PLAN 7.28). The next look is another thread's.
+/// When somebody last began the looks that may wait ([`look`], ms since the start).
+static LOOKED: AtomicU64 = AtomicU64::new(0);
+/// A core that has nothing to do begins them at most this often (ms; each of them has its own, longer rhythm) …
+const LOOK_MS: u64 = 10;
+/// … core 0, which has the keyboard and the network to look after, only when no other one did for this long …
+const FIRST_MS: u64 = 300;
+/// … and a program or the tick of core 0 does them only when no core had nothing to do for this long.
+const OVERDUE_MS: u64 = 1_000;
+
+/// Called often from the kernel's polling paths: a program that looks at its sockets, core 0's tick and its loop.
+/// Not on a thread that drives a disk: the timer runs this on whatever thread it met on core 0, and some of
+/// these looks read a disk - the driver would wait for itself, and every request behind that one with it
+/// (OFFEN-PLAN 7.28). The next look is another thread's.
 pub fn poll() {
     if crate::svcdev::pci::block::on_driver() {
         return;
     }
     crate::testfehler::poll();
+    crate::drivers::virtio_gpu::poll();
+    // USB4 hot plug (docks, monitors), at most every 20 ms
+    crate::drivers::usb4::poll();
+    if !crate::proc::between::runs() || crate::arch::uptime_ms() >= LOOKED.load(Ordering::Relaxed) + OVERDUE_MS {
+        look();
+    }
+}
+
+/// From a core that has nothing to do (`proc::idle`): it does the looks that may wait. A USB device that does not answer
+/// takes seconds, so does the first look at a slow stick; until 25.12.2026 that time was a program's that happened to
+/// look at a socket, or the tick's of core 0 (OFFEN-PLAN 4.23).
+pub fn idle() {
+    let (now, last) = (crate::arch::uptime_ms(), LOOKED.load(Ordering::Relaxed));
+    let alone = crate::apic::ONLINE.load(Ordering::Relaxed) == 1;
+    let rhythm = if crate::percpu::id() == 0 && !alone { FIRST_MS } else { LOOK_MS };
+    if now < last + rhythm || !crate::proc::between::runs() {
+        return;
+    }
+    // (two cores at once: one of them)
+    if LOOKED.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+        look();
+    }
+}
+
+/// Devices that came or left, those that gave up, new disks: some of these looks wait for a disk or for a device.
+fn look() {
+    LOOKED.store(crate::arch::uptime_ms(), Ordering::Relaxed);
     usb::poll();
     recover::poll();
     rueckfall::poll();
@@ -452,10 +488,10 @@ pub fn poll() {
     crate::fs::late_poll();
     // journals of file systems nothing changed on for a moment
     crate::fs::journal_poll();
+    // the word for USB4 on the start partition, during the first minute
+    crate::drivers::usb4::optin();
+    // monitors plugged into the Intel display, their brightness and sound
     crate::drivers::intel_display::second::hotplug_poll();
     crate::drivers::intel_display::helligkeit::poll();
     crate::drivers::intel_display::ton::poll();
-    crate::drivers::virtio_gpu::poll();
-    // USB4 hot plug (docks, monitors) and the opt-in start, at most every 20 ms
-    crate::drivers::usb4::poll();
 }

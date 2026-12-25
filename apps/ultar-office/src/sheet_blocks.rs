@@ -25,11 +25,7 @@ pub(crate) fn too_large() -> Value {
 
 /// What `cells` has in the rectangle from `from` to `to`, row by row. The empty places cost
 /// nothing, however large the rectangle is.
-pub(crate) fn used<T>(
-    cells: &Cells<T>,
-    from: At,
-    to: At,
-) -> impl Iterator<Item = (At, &T)> + '_ {
+pub(crate) fn used<T>(cells: &Cells<T>, from: At, to: At) -> impl Iterator<Item = (At, &T)> + '_ {
     let mut at = from;
     std::iter::from_fn(move || loop {
         let (&(r, c), held) = cells.from(at).next()?;

@@ -65,7 +65,7 @@ fn attach_as(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc, both: bool)
         if n > 0 || hc.mute(slot) {
             break;
         }
-        crate::arch::sleep_us(30_000);
+        hc.breathe(30_000);
     }
     // SAFETY: `buf` is a fresh page of this driver; the device wrote `n` <= 4096 bytes into it.
     let desc = unsafe { core::slice::from_raw_parts(buf as *const u8, n.min(4096)) };

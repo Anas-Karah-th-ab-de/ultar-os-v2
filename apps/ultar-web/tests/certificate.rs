@@ -101,11 +101,17 @@ fn an_expired_one_and_a_wrong_clock_name_the_days() {
             refused(&mut b, "b.example", faults);
             assert!(says(&mut b, title), "{lang:?} {faults}");
             let said = texts(&mut b);
-            let reason = said.iter().find(|t| t.contains("b.example") && t.len() > 60);
+            let reason = said
+                .iter()
+                .find(|t| t.contains("b.example") && t.len() > 60);
             let reason = reason.expect("a reason");
             assert!(ways.iter().all(|w| reason.contains(w)), "{reason}");
             assert!(!reason.contains('{'), "{reason}");
-            let picture = if faults == 0b1000 { "abgelaufen" } else { "uhr" };
+            let picture = if faults == 0b1000 {
+                "abgelaufen"
+            } else {
+                "uhr"
+            };
             nothing_cut(&mut b, &format!("f1-zertifikat-{picture}-{}", lang.code()));
         }
     }
@@ -125,7 +131,10 @@ fn back_leads_to_the_page_before_and_has_the_keyboard() {
     b.handle_actions(&response.actions).unwrap();
     b.pump(None).unwrap();
     let tab = front(&b);
-    assert_eq!((tab.url.as_str(), tab.refused), ("https://a.example/", None));
+    assert_eq!(
+        (tab.url.as_str(), tab.refused),
+        ("https://a.example/", None)
+    );
     assert!(b.chrome().page.is_some() && !says(&mut b, "web.cert.title"));
 }
 
@@ -182,7 +191,10 @@ fn a_late_word_about_the_site_before_is_not_about_this_one() {
     });
     b.pump(None).unwrap();
     let tab = front(&b);
-    assert_eq!((tab.url.as_str(), tab.refused), ("https://c.example/", None));
+    assert_eq!(
+        (tab.url.as_str(), tab.refused),
+        ("https://c.example/", None)
+    );
     // the card of one site does not keep the words of another
     refused(&mut b, "b.example", 1);
     refused(&mut b, "d.example", 1);
@@ -197,7 +209,10 @@ const ROUTER: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 168, 0, 1));
 
 impl Net for House {
     fn look_up(&self, host: &str) -> Vec<IpAddr> {
-        (host == "router.lan").then_some(ROUTER).into_iter().collect()
+        (host == "router.lan")
+            .then_some(ROUTER)
+            .into_iter()
+            .collect()
     }
 
     fn is_own(&self, ip: IpAddr) -> bool {
@@ -249,7 +264,11 @@ fn a_device_at_home_that_was_opened_by_its_name_is_opened_at_its_address() {
         let tab = front(&b);
         assert_eq!(tab.url, bad("192.168.0.1:8443", 0b0011));
         assert_eq!(b.at_home(&tab), Some(ROUTER));
-        assert_eq!(dialog.homes.borrow().len(), 1, "it is the device they allowed");
+        assert_eq!(
+            dialog.homes.borrow().len(),
+            1,
+            "it is the device they allowed"
+        );
         let homes = b.engine().recorded().iter();
         let gates = homes.filter_map(|r| match r {
             Recorded::HomeTab(_, gate) => Some(*gate),

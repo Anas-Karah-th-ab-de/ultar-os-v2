@@ -43,7 +43,17 @@ impl AddrSpace {
     /// The address space of a child (`fork`): tables of its own, the same pages, copied at the first
     /// write of either side. `None`: no memory for the tables – this side then finds its pages alone again.
     pub fn fork(&self) -> Option<AddrSpace> {
-        let mut n = AddrSpace::new()?;
+        self.twin(self.own_view())
+    }
+
+    /// This address space with a view of its own (`sicht.rs`), made like a child's: the program goes on in it and the
+    /// old one ends (`vmplace::own_view_first`).
+    pub fn with_own_view(&self) -> Option<AddrSpace> {
+        self.twin(true)
+    }
+
+    fn twin(&self, own_view: bool) -> Option<AddrSpace> {
+        let mut n = AddrSpace::new(own_view)?;
         n.stack = self.stack;
         {
             let from = self.lazy.lock();

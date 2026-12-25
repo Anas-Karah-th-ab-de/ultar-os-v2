@@ -76,10 +76,7 @@ fn pump(from: &mut TcpStream, to: &mut TcpStream, turn: Option<Said<'_>>) -> Flo
                 // a signal is no end of the connection
                 (io::ErrorKind::Interrupted, _) => continue,
                 // (only a tunnel that waits for its turn has a limit of time)
-                (
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut,
-                    Some(Said::Device(turn)),
-                ) => {
+                (io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut, Some(Said::Device(turn))) => {
                     turn.waits();
                     continue;
                 }
