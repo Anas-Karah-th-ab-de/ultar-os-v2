@@ -277,21 +277,24 @@ impl Regeln {
         self.anwenden(befehl)
     }
 
+    /// Einen Port öffnen; dieselbe Nummer noch einmal ersetzt ihren Eintrag.
+    fn oeffnen(&mut self, o: Offen) -> Result<(), Fehler> {
+        let gleich = |x: &&mut Offen| x.proto == o.proto && x.port == o.port;
+        if let Some(alt) = self.offen.iter_mut().find(gleich) {
+            *alt = o;
+        } else if self.offen.len() >= MAX_OFFEN {
+            return Err(Fehler::ZuVieleOffen);
+        } else {
+            self.offen.push(o);
+        }
+        Ok(())
+    }
+
     /// Einen Befehl anwenden; bei `Err` bleibt der Satz, wie er war.
     pub fn anwenden(&mut self, befehl: Befehl) -> Result<String, Fehler> {
         match befehl {
             Befehl::Offen(o) => {
-                if let Some(alt) = self
-                    .offen
-                    .iter_mut()
-                    .find(|x| x.proto == o.proto && x.port == o.port)
-                {
-                    *alt = o;
-                } else if self.offen.len() >= MAX_OFFEN {
-                    return Err(Fehler::ZuVieleOffen);
-                } else {
-                    self.offen.push(o);
-                }
+                self.oeffnen(o)?;
                 Ok(offen_zeile(&o))
             }
             Befehl::Zu { proto, port } => {
