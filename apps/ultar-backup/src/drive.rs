@@ -88,7 +88,11 @@ impl Drive {
 
     /// Whether the backup is there: its drive is, and it was made.
     pub fn there(&self) -> bool {
-        self.dir.join("config").is_file()
+        let config = std::fs::metadata(self.dir.join("config"));
+        if let Err(e) = &config {
+            eprintln!("ultar-backup: \"config\" on the drive: {e}");
+        }
+        config.is_ok_and(|c| c.is_file())
     }
 
     /// The first thing that failed on the drive.

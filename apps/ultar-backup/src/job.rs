@@ -87,7 +87,7 @@ pub fn back_up(
     let _turn = store.turn()?;
     let kept = store.read();
     let run = || {
-        let (dir, _) = places.backup(&kept.name).ok_or(Fault::Drive)?;
+        let dir = places.open(&kept.name)?;
         let folders = places.folders(&kept.skipped);
         Vault::open(&dir, kept.key.show(), meter)?.run(&folders, plan.keep)
     };
@@ -121,8 +121,7 @@ impl Order {
     ) -> Result<Outcome, Fault> {
         let open = |meter| {
             let kept = store.read();
-            let (dir, _) = places.backup(&kept.name).ok_or(Fault::Drive)?;
-            Vault::open(&dir, kept.key.show(), meter)
+            Vault::open(&places.open(&kept.name)?, kept.key.show(), meter)
         };
         match self {
             Order::Create {
