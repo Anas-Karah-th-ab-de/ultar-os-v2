@@ -7,6 +7,10 @@
 use super::{Request, SurfaceId, MAX_WORKSPACES};
 use crate::wire::{Reader, WireError, Writer};
 
+/// Opcode of [`Request::KeepAwake`].
+pub const KEEP_AWAKE: u16 = 90;
+/// Opcode of [`Request::ConfigureDwell`].
+pub const CONFIGURE_DWELL: u16 = 91;
 /// Longest time of [`IdleTimes`], in seconds.
 pub const MAX_IDLE_S: u32 = 86_400;
 /// Shortest rest of the pointer that clicks ([`Request::ConfigureDwell`]), in milliseconds.
@@ -83,7 +87,7 @@ pub(super) fn encode(request: &Request, w: &mut Writer) {
     }
 }
 
-/// The requests 62, 63, 80 and 81.
+/// The requests 62, 63, [`KEEP_AWAKE`] and [`CONFIGURE_DWELL`].
 pub(super) fn decode(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError> {
     Ok(match opcode {
         62 => {
@@ -113,7 +117,7 @@ pub(super) fn decode(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireErr
                 primary_only: r.bool()?,
             })
         }
-        80 => Request::KeepAwake {
+        KEEP_AWAKE => Request::KeepAwake {
             surface: SurfaceId(r.u32()?),
             on: r.bool()?,
         },

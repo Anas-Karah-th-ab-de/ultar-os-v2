@@ -211,6 +211,36 @@ fn every_request_round_trips_and_truncation_fails() {
     assert!(Request::decode(999, &[]).is_err());
 }
 
+/// Two branches had given out 80 and 81 for four requests (24.12.2026): a program that wanted
+/// the picture of a window would have kept the screen awake. Every number with a name of its own
+/// stands for one request, and none is one of those written out in the decoder.
+#[test]
+fn each_number_stands_for_one_request() {
+    let named = [
+        super::shell::PICKER_FRAME,
+        super::app_look::REQUEST_OPCODE,
+        super::clip_origin::REQUEST_OPCODE,
+        super::marks::MARK_WINDOW,
+        super::marks::SENSOR_MARKS,
+        super::capture::CAPTURE_MASKED,
+        super::front_window::REQUEST_OPCODE,
+        super::drag::REQUEST_OPCODE,
+        super::places::ASK_OPCODE,
+        super::places::PUT_OPCODE,
+        super::helper_sign::REQUEST_OPCODE,
+        super::remote::CAPTURE_WINDOW,
+        super::remote::VIEWER_INPUT,
+        super::behaviour::KEEP_AWAKE,
+        super::behaviour::CONFIGURE_DWELL,
+    ];
+    let tree = super::tree_codec::FIRST_REQUEST..=super::tree_codec::LAST_REQUEST;
+    let mut seen: Vec<u16> = (1..=48).chain(56..=64).chain(tree).collect();
+    for number in named {
+        assert!(!seen.contains(&number), "{number}");
+        seen.push(number);
+    }
+}
+
 #[test]
 fn an_unknown_cursor_shape_is_refused() {
     let request = Request::SetCursorShape {
