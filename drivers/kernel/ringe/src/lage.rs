@@ -17,16 +17,20 @@ mod tests {
 
     #[test]
     fn a_report_a_little_behind_the_clock_does_not_take_a_place_back() {
-        // a card of 47 900 frames a second behind a clock of 48 000, a report every 10 ms, a look every millisecond
-        let (mut last, mut card) = (0, 0);
-        for ms in 1..5000u64 {
+        // a card of 47 900 frames a second behind a clock of 48 000, every 10 ms a report, every other one 3 ms late, a look every
+        // millisecond
+        let (mut last, mut card, mut behind) = (0, 0, 0);
+        for ms in 10..5000u64 {
             if ms % 10 == 0 {
-                card = ms * 47_900 / 1000;
+                card = (ms - ms / 10 % 2 * 3) * 47_900 / 1000;
             }
-            let now = told(card + ms % 10 * 48, last, 4_800);
-            assert!(now >= last && now <= ms * 48 + 48, "{ms}: {last} -> {now}");
+            let clock = card + ms % 10 * 48;
+            behind += u64::from(clock < last);
+            let now = told(clock, last, 4_800);
+            assert!(now >= last && now <= ms * 48, "{ms}: {last} -> {now}");
             last = now;
         }
+        assert!(behind > 200, "the clock alone went back {behind} times");
     }
 
     #[test]
