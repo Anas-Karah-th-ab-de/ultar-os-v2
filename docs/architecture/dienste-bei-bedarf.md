@@ -39,7 +39,7 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 | Papier, Aufgaben | – | `docsignd`, `stampd`, `printd`, `taskd` | `wake = ["call:docsign"]`, `["call:timestamp"]`, `["call:print"]`, `["call:tasks"]`; `idle_stop` 60, 60, 120, 60 s (Dienstdateien, 25.12.2026) |
 | Helfer | – | `apptestd` (Prüfmodus für eigene Anwendungen) | `wake = ["call:apptest"]`, `idle_stop = 120`; bleibt wach, solange ein Verwalter gefragt wird oder eine Prüfung läuft (`in_use`) |
 
-20 der 71 Dienstdateien haben ein `wake` (25.12.2026): 19 nennen `call:`, sechs `topic:`, zwei `path:`, zwei `timer:`.
+20 der 71 Dienstdateien haben ein `wake` (25.12.2026): 19 nennen `call:`, elf `topic:`, zwei `path:`, drei `timer:`.
 
 ### Umgestellt am 25.12.2026 (Plan 3.6)
 
