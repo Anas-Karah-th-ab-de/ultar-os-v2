@@ -2,8 +2,9 @@
 //! S07): the theme in effect, the accent and the theme pack come from `ultar-look` – read at the
 //! start and followed on `settings.changed` – not from the start flag `--light`, which only
 //! holds until the settings service has said what is in effect (and when there is no bus). The
-//! language (`region.language`, before that `--lang`) and how the person reads dates, times and
-//! numbers (`ultar_i18n::session`) are followed the same way.
+//! language (`region.language`, before that `--lang`), how the person reads dates, times and
+//! numbers (`ultar_i18n::session`), and larger text, high contrast and less motion are followed
+//! the same way.
 
 use std::time::Duration;
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
@@ -11,16 +12,25 @@ use ultar_bus::{Client, TypedSubscription};
 use ultar_i18n::session::{self, Reading};
 use ultar_i18n::{Lang, Translator};
 use ultar_ui::paint::PaintEnv;
-use ultar_ui::tokens::ThemeKind;
+use ultar_ui::tokens::{InputMode, ThemeKind};
+use ultar_ui::ui::{Ui, UiError};
+use ultar_ui::Size;
 
 /// How long one read at the start may take.
 const WAIT: Duration = Duration::from_millis(500);
 /// The setting of the language.
 const LANGUAGE: &str = "region.language";
+/// The accessibility settings of the shell: larger text, high contrast, less motion.
+const ACCESS: [&str; 3] = [
+    "accessibility.large_text",
+    "accessibility.high_contrast",
+    "accessibility.reduce_motion",
+];
 
 /// Whether [`Follow`] takes the setting `key`.
 pub fn follows(key: &str) -> bool {
-    key == LANGUAGE || Reading::KEYS.contains(&key) || ultar_look::keys::is_followed(key)
+    let word = key == LANGUAGE || Reading::KEYS.contains(&key);
+    word || ACCESS.contains(&key) || ultar_look::keys::is_followed(key)
 }
 
 /// The look a program follows.
@@ -33,6 +43,8 @@ pub struct Follow {
     told: bool,
     /// The theme of the start flag (`--light`), until told.
     start: ThemeKind,
+    /// The values of [`ACCESS`].
+    access: [bool; 3],
 }
 
 impl Follow {
@@ -47,6 +59,10 @@ impl Follow {
 
     /// Takes one setting; `true` when it changed what the program shows.
     pub fn apply(&mut self, key: &str, value: &SettingValue) -> bool {
+        if let Some(i) = ACCESS.iter().position(|k| *k == key) {
+            let on = matches!(value, SettingValue::Flag(true));
+            return std::mem::replace(&mut self.access[i], on) != on;
+        }
         if !ultar_look::keys::is_followed(key) {
             return matches!(value, SettingValue::Text(word) if self.apply_words(key, word));
         }
@@ -82,11 +98,14 @@ impl Follow {
         }
     }
 
-    /// Puts language, theme and accent into `env`; with another language `tr` is its
-    /// translator.
+    /// Puts language, theme, accent, the size of the text and high contrast into `env`; with
+    /// another language `tr` is its translator.
     pub fn put(&self, env: &mut PaintEnv, tr: &mut Translator) {
         env.theme = self.theme();
         env.accent = self.look.accent_kind();
+        let text = ultar_look::text_scale(self.look.text_factor(), self.access[0]);
+        env.text_scale = text.clamp(1.0, crate::look::MOST_TEXT);
+        env.high_contrast = self.access[1];
         if let Some(lang) = self.lang.filter(|lang| *lang != tr.lang()) {
             env.lang = lang;
             env.direction = lang.direction();
@@ -94,9 +113,16 @@ impl Follow {
         }
     }
 
+    /// An empty tree of `size` for fingers in the look `env` ([`Follow::put`]).
+    pub fn tree(&self, env: PaintEnv, size: Size, tr: &Translator) -> Result<Ui, UiError> {
+        let mut ui = Ui::new(env, InputMode::Touch, size, tr.clone())?;
+        ui.set_reduce_motion(self.access[2]);
+        Ok(ui)
+    }
+
     /// Reads the followed keys once (best effort).
     pub fn read(&mut self, client: &Client) {
-        let words = [LANGUAGE].into_iter().chain(Reading::KEYS);
+        let words = [LANGUAGE].into_iter().chain(Reading::KEYS).chain(ACCESS);
         for key in words.chain(ultar_look::keys::FOLLOWED) {
             let reply = client.call(&Get { key: key.into() }, WAIT);
             match reply.ok().and_then(|r| r.value) {
@@ -146,6 +172,35 @@ mod tests {
         assert!(f.apply(keys::ACCENT, &text("teal")));
         f.put(&mut env, &mut tr);
         assert_eq!(env.accent, ultar_ui::tokens::Accent::Teal);
+    }
+
+    /// They changed the desktop's shell and Settings only (found 25.12.2026).
+    #[test]
+    fn the_phone_follows_the_accessibility_settings() {
+        let mut f = Follow::starting(ThemeKind::Dark);
+        let mut env = PaintEnv::new(Lang::Ar, ThemeKind::Dark);
+        let mut tr = crate::i18n::translator_or_keys(Lang::Ar);
+        for key in ACCESS {
+            assert!(
+                follows(key) && f.apply(key, &SettingValue::Flag(true)),
+                "{key}"
+            );
+            assert!(!f.apply(key, &SettingValue::Flag(true)), "nothing new");
+        }
+        f.put(&mut env, &mut tr);
+        assert!(env.high_contrast && (env.text_scale - 1.25).abs() < 0.001);
+        let ui = f.tree(env, Size::new(360.0, 780.0), &tr).unwrap();
+        assert!(ui.reduce_motion());
+        // the shell's text grows no further than its bars and tiles have room for
+        assert!(f.apply(keys::FONT_SIZE, &SettingValue::Integer(200)));
+        f.put(&mut env, &mut tr);
+        assert!((env.text_scale - crate::look::MOST_TEXT).abs() < 0.001);
+        for key in ACCESS {
+            assert!(f.apply(key, &SettingValue::Flag(false)));
+        }
+        assert!(f.apply(keys::FONT_SIZE, &SettingValue::Integer(80)));
+        f.put(&mut env, &mut tr);
+        assert!(!env.high_contrast && (env.text_scale - 1.0).abs() < 0.001);
     }
 
     #[test]

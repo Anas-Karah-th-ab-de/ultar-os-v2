@@ -27,13 +27,17 @@ use ultar_ui::Lang;
 const NAV: f32 = 44.0;
 
 fn full(lang: Lang, size: Size, battery: bool) -> MobileApp {
+    full_in(Look::phone(lang, ThemeKind::Dark), size, battery)
+}
+
+fn full_in(look: Look, size: Size, battery: bool) -> MobileApp {
     let mut m = sample(false);
     m.hardware.battery = battery;
     for i in 0..20 {
         let app = App::named(&format!("x.app{i}"), &format!("App {i}"), IconId::Apps);
         m.launcher.apps.push(app);
     }
-    let mut a = MobileApp::new(Look::phone(lang, ThemeKind::Dark), size, m).unwrap();
+    let mut a = MobileApp::new(look, size, m).unwrap();
     a.ui().layout();
     a
 }
@@ -91,6 +95,27 @@ fn the_favourites_row_stands_above_the_navigation_bar_on_every_phone() {
                 let at = a.ui().rect(node).unwrap().center();
                 assert_eq!(tap_at(&mut a, at), [Effect::Launch(first)], "{what}");
             }
+        }
+    }
+}
+
+/// With the largest text of the shell the row still stands above the bar, and a page has an app.
+#[test]
+fn the_favourites_row_stands_above_the_bar_with_large_text() {
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        for (w, h) in [
+            (360.0, 640.0),
+            (320.0, 760.0),
+            (360.0, 780.0),
+            (412.0, 915.0),
+        ] {
+            let mut look = Look::phone(lang, ThemeKind::Dark);
+            look.text_scale = ultar_mobile::look::MOST_TEXT;
+            let mut a = full_in(look, Size::new(w, h), true);
+            let dock = a.built().dock.unwrap();
+            let dock = a.ui().rect(dock).unwrap();
+            assert!(dock.bottom() <= h - NAV, "{lang:?} {w} × {h}: {dock:?}");
+            assert!(!rows(&mut a).is_empty(), "{lang:?} {w} × {h}");
         }
     }
 }

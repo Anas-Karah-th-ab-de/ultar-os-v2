@@ -184,6 +184,7 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
     std::mem::swap(s.window.ui_mut(), &mut s.app.ui);
     let app = &mut s.app;
     let result = (|| {
+        app.turn(actions, pointer)?; // (of the window as it was drawn, before it is built anew)
         if app.ui.size() != *size {
             *size = app.ui.size();
             app.rebuild()?;
@@ -201,7 +202,6 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
                 Picked::Failed => app.pick_failed()?,
             }
         }
-        app.turn(actions, pointer)?;
         for key in keys {
             app.key(key)?;
         }

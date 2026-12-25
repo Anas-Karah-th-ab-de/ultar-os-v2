@@ -4,7 +4,8 @@
 //! The logic of a session is [`crate::view`]; this file only moves its effects onto the
 //! bus: what the viewer app follows (`mesh.view`), what the screen service follows
 //! (`mesh.view_serve`), the retained `mesh.view_state` of the shell, and one journal line
-//! for every start, refusal and end.
+//! for every start, refusal and end. `mesh.viewing` says that the viewer app is there: it goes
+//! with the app, and the session with it.
 
 use crate::node::Effect;
 use crate::service::MeshService;
@@ -157,6 +158,14 @@ impl MeshService {
         let ended = !effects.is_empty();
         self.act(effects, bus);
         done(request, ended);
+    }
+
+    /// The viewer app is gone without a word (it crashed, or was ended): what it watched, or its
+    /// wait for the answer, ends, or the other device would go on showing its screen.
+    pub(crate) fn viewer_gone(&mut self, bus: &Bus<'_, Self>) {
+        if let Some(effects) = self.runtime.node.view_stop() {
+            self.act(effects, bus);
+        }
     }
 
     /// The screen service is ready, or its picture has a new size.

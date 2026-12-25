@@ -145,6 +145,11 @@ fn turn(
     let from = paste_from(window);
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     let result = (|| {
+        // what was pressed belongs to the window as it was drawn: before it is built anew.
+        // The text sees the pointer first: a click that answers a question must not also land on
+        // the text below the question once it is gone
+        pointer.into_iter().try_for_each(|e| editor.pointer(e))?;
+        editor.actions(actions)?;
         if editor.ui.size() != *size {
             // the first real size: the line the address named (another device) is in sight
             let first = *size == Size::new(0.0, 0.0);
@@ -158,10 +163,6 @@ fn turn(
         editor.poll_print()?;
         deliver(picker, editor)?;
         editor.set_paste_from(from)?;
-        // the text sees the pointer first: a click that answers a question must not also
-        // land on the text below the question once it is gone
-        pointer.into_iter().try_for_each(|e| editor.pointer(e))?;
-        editor.actions(actions)?;
         keys.into_iter().try_for_each(|k| editor.key(k))?;
         if let Some(text) = pasted {
             editor.pasted(&text)?;

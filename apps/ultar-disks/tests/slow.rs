@@ -1,0 +1,111 @@
+//! A drive answers slowly – a stick that is written, a disk that sleeps –, and the service that
+//! measures it with it: the window goes on with what it knows and takes the answer when it
+//! comes. (It waited for it itself: for as long as a slow stick was erased, the question stood
+//! there as if "Format" had not been pressed; QEMU, 25.12.2026.)
+#![allow(clippy::unwrap_used)]
+
+mod kit;
+
+use kit::*;
+use std::os::unix::fs::PermissionsExt;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use ultar_bus::messages::volumes::{UsageReply, INTERNAL};
+use ultar_bus::{Broker, Client, ClientOptions, Identity, Policy, TokenIdentity};
+use ultar_disks::app::{DisksApp, Target};
+use ultar_disks::port::{BusDrives, Drives};
+use ultar_i18n::Lang;
+use ultar_ui::widgets::Label;
+
+/// The keys of the texts in the window.
+fn says(app: &mut DisksApp, wanted: &str) -> bool {
+    let tree = app.ui.a11y_tree();
+    let mut names = tree.into_iter().filter_map(|n| n.name);
+    names.any(|l| matches!(l, Label::Key { key, .. } if key == wanted))
+}
+
+#[test]
+fn the_window_goes_on_while_the_drives_are_measured() {
+    let (mut app, fake) = open(Lang::De, WIDE);
+    assert!(!app.waits() && fake.borrow().measured.0 == 1);
+    fake.borrow_mut().slow = true;
+    app.refresh().unwrap();
+    assert!(app.waits());
+    press(&mut app, Target::Format("sdb1".into()));
+    press(&mut app, Target::Go);
+    assert_eq!(fake.borrow().formatted.len(), 1, "the window goes on");
+    // asked once however often it looks; what changed meanwhile is asked for after the answer
+    for _ in 0..3 {
+        app.refresh().unwrap();
+    }
+    assert_eq!(fake.borrow().measured.0, 2);
+    fake.borrow_mut().slow = false;
+    fake.borrow_mut().spaces = Some(vec![space(INTERNAL, 256 << 30, 90 << 30)]);
+    assert!(app.poll().unwrap(), "the answer is shown");
+    assert_eq!(fake.borrow().measured.0, 3);
+    app.poll().unwrap();
+    assert!(!app.waits() && !app.poll().unwrap(), "and nothing more");
+}
+
+#[test]
+fn a_window_that_knows_nothing_yet_says_that_it_is_looking() {
+    let (mut app, fake) = open_with(Lang::En, WIDE, |f| f.slow = true);
+    assert!(app.waits() && says(&mut app, "disks.disks.waiting"));
+    app.first_look(Duration::from_millis(30)).unwrap();
+    assert!(says(&mut app, "disks.disks.waiting"), "not for longer");
+    fake.borrow_mut().slow = false;
+    app.first_look(Duration::from_secs(20)).unwrap();
+    assert!(says(&mut app, "disks.empty.title"), "no answer: said so");
+    assert!(!says(&mut app, "disks.disks.waiting"));
+}
+
+/// Over the bus: asking returns at once, the answer comes later.
+#[test]
+fn a_service_that_takes_its_time_keeps_nobody_waiting() {
+    const POLICY: &str = "[[rule]]\nidentity = \"system.volumed\"\nregister = [\"volumes\"]\n\
+                          [[rule]]\nidentity = \"app.disks\"\ncall = [\"volumes.*\"]\n\
+                          subscribe = [\"volumes.*\"]\n";
+    const LATE: Duration = Duration::from_millis(1500);
+    let dir = std::env::temp_dir().join(format!("ultar-disks-slow-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let socket = dir.join("bus.sock");
+    let known = |auth: TokenIdentity, id: &str| auth.with_token(id, Identity::new(id).unwrap());
+    let auth = known(known(TokenIdentity::new(), "system.volumed"), "app.disks");
+    let broker = Broker::builder(Policy::from_toml_str(POLICY).unwrap())
+        .listen(&socket, Arc::new(auth))
+        .start()
+        .unwrap();
+    let client = |id: &str| {
+        let mut options = ClientOptions::named(id);
+        options.token = Some(id.into());
+        Client::connect(&socket, options).unwrap()
+    };
+    let service = client("system.volumed");
+    let calls = service.register("volumes").unwrap();
+    let serves = std::thread::spawn(move || {
+        let request = calls.recv().unwrap();
+        std::thread::sleep(LATE);
+        let places = vec![space(INTERNAL, 256 << 30, 90 << 30)];
+        request.reply(&UsageReply { places }).unwrap();
+    });
+    let mut port = BusDrives::new(client("app.disks"));
+    let begin = Instant::now();
+    port.ask_usage();
+    assert_eq!(port.usage(), None);
+    assert!(begin.elapsed() < LATE / 2, "{:?}", begin.elapsed());
+    let mut answer = None;
+    while answer.is_none() && begin.elapsed() < Duration::from_secs(20) {
+        std::thread::sleep(Duration::from_millis(20));
+        answer = port.usage();
+    }
+    assert_eq!(
+        answer.unwrap().unwrap(),
+        [space(INTERNAL, 256 << 30, 90 << 30)]
+    );
+    assert!(begin.elapsed() >= LATE);
+    assert_eq!(port.usage(), None, "told once");
+    serves.join().unwrap();
+    drop(broker);
+    let _ = std::fs::remove_dir_all(&dir);
+}
