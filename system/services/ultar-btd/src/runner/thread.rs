@@ -120,6 +120,7 @@ impl Thread {
         let due = host.next_due().into_iter().chain(self.news.due()).min();
         let wait = Some(sleep_for(due, self.now()));
         let came = self.t.read_or_wake(wait, &self.waker);
+        host.at(self.now());
         if let Wait::Packet(p) = came.map_err(|_| Over::Gone)? {
             host.packet(&p);
             for _ in 1..MAX_BURST {

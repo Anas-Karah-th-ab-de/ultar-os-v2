@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use ultar_btd::runner::{sleep_for, Stack, Transport, Wait, Waker, IDLE_MAX};
 use ultar_btd::stack::hci::op;
 use ultar_btd::stack::hid::NoInput;
-use ultar_btd::stack::host::{Cmd, Config};
+use ultar_btd::stack::host::{Cmd, Config, CMD_MS};
 
 fn evt(code: u8, params: &[u8]) -> Vec<u8> {
     [&[0x04, code, params.len() as u8][..], params].concat()
@@ -157,6 +157,21 @@ fn the_service_is_told_of_a_change_at_once_and_of_a_burst_once() {
     drop(stack);
     until("ended", || shared.lock().unwrap().ended);
     until("told of the end", || told.load(Ordering::Relaxed) > so_far);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The clock of the stack goes on with its thread. What begins after a rest begins now: on
+/// 25.12.2026 it began when the thread had fallen asleep, a command counted as not answered before
+/// it was out, and a scan after 20 s of rest ended at once.
+#[test]
+fn what_begins_after_a_rest_has_its_whole_time() {
+    let (stack, _, dir) = spawn(true, "rest");
+    std::thread::sleep(Duration::from_millis(CMD_MS + 500));
+    stack.command(Cmd::Scan(true)).unwrap();
+    until("scanning", || stack.snapshot().scanning);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(stack.take_failures(), [], "every command was answered");
+    assert!(stack.snapshot().scanning);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

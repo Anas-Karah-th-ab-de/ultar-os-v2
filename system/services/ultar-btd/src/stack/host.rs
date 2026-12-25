@@ -623,9 +623,16 @@ impl Host {
         Ok(())
     }
 
-    /// The time (milliseconds since an arbitrary start, never going back).
-    pub fn tick(&mut self, now: u64) {
+    /// It is `now` (milliseconds since an arbitrary start, never going back): what comes in or is
+    /// asked for from here on begins at this time. Whoever slept says so before it hands on what
+    /// woke it.
+    pub fn at(&mut self, now: u64) {
         self.now = self.now.max(now);
+    }
+
+    /// [`Host::at`], and what is due by then is done.
+    pub fn tick(&mut self, now: u64) {
+        self.at(now);
         if let Some((opcode, t)) = self.tx.cmd_sent {
             if self.now - t >= CMD_MS {
                 self.unanswered(opcode);
