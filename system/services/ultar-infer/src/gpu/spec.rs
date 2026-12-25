@@ -24,6 +24,7 @@ use std::time::Instant;
 use super::cli::{self, Res};
 use super::model::{
     GpuModel, Key, LayerW, Out, Q4Mtp, ADV_HM, ADV_POS, ADV_SKIP, ADV_SNAP, ADV_VOUT, MAXN, SNAPN,
+    WIDE,
     VOLL,
 };
 use crate::tokenizer::Tokenizer;
@@ -353,6 +354,9 @@ impl Mtp {
     /// Befehlspuffer: [Ruecksprung] + MTP-Block (n Spalten aus mtok/hm) + `ndraft` Einzelschritte
     fn run(&mut self, m: &mut GpuModel, n: u32, ndraft: u32, rb: Option<u32>) -> VkResult<()> {
         let key = (n, ndraft, rb);
+        // Reste eines Prompts haben fast jedes Mal eine andere Breite: nur die letzte bleibt aufgehoben
+        let keep = |w: u32| w <= SNAPN || w == WIDE || w == n;
+        self.recs.retain(|k, _| keep(k.0));
         let mut rec = match self.recs.remove(&key) {
             Some(r) => r,
             None => {

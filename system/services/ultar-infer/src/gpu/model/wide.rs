@@ -10,35 +10,17 @@
 
 use super::layer::{FullW, LayerW, LinW, Mix};
 use super::{patience, GpuModel, Key, Opts, D, HD, MAXN, NKV, QG, QKV, ZD};
-use crate::vk::kernels_seq::{MmRows, MmSrc, MmSum, SeqKernels, MM_COLS, MM_PAIRS, MM_SPOTS};
+use crate::vk::kernels_seq::{MmRows, MmSrc, MmSum, SeqKernels, MM_PAIRS, MM_SPOTS};
 use crate::vk::{Buffer, Ctx, EltOp, MemKind, Recorder, VkError, VkResult, WRef};
 
-/// Spalten des breitesten Prompt-Blocks
+/// Spalten des breitesten Prompt-Blocks. Breit gerechnet wird jede Breite über [`MAXN`]: Ein breiter Block kostet
+/// rund 80 ms und 3,4 ms je Spalte, einer zu 16 mit den Kernen je Spalte rund 230 ms (Qwen3.6 35B, Arc 140T)
 pub const WIDE: u32 = 256;
-/// Breiten, die es gibt; der Rest eines Prompts geht in Blöcken bis [`MAXN`]
-const WIDTHS: [u32; 4] = [WIDE, 128, 64, 32];
 /// Schichten je Befehlspuffer eines breiten Blocks
 const PART: usize = 10;
 /// Expertenplätze je Spalte und Zeilen eines Experten
 const SLOTS: u32 = 8;
 const FF: u32 = 512;
-
-/// Blockbreiten für einen Prompt-Teil von `len` Token, höchstens `most` Spalten je Block
-pub(crate) fn widths(mut len: usize, most: u32) -> Vec<u32> {
-    let mut out = vec![];
-    for w in WIDTHS.into_iter().filter(|&w| w <= most) {
-        while len >= w as usize {
-            out.push(w);
-            len -= w as usize;
-        }
-    }
-    while len > 0 {
-        let n = len.min(most.clamp(1, MAXN) as usize);
-        out.push(n as u32);
-        len -= n;
-    }
-    out
-}
 
 /// Kann diese Schicht breit gerechnet werden? (Formate der Experten, Abmessungen)
 fn fits(l: &LayerW) -> bool {
@@ -132,14 +114,9 @@ fn no_bufs() -> VkError {
 impl GpuModel<'_> {
     /// `ids` in den Blöcken, in denen sie gerechnet werden: höchstens `most` Spalten und höchstens, was dieses
     /// Modell kann
-    pub(crate) fn blocks<'t>(&self, mut ids: &'t [u32], most: u32) -> Vec<&'t [u32]> {
-        let widths = widths(ids.len(), most.min(self.shape.cols));
-        let take = |n: u32| {
-            let (block, rest) = ids.split_at(n as usize);
-            ids = rest;
-            block
-        };
-        widths.into_iter().map(take).collect()
+    pub(crate) fn blocks<'t>(&self, ids: &'t [u32], most: u32) -> Vec<&'t [u32]> {
+        ids.chunks(most.clamp(1, self.shape.cols) as usize)
+            .collect()
     }
 
     /// So viele Prompt-Token am Stück rechnen höchstens rund eine Sekunde: ein breiter Block oder vier zu [`MAXN`]
@@ -155,9 +132,12 @@ impl GpuModel<'_> {
         }
     }
 
-    /// Führt einen breiten Block aus: je [`PART`] Schichten ein (einmal aufgezeichneter) Befehlspuffer
+    /// Führt einen breiten Block aus: je [`PART`] Schichten ein Befehlspuffer. Aufgehoben bleiben die der vollen
+    /// Breite und die der letzten anderen: Reste haben fast jedes Mal eine andere
     pub(super) fn run_wide(&mut self, key: Key) -> VkResult<()> {
         let (mut ms, mut profile) = (0.0, vec![]);
+        let keep = |(k, _): &(Key, usize)| k.n == WIDE || k.n == key.n;
+        self.cache.wide.retain(|k, _| keep(k));
         for part in 0..self.layers.len().div_ceil(PART) {
             let mut rec = match self.cache.wide.remove(&(key, part)) {
                 Some(r) => r,
@@ -286,8 +266,7 @@ impl GpuModel<'_> {
         self.k.matvec_ex(rec, w, w.rows(), x, k, y, ys, n, acc)
     }
 
-    /// Eine Schicht (Qwen4: `rec_q4_layer`) für `n` Spalten (Vielfaches von [`MM_COLS`]); `pos` = Geräteadresse der
-    /// Position
+    /// Eine Schicht (Qwen4: `rec_q4_layer`) für `n` Spalten; `pos` = Geräteadresse der Position
     pub(super) fn rec_layer_wide(
         &self,
         rec: &mut Recorder,
@@ -295,8 +274,8 @@ impl GpuModel<'_> {
         n: u32,
         pos: u64,
     ) -> VkResult<()> {
-        if !n.is_multiple_of(MM_COLS) || n > self.shape.cols {
-            return Err(VkError(format!("{n} Spalten sind kein breiter Block")));
+        if n > self.shape.cols {
+            return Err(VkError(format!("{n} Spalten passen in keinen Block")));
         }
         rec.mark("Normen/Elementweise");
         let x = self.b.act.x.addr;
@@ -444,26 +423,5 @@ impl GpuModel<'_> {
         self.s.mm_combine(rec, &sum, D, n, SLOTS)?;
         rec.barrier();
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Jeder Prompt geht ganz durch, breite Blöcke zuerst; mit höchstens 16 Spalten wie vor den breiten Blöcken
-    #[test]
-    fn ein_prompt_zerfaellt_in_breite_bloecke_und_einen_rest() {
-        assert_eq!(widths(1000, WIDE), [256, 256, 256, 128, 64, 32, 8]);
-        assert_eq!(widths(47, WIDE), [32, 15]);
-        assert_eq!(widths(31, WIDE), [16, 15]);
-        assert_eq!(widths(40, MAXN), [16, 16, 8]);
-        assert_eq!(widths(3, 1), [1, 1, 1]);
-        assert!(widths(0, WIDE).is_empty());
-        for len in 1..700 {
-            let all = widths(len, WIDE);
-            assert_eq!(all.iter().sum::<u32>() as usize, len);
-            assert!(all.iter().all(|&w| w <= MAXN || w.is_multiple_of(MM_COLS)));
-        }
     }
 }

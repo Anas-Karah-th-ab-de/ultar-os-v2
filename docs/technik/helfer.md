@@ -89,12 +89,23 @@ Empfohlen wird nur, was mit den Anfragen des Helfers gemessen ist und unter Apac
 | PC ab 5 GB, Handy ab 8 GB | Qwen3 1,7B |
 | weniger Speicher, oder ein Prozessor ohne AVX2 bzw. dotprod | keins: feste Befehle, oder das Modell eines anderen eigenen Geräts |
 
-@TABELLE@
-
 Gemessen wird mit `modelltest` im JSON-Modus, wie der Helfer fragt; richtig heißt: das passende Werkzeug mit dem passenden Wert.
+
+| Modell | Datei | Speicher | 18 einfache Anfragen (ar · de · en) | 28 schwerere (ar · de · en) | Zeit je Anfrage |
+|---|---|---|---|---|---|
+| Qwen3.6 35B-A3B Q4_K_XL | 22,9 GB | Grafik | 36 von 36 in zwei Läufen | 54 von 56 | 3–7 s |
+| Ministral 3 3B Q4_K_M | 2,1 GB | 4,6 GB | 18 (6 von 6 · 6 von 6 · 6 von 6) | 26 (8 von 10 · 8 von 8 · 10 von 10) | 13–17 s |
+| Qwen3 1,7B Q4_K_M | 1,1 GB | 2,9 GB | 15 (6 von 6 · 3 von 6 · 6 von 6) | @QWEN3@ | 16 s |
+| Qwen2.5 0,5B Q4_K_M | 0,4 GB | – | 9 | – | 19 s |
+
+Die beiden kleinen: G1 unter Linux, Prozessor mit AVX2, 4 Fäden neben anderen Bauten, 25.12.2026; Speicher mit 8192 Token Kontext. Das
+große: Grafikeinheit, 14.12.2026. Qwen2.5: 02.12.2026.
+- **Arabisch:** Ministral trifft die Werkzeuge besser, schreibt aber holprig, mischt Schriften und gab einmal eine richtige Fundstelle
+  falsch wieder. Qwen3 1,7B schreibt sauberer, trifft deutsche Befehle aber nur zur Hälfte. Vorgabe ist Ministral: Ein falsches
+  Werkzeug wiegt schwerer als ein holpriger Satz, und Handlungen und Zustände sagt der Helfer dann mit eigenen Worten an.
 - **Zeit:** Ohne Grafikeinheit bleibt es bei 3 Milliarden Parametern, egal wie viel Speicher da ist: Qwen2.5 7B brauchte auf dem
   Prozessor rund 2 Minuten je Anfrage. Ohne AVX2 liest ein Prozessor vier- bis sechsmal so langsam ein, das wäre über eine Minute.
-- **Größe:** Qwen2.5 0,5B traf 9 von 18; ungemessene kleine Modelle werden deshalb nicht empfohlen.
+- **Größe:** Unter 1,7 Milliarden Parametern reicht es nicht; Ungemessenes wird nicht empfohlen.
 - **Kontext:** Die Regeln des Helfers mit allen Werkzeugen sind rund 3900 Token lang. Wo ein Modell empfohlen wird, hat der Dienst
   mindestens 8192 Token (Handys ab 5 GB; `auto_ctx`).
 - **Sprache:** Kleine Modelle erzählen das Ergebnis gern englisch oder mischen zwei Schriften in einem arabischen Satz. Jede
@@ -111,7 +122,7 @@ schaltet die breiten Blöcke ab.
 
 | Messung (Qwen3.6 35B-A3B, G1 unter Linux, Arc 140T, neben laufenden Bauten, 25.12.2026) | Blöcke zu 16 | breite Blöcke |
 |---|---|---|
-| Prompt mit 512 Token (`bench`) | 51 Token/s | 245 Token/s |
+| Prompt mit 512 Token (`bench`) | 69 Token/s | 245 Token/s |
 | deutscher Text mit 767 Token (`gen`) | 66 Token/s | 220 Token/s |
 | gegen die CPU-Referenz, 767 Token (`gcheck --kv32`) | – | wahrscheinlichstes Token 8/8 gleich, größter Fehler der Logits 1,2e-6 |
 
